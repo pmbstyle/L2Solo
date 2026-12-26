@@ -356,8 +356,7 @@ fn apply_direct_step_silent(
     )
 }
 
-fn scaled_adena_amount(base: i64, state: &WorldState) -> i64 {
-    let rate = effective_quest_adena_rate(&state.sim.config.general);
+fn scale_adena_with_rate(base: i64, rate: f64) -> i64 {
     let safe_rate = if rate.is_finite() && rate >= 0.0 {
         rate
     } else {
@@ -368,6 +367,23 @@ fn scaled_adena_amount(base: i64, state: &WorldState) -> i64 {
         0
     } else {
         raw.min(i64::MAX as f64) as i64
+    }
+}
+
+/// Resolves the `(item_id, amount)` grant for scripted item/adena reward actions.
+/// `QuestAction::GiveItem` is strictly unscaled regardless of server rate;
+/// `QuestAction::RewardAdena` scales with `state_adena_rate`.
+pub fn resolve_quest_action_item_give(
+    action: &QuestAction,
+    state_adena_rate: f64,
+) -> Option<(i32, i64)> {
+    match *action {
+        QuestAction::GiveItem { item_id, amount } if amount > 0 => Some((item_id, amount)),
+        QuestAction::RewardAdena(amount) => {
+            let scaled = scale_adena_with_rate(amount, state_adena_rate);
+            (scaled > 0).then_some((ADENA_ITEM_ID as i32, scaled))
+        }
+        _ => None,
     }
 }
 
@@ -558,16 +574,10 @@ impl ScriptedQuestHandler {
                         state_dirty = true;
                     }
                 }
-                QuestAction::GiveItem { item_id, amount } => {
-                    if amount > 0 {
-                        gives.push((item_id, amount));
-                        state_dirty = true;
-                    }
-                }
-                QuestAction::RewardAdena(amount) => {
-                    let scaled = scaled_adena_amount(amount, state);
-                    if scaled > 0 {
-                        gives.push((ADENA_ITEM_ID as i32, scaled));
+                act @ (QuestAction::GiveItem { .. } | QuestAction::RewardAdena(_)) => {
+                    let rate = effective_quest_adena_rate(&state.sim.config.general);
+                    if let Some(grant) = resolve_quest_action_item_give(&act, rate) {
+                        gives.push(grant);
                         state_dirty = true;
                     }
                 }
@@ -3335,5 +3345,552 @@ impl QuestHandler for ThirdProfessionHandler {
                 Some(Some(third_profession::on_talk(&updated_ctx, &names)))
             }
         }
+    }
+}
+
+
+/// Executes the real host context builder for `family` against an isolated
+/// in-memory/temp `WorldStore` + `WorldState` populated with non-default values,
+/// returning only the field groups whose live runtime propagation succeeded.
+pub fn probe_quest_family_context_fields(family: &str) -> Result<Vec<&'static str>, String> {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    use super::*;
+    use crate::persistence::{NewCharacterSpec, NewItemSpec};
+
+    struct TempDirGuard(std::path::PathBuf);
+    impl Drop for TempDirGuard {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    if family == "forestWatch" {
+        return super::quests::probe_forest_watch_context();
+    }
+
+    let tmp_dir = std::env::temp_dir().join(format!(
+        "l2solo_qfam_probe_{}_{}_{}",
+        family,
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    std::fs::create_dir_all(&tmp_dir).map_err(|e| format!("create temp dir: {e}"))?;
+    let _guard = TempDirGuard(tmp_dir.clone());
+
+    let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let world_data = Arc::new(
+        LoadedWorldData::load_from_dir(&data_dir)
+            .map_err(|e| format!("load world data: {e:?}"))?,
+    );
+    let (mut raw_store, _) = WorldStore::open(&tmp_dir.join("probe.sqlite"))
+        .map_err(|e| format!("open temp sqlite: {e}"))?;
+    raw_store.set_world_data(Arc::clone(&world_data));
+    raw_store
+        .ensure_account("headless_1", "test")
+        .map_err(|e| format!("ensure_account: {e}"))?;
+    let char_id = raw_store
+        .create_character(NewCharacterSpec {
+            username: "headless_1".to_string(),
+            name: "ProbeHero".to_string(),
+            class_id: 2,
+            race: 0,
+            sex: 0,
+            face: 0,
+            hair: 0,
+            hair_color: 0,
+            level: 55,
+            hp: 500.0,
+            max_hp: 500.0,
+            mp: 300.0,
+            max_mp: 300.0,
+            cp: 100.0,
+            max_cp: 100.0,
+            loc_x: 111,
+            loc_y: 222,
+            loc_z: -333,
+            starter_items: vec![NewItemSpec {
+                self_id: 3500,
+                name: "Dragonflute".to_string(),
+                amount: 1,
+                equipped: false,
+                slot: 0,
+                class1: 0,
+                class2: 0,
+            }],
+            starter_skills: vec![],
+            starter_shortcuts: vec![],
+        })
+        .map_err(|e| format!("create_character: {e}"))?
+        .id;
+    raw_store
+        .update_character_pvp_pk_karma(char_id, 0, 3, 100)
+        .map_err(|e| format!("update pk: {e}"))?;
+    let ctrl_item_id = raw_store
+        .character_by_id(char_id)
+        .and_then(|c| c.items.iter().find(|it| it.self_id == 3500).map(|it| it.id))
+        .ok_or_else(|| "missing hatchling control item 3500".to_string())?;
+    let ch = raw_store
+        .character_by_id(char_id)
+        .ok_or_else(|| "missing probe character".to_string())?;
+    let (_, mut view) = super::packets::build_user_info_and_view_with_stats(&ch, &world_data, 0, false);
+    view.paperdoll[7].self_id = 1181;
+    let store = Arc::new(Mutex::new(raw_store));
+
+    let wall_clock = WallClock::new();
+    let start_ms = wall_clock.now_ms();
+    let mut state = WorldState {
+        sim: WorldSim::default(),
+        sessions: HashMap::new(),
+        char_to_conn: HashMap::new(),
+        hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE)
+            .map_err(|e| format!("hot_world: {e:?}"))?,
+        aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE)
+            .map_err(|e| format!("aoi_grid: {e:?}"))?,
+        npc_world: NpcWorld::new(start_ms),
+        ground_items: GroundItemWorld::new(),
+        geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+        arena_duel: None,
+        clock: MultiRateClock::new(start_ms),
+        wall_clock,
+        tick_count: 0,
+        last_committed_pos: HashMap::new(),
+        last_checkpoint_ms: start_ms,
+        closing: false,
+        scratch_combat_conns: Vec::new(),
+        aoi_online_scratch: Vec::new(),
+        aoi_scratch_ids: Vec::new(),
+        aoi_desired_actors: HashSet::new(),
+        aoi_desired_npcs: HashSet::new(),
+        aoi_desired_ground_items: HashSet::new(),
+        aoi_arrived_actors: Vec::new(),
+        aoi_departed_actors: Vec::new(),
+        aoi_arrived_npcs: Vec::new(),
+        aoi_departed_npcs: Vec::new(),
+        aoi_arrived_ground_items: Vec::new(),
+        aoi_departed_ground_items: Vec::new(),
+    };
+    state.sim.config.general.quest_adena_rate = Some(5.0);
+    let _ = state.hot_world.upsert_entity(l2_hot_world_core::EntitySpec {
+        entity_id: char_id as u32,
+        flags: l2_hot_world_core::FLAG_ALIVE,
+        hp: 500.0,
+        max_hp: 500.0,
+        mp: 300.0,
+        max_mp: 300.0,
+        cp: 100.0,
+        max_cp: 100.0,
+        hp_regen: 0.0,
+        mp_regen: 0.0,
+        cp_regen: 0.0,
+        x: 111.0,
+        y: 222.0,
+        z: -333.0,
+        move_speed: 120.0,
+        aggro_radius: 0.0,
+        aggro_eligible_at_ms: 0,
+        lod_tier: 0,
+    });
+    let conn_id = 1u64;
+    let mut sess = ConnSession::new([0u8; 8]);
+    sess.phase = ConnPhase::InWorld;
+    sess.selected_char_id = Some(char_id);
+    sess.actor = Some(view);
+    sess.mount_npc_id = 12526;
+    sess.active_npc_talk = Some(ActiveNpcTalk {
+        self_id: 7379,
+        object_id: 0,
+        name: "ProbeNpc".to_string(),
+        title: String::new(),
+    });
+    let mut q37_vars = BTreeMap::new();
+    q37_vars.insert("cond".to_string(), "5".to_string());
+    sess.quest_states.push(CharacterQuestRecord {
+        quest_id: 37,
+        state: "started".to_string(),
+        variables: q37_vars,
+    });
+    state.sessions.insert(conn_id, sess);
+    state.char_to_conn.insert(char_id, conn_id);
+
+    let mut verified = Vec::new();
+    match family {
+        "scripted" => {
+            let npc_tmpl = world_data
+                .npc_templates
+                .get(&1)
+                .ok_or_else(|| "missing npc 1".to_string())?;
+            let spoil_oid = state.npc_world.allocate_id();
+            state.npc_world.npcs.insert(
+                spoil_oid,
+                NpcInstance {
+                    id: spoil_oid,
+                    template: Arc::clone(npc_tmpl),
+                    blueprint: None,
+                    head: 0,
+                    dead: false,
+                    state_run: false,
+                    show_summon_animation: false,
+                    state_attack: false,
+                    combat: None,
+                    spoil: Some(super::npc_world::NpcSpoilState {
+                        spoiled: true,
+                        swept: false,
+                        spoiler_id: char_id,
+                        spoiled_at_ms: start_ms,
+                    }),
+                    sown: None,
+                    home_x: 0,
+                    home_y: 0,
+                    home_z: 0,
+                },
+            );
+            let hook = QuestHookTarget {
+                npc_object_id: Some(spoil_oid),
+                ..QuestHookTarget::none()
+            };
+            let mut vars = BTreeMap::new();
+            vars.insert("cond".to_string(), "7".to_string());
+            let row = CharacterQuestRecord {
+                quest_id: 403,
+                state: "started".to_string(),
+                variables: vars,
+            };
+            let q403 = ScriptedQuestHandler::new(403)
+                .ok_or_else(|| "ScriptedQuestHandler(403) missing".to_string())?;
+            let sctx = q403
+                .build_context(&store, &state, conn_id, char_id, Some(&row), hook)
+                .ok_or_else(|| "Q403 build_context returned None".to_string())?;
+            if sctx.equipped_weapon_id == 1181 {
+                verified.push("equipped_weapon_id");
+            }
+            if sctx.npc_is_spoil {
+                verified.push("npc_is_spoil");
+            }
+            if sctx.variables.get("cond").copied() == Some(7) {
+                verified.push("int_vars");
+            }
+            let q34 = ScriptedQuestHandler::new(34)
+                .ok_or_else(|| "ScriptedQuestHandler(34) missing".to_string())?;
+            let sctx34 = q34
+                .build_context(&store, &state, conn_id, char_id, Some(&row), hook)
+                .ok_or_else(|| "Q34 build_context returned None".to_string())?;
+            if sctx34.formal_cond == 5 {
+                verified.push("formal_cond");
+            }
+            Ok(verified)
+        }
+        "midQuest" => {
+            let base_tmpl = world_data
+                .npc_templates
+                .get(&1)
+                .ok_or_else(|| "missing base npc template 1".to_string())?;
+            let mut sin_tmpl = (**base_tmpl).clone();
+            sin_tmpl.self_id = 12564;
+            let sin_oid = state.npc_world.allocate_id();
+            state.npc_world.npcs.insert(
+                sin_oid,
+                NpcInstance {
+                    id: sin_oid,
+                    template: Arc::new(sin_tmpl),
+                    blueprint: None,
+                    head: 0,
+                    dead: false,
+                    state_run: false,
+                    show_summon_animation: false,
+                    state_attack: false,
+                    combat: None,
+                    spoil: None,
+                    sown: None,
+                    home_x: 111,
+                    home_y: 222,
+                    home_z: -333,
+                },
+            );
+            let mut ss = super::summon::SummonState::new_servitor(
+                char_id, 0, super::summon::SummonControlMode::Idle, true,
+                60_000, 60_000, 0, 0, 0, 0, 0, 0, 0, 0,
+            );
+            ss.is_pet = true;
+            ss.pet_level = 55;
+            ss.control_item_id = Some(ctrl_item_id);
+            state.npc_world.summons.insert(sin_oid, ss);
+            state.npc_world.owner_to_summon.insert(char_id, sin_oid);
+            let row = CharacterQuestRecord {
+                quest_id: 422,
+                state: "started".to_string(),
+                variables: BTreeMap::new(),
+            };
+            let q422 = MidQuestHandler::new(422)
+                .ok_or_else(|| "MidQuestHandler(422) missing".to_string())?;
+            let m422 = q422
+                .build_context(&store, &state, conn_id, char_id, Some(&row), 42)
+                .ok_or_else(|| "Q422 build_context returned None".to_string())?;
+            if m422.pk_count == 3 {
+                verified.push("pk_count");
+            }
+            if m422.sin_eater_level == 55 && m422.sin_eater_summoned {
+                verified.push("sin_eater_level");
+            }
+            if m422.active_npc_talk_id == 7379 {
+                verified.push("active_npc_talk_id");
+            }
+            if m422.kill_npc_level == 42 {
+                verified.push("kill_npc_level");
+            }
+            if (m422.quest_adena_rate - 5.0).abs() < 1e-6 {
+                verified.push("quest_adena_rate");
+            }
+            let q635 = MidQuestHandler::new(635)
+                .ok_or_else(|| "MidQuestHandler(635) missing".to_string())?;
+            let m635 = q635
+                .build_context(&store, &state, conn_id, char_id, Some(&row), 42)
+                .ok_or_else(|| "Q635 build_context returned None".to_string())?;
+            if m635.active_quest_count == 1 {
+                verified.push("active_quest_count");
+            }
+            state.npc_world.quest_spawns.insert(
+                sin_oid,
+                super::npc_world::QuestOwnedSpawn {
+                    owner_char_id: char_id,
+                    quest_id: 340,
+                    template_id: 7989,
+                    despawn_at_ms: u64::MAX,
+                },
+            );
+            let q340 = MidQuestHandler::new(340)
+                .ok_or_else(|| "MidQuestHandler(340) missing".to_string())?;
+            let m340 = q340
+                .build_context(&store, &state, conn_id, char_id, Some(&row), 42)
+                .ok_or_else(|| "Q340 build_context returned None".to_string())?;
+            if m340.owned_spawns.contains(&7989) {
+                verified.push("owned_spawns");
+            }
+            Ok(verified)
+        }
+        "secondProf" => {
+            let herod_oid = state.npc_world.allocate_id();
+            let herod_tmpl = world_data
+                .npc_templates
+                .get(&5119)
+                .ok_or_else(|| "missing Herod 5119".to_string())?;
+            state.npc_world.npcs.insert(
+                herod_oid,
+                NpcInstance {
+                    id: herod_oid,
+                    template: Arc::clone(herod_tmpl),
+                    blueprint: None,
+                    head: 0,
+                    dead: false,
+                    state_run: false,
+                    show_summon_animation: false,
+                    state_attack: false,
+                    combat: None,
+                    spoil: None,
+                    sown: None,
+                    home_x: 111,
+                    home_y: 222,
+                    home_z: -333,
+                },
+            );
+            state.npc_world.quest_spawns.insert(
+                herod_oid,
+                super::npc_world::QuestOwnedSpawn {
+                    owner_char_id: char_id,
+                    quest_id: 212,
+                    template_id: 5119,
+                    despawn_at_ms: u64::MAX,
+                },
+            );
+            if let Some(s) = state.sessions.get_mut(&conn_id) {
+                if let Some(t) = s.active_npc_talk.as_mut() {
+                    t.object_id = herod_oid;
+                }
+            }
+            let hook = QuestHookTarget {
+                npc_object_id: Some(herod_oid),
+                ..QuestHookTarget::none()
+            };
+            let q212 = SecondProfQuestHandler::new(212)
+                .ok_or_else(|| "SecondProfQuestHandler(212) missing".to_string())?;
+            let c212 = q212
+                .build_context(&store, &state, conn_id, char_id, None, 5119, hook)
+                .ok_or_else(|| "Q212 build_context returned None".to_string())?;
+            if c212.actor_id == char_id {
+                verified.push("actor_id");
+            }
+            if c212.actor_coords == [111, 222, -333] {
+                verified.push("coords");
+            }
+            if c212.actor_mounted {
+                verified.push("mounted");
+            }
+            if c212.equipped_weapon_id == 1181 {
+                verified.push("equipped_weapon_id");
+            }
+            if c212.active_npc_talk_id == 7379 && c212.active_npc_talk_owned {
+                verified.push("active_npc");
+            }
+            if c212.target_npc_id == 5119 && c212.target_npc_owned {
+                verified.push("target_npc");
+            }
+            if c212.has_living_personal_spawn {
+                verified.push("has_living_personal_spawn");
+            }
+            if (c212.quest_adena_rate - 5.0).abs() < 1e-6 {
+                verified.push("quest_adena_rate");
+            }
+
+            let h_tmpl = world_data
+                .npc_templates
+                .get(&12311)
+                .ok_or_else(|| "missing Hatchling 12311".to_string())?;
+            let h_oid = state.npc_world.allocate_id();
+            let _ = state.hot_world.upsert_entity(l2_hot_world_core::EntitySpec {
+                entity_id: h_oid,
+                flags: l2_hot_world_core::FLAG_ALIVE,
+                hp: 100.0,
+                max_hp: 100.0,
+                mp: 50.0,
+                max_mp: 50.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: 111.0,
+                y: 222.0,
+                z: -333.0,
+                move_speed: 120.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            });
+            state.npc_world.npcs.insert(
+                h_oid,
+                NpcInstance {
+                    id: h_oid,
+                    template: Arc::clone(h_tmpl),
+                    blueprint: None,
+                    head: 0,
+                    dead: false,
+                    state_run: false,
+                    show_summon_animation: false,
+                    state_attack: false,
+                    combat: None,
+                    spoil: None,
+                    sown: None,
+                    home_x: 111,
+                    home_y: 222,
+                    home_z: -333,
+                },
+            );
+            let mut hs = super::summon::SummonState::new_servitor(
+                char_id, 0, super::summon::SummonControlMode::Idle, true,
+                60_000, 60_000, 0, 0, 0, 0, 0, 0, 0, 0,
+            );
+            hs.is_pet = true;
+            hs.pet_level = 55;
+            hs.control_item_id = Some(ctrl_item_id);
+            state.npc_world.summons.insert(h_oid, hs);
+            state.npc_world.owner_to_summon.insert(char_id, h_oid);
+            let q230 = SecondProfQuestHandler::new(230)
+                .ok_or_else(|| "SecondProfQuestHandler(230) missing".to_string())?;
+            let c230 = q230
+                .build_context(&store, &state, conn_id, char_id, None, 0, hook)
+                .ok_or_else(|| "Q230 build_context returned None".to_string())?;
+            if c230.has_active_summon {
+                verified.push("has_active_summon");
+            }
+            let mut vars421 = BTreeMap::new();
+            vars421.insert("controlId".to_string(), ctrl_item_id.to_string());
+            let row421 = CharacterQuestRecord {
+                quest_id: 421,
+                state: "started".to_string(),
+                variables: vars421,
+            };
+            let q421 = SecondProfQuestHandler::new(421)
+                .ok_or_else(|| "SecondProfQuestHandler(421) missing".to_string())?;
+            let pet_hook = QuestHookTarget {
+                source_id: Some(h_oid),
+                ..QuestHookTarget::none()
+            };
+            let c421 = q421
+                .build_context(&store, &state, conn_id, char_id, Some(&row421), 0, pet_hook)
+                .ok_or_else(|| "Q421 build_context returned None".to_string())?;
+            if c421.hatchling_valid_nearby
+                && c421.hatchling_control_id == ctrl_item_id
+                && c421.source_is_valid_pet
+            {
+                verified.push("pet_fields");
+            }
+            Ok(verified)
+        }
+        "thirdProf" => {
+            let mut vars = BTreeMap::new();
+            vars.insert("cond".to_string(), "2".to_string());
+            vars.insert("kills".to_string(), "6".to_string());
+            vars.insert("targetClassId".to_string(), "88".to_string());
+            let row = CharacterQuestRecord {
+                quest_id: third_profession::QUEST_ID,
+                state: "started".to_string(),
+                variables: vars,
+            };
+            let tctx = ThirdProfessionHandler::build_context(Some(&row), 2, 76);
+            if tctx.class_id == 2 {
+                verified.push("class");
+            }
+            if tctx.cond == 2 {
+                verified.push("cond");
+            }
+            if tctx.kills == 6 {
+                verified.push("kills");
+            }
+            if tctx.target_class_id == 88 {
+                verified.push("target_class");
+            }
+            Ok(verified)
+        }
+        "recipeContract" => {
+            let mut base_def = recipe_contract_defs()
+                .first()
+                .cloned()
+                .ok_or_else(|| "no recipe contract definitions".to_string())?;
+            base_def.requires_contract_id = Some(1007);
+            let handler = RecipeContractHandler::new(base_def);
+            let mut vars = BTreeMap::new();
+            vars.insert("kills_json".to_string(), "[3,4]".to_string());
+            vars.insert("rewardId".to_string(), "5001".to_string());
+            vars.insert("completedOnce".to_string(), "1".to_string());
+            let row = CharacterQuestRecord {
+                quest_id: handler.def.id,
+                state: "started".to_string(),
+                variables: vars,
+            };
+            let mut req_vars = BTreeMap::new();
+            req_vars.insert("completedOnce".to_string(), "1".to_string());
+            let req_row = CharacterQuestRecord {
+                quest_id: 1007,
+                state: "completed".to_string(),
+                variables: req_vars,
+            };
+            let cctx = handler.build_context(Some(&row), 70, &[req_row]);
+            if cctx.kills == vec![3, 4] {
+                verified.push("kills");
+            }
+            if cctx.reward_id == 5001 {
+                verified.push("reward_choice");
+            }
+            if cctx.completed_once {
+                verified.push("completed_once");
+            }
+            if cctx.required_contract_completed_once {
+                verified.push("required_contract");
+            }
+            Ok(verified)
+        }
+        _ => Err(format!("unknown quest family '{family}'")),
     }
 }

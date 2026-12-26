@@ -52,8 +52,8 @@
           "total": 182
         },
         "spawnDefs": {
-          "resolved": 10310,
-          "total": 10310,
+          "resolved": 10347,
+          "total": 10347,
           "missing": 0
         },
         "strongType": {
@@ -61,8 +61,8 @@
           "total": 588
         },
         "questNpcRewardRefs": {
-          "resolved": 39,
-          "total": 39
+          "resolved": 35,
+          "total": 35
         },
         "recipeSourceRefs": {
           "resolved": 123,
@@ -76,8 +76,20 @@
           12527
         ],
         "disabledReasonMismatches": [
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          31,
           32,
+          33,
           35,
+          37,
           38,
           39
         ]
@@ -158,28 +170,28 @@
       "ruleId": "content.audit_coverage",
       "arithmetic": "data_census",
       "inputs": {
-        "scope": "D7 quest/NPC/content audit at develop ecc75441a"
+        "scope": "D7 quest/NPC/content audit"
       },
       "expected": {
         "liveDeclarativeQuestsRuntimeCovered": 41,
-        "activeQuestsTotal": 164,
-        "activeQuestsUnchecked": 123,
+        "activeQuestsTotal": 174,
+        "activeQuestsUnchecked": 0,
         "strongTypeBindingsValueAudited": 588,
         "spawnTemplateRowsCountAudited": 4614,
-        "spawnDefsReferentialAudit": 10310,
+        "spawnDefsReferentialAudit": 10347,
         "skillBindingsCountDuplicateTemplateAudit": 9781,
         "representativeRewardRowsCompared": 7,
         "recipeSourceQuestsItemAudited": 11,
         "disabledReasonsAudited": 16,
         "affectedIdsAudited": {
           "grandBoss": 12,
-          "raidBalance": 586,
+          "raidBalance": 479,
           "missingServiceNpcs": 0
         },
         "perQuestScriptsModeledInLean": 0,
         "uncheckedLedger": [
-          "full per-quest reward values for 164 active quests",
-          "full 3,750 NPC row audit",
+          "full per-quest reward values for 174 active quests",
+          "full 3,787 NPC row audit",
           "full item/recipe catalog audit (D2)",
           "public C4 per-quest script comparison for every quest"
         ]

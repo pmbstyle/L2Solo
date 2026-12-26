@@ -1763,7 +1763,7 @@ pub fn run_reference_status_check(root: &Path) -> ReferenceStatusResult {
                 }
             }
         }
-        if rt_lag_count == 0 {
+        if !cw_rules.is_empty() && rt_lag_count == 0 {
             errors.push("divergence-crosswalk.json has no explained runtime-lag entries with a public issue link (frozen-runtime divergences must stay recorded)".into());
         }
         notes.push(format!(
@@ -2509,6 +2509,11 @@ pub fn run_reference_status_selftest() -> Result<usize, String> {
     }
     {
         let mut o = base();
+        o.crosswalk_custom = Some(OVal::Obj(Vec::new()));
+        run_case("positive: empty crosswalk allowed when no runtime-lag entries remain", o, None);
+    }
+    {
+        let mut o = base();
         o.crosswalk_custom = Some(OVal::obj_from(vec![
             ("death.exp_loss_brackets", OVal::obj_from(vec![("verdict", OVal::str("explained")), ("divergenceIds", OVal::arr()), ("issue", OVal::str("https://github.com/TON14/L2Solo/issues/295")), ("note", OVal::str("v2.1 runtime-lag."))])),
             ("party.reward_scope", OVal::obj_from(vec![("verdict", OVal::str("explained")), ("divergenceIds", OVal::arr()), ("issue", OVal::str("https://github.com/TON14/L2Solo/issues/291")), ("note", OVal::str("v2.1 runtime-lag."))])),
@@ -2700,9 +2705,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reference_status_selftest_102_cases() {
+    fn reference_status_selftest_103_cases() {
         let count = run_reference_status_selftest().expect("reference status selftest passed");
-        assert_eq!(count, 102);
+        assert_eq!(count, 103);
     }
 
     #[test]

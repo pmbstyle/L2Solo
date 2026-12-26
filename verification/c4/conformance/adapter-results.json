@@ -136,10 +136,10 @@
       "executed": 12,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 11,
+      "pass": 12,
       "ruleId": "arena.giran_zone",
-      "supported": 11,
-      "unsupported": 1,
+      "supported": 12,
+      "unsupported": 0,
       "vectors": 12
     },
     {
@@ -343,22 +343,22 @@
       "vectors": 22
     },
     {
-      "executed": 0,
+      "executed": 1,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 1,
       "ruleId": "content.audit_coverage",
-      "supported": 0,
+      "supported": 1,
       "unsupported": 0,
       "vectors": 1
     },
     {
-      "executed": 0,
+      "executed": 1,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 1,
       "ruleId": "content.cross_reference_integrity",
-      "supported": 0,
+      "supported": 1,
       "unsupported": 0,
       "vectors": 1
     },
@@ -956,10 +956,10 @@
       "executed": 8,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 7,
+      "pass": 8,
       "ruleId": "geodata.barrier_garden_of_eva",
-      "supported": 7,
-      "unsupported": 1,
+      "supported": 8,
+      "unsupported": 0,
       "vectors": 8
     },
     {
@@ -996,10 +996,10 @@
       "executed": 18,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 17,
+      "pass": 18,
       "ruleId": "geodata.los",
-      "supported": 17,
-      "unsupported": 1,
+      "supported": 18,
+      "unsupported": 0,
       "vectors": 18
     },
     {
@@ -1266,10 +1266,10 @@
       "executed": 38,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 37,
+      "pass": 38,
       "ruleId": "manor.order_and_trade",
-      "supported": 37,
-      "unsupported": 1,
+      "supported": 38,
+      "unsupported": 0,
       "vectors": 38
     },
     {
@@ -1366,10 +1366,10 @@
       "executed": 16,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 8,
+      "pass": 9,
       "ruleId": "noblesse.grant_and_status",
-      "supported": 8,
-      "unsupported": 8,
+      "supported": 9,
+      "unsupported": 7,
       "vectors": 16
     },
     {
@@ -1416,49 +1416,49 @@
       "executed": 2,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 1,
       "ruleId": "npc.ai_type_assignment",
-      "supported": 0,
-      "unsupported": 2,
+      "supported": 1,
+      "unsupported": 1,
       "vectors": 2
     },
     {
       "executed": 1,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 1,
       "ruleId": "npc.dynamic_service_npcs",
-      "supported": 0,
-      "unsupported": 1,
+      "supported": 1,
+      "unsupported": 0,
       "vectors": 1
     },
     {
       "executed": 19,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 12,
+      "pass": 19,
       "ruleId": "npc.grand_boss_overlay",
-      "supported": 12,
-      "unsupported": 7,
+      "supported": 19,
+      "unsupported": 0,
       "vectors": 19
     },
     {
       "executed": 2,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 2,
       "ruleId": "npc.quest_content_bindings",
-      "supported": 0,
-      "unsupported": 2,
+      "supported": 2,
+      "unsupported": 0,
       "vectors": 2
     },
     {
-      "executed": 0,
+      "executed": 2,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 2,
       "ruleId": "npc.quest_npc_availability",
-      "supported": 0,
+      "supported": 2,
       "unsupported": 0,
       "vectors": 2
     },
@@ -1466,29 +1466,19 @@
       "executed": 8,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 6,
+      "pass": 8,
       "ruleId": "npc.raid_entity_balance",
-      "supported": 6,
-      "unsupported": 2,
+      "supported": 8,
+      "unsupported": 0,
       "vectors": 8
     },
     {
       "executed": 2,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 2,
       "ruleId": "npc.skill_binding_integrity",
-      "supported": 0,
-      "unsupported": 2,
-      "vectors": 2
-    },
-    {
-      "executed": 0,
-      "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
-      "ruleId": "npc.skill_catalogue_composition",
-      "supported": 0,
+      "supported": 2,
       "unsupported": 0,
       "vectors": 2
     },
@@ -1497,9 +1487,19 @@
       "fail": 0,
       "hasAdapter": true,
       "pass": 0,
-      "ruleId": "npc.spawn_catalogue_integrity",
+      "ruleId": "npc.skill_catalogue_composition",
       "supported": 0,
       "unsupported": 2,
+      "vectors": 2
+    },
+    {
+      "executed": 2,
+      "fail": 0,
+      "hasAdapter": true,
+      "pass": 2,
+      "ruleId": "npc.spawn_catalogue_integrity",
+      "supported": 2,
+      "unsupported": 0,
       "vectors": 2
     },
     {
@@ -1516,20 +1516,20 @@
       "executed": 2,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 1,
+      "pass": 2,
       "ruleId": "npc.strong_type_max_hp_mul",
-      "supported": 1,
-      "unsupported": 1,
+      "supported": 2,
+      "unsupported": 0,
       "vectors": 2
     },
     {
       "executed": 2,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 2,
       "ruleId": "npc.template_precedence",
-      "supported": 0,
-      "unsupported": 2,
+      "supported": 2,
+      "unsupported": 0,
       "vectors": 2
     },
     {
@@ -1586,10 +1586,10 @@
       "executed": 32,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 31,
+      "pass": 32,
       "ruleId": "party.membership_invariants",
-      "supported": 31,
-      "unsupported": 1,
+      "supported": 32,
+      "unsupported": 0,
       "vectors": 32
     },
     {
@@ -1606,10 +1606,10 @@
       "executed": 7,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 6,
+      "pass": 7,
       "ruleId": "party.reward_scope",
-      "supported": 6,
-      "unsupported": 1,
+      "supported": 7,
+      "unsupported": 0,
       "vectors": 7
     },
     {
@@ -1833,12 +1833,12 @@
       "vectors": 15
     },
     {
-      "executed": 0,
+      "executed": 17,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 17,
       "ruleId": "quest.authored_reward_data",
-      "supported": 0,
+      "supported": 17,
       "unsupported": 0,
       "vectors": 17
     },
@@ -1906,10 +1906,10 @@
       "executed": 20,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 19,
+      "pass": 20,
       "ruleId": "quest.declarative_drop_rules",
-      "supported": 19,
-      "unsupported": 1,
+      "supported": 20,
+      "unsupported": 0,
       "vectors": 20
     },
     {
@@ -1953,12 +1953,12 @@
       "vectors": 12
     },
     {
-      "executed": 0,
+      "executed": 6,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 6,
       "ruleId": "quest.family_runtime_adapters",
-      "supported": 0,
+      "supported": 6,
       "unsupported": 0,
       "vectors": 6
     },
@@ -2016,29 +2016,29 @@
       "executed": 6,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 4,
+      "pass": 6,
       "ruleId": "quest.quest_spawn_ownership",
-      "supported": 4,
-      "unsupported": 2,
+      "supported": 6,
+      "unsupported": 0,
       "vectors": 6
     },
     {
       "executed": 6,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 5,
+      "pass": 6,
       "ruleId": "quest.recipe_field_contract",
-      "supported": 5,
-      "unsupported": 1,
+      "supported": 6,
+      "unsupported": 0,
       "vectors": 6
     },
     {
-      "executed": 0,
+      "executed": 3,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 3,
       "ruleId": "quest.registry_activation",
-      "supported": 0,
+      "supported": 3,
       "unsupported": 0,
       "vectors": 3
     },
@@ -2076,10 +2076,10 @@
       "executed": 8,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 1,
+      "pass": 8,
       "ruleId": "quest.third_profession_routes",
-      "supported": 1,
-      "unsupported": 7,
+      "supported": 8,
+      "unsupported": 0,
       "vectors": 8
     },
     {
@@ -2326,10 +2326,10 @@
       "executed": 15,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 10,
+      "pass": 13,
       "ruleId": "sa.weapon_procs",
-      "supported": 10,
-      "unsupported": 5,
+      "supported": 13,
+      "unsupported": 2,
       "vectors": 15
     },
     {
@@ -2496,10 +2496,10 @@
       "executed": 32,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 18,
+      "pass": 32,
       "ruleId": "shop.price_resolution",
-      "supported": 18,
-      "unsupported": 14,
+      "supported": 32,
+      "unsupported": 0,
       "vectors": 32
     },
     {
@@ -2586,10 +2586,10 @@
       "executed": 17,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 8,
+      "pass": 17,
       "ruleId": "siege.headquarters_and_siege_skills",
-      "supported": 8,
-      "unsupported": 9,
+      "supported": 17,
+      "unsupported": 0,
       "vectors": 17
     },
     {
@@ -2806,10 +2806,10 @@
       "executed": 11,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 10,
+      "pass": 11,
       "ruleId": "spawn.corpse_decay",
-      "supported": 10,
-      "unsupported": 1,
+      "supported": 11,
+      "unsupported": 0,
       "vectors": 11
     },
     {
@@ -2996,10 +2996,10 @@
       "executed": 15,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 14,
+      "pass": 15,
       "ruleId": "summon.pet_cubic",
-      "supported": 14,
-      "unsupported": 1,
+      "supported": 15,
+      "unsupported": 0,
       "vectors": 15
     },
     {
@@ -3166,23 +3166,17 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 7339,
+    "executed": 7371,
     "fail": 0,
-    "pass": 7215,
+    "pass": 7311,
     "rules": 316,
-    "rulesWithAdapter": 304,
-    "rulesWithAdapterExecution": 296,
-    "supported": 7215,
-    "unsupported": 124,
+    "rulesWithAdapter": 311,
+    "rulesWithAdapterExecution": 308,
+    "supported": 7311,
+    "unsupported": 60,
     "vectors": 7446
   },
   "unsupported": [
-    {
-      "file": "arena-duel.json",
-      "message": "arena.giran_zone: external lisvusArenaZones XML list not in data/",
-      "ruleId": "arena.giran_zone",
-      "vectorId": "arena-data-audit"
-    },
     {
       "file": "clan-hall.json",
       "message": "clan_hall.functions: door-and-leave covers unmodeled runtime door/leave policy",
@@ -3232,90 +3226,6 @@
       "vectorId": "gap-audit"
     },
     {
-      "file": "d2-reconciliation.json",
-      "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic",
-      "ruleId": "shop.price_resolution",
-      "vectorId": "full-c4-item-catalog-census"
-    },
-    {
-      "file": "d2-reconciliation.json",
-      "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic",
-      "ruleId": "shop.price_resolution",
-      "vectorId": "local-snapshot-gap-census"
-    },
-    {
-      "file": "d2-reconciliation.json",
-      "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic",
-      "ruleId": "shop.price_resolution",
-      "vectorId": "stackable-canonical-census"
-    },
-    {
-      "file": "d2-reconciliation.json",
-      "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic",
-      "ruleId": "shop.price_resolution",
-      "vectorId": "item-numeric-canonical-audit"
-    },
-    {
-      "file": "d2-reconciliation.json",
-      "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic",
-      "ruleId": "shop.price_resolution",
-      "vectorId": "duplicate-self-ids-reference"
-    },
-    {
-      "file": "d2-reconciliation.json",
-      "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic",
-      "ruleId": "shop.price_resolution",
-      "vectorId": "shop-list-71-npc-7420"
-    },
-    {
-      "file": "d2-reconciliation.json",
-      "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic",
-      "ruleId": "shop.price_resolution",
-      "vectorId": "seven-signs-item-closure"
-    },
-    {
-      "file": "d2-reconciliation.json",
-      "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic",
-      "ruleId": "shop.price_resolution",
-      "vectorId": "issue-data-parts-closure"
-    },
-    {
-      "file": "d2-reconciliation.json",
-      "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic",
-      "ruleId": "shop.price_resolution",
-      "vectorId": "recipe-closure-full-c4"
-    },
-    {
-      "file": "d2-reconciliation.json",
-      "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic",
-      "ruleId": "shop.price_resolution",
-      "vectorId": "recipe-closure-local-snapshot"
-    },
-    {
-      "file": "d2-reconciliation.json",
-      "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic",
-      "ruleId": "shop.price_resolution",
-      "vectorId": "recipe-source-catalog-closure"
-    },
-    {
-      "file": "d2-reconciliation.json",
-      "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic",
-      "ruleId": "shop.price_resolution",
-      "vectorId": "recipe-npc-fee-canonical-vs-public"
-    },
-    {
-      "file": "d2-reconciliation.json",
-      "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic",
-      "ruleId": "shop.price_resolution",
-      "vectorId": "recipe-5008-canonical-duplicate"
-    },
-    {
-      "file": "d2-reconciliation.json",
-      "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic",
-      "ruleId": "shop.price_resolution",
-      "vectorId": "recipe-public-data-identity"
-    },
-    {
       "file": "d4-prototype-boundary.json",
       "message": "prototype.geodata_model: proof-inventory audit vector lists verifiedFunctions/rules/unproven metadata alongside expected.theorems and top-level geodataManifest (not executable via pure-core adapter)",
       "ruleId": "prototype.geodata_model",
@@ -3323,13 +3233,13 @@
     },
     {
       "file": "damage-modifiers.json",
-      "message": "damage.target_modifiers: static NPC data-audit vector",
+      "message": "damage.target_modifiers: static NPC data-audit vector requires shared production loader invocation (not duplicated census)",
       "ruleId": "damage.target_modifiers",
       "vectorId": "data-audit-loaded-npc-traits"
     },
     {
       "file": "damage-modifiers.json",
-      "message": "damage.target_modifiers: static NPC data-audit vector",
+      "message": "damage.target_modifiers: static NPC data-audit vector requires shared production loader invocation (not duplicated census)",
       "ruleId": "damage.target_modifiers",
       "vectorId": "data-audit-loaded-npc-passive-modifiers"
     },
@@ -3341,33 +3251,21 @@
     },
     {
       "file": "effects.json",
-      "message": "effect.expiry_persistence: audit pending live schema/order verification",
+      "message": "effect.expiry_persistence: audit pending live schema/order execution test (not source-text grep)",
       "ruleId": "effect.expiry_persistence",
       "vectorId": "restore-persist-all-policy-audit"
     },
     {
       "file": "effects.json",
-      "message": "effect.expiry_persistence: audit pending live schema/order verification",
+      "message": "effect.expiry_persistence: audit pending live schema/order execution test (not source-text grep)",
       "ruleId": "effect.expiry_persistence",
       "vectorId": "restore-before-userinfo-order"
-    },
-    {
-      "file": "geodata-barriers.json",
-      "message": "geodata.barrier_garden_of_eva: data-invariant door table audit vector; Garden of Eva 420s open/close state machine and DoorStatusUpdate broadcasts are not yet wired in l2-server",
-      "ruleId": "geodata.barrier_garden_of_eva",
-      "vectorId": "garden-door-table-audit"
     },
     {
       "file": "geodata-barriers.json",
       "message": "geodata.barrier_siege: castle catalog audit vector mixes managedGroups/prose doorMasks not exposed by a pure API (live siege door barriers are wired via SharedDynamicBarriers)",
       "ruleId": "geodata.barrier_siege",
       "vectorId": "castle-catalog-audit"
-    },
-    {
-      "file": "geodata-codec-step.json",
-      "message": "geodata.los: Garden of Eva 420s open/close door cycle is not yet wired in l2-server",
-      "ruleId": "geodata.los",
-      "vectorId": "garden-barrier-blocks"
     },
     {
       "file": "karma-pk.json",
@@ -3377,15 +3275,9 @@
     },
     {
       "file": "karma-pk.json",
-      "message": "karma.access_restrictions: AltSettings.properties config audit not a pure predicate",
+      "message": "karma.access_restrictions: AltSettings.properties config audit diverges from L2Solo closesTowns policy (shop/warehouse refused outside Floran)",
       "ruleId": "karma.access_restrictions",
       "vectorId": "alt-karma-defaults"
-    },
-    {
-      "file": "manor-fishing-rift.json",
-      "message": "manor.order_and_trade: prose authority summary vector",
-      "ruleId": "manor.order_and_trade",
-      "vectorId": "treasury-direction-confirmed"
     },
     {
       "file": "npc-ai.json",
@@ -3395,129 +3287,21 @@
     },
     {
       "file": "npc-content-audit.json",
-      "message": "npc.template_precedence: 'precedence-census' requires duplicate-ID winner resolution and synthetic overlay totals from data_loader.rs",
-      "ruleId": "npc.template_precedence",
-      "vectorId": "precedence-census"
+      "message": "npc.skill_catalogue_composition: load_skill_defs() omits c4_grand_bosses.json#skillTemplates and c4_phantom_summons.json#templates",
+      "ruleId": "npc.skill_catalogue_composition",
+      "vectorId": "source-composition"
     },
     {
       "file": "npc-content-audit.json",
-      "message": "npc.template_precedence: 'service-npc-presence' covers missingFromNative and syntheticGatekeepersPresent overlay state from data_loader.rs",
-      "ruleId": "npc.template_precedence",
-      "vectorId": "service-npc-presence"
+      "message": "npc.skill_catalogue_composition: native Rust has no threatMembership table (prepareThreats/threatFor) and load_npc_combat_skills() accepts SKILL_TARGET_FRIENDLY and lacks notUsedInC4/negative-distance filtering",
+      "ruleId": "npc.skill_catalogue_composition",
+      "vectorId": "threat-and-combat-filter"
     },
     {
       "file": "npc-content-audit.json",
-      "message": "npc.raid_entity_balance: historical snapshot/mixed policy vector 'affected-templates'",
-      "ruleId": "npc.raid_entity_balance",
-      "vectorId": "affected-templates"
-    },
-    {
-      "file": "npc-content-audit.json",
-      "message": "npc.raid_entity_balance: historical snapshot/mixed policy vector 'negative-controls'",
-      "ruleId": "npc.raid_entity_balance",
-      "vectorId": "negative-controls"
-    },
-    {
-      "file": "npc-content-audit.json",
-      "message": "npc.strong_type_max_hp_mul: static cross-link audit 'reward-runtime-cross-link'",
-      "ruleId": "npc.strong_type_max_hp_mul",
-      "vectorId": "reward-runtime-cross-link"
-    },
-    {
-      "file": "npc-content-audit.json",
-      "message": "npc.skill_binding_integrity: 'binding-census' includes npcTemplateLessSkillIds/petOnlyNpcIds/filtering rules beyond pure-core scope",
-      "ruleId": "npc.skill_binding_integrity",
-      "vectorId": "binding-census"
-    },
-    {
-      "file": "npc-content-audit.json",
-      "message": "npc.skill_binding_integrity: 'duplicate-handling' covers duplicateTriples filtering and damage deduplication across runtime loaders",
-      "ruleId": "npc.skill_binding_integrity",
-      "vectorId": "duplicate-handling"
-    },
-    {
-      "file": "npc-content-audit.json",
-      "message": "npc.ai_type_assignment: 'ai-census' includes template/runtime coverage fields (loadedRowsWithTemplateAi, coveredRows, nativeReadsAiJson) beyond static ai.json",
-      "ruleId": "npc.ai_type_assignment",
-      "vectorId": "ai-census"
-    },
-    {
-      "file": "npc-content-audit.json",
-      "message": "npc.ai_type_assignment: 'explicit-vs-derived' tracks canonicalDecision/doNotClaimBoth policy across runtime AI loaders",
+      "message": "npc.ai_type_assignment: canonicalDecision is unresolved and LoadedWorldData::npc_ai_type has zero production runtime callers",
       "ruleId": "npc.ai_type_assignment",
       "vectorId": "explicit-vs-derived"
-    },
-    {
-      "file": "npc-content-audit.json",
-      "message": "npc.spawn_catalogue_integrity: 'spawn-census' includes spawn census totals and missingTemplates checks against data_loader.rs",
-      "ruleId": "npc.spawn_catalogue_integrity",
-      "vectorId": "spawn-census"
-    },
-    {
-      "file": "npc-content-audit.json",
-      "message": "npc.spawn_catalogue_integrity: 'synthetic-and-quest-spawns' covers synthetic gatekeepers, late-town/ziggurat overlays, and quest-content spawn definitions from data_loader.rs",
-      "ruleId": "npc.spawn_catalogue_integrity",
-      "vectorId": "synthetic-and-quest-spawns"
-    },
-    {
-      "file": "npc-content-audit.json",
-      "message": "npc.quest_content_bindings: 'quest-content-census' includes reward-item/recipe cross-links outside pure-core scope",
-      "ruleId": "npc.quest_content_bindings",
-      "vectorId": "quest-content-census"
-    },
-    {
-      "file": "npc-content-audit.json",
-      "message": "npc.quest_content_bindings: 'chest-7989-quest-spawn-only' covers quest-exclusive template/spawn exclusion rules in runtime loaders",
-      "ruleId": "npc.quest_content_bindings",
-      "vectorId": "chest-7989-quest-spawn-only"
-    },
-    {
-      "file": "npc-content-audit.json",
-      "message": "npc.dynamic_service_npcs: 'service-overlay-census' requires synthetic runtime overlay totals (zigguratSynthetic, nativeTotal) from data_loader.rs",
-      "ruleId": "npc.dynamic_service_npcs",
-      "vectorId": "service-overlay-census"
-    },
-    {
-      "file": "npc-template-content.json",
-      "message": "npc.grand_boss_overlay: multi-file cross-audit vector pending",
-      "ruleId": "npc.grand_boss_overlay",
-      "vectorId": "overlay-data-anchor"
-    },
-    {
-      "file": "npc-template-content.json",
-      "message": "npc.grand_boss_overlay: multi-file cross-audit vector pending",
-      "ruleId": "npc.grand_boss_overlay",
-      "vectorId": "overlay-public-lisvus-crosscheck"
-    },
-    {
-      "file": "npc-template-content.json",
-      "message": "npc.grand_boss_overlay: multi-file cross-audit vector pending",
-      "ruleId": "npc.grand_boss_overlay",
-      "vectorId": "overlay-load-order-replacement"
-    },
-    {
-      "file": "npc-template-content.json",
-      "message": "npc.grand_boss_overlay: multi-file cross-audit vector pending",
-      "ruleId": "npc.grand_boss_overlay",
-      "vectorId": "overlay-strong-type-not-applied"
-    },
-    {
-      "file": "npc-template-content.json",
-      "message": "npc.grand_boss_overlay: multi-file cross-audit vector pending",
-      "ruleId": "npc.grand_boss_overlay",
-      "vectorId": "overlay-raid-balance-pre-cutover-residual"
-    },
-    {
-      "file": "npc-template-content.json",
-      "message": "npc.grand_boss_overlay: multi-file cross-audit vector pending",
-      "ruleId": "npc.grand_boss_overlay",
-      "vectorId": "overlay-reward-basis"
-    },
-    {
-      "file": "npc-template-content.json",
-      "message": "npc.grand_boss_overlay: multi-file cross-audit vector pending",
-      "ruleId": "npc.grand_boss_overlay",
-      "vectorId": "overlay-unmodeled-sections"
     },
     {
       "file": "olympiad-noblesse.json",
@@ -3575,12 +3359,6 @@
     },
     {
       "file": "olympiad-noblesse.json",
-      "message": "noblesse.grant_and_status: static audit/prose vector 'noblesse-default-params'",
-      "ruleId": "noblesse.grant_and_status",
-      "vectorId": "noblesse-default-params"
-    },
-    {
-      "file": "olympiad-noblesse.json",
       "message": "noblesse.grant_and_status: static audit/prose vector 'noblesse-skill-data-blessing-fortune'",
       "ruleId": "noblesse.grant_and_status",
       "vectorId": "noblesse-skill-data-blessing-fortune"
@@ -3622,20 +3400,8 @@
       "vectorId": "noblesse-items-and-runtime-census"
     },
     {
-      "file": "party-state.json",
-      "message": "scenario \"dismiss_0x2d\": not modeled in l2-party-core",
-      "ruleId": "party.membership_invariants",
-      "vectorId": "dismiss-0x2d-native-extension"
-    },
-    {
-      "file": "party-state.json",
-      "message": "radius-constants audit vector: pure PARTY_REWARD_RADIUS/PARTY_QUEST_MAX_HEIGHT_DIFFERENCE are available, but lisvusAltPartyRange/AltPartyRange2 constants are not in l2-party-core",
-      "ruleId": "party.reward_scope",
-      "vectorId": "radius-constants"
-    },
-    {
       "file": "pvp-flags.json",
-      "message": "config-default audit: pure dependency constants verified for [pvpProperties.MinKarma, pvpProperties.MaxKarma, pvpProperties.XPDivider, pvpProperties.MinimumPKRequiredToDrop, ratesProperties.KarmaDropLimit, ratesProperties.KarmaRateDrop, ratesProperties.KarmaRateDropItem, ratesProperties.KarmaRateDropEquip, ratesProperties.KarmaRateDropEquipWeapon, pvpProperties.PvPVsPvPTime, nativeVsReference.partyRewardRadius.native]; nativeVsReference.flagMs.native=15000 superseded by C4 PvPVsPvPTime=20000, but reference/runtime config fields are unverified (pvpProperties.BaseKarmaLost/AwardPKKillPVPPoint/PvPVsNormalTime, altSettings.*, otherProperties.{PartyXpCutoffMethod,PartyXpCutoffPercent,PartyXpCutoffLevel}, requestTimeoutSeconds, nativeVsReference reference values/notes); no public pure Rust functions/constants expose them, so full vector execution is blocked",
+      "message": "config-default audit: pure dependency constants verified for [pvpProperties.MinKarma, pvpProperties.MaxKarma, pvpProperties.XPDivider, pvpProperties.MinimumPKRequiredToDrop, ratesProperties.KarmaDropLimit, ratesProperties.KarmaRateDrop, ratesProperties.KarmaRateDropItem, ratesProperties.KarmaRateDropEquip, ratesProperties.KarmaRateDropEquipWeapon, pvpProperties.PvPVsPvPTime, nativeVsReference.partyRewardRadius.native, requestTimeoutSeconds, altSettings.AltKarmaPlayerCanUseGK, altSettings.AltKarmaPlayerCanBeKilledInPeaceZone]; nativeVsReference.flagMs.native=15000 superseded by C4 PvPVsPvPTime=20000, but reference/runtime config fields are unverified or divergent (pvpProperties.BaseKarmaLost/AwardPKKillPVPPoint/PvPVsNormalTime, altSettings.AltKarmaPlayerCanShop/Teleport/Trade/UseWareHouse/AltPartyRange*/AltChannelActivationCount, otherProperties.{PartyXpCutoffMethod,PartyXpCutoffPercent,PartyXpCutoffLevel}, nativeVsReference reference values/notes)",
       "ruleId": "pvp.config_defaults",
       "vectorId": "lisvus-and-native-config-audit"
     },
@@ -3646,104 +3412,20 @@
       "vectorId": "flag-duration-ms"
     },
     {
-      "file": "quest-content.json",
-      "message": "recipe content-closure census includes contractIds (owned by l2-server quest_adapters.rs) and item catalog snapshot audit; no pure fn",
-      "ruleId": "quest.recipe_field_contract",
-      "vectorId": "content-closure"
-    },
-    {
-      "file": "quest-content.json",
-      "message": "finish vectors use synthetic parent/target class ids and finalStage=10/count=10 not present in ROUTES/ASSIGNMENTS (real routes have 2 stages, count 6), so ready_to_finish cannot be exercised by these inputs",
-      "ruleId": "quest.third_profession_routes",
-      "vectorId": "finish-ready"
-    },
-    {
-      "file": "quest-content.json",
-      "message": "finish vectors use synthetic parent/target class ids and finalStage=10/count=10 not present in ROUTES/ASSIGNMENTS (real routes have 2 stages, count 6), so ready_to_finish cannot be exercised by these inputs",
-      "ruleId": "quest.third_profession_routes",
-      "vectorId": "finish-wrong-target"
-    },
-    {
-      "file": "quest-content.json",
-      "message": "finish vectors use synthetic parent/target class ids and finalStage=10/count=10 not present in ROUTES/ASSIGNMENTS (real routes have 2 stages, count 6), so ready_to_finish cannot be exercised by these inputs",
-      "ruleId": "quest.third_profession_routes",
-      "vectorId": "finish-count-short"
-    },
-    {
-      "file": "quest-content.json",
-      "message": "finish vectors use synthetic parent/target class ids and finalStage=10/count=10 not present in ROUTES/ASSIGNMENTS (real routes have 2 stages, count 6), so ready_to_finish cannot be exercised by these inputs",
-      "ruleId": "quest.third_profession_routes",
-      "vectorId": "finish-count-over"
-    },
-    {
-      "file": "quest-content.json",
-      "message": "finish vectors use synthetic parent/target class ids and finalStage=10/count=10 not present in ROUTES/ASSIGNMENTS (real routes have 2 stages, count 6), so ready_to_finish cannot be exercised by these inputs",
-      "ruleId": "quest.third_profession_routes",
-      "vectorId": "finish-cond-short"
-    },
-    {
-      "file": "quest-content.json",
-      "message": "finish vectors use synthetic parent/target class ids and finalStage=10/count=10 not present in ROUTES/ASSIGNMENTS (real routes have 2 stages, count 6), so ready_to_finish cannot be exercised by these inputs",
-      "ruleId": "quest.third_profession_routes",
-      "vectorId": "finish-cond-over"
-    },
-    {
-      "file": "quest-content.json",
-      "message": "finish vectors use synthetic parent/target class ids and finalStage=10/count=10 not present in ROUTES/ASSIGNMENTS (real routes have 2 stages, count 6), so ready_to_finish cannot be exercised by these inputs",
-      "ruleId": "quest.third_profession_routes",
-      "vectorId": "finish-nonstandard-ready-for-target"
-    },
-    {
-      "file": "quest-declarative.json",
-      "message": "cap-full short-circuit returns None before the RNG roll, so expected.hit=true is not observable from on_kill",
-      "ruleId": "quest.declarative_drop_rules",
-      "vectorId": "drop-cap-full-skip"
-    },
-    {
-      "file": "quest-runtime-state.json",
-      "message": "quest.quest_spawn_ownership: session-local/template metadata audit vector",
-      "ruleId": "quest.quest_spawn_ownership",
-      "vectorId": "spawn-radar-session-local"
-    },
-    {
-      "file": "quest-runtime-state.json",
-      "message": "quest.quest_spawn_ownership: session-local/template metadata audit vector",
-      "ruleId": "quest.quest_spawn_ownership",
-      "vectorId": "spawn-q501-chest-template"
-    },
-    {
       "file": "regen.json",
-      "message": "regen.posture_residence: npc-unscaled-audit expects runtime-absence flags not exposed by a pure function",
+      "message": "regen.posture_residence: npc-unscaled-audit diverges from runtime (regular NPCs and summons divide tmpl.rev_hp/rev_mp by 3.0; clan hall regen is live while castle regen remains absent)",
       "ruleId": "regen.posture_residence",
       "vectorId": "npc-unscaled-audit"
     },
     {
       "file": "sa-sets-enchant.json",
-      "message": "sa.weapon_procs: static catalog/unmodeled-chance vector 'sa-proc-audit'",
-      "ruleId": "sa.weapon_procs",
-      "vectorId": "sa-proc-audit"
-    },
-    {
-      "file": "sa-sets-enchant.json",
-      "message": "sa.weapon_procs: static catalog/unmodeled-chance vector 'sa-proc-samples'",
-      "ruleId": "sa.weapon_procs",
-      "vectorId": "sa-proc-samples"
-    },
-    {
-      "file": "sa-sets-enchant.json",
-      "message": "sa.weapon_procs: proc-5606 chance not found in weapon_sa.json",
-      "ruleId": "sa.weapon_procs",
-      "vectorId": "proc-5606"
-    },
-    {
-      "file": "sa-sets-enchant.json",
-      "message": "sa.weapon_procs: static catalog/unmodeled-chance vector 'proc-magic-paralyze-data'",
+      "message": "sa.weapon_procs: 'proc-magic-paralyze-data' pins C4 reference metadata/bindings (120s, activateRate=20, WIT, 5639/6315/7718) that diverge from runtime compat policy (15s) and frozen weapon_sa.json",
       "ruleId": "sa.weapon_procs",
       "vectorId": "proc-magic-paralyze-data"
     },
     {
       "file": "sa-sets-enchant.json",
-      "message": "sa.weapon_procs: static catalog/unmodeled-chance vector 'proc-magic-paralyze-bindings'",
+      "message": "sa.weapon_procs: 'proc-magic-paralyze-bindings' pins C4 reference metadata/bindings (120s, activateRate=20, WIT, 5639/6315/7718) that diverge from runtime compat policy (15s) and frozen weapon_sa.json",
       "ruleId": "sa.weapon_procs",
       "vectorId": "proc-magic-paralyze-bindings"
     },
@@ -3785,7 +3467,7 @@
     },
     {
       "file": "shop-tax.json",
-      "message": "shop.castle_tax: unrecognized vector shape",
+      "message": "shop.castle_tax: residence-tax-complement-audit verified 7-castle subset (gludio/dion/giran/oren/aden/innadrile/godad, complementRange, taxRates.castles, agitCount=27), but castleCount=9, rune, banditsStronghold, agitsZeroCount, allAgitsZero, partisanAgit, devastatedCastle, agit/clan-hall tax & tribute rates, and parserProvenance are not modeled in l2-siege-core or data/ClanHalls/catalog.json",
       "ruleId": "shop.castle_tax",
       "vectorId": "residence-tax-complement-audit"
     },
@@ -3826,70 +3508,10 @@
       "vectorId": "capture-multi-all-other"
     },
     {
-      "file": "siege-rules.json",
-      "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
-      "ruleId": "siege.headquarters_and_siege_skills",
-      "vectorId": "hq-ok"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
-      "ruleId": "siege.headquarters_and_siege_skills",
-      "vectorId": "hq-inactive"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
-      "ruleId": "siege.headquarters_and_siege_skills",
-      "vectorId": "hq-defender"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
-      "ruleId": "siege.headquarters_and_siege_skills",
-      "vectorId": "hq-level-3"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
-      "ruleId": "siege.headquarters_and_siege_skills",
-      "vectorId": "hq-no-zone"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
-      "ruleId": "siege.headquarters_and_siege_skills",
-      "vectorId": "hq-no-hq-zone"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
-      "ruleId": "siege.headquarters_and_siege_skills",
-      "vectorId": "hq-castle-grounds"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
-      "ruleId": "siege.headquarters_and_siege_skills",
-      "vectorId": "hq-water"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
-      "ruleId": "siege.headquarters_and_siege_skills",
-      "vectorId": "hq-already-placed"
-    },
-    {
       "file": "skill-targets-summon.json",
-      "message": "summon.servitor_lifecycle: summon action/protocol map (action ids, attackMode=not-portable, summon skill action range) lives in l2-server packet/runtime code; no public pure function exposes the action map",
+      "message": "summon.servitor_lifecycle: summon-action-map diverges from summon.rs (0x34=unsummon and 0x35/0x36=move-to-pawn are swapped vs vector move=52/unsummon=[53,54], and only 5 servitor skill actions 0x2d/0x2e/1005/1016/1017 are implemented vs range [32,48,1000,1017])",
       "ruleId": "summon.servitor_lifecycle",
       "vectorId": "summon-action-map"
-    },
-    {
-      "file": "skill-targets-summon.json",
-      "message": "summon.pet_cubic: CubicSkills table is not implemented in Rust",
-      "ruleId": "summon.pet_cubic",
-      "vectorId": "cubic-skill-table-audit"
     },
     {
       "file": "spawn-respawn.json",
@@ -3902,12 +3524,6 @@
       "message": "spawn.grand_boss_respawn: prose nativeBehavior / RaidBossState schema audit",
       "ruleId": "spawn.grand_boss_respawn",
       "vectorId": "raid-boss-state-schema"
-    },
-    {
-      "file": "spawn-respawn.json",
-      "message": "spawn.corpse_decay: prose schedule audit (respawnIndependentOfDecay has no pure-core constant)",
-      "ruleId": "spawn.corpse_decay",
-      "vectorId": "decay-schedule-audit"
     },
     {
       "file": "spawn-respawn.json",

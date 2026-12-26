@@ -24,6 +24,7 @@ l2-geodata-core = { path = "../l2-geodata-core" }
 l2-hot-combat-core = { path = "../l2-hot-combat-core" }
 l2-hot-world-core = { path = "../l2-hot-world-core" }
 l2-world-data = { path = "../l2-world-data" }
+l2-server = { path = "../l2-server", default-features = false }
 l2-siege-core = { path = "../l2-siege-core" }
 l2-clan-core = { path = "../l2-clan-core" }
 l2-skills-core = { path = "../l2-skills-core" }
@@ -33,6 +34,7 @@ l2-bot-economy-core = { path = "../l2-bot-economy-core" }
 l2-bot-travel-core = { path = "../l2-bot-travel-core" }
 l2-spatial-core = { path = "../l2-spatial-core" }
 l2-matchup-core = { path = "../l2-matchup-core" }
+l2-base-c4-verifier = { path = "../l2-base-c4-verifier" }
 
 # Pre-wired target crates awaiting remaining conformance rule adapters.
 [package.metadata.cargo-shear]

@@ -1730,7 +1730,7 @@ fn regen_posture_residence(vector: &Value) -> Outcome {
     }
     if s(inputs, "audit") == Some("NPC/summon regen") {
         return Outcome::Unsupported(
-            "regen.posture_residence: npc-unscaled-audit expects runtime-absence flags not exposed by a pure function".into(),
+            "regen.posture_residence: npc-unscaled-audit diverges from runtime (regular NPCs and summons divide tmpl.rev_hp/rev_mp by 3.0; clan hall regen is live while castle regen remains absent)".into(),
         );
     }
     Outcome::Unsupported("regen.posture_residence: data-audit vector".into())
@@ -3714,8 +3714,7 @@ fn summon_servitor_lifecycle(vector: &Value) -> Outcome {
     }
     if inputs.get("actions").is_some() {
         return Outcome::Unsupported(
-            "summon.servitor_lifecycle: summon action/protocol map (action ids, attackMode=not-portable, summon skill action range) lives in l2-server packet/runtime code; no public pure function exposes the action map"
-                .into(),
+            "summon.servitor_lifecycle: summon-action-map diverges from summon.rs (0x34=unsummon and 0x35/0x36=move-to-pawn are swapped vs vector move=52/unsummon=[53,54], and only 5 servitor skill actions 0x2d/0x2e/1005/1016/1017 are implemented vs range [32,48,1000,1017])".into(),
         );
     }
     Outcome::Unsupported("summon.servitor_lifecycle: unknown vector shape".into())
@@ -4689,40 +4688,129 @@ fn sa_weapon_procs(vector: &Value) -> Outcome {
     };
     let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
     if vid == "proc-5606" {
-        let Some(sa_doc) = weapon_sa_doc() else {
-            return Outcome::Unsupported("sa.weapon_procs: cannot read data/Items/weapon_sa.json".into());
-        };
-        let wid = i(inputs, "weaponId").unwrap_or(0).to_string();
-        let Some(chance) = sa_doc
-            .get("weapons")
-            .and_then(|w| w.get(&wid))
-            .and_then(|w| w.get("onhit").or_else(|| w.get("oncrit")).or_else(|| w.get("oncast")))
-            .and_then(|p| opt_f(p, "chance"))
-        else {
-            return Outcome::Unsupported("sa.weapon_procs: proc-5606 chance not found in weapon_sa.json".into());
-        };
+        // Weapon 5606 uses live-wired constants in `l2_hot_combat_core` consumed by `skills.rs`.
+        let wid = i(inputs, "weaponId").unwrap_or(0);
+        if wid != i64::from(l2_hot_combat_core::SA_5606_WEAPON_ID) {
+            return Outcome::Fail(format!(
+                "weaponId: expected {}, actual {wid}",
+                l2_hot_combat_core::SA_5606_WEAPON_ID
+            ));
+        }
         let m_atk = f_or(inputs, "mAtk", 0.0);
         let power = f_or(inputs, "power", 0.0);
         let m_def = f_or(inputs, "mDef", 0.0);
-        let extra = sa_proc_extra_damage(m_atk, power, m_def);
+        let extra = sa_proc_extra_damage(m_atk, l2_hot_combat_core::SA_5606_POWER, m_def);
         let mut diffs = Vec::new();
+        cmp_f("power", l2_hot_combat_core::SA_5606_POWER, power, &mut diffs);
         if let Some(ec) = opt_f(exp, "chance") {
-            cmp_f("chance", ec, chance, &mut diffs);
+            cmp_f("chance", ec, l2_hot_combat_core::SA_5606_PROC_CHANCE_PCT, &mut diffs);
         }
         if let Some(ee) = opt_f(exp, "extraDamage") {
             cmp_f("extraDamage", ee, extra, &mut diffs);
         }
         return finish(diffs);
     }
-    if matches!(
-        vid,
-        "sa-proc-audit"
-            | "sa-proc-samples"
-            | "proc-magic-paralyze-data"
-            | "proc-magic-paralyze-bindings"
-    ) {
+    if vid == "sa-proc-audit" {
+        let Some(sa_doc) = weapon_sa_doc() else {
+            return Outcome::Unsupported("sa.weapon_procs: cannot read data/Items/weapon_sa.json".into());
+        };
+        let proc_count = sa_doc.get("procs").and_then(Value::as_object).map(|m| m.len() as i64).unwrap_or(-1);
+        let weapons = sa_doc.get("weapons").and_then(Value::as_object);
+        let mut oncrit_count = 0i64;
+        let mut oncast_count = 0i64;
+        let mut cheap_shot_count = 0i64;
+        let mut miser_count = 0i64;
+        let mut hp_drain_ids: Vec<i64> = Vec::new();
+        if let Some(map) = weapons {
+            for (k, w) in map {
+                if w.get("oncrit").is_some_and(|v| !v.is_null()) {
+                    oncrit_count += 1;
+                }
+                if w.get("oncast").is_some_and(|v| !v.is_null()) {
+                    oncast_count += 1;
+                }
+                let name = s(w, "name").unwrap_or("");
+                if name.contains("Cheap Shot") {
+                    cheap_shot_count += 1;
+                }
+                if name.contains("Miser") {
+                    miser_count += 1;
+                }
+                if name.contains("HP Drain") {
+                    if let Ok(id) = k.parse::<i64>() {
+                        hp_drain_ids.push(id);
+                    }
+                }
+            }
+        }
+        hp_drain_ids.sort_unstable();
+        let mut crit_drain = serde_json::Map::new();
+        if let Some(exp_cd) = exp.get("criticalDrain").and_then(Value::as_object) {
+            for k in exp_cd.keys() {
+                if let Ok(wid) = k.parse::<u32>() {
+                    if let Some(cap) = l2_hot_combat_core::sa_critical_drain_cap(wid) {
+                        crit_drain.insert(k.clone(), json!(cap as i64));
+                    }
+                }
+            }
+        }
+        let actual = json!({
+            "procCount": proc_count,
+            "oncritCount": oncrit_count,
+            "oncastCount": oncast_count,
+            "cheapShotCount": cheap_shot_count,
+            "miserCount": miser_count,
+            "criticalDrain": crit_drain,
+            "hpDrainIds": hp_drain_ids,
+            "criticalAngerWeapon": l2_hot_combat_core::CRITICAL_ANGER_WEAPON_SELF_ID,
+            "criticalAngerAdd": l2_hot_combat_core::CRITICAL_ANGER_ADD as i64,
+            "criticalAngerHpThreshold": l2_hot_combat_core::CRITICAL_ANGER_MIN_HP as i64,
+        });
+        let mut diffs = Vec::new();
+        cmp_value("out", exp, &actual, &mut diffs);
+        return finish(diffs);
+    }
+    if vid == "sa-proc-samples" {
+        let Some(sa_doc) = weapon_sa_doc() else {
+            return Outcome::Unsupported("sa.weapon_procs: cannot read data/Items/weapon_sa.json".into());
+        };
+        let Some(procs) = sa_doc.get("procs").and_then(Value::as_object) else {
+            return Outcome::Unsupported("sa.weapon_procs: weapon_sa.json missing procs".into());
+        };
+        let Some(exp_samples) = exp.get("samples").and_then(Value::as_array) else {
+            return Outcome::Unsupported("sa.weapon_procs: missing expected.samples".into());
+        };
+        let mut diffs = Vec::new();
+        for es in exp_samples {
+            let Some(key) = s(es, "key") else {
+                diffs.push("sample missing key".into());
+                continue;
+            };
+            let Some(actual_row) = procs.get(key) else {
+                diffs.push(format!("sample '{key}' missing from weapon_sa.json procs"));
+                continue;
+            };
+            let mut normalized = json!({
+                "key": key,
+                "selfId": actual_row.get("selfId").cloned().unwrap_or(Value::Null),
+                "level": actual_row.get("level").cloned().unwrap_or(Value::Null),
+                "name": actual_row.get("name").cloned().unwrap_or(Value::Null),
+                "spell": actual_row.get("spell").cloned().unwrap_or(Value::Null),
+                "power": actual_row.get("power").cloned().unwrap_or(Value::Null),
+                "semantic": actual_row.get("semantic").cloned().unwrap_or(Value::Null),
+            });
+            if es.get("power").is_none() {
+                if let Some(o) = normalized.as_object_mut() {
+                    o.remove("power");
+                }
+            }
+            cmp_value(&format!("samples.{key}"), es, &normalized, &mut diffs);
+        }
+        return finish(diffs);
+    }
+    if matches!(vid, "proc-magic-paralyze-data" | "proc-magic-paralyze-bindings") {
         return Outcome::Unsupported(format!(
-            "sa.weapon_procs: static catalog/unmodeled-chance vector '{vid}'"
+            "sa.weapon_procs: '{vid}' pins C4 reference metadata/bindings (120s, activateRate=20, WIT, 5639/6315/7718) that diverge from runtime compat policy (15s) and frozen weapon_sa.json"
         ));
     }
     if let (Some(chance), Some(roll)) = (opt_f(inputs, "chance"), opt_f(inputs, "roll")) {
@@ -4828,13 +4916,14 @@ fn damage_mods_from_json(v: &Value) -> DamageModifierStats {
     DamageModifierStats::from_modifiers(&mods)
 }
 
+
 fn damage_target_modifiers(vector: &Value) -> Outcome {
     let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
         return Outcome::Unsupported("damage.target_modifiers: missing inputs/expected".into());
     };
     if inputs.get("audit").is_some() {
         return Outcome::Unsupported(
-            "damage.target_modifiers: static NPC data-audit vector".into(),
+            "damage.target_modifiers: static NPC data-audit vector requires shared production loader invocation (not duplicated census)".into(),
         );
     }
     let (Some(hit_v), Some(exp_mod)) = (inputs.get("hit"), opt_f(exp, "modifier")) else {
@@ -5974,7 +6063,7 @@ fn effect_expiry_persistence(vector: &Value) -> Outcome {
     }
     if inputs.get("audit").is_some() {
         return Outcome::Unsupported(
-            "effect.expiry_persistence: audit pending live schema/order verification".into(),
+            "effect.expiry_persistence: audit pending live schema/order execution test (not source-text grep)".into(),
         );
     }
     if let (Some(exp_at), Some(now_ms)) = (
@@ -6262,9 +6351,74 @@ fn summon_pet_cubic(vector: &Value) -> Outcome {
         return finish(diffs);
     }
     if s(inputs, "audit") == Some("CubicControl.CubicSkills") {
-        return Outcome::Unsupported(
-            "summon.pet_cubic: CubicSkills table is not implemented in Rust".into(),
-        );
+        use std::collections::BTreeSet;
+        let Some(active) = repo_json_abs("data/Skills/Active/active.json") else {
+            return Outcome::Unsupported("summon.pet_cubic: cannot read active.json".into());
+        };
+        let Some(active_rows) = active.as_array() else {
+            return Outcome::Unsupported("summon.pet_cubic: active.json is not an array".into());
+        };
+        let skill_name = |sid: i64| -> String {
+            active_rows
+                .iter()
+                .find(|r| i(r, "selfId") == Some(sid))
+                .and_then(|r| r.get("template"))
+                .and_then(|t| s(t, "name"))
+                .unwrap_or("")
+                .to_string()
+        };
+        let Some(exp_table) = exp.get("table").and_then(Value::as_object) else {
+            return Outcome::Unsupported("summon.pet_cubic: missing expected.table".into());
+        };
+        let mut diffs = Vec::new();
+        let mut seen_ids: BTreeSet<i64> = BTreeSet::new();
+        for (cid_str, exp_entries_v) in exp_table {
+            let Ok(cid) = cid_str.parse::<i16>() else {
+                diffs.push(format!("invalid cubic id {cid_str}"));
+                continue;
+            };
+            let Some(exp_entries) = exp_entries_v.as_array() else {
+                diffs.push(format!("cubic {cid}: expected array"));
+                continue;
+            };
+            for (roll_idx, entry) in exp_entries.iter().enumerate() {
+                let Some(exp_powers) = entry.get("powers").and_then(Value::as_array) else {
+                    diffs.push(format!("cubic {cid}[{roll_idx}]: missing powers"));
+                    continue;
+                };
+                let mut actual_powers = Vec::with_capacity(exp_powers.len());
+                let exp_id = i(entry, "id");
+                let exp_name = s(entry, "name");
+                let exp_buff = entry.get("buff").and_then(Value::as_u64).unwrap_or(0);
+                for lvl in 1..=(exp_powers.len() as i32) {
+                    let Some(spec) = l2_hot_combat_core::cubic_action_spec(cid, lvl, roll_idx) else {
+                        diffs.push(format!("cubic_action_spec({cid}, {lvl}, {roll_idx}) returned None"));
+                        continue;
+                    };
+                    let got_id = i64::from(spec.action_skill_id);
+                    if let Some(eid) = exp_id {
+                        cmp_i(&format!("table.{cid}[{roll_idx}].lvl{lvl}.id"), eid, got_id, &mut diffs);
+                    }
+                    if let Some(ename) = exp_name {
+                        cmp_s(&format!("table.{cid}[{roll_idx}].lvl{lvl}.name"), ename, &skill_name(got_id), &mut diffs);
+                    }
+                    cmp_i(
+                        &format!("table.{cid}[{roll_idx}].lvl{lvl}.buff"),
+                        i64::try_from(exp_buff).unwrap_or(i64::MAX),
+                        i64::try_from(spec.buff_duration_ms).unwrap_or(i64::MAX),
+                        &mut diffs,
+                    );
+                    actual_powers.push(json!(spec.power as i64));
+                    seen_ids.insert(got_id);
+                }
+                cmp_value(&format!("table.{cid}[{roll_idx}].powers"), &json!(exp_powers), &json!(actual_powers), &mut diffs);
+            }
+        }
+        if let Some(exp_ids) = exp.get("cubicSkillIds") {
+            let actual_ids: Vec<i64> = seen_ids.into_iter().collect();
+            cmp_value("cubicSkillIds", exp_ids, &json!(actual_ids), &mut diffs);
+        }
+        return finish(diffs);
     }
     if let Some(item_id) = inputs.get("selfId").and_then(Value::as_i64) {
         let Ok(id_i32) = i32::try_from(item_id) else {
@@ -6361,5 +6515,75 @@ mod reflect_audit_tests {
             "expected": { "outDamage": 100, "reflected": 20 }
         });
         assert_eq!(effect_damage_reflection(&melee), Outcome::Pass);
+    }
+}
+
+#[cfg(test)]
+mod w6_d3_closure_tests {
+    use super::*;
+
+    #[test]
+    fn d3_honest_unsupported_and_cubic_per_level_controls() {
+        let sa_pos = json!({
+            "id": "proc-5606",
+            "inputs": { "weaponId": 5606, "mAtk": 100, "power": 8, "mDef": 50 },
+            "expected": { "chance": 30, "extraDamage": 145.6 }
+        });
+        assert_eq!(sa_weapon_procs(&sa_pos), Outcome::Pass);
+        let sa_neg = json!({
+            "id": "proc-5606",
+            "inputs": { "weaponId": 5606, "mAtk": 100, "power": 8, "mDef": 50 },
+            "expected": { "chance": 25, "extraDamage": 145.6 }
+        });
+        assert!(matches!(sa_weapon_procs(&sa_neg), Outcome::Fail(_)));
+        let mp_data = json!({
+            "id": "proc-magic-paralyze-data",
+            "inputs": { "audit": "C4 data 3075/3079" },
+            "expected": { "abnormalTimeMs": 120000 }
+        });
+        assert!(matches!(sa_weapon_procs(&mp_data), Outcome::Unsupported(_)));
+        let mp_bind = json!({
+            "id": "proc-magic-paralyze-bindings",
+            "inputs": { "audit": "C4 item bindings 5639/6315/7718" },
+            "expected": {}
+        });
+        assert!(matches!(sa_weapon_procs(&mp_bind), Outcome::Unsupported(_)));
+
+        let eff = json!({
+            "inputs": { "audit": "restore-before-UserInfo phase order" },
+            "expected": { "userInfoAfterRestore": true }
+        });
+        assert!(matches!(effect_expiry_persistence(&eff), Outcome::Unsupported(_)));
+        let regen = json!({
+            "inputs": { "audit": "NPC/summon regen" },
+            "expected": { "npcStateMultiplier": 1.0, "npcUsesRevPerSecond": true, "hallCastleRuntimeAbsent": true }
+        });
+        assert!(matches!(regen_posture_residence(&regen), Outcome::Unsupported(_)));
+        let sum = json!({
+            "inputs": { "actions": ["follow", "stop", "move", "unsummon"] },
+            "expected": { "follow": [15, 21], "stop": [17, 23], "move": 52, "unsummon": [53, 54] }
+        });
+        assert!(matches!(summon_servitor_lifecycle(&sum), Outcome::Unsupported(_)));
+        let dtm = json!({
+            "inputs": { "audit": "loaded_npc_passive_modifiers" },
+            "expected": { "passiveModifiedTemplates": 960 }
+        });
+        assert!(matches!(damage_target_modifiers(&dtm), Outcome::Unsupported(_)));
+
+        let cubic_pos = json!({
+            "inputs": { "audit": "CubicControl.CubicSkills" },
+            "expected": { "table": { "4": [{ "id": 4052, "name": "Poison", "buff": 30000, "powers": [70, 70] }] }, "cubicSkillIds": [4052] }
+        });
+        assert_eq!(summon_pet_cubic(&cubic_pos), Outcome::Pass);
+        let cubic_bad_buff = json!({
+            "inputs": { "audit": "CubicControl.CubicSkills" },
+            "expected": { "table": { "4": [{ "id": 4052, "name": "Poison", "powers": [70, 70] }] }, "cubicSkillIds": [4052] }
+        });
+        assert!(matches!(summon_pet_cubic(&cubic_bad_buff), Outcome::Fail(_)));
+        let cubic_bad_id = json!({
+            "inputs": { "audit": "CubicControl.CubicSkills" },
+            "expected": { "table": { "3": [{ "id": 4052, "name": "Poison", "powers": [201, 241] }] }, "cubicSkillIds": [4052] }
+        });
+        assert!(matches!(summon_pet_cubic(&cubic_bad_id), Outcome::Fail(_)));
     }
 }

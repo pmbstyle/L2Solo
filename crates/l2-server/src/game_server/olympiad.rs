@@ -25,8 +25,11 @@ use l2_siege_core::olympiad::{
     hero_weapon_item_flags, is_noblesse_tiara_id, noblesse_available_on_class, olympiad_eligible,
     olympiad_month_bounds_utc, olympiad_point_exchange, olympiad_points_at_day,
     olympiad_queue_can_start, olympiad_window_open, NoblesseParams, OlympiadEntry, OlympiadParams,
-    HERO_SKILL_IDS, NOBLESSE_SKILL_IDS, OLYMPIAD_ARENA_COUNT, OLYMPIAD_CLASSED_PRIORITY_CAP,
-    OLYMPIAD_INITIAL_POINTS, OLYMPIAD_NON_CLASSED_PRIORITY_CAP,
+    GRAND_OLYMPIAD_MANAGER_NPC_ID, HERO_SKILL_IDS, MONUMENT_OF_HEROES_NPC_ID,
+    NOBLESSE_GATE_PASS_ITEM_ID, NOBLESSE_SKILL_IDS, OLYMPIAD_ARENA_COUNT,
+    OLYMPIAD_CLASSED_PRIORITY_CAP, OLYMPIAD_INITIAL_POINTS, OLYMPIAD_NON_CLASSED_PRIORITY_CAP,
+    OLYMPIAD_WEEKLY_BONUS_COUNT, OLYMPIAD_WEEKLY_POINTS, OLYMPIAD_WINDOW_END_HOUR,
+    OLYMPIAD_WINDOW_START_HOUR, OLYMPIAD_WIN_TRANSFER_DIVISOR,
 };
 
 use crate::data_loader::LoadedWorldData;
@@ -42,21 +45,12 @@ use super::{
     ConnPhase, GameRuntime, OutboundCmd, WorldState,
 };
 
-/// C4 Grand Olympiad Manager NPC template ID (`data/Npcs/c4_goddard_rune.json`).
-pub(super) const GRAND_OLYMPIAD_MANAGER_NPC_ID: u32 = 8688;
-/// C4 Monument of Heroes NPC template ID (`data/Npcs/c4_goddard_rune.json`).
-pub(super) const MONUMENT_OF_HEROES_NPC_ID: u32 = 8690;
-
-/// C4 Noblesse Gate Pass item ID and display name.
-pub(super) const NOBLESSE_GATE_PASS_ITEM_ID: u32 = 6651;
+/// C4 Noblesse Gate Pass display name and unit weight.
 pub(super) const NOBLESSE_GATE_PASS_NAME: &str = "Noblesse Gate Pass";
 pub(super) const NOBLESSE_GATE_PASS_UNIT_WEIGHT: f64 = 0.0;
 
 /// Maximum 3D interaction distance to Grand Olympiad Manager / Monument of Heroes.
 pub(super) const OLYMPIAD_NPC_TALK_RANGE: f64 = 250.0;
-
-/// Default Olympiad point-transfer divisor (`min(w, l) / 3`).
-pub(super) const OLYMPIAD_DEFAULT_DIVISOR: i64 = 3;
 
 const SYSMSG_S1_S2: i32 = 614;
 const NOBLESSE_PATH_QUEST_ID: i32 = 247;
@@ -230,7 +224,7 @@ impl Default for OlympiadState {
             noblesse_chars: HashSet::new(),
             promotion_enabled: false,
             window_minute_override: None,
-            divisor: OLYMPIAD_DEFAULT_DIVISOR,
+            divisor: OLYMPIAD_WIN_TRANSFER_DIVISOR,
             params: OlympiadParams::default(),
             noblesse_params: NoblesseParams::default(),
             caches_hydrated: false,
@@ -259,7 +253,7 @@ pub(super) fn is_window_open(state: &WorldState) -> bool {
     let (start_h, end_h) = if state.sim.config.olympiad.window_end_hour > state.sim.config.olympiad.window_start_hour {
         (state.sim.config.olympiad.window_start_hour, state.sim.config.olympiad.window_end_hour)
     } else {
-        (20, 24)
+        (OLYMPIAD_WINDOW_START_HOUR, OLYMPIAD_WINDOW_END_HOUR)
     };
     olympiad_window_open(current_minute_of_day(state), start_h, end_h)
 }
@@ -1585,9 +1579,11 @@ fn teleport_olympiad_actor(
                 session.skill_approach = None;
                 session.pickup_approach = None;
                 session.combat.reset();
+                let mut old_ch: Vec<u32> = session.known_ch_doors.drain().collect();
+                old_ch.extend(session.known_goe_doors.drain());
                 (
                     session.known_doors.drain().collect(),
-                    session.known_ch_doors.drain().collect(),
+                    old_ch,
                 )
             })
             .unwrap_or_default();
@@ -2187,11 +2183,20 @@ pub(super) fn tick_olympiad(
     if week_ms > 0 {
         let elapsed_weeks = (epoch_now.saturating_sub(bonus_origin) / week_ms).max(0);
         let simulated_days = elapsed_weeks.saturating_mul(7);
-        let expected_pts = olympiad_points_at_day(simulated_days, 3, 4);
-        let target_step = ((expected_pts - OLYMPIAD_INITIAL_POINTS) / 3).clamp(0, 4);
+        let expected_pts = olympiad_points_at_day(
+            simulated_days,
+            OLYMPIAD_WEEKLY_POINTS,
+            OLYMPIAD_WEEKLY_BONUS_COUNT,
+        );
+        let target_step = ((expected_pts - OLYMPIAD_INITIAL_POINTS) / OLYMPIAD_WEEKLY_POINTS)
+            .clamp(0, OLYMPIAD_WEEKLY_BONUS_COUNT);
         if target_step > state.sim.olympiad.weekly_bonus_step {
             if let Ok(mut st) = store.lock() {
-                match st.apply_olympiad_weekly_bonus_atomic(target_step, 3, epoch_now) {
+                match st.apply_olympiad_weekly_bonus_atomic(
+                    target_step,
+                    OLYMPIAD_WEEKLY_POINTS,
+                    epoch_now,
+                ) {
                     Ok(new_step) => state.sim.olympiad.weekly_bonus_step = new_step,
                     Err(err) => eprintln!("[olympiad] weekly bonus update failed: {err}"),
                 }

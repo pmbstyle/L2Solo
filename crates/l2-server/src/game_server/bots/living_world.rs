@@ -897,6 +897,7 @@ pub(in crate::game_server) struct LivingWorld {
     tick_geo_loaded: HashSet<(i32, i32)>,
     tick_geo_failed: HashSet<(i32, i32)>,
     tick_geo_ch_barriers_synced: bool,
+    tick_geo_goe_barriers_synced: bool,
     persist_tx: Option<std::sync::mpsc::Sender<PersistCmd>>,
     pub(super) geodata_cache: Option<crate::game_server::geodata::SharedRegionCache>,
     pub(super) geodata_barriers: Option<crate::game_server::geodata::SharedDynamicBarriersHandle>,
@@ -2655,6 +2656,14 @@ impl LivingWorld {
             match world.set_clan_hall_barriers(halls.to_vec()) {
                 Ok(()) => self.tick_geo_ch_barriers_synced = true,
                 Err(err) => eprintln!("[living-world] failed to sync clan hall barriers: {err}"),
+            }
+        }
+        if !self.tick_geo_goe_barriers_synced
+            && let Some(doors) = self.geodata_barriers.as_ref().and_then(|b| b.garden_doors())
+        {
+            match world.set_garden_of_eva_doors(doors.to_vec()) {
+                Ok(()) => self.tick_geo_goe_barriers_synced = true,
+                Err(err) => eprintln!("[living-world] failed to sync Garden of Eva barriers: {err}"),
             }
         }
         let Some(cache) = &self.geodata_cache else {

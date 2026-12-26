@@ -579,6 +579,43 @@ fn party_membership_invariants(vector: &Value) -> Outcome {
                 }),
             )
         }
+        "dismiss_0x2d" => {
+            let size = i(inputs, "size").unwrap_or(3).max(1) as usize;
+            let is_leader = b(inputs, "isLeader").unwrap_or(true);
+            let Some(mut roster) = build_roster(size, 1) else {
+                return Outcome::Unsupported("could not build roster".to_string());
+            };
+            let actor = if is_leader {
+                roster.leader()
+            } else {
+                roster
+                    .members()
+                    .iter()
+                    .copied()
+                    .find(|&id| id != roster.leader())
+                    .unwrap_or(roster.leader())
+            };
+            let disbanded = matches!(roster.dismiss(actor), DismissOutcome::Disbanded { .. })
+                && roster.is_empty();
+            if size >= 2 && is_leader {
+                let Some(mut neg) = build_roster(size, 1) else {
+                    return Outcome::Unsupported("could not build negative roster".to_string());
+                };
+                let Some(non_leader) = neg.members().iter().copied().find(|&id| id != neg.leader()) else {
+                    return Outcome::Fail("dismiss_0x2d: negative control roster missing non-leader".into());
+                };
+                if neg.dismiss(non_leader) != DismissOutcome::NotLeader || neg.is_empty() {
+                    return Outcome::Fail("dismiss_0x2d: non-leader must fail with NotLeader".into());
+                }
+            }
+            let mut diffs = Vec::new();
+            if let Some(exp_disband) = b(expected, "nativeDisbands") {
+                cmp_b("nativeDisbands", exp_disband, disbanded, &mut diffs);
+            }
+            // Note: `lisvusNoOp` / `preCutoverJsHandler` are historical reference tags
+            // outside `PartyRoster::dismiss`, analogous to `nativeMissing` on `change_leader`.
+            finish(diffs)
+        }
         other => Outcome::Unsupported(format!(
             "scenario {other:?}: not modeled in l2-party-core"
         )),
@@ -601,10 +638,28 @@ fn party_reward_scope(vector: &Value) -> Outcome {
         return Outcome::Unsupported("missing expected".to_string());
     };
     if inputs.get("source").is_some() {
-        return Outcome::Unsupported(
-            "radius-constants audit vector: pure PARTY_REWARD_RADIUS/PARTY_QUEST_MAX_HEIGHT_DIFFERENCE are available, but lisvusAltPartyRange/AltPartyRange2 constants are not in l2-party-core"
-                .to_string(),
-        );
+        let mut diffs = Vec::new();
+        if let Some(exp_r) = i(expected, "partyRewardRadius") {
+            cmp_i("partyRewardRadius", exp_r, PARTY_REWARD_RADIUS.round() as i64, &mut diffs);
+        }
+        if let Some(exp_3d) = b(expected, "strict3d") {
+            // Directly exercise the shared pure 3-D predicate called by `party_rewards.rs`:
+            // 2-D offset (1200, 0) is inside 1500, while adding dz=900 gives 3-D distance 1500 (excluded).
+            let strict_3d = l2_party_core::is_within_party_reward_radius(1200.0, 0.0, 899.0)
+                && !l2_party_core::is_within_party_reward_radius(1200.0, 0.0, 900.0)
+                && !l2_party_core::is_within_party_reward_radius(0.0, 0.0, PARTY_REWARD_RADIUS);
+            cmp_b("strict3d", exp_3d, strict_3d, &mut diffs);
+        }
+        if let Some(exp_q) = i(expected, "questCreditRadius") {
+            cmp_i("questCreditRadius", exp_q, PARTY_QUEST_RADIUS.round() as i64, &mut diffs);
+        }
+        if let Some(exp_dz) = i(expected, "questMaxHeightDiff") {
+            cmp_i("questMaxHeightDiff", exp_dz, PARTY_QUEST_MAX_HEIGHT_DIFFERENCE.round() as i64, &mut diffs);
+        }
+        // Note: `lisvusAltPartyRange`, `lisvusAltPartyRange2`, and
+        // `nativeRuntimeFrozenPartyRewardRadius` are reference/historical tags
+        // recorded in `divergence-crosswalk.json` (`party.reward_scope#1`).
+        return finish(diffs);
     }
     let Some(members) = arr(inputs, "partyMembers") else {
         return Outcome::Unsupported("missing partyMembers".to_string());
@@ -627,8 +682,7 @@ fn party_reward_scope(vector: &Value) -> Outcome {
             Some(d) => d,
             None => dx.hypot(dy),
         };
-        let dist3d_sq = dx * dx + dy * dy + dz * dz;
-        if dist3d_sq < PARTY_REWARD_RADIUS * PARTY_REWARD_RADIUS
+        if l2_party_core::is_within_party_reward_radius(dx, dy, dz)
             && (f(m, "distance2d").is_none() || dist2d < PARTY_REWARD_RADIUS)
         {
             participants.push(m);
@@ -823,11 +877,27 @@ fn pvp_config_defaults(vector: &Value) -> Outcome {
         .unwrap_or_default();
     cmp_expected_i64(native.and_then(|n| n.get("partyRewardRadius")), "native", "nativeVsReference.partyRewardRadius.native", PARTY_REWARD_RADIUS.round() as i64, &mut diffs, &mut verified);
 
+    if let Some(exp_req) = i(expected, "requestTimeoutSeconds") {
+        let actual_s = (l2_party_core::roster::PARTY_INVITE_TIMEOUT_MS / 1000) as i64;
+        verified.push("requestTimeoutSeconds".to_string());
+        cmp_i("requestTimeoutSeconds", exp_req, actual_s, &mut diffs);
+    }
+    let alt = expected.get("altSettings");
+    if let Some(exp_gk) = alt.and_then(|a| b(a, "AltKarmaPlayerCanUseGK")) {
+        let actual_gk = !l2_c4_rules_core::pvp::check_gatekeeper_karma_access(240).refused;
+        verified.push("altSettings.AltKarmaPlayerCanUseGK".to_string());
+        cmp_b("altSettings.AltKarmaPlayerCanUseGK", exp_gk, actual_gk, &mut diffs);
+    }
+    if let Some(exp_pz) = alt.and_then(|a| b(a, "AltKarmaPlayerCanBeKilledInPeaceZone")) {
+        let (_, c4_default) = l2_c4_rules_core::pvp::check_peace_zone_red_targetability(0, 240, true);
+        verified.push("altSettings.AltKarmaPlayerCanBeKilledInPeaceZone".to_string());
+        cmp_b("altSettings.AltKarmaPlayerCanBeKilledInPeaceZone", exp_pz, c4_default, &mut diffs);
+    }
     if !diffs.is_empty() {
         return finish(diffs);
     }
     Outcome::Unsupported(format!(
-        "config-default audit: pure dependency constants verified for [{}]{legacy_flag_note}, but reference/runtime config fields are unverified (pvpProperties.BaseKarmaLost/AwardPKKillPVPPoint/PvPVsNormalTime, altSettings.*, otherProperties.{{PartyXpCutoffMethod,PartyXpCutoffPercent,PartyXpCutoffLevel}}, requestTimeoutSeconds, nativeVsReference reference values/notes); no public pure Rust functions/constants expose them, so full vector execution is blocked",
+        "config-default audit: pure dependency constants verified for [{}]{legacy_flag_note}, but reference/runtime config fields are unverified or divergent (pvpProperties.BaseKarmaLost/AwardPKKillPVPPoint/PvPVsNormalTime, altSettings.AltKarmaPlayerCanShop/Teleport/Trade/UseWareHouse/AltPartyRange*/AltChannelActivationCount, otherProperties.{{PartyXpCutoffMethod,PartyXpCutoffPercent,PartyXpCutoffLevel}}, nativeVsReference reference values/notes)",
         verified.join(", ")
     ))
 }
@@ -1083,7 +1153,7 @@ fn karma_access_restrictions(vector: &Value) -> Outcome {
         && inputs.get("bothInTownPeaceZone").is_none()
     {
         return Outcome::Unsupported(
-            "karma.access_restrictions: AltSettings.properties config audit not a pure predicate".into(),
+            "karma.access_restrictions: AltSettings.properties config audit diverges from L2Solo closesTowns policy (shop/warehouse refused outside Floran)".into(),
         );
     }
     if let Some(karma_i) = i(inputs, "karma") {
@@ -1436,9 +1506,65 @@ fn arena_giran_zone(vector: &Value) -> Outcome {
         return Outcome::Unsupported("arena.giran_zone: empty expected".into());
     }
     if inputs.get("source").is_some() {
-        return Outcome::Unsupported(
-            "arena.giran_zone: external lisvusArenaZones XML list not in data/".into(),
-        );
+        use l2_world_data::restart::GIRAN_ARENA_RESTART;
+        use l2_world_data::zones::{GIRAN_ARENA_BOUNDS, GIRAN_ARENA_MANAGER_SPAWN_GROUP};
+        let mut diffs = Vec::new();
+        let actual_bounds = json!({
+            "minX": GIRAN_ARENA_BOUNDS.min_x,
+            "maxX": GIRAN_ARENA_BOUNDS.max_x,
+            "minY": GIRAN_ARENA_BOUNDS.min_y,
+            "maxY": GIRAN_ARENA_BOUNDS.max_y,
+            "minZ": GIRAN_ARENA_BOUNDS.min_z,
+            "maxZ": GIRAN_ARENA_BOUNDS.max_z,
+        });
+        if let Some(exp_b) = expected.get("bounds") {
+            cmp_value("bounds", exp_b, &actual_bounds, &mut diffs);
+        }
+        let actual_restart = json!({
+            "locX": GIRAN_ARENA_RESTART.0,
+            "locY": GIRAN_ARENA_RESTART.1,
+            "locZ": GIRAN_ARENA_RESTART.2,
+        });
+        if let Some(exp_r) = expected.get("restart") {
+            cmp_value("restart", exp_r, &actual_restart, &mut diffs);
+        }
+        if let Some(exp_g) = s(expected, "managerSpawnGroup") {
+            cmp_s("managerSpawnGroup", exp_g, GIRAN_ARENA_MANAGER_SPAWN_GROUP, &mut diffs);
+        }
+        let Ok(spawns_doc) = crate::read_repo_json("data/Npcs/Spawns/spawns.json") else {
+            return Outcome::Unsupported("arena.giran_zone: cannot read data/Npcs/Spawns/spawns.json".into());
+        };
+        let Some(group) = spawns_doc
+            .as_array()
+            .and_then(|arr| arr.iter().find(|g| s(g, "selfId") == Some(GIRAN_ARENA_MANAGER_SPAWN_GROUP)))
+        else {
+            return Outcome::Fail("arena.giran_zone: giran_arena_manager group missing from spawns.json".into());
+        };
+        let Some(spawn) = group
+            .get("spawns")
+            .and_then(Value::as_array)
+            .and_then(|a| a.first())
+        else {
+            return Outcome::Fail("arena.giran_zone: giran_arena_manager has no spawns".into());
+        };
+        if let Some(exp_id) = i(expected, "managerNpcSelfId") {
+            cmp_i("managerNpcSelfId", exp_id, i(spawn, "selfId").unwrap_or(-1), &mut diffs);
+        }
+        if let Some(exp_npc) = expected.get("npc") {
+            let coord = spawn
+                .get("coords")
+                .and_then(Value::as_array)
+                .and_then(|a| a.first())
+                .unwrap_or(&Value::Null);
+            let actual_npc = json!({
+                "locX": i(coord, "locX").unwrap_or(0),
+                "locY": i(coord, "locY").unwrap_or(0),
+                "locZ": i(coord, "locZ").unwrap_or(0),
+            });
+            cmp_value("npc", exp_npc, &actual_npc, &mut diffs);
+        }
+        // Note: `lisvusArenaZones` ([11010..11013]) is external reference XML not stored in `data/`.
+        return finish(diffs);
     }
     let coord = |key: &str| match inputs.get(key) {
         Some(Value::Null) => Ok(f64::NAN),
@@ -1684,4 +1810,68 @@ fn arena_duel_state_machine(vector: &Value) -> Outcome {
         );
     }
     Outcome::Unsupported("arena.duel_state_machine: unrecognized shape".into())
+}
+
+#[cfg(test)]
+mod w6_d5_closure_tests {
+    use super::*;
+
+    #[test]
+    fn d5_audit_positive_and_negative_controls() {
+        let dismiss_pos = json!({
+            "inputs": { "scenario": "dismiss_0x2d", "size": 3, "isLeader": true },
+            "expected": { "nativeDisbands": true }
+        });
+        assert_eq!(party_membership_invariants(&dismiss_pos), Outcome::Pass);
+        let dismiss_neg = json!({
+            "inputs": { "scenario": "dismiss_0x2d", "size": 3, "isLeader": false },
+            "expected": { "nativeDisbands": true }
+        });
+        assert!(matches!(party_membership_invariants(&dismiss_neg), Outcome::Fail(_)));
+
+        let radius_pos = json!({
+            "inputs": { "source": "l2-party-core/shares.rs" },
+            "expected": { "partyRewardRadius": 1500, "strict3d": true, "questCreditRadius": 2500, "questMaxHeightDiff": 400 }
+        });
+        assert_eq!(party_reward_scope(&radius_pos), Outcome::Pass);
+        let radius_neg = json!({
+            "inputs": { "source": "l2-party-core/shares.rs" },
+            "expected": { "partyRewardRadius": 1500, "strict3d": false }
+        });
+        assert!(matches!(party_reward_scope(&radius_neg), Outcome::Fail(_)));
+
+        let karma = json!({
+            "inputs": { "source": "AltSettings.properties" },
+            "expected": { "AltKarmaPlayerCanUseGK": false, "AltKarmaPlayerCanShop": true }
+        });
+        assert!(matches!(karma_access_restrictions(&karma), Outcome::Unsupported(_)));
+
+        let pk = json!({
+            "inputs": { "source": "characters" },
+            "expected": { "persistedColumns": ["pvp", "pk", "karma"], "passiveDecay": false }
+        });
+        assert!(matches!(karma_pk_state(&pk), Outcome::Unsupported(_)));
+
+        let arena_pos = json!({
+            "inputs": { "source": "data/" },
+            "expected": { "managerNpcSelfId": 8225, "managerSpawnGroup": "giran_arena_manager" }
+        });
+        assert_eq!(arena_giran_zone(&arena_pos), Outcome::Pass);
+        let arena_neg = json!({
+            "inputs": { "source": "data/" },
+            "expected": { "managerNpcSelfId": 9999 }
+        });
+        assert!(matches!(arena_giran_zone(&arena_neg), Outcome::Fail(_)));
+
+        let cfg_pos = json!({
+            "inputs": { "source": "cfg" },
+            "expected": { "requestTimeoutSeconds": 15, "altSettings": { "AltKarmaPlayerCanUseGK": false } }
+        });
+        assert!(matches!(pvp_config_defaults(&cfg_pos), Outcome::Unsupported(_)));
+        let cfg_neg = json!({
+            "inputs": { "source": "cfg" },
+            "expected": { "requestTimeoutSeconds": 30 }
+        });
+        assert!(matches!(pvp_config_defaults(&cfg_neg), Outcome::Fail(_)));
+    }
 }

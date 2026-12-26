@@ -28,7 +28,7 @@ pub use roster::{
     PartyError, PartyRoster,
 };
 pub use shares::{
-    bonus_index, comp_shares_experience, low_level_count, max_level_in, normalized_level,
+    bonus_index, comp_shares_experience, is_within_party_reward_radius, low_level_count, max_level_in, normalized_level,
     party_bonus, party_bonus_for_levels, party_bonus_with_rate, party_kill_rewards, scale_share,
     shares_for_levels, shares_for_levels_with_rate_and_rng,
     shares_for_levels_with_rate_and_rolls, valid_member_indexes, PartyKillReward, PartyShare,

@@ -16,7 +16,7 @@ use l2_c4_protocol::game_responses::{
 use l2_c4_protocol::social_responses::encode_skills_list;
 use l2_cold_world_core::karma::karma_lost_for_experience;
 use l2_cold_world_core::rewards::{
-    c4_scale_kill_reward, calc_acquired_exp, kill_base_rewards, progression_preset_multiplier,
+    c4_scale_kill_reward, calc_strong_type_kill_rewards, kill_base_rewards, progression_preset_multiplier,
     OverhitInput,
 };
 use l2_cold_world_core::rng::js_round;
@@ -559,8 +559,12 @@ pub(super) fn grant_kill_experience(
     // the permanent Strong Type `maxHpMul` before `MobExperience.rewards`
     // applies the level-gap factor (`Npc.js` b7df731ac lines 683-697).
     let strong_type_max_hp_mul = npc.template.strong_type_max_hp_mul;
-    let base_exp = calc_acquired_exp(npc_level, npc.template.exp) * strong_type_max_hp_mul;
-    let base_sp = npc.template.sp as f64 * strong_type_max_hp_mul;
+    let (base_exp, base_sp) = calc_strong_type_kill_rewards(
+        npc_level,
+        npc.template.exp,
+        npc.template.sp,
+        strong_type_max_hp_mul,
+    );
     let Some(npc_snap) = state.hot_world.get_entity(npc_id) else {
         return;
     };

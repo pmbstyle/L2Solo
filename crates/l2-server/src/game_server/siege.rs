@@ -1282,7 +1282,8 @@ use l2_siege_core::catalog_data::{CatalogArtifactDef, CatalogDoorDef, CatalogTow
 use l2_siege_core::rules::{
     check_hq_placement, check_seal_of_ruler, check_wyvern_mount, evaluate_artifact_capture,
     evaluate_siege_guard_respawn, scale_siege_door_hp, siege_hq_max_hp, ADVANCED_HEADQUARTERS,
-    HEADQUARTERS, SEAL, WYVERN_MOUNT_CRYSTAL_COUNT, WYVERN_MOUNT_CRYSTAL_ID, WYVERN_NPC_ID,
+    HEADQUARTERS, SEAL, SIEGE_HQ_NPC_ID, WYVERN_MOUNT_CRYSTAL_COUNT, WYVERN_MOUNT_CRYSTAL_ID,
+    WYVERN_NPC_ID,
 };
 use l2_siege_core::tax::{
     castle_tax_schedule, compute_castle_tax_report, tax_limit_pct, ADEN_CASTLE_ID, MAX_ADENA,
@@ -1297,7 +1298,6 @@ use super::npc_world::NpcInstance;
 pub(super) const INITIAL_CASTLE_DOOR_OBJECT_ID: u32 = 500_000;
 const MAX_CASTLE_DOOR_OBJECT_ID: u32 = 599_999;
 pub(super) const LIFE_CONTROL_TOWER_NPC_ID: u32 = 12314;
-pub(super) const SIEGE_HQ_NPC_ID: u32 = 12024;
 const CONTROL_TOWER_MAX_HP: f64 = 250_000.0;
 const CASTLE_FUNC_DAILY_LEASE_MS: i64 = 86_400 * 1_000;
 const CASTLE_FUNC_WEEKLY_LEASE_MS: i64 = 7 * 86_400 * 1_000;
@@ -3006,6 +3006,7 @@ pub(super) fn is_siege_skill(skill_id: u32) -> bool {
         || skill_id == HEADQUARTERS as u32
         || skill_id == ADVANCED_HEADQUARTERS as u32
 }
+
 
 pub(super) fn validate_siege_skill_target(
     world_data: &LoadedWorldData,

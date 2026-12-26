@@ -75,22 +75,19 @@
       "partial": 184
     },
     "conformanceClass": {
-      "vector-executable": 299,
-      "known-divergence": 1,
+      "vector-executable": 311,
       "uncovered": 2,
-      "runtime-path": 1,
-      "data-only": 11,
+      "data-only": 1,
       "model-only": 2
     },
     "conformanceStatus": {
-      "pass": 256,
-      "unsupported": 51,
-      "not-executed": 9
+      "pass": 284,
+      "unsupported": 30,
+      "not-executed": 2
     },
     "handoffPriority": {
-      "P0": 1,
-      "P1": 2,
-      "none": 313
+      "none": 314,
+      "P1": 2
     },
     "bridgedRules": 27,
     "bridgedProven": 25,
@@ -135,30 +132,30 @@
       "rulesAtTarget": 316
     },
     "conformance": {
-      "pass": 256,
+      "pass": 284,
       "fail": 0,
-      "unsupported": 51,
-      "notExecuted": 9
+      "unsupported": 30,
+      "notExecuted": 2
     },
     "adapter": {
-      "handled": 7339,
-      "supported": 7215,
-      "pass": 7215,
+      "handled": 7371,
+      "supported": 7311,
+      "pass": 7311,
       "fail": 0,
-      "unsupported": 124,
-      "rulesWithAdapter": 304,
-      "rulesWithAdapterExecution": 296,
-      "rulesAllUnsupported": 8
+      "unsupported": 60,
+      "rulesWithAdapter": 311,
+      "rulesWithAdapterExecution": 308,
+      "rulesAllUnsupported": 3
     },
     "existingOracle": {
       "executed": 549,
       "fileLevel": 626,
       "unionTotal": 7446,
-      "unionPct": 97.61,
-      "adapterSupportedPct": 96.9,
-      "adapterHandledPct": 98.56,
-      "unionLower": 7268,
-      "unionUpper": 7268
+      "unionPct": 98.9,
+      "adapterSupportedPct": 98.19,
+      "adapterHandledPct": 98.99,
+      "unionLower": 7364,
+      "unionUpper": 7364
     },
     "existingTests": {
       "binaries": 6,
@@ -177,14 +174,14 @@
       "newFindingVectors": 0
     },
     "crosswalk": {
-      "entries": 1,
-      "explained": 1,
-      "explainedRuntimeLag": 1,
+      "entries": 0,
+      "explained": 0,
+      "explainedRuntimeLag": 0,
       "unsupported": 0,
       "unapplied": 0
     },
     "blocking": {
-      "rules": 255,
+      "rules": 281,
       "status": "pass",
       "violations": 0,
       "existingTestsPass": true

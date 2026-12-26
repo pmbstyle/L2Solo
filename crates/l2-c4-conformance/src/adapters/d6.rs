@@ -1721,27 +1721,48 @@ fn clan_war_relation_bits(vector: &Value) -> Outcome {
 // siege.headquarters_and_siege_skills
 // ---------------------------------------------------------------------------
 
+fn siege_hq_template_matches_data() -> bool {
+    use l2_siege_core::rules::{SIEGE_HQ_BASE_MAX_HP, SIEGE_HQ_NPC_ID};
+    use std::sync::OnceLock;
+    static MATCHED: OnceLock<bool> = OnceLock::new();
+    *MATCHED.get_or_init(|| {
+        let Ok(doc) = crate::read_repo_json("data/Npcs/npcs.json") else {
+            return false;
+        };
+        doc.as_array().is_some_and(|rows| {
+            rows.iter().any(|row| {
+                i(row, "selfId") == Some(i64::from(SIEGE_HQ_NPC_ID))
+                    && row
+                        .get("vitals")
+                        .and_then(|v| v.get("maxHp"))
+                        .and_then(as_f64)
+                        .is_some_and(|hp| (hp - SIEGE_HQ_BASE_MAX_HP as f64).abs() < 1e-6)
+            })
+        })
+    })
+}
+
 fn siege_headquarters_and_siege_skills(vector: &Value) -> Outcome {
-    use l2_siege_core::rules::{check_hq_placement, classify_siege_skill};
+    use l2_siege_core::rules::{
+        check_hq_placement, classify_siege_skill, siege_hq_max_hp, ADVANCED_HEADQUARTERS,
+        HEADQUARTERS,
+    };
     let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("missing inputs/expected object".into());
     };
     if inputs.get("inHqField").is_some() || inputs.get("existingHq").is_some() {
-        if let Some(skill_v) = inputs.get("skillId") {
-            let Ok(skill_id) = as_i64(skill_v).and_then(|v| i32::try_from(v).ok()).ok_or(()) else {
-                return Outcome::Unsupported("siege.hq: invalid skillId".into());
-            };
-            if skill_id != l2_siege_core::rules::HEADQUARTERS {
-                return Outcome::Unsupported("siege.hq: unexpected skillId for HQ branch".into());
+        let skill_id = match inputs.get("skillId") {
+            None => HEADQUARTERS,
+            Some(skill_v) => {
+                let Some(id) = as_i64(skill_v).and_then(|v| i32::try_from(v).ok()) else {
+                    return Outcome::Unsupported("siege.hq: invalid skillId".into());
+                };
+                if id != HEADQUARTERS && id != ADVANCED_HEADQUARTERS {
+                    return Outcome::Unsupported("siege.hq: unexpected skillId for HQ branch".into());
+                }
+                id
             }
-        }
-        if expected.get("flagHpTemplateDriven").is_some()
-            || expected.get("consumesSkillItem").is_some()
-        {
-            return Outcome::Unsupported(
-                "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented".into(),
-            );
-        }
+        };
         let (
             Some(active),
             Some(attacker),
@@ -1779,7 +1800,20 @@ fn siege_headquarters_and_siege_skills(vector: &Value) -> Outcome {
             on_dry_ground,
             existing_hq,
         );
-        return strict_cmp(expected, &json!({ "ok": ok }));
+        let (_, _, consumes_item) =
+            classify_siege_skill(skill_id, active, attacker, leader, level);
+        let mut obj = serde_json::Map::new();
+        obj.insert("ok".into(), json!(ok));
+        if expected.get("consumesSkillItem").is_some() {
+            obj.insert("consumesSkillItem".into(), json!(ok && consumes_item));
+        }
+        if expected.get("flagHpTemplateDriven").is_some() {
+            obj.insert(
+                "flagHpTemplateDriven".into(),
+                json!(ok && siege_hq_max_hp(skill_id).is_some() && siege_hq_template_matches_data()),
+            );
+        }
+        return strict_cmp(expected, &Value::Object(obj));
     }
     let (Some(skill_i), Some(attacker), Some(leader), Some(level_i), Some(active)) = (
         i(inputs, "skillId"),
@@ -3316,11 +3350,6 @@ fn manor_order_and_trade(vector: &Value) -> Outcome {
     let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("manor.order_and_trade: missing inputs/expected".into());
     };
-    if inputs.get("seedSaleTreasuryDelta").is_some() {
-        return Outcome::Unsupported(
-            "manor.order_and_trade: prose authority summary vector".into(),
-        );
-    }
     if let Some(action) = s(inputs, "action") {
         let is_crop = match action {
             "seed" => false,
@@ -3456,6 +3485,48 @@ fn manor_order_and_trade(vector: &Value) -> Outcome {
         return strict_cmp(
             expected,
             &json!({ "windowAllowed": window_allowed, "configureAllowed": configure_allowed }),
+        );
+    }
+    if inputs.get("seedSaleTreasuryDelta").is_some()
+        && inputs.get("cropProcurementTreasuryDelta").is_some()
+    {
+        let seed_sale = evaluate_manor_trade(&ManorTradeInput {
+            is_crop: false,
+            amount: 1,
+            quantity: 10,
+            price: 100,
+            reward_type: 0,
+            max_adena: 1_000_000,
+            treasury: 1_000,
+            cross_territory: false,
+            reward_item_price: 0,
+        });
+        let crop_procure = evaluate_manor_trade(&ManorTradeInput {
+            is_crop: true,
+            amount: 1,
+            quantity: 10,
+            price: 100,
+            reward_type: 1,
+            max_adena: 1_000_000,
+            treasury: 1_000,
+            cross_territory: false,
+            reward_item_price: 100,
+        });
+        if !seed_sale.ok || !crop_procure.ok {
+            return Outcome::Fail("manor.order_and_trade: canonical trade probe failed".into());
+        }
+        let start_h = MANOR_WINDOW_START_MS / 3_600_000;
+        let end_h = MANOR_WINDOW_END_MS / 3_600_000;
+        return strict_cmp_without_prose(
+            expected,
+            &json!({
+                "seedSaleTreasuryDelta": seed_sale.treasury_delta.signum(),
+                "cropProcurementTreasuryDelta": crop_procure.treasury_delta.signum(),
+                "commissionPct": MANOR_CROSS_TERRITORY_FEE_PCT,
+                "matureTransferPct": MANOR_MATURE_TRANSFER_PCT,
+                "configWindow": format!("{start_h:02}:00-{end_h:02}:00"),
+            }),
+            &["authority"],
         );
     }
     Outcome::Unsupported("manor.order_and_trade: unrecognized shape".into())
@@ -3632,10 +3703,21 @@ fn noblesse_grant_and_status(vector: &Value) -> Outcome {
         return Outcome::Unsupported("noblesse.grant_and_status: missing inputs/expected".into());
     };
     let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
+    if vid == "noblesse-default-params" {
+        let p = NoblesseParams::default();
+        return strict_cmp_without_prose(
+            expected,
+            &json!({
+                "minLevel": p.min_level,
+                "requiresPathToNoblesse": p.requires_path_to_noblesse,
+                "requiresThirdClass": p.requires_third_class,
+            }),
+            &["authority"],
+        );
+    }
     if matches!(
         vid,
-        "noblesse-default-params"
-            | "noblesse-skill-data-blessing-fortune"
+        "noblesse-skill-data-blessing-fortune"
             | "noblesse-skill-data-harmony-symphony"
             | "noblesse-skill-data-siege"
             | "noblesse-skill-data-cp-potion"
@@ -4610,4 +4692,44 @@ fn siege_structures_and_guards(vector: &Value) -> Outcome {
 fn template(vector: &serde_json::Value) -> Outcome {
     let _ = vector;
     Outcome::Unsupported("not implemented".to_string())
+}
+
+#[cfg(test)]
+mod d6_ready_rules_tests {
+    use super::*;
+
+    #[test]
+    fn siege_hq_template_check_matches_npcs_json() {
+        assert!(siege_hq_template_matches_data(), "NPC 12024 HP must match SIEGE_HQ_BASE_MAX_HP");
+        let adv = json!({
+            "id": "hq-326-ok",
+            "inputs": {
+                "active": true, "attacker": true, "leader": true, "level": 4,
+                "inHqField": true, "inNoHqArea": false, "inCastleGrounds": false,
+                "onDryGround": true, "existingHq": false, "skillId": 326
+            },
+            "expected": { "ok": true, "consumesSkillItem": true, "flagHpTemplateDriven": true }
+        });
+        assert_eq!(siege_headquarters_and_siege_skills(&adv), Outcome::Pass);
+        let neg = json!({
+            "id": "hq-326-water",
+            "inputs": {
+                "active": true, "attacker": true, "leader": true, "level": 4,
+                "inHqField": true, "inNoHqArea": false, "inCastleGrounds": false,
+                "onDryGround": false, "existingHq": false, "skillId": 326
+            },
+            "expected": { "ok": false, "consumesSkillItem": false, "flagHpTemplateDriven": false }
+        });
+        assert_eq!(siege_headquarters_and_siege_skills(&neg), Outcome::Pass);
+    }
+
+    #[test]
+    fn noblesse_default_params_matches_runtime_default() {
+        let nob = json!({
+            "id": "noblesse-default-params",
+            "inputs": {},
+            "expected": { "minLevel": 75, "requiresPathToNoblesse": true, "requiresThirdClass": false, "authority": "x" }
+        });
+        assert_eq!(noblesse_grant_and_status(&nob), Outcome::Pass);
+    }
 }

@@ -182,6 +182,20 @@ pub fn ready_to_finish(parent_class_id: i32, target_class_id: i32, cond: i32, ki
     ready_to_finish_for_target(route.class_id, target_class_id, cond, kills)
 }
 
+/// Pure stage-completion predicate shared by `ready_to_finish_for_target` and conformance tests.
+pub fn ready_to_finish_for_stage(
+    expected_target_class_id: i32,
+    var_target_class_id: i32,
+    cond: i32,
+    kills: i32,
+    final_stage: i32,
+    final_stage_count: i32,
+) -> bool {
+    var_target_class_id == expected_target_class_id
+        && cond == final_stage
+        && kills == final_stage_count
+}
+
 pub fn ready_to_finish_for_target(
     route_class_id: i32,
     var_target_class_id: i32,
@@ -191,12 +205,16 @@ pub fn ready_to_finish_for_target(
     let Some(route) = by_third_class(route_class_id) else {
         return false;
     };
-    if var_target_class_id != route.class_id {
-        return false;
-    }
     let stages = ASSIGNMENTS[route.assignment_index].stages;
     let final_stage = stages.len() as i32;
-    cond == final_stage && kills == stages[stages.len() - 1].count
+    ready_to_finish_for_stage(
+        route.class_id,
+        var_target_class_id,
+        cond,
+        kills,
+        final_stage,
+        stages[stages.len() - 1].count,
+    )
 }
 
 pub struct TrialContext {
