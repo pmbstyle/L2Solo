@@ -11,6 +11,7 @@ use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use l2_c4_protocol::wire::{js_num_to_wire_i32, PacketWriter};
+use l2_c4_rules_core::npc_buy_price;
 use l2_clan_core::clan_hall::{
     clan_hall_can_toggle_door, clan_hall_cancel_refund, clan_hall_function_fee,
     evaluate_clan_hall_function_set, evaluate_clan_hall_regen, evaluate_clan_hall_reserve,
@@ -32,8 +33,8 @@ use l2_hot_world_core::npc_ai::{is_raid_weakened_field, weaken_raid_stat};
 use l2_items_core::enchant_rules::valid_enchant_target;
 use l2_items_core::extractable_items::{parse_extractable_csv, roll_products, ExtractableItemAmount, ExtractableProductGroup};
 use l2_items_core::fishing::{
-    fishing_rod_grade, is_fisherman_npc, try_charge_fishing_shot, FishingGrade,
-    FISHING_SHOT_SKILL_IDS,
+    fishing_rod_grade, is_extractable_fish_item, is_fisherman_npc, try_charge_fishing_shot,
+    FishingGrade, FISHING_SHOT_SKILL_IDS, SKILL_FISHING, SKILL_PUMPING, SKILL_REELING,
 };
 use l2_items_core::npc_shop_buy_lists::fetch_for_npc;
 use l2_items_core::recipe_items::parse_recipes_csv;
@@ -106,8 +107,9 @@ use crate::smokes::{
 use crate::wire_client::{
     decode_abnormal_status_entries, decode_ally_crest, decode_ask_for_team_up,
     decode_ask_join_ally, decode_char_info, decode_delete_object_id, decode_die,
-    decode_door_info, decode_door_status_update, decode_ex_olympiad_mode,
-    decode_ex_olympiad_user_info, decode_items_list, decode_join_party,
+    decode_door_info, decode_door_status_update, decode_ex_fishing_end,
+    decode_ex_fishing_hp_regen, decode_ex_fishing_start, decode_ex_fishing_start_combat,
+    decode_ex_olympiad_mode, decode_ex_olympiad_user_info, decode_items_list, decode_join_party,
     decode_magic_skill_canceld, decode_magic_skill_use, decode_npc_html_message,
     decode_npc_info_header, decode_party_small_window_add, decode_party_small_window_all,
     decode_party_small_window_delete, decode_party_spelled, decode_private_store_list_buy,
@@ -115,7 +117,8 @@ use crate::wire_client::{
     decode_relation_changed, decode_send_trade_request, decode_skills_list, decode_spawn_item,
     decode_speak, decode_status_update, decode_system_message, decode_teleport_to_location,
     decode_trade_done, decode_trade_start, decode_user_info, decode_warehouse_list,
-    ex_sub_opcode, C4WireClient, RecipeBookItemListPacket, RecipeItemMakeInfoPacket, SysMsgParam,
+    ex_sub_opcode, C4WireClient, ItemListEntry, RecipeBookItemListPacket,
+    RecipeItemMakeInfoPacket, SysMsgParam, UserInfoPacket,
 };
 
 fn truncate_chars(s: &str, max_chars: usize) -> String {
@@ -125,7 +128,6 @@ fn truncate_chars(s: &str, max_chars: usize) -> String {
 const PHASE1_STATIC_CHECKS: &[&str] = &[
     "clans_economy_endgame::clan_hall_catalog_present",
     "clans_economy_endgame::grand_boss_catalog_audit",
-    "clans_economy_endgame::item_shop_numeric_audit",
 ];
 
 fn matches_only_phase1_checks(config: &OracleConfig) -> bool {
@@ -225,6 +227,19 @@ const ARENA_KILLER_ACCOUNT: &str = "headless_6";
 const ARENA_KILLER_CHAR: &str = "HeadlessChar6";
 const ARENA_VICTIM_ACCOUNT: &str = "headless_7";
 const ARENA_VICTIM_CHAR: &str = "HeadlessChar7";
+const SHOP_AUDIT_ACCOUNT: &str = "headless_8";
+const SHOP_AUDIT_CHAR: &str = "HeadlessChar8";
+const WOODEN_ARROW_ITEM_ID: i32 = 17;
+const WOODEN_ARROW_MASS: i32 = 6;
+const SPIRIT_ORE_ITEM_ID: i32 = 3031;
+const SPIRIT_ORE_MASS: i32 = 10;
+const WYVERN_FOOD_ITEM_ID: i32 = 6316;
+const WYVERN_FOOD_MASS: i32 = 30;
+const STARTER_ESCAPE_SCROLL_IDS: [i32; 5] = [7554, 7555, 7556, 7557, 7558];
+const ALBATROSS_ROD_ID: i32 = 6530;
+const LOW_GREEN_LURE_ID: i32 = 6519;
+const FISHING_SHOT_D_ID: i32 = 6536;
+const FISHING_SHOT_C_ID: i32 = 6537;
 
 const RAID_KUTUS_ID: i32 = 10_001;
 const RAID_KUTUS_MINION_GUARD_ID: i32 = 10_002;
@@ -5098,6 +5113,14 @@ fn audit_shop_price_and_item_snapshot(config: &OracleConfig) -> Result<String, S
                 missing_local_fields += 1;
             }
             compared += 1;
+            if (990..=1000).contains(&id) {
+                if snap_price != Some(37) || snap_weight != Some(60) || l_price != Some(0) || l_mass != Some(0) {
+                    return Err(format!(
+                        "intentional Other.Quest item {id} changed: local=({l_price:?},{l_mass:?}) snap=({snap_price:?},{snap_weight:?}) want local=(0,0) snap=(37,60)"
+                    ));
+                }
+                continue;
+            }
             if let (Some(cp), Some(lp)) = (snap_price, l_price) {
                 if cp != lp {
                     price_mismatches += 1;
@@ -5119,9 +5142,844 @@ fn audit_shop_price_and_item_snapshot(config: &OracleConfig) -> Result<String, S
             items_arr.len()
         ));
     }
+    let aligned_expected: [(i64, i64, i64); 7] = [
+        (3031, 400, 10),
+        (6316, 300, 30),
+        (7554, 0, 0),
+        (7555, 0, 0),
+        (7556, 0, 0),
+        (7557, 0, 0),
+        (7558, 0, 0),
+    ];
+    for (id, want_price, want_mass) in aligned_expected {
+        let got = local_by_id.get(&id).copied();
+        if got != Some((Some(want_price), Some(want_mass))) {
+            return Err(format!(
+                "aligned item {id} template mismatch: got={got:?} want=(Some({want_price}), Some({want_mass}))"
+            ));
+        }
+    }
+    for qid in 990i64..=1000 {
+        let got = local_by_id.get(&qid).copied();
+        if got != Some((Some(0), Some(0))) {
+            return Err(format!(
+                "intentional Other.Quest item {qid} expected price=0/mass=0, got={got:?}"
+            ));
+        }
+    }
     Ok(format!(
-        "shop_price_vecs={exec_n}; c4-full-item-snapshot matched {compared}/{} local items with 0 price/weight drift (missing_local_fields={missing_local_fields})",
+        "shop_price_vecs={exec_n}; c4-full-item-snapshot matched {compared}/{} local items with 0 price/weight drift (missing_local_fields={missing_local_fields}, 7 aligned weights + 11 quest 990..=1000 locked)",
         items_arr.len()
+    ))
+}
+
+fn decode_sell_list_entries(body: &[u8]) -> Result<Vec<(i32, i32, u32, u32)>, String> {
+    if body.len() < 11 || body[0] != 0x10 {
+        return Err(format!("short or wrong SellList (0x10) len={}", body.len()));
+    }
+    let count = i16::from_le_bytes([body[9], body[10]]);
+    if count < 0 {
+        return Err(format!("negative SellList count {count}"));
+    }
+    let mut off = 11usize;
+    let mut out = Vec::with_capacity(usize::try_from(count).unwrap_or(0));
+    for _ in 0..count {
+        if off + 32 > body.len() {
+            return Err("truncated SellList (0x10) entry".to_string());
+        }
+        let obj_id = i32::from_le_bytes([body[off + 2], body[off + 3], body[off + 4], body[off + 5]]);
+        let self_id = i32::from_le_bytes([body[off + 6], body[off + 7], body[off + 8], body[off + 9]]);
+        let amount = u32::from_le_bytes([body[off + 10], body[off + 11], body[off + 12], body[off + 13]]);
+        let price = u32::from_le_bytes([body[off + 28], body[off + 29], body[off + 30], body[off + 31]]);
+        out.push((obj_id, self_id, amount, price));
+        off += 32;
+    }
+    Ok(out)
+}
+
+fn send_sell_one(
+    client: &mut C4WireClient,
+    list_id: i32,
+    obj_id: i32,
+    self_id: i32,
+    amount: i32,
+) -> Result<(), String> {
+    let mut buf = Vec::with_capacity(21);
+    buf.push(0x1e);
+    buf.extend_from_slice(&list_id.to_le_bytes());
+    buf.extend_from_slice(&1i32.to_le_bytes());
+    buf.extend_from_slice(&obj_id.to_le_bytes());
+    buf.extend_from_slice(&self_id.to_le_bytes());
+    buf.extend_from_slice(&amount.to_le_bytes());
+    client.send_raw(&buf)
+}
+
+fn wait_user_info_for_actor(
+    client: &mut C4WireClient,
+    seq: u64,
+    actor_id: i32,
+    timeout: Duration,
+    label: &str,
+) -> Result<UserInfoPacket, String> {
+    let pkt = client
+        .wait_packet(seq, timeout, |p| {
+            p.opcode == Some(0x04)
+                && decode_user_info(&p.body).is_ok_and(|ui| ui.actor_id == actor_id)
+        })
+        .map_err(|e| format!("{label}: wait UserInfo(0x04) for actor={actor_id}: {e}"))?;
+    decode_user_info(&pkt.body).map_err(|e| format!("{label}: decode UserInfo(0x04): {e}"))
+}
+
+fn open_helvetia_buy_list(
+    client: &mut C4WireClient,
+    timeout: Duration,
+) -> Result<(i32, Vec<(i32, i64)>), String> {
+    let _ = talk_to_template_at(
+        client,
+        GIRAN_GROCERY_HELVETIA_ID,
+        GIRAN_GROCERY_SPOT.0,
+        GIRAN_GROCERY_SPOT.1,
+        GIRAN_GROCERY_SPOT.2,
+        timeout,
+    )?;
+    let seq = client.next_seq();
+    client.bypass("buy-shop npc")?;
+    let pkt = client.wait_packet(seq, timeout, |p| p.opcode == Some(0x11))?;
+    let _ = client.wait_packet(pkt.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))?;
+    decode_purchase_list_entries(&pkt.body)
+}
+
+fn open_helvetia_sell_list(
+    client: &mut C4WireClient,
+    timeout: Duration,
+) -> Result<Vec<(i32, i32, u32, u32)>, String> {
+    let _ = talk_to_template_at(
+        client,
+        GIRAN_GROCERY_HELVETIA_ID,
+        GIRAN_GROCERY_SPOT.0,
+        GIRAN_GROCERY_SPOT.1,
+        GIRAN_GROCERY_SPOT.2,
+        timeout,
+    )?;
+    let seq = client.next_seq();
+    client.bypass("sell-shop")?;
+    let pkt = client.wait_packet(seq, timeout, |p| p.opcode == Some(0x10))?;
+    let _ = client.wait_packet(pkt.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))?;
+    decode_sell_list_entries(&pkt.body)
+}
+
+fn count_extractable_fish_in_inv(items: &[ItemListEntry]) -> i64 {
+    items
+        .iter()
+        .filter_map(|it| {
+            let id = u32::try_from(it.item_id).ok()?;
+            is_extractable_fish_item(id).then_some(i64::from(it.amount))
+        })
+        .fold(0i64, i64::saturating_add)
+}
+
+fn count_extractable_fish_ro(db_path: &Path, char_name: &str) -> Result<i64, String> {
+    let conn = open_db_readonly(db_path)?;
+    let char_id: i64 = conn
+        .query_row(
+            "SELECT id FROM characters WHERE name = ?1",
+            rusqlite::params![char_name],
+            |r| r.get(0),
+        )
+        .map_err(|e| format!("read-only lookup char '{char_name}': {e}"))?;
+    let mut stmt = conn
+        .prepare("SELECT selfId, amount FROM items WHERE characterId = ?1 AND amount > 0")
+        .map_err(|e| format!("prepare fish sum query: {e}"))?;
+    let rows = stmt
+        .query_map(rusqlite::params![char_id], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
+        })
+        .map_err(|e| format!("query fish items: {e}"))?;
+    let mut total = 0i64;
+    for row in rows {
+        let (sid, amt) = row.map_err(|e| format!("fish row: {e}"))?;
+        if let Ok(u) = u32::try_from(sid)
+            && is_extractable_fish_item(u)
+        {
+            total = total.saturating_add(amt);
+        }
+    }
+    Ok(total)
+}
+
+fn verify_item_shop_numeric_live(
+    game_port: u16,
+    db_path: &Path,
+    timeout: Duration,
+) -> Result<String, String> {
+    let (mut s, ui0) = login_or_create_char(game_port, SHOP_AUDIT_ACCOUNT, SHOP_AUDIT_CHAR, 0, timeout)?;
+    let inner: Result<String, String> = (|| {
+        let s_oid = ui0.actor_id;
+        let base_load = ui0.current_load;
+        let max_load = ui0.max_load;
+        if max_load <= 1_000 || base_load < 0 || base_load >= max_load {
+            return Err(format!("invalid baseline load on {SHOP_AUDIT_CHAR}: {base_load}/{max_load}"));
+        }
+        let adena0 = query_item_amount_ro(db_path, SHOP_AUDIT_CHAR, ADENA_ITEM_ID)?;
+        if adena0 != 0 {
+            return Err(format!("fresh {SHOP_AUDIT_CHAR} expected 0 Adena, got {adena0}"));
+        }
+
+        // Negative control 1a: 0 Adena buying Spirit Ore (3031, Helvetia LIST_54 price 440 vs template 400).
+        let (list_id0, entries0) = open_helvetia_buy_list(&mut s, timeout)?;
+        let ore_buy_price = entries0
+            .iter()
+            .find(|&&(id, _)| id == SPIRIT_ORE_ITEM_ID)
+            .map(|&(_, p)| p)
+            .ok_or_else(|| "Helvetia buy list missing Spirit Ore (3031)".to_string())?;
+        let arrow_buy_price = entries0
+            .iter()
+            .find(|&&(id, _)| id == WOODEN_ARROW_ITEM_ID)
+            .map(|&(_, p)| p)
+            .ok_or_else(|| "Helvetia buy list missing Wooden Arrow (17)".to_string())?;
+        if ore_buy_price != 440 {
+            return Err(format!("Helvetia 3031 buy price mismatch: got={ore_buy_price} want=440"));
+        }
+        if arrow_buy_price != 2 {
+            return Err(format!("Helvetia 17 buy price mismatch: got={arrow_buy_price} want=2"));
+        }
+        let seq_no_ad = s.next_seq();
+        send_purchase(&mut s, list_id0, SPIRIT_ORE_ITEM_ID, 1)?;
+        s.wait_packet(seq_no_ad, timeout, |p| {
+            p.opcode == Some(0x4a)
+                && decode_speak(&p.body).is_ok_and(|sp| sp.text.contains("You do not have any Adena."))
+        })
+        .map_err(|e| format!("0-Adena buy did not emit exact Speak refusal: {e}"))?;
+        s.pump(Duration::from_millis(120));
+        if s.packets_from(seq_no_ad).any(|p| p.opcode == Some(0x1b))
+            || query_item_amount_ro(db_path, SHOP_AUDIT_CHAR, ADENA_ITEM_ID)? != 0
+            || query_item_amount_ro(db_path, SHOP_AUDIT_CHAR, SPIRIT_ORE_ITEM_ID)? != 0
+        {
+            return Err("0-Adena buy mutated inventory or emitted ItemsList(0x1b)".to_string());
+        }
+
+        // Negative control 1b: insufficient Adena (200 < 440).
+        ph_admin_give_adena(&mut s, SHOP_AUDIT_CHAR, 200, timeout)?;
+        let (list_id1, _) = open_helvetia_buy_list(&mut s, timeout)?;
+        let seq_ins = s.next_seq();
+        send_purchase(&mut s, list_id1, SPIRIT_ORE_ITEM_ID, 1)?;
+        s.wait_packet(seq_ins, timeout, |p| {
+            p.opcode == Some(0x4a)
+                && decode_speak(&p.body).is_ok_and(|sp| {
+                    sp.text.contains("You do not have enough Adena. Required: 440, available: 200")
+                })
+        })
+        .map_err(|e| format!("insufficient-Adena buy did not emit exact Speak refusal: {e}"))?;
+        s.pump(Duration::from_millis(120));
+        if s.packets_from(seq_ins).any(|p| p.opcode == Some(0x1b))
+            || query_item_amount_ro(db_path, SHOP_AUDIT_CHAR, ADENA_ITEM_ID)? != 200
+            || query_item_amount_ro(db_path, SHOP_AUDIT_CHAR, SPIRIT_ORE_ITEM_ID)? != 0
+        {
+            return Err("insufficient-Adena buy mutated inventory or emitted ItemsList(0x1b)".to_string());
+        }
+
+        // Positive control 1: buy 3x Spirit Ore (3031, mass 10, buy 440), verify sell unit price = npc_buy_price(400) = 200.
+        ph_admin_give_adena(&mut s, SHOP_AUDIT_CHAR, 500_000, timeout)?;
+        let adena_pre_ore = query_item_amount_ro(db_path, SHOP_AUDIT_CHAR, ADENA_ITEM_ID)?;
+        let (list_id2, _) = open_helvetia_buy_list(&mut s, timeout)?;
+        let seq_buy_ore = s.next_seq();
+        send_purchase(&mut s, list_id2, SPIRIT_ORE_ITEM_ID, 3)?;
+        let inv_ore_pkt = s.wait_packet(seq_buy_ore, timeout, |p| p.opcode == Some(0x1b))?;
+        let inv_ore = decode_items_list(&inv_ore_pkt.body)
+            .map_err(|e| format!("decode ItemsList after 3031 buy: {e}"))?;
+        let ui_ore = wait_user_info_for_actor(&mut s, seq_buy_ore, s_oid, timeout, "buy 3x 3031")?;
+        if ui_ore.current_load != base_load + 3 * SPIRIT_ORE_MASS {
+            return Err(format!(
+                "3x 3031 load mismatch: got={} want={} (base={base_load})",
+                ui_ore.current_load,
+                base_load + 3 * SPIRIT_ORE_MASS
+            ));
+        }
+        let ore_amt_inv = inv_ore
+            .items
+            .iter()
+            .find(|i| i.item_id == SPIRIT_ORE_ITEM_ID)
+            .map_or(0, |i| i.amount);
+        let adena_after_buy_ore = query_item_amount_ro(db_path, SHOP_AUDIT_CHAR, ADENA_ITEM_ID)?;
+        if ore_amt_inv != 3 || adena_pre_ore - adena_after_buy_ore != 3 * 440 {
+            return Err(format!(
+                "3x 3031 buy conservation mismatch: qty={ore_amt_inv} adena_delta={}",
+                adena_pre_ore - adena_after_buy_ore
+            ));
+        }
+        let want_ore_sell = npc_buy_price(400);
+        let sell_rows1 = open_helvetia_sell_list(&mut s, timeout)?;
+        let (ore_oid, _, ore_sell_qty, ore_sell_price) = sell_rows1
+            .into_iter()
+            .find(|&(_, sid, _, _)| sid == SPIRIT_ORE_ITEM_ID)
+            .ok_or_else(|| "SellList(0x10) missing 3031 Spirit Ore".to_string())?;
+        if ore_sell_qty != 3 || i64::from(ore_sell_price) != want_ore_sell {
+            return Err(format!(
+                "3031 sell quote mismatch: qty={ore_sell_qty} price={ore_sell_price} want_price={want_ore_sell}"
+            ));
+        }
+        let seq_sell_ore = s.next_seq();
+        send_sell_one(&mut s, 0, ore_oid, SPIRIT_ORE_ITEM_ID, 2)?;
+        let _ = s.wait_packet(seq_sell_ore, timeout, |p| p.opcode == Some(0x1b))?;
+        let ui_ore_s2 = wait_user_info_for_actor(&mut s, seq_sell_ore, s_oid, timeout, "sell 2x 3031")?;
+        if ui_ore_s2.current_load != base_load + SPIRIT_ORE_MASS {
+            return Err(format!(
+                "sell 2x 3031 load mismatch: got={} want={}",
+                ui_ore_s2.current_load,
+                base_load + SPIRIT_ORE_MASS
+            ));
+        }
+        let adena_after_s2 = query_item_amount_ro(db_path, SHOP_AUDIT_CHAR, ADENA_ITEM_ID)?;
+        if adena_after_s2 - adena_after_buy_ore != 2 * want_ore_sell
+            || query_item_amount_ro(db_path, SHOP_AUDIT_CHAR, SPIRIT_ORE_ITEM_ID)? != 1
+        {
+            return Err(format!(
+                "sell 2x 3031 conservation mismatch: adena_delta={} want={}",
+                adena_after_s2 - adena_after_buy_ore,
+                2 * want_ore_sell
+            ));
+        }
+        let seq_sell_ore_last = s.next_seq();
+        send_sell_one(&mut s, 0, ore_oid, SPIRIT_ORE_ITEM_ID, 1)?;
+        let _ = s.wait_packet(seq_sell_ore_last, timeout, |p| p.opcode == Some(0x1b))?;
+        let ui_ore_s3 = wait_user_info_for_actor(&mut s, seq_sell_ore_last, s_oid, timeout, "sell last 3031")?;
+        if ui_ore_s3.current_load != base_load
+            || query_item_amount_ro(db_path, SHOP_AUDIT_CHAR, SPIRIT_ORE_ITEM_ID)? != 0
+            || query_item_amount_ro(db_path, SHOP_AUDIT_CHAR, ADENA_ITEM_ID)? - adena_after_s2 != want_ore_sell
+        {
+            return Err(format!(
+                "sell last 3031 mismatch: load={} base={base_load}",
+                ui_ore_s3.current_load
+            ));
+        }
+
+        // Positive control 2: Food for Wyvern (6316, mass 30, template price 300 -> sell 150).
+        open_admin_panel(&mut s, timeout)?;
+        let seq_wyv = s.next_seq();
+        s.bypass(&format!("admin-give-item {SHOP_AUDIT_CHAR} {WYVERN_FOOD_ITEM_ID} 2"))?;
+        let _ = s.wait_packet(seq_wyv, timeout, |p| p.opcode == Some(0x1b))?;
+        let ui_wyv = wait_user_info_for_actor(&mut s, seq_wyv, s_oid, timeout, "grant 2x 6316")?;
+        if ui_wyv.current_load != base_load + 2 * WYVERN_FOOD_MASS {
+            return Err(format!(
+                "2x 6316 load mismatch: got={} want={} (base={base_load})",
+                ui_wyv.current_load,
+                base_load + 2 * WYVERN_FOOD_MASS
+            ));
+        }
+        let want_wyv_sell = npc_buy_price(300);
+        let sell_rows2 = open_helvetia_sell_list(&mut s, timeout)?;
+        let (wyv_oid, _, wyv_qty, wyv_price) = sell_rows2
+            .into_iter()
+            .find(|&(_, sid, _, _)| sid == WYVERN_FOOD_ITEM_ID)
+            .ok_or_else(|| "SellList(0x10) missing 6316 Food for Wyvern".to_string())?;
+        if wyv_qty != 2 || i64::from(wyv_price) != want_wyv_sell {
+            return Err(format!(
+                "6316 sell quote mismatch: qty={wyv_qty} price={wyv_price} want_price={want_wyv_sell}"
+            ));
+        }
+        let adena_pre_wyv = query_item_amount_ro(db_path, SHOP_AUDIT_CHAR, ADENA_ITEM_ID)?;
+        let seq_sell_wyv = s.next_seq();
+        send_sell_one(&mut s, 0, wyv_oid, WYVERN_FOOD_ITEM_ID, 2)?;
+        let _ = s.wait_packet(seq_sell_wyv, timeout, |p| p.opcode == Some(0x1b))?;
+        let ui_wyv_post = wait_user_info_for_actor(&mut s, seq_sell_wyv, s_oid, timeout, "sell 2x 6316")?;
+        if ui_wyv_post.current_load != base_load
+            || query_item_amount_ro(db_path, SHOP_AUDIT_CHAR, WYVERN_FOOD_ITEM_ID)? != 0
+            || query_item_amount_ro(db_path, SHOP_AUDIT_CHAR, ADENA_ITEM_ID)? - adena_pre_wyv != 2 * want_wyv_sell
+        {
+            return Err(format!(
+                "sell 2x 6316 mismatch: load={} base={base_load}",
+                ui_wyv_post.current_load
+            ));
+        }
+
+        // Positive control 3: 5 aligned Starter Village Escape Scrolls (7554..=7558, mass 0, price 0).
+        open_admin_panel(&mut s, timeout)?;
+        for scroll_id in STARTER_ESCAPE_SCROLL_IDS {
+            let seq_sc = s.next_seq();
+            s.bypass(&format!("admin-give-item {SHOP_AUDIT_CHAR} {scroll_id} 1"))?;
+            let inv_sc_pkt = s.wait_packet(seq_sc, timeout, |p| p.opcode == Some(0x1b))?;
+            let inv_sc = decode_items_list(&inv_sc_pkt.body)
+                .map_err(|e| format!("decode ItemsList for scroll {scroll_id}: {e}"))?;
+            let ui_sc = wait_user_info_for_actor(&mut s, seq_sc, s_oid, timeout, &format!("grant scroll {scroll_id}"))?;
+            if !inv_sc.items.iter().any(|i| i.item_id == scroll_id && i.amount == 1) {
+                return Err(format!("ItemsList(0x1b) missing granted scroll {scroll_id}"));
+            }
+            if ui_sc.current_load != base_load {
+                return Err(format!(
+                    "scroll {scroll_id} expected +0 load, got={} base={base_load}",
+                    ui_sc.current_load
+                ));
+            }
+        }
+        let sell_rows3 = open_helvetia_sell_list(&mut s, timeout)?;
+        let mut sc_7554_oid = None;
+        for scroll_id in STARTER_ESCAPE_SCROLL_IDS {
+            let (oid, _, qty, price) = sell_rows3
+                .iter()
+                .copied()
+                .find(|&(_, sid, _, _)| sid == scroll_id)
+                .ok_or_else(|| format!("SellList(0x10) missing aligned scroll {scroll_id}"))?;
+            if qty != 1 || price != 0 {
+                return Err(format!(
+                    "scroll {scroll_id} sell quote mismatch: qty={qty} price={price} want_price=0"
+                ));
+            }
+            if scroll_id == 7554 {
+                sc_7554_oid = Some(oid);
+            }
+        }
+        let adena_pre_sc = query_item_amount_ro(db_path, SHOP_AUDIT_CHAR, ADENA_ITEM_ID)?;
+        let seq_sell_sc = s.next_seq();
+        send_sell_one(&mut s, 0, sc_7554_oid.ok_or("missing 7554 oid")?, 7554, 1)?;
+        let _ = s.wait_packet(seq_sell_sc, timeout, |p| p.opcode == Some(0x1b))?;
+        let ui_sc_post = wait_user_info_for_actor(&mut s, seq_sell_sc, s_oid, timeout, "sell 7554")?;
+        if ui_sc_post.current_load != base_load
+            || query_item_amount_ro(db_path, SHOP_AUDIT_CHAR, 7554)? != 0
+            || query_item_amount_ro(db_path, SHOP_AUDIT_CHAR, ADENA_ITEM_ID)? != adena_pre_sc
+        {
+            return Err("selling price=0/mass=0 scroll 7554 mutated Adena or load".to_string());
+        }
+
+        // Negative control 2: exact computed max_load boundary + overweight refusal with sufficient Adena.
+        // Use ui_sc_post.max_load (computed CON-scaled capacity from refresh_actor_equipment_and_stats),
+        // not the initial enter_world template-default ui0.max_load.
+        let max_load = ui_sc_post.max_load;
+        let fit_qty = (max_load - base_load) / WOODEN_ARROW_MASS;
+        if fit_qty <= 0 {
+            return Err(format!("invalid Wooden Arrow fit_qty={fit_qty} for {base_load}/{max_load}"));
+        }
+        let need_adena = i64::from(fit_qty.saturating_add(1)).saturating_mul(arrow_buy_price);
+        let cur_adena = query_item_amount_ro(db_path, SHOP_AUDIT_CHAR, ADENA_ITEM_ID)?;
+        if cur_adena < need_adena {
+            ph_admin_give_adena(&mut s, SHOP_AUDIT_CHAR, need_adena - cur_adena + 10_000, timeout)?;
+        }
+        let (list_id_ow, _) = open_helvetia_buy_list(&mut s, timeout)?;
+        let adena_pre_fit = query_item_amount_ro(db_path, SHOP_AUDIT_CHAR, ADENA_ITEM_ID)?;
+        let seq_fit = s.next_seq();
+        send_purchase(&mut s, list_id_ow, WOODEN_ARROW_ITEM_ID, fit_qty)?;
+        let _ = s.wait_packet(seq_fit, timeout, |p| p.opcode == Some(0x1b))?;
+        let ui_fit = wait_user_info_for_actor(&mut s, seq_fit, s_oid, timeout, "buy fit_qty arrows")?;
+        let exp_fit_load = base_load + fit_qty * WOODEN_ARROW_MASS;
+        let adena_after_fit = query_item_amount_ro(db_path, SHOP_AUDIT_CHAR, ADENA_ITEM_ID)?;
+        if ui_fit.current_load != exp_fit_load
+            || ui_fit.max_load != max_load
+            || ui_fit.current_load > max_load
+            || max_load - ui_fit.current_load >= WOODEN_ARROW_MASS
+            || adena_pre_fit - adena_after_fit != i64::from(fit_qty) * arrow_buy_price
+        {
+            return Err(format!(
+                "fit_qty arrow boundary mismatch: load={} want={exp_fit_load} max={}/{} adena_delta={}",
+                ui_fit.current_load,
+                ui_fit.max_load,
+                max_load,
+                adena_pre_fit - adena_after_fit
+            ));
+        }
+        let seq_over = s.next_seq();
+        send_purchase(&mut s, list_id_ow, WOODEN_ARROW_ITEM_ID, 1)?;
+        s.wait_packet(seq_over, timeout, |p| p.opcode == Some(0x25)).map_err(|e| {
+            let ops: Vec<String> = s
+                .packets_from(seq_over)
+                .map(|p| format!("{:?}", p.opcode.map(|o| format!("0x{o:02x}"))))
+                .collect();
+            format!(
+                "overweight buy (+1 arrow over max_load={max_load}, fit_load={}, ui0_max={}) did not return ActionFailed(0x25): {e}; ops={ops:?}",
+                ui_fit.current_load, ui0.max_load
+            )
+        })?;
+        s.pump(Duration::from_millis(120));
+        if s.packets_from(seq_over).any(|p| p.opcode == Some(0x1b))
+            || query_item_amount_ro(db_path, SHOP_AUDIT_CHAR, ADENA_ITEM_ID)? != adena_after_fit
+            || query_item_amount_ro(db_path, SHOP_AUDIT_CHAR, WOODEN_ARROW_ITEM_ID)? != i64::from(fit_qty)
+        {
+            return Err("overweight buy mutated Adena or arrow inventory".to_string());
+        }
+        Ok(format!(
+            "live Helvetia(7081): 0-adena/200-adena refused; 3031 buy=440/sell=200/load+30-20-10; 6316 load+60/sell=150; 7554..=7558 load+0/sell=0; arrow fit={fit_qty} ({exp_fit_load}/{max_load}) ok, +1 overweight refused 0x25"
+        ))
+    })();
+    let logout_res = s.logout_and_close_ack(timeout);
+    let msg = inner?;
+    logout_res.map_err(|e| format!("{SHOP_AUDIT_CHAR} logout failed: {e}"))?;
+    Ok(msg)
+}
+
+fn verify_fishing_live_catch_loop(
+    c1: &mut C4WireClient,
+    db_path: &Path,
+    timeout: Duration,
+) -> Result<String, String> {
+    let c1_oid = c1
+        .actor_id()
+        .ok_or_else(|| "missing c1 actor_id for live fishing catch loop".to_string())?;
+    ph_admin_give_adena(c1, CHAR_1, 500_000, timeout)?;
+    let prev_weapon_oid = c1
+        .packets_from(0)
+        .filter(|p| p.opcode == Some(0x1b))
+        .last()
+        .and_then(|p| decode_items_list(&p.body).ok())
+        .and_then(|inv| {
+            inv.items
+                .into_iter()
+                .find(|i| i.equipped && (i.body_part == (1u32 << 7) || i.body_part == (1u32 << 14)))
+                .map(|i| i.object_id)
+        });
+
+    let _ = talk_to_template_at(
+        c1,
+        GODDARD_FISHERMAN_KLAUS_ID,
+        GODDARD_FISHERMAN_KLAUS_SPOT.0,
+        GODDARD_FISHERMAN_KLAUS_SPOT.1,
+        GODDARD_FISHERMAN_KLAUS_SPOT.2,
+        timeout,
+    )?;
+    let seq_buy = c1.next_seq();
+    c1.bypass("buy-shop npc")?;
+    let pl_pkt = c1.wait_packet(seq_buy, timeout, |p| p.opcode == Some(0x11))?;
+    let _ = c1.wait_packet(pl_pkt.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))?;
+    let (list_id, entries) = decode_purchase_list_entries(&pl_pkt.body)?;
+    for need in [ALBATROSS_ROD_ID, LOW_GREEN_LURE_ID, FISHING_SHOT_C_ID, FISHING_SHOT_D_ID] {
+        if !entries.iter().any(|&(id, _)| id == need) {
+            return Err(format!("Klaus ({GODDARD_FISHERMAN_KLAUS_ID}) shop missing item {need}"));
+        }
+    }
+    let buy_from_klaus = |client: &mut C4WireClient, item_id: i32, qty: i32| -> Result<Vec<ItemListEntry>, String> {
+        let sq = client.next_seq();
+        send_purchase(client, list_id, item_id, qty)?;
+        let pkt = client.wait_packet(sq, timeout, |p| p.opcode == Some(0x1b))?;
+        let inv = decode_items_list(&pkt.body)
+            .map_err(|e| format!("decode ItemsList buying {item_id} x{qty}: {e}"))?;
+        Ok(inv.items)
+    };
+    let _ = buy_from_klaus(c1, ALBATROSS_ROD_ID, 1)?;
+    let _ = buy_from_klaus(c1, LOW_GREEN_LURE_ID, 2)?;
+    let _ = buy_from_klaus(c1, FISHING_SHOT_C_ID, 1)?;
+    let inv_bought = buy_from_klaus(c1, FISHING_SHOT_D_ID, 1)?;
+
+    let rod_oid = inv_bought
+        .iter()
+        .find(|i| i.item_id == ALBATROSS_ROD_ID)
+        .map(|i| i.object_id)
+        .ok_or_else(|| "bought Albatross Rod (6530) missing from ItemsList(0x1b)".to_string())?;
+    let lure_oid = inv_bought
+        .iter()
+        .find(|i| i.item_id == LOW_GREEN_LURE_ID)
+        .map(|i| i.object_id)
+        .ok_or_else(|| "bought lure (6519) missing from ItemsList(0x1b)".to_string())?;
+    let shot_c_oid = inv_bought
+        .iter()
+        .find(|i| i.item_id == FISHING_SHOT_C_ID)
+        .map(|i| i.object_id)
+        .ok_or_else(|| "bought shot C (6537) missing from ItemsList(0x1b)".to_string())?;
+    let shot_d_oid = inv_bought
+        .iter()
+        .find(|i| i.item_id == FISHING_SHOT_D_ID)
+        .map(|i| i.object_id)
+        .ok_or_else(|| "bought shot D (6536) missing from ItemsList(0x1b)".to_string())?;
+
+    // Equip D-grade rod (6530).
+    let seq_eq_rod = c1.next_seq();
+    c1.use_item(rod_oid)?;
+    let eq_pkt = c1.wait_packet(seq_eq_rod, timeout, |p| p.opcode == Some(0x1b))?;
+    let eq_inv = decode_items_list(&eq_pkt.body)
+        .map_err(|e| format!("decode ItemsList after rod equip: {e}"))?;
+    if !eq_inv.items.iter().any(|i| i.object_id == rod_oid && i.equipped) {
+        return Err("Albatross Rod (6530) did not equip in ItemsList(0x1b)".to_string());
+    }
+
+    // Equip low green lure (6519).
+    let seq_eq_lure = c1.next_seq();
+    c1.use_item(lure_oid)?;
+    c1.wait_packet(seq_eq_lure, timeout, |p| {
+        p.opcode == Some(0x4a)
+            && decode_speak(&p.body).is_ok_and(|sp| sp.text.contains("equipped for fishing."))
+    })
+    .map_err(|e| format!("lure (6519) equip message missing: {e}"))?;
+    c1.pump(Duration::from_millis(120));
+    if c1.packets_from(seq_eq_lure).any(|p| p.opcode == Some(0x25)) {
+        return Err("lure (6519) equip emitted unexpected ActionFailed(0x25)".to_string());
+    }
+
+    // Negative control: C-grade shot (6537) on D-grade rod (6530) rejected and retained.
+    let seq_bad_shot = c1.next_seq();
+    c1.use_item(shot_c_oid)?;
+    c1.wait_packet(seq_bad_shot, timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| format!("C-grade shot (6537) on D-grade rod did not emit ActionFailed(0x25): {e}"))?;
+    if query_item_amount_ro(db_path, CHAR_1, FISHING_SHOT_C_ID)? != 1 {
+        return Err("mismatched C-grade shot (6537) was not retained".to_string());
+    }
+
+    // Positive control: D-grade shot (6536) charges rod and consumes 1.
+    let seq_ok_shot = c1.next_seq();
+    c1.use_item(shot_d_oid)?;
+    c1.wait_packet(seq_ok_shot, timeout, |p| {
+        p.opcode == Some(0x4a)
+            && decode_speak(&p.body).is_ok_and(|sp| sp.text.contains("now charged."))
+    })
+    .map_err(|e| format!("D-grade shot (6536) did not emit charged Speak: {e}"))?;
+    if query_item_amount_ro(db_path, CHAR_1, FISHING_SHOT_D_ID)? != 0 {
+        return Err("matching D-grade shot (6536) was not consumed".to_string());
+    }
+
+    teleport_and_appear(
+        c1,
+        WATER_HARBOR_SPOT.0,
+        WATER_HARBOR_SPOT.1,
+        WATER_HARBOR_SPOT.2,
+        timeout,
+    )?;
+    let fish_db_before = count_extractable_fish_ro(db_path, CHAR_1)?;
+    let fish_inv_before = count_extractable_fish_in_inv(&eq_inv.items);
+    if fish_db_before != fish_inv_before {
+        return Err(format!("baseline fish mismatch: inv={fish_inv_before} db={fish_db_before}"));
+    }
+
+    // Cast Fishing (1312) -> ExFishingStart (0xfe:0x13) + lure 2 -> 1.
+    let seq_cast = c1.next_seq();
+    c1.skill_use(SKILL_FISHING, false, false)?;
+    let start_pkt = c1
+        .wait_packet(seq_cast, timeout, |p| {
+            ex_sub_opcode(&p.body) == Some(0x13)
+                && decode_ex_fishing_start(&p.body).is_ok_and(|st| st.object_id == c1_oid)
+        })
+        .map_err(|e| format!("live Fishing(1312) missing ExFishingStart(0xfe:0x13): {e}"))?;
+    let start_dec = decode_ex_fishing_start(&start_pkt.body)
+        .map_err(|e| format!("decode ExFishingStart: {e}"))?;
+    if start_dec.is_night_lure {
+        return Err(format!("C4 ExFishingStart unexpected is_night_lure=true: {start_dec:?}"));
+    }
+    let cast_inv_pkt = c1.wait_packet(seq_cast, timeout, |p| p.opcode == Some(0x1b))?;
+    let cast_inv = decode_items_list(&cast_inv_pkt.body)
+        .map_err(|e| format!("decode ItemsList after cast: {e}"))?;
+    let lure_after_cast = cast_inv
+        .items
+        .iter()
+        .find(|i| i.item_id == LOW_GREEN_LURE_ID)
+        .map_or(0, |i| i.amount);
+    if lure_after_cast != 1 || query_item_amount_ro(db_path, CHAR_1, LOW_GREEN_LURE_ID)? != 1 {
+        return Err(format!("lure not decremented 2->1 on cast: inv={lure_after_cast}"));
+    }
+
+    // Wait up to 22s for real bite -> ExFishingStartCombat (0xfe:0x15).
+    let seq_bite = c1.next_seq();
+    let combat_pkt = c1
+        .wait_packet(seq_bite, Duration::from_secs(22), |p| {
+            ex_sub_opcode(&p.body) == Some(0x15)
+                && decode_ex_fishing_start_combat(&p.body).is_ok_and(|cb| cb.object_id == c1_oid)
+        })
+        .map_err(|e| format!("live Fishing missing ExFishingStartCombat(0xfe:0x15): {e}"))?;
+    let combat_dec = decode_ex_fishing_start_combat(&combat_pkt.body)
+        .map_err(|e| format!("decode ExFishingStartCombat: {e}"))?;
+    if combat_dec.hp <= 0
+        || combat_dec.time_sec <= 0
+        || combat_dec.mode > 1
+        || combat_dec.lure_type != 1
+        || combat_dec.is_deceptive
+    {
+        return Err(format!("invalid C4 ExFishingStartCombat: {combat_dec:?}"));
+    }
+
+    // Real Pump(1313) / Reel(1314) fight loop until ExFishingEnd(0xfe:0x14, is_win=true).
+    let mut cur_mode = combat_dec.mode;
+    let mut prev_fish_hp = combat_dec.hp;
+    let mut wrong_move_attempts: u8 = 0;
+    let mut fresh_tick = false;
+    let mut saw_regen_tick = false;
+    let mut saw_regen_good = false;
+    let mut saw_regen_bad = false;
+    let mut saw_caught_zero_hp = false;
+    let mut win_end: Option<bool> = None;
+    let seq_pre_fight = c1.next_seq();
+    let mut scan_seq = seq_pre_fight;
+    let tick_deadline = Instant::now() + Duration::from_millis(2200);
+    while Instant::now() < tick_deadline && !saw_regen_tick {
+        c1.pump(Duration::from_millis(200));
+        let pkts: Vec<Vec<u8>> = c1.packets_from(scan_seq).map(|p| p.body.clone()).collect();
+        scan_seq = c1.next_seq();
+        for body in pkts {
+            if ex_sub_opcode(&body) == Some(0x16) {
+                let rg = decode_ex_fishing_hp_regen(&body)
+                    .map_err(|e| format!("decode passive ExFishingHpRegen: {e}"))?;
+                if rg.object_id != c1_oid {
+                    continue;
+                }
+                if rg.hp_mode > 1 || rg.hp_bar_color != 0 || rg.penalty != 0 {
+                    return Err(format!("invalid passive ExFishingHpRegen: {rg:?}"));
+                }
+                cur_mode = rg.hp_mode;
+                prev_fish_hp = rg.fish_hp;
+                if rg.good_use == 0 {
+                    saw_regen_tick = true;
+                    fresh_tick = true;
+                }
+            }
+        }
+    }
+    let fight_deadline = Instant::now() + Duration::from_secs(35);
+    while Instant::now() < fight_deadline && win_end.is_none() {
+        let skill_to_use = if saw_regen_good && !saw_regen_bad && wrong_move_attempts < 2 {
+            if fresh_tick {
+                wrong_move_attempts += 1;
+                fresh_tick = false;
+                Some(if cur_mode == 0 { SKILL_REELING } else { SKILL_PUMPING })
+            } else {
+                None
+            }
+        } else {
+            Some(if cur_mode == 0 { SKILL_PUMPING } else { SKILL_REELING })
+        };
+        if let Some(skill) = skill_to_use {
+            fresh_tick = false;
+            c1.skill_use(skill, false, false)?;
+            c1.pump(Duration::from_millis(320));
+        } else {
+            c1.pump(Duration::from_millis(120));
+        }
+        let pkts: Vec<Vec<u8>> = c1.packets_from(scan_seq).map(|p| p.body.clone()).collect();
+        scan_seq = c1.next_seq();
+        for body in pkts {
+            match ex_sub_opcode(&body) {
+                Some(0x16) => {
+                    let rg = decode_ex_fishing_hp_regen(&body)
+                        .map_err(|e| format!("decode ExFishingHpRegen: {e}"))?;
+                    if rg.object_id != c1_oid {
+                        continue;
+                    }
+                    if rg.hp_mode > 1 || rg.hp_bar_color != 0 || rg.penalty != 0 {
+                        return Err(format!("invalid ExFishingHpRegen: {rg:?}"));
+                    }
+                    cur_mode = rg.hp_mode;
+                    match rg.good_use {
+                        0 => {
+                            saw_regen_tick = true;
+                            fresh_tick = true;
+                        }
+                        1 => {
+                            if rg.fish_hp >= prev_fish_hp {
+                                return Err(format!(
+                                    "good_use=1 did not reduce fish_hp: prev={prev_fish_hp} rg={rg:?}"
+                                ));
+                            }
+                            saw_regen_good = true;
+                            if rg.fish_hp == 0 {
+                                saw_caught_zero_hp = true;
+                            }
+                        }
+                        2 => {
+                            let regen_ok = rg.fish_hp > prev_fish_hp
+                                || (prev_fish_hp == combat_dec.hp && rg.fish_hp == combat_dec.hp);
+                            if !regen_ok {
+                                return Err(format!(
+                                    "good_use=2 did not regen fish_hp: prev={prev_fish_hp} max={} rg={rg:?}",
+                                    combat_dec.hp
+                                ));
+                            }
+                            saw_regen_bad = true;
+                        }
+                        _ => {}
+                    }
+                    prev_fish_hp = rg.fish_hp;
+                }
+                Some(0x14) => {
+                    let end = decode_ex_fishing_end(&body)
+                        .map_err(|e| format!("decode ExFishingEnd: {e}"))?;
+                    if end.object_id != c1_oid {
+                        continue;
+                    }
+                    if end.is_win && !saw_caught_zero_hp {
+                        return Err(format!(
+                            "ExFishingEnd(is_win=true) without prior zero-HP ExFishingHpRegen (prev={prev_fish_hp})"
+                        ));
+                    }
+                    win_end = Some(end.is_win);
+                }
+                _ => {}
+            }
+        }
+    }
+    if win_end != Some(true)
+        || !saw_regen_tick
+        || !saw_regen_good
+        || !saw_regen_bad
+        || !saw_caught_zero_hp
+    {
+        return Err(format!(
+            "live fishing catch loop incomplete: win={win_end:?} tick={saw_regen_tick} good={saw_regen_good} bad={saw_regen_bad} zero_hp={saw_caught_zero_hp} wrong_attempts={wrong_move_attempts}"
+        ));
+    }
+    let catch_inv_pkt = c1
+        .wait_packet(seq_pre_fight, timeout, |p| {
+            p.opcode == Some(0x1b)
+                && decode_items_list(&p.body)
+                    .is_ok_and(|inv| count_extractable_fish_in_inv(&inv.items) > fish_inv_before)
+        })
+        .map_err(|e| format!("catch did not emit ItemsList(0x1b) with fish delta: {e}"))?;
+    let catch_inv = decode_items_list(&catch_inv_pkt.body)
+        .map_err(|e| format!("decode catch ItemsList: {e}"))?;
+    let fish_inv_after = count_extractable_fish_in_inv(&catch_inv.items);
+    let fish_db_after = count_extractable_fish_ro(db_path, CHAR_1)?;
+    if fish_db_after <= fish_db_before || fish_db_after != fish_inv_after {
+        return Err(format!(
+            "catch fish delta mismatch: before={fish_db_before} inv_after={fish_inv_after} db_after={fish_db_after}"
+        ));
+    }
+
+    // Recast (lure 1 -> 0) and cancel -> ExFishingEnd(is_win=false), fish unchanged.
+    let seq_recast = c1.next_seq();
+    c1.skill_use(SKILL_FISHING, false, false)?;
+    let _ = c1
+        .wait_packet(seq_recast, timeout, |p| {
+            ex_sub_opcode(&p.body) == Some(0x13)
+                && decode_ex_fishing_start(&p.body).is_ok_and(|st| st.object_id == c1_oid)
+        })
+        .map_err(|e| format!("recast ExFishingStart(0xfe:0x13) failed: {e}"))?;
+    let seq_cancel = c1.next_seq();
+    c1.skill_use(SKILL_FISHING, false, false)?;
+    let cancel_pkt = c1
+        .wait_packet(seq_cancel, timeout, |p| {
+            ex_sub_opcode(&p.body) == Some(0x14)
+                && decode_ex_fishing_end(&p.body).is_ok_and(|ed| ed.object_id == c1_oid)
+        })
+        .map_err(|e| format!("cancel ExFishingEnd(0xfe:0x14) failed: {e}"))?;
+    let cancel_dec = decode_ex_fishing_end(&cancel_pkt.body)
+        .map_err(|e| format!("decode cancel ExFishingEnd: {e}"))?;
+    if cancel_dec.is_win || count_extractable_fish_ro(db_path, CHAR_1)? != fish_db_after {
+        return Err(format!("cancel expected is_win=false & unchanged fish: {cancel_dec:?}"));
+    }
+
+    // Negative control: casting with 0 lures remaining must reject without ExFishingStart(0xfe:0x13).
+    assert_fishing_skill_rejected(
+        c1,
+        SKILL_FISHING,
+        "You need to equip a lure before you can fish.",
+        "0-lure Fishing(1312)",
+    )?;
+    if c1
+        .packets_from(seq_cancel)
+        .filter(|p| p.seq > cancel_pkt.seq)
+        .any(|p| ex_sub_opcode(&p.body) == Some(0x13))
+    {
+        return Err("0-lure recast unexpectedly emitted ExFishingStart(0xfe:0x13)".to_string());
+    }
+
+    // Restore c1 weapon state cleanly for sibling checks.
+    let seq_uneq = c1.next_seq();
+    c1.use_item(rod_oid)?;
+    let uneq_pkt = c1.wait_packet(seq_uneq, timeout, |p| p.opcode == Some(0x1b))?;
+    let uneq_inv = decode_items_list(&uneq_pkt.body)
+        .map_err(|e| format!("decode ItemsList after rod unequip: {e}"))?;
+    if uneq_inv.items.iter().any(|i| i.object_id == rod_oid && i.equipped) {
+        return Err("failed to unequip Albatross Rod (6530) after fishing check".to_string());
+    }
+    if let Some(prev_wpn) = prev_weapon_oid {
+        let seq_re_eq = c1.next_seq();
+        c1.use_item(prev_wpn)?;
+        let _ = c1.wait_packet(seq_re_eq, timeout, |p| p.opcode == Some(0x1b))?;
+    }
+
+    Ok(format!(
+        "live Klaus shop/equip/shot(C rej, D ok)/cast(0x13)/bite(0x15,hp={})/tick/good/bad/zero_hp(0x16)/catch(0x14,fish {fish_db_before}->{fish_db_after})/cancel(win=false)/0-lure rej",
+        combat_dec.hp
     ))
 }
 
@@ -8941,23 +9799,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     let ssq_vec_res = audit_seven_signs_vectors(&vectors_dir);
     let fish_rift_vec_res = audit_fishing_and_rift_vectors(config);
 
-    // Replaced gap: item_shop_numeric_audit (shop.price_resolution + c4-full-item-snapshot.json)
-    match audit_shop_price_and_item_snapshot(config) {
-        Ok(msg) => ctx.pass_with_rule(
-            "clans_economy_endgame::item_shop_numeric_audit",
-            GROUP_ECON,
-            "shop.price_resolution",
-            msg,
-        ),
-        Err(err) => ctx.fail(
-            "clans_economy_endgame::item_shop_numeric_audit",
-            GROUP_ECON,
-            Some("TON14/L2Solo#359"),
-            Some("shop.price_resolution"),
-            "Canonical C4 item snapshot or shop price resolution audit failed",
-            Some(err),
-        ),
-    }
+    // Replaced gap: item_shop_numeric_audit (shop.price_resolution + c4-full-item-snapshot.json + live TCP buy/sell/weight)
+    let item_shop_static_res = audit_shop_price_and_item_snapshot(config);
 
     if matches_only_phase1_checks(config) {
         return finalize_result(ctx, config, None, start);
@@ -9070,6 +9913,32 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             }
             c1.pump(Duration::from_millis(200));
             c2.pump(Duration::from_millis(200));
+
+            // item_shop_numeric_audit: dedicated fresh HeadlessChar8 (zero taint on c1/c2, zero SQL writes)
+            let run_item_shop = config.check_filter.is_none()
+                || config.matches_check("clans_economy_endgame::item_shop_numeric_audit");
+            if run_item_shop {
+                let shop_res = item_shop_static_res.and_then(|static_msg| {
+                    verify_item_shop_numeric_live(game_port, &db_path, timeout)
+                        .map(|live_msg| format!("{static_msg}; {live_msg}"))
+                });
+                match shop_res {
+                    Ok(msg) => ctx.pass_with_rule(
+                        "clans_economy_endgame::item_shop_numeric_audit",
+                        GROUP_ECON,
+                        "shop.price_resolution",
+                        msg,
+                    ),
+                    Err(err) => ctx.fail(
+                        "clans_economy_endgame::item_shop_numeric_audit",
+                        GROUP_ECON,
+                        Some("TON14/L2Solo#359"),
+                        Some("shop.price_resolution"),
+                        "Item/shop numeric snapshot audit or live buy/sell/weight verification failed",
+                        Some(err),
+                    ),
+                }
+            }
 
             // Replaced gap: party_reward_scope + party_lifecycle (pure core + live 2-member party EXP/SP in-range vs out-of-range + PartySpelled 0xee)
             let mut gremlin_max_hp_cell: Option<i64> = None;
@@ -11360,32 +12229,48 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 let c1_oid = c1
                     .actor_id()
                     .ok_or_else(|| "missing c1 actor_id before out-of-range walk".to_string())?;
-                let (cur_x, cur_y, cur_z) = c1.actor_loc();
-                // Walk 400 units toward Goddard Priest of Dawn (148256, -55504, -2776), exceeding NPC_INTERACT_RANGE_3D (250).
-                let (walk_x, walk_y, walk_z) = (cur_x - 172, cur_y + 361, cur_z);
-                drain_trailing_packets(&mut c1);
-                let seq_walk = c1.next_seq();
-                c1.walk(walk_x, walk_y, walk_z, cur_x, cur_y, cur_z)?;
-                let move_pkt = c1
-                    .wait_packet(seq_walk, Duration::from_secs(3), |p| {
-                        p.opcode == Some(0x01)
-                            && p.body.len() >= 13
-                            && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == c1_oid
-                    })
-                    .map_err(|e| format!("out-of-range walk MoveToLocation(0x01) for obj={c1_oid}: {e}"))?;
-                let got_dst_x = i32::from_le_bytes([move_pkt.body[5], move_pkt.body[6], move_pkt.body[7], move_pkt.body[8]]);
-                let got_dst_y = i32::from_le_bytes([move_pkt.body[9], move_pkt.body[10], move_pkt.body[11], move_pkt.body[12]]);
-                let walk_dist = dist_2d(
-                    got_dst_x,
-                    got_dst_y,
-                    GODDARD_FISHERMAN_KLAUS_SPOT.0,
-                    GODDARD_FISHERMAN_KLAUS_SPOT.1,
-                );
-                if walk_dist <= 300.0 {
-                    return Err(format!("walk destination too close to Klaus: dist={walk_dist:.1}"));
+                let (mut cur_x, mut cur_y, mut cur_z) = latest_user_info_for(&c1, c1_oid, 0)
+                    .map(|ui| (ui.x, ui.y, ui.z))
+                    .unwrap_or_else(|| c1.actor_loc());
+                // Walk out Goddard Fisherman Klaus's doorway via two unobstructed geodata segments
+                // (west to 149160,-57656 then north to 149160,-58040; ~405u from Klaus, > NPC_INTERACT_RANGE_3D 250).
+                let waypoints = [
+                    (149_160, -57_656, -2_968, 1_500u64),
+                    (149_160, -58_040, -2_984, 4_500u64),
+                ];
+                let mut walk_dist = 0.0f64;
+                for (wx, wy, wz, wait_ms) in waypoints {
+                    drain_trailing_packets(&mut c1);
+                    let seq_walk = c1.next_seq();
+                    c1.walk(wx, wy, wz, cur_x, cur_y, cur_z)?;
+                    let pkt = c1
+                        .wait_packet(seq_walk, Duration::from_secs(3), |p| {
+                            p.opcode == Some(0x01)
+                                && p.body.len() >= 17
+                                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == c1_oid
+                        })
+                        .map_err(|e| {
+                            format!("out-of-range walk MoveToLocation(0x01) to ({wx},{wy},{wz}) for obj={c1_oid}: {e}")
+                        })?;
+                    let got_dst_x = i32::from_le_bytes([pkt.body[5], pkt.body[6], pkt.body[7], pkt.body[8]]);
+                    let got_dst_y = i32::from_le_bytes([pkt.body[9], pkt.body[10], pkt.body[11], pkt.body[12]]);
+                    let got_dst_z = i32::from_le_bytes([pkt.body[13], pkt.body[14], pkt.body[15], pkt.body[16]]);
+                    walk_dist = dist_2d(
+                        got_dst_x,
+                        got_dst_y,
+                        GODDARD_FISHERMAN_KLAUS_SPOT.0,
+                        GODDARD_FISHERMAN_KLAUS_SPOT.1,
+                    );
+                    c1.pump(Duration::from_millis(wait_ms));
+                    cur_x = got_dst_x;
+                    cur_y = got_dst_y;
+                    cur_z = got_dst_z;
                 }
-                // Let hot_world advance movement past 250 units (4.2s * >=100 u/s > 250u).
-                c1.pump(Duration::from_millis(4200));
+                if walk_dist <= 300.0 {
+                    return Err(format!(
+                        "walk destination too close to Klaus after doorway path: dist={walk_dist:.1} dst=({cur_x},{cur_y},{cur_z}) klaus={GODDARD_FISHERMAN_KLAUS_SPOT:?}"
+                    ));
+                }
                 drain_trailing_packets(&mut c1);
                 let seq_far = c1.next_seq();
                 c1.bypass("fisherman learn")?;
@@ -11422,8 +12307,13 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 if sp_final != sp_after {
                     return Err(format!("fishing negative controls mutated SP: {sp_after}->{sp_final}"));
                 }
+                let live_fish_msg = verify_fishing_live_catch_loop(&mut c1, &db_path, timeout)?;
+                let (_, sp_post_catch) = read_char_exp_sp_ro(&db_path, CHAR_1)?;
+                if sp_post_catch != sp_after {
+                    return Err(format!("live fishing loop mutated SP: {sp_after}->{sp_post_catch}"));
+                }
                 Ok(format!(
-                    "fishing_vecs={fish_n}; wired={}/{} kernels; Klaus ({GODDARD_FISHERMAN_KLAUS_ID}) info/unknown/learn 1312..=1315 (-400 SP)/re-learn(0 SP); pre-learn/dry-land/idle-pump-reel/out-of-range(dist={walk_dist:.0})/water-no-rod/no-active-dialog controls passed",
+                    "fishing_vecs={fish_n}; wired={}/{} kernels; Klaus ({GODDARD_FISHERMAN_KLAUS_ID}) info/unknown/learn 1312..=1315 (-400 SP)/re-learn(0 SP); pre-learn/dry-land/idle-pump-reel/out-of-range(dist={walk_dist:.0})/water-no-rod/no-active-dialog controls passed; {live_fish_msg}",
                     wired.len(),
                     syms.len()
                 ))
@@ -14399,14 +15289,11 @@ mod tests {
         assert!(audit_clan_hall_functions_and_support(&cfg).is_ok());
         assert!(audit_recipe_catalog_present(&cfg).is_ok());
         assert!(audit_recipe_snapshot(&cfg).is_ok());
-        // Must either report clean 0 drift or explicit numeric drift (never missing files/parse errors).
-        match audit_shop_price_and_item_snapshot(&cfg) {
-            Ok(msg) => assert!(msg.contains("0 price/weight drift"), "unexpected ok: {msg}"),
-            Err(err) => assert!(
-                err.contains("price_mismatches=") && err.contains("weight_mismatches="),
-                "unexpected item/shop audit error: {err}"
-            ),
-        }
+        let shop_audit_msg = audit_shop_price_and_item_snapshot(&cfg).unwrap();
+        assert!(
+            shop_audit_msg.contains("0 price/weight drift"),
+            "unexpected ok: {shop_audit_msg}"
+        );
         // Verify decode_private_store_list_sell_qty matches encode_private_store_list_sell row layout.
         let mut ps9b = vec![0x9bu8];
         ps9b.extend_from_slice(&2_000_000i32.to_le_bytes()); // seller_id
@@ -14517,7 +15404,6 @@ mod tests {
         failed_ids.sort_unstable();
         let mut expected_failed = vec![
             "clans_economy_endgame::seven_signs_priest_blessing",
-            "clans_economy_endgame::item_shop_numeric_audit",
             "clans_economy_endgame::party_lifecycle",
         ];
         expected_failed.sort_unstable();

@@ -2072,6 +2072,8 @@ pub struct UserInfoPacket {
     pub max_mp: i32,
     pub mp: i32,
     pub sp: i32,
+    pub current_load: i32,
+    pub max_load: i32,
     pub p_atk: i32,
     pub atk_spd: i32,
     pub p_def: i32,
@@ -2123,8 +2125,8 @@ pub fn decode_user_info(buf: &[u8]) -> Result<UserInfoPacket, DecodeError> {
     let max_mp = r.read_d()?;
     let mp = r.read_d()?;
     let sp = r.read_d()?;
-    let _load = r.read_d()?;
-    let _max_load = r.read_d()?;
+    let current_load = r.read_d()?;
+    let max_load = r.read_d()?;
     let _ = r.read_d()?;
     for _ in 0..32 {
         let _ = r.read_d()?;
@@ -2208,6 +2210,8 @@ pub fn decode_user_info(buf: &[u8]) -> Result<UserInfoPacket, DecodeError> {
         max_mp,
         mp,
         sp,
+        current_load,
+        max_load,
         p_atk,
         atk_spd,
         p_def,

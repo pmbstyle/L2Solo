@@ -793,10 +793,10 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
     C4Contract {
         id: "d1.item_shop_numeric_audit",
         domain: DomainId::Domain1,
-        title: "Static item/shop numeric snapshot audit",
-        status: ContractStatus::SmokeOnly,
+        title: "Item/shop numeric snapshot audit and live buy/sell/weight",
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["clans_economy_endgame::item_shop_numeric_audit"],
-        gap_reason: "Static snapshot comparison only; 7 item weights aligned (3031, 6316, 7554-7558) while 11 Other.Quest items (990-1000) intentionally keep price=0/mass=0.", 
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1395,10 +1395,10 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
     C4Contract {
         id: "d3.fishing_activity_smoke",
         domain: DomainId::Domain3,
-        title: "Fishing start/cancel smoke",
-        status: ContractStatus::SmokeOnly,
+        title: "Fishing learn, cast, bite, fight, catch, and cancel",
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["clans_economy_endgame::fishing_activity"],
-        gap_reason: "Verifies 25 fishing vectors, 9 wired kernels, Klaus (8579) learn 1312..=1315 (-400 SP)/idempotent re-learn/info/unknown/out-of-range (walk >250u with active dialog), and pre-learn/dry-land/idle-pump-reel/water-no-rod/no-active-dialog ActionFailed(0x25) controls; live rod+lure cast/cancel and bite/pump/reel/catch remain blocked because rod/lure/shot templates (6529..=6534, 7560, 6519..=6528, 6535..=6540) are absent from data/Items/, Fisherman NPCs have no shop, and ExFishing* (0xfe:0x13..0x16) are unimplemented.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {

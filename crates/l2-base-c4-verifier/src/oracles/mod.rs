@@ -775,7 +775,7 @@ pub const RULE_COVERAGE_MATRIX: &[RuleCoverageEntry] = &[
     RuleCoverageEntry {
         rule_id: "shop.price_resolution",
         group: "economy_shops_wh_trade_craft_manor",
-        target: RuleCoverageTarget::DataAudit("clans_economy_endgame::item_shop_numeric_audit"),
+        target: RuleCoverageTarget::LiveOracle("clans_economy_endgame::item_shop_numeric_audit"),
         issue_ref: Some("TON14/L2Solo#359"),
     },
     RuleCoverageEntry {
