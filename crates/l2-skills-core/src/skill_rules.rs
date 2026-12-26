@@ -1230,4 +1230,102 @@ mod abnormal_slot_level_tests {
         assert_eq!(abnormal_slot_level(1206, 1, ws.effect.as_deref(), &ws.trait_name, 19), 1);
         assert_eq!(abnormal_slot_level(1206, 19, ws.effect.as_deref(), &ws.trait_name, 19), 3);
     }
+
+    #[test]
+    fn rules_table_is_strictly_sorted_without_duplicates_and_covers_all_wave5_buckets() {
+        assert!(!RULES.is_empty());
+        for pair in RULES.windows(2) {
+            assert!(
+                pair[0].skill_id < pair[1].skill_id,
+                "RULES must be strictly ascending without duplicates: {} >= {}",
+                pair[0].skill_id,
+                pair[1].skill_id
+            );
+        }
+        for entry in RULES {
+            assert!(
+                !entry.attrs.is_empty(),
+                "skill {} must have at least one RuleAttr",
+                entry.skill_id
+            );
+        }
+
+        // Bucket 1 (<2000): mount, fishing, noblesse active skills
+        let s325 = resolve_rule(325, 1, "Strider Siege Assault", 15005.0, 0.0, false, 40.0);
+        assert_eq!(s325.skill_type, "damage");
+        assert_eq!(s325.target, "enemy");
+        assert_eq!(s325.is_magic, Some(false));
+        assert_eq!(s325.item_consume_id, Some(3031.0));
+        assert_eq!(s325.item_consume_count, Some(5.0));
+
+        let s327 = resolve_rule(327, 1, "Wyvern Aegis", 0.0, 9000.0, false, -1.0);
+        assert_eq!(s327.skill_type, "effect");
+        assert_eq!(s327.effect_type.as_deref(), Some("buff"));
+        assert_eq!(s327.target, "self");
+        assert!(s327.stats.iter().any(|(k, v)| k == "pDefAdd" && *v == StatValue::Num(7000.0)));
+        assert!(s327.stats.iter().any(|(k, v)| k == "mDefAdd" && *v == StatValue::Num(6000.0)));
+
+        let s1312 = resolve_rule(1312, 1, "Fishing", 0.0, 0.0, true, -1.0);
+        assert_eq!(s1312.skill_type, "dummy");
+        assert_eq!(s1312.target, "self");
+        assert_ne!(s1312.skill_type, "damage");
+
+        let s1324 = resolve_rule(1324, 1, "Summon CP Potion", 0.0, 0.0, false, -1.0);
+        assert_eq!(s1324.skill_type, "createItem");
+        assert_eq!(s1324.item_consume_id, Some(1785.0));
+        assert_eq!(s1324.item_consume_count, Some(80.0));
+        assert_eq!(s1324.create_item_id, Some(5592.0));
+        assert_eq!(s1324.create_item_count, Some(20.0));
+
+        let s1326 = resolve_rule(1326, 1, "Harmony of Noblesse", 250.0, 0.0, true, 700.0);
+        assert_eq!(s1326.skill_type, "damage");
+        assert_eq!(s1326.source_target.as_deref(), Some("area"));
+        assert_eq!(s1326.is_magic, Some(true));
+
+        // Bucket 2 (2000..3999): item & weapon SA skills
+        let s2100 = resolve_rule(2100, 1, "Escape: 1 second", 0.0, 0.0, false, -1.0);
+        assert_eq!(s2100.skill_type, "recall");
+        assert_eq!(s2100.target, "self");
+        assert_eq!(s2100.hit_time, Some(1000.0));
+        assert!(s2100.static_hit_time);
+
+        let s2104 = resolve_rule(2104, 1, "Greater Compressed Package of Soulshots: No-grade", 0.0, 0.0, false, -1.0);
+        assert_eq!(s2104.skill_type, "createItem");
+        assert_eq!(s2104.create_item_id, Some(1835.0));
+        assert_eq!(s2104.create_item_count, Some(1000.0));
+
+        let s3571 = resolve_rule(3571, 1, "Special Ability: Crt. Stun", 70.0, 9000.0, false, -1.0);
+        assert_eq!(s3571.skill_type, "effect");
+        assert_eq!(s3571.effect.as_deref(), Some("stun"));
+        assert_eq!(s3571.effect_type.as_deref(), Some("debuff"));
+
+        // Bucket 3 (4000+): mob/raid/NPC/servitor skills
+        let s4001 = resolve_rule(4001, 1, "NPC Wind Strike", 18.0, 0.0, true, 600.0);
+        assert_eq!(s4001.skill_type, "damage");
+        assert_eq!(s4001.trait_name, "wind");
+        assert_eq!(s4001.is_magic, Some(true));
+
+        let s4046 = resolve_rule(4046, 1, "Sleep", 80.0, 30000.0, true, 600.0);
+        assert_eq!(s4046.skill_type, "effect");
+        assert_eq!(s4046.trait_name, "sleep");
+        assert_eq!(s4046.effect_type.as_deref(), Some("debuff"));
+
+        let s4065 = resolve_rule(4065, 1, "NPC Heal", 83.0, 0.0, true, 600.0);
+        assert_eq!(s4065.skill_type, "heal");
+        assert_eq!(s4065.target, "friendly");
+        assert!(!provokes_npc(&s4065.target, s4065.source_target.as_deref(), &s4065.skill_type));
+
+        let s4344 = resolve_rule(4344, 3, "Clan Hall: Shield", 0.0, 1200000.0, true, 400.0);
+        assert_eq!(s4344.skill_type, "effect");
+        assert_eq!(s4344.effect_type.as_deref(), Some("buff"));
+        assert!(s4344.stats.iter().any(|(k, v)| k == "pDefMul" && *v == StatValue::Num(1.15)));
+
+        let s4703 = resolve_rule(4703, 13, "Gift of Seraphim", 0.0, 0.0, true, -1.0);
+        assert_eq!(s4703.skill_type, "effect");
+        assert_eq!(s4703.target, "party");
+        assert!(s4703.stats.iter().any(|(k, v)| k == "mReuseMul" && *v == StatValue::Num(0.65)));
+
+        // Negative control: uncataloged synthetic skill ID is absent from RULES
+        assert!(RULES.binary_search_by_key(&999_999, |r| r.skill_id).is_err());
+    }
 }

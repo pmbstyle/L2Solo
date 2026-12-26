@@ -156,3 +156,105 @@ fn issue_191_cursed_man_exposes_cursed_strike_and_cursed_blow() {
         assert!(!rule.attrs.is_empty(), "skill {skill_id} rule attrs");
     }
 }
+
+#[test]
+fn all_active_skills_have_explicit_rules_in_skill_rules_data() {
+    use l2_skills_core::skill_rules::{resolve_rule, StatValue};
+    use l2_skills_core::skill_rules_data::RULES;
+
+    // 1. RULES must be strictly sorted ascending by skill_id with zero duplicates.
+    for pair in RULES.windows(2) {
+        assert!(
+            pair[0].skill_id < pair[1].skill_id,
+            "SKILL_RULES unsorted or duplicate: {} >= {}",
+            pair[0].skill_id,
+            pair[1].skill_id
+        );
+    }
+
+    // 2. Every single active skill in data/Skills/Active/active.json must have an explicit entry.
+    let active = read_json("Skills/Active/active.json");
+    let rows = active.as_array().expect("active.json array");
+    assert_eq!(rows.len(), 1275, "expected 1,275 active skills in active.json");
+
+    let mut missing = Vec::new();
+    for row in rows {
+        let sid = row["selfId"]
+            .as_i64()
+            .and_then(|v| i32::try_from(v).ok())
+            .expect("active skill selfId");
+        match RULES.binary_search_by_key(&sid, |r| r.skill_id) {
+            Ok(idx) => assert!(
+                !RULES[idx].attrs.is_empty(),
+                "active skill {sid} has empty RuleAttr slice"
+            ),
+            Err(_) => missing.push(sid),
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "found {} unruled active skills in data/Skills/Active/active.json: {:?}",
+        missing.len(),
+        &missing[..missing.len().min(20)]
+    );
+
+    // 3. Positive & negative controls across all 3 newly ruled buckets.
+    let s325 = resolve_rule(325, 1, "Strider Siege Assault", 15005.0, 0.0, false, 40.0);
+    assert_eq!(s325.skill_type, "damage");
+    assert_eq!(s325.target, "enemy");
+
+    let s327 = resolve_rule(327, 1, "Wyvern Aegis", 0.0, 9000.0, false, -1.0);
+    assert_eq!(s327.skill_type, "effect");
+    assert_eq!(s327.effect_type.as_deref(), Some("buff"));
+
+    let s1312 = resolve_rule(1312, 1, "Fishing", 0.0, 0.0, true, -1.0);
+    assert_eq!(s1312.skill_type, "dummy");
+    assert_ne!(s1312.target, "enemy");
+
+    let s1324 = resolve_rule(1324, 1, "Summon CP Potion", 0.0, 0.0, false, -1.0);
+    assert_eq!(s1324.skill_type, "createItem");
+    assert_eq!(s1324.create_item_id, Some(5592.0));
+    assert_eq!(s1324.create_item_count, Some(20.0));
+
+    let s1326 = resolve_rule(1326, 1, "Harmony of Noblesse", 250.0, 0.0, true, 700.0);
+    assert_eq!(s1326.skill_type, "damage");
+    assert_eq!(s1326.source_target.as_deref(), Some("area"));
+
+    let s2100 = resolve_rule(2100, 1, "Escape: 1 second", 0.0, 0.0, false, -1.0);
+    assert_eq!(s2100.skill_type, "recall");
+    assert_eq!(s2100.target, "self");
+
+    let s2104 = resolve_rule(
+        2104,
+        1,
+        "Greater Compressed Package of Soulshots: No-grade",
+        0.0,
+        0.0,
+        false,
+        -1.0,
+    );
+    assert_eq!(s2104.skill_type, "createItem");
+    assert_eq!(s2104.create_item_id, Some(1835.0));
+
+    let s4001 = resolve_rule(4001, 1, "NPC Wind Strike", 18.0, 0.0, true, 600.0);
+    assert_eq!(s4001.skill_type, "damage");
+    assert_eq!(s4001.trait_name, "wind");
+
+    let s4046 = resolve_rule(4046, 1, "Sleep", 80.0, 30000.0, true, 600.0);
+    assert_eq!(s4046.skill_type, "effect");
+    assert_eq!(s4046.effect_type.as_deref(), Some("debuff"));
+
+    let s4065 = resolve_rule(4065, 1, "NPC Heal", 83.0, 0.0, true, 600.0);
+    assert_eq!(s4065.skill_type, "heal");
+    assert_eq!(s4065.target, "friendly");
+
+    let s4344 = resolve_rule(4344, 3, "Clan Hall: Shield", 0.0, 1200000.0, true, 400.0);
+    assert_eq!(s4344.skill_type, "effect");
+    assert!(s4344
+        .stats
+        .iter()
+        .any(|(k, v)| k == "pDefMul" && *v == StatValue::Num(1.15)));
+
+    // Negative control: unknown skill ID is absent from RULES
+    assert!(RULES.binary_search_by_key(&999_999, |r| r.skill_id).is_err());
+}
