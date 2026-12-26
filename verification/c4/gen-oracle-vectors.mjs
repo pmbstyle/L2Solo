@@ -12169,7 +12169,8 @@ function d3ParseSummonIds() {
   return ids.sort((a, b) => a - b);
 }
 function d3ParseDotIds(attrName) {
-  const entries = parseSkillRuleEntries(pinnedText("crates/l2-skills-core/src/skill_rules_data.rs") || "");
+  const src = fs.readFileSync(path.join(REPO_ROOT, "crates/l2-skills-core/src/skill_rules_data.rs"), "utf8");
+  const entries = parseSkillRuleEntries(src);
   const ids = [];
   for (const [id, attrs] of entries) {
     if (attrs.includes("RuleAttr::" + attrName + "(")) ids.push(id);

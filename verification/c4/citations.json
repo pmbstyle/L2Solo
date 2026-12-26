@@ -7596,7 +7596,7 @@
       ]
     },
     "oracle-vectors/damage-modifiers.json": {
-      "sha256": "124ce7327ed9a63b99f2bd16139ecfd13e7e3a81151d5e2830e0e2c3c97116e3",
+      "sha256": "8e063b7e1e1c8d44374f6d83826aa480478ba51ae0ff95b05a17d57478d8ee29",
       "rules": [
         "stats.effect_stat_keys",
         "damage.target_modifiers",
@@ -7726,7 +7726,7 @@
       ]
     },
     "oracle-vectors/effects.json": {
-      "sha256": "b1d1fb1d73740da789343376cc7a91b66d392183e90382629152e82d8f22d682",
+      "sha256": "36034ed4f34b6573859abb0375133e97578338b4bdcd648bfdcbde2a7612b975",
       "rules": [
         "effect.stack_displacement",
         "effect.buff_slot_limits",
