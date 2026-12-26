@@ -81,8 +81,8 @@
     },
     "conformanceStatus": {
       "not-executed": 2,
-      "pass": 276,
-      "unsupported": 38
+      "pass": 275,
+      "unsupported": 39
     },
     "handoffPriority": {
       "P1": 2,
@@ -131,17 +131,17 @@
       "rulesAtTarget": 316
     },
     "conformance": {
-      "pass": 276,
+      "pass": 275,
       "fail": 0,
-      "unsupported": 38,
+      "unsupported": 39,
       "notExecuted": 2
     },
     "adapter": {
       "handled": 7371,
-      "supported": 7279,
-      "pass": 7279,
+      "supported": 7278,
+      "pass": 7278,
       "fail": 0,
-      "unsupported": 92,
+      "unsupported": 93,
       "rulesWithAdapter": 311,
       "rulesWithAdapterExecution": 309,
       "rulesAllUnsupported": 2
@@ -149,11 +149,11 @@
     "existingOracle": {
       "executed": 549,
       "fileLevel": 626,
-      "unionLower": 7332,
-      "unionUpper": 7332,
+      "unionLower": 7331,
+      "unionUpper": 7331,
       "unionTotal": 7446,
-      "unionPct": 98.47,
-      "adapterSupportedPct": 97.76,
+      "unionPct": 98.46,
+      "adapterSupportedPct": 97.74,
       "adapterHandledPct": 98.99
     },
     "existingTests": {
@@ -180,7 +180,7 @@
       "unapplied": 0
     },
     "blocking": {
-      "rules": 275,
+      "rules": 273,
       "status": "pass",
       "violations": 0,
       "existingTestsPass": true

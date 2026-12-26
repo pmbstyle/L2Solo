@@ -1416,10 +1416,10 @@
       "executed": 2,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 2,
+      "pass": 1,
       "ruleId": "npc.ai_type_assignment",
-      "supported": 2,
-      "unsupported": 0,
+      "supported": 1,
+      "unsupported": 1,
       "vectors": 2
     },
     {
@@ -3168,12 +3168,12 @@
   "totals": {
     "executed": 7371,
     "fail": 0,
-    "pass": 7279,
+    "pass": 7278,
     "rules": 316,
     "rulesWithAdapter": 311,
     "rulesWithAdapterExecution": 309,
-    "supported": 7279,
-    "unsupported": 92,
+    "supported": 7278,
+    "unsupported": 93,
     "vectors": 7446
   },
   "unsupported": [
@@ -3392,6 +3392,12 @@
       "message": "npc.ai.combat_loop: prose timing/pathing audit vector",
       "ruleId": "npc.ai.combat_loop",
       "vectorId": "loop-timing-constants"
+    },
+    {
+      "file": "npc-content-audit.json",
+      "message": "npc.ai_type_assignment: canonicalDecision is unresolved and LoadedWorldData::npc_ai_type has zero production runtime callers",
+      "ruleId": "npc.ai_type_assignment",
+      "vectorId": "explicit-vs-derived"
     },
     {
       "file": "olympiad-noblesse.json",

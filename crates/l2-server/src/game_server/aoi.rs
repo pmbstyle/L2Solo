@@ -50,6 +50,7 @@ pub(super) fn refresh_all_aoi(
         }
     }
 
+    let now_ms = state.wall_clock.now_ms();
     let online_len = state.aoi_online_scratch.len();
     for idx in 0..online_len {
         let (conn_id, char_id, x, y, z) = state.aoi_online_scratch[idx];
@@ -68,7 +69,9 @@ pub(super) fn refresh_all_aoi(
                 state.aoi_desired_actors.insert(id_i64);
             } else if is_tracked(&state.sim.living, id_i64) {
                 insert_desired_bot(&mut state.sim.living, id_i64);
-            } else if state.npc_world.npcs.contains_key(&eid) {
+            } else if state.npc_world.npcs.contains_key(&eid)
+                && state.npc_world.is_quest_spawn_visible_to(eid, char_id, now_ms)
+            {
                 let dz = state
                     .hot_world
                     .get_entity(eid)
@@ -319,6 +322,9 @@ pub(super) fn notify_npc_spawned_to_nearby(
 
     for i in 0..state.aoi_scratch_ids.len() {
         let cid = i64::from(state.aoi_scratch_ids[i]);
+        if !state.npc_world.is_quest_spawn_visible_to(npc_id, cid, now_ms) {
+            continue;
+        }
         let Some(&conn_id) = state.char_to_conn.get(&cid) else {
             continue;
         };

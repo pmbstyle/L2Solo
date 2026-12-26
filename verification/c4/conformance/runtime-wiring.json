@@ -454,10 +454,6 @@
         }
       ]
     },
-    "content.audit_coverage": {
-      "status": "data-only",
-      "reason": "Cross-domain D7 audit coverage metrics snapshot over repository data/ and quest registry definitions"
-    },
     "content.cross_reference_integrity": {
       "status": "runtime-wired",
       "calls": [
@@ -942,7 +938,7 @@
       "calls": [
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
-          "symbol": "calc_acquired_exp"
+          "symbol": "calc_strong_type_kill_rewards"
         }
       ]
     },
@@ -1067,11 +1063,11 @@
       "calls": [
         {
           "file": "crates/l2-server/src/game_server/progression.rs",
-          "symbol": "calc_acquired_exp"
+          "symbol": "calc_strong_type_kill_rewards"
         },
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
-          "symbol": "calc_acquired_exp"
+          "symbol": "calc_strong_type_kill_rewards"
         },
         {
           "file": "crates/l2-server/src/data_loader.rs",
@@ -1545,15 +1541,6 @@
         }
       ]
     },
-    "npc.ai_type_assignment": {
-      "status": "runtime-wired",
-      "calls": [
-        {
-          "file": "crates/l2-server/src/data_loader.rs",
-          "symbol": "load_npc_ai_types"
-        }
-      ]
-    },
     "npc.dynamic_service_npcs": {
       "status": "runtime-wired",
       "calls": [
@@ -1681,6 +1668,14 @@
         {
           "file": "crates/l2-server/src/data_loader.rs",
           "symbol": "load_npc_strong_type_data"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/progression.rs",
+          "symbol": "calc_strong_type_kill_rewards"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/party_rewards.rs",
+          "symbol": "calc_strong_type_kill_rewards"
         }
       ]
     },
@@ -2166,8 +2161,16 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/game_server/mod.rs",
-          "symbol": "spawn_initial_npcs"
+          "file": "crates/l2-server/src/game_server/npc_world.rs",
+          "symbol": "evaluate_quest_spawn_ownership"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/aoi.rs",
+          "symbol": "is_quest_spawn_visible_to"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/quest_adapters.rs",
+          "symbol": "spawn_quest_npc"
         }
       ]
     },

@@ -4702,9 +4702,11 @@ fn load_npc_strong_type_max_hp_muls(
 /// Collects deduplicated `(npcId, skillId, level)` assignment rows from
 /// `data/Npcs/Skills/*.json`, `data/Pets/c4-quest-npcs.json#skills` and
 /// `data/RaidBoss/c4_grand_bosses.json#skillRows` in sorted-file order (the
-/// sources pre-cutover `NpcSkills.js` combines). As in `NpcSkills.js`, regular
-/// rows for grand-boss NPC ids are skipped and their `skillRows` are appended
-/// afterwards; the `(npcId, skillId, level)` set dedupes any overlap.
+/// sources pre-cutover `NpcSkills.js` combines). As in `NpcSkills.js`,
+/// legacy-monster and phantom-summon npc ids are excluded from `skills.json`
+/// (replaced by `c4_legacy_monsters.json` and `c4_phantom_summons.json#rows`),
+/// regular rows for grand-boss NPC ids are skipped and their `skillRows` are
+/// appended afterwards, and the `(npcId, skillId, level)` set dedupes overlap.
 pub fn collect_npc_skill_bindings(data_dir: &Path) -> Result<Vec<(u32, i32, i32)>, DataLoadError> {
     let skills_dir = data_dir.join("Npcs").join("Skills");
     let mut out = Vec::new();
@@ -4727,6 +4729,30 @@ pub fn collect_npc_skill_bindings(data_dir: &Path) -> Result<Vec<(u32, i32, i32)
                 .collect()
         })
         .unwrap_or_default();
+    let mut base_skip_ids = epic_ids.clone();
+    let legacy_skills_path = skills_dir.join("c4_legacy_monsters.json");
+    if legacy_skills_path.is_file() {
+        if let Some(arr) = read_json_file(&legacy_skills_path)?.as_array() {
+            for row in arr {
+                if let Some(id) = row.get("npcId").and_then(JsonValue::as_u32) {
+                    base_skip_ids.insert(id);
+                }
+            }
+        }
+    }
+    let phantom_skills_path = skills_dir.join("c4_phantom_summons.json");
+    if phantom_skills_path.is_file() {
+        if let Some(rows) = read_json_file(&phantom_skills_path)?
+            .get("rows")
+            .and_then(JsonValue::as_array)
+        {
+            for row in rows {
+                if let Some(id) = row.get("npcId").and_then(JsonValue::as_u32) {
+                    base_skip_ids.insert(id);
+                }
+            }
+        }
+    }
     if skills_dir.exists() {
         let entries = fs::read_dir(&skills_dir).map_err(|err| DataLoadError::Io {
             path: skills_dir.clone(),
@@ -4745,11 +4771,18 @@ pub fn collect_npc_skill_bindings(data_dir: &Path) -> Result<Vec<(u32, i32, i32)
         }
         files.sort();
         for path in files {
+            let is_base_skills =
+                path.file_name().and_then(|s| s.to_str()) == Some("skills.json");
+            let skip = if is_base_skills {
+                &base_skip_ids
+            } else {
+                &epic_ids
+            };
             let root = read_json_file(&path)?;
             if let Some(arr) = root.as_array() {
-                collect_npc_binding_rows(arr, &epic_ids, &mut seen, &mut out);
+                collect_npc_binding_rows(arr, skip, &mut seen, &mut out);
             } else if let Some(rows) = root.get("rows").and_then(JsonValue::as_array) {
-                collect_npc_binding_rows(rows, &epic_ids, &mut seen, &mut out);
+                collect_npc_binding_rows(rows, skip, &mut seen, &mut out);
             }
         }
     }
@@ -4847,7 +4880,7 @@ fn apply_npc_strong_type_max_hp_muls(
 }
 
 /// Loads active combat skills bound to each NPC template from `data/Npcs/Skills/active.json`.
-fn load_npc_combat_skills(
+pub fn load_npc_combat_skills(
     bindings: &[(u32, i32, i32)],
     skill_defs: &HashMap<u32, SkillDef>,
 ) -> Result<HashMap<u32, Arc<[l2_world_data::NpcCombatSkill]>>, DataLoadError> {
@@ -7370,5 +7403,46 @@ mod tests {
         let warrior = map.get(&10376).expect("10376 combat skills");
         assert_eq!(warrior[0].self_id, 4743);
         assert_eq!(warrior[0].category, l2_world_data::SKILL_CAT_DAMAGE);
+    }
+
+    #[test]
+    fn collect_npc_skill_bindings_excludes_legacy_and_phantom_from_base_skills_json() {
+        let dir = std::env::temp_dir().join(format!(
+            "l2solo_skill_filter_test_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let skills_dir = dir.join("Npcs").join("Skills");
+        fs::create_dir_all(&skills_dir).unwrap();
+        fs::write(
+            skills_dir.join("skills.json"),
+            r#"[
+                {"npcId": 1, "skillId": 9999, "level": 1},
+                {"npcId": 500, "skillId": 8888, "level": 1},
+                {"npcId": 77, "skillId": 4001, "level": 2}
+            ]"#,
+        )
+        .unwrap();
+        fs::write(
+            skills_dir.join("c4_legacy_monsters.json"),
+            r#"[{"npcId": 1, "skillId": 4002, "level": 1}]"#,
+        )
+        .unwrap();
+        fs::write(
+            skills_dir.join("c4_phantom_summons.json"),
+            r#"{"rows": [{"npcId": 500, "skillId": 4003, "level": 3}]}"#,
+        )
+        .unwrap();
+        let got = collect_npc_skill_bindings(&dir).expect("collect_npc_skill_bindings");
+        let _ = fs::remove_dir_all(&dir);
+        assert!(got.contains(&(1, 4002, 1)), "legacy replacement row must load");
+        assert!(got.contains(&(500, 4003, 3)), "phantom replacement row must load");
+        assert!(got.contains(&(77, 4001, 2)), "non-overridden skills.json row must load");
+        assert!(!got.contains(&(1, 9999, 1)), "legacy row in skills.json must be excluded");
+        assert!(!got.contains(&(500, 8888, 1)), "phantom row in skills.json must be excluded");
+        assert_eq!(got.len(), 3);
     }
 }

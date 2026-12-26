@@ -1185,6 +1185,35 @@ pub fn registered_has_quest(quest_id: i32) -> bool {
     QuestRegistry::global().by_id.contains_key(&quest_id)
 }
 
+/// Returns `true` when `QuestRegistry::global().by_npc[npc_id]` routes to the
+/// handler for `quest_id` (real NPC talk-link dispatch, not just `by_id`).
+pub fn registered_handles_npc_for_quest(quest_id: i32, npc_id: i32) -> bool {
+    let reg = QuestRegistry::global();
+    reg.by_npc.get(&npc_id).is_some_and(|indices| {
+        indices
+            .iter()
+            .any(|&idx| reg.handlers[idx].id() == quest_id)
+    })
+}
+
+/// Returns sorted NPC template ids mapped to `quest_id` in
+/// `QuestRegistry::global().by_npc`.
+pub fn registered_npc_ids_for_quest(quest_id: i32) -> Vec<i32> {
+    let reg = QuestRegistry::global();
+    let mut npcs: Vec<i32> = reg
+        .by_npc
+        .iter()
+        .filter(|(_, indices)| {
+            indices
+                .iter()
+                .any(|&idx| reg.handlers[idx].id() == quest_id)
+        })
+        .map(|(&npc_id, _)| npc_id)
+        .collect();
+    npcs.sort_unstable();
+    npcs
+}
+
 struct QuestRegistry {
     handlers: Vec<Box<dyn QuestHandler>>,
     by_id: HashMap<i32, usize>,
@@ -4674,6 +4703,62 @@ mod tests {
             assert!(st.npc_world.has_living_quest_spawn(charp, 275, 5043));
             assert!(st.npc_world.is_quest_spawn_owned_by(spawned, charp, 275));
             assert!(!st.npc_world.is_quest_spawn_owned_by(spawned, charp + 1, 275));
+            let now_ms = st.wall_clock.now_ms();
+            assert!(st.npc_world.is_quest_spawn_visible_to(spawned, charp, now_ms));
+            assert!(!st.npc_world.is_quest_spawn_visible_to(spawned, charp + 1, now_ms));
+            assert!(!st.npc_world.is_quest_spawn_visible_to(spawned, charp, now_ms + 60_000));
+            // Owner at (100, 200, 0) receives spawn packet; non-owner at same coords does not.
+            let bystander_id = charp + 1;
+            let bystander_conn = _connp + 1;
+            let mut bystander_session = ConnSession::new([0u8; 8]);
+            bystander_session.phase = ConnPhase::InWorld;
+            st.sessions.insert(bystander_conn, bystander_session);
+            st.char_to_conn.insert(charp, _connp);
+            st.char_to_conn.insert(bystander_id, bystander_conn);
+            let _ = st.hot_world.upsert_entity(l2_hot_world_core::EntitySpec {
+                entity_id: charp as u32,
+                flags: l2_hot_world_core::FLAG_ALIVE,
+                hp: 100.0, max_hp: 100.0, mp: 100.0, max_mp: 100.0,
+                cp: 0.0, max_cp: 0.0, hp_regen: 0.0, mp_regen: 0.0, cp_regen: 0.0,
+                x: 100.0, y: 200.0, z: 0.0, move_speed: 120.0,
+                aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
+            });
+            st.aoi_grid.upsert(charp as u32, 100.0, 200.0);
+            let _ = st.hot_world.upsert_entity(l2_hot_world_core::EntitySpec {
+                entity_id: bystander_id as u32,
+                flags: l2_hot_world_core::FLAG_ALIVE,
+                hp: 100.0, max_hp: 100.0, mp: 100.0, max_mp: 100.0,
+                cp: 0.0, max_cp: 0.0, hp_regen: 0.0, mp_regen: 0.0, cp_regen: 0.0,
+                x: 100.0, y: 200.0, z: 0.0, move_speed: 120.0,
+                aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
+            });
+            st.aoi_grid.upsert(bystander_id as u32, 100.0, 200.0);
+            let mut vis_out = Vec::new();
+            super::aoi::refresh_all_aoi(&mut st, 2500.0, false, &mut vis_out);
+            assert!(
+                st.sessions[&_connp].known_npcs.contains(&spawned),
+                "owner must see personal quest spawn via AOI"
+            );
+            assert!(
+                !st.sessions[&bystander_conn].known_npcs.contains(&spawned),
+                "non-owner must not see personal quest spawn via AOI"
+            );
+            if let Some(os) = st.sessions.get_mut(&_connp) {
+                os.known_npcs.remove(&spawned);
+            }
+            super::aoi::notify_npc_spawned_to_nearby(&mut st, spawned, 100.0, 200.0, 2500.0, false, &mut vis_out);
+            assert!(
+                st.sessions[&_connp].known_npcs.contains(&spawned),
+                "owner must receive personal quest spawn broadcast"
+            );
+            assert!(
+                !st.sessions[&bystander_conn].known_npcs.contains(&spawned),
+                "non-owner must not receive personal quest spawn broadcast"
+            );
+            st.char_to_conn.remove(&bystander_id);
+            st.sessions.remove(&bystander_conn);
+            let _ = st.hot_world.remove_entity(bystander_id as u32);
+            st.aoi_grid.remove(bystander_id as u32);
             on_session_removed(&mut st, charp, &mut out);
             assert!(!st.npc_world.has_living_quest_spawn(charp, 275, 5043));
             assert!(st.npc_world.quest_spawns.is_empty());

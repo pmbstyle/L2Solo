@@ -5,14 +5,14 @@
 ## Snapshot
 
 - Rules mapped: **316** (D1-D8); executed: **314**; not executed: **2**.
-- Oracle vectors: **7,446** in **103** files; adapter-handled (incl. unsupported) **7,371** (98.99%), adapter supported (pass+fail, vectors with a verdict) **7,279** (97.76%); existing oracle-corpus tests execute **549** (7.37%; file-level linked vectors: **626**); combined per-rule union **7,332..7,332** (98.47%..98.47%) - exact at rule level; overlap 11 rule(s) / 496..496 vector(s).
-- Coverage statement: at least 97.76% of oracle vectors have an adapter verdict (pass+fail); existing oracle tests additionally execute 549 oracle vectors at vector level (7.37%; file-level linked vectors: 626). Adapter-handled (7,371) includes unsupported outcomes and is not a verdict count.
-- Adapters: **311** rules with adapter (309 with supported verdict, 2 all-unsupported/not executable); vectors: 7,371 adapter-handled (incl. unsupported), 7,279 supported (pass+fail): 7,279 pass, 0 fail, 92 unsupported.
+- Oracle vectors: **7,446** in **103** files; adapter-handled (incl. unsupported) **7,371** (98.99%), adapter supported (pass+fail, vectors with a verdict) **7,278** (97.74%); existing oracle-corpus tests execute **549** (7.37%; file-level linked vectors: **626**); combined per-rule union **7,331..7,331** (98.46%..98.46%) - exact at rule level; overlap 11 rule(s) / 496..496 vector(s).
+- Coverage statement: at least 97.74% of oracle vectors have an adapter verdict (pass+fail); existing oracle tests additionally execute 549 oracle vectors at vector level (7.37%; file-level linked vectors: 626). Adapter-handled (7,371) includes unsupported outcomes and is not a verdict count.
+- Adapters: **311** rules with adapter (309 with supported verdict, 2 all-unsupported/not executable); vectors: 7,371 adapter-handled (incl. unsupported), 7,278 supported (pass+fail): 7,278 pass, 0 fail, 93 unsupported.
 - Existing C4 Rust tests: **40/40** passed across **6** binaries; failed: **0**.
-- Blocking gate: **PASS**; blocking rules configured: **275**.
-- Mismatch candidates: **0** vector(s) across **0** rule(s): documented divergences **0** rule(s) / 0 vector(s), new findings **0** rule(s) / **0** vector(s); unsupported (adapter limitations): **92** across **38** rule(s).
+- Blocking gate: **PASS**; blocking rules configured: **273**.
+- Mismatch candidates: **0** vector(s) across **0** rule(s): documented divergences **0** rule(s) / 0 vector(s), new findings **0** rule(s) / **0** vector(s); unsupported (adapter limitations): **93** across **39** rule(s).
 - Model correction status: **0** pending model correction rule(s); follow-up **0**; open **0**.
-- Provenance: mapping.json `3af46344306bc3d7fc915d95fd4b8946c23b9384a39748599e998d3ed60cee6c`; adapter-results.json `c21b963b4bd291bda5aaf1df48fcef9eed086452ee71fc82f4a007bd4fbf53f7`; existing-test-results.json `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6`; blocking-rules.json `34bfcf1790fe921a433b1938e2f7152159bfee183323ff76ffc6cb83f72e79a8`; reference-divergences.json `6349e14c877043102ea4fe88457c4d4f6b9fc37136d762eeda770305d722ad4c`; divergence-crosswalk.json `ff7ea26ce0b2e686c208c8207b781124bc6516c3c89a7360a5585d6016982961`; model-corrections.json `4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a`; handoff-notes.md `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e`.
+- Provenance: mapping.json `cef1b1c4200ccf1b21e2cdead21408e036b2dcda0b8961f7b80df595bf66b6a4`; adapter-results.json `62ac5f1b6e91f6c9c7463dde5d40c062888ee52e180d1b364d8c24f049181883`; existing-test-results.json `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6`; blocking-rules.json `1f60ecb8b45eab5c0e91bb23ac8cda8faa9abdea06ad00b040cbafc493d98b67`; reference-divergences.json `6349e14c877043102ea4fe88457c4d4f6b9fc37136d762eeda770305d722ad4c`; divergence-crosswalk.json `ff7ea26ce0b2e686c208c8207b781124bc6516c3c89a7360a5585d6016982961`; model-corrections.json `4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a`; handoff-notes.md `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e`.
 
 ## Model correction status (lead decisions)
 
@@ -40,7 +40,7 @@ This draft reflects the state at the provenance hashes above (final regeneration
 
 - Mismatch candidates: **0** vector(s) across **0** rule(s): **0** documented-divergence rule(s) (0 vector(s)) and **0** new finding rule(s) (0 vector(s)).
 - Existing C4 Rust test failures: **0** (separate from divergence cross-reference; runtime/test regressions).
-- Unsupported vectors (adapter limitations, not mismatches): **92** across **38** rule(s); matching documented divergence ids on **31** rule(s).
+- Unsupported vectors (adapter limitations, not mismatches): **93** across **39** rule(s); matching documented divergence ids on **31** rule(s).
 - Divergence crosswalk entries: **1**.
 
 ### 1.1 Mismatch candidates by assessment
@@ -60,7 +60,7 @@ No adapter vector mismatches in the current run.
 
 None.
 
-### 1.3 Unsupported vectors - adapter limitations, not mismatches (92 across 38 rules)
+### 1.3 Unsupported vectors - adapter limitations, not mismatches (93 across 39 rules)
 
 An unsupported vector means an adapter was selected for the rule but could not execute that vector shape against the pure kernel; it is not a mismatch candidate. Matching documented divergence ids, when present, are informational only.
 
@@ -92,6 +92,7 @@ An unsupported vector means an adapter was selected for the rule but could not e
 | `karma.pk_state` | 1 | partial (some vectors supported) | karma.pk_state#1 | adapter limitation (not a mismatch); related documented divergence(s): karma.pk_state#1 | - | persistence/behaviour audit vector (characters pvp/pk/karma columns; no pure function) |
 | `manor.order_and_trade` | 1 | partial (some vectors supported) | manor.order_and_trade#1 | adapter limitation (not a mismatch); related documented divergence(s): manor.order_and_trade#1 | - | manor.order_and_trade: prose authority summary vector |
 | `npc.ai.combat_loop` | 1 | partial (some vectors supported) | npc.ai.combat_loop#1 | adapter limitation (not a mismatch); related documented divergence(s): npc.ai.combat_loop#1 | - | npc.ai.combat_loop: prose timing/pathing audit vector |
+| `npc.ai_type_assignment` | 1 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | npc.ai_type_assignment: canonicalDecision is unresolved and LoadedWorldData::npc_ai_type has zero production runtime callers |
 | `party.membership_invariants` | 1 | partial (some vectors supported) | party.membership_invariants#1, party.membership_invariants#2 | adapter limitation (not a mismatch); related documented divergence(s): party.membership_invariants#1, party.membership_invariants#2 | - | scenario "dismiss_0x2d": not modeled in l2-party-core |
 | `party.reward_scope` | 1 | partial (some vectors supported) | party.reward_scope#1 | adapter limitation (not a mismatch); related documented divergence(s): party.reward_scope#1 | - | radius-constants audit vector: pure PARTY_REWARD_RADIUS/PARTY_QUEST_MAX_HEIGHT_DIFFERENCE are available, but lisvusAltPartyRange/AltPartyRange2 constants are not in l2-party-core |
 | `prototype.geodata_model` | 1 | all vectors unsupported (not executable) | prototype.geodata_model#1 | all 1 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): pr... | - | prototype.geodata_model: proof-inventory audit vector lists verifiedFunctions/rules/unproven metadata alongside expected.theorems and top-level geodataManifest (not executable via pure-core adapter) |

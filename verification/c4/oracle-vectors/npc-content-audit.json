@@ -160,14 +160,12 @@
         "source": "data/Npcs/*.json raidBoss flags and Minions/*.json + grand-boss minions"
       },
       "expected": {
-        "raidBossRows": 179,
-        "minionIds": 408,
-        "minionIdsResolvedToTemplates": 407,
-        "unresolvedMinionIds": [
-          1437
-        ],
-        "affectedUnion": 586,
-        "discoveryExpected": 586,
+        "raidBossRows": 182,
+        "minionIds": 293,
+        "minionIdsResolvedToTemplates": 293,
+        "unresolvedMinionIds": [],
+        "affectedUnion": 475,
+        "discoveryExpected": 475,
         "scale": 0.75,
         "sample10001": {
           "selfId": 10001,

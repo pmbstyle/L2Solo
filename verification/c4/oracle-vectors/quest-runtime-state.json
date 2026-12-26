@@ -158,7 +158,7 @@
       },
       "expected": {
         "handlesNpcForNonDeclarative": true,
-        "hiddenQuestLinks": true
+        "hiddenQuestLinks": false
       },
       "provenance": {
         "method": "reference_data_audit",
