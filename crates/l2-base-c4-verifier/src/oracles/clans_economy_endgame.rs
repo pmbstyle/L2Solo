@@ -613,6 +613,23 @@ fn count_clan_wars_ro(db_path: &Path, attacker_clan_id: i64, defender_clan_id: i
     .map_err(|e| format!("read-only count clan_wars: {e}"))
 }
 
+fn query_clan_war_started_at_ro(
+    db_path: &Path,
+    attacker_clan_id: i64,
+    defender_clan_id: i64,
+) -> Result<Option<i64>, String> {
+    let conn = open_db_readonly(db_path)?;
+    match conn.query_row(
+        "SELECT startedAt FROM clan_wars WHERE attackerClanId = ?1 AND defenderClanId = ?2",
+        rusqlite::params![attacker_clan_id, defender_clan_id],
+        |r| r.get(0),
+    ) {
+        Ok(v) => Ok(Some(v)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(format!("read-only query clan_wars.startedAt: {e}")),
+    }
+}
+
 fn read_char_exp_sp_ro(db_path: &Path, char_name: &str) -> Result<(i64, i64), String> {
     let conn = open_db_readonly(db_path)?;
     conn.query_row(
@@ -6860,7 +6877,51 @@ fn wait_relation_for(
     Ok((rc.relation, rc.auto_attackable))
 }
 
+fn make_war_ini(epoch_offset_ms: i64) -> String {
+    format!(
+        "{}\n[General]\nspRate = 150000\nepochOffsetMs = {epoch_offset_ms}\n",
+        oracle_base_ini_content()
+    )
+}
+
+fn run_isolated_clan_war_lifecycle_e2e(
+    config: &OracleConfig,
+    timeout: Duration,
+) -> Result<String, String> {
+    let arena_spot = (-28_664, 109_960, -3_696);
+    let opts = HarnessOptions {
+        data_dir: Some(config.data_dir.clone()),
+        ini_content: Some(make_war_ini(0)),
+        require_observer: false,
+        temp_prefix: "l2-oracle-war-",
+        ..HarnessOptions::default()
+    };
+    let env = oracle_env();
+    let mut harness = ServerHarness::spawn_custom(
+        &config.repo_root,
+        &config.binary_path,
+        opts,
+        Duration::from_secs(45),
+        &env,
+    )
+    .map_err(|e| format!("spawn isolated clan-war server: {e}"))?;
+    let game_port = harness.game_port();
+    let db_path = harness.db_path().to_path_buf();
+    let res = run_clan_war_full_lifecycle_e2e(&mut harness, game_port, &db_path, arena_spot, timeout);
+    let stop = harness.stop_keep_db();
+    harness.shutdown();
+    let msg = res?;
+    if !stop.clean || stop.first_error_line.is_some() {
+        return Err(format!(
+            "isolated clan-war server shutdown not clean: exit={:?} err={:?}",
+            stop.exit_code, stop.first_error_line
+        ));
+    }
+    Ok(msg)
+}
+
 fn run_clan_war_full_lifecycle_e2e(
+    harness: &mut ServerHarness,
     game_port: u16,
     db_path: &Path,
     arena_spot: (i32, i32, i32),
@@ -6888,7 +6949,7 @@ fn run_clan_war_full_lifecycle_e2e(
 
     let (mut wl1, wl1_ui) = login_or_create_char(game_port, WL1_ACC, WL1_CHAR, 0, timeout)?;
     let (mut wl2, wl2_ui) = login_or_create_char(game_port, WL2_ACC, WL2_CHAR, 0, timeout)?;
-    let out: Result<String, String> = (|| {
+    let out: Result<(i64, i64, i32, i32, i32, i32, i32, i32, i32, i32), String> = (|| {
         let clan_a = create_and_level_clan_via_gm(&mut wl1, db_path, WL1_CHAR, WAR_CLAN_A, 3, timeout)?;
         let clan_b = create_and_level_clan_via_gm(&mut wl2, db_path, WL2_CHAR, WAR_CLAN_B, 3, timeout)?;
 
@@ -7067,7 +7128,8 @@ fn run_clan_war_full_lifecycle_e2e(
         }
 
         // Canonical C4 runtime target (`C4_SERVER_REDECLARE_COOLDOWN_CHECK == false`):
-        // immediate re-declaration succeeds without a 5-day block, then clean up.
+        // immediate re-declaration succeeds without a 5-day block. Leave mutual war
+        // active across restarts to verify live 24h timeout (negative & positive controls).
         if !C4_SERVER_REDECLARE_COOLDOWN_CHECK {
             let seq_re = wl1.next_seq();
             wl1.clan_war_declare(WAR_CLAN_B)?;
@@ -7077,22 +7139,167 @@ fn run_clan_war_full_lifecycle_e2e(
             {
                 return Err("canonical immediate re-declare after peace failed".to_string());
             }
-            let seq_clean = wl1.next_seq();
-            wl1.clan_war_withdraw(WAR_CLAN_B)?;
-            wl1.wait_packet(seq_clean, timeout, |p| p.opcode == Some(0x4a))?;
-            wl1.pump(Duration::from_millis(150));
-            if count_clan_wars_ro(db_path, clan_a, clan_b)? != 0 {
-                return Err("cleanup withdraw after re-declare left clan_wars row".to_string());
+            let seq_re2 = wl2.next_seq();
+            wl2.clan_war_declare(WAR_CLAN_A)?;
+            let re2_pkt = wl2.wait_packet(seq_re2, timeout, |p| p.opcode == Some(0x4a))?;
+            if decode_speak(&re2_pkt.body).map_err(|e| format!("{e:?}"))?.text
+                != format!("Clan war declared against {WAR_CLAN_A}.")
+            {
+                return Err("return mutual re-declare before 24h timeout test failed".to_string());
             }
         }
+        wl1.pump(Duration::from_millis(150));
+        if count_clan_wars_ro(db_path, clan_a, clan_b)? != 1
+            || count_clan_wars_ro(db_path, clan_b, clan_a)? != 1
+        {
+            return Err("expected mutual war rows active before 24h timeout restart checks".to_string());
+        }
         let _ = wl1_ui;
-        Ok(format!(
-            "live 15-member war E2E OK: own+14m refused, 0x4d rel={rel1:#x}(atk={atk1})->mutual {rel2:#x}(atk={atk2}), combat withdraw refused, kill pvp={pvp_pre}->{pvp_post} pk={pk_post} karma={karma_post}, 0x4f peace stop+redeclare OK"
-        ))
+        Ok((clan_a, clan_b, rel1, atk1, rel2, atk2, pvp_pre, pvp_post, pk_post, karma_post))
     })();
     wl1.logout_graceful(Duration::from_secs(2));
     wl2.logout_graceful(Duration::from_secs(2));
-    out
+    let (clan_a, clan_b, rel1, atk1, rel2, atk2, pvp_pre, pvp_post, pk_post, karma_post) = out?;
+
+    // Compute exact epochOffsetMs relative to persisted startedAt so timing never depends on phase-1 duration.
+    let started_ab = query_clan_war_started_at_ro(db_path, clan_a, clan_b)?
+        .ok_or_else(|| "missing startedAt for clan_a->clan_b war row".to_string())?;
+    let started_ba = query_clan_war_started_at_ro(db_path, clan_b, clan_a)?
+        .ok_or_else(|| "missing startedAt for clan_b->clan_a war row".to_string())?;
+    let war_started_ms = started_ab.max(started_ba);
+    let war_timeout_i64 = i64::try_from(C4_WAR_TIMEOUT_MS)
+        .map_err(|_| "C4_WAR_TIMEOUT_MS exceeds i64::MAX".to_string())?;
+    let now_wall_ms = || -> Result<i64, String> {
+        let d = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|e| format!("system clock error: {e}"))?;
+        i64::try_from(d.as_millis()).map_err(|_| "system clock ms exceeds i64::MAX".to_string())
+    };
+
+    // Negative control: restart at exact 24h - 300s after startedAt. War MUST remain active.
+    let pre_offset_ms = war_started_ms
+        .saturating_add(war_timeout_i64)
+        .saturating_sub(300_000)
+        .saturating_sub(now_wall_ms()?);
+    harness.rewrite_ini_and_restart(&make_war_ini(pre_offset_ms), Duration::from_secs(45))?;
+    let port_pre = harness.game_port();
+    let (mut pre1, _pre1_ui) = login_or_create_char(port_pre, WL1_ACC, WL1_CHAR, 0, timeout)?;
+    let (mut pre2, pre2_ui) = login_or_create_char(port_pre, WL2_ACC, WL2_CHAR, 0, timeout)?;
+    let pre_res: Result<(), String> = (|| {
+        teleport_and_appear(&mut pre1, arena_spot.0, arena_spot.1, arena_spot.2, timeout)?;
+        teleport_and_appear(&mut pre2, arena_spot.0, arena_spot.1 + 40, arena_spot.2, timeout)?;
+        pre1.pump(Duration::from_millis(1_200));
+        if count_clan_wars_ro(db_path, clan_a, clan_b)? != 1
+            || count_clan_wars_ro(db_path, clan_b, clan_a)? != 1
+        {
+            return Err("clan war expired prematurely at 24h - 300s".to_string());
+        }
+        let seq_dup = pre1.next_seq();
+        pre1.clan_war_declare(WAR_CLAN_B)?;
+        let dup_pkt = pre1.wait_packet(seq_dup, timeout, |p| p.opcode == Some(0x4a))?;
+        let dup_txt = decode_speak(&dup_pkt.body).map_err(|e| format!("{e:?}"))?.text;
+        if dup_txt != "Clan war: war already declared." {
+            return Err(format!("expected already-declared at 24h - 300s, got {dup_txt:?}"));
+        }
+        let seq_atk = pre1.next_seq();
+        let (vx, vy, vz) = pre2.actor_loc();
+        pre1.attack(pre2_ui.actor_id, vx, vy, vz, false)?;
+        pre1
+            .wait_packet(seq_atk, timeout, |p| p.opcode == Some(0x2b))
+            .map_err(|e| format!("pre-24h mutual war attack did not enter AutoAttackStart(0x2b): {e}"))?;
+        Ok(())
+    })();
+    pre1.logout_graceful(Duration::from_secs(2));
+    pre2.logout_graceful(Duration::from_secs(2));
+    pre_res?;
+
+    // Positive control: restart at exact 24h - 35s after startedAt so the boot tick retains the war
+    // while both leaders log in and stand face-to-face, then the very next 60s tick_clan_wars fires
+    // at 24h + 25s and MUST delete both DB rows, clear player_clan_wars, AND push RelationChanged(0xce)
+    // clearing 0x18000 / auto_attackable=0 directly to both online clients without any withdraw packet.
+    let post_offset_ms = war_started_ms
+        .saturating_add(war_timeout_i64)
+        .saturating_sub(35_000)
+        .saturating_sub(now_wall_ms()?);
+    harness.rewrite_ini_and_restart(&make_war_ini(post_offset_ms), Duration::from_secs(45))?;
+    let port_post = harness.game_port();
+    let (mut post1, post1_ui) = login_or_create_char(port_post, WL1_ACC, WL1_CHAR, 0, timeout)?;
+    let (mut post2, post2_ui) = login_or_create_char(port_post, WL2_ACC, WL2_CHAR, 0, timeout)?;
+    let post_res: Result<(), String> = (|| {
+        teleport_and_appear(&mut post1, arena_spot.0, arena_spot.1, arena_spot.2, timeout)?;
+        teleport_and_appear(&mut post2, arena_spot.0, arena_spot.1 + 40, arena_spot.2, timeout)?;
+        let seq_exp1 = post1.next_seq();
+        let seq_exp2 = post2.next_seq();
+        post1.pump(Duration::from_millis(300));
+        post2.pump(Duration::from_millis(300));
+        if count_clan_wars_ro(db_path, clan_a, clan_b)? != 1
+            || count_clan_wars_ro(db_path, clan_b, clan_a)? != 1
+        {
+            return Err("clan war expired prematurely at 24h - 35s boot tick".to_string());
+        }
+        let exp_deadline = Instant::now() + Duration::from_secs(85);
+        let mut rel1_cleared = false;
+        let mut rel2_cleared = false;
+        loop {
+            post1.pump(Duration::from_millis(300));
+            post2.pump(Duration::from_millis(300));
+            if !rel1_cleared {
+                rel1_cleared = post1.packets_from(seq_exp1).any(|p| {
+                    p.opcode == Some(0xce)
+                        && decode_relation_changed(&p.body).is_ok_and(|rc| {
+                            rc.actor_id == post2_ui.actor_id
+                                && (rc.relation & 0x18000) == 0
+                                && rc.auto_attackable == 0
+                        })
+                });
+            }
+            if !rel2_cleared {
+                rel2_cleared = post2.packets_from(seq_exp2).any(|p| {
+                    p.opcode == Some(0xce)
+                        && decode_relation_changed(&p.body).is_ok_and(|rc| {
+                            rc.actor_id == post1_ui.actor_id
+                                && (rc.relation & 0x18000) == 0
+                                && rc.auto_attackable == 0
+                        })
+                });
+            }
+            let db_ab = count_clan_wars_ro(db_path, clan_a, clan_b)?;
+            let db_ba = count_clan_wars_ro(db_path, clan_b, clan_a)?;
+            if db_ab == 0 && db_ba == 0 && rel1_cleared && rel2_cleared {
+                break;
+            }
+            if Instant::now() >= exp_deadline {
+                return Err(format!(
+                    "live 24h tick_clan_wars expiry incomplete: db_ab={db_ab} db_ba={db_ba} rel1_cleared={rel1_cleared} rel2_cleared={rel2_cleared}"
+                ));
+            }
+        }
+        let seq_wf = post1.next_seq();
+        post1.clan_war_withdraw(WAR_CLAN_B)?;
+        let wf_pkt = post1.wait_packet(seq_wf, timeout, |p| p.opcode == Some(0x4a))?;
+        let wf_txt = decode_speak(&wf_pkt.body).map_err(|e| format!("{e:?}"))?.text;
+        if wf_txt != "Clan war: war not found." {
+            return Err(format!("post-24h withdraw expected war not found, got {wf_txt:?}"));
+        }
+        let seq_noatk = post1.next_seq();
+        let (vx, vy, vz) = post2.actor_loc();
+        post1.attack(post2_ui.actor_id, vx, vy, vz, false)?;
+        post1
+            .wait_packet(seq_noatk, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("post-24h unforced attack expected ActionFailed(0x25): {e}"))?;
+        post1.pump(Duration::from_millis(250));
+        if post1.packets_from(seq_noatk).any(|p| p.opcode == Some(0x2b)) {
+            return Err("post-24h unforced attack unexpectedly entered AutoAttackStart(0x2b)".to_string());
+        }
+        Ok(())
+    })();
+    post1.logout_graceful(Duration::from_secs(2));
+    post2.logout_graceful(Duration::from_secs(2));
+    post_res?;
+
+    Ok(format!(
+        "live 15-member war E2E OK: own+14m refused, 0x4d rel={rel1:#x}(atk={atk1})->mutual {rel2:#x}(atk={atk2}), combat withdraw refused, kill pvp={pvp_pre}->{pvp_post} pk={pk_post} karma={karma_post}, 0x4f peace stop+redeclare, 24h-300s kept(db=1,atk=2b), live tick_clan_wars 24h+25s expired(db=0,both 0xce cleared,withdraw not-found,atk=25)"
+    ))
 }
 
 fn run_isolated_siege_lifecycle_e2e(
@@ -7101,16 +7308,19 @@ fn run_isolated_siege_lifecycle_e2e(
 ) -> Result<(String, String), String> {
     let now_secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_err(|e| format!("system clock before epoch: {e}"))?
-        .as_secs() as i64;
-    let first_start_iso = format_iso_utc_from_epoch_secs(now_secs + 35);
-    let ini = format!(
-        "{}\n[General]\nspRate = 150000\n[Sieges]\nenabled = true\nfirstStartAt = {first_start_iso}\nregistrationLeadMinutes = 0.05\ndurationMinutes = 10\ndoorHpScale = 0.00001\nsealCastMs = 500\n",
-        oracle_base_ini_content()
-    );
+        .ok()
+        .and_then(|d| i64::try_from(d.as_secs()).ok())
+        .ok_or_else(|| "system clock out of range".to_string())?;
+    let gludio_start_iso = format_iso_utc_from_epoch_secs(now_secs + 180);
+    let make_siege_ini_local = |epoch_offset_ms: i64| -> String {
+        format!(
+            "{}\n[General]\nspRate = 150000\nepochOffsetMs = {epoch_offset_ms}\n[Sieges]\nenabled = true\nbotSieges = false\ngludioFirstStartAt = {gludio_start_iso}\nregistrationLeadMinutes = 0\ndurationMinutes = 30\ndoorHpScale = 0.00001\nsealCastMs = 500\n",
+            oracle_base_ini_content()
+        )
+    };
     let opts = HarnessOptions {
         data_dir: Some(config.data_dir.clone()),
-        ini_content: Some(ini),
+        ini_content: Some(make_siege_ini_local(0)),
         require_observer: false,
         temp_prefix: "l2-oracle-siege-",
         ..HarnessOptions::default()
@@ -7120,22 +7330,22 @@ fn run_isolated_siege_lifecycle_e2e(
         &config.repo_root,
         &config.binary_path,
         opts,
-        Duration::from_secs(30),
+        Duration::from_secs(45),
         &env,
     )
     .map_err(|e| format!("spawn isolated siege server: {e}"))?;
     let game_port = harness.game_port();
     let db_path = harness.db_path().to_path_buf();
 
-    let res: Result<(String, String), String> = (|| {
-        // 1. Fresh DB has 0 castle_sieges rows.
+    // Phase 1: Registration window (180s headroom, gludioFirstStartAt only, zero CI race).
+    let phase1: Result<i64, String> = (|| {
         let rows0 = count_castle_sieges_ro(&db_path)?;
         if rows0 != 0 {
             return Err(format!("fresh siege server expected 0 castle_sieges rows, got {rows0}"));
         }
         let (mut sg1, _sg1_ui) = login_or_create_char(game_port, "headless_sg1", "SiegeLead1", 0, timeout)?;
         let (mut sg2, _sg2_ui) = login_or_create_char(game_port, "headless_sg2", "SiegeLead2", 0, timeout)?;
-        let inner: Result<(String, String), String> = (|| {
+        let inner: Result<i64, String> = (|| {
             // 2. Clanless negative control.
             let _ = talk_to_template_at(&mut sg1, GLUDIO_HERALD_ID, HERALD_SPOT.0, HERALD_SPOT.1, HERALD_SPOT.2, timeout)?;
             let seq_neg0 = sg1.next_seq();
@@ -7223,8 +7433,33 @@ fn run_isolated_siege_lifecycle_e2e(
                 return Err(format!("re-register failed: {}", truncate_chars(&rereg_html, 160)));
             }
 
-            // 7. Wait until scheduled siege transitions !active -> active.
-            let active_deadline = Instant::now() + Duration::from_secs(50);
+            Ok(clan1_id)
+        })();
+        sg1.logout_graceful(Duration::from_secs(2));
+        sg2.logout_graceful(Duration::from_secs(2));
+        inner
+    })();
+    let clan1_id = match phase1 {
+        Ok(id) => id,
+        Err(err) => {
+            let _ = harness.stop_keep_db();
+            harness.shutdown();
+            return Err(err);
+        }
+    };
+
+    // Phase 2: Deterministically advance past gludioFirstStartAt via epochOffsetMs restart (zero wall-clock wait).
+    if let Err(err) = harness.rewrite_ini_and_restart(&make_siege_ini_local(190_000), Duration::from_secs(45)) {
+        harness.shutdown();
+        return Err(format!("restart siege server into active window: {err}"));
+    }
+    let active_port = harness.game_port();
+    let res: Result<(String, String), String> = (|| {
+        let (mut sg1, _sg1_ui) = login_or_create_char(active_port, "headless_sg1", "SiegeLead1", 0, timeout)?;
+        let (mut sg2, _sg2_ui) = login_or_create_char(active_port, "headless_sg2", "SiegeLead2", 0, timeout)?;
+        let inner: Result<(String, String), String> = (|| {
+            let _ = talk_to_template_at(&mut sg1, GLUDIO_HERALD_ID, HERALD_SPOT.0, HERALD_SPOT.1, HERALD_SPOT.2, timeout)?;
+            let active_deadline = Instant::now() + Duration::from_secs(15);
             loop {
                 let seq_st = sg1.next_seq();
                 sg1.bypass("castle-siege status")?;
@@ -7233,9 +7468,9 @@ fn run_isolated_siege_lifecycle_e2e(
                     break;
                 }
                 if Instant::now() >= active_deadline {
-                    return Err(format!("Gludio siege did not activate by {first_start_iso}: {}", truncate_chars(&st_html, 160)));
+                    return Err(format!("Gludio siege did not activate after epochOffsetMs restart ({gludio_start_iso}): {}", truncate_chars(&st_html, 160)));
                 }
-                std::thread::sleep(Duration::from_millis(800));
+                std::thread::sleep(Duration::from_millis(400));
             }
 
             // 8. Negative control during active siege: SiegeClan2 cannot register.
@@ -7527,6 +7762,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     let mut deferred_shop_tax_ownerless_outer: Option<Result<String, String>> = None;
     let mut deferred_herald_base_res: Option<Result<(), String>> = None;
     let mut deferred_siege_db_zero_res: Option<Result<i64, String>> = None;
+    let mut deferred_war_base_res: Option<Result<(usize, bool, String), String>> = None;
     match (
         login_and_read(game_port, ACCOUNT_1, true, 300, timeout),
         login_and_read(game_port, ACCOUNT_2, true, 300, timeout),
@@ -9170,7 +9406,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             }
 
             // Replaced gap: clan_war_lifecycle (independent closure: pure-core vectors + live 0x4d refusals + real kernel wiring check)
-            let clan_war_res: Result<(String, bool, String), String> = (|| {
+            let clan_war_res: Result<(usize, bool, String), String> = (|| {
                 let (war_n, _ally_n) = audit_clan_war_and_ally_vectors(&vectors_dir)?;
                 let Some((clan1_id, _, _)) = query_clan_row_ro(&db_path, TEST_CLAN_1)? else {
                     return Err(format!("missing prerequisite clan '{TEST_CLAN_1}'"));
@@ -9233,44 +9469,12 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 let war_wired = layer1_server_uses_crate_symbols(&config.repo_root, "l2_clan_core", &war_syms)?;
                 let has_timeout =
                     war_wired.contains("C4_WAR_TIMEOUT_MS") && war_wired.contains("clan_war_expired");
-                // Confirmed flat non-peace cell in real 19_21.l2j (outside all towns and peaceZones).
-                let arena = (-28_664, 109_960, -3_696);
-                let full_war_msg = run_clan_war_full_lifecycle_e2e(game_port, &db_path, arena, timeout)?;
                 let wiring_detail = format!(
                     "has_timeout={has_timeout} wired={war_wired:?} redeclare_cooldown_check={C4_SERVER_REDECLARE_COOLDOWN_CHECK}"
                 );
-                Ok((
-                    format!(
-                        "clan_war_vecs={war_n}; unknown+level-2 refused; {full_war_msg}; {wiring_detail}"
-                    ),
-                    has_timeout,
-                    wiring_detail,
-                ))
+                Ok((war_n, has_timeout, wiring_detail))
             })();
-            match clan_war_res {
-                Ok((war_msg, true, _)) => ctx.pass_with_rule(
-                    "clans_economy_endgame::clan_war_lifecycle",
-                    GROUP_CLAN,
-                    "clan_war.period_and_cooldown",
-                    war_msg,
-                ),
-                Ok((_, false, wiring_detail)) => ctx.fail(
-                    "clans_economy_endgame::clan_war_lifecycle",
-                    GROUP_CLAN,
-                    Some("TON14/L2Solo#364"),
-                    Some("clan_war.period_and_cooldown"),
-                    "Layer-1 server does not wire C4 clan-war timeout/re-declare cooldown rules",
-                    Some(wiring_detail),
-                ),
-                Err(err) => ctx.fail(
-                    "clans_economy_endgame::clan_war_lifecycle",
-                    GROUP_CLAN,
-                    Some("TON14/L2Solo#364"),
-                    Some("clan_war.period_and_cooldown"),
-                    "Clan war vector audit or live declaration prerequisite check failed",
-                    Some(err),
-                ),
-            }
+            deferred_war_base_res = Some(clan_war_res);
 
             // Replaced gap: siege_artifacts_capture (pure core + live level-2 clan rejected by Gludio Herald)
             let siege_art_res: Result<String, String> = (|| {
@@ -10571,6 +10775,35 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 Some("npc.raid_entity_balance"),
                 "Raid entity balance vector, live 0.75x scaling/AI, or raw default control failed",
                 Some(err),
+            ),
+        }
+    }
+
+    if config.check_filter.is_none()
+        || config.matches_check("clans_economy_endgame::clan_war_lifecycle")
+    {
+        match (deferred_war_base_res, run_isolated_clan_war_lifecycle_e2e(config, timeout)) {
+            (Some(Ok((war_n, true, wiring_detail))), Ok(full_war_msg)) => ctx.pass_with_rule(
+                "clans_economy_endgame::clan_war_lifecycle",
+                GROUP_CLAN,
+                "clan_war.period_and_cooldown",
+                format!("clan_war_vecs={war_n}; unknown+level-2 refused; {full_war_msg}; {wiring_detail}"),
+            ),
+            (Some(Ok((_, false, wiring_detail))), _) => ctx.fail(
+                "clans_economy_endgame::clan_war_lifecycle",
+                GROUP_CLAN,
+                Some("TON14/L2Solo#364"),
+                Some("clan_war.period_and_cooldown"),
+                "Layer-1 server does not wire C4 clan-war timeout/re-declare cooldown rules",
+                Some(wiring_detail),
+            ),
+            (base, iso) => ctx.fail(
+                "clans_economy_endgame::clan_war_lifecycle",
+                GROUP_CLAN,
+                Some("TON14/L2Solo#364"),
+                Some("clan_war.period_and_cooldown"),
+                "Clan war vector audit, live lifecycle, or 24h timeout check failed",
+                Some(format!("base={base:?} iso={iso:?}")),
             ),
         }
     }

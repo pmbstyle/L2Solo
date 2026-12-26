@@ -382,6 +382,19 @@
         }
       ]
     },
+    "clan_war.period_and_cooldown": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "clan_war_expired"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "tick_clan_wars"
+        }
+      ]
+    },
     "clan_war.quartering_input": {
       "status": "runtime-wired",
       "calls": [
