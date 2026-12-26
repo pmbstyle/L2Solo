@@ -2374,9 +2374,9 @@ exit 127\n",
         if full.summary.domains.len() != 11 {
             return Err(format!("expected 11 domains, got {}", full.summary.domains.len()));
         }
-        if full.summary.mapped_oracle_checks != 206 {
+        if full.summary.mapped_oracle_checks != 208 {
             return Err(format!(
-                "expected 206 mapped oracle checks (incl. 4 harness infra), got {}",
+                "expected 208 mapped oracle checks (incl. 4 harness infra), got {}",
                 full.summary.mapped_oracle_checks
             ));
         }

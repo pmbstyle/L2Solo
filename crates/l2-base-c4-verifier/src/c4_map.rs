@@ -1,7 +1,7 @@
 //! Unified Honest C4 (Protocol 656) Completeness Map for Layer 1 (0 bots).
 //!
-//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 206
-//! normal-path oracle checks across the 8 verifier modules (202 domain checks
+//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 208
+//! normal-path oracle checks across the 8 verifier modules (204 domain checks
 //! plus 4 harness infrastructure checks), explicitly enumerates every `Blind`
 //! subsystem and remaining JS/MJS tooling debt, and enforces strict check
 //! bijection against the oracle source files on disk.
@@ -247,7 +247,7 @@ pub struct CompletenessMapReport {
 }
 
 /// The 4 harness-infrastructure checks excluded from gameplay contract counts
-/// but explicitly accounted for in the 206/206 check bijection.
+/// but explicitly accounted for in the 208/208 check bijection.
 pub const HARNESS_INFRA_CHECK_IDS: &[&str] = &[
     "lobby_relog::clean_shutdown",
     "lobby_relog::admin_buff_persisted",
@@ -293,7 +293,7 @@ pub const FAIL_ONLY_HARNESS_GUARD_IDS: &[&str] = &[
     "town_npcs::world_sweep_char_setup",
 ];
 
-/// Canonical list of all 206 normal-path check IDs across all 8 oracle modules.
+/// Canonical list of all 208 normal-path check IDs across all 8 oracle modules.
 pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     // lobby_relog (17)
     "lobby_relog::login_server_auth",
@@ -509,6 +509,8 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_endgame_systems::olympiad_live_1v1_match",
     "c4_endgame_systems::castle_siege_full_loop",
     "c4_endgame_systems::manor_full_loop",
+    "c4_endgame_systems::clan_war_full_combat",
+    "c4_endgame_systems::clan_hall_auction_and_functions",
 ];
 
 /// Complete honest registry of all C4 (656) contracts across Domains 0..=10.
@@ -1972,18 +1974,18 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d7.clan_war_full_combat",
         domain: DomainId::Domain7,
         title: "Clan War live combat, kill & peace/stop flow",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for mutual/one-sided clan war declarations, war kills, relation packets, and war stop.",
+        status: ContractStatus::OracleReadyRed,
+        linked_checks: &["c4_endgame_systems::clan_war_full_combat"],
+        gap_reason: "Pending live E2E verification run.",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d7.clan_hall_auction_and_functions",
         domain: DomainId::Domain7,
         title: "Clan Hall auction win, outbid refund, rent & live function effects",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for winning a CH auction, outbid refund, rent billing, and live HP/MP/EXP/buff/teleport functions.",
+        status: ContractStatus::OracleReadyRed,
+        linked_checks: &["c4_endgame_systems::clan_hall_auction_and_functions"],
+        gap_reason: "Pending live E2E verification run.",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2656,13 +2658,13 @@ fn extract_module_check_literals(src: &str) -> BTreeSet<String> {
     ids
 }
 
-/// Validates structural invariants, exact 206/206 check bijection, and (when
+/// Validates structural invariants, exact 208/208 check bijection, and (when
 /// `repo_root` contains `crates/l2-base-c4-verifier/src/oracles/`) exact
 /// correspondence with all oracle source literals on disk.
 pub fn validate_c4_map(repo_root: Option<&Path>) -> Result<(), String> {
-    if ALL_ORACLE_CHECK_IDS.len() != 206 {
+    if ALL_ORACLE_CHECK_IDS.len() != 208 {
         return Err(format!(
-            "ALL_ORACLE_CHECK_IDS must have 206 entries, found {}",
+            "ALL_ORACLE_CHECK_IDS must have 208 entries, found {}",
             ALL_ORACLE_CHECK_IDS.len()
         ));
     }
