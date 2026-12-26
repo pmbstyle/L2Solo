@@ -177,6 +177,7 @@ pub(super) struct ClanHallRegenZone {
     pub bounds: Option<(i32, i32, i32, i32, i32, i32)>,
     pub hp_mul: f64,
     pub mp_mul: f64,
+    pub service_due_at: i64,
 }
 
 impl WorldSim {

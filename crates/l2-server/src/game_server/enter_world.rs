@@ -314,6 +314,7 @@ impl GameRuntime {
                         ch.loc_x,
                         ch.loc_y,
                         ch.loc_z,
+                        state.epoch_now_ms() / 1000,
                     )
                 })
                 .unwrap_or((1.0, 1.0))

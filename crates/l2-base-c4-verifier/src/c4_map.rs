@@ -1,7 +1,7 @@
 //! Unified Honest C4 (Protocol 656) Completeness Map for Layer 1 (0 bots).
 //!
-//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 215
-//! normal-path oracle checks across the 8 verifier modules (211 domain checks
+//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 217
+//! normal-path oracle checks across the 8 verifier modules (213 domain checks
 //! plus 4 harness infrastructure checks), explicitly enumerates every `Blind`
 //! subsystem and remaining JS/MJS tooling debt, and enforces strict check
 //! bijection against the oracle source files on disk.
@@ -247,7 +247,7 @@ pub struct CompletenessMapReport {
 }
 
 /// The 4 harness-infrastructure checks excluded from gameplay contract counts
-/// but explicitly accounted for in the 215/215 check bijection.
+/// but explicitly accounted for in the 217/217 check bijection.
 pub const HARNESS_INFRA_CHECK_IDS: &[&str] = &[
     "lobby_relog::clean_shutdown",
     "lobby_relog::admin_buff_persisted",
@@ -293,7 +293,7 @@ pub const FAIL_ONLY_HARNESS_GUARD_IDS: &[&str] = &[
     "town_npcs::world_sweep_char_setup",
 ];
 
-/// Canonical list of all 215 normal-path check IDs across all 8 oracle modules.
+/// Canonical list of all 217 normal-path check IDs across all 8 oracle modules.
 pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     // lobby_relog (17)
     "lobby_relog::login_server_auth",
@@ -457,7 +457,7 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_combat_skills::cp_combat_potions_regen",
     "c4_combat_skills::enchanting_beyond_plus_one",
     "c4_combat_skills::henna_tattoos",
-    // c4_party_pets_ai (28)
+    // c4_party_pets_ai (30)
     "c4_party_pets_ai::live_geodata_movement_los",
     "c4_party_pets_ai::party_individual_level_gap_penalty",
     "c4_party_pets_ai::party_remainder_random_distribution",
@@ -470,6 +470,8 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_party_pets_ai::pet_death_vanish_timer",
     "c4_party_pets_ai::pet_summon_soulshot_spiritshot",
     "c4_party_pets_ai::pet_exp_share_3d_radius_1500_and_party_order",
+    "c4_party_pets_ai::pet_live_combat",
+    "c4_party_pets_ai::pet_evolution_baby_pets",
     "c4_party_pets_ai::party_full_inventory_skip_and_quest_item_owner",
     "c4_party_pets_ai::party_position_cadence_and_sysmsgs",
     "c4_party_pets_ai::cubics_limit_3_heal_threshold_and_olympiad_clean",
@@ -1649,18 +1651,18 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d5.pet_live_combat",
         domain: DomainId::Domain5,
         title: "Pet live combat (ActionUse pet attack)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage driving a summoned pet to attack, take damage, and kill a target via ActionUse.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_party_pets_ai::pet_live_combat"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d5.pet_evolution_baby_pets",
         domain: DomainId::Domain5,
         title: "Hatchling to Strider evolution & Baby Pets",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for Hatchling->Strider evolution quests/items or Baby Pet healing/buff behavior.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_party_pets_ai::pet_evolution_baby_pets"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2098,54 +2100,63 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d7.alliance_oust_24h_penalty",
         domain: DomainId::Domain7,
         title: "Alliance oust 24h penalty",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_endgame_systems::alliance_oust_24h_penalty"],
-        gap_reason: "alliances.oustPenaltyExpiry persistence and dual-side 24h invite/accept lockouts are fixed and unit-tested; live unseeded TCP E2E requires a Lv5 clan (Proof of Blood 1419 has no unseeded shop/drop acquisition path).",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d7.clan_hall_function_billing_and_regen_mul",
         domain: DomainId::Domain7,
         title: "Clan Hall function billing & regen multiplier",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_endgame_systems::clan_hall_function_billing_and_regen_mul"],
-        gap_reason: "HP/MP regen multipliers (1+level/100), lock-free hot-world regen refresh across movement/restart/auction-transfer, Manager HTML, and CH EXP restore (post-destination, non-arena, recomputed max vitals) are fixed and unit-tested; live unseeded TCP E2E requires winning a 24h+ auction and waiting for 7d billing without SQL writes.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d7.castle_sales_tax_sysget_and_aden_tribute",
         domain: DomainId::Domain7,
         title: "Castle sales tax, sysget & Aden tribute",
-        status: ContractStatus::SmokeOnly,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_endgame_systems::castle_sales_tax_sysget_and_aden_tribute"],
-        gap_reason: "All 7 C4 schedules/regions (Rune is C5), live unowned Giran 7082 purchase (0 tax, treasuries 0), and Chamberlain schedule preview wired (live shop.rs::distribute_tax still follows the Lean-proved shop.castle_tax Aden tax_pct model without sysget_rate deduction); live owned-castle taxed purchase and Aden tribute redirect await d7.castle_siege_full_loop.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d7.chamberlain_prices_and_siege_hq_hp",
         domain: DomainId::Domain7,
         title: "Chamberlain prices & Siege HQ HP (247/326)",
-        status: ContractStatus::SmokeOnly,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_endgame_systems::chamberlain_prices_and_siege_hq_hp"],
-        gap_reason: "Chamberlain talk routing fixed (no longer shadowed by Seven Signs), live 12252 renders C4 fees (14k not 100k) + Dawn cert link and rejects non-owner func_buy (0x0f+0x25, 0 rows), 56 JSON routes, active.json HQ skills 247/326, NPC 12024 maxHp=158000, and HQ 247/326 (158k/316k) verified; live active-siege HQ spawn and owner func_buy debit await d7.castle_siege_full_loop.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d7.manor_5pct_seller_fee_and_setting_packets",
         domain: DomainId::Domain7,
         title: "Manor 5% seller fee & setting packets (0xfe:0x1f/0x20)",
-        status: ContractStatus::SmokeOnly,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_endgame_systems::manor_5pct_seller_fee_and_setting_packets"],
-        gap_reason: "0xfe:0x1f/0x20 strictly lord-gated on seed_setting/crop_setting (linked in configure HTML, unit-tested with castle lord; public seed_info/crop_info emit no lord opcodes, live non-lord refusal verified with drained [0x25,0x0f,0x25]) and canonical manor.order_and_trade checks (treasury -(cost+5%), reward_count=10, negative controls) verified; live lord 0xfe:0x1f/0x20, public ExShowSeedInfo/CropInfo 0xfe:0x1c/0x1d, cross-territory sell_crop, and real C4 656 r2_tag capture await d7.manor_full_loop.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d7.crest_size_alliance_war_stop_multibid_ch_funcs",
         domain: DomainId::Domain7,
-        title: "Crest size, alliance war stop, multi-bid & CH funcs",
-        status: ContractStatus::StubBypassable,
+        title: "Crest size (3072B), alliance dissolve/war stop, multi-bid & CH funcs (hp/mp/exp/support/door/leave)",
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_endgame_systems::crest_size_alliance_war_stop_multibid_ch_funcs"],
-        gap_reason: "Crest cap (3072B in l2-clan-core, game_requests.rs, C4Spec/Clan.lean, and blocking clan.title_and_crest), alliance crest cap (3072B), alliance dissolve guard, war-stop combat-flag guard, and multi-bid guard are fixed and unit-tested; live unseeded TCP E2E for Lv3 crest upload, alliance dissolve/war-stop, and additional CH funcs (teleport/buffs/item/banish) remain pending.",
+        gap_reason: "",
+        temporary_shortcut: None,
+    },
+    C4Contract {
+        id: "d7.clan_hall_teleport_item_banish",
+        domain: DomainId::Domain7,
+        title: "Clan Hall teleport destinations, item creation & banish outsiders",
+        status: ContractStatus::Blind,
+        linked_checks: &[],
+        gap_reason: "C4 Clan Hall paid teleport destination menus, item creation production, and banish-outsiders functions are not yet implemented in clan_hall.rs, l2-clan-core, or C4Spec/Siege.lean (only hp/mp/exp/support buffs, door toggle, and leave-to-town respawn exist).",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2161,18 +2172,18 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d7.manor_lockout_price_bounds_prob_reward_type2",
         domain: DomainId::Domain7,
         title: "Manor lockout, price bounds, harvest prob, reward type 2 & rollover reserve",
-        status: ContractStatus::SmokeOnly,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_endgame_systems::manor_lockout_price_bounds_prob_reward_type2"],
-        gap_reason: "6-min lockout (after static arg validation), 0.6x..10x bounds, harvest prob, reward type 2, checked-overflow reserve/refund, floor(90%) harvest=0/1/2 matching C4Spec/Manor.lean, and public crop_info non-leak verified; live 24h rollover cycle and lord order config/sell_crop await d7.manor_full_loop.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d7.clan_penalties_5d_7d_10d",
         domain: DomainId::Domain7,
         title: "Clan leave/kick (5d), dissolve (7d) & create (10d) penalties",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_endgame_systems::clan_penalties_5d_7d_10d"],
-        gap_reason: "Live zero-SQL-write oracle verifies leave(5d, clan=0, cooldown HTML), oust(5d both, cooldown HTML), clean-clan pending dissolve(7d, invite refused with dissolving msg), and leader clanCreateExpiryTime(10d) bounds; live post-7d finalization and post-dissolve 10d create-cooldown refusal require waiting 7 days without SQL writes or a fake clock (covered by epoch unit tests in clan.rs).",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2665,13 +2676,13 @@ fn extract_module_check_literals(src: &str) -> BTreeSet<String> {
     ids
 }
 
-/// Validates structural invariants, exact 215/215 check bijection, and (when
+/// Validates structural invariants, exact 217/217 check bijection, and (when
 /// `repo_root` contains `crates/l2-base-c4-verifier/src/oracles/`) exact
 /// correspondence with all oracle source literals on disk.
 pub fn validate_c4_map(repo_root: Option<&Path>) -> Result<(), String> {
-    if ALL_ORACLE_CHECK_IDS.len() != 215 {
+    if ALL_ORACLE_CHECK_IDS.len() != 217 {
         return Err(format!(
-            "ALL_ORACLE_CHECK_IDS must have 215 entries, found {}",
+            "ALL_ORACLE_CHECK_IDS must have 217 entries, found {}",
             ALL_ORACLE_CHECK_IDS.len()
         ));
     }

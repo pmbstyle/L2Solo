@@ -1424,6 +1424,7 @@ pub(super) fn apply_damage_to_bot(
     _now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
     refresh: Option<(&LoadedWorldData, &Arc<Mutex<WorldStore>>)>,
+    pre_attack: Option<(u32, u32, &[u8])>,
 ) -> i32 {
     let bot_i64 = i64::from(bot_id);
     if state.char_to_conn.contains_key(&bot_i64) {
@@ -1487,6 +1488,9 @@ pub(super) fn apply_damage_to_bot(
         new_cp,
         max_cp,
     );
+    if hp_lost > 0 || cp_absorbed > 0.0 {
+        crate::game_server::combat::emit_pre_attack(state, pre_attack, outbound);
+    }
     broadcast_bot_packet_in_state(state, bot_i64, &status_pkt, outbound);
     if new_hp <= 0.0 {
         let respawn_at = epoch_now.saturating_add(BOT_REVIVE_MS);

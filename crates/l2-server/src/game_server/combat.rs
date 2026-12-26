@@ -389,6 +389,7 @@ pub(super) fn apply_damage(
         false,
         false,
         false,
+        None,
     )
 }
 
@@ -435,6 +436,51 @@ pub(super) fn apply_damage_with_stats_flags(
         false,
         is_crit,
         is_magic,
+        None,
+    )
+}
+
+#[inline]
+pub(super) fn emit_pre_attack(
+    state: &mut WorldState,
+    pre_attack: Option<(u32, u32, &[u8])>,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if let Some((source_id, extra_owner, atk_pkt)) = pre_attack {
+        broadcast_to_npc_viewers(state, source_id, Some(extra_owner), atk_pkt, outbound);
+    }
+}
+
+/// Applies damage and emits `pre_attack` (`source_npc_id`, `extra_owner_id`,
+/// encoded `Attack (0x05)`) strictly before `StatusUpdate`/`Die` only when
+/// damage actually commits (preventing both `Attack`-after-`Die` and phantom
+/// `Attack` frames when `dealt <= 0`).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn apply_damage_with_pre_attack(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    attacker_id: u32,
+    target_id: u32,
+    damage: i32,
+    now_ms: u64,
+    is_crit: bool,
+    is_magic: bool,
+    pre_attack: Option<(u32, u32, &[u8])>,
+    outbound: &mut Vec<OutboundCmd>,
+) -> i32 {
+    apply_damage_inner(
+        state,
+        attacker_id,
+        target_id,
+        damage,
+        now_ms,
+        outbound,
+        Some((world_data, store)),
+        false,
+        is_crit,
+        is_magic,
+        pre_attack,
     )
 }
 
@@ -495,6 +541,7 @@ pub(super) fn apply_damage_with_stats_overhit_flags(
         over_hit_skill,
         is_crit,
         is_magic,
+        None,
     )
 }
 
@@ -510,6 +557,7 @@ fn apply_damage_inner(
     over_hit_skill: bool,
     is_crit: bool,
     is_magic: bool,
+    pre_attack: Option<(u32, u32, &[u8])>,
 ) -> i32 {
     let effective_attacker_id = state
         .npc_world
@@ -535,20 +583,28 @@ fn apply_damage_inner(
         return 0;
     }
     if super::arena::is_arena_opponent(state, target_id) {
-        return super::arena::apply_damage_to_opponent(
+        return super::arena::apply_damage_to_opponent_with_pre_attack(
             state,
             effective_attacker_id,
             target_id,
             damage,
+            pre_attack,
             outbound,
         );
     }
     if super::siege::is_castle_door_id(state, target_id) {
-        return super::siege::apply_damage_to_door(state, attacker_id, target_id, damage, outbound);
+        return super::siege::apply_damage_to_door_with_pre_attack(
+            state,
+            attacker_id,
+            target_id,
+            damage,
+            pre_attack,
+            outbound,
+        );
     }
     if super::bots::is_bot_id(state, target_id) {
         return super::bots::apply_damage_to_bot(
-            state, attacker_id, target_id, damage, now_ms, outbound, refresh,
+            state, attacker_id, target_id, damage, now_ms, outbound, refresh, pre_attack,
         );
     }
     if state.npc_world.npcs.contains_key(&target_id) {
@@ -562,6 +618,7 @@ fn apply_damage_inner(
             refresh,
             over_hit_skill,
             None,
+            pre_attack,
         );
     }
     apply_damage_to_player(
@@ -573,6 +630,7 @@ fn apply_damage_inner(
         now_ms,
         is_crit,
         is_magic,
+        pre_attack,
         outbound,
     )
 }
@@ -643,6 +701,7 @@ pub(super) fn apply_damage_to_npc_from_bot(
         None,
         false,
         None,
+        None,
     )
 }
 
@@ -674,6 +733,7 @@ pub(super) fn apply_damage_to_npc_from_party_companion(
         refresh,
         false,
         party_reward_owner,
+        None,
     )
 }
 
@@ -688,6 +748,7 @@ fn apply_damage_to_npc(
     refresh: Option<(&LoadedWorldData, &Arc<Mutex<WorldStore>>)>,
     over_hit_skill: bool,
     party_reward_owner: Option<u32>,
+    pre_attack: Option<(u32, u32, &[u8])>,
 ) -> i32 {
     let (
         is_dead,
@@ -850,7 +911,19 @@ fn apply_damage_to_npc(
         0.0,
         0.0,
     );
+    if hp_lost > 0 {
+        emit_pre_attack(state, pre_attack, outbound);
+    }
     broadcast_to_npc_viewers(state, npc_id, Some(attacker_id), &status_pkt, outbound);
+    if new_hp > 0.0
+        && state
+            .npc_world
+            .summons
+            .get(&npc_id)
+            .is_some_and(|s| s.is_pet)
+    {
+        super::summon::send_summon_status_to_owner(state, npc_id, now_ms, outbound);
+    }
 
     if new_hp > 0.0 {
         // Direct damage wakes a sleeping NPC; only DoT ticks keep it asleep.
@@ -1121,6 +1194,7 @@ fn apply_damage_to_player(
     now_ms: u64,
     is_crit: bool,
     is_magic: bool,
+    pre_attack: Option<(u32, u32, &[u8])>,
     outbound: &mut Vec<OutboundCmd>,
 ) -> i32 {
     let Some(&target_conn) = state.char_to_conn.get(&i64::from(player_id)) else {
@@ -1201,6 +1275,9 @@ fn apply_damage_to_player(
         f64::from(new_cp),
         f64::from(snap.max_cp),
     );
+    if hp_lost > 0 || cp_absorbed > 0.0 {
+        emit_pre_attack(state, pre_attack, outbound);
+    }
     queue_send(&mut state.sessions, target_conn, &status_pkt, outbound);
 
     if new_hp > 0.0 && super::effects::wake_player_sleep(state, target_conn) {
@@ -5026,7 +5103,26 @@ fn pick_engageable_hate_target(
         }) else {
             return None;
         };
+        let is_summon_cand = state.npc_world.summons.contains_key(&cand);
         let t_state = match state.char_to_conn.get(&i64::from(cand)).copied() {
+            None if is_summon_cand => match (
+                state.npc_world.npcs.get(&cand),
+                state.hot_world.get_entity(cand),
+            ) {
+                (Some(sn), Some(ts))
+                    if !sn.dead
+                        && (ts.flags & FLAG_ALIVE) != 0
+                        && state
+                            .npc_world
+                            .summons
+                            .get(&cand)
+                            .is_some_and(|s| !s.pet_dead) =>
+                {
+                    AggroTargetState::Alive
+                }
+                (Some(_), Some(_)) => AggroTargetState::Dead,
+                _ => AggroTargetState::Offline,
+            },
             None if super::bots::is_bot_id(state, cand) => {
                 if super::bots::bot_alive_for_combat(state, cand) {
                     AggroTargetState::Alive
@@ -5046,7 +5142,11 @@ fn pick_engageable_hate_target(
             },
         };
         let valid = evaluate_aggro_target_validity(&AggroTargetValidityInput {
-            target_class: AggroTargetClass::Player,
+            target_class: if is_summon_cand {
+                AggroTargetClass::Summon
+            } else {
+                AggroTargetClass::Player
+            },
             state: t_state,
             is_self: cand == npc_id,
             siege_guard: npc_siege_guard,
@@ -5095,8 +5195,30 @@ fn tick_single_npc_combat(
     let target_id = combat.target_id;
     let npc_siege_guard = (nsnap.flags & FLAG_SIEGE_GUARD) != 0;
     let target_conn_opt = state.char_to_conn.get(&i64::from(target_id)).copied();
-    let is_bot_target = target_conn_opt.is_none() && super::bots::is_bot_id(state, target_id);
+    let is_summon_target =
+        target_conn_opt.is_none() && state.npc_world.summons.contains_key(&target_id);
+    let is_bot_target = target_conn_opt.is_none()
+        && !is_summon_target
+        && super::bots::is_bot_id(state, target_id);
     let target_state = match target_conn_opt {
+        None if is_summon_target => match (
+            state.npc_world.npcs.get(&target_id),
+            state.hot_world.get_entity(target_id),
+        ) {
+            (Some(sn), Some(ts))
+                if !sn.dead
+                    && (ts.flags & FLAG_ALIVE) != 0
+                    && state
+                        .npc_world
+                        .summons
+                        .get(&target_id)
+                        .is_some_and(|s| !s.pet_dead) =>
+            {
+                AggroTargetState::Alive
+            }
+            (Some(_), Some(_)) => AggroTargetState::Dead,
+            _ => AggroTargetState::Offline,
+        },
         None if is_bot_target => {
             if super::bots::bot_alive_for_combat(state, target_id) {
                 AggroTargetState::Alive
@@ -5121,7 +5243,11 @@ fn tick_single_npc_combat(
         },
     };
     let target_validity = evaluate_aggro_target_validity(&AggroTargetValidityInput {
-        target_class: AggroTargetClass::Player,
+        target_class: if is_summon_target {
+            AggroTargetClass::Summon
+        } else {
+            AggroTargetClass::Player
+        },
         state: target_state,
         is_self: target_id == npc_id,
         siege_guard: npc_siege_guard,
@@ -5193,6 +5319,47 @@ c.unreachable_since_ms = None;
                     a.combat.dex,
                     a.radius,
                     a.head,
+                ))
+            })
+        } else if is_summon_target {
+            state.npc_world.npcs.get(&target_id).and_then(|sn| {
+                if sn.dead {
+                    return None;
+                }
+                let ts = state.hot_world.get_entity(target_id)?;
+                let effs = state
+                    .npc_world
+                    .npc_effects
+                    .get(&target_id)
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]);
+                let mods = super::effects::compute_modifiers(effs, now_ms);
+                let p_def = l2_hot_combat_core::npc_effect_adjusted(
+                    sn.template.p_def,
+                    mods.p_def_add,
+                    mods.p_def_mul,
+                    false,
+                )
+                .max(1.0);
+                let evasion = if sn.template.kind == "Pet" {
+                    // `data/Pets/c4-stats.json` stores final collective evasion, not a raw offset.
+                    sn.template.evasion + mods.p_evasion_rate_add
+                } else {
+                    npc_collective_evasion(
+                        f64::from(sn.template.level),
+                        sn.template.base_dex,
+                        sn.template.evasion,
+                    ) + mods.p_evasion_rate_add
+                };
+                Some((
+                    ts,
+                    p_def,
+                    evasion,
+                    0.0,
+                    0.0,
+                    sn.template.base_dex,
+                    sn.template.radius.max(0.0),
+                    sn.head,
                 ))
             })
         } else if is_bot_target {
@@ -8862,6 +9029,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
                 t0,
                 false,
                 false,
+                None,
                 &mut out,
             );
             assert_eq!(
@@ -8903,6 +9071,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             t0 + 100,
             false,
             false,
+            None,
             &mut out,
         );
         assert_eq!(
