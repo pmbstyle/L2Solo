@@ -172,17 +172,30 @@ pub fn strip_comments_and_strings(src: &str) -> String {
         if ch == b'\'' || is_byte_char {
             let start = if is_byte_char { i + 1 } else { i };
             if start + 2 < n && bytes[start + 1] == b'\\' {
-                let mut j = start + 2;
-                while j < n && bytes[j] != b'\'' && bytes[j] != b'\n' && j - start < 12 {
-                    j += 1;
+                if bytes[start + 2] != b'\n' {
+                    let esc_len = src[start + 2..]
+                        .chars()
+                        .next()
+                        .map_or(1, char::len_utf8);
+                    let mut j = start + 2 + esc_len;
+                    while j < n && bytes[j] != b'\'' && bytes[j] != b'\n' && j - start < 24 {
+                        j += 1;
+                    }
+                    if j < n && bytes[j] == b'\'' {
+                        i = j + 1;
+                        continue;
+                    }
                 }
-                if j < n && bytes[j] == b'\'' {
-                    i = j + 1;
-                    continue;
+            } else if start + 1 < n {
+                if let Some(inner) = src[start + 1..].chars().next() {
+                    if inner != '\'' && inner != '\n' {
+                        let close = start + 1 + inner.len_utf8();
+                        if close < n && bytes[close] == b'\'' {
+                            i = close + 1;
+                            continue;
+                        }
+                    }
                 }
-            } else if start + 2 < n && bytes[start + 2] == b'\'' {
-                i = start + 3;
-                continue;
             }
         }
 
@@ -284,6 +297,14 @@ fn find_cfg_expr_end(bytes: &[u8], expr_start: usize) -> usize {
     j
 }
 
+fn cfg_expr_end(bytes: &[u8], expr_start: usize, after_paren: usize) -> usize {
+    if after_paren > expr_start && bytes.get(after_paren - 1) == Some(&b')') {
+        after_paren - 1
+    } else {
+        after_paren
+    }
+}
+
 pub fn has_inner_cfg_test(raw_src: &str) -> bool {
     let cleaned = strip_comments_and_strings(raw_src);
     let bytes = cleaned.as_bytes();
@@ -302,7 +323,7 @@ pub fn has_inner_cfg_test(raw_src: &str) -> bool {
             b'#' if depth_brace == 0 => {
                 if let Some(expr_start) = match_cfg_open(&cleaned, i, true) {
                     let after_paren = find_cfg_expr_end(bytes, expr_start);
-                    let expr_end = after_paren.saturating_sub(1);
+                    let expr_end = cfg_expr_end(bytes, expr_start, after_paren);
                     if cfg_expr_includes_test(&cleaned[expr_start..expr_end]) {
                         return true;
                     }
@@ -490,7 +511,7 @@ pub fn strip_cfg_test(cleaned_src: &str) -> String {
             continue;
         };
         let after_paren = find_cfg_expr_end(bytes, expr_start);
-        let expr_end = after_paren.saturating_sub(1);
+        let expr_end = cfg_expr_end(bytes, expr_start, after_paren);
         if !cfg_expr_includes_test(&cleaned_src[expr_start..expr_end]) {
             out.push_str(&cleaned_src[cursor..after_paren]);
             cursor = after_paren;
@@ -508,8 +529,7 @@ pub fn strip_cfg_test(cleaned_src: &str) -> String {
         out.push_str(&cleaned_src[cursor..i]);
         j = skip_following_attrs(bytes, j);
 
-        let tail_end = (j + 200).min(n);
-        if let Some((_name, len)) = parse_external_mod_decl(&cleaned_src[j..tail_end]) {
+        if let Some((_name, len)) = parse_external_mod_decl(&cleaned_src[j..]) {
             cursor = j + len;
             i = cursor;
             continue;
@@ -676,7 +696,7 @@ fn find_cfg_test_mod_decls(raw_src: &str) -> Vec<CfgTestModDecl> {
             continue;
         };
         let after_paren = find_cfg_expr_end(bytes, expr_start);
-        let expr_end = after_paren.saturating_sub(1);
+        let expr_end = cfg_expr_end(bytes, expr_start, after_paren);
         if !cfg_expr_includes_test(&cleaned[expr_start..expr_end]) {
             i = after_paren;
             continue;
@@ -689,8 +709,7 @@ fn find_cfg_test_mod_decls(raw_src: &str) -> Vec<CfgTestModDecl> {
             j += 1;
         }
         let attrs_end = skip_following_attrs(bytes, j);
-        let tail_end = (attrs_end + 200).min(n);
-        if let Some((name, _len)) = parse_external_mod_decl(&cleaned[attrs_end..tail_end]) {
+        if let Some((name, _len)) = parse_external_mod_decl(&cleaned[attrs_end..]) {
             let path_override = extract_path_attr(&raw_src[i..attrs_end]);
             decls.push(CfgTestModDecl {
                 name,
@@ -1485,4 +1504,102 @@ pub fn cli(repo_root: &Path, args: &[String]) -> u8 {
         c.total, c.runtime_wired, c.core_only, c.data_only
     );
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn strip_comments_and_strings_handles_escaped_quotes_and_utf8_chars() {
+        let src = concat!(
+            "fn demo<'a>(x: &'a str, y: &'a str) {\n",
+            "    let arr = ['\\\'', '\"'];\n",
+            "    let bq = b'\\\'';\n",
+            "    let bs = '\\\\';\n",
+            "    let uni = ['\\u{10FFFF}', '\\u{10_FFFF}'];\n",
+            "    let chars = ['в', 'À', '’', '“', '😀'];\n",
+            "    let hidden = \"secret_call();\";\n",
+            "    let _ = (x, y, arr, bq, bs, uni, chars, hidden);\n",
+            "    real_call();\n",
+            "}\n",
+        );
+        let cleaned = strip_comments_and_strings(src);
+        assert!(has_call_site(&cleaned, "real_call"), "escaped quote must not swallow later code: {cleaned}");
+        assert!(!has_call_site(&cleaned, "secret_call"), "string literal must still be stripped: {cleaned}");
+        assert!(cleaned.contains("let _ = (x, y,"), "lifetimes must not be stripped across args: {cleaned}");
+        assert!(!cleaned.contains('в') && !cleaned.contains('À') && !cleaned.contains('’') && !cleaned.contains('“') && !cleaned.contains('😀'), "UTF-8 char literals must be stripped: {cleaned}");
+        assert!(!cleaned.contains('\\'), "escaped single quote backslash must be stripped: {cleaned}");
+        assert!(cleaned.contains("let arr = [    ,    ];"), "arr literals must be blanked cleanly: {cleaned}");
+        assert!(!cleaned.contains('"'), "quote char literal and string must be stripped: {cleaned}");
+        assert!(!cleaned.contains("10FFFF") && !cleaned.contains("10_FFFF"), "unicode escapes must be stripped: {cleaned}");
+    }
+
+    #[test]
+    fn cfg_test_parsers_handle_utf8_straddling_byte_200() {
+        // Place multi-byte UTF-8 character literal AND non-ASCII ident straddling byte offset +200 after #[cfg(test)].
+        let prefix = " fn t() { let ";
+        let eq_quote = " = '";
+        let pad_char = "a".repeat(199usize - prefix.len() - eq_quote.len());
+        let src_char = format!("#[cfg(test)]{prefix}{pad_char}{eq_quote}в'; hidden_test_call(); }} fn live() {{ real_call(); }}");
+        let after_attr = "#[cfg(test)]".len();
+        assert!(!src_char.is_char_boundary(after_attr + 200), "test setup must straddle byte +200");
+        let stripped_char = strip_cfg_test(&src_char);
+        assert!(has_call_site(&stripped_char, "real_call"));
+        assert!(!has_call_site(&stripped_char, "hidden_test_call"));
+        assert!(find_cfg_test_mod_decls(&src_char).is_empty());
+
+        let pad_ident = "a".repeat(199usize - prefix.len());
+        let src_ident = format!("#[cfg(test)]{prefix}{pad_ident}в = 1; hidden_test_call(); }} fn live() {{ real_call(); }}");
+        assert!(!src_ident.is_char_boundary(after_attr + 200), "ident test setup must straddle byte +200");
+        let stripped_ident = strip_cfg_test(&src_ident);
+        assert!(has_call_site(&stripped_ident, "real_call"));
+        assert!(!has_call_site(&stripped_ident, "hidden_test_call"));
+        assert!(find_cfg_test_mod_decls(&src_ident).is_empty());
+
+        // Also ensure valid UTF-8 char literal files don't panic through extract_executable_code.
+        let src_real_shape = format!(
+            "#[cfg(test)]{prefix}{pad_char}{eq_quote}в'; hidden_test_call(); }}\nfn live() {{ real_call(); }}\n"
+        );
+        let exec = extract_executable_code(&src_real_shape);
+        assert!(has_call_site(&exec, "real_call"));
+        assert!(!has_call_site(&exec, "hidden_test_call"));
+    }
+
+    #[test]
+    fn cfg_test_parsers_handle_long_pub_in_external_mod_decl() {
+        let long_path = (0..30).map(|i| format!("seg_{i}")).collect::<Vec<_>>().join("::");
+        let src = format!("#[cfg(test)] pub(in crate::{long_path}) mod ext_tests; fn live() {{ real_call(); }}");
+        let decls = find_cfg_test_mod_decls(&src);
+        assert_eq!(decls.len(), 1);
+        assert_eq!(decls[0].name, "ext_tests");
+        let stripped = strip_cfg_test(&src);
+        assert!(has_call_site(&stripped, "real_call"));
+        assert!(!stripped.contains("ext_tests"));
+    }
+
+    #[test]
+    fn cfg_test_parsers_do_not_panic_on_truncated_cfg_attrs() {
+        for sample in [
+            "#[cfg(",
+            "#![cfg(",
+            "#[cfg()",
+            "#![cfg()",
+            "#[cfg(test",
+            "#![cfg(test",
+            "#[cfg(в",
+            "#![cfg(в",
+            "#[cfg(all(test)",
+            "#![cfg(all(test)",
+        ] {
+            let _ = has_inner_cfg_test(sample);
+            let _ = strip_cfg_test(sample);
+            let _ = find_cfg_test_mod_decls(sample);
+            let _ = extract_executable_code(sample);
+        }
+        assert!(has_inner_cfg_test("#![cfg(test"));
+        assert!(!has_inner_cfg_test("#![cfg(в"));
+        assert!(!has_inner_cfg_test("#![cfg("));
+        assert!(has_inner_cfg_test("#![cfg(test)]"));
+    }
 }
