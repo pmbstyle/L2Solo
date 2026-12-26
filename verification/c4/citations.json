@@ -7370,7 +7370,7 @@
       ]
     },
     "oracle-vectors/c4-table-schema.json": {
-      "sha256": "5adb7e039ac854d8e230fd1fef31ad668279c72647e478ed525a0c33e94ac80c",
+      "sha256": "7947de95a1a8e06ea2da7488a8a116198b2aa2b67e3317d593e4b6f130ba5283",
       "rules": [
         "data.c4_table_schema"
       ],
@@ -7490,7 +7490,7 @@
       ]
     },
     "oracle-vectors/content-audit.json": {
-      "sha256": "2891b4e6cece9a2be58af4af0babb52ba788bd769d0745eb181c4cb943d949d1",
+      "sha256": "44659ef0a3718e290143d7bc11fd11ae7db18a8505dbd5c10353885baa5adbfe",
       "rules": [
         "content.cross_reference_integrity",
         "content.hash_manifest",
@@ -7543,7 +7543,7 @@
       ]
     },
     "oracle-vectors/d2-reconciliation.json": {
-      "sha256": "bdec05da9fc59cdca8e201ef03128ea70e81907ae93ce6600f2948f15c190431",
+      "sha256": "03377b0974edc061a55cecc831fefeb9a2ab2d6c8e431f962ce769edc514a38e",
       "rules": [
         "shop.price_resolution"
       ],
@@ -8008,7 +8008,7 @@
       ]
     },
     "oracle-vectors/item-data-invariants.json": {
-      "sha256": "f9013331f799fc053c1e485c8ca325a783060355c44f62ba621ade1945221d5a",
+      "sha256": "8534d54ac33b0475ae534e76de7318079030f8382fe66db96eb3e7ea530027fa",
       "rules": [
         "item.data_reference_integrity",
         "craft.recipe_data"
@@ -8032,7 +8032,7 @@
       ]
     },
     "oracle-vectors/item-rules.json": {
-      "sha256": "521582b2262c7b02b0bddf55db1c46e1231aae139745ebd7512da35380882abe",
+      "sha256": "a488dd5d6d3fb3400a5761a968e9f4325d67a6104392dc618e2509b8f96c2a17",
       "rules": [
         "item.stackable_semantics",
         "item.data_bounds",
@@ -8205,7 +8205,7 @@
       ]
     },
     "oracle-vectors/npc-content-audit.json": {
-      "sha256": "36416f957aa99f3e9bc475d9d314742ee1b8601687bdd7e31cc99e84b3aabb57",
+      "sha256": "6f3613e78f5c661cc71d76496d8904ee2a93a43f569ec34cec5ed459f6e7daaa",
       "rules": [
         "npc.template_precedence",
         "npc.raid_entity_balance",
@@ -8554,7 +8554,7 @@
       ]
     },
     "oracle-vectors/quest-content.json": {
-      "sha256": "cf00d553c4c65924257ef2a90c6fe9e669f734d09c62999c54b7a9ef388fb395",
+      "sha256": "79773d1ea5dabb24ec1b6548d1848d228c510ff73590b77ee37b0601799fb3be",
       "rules": [
         "quest.authored_reward_data",
         "quest.forest_watch_chain",

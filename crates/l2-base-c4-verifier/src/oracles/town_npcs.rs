@@ -1704,52 +1704,64 @@ fn audit_static_town_and_quest_vectors(
         &items_res,
     ) {
         (Ok(vec), Ok(item_ids)) => {
-            let parsed_ids = (|| -> Result<Vec<i32>, String> {
-                let arr = vec
+            let check_res = (|| -> Result<String, String> {
+                let rsr = vec
                     .get("expected")
                     .and_then(|e| e.get("recipeSourceRefs"))
-                    .and_then(|r| r.get("missingIds"))
+                    .ok_or_else(|| "missing expected.recipeSourceRefs object".to_string())?;
+                let exp_total = u64_to_usize(
+                    rsr.get("total")
+                        .and_then(Value::as_u64)
+                        .ok_or_else(|| "missing expected.recipeSourceRefs.total".to_string())?,
+                )?;
+                let exp_resolved = u64_to_usize(
+                    rsr.get("resolved")
+                        .and_then(Value::as_u64)
+                        .ok_or_else(|| "missing expected.recipeSourceRefs.resolved".to_string())?,
+                )?;
+                let exp_missing = u64_to_usize(
+                    rsr.get("missing")
+                        .and_then(Value::as_u64)
+                        .ok_or_else(|| "missing expected.recipeSourceRefs.missing".to_string())?,
+                )?;
+                let vec_missing_arr = rsr
+                    .get("missingIds")
                     .and_then(Value::as_array)
                     .ok_or_else(|| "missing expected.recipeSourceRefs.missingIds array".to_string())?;
-                if arr.is_empty() {
-                    return Err("expected.recipeSourceRefs.missingIds must be non-empty".to_string());
-                }
-                let mut out = Vec::with_capacity(arr.len());
-                for v in arr {
+                let mut vec_missing_ids = Vec::with_capacity(vec_missing_arr.len());
+                for v in vec_missing_arr {
                     let raw = v
                         .as_i64()
                         .ok_or_else(|| format!("non-integer recipeSourceRefs missingId: {v}"))?;
-                    let id = i32::try_from(raw)
-                        .map_err(|_| format!("recipeSourceRefs missingId out of i32: {raw}"))?;
-                    out.push(id);
+                    vec_missing_ids.push(
+                        i32::try_from(raw)
+                            .map_err(|_| format!("recipeSourceRefs missingId out of i32: {raw}"))?,
+                    );
                 }
-                Ok(out)
+                if exp_total == 0 {
+                    return Err("expected.recipeSourceRefs.total must be > 0".to_string());
+                }
+                let (_quests, actual_total, actual_missing) =
+                    audit_recipe_source_refs(&config.data_dir, item_ids)?;
+                let actual_resolved = actual_total.saturating_sub(actual_missing.len());
+                if actual_total != exp_total
+                    || actual_resolved != exp_resolved
+                    || actual_missing.len() != exp_missing
+                    || !actual_missing.is_empty()
+                    || !vec_missing_ids.is_empty()
+                {
+                    return Err(format!(
+                        "actual=({actual_resolved}/{actual_total}, missing={}) expected=({exp_resolved}/{exp_total}, missing={exp_missing}) sample={:?}",
+                        actual_missing.len(),
+                        &actual_missing[..actual_missing.len().min(10)]
+                    ));
+                }
+                Ok(format!(
+                    "resolved={actual_resolved}/{actual_total} data_items={}",
+                    item_ids.len()
+                ))
             })();
-            match parsed_ids {
-                Err(e) => Err(format!("Invalid content-audit.json recipeSourceRefs schema: {e}")),
-                Ok(missing_ids) => {
-                    let still_missing: Vec<i32> = missing_ids
-                        .iter()
-                        .copied()
-                        .filter(|id| !item_ids.contains(id))
-                        .collect();
-                    if still_missing.is_empty() {
-                        Ok(format!(
-                            "resolved={}/{} data_items={}",
-                            missing_ids.len(),
-                            missing_ids.len(),
-                            item_ids.len()
-                        ))
-                    } else {
-                        Err(format!(
-                            "missing_count={}/{} sample={:?}",
-                            still_missing.len(),
-                            missing_ids.len(),
-                            &still_missing[..still_missing.len().min(10)]
-                        ))
-                    }
-                }
-            }
+            check_res
         }
         (Err(e), _) => Err(format!("Failed running cross-reference integrity audit: {e}")),
         (_, Err(e)) => Err(format!(

@@ -76,6 +76,7 @@
     "data/Items/Others/c4_quest_600_items.json": "b15d31f55ba26a066c184ae874b4196259cfe2f9d2f6233b05b7766551b31536",
     "data/Items/Others/c4_raid_bosses.json": "40045c2a4ebfc9a1f1113519a0c2fadf46bfcbda81091d1f1259b8561bd340b5",
     "data/Items/Others/c4_recipe_items.json": "e7a11299f8d7901ed9ea8d215a5a259203428352cf121581684989c79f79469d",
+    "data/Items/Others/c4_recipe_quest_items.json": "9363ddc915a6f4580047fd8a7c542dd6f748755de0e9a7949e68bd3b46e77054",
     "data/Items/Others/c4_recipe_scrolls.json": "abdee7ffe91c63f6371b98ef956a3b2c03932e99400e11cd614246275a2f430e",
     "data/Items/Others/c4_remaining_high_level_monsters.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
     "data/Items/Others/c4_s_grade.json": "51b6ea48e6735b61617d640653ade077c3a679b91e840f769a1245d0b00d1d0b",
@@ -265,9 +266,9 @@
       6632
     ],
     "localSnapshot": {
-      "fullCatalogIds": 6333,
-      "missingIds": 1516,
-      "missingPublicIds": 1505,
+      "fullCatalogIds": 6391,
+      "missingIds": 1458,
+      "missingPublicIds": 1447,
       "missingFourBuildOnlyIds": 11,
       "localIdsNotInFull": 0
     },
@@ -317,12 +318,12 @@
       ],
       "unexpectedSubdirectories": [],
       "missingSubdirectories": [],
-      "files": 81,
+      "files": 82,
       "nonArrayFiles": [],
-      "arrayRows": 6330,
+      "arrayRows": 6388,
       "rowsWithoutValidSelfId": 0,
-      "uniqueSelfIds": 6330,
-      "fullCatalogSelfIds": 6333,
+      "uniqueSelfIds": 6388,
+      "fullCatalogSelfIds": 6391,
       "grandBossItemIds": [
         6660,
         6661,
@@ -332,7 +333,7 @@
       "duplicates": []
     },
     "itemStackableFlags": {
-      "explicitTrue": 3959,
+      "explicitTrue": 4017,
       "explicitFalse": 683,
       "missingInDataItems": 1688,
       "missingByKind": {
