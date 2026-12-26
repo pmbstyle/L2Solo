@@ -1744,13 +1744,13 @@
         },
         "localExplicit": {
           "true": 4018,
-          "false": 695,
+          "false": 696,
           "missingInDataItems": 1688,
           "grandBossMissing": 3,
           "fullMissing": 1691
         },
         "deviations": {
-          "agree": 4491,
+          "agree": 4492,
           "falseToCanonicalTrue": 200,
           "trueToCanonicalFalse": 22,
           "missingDefaultFalse": 1691,
@@ -2010,7 +2010,7 @@
         "scope": "local item price/weight/display-name vs canonical full C4 snapshot"
       },
       "expected": {
-        "comparedUniqueLocalIds": 6401,
+        "comparedUniqueLocalIds": 6402,
         "priceDeviations": {
           "count": 11,
           "ids": [
