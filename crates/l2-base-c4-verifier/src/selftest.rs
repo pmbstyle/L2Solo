@@ -1211,6 +1211,7 @@ exit 127\n",
             ("c4-combat-skills", OracleModuleName::C4CombatSkills),
             ("c4_party_pets_ai", OracleModuleName::C4PartyPetsAi),
             ("c4-endgame-systems", OracleModuleName::C4EndgameSystems),
+            ("exhaustive-sweeps", OracleModuleName::ExhaustiveSweeps),
         ] {
             let parsed = parse_args(["--module", raw, "--json"], cwd)?;
             if parsed.module != Some(expected) || parsed.mode != "module" || !parsed.json {
@@ -1230,6 +1231,7 @@ exit 127\n",
             ("c4_combat_skills", OracleModuleName::C4CombatSkills),
             ("c4_party_pets_ai", OracleModuleName::C4PartyPetsAi),
             ("c4_endgame_systems", OracleModuleName::C4EndgameSystems),
+            ("exhaustive_sweeps", OracleModuleName::ExhaustiveSweeps),
         ] {
             let res = parse_args(["--module", raw, "--check", "probe"], cwd);
             if module_name.supports_check_filter() {

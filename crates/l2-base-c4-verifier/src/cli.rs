@@ -59,6 +59,7 @@ pub enum OracleModuleName {
     C4CombatSkills,
     C4PartyPetsAi,
     C4EndgameSystems,
+    ExhaustiveSweeps,
 }
 
 impl OracleModuleName {
@@ -72,8 +73,9 @@ impl OracleModuleName {
             "c4_combat_skills" => Ok(Self::C4CombatSkills),
             "c4_party_pets_ai" => Ok(Self::C4PartyPetsAi),
             "c4_endgame_systems" => Ok(Self::C4EndgameSystems),
+            "exhaustive_sweeps" => Ok(Self::ExhaustiveSweeps),
             other => Err(format!(
-                "Invalid --module '{other}' (expected one of: lobby_relog, town_npcs, combat_ai_pets, clans_economy_endgame, c4_services_world, c4_combat_skills, c4_party_pets_ai, c4_endgame_systems)"
+                "Invalid --module '{other}' (expected one of: lobby_relog, town_npcs, combat_ai_pets, clans_economy_endgame, c4_services_world, c4_combat_skills, c4_party_pets_ai, c4_endgame_systems, exhaustive_sweeps)"
             )),
         }
     }
@@ -88,6 +90,7 @@ impl OracleModuleName {
             Self::C4CombatSkills => "c4_combat_skills",
             Self::C4PartyPetsAi => "c4_party_pets_ai",
             Self::C4EndgameSystems => "c4_endgame_systems",
+            Self::ExhaustiveSweeps => "exhaustive_sweeps",
         }
     }
 
@@ -102,6 +105,7 @@ impl OracleModuleName {
                 | Self::C4ServicesWorld
                 | Self::C4PartyPetsAi
                 | Self::C4EndgameSystems
+                | Self::ExhaustiveSweeps
         )
     }
 }
