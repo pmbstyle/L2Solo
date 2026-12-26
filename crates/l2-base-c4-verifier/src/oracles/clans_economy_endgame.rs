@@ -3341,6 +3341,7 @@ fn run_raid_boss_balance_raw_default_control(
     raw_hps: (i64, i64, i64),
     timeout: Duration,
 ) -> Result<String, String> {
+    let _raw_slot = config.acquire_server_slot();
     let raw_opts = HarnessOptions {
         data_dir: Some(config.data_dir.clone()),
         ini_content: Some(oracle_base_ini_content().to_string()),
@@ -9476,6 +9477,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         ctx.server_log_tail = Some(harness.log_tail());
     }
     harness.shutdown();
+    drop(_slot);
 
     let run_raid_bal = config.check_filter.is_none()
         || config.matches_check("clans_economy_endgame::raid_entity_balance_audit");
@@ -10084,14 +10086,38 @@ fn run_grand_boss_lair_and_combat_probe(
             let seq_larva_tp = admin_teleport_and_appear(&mut gb, LARVA_POS.0, LARVA_POS.1, LARVA_POS.2, timeout)?;
             gb.pump(Duration::from_millis(350));
             let larva_map = collect_live_npc_map(&gb, seq_larva_tp);
-            let (larva_oid, (_, _, lx, ly, lz)) = larva_map
+            let (larva_oid, (_, larva_atk, lx, ly, lz)) = larva_map
                 .iter()
                 .find(|&(_, &(tid, _, _, _, _))| tid == 12_002)
                 .map(|(&oid, &v)| (oid, v))
                 .ok_or_else(|| "Queen Ant Larva (12002) not spawned live at larva chamber".to_string())?;
+            if !larva_atk {
+                return Err("Queen Ant Larva (12002) NpcInfo not attackable".to_string());
+            }
+            admin_teleport_and_appear(&mut gb, lx + 35, ly, lz, timeout)?;
             let seq_larva_atk = gb.next_seq();
             select_target(&mut gb, larva_oid, lx, ly, lz, Duration::from_secs(5))?;
-            gb.attack(larva_oid, lx, ly, lz, false)?;
+            let mut gb_hit_larva = false;
+            let mut last_send = Instant::now() - Duration::from_secs(2);
+            let larva_deadline = Instant::now() + Duration::from_secs(4);
+            while Instant::now() < larva_deadline {
+                if last_send.elapsed() >= Duration::from_millis(900) {
+                    gb.attack(larva_oid, lx, ly, lz, false)?;
+                    last_send = Instant::now();
+                }
+                let _ = gb.poll_packet(Duration::from_millis(120));
+                if gb.packets_from(seq_larva_atk).any(|p| {
+                    p.opcode == Some(0x05)
+                        && decode_attack_summary(&p.body)
+                            .is_some_and(|(src, dst, _)| src == gb_id && dst == larva_oid)
+                }) {
+                    gb_hit_larva = true;
+                    break;
+                }
+            }
+            if !gb_hit_larva {
+                return Err(format!("gb1 never landed Attack(0x05) on Queen Ant Larva (12002, oid={larva_oid})"));
+            }
             gb.pump(Duration::from_millis(1000));
             let larva_retal = gb.packets_from(seq_larva_atk).any(|p| {
                 (p.opcode == Some(0x05)
@@ -10255,6 +10281,9 @@ struct LiveSsqCycleEvidence {
     loser_ziggurat_denied: bool,
     loser_mammon_denied: bool,
     mammon_count_validation: usize,
+    winner_mammon_dialog_ok: bool,
+    winner_mammon_aa_debit: i64,
+    winner_mammon_crystal_a: i64,
 }
 
 impl LiveSsqCycleEvidence {
@@ -10341,20 +10370,33 @@ impl LiveSsqCycleEvidence {
                 self.contrib_stone, self.contrib_amt, self.fest_offerings, self.aa_stone_delta, self.aa_fest_delta
             ));
         }
-        if !self.loser_ziggurat_denied || !self.loser_mammon_denied || self.mammon_count_validation != 1 {
+        if !self.loser_ziggurat_denied
+            || !self.loser_mammon_denied
+            || self.mammon_count_validation != 1
+            || !self.winner_mammon_dialog_ok
+            || self.winner_mammon_aa_debit != 15_000
+            || self.winner_mammon_crystal_a < 1
+        {
             return Err(format!(
-                "validation controls failed: zig={} mammon_deny={} mammon_cnt={}",
-                self.loser_ziggurat_denied, self.loser_mammon_denied, self.mammon_count_validation
+                "validation controls failed: zig={} mammon_deny={} mammon_cnt={} win_dlg={} win_aa_debit={} win_crystal_a={}",
+                self.loser_ziggurat_denied,
+                self.loser_mammon_denied,
+                self.mammon_count_validation,
+                self.winner_mammon_dialog_ok,
+                self.winner_mammon_aa_debit,
+                self.winner_mammon_crystal_a
             ));
         }
         Ok(format!(
-            "periods={:?} switch_deny=ok pre_claim_deny=ok mammon_compete=0 contrib=({},+{}) off={} aa_deltas=(+{},{}) loser_deny=(zig,mammon) mammon_val=1",
+            "periods={:?} switch_deny=ok pre_claim_deny=ok mammon_compete=0 contrib=({},+{}) off={} aa_deltas=(+{},{}) loser_deny=(zig,mammon) mammon_val=1 mammon_buy=(-{}aa,+{}crysA)",
             self.periods_seen,
             self.contrib_stone,
             self.contrib_amt,
             self.fest_offerings,
             self.aa_stone_delta,
-            self.aa_fest_delta
+            self.aa_fest_delta,
+            self.winner_mammon_aa_debit,
+            self.winner_mammon_crystal_a
         ))
     }
 }
@@ -10869,13 +10911,32 @@ fn run_live_ssq_cycle_and_status_probe(
             && s2_mb_html.contains("Only the winning cabal")
             && query_item_amount_ro(&db_path, S2_CHAR, CRYSTAL_A)? == 0;
 
-        // Positive control: exactly 1 dynamic Merchant of Mammon (8113) during Validation.
+        // Positive control: exactly 1 dynamic Merchant of Mammon (8113) during Validation,
+        // and winning cabal (s1) purchases Crystal A (1461) for exactly 15,000 Ancient Adena.
         let seq_mv = admin_teleport_and_appear(&mut s1, MAMMON_MERCHANT_SPOT.0, MAMMON_MERCHANT_SPOT.1, MAMMON_MERCHANT_SPOT.2, timeout)?;
         s1.pump(Duration::from_millis(300));
         let mammon_count_validation = collect_live_npc_map(&s1, seq_mv)
             .values()
             .filter(|&&(tid, _, x, y, _)| tid == MAMMON_MERCHANT_ID && dist_2d(x, y, MAMMON_MERCHANT_SPOT.0, MAMMON_MERCHANT_SPOT.1) <= 600.0)
             .count();
+        let (_, s1_mammon_html) = talk_to_npc_at(&mut s1, MAMMON_MERCHANT_ID, MAMMON_MERCHANT_SPOT, timeout)?;
+        if aa_after_fest < 15_000 {
+            return Err(format!("s1 AA before mammon-buy below 15000: aa={aa_after_fest}"));
+        }
+        let seq_wmb = s1.next_seq();
+        s1.bypass("seven-signs mammon-buy 9 1")?;
+        let s1_mb_html = s1
+            .wait_packet(seq_wmb, timeout, |p| p.opcode == Some(0x0f))
+            .ok()
+            .and_then(|p| decode_npc_html_message(&p.body).ok())
+            .map(|h| h.html)
+            .unwrap_or_default();
+        s1.pump(Duration::from_millis(250));
+        let aa_after_buy = query_item_amount_ro(&db_path, S1_CHAR, ANCIENT_ADENA)?;
+        let winner_mammon_aa_debit = aa_after_fest - aa_after_buy;
+        let winner_mammon_crystal_a = query_item_amount_ro(&db_path, S1_CHAR, CRYSTAL_A)?;
+        let winner_mammon_dialog_ok = s1_mammon_html.contains("Merchant of Mammon")
+            && !s1_mb_html.contains("Only the winning cabal");
 
         s1.logout_graceful(Duration::from_secs(2));
         s2.logout_graceful(Duration::from_secs(2));
@@ -10907,6 +10968,9 @@ fn run_live_ssq_cycle_and_status_probe(
             loser_ziggurat_denied,
             loser_mammon_denied,
             mammon_count_validation,
+            winner_mammon_dialog_ok,
+            winner_mammon_aa_debit,
+            winner_mammon_crystal_a,
         })
     })();
 
@@ -10930,6 +10994,7 @@ fn verify_helvetia_positive_castle_tax_live(
 ) -> Result<String, String> {
     use crate::oracles::parity_helpers::{admin_set_level, open_admin_panel, spawn_parity_harness};
 
+    let _tax_slot = config.acquire_server_slot();
     let (mut harness, game_port) = spawn_parity_harness(config, "l2-oracle-econ-tax-", false)?;
     let db_path = harness.db_path().to_path_buf();
 
