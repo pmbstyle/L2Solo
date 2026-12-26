@@ -24,6 +24,7 @@ l2-geodata-core = { path = "../l2-geodata-core" }
 l2-hot-combat-core = { path = "../l2-hot-combat-core" }
 l2-hot-world-core = { path = "../l2-hot-world-core" }
 l2-world-data = { path = "../l2-world-data" }
+l2-server = { path = "../l2-server", default-features = false }
 l2-siege-core = { path = "../l2-siege-core" }
 l2-clan-core = { path = "../l2-clan-core" }
 l2-skills-core = { path = "../l2-skills-core" }

@@ -47,17 +47,24 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "content.hash_manifest" => Some(content_hash_manifest),
         "npc.raid_entity_balance" => Some(npc_raid_entity_balance),
         "npc.strong_type_max_hp_mul" => Some(npc_strong_type_max_hp_mul),
-        "npc.skill_binding_integrity" => Some(npc_skill_binding_integrity),
-        "npc.spawn_catalogue_integrity" => Some(npc_spawn_catalogue_integrity),
-        "npc.template_precedence" => Some(npc_template_precedence),
-        "npc.quest_content_bindings" => Some(npc_quest_content_bindings),
-        "npc.dynamic_service_npcs" => Some(npc_dynamic_service_npcs),
-        "npc.ai_type_assignment" => Some(npc_ai_type_assignment),
+        "npc.skill_binding_integrity" => Some(super::d7_content::npc_skill_binding_integrity),
+        "npc.spawn_catalogue_integrity" => Some(super::d7_content::npc_spawn_catalogue_integrity),
+        "npc.template_precedence" => Some(super::d7_content::npc_template_precedence),
+        "npc.quest_content_bindings" => Some(super::d7_content::npc_quest_content_bindings),
+        "npc.dynamic_service_npcs" => Some(super::d7_content::npc_dynamic_service_npcs),
+        "npc.ai_type_assignment" => Some(super::d7_content::npc_ai_type_assignment),
+        "npc.skill_catalogue_composition" => Some(super::d7_content::npc_skill_catalogue_composition),
+        "npc.quest_npc_availability" => Some(super::d7_content::npc_quest_npc_availability),
+        "content.cross_reference_integrity" => Some(super::d7_content::content_cross_reference_integrity),
+        "content.audit_coverage" => Some(super::d7_content::content_audit_coverage),
+        "quest.registry_activation" => Some(super::d7_content::quest_registry_activation),
+        "quest.family_runtime_adapters" => Some(super::d7_content::quest_family_runtime_adapters),
+        "quest.authored_reward_data" => Some(super::d7_content::quest_authored_reward_data),
         _ => None,
     }
 }
 
-fn parts(vector: &Value) -> Option<(&Value, &Value)> {
+pub(crate) fn parts(vector: &Value) -> Option<(&Value, &Value)> {
     let inputs = vector.get("inputs").filter(|v| v.is_object())?;
     let expected = vector.get("expected").filter(|v| v.is_object())?;
     Some((inputs, expected))
@@ -395,11 +402,6 @@ fn quest_declarative_drop_rules(vector: &Value) -> Outcome {
         let held = i(inputs, "held").unwrap_or(0);
         let cap = i(inputs, "cap").unwrap_or(10);
         let amount = i(inputs, "amount");
-        if held >= cap {
-            return Outcome::Unsupported(
-                "cap-full short-circuit returns None before the RNG roll, so expected.hit=true is not observable from on_kill".into(),
-            );
-        }
         let rng_val = match f(inputs, "rng") {
             Some(v) => v,
             None => return Outcome::Unsupported("missing rng".into()),
@@ -407,8 +409,15 @@ fn quest_declarative_drop_rules(vector: &Value) -> Outcome {
         let def = drop_def(drop_stage(simple_drop(chance, cap, amount)));
         let ctx = drop_ctx(held);
         let mut seq = SeqRng::new(vec![rng_val]);
-        let mut cb = || seq.next();
+        let mut rng_called = false;
+        let mut cb = || {
+            rng_called = true;
+            seq.next()
+        };
         let outcome = on_kill(&def, &ctx, DROP_NPC, &mut cb);
+        if held >= cap && rng_called {
+            diffs.push("cap-full short-circuit must not invoke RNG".into());
+        }
         let (hit, granted) = match outcome {
             QuestOutcome::None => (false, 0_i64),
             QuestOutcome::ApplyStep { step, .. } => (true, gives_total(&step.gives, DROP_ITEM)),
@@ -1025,9 +1034,7 @@ fn quest_recipe_field_contract(vector: &Value) -> Outcome {
         }
         return finish(diffs);
     }
-    Outcome::Unsupported(
-        "recipe content-closure census includes contractIds (owned by l2-server quest_adapters.rs) and item catalog snapshot audit; no pure fn".into(),
-    )
+    super::d7_content::quest_recipe_content_closure(vector)
 }
 
 // ---------------------------------------------------------------------------
@@ -1073,8 +1080,27 @@ fn quest_third_profession_routes(vector: &Value) -> Outcome {
         return finish(diffs);
     }
     if inputs.get("parentClass").is_some() {
-        return Outcome::Unsupported(
-            "finish vectors use synthetic parent/target class ids and finalStage=10/count=10 not present in ROUTES/ASSIGNMENTS (real routes have 2 stages, count 6), so ready_to_finish cannot be exercised by these inputs".into(),
+        let (Some(target_class), Some(expected_target), Some(cond), Some(kills), Some(final_stage), Some(final_stage_count)) = (
+            i(inputs, "targetClass").map(|x| x as i32),
+            i(inputs, "expectedTarget").map(|x| x as i32),
+            i(inputs, "cond").map(|x| x as i32),
+            i(inputs, "kills").map(|x| x as i32),
+            i(inputs, "finalStage").map(|x| x as i32),
+            i(inputs, "finalStageCount").map(|x| x as i32),
+        ) else {
+            return Outcome::Unsupported("quest.third_profession_routes: incomplete finish inputs".into());
+        };
+        let ready = l2_quest_core::third_profession::ready_to_finish_for_stage(
+            expected_target,
+            target_class,
+            cond,
+            kills,
+            final_stage,
+            final_stage_count,
+        );
+        return finish_d7_json(
+            expected,
+            &serde_json::json!({ "ready": ready, "levelGate": THIRD_MIN_LEVEL }),
         );
     }
     Outcome::Unsupported("unrecognized quest.third_profession_routes shape".into())
@@ -2026,7 +2052,7 @@ fn quest_abort_cleanup(vector: &Value) -> Outcome {
     finish(diffs)
 }
 
-fn finish_d7_json(expected: &Value, actual: &Value) -> Outcome {
+pub(crate) fn finish_d7_json(expected: &Value, actual: &Value) -> Outcome {
     if expected.as_object().is_some_and(|m| m.is_empty()) {
         return Outcome::Unsupported("empty expected object".into());
     }
@@ -2309,9 +2335,7 @@ fn quest_spawn_ownership(vector: &Value) -> Outcome {
         return Outcome::Unsupported("quest.quest_spawn_ownership: missing inputs/expected".into());
     };
     if expected.get("visible").and_then(Value::as_bool).is_none() {
-        return Outcome::Unsupported(
-            "quest.quest_spawn_ownership: session-local/template metadata audit vector".into(),
-        );
+        return super::d7_content::quest_spawn_ownership_extra(vector);
     }
     let (Some(owner_actor), Some(actor), Some(owner_quest), Some(quest)) = (
         i(inputs, "ownerActor"),
@@ -2593,12 +2617,10 @@ fn npc_grand_boss_overlay(vector: &Value) -> Outcome {
         };
         return finish_d7_json(expected, &actual);
     }
-    Outcome::Unsupported(
-        "npc.grand_boss_overlay: multi-file cross-audit vector pending".into(),
-    )
+    super::d7_content::npc_grand_boss_overlay_extra(vector)
 }
 
-fn d7_repo_root() -> Option<std::path::PathBuf> {
+pub(crate) fn d7_repo_root() -> Option<std::path::PathBuf> {
     let manifest_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     if manifest_root.join("data").is_dir() {
         return std::fs::canonicalize(manifest_root).ok();
@@ -2614,7 +2636,7 @@ fn d7_repo_root() -> Option<std::path::PathBuf> {
     None
 }
 
-fn d7_resolve_repo_file(root: &std::path::Path, rel: &str) -> Option<std::path::PathBuf> {
+pub(crate) fn d7_resolve_repo_file(root: &std::path::Path, rel: &str) -> Option<std::path::PathBuf> {
     if rel.is_empty() || rel.contains('\0') || rel.contains('\\') {
         return None;
     }
@@ -2690,9 +2712,7 @@ fn npc_raid_entity_balance(vector: &Value) -> Outcome {
     };
     let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
     if matches!(vid, "affected-templates" | "negative-controls") {
-        return Outcome::Unsupported(format!(
-            "npc.raid_entity_balance: historical snapshot/mixed policy vector '{vid}'"
-        ));
+        return super::d7_content::npc_raid_entity_balance_extra(vector);
     }
     if let (Some(field), Some(raw), Some(scale)) = (
         s(inputs, "field"),
@@ -2739,9 +2759,12 @@ fn npc_strong_type_max_hp_mul(vector: &Value) -> Outcome {
         return Outcome::Unsupported("npc.strong_type_max_hp_mul: missing inputs/expected".into());
     };
     let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
+    if vid == "reward-runtime-cross-link" {
+        return super::d7_content::npc_strong_type_cross_link(vector);
+    }
     if vid != "strong-type-census" {
         return Outcome::Unsupported(format!(
-            "npc.strong_type_max_hp_mul: static cross-link audit '{vid}'"
+            "npc.strong_type_max_hp_mul: unrecognized vector '{vid}'"
         ));
     }
     let Some(root) = d7_repo_root() else {
@@ -2883,132 +2906,6 @@ fn npc_strong_type_max_hp_mul(vector: &Value) -> Outcome {
             "samples": Value::Object(samples),
         }),
     )
-}
-
-fn has_inputs_and_expected(vector: &Value) -> bool {
-    vector.get("inputs").is_some_and(Value::is_object)
-        && vector.get("expected").is_some_and(Value::is_object)
-}
-
-fn npc_skill_binding_integrity(vector: &Value) -> Outcome {
-    if !has_inputs_and_expected(vector) {
-        return Outcome::Unsupported("missing inputs/expected".to_string());
-    }
-    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
-    let detail = match vid {
-        "duplicate-handling" => "covers duplicateTriples filtering and damage deduplication across runtime loaders",
-        _ => "includes npcTemplateLessSkillIds/petOnlyNpcIds/filtering rules beyond pure-core scope",
-    };
-    Outcome::Unsupported(format!("npc.skill_binding_integrity: '{vid}' {detail}"))
-}
-
-fn npc_spawn_catalogue_integrity(vector: &Value) -> Outcome {
-    if !has_inputs_and_expected(vector) {
-        return Outcome::Unsupported("missing inputs/expected".to_string());
-    }
-    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
-    let detail = match vid {
-        "synthetic-and-quest-spawns" => "covers synthetic gatekeepers, late-town/ziggurat overlays, and quest-content spawn definitions from data_loader.rs",
-        _ => "includes spawn census totals and missingTemplates checks against data_loader.rs",
-    };
-    Outcome::Unsupported(format!("npc.spawn_catalogue_integrity: '{vid}' {detail}"))
-}
-
-fn npc_template_precedence(vector: &Value) -> Outcome {
-    if !has_inputs_and_expected(vector) {
-        return Outcome::Unsupported("missing inputs/expected".to_string());
-    }
-    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
-    let detail = match vid {
-        "service-npc-presence" => "covers missingFromNative and syntheticGatekeepersPresent overlay state from data_loader.rs",
-        _ => "requires duplicate-ID winner resolution and synthetic overlay totals from data_loader.rs",
-    };
-    Outcome::Unsupported(format!("npc.template_precedence: '{vid}' {detail}"))
-}
-
-fn npc_dynamic_service_npcs(vector: &Value) -> Outcome {
-    if !has_inputs_and_expected(vector) {
-        return Outcome::Unsupported("missing inputs/expected".to_string());
-    }
-    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
-    Outcome::Unsupported(format!(
-        "npc.dynamic_service_npcs: '{vid}' requires synthetic runtime overlay totals (zigguratSynthetic, nativeTotal) from data_loader.rs"
-    ))
-}
-
-fn npc_quest_content_bindings(vector: &Value) -> Outcome {
-    if !has_inputs_and_expected(vector) {
-        return Outcome::Unsupported("missing inputs/expected".to_string());
-    }
-    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
-    let detail = match vid {
-        "chest-7989-quest-spawn-only" => "covers quest-exclusive template/spawn exclusion rules in runtime loaders",
-        _ => "includes reward-item/recipe cross-links outside pure-core scope",
-    };
-    Outcome::Unsupported(format!("npc.quest_content_bindings: '{vid}' {detail}"))
-}
-
-fn npc_ai_type_assignment(vector: &Value) -> Outcome {
-    if !has_inputs_and_expected(vector) {
-        return Outcome::Unsupported("missing inputs/expected".to_string());
-    }
-    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
-    let detail = match vid {
-        "explicit-vs-derived" => "tracks canonicalDecision/doNotClaimBoth policy across runtime AI loaders",
-        _ => "includes template/runtime coverage fields (loadedRowsWithTemplateAi, coveredRows, nativeReadsAiJson) beyond static ai.json",
-    };
-    Outcome::Unsupported(format!("npc.ai_type_assignment: '{vid}' {detail}"))
-}
-
-#[cfg(test)]
-mod npc_census_adapter_tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn unexecuted_census_adapters_report_honest_unsupported() {
-        for (rule, vid, needle) in [
-            ("npc.ai_type_assignment", "ai-census", "nativeReadsAiJson"),
-            ("npc.ai_type_assignment", "explicit-vs-derived", "canonicalDecision"),
-            ("npc.skill_binding_integrity", "binding-census", "npcTemplateLessSkillIds"),
-            ("npc.skill_binding_integrity", "duplicate-handling", "duplicateTriples"),
-            ("npc.spawn_catalogue_integrity", "spawn-census", "spawn census"),
-            ("npc.spawn_catalogue_integrity", "synthetic-and-quest-spawns", "ziggurat"),
-            ("npc.template_precedence", "precedence-census", "winner resolution"),
-            ("npc.template_precedence", "service-npc-presence", "syntheticGatekeepersPresent"),
-            ("npc.quest_content_bindings", "quest-content-census", "reward-item"),
-            ("npc.quest_content_bindings", "chest-7989-quest-spawn-only", "quest-exclusive"),
-            ("npc.dynamic_service_npcs", "service-overlay-census", "zigguratSynthetic"),
-        ] {
-            let v = json!({
-                "id": vid,
-                "inputs": { "source": "npc-content-audit.json" },
-                "expected": { "audit": true }
-            });
-            let f = adapter(rule).expect("adapter registered");
-            match f(&v) {
-                Outcome::Unsupported(msg) => {
-                    assert!(msg.contains(rule), "{rule} missing rule id in {msg:?}");
-                    assert!(msg.contains(vid), "{rule} missing vector id {vid} in {msg:?}");
-                    assert!(msg.contains(needle), "{rule}/{vid} missing {needle:?} in {msg:?}");
-                }
-                other => panic!("{rule}/{vid} must return Unsupported, got {other:?}"),
-            }
-
-            for malformed in [
-                json!({ "id": vid }),
-                json!({ "id": vid, "inputs": {} }),
-                json!({ "id": vid, "expected": {} }),
-            ] {
-                match f(&malformed) {
-                    Outcome::Unsupported(msg) => {
-                        assert_eq!(msg, "missing inputs/expected", "{rule}/{vid} must guard missing inputs/expected");
-                    }
-                    other => panic!("{rule}/{vid} malformed input must return Unsupported, got {other:?}"),
-                }
-            }
-        }
-    }
 }
 
 #[allow(dead_code)]

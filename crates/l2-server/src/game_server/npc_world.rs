@@ -453,6 +453,37 @@ impl NpcWorld {
         })
     }
 
+    /// Returns whether `npc_id` is visible to `viewer_char_id` at `now_ms`.
+    /// Regular world NPCs are visible to everyone; personal quest spawns are
+    /// gated by `l2_quest_core::runtime_rules::evaluate_quest_spawn_ownership`.
+    pub(super) fn is_quest_spawn_visible_to(
+        &self,
+        npc_id: u32,
+        viewer_char_id: i64,
+        now_ms: u64,
+    ) -> bool {
+        let Some(meta) = self.quest_spawns.get(&npc_id) else {
+            return true;
+        };
+        let (despawn_delay, elapsed) = if meta.despawn_at_ms == u64::MAX {
+            (None, None)
+        } else {
+            (
+                Some(meta.despawn_at_ms.min(i64::MAX as u64) as i64),
+                Some(now_ms.min(i64::MAX as u64) as i64),
+            )
+        };
+        l2_quest_core::runtime_rules::evaluate_quest_spawn_ownership(
+            meta.owner_char_id,
+            viewer_char_id,
+            i64::from(meta.quest_id),
+            i64::from(meta.quest_id),
+            despawn_delay,
+            elapsed,
+        )
+        .is_some_and(|(visible, _, _)| visible)
+    }
+
     pub(super) fn active_summon_for_owner(&self, owner_char_id: i64) -> Option<u32> {
         let npc_id = *self.owner_to_summon.get(&owner_char_id)?;
         if self.npcs.get(&npc_id).is_some_and(|n| !n.dead) {

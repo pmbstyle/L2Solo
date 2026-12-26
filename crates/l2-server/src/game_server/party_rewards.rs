@@ -19,7 +19,7 @@
 
 use l2_c4_protocol::game_responses::{encode_console_text, ConsoleParam};
 use l2_cold_world_core::rewards::{
-    c4_scale_kill_reward_trunc, calc_acquired_exp, mob_experience_rewards,
+    c4_scale_kill_reward_trunc, calc_strong_type_kill_rewards, mob_experience_rewards,
     progression_preset_multiplier, OVERHIT_MAX_BONUS_RATIO,
 };
 use l2_hot_combat_core::distance_2d;
@@ -245,8 +245,12 @@ pub(super) fn grant_party_kill_experience(
         .collect();
     // Strong Type `maxHpMul` scales both template EXP and SP before pet damage
     // shares and party shares (`Npc.js` fetchAcquiredExp/fetchRewardSp).
-    let base_exp = calc_acquired_exp(npc_level, npc_exp) * strong_type_max_hp_mul;
-    let base_sp = npc_sp as f64 * strong_type_max_hp_mul;
+    let (base_exp, base_sp) = calc_strong_type_kill_rewards(
+        npc_level,
+        npc_exp,
+        npc_sp,
+        strong_type_max_hp_mul,
+    );
     let raw_overhit_ratio = overhit.overhit_damage / overhit.target_max_hp;
     let overhit_active = overhit.eligible
         && overhit.overhit_damage > 0.0

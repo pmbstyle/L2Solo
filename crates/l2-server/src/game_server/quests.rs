@@ -1155,6 +1155,116 @@ fn check_clan_quest_eligibility(
     Ok(())
 }
 
+/// Read-only snapshot of quests registered in the production `QuestRegistry`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RegisteredQuestSummary {
+    pub quest_ids: Vec<i32>,
+    pub contract_ids: Vec<i32>,
+}
+
+/// Returns the sorted quest ids and recipe-contract ids (`1007..=1013`)
+/// registered in the production `QuestRegistry`.
+pub fn registered_quest_summary() -> RegisteredQuestSummary {
+    let reg = QuestRegistry::global();
+    let mut quest_ids: Vec<i32> = reg.by_id.keys().copied().collect();
+    quest_ids.sort_unstable();
+    let contract_ids: Vec<i32> = quest_ids
+        .iter()
+        .copied()
+        .filter(|id| (1007..=1013).contains(id))
+        .collect();
+    RegisteredQuestSummary {
+        quest_ids,
+        contract_ids,
+    }
+}
+
+/// Returns `true` when the production `QuestRegistry` has a live handler
+/// registered for `quest_id`.
+pub fn registered_has_quest(quest_id: i32) -> bool {
+    QuestRegistry::global().by_id.contains_key(&quest_id)
+}
+
+/// Returns `true` when `QuestRegistry::global().by_npc[npc_id]` routes to the
+/// handler for `quest_id` (real NPC talk-link dispatch, not just `by_id`).
+pub fn registered_handles_npc_for_quest(quest_id: i32, npc_id: i32) -> bool {
+    let reg = QuestRegistry::global();
+    reg.by_npc.get(&npc_id).is_some_and(|indices| {
+        indices
+            .iter()
+            .any(|&idx| reg.handlers[idx].id() == quest_id)
+    })
+}
+
+/// Probes the real `ForestWatchHandler::forest_context` builder with non-default inputs.
+pub(super) fn probe_forest_watch_context() -> Result<Vec<&'static str>, String> {
+    let handler = ForestWatchHandler::new(1003)
+        .ok_or_else(|| "ForestWatchHandler(1003) missing".to_string())?;
+    let mut vars = BTreeMap::new();
+    vars.insert("cond".to_string(), "2".to_string());
+    vars.insert("kills_json".to_string(), "[5]".to_string());
+    let mut unequipped = HashMap::new();
+    unequipped.insert(57, 42);
+    let actor = ActorContext {
+        status: QuestStatus::Started,
+        level: 70,
+        race: 0,
+        class_id: 0,
+        variables: vars,
+        item_counts: HashMap::new(),
+        unequipped_item_counts: unequipped,
+        quest_adena_rate: 1.0,
+        newbie_flag: 0,
+        newbie_shots_received: 0,
+        newbie_policy: l2_quest_core::beginner_reward::NewbiePolicy::parse(""),
+    };
+    let states = vec![
+        CharacterQuestRecord {
+            quest_id: 1002,
+            state: "completed".to_string(),
+            variables: BTreeMap::new(),
+        },
+        CharacterQuestRecord {
+            quest_id: 1004,
+            state: "started".to_string(),
+            variables: BTreeMap::new(),
+        },
+    ];
+    let fctx = handler.forest_context(&actor, &states);
+    let mut out = Vec::new();
+    if fctx.kills == vec![5] {
+        out.push("kills");
+    }
+    if fctx.prev_completed {
+        out.push("prev_completed");
+    }
+    if fctx.next_started_or_completed {
+        out.push("next_started_or_completed");
+    }
+    if fctx.unequipped_counts.get(&57).copied() == Some(42) {
+        out.push("unequipped_counts");
+    }
+    Ok(out)
+}
+
+/// Returns sorted NPC template ids mapped to `quest_id` in
+/// `QuestRegistry::global().by_npc`.
+pub fn registered_npc_ids_for_quest(quest_id: i32) -> Vec<i32> {
+    let reg = QuestRegistry::global();
+    let mut npcs: Vec<i32> = reg
+        .by_npc
+        .iter()
+        .filter(|(_, indices)| {
+            indices
+                .iter()
+                .any(|&idx| reg.handlers[idx].id() == quest_id)
+        })
+        .map(|(&npc_id, _)| npc_id)
+        .collect();
+    npcs.sort_unstable();
+    npcs
+}
+
 struct QuestRegistry {
     handlers: Vec<Box<dyn QuestHandler>>,
     by_id: HashMap<i32, usize>,
@@ -1268,6 +1378,7 @@ impl QuestRegistry {
     fn get(&self, id: i32) -> Option<&dyn QuestHandler> {
         self.by_id.get(&id).map(|&idx| self.handlers[idx].as_ref())
     }
+
 
     fn for_npc(&self, npc_id: i32) -> impl Iterator<Item = &dyn QuestHandler> {
         self.by_npc
@@ -4643,6 +4754,62 @@ mod tests {
             assert!(st.npc_world.has_living_quest_spawn(charp, 275, 5043));
             assert!(st.npc_world.is_quest_spawn_owned_by(spawned, charp, 275));
             assert!(!st.npc_world.is_quest_spawn_owned_by(spawned, charp + 1, 275));
+            let now_ms = st.wall_clock.now_ms();
+            assert!(st.npc_world.is_quest_spawn_visible_to(spawned, charp, now_ms));
+            assert!(!st.npc_world.is_quest_spawn_visible_to(spawned, charp + 1, now_ms));
+            assert!(!st.npc_world.is_quest_spawn_visible_to(spawned, charp, now_ms + 60_000));
+            // Owner at (100, 200, 0) receives spawn packet; non-owner at same coords does not.
+            let bystander_id = charp + 1;
+            let bystander_conn = _connp + 1;
+            let mut bystander_session = ConnSession::new([0u8; 8]);
+            bystander_session.phase = ConnPhase::InWorld;
+            st.sessions.insert(bystander_conn, bystander_session);
+            st.char_to_conn.insert(charp, _connp);
+            st.char_to_conn.insert(bystander_id, bystander_conn);
+            let _ = st.hot_world.upsert_entity(l2_hot_world_core::EntitySpec {
+                entity_id: charp as u32,
+                flags: l2_hot_world_core::FLAG_ALIVE,
+                hp: 100.0, max_hp: 100.0, mp: 100.0, max_mp: 100.0,
+                cp: 0.0, max_cp: 0.0, hp_regen: 0.0, mp_regen: 0.0, cp_regen: 0.0,
+                x: 100.0, y: 200.0, z: 0.0, move_speed: 120.0,
+                aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
+            });
+            st.aoi_grid.upsert(charp as u32, 100.0, 200.0);
+            let _ = st.hot_world.upsert_entity(l2_hot_world_core::EntitySpec {
+                entity_id: bystander_id as u32,
+                flags: l2_hot_world_core::FLAG_ALIVE,
+                hp: 100.0, max_hp: 100.0, mp: 100.0, max_mp: 100.0,
+                cp: 0.0, max_cp: 0.0, hp_regen: 0.0, mp_regen: 0.0, cp_regen: 0.0,
+                x: 100.0, y: 200.0, z: 0.0, move_speed: 120.0,
+                aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
+            });
+            st.aoi_grid.upsert(bystander_id as u32, 100.0, 200.0);
+            let mut vis_out = Vec::new();
+            super::aoi::refresh_all_aoi(&mut st, 2500.0, false, &mut vis_out);
+            assert!(
+                st.sessions[&_connp].known_npcs.contains(&spawned),
+                "owner must see personal quest spawn via AOI"
+            );
+            assert!(
+                !st.sessions[&bystander_conn].known_npcs.contains(&spawned),
+                "non-owner must not see personal quest spawn via AOI"
+            );
+            if let Some(os) = st.sessions.get_mut(&_connp) {
+                os.known_npcs.remove(&spawned);
+            }
+            super::aoi::notify_npc_spawned_to_nearby(&mut st, spawned, 100.0, 200.0, 2500.0, false, &mut vis_out);
+            assert!(
+                st.sessions[&_connp].known_npcs.contains(&spawned),
+                "owner must receive personal quest spawn broadcast"
+            );
+            assert!(
+                !st.sessions[&bystander_conn].known_npcs.contains(&spawned),
+                "non-owner must not receive personal quest spawn broadcast"
+            );
+            st.char_to_conn.remove(&bystander_id);
+            st.sessions.remove(&bystander_conn);
+            let _ = st.hot_world.remove_entity(bystander_id as u32);
+            st.aoi_grid.remove(bystander_id as u32);
             on_session_removed(&mut st, charp, &mut out);
             assert!(!st.npc_world.has_living_quest_spawn(charp, 275, 5043));
             assert!(st.npc_world.quest_spawns.is_empty());

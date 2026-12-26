@@ -14,6 +14,7 @@ pub mod d4;
 pub mod d5;
 pub mod d6;
 pub mod d7;
+mod d7_content;
 pub mod d8;
 
 /// Resolve the executor adapater for a registry rule id.

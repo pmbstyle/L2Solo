@@ -583,6 +583,21 @@ pub fn calc_acquired_exp(level: i32, exp_mod: f64) -> f64 {
     lv * lv * exp_mod
 }
 
+/// Scales NPC template EXP (`level^2 * exp_mod`) and SP by the permanent
+/// Strong Type `maxHpMul` before level-gap, party, and pet reward shares.
+#[inline]
+pub fn calc_strong_type_kill_rewards(
+    level: i32,
+    exp_mod: f64,
+    sp: i64,
+    strong_type_max_hp_mul: f64,
+) -> (f64, f64) {
+    (
+        calc_acquired_exp(level, exp_mod) * strong_type_max_hp_mul,
+        sp as f64 * strong_type_max_hp_mul,
+    )
+}
+
 /// Resolves the server's progression preset multiplier
 /// (`ProgressionRates.normalizePreset`): standard C4 presets are `x1`, `x10`
 /// and `x50`, lowercased and trimmed. The native QA tooling also accepts an
