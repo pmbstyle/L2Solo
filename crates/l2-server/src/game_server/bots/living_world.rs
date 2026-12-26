@@ -10141,7 +10141,8 @@ mod tests {
             "Lv1 starter bot must keep exact class starter gear"
         );
 
-        // Verify all grade tiers for Dark Wizard -> Spellhowler -> Storm Screamer lineage.
+        // Verify all grade tiers for Dark Wizard -> Spellhowler -> Storm Screamer lineage
+        // and confirm epic raid-boss jewels (6656..=6662) are never seeded onto bots.
         for (cid, level, expected_rank) in [
             (39u32, 25i32, "d"),
             (39, 39, "d"),
@@ -10152,6 +10153,10 @@ mod tests {
         ] {
             let specs =
                 crate::game_server::bots::bot_visibility::bot_grade_gear_specs(&world, cid, level);
+            assert!(
+                !specs.iter().any(|s| (6656..=6662).contains(&s.self_id)),
+                "class {cid} Lv{level} must never seed epic boss jewels (6656..=6662)"
+            );
             let wpn = specs
                 .iter()
                 .find(|s| {

@@ -845,25 +845,25 @@ fn offensive_skill_from(
     if matches!(semantic.source_target.as_deref(), Some("aura")) || range <= 0.0 {
         return None;
     }
-    if !magic {
-        if let (Some(req), Some(gear)) = (semantic.requires.as_ref(), gear) {
-            if let Some(mask) = req.weapons_allowed
-                && mask != 0
-                && (mask & gear.weapon_mask) == 0
-            {
-                return None;
-            }
-            if !req.weapon_kinds.is_empty()
-                && !req
-                    .weapon_kinds
-                    .iter()
-                    .any(|wk| wk.eq_ignore_ascii_case(&gear.weapon_kind))
-            {
-                return None;
-            }
-            if (req.shield == Some(true) || req.item_kind == Some("shield")) && !gear.has_shield {
-                return None;
-            }
+    if !magic
+        && let (Some(req), Some(gear)) = (semantic.requires.as_ref(), gear)
+    {
+        if let Some(mask) = req.weapons_allowed
+            && mask != 0
+            && (mask & gear.weapon_mask) == 0
+        {
+            return None;
+        }
+        if !req.weapon_kinds.is_empty()
+            && !req
+                .weapon_kinds
+                .iter()
+                .any(|wk| wk.eq_ignore_ascii_case(&gear.weapon_kind))
+        {
+            return None;
+        }
+        if (req.shield == Some(true) || req.item_kind == Some("shield")) && !gear.has_shield {
+            return None;
         }
     }
     let base_hit_time = semantic.hit_time.unwrap_or(f64::from(def.hit_time));
@@ -874,7 +874,7 @@ fn offensive_skill_from(
     let mp_cost = calc_skill_mp_cost(semantic.mp_consume.unwrap_or(level_def.mp), 1.0, 1.0);
     let single_target = !matches!(
         semantic.source_target.as_deref(),
-        Some("area" | "aura" | "fan")
+        Some("area" | "aura" | "fan" | "front_area")
     );
     Some(BotCombatSkillCandidate {
         skill: BotCombatSkill {
@@ -8311,39 +8311,39 @@ pub(in crate::game_server) mod tests {
                         "class {cid} Lv {level} picked item_consume skill {} ({})",
                         skill.skill_id, def.name
                     );
-                    if !skill.magic {
-                        if let Some(req) = semantic.requires.as_ref() {
-                            if let Some(mask) = req.weapons_allowed
-                                && mask != 0
-                            {
-                                assert_ne!(
-                                    mask & gear.weapon_mask,
-                                    0,
-                                    "class {cid} Lv {level} picked weapon-mismatched skill {} ({}) for weapon_kind={} mask={}",
-                                    skill.skill_id,
-                                    def.name,
-                                    gear.weapon_kind,
-                                    gear.weapon_mask
-                                );
-                            }
-                            if !req.weapon_kinds.is_empty() {
-                                assert!(
-                                    req.weapon_kinds
-                                        .iter()
-                                        .any(|wk| wk.eq_ignore_ascii_case(&gear.weapon_kind)),
-                                    "class {cid} Lv {level} picked weapon_kinds-mismatched skill {} ({}) for weapon_kind={}",
-                                    skill.skill_id,
-                                    def.name,
-                                    gear.weapon_kind
-                                );
-                            }
-                            if req.shield == Some(true) || req.item_kind == Some("shield") {
-                                assert!(
-                                    gear.has_shield,
-                                    "class {cid} Lv {level} picked shield skill {} ({}) without shield",
-                                    skill.skill_id, def.name
-                                );
-                            }
+                    if !skill.magic
+                        && let Some(req) = semantic.requires.as_ref()
+                    {
+                        if let Some(mask) = req.weapons_allowed
+                            && mask != 0
+                        {
+                            assert_ne!(
+                                mask & gear.weapon_mask,
+                                0,
+                                "class {cid} Lv {level} picked weapon-mismatched skill {} ({}) for weapon_kind={} mask={}",
+                                skill.skill_id,
+                                def.name,
+                                gear.weapon_kind,
+                                gear.weapon_mask
+                            );
+                        }
+                        if !req.weapon_kinds.is_empty() {
+                            assert!(
+                                req.weapon_kinds
+                                    .iter()
+                                    .any(|wk| wk.eq_ignore_ascii_case(&gear.weapon_kind)),
+                                "class {cid} Lv {level} picked weapon_kinds-mismatched skill {} ({}) for weapon_kind={}",
+                                skill.skill_id,
+                                def.name,
+                                gear.weapon_kind
+                            );
+                        }
+                        if req.shield == Some(true) || req.item_kind == Some("shield") {
+                            assert!(
+                                gear.has_shield,
+                                "class {cid} Lv {level} picked shield skill {} ({}) without shield",
+                                skill.skill_id, def.name
+                            );
                         }
                     }
                 }

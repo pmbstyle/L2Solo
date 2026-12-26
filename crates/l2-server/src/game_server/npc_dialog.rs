@@ -1814,6 +1814,16 @@ mod tests {
             !far_pkts.iter().any(|p| p[0] == 0x0f),
             "must not open NpcHtml from 220u away before approaching"
         );
+        assert!(
+            far_pkts.iter().any(|p| p[0] == 0x60)
+                && state
+                    .sessions
+                    .get(&conn_id)
+                    .unwrap()
+                    .player_approach
+                    .is_some_and(|a| a.talk),
+            "standing 220u away must emit MoveToPawn (0x60) and set talk approach"
+        );
     }
 
     #[test]
@@ -1994,11 +2004,11 @@ mod tests {
     fn exhaustive_town_service_npc_counter_reachability_in_real_geodata() {
         let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let geo_dir = data_dir.join("Geodata");
-        assert!(
-            geo_dir.is_dir(),
-            "expected real .l2j geodata directory at {}",
-            geo_dir.display()
-        );
+        // data/Geodata is gitignored and absent in CI checkouts; run the full
+        // 443-NPC real-.l2j sweep whenever local geodata is present.
+        if !geo_dir.join("20_22.l2j").is_file() {
+            return;
+        }
         let world_data =
             LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 world data");
         let mut geo = geodata::NativeGeodata::new(geo_dir);
@@ -2150,19 +2160,22 @@ mod tests {
                                     continue;
                                 }
                                 for &anchor in &exterior_anchors {
-                                    if geo
-                                        .find_path_with_options(
-                                            anchor,
-                                            (tx, ty, tz),
-                                            800,
-                                            32.0,
-                                            128.0,
-                                        )
-                                        .is_some()
-                                    {
+                                    if let Some(path) = geo.find_path_with_options(
+                                        anchor,
+                                        (tx, ty, tz),
+                                        800,
+                                        32.0,
+                                        128.0,
+                                    ) {
+                                        let Some(&(rx, ry, rz)) = path.last() else {
+                                            continue;
+                                        };
+                                        if rz.abs_diff(nz) > 128 {
+                                            continue;
+                                        }
                                         let d = l2_hot_combat_core::distance_2d(
-                                            f64::from(tx),
-                                            f64::from(ty),
+                                            f64::from(rx),
+                                            f64::from(ry),
                                             f64::from(nx),
                                             f64::from(ny),
                                         );
