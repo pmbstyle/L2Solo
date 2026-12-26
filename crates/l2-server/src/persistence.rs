@@ -5443,8 +5443,12 @@ impl WorldStore {
             return Ok(Err("class_changed"));
         }
         for &self_id in required_self_ids {
-            if tx_consume_item_across_stacks(&tx, character_id, self_id, 1).is_err() {
-                return Ok(Err("missing_required_item"));
+            match tx_consume_item_across_stacks(&tx, character_id, self_id, 1) {
+                Ok(_) => {}
+                Err(e) if e.kind() == io::ErrorKind::InvalidInput => {
+                    return Ok(Err("missing_required_item"));
+                }
+                Err(e) => return Err(e),
             }
         }
         tx.execute(
@@ -25107,5 +25111,137 @@ mod native_persistence_tests {
         );
 
         let _ = std::fs::remove_file(&db_path);
+    }
+
+    #[test]
+    fn transfer_class_consuming_items_is_atomic_and_rejects_equipped_or_stale_class() {
+        let db_path = temp_db("transfer_class_consuming_items");
+        let (mut store, _) = WorldStore::open(&db_path).unwrap();
+        store.ensure_account("headless_tc", "pw").unwrap();
+        let cid = store
+            .create_character(NewCharacterSpec {
+                username: "headless_tc".to_string(),
+                name: "HeadlessTc1".to_string(),
+                race: 0,
+                sex: 0,
+                class_id: 4,
+                hair: 0,
+                hair_color: 0,
+                face: 0,
+                level: 40,
+                hp: 1000.0,
+                max_hp: 1000.0,
+                mp: 400.0,
+                max_mp: 400.0,
+                cp: 300.0,
+                max_cp: 300.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: Vec::new(),
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap()
+            .id;
+
+        // Add 2 of the 3 Paladin marks (2633, 2820; missing 2734).
+        for (sid, name) in [(2633u32, "Mark of Duty"), (2820u32, "Mark of Healer")] {
+            store
+                .add_item(
+                    cid,
+                    AddItemSpec {
+                        self_id: sid,
+                        name: name.to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    },
+                )
+                .unwrap();
+        }
+
+        // (a) Partial-mark rollback: returns missing_required_item, retains both marks, class unchanged.
+        assert_eq!(
+            store
+                .transfer_class_consuming_items(cid, 4, 5, &[2633, 2734, 2820], 1250.0, 1250.0, 520.0, 520.0)
+                .unwrap(),
+            Err("missing_required_item")
+        );
+        let ch_a = store.character_by_id(cid).unwrap();
+        assert_eq!(ch_a.class_id, 4);
+        assert_eq!(ch_a.max_hp, 1000.0);
+        assert!(ch_a.items.iter().any(|it| it.self_id == 2633 && it.amount == 1));
+        assert!(ch_a.items.iter().any(|it| it.self_id == 2820 && it.amount == 1));
+
+        // Add the 3rd mark (2734), initially marked equipped=1.
+        let m2734_id = store
+            .add_item(
+                cid,
+                AddItemSpec {
+                    self_id: 2734,
+                    name: "Mark of Trust".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap()[0]
+            .id;
+        store
+            .conn
+            .execute("UPDATE items SET equipped = 1 WHERE id = ?1", params![m2734_id])
+            .unwrap();
+
+        // (c) Equipped mark rejection: equipped mark is not consumed and prior marks roll back.
+        assert_eq!(
+            store
+                .transfer_class_consuming_items(cid, 4, 5, &[2633, 2734, 2820], 1250.0, 1250.0, 520.0, 520.0)
+                .unwrap(),
+            Err("missing_required_item")
+        );
+        let ch_c = store.character_by_id(cid).unwrap();
+        assert_eq!(ch_c.class_id, 4);
+        assert!(ch_c.items.iter().any(|it| it.self_id == 2633 && it.amount == 1));
+        assert!(ch_c.items.iter().any(|it| it.self_id == 2734 && it.equipped && it.amount == 1));
+        assert!(ch_c.items.iter().any(|it| it.self_id == 2820 && it.amount == 1));
+
+        // Unequip 2734 for stale-class and happy-path checks.
+        store
+            .conn
+            .execute("UPDATE items SET equipped = 0 WHERE id = ?1", params![m2734_id])
+            .unwrap();
+
+        // (b) expected_class_id mismatch: returns class_changed, retains all 3 marks, class unchanged.
+        assert_eq!(
+            store
+                .transfer_class_consuming_items(cid, 1, 5, &[2633, 2734, 2820], 1250.0, 1250.0, 520.0, 520.0)
+                .unwrap(),
+            Err("class_changed")
+        );
+        let ch_b = store.character_by_id(cid).unwrap();
+        assert_eq!(ch_b.class_id, 4);
+        assert!(ch_b.items.iter().any(|it| it.self_id == 2633 && it.amount == 1));
+        assert!(ch_b.items.iter().any(|it| it.self_id == 2734 && it.amount == 1));
+        assert!(ch_b.items.iter().any(|it| it.self_id == 2820 && it.amount == 1));
+
+        // (d) Happy path: consumes all 3 marks and updates classId + vitals atomically.
+        assert_eq!(
+            store
+                .transfer_class_consuming_items(cid, 4, 5, &[2633, 2734, 2820], 1250.0, 1250.0, 520.0, 520.0)
+                .unwrap(),
+            Ok(())
+        );
+        let ch_d = store.character_by_id(cid).unwrap();
+        assert_eq!(ch_d.class_id, 5);
+        assert_eq!(ch_d.hp, 1250.0);
+        assert_eq!(ch_d.max_hp, 1250.0);
+        assert_eq!(ch_d.mp, 520.0);
+        assert_eq!(ch_d.max_mp, 520.0);
+        assert!(!ch_d.items.iter().any(|it| matches!(it.self_id, 2633 | 2734 | 2820)));
+
+        let _ = fs::remove_dir_all(db_path.parent().unwrap());
     }
 }

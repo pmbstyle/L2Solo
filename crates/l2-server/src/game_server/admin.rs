@@ -5149,6 +5149,10 @@ pub(super) mod tests {
         // Lv20 positive control: promotes 25 -> 29 and consumes 1235.
         out.clear();
         handle_bypass_change_class(&runtime, &mut state, 1, &["change-class", "29"], &mut out);
+        assert!(
+            packets_for(&out, 1).iter().any(|pkt| pkt[0] == 0x1b),
+            "GM 1st-class transfer must emit ItemList (0x1b) after consuming proof item"
+        );
         {
             let ch = runtime.store.lock().unwrap().character_by_id(p1).unwrap();
             assert_eq!(ch.class_id, 29);
@@ -5188,6 +5192,10 @@ pub(super) mod tests {
         }
         out.clear();
         handle_bypass_change_class(&runtime, &mut state, 2, &["change-class", "16"], &mut out);
+        assert!(
+            packets_for(&out, 2).iter().any(|pkt| pkt[0] == 0x1b),
+            "GM 2nd-class transfer must emit ItemList (0x1b) after consuming marks"
+        );
         {
             let ch = runtime.store.lock().unwrap().character_by_id(p2).unwrap();
             assert_eq!(ch.class_id, 16);

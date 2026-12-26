@@ -11027,7 +11027,6 @@ fn hunt_mobs_until_inner(
     }
     let mut kills = 0usize;
     let mut spot_idx = 0usize;
-    let t_start = Instant::now();
     let mut empty_sweeps = 0usize;
     let mut last_tp = Instant::now() - Duration::from_secs(10);
     let mut pot_oids: Vec<(i32, u64, Option<i32>, Instant)> = fight_pots
@@ -11086,8 +11085,7 @@ fn hunt_mobs_until_inner(
             c.pump(Duration::from_millis(120));
         }
         let seq_kill = c.next_seq();
-        if let Err(e) = select_target(c, oid, mx, my, mz, timeout) {
-            eprintln!("[ct] {label}: select_target tid={tid} oid={oid} retry after: {e}");
+        if select_target(c, oid, mx, my, mz, timeout).is_err() {
             excluded.insert(oid);
             continue;
         }
@@ -11146,15 +11144,8 @@ fn hunt_mobs_until_inner(
         }
         excluded.insert(oid);
         kills += 1;
-        if kills <= 3 {
-            let sm = c.packets_from(seq_kill).filter(|p| p.opcode == Some(0x64)).count();
-            let atk = c.packets_from(seq_kill).filter(|p| p.opcode == Some(0x05)).count();
-            let msu = c.packets_from(seq_kill).filter(|p| p.opcode == Some(0x48)).count();
-            eprintln!("[ct] {label} kill#{kills} tid={tid} elapsed={}ms atk={atk} msu={msu} sysmsg={sm}", t_start.elapsed().as_millis());
-        }
         c.pump(Duration::from_millis(80));
         if hop_spot_each_kill {
-            eprintln!("[ct] {label} post-kill#{kills} elapsed={}ms hp={cur_hp}/{max_hp_seen}", t_start.elapsed().as_millis());
             last_tp = Instant::now() - Duration::from_secs(60);
         }
         if let Some(rest) = safe_rest_spot {
@@ -11191,16 +11182,13 @@ fn hunt_mobs_until_inner(
                     }
                     rest_seq = c.next_seq();
                 }
-                eprintln!("[ct] {label} rested in town -> hp={cur_hp}/{max_hp_seen} ({}ms)", rest_start.elapsed().as_millis());
                 last_tp = Instant::now() - Duration::from_secs(60);
             }
         }
         if kills % 20 == 0 {
-            eprintln!("[ct] {label}: {kills} kills ({} ms)", t_start.elapsed().as_millis());
             let _ = admin_full_buff(c, timeout);
         }
         if on_after_kill(c, excluded)? {
-            eprintln!("[ct] {label}: done in {kills} kills ({} ms)", t_start.elapsed().as_millis());
             return Ok(kills);
         }
     }
@@ -11265,11 +11253,7 @@ fn learn_expertise_up_to(c: &mut C4WireClient, max_lv: i32, timeout: Duration) {
         let _ = c.wait_packet(s, timeout, |p| p.opcode == Some(0x8a));
         let sa = c.next_seq();
         let _ = c.acquire_skill(239, lv, 0);
-        let msg = c.wait_packet(sa, Duration::from_secs(2), |p| p.opcode == Some(0x64))
-            .ok()
-            .and_then(|p| decode_system_message(&p.body).ok())
-            .map(|m| m.message_id);
-        eprintln!("[ct] acquire_skill(239, lv={lv}) -> sysmsg={msg:?}");
+        let _ = c.wait_packet(sa, Duration::from_secs(2), |p| p.opcode == Some(0x64));
     }
 }
 
@@ -11496,7 +11480,6 @@ fn check_d6_class_transfers_1_2_3(
     let gm_spot = npc_first_spot(&spawns, 7109).map_err(fail_msg)?;
 
     // =========================================================================
-    eprintln!("[ct] Parts 1+2 (5 Fighter races + Mystic Wizard->Archmage) done");
     // Part 3: Real 1st-profession quest Q409 (Elven Mystic 25 -> Elven Oracle 29)
     //         earning Leaf of Oracle (1235) -> Grand Master mark-gated transfer
     // =========================================================================
@@ -11615,7 +11598,6 @@ fn check_d6_class_transfers_1_2_3(
     }
 
     // =========================================================================
-    eprintln!("[ct] Part 3 (Q409 + GM 1235 + relog) done");
     // Part 4: Real 2nd-profession 3-mark flow (Q212 + Q226 + Q217) -> GM mark-gated
     //         Human Knight (4) -> Paladin (5), then real 3rd-profession quest Q1001
     //         -> Phoenix Knight (90) + relog persistence. Zero SQL writes!
@@ -11645,8 +11627,6 @@ fn check_d6_class_transfers_1_2_3(
                 equip_item_by_self_id(&mut cli, iid, timeout).map_err(fail_msg)?;
             }
             let _ = cli.auto_soulshot(1463, true);
-            let ui_now = request_user_info(&mut cli, aid, timeout).map_err(fail_msg)?;
-            eprintln!("[ct] HeadlessCtPk lv40 D-grade pAtk={} atkSpd={}", ui_now.p_atk, ui_now.atk_spd);
             admin_full_buff(&mut cli, timeout).map_err(fail_msg)?;
 
             // Negative control: 0 marks at Lv40 GM 7109 -> refused.
@@ -11725,7 +11705,6 @@ fn check_d6_class_transfers_1_2_3(
                 return Err(fail_msg("GM promoted with 1/3 marks or consumed Mark of Duty"));
             }
 
-            eprintln!("[ct] Q212 done (Mark of Duty 2633)");
             // --- Q226: Test of the Healer -> Mark of Healer (2820) ---
             let s7473 = npc_first_spot(&spawns, 7473).map_err(fail_msg)?;
             let s7428 = npc_first_spot(&spawns, 7428).map_err(fail_msg)?;
@@ -11772,7 +11751,6 @@ fn check_d6_class_transfers_1_2_3(
                 return Err(fail_ev("GM promoted with 2/3 marks or consumed held marks", format!("cls={c2m} 2633={m2633} 2820={m2820} html={ref2m}")));
             }
 
-            eprintln!("[ct] Q226 done (Mark of Healer 2820)");
             // --- Q217: Testimony of Trust -> Mark of Trust (2734) ---
             let s7191 = npc_first_spot(&spawns, 7191).map_err(fail_msg)?;
             let s7154 = npc_first_spot(&spawns, 7154).map_err(fail_msg)?;
@@ -11841,7 +11819,6 @@ fn check_d6_class_transfers_1_2_3(
             let _ = quest_event_at(&mut cli, 7565, s7565, 217, "handin", timeout).map_err(fail_msg)?;
             let _ = quest_event_at(&mut cli, 7531, s7531, 217, "handin", timeout).map_err(fail_msg)?;
             let _ = quest_event_at(&mut cli, 7621, s7621, 217, "handin", timeout).map_err(fail_msg)?;
-            eprintln!("[ct] Q217-windsus handins done; starting Porta (213)");
             admin_full_buff(&mut cli, timeout).map_err(fail_msg)?;
             let _ = admin_shop_buy(&mut cli, "supply-potions", 5592, 25, timeout).map_err(fail_msg)?;
             let _ = use_item_by_self_id(&mut cli, 1539, timeout);
@@ -11897,7 +11874,6 @@ fn check_d6_class_transfers_1_2_3(
                 ));
             }
 
-            eprintln!("[ct] Q217 + GM 2nd transfer 4->5 done");
             // --- Q1001: Third Profession Field Trial -> Phoenix Knight (90) ---
             admin_set_level(&mut cli, 75, timeout).map_err(fail_msg)?;
             let _ = talk_to_npc_at(&mut cli, 7109, gm_spot, timeout).map_err(fail_msg)?;
@@ -11925,8 +11901,6 @@ fn check_d6_class_transfers_1_2_3(
             }
             let _ = cli.auto_soulshot(1467, true);
             admin_full_buff(&mut cli, timeout).map_err(fail_msg)?;
-            let ui_sg = request_user_info(&mut cli, aid, timeout).map_err(fail_msg)?;
-            eprintln!("[ct] HeadlessCtPk lv76 S-grade pAtk={} atkSpd={}", ui_sg.p_atk, ui_sg.atk_spd);
 
             let _ = talk_to_npc_at(&mut cli, TEMPLE_PRIEST_SYLVAIN_ID, TEMPLE_PRIEST_SYLVAIN_SPOT, timeout).map_err(fail_msg)?;
             let _ = wait_npc_html_after_bypass(&mut cli, "quest 1001 offer", timeout).map_err(fail_msg)?;
