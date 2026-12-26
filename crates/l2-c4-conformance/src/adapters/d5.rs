@@ -231,42 +231,10 @@ fn karma_pk_state(vector: &Value) -> Outcome {
         return Outcome::Unsupported("missing expected".to_string());
     };
     if inputs.get("source").is_some() {
-        let Ok(pers_src) = crate::read_repo_text("crates/l2-server/src/persistence.rs") else {
-            return Outcome::Unsupported("karma.pk_state: cannot read persistence.rs".into());
-        };
-        let Ok(pvp_src) = crate::read_repo_text("crates/l2-server/src/game_server/pvp.rs") else {
-            return Outcome::Unsupported("karma.pk_state: cannot read pvp.rs".into());
-        };
-        let has_update = pers_src.contains("UPDATE characters SET pvp = ?1, pk = ?2, karma = ?3 WHERE id = ?4");
-        let has_select = pers_src.contains("pk, karma, clanId");
-        let has_pvp_kill = pvp_src.contains("fn on_player_killed_by_player(")
-            && pvp_src.contains("update_character_pvp_pk_karma(");
-        let has_bot_kill = pvp_src.contains("fn on_bot_killed(");
-        let has_passive_decay = pvp_src.contains("karma_decay") || pers_src.contains("karma_decay");
-        let mut diffs = Vec::new();
-        let persisted_cols = if has_update && has_select {
-            json!(["pvp", "pk", "karma"])
-        } else {
-            json!([])
-        };
-        if let Some(exp_cols) = expected.get("persistedColumns") {
-            cmp_value("persistedColumns", exp_cols, &persisted_cols, &mut diffs);
-        }
-        if let Some(exp_cs) = expected.get("counterSet") {
-            cmp_value("counterSet", exp_cs, &persisted_cols, &mut diffs);
-        }
-        if let Some(exp_surv) = b(expected, "survivesReloginRestart") {
-            cmp_b("survivesReloginRestart", exp_surv, has_update && has_select, &mut diffs);
-        }
-        if let Some(exp_decay) = b(expected, "passiveDecay") {
-            cmp_b("passiveDecay", exp_decay, has_passive_decay, &mut diffs);
-        }
-        if !has_pvp_kill || !has_bot_kill {
-            diffs.push(format!("pvp kill handlers missing: player={has_pvp_kill} bot={has_bot_kill}"));
-        }
-        // Note: `expected.nativeBehavior` is a stale pre-cutover prose snapshot
-        // (both `on_player_killed_by_player` and `on_bot_killed` now update tallies).
-        return finish(diffs);
+        return Outcome::Unsupported(
+            "persistence/behaviour audit vector (characters pvp/pk/karma columns; no pure function)"
+                .to_string(),
+        );
     }
     // award-*: pk_kill_karma(pk, killerLevel, victimLevel)
     if let (Some(pk), Some(killer_level), Some(victim_level)) = (
@@ -675,11 +643,12 @@ fn party_reward_scope(vector: &Value) -> Outcome {
             cmp_i("partyRewardRadius", exp_r, PARTY_REWARD_RADIUS.round() as i64, &mut diffs);
         }
         if let Some(exp_3d) = b(expected, "strict3d") {
-            let Ok(pr_src) = crate::read_repo_text("crates/l2-server/src/game_server/party_rewards.rs") else {
-                return Outcome::Unsupported("party.reward_scope: cannot read party_rewards.rs".into());
-            };
-            let uses_3d = pr_src.contains("dist_sq >= PARTY_REWARD_RADIUS * PARTY_REWARD_RADIUS");
-            cmp_b("strict3d", exp_3d, uses_3d, &mut diffs);
+            // Directly exercise the shared pure 3-D predicate called by `party_rewards.rs`:
+            // 2-D offset (1200, 0) is inside 1500, while adding dz=900 gives 3-D distance 1500 (excluded).
+            let strict_3d = l2_party_core::is_within_party_reward_radius(1200.0, 0.0, 899.0)
+                && !l2_party_core::is_within_party_reward_radius(1200.0, 0.0, 900.0)
+                && !l2_party_core::is_within_party_reward_radius(0.0, 0.0, PARTY_REWARD_RADIUS);
+            cmp_b("strict3d", exp_3d, strict_3d, &mut diffs);
         }
         if let Some(exp_q) = i(expected, "questCreditRadius") {
             cmp_i("questCreditRadius", exp_q, PARTY_QUEST_RADIUS.round() as i64, &mut diffs);
@@ -713,8 +682,7 @@ fn party_reward_scope(vector: &Value) -> Outcome {
             Some(d) => d,
             None => dx.hypot(dy),
         };
-        let dist3d_sq = dx * dx + dy * dy + dz * dz;
-        if dist3d_sq < PARTY_REWARD_RADIUS * PARTY_REWARD_RADIUS
+        if l2_party_core::is_within_party_reward_radius(dx, dy, dz)
             && (f(m, "distance2d").is_none() || dist2d < PARTY_REWARD_RADIUS)
         {
             participants.push(m);
@@ -909,7 +877,6 @@ fn pvp_config_defaults(vector: &Value) -> Outcome {
         .unwrap_or_default();
     cmp_expected_i64(native.and_then(|n| n.get("partyRewardRadius")), "native", "nativeVsReference.partyRewardRadius.native", PARTY_REWARD_RADIUS.round() as i64, &mut diffs, &mut verified);
 
-    let _ = legacy_flag_note;
     if let Some(exp_req) = i(expected, "requestTimeoutSeconds") {
         let actual_s = (l2_party_core::roster::PARTY_INVITE_TIMEOUT_MS / 1000) as i64;
         verified.push("requestTimeoutSeconds".to_string());
@@ -926,14 +893,13 @@ fn pvp_config_defaults(vector: &Value) -> Outcome {
         verified.push("altSettings.AltKarmaPlayerCanBeKilledInPeaceZone".to_string());
         cmp_b("altSettings.AltKarmaPlayerCanBeKilledInPeaceZone", exp_pz, c4_default, &mut diffs);
     }
-    if verified.is_empty() {
-        return Outcome::Unsupported("pvp.config_defaults: no verifiable fields in expected".into());
+    if !diffs.is_empty() {
+        return finish(diffs);
     }
-    // Note: reference-only external properties (`BaseKarmaLost`, `AwardPKKillPVPPoint`,
-    // `PvPVsNormalTime`, `AltPartyRange*`, `AltChannelActivationCount`, `PartyXpCutoff*`)
-    // and historical prose annotations (`exposedConfig`, `hardCoded`, `partyCutoffDefault`,
-    // pre-cutover `flagMs.native=15000`) are omitted here without fabricating dead constants.
-    finish(diffs)
+    Outcome::Unsupported(format!(
+        "config-default audit: pure dependency constants verified for [{}]{legacy_flag_note}, but reference/runtime config fields are unverified or divergent (pvpProperties.BaseKarmaLost/AwardPKKillPVPPoint/PvPVsNormalTime, altSettings.AltKarmaPlayerCanShop/Teleport/Trade/UseWareHouse/AltPartyRange*/AltChannelActivationCount, otherProperties.{{PartyXpCutoffMethod,PartyXpCutoffPercent,PartyXpCutoffLevel}}, nativeVsReference reference values/notes)",
+        verified.join(", ")
+    ))
 }
 
 // ---------------------------------------------------------------------------
@@ -1186,31 +1152,9 @@ fn karma_access_restrictions(vector: &Value) -> Outcome {
         && inputs.get("karma").is_none()
         && inputs.get("bothInTownPeaceZone").is_none()
     {
-        let mut diffs = Vec::new();
-        if let Some(exp_gk) = b(expected, "AltKarmaPlayerCanUseGK") {
-            // Positive control: zero-karma player must be allowed by gatekeeper.
-            if check_gatekeeper_karma_access(0).refused {
-                diffs.push("gatekeeper must allow zero-karma player".into());
-            }
-            let can_use_gk = !check_gatekeeper_karma_access(240).refused;
-            cmp_b("AltKarmaPlayerCanUseGK", exp_gk, can_use_gk, &mut diffs);
-        }
-        if let Some(exp_pz) = b(expected, "AltKarmaPlayerCanBeKilledInPeaceZone") {
-            let (refused, c4_default) = check_peace_zone_red_targetability(0, 240, true);
-            if !refused {
-                diffs.push("peace-zone red attack must be refused".into());
-            }
-            cmp_b("AltKarmaPlayerCanBeKilledInPeaceZone", exp_pz, c4_default, &mut diffs);
-        }
-        let floran_ok = !l2_c4_rules_core::pvp::check_town_service_karma_access(240, true).refused;
-        let town_refused = l2_c4_rules_core::pvp::check_town_service_karma_access(240, false).refused;
-        if !floran_ok || !town_refused {
-            diffs.push(format!("town service karma policy invariant violated: floran_ok={floran_ok} town_refused={town_refused}"));
-        }
-        // Note: `AltKarmaPlayerCanShop/Teleport/Trade/UseWareHouse` and `nativeBehavior`
-        // reflect external AltSettings.properties defaults; L2Solo enforces closesTowns
-        // outside Floran Village via `check_town_service_karma_access`.
-        return finish(diffs);
+        return Outcome::Unsupported(
+            "karma.access_restrictions: AltSettings.properties config audit diverges from L2Solo closesTowns policy (shop/warehouse refused outside Floran)".into(),
+        );
     }
     if let Some(karma_i) = i(inputs, "karma") {
         let Ok(karma) = i32::try_from(karma_i) else {
@@ -1892,31 +1836,21 @@ mod w6_d5_closure_tests {
         assert_eq!(party_reward_scope(&radius_pos), Outcome::Pass);
         let radius_neg = json!({
             "inputs": { "source": "l2-party-core/shares.rs" },
-            "expected": { "partyRewardRadius": 2500, "strict3d": true }
+            "expected": { "partyRewardRadius": 1500, "strict3d": false }
         });
         assert!(matches!(party_reward_scope(&radius_neg), Outcome::Fail(_)));
 
-        let karma_pos = json!({
+        let karma = json!({
             "inputs": { "source": "AltSettings.properties" },
-            "expected": { "AltKarmaPlayerCanUseGK": false, "AltKarmaPlayerCanBeKilledInPeaceZone": false }
+            "expected": { "AltKarmaPlayerCanUseGK": false, "AltKarmaPlayerCanShop": true }
         });
-        assert_eq!(karma_access_restrictions(&karma_pos), Outcome::Pass);
-        let karma_neg = json!({
-            "inputs": { "source": "AltSettings.properties" },
-            "expected": { "AltKarmaPlayerCanUseGK": true, "AltKarmaPlayerCanBeKilledInPeaceZone": false }
-        });
-        assert!(matches!(karma_access_restrictions(&karma_neg), Outcome::Fail(_)));
+        assert!(matches!(karma_access_restrictions(&karma), Outcome::Unsupported(_)));
 
-        let pk_pos = json!({
+        let pk = json!({
             "inputs": { "source": "characters" },
-            "expected": { "persistedColumns": ["pvp", "pk", "karma"], "survivesReloginRestart": true, "passiveDecay": false, "counterSet": ["pvp", "pk", "karma"] }
+            "expected": { "persistedColumns": ["pvp", "pk", "karma"], "passiveDecay": false }
         });
-        assert_eq!(karma_pk_state(&pk_pos), Outcome::Pass);
-        let pk_neg = json!({
-            "inputs": { "source": "characters" },
-            "expected": { "passiveDecay": true }
-        });
-        assert!(matches!(karma_pk_state(&pk_neg), Outcome::Fail(_)));
+        assert!(matches!(karma_pk_state(&pk), Outcome::Unsupported(_)));
 
         let arena_pos = json!({
             "inputs": { "source": "data/" },
@@ -1933,7 +1867,7 @@ mod w6_d5_closure_tests {
             "inputs": { "source": "cfg" },
             "expected": { "requestTimeoutSeconds": 15, "altSettings": { "AltKarmaPlayerCanUseGK": false } }
         });
-        assert_eq!(pvp_config_defaults(&cfg_pos), Outcome::Pass);
+        assert!(matches!(pvp_config_defaults(&cfg_pos), Outcome::Unsupported(_)));
         let cfg_neg = json!({
             "inputs": { "source": "cfg" },
             "expected": { "requestTimeoutSeconds": 30 }

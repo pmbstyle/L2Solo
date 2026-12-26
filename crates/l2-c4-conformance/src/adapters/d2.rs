@@ -4812,64 +4812,9 @@ fn drop_ground_scatter_and_instances(vector: &Value) -> Outcome {
         return Outcome::Unsupported("drop.ground_scatter_and_instances: missing expected".into());
     };
     if inputs.as_object().is_some_and(|m| m.is_empty()) {
-        // Empirically verify RNG draw-order and swap-invariance using the live
-        // `scatter_drop_point` helper, and inspect `kill_rewards.rs::scatter_point`
-        // to confirm it takes no geodata argument.
-        let native_axis = scatter_drop_point(0, 0, 0.0, 0.5, DropScatterOrder::NativeAngleRadius);
-        let native_rot = scatter_drop_point(0, 0, 0.25, 0.5, DropScatterOrder::NativeAngleRadius);
-        let native_angle_first =
-            native_axis.dy == 0 && native_axis.dx > 0 && native_rot.dx == 0 && native_rot.dy > 0;
-        let js_axis = scatter_drop_point(0, 0, 0.5, 0.0, DropScatterOrder::JsRadiusAngle);
-        let js_rot = scatter_drop_point(0, 0, 0.5, 0.25, DropScatterOrder::JsRadiusAngle);
-        let js_radius_first =
-            js_axis.dy == 0 && js_axis.dx > 0 && js_rot.dx == 0 && js_rot.dy > 0;
-        let mut dist_identical = true;
-        for i in 0..8 {
-            for j in 0..8 {
-                let r1 = (i as f64 + 0.13) / 8.0;
-                let r2 = (j as f64 + 0.37) / 8.0;
-                let n = scatter_drop_point(100, -200, r1, r2, DropScatterOrder::NativeAngleRadius);
-                let g = scatter_drop_point(100, -200, r2, r1, DropScatterOrder::JsRadiusAngle);
-                if (n.x, n.y, n.dx, n.dy) != (g.x, g.y, g.dx, g.dy) {
-                    dist_identical = false;
-                }
-            }
-        }
-        let Ok(kr_src) = crate::read_repo_text("crates/l2-server/src/game_server/kill_rewards.rs") else {
-            return Outcome::Unsupported("drop.ground_scatter_and_instances: cannot read kill_rewards.rs".into());
-        };
-        let scatter_sig = kr_src
-            .lines()
-            .find(|line| line.trim_start().starts_with("fn scatter_point("))
-            .unwrap_or("");
-        let geodata_skipped = !scatter_sig.is_empty() && !scatter_sig.contains("geodata");
-        if !native_angle_first || !js_radius_first || !geodata_skipped {
-            return Outcome::Fail(format!(
-                "drop.ground_scatter_and_instances: audit mismatch native_angle_first={native_angle_first} js_radius_first={js_radius_first} geodata_skipped={geodata_skipped}"
-            ));
-        }
-        let mut diffs = Vec::new();
-        if let Some(exp_native) = expected.get("nativeOrder") {
-            let act_native = json!(["angle", "radius"]);
-            if exp_native != &act_native {
-                diffs.push(format!("nativeOrder: expected {exp_native}, actual {act_native}"));
-            }
-        }
-        if let Some(exp_js) = expected.get("jsOrder") {
-            let act_js = json!(["radius", "angle"]);
-            if exp_js != &act_js {
-                diffs.push(format!("jsOrder: expected {exp_js}, actual {act_js}"));
-            }
-        }
-        if let Some(exp_di) = b(expected, "distributionIdentical") {
-            cmp_b("distributionIdentical", exp_di, dist_identical, &mut diffs);
-        }
-        if let Some(exp_geo_native) = expected.get("geodataLanding").and_then(|g| s(g, "native")) {
-            let act_geo_native = if geodata_skipped { "skipped" } else { "checked" };
-            cmp_s("geodataLanding.native", exp_geo_native, act_geo_native, &mut diffs);
-        }
-        // `geodataLanding.js = "straightMoveEnd"` is historical reference metadata.
-        return finish(diffs);
+        return Outcome::Unsupported(
+            "drop.ground_scatter_and_instances: RNG draw-order/geodata audit vector".into(),
+        );
     }
     if let (Some(stackable), Some(amount)) = (b(inputs, "stackable"), u(inputs, "amount")) {
         let (instances, instance_amount) = drop_instance_plan(stackable, amount);
@@ -4931,7 +4876,7 @@ mod w6_d2_closure_tests {
 
     #[test]
     fn drop_scatter_and_tax_and_price_audit_controls() {
-        let drop_pos = json!({
+        let drop_audit = json!({
             "inputs": {},
             "expected": {
                 "nativeOrder": ["angle", "radius"],
@@ -4940,17 +4885,7 @@ mod w6_d2_closure_tests {
                 "geodataLanding": { "js": "straightMoveEnd", "native": "skipped" }
             }
         });
-        assert_eq!(drop_ground_scatter_and_instances(&drop_pos), Outcome::Pass);
-        let drop_neg = json!({
-            "inputs": {},
-            "expected": {
-                "nativeOrder": ["radius", "angle"],
-                "jsOrder": ["radius", "angle"],
-                "distributionIdentical": true,
-                "geodataLanding": { "js": "straightMoveEnd", "native": "skipped" }
-            }
-        });
-        assert!(matches!(drop_ground_scatter_and_instances(&drop_neg), Outcome::Fail(_)));
+        assert!(matches!(drop_ground_scatter_and_instances(&drop_audit), Outcome::Unsupported(_)));
 
         let tax_pos = json!({
             "id": "residence-tax-complement-audit",

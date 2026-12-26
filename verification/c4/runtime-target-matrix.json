@@ -1076,18 +1076,18 @@
         "known-divergence": 1,
         "model-only": 2,
         "runtime-path": 1,
-        "uncovered": 1,
-        "vector-executable": 300
+        "uncovered": 2,
+        "vector-executable": 299
       },
       "conformanceStatus": {
         "not-executed": 9,
-        "pass": 272,
-        "unsupported": 35
+        "pass": 262,
+        "unsupported": 45
       },
       "handoffPriority": {
         "P0": 1,
-        "P1": 1,
-        "none": 314
+        "P1": 2,
+        "none": 313
       },
       "bridgedRules": 27,
       "bridgedProven": 25,
@@ -1132,29 +1132,29 @@
         "rulesAtTarget": 316
       },
       "conformance": {
-        "pass": 272,
+        "pass": 262,
         "fail": 0,
-        "unsupported": 35,
+        "unsupported": 45,
         "notExecuted": 9
       },
       "adapter": {
         "handled": 7339,
-        "supported": 7250,
-        "pass": 7250,
+        "supported": 7237,
+        "pass": 7237,
         "fail": 0,
-        "unsupported": 89,
+        "unsupported": 102,
         "rulesWithAdapter": 304,
-        "rulesWithAdapterExecution": 297,
-        "rulesAllUnsupported": 7
+        "rulesWithAdapterExecution": 296,
+        "rulesAllUnsupported": 8
       },
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 7301,
-        "unionUpper": 7301,
+        "unionLower": 7290,
+        "unionUpper": 7290,
         "unionTotal": 7446,
-        "unionPct": 98.05,
-        "adapterSupportedPct": 97.37,
+        "unionPct": 97.9,
+        "adapterSupportedPct": 97.19,
         "adapterHandledPct": 98.56
       },
       "existingTests": {
@@ -1181,7 +1181,7 @@
         "unapplied": 0
       },
       "blocking": {
-        "rules": 271,
+        "rules": 261,
         "status": "pass",
         "violations": 0,
         "existingTestsPass": true
@@ -1263,18 +1263,18 @@
         },
         "conformanceStatus": {
           "not-executed": 9,
-          "pass": 272,
-          "unsupported": 35
+          "pass": 262,
+          "unsupported": 45
         },
         "adapter": {
           "handled": 7339,
-          "supported": 7250,
-          "pass": 7250,
+          "supported": 7237,
+          "pass": 7237,
           "fail": 0,
-          "unsupported": 89,
+          "unsupported": 102,
           "rulesWithAdapter": 304,
-          "rulesWithAdapterExecution": 297,
-          "rulesAllUnsupported": 7
+          "rulesWithAdapterExecution": 296,
+          "rulesAllUnsupported": 8
         },
         "crosswalk": {
           "entries": 0,
@@ -1282,7 +1282,7 @@
           "explainedRuntimeLag": 0,
           "unsupported": 0
         },
-        "blocking": 271,
+        "blocking": 261,
         "existingTests": {
           "tests": 40,
           "pass": 40,
@@ -1292,11 +1292,11 @@
         "existingOracle": {
           "executed": 549,
           "fileLevel": 626,
-          "unionLower": 7301,
-          "unionUpper": 7301,
+          "unionLower": 7290,
+          "unionUpper": 7290,
           "unionTotal": 7446,
-          "unionPct": 98.05,
-          "adapterSupportedPct": 97.37,
+          "unionPct": 97.9,
+          "adapterSupportedPct": 97.19,
           "adapterHandledPct": 98.56
         }
       },
@@ -5835,24 +5835,24 @@
       },
       "conformanceStatus": {
         "not-executed": 9,
-        "pass": 272,
-        "unsupported": 35
+        "pass": 262,
+        "unsupported": 45
       },
       "conformance": {
-        "pass": 272,
+        "pass": 262,
         "fail": 0,
-        "unsupported": 35,
+        "unsupported": 45,
         "notExecuted": 9
       },
       "adapter": {
         "handled": 7339,
-        "supported": 7250,
-        "pass": 7250,
+        "supported": 7237,
+        "pass": 7237,
         "fail": 0,
-        "unsupported": 89,
+        "unsupported": 102,
         "rulesWithAdapter": 304,
-        "rulesWithAdapterExecution": 297,
-        "rulesAllUnsupported": 7
+        "rulesWithAdapterExecution": 296,
+        "rulesAllUnsupported": 8
       },
       "crosswalk": {
         "entries": 0,
@@ -5860,7 +5860,7 @@
         "explainedRuntimeLag": 0,
         "unsupported": 0
       },
-      "blocking": 271,
+      "blocking": 261,
       "existingTests": {
         "tests": 40,
         "pass": 40,
@@ -5870,11 +5870,11 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 7301,
-        "unionUpper": 7301,
+        "unionLower": 7290,
+        "unionUpper": 7290,
         "unionTotal": 7446,
-        "unionPct": 98.05,
-        "adapterSupportedPct": 97.37,
+        "unionPct": 97.9,
+        "adapterSupportedPct": 97.19,
         "adapterHandledPct": 98.56
       },
       "classes": {
@@ -5882,13 +5882,13 @@
         "known-divergence": 1,
         "model-only": 2,
         "runtime-path": 1,
-        "uncovered": 1,
-        "vector-executable": 300
+        "uncovered": 2,
+        "vector-executable": 299
       },
       "handoffPriority": {
         "P0": 1,
-        "P1": 1,
-        "none": 314
+        "P1": 2,
+        "none": 313
       },
       "mismatchRuleCount": 0,
       "mismatchVectorCount": 0,
@@ -5910,8 +5910,8 @@
     "statusBuckets": {
       "byStatus": {
         "not-executed": 9,
-        "pass": 272,
-        "unsupported": 35
+        "pass": 262,
+        "unsupported": 45
       },
       "failRuleIds": [],
       "mismatchRuleIds": [],
@@ -5963,7 +5963,6 @@
         "damage.physical_skill_resolution",
         "damage.reflection",
         "damage.rounding_and_minimum",
-        "damage.target_modifiers",
         "data.c4_table_schema",
         "death.exp_loss_brackets",
         "death.karma_item_drop",
@@ -5976,12 +5975,10 @@
         "drop.amount_roll",
         "drop.chance_roll",
         "drop.deep_blue",
-        "drop.ground_scatter_and_instances",
         "drop.group_rate",
         "drop.item_selection",
         "effect.buff_slot_limits",
         "effect.damage_reflection",
-        "effect.expiry_persistence",
         "effect.impairment_gates",
         "effect.periodic_ticks",
         "effect.stack_displacement",
@@ -6025,10 +6022,8 @@
         "item.drop_restrictions_and_pet_metadata",
         "item.pet_locked_guards",
         "item.stackable_semantics",
-        "karma.access_restrictions",
         "karma.exp_wash",
         "karma.guard_engagement",
-        "karma.pk_state",
         "karma.town_travel_bot",
         "magic.resist_outcome",
         "magic.success_rate",
@@ -6063,12 +6058,10 @@
         "progression.level_up_skills",
         "progression.max_level",
         "progression.overcap_policy",
-        "pvp.config_defaults",
         "pvp.damage_multiplier",
         "pvp.flag_state",
         "pvp.flag_trigger",
         "pvp.kill_credit",
-        "pvp.kill_tally",
         "pvp.relation_state",
         "pvp.zone_suppression",
         "quest.abort_cleanup",
@@ -6093,7 +6086,6 @@
         "quest.talk_selection",
         "rates.preset_normalization",
         "rates.progression_profile",
-        "regen.posture_residence",
         "regen.tick_formula",
         "req.bitmask_evaluator",
         "req.condition_flags",
@@ -6114,7 +6106,6 @@
         "rng.roll_semantics",
         "sa.attack_angle",
         "sa.weapon_passives",
-        "sa.weapon_procs",
         "servitor.exp_penalty",
         "sets.armor_set_bonus",
         "seven_signs.certificates",
@@ -6173,7 +6164,6 @@
         "store.limits_and_restrictions",
         "store.settlement_conservation",
         "summon.pet_cubic",
-        "summon.servitor_lifecycle",
         "targeting.player_select_attack",
         "trade.capacity_guards",
         "trade.escrow_lifecycle",
@@ -6191,10 +6181,10 @@
       ]
     },
     "unsupported": {
-      "vectors": 89,
-      "rules": 35,
-      "allUnsupportedRules": 7,
-      "allUnsupportedVectors": 12
+      "vectors": 102,
+      "rules": 45,
+      "allUnsupportedRules": 8,
+      "allUnsupportedVectors": 13
     },
     "notExecuted": {
       "count": 9,
@@ -6211,7 +6201,7 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 271,
+      "rules": 261,
       "status": "pass",
       "violations": 0,
       "existingTestsPass": true,
@@ -6263,7 +6253,6 @@
         "damage.physical_skill_resolution",
         "damage.reflection",
         "damage.rounding_and_minimum",
-        "damage.target_modifiers",
         "data.c4_table_schema",
         "death.exp_loss_brackets",
         "death.karma_item_drop",
@@ -6276,12 +6265,10 @@
         "drop.amount_roll",
         "drop.chance_roll",
         "drop.deep_blue",
-        "drop.ground_scatter_and_instances",
         "drop.group_rate",
         "drop.item_selection",
         "effect.buff_slot_limits",
         "effect.damage_reflection",
-        "effect.expiry_persistence",
         "effect.impairment_gates",
         "effect.periodic_ticks",
         "effect.stack_displacement",
@@ -6325,10 +6312,8 @@
         "item.drop_restrictions_and_pet_metadata",
         "item.pet_locked_guards",
         "item.stackable_semantics",
-        "karma.access_restrictions",
         "karma.exp_wash",
         "karma.guard_engagement",
-        "karma.pk_state",
         "karma.town_travel_bot",
         "magic.resist_outcome",
         "magic.success_rate",
@@ -6363,12 +6348,10 @@
         "progression.level_up_skills",
         "progression.max_level",
         "progression.overcap_policy",
-        "pvp.config_defaults",
         "pvp.damage_multiplier",
         "pvp.flag_state",
         "pvp.flag_trigger",
         "pvp.kill_credit",
-        "pvp.kill_tally",
         "pvp.relation_state",
         "pvp.zone_suppression",
         "quest.adena_scaling",
@@ -6392,7 +6375,6 @@
         "quest.talk_selection",
         "rates.preset_normalization",
         "rates.progression_profile",
-        "regen.posture_residence",
         "regen.tick_formula",
         "req.bitmask_evaluator",
         "req.condition_flags",
@@ -6413,7 +6395,6 @@
         "rng.roll_semantics",
         "sa.attack_angle",
         "sa.weapon_passives",
-        "sa.weapon_procs",
         "servitor.exp_penalty",
         "sets.armor_set_bonus",
         "seven_signs.certificates",
@@ -6472,7 +6453,6 @@
         "store.limits_and_restrictions",
         "store.settlement_conservation",
         "summon.pet_cubic",
-        "summon.servitor_lifecycle",
         "targeting.player_select_attack",
         "trade.capacity_guards",
         "trade.escrow_lifecycle",
@@ -8888,7 +8868,7 @@
         ],
         "oracleVectorCount": 35,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "pass",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -10142,7 +10122,7 @@
         ],
         "oracleVectorCount": 15,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "pass",
+        "conformanceStatus": "unsupported",
         "gapStatus": "closed",
         "handoffPriority": "none"
       },
@@ -12241,7 +12221,7 @@
         ],
         "oracleVectorCount": 55,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "pass",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -12375,7 +12355,7 @@
         ],
         "oracleVectorCount": 16,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "pass",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -13172,7 +13152,7 @@
         ],
         "oracleVectorCount": 16,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "pass",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -13491,7 +13471,7 @@
         ],
         "oracleVectorCount": 15,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "pass",
+        "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -14889,7 +14869,7 @@
         ],
         "oracleVectorCount": 8,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "pass",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -17139,7 +17119,7 @@
         ],
         "oracleVectorCount": 6,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "pass",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -17227,7 +17207,7 @@
         ],
         "oracleVectorCount": 21,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "pass",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -17544,10 +17524,10 @@
           "oracle-vectors/pvp-flags.json"
         ],
         "oracleVectorCount": 1,
-        "conformanceClass": "vector-executable",
-        "conformanceStatus": "pass",
+        "conformanceClass": "uncovered",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
-        "handoffPriority": "none"
+        "handoffPriority": "P1"
       },
       "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (C4/Lisvus PvP, karma, party and request config defaults audit), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/332.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/332",

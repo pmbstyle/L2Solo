@@ -31,6 +31,15 @@ pub const PARTY_QUEST_MAX_HEIGHT_DIFFERENCE: f64 = 400.0;
 /// party bonus count (they still receive shares and remainder units).
 pub const PARTY_LOW_LEVEL_GAP: f64 = 20.0;
 
+/// Returns whether an offset `(dx, dy, dz)` is strictly inside the canonical
+/// C4 3-D party reward radius (`dx^2 + dy^2 + dz^2 < PARTY_REWARD_RADIUS^2`).
+/// Non-finite offsets always return `false`.
+#[inline]
+pub fn is_within_party_reward_radius(dx: f64, dy: f64, dz: f64) -> bool {
+    let dist_sq = dx * dx + dy * dy + dz * dz;
+    dist_sq.is_finite() && dist_sq < PARTY_REWARD_RADIUS * PARTY_REWARD_RADIUS
+}
+
 /// `Math.max(1, Number(level || 1))`: `0`, `NaN`, negative and sub-1 values
 /// normalize to `1`; positive values pass through.
 #[inline]
@@ -485,6 +494,20 @@ mod tests {
         // Missing exp_muls default to 1.0.
         let defaulted = party_kill_rewards(&[20.0, 20.0], 100.0, 20.0, 1.0, 1.0, &[]);
         assert_eq!(defaulted.iter().map(|r| (r.granted_exp, r.granted_sp)).collect::<Vec<_>>(), vec![(65, 13), (65, 13)]);
+    }
+
+    #[test]
+    fn party_reward_radius_is_strict_3d_including_z_axis() {
+        assert!(is_within_party_reward_radius(1499.0, 0.0, 0.0));
+        assert!(!is_within_party_reward_radius(1500.0, 0.0, 0.0));
+        // 2-D distance is 1200 (< 1500), but 3-D distance with dz=900 is exactly 1500 -> excluded.
+        assert!(!is_within_party_reward_radius(1200.0, 0.0, 900.0));
+        assert!(is_within_party_reward_radius(1200.0, 0.0, 899.0));
+        // Pure Z offset.
+        assert!(is_within_party_reward_radius(0.0, 0.0, 1499.0));
+        assert!(!is_within_party_reward_radius(0.0, 0.0, 1500.0));
+        assert!(!is_within_party_reward_radius(0.0, 0.0, f64::NAN));
+        assert!(!is_within_party_reward_radius(f64::INFINITY, 0.0, 0.0));
     }
 
     #[test]

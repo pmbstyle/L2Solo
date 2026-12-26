@@ -526,10 +526,10 @@
       "executed": 55,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 55,
+      "pass": 53,
       "ruleId": "damage.target_modifiers",
-      "supported": 55,
-      "unsupported": 0,
+      "supported": 53,
+      "unsupported": 2,
       "vectors": 55
     },
     {
@@ -656,10 +656,10 @@
       "executed": 15,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 15,
+      "pass": 14,
       "ruleId": "drop.ground_scatter_and_instances",
-      "supported": 15,
-      "unsupported": 0,
+      "supported": 14,
+      "unsupported": 1,
       "vectors": 15
     },
     {
@@ -706,10 +706,10 @@
       "executed": 16,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 16,
+      "pass": 14,
       "ruleId": "effect.expiry_persistence",
-      "supported": 16,
-      "unsupported": 0,
+      "supported": 14,
+      "unsupported": 2,
       "vectors": 16
     },
     {
@@ -1186,10 +1186,10 @@
       "executed": 6,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 6,
+      "pass": 5,
       "ruleId": "karma.access_restrictions",
-      "supported": 6,
-      "unsupported": 0,
+      "supported": 5,
+      "unsupported": 1,
       "vectors": 6
     },
     {
@@ -1216,10 +1216,10 @@
       "executed": 21,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 21,
+      "pass": 20,
       "ruleId": "karma.pk_state",
-      "supported": 21,
-      "unsupported": 0,
+      "supported": 20,
+      "unsupported": 1,
       "vectors": 21
     },
     {
@@ -1736,10 +1736,10 @@
       "executed": 1,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 1,
+      "pass": 0,
       "ruleId": "pvp.config_defaults",
-      "supported": 1,
-      "unsupported": 0,
+      "supported": 0,
+      "unsupported": 1,
       "vectors": 1
     },
     {
@@ -1786,10 +1786,10 @@
       "executed": 35,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 35,
+      "pass": 34,
       "ruleId": "pvp.kill_tally",
-      "supported": 35,
-      "unsupported": 0,
+      "supported": 34,
+      "unsupported": 1,
       "vectors": 35
     },
     {
@@ -2106,10 +2106,10 @@
       "executed": 16,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 16,
+      "pass": 15,
       "ruleId": "regen.posture_residence",
-      "supported": 16,
-      "unsupported": 0,
+      "supported": 15,
+      "unsupported": 1,
       "vectors": 16
     },
     {
@@ -2326,10 +2326,10 @@
       "executed": 15,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 15,
+      "pass": 13,
       "ruleId": "sa.weapon_procs",
-      "supported": 15,
-      "unsupported": 0,
+      "supported": 13,
+      "unsupported": 2,
       "vectors": 15
     },
     {
@@ -3006,10 +3006,10 @@
       "executed": 8,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 8,
+      "pass": 7,
       "ruleId": "summon.servitor_lifecycle",
-      "supported": 8,
-      "unsupported": 0,
+      "supported": 7,
+      "unsupported": 1,
       "vectors": 8
     },
     {
@@ -3168,12 +3168,12 @@
   "totals": {
     "executed": 7339,
     "fail": 0,
-    "pass": 7250,
+    "pass": 7237,
     "rules": 316,
     "rulesWithAdapter": 304,
-    "rulesWithAdapterExecution": 297,
-    "supported": 7250,
-    "unsupported": 89,
+    "rulesWithAdapterExecution": 296,
+    "supported": 7237,
+    "unsupported": 102,
     "vectors": 7446
   },
   "unsupported": [
@@ -3232,6 +3232,36 @@
       "vectorId": "geodata-proof-inventory"
     },
     {
+      "file": "damage-modifiers.json",
+      "message": "damage.target_modifiers: static NPC data-audit vector requires shared production loader invocation (not duplicated census)",
+      "ruleId": "damage.target_modifiers",
+      "vectorId": "data-audit-loaded-npc-traits"
+    },
+    {
+      "file": "damage-modifiers.json",
+      "message": "damage.target_modifiers: static NPC data-audit vector requires shared production loader invocation (not duplicated census)",
+      "ruleId": "damage.target_modifiers",
+      "vectorId": "data-audit-loaded-npc-passive-modifiers"
+    },
+    {
+      "file": "drop-instances.json",
+      "message": "drop.ground_scatter_and_instances: RNG draw-order/geodata audit vector",
+      "ruleId": "drop.ground_scatter_and_instances",
+      "vectorId": "rng-draw-order-audit"
+    },
+    {
+      "file": "effects.json",
+      "message": "effect.expiry_persistence: audit pending live schema/order execution test (not source-text grep)",
+      "ruleId": "effect.expiry_persistence",
+      "vectorId": "restore-persist-all-policy-audit"
+    },
+    {
+      "file": "effects.json",
+      "message": "effect.expiry_persistence: audit pending live schema/order execution test (not source-text grep)",
+      "ruleId": "effect.expiry_persistence",
+      "vectorId": "restore-before-userinfo-order"
+    },
+    {
       "file": "geodata-barriers.json",
       "message": "geodata.barrier_garden_of_eva: data-invariant door table audit vector; Garden of Eva 420s open/close state machine and DoorStatusUpdate broadcasts are not yet wired in l2-server",
       "ruleId": "geodata.barrier_garden_of_eva",
@@ -3248,6 +3278,18 @@
       "message": "geodata.los: Garden of Eva 420s open/close door cycle is not yet wired in l2-server",
       "ruleId": "geodata.los",
       "vectorId": "garden-barrier-blocks"
+    },
+    {
+      "file": "karma-pk.json",
+      "message": "persistence/behaviour audit vector (characters pvp/pk/karma columns; no pure function)",
+      "ruleId": "karma.pk_state",
+      "vectorId": "persistence-audit"
+    },
+    {
+      "file": "karma-pk.json",
+      "message": "karma.access_restrictions: AltSettings.properties config audit diverges from L2Solo closesTowns policy (shop/warehouse refused outside Floran)",
+      "ruleId": "karma.access_restrictions",
+      "vectorId": "alt-karma-defaults"
     },
     {
       "file": "manor-fishing-rift.json",
@@ -3490,6 +3532,18 @@
       "vectorId": "noblesse-items-and-runtime-census"
     },
     {
+      "file": "pvp-flags.json",
+      "message": "config-default audit: pure dependency constants verified for [pvpProperties.MinKarma, pvpProperties.MaxKarma, pvpProperties.XPDivider, pvpProperties.MinimumPKRequiredToDrop, ratesProperties.KarmaDropLimit, ratesProperties.KarmaRateDrop, ratesProperties.KarmaRateDropItem, ratesProperties.KarmaRateDropEquip, ratesProperties.KarmaRateDropEquipWeapon, pvpProperties.PvPVsPvPTime, nativeVsReference.partyRewardRadius.native, requestTimeoutSeconds, altSettings.AltKarmaPlayerCanUseGK, altSettings.AltKarmaPlayerCanBeKilledInPeaceZone]; nativeVsReference.flagMs.native=15000 superseded by C4 PvPVsPvPTime=20000, but reference/runtime config fields are unverified or divergent (pvpProperties.BaseKarmaLost/AwardPKKillPVPPoint/PvPVsNormalTime, altSettings.AltKarmaPlayerCanShop/Teleport/Trade/UseWareHouse/AltPartyRange*/AltChannelActivationCount, otherProperties.{PartyXpCutoffMethod,PartyXpCutoffPercent,PartyXpCutoffLevel}, nativeVsReference reference values/notes)",
+      "ruleId": "pvp.config_defaults",
+      "vectorId": "lisvus-and-native-config-audit"
+    },
+    {
+      "file": "pvp-kill-tally.json",
+      "message": "flag-duration vector also pins Lisvus PvP-vs-normal timer (40000 ms) not exposed by l2-c4-rules-core; PVP_FLAG_MS matches C4 PvP-vs-PvP 20000 ms (deliberate divergence from pre-cutover vector flagMs=15000)",
+      "ruleId": "pvp.kill_tally",
+      "vectorId": "flag-duration-ms"
+    },
+    {
       "file": "quest-content.json",
       "message": "recipe content-closure census includes contractIds (owned by l2-server quest_adapters.rs) and item catalog snapshot audit; no pure fn",
       "ruleId": "quest.recipe_field_contract",
@@ -3554,6 +3608,24 @@
       "message": "quest.quest_spawn_ownership: session-local/template metadata audit vector",
       "ruleId": "quest.quest_spawn_ownership",
       "vectorId": "spawn-q501-chest-template"
+    },
+    {
+      "file": "regen.json",
+      "message": "regen.posture_residence: npc-unscaled-audit diverges from runtime (regular NPCs and summons divide tmpl.rev_hp/rev_mp by 3.0; clan hall regen is live while castle regen remains absent)",
+      "ruleId": "regen.posture_residence",
+      "vectorId": "npc-unscaled-audit"
+    },
+    {
+      "file": "sa-sets-enchant.json",
+      "message": "sa.weapon_procs: 'proc-magic-paralyze-data' pins C4 reference metadata/bindings (120s, activateRate=20, WIT, 5639/6315/7718) that diverge from runtime compat policy (15s) and frozen weapon_sa.json",
+      "ruleId": "sa.weapon_procs",
+      "vectorId": "proc-magic-paralyze-data"
+    },
+    {
+      "file": "sa-sets-enchant.json",
+      "message": "sa.weapon_procs: 'proc-magic-paralyze-bindings' pins C4 reference metadata/bindings (120s, activateRate=20, WIT, 5639/6315/7718) that diverge from runtime compat policy (15s) and frozen weapon_sa.json",
+      "ruleId": "sa.weapon_procs",
+      "vectorId": "proc-magic-paralyze-bindings"
     },
     {
       "file": "seven-signs.json",
@@ -3680,6 +3752,12 @@
       "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
       "ruleId": "siege.headquarters_and_siege_skills",
       "vectorId": "hq-already-placed"
+    },
+    {
+      "file": "skill-targets-summon.json",
+      "message": "summon.servitor_lifecycle: summon-action-map diverges from summon.rs (0x34=unsummon and 0x35/0x36=move-to-pawn are swapped vs vector move=52/unsummon=[53,54], and only 5 servitor skill actions 0x2d/0x2e/1005/1016/1017 are implemented vs range [32,48,1000,1017])",
+      "ruleId": "summon.servitor_lifecycle",
+      "vectorId": "summon-action-map"
     },
     {
       "file": "spawn-respawn.json",
