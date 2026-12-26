@@ -3865,6 +3865,281 @@ struct CatalogStaticResults {
     all_town_live_ok: bool,
 }
 
+/// Live unseeded TCP E2E check proving `data/Npcs/ai.json` (`npc_ai_types`) actively governs
+/// `combat.rs::try_cast_npc_combat_skill` skill selection rather than falling back to `CHOICE_AI_NONE`.
+/// Compares Lirein Elder (44, `BALANCED`, enemy skills 4151+4160 -> expected 16.4% first-action cast;
+/// buggy `CHOICE_AI_NONE` auto-classifies as `MAGE` -> 51.25%) against Oel Mahum Witch Doctor (576,
+/// `MAGE`, identical enemy skills 4151+4160 -> expected 51.25% positive control) using zero SQL writes.
+fn run_live_npc_ai_type_override_e2e(
+    game_port: u16,
+    timeout: Duration,
+) -> Result<String, String> {
+    use std::collections::HashMap;
+    struct AiBatchSpec {
+        account: &'static str,
+        char_name: &'static str,
+        npc_id: i32,
+        spawn_count: usize,
+        coords: (i32, i32, i32),
+        hostile: bool,
+    }
+
+    fn run_batch(
+        game_port: u16,
+        timeout: Duration,
+        spec: &AiBatchSpec,
+    ) -> Result<(usize, usize, usize), String> {
+        ensure_char(game_port, spec.account, spec.char_name, timeout)
+            .map_err(|e| format!("ai batch {} ensure_char: {e}", spec.char_name))?;
+        let (mut c, ui) = login_and_read(game_port, spec.account, true, 250, timeout)
+            .map_err(|e| format!("ai batch {} login: {e}", spec.char_name))?;
+        let my_obj_id = ui
+            .object_id
+            .ok_or_else(|| format!("ai batch {}: missing object_id in UserInfo", spec.char_name))?;
+        let result = (|| -> Result<(usize, usize, usize), String> {
+            reopen_admin_panel(&mut c, timeout)?;
+            admin_set_level_and_sync(&mut c, 76, timeout)?;
+            // Equip Imperial Crusader S-grade armor + shield + Tateossian jewelry set so Lv 76
+            // probes survive all concurrent physical & magic first actions cleanly.
+            let mut equipped_objs: HashSet<i32> = HashSet::new();
+            for item_id in [6373i32, 6374, 6375, 6376, 6377, 6378, 920, 858, 858, 889, 889] {
+                let seq_g = c.next_seq();
+                c.bypass(&format!("admin-give-item {} {item_id} 1", spec.char_name))?;
+                let list_pkt = c
+                    .wait_packet(seq_g, timeout, |p| {
+                        p.opcode == Some(0x1b)
+                            && crate::wire_client::decode_items_list(&p.body).is_ok_and(|l| {
+                                l.items.iter().any(|it| {
+                                    it.item_id == item_id && !equipped_objs.contains(&it.object_id)
+                                })
+                            })
+                    })
+                    .map_err(|e| format!("admin-give-item {item_id} no ItemsList containing new {item_id}: {e}"))?;
+                let list = crate::wire_client::decode_items_list(&list_pkt.body)
+                    .map_err(|e| format!("decode ItemsList for {item_id}: {e:?}"))?;
+                let obj_id = list
+                    .items
+                    .iter()
+                    .find(|it| it.item_id == item_id && !equipped_objs.contains(&it.object_id))
+                    .map(|it| it.object_id)
+                    .ok_or_else(|| format!("missing new item {item_id} in ItemsList after admin-give-item"))?;
+                equipped_objs.insert(obj_id);
+                let seq_u = c.next_seq();
+                c.use_item(obj_id)?;
+                let _ = c.wait_packet(seq_u, timeout, |p| p.opcode == Some(0x04));
+            }
+            admin_full_buff_and_drain(&mut c, timeout)?;
+            let (tx, ty, tz) = spec.coords;
+            let _ = teleport_and_sync_aoi(&mut c, tx, ty, tz, timeout)?;
+
+            let mut tracked: HashSet<i32> = HashSet::with_capacity(spec.spawn_count);
+            let mut first_obj_id: Option<i32> = None;
+            for i in 0..spec.spawn_count {
+                let seq_s = c.next_seq();
+                c.bypass(&format!("admin-spawn {}", spec.npc_id))?;
+                let pkt = c
+                    .wait_packet(seq_s, timeout, |p| {
+                        p.opcode == Some(0x16)
+                            && decode_npc_info_header(&p.body).is_ok_and(|n| {
+                                n.template_id == spec.npc_id && !tracked.contains(&n.object_id)
+                            })
+                    })
+                    .map_err(|e| {
+                        format!(
+                            "ai batch {} spawn {}/{}: missing NpcInfo (0x16) for {}: {e}",
+                            spec.char_name,
+                            i + 1,
+                            spec.spawn_count,
+                            spec.npc_id
+                        )
+                    })?;
+                let npc = decode_npc_info_header(&pkt.body)
+                    .map_err(|e| format!("decode NpcInfo for {}: {e:?}", spec.npc_id))?;
+                if first_obj_id.is_none() {
+                    first_obj_id = Some(npc.object_id);
+                }
+                tracked.insert(npc.object_id);
+            }
+
+            // Wait out the 10 s hostile-aggro / social-assist spawn grace while draining TCP.
+            let grace_deadline = std::time::Instant::now() + Duration::from_millis(10_600);
+            let seq_obs = c.next_seq();
+            while std::time::Instant::now() < grace_deadline {
+                let rem = grace_deadline.saturating_duration_since(std::time::Instant::now());
+                let _ = c.poll_packet(rem.min(Duration::from_millis(200)));
+            }
+
+            let mut first_actions: HashMap<i32, Option<i32>> = HashMap::with_capacity(tracked.len());
+            let mut next_pull_at = std::time::Instant::now();
+            let mut pull_attempts = 0usize;
+            let observe_deadline = std::time::Instant::now() + Duration::from_secs(12);
+            let observe_from = if spec.hostile { seq_obs } else { c.next_seq() };
+
+            let ingest = |c: &C4WireClient,
+                          from_seq: u64,
+                          tracked: &HashSet<i32>,
+                          my_obj_id: i32,
+                          npc_id: i32,
+                          out: &mut HashMap<i32, Option<i32>>|
+             -> Result<(), String> {
+                for p in c.packets_from(from_seq) {
+                    match p.opcode {
+                        Some(0x48) => {
+                            if let Ok(msu) = crate::wire_client::decode_magic_skill_use(&p.body) {
+                                if tracked.contains(&msu.actor_id) && msu.target_id == my_obj_id {
+                                    if !matches!(msu.skill_id, 4151 | 4160) {
+                                        return Err(format!(
+                                            "npc {npc_id} (obj {}) cast unexpected skill {} (expected 4151/4160)",
+                                            msu.actor_id, msu.skill_id
+                                        ));
+                                    }
+                                    out.entry(msu.actor_id).or_insert(Some(msu.skill_id));
+                                }
+                            }
+                        }
+                        Some(0x05) => {
+                            if let Some((src, dst, _, _)) = decode_attack_header(&p.body) {
+                                if tracked.contains(&src) && dst == my_obj_id {
+                                    out.entry(src).or_insert(None);
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                Ok(())
+            };
+
+            ingest(&c, observe_from, &tracked, my_obj_id, spec.npc_id, &mut first_actions)?;
+            while first_actions.len() < tracked.len() && std::time::Instant::now() < observe_deadline {
+                if !spec.hostile
+                    && first_actions.is_empty()
+                    && std::time::Instant::now() >= next_pull_at
+                    && pull_attempts < 5
+                {
+                    if let Some(target_id) = first_obj_id {
+                        let _ = c.action(target_id, tx, ty, tz, false);
+                        let _ = c.attack(target_id, tx, ty, tz, false);
+                    }
+                    pull_attempts += 1;
+                    next_pull_at = std::time::Instant::now() + Duration::from_millis(1_500);
+                }
+                let _ = c.poll_packet(Duration::from_millis(150));
+                ingest(&c, observe_from, &tracked, my_obj_id, spec.npc_id, &mut first_actions)?;
+            }
+
+            let casts = first_actions.values().filter(|v| v.is_some()).count();
+            let melee = first_actions.values().filter(|v| v.is_none()).count();
+            let _ = teleport_and_sync_aoi(&mut c, 83_400, 147_943, -3_404, timeout);
+            Ok((first_actions.len(), casts, melee))
+        })();
+        let _ = c.logout_and_close_ack(timeout);
+        result
+    }
+
+    let batches = [
+        AiBatchSpec {
+            account: "headless_aib",
+            char_name: "HeadlessAib1",
+            npc_id: 44,
+            spawn_count: 80,
+            coords: (25_265, 43_581, -3_592),
+            hostile: true,
+        },
+        AiBatchSpec {
+            account: "headless_aim1",
+            char_name: "HeadlessAim1",
+            npc_id: 576,
+            spawn_count: 20,
+            coords: (23_048, 56_322, -3_376),
+            hostile: false,
+        },
+        AiBatchSpec {
+            account: "headless_aim2",
+            char_name: "HeadlessAim2",
+            npc_id: 576,
+            spawn_count: 20,
+            coords: (1_100, 58_420, -3_524),
+            hostile: false,
+        },
+        AiBatchSpec {
+            account: "headless_aim3",
+            char_name: "HeadlessAim3",
+            npc_id: 576,
+            spawn_count: 20,
+            coords: (180_602, -174_607, -3_567),
+            hostile: false,
+        },
+        AiBatchSpec {
+            account: "headless_aim4",
+            char_name: "HeadlessAim4",
+            npc_id: 576,
+            spawn_count: 20,
+            coords: (185_453, -181_110, -3_692),
+            hostile: false,
+        },
+    ];
+
+    let results: Vec<Result<(usize, usize, usize), String>> = std::thread::scope(|scope| {
+        let handles: Vec<_> = batches
+            .iter()
+            .map(|spec| scope.spawn(move || run_batch(game_port, timeout, spec)))
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| h.join().unwrap_or_else(|_| Err("ai batch thread panicked".to_string())))
+            .collect()
+    });
+
+    let (bal_total, bal_casts, bal_melee) =
+        results[0].as_ref().cloned().map_err(|e| format!("bal_44: {e}"))?;
+    let mut mage_total = 0usize;
+    let mut mage_casts = 0usize;
+    let mut mage_melee = 0usize;
+    for (idx, res) in results[1..].iter().enumerate() {
+        let (t, ca, me) = res
+            .as_ref()
+            .cloned()
+            .map_err(|e| format!("mage_576_{}: {e}", idx + 1))?;
+        mage_total += t;
+        mage_casts += ca;
+        mage_melee += me;
+    }
+
+    if bal_total < 70 {
+        return Err(format!(
+            "ai.json BALANCED (44) observed only {bal_total}/80 first actions (casts={bal_casts} melee={bal_melee})"
+        ));
+    }
+    if mage_total < 70 {
+        return Err(format!(
+            "ai.json MAGE (576) observed only {mage_total}/80 first actions (casts={mage_casts} melee={mage_melee})"
+        ));
+    }
+    // Binomial separation at n=80 (4151+4160): BALANCED=16.4% (<=31% -> <=24/80, flake=0.07%,
+    // miss-bug=0.01%), MAGE=51.25% (>=34% -> >=28/80, flake=0.11%, miss-broken=0.004%).
+    if bal_casts * 100 > bal_total * 31 {
+        return Err(format!(
+            "BALANCED npc 44 cast rate too high ({bal_casts}/{bal_total} = {:.1}%): combat.rs may ignore ai.json (buggy MAGE rate is 51.25%)",
+            (bal_casts as f64 * 100.0) / (bal_total as f64)
+        ));
+    }
+    if mage_casts * 100 < mage_total * 34 {
+        return Err(format!(
+            "MAGE npc 576 positive-control cast rate too low ({mage_casts}/{mage_total} = {:.1}%, expected ~51.25%)",
+            (mage_casts as f64 * 100.0) / (mage_total as f64)
+        ));
+    }
+    if bal_casts * mage_total >= mage_casts * bal_total {
+        return Err(format!(
+            "MAGE 576 ({mage_casts}/{mage_total}) did not exceed BALANCED 44 ({bal_casts}/{bal_total})"
+        ));
+    }
+    Ok(format!(
+        "ai_live_44_bal={bal_casts}/{bal_total}(melee={bal_melee}) ai_live_576_mage={mage_casts}/{mage_total}(melee={mage_melee})"
+    ))
+}
+
 fn run_catalog_live_e2e(
     ctx: &mut OracleCtx,
     game_port: u16,
@@ -6530,9 +6805,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         let adm_e2_res = reopen_admin_panel(&mut client, timeout);
 
         // 3) town_npcs::npc_catalogue_audit: static AI/skill/precedence audit + live overlay/Strong-Type
-        //    MAX_HP verification & paired positive (90001) + negative (9999999) admin-spawn controls.
-        //    (Note: ai.json remains loaded but unread at combat.rs:4385 CHOICE_AI_NONE, so c4_map keeps
-        //    d1.npc_catalogue_audit SmokeOnly.)
+        //    MAX_HP verification, paired positive (90001) + negative (9999999) admin-spawn controls,
+        //    and live unseeded ai.json (npc_ai_types) dispatch A/B test (BALANCED 44 vs MAGE 576).
         let npc_live_res: Result<String, String> = (|| {
             adm_e2_res.as_ref().map_err(Clone::clone)?;
             let (qa_hp, larva_hp, _, _) = ant_nest_res.as_ref().copied().map_err(|e| format!("ant_nest: {e}"))?;
@@ -6583,8 +6857,9 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             if spawned_bad {
                 return Err("admin-spawn 9999999 unexpectedly emitted NpcInfo (0x16)".to_string());
             }
+            let ai_live_msg = run_live_npc_ai_type_override_e2e(game_port, timeout)?;
             Ok(format!(
-                "qa_12001_hp={qa_hp} larva_12002_hp={larva_hp} strong_794_hp={stakato_hp} pos_spawn_90001_obj={} bad_spawn_refused=true",
+                "qa_12001_hp={qa_hp} larva_12002_hp={larva_hp} strong_794_hp={stakato_hp} pos_spawn_90001_obj={} bad_spawn_refused=true {ai_live_msg}",
                 pos_npc.object_id
             ))
         })();
@@ -6593,7 +6868,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 "town_npcs::npc_catalogue_audit",
                 GROUP,
                 "npc.ai_type_assignment",
-                format!("AI/skill/precedence audit & live template/Strong-Type checks matched: {cat_msg}; {live_msg}"),
+                format!("AI/skill/precedence audit, live template/Strong-Type & ai.json dispatch matched: {cat_msg}; {live_msg}"),
             ),
             (Err(cat_err), live_r) => ctx.fail(
                 "town_npcs::npc_catalogue_audit",
@@ -6608,7 +6883,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 GROUP,
                 None,
                 Some("npc.ai_type_assignment"),
-                "Live NPC template precedence, Strong Type HP, or admin-spawn pos/neg guard failed",
+                "Live NPC template precedence, Strong Type HP, admin-spawn guard, or ai.json dispatch failed",
                 Some(format!("{live_err}; catalog={cat_msg}")),
             ),
         }

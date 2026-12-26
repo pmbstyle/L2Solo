@@ -4460,6 +4460,30 @@ fn tick_player_combat(
     }
 }
 
+/// Maps a raw `data/Npcs/ai.json` label to `l2_world_data::CHOICE_AI_*`.
+/// Matches canonical C4 (`NpcCombatChoice.aiTypeOfModel`): `corpse` and
+/// `healer` fight as `balanced`; missing or unknown labels yield `CHOICE_AI_NONE`.
+#[inline]
+fn parse_npc_ai_type(label: Option<&str>) -> u8 {
+    let Some(raw) = label.map(str::trim) else {
+        return l2_world_data::CHOICE_AI_NONE;
+    };
+    if raw.eq_ignore_ascii_case("fighter") {
+        l2_world_data::CHOICE_AI_FIGHTER
+    } else if raw.eq_ignore_ascii_case("mage") {
+        l2_world_data::CHOICE_AI_MAGE
+    } else if raw.eq_ignore_ascii_case("balanced")
+        || raw.eq_ignore_ascii_case("corpse")
+        || raw.eq_ignore_ascii_case("healer")
+    {
+        l2_world_data::CHOICE_AI_BALANCED
+    } else if raw.eq_ignore_ascii_case("archer") {
+        l2_world_data::CHOICE_AI_ARCHER
+    } else {
+        l2_world_data::CHOICE_AI_NONE
+    }
+}
+
 /// Selects and executes an active NPC combat skill via
 /// `l2_cold_world_core::npc_choice::{ai_type_for, select_skill}` and
 /// `l2_cold_world_core::fight_loop::npc_skill_reuse_ms`.
@@ -4513,7 +4537,7 @@ fn try_cast_npc_combat_skill(
     };
 
     let ai_type = ai_type_for(
-        l2_world_data::CHOICE_AI_NONE,
+        parse_npc_ai_type(world_data.npc_ai_type(tmpl.self_id)),
         skills,
         f64::from(tmpl.atk_radius),
     );
@@ -9610,6 +9634,140 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             ));
         }
         assert!(out_cd.is_empty(), "NPC on reuse cooldown must not re-cast");
+    }
+
+    #[test]
+    fn npc_ai_types_override_skill_and_radius_classification() {
+        use l2_world_data::{
+            NpcCombatSkill, CHOICE_AI_ARCHER, CHOICE_AI_BALANCED, CHOICE_AI_FIGHTER,
+            CHOICE_AI_MAGE, CHOICE_AI_NONE, NPC_SKILL_FLAG_SPELL, SKILL_CAT_DAMAGE,
+            SKILL_TARGET_ENEMY,
+        };
+
+        assert_eq!(parse_npc_ai_type(None), CHOICE_AI_NONE);
+        assert_eq!(parse_npc_ai_type(Some("")), CHOICE_AI_NONE);
+        assert_eq!(parse_npc_ai_type(Some("unknown")), CHOICE_AI_NONE);
+        assert_eq!(parse_npc_ai_type(Some("FIGHTER")), CHOICE_AI_FIGHTER);
+        assert_eq!(parse_npc_ai_type(Some(" mage ")), CHOICE_AI_MAGE);
+        assert_eq!(parse_npc_ai_type(Some("BALANCED")), CHOICE_AI_BALANCED);
+        assert_eq!(parse_npc_ai_type(Some("CORPSE")), CHOICE_AI_BALANCED);
+        assert_eq!(parse_npc_ai_type(Some("Healer")), CHOICE_AI_BALANCED);
+        assert_eq!(parse_npc_ai_type(Some("archer")), CHOICE_AI_ARCHER);
+
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let real = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
+        assert_eq!(parse_npc_ai_type(real.npc_ai_type(44)), CHOICE_AI_BALANCED);
+        assert_eq!(parse_npc_ai_type(real.npc_ai_type(576)), CHOICE_AI_MAGE);
+        assert_eq!(parse_npc_ai_type(real.npc_ai_type(66)), CHOICE_AI_FIGHTER);
+        assert_eq!(parse_npc_ai_type(real.npc_ai_type(301)), CHOICE_AI_ARCHER);
+        assert_eq!(parse_npc_ai_type(real.npc_ai_type(12789)), CHOICE_AI_BALANCED);
+        for (nid, expected_enemy_ids) in [(44u32, vec![4151u32, 4160]), (576u32, vec![4151, 4160])] {
+            let mut enemy_ids: Vec<u32> = real
+                .npc_combat_skills
+                .get(&nid)
+                .expect("expected real combat skills")
+                .iter()
+                .filter(|s| s.target_kind == SKILL_TARGET_ENEMY)
+                .map(|s| s.self_id)
+                .collect();
+            enemy_ids.sort_unstable();
+            assert_eq!(enemy_ids, expected_enemy_ids, "npc {nid} enemy skill set");
+        }
+
+        // Behavioral check: identical ranged spell skill (auto-classifies as MAGE = 25% cast
+        // chance at dist=600) must cast far less often when ai.json marks the NPC BALANCED (5%)
+        // or FIGHTER (3%) than when it is marked MAGE (25%).
+        let run_trials = |label: Option<&str>| -> usize {
+            let (mut world_data, store, mut state, player_id, npc_id, _helper_id) =
+                test_world_state_seeded(100.0, 1, 0, 0, 78);
+            let tmpl = Arc::clone(&state.npc_world.npcs.get(&npc_id).unwrap().template);
+            let tmpl_id = tmpl.self_id;
+            let ranged_spell = NpcCombatSkill {
+                self_id: 4001,
+                level: 1,
+                target_kind: SKILL_TARGET_ENEMY,
+                category: SKILL_CAT_DAMAGE,
+                flags: NPC_SKILL_FLAG_SPELL,
+                vuln_idx: 0,
+                resist_stat_code: 0,
+                consumed_mp: 10.0,
+                power: 50.0,
+                hit_time_ms: 800.0,
+                reuse_ms: 1000.0,
+                distance: 600.0,
+                raw_distance: 600.0,
+                duration_ms: 0.0,
+                magic_level: 10.0,
+                level_depend: 0.0,
+                eff_level_depend: 0.0,
+                base_land_rate: 100.0,
+                dot_count: 0,
+                dot_interval_ms: 0.0,
+                dot_damage: 0.0,
+                effect_name: String::new(),
+                resist_stat_name: String::new(),
+                vuln_stat_name: String::new(),
+                buff_muls: [1.0; 7],
+                buff_adds: [0.0; 3],
+            };
+            world_data
+                .npc_combat_skills
+                .insert(tmpl_id, Arc::from(vec![ranged_spell]));
+            if let Some(l) = label {
+                world_data.npc_ai_types.insert(tmpl_id, l.to_string());
+            }
+            state.hot_world.set_position(player_id, 100.0, 100.0, 0.0);
+            state.hot_world.set_position(npc_id, 200.0, 100.0, 0.0);
+            let no_imp = l2_hot_combat_core::EffectImpairments::default();
+            let mut casts = 0usize;
+            let mut out = Vec::new();
+            for i in 0..1_000u64 {
+                state.hot_world.set_vitals(npc_id, 500.0, 500.0, 100.0, 100.0, 0.0, 0.0);
+                state.hot_world.set_vitals(player_id, 1000.0, 1000.0, 100.0, 100.0, 100.0, 100.0);
+                state.npc_world.npc_skill_cooldowns.remove(&npc_id);
+                let nsnap = state.hot_world.get_entity(npc_id).unwrap();
+                out.clear();
+                if try_cast_npc_combat_skill(
+                    &world_data,
+                    &store,
+                    &mut state,
+                    npc_id,
+                    &tmpl,
+                    player_id,
+                    1,
+                    &no_imp,
+                    nsnap,
+                    100.0,
+                    10_000 + i * 10_000,
+                    &mut out,
+                ) {
+                    casts += 1;
+                }
+            }
+            casts
+        };
+
+        let mage_casts = run_trials(Some("MAGE"));
+        let bal_casts = run_trials(Some("BALANCED"));
+        let ftr_casts = run_trials(Some("FIGHTER"));
+        let corpse_casts = run_trials(Some("CORPSE"));
+        assert!(
+            mage_casts >= 190 && mage_casts <= 310,
+            "MAGE ranged spell rate expected ~250/1000, got {mage_casts}"
+        );
+        assert!(
+            bal_casts >= 20 && bal_casts <= 90,
+            "BALANCED override rate expected ~50/1000, got {bal_casts}"
+        );
+        assert!(
+            corpse_casts >= 20 && corpse_casts <= 90,
+            "CORPSE override (balanced) rate expected ~50/1000, got {corpse_casts}"
+        );
+        assert!(
+            ftr_casts >= 10 && ftr_casts <= 70,
+            "FIGHTER override rate expected ~30/1000, got {ftr_casts}"
+        );
+        assert!(bal_casts < mage_casts / 2 && ftr_casts < mage_casts / 2);
     }
 
     #[test]
