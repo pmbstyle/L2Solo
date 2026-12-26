@@ -156,6 +156,7 @@ mod imp {
         living.bot_visibility.is_tracked(bot_id)
     }
 
+
     #[inline]
     pub(in crate::game_server) fn clear_desired_bots(living: &mut BotsRuntime) {
         living.bot_visibility.scratch_desired_bots.clear();
@@ -425,15 +426,19 @@ mod imp {
     }
 
     #[inline]
+    #[allow(clippy::too_many_arguments)]
     pub(in crate::game_server) fn tick_party_companion_follow(
         living: &mut BotsRuntime,
+        geodata: &mut crate::game_server::geodata::NativeGeodata,
         char_id: i64,
         epoch_now: i64,
+        dt_ms: u64,
         lx: f32,
         ly: f32,
         lz: f32,
         max_step: f64,
     ) -> Option<PartyFollowOutcome> {
+        let in_combat = living.bot_visibility.is_pve_active(char_id);
         let &idx = living.by_id.get(&char_id)?;
         let bot = &mut living.bots[idx];
         if bot.phase != "hot" {
@@ -459,16 +464,27 @@ mod imp {
         let dy = f64::from(ly) - f64::from(bot.loc_y);
         let dist = (dx * dx + dy * dy).sqrt();
         let mut moved_to = None;
-        if !bot.dead && dist > 220.0 && max_step > 0.0 {
+        // Let hot_bot_combat own positioning while fighting within tether range.
+        if !bot.dead && !(in_combat && dist <= 900.0) && dist > 220.0 && max_step > 0.0 {
             let step = max_step.min(dist - 100.0);
             if step > 0.0 && dist > 0.0 {
-                bot.loc_x = bot.loc_x.saturating_add((dx / dist * step).round() as i32);
-                bot.loc_y = bot.loc_y.saturating_add((dy / dist * step).round() as i32);
-                bot.loc_z = lz.round() as i32;
-                bot.target_x = lx.round() as i32;
-                bot.target_y = ly.round() as i32;
-                bot.target_z = lz.round() as i32;
-                moved_to = Some((bot.loc_x, bot.loc_y, bot.loc_z as f32));
+                let nx = bot.loc_x.saturating_add((dx / dist * step).round() as i32);
+                let ny = bot.loc_y.saturating_add((dy / dist * step).round() as i32);
+                let nz = geodata
+                    .floor_z(nx, ny, bot.loc_z)
+                    .unwrap_or_else(|| lz.round() as i32);
+                if geodata.can_walk_straight((bot.loc_x, bot.loc_y, bot.loc_z), (nx, ny, nz)) {
+                    bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
+                    bot.loc_x = nx;
+                    bot.loc_y = ny;
+                    bot.loc_z = nz;
+                    bot.target_x = lx.round() as i32;
+                    bot.target_y = ly.round() as i32;
+                    bot.target_z = lz.round() as i32;
+                    bot.move_started_ms = epoch_now;
+                    bot.move_ends_ms = epoch_now.saturating_add(dt_ms.max(100) as i64);
+                    moved_to = Some((bot.loc_x, bot.loc_y, bot.loc_z as f32));
+                }
             }
         }
         Some(PartyFollowOutcome {
@@ -774,6 +790,7 @@ mod imp {
         false
     }
 
+
     #[inline]
     pub(in crate::game_server) fn clear_desired_bots(_living: &mut BotsRuntime) {}
 
@@ -977,10 +994,13 @@ mod imp {
     }
 
     #[inline]
+    #[allow(clippy::too_many_arguments)]
     pub(in crate::game_server) fn tick_party_companion_follow(
         _living: &mut BotsRuntime,
+        _geodata: &mut crate::game_server::geodata::NativeGeodata,
         _char_id: i64,
         _epoch_now: i64,
+        _dt_ms: u64,
         _lx: f32,
         _ly: f32,
         _lz: f32,

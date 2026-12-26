@@ -14,7 +14,10 @@
 use std::sync::{Arc, Mutex};
 
 use l2_bot_ai_core::combat_policy::{rest_below_lines, rest_over};
+use l2_bot_ops_core::bot_roles::{infer_role, ActorRoleInput};
 use l2_bot_party_core::hunt_combat::{target_power_ratio, PowerRatioInput, TargetRole};
+use l2_cold_world_core::rewards::mob_experience_rewards;
+use l2_party_core::PARTY_REWARD_RADIUS;
 use l2_c4_protocol::game_responses::{
     encode_attack, encode_magic_skill_launched, encode_move_to_location, encode_skill_started,
     encode_stop_move,
@@ -53,6 +56,8 @@ const PVE_MAX_STEP_DT_SEC: f64 = 0.25;
 const PVE_REST_HP_REGEN_FRAC_PER_S: f64 = 0.08;
 const PVE_REST_MP_REGEN_FRAC_PER_S: f64 = 0.08;
 const PVE_REST_BROADCAST_INTERVAL_MS: u64 = 1_000;
+const COMPANION_TETHER_DIST: f64 = 900.0;
+const COMPANION_ASSIST_RADIUS: f64 = 600.0;
 
 #[derive(Clone, Copy)]
 pub(super) struct BotPvePendingSkill {
@@ -79,6 +84,7 @@ pub(super) struct BotPveState {
     last_move_target: Option<(i32, i32, i32)>,
     last_move_step_ms: u64,
     stall_anchor_ms: u64,
+    stall_elapsed_ms: u64,
     stall_anchor_xy: (i32, i32),
     pub resting: bool,
     last_regen_ms: u64,
@@ -121,31 +127,142 @@ impl BotPveState {
         self.route.clear();
         self.last_move_target = None;
         self.stall_anchor_ms = 0;
+        self.stall_elapsed_ms = 0;
     }
 }
 
-fn mob_has_human_player_engagement(state: &WorldState, npc_id: u32, bot_entity: u32) -> bool {
+fn is_same_party_member(state: &WorldState, bot_id: i64, other_char_id: i64) -> bool {
+    state
+        .sim
+        .parties
+        .group_for_char(bot_id)
+        .is_some_and(|(_, group)| group.roster.contains(other_char_id))
+}
+
+fn party_human_leader_pos(state: &WorldState, bot_id: i64) -> Option<(i64, f64, f64, f64)> {
+    let (_, group) = state.sim.parties.group_for_char(bot_id)?;
+    let leader_id = group.roster.leader();
+    if leader_id == bot_id || !state.char_to_conn.contains_key(&leader_id) {
+        return None;
+    }
+    let entity = u32::try_from(leader_id).ok()?;
+    let snap = state.hot_world.get_entity(entity)?;
+    if (snap.flags & FLAG_ALIVE) == 0 {
+        return None;
+    }
+    Some((leader_id, f64::from(snap.x), f64::from(snap.y), f64::from(snap.z)))
+}
+
+fn companion_reward_owner(state: &WorldState, bot_id: i64, npc_id: u32) -> Option<u32> {
+    let (leader_id, lx, ly, lz) = party_human_leader_pos(state, bot_id)?;
+    let npc_snap = state.hot_world.get_entity(npc_id)?;
+    let dx = lx - f64::from(npc_snap.x);
+    let dy = ly - f64::from(npc_snap.y);
+    let dz = lz - f64::from(npc_snap.z);
+    let dist_sq = dx * dx + dy * dy + dz * dz;
+    if dist_sq.is_finite() && dist_sq < PARTY_REWARD_RADIUS * PARTY_REWARD_RADIUS {
+        u32::try_from(leader_id).ok()
+    } else {
+        None
+    }
+}
+
+fn session_engages_npc(session: &ConnSession, npc_id: u32) -> bool {
+    session.combat.auto_target_id == Some(npc_id)
+        || session.combat.repeat_target_id == Some(npc_id)
+        || session.combat.pending_hit.is_some_and(|h| h.target_id == npc_id)
+        || session.combat.extra_hits.iter().any(|h| h.target_id == npc_id)
+        || session
+            .combat
+            .active_cast
+            .as_ref()
+            .is_some_and(|c| c.target_id == npc_id)
+        || session.player_approach.is_some_and(|a| a.target_id == npc_id)
+        || session.skill_approach.is_some_and(|a| a.target_id == npc_id)
+}
+
+fn mob_engaged_by_party_human(state: &WorldState, npc_id: u32, bot_id: i64) -> bool {
+    let Some((_, group)) = state.sim.parties.group_for_char(bot_id) else {
+        return false;
+    };
+    for &member_id in group.roster.members() {
+        if member_id == bot_id {
+            continue;
+        }
+        if let Some(&conn_id) = state.char_to_conn.get(&member_id) {
+            if state
+                .sessions
+                .get(&conn_id)
+                .is_some_and(|s| session_engages_npc(s, npc_id))
+            {
+                return true;
+            }
+        }
+    }
     if let Some(npc) = state.npc_world.npcs.get(&npc_id) {
         if let Some(combat) = npc.combat.as_ref() {
-            if combat.target_id != 0
-                && combat.target_id != bot_entity
-                && state.char_to_conn.contains_key(&i64::from(combat.target_id))
+            let tid = i64::from(combat.target_id);
+            if tid != 0
+                && tid != bot_id
+                && state.char_to_conn.contains_key(&tid)
+                && group.roster.contains(tid)
             {
                 return true;
             }
         }
     }
     if state.npc_world.npc_damage_contrib.get(&npc_id).is_some_and(|m| {
-        m.keys()
-            .any(|&pid| pid != bot_entity && state.char_to_conn.contains_key(&i64::from(pid)))
+        m.keys().any(|&pid| {
+            let p = i64::from(pid);
+            p != bot_id && state.char_to_conn.contains_key(&p) && group.roster.contains(p)
+        })
     }) {
         return true;
     }
     state.npc_world.npc_hate.get(&npc_id).is_some_and(|entries| {
         entries.iter().any(|(key, _)| {
-            key.parse::<u32>().is_ok_and(|pid| {
-                pid != bot_entity && state.char_to_conn.contains_key(&i64::from(pid))
+            key.parse::<i64>().is_ok_and(|p| {
+                p != bot_id && state.char_to_conn.contains_key(&p) && group.roster.contains(p)
             })
+        })
+    })
+}
+
+fn mob_has_human_player_engagement(state: &WorldState, npc_id: u32, bot_entity: u32) -> bool {
+    let bot_id = i64::from(bot_entity);
+    let blocks_bot = |pid: i64| {
+        pid != bot_id
+            && state.char_to_conn.contains_key(&pid)
+            && !is_same_party_member(state, bot_id, pid)
+    };
+    // Check live human session targets/pending swings/approaches/casts so solo bots
+    // never swarm and kill-steal before a player's first hit or missed swing lands.
+    for (&pid, &conn_id) in &state.char_to_conn {
+        if blocks_bot(pid)
+            && state
+                .sessions
+                .get(&conn_id)
+                .is_some_and(|s| session_engages_npc(s, npc_id))
+        {
+            return true;
+        }
+    }
+    if let Some(npc) = state.npc_world.npcs.get(&npc_id) {
+        if let Some(combat) = npc.combat.as_ref() {
+            let tid = i64::from(combat.target_id);
+            if tid != 0 && blocks_bot(tid) {
+                return true;
+            }
+        }
+    }
+    if state.npc_world.npc_damage_contrib.get(&npc_id).is_some_and(|m| {
+        m.keys().any(|&pid| blocks_bot(i64::from(pid)))
+    }) {
+        return true;
+    }
+    state.npc_world.npc_hate.get(&npc_id).is_some_and(|entries| {
+        entries.iter().any(|(key, _)| {
+            key.parse::<i64>().is_ok_and(blocks_bot)
         })
     })
 }
@@ -208,6 +325,7 @@ fn select_mob_target(
     bot: BotPveLocSnap,
     cached: &BotPveActorSnap,
     epoch_now: u64,
+    companion_leader: Option<(i64, f64, f64, f64)>,
 ) -> Option<u32> {
     let bx = f64::from(bot.loc_x);
     let by = f64::from(bot.loc_y);
@@ -249,13 +367,21 @@ fn select_mob_target(
             if (bz - nz).abs() > 800.0 {
                 continue;
             }
-            // Prefer mobs already attacking this bot above all else.
+            // Prefer mobs already attacking this bot or engaged by its human party leader.
             let attacking_me = npc
                 .combat
                 .as_ref()
                 .is_some_and(|c| c.target_id == bot_entity);
+            let party_engaged = companion_leader.is_some()
+                && mob_engaged_by_party_human(state, npc_id, bot_id);
+            if let Some((_, lx, ly, _)) = companion_leader {
+                let leader_dist = distance_2d(lx, ly, nx, ny);
+                if !attacking_me && !party_engaged && leader_dist > COMPANION_ASSIST_RADIUS {
+                    continue;
+                }
+            }
             let level_gap = npc.template.level - bot.level;
-            if !attacking_me && !(-12..=8).contains(&level_gap) {
+            if !attacking_me && !party_engaged && !(-12..=8).contains(&level_gap) {
                 continue;
             }
             let power = target_power_ratio(&PowerRatioInput {
@@ -271,7 +397,9 @@ fn select_mob_target(
                 bot_offense_ratio: 0.0,
             })
             .unwrap_or(1.0);
-            let base_score = if attacking_me {
+            let base_score = if party_engaged {
+                6_000.0 - dist
+            } else if attacking_me {
                 5_000.0 - dist
             } else {
                 1_500.0 - dist - (f64::from(level_gap.abs()) * 90.0) + (power.clamp(0.4, 2.0) * 120.0)
@@ -326,8 +454,15 @@ fn award_bot_mob_kill(
     let exp_mult = (preset * state.sim.config.general.exp_rate).max(0.0);
     let sp_mult = (preset * state.sim.config.general.sp_rate).max(0.0);
     let adena_mult = (preset * state.sim.config.general.adena_rate).max(0.0);
-    let gained_exp = (mob_exp.max(1.0) * exp_mult).round() as i64;
-    let gained_sp = (mob_sp.max(0) as f64 * sp_mult).round() as i64;
+    let bot_level_now = state.sim.living.bots[idx].level.max(1);
+    let (gap_exp, gap_sp) = mob_experience_rewards(
+        mob_exp.max(1.0),
+        mob_sp.max(0) as f64,
+        f64::from(bot_level_now),
+        f64::from(mob_level.max(1)),
+    );
+    let gained_exp = (gap_exp * exp_mult).round() as i64;
+    let gained_sp = (gap_sp * sp_mult).round() as i64;
     let gained_adena = ((mob_level.max(1) as f64 * 12.0) * adena_mult).round() as i64;
 
     let bot = &mut state.sim.living.bots[idx];
@@ -348,8 +483,17 @@ fn award_bot_mob_kill(
 
     let leveled_vitals = if new_level > bot.level {
         bot.level = new_level;
+        let prev_class = bot.class_id;
         let promoted = super::living_world::resolve_profession_class(bot.class_id, new_level, bot.id);
         bot.class_id = promoted;
+        if promoted != prev_class {
+            bot.role = infer_role(&ActorRoleInput {
+                class_id: Some(i64::from(promoted)),
+                level: None,
+                bot_character_id: Some(bot.id),
+            })
+            .to_string();
+        }
         let (max_hp, max_mp, max_cp) = world_data.vitals_for(bot.class_id, new_level as u32);
         bot.max_hp = max_hp;
         bot.max_mp = max_mp;
@@ -499,16 +643,38 @@ fn resolve_bot_pve_pending_skill(
     }
 
     let dmg = outcome.damage.max(1);
-    crate::game_server::combat::apply_damage_to_npc_from_bot(
-        world_data,
-        store,
-        state,
-        entity,
-        pending.target_npc_id,
-        dmg,
-        wall_now,
-        outbound,
-    );
+    let is_companion = state
+        .sim
+        .living
+        .by_id
+        .get(&bot_id)
+        .and_then(|&i| state.sim.living.bots.get(i))
+        .is_some_and(|b| b.activity == "party_companion");
+    if is_companion {
+        let reward_owner = companion_reward_owner(state, bot_id, pending.target_npc_id);
+        crate::game_server::combat::apply_damage_to_npc_from_party_companion(
+            world_data,
+            store,
+            state,
+            entity,
+            pending.target_npc_id,
+            dmg,
+            wall_now,
+            outbound,
+            reward_owner,
+        );
+    } else {
+        crate::game_server::combat::apply_damage_to_npc_from_bot(
+            world_data,
+            store,
+            state,
+            entity,
+            pending.target_npc_id,
+            dmg,
+            wall_now,
+            outbound,
+        );
+    }
     let mob_died = state
         .npc_world
         .npcs
@@ -562,10 +728,11 @@ fn tick_single_bot_pve(
         state.sim.living.bot_visibility.pve.remove(&bot_id);
         return;
     };
-    let (bot_loc, is_eligible) = {
+    let (bot_loc, is_eligible, is_companion) = {
         let bot = &state.sim.living.bots[idx];
+        let companion = bot.activity == "party_companion";
         let eligible = !bot.dead
-            && bot.activity == "hunting"
+            && (bot.activity == "hunting" || companion)
             && bot.afk_shop.is_none()
             && bot_store_state(bot).is_none();
         (
@@ -577,6 +744,7 @@ fn tick_single_bot_pve(
                 max_hp: bot.max_hp,
             },
             eligible,
+            companion,
         )
     };
     if !is_eligible {
@@ -609,6 +777,18 @@ fn tick_single_bot_pve(
         return;
     }
 
+    // Party companions stay tethered to their human leader so follow logic brings them back.
+    let companion_leader = is_companion.then(|| party_human_leader_pos(state, bot_id)).flatten();
+    if let Some((_, lx, ly, _)) = companion_leader {
+        if distance_2d(f64::from(bot_snap.x), f64::from(bot_snap.y), lx, ly) > COMPANION_TETHER_DIST
+        {
+            if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
+                pve.clear_target();
+            }
+            return;
+        }
+    }
+
     // Copy only small scalar fields out of BotPveState (never clone route/blacklist Vecs).
     let (
         pve_pending,
@@ -618,6 +798,7 @@ fn tick_single_bot_pve(
         pve_target_npc_id,
         pve_next_action_ms,
         pve_stall_anchor_ms,
+        pve_stall_elapsed_ms,
         pve_stall_anchor_xy,
         pve_route_empty,
         pve_next_path_ms,
@@ -639,6 +820,7 @@ fn tick_single_bot_pve(
             pve.target_npc_id,
             pve.next_action_ms,
             pve.stall_anchor_ms,
+            pve.stall_elapsed_ms,
             pve.stall_anchor_xy,
             pve.route.is_empty(),
             pve.next_path_ms,
@@ -769,10 +951,27 @@ fn tick_single_bot_pve(
     let by = f64::from(bot_snap.y);
     let bz = f64::from(bot_snap.z);
     let current_target_ok = pve_target_npc_id.filter(|&tid| {
-        is_huntable_mob(world_data, state, entity, tid)
+        let ok = is_huntable_mob(world_data, state, entity, tid)
             && state.hot_world.get_entity(tid).is_some_and(|s| {
                 distance_2d(bx, by, f64::from(s.x), f64::from(s.y)) <= PVE_MAX_TARGET_DIST
-            })
+            });
+        if !ok {
+            return false;
+        }
+        // If a companion is fighting a random mob while its leader engages a different mob, pivot to assist.
+        if companion_leader.is_some() && !mob_engaged_by_party_human(state, tid, bot_id) {
+            let leader_fighting_elsewhere = state.sessions.values().any(|s| {
+                s.actor
+                    .as_ref()
+                    .is_some_and(|a| companion_leader.is_some_and(|(lid, _, _, _)| a.char_id == lid))
+                    && (s.combat.auto_target_id.is_some_and(|t| t != tid)
+                        || s.combat.repeat_target_id.is_some_and(|t| t != tid))
+            });
+            if leader_fighting_elsewhere {
+                return false;
+            }
+        }
+        true
     });
     let target_npc_id = match current_target_ok {
         Some(tid) => tid,
@@ -788,6 +987,7 @@ fn tick_single_bot_pve(
                 bot_loc,
                 &cached,
                 epoch_now,
+                companion_leader,
             ) else {
                 if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
                     pve.clear_target();
@@ -799,6 +999,7 @@ fn tick_single_bot_pve(
                 pve.clear_target();
                 pve.target_npc_id = Some(picked);
                 pve.stall_anchor_ms = epoch_now;
+                pve.stall_elapsed_ms = 0;
                 pve.stall_anchor_xy = (bot_loc.loc_x, bot_loc.loc_y);
                 pve.last_move_step_ms = epoch_now;
             }
@@ -859,10 +1060,17 @@ fn tick_single_bot_pve(
 
     // 4. Approach mob along wall-safe geodata path when out of engage range.
     if !in_range {
-        // Stall check: blacklist unreachable mob if stuck for 2.5s.
-        if pve_stall_anchor_ms > 0
-            && epoch_now.saturating_sub(pve_stall_anchor_ms) >= PVE_STALL_WINDOW_MS
-        {
+        // Stall check: accumulate capped step elapsed time so high worldTimeScale
+        // never falsely blacklists reachable mobs after a single waypoint pop.
+        let stall_dt_ms = if pve_last_move_step_ms > 0 {
+            epoch_now
+                .saturating_sub(pve_last_move_step_ms)
+                .min((PVE_MAX_STEP_DT_SEC * 1_000.0) as u64)
+        } else {
+            (PVE_DEFAULT_STEP_DT_SEC * 1_000.0) as u64
+        };
+        let next_stall_elapsed = pve_stall_elapsed_ms.saturating_add(stall_dt_ms);
+        if pve_stall_anchor_ms > 0 && next_stall_elapsed >= PVE_STALL_WINDOW_MS {
             let moved = distance_2d(
                 f64::from(pve_stall_anchor_xy.0),
                 f64::from(pve_stall_anchor_xy.1),
@@ -888,8 +1096,11 @@ fn tick_single_bot_pve(
             }
             if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
                 pve.stall_anchor_ms = epoch_now;
+                pve.stall_elapsed_ms = 0;
                 pve.stall_anchor_xy = (bot_loc.loc_x, bot_loc.loc_y);
             }
+        } else if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
+            pve.stall_elapsed_ms = next_stall_elapsed;
         }
 
         let stop_gap = (engage_range * 0.75).max(32.0);
@@ -1208,16 +1419,31 @@ fn tick_single_bot_pve(
     broadcast_bot_packet_in_state(state, bot_id, &atk_pkt, outbound);
 
     if outcome.landed && outcome.damage > 0 {
-        crate::game_server::combat::apply_damage_to_npc_from_bot(
-            world_data,
-            store,
-            state,
-            entity,
-            target_npc_id,
-            outcome.damage,
-            wall_now,
-            outbound,
-        );
+        if is_companion {
+            let reward_owner = companion_reward_owner(state, bot_id, target_npc_id);
+            crate::game_server::combat::apply_damage_to_npc_from_party_companion(
+                world_data,
+                store,
+                state,
+                entity,
+                target_npc_id,
+                outcome.damage,
+                wall_now,
+                outbound,
+                reward_owner,
+            );
+        } else {
+            crate::game_server::combat::apply_damage_to_npc_from_bot(
+                world_data,
+                store,
+                state,
+                entity,
+                target_npc_id,
+                outcome.damage,
+                wall_now,
+                outbound,
+            );
+        }
     }
 
     let mob_died = state
@@ -1541,5 +1767,112 @@ mod tests {
             rebuilt.view.combat.m_atk,
             lv1_view.view.combat.m_atk
         );
+    }
+
+    #[test]
+    fn party_companion_assists_own_leader_but_respects_external_humans() {
+        let (_temp, runtime) = super::super::super::teleport::tests::setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let leader_id = 501i64;
+        let outsider_id = 502i64;
+        let bot_id = 2_000_501i64;
+        let bot_entity = bot_id as u32;
+        let mob_leader = 1_000_510u32;
+        let mob_outsider = 1_000_511u32;
+        state.char_to_conn.insert(leader_id, 1);
+        state.char_to_conn.insert(outsider_id, 2);
+
+        state
+            .sim
+            .parties
+            .insert_test_party(leader_id, 0, &[(leader_id, "Leader"), (bot_id, "Companion")]);
+
+        state
+            .npc_world
+            .npc_damage_contrib
+            .entry(mob_leader)
+            .or_default()
+            .insert(leader_id as u32, (20.0, 100.0));
+        state
+            .npc_world
+            .npc_damage_contrib
+            .entry(mob_outsider)
+            .or_default()
+            .insert(outsider_id as u32, (20.0, 100.0));
+
+        // Positive control: companion may assist its own party leader's mob.
+        assert!(!mob_has_human_player_engagement(&state, mob_leader, bot_entity));
+        assert!(mob_engaged_by_party_human(&state, mob_leader, bot_id));
+
+        // Negative control: companion must still NOT kill-steal an outsider human's mob.
+        assert!(mob_has_human_player_engagement(&state, mob_outsider, bot_entity));
+        assert!(!mob_engaged_by_party_human(&state, mob_outsider, bot_id));
+
+        // Negative control: if an outsider ALSO hits the leader's mob, anti-kill-steal holds.
+        state
+            .npc_world
+            .npc_damage_contrib
+            .entry(mob_leader)
+            .or_default()
+            .insert(outsider_id as u32, (5.0, 100.0));
+        assert!(mob_has_human_player_engagement(&state, mob_leader, bot_entity));
+
+        // Negative control: solo bot yields immediately when a human has an active
+        // target/swing even before any damage contribution lands.
+        let mob_swing = 1_000_512u32;
+        assert!(!mob_has_human_player_engagement(&state, mob_swing, bot_entity));
+        let mut s = ConnSession::new([0u8; 8]);
+        s.combat.auto_target_id = Some(mob_swing);
+        state.sessions.insert(2, s);
+        assert!(mob_has_human_player_engagement(&state, mob_swing, bot_entity));
+        // Positive control: clearing the target releases the mob back to bots.
+        state.sessions.get_mut(&2).unwrap().combat.auto_target_id = None;
+        assert!(!mob_has_human_player_engagement(&state, mob_swing, bot_entity));
+    }
+
+    #[test]
+    fn award_bot_mob_kill_applies_level_gap_and_updates_role() {
+        let (_temp, runtime) = super::super::super::teleport::tests::setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let mut bot = super::super::living_world::make_bot(
+            &runtime.world_data,
+            &[],
+            &runtime.store,
+            291,
+            "Talking Island",
+            0,
+            Some(10),
+            10_000,
+            292,
+        )
+        .expect("make_bot");
+        let bot_id = bot.id;
+        let levels = &runtime.world_data.static_world.experience().levels;
+        bot.level = 19;
+        bot.exp = levels[18] as i64;
+        bot.role = "unknown".to_string();
+        let idx = state.sim.living.bots.len();
+        state.sim.living.by_id.insert(bot_id, idx);
+        state.sim.living.bots.push(bot);
+        state.sim.config.general.progression_preset = "x1".to_string();
+        state.sim.config.general.exp_rate = 1.0;
+
+        // Low-level mob (Lv 1 vs bot Lv 19) yields strictly less EXP than same-level mob.
+        let exp_before_low = state.sim.living.bots[idx].exp;
+        award_bot_mob_kill(&runtime.world_data, &mut state, bot_id, 0, 1000.0, 100, 1, 10_000);
+        let gain_low = state.sim.living.bots[idx].exp - exp_before_low;
+        assert!(gain_low < 1000, "C4 level-gap penalty must reduce EXP from Lv1 mob vs Lv19 bot (got {gain_low})");
+
+        // Promoting from Lv19 -> Lv20 updates bot.role to the inferred role for the new classId.
+        let needed = (levels[19].saturating_sub(state.sim.living.bots[idx].exp as u64) + 500) as f64;
+        award_bot_mob_kill(&runtime.world_data, &mut state, bot_id, 0, needed, 500, 19, 10_500);
+        let promoted = &state.sim.living.bots[idx];
+        assert_eq!(promoted.level, 20);
+        let expected_role = infer_role(&ActorRoleInput {
+            class_id: Some(i64::from(promoted.class_id)),
+            level: None,
+            bot_character_id: Some(promoted.id),
+        });
+        assert_eq!(promoted.role, expected_role);
     }
 }

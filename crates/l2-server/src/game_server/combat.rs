@@ -561,6 +561,7 @@ fn apply_damage_inner(
             outbound,
             refresh,
             over_hit_skill,
+            None,
         );
     }
     apply_damage_to_player(
@@ -632,7 +633,48 @@ pub(super) fn apply_damage_to_npc_from_bot(
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) -> i32 {
-    apply_damage_to_npc(state, bot_entity_id, npc_id, damage, now_ms, outbound, None, false)
+    apply_damage_to_npc(
+        state,
+        bot_entity_id,
+        npc_id,
+        damage,
+        now_ms,
+        outbound,
+        None,
+        false,
+        None,
+    )
+}
+
+/// Applies damage from a player-party bot companion to a spawned NPC. When
+/// `party_reward_owner` is `Some(leader_id)` and the hit kills the mob, loot
+/// drops and party EXP/SP run through the human leader's reward pipeline so
+/// the human player never loses rewards when their companion finishes a mob.
+#[cfg(feature = "bots")]
+#[allow(clippy::too_many_arguments)]
+pub(super) fn apply_damage_to_npc_from_party_companion(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    bot_entity_id: u32,
+    npc_id: u32,
+    damage: i32,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+    party_reward_owner: Option<u32>,
+) -> i32 {
+    let refresh = party_reward_owner.map(|_| (world_data, store));
+    apply_damage_to_npc(
+        state,
+        bot_entity_id,
+        npc_id,
+        damage,
+        now_ms,
+        outbound,
+        refresh,
+        false,
+        party_reward_owner,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -645,6 +687,7 @@ fn apply_damage_to_npc(
     outbound: &mut Vec<OutboundCmd>,
     refresh: Option<(&LoadedWorldData, &Arc<Mutex<WorldStore>>)>,
     over_hit_skill: bool,
+    party_reward_owner: Option<u32>,
 ) -> i32 {
     let (
         is_dead,
@@ -679,7 +722,7 @@ fn apply_damage_to_npc(
     if is_dead {
         return 0;
     }
-    if is_raid_boss {
+    if is_raid_boss && party_reward_owner.is_none() {
         if let Some((world_data, store)) = refresh {
             maybe_apply_raid_anti_strider_curse(
                 world_data, store, state, attacker_id, npc_id, now_ms, outbound,
@@ -689,7 +732,7 @@ fn apply_damage_to_npc(
     // `QuestService.onAttack` (kill-adjacent quest hook): deliver the hit with
     // its resolved damage before HP/death state changes, matching
     // `Npc/Generics/ReceivedHit.receivedHit`.
-    if let Some((world_data, store)) = refresh {
+    if party_reward_owner.is_none() && let Some((world_data, store)) = refresh {
         if let Some(conn_id) = super::quests::quest_session_for_attacker(state, attacker_id) {
             super::quests::on_npc_attacked(
                 world_data,
@@ -712,7 +755,7 @@ fn apply_damage_to_npc(
     // (`Npc/Generics/ReceivedHit`: `dropLastAttackerLevel` + `dropAttackerLevels`).
     // Spoil rolls use the killer/attackers' levels at Sweep time, not the
     // later sweeper's level.
-    let (acting_player_level, attacker_level) = attacker_drop_levels(state, attacker_id);
+    let (acting_player_level, attacker_level) = attacker_drop_levels(state, party_reward_owner.unwrap_or(attacker_id));
     state
         .npc_world
         .record_drop_attacker_levels(npc_id, acting_player_level, attacker_level);
@@ -1000,11 +1043,12 @@ fn apply_damage_to_npc(
         // Player-facing kill side effects: drop/Adena ground items and quest
         // kill credit first (JS Die -> SpawnItem/quest packets), then EXP/SP.
         if let Some((world_data, store)) = refresh {
+            let reward_attacker = party_reward_owner.unwrap_or(attacker_id);
             super::kill_rewards::on_npc_killed(
-                world_data, store, state, attacker_id, npc_id, now_ms, outbound,
+                world_data, store, state, reward_attacker, npc_id, now_ms, outbound,
             );
             super::party_rewards::grant_party_kill_experience(
-                world_data, store, state, attacker_id, npc_id, now_ms, outbound,
+                world_data, store, state, reward_attacker, npc_id, now_ms, outbound,
             );
         }
 
