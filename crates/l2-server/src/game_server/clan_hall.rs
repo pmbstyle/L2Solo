@@ -23,7 +23,7 @@ use l2_hot_world_core::FLAG_ALIVE;
 use l2_world_data::ADENA_ITEM_ID;
 
 use crate::data_loader::{ClanHallDef, LoadedWorldData};
-use crate::persistence::{AddItemSpec, ClanHallRow, WorldStore};
+use crate::persistence::{ClanHallRow, WorldStore};
 
 use super::npc_dialog::send_npc_html;
 use super::*;
@@ -1751,23 +1751,6 @@ fn leave_clan_hall(
     );
 }
 
-fn send_ch_inventory_refresh(
-    store: &Arc<Mutex<WorldStore>>,
-    state: &mut WorldState,
-    conn_id: u64,
-    char_id: i64,
-    outbound: &mut Vec<OutboundCmd>,
-) {
-    let items_pkt = store
-        .lock()
-        .ok()
-        .and_then(|st| st.character_by_id(char_id))
-        .map(|ch| build_items_list_sorted_packet(false, &ch.items));
-    if let Some(pkt) = items_pkt {
-        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
-    }
-}
-
 fn show_teleport_menu(
     runtime: &GameRuntime,
     state: &mut WorldState,
@@ -1888,7 +1871,16 @@ fn execute_clan_hall_teleport(
     };
     let (char_id, dest) = resolved;
     if dest.fee > 0 {
-        send_ch_inventory_refresh(&runtime.store, state, conn_id, char_id, outbound);
+        super::items::refresh_actor_equipment_and_stats(
+            &runtime.world_data,
+            &runtime.store,
+            state,
+            conn_id,
+            true,
+            false,
+            true,
+            outbound,
+        );
     }
     if !super::teleport::teleport_to(
         runtime,
@@ -1913,7 +1905,16 @@ fn execute_clan_hall_teleport(
                     dest.fee
                 );
             } else {
-                send_ch_inventory_refresh(&runtime.store, state, conn_id, char_id, outbound);
+                super::items::refresh_actor_equipment_and_stats(
+                    &runtime.world_data,
+                    &runtime.store,
+                    state,
+                    conn_id,
+                    true,
+                    false,
+                    true,
+                    outbound,
+                );
             }
         }
         ch_fail(state, conn_id, "Teleport rejected: unavailable.", outbound);
@@ -1996,6 +1997,15 @@ fn buy_clan_hall_item(
         ch_fail(state, conn_id, msg, outbound);
         return;
     }
+    let Some((max_load, expand_inv_level)) = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.actor.as_ref())
+        .map(|a| (a.max_load, a.expand_inventory_level))
+    else {
+        ch_fail(state, conn_id, "Character unavailable.", outbound);
+        return;
+    };
     let res = {
         let Ok(mut st) = runtime.store.lock() else {
             return;
@@ -2026,7 +2036,7 @@ fn buy_clan_hall_item(
                 return;
             }
         };
-        let Some(wire) = runtime.world_data.item_wire.get(&item_id) else {
+        let Some(wire) = runtime.world_data.item_wire.get(&item_id).filter(|w| w.stackable) else {
             drop(st);
             ch_fail(state, conn_id, "Item purchase rejected: invalid_item.", outbound);
             return;
@@ -2036,22 +2046,30 @@ fn buy_clan_hall_item(
         } else {
             wire.name.clone()
         };
-        let spec = AddItemSpec {
-            self_id: prod.item_id,
-            name: item_name.clone(),
-            amount: qty,
-            enchant: 0,
-            slot: 0,
-            stackable: wire.stackable,
-        };
-        match st.purchase_from_npc_with_castle_finance(char_id, total_cost, &[spec], &[], &[]) {
-            Ok(_) => Ok((char_id, item_name, total_cost)),
+        match st.purchase_clan_hall_item_atomic(
+            char_id,
+            prod.item_id,
+            qty,
+            total_cost,
+            max_load,
+            expand_inv_level,
+        ) {
+            Ok(_) => Ok((item_name, total_cost)),
             Err(err) => Err(err.to_string()),
         }
     };
     match res {
-        Ok((char_id, item_name, total_cost)) => {
-            send_ch_inventory_refresh(&runtime.store, state, conn_id, char_id, outbound);
+        Ok((item_name, total_cost)) => {
+            super::items::refresh_actor_equipment_and_stats(
+                &runtime.world_data,
+                &runtime.store,
+                state,
+                conn_id,
+                true,
+                false,
+                true,
+                outbound,
+            );
             ch_html(
                 state,
                 conn_id,
@@ -2211,6 +2229,10 @@ pub(super) fn tick_clan_halls(
                 row.rent_due_at = now_sec.saturating_add(WEEK_SEC);
                 row.service_due_at = now_sec.saturating_add(WEEK_SEC);
                 row.next_rent_retry_at = 0;
+                if prev_owner != winner_clan_id {
+                    row.teleport_level = 0;
+                    row.item_level = 0;
+                }
             } else if prev_owner > 0 {
                 // Player-listed hall with no bids returns to owned idle state (deposit forfeited).
                 row.state = 0;
@@ -3421,5 +3443,205 @@ mod tests {
         let (rec_hp, rec_mp, _) = state.hot_world.get_regen(leader as u32).unwrap();
         assert!((rec_hp - (base_hp * hp_mul) as f32).abs() < 1e-2, "recovered hall must restore boosted hp regen, got {rec_hp}");
         assert!((rec_mp - (base_mp * mp_mul) as f32).abs() < 1e-2, "recovered hall must restore boosted mp regen, got {rec_mp}");
+    }
+
+    #[test]
+    fn clan_hall_dissolve_transfer_reset_and_item_weight_slot_bounds() {
+        let (_temp, runtime) = super::super::clan::tests::setup_clan_runtime("clan_hall_r2");
+        let def = runtime.world_data.clan_halls[0].clone();
+        let mut state = runtime.state.lock().unwrap();
+        let lead_a = super::super::clan::tests::spawn_clan_player(
+            &runtime,
+            &mut state,
+            1,
+            "headless_1",
+            "HeadlessR2A",
+            40,
+        );
+        let lead_b = super::super::clan::tests::spawn_clan_player(
+            &runtime,
+            &mut state,
+            2,
+            "headless_2",
+            "HeadlessR2B",
+            40,
+        );
+        let (clan_a, clan_b) = {
+            let mut st = runtime.store.lock().unwrap();
+            let ca = st.create_clan("R2ClanA", lead_a).unwrap();
+            st.set_clan_level(ca.id, 3).unwrap();
+            let cb = st.create_clan("R2ClanB", lead_b).unwrap();
+            st.set_clan_level(cb.id, 3).unwrap();
+            st.insert_adena_stack_for_test(lead_a, def.minimum_bid * 2);
+            st.insert_adena_stack_for_test(lead_b, def.minimum_bid * 2);
+            let mut row = ensure_hall_row(&mut st, &def).unwrap();
+            row.owner_clan_id = ca.id;
+            row.state = 0;
+            row.hp_level = l2_clan_core::clan_hall::clan_hall_grade_levels(def.grade, "hp")[0];
+            row.teleport_level = 2;
+            row.item_level = 2;
+            row.service_due_at = 1_800_000_000;
+            st.upsert_clan_hall(&row).unwrap();
+            (ca.id, cb.id)
+        };
+
+        // 1. Defensive clan dissolution resets teleportLevel and itemLevel alongside hp/mp/exp/support.
+        state.sim.epoch_origin_ms = 1_700_000_000_000;
+        let now_ms = state.epoch_now_ms();
+        {
+            let mut st = runtime.store.lock().unwrap();
+            let mut row = st.clan_hall_by_id(def.id).unwrap();
+            row.owner_clan_id = 0;
+            st.upsert_clan_hall(&row).unwrap();
+            st.schedule_clan_dissolve(
+                clan_a,
+                lead_a,
+                now_ms - 10 * 86_400_000,
+                now_ms - 1_000,
+                now_ms + 3 * 86_400_000,
+            )
+            .unwrap()
+            .unwrap();
+            // Simulate a hall still owned by the dissolving clan when finalize runs.
+            row.owner_clan_id = clan_a;
+            row.teleport_level = 2;
+            row.item_level = 2;
+            st.upsert_clan_hall(&row).unwrap();
+            let _ = st.finalize_expired_dissolving_clans(now_ms).unwrap();
+            let released = st.clan_hall_by_id(def.id).unwrap();
+            assert_eq!(released.owner_clan_id, 0);
+            assert_eq!(released.hp_level, 0);
+            assert_eq!(released.mp_level, 0);
+            assert_eq!(released.exp_level, 0);
+            assert_eq!(released.support_level, 0);
+            assert_eq!(released.teleport_level, 0);
+            assert_eq!(released.item_level, 0);
+        }
+
+        // 2. Auction ownership transfer resets teleport_level and item_level so Clan B never inherits them.
+        {
+            let mut st = runtime.store.lock().unwrap();
+            let mut row = st.clan_hall_by_id(def.id).unwrap();
+            row.owner_clan_id = clan_b;
+            row.state = 1;
+            row.auction_end_at = now_ms / 1000 - 10;
+            row.teleport_level = 2;
+            row.item_level = 2;
+            st.upsert_clan_hall(&row).unwrap();
+            st.upsert_clan_hall_bid(def.id, clan_b, def.minimum_bid, now_ms / 1000 - 20).unwrap();
+        }
+        // Transfer from a distinct dummy prev_owner -> winner_clan_id = clan_b.
+        {
+            let mut st = runtime.store.lock().unwrap();
+            let mut row = st.clan_hall_by_id(def.id).unwrap();
+            row.owner_clan_id = clan_a; // distinct prev_owner id
+            st.upsert_clan_hall(&row).unwrap();
+        }
+        state.sim.next_clan_hall_tick_ms = 0;
+        assert!(tick_clan_halls(&runtime.world_data, &runtime.store, &mut state, now_ms));
+        let won = runtime.store.lock().unwrap().clan_hall_by_id(def.id).unwrap();
+        assert_eq!(won.owner_clan_id, clan_b);
+        assert_eq!(won.teleport_level, 0, "new owner must not inherit prior teleport_level");
+        assert_eq!(won.item_level, 0, "new owner must not inherit prior item_level");
+
+        // 3. Re-enable item=1 for Clan B and verify weight limit, slot limit, and UserInfo/cur_load refresh.
+        {
+            let mut st = runtime.store.lock().unwrap();
+            let mut row = st.clan_hall_by_id(def.id).unwrap();
+            row.item_level = 1;
+            row.service_due_at = now_ms / 1000 + WEEK_SEC;
+            st.upsert_clan_hall(&row).unwrap();
+        }
+        let mgr_obj = 1285199u32;
+        spawn_talk_npc(&runtime, &mut state, mgr_obj, def.manager_ids[0]);
+        set_talk(&mut state, 2, mgr_obj, def.manager_ids[0]);
+        {
+            let actor = state.sessions.get_mut(&2).unwrap().actor.as_mut().unwrap();
+            actor.clan_id = clan_b;
+            actor.max_load = 500.0;
+            actor.cur_load = 0.0;
+        }
+        let adena_before = total_character_adena(&runtime.store.lock().unwrap(), lead_b);
+        let mut out = Vec::new();
+        // 5x Scroll of Escape (736, mass 120 => 600 > max_load 500) must reject and roll back Adena.
+        buy_clan_hall_item(&runtime, &mut state, 2, def.id, 736, 5, now_ms / 1000, &mut out);
+        assert_eq!(total_character_adena(&runtime.store.lock().unwrap(), lead_b), adena_before);
+        assert!(
+            runtime
+                .store
+                .lock()
+                .unwrap()
+                .character_by_id(lead_b)
+                .unwrap()
+                .items
+                .iter()
+                .all(|it| it.self_id != 736)
+        );
+
+        // 3x Scroll of Escape (mass 360 <= 500) succeeds, updates actor.cur_load, emits UserInfo (0x04) + ItemsList (0x1b).
+        out.clear();
+        buy_clan_hall_item(&runtime, &mut state, 2, def.id, 736, 3, now_ms / 1000, &mut out);
+        assert_eq!(
+            total_character_adena(&runtime.store.lock().unwrap(), lead_b),
+            adena_before - 1_200
+        );
+        let cur_load = state.sessions[&2].actor.as_ref().unwrap().cur_load;
+        assert!((cur_load - 360.0).abs() < 1e-6, "expected cur_load=360 after buying 3x 736, got {cur_load}");
+        let mut saw_ui = false;
+        let mut saw_items = false;
+        for cmd in &out {
+            if let OutboundCmd::Send(2, framed) = cmd {
+                if let Ok(body) = l2_c4_protocol::framing::unframe_body(framed) {
+                    if body.first() == Some(&0x04) {
+                        saw_ui = true;
+                    } else if body.first() == Some(&0x1b) {
+                        saw_items = true;
+                    }
+                }
+            }
+        }
+        assert!(saw_ui && saw_items, "buy_clan_hall_item must emit both UserInfo (0x04) and ItemsList (0x1b)");
+
+        // Fill inventory to capacity with distinct non-stackables and confirm new item kind 1061 rejects with rollback.
+        {
+            let mut st = runtime.store.lock().unwrap();
+            let ch = st.character_by_id(lead_b).unwrap();
+            let cap = crate::warehouse_limits::inventory_capacity(ch.race, 0);
+            let need = cap.saturating_sub(ch.items.len());
+            for i in 0..need {
+                st.add_item(
+                    lead_b,
+                    AddItemSpec {
+                        self_id: 90_000 + u32::try_from(i).unwrap_or(0),
+                        name: "Filler".to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: false,
+                    },
+                )
+                .unwrap();
+            }
+        }
+        state.sessions.get_mut(&2).unwrap().actor.as_mut().unwrap().max_load = 100_000.0;
+        let adena_pre_full = total_character_adena(&runtime.store.lock().unwrap(), lead_b);
+        out.clear();
+        buy_clan_hall_item(&runtime, &mut state, 2, def.id, 1061, 1, now_ms / 1000, &mut out);
+        assert_eq!(
+            total_character_adena(&runtime.store.lock().unwrap(), lead_b),
+            adena_pre_full,
+            "full inventory must reject purchase and roll back Adena"
+        );
+        assert!(
+            runtime
+                .store
+                .lock()
+                .unwrap()
+                .character_by_id(lead_b)
+                .unwrap()
+                .items
+                .iter()
+                .all(|it| it.self_id != 1061)
+        );
     }
 }

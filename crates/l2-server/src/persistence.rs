@@ -6618,7 +6618,8 @@ fn tx_finalize_clan_dissolve(
     tx.execute(
         "UPDATE clan_halls SET ownerClanId = 0, state = 1, auctionEndAt = ?2, \
          deposit = 0, costFail = 0, hpLevel = 0, mpLevel = 0, expLevel = 0, \
-         supportLevel = 0, nextRentRetryAt = 0 WHERE ownerClanId = ?1",
+         supportLevel = 0, teleportLevel = 0, itemLevel = 0, nextRentRetryAt = 0 \
+         WHERE ownerClanId = ?1",
         params![clan_id, auction_end_sec],
     )
     .map_err(sql_err)?;
@@ -13885,6 +13886,56 @@ impl WorldStore {
         .map_err(sql_err)?;
         tx.commit().map_err(sql_err)?;
         Ok(())
+    }
+
+    /// Atomically debits `total_cost` Adena and credits `qty` of stackable `item_id`
+    /// while enforcing C4 inventory slot and weight limits inside ONE `IMMEDIATE`
+    /// transaction. Any error rolls back the Adena debit and item writes together.
+    #[allow(clippy::too_many_arguments)]
+    pub fn purchase_clan_hall_item_atomic(
+        &mut self,
+        character_id: i64,
+        item_id: u32,
+        qty: i64,
+        total_cost: i64,
+        max_load: f64,
+        expand_inv_level: i32,
+    ) -> io::Result<Vec<ItemRecord>> {
+        if qty <= 0
+            || qty > i64::from(i32::MAX)
+            || total_cost < 0
+            || total_cost > i64::from(i32::MAX)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid_quantity",
+            ));
+        }
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        let race = tx_require_character_race(&tx, character_id)?;
+        if total_cost > 0 {
+            tx_debit_adena(&tx, character_id, total_cost)?;
+        }
+        let created = tx_credit_stackable_multi(
+            &tx,
+            world_data.as_deref(),
+            character_id,
+            race,
+            expand_inv_level,
+            item_id,
+            qty,
+            max_load,
+            0,
+            0.0,
+        )?;
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        Ok(created)
     }
 
     /// Atomically debits `amount` Adena from `character_id` (split-stack safe, `MAX_ADENA`-bounded).

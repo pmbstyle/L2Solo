@@ -12989,6 +12989,17 @@ fn check_d7_clan_hall_teleport_item_banish(
         admin_give_adena(&mut mem_b, "ChTibMemB1", 1_501, timeout).map_err(fail_msg)?; // 499 + 1501 = 2000
         let mem_adena_pre_buy = read_char_adena_ro(&db_path, "ChTibMemB1").map_err(fail_msg)?;
         let mem_736_pre = read_char_item_sum_ro(&db_path, "ChTibMemB1", 736).map_err(fail_msg)?;
+        let pre_buy_load = mem_b
+            .packets_from(0)
+            .filter_map(|p| {
+                (p.opcode == Some(0x04))
+                    .then(|| decode_user_info(&p.body).ok())
+                    .flatten()
+                    .filter(|u| u.actor_id == mem_b_oid)
+                    .map(|u| u.current_load)
+            })
+            .last()
+            .ok_or_else(|| fail_msg("missing prior UserInfo (0x04) for mem_b before CH buy"))?;
         talk_to_npc_at(&mut mem_b, MOONSTONE_HALL_MGR_ID, MOONSTONE_HALL_MGR_SPOT, timeout).map_err(fail_msg)?;
         let seq_buy1 = mem_b.next_seq();
         let buy1_html = send_bypass_html(&mut mem_b, &format!("clan-hall buy {MOONSTONE_HALL_ID} 736 3"), timeout).map_err(fail_msg)?;
@@ -13002,12 +13013,26 @@ fn check_d7_clan_hall_teleport_item_banish(
                     inv.items.iter().any(|it| it.item_id == 736 && i64::from(it.amount) >= mem_736_pre + 3)
                 })
         });
+        let post_buy_load = mem_b
+            .packets_from(seq_buy1)
+            .filter_map(|p| {
+                (p.opcode == Some(0x04))
+                    .then(|| decode_user_info(&p.body).ok())
+                    .flatten()
+                    .filter(|u| u.actor_id == mem_b_oid)
+                    .map(|u| u.current_load)
+            })
+            .last();
         let mem_adena_post_buy = read_char_adena_ro(&db_path, "ChTibMemB1").map_err(fail_msg)?;
         let mem_736_post = read_char_item_sum_ro(&db_path, "ChTibMemB1", 736).map_err(fail_msg)?;
-        if !wire_736_ok || mem_adena_post_buy != mem_adena_pre_buy - 1_200 || mem_736_post != mem_736_pre + 3 {
+        if !wire_736_ok
+            || post_buy_load != Some(pre_buy_load + 360)
+            || mem_adena_post_buy != mem_adena_pre_buy - 1_200
+            || mem_736_post != mem_736_pre + 3
+        {
             return Err(fail_ev(
                 "CH buy 3x 736 state mismatch",
-                format!("wire_ok={wire_736_ok} adena {mem_adena_pre_buy}->{mem_adena_post_buy} item736 {mem_736_pre}->{mem_736_post}"),
+                format!("wire_ok={wire_736_ok} load {pre_buy_load}->{post_buy_load:?} adena {mem_adena_pre_buy}->{mem_adena_post_buy} item736 {mem_736_pre}->{mem_736_post}"),
             ));
         }
 
@@ -13017,6 +13042,17 @@ fn check_d7_clan_hall_teleport_item_banish(
             || read_char_item_sum_ro(&db_path, "ChTibMemB1", 736).map_err(fail_msg)? != mem_736_post
         {
             return Err(fail_msg("insufficient adena CH buy mutated inventory or Adena"));
+        }
+
+        // Weight-limit negative control: give plenty of Adena (5,000,000) and try buying 10,000x 736 (mass 1,200,000 >> max_load).
+        admin_give_adena(&mut mem_b, "ChTibMemB1", 5_000_000, timeout).map_err(fail_msg)?;
+        let mem_adena_pre_wt = read_char_adena_ro(&db_path, "ChTibMemB1").map_err(fail_msg)?;
+        talk_to_npc_at(&mut mem_b, MOONSTONE_HALL_MGR_ID, MOONSTONE_HALL_MGR_SPOT, timeout).map_err(fail_msg)?;
+        send_bypass_expect_fail_html(&mut mem_b, &format!("clan-hall buy {MOONSTONE_HALL_ID} 736 10000"), "load_limit_exceeded", "overweight CH buy", timeout)?;
+        if read_char_adena_ro(&db_path, "ChTibMemB1").map_err(fail_msg)? != mem_adena_pre_wt
+            || read_char_item_sum_ro(&db_path, "ChTibMemB1", 736).map_err(fail_msg)? != mem_736_post
+        {
+            return Err(fail_msg("overweight CH buy mutated inventory or Adena"));
         }
 
         // Upgrade to item=2 (weekly fee 7,000), unlock 1374 (Greater Haste Potion @ 3,000), block Lv3 1538.
