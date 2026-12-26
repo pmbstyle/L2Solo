@@ -1530,11 +1530,88 @@ fn load_item_ids_present(data_dir: &Path) -> Result<HashSet<i32>, String> {
     Ok(ids)
 }
 
+struct StaticAuditOutcome {
+    content_xref_res: Result<String, String>,
+    managed_catalog_res: Result<String, String>,
+    spawn_catalogue_res: Result<String, String>,
+    npc_catalogue_res: Result<String, String>,
+}
+
+fn emit_deferred_static_failure(
+    ctx: &mut OracleCtx,
+    audits: StaticAuditOutcome,
+    reason: &str,
+) {
+    for (id, rule, res) in [
+        (
+            "town_npcs::content_cross_reference_gap",
+            "content.cross_reference_integrity",
+            audits.content_xref_res,
+        ),
+        (
+            "town_npcs::managed_spawns_gap",
+            "spawn.managed_spawns",
+            audits.managed_catalog_res,
+        ),
+        (
+            "town_npcs::spawn_catalogue_full_gap",
+            "npc.spawn_catalogue_integrity",
+            audits.spawn_catalogue_res,
+        ),
+        (
+            "town_npcs::npc_catalogue_audit",
+            "npc.ai_type_assignment",
+            audits.npc_catalogue_res,
+        ),
+    ] {
+        match res {
+            Ok(cat) => ctx.fail(
+                id,
+                GROUP,
+                None,
+                Some(rule),
+                "Live verification blocked before probe completed",
+                Some(format!("{reason}; catalog={cat}")),
+            ),
+            Err(cat_err) => ctx.fail(
+                id,
+                GROUP,
+                None,
+                Some(rule),
+                "Static audit and live verification both failed before probe completed",
+                Some(format!("{reason}; catalog_err={cat_err}")),
+            ),
+        }
+    }
+}
+
+fn read_npc_max_hp(
+    client: &mut C4WireClient,
+    npc: &crate::wire_client::NpcInfoHeader,
+    timeout: Duration,
+) -> Result<u32, String> {
+    let seq_sel = client.next_seq();
+    client.action(npc.object_id, npc.x, npc.y, npc.z, false)?;
+    let pkt = client
+        .wait_packet(seq_sel, timeout, |p| {
+            p.opcode == Some(0x0e)
+                && crate::wire_client::decode_status_update(&p.body)
+                    .is_ok_and(|su| su.object_id == npc.object_id && su.attrs.iter().any(|&(id, _)| id == 0x0a))
+        })
+        .map_err(|e| format!("wait StatusUpdate (0x0e) for npc {} (obj {}): {e}", npc.template_id, npc.object_id))?;
+    let su = crate::wire_client::decode_status_update(&pkt.body)
+        .map_err(|e| format!("decode StatusUpdate (0x0e): {e:?}"))?;
+    su.attrs
+        .iter()
+        .find_map(|&(id, val)| (id == 0x0a).then_some(val))
+        .ok_or_else(|| format!("StatusUpdate missing MAX_HP (0x0a) for npc {}", npc.template_id))
+}
+
 fn audit_static_town_and_quest_vectors(
     ctx: &mut OracleCtx,
     config: &OracleConfig,
     templates: &HashSet<i32>,
-) -> Result<String, String> {
+) -> StaticAuditOutcome {
     let vectors_dir = config.repo_root.join("verification").join("c4").join("oracle-vectors");
     let spawn_census = compute_spawn_census(&config.data_dir, templates);
     let skill_census = compute_skill_binding_census(&config.data_dir, templates);
@@ -1620,8 +1697,8 @@ fn audit_static_town_and_quest_vectors(
         ),
     }
 
-    // 2. content.cross_reference_integrity (incl. recipeSourceRefs)
-    match (
+    // 2. content.cross_reference_integrity (incl. recipeSourceRefs; live admin-give-item verified in run())
+    let content_xref_res: Result<String, String> = match (
         read_json_file(&vectors_dir.join("content-audit.json"))
             .and_then(|d| find_vector(&d, "content.cross_reference_integrity", "audit-summary").cloned()),
         &items_res,
@@ -1649,14 +1726,7 @@ fn audit_static_town_and_quest_vectors(
                 Ok(out)
             })();
             match parsed_ids {
-                Err(e) => ctx.fail(
-                    "town_npcs::content_cross_reference_gap",
-                    GROUP,
-                    None,
-                    Some("content.cross_reference_integrity"),
-                    "Invalid content-audit.json recipeSourceRefs schema",
-                    Some(e),
-                ),
+                Err(e) => Err(format!("Invalid content-audit.json recipeSourceRefs schema: {e}")),
                 Ok(missing_ids) => {
                     let still_missing: Vec<i32> = missing_ids
                         .iter()
@@ -1664,51 +1734,28 @@ fn audit_static_town_and_quest_vectors(
                         .filter(|id| !item_ids.contains(id))
                         .collect();
                     if still_missing.is_empty() {
-                        ctx.pass_with_rule(
-                            "town_npcs::content_cross_reference_gap",
-                            GROUP,
-                            "content.cross_reference_integrity",
-                            format!(
-                                "All {} previously missing recipeSourceRefs are now present in data/Items ({} items)",
-                                missing_ids.len(),
-                                item_ids.len()
-                            ),
-                        );
+                        Ok(format!(
+                            "resolved={}/{} data_items={}",
+                            missing_ids.len(),
+                            missing_ids.len(),
+                            item_ids.len()
+                        ))
                     } else {
-                        ctx.fail(
-                            "town_npcs::content_cross_reference_gap",
-                            GROUP,
-                            None,
-                            Some("content.cross_reference_integrity"),
-                            "Unresolved recipeSourceRefs remain missing from data/Items",
-                            Some(format!(
-                                "missing_count={}/{} sample={:?}",
-                                still_missing.len(),
-                                missing_ids.len(),
-                                &still_missing[..still_missing.len().min(10)]
-                            )),
-                        );
+                        Err(format!(
+                            "missing_count={}/{} sample={:?}",
+                            still_missing.len(),
+                            missing_ids.len(),
+                            &still_missing[..still_missing.len().min(10)]
+                        ))
                     }
                 }
             }
         }
-        (Err(e), _) => ctx.fail(
-            "town_npcs::content_cross_reference_gap",
-            GROUP,
-            None,
-            Some("content.cross_reference_integrity"),
-            "Failed running cross-reference integrity audit",
-            Some(e),
-        ),
-        (_, Err(e)) => ctx.fail(
-            "town_npcs::content_cross_reference_gap",
-            GROUP,
-            None,
-            Some("content.cross_reference_integrity"),
-            "Failed loading data/Items for cross-reference integrity audit",
-            Some(e.clone()),
-        ),
-    }
+        (Err(e), _) => Err(format!("Failed running cross-reference integrity audit: {e}")),
+        (_, Err(e)) => Err(format!(
+            "Failed loading data/Items for cross-reference integrity audit: {e}"
+        )),
+    };
 
     // 3. spawn.managed_spawns (catalog + referential integrity; live seal-gating checked in run())
     let managed_catalog_res: Result<String, String> = match read_json_file(&vectors_dir.join("spawn-respawn.json"))
@@ -1936,8 +1983,8 @@ fn audit_static_town_and_quest_vectors(
         ),
     }
 
-    // 5. npc.spawn_catalogue_integrity (exact census counts)
-    match (
+    // 5. npc.spawn_catalogue_integrity (exact census counts; live multi-file & day/night verified in run())
+    let spawn_catalogue_res: Result<String, String> = match (
         read_json_file(&vectors_dir.join("npc-content-audit.json"))
             .and_then(|d| find_vector(&d, "npc.spawn_catalogue_integrity", "spawn-census").cloned()),
         &spawn_census,
@@ -1953,14 +2000,9 @@ fn audit_static_town_and_quest_vectors(
                 ))
             })();
             match exp_res {
-                Err(e) => ctx.fail(
-                    "town_npcs::spawn_catalogue_full_gap",
-                    GROUP,
-                    None,
-                    Some("npc.spawn_catalogue_integrity"),
-                    "Invalid spawn-census vector fields in npc-content-audit.json",
-                    Some(e),
-                ),
+                Err(e) => Err(format!(
+                    "Invalid spawn-census vector fields in npc-content-audit.json: {e}"
+                )),
                 Ok((exp_files, exp_areas, exp_defs, exp_inst, exp_miss)) => {
                     if sp.files_including_schema >= exp_files
                         && sp.areas >= exp_areas
@@ -1969,48 +2011,22 @@ fn audit_static_town_and_quest_vectors(
                         && sp.missing_templates == 0
                         && exp_miss == 0
                     {
-                        ctx.pass_with_rule(
-                            "town_npcs::spawn_catalogue_full_gap",
-                            GROUP,
-                            "npc.spawn_catalogue_integrity",
-                            format!(
-                                "Full spawn census matched npc-content-audit.json: files={} areas={} defs={} instances={} missing={}",
-                                sp.files_including_schema, sp.areas, sp.definitions, sp.instances, sp.missing_templates
-                            ),
-                        );
+                        Ok(format!(
+                            "files={} areas={} defs={} instances={} missing={}",
+                            sp.files_including_schema, sp.areas, sp.definitions, sp.instances, sp.missing_templates
+                        ))
                     } else {
-                        ctx.fail(
-                            "town_npcs::spawn_catalogue_full_gap",
-                            GROUP,
-                            None,
-                            Some("npc.spawn_catalogue_integrity"),
-                            "Full spawn census differs from npc-content-audit.json",
-                            Some(format!(
-                                "files={}/{exp_files} areas={}/{exp_areas} defs={}/{exp_defs} instances={}/{exp_inst} missing={}/{exp_miss}",
-                                sp.files_including_schema, sp.areas, sp.definitions, sp.instances, sp.missing_templates
-                            )),
-                        );
+                        Err(format!(
+                            "files={}/{exp_files} areas={}/{exp_areas} defs={}/{exp_defs} instances={}/{exp_inst} missing={}/{exp_miss}",
+                            sp.files_including_schema, sp.areas, sp.definitions, sp.instances, sp.missing_templates
+                        ))
                     }
                 }
             }
         }
-        (Err(e), _) => ctx.fail(
-            "town_npcs::spawn_catalogue_full_gap",
-            GROUP,
-            None,
-            Some("npc.spawn_catalogue_integrity"),
-            "Failed reading npc.spawn_catalogue_integrity vector",
-            Some(e),
-        ),
-        (_, Err(e)) => ctx.fail(
-            "town_npcs::spawn_catalogue_full_gap",
-            GROUP,
-            None,
-            Some("npc.spawn_catalogue_integrity"),
-            "Failed computing full spawn census from data/Npcs/Spawns",
-            Some(e.clone()),
-        ),
-    }
+        (Err(e), _) => Err(format!("Failed reading npc.spawn_catalogue_integrity vector: {e}")),
+        (_, Err(e)) => Err(format!("Failed computing full spawn census from data/Npcs/Spawns: {e}")),
+    };
 
     // 7. npc.ai_type_assignment + npc.skill_binding_integrity + npc.skill_catalogue_composition + npc.template_precedence
     let audit_doc_res = read_json_file(&vectors_dir.join("npc-content-audit.json"));
@@ -2157,33 +2173,23 @@ fn audit_static_town_and_quest_vectors(
             }
         }
     };
-    if let Some(err) = catalogue_err {
-        ctx.fail(
-            "town_npcs::npc_catalogue_audit",
-            GROUP,
-            None,
-            Some("npc.ai_type_assignment"),
-            "NPC AI, skill-binding, composition, or template-precedence audit failed",
-            Some(err),
-        );
+    let npc_catalogue_res: Result<String, String> = if let Some(err) = catalogue_err {
+        Err(err)
     } else if let (Ok((ai_total, _)), Ok(sk)) = (&ai_census, &skill_census) {
-        ctx.pass_with_rule(
-            "town_npcs::npc_catalogue_audit",
-            GROUP,
-            "npc.ai_type_assignment",
-            format!(
-                "AI, skill-binding, composition & precedence matched: tpl={} ai_entries={ai_total} skill_files={} rows={} distinct={} dupes={} npcs={} skills={} template_less={}",
-                templates.len(),
-                sk.files,
-                sk.rows,
-                sk.distinct_triples,
-                sk.duplicate_triples,
-                sk.unique_npcs,
-                sk.unique_skills,
-                sk.template_less_skill_ids
-            ),
-        );
-    }
+        Ok(format!(
+            "tpl={} ai_entries={ai_total} skill_files={} rows={} distinct={} dupes={} npcs={} skills={} template_less={}",
+            templates.len(),
+            sk.files,
+            sk.rows,
+            sk.distinct_triples,
+            sk.duplicate_triples,
+            sk.unique_npcs,
+            sk.unique_skills,
+            sk.template_less_skill_ids
+        ))
+    } else {
+        Err("NPC AI or skill census unexpectedly missing".to_string())
+    };
 
     // 8. npc.quest_content_bindings + recipe-ref resolution audit
     let qdata_err: Option<String> = match (&audit_doc_res, &spawn_census, &items_res) {
@@ -2578,7 +2584,12 @@ fn audit_static_town_and_quest_vectors(
             "All quest content bindings, reward items, wolf quiz, and recipe source refs resolved cleanly",
         );
     }
-    managed_catalog_res
+    StaticAuditOutcome {
+        content_xref_res,
+        managed_catalog_res,
+        spawn_catalogue_res,
+        npc_catalogue_res,
+    }
 }
 
 pub fn run(config: &OracleConfig) -> OracleModuleResult {
@@ -2694,8 +2705,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         );
     }
 
-    // Executable static vector & catalog audits (replacing previous ctx.gap stubs)
-    let managed_catalog_res: Option<Result<String, String>> = if let Ok(templates) = &templates_res {
+    // Executable static vector & catalog audits (live TCP verification completes in Step E/E.5)
+    let static_audits: Option<StaticAuditOutcome> = if let Ok(templates) = &templates_res {
         Some(audit_static_town_and_quest_vectors(&mut ctx, config, templates))
     } else {
         let err = "NPC template index failed to load".to_string();
@@ -2739,8 +2750,11 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 None,
                 None,
                 "Failed to spawn isolated base-game l2-server for 15-town sweep",
-                Some(err),
+                Some(err.clone()),
             );
+            if let Some(audits) = static_audits {
+                emit_deferred_static_failure(&mut ctx, audits, &format!("server_boot: {err}"));
+            }
             return ctx.into_result(
                 &[GROUP],
                 u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX),
@@ -2822,8 +2836,11 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             None,
             None,
             "Failed creating character for town sweep",
-            Some(err),
+            Some(err.clone()),
         );
+        if let Some(audits) = static_audits {
+            emit_deferred_static_failure(&mut ctx, audits, &format!("char_create: {err}"));
+        }
         ctx.server_log_tail = Some(harness.log_tail());
         harness.shutdown();
         return ctx.into_result(
@@ -2841,8 +2858,11 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 None,
                 None,
                 "EnterWorld failed for town sweep",
-                Some(err),
+                Some(err.clone()),
             );
+            if let Some(audits) = static_audits {
+                emit_deferred_static_failure(&mut ctx, audits, &format!("enter_world: {err}"));
+            }
             ctx.server_log_tail = Some(harness.log_tail());
             harness.shutdown();
             return ctx.into_result(
@@ -3635,13 +3655,131 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         );
     }
 
-    // Step E: Live seal-managed spawn suppression check for spawn.managed_spawns (TON14/L2Solo#355).
-    // Uses Goddard Black Marketeer of Mammon (8092) at (144400, -54048, -2976), sharing its AoI
-    // with non-seal-managed positive controls (8291 Terava, 8290 Skahi, 8589 Duda-Mara Totem Spirit).
-    // On a freshly bootstrapped DB Seven Signs starts outside Seal Validation (period != 3), so this
-    // live probe verifies suppression outside Seal Validation (not spawning during Seal Validation).
-    if let Some(catalog_res) = managed_catalog_res {
-        let seal_res: Result<String, String> = (|| {
+    // Step E: Live D1 catalog/spawn verification (managed spawns, full spawn catalogue & day/night,
+    // NPC template precedence/Strong Type HP, and resolved recipeSourceRefs item grants).
+    if let Some(audits) = static_audits {
+        // Re-open .admin because talking to NPCs in Steps C/D clears `active_admin_panel`
+        // (required by admin-set-level, admin-spawn, and admin-give-item).
+        let seq_adm_e = client.next_seq();
+        if let Err(err) = client
+            .say(".admin", 0, None)
+            .and_then(|()| client.wait_packet(seq_adm_e, timeout, |p| p.opcode == Some(0x0f)))
+            .and_then(|html_pkt| {
+                client.wait_packet(html_pkt.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))
+            })
+        {
+            eprintln!("town_npcs: warning reopening .admin for D1 live probes: {err}");
+        }
+        // Raise probe character to Lv 76 after quest/service checks so hostile Group Leaders do not interrupt AoI probes.
+        let seq_lv76 = client.next_seq();
+        if let Err(err) = client
+            .bypass("admin-set-level 76")
+            .and_then(|()| client.wait_packet(seq_lv76, timeout, |p| p.opcode == Some(0x04)))
+        {
+            eprintln!("town_npcs: warning raising HeadlessChar1 to Lv 76 for D1 live probes: {err}");
+        }
+
+        // Shared Ant Nest probe (reused across managed_spawns_gap, spawn_catalogue_full_gap, and npc_catalogue_audit).
+        // Midpoint (-21605, 180500, -5790) keeps 12001/12002/12003/12004 all within the 2000u AoI radius.
+        let ant_nest_res: Result<(u32, u32), String> = (|| {
+            let (ax, ay, az) = (-21_605i32, 180_500i32, -5_790i32);
+            let seq_tp = teleport_and_sync_aoi(&mut client, ax, ay, az, timeout)?;
+            let mut saw_12001 = None;
+            let mut saw_12002 = None;
+            let mut saw_12003 = false;
+            let mut saw_12004 = false;
+            for p in client.packets_from(seq_tp) {
+                if p.opcode == Some(0x16) {
+                    let npc = decode_npc_info_header(&p.body)
+                        .map_err(|e| format!("malformed NpcInfo (0x16) in Ant Nest: {e:?}"))?;
+                    match npc.template_id {
+                        12001 => saw_12001 = Some(npc),
+                        12002 => saw_12002 = Some(npc),
+                        12003 => saw_12003 = true,
+                        12004 => saw_12004 = true,
+                        _ => {}
+                    }
+                }
+            }
+            let qa = saw_12001.ok_or_else(|| "Queen Ant (12001) missing from Ant Nest AoI".to_string())?;
+            let larva = saw_12002.ok_or_else(|| "Queen Ant Larva (12002) missing from Ant Nest AoI".to_string())?;
+            if !saw_12003 {
+                return Err("Nurse Ant (12003) GB minion missing from Ant Nest AoI".to_string());
+            }
+            if !saw_12004 {
+                return Err("Guard Ant (12004) GB ambient spawn missing from Ant Nest AoI".to_string());
+            }
+            let qa_max_hp = read_npc_max_hp(&mut client, &qa, timeout)?;
+            let larva_max_hp = read_npc_max_hp(&mut client, &larva, timeout)?;
+            Ok((qa_max_hp, larva_max_hp))
+        })();
+
+        // Shared Raid Boss probe: Greyclaw Kutus (10001) + minions 10002 & 10003 (c4_raid_bosses.json).
+        let rb_probe_res: Result<String, String> = (|| {
+            let (rx, ry, rz) = (-54_464i32, 146_572i32, -2_400i32);
+            let seq_tp = teleport_and_sync_aoi(&mut client, rx, ry, rz, timeout)?;
+            let (mut s10001, mut s10002, mut s10003) = (false, false, false);
+            for p in client.packets_from(seq_tp) {
+                if p.opcode == Some(0x16) {
+                    let npc = decode_npc_info_header(&p.body)
+                        .map_err(|e| format!("malformed NpcInfo (0x16) at Raid Boss 10001: {e:?}"))?;
+                    match npc.template_id {
+                        10001 => s10001 = true,
+                        10002 => s10002 = true,
+                        10003 => s10003 = true,
+                        _ => {}
+                    }
+                }
+            }
+            if !s10001 || !s10002 || !s10003 {
+                return Err(format!(
+                    "RB 10001/minions missing at ({rx},{ry},{rz}): 10001={s10001} 10002={s10002} 10003={s10003}"
+                ));
+            }
+            Ok("rb_10001+10002+10003=ok".to_string())
+        })();
+
+        // 1) town_npcs::managed_spawns_gap: catalog + live seal suppression (8092) + GB minions/ambient
+        //    (12001/12002/12003/12004 + pure ambient 12173) + GL (117+118) + RB (10001+10002+10003).
+        let managed_live_res: Result<String, String> = (|| {
+            ant_nest_res.as_ref().map_err(|e| format!("ant_nest: {e}"))?;
+            let rb_msg = rb_probe_res.as_ref().map_err(|e| format!("rb: {e}"))?;
+
+            // Pure Grand Boss ambient spawn: Riba Iren (12173) at (43656, 17560, -4368).
+            let seq_amb = teleport_and_sync_aoi(&mut client, 43_656, 17_560, -4_368, timeout)?;
+            let saw_12173 = find_nearest_npc_strict(
+                &client,
+                seq_amb,
+                "Riba Iren 12173",
+                |n| n.template_id == 12173,
+                43_656,
+                17_560,
+            )?
+            .is_some();
+            if !saw_12173 {
+                return Err("pure ambient spawn 12173 (Riba Iren) missing at (43656,17560,-4368)".to_string());
+            }
+
+            // Group Leader Dre Vanul (117) + managed minion (118) at (45449, 245936, -6663).
+            let seq_gl = teleport_and_sync_aoi(&mut client, 45_449, 245_936, -6_663, timeout)?;
+            let (mut s117, mut s118) = (false, false);
+            for p in client.packets_from(seq_gl) {
+                if p.opcode == Some(0x16) {
+                    let npc = decode_npc_info_header(&p.body)
+                        .map_err(|e| format!("malformed NpcInfo (0x16) at GL 117: {e:?}"))?;
+                    if npc.template_id == 117 {
+                        s117 = true;
+                    }
+                    if npc.template_id == 118 {
+                        s118 = true;
+                    }
+                }
+            }
+            if !s117 || !s118 {
+                return Err(format!("GL 117/minion 118 missing: 117={s117} 118={s118}"));
+            }
+
+            // Live seal-managed spawn suppression outside Seal Validation (TON14/L2Solo#355).
             let mut ssq_req = PacketWriter::new(0xc7);
             ssq_req.write_c(1);
             let seq_ssq = client.next_seq();
@@ -3674,49 +3812,317 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 ));
             }
             if period == 3 {
-                Err(format!(
+                return Err(format!(
                     "unexpected Seal Validation period=3 on fresh DB (mammon_8092={saw_mammon_8092})"
-                ))
-            } else if saw_mammon_8092 {
-                Err(format!(
-                    "seal-managed NPC 8092 spawned live outside Seal Validation (ssq_period={period})"
-                ))
-            } else {
-                Ok(format!(
-                    "ssq_period={period} mammon_8092=false (suppressed outside Seal Validation) goddard_aoi_pos_ctrl=ok"
-                ))
+                ));
             }
+            if saw_mammon_8092 {
+                return Err(format!(
+                    "seal-managed NPC 8092 spawned live outside Seal Validation (ssq_period={period})"
+                ));
+            }
+            Ok(format!(
+                "gb=12001/12002/12003/12004 ambient_12173=ok gl_117+118=ok {rb_msg} ssq_period={period} mammon_8092=false goddard_aoi_pos_ctrl=ok"
+            ))
         })();
-        match (catalog_res, seal_res) {
-            (Ok(cat_msg), Ok(seal_msg)) => ctx.pass_with_rule(
+        match (audits.managed_catalog_res, managed_live_res) {
+            (Ok(cat_msg), Ok(live_msg)) => ctx.pass_with_rule(
                 "town_npcs::managed_spawns_gap",
                 GROUP,
                 "spawn.managed_spawns",
-                format!("Managed spawn catalogs & live seal gating matched: {cat_msg}; {seal_msg}"),
+                format!("Managed spawn catalogs & live TCP checks matched: {cat_msg}; {live_msg}"),
             ),
-            (Err(cat_err), Ok(seal_msg)) => ctx.fail(
+            (Err(cat_err), Ok(live_msg)) => ctx.fail(
                 "town_npcs::managed_spawns_gap",
                 GROUP,
                 Some("TON14/L2Solo#355"),
                 Some("spawn.managed_spawns"),
                 "Managed spawn catalog counts or referential integrity failed",
-                Some(format!("{cat_err}; {seal_msg}")),
+                Some(format!("{cat_err}; {live_msg}")),
             ),
-            (Ok(cat_msg), Err(seal_err)) => ctx.fail(
+            (Ok(cat_msg), Err(live_err)) => ctx.fail(
                 "town_npcs::managed_spawns_gap",
                 GROUP,
                 Some("TON14/L2Solo#355"),
                 Some("spawn.managed_spawns"),
-                "Live seal-managed spawn gating failed (TON14/L2Solo#355)",
-                Some(format!("{seal_err}; catalog={cat_msg}")),
+                "Live managed spawn or seal-gating check failed (TON14/L2Solo#355)",
+                Some(format!("{live_err}; catalog={cat_msg}")),
             ),
-            (Err(cat_err), Err(seal_err)) => ctx.fail(
+            (Err(cat_err), Err(live_err)) => ctx.fail(
                 "town_npcs::managed_spawns_gap",
                 GROUP,
                 Some("TON14/L2Solo#355"),
                 Some("spawn.managed_spawns"),
-                "Managed spawn catalog and live seal-gating checks both failed",
-                Some(format!("{cat_err}; {seal_err}")),
+                "Managed spawn catalog and live checks both failed",
+                Some(format!("{cat_err}; {live_err}")),
+            ),
+        }
+
+        // 2) town_npcs::spawn_catalogue_full_gap: full static census + live multi-file spawns
+        //    (spawns.json 12001, c4_raid_bosses.json 10001, c4_quest_content.json 7956 dialog,
+        //    c4_mobius_monsters.json day/night period-gated 1548/1553 alongside always-spawned 8522).
+        let spawn_live_res: Result<String, String> = (|| {
+            ant_nest_res.as_ref().map_err(|e| format!("spawns.json(12001): {e}"))?;
+            rb_probe_res.as_ref().map_err(|e| format!("c4_raid_bosses.json(10001): {e}"))?;
+
+            // c4_quest_content.json: Nanarin (7956) at (17025, 146070, -3074) + live HTML dialog.
+            let seq_qc = teleport_and_sync_aoi(&mut client, 17_025, 146_070, -3_074, timeout)?;
+            let nanarin = find_nearest_npc_strict(
+                &client,
+                seq_qc,
+                "Nanarin 7956",
+                |n| n.template_id == 7956 && dist_2d(n.x, n.y, 17_025, 146_070) <= 2_500.0,
+                17_025,
+                146_070,
+            )?
+            .ok_or_else(|| "c4_quest_content.json NPC 7956 (Nanarin) missing in AoI".to_string())?;
+            let seq_talk = client.next_seq();
+            select_target(&mut client, nanarin.object_id, nanarin.x, nanarin.y, nanarin.z, timeout)?;
+            client.action(nanarin.object_id, nanarin.x, nanarin.y, nanarin.z, false)?;
+            let html_pkt = client.wait_packet(seq_talk, timeout, |p| p.opcode == Some(0x0f))?;
+            let _ = client.wait_packet(html_pkt.seq.saturating_add(1), Duration::from_millis(400), |p| p.opcode == Some(0x25));
+            let html = decode_npc_html_message(&html_pkt.body)
+                .map_err(|e| format!("Nanarin 7956 HTML decode: {e:?}"))?;
+            if html.npc_object_id != nanarin.object_id || !html.html.to_ascii_lowercase().contains("<html") {
+                return Err(format!("Nanarin 7956 bad HTML reply obj={} vs {}", html.npc_object_id, nanarin.object_id));
+            }
+
+            // c4_mobius_monsters.json: live day/night period gating alongside always-spawned 8522.
+            // Server sends SunRise (0x1c) for day and SunSet (0x1d) for night.
+            let latest_is_night = |c: &C4WireClient| -> Option<bool> {
+                let mut state = None;
+                for p in c.packets_from(0) {
+                    if p.opcode == Some(0x1c) {
+                        state = Some(false);
+                    } else if p.opcode == Some(0x1d) {
+                        state = Some(true);
+                    }
+                }
+                state
+            };
+            let is_night_before = latest_is_night(&client)
+                .ok_or_else(|| "No SunRise (0x1c) or SunSet (0x1d) received before period probe".to_string())?;
+            // Anchor (50400, -55000, -2900) keeps always-spawned 8522 (1516u), night 1548 (519u),
+            // and day 1553 (639u) all inside the 2000u AoI radius.
+            let seq_dn = teleport_and_sync_aoi(&mut client, 50_400, -55_000, -2_900, timeout)?;
+            let is_night = latest_is_night(&client).unwrap_or(is_night_before);
+            if is_night != is_night_before {
+                return Err("day/night transition occurred mid-probe; retry deterministically".to_string());
+            }
+            let (mut saw_8522, mut saw_1548, mut saw_1553) = (false, false, false);
+            for p in client.packets_from(seq_dn) {
+                if p.opcode == Some(0x16) {
+                    let npc = decode_npc_info_header(&p.body)
+                        .map_err(|e| format!("malformed NpcInfo (0x16) at day/night anchor: {e:?}"))?;
+                    match npc.template_id {
+                        8522 => saw_8522 = true,
+                        1548 => saw_1548 = true,
+                        1553 => saw_1553 = true,
+                        _ => {}
+                    }
+                }
+            }
+            if !saw_8522 {
+                return Err("always-spawned positive control 8522 missing at (51899,-54771,-3160)".to_string());
+            }
+            let (mode_label, active_ok, opp_absent) = if is_night {
+                ("night", saw_1548, !saw_1553)
+            } else {
+                ("day", saw_1553, !saw_1548)
+            };
+            if !active_ok || !opp_absent {
+                return Err(format!(
+                    "day/night period mismatch mode={mode_label}: 8522={saw_8522} night_1548={saw_1548} day_1553={saw_1553}"
+                ));
+            }
+            Ok(format!(
+                "live_files=4(spawns/rb/qc_7956/mobius) mode={mode_label} 8522=true 1548={saw_1548} 1553={saw_1553}"
+            ))
+        })();
+        match (audits.spawn_catalogue_res, spawn_live_res) {
+            (Ok(cat_msg), Ok(live_msg)) => ctx.pass_with_rule(
+                "town_npcs::spawn_catalogue_full_gap",
+                GROUP,
+                "npc.spawn_catalogue_integrity",
+                format!("Full spawn census & live multi-file/period verification passed: {cat_msg}; {live_msg}"),
+            ),
+            (Err(cat_err), live_r) => ctx.fail(
+                "town_npcs::spawn_catalogue_full_gap",
+                GROUP,
+                None,
+                Some("npc.spawn_catalogue_integrity"),
+                "Full spawn census differs from npc-content-audit.json",
+                Some(format!("{cat_err}; live={live_r:?}")),
+            ),
+            (Ok(cat_msg), Err(live_err)) => ctx.fail(
+                "town_npcs::spawn_catalogue_full_gap",
+                GROUP,
+                None,
+                Some("npc.spawn_catalogue_integrity"),
+                "Live multi-file or day/night spawn verification failed",
+                Some(format!("{live_err}; census={cat_msg}")),
+            ),
+        }
+
+        // Re-open .admin because talking to Nanarin (7956) clears `active_admin_panel`
+        // (required by admin-spawn and admin-give-item below).
+        let seq_adm_e2 = client.next_seq();
+        if let Err(err) = client
+            .say(".admin", 0, None)
+            .and_then(|()| client.wait_packet(seq_adm_e2, timeout, |p| p.opcode == Some(0x0f)))
+            .and_then(|html_pkt| {
+                client.wait_packet(html_pkt.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))
+            })
+        {
+            eprintln!("town_npcs: warning reopening .admin before admin-spawn/admin-give-item: {err}");
+        }
+
+        // 3) town_npcs::npc_catalogue_audit: static AI/skill/precedence audit + live overlay/Strong-Type
+        //    MAX_HP verification & invalid admin-spawn negative control. (Note: ai.json remains loaded
+        //    but unread at combat.rs:4385 CHOICE_AI_NONE, so c4_map keeps d1.npc_catalogue_audit SmokeOnly.)
+        let npc_live_res: Result<String, String> = (|| {
+            let (qa_hp, larva_hp) = ant_nest_res.as_ref().copied().map_err(|e| format!("ant_nest: {e}"))?;
+            if qa_hp != 229_898 {
+                return Err(format!("Queen Ant (12001) overlay MAX_HP={qa_hp}, expected 229898 (base 60000)"));
+            }
+            if larva_hp != 935 {
+                return Err(format!("Queen Ant Larva (12002) baseline overlay MAX_HP={larva_hp}, expected 935"));
+            }
+            // Strong Type 4303 (2x maxHp): Blade Stakato (794) base 1593 -> 3186.
+            let seq_794 = teleport_and_sync_aoi(&mut client, 85_271, 245_759, -8_816, timeout)?;
+            let stakato = find_nearest_npc_strict(
+                &client,
+                seq_794,
+                "Blade Stakato 794",
+                |n| n.template_id == 794 && dist_2d(n.x, n.y, 85_271, 245_759) <= 2_500.0,
+                85_271,
+                245_759,
+            )?
+            .ok_or_else(|| "Strong Type NPC 794 (Blade Stakato) missing at (85271,245759,-8816)".to_string())?;
+            let stakato_hp = read_npc_max_hp(&mut client, &stakato, timeout)?;
+            if stakato_hp != 3_186 {
+                return Err(format!("Blade Stakato (794) Strong Type 2x MAX_HP={stakato_hp}, expected 3186 (raw 1593)"));
+            }
+            // Negative control: nonexistent template 9999999 refused with ActionFailed (0x25) and no NpcInfo.
+            let seq_bad = client.next_seq();
+            client.bypass("admin-spawn 9999999")?;
+            let _ = client
+                .wait_packet(seq_bad, timeout, |p| p.opcode == Some(0x25))
+                .map_err(|e| format!("admin-spawn 9999999 did not return ActionFailed (0x25): {e}"))?;
+            let spawned_bad = client.packets_from(seq_bad).any(|p| {
+                p.opcode == Some(0x16)
+                    && decode_npc_info_header(&p.body).is_ok_and(|n| n.template_id == 9_999_999)
+            });
+            if spawned_bad {
+                return Err("admin-spawn 9999999 unexpectedly emitted NpcInfo (0x16)".to_string());
+            }
+            Ok(format!(
+                "qa_12001_hp={qa_hp} larva_12002_hp={larva_hp} strong_794_hp={stakato_hp} bad_spawn_refused=true"
+            ))
+        })();
+        match (audits.npc_catalogue_res, npc_live_res) {
+            (Ok(cat_msg), Ok(live_msg)) => ctx.pass_with_rule(
+                "town_npcs::npc_catalogue_audit",
+                GROUP,
+                "npc.ai_type_assignment",
+                format!("AI/skill/precedence audit & live template/Strong-Type checks matched: {cat_msg}; {live_msg}"),
+            ),
+            (Err(cat_err), live_r) => ctx.fail(
+                "town_npcs::npc_catalogue_audit",
+                GROUP,
+                None,
+                Some("npc.ai_type_assignment"),
+                "NPC AI, skill-binding, composition, or template-precedence audit failed",
+                Some(format!("{cat_err}; live={live_r:?}")),
+            ),
+            (Ok(cat_msg), Err(live_err)) => ctx.fail(
+                "town_npcs::npc_catalogue_audit",
+                GROUP,
+                None,
+                Some("npc.ai_type_assignment"),
+                "Live NPC template precedence, Strong Type HP, or invalid-spawn guard failed",
+                Some(format!("{live_err}; catalog={cat_msg}")),
+            ),
+        }
+
+        // 4) town_npcs::content_cross_reference_gap: static 58/58 recipeSourceRefs resolved + live
+        //    admin-give-item Double-Lock (ItemsList 0x1b + read-only SQLite) + nonexistent ID negative control.
+        let xref_live_res: Result<String, String> = (|| {
+            let give_and_check = |c: &mut C4WireClient, item_id: i32, add_qty: i32, exp_qty: u32, exp_c1: i16, exp_c2: i16| -> Result<(), String> {
+                let seq_g = c.next_seq();
+                c.bypass(&format!("admin-give-item {CHAR_NAME} {item_id} {add_qty}"))?;
+                let list_pkt = c
+                    .wait_packet(seq_g, timeout, |p| p.opcode == Some(0x1b))
+                    .map_err(|e| format!("admin-give-item {item_id} x{add_qty} no ItemsList (0x1b): {e}"))?;
+                let list = crate::wire_client::decode_items_list(&list_pkt.body)
+                    .map_err(|e| format!("decode ItemsList (0x1b) for {item_id}: {e:?}"))?;
+                let matching: Vec<_> = list.items.iter().filter(|it| it.item_id == item_id).collect();
+                if matching.len() != 1 {
+                    return Err(format!("item {item_id}: expected 1 stack in ItemsList, got {}", matching.len()));
+                }
+                let entry = matching[0];
+                if entry.amount != exp_qty || entry.class1 != exp_c1 || entry.class2 != exp_c2 {
+                    return Err(format!(
+                        "item {item_id}: got (amt={},c1={},c2={}) expected ({exp_qty},{exp_c1},{exp_c2})",
+                        entry.amount, entry.class1, entry.class2
+                    ));
+                }
+                Ok(())
+            };
+            // Positive controls across questitem (5868 stack merge), etcitem (5966), and '&'-decoded name (5945).
+            give_and_check(&mut client, 5868, 2, 2, 4, 3)?;
+            give_and_check(&mut client, 5868, 1, 3, 4, 3)?;
+            give_and_check(&mut client, 5966, 3, 3, 4, 5)?;
+            give_and_check(&mut client, 5945, 1, 1, 4, 5)?;
+
+            // Negative control: nonexistent item ID must return ActionFailed (0x25) with no ItemsList (0x1b).
+            let seq_bad = client.next_seq();
+            client.bypass(&format!("admin-give-item {CHAR_NAME} 9999999 1"))?;
+            let _ = client
+                .wait_packet(seq_bad, timeout, |p| p.opcode == Some(0x25))
+                .map_err(|e| format!("admin-give-item 9999999 did not return ActionFailed (0x25): {e}"))?;
+            if client.packets_from(seq_bad).any(|p| p.opcode == Some(0x1b)) {
+                return Err("admin-give-item 9999999 unexpectedly sent ItemsList (0x1b)".to_string());
+            }
+
+            // Read-only SQLite Double-Lock verifying exact persisted counts and zero ghost rows.
+            let conn = open_db_readonly(&db_path)?;
+            for (item_id, exp_amt) in [(5868i32, 3i64), (5966, 3), (5945, 1), (9_999_999, 0)] {
+                let got: i64 = conn
+                    .query_row(
+                        "SELECT COALESCE(SUM(i.amount), 0) FROM items i JOIN characters c ON c.id = i.characterId WHERE c.name = ?1 AND i.selfId = ?2 AND i.amount > 0",
+                        rusqlite::params![CHAR_NAME, item_id],
+                        |r| r.get(0),
+                    )
+                    .map_err(|e| format!("db_item_{item_id}:{e}"))?;
+                if got != exp_amt {
+                    return Err(format!("db item {item_id} amount={got}, expected {exp_amt}"));
+                }
+            }
+            Ok("live_give_db=5868(3,q)/5966(3,etc)/5945(1,amp) bad_9999999_refused=true".to_string())
+        })();
+        match (audits.content_xref_res, xref_live_res) {
+            (Ok(cat_msg), Ok(live_msg)) => ctx.pass_with_rule(
+                "town_npcs::content_cross_reference_gap",
+                GROUP,
+                "content.cross_reference_integrity",
+                format!("All recipeSourceRefs present & live-verified: {cat_msg}; {live_msg}"),
+            ),
+            (Err(cat_err), live_r) => ctx.fail(
+                "town_npcs::content_cross_reference_gap",
+                GROUP,
+                None,
+                Some("content.cross_reference_integrity"),
+                "Unresolved recipeSourceRefs remain missing from data/Items",
+                Some(format!("{cat_err}; live={live_r:?}")),
+            ),
+            (Ok(cat_msg), Err(live_err)) => ctx.fail(
+                "town_npcs::content_cross_reference_gap",
+                GROUP,
+                None,
+                Some("content.cross_reference_integrity"),
+                "Live item grant/persistence check for resolved recipeSourceRefs failed",
+                Some(format!("{live_err}; catalog={cat_msg}")),
             ),
         }
     }
