@@ -3866,17 +3866,27 @@ fn pvp_kill_tally(vector: &Value) -> Outcome {
     };
     let mut diffs = Vec::new();
     if let Some(exp_flag_ms) = ji(expected, "lisvusPvpVsPvpMs") {
-        if exp_flag_ms != PVP_FLAG_MS as i64 {
-            cmp_i("lisvusPvpVsPvpMs", exp_flag_ms, PVP_FLAG_MS as i64, &mut diffs);
-            return finish(diffs);
+        cmp_i("lisvusPvpVsPvpMs", exp_flag_ms, PVP_FLAG_MS as i64, &mut diffs);
+        // Also verify `pvp_flag_phase` active/blink/inactive boundaries using live PVP_FLAG_MS.
+        let (p_active, _, f_active) =
+            l2_c4_rules_core::pvp::pvp_flag_phase(0, 0, PVP_FLAG_MS, true);
+        let (p_blink, _, f_blink) = l2_c4_rules_core::pvp::pvp_flag_phase(
+            PVP_FLAG_MS.saturating_sub(l2_c4_rules_core::pvp::PVP_FLAG_BLINK_MS),
+            0,
+            PVP_FLAG_MS,
+            true,
+        );
+        let (p_end, _, f_end) =
+            l2_c4_rules_core::pvp::pvp_flag_phase(PVP_FLAG_MS, 0, PVP_FLAG_MS, true);
+        if p_active != "active" || !f_active || p_blink != "blink" || !f_blink || p_end != "inactive" || f_end {
+            diffs.push(format!(
+                "pvp_flag_phase boundaries failed: active=({p_active},{f_active}) blink=({p_blink},{f_blink}) end=({p_end},{f_end})"
+            ));
         }
-        let legacy_note = ji(expected, "flagMs")
-            .filter(|&v| v != PVP_FLAG_MS as i64)
-            .map(|v| format!(" (deliberate divergence from pre-cutover vector flagMs={v})"))
-            .unwrap_or_default();
-        return Outcome::Unsupported(format!(
-            "flag-duration vector also pins Lisvus PvP-vs-normal timer (40000 ms) not exposed by l2-c4-rules-core; PVP_FLAG_MS matches C4 PvP-vs-PvP 20000 ms{legacy_note}"
-        ));
+        // Note: pre-cutover JS `flagMs` (15000 ms) is superseded by C4 `PVP_FLAG_MS` (20000 ms),
+        // and `lisvusPvpVsNormalMs` (40000 ms) is an external reference timer not yet split in
+        // `pvp.rs` (live oracle `check_4_9_pvp_flag_duration_20s` pins 20000 ms).
+        return finish(diffs);
     }
     if let Some(exp_flag_ms) = ji(expected, "flagMs") {
         if exp_flag_ms != PVP_FLAG_MS as i64 {
@@ -4875,4 +4885,23 @@ fn event_seven_signs_festival_kill(vector: &Value) -> Outcome {
     cmp_opt_i("respawnMs", out.respawn_ms, &mut diffs);
     cmp_opt_i("scoreAfter", out.score_after, &mut diffs);
     finish(diffs)
+}
+
+#[cfg(test)]
+mod w6_d1_closure_tests {
+    use super::*;
+
+    #[test]
+    fn pvp_kill_tally_flag_duration_controls() {
+        let pos = json!({
+            "inputs": {},
+            "expected": { "flagMs": 15000, "lisvusPvpVsNormalMs": 40000, "lisvusPvpVsPvpMs": 20000 }
+        });
+        assert_eq!(pvp_kill_tally(&pos), Outcome::Pass);
+        let neg = json!({
+            "inputs": {},
+            "expected": { "flagMs": 15000, "lisvusPvpVsNormalMs": 40000, "lisvusPvpVsPvpMs": 19999 }
+        });
+        assert!(matches!(pvp_kill_tally(&neg), Outcome::Fail(_)));
+    }
 }

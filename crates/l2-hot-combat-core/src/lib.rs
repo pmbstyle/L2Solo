@@ -70,6 +70,14 @@ pub const BLOW_COND_CRIT: u32 = 0x0010;
 pub const CRITICAL_ANGER_WEAPON_SELF_ID: u32 = 4681;
 pub const CRITICAL_ANGER_ADD: f64 = 248.0;
 pub const CRITICAL_ANGER_MIN_HP: f64 = 12.0;
+/// Weapon selfId for Branch of The Mother Tree - Magic Damage (`sa.weapon_procs`).
+pub const SA_5606_WEAPON_ID: u32 = 5606;
+/// Active magic proc chance (%) for weapon 5606 (`skills.rs`, `sa.weapon_procs`).
+pub const SA_5606_PROC_CHANCE_PCT: f64 = 30.0;
+/// Active magic proc power for weapon 5606 (`skills.rs`, `sa.weapon_procs`).
+pub const SA_5606_POWER: f64 = 8.0;
+/// Compatibility-policy duration (ms) for Magic Paralyze SA procs 3075/3079.
+pub const SA_MAGIC_PARALYZE_COMPAT_DURATION_MS: f64 = 15_000.0;
 
 /// Weapon category parsed from C4 item template `kind` strings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

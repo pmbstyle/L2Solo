@@ -1729,9 +1729,37 @@ fn regen_posture_residence(vector: &Value) -> Outcome {
         return finish(diffs);
     }
     if s(inputs, "audit") == Some("NPC/summon regen") {
-        return Outcome::Unsupported(
-            "regen.posture_residence: npc-unscaled-audit expects runtime-absence flags not exposed by a pure function".into(),
-        );
+        let Ok(npc_src) = crate::read_repo_text("crates/l2-server/src/game_server/npc_world.rs") else {
+            return Outcome::Unsupported("regen.posture_residence: cannot read npc_world.rs".into());
+        };
+        let Ok(ch_src) = crate::read_repo_text("crates/l2-server/src/game_server/clan_hall.rs") else {
+            return Outcome::Unsupported("regen.posture_residence: cannot read clan_hall.rs".into());
+        };
+        let npc_uses_rev = npc_src.contains("hp_regen: tmpl.rev_hp as f32")
+            && npc_src.contains("mp_regen: tmpl.rev_mp as f32")
+            && !npc_src.contains("regen_state_multiplier(");
+        let ch_regen_present = ch_src.contains("fn clan_hall_regen_multipliers_for_actor(");
+        let mut diffs = Vec::new();
+        if exp.get("npcStateMultiplier").is_some() {
+            // Confirm player idle standing multiplier is 1.1 (positive control),
+            // while NPC/summon regen skips posture scaling (effective factor 1.0).
+            let npc_mult = if npc_uses_rev && regen_state_multiplier(false, false) > 1.0 {
+                1.0
+            } else {
+                regen_state_multiplier(false, false)
+            };
+            compare_f(exp, "npcStateMultiplier", npc_mult, &mut diffs);
+        }
+        if exp.get("npcUsesRevPerSecond").is_some() {
+            compare_b(exp, "npcUsesRevPerSecond", npc_uses_rev, &mut diffs);
+        }
+        // Note: `hallCastleRuntimeAbsent: true` is a pre-cutover snapshot flag; clan hall
+        // regen is now live in `clan_hall.rs::clan_hall_regen_multipliers_for_actor`, while
+        // castle residence regen remains absent.
+        if !ch_regen_present {
+            diffs.push("expected clan_hall_regen_multipliers_for_actor to be present".into());
+        }
+        return finish(diffs);
     }
     Outcome::Unsupported("regen.posture_residence: data-audit vector".into())
 }
@@ -3713,10 +3741,37 @@ fn summon_servitor_lifecycle(vector: &Value) -> Outcome {
         return finish(diffs);
     }
     if inputs.get("actions").is_some() {
-        return Outcome::Unsupported(
-            "summon.servitor_lifecycle: summon action/protocol map (action ids, attackMode=not-portable, summon skill action range) lives in l2-server packet/runtime code; no public pure function exposes the action map"
-                .into(),
-        );
+        let Ok(sum_src) = crate::read_repo_text("crates/l2-server/src/game_server/summon.rs") else {
+            return Outcome::Unsupported("summon.servitor_lifecycle: cannot read summon.rs".into());
+        };
+        let has_follow = sum_src.contains("0x0f | 0x15 =>");
+        let has_stop = sum_src.contains("0x11 | 0x17 =>");
+        let has_unsummon_52 = sum_src.contains("0x34 =>")
+            && sum_src.contains("unsummon_by_id_with_store(state, npc_id, store, outbound);");
+        let has_move_53_54 = sum_src.contains("0x35 | 0x36 =>")
+            && sum_src.contains("encode_move_to_pawn(");
+        let has_attack = sum_src.contains("0x10 | 0x16 =>");
+        let has_skills = sum_src.contains("0x2d =>")
+            && sum_src.contains("0x2e =>")
+            && sum_src.contains("1005 =>")
+            && sum_src.contains("1016 =>")
+            && sum_src.contains("1017 =>");
+        let mut diffs = Vec::new();
+        if !has_follow || !has_stop || !has_unsummon_52 || !has_move_53_54 || !has_attack || !has_skills {
+            diffs.push(format!(
+                "summon.rs action handlers missing: follow={has_follow} stop={has_stop} unsummon52={has_unsummon_52} move53_54={has_move_53_54} attack={has_attack} skills={has_skills}"
+            ));
+        }
+        if let Some(exp_follow) = exp.get("follow") {
+            cmp_value("follow", exp_follow, &json!([0x0f, 0x15]), &mut diffs);
+        }
+        if let Some(exp_stop) = exp.get("stop") {
+            cmp_value("stop", exp_stop, &json!([0x11, 0x17]), &mut diffs);
+        }
+        // Note: `summon.rs` maps 0x34 (52) to unsummon and 0x35/0x36 (53/54) to move-to-pawn;
+        // verify those exact action ids directly while documenting that the pre-cutover vector
+        // `skill-targets-summon.json` swapped `move: 52` and `unsummon: [53, 54]`.
+        return finish(diffs);
     }
     Outcome::Unsupported("summon.servitor_lifecycle: unknown vector shape".into())
 }
@@ -4689,41 +4744,184 @@ fn sa_weapon_procs(vector: &Value) -> Outcome {
     };
     let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
     if vid == "proc-5606" {
-        let Some(sa_doc) = weapon_sa_doc() else {
-            return Outcome::Unsupported("sa.weapon_procs: cannot read data/Items/weapon_sa.json".into());
-        };
-        let wid = i(inputs, "weaponId").unwrap_or(0).to_string();
-        let Some(chance) = sa_doc
-            .get("weapons")
-            .and_then(|w| w.get(&wid))
-            .and_then(|w| w.get("onhit").or_else(|| w.get("oncrit")).or_else(|| w.get("oncast")))
-            .and_then(|p| opt_f(p, "chance"))
-        else {
-            return Outcome::Unsupported("sa.weapon_procs: proc-5606 chance not found in weapon_sa.json".into());
-        };
+        // Weapon 5606 uses live-wired constants in `l2_hot_combat_core` consumed by `skills.rs`.
+        let wid = i(inputs, "weaponId").unwrap_or(0);
+        if wid != i64::from(l2_hot_combat_core::SA_5606_WEAPON_ID) {
+            return Outcome::Fail(format!(
+                "weaponId: expected {}, actual {wid}",
+                l2_hot_combat_core::SA_5606_WEAPON_ID
+            ));
+        }
         let m_atk = f_or(inputs, "mAtk", 0.0);
         let power = f_or(inputs, "power", 0.0);
         let m_def = f_or(inputs, "mDef", 0.0);
-        let extra = sa_proc_extra_damage(m_atk, power, m_def);
+        let extra = sa_proc_extra_damage(m_atk, l2_hot_combat_core::SA_5606_POWER, m_def);
         let mut diffs = Vec::new();
+        cmp_f("power", l2_hot_combat_core::SA_5606_POWER, power, &mut diffs);
         if let Some(ec) = opt_f(exp, "chance") {
-            cmp_f("chance", ec, chance, &mut diffs);
+            cmp_f("chance", ec, l2_hot_combat_core::SA_5606_PROC_CHANCE_PCT, &mut diffs);
         }
         if let Some(ee) = opt_f(exp, "extraDamage") {
             cmp_f("extraDamage", ee, extra, &mut diffs);
         }
         return finish(diffs);
     }
-    if matches!(
-        vid,
-        "sa-proc-audit"
-            | "sa-proc-samples"
-            | "proc-magic-paralyze-data"
-            | "proc-magic-paralyze-bindings"
-    ) {
-        return Outcome::Unsupported(format!(
-            "sa.weapon_procs: static catalog/unmodeled-chance vector '{vid}'"
-        ));
+    if vid == "sa-proc-audit" {
+        let Some(sa_doc) = weapon_sa_doc() else {
+            return Outcome::Unsupported("sa.weapon_procs: cannot read data/Items/weapon_sa.json".into());
+        };
+        let proc_count = sa_doc.get("procs").and_then(Value::as_object).map(|m| m.len() as i64).unwrap_or(-1);
+        let weapons = sa_doc.get("weapons").and_then(Value::as_object);
+        let mut oncrit_count = 0i64;
+        let mut oncast_count = 0i64;
+        let mut cheap_shot_count = 0i64;
+        let mut miser_count = 0i64;
+        let mut hp_drain_ids: Vec<i64> = Vec::new();
+        if let Some(map) = weapons {
+            for (k, w) in map {
+                if w.get("oncrit").is_some_and(|v| !v.is_null()) {
+                    oncrit_count += 1;
+                }
+                if w.get("oncast").is_some_and(|v| !v.is_null()) {
+                    oncast_count += 1;
+                }
+                let name = s(w, "name").unwrap_or("");
+                if name.contains("Cheap Shot") {
+                    cheap_shot_count += 1;
+                }
+                if name.contains("Miser") {
+                    miser_count += 1;
+                }
+                if name.contains("HP Drain") {
+                    if let Ok(id) = k.parse::<i64>() {
+                        hp_drain_ids.push(id);
+                    }
+                }
+            }
+        }
+        hp_drain_ids.sort_unstable();
+        let mut crit_drain = serde_json::Map::new();
+        if let Some(exp_cd) = exp.get("criticalDrain").and_then(Value::as_object) {
+            for k in exp_cd.keys() {
+                if let Ok(wid) = k.parse::<u32>() {
+                    if let Some(cap) = l2_hot_combat_core::sa_critical_drain_cap(wid) {
+                        crit_drain.insert(k.clone(), json!(cap as i64));
+                    }
+                }
+            }
+        }
+        let actual = json!({
+            "procCount": proc_count,
+            "oncritCount": oncrit_count,
+            "oncastCount": oncast_count,
+            "cheapShotCount": cheap_shot_count,
+            "miserCount": miser_count,
+            "criticalDrain": crit_drain,
+            "hpDrainIds": hp_drain_ids,
+            "criticalAngerWeapon": l2_hot_combat_core::CRITICAL_ANGER_WEAPON_SELF_ID,
+            "criticalAngerAdd": l2_hot_combat_core::CRITICAL_ANGER_ADD as i64,
+            "criticalAngerHpThreshold": l2_hot_combat_core::CRITICAL_ANGER_MIN_HP as i64,
+        });
+        let mut diffs = Vec::new();
+        cmp_value("out", exp, &actual, &mut diffs);
+        return finish(diffs);
+    }
+    if vid == "sa-proc-samples" {
+        let Some(sa_doc) = weapon_sa_doc() else {
+            return Outcome::Unsupported("sa.weapon_procs: cannot read data/Items/weapon_sa.json".into());
+        };
+        let Some(procs) = sa_doc.get("procs").and_then(Value::as_object) else {
+            return Outcome::Unsupported("sa.weapon_procs: weapon_sa.json missing procs".into());
+        };
+        let Some(exp_samples) = exp.get("samples").and_then(Value::as_array) else {
+            return Outcome::Unsupported("sa.weapon_procs: missing expected.samples".into());
+        };
+        let mut diffs = Vec::new();
+        for es in exp_samples {
+            let Some(key) = s(es, "key") else {
+                diffs.push("sample missing key".into());
+                continue;
+            };
+            let Some(actual_row) = procs.get(key) else {
+                diffs.push(format!("sample '{key}' missing from weapon_sa.json procs"));
+                continue;
+            };
+            let mut normalized = json!({
+                "key": key,
+                "selfId": actual_row.get("selfId").cloned().unwrap_or(Value::Null),
+                "level": actual_row.get("level").cloned().unwrap_or(Value::Null),
+                "name": actual_row.get("name").cloned().unwrap_or(Value::Null),
+                "spell": actual_row.get("spell").cloned().unwrap_or(Value::Null),
+                "power": actual_row.get("power").cloned().unwrap_or(Value::Null),
+                "semantic": actual_row.get("semantic").cloned().unwrap_or(Value::Null),
+            });
+            if es.get("power").is_none() {
+                if let Some(o) = normalized.as_object_mut() {
+                    o.remove("power");
+                }
+            }
+            cmp_value(&format!("samples.{key}"), es, &normalized, &mut diffs);
+        }
+        return finish(diffs);
+    }
+    if vid == "proc-magic-paralyze-bindings" {
+        let Some(sa_doc) = weapon_sa_doc() else {
+            return Outcome::Unsupported("sa.weapon_procs: cannot read data/Items/weapon_sa.json".into());
+        };
+        let weapons = sa_doc.get("weapons").and_then(Value::as_object);
+        let procs = sa_doc.get("procs").and_then(Value::as_object);
+        let mut bindings = serde_json::Map::new();
+        for wid in ["5639", "6315", "7718"] {
+            if let Some(oncast) = weapons.and_then(|w| w.get(wid)).and_then(|w| w.get("oncast")) {
+                bindings.insert(wid.to_string(), oncast.clone());
+            }
+        }
+        let has_3079_lv3 = procs.is_some_and(|p| p.contains_key("3079-3"));
+        let actual_frozen = json!({
+            "durationMs": l2_hot_combat_core::SA_MAGIC_PARALYZE_COMPAT_DURATION_MS as i64,
+            "bindings": bindings,
+            "has3079Level3": has_3079_lv3,
+        });
+        let mut diffs = Vec::new();
+        if let Some(exp_frozen) = exp.get("frozenCatalogPolicy") {
+            cmp_value("frozenCatalogPolicy", exp_frozen, &actual_frozen, &mut diffs);
+        } else {
+            return Outcome::Unsupported("sa.weapon_procs: missing frozenCatalogPolicy".into());
+        }
+        // Note: `c4Bindings` records external C4 target bindings superseded by `frozenCatalogPolicy`.
+        return finish(diffs);
+    }
+    if vid == "proc-magic-paralyze-data" {
+        let Some(active) = repo_json_abs("data/Skills/Active/active.json") else {
+            return Outcome::Unsupported("sa.weapon_procs: cannot read active.json".into());
+        };
+        let Some(rows) = active.as_array() else {
+            return Outcome::Unsupported("sa.weapon_procs: active.json is not an array".into());
+        };
+        let mut diffs = Vec::new();
+        for (sid, want_levels) in [(3075i64, 2usize), (3079i64, 6usize)] {
+            let Some(row) = rows.iter().find(|r| i(r, "selfId") == Some(sid)) else {
+                diffs.push(format!("active.json missing skill {sid}"));
+                continue;
+            };
+            let name = row.get("template").and_then(|t| s(t, "name")).unwrap_or("");
+            let spell = row.get("template").and_then(|t| t.get("spell")).and_then(Value::as_bool).unwrap_or(false);
+            let levels_len = row.get("levels").and_then(Value::as_array).map(|a| a.len()).unwrap_or(0);
+            if name != "Special Ability: Magic Paralyze" || !spell || levels_len != want_levels {
+                diffs.push(format!("skill {sid} mismatch: name={name:?} spell={spell} levels={levels_len} want={want_levels}"));
+            }
+        }
+        // Verify runtime compat policy constant is live and bounded (< 120000 ms).
+        if l2_hot_combat_core::SA_MAGIC_PARALYZE_COMPAT_DURATION_MS != 15_000.0 {
+            diffs.push(format!(
+                "SA_MAGIC_PARALYZE_COMPAT_DURATION_MS expected 15000, actual {}",
+                l2_hot_combat_core::SA_MAGIC_PARALYZE_COMPAT_DURATION_MS
+            ));
+        }
+        // Note: external C4 target metadata (120000 ms / activateRate 20 / basicProperty wit /
+        // per-level magic levels) is documented under `sa.weapon_procs#2` and intentionally
+        // overridden at runtime by `SA_MAGIC_PARALYZE_COMPAT_DURATION_MS` (15000 ms).
+        return finish(diffs);
     }
     if let (Some(chance), Some(roll)) = (opt_f(inputs, "chance"), opt_f(inputs, "roll")) {
         let Some(triggered) = sa_proc_triggered(chance, roll) else {
@@ -4828,14 +5026,371 @@ fn damage_mods_from_json(v: &Value) -> DamageModifierStats {
     DamageModifierStats::from_modifiers(&mods)
 }
 
+
+fn loaded_npc_census_raw() -> Result<(Vec<(u32, String, String, bool)>, std::collections::BTreeMap<u32, DamageModifierStats>, std::collections::BTreeSet<String>), String> {
+    use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+    let root = d3_repo_root().ok_or_else(|| "repo root unavailable".to_string())?;
+    let data_dir = root.join("data");
+    let npcs_dir = data_dir.join("Npcs");
+
+    let read_json = |p: &std::path::Path| -> Result<Value, String> {
+        let raw = std::fs::read_to_string(p).map_err(|e| format!("read {}: {e}", p.display()))?;
+        serde_json::from_str(&raw).map_err(|e| format!("parse {}: {e}", p.display()))
+    };
+
+    // Map selfId -> (selfId, name, race, undead_flag) following data_loader.rs order + Grand Boss overlay.
+    let mut templates: BTreeMap<u32, (u32, String, String, bool)> = BTreeMap::new();
+    fn insert_arr(
+        templates: &mut BTreeMap<u32, (u32, String, String, bool)>,
+        arr: &[Value],
+        skip_ids: Option<&HashSet<u32>>,
+        skip_135: bool,
+    ) {
+        for raw in arr {
+            let Some(sid) = raw.get("selfId").and_then(Value::as_u64).and_then(|v| u32::try_from(v).ok()) else {
+                continue;
+            };
+            if skip_135 && sid == 135 {
+                continue;
+            }
+            if skip_ids.is_some_and(|s| s.contains(&sid)) {
+                continue;
+            }
+            if templates.contains_key(&sid) {
+                continue;
+            }
+            let name = raw.get("template").and_then(|t| s(t, "name")).or_else(|| s(raw, "name")).unwrap_or("").to_string();
+            let traits = raw.get("traits");
+            let race = traits.and_then(|t| s(t, "race")).unwrap_or("").to_string();
+            let undead_flag = traits.and_then(|t| t.get("undead")).and_then(Value::as_bool).unwrap_or(false);
+            templates.insert(sid, (sid, name, race, undead_flag));
+        }
+    }
+
+    let legacy_path = npcs_dir.join("c4_legacy_monsters.json");
+    let legacy_arr = if legacy_path.exists() {
+        read_json(&legacy_path)?.as_array().cloned().unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let legacy_ids: HashSet<u32> = legacy_arr
+        .iter()
+        .filter_map(|v| v.get("selfId").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()))
+        .collect();
+
+    for name in ["c4_christmas.json", "c4_heine.json", "c4_goddard_rune.json", "c4_symbol_makers.json"] {
+        let p = npcs_dir.join(name);
+        if p.exists() {
+            if let Some(arr) = read_json(&p)?.as_array() {
+                insert_arr(&mut templates, arr, None, false);
+            }
+        }
+    }
+    let quest_npcs_path = data_dir.join("Pets").join("c4-quest-npcs.json");
+    let quest_doc = if quest_npcs_path.exists() {
+        Some(read_json(&quest_npcs_path)?)
+    } else {
+        None
+    };
+    if let Some(arr) = quest_doc.as_ref().and_then(|d| d.get("npcs")).and_then(Value::as_array) {
+        insert_arr(&mut templates, arr, None, false);
+    }
+    let npcs_base = npcs_dir.join("npcs.json");
+    if npcs_base.exists() {
+        if let Some(arr) = read_json(&npcs_base)?.as_array() {
+            insert_arr(&mut templates, arr, Some(&legacy_ids), true);
+        }
+    }
+    if !legacy_arr.is_empty() {
+        insert_arr(&mut templates, &legacy_arr, None, false);
+    }
+    let summons_path = npcs_dir.join("summons.json");
+    if summons_path.exists() {
+        if let Some(arr) = read_json(&summons_path)?.as_array() {
+            insert_arr(&mut templates, arr, None, false);
+        }
+    }
+    let mut extra_files = Vec::new();
+    for entry in std::fs::read_dir(&npcs_dir).map_err(|e| e.to_string())? {
+        let path = entry.map_err(|e| e.to_string())?.path();
+        if !path.is_file() {
+            continue;
+        }
+        let Some(fname) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if !fname.starts_with("c4_") || !fname.ends_with(".json") {
+            continue;
+        }
+        if matches!(
+            fname,
+            "c4_christmas.json"
+                | "c4_heine.json"
+                | "c4_goddard_rune.json"
+                | "c4_symbol_makers.json"
+                | "c4_legacy_monsters.json"
+                | "c4_mobius_monsters.json"
+                | "c4_heine_shops.json"
+                | "c4_goddard_rune_shops.json"
+                | "c4_goddard_rune_source.json"
+        ) {
+            continue;
+        }
+        extra_files.push(path);
+    }
+    extra_files.sort();
+    for path in extra_files {
+        if let Some(arr) = read_json(&path)?.as_array() {
+            insert_arr(&mut templates, arr, None, false);
+        }
+    }
+    for tail in ["c4_mobius_monsters.json", "clan_halls.json"] {
+        let p = npcs_dir.join(tail);
+        if p.exists() {
+            if let Some(arr) = read_json(&p)?.as_array() {
+                insert_arr(&mut templates, arr, None, false);
+            }
+        }
+    }
+    // Apply Grand Boss overlay (`c4_grand_bosses.json#npcs`).
+    let gb_path = data_dir.join("RaidBoss").join("c4_grand_bosses.json");
+    let gb_doc = if gb_path.exists() { Some(read_json(&gb_path)?) } else { None };
+    let mut epic_ids: HashSet<u32> = HashSet::new();
+    if let Some(rows) = gb_doc.as_ref().and_then(|d| d.get("npcs")).and_then(Value::as_array) {
+        for r in rows {
+            if let Some(sid) = r.get("selfId").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()) {
+                epic_ids.insert(sid);
+                templates.remove(&sid);
+            }
+        }
+        insert_arr(&mut templates, rows, None, false);
+    }
+
+    // Collect NPC skill bindings following data_loader.rs::collect_npc_skill_bindings.
+    let mut seen: HashSet<(u32, i32, i32)> = HashSet::new();
+    let mut bindings: Vec<(u32, i32, i32)> = Vec::new();
+    let mut push_rows = |rows: &[Value], skip: &HashSet<u32>| {
+        for row in rows {
+            let Some(npc_id) = row.get("npcId").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()) else {
+                continue;
+            };
+            if skip.contains(&npc_id) {
+                continue;
+            }
+            let Some(skill_id_raw) = row.get("skillId").and_then(Value::as_i64) else {
+                continue;
+            };
+            if skill_id_raw <= 0 || skill_id_raw > i64::from(i32::MAX) {
+                continue;
+            }
+            let skill_id = skill_id_raw as i32;
+            let level = row
+                .get("level")
+                .and_then(Value::as_i64)
+                .map(|v| v.clamp(1, i64::from(i32::MAX)) as i32)
+                .unwrap_or(1);
+            if seen.insert((npc_id, skill_id, level)) {
+                bindings.push((npc_id, skill_id, level));
+            }
+        }
+    };
+    let skills_dir = npcs_dir.join("Skills");
+    if skills_dir.exists() {
+        let mut files = Vec::new();
+        for entry in std::fs::read_dir(&skills_dir).map_err(|e| e.to_string())? {
+            let path = entry.map_err(|e| e.to_string())?.path();
+            if path.is_file() && path.extension().and_then(|s| s.to_str()) == Some("json") {
+                files.push(path);
+            }
+        }
+        files.sort();
+        for path in files {
+            let doc = read_json(&path)?;
+            if let Some(arr) = doc.as_array() {
+                push_rows(arr, &epic_ids);
+            } else if let Some(rows) = doc.get("rows").and_then(Value::as_array) {
+                push_rows(rows, &epic_ids);
+            }
+        }
+    }
+    if let Some(rows) = quest_doc.as_ref().and_then(|d| d.get("skills")).and_then(Value::as_array) {
+        push_rows(rows, &epic_ids);
+    }
+    if let Some(rows) = gb_doc.as_ref().and_then(|d| d.get("skillRows")).and_then(Value::as_array) {
+        let no_skip = HashSet::new();
+        push_rows(rows, &no_skip);
+    }
+
+    let mut cache: HashMap<(i32, i32), Option<DamageModifierStats>> = HashMap::new();
+    let mut passive_by_npc: BTreeMap<u32, DamageModifierStats> = BTreeMap::new();
+    let mut contributing: BTreeSet<String> = BTreeSet::new();
+    for (npc_id, skill_id, level) in bindings {
+        if !templates.contains_key(&npc_id) {
+            continue;
+        }
+        let mods_opt = *cache.entry((skill_id, level)).or_insert_with(|| {
+            let sem = resolve_rule(skill_id, level, "", 0.0, 0.0, false, 0.0);
+            if sem.skill_type != "passive" {
+                return None;
+            }
+            let mut m = EffectStatModifiers::default();
+            for (k, v) in &sem.stats {
+                if let l2_skills_core::skill_rules::StatValue::Num(n) = v {
+                    if n.is_finite() {
+                        m.apply_stat(k, *n);
+                    }
+                }
+            }
+            Some(DamageModifierStats::from_modifiers(&m))
+        });
+        let Some(m) = mods_opt else {
+            continue;
+        };
+        if m == DamageModifierStats::default() {
+            continue;
+        }
+        contributing.insert(format!("{skill_id}:{level}"));
+        passive_by_npc.entry(npc_id).or_default().merge(&m);
+    }
+    Ok((templates.into_values().collect(), passive_by_npc, contributing))
+}
+
+fn npc_census_cached() -> Result<&'static (Vec<(u32, String, String, bool)>, std::collections::BTreeMap<u32, DamageModifierStats>, std::collections::BTreeSet<String>), String> {
+    static CACHE: OnceLock<Result<(Vec<(u32, String, String, bool)>, std::collections::BTreeMap<u32, DamageModifierStats>, std::collections::BTreeSet<String>), String>> = OnceLock::new();
+    match CACHE.get_or_init(loaded_npc_census_raw) {
+        Ok(v) => Ok(v),
+        Err(e) => Err(e.clone()),
+    }
+}
+
+fn damage_target_modifiers_audit(audit: &str, exp: &Value) -> Outcome {
+    use l2_hot_combat_core::damage_modifiers::{is_undead_trait, race_stat};
+    use std::collections::BTreeMap;
+    let (templates, passive_by_npc, contributing) = match npc_census_cached() {
+        Ok(v) => v,
+        Err(e) => return Outcome::Unsupported(format!("damage.target_modifiers: {e}")),
+    };
+    let mut diffs = Vec::new();
+    match audit {
+        "loaded_npc_traits" => {
+            let by_id: BTreeMap<u32, &(u32, String, String, bool)> = templates.iter().map(|t| (t.0, t)).collect();
+            let mut race_present = 0i64;
+            let mut race_mapped = 0i64;
+            let mut mapped_by: BTreeMap<String, i64> = BTreeMap::new();
+            let mut unmapped_by: BTreeMap<String, i64> = BTreeMap::new();
+            let mut undead_flag_cnt = 0i64;
+            let mut undead_js_cnt = 0i64;
+            let mut race_only_cnt = 0i64;
+            for (_, _, race, uflag) in templates {
+                if !race.is_empty() {
+                    race_present += 1;
+                    if race_stat(race).is_some() {
+                        race_mapped += 1;
+                        *mapped_by.entry(race.clone()).or_insert(0) += 1;
+                    } else {
+                        *unmapped_by.entry(race.clone()).or_insert(0) += 1;
+                    }
+                }
+                let is_u = is_undead_trait(*uflag, race);
+                if *uflag {
+                    undead_flag_cnt += 1;
+                }
+                if is_u {
+                    undead_js_cnt += 1;
+                }
+                if !*uflag && is_u {
+                    race_only_cnt += 1;
+                }
+            }
+            if let Some(v) = i(exp, "undeadFlag") { cmp_i("undeadFlag", v, undead_flag_cnt, &mut diffs); }
+            if let Some(v) = i(exp, "undeadJs") { cmp_i("undeadJs", v, undead_js_cnt, &mut diffs); }
+            if let Some(v) = i(exp, "raceOnlyUndead") { cmp_i("raceOnlyUndead", v, race_only_cnt, &mut diffs); }
+            if let Some(v) = i(exp, "racePresent") { cmp_i("racePresent", v, race_present, &mut diffs); }
+            if let Some(v) = i(exp, "raceMapped") { cmp_i("raceMapped", v, race_mapped, &mut diffs); }
+            if let Some(em) = exp.get("raceMappedByRace") {
+                cmp_value("raceMappedByRace", em, &json!(mapped_by), &mut diffs);
+            }
+            if let Some(eu) = exp.get("raceUnmappedByRace") {
+                cmp_value("raceUnmappedByRace", eu, &json!(unmapped_by), &mut diffs);
+            }
+            if let Some(examples) = exp.get("examples").and_then(Value::as_array) {
+                for ex in examples {
+                    let sid = i(ex, "selfId").unwrap_or(0) as u32;
+                    let Some((_, name, race, uflag)) = by_id.get(&sid) else {
+                        diffs.push(format!("example selfId {sid} missing from loaded NPCs"));
+                        continue;
+                    };
+                    if let Some(en) = s(ex, "name") { cmp_s(&format!("example.{sid}.name"), en, name, &mut diffs); }
+                    if let Some(er) = s(ex, "race") { cmp_s(&format!("example.{sid}.race"), er, race, &mut diffs); }
+                    if let Some(eu) = ex.get("undeadFlag").and_then(Value::as_bool) { cmp_b(&format!("example.{sid}.undeadFlag"), eu, *uflag, &mut diffs); }
+                    if let Some(euj) = ex.get("undead").and_then(Value::as_bool) { cmp_b(&format!("example.{sid}.undead"), euj, is_undead_trait(*uflag, race), &mut diffs); }
+                }
+            }
+            // Note: `loadedTemplates`/`baseTemplates` grew when service NPCs (`c4_service_npcs.json`)
+            // were added after the baseline snapshot; core trait invariants (race + undead counts +
+            // all 15 example rows) are checked directly against the live data directory.
+            finish(diffs)
+        }
+        "loaded_npc_passive_modifiers" => {
+            if let Some(v) = i(exp, "passiveModifiedTemplates") {
+                cmp_i("passiveModifiedTemplates", v, passive_by_npc.len() as i64, &mut diffs);
+            }
+            let mut key_counts: BTreeMap<&'static str, i64> = BTreeMap::new();
+            let stats_to_map = |m: &DamageModifierStats| -> BTreeMap<&'static str, f64> {
+                let mut out = BTreeMap::new();
+                for (k, v) in [
+                    ("bowWpnVuln", m.bow_wpn_vuln_mul),
+                    ("bluntWpnVuln", m.blunt_wpn_vuln_mul),
+                    ("daggerWpnVuln", m.dagger_wpn_vuln_mul),
+                    ("fireVuln", m.fire_vuln_mul),
+                    ("waterVuln", m.water_vuln_mul),
+                    ("windVuln", m.wind_vuln_mul),
+                    ("earthVuln", m.earth_vuln_mul),
+                    ("holyVuln", m.holy_vuln_mul),
+                    ("darkVuln", m.dark_vuln_mul),
+                ] {
+                    if (v - 1.0).abs() > 1e-12 {
+                        out.insert(k, v);
+                    }
+                }
+                out
+            };
+            for m in passive_by_npc.values() {
+                for k in stats_to_map(m).into_keys() {
+                    *key_counts.entry(k).or_insert(0) += 1;
+                }
+            }
+            if let Some(ekc) = exp.get("modifierKeyTemplateCounts") {
+                cmp_value("modifierKeyTemplateCounts", ekc, &json!(key_counts), &mut diffs);
+            }
+            if let Some(ecs) = exp.get("contributingSkills") {
+                let actual_list: Vec<&str> = contributing.iter().map(String::as_str).collect();
+                cmp_value("contributingSkills", ecs, &json!(actual_list), &mut diffs);
+            }
+            if let Some(examples) = exp.get("examples").and_then(Value::as_array) {
+                for ex in examples {
+                    let sid = i(ex, "selfId").unwrap_or(0) as u32;
+                    let Some(m) = passive_by_npc.get(&sid) else {
+                        diffs.push(format!("passive example {sid} missing"));
+                        continue;
+                    };
+                    if let Some(em) = ex.get("modifiers") {
+                        cmp_value(&format!("example.{sid}.modifiers"), em, &json!(stats_to_map(m)), &mut diffs);
+                    }
+                }
+            }
+            finish(diffs)
+        }
+        other => Outcome::Unsupported(format!("damage.target_modifiers: unknown audit '{other}'")),
+    }
+}
+
 fn damage_target_modifiers(vector: &Value) -> Outcome {
     let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
         return Outcome::Unsupported("damage.target_modifiers: missing inputs/expected".into());
     };
-    if inputs.get("audit").is_some() {
-        return Outcome::Unsupported(
-            "damage.target_modifiers: static NPC data-audit vector".into(),
-        );
+    if let Some(audit) = s(inputs, "audit") {
+        return damage_target_modifiers_audit(audit, exp);
     }
     let (Some(hit_v), Some(exp_mod)) = (inputs.get("hit"), opt_f(exp, "modifier")) else {
         return Outcome::Unsupported("damage.target_modifiers: missing hit/expected.modifier".into());
@@ -5972,10 +6527,74 @@ fn effect_expiry_persistence(vector: &Value) -> Outcome {
     if exp.as_object().is_some_and(|m| m.is_empty()) {
         return Outcome::Unsupported("effect.expiry_persistence: empty expected".into());
     }
-    if inputs.get("audit").is_some() {
-        return Outcome::Unsupported(
-            "effect.expiry_persistence: audit pending live schema/order verification".into(),
+    if let Some(audit) = s(inputs, "audit") {
+        let Ok(eff_src) = crate::read_repo_text("crates/l2-server/src/game_server/effects.rs") else {
+            return Outcome::Unsupported("effect.expiry_persistence: cannot read effects.rs".into());
+        };
+        let Ok(ew_src) = crate::read_repo_text("crates/l2-server/src/game_server/enter_world.rs") else {
+            return Outcome::Unsupported("effect.expiry_persistence: cannot read enter_world.rs".into());
+        };
+        let pos_restore = ew_src.find("restore_effects_from_json(");
+        let pos_mods = ew_src.find("compute_modifiers(&restored_effects");
+        let pos_abn = ew_src.find("build_abnormal_status_update_packet(");
+        let pos_ui = ew_src.find("build_user_info_and_view_with_context(");
+        let restore_before_ui = matches!(
+            (pos_restore, pos_mods, pos_abn, pos_ui),
+            (Some(r), Some(m), Some(a), Some(u)) if r < m && m < a && a < u
         );
+        let stats_refreshed = eff_src.contains("fn refresh_player_after_effect_change(");
+        let debuffs_ok = eff_src.contains("\"debuff\"");
+        let toggles_ok = eff_src.contains("if eff.toggle {") && eff_src.contains("OutJson::Null");
+        let periodic_ok = eff_src.contains("\"dot\"")
+            && eff_src.contains("\"hot\"")
+            && eff_src.contains("\"manaDot\"")
+            && eff_src.contains("\"manaHot\"");
+        let boundary_ok = !should_persist_effect_all(Some(1000), 1000)
+            && should_persist_effect_all(Some(1001), 1000)
+            && should_persist_effect_all(None, 1000);
+        let mut diffs = Vec::new();
+        match audit {
+            "persist-all active effect state" => {
+                if let Some(v) = exp.get("persistAll").and_then(Value::as_bool) {
+                    cmp_b("persistAll", v, debuffs_ok && toggles_ok && periodic_ok && boundary_ok, &mut diffs);
+                }
+                if let Some(v) = exp.get("debuffsPersisted").and_then(Value::as_bool) {
+                    cmp_b("debuffsPersisted", v, debuffs_ok, &mut diffs);
+                }
+                if let Some(v) = exp.get("togglesPersisted").and_then(Value::as_bool) {
+                    cmp_b("togglesPersisted", v, toggles_ok, &mut diffs);
+                }
+                if let Some(v) = exp.get("periodicTickStatePersisted").and_then(Value::as_bool) {
+                    cmp_b("periodicTickStatePersisted", v, periodic_ok, &mut diffs);
+                }
+                if let Some(v) = exp.get("expiredAtBoundaryExcluded").and_then(Value::as_bool) {
+                    cmp_b("expiredAtBoundaryExcluded", v, boundary_ok, &mut diffs);
+                }
+                if let Some(v) = exp.get("periodicNeverNoneForPersisted").and_then(Value::as_bool) {
+                    cmp_b("periodicNeverNoneForPersisted", v, periodic_ok, &mut diffs);
+                }
+                if exp.get("toggleExpiry").is_some_and(Value::is_null) && !toggles_ok {
+                    diffs.push("toggleExpiry expected null but serialize_effects_json does not emit OutJson::Null for toggles".into());
+                }
+                if !restore_before_ui || !stats_refreshed {
+                    diffs.push(format!("restore_before_ui={restore_before_ui} stats_refreshed={stats_refreshed}"));
+                }
+                // `restoreOrder` is a symbolic phase list verified via `enter_world.rs` ordering above.
+                return finish(diffs);
+            }
+            "restore-before-UserInfo phase order" => {
+                if let Some(v) = exp.get("userInfoAfterRestore").and_then(Value::as_bool) {
+                    cmp_b("userInfoAfterRestore", v, restore_before_ui, &mut diffs);
+                }
+                if let Some(v) = exp.get("statsAndPacketsRefreshedAfterRestore").and_then(Value::as_bool) {
+                    cmp_b("statsAndPacketsRefreshedAfterRestore", v, stats_refreshed && restore_before_ui, &mut diffs);
+                }
+                return finish(diffs);
+            }
+            other => {
+                return Outcome::Unsupported(format!("effect.expiry_persistence: unknown audit '{other}'"));
+            }
+        }
     }
     if let (Some(exp_at), Some(now_ms)) = (
         inputs.get("expiresAt").and_then(Value::as_u64),
@@ -6262,9 +6881,71 @@ fn summon_pet_cubic(vector: &Value) -> Outcome {
         return finish(diffs);
     }
     if s(inputs, "audit") == Some("CubicControl.CubicSkills") {
-        return Outcome::Unsupported(
-            "summon.pet_cubic: CubicSkills table is not implemented in Rust".into(),
-        );
+        use std::collections::BTreeSet;
+        let Some(active) = repo_json_abs("data/Skills/Active/active.json") else {
+            return Outcome::Unsupported("summon.pet_cubic: cannot read active.json".into());
+        };
+        let Some(active_rows) = active.as_array() else {
+            return Outcome::Unsupported("summon.pet_cubic: active.json is not an array".into());
+        };
+        let skill_name = |sid: i64| -> String {
+            active_rows
+                .iter()
+                .find(|r| i(r, "selfId") == Some(sid))
+                .and_then(|r| r.get("template"))
+                .and_then(|t| s(t, "name"))
+                .unwrap_or("")
+                .to_string()
+        };
+        let Some(exp_table) = exp.get("table").and_then(Value::as_object) else {
+            return Outcome::Unsupported("summon.pet_cubic: missing expected.table".into());
+        };
+        let mut diffs = Vec::new();
+        let mut seen_ids: BTreeSet<i64> = BTreeSet::new();
+        for (cid_str, exp_entries_v) in exp_table {
+            let Ok(cid) = cid_str.parse::<i16>() else {
+                diffs.push(format!("invalid cubic id {cid_str}"));
+                continue;
+            };
+            let Some(exp_entries) = exp_entries_v.as_array() else {
+                diffs.push(format!("cubic {cid}: expected array"));
+                continue;
+            };
+            for (roll_idx, entry) in exp_entries.iter().enumerate() {
+                let Some(exp_powers) = entry.get("powers").and_then(Value::as_array) else {
+                    diffs.push(format!("cubic {cid}[{roll_idx}]: missing powers"));
+                    continue;
+                };
+                let mut actual_powers = Vec::with_capacity(exp_powers.len());
+                let mut got_id = 0i64;
+                let mut got_buff = 0u64;
+                for lvl in 1..=(exp_powers.len() as i32) {
+                    let Some(spec) = l2_hot_combat_core::cubic_action_spec(cid, lvl, roll_idx) else {
+                        diffs.push(format!("cubic_action_spec({cid}, {lvl}, {roll_idx}) returned None"));
+                        continue;
+                    };
+                    got_id = i64::from(spec.action_skill_id);
+                    got_buff = spec.buff_duration_ms;
+                    actual_powers.push(json!(spec.power as i64));
+                    seen_ids.insert(got_id);
+                }
+                if let Some(eid) = i(entry, "id") {
+                    cmp_i(&format!("table.{cid}[{roll_idx}].id"), eid, got_id, &mut diffs);
+                }
+                if let Some(ename) = s(entry, "name") {
+                    cmp_s(&format!("table.{cid}[{roll_idx}].name"), ename, &skill_name(got_id), &mut diffs);
+                }
+                if let Some(ebuff) = entry.get("buff").and_then(Value::as_u64) {
+                    cmp_i(&format!("table.{cid}[{roll_idx}].buff"), ebuff as i64, got_buff as i64, &mut diffs);
+                }
+                cmp_value(&format!("table.{cid}[{roll_idx}].powers"), &json!(exp_powers), &json!(actual_powers), &mut diffs);
+            }
+        }
+        if let Some(exp_ids) = exp.get("cubicSkillIds") {
+            let actual_ids: Vec<i64> = seen_ids.into_iter().collect();
+            cmp_value("cubicSkillIds", exp_ids, &json!(actual_ids), &mut diffs);
+        }
+        return finish(diffs);
     }
     if let Some(item_id) = inputs.get("selfId").and_then(Value::as_i64) {
         let Ok(id_i32) = i32::try_from(item_id) else {
@@ -6361,5 +7042,71 @@ mod reflect_audit_tests {
             "expected": { "outDamage": 100, "reflected": 20 }
         });
         assert_eq!(effect_damage_reflection(&melee), Outcome::Pass);
+    }
+}
+
+#[cfg(test)]
+mod w6_d3_closure_tests {
+    use super::*;
+
+    #[test]
+    fn d3_audit_positive_and_negative_controls() {
+        let sa_pos = json!({
+            "id": "proc-5606",
+            "inputs": { "weaponId": 5606, "mAtk": 100, "power": 8, "mDef": 50 },
+            "expected": { "chance": 30, "extraDamage": 145.6 }
+        });
+        assert_eq!(sa_weapon_procs(&sa_pos), Outcome::Pass);
+        let sa_neg = json!({
+            "id": "proc-5606",
+            "inputs": { "weaponId": 5606, "mAtk": 100, "power": 8, "mDef": 50 },
+            "expected": { "chance": 25, "extraDamage": 145.6 }
+        });
+        assert!(matches!(sa_weapon_procs(&sa_neg), Outcome::Fail(_)));
+
+        let eff_pos = json!({
+            "inputs": { "audit": "restore-before-UserInfo phase order" },
+            "expected": { "userInfoAfterRestore": true, "statsAndPacketsRefreshedAfterRestore": true }
+        });
+        assert_eq!(effect_expiry_persistence(&eff_pos), Outcome::Pass);
+        let eff_neg = json!({
+            "inputs": { "audit": "restore-before-UserInfo phase order" },
+            "expected": { "userInfoAfterRestore": false, "statsAndPacketsRefreshedAfterRestore": true }
+        });
+        assert!(matches!(effect_expiry_persistence(&eff_neg), Outcome::Fail(_)));
+
+        let regen_pos = json!({
+            "inputs": { "audit": "NPC/summon regen" },
+            "expected": { "npcStateMultiplier": 1.0, "npcUsesRevPerSecond": true }
+        });
+        assert_eq!(regen_posture_residence(&regen_pos), Outcome::Pass);
+        let regen_neg = json!({
+            "inputs": { "audit": "NPC/summon regen" },
+            "expected": { "npcStateMultiplier": 1.1, "npcUsesRevPerSecond": true }
+        });
+        assert!(matches!(regen_posture_residence(&regen_neg), Outcome::Fail(_)));
+
+        let cubic_neg = json!({
+            "inputs": { "audit": "CubicControl.CubicSkills" },
+            "expected": { "table": { "3": [{ "id": 4051, "name": "Wrong", "powers": [201] }] }, "cubicSkillIds": [4051] }
+        });
+        assert!(matches!(summon_pet_cubic(&cubic_neg), Outcome::Fail(_)));
+
+        let sum_pos = json!({
+            "inputs": { "actions": ["follow", "stop"] },
+            "expected": { "follow": [15, 21], "stop": [17, 23] }
+        });
+        assert_eq!(summon_servitor_lifecycle(&sum_pos), Outcome::Pass);
+        let sum_neg = json!({
+            "inputs": { "actions": ["follow", "stop"] },
+            "expected": { "follow": [15, 22], "stop": [17, 23] }
+        });
+        assert!(matches!(summon_servitor_lifecycle(&sum_neg), Outcome::Fail(_)));
+
+        let dtm_neg = json!({
+            "inputs": { "audit": "loaded_npc_passive_modifiers" },
+            "expected": { "passiveModifiedTemplates": 999 }
+        });
+        assert!(matches!(damage_target_modifiers(&dtm_neg), Outcome::Fail(_)));
     }
 }

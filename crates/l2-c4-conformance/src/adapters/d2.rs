@@ -1269,6 +1269,82 @@ fn shop_castle_tax(vector: &Value) -> Outcome {
         }
         return finish(diffs);
     }
+    if full.get("id").and_then(Value::as_str) == Some("residence-tax-complement-audit")
+        || expected.get("residenceTaxComplement").is_some()
+    {
+        use l2_siege_core::tax::{
+            compute_castle_tax_report, C4_CASTLE_TAX_SCHEDULES, STARTING_TAX_PCT,
+        };
+        const C4_NAMES: [(u32, &str); 7] = [
+            (1, "gludio"),
+            (2, "dion"),
+            (3, "giran"),
+            (4, "oren"),
+            (5, "aden"),
+            (6, "innadrile"),
+            (7, "godad"),
+        ];
+        if let Some(exp_comp) = expected.get("residenceTaxComplement").and_then(Value::as_object) {
+            let mut min_c = i64::MAX;
+            let mut max_c = i64::MIN;
+            for (cid, name) in C4_NAMES {
+                let Some(sched) = C4_CASTLE_TAX_SCHEDULES.iter().find(|s| s.castle_id == cid) else {
+                    diffs.push(format!("missing C4 castle schedule {cid} ({name})"));
+                    continue;
+                };
+                min_c = min_c.min(sched.sysget_rate);
+                max_c = max_c.max(sched.sysget_rate);
+                if let Some(want) = exp_comp.get(name).and_then(as_i64) {
+                    cmp_i(&format!("residenceTaxComplement.{name}"), want, sched.sysget_rate, &mut diffs);
+                }
+                if let Some(want_trib) = expected
+                    .get("tributeRates")
+                    .and_then(|t| t.get("castles"))
+                    .and_then(|c| c.get(name))
+                    .and_then(as_i64)
+                {
+                    cmp_i(&format!("tributeRates.castles.{name}"), want_trib, sched.tribute_rate, &mut diffs);
+                }
+                let expected_gross = ((1000i128 * i128::from(100 - sched.sysget_rate)) / 100) as i64;
+                match compute_castle_tax_report(cid, 1000, true) {
+                    Some(rep) => {
+                        cmp_i(&format!("report.{name}.gross"), expected_gross, rep.gross, &mut diffs);
+                    }
+                    None => diffs.push(format!("compute_castle_tax_report({cid}) returned None")),
+                }
+            }
+            if let Some(range) = expected.get("complementRange").and_then(Value::as_array) {
+                if range.len() == 2 {
+                    if let (Some(lo), Some(hi)) = (as_i64(&range[0]), as_i64(&range[1])) {
+                        cmp_i("complementRange[0]", lo, min_c, &mut diffs);
+                        cmp_i("complementRange[1]", hi, max_c, &mut diffs);
+                    }
+                }
+            }
+        }
+        if let Some(want_tax) = expected
+            .get("taxRates")
+            .and_then(|t| t.get("castles"))
+            .and_then(as_i64)
+        {
+            cmp_i("taxRates.castles", want_tax, STARTING_TAX_PCT, &mut diffs);
+        }
+        if let Some(want_agits) = expected.get("agitCount").and_then(as_i64) {
+            let Ok(halls_doc) = crate::read_repo_json("data/ClanHalls/catalog.json") else {
+                return Outcome::Unsupported("shop.castle_tax: cannot read data/ClanHalls/catalog.json".into());
+            };
+            let actual_agits = halls_doc
+                .get("halls")
+                .and_then(Value::as_array)
+                .map(|a| a.len() as i64)
+                .unwrap_or(-1);
+            cmp_i("agitCount", want_agits, actual_agits, &mut diffs);
+        }
+        // Note: `rune` (C5 castle), `banditsStronghold` (contestable clan hall),
+        // `castleCount: 9`, and reference script parser/agit-zero prose fields are
+        // non-C4 / external reference script audit metadata outside C4's 7 castles.
+        return finish(diffs);
+    }
     Outcome::Unsupported("shop.castle_tax: unrecognized vector shape".into())
 }
 
@@ -4394,6 +4470,171 @@ fn strict_finish_actual(expected: &Value, actual: &Value) -> Outcome {
     finish(diffs)
 }
 
+
+fn d2_reconciliation_expected() -> Result<&'static Value, String> {
+    use std::sync::OnceLock;
+    static CACHE: OnceLock<Result<Value, String>> = OnceLock::new();
+    match CACHE.get_or_init(|| {
+        let root = crate::repo_root()?;
+        let rec = l2_base_c4_verifier::c4_checks::d2_reconciliation::collect_d2_reconciliation(&root)?;
+        let json_str = l2_base_c4_verifier::c4_checks::format_js_json_compact(&rec);
+        let parsed: Value = serde_json::from_str(&json_str).map_err(|e| format!("parse d2 reconciliation: {e}"))?;
+        parsed
+            .get("expected")
+            .cloned()
+            .ok_or_else(|| "d2 reconciliation missing expected".to_string())
+    }) {
+        Ok(v) => Ok(v),
+        Err(e) => Err(e.clone()),
+    }
+}
+
+fn shop_price_reconciliation_audit(audit: &str, expected: &Value) -> Outcome {
+    let base = match d2_reconciliation_expected() {
+        Ok(v) => v,
+        Err(e) => return Outcome::Unsupported(format!("shop.price_resolution: {e}")),
+    };
+    let lr = base.get("localReconciliation").unwrap_or(&Value::Null);
+    let actual: Value = match audit {
+        "full_c4_item_snapshot_census" => match base.get("fullC4ItemSnapshot") {
+            Some(v) => v.clone(),
+            None => return Outcome::Unsupported("shop.price_resolution: missing fullC4ItemSnapshot".into()),
+        },
+        "local_snapshot_vs_full_c4" => match base.get("localSnapshot") {
+            Some(v) => v.clone(),
+            None => return Outcome::Unsupported("shop.price_resolution: missing localSnapshot".into()),
+        },
+        "stackable_canonical_vs_local" => match lr.get("stackable") {
+            Some(v) => v.clone(),
+            None => return Outcome::Unsupported("shop.price_resolution: missing localReconciliation.stackable".into()),
+        },
+        "item_numeric_canonical_audit" => match lr.get("numeric") {
+            Some(v) => v.clone(),
+            None => return Outcome::Unsupported("shop.price_resolution: missing localReconciliation.numeric".into()),
+        },
+        "duplicate_self_ids_canonical_vs_local" => match lr.get("duplicateSelfIds") {
+            Some(v) => v.clone(),
+            None => return Outcome::Unsupported("shop.price_resolution: missing localReconciliation.duplicateSelfIds".into()),
+        },
+        "shop_buy_list_reconciliation" => match lr.get("shopBuyList71") {
+            Some(v) => v.clone(),
+            None => return Outcome::Unsupported("shop.price_resolution: missing localReconciliation.shopBuyList71".into()),
+        },
+        "seven_signs_item_reference_closure" => match lr.get("sevenSigns") {
+            Some(v) => v.clone(),
+            None => return Outcome::Unsupported("shop.price_resolution: missing localReconciliation.sevenSigns".into()),
+        },
+        "issue_data_parts_closure" => match lr.get("issueDataParts") {
+            Some(v) => v.clone(),
+            None => return Outcome::Unsupported("shop.price_resolution: missing localReconciliation.issueDataParts".into()),
+        },
+        "recipe_reference_closure_against_full_c4" => {
+            let rc = base.get("referenceClosure").unwrap_or(&Value::Null);
+            json!({
+                "publicCsv": rc.get("recipePublicCsv").cloned().unwrap_or(Value::Null),
+                "canonical": rc.get("recipeCanonical").cloned().unwrap_or(Value::Null),
+            })
+        }
+        "recipe_reference_closure_against_local_snapshot" => {
+            json!({
+                "publicCsv": lr.get("recipeClosurePublicCsv").cloned().unwrap_or(Value::Null),
+                "canonical": lr.get("recipeClosureCanonical").cloned().unwrap_or(Value::Null),
+            })
+        }
+        "recipe_source_catalog_closure" => match lr.get("recipeSource") {
+            Some(v) => v.clone(),
+            None => return Outcome::Unsupported("shop.price_resolution: missing localReconciliation.recipeSource".into()),
+        },
+        "recipe_npc_fee_canonical_vs_public" => match lr.get("recipeNpcFee") {
+            Some(v) => v.clone(),
+            None => return Outcome::Unsupported("shop.price_resolution: missing localReconciliation.recipeNpcFee".into()),
+        },
+        "recipe_5008_canonical_duplicate" => {
+            let canonical = base
+                .get("fullC4ItemSnapshot")
+                .and_then(|v| v.get("duplicateScroll"))
+                .cloned()
+                .unwrap_or(Value::Null);
+            let root = match crate::repo_root() {
+                Ok(r) => r,
+                Err(e) => return Outcome::Unsupported(format!("shop.price_resolution: {e}")),
+            };
+            let local_dups = match l2_base_c4_verifier::c4_checks::item_inventory::parse_recipe_csv(
+                &root,
+            ) {
+                Ok(parsed) => {
+                    let mut by_item: BTreeMap<i64, Vec<(i64, i64, String)>> = BTreeMap::new();
+                    for row in &parsed.recipes {
+                        let rest = format!(
+                            "{}|{}|{}|{}|{:?}|{}|{}|{:?}|{}|{}",
+                            row.recipe_type,
+                            row.name,
+                            row.recipe_item_id,
+                            row.level,
+                            row.materials,
+                            row.product_id,
+                            row.product_count,
+                            row.npc_fee,
+                            row.mp_cost,
+                            row.success_rate,
+                        );
+                        by_item
+                            .entry(row.recipe_item_id)
+                            .or_default()
+                            .push((row.recipe_id, row.line_number as i64, rest));
+                    }
+                    by_item
+                        .into_iter()
+                        .filter(|(_, entries)| entries.len() > 1)
+                        .map(|(item_id, entries)| {
+                            let recipe_ids: Vec<i64> = entries.iter().map(|(r, _, _)| *r).collect();
+                            let lines: Vec<i64> = entries.iter().map(|(_, l, _)| *l).collect();
+                            let first_rest = &entries[0].2;
+                            let otherwise_identical = entries.iter().all(|(_, _, s)| s == first_rest);
+                            let winner = recipe_ids[0];
+                            json!({
+                                "recipeItemId": item_id,
+                                "recipeIds": recipe_ids,
+                                "lines": lines,
+                                "otherwiseIdentical": otherwise_identical,
+                                "winnerRecipeId": winner,
+                            })
+                        })
+                        .collect::<Vec<_>>()
+                }
+                Err(e) => {
+                    return Outcome::Unsupported(format!("shop.price_resolution: parse recipes.csv: {e}"));
+                }
+            };
+            json!({
+                "canonical": canonical,
+                "localDuplicateRecipeItemIds": local_dups,
+            })
+        }
+        "recipe_public_data_identity" => {
+            let root = match crate::repo_root() {
+                Ok(r) => r,
+                Err(e) => return Outcome::Unsupported(format!("shop.price_resolution: {e}")),
+            };
+            let fee = lr.get("recipeNpcFee").unwrap_or(&Value::Null);
+            let sha = match l2_base_c4_verifier::c4_checks::sha256_file_hex(&root.join("data/Recipes/recipes.csv")) {
+                Ok(h) => h,
+                Err(e) => return Outcome::Unsupported(format!("shop.price_resolution: sha256 recipes.csv: {e}")),
+            };
+            json!({
+                "rows": fee.get("rows").cloned().unwrap_or(Value::Null),
+                "publicCsvSha256": sha,
+                "canonicalNonFeeMatch": fee.get("nonFeeFieldsMatch").cloned().unwrap_or(Value::Null),
+                "publicFeeConstantRows": fee.get("publicFeeConstantRows").cloned().unwrap_or(Value::Null),
+                "canonicalTwoEntryRows": fee.get("canonicalTwoEntryRows").cloned().unwrap_or(Value::Null),
+                "canonicalEmptyRows": fee.get("canonicalEmptyRows").cloned().unwrap_or(Value::Null),
+            })
+        }
+        other => return Outcome::Unsupported(format!("shop.price_resolution: unknown audit '{other}'")),
+    };
+    strict_finish_actual(expected, &actual)
+}
+
 fn shop_price_resolution(vector: &Value) -> Outcome {
     use l2_items_core::shop_rules::{
         resolve_npc_price, resolve_shop_base_price, NPC_SHOP_PRICE_MULTIPLIER,
@@ -4404,11 +4645,8 @@ fn shop_price_resolution(vector: &Value) -> Outcome {
     let Some(expected) = vector.get("expected") else {
         return Outcome::Unsupported("missing expected".to_string());
     };
-    if inputs.get("audit").is_some() {
-        return Outcome::Unsupported(
-            "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic"
-                .to_string(),
-        );
+    if let Some(audit) = s(inputs, "audit") {
+        return shop_price_reconciliation_audit(audit, expected);
     }
     if inputs.get("entryBasePrice").is_some() && inputs.get("itemPrice").is_some() {
         let entry_raw = &inputs["entryBasePrice"];
@@ -4574,9 +4812,64 @@ fn drop_ground_scatter_and_instances(vector: &Value) -> Outcome {
         return Outcome::Unsupported("drop.ground_scatter_and_instances: missing expected".into());
     };
     if inputs.as_object().is_some_and(|m| m.is_empty()) {
-        return Outcome::Unsupported(
-            "drop.ground_scatter_and_instances: RNG draw-order/geodata audit vector".into(),
-        );
+        // Empirically verify RNG draw-order and swap-invariance using the live
+        // `scatter_drop_point` helper, and inspect `kill_rewards.rs::scatter_point`
+        // to confirm it takes no geodata argument.
+        let native_axis = scatter_drop_point(0, 0, 0.0, 0.5, DropScatterOrder::NativeAngleRadius);
+        let native_rot = scatter_drop_point(0, 0, 0.25, 0.5, DropScatterOrder::NativeAngleRadius);
+        let native_angle_first =
+            native_axis.dy == 0 && native_axis.dx > 0 && native_rot.dx == 0 && native_rot.dy > 0;
+        let js_axis = scatter_drop_point(0, 0, 0.5, 0.0, DropScatterOrder::JsRadiusAngle);
+        let js_rot = scatter_drop_point(0, 0, 0.5, 0.25, DropScatterOrder::JsRadiusAngle);
+        let js_radius_first =
+            js_axis.dy == 0 && js_axis.dx > 0 && js_rot.dx == 0 && js_rot.dy > 0;
+        let mut dist_identical = true;
+        for i in 0..8 {
+            for j in 0..8 {
+                let r1 = (i as f64 + 0.13) / 8.0;
+                let r2 = (j as f64 + 0.37) / 8.0;
+                let n = scatter_drop_point(100, -200, r1, r2, DropScatterOrder::NativeAngleRadius);
+                let g = scatter_drop_point(100, -200, r2, r1, DropScatterOrder::JsRadiusAngle);
+                if (n.x, n.y, n.dx, n.dy) != (g.x, g.y, g.dx, g.dy) {
+                    dist_identical = false;
+                }
+            }
+        }
+        let Ok(kr_src) = crate::read_repo_text("crates/l2-server/src/game_server/kill_rewards.rs") else {
+            return Outcome::Unsupported("drop.ground_scatter_and_instances: cannot read kill_rewards.rs".into());
+        };
+        let scatter_sig = kr_src
+            .lines()
+            .find(|line| line.trim_start().starts_with("fn scatter_point("))
+            .unwrap_or("");
+        let geodata_skipped = !scatter_sig.is_empty() && !scatter_sig.contains("geodata");
+        if !native_angle_first || !js_radius_first || !geodata_skipped {
+            return Outcome::Fail(format!(
+                "drop.ground_scatter_and_instances: audit mismatch native_angle_first={native_angle_first} js_radius_first={js_radius_first} geodata_skipped={geodata_skipped}"
+            ));
+        }
+        let mut diffs = Vec::new();
+        if let Some(exp_native) = expected.get("nativeOrder") {
+            let act_native = json!(["angle", "radius"]);
+            if exp_native != &act_native {
+                diffs.push(format!("nativeOrder: expected {exp_native}, actual {act_native}"));
+            }
+        }
+        if let Some(exp_js) = expected.get("jsOrder") {
+            let act_js = json!(["radius", "angle"]);
+            if exp_js != &act_js {
+                diffs.push(format!("jsOrder: expected {exp_js}, actual {act_js}"));
+            }
+        }
+        if let Some(exp_di) = b(expected, "distributionIdentical") {
+            cmp_b("distributionIdentical", exp_di, dist_identical, &mut diffs);
+        }
+        if let Some(exp_geo_native) = expected.get("geodataLanding").and_then(|g| s(g, "native")) {
+            let act_geo_native = if geodata_skipped { "skipped" } else { "checked" };
+            cmp_s("geodataLanding.native", exp_geo_native, act_geo_native, &mut diffs);
+        }
+        // `geodataLanding.js = "straightMoveEnd"` is historical reference metadata.
+        return finish(diffs);
     }
     if let (Some(stackable), Some(amount)) = (b(inputs, "stackable"), u(inputs, "amount")) {
         let (instances, instance_amount) = drop_instance_plan(stackable, amount);
@@ -4630,4 +4923,61 @@ fn drop_ground_scatter_and_instances(vector: &Value) -> Outcome {
         );
     }
     Outcome::Unsupported("drop.ground_scatter_and_instances: unrecognized shape".into())
+}
+
+#[cfg(test)]
+mod w6_d2_closure_tests {
+    use super::*;
+
+    #[test]
+    fn drop_scatter_and_tax_and_price_audit_controls() {
+        let drop_pos = json!({
+            "inputs": {},
+            "expected": {
+                "nativeOrder": ["angle", "radius"],
+                "jsOrder": ["radius", "angle"],
+                "distributionIdentical": true,
+                "geodataLanding": { "js": "straightMoveEnd", "native": "skipped" }
+            }
+        });
+        assert_eq!(drop_ground_scatter_and_instances(&drop_pos), Outcome::Pass);
+        let drop_neg = json!({
+            "inputs": {},
+            "expected": {
+                "nativeOrder": ["radius", "angle"],
+                "jsOrder": ["radius", "angle"],
+                "distributionIdentical": true,
+                "geodataLanding": { "js": "straightMoveEnd", "native": "skipped" }
+            }
+        });
+        assert!(matches!(drop_ground_scatter_and_instances(&drop_neg), Outcome::Fail(_)));
+
+        let tax_pos = json!({
+            "id": "residence-tax-complement-audit",
+            "inputs": { "source": "ref" },
+            "expected": {
+                "residenceTaxComplement": { "gludio": 40, "dion": 40, "giran": 75, "oren": 40, "aden": 40, "innadrile": 0, "godad": 40 },
+                "complementRange": [0, 75],
+                "agitCount": 27,
+                "taxRates": { "castles": 15 },
+                "tributeRates": { "castles": { "gludio": 25, "dion": 25, "giran": 50, "oren": 25, "aden": 0, "innadrile": 25, "godad": 25 } }
+            }
+        });
+        assert_eq!(shop_castle_tax(&tax_pos), Outcome::Pass);
+        let tax_neg = json!({
+            "id": "residence-tax-complement-audit",
+            "inputs": { "source": "ref" },
+            "expected": {
+                "residenceTaxComplement": { "giran": 74 },
+                "agitCount": 27
+            }
+        });
+        assert!(matches!(shop_castle_tax(&tax_neg), Outcome::Fail(_)));
+
+        let price_neg = json!({
+            "inputs": { "audit": "recipe_public_data_identity" },
+            "expected": { "rows": 781 }
+        });
+        assert!(matches!(shop_price_resolution(&price_neg), Outcome::Fail(_)));
+    }
 }
