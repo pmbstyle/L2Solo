@@ -1333,6 +1333,66 @@ pub(super) fn handle_bypass_admin_grant_noblesse(
     }
 }
 
+/// Handles `bypass -h admin-pet-level <level>` (requires zero-auth sandbox + open `.admin` panel).
+pub(super) fn handle_bypass_admin_pet_level(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if !runtime.opts.allow_direct_zero_auth {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
+    let Some((admin_char_id, pet_oid, pet_self_id, pet_sp)) = state
+        .sessions
+        .get(&conn_id)
+        .filter(|s| s.phase == ConnPhase::InWorld && s.active_admin_panel)
+        .and_then(|s| s.actor.as_ref())
+        .and_then(|a| {
+            let pet_oid = state.npc_world.owner_to_summon.get(&a.char_id).copied()?;
+            let summon = state.npc_world.summons.get(&pet_oid).filter(|p| p.is_pet)?;
+            let npc = state.npc_world.npcs.get(&pet_oid)?;
+            Some((a.char_id, pet_oid, npc.template.self_id, summon.pet_sp))
+        })
+    else {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    };
+    let Some(target_level) = parts
+        .get(1)
+        .and_then(|s| s.parse::<i32>().ok())
+        .filter(|&lvl| (1..=81).contains(&lvl))
+    else {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    };
+    let Some(stats) = runtime.world_data.pet_catalog.stats_for(pet_self_id, target_level) else {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    };
+    let now_ms = state.wall_clock.now_ms();
+    super::summon::refresh_pet_after_exp_change(
+        &runtime.world_data,
+        &runtime.store,
+        state,
+        pet_oid,
+        stats.level,
+        stats.exp,
+        pet_sp,
+        now_ms,
+        outbound,
+    );
+    let msg = encode_speak(
+        i32::try_from(admin_char_id).unwrap_or(0),
+        10,
+        "Admin",
+        &format!("Set pet level to {}.", stats.level),
+    );
+    queue_send(&mut state.sessions, conn_id, &msg, outbound);
+}
+
 /// Handles `bypass -h admin-shop <category>` (`AdminShop.js`).
 pub(super) fn handle_bypass_admin_shop(
     runtime: &GameRuntime,

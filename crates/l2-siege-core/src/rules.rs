@@ -16,23 +16,33 @@ pub const MAX_SIEGE_ATTACKERS: usize = 256;
 pub const MAX_SIEGE_DEFENDERS: usize = 255;
 pub const SIEGE_SUMMONS: [i32; 2] = [13, 299];
 pub const WYVERN_NPC_ID: i32 = 12621;
+pub const WYVERN_MIN_STRIDER_LEVEL: i32 = 55;
 pub const WYVERN_MOUNT_CRYSTAL_ID: u32 = 1460;
 pub const WYVERN_MOUNT_CRYSTAL_COUNT: i64 = 10;
 pub const DEFAULT_SIEGE_DOOR_HP_SCALE: f64 = 1.0;
 
-/// Checks C4 castle-lord Wyvern mounting preconditions at a Wyvern Manager NPC.
+/// Checks canonical C4 castle-lord Wyvern mounting preconditions at a Wyvern Manager NPC:
+/// owner clan leader, not already riding a Wyvern, mounted on a Lv55+ Strider, and 10 Crystals (B-Grade).
 #[inline]
 pub fn check_wyvern_mount(
     is_castle_owner: bool,
     is_leader: bool,
-    already_mounted: bool,
+    already_mounted_wyvern: bool,
+    is_mounted_strider: bool,
+    strider_level: i32,
     crystal_b_count: i64,
 ) -> Result<(), &'static str> {
     if !is_castle_owner || !is_leader {
         return Err("Only the castle lord may ride a Wyvern.");
     }
-    if already_mounted {
-        return Err("You are already mounted.");
+    if already_mounted_wyvern {
+        return Err("You are already riding a Wyvern.");
+    }
+    if !is_mounted_strider {
+        return Err("You must be mounted on a Strider of level 55 or higher to ride a Wyvern.");
+    }
+    if strider_level < WYVERN_MIN_STRIDER_LEVEL {
+        return Err("Your Strider must be at least level 55 to ride a Wyvern.");
     }
     if crystal_b_count < WYVERN_MOUNT_CRYSTAL_COUNT {
         return Err("You need 10 Crystals (B-Grade) to ride a Wyvern.");
@@ -779,11 +789,15 @@ mod tests {
 
     #[test]
     fn wyvern_mount_and_door_hp_scale_rules() {
-        assert_eq!(check_wyvern_mount(true, true, false, 10), Ok(()));
-        assert!(check_wyvern_mount(false, true, false, 10).is_err());
-        assert!(check_wyvern_mount(true, false, false, 10).is_err());
-        assert!(check_wyvern_mount(true, true, true, 10).is_err());
-        assert!(check_wyvern_mount(true, true, false, 9).is_err());
+        assert_eq!(check_wyvern_mount(true, true, false, true, 55, 10), Ok(()));
+        assert_eq!(check_wyvern_mount(true, true, false, true, 75, 10), Ok(()));
+        assert!(check_wyvern_mount(false, true, false, true, 55, 10).is_err());
+        assert!(check_wyvern_mount(true, false, false, true, 55, 10).is_err());
+        assert!(check_wyvern_mount(true, true, true, false, 55, 10).is_err());
+        assert!(check_wyvern_mount(true, true, false, false, 55, 10).is_err());
+        assert!(check_wyvern_mount(true, true, false, true, 54, 10).is_err());
+        assert!(check_wyvern_mount(true, true, false, true, 0, 10).is_err());
+        assert!(check_wyvern_mount(true, true, false, true, 55, 9).is_err());
 
         assert_eq!(scale_siege_door_hp(633_000, DEFAULT_SIEGE_DOOR_HP_SCALE), 633_000);
         assert_eq!(scale_siege_door_hp(633_000, 0.002), 1_266);

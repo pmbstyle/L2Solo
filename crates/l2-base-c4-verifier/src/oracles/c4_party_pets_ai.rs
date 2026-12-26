@@ -9381,6 +9381,49 @@ fn check_d5_strider_wyvern_riding(
 
     admin_shop_buy(c1, "supply-crystals", CRYSTAL_B_ID, 10, timeout)
         .map_err(|e| fail_ev("buy 10 B-grade crystals for Wyvern failed", e))?;
+    // Canonical C4 negative control: unmounted lord must be rejected before mounting Strider.
+    talk_to_npc_at(c1, GLUDIO_WYVERN_ID, GLUDIO_WYVERN_SPOT, timeout).map_err(fail_msg)?;
+    let seq_wunm = c1.next_seq();
+    c1.bypass("castle-chamberlain wyvern_mount").map_err(fail_msg)?;
+    let wunm_html = c1
+        .wait_packet(seq_wunm, Duration::from_secs(3), |p| p.opcode == Some(0x0f))
+        .and_then(|p| decode_npc_html_message(&p.body).map(|m| m.html).map_err(|e| e.to_string()))
+        .map_err(|e| fail_ev("unmounted wyvern_mount refusal HTML missing", e))?;
+    if !wunm_html.contains("Strider of level 55 or higher")
+        || c1.packets_from(seq_wunm).any(|p| {
+            p.opcode == Some(0x86) && decode_ride(&p.body).is_ok_and(|r| r.actor_id == c1_id)
+        })
+    {
+        gaps.push(format!("unmounted_wyvern_mount_not_rejected({wunm_html})"));
+    }
+
+    // Re-buy a Lv55 Strider Bugle (4422), summon & mount Strider, then transform into Wyvern (12621).
+    let inv_wbugle = admin_shop_buy(c1, "pet-summons", STRIDER_BUGLE_ID, 1, timeout)
+        .map_err(|e| fail_ev("re-buy Strider Bugle (4422) for Wyvern transform failed", e))?;
+    let wbugle_oid = inv_wbugle
+        .iter()
+        .find(|i| i.item_id == STRIDER_BUGLE_ID)
+        .map(|i| i.object_id)
+        .ok_or_else(|| fail_msg("re-bought Strider Bugle (4422) missing"))?;
+    let seq_wsum = c1.next_seq();
+    c1.use_item(wbugle_oid).map_err(fail_msg)?;
+    c1.wait_packet(seq_wsum, Duration::from_secs(5), |p| p.opcode == Some(0xb1))
+        .map_err(|e| fail_ev("Strider re-summon PetInfo (0xb1) missing", e))?;
+    let seq_ws = c1.next_seq();
+    c1.action_use(38, false, false).map_err(fail_msg)?;
+    let w_strider_on = c1
+        .wait_packet(seq_ws, Duration::from_secs(4), |p| {
+            p.opcode == Some(0x86) && decode_ride(&p.body).is_ok_and(|r| r.actor_id == c1_id)
+        })
+        .and_then(|p| decode_ride(&p.body).map_err(|e| e.to_string()))
+        .map_err(|e| fail_ev("Strider mount before Wyvern transform missing", e))?;
+    if w_strider_on.mounted != 1
+        || w_strider_on.ride_type != 1
+        || w_strider_on.npc_id != 1_000_000 + STRIDER_WIND_NPC_ID
+    {
+        gaps.push(format!("pre_wyvern_strider_ride_mismatch({w_strider_on:?})"));
+    }
+
     talk_to_npc_at(c1, GLUDIO_WYVERN_ID, GLUDIO_WYVERN_SPOT, timeout).map_err(fail_msg)?;
     let seq_wmnt = c1.next_seq();
     c1.bypass("castle-chamberlain wyvern_mount").map_err(fail_msg)?;

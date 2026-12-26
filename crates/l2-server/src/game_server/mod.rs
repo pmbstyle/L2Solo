@@ -2160,6 +2160,12 @@ impl GameServer {
             &mut npc_world.siege_runtime,
             &mut geodata,
         );
+        siege::hydrate_missing_castle_heralds(
+            &world_data,
+            &mut npc_world,
+            &mut hot_world,
+            &mut aoi_grid,
+        );
         clan_hall::hydrate_clan_hall_doors(&world_data, &store, &mut npc_world);
         if let Ok(st) = store.lock() {
             match st.fetch_all_clan_wars() {

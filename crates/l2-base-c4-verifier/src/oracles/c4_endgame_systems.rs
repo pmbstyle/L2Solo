@@ -51,13 +51,13 @@ use l2_siege_core::olympiad::{
     OLYMPIAD_MATCH_SECONDS, OLYMPIAD_MIN_PARTICIPANTS, OLYMPIAD_NON_CLASSED_PRIORITY_CAP,
     OLYMPIAD_PREP_SECONDS, OLYMPIAD_PRE_NOTICE_SECONDS,
 };
-use l2_siege_core::catalog_data::GLUDIO_DEF;
+use l2_siege_core::catalog_data::{CASTLE_DEFS, GLUDIO_DEF};
 use l2_siege_core::manor::MANOR_WINDOW_START_MS;
 use l2_siege_core::rules::{
     check_siege_registration_limits, classify_siege_skill, scale_siege_door_hp, settings,
     siege_hq_max_hp, territory_castle_id, SiegeSettingsInput, ADVANCED_HEADQUARTERS,
     DEFAULT_SIEGE_DOOR_HP_SCALE, HEADQUARTERS, SEAL, WYVERN_MOUNT_CRYSTAL_COUNT,
-    WYVERN_MOUNT_CRYSTAL_ID, WYVERN_NPC_ID,
+    WYVERN_MOUNT_CRYSTAL_ID, WYVERN_MIN_STRIDER_LEVEL, WYVERN_NPC_ID,
 };
 use l2_siege_core::seven_signs::{
     compute_festival_pool_payouts, compute_standings, FestivalRecord, SsqPlayerRecord,
@@ -4463,112 +4463,6 @@ fn check_new_3_10_crest_size_limit(
     Ok("clan crest size limit (512..=3072B) and live Lv1 rejection verified".to_string())
 }
 
-fn check_new_3_11_siege_14d_cycle(
-    c1: &mut C4WireClient,
-    db_path: &Path,
-    timeout: Duration,
-) -> Result<String, (String, Option<String>)> {
-    let mut gaps = Vec::new();
-    // Fresh 0-bot DB stores 0 castle_sieges rows until first mutation (in-memory catalog has 7 C4 castles).
-    let catalog_count = 1 + l2_siege_core::catalog_data::CASTLE_DEFS.len();
-    if catalog_count != 7 {
-        gaps.push(format!("castle_catalog_count={catalog_count}_expected_7"));
-    }
-    let count = count_table_rows_ro(db_path, "castle_sieges").map_err(fail_msg)?;
-    let treasuries = read_castle_treasuries_ro(db_path).map_err(fail_msg)?;
-    if !(0..=7).contains(&count) || treasuries.iter().any(|&(cid, _)| !(1..=7).contains(&cid)) {
-        gaps.push(format!("castle_sieges_invalid(count={count},ids={:?})", treasuries.iter().map(|&(c, _)| c).collect::<Vec<_>>()));
-    }
-    let def_cfg = settings(&SiegeSettingsInput {
-        enabled: true,
-        first_start_ms: None,
-        schedule_offset_hours: 0.0,
-        interval_days: None,
-        registration_lead_minutes: None,
-        bot_assembly_lead_minutes: None,
-        duration_minutes: None,
-    });
-    let expected_ms = 14.0 * DAY_MS as f64;
-    if (def_cfg.interval - expected_ms).abs() > 1.0 {
-        gaps.push(format!(
-            "default_siege_interval_days={:.1}_expected_14.0",
-            def_cfg.interval / DAY_MS as f64
-        ));
-    }
-    // Siege limits (256 attackers / 255 defenders) and ally-attacker guard boundaries.
-    if check_siege_registration_limits("attack", 255, 0, false).is_err()
-        || check_siege_registration_limits("attack", 255, 0, true) != Err("allied_with_owner")
-        || check_siege_registration_limits("attack", 256, 0, false) != Err("attacker_limit_reached")
-        || check_siege_registration_limits("attack", 0, 0, true) != Err("allied_with_owner")
-        || check_siege_registration_limits("defend", 0, 254, true).is_err()
-        || check_siege_registration_limits("defend", 0, 255, false) != Err("defender_limit_reached")
-        || check_siege_registration_limits("approve", 0, 254, false).is_err()
-        || check_siege_registration_limits("approve", 0, 255, false) != Err("defender_limit_reached")
-    {
-        gaps.push("siege_registration_limits_or_ally_guard_mismatch".to_string());
-    }
-    // Live Gludio Herald (12253) status + clanless rejection + Chamberlain (12252) non-owner door rejection.
-    let (_, h_html) = talk_to_npc_at(c1, GLUDIO_HERALD_ID, GLUDIO_HERALD_SPOT, timeout)
-        .map_err(|e| fail_ev("talk to Gludio Herald 12253 failed", e))?;
-    if !h_html.contains("Gludio Castle Siege") || !h_html.contains("Next siege:") {
-        gaps.push("gludio_herald_missing_schedule".to_string());
-    }
-    let seq_atk = c1.next_seq();
-    c1.bypass("castle-siege attack").map_err(fail_msg)?;
-    let atk_pkt = c1
-        .wait_packet(seq_atk, timeout, |p| p.opcode == Some(0x0f))
-        .map_err(|e| fail_ev("herald attack response missing", e))?;
-    let atk_html = decode_npc_html_message(&atk_pkt.body)
-        .map_err(|e| fail_ev("decode herald attack html", e.to_string()))?
-        .html;
-    // Order-isolated: inspect actual clan leadership and level read-only instead of assuming.
-    let c1_row = read_char_ro(db_path, CHAR_1).map_err(fail_msg)?;
-    let expected_herald_msg = if c1_row.clan_id > 0 {
-        let conn = crate::oracles::open_db_readonly(db_path).map_err(fail_msg)?;
-        let (leader_id, level): (i64, i64) = conn
-            .query_row(
-                "SELECT leaderId, level FROM clans WHERE id = ?1",
-                rusqlite::params![c1_row.clan_id],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .map_err(|e| fail_msg(format!("read clan {} ro: {e}", c1_row.clan_id)))?;
-        if leader_id == c1_row.id && level < 4 {
-            "Your clan must be at least level 4 to register for this siege."
-        } else if leader_id != c1_row.id {
-            "You must be a clan leader to register for this siege."
-        } else {
-            return Err(fail_ev(
-                "unexpected Lv4+ clan leader state in unseeded check",
-                format!("clan_id={},level={level}", c1_row.clan_id),
-            ));
-        }
-    } else {
-        "You must be a clan leader to register for this siege."
-    };
-    if !atk_html.contains(expected_herald_msg) {
-        gaps.push(format!("herald_rejection_mismatch(clan_id={},html={atk_html})", c1_row.clan_id));
-    }
-    talk_to_npc_at(c1, GLUDIO_CHAMBERLAIN_ID, GLUDIO_CHAMBERLAIN_SPOT, timeout)
-        .map_err(|e| fail_ev("talk to Gludio Chamberlain 12252 failed", e))?;
-    let seq_door = c1.next_seq();
-    c1.bypass("castle-chamberlain door open all").map_err(fail_msg)?;
-    let door_pkt = c1
-        .wait_packet(seq_door, timeout, |p| p.opcode == Some(0x0f))
-        .map_err(|e| fail_ev("chamberlain non-owner door open did not emit 0x0f", e))?;
-    let door_html = decode_npc_html_message(&door_pkt.body)
-        .map_err(|e| fail_ev("decode chamberlain door refusal html", e.to_string()))?
-        .html;
-    if !door_html.contains("Only the castle owner clan") {
-        gaps.push(format!("chamberlain_non_owner_door_open_unexpected_html({door_html})"));
-    }
-    c1.wait_packet(door_pkt.seq + 1, timeout, |p| p.opcode == Some(0x25))
-        .map_err(|e| fail_ev("chamberlain non-owner door open did not emit 0x25", e))?;
-    if !gaps.is_empty() {
-        return Err(fail_ev("siege 14d cycle / limits / ally guard / chamberlain gap", gaps.join("; ")));
-    }
-    Ok(format!("castle catalog ({catalog_count}, db_rows={count}), 14d cycle, 256/255/ally guards, and live Herald+Chamberlain verified"))
-}
-
 fn check_new_3_12_manor_lockout_and_reserve(
     c1: &mut C4WireClient,
     timeout: Duration,
@@ -8017,12 +7911,159 @@ fn read_castle_treasury_ro(db_path: &Path, castle_id: i64) -> Result<i64, String
 }
 
 fn read_castle_has_reg_ro(db_path: &Path, castle_id: i64, clan_id: i64) -> Result<bool, String> {
+    Ok(read_castle_reg_side_ro(db_path, castle_id, clan_id)?.is_some())
+}
+
+fn read_castle_reg_side_ro(db_path: &Path, castle_id: i64, clan_id: i64) -> Result<Option<String>, String> {
     Ok(read_castle_state_json_ro(db_path, castle_id)?
         .and_then(|v| v.get("registrations")?.as_array().cloned())
-        .is_some_and(|arr| {
-            arr.iter()
-                .any(|e| e.get("clanId").and_then(Value::as_i64) == Some(clan_id))
+        .and_then(|arr| {
+            arr.into_iter().find_map(|e| {
+                if e.get("clanId").and_then(Value::as_i64) == Some(clan_id) {
+                    e.get("side").and_then(Value::as_str).map(str::to_string)
+                } else {
+                    None
+                }
+            })
         }))
+}
+
+fn read_castle_tax_ro(db_path: &Path, castle_id: i64) -> Result<i64, String> {
+    Ok(read_castle_state_json_ro(db_path, castle_id)?
+        .and_then(|v| v.get("residence")?.get("tax")?.as_i64())
+        .unwrap_or(0))
+}
+
+fn read_castle_functions_count_ro(db_path: &Path, castle_id: i64) -> Result<i64, String> {
+    let conn = open_db_readonly(db_path)?;
+    conn.query_row(
+        "SELECT COUNT(*) FROM castle_functions WHERE castleId = ?1",
+        rusqlite::params![castle_id],
+        |r| r.get(0),
+    )
+    .map_err(|e| format!("count castle_functions ro: {e}"))
+}
+
+fn admin_set_pet_level(c: &mut C4WireClient, level: i32, timeout: Duration) -> Result<(), String> {
+    let seq_adm = c.next_seq();
+    c.say(".admin", 0, None)?;
+    let hp = c
+        .wait_packet(seq_adm, timeout, |p| p.opcode == Some(0x0f))
+        .map_err(|e| format!("open .admin panel failed: {e}"))?;
+    // send_npc_html always pairs NpcHtml (0x0f) with a trailing ActionFailed (0x25).
+    let _ = c.wait_packet(hp.seq + 1, Duration::from_secs(2), |p| p.opcode == Some(0x25));
+    let seq = c.next_seq();
+    c.bypass(&format!("admin-pet-level {level}"))?;
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        let _ = c.poll_packet(Duration::from_millis(120));
+        if c.packets_from(seq).any(|p| p.opcode == Some(0x25)) {
+            return Err(format!("admin-pet-level {level} emitted ActionFailed (0x25)"));
+        }
+        if c.packets_from(seq).any(|p| p.opcode == Some(0x4a)) {
+            return Ok(());
+        }
+    }
+    Err(format!("admin-pet-level {level} timed out waiting for confirmation"))
+}
+
+fn earn_clan_sp_and_raise(
+    c: &mut C4WireClient,
+    db_path: &Path,
+    char_name: &str,
+    clan_name: &str,
+    target_level: i64,
+    timeout: Duration,
+) -> Result<(i64, i32), (String, Option<String>)> {
+    admin_give_adena(c, char_name, 10_000_000, timeout).map_err(fail_msg)?;
+    if let Ok(items) = admin_shop_buy(c, "weapon-none", 1, 1, timeout)
+        && let Some(wpn) = items.iter().find(|i| i.item_id == 1)
+    {
+        c.use_item(wpn.object_id).map_err(fail_msg)?;
+        c.pump(Duration::from_millis(120));
+    }
+    let _ = admin_full_buff(c, timeout);
+    admin_teleport_and_appear(
+        c,
+        YOUNG_KELTIR_SPOT.0,
+        YOUNG_KELTIR_SPOT.1,
+        YOUNG_KELTIR_SPOT.2,
+        timeout,
+    )
+    .map_err(fail_msg)?;
+    let keltir = crate::oracles::parity_helpers::admin_spawn_npc(
+        c,
+        YOUNG_KELTIR_ID,
+        YOUNG_KELTIR_SPOT.0 + 35,
+        YOUNG_KELTIR_SPOT.1,
+        YOUNG_KELTIR_SPOT.2,
+        timeout,
+    )
+    .map_err(|e| fail_ev("spawn Young Keltir for clan SP", e))?;
+    select_target(c, keltir.object_id, keltir.x, keltir.y, keltir.z, timeout).map_err(fail_msg)?;
+    let seq_kill = c.next_seq();
+    let mut last_send = Instant::now() - Duration::from_secs(2);
+    let kill_deadline = Instant::now() + Duration::from_secs(18);
+    let mut killed = false;
+    while Instant::now() < kill_deadline {
+        if last_send.elapsed() >= Duration::from_millis(1100) {
+            c.attack(keltir.object_id, keltir.x, keltir.y, keltir.z, false).map_err(fail_msg)?;
+            last_send = Instant::now();
+        }
+        let _ = c.poll_packet(Duration::from_millis(180));
+        if c.packets_from(seq_kill).any(|p| {
+            p.opcode == Some(0x06)
+                && p.body.len() >= 5
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == keltir.object_id
+        }) {
+            killed = true;
+            break;
+        }
+    }
+    if !killed {
+        return Err(fail_ev("failed to kill Young Keltir for clan SP", char_name.to_string()));
+    }
+    c.pump(Duration::from_millis(200));
+    admin_set_level(c, 75, timeout).map_err(fail_msg)?;
+    admin_shop_buy(c, "clan-proofs", 1419, 1, timeout)
+        .map_err(|e| fail_ev("buy Blood Mark 1419 failed", e))?;
+    admin_shop_buy(c, "clan-proofs", 3874, 1, timeout)
+        .map_err(|e| fail_ev("buy Alliance Manifesto 3874 failed", e))?;
+    if target_level >= 5 {
+        admin_shop_buy(c, "clan-proofs", 3870, 1, timeout)
+            .map_err(|e| fail_ev("buy Seal of Aspiration 3870 failed", e))?;
+    }
+    talk_to_npc_at(c, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+    let _ = send_bypass_html(c, &format!("clan create {clan_name}"), timeout).map_err(fail_msg)?;
+    for step in 1..=target_level {
+        let html = send_bypass_html(c, "clan level-up", timeout).map_err(fail_msg)?;
+        let clan_row = read_clan_ro(db_path, clan_name).map_err(fail_msg)?;
+        if clan_row.as_ref().map(|r| r.level) != Some(step) {
+            return Err(fail_ev(
+                format!("clan {clan_name} level-up to Lv{step} failed"),
+                format!("db={clan_row:?} html={html}"),
+            ));
+        }
+    }
+    let clan_id = read_clan_ro(db_path, clan_name)
+        .map_err(fail_msg)?
+        .ok_or_else(|| fail_msg(format!("clan {clan_name} missing")))?
+        .id;
+    let char_id = i32::try_from(read_char_ro(db_path, char_name).map_err(fail_msg)?.id)
+        .map_err(|_| fail_msg("char_id out of i32 range"))?;
+    Ok((clan_id, char_id))
+}
+
+fn find_inv_item_oid(c: &mut C4WireClient, item_id: i32, timeout: Duration) -> Result<Option<i32>, String> {
+    let seq = c.next_seq();
+    c.send_raw(&[0x0f])?;
+    let pkt = c.wait_packet(seq, timeout, |p| p.opcode == Some(0x1b))?;
+    let inv = decode_items_list(&pkt.body).map_err(|e| format!("decode ItemsList (0x1b): {e}"))?;
+    Ok(inv
+        .items
+        .into_iter()
+        .find(|i| i.item_id == item_id && i.amount > 0)
+        .map(|i| i.object_id))
 }
 
 fn read_manor_prod_ro(
@@ -8524,8 +8565,9 @@ fn check_d7_castle_siege_full_loop(config: &OracleConfig) -> Result<String, (Str
         return Err(fail_ev("Chamberlain accepted wyvern_mount cross-role bypass", ch_role_html));
     }
 
-    // Wyvern Manager (8162): cross-role refusal, non-owner & non-leader refusals,
-    // no-crystal refusal, positive mount + UserInfo/CharInfo persistence + ActionUse(38) dismount.
+    // Wyvern Manager (8162): cross-role, non-owner, non-leader, unmounted, <Lv55 Strider,
+    // no-crystal refusals, then Lv55 Strider -> Wyvern transform, bugle lock, UserInfo/CharInfo,
+    // ActionUse(38) dismount, and live death dismount + bugle unlock.
     talk_to_npc_at(&mut c2, GLUDIO_WYVERN_ID, GLUDIO_WYVERN_SPOT, timeout).map_err(fail_msg)?;
     let wy_role_html = send_bypass_html(&mut c2, "castle-chamberlain recover", timeout).map_err(fail_msg)?;
     if !wy_role_html.contains("not available from this NPC") {
@@ -8533,15 +8575,15 @@ fn check_d7_castle_siege_full_loop(config: &OracleConfig) -> Result<String, (Str
         harness.shutdown();
         return Err(fail_ev("Wyvern Manager accepted Chamberlain recover bypass", wy_role_html));
     }
-    let seq_wneg = c2.next_seq();
-    let wneg_html = send_bypass_html(&mut c2, "castle-chamberlain wyvern_mount", timeout).map_err(fail_msg)?;
-    let wneg_rode = c2.packets_from(seq_wneg).any(|p| p.opcode == Some(0x86));
-    if wneg_rode || !wneg_html.contains("10 Crystals") {
+    let seq_wunm = c2.next_seq();
+    let wunm_html = send_bypass_html(&mut c2, "castle-chamberlain wyvern_mount", timeout).map_err(fail_msg)?;
+    let wunm_rode = c2.packets_from(seq_wunm).any(|p| p.opcode == Some(0x86));
+    if wunm_rode || !wunm_html.contains("Strider of level 55 or higher") {
         c2.logout_graceful(Duration::from_secs(2));
         harness.shutdown();
         return Err(fail_ev(
-            "Wyvern mount negative control failed (no crystals)",
-            format!("rode={wneg_rode} html={wneg_html}"),
+            "Wyvern mount negative control failed (unmounted lord)",
+            format!("rode={wunm_rode} html={wunm_html}"),
         ));
     }
 
@@ -8574,6 +8616,83 @@ fn check_d7_castle_siege_full_loop(config: &OracleConfig) -> Result<String, (Str
     // Move viewer away before mount so entering AOI afterwards tests CharInfo(0x03).
     admin_teleport_and_appear(&mut viewer, 0, 0, 0, timeout).map_err(fail_msg)?;
 
+    // Buy Wind Strider Bugle (4422), summon, lower to Lv54, mount -> Wyvern Manager MUST reject (<Lv55).
+    const STRIDER_BUGLE_ID: i32 = 4422;
+    const STRIDER_WIND_NPC_ID: i32 = 12_526;
+    let inv_bugle = admin_shop_buy(&mut c2, "pet-summons", STRIDER_BUGLE_ID, 1, timeout)
+        .map_err(|e| fail_ev("buy Strider Bugle (4422) failed", e))?;
+    let bugle_oid = inv_bugle
+        .iter()
+        .find(|i| i.item_id == STRIDER_BUGLE_ID)
+        .map(|i| i.object_id)
+        .ok_or_else(|| fail_msg("Strider Bugle (4422) missing after purchase"))?;
+    let seq_sum54 = c2.next_seq();
+    c2.use_item(bugle_oid).map_err(fail_msg)?;
+    c2.wait_packet(seq_sum54, Duration::from_secs(5), |p| p.opcode == Some(0xb1))
+        .map_err(|e| fail_ev("Strider summon PetInfo (0xb1) missing", e))?;
+    admin_set_pet_level(&mut c2, WYVERN_MIN_STRIDER_LEVEL - 1, timeout).map_err(fail_msg)?;
+    let seq_m54 = c2.next_seq();
+    c2.action_use(38, false, false).map_err(fail_msg)?;
+    let r54 = c2
+        .wait_packet(seq_m54, timeout, |p| {
+            decode_ride_packet(&p.body).is_some_and(|(aid, _, _, _)| aid == char_id)
+        })
+        .map_err(|e| fail_ev("Lv54 Strider mount Ride(0x86) missing", e))?;
+    if decode_ride_packet(&r54.body) != Some((char_id, 1, 1, 1_000_000 + STRIDER_WIND_NPC_ID)) {
+        viewer.logout_graceful(Duration::from_secs(2));
+        c2.logout_graceful(Duration::from_secs(2));
+        harness.shutdown();
+        return Err(fail_ev("Lv54 Strider Ride(0x86) mismatch", format!("{:?}", decode_ride_packet(&r54.body))));
+    }
+    talk_to_npc_at(&mut c2, GLUDIO_WYVERN_ID, GLUDIO_WYVERN_SPOT, timeout).map_err(fail_msg)?;
+    let seq_w54 = c2.next_seq();
+    let w54_html = send_bypass_html(&mut c2, "castle-chamberlain wyvern_mount", timeout).map_err(fail_msg)?;
+    if c2.packets_from(seq_w54).any(|p| p.opcode == Some(0x86)) || !w54_html.contains("at least level 55") {
+        viewer.logout_graceful(Duration::from_secs(2));
+        c2.logout_graceful(Duration::from_secs(2));
+        harness.shutdown();
+        return Err(fail_ev("Lv54 Strider allowed or wrong Wyvern rejection", w54_html));
+    }
+
+    // Dismount Lv54 Strider, re-summon, raise to Lv55, mount -> no-crystal refusal while mounted on Strider.
+    let seq_d54 = c2.next_seq();
+    c2.action_use(38, false, false).map_err(fail_msg)?;
+    c2.wait_packet(seq_d54, timeout, |p| {
+        decode_ride_packet(&p.body).is_some_and(|(aid, m, _, _)| aid == char_id && m == 0)
+    })
+    .map_err(|e| fail_ev("Lv54 Strider dismount Ride(0x86) missing", e))?;
+    let seq_sum55 = c2.next_seq();
+    c2.use_item(bugle_oid).map_err(fail_msg)?;
+    c2.wait_packet(seq_sum55, Duration::from_secs(5), |p| p.opcode == Some(0xb1))
+        .map_err(|e| fail_ev("Strider re-summon for Lv55 missing", e))?;
+    admin_set_pet_level(&mut c2, WYVERN_MIN_STRIDER_LEVEL, timeout).map_err(fail_msg)?;
+    let seq_m55 = c2.next_seq();
+    c2.action_use(38, false, false).map_err(fail_msg)?;
+    let r55 = c2
+        .wait_packet(seq_m55, timeout, |p| {
+            decode_ride_packet(&p.body).is_some_and(|(aid, _, _, _)| aid == char_id)
+        })
+        .map_err(|e| fail_ev("Lv55 Strider mount Ride(0x86) missing", e))?;
+    if decode_ride_packet(&r55.body) != Some((char_id, 1, 1, 1_000_000 + STRIDER_WIND_NPC_ID)) {
+        viewer.logout_graceful(Duration::from_secs(2));
+        c2.logout_graceful(Duration::from_secs(2));
+        harness.shutdown();
+        return Err(fail_ev("Lv55 Strider Ride(0x86) mismatch", format!("{:?}", decode_ride_packet(&r55.body))));
+    }
+    talk_to_npc_at(&mut c2, GLUDIO_WYVERN_ID, GLUDIO_WYVERN_SPOT, timeout).map_err(fail_msg)?;
+    let seq_wneg = c2.next_seq();
+    let wneg_html = send_bypass_html(&mut c2, "castle-chamberlain wyvern_mount", timeout).map_err(fail_msg)?;
+    let wneg_rode = c2.packets_from(seq_wneg).any(|p| p.opcode == Some(0x86));
+    if wneg_rode || !wneg_html.contains("10 Crystals") {
+        viewer.logout_graceful(Duration::from_secs(2));
+        c2.logout_graceful(Duration::from_secs(2));
+        harness.shutdown();
+        return Err(fail_ev(
+            "Wyvern mount negative control failed (Lv55 Strider, no crystals)",
+            format!("rode={wneg_rode} html={wneg_html}"),
+        ));
+    }
+
     admin_shop_buy(
         &mut c2,
         "supply-crystals",
@@ -8599,6 +8718,17 @@ fn check_d7_castle_siege_full_loop(config: &OracleConfig) -> Result<String, (Str
             format!("got={ride_on:?} expected={expected_on:?} html={wpos_html}"),
         ));
     }
+    // Bugle MUST stay locked while transformed from Strider into Wyvern.
+    c2.drop_item(bugle_oid, 1, GLUDIO_WYVERN_SPOT.0, GLUDIO_WYVERN_SPOT.1, GLUDIO_WYVERN_SPOT.2)
+        .map_err(fail_msg)?;
+    c2.pump(Duration::from_millis(200));
+    if find_inv_item_oid(&mut c2, STRIDER_BUGLE_ID, timeout).map_err(fail_msg)? != Some(bugle_oid) {
+        viewer.logout_graceful(Duration::from_secs(2));
+        c2.logout_graceful(Duration::from_secs(2));
+        harness.shutdown();
+        return Err(fail_msg("Strider Bugle unlocked while riding Wyvern"));
+    }
+
     // Trigger a UserInfo(0x04) refresh while mounted and assert mount fields survive.
     let seq_ui_on = c2.next_seq();
     let _ = admin_full_buff(&mut c2, timeout);
@@ -8686,6 +8816,87 @@ fn check_d7_castle_siege_full_loop(config: &OracleConfig) -> Result<String, (Str
         ));
     }
 
+    // Re-summon & re-mount Strider (proving dismount unlocked bugle), transform to Wyvern again,
+    // then verify live death clears Wyvern mount and unlocks the Strider Bugle.
+    let seq_resum = c2.next_seq();
+    c2.use_item(bugle_oid).map_err(fail_msg)?;
+    c2.wait_packet(seq_resum, Duration::from_secs(5), |p| p.opcode == Some(0xb1))
+        .map_err(|e| fail_ev("Strider Bugle remained locked after Wyvern dismount", e))?;
+    let seq_rem = c2.next_seq();
+    c2.action_use(38, false, false).map_err(fail_msg)?;
+    c2.wait_packet(seq_rem, timeout, |p| {
+        decode_ride_packet(&p.body).is_some_and(|(aid, m, t, _)| aid == char_id && m == 1 && t == 1)
+    })
+    .map_err(|e| fail_ev("Strider re-mount missing before death test", e))?;
+    admin_shop_buy(
+        &mut c2,
+        "supply-crystals",
+        i32::try_from(WYVERN_MOUNT_CRYSTAL_ID).unwrap_or(1460),
+        i32::try_from(WYVERN_MOUNT_CRYSTAL_COUNT).unwrap_or(10),
+        timeout,
+    )
+    .map_err(|e| fail_ev("buy 10 B-grade crystals for Wyvern death test failed", e))?;
+    talk_to_npc_at(&mut c2, GLUDIO_WYVERN_ID, GLUDIO_WYVERN_SPOT, timeout).map_err(fail_msg)?;
+    let seq_w2 = c2.next_seq();
+    let _ = send_bypass_html(&mut c2, "castle-chamberlain wyvern_mount", timeout).map_err(fail_msg)?;
+    c2.wait_packet(seq_w2, timeout, |p| {
+        decode_ride_packet(&p.body) == Some((char_id, 1, 2, 1_000_000 + WYVERN_NPC_ID))
+    })
+    .map_err(|e| fail_ev("second Wyvern mount missing before death test", e))?;
+    let (mut killer, _) = login_or_create_char(harness.game_port(), "siege_kill_1", "SiegeKill1", 0, timeout)
+        .map_err(fail_msg)?;
+    admin_set_level(&mut killer, 76, timeout).map_err(fail_msg)?;
+    admin_change_class(&mut killer, 1, timeout).map_err(fail_msg)?;
+    admin_change_class(&mut killer, 2, timeout).map_err(fail_msg)?;
+    admin_change_class(&mut killer, 88, timeout).map_err(fail_msg)?;
+    if let Ok(items) = admin_shop_buy(&mut killer, "weapon-s", 6364, 1, timeout)
+        && let Some(wpn) = items.iter().find(|i| i.item_id == 6364)
+    {
+        killer.use_item(wpn.object_id).map_err(fail_msg)?;
+        killer.pump(Duration::from_millis(120));
+    }
+    admin_give_item_cmd(&mut killer, "SiegeKill1", 1467, 200, timeout).map_err(fail_msg)?;
+    killer.auto_soulshot(1467, true).map_err(fail_msg)?;
+    let _ = admin_full_buff(&mut killer, timeout);
+    let seq_pre_die = c2.next_seq();
+    kill_player_live(&mut killer, &mut c2, char_id, OPEN_FIELD_COMBAT_SPOT, true, timeout)
+        .map_err(|e| fail_ev("live Wyvern death failed", e))?;
+    if !c2.packets_from(seq_pre_die).any(|p| decode_ride_packet(&p.body) == Some(expected_off)) {
+        killer.logout_graceful(Duration::from_secs(2));
+        viewer.logout_graceful(Duration::from_secs(2));
+        c2.logout_graceful(Duration::from_secs(2));
+        harness.shutdown();
+        return Err(fail_msg("death while riding Wyvern did not emit Ride(0x86) dismount"));
+    }
+    let seq_rev = c2.next_seq();
+    c2.restart_point(0).map_err(fail_msg)?;
+    let ui_rev_pkt = c2
+        .wait_packet(seq_rev, timeout, |p| p.opcode == Some(0x04))
+        .map_err(|e| fail_ev("post-death restart UserInfo(0x04) missing", e))?;
+    let ui_rev = decode_user_info(&ui_rev_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
+    if ui_rev.mount_type != 0 || ui_rev.mount_npc_id != 1_000_000 {
+        killer.logout_graceful(Duration::from_secs(2));
+        viewer.logout_graceful(Duration::from_secs(2));
+        c2.logout_graceful(Duration::from_secs(2));
+        harness.shutdown();
+        return Err(fail_ev(
+            "post-death UserInfo(0x04) kept stale Wyvern mount",
+            format!("mount_type={} mount_npc_id={}", ui_rev.mount_type, ui_rev.mount_npc_id),
+        ));
+    }
+    // Positive unlock control: bugle drops cleanly at respawn coordinates after Wyvern death.
+    c2.drop_item(bugle_oid, 1, ui_rev.x, ui_rev.y, ui_rev.z)
+        .map_err(fail_msg)?;
+    c2.pump(Duration::from_millis(250));
+    if find_inv_item_oid(&mut c2, STRIDER_BUGLE_ID, timeout).map_err(fail_msg)?.is_some() {
+        killer.logout_graceful(Duration::from_secs(2));
+        viewer.logout_graceful(Duration::from_secs(2));
+        c2.logout_graceful(Duration::from_secs(2));
+        harness.shutdown();
+        return Err(fail_msg("Strider Bugle remained locked after Wyvern death"));
+    }
+
+    killer.logout_graceful(Duration::from_secs(2));
     viewer.logout_graceful(Duration::from_secs(2));
     c2.logout_graceful(Duration::from_secs(3));
     let exit = harness.stop_strict("d7.castle_siege_full_loop").map_err(fail_msg)?;
@@ -8693,7 +8904,7 @@ fn check_d7_castle_siege_full_loop(config: &OracleConfig) -> Result<String, (Str
         return Err(fail_msg("d7.castle_siege_full_loop server did not exit cleanly"));
     }
     Ok(format!(
-        "Gludio siege full loop verified: clan={clan_id} reg->start->gate(1266HP)->Seal246->persist->Chamberlain->Wyvern(12621)"
+        "Gludio siege full loop verified: clan={clan_id} reg->start->gate(1266HP)->Seal246->persist->Chamberlain->Strider(Lv54 reject->Lv55)->Wyvern(12621,lock,UI/CI,death)"
     ))
 }
 
@@ -10666,7 +10877,6 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         "c4_endgame_systems::manor_5pct_seller_fee_and_setting_packets",
         "c4_endgame_systems::manor_lockout_price_bounds_prob_reward_type2",
         "c4_endgame_systems::crest_size_alliance_war_stop_multibid_ch_funcs",
-        "c4_endgame_systems::siege_limits_ally_attacker_14d_cycle_chamberlain",
     ];
     if config.matches_check("c4_endgame_systems::seven_signs_full_live_cycle") {
         let _slot = config.acquire_server_slot();
@@ -10700,6 +10910,14 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 "c4_endgame_systems::castle_siege_full_loop",
                 GROUP,
                 check_d7_castle_siege_full_loop(config),
+            );
+        }
+        if config.matches_check("c4_endgame_systems::siege_limits_ally_attacker_14d_cycle_chamberlain") {
+            record_check(
+                &mut ctx,
+                "c4_endgame_systems::siege_limits_ally_attacker_14d_cycle_chamberlain",
+                GROUP,
+                check_d7_siege_limits_ally_attacker_14d_cycle_chamberlain(config),
             );
         }
         if config.matches_check("c4_endgame_systems::manor_full_loop") {
@@ -10795,7 +11013,6 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         "c4_endgame_systems::clan_penalties_5d_7d_10d",
         "c4_endgame_systems::castle_sales_tax_sysget_and_aden_tribute",
         "c4_endgame_systems::chamberlain_prices_and_siege_hq_hp",
-        "c4_endgame_systems::siege_limits_ally_attacker_14d_cycle_chamberlain",
         "c4_endgame_systems::manor_5pct_seller_fee_and_setting_packets",
         "c4_endgame_systems::manor_lockout_price_bounds_prob_reward_type2",
     ]
@@ -10931,9 +11148,6 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     }
     if config.matches_check("c4_endgame_systems::chamberlain_prices_and_siege_hq_hp") {
         record_check(&mut ctx, "c4_endgame_systems::chamberlain_prices_and_siege_hq_hp", GROUP, check_new_3_6_chamberlain_and_siege_hq(&mut c1, &config.data_dir, &db_path, timeout));
-    }
-    if config.matches_check("c4_endgame_systems::siege_limits_ally_attacker_14d_cycle_chamberlain") {
-        record_check(&mut ctx, "c4_endgame_systems::siege_limits_ally_attacker_14d_cycle_chamberlain", GROUP, check_new_3_11_siege_14d_cycle(&mut c1, &db_path, timeout));
     }
     if config.matches_check("c4_endgame_systems::manor_5pct_seller_fee_and_setting_packets") {
         record_check(&mut ctx, "c4_endgame_systems::manor_5pct_seller_fee_and_setting_packets", GROUP, check_new_3_7_manor_5pct_seller_fee(&mut c1, timeout));
@@ -12332,6 +12546,318 @@ fn check_d7_alliance_full_lifecycle(
     res
 }
 
+fn check_d7_siege_limits_ally_attacker_14d_cycle_chamberlain(
+    config: &OracleConfig,
+) -> Result<String, (String, Option<String>)> {
+    let mut gaps = Vec::new();
+    // 1. Canonical 7-castle C4 catalog (Rune is C5) + 14d default cycle + 256/255/ally guard boundaries.
+    let catalog_count = 1 + CASTLE_DEFS.len();
+    if catalog_count != 7 {
+        gaps.push(format!("castle_catalog_count={catalog_count}_expected_7"));
+    }
+    let def_cfg = settings(&SiegeSettingsInput {
+        enabled: true,
+        first_start_ms: None,
+        schedule_offset_hours: 0.0,
+        interval_days: None,
+        registration_lead_minutes: None,
+        bot_assembly_lead_minutes: None,
+        duration_minutes: None,
+    });
+    let expected_ms = 14.0 * DAY_MS as f64;
+    if (def_cfg.interval - expected_ms).abs() > 1.0 {
+        gaps.push(format!(
+            "default_siege_interval_days={:.1}_expected_14.0",
+            def_cfg.interval / DAY_MS as f64
+        ));
+    }
+    if check_siege_registration_limits("attack", 255, 0, false).is_err()
+        || check_siege_registration_limits("attack", 255, 0, true) != Err("allied_with_owner")
+        || check_siege_registration_limits("attack", 256, 0, false) != Err("attacker_limit_reached")
+        || check_siege_registration_limits("attack", 0, 0, true) != Err("allied_with_owner")
+        || check_siege_registration_limits("defend", 0, 254, true).is_err()
+        || check_siege_registration_limits("defend", 0, 255, false) != Err("defender_limit_reached")
+        || check_siege_registration_limits("approve", 0, 254, false).is_err()
+        || check_siege_registration_limits("approve", 0, 255, false) != Err("defender_limit_reached")
+    {
+        gaps.push("siege_registration_limits_or_ally_guard_mismatch".to_string());
+    }
+
+    let _slot = config.acquire_server_slot();
+    let now_ms = now_epoch_ms();
+    // Peace phase: Gludio starts 2 hours out with default 14d interval (no intervalDays override).
+    let peace_ini = make_siege_ini(0, now_ms + 7_200_000, 5_000_000, 1.0, 2_500);
+    let opts = HarnessOptions {
+        data_dir: Some(config.data_dir.clone()),
+        ini_content: Some(peace_ini),
+        temp_prefix: "l2-oracle-d7-siege-lim-",
+        ..HarnessOptions::default()
+    };
+    let env = oracle_env();
+    let mut harness = ServerHarness::spawn_custom(
+        &config.repo_root,
+        &config.binary_path,
+        opts,
+        Duration::from_secs(45),
+        &env,
+    )
+    .map_err(fail_msg)?;
+    let db_path = harness.db_path().to_path_buf();
+    let timeout = config.timeout.max(Duration::from_secs(8));
+
+    let res = (|| -> Result<String, (String, Option<String>)> {
+        let count0 = count_table_rows_ro(&db_path, "castle_sieges").map_err(fail_msg)?;
+        let treasuries0 = read_castle_treasuries_ro(&db_path).map_err(fail_msg)?;
+        if !(0..=7).contains(&count0) || treasuries0.iter().any(|&(cid, _)| !(1..=7).contains(&cid)) {
+            gaps.push(format!("castle_sieges_invalid(count={count0})"));
+        }
+
+        let (mut owner, _) = login_or_create_char(harness.game_port(), "slim_own_1", "SlimOwn1", 0, timeout)
+            .map_err(fail_msg)?;
+        let (mut ally, _) = login_or_create_char(harness.game_port(), "slim_ally_2", "SlimAlly2", 0, timeout)
+            .map_err(fail_msg)?;
+        let (mut third, _) = login_or_create_char(harness.game_port(), "slim_thrd_3", "SlimThrd3", 0, timeout)
+            .map_err(fail_msg)?;
+
+        // 2. Live check all 7 C4 castle Heralds respond with scheduled siege dates (14d cycle).
+        #[allow(clippy::cast_possible_truncation)]
+        let mut heralds: Vec<(u32, &str, i32, (i32, i32, i32))> = vec![(
+            GLUDIO_DEF.id,
+            GLUDIO_DEF.name,
+            i32::try_from(GLUDIO_DEF.herald.npc_id).unwrap_or(0),
+            (
+                GLUDIO_DEF.herald.position.loc_x.round() as i32,
+                GLUDIO_DEF.herald.position.loc_y.round() as i32,
+                GLUDIO_DEF.herald.position.loc_z.round() as i32,
+            ),
+        )];
+        #[allow(clippy::cast_possible_truncation)]
+        for def in CASTLE_DEFS {
+            heralds.push((
+                def.id,
+                def.name,
+                i32::try_from(def.herald.npc_id).unwrap_or(0),
+                (
+                    def.herald.position.loc_x.round() as i32,
+                    def.herald.position.loc_y.round() as i32,
+                    def.herald.position.loc_z.round() as i32,
+                ),
+            ));
+        }
+        for (cid, cname, h_id, h_spot) in &heralds {
+            let (_, h_html) = talk_to_npc_at(&mut owner, *h_id, *h_spot, timeout)
+                .map_err(|e| fail_ev(format!("talk to {cname} Herald ({h_id}) failed"), e))?;
+            if !h_html.contains(&format!("{cname} Castle Siege")) || !h_html.contains("Next siege:") {
+                gaps.push(format!("herald_{cid}_{cname}_missing_schedule"));
+            }
+        }
+
+        // Negative control: clanless attack rejected by Gludio Herald; non-owner door rejected by Chamberlain.
+        talk_to_npc_at(&mut third, GLUDIO_HERALD_ID, GLUDIO_HERALD_SPOT, timeout).map_err(fail_msg)?;
+        let clanless_atk = send_bypass_html(&mut third, "castle-siege attack", timeout).map_err(fail_msg)?;
+        if !clanless_atk.contains("You must be a clan leader to register for this siege.") {
+            gaps.push(format!("clanless_herald_rejection_mismatch({clanless_atk})"));
+        }
+        talk_to_npc_at(&mut third, GLUDIO_CHAMBERLAIN_ID, GLUDIO_CHAMBERLAIN_SPOT, timeout).map_err(fail_msg)?;
+        let seq_ndoor = third.next_seq();
+        third.bypass("castle-chamberlain door open all").map_err(fail_msg)?;
+        let ndoor_pkt = third
+            .wait_packet(seq_ndoor, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| fail_ev("chamberlain non-owner door open 0x0f missing", e))?;
+        let ndoor_html = decode_npc_html_message(&ndoor_pkt.body)
+            .map_err(|e| fail_msg(e.to_string()))?
+            .html;
+        if !ndoor_html.contains("Only the castle owner clan") {
+            gaps.push(format!("chamberlain_non_owner_door_unexpected({ndoor_html})"));
+        }
+        third
+            .wait_packet(ndoor_pkt.seq + 1, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("chamberlain non-owner door open 0x25 missing", e))?;
+
+        // 3. Create Lv5 owner clan + alliance, Lv4 allied clan (joined via 0x82->0xa8->0x83), Lv4 third clan.
+        let (owner_clan_id, _owner_id) =
+            earn_clan_sp_and_raise(&mut owner, &db_path, "SlimOwn1", "SlimOwnC", 5, timeout)?;
+        let (ally_clan_id, ally_id) =
+            earn_clan_sp_and_raise(&mut ally, &db_path, "SlimAlly2", "SlimAllyC", 4, timeout)?;
+        let (third_clan_id, _third_id) =
+            earn_clan_sp_and_raise(&mut third, &db_path, "SlimThrd3", "SlimThrdC", 4, timeout)?;
+
+        open_admin_panel(&mut owner, timeout).map_err(fail_msg)?;
+        let seq_own = owner.next_seq();
+        owner.bypass("admin-castle-owner 1").map_err(fail_msg)?;
+        owner.wait_packet(seq_own, timeout, |p| p.opcode == Some(0x0f)).map_err(fail_msg)?;
+        if read_castle_owner_ro(&db_path, 1).map_err(fail_msg)? != owner_clan_id {
+            return Err(fail_msg("admin-castle-owner 1 did not persist Gludio owner"));
+        }
+        let _ = send_bypass_html(&mut owner, "clan ally-create SlimAllyA", timeout).map_err(fail_msg)?;
+        let seq_aask = ally.next_seq();
+        request_join_ally(&mut owner, ally_id).map_err(fail_msg)?;
+        ally.wait_packet(seq_aask, timeout, |p| p.opcode == Some(0xa8))
+            .map_err(|e| fail_ev("AskJoinAlly(0xa8) missing for ally clan", e))?;
+        request_answer_join_ally(&mut ally, 1).map_err(fail_msg)?;
+        ally.pump(Duration::from_millis(250));
+        let owner_ally = read_clan_ro(&db_path, "SlimOwnC").map_err(fail_msg)?.map_or(0, |r| r.ally_id);
+        let ally_ally = read_clan_ro(&db_path, "SlimAllyC").map_err(fail_msg)?.map_or(-1, |r| r.ally_id);
+        if owner_ally <= 0 || owner_ally != ally_ally {
+            return Err(fail_ev("alliance join failed before ally-attacker test", format!("{owner_ally} vs {ally_ally}")));
+        }
+
+        // 4. Live ally-attacker guard & owner automatic-defender message.
+        talk_to_npc_at(&mut owner, GLUDIO_HERALD_ID, GLUDIO_HERALD_SPOT, timeout).map_err(fail_msg)?;
+        let own_atk_html = send_bypass_html(&mut owner, "castle-siege attack", timeout).map_err(fail_msg)?;
+        if !own_atk_html.contains("automatically a defender") {
+            gaps.push(format!("owner_attack_notice_mismatch({own_atk_html})"));
+        }
+        talk_to_npc_at(&mut ally, GLUDIO_HERALD_ID, GLUDIO_HERALD_SPOT, timeout).map_err(fail_msg)?;
+        let ally_atk_html = send_bypass_html(&mut ally, "castle-siege attack", timeout).map_err(fail_msg)?;
+        if !ally_atk_html.contains("allied with the castle owner")
+            || read_castle_reg_side_ro(&db_path, 1, ally_clan_id).map_err(fail_msg)?.is_some()
+        {
+            gaps.push(format!("ally_attacker_guard_failed({ally_atk_html})"));
+        }
+
+        // 5. Defender pending + owner approve/reject (plus non-owner approve/reject refusal).
+        let ally_def_html = send_bypass_html(&mut ally, "castle-siege defend", timeout).map_err(fail_msg)?;
+        if !ally_def_html.contains("awaiting owner approval")
+            || read_castle_reg_side_ro(&db_path, 1, ally_clan_id).map_err(fail_msg)?.as_deref() != Some("defender_pending")
+        {
+            gaps.push(format!("ally_defender_pending_failed({ally_def_html})"));
+        }
+        talk_to_npc_at(&mut third, GLUDIO_HERALD_ID, GLUDIO_HERALD_SPOT, timeout).map_err(fail_msg)?;
+        let _ = send_bypass_html(&mut third, "castle-siege defend", timeout).map_err(fail_msg)?;
+        if read_castle_reg_side_ro(&db_path, 1, third_clan_id).map_err(fail_msg)?.as_deref() != Some("defender_pending") {
+            gaps.push("third_defender_pending_not_persisted".to_string());
+        }
+        let non_own_app = send_bypass_html(&mut third, &format!("castle-siege approve {ally_clan_id}"), timeout).map_err(fail_msg)?;
+        let non_own_rej = send_bypass_html(&mut third, &format!("castle-siege reject {ally_clan_id}"), timeout).map_err(fail_msg)?;
+        if !non_own_app.contains("Only the castle owner")
+            || !non_own_rej.contains("Only the castle owner")
+            || read_castle_reg_side_ro(&db_path, 1, ally_clan_id).map_err(fail_msg)?.as_deref() != Some("defender_pending")
+        {
+            gaps.push(format!("non_owner_approve_or_reject_not_blocked({non_own_app} | {non_own_rej})"));
+        }
+        let own_st_html = send_bypass_html(&mut owner, "castle-siege status", timeout).map_err(fail_msg)?;
+        if !own_st_html.contains(&format!("castle-siege approve {ally_clan_id}"))
+            || !own_st_html.contains(&format!("castle-siege reject {third_clan_id}"))
+        {
+            gaps.push(format!("owner_herald_missing_approve_reject_links({own_st_html})"));
+        }
+        let rej_html = send_bypass_html(&mut owner, &format!("castle-siege reject {third_clan_id}"), timeout).map_err(fail_msg)?;
+        if !rej_html.contains("Rejected defender clan")
+            || read_castle_reg_side_ro(&db_path, 1, third_clan_id).map_err(fail_msg)?.is_some()
+        {
+            gaps.push(format!("owner_reject_defender_failed({rej_html})"));
+        }
+        let app_html = send_bypass_html(&mut owner, &format!("castle-siege approve {ally_clan_id}"), timeout).map_err(fail_msg)?;
+        if !app_html.contains("Approved defender clan")
+            || read_castle_reg_side_ro(&db_path, 1, ally_clan_id).map_err(fail_msg)?.as_deref() != Some("defender")
+        {
+            gaps.push(format!("owner_approve_defender_failed({app_html})"));
+        }
+        // Positive control: rejected third clan can now register as attacker.
+        let _ = send_bypass_html(&mut third, "castle-siege attack", timeout).map_err(fail_msg)?;
+        if read_castle_reg_side_ro(&db_path, 1, third_clan_id).map_err(fail_msg)?.as_deref() != Some("attacker") {
+            gaps.push("rejected_third_clan_could_not_register_attacker".to_string());
+        }
+
+        // 6. Peace Chamberlain positive control: tax 10% and door open succeed before siege.
+        talk_to_npc_at(&mut owner, GLUDIO_CHAMBERLAIN_ID, GLUDIO_CHAMBERLAIN_SPOT, timeout).map_err(fail_msg)?;
+        let tax_ok_html = send_bypass_html(&mut owner, "castle-chamberlain tax 10", timeout).map_err(fail_msg)?;
+        if !tax_ok_html.contains("tax rate updated to 10%")
+            || read_castle_tax_ro(&db_path, 1).map_err(fail_msg)? != 10
+        {
+            gaps.push(format!("peace_chamberlain_tax_failed({tax_ok_html})"));
+        }
+        let door_ok_html = send_bypass_html(&mut owner, "castle-chamberlain door open all", timeout).map_err(fail_msg)?;
+        if !door_ok_html.contains("Updated ") {
+            gaps.push(format!("peace_chamberlain_door_failed({door_ok_html})"));
+        }
+
+        third.logout_graceful(Duration::from_secs(2));
+        ally.logout_graceful(Duration::from_secs(2));
+        owner.logout_graceful(Duration::from_secs(2));
+
+        // 7. Rewrite INI so Gludio siege activates shortly on the SAME DB (zero SQL writes) and verify active-siege lockouts.
+        let active_ini = make_siege_ini(0, now_epoch_ms() + 10_000, 5_000_000, 1.0, 2_500);
+        harness.rewrite_ini_and_restart(&active_ini, Duration::from_secs(45)).map_err(fail_msg)?;
+        let (mut owner2, _) = login_or_create_char(harness.game_port(), "slim_own_1", "SlimOwn1", 0, timeout)
+            .map_err(fail_msg)?;
+        let seq_tp = admin_teleport_and_appear(
+            &mut owner2,
+            GLUDIO_OUTER_DOOR_SPOT.0,
+            GLUDIO_OUTER_DOOR_SPOT.1,
+            GLUDIO_OUTER_DOOR_SPOT.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        let mut siege_active = false;
+        let deadline = Instant::now() + Duration::from_secs(40);
+        while Instant::now() < deadline {
+            let _ = owner2.poll_packet(Duration::from_millis(250));
+            if owner2.packets_from(seq_tp).any(|p| {
+                p.opcode == Some(0x4d)
+                    && decode_door_status_update(&p.body)
+                        .is_ok_and(|ds| ds.door_id == GLUDIO_OUTER_DOOR_ID && ds.attackable)
+            }) {
+                siege_active = true;
+                break;
+            }
+        }
+        if !siege_active {
+            owner2.logout_graceful(Duration::from_secs(2));
+            return Err(fail_msg("Gludio siege did not activate for Chamberlain lockout checks"));
+        }
+        talk_to_npc_at(&mut owner2, GLUDIO_CHAMBERLAIN_ID, GLUDIO_CHAMBERLAIN_SPOT, timeout).map_err(fail_msg)?;
+        for cmd in [
+            "castle-chamberlain tax 5",
+            "castle-chamberlain func_buy 3 1",
+            "castle-chamberlain door open all",
+            "castle-chamberlain teleport 13019",
+            "castle-chamberlain support 1204",
+        ] {
+            let seq = owner2.next_seq();
+            owner2.bypass(cmd).map_err(fail_msg)?;
+            let hp = owner2
+                .wait_packet(seq, timeout, |p| p.opcode == Some(0x0f))
+                .map_err(|e| fail_ev(format!("active-siege lockout 0x0f missing for {cmd}"), e))?;
+            let html = decode_npc_html_message(&hp.body).map_err(|e| fail_msg(e.to_string()))?.html;
+            let got_fail = owner2
+                .wait_packet(hp.seq + 1, timeout, |p| p.opcode == Some(0x25))
+                .is_ok();
+            if !html.contains("unavailable during an active siege") || !got_fail {
+                gaps.push(format!("active_siege_lockout_failed({cmd}, got_0x25={got_fail}, html={html})"));
+            }
+        }
+        if read_castle_tax_ro(&db_path, 1).map_err(fail_msg)? != 10 {
+            gaps.push("active_siege_tax_mutated_in_db".to_string());
+        }
+        if read_castle_functions_count_ro(&db_path, 1).map_err(fail_msg)? != 0 {
+            gaps.push("active_siege_func_buy_mutated_in_db".to_string());
+        }
+        // Wyvern Manager MUST remain usable (not siege-locked) during an active siege.
+        talk_to_npc_at(&mut owner2, GLUDIO_WYVERN_ID, GLUDIO_WYVERN_SPOT, timeout).map_err(fail_msg)?;
+        let wy_html = send_bypass_html(&mut owner2, "castle-chamberlain wyvern_mount", timeout).map_err(fail_msg)?;
+        if wy_html.contains("active siege") || !wy_html.contains("Strider of level 55 or higher") {
+            gaps.push(format!("wyvern_manager_wrongly_siege_locked({wy_html})"));
+        }
+
+        owner2.logout_graceful(Duration::from_secs(2));
+        if !gaps.is_empty() {
+            return Err(fail_ev("d7.siege_limits_ally_attacker_14d_cycle_chamberlain failed", gaps.join("; ")));
+        }
+        Ok(format!(
+            "7-castle Heralds live, 14d cycle, 256/255 guards, live ally-attacker block, owner Herald approve/reject, and active-siege Chamberlain lockouts verified"
+        ))
+    })();
+    let exit = harness.stop_strict("d7.siege_limits_ally_attacker_14d_cycle_chamberlain");
+    match (res, exit) {
+        (Ok(msg), Ok(e)) if e.clean => Ok(msg),
+        (Ok(_), Ok(_)) => Err(fail_msg("siege_limits server did not exit cleanly")),
+        (Ok(_), Err(e)) => Err(fail_msg(e)),
+        (Err(e), _) => Err(e),
+    }
+}
+
 fn run_independent_d7_loops(config: &OracleConfig, ctx: &mut OracleCtx) {
     if config.matches_check("c4_endgame_systems::castle_siege_full_loop") {
         record_check(
@@ -12339,6 +12865,14 @@ fn run_independent_d7_loops(config: &OracleConfig, ctx: &mut OracleCtx) {
             "c4_endgame_systems::castle_siege_full_loop",
             GROUP,
             check_d7_castle_siege_full_loop(config),
+        );
+    }
+    if config.matches_check("c4_endgame_systems::siege_limits_ally_attacker_14d_cycle_chamberlain") {
+        record_check(
+            ctx,
+            "c4_endgame_systems::siege_limits_ally_attacker_14d_cycle_chamberlain",
+            GROUP,
+            check_d7_siege_limits_ally_attacker_14d_cycle_chamberlain(config),
         );
     }
     if config.matches_check("c4_endgame_systems::manor_full_loop") {
