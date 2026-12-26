@@ -630,6 +630,12 @@ impl HotWorldEngine {
         true
     }
 
+    #[inline]
+    pub fn aggro_eligible_at_ms(&self, entity_id: u32) -> Option<u64> {
+        let &slot = self.id_to_slot.get(&entity_id)?;
+        Some(self.blocks[slot / LANES].aggro_eligible_at_ms[slot % LANES])
+    }
+
     /// Single-pass AoSoA-16 vitals regeneration across all alive entities.
     /// When `respect_multi_rate` is `true`, each due entity integrates over its exact
     /// `dt_sec * period_for_tier(lod_tier)` interval so all tiers converge identically.

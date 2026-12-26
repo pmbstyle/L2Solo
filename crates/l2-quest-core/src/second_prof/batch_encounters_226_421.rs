@@ -681,6 +681,7 @@ fn q226_on_abort(ctx: &SecondProfContext) -> SecondProfOutcome {
     let mut out = SecondProfOutcome::none();
     out.abort();
     q226_clear_battle(&mut out, ctx.get("encounterPoints"));
+    out.clear_radars();
     out
 }
 

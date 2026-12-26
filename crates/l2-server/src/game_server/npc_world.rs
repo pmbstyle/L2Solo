@@ -22,7 +22,7 @@ pub(super) const INITIAL_NPC_OBJECT_ID: u32 = 1_000_000;
 pub(super) const DEFAULT_HOSTILE_AGGRO_RANGE: f32 = 500.0;
 /// C4 spawn aggro grace: a newly spawned attackable cannot auto-aggro for its
 /// first ten seconds in the world (`NpcAggro.armSpawnGrace`).
-pub(super) const SPAWN_AGGRO_DELAY_MS: u64 = 10_000;
+pub(super) use l2_hot_world_core::aggro_rules::SPAWN_AGGRO_DELAY_MS;
 pub(super) use l2_hot_world_core::npc_ai::NPC_COMBAT_START_DELAY_MS;
 
 /// Immutable spawn blueprint shared via `Arc` across respawns (zero per-entity cloning).
@@ -638,6 +638,46 @@ impl NpcWorld {
         sel.and_then(|s| s.parse::<u32>().ok())
     }
 
+    /// Returns the current hate stored for `actor_id` on `npc_id` (0.0 if absent).
+    pub(super) fn get_npc_hate(&self, npc_id: u32, actor_id: u32) -> f64 {
+        let key = actor_id.to_string();
+        self.npc_hate
+            .get(&npc_id)
+            .and_then(|entries| entries.iter().find(|(id, _)| id == &key))
+            .map(|(_, h)| *h)
+            .unwrap_or(0.0)
+    }
+
+    /// Reduces `actor_id`'s hate on `npc_id` using `HateTableAction::Reduce`, pruning
+    /// zeroed entries, and returns the next most-hated target (if any).
+    pub(super) fn reduce_npc_hate(
+        &mut self,
+        npc_id: u32,
+        actor_id: u32,
+        amount: f64,
+    ) -> Option<u32> {
+        let key = actor_id.to_string();
+        let cur = self.npc_hate.get_mut(&npc_id)?;
+        let (mut next, _, _) = l2_cold_world_core::fight_loop::apply_hate_table_action(
+            cur,
+            l2_cold_world_core::fight_loop::HateTableAction::Reduce {
+                target: Some(&key),
+                amount,
+            },
+        );
+        next.retain(|(_, h)| *h > 0.0);
+        if next.is_empty() {
+            self.npc_hate.remove(&npc_id);
+            None
+        } else {
+            let refs: Vec<(&str, f64)> = next.iter().map(|(id, h)| (id.as_str(), *h)).collect();
+            let (sel, _) = l2_cold_world_core::fight_loop::select_most_hated(&refs);
+            let sel_id = sel.and_then(|s| s.parse::<u32>().ok());
+            *cur = next;
+            sel_id
+        }
+    }
+
     /// Removes `target_id` from an NPC's hate table and returns the next most-hated target.
     pub(super) fn remove_npc_hate_target(&mut self, npc_id: u32, target_id: u32) -> Option<u32> {
         let key = target_id.to_string();
@@ -897,7 +937,7 @@ pub(super) fn spawn_instance_from_blueprint_with_geodata(
         } else {
             0.0
         },
-        aggro_eligible_at_ms: if tmpl.hostile {
+        aggro_eligible_at_ms: if tmpl.is_attackable() {
             npc_world
                 .aggro_spawn_at_ms
                 .saturating_add(SPAWN_AGGRO_DELAY_MS)
@@ -2148,6 +2188,43 @@ fn npc_territory_membership(
         Some(point_in_polygon(nx, ny, &bp.bounds)),
         Some(point_in_polygon(home_x, home_y, &bp.bounds)),
     )
+}
+
+/// Spawn territory gate for hostile auto-aggro: when an NPC spawned from a polygon
+/// territory (with its own home inside the polygon), only targets inside the polygon
+/// and `[min_z, max_z]` may trigger auto-aggro. Fixed-coord spawns or spawns whose
+/// home lies outside `bounds` are ungated.
+pub(super) fn target_in_npc_spawn_territory(
+    npc: &NpcInstance,
+    tx: f64,
+    ty: f64,
+    tz: f64,
+) -> bool {
+    if !tx.is_finite() || !ty.is_finite() || !tz.is_finite() {
+        return false;
+    }
+    let Some(bp) = npc.blueprint.as_ref() else {
+        return true;
+    };
+    if bp.bounds.len() < 3 {
+        return true;
+    }
+    if !point_in_polygon(f64::from(npc.home_x), f64::from(npc.home_y), &bp.bounds) {
+        return true;
+    }
+    let min_z = bp
+        .bounds
+        .iter()
+        .map(|b| b.min_z)
+        .min()
+        .unwrap_or(bp.bounds[0].min_z);
+    let max_z = bp
+        .bounds
+        .iter()
+        .map(|b| b.max_z)
+        .max()
+        .unwrap_or(bp.bounds[0].max_z);
+    point_in_polygon(tx, ty, &bp.bounds) && tz >= f64::from(min_z) && tz <= f64::from(max_z)
 }
 
 fn start_npc_walk(
@@ -3856,5 +3933,90 @@ mod tests {
             )),
             "positive control: accepted NPC walk must emit MoveToLocation (0x01)"
         );
+    }
+
+    #[test]
+    fn target_in_npc_spawn_territory_gates_polygon_and_z() {
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
+        let base = world_data
+            .npc_templates
+            .values()
+            .next()
+            .expect("at least one real NPC template");
+        let tmpl = Arc::new(NpcTemplate {
+            self_id: 466,
+            kind: "Monster".to_string(),
+            name: "Test Spider".to_string(),
+            title: String::new(),
+            level: 17,
+            hostile: true,
+            ..(**base).clone()
+        });
+        let poly = Arc::from([
+            NpcTerritoryBound { loc_x: 0, loc_y: 0, min_z: -500, max_z: -100 },
+            NpcTerritoryBound { loc_x: 1000, loc_y: 0, min_z: -500, max_z: -100 },
+            NpcTerritoryBound { loc_x: 1000, loc_y: 1000, min_z: -500, max_z: -100 },
+            NpcTerritoryBound { loc_x: 0, loc_y: 1000, min_z: -500, max_z: -100 },
+        ]);
+        let bp_poly = Arc::new(SpawnBlueprint {
+            template: Arc::clone(&tmpl),
+            fixed_coord: None,
+            bounds: poly,
+            respawn_sec: 15,
+            bias_sec: 0,
+            period: SpawnPeriod::Always,
+            aggro_radius: 500.0,
+            clan_name: Arc::from(""),
+            help_radius: 0.0,
+            has_spoils: false,
+        });
+        let mut npc = NpcInstance {
+            id: 1_000_001,
+            template: Arc::clone(&tmpl),
+            blueprint: Some(bp_poly),
+            head: 0,
+            dead: false,
+            state_run: false,
+            state_attack: false,
+            show_summon_animation: false,
+            combat: None,
+            spoil: None,
+            sown: None,
+            home_x: 500,
+            home_y: 500,
+            home_z: -300,
+        };
+        assert!(target_in_npc_spawn_territory(&npc, 500.0, 500.0, -300.0));
+        assert!(target_in_npc_spawn_territory(&npc, 100.0, 900.0, -500.0));
+        assert!(target_in_npc_spawn_territory(&npc, 900.0, 100.0, -100.0));
+        assert!(!target_in_npc_spawn_territory(&npc, -10.0, 500.0, -300.0));
+        assert!(!target_in_npc_spawn_territory(&npc, 500.0, 1010.0, -300.0));
+        assert!(!target_in_npc_spawn_territory(&npc, 500.0, 500.0, -501.0));
+        assert!(!target_in_npc_spawn_territory(&npc, 500.0, 500.0, -99.0));
+        assert!(!target_in_npc_spawn_territory(&npc, f64::NAN, 500.0, -300.0));
+        // Home outside bounds -> ungated (preserves fixed-coord spawns outside polygons).
+        npc.home_x = -200;
+        assert!(target_in_npc_spawn_territory(&npc, -10.0, 500.0, -300.0));
+        // No blueprint -> ungated.
+        npc.blueprint = None;
+        assert!(target_in_npc_spawn_territory(&npc, -500.0, -500.0, -900.0));
+    }
+
+    #[test]
+    fn reduce_npc_hate_subtracts_prunes_zero_and_retargets() {
+        let mut world = NpcWorld::new(1);
+        assert_eq!(world.record_npc_hate(1_000_001, 10, 200.0), Some(10));
+        assert_eq!(world.record_npc_hate(1_000_001, 20, 80.0), Some(10));
+        assert_eq!(world.get_npc_hate(1_000_001, 10), 200.0);
+        // Partial reduce keeps 10 on top (150 > 80).
+        assert_eq!(world.reduce_npc_hate(1_000_001, 10, 50.0), Some(10));
+        assert_eq!(world.get_npc_hate(1_000_001, 10), 150.0);
+        // Over-reduce prunes 10 and switches to 20.
+        assert_eq!(world.reduce_npc_hate(1_000_001, 10, 200.0), Some(20));
+        assert_eq!(world.get_npc_hate(1_000_001, 10), 0.0);
+        // Final reduce clears table completely.
+        assert_eq!(world.reduce_npc_hate(1_000_001, 20, 80.0), None);
+        assert!(!world.npc_hate.contains_key(&1_000_001));
     }
 }

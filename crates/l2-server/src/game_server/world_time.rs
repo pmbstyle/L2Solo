@@ -2,7 +2,7 @@
 //!
 //! The game clock runs a 4-hour real day with 10-second game minutes; night is
 //! the first 60 game minutes (local 00:00-01:00 of each 4-hour cycle). The
-//! local UTC offset is read from `/etc/localtime` (TZif) with UTC as fallback,
+//! local UTC offset is read from `TZ` (when set) before `/etc/localtime` (TZif), with UTC as fallback,
 //! so no unsafe libc calls or external time crates are needed.
 
 use std::sync::OnceLock;
@@ -48,18 +48,24 @@ fn local_utc_offset_seconds(epoch_secs: i64) -> i32 {
 }
 
 fn load_local_timezone() -> LocalTimezone {
-    let bytes = std::fs::read("/etc/localtime").ok().or_else(|| {
-        let tz = std::env::var("TZ").ok()?;
-        let raw = tz.trim().trim_start_matches(':');
-        if raw.is_empty() {
-            return None;
-        }
-        if raw.starts_with('/') {
-            std::fs::read(raw).ok()
-        } else {
-            std::fs::read(format!("/usr/share/zoneinfo/{raw}")).ok()
-        }
-    });
+    let tz_env = std::env::var("TZ").ok();
+    load_local_timezone_from(tz_env.as_deref())
+}
+
+fn load_local_timezone_from(tz_env: Option<&str>) -> LocalTimezone {
+    let bytes = tz_env
+        .and_then(|tz| {
+            let raw = tz.trim().trim_start_matches(':');
+            if raw.is_empty() {
+                return None;
+            }
+            if raw.starts_with('/') {
+                std::fs::read(raw).ok()
+            } else {
+                std::fs::read(format!("/usr/share/zoneinfo/{raw}")).ok()
+            }
+        })
+        .or_else(|| std::fs::read("/etc/localtime").ok());
     bytes
         .as_deref()
         .and_then(parse_tzif)
@@ -187,5 +193,84 @@ mod tests {
         // Real local offset parsing never panics and yields a plausible range.
         let parsed = local_utc_offset_seconds(local_midnight / 1000);
         assert!((-14 * 3600..=14 * 3600).contains(&parsed));
+    }
+
+    fn offset_at(tz: &LocalTimezone, epoch_secs: i64) -> i32 {
+        let index = tz.transitions.partition_point(|&at| at <= epoch_secs);
+        if index == 0 {
+            tz.default_offset
+        } else {
+            tz.offsets.get(index - 1).copied().unwrap_or(tz.default_offset)
+        }
+    }
+
+    fn synthetic_tzif_v2(offset_secs: i32) -> Vec<u8> {
+        fn push_header(out: &mut Vec<u8>) {
+            out.extend_from_slice(b"TZif");
+            out.push(b'2');
+            out.extend_from_slice(&[0u8; 15]);
+            for value in [0u32, 0, 0, 1, 1, 1] {
+                out.extend_from_slice(&value.to_be_bytes());
+            }
+        }
+        let mut out = Vec::new();
+        push_header(&mut out);
+        // v1 block: one 32-bit transition at 0 -> type 0.
+        out.extend_from_slice(&0i32.to_be_bytes());
+        out.push(0);
+        out.extend_from_slice(&offset_secs.to_be_bytes());
+        out.push(0);
+        out.push(0);
+        out.push(b'X');
+        push_header(&mut out);
+        // v2 block: one 64-bit transition at 0 -> type 0.
+        out.extend_from_slice(&0i64.to_be_bytes());
+        out.push(0);
+        out.extend_from_slice(&offset_secs.to_be_bytes());
+        out.push(0);
+        out.push(0);
+        out.push(b'X');
+        out
+    }
+
+    #[test]
+    fn tzif_parser_reads_v2_transitions_and_offsets() {
+        let tz = parse_tzif(&synthetic_tzif_v2(7200)).expect("parse synthetic TZif");
+        assert_eq!(tz.transitions, vec![0]);
+        assert_eq!(tz.offsets, vec![7200]);
+        assert_eq!(tz.default_offset, 7200);
+        assert!(parse_tzif(b"not tzif").is_none());
+        // System zoneinfo parses too when present.
+        if let Ok(bytes) = std::fs::read("/etc/localtime") {
+            if let Some(real) = parse_tzif(&bytes) {
+                assert!(real.transitions.is_empty() || !real.offsets.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn tz_env_overrides_localtime_and_empty_falls_back() {
+        let tmp_path = std::env::temp_dir().join(format!(
+            "l2solo-world-time-tzif-{}.tzif",
+            std::process::id()
+        ));
+        std::fs::write(&tmp_path, synthetic_tzif_v2(25_200)).expect("write synthetic TZif");
+        let path_str = tmp_path.to_str().expect("utf-8 temp path").to_string();
+        let colon_path = format!(":{path_str}");
+
+        let tz_override = load_local_timezone_from(Some(&path_str));
+        let tz_colon = load_local_timezone_from(Some(&colon_path));
+        let tz_utc = load_local_timezone_from(Some("UTC"));
+        let tz_empty = load_local_timezone_from(Some(""));
+        let tz_none = load_local_timezone_from(None);
+        let _ = std::fs::remove_file(&tmp_path);
+
+        assert_eq!(offset_at(&tz_override, 1_797_372_000), 25_200);
+        assert_eq!(offset_at(&tz_colon, 1_797_372_000), 25_200);
+        assert_eq!(offset_at(&tz_utc, 1_797_372_000), 0);
+        assert_eq!(
+            offset_at(&tz_empty, 1_797_372_000),
+            offset_at(&tz_none, 1_797_372_000)
+        );
     }
 }

@@ -1,7 +1,7 @@
 //! Unified Honest C4 (Protocol 656) Completeness Map for Layer 1 (0 bots).
 //!
-//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 211
-//! normal-path oracle checks across the 8 verifier modules (207 domain checks
+//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 213
+//! normal-path oracle checks across the 8 verifier modules (209 domain checks
 //! plus 4 harness infrastructure checks), explicitly enumerates every `Blind`
 //! subsystem and remaining JS/MJS tooling debt, and enforces strict check
 //! bijection against the oracle source files on disk.
@@ -247,7 +247,7 @@ pub struct CompletenessMapReport {
 }
 
 /// The 4 harness-infrastructure checks excluded from gameplay contract counts
-/// but explicitly accounted for in the 211/211 check bijection.
+/// but explicitly accounted for in the 213/213 check bijection.
 pub const HARNESS_INFRA_CHECK_IDS: &[&str] = &[
     "lobby_relog::clean_shutdown",
     "lobby_relog::admin_buff_persisted",
@@ -293,7 +293,7 @@ pub const FAIL_ONLY_HARNESS_GUARD_IDS: &[&str] = &[
     "town_npcs::world_sweep_char_setup",
 ];
 
-/// Canonical list of all 211 normal-path check IDs across all 8 oracle modules.
+/// Canonical list of all 213 normal-path check IDs across all 8 oracle modules.
 pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     // lobby_relog (17)
     "lobby_relog::login_server_auth",
@@ -457,7 +457,7 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_combat_skills::cp_combat_potions_regen",
     "c4_combat_skills::enchanting_beyond_plus_one",
     "c4_combat_skills::henna_tattoos",
-    // c4_party_pets_ai (26)
+    // c4_party_pets_ai (28)
     "c4_party_pets_ai::live_geodata_movement_los",
     "c4_party_pets_ai::party_individual_level_gap_penalty",
     "c4_party_pets_ai::party_remainder_random_distribution",
@@ -484,6 +484,8 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_party_pets_ai::swimming_drowning_breath",
     "c4_party_pets_ai::fall_damage_live",
     "c4_party_pets_ai::day_night_cycle",
+    "c4_party_pets_ai::strider_wyvern_riding",
+    "c4_party_pets_ai::servitor_combat_upkeep_transfer_pain",
     // c4_endgame_systems (29)
     "c4_endgame_systems::fishing_wire_packets_ex_13_to_16",
     "c4_endgame_systems::fishing_full_catch_loop",
@@ -699,19 +701,19 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
     C4Contract {
         id: "d1.spawn_catalogue_full_gap",
         domain: DomainId::Domain1,
-        title: "Static full spawn catalogue gap audit",
-        status: ContractStatus::SmokeOnly,
+        title: "Full spawn catalogue census + live multi-file & deterministic day+night period verification",
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["town_npcs::spawn_catalogue_full_gap"],
-        gap_reason: "Static spawn diff report only; no live spawn interaction verified.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d1.npc_catalogue_audit",
         domain: DomainId::Domain1,
-        title: "Static NPC catalogue audit",
+        title: "NPC catalogue audit + live overlay/Strong-Type HP & paired admin-spawn pos/neg guard",
         status: ContractStatus::SmokeOnly,
         linked_checks: &["town_npcs::npc_catalogue_audit"],
-        gap_reason: "Static template audit only; no live wire verification.",
+        gap_reason: "Live template precedence (12001/12002), Strong Type 2x HP (794), and paired admin-spawn 90001/9999999 guard verified; ai.json (npc_ai_types) is loaded but combat.rs:4385 passes CHOICE_AI_NONE instead of consulting it.",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -735,19 +737,19 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
     C4Contract {
         id: "d1.managed_spawns_gap",
         domain: DomainId::Domain1,
-        title: "Managed spawns absence check",
-        status: ContractStatus::SmokeOnly,
+        title: "Managed spawns (GB/GL/RB minions, static-covered ambient deduplication & seal suppression outside Validation; 8113 in d8)",
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["town_npcs::managed_spawns_gap"],
-        gap_reason: "Absence-only static gap check; does not verify managed spawn behavior live.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d1.content_cross_reference_gap",
         domain: DomainId::Domain1,
-        title: "Static content cross-reference gap report",
-        status: ContractStatus::SmokeOnly,
+        title: "Resolved recipeSourceRefs (58/58) in data/Items + live admin-give-item Double-Lock",
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["town_npcs::content_cross_reference_gap"],
-        gap_reason: "Static gap counter only; no live runtime loop executed.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1478,19 +1480,19 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
     C4Contract {
         id: "d4.doors_catalog_audit",
         domain: DomainId::Domain4,
-        title: "Static doors catalog audit",
-        status: ContractStatus::SmokeOnly,
+        title: "Doors catalog audit & live multi-door state/LOS transitions",
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["combat_ai_pets::doors_catalog_audit"],
-        gap_reason: "Static catalog audit only; omits live multi-door state/LOS transitions.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d4.mob_ai_combat_loop",
         domain: DomainId::Domain4,
-        title: "Basic mob AI combat loop smoke",
-        status: ContractStatus::SmokeOnly,
+        title: "Mob AI combat loop (aggro radius, social assist, casting & leash)",
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["combat_ai_pets::mob_ai_combat_loop"],
-        gap_reason: "Narrow single-mob melee engagement smoke; omits aggro radius, social assist, casting, and territory leash.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1551,9 +1553,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d4.mob_aggro_scaling_and_hate_skills",
         domain: DomainId::Domain4,
         title: "Mob aggro scaling & Hate/AggroReduce skills",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_party_pets_ai::mob_aggro_scaling_and_hate_skills"],
-        gap_reason: "aggro_hate_for_skill checks >0 only; omits level-gap scaling and AggroReduce skills.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1587,9 +1589,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d4.mob_aggro_delay_territory_and_chase_range",
         domain: DomainId::Domain4,
         title: "Mob aggro delay, spawn territory gate & 3D chase range",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_party_pets_ai::mob_aggro_delay_territory_and_chase_range"],
-        gap_reason: "Checks 2 constants only; omits spawn territory gate, 3D chase distance, and |dZ| <= 500 check.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1622,10 +1624,10 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
     C4Contract {
         id: "d4.geodata_los_and_doors_partial",
         domain: DomainId::Domain4,
-        title: "Geodata LOS & door blocking partial live check",
-        status: ContractStatus::StubBypassable,
+        title: "Geodata LOS, terrain movement & double-gate door blocking",
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["combat_ai_pets::geodata_los_and_doors"],
-        gap_reason: "Covers 1 door plus local geodata file parsing; lacks live server terrain movement and ranged/skill LOS blocking.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1663,9 +1665,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d5.strider_wyvern_riding",
         domain: DomainId::Domain5,
         title: "Strider & Wyvern riding (0x86)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for mount/dismount (0x86), mounted speed/flight, and attack/skill restrictions.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_party_pets_ai::strider_wyvern_riding"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1681,9 +1683,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d5.servitor_combat_upkeep_transfer_pain",
         domain: DomainId::Domain5,
         title: "Servitor live combat, skills, crystal upkeep, EXP tax & Transfer Pain (1262)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for servitor combat/skills, periodic crystal upkeep, EXP tax deduction, and Transfer Pain HP split.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_party_pets_ai::servitor_combat_upkeep_transfer_pain"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1891,46 +1893,46 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
     C4Contract {
         id: "d6.quest_npc_availability_gap",
         domain: DomainId::Domain6,
-        title: "Quest NPC availability gap audit",
-        status: ContractStatus::SmokeOnly,
+        title: "Quest NPC availability, live spawn/dialog & E2E quest playthrough",
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["town_npcs::quest_npc_availability_gap"],
-        gap_reason: "Static availability diff only; does not play any quest end-to-end.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d6.quest_data_integrity_audit",
         domain: DomainId::Domain6,
-        title: "Quest data integrity static audit",
-        status: ContractStatus::SmokeOnly,
+        title: "Quest data integrity & live authored reward E2E",
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["town_npcs::quest_data_integrity_audit"],
-        gap_reason: "Static JSON integrity check only; no quest execution verified.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d6.quest_radar_session_local_schema",
         domain: DomainId::Domain6,
-        title: "Quest radar session-local schema smoke",
-        status: ContractStatus::SmokeOnly,
+        title: "Quest radar session-local schema & live 0xeb lifecycle",
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["town_npcs::quest_radar_session_local_schema"],
-        gap_reason: "Schema check only; omits live quest progression and radar updates.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d6.quest_live_npc_probe",
         domain: DomainId::Domain6,
-        title: "Quest NPC dialog live probe",
-        status: ContractStatus::SmokeOnly,
+        title: "Quest NPC live E2E probe (Q325 Grim Collector & Q212 Trial of Duty)",
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["town_npcs::quest_live_npc_probe"],
-        gap_reason: "Opens quest NPC dialog only; never accepts, progresses, or turns in a quest.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d6.world_active_quest_npcs_live_sweep",
         domain: DomainId::Domain6,
-        title: "World active quest NPCs dialog sweep",
-        status: ContractStatus::SmokeOnly,
+        title: "World active quest NPCs sweep & live E2E (Q153 completion & Q1011 lifecycle)",
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["town_npcs::world_active_quest_npcs_live_sweep"],
-        gap_reason: "Dialog-open sweep only; zero quests completed end-to-end.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2661,13 +2663,13 @@ fn extract_module_check_literals(src: &str) -> BTreeSet<String> {
     ids
 }
 
-/// Validates structural invariants, exact 211/211 check bijection, and (when
+/// Validates structural invariants, exact 213/213 check bijection, and (when
 /// `repo_root` contains `crates/l2-base-c4-verifier/src/oracles/`) exact
 /// correspondence with all oracle source literals on disk.
 pub fn validate_c4_map(repo_root: Option<&Path>) -> Result<(), String> {
-    if ALL_ORACLE_CHECK_IDS.len() != 211 {
+    if ALL_ORACLE_CHECK_IDS.len() != 213 {
         return Err(format!(
-            "ALL_ORACLE_CHECK_IDS must have 211 entries, found {}",
+            "ALL_ORACLE_CHECK_IDS must have 213 entries, found {}",
             ALL_ORACLE_CHECK_IDS.len()
         ));
     }

@@ -14,6 +14,10 @@ use std::collections::BTreeMap;
 use crate::declarative::{NameLookup, QuestOutcome, QuestStatus, QuestStepSpec};
 use crate::json::encode_u32_array;
 
+/// Canonical active quest-giver NPC IDs bound to High-Grade Recipe Field Contracts (`Q1007`–`Q1013`).
+/// Single source of truth shared between `l2-server` registration checks and live verifier sweeps.
+pub const ACTIVE_CONTRACT_NPC_IDS: &[i32] = &[7862, 7844, 7515, 8274, 8263, 90002];
+
 #[derive(Clone, Debug)]
 pub struct ContractHunt {
     pub name: String,

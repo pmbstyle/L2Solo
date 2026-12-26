@@ -590,7 +590,7 @@ fn emit_caster_attack_failed(state: &mut WorldState, caster_id: u32, outbound: &
 /// returns `true` when it lands. Self/party buffs and non-offensive effects do
 /// not roll. On a resisted roll the caster receives ConsoleText 158.
 #[allow(clippy::too_many_arguments)]
-fn roll_effect_land(
+pub(super) fn roll_effect_land(
     world_data: &LoadedWorldData,
     state: &mut WorldState,
     caster_id: u32,
@@ -1731,6 +1731,86 @@ pub(super) fn apply_semantic_effect_to_target(
     ) {
         return false;
     }
+    apply_landed_semantic_effect_to_target(
+        world_data,
+        store,
+        state,
+        caster_id,
+        target_id,
+        skill_id,
+        skill_level,
+        name,
+        fallback_buff_ms,
+        semantic,
+        now_ms,
+        show_monster_level,
+        outbound,
+    )
+}
+
+/// Applies a skill effect whose land roll has already succeeded (avoids double-rolling
+/// for aggro skills that also carry a debuff such as Bluff 358 or Curse of Shade 4705/4706).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn apply_landed_skill_effect_to_target(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    caster_id: u32,
+    target_id: u32,
+    skill_id: u32,
+    skill_level: i32,
+    now_ms: u64,
+    show_monster_level: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Some(def) = world_data.skill_def(skill_id) else {
+        return false;
+    };
+    let Some(level_def) = def.resolve_level_def(skill_level) else {
+        return false;
+    };
+    let semantic = resolve_rule(
+        skill_id as i32,
+        level_def.level,
+        &def.name,
+        level_def.power,
+        f64::from(def.buff),
+        def.spell,
+        f64::from(def.distance),
+    );
+    apply_landed_semantic_effect_to_target(
+        world_data,
+        store,
+        state,
+        caster_id,
+        target_id,
+        skill_id,
+        level_def.level,
+        &def.name,
+        f64::from(def.buff),
+        &semantic,
+        now_ms,
+        show_monster_level,
+        outbound,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_landed_semantic_effect_to_target(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    caster_id: u32,
+    target_id: u32,
+    skill_id: u32,
+    skill_level: i32,
+    name: &str,
+    fallback_buff_ms: f64,
+    semantic: &SkillSemantic,
+    now_ms: u64,
+    show_monster_level: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
     let mut duration_ms = u64::try_from(f64_to_i32(semantic.duration_ms.unwrap_or(fallback_buff_ms)).max(0)).unwrap_or(0);
     if duration_ms == 0 {
         if let Some(tick) = semantic.hot.as_ref().or(semantic.mana_hot.as_ref()) {
