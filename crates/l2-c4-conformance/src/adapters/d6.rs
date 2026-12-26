@@ -4434,25 +4434,8 @@ fn clan_hall_functions(vector: &Value) -> Outcome {
         );
     }
     if vid == "door-and-leave" {
-        let (Some(owner_can), Some(non_owner_can)) = (
-            b(inputs, "ownerCanManage"),
-            b(inputs, "nonOwnerCanManage"),
-        ) else {
-            return Outcome::Unsupported("clan_hall.functions: missing door flags".into());
-        };
-        let giran = l2_world_data::restart::respawn_coords(82_698, 148_638, Some(-3_473));
-        let is_town_dest = l2_world_data::restart::TOWNS.iter().any(|t| {
-            giran.loc_x == t.loc_x + l2_world_data::restart::GATEKEEPER_RESPAWN_OFFSET_X
-                && giran.loc_y == t.loc_y + l2_world_data::restart::GATEKEEPER_RESPAWN_OFFSET_Y
-                && giran.loc_z == t.loc_z
-        });
-        return strict_cmp(
-            expected,
-            &json!({
-                "ownerToggle": clan_hall_can_toggle_door(owner_can),
-                "nonOwnerToggle": clan_hall_can_toggle_door(non_owner_can),
-                "leaveDestination": if is_town_dest { "town" } else { "other" },
-            }),
+        return Outcome::Unsupported(
+            "clan_hall.functions: door-and-leave covers unmodeled runtime door/leave policy".into(),
         );
     }
     Outcome::Unsupported("clan_hall.functions: unrecognized shape".into())

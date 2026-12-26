@@ -6,11 +6,11 @@
 
 | Input | SHA-256 | Bytes |
 | --- | --- | --- |
-| mapping.json | `e4b811639f39b043a0c86494d71653938a831558ddbde18c9661d2218ff8818e` | 629,565 |
-| adapter-results.json | `34d323b41cc0c89bf33f36d9ad382d89030d6f7619fdb7bfdce7660c9ab1111b` | 95,410 |
+| mapping.json | `09c15705d04fa899f00b4a54da304600cef1d023344d5631a612307b35b8c907` | 629,565 |
+| adapter-results.json | `2f44305500bd3965d285d72ef7f83897f8eeb64463053c2ac3fb31ebac80cd56` | 95,628 |
 | existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
-| blocking-rules.json | `499a49f133f2b3dde174c60e6528c4c23970033a5e5988769276fbd973e8576c` | 8,563 |
-| runtime-wiring.json | `aa28efc2f059dbe343cf5c216127ac328ae9b74427bbcfc515fc79ce15d59890` | 87,356 |
+| blocking-rules.json | `5f893743c60cff9b8361b5d9f20b08a9e7439392948f78d62f69f7330907a70f` | 8,536 |
+| runtime-wiring.json | `1f0726ec39a47e28e060e5516a8f04aa755c4a2515dfdb211ac97c2ad553ea60` | 86,713 |
 | handoff-notes.md | `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e` | 65,969 |
 | verification/c4/reference-divergences.json | `6349e14c877043102ea4fe88457c4d4f6b9fc37136d762eeda770305d722ad4c` | 741,147 |
 | divergence-crosswalk.json | `ff7ea26ce0b2e686c208c8207b781124bc6516c3c89a7360a5585d6016982961` | 1,274 |
@@ -23,30 +23,30 @@
 | Rules mapped (`rule-registry.json`) | 316 |
 | Rules with any mapped result (existing test and/or adapter-handled, incl. unsupported-only) | 307 |
 | Rules with no mapped executor result (not executed) | 9 |
-| Rule execution status | pass 259 / fail 0 / unsupported 48 / not-executed 9 |
+| Rule execution status | pass 258 / fail 0 / unsupported 49 / not-executed 9 |
 | Oracle vectors: adapter-handled (incl. unsupported) | 7,339 / 7,446 (98.56%) |
-| Oracle vectors: adapter supported (pass+fail) | 7,227 / 7,446 (97.06%) |
+| Oracle vectors: adapter supported (pass+fail) | 7,226 / 7,446 (97.05%) |
 | Oracle vectors: existing oracle tests executed | 549 / 7,446 (7.37%); file-level vectors in linked oracle files: 626 |
-| Oracle vectors: combined union lower..upper bound | 7,280..7,280 / 7,446 (97.77%..97.77%) - exact at rule level; overlap 11 rule(s) / 496..496 vector(s) |
+| Oracle vectors: combined union lower..upper bound | 7,279..7,279 / 7,446 (97.76%..97.76%) - exact at rule level; overlap 11 rule(s) / 496..496 vector(s) |
 | Oracle files / vectors | 103 files / 7,446 vectors |
 | Existing C4 Rust tests | 6 binaries, 40 tests: 40 pass, 0 fail, 0 ignored |
-| Adapter execution (handled vs supported) | 304 rules with adapter; 296 rules with supported verdict; 8 all-unsupported; 7,446 vectors, 7,339 adapter-handled (incl. unsupported), 7,227 adapter supported (pass+fail); 7,227 pass; 0 fail; 112 unsupported |
+| Adapter execution (handled vs supported) | 304 rules with adapter; 296 rules with supported verdict; 8 all-unsupported; 7,446 vectors, 7,339 adapter-handled (incl. unsupported), 7,226 adapter supported (pass+fail); 7,226 pass; 0 fail; 113 unsupported |
 | Failures | 0 adapter vector failure(s); 0 existing test failure(s) |
 | Mismatch candidates vs documented divergences | 0 vector(s) across 0 rule(s): 0 documented-divergence rule(s), 0 new finding rule(s) |
 | New conformance findings | 0 vector(s) across 0 rule(s) -> new handoff/issue candidate |
-| Unsupported vectors | 112 vector(s) across 48 rule(s); 8 all-unsupported adapter rule(s) (not executable) |
+| Unsupported vectors | 113 vector(s) across 49 rule(s); 8 all-unsupported adapter rule(s) (not executable) |
 | Uncovered rules | 2 (class `uncovered`); 9 rule(s) with no mapped executor |
 | Handoff priorities | P0 1, P1 2, P2 0, none 313 |
 | Model correction status | 11 decision(s); pending model correction: 0 rule(s) (-); follow-up: 0; open: 0 |
 | Pending model correction rules | none |
-| Blocking gate | PASS - 257 blocking rule(s) configured; existing tests pass |
-| Runtime wiring breakdown | runtime-wired 250 / core-only 0 / data-only 7 (total 257) |
+| Blocking gate | PASS - 256 blocking rule(s) configured; existing tests pass |
+| Runtime wiring breakdown | runtime-wired 249 / core-only 0 / data-only 7 (total 256) |
 
 ## Advisory vs blocking groups
 
-**Advisory group (never fails CI).** All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow. Rules: 59 of 316.
+**Advisory group (never fails CI).** All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow. Rules: 60 of 316.
 
-**Blocking group (fails CI).** Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result. Rules: 257; existing test binaries: 6.
+**Blocking group (fails CI).** Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result. Rules: 256; existing test binaries: 6.
 
 Every rule starts advisory. A rule or cohesive group is promoted to `blocking-rules.json` only after its adapter and/or linked existing tests pass consistently; see `verification/c4/conformance/README.md` for the promotion policy.
 
@@ -78,7 +78,6 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `clan.privileges` | pass | runtime-wired | - |
 | `clan.title_and_crest` | pass | runtime-wired | - |
 | `clan_hall.auction_and_rent` | pass | runtime-wired | - |
-| `clan_hall.functions` | pass | runtime-wired | - |
 | `clan_war.declaration_requirements` | pass | runtime-wired | - |
 | `clan_war.direction_and_state` | pass | runtime-wired | - |
 | `clan_war.period_and_cooldown` | pass | runtime-wired | - |
@@ -336,7 +335,7 @@ Baseline: Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization + Go
 
 | Class | Rules | % rules | Executed | Passing | Failing | Unsupported | Not executed | Oracle vectors | Adapter handled (incl. unsupported) | Adapter supported (pass+fail) | Existing oracle executed | Union lower bound |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| vector-executable | 299 | 94.62% | 299 | 259 | 0 | 40 | 0 | 7,399 | 7,326 | 7,227 | 549 | 7,280 |
+| vector-executable | 299 | 94.62% | 299 | 258 | 0 | 41 | 0 | 7,399 | 7,326 | 7,226 | 549 | 7,279 |
 | known-divergence | 1 | 0.32% | 0 | 0 | 0 | 0 | 1 | 17 | 0 | 0 | 0 | 0 |
 | uncovered | 2 | 0.63% | 2 | 0 | 0 | 2 | 0 | 2 | 2 | 0 | 0 | 0 |
 | runtime-path | 1 | 0.32% | 0 | 0 | 0 | 0 | 1 | 6 | 0 | 0 | 0 | 0 |
@@ -352,7 +351,7 @@ Baseline: Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization + Go
 | D3 | 71 | 71 | 65 | 0 | 6 | 0 | 2,244 | 2,236 | 2,224 | 78 | 2,229 |
 | D4 | 43 | 43 | 34 | 0 | 9 | 0 | 868 | 868 | 858 | 296 | 858 |
 | D5 | 20 | 20 | 14 | 0 | 6 | 0 | 289 | 289 | 283 | 0 | 283 |
-| D6 | 54 | 52 | 42 | 0 | 10 | 2 | 613 | 594 | 559 | 0 | 559 |
+| D6 | 54 | 52 | 41 | 0 | 11 | 2 | 613 | 594 | 558 | 0 | 558 |
 | D7 | 34 | 27 | 14 | 0 | 13 | 7 | 230 | 198 | 166 | 0 | 166 |
 | D8 | 3 | 3 | 3 | 0 | 0 | 0 | 117 | 117 | 117 | 0 | 117 |
 
@@ -360,12 +359,12 @@ Baseline: Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization + Go
 
 - Total: **7,446** oracle vectors in **103** files.
 - Adapter-handled (incl. unsupported; runner `executed`): **7,339** (98.56%).
-- Adapter supported (pass+fail, i.e. vectors with an adapter verdict): **7,227** (97.06%): 7,227 pass / 0 fail / 112 unsupported.
+- Adapter supported (pass+fail, i.e. vectors with an adapter verdict): **7,226** (97.05%): 7,226 pass / 0 fail / 113 unsupported.
 - Existing oracle-corpus tests execute **549** oracle vectors at vector level (7.37%); file-level vectors in linked oracle files: 626 (filtered/audit subsets execute fewer). Reported separately from adapters.
 - Overlap: **11** rule(s) have both adapter-supported and existing-oracle-covered vectors (496..496 vector(s) overlap). Adapter supported + existing executed is therefore not additive.
-- Combined per-rule union: **7,280..7,280** / 7,446 (97.77%..97.77%) - exact at rule level for this snapshot.
+- Combined per-rule union: **7,279..7,279** / 7,446 (97.76%..97.76%) - exact at rule level for this snapshot.
 
-**Coverage statement:** at least 97.06% of oracle vectors have an adapter verdict (pass+fail); existing oracle-corpus tests additionally execute 549 oracle vectors at vector level (7.37%). See the union bounds and overlap above before combining them.
+**Coverage statement:** at least 97.05% of oracle vectors have an adapter verdict (pass+fail); existing oracle-corpus tests additionally execute 549 oracle vectors at vector level (7.37%). See the union bounds and overlap above before combining them.
 
 Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7446 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist.
 
@@ -395,8 +394,8 @@ Failed existing tests: none.
 
 ## Adapter results
 
-- Rules with adapter: **304**; with supported verdict: **296**; fully passing: **256**; with failures: **0**; with unsupported: **48**; all-unsupported (not executable): **8**.
-- Vectors: **7,446**; adapter-handled (incl. unsupported): **7,339**; adapter supported (pass+fail): **7,227**; pass: **7,227**; fail: **0**; unsupported: **112**; rules with adapter execution: **296**.
+- Rules with adapter: **304**; with supported verdict: **296**; fully passing: **255**; with failures: **0**; with unsupported: **49**; all-unsupported (not executable): **8**.
+- Vectors: **7,446**; adapter-handled (incl. unsupported): **7,339**; adapter supported (pass+fail): **7,226**; pass: **7,226**; fail: **0**; unsupported: **113**; rules with adapter execution: **296**.
 
 | Domain | Rules with adapter | Rules executed | Vectors executed | Pass | Fail | Unsupported |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -405,7 +404,7 @@ Failed existing tests: none.
 | D3 | 70 | 70 | 2,236 | 2,224 | 0 | 12 |
 | D4 | 43 | 43 | 868 | 858 | 0 | 10 |
 | D5 | 20 | 20 | 289 | 283 | 0 | 6 |
-| D6 | 51 | 51 | 594 | 559 | 0 | 35 |
+| D6 | 51 | 51 | 594 | 558 | 0 | 36 |
 | D7 | 27 | 27 | 198 | 166 | 0 | 32 |
 | D8 | 3 | 3 | 117 | 117 | 0 | 0 |
 
@@ -414,7 +413,7 @@ Failed existing tests: none.
 Adapter mismatch candidates are cross-referenced read-only against Goal 5 `verification/c4/reference-divergences.json` and the hand-maintained `divergence-crosswalk.json`. Annotations: **documented divergence (confirm; not new)** when a recorded divergence explains the mismatches; **new handoff/issue candidate** when the mismatch is not in `reference-divergences.json` or an existing entry does not explain it. Unsupported vectors are adapter limitations, not mismatch candidates.
 
 - Mismatch candidates: **0** vector(s) across **0** rule(s) (documented: **0** rule(s) / 0 vector(s); new findings: **0** rule(s) / 0 vector(s)).
-- Unsupported vectors: **112** across **48** rule(s); with matching documented divergence ids: **31** rule(s).
+- Unsupported vectors: **113** across **49** rule(s); with matching documented divergence ids: **31** rule(s).
 - Divergence crosswalk entries: **1**.
 
 ### Documented divergences (confirm; not new) (0 rules)
@@ -438,7 +437,7 @@ None.
 
 ## Unsupported vectors
 
-Vectors: **112** across **48** rule(s); **31** rule(s) have matching documented divergence ids. Unsupported vectors are **adapter limitations, not mismatch candidates**: an adapter was selected for the rule but could not execute the vector shape; not-executed rules are not counted here.
+Vectors: **113** across **49** rule(s); **31** rule(s) have matching documented divergence ids. Unsupported vectors are **adapter limitations, not mismatch candidates**: an adapter was selected for the rule but could not execute the vector shape; not-executed rules are not counted here.
 
 - All-unsupported adapter rules (adapter-shape limitation, **not adapter-executable**; must remain visible for handoff): **8** rule(s) / **13** vector(s): `npc.ai_type_assignment`, `npc.dynamic_service_npcs`, `npc.quest_content_bindings`, `npc.skill_binding_integrity`, `npc.spawn_catalogue_integrity`, `npc.template_precedence`, `prototype.geodata_model`, `pvp.config_defaults`.
 
@@ -466,6 +465,7 @@ Vectors: **112** across **48** rule(s); **31** rule(s) have matching documented 
 | `spawn.grand_boss_respawn` | 2 | partial (some vectors supported) | spawn.grand_boss_respawn#1 | adapter limitation (not a mismatch); related documented divergence(s): spawn.grand_boss_respawn#1 | - | spawn.grand_boss_respawn: prose nativeBehavior / RaidBossState schema audit |
 | `alliance.management` | 1 | partial (some vectors supported) | alliance.management#1, alliance.management#2 | adapter limitation (not a mismatch); related documented divergence(s): alliance.management#1, alliance.management#2 | - | alliance.management: implementation gap/authority audit |
 | `arena.giran_zone` | 1 | partial (some vectors supported) | arena.giran_zone#1 | adapter limitation (not a mismatch); related documented divergence(s): arena.giran_zone#1 | - | arena.giran_zone: external lisvusArenaZones XML list not in data/ |
+| `clan_hall.functions` | 1 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | clan_hall.functions: door-and-leave covers unmodeled runtime door/leave policy |
 | `drop.ground_scatter_and_instances` | 1 | partial (some vectors supported) | drop.ground_scatter_and_instances#1, drop.ground_scatter_and_instances#2, drop.ground_scatter_and_instances#3 | adapter limitation (not a mismatch); related documented divergence(s): drop.ground_scatter_and_instances#1, drop.ground_scatter_and_instances#2, drop.ground_scatter_and_instances#3 | - | drop.ground_scatter_and_instances: RNG draw-order/geodata audit vector |
 | `geodata.barrier_garden_of_eva` | 1 | partial (some vectors supported) | geodata.barrier_garden_of_eva#1 | adapter limitation (not a mismatch); related documented divergence(s): geodata.barrier_garden_of_eva#1 | - | geodata.barrier_garden_of_eva: data-invariant door table audit vector; Garden of Eva 420s open/close state machine and DoorStatusUpdate broadcasts are not yet wired in l2-server |
 | `geodata.barrier_siege` | 1 | partial (some vectors supported) | geodata.barrier_siege#1 | adapter limitation (not a mismatch); related documented divergence(s): geodata.barrier_siege#1 | - | geodata.barrier_siege: castle catalog audit vector mixes managedGroups/prose doorMasks not exposed by a pure API (live siege door barriers are wired via SharedDynamicBarriers) |
@@ -522,7 +522,7 @@ Vectors: **112** across **48** rule(s); **31** rule(s) have matching documented 
 
 ## Blocking gate details
 
-- Status: **PASS**; configured rules: **257**; existing tests pass: **yes**.
+- Status: **PASS**; configured rules: **256**; existing tests pass: **yes**.
 - Existing test run complete: **yes**; failed tests: **0**.
 
 Violations: none.

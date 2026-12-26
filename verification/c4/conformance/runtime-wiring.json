@@ -360,27 +360,6 @@
         }
       ]
     },
-    "clan_hall.functions": {
-      "status": "runtime-wired",
-      "calls": [
-        {
-          "file": "crates/l2-server/src/game_server/clan_hall.rs",
-          "symbol": "evaluate_clan_hall_function_set"
-        },
-        {
-          "file": "crates/l2-server/src/game_server/clan_hall.rs",
-          "symbol": "evaluate_clan_hall_reserve"
-        },
-        {
-          "file": "crates/l2-server/src/game_server/clan_hall.rs",
-          "symbol": "evaluate_clan_hall_regen"
-        },
-        {
-          "file": "crates/l2-server/src/game_server/clan_hall.rs",
-          "symbol": "clan_hall_can_toggle_door"
-        }
-      ]
-    },
     "clan_war.declaration_requirements": {
       "status": "runtime-wired",
       "calls": [

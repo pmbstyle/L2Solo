@@ -276,10 +276,10 @@
       "executed": 16,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 16,
+      "pass": 15,
       "ruleId": "clan_hall.functions",
-      "supported": 16,
-      "unsupported": 0,
+      "supported": 15,
+      "unsupported": 1,
       "vectors": 16
     },
     {
@@ -3168,12 +3168,12 @@
   "totals": {
     "executed": 7339,
     "fail": 0,
-    "pass": 7227,
+    "pass": 7226,
     "rules": 316,
     "rulesWithAdapter": 304,
     "rulesWithAdapterExecution": 296,
-    "supported": 7227,
-    "unsupported": 112,
+    "supported": 7226,
+    "unsupported": 113,
     "vectors": 7446
   },
   "unsupported": [
@@ -3182,6 +3182,12 @@
       "message": "arena.giran_zone: external lisvusArenaZones XML list not in data/",
       "ruleId": "arena.giran_zone",
       "vectorId": "arena-data-audit"
+    },
+    {
+      "file": "clan-hall.json",
+      "message": "clan_hall.functions: door-and-leave covers unmodeled runtime door/leave policy",
+      "ruleId": "clan_hall.functions",
+      "vectorId": "door-and-leave"
     },
     {
       "file": "clan-level.json",
