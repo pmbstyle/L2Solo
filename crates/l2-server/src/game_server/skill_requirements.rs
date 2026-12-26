@@ -89,6 +89,7 @@ fn requirement_failure_text(
     actor_hp: f64,
     actor_max_hp: f64,
     charges: i32,
+    elemental_seed_count: usize,
     semantic: &SkillSemantic,
     level_def: &crate::data_loader::SkillLevelDef,
     gear: &GearRequirementContext,
@@ -124,6 +125,7 @@ fn requirement_failure_text(
         weapon_mask: gear.weapon_mask,
         has_shield: gear.has_shield,
         seated: actor_seated,
+        elemental_seeds: elemental_seed_count >= 2,
         ..SkillRequirementState::default()
     };
     let req = SkillRequirementInput {
@@ -136,8 +138,19 @@ fn requirement_failure_text(
         shield: requires.is_some_and(|r| r.item_kind == Some("shield") || r.shield == Some(true)),
         standing: semantic.condition.and_then(|c| c.actor_standing) == Some(true),
         hp_percent_at_most: semantic.condition.and_then(|c| c.actor_hp_percent_at_most),
+        elemental_seeds: semantic.condition.is_some_and(|c| !c.elemental_seeds.is_empty()),
         ..SkillRequirementInput::default()
     };
+    if semantic.skill_type == "charge" {
+        let max_charges = semantic
+            .max_charges
+            .unwrap_or(level_def.power)
+            .max(0.0)
+            .round() as i32;
+        if max_charges > 0 && charges >= max_charges {
+            return Some("Your force has reached maximum capacity.".to_string());
+        }
+    }
     evaluate_active_skill_requirements(&state, &req).map(|f| f.message)
 }
 
@@ -178,12 +191,20 @@ pub(super) fn active_skill_requirement_failure(
     }
     let gear = GearRequirementContext::from_actor(world_data, actor);
     let _ = level;
+    let now_ms = state.wall_clock.now_ms();
+    let seed_count = session
+        .elemental_seeds
+        .iter()
+        .filter(|(_, exp)| *exp > now_ms)
+        .count()
+        .max(super::effects::active_elemental_seed_count(&session.effects, now_ms));
     if let Some(msg) = requirement_failure_text(
         store,
         actor.seated,
         f64::from(snap.hp),
         f64::from(snap.max_hp),
         session.charges,
+        seed_count,
         &semantic,
         level_def,
         &gear,
@@ -446,11 +467,15 @@ fn resolve_create_item_spec(
         .filter(|id| *id > 0.0)
         .map(|id| id as u32)
         .unwrap_or(0);
-    let created_count = semantic
-        .create_item_count
-        .map(|count| count.max(0.0) as i64)
-        .unwrap_or(0);
-    if item_id == 0 || item_count <= 0 || created_id == 0 || created_count <= 0 {
+    let created_count = if cast.skill_id == 323 {
+        0
+    } else {
+        semantic
+            .create_item_count
+            .map(|count| count.max(0.0) as i64)
+            .unwrap_or(0)
+    };
+    if item_id == 0 || item_count <= 0 || created_id == 0 || (cast.skill_id != 323 && created_count <= 0) {
         return None;
     }
     Some((item_id, item_count, created_id, created_count))
@@ -488,10 +513,15 @@ pub(super) fn apply_create_item(
     cast: &PlayerActiveCast,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
-    let Some((item_id, item_count, created_id, created_count)) =
+    let Some((item_id, item_count, created_id, base_created_count)) =
         resolve_create_item_spec(world_data, cast)
     else {
         return false;
+    };
+    let created_count = if cast.skill_id == 323 {
+        l2_skills_core::lifecycle::quiver_grade_a_arrow_count(state.npc_world.rng.next_f64())
+    } else {
+        base_created_count
     };
     let material_stackable = world_data
         .item_wire
@@ -660,19 +690,19 @@ mod tests {
         };
         // Regression: missing reagent must be rejected BEFORE charges/weapon/shield.
         assert_eq!(
-            requirement_failure_text(&store, false, 100.0, 100.0, 0, &semantic, &level_def, &bow_gear, 1)
+            requirement_failure_text(&store, false, 100.0, 100.0, 0, 0, &semantic, &level_def, &bow_gear, 1)
                 .as_deref(),
             Some("Not enough required items.")
         );
         // Positive controls: clearing reagent progresses charges -> weapon -> shield -> standing -> hp%.
         let no_item_level = base_level_def(0, 0);
         assert_eq!(
-            requirement_failure_text(&store, false, 100.0, 100.0, 0, &semantic, &no_item_level, &bow_gear, 1)
+            requirement_failure_text(&store, false, 100.0, 100.0, 0, 0, &semantic, &no_item_level, &bow_gear, 1)
                 .as_deref(),
             Some("Not enough charges.")
         );
         assert_eq!(
-            requirement_failure_text(&store, false, 100.0, 100.0, 1, &semantic, &no_item_level, &bow_gear, 1)
+            requirement_failure_text(&store, false, 100.0, 100.0, 1, 0, &semantic, &no_item_level, &bow_gear, 1)
                 .as_deref(),
             Some("Incorrect weapon.")
         );
@@ -681,7 +711,7 @@ mod tests {
             has_shield: false,
         };
         assert_eq!(
-            requirement_failure_text(&store, false, 100.0, 100.0, 1, &semantic, &no_item_level, &sword_no_shield, 1)
+            requirement_failure_text(&store, false, 100.0, 100.0, 1, 0, &semantic, &no_item_level, &sword_no_shield, 1)
                 .as_deref(),
             Some("A shield must be equipped.")
         );
@@ -690,17 +720,17 @@ mod tests {
             has_shield: true,
         };
         assert_eq!(
-            requirement_failure_text(&store, true, 100.0, 100.0, 1, &semantic, &no_item_level, &sword_shield, 1)
+            requirement_failure_text(&store, true, 100.0, 100.0, 1, 0, &semantic, &no_item_level, &sword_shield, 1)
                 .as_deref(),
             Some("Cannot use while sitting.")
         );
         assert_eq!(
-            requirement_failure_text(&store, false, 60.0, 100.0, 1, &semantic, &no_item_level, &sword_shield, 1)
+            requirement_failure_text(&store, false, 60.0, 100.0, 1, 0, &semantic, &no_item_level, &sword_shield, 1)
                 .as_deref(),
             Some("Can only be used when one's own remaining HP is 50% or less.")
         );
         assert_eq!(
-            requirement_failure_text(&store, false, 50.0, 100.0, 1, &semantic, &no_item_level, &sword_shield, 1),
+            requirement_failure_text(&store, false, 50.0, 100.0, 1, 0, &semantic, &no_item_level, &sword_shield, 1),
             None
         );
     }

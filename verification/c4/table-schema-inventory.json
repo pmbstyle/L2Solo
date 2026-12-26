@@ -52,7 +52,7 @@
   ],
   "counts": {
     "tables": 14,
-    "totalBytes": 9167093,
+    "totalBytes": 9167000,
     "ruleConsumers": 28
   },
   "tables": [
@@ -97,7 +97,7 @@
         "progression.level_up_skills"
       ],
       "invariants": [
-        "649 rows with unique selfId",
+        "1275 rows with unique selfId",
         "skill 1016 powers 0/20/30/40/50/55/60/65/70",
         "skill 1254 powers 0/20/30/40/50/55",
         "skill 2014/2049/2062/2179 powers 0/100/100/100",
@@ -320,8 +320,8 @@
     },
     {
       "path": "data/Items/weapon_sa.json",
-      "sha256": "d1dac55b78b08490ee41e117be58d6b4e11691b8baafbc5d954e4b883eb2df18",
-      "bytes": 108100,
+      "sha256": "f809440b7793229c0b193aabb212491f53a50fd7438317ab785fd4311c0a4109",
+      "bytes": 108007,
       "rows": 4,
       "consumers": [
         "crit.physical",

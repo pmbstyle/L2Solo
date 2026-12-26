@@ -405,46 +405,52 @@ pub(super) fn build_user_info_and_view_with_context(
     // Everything that feeds the collective stats beyond active effects:
     // passive skills, armor sets, equipment item skills, weapon SAs and the
     // Expertise grade penalty (CalculateStats.js + EffectStats.js).
-    let (additions, hp_condition_thresholds, has_movement_conditioned_stats) = if use_computed_stats
-    {
-        let resolved = super::stat_sources::resolve_stat_additions_with_effects_and_night(
-            world_data,
-            ch,
-            mods,
-            ctx.effects,
-            ctx.now_ms,
-            seated,
-            walking,
-            ctx.moving,
-            ctx.is_night,
-        );
-        let thresholds = super::stat_sources::hp_condition_thresholds_with_effects(
-            world_data,
-            ch,
-            &resolved.situation,
-            ctx.effects,
-            ctx.now_ms,
-        );
-        let movement = super::stat_sources::has_movement_conditioned_stats(
-            world_data,
-            ch,
-            ctx.effects,
-            ctx.now_ms,
-        );
-        (resolved.additions, thresholds, movement)
-    } else {
-        (
-            super::stat_sources::StatSourceAdditions {
-                mods: *mods,
-                armor_bonus_mp: 0.0,
-                weight_penalty: 0,
-                gear_reflect_skill_magic: 0.0,
-                gear_reflect_skill_physic: 0.0,
-            },
-            Vec::new(),
-            false,
-        )
-    };
+    let (additions, hp_condition_thresholds, has_movement_conditioned_stats, gear_stats) =
+        if use_computed_stats {
+            let resolved = super::stat_sources::resolve_stat_additions_with_effects_and_night(
+                world_data,
+                ch,
+                mods,
+                ctx.effects,
+                ctx.now_ms,
+                seated,
+                walking,
+                ctx.moving,
+                ctx.is_night,
+            );
+            let gear_stats = super::stat_sources::compute_non_effect_multipliers(
+                world_data,
+                ch,
+                &resolved.situation,
+            );
+            let thresholds = super::stat_sources::hp_condition_thresholds_with_effects(
+                world_data,
+                ch,
+                &resolved.situation,
+                ctx.effects,
+                ctx.now_ms,
+            );
+            let movement = super::stat_sources::has_movement_conditioned_stats(
+                world_data,
+                ch,
+                ctx.effects,
+                ctx.now_ms,
+            );
+            (resolved.additions, thresholds, movement, gear_stats)
+        } else {
+            (
+                super::stat_sources::StatSourceAdditions {
+                    mods: *mods,
+                    armor_bonus_mp: 0.0,
+                    weight_penalty: 0,
+                    gear_reflect_skill_magic: 0.0,
+                    gear_reflect_skill_physic: 0.0,
+                },
+                Vec::new(),
+                false,
+                super::stat_sources::GearCombatMultipliers::default(),
+            )
+        };
     let mods = &additions.mods;
 
     let paperdoll = build_paperdoll(&ch.items);
@@ -964,6 +970,7 @@ pub(super) fn build_user_info_and_view_with_context(
         cp_regen_per_s,
         has_movement_conditioned_stats,
         weight_penalty: additions.weight_penalty,
+        gear_stats,
         is_noble: ctx.is_noble,
         is_hero: ctx.is_hero,
         mount_npc_id: ctx.mount_npc_id,

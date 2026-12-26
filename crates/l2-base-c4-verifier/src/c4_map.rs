@@ -1,7 +1,7 @@
 //! Unified Honest C4 (Protocol 656) Completeness Map for Layer 1 (0 bots).
 //!
-//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 218
-//! normal-path oracle checks across the 8 verifier modules (214 domain checks
+//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 222
+//! normal-path oracle checks across the 8 verifier modules (218 domain checks
 //! plus 4 harness infrastructure checks), explicitly enumerates every `Blind`
 //! subsystem and remaining JS/MJS tooling debt, and enforces strict check
 //! bijection against the oracle source files on disk.
@@ -247,7 +247,7 @@ pub struct CompletenessMapReport {
 }
 
 /// The 4 harness-infrastructure checks excluded from gameplay contract counts
-/// but explicitly accounted for in the 218/218 check bijection.
+/// but explicitly accounted for in the 222/222 check bijection.
 pub const HARNESS_INFRA_CHECK_IDS: &[&str] = &[
     "lobby_relog::clean_shutdown",
     "lobby_relog::admin_buff_persisted",
@@ -293,7 +293,7 @@ pub const FAIL_ONLY_HARNESS_GUARD_IDS: &[&str] = &[
     "town_npcs::world_sweep_char_setup",
 ];
 
-/// Canonical list of all 218 normal-path check IDs across all 8 oracle modules.
+/// Canonical list of all 222 normal-path check IDs across all 8 oracle modules.
 pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     // lobby_relog (17)
     "lobby_relog::login_server_auth",
@@ -456,6 +456,10 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_combat_skills::live_shots_and_arrows",
     "c4_combat_skills::cp_combat_potions_regen",
     "c4_combat_skills::enchanting_beyond_plus_one",
+    "c4_combat_skills::armor_set_bonuses_live",
+    "c4_combat_skills::weapon_sa_stat_and_economy",
+    "c4_combat_skills::weapon_archetype_mechanics",
+    "c4_combat_skills::skill_enchanting",
     "c4_combat_skills::henna_tattoos",
     // c4_party_pets_ai (30)
     "c4_party_pets_ai::live_geodata_movement_los",
@@ -927,18 +931,18 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d2.armor_set_bonuses_live",
         domain: DomainId::Domain2,
         title: "Live Armor Set bonuses (D/C/B/A/S & shield sets)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage verifying full armor set stat bonuses activating on equip and removing on unequip.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_combat_skills::armor_set_bonuses_live"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d2.weapon_sa_stat_and_economy",
         domain: DomainId::Domain2,
         title: "Live stat SAs, on-crit procs, Cheap Shot & Miser weapon SA effects",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage across stat SAs, on-crit effects, Cheap Shot, and Miser MP/shot savings (existing SA check covers only 1 proc).",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_combat_skills::weapon_sa_stat_and_economy"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -954,9 +958,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d2.skill_enchanting",
         domain: DomainId::Domain2,
         title: "Skill Enchanting (0xd0:0x06/0x07)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for skill enchant list, SP/EXP/Book of Giants consumption, success/fail progression, and enchanted effect scaling.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_combat_skills::skill_enchanting"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -990,9 +994,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d2.weapon_archetype_mechanics",
         domain: DomainId::Domain2,
         title: "Live Bow, Polearm AoE, Dual, Dagger & Fist mechanics",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for weapon archetype rules (polearm multi-target cone, dual hit split, dagger crit, fist hits, bow reuse).",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_combat_skills::weapon_archetype_mechanics"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1125,9 +1129,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d2.one_sided_clan_war_exp_quarter",
         domain: DomainId::Domain2,
         title: "One-sided clan war 1/4 death EXP reduction",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_combat_skills::one_sided_clan_war_exp_quarter"],
-        gap_reason: "Uses pure death EXP core assertions plus static server check; lacks full live TCP two-clan one-sided war death EXP verification.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1188,9 +1192,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d2.petrify_fear_aggro_seeds_energy_territory",
         domain: DomainId::Domain2,
         title: "Petrify, Fear, Vengeance, Seeds, Energy Max & Escape territory",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_combat_skills::petrify_fear_aggro_seeds_energy_territory"],
-        gap_reason: "9 of 10 mechanics check JSON selfId existence only; Sonic Focus allows OOM early stop.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1224,9 +1228,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d2.mp_reuse_buckets_quiver_race_fortune_unlock",
         domain: DomainId::Domain2,
         title: "MP/reuse buckets, Quiver (323), race restriction, Fortune (1325) & Unlock (27)",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_combat_skills::mp_reuse_buckets_quiver_race_fortune_unlock"],
-        gap_reason: "Unused song field passes Debug check; quiver, reuse buckets, race restriction, Fortune, and Unlock lack behavioral assertions.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2019,19 +2023,19 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
     C4Contract {
         id: "d7.clan_hall_catalog_present",
         domain: DomainId::Domain7,
-        title: "Clan Hall catalog file present",
-        status: ContractStatus::SmokeOnly,
+        title: "Clan Hall catalog live verification (all 27 halls paginated & info-matched via Auctioneer 7767, doors/support/NPCs, invalid ID refused)",
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["clans_economy_endgame::clan_hall_catalog_present"],
-        gap_reason: "Static file presence check only; no live Clan Hall workflow executed.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d7.manor_order_and_trade_smoke",
         domain: DomainId::Domain7,
-        title: "Manor order & trade smoke",
-        status: ContractStatus::SmokeOnly,
+        title: "Manor order, trade & full live loop (lord config, closed-window guard, seed buy, sow, harvest 500ms, crop sell, two rollovers)",
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["clans_economy_endgame::manor_order_and_trade"],
-        gap_reason: "Narrow manor smoke without full lord setup, sow, harvest, crop sell, or rollover.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2055,10 +2059,10 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
     C4Contract {
         id: "d7.clan_hall_functions_smoke",
         domain: DomainId::Domain7,
-        title: "Clan Hall functions smoke",
-        status: ContractStatus::SmokeOnly,
+        title: "Clan Hall auction & functions live E2E (bid/cancel/outbid/win, multi-bid guard, door 0x4c/0x4d, HP/MP regen, buff 1204:2, EXP restore, leave tp, rent & overdue)",
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["clans_economy_endgame::clan_hall_functions"],
-        gap_reason: "Smoke check only; does not verify CH auction win, rent billing, or live buff/regen effects.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2239,7 +2243,7 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
     C4Contract {
         id: "d8.hero_full_live_flow",
         domain: DomainId::Domain8,
-        title: "Hero full live flow (election, aura, Hero skills 395/396/1374..1376, Hero Voice, Infinity weapon)",
+        title: "Hero full live flow (election, aura, C4 skill exclusion, Hero Voice, Infinity weapon)",
         status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_endgame_systems::hero_full_live_flow"],
         gap_reason: "",
@@ -2677,13 +2681,13 @@ fn extract_module_check_literals(src: &str) -> BTreeSet<String> {
     ids
 }
 
-/// Validates structural invariants, exact 218/218 check bijection, and (when
+/// Validates structural invariants, exact 222/222 check bijection, and (when
 /// `repo_root` contains `crates/l2-base-c4-verifier/src/oracles/`) exact
 /// correspondence with all oracle source literals on disk.
 pub fn validate_c4_map(repo_root: Option<&Path>) -> Result<(), String> {
-    if ALL_ORACLE_CHECK_IDS.len() != 218 {
+    if ALL_ORACLE_CHECK_IDS.len() != 222 {
         return Err(format!(
-            "ALL_ORACLE_CHECK_IDS must have 218 entries, found {}",
+            "ALL_ORACLE_CHECK_IDS must have 222 entries, found {}",
             ALL_ORACLE_CHECK_IDS.len()
         ));
     }

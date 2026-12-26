@@ -84,6 +84,7 @@ const SERVICE_BYPASS_PREFIXES: &[&str] = &[
     "mammon-unseal",
     "weapon-sa",
     "crystallization-station",
+    "enchant-skill-list",
 ];
 
 /// Returns `true` when `html` contains any primary service bypass link.
@@ -160,6 +161,7 @@ fn default_greeting_html(
         if is_guild_master {
             body.push_str(
                 "<a action=\"bypass -h change-class menu\">Listen to information about class transfer</a><br>\
+                 <a action=\"bypass -h enchant-skill-list\">Enchant skills</a><br>\
                  <a action=\"bypass -h clan menu\">Clan</a><br>",
             );
         }
@@ -170,6 +172,7 @@ fn default_greeting_html(
         return format!(
             "<html><body>{title_prefix}{esc_label}:<br>Welcome, seeker of strength. I can instruct you on the paths of your profession or assist with clan affairs.<br><br>\
              <a action=\"bypass -h change-class menu\">Listen to information about class transfer</a><br>\
+             <a action=\"bypass -h enchant-skill-list\">Enchant Skills</a><br>\
              <a action=\"bypass -h clan menu\">Clan</a><br></body></html>"
         );
     }
@@ -255,6 +258,7 @@ pub(super) enum BypassCommand {
     HennaRemove,
     Adventurer,
     AutoClassMaster,
+    EnchantSkillList,
     BbsHome,
     BbsFav,
     BbsAddFav,
@@ -315,6 +319,7 @@ impl BypassCommand {
         Self::HennaRemove,
         Self::Adventurer,
         Self::AutoClassMaster,
+        Self::EnchantSkillList,
         Self::BbsHome,
         Self::BbsFav,
         Self::BbsAddFav,
@@ -376,6 +381,7 @@ impl BypassCommand {
             "henna-remove" => Some(Self::HennaRemove),
             "adventurer" => Some(Self::Adventurer),
             "auto-class-master" => Some(Self::AutoClassMaster),
+            "enchant-skill-list" => Some(Self::EnchantSkillList),
             "_bbshome" => Some(Self::BbsHome),
             "_bbsgetfav" => Some(Self::BbsFav),
             "_bbsaddfav" => Some(Self::BbsAddFav),
@@ -440,6 +446,7 @@ impl BypassCommand {
             Self::HennaRemove => "henna-remove",
             Self::Adventurer => "adventurer",
             Self::AutoClassMaster => "auto-class-master",
+            Self::EnchantSkillList => "enchant-skill-list",
             Self::BbsHome => "_bbshome",
             Self::BbsFav => "_bbsgetfav",
             Self::BbsAddFav => "_bbsaddfav",
@@ -504,6 +511,7 @@ impl BypassCommand {
             Self::HennaRemove => handle_bypass_henna_remove,
             Self::Adventurer => handle_bypass_adventurer,
             Self::AutoClassMaster => super::admin::handle_bypass_auto_class_master,
+            Self::EnchantSkillList => super::skill_enchant::handle_bypass_enchant_skill_list,
             Self::BbsHome
             | Self::BbsFav
             | Self::BbsAddFav
@@ -1771,7 +1779,7 @@ mod tests {
                 "lookup_bypass handler mismatch for {name}"
             );
         }
-        assert_eq!(BypassCommand::ALL.len(), 56);
+        assert_eq!(BypassCommand::ALL.len(), 57);
         for bad in ["", "unknown", "HTML", "html ", "buy_shop"] {
             assert_eq!(BypassCommand::parse(bad), None, "unexpected match for {bad:?}");
             assert!(lookup_bypass(bad).is_none(), "unexpected handler for {bad:?}");

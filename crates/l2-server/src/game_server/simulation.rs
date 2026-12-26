@@ -167,6 +167,8 @@ pub(super) struct WorldSim {
     pub clan_hall_regen_zones: std::collections::HashMap<i64, ClanHallRegenZone>,
     /// Active SA procs, Cheap Shot, and Miser tables loaded from `config.data_dir`.
     pub weapon_sa_procs: Arc<super::combat::WeaponSaProcCatalog>,
+    /// Optional deterministic clock override used by manual tick benchmarks.
+    pub manual_now_ms: Option<u64>,
 }
 
 /// Cached owned clan-hall bounds and HP/MP regen multipliers for one owning clan.
@@ -209,6 +211,7 @@ impl WorldSim {
             next_clan_hall_tick_ms: 0,
             clan_hall_regen_zones: std::collections::HashMap::new(),
             weapon_sa_procs,
+            manual_now_ms: None,
         }
     }
 }

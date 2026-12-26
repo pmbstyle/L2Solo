@@ -342,7 +342,7 @@
         "passiveCount": 215,
         "inlineStatsCount": 62,
         "conditionalCount": 77,
-        "oncritCount": 49,
+        "oncritCount": 48,
         "oncastCount": 55,
         "cheapShotCount": 6,
         "miserCount": 5,
@@ -372,7 +372,7 @@
       },
       "expected": {
         "procCount": 36,
-        "oncritCount": 49,
+        "oncritCount": 48,
         "oncastCount": 55,
         "cheapShotCount": 6,
         "miserCount": 5,

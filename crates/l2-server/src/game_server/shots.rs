@@ -185,7 +185,8 @@ pub(super) fn try_load_shot(
         let actor = session.actor.as_ref()?;
         let rank = actor_weapon_rank(world_data, actor);
         let cost = weapon_per_action(world_data, actor, kind);
-        let miser = (kind == ShotKind::Soulshot)
+        let miser = kind
+            .is_soulshot()
             .then(|| equipped_weapon_self_id(actor))
             .flatten()
             .and_then(|wid| state.sim.weapon_sa_procs.miser.get(&wid))

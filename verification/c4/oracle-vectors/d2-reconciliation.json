@@ -209,10 +209,10 @@
       },
       "expected": {
         "itemFiles": 85,
-        "dataRows": 6405,
-        "uniqueDataIds": 6405,
+        "dataRows": 6406,
+        "uniqueDataIds": 6406,
         "overlayIds": 3,
-        "fullCatalogIds": 6408,
+        "fullCatalogIds": 6409,
         "duplicateSelfIds": [],
         "missingIds": [
           1308,
@@ -455,7 +455,6 @@
           5803,
           5804,
           5805,
-          5806,
           5807,
           5817,
           5858,
@@ -1657,8 +1656,8 @@
           7848,
           7849
         ],
-        "missingCount": 1441,
-        "missingPublicCount": 1430,
+        "missingCount": 1440,
+        "missingPublicCount": 1429,
         "missingFourBuildOnlyIds": [
           7839,
           7840,
@@ -1675,7 +1674,7 @@
         "missingByType": {
           "armor": 75,
           "weapon": 54,
-          "etcitem": 841,
+          "etcitem": 840,
           "questitem": 471
         },
         "missingByPrimaryReference": {
@@ -1684,7 +1683,7 @@
           "fishingRods": 0,
           "spScrolls": 3,
           "sevenSigns": 2,
-          "other": 1434
+          "other": 1433
         },
         "referenceSets": {
           "recipeIds": 0,
@@ -1739,14 +1738,14 @@
           ]
         },
         "localExplicit": {
-          "true": 4018,
+          "true": 4019,
           "false": 699,
           "missingInDataItems": 1688,
           "grandBossMissing": 3,
           "fullMissing": 1691
         },
         "deviations": {
-          "agree": 4495,
+          "agree": 4496,
           "falseToCanonicalTrue": 200,
           "trueToCanonicalFalse": 22,
           "missingDefaultFalse": 1691,
@@ -2006,7 +2005,7 @@
         "scope": "local item price/weight/display-name vs canonical full C4 snapshot"
       },
       "expected": {
-        "comparedUniqueLocalIds": 6405,
+        "comparedUniqueLocalIds": 6406,
         "priceDeviations": {
           "count": 11,
           "ids": [
@@ -2266,7 +2265,7 @@
             "public": 30
           }
         ],
-        "displayNameMismatchCount": 331,
+        "displayNameMismatchCount": 332,
         "displayNameMismatches": [
           {
             "id": 16,
@@ -3847,6 +3846,11 @@
             "id": 5474,
             "local": "Recipe: Leolin's Mold (100%)",
             "public": "Recipe: Reorin's Mold(100%)"
+          },
+          {
+            "id": 5806,
+            "local": "Charm of Luck: A-Grade",
+            "public": "Lucky Charm: A-Grade"
           },
           {
             "id": 5908,

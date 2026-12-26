@@ -153,8 +153,10 @@ pub struct EffectStatModifiers {
     /// Skill reflection chance (overwrite semantics, NOT additive).
     pub reflect_skill_magic: f64,
     pub reflect_skill_physic: f64,
-    /// Dance/Song MP consumption multiplier (multiplicative `*=`).
+    /// Dance MP consumption multiplier (multiplicative `*=`).
     pub dance_mp_consume_mul: f64,
+    /// Song MP consumption multiplier (multiplicative `*=`).
+    pub song_mp_consume_mul: f64,
     pub absorb_dam: f64,
     pub absorb_dam_mul: f64,
     pub m_reuse_mul: f64,
@@ -174,6 +176,17 @@ pub struct EffectStatModifiers {
     pub fall_mul: f64,
     /// Additive bow/attack range bonus (`pAtkRangeAdd`, e.g. Long Shot 113).
     pub p_atk_range_add: f64,
+    /// Bow attack-reuse multiplier (`atkReuseMul`, Quick Recovery SA).
+    pub atk_reuse_mul: f64,
+    /// Incoming active-heal multiplier (`gainHpMul` / `gainHp`, Dark Crystal Heavy Set 3530).
+    pub gain_hp_mul: f64,
+    /// Trait vulnerability multipliers (armor sets and equipment skills; `< 1.0` resists).
+    pub bleed_vuln_mul: f64,
+    pub poison_vuln_mul: f64,
+    pub sleep_vuln_mul: f64,
+    pub root_vuln_mul: f64,
+    pub stun_vuln_mul: f64,
+    pub paralyze_vuln_mul: f64,
     /// Percent of incoming HP damage redirected to an active servitor (`transDam`, Transfer Pain 1262, `0..=100`).
     pub trans_dam: f64,
     /// Effective shield defense cone angle in degrees (`shieldDefAngle`, Aegis 316 / Aegis Stance 318).
@@ -283,6 +296,7 @@ impl Default for EffectStatModifiers {
             reflect_skill_magic: 0.0,
             reflect_skill_physic: 0.0,
             dance_mp_consume_mul: 1.0,
+            song_mp_consume_mul: 1.0,
             absorb_dam: 0.0,
             absorb_dam_mul: 1.0,
             m_reuse_mul: 1.0,
@@ -297,6 +311,14 @@ impl Default for EffectStatModifiers {
             fall_add: 0.0,
             fall_mul: 1.0,
             p_atk_range_add: 0.0,
+            atk_reuse_mul: 1.0,
+            gain_hp_mul: 1.0,
+            bleed_vuln_mul: 1.0,
+            poison_vuln_mul: 1.0,
+            sleep_vuln_mul: 1.0,
+            root_vuln_mul: 1.0,
+            stun_vuln_mul: 1.0,
+            paralyze_vuln_mul: 1.0,
             trans_dam: 0.0,
             shield_def_angle: 0.0,
             hit_main_target: false,
@@ -403,14 +425,25 @@ impl EffectStatModifiers {
             "reflectDam" => self.reflect_dam += value,
             "reflectSkillMagic" => self.reflect_skill_magic = value,
             "reflectSkillPhysic" => self.reflect_skill_physic = value,
-            "danceMpConsumeMul" | "danceMpConsume" => self.dance_mp_consume_mul *= value,
+            "danceMpConsumeMul" | "danceMpConsume" | "danceMpConsumeRate" => {
+                self.dance_mp_consume_mul *= value
+            }
+            "songMpConsumeMul" | "songMpConsume" | "songMpConsumeRate" => {
+                self.song_mp_consume_mul *= value
+            }
+            "musicMpConsumeMul" | "musicMpConsume" | "musicMpConsumeRate" => {
+                self.dance_mp_consume_mul *= value;
+                self.song_mp_consume_mul *= value;
+            }
             "absorbDam" => self.absorb_dam += value,
             "absorbDamMul" => self.absorb_dam_mul *= value,
             "mReuseMul" => self.m_reuse_mul *= value,
             "mReuseDiv" => self.m_reuse_div *= value,
             "pReuseMul" => self.p_reuse_mul *= value,
             "pReuseDiv" => self.p_reuse_div *= value,
-            "magicalMpConsumeMul" => self.magic_mp_consume_mul *= value,
+            "magicalMpConsumeMul" | "magicalMpConsumeRateMul" => {
+                self.magic_mp_consume_mul *= value
+            }
             "physicalMpConsumeMul" => self.physical_mp_consume_mul *= value,
             "expMul" => self.exp_mul *= value,
             "atkCountMaxAdd" => self.atk_count_max_add += value,
@@ -419,6 +452,14 @@ impl EffectStatModifiers {
             "fallAdd" => self.fall_add += value,
             "fallMul" => self.fall_mul *= value,
             "pAtkRangeAdd" => self.p_atk_range_add += value,
+            "atkReuseMul" => self.atk_reuse_mul *= value,
+            "gainHpMul" | "gainHp" => self.gain_hp_mul *= value,
+            "bleedVuln" => self.bleed_vuln_mul *= value,
+            "poisonVuln" => self.poison_vuln_mul *= value,
+            "sleepVuln" => self.sleep_vuln_mul *= value,
+            "rootVuln" => self.root_vuln_mul *= value,
+            "stunVuln" => self.stun_vuln_mul *= value,
+            "paralyzeVuln" => self.paralyze_vuln_mul *= value,
             "transDam" => self.trans_dam += value,
             "shieldDefAngle" => {
                 if value > self.shield_def_angle {
@@ -431,6 +472,25 @@ impl EffectStatModifiers {
             "debuffVuln" => self.debuff_vuln_mul *= value,
             "cancelVuln" => self.cancel_vuln_mul *= value,
             _ => {}
+        }
+    }
+
+    /// Trait vulnerability multiplier for a lowercased `*vuln` key (`1.0` when absent).
+    #[inline]
+    pub fn trait_vuln_mul(&self, vuln_key_lower: &str) -> f64 {
+        let raw = match vuln_key_lower {
+            "bleedvuln" => self.bleed_vuln_mul,
+            "poisonvuln" => self.poison_vuln_mul,
+            "sleepvuln" => self.sleep_vuln_mul,
+            "rootvuln" => self.root_vuln_mul,
+            "stunvuln" => self.stun_vuln_mul,
+            "paralyzevuln" => self.paralyze_vuln_mul,
+            _ => 1.0,
+        };
+        if raw.is_finite() && raw >= 0.0 {
+            raw
+        } else {
+            1.0
         }
     }
 
@@ -520,6 +580,7 @@ pub fn abnormal_mask_for_key(key_or_category: &str) -> u32 {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct EffectImpairments {
     pub disabled: bool,
+    pub petrified: bool,
     pub afraid: bool,
     pub confused: bool,
     pub rooted: bool,
@@ -538,6 +599,10 @@ impl EffectImpairments {
         let is = |needle: &str| k == needle || c == needle;
         if ["stun", "sleep", "paralyze", "fear"].iter().any(|n| is(n)) {
             self.disabled = true;
+        }
+        if is("petrification") {
+            self.disabled = true;
+            self.petrified = true;
         }
         if is("fear") {
             self.afraid = true;
@@ -637,6 +702,38 @@ pub fn can_use_basic_action(impairments: &EffectImpairments) -> bool {
     !(impairments.disabled || impairments.fake_death)
 }
 
+/// Incoming damage permission: C4 petrification (`Dance of Medusa` 367)
+/// renders the target immune to damage while turned to stone.
+#[inline]
+pub fn can_take_damage(impairments: &EffectImpairments) -> bool {
+    !impairments.petrified
+}
+
+/// Computes one flee step directly away from `source` for a feared actor.
+/// Falls back to `+X` when the actor and fear source share exact coordinates.
+#[inline]
+pub fn fear_flee_destination(
+    actor_x: f64,
+    actor_y: f64,
+    source_x: f64,
+    source_y: f64,
+    step_dist: f64,
+) -> (f64, f64) {
+    let dist = if step_dist.is_finite() && step_dist > 0.0 {
+        step_dist
+    } else {
+        0.0
+    };
+    let dx = actor_x - source_x;
+    let dy = actor_y - source_y;
+    let len = (dx * dx + dy * dy).sqrt();
+    if !len.is_finite() || len <= 1e-6 {
+        (actor_x + dist, actor_y)
+    } else {
+        (actor_x + (dx / len) * dist, actor_y + (dy / len) * dist)
+    }
+}
+
 /// Resolves C4 stack order for an effect (`EffectStore.js::resolveStackOrder`).
 pub fn resolve_effect_stack_order(
     explicit_order: Option<f64>,
@@ -669,6 +766,20 @@ pub fn resolve_effect_stack_order(
     }
 }
 
+/// Maps a raw wire skill level to a comparable `(enchant_tier, rank)` pair so
+/// enchanted Cost-route levels (`141..=170`) never outrank higher Power-route
+/// levels (`101..=130`), and equal enchant steps on either route refresh cleanly.
+#[inline]
+pub fn effect_level_rank(level: i32) -> (i32, i32) {
+    if (101..=130).contains(&level) {
+        (1, level - 100)
+    } else if (141..=170).contains(&level) {
+        (1, level - 140)
+    } else {
+        (0, level.max(1))
+    }
+}
+
 /// Checks C4 stack displacement (`EffectStore.js::displacedBy`).
 ///
 /// Returns `None` if `incoming` is blocked by a strictly stronger existing effect.
@@ -693,7 +804,7 @@ pub fn check_effect_displacement(
 
     for (idx, entry) in existing.iter().enumerate() {
         if entry.key == incoming.key {
-            if entry.level > incoming.level {
+            if effect_level_rank(entry.level) > effect_level_rank(incoming.level) {
                 return None;
             }
             return Some(vec![idx]);
@@ -882,6 +993,12 @@ mod tests {
         assert_eq!(check_effect_displacement(&[k1.clone()], &k1), Some(vec![0]));
         assert_eq!(check_effect_displacement(&[k1.clone()], &k2), Some(vec![0]));
         assert_eq!(check_effect_displacement(&[k1.clone()], &k_other), Some(vec![]));
+        let cost_p1 = EffectStackMeta { key: "mental_shield", stack_family: None, level: 141, ..d1.clone() };
+        let power_p1 = EffectStackMeta { key: "mental_shield", stack_family: None, level: 101, ..d1.clone() };
+        let power_p30 = EffectStackMeta { key: "mental_shield", stack_family: None, level: 130, ..d1.clone() };
+        assert_eq!(check_effect_displacement(&[cost_p1.clone()], &power_p30), Some(vec![0]));
+        assert_eq!(check_effect_displacement(&[power_p30], &cost_p1), None);
+        assert_eq!(check_effect_displacement(&[cost_p1], &power_p1), Some(vec![0]));
 
         // Slot limit: 21 counted buffs evicts oldest (index 0)
         let mut buffs = Vec::new();
@@ -993,6 +1110,25 @@ mod tests {
         assert_eq!(mods.stun_resist, 20.0);
         assert_eq!(mods.cancel_resist, 5.0);
         assert_eq!(mods.cancel_add, -43.0);
+        let mut gear = EffectStatModifiers::default();
+        gear.apply_stat("atkReuseMul", 0.8);
+        gear.apply_stat("magicalMpConsumeRateMul", 1.15);
+        gear.apply_stat("gainHpMul", 1.04);
+        gear.apply_stat("bleedVuln", 0.2);
+        gear.apply_stat("poisonVuln", 0.8);
+        gear.apply_stat("sleepVuln", 0.3);
+        gear.apply_stat("rootVuln", 0.3);
+        gear.apply_stat("stunVuln", 0.5);
+        gear.apply_stat("paralyzeVuln", 0.5);
+        assert!((gear.atk_reuse_mul - 0.8).abs() < 1e-12);
+        assert!((gear.magic_mp_consume_mul - 1.15).abs() < 1e-12);
+        assert!((gear.gain_hp_mul - 1.04).abs() < 1e-12);
+        assert!((gear.trait_vuln_mul("bleedvuln") - 0.2).abs() < 1e-12);
+        assert!((gear.trait_vuln_mul("poisonvuln") - 0.8).abs() < 1e-12);
+        assert!((gear.trait_vuln_mul("sleepvuln") - 0.3).abs() < 1e-12);
+        assert!((gear.trait_vuln_mul("rootvuln") - 0.3).abs() < 1e-12);
+        assert!((gear.trait_vuln_mul("stunvuln") - 0.5).abs() < 1e-12);
+        assert!((gear.trait_vuln_mul("paralyzevuln") - 0.5).abs() < 1e-12);
         assert_eq!(mods.fire_resist, 15.0);
         assert_eq!(mods.water_resist, 16.0);
         assert_eq!(mods.wind_resist, 17.0);
@@ -1476,5 +1612,35 @@ mod periodic_tick_tests {
         assert!((mods.breath_mul - 1.2).abs() < 1e-12);
         assert_eq!(mods.fall_add, -60.0);
         assert!((mods.fall_mul - 0.42).abs() < 1e-12);
+    }
+
+    #[test]
+    fn petrification_blocks_damage_and_fear_flees_away() {
+        let mut pet = EffectImpairments::default();
+        pet.absorb_control("petrification", "paralyze");
+        assert!(pet.disabled && pet.petrified);
+        assert!(!can_take_damage(&pet));
+        assert!(!can_attack(&pet));
+        assert!(!can_move(&pet));
+        assert!(!can_cast(&pet, false));
+        assert!(can_take_damage(&EffectImpairments::default()));
+
+        let (fx, fy) = fear_flee_destination(10.0, 20.0, 10.0, 10.0, 100.0);
+        assert!((fx - 10.0).abs() < 1e-9 && (fy - 120.0).abs() < 1e-9);
+        let (sx, sy) = fear_flee_destination(5.0, 5.0, 5.0, 5.0, 50.0);
+        assert!((sx - 55.0).abs() < 1e-9 && (sy - 5.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn mp_consume_rate_splits_dance_and_song_buckets() {
+        let mut mods = EffectStatModifiers::default();
+        mods.apply_stat("danceMpConsumeRate", 0.8);
+        assert!((mods.dance_mp_consume_mul - 0.8).abs() < 1e-12);
+        assert!((mods.song_mp_consume_mul - 1.0).abs() < 1e-12);
+        mods.apply_stat("songMpConsumeRate", 0.7);
+        assert!((mods.song_mp_consume_mul - 0.7).abs() < 1e-12);
+        mods.apply_stat("musicMpConsumeRate", 0.5);
+        assert!((mods.dance_mp_consume_mul - 0.4).abs() < 1e-12);
+        assert!((mods.song_mp_consume_mul - 0.35).abs() < 1e-12);
     }
 }

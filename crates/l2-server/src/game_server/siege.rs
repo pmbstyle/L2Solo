@@ -1657,6 +1657,47 @@ fn spawn_siege_entity(
     oid
 }
 
+/// Registers all catalog doors for `castle_id` into `siege_runtime` and `aoi_grid`
+/// (idempotent via `door_by_catalog_id`), so castle doors are visible and unlockable
+/// outside active siege windows without spawning towers or siege guards.
+pub(super) fn ensure_castle_doors(state: &mut WorldState, castle_id: u32) {
+    for def in castle_doors_def(castle_id) {
+        if state
+            .npc_world
+            .siege_runtime
+            .door_by_catalog_id
+            .contains_key(&def.id)
+        {
+            continue;
+        }
+        let oid = state.npc_world.siege_runtime.allocate_door_object_id();
+        state.aoi_grid.upsert(oid, def.position.loc_x, def.position.loc_y);
+        state
+            .npc_world
+            .siege_runtime
+            .door_by_catalog_id
+            .insert(def.id, oid);
+        state.npc_world.siege_runtime.doors.insert(
+            oid,
+            CastleDoorState {
+                object_id: oid,
+                castle_id,
+                door_id: def.id,
+                group: def.group,
+                x: def.position.loc_x,
+                y: def.position.loc_y,
+                z: def.position.loc_z,
+                hp: def.hp,
+                max_hp: def.hp,
+                open: def.default_open,
+                default_open: def.default_open,
+                invulnerable: def.invulnerable,
+                p_def: def.p_def,
+            },
+        );
+    }
+}
+
 /// Ensures doors, control towers, and holy artifacts are materialized for `castle_id`.
 /// Materializes all catalog castle doors for `castle_id` into runtime state and
 /// `aoi_grid` so peacetime `DoorInfo` (0x4c), chamberlain open/close toggles, and
@@ -1972,6 +2013,41 @@ pub(super) fn spawn_castle_guards(
 #[inline]
 pub(super) fn is_castle_door_id(state: &WorldState, object_id: u32) -> bool {
     state.npc_world.siege_runtime.doors.contains_key(&object_id)
+}
+
+/// Returns world coordinates `(x, y, z, radius)` for a castle door object id.
+pub(super) fn castle_door_target(state: &WorldState, object_id: u32) -> Option<(f64, f64, f64, f64)> {
+    let door = state.npc_world.siege_runtime.doors.get(&object_id)?;
+    if door.is_destroyed() || door.open {
+        return None;
+    }
+    Some((door.x, door.y, door.z, 60.0))
+}
+
+/// Attempts to open a closed, intact castle door via `Unlock` (skill 27).
+/// Returns `None` if the door is missing, destroyed, or already open;
+/// `Some(true)` on successful unlock; `Some(false)` on failed roll.
+pub(super) fn try_unlock_door(
+    state: &mut WorldState,
+    object_id: u32,
+    chance_pct: f64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> Option<bool> {
+    let roll = state.npc_world.rng.next_f64() * 100.0;
+    let updated = {
+        let door = state.npc_world.siege_runtime.doors.get_mut(&object_id)?;
+        if door.is_destroyed() || door.open {
+            return None;
+        }
+        if !l2_skills_core::lifecycle::unlock_door_succeeds(chance_pct, roll) {
+            return Some(false);
+        }
+        door.open = true;
+        door.clone()
+    };
+    sync_castle_door_geodata_mask(state, updated.castle_id);
+    broadcast_door_status(state, &updated, None, outbound);
+    Some(true)
 }
 
 fn castle_door_geodata_mask(siege_runtime: &SiegeRuntimeState, castle_id: u32) -> i32 {

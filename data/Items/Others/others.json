@@ -14445,5 +14445,9 @@
     "selfId": 6398,
     "template": { "kind": "Other.Spellbook", "name": "Spellbook: Body of Avatar", "class1": 4, "class2": 5, "mass": 120, "price": 4600 },
     "etc": { "stackable": false, "consumable": false }
+},{
+    "selfId": 5806,
+    "template": { "kind": "Other.None", "name": "Charm of Luck: A-Grade", "class1": 4, "class2": 5, "mass": 10, "price": 2700 },
+    "etc": { "stackable": true, "consumable": true }
 }
 ]

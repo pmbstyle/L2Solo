@@ -65,6 +65,47 @@ impl StatSituation {
     }
 }
 
+/// Non-effect combat multipliers sourced strictly from equipped gear, armor
+/// sets, weapon SAs, and passive skills (excludes active `session.effects` so
+/// consumers reading `session.effects` never double-count).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct GearCombatMultipliers {
+    pub gain_hp_mul: f64,
+    pub magic_mp_consume_mul: f64,
+    pub trait_mods: EffectStatModifiers,
+}
+
+impl Default for GearCombatMultipliers {
+    fn default() -> Self {
+        Self {
+            gain_hp_mul: 1.0,
+            magic_mp_consume_mul: 1.0,
+            trait_mods: EffectStatModifiers::default(),
+        }
+    }
+}
+
+/// Evaluates only non-effect stat sources (equipment item skills, weapon SAs,
+/// armor sets, and passive skills) for `gainHpMul`, `magicalMpConsumeRateMul`,
+/// and trait `*Vuln` multipliers without touching active `session.effects`.
+pub(super) fn compute_non_effect_multipliers(
+    world_data: &LoadedWorldData,
+    ch: &CharacterRecord,
+    situation: &StatSituation,
+) -> GearCombatMultipliers {
+    let gear = build_gear_context(world_data, ch);
+    let mut mods = EffectStatModifiers::default();
+    apply_equipment_item_skills(&mut mods, world_data, ch, situation);
+    apply_armor_sets(&mut mods, &gear);
+    apply_passive_skills(&mut mods, world_data, ch, &gear, situation);
+    let pos_mul = |v: f64| if v.is_finite() && v > 0.0 { v } else { 1.0 };
+    GearCombatMultipliers {
+        gain_hp_mul: pos_mul(mods.gain_hp_mul),
+        magic_mp_consume_mul: pos_mul(mods.magic_mp_consume_mul),
+        trait_mods: mods,
+    }
+}
+
 /// Merged non-effect stats plus the armor Max MP bonus that is added before
 /// `maxMpMul` (`Backpack.fetchTotalArmorBonusMp`).
 #[derive(Clone, Copy, Debug)]
@@ -1571,6 +1612,34 @@ mod source_tests {
         // Negative controls: sword does not trigger the bow block; partial set is inactive.
         close(sword.p_atk_mul, 1.0);
         close(add(&character(partial_bow, vec![])).mods.p_atk_mul, 1.0);
+
+        // Non-effect multipliers for armor-set gainHpMul/vulns and SA economy stats.
+        let dc_heavy = character(
+            vec![gear(1, 365, 10, 0), gear(2, 388, 11, 0), gear(3, 512, 6, 0), gear(4, 5765, 9, 0), gear(5, 5777, 12, 0)],
+            vec![],
+        );
+        let sit = situation(100.0, 100.0);
+        let dc_mul = compute_non_effect_multipliers(real_world(), &dc_heavy, &sit);
+        close(dc_mul.gain_hp_mul, 1.04);
+        close(dc_mul.trait_mods.trait_vuln_mul("paralyzevuln"), 0.5);
+        let dc_partial = character(vec![gear(1, 365, 10, 0), gear(2, 388, 11, 0)], vec![]);
+        close(compute_non_effect_multipliers(real_world(), &dc_partial, &sit).gain_hp_mul, 1.0);
+
+        let ic_shielded = character(
+            vec![gear(1, 6373, 10, 0), gear(2, 6374, 11, 0), gear(3, 6378, 6, 0), gear(4, 6375, 9, 0), gear(5, 6376, 12, 0), gear(6, 6377, 8, 0)],
+            vec![],
+        );
+        let ic_mul = compute_non_effect_multipliers(real_world(), &ic_shielded, &sit);
+        close(ic_mul.trait_mods.trait_vuln_mul("sleepvuln"), 0.3);
+        close(ic_mul.trait_mods.trait_vuln_mul("rootvuln"), 0.3);
+        close(ic_mul.trait_mods.trait_vuln_mul("poisonvuln"), 0.2);
+        close(ic_mul.trait_mods.trait_vuln_mul("bleedvuln"), 0.2);
+
+        let nirvana = character(vec![gear(1, 7707, 7, 0)], vec![]);
+        close(compute_non_effect_multipliers(real_world(), &nirvana, &sit).magic_mp_consume_mul, 1.15);
+        close(add(&nirvana).mods.m_atk_add, 99.0);
+        let quick_bow = character(vec![gear(1, 4815, 14, 0)], vec![]);
+        close(add(&quick_bow).mods.atk_reuse_mul, 0.8);
     }
 
     #[test]

@@ -660,6 +660,8 @@ pub enum GameRequest {
     RequestSsqStatus { page: u8 },
     ShowMap,
     ExtendedAutoSoulShot { item_id: i32, enabled: i32 },
+    RequestExEnchantSkillInfo { skill_id: i32, skill_level: i32 },
+    RequestExEnchantSkill { skill_id: i32, skill_level: i32 },
     ExtendedOther { sub_opcode: i16 },
 }
 
@@ -795,6 +797,8 @@ impl GameRequest {
             Self::RequestSsqStatus { .. } => "RequestSsqStatus",
             Self::ShowMap => "ShowMap",
             Self::ExtendedAutoSoulShot { .. } => "ExtendedAutoSoulShot",
+            Self::RequestExEnchantSkillInfo { .. } => "RequestExEnchantSkillInfo",
+            Self::RequestExEnchantSkill { .. } => "RequestExEnchantSkill",
             Self::ExtendedOther { .. } => "ExtendedOther",
         }
     }
@@ -1203,13 +1207,20 @@ pub fn decode_game_request(buf: &[u8]) -> Result<GameRequest, RequestDecodeError
         0xcd => Ok(GameRequest::ShowMap),
         0xd0 => {
             let sub = r.read_h()?;
-            if sub == 5 {
-                Ok(GameRequest::ExtendedAutoSoulShot {
+            match sub {
+                5 => Ok(GameRequest::ExtendedAutoSoulShot {
                     item_id: r.read_d()?,
                     enabled: r.read_d()?,
-                })
-            } else {
-                Ok(GameRequest::ExtendedOther { sub_opcode: sub })
+                }),
+                6 => Ok(GameRequest::RequestExEnchantSkillInfo {
+                    skill_id: r.read_d()?,
+                    skill_level: r.read_d()?,
+                }),
+                7 => Ok(GameRequest::RequestExEnchantSkill {
+                    skill_id: r.read_d()?,
+                    skill_level: r.read_d()?,
+                }),
+                _ => Ok(GameRequest::ExtendedOther { sub_opcode: sub }),
             }
         }
         other => Err(RequestDecodeError::UnknownOpcode(other)),
@@ -1251,6 +1262,17 @@ mod tests {
                 target: Some("TargetChar".to_string()),
             }
         );
+
+        // Extended skill enchant requests (0xd0:0x06 and 0xd0:0x07).
+        for (sub, expected) in [
+            (6i16, GameRequest::RequestExEnchantSkillInfo { skill_id: 1, skill_level: 101 }),
+            (7i16, GameRequest::RequestExEnchantSkill { skill_id: 1, skill_level: 101 }),
+        ] {
+            let mut ext = PacketWriter::new(0xd0);
+            ext.write_h(sub).write_d(1).write_d(101);
+            let ext_raw = ext.finish(false);
+            assert_eq!(decode_game_request(&ext_raw).unwrap(), expected);
+        }
 
         // Unterminated string returns exact offset.
         let bad = [0x38u8, b'a', 0, b'b', 0];
@@ -2157,39 +2179,58 @@ mod proofs {
             }
             1 => {
                 let res = decode_game_request(&buf[..3]);
-                if sub == 5 {
+                if matches!(sub, 5 | 6 | 7) {
                     assert!(matches!(res, Err(RequestDecodeError::Wire(_))));
-                    kani::cover!(true, "ext sub=5 truncated");
+                    kani::cover!(true, "ext sub=5/6/7 truncated");
                 } else {
                     match res {
                         Ok(GameRequest::ExtendedOther { sub_opcode }) => {
                             assert_eq!(sub_opcode, sub);
                         }
-                        _ => panic!("ext sub!=5 must decode ExtendedOther"),
+                        _ => panic!("ext sub!=5/6/7 must decode ExtendedOther"),
                     }
                     kani::cover!(true, "ext other decoded");
                 }
             }
             _ => {
                 let res = decode_game_request(&buf[..11]);
-                if sub == 5 {
-                    let exp_item = i32::from_le_bytes([buf[3], buf[4], buf[5], buf[6]]);
-                    let exp_enabled = i32::from_le_bytes([buf[7], buf[8], buf[9], buf[10]]);
-                    match res {
-                        Ok(GameRequest::ExtendedAutoSoulShot { item_id, enabled }) => {
-                            assert_eq!(item_id, exp_item);
-                            assert_eq!(enabled, exp_enabled);
+                let exp_a = i32::from_le_bytes([buf[3], buf[4], buf[5], buf[6]]);
+                let exp_b = i32::from_le_bytes([buf[7], buf[8], buf[9], buf[10]]);
+                match sub {
+                    5 => {
+                        match res {
+                            Ok(GameRequest::ExtendedAutoSoulShot { item_id, enabled }) => {
+                                assert_eq!(item_id, exp_a);
+                                assert_eq!(enabled, exp_b);
+                            }
+                            _ => panic!("ext sub=5 must decode ExtendedAutoSoulShot"),
                         }
-                        _ => panic!("ext sub=5 must decode ExtendedAutoSoulShot"),
+                        kani::cover!(true, "ext sub=5 decoded");
                     }
-                    kani::cover!(true, "ext sub=5 decoded");
-                } else {
-                    match res {
+                    6 => {
+                        match res {
+                            Ok(GameRequest::RequestExEnchantSkillInfo { skill_id, skill_level }) => {
+                                assert_eq!(skill_id, exp_a);
+                                assert_eq!(skill_level, exp_b);
+                            }
+                            _ => panic!("ext sub=6 must decode RequestExEnchantSkillInfo"),
+                        }
+                    }
+                    7 => {
+                        match res {
+                            Ok(GameRequest::RequestExEnchantSkill { skill_id, skill_level }) => {
+                                assert_eq!(skill_id, exp_a);
+                                assert_eq!(skill_level, exp_b);
+                            }
+                            _ => panic!("ext sub=7 must decode RequestExEnchantSkill"),
+                        }
+                    }
+                    _ => match res {
                         Ok(GameRequest::ExtendedOther { sub_opcode }) => {
                             assert_eq!(sub_opcode, sub);
                         }
-                        _ => panic!("ext sub!=5 must decode ExtendedOther"),
-                    }
+                        _ => panic!("ext sub!=5/6/7 must decode ExtendedOther"),
+                    },
                 }
             }
         }

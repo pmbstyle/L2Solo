@@ -67146,7 +67146,7 @@
       ]
     },
     "oracle-vectors/d2-reconciliation.json": {
-      "sha256": "ff2b2b55b9062615cc78883420636f87a51f93af926a98a7836684817a71724c",
+      "sha256": "b5b6e8cea83eb6fd84c4a0869ab3ad761c1d9c87f54d2d86c5ae8cd764939f44",
       "rules": [
         "shop.price_resolution"
       ],
@@ -67430,7 +67430,7 @@
       ]
     },
     "oracle-vectors/exp-level-gap.json": {
-      "sha256": "7757963e0ac121e426c8c08a9cea1c7b2d90b694149f3f58077fc31fe786b552",
+      "sha256": "ccffeb882cf3bdc7aa49bd708fea5d52cf2933bbf4dde88ee800f30d42084d0a",
       "rules": [
         "exp.level_gap_factor"
       ],
@@ -67611,7 +67611,7 @@
       ]
     },
     "oracle-vectors/item-data-invariants.json": {
-      "sha256": "f5f65912d9fc2680fd569035c9327423fcd200897c6e40912f1c177db5cd1364",
+      "sha256": "54fb084e809cd04069fad0e0395c047d8b3a33fa8b741a41eb12272bb3e4f9a3",
       "rules": [
         "item.data_reference_integrity",
         "craft.recipe_data"
@@ -67635,7 +67635,7 @@
       ]
     },
     "oracle-vectors/item-rules.json": {
-      "sha256": "83108bebcd89ffde1c35c9aa2407bc8e46afbae74635c90e228b37855a144727",
+      "sha256": "8fbd51b13a40c7c51c2e11c0a9c3cdb31eb45b9b6adbda5bdabb007fa33e30f4",
       "rules": [
         "item.stackable_semantics",
         "item.data_bounds",
@@ -68446,7 +68446,7 @@
       ]
     },
     "oracle-vectors/sa-sets-enchant.json": {
-      "sha256": "cd1ab1777bacc28b60e838ec33330b5c91530e2b20440a22e553d0d00ad15cf8",
+      "sha256": "876becb49c9eac9c69229e9aebdb3d4dee31976a02dd8bdcc952bf2625d5b022",
       "rules": [
         "sa.weapon_passives",
         "sa.weapon_procs",

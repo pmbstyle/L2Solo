@@ -1442,6 +1442,20 @@ impl C4WireClient {
         self.send_packet(w)
     }
 
+    /// Sends `RequestExEnchantSkillInfo` (`0xd0`, sub `0x06`).
+    pub fn ex_enchant_skill_info(&mut self, skill_id: i32, skill_level: i32) -> Result<(), String> {
+        let mut w = PacketWriter::new(0xd0);
+        w.write_h(6).write_d(skill_id).write_d(skill_level);
+        self.send_packet(w)
+    }
+
+    /// Sends `RequestExEnchantSkill` (`0xd0`, sub `0x07`).
+    pub fn ex_enchant_skill(&mut self, skill_id: i32, skill_level: i32) -> Result<(), String> {
+        let mut w = PacketWriter::new(0xd0);
+        w.write_h(7).write_d(skill_id).write_d(skill_level);
+        self.send_packet(w)
+    }
+
     /// Sends `ActionUse (0x45)`.
     pub fn action_use(&mut self, action_id: i32, ctrl: bool, shift: bool) -> Result<(), String> {
         let mut w = PacketWriter::new(0x45);
@@ -2471,6 +2485,100 @@ pub fn decode_ex_auto_soul_shot(buf: &[u8]) -> Result<(i32, bool), DecodeError> 
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExEnchantSkillInfoPacket {
+    pub skill_id: i32,
+    pub skill_level: i32,
+    pub sp_cost: i32,
+    pub exp_cost: i64,
+    pub rate_pct: i32,
+    pub reqs: Vec<(i32, i32, i32, i32)>,
+}
+
+/// Decodes `ExEnchantSkillList (0xfe:0x17)` -> `Vec<(skill_id, skill_level, sp_cost, exp_cost)>`.
+pub fn decode_ex_enchant_skill_list(
+    buf: &[u8],
+) -> Result<Vec<(i32, i32, i32, i64)>, DecodeError> {
+    let mut r = begin_decode(buf, 0xfe)?;
+    let sub = r.read_h()?;
+    if sub != 0x17 {
+        return Err(DecodeError::UnexpectedOpcode {
+            expected: 0x17,
+            actual: Some(u8::try_from(sub & 0xff).unwrap_or(0)),
+        });
+    }
+    let count = checked_count(r.read_d()?, "ex_enchant_skill_list.entries", r.remaining(), 20)?;
+    let mut out = Vec::with_capacity(count);
+    for _ in 0..count {
+        out.push((r.read_d()?, r.read_d()?, r.read_d()?, r.read_q()?));
+    }
+    Ok(out)
+}
+
+/// Decodes `ExEnchantSkillInfo (0xfe:0x18)`.
+pub fn decode_ex_enchant_skill_info(buf: &[u8]) -> Result<ExEnchantSkillInfoPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0xfe)?;
+    let sub = r.read_h()?;
+    if sub != 0x18 {
+        return Err(DecodeError::UnexpectedOpcode {
+            expected: 0x18,
+            actual: Some(u8::try_from(sub & 0xff).unwrap_or(0)),
+        });
+    }
+    let skill_id = r.read_d()?;
+    let skill_level = r.read_d()?;
+    let sp_cost = r.read_d()?;
+    let exp_cost = r.read_q()?;
+    let rate_pct = r.read_d()?;
+    let count = checked_count(r.read_d()?, "ex_enchant_skill_info.reqs", r.remaining(), 16)?;
+    let mut reqs = Vec::with_capacity(count);
+    for _ in 0..count {
+        reqs.push((r.read_d()?, r.read_d()?, r.read_d()?, r.read_d()?));
+    }
+    Ok(ExEnchantSkillInfoPacket {
+        skill_id,
+        skill_level,
+        sp_cost,
+        exp_cost,
+        rate_pct,
+        reqs,
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AttackPacket {
+    pub attacker_id: i32,
+    pub hits: Vec<(i32, i32, u8)>,
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+}
+
+/// Decodes `Attack (0x05)` including all additional hits (dual/dualfist & polearm sweep).
+pub fn decode_attack_packet(buf: &[u8]) -> Result<AttackPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x05)?;
+    let attacker_id = r.read_d()?;
+    let t1 = r.read_d()?;
+    let d1 = r.read_d()?;
+    let f1 = r.read_c()?;
+    let x = r.read_d()?;
+    let y = r.read_d()?;
+    let z = r.read_d()?;
+    let extra = checked_count(i32::from(r.read_h()?), "attack.extra_hits", r.remaining(), 9)?;
+    let mut hits = Vec::with_capacity(1 + extra);
+    hits.push((t1, d1, f1));
+    for _ in 0..extra {
+        hits.push((r.read_d()?, r.read_d()?, r.read_c()?));
+    }
+    Ok(AttackPacket {
+        attacker_id,
+        hits,
+        x,
+        y,
+        z,
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NpcInfoPacket {
     pub object_id: i32,
     pub npc_id: i32,
@@ -2481,6 +2589,38 @@ pub struct NpcInfoPacket {
     pub dead: bool,
     pub name: String,
     pub title: String,
+}
+
+/// Decodes `(object_id, abnormal_mask)` from `NpcInfo` (`0x16`).
+pub fn decode_npc_abnormal_mask(buf: &[u8]) -> Result<(i32, u32), DecodeError> {
+    let mut r = begin_decode(buf, 0x16)?;
+    let object_id = r.read_d()?;
+    let _npc_id = r.read_d()?;
+    let _attackable = r.read_d()?;
+    let _x = r.read_d()?;
+    let _y = r.read_d()?;
+    let _z = r.read_d()?;
+    let _head = r.read_d()?;
+    let _ = r.read_d()?;
+    for _ in 0..10 {
+        let _ = r.read_d()?;
+    }
+    for _ in 0..4 {
+        let _ = r.read_f()?;
+    }
+    for _ in 0..3 {
+        let _ = r.read_d()?;
+    }
+    for _ in 0..5 {
+        let _ = r.read_c()?;
+    }
+    let _name = r.read_s()?;
+    let _title = r.read_s()?;
+    for _ in 0..3 {
+        let _ = r.read_d()?;
+    }
+    let abnormal_mask = r.read_d()? as u32;
+    Ok((object_id, abnormal_mask))
 }
 
 pub fn decode_npc_info(buf: &[u8]) -> Result<NpcInfoPacket, DecodeError> {

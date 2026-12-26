@@ -372,6 +372,69 @@ pub fn encode_ex_storage_max_count(
     w.finish(true)
 }
 
+/// One entry in C4 `ExEnchantSkillList` (`0xfe:0x17`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EnchantSkillListEntry {
+    pub skill_id: i32,
+    pub skill_level: i32,
+    pub sp_cost: i32,
+    pub exp_cost: i64,
+}
+
+/// One item requirement row in C4 `ExEnchantSkillInfo` (`0xfe:0x18`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EnchantSkillRequirement {
+    pub req_type: i32,
+    pub item_id: i32,
+    pub count: i32,
+    pub unk: i32,
+}
+
+/// Encodes C4 `ExEnchantSkillList` (`0xfe`, sub-opcode `0x17`).
+pub fn encode_ex_enchant_skill_list(entries: &[EnchantSkillListEntry]) -> Vec<u8> {
+    let count_i32 = i32::try_from(entries.len()).unwrap_or(i32::MAX);
+    let count = usize::try_from(count_i32).unwrap_or(0);
+    let mut w = PacketWriter::with_capacity(0xfe, 12 + count * 20);
+    w.write_h(0x17).write_d(count_i32);
+    for e in &entries[..count] {
+        w.write_d(e.skill_id)
+            .write_d(e.skill_level)
+            .write_d(e.sp_cost)
+        .write_d(i32::from_le_bytes(e.exp_cost.to_le_bytes()[0..4].try_into().unwrap_or([0; 4])))
+        .write_d(i32::from_le_bytes(e.exp_cost.to_le_bytes()[4..8].try_into().unwrap_or([0; 4])));
+    }
+    w.finish(true)
+}
+
+/// Encodes C4 `ExEnchantSkillInfo` (`0xfe`, sub-opcode `0x18`).
+pub fn encode_ex_enchant_skill_info(
+    skill_id: i32,
+    skill_level: i32,
+    sp_cost: i32,
+    exp_cost: i64,
+    rate_pct: i32,
+    reqs: &[EnchantSkillRequirement],
+) -> Vec<u8> {
+    let count_i32 = i32::try_from(reqs.len()).unwrap_or(i32::MAX);
+    let count = usize::try_from(count_i32).unwrap_or(0);
+    let mut w = PacketWriter::with_capacity(0xfe, 32 + count * 16);
+    w.write_h(0x18)
+        .write_d(skill_id)
+        .write_d(skill_level)
+        .write_d(sp_cost)
+        .write_d(i32::from_le_bytes(exp_cost.to_le_bytes()[0..4].try_into().unwrap_or([0; 4])))
+        .write_d(i32::from_le_bytes(exp_cost.to_le_bytes()[4..8].try_into().unwrap_or([0; 4])))
+        .write_d(rate_pct)
+        .write_d(count_i32);
+    for req in &reqs[..count] {
+        w.write_d(req.req_type)
+            .write_d(req.item_id)
+            .write_d(req.count)
+            .write_d(req.unk);
+    }
+    w.finish(true)
+}
+
 pub fn encode_join_party(response: i32) -> Vec<u8> {
     encode_single_d(0x3a, response)
 }
@@ -1040,6 +1103,55 @@ mod tests {
         let done_ok = encode_trade_done(true);
         assert_eq!(done_ok[0], 0x22);
         assert_eq!(PacketReader::new(&done_ok).read_d().unwrap(), 1);
+    }
+
+    #[test]
+    fn encode_ex_enchant_skill_packets_match_c4_layouts() {
+        let list = encode_ex_enchant_skill_list(&[EnchantSkillListEntry {
+            skill_id: 1230,
+            skill_level: 101,
+            sp_cost: 250_000,
+            exp_cost: 3_060_000,
+        }]);
+        let mut r = PacketReader::new(&list);
+        assert_eq!(r.opcode(), Some(0xfe));
+        assert_eq!(r.read_h().unwrap(), 0x17);
+        assert_eq!(r.read_d().unwrap(), 1);
+        assert_eq!(r.read_d().unwrap(), 1230);
+        assert_eq!(r.read_d().unwrap(), 101);
+        assert_eq!(r.read_d().unwrap(), 250_000);
+        let lo = r.read_d().unwrap() as u32;
+        let hi = r.read_d().unwrap() as u32;
+        assert_eq!((i64::from(hi) << 32) | i64::from(lo), 3_060_000);
+
+        let info = encode_ex_enchant_skill_info(
+            1230,
+            101,
+            250_000,
+            3_060_000,
+            92,
+            &[EnchantSkillRequirement {
+                req_type: 4,
+                item_id: 6622,
+                count: 1,
+                unk: 0,
+            }],
+        );
+        let mut ir = PacketReader::new(&info);
+        assert_eq!(ir.opcode(), Some(0xfe));
+        assert_eq!(ir.read_h().unwrap(), 0x18);
+        assert_eq!(ir.read_d().unwrap(), 1230);
+        assert_eq!(ir.read_d().unwrap(), 101);
+        assert_eq!(ir.read_d().unwrap(), 250_000);
+        let ilo = ir.read_d().unwrap() as u32;
+        let ihi = ir.read_d().unwrap() as u32;
+        assert_eq!((i64::from(ihi) << 32) | i64::from(ilo), 3_060_000);
+        assert_eq!(ir.read_d().unwrap(), 92);
+        assert_eq!(ir.read_d().unwrap(), 1);
+        assert_eq!(ir.read_d().unwrap(), 4);
+        assert_eq!(ir.read_d().unwrap(), 6622);
+        assert_eq!(ir.read_d().unwrap(), 1);
+        assert_eq!(ir.read_d().unwrap(), 0);
     }
 
     #[test]

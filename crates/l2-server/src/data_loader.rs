@@ -197,6 +197,8 @@ pub struct WeaponSaDef {
     pub conditional_stats: Vec<WeaponSaConditionalStat>,
     /// Optional cone attack angle in degrees (`attackAngle`, e.g., Wide Blow 180°).
     pub attack_angle: Option<f64>,
+    /// Optional bow Cheap Shot SA `(reduced_mp, chance_pct)`.
+    pub cheap_shot: Option<(i64, f64)>,
 }
 
 /// One condition-guarded stat block of a weapon SA passive.
@@ -3161,6 +3163,11 @@ fn load_weapon_sa(data_dir: &Path) -> Result<HashMap<u32, WeaponSaDef>, DataLoad
             .get("attackAngle")
             .and_then(JsonValue::as_f64)
             .filter(|v| v.is_finite() && *v > 0.0);
+        let cheap_shot = raw.get("cheapShot").and_then(|cs| {
+            let mp = cs.get("mp").and_then(JsonValue::as_i64)?;
+            let chance = cs.get("chance").and_then(JsonValue::as_f64)?;
+            (mp >= 0 && chance.is_finite() && chance > 0.0).then_some((mp, chance))
+        });
         out.insert(
             self_id,
             WeaponSaDef {
@@ -3170,6 +3177,7 @@ fn load_weapon_sa(data_dir: &Path) -> Result<HashMap<u32, WeaponSaDef>, DataLoad
                 stats,
                 conditional_stats,
                 attack_angle,
+                cheap_shot,
             },
         );
     }
@@ -7454,7 +7462,8 @@ mod tests {
             items.join("weapon_sa.json"),
             r#"{"weapons":{
                 "4842":{"name":"Body Slasher - Wide Blow","stats":{},"conditionalStats":[],"passive":null,"attackAngle":180},
-                "4841":{"name":"Body Slasher - Haste","stats":{},"conditionalStats":[],"passive":null}
+                "4841":{"name":"Body Slasher - Haste","stats":{},"conditionalStats":[],"passive":null},
+                "7576":{"name":"Draconic Bow - Cheap Shot","stats":{},"conditionalStats":[],"cheapShot":{"mp":1,"chance":26}}
             }}"#,
         )
         .unwrap();
@@ -7462,6 +7471,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(sa.get(&4842).unwrap().attack_angle, Some(180.0));
         assert_eq!(sa.get(&4841).unwrap().attack_angle, None);
+        assert_eq!(sa.get(&7576).unwrap().cheap_shot, Some((1, 26.0)));
+        assert_eq!(sa.get(&4841).unwrap().cheap_shot, None);
     }
 
     #[test]

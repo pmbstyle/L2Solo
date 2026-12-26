@@ -8127,7 +8127,6 @@ const HEART_OF_WARDING_ID: i32 = 12_250;
 const HEART_OF_WARDING_SPOT: (i32, i32, i32) = (154_695, 121_097, -3_757);
 const NOBLESSE_TIARA_ID: i32 = 7694;
 const NOBLESSE_GATE_PASS_ID: i32 = 6651;
-const SOUL_ORE_ID: i32 = 1785;
 const SPIRIT_ORE_ID: i32 = 3031;
 const CHAT_HERO_VOICE_KIND: i32 = 17;
 
@@ -8872,7 +8871,10 @@ fn check_d8_hero_full_live_flow(
             return Err(fail_ev("non-Hero Monument activate/claim negative control failed", format!("afs={c2_afs}")));
         }
 
-        // Pos 1: c1 activates Hero at Monument -> aura flag 1 in UI & c2 CI + 5 Hero skills.
+        // Pos 1: c1 activates Hero at Monument -> aura flag 1 in UI & c2 CI;
+        // positive control: all 8 Noblesse skills remain present;
+        // negative control (canonical C4 olympiad-noblesse.json hero-skill-exclusion-audit):
+        // post-C4 active Hero skills [395, 396, 1374, 1375, 1376] are NOT granted.
         talk_to_npc_at(&mut c1, MONUMENT_OF_HEROES_GODDARD_ID, MONUMENT_OF_HEROES_GODDARD_SPOT, timeout)
             .map_err(|e| fail_ev("talk Monument c1 failed", e))?;
         let seq_act = c1.next_seq();
@@ -8890,56 +8892,30 @@ fn check_d8_hero_full_live_flow(
             .last()
             .map(|sl| sl.skills.into_iter().map(|s| s.id).collect::<Vec<_>>())
             .unwrap_or_default();
-        for want_sid in [395, 396, 1374, 1375, 1376] {
-            if !hero_skills.contains(&want_sid) {
-                return Err(fail_ev("Hero skill missing after activate", format!("missing={want_sid}, got={hero_skills:?}")));
-            }
+        let missing_noble: Vec<i32> = l2_siege_core::olympiad::NOBLESSE_SKILL_IDS
+            .iter()
+            .copied()
+            .filter(|sid| !hero_skills.contains(sid))
+            .collect();
+        if !missing_noble.is_empty() {
+            return Err(fail_ev(
+                "Hero SkillsList(0x58) positive control missing Noblesse skills",
+                format!("missing={missing_noble:?}, total={}", hero_skills.len()),
+            ));
+        }
+        let leaked_post_c4: Vec<i32> = l2_siege_core::olympiad::HERO_SKILL_IDS
+            .iter()
+            .copied()
+            .filter(|sid| hero_skills.contains(sid))
+            .collect();
+        if !leaked_post_c4.is_empty() {
+            return Err(fail_ev(
+                "post-C4 active Hero skills unexpectedly granted after activate",
+                format!("leaked={leaked_post_c4:?}"),
+            ));
         }
         if !matches!(ui_nh, Some((_, 1))) || !matches!(ci_nh, Some((_, 1))) {
             return Err(fail_ev("Hero aura flag != 1 in UserInfo or CharInfo", format!("ui={ui_nh:?}, ci={ci_nh:?}")));
-        }
-
-        // Neg 2 & Pos 2: Heroic Miracle (395) without/with Soul Ore (1785 x40) -> +5400 pDef.
-        let pdef_pre = c1
-            .packets_from(seq_act)
-            .filter(|p| p.opcode == Some(0x04))
-            .filter_map(|p| decode_user_info(&p.body).ok())
-            .filter(|u| u.actor_id == c1_id)
-            .last()
-            .map(|u| u.p_def)
-            .unwrap_or(0);
-        let seq_395_neg = c1.next_seq();
-        c1.skill_use(395, false, false).map_err(fail_msg)?;
-        c1.pump(Duration::from_millis(300));
-        if c1.packets_from(seq_395_neg).any(|p| {
-            p.opcode == Some(0x7f)
-                && decode_abnormal_status_entries(&p.body).is_ok_and(|e| e.iter().any(|x| x.0 == 395))
-        }) {
-            return Err(fail_msg("Heroic Miracle 395 fired without Soul Ore 1785"));
-        }
-        admin_give_item_cmd(&mut c1, CHAR_1, SOUL_ORE_ID, 50, timeout).map_err(fail_msg)?;
-        let seq_395_pos = c1.next_seq();
-        c1.skill_use(395, false, false).map_err(fail_msg)?;
-        c1.wait_packet(seq_395_pos, Duration::from_secs(6), |p| {
-            p.opcode == Some(0x7f)
-                && decode_abnormal_status_entries(&p.body).is_ok_and(|e| e.iter().any(|x| x.0 == 395))
-        })
-        .map_err(|e| fail_ev("Heroic Miracle 395 missing from AbnormalStatusUpdate", e))?;
-        c1.pump(Duration::from_millis(250));
-        let pdef_post = c1
-            .packets_from(seq_395_pos)
-            .filter(|p| p.opcode == Some(0x04))
-            .filter_map(|p| decode_user_info(&p.body).ok())
-            .filter(|u| u.actor_id == c1_id)
-            .last()
-            .map(|u| u.p_def)
-            .unwrap_or(0);
-        let soul_ore_after = read_char_item_qty_ro(&db_path, CHAR_1, SOUL_ORE_ID).map_err(fail_msg)?;
-        if soul_ore_after != 10 || pdef_post < pdef_pre + 5000 {
-            return Err(fail_ev(
-                "Heroic Miracle 395 ore or pDef mismatch",
-                format!("ore={soul_ore_after}, pdef={pdef_pre}->{pdef_post}"),
-            ));
         }
 
         // Pos 3 & Neg 3: Hero Voice (17) reaches distant c3 in Giran, then 10s cooldown rejects spam.
@@ -8960,7 +8936,7 @@ fn check_d8_hero_full_live_flow(
             return Err(fail_msg("Hero Voice 10s cooldown did NOT reject rapid repeat"));
         }
 
-        // Pos 4: Re-talk Monument (admin-give-item cleared active_npc_talk), then claim Infinity Blade (6611)!
+        // Pos 4: Refresh Monument talk state, then claim Infinity Blade (6611)!
         talk_to_npc_at(&mut c1, MONUMENT_OF_HEROES_GODDARD_ID, MONUMENT_OF_HEROES_GODDARD_SPOT, timeout)
             .map_err(|e| fail_ev("re-talk Monument c1 before claim-weapon failed", e))?;
         let seq_cl = c1.next_seq();
@@ -9027,7 +9003,7 @@ fn check_d8_hero_full_live_flow(
             ));
         }
 
-        // Pos 5: return-weapon clears aura (UI+CI), weapon, 5 Hero skills, and Hero Voice.
+        // Pos 5: return-weapon clears aura (UI+CI), weapon, and Hero Voice; keeps Noblesse skills and no post-C4 Hero skills.
         let seq_ret = c1.next_seq();
         let seq_c2_ret = c2.next_seq();
         c1.bypass("olympiad return-weapon").map_err(fail_msg)?;
@@ -9043,7 +9019,8 @@ fn check_d8_hero_full_live_flow(
         if !matches!(ui_post, Some((_, 0)))
             || !matches!(ci_post, Some((_, 0)))
             || wpn_after != 0
-            || [395, 396, 1374, 1375, 1376].iter().any(|sid| sk_after.contains(sid))
+            || l2_siege_core::olympiad::HERO_SKILL_IDS.iter().any(|sid| sk_after.contains(sid))
+            || !l2_siege_core::olympiad::NOBLESSE_SKILL_IDS.iter().all(|sid| sk_after.contains(sid))
             || !c1.packets_from(seq_hv_after).any(|p| p.opcode == Some(0x25))
         {
             return Err(fail_ev(
@@ -9056,7 +9033,7 @@ fn check_d8_hero_full_live_flow(
         let _ = c2.logout_graceful(Duration::from_secs(2));
         let _ = c1.logout_graceful(Duration::from_secs(2));
         Ok(format!(
-            "Hero full live flow verified: 5 real 1v1 matches -> cycle rollover -> standby neg -> activate aura=1 (UI+CI) + 5 skills, 395 ore(50->10) pDef({pdef_pre}->{pdef_post}), Hero Voice global+10s CD, Infinity Blade 6611 equip maxCp({max_cp_pre}->{max_cp_post}), return-weapon cleanup"
+            "Hero full live flow verified: 5 real 1v1 matches -> cycle rollover -> standby neg -> activate aura=1 (UI+CI) + 8 Noblesse skills (post-C4 Hero skills excluded), Hero Voice global+10s CD, Infinity Blade 6611 equip maxCp({max_cp_pre}->{max_cp_post}), return-weapon cleanup"
         ))
     })();
 
@@ -10996,7 +10973,7 @@ fn verify_lv40_prob_failures_live(
     Ok(crops_baseline)
 }
 
-fn check_d7_manor_full_loop(config: &OracleConfig) -> Result<String, (String, Option<String>)> {
+pub(super) fn check_d7_manor_full_loop(config: &OracleConfig) -> Result<String, (String, Option<String>)> {
     if MANOR_WINDOW_START_MS != 72_000_000 {
         return Err(fail_msg("MANOR_WINDOW_START_MS drifted from C4 20:00 UTC"));
     }
@@ -12237,7 +12214,7 @@ fn measure_regen_in_hall(
     Ok((hp_rate, mp_rate))
 }
 
-fn check_d7_clan_hall_auction_and_functions(config: &OracleConfig) -> Result<String, (String, Option<String>)> {
+pub(super) fn check_d7_clan_hall_auction_and_functions(config: &OracleConfig) -> Result<String, (String, Option<String>)> {
     let _slot = config.acquire_server_slot();
     let ini_p1 = make_d7_ini(0, 1_500_000);
     let opts = HarnessOptions {

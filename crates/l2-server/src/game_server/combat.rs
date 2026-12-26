@@ -163,6 +163,7 @@ fn parse_sa_proc_def(raw: &crate::json::JsonValue) -> Option<WeaponSaProcDef> {
         }
         if let Some(v) = sem.get("trait").and_then(crate::json::JsonValue::as_str) {
             semantic.trait_name = v.to_string();
+            semantic.effect_trait = Some(v.to_string());
         }
         if let Some(v) = sem.get("stackFamily").and_then(crate::json::JsonValue::as_str) {
             semantic.stack_family = Some(v.to_string());
@@ -783,6 +784,9 @@ fn apply_damage_to_npc(
     if is_dead {
         return 0;
     }
+    if !l2_hot_combat_core::can_take_damage(&super::effects::npc_impairments(state, npc_id, now_ms)) {
+        return 0;
+    }
     if is_raid_boss && party_reward_owner.is_none() {
         if let Some((world_data, store)) = refresh {
             maybe_apply_raid_anti_strider_curse(
@@ -1222,6 +1226,13 @@ fn apply_damage_to_player(
         .sessions
         .get(&target_conn)
         .is_some_and(super::toggle_skills::is_fake_dead)
+    {
+        return 0;
+    }
+    if state
+        .sessions
+        .get(&target_conn)
+        .is_some_and(|s| !l2_hot_combat_core::can_take_damage(&super::effects::player_impairments(s, now_ms)))
     {
         return 0;
     }
@@ -2650,9 +2661,10 @@ pub(super) fn consume_bow_arrow_stack(
     })
 }
 
-/// Consumes one grade-matched arrow for a bow attack (preferring an equipped stack).
-/// On failure (0 matching arrows), clears auto-attack/approach state and sends `ActionFailed`.
-fn consume_bow_arrow_or_reject(
+/// Consumes one grade-matched arrow and the bow shot MP cost (with Cheap Shot
+/// SA roll once per normal bow attack, matching `BowResources.consume`).
+/// Rejects without consuming arrows when MP is insufficient.
+fn consume_bow_resources_or_reject(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
@@ -2660,6 +2672,8 @@ fn consume_bow_arrow_or_reject(
     player_id: u32,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
+    const CONSOLE_DEPLETED_MP: i32 = 24;
+    const CONSOLE_DEPLETED_ARROWS: i32 = 112;
     let (expected_arrow, weapon_self_id) = state
         .sessions
         .get(&conn_id)
@@ -2694,44 +2708,58 @@ fn consume_bow_arrow_or_reject(
                     i64::from(f64_to_i32(cheap_mp).max(0)),
                     chance,
                     roll,
-                ) as f64
+                )
             }
-            None => normal_mp as f64,
+            None => normal_mp,
         }
     } else {
-        0.0
+        0
     };
-    if mp_cost > 0.0 {
-        let enough_mp = state
-            .hot_world
-            .get_entity(player_id)
-            .is_some_and(|snap| f64::from(snap.mp) + 1e-9 >= mp_cost);
-        if !enough_mp {
-            if let Some(s) = state.sessions.get_mut(&conn_id) {
-                s.combat.auto_target_id = None;
-                s.combat.repeat_target_id = None;
-                s.player_approach = None;
-            }
-            let fail = encode_action_failed();
-            queue_send(&mut state.sessions, conn_id, &fail, outbound);
-            return false;
-        }
-    }
-    let items_pkt = consume_bow_arrow_stack(store, player_id, expected_arrow, 1);
-    let Some(pkt) = items_pkt else {
+    let reject = |state: &mut WorldState, outbound: &mut Vec<OutboundCmd>, caption: i32| {
         if let Some(s) = state.sessions.get_mut(&conn_id) {
             s.combat.auto_target_id = None;
             s.combat.repeat_target_id = None;
             s.player_approach = None;
         }
+        let msg = l2_c4_protocol::game_responses::encode_console_text(caption, &[]);
+        queue_send(&mut state.sessions, conn_id, &msg, outbound);
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
+    };
+    let has_arrow = store.lock().ok().is_some_and(|st| {
+        st.character_by_id(i64::from(player_id)).is_some_and(|ch| {
+            ch.items
+                .iter()
+                .any(|it| it.self_id == expected_arrow && it.amount > 0)
+        })
+    });
+    if !has_arrow {
+        reject(state, outbound, CONSOLE_DEPLETED_ARROWS);
+        return false;
+    }
+    if mp_cost > 0 {
+        let Some(snap) = state.hot_world.get_entity(player_id) else {
+            reject(state, outbound, CONSOLE_DEPLETED_MP);
+            return false;
+        };
+        if f64::from(snap.mp) < mp_cost as f64 {
+            reject(state, outbound, CONSOLE_DEPLETED_MP);
+            return false;
+        }
+    }
+    let items_pkt = consume_bow_arrow_stack(store, player_id, expected_arrow, 1);
+    let Some(pkt) = items_pkt else {
+        reject(state, outbound, CONSOLE_DEPLETED_ARROWS);
         return false;
     };
-    if mp_cost > 0.0 {
+    queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+    if mp_cost > 0 {
         if let Some(snap) = state.hot_world.get_entity(player_id) {
+            let cost_f = i32::try_from(mp_cost)
+                .map(f64::from)
+                .unwrap_or_else(|_| f64::from(snap.mp));
             #[allow(clippy::cast_possible_truncation)]
-            let new_mp = (f64::from(snap.mp) - mp_cost).max(0.0) as f32;
+            let new_mp = (f64::from(snap.mp) - cost_f).max(0.0) as f32;
             let _ = state.hot_world.set_vitals(
                 player_id,
                 snap.hp,
@@ -2753,7 +2781,6 @@ fn consume_bow_arrow_or_reject(
             queue_send(&mut state.sessions, conn_id, &status, outbound);
         }
     }
-    queue_send(&mut state.sessions, conn_id, &pkt, outbound);
     true
 }
 
@@ -2772,9 +2799,13 @@ pub(super) fn start_player_melee_swing(
         return;
     };
     if let Some(door) = state.npc_world.siege_runtime.doors.get(&target_id) {
-        let Some((combat_stats, prev_head, viewer_clan)) = state.sessions.get(&conn_id).and_then(|s| {
-            s.actor.as_ref().map(|a| (a.combat, a.head, a.clan_id))
-        }) else {
+        let Some((combat_stats, prev_head, _weapon_self_id, viewer_clan)) =
+            state.sessions.get(&conn_id).and_then(|s| {
+                s.actor
+                    .as_ref()
+                    .map(|a| (a.combat, a.head, a.equipped_weapon_self_id(), a.clan_id))
+            })
+        else {
             return;
         };
         let px = f64::from(psnap.x);
@@ -2793,8 +2824,14 @@ pub(super) fn start_player_melee_swing(
             return;
         }
         let door_p_def = door.p_def;
+        let weapon_self_id = state
+            .sessions
+            .get(&conn_id)
+            .and_then(|s| s.actor.as_ref())
+            .map(PlayerActorView::equipped_weapon_self_id)
+            .unwrap_or(0);
         if combat_stats.weapon_kind.is_bow()
-            && !consume_bow_arrow_or_reject(
+            && !consume_bow_resources_or_reject(
                 world_data, store, state, conn_id, player_id, outbound,
             )
         {
@@ -2803,14 +2840,45 @@ pub(super) fn start_player_melee_swing(
         let timing = attack_times(
             f64::from(combat_stats.atk_spd),
             combat_stats.weapon_kind.is_bow(),
-            0.0,
-            1.0,
+            combat_stats.reuse_delay,
+            if combat_stats.weapon_kind.is_bow() {
+                combat_stats.atk_reuse_mul
+            } else {
+                1.0
+            },
         );
         let raw_dmg = ((combat_stats.p_atk * 70.0) / f64::from(door_p_def.max(1)))
             .round()
             .max(1.0) as i32;
+        let hit_at_ms = now_ms.saturating_add(
+            u64::try_from(f64_to_i32(timing.draw_ms.round())).unwrap_or(0),
+        );
+        let (primary_dmg, door_extra_hits, door_extra_pending) =
+            if combat_stats.weapon_kind.is_dual_hit() && raw_dmg >= 2 {
+                let d1 = raw_dmg / 2;
+                let d2 = raw_dmg - d1;
+                (
+                    d1,
+                    vec![l2_c4_protocol::game_responses::AttackHit {
+                        target_id: target_id as i32,
+                        damage: d2,
+                        flags: 0,
+                    }],
+                    vec![PlayerPendingHit {
+                        target_id,
+                        hit_at_ms,
+                        damage: d2,
+                        landed: true,
+                        critical: false,
+                        reflected: 0,
+                        critical_anger_hp_cost: 0.0,
+                        weapon_self_id,
+                    }],
+                )
+            } else {
+                (raw_dmg, Vec::new(), Vec::new())
+            };
         let new_head = compute_l2_heading(tx - px, ty - py, prev_head);
-        let hit_at_ms = now_ms.saturating_add(timing.draw_ms.round() as u64);
         let swing_end_ms = now_ms.saturating_add(timing.cycle_ms.round() as u64);
         if let Some(s) = state.sessions.get_mut(&conn_id) {
             if let Some(a) = s.actor.as_mut() {
@@ -2821,23 +2889,24 @@ pub(super) fn start_player_melee_swing(
             s.combat.pending_hit = Some(PlayerPendingHit {
                 target_id,
                 hit_at_ms,
-                damage: raw_dmg,
+                damage: primary_dmg,
                 landed: true,
                 critical: false,
                 reflected: 0,
                 critical_anger_hp_cost: 0.0,
-                weapon_self_id: 0,
+                weapon_self_id,
             });
+            s.combat.extra_hits = door_extra_pending;
         }
         let atk_pkt = encode_attack(
             player_id as i32,
             target_id as i32,
-            raw_dmg,
+            primary_dmg,
             0,
             f64_to_i32(px),
             f64_to_i32(py),
             f64_to_i32(pz),
-            &[],
+            &door_extra_hits,
         );
         broadcast_to_player_and_viewers(state, conn_id, &atk_pkt, outbound);
         return;
@@ -3005,7 +3074,7 @@ pub(super) fn start_player_melee_swing(
         return;
     };
     if combat_stats.weapon_kind.is_bow()
-        && !consume_bow_arrow_or_reject(world_data, store, state, conn_id, player_id, outbound)
+        && !consume_bow_resources_or_reject(world_data, store, state, conn_id, player_id, outbound)
     {
         return;
     }
@@ -3031,7 +3100,11 @@ pub(super) fn start_player_melee_swing(
         f64::from(combat_stats.atk_spd),
         combat_stats.weapon_kind.is_bow(),
         combat_stats.reuse_delay,
-        1.0,
+        if combat_stats.weapon_kind.is_bow() {
+            combat_stats.atk_reuse_mul
+        } else {
+            1.0
+        },
     );
 
     maybe_apply_raid_anti_strider_curse(
@@ -3091,8 +3164,13 @@ pub(super) fn start_player_melee_swing(
             )
         })
         .unwrap_or_default();
+    let dual_split = combat_stats.weapon_kind.is_dual_hit();
     let attacker = MeleeAttacker {
-        p_atk: combat_stats.p_atk,
+        p_atk: if dual_split {
+            combat_stats.p_atk * 0.5
+        } else {
+            combat_stats.p_atk
+        },
         p_atk_rnd: combat_stats.p_atk_rnd,
         accur: combat_stats.accur,
         crit_rate: (combat_stats.crit_rate * sit_mods.p_crit_rate_mul)
@@ -3120,7 +3198,37 @@ pub(super) fn start_player_melee_swing(
 
     let mut additional_hits: Vec<l2_c4_protocol::game_responses::AttackHit> = Vec::new();
     let mut extra_pending: Vec<PlayerPendingHit> = Vec::new();
-    if combat_stats.weapon_kind.is_polearm() && !combat_stats.hit_main_target {
+    if dual_split {
+        // C4 Dual Swords & Dual Fists execute 2 independent 50% P.Atk hits in one Attack (0x05).
+        let outcome2 = resolve_melee_hit(
+            &attacker,
+            &defender,
+            pos_ctx,
+            pz - tz,
+            facing,
+            modifier,
+            &mut state.npc_world.rng,
+        );
+        additional_hits.push(l2_c4_protocol::game_responses::AttackHit {
+            target_id: target_id as i32,
+            damage: outcome2.damage,
+            flags: outcome2.flags,
+        });
+        extra_pending.push(PlayerPendingHit {
+            target_id,
+            hit_at_ms,
+            damage: outcome2.damage,
+            landed: outcome2.landed,
+            critical: outcome2.critical,
+            critical_anger_hp_cost: 0.0,
+            reflected: if outcome2.landed {
+                outcome2.reflected.max(0)
+            } else {
+                0
+            },
+            weapon_self_id,
+        });
+    } else if combat_stats.weapon_kind.is_polearm() && !combat_stats.hit_main_target {
         let angle_deg = world_data
             .weapon_sa
             .get(&weapon_self_id)
@@ -3401,8 +3509,9 @@ pub(super) fn start_player_melee_swing(
         .iter()
         .map(|h| h.target_id)
         .filter(|&id| {
-            super::bots::is_bot_id(state, id)
-                || (id != player_id && state.char_to_conn.contains_key(&i64::from(id)))
+            id != target_id
+                && (super::bots::is_bot_id(state, id)
+                    || (id != player_id && state.char_to_conn.contains_key(&i64::from(id))))
         })
         .collect();
     if let Some(session) = state.sessions.get_mut(&conn_id) {
@@ -4111,6 +4220,11 @@ fn tick_player_combat(
                     continue;
                 }
                 if hit.landed && (hit.damage > 0 || hit.reflected > 0) {
+                    let target_cp_before = state
+                        .hot_world
+                        .get_entity(hit.target_id)
+                        .map(|s| s.cp)
+                        .unwrap_or(0.0);
                     let dealt = if hit.damage > 0 {
                         apply_damage_with_stats_flags(
                             world_data,
@@ -4127,6 +4241,11 @@ fn tick_player_combat(
                     } else {
                         0
                     };
+                    let cp_lost = state
+                        .hot_world
+                        .get_entity(hit.target_id)
+                        .is_some_and(|s| s.cp < target_cp_before);
+                    let damage_applied = dealt > 0 || cp_lost;
                     if hit.reflected > 0
                         && state
                             .hot_world
@@ -4252,7 +4371,15 @@ fn tick_player_combat(
                                 }
                             }
                         }
-                        if hit.critical && !target_is_door_hit && hit.weapon_self_id != 0 {
+                        // Critical Drain stays strictly gated on HP damage (`dealt > 0`).
+                        if hit.landed
+                            && hit.critical
+                            && hit.weapon_self_id != 0
+                            && !target_is_door_hit
+                            && !l2_items_core::equipment_skills::is_weapon_sa_hp_drain(
+                                hit.weapon_self_id,
+                            )
+                        {
                             let still_equipped = state
                                 .sessions
                                 .get(&conn_id)
@@ -4263,111 +4390,126 @@ fn tick_player_combat(
                                 .hot_world
                                 .get_entity(player_id)
                                 .is_some_and(|s| (s.flags & FLAG_ALIVE) != 0);
-                            let wid = hit.weapon_self_id;
                             if still_equipped
                                 && attacker_alive
-                                && !matches!(wid, 6584 | 6591 | 6598)
+                                && let Some(drain_cap) = sa_critical_drain_cap(hit.weapon_self_id)
+                                && let Some(after_snap) = state.hot_world.get_entity(player_id)
+                                && let Some(heal) = sa_critical_drain_heal(
+                                    f64::from(after_snap.hp),
+                                    f64::from(after_snap.max_hp),
+                                    f64::from(dealt),
+                                    drain_cap,
+                                )
                             {
-                                if let Some(drain_cap) = sa_critical_drain_cap(wid) {
-                                    if let Some(after_snap) = state.hot_world.get_entity(player_id) {
-                                        if let Some(heal) = sa_critical_drain_heal(
-                                                f64::from(after_snap.hp),
-                                                f64::from(after_snap.max_hp),
-                                                f64::from(dealt),
-                                                drain_cap,
-                                            ) {
-                                                #[allow(clippy::cast_possible_truncation)]
-                                                let new_hp = (f64::from(after_snap.hp) + heal)
-                                                    .min(f64::from(after_snap.max_hp))
-                                                    as f32;
-                                                if new_hp > after_snap.hp {
-                                                    let _ = state.hot_world.set_vitals(
-                                                        player_id,
-                                                        new_hp,
-                                                        after_snap.max_hp,
-                                                        after_snap.mp,
-                                                        after_snap.max_mp,
-                                                        after_snap.cp,
-                                                        after_snap.max_cp,
-                                                    );
-                                                    let status = build_vitals_status_update(
-                                                        player_id as i32,
-                                                        f64::from(new_hp),
-                                                        f64::from(after_snap.max_hp),
-                                                        f64::from(after_snap.mp),
-                                                        f64::from(after_snap.max_mp),
-                                                        f64::from(after_snap.cp),
-                                                        f64::from(after_snap.max_cp),
-                                                    );
-                                                    queue_send(&mut state.sessions, conn_id, &status, outbound);
-                                                    super::items::refresh_player_conditional_stats_after_hp_change(
-                                                        world_data,
-                                                        store,
-                                                        state,
-                                                        conn_id,
-                                                        super::items::HpRefreshChange {
-                                                            old_hp: f64::from(after_snap.hp),
-                                                            new_hp: f64::from(new_hp),
-                                                            send_status_update: false,
-                                                        },
-                                                        outbound,
-                                                    );
-                                                }
-                                            }
-                                    }
-                                } else if let Some((trigger, proc_def)) = state
-                                    .sim
-                                    .weapon_sa_procs
-                                    .oncrit
-                                    .get(&wid)
-                                    .copied()
-                                    .and_then(|trigger| {
-                                        let proc_def = state
-                                            .sim
-                                            .weapon_sa_procs
-                                            .procs
-                                            .get(&(trigger.skill_id, trigger.level))?
-                                            .clone();
-                                        Some((trigger, proc_def))
-                                    })
-                                {
-                                    let target_alive = state
-                                        .hot_world
-                                        .get_entity(hit.target_id)
-                                        .is_some_and(|s| (s.flags & FLAG_ALIVE) != 0);
-                                    if target_alive {
-                                        let roll = state.npc_world.rng.next_f64();
-                                        if sa_proc_triggered(trigger.chance, roll) == Some(true) {
-                                            let magic = proc_def
-                                                .semantic
-                                                .is_magic
-                                                .unwrap_or(proc_def.spell);
-                                            let magic_level = proc_def
-                                                .semantic
-                                                .magic_level
-                                                .map(f64_to_i32);
-                                            // C4 weapon SA procs never inherit armed soulshot/spiritshot land-rate boosts.
-                                            let _ = super::effects::apply_semantic_effect_to_target(
-                                                world_data,
-                                                store,
-                                                state,
-                                                player_id,
-                                                hit.target_id,
-                                                proc_def.skill_id,
-                                                proc_def.level,
-                                                &proc_def.name,
-                                                magic,
-                                                proc_def.buff_time_ms as f64,
-                                                magic_level,
-                                                &proc_def.semantic,
-                                                true,
-                                                now_ms,
-                                                state.npc_world.show_monster_level,
-                                                outbound,
-                                            );
-                                        }
-                                    }
+                                #[allow(clippy::cast_possible_truncation)]
+                                let new_hp = (f64::from(after_snap.hp) + heal)
+                                    .min(f64::from(after_snap.max_hp))
+                                    as f32;
+                                if new_hp > after_snap.hp {
+                                    let _ = state.hot_world.set_vitals(
+                                        player_id,
+                                        new_hp,
+                                        after_snap.max_hp,
+                                        after_snap.mp,
+                                        after_snap.max_mp,
+                                        after_snap.cp,
+                                        after_snap.max_cp,
+                                    );
+                                    let status = build_vitals_status_update(
+                                        player_id as i32,
+                                        f64::from(new_hp),
+                                        f64::from(after_snap.max_hp),
+                                        f64::from(after_snap.mp),
+                                        f64::from(after_snap.max_mp),
+                                        f64::from(after_snap.cp),
+                                        f64::from(after_snap.max_cp),
+                                    );
+                                    queue_send(&mut state.sessions, conn_id, &status, outbound);
+                                    super::items::refresh_player_conditional_stats_after_hp_change(
+                                        world_data,
+                                        store,
+                                        state,
+                                        conn_id,
+                                        super::items::HpRefreshChange {
+                                            old_hp: f64::from(after_snap.hp),
+                                            new_hp: f64::from(new_hp),
+                                            send_status_update: false,
+                                        },
+                                        outbound,
+                                    );
                                 }
+                            }
+                        }
+                    }
+                    // Non-drain on-crit weapon SA debuff procs fire whenever a landed crit
+                    // actually deals HP or CP damage (including CP-absorbed PvP crits), while
+                    // still skipping blocked/0-damage, door, swapped-weapon, or dead states.
+                    if damage_applied
+                        && !target_is_door_hit
+                        && hit.landed
+                        && hit.critical
+                        && hit.weapon_self_id != 0
+                        && !l2_items_core::equipment_skills::is_weapon_sa_hp_drain(
+                            hit.weapon_self_id,
+                        )
+                        && sa_critical_drain_cap(hit.weapon_self_id).is_none()
+                    {
+                        let still_equipped = state
+                            .sessions
+                            .get(&conn_id)
+                            .and_then(|s| s.actor.as_ref())
+                            .and_then(super::shots::equipped_weapon_self_id)
+                            == Some(hit.weapon_self_id);
+                        let attacker_alive = state
+                            .hot_world
+                            .get_entity(player_id)
+                            .is_some_and(|s| (s.flags & FLAG_ALIVE) != 0);
+                        let target_alive = state
+                            .hot_world
+                            .get_entity(hit.target_id)
+                            .is_some_and(|s| (s.flags & FLAG_ALIVE) != 0);
+                        if still_equipped
+                            && attacker_alive
+                            && target_alive
+                            && let Some((trigger, proc_def)) = state
+                                .sim
+                                .weapon_sa_procs
+                                .oncrit
+                                .get(&hit.weapon_self_id)
+                                .copied()
+                                .and_then(|trigger| {
+                                    let proc_def = state
+                                        .sim
+                                        .weapon_sa_procs
+                                        .procs
+                                        .get(&(trigger.skill_id, trigger.level))?
+                                        .clone();
+                                    Some((trigger, proc_def))
+                                })
+                        {
+                            let roll = state.npc_world.rng.next_f64();
+                            if sa_proc_triggered(trigger.chance, roll) == Some(true) {
+                                let magic = proc_def.semantic.is_magic.unwrap_or(proc_def.spell);
+                                let magic_level = proc_def.semantic.magic_level.map(f64_to_i32);
+                                // C4 weapon SA procs never inherit armed soulshot/spiritshot land-rate boosts.
+                                let _ = super::effects::apply_semantic_effect_to_target(
+                                    world_data,
+                                    store,
+                                    state,
+                                    player_id,
+                                    hit.target_id,
+                                    proc_def.skill_id,
+                                    proc_def.level,
+                                    &proc_def.name,
+                                    magic,
+                                    proc_def.buff_time_ms as f64,
+                                    magic_level,
+                                    &proc_def.semantic,
+                                    true,
+                                    now_ms,
+                                    state.npc_world.show_monster_level,
+                                    outbound,
+                                );
                             }
                         }
                     }
@@ -5324,6 +5466,10 @@ fn tick_single_npc_combat(
     let is_bot_target = target_conn_opt.is_none()
         && !is_summon_target
         && super::bots::is_bot_id(state, target_id);
+    let is_npc_target = target_conn_opt.is_none()
+        && !is_summon_target
+        && !is_bot_target
+        && state.npc_world.npcs.contains_key(&target_id);
     let target_state = match target_conn_opt {
         None if is_summon_target => match (
             state.npc_world.npcs.get(&target_id),
@@ -5350,6 +5496,10 @@ fn tick_single_npc_combat(
                 AggroTargetState::Dead
             }
         }
+        None if is_npc_target => match state.npc_world.npcs.get(&target_id) {
+            Some(tn) if !tn.dead => AggroTargetState::Alive,
+            _ => AggroTargetState::Dead,
+        },
         None => AggroTargetState::Offline,
         Some(tc) => match state.sessions.get(&tc) {
             None => AggroTargetState::Stale,
@@ -5503,6 +5653,23 @@ c.unreachable_since_ms = None;
                     b.head,
                 ))
             })
+        } else if is_npc_target {
+            state.npc_world.npcs.get(&target_id).and_then(|tn| {
+                if tn.dead {
+                    return None;
+                }
+                let ts = state.hot_world.get_entity(target_id)?;
+                Some((
+                    ts,
+                    tn.template.p_def,
+                    tn.template.evasion,
+                    0.0,
+                    0.0,
+                    tn.template.base_dex,
+                    tn.template.radius,
+                    tn.head,
+                ))
+            })
         } else {
             None
         })
@@ -5530,8 +5697,78 @@ c.unreachable_since_ms = None;
         );
         broadcast_to_npc_viewers(state, npc_id, Some(target_id), &stop, outbound);
     }
+    if npc_impairments.afraid {
+        let source_id = super::effects::npc_fear_source_id(state, npc_id, now_ms)
+            .filter(|&id| state.hot_world.get_entity(id).is_some())
+            .unwrap_or(target_id);
+        if let Some(src_snap) = state.hot_world.get_entity(source_id) {
+            let nx = f64::from(nsnap.x);
+            let ny = f64::from(nsnap.y);
+            let nz = f64::from(nsnap.z);
+            if (nsnap.flags & l2_hot_world_core::FLAG_MOVING) == 0 {
+                let (fx, fy) = l2_hot_combat_core::fear_flee_destination(
+                    nx,
+                    ny,
+                    f64::from(src_snap.x),
+                    f64::from(src_snap.y),
+                    350.0,
+                );
+                let _ = state.hot_world.set_destination(
+                    npc_id,
+                    fx as f32,
+                    fy as f32,
+                    nz as f32,
+                    tmpl.run_spd as f32,
+                );
+                let mv = l2_c4_protocol::game_responses::encode_move_to_location(
+                    npc_id as i32,
+                    f64_to_i32(fx),
+                    f64_to_i32(fy),
+                    f64_to_i32(nz),
+                    f64_to_i32(nx),
+                    f64_to_i32(ny),
+                    f64_to_i32(nz),
+                );
+                broadcast_to_npc_viewers(state, npc_id, Some(source_id), &mv, outbound);
+            }
+        }
+        return true;
+    }
     if !l2_hot_combat_core::can_attack(&npc_impairments) {
         return true;
+    }
+    if npc_impairments.confused {
+        let nx = f64::from(nsnap.x);
+        let ny = f64::from(nsnap.y);
+        if !is_npc_target {
+            let alt_npc = state
+                .npc_world
+                .npcs
+                .iter()
+                .filter(|&(&oid, ref n)| oid != npc_id && !n.dead && n.template.is_attackable())
+                .filter_map(|(&oid, _)| {
+                    let s = state.hot_world.get_entity(oid)?;
+                    let d = distance_2d(nx, ny, f64::from(s.x), f64::from(s.y));
+                    (d <= 600.0).then_some((oid, d))
+                })
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|(oid, _)| oid);
+            if let Some(new_tid) = alt_npc {
+                if let Some(n) = state.npc_world.npcs.get_mut(&npc_id) {
+                    if let Some(c) = n.combat.as_mut() {
+                        c.target_id = new_tid;
+                        c.pending_hit = None;
+                        c.combat_active_at_ms = now_ms;
+                    }
+                }
+                // Stop this tick so the next tick resolves target snapshot/stats
+                // from the newly selected NPC instead of the previous player.
+                return true;
+            } else {
+                end_npc_fight(state, npc_id, outbound);
+                return false;
+            }
+        }
     }
 
     let nx = f64::from(nsnap.x);
@@ -8819,7 +9056,8 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let cat = load_weapon_sa_proc_catalog(&data_dir);
         assert_eq!(cat.procs.len(), 36);
-        assert_eq!(cat.oncrit.len(), 49);
+        // 5602 (Elysian - Health) has no Critical Bleed proc in C4 656; canonical count is 48.
+        assert_eq!(cat.oncrit.len(), 48);
         assert_eq!(cat.oncast.len(), 55);
         assert_eq!(cat.cheap_shot.len(), 6);
         assert_eq!(cat.miser.len(), 5);
@@ -8982,6 +9220,8 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             is_drain_skill: false,
             is_cleanse_skill: false,
             is_create_item_skill: false,
+            is_aura_enemy: false,
+            unlock_door_chance: 0.0,
             landing_kind: super::super::skills::CastLandingKind::None,
             area_radius: 0.0,
             target_is_party: false,
@@ -9478,6 +9718,158 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             last_vitals_b: (0, 0, 0, 0),
         });
         assert!(run_cleave(&mut state).contains(&p2), "active Olympiad same-party/same-clan opponent must be cleaved");
+    }
+
+    #[test]
+    fn polearm_cleave_filters_players_by_pvp_and_arena_rules() {
+        let (world_data, store, mut state, player_id, primary_id, _) =
+            test_world_state(5_000.0);
+        let psnap = state.hot_world.get_entity(player_id).unwrap();
+        let (px, py, pz) = (psnap.x, psnap.y, psnap.z);
+        let stale_npcs: Vec<u32> = state
+            .npc_world
+            .npcs
+            .keys()
+            .copied()
+            .filter(|&id| id != primary_id)
+            .collect();
+        for id in stale_npcs {
+            state.npc_world.npcs.remove(&id);
+            let _ = state.hot_world.remove_entity(id);
+        }
+        let _ = state.hot_world.set_position(primary_id, px + 60.0, py, pz);
+        let now_ms = state.wall_clock.now_ms() + 10;
+
+        {
+            let a = state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap();
+            a.clan_id = 1;
+            a.combat.weapon_kind = l2_hot_combat_core::WeaponKind::Pole;
+            a.combat.attack_range = 80.0;
+            a.combat.atk_count_max_add = 4.0;
+            a.paperdoll[7].self_id = 294;
+        }
+
+        let base_actor = state.sessions[&1].actor.clone().unwrap();
+        let mut spawn_player =
+            |conn: u64, id: u32, name: &str, dx: f32, dy: f32, clan_id: i64, flagged: bool| {
+                let mut actor = base_actor.clone();
+                actor.char_id = i64::from(id);
+                actor.name = name.to_string();
+                actor.clan_id = clan_id;
+                let mut sess = ConnSession::new([0u8; 8]);
+                sess.phase = ConnPhase::InWorld;
+                sess.actor = Some(actor);
+                if flagged {
+                    sess.pvp_flag_until_ms = now_ms + 30_000;
+                }
+                state.sessions.insert(conn, sess);
+                state.char_to_conn.insert(i64::from(id), conn);
+                let _ = state.hot_world.upsert_entity(l2_hot_world_core::EntitySpec {
+                    entity_id: id,
+                    flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                    hp: 5_000.0,
+                    max_hp: 5_000.0,
+                    mp: 1_000.0,
+                    max_mp: 1_000.0,
+                    cp: 0.0,
+                    max_cp: 0.0,
+                    hp_regen: 0.0,
+                    mp_regen: 0.0,
+                    cp_regen: 0.0,
+                    x: px + dx,
+                    y: py + dy,
+                    z: pz,
+                    move_speed: 0.0,
+                    aggro_radius: 0.0,
+                    aggro_eligible_at_ms: 0,
+                    lod_tier: 0,
+                });
+                state.aoi_grid.upsert(id, f64::from(px + dx), f64::from(py + dy));
+            };
+
+        let enemy_flagged = player_id + 1001;
+        let innocent_unflagged = player_id + 1002;
+        let same_clan_flagged = player_id + 1003;
+        let same_party_flagged = player_id + 1004;
+        spawn_player(2, enemy_flagged, "HeadlessEnemy", 52.0, 20.0, 10, true);
+        spawn_player(3, innocent_unflagged, "HeadlessInnocent", 52.0, -20.0, 20, false);
+        spawn_player(4, same_clan_flagged, "HeadlessClan", 56.0, 10.0, 1, true);
+        spawn_player(5, same_party_flagged, "HeadlessParty", 56.0, -10.0, 30, true);
+        state.sim.parties.insert_test_party(
+            i64::from(player_id),
+            0,
+            &[
+                (i64::from(player_id), "Fighter"),
+                (i64::from(same_party_flagged), "HeadlessParty"),
+            ],
+        );
+
+        let parse_attack_extras = |out: &[OutboundCmd]| -> Vec<u32> {
+            out.iter()
+                .find_map(|cmd| {
+                    let OutboundCmd::Send(_, frame) = cmd else {
+                        return None;
+                    };
+                    let body = &frame[2..];
+                    if body.first() != Some(&0x05) || body.len() < 30 {
+                        return None;
+                    }
+                    let count = u16::from_le_bytes([body[26], body[27]]) as usize;
+                    let mut ids = Vec::with_capacity(count);
+                    for i in 0..count {
+                        let off = 28 + i * 9;
+                        if off + 4 <= body.len() {
+                            ids.push(u32::from_le_bytes([
+                                body[off],
+                                body[off + 1],
+                                body[off + 2],
+                                body[off + 3],
+                            ]));
+                        }
+                    }
+                    Some(ids)
+                })
+                .expect("Attack packet must be emitted")
+        };
+
+        let mut out = Vec::new();
+        start_player_melee_swing(
+            &world_data, &store, &mut state, 1, player_id, primary_id, now_ms, &mut out,
+        );
+        let extras = parse_attack_extras(&out);
+        assert!(extras.contains(&enemy_flagged), "flagged hostile enemy player must be cleaved: {extras:?}");
+        assert!(!extras.contains(&innocent_unflagged), "unflagged bystander must not be cleaved: {extras:?}");
+        assert!(!extras.contains(&same_clan_flagged), "same-clan flagged player must not be cleaved: {extras:?}");
+        assert!(!extras.contains(&same_party_flagged), "same-party flagged player must not be cleaved: {extras:?}");
+
+        // Arena isolation: active duel with another opponent excludes enemy_flagged too.
+        state.sessions.get_mut(&1).unwrap().combat.reset();
+        state.arena_duel = Some(super::arena::ActiveArenaDuel {
+            state: l2_hot_world_core::arena::ArenaDuelState::Fighting,
+            player_id,
+            char_id: i64::from(player_id),
+            opponent_id: 999_999,
+            opponent_name: "DuelBot".to_string(),
+            opponent_level: 52,
+            opponent_class_id: 0,
+            opponent_race: 0,
+            opponent_sex: 0,
+            opponent_max_hp: 5_000.0,
+            opponent_max_mp: 1_000.0,
+            opponent_max_cp: 500.0,
+            opponent_cp: 500.0,
+            entered_arena: true,
+            prepared_at_ms: now_ms,
+            buff_mode: super::arena::ArenaBuffMode::None,
+            arena_death: false,
+            return_pos: None,
+        });
+        out.clear();
+        start_player_melee_swing(
+            &world_data, &store, &mut state, 1, player_id, primary_id, now_ms + 100, &mut out,
+        );
+        let extras_arena = parse_attack_extras(&out);
+        assert!(!extras_arena.contains(&enemy_flagged), "arena-isolated player must not be cleaved: {extras_arena:?}");
     }
 
     #[test]
@@ -9994,6 +10386,536 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         );
     }
 
+    fn give_item(
+        store: &std::sync::Arc<std::sync::Mutex<crate::persistence::WorldStore>>,
+        player_id: u32,
+        self_id: u32,
+        amount: i64,
+        slot: i32,
+        stackable: bool,
+    ) -> i64 {
+        let recs = store
+            .lock()
+            .unwrap()
+            .add_item(
+                player_id as i64,
+                crate::persistence::AddItemSpec {
+                    self_id,
+                    name: format!("test_{self_id}"),
+                    amount,
+                    enchant: 0,
+                    slot,
+                    stackable,
+                },
+            )
+            .unwrap();
+        recs[0].id
+    }
+
+    #[test]
+    fn bow_mp_cheap_shot_miser_and_quick_recovery_runtime() {
+        let (_, store, mut state, player_id, _mob_id, _) = test_world_state(5_000.0);
+        let world_data = LoadedWorldData::load_from_dir(&std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data")).expect("load real data");
+        let bow_obj = give_item(&store, player_id, 4818, 1, 14, false);
+        let arrow_obj = give_item(&store, player_id, 1342, 10, 0, true);
+        store.lock().unwrap().set_item_equip_state(player_id as i64, bow_obj, true, 14).unwrap();
+        let mut out = Vec::new();
+        super::items::refresh_actor_equipment_and_stats(
+            &world_data, &store, &mut state, 1, false, false, false, &mut out,
+        );
+        let _ = state.hot_world.set_vitals(player_id, 500.0, 500.0, 20.0, 100.0, 0.0, 0.0);
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(1);
+        std::sync::Arc::make_mut(&mut state.sim.weapon_sa_procs).cheap_shot.insert(
+            4818,
+            WeaponSaCheapShot { mp: 2.0, chance: 100.0 },
+        );
+        out.clear();
+        assert!(consume_bow_resources_or_reject(&world_data, &store, &mut state, 1, player_id, &mut out));
+        assert_eq!(state.hot_world.get_entity(player_id).unwrap().mp, 18.0, "100% cheap shot deducts 2 MP");
+        let arrows_after_cheap = store
+            .lock()
+            .unwrap()
+            .character_by_id(player_id as i64)
+            .unwrap()
+            .items
+            .iter()
+            .find(|i| i.id == arrow_obj)
+            .unwrap()
+            .amount;
+        assert_eq!(arrows_after_cheap, 9);
+
+        std::sync::Arc::make_mut(&mut state.sim.weapon_sa_procs).cheap_shot.insert(
+            4818,
+            WeaponSaCheapShot { mp: 2.0, chance: 0.0 },
+        );
+        out.clear();
+        assert!(consume_bow_resources_or_reject(&world_data, &store, &mut state, 1, player_id, &mut out));
+        assert_eq!(state.hot_world.get_entity(player_id).unwrap().mp, 11.0, "0% cheap shot deducts full 7 MP");
+
+        let _ = state.hot_world.set_vitals(player_id, 500.0, 500.0, 3.0, 100.0, 0.0, 0.0);
+        out.clear();
+        assert!(!consume_bow_resources_or_reject(&world_data, &store, &mut state, 1, player_id, &mut out));
+        assert!(out.iter().any(|c| match c {
+            OutboundCmd::Send(_, packet) => {
+                let body = if packet.len() >= 2 && usize::from(u16::from_le_bytes([packet[0], packet[1]])) == packet.len() {
+                    &packet[2..]
+                } else {
+                    packet.as_slice()
+                };
+                body.first() == Some(&0x64)
+                    && body.len() >= 5
+                    && i32::from_le_bytes([body[1], body[2], body[3], body[4]]) == 24
+            }
+            _ => false,
+        }), "insufficient MP must emit SystemMessage 24");
+        let arrows_after_reject = store
+            .lock()
+            .unwrap()
+            .character_by_id(player_id as i64)
+            .unwrap()
+            .items
+            .iter()
+            .find(|i| i.id == arrow_obj)
+            .unwrap()
+            .amount;
+        assert_eq!(arrows_after_reject, 8, "rejected bow shot must not consume arrow");
+
+        let _ = give_item(&store, player_id, 1464, 20, 0, true);
+        std::sync::Arc::make_mut(&mut state.sim.weapon_sa_procs).miser.insert(
+            4818,
+            WeaponSaMiser { count: 2, chance: 100.0 },
+        );
+        out.clear();
+        let outcome = super::shots::try_load_shot(&world_data, &store, &mut state, 1, 1464, &mut out)
+            .expect("soulshot load outcome");
+        assert!(outcome.charged);
+        assert_eq!(outcome.consumed, 2, "100% Miser consumes reduced shot count 2");
+        super::shots::finish_melee_soulshot(&mut state, 1, true);
+        std::sync::Arc::make_mut(&mut state.sim.weapon_sa_procs).miser.insert(
+            4818,
+            WeaponSaMiser { count: 2, chance: 0.0 },
+        );
+        let outcome_full = super::shots::try_load_shot(&world_data, &store, &mut state, 1, 1464, &mut out)
+            .expect("full soulshot load outcome");
+        assert!(outcome_full.charged);
+        assert_eq!(outcome_full.consumed, 8, "0% Miser consumes full weapon shot count 8");
+
+        let _ = give_item(&store, player_id, 2511, 20, 0, true);
+        std::sync::Arc::make_mut(&mut state.sim.weapon_sa_procs).miser.insert(
+            4818,
+            WeaponSaMiser { count: 1, chance: 100.0 },
+        );
+        let sps = super::shots::try_load_shot(&world_data, &store, &mut state, 1, 2511, &mut out)
+            .expect("spiritshot load outcome");
+        assert!(sps.charged);
+        assert_eq!(sps.consumed, 2, "Miser must not alter spiritshot cost");
+
+        store.lock().unwrap().set_item_equip_state(player_id as i64, bow_obj, false, 0).unwrap();
+        let qr_obj = give_item(&store, player_id, 4815, 1, 14, false);
+        store.lock().unwrap().set_item_equip_state(player_id as i64, qr_obj, true, 14).unwrap();
+        super::items::refresh_actor_equipment_and_stats(
+            &world_data, &store, &mut state, 1, false, false, false, &mut out,
+        );
+        let qr_combat = state.sessions.get(&1).unwrap().actor.as_ref().unwrap().combat.clone();
+        assert!((qr_combat.atk_reuse_mul - 0.8).abs() < 1e-9);
+        let t_base = attack_times(f64::from(qr_combat.atk_spd), true, qr_combat.reuse_delay, 1.0);
+        let t_qr = attack_times(f64::from(qr_combat.atk_spd), true, qr_combat.reuse_delay, qr_combat.atk_reuse_mul);
+        assert!(t_qr.cycle_ms < t_base.cycle_ms, "Quick Recovery must reduce bow cycle_ms");
+    }
+
+    #[test]
+    fn oncrit_drain_swap_guard_and_bleed_proc_runtime() {
+        let (world_data, store, mut state, player_id, mob_id, _) = test_world_state(5_000.0);
+        let drain_obj = give_item(&store, player_id, 5604, 1, 7, false);
+        let sword_obj = give_item(&store, player_id, 164, 1, 7, false);
+        store.lock().unwrap().set_item_equip_state(player_id as i64, drain_obj, true, 7).unwrap();
+        let mut out = Vec::new();
+        super::items::refresh_actor_equipment_and_stats(
+            &world_data, &store, &mut state, 1, false, false, false, &mut out,
+        );
+        let _ = state.hot_world.set_vitals(player_id, 50.0, 126.0, 40.0, 40.0, 0.0, 0.0);
+        let now = state.wall_clock.now_ms();
+        state.sessions.get_mut(&1).unwrap().combat.pending_hit = Some(PlayerPendingHit {
+            target_id: mob_id,
+            hit_at_ms: now,
+            damage: 100,
+            landed: true,
+            critical: true,
+            critical_anger_hp_cost: 0.0,
+            reflected: 0,
+            weapon_self_id: 5604,
+        });
+        tick_player_combat(&world_data, &store, &mut state, 1, now, &mut out);
+        assert_eq!(state.hot_world.get_entity(player_id).unwrap().hp, 69.0, "5604 heals 19 HP on crit");
+
+        store.lock().unwrap().set_item_equip_state(player_id as i64, drain_obj, false, 0).unwrap();
+        store.lock().unwrap().set_item_equip_state(player_id as i64, sword_obj, true, 7).unwrap();
+        super::items::refresh_actor_equipment_and_stats(
+            &world_data, &store, &mut state, 1, false, false, false, &mut out,
+        );
+        state.sessions.get_mut(&1).unwrap().combat.pending_hit = Some(PlayerPendingHit {
+            target_id: mob_id,
+            hit_at_ms: now + 10,
+            damage: 100,
+            landed: true,
+            critical: true,
+            critical_anger_hp_cost: 0.0,
+            reflected: 0,
+            weapon_self_id: 5604,
+        });
+        tick_player_combat(&world_data, &store, &mut state, 1, now + 10, &mut out);
+        assert_eq!(state.hot_world.get_entity(player_id).unwrap().hp, 69.0, "weapon swap blocks old crit drain");
+
+        store.lock().unwrap().set_item_equip_state(player_id as i64, sword_obj, false, 0).unwrap();
+        store.lock().unwrap().set_item_equip_state(player_id as i64, drain_obj, true, 7).unwrap();
+        super::items::refresh_actor_equipment_and_stats(
+            &world_data, &store, &mut state, 1, false, false, false, &mut out,
+        );
+        let _ = state.hot_world.set_vitals(player_id, 50.0, 1000.0, 100.0, 100.0, 0.0, 0.0);
+        state.sessions.get_mut(&1).unwrap().combat.pending_hit = Some(PlayerPendingHit {
+            target_id: mob_id,
+            hit_at_ms: now + 20,
+            damage: 100,
+            landed: true,
+            critical: true,
+            critical_anger_hp_cost: 0.0,
+            reflected: 200,
+            weapon_self_id: 5604,
+        });
+        tick_player_combat(&world_data, &store, &mut state, 1, now + 20, &mut out);
+        assert_eq!(state.hot_world.get_entity(player_id).unwrap().flags & FLAG_ALIVE, 0, "reflect kills attacker");
+        assert_eq!(state.hot_world.get_entity(player_id).unwrap().hp, 0.0, "drain cannot revive dead attacker");
+
+        let snap = state.hot_world.get_entity(player_id).unwrap();
+        state.hot_world.upsert_entity(l2_hot_world_core::EntitySpec {
+            entity_id: player_id,
+            flags: FLAG_ALIVE | l2_hot_world_core::FLAG_REAL_PLAYER,
+            hp: 500.0, max_hp: 1000.0, mp: 100.0, max_mp: 100.0, cp: 0.0, max_cp: 0.0,
+            hp_regen: 0.0, mp_regen: 0.0, cp_regen: 0.0,
+            x: snap.x, y: snap.y, z: snap.z, move_speed: 0.0, aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
+        }).unwrap();
+        store.lock().unwrap().set_item_equip_state(player_id as i64, drain_obj, false, 0).unwrap();
+        let dagger_obj = give_item(&store, player_id, 5616, 1, 7, false);
+        store.lock().unwrap().set_item_equip_state(player_id as i64, dagger_obj, true, 7).unwrap();
+        super::items::refresh_actor_equipment_and_stats(
+            &world_data, &store, &mut state, 1, false, false, false, &mut out,
+        );
+        {
+            let cat = std::sync::Arc::make_mut(&mut state.sim.weapon_sa_procs);
+            cat.oncrit.insert(5616, WeaponSaProcTrigger { skill_id: 3021, level: 5, chance: 100.0 });
+            let mut semantic = l2_skills_core::skill_rules::resolve_rule(
+                3021, 5, "Special Ability: Critical Bleed", 100.0, 35_000.0, false, 0.0,
+            );
+            semantic.skill_type = "effect".to_string();
+            semantic.target = "enemy".to_string();
+            semantic.effect = Some("bleed".to_string());
+            semantic.effect_type = Some("debuff".to_string());
+            semantic.trait_name = "bleed".to_string();
+            semantic.effect_trait = Some("bleed".to_string());
+            semantic.is_magic = Some(false);
+            semantic.base_land_rate = Some(100.0);
+            semantic.level_depend = Some(1.0);
+            semantic.duration_ms = Some(35_000.0);
+            semantic.dot = Some(l2_skills_core::skill_rules::ResolvedTick {
+                count: 7, interval_ms: 5000, amount: Some(31.0), amount_by_level: &[],
+            });
+            cat.procs.entry((3021, 5)).or_insert_with(|| WeaponSaProcDef {
+                skill_id: 3021, level: 5, name: "Special Ability: Critical Bleed".to_string(),
+                spell: false, buff_time_ms: 35_000, semantic,
+            });
+        }
+        if let Some(m) = state.npc_world.npcs.get_mut(&mob_id) {
+            let mut tmpl = (*m.template).clone();
+            tmpl.level = 1;
+            tmpl.base_con = 1;
+            m.template = std::sync::Arc::new(tmpl);
+        }
+        state.sessions.get_mut(&1).unwrap().combat.pending_hit = Some(PlayerPendingHit {
+            target_id: mob_id,
+            hit_at_ms: now + 30,
+            damage: 100,
+            landed: true,
+            critical: true,
+            critical_anger_hp_cost: 0.0,
+            reflected: 0,
+            weapon_self_id: 5616,
+        });
+        tick_player_combat(&world_data, &store, &mut state, 1, now + 30, &mut out);
+        assert!(
+            state.npc_world.npc_effects.get(&mob_id).is_some_and(|es| es.iter().any(|e| e.id == 3021)),
+            "landed crit with 5616 must apply Critical Bleed (3021) debuff"
+        );
+    }
+
+    #[test]
+    fn oncrit_debuff_fires_on_cp_absorbed_pvp_crit_but_not_drain_or_blocked_hit() {
+        let (world_data, store, mut state, player_id, _mob_id, _) = test_world_state(5_000.0);
+        let psnap = state.hot_world.get_entity(player_id).unwrap();
+        let target_id = player_id + 2001;
+        let mut target_actor = state.sessions[&1].actor.clone().unwrap();
+        target_actor.char_id = i64::from(target_id);
+        target_actor.name = "HeadlessCpTarget".to_string();
+        target_actor.level = 1;
+        let mut target_sess = ConnSession::new([0u8; 8]);
+        target_sess.phase = ConnPhase::InWorld;
+        target_sess.actor = Some(target_actor);
+        target_sess.pvp_flag_until_ms = state.wall_clock.now_ms() + 60_000;
+        state.sessions.insert(2, target_sess);
+        state.char_to_conn.insert(i64::from(target_id), 2);
+        state.hot_world.upsert_entity(l2_hot_world_core::EntitySpec {
+            entity_id: target_id,
+            flags: FLAG_ALIVE | l2_hot_world_core::FLAG_REAL_PLAYER,
+            hp: 1000.0,
+            max_hp: 1000.0,
+            mp: 100.0,
+            max_mp: 100.0,
+            cp: 500.0,
+            max_cp: 500.0,
+            hp_regen: 0.0,
+            mp_regen: 0.0,
+            cp_regen: 0.0,
+            x: psnap.x + 35.0,
+            y: psnap.y,
+            z: psnap.z,
+            move_speed: 0.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        }).unwrap();
+        let drain_obj = give_item(&store, player_id, 5604, 1, 7, false);
+        let dagger_obj = give_item(&store, player_id, 5616, 1, 7, false);
+        store.lock().unwrap().set_item_equip_state(player_id as i64, drain_obj, true, 7).unwrap();
+        let mut out = Vec::new();
+        super::items::refresh_actor_equipment_and_stats(
+            &world_data, &store, &mut state, 1, false, false, false, &mut out,
+        );
+        let _ = state.hot_world.set_vitals(player_id, 50.0, 126.4, 40.0, 40.0, 0.0, 0.0);
+        let now = state.wall_clock.now_ms();
+        // Negative control 1: Critical Drain (5604) must NOT heal when CP absorbs 100% of crit (`dealt == 0`).
+        state.sessions.get_mut(&1).unwrap().combat.pending_hit = Some(PlayerPendingHit {
+            target_id,
+            hit_at_ms: now,
+            damage: 100,
+            landed: true,
+            critical: true,
+            critical_anger_hp_cost: 0.0,
+            reflected: 0,
+            weapon_self_id: 5604,
+        });
+        tick_player_combat(&world_data, &store, &mut state, 1, now, &mut out);
+        assert_eq!(state.hot_world.get_entity(target_id).unwrap().cp, 400.0);
+        assert_eq!(state.hot_world.get_entity(target_id).unwrap().hp, 1000.0);
+        assert_eq!(state.hot_world.get_entity(player_id).unwrap().hp, 50.0, "Critical Drain must stay gated on HP damage");
+
+        // Positive control: Bloody Orchid Critical Bleed (5616 -> 3021) MUST fire on CP-absorbed PvP crit.
+        store.lock().unwrap().set_item_equip_state(player_id as i64, drain_obj, false, 0).unwrap();
+        store.lock().unwrap().set_item_equip_state(player_id as i64, dagger_obj, true, 7).unwrap();
+        super::items::refresh_actor_equipment_and_stats(
+            &world_data, &store, &mut state, 1, false, false, false, &mut out,
+        );
+        {
+            let cat = std::sync::Arc::make_mut(&mut state.sim.weapon_sa_procs);
+            cat.oncrit.insert(5616, WeaponSaProcTrigger { skill_id: 3021, level: 5, chance: 100.0 });
+            let mut semantic = l2_skills_core::skill_rules::resolve_rule(
+                3021, 5, "Special Ability: Critical Bleed", 100.0, 35_000.0, false, 0.0,
+            );
+            semantic.skill_type = "effect".to_string();
+            semantic.target = "enemy".to_string();
+            semantic.effect = Some("bleed".to_string());
+            semantic.effect_type = Some("debuff".to_string());
+            semantic.trait_name = "bleed".to_string();
+            semantic.effect_trait = Some("bleed".to_string());
+            semantic.is_magic = Some(false);
+            semantic.base_land_rate = Some(100.0);
+            semantic.level_depend = Some(1.0);
+            semantic.duration_ms = Some(35_000.0);
+            semantic.dot = Some(l2_skills_core::skill_rules::ResolvedTick {
+                count: 7, interval_ms: 5000, amount: Some(31.0), amount_by_level: &[],
+            });
+            cat.procs.entry((3021, 5)).or_insert_with(|| WeaponSaProcDef {
+                skill_id: 3021, level: 5, name: "Special Ability: Critical Bleed".to_string(),
+                spell: false, buff_time_ms: 35_000, semantic,
+            });
+        }
+        state.sessions.get_mut(&1).unwrap().combat.pending_hit = Some(PlayerPendingHit {
+            target_id,
+            hit_at_ms: now + 10,
+            damage: 100,
+            landed: true,
+            critical: true,
+            critical_anger_hp_cost: 0.0,
+            reflected: 0,
+            weapon_self_id: 5616,
+        });
+        tick_player_combat(&world_data, &store, &mut state, 1, now + 10, &mut out);
+        assert_eq!(state.hot_world.get_entity(target_id).unwrap().cp, 300.0);
+        assert_eq!(state.hot_world.get_entity(target_id).unwrap().hp, 1000.0);
+        assert!(
+            state.sessions[&2].effects.iter().any(|e| e.id == 3021),
+            "CP-absorbed PvP crit with 5616 must apply Critical Bleed (3021)"
+        );
+
+        // Negative control 2: arena-blocked 0-damage crit must NOT apply 3021.
+        state.sessions.get_mut(&2).unwrap().effects.clear();
+        state.arena_duel = Some(super::arena::ActiveArenaDuel {
+            state: l2_hot_world_core::arena::ArenaDuelState::Fighting,
+            player_id,
+            char_id: i64::from(player_id),
+            opponent_id: 999_999,
+            opponent_name: "DuelBot".to_string(),
+            opponent_level: 52,
+            opponent_class_id: 0,
+            opponent_race: 0,
+            opponent_sex: 0,
+            opponent_max_hp: 5_000.0,
+            opponent_max_mp: 1_000.0,
+            opponent_max_cp: 500.0,
+            opponent_cp: 500.0,
+            entered_arena: true,
+            prepared_at_ms: now,
+            buff_mode: super::arena::ArenaBuffMode::None,
+            arena_death: false,
+            return_pos: None,
+        });
+        state.sessions.get_mut(&1).unwrap().combat.pending_hit = Some(PlayerPendingHit {
+            target_id,
+            hit_at_ms: now + 20,
+            damage: 100,
+            landed: true,
+            critical: true,
+            critical_anger_hp_cost: 0.0,
+            reflected: 0,
+            weapon_self_id: 5616,
+        });
+        tick_player_combat(&world_data, &store, &mut state, 1, now + 20, &mut out);
+        assert_eq!(state.hot_world.get_entity(target_id).unwrap().cp, 300.0);
+        assert!(
+            state.sessions[&2].effects.is_empty(),
+            "arena-blocked 0-damage crit must not apply Critical Bleed (3021)"
+        );
+
+        // Negative control 3: unlanded crit must NOT apply 3021.
+        state.arena_duel = None;
+        state.sessions.get_mut(&1).unwrap().combat.pending_hit = Some(PlayerPendingHit {
+            target_id,
+            hit_at_ms: now + 30,
+            damage: 100,
+            landed: false,
+            critical: true,
+            critical_anger_hp_cost: 0.0,
+            reflected: 0,
+            weapon_self_id: 5616,
+        });
+        tick_player_combat(&world_data, &store, &mut state, 1, now + 30, &mut out);
+        assert!(
+            state.sessions[&2].effects.is_empty(),
+            "missed/unlanded crit must not apply Critical Bleed (3021)"
+        );
+    }
+
+    #[test]
+    fn armor_set_gain_hp_mul_and_trait_vuln_flow_through_runtime() {
+        let (world_data, store, mut state, player_id, _, _) = test_world_state(5_000.0);
+        let mut out = Vec::new();
+        for (sid, slot) in [(365u32, 10), (388, 11), (512, 6), (5765, 9), (5777, 12)] {
+            let oid = give_item(&store, player_id, sid, 1, slot, false);
+            store.lock().unwrap().set_item_equip_state(player_id as i64, oid, true, slot).unwrap();
+        }
+        super::items::refresh_actor_equipment_and_stats(
+            &world_data, &store, &mut state, 1, false, false, false, &mut out,
+        );
+        assert!((state.sessions.get(&1).unwrap().actor.as_ref().unwrap().gear_stats.gain_hp_mul - 1.04).abs() < 1e-9);
+        let now = state.wall_clock.now_ms();
+        state.sessions.get_mut(&1).unwrap().effects.push(super::effects::ActiveEffect {
+            key: "disease_test".to_string(),
+            id: 1269,
+            level: 1,
+            name: "Disease".to_string(),
+            kind: l2_hot_combat_core::EffectKind::Debuff,
+            category: "disease".to_string(),
+            stack_family: None,
+            stack_order: 1.0,
+            dispellable: true,
+            toggle: false,
+            stats: vec![("gainHpMul".to_string(), 0.5)],
+            conditional_stats: Vec::new(),
+            bool_stats: Vec::new(),
+            dot: None,
+            hot: None,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: player_id,
+            expires_at_ms: Some(now + 60_000),
+            sequence: 1,
+        });
+        assert!((super::skills::target_gain_hp_mul_for_test(&state, player_id, now) - 0.52).abs() < 1e-9);
+
+        let worn_ids: Vec<i64> = store
+            .lock()
+            .unwrap()
+            .character_by_id(player_id as i64)
+            .unwrap()
+            .items
+            .into_iter()
+            .filter(|it| it.equipped)
+            .map(|it| it.id)
+            .collect();
+        for id in worn_ids {
+            store.lock().unwrap().set_item_equip_state(player_id as i64, id, false, 0).unwrap();
+        }
+        for (sid, slot) in [(6373u32, 10), (6374, 11), (6378, 6), (6375, 9), (6376, 12), (6377, 8)] {
+            let oid = give_item(&store, player_id, sid, 1, slot, false);
+            store.lock().unwrap().set_item_equip_state(player_id as i64, oid, true, slot).unwrap();
+        }
+        super::items::refresh_actor_equipment_and_stats(
+            &world_data, &store, &mut state, 1, false, false, false, &mut out,
+        );
+        let gs = state.sessions.get(&1).unwrap().actor.as_ref().unwrap().gear_stats;
+        assert!((gs.trait_mods.trait_vuln_mul("poisonvuln") - 0.2).abs() < 1e-9);
+        assert!((gs.trait_mods.trait_vuln_mul("bleedvuln") - 0.2).abs() < 1e-9);
+        assert!((gs.trait_mods.trait_vuln_mul("sleepvuln") - 0.3).abs() < 1e-9);
+        assert!((gs.trait_mods.trait_vuln_mul("rootvuln") - 0.3).abs() < 1e-9);
+        let eff_mod = super::effects::trait_resist_modifier_for_test(&state, player_id, "poison", now);
+        assert!((eff_mod - 0.2).abs() < 1e-9, "poison vuln 0.2 must lower trait resist modifier to 0.2");
+    }
+
+    #[test]
+    fn dual_and_dualfist_split_swing_into_two_independent_hits() {
+        let (world_data, store, mut state, player_id, mob_id, _) = test_world_state(5_000.0);
+        let now = state.wall_clock.now_ms();
+        for kind in [
+            l2_hot_combat_core::WeaponKind::Dual,
+            l2_hot_combat_core::WeaponKind::DualFist,
+        ] {
+            let mut out = Vec::new();
+            if let Some(a) = state.sessions.get_mut(&1).unwrap().actor.as_mut() {
+                a.combat.weapon_kind = kind;
+                a.combat.p_atk = 200.0;
+                a.combat.p_atk_rnd = 5.0;
+                a.combat.attack_range = 40.0;
+            }
+            state.sessions.get_mut(&1).unwrap().combat.swing_end_ms = 0;
+            start_player_melee_swing(&world_data, &store, &mut state, 1, player_id, mob_id, now, &mut out);
+            let extras = &state.sessions.get(&1).unwrap().combat.extra_hits;
+            assert_eq!(extras.len(), 1, "{kind:?} must produce exactly 1 additional hit");
+            assert_eq!(extras[0].target_id, mob_id, "{kind:?} second hit must target primary target");
+            assert!(out.iter().any(|c| match c {
+                OutboundCmd::Send(1, pkt) if pkt.len() >= 30 && pkt[2] == 0x05 => {
+                    i16::from_le_bytes([pkt[28], pkt[29]]) == 1
+                        && i32::from_le_bytes([pkt[30], pkt[31], pkt[32], pkt[33]]) == mob_id as i32
+                }
+                _ => false,
+            }), "{kind:?} Attack(0x05) packet must carry additional hit for same target");
+        }
+        let mut out = Vec::new();
+        if let Some(a) = state.sessions.get_mut(&1).unwrap().actor.as_mut() {
+            a.combat.weapon_kind = l2_hot_combat_core::WeaponKind::Sword;
+        }
+        state.sessions.get_mut(&1).unwrap().combat.swing_end_ms = 0;
+        start_player_melee_swing(&world_data, &store, &mut state, 1, player_id, mob_id, now + 5000, &mut out);
+        assert!(state.sessions.get(&1).unwrap().combat.extra_hits.is_empty(), "Sword must remain single-hit");
+    }
+
     #[test]
     fn transfer_pain_enforces_1000_unit_range_and_debuff_vuln_reads_combat_stats() {
         let (world_data, store, mut state, player_id, gremlin_id, _helper_id) =
@@ -10116,6 +11038,115 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         let _ = apply_damage_with_stats(&world_data, &store, &mut state, gremlin_id, player_id, 200, 1_100, &mut out);
         assert_eq!(state.hot_world.get_entity(summon_id).unwrap().hp, 400.0);
         assert_eq!(state.hot_world.get_entity(player_id).unwrap().hp, 400.0);
+    }
+
+    #[test]
+    fn confused_npc_retargets_nearby_npc_and_engages_without_stale_snapshot() {
+        let (world_data, store, mut state, player_id, npc_a, _helper_id) = test_world_state(5_000.0);
+        let now_ms = state.wall_clock.now_ms() + 100;
+        let base_tmpl = Arc::clone(&state.npc_world.npcs[&npc_a].template);
+        let a_snap = state.hot_world.get_entity(npc_a).unwrap();
+        // Isolate npc_a so only our spawned npc_b is a valid living attackable neighbor.
+        for (&oid, n) in state.npc_world.npcs.iter_mut() {
+            if oid != npc_a {
+                n.dead = true;
+            }
+        }
+        let npc_b = state.npc_world.allocate_id();
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: npc_b,
+            flags: FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
+            hp: 5_000.0,
+            max_hp: 5_000.0,
+            mp: 0.0,
+            max_mp: 0.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 0.0,
+            mp_regen: 0.0,
+            cp_regen: 0.0,
+            x: a_snap.x + 25.0,
+            y: a_snap.y,
+            z: a_snap.z,
+            move_speed: 0.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        state.npc_world.npcs.insert(
+            npc_b,
+            super::npc_world::NpcInstance {
+                id: npc_b,
+                template: Arc::clone(&base_tmpl),
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                state_attack: false,
+                show_summon_animation: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: 0,
+                home_y: 0,
+                home_z: 0,
+            },
+        );
+        // Apply confusion debuff to npc_a while it is targeting player_id.
+        let mut out = Vec::new();
+        enter_npc_combat(&mut state, npc_a, player_id, now_ms, &mut out);
+        state.npc_world.npc_effects.entry(npc_a).or_default().push(
+            super::effects::ActiveEffect {
+                key: "confusion".to_string(),
+                id: 1105,
+                level: 1,
+                name: "Madness".to_string(),
+                kind: l2_hot_combat_core::effects::EffectKind::Debuff,
+                category: "confusion".to_string(),
+                stack_family: None,
+                stack_order: 1.0,
+                dispellable: true,
+                toggle: false,
+                stats: Vec::new(),
+                conditional_stats: Vec::new(),
+                bool_stats: Vec::new(),
+                dot: None,
+                hot: None,
+                mana_dot: None,
+                mana_hot: None,
+                source_id: player_id,
+                expires_at_ms: Some(now_ms + 30_000),
+                sequence: 1,
+            },
+        );
+        out.clear();
+        assert!(tick_single_npc_combat(&world_data, &store, &mut state, npc_a, now_ms + 2_000, &mut out));
+        assert_eq!(
+            state.npc_world.npcs[&npc_a].combat.unwrap().target_id,
+            npc_b,
+            "confused NPC must switch from player to nearby NPC"
+        );
+        assert!(out.is_empty(), "switch tick must return immediately without attacking using stale player snapshot");
+        // Next tick resolves npc_b directly and emits Attack (0x05) targeting npc_b.
+        out.clear();
+        assert!(tick_single_npc_combat(&world_data, &store, &mut state, npc_a, now_ms + 2_100, &mut out));
+        let attacked_b = out.iter().any(|cmd| {
+            let OutboundCmd::Send(_, frame) = cmd else { return false; };
+            frame.len() >= 11 && frame[2] == 0x05
+                && i32::from_le_bytes([frame[3], frame[4], frame[5], frame[6]]) == npc_a as i32
+                && i32::from_le_bytes([frame[7], frame[8], frame[9], frame[10]]) == npc_b as i32
+        });
+        assert!(attacked_b, "confused NPC must attack retargeted NPC on following tick");
+
+        // Negative control: when no other living NPC is within 600, disengage cleanly.
+        state.npc_world.npcs.get_mut(&npc_b).unwrap().dead = true;
+        if let Some(c) = state.npc_world.npcs.get_mut(&npc_a).unwrap().combat.as_mut() {
+            c.target_id = player_id;
+            c.pending_hit = None;
+        }
+        out.clear();
+        assert!(!tick_single_npc_combat(&world_data, &store, &mut state, npc_a, now_ms + 2_500, &mut out));
+        assert!(state.npc_world.npcs[&npc_a].combat.is_none());
     }
 
     #[test]
