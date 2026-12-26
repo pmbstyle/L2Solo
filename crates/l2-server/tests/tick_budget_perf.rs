@@ -9,7 +9,11 @@
 //! outcome seeding), places observers at the densest naturally-formed bot
 //! clusters (plus active player movement), and measures exact per-subsystem
 //! tick latency (avg, p50, p95, p99, max in ms) across 65 virtual seconds at
-//! 32 Hz (2,080 ticks).
+//! 32 Hz (2,080 ticks) in release builds (20 virtual seconds / 640 ticks in
+//! debug builds). Strict 50ms p95 wall-clock assertions are gated to release
+//! (`#[cfg(not(debug_assertions))]`) so unoptimized `opt-level = 0` CI runs
+//! still execute every functional positive and negative control without false
+//! timing flakes.
 
 #[cfg(feature = "bots")]
 use std::collections::HashMap;
@@ -34,8 +38,12 @@ const GAME_PROTOCOL: i32 = 656;
 const TICK_HZ: u32 = 32;
 const DT_SEC: f32 = 1.0 / (TICK_HZ as f32);
 const AOI_RADIUS: f64 = 2000.0;
+#[cfg(not(debug_assertions))]
 const P95_BUDGET_MS: f64 = 50.0;
+#[cfg(not(debug_assertions))]
 const MEASURE_VIRTUAL_SECS: u64 = 65;
+#[cfg(debug_assertions)]
+const MEASURE_VIRTUAL_SECS: u64 = 20;
 const IO_TIMEOUT: Duration = Duration::from_secs(10);
 
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -420,6 +428,37 @@ fn connect_players(
         .collect()
 }
 
+fn assert_tick_budget(label: &str, all_s: Stats, hz_s: Stats) {
+    assert!(
+        all_s.p95_ms.is_finite() && all_s.p95_ms >= 0.0,
+        "{label} ALL p95 must be finite non-negative, got {}",
+        all_s.p95_ms
+    );
+    assert!(
+        hz_s.p95_ms.is_finite() && hz_s.p95_ms >= 0.0,
+        "{label} 1Hz p95 must be finite non-negative, got {}",
+        hz_s.p95_ms
+    );
+    #[cfg(not(debug_assertions))]
+    {
+        assert!(
+            all_s.p95_ms < P95_BUDGET_MS,
+            "{label} ALL p95 {:.3}ms >= {P95_BUDGET_MS}ms",
+            all_s.p95_ms
+        );
+        assert!(
+            hz_s.p95_ms < P95_BUDGET_MS,
+            "{label} 1Hz p95 {:.3}ms >= {P95_BUDGET_MS}ms",
+            hz_s.p95_ms
+        );
+    }
+    #[cfg(debug_assertions)]
+    println!(
+        "{label}: debug mode (opt-level=0) skips strict 50ms release p95 budget (ALL p95={:.3}ms, 1Hz p95={:.3}ms)",
+        all_s.p95_ms, hz_s.p95_ms
+    );
+}
+
 fn run_measured_loop(
     gs: &GameServer,
     players: &mut [BenchPlayerClient],
@@ -494,16 +533,7 @@ fn layer1_33k_npcs_zero_bots_tick_budget() {
     assert_eq!(last.bots_total, 0, "Layer 1 negative control: bots must be 0");
     assert!(last.npc_count >= 30_000, "expected >=30k NPCs, got {}", last.npc_count);
     assert_eq!(last.players_online, 5, "expected 5 online players");
-    assert!(
-        all_s.p95_ms < P95_BUDGET_MS,
-        "Layer 1 ALL p95 {:.3}ms >= {P95_BUDGET_MS}ms",
-        all_s.p95_ms
-    );
-    assert!(
-        hz_s.p95_ms < P95_BUDGET_MS,
-        "Layer 1 1Hz p95 {:.3}ms >= {P95_BUDGET_MS}ms",
-        hz_s.p95_ms
-    );
+    assert_tick_budget("Layer 1", all_s, hz_s);
 }
 
 #[cfg(feature = "bots")]
@@ -633,14 +663,5 @@ fn living_world_1000_bots_33k_npcs_tick_budget() {
             "positive control: expected real geodata regions loaded"
         );
     }
-    assert!(
-        all_s.p95_ms < P95_BUDGET_MS,
-        "1000-bot ALL p95 {:.3}ms >= {P95_BUDGET_MS}ms",
-        all_s.p95_ms
-    );
-    assert!(
-        hz_s.p95_ms < P95_BUDGET_MS,
-        "1000-bot 1Hz p95 {:.3}ms >= {P95_BUDGET_MS}ms",
-        hz_s.p95_ms
-    );
+    assert_tick_budget("1000-bot", all_s, hz_s);
 }
