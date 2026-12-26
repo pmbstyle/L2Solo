@@ -5043,7 +5043,7 @@ pub fn load_npc_combat_skills(
             def.spell,
             f64::from(def.distance),
         );
-        if sem.skill_type == "passive" {
+        if sem.skill_type == "passive" || sem.skill_type == "notDone" || sem.not_used_in_c4 {
             continue;
         }
         let target_kind = if sem.target == "self" {

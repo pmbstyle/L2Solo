@@ -7383,7 +7383,7 @@
       ]
     },
     "oracle-vectors/clan-hall.json": {
-      "sha256": "22586541b000fa6f8af16c96ee3cd5f3541fc6c43c241598a4a48dc0bc47ba7e",
+      "sha256": "b833cb01f78d10b4e59882232553f7de71ad7de1f8c026f6be854456cbeeab74",
       "rules": [
         "clan_hall.auction_and_rent",
         "clan_hall.functions"
@@ -7455,7 +7455,7 @@
       ]
     },
     "oracle-vectors/clan-war.json": {
-      "sha256": "b96656c9477ca043803b6ac8f0f14819e95585723be7452b59784aa7ec9a59b4",
+      "sha256": "2bb450a52613bb28edf09e7fb39622b3a5624ee4a7c1ff4d0f8452a97b26ab9a",
       "rules": [
         "clan_war.declaration_requirements",
         "clan_war.direction_and_state",
@@ -8099,7 +8099,7 @@
       ]
     },
     "oracle-vectors/manor-fishing-rift.json": {
-      "sha256": "597578259a1fd64a14a21792667972e10bb114ebb5a746cb81611b83b5306c6c",
+      "sha256": "733038920cdcee22b48ad09d04c9e00a740c86a1c914ae4d3a5b911f61d36ac1",
       "rules": [
         "manor.seed_catalog",
         "manor.sow_chance",
@@ -8205,7 +8205,7 @@
       ]
     },
     "oracle-vectors/npc-content-audit.json": {
-      "sha256": "0ffd2dd93c6e3d84e759a197bef24454c473eaa06fb7964bc53044742a14ee0a",
+      "sha256": "25ec6561a3e74a3f1431c644f9466fb36c47d43e958f4efb8383840021d6ec97",
       "rules": [
         "npc.template_precedence",
         "npc.raid_entity_balance",
@@ -8308,7 +8308,7 @@
       ]
     },
     "oracle-vectors/olympiad-noblesse.json": {
-      "sha256": "ae3e5ad06cec06d2983d32f727cb7b94b2237cdb7aadafa82994789ae25f6b10",
+      "sha256": "37b323afe942b40e720ef424910de531734118347e0e1a1e802579f709797d4b",
       "rules": [
         "olympiad.competition",
         "olympiad.hero_selection_and_status",
@@ -8891,7 +8891,7 @@
       ]
     },
     "oracle-vectors/seven-signs.json": {
-      "sha256": "b83409950a2b4e2cadfd5f4a803bdeb3339ad96d8aa422bb285bab595cbb7939",
+      "sha256": "c58f1c3acce968494fef0ee98e079f6d26f1a247bb1d736af9d1a1dad0e6497e",
       "rules": [
         "seven_signs.cycle_periods",
         "seven_signs.standings_and_seals",

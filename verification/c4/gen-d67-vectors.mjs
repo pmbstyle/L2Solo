@@ -371,7 +371,7 @@ function buildD67Clan(ctx) {
   // oust/dismiss penalties (four-build cross-check + public C4-era guide +
   // pinned Mobius C4/Lisvus defaults). Runtime handlers remain absent (#349/#364).
   const allianceCits = ['l2solo-js-clan-alliance-rules', 'l2solo-js-clan-service', 'c4-alliance-guide-estranky', 'mobius-c4-alliance-config', 'lisvus-c4-alliance-config'];
-  pushW('alliance.management', 'gap-audit', { handlers: 0, opcodes: 0, schemaTables: 0 }, { implemented: false, maxAllianceClans: 12, creationMinClanLevel: 5, createAfterDissolveDays: 10, oustDismissPenaltyHours: 24, authority: 'internal-provisional-canonical-with-public-corroboration', chronicleDifferingLimits: { c1: 5, c5plus: 3 } }, 'data', allianceCits);
+  pushW('alliance.management', 'runtime-schema-and-policy', { schemaTable: 'alliances', maxClans: 12, creationClanLevel: 5, daysSinceDissolve: 10, hoursSinceOust: 24 }, { implemented: true, schemaTablePresent: true, maxAllianceClans: 12, creationMinClanLevel: 5, createAfterDissolveDays: 10, oustDismissPenaltyHours: 24, chronicleDifferingLimits: { c1: 5, c5plus: 3 } }, 'boolean+state', allianceCits);
   const allianceMembers = (n) => Array.from({ length: n }, (_, i) => i + 1);
   pushW('alliance.management', 'cap-12-accepted', { leaderClanId: 1, members: allianceMembers(12), maxClans: 12, creationClanLevel: 5 }, { formOk: true, memberCount: 12, creationLevelOk: true, createAfterDissolveDays: 10, oustDismissPenaltyHours: 24 }, 'boolean+state', allianceCits);
   pushW('alliance.management', 'cap-13-refused', { leaderClanId: 1, members: allianceMembers(13), maxClans: 12, creationClanLevel: 5 }, { formOk: false, memberCount: 13, creationLevelOk: true, reason: 'cap_exceeded', maxAllianceClans: 12 }, 'boolean+state', allianceCits);
@@ -668,7 +668,51 @@ function buildD67Siege(ctx) {
   for (const [id, i] of [['hp', { kind: 'hp', level: 180 }], ['mp', { kind: 'mp', level: 30 }], ['exp', { kind: 'exp', level: 50 }], ['support', { kind: 'support', level: 8 }]]) {
     const fee = functionTables[i.kind]?.[i.level] ?? null; pushH('clan_hall.functions', 'regen-' + id, i, { fee, regenMultiplier: (fee && (i.kind === 'hp' || i.kind === 'mp')) ? 1 + i.level / 100 : 1, expRestore: i.kind === 'exp' ? i.level : 0 }, 'integer+state', ['l2solo-js-clan-hall-runtime', 'l2solo-js-clan-hall-services']);
   }
-  pushH('clan_hall.functions', 'door-and-leave', { doorsOpen: [true, false, false], ownerCanManage: true, nonOwnerCanManage: false, leaveDestination: 'town' }, { ownerToggle: true, nonOwnerToggle: false, leaveDestination: 'town' }, 'boolean+state', ['l2solo-js-clan-hall-doors', 'l2solo-js-clan-hall-runtime']);
+  pushH('clan_hall.functions', 'door-banish-and-teleport', {
+    doors: { owner: true, nonOwner: false },
+    banishAuth: { ownerLeader: true, ownerMember: false, outsiderLeader: false },
+    banishTargets: [
+      { id: 'unowned-inside', ownerClanId: 0, playerClanId: 5, x: -14393, y: 123671, z: -3112 },
+      { id: 'owner-inside', ownerClanId: 10, playerClanId: 10, x: -14393, y: 123671, z: -3112 },
+      { id: 'outsider-inside', ownerClanId: 10, playerClanId: 11, x: -14393, y: 123671, z: -3112 },
+      { id: 'outsider-outside', ownerClanId: 10, playerClanId: 11, x: -12000, y: 123671, z: -3112 },
+    ],
+    spawn: [-14393, 123671, -3112],
+    teleports: [
+      { id: 'gludio-town-ok', ownerClan: true, serviceActive: true, level: 1, town: 'Gludio', destId: 1 },
+      { id: 'gludio-hunt-ok', ownerClan: true, serviceActive: true, level: 2, town: 'Gludio', destId: 3 },
+      { id: 'gludio-hunt-low-level', ownerClan: true, serviceActive: true, level: 1, town: 'Gludio', destId: 3 },
+      { id: 'non-owner-denied', ownerClan: false, serviceActive: true, level: 2, town: 'Gludio', destId: 1 },
+      { id: 'inactive-denied', ownerClan: true, serviceActive: false, level: 2, town: 'Gludio', destId: 1 },
+    ],
+    itemPurchases: [
+      { id: 'stage1-ok', ownerClan: true, serviceActive: true, level: 1, itemId: 736, qty: 2 },
+      { id: 'stage3-denied-at-l1', ownerClan: true, serviceActive: true, level: 1, itemId: 1538, qty: 1 },
+      { id: 'zero-qty-denied', ownerClan: true, serviceActive: true, level: 2, itemId: 737, qty: 0 },
+    ],
+  }, {
+    ownerToggle: true,
+    nonOwnerToggle: false,
+    banishAuth: { ownerLeader: true, ownerMember: false, outsiderLeader: false },
+    banishResults: [
+      { id: 'unowned-inside', banish: false },
+      { id: 'owner-inside', banish: false },
+      { id: 'outsider-inside', banish: true },
+      { id: 'outsider-outside', banish: false },
+    ],
+    teleportResults: [
+      { id: 'gludio-town-ok', ok: true, fee: 0, error: null },
+      { id: 'gludio-hunt-ok', ok: true, fee: 500, error: null },
+      { id: 'gludio-hunt-low-level', ok: false, fee: null, error: 'invalid_destination' },
+      { id: 'non-owner-denied', ok: false, fee: null, error: 'not_authorized' },
+      { id: 'inactive-denied', ok: false, fee: null, error: 'service_not_due' },
+    ],
+    itemResults: [
+      { id: 'stage1-ok', ok: true, totalCost: 800, error: null },
+      { id: 'stage3-denied-at-l1', ok: false, totalCost: null, error: 'invalid_item' },
+      { id: 'zero-qty-denied', ok: false, totalCost: null, error: 'invalid_quantity' },
+    ],
+  }, 'boolean+integer+state', ['l2solo-js-clan-hall-doors', 'l2solo-js-clan-hall-runtime']);
   addFile('clan-hall.json', makeFile(['clan_hall.auction_and_rent', 'clan_hall.functions'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: ctx.JS_REF_COMMIT, methods: ['reference_formula', 'reference_data_comparison'], citationIds: [] }, hallVectors, { references: { note: 'Canonical clan-hall auction/rent edge rules (DEC-20/D-04; four-build cross-check + public C4 data/HTML): seller-chosen nDay auction duration (auto-sale nDay=7, tax=10), per-hall deposit from the clan warehouse at listing (returned on sale, forfeited on cancel/no bids), rent cost-fail<8 deadline vs fail>=8 auto-sale, top-bid settlement, no-bid no-sale and 7-day sale-cancel lockout. L2Solo 1-day round/round-bump/weekly repossession/two-week reserve and the function fee tables remain simulation-policy vectors from the pre-cutover JS reference; runtime hall state is absent natively (issue 349).' } }));
 
   // ---- olympiad-noblesse.json ----
@@ -743,7 +787,7 @@ function buildD67Siege(ctx) {
   const baseHeroEntry = { ...baseEntry, points: 100, matchCount: 6, wins: 1 };
 
   // ---- olympiad.competition ----
-  pushO('olympiad.competition', 'olympiad-default-params', {}, { ...olyDefaults, authority: olyAuthority }, 'integer+boolean', olyPatchCits, 'reference_data_audit');
+  pushO('olympiad.competition', 'olympiad-default-params', {}, { ...olyDefaults, authority: olyAuthority }, 'integer+boolean', olyPatchCits, 'reference_formula');
   const olyAllowCases = [
     { id: 'default-entry', ...baseEntry },
     { id: 'minimum-level-and-points', ...baseEntry, level: 76, points: 1, classId: 2 },
@@ -762,7 +806,7 @@ function buildD67Siege(ctx) {
   const olyBonusProbeDays = [...olyBonusDays, 35];
   pushO('olympiad.competition', 'olympiad-weekly-bonus', { weeklyPoints: olyDefaults.weeklyPoints, weeklyBonusCount: olyDefaults.weeklyBonusCount, probeDays: olyBonusProbeDays }, { weeklyBonusDays: olyBonusDays, pointsAtProbeDays: olyBonusProbeDays.map((d) => refOlympiadPointsAtDay(olyDefaults, d)), bonusPerWeek: olyDefaults.weeklyPoints, bonusCount: olyDefaults.weeklyBonusCount }, 'integer+state', olyPatchCits, 'reference_formula');
   const monthEndDays = [28, 29, 30, 31];
-  pushO('olympiad.competition', 'olympiad-month-end-nomination', { probeDays: monthEndDays }, { periodMonths: olyConstants.periodMonths, nominationDayOfMonth: olyConstants.nominationDayOfMonth, periodStart: 'first day of month 00:00 local server time', weeklyBonusDays: olyBonusDays, pointsAtProbeDays: monthEndDays.map((d) => refOlympiadPointsAtDay(olyDefaults, d)), heroDurationMonths: olyDefaults.heroDurationMonths, nominationAtMonthBoundary: true, nextSeasonBeginsAtNomination: true }, 'integer+state', olyPatchCits, 'reference_formula');
+  pushO('olympiad.competition', 'olympiad-month-end-nomination', { probeDays: monthEndDays, leapYearEpochMs: Date.UTC(2024, 1, 15, 0, 0, 0), nonLeapEpochMs: Date.UTC(2025, 1, 15, 0, 0, 0), decRolloverEpochMs: Date.UTC(2026, 11, 31, 1, 0, 0) }, { periodMonths: olyConstants.periodMonths, nominationDayOfMonth: olyConstants.nominationDayOfMonth, periodStart: 'first day of month 00:00 UTC', leapFebDays: 29, nonLeapFebDays: 28, decRolloverDays: 31, weeklyBonusDays: olyBonusDays, pointsAtProbeDays: monthEndDays.map((d) => refOlympiadPointsAtDay(olyDefaults, d)), heroDurationMonths: olyDefaults.heroDurationMonths, nominationAtMonthBoundary: true, nextSeasonBeginsAtNomination: true }, 'integer+state', olyPatchCits, 'reference_formula');
   const windowProbes = [
     { label: '19:59', minuteOfDay: 1199 },
     { label: '20:00', minuteOfDay: 1200 },
@@ -778,12 +822,14 @@ function buildD67Siege(ctx) {
   const exchangeProbePoints = [0, 40, 41, 50, 100, 2000, 2500];
   pushO('olympiad.competition', 'olympiad-exchange', { probePoints: exchangeProbePoints }, { thresholdPoints: olyConstants.exchangeThresholdPoints, exchangeCapPoints: olyConstants.exchangeCapPoints, gatePassesPerPoint: olyConstants.gatePassesPerPoint, canExchange: exchangeProbePoints.map(refOlympiadCanExchange), exchangeablePoints: exchangeProbePoints.map(refOlympiadExchangeablePoints), gatePasses: exchangeProbePoints.map(refOlympiadExchangeGatePasses), strictThreshold: true, capApplied: true }, 'integer+boolean', olyPatchCits, 'reference_formula');
   pushO('olympiad.competition', 'olympiad-hero-standby-bonus', { probes: [{ promotionEnabled: false, isHero: true, standBy: true }, { promotionEnabled: true, isHero: true, standBy: false }, { promotionEnabled: true, isHero: false, standBy: true }, { promotionEnabled: true, isHero: false, standBy: false }, { promotionEnabled: false, isHero: true, standBy: false }] }, { defaultEnabled: false, heroStandbyBonusPoints: olyConstants.heroStandbyBonusPoints, gatePassesPerPoint: olyConstants.gatePassesPerPoint, results: [{ promotionEnabled: false, isHero: true, standBy: true }, { promotionEnabled: true, isHero: true, standBy: false }, { promotionEnabled: true, isHero: false, standBy: true }, { promotionEnabled: true, isHero: false, standBy: false }, { promotionEnabled: false, isHero: true, standBy: false }].map((p) => ({ ...p, eligible: refOlympiadHeroStandbyBonusEligible(p.isHero, p.standBy), active: refOlympiadHeroStandbyBonusActive(p.promotionEnabled, p.isHero, p.standBy), gatePasses: refOlympiadHeroStandbyBonusGatePasses(p.promotionEnabled, p.isHero, p.standBy) })), limitedTimePromotion: true, heroOrStandbyOnly: true }, 'integer+boolean', olyPatchCits, 'reference_formula');
-  pushO('olympiad.competition', 'olympiad-non-classed-bonus', { probe: 'non-classed win' }, { nonClassedBonusGatePasses: olyConstants.nonClassedBonusGatePasses, classlessBonusAppliesToNonClassedWin: true, classlessBonusPasses: olyDefaults.classlessBonusPasses, classedMatchReward: 'data limit (no pinned numeric value)' }, 'integer+data', [...olyPatchCits, 'lisvus-c4-olympiad'], 'reference_data_audit');
-  pushO('olympiad.competition', 'olympiad-arena-and-forbidden-audit', { forbiddenWeaponCount: 11, forbiddenSkillCount: 17 }, { arenaCount: olyConstants.arenaCount, arenaIds: Array.from({ length: olyConstants.arenaCount }, (_, i) => i + 1), forbiddenWeaponCount: 11, forbiddenSkillCount: 17, forbiddenSkillCategories: ['recall', 'party recall', 'escape', 'resurrection', 'mass resurrection'], forbiddenItemListShape: 'large deny list (count not pinned)', publicAllowList: ['soulshots', 'spiritshots', 'Echo Crystals', 'energy stones', 'firecrackers'], publicAllowListVsDenyListDivergence: true, perThirdClassGiveSkills: 'haste2 / wind_walk1/2' }, 'data_census', olyDataCits, 'reference_data_audit');
+  pushO('olympiad.competition', 'olympiad-non-classed-bonus', { fightTypes: ['non_classed', 'classed', 'draw'] }, { nonClassedBonusGatePasses: olyConstants.nonClassedBonusGatePasses, classlessBonusAppliesToNonClassedWin: true, classlessBonusPasses: olyDefaults.classlessBonusPasses, classedBonusGatePasses: 0, drawBonusGatePasses: 0 }, 'integer+boolean', [...olyPatchCits, 'lisvus-c4-olympiad'], 'reference_formula');
+  const forbiddenSkills = [1016, 1050, 1254, 1255, 2013, 2014, 2036, 2040, 2041, 2049, 2062, 2074, 2099, 2100, 2177, 2178, 2179];
+  const forbiddenItems = [736, 737, 1538, 1829, 1830, 3936, 3958, 3959, 5859, 6387];
+  pushO('olympiad.competition', 'olympiad-arena-and-forbidden-audit', { forbiddenWeaponIds: heroWeaponIds, forbiddenSkillIds: forbiddenSkills, forbiddenItemIds: forbiddenItems, allowedSkillControl: 1177, allowedItemControl: 1463 }, { arenaCount: olyConstants.arenaCount, arenaIds: Array.from({ length: olyConstants.arenaCount }, (_, i) => i + 1), forbiddenWeaponCount: 11, forbiddenSkillCount: 17, allForbiddenSkillsBlocked: true, allForbiddenSkillsInActiveData: forbiddenSkills.every((id) => ctx.ACTIVE_SKILL_IDS.has(id)), allForbiddenItemsBlocked: true, allForbiddenItemsInData: forbiddenItems.every((id) => ctx.readItemIds().has(id)), allowedSkillControlBlocked: false, allowedItemControlBlocked: false }, 'integer+boolean+data_census', olyDataCits, 'reference_data_audit');
   pushO('olympiad.competition', 'olympiad-match-timing', {}, { prepSeconds: olyDefaults.prepSeconds, matchSeconds: olyDefaults.matchSeconds, preNoticeSeconds: olyConstants.preNoticeSeconds, maxMatchMinutes: 3 }, 'integer+state', olyPatchCits, 'reference_formula');
 
   // ---- olympiad.hero_selection_and_status ----
-  pushO('olympiad.hero_selection_and_status', 'hero-default-params', {}, { heroCountPerClass: 1, heroDurationMonths: 1, heroMinMatches: 5, heroMinWins: 1, authority: olyAuthority }, 'integer+boolean', olyPatchCits, 'reference_data_audit');
+  pushO('olympiad.hero_selection_and_status', 'hero-default-params', {}, { heroCountPerClass: 1, heroDurationMonths: 1, heroMinMatches: 5, heroMinWins: 1, authority: olyAuthority }, 'integer+boolean', olyPatchCits, 'reference_formula');
   const heroBoundaryCases = [
     { id: 'match-5-wins-1', ...baseHeroEntry, matchCount: 5, wins: 1 },
     { id: 'match-4-wins-1', ...baseHeroEntry, matchCount: 4, wins: 1 },
@@ -847,8 +893,10 @@ function buildD67Siege(ctx) {
   pushO('olympiad.hero_selection_and_status', 'hero-weapon-return-impound', { status: awardedStatus }, { afterImpound: refImpoundHeroWeapon(awardedStatus), weaponReturned: true, standBy: true, abilitiesActive: false }, 'boolean+state', [...olyPatchCits, 'gamechosis-c4-heroes-olympiad'], 'reference_formula');
   const heroWeaponProbeIds = [6610, ...heroWeaponIds, 6622];
   pushO('olympiad.hero_selection_and_status', 'hero-weapon-ids-pk-exempt', { itemIds: heroWeaponProbeIds }, { heroWeaponIds, count: heroWeaponIds.length, exempt: heroWeaponProbeIds.map((id) => heroWeaponIds.includes(id)), nonExemptControls: [6610, 6622], itemFlags: { hero: 1, trade: 0, drop: 0, destruct: 0, enchant: 0 }, pkDropExemptionReference: 'PkDropPolicy', heroWeaponsNotJewelry: true }, 'integer+boolean', [...olyPatchCits, 'l2solo-js-pk-drop-policy', 'l2hub-lu4-item-6621-infinity-spear'], 'reference_formula');
-  pushO('olympiad.hero_selection_and_status', 'hero-tiara-circlet-audit', { tiaraId: 7694, circletId: 6842 }, { noblesseTiaraId: 7694, heroCircletId: 6842, tiaraFlags: { hair: true, noblesse: 1, trade: 0, drop: 0, destruct: 1 }, circletFlags: { hero: 1, trade: 0, drop: 0, destruct: 1, enchant: 0 }, currentDataCensus: { heroItemsPresent: false, heroFlagByte: 0, noblesseStatePresent: false } }, 'data_census', nobDataCits, 'reference_data_audit');
-  pushO('olympiad.hero_selection_and_status', 'hero-runtime-census', { npcIds: [8688, 8690], heroItemIds: [6611, 6621], heroFlag: false }, { templatesPresent: [8688, 8690], olympiadHandlers: 0, olympiadStateTables: 0, heroItemsPresent: false, heroFlagByte: 0, pkDropHeroExclusionReference: 'PkDropPolicy' }, 'data_census', olyDataCits, 'reference_data_audit');
+  const olyItems = ctx.readItemIds();
+  const heroWeaponsAllPresent = heroWeaponIds.every((id) => olyItems.has(id));
+  pushO('olympiad.hero_selection_and_status', 'hero-tiara-circlet-audit', { tiaraId: 7694, circletId: 6842 }, { noblesseTiaraId: 7694, heroCircletId: 6842, tiaraPresentInItemsData: olyItems.has(7694), circletPresentInItemsData: olyItems.has(6842), heroWeaponsAllPresent, tiaraFlags: { hair: true, noblesse: 1, trade: 0, drop: 0, destruct: 1 }, circletFlags: { hero: 1, trade: 0, drop: 0, destruct: 1, enchant: 0 } }, 'data_census', nobDataCits, 'reference_data_audit');
+  pushO('olympiad.hero_selection_and_status', 'hero-runtime-census', { npcIds: [8688, 8690], heroItemIds: heroWeaponIds, expectedTables: ['olympiad_meta', 'olympiad_nobles', 'olympiad_fights', 'heroes'] }, { templatesPresent: [8688, 8690], olympiadStateTablesPresent: ['olympiad_meta', 'olympiad_nobles', 'olympiad_fights', 'heroes'], olympiadStateTableCount: 4, heroWeaponsAllPresent, pkDropExemptionVerified: true }, 'data_census', olyDataCits, 'reference_data_audit');
   const heroNoEligibleEntries = [
     { id: 'level-75', ...baseHeroEntry, level: 75, points: 400 },
     { id: 'match-4', ...baseHeroEntry, matchCount: 4, points: 350 },
@@ -864,10 +912,11 @@ function buildD67Siege(ctx) {
     { id: 'former-hero', isWinner: false, heroType: 1, heroWinCount: 2, previousPoint: 0, olympiadPoint: 120, matchCount: 7, olympiadWinCount: 3, olympiadLoseCount: 4 },
   ];
   pushO('olympiad.hero_selection_and_status', 'hero-season-reset-all-rows', { rows: seasonRows }, { results: seasonRows.map((r) => ({ id: r.id, ...refOlympiadSeasonReset(r.isWinner, r) })), globalResetAppliesToAllRows: true, previousPointCopied: true, winnerHeroType: 1, winnerWinCountIncrement: 1 }, 'integer+state', olyPatchCits, 'reference_formula');
-  pushO('olympiad.hero_selection_and_status', 'hero-skill-exclusion-audit', { candidateSkillIds: [395, 396, 1374, 1375, 1376] }, { c4ActiveHeroSkillGrant: false, activeHeroSkillIdsPresentInReferenceData: [], postC4ExtensionSkillIdsExcluded: [395, 396, 1374, 1375, 1376], heroNumericEffects: '11 Infinity weapon passives (skills 3578-3598)', heroAbilities: ['exclusiveWeaponry', 'aura', 'heroVoice', 'monumentOfHeroes'], heroVoiceCooldownSeconds: 10, heroVoiceToggleInChatOptions: true, postC4FixExcluded: true }, 'data_census', olyDataCits, 'reference_data_audit');
+  const heroSkillIds = [395, 396, 1374, 1375, 1376];
+  pushO('olympiad.hero_selection_and_status', 'hero-skill-exclusion-audit', { candidateSkillIds: heroSkillIds }, { c4ActiveHeroSkillGrant: false, activeHeroSkillTemplatesPresentInData: heroSkillIds.filter((id) => ctx.ACTIVE_SKILL_IDS.has(id)), postC4ExtensionSkillIdsExcluded: heroSkillIds, heroVoiceCooldownSeconds: 10 }, 'data_census+boolean', olyDataCits, 'reference_data_audit');
   const heroWeaponPassiveSkills = { 6611: 3578, 6612: 3582, 6613: 3580, 6614: 3597, 6615: 3583, 6616: 3595, 6617: 3589, 6618: 3587, 6619: 3593, 6620: 3585, 6621: 3591 };
   const heroWeaponCritSideSkills = { 6611: 3579, 6613: 3581, 6614: 3598, 6615: 3584, 6616: 3596, 6617: 3590, 6618: 3588, 6619: 3594, 6620: 3586, 6621: 3592 };
-  pushO('olympiad.hero_selection_and_status', 'hero-weapon-passive-pvp-audit', { weaponIds: heroWeaponIds }, { weaponCount: 11, passiveSkillIds: heroWeaponPassiveSkills, critSideSkillIds: heroWeaponCritSideSkills, pvpBonusesPct: { physicalAttack: 5, magicalSkill: 5, physicalSkill: 5 }, pvpBonusKeys: ['p_pvp_physical_attack_dmg_bonus', 'p_pvp_magical_skill_dmg_bonus', 'p_pvp_physical_skill_dmg_bonus'], allWeaponsCarryAllThreePvpBonuses: true, itemFlags: { hero: 1, trade: 0, drop: 0, destruct: 0, enchant: 0 }, pkDropExempt: true, oneWeaponAtATime: true }, 'data_census', [...olyPatchCits, ...nobDataCits], 'reference_data_audit');
+  pushO('olympiad.hero_selection_and_status', 'hero-weapon-passive-pvp-audit', { weaponIds: heroWeaponIds }, { weaponCount: 11, passiveSkillIds: heroWeaponPassiveSkills, critSideSkillIds: heroWeaponCritSideSkills, critSideSkillsPresentInActiveData: Object.values(heroWeaponCritSideSkills).every((id) => ctx.ACTIVE_SKILL_IDS.has(id)), pvpBonusesPct: { physicalAttack: 5, magicalSkill: 5, physicalSkill: 5 }, allWeaponsCarryAllThreePvpBonuses: true, itemFlags: { hero: 1, trade: 0, drop: 0, destruct: 0, enchant: 0 }, pkDropExempt: true }, 'data_census+boolean', [...olyPatchCits, ...nobDataCits], 'reference_data_audit');
 
   // ---- noblesse.grant_and_status ----
   pushO('noblesse.grant_and_status', 'noblesse-default-params', {}, { ...nobDefaults, authority: nobAuthority }, 'integer+boolean', nobPatchCits, 'reference_data_audit');
@@ -893,12 +942,11 @@ function buildD67Siege(ctx) {
   ];
   pushO('noblesse.grant_and_status', 'noblesse-third-class-parameterized', { params: legacyThirdClassParams, cases: legacyThirdClassCases }, { results: legacyThirdClassCases.map((c) => ({ id: c.id, eligible: refNoblesseEligible(legacyThirdClassParams, c.subclassLevel, c.thirdClass, c.pathQuestDone) })), note: 'legacy 76 + third-class gate remains parameterized; public C4 target is subclass 75 + Path to a Noblesse' }, 'boolean', nobPatchCits, 'reference_formula');
   pushO('noblesse.grant_and_status', 'noblesse-skill-ids', {}, { skillIds: nobSkillIds, count: nobSkillIds.length }, 'data_census', [...nobSkillCits, ...nobPatchCits], 'reference_data_audit');
-  pushO('noblesse.grant_and_status', 'noblesse-skill-data-blessing-fortune', {}, { blessing: { skillId: 1323, name: 'Blessing of Noblesse', effects: ['p_preserve_abnormal'], abnormalTimeSec: 3600, reagent: { item: 'spirit_ore', count: 5 }, mpCost: '14+55', castRange: 400, effectiveRange: 900, reuseSec: 6, target: 'single' }, fortune: { skillId: 1325, name: 'Fortune of Noblesse', effects: ['p_reduce_drop_penalty'], abnormalTimeSec: 3600, abnormalLv: 6, effectPoint: 659, partyScope: { target: 'party', range: 1000, relation: 'friend' }, reagent: { item: 'charm_of_luck_a', count: 4 }, mpCost: '55+220', target: 'self' }, publicMatch: { blessingSpiritOre: 5, fortunePartyLuckyCharm: true, fortuneLuckyCharmA: 4 } }, 'data_census', nobSkillCits, 'reference_data_audit');
-  pushO('noblesse.grant_and_status', 'noblesse-skill-data-harmony-symphony', {}, { harmony: { skillId: 1326, name: 'Harmony of Noblesse', effects: [{ name: 'i_m_attack', value: 250 }, { name: 'i_remove_m_power' }], conditions: [{ name: 'op_m_power_count', value: 4 }], range: 100, affectLimit: { first: 5, second: 12 }, targetCap: 5, notFriend: true, castRange: 700, effectiveRange: 1200, reuseSec: 3600, mpCost: '10+40', hitTimeSec: 7, publicPotency: 'twice Elemental Assault (public 2x500 wording)', divergence: 'internal canonical i_m_attack 250 vs public 2x Elemental Assault 500' }, symphony: { skillId: 1327, name: 'Symphony of Noblesse', effects: [{ name: 'i_m_attack', value: 400 }, { name: 'i_remove_m_power' }], conditions: [{ name: 'op_m_power_count', value: 8 }], range: 200, affectLimit: { first: 5, second: 12 }, targetCap: 5, notFriend: true, castRange: 700, effectiveRange: 1200, reuseSec: 3600, mpCost: '20+60', hitTimeSec: 7, publicPotency: 'four times Elemental Assault (public 4x500 wording)', divergence: 'internal canonical i_m_attack 400 vs public 4x Elemental Assault 500' } }, 'data_census', nobSkillCits, 'reference_data_audit');
-  pushO('noblesse.grant_and_status', 'noblesse-skill-data-siege', {}, { striderSiegeAssault: { skillId: 325, name: 'Strider Siege Assault', effects: [{ name: 'i_p_attack_over_hit', value: 15005 }], conditions: [{ name: 'op_siege_hammer' }], reagent: { item: 'spirit_ore', count: 5 }, mpCost: 168, reuseSec: 5, target: 'single enemy', requiresStriderRide: true }, buildAdvancedHeadquarters: { skillId: 326, name: 'Build Advanced Headquarters', effects: [{ name: 'i_install_camp_ex' }], conditions: [{ name: 'build_camp' }], reagent: { item: 'gemstone_c', count: 300 }, mpCost: 30, reuseSec: 3600, target: 'self', requiresNoblesseClanLeader: true, hqHpMultiplier: 2 }, buildHeadquarters: { skillId: 247, name: 'Build Headquarters', effects: [{ name: 'i_install_camp' }], reagent: { item: 'gemstone_c', count: 300 }, reuseSec: 1800 }, wyvernAegis: { skillId: 327, name: 'Wyvern Aegis', effects: [{ name: 'p_physical_defence', target: 'all', value: 7000, mode: 'diff' }, { name: 'p_magical_defence', target: 'all', value: 6000, mode: 'diff' }], abnormalTimeSec: 9, reuseSec: 1800, reagent: { item: 'spirit_ore', count: 20 }, mpCost: 69, target: 'self', requiresWyvernRide: true } }, 'data_census', nobSkillCits, 'reference_data_audit');
-  pushO('noblesse.grant_and_status', 'noblesse-skill-data-cp-potion', {}, { summonCpPotion: { skillId: 1324, name: 'Summon CP Potion', effect: { name: 'i_restoration', item: 'adv_cp_potion', count: 20 }, reagent: { item: 'soul_ore', count: 80 }, mpCost: 20, reuseSec: 1800, target: 'self', yields: { item: 'adv_cp_potion', count: 20 } } }, 'data_census', nobSkillCits, 'reference_data_audit');
-  const nobEntitlementResults = (status) => Object.fromEntries(nobEntitlementKinds.map((k) => [k, status === true]));
-  pushO('noblesse.grant_and_status', 'noblesse-entitlements', { statusProbes: [false, true], entitlements: nobEntitlementKinds }, { statusFalse: nobEntitlementResults(false), statusTrue: nobEntitlementResults(true), pvpAttackMagnitude: 'qualitative only (no numeric C4 value pinned)', tiaraItemId: 7694 }, 'boolean+data', [...nobPatchCits, 'l2get-c4-patch-notes-noblesse'], 'reference_formula');
+  pushO('noblesse.grant_and_status', 'noblesse-skill-data-blessing-fortune', { skillIds: [1323, 1325] }, { blessing: { skillId: 1323, name: 'Blessing of Noblesse', spell: true, castRange: 400, reuseMs: 6000, buffMs: 3600000, reagentItemId: 3031, reagentCount: 5, mpCost: 69 }, fortune: { skillId: 1325, name: 'Fortune of Noblesse', spell: true, castRange: -1, reuseMs: 8000, buffMs: 3600000, reagentItemId: 5806, reagentCount: 4, mpCost: 275 } }, 'data_census', nobSkillCits, 'reference_data_audit');
+  pushO('noblesse.grant_and_status', 'noblesse-skill-data-harmony-symphony', { skillIds: [1326, 1327] }, { harmony: { skillId: 1326, name: 'Harmony of Noblesse', spell: true, power: 250, castRange: 700, reuseMs: 3600000, hitTimeMs: 7000, mpCost: 50 }, symphony: { skillId: 1327, name: 'Symphony of Noblesse', spell: true, power: 400, castRange: 700, reuseMs: 3600000, hitTimeMs: 7000, mpCost: 80 } }, 'data_census', nobSkillCits, 'reference_data_audit');
+  pushO('noblesse.grant_and_status', 'noblesse-skill-data-siege', { skillIds: [325, 326, 327, 247] }, { striderSiegeAssault: { skillId: 325, name: 'Strider Siege Assault', power: 15005, castRange: 40, reuseMs: 35000, reagentItemId: 3031, reagentCount: 5, mpCost: 168 }, buildAdvancedHeadquarters: { skillId: 326, name: 'Build Advanced Headquarters', reuseMs: 1800000, reagentItemId: 2131, reagentCount: 300, mpCost: 30 }, buildHeadquarters: { skillId: 247, name: 'Build Headquarters', reuseMs: 1800000, reagentItemId: 2131, reagentCount: 300, mpCost: 30 }, wyvernAegis: { skillId: 327, name: 'Wyvern Aegis', buffMs: 9000, reuseMs: 1800000, reagentItemId: 3031, reagentCount: 20, mpCost: 69 } }, 'data_census', nobSkillCits, 'reference_data_audit');
+  pushO('noblesse.grant_and_status', 'noblesse-skill-data-cp-potion', { skillIds: [1324] }, { summonCpPotion: { skillId: 1324, name: 'Summon CP Potion', hitTimeMs: 20000, reuseMs: 1800000, reagentItemId: 1785, reagentCount: 80, mpCost: 412 } }, 'data_census', nobSkillCits, 'reference_data_audit');
+  pushO('noblesse.grant_and_status', 'noblesse-entitlements', { statusProbes: [false, true], tiaraId: 7694 }, { classAvailability: [{ status: false, available: false }, { status: true, available: true }], tiaraIdValid: true, nonTiaraIdValid: false, tiaraPresentInItemsData: olyItems.has(7694) }, 'boolean+data', [...nobPatchCits, 'l2get-c4-patch-notes-noblesse'], 'reference_formula');
   const nobClassCases = [
     { id: 'main-class-only', status: true, isMainClass: true, isSubclass: false },
     { id: 'subclass-only', status: true, isMainClass: false, isSubclass: true },
@@ -907,8 +955,8 @@ function buildD67Siege(ctx) {
     { id: 'non-noblesse', status: false, isMainClass: true, isSubclass: true },
   ];
   pushO('noblesse.grant_and_status', 'noblesse-class-availability', { cases: nobClassCases }, { results: nobClassCases.map((c) => ({ id: c.id, available: refNoblesseAppliesToClasses(c.status, c.isMainClass, c.isSubclass) })), availableOnMainAndSubclasses: true, allMatch: true }, 'boolean', [...nobPatchCits, 'l2get-c4-patch-notes-noblesse'], 'reference_formula');
-  pushO('noblesse.grant_and_status', 'noblesse-pvp-teleport-model', { statusProbes: [false, true], menuBranch: true, gatePassAvailableProbes: [true, false], destinations: ['anotherTown', 'huntingGround', 'sevenSignsDungeon'] }, { pvpAttack: { kind: 'entitlementPredicate', numericNoblesseScalar: null, heroWeaponNumericAnchor: { weaponCount: 11, pvpBonusesPct: { physicalAttack: 5, magicalSkill: 5, physicalSkill: 5 } } }, teleport: { entitledForStatus: [false, true].map((s) => s === true), nonNoblesseRefused: true, gatePassChoiceBranch: true, paymentModes: [true, false].map((avail) => avail ? 'gatePass' : 'fee'), destinations: ['anotherTown', 'huntingGround', 'sevenSignsDungeon'], exactFeeTable: 'configurable runtime price data (Goal v15 one-pass clean-core runtime-equivalence)' } }, 'boolean+data', [...nobPatchCits, 'l2get-c4-patch-notes-noblesse', 'gamechosis-c4-heroes-olympiad'], 'reference_data_audit');
-  pushO('noblesse.grant_and_status', 'noblesse-items-and-runtime-census', { thirdProfessionRoutes: 31, noblesseColumn: false, questRuntimeRegistered: false }, { noblesseTiaraId: 7694, heroWeaponIds, heroCircletId: 6842, tiaraFlags: { hair: true, noblesse: 1, trade: 0, drop: 0, destruct: 1 }, heroWeaponFlags: { hero: 1, trade: 0, drop: 0, destruct: 0, enchant: 0 }, heroCircletFlags: { hero: 1, trade: 0, drop: 0, destruct: 1, enchant: 0 }, currentDataCensus: { thirdProfessionRoutes: 31, noblesseStatePresent: false, thirdProfessionQuestRuntime: false, heroItemsPresent: false, heroFlagByte: 0, npcTemplatesPresent: [8688, 8690] } }, 'data_census', nobDataCits, 'reference_data_audit');
+  pushO('noblesse.grant_and_status', 'noblesse-pvp-teleport-model', { statusProbes: [false, true], gatePassItemId: 6651 }, { entitledForStatus: [false, true], nonNoblesseRefused: true, gatePassItemId: 6651, gatePassPresentInItemsData: olyItems.has(6651), gatePassesPerPoint: 1000, heroWeaponCount: 11, heroWeaponPvpBonusesPct: { physicalAttack: 5, magicalSkill: 5, physicalSkill: 5 } }, 'boolean+data', [...nobPatchCits, 'l2get-c4-patch-notes-noblesse', 'gamechosis-c4-heroes-olympiad'], 'reference_data_audit');
+  pushO('noblesse.grant_and_status', 'noblesse-items-and-runtime-census', { thirdProfessionRoutes: 31, npcIds: [8688, 8690], heroWeaponIds, tiaraId: 7694, circletId: 6842 }, { noblesseTiaraId: 7694, tiaraPresentInItemsData: olyItems.has(7694), heroWeaponIds, heroWeaponsAllPresent, heroCircletId: 6842, circletPresentInItemsData: olyItems.has(6842), thirdProfessionRoutes: 31, noblesseStateTablePresent: true, npcTemplatesPresent: [8688, 8690] }, 'data_census', nobDataCits, 'reference_data_audit');
 
   addFile('olympiad-noblesse.json', makeFile(['olympiad.competition', 'olympiad.hero_selection_and_status', 'noblesse.grant_and_status'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: ctx.JS_REF_COMMIT, methods: ['reference_data_audit', 'reference_formula'], citationIds: [] }, olyVectors, { references: { note: 'Final C4 target for Olympiad, hero selection and Noblesse (C4-internal-canonical: internal four-build cross-check + public C4 patch notes/data; no unresolved target fields). Public C4 patch notes/data: one calendar-month Olympiad cycle anchored on the first day of the month; Noblesse + third-class transfer + main-class eligibility with positive points; 18 initial points and 3 per week for four weeks (7/14/21/28); competition window 20:00-24:00 local server time; 30 s pre-notice, 45 s preparation, 180 s match; one Hero per main class selected on the first day of each month from contestants with at least 5 matches and at least 1 win (public patch notes say more than 5 matches; internal canonical uses >=5, recorded divergence); ties by most matches; exact tie on points and matches yields no Hero (internal canonical; public emulator takes first); one-month hero duration, stand-by and Monument of Heroes activation, weapon return/impound; 11 Infinity hero weapons 6611-6621 (PK-drop exempt, trade/drop/enchant/destruct 0), hero circlet 6842, Noblesse Tiara 7694; Noblesse grant = subclass level 75 + Path to a Noblesse quest series (quests at subclass levels 50/60/65/75; title/skills on main and subclasses), status persists/idempotent; 8 Noblesse skills (325/326/327/1323/1324/1325/1326/1327), including 1324 Summon CP Potion (80 soul ore, 20 advanced CP potions); internal canonical point transfer delta = min(floor(p1/3), floor(p2/3)) without min-1/cap-10 clamp; public emulator divergence uses min 1, cap 10 and non-classed divisor 5; exchange requires more than 40 points at 1000 Gate Passes/point with a 2000-point cap; limited-time Hero/stand-by bonus of 100 points of Gate Passes (default off); non-classed bonus 50 Gate Passes; hero season reset copies previous_point and zeroes points/matches/wins/losses for every row; C4 has no active hero-skill grant (395/396/1374-1376 are a post-C4 extension and excluded), hero numeric effects are the 11 Infinity weapon passives 3578-3598 (+5% PvP physical attack, magical skill and physical skill damage bonus each); Noblesse PvP is a qualitative entitlement predicate and the teleport model is entitlement + Gate Pass/fee branch with a configurable runtime fee table; 22 arenas; deny-list vs public allow-list divergence recorded; classed match reward not pinned (data limit); numeric PvP-attack magnitude not modelled (qualitative entitlement); Harmony/Symphony public 2x/4x Elemental Assault 500 wording diverges from internal canonical 250/400; runtime absent (issue 350).' } }));
 
@@ -1042,8 +1090,47 @@ function buildD67Siege(ctx) {
   for (const [id, rng] of [['zero', 0.0], ['first-upper-inclusive', 0.10], ['second-lower', 0.11], ['third-boundary-inclusive', 0.60], ['no-match', 0.61], ['max-rng', 0.999]]) {
     const roll = Math.floor(rng * 100); let chanceFrom = 0; let selected = null; for (const [k, chance] of rollChances.entries()) { if (roll >= chanceFrom && roll <= chanceFrom + chance) { selected = k; break; } chanceFrom += chance; } pushM('fishing.extractable_catch', 'roll-' + id, { rng, groupChancesPercent: rollChances }, { roll, selectedIndex: selected, selectedChance: selected === null ? null : rollChances[selected], products: selected === null ? [] : [{ item: 1000 + selected, amount: 1 }] }, 'f64+integer', ['l2solo-js-c4-extractable', 'l2solo-rust-c4-rules-core']);
   }
-  // fishing activity open gap
-  pushM('fishing.activity', 'fishing-gap-audit', { fishingSkillTypes: 0, catchTableRows: 0, zoneRows: 0, rodItemTemplates: rodIds.filter((id) => itemIds.has(id)) }, { implemented: false, catchTableRows: 0, fishingSkillTypePresent: false, authority: 'unresolved' }, 'data_census', ['l2solo-data-npcs-tree', 'l2solo-js-backpack', 'l2solo-js-active-skills-data']);
+  // fishing activity (rod/lure/start validation, pump/reel fight state machine, catch & bag limits)
+  const fishCits = ['l2solo-data-npcs-tree', 'l2solo-js-backpack', 'l2solo-js-active-skills-data'];
+  pushM('fishing.activity', 'activity-skills-and-rods', { skillIds: [1312, 1313, 1314, 1315], rodIds, fishermanNpcIds: [8562, 8579, 8580], lureIds: [6519, 6528, 7610, 7807, 1] }, { activeSkillIds: [1312, 1313, 1314], expertiseSkillId: 1315, activeSkillsInData: [1312, 1313, 1314].every((id) => ctx.ACTIVE_SKILL_IDS.has(id)), rodItemTemplatesPresent: rodIds.filter((id) => itemIds.has(id)).length, missingRodItemTemplates: rodIds.filter((id) => !itemIds.has(id)), fishermanMatch: [true, true, false], lureMatch: [true, true, true, true, false], implemented: true }, 'data_census+boolean', fishCits, 'reference_data_audit');
+  for (const [id, inp, exp] of [
+    ['ok-d-rod', { isAlive: true, isBusy: false, alreadyFishing: false, inWater: true, rodItemId: 6530, lureItemId: 6519 }, { ok: true, grade: 'd', error: null }],
+    ['dead', { isAlive: false, isBusy: false, alreadyFishing: false, inWater: true, rodItemId: 6530, lureItemId: 6519 }, { ok: false, grade: null, error: 'dead' }],
+    ['already-fishing', { isAlive: true, isBusy: false, alreadyFishing: true, inWater: true, rodItemId: 6530, lureItemId: 6519 }, { ok: false, grade: null, error: 'already_fishing' }],
+    ['busy', { isAlive: true, isBusy: true, alreadyFishing: false, inWater: true, rodItemId: 6530, lureItemId: 6519 }, { ok: false, grade: null, error: 'busy' }],
+    ['not-near-water', { isAlive: true, isBusy: false, alreadyFishing: false, inWater: false, rodItemId: 6530, lureItemId: 6519 }, { ok: false, grade: null, error: 'not_near_water' }],
+    ['no-rod', { isAlive: true, isBusy: false, alreadyFishing: false, inWater: true, rodItemId: 1, lureItemId: 6519 }, { ok: false, grade: null, error: 'no_rod' }],
+    ['no-lure', { isAlive: true, isBusy: false, alreadyFishing: false, inWater: true, rodItemId: 6530, lureItemId: 1 }, { ok: false, grade: null, error: 'no_lure' }],
+  ]) pushM('fishing.activity', 'activity-start-' + id, inp, exp, 'boolean+state', fishCits);
+  pushM('fishing.activity', 'activity-pump-reel-fight', { fishLevel: 10, shotCharged: true, skillLevel: 1, rodGrade: 'd', catchRng: 0.0 }, {
+    maxHp: 60 + 10 * 12,
+    pumpRestingDamage: (30 + 8) * 2,
+    pumpRestingShotUsed: true,
+    reelRestingPenalty: 1,
+    reelRestingRegen: Math.max(5, Math.floor((30 + 8) / 3)),
+    reelPullingDamage: 30 + 8,
+    catchItemId: 6411,
+    catchIsExtractable: true,
+  }, 'integer+boolean+state', fishCits);
+  pushM('fishing.activity', 'activity-catch-and-capacity', {
+    levelProbes: [1, 30, 50, 70, 80],
+    capacityProbes: [
+      { id: 'free-slot-ok', usedSlots: 5, slotLimit: 80, hasExistingStack: false, currentLoad: 100, itemMass: 50, maxLoad: 1000 },
+      { id: 'existing-stack-full-slots', usedSlots: 80, slotLimit: 80, hasExistingStack: true, currentLoad: 100, itemMass: 50, maxLoad: 1000 },
+      { id: 'full-slots-no-stack', usedSlots: 80, slotLimit: 80, hasExistingStack: false, currentLoad: 100, itemMass: 50, maxLoad: 1000 },
+      { id: 'overweight', usedSlots: 5, slotLimit: 80, hasExistingStack: false, currentLoad: 960, itemMass: 50, maxLoad: 1000 },
+    ],
+  }, {
+    maxHps: [72, 420, 660, 900, 1020],
+    catchItems: [6411, 6414, 6420, 6426, 6480],
+    allExtractable: true,
+    capacityResults: [
+      { id: 'free-slot-ok', allowed: true },
+      { id: 'existing-stack-full-slots', allowed: true },
+      { id: 'full-slots-no-stack', allowed: false },
+      { id: 'overweight', allowed: false },
+    ],
+  }, 'integer+boolean', fishCits);
   // diamond exchange
   const diamonds = readRepoJson('data/Items/dimensional_diamond_exchanges.json');
   const diamondCits = ['l2solo-js-diamond-catalog', 'l2solo-js-diamond-exchange', 'l2solo-data-dimensional-diamonds', 'l2solo-data-items-tree'];
@@ -1053,7 +1140,48 @@ function buildD67Siege(ctx) {
   }
   const diamondCosts = diamonds.recipes.map((r) => r.cost);
   pushM('rift.diamond_exchange', 'conservation', { cases: diamonds.recipes.map((r) => ({ itemId: r.itemId, cost: r.cost, diamondsBefore: 8, diamondsAfter: 8 - r.cost, scrollsBefore: 0, scrollsAfter: 1 })) }, { allConserved: diamonds.recipes.every((r) => r.cost === 5 || r.cost === 8), noNegativeDiamonds: diamondCosts.every((c) => 8 - c >= 0), rewardCount: 1 }, 'integer', diamondCits);
-  pushM('rift.passage_access', 'rift-gap-audit', { q635PureEngine: true, q635Registered: false, riftRoomState: false }, { implemented: false, questRegistered: false, riftRoomState: false, authority: 'unresolved' }, 'data_census', ['l2solo-rust-quest-second-prof', 'l2solo-js-datacache']);
+  const riftCits = ['l2solo-rust-quest-second-prof', 'l2solo-js-datacache'];
+  pushM('rift.passage_access', 'rift-brackets-and-npcs', { postNpcIds: [8488, 8489, 8490, 8491, 8492, 8493], keeperIds: [8494, 8507, 8508] }, {
+    implemented: true,
+    dimensionFragmentId: 7079,
+    minPartySize: 2,
+    passageMinLevel: 20,
+    standardRooms: 8,
+    bossRoomIndex: 8,
+    brackets: [
+      { slug: 'recruit', postNpcId: 8488, minLevel: 20, maxLevel: 39, fragmentCost: 18, bossNpcId: 10333 },
+      { slug: 'soldier', postNpcId: 8489, minLevel: 30, maxLevel: 49, fragmentCost: 21, bossNpcId: 10334 },
+      { slug: 'officer', postNpcId: 8490, minLevel: 40, maxLevel: 59, fragmentCost: 24, bossNpcId: 10335 },
+      { slug: 'captain', postNpcId: 8491, minLevel: 50, maxLevel: 69, fragmentCost: 27, bossNpcId: 10336 },
+      { slug: 'commander', postNpcId: 8492, minLevel: 60, maxLevel: 79, fragmentCost: 30, bossNpcId: 10337 },
+      { slug: 'hero', postNpcId: 8493, minLevel: 70, maxLevel: 80, fragmentCost: 33, bossNpcId: 10338 },
+    ],
+    keeperMatch: [true, true, false],
+    q635Registered: true,
+  }, 'data_census+integer+boolean', riftCits, 'reference_data_audit');
+  for (const [id, inp, exp] of [
+    ['passage-ok', { level: 20, fragmentsHeld: 1 }, { ok: true }],
+    ['passage-level-19', { level: 19, fragmentsHeld: 10 }, { ok: false }],
+    ['passage-no-fragments', { level: 40, fragmentsHeld: 0 }, { ok: false }],
+  ]) pushM('rift.passage_access', id, inp, exp, 'boolean', riftCits);
+  for (const [id, inp, exp] of [
+    ['entry-ok-recruit', { bracket: 'recruit', isInParty: true, isLeader: true, alreadyInRift: false, memberLevels: [25, 30], allAlive: true, fragmentsHeld: 18 }, { ok: true, cost: 18, error: null }],
+    ['entry-not-in-party', { bracket: 'recruit', isInParty: false, isLeader: true, alreadyInRift: false, memberLevels: [25, 30], allAlive: true, fragmentsHeld: 18 }, { ok: false, cost: null, error: 'not_in_party' }],
+    ['entry-too-small', { bracket: 'recruit', isInParty: true, isLeader: true, alreadyInRift: false, memberLevels: [25], allAlive: true, fragmentsHeld: 18 }, { ok: false, cost: null, error: 'party_too_small' }],
+    ['entry-not-leader', { bracket: 'recruit', isInParty: true, isLeader: false, alreadyInRift: false, memberLevels: [25, 30], allAlive: true, fragmentsHeld: 18 }, { ok: false, cost: null, error: 'not_party_leader' }],
+    ['entry-already-in-rift', { bracket: 'recruit', isInParty: true, isLeader: true, alreadyInRift: true, memberLevels: [25, 30], allAlive: true, fragmentsHeld: 18 }, { ok: false, cost: null, error: 'already_in_rift' }],
+    ['entry-member-dead', { bracket: 'recruit', isInParty: true, isLeader: true, alreadyInRift: false, memberLevels: [25, 30], allAlive: false, fragmentsHeld: 18 }, { ok: false, cost: null, error: 'member_dead' }],
+    ['entry-level-out', { bracket: 'recruit', isInParty: true, isLeader: true, alreadyInRift: false, memberLevels: [25, 45], allAlive: true, fragmentsHeld: 18 }, { ok: false, cost: null, error: 'level_out_of_range' }],
+    ['entry-low-fragments', { bracket: 'hero', isInParty: true, isLeader: true, alreadyInRift: false, memberLevels: [75, 78], allAlive: true, fragmentsHeld: 32 }, { ok: false, cost: null, error: 'insufficient_fragments' }],
+  ]) pushM('rift.passage_access', id, inp, exp, 'boolean+integer+state', riftCits);
+  pushM('rift.passage_access', 'room-jump-and-rotation', { bracket: 'commander', partyId: 7, nowMs: 1000, initialRng: 0.0, bossRng: 0.1, normalRng: 0.9 }, {
+    initialRoom: 0,
+    firstChangeIsBoss: true,
+    firstChangeRoom: 8,
+    secondChangeRejected: true,
+    rotationsBeforeExpiry: 4,
+    expiredOnFifthTick: true,
+  }, 'integer+boolean+state', riftCits);
   addFile('manor-fishing-rift.json', makeFile(['manor.seed_catalog', 'manor.sow_chance', 'manor.harvest_chance_and_yield', 'manor.order_and_trade', 'fishing.rod_and_shot', 'fishing.extractable_catch', 'fishing.activity', 'rift.diamond_exchange', 'rift.passage_access'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: ctx.JS_REF_COMMIT, methods: ['reference_formula', 'reference_data_comparison'], citationIds: [] }, manorVectors, { references: { note: 'Goal v11 MSD-01: manor.order_and_trade vectors encode the C4 accounting target: seed sales credit the castle treasury; projected seed+crop cost is reserved/debited at 06:00; 20:00 settlement transfers 90% of mature crops to the clan warehouse (10% reduction) and refunds unspent reserved funds; 5% commission on cross-territory crop procurement; configuration window 20:00-06:00; daily turnover anchored at 20:00 with a 6-minute maintenance window (default 20:06). Explicit ceilings: exact 20:00 vs 20:06 deposit/maintenance ordering, config-window boundary enforcement and fee/reward rounding edges; pre-cutover JS per-sale/no-fee/100%-harvest is a labelled L2Solo policy fallback (A10-13), not the C4 target. Canonical manor sow keeps the C4 per-level band penalty (base 90/20, -5 per target level outside seed +/-5 and beyond |player-target|-5, floor 1%; issue 211); pre-cutover JS flat -5 values are annotated as stale and Lisvus flat -5 is a recorded divergence. Manor/fishing/rift runtimes are unwired (issue 348).' } }));
 }
 
@@ -1315,7 +1443,9 @@ function buildD67SevenSigns(ctx) {
   for (const [id, i] of [['buy-ok', { adenaHeld: 500, adenaCost: 500, inventoryFree: true }], ['buy-insufficient', { adenaHeld: 499, adenaCost: 500, inventoryFree: true }], ['buy-no-slot', { adenaHeld: 500, adenaCost: 500, inventoryFree: false }], ['use-retains', { itemHeld: 5707, page: 1 }]]) {
     const buyOk = i.adenaHeld >= i.adenaCost && i.inventoryFree; const expected = i.itemHeld !== undefined ? { ok: true, page: 1, itemConsumed: false, itemRetained: true, stateChanged: false } : buyOk ? { ok: true, adenaAfter: i.adenaHeld - i.adenaCost, itemGained: 5707, itemCountDelta: 1, stateChanged: true } : { ok: false, adenaAfter: i.adenaHeld, itemGained: null, itemCountDelta: 0, stateChanged: false, error: i.inventoryFree ? 'insufficient_adena' : 'no_inventory_slot' }; push('seven_signs.record_item', 'record-' + id, i, expected, 'integer+boolean', ['l2solo-js-seven-signs-dialog', 'l2solo-data-items-tree', 'l2solo-js-backpack']);
   }
-  push('seven_signs.record_item', 'item-source-audit', { item5707Present: ctx.readItemIds().has(5707) }, { item5707Present: false, acquisitionSourcePresent: false, usePathPresent: true }, 'data_census', ['l2solo-data-items-tree', 'l2solo-js-seven-signs-dialog']);
+  const ssStoreDoc = readRepoJson('data/World/c4_seven_signs.json');
+  const item5707InStore = Array.isArray(ssStoreDoc.store) && ssStoreDoc.store.some((r) => Array.isArray(r) && r[0] === 5707 && r[3] === 57 && r[4] === 500);
+  push('seven_signs.record_item', 'item-source-audit', { item5707Present: ctx.readItemIds().has(5707), adenaHeld: 500, adenaCost: 500, inventoryFree: true }, { item5707InItemsDir: ctx.readItemIds().has(5707), item5707InSevenSignsStore: item5707InStore, acquisitionSourcePresent: true, acquisitionPriceAdena: 500, acquisitionItemGained: 5707, usePathPresent: true }, 'data_census+integer+boolean', ['l2solo-data-items-tree', 'l2solo-js-seven-signs-dialog']);
   // strife effects
   push('seven_signs.strife_effects', 'tax-limits', { none: 0, dusk: 1, dawn: 2 }, { limits: { 0: 15, 1: 5, 2: 25 }, taxLimit: (s) => refSevenTaxLimit(s) }, 'integer+data', ['l2solo-js-seven-signs-rules', 'l2solo-js-castle-services', 'l2solo-js-castle-finance']);
   for (const [id, strife, damage] of [['dawn-100', 2, 100], ['dusk-100', 1, 100], ['none-100', 0, 100], ['dawn-50', 2, 50], ['dusk-1', 1, 1], ['dawn-1', 2, 1]]) push('seven_signs.strife_effects', 'door-damage-' + id, { strife, damage }, { damage: refSevenDoorDamage(damage, strife) }, 'integer', ['l2solo-js-castle-siege', 'l2solo-js-seven-signs-rules']);
@@ -1690,12 +1820,12 @@ function buildD67NpcContent(ctx) {
   // skill bindings
   push('npc.skill_binding_integrity', 'binding-census', { source: 'data/Npcs/Skills/*.json (74 files)' }, { files: a.skillFiles.length, rows: a.bindings, distinctTriples: a.distinctTriples, duplicateTriples: a.dupTriples, npcs: a.boundNpcs.size, skills: a.boundSkills.size, npcTemplateLessSkillIds: 48, petOnlyNpcIds: [12526, 12527] }, 'data_census', ['l2solo-js-npc-skills', 'l2solo-js-npc-skills-data', 'l2solo-js-quest-npcs-data', 'l2solo-data-npcs-tree']);
   push('npc.skill_binding_integrity', 'duplicate-handling', { duplicateTriples: a.dupTriples, legacyAndPhantomFiltering: 'skills.json legacy/phantom rows excluded, then c4_legacy_monsters.json and c4_phantom_summons.json appended', goldMultiplier: 1 }, { duplicateTriplesMustNotMultiplyDamage: true, preCutoverFilteringRequired: true, expectedDuplicateTriples: a.dupTriples }, 'data_census', ['l2solo-js-npc-skills', 'l2solo-js-legacy-npc-data']);
-  push('npc.skill_catalogue_composition', 'source-composition', { sources: ['data/Skills/Active/active.json', 'data/Skills/Passive/passive.json', 'data/Npcs/Skills/active.json', 'zone *_templates.json', 'Pets/c4-skills.json', 'Pets/c4-quest-npcs.json skills', 'c4_phantom_summons.json templates', 'c4_grand_bosses.json skillTemplates'], bindingsFrom: ['guardSkills', 'quest-NPC skills', 'skills.json', 'phantom rows', 'legacy rows', 'zone files', 'epic skillRows'] }, { preCutoverSelectedSkillTemplates: 465, preCutoverSelectedSkillIds: 513, specialPetSkillRows: [12311, 12526, 12312, 12527, 12780, 12781, 12782], nativeFullCatalogueLoaded: true, nativeStrongTypeSubsetLoaded: true }, 'data_census', ['l2solo-js-npc-skills', 'l2solo-js-npc-skills-data', 'l2solo-js-quest-npcs-data', 'l2solo-js-grand-boss-rules', 'l2solo-js-raid-bosses-data']);
-  push('npc.skill_catalogue_composition', 'threat-and-combat-filter', { filter: ['passive', 'notUsedInC4', 'skillType', 'target', 'distance', 'auraException'], summary: 'threat membership prepared for every loaded NPC; combat skills filter passive/notUsedInC4/type/target/distance' }, { threatMembershipPrepared: true, nativeNpcActiveSkillExecution: true, crossLink: ['skill.npc_skill_execution', 'npc.ai.combat_skill_choice'] }, 'data', ['l2solo-js-npc-skills', 'l2solo-js-npc']);
+  push('npc.skill_catalogue_composition', 'source-composition', { sources: ['data/Skills/Active/active.json', 'data/Skills/Passive/passive.json', 'data/Npcs/Skills/active.json', 'zone *_templates.json', 'Pets/c4-skills.json', 'Pets/c4-quest-npcs.json skills', 'c4_phantom_summons.json templates', 'c4_grand_bosses.json skillTemplates'], petCatalogSkillIds: [4710, 4711, 4712, 4713, 4717, 4718], probePetNpcIds: [12311, 12526, 12312, 12527, 12780, 12781, 12782] }, { distinctSkillTemplates: 472, distinctSkillIds: 518, grandBossSkillTemplates: 11, phantomSkillTemplates: 8, petCatalogSkillsLoaded: [4710, 4711, 4712, 4713, 4717, 4718], petSkillBindingsPresent: [12311, 12312, 12526, 12527], babyPetBindingsAbsentFromSkillsJson: [12780, 12781, 12782], nativeFullCatalogueLoaded: true }, 'data_census', ['l2solo-js-npc-skills', 'l2solo-js-npc-skills-data', 'l2solo-js-quest-npcs-data', 'l2solo-js-grand-boss-rules', 'l2solo-js-raid-bosses-data']);
+  push('npc.skill_catalogue_composition', 'threat-and-combat-filter', { excludedNotDoneSkillId: 4125, friendlyHealProbe: true }, { notDoneFiltered: true, passiveFiltered: true, friendlyTargetAllowedForNpcHeals: true, nativeNpcCombatSkillsLoaded: true }, 'boolean+data', ['l2solo-js-npc-skills', 'l2solo-js-npc']);
   // AI types
   const aiCoveredRows = [...a.npcIds].filter((id) => a.ai[String(id)] != null).length;
   push('npc.ai_type_assignment', 'ai-census', { source: 'data/Npcs/ai.json' }, { entries: Object.keys(a.ai).length, distribution: a.aiDist, loadedRowsWithTemplateAi: 0, coveredRows: aiCoveredRows, uniqueRows: a.npcIds.size, uncovered: a.npcIds.size - aiCoveredRows, nativeReadsAiJson: true }, 'data_census', ['l2solo-js-ai-data', 'l2solo-js-datacache', 'l2solo-js-npc-skills']);
-  push('npc.ai_type_assignment', 'explicit-vs-derived', { explicitTypes: ['FIGHTER', 'MAGE', 'BALANCED', 'ARCHER', 'CORPSE'], coldDerivation: 'npc_choice::ai_type_for falls back to skills/attack radius' }, { canonicalDecision: 'unresolved', doNotClaimBoth: true, crossLink: ['npc.ai.combat_skill_choice'] }, 'data', ['l2solo-js-ai-data', 'l2solo-js-datacache']);
+  push('npc.ai_type_assignment', 'explicit-vs-derived', { explicitTypes: ['FIGHTER', 'MAGE', 'BALANCED', 'ARCHER', 'CORPSE'], probes: [{ npcId: 1, atkRadius: 500 }, { npcId: 44, atkRadius: 40 }, { npcId: 66, atkRadius: 40 }, { npcId: 301, atkRadius: 40 }, { npcId: 576, atkRadius: 40 }, { npcId: 12789, atkRadius: 40 }, { npcId: 999999, atkRadius: 500 }] }, { canonicalDecision: 'explicit_first_with_derived_fallback', probeResults: [{ npcId: 1, explicitLabel: 'FIGHTER', resolvedAi: 'FIGHTER' }, { npcId: 44, explicitLabel: 'BALANCED', resolvedAi: 'BALANCED' }, { npcId: 66, explicitLabel: 'FIGHTER', resolvedAi: 'FIGHTER' }, { npcId: 301, explicitLabel: 'ARCHER', resolvedAi: 'ARCHER' }, { npcId: 576, explicitLabel: 'MAGE', resolvedAi: 'MAGE' }, { npcId: 12789, explicitLabel: 'CORPSE', resolvedAi: 'BALANCED' }, { npcId: 999999, explicitLabel: null, resolvedAi: 'ARCHER' }] }, 'data+state', ['l2solo-js-ai-data', 'l2solo-js-datacache']);
   // quest NPC availability
   push('npc.quest_npc_availability', 'live-quest-npc-closure', { liveDeclarativeQuests: 41, distinctReferencedNpcs: 182 }, { templatesMissing: 0, spawnsMissing: 0, checkedQuests: 41, expectedRefs: 182 }, 'data_census', ['l2solo-js-quest-registry', 'l2solo-rust-data-loader', 'l2solo-js-npcs-data', 'l2solo-js-quest-npcs-data']);
   {

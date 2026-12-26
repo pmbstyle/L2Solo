@@ -4784,13 +4784,19 @@
     {
       "id": "item-source-audit",
       "ruleId": "seven_signs.record_item",
-      "arithmetic": "data_census",
+      "arithmetic": "data_census+integer+boolean",
       "inputs": {
-        "item5707Present": false
+        "item5707Present": false,
+        "adenaHeld": 500,
+        "adenaCost": 500,
+        "inventoryFree": true
       },
       "expected": {
-        "item5707Present": false,
-        "acquisitionSourcePresent": false,
+        "item5707InItemsDir": false,
+        "item5707InSevenSignsStore": true,
+        "acquisitionSourcePresent": true,
+        "acquisitionPriceAdena": 500,
+        "acquisitionItemGained": 5707,
         "usePathPresent": true
       },
       "provenance": {

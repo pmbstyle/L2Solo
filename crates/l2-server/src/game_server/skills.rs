@@ -1620,6 +1620,24 @@ pub(super) fn handle_skill_use_request(
     ) {
         return;
     }
+    if l2_siege_core::olympiad::is_olympiad_forbidden_skill(skill_id)
+        && state
+            .sessions
+            .get(&conn_id)
+            .and_then(|s| s.actor.as_ref())
+            .is_some_and(|a| super::olympiad::is_in_active_olympiad_match(state, a.char_id))
+    {
+        let pkt = encode_console_text(
+            SYSMSG_S1_S2,
+            &[ConsoleParam::Text(
+                "This skill cannot be used during a Grand Olympiad match.",
+            )],
+        );
+        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
     // Unsupported resurrection skill IDs outside the wired set are rejected
     // explicitly before any active-skill requirement or cast logic.
     if let Some((_, _, _, semantic)) = state

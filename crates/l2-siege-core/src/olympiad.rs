@@ -30,9 +30,110 @@ pub const OLYMPIAD_MIN_PARTICIPANTS: usize = 5;
 pub const OLYMPIAD_ARENA_COUNT: usize = 22;
 pub const OLYMPIAD_NON_CLASSED_PRIORITY_CAP: usize = 8;
 pub const OLYMPIAD_CLASSED_PRIORITY_CAP: usize = 6;
+pub const OLYMPIAD_PERIOD_MONTHS: i64 = 1;
+pub const OLYMPIAD_NOMINATION_DAY_OF_MONTH: i64 = 1;
+pub const OLYMPIAD_NON_CLASSED_WIN_GATE_PASSES: i64 = 50;
 
 pub const HERO_WEAPON_ID_MIN: i64 = 6611;
 pub const HERO_WEAPON_ID_MAX: i64 = 6621;
+pub const HERO_CIRCLET_ITEM_ID: i64 = 6842;
+pub const HERO_COUNT_PER_CLASS: i64 = 1;
+pub const HERO_DURATION_MONTHS: i64 = 1;
+/// In C4 Scions of Destiny, active Hero skills (`395/396/1374/1375/1376`) are NOT granted;
+/// Hero numeric effects come from the 11 Infinity weapon passives (`3578..=3597`).
+pub const C4_ACTIVE_HERO_SKILL_GRANT: bool = false;
+
+/// C4 Olympiad forbidden skill IDs (17 recall, party recall, escape, resurrection,
+/// mass resurrection, and escape/resurrection scroll skills present in `active.json`).
+pub const OLYMPIAD_FORBIDDEN_SKILL_IDS: &[i32] = &[
+    1016, 1050, 1254, 1255, 2013, 2014, 2036, 2040, 2041, 2049, 2062, 2074, 2099, 2100, 2177, 2178,
+    2179,
+];
+
+/// C4 Olympiad forbidden consumable scroll IDs present in `data/Items/`.
+pub const OLYMPIAD_FORBIDDEN_ITEM_IDS: &[u32] = &[
+    736, 737, 1538, 1829, 1830, 3936, 3958, 3959, 5859, 6387,
+];
+
+/// Canonical C4 Hero Infinity weapon (`6611..=6621`) to passive PvP/stat skill ID mapping.
+pub const HERO_WEAPON_PASSIVE_SKILLS: &[(i64, i32)] = &[
+    (6611, 3578),
+    (6612, 3582),
+    (6613, 3580),
+    (6614, 3597),
+    (6615, 3583),
+    (6616, 3595),
+    (6617, 3589),
+    (6618, 3587),
+    (6619, 3593),
+    (6620, 3585),
+    (6621, 3591),
+];
+
+/// Canonical C4 Hero Infinity weapon to on-crit side-effect skill ID mapping (`3579..=3598`).
+/// Infinity Cleaver (`6612`) has no crit-side skill in C4.
+pub const HERO_WEAPON_CRIT_SIDE_SKILLS: &[(i64, i32)] = &[
+    (6611, 3579),
+    (6613, 3581),
+    (6614, 3598),
+    (6615, 3584),
+    (6616, 3596),
+    (6617, 3590),
+    (6618, 3588),
+    (6619, 3594),
+    (6620, 3586),
+    (6621, 3592),
+];
+
+/// Returns the Noblesse Gate Pass (`6651`) bonus awarded directly on a match win.
+/// Canonical C4 awards `50` Gate Passes for a non-classed match win; classed match
+/// direct reward is unpinned and returns `0`.
+#[inline]
+pub fn olympiad_match_win_gate_passes(fight_type: &str) -> i64 {
+    if fight_type == "non_classed" {
+        OLYMPIAD_NON_CLASSED_WIN_GATE_PASSES
+    } else {
+        0
+    }
+}
+
+/// Returns `true` when `item_id` is a Hero weapon (`6611..=6621`) forbidden in Olympiad matches.
+#[inline]
+pub fn is_olympiad_forbidden_weapon(item_id: i64) -> bool {
+    is_hero_weapon_id(item_id)
+}
+
+/// Returns `true` when `skill_id` is forbidden during an active Olympiad match.
+#[inline]
+pub fn is_olympiad_forbidden_skill(skill_id: i32) -> bool {
+    OLYMPIAD_FORBIDDEN_SKILL_IDS.contains(&skill_id)
+}
+
+/// Returns `true` when `item_id` (weapon or restricted scroll) cannot be used/equipped
+/// during an active Olympiad match.
+#[inline]
+pub fn is_olympiad_forbidden_item(item_id: u32) -> bool {
+    OLYMPIAD_FORBIDDEN_ITEM_IDS.contains(&item_id)
+        || is_olympiad_forbidden_weapon(i64::from(item_id))
+}
+
+/// Returns the passive skill ID attached to a C4 Hero weapon (`6611..=6621`).
+#[inline]
+pub fn hero_weapon_passive_skill_id(item_id: i64) -> Option<i32> {
+    HERO_WEAPON_PASSIVE_SKILLS
+        .iter()
+        .find(|&&(wid, _)| wid == item_id)
+        .map(|&(_, sid)| sid)
+}
+
+/// Returns the on-crit side-effect skill ID attached to a C4 Hero weapon (`3579..=3598`).
+#[inline]
+pub fn hero_weapon_crit_side_skill_id(item_id: i64) -> Option<i32> {
+    HERO_WEAPON_CRIT_SIDE_SKILLS
+        .iter()
+        .find(|&&(wid, _)| wid == item_id)
+        .map(|&(_, sid)| sid)
+}
 
 /// Parameterized Noblesse eligibility gate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -621,5 +722,37 @@ mod tests {
                 olympiad_lose_count: 0,
             }
         );
+
+        // Non-classed win bonus and forbidden item/skill/weapon guards.
+        assert_eq!(olympiad_match_win_gate_passes("non_classed"), 50);
+        assert_eq!(olympiad_match_win_gate_passes("classed"), 0);
+        assert_eq!(olympiad_match_win_gate_passes("draw"), 0);
+        assert_eq!(OLYMPIAD_FORBIDDEN_SKILL_IDS.len(), 17);
+        assert!(is_olympiad_forbidden_skill(1016));
+        assert!(is_olympiad_forbidden_skill(1050));
+        assert!(is_olympiad_forbidden_skill(1254));
+        assert!(is_olympiad_forbidden_skill(1255));
+        assert!(!is_olympiad_forbidden_skill(1177));
+        assert!(is_olympiad_forbidden_weapon(6611));
+        assert!(is_olympiad_forbidden_weapon(6621));
+        assert!(!is_olympiad_forbidden_weapon(6610));
+        assert!(is_olympiad_forbidden_item(736));
+        assert!(is_olympiad_forbidden_item(737));
+        assert!(is_olympiad_forbidden_item(6611));
+        assert!(!is_olympiad_forbidden_item(1463));
+
+        // Hero Infinity weapon passive & crit-side skill mappings.
+        assert_eq!(HERO_WEAPON_PASSIVE_SKILLS.len(), 11);
+        assert_eq!(HERO_WEAPON_CRIT_SIDE_SKILLS.len(), 10);
+        assert_eq!(hero_weapon_passive_skill_id(6611), Some(3578));
+        assert_eq!(hero_weapon_passive_skill_id(6612), Some(3582));
+        assert_eq!(hero_weapon_passive_skill_id(6621), Some(3591));
+        assert_eq!(hero_weapon_passive_skill_id(6610), None);
+        assert_eq!(hero_weapon_crit_side_skill_id(6611), Some(3579));
+        assert_eq!(hero_weapon_crit_side_skill_id(6612), None);
+        assert_eq!(hero_weapon_crit_side_skill_id(6614), Some(3598));
+        assert_eq!(hero_weapon_crit_side_skill_id(6621), Some(3592));
+        assert!(!C4_ACTIVE_HERO_SKILL_GRANT);
+        assert_eq!(HERO_CIRCLET_ITEM_ID, 6842);
     }
 }

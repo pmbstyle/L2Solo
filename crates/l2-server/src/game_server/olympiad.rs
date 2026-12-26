@@ -22,14 +22,15 @@ use l2_hot_world_core::FLAG_ALIVE;
 use l2_quest_core::third_profession::by_third_class;
 use l2_sim_clock::SimClock;
 use l2_siege_core::olympiad::{
-    hero_weapon_item_flags, is_noblesse_tiara_id, noblesse_available_on_class, olympiad_eligible,
+    hero_weapon_crit_side_skill_id, hero_weapon_item_flags, is_noblesse_tiara_id,
+    noblesse_available_on_class, olympiad_eligible, olympiad_match_win_gate_passes,
     olympiad_month_bounds_utc, olympiad_point_exchange, olympiad_points_at_day,
     olympiad_queue_can_start, olympiad_window_open, NoblesseParams, OlympiadEntry, OlympiadParams,
-    GRAND_OLYMPIAD_MANAGER_NPC_ID, HERO_SKILL_IDS, MONUMENT_OF_HEROES_NPC_ID,
-    NOBLESSE_GATE_PASS_ITEM_ID, NOBLESSE_SKILL_IDS, OLYMPIAD_ARENA_COUNT,
-    OLYMPIAD_CLASSED_PRIORITY_CAP, OLYMPIAD_INITIAL_POINTS, OLYMPIAD_NON_CLASSED_PRIORITY_CAP,
-    OLYMPIAD_WEEKLY_BONUS_COUNT, OLYMPIAD_WEEKLY_POINTS, OLYMPIAD_WINDOW_END_HOUR,
-    OLYMPIAD_WINDOW_START_HOUR, OLYMPIAD_WIN_TRANSFER_DIVISOR,
+    GRAND_OLYMPIAD_MANAGER_NPC_ID, MONUMENT_OF_HEROES_NPC_ID, NOBLESSE_GATE_PASS_ITEM_ID,
+    NOBLESSE_SKILL_IDS, OLYMPIAD_ARENA_COUNT, OLYMPIAD_CLASSED_PRIORITY_CAP,
+    OLYMPIAD_INITIAL_POINTS, OLYMPIAD_NON_CLASSED_PRIORITY_CAP, OLYMPIAD_WEEKLY_BONUS_COUNT,
+    OLYMPIAD_WEEKLY_POINTS, OLYMPIAD_WINDOW_END_HOUR, OLYMPIAD_WINDOW_START_HOUR,
+    OLYMPIAD_WIN_TRANSFER_DIVISOR,
 };
 
 use crate::data_loader::LoadedWorldData;
@@ -128,6 +129,12 @@ pub(super) fn is_hero_weapon_indestructible(self_id: u32) -> bool {
 #[inline]
 pub(super) fn is_hero_weapon_unenchantable(self_id: u32) -> bool {
     hero_weapon_item_flags(i64::from(self_id)).is_some_and(|f| f.enchant == 0)
+}
+
+/// Returns the canonical C4 on-crit side-effect skill ID (`3579..=3598`) for a Hero weapon.
+#[inline]
+pub(super) fn hero_weapon_crit_side_skill(self_id: u32) -> Option<i32> {
+    hero_weapon_crit_side_skill_id(i64::from(self_id))
 }
 
 /// Returns `true` when `self_id` is the C4 Noblesse Tiara (`7694`).
@@ -1274,7 +1281,12 @@ pub(super) fn handle_bypass_olympiad(
                         true,
                         outbound,
                     );
-                    Ok(format!("You have received {wname}."))
+                    let crit_suffix = u32::try_from(item_id)
+                        .ok()
+                        .and_then(hero_weapon_crit_side_skill)
+                        .map(|sid| format!(" (crit-side skill {sid})"))
+                        .unwrap_or_default();
+                    Ok(format!("You have received {wname}{crit_suffix}."))
                 }
                 Err(e) => Err(e),
             }
@@ -1983,11 +1995,19 @@ fn settle_and_return_matches(
     let mut teleported = false;
     for (m, winner, reason) in finished {
         let entered_stadium = m.phase != OlympiadMatchPhase::PreNotice;
+        let win_gate_passes = winner
+            .map(|_| olympiad_match_win_gate_passes(m.fight_type))
+            .unwrap_or(0);
+        let reward = (win_gate_passes > 0).then_some((
+            NOBLESSE_GATE_PASS_ITEM_ID,
+            NOBLESSE_GATE_PASS_NAME,
+            win_gate_passes,
+        ));
         let settle_res = store
             .lock()
             .map_err(|_| io::Error::new(io::ErrorKind::Other, "store lock poisoned"))
             .and_then(|mut st| {
-                st.settle_olympiad_match_atomic(
+                st.settle_olympiad_match_with_reward_atomic(
                     m.cycle,
                     m.fight_type,
                     m.char_a_id,
@@ -1996,10 +2016,17 @@ fn settle_and_return_matches(
                     divisor,
                     m.started_epoch_ms,
                     epoch_now,
+                    reward,
                 )
             });
+        let reward_awarded = settle_res.is_ok() && win_gate_passes > 0;
         let summary = match settle_res {
             Ok((delta, _w_after, _l_after)) => match winner {
+                Some(w) if win_gate_passes > 0 => {
+                    format!(
+                        "Olympiad match ended ({reason}): winner={w}, delta={delta} pts, +{win_gate_passes} Noblesse Gate Passes."
+                    )
+                }
                 Some(w) => {
                     format!("Olympiad match ended ({reason}): winner={w}, delta={delta} pts.")
                 }
@@ -2013,6 +2040,15 @@ fn settle_and_return_matches(
                 format!("Olympiad match settlement error: {err}")
             }
         };
+        if reward_awarded {
+            if let Some(wid) = winner {
+                if let Some(&wc) = state.char_to_conn.get(&wid) {
+                    refresh_actor_equipment_and_stats(
+                        world_data, store, state, wc, true, false, true, outbound,
+                    );
+                }
+            }
+        }
         let end_pkt = encode_ex_olympiad_match_end();
         let exit_mode = encode_ex_olympiad_mode(0);
         for (cid, ret) in [(m.char_a_id, m.return_a), (m.char_b_id, m.return_b)] {
@@ -4636,5 +4672,88 @@ mod tests {
         let row = runtime.store.lock().unwrap().olympiad_noble(a).unwrap().unwrap();
         assert_eq!(row.olympiad_points, 0, "freshly reset season must not receive retroactive weekly +3 bonuses");
         assert_eq!(state.sim.olympiad.weekly_bonus_step, 0);
+    }
+
+    #[test]
+    fn non_classed_win_awards_50_gate_passes_and_classed_or_draw_awards_zero() {
+        let (_dir, runtime, _a_oid, _b_oid) = test_runtime("oly-nc-bonus");
+        let mut state = runtime.state.lock().unwrap();
+        {
+            let mut st = runtime.store.lock().unwrap();
+            st.ensure_account("headless_1", "pw").unwrap();
+            st.ensure_account("headless_2", "pw").unwrap();
+        }
+        let a = seed_player(&runtime, &mut state, 1, "headless_1", "HeadlessChar1", 76, 88, 0.0, 0.0, 0.0);
+        let b = seed_player(&runtime, &mut state, 2, "headless_2", "HeadlessChar2", 76, 88, 0.0, 0.0, 0.0);
+        let mut out = Vec::new();
+        grant_noblesse_if_eligible(&runtime.world_data, &runtime.store, &mut state, 1, 75, true, &mut out).unwrap();
+        grant_noblesse_if_eligible(&runtime.world_data, &runtime.store, &mut state, 2, 75, true, &mut out).unwrap();
+        let gate_passes = |cid: i64| -> i64 {
+            runtime
+                .store
+                .lock()
+                .unwrap()
+                .character_by_id(cid)
+                .unwrap()
+                .items
+                .iter()
+                .filter(|i| i.self_id == NOBLESSE_GATE_PASS_ITEM_ID)
+                .map(|i| i.amount)
+                .sum()
+        };
+        let make_match = |id: u64, fight_type: &'static str| OlympiadMatch {
+            id,
+            cycle: 1,
+            fight_type,
+            stadium_idx: 0,
+            char_a_id: a,
+            char_b_id: b,
+            return_a: (0, 0, 0, 0),
+            return_b: (0, 0, 0, 0),
+            damage_a: 0.0,
+            damage_b: 0.0,
+            started_at_ms: 0,
+            started_epoch_ms: 0,
+            phase: OlympiadMatchPhase::Fighting,
+            defeated_char_id: None,
+            disconnected_char_id: None,
+            last_countdown_sec: None,
+            hud_dirty: false,
+            last_vitals_a: (0, 0, 0, 0),
+            last_vitals_b: (0, 0, 0, 0),
+        };
+        // Non-classed win awards 50 Gate Passes atomically to winner only.
+        settle_and_return_matches(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            vec![(make_match(1, "non_classed"), Some(a), "defeat")],
+            OLYMPIAD_WIN_TRANSFER_DIVISOR,
+            1000,
+            runtime.opts.aoi_radius,
+            runtime.opts.show_monster_level,
+            &mut out,
+        );
+        assert_eq!(gate_passes(a), 50);
+        assert_eq!(gate_passes(b), 0);
+        // Classed win and draw award 0 direct Gate Passes.
+        settle_and_return_matches(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            vec![
+                (make_match(2, "classed"), Some(b), "defeat"),
+                (make_match(3, "non_classed"), None, "timeout"),
+            ],
+            OLYMPIAD_WIN_TRANSFER_DIVISOR,
+            2000,
+            runtime.opts.aoi_radius,
+            runtime.opts.show_monster_level,
+            &mut out,
+        );
+        assert_eq!(gate_passes(a), 50);
+        assert_eq!(gate_passes(b), 0);
+        assert_eq!(hero_weapon_crit_side_skill(6611), Some(3579));
+        assert_eq!(hero_weapon_crit_side_skill(6612), None);
     }
 }
