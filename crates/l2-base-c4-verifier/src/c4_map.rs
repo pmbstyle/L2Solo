@@ -2134,9 +2134,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d7.manor_5pct_seller_fee_and_setting_packets",
         domain: DomainId::Domain7,
         title: "Manor 5% seller fee & setting packets (0xfe:0x1f/0x20)",
-        status: ContractStatus::SmokeOnly,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_endgame_systems::manor_5pct_seller_fee_and_setting_packets"],
-        gap_reason: "0xfe:0x1f/0x20 strictly lord-gated on seed_setting/crop_setting (linked in configure HTML, unit-tested with castle lord; public seed_info/crop_info emit no lord opcodes, live non-lord refusal verified with drained [0x25,0x0f,0x25]) and canonical manor.order_and_trade checks (treasury -(cost+5%), reward_count=10, negative controls) verified; live lord 0xfe:0x1f/0x20, public ExShowSeedInfo/CropInfo 0xfe:0x1c/0x1d, cross-territory sell_crop, and real C4 656 r2_tag capture await d7.manor_full_loop.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2161,9 +2161,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d7.manor_lockout_price_bounds_prob_reward_type2",
         domain: DomainId::Domain7,
         title: "Manor lockout, price bounds, harvest prob, reward type 2 & rollover reserve",
-        status: ContractStatus::SmokeOnly,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_endgame_systems::manor_lockout_price_bounds_prob_reward_type2"],
-        gap_reason: "6-min lockout (after static arg validation), 0.6x..10x bounds, harvest prob, reward type 2, checked-overflow reserve/refund, floor(90%) harvest=0/1/2 matching C4Spec/Manor.lean, and public crop_info non-leak verified; live 24h rollover cycle and lord order config/sell_crop await d7.manor_full_loop.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
