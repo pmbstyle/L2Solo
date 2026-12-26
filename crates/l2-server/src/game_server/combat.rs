@@ -1275,6 +1275,7 @@ fn apply_damage_to_player(
         if let Some(session) = state.sessions.get_mut(&target_conn) {
             session.player_approach = None;
             session.pending_resurrect = None;
+            session.elemental_seeds.clear();
             session.combat.reset();
             if session.in_water {
                 was_in_water = true;
@@ -2757,7 +2758,7 @@ pub(super) fn start_player_melee_swing(
     let Some(tsnap) = state.hot_world.get_entity(target_id) else {
         return;
     };
-    let Some((combat_stats, prev_head, weapon_self_id, player_radius, viewer_clan)) = state
+    let Some((combat_stats, prev_head, weapon_self_id, player_radius, viewer_clan, attacker_party_id)) = state
         .sessions
         .get(&conn_id)
         .and_then(|s| {
@@ -2768,6 +2769,7 @@ pub(super) fn start_player_melee_swing(
                     a.equipped_weapon_self_id(),
                     a.radius,
                     a.clan_id,
+                    s.party_id,
                 )
             })
         })
@@ -2956,14 +2958,14 @@ pub(super) fn start_player_melee_swing(
         target_head,
         super::stat_sources::is_game_night_for(state.npc_world.last_is_night),
     );
-    let facing = is_facing(
-        tx,
-        ty,
-        target_head,
-        px,
-        py,
-        l2_hot_combat_core::DEFAULT_SHIELD_DEFENCE_ANGLE,
-    );
+    let target_shield_angle = state
+        .char_to_conn
+        .get(&i64::from(target_id))
+        .and_then(|tc| state.sessions.get(tc))
+        .and_then(|s| s.actor.as_ref())
+        .map(|a| a.combat.shield_def_angle)
+        .unwrap_or(l2_hot_combat_core::DEFAULT_SHIELD_DEFENCE_ANGLE);
+    let facing = is_facing(tx, ty, target_head, px, py, target_shield_angle);
     // `Attack.meleeHit`: an enabled auto soulshot reloads before the swing;
     // the loaded state is then captured as `swungWithSoulshot` (the miss still
     // discharges it at swing completion).
@@ -2982,13 +2984,34 @@ pub(super) fn start_player_melee_swing(
         .unwrap_or(0);
     let (critical_anger, anger_hp_cost, _) =
         critical_anger_proc(weapon_self_id, f64::from(psnap.hp));
+    let sit_pos = if pos_ctx.behind {
+        "behind"
+    } else if pos_ctx.front {
+        "front"
+    } else {
+        "side"
+    };
+    let sit_mods = state
+        .sessions
+        .get(&conn_id)
+        .map(|s| {
+            super::effects::compute_situational_modifiers(
+                world_data,
+                &s.effects,
+                now_ms,
+                sit_pos,
+                combat_stats.weapon_kind,
+            )
+        })
+        .unwrap_or_default();
     let attacker = MeleeAttacker {
         p_atk: combat_stats.p_atk,
         p_atk_rnd: combat_stats.p_atk_rnd,
         accur: combat_stats.accur,
-        crit_rate: combat_stats.crit_rate,
-        crit_damage_mul: combat_stats.crit_damage_mul,
-        crit_damage_add: combat_stats.crit_damage_add,
+        crit_rate: (combat_stats.crit_rate * sit_mods.p_crit_rate_mul)
+            .clamp(0.0, f64::from(l2_c4_rules_core::MAX_CRIT_RATE)),
+        crit_damage_mul: combat_stats.crit_damage_mul * sit_mods.p_crit_damage_mul,
+        crit_damage_add: combat_stats.crit_damage_add + sit_mods.p_crit_damage_add,
         critical_anger,
         bow: combat_stats.weapon_kind.is_bow(),
         soulshot: swung_with_soulshot,
@@ -3010,7 +3033,7 @@ pub(super) fn start_player_melee_swing(
 
     let mut additional_hits: Vec<l2_c4_protocol::game_responses::AttackHit> = Vec::new();
     let mut extra_pending: Vec<PlayerPendingHit> = Vec::new();
-    if combat_stats.weapon_kind.is_polearm() {
+    if combat_stats.weapon_kind.is_polearm() && !combat_stats.hit_main_target {
         let angle_deg = world_data
             .weapon_sa
             .get(&weapon_self_id)
@@ -3066,6 +3089,26 @@ pub(super) fn start_player_melee_swing(
                     super::bots::bot_skill_target(state, cand_id)
                         .map(|(_, _, _, r)| r)
                         .unwrap_or(10.0)
+                } else if let Some(&tconn) = state.char_to_conn.get(&i64::from(cand_id)) {
+                    let Some(ta) = state.sessions.get(&tconn).and_then(|ts| ts.actor.as_ref()) else {
+                        continue;
+                    };
+                    if !super::pvp::is_aoe_player_target_hostile(
+                        world_data,
+                        state,
+                        player_id,
+                        Some(conn_id),
+                        attacker_party_id,
+                        cand_id,
+                        tconn,
+                        (px, py, pz),
+                        (cx, cy, cz),
+                        false,
+                        now_ms,
+                    ) {
+                        continue;
+                    }
+                    ta.radius
                 } else if let Some(npc) = state.npc_world.npcs.get(&cand_id) {
                     if npc.dead || !npc.template.is_attackable() {
                         continue;
@@ -3154,6 +3197,22 @@ pub(super) fn start_player_melee_swing(
                             reflect_pct: reflect_dam_for_entity(state, cand_id, now_ms),
                         },
                     )
+                } else if let Some(&tconn) = state.char_to_conn.get(&i64::from(cand_id)) {
+                    let Some(ta) = state.sessions.get(&tconn).and_then(|s| s.actor.as_ref()) else {
+                        continue;
+                    };
+                    (
+                        ta.head,
+                        MeleeDefender {
+                            p_def: ta.combat.p_def,
+                            evasion: ta.combat.evasion,
+                            shield_p_def: ta.combat.shield_p_def,
+                            shield_rate: ta.combat.shield_rate,
+                            dex: ta.combat.dex,
+                            max_hp: f64::from(csnap.max_hp),
+                            reflect_pct: reflect_dam_for_entity(state, cand_id, now_ms),
+                        },
+                    )
                 } else if let Some(npc) = state.npc_world.npcs.get(&cand_id) {
                     (
                         npc.head,
@@ -3199,14 +3258,14 @@ pub(super) fn start_player_melee_swing(
                     cand_head,
                     super::stat_sources::is_game_night_for(state.npc_world.last_is_night),
                 );
-                let cand_facing = is_facing(
-                    cx,
-                    cy,
-                    cand_head,
-                    px,
-                    py,
-                    l2_hot_combat_core::DEFAULT_SHIELD_DEFENCE_ANGLE,
-                );
+                let cand_shield_angle = state
+                    .char_to_conn
+                    .get(&i64::from(cand_id))
+                    .and_then(|tc| state.sessions.get(tc))
+                    .and_then(|s| s.actor.as_ref())
+                    .map(|a| a.combat.shield_def_angle)
+                    .unwrap_or(l2_hot_combat_core::DEFAULT_SHIELD_DEFENCE_ANGLE);
+                let cand_facing = is_facing(cx, cy, cand_head, px, py, cand_shield_angle);
                 let cand_outcome = resolve_melee_hit(
                     &attacker,
                     &cand_defender,
@@ -5642,14 +5701,14 @@ c.unreachable_since_ms = None;
             player_head,
             super::stat_sources::is_game_night_for(state.npc_world.last_is_night),
         );
-        let facing = is_facing(
-            tx,
-            ty,
-            player_head,
-            nx,
-            ny,
-            l2_hot_combat_core::DEFAULT_SHIELD_DEFENCE_ANGLE,
-        );
+        let player_shield_angle = state
+            .char_to_conn
+            .get(&i64::from(target_id))
+            .and_then(|tc| state.sessions.get(tc))
+            .and_then(|s| s.actor.as_ref())
+            .map(|a| a.combat.shield_def_angle)
+            .unwrap_or(l2_hot_combat_core::DEFAULT_SHIELD_DEFENCE_ANGLE);
+        let facing = is_facing(tx, ty, player_head, nx, ny, player_shield_angle);
         // Attack.prepareNpcMeleeHit reads the NPC's accumulated pCritDamageMul/
         // Add (active effects on the NPC) and passes no Critical Anger bonus.
         let npc_mods = state
@@ -8548,7 +8607,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
                 )
                 .unwrap();
             }
-            st.update_character_pvp_pk_karma(i64::from(player_id), 0, 5, 240)
+            st.update_character_pvp_pk_karma(i64::from(player_id), 0, 6, 240)
                 .unwrap();
         }
         state.sim.config.general.pk_death_drop_chance = 1.0;
@@ -8603,7 +8662,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         assert!(left.contains(&57), "Adena must never drop");
         assert!(left.contains(&5789), "beginner shots must never drop");
 
-        // Negative control: below 5 PKs the drop roll is skipped entirely even at
+        // Negative control: below 6 PKs the drop roll is skipped entirely even at
         // 100% drop chance, leaving the inventory untouched.
         let (world_data, store, mut state, player_id, _gremlin_id, _helper_id) =
             test_world_state(10.0);
@@ -8621,7 +8680,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
                 },
             )
             .unwrap();
-            st.update_character_pvp_pk_karma(i64::from(player_id), 0, 4, 240)
+            st.update_character_pvp_pk_karma(i64::from(player_id), 0, 5, 240)
                 .unwrap();
         }
         state.sim.config.general.pk_death_drop_chance = 1.0;
@@ -8638,7 +8697,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             t0,
             &mut out,
         );
-        assert_eq!(state.ground_items.len(), 0, "PK < 5 must not drop items");
+        assert_eq!(state.ground_items.len(), 0, "PK < 6 must not drop items");
         let st = store.lock().unwrap();
         let ch = st.character_by_id(i64::from(player_id)).unwrap();
         assert!(ch.items.iter().any(|item| item.self_id == 1060));
@@ -8825,6 +8884,9 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             is_harvest: false,
             spoil_on_hit: false,
             over_hit: false,
+            turn_back: false,
+            remove_target: false,
+            is_seed_skill: false,
             is_resurrect_skill: false,
             resurrect_percent: 0.0,
             effect_range: 0.0,
@@ -8842,6 +8904,8 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             launched: true,
             land_at_ms: 0,
             cool_end_ms: 0,
+            is_aura: false,
+            force: false,
             landed: false,
             is_item_skill: false,
             weapon_self_id: 0,
@@ -9198,6 +9262,111 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         start_player_melee_swing(&world_data, &store, &mut state, 1, player_id, primary_id, now_ms, &mut out);
         let extras_sword = parse_attack_extras(&out);
         assert!(extras_sword.is_empty(), "non-polearm must remain single-target");
+
+        // 4. Player polearm cleave shares pvp::is_aoe_player_target_hostile (CC, party group, open arena, mutual war, Olympiad).
+        let p2 = player_id + 50;
+        let p2_conn = 50u64;
+        let mut p2_actor = state.sessions.get(&1).unwrap().actor.clone().unwrap();
+        p2_actor.char_id = i64::from(p2);
+        p2_actor.name = "CleaveTarget".to_string();
+        p2_actor.clan_id = 0;
+        p2_actor.clan_ally_id = 0;
+        let mut p2_sess = ConnSession::new([0u8; 8]);
+        p2_sess.actor = Some(p2_actor);
+        p2_sess.phase = ConnPhase::InWorld;
+        state.sessions.insert(p2_conn, p2_sess);
+        state.char_to_conn.insert(i64::from(p2), p2_conn);
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: p2,
+            flags: FLAG_ALIVE,
+            hp: 5_000.0,
+            max_hp: 5_000.0,
+            mp: 100.0,
+            max_mp: 100.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 0.0,
+            mp_regen: 0.0,
+            cp_regen: 0.0,
+            x: 100_020.0,
+            y: 100_010.0,
+            z: -3500.0,
+            move_speed: 115.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        let _ = state.hot_world.set_position(player_id, 100_000.0, 100_000.0, -3500.0);
+        let _ = state.hot_world.set_position(primary_id, 100_030.0, 100_000.0, -3500.0);
+        let run_cleave = |st: &mut WorldState| -> Vec<u32> {
+            let s = st.sessions.get_mut(&1).unwrap();
+            s.combat.reset();
+            let a = s.actor.as_mut().unwrap();
+            a.combat.weapon_kind = l2_hot_combat_core::WeaponKind::Pole;
+            a.combat.attack_range = 80.0;
+            a.combat.atk_count_max_add = 5.0;
+            a.paperdoll[7].self_id = 4842;
+            let mut o = Vec::new();
+            start_player_melee_swing(&world_data, &store, st, 1, player_id, primary_id, now_ms, &mut o);
+            parse_attack_extras(&o)
+        };
+        // Flagged non-CC bystander -> cleaved.
+        state.sessions.get_mut(&p2_conn).unwrap().pvp_flag_until_ms = now_ms + 30_000;
+        assert!(run_cleave(&mut state).contains(&p2), "flagged hostile player must be cleaved");
+        // Flagged same-CC mate -> protected.
+        state.sim.parties = super::party::PartyRegistry::default();
+        state.sim.parties.insert_test_party(i64::from(player_id), 0, &[(i64::from(player_id), "c1a"), (i64::from(player_id + 60), "c1b")]);
+        state.sim.parties.insert_test_party(i64::from(p2), 0, &[(i64::from(p2), "c2a"), (i64::from(player_id + 61), "c2b")]);
+        assert!(state.sim.parties.create_command_channel(i64::from(player_id), true, 5).is_ok());
+        assert!(state.sim.parties.add_party_to_command_channel(i64::from(player_id), i64::from(p2)).is_ok());
+        assert!(!run_cleave(&mut state).contains(&p2), "same-CC flagged player must NOT be cleaved");
+        // Same-party via PartyRegistry only (party_id = None) -> protected.
+        state.sim.parties = super::party::PartyRegistry::default();
+        state.sim.parties.insert_test_party(i64::from(player_id), 0, &[(i64::from(player_id), "c1a"), (i64::from(p2), "c2a")]);
+        assert!(!run_cleave(&mut state).contains(&p2), "same PartyRegistry party player must NOT be cleaved");
+        state.sim.parties = super::party::PartyRegistry::default();
+        // Mutual war white player -> cleaved; one-sided -> protected.
+        state.sessions.get_mut(&p2_conn).unwrap().pvp_flag_until_ms = 0;
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = 9301;
+        state.sessions.get_mut(&p2_conn).unwrap().actor.as_mut().unwrap().clan_id = 9302;
+        state.sim.player_clan_wars.insert((9301, 9302));
+        assert!(!run_cleave(&mut state).contains(&p2), "one-sided clan war player must NOT be cleaved");
+        state.sim.player_clan_wars.insert((9302, 9301));
+        assert!(run_cleave(&mut state).contains(&p2), "mutual clan war player must be cleaved");
+        state.sim.player_clan_wars.clear();
+        // Open Giran Arena white same-clan opponent -> cleaved.
+        let _ = state.hot_world.set_position(player_id, 73_000.0, 142_620.0, -3_700.0);
+        let _ = state.hot_world.set_position(p2, 73_020.0, 142_630.0, -3_700.0);
+        let _ = state.hot_world.set_position(primary_id, 73_030.0, 142_620.0, -3_700.0);
+        state.sessions.get_mut(&p2_conn).unwrap().actor.as_mut().unwrap().clan_id = 9301;
+        assert!(run_cleave(&mut state).contains(&p2), "open Giran Arena white same-clan opponent must be cleaved");
+        // Active Olympiad Fighting same-party/same-clan opponent -> cleaved.
+        let _ = state.hot_world.set_position(player_id, 100_000.0, 100_000.0, -3500.0);
+        let _ = state.hot_world.set_position(p2, 100_020.0, 100_010.0, -3500.0);
+        let _ = state.hot_world.set_position(primary_id, 100_030.0, 100_000.0, -3500.0);
+        state.sim.parties.insert_test_party(i64::from(player_id), 0, &[(i64::from(player_id), "c1a"), (i64::from(p2), "c2a")]);
+        state.sim.olympiad.matches.push(super::olympiad::OlympiadMatch {
+            id: 991,
+            cycle: 1,
+            fight_type: "non_classed",
+            stadium_idx: 0,
+            char_a_id: i64::from(player_id),
+            char_b_id: i64::from(p2),
+            return_a: (100_000, 100_000, -3500, 0),
+            return_b: (100_020, 100_010, -3500, 0),
+            damage_a: 0.0,
+            damage_b: 0.0,
+            started_at_ms: now_ms,
+            started_epoch_ms: 0,
+            phase: super::olympiad::OlympiadMatchPhase::Fighting,
+            defeated_char_id: None,
+            disconnected_char_id: None,
+            last_countdown_sec: None,
+            hud_dirty: false,
+            last_vitals_a: (0, 0, 0, 0),
+            last_vitals_b: (0, 0, 0, 0),
+        });
+        assert!(run_cleave(&mut state).contains(&p2), "active Olympiad same-party/same-clan opponent must be cleaved");
     }
 
     #[test]
@@ -9578,6 +9747,130 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             super::effects::caster_land_stats_for_test(&state, 999_999_999).is_none(),
             "unknown caster returns None"
         );
+    }
+
+    #[test]
+    fn transfer_pain_enforces_1000_unit_range_and_debuff_vuln_reads_combat_stats() {
+        let (world_data, store, mut state, player_id, gremlin_id, _helper_id) =
+            test_world_state(100.0);
+        let conn_id = *state.char_to_conn.get(&i64::from(player_id)).unwrap();
+        let owner_char_id = i64::from(player_id);
+        let p_pos = state.hot_world.get_entity(player_id).unwrap();
+        let _ = state.hot_world.set_vitals(player_id, 1000.0, 1000.0, 100.0, 100.0, 0.0, 0.0);
+        if let Some(s) = state.sessions.get_mut(&conn_id) {
+            if let Some(a) = s.actor.as_mut() {
+                a.combat.trans_dam_pct = 50.0;
+                a.combat.debuff_vuln_mul = 0.25;
+            }
+            s.effects.push(super::effects::ActiveEffect {
+                key: "transfer_pain".to_string(),
+                id: 1262,
+                level: 5,
+                name: "Transfer Pain".to_string(),
+                kind: l2_hot_combat_core::EffectKind::Buff,
+                category: "buff".to_string(),
+                stack_family: None,
+                stack_order: 0.0,
+                dispellable: false,
+                toggle: true,
+                stats: vec![("transDam".to_string(), 50.0)],
+                conditional_stats: Vec::new(),
+                bool_stats: Vec::new(),
+                dot: None,
+                hot: None,
+                mana_dot: None,
+                mana_hot: None,
+                source_id: player_id,
+                expires_at_ms: None,
+                sequence: 1,
+            });
+        }
+        // Passive/gear debuff_vuln_mul on actor.combat must be honored even with empty session.effects.
+        let land_info = super::effects::effect_target_land_info_for_test(
+            &world_data,
+            &state,
+            player_id,
+            1_000,
+        )
+        .expect("player land info");
+        assert!((land_info - 0.25).abs() < 1e-6);
+
+        let summon_id = state.npc_world.allocate_id();
+        let mut summon_tmpl = (*state.npc_world.npcs.get(&gremlin_id).unwrap().template).clone();
+        summon_tmpl.self_id = 12006;
+        summon_tmpl.kind = "Summon".to_string();
+        summon_tmpl.max_hp = 500.0;
+        state.npc_world.npcs.insert(
+            summon_id,
+            super::super::npc_world::NpcInstance {
+                id: summon_id,
+                template: std::sync::Arc::new(summon_tmpl),
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                state_attack: false,
+                show_summon_animation: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: 0,
+                home_y: 0,
+                home_z: 0,
+            },
+        );
+        state.npc_world.summons.insert(
+            summon_id,
+            SummonState::new_servitor(
+                owner_char_id, 0, SummonControlMode::Follow, true,
+                60_000, 60_000, 0, 0, 0, 0, 0, 0, 0, 0,
+            ),
+        );
+        state.npc_world.owner_to_summon.insert(owner_char_id, summon_id);
+        state.hot_world.upsert_entity(EntitySpec {
+            entity_id: summon_id,
+            flags: FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
+            hp: 500.0,
+            max_hp: 500.0,
+            mp: 10.0,
+            max_mp: 10.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 0.0,
+            mp_regen: 0.0,
+            cp_regen: 0.0,
+            x: p_pos.x + 1200.0,
+            y: p_pos.y,
+            z: p_pos.z,
+            move_speed: 100.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        }).unwrap();
+
+        let mut out = Vec::new();
+        // Negative control 1: servitor 1200u away (> 1000u C4 3D range) absorbs 0 damage.
+        let _ = apply_damage_with_stats(&world_data, &store, &mut state, gremlin_id, player_id, 200, 1_000, &mut out);
+        assert_eq!(state.hot_world.get_entity(summon_id).unwrap().hp, 500.0);
+        assert_eq!(state.hot_world.get_entity(player_id).unwrap().hp, 800.0);
+
+        // Negative control 2: 2D distance 900u <= 1000u but 3D distance sqrt(900^2 + 500^2) > 1000u absorbs 0.
+        let _ = state.hot_world.set_position(summon_id, p_pos.x + 900.0, p_pos.y, p_pos.z + 500.0);
+        let _ = apply_damage_with_stats(&world_data, &store, &mut state, gremlin_id, player_id, 200, 1_050, &mut out);
+        assert_eq!(state.hot_world.get_entity(summon_id).unwrap().hp, 500.0);
+        assert_eq!(state.hot_world.get_entity(player_id).unwrap().hp, 600.0);
+
+        // Negative control 3: self-damage (attacker_id == player_id) redirects 0 even within range.
+        let _ = state.hot_world.set_position(summon_id, p_pos.x + 500.0, p_pos.y, p_pos.z);
+        let _ = apply_damage_with_stats(&world_data, &store, &mut state, player_id, player_id, 100, 1_075, &mut out);
+        assert_eq!(state.hot_world.get_entity(summon_id).unwrap().hp, 500.0);
+        assert_eq!(state.hot_world.get_entity(player_id).unwrap().hp, 500.0);
+
+        // Positive control: servitor 500u away with BOTH 1262 in session.effects AND trans_dam_pct=50.0
+        // redirects EXACTLY 50% (100 of 200) in a single pass — never 75% (150).
+        let _ = apply_damage_with_stats(&world_data, &store, &mut state, gremlin_id, player_id, 200, 1_100, &mut out);
+        assert_eq!(state.hot_world.get_entity(summon_id).unwrap().hp, 400.0);
+        assert_eq!(state.hot_world.get_entity(player_id).unwrap().hp, 400.0);
     }
 
     #[test]

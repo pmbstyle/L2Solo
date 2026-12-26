@@ -471,14 +471,14 @@ structure PkDeathDropGuards where
   clanWarEitherDirection : Bool := false
   deriving Repr, DecidableEq
 
-/-- `PkDropPolicy.MIN_PK`: minimum PK count before a death can drop items. -/
-def pkDropMinPk : Int := 5
+/-- Canonical C4 minimum PK count before a chaotic death can drop items. -/
+def pkDropMinPk : Int := 6
 
 /-- `PkDropPolicy.DROP_CHANCE`: default `KarmaRateDrop` roll (70%). -/
 def pkDropDefaultChance : Rat := 7 / 10
 
-/-- `PkDropPolicy.MAX_DROPS`: maximum items dropped by one death. -/
-def pkDropMaxDrops : Nat := 10
+/-- Canonical C4 maximum items dropped by one chaotic death. -/
+def pkDropMaxDrops : Nat := 5
 
 /-- C4 item ids excluded from PK drops (Adena, 5575). -/
 def pkDropExcludedIds : List Nat := [57, 5575]
@@ -486,8 +486,8 @@ def pkDropExcludedIds : List Nat := [57, 5575]
 /-- C4 starter item ids excluded from PK drops (`PkDropPolicy` starter set). -/
 def pkDropStarterIds : List Nat := [10, 6, 425, 461, 1146, 1147, 2368, 2369, 2370]
 
-/-- `PkDropPolicy.enabled`: `karma > 0` and at least 5 PKs. -/
-def pkDropEnabled (karma pk : Int) : Bool := decide (0 < karma) && decide (5 ≤ pk)
+/-- Canonical C4 PK drop gate: `karma > 0` and at least 6 PKs. -/
+def pkDropEnabled (karma pk : Int) : Bool := decide (0 < karma) && decide (6 ≤ pk)
 
 /-- `PkDropPolicy.enabled` combined with the death-context exemptions: an active
 siege/arena or PvP-zone-with-playable-killer skips the drop; an either-direction
@@ -603,11 +603,11 @@ structure NpcDropGuards where
   luckyVsRaid : Bool := false
   deriving Repr, DecidableEq
 
-/-- C4 `PlayerRateDrop` default (5%). -/
-def npcDropRatePct : Rat := 5
+/-- Canonical C4 `PlayerRateDrop` default (1%). -/
+def npcDropRatePct : Rat := 1
 
-/-- C4 `PlayerDropLimit` default (3 items). -/
-def npcDropLimit : Nat := 3
+/-- Canonical C4 `PlayerDropLimit` default (5 items). -/
+def npcDropLimit : Nat := 5
 
 /-- C4 `PlayerRateDropItem` / `PlayerRateDropEquip` / `PlayerRateDropEquipWeapon`
 defaults as item-drop percentages: unequipped 70, other equipped 25, weapon 5. -/
@@ -663,7 +663,7 @@ structure NpcDropPlan where
   deriving Repr, DecidableEq
 
 /-- `L2PcInstance.onDieDropItem` non-karma plan: the global `PlayerRateDrop` draw
-is strict (`u * 100 < 5`), then eligible candidates roll in order until 3 drops.
+is strict (`u * 100 < 1`), then eligible candidates roll in order until 5 drops.
 `rngDraws` counts the drop roll plus one draw per eligible candidate processed. -/
 def rollNpcKillDrop (killer : KillerKind) (level : Nat) (guards : NpcDropGuards)
     (candidates : List NpcDropCandidate) (draws : List Rat) : NpcDropPlan :=

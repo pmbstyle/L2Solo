@@ -4603,10 +4603,10 @@
           "AwardPKKillPVPPoint": true,
           "PvPVsNormalTime": 40000,
           "PvPVsPvPTime": 20000,
-          "MinimumPKRequiredToDrop": 5
+          "MinimumPKRequiredToDrop": 6
         },
         "ratesProperties": {
-          "KarmaDropLimit": 10,
+          "KarmaDropLimit": 5,
           "KarmaRateDrop": 70,
           "KarmaRateDropItem": 50,
           "KarmaRateDropEquip": 40,
@@ -4649,7 +4649,7 @@
             "flag 15000",
             "MinKarma 240",
             "MaxKarma 10000",
-            "PK threshold 5",
+            "PK threshold 6",
             "party radii",
             "invite timeout 15 s",
             "channel activation 5"

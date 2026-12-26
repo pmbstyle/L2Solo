@@ -447,6 +447,20 @@ pub fn select_cancel_effects_with_prob<'a>(
     landed: bool,
     base_prob: f64,
 ) -> CleanSelection<'a> {
+    select_cancel_effects_with_vuln(effects, max_cancelled, rolls, landed, base_prob, 1.0)
+}
+
+/// Variant of [`select_cancel_effects_with_prob`] applying the defender's
+/// `cancelVuln` multiplier (e.g. Touch of Life 341 = `0.4`) to each candidate
+/// buff's cancel chance before comparing against `rolls`.
+pub fn select_cancel_effects_with_vuln<'a>(
+    effects: &[CleanEffectEntry<'a>],
+    max_cancelled: usize,
+    rolls: &[f64],
+    landed: bool,
+    base_prob: f64,
+    cancel_vuln_mul: f64,
+) -> CleanSelection<'a> {
     if !landed {
         return CleanSelection {
             removed: Vec::new(),
@@ -456,6 +470,11 @@ pub fn select_cancel_effects_with_prob<'a>(
         };
     }
     let override_immune = base_prob.is_finite() && base_prob >= 100.0;
+    let vuln = if cancel_vuln_mul.is_finite() {
+        cancel_vuln_mul.max(0.0)
+    } else {
+        1.0
+    };
     let mut removed = Vec::new();
     let mut kept = Vec::new();
     let mut attempts = Vec::new();
@@ -465,11 +484,12 @@ pub fn select_cancel_effects_with_prob<'a>(
         let immune = e.magic_level == -1 && !override_immune;
         let candidate = !e.debuff && e.dispellable && !immune;
         if candidate && !capped {
-            let rate = if override_immune {
+            let base_rate = if override_immune {
                 100.0
             } else {
                 cancel_rate(e.level)
             };
+            let rate = (base_rate * vuln).clamp(0.0, 100.0);
             let roll = rolls.get(roll_idx).copied().unwrap_or(1.0);
             roll_idx += 1;
             let hit = roll.is_finite() && roll * 100.0 < rate;
@@ -513,7 +533,7 @@ fn infer_negate_type(e: &CleanEffectEntry<'_>) -> String {
     }
 }
 
-/// Pure negate matching (`C4Spec.Skills.negateMatches`).
+/// Pure negate matching (`C4Spec.Skills.negateMatches`), gating on slot level (`e.level <= negate_power`).
 pub fn select_negate_effects<'a>(
     effects: &[CleanEffectEntry<'a>],
     negate_stats: &[&str],
@@ -543,9 +563,7 @@ pub fn select_negate_effects<'a>(
             || (upper.iter().any(|u| u == "STUN") && cat == "SHOCK")
             || (upper.iter().any(|u| u == "MUTE")
                 && (cat == "PHYSICAL_MUTE" || cat == "MAGIC_MUTE"));
-        let power_ok = negate_power <= 0
-            || e.magic_level <= 0
-            || e.magic_level <= negate_power.saturating_mul(10);
+        let power_ok = negate_power <= 0 || e.level <= negate_power;
         if e.dispellable && type_match && power_ok {
             removed.push(e.key);
         } else {
@@ -640,6 +658,88 @@ pub fn aggro_reduce_amount(current: i64, reduce: i64) -> i64 {
         0
     } else {
         current.saturating_sub(reduce).max(0)
+    }
+}
+
+/// Checks whether active elemental seeds satisfy `required` (e.g. `[("various", 2)]`
+/// for Aura Symphony 1288 or `[("fire", 2)]` for Inferno 1289).
+pub fn elemental_seeds_satisfied(
+    seeds: &[(String, u64)],
+    now_ms: u64,
+    required: &[(&str, i32)],
+) -> bool {
+    if required.is_empty() {
+        return true;
+    }
+    let live: Vec<&str> = seeds
+        .iter()
+        .filter(|(_, exp)| *exp > now_ms)
+        .map(|(elem, _)| elem.as_str())
+        .collect();
+    for &(elem, need_raw) in required {
+        let need = need_raw.max(0) as usize;
+        if need == 0 {
+            continue;
+        }
+        if elem.eq_ignore_ascii_case("various") {
+            let mut distinct: Vec<&str> = Vec::new();
+            for s in &live {
+                if !distinct.iter().any(|d| d.eq_ignore_ascii_case(s)) {
+                    distinct.push(s);
+                }
+            }
+            if distinct.len() < need {
+                return false;
+            }
+        } else {
+            let count = live.iter().filter(|s| s.eq_ignore_ascii_case(elem)).count();
+            if count < need {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Consumes live elemental seeds matching `required` and drops expired seeds.
+pub fn consume_elemental_seeds(
+    seeds: &mut Vec<(String, u64)>,
+    now_ms: u64,
+    required: &[(&str, i32)],
+) {
+    seeds.retain(|(_, exp)| *exp > now_ms);
+    if required.is_empty() {
+        return;
+    }
+    for &(elem, need_raw) in required {
+        let mut need = need_raw.max(0) as usize;
+        if need == 0 {
+            continue;
+        }
+        if elem.eq_ignore_ascii_case("various") {
+            let mut seen: Vec<String> = Vec::new();
+            let mut kept: Vec<(String, u64)> = Vec::with_capacity(seeds.len());
+            for (name, exp) in seeds.drain(..) {
+                let lower = name.to_ascii_lowercase();
+                if need > 0 && !seen.contains(&lower) {
+                    seen.push(lower);
+                    need -= 1;
+                } else {
+                    kept.push((name, exp));
+                }
+            }
+            *seeds = kept;
+        } else {
+            let mut kept: Vec<(String, u64)> = Vec::with_capacity(seeds.len());
+            for (name, exp) in seeds.drain(..) {
+                if need > 0 && name.eq_ignore_ascii_case(elem) {
+                    need -= 1;
+                } else {
+                    kept.push((name, exp));
+                }
+            }
+            *seeds = kept;
+        }
     }
 }
 
@@ -934,5 +1034,48 @@ mod tests {
         assert_eq!(cap2.removed, vec!["immune", "b1"]);
         assert_eq!(cap2.kept, vec!["debuff", "locked", "b2"]);
         assert_eq!(cap2.attempts.len(), 2);
+
+        // cancelVuln=0.4 (Touch of Life 341) scales both cancel_rate(level) and base_prob>=100.
+        let b1_rate = cancel_rate(2);
+        let vuln_miss = select_cancel_effects_with_vuln(&list, 0, &[b1_rate * 0.6 / 100.0, 0.99], true, 0.0, 0.4);
+        assert!(vuln_miss.removed.is_empty(), "0.4 cancelVuln must resist roll at 60% of base rate");
+        let base_hit = select_cancel_effects_with_vuln(&list, 0, &[b1_rate * 0.6 / 100.0, 0.99], true, 0.0, 1.0);
+        assert_eq!(base_hit.removed, vec!["b1"], "positive control at 1.0 cancelVuln must hit");
+        let override_scaled = select_cancel_effects_with_vuln(&list, 1, &[0.50], true, 100.0, 0.4);
+        assert!(override_scaled.removed.is_empty());
+        assert!((override_scaled.attempts[0].rate - 40.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn negate_filters_by_slot_level_not_magic_level() {
+        let effects = [
+            CleanEffectEntry {
+                key: "low_slot_high_ml",
+                category: "POISON",
+                stack_family: None,
+                kind_type: "debuff",
+                level: 3,
+                magic_level: 90,
+                dispellable: true,
+                debuff: true,
+            },
+            CleanEffectEntry {
+                key: "high_slot_low_ml",
+                category: "POISON",
+                stack_family: None,
+                kind_type: "debuff",
+                level: 4,
+                magic_level: 20,
+                dispellable: true,
+                debuff: true,
+            },
+        ];
+        let sel3 = select_negate_effects(&effects, &["POISON"], 3, true);
+        assert_eq!(sel3.removed, vec!["low_slot_high_ml"]);
+        assert_eq!(sel3.kept, vec!["high_slot_low_ml"]);
+        let sel0 = select_negate_effects(&effects, &["POISON"], 0, true);
+        assert_eq!(sel0.removed, vec!["low_slot_high_ml", "high_slot_low_ml"]);
+        let miss = select_negate_effects(&effects, &["POISON"], 3, false);
+        assert!(miss.removed.is_empty());
     }
 }

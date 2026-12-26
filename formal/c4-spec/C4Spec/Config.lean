@@ -56,8 +56,8 @@ L2Solo native overrides. -/
 def defaultPvpConfig : PvpConfig :=
   { minKarma := 240, maxKarma := 10000, xpDivider := 260, baseKarmaLost := 0,
     awardPkKillPvpPoint := true, pvpVsNormalMs := 40000, pvpVsPvpMs := 20000,
-    minPkRequiredToDrop := 5,
-    karmaDropLimit := 10, karmaRateDrop := 70, karmaRateDropItem := 50,
+    minPkRequiredToDrop := 6,
+    karmaDropLimit := 5, karmaRateDrop := 70, karmaRateDropItem := 50,
     karmaRateDropEquip := 40, karmaRateDropEquipWeapon := 10,
     altPartyRange := 1600, altPartyRange2 := 1400, altChannelActivationCount := 5,
     altKarmaPlayerCanUseGk := false, altKarmaPlayerCanBeKilledInPeaceZone := false,

@@ -1842,6 +1842,7 @@ fn tick_single_bot_retaliation(
             actor.combat.evasion,
             actor.combat.shield_p_def,
             actor.combat.shield_rate,
+            actor.combat.shield_def_angle,
             actor.combat.dex,
             actor.combat.m_def,
             f64::from(snap.max_hp),
@@ -1860,6 +1861,7 @@ fn tick_single_bot_retaliation(
         attacker_evasion,
         attacker_shield_p_def,
         attacker_shield_rate,
+        attacker_shield_def_angle,
         attacker_dex,
         attacker_m_def,
         attacker_max_hp,
@@ -1989,7 +1991,7 @@ fn tick_single_bot_retaliation(
         attacker_head,
         bx,
         by,
-        l2_hot_combat_core::DEFAULT_SHIELD_DEFENCE_ANGLE,
+        attacker_shield_def_angle,
     );
     // Attack.prepareMeleeHit(bot, player): hitModifier(weapon/undead/race) *
     // pvpPhysDmg, since both the bot and the hot player are playable actors.
@@ -5247,6 +5249,9 @@ pub(in crate::game_server) mod tests {
                 mana_heal_percent: 0.0,
                 recall_where: crate::game_server::skills::RecallWhere::Town,
                 over_hit: false,
+                turn_back: false,
+                remove_target: false,
+                is_seed_skill: false,
                 is_resurrect_skill: false,
                 resurrect_percent: 0.0,
             effect_range: 0.0,
@@ -5265,6 +5270,8 @@ pub(in crate::game_server) mod tests {
                 land_at_ms: 0,
                 cool_end_ms: 0,
                 landed: false,
+                is_aura: false,
+                force: false,
                 is_item_skill: false,
                 weapon_self_id: 0,
             });
@@ -7865,5 +7872,58 @@ pub(in crate::game_server) mod tests {
             .map(|it| it.amount)
             .sum::<i64>();
         assert_eq!(seller_adena, 49_200, "seller Adena must increase by 600 after type-3 buy-store sale");
+    }
+
+    #[test]
+    fn bot_melee_retaliation_respects_player_shield_def_angle() {
+        let world = LoadedWorldData::minimal_builtin();
+        let run_behind = |shield_def_angle: f64| -> u8 {
+            let mut state = empty_state(&world);
+            // Place player at (-71338, 258271) facing +X (head=0) and bot behind at -20 on X.
+            add_tracked_bot(&mut state, &world, -71338 - 20, 258271, -3104, None);
+            {
+                let cached = state.sim.living.bot_visibility.views.get_mut(&BOT_ID).unwrap();
+                cached.view.combat.p_atk = 500.0;
+                cached.view.combat.p_atk_rnd = 0.0;
+            }
+            {
+                let a = state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap();
+                a.head = 0;
+                a.combat.shield_rate = 100.0;
+                a.combat.shield_p_def = 200.0;
+                a.combat.shield_def_angle = shield_def_angle;
+            }
+            assert!(state.hot_world.set_vitals(PLAYER_ID as u32, 100_000.0, 100_000.0, 200.0, 200.0, 0.0, 0.0));
+            notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32);
+            state.sim.living.bot_visibility.retaliation.get_mut(&BOT_ID).unwrap().next_action_ms = 0;
+            // Find a seed that hits (no miss), does not crit, and succeeds normal shield block (not perfect).
+            let seed = (1u64..100_000)
+                .find(|&s| {
+                    let mut r = CombatRng::new(s);
+                    let _hit = r.next_f64();
+                    let blk = r.next_f64();
+                    let perf = r.next_f64();
+                    blk < 0.99 && perf > 0.5
+                })
+                .expect("block seed");
+            state.npc_world.rng = CombatRng::new(seed);
+            let mut out = Vec::new();
+            tick_bot_combat(&mut state, &mut out);
+            let pkts = packets(&out);
+            let (_, _, _, flags) = attack_packet_fields(&pkts).expect("bot melee Attack (0x05)");
+            flags
+        };
+        let default_flags = run_behind(l2_hot_combat_core::DEFAULT_SHIELD_DEFENCE_ANGLE);
+        assert_eq!(
+            default_flags & l2_hot_combat_core::HITFLAG_SHLD,
+            0,
+            "default 120-degree shield angle must NOT block bot attacking from behind"
+        );
+        let aegis_flags = run_behind(360.0);
+        assert_ne!(
+            aegis_flags & l2_hot_combat_core::HITFLAG_SHLD,
+            0,
+            "Aegis 360-degree shield angle must block bot attacking from behind"
+        );
     }
 }

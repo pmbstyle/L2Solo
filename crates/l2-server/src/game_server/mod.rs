@@ -457,6 +457,8 @@ struct ConnSession {
     /// C4 sonic/force charges (`ChargeLifecycle`), ten-minute stack deadline.
     charges: i32,
     charges_expire_at_ms: u64,
+    /// Active elemental seeds (`(element, expires_at_ms)`) for 1285-1289.
+    elemental_seeds: Vec<(String, u64)>,
     /// Active toggle skills (drains, Relax/stealth/Fake Death state).
     toggle_states: Vec<toggle_skills::ToggleState>,
     /// Pending resurrection confirmation dialog offer (`ConfirmDlg 0xed`).
@@ -562,6 +564,7 @@ impl ConnSession {
             pending_death_effect_recompute: false,
             charges: 0,
             charges_expire_at_ms: 0,
+            elemental_seeds: Vec::new(),
             toggle_states: Vec::new(),
             pending_resurrect: None,
             henna_symbols: Vec::new(),

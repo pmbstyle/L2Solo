@@ -4725,6 +4725,14 @@
             "dispellable": true
           },
           {
+            "key": "high_slot_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 8,
+            "magicLevel": 50,
+            "dispellable": true
+          },
+          {
             "key": "passive_buff",
             "category": "BUFF",
             "type": "buff",
@@ -4756,6 +4764,7 @@
           "physical_mute",
           "magic_mute",
           "high_magic_buff",
+          "high_slot_buff",
           "passive_buff",
           "no_ml_buff"
         ],
@@ -4777,7 +4786,7 @@
           "lisvus-formulas-combat"
         ]
       },
-      "notes": "Pre-cutover JS applyNegate (skillType cancel with negateStats, e.g. 342/4094): iterates all effects, skips dispellable=false, matches negate types/categories (STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), power gate negatePower<=0 || !magicLevel || magicLevel/10<=negatePower, ignores maxCancelled and uses no RNG."
+      "notes": "Canonical C4 applyNegate (skillType cancel with negateStats, e.g. 342/4094): iterates all effects, skips dispellable=false, matches negate types/categories (STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), slot-level power gate negatePower<=0 || level<=negatePower, ignores maxCancelled and uses no RNG."
     },
     {
       "id": "negate-mute-both",
@@ -4826,6 +4835,14 @@
             "dispellable": true
           },
           {
+            "key": "high_slot_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 8,
+            "magicLevel": 50,
+            "dispellable": true
+          },
+          {
             "key": "passive_buff",
             "category": "BUFF",
             "type": "buff",
@@ -4857,6 +4874,7 @@
           "pAtkUp",
           "shock",
           "high_magic_buff",
+          "high_slot_buff",
           "passive_buff",
           "no_ml_buff"
         ],
@@ -4878,7 +4896,7 @@
           "lisvus-formulas-combat"
         ]
       },
-      "notes": "Pre-cutover JS applyNegate (skillType cancel with negateStats, e.g. 342/4094): iterates all effects, skips dispellable=false, matches negate types/categories (STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), power gate negatePower<=0 || !magicLevel || magicLevel/10<=negatePower, ignores maxCancelled and uses no RNG."
+      "notes": "Canonical C4 applyNegate (skillType cancel with negateStats, e.g. 342/4094): iterates all effects, skips dispellable=false, matches negate types/categories (STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), slot-level power gate negatePower<=0 || level<=negatePower, ignores maxCancelled and uses no RNG."
     },
     {
       "id": "negate-buff-power-0-all",
@@ -4927,6 +4945,14 @@
             "dispellable": true
           },
           {
+            "key": "high_slot_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 8,
+            "magicLevel": 50,
+            "dispellable": true
+          },
+          {
             "key": "passive_buff",
             "category": "BUFF",
             "type": "buff",
@@ -4953,6 +4979,7 @@
         "removed": [
           "pAtkUp",
           "high_magic_buff",
+          "high_slot_buff",
           "no_ml_buff"
         ],
         "kept": [
@@ -4979,7 +5006,7 @@
           "lisvus-formulas-combat"
         ]
       },
-      "notes": "Pre-cutover JS applyNegate (skillType cancel with negateStats, e.g. 342/4094): iterates all effects, skips dispellable=false, matches negate types/categories (STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), power gate negatePower<=0 || !magicLevel || magicLevel/10<=negatePower, ignores maxCancelled and uses no RNG."
+      "notes": "Canonical C4 applyNegate (skillType cancel with negateStats, e.g. 342/4094): iterates all effects, skips dispellable=false, matches negate types/categories (STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), slot-level power gate negatePower<=0 || level<=negatePower, ignores maxCancelled and uses no RNG."
     },
     {
       "id": "negate-buff-power-6",
@@ -5028,6 +5055,14 @@
             "dispellable": true
           },
           {
+            "key": "high_slot_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 8,
+            "magicLevel": 50,
+            "dispellable": true
+          },
+          {
             "key": "passive_buff",
             "category": "BUFF",
             "type": "buff",
@@ -5053,13 +5088,14 @@
       "expected": {
         "removed": [
           "pAtkUp",
+          "high_magic_buff",
           "no_ml_buff"
         ],
         "kept": [
           "shock",
           "physical_mute",
           "magic_mute",
-          "high_magic_buff",
+          "high_slot_buff",
           "passive_buff"
         ],
         "attempts": []
@@ -5080,7 +5116,7 @@
           "lisvus-formulas-combat"
         ]
       },
-      "notes": "Pre-cutover JS applyNegate (skillType cancel with negateStats, e.g. 342/4094): iterates all effects, skips dispellable=false, matches negate types/categories (STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), power gate negatePower<=0 || !magicLevel || magicLevel/10<=negatePower, ignores maxCancelled and uses no RNG."
+      "notes": "Canonical C4 applyNegate (skillType cancel with negateStats, e.g. 342/4094): iterates all effects, skips dispellable=false, matches negate types/categories (STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), slot-level power gate negatePower<=0 || level<=negatePower, ignores maxCancelled and uses no RNG."
     },
     {
       "id": "negate-buff-power-9",
@@ -5129,6 +5165,14 @@
             "dispellable": true
           },
           {
+            "key": "high_slot_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 8,
+            "magicLevel": 50,
+            "dispellable": true
+          },
+          {
             "key": "passive_buff",
             "category": "BUFF",
             "type": "buff",
@@ -5155,6 +5199,7 @@
         "removed": [
           "pAtkUp",
           "high_magic_buff",
+          "high_slot_buff",
           "no_ml_buff"
         ],
         "kept": [
@@ -5181,7 +5226,7 @@
           "lisvus-formulas-combat"
         ]
       },
-      "notes": "Pre-cutover JS applyNegate (skillType cancel with negateStats, e.g. 342/4094): iterates all effects, skips dispellable=false, matches negate types/categories (STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), power gate negatePower<=0 || !magicLevel || magicLevel/10<=negatePower, ignores maxCancelled and uses no RNG."
+      "notes": "Canonical C4 applyNegate (skillType cancel with negateStats, e.g. 342/4094): iterates all effects, skips dispellable=false, matches negate types/categories (STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), slot-level power gate negatePower<=0 || level<=negatePower, ignores maxCancelled and uses no RNG."
     },
     {
       "id": "negate-combined-types",
@@ -5230,6 +5275,14 @@
             "dispellable": true
           },
           {
+            "key": "high_slot_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 8,
+            "magicLevel": 50,
+            "dispellable": true
+          },
+          {
             "key": "passive_buff",
             "category": "BUFF",
             "type": "buff",
@@ -5261,6 +5314,7 @@
           "physical_mute",
           "magic_mute",
           "high_magic_buff",
+          "high_slot_buff",
           "no_ml_buff"
         ],
         "kept": [
@@ -5284,7 +5338,7 @@
           "lisvus-formulas-combat"
         ]
       },
-      "notes": "Pre-cutover JS applyNegate (skillType cancel with negateStats, e.g. 342/4094): iterates all effects, skips dispellable=false, matches negate types/categories (STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), power gate negatePower<=0 || !magicLevel || magicLevel/10<=negatePower, ignores maxCancelled and uses no RNG."
+      "notes": "Canonical C4 applyNegate (skillType cancel with negateStats, e.g. 342/4094): iterates all effects, skips dispellable=false, matches negate types/categories (STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), slot-level power gate negatePower<=0 || level<=negatePower, ignores maxCancelled and uses no RNG."
     },
     {
       "id": "negate-maxcancelled-ignored",
@@ -5333,6 +5387,14 @@
             "dispellable": true
           },
           {
+            "key": "high_slot_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 8,
+            "magicLevel": 50,
+            "dispellable": true
+          },
+          {
             "key": "passive_buff",
             "category": "BUFF",
             "type": "buff",
@@ -5360,6 +5422,7 @@
         "removed": [
           "pAtkUp",
           "high_magic_buff",
+          "high_slot_buff",
           "no_ml_buff"
         ],
         "kept": [
@@ -5386,7 +5449,7 @@
           "lisvus-formulas-combat"
         ]
       },
-      "notes": "Pre-cutover JS applyNegate (skillType cancel with negateStats, e.g. 342/4094): iterates all effects, skips dispellable=false, matches negate types/categories (STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), power gate negatePower<=0 || !magicLevel || magicLevel/10<=negatePower, ignores maxCancelled and uses no RNG."
+      "notes": "Canonical C4 applyNegate (skillType cancel with negateStats, e.g. 342/4094): iterates all effects, skips dispellable=false, matches negate types/categories (STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), slot-level power gate negatePower<=0 || level<=negatePower, ignores maxCancelled and uses no RNG."
     },
     {
       "id": "negate-land-fail",
@@ -5435,6 +5498,14 @@
             "dispellable": true
           },
           {
+            "key": "high_slot_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 8,
+            "magicLevel": 50,
+            "dispellable": true
+          },
+          {
             "key": "passive_buff",
             "category": "BUFF",
             "type": "buff",
@@ -5466,6 +5537,7 @@
           "physical_mute",
           "magic_mute",
           "high_magic_buff",
+          "high_slot_buff",
           "passive_buff",
           "no_ml_buff"
         ],
@@ -5487,7 +5559,7 @@
           "lisvus-formulas-combat"
         ]
       },
-      "notes": "Pre-cutover JS applyNegate (skillType cancel with negateStats, e.g. 342/4094): iterates all effects, skips dispellable=false, matches negate types/categories (STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), power gate negatePower<=0 || !magicLevel || magicLevel/10<=negatePower, ignores maxCancelled and uses no RNG."
+      "notes": "Canonical C4 applyNegate (skillType cancel with negateStats, e.g. 342/4094): iterates all effects, skips dispellable=false, matches negate types/categories (STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), slot-level power gate negatePower<=0 || level<=negatePower, ignores maxCancelled and uses no RNG."
     },
     {
       "id": "lethal-app-lethal-sourceformula",

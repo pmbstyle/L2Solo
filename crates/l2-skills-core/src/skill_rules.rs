@@ -1068,6 +1068,72 @@ pub fn periodic_rule_summary() -> PeriodicRuleSummary {
     }
 }
 
+/// C4 abnormal slot level (`1..=9`) for Negate/Cancel filtering, decoupled from
+/// `SkillSemantic::stack_order` (which stores buff-replacement priority such as
+/// `runSpdAdd`, `reflectDam`, fractional multipliers, or boss priorities).
+pub fn abnormal_slot_level(
+    skill_id: i32,
+    skill_level: i32,
+    effect: Option<&str>,
+    trait_name: &str,
+    max_level: i32,
+) -> i64 {
+    match skill_id {
+        1160 => return if skill_level <= 1 { 2 } else { 3 },
+        1206 => {
+            return match skill_level {
+                ..=1 => 1,
+                2..=5 => 2,
+                _ => 3,
+            };
+        }
+        _ => {}
+    }
+    let is_control_effect = matches!(
+        effect,
+        Some(
+            "stun"
+                | "shock"
+                | "root"
+                | "hold"
+                | "hold_undead"
+                | "sleep"
+                | "silence"
+                | "magic_mute"
+                | "physical_mute"
+                | "mute"
+                | "paralyze"
+                | "paralysis"
+                | "anchor"
+                | "petrify"
+                | "fear"
+                | "confusion"
+                | "discord"
+                | "bluff"
+        )
+    ) || matches!(
+        trait_name,
+        "shock"
+            | "stun"
+            | "root"
+            | "sleep"
+            | "paralyze"
+            | "fear"
+            | "confusion"
+            | "derangement"
+    );
+    if is_control_effect {
+        return 1;
+    }
+    let lv = skill_level.max(1);
+    let max_lv = max_level.max(lv);
+    if max_lv <= 9 {
+        i64::from(lv)
+    } else {
+        i64::from(1 + ((lv - 1) * 8) / (max_lv - 1))
+    }
+}
+
 /// Looks up the first `Dot`, `Hot`, or `ManaDot` tick definition for `skill_id`
 /// in `skill_rules_data::RULES`.
 pub fn periodic_tick_def(skill_id: i32) -> Option<TickEffectDef> {
@@ -1079,4 +1145,89 @@ pub fn periodic_tick_def(skill_id: i32) -> Option<TickEffectDef> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod abnormal_slot_level_tests {
+    use super::*;
+
+    #[test]
+    fn abnormal_slot_level_decouples_from_stack_order_and_bounds_multilevel_debuffs() {
+        // Buffs with raw stat stack_order keep replacement priority untouched while slot level stays 1..=3.
+        let ww2 = resolve_rule(1204, 2, "Wind Walk", 0.0, 1_200_000.0, true, 400.0);
+        assert_eq!(ww2.stack_order, Some(33.0));
+        assert_eq!(
+            abnormal_slot_level(1204, 2, ww2.effect.as_deref(), &ww2.trait_name, 2),
+            2
+        );
+        let sww2 = resolve_rule(1144, 2, "Servitor Wind Walk", 0.0, 1_200_000.0, true, 400.0);
+        assert_eq!(
+            abnormal_slot_level(1144, 2, sww2.effect.as_deref(), &sww2.trait_name, 2),
+            2
+        );
+        let ref3 = resolve_rule(86, 3, "Reflect Damage", 0.0, 1_200_000.0, false, 0.0);
+        assert_eq!(ref3.stack_order, Some(20.0));
+        assert_eq!(
+            abnormal_slot_level(86, 3, ref3.effect.as_deref(), &ref3.trait_name, 3),
+            3
+        );
+        let qsp = resolve_rule(2077, 1, "Quick Step Potion", 0.0, 1_200_000.0, false, 0.0);
+        assert_eq!(
+            abnormal_slot_level(2077, 1, qsp.effect.as_deref(), &qsp.trait_name, 1),
+            1
+        );
+
+        // Control debuffs with >9 skill levels always map to slot level 1.
+        for (sid, name, lv) in [
+            (1069, "Sleep", 24),
+            (1097, "Dreaming Spirit", 20),
+            (1201, "Dryad Root", 33),
+            (1208, "Seal of Binding", 17),
+            (92, "Shield Stun", 52),
+            (260, "Hammer Crush", 37),
+            (281, "Soul Breaker", 37),
+            (48, "Thunder Storm", 37),
+            (101, "Stun Shot", 24),
+            (1064, "Silence", 14),
+            (1092, "Fear", 19),
+            (1169, "Curse Fear", 14),
+            (2, "Confusion", 19),
+            (4117, "Paralysis", 12),
+        ] {
+            let sem = resolve_rule(sid, lv, name, 0.0, 30_000.0, true, 600.0);
+            assert_eq!(
+                abnormal_slot_level(sid, lv, sem.effect.as_deref(), &sem.trait_name, lv),
+                1,
+                "skill {sid} ({name}) lv {lv} must have abnormal slot level 1"
+            );
+        }
+
+        // Non-control multi-level debuffs/DoTs scale monotonically into 1..=9.
+        for (sid, name, max_lv) in [
+            (223, "Sting", 49),
+            (4088, "Bleed", 12),
+            (95, "Cripple", 20),
+            (1164, "Curse:Weakness", 19),
+            (1263, "Curse Gloom", 13),
+        ] {
+            let sem1 = resolve_rule(sid, 1, name, 0.0, 30_000.0, true, 600.0);
+            let semm = resolve_rule(sid, max_lv, name, 0.0, 30_000.0, true, 600.0);
+            assert_eq!(
+                abnormal_slot_level(sid, 1, sem1.effect.as_deref(), &sem1.trait_name, max_lv),
+                1
+            );
+            assert_eq!(
+                abnormal_slot_level(sid, max_lv, semm.effect.as_deref(), &semm.trait_name, max_lv),
+                9
+            );
+        }
+
+        // Explicit tiered slows / wind shackle.
+        let slow = resolve_rule(1160, 1, "Slow", 0.0, 120_000.0, true, 600.0);
+        assert_eq!(abnormal_slot_level(1160, 1, slow.effect.as_deref(), &slow.trait_name, 15), 2);
+        assert_eq!(abnormal_slot_level(1160, 15, slow.effect.as_deref(), &slow.trait_name, 15), 3);
+        let ws = resolve_rule(1206, 1, "Wind Shackle", 0.0, 120_000.0, true, 600.0);
+        assert_eq!(abnormal_slot_level(1206, 1, ws.effect.as_deref(), &ws.trait_name, 19), 1);
+        assert_eq!(abnormal_slot_level(1206, 19, ws.effect.as_deref(), &ws.trait_name, 19), 3);
+    }
 }

@@ -262,6 +262,65 @@ fn bot_clan_at_war(state: &WorldState, viewer_clan: i64, bot_clan_id: i64) -> bo
     out_war && in_war
 }
 
+/// Shared player/summon-owner hostility gate for hostile AoE skills and polearm cleave.
+/// Checks arena and Olympiad isolation first, enforces peace-zone blocking, unconditionally
+/// protects party members (session `party_id` or `PartyRegistry`) and command-channel mates
+/// outside arena duels and active Olympiad `Fighting` matches (even when `force` targets an
+/// explicit primary), and delegates open Giran Arena, clan/ally, mutual clan war, siege side,
+/// karma, and PvP flag rules to `is_player_auto_attackable_no_peace`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn is_aoe_player_target_hostile(
+    world_data: &LoadedWorldData,
+    state: &WorldState,
+    caster_id: u32,
+    caster_conn: Option<u64>,
+    caster_party_id: Option<u64>,
+    target_owner_id: u32,
+    target_owner_conn: u64,
+    attacker_pos: (f64, f64, f64),
+    target_pos: (f64, f64, f64),
+    force_explicit_primary: bool,
+    now_ms: u64,
+) -> bool {
+    let (arena_ok, arena_suppress) =
+        super::arena::check_arena_interaction(state, caster_id, target_owner_id);
+    let oly_interaction =
+        super::olympiad::check_olympiad_interaction(state, caster_id, target_owner_id);
+    if !arena_ok
+        || oly_interaction.is_some_and(|(can_interact, _)| !can_interact)
+        || is_peace_zone_blocked(world_data, attacker_pos, target_pos)
+    {
+        return false;
+    }
+    let oly_fighting = oly_interaction.is_some_and(|(can_interact, _)| can_interact);
+    let Some(target_sess) = state.sessions.get(&target_owner_conn) else {
+        return false;
+    };
+    let Some(target_actor) = target_sess.actor.as_ref() else {
+        return false;
+    };
+    if !arena_suppress && !oly_fighting {
+        let same_party = (caster_party_id.is_some() && target_sess.party_id == caster_party_id)
+            || state
+                .sim
+                .parties
+                .group_for_char(i64::from(caster_id))
+                .zip(state.sim.parties.group_for_char(target_actor.char_id))
+                .is_some_and(|((cg, _), (tg, _))| cg == tg);
+        let same_cc =
+            actors_in_same_command_channel(state, i64::from(caster_id), target_actor.char_id);
+        if same_party || same_cc {
+            return false;
+        }
+    }
+    let hostile = arena_suppress
+        || oly_fighting
+        || caster_conn.is_some_and(|ac| {
+            is_player_auto_attackable_no_peace(state, ac, target_owner_conn, now_ms)
+        });
+    hostile || force_explicit_primary
+}
+
 /// Returns `true` when both actors share a command channel (non-hostile).
 pub(super) fn actors_in_same_command_channel(
     state: &WorldState,

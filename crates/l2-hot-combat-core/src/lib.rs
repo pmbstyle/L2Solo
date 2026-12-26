@@ -43,7 +43,7 @@ pub use damage_modifiers::{
     PVP_DAMAGE_STAT_KEYS, TRAIT_RESIST_STAT_KEYS,
 };
 
-pub const BOW_ATTACK_RANGE: f64 = 700.0;
+pub const BOW_ATTACK_RANGE: f64 = 500.0;
 pub const MELEE_ATTACK_RANGE: f64 = 40.0;
 pub const POLEARM_ATTACK_RANGE: f64 = 66.0;
 pub const TALK_RANGE: f64 = 36.0;
@@ -142,10 +142,15 @@ pub fn weapon_kind_range(kind: WeaponKind, bow_range_add: f64) -> f64 {
 /// (`AttackRange.fetchNormalAttackRange`).
 #[inline]
 pub fn normal_attack_range(explicit_weapon_range: f64, kind: WeaponKind, bow_range_add: f64) -> f64 {
-    if explicit_weapon_range.is_finite() && explicit_weapon_range > 0.0 {
+    let base = if explicit_weapon_range.is_finite() && explicit_weapon_range > 0.0 {
         explicit_weapon_range
     } else {
-        weapon_kind_range(kind, bow_range_add)
+        weapon_kind_range(kind, 0.0)
+    };
+    if kind == WeaponKind::Bow {
+        (base + finite_or_zero(bow_range_add)).max(0.0)
+    } else {
+        base
     }
 }
 
@@ -528,6 +533,20 @@ pub struct PlayerCombatStats {
     /// Fall-damage modifiers (`fallAdd` / `fallMul`).
     pub fall_add: f64,
     pub fall_mul: f64,
+    /// Percent of incoming HP damage transferred to active servitor (`transDam`, clamped 0..=100).
+    pub trans_dam_pct: f64,
+    /// Effective shield defense cone angle in degrees (defaults to `DEFAULT_SHIELD_DEFENCE_ANGLE`).
+    pub shield_def_angle: f64,
+    /// Focus Attack (317): polearm swings strike only the main target when true.
+    pub hit_main_target: bool,
+    /// Additive Skill Mastery chance factor (`skillMastery`).
+    pub skill_mastery: f64,
+    /// Multiplicative Skill Mastery chance factor (`skillMasteryMul`).
+    pub skill_mastery_mul: f64,
+    /// Multiplicative debuff land-rate vulnerability (`debuffVuln`).
+    pub debuff_vuln_mul: f64,
+    /// Multiplicative cancel/dispel vulnerability (`cancelVuln`).
+    pub cancel_vuln_mul: f64,
 }
 
 /// Computes collective player combat stats mirroring `CalculateStats.js` + `Backpack.js`
@@ -645,7 +664,7 @@ pub fn compute_player_combat_stats_with_effects(
             0.0
         },
         input.weapon_kind,
-        0.0,
+        mods.p_atk_range_add,
     );
 
     PlayerCombatStats {
@@ -706,6 +725,17 @@ pub fn compute_player_combat_stats_with_effects(
         breath_mul: mods.breath_mul,
         fall_add: mods.fall_add,
         fall_mul: mods.fall_mul,
+        trans_dam_pct: mods.trans_dam.clamp(0.0, 100.0),
+        shield_def_angle: if mods.shield_def_angle > 0.0 {
+            mods.shield_def_angle.clamp(0.0, 360.0)
+        } else {
+            DEFAULT_SHIELD_DEFENCE_ANGLE
+        },
+        hit_main_target: mods.hit_main_target,
+        skill_mastery: mods.skill_mastery.max(0.0),
+        skill_mastery_mul: mods.skill_mastery_mul.max(0.0),
+        debuff_vuln_mul: mods.debuff_vuln_mul.max(0.0),
+        cancel_vuln_mul: mods.cancel_vuln_mul.max(0.0),
     }
 }
 
@@ -917,7 +947,9 @@ pub fn shield_block_rate(shield_rate: f64, dex: i32, facing: bool, bow: bool) ->
     }
 }
 
-/// Rolls shield defense outcome (`Formulas.rollShieldUse`).
+/// Rolls shield defense outcome using canonical C4 block-first order
+/// (`C4Spec.Combat.rollShield`: normal block succeeds first, then conditional
+/// perfect block at `2% * dex_factor`).
 #[inline]
 pub fn roll_shield_use(
     shield_rate: f64,
@@ -927,18 +959,8 @@ pub fn roll_shield_use(
     roll_perfect: f64,
     roll_block: f64,
 ) -> u8 {
-    let rate = shield_block_rate(shield_rate, dex, facing, bow);
-    if rate <= 0.0 {
-        return SHIELD_DEFENSE_FAILED;
-    }
-    if 100.0 - DEFAULT_PERFECT_SHIELD_BLOCK_RATE < finite_or_zero(roll_perfect) * 100.0 {
-        return SHIELD_DEFENSE_PERFECT_BLOCK;
-    }
-    if rate > finite_or_zero(roll_block) * 100.0 {
-        SHIELD_DEFENSE_SUCCEED
-    } else {
-        SHIELD_DEFENSE_FAILED
-    }
+    let dex_factor = base_stat_mod(STAT_DEX, dex.clamp(0, 99));
+    c4_roll_shield(shield_rate, dex_factor, facing, bow, roll_block, roll_perfect)
 }
 
 /// Raw melee damage formula (`Formulas.calcMeleeDamage`), before rounding.
@@ -1103,8 +1125,8 @@ pub fn resolve_melee_hit(
         };
     }
 
-    let r_perfect = rng.next_f64();
     let r_block = rng.next_f64();
+    let r_perfect = rng.next_f64();
     let shield = roll_shield_use(
         defender.shield_rate,
         defender.dex,
@@ -2731,8 +2753,8 @@ mod blow_tests {
             if out.shield == SHIELD_DEFENSE_SUCCEED && !found_succeed {
                 let mut r = CombatRng::new(seed);
                 let _hit = r.next_f64();
-                let _perfect = r.next_f64();
                 let _block = r.next_f64();
+                let _perfect = r.next_f64();
                 let _crit = r.next_f64();
                 let spread = r.next_f64();
                 let guarded_p_def = defender.p_def + defender.shield_p_def;
@@ -2796,6 +2818,26 @@ mod blow_tests {
         }
         assert!(found_succeed, "expected a shield-succeed crit seed");
         assert!(found_perfect, "expected a perfect-block crit seed");
+    }
+
+    #[test]
+    fn roll_shield_use_enforces_block_first_order_and_bow_range_adds_long_shot() {
+        // Block miss must fail even when roll_perfect = 0.0 (or 0.99).
+        assert_eq!(roll_shield_use(20.0, 30, true, false, 0.0, 0.50), SHIELD_DEFENSE_FAILED);
+        assert_eq!(roll_shield_use(20.0, 30, true, false, 0.99, 0.99), SHIELD_DEFENSE_FAILED);
+        // Block hit + low roll_perfect yields perfect block (2% * dex_mod(30) = 2.2%).
+        assert_eq!(
+            roll_shield_use(20.0, 30, true, false, 0.01, 0.05),
+            SHIELD_DEFENSE_PERFECT_BLOCK
+        );
+        // Block hit + higher roll_perfect yields ordinary succeed.
+        assert_eq!(
+            roll_shield_use(20.0, 30, true, false, 0.10, 0.05),
+            SHIELD_DEFENSE_SUCCEED
+        );
+        // Long Shot (pAtkRangeAdd) extends explicit bow range (500 + 400 = 900) without affecting melee.
+        assert_eq!(normal_attack_range(500.0, WeaponKind::Bow, 400.0), 900.0);
+        assert_eq!(normal_attack_range(40.0, WeaponKind::Sword, 400.0), 40.0);
     }
 
     #[test]

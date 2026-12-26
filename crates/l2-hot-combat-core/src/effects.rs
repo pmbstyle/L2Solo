@@ -172,8 +172,22 @@ pub struct EffectStatModifiers {
     /// Fall-damage modifiers (`fallAdd` / `fallMul`).
     pub fall_add: f64,
     pub fall_mul: f64,
-    /// Transfer Pain (1262) damage redirection percentage (`0..=100`).
+    /// Additive bow/attack range bonus (`pAtkRangeAdd`, e.g. Long Shot 113).
+    pub p_atk_range_add: f64,
+    /// Percent of incoming HP damage redirected to an active servitor (`transDam`, Transfer Pain 1262, `0..=100`).
     pub trans_dam: f64,
+    /// Effective shield defense cone angle in degrees (`shieldDefAngle`, Aegis 316 / Aegis Stance 318).
+    pub shield_def_angle: f64,
+    /// Suppresses polearm multi-target cleave so swings hit only the main target (`hitMainTarget`, Focus Attack 317).
+    pub hit_main_target: bool,
+    /// Additive Skill Mastery chance factor (`skillMastery`, e.g. 330/331).
+    pub skill_mastery: f64,
+    /// Multiplicative Skill Mastery chance factor (`skillMasteryMul`, e.g. Focus Skill Mastery 334).
+    pub skill_mastery_mul: f64,
+    /// Multiplicative debuff vulnerability (`debuffVuln`, e.g. Touch of Life 341 = 0.7).
+    pub debuff_vuln_mul: f64,
+    /// Multiplicative cancel/dispel vulnerability (`cancelVuln`, e.g. Touch of Life 341 = 0.4).
+    pub cancel_vuln_mul: f64,
 }
 
 impl Default for EffectStatModifiers {
@@ -282,7 +296,14 @@ impl Default for EffectStatModifiers {
             breath_mul: 1.0,
             fall_add: 0.0,
             fall_mul: 1.0,
+            p_atk_range_add: 0.0,
             trans_dam: 0.0,
+            shield_def_angle: 0.0,
+            hit_main_target: false,
+            skill_mastery: 0.0,
+            skill_mastery_mul: 1.0,
+            debuff_vuln_mul: 1.0,
+            cancel_vuln_mul: 1.0,
         }
     }
 }
@@ -397,7 +418,18 @@ impl EffectStatModifiers {
             "breathMul" => self.breath_mul *= value,
             "fallAdd" => self.fall_add += value,
             "fallMul" => self.fall_mul *= value,
+            "pAtkRangeAdd" => self.p_atk_range_add += value,
             "transDam" => self.trans_dam += value,
+            "shieldDefAngle" => {
+                if value > self.shield_def_angle {
+                    self.shield_def_angle = value;
+                }
+            }
+            "hitMainTarget" => self.hit_main_target = value != 0.0,
+            "skillMastery" => self.skill_mastery += value,
+            "skillMasteryMul" => self.skill_mastery_mul *= value,
+            "debuffVuln" => self.debuff_vuln_mul *= value,
+            "cancelVuln" => self.cancel_vuln_mul *= value,
             _ => {}
         }
     }

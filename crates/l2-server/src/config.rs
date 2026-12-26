@@ -186,9 +186,9 @@ pub struct GeneralConfig {
     pub quest_adena_rate: Option<f64>,
     /// `[General] pkDeathDropChance`: C4 `KarmaRateDrop` roll (0..=1, default 0.7).
     pub pk_death_drop_chance: f64,
-    /// `[General] playerRateDrop`: non-karma NPC-kill item drop chance % (0..=100, default 5).
+    /// `[General] playerRateDrop`: non-karma NPC-kill item drop chance % (0..=100, default 1).
     pub player_rate_drop: f64,
-    /// `[General] playerDropLimit`: max items dropped per non-karma NPC death (default 3).
+    /// `[General] playerDropLimit`: max items dropped per non-karma NPC death (default 5).
     pub player_drop_limit: usize,
     /// `[General] newbieRewardPolicy`: `strict` (default), `grant` or `always`.
     pub newbie_reward_policy: String,
@@ -234,8 +234,8 @@ impl Default for GeneralConfig {
             quest_sp_rate: None,
             quest_adena_rate: None,
             pk_death_drop_chance: 0.7,
-            player_rate_drop: l2_c4_rules_core::NPC_DEATH_DROP_RATE_PCT as f64,
-            player_drop_limit: l2_c4_rules_core::NPC_DEATH_DROP_LIMIT,
+            player_rate_drop: l2_c4_rules_core::DEFAULT_PLAYER_RATE_DROP_PCT,
+            player_drop_limit: l2_c4_rules_core::DEFAULT_PLAYER_DROP_LIMIT,
             newbie_reward_policy: "strict".to_string(),
             show_monster_level: true,
             raid_boss_balance: false,
@@ -2155,8 +2155,8 @@ mod native_section_tests {
 
         std::fs::write(&path, "[General]\n").unwrap();
         let cfg = load_config_with_env(Some(&path), None, None, &CliOverrides::default()).unwrap();
-        assert_eq!(cfg.general.player_rate_drop, 5.0);
-        assert_eq!(cfg.general.player_drop_limit, 3);
+        assert_eq!(cfg.general.player_rate_drop, 1.0);
+        assert_eq!(cfg.general.player_drop_limit, 5);
 
         std::fs::write(&path, "[General]\nplayerRateDrop = 100\nplayerDropLimit = 5\n").unwrap();
         let cfg = load_config_with_env(Some(&path), None, None, &CliOverrides::default()).unwrap();

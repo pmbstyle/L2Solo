@@ -300,13 +300,13 @@
       "arithmetic": "boolean+integer",
       "inputs": {
         "karma": 0,
-        "pk": 5
+        "pk": 6
       },
       "expected": {
         "chaotic": false,
         "pkDropEnabled": false,
         "targetFreeToAttack": true,
-        "minimumPkRequiredToDrop": 5
+        "minimumPkRequiredToDrop": 6
       },
       "provenance": {
         "method": "reference_formula",
@@ -339,7 +339,7 @@
         "chaotic": true,
         "pkDropEnabled": false,
         "targetFreeToAttack": false,
-        "minimumPkRequiredToDrop": 5
+        "minimumPkRequiredToDrop": 6
       },
       "provenance": {
         "method": "reference_formula",
@@ -366,13 +366,13 @@
       "arithmetic": "boolean+integer",
       "inputs": {
         "karma": 240,
-        "pk": 4
+        "pk": 5
       },
       "expected": {
         "chaotic": true,
         "pkDropEnabled": false,
         "targetFreeToAttack": false,
-        "minimumPkRequiredToDrop": 5
+        "minimumPkRequiredToDrop": 6
       },
       "provenance": {
         "method": "reference_formula",
@@ -405,7 +405,7 @@
         "chaotic": true,
         "pkDropEnabled": false,
         "targetFreeToAttack": false,
-        "minimumPkRequiredToDrop": 5
+        "minimumPkRequiredToDrop": 6
       },
       "provenance": {
         "method": "reference_formula",
@@ -436,9 +436,9 @@
       },
       "expected": {
         "chaotic": true,
-        "pkDropEnabled": true,
+        "pkDropEnabled": false,
         "targetFreeToAttack": false,
-        "minimumPkRequiredToDrop": 5
+        "minimumPkRequiredToDrop": 6
       },
       "provenance": {
         "method": "reference_formula",
@@ -471,7 +471,7 @@
         "chaotic": true,
         "pkDropEnabled": true,
         "targetFreeToAttack": false,
-        "minimumPkRequiredToDrop": 5
+        "minimumPkRequiredToDrop": 6
       },
       "provenance": {
         "method": "reference_formula",
@@ -498,13 +498,13 @@
       "arithmetic": "boolean+integer",
       "inputs": {
         "karma": 10000,
-        "pk": 5
+        "pk": 6
       },
       "expected": {
         "chaotic": true,
         "pkDropEnabled": true,
         "targetFreeToAttack": false,
-        "minimumPkRequiredToDrop": 5
+        "minimumPkRequiredToDrop": 6
       },
       "provenance": {
         "method": "reference_formula",
@@ -531,13 +531,13 @@
       "arithmetic": "boolean+integer",
       "inputs": {
         "karma": 10001,
-        "pk": 5
+        "pk": 6
       },
       "expected": {
         "chaotic": true,
         "pkDropEnabled": true,
         "targetFreeToAttack": false,
-        "minimumPkRequiredToDrop": 5
+        "minimumPkRequiredToDrop": 6
       },
       "provenance": {
         "method": "reference_formula",

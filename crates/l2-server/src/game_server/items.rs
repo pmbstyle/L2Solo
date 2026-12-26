@@ -1329,7 +1329,11 @@ impl GameRuntime {
                                     &e.key,
                                     &e.category,
                                     e.id as i32,
-                                    e.level,
+                                    i32::try_from(super::effects::effect_slot_level(
+                                        &self.world_data,
+                                        e,
+                                    ))
+                                    .unwrap_or(i32::MAX),
                                     entry.category,
                                     entry.skill_id,
                                     entry.max_level,
@@ -1341,6 +1345,13 @@ impl GameRuntime {
                             }
                             !drop
                         });
+                        if removed_any {
+                            super::effects::sync_elemental_seeds_with_effects(
+                                &mut s.elemental_seeds,
+                                &s.effects,
+                                now_ms,
+                            );
+                        }
                     } else if let Some(negate_stats) = semantic.negate_stats {
                         let entries: Vec<l2_skills_core::lifecycle::CleanEffectEntry<'_>> = s
                             .effects
@@ -1350,7 +1361,7 @@ impl GameRuntime {
                                 category: e.category.as_str(),
                                 stack_family: e.stack_family.as_deref(),
                                 kind_type: "",
-                                level: i64::from(e.level),
+                                level: super::effects::effect_slot_level(&self.world_data, e),
                                 magic_level: 0,
                                 dispellable: e.dispellable,
                                 debuff: e.kind == l2_hot_combat_core::effects::EffectKind::Debuff,
@@ -1376,6 +1387,13 @@ impl GameRuntime {
                                 }
                                 !drop
                             });
+                            if removed_any {
+                                super::effects::sync_elemental_seeds_with_effects(
+                                    &mut s.elemental_seeds,
+                                    &s.effects,
+                                    now_ms,
+                                );
+                            }
                         }
                     }
                     if removed_any {
@@ -3242,6 +3260,76 @@ mod tests {
             eq_after_r3(&store.lock().unwrap()),
             vec![116, 876],
             "re-equipping r1 must alternate slots and displace r2 (875), keeping r3 (876)"
+        );
+    }
+
+    #[test]
+    fn consumable_cleanse_filters_by_abnormal_slot_level_not_raw_level() {
+        let (_dir, store, rt, mut state, char_id) = real_data_actor(
+            "bandage-slot-level",
+            Vec::new(),
+            Vec::new(),
+            500.0,
+        );
+        let bandage = store
+            .lock()
+            .unwrap()
+            .add_item(
+                char_id,
+                AddItemSpec {
+                    self_id: 1833,
+                    name: "Bandage".to_string(),
+                    amount: 1,
+                    slot: 0,
+                    enchant: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap()
+            .into_iter()
+            .find(|it| it.self_id == 1833)
+            .unwrap()
+            .id;
+        let now_ms = state.wall_clock.now_ms();
+        let mk_bleed = |id: u32, level: i32, key: &str, seq: u64| super::effects::ActiveEffect {
+            key: key.to_string(),
+            id,
+            level,
+            name: key.to_string(),
+            kind: l2_hot_combat_core::effects::EffectKind::Debuff,
+            category: "bleed".to_string(),
+            stack_family: Some(key.to_string()),
+            stack_order: 1.0,
+            dispellable: true,
+            toggle: false,
+            stats: Vec::new(),
+            conditional_stats: Vec::new(),
+            bool_stats: Vec::new(),
+            dot: None,
+            hot: None,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: 0,
+            expires_at_ms: Some(now_ms + 20_000),
+            sequence: seq,
+        };
+        {
+            let s = state.sessions.get_mut(&1).unwrap();
+            // Sting lv13 (max 49) -> abnormal slot level 3 (cured by Bandage max 3).
+            s.effects.push(mk_bleed(223, 13, "sting_13", 101));
+            // Bleed lv6 (max 6) -> abnormal slot level 6 (kept by Bandage max 3).
+            s.effects.push(mk_bleed(96, 6, "bleed_6", 102));
+            s.next_effect_expiry_ms = super::effects::next_expiry_ms(&s.effects);
+        }
+        let mut out = Vec::new();
+        rt.on_use_item(&mut state, 1, bandage as i32, &mut out);
+        assert!(
+            state.sessions[&1].effects.iter().all(|e| e.key != "sting_13"),
+            "Bandage (2044, max slot 3) must cure Sting lv13 (slot level 3)"
+        );
+        assert!(
+            state.sessions[&1].effects.iter().any(|e| e.key == "bleed_6"),
+            "Bandage (2044, max slot 3) must keep Bleed lv6 (slot level 6)"
         );
     }
 }

@@ -348,10 +348,10 @@ theorem negate_mute_both : negateMatches { key := "physical_mute", category := "
 theorem negate_skips_nondispellable : negateMatches { key := "passive", category := "BUFF", dispellable := false, magicLevel := 0 } ["BUFF"] 0 = false := by
   decide
 
-theorem negate_power_gate_pass : negateMatches { key := "patk", category := "PATK", dispellable := true, magicLevel := 60 } ["BUFF"] 6 = true := by
+theorem negate_power_gate_pass : negateMatches { key := "patk", category := "PATK", dispellable := true, level := 6, magicLevel := 90 } ["BUFF"] 6 = true := by
   decide
 
-theorem negate_power_gate_fail : negateMatches { key := "high", category := "BUFF", dispellable := true, magicLevel := 90 } ["BUFF"] 6 = false := by
+theorem negate_power_gate_fail : negateMatches { key := "high", category := "BUFF", dispellable := true, level := 7, magicLevel := 20 } ["BUFF"] 6 = false := by
   decide
 
 theorem negate_requires_dispellable (e : CleanEffect) (stats : List String) (p : Nat)

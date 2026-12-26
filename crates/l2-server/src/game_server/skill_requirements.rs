@@ -165,6 +165,17 @@ pub(super) fn active_skill_requirement_failure(
         // Toggle activation has its own (smaller) requirement set in toggle_skills.
         return None;
     }
+    if let Some(cond) = semantic.condition.as_ref() {
+        if !cond.elemental_seeds.is_empty()
+            && !l2_skills_core::lifecycle::elemental_seeds_satisfied(
+                &session.elemental_seeds,
+                state.wall_clock.now_ms(),
+                cond.elemental_seeds,
+            )
+        {
+            return Some("Not enough elemental seeds.".to_string());
+        }
+    }
     let gear = GearRequirementContext::from_actor(world_data, actor);
     let _ = level;
     requirement_failure_text(

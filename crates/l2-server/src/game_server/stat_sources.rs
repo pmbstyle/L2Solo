@@ -1073,10 +1073,12 @@ pub(super) fn has_movement_conditioned_stats(
 
 fn apply_semantic_stats(mods: &mut EffectStatModifiers, stats: &[(String, StatValue)]) {
     for (key, value) in stats {
-        if let StatValue::Num(number) = value {
-            if number.is_finite() {
-                mods.apply_stat(key, *number);
+        match value {
+            StatValue::Num(number) if number.is_finite() => mods.apply_stat(key, *number),
+            StatValue::Bool(b) if key == "hitMainTarget" => {
+                mods.apply_stat(key, if *b { 1.0 } else { 0.0 });
             }
+            _ => {}
         }
     }
 }

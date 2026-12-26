@@ -230,7 +230,7 @@ fn derive_death_context_inputs(
 /// Runs the player-facing consequences of a lethal hit on a player:
 /// 1. context derivation (`Die.js`) from live state: playable/owner-resolved
 ///    killer, active siege participant, outgoing clan war, Lucky skill;
-/// 2. PK death drop (`PkDeathDrop.drop`) when the character has karma and >= 5 PKs,
+/// 2. PK death drop (`PkDeathDrop.drop`) when the character has karma and >= 6 PKs,
 ///    skipping active siege/arena-duel deaths and C4 guards;
 /// 3. C4 death EXP penalty with `character_death_experience` persistence;
 /// 4. karma wash on the lost EXP (same 1-per-260 rule as EXP gains, suppressed in
@@ -311,7 +311,7 @@ pub(super) fn on_player_died(
         outbound,
     );
 
-    // 2b. Non-karma NPC-kill item drop (`death.npc_kill_item_drop`, default 5% / max 3 / Lv>4).
+    // 2b. Non-karma NPC-kill item drop (`death.npc_kill_item_drop`, default 1% / max 5 / Lv>4).
     if ch_before.karma <= 0
         && !derived.pk_drop_suppressed
         && attacker_id != 0
@@ -463,9 +463,9 @@ fn refresh_actor_view_with_hot_vitals(
 }
 
 /// `PkDeathDrop.drop` over the C4 `PkDropPolicy`: a chaotic character with at
-/// least 5 PKs rolls `General.pkDeathDropChance`; each eligible inventory item
+/// least 6 PKs rolls `General.pkDeathDropChance`; each eligible inventory item
 /// then drops on its own chance (bag 50%, worn weapon 10%, other worn gear 40%)
-/// until 10 items, spawning ground items at the corpse and removing the rows.
+/// until 5 items, spawning ground items at the corpse and removing the rows.
 /// `guards` carries the death-context exemptions (active siege / arena-duel from
 /// `Die.js`, plus the available C4 PvP-zone and either-direction clan-war guards).
 fn apply_pk_death_drop(
@@ -2193,7 +2193,7 @@ mod tests {
 
     #[test]
     fn siege_participant_death_is_exempt_and_skips_pk_drop() {
-        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 240, 5, false);
+        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 240, 6, false);
         let world_data = Arc::clone(&runtime.world_data);
         let store = Arc::clone(&runtime.store);
         let mut state = runtime.state.lock().unwrap();
@@ -2253,7 +2253,7 @@ mod tests {
     fn non_siege_pk_death_drop_and_penalty_still_apply() {
         use l2_cold_world_core::pk_drop::{roll_pk_drop_plan, PkDropCandidate};
         use l2_cold_world_core::rng::FnRng;
-        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 240, 5, false);
+        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 240, 6, false);
         let world_data = Arc::clone(&runtime.world_data);
         let store = Arc::clone(&runtime.store);
         let mut state = runtime.state.lock().unwrap();
@@ -2705,7 +2705,7 @@ mod tests {
 
     #[test]
     fn no_killer_death_in_active_siege_is_penalized_but_pk_drop_is_skipped() {
-        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 240, 5, false);
+        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 240, 6, false);
         let world_data = Arc::clone(&runtime.world_data);
         let store = Arc::clone(&runtime.store);
         let mut state = runtime.state.lock().unwrap();

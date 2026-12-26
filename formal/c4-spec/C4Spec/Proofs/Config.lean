@@ -23,8 +23,8 @@ theorem defaultPvpConfig_fields :
       defaultPvpConfig.xpDivider = 260 ∧ defaultPvpConfig.baseKarmaLost = 0 ∧
       defaultPvpConfig.awardPkKillPvpPoint = true ∧
       defaultPvpConfig.pvpVsNormalMs = 40000 ∧ defaultPvpConfig.pvpVsPvpMs = 20000 ∧
-      defaultPvpConfig.minPkRequiredToDrop = 5 ∧
-      defaultPvpConfig.karmaDropLimit = 10 ∧ defaultPvpConfig.karmaRateDrop = 70 ∧
+      defaultPvpConfig.minPkRequiredToDrop = 6 ∧
+      defaultPvpConfig.karmaDropLimit = 5 ∧ defaultPvpConfig.karmaRateDrop = 70 ∧
       defaultPvpConfig.karmaRateDropItem = 50 ∧
       defaultPvpConfig.karmaRateDropEquip = 40 ∧
       defaultPvpConfig.karmaRateDropEquipWeapon = 10 ∧

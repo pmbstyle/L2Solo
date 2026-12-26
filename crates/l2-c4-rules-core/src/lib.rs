@@ -745,16 +745,12 @@ pub fn evaluate_kill_reward_eligibility(
     (true, true, idxs, Some(reward_level))
 }
 
-/// Default non-karma NPC-killer death drop rate percent (`death.npc_kill_item_drop`).
-pub const NPC_DEATH_DROP_RATE_PCT: i64 = 5;
 /// Default unequipped item drop chance percent when an NPC-kill drop triggers.
 pub const NPC_DEATH_DROP_ITEM_PCT: i64 = 70;
 /// Default equipped non-weapon drop chance percent when an NPC-kill drop triggers.
 pub const NPC_DEATH_DROP_EQUIP_PCT: i64 = 25;
 /// Default equipped weapon drop chance percent when an NPC-kill drop triggers.
 pub const NPC_DEATH_DROP_EQUIP_WEAPON_PCT: i64 = 5;
-/// Default maximum items dropped per non-karma NPC-kill death.
-pub const NPC_DEATH_DROP_LIMIT: usize = 3;
 /// Maximum protected player level (`level <= 4` is exempt from non-karma NPC-kill drop).
 pub const NPC_DEATH_DROP_MIN_LEVEL_EXCLUSIVE: i64 = 4;
 
@@ -793,9 +789,15 @@ pub struct NpcDeathDropOutcome {
     pub player_drop_limit: usize,
 }
 
+/// Canonical C4 default chance (%) for non-karma NPC-killer item drops (`PlayerRateDrop`).
+pub const DEFAULT_PLAYER_RATE_DROP_PCT: f64 = 1.0;
+
+/// Canonical C4 default max items dropped on a non-karma NPC death (`PlayerDropLimit`).
+pub const DEFAULT_PLAYER_DROP_LIMIT: usize = 5;
+
 /// Pure planner for non-karma NPC-killer death drops (`death.npc_kill_item_drop`).
-/// Defaults: 5% overall drop chance, 70% unequipped, 25% equipped armor, 5% equipped weapon,
-/// max 3 items, level `<= 4` exempt.
+/// Defaults: 1% overall drop chance, 70% unequipped, 25% equipped armor, 5% equipped weapon,
+/// max 5 items, level `<= 4` exempt.
 pub fn plan_npc_death_drop(input: &NpcDeathDropInput<'_>) -> NpcDeathDropOutcome {
     let base = NpcDeathDropOutcome {
         branch: "none",

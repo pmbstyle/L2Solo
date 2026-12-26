@@ -1917,15 +1917,16 @@ fn death_npc_kill_item_drop(vector: &Value) -> Outcome {
     let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
     if vid == "lisvus-config-defaults" {
         use l2_c4_rules_core::{
-            NPC_DEATH_DROP_EQUIP_PCT, NPC_DEATH_DROP_EQUIP_WEAPON_PCT, NPC_DEATH_DROP_ITEM_PCT,
-            NPC_DEATH_DROP_LIMIT, NPC_DEATH_DROP_MIN_LEVEL_EXCLUSIVE, NPC_DEATH_DROP_RATE_PCT,
+            DEFAULT_PLAYER_DROP_LIMIT, DEFAULT_PLAYER_RATE_DROP_PCT, NPC_DEATH_DROP_EQUIP_PCT,
+            NPC_DEATH_DROP_EQUIP_WEAPON_PCT, NPC_DEATH_DROP_ITEM_PCT,
+            NPC_DEATH_DROP_MIN_LEVEL_EXCLUSIVE,
         };
         let actual = json!({
-            "playerRateDropPct": NPC_DEATH_DROP_RATE_PCT,
+            "playerRateDropPct": DEFAULT_PLAYER_RATE_DROP_PCT as i64,
             "playerRateDropItemPct": NPC_DEATH_DROP_ITEM_PCT,
             "playerRateDropEquipPct": NPC_DEATH_DROP_EQUIP_PCT,
             "playerRateDropEquipWeaponPct": NPC_DEATH_DROP_EQUIP_WEAPON_PCT,
-            "playerDropLimit": NPC_DEATH_DROP_LIMIT,
+            "playerDropLimit": DEFAULT_PLAYER_DROP_LIMIT,
             "minLevelExclusive": NPC_DEATH_DROP_MIN_LEVEL_EXCLUSIVE,
         });
         let mut diffs = Vec::new();
@@ -1955,14 +1956,14 @@ fn death_npc_kill_item_drop(vector: &Value) -> Outcome {
         return Outcome::Unsupported("death.npc_kill_item_drop: invalid bool flag".into());
     };
     let rate_pct = match inputs.get("playerRateDrop") {
-        None => 5.0,
+        None => l2_c4_rules_core::DEFAULT_PLAYER_RATE_DROP_PCT,
         Some(v) => match as_f64(v) {
             Some(n) if n.is_finite() => n,
             _ => return Outcome::Unsupported("death.npc_kill_item_drop: invalid playerRateDrop".into()),
         },
     };
     let limit = match inputs.get("playerDropLimit") {
-        None => 3usize,
+        None => l2_c4_rules_core::DEFAULT_PLAYER_DROP_LIMIT,
         Some(v) => match as_i64(v).and_then(|n| usize::try_from(n).ok()) {
             Some(n) => n,
             None => return Outcome::Unsupported("death.npc_kill_item_drop: invalid playerDropLimit".into()),

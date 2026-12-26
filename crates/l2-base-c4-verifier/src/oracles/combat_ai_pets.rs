@@ -1333,8 +1333,15 @@ fn audit_npc_death_drop_vectors(vectors_dir: &Path) -> Result<usize, String> {
             pvp_zone_playable_killer: inp.get("pvpZonePlayableKiller").and_then(Value::as_bool).unwrap_or(false),
             festival: inp.get("festival").and_then(Value::as_bool).unwrap_or(false),
             lucky_vs_raid: inp.get("luckyVsRaid").and_then(Value::as_bool).unwrap_or(false),
-            player_rate_drop_pct: inp.get("playerRateDrop").and_then(Value::as_f64).unwrap_or(5.0),
-            player_drop_limit: usize::try_from(inp.get("playerDropLimit").and_then(Value::as_i64).unwrap_or(3))
+            player_rate_drop_pct: inp
+                .get("playerRateDrop")
+                .and_then(Value::as_f64)
+                .unwrap_or(l2_c4_rules_core::DEFAULT_PLAYER_RATE_DROP_PCT),
+            player_drop_limit: usize::try_from(
+                inp.get("playerDropLimit")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(l2_c4_rules_core::DEFAULT_PLAYER_DROP_LIMIT as i64),
+            )
                 .map_err(|_| format!("{id}: invalid playerDropLimit"))?,
             candidates: &cands,
             rolls: &rolls,

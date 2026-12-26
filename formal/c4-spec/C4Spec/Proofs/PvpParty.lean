@@ -208,9 +208,9 @@ theorem chaotic_iff (karma : Nat) : chaotic karma = true ↔ 0 < karma := by
   simp
 
 theorem pkDropEligible_boundaries :
-    pkDropEligible 0 5 = false ∧ pkDropEligible 1 4 = false ∧
-      pkDropEligible 1 5 = true ∧ pkDropEligible 1 6 = true ∧
-      pkDropEligible 240 5 = true := by decide
+    pkDropEligible 0 6 = false ∧ pkDropEligible 1 5 = false ∧
+      pkDropEligible 1 6 = true ∧ pkDropEligible 1 7 = true ∧
+      pkDropEligible 240 6 = true := by decide
 
 theorem karmaAfterAward_total_can_exceed_max :
     karmaAfterAward 10000 10000 = 20000 := by decide
@@ -630,7 +630,7 @@ theorem zoneSuppression_deathPenalty_nonsiege_iff (a v kp vk bc w vp ksn gm gcd 
   simp [Bool.and_eq_true]
 
 theorem pkDropEligible_iff (karma pk : Nat) :
-    pkDropEligible karma pk = true ↔ 0 < karma ∧ 5 ≤ pk := by
+    pkDropEligible karma pk = true ↔ 0 < karma ∧ 6 ≤ pk := by
   unfold pkDropEligible chaotic
   simp
 

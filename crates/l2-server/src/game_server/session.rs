@@ -117,6 +117,7 @@ pub(super) fn despawn_session_actor(
         session.pending_death_effect_recompute = false;
         session.charges = 0;
         session.charges_expire_at_ms = 0;
+        session.elemental_seeds.clear();
         session.toggle_states.clear();
         session.cubics.clear();
         session.pending_resurrect = None;
@@ -164,6 +165,7 @@ pub(super) fn despawn_session_actor(
     session.pending_death_effect_recompute = false;
     session.charges = 0;
     session.charges_expire_at_ms = 0;
+    session.elemental_seeds.clear();
     session.toggle_states.clear();
     session.pending_resurrect = None;
     session.henna_symbols.clear();

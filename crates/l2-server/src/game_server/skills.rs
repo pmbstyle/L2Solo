@@ -27,7 +27,7 @@ use l2_siege_core::catalog_data::{CASTLE_DEFS, GLUDIO_DEF};
 use l2_skills_core::lifecycle::{
     aggro_hate_for_skill, aggro_reduce_amount, apply_give_sp, c4_dispel_effect_chance,
     calc_heal_clamped, calc_heal_percent, calc_heal_with_gain_mul, is_cleanse_skill_type,
-    select_bane_effects, select_cancel_effects_with_prob, select_negate_effects,
+    select_bane_effects, select_cancel_effects_with_vuln, select_negate_effects,
     select_skill_targets, CleanEffectEntry, TargetCandidate,
 };
 use l2_skills_core::skill_rules::{resolve_rule, shot_boosts_heal, SkillSemantic};
@@ -202,6 +202,9 @@ pub(super) struct PlayerActiveCast {
     pub is_create_item_skill: bool,
     pub landing_kind: CastLandingKind,
     pub area_radius: f64,
+    pub is_aura: bool,
+    /// Explicit Ctrl/force modifier captured at cast start.
+    pub force: bool,
     pub target_is_party: bool,
     pub target_is_ally: bool,
     pub cp_damage_percent: f64,
@@ -209,6 +212,12 @@ pub(super) struct PlayerActiveCast {
     pub recall_where: RecallWhere,
     /// `semantic.over_hit`: this skill is eligible for the C4 overhit EXP bonus.
     pub over_hit: bool,
+    /// `semantic.turn_back`: flips target heading by 180 degrees (e.g. Bluff 358).
+    pub turn_back: bool,
+    /// `semantic.remove_target`: clears target lock on affected enemies (347/353/358).
+    pub remove_target: bool,
+    /// `semantic.skill_type == "seed"`: instills an elemental seed (1285-1287).
+    pub is_seed_skill: bool,
     /// `semantic.skill_type == "resurrect"`: revives a dead `corpse_player` target.
     pub is_resurrect_skill: bool,
     /// Resurrection restore percentage (`skill.power`, e.g. 20/30/.../70).
@@ -396,7 +405,7 @@ fn target_is_valid(
         return Err(None);
     }
     if target_id == player_id {
-        if (semantic.target == "enemy" && semantic.source_target.as_deref() != Some("aura"))
+        if (semantic.target == "enemy" && semantic.source_target.as_deref() != Some("aura") && semantic.skill_type != "seed")
             || (is_corpse_target_kind(&semantic.target) && semantic.target != "corpse_ally")
         {
             return Err(Some(CONSOLE_INCORRECT_TARGET));
@@ -520,6 +529,22 @@ fn target_is_valid(
         // bots and player corpses are not valid targets in C4.
         if matches!(semantic.target.as_str(), "corpse_mob" | "corpse_pet") {
             return Err(Some(CONSOLE_INCORRECT_TARGET));
+        }
+        if semantic.skill_type == "seed" {
+            let Some(tsnap) = state.hot_world.get_entity(target_id) else {
+                return Err(None);
+            };
+            if (tsnap.flags & FLAG_ALIVE) == 0 {
+                return Err(None);
+            }
+            let radius = state
+                .char_to_conn
+                .get(&target_i64)
+                .and_then(|tc| state.sessions.get(tc))
+                .and_then(|s| s.actor.as_ref())
+                .map(|a| a.radius)
+                .unwrap_or(0.0);
+            return Ok((f64::from(tsnap.x), f64::from(tsnap.y), f64::from(tsnap.z), radius));
         }
         if semantic.target == "enemy" {
             if target_id == player_id {
@@ -737,6 +762,7 @@ fn begin_skill_cast(
     skill_id: u32,
     skill_level: i32,
     target_id: u32,
+    ctrl: bool,
     def: &crate::data_loader::SkillDef,
     level_def: &crate::data_loader::SkillLevelDef,
     semantic: &SkillSemantic,
@@ -863,6 +889,30 @@ fn begin_skill_cast(
         (0, 0, 0)
     };
 
+    // Re-check elemental seeds at cast start (using `now_ms`) so seeds that
+    // expired while approaching an out-of-range target cannot fire 1288/1289.
+    if let Some(cond) = semantic.condition.as_ref()
+        && !cond.elemental_seeds.is_empty()
+        && state.sessions.get(&conn_id).is_some_and(|s| {
+            !l2_skills_core::lifecycle::elemental_seeds_satisfied(
+                &s.elemental_seeds,
+                now_ms,
+                cond.elemental_seeds,
+            )
+        })
+    {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        let speak = l2_c4_protocol::game_responses::encode_speak(
+            player_id as i32,
+            0,
+            &actor_name,
+            "Not enough elemental seeds.",
+        );
+        queue_send(&mut state.sessions, conn_id, &speak, outbound);
+        return;
+    }
+
     if target_id != player_id
         && semantic.effect_type.as_deref() != Some("buff")
         && matches!(semantic.target.as_str(), "enemy" | "area" | "enemy_only")
@@ -919,7 +969,35 @@ fn begin_skill_cast(
     } else {
         (mods.p_reuse_mul, mods.p_reuse_div)
     };
-    let reuse_ms = calc_skill_reuse_ms(base_reuse, speed, semantic.static_reuse, reuse_mul, reuse_div);
+    let mut reuse_ms = calc_skill_reuse_ms(base_reuse, speed, semantic.static_reuse, reuse_mul, reuse_div);
+    let (mastery_base, mastery_mul, actor_str, actor_class_id) = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.actor.as_ref())
+        .map(|a| (a.combat.skill_mastery, a.combat.skill_mastery_mul, a.combat.str, a.class_id))
+        .unwrap_or((0.0, 1.0, 20, 0));
+    let mastery_factor = mastery_base * mastery_mul;
+    if !semantic.static_reuse && reuse_ms > 0 && mastery_factor > 0.0 {
+        let stat_factor = if magic_skill {
+            let base_int = world_data
+                .static_world
+                .get_class_template(actor_class_id as u32)
+                .map(|t| t.base_int as i32)
+                .unwrap_or(20);
+            let eff_int = l2_hot_combat_core::effects::apply_base_stat_mod(
+                base_int,
+                mods.int_add,
+                mods.int_mul,
+            );
+            l2_c4_rules_core::base_stat_mod(l2_c4_rules_core::STAT_INT, eff_int.clamp(1, 99))
+        } else {
+            l2_c4_rules_core::base_stat_mod(l2_c4_rules_core::STAT_STR, actor_str.clamp(1, 99))
+        };
+        let chance_pct = (stat_factor * mastery_factor).clamp(0.0, 100.0);
+        if state.npc_world.rng.next_f64() * 100.0 < chance_pct {
+            reuse_ms = 0;
+        }
+    }
     let reuse_wire = reuse_ms.min(i64::from(i32::MAX) as u64) as i32;
 
     if let Some(session) = state.sessions.get_mut(&conn_id) {
@@ -986,6 +1064,37 @@ fn begin_skill_cast(
     );
     queue_send(&mut state.sessions, conn_id, &used_msg, outbound);
 
+    // Consume required elemental seeds on cast start (0x48) so combo spells with
+    // hitTime > seed_duration_ms (e.g. 1288/1289 hitTime=7s vs 5s seeds) consume
+    // them immediately instead of letting them expire mid-cast.
+    if let Some(cond) = semantic.condition.as_ref() {
+        if !cond.elemental_seeds.is_empty() {
+            let removed_visual = if let Some(s) = state.sessions.get_mut(&conn_id) {
+                l2_skills_core::lifecycle::consume_elemental_seeds(
+                    &mut s.elemental_seeds,
+                    now_ms,
+                    cond.elemental_seeds,
+                );
+                let changed = super::effects::remove_consumed_seed_effects(
+                    &mut s.effects,
+                    &s.elemental_seeds,
+                    now_ms,
+                );
+                if changed {
+                    s.next_effect_expiry_ms = super::effects::next_expiry_ms(&s.effects);
+                }
+                changed
+            } else {
+                false
+            };
+            if removed_visual {
+                super::effects::refresh_player_after_effect_change(
+                    world_data, store, state, conn_id, now_ms, false, outbound,
+                );
+            }
+        }
+    }
+
     let launch_at_ms = if magic_skill && hit_time_ms > MAGIC_LAUNCH_LEAD_THRESHOLD_MS {
         Some(now_ms.saturating_add(hit_time_ms - MAGIC_LAUNCH_LEAD_MS))
     } else {
@@ -1035,7 +1144,11 @@ fn begin_skill_cast(
     let is_damage_skill = is_damage_skill_type(&semantic.skill_type);
     let is_drain_skill = is_drain_skill_type(&semantic.skill_type);
     let is_drain_with_effect = is_drain_skill && semantic.effect.is_some();
-    let is_effect_skill = is_effect_skill_type(&semantic.skill_type) || is_drain_with_effect;
+    let is_effect_skill = is_effect_skill_type(&semantic.skill_type)
+        || is_drain_with_effect
+        || ((landing_kind == CastLandingKind::HealPercent
+            || semantic.skill_type == "aggroReduceChar")
+            && semantic.effect.is_some());
     let is_cleanse_skill = is_cleanse_skill_type(&semantic.skill_type);
     let is_spoil = semantic.skill_type == "spoil";
     let is_sweep = semantic.skill_type == "sweep";
@@ -1117,12 +1230,17 @@ fn begin_skill_cast(
             is_create_item_skill,
             landing_kind,
             area_radius,
+            is_aura: semantic.source_target.as_deref() == Some("aura"),
+            force: ctrl,
             target_is_party,
             target_is_ally,
             cp_damage_percent,
             mana_heal_percent,
             recall_where,
             over_hit: semantic.over_hit,
+            turn_back: semantic.turn_back,
+            remove_target: semantic.remove_target,
+            is_seed_skill: semantic.skill_type == "seed",
             is_resurrect_skill,
             resurrect_percent,
             effect_range: if is_resurrect_skill {
@@ -1254,6 +1372,7 @@ pub(super) fn start_recall_cast(
         skill_id,
         level_def.level,
         player_id,
+        false,
         def,
         level_def,
         &semantic,
@@ -1666,7 +1785,28 @@ pub(super) fn handle_skill_use_request(
             .get(&conn_id)
             .is_some_and(|s| s.known_bots.contains(&i64::from(target_u32)))
         && super::bots::is_bot_id(state, target_u32);
-    if (target_is_bot || target_player_conn.is_some()) && semantic.target == "enemy" {
+    if semantic.target == "enemy" && semantic.skill_type != "seed" && target_u32 != player_id {
+        if let Some(owner_char_id) = state
+            .npc_world
+            .summons
+            .get(&target_u32)
+            .map(|sm| sm.owner_char_id)
+        {
+            if super::pvp::refuse_same_cc_attack(
+                state,
+                conn_id,
+                i64::from(player_id),
+                owner_char_id,
+                outbound,
+            ) {
+                return;
+            }
+        }
+    }
+    if (target_is_bot || target_player_conn.is_some())
+        && semantic.target == "enemy"
+        && semantic.skill_type != "seed"
+    {
         if super::pvp::refuse_same_cc_attack(
             state,
             conn_id,
@@ -1804,6 +1944,7 @@ pub(super) fn handle_skill_use_request(
         skill_u32,
         skill_level,
         target_u32,
+        ctrl,
         def,
         level_def,
         &semantic,
@@ -1993,6 +2134,7 @@ pub(super) fn handle_resurrection_item_use(
         skill_id,
         level_def.level,
         target_u32,
+        false,
         def,
         level_def,
         semantic,
@@ -2122,6 +2264,7 @@ pub(super) fn handle_harvester_item_use(
         skill_id,
         level_def.level,
         target_u32,
+        false,
         def,
         level_def,
         semantic,
@@ -2197,7 +2340,35 @@ pub(super) fn tick_player_skill_approach(
             s.skill_approach = None;
         }
         let _ = state.hot_world.stop_movement(player_id);
-        if semantic.target == "enemy" && approach.target_id != player_id {
+        if super::skill_requirements::reject_if_unmet(
+            world_data,
+            store,
+            state,
+            conn_id,
+            approach.skill_id,
+            outbound,
+        ) {
+            return;
+        }
+        if semantic.target == "enemy"
+            && semantic.skill_type != "seed"
+            && approach.target_id != player_id
+        {
+            let cc_target_id = state
+                .npc_world
+                .summons
+                .get(&approach.target_id)
+                .map(|sm| sm.owner_char_id)
+                .unwrap_or_else(|| i64::from(approach.target_id));
+            if super::pvp::refuse_same_cc_attack(
+                state,
+                conn_id,
+                i64::from(player_id),
+                cc_target_id,
+                outbound,
+            ) {
+                return;
+            }
             let target_karma_opt = state
                 .char_to_conn
                 .get(&i64::from(approach.target_id))
@@ -2255,6 +2426,7 @@ pub(super) fn tick_player_skill_approach(
             approach.skill_id as u32,
             skill_level,
             approach.target_id,
+            approach.ctrl,
             def,
             level_def,
             &semantic,
@@ -2619,14 +2791,20 @@ pub(super) fn tick_player_skill_cast(
 
             // C4 flags the attacker at an offensive skill's landing, resisted or
             // not (`Attack.applyRemoteCastEffect` -> `PvpFlag.attack`).
-            if cast.is_enemy_target {
+            if cast.is_enemy_target && !cast.is_seed_skill {
+                let playable_tid = state
+                    .npc_world
+                    .summons
+                    .get(&cast.target_id)
+                    .and_then(|s| u32::try_from(s.owner_char_id).ok())
+                    .unwrap_or(cast.target_id);
                 super::pvp::mark_attack_on_playable(
                     world_data,
                     store,
                     state,
                     conn_id,
                     player_id,
-                    cast.target_id,
+                    playable_tid,
                     now_ms,
                     outbound,
                 );
@@ -2634,6 +2812,7 @@ pub(super) fn tick_player_skill_cast(
 
             let mut landing_rejected = false;
             let mut reflected_to_caster = false;
+            let mut effect_landed = true;
             if cast.is_summon_skill {
                 if let Some((def, level_def)) = world_data
                     .skill_def(cast.skill_id)
@@ -2776,9 +2955,17 @@ pub(super) fn tick_player_skill_cast(
                     | CastLandingKind::AggroReduce
                     | CastLandingKind::AggroReduceChar
                     | CastLandingKind::AggroRemove => {
-                        apply_skill_aggro(
+                        let (aggro_landed, aggro_reflected) = apply_skill_aggro(
                             world_data, store, state, player_id, &cast, now_ms, outbound,
                         );
+                        if cast.landing_kind == CastLandingKind::AggroReduceChar {
+                            effect_landed = aggro_landed;
+                        } else if aggro_landed {
+                            effect_landed = true;
+                        }
+                        if aggro_reflected {
+                            reflected_to_caster = true;
+                        }
                     }
                     CastLandingKind::None if cast.is_cleanse_skill => {
                         apply_skill_cleanse(world_data, store, state, &cast, now_ms, outbound);
@@ -2786,57 +2973,155 @@ pub(super) fn tick_player_skill_cast(
                     CastLandingKind::None => {}
                 }
             }
-            if cast.is_effect_skill && !landing_rejected {
+            if cast.is_effect_skill
+                && !landing_rejected
+                && cast.landing_kind != CastLandingKind::AggroReduceChar
+            {
                 // `C4SkillEffects` DAMAGE_EFFECT: the damage branch calls
                 // `prepareSkillDamage`, which clears the loaded shot before
                 // `resistEffect`; pure EFFECT and DRAIN branches roll first.
                 if cast.is_damage_skill {
                     super::shots::clear_loaded_shot_for_cast(state, conn_id, cast.magic_skill);
                 }
-                if !reflected_to_caster && cast.is_enemy_target && cast.target_id != player_id {
-                    let is_offensive_debuff = world_data
-                        .skill_def(cast.skill_id)
-                        .and_then(|d| {
-                            let lv = d.resolve_level_def(cast.skill_level)?;
-                            let sem = resolve_rule(
-                                cast.skill_id as i32,
-                                lv.level,
-                                &d.name,
-                                lv.power,
-                                f64::from(d.buff),
-                                d.spell,
-                                f64::from(d.distance),
+                let is_offensive_debuff = world_data
+                    .skill_def(cast.skill_id)
+                    .and_then(|d| {
+                        let lv = d.resolve_level_def(cast.skill_level)?;
+                        let sem = resolve_rule(
+                            cast.skill_id as i32,
+                            lv.level,
+                            &d.name,
+                            lv.power,
+                            f64::from(d.buff),
+                            d.spell,
+                            f64::from(d.distance),
+                        );
+                        Some(sem.effect_type.as_deref() == Some("debuff"))
+                    })
+                    .unwrap_or(false);
+                let is_hostile_aoe = (cast.area_radius > 0.0
+                    || (cast.is_aura && cast.is_enemy_target))
+                    && !cast.target_is_party
+                    && !cast.target_is_ally;
+                if is_hostile_aoe {
+                    effect_landed = false;
+                    let radius = if cast.area_radius > 0.0 {
+                        cast.area_radius
+                    } else {
+                        300.0
+                    };
+                    let origin_id = if cast.is_aura {
+                        player_id
+                    } else {
+                        cast.target_id
+                    };
+                    let primary_target = (cast.target_id != player_id).then_some(cast.target_id);
+                    let targets = collect_hostile_aoe_targets(
+                        world_data,
+                        state,
+                        player_id,
+                        origin_id,
+                        radius,
+                        cast.force,
+                        primary_target,
+                        now_ms,
+                    );
+                    for tid in targets {
+                        let mut target_reflected = false;
+                        if cast.is_enemy_target && tid != player_id && is_offensive_debuff {
+                            let refl_m = target_reflect_skill_chance(state, tid, true, now_ms);
+                            let refl_p = target_reflect_skill_chance(state, tid, false, now_ms);
+                            if refl_m > 0.0 || refl_p > 0.0 {
+                                let roll = state.npc_world.rng.next_f64() * 100.0;
+                                if c4_skill_reflect_applies(
+                                    true,
+                                    cast.magic_skill,
+                                    refl_m,
+                                    refl_p,
+                                    roll,
+                                ) {
+                                    target_reflected = true;
+                                }
+                            }
+                        }
+                        if cast.is_enemy_target
+                            && !cast.is_seed_skill
+                            && !target_reflected
+                            && !cast.is_damage_skill
+                        {
+                            let playable_tid = state
+                                .npc_world
+                                .summons
+                                .get(&tid)
+                                .and_then(|s| u32::try_from(s.owner_char_id).ok())
+                                .unwrap_or(tid);
+                            super::pvp::mark_attack_on_playable(
+                                world_data,
+                                store,
+                                state,
+                                conn_id,
+                                player_id,
+                                playable_tid,
+                                now_ms,
+                                outbound,
                             );
-                            Some(sem.effect_type.as_deref() == Some("debuff"))
-                        })
-                        .unwrap_or(false);
-                    if is_offensive_debuff {
-                        let refl_m = target_reflect_skill_chance(state, cast.target_id, true, now_ms);
-                        let refl_p = target_reflect_skill_chance(state, cast.target_id, false, now_ms);
+                        }
+                        let landed = super::effects::apply_skill_effect_to_target(
+                            world_data,
+                            store,
+                            state,
+                            player_id,
+                            if target_reflected { player_id } else { tid },
+                            cast.skill_id,
+                            cast.skill_level,
+                            now_ms,
+                            state.npc_world.show_monster_level,
+                            outbound,
+                        );
+                        if landed {
+                            effect_landed = true;
+                        }
+                    }
+                } else {
+                    if !reflected_to_caster
+                        && cast.is_enemy_target
+                        && cast.target_id != player_id
+                        && is_offensive_debuff
+                    {
+                        let refl_m =
+                            target_reflect_skill_chance(state, cast.target_id, true, now_ms);
+                        let refl_p =
+                            target_reflect_skill_chance(state, cast.target_id, false, now_ms);
                         if refl_m > 0.0 || refl_p > 0.0 {
                             let roll = state.npc_world.rng.next_f64() * 100.0;
-                            if c4_skill_reflect_applies(true, cast.magic_skill, refl_m, refl_p, roll) {
+                            if c4_skill_reflect_applies(
+                                true,
+                                cast.magic_skill,
+                                refl_m,
+                                refl_p,
+                                roll,
+                            ) {
                                 reflected_to_caster = true;
                             }
                         }
                     }
+                    effect_landed = super::effects::apply_skill_effect_to_target(
+                        world_data,
+                        store,
+                        state,
+                        player_id,
+                        if reflected_to_caster {
+                            player_id
+                        } else {
+                            cast.target_id
+                        },
+                        cast.skill_id,
+                        cast.skill_level,
+                        now_ms,
+                        state.npc_world.show_monster_level,
+                        outbound,
+                    );
                 }
-                super::effects::apply_skill_effect_to_target(
-                    world_data,
-                    store,
-                    state,
-                    player_id,
-                    if reflected_to_caster {
-                        player_id
-                    } else {
-                        cast.target_id
-                    },
-                    cast.skill_id,
-                    cast.skill_level,
-                    now_ms,
-                    state.npc_world.show_monster_level,
-                    outbound,
-                );
             }
 
             // A charge-spender landing rejected for missing charges ends here:
@@ -2847,6 +3132,60 @@ pub(super) fn tick_player_skill_cast(
                     s.combat.active_cast = None;
                 }
                 return;
+            }
+
+            // Elemental seed skills (1285-1287) instill a 5s seed on self/friendly target
+            // (or on caster when aimed at an enemy); combo skills (1288/1289) consume seeds at cast start.
+            if cast.is_seed_skill {
+                apply_elemental_seed(world_data, store, state, player_id, cast.target_id, cast.skill_id, cast.skill_level, now_ms, outbound);
+            }
+            if !landing_rejected && (cast.is_damage_skill || effect_landed) && (cast.remove_target || cast.turn_back) {
+                let is_hostile_aoe = cast.area_radius > 0.0 && !cast.target_is_party && !cast.target_is_ally;
+                let effective_target = if reflected_to_caster { player_id } else { cast.target_id };
+                let allow_self = reflected_to_caster && !is_hostile_aoe;
+                let primary_target =
+                    (!reflected_to_caster && cast.target_id != player_id).then_some(cast.target_id);
+                let targets: Vec<u32> = if is_hostile_aoe {
+                    let origin_id = if cast.is_aura { player_id } else { effective_target };
+                    collect_hostile_aoe_targets(
+                        world_data,
+                        state,
+                        player_id,
+                        origin_id,
+                        cast.area_radius,
+                        cast.force,
+                        primary_target,
+                        now_ms,
+                    )
+                } else {
+                    vec![effective_target]
+                };
+                for tid in targets {
+                    if is_hostile_aoe
+                        && cast.is_enemy_target
+                        && !cast.is_seed_skill
+                        && !reflected_to_caster
+                        && (tid != cast.target_id || cast.target_id == player_id)
+                    {
+                        let playable_tid = state
+                            .npc_world
+                            .summons
+                            .get(&tid)
+                            .and_then(|s| u32::try_from(s.owner_char_id).ok())
+                            .unwrap_or(tid);
+                        super::pvp::mark_attack_on_playable(
+                            world_data,
+                            store,
+                            state,
+                            conn_id,
+                            player_id,
+                            playable_tid,
+                            now_ms,
+                            outbound,
+                        );
+                    }
+                    apply_target_disruptions(state, player_id, tid, cast.remove_target, cast.turn_back, allow_self, now_ms, outbound);
+                }
             }
 
             // `C4SkillEffects.clearLoadedShot` / `Attack.finishRemoteCast`: magic
@@ -3142,109 +3481,161 @@ fn apply_skill_damage(
     else {
         return true;
     };
-    let Some((target_level, target_m_def, target_p_def, npc_attackable)) =
-        skill_target_defense(state, cast.target_id)
-    else {
-        return true;
+    let is_hostile_aoe = cast.area_radius > 0.0 && !cast.target_is_party && !cast.target_is_ally;
+    let primary_target = (cast.target_id != player_id).then_some(cast.target_id);
+    let targets: Vec<u32> = if is_hostile_aoe {
+        let origin_id = if cast.is_aura { player_id } else { cast.target_id };
+        collect_hostile_aoe_targets(
+            world_data,
+            state,
+            player_id,
+            origin_id,
+            cast.area_radius,
+            cast.force,
+            primary_target,
+            now_ms,
+        )
+    } else {
+        vec![cast.target_id]
     };
-    let Some(target_terms) = super::damage_modifiers::target_hit_terms(state, cast.target_id, now_ms)
-    else {
-        return true;
-    };
-    let modifier = super::damage_modifiers::skill_cast_modifier(
-        cast.magic_skill,
-        cast.trait_kind,
-        combat_stats.weapon_kind,
-        &combat_stats.damage_modifiers,
-        &target_terms,
-    );
-    let (damage, is_crit) = compute_skill_damage(
-        attacker_level,
-        combat_stats,
-        target_level,
-        target_m_def,
-        target_p_def,
-        cast,
-        super::shots::loaded_shots(state, conn_id),
-        modifier,
-        &mut state.npc_world.rng,
-    );
+    let shots = super::shots::loaded_shots(state, conn_id);
+    for tid in targets {
+        if is_hostile_aoe
+            && cast.is_enemy_target
+            && !cast.is_seed_skill
+            && (tid != cast.target_id
+                || cast.target_id == player_id
+                || state.npc_world.summons.contains_key(&tid))
+        {
+            let playable_tid = state
+                .npc_world
+                .summons
+                .get(&tid)
+                .and_then(|s| u32::try_from(s.owner_char_id).ok())
+                .unwrap_or(tid);
+            super::pvp::mark_attack_on_playable(
+                world_data,
+                store,
+                state,
+                conn_id,
+                player_id,
+                playable_tid,
+                now_ms,
+                outbound,
+            );
+        }
+        let Some((target_level, target_m_def, target_p_def, npc_attackable)) =
+            skill_target_defense(state, tid)
+        else {
+            continue;
+        };
+        let Some(target_terms) = super::damage_modifiers::target_hit_terms(state, tid, now_ms)
+        else {
+            continue;
+        };
+        let modifier = super::damage_modifiers::skill_cast_modifier(
+            cast.magic_skill,
+            cast.trait_kind,
+            combat_stats.weapon_kind,
+            &combat_stats.damage_modifiers,
+            &target_terms,
+        );
+        let (damage, is_crit) = compute_skill_damage(
+            attacker_level,
+            combat_stats,
+            target_level,
+            target_m_def,
+            target_p_def,
+            cast,
+            shots,
+            modifier,
+            &mut state.npc_world.rng,
+        );
 
-    if damage > 0 {
-        let reflected = if cast.is_enemy_target && cast.target_id != player_id {
-            let refl_m = target_reflect_skill_chance(state, cast.target_id, true, now_ms);
-            let refl_p = target_reflect_skill_chance(state, cast.target_id, false, now_ms);
-            if refl_m > 0.0 || refl_p > 0.0 {
-                let roll = state.npc_world.rng.next_f64() * 100.0;
-                c4_skill_reflect_applies(true, cast.magic_skill, refl_m, refl_p, roll)
+        if damage > 0 {
+            let reflected = if cast.is_enemy_target && tid != player_id {
+                let refl_m = target_reflect_skill_chance(state, tid, true, now_ms);
+                let refl_p = target_reflect_skill_chance(state, tid, false, now_ms);
+                if refl_m > 0.0 || refl_p > 0.0 {
+                    let roll = state.npc_world.rng.next_f64() * 100.0;
+                    c4_skill_reflect_applies(true, cast.magic_skill, refl_m, refl_p, roll)
+                } else {
+                    false
+                }
             } else {
                 false
+            };
+            if reflected {
+                if !is_hostile_aoe {
+                    *reflected_to_caster = true;
+                }
+                super::combat::apply_damage_with_stats_overhit_flags(
+                    world_data,
+                    store,
+                    state,
+                    tid,
+                    player_id,
+                    damage,
+                    now_ms,
+                    false,
+                    is_crit,
+                    cast.magic_skill,
+                    outbound,
+                );
+                continue;
             }
-        } else {
-            false
-        };
-        if reflected {
-            *reflected_to_caster = true;
+            let hit_msg = encode_console_text(
+                CONSOLE_ACTOR_HIT,
+                &[ConsoleParam::Int {
+                    kind: 1,
+                    value: damage,
+                }],
+            );
+            queue_send(&mut state.sessions, conn_id, &hit_msg, outbound);
             super::combat::apply_damage_with_stats_overhit_flags(
                 world_data,
                 store,
                 state,
-                cast.target_id,
                 player_id,
+                tid,
                 damage,
                 now_ms,
-                false,
+                cast.over_hit,
                 is_crit,
                 cast.magic_skill,
                 outbound,
             );
-            return true;
+            if tid == cast.target_id {
+                try_apply_lethal_strike(world_data, store, state, player_id, cast, outbound);
+            } else {
+                let mut t_cast = cast.clone();
+                t_cast.target_id = tid;
+                try_apply_lethal_strike(world_data, store, state, player_id, &t_cast, outbound);
+            }
+        } else if cast.is_enemy_target && npc_attackable {
+            enter_npc_combat(state, tid, player_id, now_ms, outbound);
+            super::combat::notify_social_aggro(state, tid, player_id, now_ms, outbound);
+        } else if cast.is_enemy_target {
+            if super::bots::is_bot_id(state, tid) {
+                super::bots::notify_bot_attacked(state, tid, player_id);
+            } else if npc_attackable {
+                enter_npc_combat(state, tid, player_id, now_ms, outbound);
+                super::combat::notify_social_aggro(state, tid, player_id, now_ms, outbound);
+            }
         }
-        let hit_msg = encode_console_text(
-            CONSOLE_ACTOR_HIT,
-            &[ConsoleParam::Int {
-                kind: 1,
-                value: damage,
-            }],
-        );
-        queue_send(&mut state.sessions, conn_id, &hit_msg, outbound);
-        super::combat::apply_damage_with_stats_overhit_flags(
-            world_data,
-            store,
-            state,
-            player_id,
-            cast.target_id,
-            damage,
-            now_ms,
-            cast.over_hit,
-            is_crit,
-            cast.magic_skill,
-            outbound,
-        );
-        try_apply_lethal_strike(world_data, store, state, player_id, cast, outbound);
-    } else if cast.is_enemy_target && npc_attackable {
-        enter_npc_combat(state, cast.target_id, player_id, now_ms, outbound);
-        super::combat::notify_social_aggro(state, cast.target_id, player_id, now_ms, outbound);
-    } else if cast.is_enemy_target {
-        if super::bots::is_bot_id(state, cast.target_id) {
-            super::bots::notify_bot_attacked(state, cast.target_id, player_id);
-        } else if npc_attackable {
-            enter_npc_combat(state, cast.target_id, player_id, now_ms, outbound);
-            super::combat::notify_social_aggro(state, cast.target_id, player_id, now_ms, outbound);
+        // Spoil Crush (`spoil_on_hit`): after the hit resolves, a surviving
+        // unspoiled target rolls the same C4 Spoil chance.
+        if cast.spoil_on_hit {
+            super::spoil_sweep::try_spoil_crush(
+                state,
+                conn_id,
+                cast.skill_id,
+                cast.magic_level,
+                tid,
+                now_ms,
+                outbound,
+            );
         }
-    }
-    // Spoil Crush (`spoil_on_hit`): after the hit resolves, a surviving
-    // unspoiled target rolls the same C4 Spoil chance.
-    if cast.spoil_on_hit {
-        super::spoil_sweep::try_spoil_crush(
-            state,
-            conn_id,
-            cast.skill_id,
-            cast.magic_level,
-            cast.target_id,
-            now_ms,
-            outbound,
-        );
     }
     true
 }
@@ -3462,7 +3853,7 @@ fn apply_skill_cleanse(
                 &eff.key,
                 &eff.category,
                 eff.id as i32,
-                eff.level,
+                i32::try_from(super::effects::effect_slot_level(world_data, eff)).unwrap_or(i32::MAX),
                 entry.category,
                 entry.skill_id,
                 entry.max_level,
@@ -3604,6 +3995,208 @@ fn target_reflect_skill_chance(
     (gear_reflect + active_typed + active_untyped).max(0.0)
 }
 
+/// Collects hostile alive targets within `radius` of `origin_id`, excluding self,
+/// arena/Olympiad-isolated targets, peace-zone bystanders, and (outside arena duels
+/// and active Olympiad matches) party and command-channel members even when `force`
+/// is set. Player and player-summon hostility delegates to
+/// `pvp::is_aoe_player_target_hostile` so AoE and polearm cleave share one C4 gate.
+#[allow(clippy::too_many_arguments)]
+fn collect_hostile_aoe_targets(
+    world_data: &LoadedWorldData,
+    state: &WorldState,
+    caster_id: u32,
+    origin_id: u32,
+    radius: f64,
+    force: bool,
+    primary_target: Option<u32>,
+    now_ms: u64,
+) -> Vec<u32> {
+    let Some(osnap) = state.hot_world.get_entity(origin_id) else {
+        return Vec::new();
+    };
+    let origin_pos = (f64::from(osnap.x), f64::from(osnap.y), f64::from(osnap.z));
+    let attacker_pos = state
+        .hot_world
+        .get_entity(caster_id)
+        .map(|s| (f64::from(s.x), f64::from(s.y), f64::from(s.z)))
+        .unwrap_or(origin_pos);
+    let caster_conn = state.char_to_conn.get(&i64::from(caster_id)).copied();
+    let (caster_party_id, caster_clan_id, caster_target_id, known_npcs, known_bots) = caster_conn
+        .and_then(|conn| state.sessions.get(&conn))
+        .map(|s| {
+            let clan_id = s.actor.as_ref().map(|a| a.clan_id).unwrap_or(0);
+            let tgt = s
+                .target_id
+                .and_then(|id| u32::try_from(id).ok())
+                .filter(|&id| id != caster_id);
+            (
+                s.party_id,
+                clan_id,
+                tgt,
+                s.known_npcs.iter().copied().collect::<Vec<u32>>(),
+                s.known_bots.iter().copied().collect::<Vec<i64>>(),
+            )
+        })
+        .unwrap_or((None, 0, None, Vec::new(), Vec::new()));
+    // Self-centered aura casts (e.g. Earthquake 347) rewrite cast.target_id to caster_id,
+    // so recover session.target_id as the explicit primary target when force=true.
+    let primary_target = primary_target.or_else(|| {
+        if origin_id == caster_id && force {
+            caster_target_id
+        } else {
+            None
+        }
+    });
+    let mut ids: Vec<u32> = Vec::new();
+    for (&tconn, s) in &state.sessions {
+        let Some(actor) = s.actor.as_ref() else {
+            continue;
+        };
+        let tid = actor.char_id as u32;
+        if tid == caster_id {
+            continue;
+        }
+        let Some(tsnap) = state.hot_world.get_entity(tid) else {
+            continue;
+        };
+        if tsnap.flags & FLAG_ALIVE == 0 {
+            continue;
+        }
+        let target_pos = (f64::from(tsnap.x), f64::from(tsnap.y), f64::from(tsnap.z));
+        let force_explicit_primary = force && primary_target == Some(tid);
+        if !super::pvp::is_aoe_player_target_hostile(
+            world_data,
+            state,
+            caster_id,
+            caster_conn,
+            caster_party_id,
+            tid,
+            tconn,
+            attacker_pos,
+            target_pos,
+            force_explicit_primary,
+            now_ms,
+        ) {
+            continue;
+        }
+        if distance_2d(origin_pos.0, origin_pos.1, target_pos.0, target_pos.1) <= radius {
+            ids.push(tid);
+        }
+    }
+    if let Some(duel) = state.arena_duel.as_ref()
+        && duel.entered_arena
+        && super::arena::check_arena_interaction(state, caster_id, duel.opponent_id).0
+        && let Some(os) = state.hot_world.get_entity(duel.opponent_id)
+        && os.flags & FLAG_ALIVE != 0
+        && distance_2d(origin_pos.0, origin_pos.1, f64::from(os.x), f64::from(os.y)) <= radius
+    {
+        ids.push(duel.opponent_id);
+    }
+    for nid in known_npcs {
+        let Some(npc) = state.npc_world.npcs.get(&nid) else {
+            continue;
+        };
+        if npc.dead {
+            continue;
+        }
+        let Some(tsnap) = state.hot_world.get_entity(nid) else {
+            continue;
+        };
+        if tsnap.flags & FLAG_ALIVE == 0 {
+            continue;
+        }
+        let target_pos = (f64::from(tsnap.x), f64::from(tsnap.y), f64::from(tsnap.z));
+        if let Some(summon) = state.npc_world.summons.get(&nid) {
+            if summon.pet_dead || summon.owner_char_id == i64::from(caster_id) {
+                continue;
+            }
+            let Ok(owner_id) = u32::try_from(summon.owner_char_id) else {
+                continue;
+            };
+            let Some(&owner_conn) = state.char_to_conn.get(&summon.owner_char_id) else {
+                continue;
+            };
+            let force_explicit_primary = force && primary_target == Some(nid);
+            if !super::pvp::is_aoe_player_target_hostile(
+                world_data,
+                state,
+                caster_id,
+                caster_conn,
+                caster_party_id,
+                owner_id,
+                owner_conn,
+                attacker_pos,
+                target_pos,
+                force_explicit_primary,
+                now_ms,
+            ) {
+                continue;
+            }
+            if distance_2d(origin_pos.0, origin_pos.1, target_pos.0, target_pos.1) <= radius {
+                ids.push(nid);
+            }
+            continue;
+        }
+        if !npc.template.is_attackable() {
+            continue;
+        }
+        if !super::arena::check_arena_interaction(state, caster_id, nid).0
+            || super::olympiad::check_olympiad_interaction(state, caster_id, nid)
+                .is_some_and(|(can_interact, _)| !can_interact)
+        {
+            continue;
+        }
+        if distance_2d(origin_pos.0, origin_pos.1, target_pos.0, target_pos.1) <= radius {
+            ids.push(nid);
+        }
+    }
+    for bid_i64 in known_bots {
+        let Ok(bid) = u32::try_from(bid_i64) else {
+            continue;
+        };
+        if !super::bots::is_bot_id(state, bid) || !super::bots::bot_alive_for_combat(state, bid) {
+            continue;
+        }
+        if caster_party_id.is_some_and(|pid| {
+            state
+                .sim
+                .parties
+                .members_of(pid)
+                .is_some_and(|ms| ms.contains(&bid_i64))
+        }) {
+            continue;
+        }
+        let bot_clan = super::bots::bot_clan_id(&state.sim.living, bid_i64).unwrap_or(0);
+        if caster_clan_id != 0 && bot_clan == caster_clan_id {
+            continue;
+        }
+        if !super::arena::check_arena_interaction(state, caster_id, bid).0
+            || super::olympiad::check_olympiad_interaction(state, caster_id, bid)
+                .is_some_and(|(can_interact, _)| !can_interact)
+        {
+            continue;
+        }
+        let Some((bx, by, bz, _)) = super::bots::bot_skill_target(state, bid) else {
+            continue;
+        };
+        if super::pvp::is_peace_zone_blocked(world_data, attacker_pos, (bx, by, bz)) {
+            continue;
+        }
+        let is_explicit_primary = primary_target == Some(bid);
+        if !(force && is_explicit_primary)
+            && !super::bots::bot_relation_attackable(state, caster_clan_id, bid_i64)
+        {
+            continue;
+        }
+        if distance_2d(origin_pos.0, origin_pos.1, bx, by) <= radius {
+            ids.push(bid);
+        }
+    }
+    ids.sort_unstable();
+    ids.dedup();
+    ids
+}
+
 /// Dispel runtime handler wired to `l2_skills_core::lifecycle` cancel/bane/negate selectors.
 /// Supports C4 skill reflection redirection, real `magic_level` lookup, land-rate roll,
 /// `negate_stats` dispatch for `skill_type = "cancel"` skills (342/4094), and NPC viewer refresh.
@@ -3633,12 +4226,21 @@ fn apply_skill_dispel(
     );
     let target_ids: Vec<u32> =
         if semantic.source_target.as_deref() == Some("aura") && semantic.target == "enemy" {
-            let Some(ids) =
-                collect_aura_enemy_targets(world_data, state, caster_id, cast.area_radius)
-            else {
-                return 0;
+            let radius = if cast.area_radius > 0.0 {
+                cast.area_radius
+            } else {
+                300.0
             };
-            ids
+            collect_hostile_aoe_targets(
+                world_data,
+                state,
+                caster_id,
+                caster_id,
+                radius,
+                cast.force,
+                (cast.target_id != caster_id).then_some(cast.target_id),
+                now_ms,
+            )
         } else {
             vec![cast.target_id]
         };
@@ -3653,8 +4255,34 @@ fn apply_skill_dispel(
         .magic_level
         .map(i64::from)
         .or_else(|| semantic.magic_level.map(|v| v.round() as i64));
+    let caster_conn = state.char_to_conn.get(&i64::from(caster_id)).copied();
+    let is_aura_dispel =
+        semantic.source_target.as_deref() == Some("aura") && semantic.target == "enemy";
     let mut total_removed = 0usize;
     for raw_target_id in target_ids {
+        if is_aura_dispel
+            && cast.is_enemy_target
+            && !cast.is_seed_skill
+            && raw_target_id != caster_id
+            && let Some(conn_id) = caster_conn
+        {
+            let playable_tid = state
+                .npc_world
+                .summons
+                .get(&raw_target_id)
+                .and_then(|s| u32::try_from(s.owner_char_id).ok())
+                .unwrap_or(raw_target_id);
+            super::pvp::mark_attack_on_playable(
+                world_data,
+                store,
+                state,
+                conn_id,
+                caster_id,
+                playable_tid,
+                now_ms,
+                outbound,
+            );
+        }
         let reflected_to_caster = if cast.is_enemy_target && raw_target_id != caster_id {
             let refl_m = target_reflect_skill_chance(state, raw_target_id, true, now_ms);
             let refl_p = target_reflect_skill_chance(state, raw_target_id, false, now_ms);
@@ -3729,7 +4357,7 @@ fn apply_skill_dispel(
                         } else {
                             "buff"
                         },
-                        level: i64::from(e.level),
+                        level: super::effects::effect_slot_level(world_data, e),
                         magic_level: real_ml,
                         dispellable: e.dispellable && !e.toggle,
                         debuff: e.kind == l2_hot_combat_core::EffectKind::Debuff,
@@ -3768,14 +4396,32 @@ fn apply_skill_dispel(
                             .unwrap_or(0.0)
                     })
                     .collect();
+                let cancel_vuln = if let Some(tconn) = target_conn_opt {
+                    state
+                        .sessions
+                        .get(&tconn)
+                        .and_then(|s| s.actor.as_ref())
+                        .map(|a| a.combat.cancel_vuln_mul)
+                        .unwrap_or(1.0)
+                        .max(0.0)
+                } else {
+                    super::effects::compute_modifiers(effs, now_ms)
+                        .cancel_vuln_mul
+                        .max(0.0)
+                };
                 if let Some(cml) = caster_ml.filter(|_| base_prob.is_finite() && base_prob > 0.0) {
                     let mut keys: Vec<String> = Vec::new();
                     for (entry, &rem_sec) in entries.iter().zip(rem_secs.iter()) {
                         if entry.debuff || !entry.dispellable {
                             continue;
                         }
-                        let chance =
-                            c4_dispel_effect_chance(cml, entry.magic_level, base_prob, rem_sec);
+                        let chance = (c4_dispel_effect_chance(
+                            cml,
+                            entry.magic_level,
+                            base_prob,
+                            rem_sec,
+                        ) * cancel_vuln)
+                            .clamp(0.0, 100.0);
                         if chance > 0.0 && state.npc_world.rng.next_f64() * 100.0 < chance {
                             keys.push(entry.key.to_string());
                             if max_c > 0 && keys.len() >= max_c {
@@ -3788,8 +4434,14 @@ fn apply_skill_dispel(
                     let rolls: Vec<f64> = (0..entries.len())
                         .map(|_| state.npc_world.rng.next_f64())
                         .collect();
-                    let sel =
-                        select_cancel_effects_with_prob(&entries, max_c, &rolls, landed, base_prob);
+                    let sel = select_cancel_effects_with_vuln(
+                        &entries,
+                        max_c,
+                        &rolls,
+                        landed,
+                        base_prob,
+                        cancel_vuln,
+                    );
                     sel.removed.into_iter().map(str::to_string).collect()
                 }
             }
@@ -3808,6 +4460,11 @@ fn apply_skill_dispel(
                     let count = before - s.effects.len();
                     if count > 0 {
                         s.next_effect_expiry_ms = super::effects::next_expiry_ms(&s.effects);
+                        super::effects::sync_elemental_seeds_with_effects(
+                            &mut s.elemental_seeds,
+                            &s.effects,
+                            now_ms,
+                        );
                     }
                     count
                 })
@@ -3860,6 +4517,246 @@ fn apply_skill_dispel(
     total_removed
 }
 
+/// Instills an elemental seed (1285 Fire, 1286 Water, 1287 Wind) on a live
+/// player target (or back onto the caster when aimed at an NPC), refreshing all
+/// active seeds' expiry to `now_ms + duration_ms` (cap 3) and emitting the
+/// short buff icon.
+#[allow(clippy::too_many_arguments)]
+fn apply_elemental_seed(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    caster_id: u32,
+    raw_target_id: u32,
+    skill_id: u32,
+    skill_level: i32,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(def) = world_data.skill_def(skill_id) else {
+        return;
+    };
+    let Some(level_def) = def.resolve_level_def(skill_level) else {
+        return;
+    };
+    let semantic = resolve_rule(
+        skill_id as i32,
+        level_def.level,
+        &def.name,
+        level_def.power,
+        f64::from(def.buff),
+        def.spell,
+        f64::from(def.distance),
+    );
+    let recipient_id = if state.char_to_conn.contains_key(&i64::from(raw_target_id)) {
+        raw_target_id
+    } else {
+        caster_id
+    };
+    let Some(&rconn) = state.char_to_conn.get(&i64::from(recipient_id)) else {
+        return;
+    };
+    let duration_ms = semantic
+        .seed_duration_ms
+        .unwrap_or(5000.0)
+        .round()
+        .max(1000.0) as u64;
+    let expires_at = now_ms.saturating_add(duration_ms);
+    let elem = semantic.trait_name.to_ascii_lowercase();
+    let mut visual_changed = false;
+    if let Some(s) = state.sessions.get_mut(&rconn) {
+        s.elemental_seeds.retain(|(_, exp)| *exp > now_ms);
+        for (_, exp) in &mut s.elemental_seeds {
+            *exp = expires_at;
+        }
+        if s.elemental_seeds.len() >= 3 {
+            s.elemental_seeds.remove(0);
+        }
+        s.elemental_seeds.push((elem, expires_at));
+        for e in &mut s.effects {
+            if super::effects::seed_element_for_skill(e.id).is_some()
+                && e.expires_at_ms.is_none_or(|ee| ee > now_ms)
+            {
+                e.expires_at_ms = Some(expires_at);
+                visual_changed = true;
+            }
+        }
+        if super::effects::remove_consumed_seed_effects(&mut s.effects, &s.elemental_seeds, now_ms) {
+            visual_changed = true;
+        }
+        s.next_effect_expiry_ms = super::effects::next_expiry_ms(&s.effects);
+    }
+    let mut visual_sem = semantic;
+    visual_sem.effect_type = Some("buff".to_string());
+    let applied = if let Some(mut eff) = super::effects::build_effect_from_semantic(
+        skill_id,
+        level_def.level,
+        &def.name,
+        duration_ms,
+        &visual_sem,
+        now_ms,
+    ) {
+        eff.source_id = caster_id;
+        let mut next_seq = state.npc_world.next_effect_seq;
+        let res = state
+            .sessions
+            .get_mut(&rconn)
+            .and_then(|s| super::effects::apply_to_store(&mut s.effects, &mut next_seq, eff, now_ms));
+        state.npc_world.next_effect_seq = next_seq;
+        res.is_some()
+    } else {
+        false
+    };
+    if applied || visual_changed {
+        if let Some(s) = state.sessions.get_mut(&rconn) {
+            s.next_effect_expiry_ms = super::effects::next_expiry_ms(&s.effects);
+        }
+        super::effects::refresh_player_after_effect_change(
+            world_data, store, state, rconn, now_ms, false, outbound,
+        );
+    }
+}
+
+/// Applies Bluff (`turnBack` turning the target's back to the caster, or flipping
+/// 180° when reflected onto self) and/or target clearing (`removeTarget` for
+/// Shield Slam 353, Earthquake 347, Bluff 358).
+fn apply_target_disruptions(
+    state: &mut WorldState,
+    caster_id: u32,
+    target_id: u32,
+    remove_target: bool,
+    turn_back: bool,
+    allow_self: bool,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if target_id == caster_id && !allow_self {
+        return;
+    }
+    let caster_info = state
+        .char_to_conn
+        .get(&i64::from(caster_id))
+        .and_then(|cid| state.sessions.get(cid))
+        .and_then(|s| s.actor.as_ref().map(|a| a.head))
+        .and_then(|head| {
+            state
+                .hot_world
+                .get_entity(caster_id)
+                .map(|snap| (f64::from(snap.x), f64::from(snap.y), head))
+        });
+    if let Some(&tconn) = state.char_to_conn.get(&i64::from(target_id)) {
+        if let Some(tsnap) = state.hot_world.get_entity(target_id) {
+            if (tsnap.flags & FLAG_ALIVE) == 0 {
+                return;
+            }
+            if remove_target {
+                let mut cleared = false;
+                if let Some(s) = state.sessions.get_mut(&tconn) {
+                    if s.target_id.is_some() {
+                        s.target_id = None;
+                        cleared = true;
+                    }
+                    s.combat.auto_target_id = None;
+                    s.combat.repeat_target_id = None;
+                    s.player_approach = None;
+                    s.skill_approach = None;
+                }
+                if cleared {
+                    let pkt = l2_c4_protocol::game_responses::encode_dest_deselected(
+                        target_id as i32,
+                        f64_to_i32(f64::from(tsnap.x)),
+                        f64_to_i32(f64::from(tsnap.y)),
+                        f64_to_i32(f64::from(tsnap.z)),
+                    );
+                    queue_send(&mut state.sessions, tconn, &pkt, outbound);
+                }
+            }
+            if turn_back {
+                let heads = state
+                    .sessions
+                    .get_mut(&tconn)
+                    .and_then(|s| s.actor.as_mut())
+                    .map(|a| {
+                        let old_head = a.head;
+                        let new_head = if target_id == caster_id {
+                            (old_head + 32_768) & 0xffff
+                        } else if let Some((cx, cy, ch)) = caster_info {
+                            compute_l2_heading(f64::from(tsnap.x) - cx, f64::from(tsnap.y) - cy, ch)
+                        } else {
+                            (old_head + 32_768) & 0xffff
+                        };
+                        a.head = new_head;
+                        (old_head, new_head)
+                    });
+                if let Some((old_head, new_head)) = heads {
+                    let begin_rot = l2_c4_protocol::game_responses::encode_begin_rotation(
+                        target_id as i32,
+                        old_head,
+                        1,
+                        65535,
+                    );
+                    let stop_rot = l2_c4_protocol::game_responses::encode_stop_rotation(
+                        target_id as i32,
+                        new_head,
+                        65535,
+                    );
+                    broadcast_to_player_and_viewers(state, tconn, &begin_rot, outbound);
+                    broadcast_to_player_and_viewers(state, tconn, &stop_rot, outbound);
+                }
+            }
+        }
+        return;
+    }
+    let npc_pos = state
+        .hot_world
+        .get_entity(target_id)
+        .map(|snap| (f64::from(snap.x), f64::from(snap.y)));
+    if let Some(npc) = state.npc_world.npcs.get_mut(&target_id) {
+        if npc.dead {
+            return;
+        }
+        if remove_target && npc.combat.is_some() {
+            npc.combat = None;
+        }
+        if turn_back {
+            let old_head = npc.head;
+            let new_head = if let (Some((cx, cy, ch)), Some((tx, ty))) = (caster_info, npc_pos) {
+                compute_l2_heading(tx - cx, ty - cy, ch)
+            } else {
+                (old_head + 32_768) & 0xffff
+            };
+            npc.head = new_head;
+            let begin_rot = l2_c4_protocol::game_responses::encode_begin_rotation(
+                target_id as i32,
+                old_head,
+                1,
+                65535,
+            );
+            let stop_rot = l2_c4_protocol::game_responses::encode_stop_rotation(
+                target_id as i32,
+                new_head,
+                65535,
+            );
+            broadcast_to_npc_viewers(state, target_id, None, &begin_rot, outbound);
+            broadcast_to_npc_viewers(state, target_id, None, &stop_rot, outbound);
+            let show = state.npc_world.show_monster_level;
+            if let (Some(npc), Some(snap)) = (
+                state.npc_world.npcs.get(&target_id),
+                state.hot_world.get_entity(target_id),
+            ) {
+                let effs = state
+                    .npc_world
+                    .npc_effects
+                    .get(&target_id)
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]);
+                let npc_pkt = build_npc_info_packet_with_effects(npc, &snap, show, effs, now_ms);
+                broadcast_to_npc_viewers(state, target_id, None, &npc_pkt, outbound);
+            }
+        }
+    }
+}
+
 /// Safely converts a finite non-negative float to a rounded non-negative `i64`.
 #[inline]
 fn round_nonneg_f64_to_i64(value: f64) -> i64 {
@@ -3877,114 +4774,6 @@ fn round_nonneg_f64_to_i64(value: f64) -> i64 {
     }
 }
 
-/// Collects sorted, deduplicated living enemy targets (players and attackable NPCs)
-/// within an aura skill's radius centered on `caster_id`. Returns `None` if caster
-/// is missing from the hot world.
-fn collect_aura_enemy_targets(
-    world_data: &LoadedWorldData,
-    state: &WorldState,
-    caster_id: u32,
-    area_radius: f64,
-) -> Option<Vec<u32>> {
-    let radius = if area_radius.is_finite() && area_radius > 0.0 {
-        area_radius
-    } else {
-        300.0
-    };
-    let csnap = state.hot_world.get_entity(caster_id)?;
-    let (caster_party_id, caster_clan_id, caster_ally_id, known_npcs) = state
-        .char_to_conn
-        .get(&i64::from(caster_id))
-        .and_then(|conn| state.sessions.get(conn))
-        .map(|s| {
-            let (clan_id, ally_id) = s
-                .actor
-                .as_ref()
-                .map(|a| (a.clan_id, a.clan_ally_id))
-                .unwrap_or((0, 0));
-            (
-                s.party_id,
-                clan_id,
-                ally_id,
-                s.known_npcs.iter().copied().collect::<Vec<u32>>(),
-            )
-        })
-        .unwrap_or((None, 0, 0, Vec::new()));
-    let attacker_pos = (f64::from(csnap.x), f64::from(csnap.y), f64::from(csnap.z));
-    let mut ids: Vec<u32> = Vec::new();
-    for s in state.sessions.values() {
-        let Some(actor) = s.actor.as_ref() else {
-            continue;
-        };
-        let Ok(tid) = u32::try_from(actor.char_id) else {
-            continue;
-        };
-        if tid == caster_id {
-            continue;
-        }
-        if caster_party_id.is_some() && s.party_id == caster_party_id {
-            continue;
-        }
-        if caster_clan_id != 0 && actor.clan_id == caster_clan_id {
-            continue;
-        }
-        if caster_ally_id != 0 && actor.clan_ally_id == caster_ally_id {
-            continue;
-        }
-        if !super::arena::check_arena_interaction(state, caster_id, tid).0
-            || super::olympiad::check_olympiad_interaction(state, caster_id, tid)
-                .is_some_and(|(can_interact, _)| !can_interact)
-        {
-            continue;
-        }
-        let Some(tsnap) = state.hot_world.get_entity(tid) else {
-            continue;
-        };
-        if tsnap.flags & FLAG_ALIVE == 0 {
-            continue;
-        }
-        let target_pos = (f64::from(tsnap.x), f64::from(tsnap.y), f64::from(tsnap.z));
-        if super::pvp::is_peace_zone_blocked(world_data, attacker_pos, target_pos) {
-            continue;
-        }
-        if distance_2d(attacker_pos.0, attacker_pos.1, target_pos.0, target_pos.1) <= radius {
-            ids.push(tid);
-        }
-    }
-    for nid in known_npcs {
-        if !super::arena::check_arena_interaction(state, caster_id, nid).0
-            || super::olympiad::check_olympiad_interaction(state, caster_id, nid)
-                .is_some_and(|(can_interact, _)| !can_interact)
-        {
-            continue;
-        }
-        let Some(npc) = state.npc_world.npcs.get(&nid) else {
-            continue;
-        };
-        if npc.dead || !npc.template.is_attackable() {
-            continue;
-        }
-        let Some(tsnap) = state.hot_world.get_entity(nid) else {
-            continue;
-        };
-        if tsnap.flags & FLAG_ALIVE == 0 {
-            continue;
-        }
-        if distance_2d(
-            attacker_pos.0,
-            attacker_pos.1,
-            f64::from(tsnap.x),
-            f64::from(tsnap.y),
-        ) <= radius
-        {
-            ids.push(nid);
-        }
-    }
-    ids.sort_unstable();
-    ids.dedup();
-    Some(ids)
-}
-
 /// Applies C4 hate generation (`aggroDamage`/`aggroHate`), partial hate reduction
 /// (`aggroReduce`, e.g. Charm 15), caster-entry removal (`aggroReduceChar`, e.g.
 /// Trick 11 / Bluff 358 / Forget 1156), or full hate clear (`aggroRemove`, e.g.
@@ -3998,7 +4787,7 @@ fn apply_skill_aggro(
     cast: &PlayerActiveCast,
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
-) {
+) -> (bool, bool) {
     let resolved = world_data.skill_def(cast.skill_id).and_then(|def| {
         let lv = def.resolve_level_def(cast.skill_level)?;
         let sem = resolve_rule(
@@ -4024,12 +4813,24 @@ fn apply_skill_aggro(
             .as_ref()
             .map(|s| if s.radius > 0.0 { s.radius } else { cast.area_radius })
             .unwrap_or(cast.area_radius);
-        collect_aura_enemy_targets(world_data, state, player_id, radius).unwrap_or_default()
+        let radius = if radius > 0.0 { radius } else { 300.0 };
+        collect_hostile_aoe_targets(
+            world_data,
+            state,
+            player_id,
+            player_id,
+            radius,
+            cast.force,
+            (cast.target_id != player_id).then_some(cast.target_id),
+            now_ms,
+        )
     } else {
         vec![cast.target_id]
     };
     let power_i64 = round_nonneg_f64_to_i64(cast.power);
     let show_monster_level = state.npc_world.show_monster_level;
+    let mut any_effect_landed = false;
+    let mut any_reflected = false;
 
     for tid in target_ids {
         let npc_level_opt = state
@@ -4129,12 +4930,27 @@ fn apply_skill_aggro(
                 if npc_level_opt.is_none() && !has_effect {
                     continue;
                 }
+                let is_offensive_debuff = semantic_opt
+                    .as_ref()
+                    .is_some_and(|s| s.effect_type.as_deref() == Some("debuff"));
+                let mut target_reflected = false;
+                if cast.is_enemy_target && tid != player_id && is_offensive_debuff {
+                    let refl_m = target_reflect_skill_chance(state, tid, true, now_ms);
+                    let refl_p = target_reflect_skill_chance(state, tid, false, now_ms);
+                    if refl_m > 0.0 || refl_p > 0.0 {
+                        let roll = state.npc_world.rng.next_f64() * 100.0;
+                        if c4_skill_reflect_applies(true, cast.magic_skill, refl_m, refl_p, roll) {
+                            target_reflected = true;
+                        }
+                    }
+                }
+                let effect_tid = if target_reflected { player_id } else { tid };
                 if let Some(sem) = semantic_opt.as_ref() {
                     if !super::effects::roll_effect_land(
                         world_data,
                         state,
                         player_id,
-                        tid,
+                        effect_tid,
                         cast.magic_skill,
                         sem,
                         level_magic_level,
@@ -4145,7 +4961,11 @@ fn apply_skill_aggro(
                         continue;
                     }
                 }
-                if npc_level_opt.is_some() {
+                any_effect_landed = true;
+                if !is_aura && target_reflected {
+                    any_reflected = true;
+                }
+                if !target_reflected && npc_level_opt.is_some() {
                     let _ = state.npc_world.remove_npc_hate_target(tid, player_id);
                     super::combat::retarget_npc_after_aggro_change(state, tid, now_ms, outbound);
                 }
@@ -4155,7 +4975,7 @@ fn apply_skill_aggro(
                         store,
                         state,
                         player_id,
-                        tid,
+                        effect_tid,
                         cast.skill_id,
                         cast.skill_level,
                         now_ms,
@@ -4197,6 +5017,7 @@ fn apply_skill_aggro(
             _ => {}
         }
     }
+    (any_effect_landed, any_reflected)
 }
 
 struct CombatColdRng<'a>(&'a mut l2_hot_combat_core::CombatRng);
@@ -6537,6 +7358,11 @@ mod tests {
             is_harvest: false,
             spoil_on_hit: false,
             over_hit: false,
+            turn_back: false,
+            remove_target: false,
+            is_aura: false,
+            force: false,
+            is_seed_skill: false,
             lethal: None,
             is_resurrect_skill: false,
             resurrect_percent: 0.0,
@@ -6688,6 +7514,141 @@ mod tests {
         assert!(!keys.contains(&"poison"), "Poison lvl 2 is cleansed by Purify lvl 1");
         assert!(keys.contains(&"bleed"), "Bleed lvl 5 exceeds Purify lvl 1 maxLevel 3 and stays");
         assert!(keys.contains(&"stun"), "Stun is not in Purify 1018 cleanse categories");
+    }
+
+    #[test]
+    fn cleanse_filters_by_abnormal_slot_level_not_raw_skill_level() {
+        let (mut world_data, store, mut state, player_id, _mob_id) = mystic_test_world(500.0, -90400);
+        let target = add_second_player(&mut state, &store, &world_data, 2, "SlotLvlTgt", 1000.0, 0.0);
+        let purify_defs: Vec<crate::data_loader::SkillLevelDef> = (1..=3)
+            .map(|level| crate::data_loader::SkillLevelDef {
+                level,
+                power: 1.0,
+                mp: 40.0,
+                mp_consume1: 0.0,
+                mp_consume2: 40.0,
+                hp: 0.0,
+                magic_level: None,
+                item_id: 0,
+                item_count: 0,
+                item_count_ot: 0,
+                npc_id: 0,
+                reuse: None,
+            })
+            .collect();
+        world_data.add_test_skill(SkillDef {
+            self_id: 1018,
+            name: "Purify".to_string(),
+            passive: false,
+            spell: true,
+            distance: 600,
+            hit_time: 4000,
+            reuse: 15000,
+            buff: 0,
+            summon_total_life_time: 0,
+            summon_time_lost_idle: 0,
+            summon_time_lost_active: 0,
+            summon_item_id_ot: 0,
+            summon_item_consume_steps: 0,
+            summon_is_cubic: false,
+            summon_activation_time_s: 0,
+            summon_activation_chance: 0,
+            summon_save_cubic_on_exit: false,
+            levels: vec![1, 2, 3],
+            level_defs: purify_defs,
+        });
+        // Sting (223) has 49 skill levels; lv 13 maps to slot level 3 while lv 49 maps to slot level 9.
+        let sting_levels: Vec<i32> = (1..=49).collect();
+        let sting_defs: Vec<crate::data_loader::SkillLevelDef> = sting_levels
+            .iter()
+            .map(|&level| crate::data_loader::SkillLevelDef {
+                level,
+                power: 80.0 + f64::from(level) * 20.0,
+                mp: 30.0,
+                mp_consume1: 0.0,
+                mp_consume2: 30.0,
+                hp: 0.0,
+                magic_level: None,
+                item_id: 0,
+                item_count: 0,
+                item_count_ot: 0,
+                npc_id: 0,
+                reuse: None,
+            })
+            .collect();
+        world_data.add_test_skill(SkillDef {
+            self_id: 223,
+            name: "Sting".to_string(),
+            passive: false,
+            spell: false,
+            distance: 40,
+            hit_time: 1080,
+            reuse: 7000,
+            buff: 20000,
+            summon_total_life_time: 0,
+            summon_time_lost_idle: 0,
+            summon_time_lost_active: 0,
+            summon_item_id_ot: 0,
+            summon_item_consume_steps: 0,
+            summon_is_cubic: false,
+            summon_activation_time_s: 0,
+            summon_activation_chance: 0,
+            summon_save_cubic_on_exit: false,
+            levels: sting_levels,
+            level_defs: sting_defs,
+        });
+        state.sessions.get_mut(&1).unwrap().known_actors.insert(i64::from(target));
+        state.sessions.get_mut(&1).unwrap().target_id = Some(target as i32);
+
+        // Positive control: raw Sting lv 13 (slot 3) is cleansed by Purify lv 1 (cap 3).
+        state.sessions.get_mut(&1).unwrap().known_skills.insert(1018, (1, false));
+        inject_player_effect(&mut state, 2, "bleed", "bleed", 13, vec![], vec![], 30_000);
+        if let Some(e) = state.sessions.get_mut(&2).unwrap().effects.last_mut() {
+            e.id = 223;
+        }
+        let mut out = Vec::new();
+        handle_skill_use_request(&world_data, &store, &mut state, 1, 1018, false, &mut out);
+        let land_ms = state.sessions.get(&1).unwrap().combat.active_cast.as_ref().expect("purify lv1 starts").land_at_ms;
+        tick_combat(&world_data, &store, &mut state, land_ms, &mut out);
+        assert!(
+            state.sessions.get(&2).unwrap().effects.is_empty(),
+            "Purify lv1 (cap 3) must cleanse Sting lv 13 because its abnormal slot level is 3"
+        );
+
+        // Negative control: Sting lv 49 (slot 9) survives Purify lv 2 (cap 7).
+        if let Some(sn) = state.hot_world.get_entity(player_id) {
+            let _ = state.hot_world.set_vitals(player_id, sn.max_hp, sn.max_hp, sn.max_mp, sn.max_mp, sn.cp, sn.max_cp);
+        }
+        state.sessions.get_mut(&1).unwrap().combat.active_cast = None;
+        state.sessions.get_mut(&1).unwrap().skill_reuse_until.clear();
+        state.sessions.get_mut(&1).unwrap().known_skills.insert(1018, (2, false));
+        inject_player_effect(&mut state, 2, "bleed", "bleed", 49, vec![], vec![], 30_000);
+        if let Some(e) = state.sessions.get_mut(&2).unwrap().effects.last_mut() {
+            e.id = 223;
+        }
+        handle_skill_use_request(&world_data, &store, &mut state, 1, 1018, false, &mut out);
+        let land_ms = state.sessions.get(&1).unwrap().combat.active_cast.as_ref().expect("purify lv2 starts").land_at_ms;
+        tick_combat(&world_data, &store, &mut state, land_ms, &mut out);
+        assert_eq!(
+            state.sessions.get(&2).unwrap().effects.len(),
+            1,
+            "Purify lv2 (cap 7) must keep Sting lv 49 because its abnormal slot level is 9"
+        );
+
+        // Positive control: Purify lv 3 (cap 9) cleanses Sting lv 49 (slot 9, not raw level 49).
+        if let Some(sn) = state.hot_world.get_entity(player_id) {
+            let _ = state.hot_world.set_vitals(player_id, sn.max_hp, sn.max_hp, sn.max_mp, sn.max_mp, sn.cp, sn.max_cp);
+        }
+        state.sessions.get_mut(&1).unwrap().combat.active_cast = None;
+        state.sessions.get_mut(&1).unwrap().skill_reuse_until.clear();
+        state.sessions.get_mut(&1).unwrap().known_skills.insert(1018, (3, false));
+        handle_skill_use_request(&world_data, &store, &mut state, 1, 1018, false, &mut out);
+        let land_ms = state.sessions.get(&1).unwrap().combat.active_cast.as_ref().expect("purify lv3 starts").land_at_ms;
+        tick_combat(&world_data, &store, &mut state, land_ms, &mut out);
+        assert!(
+            state.sessions.get(&2).unwrap().effects.is_empty(),
+            "Purify lv3 (cap 9) must cleanse Sting lv 49 because its abnormal slot level is 9"
+        );
     }
 
     #[test]
@@ -7026,6 +7987,7 @@ mod tests {
             1177,
             1,
             mob_id,
+            false,
             def,
             level_def,
             &semantic,
@@ -7055,6 +8017,7 @@ mod tests {
             1177,
             1,
             mob_id,
+            false,
             def,
             level_def,
             &semantic,
@@ -7119,6 +8082,11 @@ mod tests {
             mana_heal_percent: 0.0,
             recall_where: RecallWhere::Town,
             over_hit: false,
+            turn_back: false,
+            remove_target: false,
+            is_aura: false,
+            force: false,
+            is_seed_skill: false,
             lethal: None,
             is_resurrect_skill: false,
             resurrect_percent: 0.0,
@@ -8023,6 +8991,11 @@ mod tests {
             mana_heal_percent: 0.0,
             recall_where: RecallWhere::Town,
             over_hit: false,
+            turn_back: false,
+            remove_target: false,
+            is_aura: false,
+            force: false,
+            is_seed_skill: false,
             is_resurrect_skill: false,
             resurrect_percent: 0.0,
             effect_range: 0.0,
@@ -8380,6 +9353,7 @@ mod tests {
         // MUST NOT dispel a nearby bystander player's buffs.
         state.sessions.get_mut(&1).unwrap().party_id = None;
         state.sessions.get_mut(&ally_conn).unwrap().party_id = None;
+        state.sim.parties = super::party::PartyRegistry::default();
         if let Some(a) = state.sessions.get_mut(&1).unwrap().actor.as_mut() {
             a.clan_id = 0;
             a.clan_ally_id = 0;
@@ -8454,6 +9428,7 @@ mod tests {
             "wilderness coordinates must be outside peace zones"
         );
         state.sessions.get_mut(&1).unwrap().effects.push(make_haste(10, now + 60_000));
+        state.sessions.get_mut(&ally_conn).unwrap().pvp_flag_until_ms = now + 20_000;
         state.sessions.get_mut(&ally_conn).unwrap().effects.push(make_haste(11, now + 60_000));
         // Also attach an already-expired buff to verify expired filtering.
         let mut expired_buff = make_haste(12, now.saturating_sub(1));
@@ -8478,6 +9453,649 @@ mod tests {
             !state.sessions.get(&ally_conn).unwrap().effects.iter().any(|e| e.key == "haste_test"),
             "Mass Warrior Bane must dispel nearby enemy pAtkSpeedUp"
         );
+
+        // 8. Bluff (358) has RemoveTarget + TurnBack and clears both player target and NPC attacking an ally.
+        let sem_358 = resolve_rule(358, 1, "Bluff", 90.0, 9000.0, false, 40.0);
+        assert!(sem_358.remove_target && sem_358.turn_back);
+        state.sessions.get_mut(&ally_conn).unwrap().target_id = Some(player_id as i32);
+        apply_target_disruptions(&mut state, player_id, ally, true, true, false, now, &mut out);
+        assert_eq!(state.sessions.get(&ally_conn).unwrap().target_id, None, "Bluff clears player target");
+        let mob_id = *state.npc_world.npcs.keys().next().expect("at least one npc");
+        if let Some(npc) = state.npc_world.npcs.get_mut(&mob_id) {
+            npc.dead = false;
+            npc.combat = Some(super::npc_world::NpcCombatState {
+                target_id: ally,
+                combat_start_at_ms: now,
+                combat_active_at_ms: now,
+                swing_end_ms: 0,
+                pending_hit: None,
+                unreachable_since_ms: None,
+            });
+        }
+        apply_target_disruptions(&mut state, player_id, mob_id, true, false, false, now, &mut out);
+        assert!(state.npc_world.npcs.get(&mob_id).unwrap().combat.is_none(), "Bluff/Shield Slam clears NPC attacking ally");
+
+        // 9. collect_hostile_aoe_targets respects peace zone, party, hostility/force, arena opponents, and summons.
+        let _ = state.hot_world.set_position(player_id, 100_000.0, 100_000.0, -3500.0);
+        let _ = state.hot_world.set_position(ally, 100_600.0, 100_000.0, -3500.0);
+        state.sessions.get_mut(&1).unwrap().party_id = None;
+        state.sessions.get_mut(&ally_conn).unwrap().party_id = None;
+        // Unflagged white bystander is excluded unless force=true on explicit primary target.
+        state.sessions.get_mut(&ally_conn).unwrap().pvp_flag_until_ms = 0;
+        assert!(
+            !collect_hostile_aoe_targets(&world_data, &state, player_id, ally, 150.0, false, Some(ally), now).contains(&ally),
+            "unflagged white player must not be hit by non-forced AoE"
+        );
+        assert!(
+            !collect_hostile_aoe_targets(&world_data, &state, player_id, ally, 150.0, true, None, now).contains(&ally),
+            "unflagged white bystander must not be splashed even with force=true on another target"
+        );
+        assert!(
+            collect_hostile_aoe_targets(&world_data, &state, player_id, ally, 150.0, true, Some(ally), now).contains(&ally),
+            "forced explicit primary target must be included"
+        );
+        // Self-centered aura (origin_id == caster_id) with force=true recovers session.target_id.
+        let _ = state.hot_world.set_position(ally, 100_040.0, 100_000.0, -3500.0);
+        state.sessions.get_mut(&1).unwrap().target_id = Some(ally as i32);
+        assert!(
+            !collect_hostile_aoe_targets(&world_data, &state, player_id, player_id, 150.0, false, None, now).contains(&ally),
+            "non-forced aura must NOT hit unflagged selected target"
+        );
+        assert!(
+            collect_hostile_aoe_targets(&world_data, &state, player_id, player_id, 150.0, true, None, now).contains(&ally),
+            "forced aura must hit unflagged selected target via session.target_id"
+        );
+        state.sessions.get_mut(&1).unwrap().target_id = None;
+        let _ = state.hot_world.set_position(ally, 100_600.0, 100_000.0, -3500.0);
+        // Flagged hostile target: excluded outside aura radius, included at ranged area origin (361).
+        state.sessions.get_mut(&ally_conn).unwrap().pvp_flag_until_ms = now + 20_000;
+        assert!(!collect_hostile_aoe_targets(&world_data, &state, player_id, player_id, 150.0, false, None, now).contains(&ally));
+        assert!(collect_hostile_aoe_targets(&world_data, &state, player_id, ally, 150.0, false, Some(ally), now).contains(&ally));
+        // Party protection excludes party member even when flagged at origin.
+        state.sessions.get_mut(&1).unwrap().party_id = Some(77);
+        state.sessions.get_mut(&ally_conn).unwrap().party_id = Some(77);
+        assert!(!collect_hostile_aoe_targets(&world_data, &state, player_id, ally, 150.0, true, Some(ally), now).contains(&ally));
+        state.sessions.get_mut(&1).unwrap().party_id = None;
+        state.sessions.get_mut(&ally_conn).unwrap().party_id = None;
+        // Enemy player summon is included when owner is hostile; caster's own summon is excluded.
+        let summon_id = mob_id;
+        state.sessions.get_mut(&1).unwrap().known_npcs.insert(summon_id);
+        let _ = state.hot_world.set_position(summon_id, 100_040.0, 100_000.0, -3500.0);
+        let mk_summon = |owner: i64| {
+            super::summon::SummonState::new_servitor(
+                owner,
+                1276,
+                super::summon::SummonControlMode::Idle,
+                true,
+                60_000,
+                60_000,
+                1000,
+                1000,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+            )
+        };
+        state.npc_world.summons.insert(summon_id, mk_summon(i64::from(ally)));
+        assert!(
+            collect_hostile_aoe_targets(&world_data, &state, player_id, player_id, 150.0, false, None, now).contains(&summon_id),
+            "hostile player's summon must be included in hostile AoE targets"
+        );
+        state.npc_world.summons.insert(summon_id, mk_summon(i64::from(player_id)));
+        assert!(
+            !collect_hostile_aoe_targets(&world_data, &state, player_id, player_id, 150.0, true, Some(summon_id), now).contains(&summon_id),
+            "caster's own summon must never be targeted by hostile AoE"
+        );
+        state.npc_world.summons.remove(&summon_id);
+        // Ephemeral arena duel opponent is included inside AoE radius when entered_arena is true.
+        let opp_id = 0x7000_0001u32;
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: opp_id,
+            flags: FLAG_ALIVE,
+            hp: 1000.0,
+            max_hp: 1000.0,
+            mp: 100.0,
+            max_mp: 100.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 0.0,
+            mp_regen: 0.0,
+            cp_regen: 0.0,
+            x: 73_000.0,
+            y: 142_660.0,
+            z: -3_700.0,
+            move_speed: 120.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        let _ = state.hot_world.set_position(player_id, 73_000.0, 142_620.0, -3_700.0);
+        state.arena_duel = Some(super::arena::ActiveArenaDuel {
+            state: l2_hot_world_core::arena::ArenaDuelState::Fighting,
+            player_id,
+            char_id: i64::from(player_id),
+            opponent_id: opp_id,
+            opponent_name: "DuelBot".to_string(),
+            opponent_level: 40,
+            opponent_class_id: 0,
+            opponent_race: 0,
+            opponent_sex: 0,
+            opponent_max_hp: 1000.0,
+            opponent_max_mp: 100.0,
+            opponent_max_cp: 0.0,
+            opponent_cp: 0.0,
+            entered_arena: true,
+            prepared_at_ms: now,
+            buff_mode: super::arena::ArenaBuffMode::None,
+            arena_death: false,
+            return_pos: None,
+        });
+        assert!(
+            collect_hostile_aoe_targets(&world_data, &state, player_id, player_id, 150.0, false, None, now).contains(&opp_id),
+            "entered Giran Arena duel opponent must be included in hostile AoE targets"
+        );
+        state.arena_duel = None;
+        // Aura AoE splashing a flagged player must PvP-flag the caster.
+        let _ = state.hot_world.set_position(player_id, 100_000.0, 100_000.0, -3500.0);
+        let _ = state.hot_world.set_position(ally, 100_040.0, 100_000.0, -3500.0);
+        state.sessions.get_mut(&1).unwrap().pvp_flag_until_ms = 0;
+        let mut aura_dmg = heal_cast.clone();
+        aura_dmg.skill_id = 347;
+        aura_dmg.skill_level = 1;
+        aura_dmg.target_id = player_id;
+        aura_dmg.magic_skill = false;
+        aura_dmg.is_enemy_target = true;
+        aura_dmg.is_damage_skill = true;
+        aura_dmg.is_aura = true;
+        aura_dmg.area_radius = 150.0;
+        aura_dmg.power = 50.0;
+        let _ = apply_skill_damage(&world_data, &store, &mut state, 1, player_id, &aura_dmg, now, &mut false, &mut out);
+        assert!(
+            state.sessions.get(&1).unwrap().pvp_flag_until_ms > now,
+            "aura AoE hitting a flagged secondary player must PvP-flag the caster"
+        );
+        // Open Giran Arena PvP (white players, no active duel) includes both opponent and opponent's summon.
+        state.sessions.get_mut(&ally_conn).unwrap().pvp_flag_until_ms = 0;
+        let _ = state.hot_world.set_position(player_id, 73_000.0, 142_620.0, -3_700.0);
+        let _ = state.hot_world.set_position(ally, 73_000.0, 142_660.0, -3_700.0);
+        let _ = state.hot_world.set_position(summon_id, 73_000.0, 142_660.0, -3_700.0);
+        state.npc_world.summons.insert(summon_id, mk_summon(i64::from(ally)));
+        let arena_targets = collect_hostile_aoe_targets(&world_data, &state, player_id, player_id, 150.0, false, None, now);
+        assert!(arena_targets.contains(&ally), "open Giran Arena white opponent must be hit by non-forced AoE");
+        assert!(arena_targets.contains(&summon_id), "open Giran Arena white opponent summon must be hit by non-forced AoE");
+        // Mutual clan war includes unflagged white opponent & summon; one-sided war excludes them.
+        let _ = state.hot_world.set_position(player_id, 100_000.0, 100_000.0, -3500.0);
+        let _ = state.hot_world.set_position(ally, 100_040.0, 100_000.0, -3500.0);
+        let _ = state.hot_world.set_position(summon_id, 100_040.0, 100_000.0, -3500.0);
+        let prev_clan_a = state.sessions.get(&1).unwrap().actor.as_ref().unwrap().clan_id;
+        let prev_clan_b = state.sessions.get(&ally_conn).unwrap().actor.as_ref().unwrap().clan_id;
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = 9101;
+        state.sessions.get_mut(&ally_conn).unwrap().actor.as_mut().unwrap().clan_id = 9102;
+        state.sim.player_clan_wars.insert((9101, 9102));
+        assert!(
+            !collect_hostile_aoe_targets(&world_data, &state, player_id, player_id, 150.0, false, None, now).contains(&ally),
+            "one-sided clan war must NOT make white opponent auto-targetable by non-forced AoE"
+        );
+        state.sim.player_clan_wars.insert((9102, 9101));
+        let war_targets = collect_hostile_aoe_targets(&world_data, &state, player_id, player_id, 150.0, false, None, now);
+        assert!(war_targets.contains(&ally), "mutual clan war opponent must be hit by non-forced AoE");
+        assert!(war_targets.contains(&summon_id), "mutual clan war opponent summon must be hit by non-forced AoE");
+        state.sim.player_clan_wars.remove(&(9101, 9102));
+        state.sim.player_clan_wars.remove(&(9102, 9101));
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = prev_clan_a;
+        state.sessions.get_mut(&ally_conn).unwrap().actor.as_mut().unwrap().clan_id = prev_clan_b;
+        // Active Olympiad match checks opponent owner_id (not summon entity id nid).
+        state.sim.olympiad.matches.push(super::olympiad::OlympiadMatch {
+            id: 777,
+            cycle: 1,
+            fight_type: "non_classed",
+            stadium_idx: 0,
+            char_a_id: i64::from(player_id),
+            char_b_id: i64::from(ally),
+            return_a: (100_000, 100_000, -3500, 0),
+            return_b: (100_040, 100_000, -3500, 0),
+            damage_a: 0.0,
+            damage_b: 0.0,
+            started_at_ms: now,
+            started_epoch_ms: 0,
+            phase: super::olympiad::OlympiadMatchPhase::Fighting,
+            defeated_char_id: None,
+            disconnected_char_id: None,
+            last_countdown_sec: None,
+            hud_dirty: false,
+            last_vitals_a: (0, 0, 0, 0),
+            last_vitals_b: (0, 0, 0, 0),
+        });
+        let oly_targets = collect_hostile_aoe_targets(&world_data, &state, player_id, player_id, 150.0, false, None, now);
+        assert!(oly_targets.contains(&ally), "active Olympiad opponent must be hit by non-forced AoE");
+        assert!(oly_targets.contains(&summon_id), "active Olympiad opponent summon must be hit using owner_id");
+        // Same-clan/same-ally opponents (and their summons) remain targetable in active Olympiad
+        // and open Giran Arena (matching is_auto_attackable / target_is_valid), while staying
+        // protected from non-forced AoE and forced splash outside arena/Olympiad.
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = 9201;
+        state.sessions.get_mut(&ally_conn).unwrap().actor.as_mut().unwrap().clan_id = 9201;
+        state.sessions.get_mut(&1).unwrap().party_id = Some(88);
+        state.sessions.get_mut(&ally_conn).unwrap().party_id = Some(88);
+        let oly_same_clan_targets = collect_hostile_aoe_targets(&world_data, &state, player_id, player_id, 150.0, false, None, now);
+        assert!(oly_same_clan_targets.contains(&ally), "active Olympiad must allow hitting same-clan/same-party opponent");
+        assert!(oly_same_clan_targets.contains(&summon_id), "active Olympiad must allow hitting same-clan/same-party opponent summon");
+        state.sim.olympiad.matches.retain(|m| m.id != 777);
+        // Open Giran Arena: same clan & same ally are targetable (white), same party stays protected.
+        let _ = state.hot_world.set_position(player_id, 73_000.0, 142_620.0, -3_700.0);
+        let _ = state.hot_world.set_position(ally, 73_000.0, 142_660.0, -3_700.0);
+        let _ = state.hot_world.set_position(summon_id, 73_000.0, 142_660.0, -3_700.0);
+        assert!(
+            !collect_hostile_aoe_targets(&world_data, &state, player_id, player_id, 150.0, false, None, now).contains(&ally),
+            "open Giran Arena must still protect same-party member"
+        );
+        state.sessions.get_mut(&1).unwrap().party_id = None;
+        state.sessions.get_mut(&ally_conn).unwrap().party_id = None;
+        let arena_same_clan = collect_hostile_aoe_targets(&world_data, &state, player_id, player_id, 150.0, false, None, now);
+        assert!(arena_same_clan.contains(&ally), "open Giran Arena must allow hitting same-clan opponent");
+        assert!(arena_same_clan.contains(&summon_id), "open Giran Arena must allow hitting same-clan opponent summon");
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = 9201;
+        state.sessions.get_mut(&ally_conn).unwrap().actor.as_mut().unwrap().clan_id = 9202;
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_ally_id = 555;
+        state.sessions.get_mut(&ally_conn).unwrap().actor.as_mut().unwrap().clan_ally_id = 555;
+        let arena_same_ally = collect_hostile_aoe_targets(&world_data, &state, player_id, player_id, 150.0, false, None, now);
+        assert!(arena_same_ally.contains(&ally), "open Giran Arena must allow hitting same-ally opponent");
+        assert!(arena_same_ally.contains(&summon_id), "open Giran Arena must allow hitting same-ally opponent summon");
+        // Wilderness: same-ally flagged player is excluded from non-forced AoE and forced splash,
+        // yet included as an explicit Ctrl-forced primary target (matching target_is_valid).
+        let _ = state.hot_world.set_position(player_id, 100_000.0, 100_000.0, -3500.0);
+        let _ = state.hot_world.set_position(ally, 100_040.0, 100_000.0, -3500.0);
+        let _ = state.hot_world.set_position(summon_id, 100_040.0, 100_000.0, -3500.0);
+        state.sessions.get_mut(&ally_conn).unwrap().pvp_flag_until_ms = now + 20_000;
+        assert!(
+            !collect_hostile_aoe_targets(&world_data, &state, player_id, player_id, 150.0, false, None, now).contains(&ally),
+            "wilderness non-forced AoE must protect flagged same-ally member"
+        );
+        assert!(
+            !collect_hostile_aoe_targets(&world_data, &state, player_id, player_id, 150.0, true, None, now).contains(&ally),
+            "wilderness forced splash must protect flagged same-ally member"
+        );
+        assert!(
+            collect_hostile_aoe_targets(&world_data, &state, player_id, ally, 150.0, true, Some(ally), now).contains(&ally),
+            "wilderness explicit Ctrl-forced primary same-ally target must be included"
+        );
+        state.sessions.get_mut(&ally_conn).unwrap().pvp_flag_until_ms = 0;
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = prev_clan_a;
+        state.sessions.get_mut(&ally_conn).unwrap().actor.as_mut().unwrap().clan_id = prev_clan_b;
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_ally_id = 0;
+        state.sessions.get_mut(&ally_conn).unwrap().actor.as_mut().unwrap().clan_ally_id = 0;
+        state.npc_world.summons.remove(&summon_id);
+        // Peace zone excludes bystander.
+        let _ = state.hot_world.set_position(player_id, 83400.0, 147943.0, -3404.0);
+        let _ = state.hot_world.set_position(ally, 83440.0, 147943.0, -3404.0);
+        assert!(!collect_hostile_aoe_targets(&world_data, &state, player_id, player_id, 150.0, false, None, now).contains(&ally));
+
+        // 10. apply_skill_dispel reads player actor.combat.cancel_vuln_mul (passive/gear, even with empty buff vuln).
+        let _ = state.hot_world.set_position(player_id, 100_000.0, 100_000.0, -3500.0);
+        let _ = state.hot_world.set_position(ally, 100_040.0, 100_000.0, -3500.0);
+        state.sessions.get_mut(&ally_conn).unwrap().effects.clear();
+        state.sessions.get_mut(&ally_conn).unwrap().effects.push(make_haste(99, now + 60_000));
+        if let Some(a) = state.sessions.get_mut(&ally_conn).and_then(|s| s.actor.as_mut()) {
+            a.combat.cancel_vuln_mul = 0.0;
+        }
+        let mut cancel_cast = heal_cast.clone();
+        cancel_cast.skill_id = 1056;
+        cancel_cast.skill_level = 1;
+        cancel_cast.magic_skill = true;
+        cancel_cast.is_enemy_target = true;
+        cancel_cast.target_id = ally;
+        cancel_cast.area_radius = 0.0;
+        cancel_cast.landing_kind = CastLandingKind::Cancel;
+        assert_eq!(apply_skill_dispel(&world_data, &store, &mut state, player_id, &cancel_cast, now, &mut out), 0);
+        assert!(state.sessions.get(&ally_conn).unwrap().effects.iter().any(|e| e.key == "haste_test"));
+
+        // 11. Bluff heading turns target back to caster (both behind & front casts), emits 0x62+0x63,
+        // and reflected self disruption clears target & flips heading when allow_self=true.
+        let _ = state.hot_world.set_position(player_id, 100_000.0, 100_000.0, -3500.0);
+        let _ = state.hot_world.set_position(ally, 100_040.0, 100_000.0, -3500.0);
+        if let Some(a) = state.sessions.get_mut(&1).and_then(|s| s.actor.as_mut()) {
+            a.head = 0;
+        }
+        if let Some(a) = state.sessions.get_mut(&ally_conn).and_then(|s| s.actor.as_mut()) {
+            a.head = 0;
+        }
+        out.clear();
+        apply_target_disruptions(&mut state, player_id, ally, false, true, false, now, &mut out);
+        assert_eq!(state.sessions.get(&ally_conn).unwrap().actor.as_ref().unwrap().head, 0, "behind Bluff keeps back to caster");
+        let pkts = packets_of(&out);
+        let sent_opcodes: Vec<u8> = pkts.iter().filter_map(|d| d.first().copied()).collect();
+        assert!(sent_opcodes.contains(&0x62) && sent_opcodes.contains(&0x63), "must emit BeginRotation(0x62) + StopRotation(0x63)");
+        let stop_pkt = pkts.iter().find(|d| d.first() == Some(&0x63)).unwrap().clone();
+        assert_eq!(i32::from_le_bytes([stop_pkt[5], stop_pkt[6], stop_pkt[7], stop_pkt[8]]), 0);
+        assert_eq!(i32::from_le_bytes([stop_pkt[9], stop_pkt[10], stop_pkt[11], stop_pkt[12]]), 65535);
+        // Front cast: target faces caster (32768) -> turns back to caster (0).
+        if let Some(a) = state.sessions.get_mut(&ally_conn).and_then(|s| s.actor.as_mut()) {
+            a.head = 32_768;
+        }
+        out.clear();
+        apply_target_disruptions(&mut state, player_id, ally, false, true, false, now, &mut out);
+        assert_eq!(state.sessions.get(&ally_conn).unwrap().actor.as_ref().unwrap().head, 0, "front Bluff turns back to caster");
+        let begin_pkt = packets_of(&out).into_iter().find(|d| d.first() == Some(&0x62)).unwrap();
+        assert_eq!(i32::from_le_bytes([begin_pkt[5], begin_pkt[6], begin_pkt[7], begin_pkt[8]]), 32_768);
+        assert_eq!(i32::from_le_bytes([begin_pkt[13], begin_pkt[14], begin_pkt[15], begin_pkt[16]]), 65535);
+        // Reflected self disruption: allow_self=false no-ops; allow_self=true clears target & flips heading.
+        state.sessions.get_mut(&1).unwrap().target_id = Some(ally as i32);
+        apply_target_disruptions(&mut state, player_id, player_id, true, true, false, now, &mut out);
+        assert_eq!(state.sessions.get(&1).unwrap().target_id, Some(ally as i32));
+        apply_target_disruptions(&mut state, player_id, player_id, true, true, true, now, &mut out);
+        assert_eq!(state.sessions.get(&1).unwrap().target_id, None);
+        assert_eq!(state.sessions.get(&1).unwrap().actor.as_ref().unwrap().head, 32_768);
+
+        // 12. Elemental Seed cross-element refresh keeps earlier effect alive & 4th-seed eviction removes stale icon.
+        let mut seed_world = LoadedWorldData::minimal_builtin();
+        for (sid, name) in [(1285u32, "Seed of Fire"), (1286, "Seed of Water"), (1287, "Seed of Wind")] {
+            seed_world.add_test_skill(
+                crate::data_loader::SkillDef {
+                    self_id: sid,
+                    name: name.to_string(),
+                    passive: false,
+                    spell: true,
+                    distance: 600,
+                    hit_time: 4000,
+                    reuse: 3_600_000,
+                    buff: 0,
+                    summon_total_life_time: 0,
+                    summon_time_lost_idle: 0,
+                    summon_time_lost_active: 0,
+                    summon_item_id_ot: 0,
+                    summon_item_consume_steps: 0,
+                    summon_is_cubic: false,
+                    summon_activation_time_s: 0,
+                    summon_activation_chance: 0,
+                    summon_save_cubic_on_exit: false,
+                    levels: vec![1],
+                    level_defs: vec![crate::data_loader::SkillLevelDef {
+                        level: 1,
+                        power: 1.0,
+                        mp: 250.0,
+                        mp_consume1: 50.0,
+                        mp_consume2: 200.0,
+                        hp: 0.0,
+                        magic_level: None,
+                        item_id: 0,
+                        item_count: 0,
+                        item_count_ot: 0,
+                        npc_id: 0,
+                        reuse: None,
+                    }],
+                },
+            );
+        }
+        state.sessions.get_mut(&1).unwrap().elemental_seeds.clear();
+        state.sessions.get_mut(&1).unwrap().effects.clear();
+        apply_elemental_seed(&seed_world, &store, &mut state, player_id, player_id, 1285, 1, 10_000, &mut out);
+        apply_elemental_seed(&seed_world, &store, &mut state, ally, player_id, 1286, 1, 14_000, &mut out);
+        {
+            let s = state.sessions.get(&1).unwrap();
+            assert_eq!(s.elemental_seeds.iter().map(|(_, e)| *e).collect::<Vec<_>>(), vec![19_000, 19_000]);
+            let fire_exp = s.effects.iter().find(|e| e.id == 1285).and_then(|e| e.expires_at_ms);
+            assert_eq!(fire_exp, Some(19_000), "cross-element seed refresh must extend 1285 visual expiry");
+        }
+        // At t=15_000 (past original 1285 expiry of 15_000), sync must keep both fire and water.
+        {
+            let s = state.sessions.get_mut(&1).unwrap();
+            super::effects::sync_elemental_seeds_with_effects(&mut s.elemental_seeds, &s.effects, 15_000);
+            assert_eq!(s.elemental_seeds.len(), 2);
+        }
+        // 3rd seed (wind) at 14_100, then 4th seed (water) at 14_200 evicts fire & drops 1285 icon.
+        apply_elemental_seed(&seed_world, &store, &mut state, player_id, player_id, 1287, 1, 14_100, &mut out);
+        apply_elemental_seed(&seed_world, &store, &mut state, player_id, player_id, 1286, 1, 14_200, &mut out);
+        {
+            let s = state.sessions.get(&1).unwrap();
+            assert!(s.elemental_seeds.iter().all(|(el, _)| el != "fire"));
+            assert!(s.effects.iter().all(|e| e.id != 1285), "4th-seed eviction must remove 1285 icon");
+        }
+    }
+
+    #[test]
+    fn skill_mastery_and_focus_multiplier_reset_reuse_when_triggered() {
+        let (mut world_data, store, mut state, player_id, mob_id) = mystic_test_world(500.0, -90400);
+        world_data.add_test_skill(SkillDef {
+            self_id: 1177,
+            name: "Wind Strike".to_string(),
+            passive: false,
+            spell: true,
+            distance: 600,
+            hit_time: 1200,
+            reuse: 6000,
+            buff: 0,
+            summon_total_life_time: 0,
+            summon_time_lost_idle: 0,
+            summon_time_lost_active: 0,
+            summon_item_id_ot: 0,
+            summon_item_consume_steps: 0,
+            summon_is_cubic: false,
+            summon_activation_time_s: 0,
+            summon_activation_chance: 0,
+            summon_save_cubic_on_exit: false,
+            levels: vec![1],
+            level_defs: vec![SkillLevelDef {
+                level: 1,
+                power: 12.0,
+                mp: 9.0,
+                mp_consume1: 2.0,
+                mp_consume2: 7.0,
+                hp: 0.0,
+                magic_level: Some(1),
+                item_id: 0,
+                item_count: 0,
+                item_count_ot: 0,
+                npc_id: 0,
+                reuse: None,
+            }],
+        });
+        {
+            let s = state.sessions.get_mut(&1).unwrap();
+            s.known_skills.insert(1177, (1, false));
+            s.target_id = Some(mob_id as i32);
+            s.known_npcs.insert(mob_id);
+        }
+        let mut out = Vec::new();
+        // Negative control: mastery 0 keeps positive reuse.
+        {
+            let a = state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap();
+            a.combat.skill_mastery = 0.0;
+            a.combat.skill_mastery_mul = 1.0;
+        }
+        handle_skill_use_request(&world_data, &store, &mut state, 1, 1177, false, &mut out);
+        assert!(
+            state.sessions.get(&1).unwrap().skill_reuse_duration_ms.get(&1177).copied().unwrap_or(0) > 0,
+            "without skill mastery, reuse must remain positive"
+        );
+
+        // Positive control: mastery_base=50, mastery_mul=2 saturates chance to 100% -> reuse resets to 0.
+        if let Some(sn) = state.hot_world.get_entity(player_id) {
+            let _ = state.hot_world.set_vitals(player_id, sn.max_hp, sn.max_hp, sn.max_mp, sn.max_mp, sn.cp, sn.max_cp);
+        }
+        {
+            let s = state.sessions.get_mut(&1).unwrap();
+            s.combat.active_cast = None;
+            s.skill_reuse_until.clear();
+            let a = s.actor.as_mut().unwrap();
+            a.combat.skill_mastery = 50.0;
+            a.combat.skill_mastery_mul = 2.0;
+        }
+        handle_skill_use_request(&world_data, &store, &mut state, 1, 1177, false, &mut out);
+        assert_eq!(
+            state.sessions.get(&1).unwrap().skill_reuse_duration_ms.get(&1177).copied(),
+            Some(0),
+            "skill mastery + Focus Skill Mastery multiplier must zero reuse when triggered"
+        );
+    }
+
+    #[test]
+    fn r1_approach_seed_expiry_peace_seed_and_same_cc_aoe_guards() {
+        let (mut world_data, store, mut state, player_id, mob_id) = mystic_test_world(1000.0, 50);
+        let ally = player_id + 1;
+        let ally_conn = 2u64;
+        let mut ally_actor = state.sessions.get(&1).unwrap().actor.clone().unwrap();
+        ally_actor.char_id = i64::from(ally);
+        ally_actor.name = "headless-cc-ally".to_string();
+        ally_actor.clan_id = 0;
+        ally_actor.clan_ally_id = 0;
+        let mut ally_sess = ConnSession::new([0u8; 8]);
+        ally_sess.actor = Some(ally_actor);
+        ally_sess.phase = ConnPhase::InWorld;
+        state.sessions.insert(ally_conn, ally_sess);
+        state.char_to_conn.insert(i64::from(ally), ally_conn);
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: ally,
+            flags: FLAG_ALIVE,
+            hp: 1000.0,
+            max_hp: 1000.0,
+            mp: 1000.0,
+            max_mp: 1000.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 0.0,
+            mp_regen: 0.0,
+            cp_regen: 0.0,
+            x: 100_040.0,
+            y: 100_000.0,
+            z: -3500.0,
+            move_speed: 115.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        state.sessions.get_mut(&1).unwrap().known_actors.insert(i64::from(ally));
+        let _ = state.hot_world.set_position(player_id, 100_000.0, 100_000.0, -3500.0);
+        if let Some(ps) = state.hot_world.get_entity(player_id) {
+            let _ = state.hot_world.set_vitals(player_id, ps.max_hp, ps.max_hp, 2000.0, 2000.0, ps.cp, ps.max_cp);
+        }
+
+        // Register Seed of Fire (1285), Aura Symphony (1288), and Wind Strike (1177).
+        add_test_skill(&mut world_data, 1285, "Seed of Fire", true, 600, 4000, 1000, 0, 1.0, (0, 0));
+        add_test_skill(&mut world_data, 1288, "Aura Symphony", true, 900, 7000, 1000, 0, 100.0, (0, 0));
+        add_test_skill(&mut world_data, 1177, "Wind Strike", true, 600, 4000, 1000, 0, 50.0, (0, 0));
+        for sid in [1285i32, 1288, 1177] {
+            state.sessions.get_mut(&1).unwrap().known_skills.insert(sid, (1, false));
+        }
+
+        // 1. Out-of-range Aura Symphony (1288): seeds expiring during approach must reject cast (no 0x48).
+        let now = state.wall_clock.now_ms();
+        state.sessions.get_mut(&ally_conn).unwrap().pvp_flag_until_ms = now + 60_000;
+        state.sessions.get_mut(&1).unwrap().elemental_seeds = vec![
+            ("fire".to_string(), now.saturating_sub(1)),
+            ("water".to_string(), now.saturating_sub(1)),
+        ];
+        state.sessions.get_mut(&1).unwrap().skill_approach = Some(PlayerSkillApproach {
+            skill_id: 1288,
+            target_id: ally,
+            cast_range: 900.0,
+            ctrl: false,
+            next_repath_ms: 0,
+        });
+        let mut out = Vec::new();
+        tick_player_skill_approach(&world_data, &store, &mut state, 1, player_id, true, now, &mut out);
+        let ops: Vec<u8> = packets_of(&out).iter().filter_map(|p| p.first().copied()).collect();
+        assert!(!ops.contains(&0x48), "expired seeds after approach must NOT start Aura Symphony cast: {ops:?}");
+        assert!(ops.contains(&0x25), "expired seeds after approach must send ActionFailed: {ops:?}");
+
+        // Also verify begin_skill_cast itself blocks seeds expired between wall_clock and synthetic now_ms.
+        state.sessions.get_mut(&1).unwrap().elemental_seeds = vec![
+            ("fire".to_string(), now + 5_000),
+            ("water".to_string(), now + 5_000),
+        ];
+        state.sessions.get_mut(&1).unwrap().skill_approach = Some(PlayerSkillApproach {
+            skill_id: 1288,
+            target_id: ally,
+            cast_range: 900.0,
+            ctrl: false,
+            next_repath_ms: 0,
+        });
+        out.clear();
+        tick_player_skill_approach(&world_data, &store, &mut state, 1, player_id, true, now + 6_000, &mut out);
+        let ops: Vec<u8> = packets_of(&out).iter().filter_map(|p| p.first().copied()).collect();
+        assert!(!ops.contains(&0x48), "begin_skill_cast must reject seeds expired at now_ms: {ops:?}");
+        assert!(ops.contains(&0x25), "begin_skill_cast expired seeds must send ActionFailed: {ops:?}");
+
+        // Positive control: live seeds after approach DO start Aura Symphony cast (0x48).
+        state.sessions.get_mut(&1).unwrap().elemental_seeds = vec![
+            ("fire".to_string(), now + 10_000),
+            ("water".to_string(), now + 10_000),
+        ];
+        state.sessions.get_mut(&1).unwrap().skill_approach = Some(PlayerSkillApproach {
+            skill_id: 1288,
+            target_id: ally,
+            cast_range: 900.0,
+            ctrl: false,
+            next_repath_ms: 0,
+        });
+        out.clear();
+        tick_player_skill_approach(&world_data, &store, &mut state, 1, player_id, true, now + 6_000, &mut out);
+        let ops: Vec<u8> = packets_of(&out).iter().filter_map(|p| p.first().copied()).collect();
+        assert!(ops.contains(&0x48), "live seeds after approach must start Aura Symphony cast: {ops:?}");
+        state.sessions.get_mut(&1).unwrap().combat.reset();
+        state.sessions.get_mut(&1).unwrap().skill_reuse_until.clear();
+
+        // 2. Out-of-range Seed of Fire (1285) on an ally inside Giran peace zone must succeed after approaching.
+        let _ = state.hot_world.set_position(player_id, 83_400.0, 147_943.0, -3404.0);
+        let _ = state.hot_world.set_position(ally, 83_440.0, 147_943.0, -3404.0);
+        state.sessions.get_mut(&1).unwrap().skill_approach = Some(PlayerSkillApproach {
+            skill_id: 1285,
+            target_id: ally,
+            cast_range: 600.0,
+            ctrl: false,
+            next_repath_ms: 0,
+        });
+        out.clear();
+        tick_player_skill_approach(&world_data, &store, &mut state, 1, player_id, true, now + 6_100, &mut out);
+        let ops: Vec<u8> = packets_of(&out).iter().filter_map(|p| p.first().copied()).collect();
+        assert!(ops.contains(&0x48), "Seed of Fire (1285) on peace-zone ally must NOT be rejected after approach: {ops:?}");
+        state.sessions.get_mut(&1).unwrap().combat.reset();
+        state.sessions.get_mut(&1).unwrap().skill_reuse_until.clear();
+
+        // 3. Same-Command-Channel protection blocks forced aura (347) and forced/direct ranged AoE on CC mate summon.
+        let _ = state.hot_world.set_position(player_id, 100_000.0, 100_000.0, -3500.0);
+        let _ = state.hot_world.set_position(ally, 100_040.0, 100_000.0, -3500.0);
+        state.sessions.get_mut(&1).unwrap().party_id = None;
+        state.sessions.get_mut(&ally_conn).unwrap().party_id = None;
+        state.sessions.get_mut(&1).unwrap().target_id = Some(ally as i32);
+        state.sessions.get_mut(&ally_conn).unwrap().pvp_flag_until_ms = now + 60_000;
+        let summon_id = mob_id;
+        state.sessions.get_mut(&1).unwrap().known_npcs.insert(summon_id);
+        let _ = state.hot_world.set_position(summon_id, 100_040.0, 100_000.0, -3500.0);
+        state.npc_world.summons.insert(
+            summon_id,
+            super::summon::SummonState::new_servitor(
+                i64::from(ally), 1276, super::summon::SummonControlMode::Idle,
+                true, 60_000, 60_000, 1000, 1000, 0, 0, 0, 0, 0, 0,
+            ),
+        );
+        let dummy_a = i64::from(player_id + 100);
+        let dummy_b = i64::from(player_id + 101);
+        state.sim.parties = super::party::PartyRegistry::default();
+        state.sim.parties.insert_test_party(i64::from(player_id), 0, &[(i64::from(player_id), "p1a"), (dummy_a, "p1b")]);
+        state.sim.parties.insert_test_party(i64::from(ally), 0, &[(i64::from(ally), "p2a"), (dummy_b, "p2b")]);
+        assert!(state.sim.parties.create_command_channel(i64::from(player_id), true, 5).is_ok());
+        assert!(state.sim.parties.add_party_to_command_channel(i64::from(player_id), i64::from(ally)).is_ok());
+        assert!(super::pvp::actors_in_same_command_channel(&state, i64::from(player_id), i64::from(ally)));
+        // Forced self-centered aura with CC mate selected -> MUST exclude CC mate.
+        let cc_aura = collect_hostile_aoe_targets(&world_data, &state, player_id, player_id, 150.0, true, None, now);
+        assert!(!cc_aura.contains(&ally), "forced aura must NOT hit same-CC mate");
+        // Forced ranged AoE targeting CC mate summon -> MUST exclude CC mate summon.
+        let cc_summon = collect_hostile_aoe_targets(&world_data, &state, player_id, summon_id, 150.0, true, Some(summon_id), now);
+        assert!(!cc_summon.contains(&summon_id), "forced ranged AoE must NOT hit same-CC mate summon");
+        // Direct enemy skill cast on CC mate summon -> refused immediately with no 0x48.
+        state.sessions.get_mut(&1).unwrap().target_id = Some(summon_id as i32);
+        out.clear();
+        handle_skill_use_request(&world_data, &store, &mut state, 1, 1177, true, &mut out);
+        assert!(!packets_of(&out).iter().any(|p| p.first() == Some(&0x48)), "direct enemy skill on same-CC summon must be refused");
+        // Positive control: once Command Channel is cleared, both CC mate and summon are hit.
+        state.sim.parties = super::party::PartyRegistry::default();
+        state.sessions.get_mut(&1).unwrap().target_id = Some(ally as i32);
+        let non_cc_aura = collect_hostile_aoe_targets(&world_data, &state, player_id, player_id, 150.0, true, None, now);
+        assert!(non_cc_aura.contains(&ally), "positive control: flagged non-CC player must be hit");
+        let non_cc_summon = collect_hostile_aoe_targets(&world_data, &state, player_id, summon_id, 150.0, true, Some(summon_id), now);
+        assert!(non_cc_summon.contains(&summon_id), "positive control: flagged non-CC player summon must be hit");
     }
 
     #[test]
@@ -8692,12 +10310,17 @@ mod tests {
             is_create_item_skill: false,
             landing_kind: CastLandingKind::None,
             area_radius: 0.0,
+            is_aura: false,
+            force: false,
             target_is_party: false,
             target_is_ally: false,
             cp_damage_percent: 0.0,
             mana_heal_percent: 0.0,
             recall_where: RecallWhere::Town,
             over_hit: false,
+            turn_back: false,
+            remove_target: false,
+            is_seed_skill: false,
             is_resurrect_skill: false,
             resurrect_percent: 0.0,
             effect_range: 0.0,
@@ -9072,12 +10695,17 @@ mod tests {
             is_create_item_skill: false,
             landing_kind: CastLandingKind::None,
             area_radius: 200.0,
+            is_aura: true,
+            force: false,
             target_is_party: false,
             target_is_ally: false,
             cp_damage_percent: 0.0,
             mana_heal_percent: 0.0,
             recall_where: RecallWhere::Town,
             over_hit: false,
+            turn_back: false,
+            remove_target: false,
+            is_seed_skill: false,
             is_resurrect_skill: false,
             resurrect_percent: 0.0,
             effect_range: 0.0,
@@ -9237,12 +10865,17 @@ mod tests {
             is_create_item_skill: false,
             landing_kind,
             area_radius: 0.0,
+            is_aura: false,
+            force: false,
             target_is_party: false,
             target_is_ally: false,
             cp_damage_percent: 0.0,
             mana_heal_percent: 0.0,
             recall_where: RecallWhere::Town,
             over_hit: false,
+            turn_back: false,
+            remove_target: false,
+            is_seed_skill: false,
             is_resurrect_skill: is_res,
             resurrect_percent: if is_res { 10.0 } else { 0.0 },
             effect_range: if is_res { 600.0 } else { 0.0 },
@@ -9392,5 +11025,349 @@ mod tests {
             .collect();
         assert!(!saw_wyvern_block_msg(&out), "Wyvern Aegis (327) must not be blocked by wyvern mount gate: {ops:?}");
         assert!(saw_opcode(&out, 0x48), "Wyvern Aegis (327) must emit MagicSkillUse (0x48) on wyvern: {ops:?}");
+    }
+
+    #[test]
+    fn bluff_358_via_tick_player_skill_cast_rolls_once_and_handles_reflection() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let (_, store, mut state, player_id, _mob_id) = mystic_test_world(1000.0, 50);
+        let world_data = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
+        let now = state.wall_clock.now_ms();
+        let target_id = add_second_player(&mut state, &store, &world_data, 2, "HeadlessBluffT", 1000.0, 500.0);
+        let tconn = *state.char_to_conn.get(&i64::from(target_id)).unwrap();
+        let _ = state.hot_world.set_position(player_id, 100_000.0, 100_000.0, -3500.0);
+        let _ = state.hot_world.set_position(target_id, 100_040.0, 100_000.0, -3500.0);
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().level = 77;
+        state.sessions.get_mut(&tconn).unwrap().actor.as_mut().unwrap().level = 77;
+
+        let make_bluff = |land_at_ms: u64| PlayerActiveCast {
+            skill_id: 358,
+            skill_level: 1,
+            target_id,
+            magic_skill: false,
+            trait_kind: DamageTrait::None,
+            mp_cost: 0.0,
+            hp_cost: 0.0,
+            power: 90.0,
+            base_crit_rate: 0.0,
+            magic_level: 77.0,
+            level_depend: 1.0,
+            rolls_magic_level: true,
+            is_enemy_target: true,
+            is_damage_skill: false,
+            is_effect_skill: true,
+            is_spoil: false,
+            is_sweep: false,
+            is_sow: false,
+            is_harvest: false,
+            spoil_on_hit: false,
+            is_drain_skill: false,
+            is_cleanse_skill: false,
+            is_create_item_skill: false,
+            landing_kind: CastLandingKind::AggroReduceChar,
+            area_radius: 0.0,
+            is_aura: false,
+            force: true,
+            target_is_party: false,
+            target_is_ally: false,
+            cp_damage_percent: 0.0,
+            mana_heal_percent: 0.0,
+            recall_where: RecallWhere::Town,
+            over_hit: false,
+            turn_back: true,
+            remove_target: true,
+            is_seed_skill: false,
+            is_resurrect_skill: false,
+            resurrect_percent: 0.0,
+            effect_range: 40.0,
+            lethal: None,
+            is_summon_skill: false,
+            absorb_part: 0.0,
+            absorb_abs: 0.0,
+            consume_item_id: 0,
+            consume_item_count: 0,
+            summon_npc_template_id: 0,
+            summon_item_id: 0,
+            summon_item_count: 0,
+            is_corpse_target: false,
+            launch_at_ms: None,
+            launched: true,
+            land_at_ms,
+            cool_end_ms: land_at_ms,
+            landed: false,
+            is_item_skill: false,
+            weapon_self_id: 0,
+        };
+        let count_resist_msgs = |out: &[OutboundCmd]| -> usize {
+            out.iter()
+                .filter(|cmd| match cmd {
+                    OutboundCmd::Send(1, f) => l2_c4_protocol::unframe_body(f)
+                        .ok()
+                        .is_some_and(|b| {
+                            b.len() >= 5
+                                && b[0] == 0x64
+                                && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == 158
+                        }),
+                    _ => false,
+                })
+                .count()
+        };
+
+        // Pick deterministic seeds where first roll fails (> 99%) vs succeeds (< 1%).
+        let mut fail_seed = 0u64;
+        let mut pass_seed = 0u64;
+        for s in 1..2048u64 {
+            let mut rng = l2_hot_combat_core::CombatRng::new(s);
+            let r0 = rng.next_f64() * 100.0;
+            if fail_seed == 0 && r0 > 99.0 {
+                fail_seed = s;
+            }
+            if pass_seed == 0 && r0 < 1.0 {
+                pass_seed = s;
+            }
+            if fail_seed != 0 && pass_seed != 0 {
+                break;
+            }
+        }
+        assert!(fail_seed != 0 && pass_seed != 0);
+
+        // 1. Failed roll: EXACTLY 1 resist message, NO stun, NO remove_target, NO turn_back.
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().level = 77;
+        state.sessions.get_mut(&tconn).unwrap().actor.as_mut().unwrap().level = 77;
+        state.sessions.get_mut(&tconn).unwrap().target_id = Some(player_id as i32);
+        state.sessions.get_mut(&tconn).unwrap().actor.as_mut().unwrap().head = 1234;
+        state.sessions.get_mut(&1).unwrap().combat.active_cast = Some(make_bluff(now));
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(fail_seed);
+        let mut out = Vec::new();
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, player_id, true, now, &mut out);
+        assert_eq!(count_resist_msgs(&out), 1, "Bluff must perform exactly one land roll on miss");
+        assert!(state.sessions[&tconn].effects.iter().all(|e| e.key != "stun" && e.id != 358));
+        assert_eq!(state.sessions[&tconn].target_id, Some(player_id as i32));
+        assert_eq!(state.sessions[&tconn].actor.as_ref().unwrap().head, 1234);
+
+        // 2. Passing roll: 0 resist messages, Stun + remove_target + turn_back all apply together.
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().level = 77;
+        state.sessions.get_mut(&tconn).unwrap().actor.as_mut().unwrap().level = 77;
+        state.sessions.get_mut(&1).unwrap().combat.active_cast = Some(make_bluff(now + 10));
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(pass_seed);
+        out.clear();
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, player_id, true, now + 10, &mut out);
+        assert_eq!(count_resist_msgs(&out), 0);
+        assert!(state.sessions[&tconn].effects.iter().any(|e| e.key == "stun" || e.id == 358));
+        assert_eq!(state.sessions[&tconn].target_id, None);
+        assert_ne!(state.sessions[&tconn].actor.as_ref().unwrap().head, 1234);
+
+        // 3. Reflection: 100% physical skill reflect stuns & flips ONLY the caster, NEVER both.
+        state.sessions.get_mut(&tconn).unwrap().effects.clear();
+        state.sessions.get_mut(&tconn).unwrap().target_id = Some(player_id as i32);
+        state.sessions.get_mut(&tconn).unwrap().actor.as_mut().unwrap().head = 1234;
+        state.sessions.get_mut(&tconn).unwrap().effects.push(super::super::effects::ActiveEffect {
+            key: "reflect_phys".to_string(),
+            id: 9999,
+            level: 1,
+            name: "Reflect Phys".to_string(),
+            kind: l2_hot_combat_core::EffectKind::Buff,
+            category: "buff".to_string(),
+            stack_family: None,
+            stack_order: 1.0,
+            dispellable: true,
+            toggle: false,
+            stats: vec![("reflectSkillPhysic".to_string(), 100.0)],
+            conditional_stats: Vec::new(),
+            bool_stats: Vec::new(),
+            dot: None,
+            hot: None,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: target_id,
+            expires_at_ms: Some(now + 60_000),
+            sequence: 50,
+        });
+        state.sessions.get_mut(&1).unwrap().target_id = Some(target_id as i32);
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().head = 0;
+        // Pick a seed where roll 0 (reflection) < 100 (always true) and roll 1 (stun land) < 1.
+        let mut reflect_pass_seed = 0u64;
+        for s in 1..2048u64 {
+            let mut rng = l2_hot_combat_core::CombatRng::new(s);
+            let _refl = rng.next_f64() * 100.0;
+            if rng.next_f64() * 100.0 < 1.0 {
+                reflect_pass_seed = s;
+                break;
+            }
+        }
+        assert!(reflect_pass_seed != 0);
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().level = 77;
+        state.sessions.get_mut(&tconn).unwrap().actor.as_mut().unwrap().level = 77;
+        state.sessions.get_mut(&1).unwrap().combat.active_cast = Some(make_bluff(now + 20));
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(reflect_pass_seed);
+        out.clear();
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, player_id, true, now + 20, &mut out);
+        assert!(
+            state.sessions[&1].effects.iter().any(|e| e.key == "stun" || e.id == 358),
+            "reflected Bluff must stun caster"
+        );
+        assert_eq!(state.sessions[&1].target_id, None, "reflected Bluff must clear caster target");
+        assert_eq!(state.sessions[&1].actor.as_ref().unwrap().head, 32_768, "reflected Bluff must flip caster 180 deg");
+        assert!(
+            state.sessions[&tconn].effects.iter().all(|e| e.key != "stun" && e.id != 358),
+            "reflected Bluff must NOT also stun the original target"
+        );
+        assert_eq!(state.sessions[&tconn].target_id, Some(player_id as i32));
+        assert_eq!(state.sessions[&tconn].actor.as_ref().unwrap().head, 1234);
+    }
+
+    #[test]
+    fn thunder_storm_48_and_ranged_aoe_debuff_hit_hostile_targets_only_never_caster() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let (_, store, mut state, _p0, _mob_id) = mystic_test_world(1000.0, 50);
+        let world_data = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
+        let now = state.wall_clock.now_ms();
+        // Use a DB-backed Lv70 caster so mark_attack_on_playable DB refresh keeps level=70 vs Lv70 enemies.
+        let player_id = add_second_player(&mut state, &store, &world_data, 9, "HeadlessTsCast", 5000.0, 500.0);
+        let c_conn = *state.char_to_conn.get(&i64::from(player_id)).unwrap();
+        let _ = state.hot_world.set_position(player_id, 100_000.0, 100_000.0, -3500.0);
+
+        let make_aoe = |skill_id: u32, skill_level: i32, target_id: u32, is_aura: bool, is_damage: bool, radius: f64, land_at_ms: u64| PlayerActiveCast {
+            skill_id,
+            skill_level,
+            target_id,
+            magic_skill: !is_aura,
+            trait_kind: DamageTrait::None,
+            mp_cost: 0.0,
+            hp_cost: 0.0,
+            power: if is_damage { 100.0 } else { 0.0 },
+            base_crit_rate: 0.0,
+            magic_level: 74.0,
+            level_depend: 1.0,
+            rolls_magic_level: true,
+            is_enemy_target: true,
+            is_damage_skill: is_damage,
+            is_effect_skill: true,
+            is_spoil: false,
+            is_sweep: false,
+            is_sow: false,
+            is_harvest: false,
+            spoil_on_hit: false,
+            is_drain_skill: false,
+            is_cleanse_skill: false,
+            is_create_item_skill: false,
+            landing_kind: CastLandingKind::None,
+            area_radius: radius,
+            is_aura,
+            force: false,
+            target_is_party: false,
+            target_is_ally: false,
+            cp_damage_percent: 0.0,
+            mana_heal_percent: 0.0,
+            recall_where: RecallWhere::Town,
+            over_hit: false,
+            turn_back: false,
+            remove_target: false,
+            is_seed_skill: false,
+            is_resurrect_skill: false,
+            resurrect_percent: 0.0,
+            effect_range: 600.0,
+            lethal: None,
+            is_summon_skill: false,
+            absorb_part: 0.0,
+            absorb_abs: 0.0,
+            consume_item_id: 0,
+            consume_item_count: 0,
+            summon_npc_template_id: 0,
+            summon_item_id: 0,
+            summon_item_count: 0,
+            is_corpse_target: false,
+            launch_at_ms: None,
+            launched: true,
+            land_at_ms,
+            cool_end_ms: land_at_ms,
+            landed: false,
+            is_item_skill: false,
+            weapon_self_id: 0,
+        };
+        let mut low_seed = 0u64;
+        for s in 1..200_000u64 {
+            let mut rng = l2_hot_combat_core::CombatRng::new(s);
+            if (0..6).all(|_| rng.next_f64() * 100.0 < 20.0) {
+                low_seed = s;
+                break;
+            }
+        }
+        assert!(low_seed != 0);
+
+        // 1. Empty aura (0 enemies nearby): Thunder Storm (48) must NEVER stun caster.
+        state.sessions.get_mut(&c_conn).unwrap().combat.active_cast = Some(make_aoe(48, 37, player_id, true, true, 150.0, now));
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(low_seed);
+        let mut out = Vec::new();
+        tick_player_skill_cast(&world_data, &store, &mut state, c_conn, player_id, true, now, &mut out);
+        assert!(
+            state.sessions[&c_conn].effects.iter().all(|e| e.key != "stun" && e.id != 48),
+            "Thunder Storm (48) with 0 enemies must never stun caster"
+        );
+
+        // 2. Enemy + party ally in 150u aura: ONLY flagged enemy is stunned, never caster or party ally.
+        let enemy1 = add_second_player(&mut state, &store, &world_data, 2, "HeadlessTsE1", 5000.0, 500.0);
+        let e1_conn = *state.char_to_conn.get(&i64::from(enemy1)).unwrap();
+        let ally = add_second_player(&mut state, &store, &world_data, 3, "HeadlessTsAlly", 5000.0, 500.0);
+        let a_conn = *state.char_to_conn.get(&i64::from(ally)).unwrap();
+        let _ = state.hot_world.set_position(enemy1, 100_060.0, 100_000.0, -3500.0);
+        let _ = state.hot_world.set_position(ally, 100_040.0, 100_000.0, -3500.0);
+        state.sessions.get_mut(&e1_conn).unwrap().pvp_flag_until_ms = now + 20_000;
+        state.sessions.get_mut(&c_conn).unwrap().party_id = Some(42);
+        state.sessions.get_mut(&a_conn).unwrap().party_id = Some(42);
+                state.sessions.get_mut(&c_conn).unwrap().combat.active_cast = Some(make_aoe(48, 37, player_id, true, true, 150.0, now + 10));
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(low_seed);
+        out.clear();
+        tick_player_skill_cast(&world_data, &store, &mut state, c_conn, player_id, true, now + 10, &mut out);
+        assert!(
+            state.sessions[&e1_conn].effects.iter().any(|e| e.key == "stun" || e.id == 48),
+            "Thunder Storm (48) must stun hostile enemy in aura"
+        );
+        assert!(
+            state.sessions[&a_conn].effects.iter().all(|e| e.key != "stun" && e.id != 48),
+            "Thunder Storm (48) must not stun party ally"
+        );
+        assert!(
+            state.sessions[&c_conn].effects.iter().all(|e| e.key != "stun" && e.id != 48),
+            "Thunder Storm (48) must not stun caster"
+        );
+
+        // 3. Ranged hostile AoE debuff (Poison Cloud 1167 -> area_radius=200 around enemy1):
+        //    both primary enemy1 and secondary flagged enemy2 within 200u of enemy1 receive the debuff.
+        let enemy2 = add_second_player(&mut state, &store, &world_data, 4, "HeadlessAoeE2", 5000.0, 500.0);
+        let e2_conn = *state.char_to_conn.get(&i64::from(enemy2)).unwrap();
+        let _ = state.hot_world.set_position(enemy2, 100_180.0, 100_000.0, -3500.0);
+        state.sessions.get_mut(&e2_conn).unwrap().pvp_flag_until_ms = now + 20_000;
+        state.sessions.get_mut(&e1_conn).unwrap().effects.clear();
+        state.sessions.get_mut(&e2_conn).unwrap().effects.clear();
+                let mut cloud_seed = 0u64;
+        for s in 1..2_000_000u64 {
+            let mut rng = l2_hot_combat_core::CombatRng::new(s);
+            if rng.next_f64() * 100.0 < 1.0 && rng.next_f64() * 100.0 < 1.0 {
+                cloud_seed = s;
+                break;
+            }
+        }
+        assert!(cloud_seed != 0);
+        state.sessions.get_mut(&c_conn).unwrap().combat.active_cast = Some(make_aoe(1167, 6, enemy1, false, false, 200.0, now + 20));
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(cloud_seed);
+        out.clear();
+        tick_player_skill_cast(&world_data, &store, &mut state, c_conn, player_id, true, now + 20, &mut out);
+        assert!(
+            state.sessions[&e1_conn].effects.iter().any(|e| e.id == 1167),
+            "ranged AoE debuff must land on primary enemy"
+        );
+        assert!(
+            state.sessions[&e2_conn].effects.iter().any(|e| e.id == 1167),
+            "ranged AoE debuff must land on secondary hostile enemy in radius"
+        );
+        assert!(
+            state.sessions[&a_conn].effects.iter().all(|e| e.id != 1167),
+            "ranged AoE debuff must not land on party ally"
+        );
+        assert!(
+            state.sessions[&c_conn].effects.iter().all(|e| e.id != 1167),
+            "ranged AoE debuff must not land on caster"
+        );
     }
 }

@@ -67678,7 +67678,7 @@
       ]
     },
     "oracle-vectors/karma-pk.json": {
-      "sha256": "ae82c9e0228dc0942c77e785f0f8808e573667170128c12c9d54f8c875ca2b1e",
+      "sha256": "a0ba229743a5b39d32b04fb3b90fd7dbc43405527398d032a3d75a296f3a14dc",
       "rules": [
         "karma.pk_state",
         "karma.guard_engagement",
@@ -67855,7 +67855,7 @@
       ]
     },
     "oracle-vectors/npc-death-drop.json": {
-      "sha256": "6c91a0c7af330c3ef8469191e1ecd4fecccc8e73130894056808232e6e9be19a",
+      "sha256": "ce51fa6ba3910d1f719694aec67f4fd40182a35a64625e58b7ee4066a7d3f62a",
       "rules": [
         "death.npc_kill_item_drop"
       ],
@@ -68019,7 +68019,7 @@
       ]
     },
     "oracle-vectors/pk-item-drop.json": {
-      "sha256": "768ae34228e019a6173fcf0eed85e9b84c3c439e940fe5fa6ac0d94ced6413fe",
+      "sha256": "29c2da0c3d8f44a5d3d3265216212810a0faaf8b3a08cc63945c09329a651887",
       "rules": [
         "death.karma_item_drop"
       ],
@@ -68066,7 +68066,7 @@
       ]
     },
     "oracle-vectors/pvp-flags.json": {
-      "sha256": "f546449f6b688a86d940df341bdb03c7a260d976f00b1d98eec30692482c27d8",
+      "sha256": "69b82b4954b23ef7607d0b296b77cbcb038eee228d4641660a019106d2223fec",
       "rules": [
         "pvp.flag_state",
         "pvp.flag_trigger",
@@ -68630,7 +68630,7 @@
       ]
     },
     "oracle-vectors/skill-restore.json": {
-      "sha256": "331ed59455188816e36dbe043cb6d8dcc46abdee84a45494be60ca03f886aa31",
+      "sha256": "20046a5e827c072f4b6270bec089aa8fccdb701a85511f6b3a6347eea6901af8",
       "rules": [
         "skill.cast_timeline",
         "skill.heal",

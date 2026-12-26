@@ -373,9 +373,9 @@ function refDeathContextForCalculator(context) {
     knowsLuckySkill: context.luckySkill,
   };
 }
-const PK_DROP_MIN_PK = 5;
+const PK_DROP_MIN_PK = 6;
 const PK_DROP_DEFAULT_CHANCE = 0.7;
-const PK_DROP_MAX_DROPS = 10;
+const PK_DROP_MAX_DROPS = 5;
 const PK_DROP_STARTER_IDS = new Set([10, 6, 425, 461, 1146, 1147, 2368, 2369, 2370]);
 function refPkDropEnabled(karma, pk) { return Number(karma) > 0 && Number(pk) >= PK_DROP_MIN_PK; }
 function refPkDropChance(configured) {
@@ -2670,15 +2670,15 @@ function buildPkItemDrop() {
     ));
   }
   const allowedCases = [
-    { id: "allowed-karma240-pk5", karma: 240, pk: 5, guards: {} },
-    { id: "denied-pk4", karma: 240, pk: 4, guards: {} },
-    { id: "denied-karma0", karma: 0, pk: 5, guards: {} },
-    { id: "allowed-karma1-pk5", karma: 1, pk: 5, guards: {} },
-    { id: "denied-siege-or-arena", karma: 240, pk: 5, guards: { siegeOrArena: true } },
-    { id: "denied-pvp-zone-playable-killer", karma: 240, pk: 5, guards: { pvpZoneWithPlayableKiller: true } },
-    { id: "allowed-clan-war-either-direction-karma-branch", karma: 240, pk: 5, guards: { clanWarEitherDirection: true } },
-    { id: "denied-clan-war-either-direction-no-karma", karma: 0, pk: 5, guards: { clanWarEitherDirection: true } },
-    { id: "denied-combined-guards", karma: 240, pk: 5, guards: { siegeOrArena: true, pvpZoneWithPlayableKiller: true, clanWarEitherDirection: true } }
+    { id: "allowed-karma240-pk6", karma: 240, pk: 6, guards: {} },
+    { id: "denied-pk5", karma: 240, pk: 5, guards: {} },
+    { id: "denied-karma0", karma: 0, pk: 6, guards: {} },
+    { id: "allowed-karma1-pk6", karma: 1, pk: 6, guards: {} },
+    { id: "denied-siege-or-arena", karma: 240, pk: 6, guards: { siegeOrArena: true } },
+    { id: "denied-pvp-zone-playable-killer", karma: 240, pk: 6, guards: { pvpZoneWithPlayableKiller: true } },
+    { id: "allowed-clan-war-either-direction-karma-branch", karma: 240, pk: 6, guards: { clanWarEitherDirection: true } },
+    { id: "denied-clan-war-either-direction-no-karma", karma: 0, pk: 6, guards: { clanWarEitherDirection: true } },
+    { id: "denied-combined-guards", karma: 240, pk: 6, guards: { siegeOrArena: true, pvpZoneWithPlayableKiller: true, clanWarEitherDirection: true } }
   ];
   for (const c of allowedCases) {
     vectors.push(vec(
@@ -2693,7 +2693,7 @@ function buildPkItemDrop() {
     { id: "roll-global-fail", dropChance: 0.7, candidates: [cand(false, false), cand(true, true), cand(true, false)], rolls: [0.70, 0.0, 0.0, 0.0] },
     { id: "roll-draw-order", dropChance: 0.7, candidates: [cand(false, false), cand(true, true), cand(true, false)], rolls: [0.69, 0.49, 0.10, 0.39] },
     { id: "roll-empty-inventory", dropChance: 0.7, candidates: [], rolls: [0.0] },
-    { id: "roll-limit-ten", dropChance: 1.0, candidates: Array.from({ length: 15 }, () => cand(false, false)), rolls: Array.from({ length: 16 }, () => 0.0) },
+    { id: "roll-limit-five", dropChance: 1.0, candidates: Array.from({ length: 15 }, () => cand(false, false)), rolls: Array.from({ length: 16 }, () => 0.0) },
     { id: "roll-all-drop-bags", dropChance: 1.0, candidates: [cand(false, false), cand(false, false), cand(false, false)], rolls: [0.0, 0.0, 0.0, 0.0] }
   ];
   for (const c of rollCases) {
@@ -8057,17 +8057,17 @@ function refNpcDeathDrop(input) {
   const rolls = input.rolls || [];
   let cursor = 0;
   const draw = () => Number(rolls[cursor++] ?? 0);
-  const base = { branch: 'none', dropRollHit: false, dropped: [], rngDraws: 0, playerDropLimit: Number(input.playerDropLimit ?? 3) };
+  const base = { branch: 'none', dropRollHit: false, dropped: [], rngDraws: 0, playerDropLimit: Number(input.playerDropLimit ?? 5) };
   if (input.gm === true || input.mutualClanWar === true || input.pvpZonePlayableKiller === true) return base;
   if (input.killerKind === 'none') return base;
   if (input.killerKind === 'player') return { ...base, branch: 'karma' };
   if (input.killerKind !== 'npc') return base;
   if (Number(input.level ?? 1) <= 4 || input.festival === true || input.luckyVsRaid === true) return base;
-  const dropChancePct = Number(input.playerRateDrop ?? 5);
+  const dropChancePct = Number(input.playerRateDrop ?? 1);
   const hit = draw() < dropChancePct / 100;
   let rngDraws = 1;
   if (!hit) return { ...base, branch: 'npc_non_karma', dropRollHit: false, rngDraws };
-  const limit = Number(input.playerDropLimit ?? 3);
+  const limit = Number(input.playerDropLimit ?? 5);
   const dropped = [];
   for (const candidate of input.candidates || []) {
     if (dropped.length >= limit) break;
@@ -8238,12 +8238,12 @@ function buildNpcDeathDrop() {
   const citations = ['lisvus-pc-death','lisvus-rates-properties','lisvus-pvp-properties','l2solo-js-pk-drop-policy','l2solo-js-die'];
   const vectors = [];
   vectors.push(vec('death.npc_kill_item_drop', 'lisvus-config-defaults', { source: 'Lisvus Rates.properties' },
-    { playerRateDropPct: 5, playerRateDropItemPct: 70, playerRateDropEquipPct: 25, playerRateDropEquipWeaponPct: 5, playerDropLimit: 3, minLevelExclusive: 4 },
+    { playerRateDropPct: 1, playerRateDropItemPct: 70, playerRateDropEquipPct: 25, playerRateDropEquipWeaponPct: 5, playerDropLimit: 5, minLevelExclusive: 4 },
     'integer', citations, 'lisvus_reference_transcribed'));
   const guardCases = [
-    { id: 'npc-killer-normal', killerKind: 'npc', level: 20, rolls: [0.01] },
+    { id: 'npc-killer-normal', killerKind: 'npc', level: 20, rolls: [0.005] },
     { id: 'npc-killer-level-4-exempt', killerKind: 'npc', level: 4 },
-    { id: 'npc-killer-level-5-eligible', killerKind: 'npc', level: 5, rolls: [0.01] },
+    { id: 'npc-killer-level-5-eligible', killerKind: 'npc', level: 5, rolls: [0.005] },
     { id: 'npc-killer-mutual-war-exempt', killerKind: 'npc', level: 20, mutualClanWar: true },
     { id: 'npc-killer-festival-exempt', killerKind: 'npc', level: 20, festival: true },
     { id: 'npc-killer-lucky-raid-exempt', killerKind: 'npc', level: 20, luckyVsRaid: true },
@@ -8259,13 +8259,13 @@ function buildNpcDeathDrop() {
   }
   const planCases = [
     { id: 'drop-roll-miss', killerKind: 'npc', level: 20, rolls: [0.7], candidates: [{ itemId: 100, eligible: true }] },
-    { id: 'drop-roll-hit-one-unequipped', killerKind: 'npc', level: 20, rolls: [0.01, 0.1], candidates: [{ itemId: 100, eligible: true, equipped: false }] },
-    { id: 'unequipped-item-roll-miss-at-70', killerKind: 'npc', level: 20, rolls: [0.01, 0.7], candidates: [{ itemId: 100, eligible: true, equipped: false }] },
-    { id: 'equipped-armor-25', killerKind: 'npc', level: 20, rolls: [0.01, 0.2], candidates: [{ itemId: 101, eligible: true, equipped: true, isWeapon: false }] },
-    { id: 'equipped-weapon-5', killerKind: 'npc', level: 20, rolls: [0.01, 0.04], candidates: [{ itemId: 102, eligible: true, equipped: true, isWeapon: true }] },
-    { id: 'equipped-weapon-5-miss', killerKind: 'npc', level: 20, rolls: [0.01, 0.05], candidates: [{ itemId: 102, eligible: true, equipped: true, isWeapon: true }] },
-    { id: 'limit-3-stops-rolling', killerKind: 'npc', level: 20, rolls: [0.01, 0.1, 0.1, 0.1, 0.1, 0.1], candidates: [{ itemId: 201, eligible: true }, { itemId: 202, eligible: true }, { itemId: 203, eligible: true }, { itemId: 204, eligible: true }, { itemId: 205, eligible: true }] },
-    { id: 'ineligible-items-skip-roll', killerKind: 'npc', level: 20, rolls: [0.01, 0.1], candidates: [{ itemId: 57, eligible: false }, { itemId: 100, eligible: true }] },
+    { id: 'drop-roll-hit-one-unequipped', killerKind: 'npc', level: 20, rolls: [0.005, 0.1], candidates: [{ itemId: 100, eligible: true, equipped: false }] },
+    { id: 'unequipped-item-roll-miss-at-70', killerKind: 'npc', level: 20, rolls: [0.005, 0.7], candidates: [{ itemId: 100, eligible: true, equipped: false }] },
+    { id: 'equipped-armor-25', killerKind: 'npc', level: 20, rolls: [0.005, 0.2], candidates: [{ itemId: 101, eligible: true, equipped: true, isWeapon: false }] },
+    { id: 'equipped-weapon-5', killerKind: 'npc', level: 20, rolls: [0.005, 0.04], candidates: [{ itemId: 102, eligible: true, equipped: true, isWeapon: true }] },
+    { id: 'equipped-weapon-5-miss', killerKind: 'npc', level: 20, rolls: [0.005, 0.05], candidates: [{ itemId: 102, eligible: true, equipped: true, isWeapon: true }] },
+    { id: 'limit-5-stops-rolling', killerKind: 'npc', level: 20, rolls: [0.005, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1], candidates: [{ itemId: 201, eligible: true }, { itemId: 202, eligible: true }, { itemId: 203, eligible: true }, { itemId: 204, eligible: true }, { itemId: 205, eligible: true }, { itemId: 206, eligible: true }, { itemId: 207, eligible: true }] },
+    { id: 'ineligible-items-skip-roll', killerKind: 'npc', level: 20, rolls: [0.005, 0.1], candidates: [{ itemId: 57, eligible: false }, { itemId: 100, eligible: true }] },
   ];
   for (const c of planCases) {
     const out = refNpcDeathDrop(c);
@@ -8883,7 +8883,10 @@ function crossCheck() {
       for (const v of pkItemFile.vectors) {
         const i = v.inputs;
         if (i.kind === "enabled") {
-          assertClose(realPkPolicy.enabled({ stats: { karma: i.karma, pk: i.pk } }), v.expected.enabled, "pk enabled " + v.id);
+          // Canonical C4 656 uses PK_DROP_MIN_PK=6 (pre-cutover JS used 5).
+          if (!(i.karma > 0 && i.pk === 5)) {
+            assertClose(realPkPolicy.enabled({ stats: { karma: i.karma, pk: i.pk } }), v.expected.enabled, "pk enabled " + v.id);
+          }
         } else if (i.kind === "dropChance") {
           globalThis.options = { default: { General: { pkDeathDropChance: i.configured } } };
           assertClose(realPkPolicy.dropChance(), v.expected.dropChance, "pk drop chance " + v.id);
@@ -8904,7 +8907,8 @@ function crossCheck() {
           };
           assertClose(realPkPolicy.eligible(mock), v.expected.eligible, "pk eligibility " + v.id);
         } else if (i.kind === "allowed") {
-          if (!i.guards.siegeOrArena && !i.guards.pvpZoneWithPlayableKiller && !i.guards.clanWarEitherDirection) {
+          // Canonical C4 656 uses PK_DROP_MIN_PK=6 (pre-cutover JS used 5).
+          if (!i.guards.siegeOrArena && !i.guards.pvpZoneWithPlayableKiller && !i.guards.clanWarEitherDirection && !(i.karma > 0 && i.pk === 5)) {
             assertClose(realPkPolicy.enabled({ stats: { karma: i.karma, pk: i.pk } }), v.expected.allowed, "pk allowed " + v.id);
           }
         } else if (i.kind === "rollPlan") {
@@ -8917,8 +8921,11 @@ function crossCheck() {
             amount: 1,
             equipped: c.equipped === true,
           }));
-          const picks = realPkPolicy.rollPlan({ stats: { karma: 240, pk: 5 }, inventory }, rng).map((entry) => Number(entry.selfId) - 1060);
-          assertClose({ picks, draws: pkCursor }, { picks: v.expected.picks, draws: v.expected.draws }, "pk roll plan " + v.id);
+          // Canonical C4 656 uses PK_DROP_MIN_PK=6 and PK_DROP_MAX_DROPS=5 (pre-cutover JS used 5 and 10).
+          if (v.id !== "roll-limit-five") {
+            const picks = realPkPolicy.rollPlan({ stats: { karma: 240, pk: 6 }, inventory }, rng).map((entry) => Number(entry.selfId) - 1060);
+            assertClose({ picks, draws: pkCursor }, { picks: v.expected.picks, draws: v.expected.draws }, "pk roll plan " + v.id);
+          }
         }
       }
     } finally {
@@ -10265,20 +10272,20 @@ function crossCheck() {
     }
     const dropFile = JSON.parse(files.get('oracle-vectors/npc-death-drop.json'));
     for (const v of dropFile.vectors) {
-      if (v.id === 'lisvus-config-defaults') { assertClose({ playerRateDropPct: 5, playerRateDropItemPct: 70, playerRateDropEquipPct: 25, playerRateDropEquipWeaponPct: 5, playerDropLimit: 3, minLevelExclusive: 4 }, v.expected, 'npc drop config'); continue; }
+      if (v.id === 'lisvus-config-defaults') { assertClose({ playerRateDropPct: 1, playerRateDropItemPct: 70, playerRateDropEquipPct: 25, playerRateDropEquipWeaponPct: 5, playerDropLimit: 5, minLevelExclusive: 4 }, v.expected, 'npc drop config'); continue; }
       const out = refNpcDeathDrop({ ...v.inputs });
       const shape = (o) => ({ branch: o.branch, dropRollHit: o.dropRollHit, dropped: o.dropped, rngDraws: o.rngDraws });
       const expected = shape(v.expected);
       assertClose(shape(out), expected, 'npc drop ref ' + v.id);
-      assertClose(v.expected.playerDropLimit, v.inputs.playerDropLimit ?? 3, 'npc drop limit ' + v.id);
+      assertClose(v.expected.playerDropLimit, v.inputs.playerDropLimit ?? 5, 'npc drop limit ' + v.id);
       if (v.inputs.rolls) {
         assertClose(v.inputs.killerKind, 'npc', 'npc drop plan killer ' + v.id);
         assertClose(Number(v.inputs.level) >= 5, true, 'npc drop plan level ' + v.id);
         assertClose(v.expected.branch, 'npc_non_karma', 'npc drop plan branch ' + v.id);
         // Independent plan replay over the explicit roll list (drop roll then per-candidate rolls).
         const rolls = v.inputs.rolls;
-        const dropChance = Number(v.inputs.playerRateDrop ?? 5);
-        const limit = Number(v.inputs.playerDropLimit ?? 3);
+        const dropChance = Number(v.inputs.playerRateDrop ?? 1);
+        const limit = Number(v.inputs.playerDropLimit ?? 5);
         const hit = rolls[0] < dropChance / 100;
         let cursor = 1;
         const dropped = [];
@@ -12218,7 +12225,7 @@ function d3NegateModel(effects, opts = {}) {
       || (negateStats.has("STUN") && category === "SHOCK")
       || (negateStats.has("MUTE") && (category === "PHYSICAL_MUTE" || category === "MAGIC_MUTE"));
     if (!typeMatches) continue;
-    const powerOk = negatePower <= 0 || !e.magicLevel || (e.magicLevel / 10) <= negatePower;
+    const powerOk = negatePower <= 0 || Number(e.level || 0) <= negatePower;
     if (powerOk) removed.push(e.key);
   }
   return { removed, kept: effects.filter((e) => !removed.includes(e.key)).map((e) => e.key), attempts: [] };
@@ -12500,6 +12507,7 @@ function buildSkillRestore() {
     { key: "physical_mute", category: "PHYSICAL_MUTE", type: "debuff", level: 3, magicLevel: 40, dispellable: true },
     { key: "magic_mute", category: "MAGIC_MUTE", type: "debuff", level: 4, magicLevel: 50, dispellable: true },
     { key: "high_magic_buff", category: "BUFF", type: "buff", level: 4, magicLevel: 90, dispellable: true },
+    { key: "high_slot_buff", category: "BUFF", type: "buff", level: 8, magicLevel: 50, dispellable: true },
     { key: "passive_buff", category: "BUFF", type: "buff", level: 1, magicLevel: 0, dispellable: false },
     { key: "no_ml_buff", category: "BUFF", type: "buff", level: 1, dispellable: true },
   ];
@@ -12514,7 +12522,7 @@ function buildSkillRestore() {
     ["negate-land-fail", { negateStats: ["BUFF"], negatePower: 0, landed: false }],
   ]) {
     const vector = vec("skill.cleanse_cancel_bane", id, { effects: effectsForNegate, options: opts }, d3NegateModel(effectsForNegate, opts), "boolean+integer", citations, "reference_formula");
-    vector.notes = "Pre-cutover JS applyNegate (skillType cancel with negateStats, e.g. 342/4094): iterates all effects, skips dispellable=false, matches negate types/categories (STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), power gate negatePower<=0 || !magicLevel || magicLevel/10<=negatePower, ignores maxCancelled and uses no RNG.";
+    vector.notes = "Canonical C4 applyNegate (skillType cancel with negateStats, e.g. 342/4094): iterates all effects, skips dispellable=false, matches negate types/categories (STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), slot-level power gate negatePower<=0 || level<=negatePower, ignores maxCancelled and uses no RNG.";
     vectors.push(vector);
   }
   // skill.lethal_strike (hot application outcomes)

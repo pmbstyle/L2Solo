@@ -3828,9 +3828,9 @@
       2369,
       2370
     ],
-    "minPk": 5,
+    "minPk": 6,
     "defaultDropChance": 0.7,
-    "maxDrops": 10,
+    "maxDrops": 5,
     "itemChance": [
       {
         "equipped": false,
@@ -4066,7 +4066,7 @@
         "expectedDroppedSelfIds": []
       },
       {
-        "label": "max_ten_drops",
+        "label": "max_five_drops",
         "dropChance": 1,
         "candidates": [
           {
@@ -4162,12 +4162,7 @@
           3001,
           3002,
           3003,
-          3004,
-          3005,
-          3006,
-          3007,
-          3008,
-          3009
+          3004
         ]
       },
       {

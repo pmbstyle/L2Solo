@@ -185,8 +185,8 @@ def zoneSuppression (attackerPvpZone victimPvpZone killerPlayable victimHasKarma
 /-- `karma > 0`: chaotic / red-name character. -/
 def chaotic (karma : Nat) : Bool := decide (0 < karma)
 
-/-- PK item drop requires `karma > 0 && pk >= 5` (`MinimumPKRequiredToDrop`). -/
-def pkDropEligible (karma pk : Nat) : Bool := chaotic karma && decide (5 ≤ pk)
+/-- PK item drop requires `karma > 0 && pk >= 6` (`MinimumPKRequiredToDrop`). -/
+def pkDropEligible (karma pk : Nat) : Bool := chaotic karma && decide (6 ≤ pk)
 
 /-- Total karma after an award with i32-saturating addition. `MAX_KARMA = 10000`
 caps one award, not the character total. -/

@@ -1616,15 +1616,15 @@ function buildPvpFlags(ctx) {
   }
   // config defaults data audit
   push("pvp.config_defaults", "lisvus-and-native-config-audit", { source: "Lisvus PVP.properties/Rates.properties/AltSettings.properties/Other.properties/L2Request.java + native constants" }, {
-    pvpProperties: { MinKarma: 240, MaxKarma: 10000, XPDivider: 260, BaseKarmaLost: 0, AwardPKKillPVPPoint: true, PvPVsNormalTime: 40000, PvPVsPvPTime: 20000, MinimumPKRequiredToDrop: 5 },
-    ratesProperties: { KarmaDropLimit: 10, KarmaRateDrop: 70, KarmaRateDropItem: 50, KarmaRateDropEquip: 40, KarmaRateDropEquipWeapon: 10 },
+    pvpProperties: { MinKarma: 240, MaxKarma: 10000, XPDivider: 260, BaseKarmaLost: 0, AwardPKKillPVPPoint: true, PvPVsNormalTime: 40000, PvPVsPvPTime: 20000, MinimumPKRequiredToDrop: 6 },
+    ratesProperties: { KarmaDropLimit: 5, KarmaRateDrop: 70, KarmaRateDropItem: 50, KarmaRateDropEquip: 40, KarmaRateDropEquipWeapon: 10 },
     altSettings: { AltPartyRange: 1600, AltPartyRange2: 1400, AltChannelActivationCount: 5, AltKarmaPlayerCanUseGK: false, AltKarmaPlayerCanBeKilledInPeaceZone: false, AltKarmaPlayerCanShop: true, AltKarmaPlayerCanTeleport: true, AltKarmaPlayerCanTrade: true, AltKarmaPlayerCanUseWareHouse: true },
     otherProperties: { PartyXpCutoffMethod: "auto", PartyXpCutoffPercent: 3.0, PartyXpCutoffLevel: 30 },
     requestTimeoutSeconds: 15,
     nativeVsReference: {
       flagMs: { native: 15000, reference: 40000, note: "L2Solo parity value; C4 PvP-target 20000 + blink in last 5 s is a reference variant" },
       partyRewardRadius: { native: 1500, canonical: 1500, reference: 1600, strict3d: true, note: "v2.1 canonical strict 3-D 1500 kill/party reward range; native PARTY_REWARD_RADIUS is 1500; AltPartyRange2 loot/quest range 1400; quest kill-credit 2500/400 kept separate" },
-      exposedConfig: ["[General] pkDeathDropChance=0.7"], hardCoded: ["flag 15000", "MinKarma 240", "MaxKarma 10000", "PK threshold 5", "party radii", "invite timeout 15 s", "channel activation 5"],
+      exposedConfig: ["[General] pkDeathDropChance=0.7"], hardCoded: ["flag 15000", "MinKarma 240", "MaxKarma 10000", "PK threshold 6", "party radii", "invite timeout 15 s", "channel activation 5"],
       partyCutoffDefault: "auto (corrects earlier percentage wording; Config.java fallback is percentage)",
     },
   }, "integer", "reference_data_comparison");
@@ -1648,8 +1648,8 @@ function buildKarmaPk(ctx) {
   for (const [id, pk, level, victimLevel] of [["award-pk0", 0, 10, 10], ["award-pk1", 1, 10, 10], ["award-pk2", 2, 10, 10], ["award-pk4", 4, 10, 10], ["award-level-ratio", 0, 50, 10], ["award-victim-higher", 0, 10, 60], ["award-cap", 100, 78, 1], ["award-negative-pk", -3, 10, 10]]) {
     push("karma.pk_state", id, { pk, killerLevel: level, victimLevel }, { award: refPkKillKarma(pk, level, victimLevel), minKarma: 240, maxKarma: 10000 }, "integer");
   }
-  for (const [id, karma, pk] of [["threshold-karma-0", 0, 5], ["threshold-karma-1", 1, 0], ["threshold-karma-240", 240, 4], ["threshold-pk-4", 240, 4], ["threshold-pk-5", 240, 5], ["threshold-pk-6", 240, 6], ["threshold-karma-10000", 10000, 5], ["threshold-karma-10001", 10001, 5]]) {
-    push("karma.pk_state", "pred-" + id, { karma, pk }, { chaotic: karma > 0, pkDropEnabled: karma > 0 && pk >= 5, targetFreeToAttack: !(karma > 0), minimumPkRequiredToDrop: 5 }, "boolean+integer");
+  for (const [id, karma, pk] of [["threshold-karma-0", 0, 6], ["threshold-karma-1", 1, 0], ["threshold-karma-240", 240, 5], ["threshold-pk-4", 240, 4], ["threshold-pk-5", 240, 5], ["threshold-pk-6", 240, 6], ["threshold-karma-10000", 10000, 6], ["threshold-karma-10001", 10001, 6]]) {
+    push("karma.pk_state", "pred-" + id, { karma, pk }, { chaotic: karma > 0, pkDropEnabled: karma > 0 && pk >= 6, targetFreeToAttack: !(karma > 0), minimumPkRequiredToDrop: 6 }, "boolean+integer");
   }
   for (const [id, karma, award] of [["total-exceeds-per-award-cap", 10000, 10000], ["overflow-saturates", 2147483646, 240], ["normal-add", 240, 240], ["no-decay-on-death", 500, 0]]) {
     push("karma.pk_state", id, { karma, award }, { after: Math.min(2147483647, karma + award), perAwardCap: 10000, deathKeeps: karma }, "integer", "reference_formula", {

@@ -1106,9 +1106,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d2.death_drop_pk6_cap5_and_white_mob_drop",
         domain: DomainId::Domain2,
         title: "Death drop PK>=6 threshold, cap 5 & white mob drop chance",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_combat_skills::death_drop_pk6_cap5_and_white_mob_drop"],
-        gap_reason: "Pure unit check supplies 1.0 and 5 directly; calling with 0.0 in server death handling defeats scanner while leaving white drop off.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1180,7 +1180,7 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         title: "Active skill stats & flags (15 audited skills)",
         status: ContractStatus::StubBypassable,
         linked_checks: &["c4_combat_skills::active_skill_stats_and_flags"],
-        gap_reason: "13 of 15 skills are JSON ID plus Debug-string checks (dead struct field passes); Aura Symphony lacks seeded positive control.",
+        gap_reason: "Live TCP checks verify 113, 1262, 316, 318, 317, 358, 353, 347, 355, 1288, and 1289 plus toggle/stacking for 334/356 and heal/HoT for 341; remaining statistical live gaps (covered by core/server unit tests) are Skill Mastery (330/334) reuse reset, Touch of Life (341) debuffVuln/cancelVuln, and Focus Chance (356) positional crit/blow rates.",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1214,9 +1214,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d2.blow_overhit_shield_order_and_negate_level",
         domain: DomainId::Domain2,
         title: "Blow overhit, block-first shield order & Negate slot-level filter",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_combat_skills::blow_overhit_shield_order_and_negate_level"],
-        gap_reason: "Omits blow overhit; zero positive controls for roll_shield_use (0 passes) and select_negate_effects (empty passes).",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {

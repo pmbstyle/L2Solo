@@ -1200,6 +1200,13 @@ fn default_opponent_combat_stats() -> l2_hot_combat_core::PlayerCombatStats {
         breath_mul: 1.0,
         fall_add: 0.0,
         fall_mul: 1.0,
+        trans_dam_pct: 0.0,
+        shield_def_angle: l2_hot_combat_core::DEFAULT_SHIELD_DEFENCE_ANGLE,
+        hit_main_target: false,
+        skill_mastery: 0.0,
+        skill_mastery_mul: 1.0,
+        debuff_vuln_mul: 1.0,
+        cancel_vuln_mul: 1.0,
     }
 }
 

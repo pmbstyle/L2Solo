@@ -695,12 +695,12 @@
         },
         {
           "file": "crates/l2-server/src/config.rs",
-          "symbol": "NPC_DEATH_DROP_RATE_PCT",
+          "symbol": "DEFAULT_PLAYER_RATE_DROP_PCT",
           "kind": "const"
         },
         {
           "file": "crates/l2-server/src/config.rs",
-          "symbol": "NPC_DEATH_DROP_LIMIT",
+          "symbol": "DEFAULT_PLAYER_DROP_LIMIT",
           "kind": "const"
         }
       ]
@@ -2639,7 +2639,7 @@
         },
         {
           "file": "crates/l2-server/src/game_server/skills.rs",
-          "symbol": "select_cancel_effects_with_prob"
+          "symbol": "select_cancel_effects_with_vuln"
         },
         {
           "file": "crates/l2-server/src/game_server/skills.rs",
