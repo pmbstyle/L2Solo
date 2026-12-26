@@ -8,9 +8,10 @@ use l2_c4_protocol::social_responses::{
 
 use super::*;
 
+use l2_siege_core::olympiad::HERO_VOICE_COOLDOWN_MS;
+
 const CHAT_FLOOD_WINDOW_MS: u64 = 2_000;
 const CHAT_FLOOD_MAX_MSGS: usize = 6;
-const HERO_VOICE_COOLDOWN_MS: u64 = 10_000;
 const FRIEND_INVITE_TIMEOUT_MS: u64 = 30_000;
 
 // Canonical C4 SystemMessage IDs for friend list and block/ignore list feedback.

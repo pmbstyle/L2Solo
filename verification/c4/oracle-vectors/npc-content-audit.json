@@ -525,7 +525,10 @@
         "distinctSkillTemplates": 472,
         "distinctSkillIds": 518,
         "grandBossSkillTemplates": 11,
+        "grandBossTemplatesLoaded": 11,
         "phantomSkillTemplates": 8,
+        "phantomTemplatesLoaded": 8,
+        "allOverlayTemplatesInSkillDefs": true,
         "petCatalogSkillsLoaded": [
           4710,
           4711,
@@ -568,7 +571,9 @@
       },
       "expected": {
         "notDoneFiltered": true,
+        "notUsedInC4FlagVerified": true,
         "passiveFiltered": true,
+        "activeCombatSkillRetained": true,
         "friendlyTargetAllowedForNpcHeals": true,
         "nativeNpcCombatSkillsLoaded": true
       },
@@ -655,7 +660,6 @@
         ]
       },
       "expected": {
-        "canonicalDecision": "explicit_first_with_derived_fallback",
         "probeResults": [
           {
             "npcId": 1,
@@ -700,7 +704,8 @@
           "l2solo-js-ai-data",
           "l2solo-js-datacache"
         ]
-      }
+      },
+      "notes": "Canonical decision: explicit_first_with_derived_fallback (LoadedWorldData::npc_ai_type via parse_npc_ai_type, falling back to npc_choice::ai_type_for)."
     },
     {
       "id": "live-quest-npc-closure",

@@ -1920,7 +1920,7 @@
         },
         {
           "file": "crates/l2-server/src/game_server/olympiad.rs",
-          "symbol": "hero_weapon_crit_side_skill_id"
+          "symbol": "is_hero_circlet_id"
         },
         {
           "file": "crates/l2-server/src/game_server/olympiad.rs",
@@ -1929,6 +1929,11 @@
         {
           "file": "crates/l2-server/src/game_server/olympiad.rs",
           "symbol": "activate_hero_at_monument_atomic"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/interaction.rs",
+          "symbol": "HERO_VOICE_COOLDOWN_MS",
+          "kind": "const"
         }
       ]
     },

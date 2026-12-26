@@ -22,7 +22,7 @@ use l2_hot_world_core::FLAG_ALIVE;
 use l2_quest_core::third_profession::by_third_class;
 use l2_sim_clock::SimClock;
 use l2_siege_core::olympiad::{
-    hero_weapon_crit_side_skill_id, hero_weapon_item_flags, is_noblesse_tiara_id,
+    hero_weapon_item_flags, is_hero_circlet_id, is_noblesse_tiara_id,
     noblesse_available_on_class, olympiad_eligible, olympiad_match_win_gate_passes,
     olympiad_month_bounds_utc, olympiad_point_exchange, olympiad_points_at_day,
     olympiad_queue_can_start, olympiad_window_open, NoblesseParams, OlympiadEntry, OlympiadParams,
@@ -131,16 +131,16 @@ pub(super) fn is_hero_weapon_unenchantable(self_id: u32) -> bool {
     hero_weapon_item_flags(i64::from(self_id)).is_some_and(|f| f.enchant == 0)
 }
 
-/// Returns the canonical C4 on-crit side-effect skill ID (`3579..=3598`) for a Hero weapon.
-#[inline]
-pub(super) fn hero_weapon_crit_side_skill(self_id: u32) -> Option<i32> {
-    hero_weapon_crit_side_skill_id(i64::from(self_id))
-}
-
 /// Returns `true` when `self_id` is the C4 Noblesse Tiara (`7694`).
 #[inline]
 pub(super) fn is_noblesse_tiara(self_id: u32) -> bool {
     is_noblesse_tiara_id(i64::from(self_id))
+}
+
+/// Returns `true` when `self_id` is the C4 Wings of Destiny Circlet (`6842`).
+#[inline]
+pub(super) fn is_hero_circlet(self_id: u32) -> bool {
+    is_hero_circlet_id(i64::from(self_id))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1281,12 +1281,7 @@ pub(super) fn handle_bypass_olympiad(
                         true,
                         outbound,
                     );
-                    let crit_suffix = u32::try_from(item_id)
-                        .ok()
-                        .and_then(hero_weapon_crit_side_skill)
-                        .map(|sid| format!(" (crit-side skill {sid})"))
-                        .unwrap_or_default();
-                    Ok(format!("You have received {wname}{crit_suffix}."))
+                    Ok(format!("You have received {wname}."))
                 }
                 Err(e) => Err(e),
             }
@@ -4753,7 +4748,68 @@ mod tests {
         );
         assert_eq!(gate_passes(a), 50);
         assert_eq!(gate_passes(b), 0);
-        assert_eq!(hero_weapon_crit_side_skill(6611), Some(3579));
-        assert_eq!(hero_weapon_crit_side_skill(6612), None);
+        assert!(is_hero_circlet(6842));
+        assert!(!is_hero_circlet(7694));
+        // Hero circlet (6842) equip is strictly gated on active Hero status.
+        {
+            let mut st = runtime.store.lock().unwrap();
+            st.add_item(
+                a,
+                crate::persistence::AddItemSpec {
+                    self_id: 6842,
+                    name: "Wings of Destiny Circlet".into(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: false,
+                },
+            )
+            .unwrap();
+        }
+        let circlet_oid = i32::try_from(
+            runtime
+                .store
+                .lock()
+                .unwrap()
+                .character_by_id(a)
+                .unwrap()
+                .items
+                .iter()
+                .find(|i| i.self_id == 6842)
+                .unwrap()
+                .id,
+        )
+        .unwrap();
+        runtime.on_use_item(&mut state, 1, circlet_oid, &mut out);
+        assert!(
+            !runtime
+                .store
+                .lock()
+                .unwrap()
+                .character_by_id(a)
+                .unwrap()
+                .items
+                .iter()
+                .find(|i| i.self_id == 6842)
+                .unwrap()
+                .equipped,
+            "non-hero must not equip Wings of Destiny Circlet (6842)"
+        );
+        state.sim.olympiad.active_heroes.insert(a);
+        runtime.on_use_item(&mut state, 1, circlet_oid, &mut out);
+        assert!(
+            runtime
+                .store
+                .lock()
+                .unwrap()
+                .character_by_id(a)
+                .unwrap()
+                .items
+                .iter()
+                .find(|i| i.self_id == 6842)
+                .unwrap()
+                .equipped,
+            "active hero must be able to equip Wings of Destiny Circlet (6842)"
+        );
     }
 }

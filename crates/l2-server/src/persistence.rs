@@ -10014,9 +10014,6 @@ impl WorldStore {
         Ok(row)
     }
 
-    /// Atomically settles one Olympiad match via `l2_siege_core::olympiad::olympiad_point_transfer`,
-    /// updating both participants' `olympiad_nobles` rows and inserting the `olympiad_fights` record
-    /// inside a single `IMMEDIATE` transaction. Returns `(delta, winner_or_a_after, loser_or_b_after)`.
     /// Returns `true` when SQLite table `table` exists in this store.
     pub fn has_table(&self, table: &str) -> bool {
         self.conn
@@ -10031,6 +10028,9 @@ impl WorldStore {
             .is_some()
     }
 
+    /// Atomically settles one Olympiad match via `l2_siege_core::olympiad::olympiad_point_transfer`,
+    /// updating both participants' `olympiad_nobles` rows and inserting the `olympiad_fights` record
+    /// inside a single `IMMEDIATE` transaction. Returns `(delta, winner_or_a_after, loser_or_b_after)`.
     #[allow(clippy::too_many_arguments)]
     pub fn settle_olympiad_match_atomic(
         &mut self,

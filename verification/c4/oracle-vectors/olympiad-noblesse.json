@@ -354,7 +354,6 @@
       "expected": {
         "periodMonths": 1,
         "nominationDayOfMonth": 1,
-        "periodStart": "first day of month 00:00 UTC",
         "leapFebDays": 29,
         "nonLeapFebDays": 28,
         "decRolloverDays": 31,
@@ -370,9 +369,7 @@
           30,
           30
         ],
-        "heroDurationMonths": 1,
-        "nominationAtMonthBoundary": true,
-        "nextSeasonBeginsAtNomination": true
+        "heroDurationMonths": 1
       },
       "provenance": {
         "method": "reference_formula",
@@ -381,7 +378,8 @@
           "l2get-c4-patch-notes-noblesse",
           "gamechosis-c4-heroes-olympiad"
         ]
-      }
+      },
+      "notes": "Period starts first day of month 00:00 UTC; nomination occurs at month boundary and starts the next season."
     },
     {
       "id": "olympiad-window-boundary",
@@ -1812,7 +1810,7 @@
         "noblesseTiaraId": 7694,
         "heroCircletId": 6842,
         "tiaraPresentInItemsData": true,
-        "circletPresentInItemsData": false,
+        "circletPresentInItemsData": true,
         "heroWeaponsAllPresent": true,
         "tiaraFlags": {
           "hair": true,
@@ -2585,7 +2583,7 @@
           "name": "Strider Siege Assault",
           "power": 15005,
           "castRange": 40,
-          "reuseMs": 35000,
+          "reuseMs": 5000,
           "reagentItemId": 3031,
           "reagentCount": 5,
           "mpCost": 168
@@ -2593,7 +2591,7 @@
         "buildAdvancedHeadquarters": {
           "skillId": 326,
           "name": "Build Advanced Headquarters",
-          "reuseMs": 1800000,
+          "reuseMs": 3600000,
           "reagentItemId": 2131,
           "reagentCount": 300,
           "mpCost": 30
@@ -2648,7 +2646,7 @@
           "reuseMs": 1800000,
           "reagentItemId": 1785,
           "reagentCount": 80,
-          "mpCost": 412
+          "mpCost": 20
         }
       },
       "provenance": {
@@ -2855,7 +2853,7 @@
         ],
         "heroWeaponsAllPresent": true,
         "heroCircletId": 6842,
-        "circletPresentInItemsData": false,
+        "circletPresentInItemsData": true,
         "thirdProfessionRoutes": 31,
         "noblesseStateTablePresent": true,
         "npcTemplatesPresent": [

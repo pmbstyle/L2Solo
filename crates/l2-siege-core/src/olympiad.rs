@@ -39,6 +39,7 @@ pub const HERO_WEAPON_ID_MAX: i64 = 6621;
 pub const HERO_CIRCLET_ITEM_ID: i64 = 6842;
 pub const HERO_COUNT_PER_CLASS: i64 = 1;
 pub const HERO_DURATION_MONTHS: i64 = 1;
+pub const HERO_VOICE_COOLDOWN_MS: u64 = 10_000;
 /// In C4 Scions of Destiny, active Hero skills (`395/396/1374/1375/1376`) are NOT granted;
 /// Hero numeric effects come from the 11 Infinity weapon passives (`3578..=3597`).
 pub const C4_ACTIVE_HERO_SKILL_GRANT: bool = false;
@@ -509,6 +510,60 @@ pub fn hero_weapon_item_flags(item_id: i64) -> Option<HeroWeaponItemFlags> {
 #[inline]
 pub fn is_noblesse_tiara_id(item_id: i64) -> bool {
     item_id == NOBLESSE_TIARA_ITEM_ID
+}
+
+/// Whether `item_id` is the C4 Wings of Destiny Circlet (`6842`, Hero-only).
+#[inline]
+pub fn is_hero_circlet_id(item_id: i64) -> bool {
+    item_id == HERO_CIRCLET_ITEM_ID
+}
+
+/// C4 item policy flags for the Noblesse Tiara (`7694`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NoblesseTiaraItemFlags {
+    pub hair: bool,
+    pub noblesse: i64,
+    pub trade: i64,
+    pub drop: i64,
+    pub destruct: i64,
+}
+
+pub const NOBLESSE_TIARA_ITEM_FLAGS: NoblesseTiaraItemFlags = NoblesseTiaraItemFlags {
+    hair: true,
+    noblesse: 1,
+    trade: 0,
+    drop: 0,
+    destruct: 1,
+};
+
+/// Returns the C4 Noblesse Tiara flags if `item_id` is `7694`.
+#[inline]
+pub fn noblesse_tiara_item_flags(item_id: i64) -> Option<NoblesseTiaraItemFlags> {
+    is_noblesse_tiara_id(item_id).then_some(NOBLESSE_TIARA_ITEM_FLAGS)
+}
+
+/// C4 item policy flags for the Wings of Destiny Circlet (`6842`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeroCircletItemFlags {
+    pub hero: i64,
+    pub trade: i64,
+    pub drop: i64,
+    pub destruct: i64,
+    pub enchant: i64,
+}
+
+pub const HERO_CIRCLET_ITEM_FLAGS: HeroCircletItemFlags = HeroCircletItemFlags {
+    hero: 1,
+    trade: 0,
+    drop: 0,
+    destruct: 1,
+    enchant: 0,
+};
+
+/// Returns the C4 Wings of Destiny Circlet flags if `item_id` is `6842`.
+#[inline]
+pub fn hero_circlet_item_flags(item_id: i64) -> Option<HeroCircletItemFlags> {
+    is_hero_circlet_id(item_id).then_some(HERO_CIRCLET_ITEM_FLAGS)
 }
 
 /// Season-reset outcome for one Olympiad participant row.

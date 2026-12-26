@@ -13,8 +13,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use l2_c4_protocol::wire::{js_num_to_wire_i32, PacketReader, PacketWriter};
 use l2_c4_rules_core::npc_buy_price;
 use l2_clan_core::clan_hall::{
-    clan_hall_can_toggle_door, clan_hall_cancel_refund, clan_hall_function_fee,
-    evaluate_clan_hall_function_set, evaluate_clan_hall_regen, evaluate_clan_hall_reserve,
+    clan_hall_can_banish, clan_hall_can_toggle_door, clan_hall_cancel_refund,
+    clan_hall_function_fee, clan_hall_should_banish, evaluate_clan_hall_function_set,
+    evaluate_clan_hall_item_purchase, evaluate_clan_hall_regen, evaluate_clan_hall_reserve,
+    evaluate_clan_hall_teleport,
 };
 use l2_clan_core::clan_rules_ext::{
     C4_SERVER_REDECLARE_COOLDOWN_CHECK, C4_WAR_REDECLARE_COOLDOWN_DAYS,
@@ -7994,16 +7996,102 @@ fn audit_clan_hall_functions_and_support(config: &OracleConfig) -> Result<String
                 return Err(format!("{id}: evaluate_clan_hall_regen=({fee:?},{mul},{exp_r}) != {exp}"));
             }
             exec_n += 1;
-        } else if let (Some(owner_can), Some(non_owner_can)) = (
-            inp.get("ownerCanManage").and_then(Value::as_bool),
-            inp.get("nonOwnerCanManage").and_then(Value::as_bool),
-        ) {
+        } else if id == "door-banish-and-teleport" {
+            let doors = inp.get("doors").and_then(Value::as_object).ok_or_else(|| format!("{id}: missing doors"))?;
+            let owner_can = doors.get("owner").and_then(Value::as_bool).ok_or_else(|| format!("{id}: missing doors.owner"))?;
+            let non_owner_can = doors.get("nonOwner").and_then(Value::as_bool).ok_or_else(|| format!("{id}: missing doors.nonOwner"))?;
             let owner_got = clan_hall_can_toggle_door(owner_can);
             let non_owner_got = clan_hall_can_toggle_door(non_owner_can);
             if exp.get("ownerToggle").and_then(Value::as_bool) != Some(owner_got)
                 || exp.get("nonOwnerToggle").and_then(Value::as_bool) != Some(non_owner_got)
             {
-                return Err(format!("{id}: door/leave=({owner_got},{non_owner_got}) != {exp}"));
+                return Err(format!("{id}: doors=({owner_got},{non_owner_got}) != {exp}"));
+            }
+            let ba = inp.get("banishAuth").and_then(Value::as_object).ok_or_else(|| format!("{id}: missing banishAuth"))?;
+            let ba_ol = ba.get("ownerLeader").and_then(Value::as_bool).ok_or_else(|| format!("{id}: missing banishAuth.ownerLeader"))?;
+            let ba_om = ba.get("ownerMember").and_then(Value::as_bool).ok_or_else(|| format!("{id}: missing banishAuth.ownerMember"))?;
+            let ba_x = ba.get("outsiderLeader").and_then(Value::as_bool).ok_or_else(|| format!("{id}: missing banishAuth.outsiderLeader"))?;
+            let exp_ba = exp.get("banishAuth").and_then(Value::as_object).ok_or_else(|| format!("{id}: missing expected.banishAuth"))?;
+            if exp_ba.get("ownerLeader").and_then(Value::as_bool) != Some(clan_hall_can_banish(ba_ol, ba_ol))
+                || exp_ba.get("ownerMember").and_then(Value::as_bool) != Some(clan_hall_can_banish(true, ba_om))
+                || exp_ba.get("outsiderLeader").and_then(Value::as_bool) != Some(clan_hall_can_banish(ba_x, true))
+            {
+                return Err(format!("{id}: banishAuth mismatch vs {exp_ba:?}"));
+            }
+            let spawn_arr = inp.get("spawn").and_then(Value::as_array).ok_or_else(|| format!("{id}: missing spawn"))?;
+            if spawn_arr.len() != 3 {
+                return Err(format!("{id}: spawn len != 3"));
+            }
+            let coord = |v: &Value| -> Result<i32, String> {
+                i32::try_from(v.as_i64().ok_or_else(|| format!("{id}: bad coord"))?).map_err(|_| format!("{id}: coord overflow"))
+            };
+            let spawn = (coord(&spawn_arr[0])?, coord(&spawn_arr[1])?, coord(&spawn_arr[2])?);
+            let targets = inp.get("banishTargets").and_then(Value::as_array).ok_or_else(|| format!("{id}: missing banishTargets"))?;
+            let exp_targets = exp.get("banishResults").and_then(Value::as_array).ok_or_else(|| format!("{id}: missing expected.banishResults"))?;
+            if targets.len() != exp_targets.len() {
+                return Err(format!("{id}: banishTargets len mismatch"));
+            }
+            for (t, want) in targets.iter().zip(exp_targets.iter()) {
+                let got = clan_hall_should_banish(
+                    t.get("ownerClanId").and_then(Value::as_i64).ok_or_else(|| format!("{id}: bad ownerClanId"))?,
+                    t.get("playerClanId").and_then(Value::as_i64).ok_or_else(|| format!("{id}: bad playerClanId"))?,
+                    coord(t.get("x").ok_or_else(|| format!("{id}: missing x"))?)?,
+                    coord(t.get("y").ok_or_else(|| format!("{id}: missing y"))?)?,
+                    coord(t.get("z").ok_or_else(|| format!("{id}: missing z"))?)?,
+                    spawn,
+                    None,
+                );
+                if want.get("banish").and_then(Value::as_bool) != Some(got) {
+                    return Err(format!("{id}: banish {t} got {got} != {want}"));
+                }
+            }
+            let tps = inp.get("teleports").and_then(Value::as_array).ok_or_else(|| format!("{id}: missing teleports"))?;
+            let exp_tps = exp.get("teleportResults").and_then(Value::as_array).ok_or_else(|| format!("{id}: missing expected.teleportResults"))?;
+            if tps.len() != exp_tps.len() {
+                return Err(format!("{id}: teleports len mismatch"));
+            }
+            for (tp, want) in tps.iter().zip(exp_tps.iter()) {
+                let dest_id = u32::try_from(tp.get("destId").and_then(Value::as_u64).ok_or_else(|| format!("{id}: bad destId"))?).map_err(|_| format!("{id}: destId overflow"))?;
+                let (ok, fee, err) = match evaluate_clan_hall_teleport(
+                    tp.get("ownerClan").and_then(Value::as_bool).ok_or_else(|| format!("{id}: bad ownerClan"))?,
+                    tp.get("serviceActive").and_then(Value::as_bool).ok_or_else(|| format!("{id}: bad serviceActive"))?,
+                    tp.get("level").and_then(Value::as_i64).ok_or_else(|| format!("{id}: bad level"))?,
+                    tp.get("town").and_then(Value::as_str).ok_or_else(|| format!("{id}: bad town"))?,
+                    dest_id,
+                ) {
+                    Ok(d) => (true, Some(d.fee), None),
+                    Err(e) => (false, None, Some(e)),
+                };
+                if want.get("ok").and_then(Value::as_bool) != Some(ok)
+                    || want.get("fee").and_then(Value::as_i64) != fee
+                    || want.get("error").and_then(Value::as_str) != err
+                {
+                    return Err(format!("{id}: teleport {tp} got ({ok},{fee:?},{err:?}) != {want}"));
+                }
+            }
+            let items = inp.get("itemPurchases").and_then(Value::as_array).ok_or_else(|| format!("{id}: missing itemPurchases"))?;
+            let exp_items = exp.get("itemResults").and_then(Value::as_array).ok_or_else(|| format!("{id}: missing expected.itemResults"))?;
+            if items.len() != exp_items.len() {
+                return Err(format!("{id}: itemPurchases len mismatch"));
+            }
+            for (it, want) in items.iter().zip(exp_items.iter()) {
+                let item_id = u32::try_from(it.get("itemId").and_then(Value::as_u64).ok_or_else(|| format!("{id}: bad itemId"))?).map_err(|_| format!("{id}: itemId overflow"))?;
+                let (ok, cost, err) = match evaluate_clan_hall_item_purchase(
+                    it.get("ownerClan").and_then(Value::as_bool).ok_or_else(|| format!("{id}: bad ownerClan"))?,
+                    it.get("serviceActive").and_then(Value::as_bool).ok_or_else(|| format!("{id}: bad serviceActive"))?,
+                    it.get("level").and_then(Value::as_i64).ok_or_else(|| format!("{id}: bad level"))?,
+                    item_id,
+                    it.get("qty").and_then(Value::as_i64).ok_or_else(|| format!("{id}: bad qty"))?,
+                ) {
+                    Ok((_, c)) => (true, Some(c), None),
+                    Err(e) => (false, None, Some(e)),
+                };
+                if want.get("ok").and_then(Value::as_bool) != Some(ok)
+                    || want.get("totalCost").and_then(Value::as_i64) != cost
+                    || want.get("error").and_then(Value::as_str) != err
+                {
+                    return Err(format!("{id}: itemPurchase {it} got ({ok},{cost:?},{err:?}) != {want}"));
+                }
             }
             exec_n += 1;
         } else {
@@ -8203,7 +8291,18 @@ fn audit_clan_war_and_ally_vectors(vectors_dir: &Path) -> Result<(usize, usize),
         let id = v.get("id").and_then(Value::as_str).unwrap_or("?");
         let inp = v.get("inputs").ok_or_else(|| format!("{id}: missing inputs"))?;
         let exp = v.get("expected").ok_or_else(|| format!("{id}: missing expected"))?;
-        if let (Some(members), Some(max_clans_u)) = (
+        if id == "runtime-schema-and-policy" {
+            if exp.get("maxAllianceClans").and_then(Value::as_u64) != u64::try_from(MAX_ALLIANCE_CLANS).ok()
+                || exp.get("creationMinClanLevel").and_then(Value::as_i64) != Some(i64::from(ALLIANCE_CREATION_MIN_CLAN_LEVEL))
+                || exp.get("createAfterDissolveDays").and_then(Value::as_i64) != Some(ALLIANCE_CREATE_AFTER_DISSOLVE_DAYS)
+                || exp.get("oustDismissPenaltyHours").and_then(Value::as_i64) != Some(ALLIANCE_OUST_DISMISS_PENALTY_HOURS)
+                || exp.get("implemented").and_then(Value::as_bool) != Some(true)
+                || exp.get("schemaTablePresent").and_then(Value::as_bool) != Some(true)
+            {
+                return Err(format!("{id}: alliance runtime-schema-and-policy mismatch: {exp}"));
+            }
+            ally_n += 1;
+        } else if let (Some(members), Some(max_clans_u)) = (
             inp.get("members").and_then(Value::as_array),
             inp.get("maxClans").and_then(Value::as_u64),
         ) {
@@ -8262,15 +8361,6 @@ fn audit_clan_war_and_ally_vectors(vectors_dir: &Path) -> Result<(usize, usize),
                 return Err(format!(
                     "{id}: evaluate_alliance_cooldowns({days},{hours})=({dissolve_ok},{oust_ok}) != {exp}"
                 ));
-            }
-            ally_n += 1;
-        } else if id == "gap-audit" {
-            if exp.get("maxAllianceClans").and_then(Value::as_u64) != u64::try_from(MAX_ALLIANCE_CLANS).ok()
-                || exp.get("creationMinClanLevel").and_then(Value::as_i64) != Some(i64::from(ALLIANCE_CREATION_MIN_CLAN_LEVEL))
-                || exp.get("createAfterDissolveDays").and_then(Value::as_i64) != Some(ALLIANCE_CREATE_AFTER_DISSOLVE_DAYS)
-                || exp.get("oustDismissPenaltyHours").and_then(Value::as_i64) != Some(ALLIANCE_OUST_DISMISS_PENALTY_HOURS)
-            {
-                return Err(format!("{id}: alliance gap-audit constants mismatch: {exp}"));
             }
             ally_n += 1;
         } else {

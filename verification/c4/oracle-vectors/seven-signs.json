@@ -4786,13 +4786,12 @@
       "ruleId": "seven_signs.record_item",
       "arithmetic": "data_census+integer+boolean",
       "inputs": {
-        "item5707Present": false,
+        "item5707Present": true,
         "adenaHeld": 500,
-        "adenaCost": 500,
         "inventoryFree": true
       },
       "expected": {
-        "item5707InItemsDir": false,
+        "item5707PresentInItemsData": true,
         "item5707InSevenSignsStore": true,
         "acquisitionSourcePresent": true,
         "acquisitionPriceAdena": 500,
