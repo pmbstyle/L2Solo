@@ -4300,7 +4300,7 @@ mod tests {
     }
 
     #[test]
-    fn registry_activates_all_174_c4_quests_and_excludes_disabled() {
+    fn registry_activates_all_190_c4_quests_with_zero_disabled() {
         let reg = QuestRegistry::global();
         let active_ids: std::collections::BTreeSet<i32> = reg
             .by_id
@@ -4308,10 +4308,15 @@ mod tests {
             .copied()
             .filter(|&id| id != test_hooks::TEST_QUEST_ID)
             .collect();
+        assert!(
+            l2_quest_core::registry::DISABLED_QUEST_REASONS.is_empty(),
+            "expected zero disabled C4 quests, got {:?}",
+            l2_quest_core::registry::DISABLED_QUEST_REASONS
+        );
         assert_eq!(
             active_ids.len(),
-            174,
-            "expected all 174 active quests registered in QuestRegistry, got {}",
+            190,
+            "expected all 190 active quests registered in QuestRegistry, got {}",
             active_ids.len()
         );
 
@@ -4324,7 +4329,7 @@ mod tests {
         }
 
         // Exact per-family reachability counts:
-        // 5 beginner + 36 low-level + 66 scripted + 27 mid + 25 second-prof + 5 forest + 7 recipe + 1 third-prof + 2 clan = 174
+        // 5 beginner + 36 low-level + 82 scripted + 27 mid + 25 second-prof + 5 forest + 7 recipe + 1 third-prof + 2 clan = 190
         let beginner: usize = l2_quest_core::beginner_defs::definitions()
             .iter()
             .filter(|d| active_ids.contains(&d.id))
@@ -4354,7 +4359,7 @@ mod tests {
         let clan = usize::from(active_ids.contains(&501)) + usize::from(active_ids.contains(&503));
         assert_eq!(
             (beginner, low_level, scripted, mid, second_prof, forest, recipe, third_prof, clan),
-            (5, 36, 66, 27, 25, 5, 7, 1, 2),
+            (5, 36, 82, 27, 25, 5, 7, 1, 2),
             "per-family active quest counts mismatch"
         );
 
@@ -5107,5 +5112,293 @@ mod tests {
             let db = rte3.store.lock().unwrap();
             assert!(!db.character_by_id(chare3).unwrap().items.iter().any(|it| it.self_id == 4422), "mismatched controlId must not evolve");
         }
+    }
+
+    #[test]
+    fn all_16_reenabled_quests_have_live_npcs_spawns_and_progress_end_to_end() {
+        const REENABLED_QUESTS: &[i32] = &[
+            11, 12, 13, 14, 15, 16, 17, 18, 19, 31, 32, 33, 35, 37, 38, 39,
+        ];
+        assert!(
+            l2_quest_core::registry::DISABLED_QUEST_REASONS.is_empty(),
+            "DISABLED_QUEST_REASONS must be empty"
+        );
+
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load world data");
+        let reg = QuestRegistry::global();
+
+        let mut spawned_live: HashSet<u32> = HashSet::new();
+        for area in &world.npc_spawns {
+            let has_bounds = area.bounds.len() >= 3;
+            for sp in &area.spawns {
+                if sp.total > 0 && (!sp.coords.is_empty() || has_bounds) {
+                    spawned_live.insert(sp.self_id);
+                }
+            }
+        }
+
+        for &qid in REENABLED_QUESTS {
+            assert!(
+                l2_quest_core::registry::disabled_reason(qid).is_none(),
+                "Q{qid} must not be disabled"
+            );
+            assert!(
+                reg.by_id.contains_key(&qid),
+                "Q{qid} must be registered in QuestRegistry"
+            );
+            let meta = l2_quest_core::scripted::meta(qid)
+                .unwrap_or_else(|| panic!("missing scripted meta for Q{qid}"));
+            assert!(!meta.npcs.is_empty(), "Q{qid} must declare NPCs");
+            for &nid in meta.npcs.iter().chain(meta.kill_npcs.iter()) {
+                let uid = u32::try_from(nid).expect("positive npc id");
+                assert!(
+                    world.npc_templates.contains_key(&uid),
+                    "Q{qid} references missing NPC template {uid}"
+                );
+                assert!(
+                    spawned_live.contains(&uid),
+                    "Q{qid} references unspawned NPC/mob {uid}"
+                );
+            }
+        }
+
+        // Negative control: Lv 73 cannot start Q11 (min_level 74) at Cadmon (8296),
+        // and Lv 59 cannot start Q15 (min_level 60) at Vladimir (8302).
+        {
+            let (_tmp, rt, conn_id, char_id, obj_id) = setup_quest_runtime(73);
+            let mut st = rt.state.lock().unwrap();
+            st.sessions.get_mut(&conn_id).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+                object_id: obj_id,
+                self_id: 8296,
+                name: "Cadmon".to_string(),
+                title: "Guard".to_string(),
+            });
+            let mut out = Vec::new();
+            rt.on_html_link(&mut st, conn_id, "quest 11 start", &mut out);
+            let db = rt.store.lock().unwrap();
+            assert!(
+                db.quests_for_character(char_id).unwrap().is_empty(),
+                "Lv 73 must not accept Lv 74+ Q11"
+            );
+        }
+        {
+            let (_tmp, rt, conn_id, char_id, obj_id) = setup_quest_runtime(59);
+            let mut st = rt.state.lock().unwrap();
+            st.sessions.get_mut(&conn_id).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+                object_id: obj_id,
+                self_id: 8302,
+                name: "Vladimir".to_string(),
+                title: "Trader".to_string(),
+            });
+            let mut out = Vec::new();
+            rt.on_html_link(&mut st, conn_id, "quest 15 start", &mut out);
+            let db = rt.store.lock().unwrap();
+            assert!(
+                db.quests_for_character(char_id).unwrap().is_empty(),
+                "Lv 59 must not accept Lv 60+ Q15"
+            );
+        }
+
+        // End-to-end playthrough 1: full completion of Q15 (Sweet Whispers)
+        // Vladimir (8302) -> Mysterious Necromancer (8518) -> Hierarch (8517) -> +60,217 EXP.
+        {
+            let (_tmp, rt, conn_id, char_id, obj_id) = setup_quest_runtime(60);
+            let exp_before = rt.store.lock().unwrap().character_by_id(char_id).unwrap().exp;
+            let mut st = rt.state.lock().unwrap();
+            let mut out = Vec::new();
+            for &(npc_id, name, cmd) in &[
+                (8302u32, "Vladimir", "quest 15 start"),
+                (8518, "Mysterious Necromancer", "quest 15 message"),
+                (8517, "Hierarch", "quest 15 reward"),
+            ] {
+                st.sessions.get_mut(&conn_id).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+                    object_id: obj_id,
+                    self_id: npc_id,
+                    name: name.to_string(),
+                    title: String::new(),
+                });
+                out.clear();
+                rt.on_html_link(&mut st, conn_id, cmd, &mut out);
+            }
+            let db = rt.store.lock().unwrap();
+            let ch = db.character_by_id(char_id).unwrap();
+            assert!(
+                db.quests_for_character(char_id)
+                    .unwrap()
+                    .iter()
+                    .any(|r| r.quest_id == 15 && r.state == "completed"),
+                "Q15 did not complete at Hierarch (8517)"
+            );
+            assert_eq!(
+                ch.exp - exp_before,
+                60_217,
+                "Q15 must award exact C4 60,217 EXP"
+            );
+        }
+
+        // End-to-end playthrough 2: Q11 (Cadmon 8296), Q32 (Maximilian 7120), Q37 (Alexis 7842) start cleanly.
+        for &(qid, level, npc_id, name) in &[
+            (11, 74, 8296u32, "Cadmon"),
+            (32, 45, 7120u32, "Maximilian"),
+            (37, 60, 7842u32, "Alexis"),
+        ] {
+            let (_tmp, rt, conn_id, char_id, obj_id) = setup_quest_runtime(level);
+            let mut st = rt.state.lock().unwrap();
+            st.sessions.get_mut(&conn_id).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+                object_id: obj_id,
+                self_id: npc_id,
+                name: name.to_string(),
+                title: String::new(),
+            });
+            let mut out = Vec::new();
+            let cmd = format!("quest {qid} start");
+            rt.on_html_link(&mut st, conn_id, &cmd, &mut out);
+            assert!(
+                rt.store
+                    .lock()
+                    .unwrap()
+                    .quests_for_character(char_id)
+                    .unwrap()
+                    .iter()
+                    .any(|r| r.quest_id == qid
+                        && r.state == "started"
+                        && r.variables.get("cond").map(String::as_str) == Some("1")),
+                "Q{qid} did not start at {name} ({npc_id})"
+            );
+        }
+
+        // End-to-end playthrough 3: Q39 (Red-Eyed Invaders: Babenco 7334 -> Bathis 7332 -> cond 2).
+        {
+            let (_tmp, rt, conn_id, char_id, obj_id) = setup_quest_runtime(20);
+            let mut st = rt.state.lock().unwrap();
+            let mut out = Vec::new();
+            for &(npc_id, name, cmd) in &[
+                (7334u32, "Babenco", "quest 39 start"),
+                (7332, "Bathis", "quest 39 bathis"),
+            ] {
+                st.sessions.get_mut(&conn_id).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+                    object_id: obj_id,
+                    self_id: npc_id,
+                    name: name.to_string(),
+                    title: String::new(),
+                });
+                out.clear();
+                rt.on_html_link(&mut st, conn_id, cmd, &mut out);
+            }
+            assert!(
+                rt.store
+                    .lock()
+                    .unwrap()
+                    .quests_for_character(char_id)
+                    .unwrap()
+                    .iter()
+                    .any(|r| r.quest_id == 39 && r.variables.get("cond").map(String::as_str) == Some("2")),
+                "Q39 did not progress through Babenco/Bathis to cond 2"
+            );
+        }
+    }
+
+    #[test]
+    fn all_html_files_have_valid_bypasses_and_resolvable_html_targets() {
+        fn collect_all_html_files(dir: &Path, out: &mut Vec<PathBuf>) {
+            for entry in std::fs::read_dir(dir).expect("read html dir") {
+                let path = entry.expect("dir entry").path();
+                if path.is_dir() {
+                    collect_all_html_files(&path, out);
+                } else if path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm"))
+                {
+                    out.push(path);
+                }
+            }
+        }
+
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let html_root = data_dir.join("Html");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load world data");
+
+        let mut files = Vec::new();
+        collect_all_html_files(&html_root, &mut files);
+        files.sort();
+        assert!(
+            files.len() >= 322,
+            "expected at least 322 HTML files under data/Html, found {}",
+            files.len()
+        );
+
+        let mut unknown_verbs: Vec<String> = Vec::new();
+        let mut broken_html_targets: Vec<String> = Vec::new();
+        let mut total_bypasses = 0usize;
+
+        for file in &files {
+            let rel = file
+                .strip_prefix(&html_root)
+                .unwrap_or(file)
+                .to_string_lossy()
+                .replace('\\', "/");
+            let content = std::fs::read_to_string(file)
+                .unwrap_or_else(|e| panic!("failed reading {rel}: {e}"));
+            let lower = content.to_ascii_lowercase();
+            let mut pos = 0usize;
+            while let Some(found) = lower[pos..].find("action=\"bypass ") {
+                let val_start = pos + found + "action=\"bypass ".len();
+                let Some(end_rel) = content[val_start..].find('"') else {
+                    break;
+                };
+                let raw_bypass = content[val_start..val_start + end_rel].trim();
+                pos = val_start + end_rel + 1;
+                total_bypasses += 1;
+
+                let cmd_str = raw_bypass
+                    .strip_prefix("-h ")
+                    .or_else(|| raw_bypass.strip_prefix("-H "))
+                    .unwrap_or(raw_bypass)
+                    .trim();
+                let mut parts = cmd_str.split_whitespace();
+                let verb = parts.next().unwrap_or("");
+                if super::super::npc_dialog::BypassCommand::parse(verb).is_none() {
+                    unknown_verbs.push(format!("{rel}: `{raw_bypass}` (unknown verb `{verb}`)"));
+                    continue;
+                }
+                if verb == "html" {
+                    let Some(target) = parts.next() else {
+                        broken_html_targets.push(format!("{rel}: `{raw_bypass}` (missing html target)"));
+                        continue;
+                    };
+                    let is_dynamic_quest = target
+                        .strip_suffix("-quest")
+                        .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()));
+                    if !is_dynamic_quest {
+                        if !super::super::npc_dialog::is_safe_html_target(target)
+                            || !world.html_pages.contains_key(target)
+                        {
+                            broken_html_targets.push(format!(
+                                "{rel}: `{raw_bypass}` (unresolved html target `{target}`)"
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+
+        assert!(
+            total_bypasses > 500,
+            "expected > 500 bypass links across data/Html, parsed {total_bypasses}"
+        );
+        assert!(
+            unknown_verbs.is_empty(),
+            "unknown/unhandled bypass verbs in data/Html ({}):\n{}",
+            unknown_verbs.len(),
+            unknown_verbs.join("\n")
+        );
+        assert!(
+            broken_html_targets.is_empty(),
+            "broken `html <path>` bypass targets in data/Html ({}):\n{}",
+            broken_html_targets.len(),
+            broken_html_targets.join("\n")
+        );
     }
 }

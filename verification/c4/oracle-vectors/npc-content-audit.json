@@ -736,7 +736,7 @@
       "ruleId": "npc.quest_npc_availability",
       "arithmetic": "data_census",
       "inputs": {
-        "disabled": 16,
+        "disabled": 0,
         "presentNow": {
           "135": true,
           "925": true,
@@ -746,24 +746,7 @@
         }
       },
       "expected": {
-        "staleDisabled": [
-          11,
-          12,
-          13,
-          14,
-          15,
-          16,
-          17,
-          18,
-          19,
-          31,
-          32,
-          33,
-          35,
-          37,
-          38,
-          39
-        ],
+        "staleDisabled": [],
         "partlyStale": [],
         "stillMissing": {},
         "questExclusive": [

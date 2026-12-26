@@ -1738,14 +1738,14 @@ fn check_4_4_quest_registry_completeness(
     data_dir: &Path,
     timeout: Duration,
 ) -> Result<String, (String, Option<String>)> {
-    // 1. Live negative controls: nonexistent quest 99999 and disabled quest 11 must be rejected.
+    // 1. Live negative controls: nonexistent quest 99999 and wrong-NPC/under-level Q11 must be rejected.
     c1.bypass("quest 99999 start").map_err(fail_msg)?;
     c1.bypass("quest 11 start").map_err(fail_msg)?;
     c1.pump(Duration::from_millis(250));
     let bad_ids = request_quest_list(c1, timeout).map_err(fail_msg)?;
     if bad_ids.contains(&99999) || bad_ids.contains(&11) {
         return Err(fail_ev(
-            "negative control failed: nonexistent/disabled quest appeared in QuestList",
+            "negative control failed: nonexistent/ineligible quest appeared in QuestList",
             format!("entries={bad_ids:?}"),
         ));
     }
