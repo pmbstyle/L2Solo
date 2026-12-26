@@ -1476,6 +1476,9 @@ fn check_private_manufacture_store(
         buyer
             .wait_packet(seq_stale, timeout, |p| p.opcode == Some(0x25))
             .map_err(|e| fail_ev("0xb6 after crafter 0xb3 quit did not return 0x25", e))?;
+        if buyer.packets_from(seq_stale).any(|p| p.opcode == Some(0xda)) {
+            return Err(fail_msg("0xb6 after crafter 0xb3 quit unexpectedly emitted 0xda"));
+        }
 
         // Negative guard 3: insufficient Adena (fee 50,000 > buyer Adena) -> 0xda(status=0) + 0x25.
         let buyer_adena_mats = read_char_adena_ro(db_path, MFG_BUYER_CHAR).map_err(fail_msg)?;
@@ -1510,7 +1513,13 @@ fn check_private_manufacture_store(
             return Err(fail_msg("insufficient-adena 0xb6 mutated Adena, mats, or product"));
         }
 
-        // Buyer 0xb4 cancel clears viewed window without closing crafter workshop.
+        // Re-open affordable workshop (fee=250), then verify buyer 0xb4 cancel clears
+        // viewed window (0xb6 rejects with bare 0x25 and NO 0xda, DB unchanged) without
+        // closing the crafter workshop (re-interact succeeds at fee=250).
+        crafter.recipe_shop_manage_quit().map_err(fail_msg)?;
+        crafter.pump(Duration::from_millis(120));
+        let _ = open_shop(&mut crafter, &mut buyer, shop_title, 250)?;
+        let _ = interact_open(&mut buyer, 250)?;
         buyer.recipe_shop_manage_cancel().map_err(fail_msg)?;
         buyer.pump(Duration::from_millis(120));
         let seq_cleared = buyer.next_seq();
@@ -1518,11 +1527,20 @@ fn check_private_manufacture_store(
         buyer
             .wait_packet(seq_cleared, timeout, |p| p.opcode == Some(0x25))
             .map_err(|e| fail_ev("0xb6 after buyer 0xb4 cancel did not return 0x25", e))?;
-
-        // Positive control: re-open workshop with fee 250 -> craft Wooden Arrow (100%, MP -30).
-        crafter.recipe_shop_manage_quit().map_err(fail_msg)?;
-        crafter.pump(Duration::from_millis(120));
-        let _ = open_shop(&mut crafter, &mut buyer, shop_title, 250)?;
+        if buyer.packets_from(seq_cleared).any(|p| p.opcode == Some(0xda)) {
+            return Err(fail_msg(
+                "0xb6 after buyer 0xb4 cancel unexpectedly emitted 0xda (window was not cleared)",
+            ));
+        }
+        if read_char_adena_ro(db_path, MFG_BUYER_CHAR).map_err(fail_msg)? != buyer_adena_mats
+            || read_char_adena_ro(db_path, MFG_CRAFTER_CHAR).map_err(fail_msg)? != crafter_adena_pre
+            || read_char_item_sum_ro(db_path, MFG_BUYER_CHAR, 1864).map_err(fail_msg)? != 4
+            || read_char_item_sum_ro(db_path, MFG_BUYER_CHAR, 1869).map_err(fail_msg)? != 2
+            || read_char_item_sum_ro(db_path, MFG_BUYER_CHAR, 17).map_err(fail_msg)? != 0
+        {
+            return Err(fail_msg("0xb6 after buyer 0xb4 cancel mutated Adena, mats, or product"));
+        }
+        // Positive control: crafter workshop stayed open and buyer can re-open it at fee=250.
         let _ = interact_open(&mut buyer, 250)?;
         let seq_pre_info = buyer.next_seq();
         buyer.recipe_shop_make_info(crafter_obj, 1).map_err(fail_msg)?;
@@ -1749,11 +1767,15 @@ fn check_fishing_full_catch_loop(
             return Err(fail_ev("fishing skills 1312..=1314 not learned", format!("{sl:?}")));
         }
 
-        // Negative guard 2: idle Pump/Reel outside fishing emit ActionFailed (0x25).
-        let seq_idle = c.next_seq();
+        // Negative guard 2: idle Pump/Reel outside fishing both emit ActionFailed (0x25).
+        let seq_idle_pump = c.next_seq();
         c.skill_use(SKILL_PUMPING, false, false).map_err(fail_msg)?;
-        c.wait_packet(seq_idle, timeout, |p| p.opcode == Some(0x25))
+        c.wait_packet(seq_idle_pump, timeout, |p| p.opcode == Some(0x25))
             .map_err(|e| fail_ev("idle Pump (1313) did not return ActionFailed (0x25)", e))?;
+        let seq_idle_reel = c.next_seq();
+        c.skill_use(SKILL_REELING, false, false).map_err(fail_msg)?;
+        c.wait_packet(seq_idle_reel, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("idle Reel (1314) did not return ActionFailed (0x25)", e))?;
 
         let seq_buy = c.next_seq();
         c.bypass("buy-shop npc").map_err(fail_msg)?;
@@ -1959,12 +1981,12 @@ fn check_fishing_full_catch_loop(
         let mut flip_wait_started: Option<Instant> = None;
         let mut ready_tick = false;
         let mut scan = c.next_seq();
-        let fight_deadline = Instant::now() + Duration::from_secs(45);
+        let fight_deadline = Instant::now() + Duration::from_secs(55);
         while Instant::now() < fight_deadline && catch_win.is_none() {
-            let need_other_mode = (saw_pump ^ saw_reel) && prev_hp > 80;
+            let need_other_mode = (saw_pump ^ saw_reel) && prev_hp > 40;
             let waiting_for_flip = need_other_mode
                 && ((saw_pump && cur_mode == 0) || (saw_reel && cur_mode == 1))
-                && flip_wait_started.is_none_or(|t| t.elapsed() < Duration::from_secs(12));
+                && flip_wait_started.is_none_or(|t| t.elapsed() < Duration::from_secs(25));
             if waiting_for_flip && flip_wait_started.is_none() {
                 flip_wait_started = Some(Instant::now());
             }
@@ -2048,7 +2070,8 @@ fn check_fishing_full_catch_loop(
         let fish_after_catch = count_extractable_fish_ro(db_path, FISH_LOOP_CHAR).map_err(fail_msg)?;
         if catch_win != Some(true)
             || !saw_tick
-            || !(saw_pump || saw_reel)
+            || !saw_pump
+            || !saw_reel
             || !saw_zero_hp
             || max_hit_dmg < 76
             || fish_after_catch != fish_before + 1
