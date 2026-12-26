@@ -7543,7 +7543,7 @@
       ]
     },
     "oracle-vectors/d2-reconciliation.json": {
-      "sha256": "2093f014b0d7a11b310ed19e1cb3ef5522f962e9463dbad24d811b989cc8831a",
+      "sha256": "ff2b2b55b9062615cc78883420636f87a51f93af926a98a7836684817a71724c",
       "rules": [
         "shop.price_resolution"
       ],
@@ -7596,7 +7596,7 @@
       ]
     },
     "oracle-vectors/damage-modifiers.json": {
-      "sha256": "f840ab2f0b72b25f5003537aa9d5b1d09c2f8fd8e4946e84fd31b62cefc05625",
+      "sha256": "0e1871796e2428ee71629020d51d5a5f2119632491e3988f89a2e8b103a67189",
       "rules": [
         "stats.effect_stat_keys",
         "damage.target_modifiers",
@@ -8008,7 +8008,7 @@
       ]
     },
     "oracle-vectors/item-data-invariants.json": {
-      "sha256": "bd2d5c4737174842700af97d0af2c79958cea8dc9267a2ab46020e40eeb3c2d2",
+      "sha256": "f5f65912d9fc2680fd569035c9327423fcd200897c6e40912f1c177db5cd1364",
       "rules": [
         "item.data_reference_integrity",
         "craft.recipe_data"
@@ -8032,7 +8032,7 @@
       ]
     },
     "oracle-vectors/item-rules.json": {
-      "sha256": "41f8e02febb305f80479ff18d865b8e2b19dc4ffab5ab522d7ffd2ef00e6f9e4",
+      "sha256": "83108bebcd89ffde1c35c9aa2407bc8e46afbae74635c90e228b37855a144727",
       "rules": [
         "item.stackable_semantics",
         "item.data_bounds",
@@ -8205,7 +8205,7 @@
       ]
     },
     "oracle-vectors/npc-content-audit.json": {
-      "sha256": "1d8ee8b322e1da5d2ca98a69e2b90a22335d860455b9f219caeb599049d43f50",
+      "sha256": "09d9872b2df6d6d5d63388ff2a769e618eed5798ea2d1ca0466d4721ab735c29",
       "rules": [
         "npc.template_precedence",
         "npc.raid_entity_balance",
@@ -8287,7 +8287,7 @@
       ]
     },
     "oracle-vectors/npc-template-content.json": {
-      "sha256": "dc8de6713f594c5d9674affa03f780ebc4c2429ed7399bc756ea27e2bfa2c443",
+      "sha256": "f7452ba212b2734e46488a7f32c9ab30e773ac78ca149845729582ee84ff8ed6",
       "rules": [
         "npc.grand_boss_overlay"
       ],
@@ -9105,7 +9105,7 @@
       ]
     },
     "oracle-vectors/spawn-respawn.json": {
-      "sha256": "1f409c6407c1d449bdbf6f854ba9aca1ce50ed36a50b06ac07110e1fca790cde",
+      "sha256": "d7bd8bb2f379e0c34c40b7ddf3fdf65da9e554311938a3425186593a45224d2d",
       "rules": [
         "spawn.territory_point",
         "spawn.respawn_delay",

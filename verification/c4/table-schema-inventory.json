@@ -52,7 +52,7 @@
   ],
   "counts": {
     "tables": 14,
-    "totalBytes": 9157147,
+    "totalBytes": 9167093,
     "ruleConsumers": 28
   },
   "tables": [
@@ -203,9 +203,9 @@
     },
     {
       "path": "data/Npcs/npcs.json",
-      "sha256": "0fa8fc815edc0f6bd6eb9c8e5edfe40a926672cc57edbe8744c8d9893de2e91b",
-      "bytes": 1753115,
-      "rows": 2244,
+      "sha256": "6ee3832cac4495cbd42abf826c4151a7cc9f05b454013fc4ef3a414cba978595",
+      "bytes": 1756518,
+      "rows": 2247,
       "consumers": [
         "exp.strong_type_reward",
         "exp.kill_reward_eligibility",
@@ -269,9 +269,9 @@
     },
     {
       "path": "data/Npcs/Rewards/rewards.json",
-      "sha256": "e40ed8e8833bdfa8800a3ef7c6ed1c48eef09c3f044d014332f028ffc01be641",
-      "bytes": 988985,
-      "rows": 2223,
+      "sha256": "693d183b57039aa938b5fb96a0ede94fdcf882a476b24e24ed59a20f7e8eb1f6",
+      "bytes": 995528,
+      "rows": 2226,
       "consumers": [
         "drop.deep_blue",
         "drop.group_rate",

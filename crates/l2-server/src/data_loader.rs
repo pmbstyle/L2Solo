@@ -5410,7 +5410,9 @@ fn load_manor_services(
                     continue;
                 };
                 let role = cols.first().and_then(JsonValue::as_str).unwrap_or("");
-                if cols.len() < 5 || !matches!(role, "manor" | "wyvern") {
+                if cols.len() < 5
+                    || !matches!(role, "manor" | "wyvern" | "chamberlain" | "mass" | "mercenary")
+                {
                     continue;
                 }
                 let Some(npc_id) = cols[1].as_i64().and_then(|v| u32::try_from(v).ok()) else {
@@ -5440,10 +5442,12 @@ fn load_manor_services(
                     });
             }
             for ((role, npc_id), coords) in by_npc {
-                let default_name = if role == "wyvern" {
-                    "Wyvern Manager"
-                } else {
-                    "Manor Manager"
+                let (default_name, npc_kind) = match role.as_str() {
+                    "wyvern" => ("Wyvern Manager", "Npc"),
+                    "chamberlain" => ("Chamberlain", "Chamberlain"),
+                    "mass" => ("Mass Gatekeeper", "Citizen"),
+                    "mercenary" => ("Mercenary Manager", "Citizen"),
+                    _ => ("Manor Manager", "Npc"),
                 };
                 let (name, title) = npc_names
                     .and_then(|m| m.get(&npc_id.to_string()))
@@ -5459,7 +5463,7 @@ fn load_manor_services(
                     })
                     .unwrap_or_else(|| (default_name.to_string(), String::new()));
                 templates.entry(npc_id).or_insert_with(|| {
-                    Arc::new(synthetic_town_npc_template(npc_id, &name, &title, "Npc"))
+                    Arc::new(synthetic_town_npc_template(npc_id, &name, &title, npc_kind))
                 });
                 spawns.push(NpcSpawnArea {
                     self_id: format!("{role}_{castle_id}_{npc_id}"),
@@ -5480,6 +5484,97 @@ fn load_manor_services(
             castle_id,
             manor_npc_ids,
             seeds,
+        });
+    }
+    // Synthesize any castle siege herald missing from spawns.json (e.g. Innadril 12601,
+    // Goddard 12792) from the typed C4 castle catalog so all 7 C4 castle heralds exist live.
+    for castle in l2_siege_core::catalog_data::CASTLE_DEFS {
+        let herald = castle.herald;
+        if existing_ids.contains(&herald.npc_id) {
+            continue;
+        }
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let tmpl = if let Some(def) = l2_siege_core::catalog_data::SIEGE_NPC_TEMPLATES
+            .iter()
+            .find(|t| t.self_id == herald.npc_id)
+        {
+            NpcTemplate {
+                self_id: def.self_id,
+                display_id: None,
+                kind: def.kind.to_string(),
+                name: def.name.to_string(),
+                title: def.title.to_string(),
+                level: def.level,
+                hostile: def.hostile,
+                raid_boss: false,
+                base_str: def.str_stat,
+                base_dex: def.dex_stat,
+                base_con: def.con_stat,
+                base_int: def.int_stat,
+                base_wit: def.wit_stat,
+                base_men: def.men_stat,
+                p_atk: def.p_atk,
+                p_atk_rnd: def.p_atk_rnd,
+                p_def: def.p_def,
+                m_atk: def.m_atk,
+                m_def: def.m_def,
+                accur: def.accur,
+                evasion: 0.0,
+                crit: 4.0,
+                atk_spd: def.atk_spd.round() as i32,
+                cast_spd: def.cast_spd.round() as i32,
+                atk_radius: def.atk_radius.round() as i32,
+                walk_spd: def.walk.round() as i32,
+                run_spd: def.run.round() as i32,
+                max_hp: def.max_hp,
+                max_mp: def.max_mp,
+                rev_hp: def.rev_hp,
+                rev_mp: def.rev_mp,
+                corpse_time_ms: def.corpse_time.max(0.0).round() as u64,
+                radius: def.collision_radius,
+                size: def.collision_size,
+                weapon: def.weapon,
+                shield: def.shield,
+                armor: 0,
+                reuse_time: def.reuse_time,
+                exp: def.exp,
+                sp: def.sp.round() as i64,
+                strong_type_max_hp_mul: 1.0,
+                strong_type_skill_ids: Vec::new(),
+                race: String::new(),
+                undead: false,
+                passive_damage_modifiers: Default::default(),
+            }
+        } else {
+            synthetic_town_npc_template(
+                herald.npc_id,
+                &format!("{} Herald", castle.name),
+                "",
+                "Citizen",
+            )
+        };
+        let npc_name = tmpl.name.clone();
+        templates
+            .entry(herald.npc_id)
+            .or_insert_with(|| Arc::new(tmpl));
+        spawns.push(NpcSpawnArea {
+            self_id: format!("herald_{}_{}", castle.id, herald.npc_id),
+            bounds: Vec::new(),
+            spawns: vec![NpcSpawnDef {
+                self_id: herald.npc_id,
+                name: npc_name,
+                #[allow(clippy::cast_possible_truncation)]
+                coords: vec![NpcSpawnCoord {
+                    loc_x: herald.position.loc_x.round() as i32,
+                    loc_y: herald.position.loc_y.round() as i32,
+                    loc_z: herald.position.loc_z.round() as i32,
+                    head: herald.position.head,
+                }],
+                total: 1,
+                respawn_sec: 60,
+                bias_sec: 0,
+                period: SpawnPeriod::Always,
+            }],
         });
     }
     Ok((manor_castles, spawns))
@@ -6386,9 +6481,10 @@ mod tests {
 
         // Verify the NPC reward catalog is loaded in DataCache.npcRewards order:
         // quest-NPC rewards, rewards.json (minus 135), all 50 per-zone files, and
-        // the GrandBosses.epicDrops overlay. The catalog has 3375 unique NPC rows.
-        assert_eq!(world.static_world.reward_rows_len(), 3375);
-        assert_eq!(world.static_world.rewards_len(), 3375);
+        // the GrandBosses.epicDrops overlay. The catalog has 3378 unique NPC rows
+        // (+3 Grand Bosses: Baium 12372, Zaken 12374, Valakas 12899).
+        assert_eq!(world.static_world.reward_rows_len(), 3378);
+        assert_eq!(world.static_world.rewards_len(), 3378);
         let gremlin_reward = world.static_world.get_reward(5198).expect("Gremlin reward");
         assert_eq!(gremlin_reward.rewards.len(), 1);
         let gremlin_adena = &gremlin_reward.rewards[0];
@@ -6529,7 +6625,8 @@ mod tests {
         // + 9 C4 600-series quest NPCs (8388, 8517, 8518, 8519, 8521, 8522, 8539, 8540, 8683) = 3,889.
         // + 7 synthetic Wyvern Managers (8162..=8167, 8446) = 3,896.
         // + 24 net new C4 quest NPCs in c4_quest_content.json (8256 replaces synthetic entry) = 3,920.
-        assert_eq!(world.npc_templates.len(), 3920);
+        // + 3 Grand Bosses (12372, 12374, 12899) + 8 Innadril/Goddard castle NPCs (12600, 12601, 12606, 12613, 12790, 12791, 12792, 12824) = 3,931.
+        assert_eq!(world.npc_templates.len(), 3931);
         // Added quest NPCs must carry collision.size (not silently fall back to 16.0).
         for &(id, expected_size) in &[
             (8147_u32, 17.5_f64),
@@ -6898,9 +6995,10 @@ mod tests {
         // Synthetic gatekeeper/Seven Signs templates add none of these.
         // + 9 C4 600-series quest NPCs carrying traits.race = 2,374.
         // + 25 C4 quest NPCs carrying traits.race = 2,399 (incl. +1 animal 8706, +2 undead 8453/8538).
+        // + 3 Grand Bosses carrying traits.race (12372 construct, 12374 undead, 12899 dragon) = 2,402.
         assert_eq!(
             templates.iter().filter(|t| !t.race.is_empty()).count(),
-            2399,
+            2402,
             "templates with traits.race"
         );
         assert_eq!(
@@ -6908,12 +7006,12 @@ mod tests {
                 .iter()
                 .filter(|t| l2_hot_combat_core::race_stat(&t.race).is_some())
                 .count(),
-            797,
+            799,
             "templates mapping to a race bonus stat"
         );
         assert_eq!(
             templates.iter().filter(|t| t.undead).count(),
-            367,
+            368,
             "undead templates under NpcTraits.isUndead"
         );
         assert_eq!(

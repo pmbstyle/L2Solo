@@ -2001,24 +2001,24 @@
         "raceBonusRule": "only animal, beast, construct, dragon, giant, insect and plant map to an attacker race-bonus stat"
       },
       "expected": {
-        "loadedTemplates": 3845,
-        "baseTemplates": 3787,
+        "loadedTemplates": 3848,
+        "baseTemplates": 3790,
         "syntheticGatekeeperTemplates": 32,
         "sevenSignsStaticTemplates": 26,
-        "racePresent": 2399,
-        "raceMapped": 797,
+        "racePresent": 2402,
+        "raceMapped": 799,
         "raceMappedByRace": {
           "plant": 38,
           "insect": 164,
           "beast": 194,
-          "construct": 196,
-          "dragon": 29,
+          "construct": 197,
+          "dragon": 30,
           "animal": 152,
           "giant": 24
         },
         "raceUnmappedByRace": {
           "humanoid": 633,
-          "undead": 367,
+          "undead": 368,
           "fairy": 41,
           "demonic": 209,
           "castle_guard": 141,
@@ -2030,8 +2030,8 @@
           "dwarf": 4
         },
         "undeadFlag": 348,
-        "undeadJs": 367,
-        "raceOnlyUndead": 19,
+        "undeadJs": 368,
+        "raceOnlyUndead": 20,
         "examples": [
           {
             "selfId": 409,

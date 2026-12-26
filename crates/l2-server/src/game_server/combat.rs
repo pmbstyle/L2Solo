@@ -10820,4 +10820,148 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             "positive control: unmounted player attack must initiate combat or approach"
         );
     }
+
+    #[test]
+    fn all_seven_grand_bosses_kill_persists_respawn_and_suppresses_after_restart() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let wd = std::sync::Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real data"));
+        let unique = format!(
+            "l2-w6-7boss-kill-{}-{}.sqlite",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("epoch")
+                .as_nanos()
+        );
+        let db_path = std::env::temp_dir().join(unique);
+        let _ = std::fs::remove_file(&db_path);
+        let (store_raw, _) = crate::persistence::WorldStore::open(&db_path).expect("open sqlite");
+        let store = Arc::new(Mutex::new(store_raw));
+        let sim_cfg = super::SimulationConfig {
+            bot_population: crate::config::BotPopulationConfig {
+                enabled: false,
+                ..Default::default()
+            },
+            seven_signs: crate::config::SevenSignsConfig {
+                enabled: false,
+                ..Default::default()
+            },
+            sieges: crate::config::SiegesConfig {
+                enabled: false,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let opts = super::GameServerOptions {
+            port: 0,
+            ..Default::default()
+        };
+
+        let bosses: &[(u32, u64, u64)] = &[
+            (12_001, 19, 53),   // Queen Ant: 36 +- 17h
+            (12_052, 37, 83),   // Core: 60 +- 23h
+            (12_169, 28, 68),   // Orfen: 48 +- 20h
+            (12_374, 40, 80),   // Zaken: 60 +- 20h
+            (12_372, 120, 216), // Baium: 168 +- 48h
+            (12_211, 192, 336), // Antharas: 264 +- 72h
+            (12_899, 192, 336), // Valakas: 264 +- 72h
+        ];
+
+        // Boot 1: kill all 7 Grand Bosses via the real `apply_damage_to_npc` path.
+        let gs1 = super::GameServer::start_with_sim(
+            opts.clone(),
+            Arc::clone(&wd),
+            Arc::clone(&store),
+            super::SessionAdmissionBook::default(),
+            sim_cfg.clone(),
+        )
+        .expect("start gs1");
+        let before_kill_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("epoch")
+            .as_millis() as i64;
+        {
+            let mut st = gs1.runtime.state.lock().expect("lock gs1 state");
+            let attacker_id = 900_001_u32;
+            let now_ms = 1_000_000_u64;
+            let mut out = Vec::new();
+            for &(boss_id, _, _) in bosses {
+                let obj_id = st
+                    .npc_world
+                    .npcs
+                    .values()
+                    .find(|n| n.template.self_id == boss_id && !n.dead)
+                    .unwrap_or_else(|| panic!("boss {boss_id} not spawned alive in boot 1"))
+                    .id;
+                let hp = st.hot_world.get_entity(obj_id).expect("boss entity").max_hp.ceil() as i32;
+                let dealt = apply_damage_to_npc(
+                    &mut st,
+                    attacker_id,
+                    obj_id,
+                    hp + 100,
+                    now_ms,
+                    &mut out,
+                    Some((&wd, &store)),
+                    false,
+                );
+                assert!(dealt >= hp, "boss {boss_id} kill damage mismatch: dealt={dealt}, hp={hp}");
+                assert!(
+                    st.npc_world.npcs.get(&obj_id).is_some_and(|n| n.dead),
+                    "boss {boss_id} did not transition to dead"
+                );
+            }
+        }
+        drop(gs1);
+
+        // Verify all 7 respawn rows persisted to SQLite within exact integer-hour windows.
+        let rows = store.lock().expect("lock store").load_raid_boss_respawns().expect("load respawns");
+        assert_eq!(rows.len(), 7, "expected 7 persisted raid_boss_state rows, got {rows:?}");
+        for &(boss_id, min_h, max_h) in bosses {
+            let (_, respawn_at) = rows
+                .iter()
+                .find(|(id, _)| *id == boss_id)
+                .unwrap_or_else(|| panic!("boss {boss_id} missing from raid_boss_state"));
+            let delta = *respawn_at - before_kill_ms;
+            let min_ms = (min_h * 3_600_000) as i64 - 60_000;
+            let max_ms = (max_h * 3_600_000) as i64 + 60_000;
+            assert!(
+                (min_ms..=max_ms).contains(&delta),
+                "boss {boss_id} respawn delta {delta}ms outside [{min_h}h, {max_h}h]"
+            );
+        }
+        drop(store);
+
+        // Boot 2: reopen the same SQLite DB from scratch — all 7 killed bosses MUST stay suppressed!
+        let (store2_raw, _) = crate::persistence::WorldStore::open(&db_path).expect("reopen sqlite");
+        let store2 = Arc::new(Mutex::new(store2_raw));
+        let gs2 = super::GameServer::start_with_sim(
+            opts,
+            Arc::clone(&wd),
+            store2,
+            super::SessionAdmissionBook::default(),
+            sim_cfg,
+        )
+        .expect("start gs2");
+        {
+            let st2 = gs2.runtime.state.lock().expect("lock gs2 state");
+            for &(boss_id, _, _) in bosses {
+                assert!(
+                    st2.npc_world.suppressed_boss_spawns.contains(&boss_id),
+                    "boss {boss_id} not suppressed after restart"
+                );
+                assert!(
+                    !st2.npc_world.npcs.values().any(|n| n.template.self_id == boss_id && !n.dead),
+                    "killed boss {boss_id} falsely spawned alive after restart"
+                );
+            }
+            assert!(
+                st2.npc_world.pending_respawns.len() >= 7,
+                "expected >= 7 rescheduled respawn timers after restart"
+            );
+        }
+        drop(gs2);
+        let _ = std::fs::remove_file(&db_path);
+        let _ = std::fs::remove_file(format!("{}-wal", db_path.display()));
+        let _ = std::fs::remove_file(format!("{}-shm", db_path.display()));
+    }
 }

@@ -63,10 +63,10 @@
         "source": "data/Npcs top-level templates and c4-quest-npcs overlay"
       },
       "expected": {
-        "dataUniqueIds": 3787,
+        "dataUniqueIds": 3790,
         "nativeSynthetic": 31,
-        "nativeTotal": 3818,
-        "preCutoverTotal": 3818,
+        "nativeTotal": 3821,
+        "preCutoverTotal": 3821,
         "winnerDiffs": 0,
         "missingIds": [],
         "serviceNpcs": [
@@ -160,13 +160,13 @@
         "source": "data/Npcs/*.json raidBoss flags and Minions/*.json + grand-boss minions"
       },
       "expected": {
-        "raidBossRows": 179,
+        "raidBossRows": 183,
         "minionIds": 408,
         "minionIdsResolvedToTemplates": 407,
         "unresolvedMinionIds": [
           1437
         ],
-        "affectedUnion": 586,
+        "affectedUnion": 590,
         "discoveryExpected": 586,
         "scale": 0.75,
         "sample10001": {
@@ -756,9 +756,9 @@
       },
       "expected": {
         "files": 11,
-        "areas": 3338,
-        "definitions": 10344,
-        "instances": 22331,
+        "areas": 3341,
+        "definitions": 10347,
+        "instances": 22334,
         "missingTemplates": 0,
         "discoveryExpected": {
           "files": 10,
@@ -895,8 +895,8 @@
         "crystal90001Present": true,
         "mara90002Present": true,
         "missing": [],
-        "nativeTotal": 3818,
-        "preCutoverTotal": 3818
+        "nativeTotal": 3821,
+        "preCutoverTotal": 3821
       },
       "provenance": {
         "method": "reference_data_audit",

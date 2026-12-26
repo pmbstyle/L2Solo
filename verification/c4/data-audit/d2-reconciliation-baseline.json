@@ -168,10 +168,10 @@
     },
     "localSnapshot": {
       "itemFiles": 85,
-      "dataRows": 6401,
-      "uniqueDataIds": 6401,
+      "dataRows": 6405,
+      "uniqueDataIds": 6405,
       "overlayIds": 3,
-      "fullCatalogIds": 6404,
+      "fullCatalogIds": 6408,
       "duplicateSelfIds": [],
       "missingIds": [
         1308,
@@ -934,10 +934,6 @@
         6653,
         6654,
         6655,
-        6656,
-        6657,
-        6658,
-        6659,
         6663,
         6664,
         6665,
@@ -1620,8 +1616,8 @@
         7848,
         7849
       ],
-      "missingCount": 1445,
-      "missingPublicCount": 1434,
+      "missingCount": 1441,
+      "missingPublicCount": 1430,
       "missingFourBuildOnlyIds": [
         7839,
         7840,
@@ -1639,8 +1635,7 @@
         "armor": 75,
         "weapon": 54,
         "etcitem": 841,
-        "questitem": 471,
-        "accessary": 4
+        "questitem": 471
       },
       "missingByPrimaryReference": {
         "recipe": 0,
@@ -1648,7 +1643,7 @@
         "fishingRods": 0,
         "spScrolls": 3,
         "sevenSigns": 2,
-        "other": 1438
+        "other": 1434
       },
       "referenceSets": {
         "recipeIds": 0,
@@ -1719,7 +1714,7 @@
         }
       },
       "rewards": {
-        "itemReferences": 19764,
+        "itemReferences": 19785,
         "missingReferences": 0,
         "files": 51
       },
@@ -2082,13 +2077,13 @@
         },
         "localExplicit": {
           "true": 4018,
-          "false": 695,
+          "false": 699,
           "missingInDataItems": 1688,
           "grandBossMissing": 3,
           "fullMissing": 1691
         },
         "deviations": {
-          "agree": 4491,
+          "agree": 4495,
           "falseToCanonicalTrue": 200,
           "trueToCanonicalFalse": 22,
           "missingDefaultFalse": 1691,
@@ -2327,7 +2322,7 @@
         ]
       },
       "numeric": {
-        "comparedUniqueLocalIds": 6401,
+        "comparedUniqueLocalIds": 6405,
         "priceDeviations": {
           "count": 11,
           "ids": [

@@ -1687,12 +1687,15 @@ mod source_tests {
 
     #[test]
     fn non_sa_item_skill_and_epic_jewelry_dedupe() {
-        // 6658 Ring of Baium (no weapon_sa entry; item skill 3561):
-        // pAtkSpdMul 1.04, castSpdMul 1.04, pAccuracyCombatAdd 2.
-        let ring = add(&character(vec![gear(1, 6658, 4, 0)], vec![])).mods;
+        // 6658 Ring of Baium (S-grade, item skill 3561):
+        // with Expertise S (239:5) grants pAtkSpdMul 1.04, castSpdMul 1.04, pAccuracyCombatAdd 2.
+        let ring = add(&character(vec![gear(1, 6658, 4, 0)], vec![(239, 5)])).mods;
         close(ring.p_atk_spd_mul, 1.04);
         close(ring.cast_spd_mul, 1.04);
         close(ring.p_accuracy_combat_add, 2.0);
+        // Without Expertise S, the real S-grade penalty (0.22x) multiplies Ring of Baium stats.
+        let ring_pen = add(&character(vec![gear(1, 6658, 4, 0)], vec![])).mods;
+        close(ring_pen.p_atk_spd_mul, 1.04 * 0.22);
 
         // 6660-6662 share one epic key: two Rings of Queen Ant grant one 2 accuracy bonus.
         let two_rings = character(vec![gear(1, 6660, 4, 0), gear(2, 6660, 5, 0)], vec![]);

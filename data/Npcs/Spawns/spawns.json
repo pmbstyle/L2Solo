@@ -31263,5 +31263,89 @@
         "bias": 0
       }
     ]
-  }
+  },
+{
+  "selfId": "baium_lair",
+  "bounds": [
+    {
+      "locX": 115213,
+      "locY": 16623,
+      "minZ": 10080,
+      "maxZ": 10080
+    }
+  ],
+  "spawns": [
+    {
+      "selfId": 12372,
+      "name": "Baium",
+      "coords": [
+        {
+          "locX": 115213,
+          "locY": 16623,
+          "locZ": 10080,
+          "head": 41740
+        }
+      ],
+      "total": 1,
+      "respawn": 604800,
+      "bias": 172800
+    }
+  ]
+},
+{
+  "selfId": "zaken_lair",
+  "bounds": [
+    {
+      "locX": 55275,
+      "locY": 218880,
+      "minZ": -3217,
+      "maxZ": -3217
+    }
+  ],
+  "spawns": [
+    {
+      "selfId": 12374,
+      "name": "Zaken",
+      "coords": [
+        {
+          "locX": 55275,
+          "locY": 218880,
+          "locZ": -3217,
+          "head": 0
+        }
+      ],
+      "total": 1,
+      "respawn": 216000,
+      "bias": 72000
+    }
+  ]
+},
+{
+  "selfId": "valakas_lair",
+  "bounds": [
+    {
+      "locX": 212852,
+      "locY": -114842,
+      "minZ": -1632,
+      "maxZ": -1632
+    }
+  ],
+  "spawns": [
+    {
+      "selfId": 12899,
+      "name": "Valakas",
+      "coords": [
+        {
+          "locX": 212852,
+          "locY": -114842,
+          "locZ": -1632,
+          "head": 0
+        }
+      ],
+      "total": 1,
+      "respawn": 950400,
+      "bias": 259200
+    }
+  ]
+}
 ]
