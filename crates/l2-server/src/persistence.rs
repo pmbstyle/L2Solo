@@ -10185,7 +10185,7 @@ impl WorldStore {
             }
         }
 
-        // Load all noble rows and join base-class level/class (`character_subclasses` classIndex = 0, falling back to `characters`).
+        // Load all noble rows, flush pending hot state (buffered level-ups), and join inactive base-class snapshot (`active = 0`) falling back to authoritative `characters`.
         let nobles: Vec<OlympiadNobleRow> = {
             let mut stmt = tx
                 .prepare(
@@ -10200,6 +10200,14 @@ impl WorldStore {
                 .map_err(sql_err)?;
             rows.collect::<Result<Vec<_>, _>>().map_err(sql_err)?
         };
+        let noble_ids: Vec<i64> = nobles
+            .iter()
+            .map(|n| n.char_id)
+            .filter(|id| !old_hero_ids.contains(id))
+            .collect();
+        if !noble_ids.is_empty() {
+            flush_pending_chars_in_tx(&tx, &self.pending, &noble_ids)?;
+        }
 
         let mut entries: Vec<l2_siege_core::olympiad::OlympiadEntry> =
             Vec::with_capacity(nobles.len());
@@ -10207,7 +10215,7 @@ impl WorldStore {
         for noble in &nobles {
             let base_info: Option<(i64, i64)> = tx
                 .query_row(
-                    "SELECT level, classId FROM character_subclasses WHERE characterId = ?1 AND classIndex = 0",
+                    "SELECT level, classId FROM character_subclasses WHERE characterId = ?1 AND classIndex = 0 AND active = 0",
                     params![noble.char_id],
                     |r| Ok((r.get(0)?, r.get(1)?)),
                 )
@@ -10337,7 +10345,7 @@ impl WorldStore {
         .map_err(sql_err)?;
 
         tx.commit().map_err(sql_err)?;
-        for cid in old_hero_ids {
+        for cid in old_hero_ids.into_iter().chain(noble_ids) {
             self.pending.remove(&cid);
         }
         Ok(OlympiadCycleSettlement {
@@ -25183,6 +25191,49 @@ mod native_persistence_tests {
             )
             .unwrap();
 
+        // Canonical C4 path: active base class whose classIndex=0 snapshot is stale at Lv75
+        // while live `characters.level` is 78 (Hell Knight 91) MUST still win Hero rollover.
+        let hero_active_db = make(&mut store, "headless_h5", "HeroActDb", 91, 78);
+        store
+            .conn
+            .execute(
+                "INSERT INTO character_subclasses (characterId, classIndex, classId, level, exp, sp, hp, mp, cp, active) \
+                 VALUES (?1, 0, 91, 75, 0, 0, 100.0, 50.0, 50.0, 1)",
+                params![hero_active_db],
+            )
+            .unwrap();
+        store
+            .conn
+            .execute(
+                "INSERT INTO olympiad_nobles (char_id, class_id, char_name, olympiad_points, competitions_done, competitions_won, competitions_lost, is_noblesse, updated_at) \
+                 VALUES (?1, 91, 'HeroActDb', 50, 5, 3, 2, 1, 1000)",
+                params![hero_active_db],
+            )
+            .unwrap();
+
+        // Pending hot level-up: DB `characters.level` and active snapshot are still 75,
+        // buffered `self.pending` experience holds level 78 (Phoenix Knight 90) -> must flush & win.
+        let hero_active_pend = make(&mut store, "headless_h6", "HeroActPend", 90, 75);
+        store
+            .conn
+            .execute(
+                "INSERT INTO character_subclasses (characterId, classIndex, classId, level, exp, sp, hp, mp, cp, active) \
+                 VALUES (?1, 0, 90, 75, 0, 0, 100.0, 50.0, 50.0, 1)",
+                params![hero_active_pend],
+            )
+            .unwrap();
+        store
+            .conn
+            .execute(
+                "INSERT INTO olympiad_nobles (char_id, class_id, char_name, olympiad_points, competitions_done, competitions_won, competitions_lost, is_noblesse, updated_at) \
+                 VALUES (?1, 90, 'HeroActPend', 50, 5, 3, 2, 1, 1000)",
+                params![hero_active_pend],
+            )
+            .unwrap();
+        store
+            .record_experience(hero_active_pend, 78, 1_511_275_834, 0, false)
+            .unwrap();
+
         let settlement = store
             .settle_olympiad_cycle_atomic(&l2_siege_core::olympiad::OlympiadParams::default(), 2000)
             .unwrap();
@@ -25195,6 +25246,22 @@ mod native_persistence_tests {
             "base-class Lv78 Duelist on Lv40 subclass must still win Hero rollover: {:?}",
             settlement.new_hero_ids
         );
+        assert!(
+            settlement.new_hero_ids.contains(&hero_active_db),
+            "active base-class Lv78 Hell Knight with stale classIndex=0 snapshot (Lv75, active=1) must win Hero rollover: {:?}",
+            settlement.new_hero_ids
+        );
+        assert!(
+            settlement.new_hero_ids.contains(&hero_active_pend),
+            "active base-class noble with buffered pending Lv78 must flush and win Hero rollover: {:?}",
+            settlement.new_hero_ids
+        );
+        assert!(!store.pending.contains_key(&hero_active_pend), "flushed noble pending entry must be cleared after commit");
+        let flushed_lv: i64 = store
+            .conn
+            .query_row("SELECT level FROM characters WHERE id = ?1", params![hero_active_pend], |r| r.get(0))
+            .unwrap();
+        assert_eq!(flushed_lv, 78);
         assert!(
             !settlement.new_hero_ids.contains(&hero_neg),
             "noble with Lv70 base class must NOT win Hero rollover via Lv78 active subclass: {:?}",
