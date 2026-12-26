@@ -484,7 +484,7 @@ pub struct PetCollision {
     pub size: f64,
 }
 
-/// Loaded C4 pet level stats, EXP tables, and collision radii.
+/// Loaded C4 pet level stats, EXP tables, collision radii, and pet skills.
 #[derive(Debug, Clone, Default)]
 pub struct PetCatalog {
     /// Sorted ascending by level for each pet `npc_id`.
@@ -492,6 +492,8 @@ pub struct PetCatalog {
     /// Sorted `(level, exp)` rows matching `l2_c4_rules_core::pet_rules::*`.
     pub exp_tables: HashMap<u32, Vec<(i64, i64)>>,
     pub collisions: HashMap<u32, PetCollision>,
+    /// Pet skill definitions loaded from `data/Pets/c4-skills.json` (4710..=4718).
+    pub skills: HashMap<u32, SkillDef>,
 }
 
 impl PetCatalog {
@@ -546,6 +548,23 @@ impl PetCatalog {
             12780 | 12781 | 12782 => 24,
             _ => 1,
         }
+    }
+
+    /// Canonical C4 pet skill level from the pet's current level.
+    pub fn skill_level(pet_level: i32) -> i32 {
+        let lvl = pet_level.max(1);
+        (lvl / 10 + if lvl >= 70 { (lvl - 65) / 10 } else { 0 }).max(1)
+    }
+
+    /// Resolves a pet skill (`data/Pets/c4-skills.json`) at the level matching `pet_level`.
+    pub fn skill_def_and_level(
+        &self,
+        skill_id: u32,
+        pet_level: i32,
+    ) -> Option<(&SkillDef, &SkillLevelDef)> {
+        let def = self.skills.get(&skill_id)?;
+        let lv = def.resolve_level_def(Self::skill_level(pet_level))?;
+        Some((def, lv))
     }
 }
 
@@ -2271,6 +2290,156 @@ fn load_skill_books(path: &Path) -> Result<HashMap<u32, u32>, DataLoadError> {
     Ok(out)
 }
 
+fn parse_skill_def(raw: &JsonValue) -> Option<SkillDef> {
+    let self_id = raw.get("selfId").and_then(JsonValue::as_u32)?;
+    let tmpl = raw.get("template");
+    let name = tmpl
+        .and_then(|t| t.get("name"))
+        .and_then(JsonValue::as_str)
+        .unwrap_or("")
+        .to_string();
+    let passive = tmpl
+        .and_then(|t| t.get("passive"))
+        .and_then(JsonValue::as_bool)
+        .unwrap_or(false);
+    let spell = tmpl
+        .and_then(|t| t.get("spell"))
+        .and_then(JsonValue::as_bool)
+        .unwrap_or(false);
+    let distance = tmpl
+        .and_then(|t| t.get("distance"))
+        .and_then(JsonValue::as_i64)
+        .unwrap_or(-1) as i32;
+    let time = raw.get("time");
+    let hit_time = time
+        .and_then(|t| t.get("hitTime"))
+        .and_then(JsonValue::as_i64)
+        .unwrap_or(0) as i32;
+    let reuse = time
+        .and_then(|t| t.get("reuse"))
+        .and_then(JsonValue::as_i64)
+        .unwrap_or(0) as i32;
+    let buff = time
+        .and_then(|t| t.get("buff"))
+        .and_then(JsonValue::as_i64)
+        .unwrap_or(0) as i32;
+    let summon = raw.get("summon");
+    let summon_total_life_time = summon
+        .and_then(|s| s.get("totalLifeTime"))
+        .and_then(JsonValue::as_i64)
+        .unwrap_or(0)
+        .max(0) as u64;
+    let summon_time_lost_idle = summon
+        .and_then(|s| s.get("timeLostIdle"))
+        .and_then(JsonValue::as_i64)
+        .unwrap_or(0)
+        .max(0) as u64;
+    let summon_time_lost_active = summon
+        .and_then(|s| s.get("timeLostActive"))
+        .and_then(JsonValue::as_i64)
+        .unwrap_or(0)
+        .max(0) as u64;
+    let summon_item_id_ot = summon
+        .and_then(|s| s.get("itemIdOT"))
+        .and_then(JsonValue::as_i64)
+        .unwrap_or(0) as i32;
+    let summon_item_consume_steps = summon
+        .and_then(|s| s.get("itemConsumeSteps"))
+        .and_then(JsonValue::as_i64)
+        .unwrap_or(0)
+        .max(0) as u32;
+    let summon_is_cubic = summon
+        .and_then(|s| s.get("isCubic"))
+        .and_then(JsonValue::as_bool)
+        .unwrap_or(false);
+    let summon_activation_time_s = u32::try_from(
+        summon
+            .and_then(|s| s.get("activationTime"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(0)
+            .max(0),
+    )
+    .unwrap_or(u32::MAX);
+    let summon_activation_chance = u32::try_from(
+        summon
+            .and_then(|s| s.get("activationChance"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(0)
+            .clamp(0, 100),
+    )
+    .unwrap_or(0);
+    let summon_save_cubic_on_exit = summon
+        .and_then(|s| s.get("saveCubicOnExit"))
+        .and_then(JsonValue::as_bool)
+        .unwrap_or(false);
+    let level_defs: Vec<SkillLevelDef> = raw
+        .get("levels")
+        .and_then(JsonValue::as_array)
+        .map(|lv_arr| {
+            lv_arr
+                .iter()
+                .filter_map(|lv| {
+                    let level = lv.get("level").and_then(JsonValue::as_i64)? as i32;
+                    Some(SkillLevelDef {
+                        level,
+                        power: lv.get("power").and_then(JsonValue::as_f64).unwrap_or(0.0),
+                        mp: lv.get("mp").and_then(JsonValue::as_f64).unwrap_or(0.0),
+                        mp_consume1: lv
+                            .get("mpConsume1")
+                            .and_then(JsonValue::as_f64)
+                            .unwrap_or(0.0),
+                        mp_consume2: lv
+                            .get("mpConsume2")
+                            .and_then(JsonValue::as_f64)
+                            .unwrap_or(0.0),
+                        hp: lv.get("hp").and_then(JsonValue::as_f64).unwrap_or(0.0),
+                        magic_level: lv
+                            .get("magicLevel")
+                            .and_then(JsonValue::as_i64)
+                            .map(|v| v as i32),
+                        item_id: lv.get("itemId").and_then(JsonValue::as_i64).unwrap_or(0) as i32,
+                        item_count: lv
+                            .get("itemCount")
+                            .and_then(JsonValue::as_i64)
+                            .unwrap_or(0) as i32,
+                        item_count_ot: lv
+                            .get("itemCountOT")
+                            .and_then(JsonValue::as_i64)
+                            .unwrap_or(0) as i32,
+                        npc_id: lv.get("npcId").and_then(JsonValue::as_u32).unwrap_or(0),
+                        reuse: lv
+                            .get("reuse")
+                            .and_then(JsonValue::as_i64)
+                            .map(|v| v as i32),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let levels = level_defs.iter().map(|d| d.level).collect();
+    Some(SkillDef {
+        self_id,
+        name,
+        passive,
+        spell,
+        distance,
+        hit_time,
+        reuse,
+        buff,
+        summon_total_life_time,
+        summon_time_lost_idle,
+        summon_time_lost_active,
+        summon_item_id_ot,
+        summon_item_consume_steps,
+        summon_is_cubic,
+        summon_activation_time_s,
+        summon_activation_chance,
+        summon_save_cubic_on_exit,
+        levels,
+        level_defs,
+    })
+}
+
 fn load_skill_defs(data_dir: &Path) -> Result<HashMap<u32, SkillDef>, DataLoadError> {
     let mut files = vec![
         data_dir.join("Skills").join("Active").join("active.json"),
@@ -2308,143 +2477,9 @@ fn load_skill_defs(data_dir: &Path) -> Result<HashMap<u32, SkillDef>, DataLoadEr
             message: "expected top-level array of skills".to_string(),
         })?;
         for raw in arr {
-            let Some(self_id) = raw.get("selfId").and_then(JsonValue::as_u32) else {
-                continue;
-            };
-            if defs.contains_key(&self_id) {
-                continue;
+            if let Some(def) = parse_skill_def(raw) {
+                defs.entry(def.self_id).or_insert(def);
             }
-            let tmpl = raw.get("template");
-            let name = tmpl
-                .and_then(|t| t.get("name"))
-                .and_then(JsonValue::as_str)
-                .unwrap_or("")
-                .to_string();
-            let passive = tmpl
-                .and_then(|t| t.get("passive"))
-                .and_then(JsonValue::as_bool)
-                .unwrap_or(false);
-            let spell = tmpl
-                .and_then(|t| t.get("spell"))
-                .and_then(JsonValue::as_bool)
-                .unwrap_or(false);
-            let distance = tmpl
-                .and_then(|t| t.get("distance"))
-                .and_then(JsonValue::as_i64)
-                .unwrap_or(-1) as i32;
-            let time = raw.get("time");
-            let hit_time = time
-                .and_then(|t| t.get("hitTime"))
-                .and_then(JsonValue::as_i64)
-                .unwrap_or(0) as i32;
-            let reuse = time
-                .and_then(|t| t.get("reuse"))
-                .and_then(JsonValue::as_i64)
-                .unwrap_or(0) as i32;
-            let buff = time
-                .and_then(|t| t.get("buff"))
-                .and_then(JsonValue::as_i64)
-                .unwrap_or(0) as i32;
-            let summon = raw.get("summon");
-            let summon_total_life_time = summon
-                .and_then(|s| s.get("totalLifeTime"))
-                .and_then(JsonValue::as_i64)
-                .unwrap_or(0)
-                .max(0) as u64;
-            let summon_time_lost_idle = summon
-                .and_then(|s| s.get("timeLostIdle"))
-                .and_then(JsonValue::as_i64)
-                .unwrap_or(0)
-                .max(0) as u64;
-            let summon_time_lost_active = summon
-                .and_then(|s| s.get("timeLostActive"))
-                .and_then(JsonValue::as_i64)
-                .unwrap_or(0)
-                .max(0) as u64;
-            let summon_item_id_ot = summon
-                .and_then(|s| s.get("itemIdOT"))
-                .and_then(JsonValue::as_i64)
-                .unwrap_or(0) as i32;
-            let summon_item_consume_steps = summon
-                .and_then(|s| s.get("itemConsumeSteps"))
-                .and_then(JsonValue::as_i64)
-                .unwrap_or(0)
-                .max(0) as u32;
-            let summon_is_cubic = summon
-                .and_then(|s| s.get("isCubic"))
-                .and_then(JsonValue::as_bool)
-                .unwrap_or(false);
-            let summon_activation_time_s = u32::try_from(
-                summon
-                    .and_then(|s| s.get("activationTime"))
-                    .and_then(JsonValue::as_i64)
-                    .unwrap_or(0)
-                    .max(0),
-            )
-            .unwrap_or(u32::MAX);
-            let summon_activation_chance = u32::try_from(
-                summon
-                    .and_then(|s| s.get("activationChance"))
-                    .and_then(JsonValue::as_i64)
-                    .unwrap_or(0)
-                    .clamp(0, 100),
-            )
-            .unwrap_or(0);
-            let summon_save_cubic_on_exit = summon
-                .and_then(|s| s.get("saveCubicOnExit"))
-                .and_then(JsonValue::as_bool)
-                .unwrap_or(false);
-            let level_defs: Vec<SkillLevelDef> = raw
-                .get("levels")
-                .and_then(JsonValue::as_array)
-                .map(|lv_arr| {
-                    lv_arr
-                        .iter()
-                        .filter_map(|lv| {
-                            let level = lv.get("level").and_then(JsonValue::as_i64)? as i32;
-                            Some(SkillLevelDef {
-                                level,
-                                power: lv.get("power").and_then(JsonValue::as_f64).unwrap_or(0.0),
-                                mp: lv.get("mp").and_then(JsonValue::as_f64).unwrap_or(0.0),
-                                mp_consume1: lv.get("mpConsume1").and_then(JsonValue::as_f64).unwrap_or(0.0),
-                                mp_consume2: lv.get("mpConsume2").and_then(JsonValue::as_f64).unwrap_or(0.0),
-                                hp: lv.get("hp").and_then(JsonValue::as_f64).unwrap_or(0.0),
-                                magic_level: lv.get("magicLevel").and_then(JsonValue::as_i64).map(|v| v as i32),
-                                item_id: lv.get("itemId").and_then(JsonValue::as_i64).unwrap_or(0) as i32,
-                                item_count: lv.get("itemCount").and_then(JsonValue::as_i64).unwrap_or(0) as i32,
-                                item_count_ot: lv.get("itemCountOT").and_then(JsonValue::as_i64).unwrap_or(0) as i32,
-                                npc_id: lv.get("npcId").and_then(JsonValue::as_u32).unwrap_or(0),
-                                reuse: lv.get("reuse").and_then(JsonValue::as_i64).map(|v| v as i32),
-                            })
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-            let levels = level_defs.iter().map(|d| d.level).collect();
-            defs.insert(
-                self_id,
-                SkillDef {
-                    self_id,
-                    name,
-                    passive,
-                    spell,
-                    distance,
-                    hit_time,
-                    reuse,
-                    buff,
-                    summon_total_life_time,
-                    summon_time_lost_idle,
-                    summon_time_lost_active,
-                    summon_item_id_ot,
-                    summon_item_consume_steps,
-                    summon_is_cubic,
-                    summon_activation_time_s,
-                    summon_activation_chance,
-                    summon_save_cubic_on_exit,
-                    levels,
-                    level_defs,
-                },
-            );
         }
     }
     Ok(defs)
@@ -3001,10 +3036,24 @@ fn load_pet_catalog(data_dir: &Path) -> Result<PetCatalog, DataLoadError> {
         }
     }
 
+    let mut skills: HashMap<u32, SkillDef> = HashMap::new();
+    let skills_path = data_dir.join("Pets").join("c4-skills.json");
+    if skills_path.exists() {
+        let root = read_json_file(&skills_path)?;
+        if let Some(arr) = root.get("skills").and_then(JsonValue::as_array) {
+            for raw in arr {
+                if let Some(def) = parse_skill_def(raw) {
+                    skills.entry(def.self_id).or_insert(def);
+                }
+            }
+        }
+    }
+
     Ok(PetCatalog {
         stats_by_npc,
         exp_tables,
         collisions,
+        skills,
     })
 }
 

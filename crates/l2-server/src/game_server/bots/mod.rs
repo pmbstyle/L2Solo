@@ -627,6 +627,7 @@ mod imp {
         now_ms: u64,
         outbound: &mut Vec<OutboundCmd>,
         refresh: Option<(&LoadedWorldData, &Arc<Mutex<WorldStore>>)>,
+        pre_attack: Option<(u32, u32, &[u8])>,
     ) -> i32 {
         bot_visibility::apply_damage_to_bot(
             state,
@@ -636,6 +637,7 @@ mod imp {
             now_ms,
             outbound,
             refresh,
+            pre_attack,
         )
     }
 
@@ -1095,6 +1097,7 @@ mod imp {
         _now_ms: u64,
         _outbound: &mut Vec<OutboundCmd>,
         _refresh: Option<(&LoadedWorldData, &Arc<Mutex<WorldStore>>)>,
+        _pre_attack: Option<(u32, u32, &[u8])>,
     ) -> i32 {
         0
     }

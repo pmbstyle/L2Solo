@@ -7,24 +7,24 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "8173f961009d30c282696af9f62be2aa5ff55eea81891077c92faa99f1a2cd4a",
-        "bytes": 629903
+        "sha256": "3139726a6506061b44f97fb2c59d2b030d02ef6b539436d5d893d9d5c93d230a",
+        "bytes": 629561
       },
       "adapter-results.json": {
-        "sha256": "55067f8a31efe2480c529dbfb0e70896745743512b005202d3692f63b34fd321",
-        "bytes": 98478
+        "sha256": "3b75ae5af37eddf1501df22edc9eaddc0d3f446020a81faa5c13b59f27f2f846",
+        "bytes": 98248
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "990827480fc2cb39e1a0e86405360f17dc7b09ede87b1a0a79deed03a24b3fdc",
-        "bytes": 8471
+        "sha256": "c88290e92c0f97527ef69461ea82c38cf4bd116967130b8e12e575a355b96c8d",
+        "bytes": 8507
       },
       "runtime-wiring.json": {
-        "sha256": "434754ef5a3728210792c8cc16cd61792e47c0053d338a9292717bef65068ff3",
-        "bytes": 85643
+        "sha256": "eff0f22aa6a73d9e8b1c64b1b5b7ae905575227afc4da87ef2580abf13e13b52",
+        "bytes": 85987
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -50,14 +50,14 @@
       "executed": 307,
       "notExecuted": 9,
       "byStatus": {
-        "pass": 255,
+        "pass": 256,
         "fail": 0,
-        "unsupported": 52,
+        "unsupported": 51,
         "not-executed": 9
       },
       "byConformanceClass": {
-        "vector-executable": 298,
-        "known-divergence": 2,
+        "vector-executable": 299,
+        "known-divergence": 1,
         "uncovered": 2,
         "runtime-path": 1,
         "data-only": 11,
@@ -78,10 +78,10 @@
       "files": 103,
       "total": 7446,
       "adapterHandled": 7339,
-      "adapterSupported": 7214,
-      "adapterPass": 7214,
+      "adapterSupported": 7215,
+      "adapterPass": 7215,
       "adapterFail": 0,
-      "adapterUnsupported": 125,
+      "adapterUnsupported": 124,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -104,16 +104,16 @@
         "vectorsUpperBound": 496
       },
       "union": {
-        "lowerBound": 7267,
-        "upperBound": 7267,
+        "lowerBound": 7268,
+        "upperBound": 7268,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 96.88,
+        "adapterVerdictPct": 96.9,
         "adapterHandledPct": 98.56,
         "existingOracleTestsPct": 7.37,
-        "combinedLowerBoundPct": 97.6,
-        "combinedUpperBoundPct": 97.6
+        "combinedLowerBoundPct": 97.61,
+        "combinedUpperBoundPct": 97.61
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7446 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -129,18 +129,18 @@
       "rules": 316,
       "rulesWithAdapter": 304,
       "rulesExecuted": 304,
-      "rulesSupported": 295,
-      "rulesFullyPassing": 252,
+      "rulesSupported": 296,
+      "rulesFullyPassing": 253,
       "rulesWithFailures": 0,
-      "rulesWithUnsupported": 52,
-      "rulesAllUnsupported": 9,
+      "rulesWithUnsupported": 51,
+      "rulesAllUnsupported": 8,
       "vectors": 7446,
       "executed": 7339,
-      "supported": 7214,
-      "rulesWithAdapterExecution": 295,
-      "pass": 7214,
+      "supported": 7215,
+      "rulesWithAdapterExecution": 296,
+      "pass": 7215,
       "fail": 0,
-      "unsupported": 125
+      "unsupported": 124
     },
     "failures": {
       "adapter": 0,
@@ -163,10 +163,10 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 125,
-      "rules": 52,
-      "allUnsupportedRules": 9,
-      "allUnsupportedVectors": 14
+      "vectors": 124,
+      "rules": 51,
+      "allUnsupportedRules": 8,
+      "allUnsupportedVectors": 13
     },
     "uncovered": {
       "rules": 2,
@@ -182,13 +182,13 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 254,
+      "rules": 255,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0,
       "runtimeWiring": {
-        "total": 254,
-        "runtimeWired": 247,
+        "total": 255,
+        "runtimeWired": 248,
         "coreOnly": 0,
         "dataOnly": 7
       }
@@ -197,11 +197,11 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 62
+      "ruleCount": 61
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 254,
+      "ruleCount": 255,
       "rules": [
         "adena.wire_cap",
         "aggro.detection",
@@ -229,6 +229,7 @@
         "clan_hall.auction_and_rent",
         "clan_war.declaration_requirements",
         "clan_war.direction_and_state",
+        "clan_war.period_and_cooldown",
         "clan_war.quartering_input",
         "clan_war.relation_bits",
         "command_channel.membership_invariants",
@@ -470,33 +471,33 @@
   },
   "byConformanceClass": {
     "vector-executable": {
-      "rules": 298,
-      "executed": 298,
+      "rules": 299,
+      "executed": 299,
       "notExecuted": 0,
-      "passing": 255,
+      "passing": 256,
       "failing": 0,
       "unsupported": 43,
       "byStatus": {
-        "pass": 255,
+        "pass": 256,
         "fail": 0,
         "unsupported": 43,
         "not-executed": 0
       },
       "oracleVectors": {
-        "total": 7398,
+        "total": 7399,
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
-        "adapterHandled": 7325,
-        "adapterSupported": 7214,
-        "unionLowerBound": 7267,
-        "unionUpperBound": 7267
+        "adapterHandled": 7326,
+        "adapterSupported": 7215,
+        "unionLowerBound": 7268,
+        "unionUpperBound": 7268
       },
       "adapter": {
-        "rulesWithAdapter": 295,
-        "rulesExecuted": 295,
-        "supported": 7214,
-        "executed": 7325,
-        "pass": 7214,
+        "rulesWithAdapter": 296,
+        "rulesExecuted": 296,
+        "supported": 7215,
+        "executed": 7326,
+        "pass": 7215,
         "fail": 0,
         "unsupported": 111,
         "allUnsupportedRules": 0
@@ -509,39 +510,39 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 94.3
+      "percentOfRules": 94.62
     },
     "known-divergence": {
-      "rules": 2,
-      "executed": 1,
+      "rules": 1,
+      "executed": 0,
       "notExecuted": 1,
       "passing": 0,
       "failing": 0,
-      "unsupported": 1,
+      "unsupported": 0,
       "byStatus": {
         "pass": 0,
         "fail": 0,
-        "unsupported": 1,
+        "unsupported": 0,
         "not-executed": 1
       },
       "oracleVectors": {
-        "total": 18,
+        "total": 17,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 1,
+        "adapterHandled": 0,
         "adapterSupported": 0,
         "unionLowerBound": 0,
         "unionUpperBound": 0
       },
       "adapter": {
-        "rulesWithAdapter": 1,
-        "rulesExecuted": 1,
+        "rulesWithAdapter": 0,
+        "rulesExecuted": 0,
         "supported": 0,
-        "executed": 1,
+        "executed": 0,
         "pass": 0,
         "fail": 0,
-        "unsupported": 1,
-        "allUnsupportedRules": 1
+        "unsupported": 0,
+        "allUnsupportedRules": 0
       },
       "existingTests": {
         "rulesWithExistingTests": 0,
@@ -551,7 +552,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 0.63
+      "percentOfRules": 0.32
     },
     "uncovered": {
       "rules": 2,
@@ -949,13 +950,13 @@
       "rules": 54,
       "executed": 52,
       "notExecuted": 2,
-      "passing": 38,
+      "passing": 39,
       "failing": 0,
-      "unsupported": 14,
+      "unsupported": 13,
       "byStatus": {
-        "pass": 38,
+        "pass": 39,
         "fail": 0,
-        "unsupported": 14,
+        "unsupported": 13,
         "not-executed": 2
       },
       "oracleVectors": {
@@ -963,19 +964,19 @@
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 594,
-        "adapterSupported": 546,
-        "unionLowerBound": 546,
-        "unionUpperBound": 546
+        "adapterSupported": 547,
+        "unionLowerBound": 547,
+        "unionUpperBound": 547
       },
       "adapter": {
         "rulesWithAdapter": 51,
         "rulesExecuted": 51,
-        "supported": 546,
+        "supported": 547,
         "executed": 594,
-        "pass": 546,
+        "pass": 547,
         "fail": 0,
-        "unsupported": 48,
-        "allUnsupportedRules": 1
+        "unsupported": 47,
+        "allUnsupportedRules": 0
       },
       "existingTests": {
         "rulesWithExistingTests": 1,
@@ -986,8 +987,7 @@
         "missingTestRefs": 0
       },
       "byClass": {
-        "vector-executable": 51,
-        "known-divergence": 1,
+        "vector-executable": 52,
         "model-only": 2
       }
     },
@@ -1087,10 +1087,10 @@
     "files": 103,
     "total": 7446,
     "adapterHandled": 7339,
-    "adapterSupported": 7214,
-    "adapterPass": 7214,
+    "adapterSupported": 7215,
+    "adapterPass": 7215,
     "adapterFail": 0,
-    "adapterUnsupported": 125,
+    "adapterUnsupported": 124,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -1113,16 +1113,16 @@
       "vectorsUpperBound": 496
     },
     "union": {
-      "lowerBound": 7267,
-      "upperBound": 7267,
+      "lowerBound": 7268,
+      "upperBound": 7268,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 96.88,
+      "adapterVerdictPct": 96.9,
       "adapterHandledPct": 98.56,
       "existingOracleTestsPct": 7.37,
-      "combinedLowerBoundPct": 97.6,
-      "combinedUpperBoundPct": 97.6
+      "combinedLowerBoundPct": 97.61,
+      "combinedUpperBoundPct": 97.61
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7446 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1218,18 +1218,18 @@
     "rules": 316,
     "rulesWithAdapter": 304,
     "rulesExecuted": 304,
-    "rulesSupported": 295,
-    "rulesFullyPassing": 252,
+    "rulesSupported": 296,
+    "rulesFullyPassing": 253,
     "rulesWithFailures": 0,
-    "rulesWithUnsupported": 52,
-    "rulesAllUnsupported": 9,
+    "rulesWithUnsupported": 51,
+    "rulesAllUnsupported": 8,
     "vectors": 7446,
     "executed": 7339,
-    "supported": 7214,
-    "rulesWithAdapterExecution": 295,
-    "pass": 7214,
+    "supported": 7215,
+    "rulesWithAdapterExecution": 296,
+    "pass": 7215,
     "fail": 0,
-    "unsupported": 125
+    "unsupported": 124
   },
   "failures": [],
   "mismatchAnalysis": {
@@ -1440,14 +1440,13 @@
     }
   },
   "unsupported": {
-    "vectors": 125,
-    "rules": 52,
-    "withMatchingDivergence": 33,
+    "vectors": 124,
+    "rules": 51,
+    "withMatchingDivergence": 32,
     "allUnsupported": {
-      "count": 9,
-      "vectors": 14,
+      "count": 8,
+      "vectors": 13,
       "ruleIds": [
-        "clan_war.period_and_cooldown",
         "npc.ai_type_assignment",
         "npc.dynamic_service_npcs",
         "npc.quest_content_bindings",
@@ -1460,7 +1459,6 @@
       "adapterExecutableRuleIds": [],
       "existingTestExecutableRuleIds": [],
       "notExecutableRuleIds": [
-        "clan_war.period_and_cooldown",
         "npc.ai_type_assignment",
         "npc.dynamic_service_npcs",
         "npc.quest_content_bindings",
@@ -2135,33 +2133,6 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); no matching reference divergence"
-        }
-      },
-      {
-        "ruleId": "clan_war.period_and_cooldown",
-        "vectors": 1,
-        "messages": [
-          "clan_war.period_and_cooldown: policy-timer constants have no live war-timer runtime"
-        ],
-        "matchingDivergenceIds": [
-          "clan_war.period_and_cooldown#1"
-        ],
-        "divergences": [
-          {
-            "id": "clan_war.period_and_cooldown#1",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "Internal canonical (four-build cross-check; internal reference review, not a public citation) observes a 24-hour default war timeout (config default 86400 s; reference DB timeout-end status with 24h comment) and no server-enforced 5-day re-declaration check/cooldown in the reviewed paths. Public C4 client strings 245/247/628 and guides (Gamechosis: neither clan can declare new wars for 5 days) state a 5-day re-declaration/refusal restriction; that public/retail-intended rule is recorded as a public divergence/enforcement layer (client/DB/server). Frozen runtime has no automatic expiry/cooldown; bot timers are simulation policy (DEC-15, TON14/L2Solo#334/#364). Final target (A1): runtime target = 24 h timeout with no server 5-day check; public 5-day rule = recorded public divergence (enforcement layer client/DB/server); bot timers simulation-only.",
-            "issue": "https://github.com/TON14/L2Solo/issues/334"
-          }
-        ],
-        "allUnsupported": true,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
-          "crosswalkApplied": false,
-          "note": "all 1 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): clan_war.period_and_cooldown#1"
         }
       },
       {
@@ -2990,12 +2961,6 @@
         "vectorId": "door-and-leave",
         "file": "clan-hall.json",
         "message": "clan_hall.functions: door-and-leave covers unmodeled runtime door/leave policy"
-      },
-      {
-        "ruleId": "clan_war.period_and_cooldown",
-        "vectorId": "policy-timers",
-        "file": "clan-war.json",
-        "message": "clan_war.period_and_cooldown: policy-timer constants have no live war-timer runtime"
       },
       {
         "ruleId": "damage.target_modifiers",
@@ -4024,6 +3989,7 @@
       "clan_hall.auction_and_rent",
       "clan_war.declaration_requirements",
       "clan_war.direction_and_state",
+      "clan_war.period_and_cooldown",
       "clan_war.quartering_input",
       "clan_war.relation_bits",
       "command_channel.membership_invariants",
@@ -4406,6 +4372,12 @@
       },
       {
         "ruleId": "clan_war.direction_and_state",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
+        "ruleId": "clan_war.period_and_cooldown",
         "status": "pass",
         "wiring": "runtime-wired",
         "reasons": []
@@ -5780,8 +5752,8 @@
       }
     ],
     "runtimeWiring": {
-      "total": 254,
-      "runtimeWired": 247,
+      "total": 255,
+      "runtimeWired": 248,
       "coreOnly": 0,
       "dataOnly": 7
     },
@@ -24966,31 +24938,31 @@
       "ruleId": "clan_war.period_and_cooldown",
       "domain": "D6",
       "title": "Clan-war duration, phases and redeclaration cooldown (24h timeout; public 5-day divergence recorded)",
-      "conformanceClass": "known-divergence",
+      "conformanceClass": "vector-executable",
       "handoffPriority": "none",
       "classification": "modeled-invariant",
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/334",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 1 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 1/1 vectors (pass 1, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 1 vector(s) unsupported"
+        "adapter: 1/1 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 1,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 1,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterSupported": 1,
+        "unionLowerBound": 1,
+        "unionUpperBound": 1
       },
       "oracleFiles": [
         "oracle-vectors/clan-war.json"
@@ -24998,26 +24970,7 @@
       "referenceDivergenceIds": [
         "clan_war.period_and_cooldown#1"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "clan_war.period_and_cooldown#1"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): clan_war.period_and_cooldown#1",
-        "divergences": [
-          {
-            "id": "clan_war.period_and_cooldown#1",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "Internal canonical (four-build cross-check; internal reference review, not a public citation) observes a 24-hour default war timeout (config default 86400 s; reference DB timeout-end status with 24h comment) and no server-enforced 5-day re-declaration check/cooldown in the reviewed paths. Public C4 client strings 245/247/628 and guides (Gamechosis: neither clan can declare new wars for 5 days) state a 5-day re-declaration/refusal restriction; that public/retail-intended rule is recorded as a public divergence/enforcement layer (client/DB/server). Frozen runtime has no automatic expiry/cooldown; bot timers are simulation policy (DEC-15, TON14/L2Solo#334/#364). Final target (A1): runtime target = 24 h timeout with no server 5-day check; public 5-day rule = recorded public divergence (enforcement layer client/DB/server); bot timers simulation-only.",
-            "issue": "https://github.com/TON14/L2Solo/issues/334"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -25031,11 +24984,11 @@
         "hasAdapter": true,
         "vectors": 1,
         "executed": 1,
-        "supported": 0,
-        "pass": 0,
+        "supported": 1,
+        "pass": 1,
         "fail": 0,
-        "unsupported": 1,
-        "allUnsupported": true
+        "unsupported": 0,
+        "allUnsupported": false
       },
       "existingTests": {
         "referenced": [],

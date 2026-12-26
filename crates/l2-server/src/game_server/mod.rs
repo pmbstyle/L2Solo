@@ -2160,7 +2160,7 @@ impl GameServer {
             &mut npc_world.siege_runtime,
             &mut geodata,
         );
-        clan_hall::hydrate_clan_hall_doors(&world_data, &store, &mut npc_world);
+        clan_hall::hydrate_clan_hall_doors(&world_data, &store, &mut npc_world, &mut geodata);
         if let Ok(st) = store.lock() {
             match st.fetch_all_clan_wars() {
                 Ok(wars) => {

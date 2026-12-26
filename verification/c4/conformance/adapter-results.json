@@ -306,10 +306,10 @@
       "executed": 1,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 1,
       "ruleId": "clan_war.period_and_cooldown",
-      "supported": 0,
-      "unsupported": 1,
+      "supported": 1,
+      "unsupported": 0,
       "vectors": 1
     },
     {
@@ -3168,12 +3168,12 @@
   "totals": {
     "executed": 7339,
     "fail": 0,
-    "pass": 7214,
+    "pass": 7215,
     "rules": 316,
     "rulesWithAdapter": 304,
-    "rulesWithAdapterExecution": 295,
-    "supported": 7214,
-    "unsupported": 125,
+    "rulesWithAdapterExecution": 296,
+    "supported": 7215,
+    "unsupported": 124,
     "vectors": 7446
   },
   "unsupported": [
@@ -3224,12 +3224,6 @@
       "message": "clan.level_up_cost: sequential runtime atomicity/serialization not verified by pure check_clan_level_up",
       "ruleId": "clan.level_up_cost",
       "vectorId": "duplicate-serialization"
-    },
-    {
-      "file": "clan-war.json",
-      "message": "clan_war.period_and_cooldown: policy-timer constants have no live war-timer runtime",
-      "ruleId": "clan_war.period_and_cooldown",
-      "vectorId": "policy-timers"
     },
     {
       "file": "clan-war.json",

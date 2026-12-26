@@ -2267,11 +2267,30 @@ pub(super) fn door_attack_target(
 
 /// Applies attack damage to a castle door during an active siege.
 /// Rejects hits during peace or from non-attacking clans (owners/defenders/unregistered).
+#[cfg(test)]
 pub(super) fn apply_damage_to_door(
     state: &mut WorldState,
     attacker_id: u32,
     door_object_id: u32,
     damage: i32,
+    outbound: &mut Vec<OutboundCmd>,
+) -> i32 {
+    apply_damage_to_door_with_pre_attack(
+        state,
+        attacker_id,
+        door_object_id,
+        damage,
+        None,
+        outbound,
+    )
+}
+
+pub(super) fn apply_damage_to_door_with_pre_attack(
+    state: &mut WorldState,
+    attacker_id: u32,
+    door_object_id: u32,
+    damage: i32,
+    pre_attack: Option<(u32, u32, &[u8])>,
     outbound: &mut Vec<OutboundCmd>,
 ) -> i32 {
     if damage <= 0 {
@@ -2324,6 +2343,9 @@ pub(super) fn apply_damage_to_door(
         }
         (i32::try_from(applied).unwrap_or(i32::MAX), door.clone())
     };
+    if updated.0 > 0 {
+        super::combat::emit_pre_attack(state, pre_attack, outbound);
+    }
     broadcast_door_status(state, &updated.1, Some(attacker_id), outbound);
     updated.0
 }

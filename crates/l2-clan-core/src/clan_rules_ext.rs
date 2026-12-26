@@ -278,6 +278,21 @@ pub const C4_WAR_REDECLARE_COOLDOWN_SEC: u64 = (C4_WAR_REDECLARE_COOLDOWN_DAYS a
 pub const C4_SERVER_REDECLARE_COOLDOWN_CHECK: bool = false;
 pub const PRE_CUTOVER_JS_AUTO_EXPIRY: bool = false;
 
+/// Returns whether an active clan war started at `started_at_ms` has expired at
+/// `now_ms` under `timeout_ms` when automatic expiry is enabled (`C4Spec.Clan.warExpired`).
+#[inline]
+pub const fn clan_war_expired(
+    auto_expiry: bool,
+    started_at_ms: i64,
+    now_ms: i64,
+    timeout_ms: u64,
+) -> bool {
+    if !auto_expiry || timeout_ms > i64::MAX as u64 {
+        return false;
+    }
+    now_ms.saturating_sub(started_at_ms) >= timeout_ms as i64
+}
+
 #[inline]
 pub fn war_is_valid_id(value: f64) -> bool {
     is_safe_integer(value) && value > 0.0
@@ -2005,6 +2020,18 @@ mod tests {
             c4_war_declaration_with_privilege(true, Some(&c15), Some(&t15), 0.0, false, true),
             None
         );
+    }
+
+    #[test]
+    fn clan_war_expired_matches_c4_timeout_boundary() {
+        let start = 1_700_000_000_000_i64;
+        let timeout = C4_WAR_TIMEOUT_MS;
+        assert!(!clan_war_expired(false, start, start + timeout as i64, timeout));
+        assert!(!clan_war_expired(true, start, start + timeout as i64 - 1, timeout));
+        assert!(clan_war_expired(true, start, start + timeout as i64, timeout));
+        assert!(clan_war_expired(true, start, start + timeout as i64 + 1, timeout));
+        assert!(!clan_war_expired(true, start, start - 1, timeout));
+        assert!(!clan_war_expired(true, start, i64::MAX, u64::MAX));
     }
 
     #[test]

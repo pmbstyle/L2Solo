@@ -28,6 +28,7 @@
     "clan_hall.auction_and_rent",
     "clan_war.declaration_requirements",
     "clan_war.direction_and_state",
+    "clan_war.period_and_cooldown",
     "clan_war.quartering_input",
     "clan_war.relation_bits",
     "command_channel.membership_invariants",

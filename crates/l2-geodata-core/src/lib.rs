@@ -515,6 +515,7 @@ pub fn castle_door_plane_from_geometry(
 pub struct DynamicBarriers<'a> {
     pub garden_closed: bool,
     pub siege_masks: &'a [i32],
+    pub clan_hall_closed_mask: u64,
 }
 
 #[inline]
@@ -708,6 +709,7 @@ pub struct GeodataWorld {
     region_map: FxHashMap<u64, usize>,
     obstacles_by_region: FxHashMap<u64, Vec<ObstacleShape>>,
     siege_castles: Vec<CastleBarriers>,
+    clan_hall_barriers: Vec<CastleBarriers>,
     goe_has_bounds: bool,
     goe_bounds: [f64; 6],
     goe_doors: Vec<[f64; 6]>,
@@ -731,6 +733,7 @@ impl GeodataWorld {
             region_map: FxHashMap::default(),
             obstacles_by_region: FxHashMap::default(),
             siege_castles: Vec::new(),
+            clan_hall_barriers: Vec::new(),
             goe_has_bounds: false,
             goe_bounds: [0.0; 6],
             goe_doors: Vec::new(),
@@ -924,6 +927,19 @@ impl GeodataWorld {
         Ok(())
     }
 
+    pub fn set_clan_hall_barriers(&mut self, halls: Vec<CastleBarriers>) -> Result<(), &'static str> {
+        if halls.len() > 64 {
+            return Err("too many clan hall barrier groups");
+        }
+        for h in &halls {
+            if h.doors.len() > MAX_DOORS_PER_CASTLE {
+                return Err("too many doors in clan hall");
+            }
+        }
+        self.clan_hall_barriers = halls;
+        Ok(())
+    }
+
     pub fn set_garden_of_eva_doors(&mut self, doors: Vec<[f64; 6]>) -> Result<(), &'static str> {
         if doors.len() > MAX_GOE_DOORS {
             return Err("too many Garden of Eva doors");
@@ -956,6 +972,57 @@ impl GeodataWorld {
     }
 
     #[inline]
+    #[allow(clippy::too_many_arguments)]
+    fn door_group_blocks(
+        group: &CastleBarriers,
+        mask: i32,
+        x: f64,
+        y: f64,
+        z: f64,
+        tx: f64,
+        ty: f64,
+        tz: f64,
+        dx: f64,
+        dy: f64,
+        dz: f64,
+        allow_door_target: bool,
+    ) -> bool {
+        if mask == 0 || !box_overlaps(&group.bounds, x, y, z, tx, ty, tz) {
+            return false;
+        }
+        for (bit, door) in group.doors.iter().enumerate() {
+            if (mask & (1i32 << bit)) == 0 {
+                continue;
+            }
+            if allow_door_target
+                && ((tx == door.pos_x && ty == door.pos_y && tz == door.pos_z)
+                    || (x == door.pos_x && y == door.pos_y && z == door.pos_z))
+            {
+                continue;
+            }
+            let delta = dx * door.nx + dy * door.ny;
+            if delta == 0.0 {
+                continue;
+            }
+            let ratio = (door.plane - (x * door.nx + y * door.ny)) / delta;
+            if !(0.0..=1.0).contains(&ratio) {
+                continue;
+            }
+            let height = z + ratio * dz;
+            let along = (x + ratio * dx) * door.tx + (y + ratio * dy) * door.ty;
+            if height >= door.min_z
+                && height <= door.max_z
+                && along >= door.min_along
+                && along <= door.max_along
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    #[inline]
+    #[allow(clippy::too_many_arguments)]
     fn siege_blocks(
         &self,
         masks: &[i32],
@@ -972,41 +1039,52 @@ impl GeodataWorld {
         let dz = tz - z;
         let n = self.siege_castles.len().min(masks.len());
         for idx in 0..n {
-            let mask = masks[idx];
-            if mask == 0 {
-                continue;
+            if Self::door_group_blocks(
+                &self.siege_castles[idx],
+                masks[idx],
+                x,
+                y,
+                z,
+                tx,
+                ty,
+                tz,
+                dx,
+                dy,
+                dz,
+                allow_door_target,
+            ) {
+                return true;
             }
-            let castle = &self.siege_castles[idx];
-            if !box_overlaps(&castle.bounds, x, y, z, tx, ty, tz) {
-                continue;
-            }
-            for (bit, door) in castle.doors.iter().enumerate() {
-                if (mask & (1i32 << bit)) == 0 {
-                    continue;
-                }
-                if allow_door_target
-                    && ((tx == door.pos_x && ty == door.pos_y && tz == door.pos_z)
-                        || (x == door.pos_x && y == door.pos_y && z == door.pos_z))
-                {
-                    continue;
-                }
-                let delta = dx * door.nx + dy * door.ny;
-                if delta == 0.0 {
-                    continue;
-                }
-                let ratio = (door.plane - (x * door.nx + y * door.ny)) / delta;
-                if !(0.0..=1.0).contains(&ratio) {
-                    continue;
-                }
-                let height = z + ratio * dz;
-                let along = (x + ratio * dx) * door.tx + (y + ratio * dy) * door.ty;
-                if height >= door.min_z
-                    && height <= door.max_z
-                    && along >= door.min_along
-                    && along <= door.max_along
-                {
-                    return true;
-                }
+        }
+        false
+    }
+
+    #[inline]
+    #[allow(clippy::too_many_arguments)]
+    fn clan_hall_blocks(
+        &self,
+        closed_mask: u64,
+        x: f64,
+        y: f64,
+        z: f64,
+        tx: f64,
+        ty: f64,
+        tz: f64,
+    ) -> bool {
+        if closed_mask == 0 || self.clan_hall_barriers.is_empty() {
+            return false;
+        }
+        let dx = tx - x;
+        let dy = ty - y;
+        let dz = tz - z;
+        let mut bits = closed_mask;
+        while bits != 0 {
+            let idx = bits.trailing_zeros() as usize;
+            bits &= bits - 1;
+            if let Some(group) = self.clan_hall_barriers.get(idx)
+                && Self::door_group_blocks(group, !0i32, x, y, z, tx, ty, tz, dx, dy, dz, false)
+            {
+                return true;
             }
         }
         false
@@ -1322,6 +1400,15 @@ impl GeodataWorld {
                 to_z,
                 false,
             )
+            || self.clan_hall_blocks(
+                barriers.clan_hall_closed_mask,
+                from_x,
+                from_y,
+                from_z,
+                to_x,
+                to_y,
+                to_z,
+            )
         {
             let scx = fx_i >> 4;
             let scy = fy_i >> 4;
@@ -1530,6 +1617,14 @@ impl GeodataWorld {
             to_y,
             to_z,
             true,
+        ) || self.clan_hall_blocks(
+            barriers.clan_hall_closed_mask,
+            from_x,
+            from_y,
+            from_z,
+            to_x,
+            to_y,
+            to_z,
         ) {
             return LosOutcome::Result(false);
         }
@@ -1986,6 +2081,14 @@ impl GeodataWorld {
                 end_y,
                 end_z,
                 false,
+            ) || self.clan_hall_blocks(
+                barriers.clan_hall_closed_mask,
+                start_x,
+                start_y,
+                start_z,
+                end_x,
+                end_y,
+                end_z,
             ) {
                 return StepFindPathOutcome::NotFound {
                     exhausted: false,
@@ -2156,6 +2259,14 @@ impl GeodataWorld {
                         n_wy_f,
                         n_cell_z,
                         false,
+                    ) || self.clan_hall_blocks(
+                        barriers.clan_hall_closed_mask,
+                        cur_wx_f,
+                        cur_wy_f,
+                        cur_cz_f,
+                        n_wx_f,
+                        n_wy_f,
+                        n_cell_z,
                     ) {
                         continue;
                     }
@@ -2309,6 +2420,14 @@ impl GeodataWorld {
                 pt.1,
                 pt.2,
                 false,
+            ) || self.clan_hall_blocks(
+                barriers.clan_hall_closed_mask,
+                previous.0,
+                previous.1,
+                previous.2,
+                pt.0,
+                pt.1,
+                pt.2,
             ) {
                 self.shrink_search_buffers();
                 return StepFindPathOutcome::NotFound {
@@ -2530,6 +2649,7 @@ mod tests {
         let empty_b = DynamicBarriers {
             garden_closed: false,
             siege_masks: &[0],
+            clan_hall_closed_mask: 0,
         };
 
         let res = world.find_path(1000.0, 1000.0, -3000.0, 1160.0, 1000.0, -3000.0, opts, empty_b);
@@ -2565,6 +2685,7 @@ mod tests {
         let closed_b = DynamicBarriers {
             garden_closed: false,
             siege_masks: &[1],
+            clan_hall_closed_mask: 0,
         };
         // Straight walk is blocked by closed gate!
         match world.walk_straight(1000.0, 1000.0, -3000.0, 1160.0, 1000.0, -3000.0, closed_b) {
@@ -2619,6 +2740,7 @@ mod tests {
         let empty_b = DynamicBarriers {
             garden_closed: false,
             siege_masks: &[],
+            clan_hall_closed_mask: 0,
         };
         match world.walk_straight(100.0, 100.0, 0.0, 200.0, 100.0, 0.0, empty_b) {
             WalkStraightOutcome::NeedRegion(20, 18) => {}
@@ -2641,6 +2763,7 @@ mod tests {
         let empty_b = DynamicBarriers {
             garden_closed: false,
             siege_masks: &[],
+            clan_hall_closed_mask: 0,
         };
         let expected = world.find_path(1000.0, 1000.0, -3000.0, 1320.0, 1160.0, -3000.0, opts, empty_b);
 
@@ -2710,6 +2833,7 @@ mod tests {
         let empty_b = DynamicBarriers {
             garden_closed: false,
             siege_masks: &[],
+            clan_hall_closed_mask: 0,
         };
         // Step i=5 has floatCx + xInc == 0.49999999999999994 -> must round to 0, avoiding closed cell (1,6).
         match world.walk_straight(8.0, 8.0, 0.0, 24.0, 200.0, 0.0, empty_b) {
@@ -2735,6 +2859,7 @@ mod tests {
         let empty_b = DynamicBarriers {
             garden_closed: false,
             siege_masks: &[],
+            clan_hall_closed_mask: 0,
         };
         let opts = FindPathOptions {
             max_nodes: 200,
@@ -2770,6 +2895,7 @@ mod tests {
         let empty_b = DynamicBarriers {
             garden_closed: false,
             siege_masks: &[],
+            clan_hall_closed_mask: 0,
         };
         // Region 17_25 is NOT registered; hint=false mirrors pure JS hasGeo === false without NeedRegion.
         let mut slot = CellSlot::new();
@@ -2810,6 +2936,7 @@ mod tests {
         let empty_b = DynamicBarriers {
             garden_closed: false,
             siege_masks: &[],
+            clan_hall_closed_mask: 0,
         };
         let zone = l2_spatial_core::ZoneArea {
             min_x: 700.0,
@@ -2866,6 +2993,7 @@ mod tests {
         let barriers = DynamicBarriers {
             garden_closed: false,
             siege_masks: &[],
+            clan_hall_closed_mask: 0,
         };
         let rx = region_x_of(83_400);
         let ry = region_y_of(147_943);
@@ -2935,6 +3063,7 @@ mod tests {
         let barriers = DynamicBarriers {
             garden_closed: false,
             siege_masks: &[],
+            clan_hall_closed_mask: 0,
         };
         let mut slots = [CellSlot::new(), CellSlot::new(), CellSlot::new(), CellSlot::new()];
         assert_eq!(

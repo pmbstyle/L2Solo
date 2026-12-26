@@ -4150,6 +4150,52 @@ impl WorldStore {
         Ok(Ok(()))
     }
 
+    /// Cancels a pending 7-day clan dissolution before expiry, clearing both
+    /// `clans.dissolvingExpiryTime` and the leader's `characters.clanCreateExpiryTime` atomically.
+    pub fn cancel_clan_dissolve(
+        &mut self,
+        clan_id: i64,
+        leader_id: i64,
+        now_ms: i64,
+    ) -> io::Result<Result<(), &'static str>> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let row: Option<(i64, i64)> = tx
+            .query_row(
+                "SELECT leaderId, dissolvingExpiryTime FROM clans WHERE id = ?1",
+                params![clan_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let Some((db_leader, existing_expiry)) = row else {
+            return Ok(Err("no_clan"));
+        };
+        if db_leader != leader_id {
+            return Ok(Err("not_leader"));
+        }
+        if existing_expiry <= 0 {
+            return Ok(Err("not_dissolving"));
+        }
+        if existing_expiry <= now_ms {
+            return Ok(Err("dissolve_expired"));
+        }
+        tx.execute(
+            "UPDATE clans SET dissolvingExpiryTime = 0 WHERE id = ?1",
+            params![clan_id],
+        )
+        .map_err(sql_err)?;
+        tx.execute(
+            "UPDATE characters SET clanCreateExpiryTime = 0 WHERE id = ?1",
+            params![leader_id],
+        )
+        .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        Ok(Ok(()))
+    }
+
     /// Finalizes every clan whose 7-day pending dissolution expiry has elapsed,
     /// clearing member links while preserving the leader's 10-day `clanCreateExpiryTime`.
     pub fn finalize_expired_dissolving_clans(
@@ -4310,6 +4356,44 @@ impl WorldStore {
             out.push(row.map_err(sql_err)?);
         }
         Ok(out)
+    }
+
+    /// Atomically removes all clan war declarations matching `is_expired(started_at)`.
+    /// Returns the removed `(attackerClanId, defenderClanId)` pairs.
+    pub fn expire_clan_wars_where<F>(&mut self, mut is_expired: F) -> io::Result<Vec<(i64, i64)>>
+    where
+        F: FnMut(i64) -> bool,
+    {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let expired: Vec<(i64, i64)> = {
+            let mut stmt = tx
+                .prepare_cached("SELECT attackerClanId, defenderClanId, startedAt FROM clan_wars")
+                .map_err(sql_err)?;
+            let rows = stmt
+                .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?)))
+                .map_err(sql_err)?;
+            let mut pairs = Vec::new();
+            for row in rows {
+                let (att, def, started_at) = row.map_err(sql_err)?;
+                if is_expired(started_at) {
+                    pairs.push((att, def));
+                }
+            }
+            pairs
+        };
+        if !expired.is_empty() {
+            let mut del = tx
+                .prepare_cached("DELETE FROM clan_wars WHERE attackerClanId = ?1 AND defenderClanId = ?2")
+                .map_err(sql_err)?;
+            for &(att, def) in &expired {
+                del.execute(params![att, def]).map_err(sql_err)?;
+            }
+        }
+        tx.commit().map_err(sql_err)?;
+        Ok(expired)
     }
 
     /// Loads a persisted pet state row keyed by control item `object_id`.
@@ -17445,6 +17529,28 @@ impl WorldStore {
         if let Some((hatch_item_id, expected_self_id, ref strider_spec, strider_npc_id, min_level, base_hp, base_mp)) =
             extras.pet_evolve
         {
+            let cur_cond = cur_vars
+                .get("cond")
+                .and_then(|s| s.trim().parse::<i32>().ok())
+                .unwrap_or(0);
+            let cur_trees = cur_vars
+                .get("trees")
+                .and_then(|s| s.trim().parse::<i32>().ok())
+                .unwrap_or(0);
+            let cur_control_id = cur_vars
+                .get("controlId")
+                .and_then(|s| s.trim().parse::<i64>().ok())
+                .unwrap_or(0);
+            if expected_state != "started"
+                || cur_cond != 3
+                || cur_trees != 15
+                || cur_control_id != hatch_item_id
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "hatchling evolution quest state not ready or mismatched controlId",
+                ));
+            }
             let actual_self_id: Option<i64> = tx
                 .query_row(
                     "SELECT selfId FROM items WHERE id = ?1 AND characterId = ?2 AND amount > 0",
@@ -17459,7 +17565,15 @@ impl WorldStore {
                     "hatchling control item missing or mismatched",
                 ));
             }
-            let old_pet = tx_load_pet_data(&tx, hatch_item_id)?;
+            let old_pet = tx_load_pet_data(&tx, hatch_item_id)?.ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidInput, "hatchling pet_data missing")
+            })?;
+            if old_pet.dead || old_pet.level < min_level {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "hatchling must be alive and at least minimum evolution level",
+                ));
+            }
             let _ = tx_consume_item(
                 &tx,
                 world_data.as_deref(),
@@ -17477,50 +17591,45 @@ impl WorldStore {
             let new_item = created.first().ok_or_else(|| {
                 io::Error::new(io::ErrorKind::Other, "missing created strider control item")
             })?;
-            let evolved_level = old_pet
-                .as_ref()
-                .map(|p| p.level.max(min_level))
-                .unwrap_or(min_level);
-            let (hp, mp) = world_data
+            let evolved_level = old_pet.level.max(min_level);
+            let (hp, mp, fed) = world_data
                 .as_deref()
                 .and_then(|wd| wd.pet_catalog.stats_for(strider_npc_id, evolved_level))
-                .map(|s| (s.max_hp, s.max_mp))
-                .unwrap_or((base_hp, base_mp));
+                .map(|s| (s.max_hp, s.max_mp, s.max_feed))
+                .unwrap_or((base_hp, base_mp, 100));
             let evolved_pet = PetDataRecord {
                 object_id: new_item.id,
                 npc_id: strider_npc_id,
                 level: evolved_level,
-                exp: old_pet.as_ref().map(|p| p.exp).unwrap_or(0),
-                sp: old_pet.as_ref().map(|p| p.sp).unwrap_or(0),
+                exp: old_pet.exp,
+                sp: old_pet.sp,
                 hp,
                 mp,
-                fed: 100,
+                fed,
                 dead: false,
                 lost_exp: 0,
-                name: old_pet
-                    .as_ref()
-                    .map(|p| p.name.trim())
-                    .filter(|n| {
-                        !n.is_empty()
-                            && !n.eq_ignore_ascii_case("Hatchling")
-                            && !n.eq_ignore_ascii_case("Hatchling of Wind")
-                            && !n.eq_ignore_ascii_case("Hatchling of Star")
-                            && !n.eq_ignore_ascii_case("Hatchling of Twilight")
-                            && !n.eq_ignore_ascii_case("Strider")
-                    })
-                    .map(str::to_string)
-                    .unwrap_or_default(),
+                name: {
+                    let n = old_pet.name.trim();
+                    if !n.is_empty()
+                        && !n.eq_ignore_ascii_case("Hatchling")
+                        && !n.eq_ignore_ascii_case("Hatchling of Wind")
+                        && !n.eq_ignore_ascii_case("Hatchling of Star")
+                        && !n.eq_ignore_ascii_case("Hatchling of Twilight")
+                        && !n.eq_ignore_ascii_case("Strider")
+                    {
+                        n.to_string()
+                    } else {
+                        String::new()
+                    }
+                },
                 inventory: old_pet
-                    .map(|p| {
-                        p.inventory
-                            .into_iter()
-                            .map(|mut it| {
-                                it.equipped = false;
-                                it
-                            })
-                            .collect()
+                    .inventory
+                    .into_iter()
+                    .map(|mut it| {
+                        it.equipped = false;
+                        it
                     })
-                    .unwrap_or_default(),
+                    .collect(),
             };
             tx_save_pet_data(&tx, &evolved_pet)?;
             items_changed = true;
@@ -23001,6 +23110,12 @@ mod native_persistence_tests {
         assert!(store.declare_clan_war(c2.id, c3.id, 2002).unwrap());
         let _ = store.dissolve_clan(c1.id, leader).unwrap().unwrap();
         assert_eq!(store.fetch_all_clan_wars().unwrap(), vec![(c2.id, c3.id)]);
+        assert!(store.declare_clan_war(c2.id, c3.id, 2002).is_ok());
+        assert!(store.declare_clan_war(c3.id, c2.id, 5000).unwrap());
+        let expired = store.expire_clan_wars_where(|started_at| started_at <= 3000).unwrap();
+        assert_eq!(expired, vec![(c2.id, c3.id)]);
+        assert_eq!(store.fetch_all_clan_wars().unwrap(), vec![(c3.id, c2.id)]);
+        assert!(store.stop_clan_war(c3.id, c2.id).unwrap());
 
         let row = BotLifeRow {
             character_id: member,

@@ -1255,7 +1255,7 @@ pub(super) fn handle_bypass_admin_give_item(
         &runtime.store,
         state,
         target_conn,
-        false,
+        true,
         false,
         true,
         outbound,
