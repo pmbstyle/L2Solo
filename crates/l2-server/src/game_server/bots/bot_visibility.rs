@@ -73,6 +73,8 @@ pub(in crate::game_server) struct BotVisibility {
     retaliation: HashMap<i64, BotRetaliation>,
     /// Active hot PvE combat state for AoI-visible hunting bots.
     pub(super) pve: HashMap<i64, super::hot_bot_combat::BotPveState>,
+    /// Next epoch-ms timestamp when a party companion may run geodata A* fallback.
+    pub(super) companion_next_path_ms: HashMap<i64, i64>,
     /// Scratch set reused by `refresh_all_aoi` to avoid per-refresh allocs.
     pub(super) scratch_desired_bots: std::collections::HashSet<i64>,
     pub(super) scratch_arrived_bots: Vec<i64>,
@@ -205,6 +207,7 @@ impl BotVisibility {
         self.views.clear();
         self.retaliation.clear();
         self.pve.clear();
+        self.companion_next_path_ms.clear();
         self.scratch_desired_bots.clear();
         self.scratch_arrived_bots.clear();
         self.scratch_departed_bots.clear();
@@ -2266,6 +2269,7 @@ pub(super) fn sync_visible_bots(
             if bot_visibility.tracked.remove(&bot_id).is_some() {
                 bot_visibility.retaliation.remove(&bot_id);
                 bot_visibility.pve.remove(&bot_id);
+                bot_visibility.companion_next_path_ms.remove(&bot_id);
                 // A live player (bot account logged in) owns the hot entity and
                 // AoI entry; only remove entities that this layer created.
                 if !char_to_conn.contains_key(&bot_id) {

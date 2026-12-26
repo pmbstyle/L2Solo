@@ -1385,6 +1385,7 @@ maxBotClans = 10
             && obs_exp > 0
             && obs_leveled_bots >= 5
             && obs_promoted_bots >= 1
+            && obs_merchants > 0
             && obs_clans >= 1
             && obs_market_trades >= 1
             && obs_parties >= 1
@@ -1731,6 +1732,9 @@ maxBots = 48
         )
         .expect("read pre-combat human exp")
     };
+    // Walk/position the human directly beside the mob so melee swings begin
+    // immediately alongside ranged or closer companions (zero SQL seeding).
+    let _ = client.teleport(mx + 30, my, mz);
     let combat_from = client.logged.len();
     client.action(mob_oid, mx, my, mz);
     client.attack_request(mob_oid, mx, my, mz);
@@ -1742,7 +1746,6 @@ maxBots = 48
     let c_deadline = Instant::now() + Duration::from_secs(25);
     while Instant::now() < c_deadline {
         client.pump(Duration::from_millis(300));
-        // Keep issuing attack if the player ran out of range or needs re-target.
         if !saw_mob_die && !saw_human_attack {
             client.attack_request(mob_oid, mx, my, mz);
         }
@@ -1785,7 +1788,7 @@ maxBots = 48
                 _ => {}
             }
         }
-        if saw_companion_attack && saw_mob_die {
+        if saw_human_attack && saw_companion_attack && saw_mob_die {
             break;
         }
     }

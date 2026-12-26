@@ -139,7 +139,9 @@ fn is_same_party_member(state: &WorldState, bot_id: i64, other_char_id: i64) -> 
         .is_some_and(|(_, group)| group.roster.contains(other_char_id))
 }
 
-fn party_human_leader_pos(state: &WorldState, bot_id: i64) -> Option<(i64, f64, f64, f64)> {
+/// Returns the human party leader's `(leader_id, x, y, z, alive)` anchor even
+/// while the leader is dead so companion tethering never silently disables.
+fn party_human_anchor_pos(state: &WorldState, bot_id: i64) -> Option<(i64, f64, f64, f64, bool)> {
     let (_, group) = state.sim.parties.group_for_char(bot_id)?;
     let leader_id = group.roster.leader();
     if leader_id == bot_id || !state.char_to_conn.contains_key(&leader_id) {
@@ -147,24 +149,175 @@ fn party_human_leader_pos(state: &WorldState, bot_id: i64) -> Option<(i64, f64, 
     }
     let entity = u32::try_from(leader_id).ok()?;
     let snap = state.hot_world.get_entity(entity)?;
-    if (snap.flags & FLAG_ALIVE) == 0 {
-        return None;
-    }
-    Some((leader_id, f64::from(snap.x), f64::from(snap.y), f64::from(snap.z)))
+    let alive = (snap.flags & FLAG_ALIVE) != 0;
+    Some((
+        leader_id,
+        f64::from(snap.x),
+        f64::from(snap.y),
+        f64::from(snap.z),
+        alive,
+    ))
 }
 
-fn companion_reward_owner(state: &WorldState, bot_id: i64, npc_id: u32) -> Option<u32> {
-    let (leader_id, lx, ly, lz) = party_human_leader_pos(state, bot_id)?;
-    let npc_snap = state.hot_world.get_entity(npc_id)?;
-    let dx = lx - f64::from(npc_snap.x);
-    let dy = ly - f64::from(npc_snap.y);
-    let dz = lz - f64::from(npc_snap.z);
-    let dist_sq = dx * dx + dy * dy + dz * dz;
-    if dist_sq.is_finite() && dist_sq < PARTY_REWARD_RADIUS * PARTY_REWARD_RADIUS {
-        u32::try_from(leader_id).ok()
-    } else {
-        None
+fn human_engaged_npc(state: &WorldState, member_id: i64, npc_id: u32) -> bool {
+    if let Some(&conn_id) = state.char_to_conn.get(&member_id) {
+        if state
+            .sessions
+            .get(&conn_id)
+            .is_some_and(|s| session_engages_npc(s, npc_id))
+        {
+            return true;
+        }
     }
+    if let Some(npc) = state.npc_world.npcs.get(&npc_id) {
+        if npc
+            .combat
+            .as_ref()
+            .is_some_and(|c| i64::from(c.target_id) == member_id)
+        {
+            return true;
+        }
+    }
+    if let Ok(eid) = u32::try_from(member_id) {
+        if state
+            .npc_world
+            .npc_damage_contrib
+            .get(&npc_id)
+            .is_some_and(|m| m.contains_key(&eid))
+        {
+            return true;
+        }
+    }
+    state.npc_world.npc_hate.get(&npc_id).is_some_and(|entries| {
+        entries
+            .iter()
+            .any(|(key, _)| key.parse::<i64>().is_ok_and(|p| p == member_id))
+    })
+}
+
+/// Resolves the living, online human party member strictly within 3D
+/// `PARTY_REWARD_RADIUS` of `npc_id` who owns loot/party-EXP dispatch when a
+/// companion lands a killing blow. Prefers the party leader, then an engaged
+/// human party member, then any living human party member in range.
+fn companion_reward_owner(state: &WorldState, bot_id: i64, npc_id: u32) -> Option<u32> {
+    let (_, group) = state.sim.parties.group_for_char(bot_id)?;
+    let npc_snap = state.hot_world.get_entity(npc_id)?;
+    let nx = f64::from(npc_snap.x);
+    let ny = f64::from(npc_snap.y);
+    let nz = f64::from(npc_snap.z);
+    let max_sq = PARTY_REWARD_RADIUS * PARTY_REWARD_RADIUS;
+    let eligible = |member_id: i64| -> Option<u32> {
+        if member_id == bot_id || !state.char_to_conn.contains_key(&member_id) {
+            return None;
+        }
+        let eid = u32::try_from(member_id).ok()?;
+        let snap = state.hot_world.get_entity(eid)?;
+        if (snap.flags & FLAG_ALIVE) == 0 {
+            return None;
+        }
+        let dx = f64::from(snap.x) - nx;
+        let dy = f64::from(snap.y) - ny;
+        let dz = f64::from(snap.z) - nz;
+        let dist_sq = dx * dx + dy * dy + dz * dz;
+        (dist_sq.is_finite() && dist_sq < max_sq).then_some(eid)
+    };
+    let leader_id = group.roster.leader();
+    if let Some(eid) = eligible(leader_id) {
+        return Some(eid);
+    }
+    let mut fallback: Option<u32> = None;
+    for &member_id in group.roster.members() {
+        if member_id == leader_id {
+            continue;
+        }
+        if let Some(eid) = eligible(member_id) {
+            if human_engaged_npc(state, member_id, npc_id) {
+                return Some(eid);
+            }
+            if fallback.is_none() {
+                fallback = Some(eid);
+            }
+        }
+    }
+    fallback
+}
+
+/// Returns a huntable, non-blacklisted, in-range mob currently targeted,
+/// approached, cast on, or hit by a human party member (O(party_size) via
+/// `char_to_conn`), optionally excluding `exclude_tid`.
+#[allow(clippy::too_many_arguments)]
+fn party_huntable_target(
+    world_data: &LoadedWorldData,
+    state: &WorldState,
+    bot_id: i64,
+    bot_entity: u32,
+    bx: f64,
+    by: f64,
+    bz: f64,
+    exclude_tid: Option<u32>,
+    epoch_now: u64,
+) -> Option<u32> {
+    let (_, group) = state.sim.parties.group_for_char(bot_id)?;
+    let check_candidate = |tid: u32| -> Option<u32> {
+        if exclude_tid == Some(tid) {
+            return None;
+        }
+        let blacklisted = state
+            .sim
+            .living
+            .bot_visibility
+            .pve
+            .get(&bot_id)
+            .is_some_and(|p| p.is_blacklisted(tid, epoch_now));
+        if blacklisted || !is_huntable_mob(world_data, state, bot_entity, tid) {
+            return None;
+        }
+        let snap = state.hot_world.get_entity(tid)?;
+        let dist = distance_2d(bx, by, f64::from(snap.x), f64::from(snap.y));
+        if dist > PVE_SEARCH_RADIUS_FALLBACK || (bz - f64::from(snap.z)).abs() > 800.0 {
+            return None;
+        }
+        Some(tid)
+    };
+    let leader_id = group.roster.leader();
+    let ordered = std::iter::once(leader_id).chain(
+        group
+            .roster
+            .members()
+            .iter()
+            .copied()
+            .filter(|&m| m != leader_id),
+    );
+    for member_id in ordered {
+        if member_id == bot_id {
+            continue;
+        }
+        let Some(&conn_id) = state.char_to_conn.get(&member_id) else {
+            continue;
+        };
+        let Some(session) = state.sessions.get(&conn_id) else {
+            continue;
+        };
+        let candidates = [
+            session.combat.active_cast.as_ref().map(|c| c.target_id),
+            session.combat.pending_hit.map(|h| h.target_id),
+            session.combat.auto_target_id,
+            session.combat.repeat_target_id,
+            session.player_approach.map(|a| a.target_id),
+            session.skill_approach.map(|a| a.target_id),
+        ];
+        for cand in candidates.into_iter().flatten() {
+            if let Some(valid) = check_candidate(cand) {
+                return Some(valid);
+            }
+        }
+        for hit in &session.combat.extra_hits {
+            if let Some(valid) = check_candidate(hit.target_id) {
+                return Some(valid);
+            }
+        }
+    }
+    None
 }
 
 fn session_engages_npc(session: &ConnSession, npc_id: u32) -> bool {
@@ -325,7 +478,7 @@ fn select_mob_target(
     bot: BotPveLocSnap,
     cached: &BotPveActorSnap,
     epoch_now: u64,
-    companion_leader: Option<(i64, f64, f64, f64)>,
+    companion_anchor: Option<(i64, f64, f64, f64, bool)>,
 ) -> Option<u32> {
     let bx = f64::from(bot.loc_x);
     let by = f64::from(bot.loc_y);
@@ -372,11 +525,13 @@ fn select_mob_target(
                 .combat
                 .as_ref()
                 .is_some_and(|c| c.target_id == bot_entity);
-            let party_engaged = companion_leader.is_some()
+            let party_engaged = companion_anchor.is_some()
                 && mob_engaged_by_party_human(state, npc_id, bot_id);
-            if let Some((_, lx, ly, _)) = companion_leader {
+            if let Some((_, lx, ly, _, leader_alive)) = companion_anchor {
                 let leader_dist = distance_2d(lx, ly, nx, ny);
-                if !attacking_me && !party_engaged && leader_dist > COMPANION_ASSIST_RADIUS {
+                if (!leader_alive && !attacking_me)
+                    || (!attacking_me && !party_engaged && leader_dist > COMPANION_ASSIST_RADIUS)
+                {
                     continue;
                 }
             }
@@ -524,6 +679,7 @@ fn award_bot_mob_kill(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn emit_stop_move_if_moving(
     state: &mut WorldState,
     bot_id: i64,
@@ -531,6 +687,7 @@ fn emit_stop_move_if_moving(
     y: i32,
     z: i32,
     head: i32,
+    epoch_now: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) {
     let mut should_emit = false;
@@ -541,6 +698,21 @@ fn emit_stop_move_if_moving(
     }
     if state.sim.living.bot_visibility.take_tracked_target(bot_id) {
         should_emit = true;
+    }
+    // Always snap bot target and move timestamps to current position so
+    // sync_visible_bots never re-broadcasts a stale MoveToLocation (20 Hz oscillation).
+    if let Some(&idx) = state.sim.living.by_id.get(&bot_id) {
+        if let Some(bot) = state.sim.living.bots.get_mut(idx) {
+            if (bot.target_x, bot.target_y) != (x, y) || bot.move_ends_ms > bot.move_started_ms {
+                bot.target_x = x;
+                bot.target_y = y;
+                bot.target_z = z;
+                bot.move_from = (x, y, z);
+                bot.move_started_ms = epoch_now as i64;
+                bot.move_ends_ms = epoch_now as i64;
+                bot.route.clear();
+            }
+        }
     }
     if should_emit {
         let pkt = encode_stop_move(bot_id as i32, x, y, z, head);
@@ -777,17 +949,47 @@ fn tick_single_bot_pve(
         return;
     }
 
-    // Party companions stay tethered to their human leader so follow logic brings them back.
-    let companion_leader = is_companion.then(|| party_human_leader_pos(state, bot_id)).flatten();
-    if let Some((_, lx, ly, _)) = companion_leader {
-        if distance_2d(f64::from(bot_snap.x), f64::from(bot_snap.y), lx, ly) > COMPANION_TETHER_DIST
+    // Party companions stay tethered to their human leader (alive or dead) and
+    // never silently fall back to unrestricted 2200u solo roaming.
+    let companion_anchor = if is_companion {
+        let Some(anchor) = party_human_anchor_pos(state, bot_id) else {
+            emit_stop_move_if_moving(
+                state,
+                bot_id,
+                bot_loc.loc_x,
+                bot_loc.loc_y,
+                bot_loc.loc_z,
+                0,
+                epoch_now,
+                outbound,
+            );
+            if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
+                pve.clear_target();
+            }
+            return;
+        };
+        if distance_2d(f64::from(bot_snap.x), f64::from(bot_snap.y), anchor.1, anchor.2)
+            > COMPANION_TETHER_DIST
         {
+            emit_stop_move_if_moving(
+                state,
+                bot_id,
+                bot_loc.loc_x,
+                bot_loc.loc_y,
+                bot_loc.loc_z,
+                0,
+                epoch_now,
+                outbound,
+            );
             if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
                 pve.clear_target();
             }
             return;
         }
-    }
+        Some(anchor)
+    } else {
+        None
+    };
 
     // Copy only small scalar fields out of BotPveState (never clone route/blacklist Vecs).
     let (
@@ -797,13 +999,13 @@ fn tick_single_bot_pve(
         pve_last_regen_broadcast_ms,
         pve_target_npc_id,
         pve_next_action_ms,
-        pve_stall_anchor_ms,
-        pve_stall_elapsed_ms,
-        pve_stall_anchor_xy,
-        pve_route_empty,
-        pve_next_path_ms,
+        mut pve_stall_anchor_ms,
+        mut pve_stall_elapsed_ms,
+        mut pve_stall_anchor_xy,
+        mut pve_route_empty,
+        mut pve_next_path_ms,
         pve_last_move_step_ms,
-        pve_last_move_target,
+        mut pve_last_move_target,
     ) = {
         let pve = state
             .sim
@@ -935,6 +1137,7 @@ fn tick_single_bot_pve(
             bot_loc.loc_y,
             bot_loc.loc_z,
             0,
+            epoch_now,
             outbound,
         );
         if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
@@ -950,6 +1153,7 @@ fn tick_single_bot_pve(
     let bx = f64::from(bot_snap.x);
     let by = f64::from(bot_snap.y);
     let bz = f64::from(bot_snap.z);
+    let mut pivot_target: Option<u32> = None;
     let current_target_ok = pve_target_npc_id.filter(|&tid| {
         let ok = is_huntable_mob(world_data, state, entity, tid)
             && state.hot_world.get_entity(tid).is_some_and(|s| {
@@ -958,16 +1162,21 @@ fn tick_single_bot_pve(
         if !ok {
             return false;
         }
-        // If a companion is fighting a random mob while its leader engages a different mob, pivot to assist.
-        if companion_leader.is_some() && !mob_engaged_by_party_human(state, tid, bot_id) {
-            let leader_fighting_elsewhere = state.sessions.values().any(|s| {
-                s.actor
-                    .as_ref()
-                    .is_some_and(|a| companion_leader.is_some_and(|(lid, _, _, _)| a.char_id == lid))
-                    && (s.combat.auto_target_id.is_some_and(|t| t != tid)
-                        || s.combat.repeat_target_id.is_some_and(|t| t != tid))
-            });
-            if leader_fighting_elsewhere {
+        // Only pivot away from a valid current target when a human party member
+        // actively engages another huntable, non-blacklisted, in-range mob.
+        if companion_anchor.is_some() && !mob_engaged_by_party_human(state, tid, bot_id) {
+            if let Some(better) = party_huntable_target(
+                world_data,
+                state,
+                bot_id,
+                entity,
+                bx,
+                by,
+                bz,
+                Some(tid),
+                epoch_now,
+            ) {
+                pivot_target = Some(better);
                 return false;
             }
         }
@@ -976,32 +1185,49 @@ fn tick_single_bot_pve(
     let target_npc_id = match current_target_ok {
         Some(tid) => tid,
         None => {
-            if epoch_now < pve_next_action_ms {
-                return;
-            }
-            let Some(picked) = select_mob_target(
-                world_data,
-                state,
-                bot_id,
-                entity,
-                bot_loc,
-                &cached,
-                epoch_now,
-                companion_leader,
-            ) else {
+            let picked = match pivot_target {
+                Some(better) => Some(better),
+                None => {
+                    if epoch_now < pve_next_action_ms {
+                        return;
+                    }
+                    select_mob_target(
+                        world_data,
+                        state,
+                        bot_id,
+                        entity,
+                        bot_loc,
+                        &cached,
+                        epoch_now,
+                        companion_anchor,
+                    )
+                }
+            };
+            let Some(picked) = picked else {
                 if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
                     pve.clear_target();
                     pve.next_action_ms = epoch_now.saturating_add(PVE_RECHECK_MS);
                 }
                 return;
             };
-            if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
-                pve.clear_target();
-                pve.target_npc_id = Some(picked);
-                pve.stall_anchor_ms = epoch_now;
-                pve.stall_elapsed_ms = 0;
-                pve.stall_anchor_xy = (bot_loc.loc_x, bot_loc.loc_y);
-                pve.last_move_step_ms = epoch_now;
+            // Preserve route, last_move_target, and stall timers when re-picking
+            // the same mob; refresh local snapshots atomically on a real switch.
+            if pve_target_npc_id != Some(picked) {
+                if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
+                    pve.clear_target();
+                    pve.target_npc_id = Some(picked);
+                    pve.next_path_ms = 0;
+                    pve.stall_anchor_ms = epoch_now;
+                    pve.stall_elapsed_ms = 0;
+                    pve.stall_anchor_xy = (bot_loc.loc_x, bot_loc.loc_y);
+                    pve.last_move_step_ms = epoch_now;
+                }
+                pve_route_empty = true;
+                pve_next_path_ms = 0;
+                pve_last_move_target = None;
+                pve_stall_anchor_ms = epoch_now;
+                pve_stall_elapsed_ms = 0;
+                pve_stall_anchor_xy = (bot_loc.loc_x, bot_loc.loc_y);
             }
             picked
         }
@@ -1085,6 +1311,7 @@ fn tick_single_bot_pve(
                     bot_loc.loc_y,
                     bot_loc.loc_z,
                     0,
+                    epoch_now,
                     outbound,
                 );
                 if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
@@ -1140,6 +1367,7 @@ fn tick_single_bot_pve(
                             bot_loc.loc_y,
                             bot_loc.loc_z,
                             0,
+                            epoch_now,
                             outbound,
                         );
                         if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
@@ -1249,6 +1477,7 @@ fn tick_single_bot_pve(
         bot_loc.loc_y,
         bot_loc.loc_z,
         head,
+        epoch_now,
         outbound,
     );
     state
@@ -1874,5 +2103,262 @@ mod tests {
             bot_character_id: Some(promoted.id),
         });
         assert_eq!(promoted.role, expected_role);
+    }
+
+    #[test]
+    fn companion_multi_human_reward_owner_and_dead_leader_anchor() {
+        let (_temp, runtime) = super::super::super::teleport::tests::setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let leader_id = 601i64;
+        let member_b = 602i64;
+        let bot_id = 2_000_601i64;
+        let mob_id = 1_000_610u32;
+        state.char_to_conn.insert(leader_id, 1);
+        state.char_to_conn.insert(member_b, 2);
+        state.sim.parties.insert_test_party(
+            leader_id,
+            0,
+            &[(leader_id, "Leader"), (member_b, "MemberB"), (bot_id, "Companion")],
+        );
+        let spec = |id: u32, flags: u32, x: f32, y: f32, z: f32| l2_hot_world_core::EntitySpec {
+            entity_id: id,
+            flags,
+            hp: if (flags & FLAG_ALIVE) != 0 { 100.0 } else { 0.0 },
+            max_hp: 100.0,
+            mp: 100.0,
+            max_mp: 100.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 0.0,
+            mp_regen: 0.0,
+            cp_regen: 0.0,
+            x,
+            y,
+            z,
+            move_speed: 120.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        };
+        let _ = state.hot_world.upsert_entity(spec(mob_id, FLAG_ALIVE, 1000.0, 1000.0, 0.0));
+        // Positive control: living leader in range owns reward.
+        let _ = state.hot_world.upsert_entity(spec(leader_id as u32, FLAG_ALIVE, 1050.0, 1000.0, 0.0));
+        let _ = state.hot_world.upsert_entity(spec(member_b as u32, FLAG_ALIVE, 1060.0, 1000.0, 0.0));
+        assert_eq!(companion_reward_owner(&state, bot_id, mob_id), Some(leader_id as u32));
+        assert_eq!(party_human_anchor_pos(&state, bot_id), Some((leader_id, 1050.0, 1000.0, 0.0, true)));
+
+        // Dead leader: anchor stays active (alive=false) AND living member_b receives reward owner.
+        let _ = state.hot_world.upsert_entity(spec(leader_id as u32, 0, 1050.0, 1000.0, 0.0));
+        assert_eq!(party_human_anchor_pos(&state, bot_id), Some((leader_id, 1050.0, 1000.0, 0.0, false)));
+        assert_eq!(companion_reward_owner(&state, bot_id, mob_id), Some(member_b as u32));
+
+        // Leader alive but >= PARTY_REWARD_RADIUS away: living member_b in range owns reward.
+        let _ = state.hot_world.upsert_entity(spec(leader_id as u32, FLAG_ALIVE, 5000.0, 5000.0, 0.0));
+        assert_eq!(companion_reward_owner(&state, bot_id, mob_id), Some(member_b as u32));
+
+        // Negative control: both leader and member_b out of range -> None.
+        let _ = state.hot_world.upsert_entity(spec(member_b as u32, FLAG_ALIVE, 5000.0, 5000.0, 0.0));
+        assert_eq!(companion_reward_owner(&state, bot_id, mob_id), None);
+    }
+
+    #[test]
+    fn party_huntable_target_rejects_non_huntable_and_blacklisted_mobs() {
+        let (_temp, runtime) = super::super::super::teleport::tests::setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let leader_id = 701i64;
+        let bot_id = 2_000_701i64;
+        state.char_to_conn.insert(leader_id, 1);
+        state.sim.parties.insert_test_party(leader_id, 0, &[(leader_id, "Leader"), (bot_id, "Companion")]);
+        let mut s = ConnSession::new([0u8; 8]);
+        s.combat.auto_target_id = Some(9_999_999); // non-existent / non-huntable entity
+        state.sessions.insert(1, s);
+        assert_eq!(
+            party_huntable_target(&runtime.world_data, &state, bot_id, bot_id as u32, 0.0, 0.0, 0.0, None, 1000),
+            None,
+            "non-huntable leader target must not cause companion target thrash"
+        );
+    }
+
+    #[test]
+    fn emit_stop_move_snaps_target_and_prevents_companion_oscillation() {
+        let (_temp, runtime) = super::super::super::teleport::tests::setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let mut bot = super::super::living_world::make_bot(
+            &runtime.world_data,
+            &[],
+            &runtime.store,
+            391,
+            "Giran",
+            0,
+            Some(0),
+            10_000,
+            392,
+        )
+        .expect("make_bot");
+        let bot_id = bot.id;
+        bot.activity = "party_companion".to_string();
+        bot.phase = "hot".to_string();
+        bot.loc_x = 1000;
+        bot.loc_y = 1000;
+        bot.loc_z = 0;
+        bot.target_x = 1300;
+        bot.target_y = 1000;
+        bot.target_z = 0;
+        bot.move_started_ms = 100;
+        bot.move_ends_ms = 1000;
+        let idx = state.sim.living.bots.len();
+        state.sim.living.by_id.insert(bot_id, idx);
+        state.sim.living.bots.push(bot);
+        state.sim.living.bot_visibility.insert_test_tracked(bot_id);
+        let mut out = Vec::new();
+        emit_stop_move_if_moving(&mut state, bot_id, 1000, 1000, 0, 0, 500, &mut out);
+        let after = &state.sim.living.bots[idx];
+        assert_eq!((after.target_x, after.target_y, after.target_z), (1000, 1000, 0));
+        assert_eq!(after.move_started_ms, 500);
+        assert_eq!(after.move_ends_ms, 500);
+    }
+
+    #[test]
+    fn companion_follow_stops_cleanly_at_radius_and_blocked_obstacle() {
+        let (_temp, runtime) = super::super::super::teleport::tests::setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let mut bot = super::super::living_world::make_bot(
+            &runtime.world_data,
+            &[],
+            &runtime.store,
+            491,
+            "Giran",
+            0,
+            Some(0),
+            10_000,
+            492,
+        )
+        .expect("make_bot");
+        let bot_id = bot.id;
+        bot.activity = "party_companion".to_string();
+        bot.phase = "hot".to_string();
+        bot.loc_x = 1000;
+        bot.loc_y = 1000;
+        bot.loc_z = 0;
+        bot.target_x = 1150;
+        bot.target_y = 1000;
+        bot.target_z = 0;
+        let idx = state.sim.living.bots.len();
+        state.sim.living.by_id.insert(bot_id, idx);
+        state.sim.living.bots.push(bot);
+
+        // Positive control: within stop radius (150 <= 220) resets stale target to current loc.
+        let ws: &mut WorldState = &mut state;
+        let outcome = super::super::tick_party_companion_follow(
+            &mut ws.sim.living,
+            &mut ws.geodata,
+            bot_id,
+            2_000,
+            100,
+            1150.0,
+            1000.0,
+            0.0,
+            20.0,
+        )
+        .expect("outcome");
+        assert!(outcome.moved_to.is_none());
+        let after = &state.sim.living.bots[idx];
+        assert_eq!((after.target_x, after.target_y, after.target_z), (1000, 1000, 0));
+        assert_eq!(after.move_started_ms, 2_000);
+        assert_eq!(after.move_ends_ms, 2_000);
+
+        // Negative control: blocked straight line against real 17_25.l2j geodata +
+        // Talking Island obelisk virtual obstacle never clips through and resets
+        // stale leader target to current position.
+        let geo_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(std::path::Path::parent)
+            .expect("repo root")
+            .join("data")
+            .join("Geodata");
+        state.geodata = crate::game_server::geodata::NativeGeodata::new(geo_dir);
+        {
+            let bot = &mut state.sim.living.bots[idx];
+            bot.loc_x = -84_250;
+            bot.loc_y = 242_700;
+            bot.loc_z = -3_720;
+            bot.target_x = -84_250;
+            bot.target_y = 243_300;
+            bot.target_z = -3_720;
+            bot.route.clear();
+        }
+        assert!(
+            !state.geodata.can_walk_straight((-84_250, 242_700, -3_720), (-84_250, 242_900, -3_720)),
+            "obelisk virtual obstacle must block straight step"
+        );
+        let ws: &mut WorldState = &mut state;
+        let blocked = super::super::tick_party_companion_follow(
+            &mut ws.sim.living,
+            &mut ws.geodata,
+            bot_id,
+            2_200,
+            100,
+            -84_250.0,
+            243_300.0,
+            -3_720.0,
+            200.0,
+        )
+        .expect("blocked outcome");
+        // Positive control: A* fallback routes around the obelisk along a walkable segment.
+        let (wx, wy, wz) = blocked
+            .moved_to
+            .expect("companion must fall back to geodata A* detour around obelisk");
+        assert!(
+            state
+                .geodata
+                .can_walk_straight((-84_250, 242_700, -3_720), (wx, wy, wz.round() as i32)),
+            "detour step must remain strictly walkable"
+        );
+        assert!(
+            state.sim.living.bots[idx].target_x != -84_250
+                || state.sim.living.bots[idx].target_y != 243_300,
+            "detour must target the A* waypoint, not the stale leader coordinate behind the obstacle"
+        );
+
+        // Negative control: when blocked with no route available (e.g. pathfinding throttled),
+        // companion holds position and resets stale target to current loc so StopMove is emitted.
+        {
+            let bot = &mut state.sim.living.bots[idx];
+            bot.loc_x = -84_250;
+            bot.loc_y = 242_700;
+            bot.loc_z = -3_720;
+            bot.target_x = -84_250;
+            bot.target_y = 243_300;
+            bot.target_z = -3_720;
+            bot.route.clear();
+            state
+                .sim
+                .living
+                .bot_visibility
+                .companion_next_path_ms
+                .insert(bot_id, 10_000);
+        }
+        let ws: &mut WorldState = &mut state;
+        let held = super::super::tick_party_companion_follow(
+            &mut ws.sim.living,
+            &mut ws.geodata,
+            bot_id,
+            2_300,
+            100,
+            -84_250.0,
+            243_300.0,
+            -3_720.0,
+            200.0,
+        )
+        .expect("held outcome");
+        assert!(held.moved_to.is_none(), "blocked companion without route must hold position");
+        let after_blk = &state.sim.living.bots[idx];
+        assert_eq!(
+            (after_blk.target_x, after_blk.target_y, after_blk.target_z),
+            (after_blk.loc_x, after_blk.loc_y, after_blk.loc_z),
+            "blocked companion must reset stale target to current location so StopMove is emitted"
+        );
+        assert_eq!(after_blk.move_started_ms, 2_300);
+        assert_eq!(after_blk.move_ends_ms, 2_300);
     }
 }
