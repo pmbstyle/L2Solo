@@ -6000,17 +6000,58 @@ fn audit_drop_instance_vectors(vectors_dir: &Path) -> Result<usize, String> {
     let doc = read_json_file(&vectors_dir.join("drop-instances.json"))?;
     let vecs = rule_vectors(&doc, "drop.ground_scatter_and_instances")?;
     let mut exec_n = 0usize;
-    let mut skipped_n = 0usize;
     for v in &vecs {
         let id = v.get("id").and_then(Value::as_str).unwrap_or("?");
         let inp = v.get("inputs").ok_or_else(|| format!("{id}: missing inputs"))?;
         let exp = v.get("expected").ok_or_else(|| format!("{id}: missing expected"))?;
-        if inp.as_object().is_some_and(|m| m.is_empty()) {
-            // Audit-only metadata vector (`rng-draw-order-audit`) with no pure function input.
-            skipped_n += 1;
-            continue;
-        }
-        if let (Some(stackable), Some(amount)) = (
+        if exp.get("matchingDrawsIdentical").is_some() {
+            let x = i32::try_from(inp.get("x").and_then(Value::as_i64).ok_or_else(|| format!("{id}: missing x"))?)
+                .map_err(|_| format!("{id}: x out of i32"))?;
+            let y = i32::try_from(inp.get("y").and_then(Value::as_i64).ok_or_else(|| format!("{id}: missing y"))?)
+                .map_err(|_| format!("{id}: y out of i32"))?;
+            let r1 = inp.get("roll1").and_then(Value::as_f64).ok_or_else(|| format!("{id}: missing roll1"))?;
+            let r2 = inp.get("roll2").and_then(Value::as_f64).ok_or_else(|| format!("{id}: missing roll2"))?;
+            let stackable = inp.get("stackable").and_then(Value::as_bool).ok_or_else(|| format!("{id}: missing stackable"))?;
+            let amount = inp.get("amount").and_then(Value::as_u64).ok_or_else(|| format!("{id}: missing amount"))?;
+            let non_stack_amount = inp.get("nonStackableAmount").and_then(Value::as_u64).ok_or_else(|| format!("{id}: missing nonStackableAmount"))?;
+            let native_out = scatter_drop_point(x, y, r1, r2, DropScatterOrder::NativeAngleRadius);
+            let js_swapped = scatter_drop_point(x, y, r2, r1, DropScatterOrder::JsRadiusAngle);
+            let js_unswapped = scatter_drop_point(x, y, r1, r2, DropScatterOrder::JsRadiusAngle);
+            let check_pt = |key: &str, got_x: i32, got_y: i32| -> Result<(), String> {
+                let pt = exp.get(key).ok_or_else(|| format!("{id}: missing expected.{key}"))?;
+                let wx = pt.get("x").and_then(Value::as_i64).ok_or_else(|| format!("{id}: missing {key}.x"))?;
+                let wy = pt.get("y").and_then(Value::as_i64).ok_or_else(|| format!("{id}: missing {key}.y"))?;
+                if i64::from(got_x) != wx || i64::from(got_y) != wy {
+                    return Err(format!("{id}: {key}=({got_x},{got_y}) != ({wx},{wy})"));
+                }
+                Ok(())
+            };
+            check_pt("nativePoint", native_out.x, native_out.y)?;
+            check_pt("jsSwappedPoint", js_swapped.x, js_swapped.y)?;
+            check_pt("jsUnswappedPoint", js_unswapped.x, js_unswapped.y)?;
+            let identical = native_out.x == js_swapped.x && native_out.y == js_swapped.y;
+            let differs = native_out.x != js_unswapped.x || native_out.y != js_unswapped.y;
+            if exp.get("matchingDrawsIdentical").and_then(Value::as_bool) != Some(identical) {
+                return Err(format!("{id}: matchingDrawsIdentical={identical}"));
+            }
+            if exp.get("unswappedDrawsDiffer").and_then(Value::as_bool) != Some(differs) {
+                return Err(format!("{id}: unswappedDrawsDiffer={differs}"));
+            }
+            let (s_cnt, s_amt) = drop_instance_plan(stackable, amount);
+            let (ns_cnt, ns_amt) = drop_instance_plan(false, non_stack_amount);
+            let want_s: Vec<u64> = vec![s_amt; s_cnt as usize];
+            let want_ns: Vec<u64> = vec![ns_amt; ns_cnt as usize];
+            let got_s: Vec<u64> = exp.get("stackableInstances").and_then(Value::as_array)
+                .ok_or_else(|| format!("{id}: missing stackableInstances"))?
+                .iter().filter_map(Value::as_u64).collect();
+            let got_ns: Vec<u64> = exp.get("nonStackableInstances").and_then(Value::as_array)
+                .ok_or_else(|| format!("{id}: missing nonStackableInstances"))?
+                .iter().filter_map(Value::as_u64).collect();
+            if got_s != want_s || got_ns != want_ns {
+                return Err(format!("{id}: instances mismatch stack={got_s:?}!={want_s:?} nonStack={got_ns:?}!={want_ns:?}"));
+            }
+            exec_n += 1;
+        } else if let (Some(stackable), Some(amount)) = (
             inp.get("stackable").and_then(Value::as_bool),
             inp.get("amount").and_then(Value::as_u64),
         ) {
@@ -6065,8 +6106,8 @@ fn audit_drop_instance_vectors(vectors_dir: &Path) -> Result<usize, String> {
             return Err(format!("{id}: unhandled drop.ground_scatter_and_instances shape"));
         }
     }
-    if exec_n + skipped_n != vecs.len() || skipped_n != 1 || exec_n < 14 {
-        return Err(format!("drop.ground_scatter_and_instances executed {exec_n} skipped {skipped_n} total {}", vecs.len()));
+    if exec_n != vecs.len() || exec_n < 15 {
+        return Err(format!("drop.ground_scatter_and_instances executed {exec_n} total {}", vecs.len()));
     }
     Ok(exec_n)
 }
@@ -18668,7 +18709,7 @@ mod tests {
             progress: false,
             server_slots: OracleConfig::default_server_slots(),
         };
-        assert_eq!(audit_drop_instance_vectors(&vectors_dir).unwrap(), 14);
+        assert_eq!(audit_drop_instance_vectors(&vectors_dir).unwrap(), 15);
         assert_eq!(audit_shop_tax_vectors(&vectors_dir).unwrap(), 54);
         assert_eq!(audit_manor_vectors(&vectors_dir).unwrap(), 38);
         let (mem_n, scope_n) = audit_party_vectors(&vectors_dir).unwrap();

@@ -3733,7 +3733,10 @@ fn summon_servitor_lifecycle(vector: &Value) -> Outcome {
         return finish(diffs);
     }
     if inputs.get("actions").is_some() {
-        let probe = match l2_server::game_server::probe_summon_action_dispatch() {
+        let Some(root) = d3_repo_root() else {
+            return Outcome::Unsupported("summon.servitor_lifecycle: repo root unavailable".into());
+        };
+        let probe = match l2_server::game_server::probe_summon_action_dispatch(&root.join("data")) {
             Ok(p) => p,
             Err(e) => return Outcome::Unsupported(format!("summon.servitor_lifecycle: {e}")),
         };
@@ -4881,21 +4884,26 @@ fn sa_weapon_procs(vector: &Value) -> Outcome {
                 diffs.push(format!("inconsistent proc semantic on skill {}:{}", sk.skill_id, sk.level));
             }
         }
+        let mut by_skill: std::collections::BTreeMap<String, Vec<Value>> =
+            std::collections::BTreeMap::new();
+        for sk in &probe.skills {
+            by_skill
+                .entry(sk.skill_id.to_string())
+                .or_default()
+                .push(json!([sk.level, sk.magic_level.unwrap_or(0.0) as i64]));
+        }
         let actual = json!({
-            "durationMs": first.duration_ms.unwrap_or(0.0) as i64,
-            "baseLandRate": first.base_land_rate.unwrap_or(0.0) as i64,
-            "skillType": first.skill_type,
+            "abnormalTimeMs": first.duration_ms.unwrap_or(0.0) as i64,
+            "activateRate": first.base_land_rate.unwrap_or(0.0) as i64,
+            "lvBonusRate": first.level_depend.unwrap_or(0.0) as i64,
             "effect": first.effect,
             "effectType": first.effect_type,
+            "basicProperty": first.resist_stat,
             "target": first.target,
             "trait": first.trait_name,
             "stackFamily": first.stack_family,
             "stackOrder": first.stack_order.unwrap_or(0.0) as i64,
-            "skills": probe.skills.iter().map(|s| json!({
-                "skillId": s.skill_id,
-                "level": s.level,
-                "spell": s.spell,
-            })).collect::<Vec<_>>(),
+            "skillLevels": by_skill,
         });
         cmp_value("out", exp, &actual, &mut diffs);
         return finish(diffs);
@@ -4917,13 +4925,19 @@ fn sa_weapon_procs(vector: &Value) -> Outcome {
             &[],
             &wids,
         );
+        let mut c4_bindings = serde_json::Map::new();
+        for b in &probe.oncast_bindings {
+            c4_bindings.insert(
+                b.weapon_id.to_string(),
+                json!({
+                    "skillId": b.skill_id,
+                    "level": b.level,
+                    "chance": b.chance as i64,
+                }),
+            );
+        }
         let actual = json!({
-            "bindings": probe.oncast_bindings.iter().map(|b| json!({
-                "weaponId": b.weapon_id,
-                "skillId": b.skill_id,
-                "level": b.level,
-                "chance": b.chance as i64,
-            })).collect::<Vec<_>>(),
+            "c4Bindings": c4_bindings,
             "has3079Level3": probe.has_3079_level_3,
         });
         let mut diffs = Vec::new();
@@ -7113,42 +7127,43 @@ mod w6_d3_closure_tests {
         assert!(matches!(sa_weapon_procs(&sa_neg), Outcome::Fail(_)));
         let mp_data = json!({
             "id": "proc-magic-paralyze-data",
-            "inputs": { "skillKeys": [[3075, 1], [3079, 1]] },
+            "inputs": { "skillKeys": [[3075, 1], [3075, 2], [3079, 1], [3079, 2], [3079, 3], [3079, 4], [3079, 5], [3079, 6]] },
             "expected": {
-                "durationMs": 15000,
-                "baseLandRate": 100,
-                "skillType": "effect",
+                "abnormalTimeMs": 120000,
+                "activateRate": 20,
+                "lvBonusRate": 1,
                 "effect": "paralyze",
                 "effectType": "debuff",
+                "basicProperty": "wit",
                 "target": "enemy",
                 "trait": "paralyze",
                 "stackFamily": "paralyze",
                 "stackOrder": 1,
-                "skills": [
-                    { "skillId": 3075, "level": 1, "spell": true },
-                    { "skillId": 3079, "level": 1, "spell": true }
-                ]
+                "skillLevels": {
+                    "3075": [[1, 64], [2, 67]],
+                    "3079": [[1, 46], [2, 49], [3, 52], [4, 55], [5, 28], [6, 61]]
+                }
             }
         });
         assert_eq!(sa_weapon_procs(&mp_data), Outcome::Pass);
         let mut mp_data_neg = mp_data;
-        mp_data_neg["expected"]["durationMs"] = json!(120000);
+        mp_data_neg["expected"]["abnormalTimeMs"] = json!(15000);
         assert!(matches!(sa_weapon_procs(&mp_data_neg), Outcome::Fail(_)));
         let mp_bind = json!({
             "id": "proc-magic-paralyze-bindings",
             "inputs": { "weaponIds": [5639, 6315, 7718] },
             "expected": {
-                "bindings": [
-                    { "weaponId": 5639, "skillId": 3075, "level": 1, "chance": 10 },
-                    { "weaponId": 6315, "skillId": 3079, "level": 1, "chance": 5 },
-                    { "weaponId": 7718, "skillId": 3079, "level": 1, "chance": 5 }
-                ],
-                "has3079Level3": false
+                "c4Bindings": {
+                    "5639": { "skillId": 3075, "level": 1, "chance": 5 },
+                    "6315": { "skillId": 3079, "level": 3, "chance": 5 },
+                    "7718": { "skillId": 3079, "level": 3, "chance": 5 }
+                },
+                "has3079Level3": true
             }
         });
         assert_eq!(sa_weapon_procs(&mp_bind), Outcome::Pass);
         let mut mp_bind_neg = mp_bind;
-        mp_bind_neg["expected"]["has3079Level3"] = json!(true);
+        mp_bind_neg["expected"]["c4Bindings"]["5639"]["chance"] = json!(10);
         assert!(matches!(sa_weapon_procs(&mp_bind_neg), Outcome::Fail(_)));
 
         let eff_rt = json!({

@@ -346,7 +346,7 @@
         "oncastCount": 55,
         "cheapShotCount": 6,
         "miserCount": 5,
-        "procCount": 36,
+        "procCount": 42,
         "attackAngleCount": 7
       },
       "provenance": {
@@ -371,7 +371,7 @@
         "audit": "weapon_sa proc fields"
       },
       "expected": {
-        "procCount": 36,
+        "procCount": 42,
         "oncritCount": 48,
         "oncastCount": 55,
         "cheapShotCount": 6,
@@ -818,33 +818,84 @@
             1
           ],
           [
+            3075,
+            2
+          ],
+          [
             3079,
             1
+          ],
+          [
+            3079,
+            2
+          ],
+          [
+            3079,
+            3
+          ],
+          [
+            3079,
+            4
+          ],
+          [
+            3079,
+            5
+          ],
+          [
+            3079,
+            6
           ]
         ]
       },
       "expected": {
-        "durationMs": 15000,
-        "baseLandRate": 100,
-        "skillType": "effect",
+        "abnormalTimeMs": 120000,
+        "activateRate": 20,
+        "lvBonusRate": 1,
         "effect": "paralyze",
         "effectType": "debuff",
+        "basicProperty": "wit",
         "target": "enemy",
         "trait": "paralyze",
         "stackFamily": "paralyze",
         "stackOrder": 1,
-        "skills": [
-          {
-            "skillId": 3075,
-            "level": 1,
-            "spell": true
-          },
-          {
-            "skillId": 3079,
-            "level": 1,
-            "spell": true
-          }
-        ]
+        "skillLevels": {
+          "3075": [
+            [
+              1,
+              64
+            ],
+            [
+              2,
+              67
+            ]
+          ],
+          "3079": [
+            [
+              1,
+              46
+            ],
+            [
+              2,
+              49
+            ],
+            [
+              3,
+              52
+            ],
+            [
+              4,
+              55
+            ],
+            [
+              5,
+              28
+            ],
+            [
+              6,
+              61
+            ]
+          ]
+        }
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -868,8 +919,7 @@
           "mobius-c4-item-6315",
           "mobius-c4-item-7718"
         ]
-      },
-      "notes": "Checks runtime compat policy loaded by load_weapon_sa_proc_catalog (15000 ms duration, baseLandRate 100, effect=paralyze). Public C4 reference metadata (120000 ms, activateRate 20, wit, levels 3075:1-2 and 3079:1-6) remains documented in mapping.md."
+      }
     },
     {
       "id": "proc-magic-paralyze-bindings",
@@ -883,27 +933,24 @@
         ]
       },
       "expected": {
-        "bindings": [
-          {
-            "weaponId": 5639,
+        "c4Bindings": {
+          "5639": {
             "skillId": 3075,
             "level": 1,
-            "chance": 10
-          },
-          {
-            "weaponId": 6315,
-            "skillId": 3079,
-            "level": 1,
             "chance": 5
           },
-          {
-            "weaponId": 7718,
+          "6315": {
             "skillId": 3079,
-            "level": 1,
+            "level": 3,
+            "chance": 5
+          },
+          "7718": {
+            "skillId": 3079,
+            "level": 3,
             "chance": 5
           }
-        ],
-        "has3079Level3": false
+        },
+        "has3079Level3": true
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -927,8 +974,7 @@
           "mobius-c4-item-6315",
           "mobius-c4-item-7718"
         ]
-      },
-      "notes": "Checks real on-cast bindings loaded from data/Items/weapon_sa.json (5639->3075:1@10%, 6315/7718->3079:1@5%, no 3079:3). Public C4 reference bindings (5639/6315/7718 at 5%, 6315/7718 at 3079:3) remain documented in mapping.md."
+      }
     },
     {
       "id": "attack-angle-audit",

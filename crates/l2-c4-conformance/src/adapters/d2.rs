@@ -4848,13 +4848,14 @@ fn drop_ground_scatter_and_instances(vector: &Value) -> Outcome {
         return Outcome::Unsupported("drop.ground_scatter_and_instances: missing expected".into());
     };
     if expected.get("matchingDrawsIdentical").is_some() {
-        let (Some(x_i64), Some(y_i64), Some(roll1), Some(roll2), Some(stackable), Some(amount)) = (
+        let (Some(x_i64), Some(y_i64), Some(roll1), Some(roll2), Some(stackable), Some(amount), Some(non_stack_amount)) = (
             i(inputs, "x"),
             i(inputs, "y"),
             f(inputs, "roll1"),
             f(inputs, "roll2"),
             b(inputs, "stackable"),
             u(inputs, "amount"),
+            u(inputs, "nonStackableAmount"),
         ) else {
             return Outcome::Unsupported(
                 "drop.ground_scatter_and_instances: incomplete rng-draw-order inputs".into(),
@@ -4866,7 +4867,7 @@ fn drop_ground_scatter_and_instances(vector: &Value) -> Outcome {
         let ((nx, ny), stack_inst) =
             l2_server::game_server::probe_drop_scatter_and_instances(x, y, roll1, roll2, stackable, amount);
         let (_, non_stack_inst) =
-            l2_server::game_server::probe_drop_scatter_and_instances(x, y, roll1, roll2, false, 3);
+            l2_server::game_server::probe_drop_scatter_and_instances(x, y, roll1, roll2, false, non_stack_amount);
         let js_swapped = scatter_drop_point(x, y, roll2, roll1, DropScatterOrder::JsRadiusAngle);
         let js_unswapped = scatter_drop_point(x, y, roll1, roll2, DropScatterOrder::JsRadiusAngle);
         return strict_finish_actual(
@@ -4943,7 +4944,7 @@ mod w6_d2_closure_tests {
     #[test]
     fn drop_scatter_and_tax_and_price_audit_controls() {
         let drop_pos = json!({
-            "inputs": { "x": 1000, "y": -2000, "roll1": 0.25, "roll2": 0.999, "stackable": true, "amount": 50 },
+            "inputs": { "x": 1000, "y": -2000, "roll1": 0.25, "roll2": 0.999, "stackable": true, "amount": 50, "nonStackableAmount": 3 },
             "expected": {
                 "nativePoint": { "x": 1000, "y": -1950 },
                 "jsSwappedPoint": { "x": 1000, "y": -1950 },

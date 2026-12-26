@@ -336,7 +336,8 @@
         "roll1": 0.25,
         "roll2": 0.999,
         "stackable": true,
-        "amount": 50
+        "amount": 50,
+        "nonStackableAmount": 3
       },
       "expected": {
         "nativePoint": {

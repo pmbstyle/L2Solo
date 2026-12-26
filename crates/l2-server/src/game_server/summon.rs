@@ -2847,10 +2847,20 @@ pub struct SummonActionDispatchProbe {
 }
 
 /// Exercises `on_action_use_with_store` directly across follow/stop/unsummon/move-to-pawn
-/// and servitor skill action IDs (plus negative control `9999`) in an isolated `WorldState`.
-pub fn probe_summon_action_dispatch() -> Result<SummonActionDispatchProbe, String> {
-    let world_data = LoadedWorldData::minimal_builtin();
-    let mk_state = || -> Result<WorldState, String> {
+/// and servitor skill action IDs (using real `LoadedWorldData` skill owners and asserting
+/// `0x48` `SkillStarted` without `0x25` `ActionFailed`, plus negative control `9999`).
+pub fn probe_summon_action_dispatch(
+    data_dir: &std::path::Path,
+) -> Result<SummonActionDispatchProbe, String> {
+    static WORLD_DATA: std::sync::OnceLock<Result<LoadedWorldData, String>> =
+        std::sync::OnceLock::new();
+    let world_data = WORLD_DATA
+        .get_or_init(|| {
+            LoadedWorldData::load_from_dir(data_dir).map_err(|e| format!("load_from_dir: {e:?}"))
+        })
+        .as_ref()
+        .map_err(Clone::clone)?;
+    let mk_state = |summon_self_id: u32, summon_x: f32, target_x: f32| -> Result<WorldState, String> {
         let mut hot_world = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE)
             .map_err(|e| format!("hot_world: {e:?}"))?;
         let mut aoi_grid = SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE)
@@ -2865,7 +2875,7 @@ pub fn probe_summon_action_dispatch() -> Result<SummonActionDispatchProbe, Strin
                 flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
                 hp: 500.0,
                 max_hp: 500.0,
-                mp: 500.0,
+                mp: 100.0,
                 max_mp: 500.0,
                 cp: 100.0,
                 max_cp: 100.0,
@@ -2887,14 +2897,14 @@ pub fn probe_summon_action_dispatch() -> Result<SummonActionDispatchProbe, Strin
                 flags: FLAG_ALIVE | FLAG_NPC,
                 hp: 400.0,
                 max_hp: 400.0,
-                mp: 300.0,
-                max_mp: 300.0,
+                mp: 500.0,
+                max_mp: 500.0,
                 cp: 0.0,
                 max_cp: 0.0,
                 hp_regen: 1.0,
                 mp_regen: 1.0,
                 cp_regen: 0.0,
-                x: 20.0,
+                x: summon_x,
                 y: 0.0,
                 z: 0.0,
                 move_speed: 120.0,
@@ -2916,7 +2926,7 @@ pub fn probe_summon_action_dispatch() -> Result<SummonActionDispatchProbe, Strin
                 hp_regen: 1.0,
                 mp_regen: 1.0,
                 cp_regen: 0.0,
-                x: 200.0,
+                x: target_x,
                 y: 0.0,
                 z: 0.0,
                 move_speed: 120.0,
@@ -2926,55 +2936,13 @@ pub fn probe_summon_action_dispatch() -> Result<SummonActionDispatchProbe, Strin
             })
             .map_err(|e| format!("target upsert: {e:?}"))?;
         aoi_grid.upsert(owner_id, 0.0, 0.0);
-        aoi_grid.upsert(summon_id, 20.0, 0.0);
-        aoi_grid.upsert(target_id, 200.0, 0.0);
-        let tmpl = Arc::new(NpcTemplate {
-            self_id: 12006,
-            display_id: None,
-            kind: "Summon".to_string(),
-            name: "Probe Summon".to_string(),
-            title: String::new(),
-            level: 20,
-            hostile: false,
-            raid_boss: false,
-            base_str: 40,
-            base_dex: 30,
-            base_con: 43,
-            base_int: 21,
-            base_wit: 20,
-            base_men: 25,
-            p_atk: 50.0,
-            p_atk_rnd: 5.0,
-            p_def: 80.0,
-            m_atk: 30.0,
-            m_def: 60.0,
-            accur: 3.0,
-            evasion: 0.0,
-            crit: 40.0,
-            atk_spd: 253,
-            cast_spd: 333,
-            atk_radius: 40,
-            walk_spd: 80,
-            run_spd: 120,
-            max_hp: 400.0,
-            max_mp: 300.0,
-            rev_hp: 3.0,
-            rev_mp: 1.5,
-            corpse_time_ms: 7000,
-            radius: 9.0,
-            size: 16.0,
-            weapon: 0,
-            shield: 0,
-            armor: 0,
-            reuse_time: 0,
-            exp: 0.1,
-            sp: 1,
-            strong_type_max_hp_mul: 1.0,
-            strong_type_skill_ids: Vec::new(),
-            race: String::new(),
-            undead: false,
-            passive_damage_modifiers: Default::default(),
-        });
+        aoi_grid.upsert(summon_id, f64::from(summon_x), 0.0);
+        aoi_grid.upsert(target_id, f64::from(target_x), 0.0);
+        let tmpl = world_data
+            .npc_templates
+            .get(&summon_self_id)
+            .cloned()
+            .ok_or_else(|| format!("missing real servitor template {summon_self_id}"))?;
         npc_world.npcs.insert(
             summon_id,
             NpcInstance {
@@ -2989,20 +2957,21 @@ pub fn probe_summon_action_dispatch() -> Result<SummonActionDispatchProbe, Strin
                 combat: None,
                 spoil: None,
                 sown: None,
-                home_x: 20,
+                home_x: summon_x as i32,
                 home_y: 0,
                 home_z: 0,
             },
         );
-        let mut target_tmpl = (*tmpl).clone();
-        target_tmpl.self_id = 5198;
-        target_tmpl.kind = "Monster".to_string();
-        target_tmpl.hostile = true;
+        let target_tmpl = world_data
+            .npc_templates
+            .get(&5198)
+            .cloned()
+            .ok_or_else(|| "missing real target template 5198".to_string())?;
         npc_world.npcs.insert(
             target_id,
             NpcInstance {
                 id: target_id,
-                template: Arc::new(target_tmpl),
+                template: target_tmpl,
                 blueprint: None,
                 head: 0,
                 dead: false,
@@ -3012,7 +2981,7 @@ pub fn probe_summon_action_dispatch() -> Result<SummonActionDispatchProbe, Strin
                 combat: None,
                 spoil: None,
                 sown: None,
-                home_x: 200,
+                home_x: target_x as i32,
                 home_y: 0,
                 home_z: 0,
             },
@@ -3055,7 +3024,7 @@ pub fn probe_summon_action_dispatch() -> Result<SummonActionDispatchProbe, Strin
             sp: 0,
             hp: 500.0,
             max_hp: 500.0,
-            mp: 500.0,
+            mp: 100.0,
             max_mp: 500.0,
             cp: 100.0,
             max_cp: 100.0,
@@ -3082,7 +3051,7 @@ pub fn probe_summon_action_dispatch() -> Result<SummonActionDispatchProbe, Strin
         };
         let (_, view, _, _, _) = build_user_info_and_view_with_effects(
             &ch,
-            &world_data,
+            world_data,
             0,
             true,
             0,
@@ -3142,56 +3111,63 @@ pub fn probe_summon_action_dispatch() -> Result<SummonActionDispatchProbe, Strin
 
     let mut follow_actions = Vec::new();
     for aid in [0x0f, 0x15] {
-        let mut st = mk_state()?;
+        let mut st = mk_state(12006, 20.0, 200.0)?;
         let mut out = Vec::new();
-        on_action_use_with_store(&world_data, &mut st, 1, aid, false, None, &mut out);
+        on_action_use_with_store(world_data, &mut st, 1, aid, false, None, &mut out);
         if st.npc_world.summons.get(&1_000_001).is_some_and(|s| s.follow_owner) {
             follow_actions.push(aid);
         }
     }
     let mut stop_actions = Vec::new();
     for aid in [0x11, 0x17] {
-        let mut st = mk_state()?;
+        let mut st = mk_state(12006, 20.0, 200.0)?;
         if let Some(s) = st.npc_world.summons.get_mut(&1_000_001) {
             s.follow_owner = true;
             s.control_mode = SummonControlMode::Follow;
         }
         let mut out = Vec::new();
-        on_action_use_with_store(&world_data, &mut st, 1, aid, false, None, &mut out);
+        on_action_use_with_store(world_data, &mut st, 1, aid, false, None, &mut out);
         if st.npc_world.summons.get(&1_000_001).is_some_and(|s| !s.follow_owner) {
             stop_actions.push(aid);
         }
     }
     let mut unsummon_actions = Vec::new();
     for aid in [0x34] {
-        let mut st = mk_state()?;
+        let mut st = mk_state(12006, 20.0, 200.0)?;
         let mut out = Vec::new();
-        on_action_use_with_store(&world_data, &mut st, 1, aid, false, None, &mut out);
+        on_action_use_with_store(world_data, &mut st, 1, aid, false, None, &mut out);
         if st.npc_world.active_summon_for_owner(1).is_none() && ops_of(&out).contains(&0xb6) {
             unsummon_actions.push(aid);
         }
     }
     let mut move_to_pawn_actions = Vec::new();
     for aid in [0x35, 0x36] {
-        let mut st = mk_state()?;
+        let mut st = mk_state(12006, 20.0, 200.0)?;
         let mut out = Vec::new();
-        on_action_use_with_store(&world_data, &mut st, 1, aid, false, None, &mut out);
+        on_action_use_with_store(world_data, &mut st, 1, aid, false, None, &mut out);
         if st.npc_world.active_summon_for_owner(1).is_some() && ops_of(&out).contains(&0x60) {
             move_to_pawn_actions.push(aid);
         }
     }
     let mut skill_actions_dispatched = Vec::new();
-    for aid in [0x2d, 0x2e, 1005, 1016, 1017] {
-        let mut st = mk_state()?;
+    for (aid, owner_tmpl_id) in [
+        (0x2d, 12006u32), // Master Recharge (4025)
+        (0x2e, 12061u32), // Storm Strike (4261)
+        (1005, 12312u32), // Bright Burst (4712)
+        (1016, 13179u32), // Cursed Blow (4709)
+        (1017, 13179u32), // Cursed Stun (4708)
+    ] {
+        let mut st = mk_state(owner_tmpl_id, 20.0, 40.0)?;
         let mut out = Vec::new();
-        on_action_use_with_store(&world_data, &mut st, 1, aid, false, None, &mut out);
-        if !ops_of(&out).is_empty() {
+        on_action_use_with_store(world_data, &mut st, 1, aid, false, None, &mut out);
+        let ops = ops_of(&out);
+        if ops.contains(&0x48) && !ops.contains(&0x25) {
             skill_actions_dispatched.push(aid);
         }
     }
-    let mut st_neg = mk_state()?;
+    let mut st_neg = mk_state(12006, 20.0, 200.0)?;
     let mut out_neg = Vec::new();
-    on_action_use_with_store(&world_data, &mut st_neg, 1, 9999, false, None, &mut out_neg);
+    on_action_use_with_store(world_data, &mut st_neg, 1, 9999, false, None, &mut out_neg);
     let unknown_action_emitted_packets = ops_of(&out_neg).len();
 
     Ok(SummonActionDispatchProbe {

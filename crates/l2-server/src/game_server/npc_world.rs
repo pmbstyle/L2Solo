@@ -3252,7 +3252,6 @@ mod tests {
         assert!(!spawn_period_active(SpawnPeriod::Night, false));
         assert!(spawn_period_active(SpawnPeriod::Night, true));
 
-        use crate::data_loader::NpcSpawnArea;
         let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let real = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
         let mut world_data = LoadedWorldData::minimal_builtin();

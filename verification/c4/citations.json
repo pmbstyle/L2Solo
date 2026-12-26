@@ -7675,7 +7675,7 @@
       ]
     },
     "oracle-vectors/drop-instances.json": {
-      "sha256": "4bf044e21969520ed03812f0c59954272c6b1f0fec3ec126657ed370f52032f9",
+      "sha256": "f101c8fc7c512c7be9f00a6c1b3a4655cd2f7acdee7f9e6814a1f9dbd853c9be",
       "rules": [
         "drop.ground_scatter_and_instances"
       ],
@@ -8843,7 +8843,7 @@
       ]
     },
     "oracle-vectors/sa-sets-enchant.json": {
-      "sha256": "4346d8b6763c7d7a7207e199a30bbda3057233f725c75b89d9671f79532887eb",
+      "sha256": "59d918ead6bc0f38b86d097776360904e5564742da726e64354875cbf8e9c2d4",
       "rules": [
         "sa.weapon_passives",
         "sa.weapon_procs",

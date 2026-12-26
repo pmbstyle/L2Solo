@@ -7983,7 +7983,7 @@ function buildDropInstances() {
   const scatterAuditVec = vec(
     "drop.ground_scatter_and_instances",
     "rng-draw-order-audit",
-    { x: 1000, y: -2000, roll1: 0.25, roll2: 0.999, stackable: true, amount: 50 },
+    { x: 1000, y: -2000, roll1: 0.25, roll2: 0.999, stackable: true, amount: 50, nonStackableAmount: 3 },
     {
       nativePoint: { x: nativeDraw.x, y: nativeDraw.y },
       jsSwappedPoint: { x: jsSwapped.x, y: jsSwapped.y },
@@ -13314,37 +13314,34 @@ function buildSaSetsEnchant() {
   vectors.push(vec("sa.weapon_procs", "proc-critical-anger", { weaponId: 4681, hp: 13 }, { add: 248, hpCost: 12, hpAfter: 1 }, "integer", citations, "reference_formula"));
   vectors.push(vec("sa.weapon_procs", "proc-critical-anger-hp12", { weaponId: 4681, hp: 12 }, { add: 0, hpCost: 0, hpAfter: 12 }, "integer", citations, "reference_formula"));
   vectors.push(vec("sa.weapon_procs", "proc-5606", { weaponId: 5606, mAtk: 100, power: 8, mDef: 50 }, { chance: 30, extraDamage: d3MagicDamage(100, 8, 50, {}).raw }, "f64", citations, "reference_formula"));
-  // Special Ability: Magic Paralyze (runtime compat policy loaded from data/Items/weapon_sa.json).
+  // Special Ability: Magic Paralyze (independent canonical C4 specification).
   const saParalyzeCitations = [...citations, "lineage2wiki-c4-skill-3075-magic-paralyze", "lineage2wiki-c4-skill-3079-magic-paralyze", "l2hub-c4-skill-3075-magic-paralyze", "l2hub-c4-skill-3079-magic-paralyze", "lineage2wiki-c4-skill-1068-might", "lineage2wiki-c4-skill-1257-decrease-weight", "lineage2wiki-c4-skill-1201-dryad-root", "mobius-c4-item-5639", "mobius-c4-item-6315", "mobius-c4-item-7718"];
-  const mpProcDataVec = vec("sa.weapon_procs", "proc-magic-paralyze-data", { skillKeys: [[3075, 1], [3079, 1]] }, {
-    durationMs: 15000,
-    baseLandRate: 100,
-    skillType: "effect",
+  vectors.push(vec("sa.weapon_procs", "proc-magic-paralyze-data", {
+    skillKeys: [[3075, 1], [3075, 2], [3079, 1], [3079, 2], [3079, 3], [3079, 4], [3079, 5], [3079, 6]],
+  }, {
+    abnormalTimeMs: 120000,
+    activateRate: 20,
+    lvBonusRate: 1,
     effect: "paralyze",
     effectType: "debuff",
+    basicProperty: "wit",
     target: "enemy",
     trait: "paralyze",
     stackFamily: "paralyze",
     stackOrder: 1,
-    skills: [
-      { skillId: 3075, level: 1, spell: Boolean(saData.procs?.["3075-1"]?.spell) },
-      { skillId: 3079, level: 1, spell: Boolean(saData.procs?.["3079-1"]?.spell) },
-    ],
-  }, "integer+data", saParalyzeCitations, "reference_data_comparison");
-  mpProcDataVec.notes = "Checks runtime compat policy loaded by load_weapon_sa_proc_catalog (15000 ms duration, baseLandRate 100, effect=paralyze). Public C4 reference metadata (120000 ms, activateRate 20, wit, levels 3075:1-2 and 3079:1-6) remains documented in mapping.md.";
-  vectors.push(mpProcDataVec);
-  const mpBindingIds = [5639, 6315, 7718];
-  const mpBindingsVec = vec("sa.weapon_procs", "proc-magic-paralyze-bindings", { weaponIds: mpBindingIds }, {
-    bindings: mpBindingIds.map((wid) => ({
-      weaponId: wid,
-      skillId: weapons[String(wid)].oncast.skillId,
-      level: weapons[String(wid)].oncast.level,
-      chance: weapons[String(wid)].oncast.chance,
-    })),
-    has3079Level3: Boolean(saData.procs?.["3079-3"]),
-  }, "integer+data", saParalyzeCitations, "reference_data_comparison");
-  mpBindingsVec.notes = "Checks real on-cast bindings loaded from data/Items/weapon_sa.json (5639->3075:1@10%, 6315/7718->3079:1@5%, no 3079:3). Public C4 reference bindings (5639/6315/7718 at 5%, 6315/7718 at 3079:3) remain documented in mapping.md.";
-  vectors.push(mpBindingsVec);
+    skillLevels: {
+      "3075": [[1, 64], [2, 67]],
+      "3079": [[1, 46], [2, 49], [3, 52], [4, 55], [5, 28], [6, 61]],
+    },
+  }, "integer+data", saParalyzeCitations, "reference_data_comparison"));
+  vectors.push(vec("sa.weapon_procs", "proc-magic-paralyze-bindings", { weaponIds: [5639, 6315, 7718] }, {
+    c4Bindings: {
+      "5639": { skillId: 3075, level: 1, chance: 5 },
+      "6315": { skillId: 3079, level: 3, chance: 5 },
+      "7718": { skillId: 3079, level: 3, chance: 5 },
+    },
+    has3079Level3: true,
+  }, "integer+data", saParalyzeCitations, "reference_data_comparison"));
   // sa.attack_angle
   vectors.push(vec(
     "sa.attack_angle", "attack-angle-audit",

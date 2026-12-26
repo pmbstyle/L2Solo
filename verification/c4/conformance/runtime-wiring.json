@@ -2743,7 +2743,7 @@
         },
         {
           "file": "crates/l2-server/src/game_server/combat.rs",
-          "symbol": "SA_MAGIC_PARALYZE_COMPAT_DURATION_MS",
+          "symbol": "SA_MAGIC_PARALYZE_DURATION_MS",
           "kind": "const"
         },
         {

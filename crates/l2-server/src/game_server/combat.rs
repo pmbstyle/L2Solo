@@ -202,13 +202,15 @@ fn parse_sa_proc_def(raw: &crate::json::JsonValue) -> Option<WeaponSaProcDef> {
         }
     }
     if matches!(skill_id, 3075 | 3079) {
-        // Bounded C4 compatibility semantic for Magic Paralyze procs (`C4WeaponSA.procSkill`).
+        // Canonical C4 Magic Paralyze semantic (`sa.weapon_procs`).
         semantic.skill_type = "effect".to_string();
         semantic.effect = Some("paralyze".to_string());
         semantic.effect_type = Some("debuff".to_string());
         semantic.target = "enemy".to_string();
         semantic.trait_name = "paralyze".to_string();
-        semantic.duration_ms = Some(l2_hot_combat_core::SA_MAGIC_PARALYZE_COMPAT_DURATION_MS);
+        semantic.duration_ms = Some(l2_hot_combat_core::SA_MAGIC_PARALYZE_DURATION_MS);
+        semantic.base_land_rate = Some(l2_hot_combat_core::SA_MAGIC_PARALYZE_BASE_LAND_RATE);
+        semantic.level_depend = Some(l2_hot_combat_core::SA_MAGIC_PARALYZE_LV_BONUS_RATE);
         semantic.stack_family = Some("paralyze".to_string());
         semantic.stack_order = Some(1.0);
     }
@@ -304,6 +306,9 @@ pub struct SaProcSkillProbe {
     pub trait_name: String,
     pub duration_ms: Option<f64>,
     pub base_land_rate: Option<f64>,
+    pub level_depend: Option<f64>,
+    pub magic_level: Option<f64>,
+    pub resist_stat: &'static str,
     pub stack_family: Option<String>,
     pub stack_order: Option<f64>,
 }
@@ -336,6 +341,15 @@ pub fn probe_weapon_sa_proc_catalog(
     let mut skills = Vec::new();
     for &(skill_id, level) in skill_keys {
         if let Some(def) = cat.procs.get(&(skill_id, level)) {
+            let resist_stat = match l2_c4_rules_core::debuff_resist_stat_code(
+                &def.semantic.trait_name,
+                def.semantic.effect.as_deref().unwrap_or(""),
+            ) {
+                l2_c4_rules_core::STAT_CON => "con",
+                l2_c4_rules_core::STAT_MEN => "men",
+                l2_c4_rules_core::STAT_WIT => "wit",
+                _ => "none",
+            };
             skills.push(SaProcSkillProbe {
                 skill_id: def.skill_id,
                 level: def.level,
@@ -347,6 +361,9 @@ pub fn probe_weapon_sa_proc_catalog(
                 trait_name: def.semantic.trait_name.clone(),
                 duration_ms: def.semantic.duration_ms,
                 base_land_rate: def.semantic.base_land_rate,
+                level_depend: def.semantic.level_depend,
+                magic_level: def.semantic.magic_level,
+                resist_stat,
                 stack_family: def.semantic.stack_family.clone(),
                 stack_order: def.semantic.stack_order,
             });
@@ -9134,7 +9151,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
     fn weapon_sa_proc_catalog_and_helpers_cover_all_categories() {
         let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let cat = load_weapon_sa_proc_catalog(&data_dir);
-        assert_eq!(cat.procs.len(), 36);
+        assert_eq!(cat.procs.len(), 42);
         // 5602 (Elysian - Health) has no Critical Bleed proc in C4 656; canonical count is 48.
         assert_eq!(cat.oncrit.len(), 48);
         assert_eq!(cat.oncast.len(), 55);
@@ -9145,13 +9162,28 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         assert_eq!(ms.semantic.effect.as_deref(), Some("mental_shield"));
         assert_eq!(ms.semantic.effect_type.as_deref(), Some("buff"));
         assert!(!ms.semantic.stats.is_empty());
-        // Magic Paralyze compat semantic (3075, 3079)
-        for sid in [3075, 3079] {
-            let p = cat.procs.get(&(sid, 1)).expect("paralyze proc");
+        // Canonical C4 Magic Paralyze semantic and weapon bindings (3075 L1-2, 3079 L1-6)
+        for (sid, lv, mlev) in [
+            (3075, 1, 64.0),
+            (3075, 2, 67.0),
+            (3079, 1, 46.0),
+            (3079, 2, 49.0),
+            (3079, 3, 52.0),
+            (3079, 4, 55.0),
+            (3079, 5, 28.0),
+            (3079, 6, 61.0),
+        ] {
+            let p = cat.procs.get(&(sid, lv)).expect("paralyze proc");
             assert_eq!(p.semantic.effect.as_deref(), Some("paralyze"));
             assert_eq!(p.semantic.effect_type.as_deref(), Some("debuff"));
-            assert_eq!(p.semantic.duration_ms, Some(15_000.0));
+            assert_eq!(p.semantic.duration_ms, Some(120_000.0));
+            assert_eq!(p.semantic.base_land_rate, Some(20.0));
+            assert_eq!(p.semantic.level_depend, Some(1.0));
+            assert_eq!(p.semantic.magic_level, Some(mlev));
         }
+        assert_eq!(cat.oncast.get(&5639).map(|b| (b.skill_id, b.level, b.chance)), Some((3075, 1, 5.0)));
+        assert_eq!(cat.oncast.get(&6315).map(|b| (b.skill_id, b.level, b.chance)), Some((3079, 3, 5.0)));
+        assert_eq!(cat.oncast.get(&7718).map(|b| (b.skill_id, b.level, b.chance)), Some((3079, 3, 5.0)));
         // Conformance-tested shot helpers
         assert_eq!(l2_hot_combat_core::shots::roll_cheap_shot_mp(7, 2, 46.0, 0.10), 2);
         assert_eq!(l2_hot_combat_core::shots::roll_cheap_shot_mp(7, 2, 46.0, 0.90), 7);
