@@ -3840,7 +3840,7 @@ pub(super) fn tick_summons(
         }
 
         if is_pet
-            && tick_baby_pet_heal(world_data, state, npc_id, owner_char_id, now_ms, outbound)
+            && tick_baby_pet_heal(world_data, store, state, npc_id, owner_char_id, now_ms, outbound)
         {
             continue;
         }
@@ -4067,10 +4067,9 @@ pub(super) fn tick_summons(
                 f64_to_i32(f64::from(ssnap.z)),
                 &[],
             );
-            // Emit Attack (0x05) before applying damage so killing blows never
-            // deliver Attack after Die (0x06) on the wire.
-            broadcast_to_npc_viewers(state, npc_id, Some(owner_id), &atk_pkt, outbound);
-            let dealt = super::combat::apply_damage_with_stats_flags(
+            // Emit Attack (0x05) strictly before StatusUpdate/Die only when damage
+            // actually commits (no Attack-after-Die and no phantom Attack on dealt <= 0).
+            let dealt = super::combat::apply_damage_with_pre_attack(
                 world_data,
                 store,
                 state,
@@ -4080,6 +4079,7 @@ pub(super) fn tick_summons(
                 now_ms,
                 false,
                 false,
+                Some((npc_id, owner_id, &atk_pkt)),
                 outbound,
             );
             if dealt <= 0 {
@@ -4228,6 +4228,7 @@ fn pick_baby_pet_heal_skill(owner_hp_ratio: f64, roll_greater: f64, roll_normal:
 /// 20% HP at 75%/s) using skill data from `data/Pets/c4-skills.json`.
 fn tick_baby_pet_heal(
     world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     npc_id: u32,
     owner_char_id: i64,
@@ -4443,6 +4444,20 @@ fn tick_baby_pet_heal(
     );
     let su = encode_status_update(owner_id as i32, &[9], &[f64::from(new_hp)]);
     queue_send(&mut state.sessions, owner_conn, &su, outbound);
+    if (new_hp - osnap.hp).abs() > f32::EPSILON {
+        let _ = super::items::refresh_player_conditional_stats_after_hp_change(
+            world_data,
+            store,
+            state,
+            owner_conn,
+            super::items::HpRefreshChange {
+                old_hp: f64::from(osnap.hp),
+                new_hp: f64::from(new_hp),
+                send_status_update: false,
+            },
+            outbound,
+        );
+    }
     send_summon_status_to_owner(state, npc_id, now_ms, outbound);
     true
 }
@@ -9064,6 +9079,7 @@ mod tests {
         for step in 1..=25 {
             tick_baby_pet_heal(
                 &world_data,
+                &store,
                 &mut state,
                 baby_id,
                 i64::from(player_id),
@@ -9081,6 +9097,7 @@ mod tests {
         for step in 26..=50 {
             tick_baby_pet_heal(
                 &world_data,
+                &store,
                 &mut state,
                 baby_id,
                 i64::from(player_id),
@@ -9119,6 +9136,7 @@ mod tests {
         for step in 51..=75 {
             tick_baby_pet_heal(
                 &world_data,
+                &store,
                 &mut state,
                 baby_id,
                 i64::from(player_id),
@@ -9136,6 +9154,7 @@ mod tests {
         for step in 76..=160 {
             if tick_baby_pet_heal(
                 &world_data,
+                &store,
                 &mut state,
                 baby_id,
                 i64::from(player_id),
@@ -9163,6 +9182,7 @@ mod tests {
         for step in 180..=260 {
             tick_baby_pet_heal(
                 &world_data,
+                &store,
                 &mut state,
                 baby_id,
                 i64::from(player_id),
@@ -9186,5 +9206,228 @@ mod tests {
         stop_summon(&mut state, baby_id, &mut out);
         assert_eq!(state.npc_world.summons.get(&baby_id).unwrap().baby_resume_follow_at_ms, None);
         assert_eq!(state.npc_world.summons.get(&baby_id).unwrap().control_mode, SummonControlMode::Idle);
+    }
+
+    #[test]
+    fn baby_pet_heal_refreshes_conditional_stats_across_hp_threshold() {
+        let (world_data, store, mut state, player_id) = pet_test_world();
+        let now_ms = state.wall_clock.now_ms();
+        let aoi = 2000.0;
+        let mut out = Vec::new();
+        // Sync hot_world.max_hp to the real computed Lv20 Human Mystic max_hp so
+        // build_user_info_and_view_with_context evaluates the same 60% threshold.
+        super::effects::refresh_player_after_effect_change(
+            &world_data,
+            &store,
+            &mut state,
+            1,
+            now_ms,
+            true,
+            &mut out,
+        );
+        let base_crit = state.sessions[&1].actor.as_ref().unwrap().combat.crit_rate;
+        assert!(
+            super::effects::apply_skill_effect_to_target(
+                &world_data,
+                &store,
+                &mut state,
+                player_id,
+                player_id,
+                292,
+                1,
+                now_ms,
+                true,
+                &mut out,
+            ),
+            "292 Totem Spirit: Bison must apply"
+        );
+        // Read max_hp AFTER 292 applies and refreshes stats (415.52), then place owner
+        // just below 60% so a single Lv2 Heal Trick (+16) crosses upward.
+        let max_hp = state.hot_world.get_entity(player_id).unwrap().max_hp;
+        let below_60 = (max_hp * 0.60 - 1.0).max(1.0);
+        let _ = state
+            .hot_world
+            .set_vitals(player_id, below_60, max_hp, 100.0, 100.0, 0.0, 0.0);
+        super::effects::refresh_player_after_effect_change(
+            &world_data,
+            &store,
+            &mut state,
+            1,
+            now_ms,
+            true,
+            &mut out,
+        );
+        let crit_low = state.sessions[&1].actor.as_ref().unwrap().combat.crit_rate;
+        assert!(
+            (crit_low - base_crit - 200.0).abs() < 0.01,
+            "expected +200 crit below 60% HP (base={base_crit}, low={crit_low})"
+        );
+        let chime = give_item(&store, i64::from(player_id), 6648, 1);
+        let baby_id = on_use_pet_control_item(
+            &world_data,
+            &store,
+            &mut state,
+            1,
+            i64::from(player_id),
+            chime,
+            12780,
+            now_ms,
+            aoi,
+            &mut out,
+        )
+        .expect("baby buffalo must summon");
+        let _ = state.hot_world.set_position(player_id, 10_000.0, 10_000.0, -3000.0);
+        let _ = state.hot_world.set_position(baby_id, 10_050.0, 10_000.0, -3000.0);
+        out.clear();
+        let mut healed = false;
+        for step in 1..=100 {
+            if tick_baby_pet_heal(
+                &world_data,
+                &store,
+                &mut state,
+                baby_id,
+                i64::from(player_id),
+                now_ms + step * 1100,
+                &mut out,
+            ) {
+                healed = true;
+                break;
+            }
+        }
+        assert!(healed, "baby buffalo must heal owner below 60% HP");
+        let hp_after = state.hot_world.get_entity(player_id).unwrap().hp;
+        assert!(
+            f64::from(hp_after) > f64::from(max_hp) * 0.60,
+            "heal must cross above 60% HP (hp_after={hp_after}, max_hp={max_hp})"
+        );
+        let crit_after = state.sessions[&1].actor.as_ref().unwrap().combat.crit_rate;
+        assert!(
+            (crit_after - base_crit).abs() < 0.01,
+            "baby pet heal crossing 60% HP must clear +200 crit bonus (base={base_crit}, after={crit_after}, hp_after={hp_after}, max_hp={max_hp})"
+        );
+        assert!(
+            packets_of(&out).iter().any(|p| p.first() == Some(&0x04)),
+            "conditional stat refresh must emit UserInfo (0x04)"
+        );
+    }
+
+    #[test]
+    fn pet_attack_emits_attack_before_die_and_suppresses_when_damage_rejected() {
+        let (world_data, store, mut state, player_id) = pet_test_world();
+        let now_ms = state.wall_clock.now_ms();
+        let aoi = 2000.0;
+        let mut out = Vec::new();
+        let collar = give_item(&store, i64::from(player_id), 2375, 1);
+        let wolf_id = on_use_pet_control_item(
+            &world_data,
+            &store,
+            &mut state,
+            1,
+            i64::from(player_id),
+            collar,
+            12077,
+            now_ms,
+            aoi,
+            &mut out,
+        )
+        .expect("wolf must summon");
+        let _ = state.hot_world.set_position(player_id, 10_000.0, 10_000.0, -3000.0);
+        let _ = state.hot_world.set_position(wolf_id, 10_020.0, 10_000.0, -3000.0);
+
+        let spawn_mob = |st: &mut WorldState, oid: u32, kind: &str| {
+            let mut tmpl = world_data
+                .npc_templates
+                .values()
+                .next()
+                .unwrap()
+                .as_ref()
+                .clone();
+            tmpl.self_id = 120;
+            tmpl.kind = kind.to_string();
+            tmpl.max_hp = 100.0;
+            tmpl.p_def = 10.0;
+            st.npc_world.npcs.insert(
+                oid,
+                NpcInstance {
+                    id: oid,
+                    template: Arc::new(tmpl),
+                    blueprint: None,
+                    head: 0,
+                    dead: false,
+                    state_run: false,
+                    state_attack: false,
+                    show_summon_animation: false,
+                    combat: None,
+                    spoil: None,
+                    sown: None,
+                    home_x: 10_040,
+                    home_y: 10_000,
+                    home_z: -3000,
+                },
+            );
+            let _ = st.hot_world.upsert_entity(EntitySpec {
+                entity_id: oid,
+                flags: FLAG_ALIVE | FLAG_NPC,
+                hp: 1.0,
+                max_hp: 100.0,
+                mp: 0.0,
+                max_mp: 0.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: 10_040.0,
+                y: 10_000.0,
+                z: -3000.0,
+                move_speed: 50.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            });
+            st.sessions
+                .get_mut(&1)
+                .unwrap()
+                .known_npcs
+                .insert(oid);
+        };
+
+        // Negative control: unkillable NPC at 1 HP yields dealt == 0 -> ZERO Attack (0x05).
+        let unkillable_oid = 995_001u32;
+        spawn_mob(&mut state, unkillable_oid, "Npc");
+        if let Some(s) = state.npc_world.summons.get_mut(&wolf_id) {
+            s.control_mode = SummonControlMode::Attack;
+            s.attack_target_id = Some(unkillable_oid);
+            s.next_attack_ms = 0;
+        }
+        out.clear();
+        tick_summons(&world_data, &store, &mut state, now_ms + 100, &mut out);
+        assert!(
+            !packets_of(&out).iter().any(|p| p.first() == Some(&0x05)),
+            "rejected/zero-damage pet hit must not emit phantom Attack (0x05)"
+        );
+        assert_eq!(
+            state.npc_world.summons.get(&wolf_id).unwrap().control_mode,
+            SummonControlMode::Follow
+        );
+
+        // Positive control: killable Monster at 1 HP emits Attack (0x05) strictly before 0x0e and 0x06.
+        let killable_oid = 995_002u32;
+        spawn_mob(&mut state, killable_oid, "Monster");
+        if let Some(s) = state.npc_world.summons.get_mut(&wolf_id) {
+            s.control_mode = SummonControlMode::Attack;
+            s.attack_target_id = Some(killable_oid);
+            s.next_attack_ms = 0;
+        }
+        out.clear();
+        tick_summons(&world_data, &store, &mut state, now_ms + 200, &mut out);
+        let pkts = packets_of(&out);
+        let atk_idx = pkts.iter().position(|p| p.first() == Some(&0x05));
+        let su_idx = pkts.iter().position(|p| p.first() == Some(&0x0e));
+        let die_idx = pkts.iter().position(|p| p.first() == Some(&0x06));
+        assert!(
+            matches!((atk_idx, su_idx, die_idx), (Some(a), Some(su), Some(d)) if a < su && su < d),
+            "killing pet swing must emit 0x05 < 0x0e < 0x06 (got atk={atk_idx:?}, su={su_idx:?}, die={die_idx:?})"
+        );
     }
 }

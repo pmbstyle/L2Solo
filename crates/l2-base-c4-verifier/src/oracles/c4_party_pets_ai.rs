@@ -1832,10 +1832,16 @@ fn check_d5_pet_evolution_baby_pets(
         )
         .map_err(fail_msg)?;
         let seq_baby_heal = c1.next_seq();
+        // Track owner HP strictly in packet sequence order prior to 0x48 so TCP-coalesced
+        // post-heal packets can never pollute heal_hp_before.
+        let mut owner_hp_cur = latest_actor_hp(&c1, c1_id, 0)
+            .and_then(|v| i32::try_from(v).ok())
+            .unwrap_or(owner_hp_hurt);
         let mut fired_skill: Option<i32> = None;
         let mut saw_msl = false;
-        let mut heal_hp_before = owner_hp_hurt;
-        let mut heal_hp_after = owner_hp_hurt;
+        let mut saw_heal_su = false;
+        let mut heal_hp_before = owner_hp_cur;
+        let mut heal_hp_after = owner_hp_cur;
         let mut baby_mp_after = baby_mp_start;
         let mut cur_seq = seq_baby_heal;
         let heal_deadline = Instant::now() + Duration::from_secs(30);
@@ -1845,22 +1851,26 @@ fn check_d5_pet_evolution_baby_pets(
                 cur_seq = p.seq + 1;
                 match p.opcode {
                     Some(0x48) => {
-                        if let Ok(msu) = decode_magic_skill_use(&p.body) {
-                            if msu.actor_id == baby_oid
-                                && msu.target_id == c1_id
-                                && (msu.skill_id == BABY_HEAL_SKILL_ID
-                                    || msu.skill_id == BABY_GREATER_HEAL_SKILL_ID)
-                            {
-                                fired_skill = Some(msu.skill_id);
-                                heal_hp_before = latest_actor_hp(&c1, c1_id, 0)
-                                    .and_then(|v| i32::try_from(v).ok())
-                                    .unwrap_or(owner_hp_hurt);
+                        if fired_skill.is_none() {
+                            if let Ok(msu) = decode_magic_skill_use(&p.body) {
+                                if msu.actor_id == baby_oid
+                                    && msu.target_id == c1_id
+                                    && (msu.skill_id == BABY_HEAL_SKILL_ID
+                                        || msu.skill_id == BABY_GREATER_HEAL_SKILL_ID)
+                                {
+                                    fired_skill = Some(msu.skill_id);
+                                    heal_hp_before = owner_hp_cur;
+                                    heal_hp_after = owner_hp_cur;
+                                    saw_msl = false;
+                                    saw_heal_su = false;
+                                }
                             }
                         }
                     }
                     Some(0x76) => {
                         if let (Some(sk), Ok(msl)) = (fired_skill, decode_magic_skill_launched(&p.body)) {
-                            if msl.actor_id == baby_oid
+                            if !saw_msl
+                                && msl.actor_id == baby_oid
                                 && msl.skill_id == sk
                                 && msl.target_ids.contains(&c1_id)
                             {
@@ -1869,11 +1879,24 @@ fn check_d5_pet_evolution_baby_pets(
                         }
                     }
                     Some(0x0e) => {
-                        if fired_skill.is_some() {
-                            if let Ok(su) = decode_status_update(&p.body) {
-                                if su.object_id == c1_id {
+                        if let Ok(su) = decode_status_update(&p.body) {
+                            if su.object_id == c1_id {
+                                if fired_skill.is_none() {
                                     if let Some(&(_, v)) = su.attrs.iter().find(|&&(k, _)| k == ATTR_CUR_HP) {
-                                        heal_hp_after = heal_hp_after.max(v as i32);
+                                        if let Ok(hp) = i32::try_from(v) {
+                                            owner_hp_cur = hp;
+                                        }
+                                    }
+                                } else if saw_msl
+                                    && !saw_heal_su
+                                    && su.attrs.len() == 1
+                                    && su.attrs[0].0 == ATTR_CUR_HP
+                                {
+                                    // Match only the synchronous single-attribute heal StatusUpdate
+                                    // emitted by tick_baby_pet_heal (distinct from 6-attr regen ticks).
+                                    if let Ok(hp) = i32::try_from(su.attrs[0].1) {
+                                        heal_hp_after = hp;
+                                        saw_heal_su = true;
                                     }
                                 }
                             }
@@ -1889,13 +1912,27 @@ fn check_d5_pet_evolution_baby_pets(
                     _ => {}
                 }
             }
-            if fired_skill.is_some() && saw_msl && heal_hp_after > heal_hp_before && baby_mp_after < baby_mp_start {
+            if fired_skill.is_some() && saw_msl && saw_heal_su && baby_mp_after < baby_mp_start {
                 break;
             }
         }
-        if fired_skill.is_none() || !saw_msl || heal_hp_after <= heal_hp_before || baby_mp_after >= baby_mp_start {
+        // Baby Buffalo summons at Lv24 -> skill level 2: 4717 power=16, 4718 power=64.
+        let expected_power = match fired_skill {
+            Some(BABY_GREATER_HEAL_SKILL_ID) => 64,
+            Some(BABY_HEAL_SKILL_ID) => 16,
+            _ => 16,
+        };
+        let expected_min = expected_power.min((owner_max_hp - heal_hp_before).max(0));
+        let hp_delta = heal_hp_after - heal_hp_before;
+        if fired_skill.is_none()
+            || !saw_msl
+            || !saw_heal_su
+            || expected_min <= 0
+            || hp_delta < expected_min
+            || baby_mp_after >= baby_mp_start
+        {
             gaps.push(format!(
-                "baby_pet_heal_failed(hurt_hp={owner_hp_hurt}/{owner_max_hp},skill={fired_skill:?},msl={saw_msl},hp={heal_hp_before}->{heal_hp_after},mp={baby_mp_start}->{baby_mp_after})"
+                "baby_pet_heal_failed(hurt_hp={owner_hp_hurt}/{owner_max_hp},skill={fired_skill:?},msl={saw_msl},heal_su={saw_heal_su},hp={heal_hp_before}->{heal_hp_after},delta={hp_delta},expected_min={expected_min},mp={baby_mp_start}->{baby_mp_after})"
             ));
         }
 
