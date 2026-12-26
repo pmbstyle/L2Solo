@@ -1,7 +1,7 @@
 //! Unified Honest C4 (Protocol 656) Completeness Map for Layer 1 (0 bots).
 //!
-//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 208
-//! normal-path oracle checks across the 8 verifier modules (204 domain checks
+//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 210
+//! normal-path oracle checks across the 8 verifier modules (206 domain checks
 //! plus 4 harness infrastructure checks), explicitly enumerates every `Blind`
 //! subsystem and remaining JS/MJS tooling debt, and enforces strict check
 //! bijection against the oracle source files on disk.
@@ -247,7 +247,7 @@ pub struct CompletenessMapReport {
 }
 
 /// The 4 harness-infrastructure checks excluded from gameplay contract counts
-/// but explicitly accounted for in the 208/208 check bijection.
+/// but explicitly accounted for in the 210/210 check bijection.
 pub const HARNESS_INFRA_CHECK_IDS: &[&str] = &[
     "lobby_relog::clean_shutdown",
     "lobby_relog::admin_buff_persisted",
@@ -293,7 +293,7 @@ pub const FAIL_ONLY_HARNESS_GUARD_IDS: &[&str] = &[
     "town_npcs::world_sweep_char_setup",
 ];
 
-/// Canonical list of all 208 normal-path check IDs across all 8 oracle modules.
+/// Canonical list of all 210 normal-path check IDs across all 8 oracle modules.
 pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     // lobby_relog (17)
     "lobby_relog::login_server_auth",
@@ -457,7 +457,7 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_combat_skills::cp_combat_potions_regen",
     "c4_combat_skills::enchanting_beyond_plus_one",
     "c4_combat_skills::henna_tattoos",
-    // c4_party_pets_ai (26)
+    // c4_party_pets_ai (28)
     "c4_party_pets_ai::live_geodata_movement_los",
     "c4_party_pets_ai::party_individual_level_gap_penalty",
     "c4_party_pets_ai::party_remainder_random_distribution",
@@ -484,6 +484,8 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_party_pets_ai::swimming_drowning_breath",
     "c4_party_pets_ai::fall_damage_live",
     "c4_party_pets_ai::day_night_cycle",
+    "c4_party_pets_ai::strider_wyvern_riding",
+    "c4_party_pets_ai::servitor_combat_upkeep_transfer_pain",
     // c4_endgame_systems (26)
     "c4_endgame_systems::fishing_wire_packets_ex_13_to_16",
     "c4_endgame_systems::fishing_full_catch_loop",
@@ -1660,9 +1662,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d5.strider_wyvern_riding",
         domain: DomainId::Domain5,
         title: "Strider & Wyvern riding (0x86)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for mount/dismount (0x86), mounted speed/flight, and attack/skill restrictions.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_party_pets_ai::strider_wyvern_riding"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1678,9 +1680,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d5.servitor_combat_upkeep_transfer_pain",
         domain: DomainId::Domain5,
         title: "Servitor live combat, skills, crystal upkeep, EXP tax & Transfer Pain (1262)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for servitor combat/skills, periodic crystal upkeep, EXP tax deduction, and Transfer Pain HP split.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_party_pets_ai::servitor_combat_upkeep_transfer_pain"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2658,13 +2660,13 @@ fn extract_module_check_literals(src: &str) -> BTreeSet<String> {
     ids
 }
 
-/// Validates structural invariants, exact 208/208 check bijection, and (when
+/// Validates structural invariants, exact 210/210 check bijection, and (when
 /// `repo_root` contains `crates/l2-base-c4-verifier/src/oracles/`) exact
 /// correspondence with all oracle source literals on disk.
 pub fn validate_c4_map(repo_root: Option<&Path>) -> Result<(), String> {
-    if ALL_ORACLE_CHECK_IDS.len() != 208 {
+    if ALL_ORACLE_CHECK_IDS.len() != 210 {
         return Err(format!(
-            "ALL_ORACLE_CHECK_IDS must have 208 entries, found {}",
+            "ALL_ORACLE_CHECK_IDS must have 210 entries, found {}",
             ALL_ORACLE_CHECK_IDS.len()
         ));
     }

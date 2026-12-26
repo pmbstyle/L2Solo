@@ -5,6 +5,7 @@
 
 use l2_c4_protocol::game_responses::{
     encode_action_failed, encode_change_wait_type, encode_console_text, encode_revive,
+    encode_speak,
 };
 use l2_hot_world_core::{FLAG_ALIVE, FLAG_MOVING};
 use l2_skills_core::skill_rules::{normalize_key, resolve_rule, SkillSemantic, StatValue};
@@ -393,6 +394,23 @@ pub(super) fn handle_toggle_request(
         .is_some_and(|session| toggle_is_active(session, skill_u32, &key));
     if active {
         deactivate_toggle(world_data, store, state, conn_id, skill_u32, &key, outbound);
+        return true;
+    }
+    // Wyvern riders may deactivate an already-active toggle above, but cannot
+    // activate any new toggle mid-flight.
+    if state
+        .sessions
+        .get(&conn_id)
+        .is_some_and(|session| session.mount_npc_id == l2_siege_core::rules::WYVERN_NPC_ID)
+    {
+        let reject_pkt = encode_speak(
+            player_id as i32,
+            0,
+            "",
+            "Skills cannot be used while riding a wyvern.",
+        );
+        queue_send(&mut state.sessions, conn_id, &reject_pkt, outbound);
+        reject_action(state, conn_id, outbound);
         return true;
     }
     // A disabled toggle (notably Fake Death) can only be switched off; other

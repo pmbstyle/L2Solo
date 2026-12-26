@@ -3363,6 +3363,18 @@ pub(super) fn try_dismount_wyvern(
     conn_id: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
+    try_dismount_wyvern_with_refresh(None, state, conn_id, 0, outbound)
+}
+
+/// Dismounts an active Wyvern, broadcasts `Ride(0x86)`, and refreshes mounted
+/// speed/stats (`UserInfo`/`CharInfo`) when `refresh` is provided.
+pub(super) fn try_dismount_wyvern_with_refresh(
+    refresh: Option<(&LoadedWorldData, &Arc<Mutex<WorldStore>>)>,
+    state: &mut WorldState,
+    conn_id: u64,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
     let Some(char_id) = state.sessions.get(&conn_id).and_then(|s| {
         if s.phase != ConnPhase::InWorld || s.mount_npc_id != WYVERN_NPC_ID {
             return None;
@@ -3379,6 +3391,11 @@ pub(super) fn try_dismount_wyvern(
     }
     let pkt = encode_ride(char_id as i32, false, 0);
     super::broadcast_to_player_and_viewers(state, conn_id, &pkt, outbound);
+    if let Some((world_data, store)) = refresh {
+        super::effects::refresh_player_after_effect_change(
+            world_data, store, state, conn_id, now_ms, true, outbound,
+        );
+    }
     true
 }
 
@@ -4299,13 +4316,28 @@ pub(super) fn chamberlain_bypass(
             }
             let ride_pkt = encode_ride(char_id as i32, true, WYVERN_NPC_ID);
             super::broadcast_to_player_and_viewers(state, conn_id, &ride_pkt, outbound);
+            super::effects::refresh_player_after_effect_change(
+                &runtime.world_data,
+                &runtime.store,
+                state,
+                conn_id,
+                state.wall_clock.now_ms(),
+                true,
+                outbound,
+            );
             send_inventory_refresh(&runtime.store, state, conn_id, char_id, outbound);
             let html = render_wyvern_manager_html(castle_id, true, "You mounted a Wyvern.");
             send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
             return;
         }
         "wyvern_dismount" => {
-            if !try_dismount_wyvern(state, conn_id, outbound) {
+            if !try_dismount_wyvern_with_refresh(
+                Some((&runtime.world_data, &runtime.store)),
+                state,
+                conn_id,
+                state.wall_clock.now_ms(),
+                outbound,
+            ) {
                 castle_service_fail(state, conn_id, npc_obj, "You are not riding a Wyvern.", outbound);
                 return;
             }

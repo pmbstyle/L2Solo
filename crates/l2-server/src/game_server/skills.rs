@@ -1407,6 +1407,40 @@ pub(super) fn handle_skill_use_request(
     ) {
         return;
     }
+    // Wyvern riders may only use Wyvern Aegis (327) and Wyvern Breath (4289);
+    // active toggles still deactivate in `handle_toggle_request` above, while
+    // fishing skills and all other non-toggle skills are rejected here.
+    if !matches!(skill_id, 327 | 4289)
+        && state.sessions.get(&conn_id).is_some_and(|s| {
+            s.phase == ConnPhase::InWorld
+                && s.mount_npc_id == l2_siege_core::rules::WYVERN_NPC_ID
+        })
+    {
+        if let Some(player_id) = state
+            .sessions
+            .get(&conn_id)
+            .and_then(|s| s.actor.as_ref().and_then(|a| u32::try_from(a.char_id).ok()))
+        {
+            let alive = state
+                .hot_world
+                .get_entity(player_id)
+                .is_some_and(|snap| (snap.flags & FLAG_ALIVE) != 0);
+            if alive {
+                if let Ok(speaker_id) = i32::try_from(player_id) {
+                    let reject_pkt = encode_speak(
+                        speaker_id,
+                        0,
+                        "",
+                        "Skills cannot be used while riding a wyvern.",
+                    );
+                    queue_send(&mut state.sessions, conn_id, &reject_pkt, outbound);
+                }
+            }
+        }
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
     if super::fishing::handle_fishing_skill(
         world_data, store, state, conn_id, skill_id, outbound,
     ) {
@@ -1480,8 +1514,12 @@ pub(super) fn handle_skill_use_request(
     else {
         return;
     };
-    let is_mounted = state.sessions.get(&conn_id).is_some_and(|s| s.mount_npc_id != 0);
-    if is_mounted && !def.spell && skill_id != 325 {
+    let mount_npc_id = state.sessions.get(&conn_id).map_or(0, |s| s.mount_npc_id);
+    if mount_npc_id != 0
+        && mount_npc_id != l2_siege_core::rules::WYVERN_NPC_ID
+        && !def.spell
+        && skill_id != 325
+    {
         let reject_pkt = encode_speak(
             player_id as i32,
             0,
@@ -8980,5 +9018,111 @@ mod tests {
             state.sessions.get(&target_conn).unwrap().effects.iter().any(|e| e.id == 1035),
             "positive control: friendly on-cast SA proc must buff an alive ally"
         );
+    }
+
+    #[test]
+    fn wyvern_allows_aegis_327_and_blocks_fishing_toggle_activation_and_regular_skills() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let (_, store, mut state, player_id, _) = mystic_test_world(1000.0, 55);
+        let world_data = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
+        store
+            .lock()
+            .unwrap()
+            .add_items_atomic(&[(
+                i64::from(player_id),
+                crate::persistence::AddItemSpec {
+                    self_id: 3031,
+                    name: "Spirit Ore".to_string(),
+                    amount: 20,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )])
+            .expect("grant Spirit Ore for Wyvern Aegis 327");
+        let _ = state
+            .hot_world
+            .set_vitals(player_id, 500.0, 500.0, 500.0, 500.0, 200.0, 200.0);
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.known_skills.insert(196, (1, false));
+            s.known_skills.insert(1312, (1, false));
+            s.known_skills.insert(327, (1, false));
+            s.known_skills.insert(1177, (1, false));
+        }
+        let saw_opcode = |out: &[OutboundCmd], op: u8| -> bool {
+            out.iter().any(|cmd| match cmd {
+                OutboundCmd::Send(1, f) => l2_c4_protocol::unframe_body(f).ok().is_some_and(|b| b.first() == Some(&op)),
+                _ => false,
+            })
+        };
+        let saw_wyvern_block_msg = |out: &[OutboundCmd]| -> bool {
+            out.iter().any(|cmd| match cmd {
+                OutboundCmd::Send(1, f) => {
+                    l2_c4_protocol::unframe_body(f).ok().is_some_and(|b| {
+                        b.first() == Some(&0x4a)
+                            && String::from_utf8_lossy(b)
+                                .replace('\0', "")
+                                .contains("while riding a wyvern")
+                    })
+                }
+                _ => false,
+            })
+        };
+
+        // 1. Activate Holy Blade (196) toggle on foot.
+        let mut out = Vec::new();
+        handle_skill_use_request(&world_data, &store, &mut state, 1, 196, false, &mut out);
+        assert!(
+            state.sessions[&1].effects.iter().any(|e| e.toggle && e.id == 196),
+            "positive control: Holy Blade (196) activates on foot"
+        );
+
+        // 2. Mount Wyvern (12621): deactivating active toggle (196) remains allowed.
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.mount_npc_id = l2_siege_core::rules::WYVERN_NPC_ID;
+            if let Some(a) = s.actor.as_mut() {
+                a.mount_npc_id = l2_siege_core::rules::WYVERN_NPC_ID;
+            }
+        }
+        out.clear();
+        handle_skill_use_request(&world_data, &store, &mut state, 1, 196, false, &mut out);
+        assert!(
+            !state.sessions[&1].effects.iter().any(|e| e.toggle && e.id == 196),
+            "active toggle (196) must still deactivate while riding a wyvern"
+        );
+
+        // 3. Re-activating toggle (196), fishing skill (1312), and regular magic (1177) are blocked.
+        for blocked_skill in [196, 1312, 1177] {
+            out.clear();
+            handle_skill_use_request(&world_data, &store, &mut state, 1, blocked_skill, false, &mut out);
+            assert!(saw_opcode(&out, 0x25), "skill {blocked_skill} must emit ActionFailed on wyvern");
+            assert!(saw_wyvern_block_msg(&out), "skill {blocked_skill} must emit wyvern block message");
+            assert!(!saw_opcode(&out, 0x48), "skill {blocked_skill} must not start casting on wyvern");
+        }
+        assert!(!state.sessions[&1].effects.iter().any(|e| e.toggle && e.id == 196));
+
+        // 4. Wyvern Aegis (327) passes the Wyvern mount gate and starts casting (0x48).
+        // Top up vitals after toggle refresh reset Lv1 Mystic max_mp back to 58.4 (< 69 MP cost).
+        assert!(
+            state
+                .hot_world
+                .set_vitals(player_id, 500.0, 500.0, 500.0, 500.0, 200.0, 200.0)
+        );
+        out.clear();
+        handle_skill_use_request(&world_data, &store, &mut state, 1, 327, false, &mut out);
+        let ops: Vec<(u8, String)> = out
+            .iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(1, f) => l2_c4_protocol::unframe_body(f).ok().map(|b| {
+                    (
+                        b.first().copied().unwrap_or(0),
+                        String::from_utf8_lossy(b).replace('\0', ""),
+                    )
+                }),
+                _ => None,
+            })
+            .collect();
+        assert!(!saw_wyvern_block_msg(&out), "Wyvern Aegis (327) must not be blocked by wyvern mount gate: {ops:?}");
+        assert!(saw_opcode(&out, 0x48), "Wyvern Aegis (327) must emit MagicSkillUse (0x48) on wyvern: {ops:?}");
     }
 }
