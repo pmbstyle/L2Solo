@@ -8220,8 +8220,22 @@ fn make_d7_ini(epoch_offset_ms: i64, sp_rate: i64) -> String {
     )
 }
 
+fn latest_keltir_pos(c: &C4WireClient, obj_id: i32) -> Option<(i32, i32, i32)> {
+    let mut pos = None;
+    for p in c.packets_from(0) {
+        if p.opcode == Some(0x16)
+            && let Ok(info) = decode_npc_info_header(&p.body)
+            && info.object_id == obj_id
+        {
+            pos = Some((info.x, info.y, info.z));
+        }
+    }
+    pos
+}
+
 fn kill_keltir_for_sp(
     c: &mut C4WireClient,
+    use_magic: bool,
     timeout: Duration,
 ) -> Result<(), (String, Option<String>)> {
     let _ = admin_full_buff(c, timeout);
@@ -8234,34 +8248,88 @@ fn kill_keltir_for_sp(
     )
     .map_err(fail_msg)?;
     let mut exclude = HashSet::new();
-    for _attempt in 0..3 {
+    let mut last_err = String::new();
+    for _attempt in 0..4 {
         let keltir = wait_for_mob(c, YOUNG_KELTIR_ID, false, &exclude, 2500.0, timeout)
             .map_err(|e| fail_ev("wait for Young Keltir for clan SP", e))?;
-        admin_teleport_and_appear(c, keltir.x, keltir.y, keltir.z, timeout).map_err(fail_msg)?;
-        select_target(c, keltir.object_id, keltir.x, keltir.y, keltir.z, timeout).map_err(fail_msg)?;
+        let (kx, ky, kz) = latest_keltir_pos(c, keltir.object_id)
+            .unwrap_or((keltir.x, keltir.y, keltir.z));
+        admin_teleport_and_appear(c, kx, ky, kz, timeout).map_err(fail_msg)?;
+        let (kx, ky, kz) = latest_keltir_pos(c, keltir.object_id).unwrap_or((kx, ky, kz));
+        // Skip mobs that vanished on teleport refresh (dead/despawned) before targeting.
+        let seq_pre = c.next_seq();
+        c.pump(Duration::from_millis(80));
+        if c.packets_from(seq_pre).any(|p| {
+            p.opcode == Some(0x12)
+                && p.body.len() >= 5
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == keltir.object_id
+        }) {
+            exclude.insert(keltir.object_id);
+            continue;
+        }
+        if select_target(c, keltir.object_id, kx, ky, kz, timeout).is_err() {
+            exclude.insert(keltir.object_id);
+            continue;
+        }
         let seq_kill = c.next_seq();
-        let mut last_send = Instant::now() - Duration::from_secs(2);
-        let kill_deadline = Instant::now() + Duration::from_secs(18);
+        let mut last_send = Instant::now() - Duration::from_secs(5);
+        let send_interval = if use_magic {
+            Duration::from_millis(1600)
+        } else {
+            Duration::from_millis(3000)
+        };
+        let kill_deadline = Instant::now() + Duration::from_secs(30);
         let mut killed = false;
-        let mut vanished = false;
+        let mut retry_mob = false;
+        let mut action_failed_count = 0usize;
+        let mut saw_attack_or_cast = false;
         while Instant::now() < kill_deadline {
-            if last_send.elapsed() >= Duration::from_millis(1100) {
-                c.attack(keltir.object_id, keltir.x, keltir.y, keltir.z, false).map_err(fail_msg)?;
+            if last_send.elapsed() >= send_interval {
+                if use_magic {
+                    c.skill_use(1177, false, false).map_err(fail_msg)?;
+                } else {
+                    c.attack(keltir.object_id, kx, ky, kz, false).map_err(fail_msg)?;
+                }
                 last_send = Instant::now();
             }
             let _ = c.poll_packet(Duration::from_millis(180));
-            if c.packets_from(seq_kill).any(|p| {
-                decode_die(&p.body).is_ok_and(|d| d.object_id == keltir.object_id)
-            }) {
-                killed = true;
+            let mut cur_af = 0usize;
+            let mut cant_see = false;
+            let mut vanished = false;
+            for p in c.packets_from(seq_kill) {
+                if decode_die(&p.body).is_ok_and(|d| d.object_id == keltir.object_id) {
+                    killed = true;
+                    break;
+                }
+                match p.opcode {
+                    Some(0x12)
+                        if p.body.len() >= 5
+                            && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]])
+                                == keltir.object_id =>
+                    {
+                        vanished = true;
+                    }
+                    Some(0x05 | 0x48) => {
+                        saw_attack_or_cast = true;
+                    }
+                    Some(0x25) => {
+                        cur_af += 1;
+                    }
+                    Some(0x64)
+                        if decode_system_message(&p.body)
+                            .is_ok_and(|m| m.message_id == 181) =>
+                    {
+                        cant_see = true;
+                    }
+                    _ => {}
+                }
+            }
+            action_failed_count = cur_af;
+            if killed {
                 break;
             }
-            if c.packets_from(seq_kill).any(|p| {
-                p.opcode == Some(0x12)
-                    && p.body.len() >= 5
-                    && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == keltir.object_id
-            }) {
-                vanished = true;
+            if vanished || cant_see || (!saw_attack_or_cast && action_failed_count >= 3) {
+                retry_mob = true;
                 break;
             }
         }
@@ -8269,16 +8337,22 @@ fn kill_keltir_for_sp(
             c.pump(Duration::from_millis(200));
             return Ok(());
         }
-        if vanished {
+        let ops: Vec<(Option<u8>, usize)> = c
+            .packets_from(seq_kill)
+            .map(|p| (p.opcode, p.body.len()))
+            .collect();
+        last_err = format!(
+            "mob={} pos=({kx},{ky},{kz}) actor_loc={:?} magic={use_magic} saw_atk={saw_attack_or_cast} af={action_failed_count} retry={retry_mob} ops={ops:?}",
+            keltir.object_id,
+            c.actor_loc(),
+        );
+        if retry_mob {
             exclude.insert(keltir.object_id);
             continue;
         }
-        return Err(fail_ev(
-            "failed to kill Young Keltir for clan SP",
-            format!("mob={} pos=({},{},{})", keltir.object_id, keltir.x, keltir.y, keltir.z),
-        ));
+        return Err(fail_ev("failed to kill Young Keltir for clan SP", last_err));
     }
-    Err(fail_msg("failed to kill Young Keltir for clan SP after 3 attempts"))
+    Err(fail_ev("failed to kill Young Keltir for clan SP after 4 attempts", last_err))
 }
 
 fn create_and_level_clan_live(
@@ -8287,17 +8361,19 @@ fn create_and_level_clan_live(
     char_name: &str,
     clan_name: &str,
     target_level: i64,
+    use_magic: bool,
     timeout: Duration,
 ) -> Result<i64, (String, Option<String>)> {
     if target_level >= 1 {
         admin_give_adena(c, char_name, 5_000_000, timeout).map_err(fail_msg)?;
-        if let Ok(items) = admin_shop_buy(c, "weapon-none", 1, 1, timeout)
-            && let Some(wpn) = items.iter().find(|i| i.item_id == 1)
+        let weapon_id = if use_magic { 7 } else { 1 };
+        if let Ok(items) = admin_shop_buy(c, "weapon-none", weapon_id, 1, timeout)
+            && let Some(wpn) = items.iter().find(|i| i.item_id == weapon_id)
         {
             c.use_item(wpn.object_id).map_err(fail_msg)?;
             c.pump(Duration::from_millis(100));
         }
-        kill_keltir_for_sp(c, timeout)?;
+        kill_keltir_for_sp(c, use_magic, timeout)?;
     }
     if read_char_ro(db_path, char_name).map_err(fail_msg)?.level < 10 {
         admin_set_level(c, 10, timeout).map_err(fail_msg)?;
@@ -8454,7 +8530,7 @@ fn check_d7_clan_war_full_combat(config: &OracleConfig) -> Result<String, (Strin
         let clan_a_name = "WarClanA";
         let clan_b_name = "WarClanB";
         let (mut lead_a, _) = login_or_create_char(game_port, "war_lead_a", "WarLeadA", 0, timeout).map_err(fail_msg)?;
-        let clan_a = create_and_level_clan_live(&mut lead_a, &db_path, "WarLeadA", clan_a_name, 3, timeout)?;
+        let clan_a = create_and_level_clan_live(&mut lead_a, &db_path, "WarLeadA", clan_a_name, 3, false, timeout)?;
         let lead_a_oid = i32::try_from(read_char_ro(&db_path, "WarLeadA").map_err(fail_msg)?.id).map_err(|_| fail_msg("lead_a_oid out of i32 range"))?;
 
         // Negative controls on empty/small clan.
@@ -8462,7 +8538,7 @@ fn check_d7_clan_war_full_combat(config: &OracleConfig) -> Result<String, (Strin
         expect_war_refusal(&mut lead_a, true, clan_a_name, "own clan", timeout)?;
 
         let (mut lead_b, _) = login_or_create_char(game_port, "war_lead_b", "WarLeadB", 0, timeout).map_err(fail_msg)?;
-        let clan_b = create_and_level_clan_live(&mut lead_b, &db_path, "WarLeadB", clan_b_name, 3, timeout)?;
+        let clan_b = create_and_level_clan_live(&mut lead_b, &db_path, "WarLeadB", clan_b_name, 3, false, timeout)?;
         let lead_b_oid = i32::try_from(read_char_ro(&db_path, "WarLeadB").map_err(fail_msg)?.id).map_err(|_| fail_msg("lead_b_oid out of i32 range"))?;
 
         // Recruit members 1..=13 into ClanA (14 total) and verify <15 refusal.
@@ -8947,11 +9023,11 @@ fn check_d7_clan_hall_auction_and_functions(config: &OracleConfig) -> Result<Str
 
         // Create clans: ChClanA (Lv2), ChClanB (Lv2 + non-leader member), ChClanC (Lv2), ChClanLv1 (Lv1).
         let (mut ch_a, _) = login_or_create_char(game_port, "ch_lead_a", "ChLeadA", 0, timeout).map_err(fail_msg)?;
-        let clan_a = create_and_level_clan_live(&mut ch_a, &db_path, "ChLeadA", "ChClanA", 2, timeout)?;
+        let clan_a = create_and_level_clan_live(&mut ch_a, &db_path, "ChLeadA", "ChClanA", 2, false, timeout)?;
         admin_give_adena(&mut ch_a, "ChLeadA", 30_000_000, timeout).map_err(fail_msg)?;
 
         let (mut ch_b, _) = login_or_create_char(game_port, "ch_lead_b", "ChLeadB", 10, timeout).map_err(fail_msg)?;
-        let clan_b = create_and_level_clan_live(&mut ch_b, &db_path, "ChLeadB", "ChClanB", 2, timeout)?;
+        let clan_b = create_and_level_clan_live(&mut ch_b, &db_path, "ChLeadB", "ChClanB", 2, true, timeout)?;
         let ch_b_oid = i32::try_from(read_char_ro(&db_path, "ChLeadB").map_err(fail_msg)?.id).map_err(|_| fail_msg("ch_b_oid out of i32 range"))?;
         let ch_a_oid = i32::try_from(read_char_ro(&db_path, "ChLeadA").map_err(fail_msg)?.id).map_err(|_| fail_msg("ch_a_oid out of i32 range"))?;
         admin_set_level(&mut ch_b, 20, timeout).map_err(fail_msg)?;
@@ -8964,11 +9040,11 @@ fn check_d7_clan_hall_auction_and_functions(config: &OracleConfig) -> Result<Str
         )?;
 
         let (mut ch_c, _) = login_or_create_char(game_port, "ch_lead_c", "ChLeadC", 0, timeout).map_err(fail_msg)?;
-        let _clan_c = create_and_level_clan_live(&mut ch_c, &db_path, "ChLeadC", "ChClanC", 2, timeout)?;
+        let _clan_c = create_and_level_clan_live(&mut ch_c, &db_path, "ChLeadC", "ChClanC", 2, false, timeout)?;
         admin_give_adena(&mut ch_c, "ChLeadC", 30_000_000, timeout).map_err(fail_msg)?;
 
         let (mut ch_lv1, _) = login_or_create_char(game_port, "ch_lead_l1", "ChLeadLv1", 0, timeout).map_err(fail_msg)?;
-        let _clan_lv1 = create_and_level_clan_live(&mut ch_lv1, &db_path, "ChLeadLv1", "ChClanLv1", 1, timeout)?;
+        let _clan_lv1 = create_and_level_clan_live(&mut ch_lv1, &db_path, "ChLeadLv1", "ChClanLv1", 1, false, timeout)?;
         admin_give_adena(&mut ch_lv1, "ChLeadLv1", 30_000_000, timeout).map_err(fail_msg)?;
 
         // Talk to Giran Auctioneer (7767).
