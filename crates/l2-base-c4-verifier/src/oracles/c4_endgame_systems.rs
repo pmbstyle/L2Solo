@@ -12775,22 +12775,47 @@ fn check_d7_siege_limits_ally_attacker_14d_cycle_chamberlain(
         }
         owner.logout_graceful(Duration::from_secs(2));
 
-        // Phase 1B: Advance epochOffsetMs 3h past Gludio T0 with gludioFirstStartAt=T0 and default
-        // intervalDays unset -> l2-server MUST advance via next_start_at by EXACTLY 14 days (20,160 min).
+        // Phase 1B: Boot with gludioFirstStartAt=T0 (default intervalDays=14 and durationMinutes=120 unset)
+        // and epochOffsetMs placing server time 25s BEFORE T0+2h so the T0 siege activates live, then
+        // poll past T0+2h so finalize_ended_sieges invokes next_start_at live and advances by EXACTLY 14 days (20,160 min).
         let t0_ms = gludio_t0_min * 60_000;
-        let offset_after_ms = t0_ms - now_epoch_ms() + 3 * 3_600_000;
+        let offset_active_ms = t0_ms - now_epoch_ms() + 2 * 3_600_000 - 25_000;
         let advance_ini = format!(
-            "{}\n[General]\nepochOffsetMs = {offset_after_ms}\n             [Sieges]\nenabled = true\nbotSieges = false\n             gludioFirstStartAt = {}\n",
+            "{}\n[General]\nepochOffsetMs = {offset_active_ms}\n             [Sieges]\nenabled = true\nbotSieges = false\n             gludioFirstStartAt = {}\n",
             oracle_base_ini_content(),
             format_iso_utc(t0_ms),
         );
         harness.rewrite_ini_and_restart(&advance_ini, Duration::from_secs(45)).map_err(fail_msg)?;
         let (mut owner_adv, _) = login_or_create_char(harness.game_port(), "slim_own_1", "SlimOwn1", 0, timeout)
             .map_err(fail_msg)?;
-        let (_, adv_html) = talk_to_npc_at(&mut owner_adv, GLUDIO_HERALD_ID, GLUDIO_HERALD_SPOT, timeout)
-            .map_err(|e| fail_ev("talk to Gludio Herald after +14d epoch advance failed", e))?;
-        let gludio_t1_min = parse_next_siege_utc_min(&adv_html)
-            .map_err(|e| fail_ev("parse Gludio Next siege after epoch advance failed", e))?;
+        let (_, active_html) = talk_to_npc_at(&mut owner_adv, GLUDIO_HERALD_ID, GLUDIO_HERALD_SPOT, timeout)
+            .map_err(|e| fail_ev("talk to Gludio Herald during active T0 siege failed", e))?;
+        if !active_html.contains("Siege active until ") {
+            gaps.push(format!("phase1b_t0_siege_not_active_at_boot({active_html})"));
+        }
+        let mut gludio_t1_min = None;
+        let mut last_poll_html = active_html;
+        let end_deadline = Instant::now() + Duration::from_secs(45);
+        while Instant::now() < end_deadline {
+            std::thread::sleep(Duration::from_millis(1000));
+            let html = send_bypass_html(&mut owner_adv, "castle-siege status", timeout)
+                .map_err(|e| fail_ev("poll Gludio Herald waiting for finalize_ended_sieges", e))?;
+            last_poll_html = html.clone();
+            if html.contains("Next siege: ") && !html.contains("Siege active until ") {
+                gludio_t1_min = Some(
+                    parse_next_siege_utc_min(&html)
+                        .map_err(|e| fail_ev("parse Gludio Next siege after finalize_ended_sieges failed", e))?,
+                );
+                break;
+            }
+        }
+        let gludio_t1_min = match gludio_t1_min {
+            Some(v) => v,
+            None => {
+                gaps.push(format!("phase1b_siege_did_not_finalize_within_45s({last_poll_html})"));
+                gludio_t0_min
+            }
+        };
         if gludio_t1_min - gludio_t0_min != 14 * 24 * 60 {
             gaps.push(format!(
                 "live_14d_cycle_advance_mismatch(t0={gludio_t0_min},t1={gludio_t1_min},delta_min={})",
