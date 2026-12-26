@@ -2190,6 +2190,9 @@ fn prototype_geodata_model(vector: &Value) -> Outcome {
     let Some(expected) = expected_of(vector) else {
         return Outcome::Unsupported("missing expected".to_string());
     };
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("empty expected".to_string());
+    }
     let Some(module_rel) = s(inputs, "module") else {
         return Outcome::Unsupported("prototype.geodata_model: missing module".to_string());
     };
@@ -2283,11 +2286,11 @@ fn prototype_geodata_model(vector: &Value) -> Outcome {
     .filter(|r| adapter(r).is_some())
     .collect();
 
-    if let Some(exp_unproven) = expected.get("unproven").and_then(Value::as_array) {
-        for item in exp_unproven {
+    if let Some(meta_unproven) = vector.get("unproven").and_then(Value::as_array) {
+        for item in meta_unproven {
             if let Some(label) = item.as_str() {
                 if theorems.iter().any(|t| t == label) {
-                    diffs.push(format!("unproven entry {label:?} unexpectedly exists as Lean theorem"));
+                    diffs.push(format!("unproven metadata entry {label:?} unexpectedly exists as Lean theorem"));
                 }
             }
         }
@@ -2319,15 +2322,12 @@ fn prototype_geodata_model(vector: &Value) -> Outcome {
         }
     }
 
-    let mut actual = json!({
+    let actual = json!({
         "theorems": theorems,
         "count": theorems.len(),
         "rules": core_rules,
         "verifiedFunctions": verified_fns,
     });
-    if let Some(unproven) = expected.get("unproven") {
-        actual["unproven"] = unproven.clone();
-    }
     cmp_value("out", expected, &actual, &mut diffs);
     finish(diffs)
 }
@@ -4846,6 +4846,13 @@ mod barrier_zone_audit_tests {
             "inputs": { "module": "formal/aeneas/geodata/GeodataLean/Proofs.lean" },
             "expected": {
                 "count": 9,
+                "rules": [
+                    "geodata.cell_decode",
+                    "geodata.cell_step_rule",
+                    "geodata.region_cell_index",
+                    "geodata.los",
+                    "geodata.astar_heuristic"
+                ],
                 "verifiedFunctions": [
                     "decode_cell_z",
                     "decode_cell_nswe",
@@ -4855,14 +4862,28 @@ mod barrier_zone_audit_tests {
                     "vertical_heuristic_units",
                     "see_over_clear"
                 ]
-            }
+            },
+            "unproven": ["block-type dispatch/nearest-layer fallback"]
         });
         assert_eq!(proto(&proto_ok), Outcome::Pass);
-        let proto_bad = json!({
+        let proto_empty = json!({
             "inputs": { "module": "formal/aeneas/geodata/GeodataLean/Proofs.lean" },
-            "expected": { "count": 99 }
+            "expected": {}
         });
-        assert!(matches!(proto(&proto_bad), Outcome::Fail(_)));
+        assert!(matches!(proto(&proto_empty), Outcome::Unsupported(_)));
+        for bad_expected in [
+            json!({ "count": 99 }),
+            json!({ "theorems": ["nonexistent_theorem"] }),
+            json!({ "rules": ["geodata.cell_decode"] }),
+            json!({ "verifiedFunctions": ["decode_cell_z"] }),
+            json!({ "unproven": ["should-not-echo"] }),
+        ] {
+            let proto_bad = json!({
+                "inputs": { "module": "formal/aeneas/geodata/GeodataLean/Proofs.lean" },
+                "expected": bad_expected
+            });
+            assert!(matches!(proto(&proto_bad), Outcome::Fail(_)), "expected Fail for {bad_expected}");
+        }
 
         let ai = adapter("npc.ai.combat_loop").expect("npc.ai.combat_loop registered");
         let ai_ok = json!({

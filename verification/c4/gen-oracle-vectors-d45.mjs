@@ -1456,10 +1456,10 @@ function buildD4Prototype(ctx) {
   push("prototype.geodata_model", "geodata-proof-inventory", { module: "formal/aeneas/geodata/GeodataLean/Proofs.lean" }, {
     theorems: geoTheorems, count: geoTheorems.length,
     rules: ["geodata.cell_decode", "geodata.cell_step_rule", "geodata.region_cell_index", "geodata.los", "geodata.astar_heuristic"],
-    unproven: ["block-type dispatch/nearest-layer fallback", "full LOS sampling", "straight-walk/A* chains", "barriers/obstacles/data loading"],
     verifiedFunctions: ["decode_cell_z", "decode_cell_nswe", "cell_step_allowed", "block_index_in_region", "cell_in_block", "vertical_heuristic_units", "see_over_clear"],
   }, "integer", "reference_data_comparison", {
     note: "Promoted Aeneas-verified pair l2-geodata-verified -> l2-geodata-lean; geodata-manifest audit records 141 regions + excluded 15_21.",
+    unproven: ["block-type dispatch/nearest-layer fallback", "full LOS sampling", "straight-walk/A* chains", "barriers/obstacles/data loading"],
     geodataManifest: { regions: manifest.regions.length, excludedRegions: manifest.excludedRegions, bytes: manifest.regions.reduce((s, r) => s + r.bytes, 0), releaseSha256: readRepoJson("scripts/geodata-release.json").sha256 },
   });
   addFile("d4-prototype-boundary.json", makeFile(rules, { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: ctx.JS_REF_COMMIT, methods: ["reference_data_comparison"], citationIds: [] }, vectors));

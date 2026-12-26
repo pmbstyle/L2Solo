@@ -48,12 +48,6 @@
           "geodata.los",
           "geodata.astar_heuristic"
         ],
-        "unproven": [
-          "block-type dispatch/nearest-layer fallback",
-          "full LOS sampling",
-          "straight-walk/A* chains",
-          "barriers/obstacles/data loading"
-        ],
         "verifiedFunctions": [
           "decode_cell_z",
           "decode_cell_nswe",
@@ -78,6 +72,12 @@
         ]
       },
       "note": "Promoted Aeneas-verified pair l2-geodata-verified -> l2-geodata-lean; geodata-manifest audit records 141 regions + excluded 15_21.",
+      "unproven": [
+        "block-type dispatch/nearest-layer fallback",
+        "full LOS sampling",
+        "straight-walk/A* chains",
+        "barriers/obstacles/data loading"
+      ],
       "geodataManifest": {
         "regions": 141,
         "excludedRegions": [
