@@ -86,6 +86,12 @@ use l2_world_data::zones::{
 };
 use serde_json::Value;
 
+use crate::oracles::parity_helpers::{
+    admin_change_class, admin_full_buff, admin_give_adena as ph_admin_give_adena,
+    admin_shop_buy as ph_admin_shop_buy,
+    admin_set_level, admin_teleport_and_appear, latest_user_info_for, login_or_create_char,
+    read_char_ro,
+};
 use crate::oracles::{
     layer1_server_uses_crate_symbols, open_db_readonly, oracle_base_ini_content, oracle_env,
     OracleConfig, OracleCtx, OracleModuleResult,
@@ -95,12 +101,13 @@ use crate::smokes::{
     dist_2d, ensure_char, kill_mob, login_and_read, select_target, wait_for_mob,
 };
 use crate::wire_client::{
-    decode_abnormal_status_entries, decode_delete_object_id, decode_items_list, decode_join_party,
-    decode_npc_html_message, decode_npc_info_header, decode_party_small_window_all,
-    decode_party_spelled, decode_private_store_list_buy, decode_private_store_list_sell,
-    decode_send_trade_request, decode_skills_list, decode_spawn_item, decode_speak,
-    decode_status_update, decode_teleport_to_location, decode_trade_done, decode_trade_start,
-    decode_user_info, decode_warehouse_list, C4WireClient,
+    decode_abnormal_status_entries, decode_delete_object_id, decode_die, decode_items_list,
+    decode_join_party, decode_npc_html_message, decode_npc_info_header,
+    decode_party_small_window_all, decode_party_spelled, decode_private_store_list_buy,
+    decode_private_store_list_sell, decode_send_trade_request, decode_skills_list,
+    decode_spawn_item, decode_speak, decode_status_update, decode_system_message,
+    decode_teleport_to_location, decode_trade_done, decode_trade_start, decode_user_info,
+    decode_warehouse_list, C4WireClient,
 };
 
 fn truncate_chars(s: &str, max_chars: usize) -> String {
@@ -110,7 +117,6 @@ fn truncate_chars(s: &str, max_chars: usize) -> String {
 const PHASE1_STATIC_CHECKS: &[&str] = &[
     "clans_economy_endgame::recipe_catalog_present",
     "clans_economy_endgame::clan_hall_catalog_present",
-    "clans_economy_endgame::raid_boss_spawns_present",
     "clans_economy_endgame::grand_boss_catalog_audit",
     "clans_economy_endgame::item_shop_numeric_audit",
 ];
@@ -202,8 +208,34 @@ const DIMENSION_KEEPER_ID: i32 = 8495;
 const DIMENSION_KEEPER_SPOT: (i32, i32, i32) = (43_050, 143_869, -5_383);
 const RIFT_POST_RECRUIT_ID: i32 = 8488;
 const RIFT_POST_RECRUIT_SPOT: (i32, i32, i32) = (-114_224, -181_504, -6_752);
+const RAID_BAL_ACCOUNT: &str = "headless_3";
+const RAID_BAL_CHAR: &str = "HeadlessChar3";
+const RAID_WIZ_1_ACCOUNT: &str = "headless_4";
+const RAID_WIZ_1_CHAR: &str = "HeadlessChar4";
+const RAID_WIZ_2_ACCOUNT: &str = "headless_5";
+const RAID_WIZ_2_CHAR: &str = "HeadlessChar5";
+const ARENA_KILLER_ACCOUNT: &str = "headless_6";
+const ARENA_KILLER_CHAR: &str = "HeadlessChar6";
+const ARENA_VICTIM_ACCOUNT: &str = "headless_7";
+const ARENA_VICTIM_CHAR: &str = "HeadlessChar7";
+
+const RAID_KUTUS_ID: i32 = 10_001;
+const RAID_KUTUS_MINION_GUARD_ID: i32 = 10_002;
 const RAID_PAN_DRYAD_ID: i32 = 10_019;
-const RAID_PAN_DRYAD_SPOT: (i32, i32, i32) = (7_352, 169_433, -3_172);
+
+const HUMAN_MYSTIC_CLASS_ID: i32 = 10;
+const HUMAN_WIZARD_CLASS_ID: i32 = 11;
+const GHOST_STAFF_ID: i32 = 188;
+const BLESSED_SPIRITSHOT_D_ID: i32 = 3948;
+const RAID_WIZARD_SPELLS: &[i32] = &[1172, 1274, 1220]; // Aura Burn, Energy Bolt, Blaze
+const RAID_CURSE_SKILL_IDS: &[i32] = &[4515, 4215]; // Raid Curse (silence/petrify)
+
+const ARENA_PK_SPOTS: &[(&str, (i32, i32, i32), (i32, i32, i32))] = &[
+    ("giran_arena", (73_000, 142_760, -3_768), (73_890, 142_656, -3_778)),
+    ("gludin_arena", (-88_000, 142_000, -3_640), (-86_800, 142_500, -3_640)),
+    ("monster_derby", (12_661, 183_400, -3_560), (14_500, 183_400, -3_560)),
+    ("colosseum_1", (149_460, 46_725, -3_413), (146_900, 46_725, -3_413)),
+];
 const GIRAN_RENDEZVOUS: (i32, i32, i32) = (83_400, 147_943, -3_404);
 const GREMLIN_TEMPLATE_ID: i32 = 5198;
 const SOULSHOT_NG_ID: i32 = 1835;
@@ -386,28 +418,6 @@ fn count_castle_sieges_ro(db_path: &Path) -> Result<i64, String> {
     let conn = open_db_readonly(db_path)?;
     conn.query_row("SELECT COUNT(*) FROM castle_sieges", [], |r| r.get(0))
         .map_err(|e| format!("read-only count castle_sieges: {e}"))
-}
-
-fn count_spawn_coords(path: &Path) -> Result<usize, String> {
-    let raw = fs::read_to_string(path)
-        .map_err(|e| format!("Failed reading {}: {e}", path.display()))?;
-    let val: Value = serde_json::from_str(&raw)
-        .map_err(|e| format!("Failed parsing {}: {e}", path.display()))?;
-    let territories = val
-        .as_array()
-        .ok_or_else(|| format!("{} must be a JSON array", path.display()))?;
-    let mut total = 0usize;
-    for terr in territories {
-        if let Some(spawns) = terr.get("spawns").and_then(Value::as_array) {
-            for sp in spawns {
-                total += sp
-                    .get("coords")
-                    .and_then(Value::as_array)
-                    .map_or(0, Vec::len);
-            }
-        }
-    }
-    Ok(total)
 }
 
 fn teleport_and_appear(
@@ -2497,18 +2507,302 @@ fn audit_grand_boss_catalog(config: &OracleConfig) -> Result<String, String> {
     ))
 }
 
+struct RaidSpawnCatalogAudit {
+    standard_count: usize,
+    low_level_count: usize,
+    minion_row_count: usize,
+    kutus_spot: (i32, i32, i32),
+    pan_dryad_spot: (i32, i32, i32),
+    kutus_minions: Vec<(i32, usize)>,
+}
+
+fn load_npc_templates_map(data_dir: &Path) -> Result<(HashMap<i32, Value>, HashSet<i32>), String> {
+    let npcs_dir = data_dir.join("Npcs");
+    let entries = fs::read_dir(&npcs_dir)
+        .map_err(|e| format!("read_dir {}: {e}", npcs_dir.display()))?;
+    let mut files = Vec::new();
+    for entry in entries {
+        let path = entry.map_err(|e| format!("read_dir entry: {e}"))?.path();
+        if path.extension().and_then(|s| s.to_str()) == Some("json") && path.is_file() {
+            files.push(path);
+        }
+    }
+    files.sort();
+    let mut templates = HashMap::new();
+    let mut raid_boss_ids = HashSet::new();
+    for path in files {
+        let val = read_json_file(&path)?;
+        let Some(arr) = val.as_array() else {
+            continue;
+        };
+        for row in arr {
+            let Some(sid_i64) = row.get("selfId").and_then(Value::as_i64) else {
+                continue;
+            };
+            let sid = i32::try_from(sid_i64)
+                .map_err(|_| format!("{}: selfId out of i32: {sid_i64}", path.display()))?;
+            if row
+                .get("template")
+                .and_then(|t| t.get("raidBoss"))
+                .and_then(Value::as_bool)
+                == Some(true)
+            {
+                raid_boss_ids.insert(sid);
+            }
+            templates.insert(sid, row.clone());
+        }
+    }
+    Ok((templates, raid_boss_ids))
+}
+
+fn audit_raid_boss_spawns_catalog(data_dir: &Path) -> Result<RaidSpawnCatalogAudit, String> {
+    let (templates, raid_boss_tmpl_ids) = load_npc_templates_map(data_dir)?;
+    let parse_spawn_file = |fname: &str, seen: &mut HashSet<i32>| -> Result<(usize, HashMap<i32, (i32, i32, i32)>), String> {
+        let path = data_dir.join("Npcs").join("Spawns").join(fname);
+        let root = read_json_file(&path)?;
+        let groups = root
+            .as_array()
+            .ok_or_else(|| format!("{fname}: root must be an array"))?;
+        let mut count = 0usize;
+        let mut spots = HashMap::new();
+        for g in groups {
+            let spawns = g
+                .get("spawns")
+                .and_then(Value::as_array)
+                .ok_or_else(|| format!("{fname}: group missing spawns[]"))?;
+            for s in spawns {
+                let sid_i64 = req_i64(s, "selfId", fname)?;
+                let sid = i32::try_from(sid_i64)
+                    .map_err(|_| format!("{fname}: selfId out of i32: {sid_i64}"))?;
+                if !seen.insert(sid) {
+                    return Err(format!("{fname}: duplicate raid boss spawn selfId={sid}"));
+                }
+                if !templates.contains_key(&sid) {
+                    return Err(format!("{fname}: spawn selfId={sid} missing NPC template"));
+                }
+                if !raid_boss_tmpl_ids.contains(&sid) {
+                    return Err(format!("{fname}: spawn selfId={sid} template.raidBoss != true"));
+                }
+                let total = req_i64(s, "total", fname)?;
+                let respawn = req_i64(s, "respawn", fname)?;
+                let bias = req_i64(s, "bias", fname)?;
+                if total < 1 || respawn <= 0 || bias < 0 {
+                    return Err(format!(
+                        "{fname}: spawn selfId={sid} invalid total={total} respawn={respawn} bias={bias}"
+                    ));
+                }
+                let coords = req_arr(s, "coords", fname)?;
+                if coords.is_empty() {
+                    return Err(format!("{fname}: spawn selfId={sid} has empty coords"));
+                }
+                let mut first_spot = None;
+                for c in coords {
+                    let x = i32::try_from(req_i64(c, "locX", fname)?)
+                        .map_err(|_| format!("{fname}: selfId={sid} locX out of i32"))?;
+                    let y = i32::try_from(req_i64(c, "locY", fname)?)
+                        .map_err(|_| format!("{fname}: selfId={sid} locY out of i32"))?;
+                    let z = i32::try_from(req_i64(c, "locZ", fname)?)
+                        .map_err(|_| format!("{fname}: selfId={sid} locZ out of i32"))?;
+                    if first_spot.is_none() {
+                        first_spot = Some((x, y, z));
+                    }
+                }
+                spots.insert(sid, first_spot.ok_or_else(|| format!("{fname}: missing coord"))?);
+                count += 1;
+            }
+        }
+        if count == 0 {
+            return Err(format!("{fname}: 0 raid boss spawns"));
+        }
+        Ok((count, spots))
+    };
+
+    let mut seen_ids = HashSet::new();
+    let (standard_count, std_spots) = parse_spawn_file("c4_raid_bosses.json", &mut seen_ids)?;
+    let (low_level_count, low_spots) = parse_spawn_file("c4_low_level_raid_bosses.json", &mut seen_ids)?;
+    if seen_ids != raid_boss_tmpl_ids {
+        let missing: Vec<i32> = raid_boss_tmpl_ids.difference(&seen_ids).copied().collect();
+        return Err(format!(
+            "raid boss spawn set ({}) != template.raidBoss set ({}), missing={missing:?}",
+            seen_ids.len(),
+            raid_boss_tmpl_ids.len()
+        ));
+    }
+
+    let min_path = data_dir.join("Npcs").join("Minions").join("c4_raid_bosses.json");
+    let min_root = read_json_file(&min_path)?;
+    let min_arr = min_root
+        .as_array()
+        .ok_or_else(|| "Minions/c4_raid_bosses.json root must be array".to_string())?;
+    if min_arr.is_empty() {
+        return Err("Minions/c4_raid_bosses.json is empty".to_string());
+    }
+    let mut kutus_minions = Vec::new();
+    for row in min_arr {
+        let boss_id = i32::try_from(req_i64(row, "bossId", "Minions/c4_raid_bosses.json")?)
+            .map_err(|_| "minion bossId out of i32".to_string())?;
+        let minion_id = i32::try_from(req_i64(row, "minionId", "Minions/c4_raid_bosses.json")?)
+            .map_err(|_| "minion minionId out of i32".to_string())?;
+        let min_n = req_i64(row, "min", "Minions/c4_raid_bosses.json")?;
+        let max_n = req_i64(row, "max", "Minions/c4_raid_bosses.json")?;
+        if !seen_ids.contains(&boss_id) {
+            return Err(format!("Minions/c4_raid_bosses.json: bossId={boss_id} not in raid spawns"));
+        }
+        if !templates.contains_key(&minion_id) {
+            return Err(format!("Minions/c4_raid_bosses.json: minionId={minion_id} missing template"));
+        }
+        if min_n < 1 || max_n < min_n {
+            return Err(format!("Minions/c4_raid_bosses.json: boss={boss_id} minion={minion_id} bad [{min_n}, {max_n}]"));
+        }
+        if boss_id == RAID_KUTUS_ID {
+            let expected_min = usize::try_from(min_n)
+                .map_err(|_| format!("Kutus minion min overflow: {min_n}"))?;
+            kutus_minions.push((minion_id, expected_min));
+        }
+    }
+
+    let kutus_spot = std_spots
+        .get(&RAID_KUTUS_ID)
+        .copied()
+        .ok_or_else(|| format!("Greyclaw Kutus ({RAID_KUTUS_ID}) missing from c4_raid_bosses.json"))?;
+    let pan_dryad_spot = low_spots
+        .get(&RAID_PAN_DRYAD_ID)
+        .copied()
+        .ok_or_else(|| format!("Pan Dryad ({RAID_PAN_DRYAD_ID}) missing from c4_low_level_raid_bosses.json"))?;
+    if kutus_minions.is_empty() {
+        return Err(format!("Greyclaw Kutus ({RAID_KUTUS_ID}) has 0 minion definitions"));
+    }
+
+    Ok(RaidSpawnCatalogAudit {
+        standard_count,
+        low_level_count,
+        minion_row_count: min_arr.len(),
+        kutus_spot,
+        pan_dryad_spot,
+        kutus_minions,
+    })
+}
+
+fn audit_raid_entity_balance_affected_templates(
+    data_dir: &Path,
+    exp: &Value,
+    id: &str,
+) -> Result<(), String> {
+    let (mut templates, raid_boss_ids) = load_npc_templates_map(data_dir)?;
+    let gb_doc = read_json_file(&data_dir.join("RaidBoss").join("c4_grand_bosses.json"))?;
+    if let Some(npcs) = gb_doc.get("npcs").and_then(Value::as_array) {
+        for r in npcs {
+            if let Some(sid_i64) = r.get("selfId").and_then(Value::as_i64) {
+                let sid = i32::try_from(sid_i64)
+                    .map_err(|_| format!("{id}: grand boss selfId out of i32: {sid_i64}"))?;
+                templates.entry(sid).or_insert_with(|| r.clone());
+            }
+        }
+    }
+    let mut minion_ids = HashSet::new();
+    for fname in ["c4_raid_bosses.json", "c4_group_leaders.json"] {
+        let arr = read_json_file(&data_dir.join("Npcs").join("Minions").join(fname))?;
+        for row in arr.as_array().ok_or_else(|| format!("{id}: {fname} not array"))? {
+            let mid = i32::try_from(req_i64(row, "minionId", id)?)
+                .map_err(|_| format!("{id}: minionId out of i32"))?;
+            minion_ids.insert(mid);
+        }
+    }
+    for row in gb_doc
+        .get("minions")
+        .and_then(Value::as_array)
+        .ok_or_else(|| format!("{id}: c4_grand_bosses.json missing minions[]"))?
+    {
+        let mid = i32::try_from(req_i64(row, "minionId", id)?)
+            .map_err(|_| format!("{id}: grand boss minionId out of i32"))?;
+        minion_ids.insert(mid);
+    }
+
+    let mut unresolved: Vec<i64> = minion_ids
+        .iter()
+        .filter(|mid| !templates.contains_key(mid))
+        .map(|&mid| i64::from(mid))
+        .collect();
+    unresolved.sort_unstable();
+    let resolved_minions: HashSet<i32> = minion_ids
+        .iter()
+        .copied()
+        .filter(|mid| templates.contains_key(mid))
+        .collect();
+    let union_count = raid_boss_ids.union(&resolved_minions).count();
+
+    let want_rb = usize::try_from(req_i64(exp, "raidBossRows", id)?).map_err(|_| format!("{id}: bad raidBossRows"))?;
+    let want_min = usize::try_from(req_i64(exp, "minionIds", id)?).map_err(|_| format!("{id}: bad minionIds"))?;
+    let want_res = usize::try_from(req_i64(exp, "minionIdsResolvedToTemplates", id)?)
+        .map_err(|_| format!("{id}: bad minionIdsResolvedToTemplates"))?;
+    let want_union = usize::try_from(req_i64(exp, "affectedUnion", id)?)
+        .map_err(|_| format!("{id}: bad affectedUnion"))?;
+    let want_unresolved: Vec<i64> = req_arr(exp, "unresolvedMinionIds", id)?
+        .iter()
+        .map(|v| v.as_i64().ok_or_else(|| format!("{id}: non-int unresolvedMinionIds entry {v}")))
+        .collect::<Result<_, _>>()?;
+    if raid_boss_ids.len() != want_rb
+        || minion_ids.len() != want_min
+        || resolved_minions.len() != want_res
+        || unresolved != want_unresolved
+        || union_count != want_union
+    {
+        return Err(format!(
+            "{id}: census mismatch got(rb={}, min={}, res={}, unres={unresolved:?}, union={union_count}) want(rb={want_rb}, min={want_min}, res={want_res}, unres={want_unresolved:?}, union={want_union})",
+            raid_boss_ids.len(),
+            minion_ids.len(),
+            resolved_minions.len()
+        ));
+    }
+
+    let scale = exp.get("scale").and_then(Value::as_f64).ok_or_else(|| format!("{id}: missing scale"))?;
+    let sample = exp.get("sample10001").ok_or_else(|| format!("{id}: missing sample10001"))?;
+    let s_raw = sample.get("raw").ok_or_else(|| format!("{id}: missing sample10001.raw"))?;
+    let s_weak = sample.get("weakened").ok_or_else(|| format!("{id}: missing sample10001.weakened"))?;
+    let kutus = templates
+        .get(&RAID_KUTUS_ID)
+        .ok_or_else(|| format!("{id}: template {RAID_KUTUS_ID} missing"))?;
+    for (section, field) in [
+        ("stats", "pAtk"),
+        ("stats", "pDef"),
+        ("stats", "mAtk"),
+        ("stats", "mDef"),
+        ("vitals", "maxHp"),
+        ("vitals", "revHp"),
+    ] {
+        let actual_raw = kutus
+            .get(section)
+            .and_then(|s| s.get(field))
+            .and_then(Value::as_f64)
+            .ok_or_else(|| format!("{id}: template {RAID_KUTUS_ID} missing {section}.{field}"))?;
+        let vec_raw = s_raw
+            .get(field)
+            .and_then(Value::as_f64)
+            .ok_or_else(|| format!("{id}: sample10001.raw missing {field}"))?;
+        let want_weak = req_i64(s_weak, field, id)?;
+        if (actual_raw - vec_raw).abs() > 1e-9 {
+            return Err(format!("{id}: sample10001.{field} raw={actual_raw} != vector {vec_raw}"));
+        }
+        let got_weak = weaken_raid_stat(actual_raw, scale);
+        if got_weak != Some(want_weak) {
+            return Err(format!("{id}: sample10001.{field} weaken({actual_raw},{scale})={got_weak:?} != {want_weak}"));
+        }
+    }
+    Ok(())
+}
+
 fn audit_raid_entity_balance_vectors(config: &OracleConfig) -> Result<(usize, usize), String> {
     let vectors_dir = config.repo_root.join("verification").join("c4").join("oracle-vectors");
     let doc = read_json_file(&vectors_dir.join("npc-content-audit.json"))?;
     let vecs = rule_vectors(&doc, "npc.raid_entity_balance")?;
-    let (mut exec_n, mut skip_n) = (0usize, 0usize);
+    let mut exec_n = 0usize;
     for v in &vecs {
         let id = v.get("id").and_then(Value::as_str).unwrap_or("?");
         let inp = v.get("inputs").ok_or_else(|| format!("{id}: missing inputs"))?;
         let exp = v.get("expected").ok_or_else(|| format!("{id}: missing expected"))?;
         if id == "affected-templates" {
-            // Audit-only template census vector (live Pan Dryad weakened maxHp checked in server probe).
-            skip_n += 1;
+            audit_raid_entity_balance_affected_templates(&config.data_dir, exp, id)?;
+            exec_n += 1;
             continue;
         }
         if id == "negative-controls" {
@@ -2526,10 +2820,10 @@ fn audit_raid_entity_balance_vectors(config: &OracleConfig) -> Result<(usize, us
                     }
                 } else if field == "maxMp" || field == "exp" {
                     if is_raid_weakened_field(field) {
-                        return Err(format!("{id}: field '{field}' must NOT be raid-weakened"));
+                        return Err(format!("{id}: field {field} must NOT be raid-weakened"));
                     }
                 } else {
-                    return Err(format!("{id}: unexpected negative-control field '{field}'"));
+                    return Err(format!("{id}: unexpected negative-control field {field}"));
                 }
             }
             exec_n += 1;
@@ -2540,7 +2834,7 @@ fn audit_raid_entity_balance_vectors(config: &OracleConfig) -> Result<(usize, us
             let raw = inp.get("rawValue").and_then(Value::as_f64).ok_or_else(|| format!("{id}: missing rawValue"))?;
             let scale = inp.get("scale").and_then(Value::as_f64).ok_or_else(|| format!("{id}: missing scale"))?;
             if !is_raid_weakened_field(field) {
-                return Err(format!("{id}: field '{field}' expected raid-weakened"));
+                return Err(format!("{id}: field {field} expected raid-weakened"));
             }
             let got = weaken_raid_stat(raw, scale);
             let want = req_i64(exp, "weakened", id)?;
@@ -2550,12 +2844,756 @@ fn audit_raid_entity_balance_vectors(config: &OracleConfig) -> Result<(usize, us
             exec_n += 1;
             continue;
         }
-        return Err(format!("unhandled npc.raid_entity_balance vector id '{id}'"));
+        return Err(format!("unhandled npc.raid_entity_balance vector id {id}"));
     }
-    if exec_n + skip_n != vecs.len() || exec_n != 7 || skip_n != 1 {
+    let skip_n = vecs.len().saturating_sub(exec_n);
+    if exec_n != vecs.len() || exec_n != 8 {
         return Err(format!("npc.raid_entity_balance exec={exec_n} skip={skip_n} total={}", vecs.len()));
     }
     Ok((exec_n, skip_n))
+}
+
+fn read_npc_hp_status(
+    client: &mut C4WireClient,
+    object_id: i32,
+    x: i32,
+    y: i32,
+    z: i32,
+    timeout: Duration,
+) -> Result<(i64, i64), String> {
+    let seq = client.next_seq();
+    client.action(object_id, x, y, z, false)?;
+    let su_pkt = client
+        .wait_packet(seq, timeout, |p| {
+            p.opcode == Some(0x0e)
+                && decode_status_update(&p.body).is_ok_and(|su| su.object_id == object_id)
+        })
+        .map_err(|e| format!("read_npc_hp_status oid={object_id} wait 0x0e: {e}"))?;
+    let su = decode_status_update(&su_pkt.body)
+        .map_err(|e| format!("decode StatusUpdate(0x0e) for oid={object_id}: {e:?}"))?;
+    let cur_hp = su
+        .attrs
+        .iter()
+        .find(|(attr, _)| *attr == 9)
+        .map(|(_, val)| i64::from(*val))
+        .ok_or_else(|| format!("StatusUpdate(0x0e) for oid={object_id} missing CUR_HP(9): {:?}", su.attrs))?;
+    let max_hp = su
+        .attrs
+        .iter()
+        .find(|(attr, _)| *attr == 10)
+        .map(|(_, val)| i64::from(*val))
+        .ok_or_else(|| format!("StatusUpdate(0x0e) for oid={object_id} missing MAX_HP(10): {:?}", su.attrs))?;
+    Ok((cur_hp, max_hp))
+}
+
+fn packet_attack_actor_id(body: &[u8]) -> Option<i32> {
+    (body.len() >= 5 && body[0] == 0x05)
+        .then(|| i32::from_le_bytes([body[1], body[2], body[3], body[4]]))
+}
+
+fn packet_move_object_id(body: &[u8]) -> Option<i32> {
+    (body.len() >= 5 && body[0] == 0x01)
+        .then(|| i32::from_le_bytes([body[1], body[2], body[3], body[4]]))
+}
+
+fn read_template_raw_max_hp(data_dir: &Path, file_name: &str, template_id: i32) -> Result<(i64, f64), String> {
+    let doc = read_json_file(&data_dir.join("Npcs").join(file_name))?;
+    let val = doc
+        .as_array()
+        .and_then(|arr| arr.iter().find(|r| r.get("selfId").and_then(Value::as_i64) == Some(i64::from(template_id))))
+        .and_then(|r| r.get("vitals"))
+        .and_then(|v| v.get("maxHp"))
+        .ok_or_else(|| format!("template {template_id} missing vitals.maxHp in data/Npcs/{file_name}"))?;
+    let as_int = val
+        .as_i64()
+        .ok_or_else(|| format!("template {template_id} vitals.maxHp in data/Npcs/{file_name} is not an integer: {val}"))?;
+    let as_float = val
+        .as_f64()
+        .ok_or_else(|| format!("template {template_id} vitals.maxHp in data/Npcs/{file_name} is not finite f64: {val}"))?;
+    Ok((as_int, as_float))
+}
+
+fn sample_raid_max_hps_on_port(
+    client: &mut C4WireClient,
+    kutus_spot: (i32, i32, i32),
+    pan_spot: (i32, i32, i32),
+    timeout: Duration,
+) -> Result<(i64, i64, i64, i32, i32, i32), String> {
+    let seq_k = teleport_and_appear(client, kutus_spot.0, kutus_spot.1, kutus_spot.2, timeout)?;
+    client.pump(Duration::from_millis(400));
+    let kutus = client
+        .packets_from(seq_k)
+        .filter(|p| p.opcode == Some(0x16))
+        .filter_map(|p| decode_npc_info_header(&p.body).ok())
+        .find(|n| n.template_id == RAID_KUTUS_ID)
+        .ok_or_else(|| format!("Greyclaw Kutus ({RAID_KUTUS_ID}) NpcInfo(0x16) not seen at {kutus_spot:?}"))?;
+    let guard = client
+        .packets_from(seq_k)
+        .filter(|p| p.opcode == Some(0x16))
+        .filter_map(|p| decode_npc_info_header(&p.body).ok())
+        .find(|n| n.template_id == RAID_KUTUS_MINION_GUARD_ID)
+        .ok_or_else(|| format!("Guard of Kutus ({RAID_KUTUS_MINION_GUARD_ID}) NpcInfo(0x16) not seen at {kutus_spot:?}"))?;
+    let (_, kutus_max) = read_npc_hp_status(client, kutus.object_id, kutus.x, kutus.y, kutus.z, timeout)?;
+    let (_, guard_max) = read_npc_hp_status(client, guard.object_id, guard.x, guard.y, guard.z, timeout)?;
+
+    let seq_p = teleport_and_appear(client, pan_spot.0, pan_spot.1, pan_spot.2, timeout)?;
+    client.pump(Duration::from_millis(400));
+    let pan = client
+        .packets_from(seq_p)
+        .filter(|p| p.opcode == Some(0x16))
+        .filter_map(|p| decode_npc_info_header(&p.body).ok())
+        .find(|n| n.template_id == RAID_PAN_DRYAD_ID)
+        .ok_or_else(|| format!("Pan Dryad ({RAID_PAN_DRYAD_ID}) NpcInfo(0x16) not seen at {pan_spot:?}"))?;
+    let (pan_cur, pan_max) = read_npc_hp_status(client, pan.object_id, pan.x, pan.y, pan.z, timeout)?;
+    if pan_max <= 0 || pan_cur != pan_max {
+        return Err(format!("Pan Dryad ({RAID_PAN_DRYAD_ID}) not at full HP on spawn: {pan_cur}/{pan_max}"));
+    }
+    Ok((kutus_max, guard_max, pan_max, pan.object_id, pan.x, pan.y))
+}
+
+fn prepare_lv31_raid_wizard(
+    game_port: u16,
+    account: &str,
+    char_name: &str,
+    timeout: Duration,
+) -> Result<C4WireClient, String> {
+    let (mut wiz, ui) = login_or_create_char(game_port, account, char_name, HUMAN_MYSTIC_CLASS_ID, timeout)?;
+    if ui.hp <= 0 {
+        wiz.restart_point(0)?;
+        wiz.pump(Duration::from_millis(300));
+    }
+    if ui.class_id != HUMAN_WIZARD_CLASS_ID {
+        admin_set_level(&mut wiz, 20, timeout)?;
+        admin_change_class(&mut wiz, HUMAN_WIZARD_CLASS_ID, timeout)?;
+    }
+    // Lv 31 == Kutus Lv 23 + 8 (exact safe level gap; Raid Curse only fires at > +8).
+    admin_set_level(&mut wiz, 31, timeout)?;
+    ph_admin_give_adena(&mut wiz, char_name, 1_000_000, timeout)?;
+    let staff_oid = ph_admin_shop_buy(&mut wiz, "weapon-d", GHOST_STAFF_ID, 1, timeout)?
+        .into_iter()
+        .find(|i| i.item_id == GHOST_STAFF_ID)
+        .map(|i| i.object_id)
+        .ok_or_else(|| format!("Ghost Staff ({GHOST_STAFF_ID}) missing after admin_shop_buy"))?;
+    wiz.use_item(staff_oid)?;
+    for item_id in [437, 470, 2411, 2425, 2449] {
+        if let Some(it) = ph_admin_shop_buy(&mut wiz, "armor-d", item_id, 1, timeout)?
+            .into_iter()
+            .find(|i| i.item_id == item_id)
+        {
+            wiz.use_item(it.object_id)?;
+        }
+    }
+    let bss_items = ph_admin_shop_buy(
+        &mut wiz,
+        "supply-blessed-spiritshots",
+        BLESSED_SPIRITSHOT_D_ID,
+        500,
+        timeout,
+    )?;
+    let total_bss: u64 = bss_items
+        .iter()
+        .filter(|i| i.item_id == BLESSED_SPIRITSHOT_D_ID)
+        .map(|i| u64::from(i.amount))
+        .sum();
+    if total_bss < 500 {
+        return Err(format!("Blessed Spiritshot D ({BLESSED_SPIRITSHOT_D_ID}) count too low: {total_bss}"));
+    }
+    wiz.auto_soulshot(BLESSED_SPIRITSHOT_D_ID, true)?;
+    admin_full_buff(&mut wiz, timeout)?;
+    wiz.pump(Duration::from_millis(200));
+    Ok(wiz)
+}
+
+fn kill_char_for_arena_pk(
+    killer: &mut C4WireClient,
+    killer_name: &str,
+    victim: &mut C4WireClient,
+    db_path: &Path,
+    spot: (i32, i32, i32),
+    timeout: Duration,
+) -> Result<(i32, i64, i64), String> {
+    let victim_id = victim.actor_id().ok_or_else(|| "missing victim actor_id".to_string())?;
+    let victim_exp_before = read_char_ro(db_path, ARENA_VICTIM_CHAR)?.exp;
+    admin_teleport_and_appear(killer, spot.0, spot.1, spot.2, timeout)?;
+    admin_teleport_and_appear(victim, spot.0 + 30, spot.1, spot.2, timeout)?;
+    select_target(killer, victim_id, spot.0 + 30, spot.1, spot.2, timeout)?;
+    let seq_atk = killer.next_seq();
+    let seq_victim = victim.next_seq();
+    let mut last_send = Instant::now() - Duration::from_secs(2);
+    let mut last_msg: Option<String> = None;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut killed = false;
+    while Instant::now() < deadline {
+        if last_send.elapsed() >= Duration::from_millis(1600) {
+            killer.attack(victim_id, spot.0 + 30, spot.1, spot.2, true)?;
+            last_send = Instant::now();
+        }
+        let _ = killer.poll_packet(Duration::from_millis(140));
+        let _ = victim.poll_packet(Duration::from_millis(80));
+        if let Some(txt) = killer
+            .packets_from(seq_atk)
+            .filter_map(|p| match p.opcode {
+                Some(0x4a) => decode_speak(&p.body).ok().map(|s| format!("speak:{}", s.text)),
+                Some(0x64) => decode_system_message(&p.body)
+                    .ok()
+                    .map(|m| format!("sysmsg:{}", m.message_id)),
+                _ => None,
+            })
+            .last()
+        {
+            last_msg = Some(txt);
+        }
+        if killer
+            .packets_from(seq_atk)
+            .chain(victim.packets_from(seq_victim))
+            .any(|p| p.opcode == Some(0x06) && decode_die(&p.body).is_ok_and(|d| d.object_id == victim_id))
+        {
+            killed = true;
+            break;
+        }
+    }
+    if !killed {
+        return Err(format!("killer failed to kill victim at {spot:?} within 20s (last_msg={last_msg:?})"));
+    }
+    killer.pump(Duration::from_millis(250));
+    let victim_exp_after = read_char_ro(db_path, ARENA_VICTIM_CHAR)?.exp;
+    let victim_exp_delta = victim_exp_after - victim_exp_before;
+    victim.restart_point(0)?;
+    victim.pump(Duration::from_millis(300));
+    let row = read_char_ro(db_path, killer_name)?;
+    let killer_id = killer.actor_id().ok_or_else(|| "missing killer actor_id".to_string())?;
+    let karma = latest_user_info_for(killer, killer_id, seq_atk)
+        .map_or_else(|| i32::try_from(row.karma).unwrap_or(0), |ui| ui.karma);
+    Ok((karma, row.pk, victim_exp_delta))
+}
+
+fn run_arena_giran_zone_live_probe(
+    game_port: u16,
+    db_path: &Path,
+    vectors_dir: &Path,
+    repo_root: &Path,
+    timeout: Duration,
+) -> Result<String, String> {
+    let vec_n = audit_arena_giran_zone_vectors(vectors_dir)?;
+    let syms = [
+        "can_use_arena_manager",
+        "arena_duel_transition",
+        "evaluate_arena_combat_isolation",
+    ];
+    let wired = layer1_server_uses_crate_symbols(repo_root, "l2_hot_world_core", &syms)?;
+    if wired.len() != syms.len() {
+        return Err(format!("missing l2_hot_world_core arena kernels: {wired:?}"));
+    }
+
+    let (mut c_ak, _) = login_or_create_char(game_port, ARENA_KILLER_ACCOUNT, ARENA_KILLER_CHAR, 0, timeout)?;
+    let (mut c_av, _) = match login_or_create_char(game_port, ARENA_VICTIM_ACCOUNT, ARENA_VICTIM_CHAR, 0, timeout) {
+        Ok(pair) => pair,
+        Err(e) => {
+            c_ak.logout_graceful(Duration::from_secs(2));
+            return Err(format!("arena victim login failed: {e}"));
+        }
+    };
+
+    let res: Result<String, String> = (|| {
+        let ak_id = c_ak.actor_id().ok_or_else(|| "missing c_ak actor_id".to_string())?;
+        let av_id = c_av.actor_id().ok_or_else(|| "missing c_av actor_id".to_string())?;
+        let init = read_char_ro(db_path, ARENA_KILLER_CHAR)?;
+        if init.karma != 0 || init.pk != 0 {
+            return Err(format!("arena killer precondition dirty: karma={} pk={}", init.karma, init.pk));
+        }
+
+        admin_set_level(&mut c_ak, 75, timeout)?;
+        admin_full_buff(&mut c_ak, timeout)?;
+        ph_admin_give_adena(&mut c_ak, ARENA_KILLER_CHAR, 600_000, timeout)?;
+        let wpn_oid = ph_admin_shop_buy(&mut c_ak, "weapon-d", 123, 1, timeout)?
+            .into_iter()
+            .find(|i| i.item_id == 123)
+            .map(|i| i.object_id)
+            .ok_or_else(|| "weapon 123 missing after admin_shop_buy".to_string())?;
+        c_ak.use_item(wpn_oid)?;
+        c_ak.pump(Duration::from_millis(150));
+        admin_set_level(&mut c_av, 10, timeout)?;
+
+        // 1) All 4 C4 arenas: killing victim inside each arena yields 0 karma, 0 PK, and 0 victim XP loss.
+        for &(arena_name, inside_spot, _) in ARENA_PK_SPOTS {
+            let (karma_after, pk_after, victim_exp_delta) =
+                kill_char_for_arena_pk(&mut c_ak, ARENA_KILLER_CHAR, &mut c_av, db_path, inside_spot, timeout)?;
+            let row = read_char_ro(db_path, ARENA_KILLER_CHAR)?;
+            if karma_after != 0 || row.karma != 0 || pk_after != 0 {
+                return Err(format!(
+                    "{arena_name} awarded karma/pk inside arena: wire_karma={karma_after} db_karma={} pk={pk_after}",
+                    row.karma
+                ));
+            }
+            if victim_exp_delta != 0 {
+                return Err(format!(
+                    "{arena_name} penalized victim EXP inside arena: delta={victim_exp_delta}"
+                ));
+            }
+        }
+
+        // 2) Giran Arena Manager (8225) lifecycle + inside-arena manager refusal + 3rd-party combat isolation.
+        let html = talk_to_template_at(
+            &mut c_ak,
+            GIRAN_ARENA_MANAGER_ID,
+            GIRAN_ARENA_MANAGER_SPOT.0,
+            GIRAN_ARENA_MANAGER_SPOT.1,
+            GIRAN_ARENA_MANAGER_SPOT.2,
+            timeout,
+        )?;
+        if !html.contains("Giran Arena Manager") || !html.contains("arena select") {
+            return Err(format!("unexpected Arena Manager HTML: {}", truncate_chars(&html, 180)));
+        }
+        let seq_heal = c_ak.next_seq();
+        c_ak.bypass("arena heal")?;
+        let heal_pkt = c_ak.wait_packet(seq_heal, timeout, |p| p.opcode == Some(0x0f))?;
+        let heal_html = decode_npc_html_message(&heal_pkt.body)
+            .map_err(|e| format!("decode idle arena heal HTML: {e:?}"))?
+            .html;
+        if !heal_html.contains("No active arena duel.") {
+            return Err(format!("unexpected idle arena heal HTML: {}", truncate_chars(&heal_html, 180)));
+        }
+
+        let seq_sel = c_ak.next_seq();
+        c_ak.bypass("arena select")?;
+        let sel_pkt = c_ak.wait_packet(seq_sel, timeout, |p| p.opcode == Some(0x0f))?;
+        let sel_html = decode_npc_html_message(&sel_pkt.body)
+            .map_err(|e| format!("decode arena select HTML: {e:?}"))?
+            .html;
+        if !sel_html.contains("bypass -h arena enter") {
+            return Err(format!("arena select HTML missing enter link: {}", truncate_chars(&sel_html, 180)));
+        }
+
+        let seq_ent = c_ak.next_seq();
+        c_ak.bypass("arena enter")?;
+        let ent_pkt = c_ak.wait_packet(seq_ent, timeout, |p| p.opcode == Some(0x0f))?;
+        let ent_html = decode_npc_html_message(&ent_pkt.body)
+            .map_err(|e| format!("decode arena enter HTML: {e:?}"))?
+            .html;
+        if !ent_html.contains("Entered Giran Arena. Press Go when ready to fight!") {
+            return Err(format!("unexpected arena enter HTML: {}", truncate_chars(&ent_html, 180)));
+        }
+        let tp_in_pkt = c_ak.wait_packet(seq_ent, timeout, |p| {
+            p.opcode == Some(0x28)
+                && decode_teleport_to_location(&p.body).is_ok_and(|tp| tp.target_id == ak_id)
+        })?;
+        let tp_in = decode_teleport_to_location(&tp_in_pkt.body)
+            .map_err(|e| format!("decode arena enter 0x28: {e:?}"))?;
+        if !is_in_giran_arena(f64::from(tp_in.x), f64::from(tp_in.y), f64::from(tp_in.z)) {
+            return Err(format!("arena enter teleport ({},{},{}) outside Giran Arena bounds", tp_in.x, tp_in.y, tp_in.z));
+        }
+        c_ak.pump(Duration::from_millis(200));
+
+        // Negative control: manager heal must be refused while inside Giran Arena.
+        let seq_in_heal = c_ak.next_seq();
+        c_ak.bypass("arena heal")?;
+        let in_heal_pkt = c_ak.wait_packet(seq_in_heal, timeout, |p| p.opcode == Some(0x0f))?;
+        let in_heal_html = decode_npc_html_message(&in_heal_pkt.body)
+            .map_err(|e| format!("decode inside-arena heal HTML: {e:?}"))?
+            .html;
+        if !in_heal_html.contains("Move closer to the Arena Manager outside the arena.") {
+            return Err(format!("inside-arena heal was not refused: {}", truncate_chars(&in_heal_html, 180)));
+        }
+
+        // Start duel (`arena go`) and verify 3rd-party combat isolation rejects c_av attacking c_ak.
+        let seq_go = c_ak.next_seq();
+        c_ak.bypass("arena go")?;
+        let go_pkt = c_ak.wait_packet(seq_go, timeout, |p| p.opcode == Some(0x0f))?;
+        let go_html = decode_npc_html_message(&go_pkt.body)
+            .map_err(|e| format!("decode arena go HTML: {e:?}"))?
+            .html;
+        if !go_html.contains("Duel started! Fight!") {
+            return Err(format!("unexpected arena go HTML: {}", truncate_chars(&go_html, 180)));
+        }
+        admin_teleport_and_appear(&mut c_av, tp_in.x + 30, tp_in.y, tp_in.z, timeout)?;
+        c_av.pump(Duration::from_millis(250));
+        let seq_iso = c_av.next_seq();
+        c_av.attack(ak_id, tp_in.x, tp_in.y, tp_in.z, true)?;
+        c_av.wait_packet(seq_iso, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("3rd-party attack against active arena duelist was not refused with 0x25: {e}"))?;
+        c_av.pump(Duration::from_millis(150));
+        if c_av
+            .packets_from(seq_iso)
+            .any(|p| packet_attack_actor_id(&p.body) == Some(av_id))
+        {
+            return Err("3rd-party attacker emitted Attack(0x05) against active arena duelist".to_string());
+        }
+
+        let seq_lv = c_ak.next_seq();
+        c_ak.bypass("arena leave")?;
+        let lv_pkt = c_ak.wait_packet(seq_lv, timeout, |p| p.opcode == Some(0x0f))?;
+        let lv_html = decode_npc_html_message(&lv_pkt.body)
+            .map_err(|e| format!("decode arena leave HTML: {e:?}"))?
+            .html;
+        if !lv_html.contains("Left the Giran Arena duel.") {
+            return Err(format!("unexpected arena leave HTML: {}", truncate_chars(&lv_html, 180)));
+        }
+        let tp_out_pkt = c_ak.wait_packet(seq_lv, timeout, |p| {
+            p.opcode == Some(0x28)
+                && decode_teleport_to_location(&p.body).is_ok_and(|tp| tp.target_id == ak_id)
+        })?;
+        let tp_out = decode_teleport_to_location(&tp_out_pkt.body)
+            .map_err(|e| format!("decode arena leave 0x28: {e:?}"))?;
+        if is_in_giran_arena(f64::from(tp_out.x), f64::from(tp_out.y), f64::from(tp_out.z)) {
+            return Err(format!("arena leave teleport ({},{},{}) still inside Giran Arena bounds", tp_out.x, tp_out.y, tp_out.z));
+        }
+
+        // 3) Negative control: killing victim just outside Giran Arena MUST award karma > 0 and pk == 1.
+        let giran_outside = ARENA_PK_SPOTS[0].2;
+        if is_in_giran_arena(f64::from(giran_outside.0), f64::from(giran_outside.1), f64::from(giran_outside.2)) {
+            return Err(format!("giran outside spot {giran_outside:?} unexpectedly inside arena"));
+        }
+        let (out_karma, out_pk, out_victim_exp_delta) =
+            kill_char_for_arena_pk(&mut c_ak, ARENA_KILLER_CHAR, &mut c_av, db_path, giran_outside, timeout)?;
+        let out_row = read_char_ro(db_path, ARENA_KILLER_CHAR)?;
+        if out_karma <= 0 || out_row.karma <= 0 || out_pk != 1 {
+            return Err(format!(
+                "outside Giran Arena PK did not award karma/pk: wire_karma={out_karma} db_karma={} pk={out_pk}",
+                out_row.karma
+            ));
+        }
+        if out_victim_exp_delta >= 0 {
+            return Err(format!(
+                "outside Giran Arena PK did not penalize victim EXP: delta={out_victim_exp_delta}"
+            ));
+        }
+
+        Ok(format!(
+            "arena_vecs={vec_n}; wired={}/{} kernels; 4 arenas (0 karma/0 pk/0 exp loss); manager enter({},{},{})/inside-refusal/go/isolation-0x25/leave({},{},{}); outside PK karma={out_karma} pk={out_pk} victim_exp_delta={out_victim_exp_delta}",
+            wired.len(),
+            syms.len(),
+            tp_in.x, tp_in.y, tp_in.z,
+            tp_out.x, tp_out.y, tp_out.z,
+        ))
+    })();
+    c_ak.logout_graceful(Duration::from_secs(2));
+    c_av.logout_graceful(Duration::from_secs(2));
+    res
+}
+
+fn run_raid_entity_balance_true_probe(
+    config: &OracleConfig,
+    game_port: u16,
+    gremlin_max_hp_cell: Option<i64>,
+    timeout: Duration,
+) -> Result<(String, RaidSpawnCatalogAudit, (i64, i64, i64)), String> {
+    let (vec_n, skip_n) = audit_raid_entity_balance_vectors(config)?;
+    let wired = layer1_server_uses_crate_symbols(&config.repo_root, "l2_hot_world_core", &["weaken_raid_stat"])?;
+    if !wired.contains("weaken_raid_stat") {
+        return Err("missing weaken_raid_stat wiring in Layer-1 server".to_string());
+    }
+    let catalog = audit_raid_boss_spawns_catalog(&config.data_dir)?;
+
+    let (gremlin_raw_hp, _) = read_template_raw_max_hp(&config.data_dir, "c4_mobius_monsters.json", GREMLIN_TEMPLATE_ID)?;
+    let gremlin_live_hp = gremlin_max_hp_cell
+        .ok_or_else(|| "missing live Gremlin (5198) MAX_HP negative-control sample".to_string())?;
+    if gremlin_live_hp != gremlin_raw_hp {
+        return Err(format!("non-raid Gremlin ({GREMLIN_TEMPLATE_ID}) MAX_HP={gremlin_live_hp} != raw {gremlin_raw_hp} under raidBossBalance=true"));
+    }
+
+    let (raw_kutus, raw_kutus_f) = read_template_raw_max_hp(&config.data_dir, "c4_raid_bosses.json", RAID_KUTUS_ID)?;
+    let (raw_guard, raw_guard_f) = read_template_raw_max_hp(&config.data_dir, "c4_raid_boss_minions.json", RAID_KUTUS_MINION_GUARD_ID)?;
+    let (raw_pan, raw_pan_f) = read_template_raw_max_hp(&config.data_dir, "c4_low_level_raid_bosses.json", RAID_PAN_DRYAD_ID)?;
+    let want_kutus = weaken_raid_stat(raw_kutus_f, 0.75)
+        .ok_or_else(|| format!("weaken_raid_stat({raw_kutus_f}, 0.75) returned None"))?;
+    let want_guard = weaken_raid_stat(raw_guard_f, 0.75)
+        .ok_or_else(|| format!("weaken_raid_stat({raw_guard_f}, 0.75) returned None"))?;
+    let want_pan = weaken_raid_stat(raw_pan_f, 0.75)
+        .ok_or_else(|| format!("weaken_raid_stat({raw_pan_f}, 0.75) returned None"))?;
+
+    let (mut c_bal, _) = login_or_create_char(game_port, RAID_BAL_ACCOUNT, RAID_BAL_CHAR, 0, timeout)?;
+    let probe = (|| -> Result<String, String> {
+        let (kutus_hp, guard_hp, pan_hp, pan_oid, pan_x, pan_y) =
+            sample_raid_max_hps_on_port(&mut c_bal, catalog.kutus_spot, catalog.pan_dryad_spot, timeout)?;
+        if kutus_hp != want_kutus {
+            return Err(format!("Kutus ({RAID_KUTUS_ID}) weakened MAX_HP={kutus_hp} != {want_kutus} (raw {raw_kutus})"));
+        }
+        if guard_hp != want_guard {
+            return Err(format!("Guard of Kutus ({RAID_KUTUS_MINION_GUARD_ID}) weakened MAX_HP={guard_hp} != {want_guard} (raw {raw_guard})"));
+        }
+        if pan_hp != want_pan {
+            return Err(format!("Pan Dryad ({RAID_PAN_DRYAD_ID}) weakened MAX_HP={pan_hp} != {want_pan} (raw {raw_pan})"));
+        }
+        // Live boss AI probe: provoke Pan Dryad (10019) at safe Lv 33 (25 + 8) and verify Attack(0x05) or MoveToLocation(0x01).
+        admin_set_level(&mut c_bal, 33, timeout)?;
+        admin_full_buff(&mut c_bal, timeout)?;
+        let seq_ai = c_bal.next_seq();
+        c_bal.attack(pan_oid, pan_x, pan_y, catalog.pan_dryad_spot.2, false)?;
+        c_bal
+            .wait_packet(seq_ai, Duration::from_secs(6), |p| {
+                packet_attack_actor_id(&p.body) == Some(pan_oid)
+                    || packet_move_object_id(&p.body) == Some(pan_oid)
+            })
+            .map_err(|e| format!("Pan Dryad ({RAID_PAN_DRYAD_ID}) AI did not retaliate/chase: {e}"))?;
+        Ok(format!(
+            "vecs={vec_n}/{}(skip={skip_n}); true: Kutus={kutus_hp}, Guard={guard_hp}, Pan={pan_hp}, Gremlin={gremlin_live_hp}; Pan AI responded",
+            vec_n + skip_n
+        ))
+    })();
+    c_bal.logout_graceful(Duration::from_secs(2));
+    let summary = probe?;
+    Ok((summary, catalog, (raw_kutus, raw_guard, raw_pan)))
+}
+
+fn run_raid_boss_balance_raw_default_control(
+    config: &OracleConfig,
+    catalog: &RaidSpawnCatalogAudit,
+    raw_hps: (i64, i64, i64),
+    timeout: Duration,
+) -> Result<String, String> {
+    let raw_opts = HarnessOptions {
+        data_dir: Some(config.data_dir.clone()),
+        ini_content: Some(oracle_base_ini_content().to_string()),
+        require_observer: false,
+        temp_prefix: "l2-oracle-raid-raw-",
+        ..HarnessOptions::default()
+    };
+    let mut raw_harness = ServerHarness::spawn_custom(
+        &config.repo_root,
+        &config.binary_path,
+        raw_opts,
+        Duration::from_secs(30),
+        &oracle_env(),
+    )?;
+    let port = raw_harness.game_port();
+    let probe = (|| -> Result<String, String> {
+        let (mut c_raw, _) = login_or_create_char(port, RAID_BAL_ACCOUNT, RAID_BAL_CHAR, 0, timeout)?;
+        let res = sample_raid_max_hps_on_port(&mut c_raw, catalog.kutus_spot, catalog.pan_dryad_spot, timeout);
+        c_raw.logout_graceful(Duration::from_secs(2));
+        let (kutus_hp, guard_hp, pan_hp, _, _, _) = res?;
+        let (raw_kutus, raw_guard, raw_pan) = raw_hps;
+        if kutus_hp != raw_kutus || guard_hp != raw_guard || pan_hp != raw_pan {
+            return Err(format!(
+                "default raidBossBalance=false scaled unexpectedly: got(Kutus={kutus_hp}, Guard={guard_hp}, Pan={pan_hp}) want({raw_kutus}, {raw_guard}, {raw_pan})"
+            ));
+        }
+        Ok(format!("false(default): Kutus={kutus_hp}, Guard={guard_hp}, Pan={pan_hp}"))
+    })();
+    let stop = raw_harness.stop_keep_db();
+    raw_harness.shutdown();
+    if !stop.clean || stop.first_error_line.is_some() {
+        return Err(format!(
+            "raw raidBossBalance=false server shutdown unclean: exit={:?} err={:?}",
+            stop.exit_code, stop.first_error_line
+        ));
+    }
+    probe
+}
+
+fn run_raid_boss_spawn_encounter_probe(
+    config: &OracleConfig,
+    game_port: u16,
+    db_path: &Path,
+    timeout: Duration,
+) -> Result<String, String> {
+    let catalog = audit_raid_boss_spawns_catalog(&config.data_dir)?;
+    let mut w1 = prepare_lv31_raid_wizard(game_port, RAID_WIZ_1_ACCOUNT, RAID_WIZ_1_CHAR, timeout)?;
+    let mut w2 = match prepare_lv31_raid_wizard(game_port, RAID_WIZ_2_ACCOUNT, RAID_WIZ_2_CHAR, timeout) {
+        Ok(w) => w,
+        Err(e) => {
+            w1.logout_graceful(Duration::from_secs(2));
+            return Err(format!("raid wizard 2 setup failed: {e}"));
+        }
+    };
+
+    let outcome = (|| -> Result<String, String> {
+        let w1_exp0 = read_char_ro(db_path, RAID_WIZ_1_CHAR)?.exp;
+        let w2_exp0 = read_char_ro(db_path, RAID_WIZ_2_CHAR)?.exp;
+        let w1_sp0 = read_char_ro(db_path, RAID_WIZ_1_CHAR)?.sp;
+        let w2_sp0 = read_char_ro(db_path, RAID_WIZ_2_CHAR)?.sp;
+
+        // Negative control: neither raid boss appears in Giran Town AOI.
+        let seq_town = teleport_and_appear(&mut w1, GIRAN_RENDEZVOUS.0, GIRAN_RENDEZVOUS.1, GIRAN_RENDEZVOUS.2, timeout)?;
+        w1.pump(Duration::from_millis(300));
+        if w1
+            .packets_from(seq_town)
+            .filter(|p| p.opcode == Some(0x16))
+            .filter_map(|p| decode_npc_info_header(&p.body).ok())
+            .any(|n| n.template_id == RAID_KUTUS_ID || n.template_id == RAID_PAN_DRYAD_ID)
+        {
+            return Err("raid boss unexpectedly visible in Giran Town negative control".to_string());
+        }
+
+        // Verify low-level raid boss spawn catalog live (Pan Dryad 10019).
+        let seq_pan = teleport_and_appear(&mut w1, catalog.pan_dryad_spot.0, catalog.pan_dryad_spot.1, catalog.pan_dryad_spot.2, timeout)?;
+        w1.pump(Duration::from_millis(400));
+        let pan = w1
+            .packets_from(seq_pan)
+            .filter(|p| p.opcode == Some(0x16))
+            .filter_map(|p| decode_npc_info_header(&p.body).ok())
+            .find(|n| n.template_id == RAID_PAN_DRYAD_ID)
+            .ok_or_else(|| format!("Pan Dryad ({RAID_PAN_DRYAD_ID}) not spawned at {:?}", catalog.pan_dryad_spot))?;
+        let (pan_cur, pan_max) = read_npc_hp_status(&mut w1, pan.object_id, pan.x, pan.y, pan.z, timeout)?;
+        if pan_max <= 0 || pan_cur <= 0 || pan_cur > pan_max {
+            return Err(format!("Pan Dryad ({RAID_PAN_DRYAD_ID}) invalid HP on spawn: {pan_cur}/{pan_max}"));
+        }
+
+        // Verify standard raid boss spawn catalog live (Greyclaw Kutus 10001 + minions 10002/10003).
+        let seq_k = teleport_and_appear(&mut w1, catalog.kutus_spot.0, catalog.kutus_spot.1, catalog.kutus_spot.2, timeout)?;
+        w1.pump(Duration::from_millis(500));
+        let kutus = w1
+            .packets_from(seq_k)
+            .filter(|p| p.opcode == Some(0x16))
+            .filter_map(|p| decode_npc_info_header(&p.body).ok())
+            .find(|n| n.template_id == RAID_KUTUS_ID)
+            .ok_or_else(|| format!("Greyclaw Kutus ({RAID_KUTUS_ID}) not spawned at {:?}", catalog.kutus_spot))?;
+        let mut minion_oids: Vec<(i32, i32)> = Vec::new();
+        for pkt in w1.packets_from(seq_k) {
+            if pkt.opcode == Some(0x16)
+                && let Ok(ni) = decode_npc_info_header(&pkt.body)
+                && catalog.kutus_minions.iter().any(|(mid, _)| *mid == ni.template_id)
+                && !minion_oids.iter().any(|(oid, _)| *oid == ni.object_id)
+            {
+                minion_oids.push((ni.object_id, ni.template_id));
+            }
+        }
+        for &(mid, min_count) in &catalog.kutus_minions {
+            let got_count = minion_oids.iter().filter(|(_, t)| *t == mid).count();
+            if got_count < min_count {
+                return Err(format!(
+                    "Kutus ({RAID_KUTUS_ID}) minion {mid} count={got_count} < catalog min={min_count} (seen={minion_oids:?})"
+                ));
+            }
+        }
+        let (kutus_cur0, kutus_max0) =
+            read_npc_hp_status(&mut w1, kutus.object_id, kutus.x, kutus.y, kutus.z, timeout)?;
+        if kutus_max0 <= 0 || kutus_cur0 != kutus_max0 {
+            return Err(format!("Kutus ({RAID_KUTUS_ID}) invalid initial HP: {kutus_cur0}/{kutus_max0}"));
+        }
+
+        // Bring w2 into range and execute real live raid encounter until Kutus Die(0x06).
+        // Note: w1 already selected kutus via read_npc_hp_status; avoid a second click that would start melee auto-attack.
+        teleport_and_appear(&mut w2, kutus.x + 80, kutus.y, kutus.z, timeout)
+            .map_err(|e| format!("teleport w2 to Kutus: {e}"))?;
+        select_target(&mut w2, kutus.object_id, kutus.x, kutus.y, kutus.z, timeout)
+            .map_err(|e| format!("w2 select Kutus: {e}"))?;
+
+        let seq_fight_w1 = w1.next_seq();
+        let seq_fight_w2 = w2.next_seq();
+        let mut min_hp = kutus_cur0;
+        let mut ai_responded = false;
+        let mut died = false;
+        let mut spell_idx = 0usize;
+        let mut last_cast = Instant::now() - Duration::from_secs(2);
+        let deadline = Instant::now() + Duration::from_secs(90);
+        while Instant::now() < deadline {
+            if last_cast.elapsed() >= Duration::from_millis(650) {
+                let spell = RAID_WIZARD_SPELLS[spell_idx % RAID_WIZARD_SPELLS.len()];
+                spell_idx += 1;
+                let _ = w1.skill_use(spell, false, false);
+                let _ = w2.skill_use(spell, false, false);
+                last_cast = Instant::now();
+            }
+            let _ = w1.poll_packet(Duration::from_millis(120));
+            let _ = w2.poll_packet(Duration::from_millis(80));
+            for p in w1.packets_from(seq_fight_w1).chain(w2.packets_from(seq_fight_w2)) {
+                match p.opcode {
+                    Some(0x0e) => {
+                        if let Ok(su) = decode_status_update(&p.body)
+                            && su.object_id == kutus.object_id
+                            && let Some((_, hp)) = su.attrs.iter().find(|(a, _)| *a == 9)
+                        {
+                            min_hp = min_hp.min(i64::from(*hp));
+                        }
+                    }
+                    Some(0x05) => {
+                        if let Some(aid) = packet_attack_actor_id(&p.body)
+                            && (aid == kutus.object_id || minion_oids.iter().any(|(oid, _)| *oid == aid))
+                        {
+                            ai_responded = true;
+                        }
+                    }
+                    Some(0x01) => {
+                        if let Some(oid) = packet_move_object_id(&p.body)
+                            && (oid == kutus.object_id || minion_oids.iter().any(|(m, _)| *m == oid))
+                        {
+                            ai_responded = true;
+                        }
+                    }
+                    Some(0x06) => {
+                        if decode_die(&p.body).is_ok_and(|d| d.object_id == kutus.object_id) {
+                            died = true;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if died {
+                break;
+            }
+        }
+        if !died {
+            return Err(format!(
+                "Kutus ({RAID_KUTUS_ID}) did not die within 90s (start_hp={kutus_cur0}/{kutus_max0}, min_hp={min_hp}, ai_responded={ai_responded}, casts={spell_idx})"
+            ));
+        }
+        if min_hp >= kutus_cur0 {
+            return Err(format!("Kutus ({RAID_KUTUS_ID}) HP never visibly decreased before death ({kutus_cur0}->{min_hp})"));
+        }
+        if !ai_responded {
+            return Err(format!("Kutus ({RAID_KUTUS_ID}) and minions never moved/attacked during live encounter"));
+        }
+
+        // Wait for immediate despawn (DeleteObject 0x12) of all linked minions on boss death.
+        w1.pump(Duration::from_millis(800));
+        let deleted: HashSet<i32> = w1
+            .packets_from(seq_fight_w1)
+            .filter(|p| p.opcode == Some(0x12))
+            .filter_map(|p| decode_delete_object_id(&p.body).ok())
+            .collect();
+        let still_alive: Vec<(i32, i32)> = minion_oids
+            .iter()
+            .copied()
+            .filter(|(oid, _)| !deleted.contains(oid))
+            .collect();
+        if !still_alive.is_empty() {
+            return Err(format!("Kutus ({RAID_KUTUS_ID}) minions not despawned after boss death: {still_alive:?}"));
+        }
+
+        // Negative control: Lv 31 (23 + 8) must NOT trigger Raid Curse (4515/4215).
+        let cursed = w1
+            .packets_from(seq_fight_w1)
+            .chain(w2.packets_from(seq_fight_w2))
+            .filter(|p| p.opcode == Some(0x7f))
+            .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
+            .any(|entries| entries.iter().any(|&(sid, _, _)| RAID_CURSE_SKILL_IDS.contains(&sid)));
+        if cursed {
+            return Err("Lv 31 wizard (Kutus Lv 23 + 8) erroneously received Raid Curse (4515/4215)".to_string());
+        }
+
+        // Confirm EXP/SP reward granted and NO grand-boss raid_boss_state row written for regular boss 10001.
+        let w1_after = read_char_ro(db_path, RAID_WIZ_1_CHAR)?;
+        let w2_after = read_char_ro(db_path, RAID_WIZ_2_CHAR)?;
+        let gained_reward = w1_after.exp > w1_exp0 || w2_after.exp > w2_exp0 || w1_after.sp > w1_sp0 || w2_after.sp > w2_sp0;
+        if !gained_reward {
+            return Err(format!(
+                "no EXP/SP gained from Kutus kill: w1=({w1_exp0}->{}, sp {w1_sp0}->{}), w2=({w2_exp0}->{}, sp {w2_sp0}->{})",
+                w1_after.exp, w1_after.sp, w2_after.exp, w2_after.sp
+            ));
+        }
+        let conn = open_db_readonly(db_path)?;
+        let gb_rows: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM raid_boss_state WHERE boss_id = ?1",
+                rusqlite::params![RAID_KUTUS_ID],
+                |r| r.get(0),
+            )
+            .map_err(|e| format!("query raid_boss_state for {RAID_KUTUS_ID}: {e}"))?;
+        if gb_rows != 0 {
+            return Err(format!("regular raid boss {RAID_KUTUS_ID} unexpectedly persisted {gb_rows} row(s) in raid_boss_state"));
+        }
+
+        Ok(format!(
+            "catalog std={} low={} minions={}; Pan Dryad ({RAID_PAN_DRYAD_ID}) {pan_cur}/{pan_max}; Kutus ({RAID_KUTUS_ID}) killed {kutus_cur0}->0 (min_hp_seen={min_hp}, minions={} despawned, ai=true, curse=false, raid_boss_state=0)",
+            catalog.standard_count,
+            catalog.low_level_count,
+            catalog.minion_row_count,
+            minion_oids.len(),
+        ))
+    })();
+    w1.logout_graceful(Duration::from_secs(2));
+    w2.logout_graceful(Duration::from_secs(2));
+    outcome
 }
 
 fn query_is_noblesse_ro(db_path: &Path, char_name: &str) -> Result<bool, String> {
@@ -4914,36 +5952,6 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         }
     }
 
-    let rb_path = config
-        .data_dir
-        .join("Npcs")
-        .join("Spawns")
-        .join("c4_raid_bosses.json");
-    let lrb_path = config
-        .data_dir
-        .join("Npcs")
-        .join("Spawns")
-        .join("c4_low_level_raid_bosses.json");
-    match (count_spawn_coords(&rb_path), count_spawn_coords(&lrb_path)) {
-        (Ok(rb_n), Ok(lrb_n)) if rb_n > 0 && lrb_n > 0 => {
-            ctx.pass(
-                "clans_economy_endgame::raid_boss_spawns_present",
-                GROUP_ENDGAME,
-                format!("Parsed raid boss spawns: c4_raid_bosses={rb_n}, c4_low_level_raid_bosses={lrb_n}"),
-            );
-        }
-        (rb_r, lrb_r) => {
-            ctx.fail(
-                "clans_economy_endgame::raid_boss_spawns_present",
-                GROUP_ENDGAME,
-                None,
-                Some("npc.grand_boss_overlay"),
-                "Raid boss spawn catalog missing, malformed, or empty",
-                Some(format!("c4_raid_bosses={rb_r:?} c4_low_level_raid_bosses={lrb_r:?}")),
-            );
-        }
-    }
-
     // Replaced gap: grand_boss_catalog_audit (data/RaidBoss/c4_grand_bosses.json vs grand-boss-lisvus-reference.json)
     match audit_grand_boss_catalog(config) {
         Ok(msg) => ctx.pass_with_rule(
@@ -5048,6 +6056,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     }
 
     let mut aborted_check: Option<&str> = None;
+    let mut raid_bal_true_res: Option<Result<(String, RaidSpawnCatalogAudit, (i64, i64, i64)), String>> = None;
     match (
         login_and_read(game_port, ACCOUNT_1, true, 300, timeout),
         login_and_read(game_port, ACCOUNT_2, true, 300, timeout),
@@ -7120,96 +8129,17 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             }
 
             // Group 8: Replaced remaining 9 live Endgame gaps BEFORE private_store_manage_sell/quit (clean session!)
-            // 1) arena_giran_zone
-            let arena_res: Result<String, String> = (|| {
-                let vec_n = audit_arena_giran_zone_vectors(&vectors_dir)?;
-                let syms = [
-                    "can_use_arena_manager",
-                    "arena_duel_transition",
-                    "evaluate_arena_combat_isolation",
-                ];
-                let wired = layer1_server_uses_crate_symbols(&config.repo_root, "l2_hot_world_core", &syms)?;
-                if wired.len() != syms.len() {
-                    return Err(format!("missing l2_hot_world_core arena kernels: {wired:?}"));
-                }
-                let html = talk_to_template_at(
-                    &mut c1,
-                    GIRAN_ARENA_MANAGER_ID,
-                    GIRAN_ARENA_MANAGER_SPOT.0,
-                    GIRAN_ARENA_MANAGER_SPOT.1,
-                    GIRAN_ARENA_MANAGER_SPOT.2,
-                    timeout,
-                )?;
-                if !html.contains("Giran Arena Manager") || !html.contains("arena select") {
-                    return Err(format!("unexpected Arena Manager HTML: {}", truncate_chars(&html, 180)));
-                }
-                let seq_heal = c1.next_seq();
-                c1.bypass("arena heal")?;
-                let heal_pkt = c1.wait_packet(seq_heal, timeout, |p| p.opcode == Some(0x0f))?;
-                let heal_html = decode_npc_html_message(&heal_pkt.body)
-                    .map_err(|e| format!("decode arena heal HTML: {e:?}"))?
-                    .html;
-                if !heal_html.contains("No active arena duel.") {
-                    return Err(format!("unexpected idle arena heal HTML: {}", truncate_chars(&heal_html, 180)));
-                }
-                // Positive control: select -> enter (teleport inside Giran Arena bounds) -> leave (teleport outside).
-                let seq_sel = c1.next_seq();
-                c1.bypass("arena select")?;
-                let sel_pkt = c1.wait_packet(seq_sel, timeout, |p| p.opcode == Some(0x0f))?;
-                let sel_html = decode_npc_html_message(&sel_pkt.body)
-                    .map_err(|e| format!("decode arena select HTML: {e:?}"))?
-                    .html;
-                if !sel_html.contains("bypass -h arena enter") {
-                    return Err(format!("arena select HTML missing enter link: {}", truncate_chars(&sel_html, 180)));
-                }
-                let seq_ent = c1.next_seq();
-                c1.bypass("arena enter")?;
-                let ent_pkt = c1.wait_packet(seq_ent, timeout, |p| p.opcode == Some(0x0f))?;
-                let ent_html = decode_npc_html_message(&ent_pkt.body)
-                    .map_err(|e| format!("decode arena enter HTML: {e:?}"))?
-                    .html;
-                if !ent_html.contains("Entered Giran Arena. Press Go when ready to fight!") {
-                    return Err(format!("unexpected arena enter HTML: {}", truncate_chars(&ent_html, 180)));
-                }
-                let actor_id = c1.actor_id().ok_or_else(|| "missing c1 actor_id".to_string())?;
-                let tp_in_pkt = c1.wait_packet(seq_ent, timeout, |p| {
-                    p.opcode == Some(0x28)
-                        && decode_teleport_to_location(&p.body).is_ok_and(|tp| tp.target_id == actor_id)
-                })?;
-                let tp_in = decode_teleport_to_location(&tp_in_pkt.body)
-                    .map_err(|e| format!("decode arena enter 0x28: {e:?}"))?;
-                if !is_in_giran_arena(f64::from(tp_in.x), f64::from(tp_in.y), f64::from(tp_in.z)) {
-                    return Err(format!("arena enter teleport ({},{},{}) outside Giran Arena bounds", tp_in.x, tp_in.y, tp_in.z));
-                }
-                let seq_lv = c1.next_seq();
-                c1.bypass("arena leave")?;
-                let lv_pkt = c1.wait_packet(seq_lv, timeout, |p| p.opcode == Some(0x0f))?;
-                let lv_html = decode_npc_html_message(&lv_pkt.body)
-                    .map_err(|e| format!("decode arena leave HTML: {e:?}"))?
-                    .html;
-                if !lv_html.contains("Left the Giran Arena duel.") {
-                    return Err(format!("unexpected arena leave HTML: {}", truncate_chars(&lv_html, 180)));
-                }
-                let tp_out_pkt = c1.wait_packet(seq_lv, timeout, |p| {
-                    p.opcode == Some(0x28)
-                        && decode_teleport_to_location(&p.body).is_ok_and(|tp| tp.target_id == actor_id)
-                })?;
-                let tp_out = decode_teleport_to_location(&tp_out_pkt.body)
-                    .map_err(|e| format!("decode arena leave 0x28: {e:?}"))?;
-                if is_in_giran_arena(f64::from(tp_out.x), f64::from(tp_out.y), f64::from(tp_out.z)) {
-                    return Err(format!("arena leave teleport ({},{},{}) still inside Giran Arena bounds", tp_out.x, tp_out.y, tp_out.z));
-                }
-                Ok(format!(
-                    "arena_vecs={vec_n}; wired={}/{} kernels; manager ({GIRAN_ARENA_MANAGER_ID}) idle heal refused + select/enter({},{},{})/leave({},{},{}) OK",
-                    wired.len(),
-                    syms.len(),
-                    tp_in.x, tp_in.y, tp_in.z,
-                    tp_out.x, tp_out.y, tp_out.z
-                ))
-            })();
+            // 1) arena_giran_zone (isolated chars: 12 vectors + wired kernels + 4-arena PK/karma/EXP contrast + manager isolation + outside PK control)
+            let arena_res = run_arena_giran_zone_live_probe(
+                game_port,
+                &db_path,
+                &vectors_dir,
+                &config.repo_root,
+                timeout,
+            );
             match arena_res {
                 Ok(msg) => ctx.pass_with_rule("clans_economy_endgame::arena_giran_zone", GROUP_ENDGAME, "arena.giran_zone", msg),
-                Err(err) => ctx.fail("clans_economy_endgame::arena_giran_zone", GROUP_ENDGAME, None, Some("arena.giran_zone"), "Giran Arena zone vector or live manager check failed", Some(err)),
+                Err(err) => ctx.fail("clans_economy_endgame::arena_giran_zone", GROUP_ENDGAME, None, Some("arena.giran_zone"), "Giran Arena zone, manager isolation, or 4-arena PK/karma contrast failed", Some(err)),
             }
 
             // 2) olympiad_competition, 3) olympiad_hero_status, 4) noblesse_grant_and_status
@@ -7721,75 +8651,25 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 Err(err) => ctx.fail("clans_economy_endgame::rift_passage_access", GROUP_ENDGAME, None, Some("rift.passage_access"), "Rift vector or live Dimension Keeper/Rift Post check failed", Some(err)),
             }
 
-            // 9) raid_entity_balance_audit (vectors + weaken_raid_stat wiring + live Pan Dryad 10019 0.75x MAX_HP + non-raid Gremlin 5198 1.0x negative control)
-            let raid_bal_res: Result<String, String> = (|| {
-                let (vec_n, _) = audit_raid_entity_balance_vectors(config)?;
-                let wired = layer1_server_uses_crate_symbols(&config.repo_root, "l2_hot_world_core", &["weaken_raid_stat"])?;
-                if !wired.contains("weaken_raid_stat") {
-                    return Err("missing weaken_raid_stat wiring in Layer-1 server".to_string());
-                }
-                // Live negative control on same raidBossBalance=true fixture: non-raid Gremlin (5198) must remain at 1.0x MAX_HP.
-                let mobius_npcs = read_json_file(&config.data_dir.join("Npcs").join("c4_mobius_monsters.json"))?;
-                let gremlin_raw_hp = mobius_npcs
-                    .as_array()
-                    .and_then(|arr| arr.iter().find(|r| r.get("selfId").and_then(Value::as_i64) == Some(i64::from(GREMLIN_TEMPLATE_ID))))
-                    .and_then(|r| r.get("vitals"))
-                    .and_then(|v| v.get("maxHp"))
-                    .and_then(Value::as_i64)
-                    .ok_or_else(|| format!("Gremlin ({GREMLIN_TEMPLATE_ID}) missing vitals.maxHp in c4_mobius_monsters.json"))?;
-                let gremlin_live_hp = gremlin_max_hp_cell
-                    .ok_or_else(|| "missing live Gremlin (5198) MAX_HP negative-control sample".to_string())?;
-                if gremlin_live_hp != gremlin_raw_hp {
-                    return Err(format!("non-raid Gremlin ({GREMLIN_TEMPLATE_ID}) MAX_HP={gremlin_live_hp} != raw {gremlin_raw_hp} under raidBossBalance=true"));
-                }
-                let seq_tp = teleport_and_appear(
-                    &mut c1,
-                    RAID_PAN_DRYAD_SPOT.0,
-                    RAID_PAN_DRYAD_SPOT.1,
-                    RAID_PAN_DRYAD_SPOT.2,
-                    timeout,
-                )?;
-                let raid = c1
-                    .packets_from(seq_tp)
-                    .filter(|p| p.opcode == Some(0x16))
-                    // Skip non-NpcInfo or truncated frames while scanning AOI spawn packets.
-                    .filter_map(|p| decode_npc_info_header(&p.body).ok())
-                    .find(|n| n.template_id == RAID_PAN_DRYAD_ID)
-                    .ok_or_else(|| format!("Raid Boss Pan Dryad ({RAID_PAN_DRYAD_ID}) NpcInfo(0x16) not seen at spawn"))?;
-                let low_raids = read_json_file(&config.data_dir.join("Npcs").join("c4_low_level_raid_bosses.json"))?;
-                let raw_max_hp = low_raids
-                    .as_array()
-                    .and_then(|arr| arr.iter().find(|r| r.get("selfId").and_then(Value::as_i64) == Some(i64::from(RAID_PAN_DRYAD_ID))))
-                    .and_then(|r| r.get("vitals"))
-                    .and_then(|v| v.get("maxHp"))
-                    .and_then(Value::as_f64)
-                    .ok_or_else(|| format!("Pan Dryad ({RAID_PAN_DRYAD_ID}) missing vitals.maxHp in c4_low_level_raid_bosses.json"))?;
-                let want_max_hp = weaken_raid_stat(raw_max_hp, 0.75)
-                    .ok_or_else(|| format!("weaken_raid_stat({raw_max_hp}, 0.75) returned None"))?;
-                let seq_sel = c1.next_seq();
-                c1.action(raid.object_id, raid.x, raid.y, raid.z, false)?;
-                let su_pkt = c1.wait_packet(seq_sel, timeout, |p| {
-                    p.opcode == Some(0x0e)
-                        && decode_status_update(&p.body).is_ok_and(|su| su.object_id == raid.object_id)
-                })?;
-                let su = decode_status_update(&su_pkt.body)
-                    .map_err(|e| format!("decode Pan Dryad StatusUpdate: {e:?}"))?;
-                let got_max_hp = su
-                    .attrs
-                    .iter()
-                    .find(|(attr, _)| *attr == 10)
-                    .map(|(_, val)| i64::from(*val))
-                    .ok_or_else(|| format!("Pan Dryad StatusUpdate(0x0e) missing MAX_HP(10): {:?}", su.attrs))?;
-                if got_max_hp != want_max_hp {
-                    return Err(format!("Pan Dryad live MAX_HP={got_max_hp} != weakened {want_max_hp} (raw {raw_max_hp})"));
-                }
-                Ok(format!(
-                    "raid_balance_vecs={vec_n}; weaken_raid_stat wired; live Pan Dryad ({RAID_PAN_DRYAD_ID}) MAX_HP={got_max_hp} (0.75x) and non-raid Gremlin ({GREMLIN_TEMPLATE_ID}) MAX_HP={gremlin_live_hp} (1.0x)"
-                ))
-            })();
-            match raid_bal_res {
-                Ok(msg) => ctx.pass_with_rule("clans_economy_endgame::raid_entity_balance_audit", GROUP_ENDGAME, "npc.raid_entity_balance", msg),
-                Err(err) => ctx.fail("clans_economy_endgame::raid_entity_balance_audit", GROUP_ENDGAME, None, Some("npc.raid_entity_balance"), "Raid entity balance vector or live Pan Dryad check failed", Some(err)),
+            // 9) raid_entity_balance_audit (8/8 vectors + weaken_raid_stat wiring + live 0.75x Kutus/Guard/Pan Dryad + Pan AI + Gremlin 1.0x; raw default control runs after harness shutdown)
+            raid_bal_true_res = Some(run_raid_entity_balance_true_probe(
+                config,
+                game_port,
+                gremlin_max_hp_cell,
+                timeout,
+            ));
+
+            // 9b) raid_boss_spawns_present (full 179-boss + 284-minion catalog closure + Giran negative control + live Kutus 10001 encounter, kill, minion despawn, EXP/SP, no Raid Curse at +8, no raid_boss_state row)
+            match run_raid_boss_spawn_encounter_probe(config, game_port, &db_path, timeout) {
+                Ok(msg) => ctx.pass("clans_economy_endgame::raid_boss_spawns_present", GROUP_ENDGAME, msg),
+                Err(err) => ctx.fail(
+                    "clans_economy_endgame::raid_boss_spawns_present",
+                    GROUP_ENDGAME,
+                    None,
+                    Some("npc.grand_boss_overlay"),
+                    "Raid boss spawn catalog closure or live Kutus/Pan Dryad encounter failed",
+                    Some(err),
+                ),
             }
 
             // 10) seven_signs_dungeon_access (live Ziggurat 8095 negative control: unregistered side=0 must NOT teleport into Necropolis)
@@ -8270,6 +9150,35 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     }
     harness.shutdown();
 
+    let run_raid_bal = config.check_filter.is_none()
+        || config.matches_check("clans_economy_endgame::raid_entity_balance_audit");
+    if run_raid_bal {
+        let final_res: Result<String, String> = (|| match raid_bal_true_res {
+            Some(Ok((true_msg, catalog, raw_hps))) => {
+                let raw_msg = run_raid_boss_balance_raw_default_control(config, &catalog, raw_hps, timeout)?;
+                Ok(format!("{true_msg}; {raw_msg}"))
+            }
+            Some(Err(err)) => Err(err),
+            None => Err("raid_entity_balance_audit did not execute inside live session".to_string()),
+        })();
+        match final_res {
+            Ok(msg) => ctx.pass_with_rule(
+                "clans_economy_endgame::raid_entity_balance_audit",
+                GROUP_ENDGAME,
+                "npc.raid_entity_balance",
+                msg,
+            ),
+            Err(err) => ctx.fail(
+                "clans_economy_endgame::raid_entity_balance_audit",
+                GROUP_ENDGAME,
+                None,
+                Some("npc.raid_entity_balance"),
+                "Raid entity balance vector, live 0.75x scaling/AI, or raw default control failed",
+                Some(err),
+            ),
+        }
+    }
+
     finalize_result(ctx, config, aborted_check, start)
 }
 
@@ -8320,7 +9229,11 @@ mod tests {
             ((25, 0), (8, 0))
         );
         audit_grand_boss_catalog(&cfg).unwrap();
-        assert_eq!(audit_raid_entity_balance_vectors(&cfg).unwrap(), (7, 1));
+        assert_eq!(audit_raid_entity_balance_vectors(&cfg).unwrap(), (8, 0));
+        let rb_cat = audit_raid_boss_spawns_catalog(&cfg.data_dir).unwrap();
+        assert_eq!(rb_cat.standard_count, 174);
+        assert_eq!(rb_cat.low_level_count, 5);
+        assert_eq!(rb_cat.minion_row_count, 284);
         assert!(audit_clan_hall_functions_and_support(&cfg).is_ok());
         assert!(audit_recipe_catalog_present(&cfg).is_ok());
         assert!(audit_recipe_snapshot(&cfg).is_ok());
@@ -8457,5 +9370,55 @@ mod tests {
             .checks
             .iter()
             .all(|c| c.id != "clans_economy_endgame::clean_shutdown"));
+    }
+
+    #[test]
+    fn raid_boss_spawn_catalog_rejects_corrupt_entries() {
+        let base = std::env::temp_dir().join(format!(
+            "l2-raid-cat-neg-{}",
+            std::process::id()
+        ));
+        let write_fixture = |sub: &str, raid_flag: bool, respawn: i64, dup: bool, min_n: i64, max_n: i64| -> std::path::PathBuf {
+            let dir = base.join(sub);
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(dir.join("Npcs/Spawns")).unwrap();
+            std::fs::create_dir_all(dir.join("Npcs/Minions")).unwrap();
+            let tmpls = serde_json::json!([
+                {"selfId": 10001, "template": {"raidBoss": raid_flag}},
+                {"selfId": 10019, "template": {"raidBoss": true}},
+                {"selfId": 10002, "template": {"raidBoss": false}}
+            ]);
+            std::fs::write(dir.join("Npcs/test.json"), tmpls.to_string()).unwrap();
+            let mut std_spawns = vec![serde_json::json!({
+                "selfId": 10001, "total": 1, "respawn": respawn, "bias": 0,
+                "coords": [{"locX": 1, "locY": 2, "locZ": 3}]
+            })];
+            if dup {
+                std_spawns.push(std_spawns[0].clone());
+            }
+            std::fs::write(
+                dir.join("Npcs/Spawns/c4_raid_bosses.json"),
+                serde_json::json!([{"spawns": std_spawns}]).to_string(),
+            ).unwrap();
+            std::fs::write(
+                dir.join("Npcs/Spawns/c4_low_level_raid_bosses.json"),
+                serde_json::json!([{"spawns": [{
+                    "selfId": 10019, "total": 1, "respawn": 3600, "bias": 0,
+                    "coords": [{"locX": 4, "locY": 5, "locZ": 6}]
+                }]}]).to_string(),
+            ).unwrap();
+            std::fs::write(
+                dir.join("Npcs/Minions/c4_raid_bosses.json"),
+                serde_json::json!([{"bossId": 10001, "minionId": 10002, "min": min_n, "max": max_n}]).to_string(),
+            ).unwrap();
+            dir
+        };
+        let ok_dir = write_fixture("ok", true, 3600, false, 1, 2);
+        assert!(audit_raid_boss_spawns_catalog(&ok_dir).is_ok());
+        assert!(audit_raid_boss_spawns_catalog(&write_fixture("not_rb", false, 3600, false, 1, 2)).is_err());
+        assert!(audit_raid_boss_spawns_catalog(&write_fixture("bad_respawn", true, 0, false, 1, 2)).is_err());
+        assert!(audit_raid_boss_spawns_catalog(&write_fixture("dup_id", true, 3600, true, 1, 2)).is_err());
+        assert!(audit_raid_boss_spawns_catalog(&write_fixture("bad_min_max", true, 3600, false, 3, 2)).is_err());
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

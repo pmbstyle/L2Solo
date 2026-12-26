@@ -655,7 +655,7 @@ pub const RULE_COVERAGE_MATRIX: &[RuleCoverageEntry] = &[
     RuleCoverageEntry {
         rule_id: "npc.raid_entity_balance",
         group: "arena_olympiad_ssq_rift_fishing_epics",
-        target: RuleCoverageTarget::DataAudit("clans_economy_endgame::raid_entity_balance_audit"),
+        target: RuleCoverageTarget::LiveOracle("clans_economy_endgame::raid_entity_balance_audit"),
         issue_ref: None,
     },
     RuleCoverageEntry {
