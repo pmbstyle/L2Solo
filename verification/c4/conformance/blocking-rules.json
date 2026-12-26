@@ -132,7 +132,6 @@
     "npc.quest_npc_availability",
     "npc.raid_entity_balance",
     "npc.skill_binding_integrity",
-    "npc.skill_catalogue_composition",
     "npc.spawn_catalogue_integrity",
     "npc.strong_type_max_hp",
     "npc.strong_type_max_hp_mul",

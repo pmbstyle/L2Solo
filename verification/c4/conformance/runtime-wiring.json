@@ -1623,19 +1623,6 @@
         }
       ]
     },
-    "npc.skill_catalogue_composition": {
-      "status": "runtime-wired",
-      "calls": [
-        {
-          "file": "crates/l2-server/src/data_loader.rs",
-          "symbol": "load_npc_combat_skills"
-        },
-        {
-          "file": "crates/l2-server/src/data_loader.rs",
-          "symbol": "collect_npc_skill_bindings"
-        }
-      ]
-    },
     "npc.spawn_catalogue_integrity": {
       "status": "runtime-wired",
       "calls": [
@@ -1958,8 +1945,8 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/game_server/quests.rs",
-          "symbol": "build_family_handlers"
+          "file": "crates/l2-server/src/game_server/quest_adapters.rs",
+          "symbol": "resolve_quest_action_item_give"
         }
       ]
     },

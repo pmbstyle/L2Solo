@@ -1196,6 +1196,57 @@ pub fn registered_handles_npc_for_quest(quest_id: i32, npc_id: i32) -> bool {
     })
 }
 
+/// Probes the real `ForestWatchHandler::forest_context` builder with non-default inputs.
+pub(super) fn probe_forest_watch_context() -> Result<Vec<&'static str>, String> {
+    let handler = ForestWatchHandler::new(1003)
+        .ok_or_else(|| "ForestWatchHandler(1003) missing".to_string())?;
+    let mut vars = BTreeMap::new();
+    vars.insert("cond".to_string(), "2".to_string());
+    vars.insert("kills_json".to_string(), "[5]".to_string());
+    let mut unequipped = HashMap::new();
+    unequipped.insert(57, 42);
+    let actor = ActorContext {
+        status: QuestStatus::Started,
+        level: 70,
+        race: 0,
+        class_id: 0,
+        variables: vars,
+        item_counts: HashMap::new(),
+        unequipped_item_counts: unequipped,
+        quest_adena_rate: 1.0,
+        newbie_flag: 0,
+        newbie_shots_received: 0,
+        newbie_policy: l2_quest_core::beginner_reward::NewbiePolicy::parse(""),
+    };
+    let states = vec![
+        CharacterQuestRecord {
+            quest_id: 1002,
+            state: "completed".to_string(),
+            variables: BTreeMap::new(),
+        },
+        CharacterQuestRecord {
+            quest_id: 1004,
+            state: "started".to_string(),
+            variables: BTreeMap::new(),
+        },
+    ];
+    let fctx = handler.forest_context(&actor, &states);
+    let mut out = Vec::new();
+    if fctx.kills == vec![5] {
+        out.push("kills");
+    }
+    if fctx.prev_completed {
+        out.push("prev_completed");
+    }
+    if fctx.next_started_or_completed {
+        out.push("next_started_or_completed");
+    }
+    if fctx.unequipped_counts.get(&57).copied() == Some(42) {
+        out.push("unequipped_counts");
+    }
+    Ok(out)
+}
+
 /// Returns sorted NPC template ids mapped to `quest_id` in
 /// `QuestRegistry::global().by_npc`.
 pub fn registered_npc_ids_for_quest(quest_id: i32) -> Vec<i32> {

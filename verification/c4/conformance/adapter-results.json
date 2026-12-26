@@ -1486,10 +1486,10 @@
       "executed": 2,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 2,
+      "pass": 0,
       "ruleId": "npc.skill_catalogue_composition",
-      "supported": 2,
-      "unsupported": 0,
+      "supported": 0,
+      "unsupported": 2,
       "vectors": 2
     },
     {
@@ -3168,12 +3168,12 @@
   "totals": {
     "executed": 7371,
     "fail": 0,
-    "pass": 7278,
+    "pass": 7276,
     "rules": 316,
     "rulesWithAdapter": 311,
-    "rulesWithAdapterExecution": 309,
-    "supported": 7278,
-    "unsupported": 93,
+    "rulesWithAdapterExecution": 308,
+    "supported": 7276,
+    "unsupported": 95,
     "vectors": 7446
   },
   "unsupported": [
@@ -3392,6 +3392,18 @@
       "message": "npc.ai.combat_loop: prose timing/pathing audit vector",
       "ruleId": "npc.ai.combat_loop",
       "vectorId": "loop-timing-constants"
+    },
+    {
+      "file": "npc-content-audit.json",
+      "message": "npc.skill_catalogue_composition: load_skill_defs() omits c4_grand_bosses.json#skillTemplates and c4_phantom_summons.json#templates",
+      "ruleId": "npc.skill_catalogue_composition",
+      "vectorId": "source-composition"
+    },
+    {
+      "file": "npc-content-audit.json",
+      "message": "npc.skill_catalogue_composition: native Rust has no threatMembership table (prepareThreats/threatFor) and load_npc_combat_skills() accepts SKILL_TARGET_FRIENDLY and lacks notUsedInC4/negative-distance filtering",
+      "ruleId": "npc.skill_catalogue_composition",
+      "vectorId": "threat-and-combat-filter"
     },
     {
       "file": "npc-content-audit.json",

@@ -329,11 +329,11 @@
   "totals": {
     "rules": 316,
     "byClass": {
-      "vector-executable": 312,
+      "vector-executable": 311,
       "known-divergence": 0,
       "uncovered": 2,
       "runtime-path": 0,
-      "data-only": 0,
+      "data-only": 1,
       "model-only": 2
     },
     "byDomain": {
@@ -406,11 +406,11 @@
       "D7": {
         "rules": 34,
         "byClass": {
-          "vector-executable": 34,
+          "vector-executable": 33,
           "known-divergence": 0,
           "uncovered": 0,
           "runtime-path": 0,
-          "data-only": 0,
+          "data-only": 1,
           "model-only": 0
         }
       },
@@ -430,11 +430,11 @@
     "oracleVectors": 7446,
     "existingTestRules": 68,
     "adapterRules": 311,
-    "adapterRulesWithExecution": 309,
-    "adapterRulesAllUnsupported": 2,
-    "adapterSupportedVectors": 7278,
-    "adapterUnsupportedVectors": 93,
-    "adapterPass": 7278,
+    "adapterRulesWithExecution": 308,
+    "adapterRulesAllUnsupported": 3,
+    "adapterSupportedVectors": 7276,
+    "adapterUnsupportedVectors": 95,
+    "adapterPass": 7276,
     "adapterFail": 0,
     "adapterHandledVectors": 7371,
     "uncovered": 2,
@@ -15871,8 +15871,8 @@
       "leanStatus": "data-invariant",
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/351",
-      "conformanceClass": "vector-executable",
-      "reason": "vector-executable: l2-c4-conformance adapter supported 2/2 vectors (pass 2, fail 0, unsupported 0).",
+      "conformanceClass": "data-only",
+      "reason": "data-only: data-audit snapshot rule (classification=data-verified, leanStatus=data-invariant) with 2 oracle vector(s) and no executable pure-core formula; verified by data audit rather than formula execution; adapter registered but all 2 vectors are Unsupported (shape/runtime limitation); falls back to data-only.",
       "knownDivergences": 0,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -15899,10 +15899,10 @@
         "adapterRegistered": true,
         "adapterVectors": 2,
         "adapterHandled": 2,
-        "adapterSupported": 2,
-        "adapterPass": 2,
+        "adapterSupported": 0,
+        "adapterPass": 0,
         "adapterFail": 0,
-        "adapterUnsupported": 0,
+        "adapterUnsupported": 2,
         "oracleVectors": 2,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,

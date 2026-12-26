@@ -1072,14 +1072,15 @@
         "partial": 184
       },
       "conformanceClass": {
+        "data-only": 1,
         "model-only": 2,
         "uncovered": 2,
-        "vector-executable": 312
+        "vector-executable": 311
       },
       "conformanceStatus": {
         "not-executed": 2,
-        "pass": 275,
-        "unsupported": 39
+        "pass": 274,
+        "unsupported": 40
       },
       "handoffPriority": {
         "P1": 2,
@@ -1128,29 +1129,29 @@
         "rulesAtTarget": 316
       },
       "conformance": {
-        "pass": 275,
+        "pass": 274,
         "fail": 0,
-        "unsupported": 39,
+        "unsupported": 40,
         "notExecuted": 2
       },
       "adapter": {
         "handled": 7371,
-        "supported": 7278,
-        "pass": 7278,
+        "supported": 7276,
+        "pass": 7276,
         "fail": 0,
-        "unsupported": 93,
+        "unsupported": 95,
         "rulesWithAdapter": 311,
-        "rulesWithAdapterExecution": 309,
-        "rulesAllUnsupported": 2
+        "rulesWithAdapterExecution": 308,
+        "rulesAllUnsupported": 3
       },
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 7331,
-        "unionUpper": 7331,
+        "unionLower": 7329,
+        "unionUpper": 7329,
         "unionTotal": 7446,
-        "unionPct": 98.46,
-        "adapterSupportedPct": 97.74,
+        "unionPct": 98.43,
+        "adapterSupportedPct": 97.72,
         "adapterHandledPct": 98.99
       },
       "existingTests": {
@@ -1177,7 +1178,7 @@
         "unapplied": 0
       },
       "blocking": {
-        "rules": 273,
+        "rules": 272,
         "status": "pass",
         "violations": 0,
         "existingTestsPass": true
@@ -1259,18 +1260,18 @@
         },
         "conformanceStatus": {
           "not-executed": 2,
-          "pass": 275,
-          "unsupported": 39
+          "pass": 274,
+          "unsupported": 40
         },
         "adapter": {
           "handled": 7371,
-          "supported": 7278,
-          "pass": 7278,
+          "supported": 7276,
+          "pass": 7276,
           "fail": 0,
-          "unsupported": 93,
+          "unsupported": 95,
           "rulesWithAdapter": 311,
-          "rulesWithAdapterExecution": 309,
-          "rulesAllUnsupported": 2
+          "rulesWithAdapterExecution": 308,
+          "rulesAllUnsupported": 3
         },
         "crosswalk": {
           "entries": 1,
@@ -1278,7 +1279,7 @@
           "explainedRuntimeLag": 1,
           "unsupported": 0
         },
-        "blocking": 273,
+        "blocking": 272,
         "existingTests": {
           "tests": 40,
           "pass": 40,
@@ -1288,11 +1289,11 @@
         "existingOracle": {
           "executed": 549,
           "fileLevel": 626,
-          "unionLower": 7331,
-          "unionUpper": 7331,
+          "unionLower": 7329,
+          "unionUpper": 7329,
           "unionTotal": 7446,
-          "unionPct": 98.46,
-          "adapterSupportedPct": 97.74,
+          "unionPct": 98.43,
+          "adapterSupportedPct": 97.72,
           "adapterHandledPct": 98.99
         }
       },
@@ -5831,24 +5832,24 @@
       },
       "conformanceStatus": {
         "not-executed": 2,
-        "pass": 275,
-        "unsupported": 39
+        "pass": 274,
+        "unsupported": 40
       },
       "conformance": {
-        "pass": 275,
+        "pass": 274,
         "fail": 0,
-        "unsupported": 39,
+        "unsupported": 40,
         "notExecuted": 2
       },
       "adapter": {
         "handled": 7371,
-        "supported": 7278,
-        "pass": 7278,
+        "supported": 7276,
+        "pass": 7276,
         "fail": 0,
-        "unsupported": 93,
+        "unsupported": 95,
         "rulesWithAdapter": 311,
-        "rulesWithAdapterExecution": 309,
-        "rulesAllUnsupported": 2
+        "rulesWithAdapterExecution": 308,
+        "rulesAllUnsupported": 3
       },
       "crosswalk": {
         "entries": 1,
@@ -5856,7 +5857,7 @@
         "explainedRuntimeLag": 1,
         "unsupported": 0
       },
-      "blocking": 273,
+      "blocking": 272,
       "existingTests": {
         "tests": 40,
         "pass": 40,
@@ -5866,17 +5867,18 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 7331,
-        "unionUpper": 7331,
+        "unionLower": 7329,
+        "unionUpper": 7329,
         "unionTotal": 7446,
-        "unionPct": 98.46,
-        "adapterSupportedPct": 97.74,
+        "unionPct": 98.43,
+        "adapterSupportedPct": 97.72,
         "adapterHandledPct": 98.99
       },
       "classes": {
+        "data-only": 1,
         "model-only": 2,
         "uncovered": 2,
-        "vector-executable": 312
+        "vector-executable": 311
       },
       "handoffPriority": {
         "P1": 2,
@@ -5904,8 +5906,8 @@
     "statusBuckets": {
       "byStatus": {
         "not-executed": 2,
-        "pass": 275,
-        "unsupported": 39
+        "pass": 274,
+        "unsupported": 40
       },
       "failRuleIds": [],
       "mismatchRuleIds": [],
@@ -6041,7 +6043,6 @@
         "npc.quest_npc_availability",
         "npc.raid_entity_balance",
         "npc.skill_binding_integrity",
-        "npc.skill_catalogue_composition",
         "npc.spawn_catalogue_integrity",
         "npc.strong_type_max_hp",
         "npc.strong_type_max_hp_mul",
@@ -6188,10 +6189,10 @@
       ]
     },
     "unsupported": {
-      "vectors": 93,
-      "rules": 39,
-      "allUnsupportedRules": 2,
-      "allUnsupportedVectors": 2
+      "vectors": 95,
+      "rules": 40,
+      "allUnsupportedRules": 3,
+      "allUnsupportedVectors": 4
     },
     "notExecuted": {
       "count": 2,
@@ -6204,7 +6205,7 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 273,
+      "rules": 272,
       "status": "pass",
       "violations": 0,
       "existingTestsPass": true,
@@ -6339,7 +6340,6 @@
         "npc.quest_npc_availability",
         "npc.raid_entity_balance",
         "npc.skill_binding_integrity",
-        "npc.skill_catalogue_composition",
         "npc.spawn_catalogue_integrity",
         "npc.strong_type_max_hp",
         "npc.strong_type_max_hp_mul",
@@ -20641,8 +20641,8 @@
           "oracle-vectors/npc-content-audit.json"
         ],
         "oracleVectorCount": 2,
-        "conformanceClass": "vector-executable",
-        "conformanceStatus": "pass",
+        "conformanceClass": "data-only",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },

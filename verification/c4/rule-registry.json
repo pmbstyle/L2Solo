@@ -67808,7 +67808,7 @@
       ]
     },
     "oracle-vectors/npc-content-audit.json": {
-      "sha256": "f39734ee94dc5faa9a98a86634c5d7ff3117d97ea3389f473b7be830148ffe52",
+      "sha256": "be3dcc24b13ea9aef29d603fbfa9e4581ad2dccad47bbb0df12949acd6ec18fe",
       "rules": [
         "npc.template_precedence",
         "npc.raid_entity_balance",

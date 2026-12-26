@@ -7,24 +7,24 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "cef1b1c4200ccf1b21e2cdead21408e036b2dcda0b8961f7b80df595bf66b6a4",
-        "bytes": 627686
+        "sha256": "362272589adb659c560912c87de259df280fc97d13f0e62e3313abdd88948eea",
+        "bytes": 627893
       },
       "adapter-results.json": {
-        "sha256": "62ac5f1b6e91f6c9c7463dde5d40c062888ee52e180d1b364d8c24f049181883",
-        "bytes": 89353
+        "sha256": "8f5a73d3e2e03e911196a8ad60468258684ca7b7f37ceebab08f11d5b4c660f6",
+        "bytes": 90027
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "1f60ecb8b45eab5c0e91bb23ac8cda8faa9abdea06ad00b040cbafc493d98b67",
-        "bytes": 9132
+        "sha256": "6fb9671290c2933b21f7502cc06ea58ce90c23b215a4145de829fa43f1880e03",
+        "bytes": 9093
       },
       "runtime-wiring.json": {
-        "sha256": "6140cdd1dd101a9dbc247e73d4005378bc5f319a0df687bfc096d586d8257b8e",
-        "bytes": 92518
+        "sha256": "77fc3797f86d7917ee7bcd72b36094411b6a782a3385fdabe62579bf0ef6962b",
+        "bytes": 92180
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -50,17 +50,17 @@
       "executed": 314,
       "notExecuted": 2,
       "byStatus": {
-        "pass": 275,
+        "pass": 274,
         "fail": 0,
-        "unsupported": 39,
+        "unsupported": 40,
         "not-executed": 2
       },
       "byConformanceClass": {
-        "vector-executable": 312,
+        "vector-executable": 311,
         "known-divergence": 0,
         "uncovered": 2,
         "runtime-path": 0,
-        "data-only": 0,
+        "data-only": 1,
         "model-only": 2
       },
       "byDomain": {
@@ -78,10 +78,10 @@
       "files": 103,
       "total": 7446,
       "adapterHandled": 7371,
-      "adapterSupported": 7278,
-      "adapterPass": 7278,
+      "adapterSupported": 7276,
+      "adapterPass": 7276,
       "adapterFail": 0,
-      "adapterUnsupported": 93,
+      "adapterUnsupported": 95,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -104,16 +104,16 @@
         "vectorsUpperBound": 496
       },
       "union": {
-        "lowerBound": 7331,
-        "upperBound": 7331,
+        "lowerBound": 7329,
+        "upperBound": 7329,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 97.74,
+        "adapterVerdictPct": 97.72,
         "adapterHandledPct": 98.99,
         "existingOracleTestsPct": 7.37,
-        "combinedLowerBoundPct": 98.46,
-        "combinedUpperBoundPct": 98.46
+        "combinedLowerBoundPct": 98.43,
+        "combinedUpperBoundPct": 98.43
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7446 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -129,18 +129,18 @@
       "rules": 316,
       "rulesWithAdapter": 311,
       "rulesExecuted": 311,
-      "rulesSupported": 309,
-      "rulesFullyPassing": 272,
+      "rulesSupported": 308,
+      "rulesFullyPassing": 271,
       "rulesWithFailures": 0,
-      "rulesWithUnsupported": 39,
-      "rulesAllUnsupported": 2,
+      "rulesWithUnsupported": 40,
+      "rulesAllUnsupported": 3,
       "vectors": 7446,
       "executed": 7371,
-      "supported": 7278,
-      "rulesWithAdapterExecution": 309,
-      "pass": 7278,
+      "supported": 7276,
+      "rulesWithAdapterExecution": 308,
+      "pass": 7276,
       "fail": 0,
-      "unsupported": 93
+      "unsupported": 95
     },
     "failures": {
       "adapter": 0,
@@ -163,10 +163,10 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 93,
-      "rules": 39,
-      "allUnsupportedRules": 2,
-      "allUnsupportedVectors": 2
+      "vectors": 95,
+      "rules": 40,
+      "allUnsupportedRules": 3,
+      "allUnsupportedVectors": 4
     },
     "uncovered": {
       "rules": 2,
@@ -182,13 +182,13 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 273,
+      "rules": 272,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0,
       "runtimeWiring": {
-        "total": 273,
-        "runtimeWired": 266,
+        "total": 272,
+        "runtimeWired": 265,
         "coreOnly": 0,
         "dataOnly": 7
       }
@@ -197,11 +197,11 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 43
+      "ruleCount": 44
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 273,
+      "ruleCount": 272,
       "rules": [
         "adena.wire_cap",
         "aggro.detection",
@@ -333,7 +333,6 @@
         "npc.quest_npc_availability",
         "npc.raid_entity_balance",
         "npc.skill_binding_integrity",
-        "npc.skill_catalogue_composition",
         "npc.spawn_catalogue_integrity",
         "npc.strong_type_max_hp",
         "npc.strong_type_max_hp_mul",
@@ -489,33 +488,33 @@
   },
   "byConformanceClass": {
     "vector-executable": {
-      "rules": 312,
-      "executed": 312,
+      "rules": 311,
+      "executed": 311,
       "notExecuted": 0,
-      "passing": 275,
+      "passing": 274,
       "failing": 0,
       "unsupported": 37,
       "byStatus": {
-        "pass": 275,
+        "pass": 274,
         "fail": 0,
         "unsupported": 37,
         "not-executed": 0
       },
       "oracleVectors": {
-        "total": 7442,
+        "total": 7440,
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
-        "adapterHandled": 7369,
-        "adapterSupported": 7278,
-        "unionLowerBound": 7331,
-        "unionUpperBound": 7331
+        "adapterHandled": 7367,
+        "adapterSupported": 7276,
+        "unionLowerBound": 7329,
+        "unionUpperBound": 7329
       },
       "adapter": {
-        "rulesWithAdapter": 309,
-        "rulesExecuted": 309,
-        "supported": 7278,
-        "executed": 7369,
-        "pass": 7278,
+        "rulesWithAdapter": 308,
+        "rulesExecuted": 308,
+        "supported": 7276,
+        "executed": 7367,
+        "pass": 7276,
         "fail": 0,
         "unsupported": 91,
         "allUnsupportedRules": 0
@@ -528,7 +527,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 98.73
+      "percentOfRules": 98.42
     },
     "known-divergence": {
       "rules": 0,
@@ -657,36 +656,36 @@
       "percentOfRules": 0
     },
     "data-only": {
-      "rules": 0,
-      "executed": 0,
+      "rules": 1,
+      "executed": 1,
       "notExecuted": 0,
       "passing": 0,
       "failing": 0,
-      "unsupported": 0,
+      "unsupported": 1,
       "byStatus": {
         "pass": 0,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 1,
         "not-executed": 0
       },
       "oracleVectors": {
-        "total": 0,
+        "total": 2,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
+        "adapterHandled": 2,
         "adapterSupported": 0,
         "unionLowerBound": 0,
         "unionUpperBound": 0
       },
       "adapter": {
-        "rulesWithAdapter": 0,
-        "rulesExecuted": 0,
+        "rulesWithAdapter": 1,
+        "rulesExecuted": 1,
         "supported": 0,
-        "executed": 0,
+        "executed": 2,
         "pass": 0,
         "fail": 0,
-        "unsupported": 0,
-        "allUnsupportedRules": 0
+        "unsupported": 2,
+        "allUnsupportedRules": 1
       },
       "existingTests": {
         "rulesWithExistingTests": 0,
@@ -696,7 +695,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 0
+      "percentOfRules": 0.32
     },
     "model-only": {
       "rules": 2,
@@ -1013,13 +1012,13 @@
       "rules": 34,
       "executed": 34,
       "notExecuted": 0,
-      "passing": 33,
+      "passing": 32,
       "failing": 0,
-      "unsupported": 1,
+      "unsupported": 2,
       "byStatus": {
-        "pass": 33,
+        "pass": 32,
         "fail": 0,
-        "unsupported": 1,
+        "unsupported": 2,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -1027,19 +1026,19 @@
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 230,
-        "adapterSupported": 229,
-        "unionLowerBound": 229,
-        "unionUpperBound": 229
+        "adapterSupported": 227,
+        "unionLowerBound": 227,
+        "unionUpperBound": 227
       },
       "adapter": {
         "rulesWithAdapter": 34,
         "rulesExecuted": 34,
-        "supported": 229,
+        "supported": 227,
         "executed": 230,
-        "pass": 229,
+        "pass": 227,
         "fail": 0,
-        "unsupported": 1,
-        "allUnsupportedRules": 0
+        "unsupported": 3,
+        "allUnsupportedRules": 1
       },
       "existingTests": {
         "rulesWithExistingTests": 0,
@@ -1050,7 +1049,8 @@
         "missingTestRefs": 0
       },
       "byClass": {
-        "vector-executable": 34
+        "vector-executable": 33,
+        "data-only": 1
       }
     },
     "D8": {
@@ -1102,10 +1102,10 @@
     "files": 103,
     "total": 7446,
     "adapterHandled": 7371,
-    "adapterSupported": 7278,
-    "adapterPass": 7278,
+    "adapterSupported": 7276,
+    "adapterPass": 7276,
     "adapterFail": 0,
-    "adapterUnsupported": 93,
+    "adapterUnsupported": 95,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -1128,16 +1128,16 @@
       "vectorsUpperBound": 496
     },
     "union": {
-      "lowerBound": 7331,
-      "upperBound": 7331,
+      "lowerBound": 7329,
+      "upperBound": 7329,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 97.74,
+      "adapterVerdictPct": 97.72,
       "adapterHandledPct": 98.99,
       "existingOracleTestsPct": 7.37,
-      "combinedLowerBoundPct": 98.46,
-      "combinedUpperBoundPct": 98.46
+      "combinedLowerBoundPct": 98.43,
+      "combinedUpperBoundPct": 98.43
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7446 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1233,18 +1233,18 @@
     "rules": 316,
     "rulesWithAdapter": 311,
     "rulesExecuted": 311,
-    "rulesSupported": 309,
-    "rulesFullyPassing": 272,
+    "rulesSupported": 308,
+    "rulesFullyPassing": 271,
     "rulesWithFailures": 0,
-    "rulesWithUnsupported": 39,
-    "rulesAllUnsupported": 2,
+    "rulesWithUnsupported": 40,
+    "rulesAllUnsupported": 3,
     "vectors": 7446,
     "executed": 7371,
-    "supported": 7278,
-    "rulesWithAdapterExecution": 309,
-    "pass": 7278,
+    "supported": 7276,
+    "rulesWithAdapterExecution": 308,
+    "pass": 7276,
     "fail": 0,
-    "unsupported": 93
+    "unsupported": 95
   },
   "failures": [],
   "mismatchAnalysis": {
@@ -1455,19 +1455,21 @@
     }
   },
   "unsupported": {
-    "vectors": 93,
-    "rules": 39,
+    "vectors": 95,
+    "rules": 40,
     "withMatchingDivergence": 31,
     "allUnsupported": {
-      "count": 2,
-      "vectors": 2,
+      "count": 3,
+      "vectors": 4,
       "ruleIds": [
+        "npc.skill_catalogue_composition",
         "prototype.geodata_model",
         "pvp.config_defaults"
       ],
       "adapterExecutableRuleIds": [],
       "existingTestExecutableRuleIds": [],
       "notExecutableRuleIds": [
+        "npc.skill_catalogue_composition",
         "prototype.geodata_model",
         "pvp.config_defaults"
       ]
@@ -1821,6 +1823,24 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): effect.expiry_persistence#1"
+        }
+      },
+      {
+        "ruleId": "npc.skill_catalogue_composition",
+        "vectors": 2,
+        "messages": [
+          "npc.skill_catalogue_composition: load_skill_defs() omits c4_grand_bosses.json#skillTemplates and c4_phantom_summons.json#templates",
+          "npc.skill_catalogue_composition: native Rust has no threatMembership table (prepareThreats/threatFor) and load_npc_combat_skills() accepts SKILL_TARGET_FRIENDLY and lacks notUsedInC4/negative-distance filtering"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "allUnsupported": true,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
+          "crosswalkApplied": false,
+          "note": "all 2 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; no matching reference divergence"
         }
       },
       {
@@ -2832,6 +2852,18 @@
         "message": "npc.ai_type_assignment: canonicalDecision is unresolved and LoadedWorldData::npc_ai_type has zero production runtime callers"
       },
       {
+        "ruleId": "npc.skill_catalogue_composition",
+        "vectorId": "source-composition",
+        "file": "npc-content-audit.json",
+        "message": "npc.skill_catalogue_composition: load_skill_defs() omits c4_grand_bosses.json#skillTemplates and c4_phantom_summons.json#templates"
+      },
+      {
+        "ruleId": "npc.skill_catalogue_composition",
+        "vectorId": "threat-and-combat-filter",
+        "file": "npc-content-audit.json",
+        "message": "npc.skill_catalogue_composition: native Rust has no threatMembership table (prepareThreats/threatFor) and load_npc_combat_skills() accepts SKILL_TARGET_FRIENDLY and lacks notUsedInC4/negative-distance filtering"
+      },
+      {
         "ruleId": "olympiad.competition",
         "vectorId": "olympiad-arena-and-forbidden-audit",
         "file": "olympiad-noblesse.json",
@@ -3592,7 +3624,6 @@
       "npc.quest_npc_availability",
       "npc.raid_entity_balance",
       "npc.skill_binding_integrity",
-      "npc.skill_catalogue_composition",
       "npc.spawn_catalogue_integrity",
       "npc.strong_type_max_hp",
       "npc.strong_type_max_hp_mul",
@@ -4518,12 +4549,6 @@
         "reasons": []
       },
       {
-        "ruleId": "npc.skill_catalogue_composition",
-        "status": "pass",
-        "wiring": "runtime-wired",
-        "reasons": []
-      },
-      {
         "ruleId": "npc.spawn_catalogue_integrity",
         "status": "pass",
         "wiring": "runtime-wired",
@@ -5377,8 +5402,8 @@
       }
     ],
     "runtimeWiring": {
-      "total": 273,
-      "runtimeWired": 266,
+      "total": 272,
+      "runtimeWired": 265,
       "coreOnly": 0,
       "dataOnly": 7
     },
@@ -27788,39 +27813,48 @@
       "ruleId": "npc.skill_catalogue_composition",
       "domain": "D7",
       "title": "NPC skill catalogue source composition and threat/combat filtering",
-      "conformanceClass": "vector-executable",
+      "conformanceClass": "data-only",
       "handoffPriority": "none",
       "classification": "data-verified",
       "leanStatus": "data-invariant",
       "issue": "https://github.com/TON14/L2Solo/issues/351",
       "knownDivergences": 0,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 2/2 vectors (pass 2, fail 0, unsupported 0).",
+      "reason": "data-only: data-audit snapshot rule (classification=data-verified, leanStatus=data-invariant) with 2 oracle vector(s) and no executable pure-core formula; verified by data audit rather than formula execution; adapter registered but all 2 vectors are Unsupported (shape/runtime limitation); falls back to data-only.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
           "crates/l2-server/src/data_loader.rs::load_npc_strong_type_max_hp_muls"
         ]
       },
-      "blocking": true,
+      "blocking": false,
       "executed": true,
-      "status": "pass",
+      "status": "unsupported",
       "reasons": [
-        "adapter: 2/2 vector(s) passed"
+        "adapter: 2 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 2,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 2,
-        "adapterSupported": 2,
-        "unionLowerBound": 2,
-        "unionUpperBound": 2
+        "adapterSupported": 0,
+        "unionLowerBound": 0,
+        "unionUpperBound": 0
       },
       "oracleFiles": [
         "oracle-vectors/npc-content-audit.json"
       ],
       "referenceDivergenceIds": [],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
+        "matchingDivergenceIds": [],
+        "crosswalkApplied": false,
+        "issue": null,
+        "note": "adapter limitation (not a mismatch); no matching reference divergence",
+        "divergences": []
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -27832,11 +27866,11 @@
         "hasAdapter": true,
         "vectors": 2,
         "executed": 2,
-        "supported": 2,
-        "pass": 2,
+        "supported": 0,
+        "pass": 0,
         "fail": 0,
-        "unsupported": 0,
-        "allUnsupported": false
+        "unsupported": 2,
+        "allUnsupported": true
       },
       "existingTests": {
         "referenced": [],

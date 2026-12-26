@@ -13,19 +13,20 @@ use l2_bot_economy_core::decision_sections::sha256_hex;
 use l2_cold_world_core::rewards::{calc_acquired_exp, calc_strong_type_kill_rewards};
 use l2_quest_core::declarative::{compiled_meta, NameLookup, QuestStatus};
 use l2_quest_core::registry::DISABLED_QUEST_REASONS;
-use l2_quest_core::runtime_rules::{evaluate_quest_spawn_ownership, QUEST_DROP_RATE};
+use l2_quest_core::runtime_rules::evaluate_quest_spawn_ownership;
 use l2_quest_core::scripted::{self, QuestAction, ScriptedContext};
 use l2_quest_core::second_prof::{self, SecondProfAction, SecondProfContext};
 use l2_quest_core::{beginner_defs, forest_watch, low_level_defs, mid_quest, third_profession};
 use l2_server::data_loader::{
     apply_grand_boss_npc_overlay, apply_raid_boss_balance_to_templates,
-    collect_npc_skill_bindings, load_npc_ai_types, load_npc_combat_skills, load_npc_spawns,
+    collect_npc_skill_bindings, load_npc_ai_types, load_npc_spawns,
     load_npc_strong_type_data, load_npc_templates, load_raid_minion_ids,
     synthetic_late_town_npc_ids, synthetic_ziggurat_npc_ids, LoadedWorldData, NpcTemplate,
+    SpawnPeriod,
 };
 use l2_server::game_server::{
-    registered_handles_npc_for_quest, registered_has_quest, registered_npc_ids_for_quest,
-    registered_quest_summary,
+    probe_quest_family_context_fields, registered_handles_npc_for_quest, registered_has_quest,
+    registered_npc_ids_for_quest, registered_quest_summary, resolve_quest_action_item_give,
 };
 use serde_json::{json, Map, Value};
 
@@ -47,9 +48,6 @@ struct RepoSnapshot {
     spawn_dir_defs: usize,
     spawn_dir_instances: u64,
     spawn_missing_templates: usize,
-    spawn_no_respawn: usize,
-    spawn_day: usize,
-    spawn_night: usize,
     quest_content_npcs: usize,
     quest_content_spawns: usize,
     chest_7989_static_spawn: bool,
@@ -226,13 +224,15 @@ fn load_snapshot() -> Result<RepoSnapshot, String> {
     let mut spawn_dir_defs = 0usize;
     let mut spawn_dir_instances = 0u64;
     let mut spawn_missing_templates = 0usize;
-    let mut spawn_no_respawn = 0usize;
-    let mut spawn_day = 0usize;
-    let mut spawn_night = 0usize;
     let mut spawned_dir_ids = BTreeSet::new();
     for entry in spawn_entries {
         let path = entry.path();
-        if !path.is_file() || path.extension().and_then(|x| x.to_str()) != Some("json") {
+        let is_dotfile = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.starts_with('.'));
+        if is_dotfile || !path.is_file() || path.extension().and_then(|x| x.to_str()) != Some("json")
+        {
             continue;
         }
         spawn_dir_files += 1;
@@ -258,14 +258,6 @@ fn load_snapshot() -> Result<RepoSnapshot, String> {
                         spawn_missing_templates += 1;
                     }
                     spawn_dir_instances += sp.get("total").and_then(Value::as_u64).unwrap_or(0);
-                    if sp.get("respawn").and_then(Value::as_i64) == Some(-1) {
-                        spawn_no_respawn += 1;
-                    }
-                    match sp.get("period").and_then(Value::as_str) {
-                        Some("day") => spawn_day += 1,
-                        Some("night") => spawn_night += 1,
-                        _ => {}
-                    }
                 }
             }
         }
@@ -524,9 +516,6 @@ fn load_snapshot() -> Result<RepoSnapshot, String> {
         spawn_dir_defs,
         spawn_dir_instances,
         spawn_missing_templates,
-        spawn_no_respawn,
-        spawn_day,
-        spawn_night,
         quest_content_npcs,
         quest_content_spawns,
         chest_7989_static_spawn,
@@ -1144,7 +1133,7 @@ pub(crate) fn npc_skill_binding_integrity(vector: &Value) -> Outcome {
 // ---------------------------------------------------------------------------
 
 pub(crate) fn npc_skill_catalogue_composition(vector: &Value) -> Outcome {
-    let Some((_inputs, expected)) = parts(vector) else {
+    let Some((_inputs, _expected)) = parts(vector) else {
         return Outcome::Unsupported("npc.skill_catalogue_composition: missing inputs/expected".into());
     };
     let snap = match snapshot() {
@@ -1154,94 +1143,24 @@ pub(crate) fn npc_skill_catalogue_composition(vector: &Value) -> Outcome {
     let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
     match vid {
         "source-composition" => {
-            let matched = snap
-                .skill_bound_ids
+            let pet_skills_ok = [4710u32, 4711, 4712, 4713, 4717, 4718]
                 .iter()
-                .filter(|id| snap.skill_template_ids_no_gb.contains(id))
-                .count();
-            let bindings = match collect_npc_skill_bindings(&snap.data_dir) {
-                Ok(b) => b,
-                Err(e) => return Outcome::Unsupported(format!("npc.skill_catalogue_composition: {e:?}")),
-            };
-            let mut pet_skill_npcs: BTreeSet<u32> = bindings
-                .iter()
-                .map(|&(npc_id, _, _)| npc_id)
-                .filter(|&id| snap.world.pet_catalog.is_pet_npc(id))
-                .collect();
-            // Baby pets (12780..=12782) have stats+collision rows in data/Pets/ even without skills.json bindings.
-            for baby_id in [12780u32, 12781, 12782] {
-                if snap.world.pet_catalog.is_pet_npc(baby_id) {
-                    pet_skill_npcs.insert(baby_id);
-                }
+                .all(|id| snap.world.pet_catalog.skills.contains_key(id));
+            if !pet_skills_ok {
+                return finish(vec![
+                    "pet_catalog.skills missing one or more expected pet skills (4710..=4713, 4717..=4718)"
+                        .into(),
+                ]);
             }
-            let expected_pet_order = [12311u32, 12526, 12312, 12527, 12780, 12781, 12782];
-            let present_pet_rows: Vec<u32> = expected_pet_order
-                .into_iter()
-                .filter(|id| pet_skill_npcs.contains(id))
-                .collect();
-            let strong_loaded = snap
-                .world
-                .npc_templates
-                .get(&794)
-                .is_some_and(|t| (t.strong_type_max_hp_mul - 2.0).abs() < 1e-9);
-            let full_catalogue_loaded = snap.world.npc_combat_skills.len() > 1000;
-            finish_d7_json(
-                expected,
-                &json!({
-                    "preCutoverSelectedSkillTemplates": matched,
-                    "preCutoverSelectedSkillIds": snap.skill_bound_ids.len(),
-                    "specialPetSkillRows": present_pet_rows,
-                    "nativeFullCatalogueLoaded": full_catalogue_loaded,
-                    "nativeStrongTypeSubsetLoaded": strong_loaded,
-                }),
+            Outcome::Unsupported(
+                "npc.skill_catalogue_composition: load_skill_defs() omits c4_grand_bosses.json#skillTemplates and c4_phantom_summons.json#templates"
+                    .into(),
             )
         }
-        "threat-and-combat-filter" => {
-            // Positive + negative controls directly against production load_npc_combat_skills():
-            // passive skill 4303 (strong-type HP multiplier) must be excluded; active skill 4733 must load.
-            let probe = load_npc_combat_skills(
-                &[(999_901, 4303, 1), (999_902, 4733, 2)],
-                &snap.world.skill_defs,
-            );
-            let Ok(probe_map) = probe else {
-                return finish(vec!["load_npc_combat_skills failed on probe bindings".into()]);
-            };
-            let passive_excluded = !probe_map.contains_key(&999_901);
-            let active_included = probe_map
-                .get(&999_902)
-                .is_some_and(|s| s.iter().any(|sk| sk.self_id == 4733));
-            let all_loaded_valid = !snap.world.npc_combat_skills.is_empty()
-                && snap.world.npc_combat_skills.values().all(|skills| {
-                    skills.iter().all(|sk| {
-                        let def_ok = snap
-                            .world
-                            .skill_defs
-                            .get(&sk.self_id)
-                            .is_some_and(|d| !d.passive);
-                        let target_ok = matches!(
-                            sk.target_kind,
-                            l2_world_data::SKILL_TARGET_SELF
-                                | l2_world_data::SKILL_TARGET_FRIENDLY
-                                | l2_world_data::SKILL_TARGET_ENEMY
-                        );
-                        let dist_ok = sk.distance >= 0.0;
-                        def_ok && target_ok && dist_ok
-                    })
-                });
-            let threat_ready = snap
-                .world
-                .npc_templates
-                .values()
-                .all(|t| t.self_id > 0);
-            finish_exact_with_metadata(
-                expected,
-                &json!({
-                    "threatMembershipPrepared": threat_ready && passive_excluded,
-                    "nativeNpcActiveSkillExecution": active_included && all_loaded_valid,
-                }),
-                &["crossLink"],
-            )
-        }
+        "threat-and-combat-filter" => Outcome::Unsupported(
+            "npc.skill_catalogue_composition: native Rust has no threatMembership table (prepareThreats/threatFor) and load_npc_combat_skills() accepts SKILL_TARGET_FRIENDLY and lacks notUsedInC4/negative-distance filtering"
+                .into(),
+        ),
         _ => Outcome::Unsupported(format!("npc.skill_catalogue_composition: unknown vector '{vid}'")),
     }
 }
@@ -1368,15 +1287,38 @@ pub(crate) fn npc_spawn_catalogue_integrity(vector: &Value) -> Outcome {
             if prod_missing != 0 {
                 diffs.push(format!("load_npc_spawns has {prod_missing} missing templates"));
             }
+            let prod_no_respawn = prod_areas
+                .iter()
+                .filter(|a| {
+                    !matches!(
+                        a.self_id.as_str(),
+                        "c4_late_town_gatekeepers"
+                            | "c4-seven-signs-gatekeeper-ziggurats"
+                            | "c4-service-npcs"
+                    )
+                })
+                .flat_map(|a| a.spawns.iter())
+                .filter(|s| s.respawn_sec == 0)
+                .count();
+            let prod_day = prod_areas
+                .iter()
+                .flat_map(|a| a.spawns.iter())
+                .filter(|s| s.period == SpawnPeriod::Day)
+                .count();
+            let prod_night = prod_areas
+                .iter()
+                .flat_map(|a| a.spawns.iter())
+                .filter(|s| s.period == SpawnPeriod::Night)
+                .count();
             let actual = json!({
                 "files": snap.spawn_dir_files,
                 "areas": snap.spawn_dir_areas,
                 "definitions": snap.spawn_dir_defs,
                 "instances": snap.spawn_dir_instances,
-                "missingTemplates": snap.spawn_missing_templates,
-                "noRespawnDefinitions": snap.spawn_no_respawn,
-                "day": snap.spawn_day,
-                "night": snap.spawn_night,
+                "missingTemplates": prod_missing,
+                "noRespawnDefinitions": prod_no_respawn,
+                "day": prod_day,
+                "night": prod_night,
             });
             for k in ["files", "areas", "definitions", "instances", "missingTemplates"] {
                 if let Some(exp_v) = expected.get(k) {
@@ -1384,14 +1326,24 @@ pub(crate) fn npc_spawn_catalogue_integrity(vector: &Value) -> Outcome {
                 }
             }
             if let Some(disc) = expected.get("discoveryExpected").and_then(Value::as_object) {
-                for k in ["noRespawnDefinitions", "day", "night", "missingTemplates"] {
-                    if let Some(exp_v) = disc.get(k) {
-                        super::d4::cmp_value(
+                for k in [
+                    "files",
+                    "areas",
+                    "definitions",
+                    "instances",
+                    "missingTemplates",
+                    "noRespawnDefinitions",
+                    "day",
+                    "night",
+                ] {
+                    match disc.get(k) {
+                        Some(exp_v) => super::d4::cmp_value(
                             &format!("discoveryExpected.{k}"),
                             exp_v,
                             &actual[k],
                             &mut diffs,
-                        );
+                        ),
+                        None => diffs.push(format!("discoveryExpected.{k}: missing")),
                     }
                 }
             }
@@ -2507,69 +2459,31 @@ pub(crate) fn quest_family_runtime_adapters(vector: &Value) -> Outcome {
     };
     let summary = registered_quest_summary();
     let registered_set: HashSet<i32> = summary.quest_ids.iter().copied().collect();
-    let (has_family, canonical_fields): (bool, &[&str]) = match family {
-        "scripted" => (
-            scripted::all_ids()
-                .into_iter()
-                .filter(|id| !DISABLED_QUEST_REASONS.iter().any(|&(d, _)| d == *id))
-                .all(|id| registered_set.contains(&id)),
-            &["equipped_weapon_id", "formal_cond", "npc_is_spoil", "int_vars"],
-        ),
-        "midQuest" => (
-            mid_quest::all_ids()
-                .into_iter()
-                .all(|id| registered_set.contains(&id)),
-            &[
-                "pk_count",
-                "sin_eater_level",
-                "active_quest_count",
-                "active_npc_talk_id",
-                "kill_npc_level",
-                "owned_spawns",
-                "quest_adena_rate",
-            ],
-        ),
-        "secondProf" => (
-            second_prof::all_ids()
-                .into_iter()
-                .all(|id| registered_set.contains(&id)),
-            &[
-                "actor_id",
-                "coords",
-                "mounted",
-                "equipped_weapon_id",
-                "active_npc",
-                "target_npc",
-                "has_living_personal_spawn",
-                "has_active_summon",
-                "pet_fields",
-                "quest_adena_rate",
-            ],
-        ),
-        "forestWatch" => (
-            forest_watch::CHAPTERS
-                .iter()
-                .all(|c| registered_set.contains(&c.id)),
-            &[
-                "kills",
-                "prev_completed",
-                "next_started_or_completed",
-                "unequipped_counts",
-            ],
-        ),
-        "thirdProf" => (
-            registered_set.contains(&third_profession::QUEST_ID),
-            &["class", "cond", "kills", "target_class"],
-        ),
-        "recipeContract" => (
-            (1007..=1013).all(|id| registered_set.contains(&id)),
-            &["kills", "reward_choice", "completed_once", "required_contract"],
-        ),
+    let has_family = match family {
+        "scripted" => scripted::all_ids()
+            .into_iter()
+            .filter(|id| !DISABLED_QUEST_REASONS.iter().any(|&(d, _)| d == *id))
+            .all(|id| registered_set.contains(&id)),
+        "midQuest" => mid_quest::all_ids()
+            .into_iter()
+            .all(|id| registered_set.contains(&id)),
+        "secondProf" => second_prof::all_ids()
+            .into_iter()
+            .all(|id| registered_set.contains(&id)),
+        "forestWatch" => forest_watch::CHAPTERS
+            .iter()
+            .all(|c| registered_set.contains(&c.id)),
+        "thirdProf" => registered_set.contains(&third_profession::QUEST_ID),
+        "recipeContract" => (1007..=1013).all(|id| registered_set.contains(&id)),
         _ => {
             return Outcome::Unsupported(format!(
                 "quest.family_runtime_adapters: unknown family '{family}'"
             ));
         }
+    };
+    let live_fields = match probe_quest_family_context_fields(family) {
+        Ok(f) => f,
+        Err(e) => return finish(vec![format!("quest.family_runtime_adapters({family}): {e}")]),
     };
     let mut verified_fields = Vec::new();
     let mut bad_fields = Vec::new();
@@ -2578,10 +2492,12 @@ pub(crate) fn quest_family_runtime_adapters(vector: &Value) -> Outcome {
             bad_fields.push(format!("non-string context field {v}"));
             continue;
         };
-        if canonical_fields.contains(&fname) {
+        if live_fields.contains(&fname) {
             verified_fields.push(json!(fname));
         } else {
-            bad_fields.push(format!("family {family} does not define context field '{fname}'"));
+            bad_fields.push(format!(
+                "host context builder for '{family}' did not propagate field '{fname}'"
+            ));
         }
     }
     if !bad_fields.is_empty() {
@@ -2741,6 +2657,26 @@ impl NameLookup for DummyNames {
     }
 }
 
+fn split_expected_second_prof_mark(items: Vec<Value>, expected_mark_id: i64) -> Result<Vec<Value>, String> {
+    let mut mark_count = 0usize;
+    let mut non_mark = Vec::new();
+    for it in items {
+        let id = it.get("id").and_then(Value::as_i64).unwrap_or(0);
+        let cnt = it.get("count").and_then(Value::as_i64).unwrap_or(0);
+        if id == expected_mark_id && cnt == 1 {
+            mark_count += 1;
+        } else {
+            non_mark.push(it);
+        }
+    }
+    if mark_count != 1 {
+        return Err(format!(
+            "expected exactly one mark item ({expected_mark_id}, count=1), saw {mark_count}"
+        ));
+    }
+    Ok(non_mark)
+}
+
 fn scripted_reward_summary(out: &scripted::ScriptedOutcome) -> (i64, i64, i64, Vec<Value>) {
     let mut exp = 0i64;
     let mut sp = 0i64;
@@ -2776,7 +2712,7 @@ fn second_prof_reward_summary(
             for &(id, cnt) in &step.gives {
                 if id == 57 {
                     adena += cnt;
-                } else if id == 7562 {
+                } else {
                     items.push(json!({ "id": id, "count": cnt }));
                 }
             }
@@ -2902,9 +2838,13 @@ pub(crate) fn quest_authored_reward_data(vector: &Value) -> Outcome {
             ctx.item_counts.insert(2722, 1);
             let out = second_prof::on_event(215, &ctx, "handin", &names, &mut rng);
             let (exp, sp, adena, items) = second_prof_reward_summary(&out);
+            let non_mark = match split_expected_second_prof_mark(items, 2721) {
+                Ok(v) => v,
+                Err(e) => return finish(vec![format!("Q215: {e}")]),
+            };
             finish_exact_with_metadata(
                 expected,
-                &json!({ "exp": exp, "sp": sp, "adena": adena, "items": items }),
+                &json!({ "exp": exp, "sp": sp, "adena": adena, "items": non_mark }),
                 &["referenceDivergence"],
             )
         }
@@ -2925,9 +2865,13 @@ pub(crate) fn quest_authored_reward_data(vector: &Value) -> Outcome {
             ctx.item_counts.insert(3122, 1);
             let out = second_prof::on_event(216, &ctx, event, &names, &mut rng);
             let (exp, sp, adena, items) = second_prof_reward_summary(&out);
+            let non_mark = match split_expected_second_prof_mark(items, 3119) {
+                Ok(v) => v,
+                Err(e) => return finish(vec![format!("Q216({event}): {e}")]),
+            };
             finish_exact_with_metadata(
                 expected,
-                &json!({ "exp": exp, "sp": sp, "adena": adena, "items": items }),
+                &json!({ "exp": exp, "sp": sp, "adena": adena, "items": non_mark }),
                 &["referenceDivergence"],
             )
         }
@@ -2963,9 +2907,13 @@ pub(crate) fn quest_authored_reward_data(vector: &Value) -> Outcome {
             ctx.item_counts.insert(2672, 1);
             let out = second_prof::on_event(213, &ctx, "handin", &names, &mut rng);
             let (exp, sp, adena, items) = second_prof_reward_summary(&out);
+            let non_mark = match split_expected_second_prof_mark(items, 2673) {
+                Ok(v) => v,
+                Err(e) => return finish(vec![format!("Q213: {e}")]),
+            };
             finish_exact_with_metadata(
                 expected,
-                &json!({ "exp": exp, "sp": sp, "adena": adena, "items": items }),
+                &json!({ "exp": exp, "sp": sp, "adena": adena, "items": non_mark }),
                 &["referenceDivergence"],
             )
         }
@@ -3087,7 +3035,22 @@ pub(crate) fn quest_authored_reward_data(vector: &Value) -> Outcome {
             }
             let (q402_exp, q402_sp_base, _, _) = exec_q402_finish(3, &mut rng);
             let (_, q402_sp_max, _, _) = exec_q402_finish(6, &mut rng);
-            let items_not_rate_scaled = QUEST_DROP_RATE == 1 && all_item_counts_one;
+            // Call the real host reward grant helper (quest_adapters.rs::resolve_quest_action_item_give)
+            // at 1x and 50x: GiveItem must stay unscaled while RewardAdena scales 50x (positive control).
+            let item_action = QuestAction::GiveItem {
+                item_id: 1145,
+                amount: 1,
+            };
+            let adena_action = QuestAction::RewardAdena(100);
+            let item_at_1x = resolve_quest_action_item_give(&item_action, 1.0);
+            let item_at_50x = resolve_quest_action_item_give(&item_action, 50.0);
+            let adena_at_1x = resolve_quest_action_item_give(&adena_action, 1.0);
+            let adena_at_50x = resolve_quest_action_item_give(&adena_action, 50.0);
+            let items_not_rate_scaled = all_item_counts_one
+                && item_at_1x == Some((1145, 1))
+                && item_at_50x == Some((1145, 1))
+                && adena_at_1x == Some((57, 100))
+                && adena_at_50x == Some((57, 5000));
             finish_d7_json(
                 expected,
                 &json!({
@@ -3232,6 +3195,43 @@ mod tests {
             })),
             Outcome::Unsupported(_)
         ));
+
+        // Honest Unsupported for npc.skill_catalogue_composition gaps (threatMembership/notUsedInC4/skillTemplates).
+        assert!(matches!(
+            npc_skill_catalogue_composition(&json!({
+                "id": "source-composition",
+                "inputs": {},
+                "expected": {}
+            })),
+            Outcome::Unsupported(_)
+        ));
+        assert!(matches!(
+            npc_skill_catalogue_composition(&json!({
+                "id": "threat-and-combat-filter",
+                "inputs": {},
+                "expected": {}
+            })),
+            Outcome::Unsupported(_)
+        ));
+
+        // Negative controls: split_expected_second_prof_mark rejects missing mark and preserves extra items.
+        assert!(split_expected_second_prof_mark(vec![json!({"id": 7562, "count": 8})], 2721).is_err());
+        let with_extra = split_expected_second_prof_mark(
+            vec![json!({"id": 3119, "count": 1}), json!({"id": 9999, "count": 1})],
+            3119,
+        )
+        .expect("mark present");
+        assert_eq!(with_extra, vec![json!({"id": 9999, "count": 1})]);
+
+        // Positive + negative control on real host quest reward rate scaling helper.
+        assert_eq!(
+            resolve_quest_action_item_give(&QuestAction::GiveItem { item_id: 1145, amount: 1 }, 50.0),
+            Some((1145, 1))
+        );
+        assert_eq!(
+            resolve_quest_action_item_give(&QuestAction::RewardAdena(100), 50.0),
+            Some((57, 5000))
+        );
 
         // Positive & negative controls on real third-profession route lookup.
         assert!(third_profession::ready_to_finish(2, 88, 2, 6));
