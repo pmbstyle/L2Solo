@@ -626,27 +626,6 @@ pub(crate) fn read_pet_fed_ro(db_path: &Path, npc_id: i32) -> Result<Option<i64>
     }
 }
 
-pub(crate) fn table_columns_ro(db_path: &Path, table: &str) -> Result<Vec<String>, String> {
-    let sql = match table {
-        "alliances" => "PRAGMA table_info(alliances)",
-        "clans" => "PRAGMA table_info(clans)",
-        "pet_data" => "PRAGMA table_info(pet_data)",
-        other => return Err(format!("disallowed table name for PRAGMA table_info: {other}")),
-    };
-    let conn = open_db_readonly(db_path)?;
-    let mut stmt = conn
-        .prepare(sql)
-        .map_err(|e| format!("prepare {sql}: {e}"))?;
-    let rows = stmt
-        .query_map([], |r| r.get::<_, String>(1))
-        .map_err(|e| format!("query {sql}: {e}"))?;
-    let mut cols = Vec::new();
-    for col in rows {
-        cols.push(col.map_err(|e| format!("read col from {sql}: {e}"))?);
-    }
-    Ok(cols)
-}
-
 /// Checks if a freshly bootstrapped server can be stopped cleanly and logs the tail on error.
 pub(crate) fn finalize_harness(ctx: &mut OracleCtx, mut harness: ServerHarness) {
     let status = harness.stop_keep_db();
