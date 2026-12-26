@@ -9,6 +9,10 @@ pub const PET_DAMAGE_SHARE_MAX_DISTANCE: f64 = 2500.0;
 /// Chronicle 4 strict 3D EXP-share radius between a pet and a slain monster.
 pub const PET_EXP_SHARE_RADIUS_3D: f64 = 1500.0;
 
+/// Chronicle 4 dead pet corpse vanish window in milliseconds (20 minutes = 1,200 s).
+/// If not resurrected before expiry, the corpse and its control item disappear permanently.
+pub const PET_CORPSE_VANISH_MS: u64 = 1_200_000;
+
 /// Exact ECMAScript `Math.round(x)` semantics (ties round toward `+infinity`).
 #[inline]
 fn js_round(x: f64) -> f64 {

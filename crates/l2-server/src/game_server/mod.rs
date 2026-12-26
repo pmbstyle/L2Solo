@@ -1699,7 +1699,9 @@ impl GameRuntime {
         );
         let npc_day_night_spawns_us = perf::elapsed_us(t_dn);
         let t_lc = Instant::now();
-        tick_npc_lifecycle(
+        tick_npc_lifecycle_with_store(
+            Some(&self.world_data),
+            Some(&self.store),
             &mut state,
             now_ms,
             self.opts.aoi_radius,

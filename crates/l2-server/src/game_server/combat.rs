@@ -778,7 +778,7 @@ fn apply_damage_to_npc(
         state.npc_world.npc_skill_cooldowns.remove(&npc_id);
         state.npc_world.npc_last_debuff_at_ms.remove(&npc_id);
         let decay_ms = if is_persistent_pet {
-            corpse_time_ms.max(600_000)
+            state.sim.config.general.pet_corpse_vanish_ms
         } else {
             l2_world_data::spawn::effective_corpse_time_ms(corpse_time_ms, sweepable)
         };

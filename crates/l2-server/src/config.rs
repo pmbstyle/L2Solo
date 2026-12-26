@@ -210,6 +210,9 @@ pub struct GeneralConfig {
     pub pet_feed_interval_ms: u64,
     /// `[General] petStarvationGraceMs`: grace duration at `fed == 0` before pet leaves (default `60_000` ms).
     pub pet_starvation_grace_ms: u64,
+    /// `[General] petCorpseVanishMs`: C4 dead pet corpse persistence window before permanent vanish
+    /// (default `1_200_000` ms = 20 minutes).
+    pub pet_corpse_vanish_ms: u64,
     /// `[General] epochOffsetMs`: optional signed epoch offset in ms (default `0`).
     /// Used by isolated tests to position the wall clock inside C4 UTC windows without altering rules.
     pub epoch_offset_ms: i64,
@@ -241,6 +244,7 @@ impl Default for GeneralConfig {
             auto_class_master: false,
             pet_feed_interval_ms: 10_000,
             pet_starvation_grace_ms: 60_000,
+            pet_corpse_vanish_ms: l2_c4_rules_core::pet_rules::PET_CORPSE_VANISH_MS,
             epoch_offset_ms: 0,
         }
     }
@@ -1068,6 +1072,10 @@ fn build_server_config(
     }
     if let Some(v) = get_opt(ini, "General", "petStarvationGraceMs") {
         cfg.general.pet_starvation_grace_ms = u64::from(parse_u32("General", "petStarvationGraceMs", v)?);
+    }
+    if let Some(v) = get_opt(ini, "General", "petCorpseVanishMs") {
+        cfg.general.pet_corpse_vanish_ms =
+            u64::from(parse_u32("General", "petCorpseVanishMs", v)?).max(10);
     }
     if let Some(v) = get_opt(ini, "General", "autoLearnSkills")
         .or_else(|| get_opt(ini, "General", "auto_learn_skills"))

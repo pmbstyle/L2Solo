@@ -1,7 +1,7 @@
 //! Unified Honest C4 (Protocol 656) Completeness Map for Layer 1 (0 bots).
 //!
-//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 199
-//! normal-path oracle checks across the 8 verifier modules (195 domain checks
+//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 200
+//! normal-path oracle checks across the 8 verifier modules (196 domain checks
 //! plus 4 harness infrastructure checks), explicitly enumerates every `Blind`
 //! subsystem and remaining JS/MJS tooling debt, and enforces strict check
 //! bijection against the oracle source files on disk.
@@ -247,7 +247,7 @@ pub struct CompletenessMapReport {
 }
 
 /// The 4 harness-infrastructure checks excluded from gameplay contract counts
-/// but explicitly accounted for in the 199/199 check bijection.
+/// but explicitly accounted for in the 200/200 check bijection.
 pub const HARNESS_INFRA_CHECK_IDS: &[&str] = &[
     "lobby_relog::clean_shutdown",
     "lobby_relog::admin_buff_persisted",
@@ -293,7 +293,7 @@ pub const FAIL_ONLY_HARNESS_GUARD_IDS: &[&str] = &[
     "town_npcs::world_sweep_char_setup",
 ];
 
-/// Canonical list of all 199 normal-path check IDs across all 8 oracle modules.
+/// Canonical list of all 200 normal-path check IDs across all 8 oracle modules.
 pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     // lobby_relog (17)
     "lobby_relog::login_server_auth",
@@ -456,7 +456,7 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_combat_skills::cp_combat_potions_regen",
     "c4_combat_skills::enchanting_beyond_plus_one",
     "c4_combat_skills::henna_tattoos",
-    // c4_party_pets_ai (22)
+    // c4_party_pets_ai (23)
     "c4_party_pets_ai::live_geodata_movement_los",
     "c4_party_pets_ai::party_individual_level_gap_penalty",
     "c4_party_pets_ai::party_remainder_random_distribution",
@@ -466,6 +466,7 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_party_pets_ai::pet_hunger_autofeed_starvation_and_logout",
     "c4_party_pets_ai::pet_inventory_equip_rename_and_pk_drop",
     "c4_party_pets_ai::pet_death_exp_penalty_war_or_siege_only",
+    "c4_party_pets_ai::pet_death_vanish_timer",
     "c4_party_pets_ai::pet_summon_soulshot_spiritshot",
     "c4_party_pets_ai::pet_exp_share_3d_radius_1500_and_party_order",
     "c4_party_pets_ai::party_full_inventory_skip_and_quest_item_owner",
@@ -1659,10 +1660,10 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
     C4Contract {
         id: "d5.pet_death_vanish_timer",
         domain: DomainId::Domain5,
-        title: "Pet death corpse vanish timer",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage confirming dead pet corpse persistence window and automatic vanish expiry.",
+        title: "Pet death corpse vanish timer (20 min default, stale-decay safe, collar expiry)",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_party_pets_ai::pet_death_vanish_timer"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1785,10 +1786,10 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
     C4Contract {
         id: "d5.pet_cubic_lifecycle_partial",
         domain: DomainId::Domain5,
-        title: "Pet & cubic lifecycle partial live check",
-        status: ContractStatus::StubBypassable,
+        title: "Pet & cubic lifecycle (combat, feeding, cubic procs & cap)",
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["combat_ai_pets::pet_cubic_lifecycle"],
-        gap_reason: "Partial summon/unsummon lifecycle check; omits full pet combat, feeding penalties, cubic proc ticks, and cap enforcement.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1822,9 +1823,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d5.party_lifecycle",
         domain: DomainId::Domain5,
         title: "Party lifecycle & PartySpelled (0xee)",
-        status: ContractStatus::OracleReadyRed,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["clans_economy_endgame::party_lifecycle"],
-        gap_reason: "Anti-stub live E2E check currently failing on PartySpelled (0xee) parity.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2649,13 +2650,13 @@ fn extract_module_check_literals(src: &str) -> BTreeSet<String> {
     ids
 }
 
-/// Validates structural invariants, exact 199/199 check bijection, and (when
+/// Validates structural invariants, exact 200/200 check bijection, and (when
 /// `repo_root` contains `crates/l2-base-c4-verifier/src/oracles/`) exact
 /// correspondence with all oracle source literals on disk.
 pub fn validate_c4_map(repo_root: Option<&Path>) -> Result<(), String> {
-    if ALL_ORACLE_CHECK_IDS.len() != 199 {
+    if ALL_ORACLE_CHECK_IDS.len() != 200 {
         return Err(format!(
-            "ALL_ORACLE_CHECK_IDS must have 199 entries, found {}",
+            "ALL_ORACLE_CHECK_IDS must have 200 entries, found {}",
             ALL_ORACLE_CHECK_IDS.len()
         ));
     }

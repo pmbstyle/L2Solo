@@ -5080,21 +5080,25 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     .ok_or_else(|| "missing c1 UserInfo (0x04)".to_string())?;
                 let c1_ui = decode_user_info(&c1_pos.body)
                     .map_err(|e| format!("decode c1 UserInfo: {e:?}"))?;
-                teleport_and_appear(&mut c2, c1_ui.x, c1_ui.y, c1_ui.z, timeout)?;
+                teleport_and_appear(&mut c2, c1_ui.x, c1_ui.y, c1_ui.z, timeout)
+                    .map_err(|e| format!("tp c2 to c1: {e}"))?;
                 let seq_inv = c2.next_seq();
                 c1.ask_for_team_up(CHAR_2, 1)?;
-                c2.wait_packet(seq_inv, Duration::from_secs(3), |p| p.opcode == Some(0x39))?;
+                c2.wait_packet(seq_inv, Duration::from_secs(3), |p| p.opcode == Some(0x39))
+                    .map_err(|e| format!("wait c2 AskForTeamUp (0x39): {e}"))?;
                 let seq_acc = c1.next_seq();
                 let seq_win = c2.next_seq();
                 c2.answer_for_team_up(1)?;
                 let jp = decode_join_party(
-                    &c1.wait_packet(seq_acc, Duration::from_secs(3), |p| p.opcode == Some(0x3a))?.body,
+                    &c1.wait_packet(seq_acc, Duration::from_secs(3), |p| p.opcode == Some(0x3a))
+                        .map_err(|e| format!("wait c1 JoinParty (0x3a): {e}"))?.body,
                 )
                 .map_err(|e| format!("decode JoinParty: {e}"))?;
                 if jp.response != 1 {
                     return Err(format!("JoinParty expected 1, got {}", jp.response));
                 }
-                let pwin_pkt = c2.wait_packet(seq_win, Duration::from_secs(3), |p| p.opcode == Some(0x4e))?;
+                let pwin_pkt = c2.wait_packet(seq_win, Duration::from_secs(3), |p| p.opcode == Some(0x4e))
+                    .map_err(|e| format!("wait c2 PartySmallWindowAll (0x4e): {e}"))?;
                 let pwin = decode_party_small_window_all(&pwin_pkt.body)
                     .map_err(|e| format!("decode PartySmallWindowAll (0x4e): {e:?}"))?;
                 if pwin.distribution != 1 {
@@ -5107,9 +5111,18 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 // Also capture non-raid Gremlin (5198) live MAX_HP from kill_mob's target-select StatusUpdate(0x0e).
                 let mut killed_ids = HashSet::new();
                 let mob1 = wait_for_mob(&mut c1, GREMLIN_TEMPLATE_ID, true, &killed_ids, 1500.0, timeout)?;
+                // Co-locate c1 and c2 at mob1's exact spawn cell so geodata cliffs/steps never block straight-line approach.
+                teleport_and_appear(&mut c1, mob1.x, mob1.y, mob1.z, timeout)
+                    .map_err(|e| format!("tp c1 to mob1: {e}"))?;
+                teleport_and_appear(&mut c2, mob1.x, mob1.y, mob1.z, timeout)
+                    .map_err(|e| format!("tp c2 to mob1: {e}"))?;
                 let seq_before_gkill = c1.next_seq();
                 killed_ids.insert(mob1.object_id);
-                kill_mob(&mut c1, &mob1, Duration::from_secs(30), 400)?;
+                kill_mob(&mut c1, &mob1, Duration::from_secs(45), 400)
+                    .map_err(|e| {
+                        let ops: Vec<Option<u8>> = c1.packets_from(seq_before_gkill).map(|p| p.opcode).collect();
+                        format!("kill_mob mob1 ({}, {}, {}, {}): {e} ops={ops:02x?}", mob1.object_id, mob1.x, mob1.y, mob1.z)
+                    })?;
                 gremlin_max_hp_cell = c1
                     .packets_from(seq_before_gkill)
                     .filter(|p| p.opcode == Some(0x0e))
@@ -5130,14 +5143,18 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 // Negative control: refresh c1's post-kill position and place c2 > 3000 units away; c2 must gain 0 EXP/SP on second kill.
                 let (c1_now_x, c1_now_y, c1_now_z) = c1.actor_loc();
                 let c2_far = (c1_now_x.saturating_add(4500), c1_now_y, c1_now_z);
-                teleport_and_appear(&mut c2, c2_far.0, c2_far.1, c2_far.2, timeout)?;
+                teleport_and_appear(&mut c2, c2_far.0, c2_far.1, c2_far.2, timeout)
+                    .map_err(|e| format!("tp c2 far: {e}"))?;
                 let mob2 = wait_for_mob(&mut c1, GREMLIN_TEMPLATE_ID, true, &killed_ids, 1500.0, timeout)?;
                 let mob2_dist = dist_2d(mob2.x, mob2.y, c2_far.0, c2_far.1);
                 if mob2_dist <= PARTY_REWARD_RADIUS {
                     return Err(format!("setup error: mob2 only {mob2_dist:.1} units from out-of-range c2"));
                 }
                 killed_ids.insert(mob2.object_id);
-                kill_mob(&mut c1, &mob2, Duration::from_secs(30), 400)?;
+                teleport_and_appear(&mut c1, mob2.x, mob2.y, mob2.z, timeout)
+                    .map_err(|e| format!("tp c1 to mob2: {e}"))?;
+                kill_mob(&mut c1, &mob2, Duration::from_secs(45), 400)
+                    .map_err(|e| format!("kill_mob mob2: {e}"))?;
                 c2.pump(Duration::from_millis(300));
                 let (c1_exp2, c1_sp2) = read_char_exp_sp_ro(&db_path, CHAR_1)?;
                 let (c2_exp2, c2_sp2) = read_char_exp_sp_ro(&db_path, CHAR_2)?;
@@ -5149,8 +5166,10 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 // Verify PartySpelled (0xee) via real admin-full-buff bypass + confirmed AbnormalStatusUpdate (0x7f) on c1.
                 // Explicitly co-locate BOTH c1 and c2 at GIRAN_RENDEZVOUS (avoiding stale pre-combat c1.actor_loc() after MoveToLocation).
                 let c1_id = c1.actor_id().ok_or_else(|| "missing c1 actor_id".to_string())?;
-                teleport_and_appear(&mut c1, GIRAN_RENDEZVOUS.0, GIRAN_RENDEZVOUS.1, GIRAN_RENDEZVOUS.2, timeout)?;
-                teleport_and_appear(&mut c2, GIRAN_RENDEZVOUS.0, GIRAN_RENDEZVOUS.1, GIRAN_RENDEZVOUS.2, timeout)?;
+                teleport_and_appear(&mut c1, GIRAN_RENDEZVOUS.0, GIRAN_RENDEZVOUS.1, GIRAN_RENDEZVOUS.2, timeout)
+                    .map_err(|e| format!("tp c1 to giran: {e}"))?;
+                teleport_and_appear(&mut c2, GIRAN_RENDEZVOUS.0, GIRAN_RENDEZVOUS.1, GIRAN_RENDEZVOUS.2, timeout)
+                    .map_err(|e| format!("tp c2 to giran: {e}"))?;
                 let seq_abn = c1.next_seq();
                 let seq_spelled = c2.next_seq();
                 c1.bypass("admin-full-buff")?;
@@ -5162,23 +5181,55 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 if abn_entries.is_empty() {
                     return Err("admin-full-buff applied 0 effects on c1".to_string());
                 }
-                let abn_skill_ids: HashSet<i32> = abn_entries.iter().map(|&(sid, _, _)| sid).collect();
+                let abn_by_skill: std::collections::HashMap<i32, i16> = abn_entries
+                    .iter()
+                    .map(|&(sid, lv, _)| (sid, lv))
+                    .collect();
+                let seq_self_spelled = seq_abn;
+                c1.pump(Duration::from_millis(200));
                 c2.pump(Duration::from_millis(500));
-                let saw_party_spelled = c2.packets_from(seq_spelled).any(|p| {
-                    decode_party_spelled(&p.body).is_ok_and(|ps| {
+                let matched_party_spelled = c2
+                    .packets_from(seq_spelled)
+                    .filter_map(|p| decode_party_spelled(&p.body).ok())
+                    .find(|ps| {
                         ps.summon == 0
                             && ps.object_id == c1_id
-                            && ps.entries.iter().any(|&(sid, _, _)| abn_skill_ids.contains(&sid))
-                    })
+                            && ps.entries.iter().any(|&(sid, lv, dur)| {
+                                dur > 0 && abn_by_skill.get(&sid) == Some(&lv)
+                            })
+                    });
+                let saw_party_spelled = matched_party_spelled.is_some();
+                let self_got_party_spelled = c1.packets_from(seq_self_spelled).any(|p| {
+                    decode_party_spelled(&p.body)
+                        .is_ok_and(|ps| ps.summon == 0 && ps.object_id == c1_id)
                 });
+                if self_got_party_spelled {
+                    return Err("PartySpelled (0xee) was echoed back to caster c1 for itself".to_string());
+                }
                 let seq_dis1 = c1.next_seq();
                 let seq_dis2 = c2.next_seq();
                 c1.request_dismiss_party()?;
-                c1.wait_packet(seq_dis1, Duration::from_secs(3), |p| p.opcode == Some(0x50))?;
-                c2.wait_packet(seq_dis2, Duration::from_secs(3), |p| p.opcode == Some(0x50))?;
+                c1.wait_packet(seq_dis1, Duration::from_secs(3), |p| p.opcode == Some(0x50))
+                    .map_err(|e| format!("wait c1 PartySmallWindowDeleteAll (0x50): {e}"))?;
+                c2.wait_packet(seq_dis2, Duration::from_secs(3), |p| p.opcode == Some(0x50))
+                    .map_err(|e| format!("wait c2 PartySmallWindowDeleteAll (0x50): {e}"))?;
+                // Negative control: after party dismissal, refreshing buffs on c1 must NOT send PartySpelled (0xee) to c2.
+                let seq_abn_after = c1.next_seq();
+                let seq_spelled_after = c2.next_seq();
+                c1.bypass("admin-full-buff")?;
+                c1.wait_packet(seq_abn_after, Duration::from_secs(3), |p| p.opcode == Some(0x7f))
+                    .map_err(|e| format!("post-dismiss admin-full-buff did not emit 0x7f on c1: {e}"))?;
+                c2.pump(Duration::from_millis(400));
+                let leaked_after_dismiss = c2.packets_from(seq_spelled_after).any(|p| {
+                    decode_party_spelled(&p.body)
+                        .is_ok_and(|ps| ps.summon == 0 && ps.object_id == c1_id)
+                });
+                if leaked_after_dismiss {
+                    return Err("PartySpelled (0xee) leaked to former party member c2 after dismiss".to_string());
+                }
                 Ok((
                     format!(
-                        "party vecs(mem={mem_n} scope={scope_n}); dist=1; in-range EXP/SP c1=({c1_exp0}->{c1_exp1},{c1_sp0}->{c1_sp1}) c2=({c2_exp0}->{c2_exp1},{c2_sp0}->{c2_sp1}); out-of-range(dist={mob2_dist:.0}) c2=({c2_exp1}->{c2_exp2},{c2_sp1}->{c2_sp2}); c1_buffs={}; party_spelled_0xee={saw_party_spelled}",
+                        "party vecs(mem={mem_n} scope={scope_n}); dist=1; in-range EXP/SP c1=({c1_exp0}->{c1_exp1},{c1_sp0}->{c1_sp1}) c2=({c2_exp0}->{c2_exp1},{c2_sp0}->{c2_sp1}); out-of-range(dist={mob2_dist:.0}) c2=({c2_exp1}->{c2_exp2},{c2_sp1}->{c2_sp2}); c1_buffs={}; party_spelled_0xee={saw_party_spelled}; self_echo=false; post_dismiss_leak=false",
                         abn_entries.len()
                     ),
                     saw_party_spelled,

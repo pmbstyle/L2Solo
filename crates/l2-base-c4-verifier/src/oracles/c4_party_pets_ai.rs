@@ -1187,23 +1187,23 @@ const SYSMSG_PET_STARVING_WARNING: i32 = 595;
 const SYSMSG_PET_ATE_FOOD: i32 = 1527;
 
 #[derive(Clone, Debug)]
-struct PetInfoFull {
-    summon_type: i32,
-    object_id: i32,
-    cast_spd: i32,
-    atk_spd: i32,
-    run_spd: i32,
-    walk_spd: i32,
-    name: String,
-    fed: i32,
-    max_fed: i32,
-    load: i32,
-    max_load: i32,
-    p_atk: i32,
-    m_atk: i32,
+pub(crate) struct PetInfoFull {
+    pub summon_type: i32,
+    pub object_id: i32,
+    pub cast_spd: i32,
+    pub atk_spd: i32,
+    pub run_spd: i32,
+    pub walk_spd: i32,
+    pub name: String,
+    pub fed: i32,
+    pub max_fed: i32,
+    pub load: i32,
+    pub max_load: i32,
+    pub p_atk: i32,
+    pub m_atk: i32,
 }
 
-fn decode_pet_info_full(body: &[u8]) -> Option<PetInfoFull> {
+pub(crate) fn decode_pet_info_full(body: &[u8]) -> Option<PetInfoFull> {
     if body.first().copied() != Some(0xb1) {
         return None;
     }
@@ -1680,6 +1680,276 @@ fn check_new_2_6_pet_hunger_autofeed(
             base.run_spd,
             hungry_pi.as_ref().map(|h| h.run_spd).unwrap_or(-1),
         ))
+    })();
+    drop(harness);
+    res
+}
+
+fn decode_pet_delete_pkt(body: &[u8]) -> Option<(i32, i32)> {
+    if body.len() < 9 || body[0] != 0xb6 {
+        return None;
+    }
+    Some((
+        i32::from_le_bytes([body[1], body[2], body[3], body[4]]),
+        i32::from_le_bytes([body[5], body[6], body[7], body[8]]),
+    ))
+}
+
+fn decode_pet_status_show_pkt(body: &[u8]) -> Option<i32> {
+    if body.len() < 5 || body[0] != 0xb0 {
+        return None;
+    }
+    Some(i32::from_le_bytes([body[1], body[2], body[3], body[4]]))
+}
+
+fn kill_pet_with_attacker(
+    label: &str,
+    owner: &mut C4WireClient,
+    attacker: &mut C4WireClient,
+    db_path: &Path,
+    pet_oid: i32,
+    collar_oid: i64,
+    spot: (i32, i32, i32),
+    seq_owner_start: u64,
+) -> Result<Instant, String> {
+    attacker.attack(pet_oid, spot.0, spot.1, spot.2, true)?;
+    let mut last_attack = Instant::now();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while Instant::now() < deadline {
+        let _ = owner.poll_packet(Duration::from_millis(100));
+        let _ = attacker.poll_packet(Duration::from_millis(100));
+        let saw_die = owner.packets_from(seq_owner_start).any(|p| {
+            p.opcode == Some(0x06)
+                && p.body.len() >= 5
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == pet_oid
+        }) || owner.packets_from(seq_owner_start).any(|p| {
+            p.opcode == Some(0xb1)
+                && decode_pet_info_summary(&p.body)
+                    .is_ok_and(|info| info.object_id == pet_oid && info.hp <= 0)
+        });
+        if saw_die {
+            return Ok(Instant::now());
+        }
+        if let Some(r) = read_pet_row_ro(db_path, 12_077)?
+            && r.object_id == collar_oid
+            && r.dead != 0
+        {
+            return Ok(Instant::now());
+        }
+        if last_attack.elapsed() >= Duration::from_millis(1200) {
+            let _ = attacker.attack(pet_oid, spot.0, spot.1, spot.2, true);
+            last_attack = Instant::now();
+        }
+    }
+    Err(format!("{label}: Wolf pet {pet_oid} did not die within 20s"))
+}
+
+fn check_pet_death_vanish_timer(
+    config: &OracleConfig,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    if l2_c4_rules_core::pet_rules::PET_CORPSE_VANISH_MS != 1_200_000 {
+        return Err(fail_msg(format!(
+            "PET_CORPSE_VANISH_MS={} != canonical C4 1_200_000 (20 min)",
+            l2_c4_rules_core::pet_rules::PET_CORPSE_VANISH_MS
+        )));
+    }
+    // Use 24s vanish window so the 15s C4 pet resurrection scroll (6387 / skill 2179) completes
+    // cleanly before the first death expires, while still proving stale-decay safety + expiry live.
+    const VANISH_MS: u64 = 24_000;
+    let _slot = config.acquire_server_slot();
+    let (harness, game_port) = spawn_pet_harness(
+        config,
+        "l2-oracle-c4-pet-vanish-",
+        "petCorpseVanishMs = 24000\npetFeedIntervalMs = 60000",
+    )
+    .map_err(fail_msg)?;
+    let db_path = harness.db_path().to_path_buf();
+    let res = (|| -> Result<String, (String, Option<String>)> {
+        let (mut c1, _) = login_or_create_char(game_port, "headless_pv1", "HeadlessPv1", 0, timeout)
+            .map_err(fail_msg)?;
+        let (mut c2, _) = login_or_create_char(game_port, "headless_pv2", "HeadlessPv2", 0, timeout)
+            .map_err(|e| {
+                c1.close_now();
+                fail_msg(e)
+            })?;
+        let inner = (|| -> Result<String, String> {
+            admin_set_level(&mut c1, 20, timeout)?;
+            admin_set_level(&mut c2, 65, timeout)?;
+            admin_give_adena(&mut c2, "HeadlessPv2", 500_000, timeout)?;
+            if let Ok(items) = admin_shop_buy(&mut c2, "weapon-c", 73, 1, timeout)
+                && let Some(wpn) = items.iter().find(|i| i.item_id == 73)
+            {
+                let _ = c2.use_item(wpn.object_id);
+                c2.pump(Duration::from_millis(120));
+            }
+            let _ = admin_full_buff(&mut c2, timeout);
+            let inv_col = admin_shop_buy(&mut c1, "pet-summons", WOLF_COLLAR_ID, 1, timeout)?;
+            let collar_oid = inv_col
+                .iter()
+                .find(|i| i.item_id == WOLF_COLLAR_ID)
+                .map(|i| i.object_id)
+                .ok_or_else(|| "wolf collar missing".to_string())?;
+            let inv_res = admin_shop_buy(&mut c1, "supply-resurrect", 6387, 1, timeout)?;
+            let scroll_6387_oid = inv_res
+                .iter()
+                .find(|i| i.item_id == 6387)
+                .map(|i| i.object_id)
+                .ok_or_else(|| "pet resurrect scroll 6387 missing".to_string())?;
+            admin_teleport_and_appear(&mut c1, FELIM_SCOUT_SPOT.0, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2, timeout)?;
+            let seq_pet = c1.next_seq();
+            c1.use_item(collar_oid)?;
+            let pet_pkt = c1
+                .wait_packet(seq_pet, Duration::from_secs(10), |p| p.opcode == Some(0xb1))
+                .map_err(|e| format!("summon wolf PetInfo (0xb1): {e}"))?;
+            let pet_oid = decode_pet_info_summary(&pet_pkt.body)
+                .map_err(|e| format!("decode wolf PetInfo: {e}"))?
+                .object_id;
+            let seq_vis = c2.next_seq();
+            admin_teleport_and_appear(&mut c2, FELIM_SCOUT_SPOT.0 + 40, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2, timeout)?;
+            c2.wait_packet(seq_vis, timeout, |p| {
+                p.opcode == Some(0x16)
+                    && decode_npc_info_header(&p.body).is_ok_and(|h| h.object_id == pet_oid)
+            })
+            .map_err(|e| format!("c2 did not observe wolf {pet_oid}: {e}"))?;
+
+            // Kill #1 outside peace zone.
+            let seq_k1_c1 = c1.next_seq();
+            let seq_k1_c2 = c2.next_seq();
+            let t_kill1 = kill_pet_with_attacker(
+                "kill1",
+                &mut c1,
+                &mut c2,
+                &db_path,
+                pet_oid,
+                collar_oid.into(),
+                FELIM_SCOUT_SPOT,
+                seq_k1_c1,
+            )?;
+            let _ = stop_auto_attack(&mut c2, (FELIM_SCOUT_SPOT.0 + 40, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2));
+
+            // Positive control 1: corpse persists inside the vanish window (2s < 24s).
+            let persist_target = t_kill1 + Duration::from_millis(1_800);
+            while Instant::now() < persist_target {
+                let _ = c1.poll_packet(Duration::from_millis(100));
+                let _ = c2.poll_packet(Duration::from_millis(100));
+            }
+            if c1.packets_from(seq_k1_c1).any(|p| decode_pet_delete_pkt(&p.body) == Some((2, pet_oid))) {
+                return Err("PetDelete (0xb6) fired prematurely during kill #1 corpse window".to_string());
+            }
+            if c2.packets_from(seq_k1_c2).any(|p| {
+                p.opcode == Some(0x12) && decode_delete_object_id(&p.body).ok() == Some(pet_oid)
+            }) {
+                return Err("DeleteObject (0x12) fired prematurely to observer during kill #1 corpse window".to_string());
+            }
+            let dead_row1 = read_pet_row_ro(&db_path, 12_077)?
+                .ok_or_else(|| "pet_data vanished prematurely after kill #1".to_string())?;
+            if dead_row1.dead == 0 {
+                return Err("pet_data.dead was 0 after kill #1".to_string());
+            }
+            if !request_inv_items(&mut c1, timeout)?
+                .iter()
+                .any(|i| i.object_id == collar_oid)
+            {
+                return Err("wolf collar disappeared prematurely after kill #1".to_string());
+            }
+
+            // Positive control 2: resurrect with 6387 (skill 2179), then re-kill (#2) before kill #1's timer expires.
+            select_target(&mut c1, pet_oid, FELIM_SCOUT_SPOT.0, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2, timeout)?;
+            let seq_rev = c1.next_seq();
+            c1.use_item(scroll_6387_oid)?;
+            c1.wait_packet(seq_rev, Duration::from_secs(20), |p| {
+                p.opcode == Some(0x07)
+                    && p.body.len() >= 5
+                    && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == pet_oid
+            })
+            .map_err(|e| format!("6387 pet resurrection did not emit Revive (0x07) for {pet_oid}: {e}"))?;
+            let rev_row = read_pet_row_ro(&db_path, 12_077)?
+                .ok_or_else(|| "pet_data missing after revive".to_string())?;
+            if rev_row.dead != 0 {
+                return Err("pet_data.dead stayed non-zero after Revive".to_string());
+            }
+            let seq_k2_c1 = c1.next_seq();
+            let seq_k2_c2 = c2.next_seq();
+            let t_kill2 = kill_pet_with_attacker(
+                "kill2",
+                &mut c1,
+                &mut c2,
+                &db_path,
+                pet_oid,
+                collar_oid.into(),
+                FELIM_SCOUT_SPOT,
+                seq_k2_c1,
+            )?;
+            let _ = stop_auto_attack(&mut c2, (FELIM_SCOUT_SPOT.0 + 40, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2));
+
+            // Wait past kill #1's stale deadline (VANISH_MS + 700ms) while still before kill #2's deadline.
+            let stale_check_at = t_kill1 + Duration::from_millis(VANISH_MS + 700);
+            let kill2_expiry_guard = t_kill2 + Duration::from_millis(VANISH_MS - 2_000);
+            if stale_check_at < kill2_expiry_guard {
+                while Instant::now() < stale_check_at {
+                    let _ = c1.poll_packet(Duration::from_millis(120));
+                    let _ = c2.poll_packet(Duration::from_millis(120));
+                }
+                if c1.packets_from(seq_k2_c1).any(|p| decode_pet_delete_pkt(&p.body) == Some((2, pet_oid))) {
+                    return Err("stale kill #1 decay timer deleted re-killed pet corpse early".to_string());
+                }
+                if c2.packets_from(seq_k2_c2).any(|p| {
+                    p.opcode == Some(0x12) && decode_delete_object_id(&p.body).ok() == Some(pet_oid)
+                }) {
+                    return Err("stale kill #1 decay timer sent DeleteObject for re-killed pet early".to_string());
+                }
+                if read_pet_row_ro(&db_path, 12_077)?.is_none_or(|r| r.dead == 0) {
+                    return Err("pet_data missing or alive at stale kill #1 deadline".to_string());
+                }
+            } else {
+                return Err(format!(
+                    "timing setup skipped stale-decay check (stale={stale_check_at:?} >= guard={kill2_expiry_guard:?})"
+                ));
+            }
+
+            // Expiry + negative control: wait for kill #2's vanish timer to expire automatically.
+            let expiry_deadline = t_kill2 + Duration::from_millis(VANISH_MS + 8_000);
+            let mut saw_pet_del = false;
+            let mut saw_pet_hide = false;
+            let mut saw_obs_del = false;
+            while Instant::now() < expiry_deadline {
+                let _ = c1.poll_packet(Duration::from_millis(150));
+                let _ = c2.poll_packet(Duration::from_millis(150));
+                saw_pet_del = c1
+                    .packets_from(seq_k2_c1)
+                    .any(|p| decode_pet_delete_pkt(&p.body) == Some((2, pet_oid)));
+                saw_pet_hide = c1
+                    .packets_from(seq_k2_c1)
+                    .any(|p| decode_pet_status_show_pkt(&p.body) == Some(0));
+                saw_obs_del = c2.packets_from(seq_k2_c2).any(|p| {
+                    p.opcode == Some(0x12) && decode_delete_object_id(&p.body).ok() == Some(pet_oid)
+                });
+                if saw_pet_del && saw_pet_hide && saw_obs_del {
+                    break;
+                }
+            }
+            if !saw_pet_del || !saw_pet_hide || !saw_obs_del {
+                return Err(format!(
+                    "pet corpse vanish incomplete after {VANISH_MS}ms (pet_del_0xb6={saw_pet_del}, status_hide_0xb0={saw_pet_hide}, obs_del_0x12={saw_obs_del})"
+                ));
+            }
+            if read_pet_row_ro(&db_path, 12_077)?.is_some() {
+                return Err("pet_data row survived corpse vanish expiry".to_string());
+            }
+            if request_inv_items(&mut c1, timeout)?
+                .iter()
+                .any(|i| i.object_id == collar_oid)
+            {
+                return Err("wolf collar survived corpse vanish expiry".to_string());
+            }
+            Ok(format!(
+                "default=1200000ms(20m); live petCorpseVanishMs={VANISH_MS}: kill1 persisted>1.8s, revived(6387)+re-killed survived stale kill1 deadline, kill2 expired with PetDelete(0xb6)+PetStatusShow(0)+DeleteObject(0x12), pet_data & collar purged"
+            ))
+        })();
+        c1.logout_graceful(Duration::from_secs(2));
+        c2.logout_graceful(Duration::from_secs(2));
+        inner.map_err(fail_msg)
     })();
     drop(harness);
     res
@@ -3441,7 +3711,7 @@ fn check_new_2_12_party_pos_cadence_and_sysmsgs(
     ))
 }
 
-fn summon_cubic_and_wait_userinfo(
+pub(crate) fn summon_cubic_and_wait_userinfo(
     client: &mut C4WireClient,
     actor_id: i32,
     skill_id: i32,
@@ -6318,6 +6588,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         "c4_party_pets_ai::pet_inventory_equip_rename_and_pk_drop",
         "c4_party_pets_ai::pet_summon_soulshot_spiritshot",
         "c4_party_pets_ai::pet_death_exp_penalty_war_or_siege_only",
+        "c4_party_pets_ai::pet_death_vanish_timer",
         "c4_party_pets_ai::pet_exp_share_3d_radius_1500_and_party_order",
     ];
     let party_ids = [
@@ -6368,6 +6639,14 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     "c4_party_pets_ai::pet_summon_soulshot_spiritshot",
                     GROUP,
                     check_new_2_9_pet_shots(config, timeout),
+                );
+            }
+            if config.matches_check("c4_party_pets_ai::pet_death_vanish_timer") {
+                record_check(
+                    &mut sub,
+                    "c4_party_pets_ai::pet_death_vanish_timer",
+                    GROUP,
+                    check_pet_death_vanish_timer(config, timeout),
                 );
             }
             let want_death_exp = config.matches_check("c4_party_pets_ai::pet_death_exp_penalty_war_or_siege_only");

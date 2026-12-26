@@ -1364,6 +1364,8 @@ pub(super) fn refresh_player_after_effect_change(
             }
         }
     }
+
+    super::party::broadcast_party_spelled_for_char(state, char_id, now_ms, outbound);
 }
 
 /// C4 `EffectRestrictions.interruptOnApply` for a player target: control
