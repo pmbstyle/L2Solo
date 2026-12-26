@@ -705,6 +705,8 @@ impl GameRuntime {
                 || is_castle_regalia(target.self_id)
                 || (l2_siege_core::olympiad::is_hero_weapon_id(i64::from(target.self_id))
                     && !super::olympiad::is_active_hero(state, char_id))
+                || (super::olympiad::is_noblesse_tiara(target.self_id)
+                    && !super::olympiad::is_noblesse(state, char_id))
             {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -1808,6 +1810,7 @@ pub(super) fn handle_crystallize_item(
                 return None;
             }
             if l2_siege_core::olympiad::is_hero_weapon_id(i64::from(item.self_id))
+                || super::olympiad::is_noblesse_tiara(item.self_id)
                 || l2_items_core::enchant_rules::is_fishing_rod(item.self_id as i32)
             {
                 return None;

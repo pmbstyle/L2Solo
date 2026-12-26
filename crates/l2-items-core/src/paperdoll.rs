@@ -21,6 +21,7 @@ pub const SLOT_HAIR: i32 = 16;
 const BEGINNER_SOULSHOT_ID: u32 = 5789;
 const BEGINNER_SPIRITSHOT_ID: u32 = 5790;
 const CLAN_AMBITION_SEAL_ID: u32 = 3870;
+const NOBLESSE_TIARA_ID: u32 = 7694;
 
 /// Returns `true` for C4 wearable categories (`Weapon.*` and `Armor.*`, including jewelry).
 #[inline]
@@ -49,6 +50,7 @@ pub fn is_drop_restricted(self_id: u32) -> bool {
     self_id == BEGINNER_SOULSHOT_ID
         || self_id == BEGINNER_SPIRITSHOT_ID
         || self_id == CLAN_AMBITION_SEAL_ID
+        || self_id == NOBLESSE_TIARA_ID
         || is_castle_regalia(self_id)
 }
 
@@ -477,5 +479,11 @@ mod tests {
         assert_eq!(plan_equip_with_last_slot(&dual_and_full, 501, SLOT_SHIELD, None).unwrap().unequip_ids, vec![401]);
         assert_eq!(plan_equip_with_last_slot(&dual_and_full, 502, SLOT_CHEST, None).unwrap().unequip_ids, vec![402]);
         assert_eq!(plan_equip_with_last_slot(&dual_and_full, 503, SLOT_PANTS, None).unwrap().unequip_ids, vec![402]);
+    }
+
+    #[test]
+    fn noblesse_tiara_is_drop_restricted() {
+        assert!(is_drop_restricted(NOBLESSE_TIARA_ID));
+        assert!(!is_drop_restricted(6842));
     }
 }

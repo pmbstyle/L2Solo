@@ -875,10 +875,10 @@ impl GameRuntime {
                 .items
                 .iter()
                 .any(|l| super::summon::is_summoned_pet_control_item(state, char_id, l.object_id));
-            let own_has_hero_weapon = active
-                .items
-                .iter()
-                .any(|l| super::olympiad::is_hero_weapon_untradeable(l.self_id));
+            let own_has_hero_weapon = active.items.iter().any(|l| {
+                super::olympiad::is_hero_weapon_untradeable(l.self_id)
+                    || super::olympiad::is_noblesse_tiara(l.self_id)
+            });
             if own_has_summoned || own_has_hero_weapon {
                 cancel_trade_pair(state, char_id, partner_char, outbound);
                 return;
@@ -973,14 +973,14 @@ impl GameRuntime {
         let partner_has_summoned = partner_trade.items.iter().any(|l| {
             super::summon::is_summoned_pet_control_item(state, partner_char, l.object_id)
         });
-        let own_has_hero_weapon = active
-            .items
-            .iter()
-            .any(|l| super::olympiad::is_hero_weapon_untradeable(l.self_id));
-        let partner_has_hero_weapon = partner_trade
-            .items
-            .iter()
-            .any(|l| super::olympiad::is_hero_weapon_untradeable(l.self_id));
+        let own_has_hero_weapon = active.items.iter().any(|l| {
+            super::olympiad::is_hero_weapon_untradeable(l.self_id)
+                || super::olympiad::is_noblesse_tiara(l.self_id)
+        });
+        let partner_has_hero_weapon = partner_trade.items.iter().any(|l| {
+            super::olympiad::is_hero_weapon_untradeable(l.self_id)
+                || super::olympiad::is_noblesse_tiara(l.self_id)
+        });
         if own_has_summoned
             || partner_has_summoned
             || own_has_hero_weapon

@@ -162,7 +162,7 @@ fn can_deposit_item(world_data: &LoadedWorldData, item: &ItemRecord) -> bool {
         i32::from(item.class2),
         kind,
         false,
-    )
+    ) && !super::olympiad::is_noblesse_tiara(item.self_id)
 }
 
 #[inline]

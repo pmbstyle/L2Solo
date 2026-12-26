@@ -248,6 +248,10 @@ mod tests {
         assert!(!is_tradeable_item(5789, 10, false, 5, Some("Other.Shot"), false));
         assert!(!is_tradeable_item(3870, 1, false, 3, Some("Other.Quest"), false));
         assert!(!is_tradeable_item(2375, 1, false, 5, Some("Other.PetCollar"), false));
+        assert!(!is_tradeable_item(7694, 1, false, 1, Some("Armor.None"), false));
+        assert!(!is_npc_sellable_item(7694, 1, false, 1, Some("Armor.None"), false));
+        assert!(!is_droppable_item(7694, false, true));
+        assert!(is_npc_sellable_item(6842, 1, false, 1, Some("Armor.Wear"), false));
 
         assert_eq!(validate_trade_offer_line(0, false, true, 5, 10), None);
         assert_eq!(validate_trade_offer_line(0, false, true, 11, 10), Some("amount"));

@@ -7137,13 +7137,61 @@ fn check_d8_noblesse_full_live_flow(
             return Err(fail_ev("Noblesse Tiara 7694 failed to equip in hair slot", format!("entry={tiara_eq:?}")));
         }
 
-        // Neg 4: Tiara 7694 cannot be destroyed.
+        // Neg 4: Tiara 7694 cannot be destroyed, dropped on the ground, or equipped by non-Noblesse.
         let seq_del = c1.next_seq();
         c1.trash_item(tiara_entry.object_id, 1).map_err(fail_msg)?;
         c1.pump(Duration::from_millis(200));
         let tiara_qty_post = read_char_item_qty_ro(&db_path, CHAR_1, NOBLESSE_TIARA_ID).map_err(fail_msg)?;
         if !c1.packets_from(seq_del).any(|p| p.opcode == Some(0x25)) || tiara_qty_post != 1 {
             return Err(fail_ev("Noblesse Tiara destroy was NOT blocked", format!("qty={tiara_qty_post}")));
+        }
+        // Unequip Tiara, verify ground drop is rejected (ActionFailed 0x25 + qty 1), then re-equip.
+        let seq_uneq = c1.next_seq();
+        c1.use_item(tiara_entry.object_id).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(200));
+        let tiara_uneq = c1
+            .packets_from(seq_uneq)
+            .filter(|p| p.opcode == Some(0x1b))
+            .filter_map(|p| decode_items_list(&p.body).ok())
+            .last()
+            .and_then(|il| il.items.into_iter().find(|i| i.item_id == NOBLESSE_TIARA_ID));
+        if !tiara_uneq.as_ref().is_some_and(|i| !i.equipped) {
+            return Err(fail_ev("Noblesse Tiara 7694 failed to unequip before drop test", format!("entry={tiara_uneq:?}")));
+        }
+        let seq_drop = c1.next_seq();
+        c1.drop_item(tiara_entry.object_id, 1, LV10_ORC_SPOT.0, LV10_ORC_SPOT.1, LV10_ORC_SPOT.2)
+            .map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(200));
+        let tiara_qty_drop = read_char_item_qty_ro(&db_path, CHAR_1, NOBLESSE_TIARA_ID).map_err(fail_msg)?;
+        if !c1.packets_from(seq_drop).any(|p| p.opcode == Some(0x25)) || tiara_qty_drop != 1 {
+            return Err(fail_ev("Noblesse Tiara ground drop was NOT blocked", format!("qty={tiara_qty_drop}")));
+        }
+        c1.use_item(tiara_entry.object_id).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(200));
+
+        // Non-Noblesse c2 must not be able to equip Tiara 7694.
+        let seq_c2_tiara = c2.next_seq();
+        admin_give_item_cmd(&mut c2, CHAR_2, NOBLESSE_TIARA_ID, 1, timeout).map_err(fail_msg)?;
+        let c2_tiara = c2
+            .packets_from(seq_c2_tiara)
+            .filter(|p| p.opcode == Some(0x1b))
+            .filter_map(|p| decode_items_list(&p.body).ok())
+            .last()
+            .and_then(|il| il.items.into_iter().find(|i| i.item_id == NOBLESSE_TIARA_ID))
+            .ok_or_else(|| fail_msg("c2 did not receive Tiara 7694 for non-Noblesse equip negative control"))?;
+        let seq_c2_eq = c2.next_seq();
+        c2.use_item(c2_tiara.object_id).map_err(fail_msg)?;
+        c2.pump(Duration::from_millis(200));
+        let c2_eq_after = c2
+            .packets_from(seq_c2_eq)
+            .filter(|p| p.opcode == Some(0x1b))
+            .filter_map(|p| decode_items_list(&p.body).ok())
+            .last()
+            .and_then(|il| il.items.into_iter().find(|i| i.item_id == NOBLESSE_TIARA_ID));
+        if !c2.packets_from(seq_c2_eq).any(|p| p.opcode == Some(0x25))
+            || c2_eq_after.as_ref().is_some_and(|i| i.equipped)
+        {
+            return Err(fail_ev("non-Noblesse c2 was allowed to equip Tiara 7694", format!("after={c2_eq_after:?}")));
         }
 
         // Neg 5: Casting 1323 without Spirit Ore (3031) must fail.
@@ -7201,6 +7249,36 @@ fn check_d8_noblesse_full_live_flow(
             return Err(fail_ev("Spirit Ore 3031 consumption mismatch for 1323", format!("want=15, got={ore_after}")));
         }
 
+        // Trigger a real non-`"debuff"`-category EffectKind::Debuff (Queen Ant Raid Petrification 4515, category="paralyze").
+        let qa_spot = (-21_610, 181_594, -5_734);
+        let seq_qa_loc = c1.next_seq();
+        admin_teleport_and_appear(&mut c1, qa_spot.0, qa_spot.1, qa_spot.2, timeout).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(350));
+        let (qa_obj, _, qx, qy, qz, _) = find_nearest_npc_in_history(&c1, seq_qa_loc, Some(12_001))
+            .ok_or_else(|| fail_msg("Queen Ant 12001 missing for 4515 debuff death test"))?;
+        select_target(&mut c1, qa_obj, qx, qy, qz, timeout)
+            .map_err(|e| fail_ev("c1 select_target Queen Ant failed", e))?;
+        let seq_curse = c1.next_seq();
+        c1.attack(qa_obj, qx, qy, qz, false).map_err(fail_msg)?;
+        let abn_with_curse = c1
+            .wait_packet(seq_curse, Duration::from_secs(6), |p| {
+                p.opcode == Some(0x7f)
+                    && decode_abnormal_status_entries(&p.body)
+                        .is_ok_and(|e| e.iter().any(|x| x.0 == 4515))
+            })
+            .map_err(|e| fail_ev("Lv76 c1 did not receive Raid Petrification 4515 before death", e))?;
+        let pre_pos_buffs: Vec<i32> = decode_abnormal_status_entries(&abn_with_curse.body)
+            .map_err(|e| fail_msg(e.to_string()))?
+            .into_iter()
+            .map(|x| x.0)
+            .filter(|&sid| sid != 1323 && sid != 4515)
+            .collect();
+        if pre_pos_buffs.len() < 10 {
+            return Err(fail_ev("too few surviving buffs alongside 1323 and 4515", format!("{pre_pos_buffs:?}")));
+        }
+
+        admin_teleport_and_appear(&mut c1, LV10_ORC_SPOT.0, LV10_ORC_SPOT.1, LV10_ORC_SPOT.2, timeout).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(200));
         let seq_die_pos = kill_player_live(&mut c2, &mut c1, c1_id, LV10_ORC_SPOT, timeout)
             .map_err(fail_msg)?;
         c1.pump(Duration::from_millis(300));
@@ -7212,10 +7290,11 @@ fn check_d8_noblesse_full_live_flow(
             .map(|v| v.into_iter().map(|x| x.0).collect())
             .unwrap_or_default();
         if post_die_buffs.contains(&1323)
+            || post_die_buffs.contains(&4515)
             || !pre_pos_buffs.iter().all(|sid| post_die_buffs.contains(sid))
         {
             return Err(fail_ev(
-                "Blessing of Noblesse 1323 did not consume self & preserve buffs across death",
+                "Blessing of Noblesse 1323 did not consume self, clear debuff 4515, & preserve buffs across death",
                 format!("pre={pre_pos_buffs:?}, post={post_die_buffs:?}"),
             ));
         }
@@ -7234,8 +7313,8 @@ fn check_d8_noblesse_full_live_flow(
             .last()
         {
             let ids: Vec<i32> = last_abn.into_iter().map(|x| x.0).collect();
-            if ids.contains(&1323) || !pre_pos_buffs.iter().all(|sid| ids.contains(sid)) {
-                return Err(fail_ev("surviving buffs changed on town respawn", format!("pre={pre_pos_buffs:?}, post={ids:?}")));
+            if ids.contains(&1323) || ids.contains(&4515) || !pre_pos_buffs.iter().all(|sid| ids.contains(sid)) {
+                return Err(fail_ev("surviving buffs or cleared debuffs changed on town respawn", format!("pre={pre_pos_buffs:?}, post={ids:?}")));
             }
         }
 

@@ -1836,6 +1836,7 @@ pub(super) fn clear_effects_on_death(effects: &mut Vec<ActiveEffect>, now_ms: u6
     let has_noblesse_blessing = effects.iter().any(|e| {
         e.id == BLESSING_OF_NOBLESSE_SKILL_ID
             && e.kind == EffectKind::Buff
+            && !e.toggle
             && e.expires_at_ms.is_none_or(|exp| exp > now_ms)
     });
     if !has_noblesse_blessing {
@@ -1849,7 +1850,9 @@ pub(super) fn clear_effects_on_death(effects: &mut Vec<ActiveEffect>, now_ms: u6
         if e.id == BLESSING_OF_NOBLESSE_SKILL_ID && e.kind == EffectKind::Buff {
             return false;
         }
-        e.category != "debuff" && e.expires_at_ms.is_none_or(|exp| exp > now_ms)
+        e.kind == EffectKind::Buff
+            && !e.toggle
+            && e.expires_at_ms.is_none_or(|exp| exp > now_ms)
     });
     (effects.len() != before, true)
 }
@@ -2918,5 +2921,59 @@ mod tests {
             "unrelated poison debuff must still apply"
         );
         assert_eq!(store.len(), 2);
+    }
+
+    #[test]
+    fn clear_effects_on_death_preserves_buffs_drops_debuffs_and_toggles() {
+        let now = 10_000u64;
+        let mk = |id: u32, key: &str, kind: EffectKind, category: &str, toggle: bool, exp: Option<u64>| ActiveEffect {
+            key: key.to_string(),
+            id,
+            level: 1,
+            name: key.to_string(),
+            kind,
+            category: category.to_string(),
+            stack_family: None,
+            stack_order: 1.0,
+            dispellable: true,
+            toggle,
+            stats: Vec::new(),
+            conditional_stats: Vec::new(),
+            bool_stats: Vec::new(),
+            dot: None,
+            hot: None,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: 0,
+            expires_at_ms: exp,
+            sequence: u64::from(id),
+        };
+        let mut with_blessing = vec![
+            mk(1323, "blessing_of_noblesse", EffectKind::Buff, "buff", false, Some(now + 60_000)),
+            mk(1068, "might", EffectKind::Buff, "buff", false, Some(now + 60_000)),
+            mk(1040, "shield_expired", EffectKind::Buff, "buff", false, Some(now)),
+            mk(0, super::super::henna::HENNA_EFFECT_KEY, EffectKind::ItemPassive, "henna", false, None),
+            mk(9001, "other_passive", EffectKind::ItemPassive, "buff", false, None),
+            mk(129, "poison", EffectKind::Debuff, "poison", false, Some(now + 30_000)),
+            mk(4515, "raid_petrification", EffectKind::Debuff, "paralyze", false, Some(now + 120_000)),
+            mk(1376, "heroic_dread", EffectKind::Debuff, "fear", false, Some(now + 30_000)),
+            mk(312, "vicious_stance", EffectKind::Buff, "buff", true, None),
+        ];
+        let (changed, preserved) = clear_effects_on_death(&mut with_blessing, now);
+        assert!(changed);
+        assert!(preserved);
+        let kept_keys: Vec<&str> = with_blessing.iter().map(|e| e.key.as_str()).collect();
+        assert_eq!(kept_keys, vec!["might", super::super::henna::HENNA_EFFECT_KEY]);
+
+        let mut without_blessing = vec![
+            mk(1068, "might", EffectKind::Buff, "buff", false, Some(now + 60_000)),
+            mk(0, super::super::henna::HENNA_EFFECT_KEY, EffectKind::ItemPassive, "henna", false, None),
+            mk(129, "poison", EffectKind::Debuff, "poison", false, Some(now + 30_000)),
+        ];
+        let (changed2, preserved2) = clear_effects_on_death(&mut without_blessing, now);
+        assert!(changed2);
+        assert!(!preserved2);
+        let kept_keys2: Vec<&str> = without_blessing.iter().map(|e| e.key.as_str()).collect();
+        assert_eq!(kept_keys2, vec![super::super::henna::HENNA_EFFECT_KEY]);
     }
 }
