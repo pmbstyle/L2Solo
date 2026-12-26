@@ -398,7 +398,7 @@ pub fn encode_magic_skill_launched(
     w.write_d(actor_id)
         .write_d(skill_id)
         .write_d(level)
-        .write_d(target_ids.len() as i32);
+        .write_d(i32::try_from(target_ids.len()).unwrap_or(i32::MAX));
     for &tid in target_ids {
         w.write_d(tid);
     }
@@ -796,7 +796,7 @@ pub fn encode_ex_olympiad_spelled_info(object_id: i32, effects: &[(i32, i16, i32
     let mut w = PacketWriter::with_capacity(0xfe, 16 + effects.len() * 10);
     w.write_h(0x2a)
         .write_d(object_id)
-        .write_d(effects.len() as i32);
+        .write_d(i32::try_from(effects.len()).unwrap_or(i32::MAX));
     for &(skill_id, level, duration_secs) in effects {
         w.write_d(skill_id)
             .write_h(level)
