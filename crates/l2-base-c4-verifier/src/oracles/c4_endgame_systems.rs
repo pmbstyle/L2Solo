@@ -2904,7 +2904,8 @@ fn check_new_3_4_clan_hall_billing_and_regen(
         let _clan_a = create_and_level_clan_live(&mut ch_a, &db_path, "ChBillLeadA", "ChBillClanA", 2, false, timeout)?;
         let ch_a_oid = i32::try_from(read_char_ro(&db_path, "ChBillLeadA").map_err(fail_msg)?.id)
             .map_err(|_| fail_msg("ch_a_oid overflow"))?;
-        admin_set_level(&mut ch_a, 20, timeout).map_err(fail_msg)?;
+        // Keep ChBillLeadA bare-handed at Lv25 so it survives ChBillLeadB's Wind Strike MP-burn casts.
+        admin_set_level(&mut ch_a, 25, timeout).map_err(fail_msg)?;
 
         let (mut ch_b, _) = login_or_create_char(game_port, "chb_lead_b", "ChBillLeadB", 10, timeout).map_err(fail_msg)?;
         let clan_b = create_and_level_clan_live(&mut ch_b, &db_path, "ChBillLeadB", "ChBillClanB", 2, true, timeout)?;
@@ -3052,9 +3053,25 @@ fn check_new_3_4_clan_hall_billing_and_regen(
             ));
         }
 
-        // Phase 4: insufficient reserve deactivation (1,200,000 pays 560,584 -> 639,416 < 1,560,584 reserve!).
+        // Verify cached regen zone refreshed after Phase 3 renewal (payable && !disable_funcs):
+        // boot hydrated the expired service_due_at before tick_clan_halls renewed it, so live
+        // regen MUST remain boosted without any extra restart or set_function call!
         let game_port = harness.game_port();
+        let (mut ch_a, _) = login_or_create_char(game_port, "chb_lead_a", "ChBillLeadA", 0, timeout).map_err(fail_msg)?;
         let (mut ch_b, _) = login_or_create_char(game_port, "chb_lead_b", "ChBillLeadB", 10, timeout).map_err(fail_msg)?;
+        let (renew_hp_rate, renew_mp_rate) =
+            measure_regen_in_hall(&mut ch_b, &mut ch_a, ch_b_oid, ch_a_oid, timeout)?;
+        if renew_hp_rate < base_hp_rate * 2.0 || renew_mp_rate < base_mp_rate * 1.1 {
+            return Err(fail_ev(
+                "Phase 3 renewed CH lost boosted regen due to stale regen zone cache",
+                format!(
+                    "base_hp={base_hp_rate:.2}/s renew_hp={renew_hp_rate:.2}/s base_mp={base_mp_rate:.2}/s renew_mp={renew_mp_rate:.2}/s"
+                ),
+            ));
+        }
+        ch_a.logout_graceful(Duration::from_secs(2));
+
+        // Phase 4: insufficient reserve deactivation (1,200,000 pays 560,584 -> 639,416 < 1,560,584 reserve!).
         let pre_p4 = trash_adena_to_target(&mut ch_b, &db_path, "ChBillLeadB", 1_200_000, timeout)?;
         ch_b.logout_graceful(Duration::from_secs(2));
         harness
