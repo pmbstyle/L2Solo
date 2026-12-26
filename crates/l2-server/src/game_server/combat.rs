@@ -1039,7 +1039,7 @@ fn apply_damage_to_npc(
         return hp_lost;
     }
 
-    if is_attackable {
+    if is_attackable && !super::siege::is_passive_siege_structure(state, npc_id) {
         let best_target = state
             .npc_world
             .record_npc_hate(npc_id, attacker_id, f64::from(hp_lost));
@@ -1502,6 +1502,17 @@ fn alert_raid_group(
     }
 }
 
+#[cfg(test)]
+pub(super) fn enter_npc_combat_for_siege_test(
+    state: &mut WorldState,
+    npc_id: u32,
+    attacker_id: u32,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    enter_npc_combat_impl(state, npc_id, attacker_id, now_ms, outbound, true, false);
+}
+
 pub(super) fn enter_npc_combat(
     state: &mut WorldState,
     npc_id: u32,
@@ -1625,6 +1636,7 @@ fn enter_npc_combat_impl(
         .hot_world
         .get_entity(npc_id)
         .is_some_and(|snap| (snap.flags & FLAG_SIEGE_GUARD) != 0);
+    let passive_siege_structure = super::siege::is_passive_siege_structure(state, npc_id);
     let already_in_combat = {
         let Some(npc) = state.npc_world.npcs.get_mut(&npc_id) else {
             return;
@@ -1638,7 +1650,7 @@ fn enter_npc_combat_impl(
             // predicate here when siege guards enter the hot world.
             can_guard_attack: npc_siege_guard,
             passive_grand_boss: npc.template.self_id == PASSIVE_GRAND_BOSS_SELF_ID,
-            non_guard_siege_type: false,
+            non_guard_siege_type: passive_siege_structure,
         });
         if npc.dead || (require_attackable && !npc.template.is_attackable()) || !validity.can_engage
         {
@@ -4996,7 +5008,7 @@ fn pick_engageable_hate_target(
             siege_guard: npc_siege_guard,
             can_guard_attack: npc_siege_guard,
             passive_grand_boss,
-            non_guard_siege_type: false,
+            non_guard_siege_type: super::siege::is_passive_siege_structure(state, npc_id),
         });
         if valid.can_engage {
             return Some(cand);
@@ -5073,7 +5085,7 @@ fn tick_single_npc_combat(
         // predicate here when siege guards enter the hot world.
         can_guard_attack: npc_siege_guard,
         passive_grand_boss: tmpl.self_id == PASSIVE_GRAND_BOSS_SELF_ID,
-        non_guard_siege_type: false,
+        non_guard_siege_type: super::siege::is_passive_siege_structure(state, npc_id),
     });
     if !target_validity.can_engage {
         let is_fake_dead = target_state == AggroTargetState::FakeDead;

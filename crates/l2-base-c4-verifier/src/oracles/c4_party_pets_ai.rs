@@ -8019,6 +8019,7 @@ fn check_new_4_8_geodata_los_and_doors(
     let dyn_barriers = DynamicBarriers {
         garden_closed: false,
         siege_masks: &[],
+        clan_hall_closed_mask: 0,
     };
     let mut scratch = [CellSlot::new(), CellSlot::new(), CellSlot::new(), CellSlot::new()];
     let mut clear_geo = GeodataWorld::new();

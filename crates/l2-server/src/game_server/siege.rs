@@ -2441,6 +2441,26 @@ pub(super) fn mass_teleporter_delay_ms(state: &WorldState, castle_id: u32) -> u6
     siege_mass_teleporter_delay_ms(all_dead)
 }
 
+/// Returns `true` when `npc_object_id` is a stationary non-retaliating siege
+/// structure (Siege HQ flag, Control Tower, or Holy Artifact).
+pub(super) fn is_passive_siege_structure(state: &WorldState, npc_object_id: u32) -> bool {
+    state
+        .npc_world
+        .siege_runtime
+        .hq_by_object_id
+        .contains_key(&npc_object_id)
+        || state
+            .npc_world
+            .siege_runtime
+            .towers
+            .contains_key(&npc_object_id)
+        || state
+            .npc_world
+            .siege_runtime
+            .artifact_by_object_id
+            .contains_key(&npc_object_id)
+}
+
 /// Returns `true` when `clan_id` has a live Siege HQ flag at `castle_id`.
 pub(super) fn has_alive_hq_for_clan(state: &WorldState, castle_id: u32, clan_id: i64) -> bool {
     if clan_id <= 0 {
@@ -4811,6 +4831,12 @@ mod tests {
             .expect("leader places HQ");
         let spawned_hq = state.hot_world.get_entity(hq_oid).expect("spawned HQ entity");
         assert_eq!(f64::from(spawned_hq.max_hp), expected_hq_hp, "HQ 247 HP must come from NPC 12024 template");
+        assert!(is_passive_siege_structure(&state, hq_oid), "HQ flag must not retaliate");
+        super::combat::enter_npc_combat_for_siege_test(&mut state, hq_oid, attacker_id as u32, 1_500, &mut out);
+        assert!(
+            state.npc_world.npcs.get(&hq_oid).is_some_and(|n| n.combat.is_none()),
+            "attacking HQ flag must not put it into NPC retaliation combat"
+        );
         // Negative controls: duplicate HQ and water ground rejected.
         assert!(place_siege_hq(&runtime.world_data, &runtime.store, &mut state, 2, 1, HEADQUARTERS as u32, true, &mut out).is_err());
         assert!(place_siege_hq(&runtime.world_data, &runtime.store, &mut state, 2, 1, ADVANCED_HEADQUARTERS as u32, true, &mut out).is_err());

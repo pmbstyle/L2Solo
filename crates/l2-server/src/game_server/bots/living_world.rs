@@ -816,10 +816,11 @@ fn check_bot_segment_with_world(
     {
         return SegmentCheck::Blocked;
     }
-    let (garden_closed, siege_masks) = barriers.map_or((false, [0i32; crate::game_server::geodata::SIEGE_CASTLE_COUNT]), |b| b.snapshot());
+    let (garden_closed, siege_masks, clan_hall_closed_mask) = barriers.map_or((false, [0i32; crate::game_server::geodata::SIEGE_CASTLE_COUNT], 0u64), |b| b.snapshot());
     let barriers = l2_geodata_core::DynamicBarriers {
         garden_closed,
         siege_masks: &siege_masks,
+        clan_hall_closed_mask,
     };
     match geo_world.walk_straight(
         f64::from(from.0),
@@ -895,6 +896,7 @@ pub(in crate::game_server) struct LivingWorld {
     tick_geo_world: Option<l2_geodata_core::GeodataWorld>,
     tick_geo_loaded: HashSet<(i32, i32)>,
     tick_geo_failed: HashSet<(i32, i32)>,
+    tick_geo_ch_barriers_synced: bool,
     persist_tx: Option<std::sync::mpsc::Sender<PersistCmd>>,
     pub(super) geodata_cache: Option<crate::game_server::geodata::SharedRegionCache>,
     pub(super) geodata_barriers: Option<crate::game_server::geodata::SharedDynamicBarriersHandle>,
@@ -2647,6 +2649,14 @@ impl LivingWorld {
             let _ = w.set_siege_castles(castles);
             w
         });
+        if !self.tick_geo_ch_barriers_synced
+            && let Some(halls) = self.geodata_barriers.as_ref().and_then(|b| b.clan_hall_barriers())
+        {
+            match world.set_clan_hall_barriers(halls.to_vec()) {
+                Ok(()) => self.tick_geo_ch_barriers_synced = true,
+                Err(err) => eprintln!("[living-world] failed to sync clan hall barriers: {err}"),
+            }
+        }
         let Some(cache) = &self.geodata_cache else {
             return;
         };

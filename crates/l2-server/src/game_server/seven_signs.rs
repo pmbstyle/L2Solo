@@ -365,8 +365,8 @@ impl SevenSignsState {
     fn status_page1(&self, actor_id: i64, now_ms: i64) -> Vec<u8> {
         let p = self.players.get(&actor_id).cloned().unwrap_or_default();
         let (dusk_team, dawn_team) = self.team_standings();
-        let dusk_stones = dusk_team.stones as i32;
-        let dawn_stones = dawn_team.stones as i32;
+        let dusk_stones = i32::try_from(dusk_team.stones.clamp(0, i64::from(i32::MAX))).unwrap_or(i32::MAX);
+        let dawn_stones = i32::try_from(dawn_team.stones.clamp(0, i64::from(i32::MAX))).unwrap_or(i32::MAX);
         let dusk_fest = dusk_team.festival.clamp(0, i64::from(i32::MAX)) as i32;
         let dawn_fest = dawn_team.festival.clamp(0, i64::from(i32::MAX)) as i32;
         let dusk_total = dusk_team.total.clamp(0, i64::from(i32::MAX)) as i32;
@@ -5018,5 +5018,54 @@ mod tests {
             &mut out,
         );
         assert!(html_of(&out).contains(&format!("Forged item #{} (enchant +0)", upgrade0.1.to_id)));
+    }
+
+    #[test]
+    fn ssq_status_page1_handles_large_contributions_without_overflow() {
+        let mut st = SevenSignsState::default();
+        st.period = SSQ_COMPETE;
+        st.cycle = 1;
+        st.players.insert(
+            1,
+            SsqPlayer {
+                side: SIDE_DUSK,
+                seal: ssq_core::SEAL_AVARICE,
+                contribution: 1_500_000_000,
+                count: 1,
+                credit: 0,
+                bonus: 0,
+            },
+        );
+        st.players.insert(
+            2,
+            SsqPlayer {
+                side: SIDE_DUSK,
+                seal: ssq_core::SEAL_AVARICE,
+                contribution: 1_500_000_000,
+                count: 1,
+                credit: 0,
+                bonus: 0,
+            },
+        );
+        let pkt = st.status_page1(0, 0);
+        let mut r = PacketReader::new(&pkt);
+        assert_eq!(r.opcode(), Some(0xf5));
+        assert_eq!(r.read_c().unwrap(), 1); // page
+        assert_eq!(r.read_c().unwrap(), SSQ_COMPETE);
+        let _cycle = r.read_d().unwrap();
+        let _pm = r.read_d().unwrap();
+        let _rm = r.read_d().unwrap();
+        let _cabal = r.read_c().unwrap();
+        let _seal = r.read_c().unwrap();
+        let _contrib = r.read_d().unwrap();
+        let _collect = r.read_d().unwrap();
+        let dusk_stone_score = r.read_d().unwrap();
+        let _dusk_fest = r.read_d().unwrap();
+        let dusk_total = r.read_d().unwrap();
+        let _dusk_pct = r.read_c().unwrap();
+        let dawn_stone_score = r.read_d().unwrap();
+        assert_eq!(dusk_stone_score, 500);
+        assert_eq!(dusk_total, 500);
+        assert_eq!(dawn_stone_score, 0);
     }
 }

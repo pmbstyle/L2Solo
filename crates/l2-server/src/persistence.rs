@@ -4358,6 +4358,44 @@ impl WorldStore {
         Ok(out)
     }
 
+    /// Atomically removes all clan war declarations matching `is_expired(started_at)`.
+    /// Returns the removed `(attackerClanId, defenderClanId)` pairs.
+    pub fn expire_clan_wars_where<F>(&mut self, mut is_expired: F) -> io::Result<Vec<(i64, i64)>>
+    where
+        F: FnMut(i64) -> bool,
+    {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let expired: Vec<(i64, i64)> = {
+            let mut stmt = tx
+                .prepare_cached("SELECT attackerClanId, defenderClanId, startedAt FROM clan_wars")
+                .map_err(sql_err)?;
+            let rows = stmt
+                .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?)))
+                .map_err(sql_err)?;
+            let mut pairs = Vec::new();
+            for row in rows {
+                let (att, def, started_at) = row.map_err(sql_err)?;
+                if is_expired(started_at) {
+                    pairs.push((att, def));
+                }
+            }
+            pairs
+        };
+        if !expired.is_empty() {
+            let mut del = tx
+                .prepare_cached("DELETE FROM clan_wars WHERE attackerClanId = ?1 AND defenderClanId = ?2")
+                .map_err(sql_err)?;
+            for &(att, def) in &expired {
+                del.execute(params![att, def]).map_err(sql_err)?;
+            }
+        }
+        tx.commit().map_err(sql_err)?;
+        Ok(expired)
+    }
+
     /// Loads a persisted pet state row keyed by control item `object_id`.
     pub fn load_pet_data(&self, object_id: i64) -> io::Result<Option<PetDataRecord>> {
         tx_load_pet_data(&self.conn, object_id)
@@ -10236,8 +10274,11 @@ impl WorldStore {
             params![new_cycle],
         )
         .map_err(sql_err)?;
-        let (next_start_ms, next_end_ms) =
+        let (month_start_ms, next_end_ms) =
             l2_siege_core::olympiad::olympiad_month_bounds_utc(now_ms);
+        // Anchor a newly settled cycle at `now_ms` when settling mid-month so
+        // `tick_olympiad` never grants retroactive weekly +3 bonuses into a reset season.
+        let next_start_ms = now_ms.max(month_start_ms);
         tx.execute(
             "INSERT INTO olympiad_meta (key, value) VALUES ('cycle_start_ms', ?1) \
              ON CONFLICT(key) DO UPDATE SET value = ?1",
@@ -23044,6 +23085,12 @@ mod native_persistence_tests {
         assert!(store.declare_clan_war(c2.id, c3.id, 2002).unwrap());
         let _ = store.dissolve_clan(c1.id, leader).unwrap().unwrap();
         assert_eq!(store.fetch_all_clan_wars().unwrap(), vec![(c2.id, c3.id)]);
+        assert!(store.declare_clan_war(c2.id, c3.id, 2002).is_ok());
+        assert!(store.declare_clan_war(c3.id, c2.id, 5000).unwrap());
+        let expired = store.expire_clan_wars_where(|started_at| started_at <= 3000).unwrap();
+        assert_eq!(expired, vec![(c2.id, c3.id)]);
+        assert_eq!(store.fetch_all_clan_wars().unwrap(), vec![(c3.id, c2.id)]);
+        assert!(store.stop_clan_war(c3.id, c2.id).unwrap());
 
         let row = BotLifeRow {
             character_id: member,

@@ -1519,6 +1519,7 @@ fn audit_goe_barrier_vectors(vectors_dir: &Path, data_dir: &Path) -> Result<usiz
         let barriers = DynamicBarriers {
             garden_closed: state == 1,
             siege_masks: &[],
+            clan_hall_closed_mask: 0,
         };
         match world.has_line_of_sight(from.0, from.1, from.2, to.0, to.1, to.2, barriers) {
             LosOutcome::Result(clear) => {

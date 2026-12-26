@@ -1255,7 +1255,7 @@ pub(super) fn handle_bypass_admin_give_item(
         &runtime.store,
         state,
         target_conn,
-        false,
+        true,
         false,
         true,
         outbound,
@@ -1500,6 +1500,73 @@ fn build_admin_buff_effect(
         &semantic,
         now_ms,
     )
+}
+
+/// Handles `bypass -h admin-settle-olympiad`.
+/// Restricted to zero-auth sandbox sessions with `.admin` panel open.
+pub(super) fn handle_bypass_admin_settle_olympiad(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    _parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if !runtime.opts.allow_direct_zero_auth {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    let Some(admin_char_id) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld || !s.active_admin_panel {
+            return None;
+        }
+        s.actor.as_ref().map(|a| a.char_id)
+    }) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    match super::olympiad::settle_olympiad_cycle(
+        &runtime.world_data,
+        &runtime.store,
+        state,
+        runtime.opts.aoi_radius,
+        runtime.opts.show_monster_level,
+        outbound,
+    ) {
+        Ok(settlement) => {
+            let epoch_now = state.epoch_now_ms();
+            let (month_start, next_end) =
+                l2_siege_core::olympiad::olympiad_month_bounds_utc(epoch_now);
+            let next_start = epoch_now.max(month_start);
+            state.sim.olympiad.cycle_start_ms = Some(next_start);
+            state.sim.olympiad.cycle_end_ms = Some(next_end);
+            state.sim.olympiad.weekly_bonus_step = 0;
+            if state.sim.config.olympiad.week_seconds > 0 {
+                state.sim.olympiad.bonus_origin_ms = Some(epoch_now);
+            }
+            let speaker_id = i32::try_from(admin_char_id).unwrap_or(0);
+            let msg = encode_speak(
+                speaker_id,
+                10,
+                "Admin",
+                &format!(
+                    "Settled Olympiad cycle {} -> {} (new_heroes={}, cleared={}, impounded={}).",
+                    settlement.completed_cycle,
+                    settlement.new_cycle,
+                    settlement.new_hero_ids.len(),
+                    settlement.cleared_hero_ids.len(),
+                    settlement.impounded_weapon_chars.len(),
+                ),
+            );
+            queue_send(&mut state.sessions, conn_id, &msg, outbound);
+        }
+        Err(err) => {
+            eprintln!("l2-server: admin-settle-olympiad failed: {err}");
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        }
+    }
 }
 
 /// Handles `bypass -h admin-castle-owner <castle_id> [tax_pct]`.

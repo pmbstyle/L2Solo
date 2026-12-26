@@ -1073,16 +1073,16 @@
       },
       "conformanceClass": {
         "data-only": 11,
-        "known-divergence": 2,
+        "known-divergence": 1,
         "model-only": 2,
         "runtime-path": 1,
         "uncovered": 2,
-        "vector-executable": 298
+        "vector-executable": 299
       },
       "conformanceStatus": {
         "not-executed": 9,
-        "pass": 255,
-        "unsupported": 52
+        "pass": 256,
+        "unsupported": 51
       },
       "handoffPriority": {
         "P0": 1,
@@ -1132,29 +1132,29 @@
         "rulesAtTarget": 316
       },
       "conformance": {
-        "pass": 255,
+        "pass": 256,
         "fail": 0,
-        "unsupported": 52,
+        "unsupported": 51,
         "notExecuted": 9
       },
       "adapter": {
         "handled": 7339,
-        "supported": 7214,
-        "pass": 7214,
+        "supported": 7215,
+        "pass": 7215,
         "fail": 0,
-        "unsupported": 125,
+        "unsupported": 124,
         "rulesWithAdapter": 304,
-        "rulesWithAdapterExecution": 295,
-        "rulesAllUnsupported": 9
+        "rulesWithAdapterExecution": 296,
+        "rulesAllUnsupported": 8
       },
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 7267,
-        "unionUpper": 7267,
+        "unionLower": 7268,
+        "unionUpper": 7268,
         "unionTotal": 7446,
-        "unionPct": 97.6,
-        "adapterSupportedPct": 96.88,
+        "unionPct": 97.61,
+        "adapterSupportedPct": 96.9,
         "adapterHandledPct": 98.56
       },
       "existingTests": {
@@ -1181,7 +1181,7 @@
         "unapplied": 0
       },
       "blocking": {
-        "rules": 254,
+        "rules": 255,
         "status": "pass",
         "violations": 0,
         "existingTestsPass": true
@@ -1263,18 +1263,18 @@
         },
         "conformanceStatus": {
           "not-executed": 9,
-          "pass": 255,
-          "unsupported": 52
+          "pass": 256,
+          "unsupported": 51
         },
         "adapter": {
           "handled": 7339,
-          "supported": 7214,
-          "pass": 7214,
+          "supported": 7215,
+          "pass": 7215,
           "fail": 0,
-          "unsupported": 125,
+          "unsupported": 124,
           "rulesWithAdapter": 304,
-          "rulesWithAdapterExecution": 295,
-          "rulesAllUnsupported": 9
+          "rulesWithAdapterExecution": 296,
+          "rulesAllUnsupported": 8
         },
         "crosswalk": {
           "entries": 1,
@@ -1282,7 +1282,7 @@
           "explainedRuntimeLag": 1,
           "unsupported": 0
         },
-        "blocking": 254,
+        "blocking": 255,
         "existingTests": {
           "tests": 40,
           "pass": 40,
@@ -1292,11 +1292,11 @@
         "existingOracle": {
           "executed": 549,
           "fileLevel": 626,
-          "unionLower": 7267,
-          "unionUpper": 7267,
+          "unionLower": 7268,
+          "unionUpper": 7268,
           "unionTotal": 7446,
-          "unionPct": 97.6,
-          "adapterSupportedPct": 96.88,
+          "unionPct": 97.61,
+          "adapterSupportedPct": 96.9,
           "adapterHandledPct": 98.56
         }
       },
@@ -5835,24 +5835,24 @@
       },
       "conformanceStatus": {
         "not-executed": 9,
-        "pass": 255,
-        "unsupported": 52
+        "pass": 256,
+        "unsupported": 51
       },
       "conformance": {
-        "pass": 255,
+        "pass": 256,
         "fail": 0,
-        "unsupported": 52,
+        "unsupported": 51,
         "notExecuted": 9
       },
       "adapter": {
         "handled": 7339,
-        "supported": 7214,
-        "pass": 7214,
+        "supported": 7215,
+        "pass": 7215,
         "fail": 0,
-        "unsupported": 125,
+        "unsupported": 124,
         "rulesWithAdapter": 304,
-        "rulesWithAdapterExecution": 295,
-        "rulesAllUnsupported": 9
+        "rulesWithAdapterExecution": 296,
+        "rulesAllUnsupported": 8
       },
       "crosswalk": {
         "entries": 1,
@@ -5860,7 +5860,7 @@
         "explainedRuntimeLag": 1,
         "unsupported": 0
       },
-      "blocking": 254,
+      "blocking": 255,
       "existingTests": {
         "tests": 40,
         "pass": 40,
@@ -5870,20 +5870,20 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 7267,
-        "unionUpper": 7267,
+        "unionLower": 7268,
+        "unionUpper": 7268,
         "unionTotal": 7446,
-        "unionPct": 97.6,
-        "adapterSupportedPct": 96.88,
+        "unionPct": 97.61,
+        "adapterSupportedPct": 96.9,
         "adapterHandledPct": 98.56
       },
       "classes": {
         "data-only": 11,
-        "known-divergence": 2,
+        "known-divergence": 1,
         "model-only": 2,
         "runtime-path": 1,
         "uncovered": 2,
-        "vector-executable": 298
+        "vector-executable": 299
       },
       "handoffPriority": {
         "P0": 1,
@@ -5912,8 +5912,8 @@
     "statusBuckets": {
       "byStatus": {
         "not-executed": 9,
-        "pass": 255,
-        "unsupported": 52
+        "pass": 256,
+        "unsupported": 51
       },
       "failRuleIds": [],
       "mismatchRuleIds": [],
@@ -5944,6 +5944,7 @@
         "clan_hall.auction_and_rent",
         "clan_war.declaration_requirements",
         "clan_war.direction_and_state",
+        "clan_war.period_and_cooldown",
         "clan_war.quartering_input",
         "clan_war.relation_bits",
         "command_channel.membership_invariants",
@@ -6176,10 +6177,10 @@
       ]
     },
     "unsupported": {
-      "vectors": 125,
-      "rules": 52,
-      "allUnsupportedRules": 9,
-      "allUnsupportedVectors": 14
+      "vectors": 124,
+      "rules": 51,
+      "allUnsupportedRules": 8,
+      "allUnsupportedVectors": 13
     },
     "notExecuted": {
       "count": 9,
@@ -6196,7 +6197,7 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 254,
+      "rules": 255,
       "status": "pass",
       "violations": 0,
       "existingTestsPass": true,
@@ -6227,6 +6228,7 @@
         "clan_hall.auction_and_rent",
         "clan_war.declaration_requirements",
         "clan_war.direction_and_state",
+        "clan_war.period_and_cooldown",
         "clan_war.quartering_input",
         "clan_war.relation_bits",
         "command_channel.membership_invariants",
@@ -18544,8 +18546,8 @@
           "oracle-vectors/clan-war.json"
         ],
         "oracleVectorCount": 1,
-        "conformanceClass": "known-divergence",
-        "conformanceStatus": "unsupported",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },

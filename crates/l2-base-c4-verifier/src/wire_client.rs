@@ -1639,6 +1639,65 @@ impl C4WireClient {
         self.send_packet(PacketWriter::new(0x26))
     }
 
+    /// Sends `RequestJoinAlly (0x82)`.
+    pub fn request_join_ally(&mut self, target_id: i32) -> Result<(), String> {
+        let mut w = PacketWriter::new(0x82);
+        w.write_d(target_id);
+        self.send_packet(w)
+    }
+
+    /// Sends `RequestAnswerJoinAlly (0x83)`.
+    pub fn request_answer_join_ally(&mut self, answer: i32) -> Result<(), String> {
+        let mut w = PacketWriter::new(0x83);
+        w.write_d(answer);
+        self.send_packet(w)
+    }
+
+    /// Sends `RequestWithdrawalAlly (0x84)`.
+    pub fn request_withdrawal_ally(&mut self) -> Result<(), String> {
+        self.send_packet(PacketWriter::new(0x84))
+    }
+
+    /// Sends `RequestOustAlly (0x85)`.
+    pub fn request_oust_ally(&mut self, clan_name: &str) -> Result<(), String> {
+        let mut w = PacketWriter::new(0x85);
+        w.write_s(clan_name);
+        self.send_packet(w)
+    }
+
+    /// Sends `RequestDismissAlly (0x86)`.
+    pub fn request_dismiss_ally(&mut self) -> Result<(), String> {
+        self.send_packet(PacketWriter::new(0x86))
+    }
+
+    /// Sends `RequestSetAllyCrest (0x87)`.
+    pub fn request_set_ally_crest(&mut self, data: &[u8]) -> Result<(), String> {
+        let len_i32 = i32::try_from(data.len())
+            .map_err(|_| format!("ally crest length overflow: {}", data.len()))?;
+        let mut w = PacketWriter::with_capacity(0x87, 8 + data.len());
+        w.write_d(len_i32).write_b(data);
+        self.send_packet(w)
+    }
+
+    /// Sends `RequestAllyCrest (0x88)`.
+    pub fn request_ally_crest(&mut self, crest_id: i32) -> Result<(), String> {
+        let mut w = PacketWriter::new(0x88);
+        w.write_d(crest_id);
+        self.send_packet(w)
+    }
+
+    /// Sends `RequestAllyInfo (0x8e)`.
+    pub fn request_ally_info(&mut self) -> Result<(), String> {
+        self.send_packet(PacketWriter::new(0x8e))
+    }
+
+    /// Sends `RestartPoint (0x6d)`.
+    pub fn request_restart_point(&mut self, location: i32) -> Result<(), String> {
+        let mut w = PacketWriter::new(0x6d);
+        w.write_d(location);
+        self.send_packet(w)
+    }
+
     /// Sends `RequestOustPledgeMember (0x27)`.
     pub fn request_oust_pledge_member(&mut self, name: &str) -> Result<(), String> {
         let mut w = PacketWriter::new(0x27);
@@ -2013,6 +2072,8 @@ pub struct UserInfoPacket {
     pub max_mp: i32,
     pub mp: i32,
     pub sp: i32,
+    pub current_load: i32,
+    pub max_load: i32,
     pub p_atk: i32,
     pub atk_spd: i32,
     pub p_def: i32,
@@ -2064,8 +2125,8 @@ pub fn decode_user_info(buf: &[u8]) -> Result<UserInfoPacket, DecodeError> {
     let max_mp = r.read_d()?;
     let mp = r.read_d()?;
     let sp = r.read_d()?;
-    let _load = r.read_d()?;
-    let _max_load = r.read_d()?;
+    let current_load = r.read_d()?;
+    let max_load = r.read_d()?;
     let _ = r.read_d()?;
     for _ in 0..32 {
         let _ = r.read_d()?;
@@ -2149,6 +2210,8 @@ pub fn decode_user_info(buf: &[u8]) -> Result<UserInfoPacket, DecodeError> {
         max_mp,
         mp,
         sp,
+        current_load,
+        max_load,
         p_atk,
         atk_spd,
         p_def,
@@ -3619,6 +3682,49 @@ pub struct DoorStatusUpdatePacket {
     pub door_id: i32,
     pub max_hp: i32,
     pub hp: i32,
+}
+
+/// Decoded `AskJoinAlly` (`0xa8`) -> `(requestor_id, requestor_name)`.
+pub fn decode_ask_join_ally(buf: &[u8]) -> Result<(i32, String), DecodeError> {
+    let mut r = begin_decode(buf, 0xa8)?;
+    let requestor_id = r.read_d()?;
+    let requestor_name = r.read_s()?;
+    Ok((requestor_id, requestor_name))
+}
+
+/// Decoded `AllyCrest` (`0xae`) -> `(crest_id, bytes)`.
+pub fn decode_ally_crest(buf: &[u8]) -> Result<(i32, Vec<u8>), DecodeError> {
+    let mut r = begin_decode(buf, 0xae)?;
+    let crest_id = r.read_d()?;
+    let len_raw = r.read_d()?;
+    let len = usize::try_from(len_raw).map_err(|_| DecodeError::InvalidCount {
+        field: "ally_crest.len",
+        count: i64::from(len_raw),
+    })?;
+    let bytes = r.read_b(len)?.to_vec();
+    Ok((crest_id, bytes))
+}
+
+/// Decoded `RelationChanged` (`0xce`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RelationChangedPacket {
+    pub actor_id: i32,
+    pub relation: i32,
+    pub auto_attackable: i32,
+    pub karma: i32,
+    pub pvp_flag: i32,
+}
+
+/// Decodes `RelationChanged` (`0xce`).
+pub fn decode_relation_changed(buf: &[u8]) -> Result<RelationChangedPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0xce)?;
+    Ok(RelationChangedPacket {
+        actor_id: r.read_d()?,
+        relation: r.read_d()?,
+        auto_attackable: r.read_d()?,
+        karma: r.read_d()?,
+        pvp_flag: r.read_d()?,
+    })
 }
 
 /// Decodes `DoorStatusUpdate` (`0x4d`).
