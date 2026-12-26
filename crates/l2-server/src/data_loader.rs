@@ -687,6 +687,8 @@ pub struct LoadedWorldData {
     pub clan_halls: Vec<ClanHallDef>,
     /// C4 clan hall doors catalog (`data/ClanHalls/doors.json`).
     pub clan_hall_doors: Vec<ClanHallDoorDef>,
+    /// C4 clan hall support buff tiers (`data/ClanHalls/support.json`).
+    pub clan_hall_support: HashMap<i64, Vec<ClanHallSupportBuff>>,
     /// C4 non-castle world doors (`data/World/{cruma,sepulcher,colosseum,valakas}_doors.json`).
     pub world_doors: Vec<WorldDoorDef>,
     /// C4 castle services catalog (`data/World/c4_castle_services.json`).
@@ -809,6 +811,14 @@ pub struct ClanHallDef {
     pub bounds: Option<(i32, i32, i32, i32, i32, i32)>,
     pub manager_ids: Vec<u32>,
     pub doorman_ids: Vec<u32>,
+}
+
+/// C4 Clan Hall support buff entry loaded from `data/ClanHalls/support.json`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClanHallSupportBuff {
+    pub id: u32,
+    pub level: i32,
+    pub name: String,
 }
 
 impl fmt::Debug for LoadedWorldData {
@@ -935,6 +945,7 @@ impl LoadedWorldData {
         let npc_rewards = load_npc_rewards(data_dir)?;
         let clan_halls = load_clan_halls(data_dir)?;
         let clan_hall_doors = load_clan_hall_doors(data_dir)?;
+        let clan_hall_support = load_clan_hall_support(data_dir)?;
         let world_doors = load_world_doors(data_dir)?;
         let env_zones = load_environmental_zones(data_dir)?;
         let castle_services = load_castle_services(data_dir)?;
@@ -997,6 +1008,7 @@ impl LoadedWorldData {
             env_zones,
             clan_halls,
             clan_hall_doors,
+            clan_hall_support,
             world_doors,
             castle_services,
             pet_catalog,
@@ -1525,6 +1537,7 @@ impl LoadedWorldData {
             env_zones: l2_world_data::zones::EnvironmentalZones::default(),
             clan_halls: Vec::new(),
             clan_hall_doors: Vec::new(),
+            clan_hall_support: HashMap::new(),
             world_doors: Vec::new(),
             castle_services: CastleServicesCatalog::default(),
             pet_catalog: PetCatalog::default(),
@@ -3593,6 +3606,65 @@ fn load_clan_hall_doors(data_dir: &Path) -> Result<Vec<ClanHallDoorDef>, DataLoa
             loc_z: loc_z as i32,
             max_hp,
         });
+    }
+    Ok(out)
+}
+
+fn load_clan_hall_support(
+    data_dir: &Path,
+) -> Result<HashMap<i64, Vec<ClanHallSupportBuff>>, DataLoadError> {
+    let path = data_dir.join("ClanHalls").join("support.json");
+    if !path.exists() {
+        return Ok(HashMap::new());
+    }
+    let root = read_json_file(&path)?;
+    let Some(obj) = root.as_object() else {
+        return Err(DataLoadError::InvalidSchema {
+            path,
+            message: "expected top-level JSON object of support buff tiers".to_string(),
+        });
+    };
+    let mut out = HashMap::with_capacity(obj.len());
+    for (tier_key, val) in obj {
+        let Ok(tier) = tier_key.parse::<i64>() else {
+            return Err(DataLoadError::InvalidSchema {
+                path,
+                message: format!("invalid clan hall support tier key: {tier_key}"),
+            });
+        };
+        let Some(rows) = val.as_array() else {
+            return Err(DataLoadError::InvalidSchema {
+                path,
+                message: format!("clan hall support tier {tier} must be an array"),
+            });
+        };
+        let mut buffs = Vec::with_capacity(rows.len());
+        for raw in rows {
+            let (Some(id_i64), Some(lvl_i64)) = (
+                raw.get("id").and_then(JsonValue::as_i64),
+                raw.get("level").and_then(JsonValue::as_i64),
+            ) else {
+                return Err(DataLoadError::InvalidSchema {
+                    path,
+                    message: format!("clan hall support tier {tier} entry missing id/level"),
+                });
+            };
+            let (Ok(id), Ok(level)) = (u32::try_from(id_i64), i32::try_from(lvl_i64)) else {
+                return Err(DataLoadError::InvalidSchema {
+                    path,
+                    message: format!(
+                        "clan hall support tier {tier} entry out of range: id={id_i64} level={lvl_i64}"
+                    ),
+                });
+            };
+            let name = raw
+                .get("name")
+                .and_then(JsonValue::as_str)
+                .unwrap_or("")
+                .to_string();
+            buffs.push(ClanHallSupportBuff { id, level, name });
+        }
+        out.insert(tier, buffs);
     }
     Ok(out)
 }

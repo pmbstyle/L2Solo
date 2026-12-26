@@ -9493,6 +9493,7 @@ impl WorldStore {
         skills_to_grant: &[NewSkillSpec],
         now_ms: i64,
     ) -> io::Result<(bool, bool, OlympiadNobleRow)> {
+        let world_data = self.world_data.clone();
         let tx = self
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -9597,6 +9598,28 @@ impl WorldStore {
                     ],
                 )
                 .map_err(sql_err)?;
+            }
+            let has_tiara: i64 = tx
+                .query_row(
+                    "SELECT COUNT(*) FROM items WHERE characterId = ?1 AND selfId = ?2 AND amount > 0",
+                    params![char_id, l2_siege_core::olympiad::NOBLESSE_TIARA_ITEM_ID],
+                    |r| r.get(0),
+                )
+                .map_err(sql_err)?;
+            if has_tiara == 0 {
+                tx_add_item(
+                    &tx,
+                    world_data.as_deref(),
+                    char_id,
+                    AddItemSpec {
+                        self_id: u32::try_from(l2_siege_core::olympiad::NOBLESSE_TIARA_ITEM_ID).map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid Noblesse Tiara id"))?,
+                        name: "Noblesse Tiara".to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: false,
+                    },
+                )?;
             }
         }
 
@@ -10038,6 +10061,13 @@ impl WorldStore {
                 if deleted_items > 0 {
                     impounded_weapon_chars.push(old.char_id);
                 }
+                for &sid in l2_siege_core::olympiad::HERO_SKILL_IDS {
+                    tx.execute(
+                        "DELETE FROM skills WHERE characterId = ?1 AND selfId = ?2",
+                        params![old.char_id, i64::from(sid)],
+                    )
+                    .map_err(sql_err)?;
+                }
                 tx.execute("DELETE FROM heroes WHERE char_id = ?1", params![old.char_id])
                     .map_err(sql_err)?;
                 cleared_hero_ids.push(old.char_id);
@@ -10199,6 +10229,7 @@ impl WorldStore {
     pub fn activate_hero_at_monument_atomic(
         &mut self,
         char_id: i64,
+        hero_skills: &[NewSkillSpec],
         now_ms: i64,
     ) -> io::Result<HeroRow> {
         let tx = self
@@ -10237,6 +10268,23 @@ impl WorldStore {
             ],
         )
         .map_err(sql_err)?;
+        if next.abilities_active {
+            for sk in hero_skills {
+                tx.execute(
+                    "INSERT INTO skills (characterId, selfId, name, passive, level) \
+                     VALUES (?1, ?2, ?3, ?4, ?5) \
+                     ON CONFLICT(characterId, selfId) DO NOTHING",
+                    params![
+                        char_id,
+                        i64::from(sk.self_id),
+                        sk.name,
+                        i64::from(sk.passive),
+                        i64::from(sk.level),
+                    ],
+                )
+                .map_err(sql_err)?;
+            }
+        }
         row.stand_by = next.stand_by;
         row.abilities_active = next.abilities_active;
         row.updated_at = now_ms;
@@ -10396,6 +10444,13 @@ impl WorldStore {
             ],
         )
         .map_err(sql_err)?;
+        for &sid in l2_siege_core::olympiad::HERO_SKILL_IDS {
+            tx.execute(
+                "DELETE FROM skills WHERE characterId = ?1 AND selfId = ?2",
+                params![char_id, i64::from(sid)],
+            )
+            .map_err(sql_err)?;
+        }
         tx.execute(
             "UPDATE heroes SET weapon_item_id = NULL, stand_by = ?1, abilities_active = ?2, \
              updated_at = ?3 WHERE char_id = ?4",

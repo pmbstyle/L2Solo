@@ -631,9 +631,9 @@
         "badPrices": 0,
         "badMasses": 0,
         "maxPrice": {
-          "value": 48800000,
-          "selfId": 6365,
-          "file": "data/Items/Weapons/c4_raid_bosses.json"
+          "value": 57000000,
+          "selfId": 6611,
+          "file": "data/Items/Weapons/c4_hero_weapons.json"
         },
         "maxMass": {
           "value": 10980,
@@ -661,8 +661,8 @@
         "audit": "item_stackable_flag_census"
       },
       "expected": {
-        "explicitTrue": 4017,
-        "explicitFalse": 683,
+        "explicitTrue": 4018,
+        "explicitFalse": 695,
         "missingInDataItems": 1688,
         "badFlagValues": 0,
         "grandBossMissing": 3,

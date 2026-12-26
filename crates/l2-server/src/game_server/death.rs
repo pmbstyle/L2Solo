@@ -514,7 +514,7 @@ fn apply_pk_death_drop(
             is_hero: l2_siege_core::olympiad::is_hero_weapon_id(i64::from(item.self_id)),
             is_starter: starter_ids.contains(&item.self_id),
             is_newbie: false,
-            droppable: !super::olympiad::is_hero_weapon_undroppable(item.self_id),
+            droppable: !super::olympiad::is_hero_weapon_undroppable(item.self_id) && !super::olympiad::is_noblesse_tiara(item.self_id),
             pet_locked: pet_locked_ids.contains(&item.id),
         };
         if !info.eligible() {
@@ -659,7 +659,7 @@ fn apply_npc_death_drop(
             is_hero: l2_siege_core::olympiad::is_hero_weapon_id(i64::from(item.self_id)),
             is_starter: starter_ids.contains(&item.self_id),
             is_newbie: false,
-            droppable: !super::olympiad::is_hero_weapon_undroppable(item.self_id),
+            droppable: !super::olympiad::is_hero_weapon_undroppable(item.self_id) && !super::olympiad::is_noblesse_tiara(item.self_id),
             pet_locked: pet_locked_ids.contains(&item.id),
         };
         if !info.eligible() {

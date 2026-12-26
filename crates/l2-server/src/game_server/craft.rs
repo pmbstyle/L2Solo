@@ -248,16 +248,19 @@ impl GameRuntime {
                 st.register_recipe_from_item(char_id, item_id, recipe.recipe_id, recipe.recipe_type)
                     .is_ok()
             };
-            if persisted {
-                if let Some(session) = state.sessions.get_mut(&conn_id) {
-                    let book = if dwarven {
-                        &mut session.dwarven_recipes
-                    } else {
-                        &mut session.common_recipes
-                    };
-                    if !book.contains(&recipe.recipe_id) {
-                        book.push(recipe.recipe_id);
-                    }
+            if !persisted {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+            if let Some(session) = state.sessions.get_mut(&conn_id) {
+                let book = if dwarven {
+                    &mut session.dwarven_recipes
+                } else {
+                    &mut session.common_recipes
+                };
+                if !book.contains(&recipe.recipe_id) {
+                    book.push(recipe.recipe_id);
                 }
             }
         }
@@ -281,7 +284,7 @@ impl GameRuntime {
         dwarven: bool,
         outbound: &mut Vec<OutboundCmd>,
     ) {
-        let Some((craft_level, max_mp, recipe_ids)) = state
+        let Some((can_open, max_mp, recipe_ids)) = state
             .sessions
             .get(&conn_id)
             .filter(|s| s.phase == ConnPhase::InWorld)
@@ -289,18 +292,19 @@ impl GameRuntime {
                 let actor = s.actor.as_ref()?;
                 let snap = state.hot_world.get_entity(actor.char_id as u32)?;
                 let level = craft_level_for(&self.world_data, s, actor, dwarven);
+                let can_open = actor.private_store_type == 0 && level > 0;
                 let ids = if dwarven {
                     s.dwarven_recipes.clone()
                 } else {
                     s.common_recipes.clone()
                 };
-                Some((level, f64::from(snap.max_mp), ids))
+                Some((can_open, f64::from(snap.max_mp), ids))
             })
         else {
             return;
         };
 
-        if craft_level <= 0 {
+        if !can_open {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
@@ -1760,6 +1764,87 @@ mod tests {
                 .amount,
             4
         );
+    }
+
+    #[test]
+    fn recipe_book_open_refuses_private_store_and_dup_scroll_5008_keeps_138() {
+        let (_dir, _wd, store, rt, mut state, char_id) = setup_crafter("book_store_dup", 60, false);
+        {
+            let s = state.sessions.get_mut(&1).unwrap();
+            s.known_skills.insert(172, (8, true));
+            s.known_skills.insert(1320, (5, true));
+        }
+
+        // Positive control: idle crafter opens both Dwarven and Common recipe books.
+        let mut out = Vec::new();
+        rt.on_recipe_book_open(&mut state, 1, true, &mut out);
+        assert_eq!(unframe_opcodes(&out)[0].1, 0xd6);
+        out.clear();
+        rt.on_recipe_book_open(&mut state, 1, false, &mut out);
+        assert_eq!(unframe_opcodes(&out)[0].1, 0xd6);
+
+        // Negative control: private store / manufacture manage mode refuses 0xac (both books).
+        for st_type in [1u8, PRIVATE_STORE_MANUFACTURE_MANAGE, PRIVATE_STORE_MANUFACTURE] {
+            state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().private_store_type = st_type;
+            for dwarven in [true, false] {
+                out.clear();
+                rt.on_recipe_book_open(&mut state, 1, dwarven, &mut out);
+                let frames = unframe_opcodes(&out);
+                assert_eq!(frames.len(), 1, "private_store_type={st_type} dwarven={dwarven}");
+                assert_eq!(frames[0].1, 0x25, "private_store_type={st_type} dwarven={dwarven}");
+            }
+        }
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().private_store_type = 0;
+
+        // Positive control: duplicate scroll 5008 registers 138 (not 436) once and keeps the 2nd scroll.
+        let scroll_row_id = {
+            let mut st = store.lock().unwrap();
+            st.add_item(
+                char_id,
+                AddItemSpec {
+                    self_id: 5008,
+                    name: "Recipe: Pata (60%)".to_string(),
+                    amount: 2,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap()
+            .into_iter()
+            .next()
+            .unwrap()
+            .id
+        };
+        out.clear();
+        rt.on_use_recipe_item(&mut state, 1, scroll_row_id, 5008, &mut out);
+        assert_eq!(state.sessions[&1].dwarven_recipes, vec![138]);
+        let after_first = store
+            .lock()
+            .unwrap()
+            .character_by_id(char_id)
+            .unwrap()
+            .items
+            .iter()
+            .filter(|i| i.self_id == 5008)
+            .map(|i| i.amount)
+            .sum::<i64>();
+        assert_eq!(after_first, 1);
+
+        out.clear();
+        rt.on_use_recipe_item(&mut state, 1, scroll_row_id, 5008, &mut out);
+        assert_eq!(state.sessions[&1].dwarven_recipes, vec![138]);
+        let after_second = store
+            .lock()
+            .unwrap()
+            .character_by_id(char_id)
+            .unwrap()
+            .items
+            .iter()
+            .filter(|i| i.self_id == 5008)
+            .map(|i| i.amount)
+            .sum::<i64>();
+        assert_eq!(after_second, 1);
     }
 
     #[test]

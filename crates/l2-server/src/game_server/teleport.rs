@@ -17,6 +17,24 @@ use super::summon::{begin_summon_travel, finish_summon_travel};
 use super::*;
 
 const NEARBY_TALK_RANGE: f64 = 250.0;
+const NOBLESSE_GATE_PASS_ID: u32 = 6651;
+const NOBLESSE_DESTINATIONS: &[(u32, &str, i32, i32, i32, i64)] = &[
+    (1, "Giran Castle Town", 83_400, 147_943, -3_404, 1),
+    (2, "Aden Castle Town", 146_783, 25_808, -2_008, 1),
+    (3, "Goddard Castle Town", 147_725, -56_517, -2_780, 1),
+    (4, "Antharas' Lair Entrance", 131_116, 114_333, -3_704, 1),
+    (5, "Coliseum", 146_440, 46_723, -3_432, 1),
+];
+
+fn noblesse_teleport_html() -> String {
+    let mut links = String::new();
+    for &(id, label, _, _, _, cost) in NOBLESSE_DESTINATIONS {
+        links.push_str(&format!(
+            r#"<a action="bypass -h gatekeeper-teleport noble-{id}" msg="811;{label}">{label} - {cost} Noblesse Gate Pass</a><br1>"#
+        ));
+    }
+    format!("<html><body>Noblesse Exclusive Teleport:<br>{links}<br></body></html>")
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct GatekeeperDestination {
@@ -541,10 +559,15 @@ pub(super) fn gatekeeper_html(npc_id: u32) -> Option<String> {
     ))
 }
 
-pub(super) fn gatekeeper_menu(npc_id: u32, has_quest: bool) -> Option<String> {
+pub(super) fn gatekeeper_menu(npc_id: u32, has_quest: bool, is_noble: bool) -> Option<String> {
     if !GATEKEEPER_LISTS.iter().any(|&(id, _)| id == npc_id) {
         return None;
     }
+    let noblesse = if is_noble {
+        r#"<a action="bypass -h gatekeeper-teleport noblesse-list">Noblesse Only Teleport</a><br1>"#
+    } else {
+        ""
+    };
     let diamonds = if DIAMOND_EXCHANGE_NPCS.contains(&npc_id) {
         r#"<a action="bypass -h diamond-exchange">Exchange Dimensional Diamonds</a><br1>"#
     } else {
@@ -556,7 +579,7 @@ pub(super) fn gatekeeper_menu(npc_id: u32, has_quest: bool) -> Option<String> {
         ""
     };
     Some(format!(
-        r#"<html><body>How can I help you?<br><br><a action="bypass -h gatekeeper-teleport">Teleport</a><br1>{diamonds}{quest}</body></html>"#
+        r#"<html><body>How can I help you?<br><br><a action="bypass -h gatekeeper-teleport">Teleport</a><br1>{noblesse}{diamonds}{quest}</body></html>"#
     ))
 }
 
@@ -975,7 +998,12 @@ pub(super) fn on_npc_talk_teleport(
     }
     if gatekeeper_html(npc_self_id).is_some() {
         let has_quest = super::quests::handles_npc(npc_self_id);
-        if let Some(menu) = gatekeeper_menu(npc_self_id, has_quest) {
+        let is_noble = state
+            .sessions
+            .get(&conn_id)
+            .and_then(|s| s.actor.as_ref())
+            .is_some_and(|a| super::olympiad::is_noblesse(state, a.char_id));
+        if let Some(menu) = gatekeeper_menu(npc_self_id, has_quest, is_noble) {
             send_npc_html(&mut state.sessions, conn_id, npc_object_id, &menu, outbound);
             return true;
         }
@@ -1019,8 +1047,46 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
         return;
     };
 
+    if raw_dest == "noblesse-list" {
+        if !GATEKEEPER_LISTS.iter().any(|&(id, _)| id == talk.self_id)
+            || has_nearby_talk_npc(state, conn_id) != Some((talk.object_id, talk.self_id))
+        {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        if !super::olympiad::is_noblesse(state, char_id) {
+            send_npc_html(
+                &mut state.sessions,
+                conn_id,
+                talk.object_id,
+                "<html><body>Only Noblesse characters may use this teleport service.</body></html>",
+                outbound,
+            );
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        let html = noblesse_teleport_html();
+        send_npc_html(&mut state.sessions, conn_id, talk.object_id, &html, outbound);
+        return;
+    }
+
+    let noble_dest = raw_dest.strip_prefix("noble-").and_then(|s| {
+        if !GATEKEEPER_LISTS.iter().any(|&(id, _)| id == talk.self_id) {
+            return None;
+        }
+        let id = s.parse::<u32>().ok()?;
+        NOBLESSE_DESTINATIONS.iter().copied().find(|&(did, _, _, _, _, _)| did == id)
+    });
+    if raw_dest.starts_with("noble-") && noble_dest.is_none() {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+
     let is_antharas_entry = talk.self_id == 12_250 && raw_dest == "antharas";
-    let opt_dest = if is_antharas_entry {
+    let opt_dest = if is_antharas_entry || noble_dest.is_some() {
         None
     } else {
         let Some(dest) = raw_dest
@@ -1052,6 +1118,58 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
     if !is_alive || super::olympiad::is_olympiad_locked(state, char_id) {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+
+    if let Some((_, _label, nx, ny, nz, pass_cost)) = noble_dest {
+        if !super::olympiad::is_noblesse(state, char_id) {
+            send_npc_html(
+                &mut state.sessions,
+                conn_id,
+                talk.object_id,
+                "<html><body>Only Noblesse characters may use this teleport service.</body></html>",
+                outbound,
+            );
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        if !coords_within_world_bounds(nx, ny, nz) {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        let charged = runtime
+            .store
+            .lock()
+            .ok()
+            .is_some_and(|mut st| st.consume_item_atomic(char_id, NOBLESSE_GATE_PASS_ID, pass_cost).is_ok());
+        if !charged {
+            send_npc_html(
+                &mut state.sessions,
+                conn_id,
+                talk.object_id,
+                "<html><body>You do not have enough Noblesse Gate Passes.</body></html>",
+                outbound,
+            );
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        refresh_actor_equipment_and_stats(
+            &runtime.world_data,
+            &runtime.store,
+            state,
+            conn_id,
+            false,
+            false,
+            true,
+            outbound,
+        );
+        if !teleport_to(runtime, state, conn_id, nx, ny, nz, head, false, outbound) {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        }
         return;
     }
 

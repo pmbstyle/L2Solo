@@ -1,0 +1,310 @@
+[
+  {
+    "selfId": 6611,
+    "template": {
+      "name": "Infinity Blade",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1300,
+      "price": 57000000,
+      "kind": "Weapon.Sword"
+    },
+    "stats": {
+      "pAtk": 297,
+      "pAtkRnd": 10,
+      "mAtk": 137,
+      "atkSpd": 379,
+      "crit": 80,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "s",
+      "cristals": 2850,
+      "stackable": false
+    }
+  },
+  {
+    "selfId": 6612,
+    "template": {
+      "name": "Infinity Cleaver",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1300,
+      "price": 57000000,
+      "kind": "Weapon.GreatSword"
+    },
+    "stats": {
+      "pAtk": 361,
+      "pAtkRnd": 10,
+      "mAtk": 137,
+      "atkSpd": 325,
+      "crit": 80,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 14,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "s",
+      "cristals": 2850,
+      "stackable": false
+    }
+  },
+  {
+    "selfId": 6613,
+    "template": {
+      "name": "Infinity Axe",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1300,
+      "price": 57000000,
+      "kind": "Weapon.Blunt"
+    },
+    "stats": {
+      "pAtk": 297,
+      "pAtkRnd": 20,
+      "mAtk": 137,
+      "atkSpd": 379,
+      "crit": 40,
+      "accur": 4.75
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "s",
+      "cristals": 2850,
+      "stackable": false
+    }
+  },
+  {
+    "selfId": 6614,
+    "template": {
+      "name": "Infinity Rod",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1300,
+      "price": 57000000,
+      "kind": "Weapon.Blunt"
+    },
+    "stats": {
+      "pAtk": 238,
+      "pAtkRnd": 20,
+      "mAtk": 182,
+      "atkSpd": 379,
+      "crit": 40,
+      "accur": 4.75
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "s",
+      "cristals": 2850,
+      "stackable": false
+    }
+  },
+  {
+    "selfId": 6615,
+    "template": {
+      "name": "Infinity Crusher",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1300,
+      "price": 57000000,
+      "kind": "Weapon.Blunt"
+    },
+    "stats": {
+      "pAtk": 361,
+      "pAtkRnd": 20,
+      "mAtk": 137,
+      "atkSpd": 325,
+      "crit": 40,
+      "accur": 4.75
+    },
+    "etc": {
+      "slot": 14,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "s",
+      "cristals": 2850,
+      "stackable": false
+    }
+  },
+  {
+    "selfId": 6616,
+    "template": {
+      "name": "Infinity Scepter",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1300,
+      "price": 57000000,
+      "kind": "Weapon.Blunt"
+    },
+    "stats": {
+      "pAtk": 290,
+      "pAtkRnd": 20,
+      "mAtk": 182,
+      "atkSpd": 325,
+      "crit": 40,
+      "accur": 4.75
+    },
+    "etc": {
+      "slot": 14,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "s",
+      "cristals": 2850,
+      "stackable": false
+    }
+  },
+  {
+    "selfId": 6617,
+    "template": {
+      "name": "Infinity Stinger",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1300,
+      "price": 57000000,
+      "kind": "Weapon.Knife"
+    },
+    "stats": {
+      "pAtk": 260,
+      "pAtkRnd": 5,
+      "mAtk": 137,
+      "atkSpd": 433,
+      "crit": 120,
+      "accur": -3.75
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "s",
+      "cristals": 2850,
+      "stackable": false
+    }
+  },
+  {
+    "selfId": 6618,
+    "template": {
+      "name": "Infinity Fang",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1300,
+      "price": 57000000,
+      "kind": "Weapon.DualFist"
+    },
+    "stats": {
+      "pAtk": 361,
+      "pAtkRnd": 5,
+      "mAtk": 137,
+      "atkSpd": 325,
+      "crit": 40,
+      "accur": 4.75
+    },
+    "etc": {
+      "slot": 14,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "s",
+      "cristals": 2850,
+      "stackable": false
+    }
+  },
+  {
+    "selfId": 6619,
+    "template": {
+      "name": "Infinity Bow",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1300,
+      "price": 57000000,
+      "kind": "Weapon.Bow"
+    },
+    "stats": {
+      "pAtk": 614,
+      "pAtkRnd": 5,
+      "mAtk": 137,
+      "atkSpd": 293,
+      "crit": 120,
+      "accur": -3.75
+    },
+    "etc": {
+      "slot": 14,
+      "mp": 11,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "s",
+      "cristals": 2850,
+      "stackable": false
+    }
+  },
+  {
+    "selfId": 6620,
+    "template": {
+      "name": "Infinity Wing",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1300,
+      "price": 57000000,
+      "kind": "Weapon.Dual"
+    },
+    "stats": {
+      "pAtk": 361,
+      "pAtkRnd": 10,
+      "mAtk": 137,
+      "atkSpd": 325,
+      "crit": 80,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 14,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "s",
+      "cristals": 2850,
+      "stackable": false
+    }
+  },
+  {
+    "selfId": 6621,
+    "template": {
+      "name": "Infinity Spear",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1300,
+      "price": 57000000,
+      "kind": "Weapon.Pole"
+    },
+    "stats": {
+      "pAtk": 297,
+      "pAtkRnd": 10,
+      "mAtk": 137,
+      "atkSpd": 325,
+      "crit": 80,
+      "accur": -3.75
+    },
+    "etc": {
+      "slot": 14,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "s",
+      "cristals": 2850,
+      "stackable": false
+    }
+  }
+]

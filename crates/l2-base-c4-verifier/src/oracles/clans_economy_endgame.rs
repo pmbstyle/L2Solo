@@ -106,10 +106,11 @@ use crate::wire_client::{
     decode_ex_fishing_start_combat, decode_items_list, decode_join_party, decode_npc_html_message,
     decode_npc_info_header, decode_party_small_window_add, decode_party_small_window_all,
     decode_party_small_window_delete, decode_party_spelled, decode_private_store_list_buy,
-    decode_private_store_list_sell, decode_send_trade_request, decode_skills_list,
-    decode_spawn_item, decode_speak, decode_status_update, decode_system_message,
-    decode_teleport_to_location, decode_trade_done, decode_trade_start, decode_user_info,
-    decode_warehouse_list, C4WireClient, ItemListEntry, SysMsgParam, UserInfoPacket,
+    decode_private_store_list_sell, decode_recipe_book_item_list, decode_recipe_item_make_info,
+    decode_send_trade_request, decode_skills_list, decode_spawn_item, decode_speak,
+    decode_status_update, decode_system_message, decode_teleport_to_location, decode_trade_done,
+    decode_trade_start, decode_user_info, decode_warehouse_list, C4WireClient, ItemListEntry,
+    RecipeBookItemListPacket, RecipeItemMakeInfoPacket, SysMsgParam, UserInfoPacket,
 };
 
 fn truncate_chars(s: &str, max_chars: usize) -> String {
@@ -117,7 +118,6 @@ fn truncate_chars(s: &str, max_chars: usize) -> String {
 }
 
 const PHASE1_STATIC_CHECKS: &[&str] = &[
-    "clans_economy_endgame::recipe_catalog_present",
     "clans_economy_endgame::clan_hall_catalog_present",
     "clans_economy_endgame::grand_boss_catalog_audit",
 ];
@@ -7210,22 +7210,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
 
     // 1. Static catalog + pure Layer-1 core audits (Recipes, Items, ClanHalls, Raid Bosses)
     let vectors_dir = config.repo_root.join("verification").join("c4").join("oracle-vectors");
-    match audit_recipe_catalog_present(config) {
-        Ok(msg) => ctx.pass_with_rule(
-            "clans_economy_endgame::recipe_catalog_present",
-            GROUP_ECON,
-            "quest.recipe_field_contract",
-            msg,
-        ),
-        Err(err) => ctx.fail(
-            "clans_economy_endgame::recipe_catalog_present",
-            GROUP_ECON,
-            None,
-            Some("quest.recipe_field_contract"),
-            "Recipe catalog parse, item-template closure, or Layer-1 wiring check failed",
-            Some(err),
-        ),
-    }
+    let recipe_present_static_res = audit_recipe_catalog_present(config);
 
     let ch_path = config.data_dir.join("ClanHalls").join("catalog.json");
     match fs::read_to_string(&ch_path)
@@ -7371,6 +7356,29 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     "Failed opening .admin panel for isolated oracle clients",
                     Some(err),
                 );
+            }
+
+            if config.matches_check("clans_economy_endgame::recipe_catalog_present") {
+                let present_res = recipe_present_static_res.and_then(|static_msg| {
+                    verify_recipe_catalog_present_live(game_port, &db_path, timeout)
+                        .map(|live_msg| format!("{static_msg}; {live_msg}"))
+                });
+                match present_res {
+                    Ok(msg) => ctx.pass_with_rule(
+                        "clans_economy_endgame::recipe_catalog_present",
+                        GROUP_ECON,
+                        "quest.recipe_field_contract",
+                        msg,
+                    ),
+                    Err(err) => ctx.fail(
+                        "clans_economy_endgame::recipe_catalog_present",
+                        GROUP_ECON,
+                        None,
+                        Some("quest.recipe_field_contract"),
+                        "Recipe catalog audit or live server catalog/duplicate-scroll check failed",
+                        Some(err),
+                    ),
+                }
             }
             c1.pump(Duration::from_millis(200));
             c2.pump(Duration::from_millis(200));
@@ -8413,8 +8421,9 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                         "non-crafter negative controls mutated state: recipes {rec_rows_before}->{rec_rows_after} mp {mp_before}->{mp_after}"
                     ));
                 }
+                let live_msg = verify_recipe_catalog_audit_live(game_port, &db_path, timeout)?;
                 Ok(format!(
-                    "{snap_msg}; non-crafter (lv={lvl_before}) 0xac(0/1), 0xae(1/999999), and 0xaf(1/999999) returned exact ActionFailed(0x25) with 0xd6/0xd7 absent and DB unchanged"
+                    "{snap_msg}; non-crafter (lv={lvl_before}) 0xac(0/1), 0xae(1/999999), and 0xaf(1/999999) returned exact ActionFailed(0x25) with 0xd6/0xd7 absent and DB unchanged; {live_msg}"
                 ))
             })();
             match recipe_res {
@@ -9297,8 +9306,9 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 if rec_rows_after != 0 {
                     return Err(format!("unexpected character_recipes mutation: {rec_rows_after}"));
                 }
+                let live_msg = verify_recipe_book_open_positive_live(game_port, &db_path, timeout)?;
                 Ok(format!(
-                    "lv={lvl} common 0xac(1)->0xd6 book_type=1 max_mp={max_mp}==db count=0 len={}; dwarven 0xac(0) and 0xae/0xaf(686/999999) returned 0x25",
+                    "lv={lvl} common 0xac(1)->0xd6 book_type=1 max_mp={max_mp}==db count=0 len={}; dwarven 0xac(0) and 0xae/0xaf(686/999999) returned 0x25; {live_msg}",
                     pkt.body.len()
                 ))
             })();
@@ -10795,6 +10805,665 @@ fn verify_helvetia_positive_castle_tax_live(
         return Err(format!("Helvetia positive-tax harness shutdown unclean: {}", stop.log_full));
     }
     res
+}
+
+const ACCOUNT_RECIPE_RP_DW: &str = "headless_rp_dw";
+const CHAR_RECIPE_RP_DW: &str = "HeadlessRpDw";
+const ACCOUNT_RECIPE_RA_DW: &str = "headless_ra_dw";
+const CHAR_RECIPE_RA_DW: &str = "HeadlessRaDw";
+const ACCOUNT_RECIPE_RA_CM: &str = "headless_ra_cm";
+const CHAR_RECIPE_RA_CM: &str = "HeadlessRaCm";
+const ACCOUNT_RECIPE_RB_CM: &str = "headless_rb_cm";
+const CHAR_RECIPE_RB_CM: &str = "HeadlessRbCm";
+
+fn read_char_recipes_ro(
+    db_path: &Path,
+    char_name: &str,
+    recipe_type: &str,
+) -> Result<Vec<i32>, String> {
+    let conn = open_db_readonly(db_path)?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT cr.recipeId FROM character_recipes cr              JOIN characters c ON c.id = cr.characterId              WHERE c.name = ?1 AND cr.type = ?2              ORDER BY cr.recipeId",
+        )
+        .map_err(|e| format!("prepare character_recipes query: {e}"))?;
+    let rows = stmt
+        .query_map(rusqlite::params![char_name, recipe_type], |r| r.get::<_, i32>(0))
+        .map_err(|e| format!("query character_recipes {char_name}/{recipe_type}: {e}"))?;
+    let mut out = Vec::new();
+    for r in rows {
+        out.push(r.map_err(|e| format!("recipe row {char_name}: {e}"))?);
+    }
+    Ok(out)
+}
+
+fn read_char_item_sum_ro_ce(db_path: &Path, char_name: &str, self_id: i32) -> Result<i64, String> {
+    let conn = open_db_readonly(db_path)?;
+    conn.query_row(
+        "SELECT COALESCE(SUM(i.amount), 0) FROM items i          JOIN characters c ON c.id = i.characterId          WHERE c.name = ?1 AND i.selfId = ?2",
+        rusqlite::params![char_name, self_id],
+        |r| r.get(0),
+    )
+    .map_err(|e| format!("read-only item sum {char_name} item={self_id}: {e}"))
+}
+
+fn request_items_list_ce(
+    c: &mut C4WireClient,
+    timeout: Duration,
+) -> Result<crate::wire_client::ItemsListPacket, String> {
+    drain_trailing_packets(c);
+    let seq = c.next_seq();
+    c.send_raw(&[0x0f])
+        .map_err(|e| format!("send RequestItemList: {e}"))?;
+    let pkt = c
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x1b))
+        .map_err(|e| format!("wait ItemsList (0x1b): {e}"))?;
+    decode_items_list(&pkt.body).map_err(|e| format!("decode ItemsList (0x1b): {e}"))
+}
+
+fn admin_give_item_ce(
+    c: &mut C4WireClient,
+    target_name: &str,
+    self_id: i32,
+    amount: i32,
+    timeout: Duration,
+) -> Result<(), String> {
+    open_admin_panel(c, timeout)?;
+    drain_trailing_packets(c);
+    let seq = c.next_seq();
+    c.bypass(&format!("admin-give-item {target_name} {self_id} {amount}"))?;
+    c.wait_packet(seq, timeout, |p| p.opcode == Some(0x1b))
+        .map_err(|e| format!("admin-give-item {target_name} {self_id} x{amount} wait 0x1b: {e}"))?;
+    Ok(())
+}
+
+fn use_recipe_scroll_wait_inv(
+    c: &mut C4WireClient,
+    scroll_id: i32,
+    timeout: Duration,
+) -> Result<(), String> {
+    let inv = request_items_list_ce(c, timeout)?;
+    let obj_id = inv
+        .items
+        .iter()
+        .find(|it| it.item_id == scroll_id)
+        .ok_or_else(|| format!("missing recipe scroll {scroll_id} in inventory"))?
+        .object_id;
+    drain_trailing_packets(c);
+    let seq = c.next_seq();
+    c.use_item(obj_id)?;
+    c.wait_packet(seq, timeout, |p| p.opcode == Some(0x1b))
+        .map_err(|e| format!("UseItem scroll {scroll_id} wait 0x1b: {e}"))?;
+    Ok(())
+}
+
+fn ensure_dwarf_artisan_or_warsmith(
+    c: &mut C4WireClient,
+    level: i32,
+    target_class: i32,
+    timeout: Duration,
+) -> Result<(), String> {
+    admin_set_level(c, level, timeout)?;
+    if target_class == 56 || target_class == 57 {
+        let _ = admin_change_class(c, 56, timeout);
+    }
+    if target_class == 57 {
+        admin_set_level(c, level.max(40), timeout)?;
+        admin_change_class(c, 57, timeout)?;
+    }
+    Ok(())
+}
+
+fn wait_recipe_book_0xd6(
+    c: &mut C4WireClient,
+    book_type: i32,
+    timeout: Duration,
+) -> Result<RecipeBookItemListPacket, String> {
+    drain_trailing_packets(c);
+    let seq = c.next_seq();
+    c.recipe_book_open(book_type)?;
+    let pkt = c
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0xd6))
+        .map_err(|e| format!("RecipeBookOpen(0xac,{book_type}) missing 0xd6: {e}"))?;
+    decode_recipe_book_item_list(&pkt.body)
+        .map_err(|e| format!("decode RecipeBookItemList(0xd6): {e}"))
+}
+
+fn assert_recipe_book_refused(
+    c: &mut C4WireClient,
+    book_type: i32,
+    label: &str,
+    timeout: Duration,
+) -> Result<(), String> {
+    drain_trailing_packets(c);
+    let seq = c.next_seq();
+    c.recipe_book_open(book_type)?;
+    c.wait_packet(seq, timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| format!("{label} 0xac({book_type}) expected ActionFailed(0x25): {e}"))?;
+    c.pump(Duration::from_millis(120));
+    if c.packets_from(seq).any(|p| p.opcode == Some(0xd6)) {
+        return Err(format!("{label} 0xac({book_type}) unexpectedly emitted 0xd6"));
+    }
+    Ok(())
+}
+
+fn assert_recipe_info_and_self_refused(
+    c: &mut C4WireClient,
+    rid: i32,
+    label: &str,
+    timeout: Duration,
+) -> Result<(), String> {
+    drain_trailing_packets(c);
+    let seq_i = c.next_seq();
+    send_recipe_item_make_info(c, rid)?;
+    c.wait_packet(seq_i, timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| format!("{label} 0xae({rid}) expected ActionFailed(0x25): {e}"))?;
+    c.pump(Duration::from_millis(120));
+    if c.packets_from(seq_i).any(|p| p.opcode == Some(0xd7)) {
+        return Err(format!("{label} 0xae({rid}) unexpectedly emitted 0xd7"));
+    }
+    drain_trailing_packets(c);
+    let seq_m = c.next_seq();
+    send_recipe_item_make_self(c, rid)?;
+    c.wait_packet(seq_m, timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| format!("{label} 0xaf({rid}) expected ActionFailed(0x25): {e}"))?;
+    c.pump(Duration::from_millis(120));
+    if c.packets_from(seq_m).any(|p| p.opcode == Some(0xd7)) {
+        return Err(format!("{label} 0xaf({rid}) unexpectedly emitted 0xd7"));
+    }
+    Ok(())
+}
+
+fn wait_recipe_make_info_ok(
+    c: &mut C4WireClient,
+    rid: i32,
+    want_dwarven: bool,
+    timeout: Duration,
+) -> Result<RecipeItemMakeInfoPacket, String> {
+    drain_trailing_packets(c);
+    let seq = c.next_seq();
+    send_recipe_item_make_info(c, rid)?;
+    let pkt = c
+        .wait_packet(seq, timeout, |p| {
+            p.opcode == Some(0xd7)
+                && decode_recipe_item_make_info(&p.body).is_ok_and(|mi| mi.recipe_id == rid)
+        })
+        .map_err(|e| format!("RecipeItemMakeInfo(0xae,{rid}) missing 0xd7: {e}"))?;
+    let mi = decode_recipe_item_make_info(&pkt.body)
+        .map_err(|e| format!("decode RecipeItemMakeInfo(0xd7): {e}"))?;
+    if mi.dwarven != want_dwarven || mi.status != -1 {
+        return Err(format!(
+            "RecipeItemMakeInfo(0xae,{rid}) unexpected fields: got={mi:?} want_dwarven={want_dwarven}"
+        ));
+    }
+    Ok(mi)
+}
+
+fn assert_recipe_make_self_failed(
+    c: &mut C4WireClient,
+    rid: i32,
+    want_dwarven: bool,
+    min_mp: i32,
+    label: &str,
+    timeout: Duration,
+) -> Result<(), String> {
+    drain_trailing_packets(c);
+    let seq = c.next_seq();
+    send_recipe_item_make_self(c, rid)?;
+    let pkt = c
+        .wait_packet(seq, timeout, |p| {
+            p.opcode == Some(0xd7)
+                && decode_recipe_item_make_info(&p.body).is_ok_and(|mi| mi.recipe_id == rid)
+        })
+        .map_err(|e| format!("{label} 0xaf({rid}) missing 0xd7(status=0): {e}"))?;
+    let dec = decode_recipe_item_make_info(&pkt.body)
+        .map_err(|e| format!("decode {label} 0xd7: {e}"))?;
+    let saw_fail = c.packets_from(seq).any(|p| p.opcode == Some(0x25))
+        || c.wait_packet(seq, Duration::from_millis(500), |p| p.opcode == Some(0x25))
+            .is_ok();
+    if dec.dwarven != want_dwarven || dec.status != 0 || !saw_fail || dec.mp < min_mp {
+        return Err(format!(
+            "{label} 0xaf({rid}) must emit 0xd7(status=0) + 0x25 without MP loss: dec={dec:?} saw_fail={saw_fail} min_mp={min_mp}"
+        ));
+    }
+    Ok(())
+}
+
+fn wait_recipe_make_self_success(
+    c: &mut C4WireClient,
+    rid: i32,
+    want_dwarven: bool,
+    timeout: Duration,
+) -> Result<RecipeItemMakeInfoPacket, String> {
+    drain_trailing_packets(c);
+    let seq = c.next_seq();
+    send_recipe_item_make_self(c, rid)?;
+    let pkt = c
+        .wait_packet(seq, timeout, |p| {
+            p.opcode == Some(0xd7)
+                && decode_recipe_item_make_info(&p.body).is_ok_and(|mi| mi.recipe_id == rid)
+        })
+        .map_err(|e| format!("craft 0xaf({rid}) missing 0xd7: {e}"))?;
+    let dec = decode_recipe_item_make_info(&pkt.body)
+        .map_err(|e| format!("decode craft 0xd7({rid}): {e}"))?;
+    if dec.dwarven != want_dwarven || dec.status != 1 {
+        return Err(format!(
+            "craft 0xaf({rid}) expected success status=1 dwarven={want_dwarven}, got {dec:?}"
+        ));
+    }
+    Ok(dec)
+}
+
+fn verify_recipe_catalog_present_live(
+    game_port: u16,
+    db_path: &Path,
+    timeout: Duration,
+) -> Result<String, String> {
+    let (mut dw, _) =
+        login_or_create_char(game_port, ACCOUNT_RECIPE_RP_DW, CHAR_RECIPE_RP_DW, 53, timeout)?;
+    let res = (|| -> Result<String, String> {
+        ph_admin_give_adena(&mut dw, CHAR_RECIPE_RP_DW, 100_000, timeout)?;
+        ensure_dwarf_artisan_or_warsmith(&mut dw, 20, 56, timeout)?;
+        let _ = ph_admin_shop_buy(&mut dw, "craft-recipes", 1666, 1, timeout)?;
+        let _ = ph_admin_shop_buy(&mut dw, "craft-recipes", 5008, 2, timeout)?;
+
+        // Negative control A: Lv20 Artisan (Create Item Lv2) cannot register Lv6 duplicate scroll 5008.
+        use_recipe_scroll_wait_inv(&mut dw, 5008, timeout)?;
+        let recs_lv2 = read_char_recipes_ro(db_path, CHAR_RECIPE_RP_DW, "dwarven")?;
+        let s5008_lv2 = read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RP_DW, 5008)?;
+        if !recs_lv2.is_empty() || s5008_lv2 != 2 {
+            return Err(format!(
+                "Lv20 Artisan must not learn/consume 5008: recs={recs_lv2:?} scroll5008={s5008_lv2}"
+            ));
+        }
+
+        // Upgrade to Lv60 Warsmith: first 5008 registers canonical recipe 138 (not 436).
+        ensure_dwarf_artisan_or_warsmith(&mut dw, 60, 57, timeout)?;
+        use_recipe_scroll_wait_inv(&mut dw, 5008, timeout)?;
+        let recs_after1 = read_char_recipes_ro(db_path, CHAR_RECIPE_RP_DW, "dwarven")?;
+        let s5008_after1 = read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RP_DW, 5008)?;
+        if recs_after1 != vec![138] || s5008_after1 != 1 {
+            return Err(format!(
+                "5008 first learn mismatch: recs={recs_after1:?} (want [138]) scroll5008={s5008_after1} (want 1)"
+            ));
+        }
+
+        // Negative control B: duplicate 5008 scroll neither consumes nor registers alias 436.
+        use_recipe_scroll_wait_inv(&mut dw, 5008, timeout)?;
+        let recs_after2 = read_char_recipes_ro(db_path, CHAR_RECIPE_RP_DW, "dwarven")?;
+        let s5008_after2 = read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RP_DW, 5008)?;
+        if recs_after2 != vec![138] || s5008_after2 != 1 {
+            return Err(format!(
+                "duplicate 5008 must not consume or add 436: recs={recs_after2:?} scroll5008={s5008_after2}"
+            ));
+        }
+
+        // Register 1666 -> 1, verify 0xd6 lists [1, 138], preview 0xae, and craft 500 Wooden Arrows.
+        use_recipe_scroll_wait_inv(&mut dw, 1666, timeout)?;
+        let bk = wait_recipe_book_0xd6(&mut dw, 0, timeout)?;
+        if !bk.dwarven || bk.recipe_ids != vec![138, 1] {
+            return Err(format!(
+                "0xd6 recipe list mismatch after 5008+1666: got={bk:?} want=[138, 1]"
+            ));
+        }
+        let _ = ph_admin_shop_buy(&mut dw, "craft-materials", 1864, 4, timeout)?;
+        let _ = ph_admin_shop_buy(&mut dw, "craft-materials", 1869, 2, timeout)?;
+        let arrows_pre = read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RP_DW, 17)?;
+        let pre = wait_recipe_make_info_ok(&mut dw, 1, true, timeout)?;
+        let post = wait_recipe_make_self_success(&mut dw, 1, true, timeout)?;
+        let arrows_post = read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RP_DW, 17)?;
+        let stem_post = read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RP_DW, 1864)?;
+        let ore_post = read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RP_DW, 1869)?;
+        let mp_drop = pre.mp - post.mp;
+        if arrows_post - arrows_pre != 500
+            || stem_post != 0
+            || ore_post != 0
+            || !(25..=35).contains(&mp_drop)
+        {
+            return Err(format!(
+                "live craft 1 mismatch: arrows={arrows_pre}->{arrows_post} stem={stem_post} ore={ore_post} mp_drop={mp_drop}"
+            ));
+        }
+        Ok(format!(
+            "live server loaded catalog: 5008 Lv20 refused -> Lv60 registered [138] (not 436) -> dup 5008 preserved; 1666+1864/1869 crafted +500 arrows (mp_drop={mp_drop})"
+        ))
+    })();
+    dw.logout_graceful(Duration::from_secs(2));
+    res
+}
+
+fn verify_recipe_catalog_audit_live(
+    game_port: u16,
+    db_path: &Path,
+    timeout: Duration,
+) -> Result<String, String> {
+    // 1. Non-dwarf Lv10 cannot learn dwarven scroll 1666.
+    let (mut cm, _) =
+        login_or_create_char(game_port, ACCOUNT_RECIPE_RA_CM, CHAR_RECIPE_RA_CM, 0, timeout)?;
+    let cm_res = (|| -> Result<(), String> {
+        admin_set_level(&mut cm, 10, timeout)?;
+        ph_admin_give_adena(&mut cm, CHAR_RECIPE_RA_CM, 100_000, timeout)?;
+        let _ = ph_admin_shop_buy(&mut cm, "craft-recipes", 1666, 1, timeout)?;
+        use_recipe_scroll_wait_inv(&mut cm, 1666, timeout)?;
+        let s1666 = read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RA_CM, 1666)?;
+        let rec_cnt = count_char_recipes_ro(db_path, CHAR_RECIPE_RA_CM)?;
+        if s1666 != 1 || rec_cnt != 0 {
+            return Err(format!(
+                "non-dwarf Lv10 must not learn/consume dwarven scroll 1666: scroll={s1666} recipes={rec_cnt}"
+            ));
+        }
+        Ok(())
+    })();
+    cm.logout_graceful(Duration::from_secs(2));
+    cm_res?;
+
+    // 2. Isolated Artisan Lv20 tests register/book/private-store-guard/dup-scroll/no-mats/no-mp/craft/relog.
+    let (mut dw, _) =
+        login_or_create_char(game_port, ACCOUNT_RECIPE_RA_DW, CHAR_RECIPE_RA_DW, 53, timeout)?;
+    let dw_res = (|| -> Result<(i32, i32), String> {
+        ph_admin_give_adena(&mut dw, CHAR_RECIPE_RA_DW, 100_000, timeout)?;
+        ensure_dwarf_artisan_or_warsmith(&mut dw, 20, 56, timeout)?;
+        let _ = ph_admin_shop_buy(&mut dw, "craft-recipes", 1666, 1, timeout)?;
+        assert_recipe_info_and_self_refused(&mut dw, 1, "unregistered Artisan", timeout)?;
+
+        use_recipe_scroll_wait_inv(&mut dw, 1666, timeout)?;
+        let recs = read_char_recipes_ro(db_path, CHAR_RECIPE_RA_DW, "dwarven")?;
+        let s1666_after = read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RA_DW, 1666)?;
+        if recs != vec![1] || s1666_after != 0 {
+            return Err(format!(
+                "Artisan register 1666 mismatch: recs={recs:?} scroll1666={s1666_after}"
+            ));
+        }
+        let bk = wait_recipe_book_0xd6(&mut dw, 0, timeout)?;
+        if !bk.dwarven || bk.recipe_ids != vec![1] {
+            return Err(format!("Artisan 0xac(0)->0xd6 mismatch: {bk:?}"));
+        }
+
+        // Private manufacture manage mode (0xb0) must refuse RecipeBookOpen (0xac) until 0xb4 cancel.
+        drain_trailing_packets(&mut dw);
+        let seq_b0 = dw.next_seq();
+        dw.recipe_shop_manage_list()?;
+        dw.wait_packet(seq_b0, timeout, |p| p.opcode == Some(0xd8))
+            .map_err(|e| format!("Artisan 0xb0 missing 0xd8: {e}"))?;
+        assert_recipe_book_refused(&mut dw, 0, "private-store-open dwarven", timeout)?;
+        assert_recipe_book_refused(&mut dw, 1, "private-store-open common", timeout)?;
+        dw.recipe_shop_manage_cancel()?;
+        dw.pump(Duration::from_millis(120));
+        let bk_post = wait_recipe_book_0xd6(&mut dw, 0, timeout)?;
+        if !bk_post.dwarven || bk_post.recipe_ids != vec![1] {
+            return Err(format!("post-0xb4 0xac(0)->0xd6 mismatch: {bk_post:?}"));
+        }
+
+        // Duplicate scroll 1666 must not consume or duplicate row.
+        let _ = ph_admin_shop_buy(&mut dw, "craft-recipes", 1666, 1, timeout)?;
+        use_recipe_scroll_wait_inv(&mut dw, 1666, timeout)?;
+        let s1666_dup = read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RA_DW, 1666)?;
+        let recs_dup = read_char_recipes_ro(db_path, CHAR_RECIPE_RA_DW, "dwarven")?;
+        if s1666_dup != 1 || recs_dup != vec![1] {
+            return Err(format!(
+                "duplicate 1666 mutated state: scroll={s1666_dup} recs={recs_dup:?}"
+            ));
+        }
+
+        // Missing materials guard.
+        let pre_nomat = wait_recipe_make_info_ok(&mut dw, 1, true, timeout)?;
+        assert_recipe_make_self_failed(
+            &mut dw,
+            1,
+            true,
+            pre_nomat.mp - 1,
+            "missing-mats dwarven",
+            timeout,
+        )?;
+        if read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RA_DW, 17)? != 0 {
+            return Err("missing-mats dwarven craft unexpectedly created arrows".to_string());
+        }
+
+        // Positive craft loop until MP < 30, then verify insufficient-MP refusal with mats held.
+        let mut crafts = 0i32;
+        let mut first_mp_drop = 0i32;
+        let mut hit_low_mp = false;
+        for _ in 0..16 {
+            let _ = ph_admin_shop_buy(&mut dw, "craft-materials", 1864, 4, timeout)?;
+            let _ = ph_admin_shop_buy(&mut dw, "craft-materials", 1869, 2, timeout)?;
+            let pre = wait_recipe_make_info_ok(&mut dw, 1, true, timeout)?;
+            if pre.mp < 30 {
+                let arrows_pre = read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RA_DW, 17)?;
+                assert_recipe_make_self_failed(
+                    &mut dw,
+                    1,
+                    true,
+                    pre.mp - 1,
+                    "insufficient-mp dwarven",
+                    timeout,
+                )?;
+                let arrows_post = read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RA_DW, 17)?;
+                let stem_post = read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RA_DW, 1864)?;
+                let ore_post = read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RA_DW, 1869)?;
+                if arrows_post != arrows_pre || stem_post != 4 || ore_post != 2 {
+                    return Err(format!(
+                        "insufficient-mp dwarven mutated state: arrows={arrows_pre}->{arrows_post} stem={stem_post} ore={ore_post}"
+                    ));
+                }
+                hit_low_mp = true;
+                break;
+            }
+            let arrows_pre = read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RA_DW, 17)?;
+            let post = wait_recipe_make_self_success(&mut dw, 1, true, timeout)?;
+            let arrows_post = read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RA_DW, 17)?;
+            let stem_post = read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RA_DW, 1864)?;
+            let ore_post = read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RA_DW, 1869)?;
+            let mp_drop = pre.mp - post.mp;
+            if arrows_post - arrows_pre != 500
+                || stem_post != 0
+                || ore_post != 0
+                || !(25..=35).contains(&mp_drop)
+            {
+                return Err(format!(
+                    "dwarven craft #{crafts} mismatch: arrows={arrows_pre}->{arrows_post} stem={stem_post} ore={ore_post} mp_drop={mp_drop}"
+                ));
+            }
+            if crafts == 0 {
+                first_mp_drop = mp_drop;
+            }
+            crafts += 1;
+        }
+        if crafts == 0 || !hit_low_mp {
+            return Err(format!(
+                "dwarven craft MP loop did not exercise both positive craft and low-MP guard (crafts={crafts}, hit_low_mp={hit_low_mp})"
+            ));
+        }
+        Ok((crafts, first_mp_drop))
+    })();
+    dw.logout_graceful(Duration::from_secs(2));
+    let (crafts, first_mp_drop) = dw_res?;
+
+    // 3. Relog persistence check for recipe book and crafted arrows.
+    let (mut dw_re, _) =
+        login_or_create_char(game_port, ACCOUNT_RECIPE_RA_DW, CHAR_RECIPE_RA_DW, 53, timeout)?;
+    let relog_res = (|| -> Result<(), String> {
+        let bk = wait_recipe_book_0xd6(&mut dw_re, 0, timeout)?;
+        let inv = request_items_list_ce(&mut dw_re, timeout)?;
+        let wire_arrows: i64 = inv
+            .items
+            .iter()
+            .filter(|i| i.item_id == 17)
+            .map(|i| i64::from(i.amount))
+            .sum();
+        let db_arrows = read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RA_DW, 17)?;
+        let want_arrows = i64::from(crafts) * 500;
+        if !bk.dwarven
+            || bk.recipe_ids != vec![1]
+            || wire_arrows != want_arrows
+            || db_arrows != want_arrows
+        {
+            return Err(format!(
+                "Artisan relog mismatch: bk={bk:?} wire_arrows={wire_arrows} db_arrows={db_arrows} want={want_arrows}"
+            ));
+        }
+        Ok(())
+    })();
+    dw_re.logout_graceful(Duration::from_secs(2));
+    relog_res?;
+
+    Ok(format!(
+        "non-dwarf 1666 refused; Artisan 1666->1 register/0xd6/0xb0-blocks-0xac/dup/no-mats/no-mp/relog OK (crafts={crafts}, mp_drop={first_mp_drop})"
+    ))
+}
+
+fn verify_recipe_book_open_positive_live(
+    game_port: u16,
+    db_path: &Path,
+    timeout: Duration,
+) -> Result<String, String> {
+    let (mut cm, _) =
+        login_or_create_char(game_port, ACCOUNT_RECIPE_RB_CM, CHAR_RECIPE_RB_CM, 0, timeout)?;
+    let cm_res = (|| -> Result<(i32, i32), String> {
+        // Lv1 negative guards: no common craft skill yet -> 0xac(1) refused and scroll 6926 kept.
+        admin_give_item_ce(&mut cm, CHAR_RECIPE_RB_CM, 6926, 1, timeout)?;
+        assert_recipe_book_refused(&mut cm, 1, "Lv1 common", timeout)?;
+        use_recipe_scroll_wait_inv(&mut cm, 6926, timeout)?;
+        if read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RB_CM, 6926)? != 1
+            || !read_char_recipes_ro(db_path, CHAR_RECIPE_RB_CM, "common")?.is_empty()
+        {
+            return Err("Lv1 non-crafter must not consume/register common scroll 6926".to_string());
+        }
+
+        // Lv10 unlocks Create Common Item (1320 Lv1).
+        admin_set_level(&mut cm, 10, timeout)?;
+        let (_, _, db_max_mp) = read_char_level_mp_ro(db_path, CHAR_RECIPE_RB_CM)?;
+        let want_max_mp = js_num_to_wire_i32(db_max_mp.max(0.0));
+        assert_recipe_book_refused(&mut cm, 0, "Lv10 non-dwarf dwarven", timeout)?;
+        let bk0 = wait_recipe_book_0xd6(&mut cm, 1, timeout)?;
+        if bk0.dwarven || bk0.max_mp != want_max_mp || !bk0.recipe_ids.is_empty() {
+            return Err(format!(
+                "Lv10 empty common 0xd6 mismatch: got={bk0:?} want_max_mp={want_max_mp}"
+            ));
+        }
+        assert_recipe_info_and_self_refused(&mut cm, 686, "Lv10 unlearned common", timeout)?;
+
+        // Register common scroll 6926 -> 686 (mk_lesser_healing_potion, MP=30, 100%).
+        use_recipe_scroll_wait_inv(&mut cm, 6926, timeout)?;
+        let recs = read_char_recipes_ro(db_path, CHAR_RECIPE_RB_CM, "common")?;
+        let s6926_after = read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RB_CM, 6926)?;
+        if recs != vec![686] || s6926_after != 0 {
+            return Err(format!(
+                "common 6926 register mismatch: recs={recs:?} scroll6926={s6926_after}"
+            ));
+        }
+        let bk1 = wait_recipe_book_0xd6(&mut cm, 1, timeout)?;
+        if bk1.dwarven || bk1.max_mp != want_max_mp || bk1.recipe_ids != vec![686] {
+            return Err(format!(
+                "Lv10 common 0xd6 after 6926 mismatch: got={bk1:?} want_max_mp={want_max_mp}"
+            ));
+        }
+
+        // Duplicate common scroll 6926 must not consume or duplicate row.
+        admin_give_item_ce(&mut cm, CHAR_RECIPE_RB_CM, 6926, 1, timeout)?;
+        use_recipe_scroll_wait_inv(&mut cm, 6926, timeout)?;
+        if read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RB_CM, 6926)? != 1
+            || read_char_recipes_ro(db_path, CHAR_RECIPE_RB_CM, "common")? != vec![686]
+        {
+            return Err("duplicate common scroll 6926 mutated scroll or recipe book".to_string());
+        }
+
+        // Preview 0xae(686) -> 0xd7(dwarven=false, status=-1) and missing-mats guard.
+        let pre_nomat = wait_recipe_make_info_ok(&mut cm, 686, false, timeout)?;
+        assert_recipe_make_self_failed(
+            &mut cm,
+            686,
+            false,
+            pre_nomat.mp - 1,
+            "missing-mats common",
+            timeout,
+        )?;
+        if read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RB_CM, 1060)? != 0 {
+            return Err("missing-mats common craft unexpectedly created potion 1060".to_string());
+        }
+
+        // Craft common recipe 686 until MP < 30, then verify insufficient-MP refusal with 2 Fish Oil (6908).
+        let mut crafts = 0i32;
+        let mut first_mp_drop = 0i32;
+        let mut hit_low_mp = false;
+        for _ in 0..16 {
+            admin_give_item_ce(&mut cm, CHAR_RECIPE_RB_CM, 6908, 2, timeout)?;
+            let pre = wait_recipe_make_info_ok(&mut cm, 686, false, timeout)?;
+            if pre.mp < 30 {
+                let pot_pre = read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RB_CM, 1060)?;
+                assert_recipe_make_self_failed(
+                    &mut cm,
+                    686,
+                    false,
+                    pre.mp - 1,
+                    "insufficient-mp common",
+                    timeout,
+                )?;
+                let pot_post = read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RB_CM, 1060)?;
+                let oil_post = read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RB_CM, 6908)?;
+                if pot_post != pot_pre || oil_post != 2 {
+                    return Err(format!(
+                        "insufficient-mp common mutated state: pot={pot_pre}->{pot_post} oil={oil_post}"
+                    ));
+                }
+                hit_low_mp = true;
+                break;
+            }
+            let pot_pre = read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RB_CM, 1060)?;
+            let post = wait_recipe_make_self_success(&mut cm, 686, false, timeout)?;
+            let pot_post = read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RB_CM, 1060)?;
+            let oil_post = read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RB_CM, 6908)?;
+            let mp_drop = pre.mp - post.mp;
+            if pot_post - pot_pre != 1 || oil_post != 0 || !(25..=35).contains(&mp_drop) {
+                return Err(format!(
+                    "common craft 686 #{crafts} mismatch: pot={pot_pre}->{pot_post} oil={oil_post} mp_drop={mp_drop}"
+                ));
+            }
+            if crafts == 0 {
+                first_mp_drop = mp_drop;
+            }
+            crafts += 1;
+        }
+        if crafts == 0 || !hit_low_mp {
+            return Err(format!(
+                "common craft MP loop did not exercise both positive craft and low-MP guard (crafts={crafts}, hit_low_mp={hit_low_mp})"
+            ));
+        }
+        Ok((crafts, first_mp_drop))
+    })();
+    cm.logout_graceful(Duration::from_secs(2));
+    let (crafts, first_mp_drop) = cm_res?;
+
+    // Relog persistence check for common recipe book and crafted Lesser Healing Potions (1060).
+    let (mut cm_re, _) =
+        login_or_create_char(game_port, ACCOUNT_RECIPE_RB_CM, CHAR_RECIPE_RB_CM, 0, timeout)?;
+    let relog_res = (|| -> Result<(), String> {
+        let bk = wait_recipe_book_0xd6(&mut cm_re, 1, timeout)?;
+        let inv = request_items_list_ce(&mut cm_re, timeout)?;
+        let wire_pot: i64 = inv
+            .items
+            .iter()
+            .filter(|i| i.item_id == 1060)
+            .map(|i| i64::from(i.amount))
+            .sum();
+        let db_pot = read_char_item_sum_ro_ce(db_path, CHAR_RECIPE_RB_CM, 1060)?;
+        let want_pot = i64::from(crafts);
+        if bk.dwarven
+            || bk.recipe_ids != vec![686]
+            || wire_pot != want_pot
+            || db_pot != want_pot
+        {
+            return Err(format!(
+                "common relog mismatch: bk={bk:?} wire_pot={wire_pot} db_pot={db_pot} want={want_pot}"
+            ));
+        }
+        Ok(())
+    })();
+    cm_re.logout_graceful(Duration::from_secs(2));
+    relog_res?;
+
+    Ok(format!(
+        "common live 6926->686 (Lv1 refused, Lv10 0xd6/dup/no-mats/no-mp/craft/relog OK: potions=+{crafts}, mp_drop={first_mp_drop})"
+    ))
 }
 
 #[cfg(test)]
