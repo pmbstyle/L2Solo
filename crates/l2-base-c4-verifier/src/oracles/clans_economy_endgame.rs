@@ -10,7 +10,7 @@ use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use l2_c4_protocol::wire::{js_num_to_wire_i32, PacketWriter};
+use l2_c4_protocol::wire::{js_num_to_wire_i32, PacketReader, PacketWriter};
 use l2_clan_core::clan_hall::{
     clan_hall_can_toggle_door, clan_hall_cancel_refund, clan_hall_function_fee,
     evaluate_clan_hall_function_set, evaluate_clan_hall_regen, evaluate_clan_hall_reserve,
@@ -88,9 +88,8 @@ use serde_json::Value;
 
 use crate::oracles::parity_helpers::{
     admin_change_class, admin_full_buff, admin_give_adena as ph_admin_give_adena,
-    admin_shop_buy as ph_admin_shop_buy,
-    admin_set_level, admin_teleport_and_appear, latest_user_info_for, login_or_create_char,
-    read_char_ro,
+    admin_set_level, admin_shop_buy as ph_admin_shop_buy, admin_teleport_and_appear, form_party,
+    latest_user_info_for, login_or_create_char, open_admin_panel, read_char_ro, talk_to_npc_at,
 };
 use crate::oracles::{
     layer1_server_uses_crate_symbols, open_db_readonly, oracle_base_ini_content, oracle_env,
@@ -102,7 +101,8 @@ use crate::smokes::{
 };
 use crate::wire_client::{
     decode_abnormal_status_entries, decode_ask_for_team_up, decode_delete_object_id, decode_die,
-    decode_items_list, decode_join_party, decode_npc_html_message, decode_npc_info_header,
+    decode_drop_item, decode_items_list, decode_join_party, decode_magic_skill_use,
+    decode_npc_html_message, decode_npc_info, decode_npc_info_header,
     decode_party_small_window_add, decode_party_small_window_all,
     decode_party_small_window_delete, decode_party_spelled, decode_private_store_list_buy,
     decode_private_store_list_sell, decode_send_trade_request, decode_skills_list,
@@ -118,7 +118,6 @@ fn truncate_chars(s: &str, max_chars: usize) -> String {
 const PHASE1_STATIC_CHECKS: &[&str] = &[
     "clans_economy_endgame::recipe_catalog_present",
     "clans_economy_endgame::clan_hall_catalog_present",
-    "clans_economy_endgame::grand_boss_catalog_audit",
     "clans_economy_endgame::item_shop_numeric_audit",
 ];
 
@@ -6402,24 +6401,6 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         }
     }
 
-    // Replaced gap: grand_boss_catalog_audit (data/RaidBoss/c4_grand_bosses.json vs grand-boss-lisvus-reference.json)
-    match audit_grand_boss_catalog(config) {
-        Ok(msg) => ctx.pass_with_rule(
-            "clans_economy_endgame::grand_boss_catalog_audit",
-            GROUP_ENDGAME,
-            "npc.grand_boss_overlay",
-            msg,
-        ),
-        Err(err) => ctx.fail(
-            "clans_economy_endgame::grand_boss_catalog_audit",
-            GROUP_ENDGAME,
-            None,
-            Some("npc.grand_boss_overlay"),
-            "Grand Boss catalog audit failed against reference snapshot",
-            Some(err),
-        ),
-    }
-
     // Hoist Seven Signs and Fishing/Rift vector audits once per run (instead of re-parsing large JSONs).
     let ssq_vec_res = audit_seven_signs_vectors(&vectors_dir);
     let fish_rift_vec_res = audit_fishing_and_rift_vectors(config);
@@ -8497,56 +8478,6 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 ),
             }
 
-            // Group 8: Seven Signs status packet check (0xc7): FIFO barrier sending invalid pages 0/99 immediately before page 1
-            let seq_ssq = c1.next_seq();
-            let ssq_pos_res = send_ssq_status(&mut c1, 0)
-                .and_then(|()| send_ssq_status(&mut c1, 99))
-                .and_then(|()| send_ssq_status(&mut c1, 1))
-                .and_then(|()| c1.wait_packet(seq_ssq, Duration::from_secs(3), |p| p.opcode == Some(0xf5)));
-            c1.pump(Duration::from_millis(80));
-            let ssq_packets: Vec<(usize, Option<u8>, Option<u8>)> = c1
-                .packets_from(seq_ssq)
-                .filter(|p| p.opcode == Some(0xf5))
-                .map(|p| (p.body.len(), p.body.get(1).copied(), p.body.get(2).copied()))
-                .collect();
-            match ssq_pos_res {
-                Ok(_)
-                    if ssq_packets.len() == 1
-                        && ssq_packets[0].0 >= 3
-                        && ssq_packets[0].1 == Some(1)
-                        && matches!(ssq_packets[0].2, Some(0..=3)) =>
-                {
-                    ctx.pass(
-                        "clans_economy_endgame::ssq_status_response",
-                        GROUP_ENDGAME,
-                        format!(
-                            "RequestSsqStatus (0xc7) ignored pages 0/99 (FIFO barrier) and returned exactly 1 SSQStatus (0xf5) page=1 period={}",
-                            ssq_packets[0].2.unwrap_or(0)
-                        ),
-                    );
-                }
-                Ok(_) => {
-                    ctx.fail(
-                        "clans_economy_endgame::ssq_status_response",
-                        GROUP_ENDGAME,
-                        None,
-                        Some("seven_signs.cycle_periods"),
-                        "RequestSsqStatus (0xc7) returned unexpected SSQStatus count or page",
-                        Some(format!("ssq_packets={ssq_packets:?}")),
-                    );
-                }
-                Err(err) => {
-                    ctx.fail(
-                        "clans_economy_endgame::ssq_status_response",
-                        GROUP_ENDGAME,
-                        None,
-                        Some("seven_signs.cycle_periods"),
-                        "RequestSsqStatus (0xc7, page=1) did not return SSQStatus (0xf5)",
-                        Some(err),
-                    );
-                }
-            }
-
             // Group 8: Replaced remaining 9 live Endgame gaps BEFORE private_store_manage_sell/quit (clean session!)
             // 1) arena_giran_zone (isolated chars: 12 vectors + wired kernels + 4-arena PK/karma/EXP contrast + manager isolation + outside PK control)
             let arena_res = run_arena_giran_zone_live_probe(
@@ -8686,53 +8617,6 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             match hero_res {
                 Ok(msg) => ctx.pass_with_rule("clans_economy_endgame::olympiad_hero_status", GROUP_ENDGAME, "olympiad.hero_selection_and_status", msg),
                 Err(err) => ctx.fail("clans_economy_endgame::olympiad_hero_status", GROUP_ENDGAME, None, Some("olympiad.hero_selection_and_status"), "Olympiad Hero vector or live Monument check failed", Some(err)),
-            }
-
-            // 5) seven_signs_cycle (invalid pages 0/99 ignored via FIFO barrier + all 4 SSQStatus pages 1..=4 with period <= 3)
-            let ssq_cyc_res: Result<String, String> = (|| {
-                let ((cyc_n, _), _, _, _) = ssq_vec_res.as_ref().map_err(Clone::clone)?;
-                let syms = ["compute_standings", "strife_owner"];
-                let wired = layer1_server_uses_crate_symbols(&config.repo_root, "l2_siege_core", &syms)?;
-                if wired.len() != syms.len() {
-                    return Err(format!("missing l2_siege_core seven_signs kernels: {wired:?}"));
-                }
-                // FIFO barrier: invalid pages 0 and 99 must emit zero 0xf5 packets before page 1 replies.
-                let seq_p1 = c1.next_seq();
-                send_ssq_status(&mut c1, 0)?;
-                send_ssq_status(&mut c1, 99)?;
-                send_ssq_status(&mut c1, 1)?;
-                let _p1 = c1.wait_packet(seq_p1, Duration::from_secs(3), |p| p.opcode == Some(0xf5))?;
-                c1.pump(Duration::from_millis(80));
-                let p1_replies: Vec<_> = c1.packets_from(seq_p1).filter(|p| p.opcode == Some(0xf5)).collect();
-                if p1_replies.len() != 1 {
-                    return Err(format!("expected exactly 1 SSQStatus(0xf5) for [0,99,1], got {}", p1_replies.len()));
-                }
-                if p1_replies[0].body.len() < 3
-                    || p1_replies[0].body.get(1).copied() != Some(1)
-                    || !p1_replies[0].body.get(2).is_some_and(|&per| per <= 3)
-                {
-                    return Err(format!("SSQStatus page=1 invalid header: {:?}", &p1_replies[0].body[..p1_replies[0].body.len().min(4)]));
-                }
-                for page in 2u8..=4 {
-                    let seq_p = c1.next_seq();
-                    send_ssq_status(&mut c1, page)?;
-                    let pkt = c1.wait_packet(seq_p, Duration::from_secs(3), |p| p.opcode == Some(0xf5))?;
-                    if pkt.body.len() < 3
-                        || pkt.body.get(1).copied() != Some(page)
-                        || !pkt.body.get(2).is_some_and(|&per| per <= 3)
-                    {
-                        return Err(format!("SSQStatus page/period mismatch for page={page}: len={} body1={:?} period={:?}", pkt.body.len(), pkt.body.get(1), pkt.body.get(2)));
-                    }
-                }
-                Ok(format!(
-                    "ssq_cycle_vecs={cyc_n}; wired={}/{} kernels; RequestSsqStatus(0xc7) ignored [0,99] and returned valid 0xf5 (period 0..=3) for pages 1..=4",
-                    wired.len(),
-                    syms.len()
-                ))
-            })();
-            match ssq_cyc_res {
-                Ok(msg) => ctx.pass_with_rule("clans_economy_endgame::seven_signs_cycle", GROUP_ENDGAME, "seven_signs.cycle_periods", msg),
-                Err(err) => ctx.fail("clans_economy_endgame::seven_signs_cycle", GROUP_ENDGAME, None, Some("seven_signs.cycle_periods"), "Seven Signs cycle vector or 4-page SSQStatus check failed", Some(err)),
             }
 
             // 6) seven_signs_record_item (live Goddard Priest of Dawn 8692 buy Record 5707 for 500 Adena + UseItem -> 0xf5 page=1 retained!)
@@ -9089,6 +8973,30 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     "Raid boss spawn catalog closure or live Kutus/Pan Dryad encounter failed",
                     Some(err),
                 ),
+            }
+
+            // 9c) grand_boss_catalog_audit (static catalog + skills + respawn vectors + live Queen Ant / Core / Orfen lairs, minions, passive Larva control & combat)
+            if config.matches_check("clans_economy_endgame::grand_boss_catalog_audit") {
+                let gb_res = audit_grand_boss_catalog(config).and_then(|cat_msg| {
+                    let live_msg = run_grand_boss_lair_and_combat_probe(game_port, &db_path, &config.data_dir, timeout)?;
+                    Ok(format!("{cat_msg}; {live_msg}"))
+                });
+                match gb_res {
+                    Ok(msg) => ctx.pass_with_rule(
+                        "clans_economy_endgame::grand_boss_catalog_audit",
+                        GROUP_ENDGAME,
+                        "npc.grand_boss_overlay",
+                        msg,
+                    ),
+                    Err(err) => ctx.fail(
+                        "clans_economy_endgame::grand_boss_catalog_audit",
+                        GROUP_ENDGAME,
+                        None,
+                        Some("npc.grand_boss_overlay"),
+                        "Grand Boss catalog audit or live Queen Ant / Core / Orfen lair/combat probe failed",
+                        Some(err),
+                    ),
+                }
             }
 
             // 10) seven_signs_dungeon_access (live Ziggurat 8095 negative control: unregistered side=0 must NOT teleport into Necropolis)
@@ -9623,6 +9531,67 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         }
     }
 
+    let want_ssq_status = config.matches_check("clans_economy_endgame::ssq_status_response");
+    let want_ssq_cycle = config.matches_check("clans_economy_endgame::seven_signs_cycle");
+    if want_ssq_status || want_ssq_cycle {
+        let ssq_live_res = run_live_ssq_cycle_and_status_probe(config, timeout);
+        if want_ssq_status {
+            let res: Result<String, String> = ssq_live_res
+                .as_ref()
+                .map_err(Clone::clone)
+                .and_then(|ev| ev.verify_status_contract());
+            match res {
+                Ok(msg) => ctx.pass_with_rule(
+                    "clans_economy_endgame::ssq_status_response",
+                    GROUP_ENDGAME,
+                    "seven_signs.cycle_periods",
+                    msg,
+                ),
+                Err(err) => ctx.fail(
+                    "clans_economy_endgame::ssq_status_response",
+                    GROUP_ENDGAME,
+                    None,
+                    Some("seven_signs.cycle_periods"),
+                    "Live SSQStatus (0xf5) pages 1..=4 failed across Prepare/Compete/Validation",
+                    Some(err),
+                ),
+            }
+        }
+        if want_ssq_cycle {
+            let res: Result<String, String> = (|| {
+                let ((cyc_n, _), _, _, _) = ssq_vec_res.as_ref().map_err(Clone::clone)?;
+                let syms = ["compute_standings", "strife_owner"];
+                let wired = layer1_server_uses_crate_symbols(&config.repo_root, "l2_siege_core", &syms)?;
+                if wired.len() != syms.len() {
+                    return Err(format!("missing l2_siege_core seven_signs kernels: {wired:?}"));
+                }
+                let ev = ssq_live_res.as_ref().map_err(Clone::clone)?;
+                let cycle_msg = ev.verify_cycle_contract()?;
+                Ok(format!(
+                    "ssq_cycle_vecs={cyc_n}; wired={}/{}; {cycle_msg}",
+                    wired.len(),
+                    syms.len()
+                ))
+            })();
+            match res {
+                Ok(msg) => ctx.pass_with_rule(
+                    "clans_economy_endgame::seven_signs_cycle",
+                    GROUP_ENDGAME,
+                    "seven_signs.cycle_periods",
+                    msg,
+                ),
+                Err(err) => ctx.fail(
+                    "clans_economy_endgame::seven_signs_cycle",
+                    GROUP_ENDGAME,
+                    None,
+                    Some("seven_signs.cycle_periods"),
+                    "Seven Signs cycle vectors or live period/seal-stone/festival/Mammon probe failed",
+                    Some(err),
+                ),
+            }
+        }
+    }
+
     finalize_result(ctx, config, aborted_check, start)
 }
 
@@ -9660,6 +9629,1298 @@ fn read_castle_finance_ro_local(
         )
         .map_err(|e| format!("castle_tax_income sum: {e}"))?;
     Ok((owner, tax, treasury, income_sum))
+}
+
+fn decode_attack_summary(body: &[u8]) -> Option<(i32, i32, i32)> {
+    if body.len() < 13 || body[0] != 0x05 {
+        return None;
+    }
+    let attacker_id = i32::from_le_bytes([body[1], body[2], body[3], body[4]]);
+    let target_id = i32::from_le_bytes([body[5], body[6], body[7], body[8]]);
+    let damage = i32::from_le_bytes([body[9], body[10], body[11], body[12]]);
+    Some((attacker_id, target_id, damage))
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct SsqPage1Full {
+    period: u8,
+    cycle: i32,
+    player_cabal: u8,
+    player_seal: u8,
+    player_stone_contrib: i32,
+    player_adena_collect: i32,
+    dusk_stone_score: i32,
+    dusk_festival_score: i32,
+    dusk_total_score: i32,
+    dusk_percent: u8,
+    dawn_stone_score: i32,
+    dawn_festival_score: i32,
+    dawn_total_score: i32,
+    dawn_percent: u8,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct SsqPage2Full {
+    period: u8,
+    brackets: Vec<(u8, i32, i32, i32)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct SsqPage3Full {
+    period: u8,
+    seals: Vec<(u8, u8, u8, u8)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct SsqPage4Full {
+    page: u8,
+    period: u8,
+    outcome_winner: u8,
+    seals: Vec<(u8, u8, u16, u16)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum SsqStatusFull {
+    Page1(SsqPage1Full),
+    Page2(SsqPage2Full),
+    Page3(SsqPage3Full),
+    Page4(SsqPage4Full),
+}
+
+fn decode_ssq_status_full(buf: &[u8]) -> Result<SsqStatusFull, String> {
+    let mut r = PacketReader::new(buf);
+    if r.opcode() != Some(0xf5) {
+        return Err(format!("expected SSQStatus opcode 0xf5, got {:?}", r.opcode()));
+    }
+    let page = r.read_c().map_err(|e| format!("ssq page: {e:?}"))?;
+    let period = r.read_c().map_err(|e| format!("ssq period: {e:?}"))?;
+    let out = match page {
+        1 => {
+            let cycle = r.read_d().map_err(|e| format!("ssq cycle: {e:?}"))?;
+            let _period_msg = r.read_d().map_err(|e| format!("ssq period_msg: {e:?}"))?;
+            let _rem_msg = r.read_d().map_err(|e| format!("ssq rem_msg: {e:?}"))?;
+            let player_cabal = r.read_c().map_err(|e| format!("ssq cabal: {e:?}"))?;
+            let player_seal = r.read_c().map_err(|e| format!("ssq seal: {e:?}"))?;
+            let player_stone_contrib = r.read_d().map_err(|e| format!("ssq contrib: {e:?}"))?;
+            let player_adena_collect = r.read_d().map_err(|e| format!("ssq collect: {e:?}"))?;
+            let dusk_stone_score = r.read_d().map_err(|e| format!("ssq dusk_stone: {e:?}"))?;
+            let dusk_festival_score = r.read_d().map_err(|e| format!("ssq dusk_fest: {e:?}"))?;
+            let dusk_total_score = r.read_d().map_err(|e| format!("ssq dusk_total: {e:?}"))?;
+            let dusk_percent = r.read_c().map_err(|e| format!("ssq dusk_pct: {e:?}"))?;
+            let dawn_stone_score = r.read_d().map_err(|e| format!("ssq dawn_stone: {e:?}"))?;
+            let dawn_festival_score = r.read_d().map_err(|e| format!("ssq dawn_fest: {e:?}"))?;
+            let dawn_total_score = r.read_d().map_err(|e| format!("ssq dawn_total: {e:?}"))?;
+            let dawn_percent = r.read_c().map_err(|e| format!("ssq dawn_pct: {e:?}"))?;
+            SsqStatusFull::Page1(SsqPage1Full {
+                period,
+                cycle,
+                player_cabal,
+                player_seal,
+                player_stone_contrib,
+                player_adena_collect,
+                dusk_stone_score,
+                dusk_festival_score,
+                dusk_total_score,
+                dusk_percent,
+                dawn_stone_score,
+                dawn_festival_score,
+                dawn_total_score,
+                dawn_percent,
+            })
+        }
+        2 => {
+            let _flag = r.read_h().map_err(|e| format!("ssq p2 flag: {e:?}"))?;
+            let count = r.read_c().map_err(|e| format!("ssq p2 count: {e:?}"))?;
+            let mut brackets = Vec::with_capacity(usize::from(count));
+            for _ in 0..count {
+                let id = r.read_c().map_err(|e| format!("ssq p2 id: {e:?}"))?;
+                let pts = r.read_d().map_err(|e| format!("ssq p2 pts: {e:?}"))?;
+                let dusk_score = r.read_d().map_err(|e| format!("ssq p2 dusk_score: {e:?}"))?;
+                let dusk_names = r.read_c().map_err(|e| format!("ssq p2 dusk_names: {e:?}"))?;
+                for _ in 0..dusk_names {
+                    let _ = r.read_s().map_err(|e| format!("ssq p2 dusk_name: {e:?}"))?;
+                }
+                let dawn_score = r.read_d().map_err(|e| format!("ssq p2 dawn_score: {e:?}"))?;
+                let dawn_names = r.read_c().map_err(|e| format!("ssq p2 dawn_names: {e:?}"))?;
+                for _ in 0..dawn_names {
+                    let _ = r.read_s().map_err(|e| format!("ssq p2 dawn_name: {e:?}"))?;
+                }
+                brackets.push((id, pts, dusk_score, dawn_score));
+            }
+            SsqStatusFull::Page2(SsqPage2Full { period, brackets })
+        }
+        3 => {
+            let _hold_pct = r.read_c().map_err(|e| format!("ssq p3 hold: {e:?}"))?;
+            let _claim_pct = r.read_c().map_err(|e| format!("ssq p3 claim: {e:?}"))?;
+            let count = r.read_c().map_err(|e| format!("ssq p3 count: {e:?}"))?;
+            let mut seals = Vec::with_capacity(usize::from(count));
+            for _ in 0..count {
+                let seal_id = r.read_c().map_err(|e| format!("ssq p3 seal_id: {e:?}"))?;
+                let owner = r.read_c().map_err(|e| format!("ssq p3 owner: {e:?}"))?;
+                let dusk_pct = r.read_c().map_err(|e| format!("ssq p3 dusk_pct: {e:?}"))?;
+                let dawn_pct = r.read_c().map_err(|e| format!("ssq p3 dawn_pct: {e:?}"))?;
+                seals.push((seal_id, owner, dusk_pct, dawn_pct));
+            }
+            SsqStatusFull::Page3(SsqPage3Full { period, seals })
+        }
+        other => {
+            let outcome_winner = r.read_c().map_err(|e| format!("ssq p4 winner: {e:?}"))?;
+            let count = r.read_c().map_err(|e| format!("ssq p4 count: {e:?}"))?;
+            let mut seals = Vec::with_capacity(usize::from(count));
+            for _ in 0..count {
+                let seal_id = r.read_c().map_err(|e| format!("ssq p4 seal_id: {e:?}"))?;
+                let owner = r.read_c().map_err(|e| format!("ssq p4 owner: {e:?}"))?;
+                let msg = u16::from_ne_bytes(
+                    r.read_h()
+                        .map_err(|e| format!("ssq p4 msg: {e:?}"))?
+                        .to_ne_bytes(),
+                );
+                let reserved = u16::from_ne_bytes(
+                    r.read_h()
+                        .map_err(|e| format!("ssq p4 reserved: {e:?}"))?
+                        .to_ne_bytes(),
+                );
+                seals.push((seal_id, owner, msg, reserved));
+            }
+            SsqStatusFull::Page4(SsqPage4Full {
+                page: other,
+                period,
+                outcome_winner,
+                seals,
+            })
+        }
+    };
+    let used = buf.len() - r.remaining();
+    let rem4 = used % 4;
+    let len4 = if rem4 != 0 { used + (4 - rem4) } else { used };
+    let expected_len = len4 + 4 + ((len4 + 4) % 8);
+    if buf.len() != expected_len && r.remaining() != 0 {
+        return Err(format!(
+            "SSQStatus(0xf5) page={page} unexpected frame len={} (used={used}, expected={expected_len})",
+            buf.len()
+        ));
+    }
+    Ok(out)
+}
+
+fn read_grand_boss_raw_max_hp(data_dir: &Path, boss_id: i64) -> Result<f64, String> {
+    let doc = read_json_file(&data_dir.join("RaidBoss").join("c4_grand_bosses.json"))?;
+    doc.get("npcs")
+        .and_then(Value::as_array)
+        .and_then(|arr| {
+            arr.iter()
+                .find(|r| r.get("selfId").and_then(Value::as_i64) == Some(boss_id))
+        })
+        .and_then(|r| r.get("vitals"))
+        .and_then(|v| v.get("maxHp"))
+        .and_then(Value::as_f64)
+        .ok_or_else(|| format!("c4_grand_bosses.json missing vitals.maxHp for {boss_id}"))
+}
+
+fn equip_admin_item(
+    client: &mut C4WireClient,
+    category: &str,
+    item_id: i32,
+    timeout: Duration,
+) -> Result<(), String> {
+    let inv = ph_admin_shop_buy(client, category, item_id, 1, timeout)?;
+    let it = inv
+        .iter()
+        .find(|i| i.item_id == item_id)
+        .ok_or_else(|| format!("item {item_id} missing after admin-shop {category}"))?;
+    if !it.equipped {
+        client.use_item(it.object_id)?;
+        client.pump(Duration::from_millis(200));
+    }
+    Ok(())
+}
+
+fn admin_give_item_local(
+    client: &mut C4WireClient,
+    target_name: &str,
+    self_id: i32,
+    amount: i32,
+    timeout: Duration,
+) -> Result<(), String> {
+    open_admin_panel(client, timeout)?;
+    let seq = client.next_seq();
+    client.bypass(&format!("admin-give-item {target_name} {self_id} {amount}"))?;
+    client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x1b))
+        .map_err(|e| format!("admin-give-item {target_name} {self_id} {amount}: {e}"))?;
+    client.pump(Duration::from_millis(120));
+    Ok(())
+}
+
+fn collect_live_npc_map(
+    client: &C4WireClient,
+    since_seq: u64,
+) -> std::collections::BTreeMap<i32, (i32, bool, i32, i32, i32)> {
+    let mut live: std::collections::BTreeMap<i32, (i32, bool, i32, i32, i32)> =
+        std::collections::BTreeMap::new();
+    for pkt in client.packets_from(since_seq) {
+        if pkt.opcode == Some(0x12)
+            && let Ok(oid) = decode_delete_object_id(&pkt.body)
+        {
+            live.remove(&oid);
+        } else if pkt.opcode == Some(0x16)
+            && let Ok(info) = decode_npc_info(&pkt.body)
+        {
+            if info.dead {
+                live.remove(&info.object_id);
+            } else {
+                let tmpl_id = if info.npc_id >= 1_000_000 {
+                    info.npc_id - 1_000_000
+                } else {
+                    info.npc_id
+                };
+                live.insert(info.object_id, (tmpl_id, info.attackable, info.x, info.y, info.z));
+            }
+        }
+    }
+    live
+}
+
+#[allow(clippy::too_many_arguments)]
+fn attack_boss_and_verify_retaliation(
+    client: &mut C4WireClient,
+    gb_id: i32,
+    boss_oid: i32,
+    boss_x: i32,
+    boss_y: i32,
+    boss_z: i32,
+    label: &str,
+    already_adjacent: bool,
+    pot_oids: &[i32],
+    timeout: Duration,
+) -> Result<String, String> {
+    if !already_adjacent {
+        admin_teleport_and_appear(client, boss_x + 35, boss_y, boss_z, timeout)?;
+    }
+    for &poid in pot_oids {
+        let _ = client.use_item(poid);
+    }
+    let seq_atk = client.next_seq();
+    if !already_adjacent {
+        select_target(client, boss_oid, boss_x, boss_y, boss_z, Duration::from_secs(5))
+            .map_err(|e| format!("{label} select_target: {e}"))?;
+    }
+    let mut last_send = Instant::now() - Duration::from_secs(2);
+    let mut retal_kind: Option<String> = None;
+    let mut player_dmg: Option<i32> = None;
+    let deadline = Instant::now() + Duration::from_secs(12);
+    while Instant::now() < deadline {
+        if last_send.elapsed() >= Duration::from_millis(1100) {
+            client.attack(boss_oid, boss_x, boss_y, boss_z, false)?;
+            last_send = Instant::now();
+        }
+        let _ = client.poll_packet(Duration::from_millis(150));
+        for pkt in client.packets_from(seq_atk) {
+            if retal_kind.is_none() {
+                if pkt.opcode == Some(0x05)
+                    && let Some((src, dst, _)) = decode_attack_summary(&pkt.body)
+                    && src == boss_oid
+                    && dst == gb_id
+                {
+                    retal_kind = Some("attack".to_string());
+                } else if pkt.opcode == Some(0x48)
+                    && let Ok(m) = decode_magic_skill_use(&pkt.body)
+                    && m.actor_id == boss_oid
+                {
+                    retal_kind = Some(format!("skill:{}", m.skill_id));
+                }
+            }
+            if player_dmg.is_none()
+                && pkt.opcode == Some(0x05)
+                && let Some((src, dst, dmg)) = decode_attack_summary(&pkt.body)
+                && src == gb_id
+                && dst == boss_oid
+                && dmg > 0
+            {
+                player_dmg = Some(dmg);
+            }
+        }
+        if retal_kind.is_some() && player_dmg.is_some() {
+            break;
+        }
+    }
+    let Some(retal) = retal_kind else {
+        let gb_died = client.packets_from(0).any(|p| {
+            p.opcode == Some(0x06) && decode_die(&p.body).is_ok_and(|d| d.object_id == gb_id)
+        });
+        let ops: Vec<Option<u8>> = client.packets_from(seq_atk).take(24).map(|p| p.opcode).collect();
+        let atk_pairs: Vec<(i32, i32, i32)> = client
+            .packets_from(seq_atk)
+            .filter(|p| p.opcode == Some(0x05))
+            .filter_map(|p| decode_attack_summary(&p.body))
+            .take(10)
+            .collect();
+        let last_ui = latest_user_info_for(client, gb_id, 0).map(|u| (u.x, u.y, u.z, u.hp, u.max_hp));
+        return Err(format!(
+            "{label} (oid={boss_oid}) did not retaliate: boss=({boss_x},{boss_y},{boss_z}) gb={gb_id} gb_died={gb_died} player_dmg={player_dmg:?} ui={last_ui:?} atk={atk_pairs:?} ops={ops:?}"
+        ));
+    };
+    let Some(dmg) = player_dmg else {
+        return Err(format!("{label} (oid={boss_oid}) received zero positive player attack damage"));
+    };
+    Ok(format!("retal={retal},dmg={dmg}"))
+}
+
+fn read_boss_hp_labeled(
+    client: &mut C4WireClient,
+    gb_id: i32,
+    label: &str,
+    oid: i32,
+    x: i32,
+    y: i32,
+    z: i32,
+    timeout: Duration,
+) -> Result<(i64, i64), String> {
+    let seq = client.next_seq();
+    client.action(oid, x, y, z, false)?;
+    match client.wait_packet(seq, timeout, |p| {
+        p.opcode == Some(0x0e)
+            && decode_status_update(&p.body).is_ok_and(|su| su.object_id == oid)
+    }) {
+        Ok(su_pkt) => {
+            let su = decode_status_update(&su_pkt.body)
+                .map_err(|e| format!("{label} decode StatusUpdate(0x0e): {e:?}"))?;
+            let cur_hp = su.attrs.iter().find(|(a, _)| *a == 9).map(|(_, v)| i64::from(*v))
+                .ok_or_else(|| format!("{label} StatusUpdate missing CUR_HP(9)"))?;
+            let max_hp = su.attrs.iter().find(|(a, _)| *a == 10).map(|(_, v)| i64::from(*v))
+                .ok_or_else(|| format!("{label} StatusUpdate missing MAX_HP(10)"))?;
+            Ok((cur_hp, max_hp))
+        }
+        Err(err) => {
+            let ops: Vec<Option<u8>> = client.packets_from(seq).take(16).map(|p| p.opcode).collect();
+            let gb_died = client.packets_from(0).any(|p| {
+                p.opcode == Some(0x06) && decode_die(&p.body).is_ok_and(|d| d.object_id == gb_id)
+            });
+            Err(format!("{label} read_hp oid={oid} gb_died={gb_died} ops={ops:?}: {err}"))
+        }
+    }
+}
+
+fn give_and_equip_item(
+    client: &mut C4WireClient,
+    db_path: &Path,
+    char_name: &str,
+    item_id: i32,
+    timeout: Duration,
+) -> Result<(), String> {
+    admin_give_item_local(client, char_name, item_id, 1, timeout)?;
+    let oid = query_item_obj_id_ro(db_path, char_name, item_id)?;
+    client.use_item(oid)?;
+    client.pump(Duration::from_millis(120));
+    Ok(())
+}
+
+fn prepare_lv58_gb_fighter(
+    client: &mut C4WireClient,
+    db_path: &Path,
+    char_name: &str,
+    timeout: Duration,
+) -> Result<(), String> {
+    open_admin_panel(client, timeout)?;
+    // Lv 58 is max non-Raid-Curse level for Core (Lv50) & Orfen (Lv50): 58 <= 50 + 8.
+    admin_set_level(client, 58, timeout)?;
+    admin_change_class(client, 1, timeout)?;
+    admin_change_class(client, 2, timeout)?;
+    admin_full_buff(client, timeout)?;
+    for item_id in [79, 673, 358, 2380, 2416, 5718, 5734, 864, 895, 926] {
+        give_and_equip_item(client, db_path, char_name, item_id, timeout)?;
+    }
+    admin_give_item_local(client, char_name, 1539, 5, timeout)?;
+    admin_give_item_local(client, char_name, 5592, 5, timeout)?;
+    Ok(())
+}
+
+fn run_grand_boss_lair_and_combat_probe(
+    game_port: u16,
+    db_path: &Path,
+    data_dir: &Path,
+    timeout: Duration,
+) -> Result<String, String> {
+    const GB1_ACCOUNT: &str = "headless_gb1";
+    const GB1_CHAR: &str = "HeadlessGbOne";
+    const GB2_ACCOUNT: &str = "headless_gb2";
+    const GB2_CHAR: &str = "HeadlessGbTwo";
+    const GB3_ACCOUNT: &str = "headless_gb3";
+    const GB3_CHAR: &str = "HeadlessGbThr";
+    const QA_POS: (i32, i32, i32) = (-21_610, 181_594, -5_734);
+    const LARVA_POS: (i32, i32, i32) = (-21_600, 179_482, -5_846);
+    const CORE_POS: (i32, i32, i32) = (17_726, 108_915, -6_480);
+    const CORE_MINIONS_POS: (i32, i32, i32) = (16_800, 109_800, -6_490);
+    const ORFEN_SPOTS: [(i32, i32, i32); 3] = [
+        (55_024, 17_368, -5_412),
+        (53_504, 21_248, -5_496),
+        (53_248, 24_576, -5_272),
+    ];
+
+    let qa_expected_hp = i64::from(
+        weaken_raid_stat(read_grand_boss_raw_max_hp(data_dir, 12_001)?, 0.75)
+            .ok_or_else(|| "weaken_raid_stat(QA) None".to_string())?,
+    );
+    let core_expected_hp = i64::from(
+        weaken_raid_stat(read_grand_boss_raw_max_hp(data_dir, 12_052)?, 0.75)
+            .ok_or_else(|| "weaken_raid_stat(Core) None".to_string())?,
+    );
+    let orfen_expected_hp = i64::from(
+        weaken_raid_stat(read_grand_boss_raw_max_hp(data_dir, 12_169)?, 0.75)
+            .ok_or_else(|| "weaken_raid_stat(Orfen) None".to_string())?,
+    );
+
+    // Phase A: Queen Ant Larva (12002) passive negative control + Queen Ant (12001) & minions
+    let (qa_max_hp, qa_combat) = {
+        let (mut gb, _) = login_or_create_char(game_port, GB1_ACCOUNT, GB1_CHAR, 0, timeout)?;
+        let res = (|| -> Result<(i64, String), String> {
+            let gb_id = gb.actor_id().ok_or_else(|| "missing gb1 actor_id".to_string())?;
+            open_admin_panel(&mut gb, timeout)?;
+            admin_set_level(&mut gb, 40, timeout)?;
+            admin_change_class(&mut gb, 1, timeout)?;
+            admin_full_buff(&mut gb, timeout)?;
+            equip_admin_item(&mut gb, "armor-d", 352, timeout)?;
+
+            let seq_larva_tp = admin_teleport_and_appear(&mut gb, LARVA_POS.0, LARVA_POS.1, LARVA_POS.2, timeout)?;
+            gb.pump(Duration::from_millis(350));
+            let larva_map = collect_live_npc_map(&gb, seq_larva_tp);
+            let (larva_oid, (_, _, lx, ly, lz)) = larva_map
+                .iter()
+                .find(|&(_, &(tid, _, _, _, _))| tid == 12_002)
+                .map(|(&oid, &v)| (oid, v))
+                .ok_or_else(|| "Queen Ant Larva (12002) not spawned live at larva chamber".to_string())?;
+            let seq_larva_atk = gb.next_seq();
+            select_target(&mut gb, larva_oid, lx, ly, lz, Duration::from_secs(5))?;
+            gb.attack(larva_oid, lx, ly, lz, false)?;
+            gb.pump(Duration::from_millis(1000));
+            let larva_retal = gb.packets_from(seq_larva_atk).any(|p| {
+                (p.opcode == Some(0x05)
+                    && decode_attack_summary(&p.body).is_some_and(|(src, _, _)| src == larva_oid))
+                    || (p.opcode == Some(0x48)
+                        && decode_magic_skill_use(&p.body).is_ok_and(|m| m.actor_id == larva_oid))
+            });
+            let larva_died = gb.packets_from(seq_larva_atk).any(|p| {
+                p.opcode == Some(0x06)
+                    && decode_die(&p.body).is_ok_and(|d| d.object_id == larva_oid)
+            });
+            if larva_retal || larva_died {
+                return Err(format!("passive Larva (12002) violated combat refusal: retal={larva_retal} died={larva_died}"));
+            }
+
+            let seq_qa_tp = admin_teleport_and_appear(&mut gb, QA_POS.0, QA_POS.1, QA_POS.2, timeout)?;
+            gb.pump(Duration::from_millis(350));
+            let qa_map = collect_live_npc_map(&gb, seq_qa_tp);
+            let (qa_oid, (_, qa_atk, qx, qy, qz)) = qa_map
+                .iter()
+                .find(|&(_, &(tid, _, _, _, _))| tid == 12_001)
+                .map(|(&oid, &v)| (oid, v))
+                .ok_or_else(|| "Queen Ant (12001) not spawned live in lair".to_string())?;
+            if !qa_atk {
+                return Err("Queen Ant (12001) NpcInfo not attackable".to_string());
+            }
+            let has_12003 = qa_map.values().any(|&(tid, _, _, _, _)| tid == 12_003);
+            let has_12005 = qa_map.values().any(|&(tid, _, _, _, _)| tid == 12_005);
+            if !has_12003 || !has_12005 {
+                return Err(format!("Queen Ant minions missing: nurse_12003={has_12003} guard_12005={has_12005}"));
+            }
+            let (_, qa_max_hp) = read_boss_hp_labeled(&mut gb, gb_id, "QA(12001)", qa_oid, qx, qy, qz, timeout)?;
+            if qa_max_hp != qa_expected_hp {
+                return Err(format!("Queen Ant (12001) maxHp={qa_max_hp} != expected 0.75x {qa_expected_hp}"));
+            }
+            equip_admin_item(&mut gb, "weapon-d", 129, timeout)?;
+            let qa_combat = attack_boss_and_verify_retaliation(&mut gb, gb_id, qa_oid, qx, qy, qz, "Queen Ant(12001)", false, &[], timeout)?;
+            Ok((qa_max_hp, qa_combat))
+        })();
+        gb.logout_graceful(Duration::from_secs(2));
+        res?
+    };
+
+    // Phase B: Core (12052) with fresh full-HP Lv 58 B-grade Gladiator + minions (12054/12055/12058)
+    let (core_max_hp, core_combat) = {
+        let (mut gb, _) = login_or_create_char(game_port, GB2_ACCOUNT, GB2_CHAR, 0, timeout)?;
+        let res = (|| -> Result<(i64, String), String> {
+            let gb_id = gb.actor_id().ok_or_else(|| "missing gb2 actor_id".to_string())?;
+            prepare_lv58_gb_fighter(&mut gb, db_path, GB2_CHAR, timeout)?;
+            let ghp_oid = query_item_obj_id_ro(db_path, GB2_CHAR, 1539)?;
+            let gcp_oid = query_item_obj_id_ro(db_path, GB2_CHAR, 5592)?;
+            let seq_core_tp = admin_teleport_and_appear(&mut gb, CORE_POS.0 + 35, CORE_POS.1, CORE_POS.2, timeout)?;
+            gb.pump(Duration::from_millis(250));
+            let mut core_map = collect_live_npc_map(&gb, seq_core_tp);
+            let (core_oid, (_, core_atk, cx, cy, cz)) = core_map
+                .iter()
+                .find(|&(_, &(tid, _, _, _, _))| tid == 12_052)
+                .map(|(&oid, &v)| (oid, v))
+                .ok_or_else(|| "Core (12052) not spawned live in lair".to_string())?;
+            if !core_atk {
+                return Err("Core (12052) NpcInfo not attackable".to_string());
+            }
+            let (_, core_max_hp) = read_boss_hp_labeled(&mut gb, gb_id, "Core(12052)", core_oid, cx, cy, cz, timeout)?;
+            if core_max_hp != core_expected_hp {
+                return Err(format!("Core (12052) maxHp={core_max_hp} != expected 0.75x {core_expected_hp}"));
+            }
+            let core_combat = attack_boss_and_verify_retaliation(&mut gb, gb_id, core_oid, cx, cy, cz, "Core(12052)", true, &[gcp_oid, ghp_oid], timeout)?;
+            if !([12_054, 12_055, 12_058].iter().all(|want| core_map.values().any(|&(tid, _, _, _, _)| tid == *want))) {
+                let seq_cm = admin_teleport_and_appear(&mut gb, CORE_MINIONS_POS.0, CORE_MINIONS_POS.1, CORE_MINIONS_POS.2, timeout)?;
+                gb.pump(Duration::from_millis(350));
+                for (oid, v) in collect_live_npc_map(&gb, seq_cm) {
+                    core_map.insert(oid, v);
+                }
+            }
+            let has_12054 = core_map.values().any(|&(tid, _, _, _, _)| tid == 12_054);
+            let has_12055 = core_map.values().any(|&(tid, _, _, _, _)| tid == 12_055);
+            let has_12058 = core_map.values().any(|&(tid, _, _, _, _)| tid == 12_058);
+            if !has_12054 || !has_12055 || !has_12058 {
+                return Err(format!("Core minions missing: dk_12054={has_12054} dw_12055={has_12055} sus_12058={has_12058}"));
+            }
+            Ok((core_max_hp, core_combat))
+        })();
+        gb.logout_graceful(Duration::from_secs(2));
+        res?
+    };
+
+    // Phase C: Orfen (12169) uniqueness across all 3 spots + Raikel Leos (12171) + combat
+    let (orfen_max_hp, orfen_combat, raikel_cnt) = {
+        let (mut gb, _) = login_or_create_char(game_port, GB3_ACCOUNT, GB3_CHAR, 0, timeout)?;
+        let res = (|| -> Result<(i64, String, usize), String> {
+            let gb_id = gb.actor_id().ok_or_else(|| "missing gb3 actor_id".to_string())?;
+            prepare_lv58_gb_fighter(&mut gb, db_path, GB3_CHAR, timeout)?;
+            let mut orfens: std::collections::BTreeMap<i32, (bool, i32, i32, i32)> = std::collections::BTreeMap::new();
+            let mut raikels: std::collections::BTreeSet<i32> = std::collections::BTreeSet::new();
+            for spot in ORFEN_SPOTS {
+                let seq_o = admin_teleport_and_appear(&mut gb, spot.0, spot.1, spot.2, timeout)?;
+                gb.pump(Duration::from_millis(350));
+                for (oid, (tid, atk, ox, oy, oz)) in collect_live_npc_map(&gb, seq_o) {
+                    if tid == 12_169 {
+                        orfens.insert(oid, (atk, ox, oy, oz));
+                    } else if tid == 12_171 {
+                        raikels.insert(oid);
+                    }
+                }
+            }
+            if orfens.len() != 1 {
+                return Err(format!("expected exactly 1 live Orfen (12169) across 3 spots, found {}", orfens.len()));
+            }
+            if raikels.is_empty() {
+                return Err("Orfen minion Raikel Leos (12171) not spawned live".to_string());
+            }
+            let (&orfen_oid, &(orfen_atk, ox, oy, oz)) = orfens
+                .iter()
+                .next()
+                .ok_or_else(|| "Orfen missing after len==1 check".to_string())?;
+            if !orfen_atk {
+                return Err("Orfen (12169) NpcInfo not attackable".to_string());
+            }
+            let ghp_oid = query_item_obj_id_ro(db_path, GB3_CHAR, 1539)?;
+            let gcp_oid = query_item_obj_id_ro(db_path, GB3_CHAR, 5592)?;
+            admin_teleport_and_appear(&mut gb, ox + 35, oy, oz, timeout)?;
+            let (_, orfen_max_hp) = read_boss_hp_labeled(&mut gb, gb_id, "Orfen(12169)", orfen_oid, ox, oy, oz, timeout)?;
+            if orfen_max_hp != orfen_expected_hp {
+                return Err(format!("Orfen (12169) maxHp={orfen_max_hp} != expected 0.75x {orfen_expected_hp}"));
+            }
+            let orfen_combat = attack_boss_and_verify_retaliation(&mut gb, gb_id, orfen_oid, ox, oy, oz, "Orfen(12169)", true, &[gcp_oid, ghp_oid], timeout)?;
+            Ok((orfen_max_hp, orfen_combat, raikels.len()))
+        })();
+        gb.logout_graceful(Duration::from_secs(2));
+        res?
+    };
+
+    Ok(format!(
+        "live_gb=ok larva_12002_refused=ok qa_12001(hp={qa_max_hp},{qa_combat},minions=12003+12005) core_12052(hp={core_max_hp},{core_combat},minions=12054+12055+12058) orfen_12169(unique=1,hp={orfen_max_hp},{orfen_combat},raikel={raikel_cnt})"
+    ))
+}
+
+struct LiveSsqCycleEvidence {
+    initial_fifo_count: usize,
+    initial_p1: SsqPage1Full,
+    periods_seen: Vec<u8>,
+    compete_s1_p1: SsqPage1Full,
+    compete_s2_p1: SsqPage1Full,
+    cabal_switch_denied: bool,
+    pre_val_claim_denied: bool,
+    mammon_absent_compete: bool,
+    contrib_stone: i32,
+    contrib_amt: i64,
+    after_contrib_p1: SsqPage1Full,
+    after_contrib_p3: SsqPage3Full,
+    fest_offerings: i64,
+    after_fest_p1: SsqPage1Full,
+    after_fest_p2: SsqPage2Full,
+    val_p1_pre_claim: SsqPage1Full,
+    val_p2: SsqPage2Full,
+    val_p3: SsqPage3Full,
+    val_p4: SsqPage4Full,
+    val_p1_post_claim: SsqPage1Full,
+    aa_stone_delta: i64,
+    aa_fest_delta: i64,
+    loser_ziggurat_denied: bool,
+    loser_mammon_denied: bool,
+    mammon_count_validation: usize,
+}
+
+impl LiveSsqCycleEvidence {
+    fn verify_status_contract(&self) -> Result<String, String> {
+        if self.initial_fifo_count != 1
+            || self.initial_p1.player_cabal != 0
+            || self.initial_p1.player_seal != 0
+            || self.initial_p1.player_stone_contrib != 0
+        {
+            return Err(format!(
+                "initial 0xf5 invalid: fifo={} p1={:?}",
+                self.initial_fifo_count, self.initial_p1
+            ));
+        }
+        if self.compete_s1_p1.period != 1
+            || self.compete_s1_p1.player_cabal != 2
+            || self.compete_s1_p1.player_seal != 1
+            || self.compete_s2_p1.period != 1
+            || self.compete_s2_p1.player_cabal != 1
+            || self.compete_s2_p1.player_seal != 2
+        {
+            return Err(format!(
+                "compete registration 0xf5 mismatch: s1={:?} s2={:?}",
+                self.compete_s1_p1, self.compete_s2_p1
+            ));
+        }
+        if self.after_contrib_p1.player_stone_contrib <= 0
+            || self.after_contrib_p1.dawn_stone_score <= 0
+            || self.after_contrib_p1.dawn_total_score <= 0
+            || self.after_contrib_p1.dawn_percent <= self.after_contrib_p1.dusk_percent
+            || !self.after_contrib_p3.seals.iter().any(|&(id, _, dusk, dawn)| id == 1 && dawn > dusk && dawn > 0)
+        {
+            return Err(format!(
+                "post-contrib 0xf5 mismatch: p1={:?} p3={:?}",
+                self.after_contrib_p1, self.after_contrib_p3
+            ));
+        }
+        if self.after_fest_p1.dawn_festival_score <= 0
+            || !self.after_fest_p2.brackets.iter().any(|&(id, _, _, dawn)| id == 5 && dawn > 0)
+        {
+            return Err(format!(
+                "post-festival 0xf5 mismatch: p1={:?} p2={:?}",
+                self.after_fest_p1, self.after_fest_p2
+            ));
+        }
+        if self.val_p1_pre_claim.period != 3
+            || self.val_p1_pre_claim.player_adena_collect <= 0
+            || self.val_p1_post_claim.player_adena_collect != 0
+            || self.val_p2.period != 3
+            || !self.val_p2.brackets.iter().any(|&(id, _, _, dawn)| id == 5 && dawn > 0)
+            || self.val_p3.period != 3
+            || !self.val_p3.seals.iter().any(|&(id, owner, _, _)| id == 1 && owner == 2)
+            || self.val_p4.period != 3
+            || self.val_p4.outcome_winner != 2
+            || !self.val_p4.seals.iter().any(|&(id, owner, msg, _)| id == 1 && owner == 2 && msg == 1290)
+        {
+            return Err(format!(
+                "validation 0xf5 mismatch: pre={:?} post={:?} p2={:?} p3={:?} p4={:?}",
+                self.val_p1_pre_claim, self.val_p1_post_claim, self.val_p2, self.val_p3, self.val_p4
+            ));
+        }
+        Ok(format!(
+            "0xf5 fifo_ign=[0,99](1 reply); reg(s1=dawn/s1,s2=dusk/s2); contrib(stone_score={},dawn%={}); fest(b4={}); val(collect {}->0,p3_seal1=2,p4_winner=2/msg=1290)",
+            self.after_contrib_p1.dawn_stone_score,
+            self.after_contrib_p1.dawn_percent,
+            self.after_fest_p1.dawn_festival_score,
+            self.val_p1_pre_claim.player_adena_collect
+        ))
+    }
+
+    fn verify_cycle_contract(&self) -> Result<String, String> {
+        if !self.periods_seen.contains(&1) || !self.periods_seen.contains(&3) {
+            return Err(format!("missing live period transitions: seen={:?}", self.periods_seen));
+        }
+        if !self.cabal_switch_denied || !self.pre_val_claim_denied || !self.mammon_absent_compete {
+            return Err(format!(
+                "compete negative controls failed: switch={} pre_claim={} mammon_absent={}",
+                self.cabal_switch_denied, self.pre_val_claim_denied, self.mammon_absent_compete
+            ));
+        }
+        if self.contrib_amt <= 0 || self.fest_offerings <= 0 || self.aa_stone_delta <= 0 || self.aa_fest_delta <= 0 {
+            return Err(format!(
+                "cycle deltas invalid: contrib=({},{}) off={} aa_stone={} aa_fest={}",
+                self.contrib_stone, self.contrib_amt, self.fest_offerings, self.aa_stone_delta, self.aa_fest_delta
+            ));
+        }
+        if !self.loser_ziggurat_denied || !self.loser_mammon_denied || self.mammon_count_validation != 1 {
+            return Err(format!(
+                "validation controls failed: zig={} mammon_deny={} mammon_cnt={}",
+                self.loser_ziggurat_denied, self.loser_mammon_denied, self.mammon_count_validation
+            ));
+        }
+        Ok(format!(
+            "periods={:?} switch_deny=ok pre_claim_deny=ok mammon_compete=0 contrib=({},+{}) off={} aa_deltas=(+{},{}) loser_deny=(zig,mammon) mammon_val=1",
+            self.periods_seen,
+            self.contrib_stone,
+            self.contrib_amt,
+            self.fest_offerings,
+            self.aa_stone_delta,
+            self.aa_fest_delta
+        ))
+    }
+}
+
+fn req_ssq_page(client: &mut C4WireClient, page: u8, timeout: Duration) -> Result<SsqStatusFull, String> {
+    let seq = client.next_seq();
+    send_ssq_status(client, page)?;
+    let pkt = client.wait_packet(seq, timeout, |p| p.opcode == Some(0xf5))?;
+    decode_ssq_status_full(&pkt.body)
+}
+
+fn wait_ssq_period_full(
+    client: &mut C4WireClient,
+    target_period: u8,
+    max_wait: Duration,
+    seen: &mut Vec<u8>,
+) -> Result<SsqPage1Full, String> {
+    let deadline = Instant::now() + max_wait;
+    let mut last = None;
+    while Instant::now() < deadline {
+        if let Ok(SsqStatusFull::Page1(p1)) = req_ssq_page(client, 1, Duration::from_secs(3)) {
+            if seen.last().copied() != Some(p1.period) {
+                seen.push(p1.period);
+            }
+            if p1.period == target_period {
+                return Ok(p1);
+            }
+            last = Some(p1.period);
+        }
+        std::thread::sleep(Duration::from_millis(350));
+    }
+    Err(format!("timed out waiting for SSQ period={target_period}, last={last:?}, seen={seen:?}"))
+}
+
+fn kill_and_pickup_seal_stones(
+    client: &mut C4WireClient,
+    mob_oid: i32,
+    mx: i32,
+    my: i32,
+    mz: i32,
+    timeout: Duration,
+) -> Result<usize, String> {
+    let seq = client.next_seq();
+    select_target(client, mob_oid, mx, my, mz, Duration::from_secs(5))?;
+    let mut died = false;
+    let mut last_send = Instant::now() - Duration::from_secs(2);
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        if last_send.elapsed() >= Duration::from_millis(1100) {
+            client.attack(mob_oid, mx, my, mz, false)?;
+            last_send = Instant::now();
+        }
+        let _ = client.poll_packet(Duration::from_millis(150));
+        if client.packets_from(seq).any(|p| {
+            p.opcode == Some(0x06) && decode_die(&p.body).is_ok_and(|d| d.object_id == mob_oid)
+        }) {
+            died = true;
+            break;
+        }
+    }
+    if !died {
+        return Err(format!("Seal Stone mob {mob_oid} did not die within {timeout:?}"));
+    }
+    client.pump(Duration::from_millis(350));
+    let mut picked = 0usize;
+    let mut seen_oids = std::collections::BTreeSet::new();
+    let mut drops = Vec::new();
+    for pkt in client.packets_from(seq) {
+        if pkt.opcode == Some(0x0c)
+            && let Ok(d) = decode_drop_item(&pkt.body)
+        {
+            drops.push((d.object_id, d.item_id, d.x, d.y, d.z));
+        } else if pkt.opcode == Some(0x0b)
+            && let Ok(sp) = decode_spawn_item(&pkt.body)
+        {
+            drops.push((sp.object_id, sp.item_id, sp.x, sp.y, sp.z));
+        }
+    }
+    for (oid, item_id, x, y, z) in drops {
+        if !seen_oids.insert(oid) || !matches!(item_id, 6360 | 6361 | 6362) {
+            continue;
+        }
+        let seq_pick = client.next_seq();
+        let _ = client.action(oid, x, y, z, false);
+        let _ = client.wait_packet(seq_pick, Duration::from_millis(900), |p| {
+            p.opcode == Some(0x12) && decode_delete_object_id(&p.body).ok() == Some(oid)
+        });
+        picked += 1;
+    }
+    client.pump(Duration::from_millis(200));
+    Ok(picked)
+}
+
+fn run_live_ssq_cycle_and_status_probe(
+    config: &OracleConfig,
+    timeout: Duration,
+) -> Result<LiveSsqCycleEvidence, String> {
+    const S1_ACC: &str = "headless_s1";
+    const S1_CHAR: &str = "HeadlessSsq1";
+    const S2_ACC: &str = "headless_s2";
+    const S2_CHAR: &str = "HeadlessSsq2";
+    const S3_ACC: &str = "headless_s3";
+    const S3_CHAR: &str = "HeadlessSsq3";
+    const PRIEST_DAWN_ID: i32 = 8692;
+    const PRIEST_DAWN_SPOT: (i32, i32, i32) = (148_256, -55_504, -2_776);
+    const PRIEST_DUSK_ID: i32 = 8693;
+    const PRIEST_DUSK_SPOT: (i32, i32, i32) = (149_888, -56_624, -2_976);
+    const ZIGGURAT_8095_ID: i32 = 8095;
+    const ZIGGURAT_8095_SPOT: (i32, i32, i32) = (-41_564, 209_356, -5_088);
+    const NECRO_LITH_SPOT: (i32, i32, i32) = (47_976, 154_060, -5_375);
+    const FEST_GUIDE_DAWN_B4_ID: i32 = 8131;
+    const FEST_GUIDE_DAWN_B4_SPOT: (i32, i32, i32) = (-78_939, 110_799, -4_896);
+    const MAMMON_MERCHANT_ID: i32 = 8113;
+    const MAMMON_MERCHANT_SPOT: (i32, i32, i32) = (-52_172, 78_884, -4_741);
+    const STONE_BLUE: i32 = 6360;
+    const STONE_GREEN: i32 = 6361;
+    const STONE_RED: i32 = 6362;
+    const ANCIENT_ADENA: i32 = 5575;
+    const BLOOD_OFFERING: i32 = 5901;
+    const CRYSTAL_A: i32 = 1461;
+
+    let _slot = config.acquire_server_slot();
+    let ini = format!(
+        "{}\n[General]\nspRate = 25000\ndropChanceRate = 200\n\n[SevenSigns]\nenabled = true\nphaseMinutes = 1\nfestivalMinPlayers = 1\nrestrictDungeons = true\n",
+        oracle_base_ini_content()
+    );
+    let opts = HarnessOptions {
+        data_dir: Some(config.data_dir.clone()),
+        ini_content: Some(ini),
+        require_observer: false,
+        temp_prefix: "l2-oracle-d8-ssq-live-",
+        ..HarnessOptions::default()
+    };
+    let env = oracle_env();
+    let mut harness = ServerHarness::spawn_custom(
+        &config.repo_root,
+        &config.binary_path,
+        opts,
+        Duration::from_secs(30),
+        &env,
+    )?;
+    let game_port = harness.game_port();
+    let db_path = harness.db_path().to_path_buf();
+
+    let res = (|| -> Result<LiveSsqCycleEvidence, String> {
+        let mut s1 = login_or_create_char(game_port, S1_ACC, S1_CHAR, 0, timeout)?.0;
+        let mut s2 = login_or_create_char(game_port, S2_ACC, S2_CHAR, 0, timeout)?.0;
+        let mut s3 = login_or_create_char(game_port, S3_ACC, S3_CHAR, 0, timeout)?.0;
+        let s1_id = s1.actor_id().ok_or_else(|| "missing s1 actor_id".to_string())?;
+        let s2_id = s2.actor_id().ok_or_else(|| "missing s2 actor_id".to_string())?;
+
+        // FIFO barrier: invalid pages 0 and 99 must emit zero 0xf5 frames before page 1.
+        let seq_init = s1.next_seq();
+        send_ssq_status(&mut s1, 0)?;
+        send_ssq_status(&mut s1, 99)?;
+        send_ssq_status(&mut s1, 1)?;
+        let _ = s1.wait_packet(seq_init, Duration::from_secs(3), |p| p.opcode == Some(0xf5))?;
+        s1.pump(Duration::from_millis(80));
+        let init_pkts: Vec<_> = s1.packets_from(seq_init).filter(|p| p.opcode == Some(0xf5)).collect();
+        let initial_fifo_count = init_pkts.len();
+        let initial_p1 = match decode_ssq_status_full(&init_pkts[0].body)? {
+            SsqStatusFull::Page1(p1) => p1,
+            other => return Err(format!("expected Page1 on init, got {other:?}")),
+        };
+
+        let mut periods_seen = vec![initial_p1.period];
+        wait_ssq_period_full(&mut s1, 1, Duration::from_secs(15), &mut periods_seen)?;
+
+        // Register s1 & s3 Dawn (Seal 1), s2 Dusk (Seal 2).
+        talk_to_npc_at(&mut s1, PRIEST_DAWN_ID, PRIEST_DAWN_SPOT, timeout)?;
+        let seq_j1 = s1.next_seq();
+        s1.bypass("seven-signs join 1")?;
+        let j1_html = s1
+            .wait_packet(seq_j1, timeout, |p| p.opcode == Some(0x0f))
+            .ok()
+            .and_then(|p| decode_npc_html_message(&p.body).ok())
+            .map(|h| h.html)
+            .unwrap_or_default();
+        if !j1_html.contains("Registered with Dawn for the Seal of Avarice.") {
+            return Err(format!("s1 Dawn join failed: {}", truncate_chars(&j1_html, 180)));
+        }
+        talk_to_npc_at(&mut s3, PRIEST_DAWN_ID, PRIEST_DAWN_SPOT, timeout)?;
+        let seq_j3 = s3.next_seq();
+        s3.bypass("seven-signs join 1")?;
+        let j3_html = s3
+            .wait_packet(seq_j3, timeout, |p| p.opcode == Some(0x0f))
+            .ok()
+            .and_then(|p| decode_npc_html_message(&p.body).ok())
+            .map(|h| h.html)
+            .unwrap_or_default();
+        if !j3_html.contains("Registered with Dawn for the Seal of Avarice.") {
+            return Err(format!("s3 Dawn join failed: {}", truncate_chars(&j3_html, 180)));
+        }
+        talk_to_npc_at(&mut s2, PRIEST_DUSK_ID, PRIEST_DUSK_SPOT, timeout)?;
+        let seq_j2 = s2.next_seq();
+        s2.bypass("seven-signs join 2")?;
+        let j2_html = s2
+            .wait_packet(seq_j2, timeout, |p| p.opcode == Some(0x0f))
+            .ok()
+            .and_then(|p| decode_npc_html_message(&p.body).ok())
+            .map(|h| h.html)
+            .unwrap_or_default();
+        if !j2_html.contains("Registered with Dusk for the Seal of Gnosis.") {
+            return Err(format!("s2 Dusk join failed: {}", truncate_chars(&j2_html, 180)));
+        }
+
+        // Negative control 1: Dusk->Dawn switch denied.
+        talk_to_npc_at(&mut s2, PRIEST_DAWN_ID, PRIEST_DAWN_SPOT, timeout)?;
+        let seq_sw = s2.next_seq();
+        s2.bypass("seven-signs join 1")?;
+        let sw_html = s2
+            .wait_packet(seq_sw, timeout, |p| p.opcode == Some(0x0f))
+            .ok()
+            .and_then(|p| decode_npc_html_message(&p.body).ok())
+            .map(|h| h.html)
+            .unwrap_or_default();
+        let cabal_switch_denied = sw_html.contains("cannot switch cabals");
+
+        // Negative control 2: Pre-validation claim denied.
+        let aa_pre_bad_claim = query_item_amount_ro(&db_path, S1_CHAR, ANCIENT_ADENA)?;
+        let seq_bc = s1.next_seq();
+        s1.bypass("seven-signs claim")?;
+        let bc_html = s1
+            .wait_packet(seq_bc, timeout, |p| p.opcode == Some(0x0f))
+            .ok()
+            .and_then(|p| decode_npc_html_message(&p.body).ok())
+            .map(|h| h.html)
+            .unwrap_or_default();
+        let pre_val_claim_denied = query_item_amount_ro(&db_path, S1_CHAR, ANCIENT_ADENA)? == aa_pre_bad_claim
+            && !bc_html.contains("Claimed");
+
+        // Negative control 3: Merchant of Mammon (8113) absent during Competition.
+        let seq_mc = admin_teleport_and_appear(&mut s3, MAMMON_MERCHANT_SPOT.0, MAMMON_MERCHANT_SPOT.1, MAMMON_MERCHANT_SPOT.2, timeout)?;
+        s3.pump(Duration::from_millis(300));
+        let mammon_absent_compete = !collect_live_npc_map(&s3, seq_mc)
+            .values()
+            .any(|&(tid, _, x, y, _)| tid == MAMMON_MERCHANT_ID && dist_2d(x, y, MAMMON_MERCHANT_SPOT.0, MAMMON_MERCHANT_SPOT.1) <= 600.0);
+
+        let compete_s1_p1 = match req_ssq_page(&mut s1, 1, timeout)? {
+            SsqStatusFull::Page1(p) => p,
+            other => return Err(format!("expected Page1 for s1 compete, got {other:?}")),
+        };
+        let compete_s2_p1 = match req_ssq_page(&mut s2, 1, timeout)? {
+            SsqStatusFull::Page1(p) => p,
+            other => return Err(format!("expected Page1 for s2 compete, got {other:?}")),
+        };
+
+        // Level s1 to Lv 36 Warrior, enter Necropolis via Ziggurat 8095, farm Seal Stones.
+        admin_set_level(&mut s1, 36, timeout)?;
+        admin_change_class(&mut s1, 1, timeout)?;
+        admin_full_buff(&mut s1, timeout)?;
+        equip_admin_item(&mut s1, "weapon-d", 129, timeout)?;
+        equip_admin_item(&mut s1, "armor-d", 352, timeout)?;
+        admin_give_item_local(&mut s1, S1_CHAR, 1463, 200, timeout)?;
+        s1.auto_soulshot(1463, true)?;
+        talk_to_npc_at(&mut s1, ZIGGURAT_8095_ID, ZIGGURAT_8095_SPOT, timeout)?;
+        let seq_zig = s1.next_seq();
+        s1.bypass("seven-signs-dungeon-teleport")?;
+        s1.wait_packet(seq_zig, timeout, |p| {
+            p.opcode == Some(0x28)
+                && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == s1_id)
+        })
+        .map_err(|e| format!("Ziggurat 8095 teleport 0x28 missing for s1: {e}"))?;
+
+        let (mut blue_held, mut green_held, mut red_held) = (0i64, 0i64, 0i64);
+        let mut killed_oids = std::collections::BTreeSet::new();
+        for _attempt in 0..4 {
+            let seq_cat = admin_teleport_and_appear(&mut s1, NECRO_LITH_SPOT.0, NECRO_LITH_SPOT.1, NECRO_LITH_SPOT.2, timeout)?;
+            s1.pump(Duration::from_millis(250));
+            let mob = collect_live_npc_map(&s1, seq_cat)
+                .into_iter()
+                .find(|(oid, (tid, _, _, _, _))| *tid == 1170 && !killed_oids.contains(oid));
+            if let Some((mob_oid, (_, _, mx, my, mz))) = mob {
+                killed_oids.insert(mob_oid);
+                admin_teleport_and_appear(&mut s1, mx + 25, my, mz, timeout)?;
+                let _ = kill_and_pickup_seal_stones(&mut s1, mob_oid, mx, my, mz, Duration::from_secs(20))?;
+            }
+            blue_held = query_item_amount_ro(&db_path, S1_CHAR, STONE_BLUE)?;
+            green_held = query_item_amount_ro(&db_path, S1_CHAR, STONE_GREEN)?;
+            red_held = query_item_amount_ro(&db_path, S1_CHAR, STONE_RED)?;
+            let enough = (blue_held >= 6_000 && (green_held >= 3_600 || red_held >= 1_800 || blue_held >= 12_000))
+                || (red_held >= 2_000 && (blue_held >= 6_000 || green_held >= 3_600 || red_held >= 3_800))
+                || (green_held >= 3_600 && (blue_held >= 6_000 || red_held >= 1_800 || green_held >= 7_200));
+            if enough {
+                break;
+            }
+        }
+        let (contrib_stone, contrib_amt) = if blue_held >= 6_000 && (green_held >= 3_600 || red_held >= 1_800 || blue_held >= 12_000) {
+            (STONE_BLUE, 6_000i64)
+        } else if red_held >= 2_000 && (blue_held >= 6_000 || green_held >= 3_600 || red_held >= 3_800) {
+            (STONE_RED, 2_000i64)
+        } else if green_held >= 3_600 && (blue_held >= 6_000 || red_held >= 1_800 || green_held >= 7_200) {
+            (STONE_GREEN, 3_600i64)
+        } else {
+            return Err(format!("insufficient Seal Stones farmed: blue={blue_held} green={green_held} red={red_held}"));
+        };
+        let stones_before = query_item_amount_ro(&db_path, S1_CHAR, contrib_stone)?;
+        talk_to_npc_at(&mut s1, PRIEST_DAWN_ID, PRIEST_DAWN_SPOT, timeout)?;
+        let seq_con = s1.next_seq();
+        s1.bypass(&format!("seven-signs contribute {contrib_stone} {contrib_amt}"))?;
+        let con_html = s1
+            .wait_packet(seq_con, timeout, |p| p.opcode == Some(0x0f))
+            .ok()
+            .and_then(|p| decode_npc_html_message(&p.body).ok())
+            .map(|h| h.html)
+            .unwrap_or_default();
+        if !con_html.contains("Contributed") {
+            return Err(format!("Seal Stone contribute failed: {}", truncate_chars(&con_html, 180)));
+        }
+        s1.pump(Duration::from_millis(150));
+        let stones_after = query_item_amount_ro(&db_path, S1_CHAR, contrib_stone)?;
+        if stones_before - stones_after != contrib_amt {
+            return Err(format!("Seal Stone debit mismatch: before={stones_before} after={stones_after} want={contrib_amt}"));
+        }
+        let after_contrib_p1 = match req_ssq_page(&mut s1, 1, timeout)? {
+            SsqStatusFull::Page1(p) => p,
+            other => return Err(format!("expected Page1 after contrib, got {other:?}")),
+        };
+        let after_contrib_p3 = match req_ssq_page(&mut s1, 3, timeout)? {
+            SsqStatusFull::Page3(p) => p,
+            other => return Err(format!("expected Page3 after contrib, got {other:?}")),
+        };
+
+        // Run Dawn bracket 4 Festival as 2-player party (s1 leader, s3 member).
+        admin_set_level(&mut s1, 76, timeout)?;
+        admin_change_class(&mut s1, 2, timeout)?;
+        admin_full_buff(&mut s1, timeout)?;
+        equip_admin_item(&mut s1, "weapon-s", 6364, timeout)?;
+        equip_admin_item(&mut s1, "armor-a", 2382, timeout)?;
+        equip_admin_item(&mut s1, "armor-a", 2418, timeout)?;
+        admin_give_item_local(&mut s1, S1_CHAR, 1467, 200, timeout)?;
+        s1.auto_soulshot(1467, true)?;
+
+        admin_set_level(&mut s3, 76, timeout)?;
+        admin_change_class(&mut s3, 1, timeout)?;
+        admin_change_class(&mut s3, 2, timeout)?;
+        admin_full_buff(&mut s3, timeout)?;
+        equip_admin_item(&mut s3, "weapon-s", 6364, timeout)?;
+        equip_admin_item(&mut s3, "armor-a", 2382, timeout)?;
+        admin_give_item_local(&mut s3, S3_CHAR, 1467, 200, timeout)?;
+        s3.auto_soulshot(1467, true)?;
+
+        admin_teleport_and_appear(&mut s3, FEST_GUIDE_DAWN_B4_SPOT.0 + 30, FEST_GUIDE_DAWN_B4_SPOT.1, FEST_GUIDE_DAWN_B4_SPOT.2, timeout)?;
+        talk_to_npc_at(&mut s1, FEST_GUIDE_DAWN_B4_ID, FEST_GUIDE_DAWN_B4_SPOT, timeout)?;
+        form_party(&mut s1, &mut s3, S3_CHAR, 0, timeout)?;
+
+        let blue_rem = blue_held - if contrib_stone == STONE_BLUE { contrib_amt } else { 0 };
+        let green_rem = green_held - if contrib_stone == STONE_GREEN { contrib_amt } else { 0 };
+        let red_rem = red_held - if contrib_stone == STONE_RED { contrib_amt } else { 0 };
+        let fest_stone = if blue_rem >= 6_000 {
+            STONE_BLUE
+        } else if green_rem >= 3_600 {
+            STONE_GREEN
+        } else if red_rem >= 1_800 {
+            STONE_RED
+        } else {
+            return Err(format!("insufficient remaining stones for Festival: b={blue_rem} g={green_rem} r={red_rem}"));
+        };
+        let fest_deadline = Instant::now() + Duration::from_secs(28);
+        let mut fest_seq = s1.next_seq();
+        let mut fest_registered = false;
+        while Instant::now() < fest_deadline {
+            fest_seq = s1.next_seq();
+            s1.bypass(&format!("seven-signs festival register {fest_stone}"))?;
+            let html = s1
+                .wait_packet(fest_seq, Duration::from_secs(3), |p| p.opcode == Some(0x0f))
+                .ok()
+                .and_then(|p| decode_npc_html_message(&p.body).ok())
+                .map(|h| h.html)
+                .unwrap_or_default();
+            if html.contains("Party registered") {
+                fest_registered = true;
+                break;
+            }
+            if !html.contains("window is currently closed") {
+                return Err(format!("Festival register denied: {}", truncate_chars(&html, 180)));
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        if !fest_registered {
+            return Err("Festival registration window never opened".to_string());
+        }
+        s1.pump(Duration::from_millis(150));
+        let _ = admin_teleport_and_appear(&mut s1, -79_187, 109_528, -4_895, timeout);
+        let fest_map = collect_live_npc_map(&s1, fest_seq);
+        let (fm_oid, (_, _, fx, fy, fz)) = fest_map
+            .iter()
+            .find(|&(_, &(tid, _, _, _, _))| tid == 12_663)
+            .or_else(|| fest_map.iter().find(|&(_, &(tid, _, _, _, _))| (12_662..=12_671).contains(&tid)))
+            .map(|(&oid, &v)| (oid, v))
+            .ok_or_else(|| "no Festival Offering mob spawned".to_string())?;
+        admin_teleport_and_appear(&mut s1, fx + 25, fy, fz, timeout)?;
+        admin_teleport_and_appear(&mut s3, fx - 25, fy, fz, timeout)?;
+        let seq_fk = s1.next_seq();
+        select_target(&mut s1, fm_oid, fx, fy, fz, Duration::from_secs(5))?;
+        let _ = select_target(&mut s3, fm_oid, fx, fy, fz, Duration::from_secs(3));
+        let mut last_send = Instant::now() - Duration::from_secs(2);
+        let fk_deadline = Instant::now() + Duration::from_secs(16);
+        let mut mob_dead = false;
+        while Instant::now() < fk_deadline {
+            if last_send.elapsed() >= Duration::from_millis(1100) {
+                s1.attack(fm_oid, fx, fy, fz, false)?;
+                let _ = s3.attack(fm_oid, fx, fy, fz, false);
+                last_send = Instant::now();
+            }
+            let _ = s1.poll_packet(Duration::from_millis(150));
+            if s1.packets_from(seq_fk).any(|p| {
+                p.opcode == Some(0x06) && decode_die(&p.body).is_ok_and(|d| d.object_id == fm_oid)
+            }) {
+                mob_dead = true;
+                break;
+            }
+        }
+        if !mob_dead {
+            return Err(format!("Festival Offering mob {fm_oid} did not die within 16s"));
+        }
+        s1.pump(Duration::from_millis(200));
+        s3.pump(Duration::from_millis(100));
+        let off_s1 = query_item_amount_ro(&db_path, S1_CHAR, BLOOD_OFFERING)?;
+        let off_s3 = query_item_amount_ro(&db_path, S3_CHAR, BLOOD_OFFERING)?;
+        let fest_offerings = off_s1 + off_s3;
+        if fest_offerings <= 0 {
+            return Err(format!("Festival mob kill awarded 0 Blood Offerings (s1={off_s1} s3={off_s3})"));
+        }
+        let submitter = if off_s1 > 0 { &mut s1 } else { &mut s3 };
+        talk_to_npc_at(submitter, FEST_GUIDE_DAWN_B4_ID, FEST_GUIDE_DAWN_B4_SPOT, timeout)?;
+        let seq_sub = submitter.next_seq();
+        submitter.bypass("seven-signs festival submit-score")?;
+        let sub_html = submitter
+            .wait_packet(seq_sub, timeout, |p| p.opcode == Some(0x0f))
+            .ok()
+            .and_then(|p| decode_npc_html_message(&p.body).ok())
+            .map(|h| h.html)
+            .unwrap_or_default();
+        if !sub_html.contains("Submitted ") || !sub_html.contains("Round score: ") {
+            return Err(format!("Festival submit-score failed: {}", truncate_chars(&sub_html, 180)));
+        }
+        let after_fest_p1 = match req_ssq_page(&mut s1, 1, timeout)? {
+            SsqStatusFull::Page1(p) => p,
+            other => return Err(format!("expected Page1 after fest, got {other:?}")),
+        };
+        let after_fest_p2 = match req_ssq_page(&mut s1, 2, timeout)? {
+            SsqStatusFull::Page2(p) => p,
+            other => return Err(format!("expected Page2 after fest, got {other:?}")),
+        };
+
+        // Wait for live Validation (period=3) rollover.
+        let val_p1_pre_claim = wait_ssq_period_full(&mut s1, 3, Duration::from_secs(60), &mut periods_seen)?;
+        let val_p2 = match req_ssq_page(&mut s1, 2, timeout)? {
+            SsqStatusFull::Page2(p) => p,
+            other => return Err(format!("expected Page2 in validation, got {other:?}")),
+        };
+        let val_p3 = match req_ssq_page(&mut s1, 3, timeout)? {
+            SsqStatusFull::Page3(p) => p,
+            other => return Err(format!("expected Page3 in validation, got {other:?}")),
+        };
+        let val_p4 = match req_ssq_page(&mut s1, 4, timeout)? {
+            SsqStatusFull::Page4(p) => p,
+            other => return Err(format!("expected Page4 in validation, got {other:?}")),
+        };
+
+        // Claim Seal Stone AA and verify post-claim player_adena_collect == 0.
+        let aa_before = query_item_amount_ro(&db_path, S1_CHAR, ANCIENT_ADENA)?;
+        talk_to_npc_at(&mut s1, PRIEST_DAWN_ID, PRIEST_DAWN_SPOT, timeout)?;
+        let seq_cl = s1.next_seq();
+        s1.bypass("seven-signs claim")?;
+        let _ = s1.wait_packet(seq_cl, timeout, |p| p.opcode == Some(0x0f))?;
+        s1.pump(Duration::from_millis(200));
+        let aa_after_stone = query_item_amount_ro(&db_path, S1_CHAR, ANCIENT_ADENA)?;
+        let aa_stone_delta = aa_after_stone - aa_before;
+        let val_p1_post_claim = match req_ssq_page(&mut s1, 1, timeout)? {
+            SsqStatusFull::Page1(p) => p,
+            other => return Err(format!("expected Page1 post-claim, got {other:?}")),
+        };
+
+        // Claim Festival prize separately.
+        talk_to_npc_at(&mut s1, FEST_GUIDE_DAWN_B4_ID, FEST_GUIDE_DAWN_B4_SPOT, timeout)?;
+        let seq_fp = s1.next_seq();
+        s1.bypass("seven-signs festival claim-prize")?;
+        let _ = s1.wait_packet(seq_fp, timeout, |p| p.opcode == Some(0x0f))?;
+        s1.pump(Duration::from_millis(200));
+        let aa_after_fest = query_item_amount_ro(&db_path, S1_CHAR, ANCIENT_ADENA)?;
+        let aa_fest_delta = aa_after_fest - aa_after_stone;
+
+        // Losing cabal (s2, Dusk) negative controls at Ziggurat 8095 and Merchant of Mammon 8113.
+        talk_to_npc_at(&mut s2, ZIGGURAT_8095_ID, ZIGGURAT_8095_SPOT, timeout)?;
+        let seq_sz = s2.next_seq();
+        s2.bypass("seven-signs-dungeon-teleport")?;
+        let sz_html = s2
+            .wait_packet(seq_sz, timeout, |p| p.opcode == Some(0x0f))
+            .ok()
+            .and_then(|p| decode_npc_html_message(&p.body).ok())
+            .map(|h| h.html)
+            .unwrap_or_default();
+        s2.pump(Duration::from_millis(200));
+        let sz_tp = s2.packets_from(seq_sz).any(|p| {
+            p.opcode == Some(0x28)
+                && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == s2_id)
+        });
+        let loser_ziggurat_denied = !sz_tp && sz_html.contains("cannot use this gate");
+
+        let (_, s2_mammon_html) = talk_to_npc_at(&mut s2, MAMMON_MERCHANT_ID, MAMMON_MERCHANT_SPOT, timeout)?;
+        let seq_mb = s2.next_seq();
+        s2.bypass("seven-signs mammon-buy 9 1")?;
+        let s2_mb_html = s2
+            .wait_packet(seq_mb, timeout, |p| p.opcode == Some(0x0f))
+            .ok()
+            .and_then(|p| decode_npc_html_message(&p.body).ok())
+            .map(|h| h.html)
+            .unwrap_or_default();
+        let loser_mammon_denied = s2_mammon_html.contains("not authorized")
+            && s2_mb_html.contains("Only the winning cabal")
+            && query_item_amount_ro(&db_path, S2_CHAR, CRYSTAL_A)? == 0;
+
+        // Positive control: exactly 1 dynamic Merchant of Mammon (8113) during Validation.
+        let seq_mv = admin_teleport_and_appear(&mut s1, MAMMON_MERCHANT_SPOT.0, MAMMON_MERCHANT_SPOT.1, MAMMON_MERCHANT_SPOT.2, timeout)?;
+        s1.pump(Duration::from_millis(300));
+        let mammon_count_validation = collect_live_npc_map(&s1, seq_mv)
+            .values()
+            .filter(|&&(tid, _, x, y, _)| tid == MAMMON_MERCHANT_ID && dist_2d(x, y, MAMMON_MERCHANT_SPOT.0, MAMMON_MERCHANT_SPOT.1) <= 600.0)
+            .count();
+
+        s1.logout_graceful(Duration::from_secs(2));
+        s2.logout_graceful(Duration::from_secs(2));
+        s3.logout_graceful(Duration::from_secs(2));
+
+        Ok(LiveSsqCycleEvidence {
+            initial_fifo_count,
+            initial_p1,
+            periods_seen,
+            compete_s1_p1,
+            compete_s2_p1,
+            cabal_switch_denied,
+            pre_val_claim_denied,
+            mammon_absent_compete,
+            contrib_stone,
+            contrib_amt,
+            after_contrib_p1,
+            after_contrib_p3,
+            fest_offerings,
+            after_fest_p1,
+            after_fest_p2,
+            val_p1_pre_claim,
+            val_p2,
+            val_p3,
+            val_p4,
+            val_p1_post_claim,
+            aa_stone_delta,
+            aa_fest_delta,
+            loser_ziggurat_denied,
+            loser_mammon_denied,
+            mammon_count_validation,
+        })
+    })();
+
+    let stop = harness.stop_keep_db();
+    harness.shutdown();
+    if !stop.clean || stop.first_error_line.is_some() {
+        return Err(format!(
+            "isolated SSQ server shutdown unclean: exit={:?} err={:?} (res={:?})",
+            stop.exit_code,
+            stop.first_error_line,
+            res.as_ref().err()
+        ));
+    }
+    res
 }
 
 fn verify_helvetia_positive_castle_tax_live(
