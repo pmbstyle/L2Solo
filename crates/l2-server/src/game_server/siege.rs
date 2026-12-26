@@ -5841,6 +5841,7 @@ mod tests {
             siege_relation: 0,
             is_noble: false,
             is_hero: false,
+            is_night: None,
             mount_npc_id: WYVERN_NPC_ID,
             cubics: &[],
         };
