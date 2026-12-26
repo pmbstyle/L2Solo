@@ -4453,7 +4453,10 @@ fn pvp_multiplier_is_not_applied_to_npc_targets() {
         "Focus SA pvpPhysDmg snapshot: {}",
         stats.damage_modifiers.pvp_phys_dmg_mul
     );
-    let (damage, _flags, stats, spread) = melee_swing(&mut w, non_crit_hit);
+    let (damage, _flags, mut stats, spread) = melee_swing(&mut w, non_crit_hit);
+    if stats.weapon_kind.is_dual_hit() {
+        stats.p_atk *= 0.5;
+    }
     assert_eq!(
         damage,
         expected_target_melee_damage(&stats, spread, 39.0, 1.0),

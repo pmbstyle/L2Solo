@@ -125,6 +125,11 @@ impl WeaponKind {
     pub fn is_polearm(self) -> bool {
         matches!(self, Self::Pole)
     }
+
+    #[inline]
+    pub fn is_dual_hit(self) -> bool {
+        matches!(self, Self::Dual | Self::DualFist)
+    }
 }
 
 /// Normal attack range for a weapon kind (`AttackRange.kindRange`).
@@ -547,6 +552,8 @@ pub struct PlayerCombatStats {
     pub debuff_vuln_mul: f64,
     /// Multiplicative cancel/dispel vulnerability (`cancelVuln`).
     pub cancel_vuln_mul: f64,
+    /// Bow attack-reuse multiplier (`atkReuseMul`, Quick Recovery SA).
+    pub atk_reuse_mul: f64,
 }
 
 /// Computes collective player combat stats mirroring `CalculateStats.js` + `Backpack.js`
@@ -736,6 +743,11 @@ pub fn compute_player_combat_stats_with_effects(
         skill_mastery_mul: mods.skill_mastery_mul.max(0.0),
         debuff_vuln_mul: mods.debuff_vuln_mul.max(0.0),
         cancel_vuln_mul: mods.cancel_vuln_mul.max(0.0),
+        atk_reuse_mul: if mods.atk_reuse_mul.is_finite() && mods.atk_reuse_mul > 0.0 {
+            mods.atk_reuse_mul
+        } else {
+            1.0
+        },
     }
 }
 

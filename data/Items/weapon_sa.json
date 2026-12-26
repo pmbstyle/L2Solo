@@ -3212,11 +3212,6 @@
       "passive": {
         "skillId": 3013,
         "level": 3
-      },
-      "oncrit": {
-        "skillId": 3021,
-        "level": 5,
-        "chance": 42
       }
     },
     "5603": {

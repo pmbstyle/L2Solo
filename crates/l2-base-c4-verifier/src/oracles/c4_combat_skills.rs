@@ -6833,6 +6833,14 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         "c4_combat_skills::resurrect_low_wit_and_scrolls",
         "c4_combat_skills::petrify_fear_aggro_seeds_energy_territory",
     ];
+    let shard9_ids = [
+        "c4_combat_skills::armor_set_bonuses_live",
+        "c4_combat_skills::weapon_sa_stat_and_economy",
+    ];
+    let shard10_ids = [
+        "c4_combat_skills::weapon_archetype_mechanics",
+        "c4_combat_skills::skill_enchanting",
+    ];
     let shard6_ids = [
         "c4_combat_skills::mp_consume_split_start_and_finish",
         "c4_combat_skills::pvp_flag_duration_20s",
@@ -7203,10 +7211,64 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             sub
         });
 
+        let h9 = s.spawn(|| -> OracleCtx {
+            let mut sub = OracleCtx::new(GROUP);
+            sub.set_progress(config.progress);
+            if !shard9_ids.iter().any(|id| config.matches_check(id)) {
+                return sub;
+            }
+            let _slot = config.acquire_server_slot();
+            if config.matches_check("c4_combat_skills::armor_set_bonuses_live") {
+                record_check(
+                    &mut sub,
+                    "c4_combat_skills::armor_set_bonuses_live",
+                    GROUP,
+                    check_armor_set_bonuses_live(config, timeout),
+                );
+            }
+            if config.matches_check("c4_combat_skills::weapon_sa_stat_and_economy") {
+                record_check(
+                    &mut sub,
+                    "c4_combat_skills::weapon_sa_stat_and_economy",
+                    GROUP,
+                    check_weapon_sa_stat_and_economy(config, timeout),
+                );
+            }
+            sub
+        });
+
+        let h10 = s.spawn(|| -> OracleCtx {
+            let mut sub = OracleCtx::new(GROUP);
+            sub.set_progress(config.progress);
+            if !shard10_ids.iter().any(|id| config.matches_check(id)) {
+                return sub;
+            }
+            let _slot = config.acquire_server_slot();
+            if config.matches_check("c4_combat_skills::weapon_archetype_mechanics") {
+                record_check(
+                    &mut sub,
+                    "c4_combat_skills::weapon_archetype_mechanics",
+                    GROUP,
+                    check_weapon_archetype_mechanics(config, timeout),
+                );
+            }
+            if config.matches_check("c4_combat_skills::skill_enchanting") {
+                record_check(
+                    &mut sub,
+                    "c4_combat_skills::skill_enchanting",
+                    GROUP,
+                    check_skill_enchanting(config, timeout),
+                );
+            }
+            sub
+        });
+
         vec![
             (&shard6_ids[..], h6.join().map_err(|_| ())),
             (&shard7_ids[..], h7.join().map_err(|_| ())),
             (&shard8_ids[..], h8.join().map_err(|_| ())),
+            (&shard9_ids[..], h9.join().map_err(|_| ())),
+            (&shard10_ids[..], h10.join().map_err(|_| ())),
             (&shard3_ids[..], h3.join().map_err(|_| ())),
             (&shard5_ids[..], h5.join().map_err(|_| ())),
             (&shard1_ids[..], h1.join().map_err(|_| ())),
@@ -8160,4 +8222,2000 @@ fn check_enchanting_beyond_plus_one(
     h0.shutdown();
     let msg0 = res0.map_err(|e| fail_ev("enchanting_beyond_plus_one (break/blessed) failed", e))?;
     Ok(format!("{msg100} | {msg0}"))
+}
+
+
+fn round_i32(v: f64) -> i32 {
+    #[allow(clippy::cast_possible_truncation)]
+    let out = v.round().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32;
+    out
+}
+
+/// Decodes `UserInfo (0x04)` together with `(max_load, evasion, accuracy, critical)`.
+fn decode_user_info_extras(
+    buf: &[u8],
+) -> Result<(crate::wire_client::UserInfoPacket, i32, i32, i32, i32), String> {
+    let ui = decode_user_info(buf).map_err(|e| format!("decode UserInfo: {e}"))?;
+    if buf.first() != Some(&0x04) {
+        return Err("UserInfo opcode mismatch".to_string());
+    }
+    let mut pos = 1 + 16; // opcode + x,y,z,boat
+    if pos + 4 > buf.len() {
+        return Err("UserInfo truncated before actor_id".to_string());
+    }
+    pos += 4; // actor_id
+    while pos + 2 <= buf.len() {
+        let code = u16::from_le_bytes([buf[pos], buf[pos + 1]]);
+        pos += 2;
+        if code == 0 {
+            break;
+        }
+    }
+    let read_i32 = |offset: usize| -> Result<i32, String> {
+        let slice = buf
+            .get(offset..offset + 4)
+            .ok_or_else(|| format!("UserInfo truncated at byte {offset}"))?;
+        Ok(i32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
+    };
+    let max_load = read_i32(pos + 17 * 4)?;
+    let evasion = read_i32(pos + 54 * 4)?;
+    let accuracy = read_i32(pos + 55 * 4)?;
+    let critical = read_i32(pos + 56 * 4)?;
+    Ok((ui, max_load, evasion, accuracy, critical))
+}
+
+fn buy_item_obj(
+    c: &mut C4WireClient,
+    category: &str,
+    item_id: i32,
+    timeout: Duration,
+) -> Result<i32, String> {
+    let items = admin_shop_buy(c, category, item_id, 1, timeout)?;
+    items
+        .iter()
+        .find(|i| i.item_id == item_id)
+        .map(|i| i.object_id)
+        .ok_or_else(|| format!("bought item {item_id} from {category} missing in ItemsList"))
+}
+
+fn toggle_equip_and_read(
+    c: &mut C4WireClient,
+    obj_id: i32,
+    timeout: Duration,
+) -> Result<(crate::wire_client::UserInfoPacket, i32, i32, i32, i32), String> {
+    let seq = c.next_seq();
+    c.use_item(obj_id)?;
+    let pkt = c
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x04))
+        .map_err(|e| format!("wait UserInfo after UseItem({obj_id}): {e}"))?;
+    decode_user_info_extras(&pkt.body)
+}
+
+fn assert_set_skills(
+    c: &mut C4WireClient,
+    expected_present: &[i32],
+    expected_absent: &[i32],
+    label: &str,
+    timeout: Duration,
+) -> Result<(), String> {
+    let skills = fetch_known_skill_ids(c, timeout)?;
+    for &id in expected_present {
+        if !skills.contains(&id) {
+            return Err(format!("{label}: missing expected set skill {id}"));
+        }
+    }
+    for &id in expected_absent {
+        if skills.contains(&id) {
+            return Err(format!("{label}: unexpected set skill {id} still active"));
+        }
+    }
+    Ok(())
+}
+
+/// Live unseeded TCP E2E oracle for `d2.armor_set_bonuses_live`.
+/// Zero SQLite access. Verifies D/C/B/A/S armor sets, shield bonuses,
+/// conditional bow bonus (Majestic Light), `SkillsList` passive IDs, and
+/// negative controls (removing 1 piece disables both set and shield bonuses).
+fn check_armor_set_bonuses_live(
+    config: &OracleConfig,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    let (mut h, port, _db) = spawn_custom_combat_harness(config, "l2-oracle-armor-sets-", "")
+        .map_err(fail_msg)?;
+    let res: Result<String, String> = (|| {
+        let mut c = login_or_create_char(port, ACCOUNT_1, CHAR_1, 0, timeout)?.0;
+        admin_set_level(&mut c, 76, timeout)?;
+        admin_change_class(&mut c, 1, timeout)?;
+        admin_change_class(&mut c, 2, timeout)?;
+        admin_give_adena(&mut c, CHAR_1, 200_000_000, timeout)?;
+
+        let mut verified = Vec::new();
+        let buy_set = |c: &mut C4WireClient, cat: &str, ids: &[i32]| -> Result<Vec<i32>, String> {
+            let mut objs = Vec::with_capacity(ids.len());
+            for &id in ids {
+                objs.push(buy_item_obj(c, cat, id, timeout)?);
+            }
+            Ok(objs)
+        };
+        let unequip_all = |c: &mut C4WireClient, objs: &[i32]| -> Result<(), String> {
+            for &oid in objs {
+                let _ = toggle_equip_and_read(c, oid, timeout)?;
+            }
+            Ok(())
+        };
+
+        // 1. D-grade Wooden Breastplate Set (23, 2386, 43 -> 3500: pDefMul 1.02, maxHpAdd +41)
+        let wood = buy_set(&mut c, "armor-none", &[23, 2386, 43])?;
+        let _ = toggle_equip_and_read(&mut c, wood[0], timeout)?;
+        let (wood_partial, _, _, _, _) = toggle_equip_and_read(&mut c, wood[1], timeout)?;
+        assert_set_skills(&mut c, &[], &[3500], "wood_partial", timeout)?;
+        let (wood_full, _, _, _, _) = toggle_equip_and_read(&mut c, wood[2], timeout)?;
+        if (wood_full.max_hp - wood_partial.max_hp - 41).abs() > 1 {
+            return Err(format!("wood_full maxHp {} vs partial {} (+41 expected)", wood_full.max_hp, wood_partial.max_hp));
+        }
+        if wood_full.p_def <= wood_partial.p_def {
+            return Err(format!("wood_full pDef {} <= partial {}", wood_full.p_def, wood_partial.p_def));
+        }
+        assert_set_skills(&mut c, &[3500], &[], "wood_full", timeout)?;
+        let (wood_removed, _, _, _, _) = toggle_equip_and_read(&mut c, wood[2], timeout)?;
+        if wood_removed.max_hp != wood_partial.max_hp || wood_removed.p_def != wood_partial.p_def {
+            return Err(format!("wood_removed did not revert: hp {} vs {}, pDef {} vs {}", wood_removed.max_hp, wood_partial.max_hp, wood_removed.p_def, wood_partial.p_def));
+        }
+        assert_set_skills(&mut c, &[], &[3500], "wood_removed", timeout)?;
+        unequip_all(&mut c, &wood[..2])?;
+        verified.push("D:Wooden(3500)");
+
+        // 2. D-grade Mithril Breastplate Set + Shield (58, 59, 47 -> 3502; shield 628 -> 3543 maxHp +126)
+        let mith = buy_set(&mut c, "armor-d", &[58, 59, 47, 628])?;
+        let _ = toggle_equip_and_read(&mut c, mith[0], timeout)?;
+        let _ = toggle_equip_and_read(&mut c, mith[1], timeout)?;
+        let (mith_full, _, _, _, _) = toggle_equip_and_read(&mut c, mith[2], timeout)?;
+        assert_set_skills(&mut c, &[3502], &[3543], "mith_full_no_shield", timeout)?;
+        let (mith_shld, _, _, _, _) = toggle_equip_and_read(&mut c, mith[3], timeout)?;
+        if (mith_shld.max_hp - mith_full.max_hp - 126).abs() > 1 {
+            return Err(format!("mith_shield maxHp {} vs no_shield {} (+126 expected)", mith_shld.max_hp, mith_full.max_hp));
+        }
+        assert_set_skills(&mut c, &[3502, 3543], &[], "mith_full_with_shield", timeout)?;
+        let (mith_broken, _, _, _, _) = toggle_equip_and_read(&mut c, mith[2], timeout)?;
+        if (mith_shld.max_hp - mith_broken.max_hp - 126).abs() > 1 {
+            return Err(format!("mith_broken kept shield hp bonus: {} vs {}", mith_broken.max_hp, mith_shld.max_hp));
+        }
+        assert_set_skills(&mut c, &[], &[3502, 3543], "mith_broken", timeout)?;
+        unequip_all(&mut c, &[mith[0], mith[1], mith[3]])?;
+        verified.push("D:Mithril+Shield(3502,3543)");
+
+        // 3. C-grade Composite Set + Shield (60, 517 -> 3512; shield 107 -> 3546 mDefMul 1.0526)
+        let comp = buy_set(&mut c, "armor-c", &[60, 517, 107])?;
+        let _ = toggle_equip_and_read(&mut c, comp[0], timeout)?;
+        let (comp_full, _, _, _, _) = toggle_equip_and_read(&mut c, comp[1], timeout)?;
+        assert_set_skills(&mut c, &[3512], &[3546], "comp_full_no_shield", timeout)?;
+        let (comp_shld, _, _, _, _) = toggle_equip_and_read(&mut c, comp[2], timeout)?;
+        let exp_comp_mdef = round_i32(f64::from(comp_full.m_def) * 1.0526);
+        if (comp_shld.m_def - exp_comp_mdef).abs() > 2 {
+            return Err(format!("comp_shield mDef {} vs expected {exp_comp_mdef} (base {})", comp_shld.m_def, comp_full.m_def));
+        }
+        assert_set_skills(&mut c, &[3512, 3546], &[], "comp_full_with_shield", timeout)?;
+        let (comp_broken, _, _, _, _) = toggle_equip_and_read(&mut c, comp[1], timeout)?;
+        if comp_broken.m_def != comp_full.m_def {
+            return Err(format!("comp_broken mDef {} did not revert to {}", comp_broken.m_def, comp_full.m_def));
+        }
+        assert_set_skills(&mut c, &[], &[3512, 3546], "comp_broken", timeout)?;
+        unequip_all(&mut c, &[comp[0], comp[2]])?;
+        verified.push("C:Composite+Shield(3512,3546)");
+
+        // 4. B-grade Avadon Robe Set (2406, 2415, 5716, 5732 -> 3523: pDefMul 1.0547, castSpdMul 1.15)
+        let ava = buy_set(&mut c, "armor-b", &[2406, 5716, 5732, 2415])?;
+        let _ = toggle_equip_and_read(&mut c, ava[0], timeout)?;
+        let _ = toggle_equip_and_read(&mut c, ava[1], timeout)?;
+        let (ava_partial, _, _, _, _) = toggle_equip_and_read(&mut c, ava[2], timeout)?;
+        assert_set_skills(&mut c, &[], &[3523], "avadon_partial", timeout)?;
+        let (ava_full, _, _, _, _) = toggle_equip_and_read(&mut c, ava[3], timeout)?;
+        let exp_cast = round_i32(f64::from(ava_partial.cast_spd) * 1.15);
+        if (ava_full.cast_spd - exp_cast).abs() > 2 || ava_full.p_def <= ava_partial.p_def {
+            return Err(format!("avadon_full castSpd {} (exp {exp_cast}) pDef {} (partial {})", ava_full.cast_spd, ava_full.p_def, ava_partial.p_def));
+        }
+        assert_set_skills(&mut c, &[3523], &[], "avadon_full", timeout)?;
+        let (ava_removed, _, _, _, _) = toggle_equip_and_read(&mut c, ava[3], timeout)?;
+        if ava_removed.cast_spd != ava_partial.cast_spd || ava_removed.p_def != ava_partial.p_def {
+            return Err(format!("avadon_removed did not revert: castSpd {} vs {}", ava_removed.cast_spd, ava_partial.cast_spd));
+        }
+        assert_set_skills(&mut c, &[], &[3523], "avadon_removed", timeout)?;
+        unequip_all(&mut c, &ava[..3])?;
+        verified.push("B:AvadonRobe(3523)");
+
+        // 5. A-grade Majestic Leather Set (2395, 2419, 5775, 5787 -> 3539: DEX+1 CON-1 maxMp+240 maxLoad+5759, Bow pAtkMul 1.08)
+        let maj = buy_set(&mut c, "armor-a", &[2395, 5775, 5787, 2419])?;
+        let bow = buy_item_obj(&mut c, "weapon-c", 282, timeout)?;
+        let sword = buy_item_obj(&mut c, "weapon-none", 1, timeout)?;
+        let _ = toggle_equip_and_read(&mut c, bow, timeout)?;
+        let _ = toggle_equip_and_read(&mut c, maj[0], timeout)?;
+        let _ = toggle_equip_and_read(&mut c, maj[1], timeout)?;
+        let (maj_bow_p, maj_bow_p_load, _, _, _) = toggle_equip_and_read(&mut c, maj[2], timeout)?;
+        assert_set_skills(&mut c, &[], &[3539], "majestic_partial", timeout)?;
+        let (maj_bow_f, maj_bow_f_load, _, _, _) = toggle_equip_and_read(&mut c, maj[3], timeout)?;
+        // CON 43->42 drops base maxLoad by 3450 (1.58->1.53 * 69000); set adds +5759 => net +2309.
+        let exp_maj_load_delta = 5759 - 3450;
+        let exp_maj_patk = round_i32(f64::from(maj_bow_p.p_atk) * 1.08);
+        if maj_bow_f.dex != maj_bow_p.dex + 1
+            || maj_bow_f.con != maj_bow_p.con - 1
+            || (maj_bow_f_load - maj_bow_p_load - exp_maj_load_delta).abs() > 2
+            || (maj_bow_f.max_mp - maj_bow_p.max_mp - 240).abs() > 2
+            || (maj_bow_f.p_atk - exp_maj_patk).abs() > 3
+        {
+            return Err(format!(
+                "majestic_bow_full mismatch: dex {}->{}, con {}->{}, maxLoad {}->{}, maxMp {}->{}, pAtk {}->{} (exp {exp_maj_patk})",
+                maj_bow_p.dex, maj_bow_f.dex, maj_bow_p.con, maj_bow_f.con,
+                maj_bow_p_load, maj_bow_f_load, maj_bow_p.max_mp, maj_bow_f.max_mp,
+                maj_bow_p.p_atk, maj_bow_f.p_atk
+            ));
+        }
+        assert_set_skills(&mut c, &[3539], &[], "majestic_bow_full", timeout)?;
+        let (maj_sw_f, _, _, _, _) = toggle_equip_and_read(&mut c, sword, timeout)?;
+        let (maj_sw_p, _, _, _, _) = toggle_equip_and_read(&mut c, maj[3], timeout)?;
+        if maj_sw_f.p_atk != maj_sw_p.p_atk {
+            return Err(format!("majestic sword erroneously received pAtk bonus: full {} vs partial {}", maj_sw_f.p_atk, maj_sw_p.p_atk));
+        }
+        unequip_all(&mut c, &[maj[0], maj[1], maj[2], sword])?;
+        let _ = toggle_equip_and_read(&mut c, bow, timeout)?;
+        verified.push("A:MajesticLight+BowCond(3539)");
+
+        // 6. S-grade Draconic Leather Set (6379, 6382, 6380, 6381 -> 3555)
+        let dra = buy_set(&mut c, "armor-s", &[6379, 6380, 6381, 6382])?;
+        let _ = toggle_equip_and_read(&mut c, dra[0], timeout)?;
+        let _ = toggle_equip_and_read(&mut c, dra[1], timeout)?;
+        let (dra_p, dra_p_load, _, _, _) = toggle_equip_and_read(&mut c, dra[2], timeout)?;
+        let (dra_f, dra_f_load, _, _, _) = toggle_equip_and_read(&mut c, dra[3], timeout)?;
+        if dra_f.str_stat != dra_p.str_stat + 1
+            || dra_f.dex != dra_p.dex + 1
+            || dra_f.con != dra_p.con - 2
+            // CON 43->41 drops base maxLoad by 6900 (1.58->1.48 * 69000); set adds +5759 => net -1141.
+            || (dra_f_load - dra_p_load - (5759 - 6900)).abs() > 2
+            || (dra_f.max_mp - dra_p.max_mp - 289).abs() > 2
+            || dra_f.p_atk <= dra_p.p_atk
+            || dra_f.atk_spd <= dra_p.atk_spd
+        {
+            return Err(format!(
+                "draconic_full mismatch: STR {}->{} DEX {}->{} CON {}->{} maxLoad {}->{} maxMp {}->{} pAtk {}->{} atkSpd {}->{}",
+                dra_p.str_stat, dra_f.str_stat, dra_p.dex, dra_f.dex, dra_p.con, dra_f.con,
+                dra_p_load, dra_f_load, dra_p.max_mp, dra_f.max_mp, dra_p.p_atk, dra_f.p_atk,
+                dra_p.atk_spd, dra_f.atk_spd
+            ));
+        }
+        assert_set_skills(&mut c, &[3555], &[], "draconic_full", timeout)?;
+        let (dra_rem, _, _, _, _) = toggle_equip_and_read(&mut c, dra[3], timeout)?;
+        if dra_rem.str_stat != dra_p.str_stat || dra_rem.atk_spd != dra_p.atk_spd || dra_rem.max_mp != dra_p.max_mp {
+            return Err("draconic_removed did not revert".to_string());
+        }
+        assert_set_skills(&mut c, &[], &[3555], "draconic_removed", timeout)?;
+        unequip_all(&mut c, &dra[..3])?;
+        verified.push("S:Draconic(3555)");
+
+        // 7. S-grade Imperial Crusader Heavy + Shield (6373,6374,6378,6375,6376 -> 3553; shield 6377 -> 3554)
+        let ic = buy_set(&mut c, "armor-s", &[6373, 6374, 6375, 6376, 6378, 6377])?;
+        for &oid in &ic[..3] {
+            let _ = toggle_equip_and_read(&mut c, oid, timeout)?;
+        }
+        let (ic_p, _, _, _, _) = toggle_equip_and_read(&mut c, ic[3], timeout)?;
+        assert_set_skills(&mut c, &[], &[3553, 3554], "ic_partial", timeout)?;
+        let (ic_f, _, _, _, _) = toggle_equip_and_read(&mut c, ic[4], timeout)?;
+        if ic_f.str_stat != ic_p.str_stat + 2
+            || ic_f.dex != ic_p.dex - 2
+            || (ic_f.max_hp - ic_p.max_hp - 445).abs() > 2
+            || ic_f.p_def <= ic_p.p_def
+        {
+            return Err(format!(
+                "ic_full mismatch: STR {}->{} DEX {}->{} maxHp {}->{} pDef {}->{}",
+                ic_p.str_stat, ic_f.str_stat, ic_p.dex, ic_f.dex, ic_p.max_hp, ic_f.max_hp, ic_p.p_def, ic_f.p_def
+            ));
+        }
+        assert_set_skills(&mut c, &[3553], &[3554], "ic_full_no_shield", timeout)?;
+        let _ = toggle_equip_and_read(&mut c, ic[5], timeout)?;
+        assert_set_skills(&mut c, &[3553, 3554], &[], "ic_full_with_shield", timeout)?;
+        let (ic_broken, _, _, _, _) = toggle_equip_and_read(&mut c, ic[4], timeout)?;
+        if ic_broken.str_stat != ic_p.str_stat || (ic_broken.max_hp - ic_p.max_hp).abs() > 2 {
+            return Err(format!("ic_broken did not revert: STR {} vs {}, maxHp {} vs {}", ic_broken.str_stat, ic_p.str_stat, ic_broken.max_hp, ic_p.max_hp));
+        }
+        assert_set_skills(&mut c, &[], &[3553, 3554], "ic_broken", timeout)?;
+
+        c.logout_graceful(Duration::from_secs(2));
+        Ok(format!(
+            "armor sets live ok ({} sets, positive + negative controls): {}, S:ImperialCrusader+Shield(3553,3554)",
+            verified.len() + 1,
+            verified.join(", ")
+        ))
+    })();
+    h.shutdown();
+    res.map_err(|e| fail_ev("armor_set_bonuses_live failed", e))
+}
+
+fn latest_item_amount_in_log(c: &C4WireClient, item_id: i32, since_seq: u64) -> Option<u32> {
+    let mut found = None;
+    for pkt in c.packets_from(since_seq) {
+        if pkt.opcode == Some(0x1b)
+            && let Ok(list) = decode_items_list(&pkt.body)
+        {
+            let total: u32 = list
+                .items
+                .iter()
+                .filter(|it| it.item_id == item_id)
+                .map(|it| it.amount)
+                .sum();
+            found = Some(total);
+        }
+    }
+    found
+}
+
+/// Live unseeded TCP E2E oracle for `d2.weapon_sa_stat_and_economy`.
+/// Zero SQLite access. Verifies stat SAs (Focus, Health, Magic Power + 1.15x MP,
+/// Quick Recovery bow reuse), Cheap Shot bow MP savings, Miser soulshot savings,
+/// and on-crit procs (Critical Drain 5604 + Critical Bleed 5616 -> 3021) with
+/// positive and negative controls.
+fn check_weapon_sa_stat_and_economy(
+    config: &OracleConfig,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    let (mut h, port, _db) = spawn_custom_combat_harness(config, "l2-oracle-wsa-", "")
+        .map_err(fail_msg)?;
+    let res: Result<String, String> = (|| {
+        let mut f = login_or_create_char(port, ACCOUNT_1, CHAR_1, 0, timeout)?.0;
+        let mut t = login_or_create_char(port, ACCOUNT_2, CHAR_2, 0, timeout)?.0;
+        let mut m = login_or_create_char(port, ACCOUNT_3, CHAR_3, HUMAN_MYSTIC_CLASS_ID, timeout)?.0;
+        let fid = f.actor_id().ok_or("missing fighter actor_id")?;
+        let tid = t.actor_id().ok_or("missing target actor_id")?;
+        let mid = m.actor_id().ok_or("missing mystic actor_id")?;
+
+        admin_set_level(&mut f, 76, timeout)?;
+        admin_change_class(&mut f, 1, timeout)?;
+        admin_change_class(&mut f, 2, timeout)?;
+        admin_set_level(&mut t, 76, timeout)?;
+        admin_change_class(&mut t, 1, timeout)?;
+        admin_change_class(&mut t, 2, timeout)?;
+        admin_set_level(&mut m, 76, timeout)?;
+        admin_change_class(&mut m, 11, timeout)?;
+        admin_change_class(&mut m, 12, timeout)?;
+        admin_give_adena(&mut f, CHAR_1, 200_000_000, timeout)?;
+        admin_give_adena(&mut t, CHAR_2, 200_000_000, timeout)?;
+        admin_give_adena(&mut m, CHAR_3, 200_000_000, timeout)?;
+        admin_teleport_and_appear(&mut t, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, timeout)?;
+        let mut t_armor_objs = Vec::new();
+        for sid in [6373, 6374, 6378, 6375, 6376, 6377] {
+            let oid = buy_item_obj(&mut t, "armor-s", sid, timeout)?;
+            let _ = toggle_equip_and_read(&mut t, oid, timeout)?;
+            t_armor_objs.push(oid);
+        }
+        admin_full_buff(&mut t, timeout)?;
+
+        // 1. Stat SA: Stormbringer (72) vs Focus (4682)
+        let sb_base = buy_item_obj(&mut f, "weapon-c", 72, timeout)?;
+        let sb_focus = buy_item_obj(&mut f, "weapon-c", 4682, timeout)?;
+        let (_, _, _, _, crit_base) = toggle_equip_and_read(&mut f, sb_base, timeout)?;
+        let (_, _, _, _, crit_focus) = toggle_equip_and_read(&mut f, sb_focus, timeout)?;
+        if crit_focus - crit_base < 50 {
+            return Err(format!("Stormbringer Focus crit {crit_focus} vs base {crit_base}"));
+        }
+        let (_, _, _, _, crit_back) = toggle_equip_and_read(&mut f, sb_base, timeout)?;
+        if crit_back != crit_base {
+            return Err(format!("Focus crit did not revert: {crit_back} vs {crit_base}"));
+        }
+
+        // 2. Stat SA: Elysian (164) vs Health (5602, maxHpMul 1.25)
+        let el_base = buy_item_obj(&mut f, "weapon-a", 164, timeout)?;
+        let el_hp = buy_item_obj(&mut f, "weapon-a", 5602, timeout)?;
+        let (ui_el_base, _, _, _, _) = toggle_equip_and_read(&mut f, el_base, timeout)?;
+        let (ui_el_hp, _, _, _, _) = toggle_equip_and_read(&mut f, el_hp, timeout)?;
+        // Gladiator's Boost HP (211) adds flat maxHpAdd after maxHpMul (211 lv7/8/10 -> 150/etc.);
+        // verify exact formula using base_without_add * 1.25 + add (and exact revert below).
+        // Gladiator Lv76 has Boost HP (211) lv3 (+150 flat maxHpAdd applied after maxHpMul).
+        let exp_hp = round_i32((f64::from(ui_el_base.max_hp) - 150.0) * 1.25 + 150.0);
+        if (ui_el_hp.max_hp - exp_hp).abs() > 2 {
+            return Err(format!("Elysian Health maxHp {} vs expected {exp_hp} (base {})", ui_el_hp.max_hp, ui_el_base.max_hp));
+        }
+        let (ui_el_back, _, _, _, _) = toggle_equip_and_read(&mut f, el_base, timeout)?;
+        if ui_el_back.max_hp != ui_el_base.max_hp {
+            return Err(format!("Health maxHp did not revert: {} vs {}", ui_el_back.max_hp, ui_el_base.max_hp));
+        }
+
+        // 3. Stat SA: Nirvana Axe - Magic Power (7707, mAtkAdd +99, magicalMpConsumeRateMul 1.15) vs Sage Staff (200)
+        admin_teleport_and_appear(&mut m, OPEN_SPOT.0 + 200, OPEN_SPOT.1, OPEN_SPOT.2, timeout)?;
+        m.pump(Duration::from_millis(200));
+        let m_inv_mp = admin_shop_buy(&mut m, "supply-potions", 728, 20, timeout)?;
+        let m_mp_pot = m_inv_mp
+            .iter()
+            .find(|i| i.item_id == 728)
+            .map(|i| i.object_id)
+            .ok_or("mystic Mana Potion 728 missing")?;
+        let staff_200 = buy_item_obj(&mut m, "weapon-c", 200, timeout)?;
+        let nirvana = buy_item_obj(&mut m, "weapon-c", 7707, timeout)?;
+        let (m_base_ui, _, _, _, _) = toggle_equip_and_read(&mut m, staff_200, timeout)?;
+        select_target(&mut m, tid, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, timeout)?;
+        let m_skills = fetch_known_skill_ids(&mut m, timeout)?;
+        let nuke_id = [1230, 1235, 1172, 1177]
+            .into_iter()
+            .find(|id| m_skills.contains(id))
+            .unwrap_or(1177);
+        let measure_wind_strike_mp = |m: &mut C4WireClient| -> Result<u32, String> {
+            // Top MP to exact max_mp with Mana Potion (728) so silent 3s passive regen is 0.0.
+            let top_seq = m.next_seq();
+            m.use_item(m_mp_pot)?;
+            let _ = m.wait_packet(top_seq, Duration::from_secs(3), |p| {
+                p.opcode == Some(0x0e)
+                    && decode_status_update(&p.body)
+                        .is_ok_and(|su| su.object_id == mid && su.attrs.iter().any(|&(a, _)| a == 11))
+            });
+            let mut prev = latest_user_info_for(m, mid, 0)
+                .map(|u| u32::try_from(u.max_mp.max(0)).unwrap_or(0))
+                .or_else(|| latest_actor_mp(m, mid, 0))
+                .ok_or("missing mystic MP before cast")?;
+            let seq = m.next_seq();
+            m.skill_use(nuke_id, true, false)?;
+            m.wait_packet(seq, Duration::from_secs(8), |p| p.opcode == Some(0x76))
+                .map_err(|e| {
+                    let seen: Vec<String> = m
+                        .packets_from(seq)
+                        .map(|p| format!("{:?}(len={})", p.opcode.map(|o| format!("0x{o:02x}")), p.body.len()))
+                        .collect();
+                    format!("wait MagicSkillLaunched(0x76) after skill {nuke_id}: {e}; seen={seen:?}")
+                })?;
+            // Wait past cast completion (~400ms after 0x76) so mp_consume2 is also captured.
+            m.pump(Duration::from_millis(900));
+            let mut spent = 0u32;
+            for pkt in m.packets_from(seq) {
+                if pkt.opcode == Some(0x0e)
+                    && let Ok(su) = decode_status_update(&pkt.body)
+                    && su.object_id == mid
+                    && let Some(&(_, cur)) = su.attrs.iter().find(|&&(a, _)| a == 11)
+                {
+                    if cur < prev {
+                        spent += prev - cur;
+                    }
+                    prev = cur;
+                }
+            }
+            Ok(spent)
+        };
+        let mp_cost_200 = measure_wind_strike_mp(&mut m)?;
+        m.pump(Duration::from_millis(6200));
+        let (m_nirv_ui, _, _, _, _) = toggle_equip_and_read(&mut m, nirvana, timeout)?;
+        if m_nirv_ui.m_atk <= m_base_ui.m_atk {
+            return Err(format!("Nirvana Magic Power mAtk {} <= base {}", m_nirv_ui.m_atk, m_base_ui.m_atk));
+        }
+        let mp_cost_7707 = measure_wind_strike_mp(&mut m)?;
+        if mp_cost_7707 <= mp_cost_200 {
+            return Err(format!("Nirvana Magic Power skill {nuke_id} MP cost {mp_cost_7707} <= base {mp_cost_200}"));
+        }
+
+        // 4. Quick Recovery (4815, atkReuseMul 0.80 -> 10% faster bow cycle) vs base Elemental Bow (282)
+        admin_teleport_and_appear(&mut f, OPEN_SPOT.0 + 250, OPEN_SPOT.1, OPEN_SPOT.2, timeout)?;
+        let _ = admin_shop_buy(&mut f, "supply-arrows", 1342, 120, timeout)?;
+        let _ = admin_shop_buy(&mut f, "supply-arrows", 1343, 120, timeout)?;
+        let _ = admin_shop_buy(&mut f, "supply-soulshots", 1465, 300, timeout)?;
+        let inv_pot = admin_shop_buy(&mut f, "supply-potions", 728, 80, timeout)?;
+        let mp_pot_obj = inv_pot
+            .iter()
+            .find(|i| i.item_id == 728)
+            .map(|i| i.object_id)
+            .ok_or("Mana Potion 728 missing")?;
+        let bow_282 = buy_item_obj(&mut f, "weapon-c", 282, timeout)?;
+        let bow_4815 = buy_item_obj(&mut f, "weapon-c", 4815, timeout)?;
+        let bow_4818 = buy_item_obj(&mut f, "weapon-c", 4818, timeout)?;
+        let bow_4827 = buy_item_obj(&mut f, "weapon-b", 4827, timeout)?;
+        let bow_284 = buy_item_obj(&mut f, "weapon-b", 284, timeout)?;
+        select_target(&mut f, tid, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, timeout)?;
+
+        let measure_bow_two_cycles_ms = |f: &mut C4WireClient, t: &mut C4WireClient| -> Result<u64, String> {
+            admin_full_buff(t, timeout)?;
+            let seq = f.next_seq();
+            f.attack(tid, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, true)?;
+            f.wait_packet(seq, timeout, |p| decode_atk_hdr(&p.body).is_some_and(|(s, d, _, _)| s == fid && d == tid))?;
+            let t0 = Instant::now();
+            let mut cur_seq = f.next_seq();
+            for _ in 0..2 {
+                f.wait_packet(cur_seq, timeout, |p| decode_atk_hdr(&p.body).is_some_and(|(s, d, _, _)| s == fid && d == tid))?;
+                cur_seq = f.next_seq();
+            }
+            let elapsed = u64::try_from(t0.elapsed().as_millis()).unwrap_or(u64::MAX);
+            let _ = stop_auto_attack(f, (OPEN_SPOT.0 + 250, OPEN_SPOT.1, OPEN_SPOT.2));
+            Ok(elapsed)
+        };
+        let _ = toggle_equip_and_read(&mut f, bow_282, timeout)?;
+        let base_cycle_ms = measure_bow_two_cycles_ms(&mut f, &mut t)?;
+        f.pump(Duration::from_millis(2500));
+        let _ = toggle_equip_and_read(&mut f, bow_4815, timeout)?;
+        let qr_cycle_ms = measure_bow_two_cycles_ms(&mut f, &mut t)?;
+        if qr_cycle_ms >= base_cycle_ms {
+            return Err(format!("Quick Recovery 2-cycle {qr_cycle_ms}ms not faster than base {base_cycle_ms}ms"));
+        }
+
+        // 5. Cheap Shot SA: 4818 (normal mp=7, cheap={mp:2, chance:46}) vs negative control 282 (always 7 MP).
+        // Top MP to exact max_mp with Mana Potion (728, reuse=0, zero buffs) before each shot so
+        // silent 3-second passive MP regen is strictly 0.0 and never masks a 2 or 7 MP deduction.
+        let collect_bow_mp_drops = |f: &mut C4WireClient, t: &mut C4WireClient, shots: usize, stop_when_both: bool| -> Result<Vec<i32>, String> {
+            admin_full_buff(t, timeout)?;
+            let f_max_mp = latest_user_info_for(f, fid, 0).map(|u| u32::try_from(u.max_mp.max(0)).unwrap_or(0)).ok_or("missing fighter max_mp")?;
+            let mut drops = Vec::new();
+            let seq_pot0 = f.next_seq();
+            f.use_item(mp_pot_obj)?;
+            let _ = f.wait_packet(seq_pot0, timeout, |p| {
+                p.opcode == Some(0x0e)
+                    && decode_status_update(&p.body)
+                        .is_ok_and(|su| su.object_id == fid && su.attrs.iter().any(|&(a, _)| a == 11))
+            });
+            let mut cursor = f.next_seq();
+            f.attack(tid, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, true)?;
+            let mut saw_2 = false;
+            let mut saw_7 = false;
+            for shot_idx in 0..shots {
+                let Ok(_) = f.wait_packet(cursor, Duration::from_secs(5), |p| decode_atk_hdr(&p.body).is_some_and(|(s, d, _, _)| s == fid && d == tid)) else {
+                    break;
+                };
+                if let Some(shot_mp) = latest_actor_mp(f, fid, cursor) {
+                    let d = f_max_mp as i32 - shot_mp as i32;
+                    if d > 0 {
+                        drops.push(d);
+                        if d == 2 { saw_2 = true; }
+                        if d == 7 { saw_7 = true; }
+                    }
+                }
+                if stop_when_both && saw_2 && saw_7 {
+                    break;
+                }
+                let seq_pot = f.next_seq();
+                f.use_item(mp_pot_obj)?;
+                let _ = f.wait_packet(seq_pot, Duration::from_secs(3), |p| {
+                    p.opcode == Some(0x0e)
+                        && decode_status_update(&p.body)
+                            .is_ok_and(|su| su.object_id == fid && su.attrs.iter().any(|&(a, _)| a == 11))
+                });
+                cursor = f.next_seq();
+                t.pump(Duration::from_millis(20));
+                if shot_idx % 5 == 4 || latest_actor_hp(t, tid, 0).unwrap_or(1000) < 2500 {
+                    let _ = admin_full_buff(t, timeout);
+                }
+            }
+            let _ = stop_auto_attack(f, (OPEN_SPOT.0 + 250, OPEN_SPOT.1, OPEN_SPOT.2));
+            f.pump(Duration::from_millis(2500));
+            Ok(drops)
+        };
+        let _ = toggle_equip_and_read(&mut f, bow_4818, timeout)?;
+        let cheap_drops = collect_bow_mp_drops(&mut f, &mut t, 45, true)?;
+        if !cheap_drops.contains(&2) || !cheap_drops.contains(&7) {
+            return Err(format!("Cheap Shot 4818 expected both 2 and 7 MP deductions, got {cheap_drops:?}"));
+        }
+        let _ = toggle_equip_and_read(&mut f, bow_282, timeout)?;
+        let ctrl_mp_drops = collect_bow_mp_drops(&mut f, &mut t, 8, false)?;
+        if ctrl_mp_drops.is_empty() || ctrl_mp_drops.contains(&2) || !ctrl_mp_drops.iter().all(|&d| d == 7) {
+            return Err(format!("non-Cheap-Shot 282 MP deductions unexpected: {ctrl_mp_drops:?}"));
+        }
+
+        // 6. Miser SA: 4827 (B-grade ss=3, miser={count:2, chance:30}) vs negative control 284 (always 3 SS)
+        let collect_miser_drops = |f: &mut C4WireClient, t: &mut C4WireClient, shots: usize, stop_when_both: bool| -> Result<Vec<i32>, String> {
+            admin_full_buff(t, timeout)?;
+            let mut drops = Vec::new();
+            let seq_auto = f.next_seq();
+            f.auto_soulshot(1465, true)?;
+            f.pump(Duration::from_millis(200));
+            let mut prev_ss = latest_item_amount_in_log(f, 1465, seq_auto)
+                .or_else(|| latest_item_amount_in_log(f, 1465, 0))
+                .ok_or("missing B-soulshot 1465 count")?;
+            let mut cursor = f.next_seq();
+            f.attack(tid, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, true)?;
+            let mut saw_2 = false;
+            let mut saw_3 = false;
+            for shot_idx in 0..shots {
+                let Ok(_) = f.wait_packet(cursor, Duration::from_secs(5), |p| decode_atk_hdr(&p.body).is_some_and(|(s, d, _, _)| s == fid && d == tid)) else {
+                    break;
+                };
+                if let Some(new_ss) = latest_item_amount_in_log(f, 1465, cursor) {
+                    let delta = prev_ss as i32 - new_ss as i32;
+                    if delta > 0 {
+                        drops.push(delta);
+                        if delta == 2 { saw_2 = true; }
+                        if delta == 3 { saw_3 = true; }
+                        prev_ss = new_ss;
+                    }
+                }
+                cursor = f.next_seq();
+                if stop_when_both && saw_2 && saw_3 {
+                    break;
+                }
+                t.pump(Duration::from_millis(20));
+                if shot_idx % 5 == 4 || latest_actor_hp(t, tid, 0).unwrap_or(1000) < 2500 {
+                    let _ = admin_full_buff(t, timeout);
+                }
+            }
+            let _ = stop_auto_attack(f, (OPEN_SPOT.0 + 250, OPEN_SPOT.1, OPEN_SPOT.2));
+            let _ = f.auto_soulshot(1465, false);
+            f.pump(Duration::from_millis(2500));
+            Ok(drops)
+        };
+        let _ = toggle_equip_and_read(&mut f, bow_4827, timeout)?;
+        let miser_drops = collect_miser_drops(&mut f, &mut t, 55, true)?;
+        if !miser_drops.contains(&2) || !miser_drops.contains(&3) {
+            return Err(format!("Miser 4827 expected both 2 and 3 SS deductions, got {miser_drops:?}"));
+        }
+        let _ = toggle_equip_and_read(&mut f, bow_284, timeout)?;
+        let ctrl_ss_drops = collect_miser_drops(&mut f, &mut t, 8, false)?;
+        if ctrl_ss_drops.is_empty() || ctrl_ss_drops.contains(&2) || !ctrl_ss_drops.iter().all(|&d| d == 3) {
+            return Err(format!("non-Miser 284 SS deductions unexpected: {ctrl_ss_drops:?}"));
+        }
+
+        // 7. On-crit SA procs (ZERO Vampiric Rage buff on fighter!):
+        //    Elysian Critical Drain (5604, +19 HP) vs base Elysian (164),
+        //    plus Bloody Orchid Critical Bleed (5616 -> 3021).
+        admin_teleport_and_appear(&mut f, OPEN_SPOT.0 + 35, OPEN_SPOT.1, OPEN_SPOT.2, timeout)?;
+        admin_full_buff(&mut t, timeout)?;
+        let t_wpn = buy_item_obj(&mut t, "weapon-a", 164, timeout)?;
+        let _ = toggle_equip_and_read(&mut t, t_wpn, timeout)?;
+        let inv_hp = admin_shop_buy(&mut t, "supply-potions", 1539, 80, timeout)?;
+        let t_hp_pot = inv_hp
+            .iter()
+            .find(|i| i.item_id == 1539)
+            .map(|i| i.object_id)
+            .ok_or("Greater Healing Potion 1539 missing")?;
+        let el_drain = buy_item_obj(&mut f, "weapon-a", 5604, timeout)?;
+        let dagger_bleed = buy_item_obj(&mut f, "weapon-a", 5616, timeout)?;
+        // Remove target armor so CP drains fast and melee hits deal direct HP damage.
+        for &oid in &t_armor_objs {
+            let _ = toggle_equip_and_read(&mut t, oid, timeout)?;
+        }
+        let latest_cp = |c: &C4WireClient, id: i32| -> Option<u32> {
+            let mut cp = None;
+            for pkt in c.packets_from(0) {
+                if pkt.opcode == Some(0x04)
+                    && let Ok(ui) = decode_user_info(&pkt.body)
+                    && ui.actor_id == id
+                {
+                    cp = Some(u32::try_from(ui.cp.max(0)).unwrap_or(0));
+                } else if pkt.opcode == Some(0x0e)
+                    && let Ok(su) = decode_status_update(&pkt.body)
+                    && su.object_id == id
+                    && let Some(&(_, v)) = su.attrs.iter().find(|&&(a, _)| a == 33)
+                {
+                    cp = Some(v);
+                }
+            }
+            cp
+        };
+
+        // Strip target CP to 0 FIRST so CP absorption never masks dealt HP damage.
+        let _ = toggle_equip_and_read(&mut f, el_base, timeout)?;
+        select_target(&mut f, tid, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, timeout)?;
+        let mut cp_cursor = f.next_seq();
+        f.attack(tid, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, true)?;
+        for _ in 0..30 {
+            let _ = f.wait_packet(cp_cursor, Duration::from_secs(3), |p| decode_atk_hdr(&p.body).is_some_and(|(s, d, _, _)| s == fid && d == tid));
+            cp_cursor = f.next_seq();
+            t.pump(Duration::from_millis(200));
+            if latest_actor_hp(&t, tid, 0).unwrap_or(1000) < 2500 {
+                let _ = t.use_item(t_hp_pot);
+            }
+            if latest_cp(&t, tid).unwrap_or(1) == 0 {
+                break;
+            }
+        }
+        let _ = stop_auto_attack(&mut f, (OPEN_SPOT.0 + 35, OPEN_SPOT.1, OPEN_SPOT.2));
+        f.pump(Duration::from_millis(150));
+        // Re-equip target armor now that CP=0 so target takes steady HP damage without dying during crit loops.
+        for &oid in &t_armor_objs {
+            let _ = toggle_equip_and_read(&mut t, oid, timeout)?;
+        }
+
+        // Injure fighter AFTER stripping target CP so passive regen cannot top HP back to max
+        // before the Critical Drain crit lands.
+        let f_max_hp = latest_user_info_for(&f, fid, 0).map(|u| u32::try_from(u.max_hp.max(0)).unwrap_or(0)).ok_or("missing f_max_hp")?;
+        let injure_fighter = |f: &mut C4WireClient, t: &mut C4WireClient| -> Result<u32, String> {
+            select_target(t, fid, OPEN_SPOT.0 + 35, OPEN_SPOT.1, OPEN_SPOT.2, timeout)?;
+            let mut hurt_cursor = t.next_seq();
+            t.attack(fid, OPEN_SPOT.0 + 35, OPEN_SPOT.1, OPEN_SPOT.2, true)?;
+            for _ in 0..40 {
+                let Ok(_) = t.wait_packet(hurt_cursor, Duration::from_secs(3), |p| decode_atk_hdr(&p.body).is_some_and(|(s, d, _, _)| s == tid && d == fid)) else {
+                    break;
+                };
+                hurt_cursor = t.next_seq();
+                f.pump(Duration::from_millis(650));
+                if let Some(hp) = latest_actor_hp(f, fid, 0)
+                    && hp + 600 < f_max_hp
+                {
+                    let _ = stop_auto_attack(t, OPEN_SPOT);
+                    f.pump(Duration::from_millis(150));
+                    return Ok(latest_actor_hp(f, fid, 0).unwrap_or(hp));
+                }
+            }
+            let _ = stop_auto_attack(t, OPEN_SPOT);
+            Err(format!("setup failed: target did not injure fighter below max_hp-600 (f_hp={:?}/{f_max_hp})", latest_actor_hp(f, fid, 0)))
+        };
+        let _ = injure_fighter(&mut f, &mut t)?;
+
+        // Anchor passive HP regen rate (HP/s) using two idle standing StatusUpdate (0x0e) broadcasts
+        // so Critical Drain (+19 HP instant on crit landing) is mathematically invariant to 3s regen cadence.
+        let is_f_hp_su = |p: &crate::wire_client::LoggedPacket| -> bool {
+            p.opcode == Some(0x0e)
+                && decode_status_update(&p.body)
+                    .is_ok_and(|su| su.object_id == fid && su.attrs.iter().any(|&(a, _)| a == 9))
+        };
+        let extract_f_hp = |p: &crate::wire_client::LoggedPacket| -> Option<u32> {
+            if p.opcode == Some(0x0e)
+                && let Ok(su) = decode_status_update(&p.body)
+                && su.object_id == fid
+                && let Some(&(_, cur)) = su.attrs.iter().find(|&&(a, _)| a == 9)
+            {
+                return Some(cur);
+            }
+            None
+        };
+        let su1_seq = f.next_seq();
+        let su1_pkt = f.wait_packet(su1_seq, Duration::from_secs(5), is_f_hp_su)
+            .map_err(|e| format!("wait first idle HP StatusUpdate: {e}"))?;
+        let su1_at = Instant::now();
+        let su1_hp = extract_f_hp(&su1_pkt).ok_or("missing HP attr in su1")?;
+        let mut su2_seq = su1_pkt.seq + 1;
+        let mut last_su_at = su1_at;
+        let mut last_su_hp = su1_hp;
+        for _ in 0..5 {
+            let su2_pkt = f.wait_packet(su2_seq, Duration::from_secs(5), is_f_hp_su)
+                .map_err(|e| format!("wait second idle HP StatusUpdate: {e}"))?;
+            last_su_at = Instant::now();
+            last_su_hp = extract_f_hp(&su2_pkt).ok_or("missing HP attr in su2")?;
+            su2_seq = su2_pkt.seq + 1;
+            if last_su_at.duration_since(su1_at).as_secs_f64() >= 2.0 {
+                break;
+            }
+        }
+        let idle_dt_s = last_su_at.duration_since(su1_at).as_secs_f64().max(0.5);
+        let regen_per_s = ((f64::from(last_su_hp) - f64::from(su1_hp)) / idle_dt_s).max(0.0);
+        if idle_dt_s < 2.0 || regen_per_s > 25.0 {
+            return Err(format!("invalid idle regen calibration: su1={su1_hp} su2={last_su_hp} dt={idle_dt_s:.2}s rate={regen_per_s:.2}/s"));
+        }
+        if last_su_hp + 50 >= f_max_hp {
+            return Err(format!("fighter regenerated too close to full before Critical Drain: {last_su_hp}/{f_max_hp}"));
+        }
+
+        // Positive control: Elysian - Critical Drain (5604) emits a StatusUpdate with +19 HP excess above regen.
+        let _ = toggle_equip_and_read(&mut f, el_drain, timeout)?;
+        let t_non_bleed_seq = t.next_seq();
+        let mut drain_excesses = Vec::new();
+        let mut saw_crit_drain = false;
+        let mut seen_crits = 0usize;
+        let mut cur_seq = f.next_seq();
+        let mut hits_seen = 0usize;
+        f.attack(tid, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, true)?;
+        while hits_seen < 200 && !saw_crit_drain {
+            let Ok(pkt) = f.wait_packet(cur_seq, Duration::from_secs(4), |p| {
+                decode_atk_hdr(&p.body).is_some_and(|(s, d, _, _)| s == fid && d == tid) || is_f_hp_su(p)
+            }) else {
+                break;
+            };
+            cur_seq = f.next_seq();
+            if let Some(cur_hp) = extract_f_hp(&pkt) {
+                let dt_s = last_su_at.elapsed().as_secs_f64();
+                let delta = f64::from(cur_hp) - f64::from(last_su_hp);
+                last_su_at = Instant::now();
+                last_su_hp = cur_hp;
+                let _ = (dt_s, delta);
+                continue;
+            }
+            hits_seen += 1;
+            let is_crit = decode_atk_hdr(&pkt.body).is_some_and(|(_, _, dmg, flags)| dmg > 0 && (flags & 0x20) != 0);
+            if is_crit {
+                seen_crits += 1;
+                let deadline = Instant::now() + Duration::from_millis(1200);
+                while Instant::now() < deadline {
+                    let rem = deadline.saturating_duration_since(Instant::now());
+                    let Ok(su_pkt) = f.wait_packet(cur_seq, rem, is_f_hp_su) else {
+                        break;
+                    };
+                    cur_seq = f.next_seq();
+                    if let Some(cur_hp) = extract_f_hp(&su_pkt) {
+                        let dt_s = last_su_at.elapsed().as_secs_f64();
+                        let delta = f64::from(cur_hp) - f64::from(last_su_hp);
+                        let excess = delta - regen_per_s * dt_s;
+                        last_su_at = Instant::now();
+                        last_su_hp = cur_hp;
+                        drain_excesses.push(format!("{delta:.0}-reg({:.1})={excess:.1}", regen_per_s * dt_s));
+                        if (14.0..=24.0).contains(&excess) {
+                            saw_crit_drain = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if !saw_crit_drain && last_su_hp + 25 >= f_max_hp {
+                let _ = stop_auto_attack(&mut f, (OPEN_SPOT.0 + 35, OPEN_SPOT.1, OPEN_SPOT.2));
+                last_su_hp = injure_fighter(&mut f, &mut t)?;
+                let re_seq = f.next_seq();
+                if let Ok(re_pkt) = f.wait_packet(re_seq, Duration::from_secs(5), is_f_hp_su)
+                    && let Some(hp) = extract_f_hp(&re_pkt)
+                {
+                    last_su_at = Instant::now();
+                    last_su_hp = hp;
+                }
+                cur_seq = f.next_seq();
+                f.attack(tid, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, true)?;
+            }
+            t.pump(Duration::from_millis(20));
+            if latest_actor_hp(&t, tid, 0).unwrap_or(1000) < 4000 {
+                let _ = t.use_item(t_hp_pot);
+            }
+        }
+        let _ = stop_auto_attack(&mut f, (OPEN_SPOT.0 + 35, OPEN_SPOT.1, OPEN_SPOT.2));
+        if !saw_crit_drain {
+            return Err(format!(
+                "Critical Drain 5604 never emitted +19 HP excess on landed crit within {hits_seen} hits (seen_crits={seen_crits}, regen_per_s={regen_per_s:.2}, excesses={drain_excesses:?}, f_hp={last_su_hp}/{f_max_hp}, t_cp={:?})",
+                latest_cp(&t, tid)
+            ));
+        }
+
+        // Negative control on base Elysian 164: MUST observe at least one landed crit and NO +19 HP excess above regen.
+        let _ = toggle_equip_and_read(&mut f, el_base, timeout)?;
+        if last_su_hp + 50 >= f_max_hp {
+            last_su_hp = injure_fighter(&mut f, &mut t)?;
+        }
+        let ctrl_su_seq = f.next_seq();
+        if let Ok(su_pkt) = f.wait_packet(ctrl_su_seq, Duration::from_secs(4), is_f_hp_su)
+            && let Some(hp) = extract_f_hp(&su_pkt)
+        {
+            last_su_at = Instant::now();
+            last_su_hp = hp;
+        }
+        let mut ctrl_cursor = f.next_seq();
+        f.attack(tid, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, true)?;
+        let mut saw_ctrl_crit = false;
+        let mut ctrl_excesses = Vec::new();
+        let mut ctrl_hits = 0usize;
+        while ctrl_hits < 200 && !saw_ctrl_crit {
+            let Ok(pkt) = f.wait_packet(ctrl_cursor, Duration::from_secs(4), |p| {
+                decode_atk_hdr(&p.body).is_some_and(|(s, d, _, _)| s == fid && d == tid) || is_f_hp_su(p)
+            }) else {
+                break;
+            };
+            ctrl_cursor = f.next_seq();
+            if let Some(cur_hp) = extract_f_hp(&pkt) {
+                last_su_at = Instant::now();
+                last_su_hp = cur_hp;
+                continue;
+            }
+            ctrl_hits += 1;
+            let is_crit = decode_atk_hdr(&pkt.body).is_some_and(|(_, _, dmg, flags)| dmg > 0 && (flags & 0x20) != 0);
+            if is_crit {
+                saw_ctrl_crit = true;
+                let deadline = Instant::now() + Duration::from_millis(1000);
+                while Instant::now() < deadline {
+                    let rem = deadline.saturating_duration_since(Instant::now());
+                    let Ok(su_pkt) = f.wait_packet(ctrl_cursor, rem, is_f_hp_su) else {
+                        break;
+                    };
+                    ctrl_cursor = f.next_seq();
+                    if let Some(cur_hp) = extract_f_hp(&su_pkt) {
+                        let dt_s = last_su_at.elapsed().as_secs_f64();
+                        let delta = f64::from(cur_hp) - f64::from(last_su_hp);
+                        let excess = delta - regen_per_s * dt_s;
+                        last_su_at = Instant::now();
+                        last_su_hp = cur_hp;
+                        ctrl_excesses.push(excess);
+                    }
+                }
+            }
+            t.pump(Duration::from_millis(20));
+            if latest_actor_hp(&t, tid, 0).unwrap_or(1000) < 4000 {
+                let _ = t.use_item(t_hp_pot);
+            }
+        }
+        let _ = stop_auto_attack(&mut f, (OPEN_SPOT.0 + 35, OPEN_SPOT.1, OPEN_SPOT.2));
+        if !saw_ctrl_crit {
+            return Err("base Elysian 164 negative control never landed a crit within 200 swings".to_string());
+        }
+        if ctrl_excesses.iter().any(|&ex| ex > 8.0) {
+            return Err(format!("base Elysian 164 erroneously healed like Critical Drain on crit: excesses={ctrl_excesses:?}, regen_per_s={regen_per_s:.2}"));
+        }
+        // Negative control for Critical Bleed: neither Elysian (5604) nor base Elysian (164) may apply 3021.
+        t.pump(Duration::from_millis(120));
+        if t.packets_from(t_non_bleed_seq).any(|p| {
+            p.opcode == Some(0x7f)
+                && decode_abnormal_status_entries(&p.body)
+                    .is_ok_and(|es| es.iter().any(|&(sid, _, _)| sid == 3021))
+        }) {
+            return Err("non-bleed weapon (5604/164) erroneously applied Critical Bleed 3021".to_string());
+        }
+
+        // On-crit debuff proc: Bloody Orchid - Critical Bleed (5616 -> 3021 on target AbnormalStatusUpdate).
+        let _ = toggle_equip_and_read(&mut f, dagger_bleed, timeout)?;
+        admin_full_buff(&mut t, timeout)?;
+        let mut bleed_cursor = f.next_seq();
+        let t_seq0 = t.next_seq();
+        f.attack(tid, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, true)?;
+        let mut saw_bleed = false;
+        let mut seen_bleed_crits = 0usize;
+        for _hit_idx in 0..400 {
+            let Ok(pkt) = f.wait_packet(bleed_cursor, Duration::from_secs(3), |p| decode_atk_hdr(&p.body).is_some_and(|(s, d, _, _)| s == fid && d == tid)) else {
+                break;
+            };
+            if decode_atk_hdr(&pkt.body).is_some_and(|(_, _, dmg, flags)| dmg > 0 && (flags & 0x20) != 0) {
+                seen_bleed_crits += 1;
+            }
+            t.pump(Duration::from_millis(80));
+            if t.packets_from(t_seq0).any(|p| {
+                p.opcode == Some(0x7f)
+                    && decode_abnormal_status_entries(&p.body)
+                        .is_ok_and(|es| es.iter().any(|&(sid, _, _)| sid == 3021))
+            }) {
+                saw_bleed = true;
+                break;
+            }
+            bleed_cursor = f.next_seq();
+            t.pump(Duration::from_millis(20));
+            if latest_actor_hp(&t, tid, 0).unwrap_or(1000) < 4000 {
+                let _ = t.use_item(t_hp_pot);
+            }
+        }
+        let _ = stop_auto_attack(&mut f, (OPEN_SPOT.0 + 35, OPEN_SPOT.1, OPEN_SPOT.2));
+        if !saw_bleed {
+            return Err(format!("Bloody Orchid Critical Bleed (5616) never applied skill 3021 within 400 swings (seen_crits={seen_bleed_crits})"));
+        }
+
+        f.logout_graceful(Duration::from_secs(2));
+        t.logout_graceful(Duration::from_secs(2));
+        m.logout_graceful(Duration::from_secs(2));
+        Ok(format!(
+            "weapon SA live ok: Focus({crit_base}->{crit_focus}), Health({}->{exp_hp}), MagicPower(mAtk {}->{}, mp {mp_cost_200}->{mp_cost_7707}), QuickRecovery({base_cycle_ms}->{qr_cycle_ms}ms), CheapShot(2&7 vs {ctrl_mp_drops:?}), Miser(2&3 vs {ctrl_ss_drops:?}), CritDrain(5604 {drain_excesses:?} vs 164 {ctrl_excesses:?}, regen={regen_per_s:.1}/s), CritBleed(5616->3021, crits={seen_bleed_crits})",
+            ui_el_base.max_hp, m_base_ui.m_atk, m_nirv_ui.m_atk
+        ))
+    })();
+    h.shutdown();
+    res.map_err(|e| fail_ev("weapon_sa_stat_and_economy failed", e))
+}
+
+/// Decodes `Attack (0x05)` into `(src_id, primary_target, primary_dmg, primary_flags, additional_hits)`.
+fn decode_attack_full(body: &[u8]) -> Option<(i32, i32, i32, u8, Vec<(i32, i32, u8)>)> {
+    if body.first() != Some(&0x05) || body.len() < 28 {
+        return None;
+    }
+    let read_i32 = |off: usize| -> i32 {
+        i32::from_le_bytes([body[off], body[off + 1], body[off + 2], body[off + 3]])
+    };
+    let src_id = read_i32(1);
+    let dst_id = read_i32(5);
+    let dmg = read_i32(9);
+    let flags = body[13];
+    // x, y, z at 14..26; count (i16 LE) at 26..28
+    let count_i16 = i16::from_le_bytes([body[26], body[27]]);
+    if count_i16 < 0 {
+        return None;
+    }
+    let count = usize::try_from(count_i16).ok()?;
+    let mut extras = Vec::with_capacity(count);
+    let mut pos = 28;
+    for _ in 0..count {
+        if pos + 9 > body.len() {
+            return None;
+        }
+        let tid = read_i32(pos);
+        let tdmg = read_i32(pos + 4);
+        let tflags = body[pos + 8];
+        extras.push((tid, tdmg, tflags));
+        pos += 9;
+    }
+    Some((src_id, dst_id, dmg, flags, extras))
+}
+
+/// Decodes attacker origin `(x, y, z)` from bytes `14..26` of `Attack (0x05)`.
+fn decode_attack_origin(body: &[u8]) -> Option<(i32, i32, i32)> {
+    if body.first() != Some(&0x05) || body.len() < 26 {
+        return None;
+    }
+    let read_i32 = |off: usize| -> i32 {
+        i32::from_le_bytes([body[off], body[off + 1], body[off + 2], body[off + 3]])
+    };
+    Some((read_i32(14), read_i32(18), read_i32(22)))
+}
+
+fn fetch_skill_level_map(
+    client: &mut C4WireClient,
+    timeout: Duration,
+) -> Result<std::collections::HashMap<i32, i32>, String> {
+    let seq = client.next_seq();
+    client.send_raw(&[0x3f])?;
+    let pkt = client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x58))
+        .map_err(|e| format!("RequestSkillList wait 0x58: {e}"))?;
+    let sl = decode_skills_list(&pkt.body).map_err(|e| format!("decode SkillsList: {e}"))?;
+    Ok(sl.skills.into_iter().map(|s| (s.id, s.level)).collect())
+}
+
+fn decode_ex_enchant_skill_list(body: &[u8]) -> Option<Vec<(i32, i32, i32, i64)>> {
+    if body.len() < 7 || body[0] != 0xfe || u16::from_le_bytes([body[1], body[2]]) != 0x17 {
+        return None;
+    }
+    let count_i32 = i32::from_le_bytes([body[3], body[4], body[5], body[6]]);
+    let count = usize::try_from(count_i32).ok()?;
+    let mut out = Vec::with_capacity(count);
+    let mut pos = 7;
+    for _ in 0..count {
+        if pos + 20 > body.len() {
+            return None;
+        }
+        let sid = i32::from_le_bytes([body[pos], body[pos + 1], body[pos + 2], body[pos + 3]]);
+        let lv = i32::from_le_bytes([body[pos + 4], body[pos + 5], body[pos + 6], body[pos + 7]]);
+        let sp = i32::from_le_bytes([body[pos + 8], body[pos + 9], body[pos + 10], body[pos + 11]]);
+        let exp = i64::from_le_bytes([
+            body[pos + 12], body[pos + 13], body[pos + 14], body[pos + 15],
+            body[pos + 16], body[pos + 17], body[pos + 18], body[pos + 19],
+        ]);
+        out.push((sid, lv, sp, exp));
+        pos += 20;
+    }
+    Some(out)
+}
+
+fn decode_ex_enchant_skill_info(
+    body: &[u8],
+) -> Option<(i32, i32, i32, i64, i32, Vec<(i32, i32, i32, i32)>)> {
+    if body.len() < 31 || body[0] != 0xfe || u16::from_le_bytes([body[1], body[2]]) != 0x18 {
+        return None;
+    }
+    let read_d = |off: usize| -> i32 {
+        i32::from_le_bytes([body[off], body[off + 1], body[off + 2], body[off + 3]])
+    };
+    let sid = read_d(3);
+    let lv = read_d(7);
+    let sp = read_d(11);
+    let exp = i64::from_le_bytes([
+        body[15], body[16], body[17], body[18], body[19], body[20], body[21], body[22],
+    ]);
+    let rate = read_d(23);
+    let count = usize::try_from(read_d(27)).ok()?;
+    let mut reqs = Vec::with_capacity(count);
+    let mut pos = 31;
+    for _ in 0..count {
+        if pos + 16 > body.len() {
+            return None;
+        }
+        reqs.push((read_d(pos), read_d(pos + 4), read_d(pos + 8), read_d(pos + 12)));
+        pos += 16;
+    }
+    Some((sid, lv, sp, exp, rate, reqs))
+}
+
+fn send_ex_enchant_req(client: &mut C4WireClient, sub: i16, skill_id: i32, skill_level: i32) -> Result<(), String> {
+    let mut w = l2_c4_protocol::wire::PacketWriter::new(0xd0);
+    w.write_h(sub).write_d(skill_id).write_d(skill_level);
+    client.send_packet(w)
+}
+
+fn send_admin_give_sp(client: &mut C4WireClient, char_name: &str, amount: i32, timeout: Duration) -> Result<(), String> {
+    let seq = client.next_seq();
+    client.bypass(&format!("admin-give-sp {char_name} {amount}"))?;
+    client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x04))
+        .map_err(|e| format!("admin-give-sp wait UserInfo: {e}"))?;
+    Ok(())
+}
+
+/// Live unseeded TCP E2E oracle for `d2.weapon_archetype_mechanics`.
+/// Zero SQLite access. Verifies all 5 C4 weapon archetypes with positive and
+/// negative controls: Bow range/arrow/MP/reuse, Polearm 120-deg multi-target
+/// cone vs behind exclusion & Sword control, Dual 2-hit split vs 1-hit Sword,
+/// Dagger high crit/atkSpd, and DualFist 2-hit split with high accuracy & low crit.
+fn check_weapon_archetype_mechanics(
+    config: &OracleConfig,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    let (mut h, port, _db) = spawn_custom_combat_harness(config, "l2-oracle-archetype-", "")
+        .map_err(fail_msg)?;
+    let res: Result<String, String> = (|| {
+        let mut f = login_or_create_char(port, ACCOUNT_1, CHAR_1, 0, timeout)?.0;
+        let mut t1 = login_or_create_char(port, ACCOUNT_2, CHAR_2, 0, timeout)?.0;
+        let mut t2 = login_or_create_char(port, ACCOUNT_3, CHAR_3, 0, timeout)?.0;
+        let mut t3 = login_or_create_char(port, "headless_4", "HeadlessChar4", 0, timeout)?.0;
+        let mut t4 = login_or_create_char(port, "headless_5", "HeadlessChar5", 0, timeout)?.0;
+        let fid = f.actor_id().ok_or("missing fighter id")?;
+        let t1_id = t1.actor_id().ok_or("missing t1 id")?;
+        let t2_id = t2.actor_id().ok_or("missing t2 id")?;
+        let t3_id = t3.actor_id().ok_or("missing t3 id")?;
+        let t4_id = t4.actor_id().ok_or("missing t4 id")?;
+
+        for c in [&mut f, &mut t1, &mut t2, &mut t3, &mut t4] {
+            admin_set_level(c, 52, timeout)?;
+            admin_change_class(c, 1, timeout)?;
+            admin_change_class(c, 2, timeout)?;
+        }
+        admin_give_adena(&mut f, CHAR_1, 100_000_000, timeout)?;
+        admin_teleport_and_appear(&mut f, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, timeout)?;
+        // t1 directly east (+45, 0), t2 northeast (+35, +35, 45 deg inside 120-deg cone, flagged),
+        // t3 directly west (-45, 0, 180 deg behind fighter, flagged),
+        // t4 southeast (+35, -35, 45 deg inside 120-deg cone, unflagged innocent bystander).
+        let pos_t1 = (OPEN_SPOT.0 + 45, OPEN_SPOT.1, OPEN_SPOT.2);
+        let pos_t2 = (OPEN_SPOT.0 + 35, OPEN_SPOT.1 + 35, OPEN_SPOT.2);
+        let pos_t3 = (OPEN_SPOT.0 - 45, OPEN_SPOT.1, OPEN_SPOT.2);
+        let pos_t4 = (OPEN_SPOT.0 + 35, OPEN_SPOT.1 - 35, OPEN_SPOT.2);
+        admin_teleport_and_appear(&mut t1, pos_t1.0, pos_t1.1, pos_t1.2, timeout)?;
+        admin_teleport_and_appear(&mut t2, pos_t2.0, pos_t2.1, pos_t2.2, timeout)?;
+        admin_teleport_and_appear(&mut t3, pos_t3.0, pos_t3.1, pos_t3.2, timeout)?;
+        admin_teleport_and_appear(&mut t4, pos_t4.0, pos_t4.1, pos_t4.2, timeout)?;
+        for c in [&mut f, &mut t1, &mut t2, &mut t3, &mut t4] {
+            admin_full_buff(c, timeout)?;
+        }
+        t1.pump(Duration::from_millis(300));
+        let t1_p_def = latest_user_info_for(&t1, t1_id, 0)
+            .map(|u| u.p_def)
+            .ok_or("missing t1 UserInfo p_def")?;
+        // Flag t1, t2, and t3 in PvP by punching fighter once; leave t4 strictly unflagged.
+        for (t, tid_cur, pos_cur) in [
+            (&mut t1, t1_id, pos_t1),
+            (&mut t2, t2_id, pos_t2),
+            (&mut t3, t3_id, pos_t3),
+        ] {
+            select_target(t, fid, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, timeout)?;
+            let flag_seq = t.next_seq();
+            t.attack(fid, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, true)?;
+            t.wait_packet(flag_seq, timeout, |p| {
+                decode_attack_full(&p.body).is_some_and(|(s, d, _, _, _)| s == tid_cur && d == fid)
+            })
+            .map_err(|e| format!("flagging punch from {tid_cur} failed: {e}"))?;
+            let _ = stop_auto_attack(t, pos_cur);
+        }
+        f.pump(Duration::from_millis(400));
+
+        let sword_72 = buy_item_obj(&mut f, "weapon-c", 72, timeout)?; // Stormbringer (Sword)
+        let pole_294 = buy_item_obj(&mut f, "weapon-d", 294, timeout)?; // War Pick (Polearm)
+        let dual_2582 = buy_item_obj(&mut f, "weapon-c", 2582, timeout)?; // Katana*Katana (Dual)
+        let dagger_225 = buy_item_obj(&mut f, "weapon-d", 225, timeout)?; // Mithril Dagger (Knife)
+        let fist_262 = buy_item_obj(&mut f, "weapon-d", 262, timeout)?; // Scallop Jamadhr (DualFist)
+        let bow_282 = buy_item_obj(&mut f, "weapon-c", 282, timeout)?; // Elemental Bow (Bow)
+        let _ = admin_shop_buy(&mut f, "supply-arrows", 1342, 40, timeout)?;
+        let inv_mp = admin_shop_buy(&mut f, "supply-potions", 728, 20, timeout)?;
+        let f_mp_pot = inv_mp
+            .iter()
+            .find(|i| i.item_id == 728)
+            .map(|i| i.object_id)
+            .ok_or("Mana Potion 728 missing")?;
+
+        // 1. Polearm multi-target cone vs behind exclusion & unflagged bystander exclusion & Sword control.
+        let _ = toggle_equip_and_read(&mut f, pole_294, timeout)?;
+        select_target(&mut f, t1_id, pos_t1.0, pos_t1.1, pos_t1.2, timeout)?;
+        let p_seq = f.next_seq();
+        f.attack(t1_id, pos_t1.0, pos_t1.1, pos_t1.2, true)?;
+        let pole_pkt = f
+            .wait_packet(p_seq, timeout, |p| {
+                decode_attack_full(&p.body).is_some_and(|(s, d, _, _, _)| s == fid && d == t1_id)
+            })
+            .map_err(|e| format!("polearm Attack wait: {e}"))?;
+        let _ = stop_auto_attack(&mut f, OPEN_SPOT);
+        let (_, _, _, _, pole_extras) =
+            decode_attack_full(&pole_pkt.body).ok_or("decode polearm Attack")?;
+        let pole_extra_ids: Vec<i32> = pole_extras.iter().map(|e| e.0).collect();
+        if !pole_extra_ids.contains(&t2_id) {
+            return Err(format!("Polearm War Pick failed to cleave flagged t2 ({t2_id}) inside 120-deg cone: extras={pole_extra_ids:?}"));
+        }
+        if pole_extra_ids.contains(&t3_id) {
+            return Err(format!("Polearm War Pick erroneously hit flagged t3 ({t3_id}) behind attacker: extras={pole_extra_ids:?}"));
+        }
+        if pole_extra_ids.contains(&t4_id) {
+            return Err(format!("Polearm War Pick erroneously cleaved unflagged bystander t4 ({t4_id}) inside cone: extras={pole_extra_ids:?}"));
+        }
+
+        // Sword negative control at identical coordinates.
+        f.pump(Duration::from_millis(2000));
+        let (sw_ui, _, _, _sw_acc, sw_crit) = toggle_equip_and_read(&mut f, sword_72, timeout)?;
+        let s_seq = f.next_seq();
+        f.attack(t1_id, pos_t1.0, pos_t1.1, pos_t1.2, true)?;
+        let sw_pkt = f
+            .wait_packet(s_seq, timeout, |p| {
+                decode_attack_full(&p.body).is_some_and(|(s, d, _, _, _)| s == fid && d == t1_id)
+            })
+            .map_err(|e| format!("sword Attack wait: {e}"))?;
+        let _ = stop_auto_attack(&mut f, OPEN_SPOT);
+        let (_, _, _sw_dmg, _, sw_extras) =
+            decode_attack_full(&sw_pkt.body).ok_or("decode sword Attack")?;
+        if !sw_extras.is_empty() {
+            return Err(format!("Sword negative control must emit 0 additional hits, got {sw_extras:?}"));
+        }
+
+        // Helper verifying both hits of a Dual / DualFist swing are present on t1 and split 50/50.
+        let measure_dual_split = |f: &mut C4WireClient,
+                                  label: &str,
+                                  p_atk: i32|
+         -> Result<(i32, i32, f64), String> {
+            let full_expected = 70.0 * f64::from(p_atk.max(1)) / f64::from(t1_p_def.max(1));
+            let lo = 0.35 * full_expected;
+            let hi = 0.70 * full_expected;
+            let mut cursor = f.next_seq();
+            f.attack(t1_id, pos_t1.0, pos_t1.1, pos_t1.2, true)?;
+            let mut found = None;
+            let mut last_seen = String::new();
+            for _ in 0..16 {
+                let pkt = f
+                    .wait_packet(cursor, timeout, |p| {
+                        decode_attack_full(&p.body)
+                            .is_some_and(|(s, d, _, _, _)| s == fid && d == t1_id)
+                    })
+                    .map_err(|e| format!("{label} Attack wait: {e}"))?;
+                cursor = f.next_seq();
+                let (_, _, d1, f1, extras) =
+                    decode_attack_full(&pkt.body).ok_or("decode dual Attack")?;
+                if extras.len() != 1 || extras[0].0 != t1_id {
+                    let _ = stop_auto_attack(f, OPEN_SPOT);
+                    return Err(format!(
+                        "{label} must send exactly 1 extra hit on t1 ({t1_id}), got {extras:?}"
+                    ));
+                }
+                let (_, d2, f2) = extras[0];
+                last_seen = format!("d1={d1}(f=0x{f1:02x}) d2={d2}(f=0x{f2:02x})");
+                if (f1 & 0xe0) == 0 && (f2 & 0xe0) == 0 && d1 > 0 && d2 > 0 {
+                    found = Some((d1, d2));
+                    break;
+                }
+            }
+            let _ = stop_auto_attack(f, OPEN_SPOT);
+            let Some((d1, d2)) = found else {
+                return Err(format!("{label} never yielded a clean non-crit/non-miss/non-shield pair in 16 swings (last: {last_seen})"));
+            };
+            if !(f64::from(d1) >= lo && f64::from(d1) <= hi)
+                || !(f64::from(d2) >= lo && f64::from(d2) <= hi)
+            {
+                return Err(format!(
+                    "{label} hits ({d1}, {d2}) outside 50% split band [{lo:.1}, {hi:.1}] (full_expected={full_expected:.1}, p_atk={p_atk}, t1_p_def={t1_p_def})"
+                ));
+            }
+            Ok((d1, d2, full_expected))
+        };
+
+        // 2. Dual 2-hit split (2582 Katana*Katana -> 2 hits each ~0.5x full expected).
+        f.pump(Duration::from_millis(2000));
+        let (dual_ui, _, _, _, _) = toggle_equip_and_read(&mut f, dual_2582, timeout)?;
+        let (dual_d1, dual_d2, dual_full) =
+            measure_dual_split(&mut f, "Dual Katana*Katana", dual_ui.p_atk)?;
+
+        // 3. Dagger high crit & atkSpd (225 Mithril Dagger vs 72 Stormbringer).
+        f.pump(Duration::from_millis(2000));
+        let (dag_ui, _, _, dag_acc, dag_crit) = toggle_equip_and_read(&mut f, dagger_225, timeout)?;
+        if dag_crit < sw_crit + 35 || dag_ui.atk_spd <= sw_ui.atk_spd {
+            return Err(format!("Dagger archetype stats mismatch: crit {dag_crit} vs sword {sw_crit}, atkSpd {} vs {}", dag_ui.atk_spd, sw_ui.atk_spd));
+        }
+        let k_seq = f.next_seq();
+        f.attack(t1_id, pos_t1.0, pos_t1.1, pos_t1.2, true)?;
+        let dag_pkt = f
+            .wait_packet(k_seq, timeout, |p| {
+                decode_attack_full(&p.body).is_some_and(|(s, d, _, _, _)| s == fid && d == t1_id)
+            })
+            .map_err(|e| format!("dagger Attack wait: {e}"))?;
+        let _ = stop_auto_attack(&mut f, OPEN_SPOT);
+        let (_, _, _, _, dag_extras) =
+            decode_attack_full(&dag_pkt.body).ok_or("decode dagger Attack")?;
+        if !dag_extras.is_empty() {
+            return Err(format!("Dagger must emit 0 additional hits, got {dag_extras:?}"));
+        }
+
+        // 4. DualFist 2-hit split (~0.5x each) + higher accuracy + lower crit than Dagger.
+        f.pump(Duration::from_millis(2000));
+        let (fist_ui, _, _, fist_acc, fist_crit) = toggle_equip_and_read(&mut f, fist_262, timeout)?;
+        if fist_acc <= dag_acc || fist_crit >= dag_crit {
+            return Err(format!("DualFist stats mismatch vs Dagger: acc {fist_acc} vs {dag_acc}, crit {fist_crit} vs {dag_crit}"));
+        }
+        let (fist_d1, fist_d2, fist_full) =
+            measure_dual_split(&mut f, "DualFist Scallop Jamadhr", fist_ui.p_atk)?;
+
+        // 5. Bow range (fires immediately at 320 units without MoveToLocation), arrow & MP spend, slow reuse.
+        f.pump(Duration::from_millis(2000));
+        // Use flat open ground east of t1 (x=10045..10365, nswe=15 in 20_22.l2j; west crosses a cliff at x=9714..9970).
+        let bow_pos = (OPEN_SPOT.0 + 365, OPEN_SPOT.1, OPEN_SPOT.2);
+        admin_teleport_and_appear(&mut f, bow_pos.0, bow_pos.1, bow_pos.2, timeout)?;
+        let _ = toggle_equip_and_read(&mut f, sword_72, timeout)?;
+        let sw_far_seq = f.next_seq();
+        f.attack(t1_id, pos_t1.0, pos_t1.1, pos_t1.2, true)?;
+        let sw_moved = f.wait_packet(sw_far_seq, Duration::from_secs(2), |p| {
+            (p.opcode == Some(0x60)
+                && p.body.len() >= 9
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == fid
+                && i32::from_le_bytes([p.body[5], p.body[6], p.body[7], p.body[8]]) == t1_id)
+                || (p.opcode == Some(0x01)
+                    && p.body.len() >= 5
+                    && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == fid)
+        });
+        let _ = stop_auto_attack(&mut f, bow_pos);
+        if sw_moved.is_err() {
+            return Err("Sword at 320 units failed to emit MoveToPawn/MoveToLocation approach (negative control)".to_string());
+        }
+        admin_teleport_and_appear(&mut f, bow_pos.0, bow_pos.1, bow_pos.2, timeout)?;
+        let _ = toggle_equip_and_read(&mut f, bow_282, timeout)?;
+        let top_seq = f.next_seq();
+        f.use_item(f_mp_pot)?;
+        let _ = f.wait_packet(top_seq, Duration::from_secs(3), |p| {
+            p.opcode == Some(0x0e)
+                && decode_status_update(&p.body)
+                    .is_ok_and(|su| su.object_id == fid && su.attrs.iter().any(|&(a, _)| a == 11))
+        });
+        let f_max_mp = latest_user_info_for(&f, fid, 0)
+            .map(|u| u32::try_from(u.max_mp.max(0)).unwrap_or(0))
+            .ok_or("missing fighter max_mp")?;
+        let is_fighter_move = |p: &crate::wire_client::LoggedPacket| -> bool {
+            (p.opcode == Some(0x60)
+                && p.body.len() >= 9
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == fid
+                && i32::from_le_bytes([p.body[5], p.body[6], p.body[7], p.body[8]]) == t1_id)
+                || (p.opcode == Some(0x01)
+                    && p.body.len() >= 5
+                    && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == fid)
+        };
+        let check_bow_origin = |pkt: &crate::wire_client::LoggedPacket, label: &str| -> Result<(), String> {
+            let (ax, ay, _) = decode_attack_origin(&pkt.body)
+                .ok_or_else(|| format!("{label}: missing Attack(0x05) origin"))?;
+            let dist_from_target = f64::hypot(f64::from(pos_t1.0 - ax), f64::from(pos_t1.1 - ay));
+            if (ax - bow_pos.0).abs() > 10 || (ay - bow_pos.1).abs() > 10 || dist_from_target < 300.0 {
+                return Err(format!(
+                    "{label}: Attack originated at ({ax}, {ay}), expected near {bow_pos:?} (dist_to_t1={dist_from_target:.1}u < 300u)"
+                ));
+            }
+            Ok(())
+        };
+        let bow_seq = f.next_seq();
+        f.attack(t1_id, pos_t1.0, pos_t1.1, pos_t1.2, true)?;
+        let bow_t0 = Instant::now();
+        let bow_atk1 = f
+            .wait_packet(bow_seq, timeout, |p| {
+                decode_attack_full(&p.body).is_some_and(|(s, d, _, _, _)| s == fid && d == t1_id)
+            })
+            .map_err(|e| format!("bow Attack at 320 units wait: {e}"))?;
+        if f.packets_from(bow_seq).any(|p| p.seq < bow_atk1.seq && is_fighter_move(p)) {
+            return Err("Bow at 320 units erroneously emitted MoveToPawn/MoveToLocation before Attack(0x05)".to_string());
+        }
+        check_bow_origin(&bow_atk1, "bow 1st Attack")?;
+        let bow_mp_after = latest_actor_mp(&f, fid, bow_seq).unwrap_or(f_max_mp);
+        let bow_mp_drop = f_max_mp.saturating_sub(bow_mp_after);
+        let bow_next_seq = f.next_seq();
+        let bow_atk2 = f
+            .wait_packet(bow_next_seq, Duration::from_secs(6), |p| {
+                decode_attack_full(&p.body).is_some_and(|(s, d, _, _, _)| s == fid && d == t1_id)
+            })
+            .map_err(|e| format!("bow 2nd Attack wait: {e}"))?;
+        if f.packets_from(bow_seq).any(|p| p.seq < bow_atk2.seq && is_fighter_move(p)) {
+            return Err("Bow at 320 units erroneously emitted MoveToPawn/MoveToLocation before 2nd Attack(0x05)".to_string());
+        }
+        check_bow_origin(&bow_atk2, "bow 2nd Attack")?;
+        let bow_cycle_ms = u64::try_from(bow_t0.elapsed().as_millis()).unwrap_or(0);
+        let _ = stop_auto_attack(&mut f, bow_pos);
+        if bow_mp_drop != 7 {
+            return Err(format!("Bow 282 expected 7 MP deduction per shot, got {bow_mp_drop}"));
+        }
+        if bow_cycle_ms < 1200 {
+            return Err(format!("Bow cycle unexpectedly fast ({bow_cycle_ms}ms < 1200ms)"));
+        }
+        let arrows_left = latest_item_amount_in_log(&f, 1342, bow_seq).unwrap_or(40);
+        if arrows_left >= 40 {
+            return Err(format!("Bow shots failed to consume arrows (remaining={arrows_left})"));
+        }
+
+        for c in [f, t1, t2, t3, t4] {
+            let mut c = c;
+            c.logout_graceful(Duration::from_secs(2));
+        }
+        Ok(format!(
+            "archetypes ok: Polearm(extras={pole_extra_ids:?}, skipped behind+unflagged vs Sword=0), Dual({dual_d1}+{dual_d2}/full={dual_full:.1}), Dagger(crit {sw_crit}->{dag_crit}, atkSpd {}->{}), DualFist({fist_d1}+{fist_d2}/full={fist_full:.1}, acc {dag_acc}->{fist_acc}, crit {dag_crit}->{fist_crit}), Bow(320u ranged, mp={bow_mp_drop}, arrows={arrows_left}, cycle={bow_cycle_ms}ms)",
+            sw_ui.atk_spd, dag_ui.atk_spd
+        ))
+    })();
+    h.shutdown();
+    res.map_err(|e| fail_ev("weapon_archetype_mechanics failed", e))
+}
+
+/// Live unseeded TCP E2E oracle for `d2.skill_enchanting` (`0xd0:0x06`/`0x07`).
+/// Zero SQLite writes (uses read-only DB inspection only for exact 64-bit EXP/SP
+/// confirmation). Verifies gating (<76 / non-3rd-class / 0 SP / 0 book / jump /
+/// route switch), `ExEnchantSkillList (0xfe:0x17)`, `ExEnchantSkillInfo (0xfe:0x18)`,
+/// SP/EXP/Book of Giants deduction, `+1` Power & Cost route scaling (live MP drop),
+/// relog persistence, and failure reset back to base max level (`1441`).
+fn check_skill_enchanting(
+    config: &OracleConfig,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    let (mut h, port, db_path) = spawn_custom_combat_harness(config, "l2-oracle-skench-", "")
+        .map_err(fail_msg)?;
+    let res: Result<String, String> = (|| {
+        let mut m = login_or_create_char(port, ACCOUNT_1, CHAR_1, HUMAN_MYSTIC_CLASS_ID, timeout)?.0;
+        let mut t = login_or_create_char(port, ACCOUNT_2, CHAR_2, 0, timeout)?.0;
+        let mid = m.actor_id().ok_or("missing mystic id")?;
+        let tid = t.actor_id().ok_or("missing target id")?;
+
+        // Read exact 64-bit SP/EXP/level + skill level (read-only SQLite).
+        let read_char_and_skill = |db: &Path, cid: i32, sid: i32| -> Result<(i64, i64, i32, i32), String> {
+            let conn = super::open_db_readonly(db)?;
+            conn.query_row(
+                "SELECT c.sp, c.exp, c.level, s.level FROM characters c JOIN skills s ON s.characterId = c.id WHERE c.id = ?1 AND s.selfId = ?2",
+                rusqlite::params![i64::from(cid), i64::from(sid)],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .map_err(|e| format!("readonly query sp/exp/level/skill({sid}) for id={cid}: {e}"))
+        };
+
+        const BITZ_ID: i32 = 7026;
+        const BITZ_SPOT: (i32, i32, i32) = (-83_326, 242_964, -3_718);
+        let open_bitz_dialog = |c: &mut C4WireClient| -> Result<(), String> {
+            let (_oid, html) = talk_to_npc_at(c, BITZ_ID, BITZ_SPOT, timeout)?;
+            if !html.to_ascii_lowercase().contains("bypass -h enchant-skill-list") {
+                return Err("Grand Master Bitz (7026) dialog missing enchant-skill-list link".to_string());
+            }
+            Ok(())
+        };
+
+        // 1. Negative control at Grand Master Bitz (7026): level < 76 / non-3rd-class must receive ActionFailed (no 0xfe:0x17).
+        admin_set_level(&mut m, 40, timeout)?;
+        admin_change_class(&mut m, 11, timeout)?;
+        admin_change_class(&mut m, 12, timeout)?;
+        open_bitz_dialog(&mut m)?;
+        let low_seq = m.next_seq();
+        m.bypass("enchant-skill-list")?;
+        m.wait_packet(low_seq, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("low-level enchant-skill-list must emit ActionFailed: {e}"))?;
+        if m.packets_from(low_seq).any(|p| p.opcode == Some(0xfe) && decode_ex_enchant_skill_list(&p.body).is_some()) {
+            return Err("low-level character erroneously received ExEnchantSkillList".to_string());
+        }
+
+        // Advance to level 76 3rd-class Archmage (94) with 0 SP & 0 Books.
+        admin_set_level(&mut m, 76, timeout)?;
+        admin_change_class(&mut m, 94, timeout)?;
+        admin_set_level(&mut t, 76, timeout)?;
+        admin_change_class(&mut t, 4, timeout)?;
+        admin_change_class(&mut t, 5, timeout)?;
+        admin_change_class(&mut t, 90, timeout)?;
+        admin_give_adena(&mut t, CHAR_2, 50_000_000, timeout)?;
+        for jid in [926, 864, 895] {
+            let j_obj = buy_item_obj(&mut t, "armor-b", jid, timeout)?;
+            let _ = toggle_equip_and_read(&mut t, j_obj, timeout)?;
+        }
+        admin_full_buff(&mut t, timeout)?;
+        admin_give_adena(&mut m, CHAR_1, 50_000_000, timeout)?;
+        open_bitz_dialog(&mut m)?;
+        let no_sp_list_seq = m.next_seq();
+        m.bypass("enchant-skill-list")?;
+        m.wait_packet(no_sp_list_seq, timeout, |p| decode_ex_enchant_skill_list(&p.body).is_some())
+            .map_err(|e| format!("wait ExEnchantSkillList at Bitz before 0 SP / 0 Book check: {e}"))?;
+        let no_sp_seq = m.next_seq();
+        send_ex_enchant_req(&mut m, 0x07, 1230, 101)?;
+        m.wait_packet(no_sp_seq, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("0 SP / 0 Book enchant must emit ActionFailed: {e}"))?;
+
+        // Grant SP, buy books & Mana Potions; Lv 76 at 0% EXP MUST still reject (EXP floor) even at Bitz 7026.
+        send_admin_give_sp(&mut m, CHAR_1, 20_000_000, timeout)?;
+        let _ = admin_shop_buy(&mut m, "enchant-skill-books", 6622, 6, timeout)?;
+        let m_inv_mp = admin_shop_buy(&mut m, "supply-potions", 728, 20, timeout)?;
+        let m_mp_pot = m_inv_mp
+            .iter()
+            .find(|i| i.item_id == 728)
+            .map(|i| i.object_id)
+            .ok_or("Mana Potion 728 missing")?;
+        let (_, exp_at_76, lv_at_76, base_1230) = read_char_and_skill(&db_path, mid, 1230)?;
+        if lv_at_76 != 76 {
+            return Err(format!("expected Lv 76 before floor check, got {lv_at_76}"));
+        }
+        open_bitz_dialog(&mut m)?;
+        let fl_list_seq = m.next_seq();
+        m.bypass("enchant-skill-list")?;
+        m.wait_packet(fl_list_seq, timeout, |p| decode_ex_enchant_skill_list(&p.body).is_some())
+            .map_err(|e| format!("wait ExEnchantSkillList at Bitz before floor check: {e}"))?;
+        let floor_seq = m.next_seq();
+        send_ex_enchant_req(&mut m, 0x07, 1230, 101)?;
+        m.wait_packet(floor_seq, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("Lv 76 0% EXP enchant must emit ActionFailed: {e}"))?;
+
+        let base_skills = fetch_skill_level_map(&mut m, timeout)?;
+        let base_1231 = *base_skills.get(&1231).ok_or("Archmage missing Aura Flare 1231")?;
+
+        // Place characters adjacent in open field and measure BASE Prominence (1230 lv 28) at Lv 76.
+        admin_teleport_and_appear(&mut m, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, timeout)?;
+        admin_teleport_and_appear(&mut t, OPEN_SPOT.0 + 35, OPEN_SPOT.1, OPEN_SPOT.2, timeout)?;
+        select_target(&mut m, tid, OPEN_SPOT.0 + 35, OPEN_SPOT.1, OPEN_SPOT.2, timeout)?;
+        m.pump(Duration::from_millis(300));
+        t.pump(Duration::from_millis(300));
+        let m_base_matk = latest_user_info_for(&m, mid, 0)
+            .map(|u| u.m_atk)
+            .ok_or("missing mystic base m_atk")?;
+        let t_mdef = latest_user_info_for(&t, tid, 0)
+            .map(|u| u.m_def)
+            .ok_or("missing target m_def")?;
+        let measure_1230_damage =
+            |m: &mut C4WireClient, expected_lv: i32, power: f64, label: &str| -> Result<i32, String> {
+                let m_atk = latest_user_info_for(m, mid, 0)
+                    .map(|u| u.m_atk)
+                    .unwrap_or(m_base_matk);
+                let expected_raw =
+                    91.0 * f64::from(m_atk.max(1)).sqrt() * power / f64::from(t_mdef.max(1));
+                let lo = 0.75 * expected_raw;
+                let hi = 1.35 * expected_raw;
+                let mut last_dmg = None;
+                for attempt in 0..5 {
+                    let seq = m.next_seq();
+                    m.skill_use(1230, true, false)?;
+                    let msu_pkt = m
+                        .wait_packet(seq, Duration::from_secs(8), |p| {
+                            p.opcode == Some(0x48)
+                                && decode_magic_skill_use(&p.body)
+                                    .is_ok_and(|msu| msu.actor_id == mid && msu.skill_id == 1230)
+                        })
+                        .map_err(|e| format!("{label} wait 1230 0x48 (attempt {attempt}): {e}"))?;
+                    let msu = decode_magic_skill_use(&msu_pkt.body)
+                        .map_err(|e| format!("{label} decode 0x48: {e}"))?;
+                    if msu.skill_level != expected_lv {
+                        return Err(format!(
+                            "{label}: SkillStarted (0x48) emitted skill_level={}, expected {expected_lv}",
+                            msu.skill_level
+                        ));
+                    }
+                    let dmg_pkt = m
+                        .wait_packet(seq, Duration::from_secs(8), |p| {
+                            p.opcode == Some(0x64)
+                                && decode_system_message(&p.body)
+                                    .is_ok_and(|sm| sm.message_id == 35)
+                        })
+                        .map_err(|e| format!("{label} wait SysMsg 35 dmg: {e}"))?;
+                    let sm = decode_system_message(&dmg_pkt.body)
+                        .map_err(|e| format!("{label} decode SysMsg 35: {e}"))?;
+                    let dmg = match sm.params.first() {
+                        Some(SysMsgParam::Int { value, .. }) => *value,
+                        other => return Err(format!("{label}: unexpected SysMsg 35 params {other:?}")),
+                    };
+                    last_dmg = Some(dmg);
+                    if f64::from(dmg) >= lo && f64::from(dmg) <= hi {
+                        return Ok(dmg);
+                    }
+                    m.pump(Duration::from_millis(6200));
+                }
+                Err(format!(
+                    "{label}: no clean non-crit/non-resist hit in [{lo:.1}, {hi:.1}] over 5 casts (last={last_dmg:?}, expected_raw={expected_raw:.1})"
+                ))
+            };
+        let dmg_base = measure_1230_damage(&mut m, base_1230, 108.0, "base 1230")?;
+        m.pump(Duration::from_millis(6200));
+
+        // Level up to 77 (0% EXP into Lv 77; 92% success on +1..+3).
+        admin_set_level(&mut m, 77, timeout)?;
+        let (sp0, exp0, lv_at_77, _) = read_char_and_skill(&db_path, mid, 1230)?;
+        if lv_at_77 != 77 || exp0 <= exp_at_76 {
+            return Err(format!("expected Lv 77 > Lv 76 exp: lv={lv_at_77}, exp76={exp_at_76}, exp77={exp0}"));
+        }
+
+        // Remote no-trainer negative control at OPEN_SPOT (zero active NPC dialog):
+        // enchant-skill-list, 0xd0:0x06, and 0xd0:0x07 must all emit ActionFailed with zero mutation.
+        let rem_list_seq = m.next_seq();
+        m.bypass("enchant-skill-list")?;
+        m.wait_packet(rem_list_seq, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("remote enchant-skill-list must emit ActionFailed: {e}"))?;
+        if m.packets_from(rem_list_seq).any(|p| p.opcode == Some(0xfe) && decode_ex_enchant_skill_list(&p.body).is_some()) {
+            return Err("remote enchant-skill-list without trainer NPC returned ExEnchantSkillList".to_string());
+        }
+        let rem_info_seq = m.next_seq();
+        send_ex_enchant_req(&mut m, 0x06, 1230, 101)?;
+        m.wait_packet(rem_info_seq, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("remote 0xd0:0x06 must emit ActionFailed: {e}"))?;
+        let rem_req_seq = m.next_seq();
+        send_ex_enchant_req(&mut m, 0x07, 1230, 101)?;
+        m.wait_packet(rem_req_seq, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("remote 0xd0:0x07 must emit ActionFailed: {e}"))?;
+        let (sp_rem, exp_rem, lv_rem, sk_rem) = read_char_and_skill(&db_path, mid, 1230)?;
+        if (sp_rem, exp_rem, lv_rem, sk_rem) != (sp0, exp0, 77, base_1230) {
+            return Err(format!("remote enchant mutated state: ({sp_rem},{exp_rem},{lv_rem},{sk_rem})"));
+        }
+
+        // Open Grand Master Bitz (7026) dialog and skill-enchant list before requests so
+        // active_skill_trainer is populated (dialog open clears it via clear_active_windows).
+        open_bitz_dialog(&mut m)?;
+
+        // 2. Open ExEnchantSkillList (0xfe:0x17) -> must list 1230 Power (101) & Cost (141) and exclude passives.
+        let list_seq = m.next_seq();
+        m.bypass("enchant-skill-list")?;
+        let list_pkt = m
+            .wait_packet(list_seq, timeout, |p| decode_ex_enchant_skill_list(&p.body).is_some())
+            .map_err(|e| format!("wait ExEnchantSkillList 0xfe:0x17: {e}"))?;
+        let list_entries = decode_ex_enchant_skill_list(&list_pkt.body).ok_or("decode ExEnchantSkillList")?;
+        if !list_entries.iter().any(|&(id, lv, sp, exp)| id == 1230 && lv == 101 && sp == 250_000 && exp == 3_060_000)
+            || !list_entries.iter().any(|&(id, lv, _, _)| id == 1230 && lv == 141)
+        {
+            return Err(format!("ExEnchantSkillList missing 1230 101/141 entries (sample={:?})", &list_entries[..list_entries.len().min(6)]));
+        }
+        for passive_id in [146, 164, 211, 216, 228, 234, 249] {
+            if list_entries.iter().any(|&(id, _, _, _)| id == passive_id) {
+                return Err(format!("ExEnchantSkillList erroneously included passive skill {passive_id}"));
+            }
+        }
+        for toggle_id in [
+            60, 221, 222, 226, 256, 196, 197, 288, 312, 1001, 1283, 296, 317, 318, 322, 1262,
+            334, 335, 336, 337, 338, 339, 340,
+        ] {
+            if list_entries.iter().any(|&(id, _, _, _)| id == toggle_id) {
+                return Err(format!("ExEnchantSkillList erroneously included toggle skill {toggle_id}"));
+            }
+        }
+
+        // Invalid level jump (+2 from base max) must reject inside resolve_enchant_step.
+        let jump_seq = m.next_seq();
+        send_ex_enchant_req(&mut m, 0x07, 1230, 102)?;
+        m.wait_packet(jump_seq, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("level-jump 1230->102 must emit ActionFailed: {e}"))?;
+
+        // 3. RequestExEnchantSkillInfo (0xd0:0x06) for 1230->101 at Lv 77 must require Secret Book 6622 & rate 92%.
+        let info_seq = m.next_seq();
+        send_ex_enchant_req(&mut m, 0x06, 1230, 101)?;
+        let info_pkt = m
+            .wait_packet(info_seq, timeout, |p| decode_ex_enchant_skill_info(&p.body).is_some())
+            .map_err(|e| format!("wait ExEnchantSkillInfo 0xfe:0x18: {e}"))?;
+        let (isid, ilv, isp, iexp, irate, ireqs) =
+            decode_ex_enchant_skill_info(&info_pkt.body).ok_or("decode ExEnchantSkillInfo")?;
+        if isid != 1230 || ilv != 101 || isp != 250_000 || iexp != 3_060_000 || irate != 92 || ireqs != vec![(4, 6622, 1, 0)] {
+            return Err(format!("ExEnchantSkillInfo(1230,101) mismatch: ({isid},{ilv},{isp},{iexp},{irate},{ireqs:?})"));
+        }
+
+        // 4. Enchant 1230 -> 101 (Power +1) via 0xd0:0x07 from Lv 77 0% -> must atomically delevel to Lv 76.
+        let mut saw_101 = false;
+        let mut attempts_101 = 0i64;
+        for _ in 0..8 {
+            attempts_101 += 1;
+            let eq = m.next_seq();
+            send_ex_enchant_req(&mut m, 0x07, 1230, 101)?;
+            let msg_pkt = m
+                .wait_packet(eq, timeout, |p| {
+                    p.opcode == Some(0x64)
+                        && p.body.len() >= 5
+                        && matches!(i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]), 1440 | 1441)
+                })
+                .map_err(|e| format!("wait SysMsg 1440/1441 for 1230->101: {e}"))?;
+            let cap = i32::from_le_bytes([msg_pkt.body[1], msg_pkt.body[2], msg_pkt.body[3], msg_pkt.body[4]]);
+            if cap == 1440 {
+                saw_101 = true;
+                break;
+            }
+        }
+        if !saw_101 {
+            return Err("1230->101 failed 8 times in a row at 92% rate".to_string());
+        }
+        let (sp1, exp1, db_char_lv1, db_lv1) = read_char_and_skill(&db_path, mid, 1230)?;
+        if sp0 - sp1 != attempts_101 * 250_000 || exp0 - exp1 != attempts_101 * 3_060_000 || db_lv1 != 101 {
+            return Err(format!("post-enchant delta mismatch: sp {sp0}->{sp1}, exp {exp0}->{exp1}, db_lv={db_lv1}, attempts={attempts_101}"));
+        }
+        if db_char_lv1 != 76 || exp1 < exp_at_76 || exp1 >= exp0 {
+            return Err(format!("Lv 77 0% delevel invariant broken: db_char_lv={db_char_lv1}, exp1={exp1}, exp76={exp_at_76}, exp77={exp0}"));
+        }
+        let ui_after_101 = latest_user_info_for(&m, mid, 0)
+            .ok_or("missing UserInfo after 1230->101")?;
+        if ui_after_101.level != 76 {
+            return Err(format!("UserInfo.level after delevel expected 76, got {}", ui_after_101.level));
+        }
+        let books_after = latest_item_amount_in_log(&m, 6622, 0).unwrap_or(6);
+        if books_after != u32::try_from(6 - attempts_101).unwrap_or(0) {
+            return Err(format!("Secret Book 6622 count mismatch: got {books_after}, expected {}", 6 - attempts_101));
+        }
+
+        // Continuation 1230->102 info requires NO book and reflects deleveled Lv 76 rate (82%, NOT 92%).
+        let info2_seq = m.next_seq();
+        send_ex_enchant_req(&mut m, 0x06, 1230, 102)?;
+        let info2_pkt = m
+            .wait_packet(info2_seq, timeout, |p| decode_ex_enchant_skill_info(&p.body).is_some())
+            .map_err(|e| format!("wait ExEnchantSkillInfo(1230,102): {e}"))?;
+        let (_, ilv2, _, _, irate2, ireqs2) =
+            decode_ex_enchant_skill_info(&info2_pkt.body).ok_or("decode info2")?;
+        if ilv2 != 102 || irate2 != 82 || !ireqs2.is_empty() {
+            return Err(format!("continuation 1230->102 expected (lv=102, rate=82, reqs=[]), got lv={ilv2} rate={irate2} reqs={ireqs2:?}"));
+        }
+        let sw_seq = m.next_seq();
+        send_ex_enchant_req(&mut m, 0x07, 1230, 142)?;
+        m.wait_packet(sw_seq, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("route switch 1230->142 must emit ActionFailed: {e}"))?;
+
+        // 4b. Return to OPEN_SPOT and run live Power-route scaling check: 1230 lv 101 (+2% power) vs base 28 at identical Lv 76 m_atk.
+        admin_teleport_and_appear(&mut m, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, timeout)?;
+        select_target(&mut m, tid, OPEN_SPOT.0 + 35, OPEN_SPOT.1, OPEN_SPOT.2, timeout)?;
+        m.pump(Duration::from_millis(250));
+        let m_101_matk = ui_after_101.m_atk;
+        if m_101_matk != m_base_matk {
+            return Err(format!("expected identical Lv 76 m_atk before/after Power enchant, got {m_base_matk} vs {m_101_matk}"));
+        }
+        let dmg_101 = measure_1230_damage(&mut m, 101, 108.0 * 1.02, "power 1230 lv101")?;
+        let ratio = f64::from(dmg_101) / f64::from(dmg_base.max(1));
+        if dmg_101 <= dmg_base || !(1.005..=1.05).contains(&ratio) {
+            return Err(format!("Power-enchanted 1230 lv101 dmg {dmg_101} vs base {dmg_base} (ratio={ratio:.4}) outside expected +2% scaling band"));
+        }
+
+        // 5. Cost-route live scaling check (zero silent-regen false positives):
+        // top MP to exact max_mp with Mana Potion (728), then assert exact synchronous mpConsume1
+        // deduction immediately after SkillStarted (0x48): 14 (base) vs 13 (Cost +1..+3: floor(14 * 0.98)).
+        let measure_aura_flare_mp1 = |m: &mut C4WireClient, expected_lv: i32, label: &str| -> Result<u32, String> {
+            let max_mp = latest_user_info_for(m, mid, 0)
+                .map(|u| u32::try_from(u.max_mp.max(0)).unwrap_or(0))
+                .ok_or("missing mystic max_mp")?;
+            let mut topped = false;
+            let mut last_cur = None;
+            for _ in 0..4 {
+                let top_seq = m.next_seq();
+                m.use_item(m_mp_pot)?;
+                if let Ok(su_pkt) = m.wait_packet(top_seq, Duration::from_secs(3), |p| {
+                    p.opcode == Some(0x0e)
+                        && decode_status_update(&p.body)
+                            .is_ok_and(|su| su.object_id == mid && su.attrs.iter().any(|&(a, _)| a == 11))
+                }) && let Ok(su) = decode_status_update(&su_pkt.body)
+                    && let Some(&(_, cur)) = su.attrs.iter().find(|&&(a, _)| a == 11)
+                {
+                    last_cur = Some(cur);
+                    if cur == max_mp {
+                        topped = true;
+                        break;
+                    }
+                }
+            }
+            if !topped {
+                return Err(format!("{label}: failed to top MP to exact max_mp ({max_mp}) before cast (last={last_cur:?})"));
+            }
+            let mut seq = m.next_seq();
+            let mut msu_pkt = None;
+            let mut last_err = String::new();
+            for retry in 0..8 {
+                seq = m.next_seq();
+                m.skill_use(1231, true, false)?;
+                match m.wait_packet(seq, Duration::from_secs(2), |p| {
+                    p.opcode == Some(0x48)
+                        && decode_magic_skill_use(&p.body)
+                            .is_ok_and(|msu| msu.actor_id == mid && msu.skill_id == 1231)
+                }) {
+                    Ok(pkt) => {
+                        msu_pkt = Some(pkt);
+                        break;
+                    }
+                    Err(e) => {
+                        let seen: Vec<String> = m
+                            .packets_from(seq)
+                            .map(|p| {
+                                if p.opcode == Some(0x64)
+                                    && let Ok(sm) = decode_system_message(&p.body)
+                                {
+                                    format!("0x64(id={})", sm.message_id)
+                                } else {
+                                    format!("{:?}", p.opcode.map(|o| format!("0x{o:02x}")))
+                                }
+                            })
+                            .collect();
+                        last_err = format!("retry {retry}: {e}; seen={seen:?}");
+                        m.pump(Duration::from_millis(800));
+                    }
+                }
+            }
+            let msu_pkt = msu_pkt.ok_or_else(|| format!("{label}: wait 1231 0x48 failed ({last_err})"))?;
+            let msu = decode_magic_skill_use(&msu_pkt.body)
+                .map_err(|e| format!("{label}: decode 1231 0x48: {e}"))?;
+            if msu.skill_level != expected_lv {
+                return Err(format!(
+                    "{label}: SkillStarted (0x48) emitted skill_level={}, expected {expected_lv}",
+                    msu.skill_level
+                ));
+            }
+            // Read the StatusUpdate (0x0e) emitted synchronously right AFTER SkillStarted (0x48).
+            let mut seen_48 = false;
+            let mut mp1_after = None;
+            for p in m.packets_from(seq) {
+                if p.opcode == Some(0x48)
+                    && decode_magic_skill_use(&p.body)
+                        .is_ok_and(|msu| msu.actor_id == mid && msu.skill_id == 1231)
+                {
+                    seen_48 = true;
+                    continue;
+                }
+                if seen_48
+                    && p.opcode == Some(0x0e)
+                    && let Ok(su) = decode_status_update(&p.body)
+                    && su.object_id == mid
+                    && let Some(&(_, v)) = su.attrs.iter().find(|&&(a, _)| a == 11)
+                {
+                    mp1_after = Some(v);
+                    break;
+                }
+            }
+            let after_cur = match mp1_after {
+                Some(v) => v,
+                None => {
+                    let su_pkt = m
+                        .wait_packet(seq, Duration::from_secs(3), |p| {
+                            p.opcode == Some(0x0e)
+                                && decode_status_update(&p.body).is_ok_and(|su| {
+                                    su.object_id == mid && su.attrs.iter().any(|&(a, _)| a == 11)
+                                })
+                        })
+                        .map_err(|e| format!("{label}: wait 1231 mpConsume1 0x0e: {e}"))?;
+                    decode_status_update(&su_pkt.body)
+                        .ok()
+                        .and_then(|su| su.attrs.iter().find(|&&(a, _)| a == 11).map(|&(_, v)| v))
+                        .ok_or_else(|| format!("{label}: missing attr 11 in 0x0e"))?
+                }
+            };
+            let _ = m.wait_packet(seq, Duration::from_secs(8), |p| p.opcode == Some(0x76));
+            m.pump(Duration::from_millis(600));
+            Ok(max_mp.saturating_sub(after_cur))
+        };
+        let flare_mp1_base = measure_aura_flare_mp1(&mut m, base_1231, "base 1231")?;
+        if flare_mp1_base != 14 {
+            return Err(format!("base Aura Flare 1231 expected exact mpConsume1=14, got {flare_mp1_base}"));
+        }
+        m.pump(Duration::from_millis(2600));
+        open_bitz_dialog(&mut m)?;
+        let c_list_seq = m.next_seq();
+        m.bypass("enchant-skill-list")?;
+        m.wait_packet(c_list_seq, timeout, |p| decode_ex_enchant_skill_list(&p.body).is_some())
+            .map_err(|e| format!("wait ExEnchantSkillList for 1231 Cost: {e}"))?;
+        let mut cur_1231 = base_1231;
+        for _ in 0..8 {
+            let target_lv = if cur_1231 == base_1231 { 141 } else { cur_1231 + 1 };
+            let eq = m.next_seq();
+            send_ex_enchant_req(&mut m, 0x07, 1231, target_lv)?;
+            let msg_pkt = m
+                .wait_packet(eq, timeout, |p| {
+                    p.opcode == Some(0x64)
+                        && p.body.len() >= 5
+                        && matches!(i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]), 1440 | 1441)
+                })
+                .map_err(|e| format!("wait SysMsg for 1231->{target_lv}: {e}"))?;
+            let cap = i32::from_le_bytes([msg_pkt.body[1], msg_pkt.body[2], msg_pkt.body[3], msg_pkt.body[4]]);
+            cur_1231 = if cap == 1440 { target_lv } else { base_1231 };
+            if cur_1231 >= 141 {
+                break;
+            }
+        }
+        if cur_1231 < 141 {
+            return Err("1231->141 Cost enchant never succeeded".to_string());
+        }
+        admin_teleport_and_appear(&mut m, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, timeout)?;
+        select_target(&mut m, tid, OPEN_SPOT.0 + 35, OPEN_SPOT.1, OPEN_SPOT.2, timeout)?;
+        m.pump(Duration::from_millis(250));
+        let flare_mp1_cost = measure_aura_flare_mp1(&mut m, cur_1231, "cost 1231")?;
+        if flare_mp1_cost != 13 {
+            return Err(format!("Cost-enchanted Aura Flare 1231 (lv {cur_1231}) expected exact mpConsume1=13 (floor(14*0.98)), got {flare_mp1_cost}"));
+        }
+
+        // 6. Relog persistence: logout & re-login, confirm SkillsList (0x58) retains 1230=101, 1231=cur_1231, and level=76.
+        m.logout_graceful(Duration::from_secs(2));
+        let mut m2 = login_or_create_char(port, ACCOUNT_1, CHAR_1, HUMAN_MYSTIC_CLASS_ID, timeout)?.0;
+        let relog_skills = fetch_skill_level_map(&mut m2, timeout)?;
+        if relog_skills.get(&1230) != Some(&101) || relog_skills.get(&1231) != Some(&cur_1231) {
+            return Err(format!("enchanted skills lost on relog: 1230={:?} (exp 101), 1231={:?} (exp {cur_1231})", relog_skills.get(&1230), relog_skills.get(&1231)));
+        }
+        let (_, _, relog_char_lv, _) = read_char_and_skill(&db_path, mid, 1230)?;
+        if relog_char_lv != 76 {
+            return Err(format!("relog character level expected 76, got {relog_char_lv}"));
+        }
+
+        // 7. Failure reset verification: reset to Lv 77 for clean EXP buffer & 40% success / 60% fail at +7.
+        admin_set_level(&mut m2, 77, timeout)?;
+        let _ = admin_shop_buy(&mut m2, "enchant-skill-books", 6622, 15, timeout)?;
+        open_bitz_dialog(&mut m2)?;
+        let f_list_seq = m2.next_seq();
+        m2.bypass("enchant-skill-list")?;
+        m2.wait_packet(f_list_seq, timeout, |p| decode_ex_enchant_skill_list(&p.body).is_some())
+            .map_err(|e| format!("wait ExEnchantSkillList for fail-reset loop: {e}"))?;
+        let mut cur_1230 = 101;
+        let mut saw_fail_reset = false;
+        for _ in 0..35 {
+            let next_lv = if cur_1230 == base_1230 { 101 } else { cur_1230 + 1 };
+            let eq = m2.next_seq();
+            send_ex_enchant_req(&mut m2, 0x07, 1230, next_lv)?;
+            let msg_pkt = m2
+                .wait_packet(eq, timeout, |p| {
+                    p.opcode == Some(0x64)
+                        && p.body.len() >= 5
+                        && matches!(i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]), 1440 | 1441)
+                })
+                .map_err(|e| format!("wait SysMsg in fail-reset loop (cur={cur_1230}->{next_lv}): {e}"))?;
+            let cap = i32::from_le_bytes([msg_pkt.body[1], msg_pkt.body[2], msg_pkt.body[3], msg_pkt.body[4]]);
+            if cap == 1441 {
+                let after = fetch_skill_level_map(&mut m2, timeout)?;
+                if after.get(&1230) != Some(&base_1230) {
+                    return Err(format!("fail SysMsg 1441 did not reset 1230 to base {base_1230}: got {:?}", after.get(&1230)));
+                }
+                saw_fail_reset = true;
+                break;
+            }
+            cur_1230 = next_lv;
+        }
+        if !saw_fail_reset {
+            return Err("never observed a skill enchant failure reset (1441) within 35 attempts".to_string());
+        }
+
+        // 7b. Out-of-range trainer guard: walk >250u away from Bitz (two open legs along y=242804,
+        // hypot(400,160)=430u, nswe=15 in 17_25.l2j) keeping dialog/trainer state open.
+        let (oor_sp0, oor_exp0, oor_lv0, oor_sk0) = read_char_and_skill(&db_path, mid, 1230)?;
+        let oor_spd = latest_user_info_for(&m2, mid, 0)
+            .map(|ui| (f64::from(ui.run_spd) * ui.move_speed_mul).max(60.0))
+            .unwrap_or(115.0);
+        let oor_p1 = (BITZ_SPOT.0, BITZ_SPOT.1 - 160, BITZ_SPOT.2);
+        let oor_p2 = (BITZ_SPOT.0 + 400, BITZ_SPOT.1 - 160, BITZ_SPOT.2);
+        let w1_seq = m2.next_seq();
+        m2.walk(oor_p1.0, oor_p1.1, oor_p1.2, BITZ_SPOT.0, BITZ_SPOT.1, BITZ_SPOT.2)?;
+        let _ = m2.wait_packet(w1_seq, timeout, |p| p.opcode == Some(0x01));
+        m2.pump(Duration::from_secs_f64((160.0 / oor_spd) + 0.6));
+        let w2_seq = m2.next_seq();
+        m2.walk(oor_p2.0, oor_p2.1, oor_p2.2, oor_p1.0, oor_p1.1, oor_p1.2)?;
+        let _ = m2.wait_packet(w2_seq, timeout, |p| p.opcode == Some(0x01));
+        m2.pump(Duration::from_secs_f64((400.0 / oor_spd) + 1.2));
+        let oor_info_seq = m2.next_seq();
+        send_ex_enchant_req(&mut m2, 0x06, 1230, 101)?;
+        m2.wait_packet(oor_info_seq, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("out-of-range 0xd0:0x06 must emit ActionFailed: {e}"))?;
+        let oor_req_seq = m2.next_seq();
+        send_ex_enchant_req(&mut m2, 0x07, 1230, 101)?;
+        m2.wait_packet(oor_req_seq, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("out-of-range 0xd0:0x07 must emit ActionFailed: {e}"))?;
+        let (oor_sp1, oor_exp1, oor_lv1, oor_sk1) = read_char_and_skill(&db_path, mid, 1230)?;
+        if (oor_sp1, oor_exp1, oor_lv1, oor_sk1) != (oor_sp0, oor_exp0, oor_lv0, oor_sk0) {
+            return Err(format!("out-of-range enchant mutated state: ({oor_sp0},{oor_exp0},{oor_lv0},{oor_sk0}) -> ({oor_sp1},{oor_exp1},{oor_lv1},{oor_sk1})"));
+        }
+
+        // 8. Live toggle exclusion on Phoenix Knight `t` (class 0->4->5->90), who provably owns
+        // max-base-level toggles by Lv 76 (Relax 226, Holy Blade 196, Holy Armor 197, Aegis Stance
+        // 318, Shield Fortress 322, Fortitude 335). Provide full SP, Lv 77 EXP buffer, and Book 6622.
+        admin_set_level(&mut t, 77, timeout)?;
+        send_admin_give_sp(&mut t, CHAR_2, 5_000_000, timeout)?;
+        let _ = admin_shop_buy(&mut t, "enchant-skill-books", 6622, 1, timeout)?;
+        let t_skills = fetch_skill_level_map(&mut t, timeout)?;
+        for (toggle_id, expected_max) in [(226, 1), (196, 1), (197, 2), (318, 1), (322, 6), (335, 1)] {
+            let owned_lv = t_skills
+                .get(&toggle_id)
+                .copied()
+                .ok_or_else(|| format!("Phoenix Knight t missing expected toggle skill {toggle_id}"))?;
+            if owned_lv != expected_max {
+                return Err(format!(
+                    "Phoenix Knight t toggle {toggle_id} level {owned_lv}, expected max base {expected_max}"
+                ));
+            }
+        }
+        open_bitz_dialog(&mut t)?;
+        let t_list_seq = t.next_seq();
+        t.bypass("enchant-skill-list")?;
+        let t_list_pkt = t
+            .wait_packet(t_list_seq, timeout, |p| decode_ex_enchant_skill_list(&p.body).is_some())
+            .map_err(|e| format!("wait t ExEnchantSkillList 0xfe:0x17: {e}"))?;
+        let t_list = decode_ex_enchant_skill_list(&t_list_pkt.body)
+            .ok_or("decode t ExEnchantSkillList")?;
+        // Positive control: `t` MUST see active enchantable skill(s) at route 101.
+        if !t_list.iter().any(|&(_, lv, _, _)| lv == 101) {
+            return Err(format!(
+                "Phoenix Knight t ExEnchantSkillList positive control empty (len={})",
+                t_list.len()
+            ));
+        }
+        for toggle_id in [
+            60, 221, 222, 226, 256, 196, 197, 288, 312, 1001, 1283, 296, 317, 318, 322, 1262,
+            334, 335, 336, 337, 338, 339, 340,
+        ] {
+            if t_list.iter().any(|&(id, _, _, _)| id == toggle_id) {
+                return Err(format!(
+                    "Phoenix Knight t ExEnchantSkillList erroneously included toggle skill {toggle_id}"
+                ));
+            }
+        }
+        let (t_sp0, t_exp0, t_lv0, _) = read_char_and_skill(&db_path, tid, 322)?;
+        for toggle_id in [322, 335] {
+            let info_tog_seq = t.next_seq();
+            send_ex_enchant_req(&mut t, 0x06, toggle_id, 101)?;
+            t.wait_packet(info_tog_seq, timeout, |p| p.opcode == Some(0x25))
+                .map_err(|e| format!("toggle {toggle_id} 0xd0:0x06 must emit ActionFailed: {e}"))?;
+            let req_tog_seq = t.next_seq();
+            send_ex_enchant_req(&mut t, 0x07, toggle_id, 101)?;
+            t.wait_packet(req_tog_seq, timeout, |p| p.opcode == Some(0x25))
+                .map_err(|e| format!("toggle {toggle_id} 0xd0:0x07 must emit ActionFailed: {e}"))?;
+            let (t_sp1, t_exp1, t_lv1, tog_lv1) = read_char_and_skill(&db_path, tid, toggle_id)?;
+            let expected_tog_lv = if toggle_id == 322 { 6 } else { 1 };
+            if t_sp1 != t_sp0 || t_exp1 != t_exp0 || t_lv1 != t_lv0 || tog_lv1 != expected_tog_lv {
+                return Err(format!(
+                    "rejected toggle {toggle_id} mutated state: ({t_sp0},{t_exp0},{t_lv0}) -> ({t_sp1},{t_exp1},{t_lv1}, sk={tog_lv1})"
+                ));
+            }
+        }
+        let t_books_after = latest_item_amount_in_log(&t, 6622, 0).unwrap_or(0);
+        if t_books_after != 1 {
+            return Err(format!(
+                "Phoenix Knight t Book 6622 expected intact (1) after rejected toggle enchants, got {t_books_after}"
+            ));
+        }
+
+        m2.logout_graceful(Duration::from_secs(2));
+        t.logout_graceful(Duration::from_secs(2));
+        Ok(format!(
+            "skill enchanting ok: floor guard, passives & toggles (PK 322/335 rejected 0xd0:0x06/0x07, 0 spent) excluded, 1230 base={base_1230}({dmg_base})->101({dmg_101}, ratio={ratio:.3}, lv 77->76 rate 82%, relog ok), 1231 Cost mp1 {flare_mp1_base}->{flare_mp1_cost}, fail reset 1441->{base_1230}"
+        ))
+    })();
+    h.shutdown();
+    res.map_err(|e| fail_ev("skill_enchanting failed", e))
 }

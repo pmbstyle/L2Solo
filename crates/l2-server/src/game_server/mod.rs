@@ -93,6 +93,7 @@ mod shots;
 mod shortcuts;
 mod simulation;
 mod skill_requirements;
+mod skill_enchant;
 mod skills;
 mod skills_list;
 mod spoil_sweep;
@@ -286,6 +287,8 @@ struct PlayerActorView {
     /// C4 Weight Penalty (skill 4270) grade 0..4; reported via EtcStatusUpdate
     /// and enforced by the movement/attack/skill guards.
     weight_penalty: i32,
+    /// Gear/armor-set/SA/passive multipliers not already read from `session.effects`.
+    gear_stats: stat_sources::GearCombatMultipliers,
     /// C4 Noblesse and active Hero aura flags for UserInfo/CharInfo.
     is_noble: bool,
     is_hero: bool,
@@ -1398,6 +1401,28 @@ impl GameRuntime {
             }
             GameRequest::ExtendedAutoSoulShot { item_id, enabled } => {
                 self.on_auto_soul_shot(state, conn_id, item_id, enabled, outbound);
+            }
+            GameRequest::RequestExEnchantSkillInfo { skill_id, skill_level } => {
+                skill_enchant::on_request_ex_enchant_skill_info(
+                    &self.world_data,
+                    &self.store,
+                    state,
+                    conn_id,
+                    skill_id,
+                    skill_level,
+                    outbound,
+                );
+            }
+            GameRequest::RequestExEnchantSkill { skill_id, skill_level } => {
+                skill_enchant::on_request_ex_enchant_skill(
+                    &self.world_data,
+                    &self.store,
+                    state,
+                    conn_id,
+                    skill_id,
+                    skill_level,
+                    outbound,
+                );
             }
             GameRequest::ExtendedOther { sub_opcode: _ } => {
                 self.on_extended_other();

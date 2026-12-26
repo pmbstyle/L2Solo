@@ -320,8 +320,8 @@
     },
     {
       "path": "data/Items/weapon_sa.json",
-      "sha256": "d1dac55b78b08490ee41e117be58d6b4e11691b8baafbc5d954e4b883eb2df18",
-      "bytes": 108100,
+      "sha256": "f809440b7793229c0b193aabb212491f53a50fd7438317ab785fd4311c0a4109",
+      "bytes": 108007,
       "rows": 4,
       "consumers": [
         "crit.physical",

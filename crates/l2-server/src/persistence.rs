@@ -1908,6 +1908,140 @@ impl WorldStore {
         Ok(new_sp)
     }
 
+    /// Atomically applies one C4 skill-enchant attempt inside a single
+    /// `IMMEDIATE` transaction: flushes pending WAL state for `character_id`,
+    /// verifies `sp >= sp_cost` and `exp - exp_cost >= min_exp_floor` (checked
+    /// arithmetic), recomputes `characters.level` from `level_floors` so the
+    /// `(level, exp)` invariant can never drift, optionally consumes 1
+    /// unequipped Secret Book of Giants (`6622`), and upserts the target
+    /// `skills` row. Rolls back completely on any error.
+    #[must_use = "check the returned mutation result; discarding it risks silent economy or skill desync"]
+    #[allow(clippy::too_many_arguments)]
+    pub fn enchant_skill_atomic(
+        &mut self,
+        character_id: i64,
+        sp_cost: i64,
+        exp_cost: i64,
+        min_exp_floor: i64,
+        level_floors: &[(i32, i64)],
+        book_item_id: Option<i64>,
+        skill: &NewSkillSpec,
+    ) -> io::Result<(i64, i64, i32, i32)> {
+        if sp_cost < 0 || exp_cost < 0 || min_exp_floor < 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "negative skill enchant cost or floor",
+            ));
+        }
+        let min_exp_required = min_exp_floor.checked_add(exp_cost).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "EXP floor overflow")
+        })?;
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        tx_require_character(&tx, character_id)?;
+        let (cur_sp, cur_exp, cur_level): (i64, i64, i32) = tx
+            .query_row(
+                "SELECT sp, exp, level FROM characters WHERE id = ?1",
+                params![character_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .map_err(sql_err)?;
+        if cur_sp < sp_cost || cur_exp < min_exp_required {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "insufficient SP or EXP",
+            ));
+        }
+        let new_exp = cur_exp.checked_sub(exp_cost).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "EXP underflow")
+        })?;
+        let new_level = level_floors
+            .iter()
+            .filter(|&&(_, floor)| new_exp >= floor)
+            .map(|&(lv, _)| lv)
+            .max()
+            .unwrap_or(cur_level);
+        let updated = tx
+            .execute(
+                "UPDATE characters SET sp = sp - ?1, exp = exp - ?2, level = ?5 WHERE id = ?3 AND sp >= ?1 AND exp >= ?4",
+                params![sp_cost, exp_cost, character_id, min_exp_required, new_level],
+            )
+            .map_err(sql_err)?;
+        if updated != 1 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "insufficient SP or EXP",
+            ));
+        }
+        if let Some(obj_id) = book_item_id {
+            let row: Option<(i64, i64, i64)> = tx
+                .query_row(
+                    "SELECT selfId, amount, equipped FROM items WHERE id = ?1 AND characterId = ?2",
+                    params![obj_id, character_id],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .ok();
+            let Some((self_id, amount, equipped)) = row else {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "missing Secret Book of Giants",
+                ));
+            };
+            if self_id != i64::from(l2_skills_core::skill_enchant::SECRET_BOOK_OF_GIANTS_ITEM_ID)
+                || equipped != 0
+                || amount < 1
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "invalid Secret Book of Giants",
+                ));
+            }
+            let book_updated = if amount == 1 {
+                tx.execute(
+                    "DELETE FROM items WHERE id = ?1 AND characterId = ?2 AND amount = 1",
+                    params![obj_id, character_id],
+                )
+                .map_err(sql_err)?
+            } else {
+                tx.execute(
+                    "UPDATE items SET amount = amount - 1 WHERE id = ?1 AND characterId = ?2 AND amount >= 1",
+                    params![obj_id, character_id],
+                )
+                .map_err(sql_err)?
+            };
+            if book_updated != 1 {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "failed to consume Secret Book of Giants",
+                ));
+            }
+        }
+        tx.execute(
+            "INSERT INTO skills (selfId, name, passive, level, characterId) VALUES (?1, ?2, ?3, ?4, ?5)              ON CONFLICT(characterId, selfId) DO UPDATE SET name = excluded.name, passive = excluded.passive, level = excluded.level",
+            params![
+                i64::from(skill.self_id),
+                skill.name,
+                i64::from(skill.passive),
+                skill.level,
+                character_id
+            ],
+        )
+        .map_err(sql_err)?;
+        let (new_sp, committed_exp, committed_level): (i64, i64, i32) = tx
+            .query_row(
+                "SELECT sp, exp, level FROM characters WHERE id = ?1",
+                params![character_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        Ok((new_sp, committed_exp, committed_level, skill.level))
+    }
+
     /// Atomically verifies sequential skill level progression, debits `sp_cost`,
     /// optionally consumes 1 unequipped non-pet spellbook across stacks, and upserts
     /// `skill` inside a single `IMMEDIATE` transaction.
@@ -24718,6 +24852,86 @@ mod native_persistence_tests {
         assert_eq!((granted.source_rec_remain, granted.target_eval_score), (2, 1));
         assert!(!store.pending.contains_key(&g));
 
+        let _ = std::fs::remove_file(&db_path);
+    }
+
+    #[test]
+    fn enchant_skill_atomic_commits_and_rolls_back_cleanly() {
+        let db_path = std::env::temp_dir().join(format!(
+            "l2-skill-enchant-tx-{}.sqlite",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&db_path);
+        let (mut store, _) = WorldStore::open(&db_path).expect("open store");
+        store.ensure_account("headless_se_tx", "pw").expect("acct");
+        let ch = store
+            .create_character(NewCharacterSpec {
+                username: "headless_se_tx".to_string(),
+                name: "HeadlessSeTx".to_string(),
+                race: 0,
+                sex: 0,
+                class_id: 94,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 77,
+                hp: 2000.0,
+                max_hp: 2000.0,
+                mp: 2000.0,
+                max_mp: 2000.0,
+                cp: 500.0,
+                max_cp: 500.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: vec![],
+                starter_skills: vec![NewSkillSpec {
+                    self_id: 1230,
+                    name: "Prominence".to_string(),
+                    passive: false,
+                    level: 28,
+                }],
+                starter_shortcuts: vec![],
+            })
+            .expect("char")
+            .id;
+        store.record_experience(ch, 77, 10_000_000, 500_000, true).unwrap();
+        let book = store
+            .add_item(
+                ch,
+                AddItemSpec {
+                    self_id: 6622,
+                    name: "Secret Book of Giants".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: false,
+                },
+            )
+            .unwrap()[0]
+            .id;
+        let skill_101 = NewSkillSpec {
+            self_id: 1230,
+            name: "Prominence".to_string(),
+            passive: false,
+            level: 101,
+        };
+        let floors = [(76, 5_000_000i64), (77, 10_000_000i64), (78, 20_000_000i64)];
+        assert!(store.enchant_skill_atomic(ch, 600_000, 3_060_000, 5_000_000, &floors, Some(book), &skill_101).is_err());
+        assert!(store.enchant_skill_atomic(ch, 250_000, 3_060_000, 8_000_000, &floors, Some(book), &skill_101).is_err());
+        assert!(store.enchant_skill_atomic(ch, 250_000, 3_060_000, 5_000_000, &floors, Some(999_999), &skill_101).is_err());
+        let after_fail = store.character_by_id(ch).unwrap();
+        assert_eq!((after_fail.sp, after_fail.exp, after_fail.level), (500_000, 10_000_000, 77));
+        assert_eq!(after_fail.items.iter().filter(|i| i.self_id == 6622).count(), 1);
+        assert_eq!(store.skills_for_character(ch)[0].1, 28);
+
+        let (sp, exp, char_lv, lv) = store
+            .enchant_skill_atomic(ch, 250_000, 3_060_000, 5_000_000, &floors, Some(book), &skill_101)
+            .expect("commit");
+        assert_eq!((sp, exp, char_lv, lv), (250_000, 6_940_000, 76, 101));
+        assert_eq!(store.character_by_id(ch).unwrap().level, 76);
+        assert_eq!(store.character_by_id(ch).unwrap().items.iter().filter(|i| i.self_id == 6622).count(), 0);
+        assert_eq!(store.skills_for_character(ch)[0].1, 101);
         let _ = std::fs::remove_file(&db_path);
     }
 

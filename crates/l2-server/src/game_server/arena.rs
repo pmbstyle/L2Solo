@@ -1150,6 +1150,7 @@ fn build_opponent_view(duel: &ActiveArenaDuel) -> PlayerActorView {
         cp_regen_per_s: 0.0,
         has_movement_conditioned_stats: false,
         weight_penalty: 0,
+        gear_stats: super::stat_sources::GearCombatMultipliers::default(),
         is_noble: false,
         is_hero: false,
         mount_npc_id: 0,
@@ -1207,6 +1208,7 @@ fn default_opponent_combat_stats() -> l2_hot_combat_core::PlayerCombatStats {
         skill_mastery_mul: 1.0,
         debuff_vuln_mul: 1.0,
         cancel_vuln_mul: 1.0,
+        atk_reuse_mul: 1.0,
     }
 }
 
@@ -1601,6 +1603,7 @@ mod tests {
             cp_regen_per_s: 0.0,
             has_movement_conditioned_stats: false,
             weight_penalty: 0,
+            gear_stats: crate::game_server::stat_sources::GearCombatMultipliers::default(),
             is_noble: false,
             is_hero: false,
             mount_npc_id: 0,

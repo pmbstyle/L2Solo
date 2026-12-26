@@ -6897,8 +6897,13 @@ pub(in crate::game_server) mod tests {
             attack_packet_fields(&pkts).expect("player melee Attack (0x05)");
         assert_eq!((src, dst), (PLAYER_ID as i32, BOT_ID as i32));
         assert_eq!(flags & l2_hot_combat_core::HITFLAG_CRIT, 0);
+        let per_hit_p_atk = if stats.weapon_kind.is_dual_hit() {
+            stats.p_atk * 0.5
+        } else {
+            stats.p_atk
+        };
         let expected = js_round(calc_melee_damage(
-            stats.p_atk,
+            per_hit_p_atk,
             stats.p_atk_rnd,
             bot.p_def,
             false,
@@ -6910,7 +6915,7 @@ pub(in crate::game_server) mod tests {
         ) * 1.05) as i32;
         assert_eq!(damage, expected, "player melee vs bot applies pvpPhysDmg 1.05");
         let without_pvp = js_round(calc_melee_damage(
-            stats.p_atk,
+            per_hit_p_atk,
             stats.p_atk_rnd,
             bot.p_def,
             false,
