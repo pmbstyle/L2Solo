@@ -685,6 +685,20 @@ pub fn resolve_effect_stack_order(
     }
 }
 
+/// Maps a raw wire skill level to a comparable `(enchant_tier, rank)` pair so
+/// enchanted Cost-route levels (`141..=170`) never outrank higher Power-route
+/// levels (`101..=130`), and equal enchant steps on either route refresh cleanly.
+#[inline]
+pub fn effect_level_rank(level: i32) -> (i32, i32) {
+    if (101..=130).contains(&level) {
+        (1, level - 100)
+    } else if (141..=170).contains(&level) {
+        (1, level - 140)
+    } else {
+        (0, level.max(1))
+    }
+}
+
 /// Checks C4 stack displacement (`EffectStore.js::displacedBy`).
 ///
 /// Returns `None` if `incoming` is blocked by a strictly stronger existing effect.
@@ -709,7 +723,7 @@ pub fn check_effect_displacement(
 
     for (idx, entry) in existing.iter().enumerate() {
         if entry.key == incoming.key {
-            if entry.level > incoming.level {
+            if effect_level_rank(entry.level) > effect_level_rank(incoming.level) {
                 return None;
             }
             return Some(vec![idx]);
@@ -898,6 +912,12 @@ mod tests {
         assert_eq!(check_effect_displacement(&[k1.clone()], &k1), Some(vec![0]));
         assert_eq!(check_effect_displacement(&[k1.clone()], &k2), Some(vec![0]));
         assert_eq!(check_effect_displacement(&[k1.clone()], &k_other), Some(vec![]));
+        let cost_p1 = EffectStackMeta { key: "mental_shield", stack_family: None, level: 141, ..d1.clone() };
+        let power_p1 = EffectStackMeta { key: "mental_shield", stack_family: None, level: 101, ..d1.clone() };
+        let power_p30 = EffectStackMeta { key: "mental_shield", stack_family: None, level: 130, ..d1.clone() };
+        assert_eq!(check_effect_displacement(&[cost_p1.clone()], &power_p30), Some(vec![0]));
+        assert_eq!(check_effect_displacement(&[power_p30], &cost_p1), None);
+        assert_eq!(check_effect_displacement(&[cost_p1], &power_p1), Some(vec![0]));
 
         // Slot limit: 21 counted buffs evicts oldest (index 0)
         let mut buffs = Vec::new();

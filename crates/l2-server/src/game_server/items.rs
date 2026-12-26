@@ -1325,11 +1325,16 @@ impl GameRuntime {
                     if !semantic.cleanse.is_empty() {
                         s.effects.retain(|e| {
                             let drop = semantic.cleanse.iter().any(|entry| {
+                                let eff_base_lv = super::effects::normalize_effect_base_level(
+                                    &self.world_data,
+                                    e.id,
+                                    e.level,
+                                );
                                 l2_skills_core::lifecycle::cleanse_matches(
                                     &e.key,
                                     &e.category,
                                     e.id as i32,
-                                    e.level,
+                                    eff_base_lv,
                                     entry.category,
                                     entry.skill_id,
                                     entry.max_level,

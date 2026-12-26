@@ -3468,11 +3468,13 @@ fn apply_skill_cleanse(
             return false;
         }
         semantic.cleanse.iter().any(|entry| {
+            let eff_base_lv =
+                super::effects::normalize_effect_base_level(world_data, eff.id, eff.level);
             l2_skills_core::lifecycle::cleanse_matches(
                 &eff.key,
                 &eff.category,
                 eff.id as i32,
-                eff.level,
+                eff_base_lv,
                 entry.category,
                 entry.skill_id,
                 entry.max_level,
@@ -4026,7 +4028,8 @@ fn apply_skill_aggro(
 ) {
     let resolved = world_data.skill_def(cast.skill_id).and_then(|def| {
         let lv = def.resolve_level_def(cast.skill_level)?;
-        let sem = resolve_rule(
+        let ench_scale = l2_skills_core::skill_enchant::enchant_scaling(cast.skill_level);
+        let mut sem = resolve_rule(
             i32::try_from(cast.skill_id).ok()?,
             lv.level,
             &def.name,
@@ -4035,6 +4038,11 @@ fn apply_skill_aggro(
             def.spell,
             f64::from(def.distance),
         );
+        if ench_scale.land_rate_add_pct > 0.0
+            && let Some(rate) = sem.base_land_rate
+        {
+            sem.base_land_rate = Some((rate + ench_scale.land_rate_add_pct).min(100.0));
+        }
         Some((sem, lv.magic_level))
     });
     let (semantic_opt, level_magic_level) = match resolved {

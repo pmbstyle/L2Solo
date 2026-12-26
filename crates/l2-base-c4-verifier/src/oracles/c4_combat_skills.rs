@@ -7639,10 +7639,21 @@ fn check_skill_enchanting(
             .map_err(|e| format!("readonly query sp/exp/level/skill({sid}) for id={cid}: {e}"))
         };
 
-        // 1. Negative control: level < 76 / non-3rd-class must receive ActionFailed (no 0xfe:0x17).
+        const BITZ_ID: i32 = 7026;
+        const BITZ_SPOT: (i32, i32, i32) = (-83_326, 242_964, -3_718);
+        let open_bitz_dialog = |c: &mut C4WireClient| -> Result<(), String> {
+            let (_oid, html) = talk_to_npc_at(c, BITZ_ID, BITZ_SPOT, timeout)?;
+            if !html.to_ascii_lowercase().contains("bypass -h enchant-skill-list") {
+                return Err("Grand Master Bitz (7026) dialog missing enchant-skill-list link".to_string());
+            }
+            Ok(())
+        };
+
+        // 1. Negative control at Grand Master Bitz (7026): level < 76 / non-3rd-class must receive ActionFailed (no 0xfe:0x17).
         admin_set_level(&mut m, 40, timeout)?;
         admin_change_class(&mut m, 11, timeout)?;
         admin_change_class(&mut m, 12, timeout)?;
+        open_bitz_dialog(&mut m)?;
         let low_seq = m.next_seq();
         m.bypass("enchant-skill-list")?;
         m.wait_packet(low_seq, timeout, |p| p.opcode == Some(0x25))
@@ -7665,12 +7676,13 @@ fn check_skill_enchanting(
         }
         admin_full_buff(&mut t, timeout)?;
         admin_give_adena(&mut m, CHAR_1, 50_000_000, timeout)?;
+        open_bitz_dialog(&mut m)?;
         let no_sp_seq = m.next_seq();
         send_ex_enchant_req(&mut m, 0x07, 1230, 101)?;
         m.wait_packet(no_sp_seq, timeout, |p| p.opcode == Some(0x25))
             .map_err(|e| format!("0 SP / 0 Book enchant must emit ActionFailed: {e}"))?;
 
-        // Grant SP, buy books & Mana Potions; Lv 76 at 0% EXP MUST still reject (EXP floor).
+        // Grant SP, buy books & Mana Potions; Lv 76 at 0% EXP MUST still reject (EXP floor) even at Bitz 7026.
         send_admin_give_sp(&mut m, CHAR_1, 20_000_000, timeout)?;
         let _ = admin_shop_buy(&mut m, "enchant-skill-books", 6622, 6, timeout)?;
         let m_inv_mp = admin_shop_buy(&mut m, "supply-potions", 728, 20, timeout)?;
@@ -7683,6 +7695,11 @@ fn check_skill_enchanting(
         if lv_at_76 != 76 {
             return Err(format!("expected Lv 76 before floor check, got {lv_at_76}"));
         }
+        open_bitz_dialog(&mut m)?;
+        let fl_list_seq = m.next_seq();
+        m.bypass("enchant-skill-list")?;
+        m.wait_packet(fl_list_seq, timeout, |p| decode_ex_enchant_skill_list(&p.body).is_some())
+            .map_err(|e| format!("wait ExEnchantSkillList at Bitz before floor check: {e}"))?;
         let floor_seq = m.next_seq();
         send_ex_enchant_req(&mut m, 0x07, 1230, 101)?;
         m.wait_packet(floor_seq, timeout, |p| p.opcode == Some(0x25))
@@ -7763,6 +7780,31 @@ fn check_skill_enchanting(
         if lv_at_77 != 77 || exp0 <= exp_at_76 {
             return Err(format!("expected Lv 77 > Lv 76 exp: lv={lv_at_77}, exp76={exp_at_76}, exp77={exp0}"));
         }
+
+        // Remote no-trainer negative control at OPEN_SPOT (zero active NPC dialog):
+        // enchant-skill-list, 0xd0:0x06, and 0xd0:0x07 must all emit ActionFailed with zero mutation.
+        let rem_list_seq = m.next_seq();
+        m.bypass("enchant-skill-list")?;
+        m.wait_packet(rem_list_seq, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("remote enchant-skill-list must emit ActionFailed: {e}"))?;
+        if m.packets_from(rem_list_seq).any(|p| p.opcode == Some(0xfe) && decode_ex_enchant_skill_list(&p.body).is_some()) {
+            return Err("remote enchant-skill-list without trainer NPC returned ExEnchantSkillList".to_string());
+        }
+        let rem_info_seq = m.next_seq();
+        send_ex_enchant_req(&mut m, 0x06, 1230, 101)?;
+        m.wait_packet(rem_info_seq, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("remote 0xd0:0x06 must emit ActionFailed: {e}"))?;
+        let rem_req_seq = m.next_seq();
+        send_ex_enchant_req(&mut m, 0x07, 1230, 101)?;
+        m.wait_packet(rem_req_seq, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("remote 0xd0:0x07 must emit ActionFailed: {e}"))?;
+        let (sp_rem, exp_rem, lv_rem, sk_rem) = read_char_and_skill(&db_path, mid, 1230)?;
+        if (sp_rem, exp_rem, lv_rem, sk_rem) != (sp0, exp0, 77, base_1230) {
+            return Err(format!("remote enchant mutated state: ({sp_rem},{exp_rem},{lv_rem},{sk_rem})"));
+        }
+
+        // Open Grand Master Bitz (7026) dialog before valid skill-enchant requests.
+        open_bitz_dialog(&mut m)?;
 
         // Invalid level jump (+2 from base max) must reject.
         let jump_seq = m.next_seq();
@@ -7864,7 +7906,10 @@ fn check_skill_enchanting(
         m.wait_packet(sw_seq, timeout, |p| p.opcode == Some(0x25))
             .map_err(|e| format!("route switch 1230->142 must emit ActionFailed: {e}"))?;
 
-        // 4b. Live Power-route scaling check: 1230 lv 101 (+2% power) vs base 28 at identical Lv 76 m_atk.
+        // 4b. Return to OPEN_SPOT and run live Power-route scaling check: 1230 lv 101 (+2% power) vs base 28 at identical Lv 76 m_atk.
+        admin_teleport_and_appear(&mut m, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, timeout)?;
+        select_target(&mut m, tid, OPEN_SPOT.0 + 35, OPEN_SPOT.1, OPEN_SPOT.2, timeout)?;
+        m.pump(Duration::from_millis(250));
         let m_101_matk = ui_after_101.m_atk;
         if m_101_matk != m_base_matk {
             return Err(format!("expected identical Lv 76 m_atk before/after Power enchant, got {m_base_matk} vs {m_101_matk}"));
@@ -7993,6 +8038,11 @@ fn check_skill_enchanting(
             return Err(format!("base Aura Flare 1231 expected exact mpConsume1=14, got {flare_mp1_base}"));
         }
         m.pump(Duration::from_millis(2600));
+        open_bitz_dialog(&mut m)?;
+        let c_list_seq = m.next_seq();
+        m.bypass("enchant-skill-list")?;
+        m.wait_packet(c_list_seq, timeout, |p| decode_ex_enchant_skill_list(&p.body).is_some())
+            .map_err(|e| format!("wait ExEnchantSkillList for 1231 Cost: {e}"))?;
         let mut cur_1231 = base_1231;
         for _ in 0..8 {
             let target_lv = if cur_1231 == base_1231 { 141 } else { cur_1231 + 1 };
@@ -8014,6 +8064,9 @@ fn check_skill_enchanting(
         if cur_1231 < 141 {
             return Err("1231->141 Cost enchant never succeeded".to_string());
         }
+        admin_teleport_and_appear(&mut m, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, timeout)?;
+        select_target(&mut m, tid, OPEN_SPOT.0 + 35, OPEN_SPOT.1, OPEN_SPOT.2, timeout)?;
+        m.pump(Duration::from_millis(250));
         let flare_mp1_cost = measure_aura_flare_mp1(&mut m, cur_1231, "cost 1231")?;
         if flare_mp1_cost != 13 {
             return Err(format!("Cost-enchanted Aura Flare 1231 (lv {cur_1231}) expected exact mpConsume1=13 (floor(14*0.98)), got {flare_mp1_cost}"));
@@ -8034,6 +8087,11 @@ fn check_skill_enchanting(
         // 7. Failure reset verification: reset to Lv 77 for clean EXP buffer & 40% success / 60% fail at +7.
         admin_set_level(&mut m2, 77, timeout)?;
         let _ = admin_shop_buy(&mut m2, "enchant-skill-books", 6622, 15, timeout)?;
+        open_bitz_dialog(&mut m2)?;
+        let f_list_seq = m2.next_seq();
+        m2.bypass("enchant-skill-list")?;
+        m2.wait_packet(f_list_seq, timeout, |p| decode_ex_enchant_skill_list(&p.body).is_some())
+            .map_err(|e| format!("wait ExEnchantSkillList for fail-reset loop: {e}"))?;
         let mut cur_1230 = 101;
         let mut saw_fail_reset = false;
         for _ in 0..35 {
@@ -8062,6 +8120,35 @@ fn check_skill_enchanting(
             return Err("never observed a skill enchant failure reset (1441) within 35 attempts".to_string());
         }
 
+        // 7b. Out-of-range trainer guard: walk >250u away from Bitz (two open legs along y=242804,
+        // hypot(400,160)=430u, nswe=15 in 17_25.l2j) keeping dialog/trainer state open.
+        let (oor_sp0, oor_exp0, oor_lv0, oor_sk0) = read_char_and_skill(&db_path, mid, 1230)?;
+        let oor_spd = latest_user_info_for(&m2, mid, 0)
+            .map(|ui| (f64::from(ui.run_spd) * ui.move_speed_mul).max(60.0))
+            .unwrap_or(115.0);
+        let oor_p1 = (BITZ_SPOT.0, BITZ_SPOT.1 - 160, BITZ_SPOT.2);
+        let oor_p2 = (BITZ_SPOT.0 + 400, BITZ_SPOT.1 - 160, BITZ_SPOT.2);
+        let w1_seq = m2.next_seq();
+        m2.walk(oor_p1.0, oor_p1.1, oor_p1.2, BITZ_SPOT.0, BITZ_SPOT.1, BITZ_SPOT.2)?;
+        let _ = m2.wait_packet(w1_seq, timeout, |p| p.opcode == Some(0x01));
+        m2.pump(Duration::from_secs_f64((160.0 / oor_spd) + 0.6));
+        let w2_seq = m2.next_seq();
+        m2.walk(oor_p2.0, oor_p2.1, oor_p2.2, oor_p1.0, oor_p1.1, oor_p1.2)?;
+        let _ = m2.wait_packet(w2_seq, timeout, |p| p.opcode == Some(0x01));
+        m2.pump(Duration::from_secs_f64((400.0 / oor_spd) + 1.2));
+        let oor_info_seq = m2.next_seq();
+        send_ex_enchant_req(&mut m2, 0x06, 1230, 101)?;
+        m2.wait_packet(oor_info_seq, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("out-of-range 0xd0:0x06 must emit ActionFailed: {e}"))?;
+        let oor_req_seq = m2.next_seq();
+        send_ex_enchant_req(&mut m2, 0x07, 1230, 101)?;
+        m2.wait_packet(oor_req_seq, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("out-of-range 0xd0:0x07 must emit ActionFailed: {e}"))?;
+        let (oor_sp1, oor_exp1, oor_lv1, oor_sk1) = read_char_and_skill(&db_path, mid, 1230)?;
+        if (oor_sp1, oor_exp1, oor_lv1, oor_sk1) != (oor_sp0, oor_exp0, oor_lv0, oor_sk0) {
+            return Err(format!("out-of-range enchant mutated state: ({oor_sp0},{oor_exp0},{oor_lv0},{oor_sk0}) -> ({oor_sp1},{oor_exp1},{oor_lv1},{oor_sk1})"));
+        }
+
         // 8. Live toggle exclusion on Phoenix Knight `t` (class 0->4->5->90), who provably owns
         // max-base-level toggles by Lv 76 (Relax 226, Holy Blade 196, Holy Armor 197, Aegis Stance
         // 318, Shield Fortress 322, Fortitude 335). Provide full SP, Lv 77 EXP buffer, and Book 6622.
@@ -8080,6 +8167,7 @@ fn check_skill_enchanting(
                 ));
             }
         }
+        open_bitz_dialog(&mut t)?;
         let t_list_seq = t.next_seq();
         t.bypass("enchant-skill-list")?;
         let t_list_pkt = t

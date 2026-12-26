@@ -60,6 +60,24 @@ fn skill_base_max_and_mp(world_data: &LoadedWorldData, skill_id: u32) -> Option<
     Some((base_max, has_mp_cost, def.name.clone()))
 }
 
+/// Returns the object ID of the Guild Master / Trainer / Temple Priest NPC
+/// whose dialog is currently open and within `TALK_RANGE` (`250u`).
+fn nearby_skill_enchant_npc(state: &WorldState, conn_id: u64) -> Option<u32> {
+    let active_talk = state.sessions.get(&conn_id)?.active_npc_talk.as_ref()?;
+    let (npc_obj_id, npc_self_id) = super::teleport::has_nearby_talk_npc(state, conn_id)?;
+    if npc_obj_id != active_talk.object_id || npc_self_id != active_talk.self_id {
+        return None;
+    }
+    let npc = state.npc_world.npcs.get(&npc_obj_id)?;
+    if super::admin::is_temple_priest(npc_self_id)
+        || super::admin::is_skill_trainer_npc(&npc.template.kind, &npc.template.title)
+    {
+        Some(npc_obj_id)
+    } else {
+        None
+    }
+}
+
 fn can_use_skill_enchant(state: &WorldState, conn_id: u64) -> Option<i64> {
     let session = state.sessions.get(&conn_id)?;
     if session.phase != ConnPhase::InWorld {
@@ -134,6 +152,11 @@ pub(super) fn send_enchant_skill_list(
     conn_id: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) {
+    let Some(npc_obj_id) = nearby_skill_enchant_npc(state, conn_id) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
     let Some(char_id) = can_use_skill_enchant(state, conn_id) else {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -152,6 +175,9 @@ pub(super) fn send_enchant_skill_list(
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
+    }
+    if let Some(session) = state.sessions.get_mut(&conn_id) {
+        session.active_skill_trainer = Some(npc_obj_id);
     }
     let entries = eligible_entries(world_data, &ch, &skills);
     let pkt = encode_ex_enchant_skill_list(&entries);
@@ -183,6 +209,11 @@ pub(super) fn on_request_ex_enchant_skill_info(
         let pkt = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &pkt, outbound);
     };
+    let active_trainer = state.sessions.get(&conn_id).and_then(|s| s.active_skill_trainer);
+    if active_trainer.is_none() || nearby_skill_enchant_npc(state, conn_id) != active_trainer {
+        fail(state, outbound);
+        return;
+    }
     let Some(char_id) = can_use_skill_enchant(state, conn_id) else {
         fail(state, outbound);
         return;
@@ -252,6 +283,11 @@ pub(super) fn on_request_ex_enchant_skill(
         let pkt = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &pkt, outbound);
     };
+    let active_trainer = state.sessions.get(&conn_id).and_then(|s| s.active_skill_trainer);
+    if active_trainer.is_none() || nearby_skill_enchant_npc(state, conn_id) != active_trainer {
+        fail(state, outbound);
+        return;
+    }
     let Some(char_id) = can_use_skill_enchant(state, conn_id) else {
         fail(state, outbound);
         return;
@@ -560,13 +596,64 @@ mod tests {
         });
         let wall_clock = WallClock::new();
         let start_ms = wall_clock.now_ms();
+        let mut npc_world = NpcWorld::new(7);
+        let trainer_tmpl = Arc::clone(wd.npc_templates.get(&7026).expect("Grand Master 7026"));
+        let trainer_id = 0x4000_0001u32;
+        npc_world.npcs.insert(
+            trainer_id,
+            super::npc_world::NpcInstance {
+                id: trainer_id,
+                template: Arc::clone(&trainer_tmpl),
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                show_summon_animation: false,
+                state_attack: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: 0,
+                home_y: 0,
+                home_z: 0,
+            },
+        );
+        let _ = hot_world.upsert_entity(l2_hot_world_core::EntitySpec {
+            entity_id: trainer_id,
+            flags: FLAG_ALIVE,
+            hp: 1000.0,
+            max_hp: 1000.0,
+            mp: 500.0,
+            max_mp: 500.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 1.0,
+            mp_regen: 1.0,
+            cp_regen: 0.0,
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            move_speed: 0.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        if let Some(s) = sessions.get_mut(&1u64) {
+            s.active_npc_talk = Some(super::npc_dialog::ActiveNpcTalk {
+                self_id: trainer_tmpl.self_id,
+                object_id: trainer_id,
+                name: trainer_tmpl.name.clone(),
+                title: trainer_tmpl.title.clone(),
+            });
+            s.active_skill_trainer = Some(trainer_id);
+        }
         let state = WorldState {
             sim: WorldSim::default(),
             sessions,
             char_to_conn,
             hot_world,
             aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
-            npc_world: NpcWorld::new(7),
+            npc_world,
             ground_items: GroundItemWorld::new(),
             geodata: geodata::NativeGeodata::new(PathBuf::new()),
             arena_duel: None,
@@ -799,6 +886,105 @@ mod tests {
         let (_, _, _, lv76_eff_max_mp, _) =
             build_actor_user_info_with_effects(&state, 1, &wd, &after_pos, 0).unwrap();
         assert!((f64::from(post_snap.max_mp) - lv76_eff_max_mp).abs() < 1.0, "hot_world max_mp matches deleveled Lv 76 max_mp: {} vs {} (base {})", post_snap.max_mp, lv76_eff_max_mp, lv76_max_mp);
+        let _ = std::fs::remove_file(&db);
+    }
+
+    #[test]
+    fn trainer_dialog_and_range_guard_blocks_remote_wrong_npc_and_far_enchant() {
+        let (wd, store, mut state, char_id, _book_id, db) = test_world();
+        let before = store.lock().unwrap().character_by_id(char_id).unwrap();
+        let is_action_failed = |out: &[OutboundCmd]| -> bool {
+            out.iter().any(|c| match c {
+                OutboundCmd::Send(1, frame) => {
+                    l2_c4_protocol::unframe_body(frame).ok().and_then(|b| b.first()) == Some(&0x25)
+                }
+                _ => false,
+            })
+        };
+        let has_opcode = |out: &[OutboundCmd], op: u8| -> bool {
+            out.iter().any(|c| match c {
+                OutboundCmd::Send(1, frame) => {
+                    l2_c4_protocol::unframe_body(frame).ok().and_then(|b| b.first()) == Some(&op)
+                }
+                _ => false,
+            })
+        };
+
+        // 1. No active trainer dialog at all -> list, info, and enchant all reject.
+        let saved_talk = state.sessions.get_mut(&1).unwrap().active_npc_talk.take();
+        let saved_trainer = state.sessions.get_mut(&1).unwrap().active_skill_trainer.take();
+        let mut out = Vec::new();
+        send_enchant_skill_list(&wd, &store, &mut state, 1, &mut out);
+        assert!(is_action_failed(&out) && !has_opcode(&out, 0xfe), "no-dialog list must reject");
+        out.clear();
+        on_request_ex_enchant_skill_info(&wd, &store, &mut state, 1, 1230, 101, &mut out);
+        assert!(is_action_failed(&out) && !has_opcode(&out, 0xfe), "no-dialog info must reject");
+        out.clear();
+        on_request_ex_enchant_skill(&wd, &store, &mut state, 1, 1230, 101, &mut out);
+        assert!(is_action_failed(&out), "no-dialog enchant must reject");
+
+        // 2. Non-trainer NPC (Merchant 7001) dialog -> reject.
+        let merch_tmpl = Arc::clone(wd.npc_templates.get(&7001).expect("Merchant 7001"));
+        let merch_id = 0x4000_0002u32;
+        state.npc_world.npcs.insert(
+            merch_id,
+            super::npc_world::NpcInstance {
+                id: merch_id,
+                template: Arc::clone(&merch_tmpl),
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                show_summon_animation: false,
+                state_attack: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: 0,
+                home_y: 0,
+                home_z: 0,
+            },
+        );
+        let _ = state.hot_world.upsert_entity(l2_hot_world_core::EntitySpec {
+            entity_id: merch_id,
+            flags: FLAG_ALIVE,
+            hp: 1000.0, max_hp: 1000.0, mp: 500.0, max_mp: 500.0, cp: 0.0, max_cp: 0.0,
+            hp_regen: 1.0, mp_regen: 1.0, cp_regen: 0.0,
+            x: 0.0, y: 0.0, z: 0.0, move_speed: 0.0, aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
+        });
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(super::npc_dialog::ActiveNpcTalk {
+            self_id: merch_tmpl.self_id,
+            object_id: merch_id,
+            name: merch_tmpl.name.clone(),
+            title: merch_tmpl.title.clone(),
+        });
+        state.sessions.get_mut(&1).unwrap().active_skill_trainer = Some(merch_id);
+        out.clear();
+        send_enchant_skill_list(&wd, &store, &mut state, 1, &mut out);
+        assert!(is_action_failed(&out) && !has_opcode(&out, 0xfe), "merchant list must reject");
+        out.clear();
+        on_request_ex_enchant_skill(&wd, &store, &mut state, 1, 1230, 101, &mut out);
+        assert!(is_action_failed(&out), "merchant enchant must reject");
+
+        // 3. Trainer dialog open, but player >250u away -> reject.
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = saved_talk;
+        state.sessions.get_mut(&1).unwrap().active_skill_trainer = saved_trainer;
+        let _ = state.hot_world.set_position(char_id as u32, 300.0, 0.0, 0.0);
+        out.clear();
+        on_request_ex_enchant_skill_info(&wd, &store, &mut state, 1, 1230, 101, &mut out);
+        assert!(is_action_failed(&out) && !has_opcode(&out, 0xfe), "out-of-range info must reject");
+        out.clear();
+        on_request_ex_enchant_skill(&wd, &store, &mut state, 1, 1230, 101, &mut out);
+        assert!(is_action_failed(&out), "out-of-range enchant must reject");
+        let after_rej = store.lock().unwrap().character_by_id(char_id).unwrap();
+        assert_eq!((after_rej.sp, after_rej.exp, after_rej.level), (before.sp, before.exp, before.level));
+        assert_eq!(after_rej.items.iter().filter(|i| i.self_id == 6622).count(), 1);
+
+        // 4. Positive control: back in range with Grand Master 7026 dialog -> info succeeds.
+        let _ = state.hot_world.set_position(char_id as u32, 0.0, 0.0, 0.0);
+        out.clear();
+        on_request_ex_enchant_skill_info(&wd, &store, &mut state, 1, 1230, 101, &mut out);
+        assert!(has_opcode(&out, 0xfe) && !is_action_failed(&out), "in-range trainer info must succeed");
         let _ = std::fs::remove_file(&db);
     }
 }
