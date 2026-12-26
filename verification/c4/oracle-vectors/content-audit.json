@@ -75,24 +75,7 @@
           12526,
           12527
         ],
-        "disabledReasonMismatches": [
-          11,
-          12,
-          13,
-          14,
-          15,
-          16,
-          17,
-          18,
-          19,
-          31,
-          32,
-          33,
-          35,
-          37,
-          38,
-          39
-        ]
+        "disabledReasonMismatches": []
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -174,7 +157,7 @@
       },
       "expected": {
         "liveDeclarativeQuestsRuntimeCovered": 41,
-        "activeQuestsTotal": 174,
+        "activeQuestsTotal": 190,
         "activeQuestsUnchecked": 0,
         "strongTypeBindingsValueAudited": 588,
         "spawnTemplateRowsCountAudited": 4614,
@@ -182,7 +165,7 @@
         "skillBindingsCountDuplicateTemplateAudit": 9781,
         "representativeRewardRowsCompared": 7,
         "recipeSourceQuestsItemAudited": 11,
-        "disabledReasonsAudited": 16,
+        "disabledReasonsAudited": 0,
         "affectedIdsAudited": {
           "grandBoss": 12,
           "raidBalance": 479,
@@ -190,7 +173,7 @@
         },
         "perQuestScriptsModeledInLean": 0,
         "uncheckedLedger": [
-          "full per-quest reward values for 174 active quests",
+          "full per-quest reward values for 190 active quests",
           "full 3,787 NPC row audit",
           "full item/recipe catalog audit (D2)",
           "public C4 per-quest script comparison for every quest"

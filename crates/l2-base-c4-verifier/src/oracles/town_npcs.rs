@@ -2569,22 +2569,16 @@ fn audit_static_town_and_quest_vectors(
             .and_then(|e| e.get("stillMissing"))
             .and_then(Value::as_object)
             .ok_or_else(|| "missing expected.stillMissing object".to_string())?;
-        if still.is_empty() {
-            return Err("expected.stillMissing must be non-empty".to_string());
+        if !still.is_empty() {
+            return Err(format!("expected.stillMissing must be empty, got {still:?}"));
         }
         let mut total_refs = 0usize;
         let mut missing_npcs = Vec::new();
         let mut missing_spawns = Vec::new();
-        for (qid, arr_val) in still {
-            let arr = arr_val
-                .as_array()
-                .ok_or_else(|| format!("stillMissing.{qid} is not an array"))?;
-            for id_val in arr {
-                let raw = id_val
-                    .as_i64()
-                    .ok_or_else(|| format!("stillMissing.{qid} contains non-integer {id_val}"))?;
-                let id = i32::try_from(raw)
-                    .map_err(|_| format!("stillMissing.{qid} id out of i32: {raw}"))?;
+        for qid in [11, 12, 13, 14, 15, 16, 17, 18, 19, 31, 32, 33, 35, 37, 38, 39] {
+            let meta = scripted::meta(qid)
+                .ok_or_else(|| format!("missing scripted meta for re-enabled Q{qid}"))?;
+            for &id in meta.npcs.iter().chain(meta.kill_npcs.iter()) {
                 total_refs += 1;
                 if !templates.contains(&id) {
                     missing_npcs.push(format!("q{qid}:{id}"));
@@ -3552,14 +3546,14 @@ fn run_live_quest_npc_availability_e2e(
             }
         }
 
-        // 2. Negative control: disabled Q11 must not accept at Cadmon (8296)
+        // 2. Negative control: Lv 20 player must not accept Q11 (min_level 74) at Cadmon (8296)
         let _ = talk_npc_live(&mut client, 8296, (147_920, -59_424, -2_976), timeout)?;
         let _ = send_quest_bypass_live(&mut client, "quest 11 start", timeout)?;
         if request_quest_ids_live(&mut client, timeout)?.contains(&11) {
-            return Err("negative control failed: disabled Q11 appeared in QuestList (0x80)".to_string());
+            return Err("negative control failed: Lv 20 accepted Lv 74+ Q11 in QuestList (0x80)".to_string());
         }
         if read_quest_row_ro(db_path, CH, 11)?.is_some() {
-            return Err("negative control failed: disabled Q11 persisted to character_quests".to_string());
+            return Err("negative control failed: Lv 20 persisted Lv 74+ Q11 to character_quests".to_string());
         }
 
         // 3. Positive control: full live E2E playthrough of Q1 (Letters of Love)
@@ -3589,7 +3583,7 @@ fn run_live_quest_npc_availability_e2e(
         }
 
         Ok(format!(
-            "live-verified {}/{} added NPCs (NpcInfo+Html), disabled Q11 rejected, Q1 completed (+1 item 906)",
+            "live-verified {}/{} added NPCs (NpcInfo+Html), Lv20 Q11 level-gate rejected, Q1 completed (+1 item 906)",
             ADDED_QUEST_NPCS.len(),
             ADDED_QUEST_NPCS.len()
         ))

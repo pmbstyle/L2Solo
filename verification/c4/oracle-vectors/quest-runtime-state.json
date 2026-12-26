@@ -65,12 +65,12 @@
           "thirdProf": 1,
           "clan": 2
         },
-        "disabled": 16,
-        "active": 174,
-        "registered": 174,
+        "disabled": 0,
+        "active": 190,
+        "registered": 190,
         "unregistered": 0,
         "familyActive": {
-          "scripted": 66,
+          "scripted": 82,
           "mid": 27,
           "secondProf": 25,
           "forest": 5,
@@ -99,42 +99,8 @@
         "source": "crates/l2-quest-core/src/registry.rs DISABLED_QUEST_REASONS and template/spawn audit"
       },
       "expected": {
-        "disabledIds": [
-          11,
-          12,
-          13,
-          14,
-          15,
-          16,
-          17,
-          18,
-          19,
-          31,
-          32,
-          33,
-          35,
-          37,
-          38,
-          39
-        ],
-        "staleReasons": {
-          "11": "all required NPC templates and spawns present in data/",
-          "12": "all required NPC templates and spawns present in data/",
-          "13": "all required NPC templates and spawns present in data/",
-          "14": "all required NPC templates and spawns present in data/",
-          "15": "all required NPC templates and spawns present in data/",
-          "16": "all required NPC templates and spawns present in data/",
-          "17": "all required NPC templates and spawns present in data/",
-          "18": "all required NPC templates and spawns present in data/",
-          "19": "all required NPC templates and spawns present in data/",
-          "31": "all required NPC templates and spawns present in data/",
-          "32": "all required NPC templates and spawns present in data/",
-          "33": "all required NPC templates and spawns present in data/",
-          "35": "all required NPC templates and spawns present in data/",
-          "37": "all required NPC templates and spawns present in data/",
-          "38": "all required NPC templates and spawns present in data/",
-          "39": "all required NPC templates and spawns present in data/"
-        },
+        "disabledIds": [],
+        "staleReasons": {},
         "stillMissing": {}
       },
       "provenance": {
@@ -154,7 +120,7 @@
           "501": true,
           "1002": true
         },
-        "registryHandlers": 174
+        "registryHandlers": 190
       },
       "expected": {
         "handlesNpcForNonDeclarative": true,

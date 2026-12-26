@@ -14,27 +14,9 @@ pub const EQUIPMENT_TOOLS_BY_QUEST: &[(i32, &[i32])] = &[
 ];
 
 /// Disabled C4 quests whose required NPC/spawn templates are currently absent from the datapack.
-pub const DISABLED_QUEST_REASONS: &[(i32, &str)] = &[
-    (11, "Required NPC templates are absent: 8296, 8256, 8371"),
-    (12, "Required NPC templates are absent: 8296, 8258, 8378"),
-    (13, "Required NPC templates are absent: 8274, 8539"),
-    (14, "Required NPC templates are absent: 8263, 8538"),
-    (15, "Required NPC templates are absent: 8302, 8517, 8518"),
-    (16, "Required NPC templates are absent: 8517, 8512-8516"),
-    (17, "Required NPC templates are absent: 8517, 8508-8511"),
-    (18, "Required NPC templates are absent: 8314, 8315, 8555"),
-    (19, "Required NPC templates are absent: 8302, 8537"),
-    (31, "Required NPC templates are absent: 8555, 8661-8665"),
-    (
-        32,
-        "Required NPC template 8706 is absent and kill target 135 has no world spawn",
-    ),
-    (33, "Required NPC template 8520 is absent"),
-    (35, "Required kill target 135 has no world spawn"),
-    (37, "Required NPC templates are absent: 8520, 8521, 8627"),
-    (38, "Required NPC templates are absent: 1100, 1101"),
-    (39, "Required NPC template 925 is absent"),
-];
+/// All 16 formerly disabled C4 quests (`Q11–Q19`, `Q31–Q33`, `Q35`, `Q37–Q39`) now have full NPC
+/// templates and world spawns loaded in `data/Npcs/` and are active.
+pub const DISABLED_QUEST_REASONS: &[(i32, &str)] = &[];
 
 pub fn disabled_reason(quest_id: i32) -> Option<&'static str> {
     DISABLED_QUEST_REASONS
@@ -60,8 +42,13 @@ mod tests {
 
     #[test]
     fn disabled_and_equipment_tools_lookup() {
-        assert!(disabled_reason(11).is_some());
-        assert!(disabled_reason(34).is_none());
+        assert!(DISABLED_QUEST_REASONS.is_empty());
+        for qid in [11, 12, 13, 14, 15, 16, 17, 18, 19, 31, 32, 33, 34, 35, 37, 38, 39] {
+            assert!(
+                disabled_reason(qid).is_none(),
+                "C4 quest Q{qid} must be enabled"
+            );
+        }
         let tools = equipment_tools_for_active(&[104, 999, 403]);
         assert_eq!(tools, vec![748, 1181, 1182]);
     }

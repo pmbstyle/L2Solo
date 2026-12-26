@@ -720,4 +720,59 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn reenabled_high_level_starter_quests_enforce_c4_min_levels() {
+        let cases: &[(i32, i32, i32)] = &[
+            (11, 8296, 74),
+            (12, 8296, 74),
+            (13, 8274, 74),
+            (14, 8263, 74),
+            (15, 8302, 60),
+            (16, 8517, 62),
+            (17, 8517, 61),
+            (18, 8314, 66),
+            (19, 8302, 63),
+            (31, 8555, 66),
+            (32, 7120, 45),
+        ];
+        let mut zero_rng = || 0.0;
+        for &(qid, start_npc, min_level) in cases {
+            let below = ScriptedContext {
+                status: QuestStatus::Created,
+                level: min_level - 1,
+                ..ScriptedContext::default()
+            };
+            let talk_below = on_talk(qid, &below, start_npc, &mut zero_rng);
+            let html_below = talk_below.html.unwrap_or_default();
+            assert!(
+                !html_below.contains(&format!("quest {qid} start")),
+                "Q{qid} offered Accept below C4 min_level {min_level}: {html_below}"
+            );
+            assert!(
+                on_event(qid, &below, "start", &mut zero_rng).actions.is_empty(),
+                "Q{qid} accepted below C4 min_level {min_level}"
+            );
+
+            let eligible = ScriptedContext {
+                status: QuestStatus::Created,
+                level: min_level,
+                ..ScriptedContext::default()
+            };
+            let talk_ok = on_talk(qid, &eligible, start_npc, &mut zero_rng);
+            let html_ok = talk_ok.html.unwrap_or_default();
+            assert!(
+                html_ok.contains(&format!("quest {qid} start")),
+                "Q{qid} did not offer Accept at C4 min_level {min_level}: {html_ok}"
+            );
+            let start_ok = on_event(qid, &eligible, "start", &mut zero_rng);
+            assert!(
+                start_ok
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a, QuestAction::SetState(QuestStatus::Started))),
+                "Q{qid} failed to start at C4 min_level {min_level}"
+            );
+        }
+    }
 }
