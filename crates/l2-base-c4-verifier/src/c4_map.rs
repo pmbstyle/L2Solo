@@ -1,7 +1,7 @@
 //! Unified Honest C4 (Protocol 656) Completeness Map for Layer 1 (0 bots).
 //!
-//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 199
-//! normal-path oracle checks across the 8 verifier modules (195 domain checks
+//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 208
+//! normal-path oracle checks across the 8 verifier modules (204 domain checks
 //! plus 4 harness infrastructure checks), explicitly enumerates every `Blind`
 //! subsystem and remaining JS/MJS tooling debt, and enforces strict check
 //! bijection against the oracle source files on disk.
@@ -247,7 +247,7 @@ pub struct CompletenessMapReport {
 }
 
 /// The 4 harness-infrastructure checks excluded from gameplay contract counts
-/// but explicitly accounted for in the 199/199 check bijection.
+/// but explicitly accounted for in the 208/208 check bijection.
 pub const HARNESS_INFRA_CHECK_IDS: &[&str] = &[
     "lobby_relog::clean_shutdown",
     "lobby_relog::admin_buff_persisted",
@@ -293,7 +293,7 @@ pub const FAIL_ONLY_HARNESS_GUARD_IDS: &[&str] = &[
     "town_npcs::world_sweep_char_setup",
 ];
 
-/// Canonical list of all 199 normal-path check IDs across all 8 oracle modules.
+/// Canonical list of all 208 normal-path check IDs across all 8 oracle modules.
 pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     // lobby_relog (17)
     "lobby_relog::login_server_auth",
@@ -398,11 +398,12 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "clans_economy_endgame::private_store_manage_sell",
     "clans_economy_endgame::private_store_buy_package",
     "clans_economy_endgame::private_store_quit_unlocks_trade",
-    // c4_services_world (30)
+    // c4_services_world (31)
     "c4_services_world::karma_npc_refusal",
     "c4_services_world::multisell_list_tax_enchant",
     "c4_services_world::quest_limit_16",
     "c4_services_world::quest_registry_completeness",
+    "c4_services_world::quest_playthroughs_e2e",
     "c4_services_world::consumable_skill_integrity",
     "c4_services_world::skill_books_and_catalog",
     "c4_services_world::clan_hall_doors_and_catalog",
@@ -456,7 +457,7 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_combat_skills::cp_combat_potions_regen",
     "c4_combat_skills::enchanting_beyond_plus_one",
     "c4_combat_skills::henna_tattoos",
-    // c4_party_pets_ai (22)
+    // c4_party_pets_ai (26)
     "c4_party_pets_ai::live_geodata_movement_los",
     "c4_party_pets_ai::party_individual_level_gap_penalty",
     "c4_party_pets_ai::party_remainder_random_distribution",
@@ -466,6 +467,7 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_party_pets_ai::pet_hunger_autofeed_starvation_and_logout",
     "c4_party_pets_ai::pet_inventory_equip_rename_and_pk_drop",
     "c4_party_pets_ai::pet_death_exp_penalty_war_or_siege_only",
+    "c4_party_pets_ai::pet_death_vanish_timer",
     "c4_party_pets_ai::pet_summon_soulshot_spiritshot",
     "c4_party_pets_ai::pet_exp_share_3d_radius_1500_and_party_order",
     "c4_party_pets_ai::party_full_inventory_skip_and_quest_item_owner",
@@ -479,10 +481,15 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_party_pets_ai::mob_social_assist_clan_attacked",
     "c4_party_pets_ai::raid_leash_teleport_and_peace_zone_reset",
     "c4_party_pets_ai::geodata_los_diagonal_slope_and_closed_doors",
-    // c4_endgame_systems (22)
+    "c4_party_pets_ai::swimming_drowning_breath",
+    "c4_party_pets_ai::fall_damage_live",
+    "c4_party_pets_ai::day_night_cycle",
+    // c4_endgame_systems (26)
     "c4_endgame_systems::fishing_wire_packets_ex_13_to_16",
+    "c4_endgame_systems::fishing_full_catch_loop",
     "c4_endgame_systems::crystallize_live",
     "c4_endgame_systems::dwarven_craft_live",
+    "c4_endgame_systems::private_manufacture_store",
     "c4_endgame_systems::clan_warehouse_cp_cl_view_privilege",
     "c4_endgame_systems::clan_penalties_5d_7d_10d",
     "c4_endgame_systems::alliance_oust_24h_penalty",
@@ -502,6 +509,8 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_endgame_systems::olympiad_live_1v1_match",
     "c4_endgame_systems::castle_siege_full_loop",
     "c4_endgame_systems::manor_full_loop",
+    "c4_endgame_systems::clan_lv3_to_5_skills_notices",
+    "c4_endgame_systems::alliance_full_lifecycle",
 ];
 
 /// Complete honest registry of all C4 (656) contracts across Domains 0..=10.
@@ -988,19 +997,19 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
     C4Contract {
         id: "d2.skill_dispatch_controls",
         domain: DomainId::Domain2,
-        title: "Skill dispatch basic controls smoke",
-        status: ContractStatus::SmokeOnly,
+        title: "Skill dispatch controls, seated guard, reuse gating, and mid-cast target loss cancel",
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["combat_ai_pets::skill_dispatch_controls"],
-        gap_reason: "Basic dispatch guard smoke only; does not cover cast cancel, target loss, or reuse gating across skill kinds.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d2.equipment_reflect_catalog_audit",
         domain: DomainId::Domain2,
-        title: "Equipment reflect catalog source grep audit",
-        status: ContractStatus::SmokeOnly,
+        title: "Equipment reflect catalog audit and live Nightmare Heavy shield combat reflection",
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["combat_ai_pets::equipment_reflect_catalog_audit"],
-        gap_reason: "Static source grep audit only; zero live combat reflection verified.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1052,9 +1061,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d2.skill_books_and_catalog",
         domain: DomainId::Domain2,
         title: "Spellbook requirements & core C4 skill catalog",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_services_world::skill_books_and_catalog"],
-        gap_reason: "Zero positive control for AcquireSkill (0x6c) so a stub SystemMessage passes, plus JSON ID presence only.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1213,10 +1222,10 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
     C4Contract {
         id: "d2.sa_weapon_procs_partial",
         domain: DomainId::Domain2,
-        title: "Weapon Special Ability live proc coverage",
-        status: ContractStatus::StubBypassable,
+        title: "Weapon Special Ability live coverage (stat, on-cast, on-crit, Cheap Shot, and Miser)",
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["combat_ai_pets::sa_weapon_procs"],
-        gap_reason: "Verifies only 1 SA proc live; omits remaining stat, on-crit, Cheap Shot, and Miser SA categories.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1326,9 +1335,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d3.private_manufacture_store",
         domain: DomainId::Domain3,
         title: "Private Manufacture Store (0xb0-0xb7)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for opening a Dwarven manufacture workshop, setting prices, and crafting for another player.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_endgame_systems::private_manufacture_store"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1344,9 +1353,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d3.fishing_full_catch_loop",
         domain: DomainId::Domain3,
         title: "Fishing full catch loop (ExFishingStartCombat 0x15, HpRegen 0x16, Pump/Reel, End 0x14, fish drop)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for the full fishing minigame combat loop through fish reward or line break.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_endgame_systems::fishing_full_catch_loop"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1411,18 +1420,18 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d4.swimming_drowning_breath",
         domain: DomainId::Domain4,
         title: "Swimming, breath gauge & drowning damage live",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for entering water zones, breath countdown, and drowning HP loss.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_party_pets_ai::swimming_drowning_breath"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d4.fall_damage_live",
         domain: DomainId::Domain4,
         title: "Live fall damage calculation & death boundary",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for vertical drop height fall damage and safe-height threshold.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_party_pets_ai::fall_damage_live"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     // Official C4 (Scions of Destiny) charges standard Adena fees at all levels;
@@ -1449,9 +1458,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d4.day_night_cycle",
         domain: DomainId::Domain4,
         title: "Day/Night cycle (SunRise/SunSet, Shadow Sense, night spawns)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for game-clock SunRise/SunSet transitions, Shadow Sense buff, and night-only spawns.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_party_pets_ai::day_night_cycle"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1584,9 +1593,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d4.mob_social_assist_clan_attacked",
         domain: DomainId::Domain4,
         title: "Mob social assist (CLAN_ATTACKED) 7s spawn delay",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_party_pets_ai::mob_social_assist_clan_attacked"],
-        gap_reason: "Checks 1 constant only; zero live social-assist behavior tested.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1602,9 +1611,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d4.geodata_los_diagonal_slope_and_closed_doors",
         domain: DomainId::Domain4,
         title: "Geodata LOS diagonal walls, slope threshold & closed doors",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_party_pets_ai::geodata_los_diagonal_slope_and_closed_doors"],
-        gap_reason: "Omits diagonal walls, slope threshold, and closed doors (uses empty DynamicBarriers).",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1659,10 +1668,10 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
     C4Contract {
         id: "d5.pet_death_vanish_timer",
         domain: DomainId::Domain5,
-        title: "Pet death corpse vanish timer",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage confirming dead pet corpse persistence window and automatic vanish expiry.",
+        title: "Pet death corpse vanish timer (20 min default, stale-decay safe, collar expiry)",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_party_pets_ai::pet_death_vanish_timer"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1785,10 +1794,10 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
     C4Contract {
         id: "d5.pet_cubic_lifecycle_partial",
         domain: DomainId::Domain5,
-        title: "Pet & cubic lifecycle partial live check",
-        status: ContractStatus::StubBypassable,
+        title: "Pet & cubic lifecycle (combat, feeding, cubic procs & cap)",
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["combat_ai_pets::pet_cubic_lifecycle"],
-        gap_reason: "Partial summon/unsummon lifecycle check; omits full pet combat, feeding penalties, cubic proc ticks, and cap enforcement.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1822,9 +1831,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d5.party_lifecycle",
         domain: DomainId::Domain5,
         title: "Party lifecycle & PartySpelled (0xee)",
-        status: ContractStatus::OracleReadyRed,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["clans_economy_endgame::party_lifecycle"],
-        gap_reason: "Anti-stub live E2E check currently failing on PartySpelled (0xee) parity.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1844,9 +1853,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d6.quest_playthroughs_e2e",
         domain: DomainId::Domain6,
         title: "Live E2E quest playthroughs (accept -> kill -> drop -> turn-in -> reward)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero of ~305 C4 quests are played end-to-end live from accept through kill drop to reward turn-in.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_services_world::quest_playthroughs_e2e"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1925,9 +1934,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d6.quest_registry_completeness",
         domain: DomainId::Domain6,
         title: "Quest registry completeness",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_services_world::quest_registry_completeness"],
-        gap_reason: "Checks Vec::len() count only; dummy unplayable rows pass.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1947,18 +1956,18 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d7.clan_lv3_to_5_skills_notices",
         domain: DomainId::Domain7,
         title: "Clan Lv3/4/5 progression, clan skills & notices",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for Clan Lv3->5 upgrades (items, proof of blood, member counts), notices, and clan skills.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_endgame_systems::clan_lv3_to_5_skills_notices"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d7.alliance_full_lifecycle",
         domain: DomainId::Domain7,
         title: "Alliance full live lifecycle (Lv5 create, invite, oust, crest, ally chat, dissolve)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for complete alliance creation, invite, oust, crest upload, ally chat, and dissolution.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_endgame_systems::alliance_full_lifecycle"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2311,36 +2320,36 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d8.seven_signs_festival_50_50_weighting",
         domain: DomainId::Domain8,
         title: "Seven Signs Festival 50/50 weighting",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_endgame_systems::seven_signs_festival_50_50_weighting"],
-        gap_reason: "Zero positive control for Festival points (setting festival points to zero passes).",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d8.olympiad_min5_entry_cleanse_bonus_and_packets",
         domain: DomainId::Domain8,
         title: "Olympiad min-5 queue gate, cleanse, bonus & 0xfe:0x29",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_endgame_systems::olympiad_min5_entry_cleanse_bonus_and_packets"],
-        gap_reason: "Omits min-5 queue gate and cleanse; undecoded 3-byte 0xfe 0x29 stub passes.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d8.seven_signs_rounding_festival_pool_and_ssq_0xf5",
         domain: DomainId::Domain8,
         title: "Seven Signs rounding, festival pool & SSQ status (0xf5)",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_endgame_systems::seven_signs_rounding_festival_pool_and_ssq_0xf5"],
-        gap_reason: "Omits festival_pool; zero positive controls at 35% and 10% thresholds (owners all zero passes).",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d8.olympiad_ceil_points_arenas_timings_calendar_spectator",
         domain: DomainId::Domain8,
         title: "Olympiad ceil points, arenas, timings, calendar & spectator",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_endgame_systems::olympiad_ceil_points_arenas_timings_calendar_spectator"],
-        gap_reason: "Omits 4 of 6 named systems; hardcoded delta=1 passes the (1, 1, 3) case.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2649,13 +2658,13 @@ fn extract_module_check_literals(src: &str) -> BTreeSet<String> {
     ids
 }
 
-/// Validates structural invariants, exact 199/199 check bijection, and (when
+/// Validates structural invariants, exact 208/208 check bijection, and (when
 /// `repo_root` contains `crates/l2-base-c4-verifier/src/oracles/`) exact
 /// correspondence with all oracle source literals on disk.
 pub fn validate_c4_map(repo_root: Option<&Path>) -> Result<(), String> {
-    if ALL_ORACLE_CHECK_IDS.len() != 199 {
+    if ALL_ORACLE_CHECK_IDS.len() != 208 {
         return Err(format!(
-            "ALL_ORACLE_CHECK_IDS must have 199 entries, found {}",
+            "ALL_ORACLE_CHECK_IDS must have 208 entries, found {}",
             ALL_ORACLE_CHECK_IDS.len()
         ));
     }

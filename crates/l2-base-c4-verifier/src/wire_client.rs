@@ -1794,6 +1794,65 @@ impl C4WireClient {
         self.send_packet(w)
     }
 
+    /// Sends `RequestRecipeShopManageList (0xb0)`.
+    pub fn recipe_shop_manage_list(&mut self) -> Result<(), String> {
+        self.send_raw(&[0xb0])
+    }
+
+    /// Sends `RequestRecipeShopMessageSet (0xb1)`.
+    pub fn recipe_shop_message_set(&mut self, title: &str) -> Result<(), String> {
+        let mut w = PacketWriter::new(0xb1);
+        w.write_s(title);
+        self.send_packet(w)
+    }
+
+    /// Sends `RequestRecipeShopListSet (0xb2)` with exact unpadded `5 + count * 8` C4 client framing.
+    pub fn recipe_shop_list_set(&mut self, entries: &[(i32, i32)]) -> Result<(), String> {
+        let count = i32::try_from(entries.len()).map_err(|_| "too many manufacture entries")?;
+        let mut raw = Vec::with_capacity(5 + entries.len() * 8);
+        raw.push(0xb2);
+        raw.extend_from_slice(&count.to_le_bytes());
+        for &(recipe_id, price) in entries {
+            raw.extend_from_slice(&recipe_id.to_le_bytes());
+            raw.extend_from_slice(&price.to_le_bytes());
+        }
+        self.send_raw(&raw)
+    }
+
+    /// Sends `RequestRecipeShopManageQuit (0xb3)`.
+    pub fn recipe_shop_manage_quit(&mut self) -> Result<(), String> {
+        self.send_raw(&[0xb3])
+    }
+
+    /// Sends `RequestRecipeShopManageCancel (0xb4)`.
+    pub fn recipe_shop_manage_cancel(&mut self) -> Result<(), String> {
+        self.send_raw(&[0xb4])
+    }
+
+    /// Sends `RequestRecipeShopMakeInfo (0xb5)`.
+    pub fn recipe_shop_make_info(&mut self, crafter_id: i32, recipe_id: i32) -> Result<(), String> {
+        let mut w = PacketWriter::new(0xb5);
+        w.write_d(crafter_id).write_d(recipe_id);
+        self.send_packet(w)
+    }
+
+    /// Sends `RequestRecipeShopMakeItem (0xb6)`.
+    pub fn recipe_shop_make_item(
+        &mut self,
+        crafter_id: i32,
+        recipe_id: i32,
+        unknown: i32,
+    ) -> Result<(), String> {
+        let mut w = PacketWriter::new(0xb6);
+        w.write_d(crafter_id).write_d(recipe_id).write_d(unknown);
+        self.send_packet(w)
+    }
+
+    /// Sends `RequestRecipeShopManagePrev (0xb7)`.
+    pub fn recipe_shop_manage_prev(&mut self) -> Result<(), String> {
+        self.send_raw(&[0xb7])
+    }
+
     /// Sends `CrystallizeItem (0x72)`.
     pub fn crystallize_item(&mut self, object_id: i32, count: i32) -> Result<(), String> {
         let mut w = PacketWriter::new(0x72);
@@ -4049,6 +4108,145 @@ pub fn decode_recipe_item_make_info(
     })
 }
 
+/// Decoded `RecipeShopManageList` (`0xd8`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecipeShopManageListPacket {
+    pub dwarven: bool,
+    pub mp: i32,
+    pub max_mp: i32,
+    pub book_recipe_ids: Vec<i32>,
+    pub listed_entries: Vec<(i32, i32)>,
+}
+
+/// Decodes `RecipeShopManageList` (`0xd8`).
+pub fn decode_recipe_shop_manage_list(
+    buf: &[u8],
+) -> Result<RecipeShopManageListPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0xd8)?;
+    let dwarven = r.read_d()? == 0;
+    let mp = r.read_d()?;
+    let max_mp = r.read_d()?;
+    let book_count = r.read_d()?;
+    if !(0..=1024).contains(&book_count) {
+        return Err(DecodeError::InvalidCount {
+            field: "recipe_shop_manage.book_count",
+            count: i64::from(book_count),
+        });
+    }
+    let book_len = usize::try_from(book_count).unwrap_or(0);
+    let mut book_recipe_ids = Vec::with_capacity(book_len);
+    for _ in 0..book_len {
+        let rid = r.read_d()?;
+        let _idx = r.read_d()?;
+        book_recipe_ids.push(rid);
+    }
+    let list_count = r.read_d()?;
+    if !(0..=1024).contains(&list_count) {
+        return Err(DecodeError::InvalidCount {
+            field: "recipe_shop_manage.list_count",
+            count: i64::from(list_count),
+        });
+    }
+    let list_len = usize::try_from(list_count).unwrap_or(0);
+    let mut listed_entries = Vec::with_capacity(list_len);
+    for _ in 0..list_len {
+        let rid = r.read_d()?;
+        let _pad = r.read_d()?;
+        let price = r.read_d()?;
+        listed_entries.push((rid, price));
+    }
+    Ok(RecipeShopManageListPacket {
+        dwarven,
+        mp,
+        max_mp,
+        book_recipe_ids,
+        listed_entries,
+    })
+}
+
+/// Decoded `RecipeShopSellList` (`0xd9`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecipeShopSellListPacket {
+    pub crafter_id: i32,
+    pub mp: i32,
+    pub max_mp: i32,
+    pub buyer_adena: i32,
+    pub entries: Vec<(i32, i32)>,
+}
+
+/// Decodes `RecipeShopSellList` (`0xd9`).
+pub fn decode_recipe_shop_sell_list(
+    buf: &[u8],
+) -> Result<RecipeShopSellListPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0xd9)?;
+    let crafter_id = r.read_d()?;
+    let mp = r.read_d()?;
+    let max_mp = r.read_d()?;
+    let buyer_adena = r.read_d()?;
+    let count = r.read_d()?;
+    if !(0..=1024).contains(&count) {
+        return Err(DecodeError::InvalidCount {
+            field: "recipe_shop_sell_list.count",
+            count: i64::from(count),
+        });
+    }
+    let len = usize::try_from(count).unwrap_or(0);
+    let mut entries = Vec::with_capacity(len);
+    for _ in 0..len {
+        let rid = r.read_d()?;
+        let _pad = r.read_d()?;
+        let price = r.read_d()?;
+        entries.push((rid, price));
+    }
+    Ok(RecipeShopSellListPacket {
+        crafter_id,
+        mp,
+        max_mp,
+        buyer_adena,
+        entries,
+    })
+}
+
+/// Decoded `RecipeShopItemInfo` (`0xda`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecipeShopItemInfoPacket {
+    pub crafter_id: i32,
+    pub recipe_id: i32,
+    pub mp: i32,
+    pub max_mp: i32,
+    pub status: i32,
+}
+
+/// Decodes `RecipeShopItemInfo` (`0xda`).
+pub fn decode_recipe_shop_item_info(
+    buf: &[u8],
+) -> Result<RecipeShopItemInfoPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0xda)?;
+    Ok(RecipeShopItemInfoPacket {
+        crafter_id: r.read_d()?,
+        recipe_id: r.read_d()?,
+        mp: r.read_d()?,
+        max_mp: r.read_d()?,
+        status: r.read_d()?,
+    })
+}
+
+/// Decoded `RecipeShopMsg` (`0xdb`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecipeShopMsgPacket {
+    pub crafter_id: i32,
+    pub title: String,
+}
+
+/// Decodes `RecipeShopMsg` (`0xdb`).
+pub fn decode_recipe_shop_msg(buf: &[u8]) -> Result<RecipeShopMsgPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0xdb)?;
+    Ok(RecipeShopMsgPacket {
+        crafter_id: r.read_d()?,
+        title: r.read_s()?,
+    })
+}
+
 /// Decoded `PetInfo` (`0xb1`) key fields for parity checks.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PetInfoSummary {
@@ -4179,6 +4377,126 @@ pub fn decode_pet_item_list(buf: &[u8]) -> Result<Vec<PetItemEntry>, DecodeError
     Ok(items)
 }
 
+/// Decoded `ExOlympiadUserInfo` (`0xfe 0x29`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExOlympiadUserInfoDecoded {
+    pub side: u8,
+    pub object_id: i32,
+    pub name: String,
+    pub class_id: i32,
+    pub cur_hp: i32,
+    pub max_hp: i32,
+    pub cur_cp: i32,
+    pub max_cp: i32,
+}
+
+/// Decodes `ExOlympiadUserInfo` (`0xfe 0x29`).
+pub fn decode_ex_olympiad_user_info(buf: &[u8]) -> Result<ExOlympiadUserInfoDecoded, DecodeError> {
+    let mut r = begin_decode(buf, 0xfe)?;
+    let sub = r.read_h()?;
+    if sub != 0x29 {
+        return Err(DecodeError::InvalidCount {
+            field: "ex_olympiad_user_info.sub",
+            count: i64::from(sub),
+        });
+    }
+    let side = r.read_c()?;
+    let object_id = r.read_d()?;
+    let name = r.read_s()?;
+    let class_id = r.read_d()?;
+    let cur_hp = r.read_d()?;
+    let max_hp = r.read_d()?;
+    let cur_cp = r.read_d()?;
+    let max_cp = r.read_d()?;
+    if r.remaining() > 11 {
+        return Err(DecodeError::InvalidCount {
+            field: "ex_olympiad_user_info.trailing",
+            count: i64::try_from(r.remaining()).unwrap_or(i64::MAX),
+        });
+    }
+    Ok(ExOlympiadUserInfoDecoded {
+        side,
+        object_id,
+        name,
+        class_id,
+        cur_hp,
+        max_hp,
+        cur_cp,
+        max_cp,
+    })
+}
+
+/// Decoded `ExOlympiadSpelledInfo` (`0xfe 0x2a`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExOlympiadSpelledInfoDecoded {
+    pub object_id: i32,
+    pub effects: Vec<(i32, u16, i32)>,
+}
+
+/// Decodes `ExOlympiadSpelledInfo` (`0xfe 0x2a`).
+pub fn decode_ex_olympiad_spelled_info(buf: &[u8]) -> Result<ExOlympiadSpelledInfoDecoded, DecodeError> {
+    let mut r = begin_decode(buf, 0xfe)?;
+    let sub = r.read_h()?;
+    if sub != 0x2a {
+        return Err(DecodeError::InvalidCount {
+            field: "ex_olympiad_spelled_info.sub",
+            count: i64::from(sub),
+        });
+    }
+    let object_id = r.read_d()?;
+    let count = checked_count(r.read_d()?, "ex_olympiad_spelled_info.effects", r.remaining(), 10)?;
+    let mut effects = Vec::with_capacity(count);
+    for _ in 0..count {
+        effects.push((r.read_d()?, u16::from_le_bytes(r.read_h()?.to_le_bytes()), r.read_d()?));
+    }
+    if r.remaining() > 11 {
+        return Err(DecodeError::InvalidCount {
+            field: "ex_olympiad_spelled_info.trailing",
+            count: i64::try_from(r.remaining()).unwrap_or(i64::MAX),
+        });
+    }
+    Ok(ExOlympiadSpelledInfoDecoded { object_id, effects })
+}
+
+/// Decodes `ExOlympiadMode` (`0xfe 0x2b`) -> mode (`0`/`1`/`2`/`3`).
+pub fn decode_ex_olympiad_mode(buf: &[u8]) -> Result<u8, DecodeError> {
+    let mut r = begin_decode(buf, 0xfe)?;
+    let sub = r.read_h()?;
+    if sub != 0x2b {
+        return Err(DecodeError::InvalidCount {
+            field: "ex_olympiad_mode.sub",
+            count: i64::from(sub),
+        });
+    }
+    let mode = r.read_c()?;
+    if r.remaining() > 11 {
+        return Err(DecodeError::InvalidCount {
+            field: "ex_olympiad_mode.trailing",
+            count: i64::try_from(r.remaining()).unwrap_or(i64::MAX),
+        });
+    }
+    Ok(mode)
+}
+
+/// Decodes `ExOlympiadMatchEnd` (`0xfe 0x2c`).
+pub fn decode_ex_olympiad_match_end(buf: &[u8]) -> Result<(), DecodeError> {
+    let mut r = begin_decode(buf, 0xfe)?;
+    let sub = r.read_h()?;
+    if sub != 0x2c {
+        return Err(DecodeError::InvalidCount {
+            field: "ex_olympiad_match_end.sub",
+            count: i64::from(sub),
+        });
+    }
+    if r.remaining() > 11 {
+        return Err(DecodeError::InvalidCount {
+            field: "ex_olympiad_match_end.trailing",
+            count: i64::try_from(r.remaining()).unwrap_or(i64::MAX),
+        });
+    }
+    Ok(())
+}
+
 /// Decoded `SSQStatus` (`0xf5`) page 1 / page 3 header summary.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SsqStatusDecoded {
@@ -4195,6 +4513,10 @@ pub enum SsqStatusDecoded {
         dawn_festival_score: i32,
         dawn_total_score: i32,
         dawn_percent: u8,
+    },
+    Page2 {
+        period: u8,
+        brackets: Vec<(u8, i32, i32, i32)>,
     },
     Page3 {
         period: u8,
@@ -4242,6 +4564,27 @@ pub fn decode_ssq_status(buf: &[u8]) -> Result<SsqStatusDecoded, DecodeError> {
                 dawn_total_score,
                 dawn_percent,
             })
+        }
+        2 => {
+            let _flag = r.read_h()?;
+            let raw_count = r.read_c()?;
+            let mut brackets = Vec::with_capacity(usize::from(raw_count));
+            for _ in 0..raw_count {
+                let id = r.read_c()?;
+                let pts = r.read_d()?;
+                let dusk_score = r.read_d()?;
+                let dusk_names = r.read_c()?;
+                for _ in 0..dusk_names {
+                    let _ = r.read_s()?;
+                }
+                let dawn_score = r.read_d()?;
+                let dawn_names = r.read_c()?;
+                for _ in 0..dawn_names {
+                    let _ = r.read_s()?;
+                }
+                brackets.push((id, pts, dusk_score, dawn_score));
+            }
+            Ok(SsqStatusDecoded::Page2 { period, brackets })
         }
         3 => {
             let _hold_pct = r.read_c()?;

@@ -793,7 +793,7 @@ pub(super) fn teleport_to_with_deps(
     }) else {
         return false;
     };
-    if !is_alive && !allow_dead {
+    if (!is_alive && !allow_dead) || super::olympiad::is_spectating(state, char_id) {
         return false;
     }
 
@@ -832,9 +832,10 @@ pub(super) fn teleport_to_with_deps(
 
     // Clear all origin visibility sets before relocating so both departing viewers and
     // short-range teleports (e.g. Cruma floors / Ziggurats / CH doors) reload cleanly at the destination.
-    let (old_actors, old_bots, old_npcs, old_ground, old_ch_doors): (
+    let (old_actors, old_bots, old_npcs, old_ground, old_doors, old_ch_doors): (
         Vec<i64>,
         Vec<i64>,
+        Vec<u32>,
         Vec<u32>,
         Vec<u32>,
         Vec<u32>,
@@ -847,6 +848,7 @@ pub(super) fn teleport_to_with_deps(
                 s.known_bots.drain().collect(),
                 s.known_npcs.drain().collect(),
                 s.known_ground_items.drain().collect(),
+                s.known_doors.drain().collect(),
                 s.known_ch_doors.drain().collect(),
             )
         })
@@ -877,6 +879,10 @@ pub(super) fn teleport_to_with_deps(
     for ground_id in old_ground {
         let del_ground = encode_delete_ob(ground_id as i32);
         queue_send(&mut state.sessions, conn_id, &del_ground, outbound);
+    }
+    for door_id in old_doors {
+        let del_door = encode_delete_ob(door_id as i32);
+        queue_send(&mut state.sessions, conn_id, &del_door, outbound);
     }
     for door_id in old_ch_doors {
         let del_door = encode_delete_ob(door_id as i32);
@@ -1514,6 +1520,20 @@ pub(super) fn handle_bypass_cruma_tower_teleport(
         return;
     };
 
+    if state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.actor.as_ref())
+        .is_some_and(|a| {
+            super::olympiad::is_in_active_olympiad_match(state, a.char_id)
+                || super::olympiad::is_spectating(state, a.char_id)
+        })
+    {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+
     if refuse_karma_teleport(state, conn_id, outbound) {
         return;
     }
@@ -1616,6 +1636,20 @@ pub(super) fn handle_bypass_seven_signs_dungeon_teleport(
             );
             return;
         }
+    }
+
+    if state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.actor.as_ref())
+        .is_some_and(|a| {
+            super::olympiad::is_in_active_olympiad_match(state, a.char_id)
+                || super::olympiad::is_spectating(state, a.char_id)
+        })
+    {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
     }
 
     if refuse_karma_teleport(state, conn_id, outbound) {

@@ -597,6 +597,7 @@ pub(super) fn roll_effect_land(
     magic: bool,
     semantic: &SkillSemantic,
     level_magic_level: Option<i32>,
+    suppress_loaded_shot: bool,
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
@@ -633,7 +634,12 @@ pub(super) fn roll_effect_land(
     // `HitRules.effectLandChance`: loaded shot flags transform the land rate
     // (150 soulshot/spiritshot, 200 blessed); the flags are read before the
     // landing branch clears them.
-    let shots = super::shots::loaded_shots_for_actor(state, caster_id);
+    let (shot_ss, shot_sps, shot_blessed) = if suppress_loaded_shot {
+        (false, false, false)
+    } else {
+        let shots = super::shots::loaded_shots_for_actor(state, caster_id);
+        (shots.soulshot, shots.spiritshot, shots.blessed_active())
+    };
     let (stat_code, stat_val) = match resist_stat {
         STAT_CON => (STAT_CON, js_round(target_info.base_con).clamp(0.0, 99.0) as i32),
         STAT_MEN => (STAT_MEN, js_round(target_info.base_men).clamp(0.0, 99.0) as i32),
@@ -645,9 +651,9 @@ pub(super) fn roll_effect_land(
         magic,
         attacker_m_atk,
         target_info.m_def,
-        shots.soulshot,
-        shots.spiritshot,
-        shots.blessed_active(),
+        shot_ss,
+        shot_sps,
+        shot_blessed,
         attacker_level,
         target_info.level,
         level_magic_level
@@ -1263,6 +1269,7 @@ pub(super) fn refresh_player_after_effect_change(
                 siege_relation,
                 is_noble,
                 is_hero,
+                is_night: state.npc_world.last_is_night,
                 mount_npc_id,
                 cubics: &cubics,
             };
@@ -1364,6 +1371,8 @@ pub(super) fn refresh_player_after_effect_change(
             }
         }
     }
+
+    super::party::broadcast_party_spelled_for_char(state, char_id, now_ms, outbound);
 }
 
 /// C4 `EffectRestrictions.interruptOnApply` for a player target: control
@@ -1665,6 +1674,45 @@ pub(super) fn apply_skill_effect_to_target(
         f64::from(def.distance),
     );
     let magic = semantic.is_magic.unwrap_or(def.spell);
+    apply_semantic_effect_to_target(
+        world_data,
+        store,
+        state,
+        caster_id,
+        target_id,
+        skill_id,
+        level_def.level,
+        &def.name,
+        magic,
+        f64::from(def.buff),
+        level_def.magic_level,
+        &semantic,
+        false,
+        now_ms,
+        show_monster_level,
+        outbound,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn apply_semantic_effect_to_target(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    caster_id: u32,
+    target_id: u32,
+    skill_id: u32,
+    skill_level: i32,
+    name: &str,
+    magic: bool,
+    fallback_buff_ms: f64,
+    magic_level: Option<i32>,
+    semantic: &SkillSemantic,
+    suppress_loaded_shot: bool,
+    now_ms: u64,
+    show_monster_level: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
     // Offensive effects roll the C4 land chance before touching the target:
     // resistance from trait resists/vulnerabilities and CON/MEN/WIT base stats,
     // magic M.Atk/M.Def scaling and the level/levelDepend modifier.
@@ -1674,14 +1722,15 @@ pub(super) fn apply_skill_effect_to_target(
         caster_id,
         target_id,
         magic,
-        &semantic,
-        level_def.magic_level,
+        semantic,
+        magic_level,
+        suppress_loaded_shot,
         now_ms,
         outbound,
     ) {
         return false;
     }
-    apply_landed_skill_effect_to_target(
+    apply_landed_semantic_effect_to_target(
         world_data,
         store,
         state,
@@ -1689,6 +1738,9 @@ pub(super) fn apply_skill_effect_to_target(
         target_id,
         skill_id,
         skill_level,
+        name,
+        fallback_buff_ms,
+        semantic,
         now_ms,
         show_monster_level,
         outbound,
@@ -1725,11 +1777,40 @@ pub(super) fn apply_landed_skill_effect_to_target(
         def.spell,
         f64::from(def.distance),
     );
-    let mut duration_ms = semantic
-        .duration_ms
-        .unwrap_or(f64::from(def.buff))
-        .round()
-        .max(0.0) as u64;
+    apply_landed_semantic_effect_to_target(
+        world_data,
+        store,
+        state,
+        caster_id,
+        target_id,
+        skill_id,
+        level_def.level,
+        &def.name,
+        f64::from(def.buff),
+        &semantic,
+        now_ms,
+        show_monster_level,
+        outbound,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_landed_semantic_effect_to_target(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    caster_id: u32,
+    target_id: u32,
+    skill_id: u32,
+    skill_level: i32,
+    name: &str,
+    fallback_buff_ms: f64,
+    semantic: &SkillSemantic,
+    now_ms: u64,
+    show_monster_level: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let mut duration_ms = u64::try_from(f64_to_i32(semantic.duration_ms.unwrap_or(fallback_buff_ms)).max(0)).unwrap_or(0);
     if duration_ms == 0 {
         if let Some(tick) = semantic.hot.as_ref().or(semantic.mana_hot.as_ref()) {
             let interval = if tick.interval_ms > 0 {
@@ -1744,10 +1825,10 @@ pub(super) fn apply_landed_skill_effect_to_target(
     }
     let Some(mut effect) = build_effect_from_semantic(
         skill_id,
-        level_def.level,
-        &def.name,
+        skill_level,
+        name,
         duration_ms,
-        &semantic,
+        semantic,
         now_ms,
     ) else {
         return false;

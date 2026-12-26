@@ -63,10 +63,10 @@
         "source": "data/Npcs top-level templates and c4-quest-npcs overlay"
       },
       "expected": {
-        "dataUniqueIds": 3753,
+        "dataUniqueIds": 3762,
         "nativeSynthetic": 32,
-        "nativeTotal": 3785,
-        "preCutoverTotal": 3785,
+        "nativeTotal": 3794,
+        "preCutoverTotal": 3794,
         "winnerDiffs": 0,
         "missingIds": [],
         "serviceNpcs": [
@@ -755,10 +755,10 @@
         "source": "data/Npcs/Spawns/*.json"
       },
       "expected": {
-        "files": 10,
-        "areas": 3337,
-        "definitions": 10310,
-        "instances": 22293,
+        "files": 11,
+        "areas": 3338,
+        "definitions": 10319,
+        "instances": 22306,
         "missingTemplates": 0,
         "discoveryExpected": {
           "files": 10,
@@ -830,7 +830,7 @@
         "wolfQuizTutorials": 3,
         "recipeSourceQuests": 11,
         "recipeSourceRefs": 123,
-        "recipeMissingRefs": 62
+        "recipeMissingRefs": 58
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -895,8 +895,8 @@
         "crystal90001Present": true,
         "mara90002Present": true,
         "missing": [],
-        "nativeTotal": 3785,
-        "preCutoverTotal": 3785
+        "nativeTotal": 3794,
+        "preCutoverTotal": 3794
       },
       "provenance": {
         "method": "reference_data_audit",

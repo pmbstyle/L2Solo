@@ -307,6 +307,9 @@ pub(super) fn handle_bypass_admin_set_level(
 
     let exp = exp_table.exp_for_level(level as u32).unwrap_or(0) as i64;
 
+    let skip_auto_learn = parts
+        .get(2)
+        .is_some_and(|s| s.trim().eq_ignore_ascii_case("nolearn"));
     let skills = {
         let Ok(mut st) = runtime.store.lock() else {
             return;
@@ -319,13 +322,17 @@ pub(super) fn handle_bypass_admin_set_level(
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
-        award_skills_for_class_and_level(
-            &mut st,
-            &runtime.world_data,
-            char_id,
-            class_id,
-            level,
-        )
+        if skip_auto_learn {
+            st.skills_for_character(char_id)
+        } else {
+            award_skills_for_class_and_level(
+                &mut st,
+                &runtime.world_data,
+                char_id,
+                class_id,
+                level,
+            )
+        }
     };
 
     if let Some(session) = state.sessions.get_mut(&conn_id) {
@@ -400,6 +407,84 @@ fn parse_positive_int32(raw: Option<&str>) -> Option<i64> {
     } else {
         None
     }
+}
+
+/// Handles `bypass -h admin-give-sp <targetName> <amount>`.
+pub(super) fn handle_bypass_admin_give_sp(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(admin_name) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
+        Some(s.actor.as_ref()?.name.clone())
+    }) else {
+        return;
+    };
+    let target_name = parts.get(1).map(|s| s.trim()).unwrap_or("");
+    let Some(amount) = parse_positive_int32(parts.get(2).copied()) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    if target_name.is_empty() {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    let online_target = state.sessions.iter().find_map(|(&cid, s)| {
+        if s.phase == ConnPhase::InWorld {
+            let a = s.actor.as_ref()?;
+            if a.name.eq_ignore_ascii_case(target_name) {
+                return Some((cid, a.char_id, a.name.clone()));
+            }
+        }
+        None
+    });
+    let Some((target_conn, target_char_id, target_real_name)) = online_target else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let updated_ok = {
+        let Ok(mut st) = runtime.store.lock() else {
+            return;
+        };
+        let Some(ch) = st.character_by_id(target_char_id) else {
+            return;
+        };
+        let next_sp = ch.sp.saturating_add(amount).min(i64::from(i32::MAX));
+        st.record_experience(target_char_id, ch.level, ch.exp, next_sp, true)
+            .is_ok()
+    };
+    if !updated_ok {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    if let Some(ch) = load_actor_record_for_refresh(&runtime.store, state, target_conn, target_char_id)
+        && let Some((_, _, ui_pkt, _, _, _)) = refresh_actor_after_progression_change(
+            &runtime.world_data,
+            &runtime.store,
+            state,
+            target_conn,
+            ch,
+            outbound,
+        )
+    {
+        queue_send(&mut state.sessions, target_conn, &ui_pkt, outbound);
+    }
+    let speak = encode_speak(
+        i32::try_from(target_char_id).unwrap_or(0),
+        CHAT_ALL,
+        &admin_name,
+        &format!("Gave {amount} SP to {target_real_name}."),
+    );
+    queue_send(&mut state.sessions, conn_id, &speak, outbound);
 }
 
 /// Handles `bypass -h admin-give-adena <targetName> <amount>` (`AdminGiveAdena.js`).
@@ -1193,26 +1278,31 @@ pub(super) fn handle_bypass_admin_grant_noblesse(
     parts: &[&str],
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let Some(admin_char_id) = state.sessions.get(&conn_id).and_then(|s| {
+    let Some((admin_char_id, self_level, self_name)) = state.sessions.get(&conn_id).and_then(|s| {
         if s.phase != ConnPhase::InWorld || !s.active_admin_panel {
             return None;
         }
-        Some(s.actor.as_ref()?.char_id)
+        let a = s.actor.as_ref()?;
+        Some((a.char_id, a.level, a.name.clone()))
     }) else {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
     };
     let target_name = parts.get(1).map(|s| s.trim()).unwrap_or("");
-    let online_target = state.sessions.iter().find_map(|(&cid, s)| {
-        if s.phase == ConnPhase::InWorld {
-            let a = s.actor.as_ref()?;
-            if a.name.eq_ignore_ascii_case(target_name) {
-                return Some((cid, a.level, a.name.clone()));
+    let online_target = if target_name.is_empty() {
+        Some((conn_id, self_level, self_name))
+    } else {
+        state.sessions.iter().find_map(|(&cid, s)| {
+            if s.phase == ConnPhase::InWorld {
+                let a = s.actor.as_ref()?;
+                if a.name.eq_ignore_ascii_case(target_name) {
+                    return Some((cid, a.level, a.name.clone()));
+                }
             }
-        }
-        None
-    });
+            None
+        })
+    };
     let Some((target_conn, target_level, target_real_name)) = online_target else {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);

@@ -18,6 +18,7 @@ pub mod crypto;
 pub mod door_packets;
 pub mod game_requests;
 pub mod manor_packets;
+pub mod olympiad;
 pub mod ssq_status;
 pub mod vehicle_packets;
 pub mod economy_responses;

@@ -311,10 +311,12 @@ pub struct SubclassRecord {
     pub active: bool,
 }
 
+/// Error returned by [`WorldStore::acquire_skill_atomic`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AcquireSkillError {
     InsufficientSp,
     MissingItem,
+    UnexpectedLevel { current: i32 },
     InvalidInput(&'static str),
     Io(String),
 }
@@ -1892,9 +1894,10 @@ impl WorldStore {
         Ok(new_sp)
     }
 
-    /// Atomically debits `sp_cost`, optionally consumes 1 unequipped non-pet spellbook,
-    /// and upserts `skill` inside a single `IMMEDIATE` transaction.
-    /// Rolls back completely on insufficient SP, missing spellbook, or any SQLite error.
+    /// Atomically verifies sequential skill level progression, debits `sp_cost`,
+    /// optionally consumes 1 unequipped non-pet spellbook across stacks, and upserts
+    /// `skill` inside a single `IMMEDIATE` transaction.
+    /// Rolls back completely on bad level, insufficient SP, missing spellbook, or any SQLite error.
     #[must_use = "check the returned acquire result; discarding it risks silent SP/book desync"]
     pub fn acquire_skill_atomic(
         &mut self,
@@ -1903,8 +1906,8 @@ impl WorldStore {
         book_item_id: Option<u32>,
         skill: &NewSkillSpec,
     ) -> Result<AcquireSkillOutcome, AcquireSkillError> {
-        if sp_cost < 0 {
-            return Err(AcquireSkillError::InvalidInput("negative_sp_cost"));
+        if skill.level < 1 || sp_cost < 0 {
+            return Err(AcquireSkillError::InvalidInput("invalid_skill_level_or_sp_cost"));
         }
         let t0 = self.sqlite_write_start();
         let tx = self
@@ -1915,6 +1918,20 @@ impl WorldStore {
             .map_err(|e| AcquireSkillError::Io(e.to_string()))?;
         tx_require_character(&tx, character_id)
             .map_err(|e| AcquireSkillError::Io(e.to_string()))?;
+        let current_level: i32 = tx
+            .query_row(
+                "SELECT level FROM skills WHERE characterId = ?1 AND selfId = ?2",
+                params![character_id, i64::from(skill.self_id)],
+                |r| r.get::<_, i32>(0),
+            )
+            .optional()
+            .map_err(|e| AcquireSkillError::Io(e.to_string()))?
+            .unwrap_or(0);
+        if current_level.checked_add(1) != Some(skill.level) {
+            return Err(AcquireSkillError::UnexpectedLevel {
+                current: current_level,
+            });
+        }
         let updated = tx
             .execute(
                 "UPDATE characters SET sp = sp - ?1 WHERE id = ?2 AND sp >= ?1",
@@ -1925,39 +1942,19 @@ impl WorldStore {
             return Err(AcquireSkillError::InsufficientSp);
         }
         let mut consumed_book = false;
-        if let Some(book_self_id) = book_item_id {
-            let row: Option<(i64, i64)> = tx
-                .query_row(
-                    "SELECT id, amount FROM items                      WHERE characterId = ?1 AND selfId = ?2 AND equipped = 0 AND petData IS NULL AND amount > 0                      ORDER BY id LIMIT 1",
-                    params![character_id, i64::from(book_self_id)],
-                    |r| Ok((r.get(0)?, r.get(1)?)),
-                )
-                .optional()
-                .map_err(|e| AcquireSkillError::Io(e.to_string()))?;
-            let Some((row_id, amount)) = row else {
-                return Err(AcquireSkillError::MissingItem);
-            };
-            if amount == 1 {
-                tx.execute(
-                    "DELETE FROM items WHERE id = ?1 AND characterId = ?2 AND amount = 1",
-                    params![row_id, character_id],
-                )
-                .map_err(|e| AcquireSkillError::Io(e.to_string()))?;
-            } else {
-                let changed = tx
-                    .execute(
-                        "UPDATE items SET amount = amount - 1 WHERE id = ?1 AND characterId = ?2 AND amount >= 1",
-                        params![row_id, character_id],
-                    )
-                    .map_err(|e| AcquireSkillError::Io(e.to_string()))?;
-                if changed != 1 {
-                    return Err(AcquireSkillError::MissingItem);
-                }
+        if let Some(bid) = book_item_id {
+            if let Err(err) = tx_consume_item_across_stacks(&tx, character_id, bid, 1) {
+                return if err.kind() == io::ErrorKind::InvalidInput {
+                    Err(AcquireSkillError::MissingItem)
+                } else {
+                    Err(AcquireSkillError::Io(err.to_string()))
+                };
             }
             consumed_book = true;
         }
         tx.execute(
             "INSERT INTO skills (selfId, name, passive, level, characterId) VALUES (?1, ?2, ?3, ?4, ?5)              ON CONFLICT(characterId, selfId) DO UPDATE SET name = excluded.name, passive = excluded.passive, level = excluded.level",
+
             params![
                 i64::from(skill.self_id),
                 skill.name,
@@ -3270,6 +3267,22 @@ impl WorldStore {
                 .map_err(sql_err)?;
             rows.filter_map(Result::ok).collect()
         };
+        let old_crest: i32 = tx
+            .query_row(
+                "SELECT crestId FROM alliances WHERE id = ?1",
+                params![ally_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?
+            .unwrap_or(0);
+        if old_crest != 0 {
+            tx.execute(
+                "DELETE FROM clan_crests WHERE id = ?1 AND kind = 'ally'",
+                params![old_crest],
+            )
+            .map_err(sql_err)?;
+        }
         tx.execute(
             "UPDATE clans SET allyId = 0, allyName = '', allyCrestId = 0, allyDissolveAt = ?1, allyOustAt = ?1 WHERE allyId = ?2",
             params![now_ms, ally_id],
@@ -9080,6 +9093,48 @@ impl WorldStore {
         Ok(())
     }
 
+    /// Atomically persists a full cross-bracket festival pool payout batch
+    /// (winning bracket prize shares and all updated/zeroed bracket pots) in a
+    /// single `IMMEDIATE` transaction.
+    pub fn upsert_festival_prizes_batch_atomic(
+        &mut self,
+        cycle: i32,
+        payouts: &[(u8, Vec<(i64, i64)>)],
+        residual_pots: &[(u8, i64)],
+    ) -> io::Result<()> {
+        if payouts.is_empty() && residual_pots.is_empty() {
+            return Ok(());
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        for (bracket, shares) in payouts {
+            for &(char_id, amount) in shares {
+                if amount <= 0 {
+                    continue;
+                }
+                tx.execute(
+                    "INSERT INTO seven_signs_festival_prizes (cycle, bracket, characterId, amount, claimed) \
+                     VALUES (?1, ?2, ?3, ?4, 0) \
+                     ON CONFLICT(cycle, bracket, characterId) DO NOTHING",
+                    params![i64::from(cycle), i64::from(*bracket), char_id, amount],
+                )
+                .map_err(sql_err)?;
+            }
+        }
+        for &(bracket, pot) in residual_pots {
+            tx.execute(
+                "INSERT INTO seven_signs_festival_pots (cycle, bracket, pot) VALUES (?1, ?2, ?3) \
+                 ON CONFLICT(cycle, bracket) DO UPDATE SET pot = excluded.pot",
+                params![i64::from(cycle), i64::from(bracket), pot.max(0)],
+            )
+            .map_err(sql_err)?;
+        }
+        tx.commit().map_err(sql_err)?;
+        Ok(())
+    }
+
     /// Returns total unclaimed festival prize Ancient Adena across all cycles for `character_id`.
     pub fn pending_festival_prize_total(&self, character_id: i64) -> io::Result<i64> {
         let total: Option<i64> = self
@@ -9160,6 +9215,142 @@ impl WorldStore {
         tx.commit().map_err(sql_err)?;
         self.pending.remove(&character_id);
         Ok(total)
+    }
+
+    /// Reads or initializes persisted Olympiad calendar bounds and weekly bonus step.
+    /// Returns `(cycle_start_ms, cycle_end_ms, weekly_bonus_step)`.
+    pub fn ensure_olympiad_cycle_window_ms(
+        &mut self,
+        default_start_ms: i64,
+        default_end_ms: i64,
+    ) -> io::Result<(i64, i64, i64)> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let read_meta = |key: &str| -> io::Result<Option<i64>> {
+            tx.query_row(
+                "SELECT value FROM olympiad_meta WHERE key = ?1",
+                params![key],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)
+        };
+        let start_ms = match read_meta("cycle_start_ms")? {
+            Some(v) => v,
+            None => {
+                tx.execute(
+                    "INSERT INTO olympiad_meta (key, value) VALUES ('cycle_start_ms', ?1) \
+                     ON CONFLICT(key) DO NOTHING",
+                    params![default_start_ms],
+                )
+                .map_err(sql_err)?;
+                default_start_ms
+            }
+        };
+        let end_ms = match read_meta("cycle_end_ms")? {
+            Some(v) => v,
+            None => {
+                tx.execute(
+                    "INSERT INTO olympiad_meta (key, value) VALUES ('cycle_end_ms', ?1) \
+                     ON CONFLICT(key) DO NOTHING",
+                    params![default_end_ms],
+                )
+                .map_err(sql_err)?;
+                default_end_ms
+            }
+        };
+        let bonus_step = match read_meta("weekly_bonus_step")? {
+            Some(v) => v.max(0),
+            None => {
+                tx.execute(
+                    "INSERT INTO olympiad_meta (key, value) VALUES ('weekly_bonus_step', 0) \
+                     ON CONFLICT(key) DO NOTHING",
+                    [],
+                )
+                .map_err(sql_err)?;
+                0
+            }
+        };
+        tx.commit().map_err(sql_err)?;
+        Ok((start_ms, end_ms, bonus_step))
+    }
+
+    /// Atomically applies overdue weekly Olympiad bonus points (`+3` per week up to 4)
+    /// to every Noblesse character, advancing `olympiad_meta(weekly_bonus_step)` in the
+    /// same `IMMEDIATE` transaction so restarts never double-award.
+    pub fn apply_olympiad_weekly_bonus_atomic(
+        &mut self,
+        target_step: i64,
+        bonus_per_step: i64,
+        now_ms: i64,
+    ) -> io::Result<i64> {
+        if target_step <= 0 || bonus_per_step <= 0 {
+            return Ok(0);
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let current_step: i64 = tx
+            .query_row(
+                "SELECT value FROM olympiad_meta WHERE key = 'weekly_bonus_step'",
+                [],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?
+            .unwrap_or(0)
+            .max(0);
+        let capped_target = target_step.min(4);
+        if capped_target <= current_step {
+            tx.commit().map_err(sql_err)?;
+            return Ok(current_step);
+        }
+        let steps = capped_target - current_step;
+        let delta = steps.saturating_mul(bonus_per_step);
+        tx.execute(
+            "UPDATE olympiad_nobles \
+             SET olympiad_points = MIN(?1, olympiad_points + ?2), updated_at = ?3 \
+             WHERE is_noblesse = 1",
+            params![i64::from(i32::MAX), delta, now_ms],
+        )
+        .map_err(sql_err)?;
+        tx.execute(
+            "INSERT INTO olympiad_meta (key, value) VALUES ('weekly_bonus_step', ?1) \
+             ON CONFLICT(key) DO UPDATE SET value = ?1",
+            params![capped_target],
+        )
+        .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        Ok(capped_target)
+    }
+
+    /// Unequips any currently equipped C4 Hero weapons (`6611..=6621`) for `char_id`
+    /// inside an `IMMEDIATE` transaction without deleting them. Returns `true` if changed.
+    pub fn unequip_hero_weapons_atomic(&mut self, char_id: i64) -> io::Result<bool> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[char_id])?;
+        let changed = tx
+            .execute(
+                "UPDATE items SET equipped = 0 \
+                 WHERE characterId = ?1 AND equipped != 0 AND selfId BETWEEN ?2 AND ?3",
+                params![
+                    char_id,
+                    l2_siege_core::olympiad::HERO_WEAPON_ID_MIN,
+                    l2_siege_core::olympiad::HERO_WEAPON_ID_MAX,
+                ],
+            )
+            .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        if changed > 0 {
+            self.pending.remove(&char_id);
+        }
+        Ok(changed > 0)
     }
 
     /// Reads or initializes the persisted monthly Olympiad cycle end epoch (ms).
@@ -9969,12 +10160,24 @@ impl WorldStore {
             params![new_cycle],
         )
         .map_err(sql_err)?;
-        const OLYMPIAD_CYCLE_DURATION_MS: i64 = 30 * 86_400 * 1_000;
-        let next_end_ms = now_ms.saturating_add(OLYMPIAD_CYCLE_DURATION_MS);
+        let (next_start_ms, next_end_ms) =
+            l2_siege_core::olympiad::olympiad_month_bounds_utc(now_ms);
+        tx.execute(
+            "INSERT INTO olympiad_meta (key, value) VALUES ('cycle_start_ms', ?1) \
+             ON CONFLICT(key) DO UPDATE SET value = ?1",
+            params![next_start_ms],
+        )
+        .map_err(sql_err)?;
         tx.execute(
             "INSERT INTO olympiad_meta (key, value) VALUES ('cycle_end_ms', ?1) \
              ON CONFLICT(key) DO UPDATE SET value = ?1",
             params![next_end_ms],
+        )
+        .map_err(sql_err)?;
+        tx.execute(
+            "INSERT INTO olympiad_meta (key, value) VALUES ('weekly_bonus_step', 0) \
+             ON CONFLICT(key) DO UPDATE SET value = 0",
+            [],
         )
         .map_err(sql_err)?;
 
@@ -24273,6 +24476,73 @@ mod native_persistence_tests {
     }
 
     #[test]
+    fn acquire_skill_atomic_rolls_back_and_enforces_book_sp_level() {
+        let dir = std::env::temp_dir().join(format!("l2_acq_atomic_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("test.sqlite");
+        let (mut store, _) = WorldStore::open(&db_path).unwrap();
+        store.ensure_account("headless_acq", "pw").unwrap();
+        let cid = store
+            .create_character(NewCharacterSpec {
+                username: "headless_acq".to_string(),
+                name: "HeadlessAcq1".to_string(),
+                race: 0,
+                sex: 0,
+                class_id: 10,
+                hair: 0,
+                hair_color: 0,
+                face: 0,
+                level: 1,
+                hp: 100.0,
+                max_hp: 100.0,
+                mp: 50.0,
+                max_mp: 50.0,
+                cp: 40.0,
+                max_cp: 40.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: Vec::new(),
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap()
+            .id;
+        store.record_experience(cid, 7, 11_287, 200, true).unwrap();
+        let heal1 = NewSkillSpec { self_id: 1011, name: "Heal".to_string(), passive: false, level: 1 };
+        let heal2 = NewSkillSpec { self_id: 1011, name: "Heal".to_string(), passive: false, level: 2 };
+
+        // Missing book must reject and leave SP untouched.
+        assert_eq!(store.acquire_skill_atomic(cid, 160, Some(1152), &heal1), Err(AcquireSkillError::MissingItem));
+        assert_eq!(store.character_by_id(cid).unwrap().sp, 200);
+        assert!(store.skills_for_character(cid).is_empty());
+
+        // Add book, but try skipping straight to level 2 -> rejected, book & SP untouched.
+        store.add_item(cid, AddItemSpec { self_id: 1152, name: "Spellbook: Heal".to_string(), amount: 1, enchant: 0, slot: 0, stackable: true }).unwrap();
+        assert_eq!(store.acquire_skill_atomic(cid, 160, None, &heal2), Err(AcquireSkillError::UnexpectedLevel { current: 0 }));
+        assert_eq!(store.character_by_id(cid).unwrap().sp, 200);
+
+        // Insufficient SP must reject and leave book untouched.
+        assert_eq!(store.acquire_skill_atomic(cid, 250, Some(1152), &heal1), Err(AcquireSkillError::InsufficientSp));
+        assert_eq!(store.character_by_id(cid).unwrap().items.iter().filter(|i| i.self_id == 1152).map(|i| i.amount).sum::<i64>(), 1);
+
+        // Valid acquisition consumes 1 book, deducts 160 SP, inserts skill 1011 lv 1.
+        assert_eq!(
+            store.acquire_skill_atomic(cid, 160, Some(1152), &heal1),
+            Ok(AcquireSkillOutcome { new_sp: 40, consumed_book: true })
+        );
+        let ch = store.character_by_id(cid).unwrap();
+        assert_eq!(ch.sp, 40);
+        assert_eq!(ch.items.iter().filter(|i| i.self_id == 1152).map(|i| i.amount).sum::<i64>(), 0);
+        assert_eq!(store.skills_for_character(cid), vec![(1011, 1, false)]);
+
+        // Duplicate level 1 rejected.
+        assert_eq!(store.acquire_skill_atomic(cid, 160, Some(1152), &heal1), Err(AcquireSkillError::UnexpectedLevel { current: 1 }));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn freight_migrates_pet_data_enforces_20_slots_and_rejects_untradeables() {
         let db_path = std::env::temp_dir().join(format!(
             "l2-freight-pet-cap-{}-{}.sqlite",
@@ -24607,5 +24877,4 @@ mod native_persistence_tests {
 
         let _ = std::fs::remove_file(&db_path);
     }
-
 }

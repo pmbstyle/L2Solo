@@ -2362,7 +2362,7 @@
         },
         {
           "file": "crates/l2-server/src/game_server/seven_signs.rs",
-          "symbol": "compute_festival_prize_split"
+          "symbol": "compute_festival_pool_payouts"
         },
         {
           "file": "crates/l2-server/src/game_server/mod.rs",

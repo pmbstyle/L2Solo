@@ -284,6 +284,7 @@ fn apply_lethal_env_damage(
         let empty_sb = super::effects::build_short_buff_status_update_packet(&[], now_ms);
         queue_send(&mut state.sessions, conn_id, &empty_abn, outbound);
         queue_send(&mut state.sessions, conn_id, &empty_sb, outbound);
+        super::party::broadcast_party_spelled_for_char(state, char_id, now_ms, outbound);
     }
     super::skill_requirements::clear_charges(state, conn_id, outbound);
     let die_pkt = encode_die(entity_id as i32, false, false, false, false);
@@ -1083,7 +1084,10 @@ impl GameRuntime {
             (cur_x, cur_y, cur_z, cur_head)
         };
 
-        if state.last_committed_pos.get(&char_id).copied() != Some((stop_x, stop_y, stop_z)) {
+        if !super::olympiad::is_spectating(state, char_id)
+            && !super::olympiad::is_in_active_olympiad_match(state, char_id)
+            && state.last_committed_pos.get(&char_id).copied() != Some((stop_x, stop_y, stop_z))
+        {
             if let Ok(mut st) = self.store.lock() {
                 let _ = st.record_location(char_id, stop_x, stop_y, stop_z, stop_head, true);
             }
@@ -1333,7 +1337,10 @@ impl GameRuntime {
                 }
                 None => true,
             };
-            if moved_far {
+            if moved_far
+                && !super::olympiad::is_spectating(state, char_id)
+                && !super::olympiad::is_in_active_olympiad_match(state, char_id)
+            {
                 if let Ok(mut st) = self.store.lock() {
                     let _ = st.record_location(char_id, loc_x, loc_y, target_z, head, false);
                 }

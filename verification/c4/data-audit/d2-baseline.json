@@ -18,7 +18,7 @@
   ],
   "sourceFiles": {
     "crates/l2-items-core/src/npc_shop_buy_lists_data.rs": "43e6488ed74d8d9a4688936d1d3f96e8c7b422622c3e0bf0f7e6aadd86ffefeb",
-    "crates/l2-server/src/data_loader.rs": "5069bd4a27b298c616554106b75139068449cb022c78839ea4c4e5ee0a2c8307",
+    "crates/l2-server/src/data_loader.rs": "beb12c4bb443ac019eba721036f5cadf25f6ef07087f541e39d8dadd4ca5ccb4",
     "data/Items/Armors/armors.json": "10d838e57d60ecf7834962fcfb3c5545b644ee2af99867e18a6aec884e89360e",
     "data/Items/Armors/c4_a_grade.json": "493252da2ac7c3adc850023284ea27389fc8efe30a6861064b93cee13e66eb08",
     "data/Items/Armors/c4_b_grade.json": "28bf47ce0cdc0d6dfb6b77276631dbfed1fad23b63fb51b08c889753cf598bd7",
@@ -50,6 +50,7 @@
     "data/Items/Others/c4_fields_of_massacre.json": "5aa15598844b3840b5b0fd240eabf4015aef0a01353c65120e84960afc6dd1d1",
     "data/Items/Others/c4_fields_of_silence_and_whispers.json": "562eb0382c2961ab0eb089dd5e2b184cd8de6091ff17185fe6210ce3967ab2b0",
     "data/Items/Others/c4_fishing.json": "a7b642b7a1dd13c1583b16632f75ae9b480081c2789e5de2f26fe36020701a3e",
+    "data/Items/Others/c4_fishing_items.json": "4f61e4a8cd1c4697ba7e2116bbd8d0db2db6730c57e3d8d1e464cad2311d5ea4",
     "data/Items/Others/c4_forest_of_the_dead.json": "fd72f98df124432aa9f7c9e856ed4e3fc6dc3f7909d593b1a5c1a7115f17ea3f",
     "data/Items/Others/c4_forge_of_the_gods.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
     "data/Items/Others/c4_forsaken_plains.json": "ad078cf2e0de980aaa3e48847c269338f829e0a2d2a8e5627f7aa18e5ef3f805",
@@ -72,6 +73,7 @@
     "data/Items/Others/c4_potions.json": "44cba731848a5e6b18fef2c2906fda29605f47154e527d5978a4d44569841ee9",
     "data/Items/Others/c4_quest_298_380_items.json": "994de9f55a9d0a092b7af7c333abb0ddbd64b24679fc653b658b5ed3af8049d8",
     "data/Items/Others/c4_quest_334_items.json": "db8517c6f6092a42900b411b6b02380d6d10e58e8e3a29d537103eab1d062658",
+    "data/Items/Others/c4_quest_600_items.json": "b15d31f55ba26a066c184ae874b4196259cfe2f9d2f6233b05b7766551b31536",
     "data/Items/Others/c4_raid_bosses.json": "40045c2a4ebfc9a1f1113519a0c2fadf46bfcbda81091d1f1259b8561bd340b5",
     "data/Items/Others/c4_recipe_items.json": "e7a11299f8d7901ed9ea8d215a5a259203428352cf121581684989c79f79469d",
     "data/Items/Others/c4_recipe_scrolls.json": "abdee7ffe91c63f6371b98ef956a3b2c03932e99400e11cd614246275a2f430e",
@@ -197,6 +199,7 @@
     "data/Npcs/c4_necropolis_of_saints.json": "e2f8707e139cc70f7b328c6cf3c3fe81f8d14d03477f758366e9a869d1326f4b",
     "data/Npcs/c4_necropolis_of_the_disciples.json": "65e30c1aa65ed33ac109935b4d7a3a0c03574996e8ca0fde107cb730c27d905c",
     "data/Npcs/c4_necropolis_of_worshipers.json": "fd9c36224065b259d50dd17c4513c85a01330c53c73fbb6e5d9baed58cd6cb84",
+    "data/Npcs/c4_quest_600_npcs.json": "27f48dc61c5bea24b26dafc73e9fba07893f6e8d2a57ec95eba0c454f3677c1d",
     "data/Npcs/c4_quest_content.json": "784211a3d69eb6cce7134538a9857742f7e982e5c627317125713224cd840f08",
     "data/Npcs/c4_raid_boss_minions.json": "3336e4cb4546b300848e79931a9943a44332924ee245c77f23e3b736dbf4dd58",
     "data/Npcs/c4_raid_bosses.json": "7e21581251c6f2e3c6aea2a6d3e5589b8085c82657e1896e49027012e8c94c64",
@@ -262,9 +265,9 @@
       6632
     ],
     "localSnapshot": {
-      "fullCatalogIds": 6310,
-      "missingIds": 1539,
-      "missingPublicIds": 1528,
+      "fullCatalogIds": 6333,
+      "missingIds": 1516,
+      "missingPublicIds": 1505,
       "missingFourBuildOnlyIds": 11,
       "localIdsNotInFull": 0
     },
@@ -314,12 +317,12 @@
       ],
       "unexpectedSubdirectories": [],
       "missingSubdirectories": [],
-      "files": 79,
+      "files": 81,
       "nonArrayFiles": [],
-      "arrayRows": 6307,
+      "arrayRows": 6330,
       "rowsWithoutValidSelfId": 0,
-      "uniqueSelfIds": 6307,
-      "fullCatalogSelfIds": 6310,
+      "uniqueSelfIds": 6330,
+      "fullCatalogSelfIds": 6333,
       "grandBossItemIds": [
         6660,
         6661,
@@ -329,8 +332,8 @@
       "duplicates": []
     },
     "itemStackableFlags": {
-      "explicitTrue": 3937,
-      "explicitFalse": 682,
+      "explicitTrue": 3959,
+      "explicitFalse": 683,
       "missingInDataItems": 1688,
       "missingByKind": {
         "Armor.Chain": 71,
@@ -664,7 +667,7 @@
       "unreferencedLists": [
         71
       ],
-      "npcSourceFiles": 66,
+      "npcSourceFiles": 67,
       "inlineLateTownNpcIds": [
         8275,
         8320,

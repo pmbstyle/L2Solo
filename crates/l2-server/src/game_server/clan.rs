@@ -1,7 +1,12 @@
 //! Player clan lifecycle (create / invite / join / leave / dissolve) and party invites.
 
 use l2_c4_protocol::game_requests::SetPledgeCrestOutcome;
-use l2_c4_protocol::game_responses::{encode_action_failed, encode_ask_join_pledge, encode_join_pledge, encode_manage_pledge_power, encode_pledge_crest, encode_pledge_info, encode_pledge_show_member_list_delete, encode_pledge_show_member_list_delete_all};
+use l2_c4_protocol::game_responses::{
+    encode_action_failed, encode_ally_crest, encode_ask_join_ally, encode_ask_join_pledge,
+    encode_console_text, encode_join_pledge, encode_manage_pledge_power, encode_pledge_crest,
+    encode_pledge_info, encode_pledge_show_member_list_delete,
+    encode_pledge_show_member_list_delete_all, ConsoleParam,
+};
 use l2_c4_protocol::social_responses::{
     encode_pledge_show_info_update, encode_pledge_show_member_list_add,
     encode_pledge_show_member_list_all, encode_pledge_show_member_list_update,
@@ -289,7 +294,8 @@ pub(super) fn handle_bypass_clan(
             conn_id,
             "<a action=\"bypass -h clan create-form\">Create Clan</a><br>\
              <a action=\"bypass -h clan level-info\">Increase Clan Level</a><br>\
-             <a action=\"bypass -h clan dissolve-confirm\">Dissolve Clan</a>",
+             <a action=\"bypass -h clan dissolve-confirm\">Dissolve Clan</a><br>\
+             <a action=\"bypass -h clan ally-menu\">Alliance</a>",
             outbound,
         ),
         "create-form" => clan_html(
@@ -304,8 +310,17 @@ pub(super) fn handle_bypass_clan(
         "ally-menu" => clan_html(
             state,
             conn_id,
-            "<a action=\"bypass -h clan ally-info\">Alliance Info</a><br>\
+            "<a action=\"bypass -h clan ally-create-form\">Create Alliance</a><br>\
+             <a action=\"bypass -h clan ally-info\">Alliance Info</a><br>\
              <a action=\"bypass -h clan ally-dismiss\">Dismiss Alliance</a>",
+            outbound,
+        ),
+        "ally-create-form" => clan_html(
+            state,
+            conn_id,
+            "Create Alliance:<br>Enter Alliance Name:<br>\
+             <edit var=\"allyname\" width=160 height=16 length=16><br>\
+             <a action=\"bypass -h clan ally-create $allyname\">Create</a>",
             outbound,
         ),
         "ally-create" => {
@@ -1120,7 +1135,7 @@ pub(super) fn invite_clan_to_alliance(
     target_char_name: &str,
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let Some((char_id, _char_name, _level, clan_id, _privs)) = actor_info(state, conn_id) else {
+    let Some((char_id, char_name, _level, clan_id, _privs)) = actor_info(state, conn_id) else {
         return;
     };
     let target_conn = state.sessions.iter().find_map(|(&cid, s)| {
@@ -1133,18 +1148,32 @@ pub(super) fn invite_clan_to_alliance(
         queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
         return;
     };
+    if target_char_id == char_id {
+        clan_html(state, conn_id, "You cannot invite your own clan.", outbound);
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
     let now_ms = state.epoch_now_ms();
     let check = {
         let Ok(store) = runtime.store.lock() else {
             return;
         };
         let Some(clan) = store.clan_by_id(clan_id) else {
+            drop(store);
+            clan_html(state, conn_id, "You must belong to a clan.", outbound);
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
             return;
         };
         let Some(ally) = store.alliance_by_id(clan.ally_id) else {
+            drop(store);
+            clan_html(state, conn_id, "Your clan does not belong to an alliance.", outbound);
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
             return;
         };
         let Some(target_clan) = store.clan_by_id(target_clan_id) else {
+            drop(store);
+            clan_html(state, conn_id, "Target player does not belong to a clan.", outbound);
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
             return;
         };
         if clan.leader_id != char_id || ally.leader_clan_id != clan.id {
@@ -1197,6 +1226,8 @@ pub(super) fn invite_clan_to_alliance(
                     expires_at_ms: now_ms + ALLY_INVITE_TTL_MS,
                 });
             }
+            let ask_pkt = encode_ask_join_ally(i32::try_from(char_id).unwrap_or(0), &char_name);
+            queue_send(&mut state.sessions, target_conn_id, &ask_pkt, outbound);
             clan_html(
                 state,
                 target_conn_id,
@@ -1244,9 +1275,15 @@ pub(super) fn answer_alliance_invite(
             return;
         };
         let Some(target_clan) = store.clan_by_id(clan_id) else {
+            drop(store);
+            clan_html(state, conn_id, "You must belong to a clan.", outbound);
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
             return;
         };
         let Some(ally) = store.alliance_by_id(invite.ally_id) else {
+            drop(store);
+            clan_html(state, conn_id, "That alliance no longer exists.", outbound);
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
             return;
         };
         if target_clan.leader_id != char_id || target_clan.ally_id != 0 {
@@ -1335,9 +1372,15 @@ pub(super) fn oust_alliance_clan(
             return;
         };
         let Some(clan) = store.clan_by_id(clan_id) else {
+            drop(store);
+            clan_html(state, conn_id, "You must belong to a clan.", outbound);
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
             return;
         };
         let Some(ally) = store.alliance_by_id(clan.ally_id) else {
+            drop(store);
+            clan_html(state, conn_id, "Your clan does not belong to an alliance.", outbound);
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
             return;
         };
         let Some(target) = store.clan_by_name(target_clan_name.trim()) else {
@@ -1446,6 +1489,9 @@ pub(super) fn dismiss_alliance(
             return;
         };
         let Some(clan) = store.clan_by_id(clan_id) else {
+            drop(store);
+            clan_html(state, conn_id, "You must belong to a clan.", outbound);
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
             return;
         };
         let Some(ally) = store.alliance_by_id(clan.ally_id) else {
@@ -1480,11 +1526,12 @@ pub(super) fn dismiss_alliance(
     }
 }
 
-pub(super) fn set_alliance_crest(
+fn set_alliance_crest_bytes(
     runtime: &GameRuntime,
     state: &mut WorldState,
     conn_id: u64,
-    action: &str,
+    crest_bytes: Option<&[u8]>,
+    emit_html: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) {
     let Some((char_id, _char_name, _level, clan_id, _privs)) = actor_info(state, conn_id) else {
@@ -1497,49 +1544,65 @@ pub(super) fn set_alliance_crest(
         };
         let Some(clan) = store.clan_by_id(clan_id) else {
             drop(store);
-            clan_html(state, conn_id, "You must belong to a clan.", outbound);
+            if emit_html {
+                clan_html(state, conn_id, "You must belong to a clan.", outbound);
+            }
             queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
             return;
         };
         let Some(ally) = store.alliance_by_id(clan.ally_id) else {
             drop(store);
-            clan_html(state, conn_id, "Your clan does not belong to an alliance.", outbound);
+            if emit_html {
+                clan_html(state, conn_id, "Your clan does not belong to an alliance.", outbound);
+            }
             queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
             return;
         };
         if clan.leader_id != char_id || ally.leader_clan_id != clan.id {
             Err("Only the alliance leader may manage the alliance crest.")
+        } else if crest_bytes.is_some_and(|b| b.len() > MAX_CLAN_CREST_BYTES) {
+            Err("Alliance crest exceeds the 3072-byte limit.")
         } else {
-            let trimmed = action.trim();
-            let crest_bytes: Option<&[u8]> = if trimmed.eq_ignore_ascii_case("clear") || trimmed.is_empty() {
-                None
-            } else {
-                Some(trimmed.as_bytes())
-            };
-            if crest_bytes.is_some_and(|b| b.len() > MAX_CLAN_CREST_BYTES) {
-                Err("Alliance crest exceeds the 3072-byte limit.")
-            } else {
-                store
-                    .set_alliance_crest(ally.id, clan.id, crest_bytes, now_ms)
-                    .map_err(|_| "Failed to update alliance crest.")
-            }
+            store
+                .set_alliance_crest(ally.id, clan.id, crest_bytes, now_ms)
+                .map_err(|_| "Failed to update alliance crest.")
         }
     };
     match result {
         Ok((members, crest_id)) => {
             refresh_alliance_online_members(runtime, state, &members, outbound);
-            clan_html(
-                state,
-                conn_id,
-                &format!("Alliance crest updated (crestId={crest_id})."),
-                outbound,
-            );
+            if emit_html {
+                clan_html(
+                    state,
+                    conn_id,
+                    &format!("Alliance crest updated (crestId={crest_id})."),
+                    outbound,
+                );
+            }
         }
         Err(msg) => {
-            clan_html(state, conn_id, msg, outbound);
+            if emit_html {
+                clan_html(state, conn_id, msg, outbound);
+            }
             queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
         }
     }
+}
+
+pub(super) fn set_alliance_crest(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    action: &str,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let trimmed = action.trim();
+    let crest_bytes: Option<&[u8]> = if trimmed.eq_ignore_ascii_case("clear") || trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.as_bytes())
+    };
+    set_alliance_crest_bytes(runtime, state, conn_id, crest_bytes, true, outbound);
 }
 
 pub(super) fn show_alliance_info(
@@ -2389,6 +2452,231 @@ impl GameRuntime {
             None => {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            }
+        }
+    }
+
+    /// Handles `RequestJoinAlly` (`0x82`): resolves the target online character and sends `AskJoinAlly` (`0xa8`).
+    pub(super) fn on_request_join_ally(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        target_id: i32,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some(target_name) = state
+            .char_to_conn
+            .get(&i64::from(target_id))
+            .and_then(|&cid| state.sessions.get(&cid))
+            .filter(|s| s.phase == ConnPhase::InWorld)
+            .and_then(|s| s.actor.as_ref().map(|a| a.name.clone()))
+        else {
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+            return;
+        };
+        invite_clan_to_alliance(self, state, conn_id, &target_name, outbound);
+    }
+
+    /// Handles `RequestAnswerJoinAlly` (`0x83`): accepts (`1`) or declines a pending alliance invite.
+    pub(super) fn on_request_answer_join_ally(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        answer: i32,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        answer_alliance_invite(self, state, conn_id, answer, outbound);
+    }
+
+    /// Handles `RequestWithdrawalAlly` (`0x84`): voluntary withdrawal of a non-leader clan.
+    pub(super) fn on_request_withdrawal_ally(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        leave_alliance(self, state, conn_id, outbound);
+    }
+
+    /// Handles `RequestOustAlly` (`0x85`): removes a member clan and starts the dual 24h penalty.
+    pub(super) fn on_request_oust_ally(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        name: String,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        oust_alliance_clan(self, state, conn_id, &name, outbound);
+    }
+
+    /// Handles `RequestDismissAlly` (`0x86`): dissolves the alliance and starts the 10-day cooldown.
+    pub(super) fn on_request_dismiss_ally(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        dismiss_alliance(self, state, conn_id, outbound);
+    }
+
+    /// Handles `RequestSetAllyCrest` (`0x87`): uploads (`<= 3072B`) or clears (`0B`) the alliance crest.
+    pub(super) fn on_request_set_ally_crest(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        outcome: SetPledgeCrestOutcome,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let SetPledgeCrestOutcome::Valid { data, .. } = outcome else {
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+            return;
+        };
+        let bytes = (!data.is_empty()).then_some(data.as_slice());
+        set_alliance_crest_bytes(self, state, conn_id, bytes, false, outbound);
+    }
+
+    /// Handles `RequestAllyCrest` (`0x88`): replies `AllyCrest` (`0xae`) for `kind == "ally"` rows only.
+    pub(super) fn on_request_ally_crest(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        crest_id: i32,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        if !state
+            .sessions
+            .get(&conn_id)
+            .is_some_and(|s| s.phase == ConnPhase::InWorld)
+        {
+            return;
+        }
+        let crest = if crest_id > 0 {
+            let Ok(store) = self.store.lock() else {
+                return;
+            };
+            store
+                .fetch_clan_crest(crest_id)
+                .filter(|crest| crest.kind == "ally")
+        } else {
+            None
+        };
+        match crest {
+            Some(crest) => {
+                let wire_data = client_crest_data(&crest.data);
+                let pkt = encode_ally_crest(crest.id, &wire_data);
+                queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+            }
+            None => {
+                queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+            }
+        }
+    }
+
+    /// Handles `RequestAllyInfo` (`0x8e`): emits C4 `SystemMessage` (`0x64`) alliance summary lines (`491..=501`).
+    pub(super) fn on_request_ally_info(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some((_char_id, _char_name, _level, clan_id, _privs)) = actor_info(state, conn_id) else {
+            return;
+        };
+        let packets: Option<Vec<Vec<u8>>> = {
+            let Ok(store) = self.store.lock() else {
+                return;
+            };
+            let Some(clan) = store.clan_by_id(clan_id) else {
+                drop(store);
+                queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+                return;
+            };
+            let Some(ally) = store.alliance_by_id(clan.ally_id) else {
+                drop(store);
+                queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+                return;
+            };
+            let member_ids = store.alliance_member_clans(ally.id);
+            let mut clan_rows = Vec::with_capacity(member_ids.len());
+            let mut total_members: i32 = 0;
+            let mut total_online: i32 = 0;
+            let mut leader_clan_name = String::new();
+            let mut leader_char_name = String::new();
+            for mid in member_ids {
+                if let Some(mc) = store.clan_by_id(mid) {
+                    let members = store.fetch_clan_members(mc.id);
+                    let m_total = i32::try_from(members.len()).unwrap_or(i32::MAX);
+                    let m_online = i32::try_from(
+                        members
+                            .iter()
+                            .filter(|m| state.char_to_conn.contains_key(&m.id))
+                            .count(),
+                    )
+                    .unwrap_or(i32::MAX);
+                    total_members = total_members.saturating_add(m_total);
+                    total_online = total_online.saturating_add(m_online);
+                    let mc_leader_name = members
+                        .iter()
+                        .find(|m| m.id == mc.leader_id)
+                        .map(|m| m.name.clone())
+                        .unwrap_or_default();
+                    if mc.id == ally.leader_clan_id {
+                        leader_clan_name.clone_from(&mc.name);
+                        leader_char_name.clone_from(&mc_leader_name);
+                    }
+                    clan_rows.push((mc.name, mc_leader_name, mc.level));
+                }
+            }
+            let clan_total = i32::try_from(clan_rows.len()).unwrap_or(i32::MAX);
+            let mut out = Vec::with_capacity(6 + clan_rows.len() * 5);
+            out.push(encode_console_text(491, &[]));
+            out.push(encode_console_text(492, &[ConsoleParam::Text(&ally.name)]));
+            out.push(encode_console_text(
+                493,
+                &[
+                    ConsoleParam::Int {
+                        kind: 1,
+                        value: total_online,
+                    },
+                    ConsoleParam::Int {
+                        kind: 1,
+                        value: total_members,
+                    },
+                ],
+            ));
+            out.push(encode_console_text(
+                494,
+                &[
+                    ConsoleParam::Text(&leader_clan_name),
+                    ConsoleParam::Text(&leader_char_name),
+                ],
+            ));
+            out.push(encode_console_text(
+                495,
+                &[ConsoleParam::Int {
+                    kind: 1,
+                    value: clan_total,
+                }],
+            ));
+            out.push(encode_console_text(496, &[]));
+            for (cname, lname, level) in &clan_rows {
+                out.push(encode_console_text(497, &[ConsoleParam::Text(cname)]));
+                out.push(encode_console_text(498, &[ConsoleParam::Text(lname)]));
+                out.push(encode_console_text(
+                    499,
+                    &[ConsoleParam::Int {
+                        kind: 1,
+                        value: *level,
+                    }],
+                ));
+                out.push(encode_console_text(500, &[]));
+            }
+            out.push(encode_console_text(501, &[]));
+            Some(out)
+        };
+        if let Some(pkts) = packets {
+            for pkt in pkts {
+                queue_send(&mut state.sessions, conn_id, &pkt, outbound);
             }
         }
     }
@@ -3765,8 +4053,16 @@ pub(super) mod tests {
         handle_bypass_clan(&runtime, &mut state, 1, &["clan", "ally-oust", "AllyClanB"], &mut out);
         assert_eq!(runtime.store.lock().unwrap().clan_by_id(clan_b).unwrap().ally_id, 0);
         out.clear();
+        handle_bypass_clan(&runtime, &mut state, 1, &["clan", "ally-crest", "banner2"], &mut out);
+        let crest2 = runtime.store.lock().unwrap().clan_by_id(clan_a2).unwrap().ally_crest_id;
+        assert!(l2_clan_core::lifecycle::is_high_range_crest_id(crest2));
+        out.clear();
         handle_bypass_clan(&runtime, &mut state, 1, &["clan", "ally-dismiss"], &mut out);
         assert_eq!(runtime.store.lock().unwrap().clan_by_id(clan_a2).unwrap().ally_id, 0);
+        assert!(
+            runtime.store.lock().unwrap().fetch_clan_crest(crest2).is_none(),
+            "dismiss_alliance must remove orphaned ally crest row"
+        );
 
         // Negative control: creating immediately after dissolve is blocked by 10-day cooldown.
         out.clear();
@@ -4138,6 +4434,7 @@ pub(super) mod tests {
                 critical: false,
                 critical_anger_hp_cost: 0.0,
                 reflected: 0,
+                weapon_self_id: 0,
             });
         }
         out.clear();

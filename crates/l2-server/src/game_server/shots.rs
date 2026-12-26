@@ -23,7 +23,7 @@ pub(super) struct ShotLoadOutcome {
 }
 
 /// Equipped weapon `selfId` from paperdoll slot 7, else slot 14.
-fn equipped_weapon_self_id(actor: &PlayerActorView) -> Option<u32> {
+pub(super) fn equipped_weapon_self_id(actor: &PlayerActorView) -> Option<u32> {
     let raw = if actor.paperdoll[SLOT_WEAPON].self_id != 0 {
         actor.paperdoll[SLOT_WEAPON].self_id
     } else {
@@ -178,16 +178,34 @@ pub(super) fn try_load_shot(
 ) -> Option<ShotLoadOutcome> {
     let kind = ShotKind::from_item_id(item_id)?;
     let skill_id = shot_item_skill_id(item_id, kind);
-    let Some((char_id, rank, cost)) = state.sessions.get(&conn_id).and_then(|session| {
+    let Some((char_id, rank, base_cost, miser)) = state.sessions.get(&conn_id).and_then(|session| {
         if session.phase != ConnPhase::InWorld {
             return None;
         }
         let actor = session.actor.as_ref()?;
         let rank = actor_weapon_rank(world_data, actor);
         let cost = weapon_per_action(world_data, actor, kind);
-        Some((actor.char_id, rank, cost))
+        let miser = (kind == ShotKind::Soulshot)
+            .then(|| equipped_weapon_self_id(actor))
+            .flatten()
+            .and_then(|wid| state.sim.weapon_sa_procs.miser.get(&wid))
+            .map(|m| (m.count, m.chance));
+        Some((actor.char_id, rank, cost, miser))
     }) else {
         return None;
+    };
+    let cost = match miser {
+        Some((miser_count, chance)) if base_cost > 0 => {
+            let roll = state.npc_world.rng.next_f64();
+            let rolled = l2_hot_combat_core::shots::roll_miser_shots(
+                i64::from(base_cost),
+                i64::from(miser_count),
+                chance,
+                roll,
+            );
+            u32::try_from(rolled.max(0)).unwrap_or(base_cost)
+        }
+        _ => base_cost,
     };
     if !rules::is_compatible(kind, item_id, rank.as_str()) {
         return Some(ShotLoadOutcome {

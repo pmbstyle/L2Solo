@@ -65,9 +65,9 @@
           "total": 39
         },
         "recipeSourceRefs": {
-          "resolved": 61,
+          "resolved": 65,
           "total": 123,
-          "missing": 62,
+          "missing": 58,
           "missingIds": [
             5868,
             5966,
@@ -122,15 +122,11 @@
             5952,
             5953,
             5954,
-            7264,
             7254,
             7075,
             7255,
             7196,
-            7198,
-            7200,
-            7199,
-            7201
+            7198
           ]
         },
         "npcSkillIdsWithoutNpcTemplate": 48,

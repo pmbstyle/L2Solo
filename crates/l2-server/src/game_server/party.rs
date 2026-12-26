@@ -18,8 +18,9 @@ use l2_c4_protocol::game_responses::{
 };
 use l2_c4_protocol::social_responses::{
     encode_party_small_window_add, encode_party_small_window_all,
-    encode_party_small_window_delete, encode_party_small_window_update,
+    encode_party_small_window_delete, encode_party_small_window_update, encode_party_spelled,
 };
+use l2_hot_combat_core::PARTY_PACKET_LIMIT;
 use l2_party_core::command_channel::{
     can_create_command_channel, cc_leader_propagates, cc_same_channel_non_hostile,
     evaluate_cc_activation, remove_party_from_cc, try_add_party_to_cc, try_oust_party_from_cc,
@@ -57,7 +58,7 @@ const SYSMSG_EXPELLED_FROM_PARTY: i32 = 201;
 const SYSMSG_BECAME_PARTY_LEADER: i32 = 1384;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum PartyRemovalReason {
+pub(super) enum PartyRemovalReason {
     Left,
     Expelled,
 }
@@ -714,16 +715,82 @@ fn send_join_packets(
         let join_msg = encode_console_text(SYSMSG_JOINED_PARTY, &[ConsoleParam::Text(&name)]);
         (add_pkt, join_msg)
     };
-    for char_id in existing {
-        if let Some(info) = in_world_member(state, char_id) {
+    for char_id in &existing {
+        if let Some(info) = in_world_member(state, *char_id) {
             if info.conn_id != 0 {
                 queue_send(&mut state.sessions, info.conn_id, &add_pkt, outbound);
                 queue_send(&mut state.sessions, info.conn_id, &join_msg, outbound);
             }
         }
     }
+    // Exchange active PartySpelled (0xee) packets between the joining member and existing members.
+    let now = now_ms(state);
+    if let Some(new_pkt) = build_party_spelled_packet_for_char(state, new_member, now, false) {
+        for &char_id in &existing {
+            send_to_char(state, char_id, &new_pkt, outbound);
+        }
+    }
+    for &char_id in &existing {
+        if let Some(pkt) = build_party_spelled_packet_for_char(state, char_id, now, false) {
+            send_to_char(state, new_member, &pkt, outbound);
+        }
+    }
     sync_hud_cache(state, group_id);
     send_positions(state, group_id, outbound);
+}
+
+fn build_party_spelled_packet_for_char(
+    state: &WorldState,
+    char_id: i64,
+    now_ms: u64,
+    send_when_empty: bool,
+) -> Option<Vec<u8>> {
+    let conn_id = *state.char_to_conn.get(&char_id)?;
+    let session = state.sessions.get(&conn_id)?;
+    if session.phase != ConnPhase::InWorld || session.actor.is_none() {
+        return None;
+    }
+    let triples = super::effects::collect_packet_effect_triples(
+        &session.effects,
+        now_ms,
+        true,
+        PARTY_PACKET_LIMIT,
+    );
+    if triples.is_empty() && !send_when_empty {
+        return None;
+    }
+    let oid = i32::try_from(char_id).ok()?;
+    Some(encode_party_spelled(0, oid, &triples))
+}
+
+/// Broadcasts `PartySpelled` (`0xee`, `summon=0`) for `char_id` to every other
+/// online member of its party. Emits even when empty so dispels/expirations
+/// clear stale buff icons on party members' HUDs.
+pub(super) fn broadcast_party_spelled_for_char(
+    state: &mut WorldState,
+    char_id: i64,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let recipients: Vec<i64> = match state.sim.parties.group_for_char(char_id) {
+        Some((_, group)) => group
+            .roster
+            .members()
+            .iter()
+            .copied()
+            .filter(|&member_id| member_id != char_id && state.char_to_conn.contains_key(&member_id))
+            .collect(),
+        None => return,
+    };
+    if recipients.is_empty() {
+        return;
+    }
+    let Some(pkt) = build_party_spelled_packet_for_char(state, char_id, now_ms, true) else {
+        return;
+    };
+    for member_id in recipients {
+        send_to_char(state, member_id, &pkt, outbound);
+    }
 }
 
 fn clear_session_party_state(state: &mut WorldState, conn_id: u64) {
@@ -787,7 +854,7 @@ fn disband_party_members(
 /// Removes `member_char` from `group_id`, emits the C4 removal/leader-change
 /// packets and system messages (`108` left, `201` expelled, `1384` new leader),
 /// and drops the group when the party ends. Returns `true` when the group was removed.
-fn remove_member_from_party(
+pub(super) fn remove_member_from_party(
     state: &mut WorldState,
     group_id: u64,
     member_char: i64,
@@ -2727,5 +2794,92 @@ mod command_channel_tests {
         assert_eq!(bot_after, 200);
         assert_eq!(leader_pots, 1);
         assert_eq!(bot_pots, 2);
+    }
+
+    #[test]
+    fn party_spelled_broadcasts_on_join_change_clear_and_stops_after_dismiss() {
+        let (_dir, runtime) = super::super::clan::tests::setup_clan_runtime("party-spelled");
+        let mut state = runtime.state.lock().unwrap();
+        let a_id = super::super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 1, "headless-account-1", "HeadlessSpelledA", 20,
+        );
+        let b_id = super::super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 2, "headless-account-2", "HeadlessSpelledB", 20,
+        );
+        let now = now_ms(&state);
+        let mut out = Vec::new();
+        let mk_buff = |id: u32, lv: i32| super::super::effects::ActiveEffect {
+            key: format!("buff_{id}"),
+            id,
+            level: lv,
+            name: format!("Buff{id}"),
+            kind: l2_hot_combat_core::EffectKind::Buff,
+            category: "buff".to_string(),
+            stack_family: None,
+            stack_order: f64::from(lv),
+            dispellable: true,
+            toggle: false,
+            stats: Vec::new(),
+            conditional_stats: Vec::new(),
+            bool_stats: Vec::new(),
+            dot: None,
+            hot: None,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: a_id as u32,
+            expires_at_ms: Some(now + 60_000),
+            sequence: u64::from(id),
+        };
+        let extract_spelled = |cmds: &[OutboundCmd], target_conn: u64| -> Vec<(i32, i32, i32)> {
+            cmds.iter()
+                .filter_map(|cmd| match cmd {
+                    OutboundCmd::Send(cid, f) if *cid == target_conn && f.len() >= 15 && f[2] == 0xee => {
+                        let summon = i32::from_le_bytes([f[3], f[4], f[5], f[6]]);
+                        let oid = i32::from_le_bytes([f[7], f[8], f[9], f[10]]);
+                        let cnt = i32::from_le_bytes([f[11], f[12], f[13], f[14]]);
+                        Some((summon, oid, cnt))
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+
+        // Pre-buff Alpha before forming the party; Beta joins and must receive Alpha's PartySpelled (0xee).
+        state.sessions.get_mut(&1).unwrap().effects.push(mk_buff(1040, 2));
+        let pid = state
+            .sim
+            .parties
+            .insert_test_party(a_id, 0, &[(a_id, "HeadlessSpelledA"), (b_id, "HeadlessSpelledB")]);
+        state.sessions.get_mut(&1).unwrap().party_id = Some(pid);
+        state.sessions.get_mut(&2).unwrap().party_id = Some(pid);
+        send_join_packets(&mut state, pid, b_id, &mut out);
+        assert!(
+            extract_spelled(&out, 2).contains(&(0, a_id as i32, 1)),
+            "joining member Beta must receive Alpha's existing buffs via PartySpelled (0xee)"
+        );
+        assert!(
+            extract_spelled(&out, 1).is_empty(),
+            "Alpha must not receive PartySpelled for itself or empty Beta"
+        );
+
+        // Effect change broadcasts to party mate only (never self).
+        out.clear();
+        state.sessions.get_mut(&1).unwrap().effects.push(mk_buff(1068, 3));
+        broadcast_party_spelled_for_char(&mut state, a_id, now, &mut out);
+        assert_eq!(extract_spelled(&out, 2), vec![(0, a_id as i32, 2)]);
+        assert!(extract_spelled(&out, 1).is_empty());
+
+        // Clearing all effects emits an empty PartySpelled (count=0) so mate's HUD clears icons.
+        out.clear();
+        state.sessions.get_mut(&1).unwrap().effects.clear();
+        broadcast_party_spelled_for_char(&mut state, a_id, now, &mut out);
+        assert_eq!(extract_spelled(&out, 2), vec![(0, a_id as i32, 0)]);
+
+        // Dismiss stops all future PartySpelled broadcasts.
+        remove_member_from_party(&mut state, pid, b_id, PartyRemovalReason::Left, &mut out);
+        out.clear();
+        state.sessions.get_mut(&1).unwrap().effects.push(mk_buff(1040, 2));
+        broadcast_party_spelled_for_char(&mut state, a_id, now, &mut out);
+        assert!(extract_spelled(&out, 2).is_empty());
     }
 }

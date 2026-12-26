@@ -208,11 +208,11 @@
         "scope": "data/Items plus data/RaidBoss/c4_grand_bosses.json items[] vs full C4 item snapshot"
       },
       "expected": {
-        "itemFiles": 79,
-        "dataRows": 6307,
-        "uniqueDataIds": 6307,
+        "itemFiles": 81,
+        "dataRows": 6330,
+        "uniqueDataIds": 6330,
         "overlayIds": 3,
-        "fullCatalogIds": 6310,
+        "fullCatalogIds": 6333,
         "duplicateSelfIds": [],
         "missingIds": [
           1308,
@@ -1136,7 +1136,6 @@
           7074,
           7075,
           7077,
-          7080,
           7081,
           7082,
           7083,
@@ -1205,10 +1204,6 @@
           7166,
           7167,
           7168,
-          7169,
-          7170,
-          7171,
-          7172,
           7173,
           7174,
           7175,
@@ -1221,8 +1216,6 @@
           7185,
           7186,
           7187,
-          7188,
-          7189,
           7190,
           7191,
           7192,
@@ -1232,13 +1225,6 @@
           7196,
           7197,
           7198,
-          7199,
-          7200,
-          7201,
-          7202,
-          7203,
-          7204,
-          7205,
           7206,
           7207,
           7208,
@@ -1297,10 +1283,6 @@
           7261,
           7262,
           7263,
-          7264,
-          7265,
-          7266,
-          7267,
           7268,
           7269,
           7270,
@@ -1574,10 +1556,6 @@
           7539,
           7540,
           7541,
-          7542,
-          7543,
-          7544,
-          7545,
           7546,
           7547,
           7561,
@@ -1605,7 +1583,6 @@
           7606,
           7607,
           7608,
-          7609,
           7610,
           7611,
           7612,
@@ -1755,8 +1732,8 @@
           7848,
           7849
         ],
-        "missingCount": 1539,
-        "missingPublicCount": 1528,
+        "missingCount": 1516,
+        "missingPublicCount": 1505,
         "missingFourBuildOnlyIds": [
           7839,
           7840,
@@ -1773,22 +1750,22 @@
         "missingByType": {
           "armor": 76,
           "weapon": 65,
-          "etcitem": 894,
-          "questitem": 500,
+          "etcitem": 892,
+          "questitem": 479,
           "accessary": 4
         },
         "missingByPrimaryReference": {
           "recipe": 0,
-          "quest": 64,
+          "quest": 60,
           "fishingRods": 0,
           "spScrolls": 3,
           "sevenSigns": 2,
-          "other": 1470
+          "other": 1451
         },
         "referenceSets": {
           "recipeIds": 0,
-          "questIds": 64,
-          "questReferencedIds": 62,
+          "questIds": 60,
+          "questReferencedIds": 58,
           "questRequiresIds": 2,
           "sevenSignsIds": 5,
           "fishingRodIds": 0,
@@ -1838,14 +1815,14 @@
           ]
         },
         "localExplicit": {
-          "true": 3937,
-          "false": 682,
+          "true": 3959,
+          "false": 683,
           "missingInDataItems": 1688,
           "grandBossMissing": 3,
           "fullMissing": 1691
         },
         "deviations": {
-          "agree": 4397,
+          "agree": 4420,
           "falseToCanonicalTrue": 200,
           "trueToCanonicalFalse": 22,
           "missingDefaultFalse": 1691,
@@ -2105,7 +2082,7 @@
         "scope": "local item price/weight/display-name vs canonical full C4 snapshot"
       },
       "expected": {
-        "comparedUniqueLocalIds": 6307,
+        "comparedUniqueLocalIds": 6330,
         "priceDeviations": {
           "count": 11,
           "ids": [
@@ -2274,7 +2251,7 @@
             }
           ]
         },
-        "localVsPublicPriceDiffCount": 584,
+        "localVsPublicPriceDiffCount": 586,
         "localVsPublicWeightDiffCount": 27,
         "publicPriceDivergenceCount": 1146,
         "publicPriceZeroCount": 775,
@@ -4667,21 +4644,17 @@
           7075,
           7196,
           7198,
-          7199,
-          7200,
-          7201,
           7254,
-          7255,
-          7264
+          7255
         ],
-        "missingLocalCount": 62,
+        "missingLocalCount": 58,
         "requiresMissingLocalIds": [
           5887,
           5892
         ],
         "requiresMissingLocalCount": 2,
         "contractReferencedIds": 113,
-        "contractMissingLocalCount": 56,
+        "contractMissingLocalCount": 55,
         "missingFullC4Count": 0,
         "q1007To1013NativeRegistered": true,
         "catalogSha256": "0858f3ce593c6f8f598536734f8b5e9e0641f5cba5717bf4d6221f8e53d104ad"

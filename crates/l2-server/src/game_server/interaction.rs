@@ -1318,7 +1318,8 @@ impl GameRuntime {
         let has_clan_hall = clan_hall_coords.is_some();
         let arena_death = super::arena::is_arena_death(state, entity_id);
         let duel_active = super::arena::is_duel_active_for_player(state, entity_id)
-            || super::olympiad::is_in_active_olympiad_match(state, i64::from(entity_id));
+            || super::olympiad::is_in_active_olympiad_match(state, i64::from(entity_id))
+            || super::olympiad::is_spectating(state, i64::from(entity_id));
         let restart_decision = l2_world_data::restart::resolve_restart_location(
             location,
             active_siege,
@@ -1680,12 +1681,12 @@ impl GameRuntime {
         );
         broadcast_to_player_and_viewers(state, conn_id, &tp_pkt, outbound);
 
-        let old_ch_doors: Vec<u32> = state
+        let (old_doors, old_ch_doors): (Vec<u32>, Vec<u32>) = state
             .sessions
             .get_mut(&conn_id)
-            .map(|s| s.known_ch_doors.drain().collect())
+            .map(|s| (s.known_doors.drain().collect(), s.known_ch_doors.drain().collect()))
             .unwrap_or_default();
-        for door_id in old_ch_doors {
+        for door_id in old_doors.into_iter().chain(old_ch_doors) {
             let del_door = encode_delete_ob(door_id as i32);
             queue_send(&mut state.sessions, conn_id, &del_door, outbound);
         }

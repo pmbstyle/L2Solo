@@ -1073,6 +1073,30 @@ impl GameRuntime {
             GameRequest::GmList => {
                 self.on_gm_list(state, conn_id, outbound);
             }
+            GameRequest::RequestJoinAlly { target_id } => {
+                self.on_request_join_ally(state, conn_id, target_id, outbound);
+            }
+            GameRequest::RequestAnswerJoinAlly { answer } => {
+                self.on_request_answer_join_ally(state, conn_id, answer, outbound);
+            }
+            GameRequest::RequestWithdrawalAlly => {
+                self.on_request_withdrawal_ally(state, conn_id, outbound);
+            }
+            GameRequest::RequestOustAlly { name } => {
+                self.on_request_oust_ally(state, conn_id, name, outbound);
+            }
+            GameRequest::RequestDismissAlly => {
+                self.on_request_dismiss_ally(state, conn_id, outbound);
+            }
+            GameRequest::RequestSetAllyCrest(outcome) => {
+                self.on_request_set_ally_crest(state, conn_id, outcome, outbound);
+            }
+            GameRequest::RequestAllyCrest { crest_id } => {
+                self.on_request_ally_crest(state, conn_id, crest_id, outbound);
+            }
+            GameRequest::RequestAllyInfo => {
+                self.on_request_ally_info(state, conn_id, outbound);
+            }
             GameRequest::Restart => {
                 self.on_restart(state, conn_id, outbound);
             }
@@ -1307,6 +1331,9 @@ impl GameRuntime {
             }
             GameRequest::RecipeShopManageQuit => {
                 self.on_recipe_shop_manage_quit(state, conn_id, outbound);
+            }
+            GameRequest::RecipeShopManageCancel => {
+                self.on_recipe_shop_manage_cancel(state, conn_id, outbound);
             }
             GameRequest::RecipeShopMakeInfo {
                 crafter_id,
@@ -1580,7 +1607,10 @@ impl GameRuntime {
             if dist_sq > 0.0 {
                 any_moved = true;
             }
-            if (just_arrived && prev != Some((ix, iy, iz))) || dist_sq >= DURABLE_MOVE_STEP_SQ {
+            if !olympiad::is_spectating(&state, char_id)
+                && !olympiad::is_in_active_olympiad_match(&state, char_id)
+                && ((just_arrived && prev != Some((ix, iy, iz))) || dist_sq >= DURABLE_MOVE_STEP_SQ)
+            {
                 to_commit.push((char_id, ix, iy, iz, head));
             }
         }
@@ -1689,17 +1719,40 @@ impl GameRuntime {
         );
         combat_skills_effects_us = combat_skills_effects_us.saturating_add(perf::elapsed_us(t_se));
         let t_dn = Instant::now();
-        sync_day_night_spawns(
+        let day_night_now = world_time::is_game_night(state.epoch_now_ms());
+        let day_night_changed = sync_day_night_spawns(
             &self.world_data,
             &mut state,
-            stat_sources::is_game_night_now(),
+            day_night_now,
             self.opts.aoi_radius,
             self.opts.show_monster_level,
             &mut outbound,
         );
+        if day_night_changed {
+            let online_conns: Vec<u64> = state
+                .sessions
+                .iter()
+                .filter(|(_, s)| s.phase == ConnPhase::InWorld)
+                .map(|(&cid, _)| cid)
+                .collect();
+            for conn_id in online_conns {
+                items::refresh_actor_equipment_and_stats(
+                    &self.world_data,
+                    &self.store,
+                    &mut state,
+                    conn_id,
+                    true,
+                    false,
+                    false,
+                    &mut outbound,
+                );
+            }
+        }
         let npc_day_night_spawns_us = perf::elapsed_us(t_dn);
         let t_lc = Instant::now();
-        tick_npc_lifecycle(
+        tick_npc_lifecycle_with_store(
+            Some(&self.world_data),
+            Some(&self.store),
             &mut state,
             now_ms,
             self.opts.aoi_radius,
@@ -2100,6 +2153,11 @@ impl GameServer {
             &store,
             &mut npc_world.siege_runtime,
             boot_epoch_ms,
+        );
+        siege::hydrate_all_castle_doors(
+            sim.config.sieges.door_hp_scale,
+            &mut npc_world.siege_runtime,
+            &mut aoi_grid,
         );
         clan_hall::hydrate_clan_hall_doors(&world_data, &store, &mut npc_world);
         if let Ok(st) = store.lock() {
