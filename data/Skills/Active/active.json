@@ -94763,5 +94763,125 @@
         "itemCount": 0
       }
     ]
+  },
+  {
+    "selfId": 395,
+    "template": {
+      "name": "Heroic Miracle",
+      "passive": false,
+      "spell": false,
+      "distance": -1
+    },
+    "time": {
+      "hitTime": 1000,
+      "reuse": 1200000,
+      "buff": 30000
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 0,
+        "mp": 72,
+        "hp": 0,
+        "itemId": 1785,
+        "itemCount": 40
+      }
+    ]
+  },
+  {
+    "selfId": 396,
+    "template": {
+      "name": "Heroic Berserker",
+      "passive": false,
+      "spell": false,
+      "distance": -1
+    },
+    "time": {
+      "hitTime": 1000,
+      "reuse": 1200000,
+      "buff": 120000
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 0,
+        "mp": 72,
+        "hp": 0,
+        "itemId": 1785,
+        "itemCount": 40
+      }
+    ]
+  },
+  {
+    "selfId": 1374,
+    "template": {
+      "name": "Heroic Valor",
+      "passive": false,
+      "spell": true,
+      "distance": 900
+    },
+    "time": {
+      "hitTime": 2500,
+      "reuse": 1200000,
+      "buff": 120000
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 0,
+        "mp": 289,
+        "hp": 0,
+        "itemId": 3031,
+        "itemCount": 80
+      }
+    ]
+  },
+  {
+    "selfId": 1375,
+    "template": {
+      "name": "Heroic Grandeur",
+      "passive": false,
+      "spell": true,
+      "distance": 200
+    },
+    "time": {
+      "hitTime": 1500,
+      "reuse": 1200000,
+      "buff": 60000
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 0,
+        "mp": 109,
+        "hp": 0,
+        "itemId": 3031,
+        "itemCount": 80
+      }
+    ]
+  },
+  {
+    "selfId": 1376,
+    "template": {
+      "name": "Heroic Dread",
+      "passive": false,
+      "spell": true,
+      "distance": 200
+    },
+    "time": {
+      "hitTime": 1500,
+      "reuse": 1200000,
+      "buff": 30000
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 0,
+        "mp": 109,
+        "hp": 0,
+        "itemId": 3031,
+        "itemCount": 80
+      }
+    ]
   }
 ]

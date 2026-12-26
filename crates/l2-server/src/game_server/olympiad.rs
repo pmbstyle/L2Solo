@@ -22,10 +22,10 @@ use l2_hot_world_core::FLAG_ALIVE;
 use l2_quest_core::third_profession::by_third_class;
 use l2_sim_clock::SimClock;
 use l2_siege_core::olympiad::{
-    hero_weapon_item_flags, noblesse_available_on_class, olympiad_eligible,
+    hero_weapon_item_flags, is_noblesse_tiara_id, noblesse_available_on_class, olympiad_eligible,
     olympiad_month_bounds_utc, olympiad_point_exchange, olympiad_points_at_day,
     olympiad_queue_can_start, olympiad_window_open, NoblesseParams, OlympiadEntry, OlympiadParams,
-    NOBLESSE_SKILL_IDS, OLYMPIAD_ARENA_COUNT, OLYMPIAD_CLASSED_PRIORITY_CAP,
+    HERO_SKILL_IDS, NOBLESSE_SKILL_IDS, OLYMPIAD_ARENA_COUNT, OLYMPIAD_CLASSED_PRIORITY_CAP,
     OLYMPIAD_INITIAL_POINTS, OLYMPIAD_NON_CLASSED_PRIORITY_CAP,
 };
 
@@ -134,6 +134,12 @@ pub(super) fn is_hero_weapon_indestructible(self_id: u32) -> bool {
 #[inline]
 pub(super) fn is_hero_weapon_unenchantable(self_id: u32) -> bool {
     hero_weapon_item_flags(i64::from(self_id)).is_some_and(|f| f.enchant == 0)
+}
+
+/// Returns `true` when `self_id` is the C4 Noblesse Tiara (`7694`).
+#[inline]
+pub(super) fn is_noblesse_tiara(self_id: u32) -> bool {
+    is_noblesse_tiara_id(i64::from(self_id))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -701,6 +707,47 @@ fn build_noblesse_skill_specs(world_data: &LoadedWorldData) -> Vec<NewSkillSpec>
         .collect()
 }
 
+fn build_hero_skill_specs(world_data: &LoadedWorldData) -> Vec<NewSkillSpec> {
+    HERO_SKILL_IDS
+        .iter()
+        .filter_map(|&id| {
+            let uid = u32::try_from(id).ok()?;
+            let (name, passive) = world_data
+                .skill_def(uid)
+                .map(|d| (d.name.clone(), d.passive))
+                .unwrap_or_else(|| (format!("Hero Skill {id}"), false));
+            Some(NewSkillSpec {
+                self_id: uid,
+                name,
+                passive,
+                level: 1,
+            })
+        })
+        .collect()
+}
+
+fn sync_player_skills_from_store(
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    char_id: i64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let learned: Vec<(i32, i32, bool)> = store
+        .lock()
+        .ok()
+        .map(|st| st.skills_for_character(char_id))
+        .unwrap_or_default();
+    if let Some(session) = state.sessions.get_mut(&conn_id) {
+        session.known_skills.clear();
+        for &(sid, lvl, passive) in &learned {
+            session.known_skills.insert(sid, (lvl, passive));
+        }
+    }
+    let skills_pkt = build_skills_list_packet(&learned, &[]);
+    queue_send(&mut state.sessions, conn_id, &skills_pkt, outbound);
+}
+
 /// Evaluates and grants Noblesse status if eligible (`evaluate_noblesse_grant`),
 /// persists `olympiad_nobles.is_noblesse = 1` + `NOBLESSE_SKILL_IDS`, updates the
 /// in-memory noblesse cache, and refreshes `UserInfo`/`CharInfo`/`SkillsList` on grant.
@@ -755,7 +802,7 @@ pub(super) fn grant_noblesse_if_eligible(
         let skills_pkt = build_skills_list_packet(&learned, &[]);
         queue_send(&mut state.sessions, conn_id, &skills_pkt, outbound);
         refresh_actor_equipment_and_stats(
-            world_data, store, state, conn_id, true, true, false, outbound,
+            world_data, store, state, conn_id, true, true, true, outbound,
         );
     }
     Ok((eligible, granted))
@@ -1188,9 +1235,10 @@ pub(super) fn handle_bypass_olympiad(
             }
         }
         "activate" => {
+            let hero_skills = build_hero_skill_specs(&runtime.world_data);
             let res = runtime.store.lock().map_err(|_| "Store lock failed.".to_string()).and_then(
                 |mut st| {
-                    st.activate_hero_at_monument_atomic(char_id, now_ms)
+                    st.activate_hero_at_monument_atomic(char_id, &hero_skills, now_ms)
                         .map_err(|err| {
                             eprintln!("[olympiad] activate hero failed for char_id={char_id}: {err}");
                             err.to_string()
@@ -1202,6 +1250,7 @@ pub(super) fn handle_bypass_olympiad(
                     if row.abilities_active {
                         state.sim.olympiad.active_heroes.insert(char_id);
                     }
+                    sync_player_skills_from_store(&runtime.store, state, conn_id, char_id, outbound);
                     refresh_actor_equipment_and_stats(
                         &runtime.world_data,
                         &runtime.store,
@@ -1270,6 +1319,7 @@ pub(super) fn handle_bypass_olympiad(
                     if !row.abilities_active {
                         state.sim.olympiad.active_heroes.remove(&char_id);
                     }
+                    sync_player_skills_from_store(&runtime.store, state, conn_id, char_id, outbound);
                     refresh_actor_equipment_and_stats(
                         &runtime.world_data,
                         &runtime.store,
@@ -2109,6 +2159,11 @@ pub(super) fn tick_olympiad(
                 Err(err) => eprintln!("[olympiad] failed to initialize cycle window: {err}"),
             }
         }
+        if cfg.cycle_seconds > 0 {
+            state.sim.olympiad.cycle_start_ms = Some(epoch_now);
+            state.sim.olympiad.cycle_end_ms =
+                Some(epoch_now.saturating_add(cfg.cycle_seconds.saturating_mul(1_000)));
+        }
         if cfg.week_seconds > 0 {
             state.sim.olympiad.bonus_origin_ms = Some(epoch_now);
         }
@@ -2155,7 +2210,14 @@ pub(super) fn tick_olympiad(
                 outbound,
             ) {
                 Ok(settlement) => {
-                    let (next_start, next_end) = olympiad_month_bounds_utc(epoch_now);
+                    let (next_start, next_end) = if cfg.cycle_seconds > 0 {
+                        (
+                            epoch_now,
+                            epoch_now.saturating_add(cfg.cycle_seconds.saturating_mul(1_000)),
+                        )
+                    } else {
+                        olympiad_month_bounds_utc(epoch_now)
+                    };
                     state.sim.olympiad.cycle_start_ms = Some(next_start);
                     state.sim.olympiad.cycle_end_ms = Some(next_end);
                     state.sim.olympiad.weekly_bonus_step = 0;
@@ -2572,6 +2634,9 @@ pub(super) fn settle_olympiad_cycle(
     refresh_ids.extend(settlement.impounded_weapon_chars.iter().copied());
     for cid in refresh_ids {
         if let Some(&conn_id) = state.char_to_conn.get(&cid) {
+            if settlement.cleared_hero_ids.contains(&cid) {
+                sync_player_skills_from_store(store, state, conn_id, cid, outbound);
+            }
             let send_items = settlement.impounded_weapon_chars.contains(&cid);
             refresh_actor_equipment_and_stats(
                 world_data,
@@ -3275,7 +3340,7 @@ mod tests {
         {
             let st = runtime.store.lock().unwrap();
             assert_eq!(st.olympiad_noble(c1).unwrap().unwrap().olympiad_points, 18);
-            assert!(st.character_by_id(c1).unwrap().items.is_empty());
+            assert!(st.character_by_id(c1).unwrap().items.iter().all(|i| i.self_id != NOBLESSE_GATE_PASS_ITEM_ID));
         }
 
         let temp2 = LocalTempDir::new("exchange_db");

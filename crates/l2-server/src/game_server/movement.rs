@@ -267,23 +267,38 @@ fn apply_lethal_env_damage(
         session.env_poison_next_ms.clear();
         session.player_approach = None;
         session.combat.reset();
-        if super::effects::clear_effects_preserving_henna(&mut session.effects) {
-            session.next_effect_expiry_ms = None;
+        let (changed, preserved) =
+            super::effects::clear_effects_on_death(&mut session.effects, now_ms);
+        if changed {
+            session.next_effect_expiry_ms = if preserved {
+                super::effects::next_expiry_ms(&session.effects)
+            } else {
+                None
+            };
             session.pending_death_effect_recompute = true;
             had_effects = true;
         } else if had_env_mods {
             session.pending_death_effect_recompute = true;
         }
     }
+    let remaining_effects: Vec<super::effects::ActiveEffect> = if had_effects {
+        state
+            .sessions
+            .get(&conn_id)
+            .map(|s| s.effects.clone())
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
     if had_water {
         let gauge_pkt = encode_skill_duration_bar(0, BREATH_GAUGE_COLOR, 0);
         queue_send(&mut state.sessions, conn_id, &gauge_pkt, outbound);
     }
     if had_effects {
-        let empty_abn = super::effects::build_abnormal_status_update_packet(&[], now_ms);
-        let empty_sb = super::effects::build_short_buff_status_update_packet(&[], now_ms);
-        queue_send(&mut state.sessions, conn_id, &empty_abn, outbound);
-        queue_send(&mut state.sessions, conn_id, &empty_sb, outbound);
+        let abn = super::effects::build_abnormal_status_update_packet(&remaining_effects, now_ms);
+        let sb = super::effects::build_short_buff_status_update_packet(&remaining_effects, now_ms);
+        queue_send(&mut state.sessions, conn_id, &abn, outbound);
+        queue_send(&mut state.sessions, conn_id, &sb, outbound);
         super::party::broadcast_party_spelled_for_char(state, char_id, now_ms, outbound);
     }
     super::skill_requirements::clear_charges(state, conn_id, outbound);

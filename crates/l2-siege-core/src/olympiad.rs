@@ -7,6 +7,7 @@
 pub const NOBLESSE_DEFAULT_MIN_LEVEL: i64 = 75;
 pub const NOBLESSE_TIARA_ITEM_ID: i64 = 7694;
 pub const NOBLESSE_SKILL_IDS: &[i32] = &[325, 326, 327, 1323, 1324, 1325, 1326, 1327];
+pub const HERO_SKILL_IDS: &[i32] = &[395, 396, 1374, 1375, 1376];
 
 pub const OLYMPIAD_INITIAL_POINTS: i64 = 18;
 pub const OLYMPIAD_EXCHANGE_THRESHOLD: i64 = 40;
@@ -393,6 +394,12 @@ pub fn hero_weapon_item_flags(item_id: i64) -> Option<HeroWeaponItemFlags> {
     } else {
         None
     }
+}
+
+/// Whether `item_id` is the C4 Noblesse Tiara (`7694`, exempt from trade/drop/destroy/enchant).
+#[inline]
+pub fn is_noblesse_tiara_id(item_id: i64) -> bool {
+    item_id == NOBLESSE_TIARA_ITEM_ID
 }
 
 /// Season-reset outcome for one Olympiad participant row.
