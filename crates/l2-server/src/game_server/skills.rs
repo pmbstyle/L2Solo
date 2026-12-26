@@ -3330,7 +3330,7 @@ fn apply_skill_cleanse(
     removed
 }
 
-fn target_gain_hp_mul(state: &WorldState, target_id: u32, now_ms: u64) -> f64 {
+pub(super) fn target_gain_hp_mul(state: &WorldState, target_id: u32, now_ms: u64) -> f64 {
     let effs = if let Some(&tconn) = state.char_to_conn.get(&i64::from(target_id)) {
         state.sessions.get(&tconn).map(|s| s.effects.as_slice())
     } else {

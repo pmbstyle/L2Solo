@@ -4708,15 +4708,16 @@ mod tests {
         let (_de, rte, conne, chare, obje) = setup_quest_runtime(55);
         let hatch_item_id = {
             let mut db = rte.store.lock().unwrap();
-            let mut vars = BTreeMap::new();
-            vars.insert("cond".to_string(), "3".to_string());
-            vars.insert("trees".to_string(), "15".to_string());
-            db.apply_quest_step(chare, 421, "created", &BTreeMap::new(), "started", &vars, &[], &[], 0, 0, None, 78).unwrap();
             let wire = rte.world_data.item_wire.get(&3500).unwrap().clone();
             db.add_item(chare, AddItemSpec {
                 self_id: 3500, name: wire.name, amount: 1, enchant: 0, slot: wire.slot as i32, stackable: false,
             }).unwrap();
             let hid = db.character_by_id(chare).unwrap().items.iter().find(|it| it.self_id == 3500).unwrap().id;
+            let mut vars = BTreeMap::new();
+            vars.insert("cond".to_string(), "3".to_string());
+            vars.insert("trees".to_string(), "15".to_string());
+            vars.insert("controlId".to_string(), hid.to_string());
+            db.apply_quest_step(chare, 421, "created", &BTreeMap::new(), "started", &vars, &[], &[], 0, 0, None, 78).unwrap();
             db.save_pet_data(&crate::persistence::PetDataRecord {
                 object_id: hid, npc_id: 12311, level: 55, exp: 1234, sp: 55, hp: 900.0, mp: 200.0, fed: 100, dead: false, lost_exp: 0, name: "Draco".to_string(), inventory: vec![crate::persistence::PetInventoryItemRecord { id: 901, self_id: 3913, name: "Hatchling's Scale Mail".to_string(), amount: 1, enchant: 0, equipped: true }],
             }).unwrap();
@@ -4782,23 +4783,31 @@ mod tests {
             let pd = db.load_pet_data(bugle.id).unwrap().expect("strider bugle must carry pet_data");
             assert_eq!(pd.npc_id, 12526);
             assert_eq!(pd.name, "Draco");
+            let expected_fed = rte
+                .world_data
+                .pet_catalog
+                .stats_for(12526, 55)
+                .map(|s| s.max_feed)
+                .unwrap_or(100);
+            assert_eq!(pd.fed, expected_fed, "Q421 evolved strider must start at full max_feed");
             assert_eq!(pd.inventory.len(), 1);
             assert!(!pd.inventory[0].equipped, "Q421 evolution must unequip Hatchling gear so it is never stranded");
             assert!(st.npc_world.active_summon_for_owner(chare).is_none());
         }
-        // Negative control: Q421 CAS failure must preserve hatchling flute 3500 and pet_data intact.
+        // Negative control 1: Q421 CAS failure must preserve hatchling flute 3500 and pet_data intact.
         let (_de2, rte2, conne2, chare2, obje2) = setup_quest_runtime(55);
         let hatch_item_id2 = {
             let mut db = rte2.store.lock().unwrap();
-            let mut vars = BTreeMap::new();
-            vars.insert("cond".to_string(), "3".to_string());
-            vars.insert("trees".to_string(), "15".to_string());
-            db.apply_quest_step(chare2, 421, "created", &BTreeMap::new(), "started", &vars, &[], &[], 0, 0, None, 78).unwrap();
             let wire = rte2.world_data.item_wire.get(&3500).unwrap().clone();
             db.add_item(chare2, AddItemSpec {
                 self_id: 3500, name: wire.name, amount: 1, enchant: 0, slot: wire.slot as i32, stackable: false,
             }).unwrap();
             let hid = db.character_by_id(chare2).unwrap().items.iter().find(|it| it.self_id == 3500).unwrap().id;
+            let mut vars = BTreeMap::new();
+            vars.insert("cond".to_string(), "3".to_string());
+            vars.insert("trees".to_string(), "15".to_string());
+            vars.insert("controlId".to_string(), hid.to_string());
+            db.apply_quest_step(chare2, 421, "created", &BTreeMap::new(), "started", &vars, &[], &[], 0, 0, None, 78).unwrap();
             db.save_pet_data(&crate::persistence::PetDataRecord {
                 object_id: hid, npc_id: 12311, level: 55, exp: 1234, sp: 55, hp: 900.0, mp: 200.0, fed: 100, dead: false, lost_exp: 0, name: "KeepMe".to_string(), inventory: Vec::new(),
             }).unwrap();
@@ -4850,6 +4859,73 @@ mod tests {
             assert!(!ch.items.iter().any(|it| it.self_id == 4422), "Q421 CAS failure must not grant strider bugle");
             assert_eq!(db.load_pet_data(hatch_item_id2).unwrap().expect("hatchling pet_data must survive").name, "KeepMe");
             assert_eq!(st.npc_world.active_summon_for_owner(chare2), Some(pet_oid));
+        }
+        // Negative control 2: wrong controlId and level < 55 must be refused.
+        let (_de3, rte3, conne3, chare3, obje3) = setup_quest_runtime(55);
+        let hatch_item_id3 = {
+            let mut db = rte3.store.lock().unwrap();
+            let wire = rte3.world_data.item_wire.get(&3500).unwrap().clone();
+            db.add_item(chare3, AddItemSpec {
+                self_id: 3500, name: wire.name, amount: 1, enchant: 0, slot: wire.slot as i32, stackable: false,
+            }).unwrap();
+            let hid = db.character_by_id(chare3).unwrap().items.iter().find(|it| it.self_id == 3500).unwrap().id;
+            let mut vars = BTreeMap::new();
+            vars.insert("cond".to_string(), "3".to_string());
+            vars.insert("trees".to_string(), "15".to_string());
+            vars.insert("controlId".to_string(), (hid + 999).to_string());
+            db.apply_quest_step(chare3, 421, "created", &BTreeMap::new(), "started", &vars, &[], &[], 0, 0, None, 78).unwrap();
+            db.save_pet_data(&crate::persistence::PetDataRecord {
+                object_id: hid, npc_id: 12311, level: 54, exp: 1234, sp: 55, hp: 900.0, mp: 200.0, fed: 100, dead: false, lost_exp: 0, name: "TooYoung".to_string(), inventory: Vec::new(),
+            }).unwrap();
+            hid
+        };
+        {
+            let mut st = rte3.state.lock().unwrap();
+            let pet_oid = 991_004u32;
+            let tmpl = rte3.world_data.npc_templates.get(&12311).cloned().unwrap_or_else(|| {
+                let mut t = rte3.world_data.npc_templates.values().next().unwrap().as_ref().clone();
+                t.self_id = 12311;
+                Arc::new(t)
+            });
+            st.npc_world.npcs.insert(pet_oid, NpcInstance {
+                id: pet_oid, template: tmpl, blueprint: None, head: 0, dead: false,
+                state_run: false, state_attack: false, show_summon_animation: false, combat: None,
+                spoil: None, sown: None, home_x: 0, home_y: 0, home_z: 0,
+            });
+            let _ = st.hot_world.upsert_entity(EntitySpec {
+                entity_id: pet_oid, flags: FLAG_ALIVE, hp: 900.0, max_hp: 900.0, mp: 200.0, max_mp: 200.0,
+                cp: 0.0, max_cp: 0.0, hp_regen: 1.0, mp_regen: 1.0, cp_regen: 0.0,
+                x: 0.0, y: 0.0, z: 0.0, move_speed: 120.0, aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
+            });
+            let mut pet_state = crate::game_server::summon::SummonState::new_servitor(
+                chare3, 0, crate::game_server::summon::SummonControlMode::Follow, true,
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            );
+            pet_state.is_pet = true;
+            pet_state.control_item_id = Some(hatch_item_id3);
+            pet_state.pet_level = 54;
+            pet_state.pet_name = "TooYoung".to_string();
+            st.npc_world.summons.insert(pet_oid, pet_state);
+            st.npc_world.owner_to_summon.insert(chare3, pet_oid);
+            st.sessions.get_mut(&conne3).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+                object_id: obje3, self_id: 7747, name: "Cronos".to_string(), title: String::new(),
+            });
+            let mut out = Vec::new();
+            handle_bypass_quest(&rte3, &mut st, conne3, &["quest", "421", "evolve"], &mut out);
+            let db = rte3.store.lock().unwrap();
+            assert!(!db.character_by_id(chare3).unwrap().items.iter().any(|it| it.self_id == 4422), "lv54 hatchling must not evolve");
+            // Bump pet level to 55 while leaving controlId mismatched: must still refuse!
+            st.npc_world.summons.get_mut(&pet_oid).unwrap().pet_level = 55;
+            drop(db);
+            {
+                let mut db = rte3.store.lock().unwrap();
+                db.save_pet_data(&crate::persistence::PetDataRecord {
+                    object_id: hatch_item_id3, npc_id: 12311, level: 55, exp: 1234, sp: 55, hp: 900.0, mp: 200.0, fed: 100, dead: false, lost_exp: 0, name: "WrongId".to_string(), inventory: Vec::new(),
+                }).unwrap();
+            }
+            handle_bypass_quest(&rte3, &mut st, conne3, &["quest", "421", "evolve"], &mut out);
+            let db = rte3.store.lock().unwrap();
+            assert!(!db.character_by_id(chare3).unwrap().items.iter().any(|it| it.self_id == 4422), "mismatched controlId must not evolve");
         }
     }
 }

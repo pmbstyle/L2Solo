@@ -573,6 +573,15 @@ fn apply_damage_to_npc(
         0.0,
     );
     broadcast_to_npc_viewers(state, npc_id, Some(attacker_id), &status_pkt, outbound);
+    if new_hp > 0.0
+        && state
+            .npc_world
+            .summons
+            .get(&npc_id)
+            .is_some_and(|s| s.is_pet)
+    {
+        super::summon::send_summon_status_to_owner(state, npc_id, now_ms, outbound);
+    }
 
     if new_hp > 0.0 {
         // Direct damage wakes a sleeping NPC; only DoT ticks keep it asleep.
@@ -4322,7 +4331,26 @@ fn pick_engageable_hate_target(
         }) else {
             return None;
         };
+        let is_summon_cand = state.npc_world.summons.contains_key(&cand);
         let t_state = match state.char_to_conn.get(&i64::from(cand)).copied() {
+            None if is_summon_cand => match (
+                state.npc_world.npcs.get(&cand),
+                state.hot_world.get_entity(cand),
+            ) {
+                (Some(sn), Some(ts))
+                    if !sn.dead
+                        && (ts.flags & FLAG_ALIVE) != 0
+                        && state
+                            .npc_world
+                            .summons
+                            .get(&cand)
+                            .is_some_and(|s| !s.pet_dead) =>
+                {
+                    AggroTargetState::Alive
+                }
+                (Some(_), Some(_)) => AggroTargetState::Dead,
+                _ => AggroTargetState::Offline,
+            },
             None if super::bots::is_bot_id(state, cand) => {
                 if super::bots::bot_alive_for_combat(state, cand) {
                     AggroTargetState::Alive
@@ -4342,7 +4370,11 @@ fn pick_engageable_hate_target(
             },
         };
         let valid = evaluate_aggro_target_validity(&AggroTargetValidityInput {
-            target_class: AggroTargetClass::Player,
+            target_class: if is_summon_cand {
+                AggroTargetClass::Summon
+            } else {
+                AggroTargetClass::Player
+            },
             state: t_state,
             is_self: cand == npc_id,
             siege_guard: npc_siege_guard,
@@ -4391,8 +4423,30 @@ fn tick_single_npc_combat(
     let target_id = combat.target_id;
     let npc_siege_guard = (nsnap.flags & FLAG_SIEGE_GUARD) != 0;
     let target_conn_opt = state.char_to_conn.get(&i64::from(target_id)).copied();
-    let is_bot_target = target_conn_opt.is_none() && super::bots::is_bot_id(state, target_id);
+    let is_summon_target =
+        target_conn_opt.is_none() && state.npc_world.summons.contains_key(&target_id);
+    let is_bot_target = target_conn_opt.is_none()
+        && !is_summon_target
+        && super::bots::is_bot_id(state, target_id);
     let target_state = match target_conn_opt {
+        None if is_summon_target => match (
+            state.npc_world.npcs.get(&target_id),
+            state.hot_world.get_entity(target_id),
+        ) {
+            (Some(sn), Some(ts))
+                if !sn.dead
+                    && (ts.flags & FLAG_ALIVE) != 0
+                    && state
+                        .npc_world
+                        .summons
+                        .get(&target_id)
+                        .is_some_and(|s| !s.pet_dead) =>
+            {
+                AggroTargetState::Alive
+            }
+            (Some(_), Some(_)) => AggroTargetState::Dead,
+            _ => AggroTargetState::Offline,
+        },
         None if is_bot_target => {
             if super::bots::bot_alive_for_combat(state, target_id) {
                 AggroTargetState::Alive
@@ -4417,7 +4471,11 @@ fn tick_single_npc_combat(
         },
     };
     let target_validity = evaluate_aggro_target_validity(&AggroTargetValidityInput {
-        target_class: AggroTargetClass::Player,
+        target_class: if is_summon_target {
+            AggroTargetClass::Summon
+        } else {
+            AggroTargetClass::Player
+        },
         state: target_state,
         is_self: target_id == npc_id,
         siege_guard: npc_siege_guard,
@@ -4489,6 +4547,47 @@ c.unreachable_since_ms = None;
                     a.combat.dex,
                     a.radius,
                     a.head,
+                ))
+            })
+        } else if is_summon_target {
+            state.npc_world.npcs.get(&target_id).and_then(|sn| {
+                if sn.dead {
+                    return None;
+                }
+                let ts = state.hot_world.get_entity(target_id)?;
+                let effs = state
+                    .npc_world
+                    .npc_effects
+                    .get(&target_id)
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]);
+                let mods = super::effects::compute_modifiers(effs, now_ms);
+                let p_def = l2_hot_combat_core::npc_effect_adjusted(
+                    sn.template.p_def,
+                    mods.p_def_add,
+                    mods.p_def_mul,
+                    false,
+                )
+                .max(1.0);
+                let evasion = if sn.template.kind == "Pet" {
+                    // `data/Pets/c4-stats.json` stores final collective evasion, not a raw offset.
+                    sn.template.evasion + mods.p_evasion_rate_add
+                } else {
+                    npc_collective_evasion(
+                        f64::from(sn.template.level),
+                        sn.template.base_dex,
+                        sn.template.evasion,
+                    ) + mods.p_evasion_rate_add
+                };
+                Some((
+                    ts,
+                    p_def,
+                    evasion,
+                    0.0,
+                    0.0,
+                    sn.template.base_dex,
+                    sn.template.radius.max(0.0),
+                    sn.head,
                 ))
             })
         } else if is_bot_target {
