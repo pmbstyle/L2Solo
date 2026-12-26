@@ -8697,7 +8697,7 @@ fn check_d7_castle_siege_full_loop(config: &OracleConfig) -> Result<String, (Str
     ))
 }
 
-fn check_d7_manor_full_loop(config: &OracleConfig) -> Result<String, (String, Option<String>)> {
+pub(super) fn check_d7_manor_full_loop(config: &OracleConfig) -> Result<String, (String, Option<String>)> {
     if MANOR_WINDOW_START_MS != 72_000_000 {
         return Err(fail_msg("MANOR_WINDOW_START_MS drifted from C4 20:00 UTC"));
     }
@@ -10136,7 +10136,7 @@ fn measure_regen_in_hall(
     Ok((hp_rate, mp_rate))
 }
 
-fn check_d7_clan_hall_auction_and_functions(config: &OracleConfig) -> Result<String, (String, Option<String>)> {
+pub(super) fn check_d7_clan_hall_auction_and_functions(config: &OracleConfig) -> Result<String, (String, Option<String>)> {
     let _slot = config.acquire_server_slot();
     let ini_p1 = make_d7_ini(0, 1_500_000);
     let opts = HarnessOptions {

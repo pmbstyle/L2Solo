@@ -125,21 +125,6 @@ fn truncate_chars(s: &str, max_chars: usize) -> String {
     s.chars().take(max_chars).collect()
 }
 
-const PHASE1_STATIC_CHECKS: &[&str] = &[
-    "clans_economy_endgame::clan_hall_catalog_present",
-];
-
-fn matches_only_phase1_checks(config: &OracleConfig) -> bool {
-    let Some(needle) = config.check_filter.as_deref() else {
-        return false;
-    };
-    let matched = crate::oracles::matching_checks_in_module(
-        crate::cli::OracleModuleName::ClansEconomyEndgame,
-        needle,
-    );
-    !matched.is_empty() && matched.iter().all(|id| PHASE1_STATIC_CHECKS.contains(id))
-}
-
 fn is_fail_only_harness_guard(id: &str) -> bool {
     crate::c4_map::FAIL_ONLY_HARNESS_GUARD_IDS.contains(&id)
 }
@@ -9738,44 +9723,11 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     let vectors_dir = config.repo_root.join("verification").join("c4").join("oracle-vectors");
     let recipe_present_static_res = audit_recipe_catalog_present(config);
 
-    let ch_path = config.data_dir.join("ClanHalls").join("catalog.json");
-    match fs::read_to_string(&ch_path)
-        .map_err(|e| e.to_string())
-        .and_then(|raw| serde_json::from_str::<Value>(&raw).map_err(|e| e.to_string()))
-    {
-        Ok(val) => {
-            let count = val
-                .get("halls")
-                .and_then(Value::as_array)
-                .map_or(0, Vec::len);
-            if count > 0 {
-                ctx.pass(
-                    "clans_economy_endgame::clan_hall_catalog_present",
-                    GROUP_CLAN,
-                    format!("data/ClanHalls/catalog.json defines {count} clan halls"),
-                );
-            } else {
-                ctx.fail(
-                    "clans_economy_endgame::clan_hall_catalog_present",
-                    GROUP_CLAN,
-                    Some("TON14/L2Solo#212"),
-                    Some("clan_hall.functions"),
-                    "data/ClanHalls/catalog.json has 0 clan halls",
-                    None,
-                );
-            }
-        }
-        Err(err) => {
-            ctx.fail(
-                "clans_economy_endgame::clan_hall_catalog_present",
-                GROUP_CLAN,
-                Some("TON14/L2Solo#212"),
-                Some("clan_hall.functions"),
-                "Failed parsing data/ClanHalls/catalog.json",
-                Some(err),
-            );
-        }
-    }
+    let ch_catalog_static_res = if config.matches_check("clans_economy_endgame::clan_hall_catalog_present") {
+        Some(audit_clan_hall_catalog_static(&config.data_dir))
+    } else {
+        None
+    };
 
     // Hoist Seven Signs and Fishing/Rift vector audits once per run (instead of re-parsing large JSONs).
     let ssq_vec_res = audit_seven_signs_vectors(&vectors_dir);
@@ -9783,10 +9735,6 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
 
     // Replaced gap: item_shop_numeric_audit (shop.price_resolution + c4-full-item-snapshot.json + live TCP buy/sell/weight)
     let item_shop_static_res = audit_shop_price_and_item_snapshot(config);
-
-    if matches_only_phase1_checks(config) {
-        return finalize_result(ctx, config, None, start);
-    }
 
     // 2. Spawn isolated zero-bot server for live TCP checks across Groups 6, 7, 8
     // Enable high spRate solely in the isolated test .ini so 2 real Gremlin kills yield enough SP for
@@ -9855,6 +9803,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     let mut deferred_herald_base_res: Option<Result<(), String>> = None;
     let mut deferred_siege_db_zero_res: Option<Result<i64, String>> = None;
     let mut deferred_war_base_res: Option<Result<(usize, bool, String), String>> = None;
+    let mut deferred_manor_base_res: Option<Result<String, String>> = None;
+    let mut deferred_ch_base_res: Option<Result<String, String>> = None;
     match (
         login_and_read(game_port, ACCOUNT_1, true, 300, timeout),
         login_and_read(game_port, ACCOUNT_2, true, 300, timeout),
@@ -10760,7 +10710,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             })();
             deferred_shop_tax_ownerless_outer = Some(tax_res);
 
-            // Replaced gap: manor_order_and_trade (pure-core manor vectors + live Goddard Manor Manager 8402 state & negative controls)
+            // Replaced gap: manor_order_and_trade (pure-core manor vectors + live Goddard Manor Manager 8402 state & negative controls; full loop runs post-shutdown)
+            if config.matches_check("clans_economy_endgame::manor_order_and_trade") {
             let manor_res: Result<String, String> = (|| {
                 let vec_n = audit_manor_vectors(&vectors_dir)?;
                 let html = talk_to_template_at(
@@ -10870,21 +10821,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     manor_syms.len()
                 ))
             })();
-            match manor_res {
-                Ok(msg) => ctx.pass_with_rule(
-                    "clans_economy_endgame::manor_order_and_trade",
-                    GROUP_ECON,
-                    "manor.order_and_trade",
-                    msg,
-                ),
-                Err(err) => ctx.fail(
-                    "clans_economy_endgame::manor_order_and_trade",
-                    GROUP_ECON,
-                    None,
-                    Some("manor.order_and_trade"),
-                    "Manor vector audit or live Manor Manager dialog failed",
-                    Some(err),
-                ),
+            deferred_manor_base_res = Some(manor_res);
             }
 
             // Replaced gap: recipe_catalog_audit (c4-full-recipe-snapshot.json + live non-crafter 0xac/0xae/0xaf negative controls)
@@ -11285,7 +11222,34 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 ),
             }
 
-            // Replaced gap: clan_hall_functions (pure-core vectors + support.json + Bless Shield 1243 MP + live Auctioneer 7767 TCP controls)
+            if config.matches_check("clans_economy_endgame::clan_hall_catalog_present") {
+                let ch_cat_live_res: Result<String, String> = match ch_catalog_static_res {
+                    Some(Ok((specs, door_count, support_tiers))) => {
+                        verify_clan_hall_catalog_live(&mut c1, &specs, door_count, support_tiers, timeout)
+                    }
+                    Some(Err(err)) => Err(err),
+                    None => Err("clan_hall_catalog_present static audit did not execute".to_string()),
+                };
+                match ch_cat_live_res {
+                    Ok(msg) => ctx.pass_with_rule(
+                        "clans_economy_endgame::clan_hall_catalog_present",
+                        GROUP_CLAN,
+                        "clan_hall.functions",
+                        msg,
+                    ),
+                    Err(err) => ctx.fail(
+                        "clans_economy_endgame::clan_hall_catalog_present",
+                        GROUP_CLAN,
+                        Some("TON14/L2Solo#212"),
+                        Some("clan_hall.functions"),
+                        "Clan Hall catalog static cross-audit or live Auctioneer/Manager/Doorman verification failed",
+                        Some(err),
+                    ),
+                }
+            }
+
+            // Replaced gap: clan_hall_functions (pure-core vectors + support.json + Bless Shield 1243 MP + live Auctioneer 7767 TCP controls; full E2E runs post-shutdown)
+            if config.matches_check("clans_economy_endgame::clan_hall_functions") {
             let ch_res: Result<String, String> = (|| {
                 let audit_msg = audit_clan_hall_functions_and_support(config)?;
                 let ch_cat = read_json_file(&config.data_dir.join("ClanHalls").join("catalog.json"))?;
@@ -11439,21 +11403,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     ch_syms.len()
                 ))
             })();
-            match ch_res {
-                Ok(msg) => ctx.pass_with_rule(
-                    "clans_economy_endgame::clan_hall_functions",
-                    GROUP_CLAN,
-                    "clan_hall.functions",
-                    msg,
-                ),
-                Err(err) => ctx.fail(
-                    "clans_economy_endgame::clan_hall_functions",
-                    GROUP_CLAN,
-                    Some("TON14/L2Solo#212"),
-                    Some("clan_hall.functions"),
-                    "Clan Hall function audit or live Auctioneer (7767) check failed",
-                    Some(err),
-                ),
+            deferred_ch_base_res = Some(ch_res);
             }
 
             // Replaced gap: alliance_management (independent closure so clan-war failures never mask alliance checks)
@@ -12989,6 +12939,58 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 None,
                 Some("siege.headquarters_and_siege_skills"),
                 "Siege HQ/skills live E2E or prerequisite check failed",
+                Some(err),
+            ),
+        }
+    }
+
+    if config.matches_check("clans_economy_endgame::clan_hall_functions") {
+        let combined = match (
+            deferred_ch_base_res,
+            super::c4_endgame_systems::check_d7_clan_hall_auction_and_functions(config),
+        ) {
+            (Some(Ok(base_msg)), Ok(full_msg)) => Ok(format!("{base_msg}; {full_msg}")),
+            (base, full) => Err(format!("base={base:?} full={full:?}")),
+        };
+        match combined {
+            Ok(msg) => ctx.pass_with_rule(
+                "clans_economy_endgame::clan_hall_functions",
+                GROUP_CLAN,
+                "clan_hall.functions",
+                msg,
+            ),
+            Err(err) => ctx.fail(
+                "clans_economy_endgame::clan_hall_functions",
+                GROUP_CLAN,
+                Some("TON14/L2Solo#212"),
+                Some("clan_hall.functions"),
+                "Clan Hall function audit, live Auctioneer smoke, or full auction/rent/buff/regen E2E failed",
+                Some(err),
+            ),
+        }
+    }
+
+    if config.matches_check("clans_economy_endgame::manor_order_and_trade") {
+        let combined = match (
+            deferred_manor_base_res,
+            super::c4_endgame_systems::check_d7_manor_full_loop(config),
+        ) {
+            (Some(Ok(base_msg)), Ok(full_msg)) => Ok(format!("{base_msg}; {full_msg}")),
+            (base, full) => Err(format!("base={base:?} full={full:?}")),
+        };
+        match combined {
+            Ok(msg) => ctx.pass_with_rule(
+                "clans_economy_endgame::manor_order_and_trade",
+                GROUP_ECON,
+                "manor.order_and_trade",
+                msg,
+            ),
+            Err(err) => ctx.fail(
+                "clans_economy_endgame::manor_order_and_trade",
+                GROUP_ECON,
+                None,
+                Some("manor.order_and_trade"),
+                "Manor vector audit, live Manor Manager dialog, or full manor E2E loop failed",
                 Some(err),
             ),
         }
@@ -15145,6 +15147,336 @@ fn kill_and_pickup_seal_stones(
     }
     client.pump(Duration::from_millis(200));
     Ok(picked)
+}
+
+struct ClanHallCatalogSpec {
+    id: i64,
+    name: String,
+    town: String,
+    grade: i64,
+    minimum_bid: i64,
+    weekly_rent: i64,
+}
+
+fn audit_clan_hall_catalog_static(
+    data_dir: &Path,
+) -> Result<(Vec<ClanHallCatalogSpec>, usize, usize), String> {
+    let ch_dir = data_dir.join("ClanHalls");
+    let cat_doc = read_json_file(&ch_dir.join("catalog.json"))?;
+    let halls = cat_doc
+        .get("halls")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "data/ClanHalls/catalog.json missing halls array".to_string())?;
+    if halls.is_empty() {
+        return Err("data/ClanHalls/catalog.json has 0 clan halls".to_string());
+    }
+    let mut specs = Vec::with_capacity(halls.len());
+    let mut seen_ids = HashSet::new();
+    for h in halls {
+        let id = h
+            .get("id")
+            .and_then(Value::as_i64)
+            .filter(|&v| v > 0)
+            .ok_or_else(|| format!("catalog hall missing positive id: {h}"))?;
+        if !seen_ids.insert(id) {
+            return Err(format!("duplicate clan hall id={id} in catalog.json"));
+        }
+        let name = h
+            .get("name")
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+            .ok_or_else(|| format!("hall {id} missing non-empty name"))?
+            .to_string();
+        let town = h
+            .get("town")
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+            .ok_or_else(|| format!("hall {id} missing non-empty town"))?
+            .to_string();
+        let grade = h
+            .get("grade")
+            .and_then(Value::as_i64)
+            .filter(|&g| (1..=3).contains(&g))
+            .ok_or_else(|| format!("hall {id} invalid grade"))?;
+        let minimum_bid = h
+            .get("minimumBid")
+            .and_then(Value::as_i64)
+            .filter(|&v| v > 0)
+            .ok_or_else(|| format!("hall {id} invalid minimumBid"))?;
+        let weekly_rent = h
+            .get("weeklyRent")
+            .and_then(Value::as_i64)
+            .filter(|&v| v > 0)
+            .ok_or_else(|| format!("hall {id} invalid weeklyRent"))?;
+        let _ = h
+            .get("managerIds")
+            .and_then(Value::as_array)
+            .filter(|a| !a.is_empty() && a.iter().all(|v| v.as_i64().is_some_and(|n| n > 0)))
+            .ok_or_else(|| format!("hall {id} invalid managerIds"))?;
+        let _ = h
+            .get("doormanIds")
+            .and_then(Value::as_array)
+            .filter(|a| !a.is_empty() && a.iter().all(|v| v.as_i64().is_some_and(|n| n > 0)))
+            .ok_or_else(|| format!("hall {id} invalid doormanIds"))?;
+        let sp = h
+            .get("spawn")
+            .ok_or_else(|| format!("hall {id} missing spawn"))?;
+        let bd = h
+            .get("bounds")
+            .ok_or_else(|| format!("hall {id} missing bounds"))?;
+        let (sx, sy, sz) = (
+            sp.get("locX").and_then(Value::as_i64).ok_or_else(|| format!("hall {id} bad spawn.locX"))?,
+            sp.get("locY").and_then(Value::as_i64).ok_or_else(|| format!("hall {id} bad spawn.locY"))?,
+            sp.get("locZ").and_then(Value::as_i64).ok_or_else(|| format!("hall {id} bad spawn.locZ"))?,
+        );
+        let (min_x, max_x, min_y, max_y, min_z, max_z) = (
+            bd.get("minX").and_then(Value::as_i64).ok_or_else(|| format!("hall {id} bad bounds.minX"))?,
+            bd.get("maxX").and_then(Value::as_i64).ok_or_else(|| format!("hall {id} bad bounds.maxX"))?,
+            bd.get("minY").and_then(Value::as_i64).ok_or_else(|| format!("hall {id} bad bounds.minY"))?,
+            bd.get("maxY").and_then(Value::as_i64).ok_or_else(|| format!("hall {id} bad bounds.maxY"))?,
+            bd.get("minZ").and_then(Value::as_i64).ok_or_else(|| format!("hall {id} bad bounds.minZ"))?,
+            bd.get("maxZ").and_then(Value::as_i64).ok_or_else(|| format!("hall {id} bad bounds.maxZ"))?,
+        );
+        if min_x > max_x || min_y > max_y || min_z > max_z {
+            return Err(format!("hall {id} inverted bounds"));
+        }
+        if !(min_x..=max_x).contains(&sx) || !(min_y..=max_y).contains(&sy) || !(min_z..=max_z).contains(&sz) {
+            return Err(format!("hall {id} spawn ({sx},{sy},{sz}) outside bounds"));
+        }
+        specs.push(ClanHallCatalogSpec {
+            id,
+            name,
+            town,
+            grade,
+            minimum_bid,
+            weekly_rent,
+        });
+    }
+
+    let doors_doc = read_json_file(&ch_dir.join("doors.json"))?;
+    let doors = doors_doc
+        .as_array()
+        .ok_or_else(|| "data/ClanHalls/doors.json must be array".to_string())?;
+    let mut seen_door_ids = HashSet::new();
+    let mut halls_with_doors = HashSet::new();
+    for d in doors {
+        let did = d
+            .get("id")
+            .and_then(Value::as_i64)
+            .filter(|&v| v > 0)
+            .ok_or_else(|| format!("door entry missing positive id: {d}"))?;
+        if !seen_door_ids.insert(did) {
+            return Err(format!("duplicate door id={did} in doors.json"));
+        }
+        let hid = d
+            .get("hallId")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| format!("door {did} missing hallId"))?;
+        if !seen_ids.contains(&hid) {
+            return Err(format!("door {did} references unknown hallId={hid}"));
+        }
+        let _ = d
+            .get("maxHp")
+            .and_then(Value::as_i64)
+            .filter(|&v| v > 0)
+            .ok_or_else(|| format!("door {did} invalid maxHp"))?;
+        halls_with_doors.insert(hid);
+    }
+    let missing_doors: Vec<i64> = seen_ids.difference(&halls_with_doors).copied().collect();
+    if !missing_doors.is_empty() {
+        return Err(format!("catalog halls missing doors in doors.json: {missing_doors:?}"));
+    }
+
+    let support_doc = read_json_file(&ch_dir.join("support.json"))?;
+    let support_obj = support_doc
+        .as_object()
+        .ok_or_else(|| "data/ClanHalls/support.json must be object".to_string())?;
+    for tier in 1..=8 {
+        let key = tier.to_string();
+        let arr = support_obj
+            .get(&key)
+            .and_then(Value::as_array)
+            .filter(|a| !a.is_empty())
+            .ok_or_else(|| format!("support.json missing non-empty tier {key}"))?;
+        for buff in arr {
+            let bid = buff.get("id").and_then(Value::as_i64).filter(|&v| v > 0);
+            let blv = buff.get("level").and_then(Value::as_i64).filter(|&v| v > 0);
+            let bnm = buff.get("name").and_then(Value::as_str).filter(|s| !s.trim().is_empty());
+            if bid.is_none() || blv.is_none() || bnm.is_none() {
+                return Err(format!("support.json tier {key} invalid buff entry: {buff}"));
+            }
+        }
+    }
+    Ok((specs, doors.len(), support_obj.len()))
+}
+
+fn verify_clan_hall_catalog_live(
+    client: &mut C4WireClient,
+    specs: &[ClanHallCatalogSpec],
+    door_count: usize,
+    support_tiers: usize,
+    timeout: Duration,
+) -> Result<String, String> {
+    const MOONSTONE_HALL_MGR_ID: i32 = 12_851;
+    const MOONSTONE_HALL_MGR_SPOT: (i32, i32, i32) = (-16_159, 123_728, -3_096);
+    const MOONSTONE_DOORMAN_ID: i32 = 7_785;
+    const MOONSTONE_DOORMAN_SPOT: (i32, i32, i32) = (-15_882, 123_788, -3_115);
+    const MOONSTONE_DOOR_ID: i32 = 19_210_017;
+
+    let _greet = talk_to_template_at(
+        client,
+        GIRAN_AUCTIONEER_ID,
+        GIRAN_AUCTIONEER_SPOT.0,
+        GIRAN_AUCTIONEER_SPOT.1,
+        GIRAN_AUCTIONEER_SPOT.2,
+        timeout,
+    )?;
+
+    let page_count = specs.len().div_ceil(10);
+    let mut all_pages_html = String::new();
+    for page in 0..page_count {
+        drain_trailing_packets(client);
+        let html = send_bypass_html_local(client, &format!("clan-hall list {page}"), timeout)?;
+        let header = format!("Clan Hall Auctions (page {} / {page_count}):", page + 1);
+        if !html.contains(&header) {
+            return Err(format!(
+                "clan-hall list {page} missing header '{header}': {}",
+                truncate_chars(&html, 180)
+            ));
+        }
+        all_pages_html.push_str(&html);
+    }
+
+    let mut missing_from_list = Vec::new();
+    for spec in specs {
+        let needle = format!(
+            "bypass -h clan-hall info {}\">{} ({}) - ",
+            spec.id, spec.name, spec.town
+        );
+        if !all_pages_html.contains(&needle) {
+            missing_from_list.push(spec.id);
+        }
+    }
+    if !missing_from_list.is_empty() {
+        return Err(format!(
+            "catalog halls missing from live Auctioneer pagination: {missing_from_list:?}"
+        ));
+    }
+
+    // Boundary control: out-of-range page must clamp cleanly to the last page.
+    drain_trailing_packets(client);
+    let clamped_html = send_bypass_html_local(client, "clan-hall list 999", timeout)?;
+    let last_header = format!("Clan Hall Auctions (page {page_count} / {page_count}):");
+    if !clamped_html.contains(&last_header) {
+        return Err(format!(
+            "clan-hall list 999 did not clamp to '{last_header}': {}",
+            truncate_chars(&clamped_html, 180)
+        ));
+    }
+
+    // Match every catalog hall's live info dialog against catalog.json.
+    for spec in specs {
+        drain_trailing_packets(client);
+        let info_html = send_bypass_html_local(client, &format!("clan-hall info {}", spec.id), timeout)?;
+        let want_title = format!("{} ({}, Grade {})", spec.name, spec.town, spec.grade);
+        let want_bid = format!("Min Bid: {}", spec.minimum_bid);
+        let want_rent = format!("Weekly Rent: {}", spec.weekly_rent);
+        if !info_html.contains(&want_title)
+            || !info_html.contains(&want_bid)
+            || !info_html.contains(&want_rent)
+        {
+            return Err(format!(
+                "live clan-hall info {} disagrees with catalog.json (want '{want_title}', '{want_bid}', '{want_rent}'): {}",
+                spec.id,
+                truncate_chars(&info_html, 180)
+            ));
+        }
+    }
+
+    // Negative control: unknown hall ID rejected with 0x0f + 0x25.
+    drain_trailing_packets(client);
+    let seq_bad = client.next_seq();
+    client.bypass("clan-hall info 999999")?;
+    let bad_pkt = client.wait_packet(seq_bad, timeout, |p| p.opcode == Some(0x0f))?;
+    let bad_html = decode_npc_html_message(&bad_pkt.body)
+        .map_err(|e| format!("decode unknown clan-hall info HTML: {e:?}"))?
+        .html;
+    if !bad_html.contains("Unknown clan hall.") {
+        return Err(format!(
+            "unexpected unknown clan-hall info 999999 HTML: {}",
+            truncate_chars(&bad_html, 180)
+        ));
+    }
+    client
+        .wait_packet(bad_pkt.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| format!("unknown clan-hall info 999999 missing ActionFailed(0x25): {e}"))?;
+
+    // Live catalog NPCs & DoorInfo(0x4c): Moonstone Hall Manager (12851) and Doorman (7785).
+    let mgr_html = talk_to_template_at(
+        client,
+        MOONSTONE_HALL_MGR_ID,
+        MOONSTONE_HALL_MGR_SPOT.0,
+        MOONSTONE_HALL_MGR_SPOT.1,
+        MOONSTONE_HALL_MGR_SPOT.2,
+        timeout,
+    )?;
+    if !mgr_html.contains("Moonstone Hall (Gludio, Grade 2)")
+        || !mgr_html.contains("clan-hall support 22")
+        || !mgr_html.contains("clan-hall leave 22")
+        || !mgr_html.contains("clan-hall door 22")
+    {
+        return Err(format!(
+            "unexpected Moonstone Hall Manager (12851) HTML: {}",
+            truncate_chars(&mgr_html, 180)
+        ));
+    }
+
+    drain_trailing_packets(client);
+    let seq_dm = client.next_seq();
+    let dm_html = talk_to_template_at(
+        client,
+        MOONSTONE_DOORMAN_ID,
+        MOONSTONE_DOORMAN_SPOT.0,
+        MOONSTONE_DOORMAN_SPOT.1,
+        MOONSTONE_DOORMAN_SPOT.2,
+        timeout,
+    )?;
+    if !dm_html.contains("Moonstone Hall (Gludio)") || !dm_html.contains("clan-hall door 22") {
+        return Err(format!(
+            "unexpected Moonstone Hall Doorman (7785) HTML: {}",
+            truncate_chars(&dm_html, 180)
+        ));
+    }
+    client
+        .wait_packet(seq_dm, timeout, |p| {
+            decode_door_info(&p.body).is_ok_and(|d| d.door_id == MOONSTONE_DOOR_ID)
+        })
+        .map_err(|e| format!("missing live DoorInfo(0x4c) for Moonstone door {MOONSTONE_DOOR_ID}: {e}"))?;
+
+    // Negative control: non-owner cannot toggle Moonstone Hall door at Doorman 7785.
+    drain_trailing_packets(client);
+    let seq_door_neg = client.next_seq();
+    client.bypass("clan-hall door 22")?;
+    let dn_pkt = client.wait_packet(seq_door_neg, timeout, |p| p.opcode == Some(0x0f))?;
+    let dn_html = decode_npc_html_message(&dn_pkt.body)
+        .map_err(|e| format!("decode non-owner doorman HTML: {e:?}"))?
+        .html;
+    if !dn_html.contains("Only authorized members of the owning clan") {
+        return Err(format!(
+            "unexpected non-owner clan-hall door 22 HTML: {}",
+            truncate_chars(&dn_html, 180)
+        ));
+    }
+    client
+        .wait_packet(dn_pkt.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| format!("non-owner clan-hall door 22 missing ActionFailed(0x25): {e}"))?;
+    drain_trailing_packets(client);
+
+    Ok(format!(
+        "catalog={} halls ({page_count} pages, {door_count} doors, {support_tiers} support tiers) cross-audited; all {} live Auctioneer (7767) info dialogs matched, list 999 clamped, info 999999 refused, Moonstone Manager 12851 + Doorman 7785 + DoorInfo({MOONSTONE_DOOR_ID}) verified, non-owner door refused",
+        specs.len(),
+        specs.len()
+    ))
 }
 
 fn run_live_ssq_cycle_and_status_probe(
