@@ -5114,40 +5114,41 @@ fn check_new_1_6_active_skill_stats_and_flags(
         _ => gaps.push("login_headless_15_failed".to_string()),
     }
 
-    let t_new = Instant::now();
     // Run (Skill Mastery -> Touch of Life) concurrently with Focus Chance on fully disjoint
     // accounts and world coordinates to stay well under the 600s gate timeout.
     let mut sm_gaps = Vec::new();
     let mut tol_gaps = Vec::new();
     let mut fc_gaps = Vec::new();
-    let ((sm_ev, ms_sm, tol_ev, ms_tol), (fc_ev, ms_fc)) = std::thread::scope(|s| {
+    let ((sm_ev, tol_ev, sm_tol_panicked), (fc_ev, fc_panicked)) = std::thread::scope(|s| {
         let h_sm_tol = s.spawn(|| {
-            let t_sm = Instant::now();
             let sm = verify_live_skill_mastery_330_334(game_port, timeout, &mut sm_gaps);
-            let d_sm = t_sm.elapsed().as_millis();
-            let t_tol = Instant::now();
             let tol = verify_live_touch_of_life_341_vulns(game_port, timeout, &mut tol_gaps);
-            let d_tol = t_tol.elapsed().as_millis();
-            (sm, d_sm, tol, d_tol)
+            (sm, tol, false)
         });
         let h_fc = s.spawn(|| {
-            let t_fc = Instant::now();
             let fc = verify_live_focus_chance_356_rates(game_port, timeout, &mut fc_gaps);
-            let d_fc = t_fc.elapsed().as_millis();
-            (fc, d_fc)
+            (fc, false)
         });
         (
-            h_sm_tol.join().unwrap_or_else(|_| ("sm=panic".to_string(), 0, "tol=panic".to_string(), 0)),
-            h_fc.join().unwrap_or_else(|_| ("fc=panic".to_string(), 0)),
+            match h_sm_tol.join() {
+                Ok(v) => v,
+                Err(_) => ("sm=panic".to_string(), "tol=panic".to_string(), true),
+            },
+            match h_fc.join() {
+                Ok(v) => v,
+                Err(_) => ("fc=panic".to_string(), true),
+            },
         )
     });
+    if sm_tol_panicked {
+        gaps.push("sm_tol_thread_panicked".to_string());
+    }
+    if fc_panicked {
+        gaps.push("fc_thread_panicked".to_string());
+    }
     gaps.extend(sm_gaps);
     gaps.extend(tol_gaps);
     gaps.extend(fc_gaps);
-    eprintln!(
-        "[timing] active_skill_stats_and_flags: sm={ms_sm}ms tol={ms_tol}ms fc={ms_fc}ms new_total={}ms | {sm_ev} | {tol_ev} | {fc_ev}",
-        t_new.elapsed().as_millis()
-    );
 
     if !gaps.is_empty() {
         return Err(fail_ev(
@@ -5563,24 +5564,24 @@ fn verify_live_skill_mastery_330_334(
                         (casts, resets, lg)
                     }));
                 }
-                let out: Vec<(usize, usize, Vec<String>)> = handles.into_iter().filter_map(|h| h.join().ok()).collect();
+                let out: Vec<(usize, usize, Vec<String>)> = handles
+                    .into_iter()
+                    .enumerate()
+                    .map(|(idx, h)| match h.join() {
+                        Ok(v) => v,
+                        Err(_) => (0, 0, vec![format!("sm_{prefix}_w{w}_worker_{idx}_panicked")]),
+                    })
+                    .collect();
                 stop_healers.store(true, Ordering::Relaxed);
                 for hh in healer_handles {
                     let _ = hh.join();
                 }
                 out
             });
-            let mut wave_casts = 0usize;
-            let mut wave_resets = 0usize;
             for (casts, resets, lg) in wave_res {
-                wave_casts += casts;
-                wave_resets += resets;
                 total_casts += casts;
                 total_resets += resets;
                 lg_all.extend(lg);
-            }
-            if wave_casts < 380 {
-                eprintln!("[timing] sm_{prefix}_w{w}: casts={wave_casts}/400 resets={wave_resets}");
             }
         }
         for (mut t, _, _) in targets {
@@ -5669,7 +5670,13 @@ fn verify_live_skill_mastery_330_334(
                         (nc, nr, ncool, nblk, lg)
                     }));
                 }
-                hs.into_iter().filter_map(|h| h.join().ok()).collect()
+                hs.into_iter()
+                    .enumerate()
+                    .map(|(idx, h)| match h.join() {
+                        Ok(v) => v,
+                        Err(_) => (0, 0, 0, 0, vec![format!("sm_neg_worker_{idx}_panicked")]),
+                    })
+                    .collect()
             });
             rows.into_iter().fold((0usize, 0usize, 0usize, 0usize, Vec::new()), |mut acc, r| {
                 acc.0 += r.0;
@@ -5751,6 +5758,7 @@ fn verify_live_touch_of_life_341_vulns(
             wait_for_effect(&mut tgt, sq, 341, timeout)
                 .map_err(|e| format!("{t_name}: 341 activate failed: {e}"))?;
         }
+        let mut debuff_panics = Vec::new();
         let debuff_stats: Vec<(usize, usize, usize)> = std::thread::scope(|s| {
             let mut hs = Vec::new();
             for i in 0..15i32 {
@@ -5812,7 +5820,16 @@ fn verify_live_touch_of_life_341_vulns(
                     (landed, resisted, unlaunched)
                 }));
             }
-            hs.into_iter().filter_map(|h| h.join().ok()).collect()
+            hs.into_iter()
+                .enumerate()
+                .filter_map(|(idx, h)| match h.join() {
+                    Ok(v) => Some(v),
+                    Err(_) => {
+                        debuff_panics.push(format!("live_341_debuff_worker_{idx}_panicked"));
+                        None
+                    }
+                })
+                .collect()
         });
         tgt.pump(Duration::from_millis(400));
         let saw_1164 = tgt.packets_from(t_seq0).any(|p| {
@@ -5827,6 +5844,9 @@ fn verify_live_touch_of_life_341_vulns(
         });
         let still_341 = !with_341 || latest_abnormal_entries(&tgt, 0).iter().any(|e| e.0 == 341);
         tgt.logout_graceful(Duration::from_secs(1));
+        if !debuff_panics.is_empty() {
+            return Err(debuff_panics.join(","));
+        }
         let (land, res, unl) = debuff_stats
             .into_iter()
             .fold((0usize, 0usize, 0usize), |a, b| (a.0 + b.0, a.1 + b.1, a.2 + b.2));
@@ -5948,7 +5968,13 @@ fn verify_live_touch_of_life_341_vulns(
                     (removed_tot, rolled_tot, lg)
                 }));
             }
-            hs.into_iter().filter_map(|h| h.join().ok()).collect()
+            hs.into_iter()
+                .enumerate()
+                .map(|(idx, h)| match h.join() {
+                    Ok(v) => v,
+                    Err(_) => (0, 0, vec![format!("live_341_cancel_{arm_tag}_lane_{idx}_panicked")]),
+                })
+                .collect()
         });
         let mut rem = 0usize;
         let mut rol = 0usize;
@@ -6006,7 +6032,7 @@ fn verify_live_focus_chance_356_rates(
 ) -> String {
     // 4 cells: (with_356, behind).
     let cells: &[(bool, bool)] = &[(false, false), (false, true), (true, false), (true, true)];
-    let run_cell = |cidx: i32, with_356: bool, behind: bool| -> Result<(usize, usize, usize, usize), String> {
+    let run_cell = |cidx: i32, with_356: bool, behind: bool| -> Result<(usize, usize, usize, usize, usize), String> {
         let spot = (OPEN_SPOT.0 + 4200 + cidx * 500, OPEN_SPOT.1 + 900, OPEN_SPOT.2);
         let t_acc = format!("headless_fct{cidx}");
         let t_name = format!("HeadlessFct{cidx}");
@@ -6176,6 +6202,7 @@ fn verify_live_focus_chance_356_rates(
         // 3b. Blow land rate across all 20 attackers casting Mortal Blow (16) + Deadly Blow (263) x 6 rounds = 240 blows.
         let mut blow_landed = 0usize;
         let mut blow_total = 0usize;
+        let mut blow_unresolved = 0usize;
         let heal_tgt = |bishop: &mut C4WireClient, tgt: &mut C4WireClient| {
             tgt.pump(Duration::from_millis(40));
             if latest_actor_hp(tgt, tid, 0).is_some_and(|hp| hp > 0 && hp < (max_hp * 80) / 100) {
@@ -6211,10 +6238,34 @@ fn verify_live_focus_chance_356_rates(
                         let _ = w.skill_use(sid, true, false);
                     }
                     let settle = Instant::now();
-                    while settle.elapsed() < Duration::from_millis(1500) {
-                        tgt.pump(Duration::from_millis(20));
-                        for (w, _) in chunk.iter_mut() {
-                            w.pump(Duration::from_millis(12));
+                    let min_grace = Duration::from_millis(1500);
+                    let settle_deadline = Duration::from_secs(5);
+                    loop {
+                        tgt.pump(Duration::from_millis(12));
+                        let mut all_started_and_resolved = true;
+                        let mut any_started_unresolved = false;
+                        for ((w, wid), seq) in chunk.iter_mut().zip(seqs.iter().copied()) {
+                            w.pump(Duration::from_millis(6));
+                            let started = w.packets_from(seq).any(|p| {
+                                p.opcode == Some(0x48)
+                                    && decode_magic_skill_use(&p.body)
+                                        .is_ok_and(|m| m.skill_id == sid && m.actor_id == *wid)
+                            });
+                            let resolved = started
+                                && (has_sysmsg_from(w, seq, 35) || has_sysmsg_from(w, seq, 43));
+                            if !resolved {
+                                all_started_and_resolved = false;
+                            }
+                            if started && !resolved {
+                                any_started_unresolved = true;
+                            }
+                        }
+                        let elapsed = settle.elapsed();
+                        if all_started_and_resolved
+                            || (elapsed >= min_grace && !any_started_unresolved)
+                            || elapsed >= settle_deadline
+                        {
+                            break;
                         }
                     }
                     for ((w, wid), seq) in chunk.iter().zip(seqs.into_iter()) {
@@ -6225,8 +6276,10 @@ fn verify_live_focus_chance_356_rates(
                         });
                         if started {
                             blow_total += 1;
-                            if !has_sysmsg_from(w, seq, 43) {
+                            if has_sysmsg_from(w, seq, 35) {
                                 blow_landed += 1;
+                            } else if !has_sysmsg_from(w, seq, 43) {
+                                blow_unresolved += 1;
                             }
                         }
                     }
@@ -6252,7 +6305,7 @@ fn verify_live_focus_chance_356_rates(
         }
         bishop.logout_graceful(Duration::from_secs(1));
         tgt.logout_graceful(Duration::from_secs(1));
-        Ok((crits, landed_hits, blow_landed, blow_total))
+        Ok((crits, landed_hits, blow_landed, blow_total, blow_unresolved))
     };
 
     // Run OFF pair then ON pair to keep concurrent connections modest.
@@ -6268,34 +6321,42 @@ fn verify_live_focus_chance_356_rates(
     });
     match (r0, r1, r2, r3) {
         (
-            Some(Ok((ofc, ofn, ofbl, ofbn))),
-            Some(Ok((obc, obn, obbl, obbn))),
-            Some(Ok((nfc, nfn, nfbl, nfbn))),
-            Some(Ok((nbc, nbn, nbbl, nbbn))),
+            Some(Ok((ofc, ofn, ofbl, ofbn, ofbu))),
+            Some(Ok((obc, obn, obbl, obbn, obbu))),
+            Some(Ok((nfc, nfn, nfbl, nfbn, nfbu))),
+            Some(Ok((nbc, nbn, nbbl, nbbn, nbbu))),
         ) => {
+            let blow_unresolved = ofbu + obbu + nfbu + nbbu;
             let rate = |num: usize, den: usize| if den > 0 { num as f64 / den as f64 } else { 0.0 };
             let (off_f_c, off_b_c, on_f_c, on_b_c) = (rate(ofc, ofn), rate(obc, obn), rate(nfc, nfn), rate(nbc, nbn));
             let (off_f_b, off_b_b, on_f_b, on_b_b) = (rate(ofbl, ofbn), rate(obbl, obbn), rate(nfbl, nfbn), rate(nbbl, nbbn));
+            if blow_unresolved > 5 {
+                gaps.push(format!(
+                    "live_356_blow_unresolved:total={blow_unresolved}(off_f={ofbu},off_b={obbu},on_f={nfbu},on_b={nbbu})"
+                ));
+            }
             if ofn < 200 || obn < 200 || nfn < 200 || nbn < 200
                 || on_b_c <= on_f_c + 0.08
                 || (on_b_c - on_f_c) <= (off_b_c - off_f_c) + 0.05
+                || on_b_c <= off_b_c + 0.05
+                || off_f_c <= on_f_c
             {
                 gaps.push(format!(
                     "live_356_crit_rate_failed:off_f={ofc}/{ofn}({off_f_c:.3}),off_b={obc}/{obn}({off_b_c:.3}),on_f={nfc}/{nfn}({on_f_c:.3}),on_b={nbc}/{nbn}({on_b_c:.3})"
                 ));
             }
-            // Calibrated at N=240 blows/cell (exact binomial pass rates >99.95% each).
+            // Calibrated at N=240 blows/cell to reject completely or half-stubbed 356.
             if ofbn < 220 || obbn < 220 || nfbn < 220 || nbbn < 220
-                || on_b_b <= on_f_b + 0.18
-                || off_f_b <= on_f_b + 0.02
-                || (on_b_b - on_f_b) <= (off_b_b - off_f_b)
+                || on_b_b <= on_f_b + 0.25
+                || off_f_b <= on_f_b + 0.07
+                || (on_b_b - on_f_b) <= (off_b_b - off_f_b) + 0.08
             {
                 gaps.push(format!(
-                    "live_356_blow_rate_failed:off_f={ofbl}/{ofbn}({off_f_b:.3}),off_b={obbl}/{obbn}({off_b_b:.3}),on_f={nfbl}/{nfbn}({on_f_b:.3}),on_b={nbbl}/{nbbn}({on_b_b:.3})"
+                    "live_356_blow_rate_failed:off_f={ofbl}/{ofbn}({off_f_b:.3}),off_b={obbl}/{obbn}({off_b_b:.3}),on_f={nfbl}/{nfbn}({on_f_b:.3}),on_b={nbbl}/{nbbn}({on_b_b:.3}),unres={blow_unresolved}"
                 ));
             }
             format!(
-                "356 crit(off f={off_f_c:.2}/b={off_b_c:.2}, on f={on_f_c:.2}/b={on_b_c:.2}) blow(off f={off_f_b:.2}/b={off_b_b:.2}, on f={on_f_b:.2}/b={on_b_b:.2})"
+                "356 crit(off f={off_f_c:.2}/b={off_b_c:.2}, on f={on_f_c:.2}/b={on_b_c:.2}) blow(off f={off_f_b:.2}/b={off_b_b:.2}, on f={on_f_b:.2}/b={on_b_b:.2}, unres={blow_unresolved})"
             )
         }
         res => {
