@@ -129,19 +129,6 @@
         }
       ]
     },
-    "alliance.management": {
-      "status": "runtime-wired",
-      "calls": [
-        {
-          "file": "crates/l2-server/src/game_server/clan.rs",
-          "symbol": "evaluate_alliance_formation"
-        },
-        {
-          "file": "crates/l2-server/src/game_server/clan.rs",
-          "symbol": "evaluate_alliance_cooldowns"
-        }
-      ]
-    },
     "arena.buff_eligibility": {
       "status": "runtime-wired",
       "calls": [
@@ -263,20 +250,7 @@
         },
         {
           "file": "crates/l2-server/src/game_server/clan.rs",
-          "symbol": "evaluate_clan_level_up_tx"
-        }
-      ]
-    },
-    "clan.level_up_cost": {
-      "status": "runtime-wired",
-      "calls": [
-        {
-          "file": "crates/l2-server/src/game_server/clan.rs",
-          "symbol": "evaluate_clan_level_up_tx"
-        },
-        {
-          "file": "crates/l2-server/src/game_server/clan.rs",
-          "symbol": "level_up_clan_atomic"
+          "symbol": "check_clan_level_up"
         }
       ]
     },
@@ -2591,27 +2565,6 @@
         {
           "file": "crates/l2-server/src/game_server/combat.rs",
           "symbol": "can_restart_at_castle"
-        }
-      ]
-    },
-    "siege.headquarters_and_siege_skills": {
-      "status": "runtime-wired",
-      "calls": [
-        {
-          "file": "crates/l2-server/src/game_server/siege.rs",
-          "symbol": "check_hq_placement"
-        },
-        {
-          "file": "crates/l2-server/src/game_server/siege.rs",
-          "symbol": "siege_hq_max_hp"
-        },
-        {
-          "file": "crates/l2-server/src/game_server/siege.rs",
-          "symbol": "classify_siege_skill"
-        },
-        {
-          "file": "crates/l2-server/src/game_server/skills.rs",
-          "symbol": "validate_siege_aux_skill"
         }
       ]
     },

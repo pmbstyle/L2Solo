@@ -7370,7 +7370,7 @@
       ]
     },
     "oracle-vectors/c4-table-schema.json": {
-      "sha256": "f5c4999e4487ac58dd966d1fcc676947bd71a65e3e627dcccb0e9784345ec129",
+      "sha256": "bfcd3916b6727b98593a3f62e4f754218f965b744e6fd9e7904c0bdeda343f2b",
       "rules": [
         "data.c4_table_schema"
       ],
@@ -7543,7 +7543,7 @@
       ]
     },
     "oracle-vectors/d2-reconciliation.json": {
-      "sha256": "ac88741bf4caaa8d689e8ce3fbb54bfda4574487ee3768c34e744b2bd078c1b2",
+      "sha256": "2093f014b0d7a11b310ed19e1cb3ef5522f962e9463dbad24d811b989cc8831a",
       "rules": [
         "shop.price_resolution"
       ],
@@ -8008,7 +8008,7 @@
       ]
     },
     "oracle-vectors/item-data-invariants.json": {
-      "sha256": "c223055a338060367aa0aff38b7cb38531f6842a9ffd7f96b3858b65d484db17",
+      "sha256": "bd2d5c4737174842700af97d0af2c79958cea8dc9267a2ab46020e40eeb3c2d2",
       "rules": [
         "item.data_reference_integrity",
         "craft.recipe_data"
@@ -8032,7 +8032,7 @@
       ]
     },
     "oracle-vectors/item-rules.json": {
-      "sha256": "d8087c85010f471635128fff160c9c19af71dfa046bb7bc465031e7156f3fd01",
+      "sha256": "41f8e02febb305f80479ff18d865b8e2b19dc4ffab5ab522d7ffd2ef00e6f9e4",
       "rules": [
         "item.stackable_semantics",
         "item.data_bounds",

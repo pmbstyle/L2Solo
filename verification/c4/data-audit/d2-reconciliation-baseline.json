@@ -167,11 +167,11 @@
       }
     },
     "localSnapshot": {
-      "itemFiles": 86,
-      "dataRows": 6402,
-      "uniqueDataIds": 6402,
+      "itemFiles": 85,
+      "dataRows": 6401,
+      "uniqueDataIds": 6401,
       "overlayIds": 3,
-      "fullCatalogIds": 6405,
+      "fullCatalogIds": 6404,
       "duplicateSelfIds": [],
       "missingIds": [
         1308,
@@ -1004,6 +1004,7 @@
         6831,
         6832,
         6833,
+        6842,
         6902,
         6903,
         6917,
@@ -1619,8 +1620,8 @@
         7848,
         7849
       ],
-      "missingCount": 1444,
-      "missingPublicCount": 1433,
+      "missingCount": 1445,
+      "missingPublicCount": 1434,
       "missingFourBuildOnlyIds": [
         7839,
         7840,
@@ -1635,7 +1636,7 @@
         7849
       ],
       "missingByType": {
-        "armor": 74,
+        "armor": 75,
         "weapon": 54,
         "etcitem": 841,
         "questitem": 471,
@@ -1647,7 +1648,7 @@
         "fishingRods": 0,
         "spScrolls": 3,
         "sevenSigns": 2,
-        "other": 1437
+        "other": 1438
       },
       "referenceSets": {
         "recipeIds": 0,
@@ -2081,13 +2082,13 @@
         },
         "localExplicit": {
           "true": 4018,
-          "false": 696,
+          "false": 695,
           "missingInDataItems": 1688,
           "grandBossMissing": 3,
           "fullMissing": 1691
         },
         "deviations": {
-          "agree": 4492,
+          "agree": 4491,
           "falseToCanonicalTrue": 200,
           "trueToCanonicalFalse": 22,
           "missingDefaultFalse": 1691,
@@ -2326,7 +2327,7 @@
         ]
       },
       "numeric": {
-        "comparedUniqueLocalIds": 6402,
+        "comparedUniqueLocalIds": 6401,
         "priceDeviations": {
           "count": 11,
           "ids": [

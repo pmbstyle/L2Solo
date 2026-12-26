@@ -604,39 +604,6 @@ pub fn check_clan_level_up(
     })
 }
 
-/// Inputs for a single C4 clan level-up transaction attempt (`clan.level_up_cost`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ClanLevelUpInput {
-    pub level: i32,
-    pub is_leader: bool,
-    pub dissolving: bool,
-    pub sp: i64,
-    pub adena: i64,
-    pub proof_item_id: Option<u32>,
-}
-
-/// Result of evaluating a C4 clan level-up transaction attempt with explicit rollback flag.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ClanLevelUpTxOutcome {
-    pub outcome: Result<ClanLevelUpOutcome, &'static str>,
-    pub rollback: bool,
-}
-
-/// Evaluates a clan level-up transaction via `check_clan_level_up`, setting `rollback = true`
-/// on every rejection so callers abort before mutating clan level, SP, Adena, or proof items.
-pub fn evaluate_clan_level_up_tx(input: &ClanLevelUpInput) -> ClanLevelUpTxOutcome {
-    let outcome = check_clan_level_up(
-        input.level,
-        input.is_leader,
-        input.dissolving,
-        input.sp,
-        input.adena,
-        input.proof_item_id,
-    );
-    let rollback = outcome.is_err();
-    ClanLevelUpTxOutcome { outcome, rollback }
-}
-
 /// Pure C4 `RelationChanged` bits for clan war declarations (`outgoing`, `incoming`).
 /// Returns `(bits, auto_attackable, non_declaration_bit_set)`.
 #[inline]
@@ -916,45 +883,4 @@ mod crest_id_tests {
             assert!(is_high_range_crest_id(clan_crest_id_from_seed(seed)));
         }
     }
-    #[test]
-    fn evaluate_clan_level_up_tx_sets_rollback_and_conserves_resources() {
-        let ok = evaluate_clan_level_up_tx(&ClanLevelUpInput {
-            level: 2,
-            is_leader: true,
-            dissolving: false,
-            sp: 500_000,
-            adena: 0,
-            proof_item_id: Some(1419),
-        });
-        assert!(!ok.rollback);
-        let out = ok.outcome.expect("2 -> 3 should succeed");
-        assert_eq!(out.next_level, 3);
-        assert_eq!(out.sp_after, 0);
-        assert_eq!(out.adena_after, 0);
-        assert_eq!(out.consumed_item_id, Some(1419));
-
-        // Negative control: proof item consumed by first step cannot be reused.
-        let err = evaluate_clan_level_up_tx(&ClanLevelUpInput {
-            level: 2,
-            is_leader: true,
-            dissolving: false,
-            sp: 500_000,
-            adena: 0,
-            proof_item_id: None,
-        });
-        assert!(err.rollback);
-        assert_eq!(err.outcome, Err("missing_proof_item"));
-
-        let err_sp = evaluate_clan_level_up_tx(&ClanLevelUpInput {
-            level: out.next_level,
-            is_leader: true,
-            dissolving: false,
-            sp: out.sp_after,
-            adena: out.adena_after,
-            proof_item_id: None,
-        });
-        assert!(err_sp.rollback);
-        assert_eq!(err_sp.outcome, Err("insufficient_sp"));
-    }
-
 }

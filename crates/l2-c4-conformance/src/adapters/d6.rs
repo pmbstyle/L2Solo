@@ -1652,122 +1652,46 @@ fn clan_level_requirements(vector: &Value) -> Outcome {
 // ---------------------------------------------------------------------------
 
 fn clan_level_up_cost(vector: &Value) -> Outcome {
-    use l2_clan_core::lifecycle::{
-        evaluate_clan_level_up_tx, ClanLevelUpInput, ClanLevelUpTxOutcome,
-    };
+    use l2_clan_core::lifecycle::check_clan_level_up;
     let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("missing inputs/expected object".into());
     };
-    let parse_input = |obj: &Value| -> Option<ClanLevelUpInput> {
-        let level = i32::try_from(i(obj, "level")?).ok()?;
+    let eval_one = |obj: &Value| -> Option<Value> {
+        let lvl = i32::try_from(i(obj, "level")?).ok()?;
         let is_leader = b(obj, "isLeader")?;
         let dissolving = b(obj, "dissolving")?;
         let sp = i(obj, "sp")?;
         let adena = i(obj, "adena")?;
-        let proof_item_id = match obj.get("proofItemId") {
+        let proof = match obj.get("proofItemId") {
             None | Some(Value::Null) => None,
             Some(v) => Some(u32::try_from(as_i64(v)?).ok()?),
         };
-        Some(ClanLevelUpInput {
-            level,
-            is_leader,
-            dissolving,
-            sp,
-            adena,
-            proof_item_id,
+        Some(match check_clan_level_up(lvl, is_leader, dissolving, sp, adena, proof) {
+            Ok(out) => json!({
+                "ok": true,
+                "code": Value::Null,
+                "nextLevel": out.next_level,
+                "spAfter": out.sp_after,
+                "adenaAfter": out.adena_after,
+                "consumedItemId": out.consumed_item_id,
+            }),
+            Err(code) => json!({ "ok": false, "code": code }),
         })
     };
-    let tx_to_json = |tx: ClanLevelUpTxOutcome, include_rollback: bool| -> Value {
-        match tx.outcome {
-            Ok(out) => {
-                let mut obj = serde_json::Map::new();
-                obj.insert("ok".into(), json!(true));
-                obj.insert("code".into(), Value::Null);
-                obj.insert("nextLevel".into(), json!(out.next_level));
-                obj.insert("spAfter".into(), json!(out.sp_after));
-                obj.insert("adenaAfter".into(), json!(out.adena_after));
-                obj.insert("consumedItemId".into(), json!(out.consumed_item_id));
-                if include_rollback {
-                    obj.insert("rollback".into(), json!(tx.rollback));
-                }
-                Value::Object(obj)
-            }
-            Err(code) => {
-                let mut obj = serde_json::Map::new();
-                obj.insert("ok".into(), json!(false));
-                obj.insert("code".into(), json!(code));
-                if include_rollback {
-                    obj.insert("rollback".into(), json!(tx.rollback));
-                }
-                Value::Object(obj)
-            }
-        }
-    };
-    if let (Some(first_v), Some(second_v)) = (inputs.get("first"), inputs.get("second")) {
-        let (Some(first_in), Some(second_in)) = (parse_input(first_v), parse_input(second_v)) else {
-            return Outcome::Unsupported("clan.level_up_cost: incomplete pair inputs".into());
-        };
-        let first_tx = evaluate_clan_level_up_tx(&first_in);
-        // Thread post-`first` state into `second` to enforce resource & proof-item conservation.
-        let (second_effective, state_conserved) = match first_tx.outcome {
-            Ok(out) => {
-                let proof_after = if out.consumed_item_id.is_some()
-                    && second_in.proof_item_id == out.consumed_item_id
-                {
-                    None
-                } else {
-                    second_in.proof_item_id
-                };
-                let conserved = second_in.level == out.next_level
-                    && second_in.sp == out.sp_after
-                    && second_in.adena == out.adena_after
-                    && proof_after == second_in.proof_item_id;
-                (
-                    ClanLevelUpInput {
-                        level: out.next_level,
-                        is_leader: second_in.is_leader,
-                        dissolving: second_in.dissolving,
-                        sp: out.sp_after,
-                        adena: out.adena_after,
-                        proof_item_id: proof_after,
-                    },
-                    conserved,
-                )
-            }
-            Err(_) => {
-                let conserved = second_in.level == first_in.level
-                    && second_in.sp == first_in.sp
-                    && second_in.adena == first_in.adena
-                    && second_in.proof_item_id == first_in.proof_item_id;
-                (first_in, conserved)
-            }
-        };
-        let second_tx = evaluate_clan_level_up_tx(&second_effective);
-        let atomic = (first_tx.rollback == first_tx.outcome.is_err())
-            && (second_tx.rollback == second_tx.outcome.is_err())
-            && state_conserved;
-        let first_rb = expected
-            .get("first")
-            .and_then(|v| v.get("rollback"))
-            .is_some();
-        let second_rb = expected
-            .get("second")
-            .and_then(|v| v.get("rollback"))
-            .is_some();
-        return strict_cmp(
-            expected,
-            &json!({
-                "first": tx_to_json(first_tx, first_rb),
-                "second": tx_to_json(second_tx, second_rb),
-                "atomic": atomic,
-            }),
+    if inputs.get("first").is_some() || inputs.get("second").is_some() {
+        return Outcome::Unsupported(
+            "clan.level_up_cost: sequential runtime atomicity/serialization not verified by pure check_clan_level_up".into(),
         );
     }
-    let Some(inp) = parse_input(inputs) else {
+    if expected.get("rollback").is_some() || expected.get("atomic").is_some() {
+        return Outcome::Unsupported(
+            "clan.level_up_cost: rollback/atomicity contract not computed by pure check_clan_level_up".into(),
+        );
+    }
+    let Some(res) = eval_one(inputs) else {
         return Outcome::Unsupported("clan.level_up_cost: incomplete inputs".into());
     };
-    let tx = evaluate_clan_level_up_tx(&inp);
-    strict_cmp(expected, &tx_to_json(tx, expected.get("rollback").is_some()))
+    strict_cmp(expected, &res)
 }
 
 // ---------------------------------------------------------------------------
@@ -3081,26 +3005,9 @@ fn alliance_management(vector: &Value) -> Outcome {
     if expected.as_object().is_some_and(|m| m.is_empty()) {
         return Outcome::Unsupported("alliance.management: empty expected".into());
     }
-    if let (Some(handlers), Some(opcodes), Some(schema_tables)) = (
-        i(inputs, "handlers"),
-        i(inputs, "opcodes"),
-        i(inputs, "schemaTables"),
-    ) {
-        let implemented = handlers > 0 && opcodes > 0 && schema_tables > 0;
-        return strict_cmp_without_prose(
-            expected,
-            &json!({
-                "implemented": implemented,
-                "maxAllianceClans": l2_clan_core::lifecycle::MAX_ALLIANCE_CLANS,
-                "creationMinClanLevel": ALLIANCE_CREATION_MIN_CLAN_LEVEL,
-                "createAfterDissolveDays": ALLIANCE_CREATE_AFTER_DISSOLVE_DAYS,
-                "oustDismissPenaltyHours": ALLIANCE_OUST_DISMISS_PENALTY_HOURS,
-                "chronicleDifferingLimits": {
-                    "c1": ALLIANCE_LIMIT_C1,
-                    "c5plus": ALLIANCE_LIMIT_C5PLUS,
-                },
-            }),
-            &["authority"],
+    if inputs.get("handlers").is_some() {
+        return Outcome::Unsupported(
+            "alliance.management: implementation gap/authority audit".into(),
         );
     }
     if let (Some(days), Some(hours)) = (i(inputs, "daysSinceDissolve"), i(inputs, "hoursSinceOust")) {
@@ -4105,22 +4012,10 @@ fn olympiad_hero_selection_and_status(vector: &Value) -> Outcome {
         return Outcome::Unsupported("olympiad.hero_selection_and_status: missing inputs/expected".into());
     };
     let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
-    if vid == "hero-default-params" {
-        let p = OlympiadParams::default();
-        return strict_cmp_without_prose(
-            expected,
-            &json!({
-                "heroCountPerClass": OLYMPIAD_HERO_COUNT_PER_CLASS,
-                "heroDurationMonths": OLYMPIAD_HERO_DURATION_MONTHS,
-                "heroMinMatches": p.hero_min_matches,
-                "heroMinWins": p.hero_min_wins,
-            }),
-            &["authority"],
-        );
-    }
     if matches!(
         vid,
-        "hero-tiara-circlet-audit"
+        "hero-default-params"
+            | "hero-tiara-circlet-audit"
             | "hero-runtime-census"
             | "hero-skill-exclusion-audit"
             | "hero-weapon-passive-pvp-audit"
@@ -4821,67 +4716,6 @@ mod d6_ready_rules_tests {
     use super::*;
 
     #[test]
-    fn alliance_gap_audit_predicate_has_positive_and_negative_controls() {
-        let zero = json!({
-            "id": "gap-audit",
-            "inputs": { "handlers": 0, "opcodes": 0, "schemaTables": 0 },
-            "expected": {
-                "implemented": false,
-                "maxAllianceClans": 12,
-                "creationMinClanLevel": 5,
-                "createAfterDissolveDays": 10,
-                "oustDismissPenaltyHours": 24,
-                "authority": "internal-provisional-canonical-with-public-corroboration",
-                "chronicleDifferingLimits": { "c1": 5, "c5plus": 3 }
-            }
-        });
-        assert_eq!(alliance_management(&zero), Outcome::Pass);
-        let live = json!({
-            "id": "gap-audit",
-            "inputs": { "handlers": 1, "opcodes": 1, "schemaTables": 1 },
-            "expected": {
-                "implemented": true,
-                "maxAllianceClans": 12,
-                "creationMinClanLevel": 5,
-                "createAfterDissolveDays": 10,
-                "oustDismissPenaltyHours": 24,
-                "chronicleDifferingLimits": { "c1": 5, "c5plus": 3 }
-            }
-        });
-        assert_eq!(alliance_management(&live), Outcome::Pass);
-        let partial = json!({
-            "id": "gap-audit",
-            "inputs": { "handlers": 1, "opcodes": 0, "schemaTables": 1 },
-            "expected": {
-                "implemented": true,
-                "maxAllianceClans": 12,
-                "creationMinClanLevel": 5,
-                "createAfterDissolveDays": 10,
-                "oustDismissPenaltyHours": 24,
-                "chronicleDifferingLimits": { "c1": 5, "c5plus": 3 }
-            }
-        });
-        assert!(matches!(alliance_management(&partial), Outcome::Fail(_)));
-    }
-
-    #[test]
-    fn clan_level_up_cost_pair_catches_proof_item_reuse() {
-        let forged_reuse = json!({
-            "id": "duplicate-proof",
-            "inputs": {
-                "first": { "level": 2, "isLeader": true, "dissolving": false, "sp": 500000, "adena": 0, "proofItemId": 1419 },
-                "second": { "level": 3, "isLeader": true, "dissolving": false, "sp": 0, "adena": 0, "proofItemId": 1419 }
-            },
-            "expected": {
-                "first": { "ok": true, "code": null, "nextLevel": 3, "spAfter": 0, "adenaAfter": 0, "consumedItemId": 1419, "rollback": false },
-                "second": { "ok": false, "code": "insufficient_sp" },
-                "atomic": true
-            }
-        });
-        assert!(matches!(clan_level_up_cost(&forged_reuse), Outcome::Fail(_)));
-    }
-
-    #[test]
     fn siege_hq_template_check_matches_npcs_json() {
         assert!(siege_hq_template_matches_data(), "NPC 12024 HP must match SIEGE_HQ_BASE_MAX_HP");
         let adv = json!({
@@ -4907,21 +4741,12 @@ mod d6_ready_rules_tests {
     }
 
     #[test]
-    fn olympiad_hero_circlet_and_default_params_match_constants() {
-        use l2_siege_core::olympiad::{is_hero_circlet_id, HERO_CIRCLET_ITEM_ID};
-        assert!(is_hero_circlet_id(HERO_CIRCLET_ITEM_ID));
-        assert!(!is_hero_circlet_id(7694));
+    fn noblesse_default_params_matches_runtime_default() {
         let nob = json!({
             "id": "noblesse-default-params",
             "inputs": {},
             "expected": { "minLevel": 75, "requiresPathToNoblesse": true, "requiresThirdClass": false, "authority": "x" }
         });
         assert_eq!(noblesse_grant_and_status(&nob), Outcome::Pass);
-        let hero = json!({
-            "id": "hero-default-params",
-            "inputs": {},
-            "expected": { "heroCountPerClass": 1, "heroDurationMonths": 1, "heroMinMatches": 5, "heroMinWins": 1, "authority": "x" }
-        });
-        assert_eq!(olympiad_hero_selection_and_status(&hero), Outcome::Pass);
     }
 }

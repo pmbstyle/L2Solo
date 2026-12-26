@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "note": "Stable passing rule groups promoted to blocking (advisory first). A rule or cohesive group may be promoted here only after it passes consistently in the C4 conformance workflow (adapter supported verdict with zero fail/unsupported, linked existing tests green). --blocking exits 1 when any listed rule has fail/unsupported/missing executor result, or when any existing C4 Rust conformance test fails. Keep rule ids sorted and matching rule-registry.json; the report and report provenance hash record the exact list. Current promoted set (260 rules): includes D1 exp.experience_table and exp.strong_type_reward (with runtime wiring verified in l2-server). All mismatch, unsupported, all-unsupported and unadapted rules stay advisory.",
+  "note": "Stable passing rule groups promoted to blocking (advisory first). A rule or cohesive group may be promoted here only after it passes consistently in the C4 conformance workflow (adapter supported verdict with zero fail/unsupported, linked existing tests green). --blocking exits 1 when any listed rule has fail/unsupported/missing executor result, or when any existing C4 Rust conformance test fails. Keep rule ids sorted and matching rule-registry.json; the report and report provenance hash record the exact list. Current promoted set (257 rules): includes D1 exp.experience_table and exp.strong_type_reward (with runtime wiring verified in l2-server). All mismatch, unsupported, all-unsupported and unadapted rules stay advisory.",
   "rules": [
     "adena.wire_cap",
     "aggro.detection",
@@ -11,7 +11,6 @@
     "aggro.target_validity",
     "aggro.town_guard",
     "alliance.identity_and_relations",
-    "alliance.management",
     "arena.buff_eligibility",
     "arena.combat_isolation",
     "arena.duel_state_machine",
@@ -21,7 +20,6 @@
     "clan.invite_conditions",
     "clan.join_cooldown",
     "clan.level_requirements",
-    "clan.level_up_cost",
     "clan.member_limit",
     "clan.membership_exit",
     "clan.name_validation",
@@ -210,7 +208,6 @@
     "shot.loading_consumption",
     "siege.castle_services_and_recovery",
     "siege.death_and_restart",
-    "siege.headquarters_and_siege_skills",
     "siege.registration_eligibility",
     "siege.relation_bits",
     "siege.side_and_participant",

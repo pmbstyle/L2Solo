@@ -96,10 +96,10 @@
       "executed": 7,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 7,
+      "pass": 6,
       "ruleId": "alliance.management",
-      "supported": 7,
-      "unsupported": 0,
+      "supported": 6,
+      "unsupported": 1,
       "vectors": 7
     },
     {
@@ -206,10 +206,10 @@
       "executed": 13,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 13,
+      "pass": 7,
       "ruleId": "clan.level_up_cost",
-      "supported": 13,
-      "unsupported": 0,
+      "supported": 7,
+      "unsupported": 6,
       "vectors": 13
     },
     {
@@ -1546,10 +1546,10 @@
       "executed": 18,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 14,
+      "pass": 13,
       "ruleId": "olympiad.hero_selection_and_status",
-      "supported": 14,
-      "unsupported": 4,
+      "supported": 13,
+      "unsupported": 5,
       "vectors": 18
     },
     {
@@ -3168,12 +3168,12 @@
   "totals": {
     "executed": 7339,
     "fail": 0,
-    "pass": 7235,
+    "pass": 7227,
     "rules": 316,
     "rulesWithAdapter": 304,
     "rulesWithAdapterExecution": 296,
-    "supported": 7235,
-    "unsupported": 104,
+    "supported": 7227,
+    "unsupported": 112,
     "vectors": 7446
   },
   "unsupported": [
@@ -3182,6 +3182,48 @@
       "message": "arena.giran_zone: external lisvusArenaZones XML list not in data/",
       "ruleId": "arena.giran_zone",
       "vectorId": "arena-data-audit"
+    },
+    {
+      "file": "clan-level.json",
+      "message": "clan.level_up_cost: rollback/atomicity contract not computed by pure check_clan_level_up",
+      "ruleId": "clan.level_up_cost",
+      "vectorId": "levelup-0-to-1-ok"
+    },
+    {
+      "file": "clan-level.json",
+      "message": "clan.level_up_cost: rollback/atomicity contract not computed by pure check_clan_level_up",
+      "ruleId": "clan.level_up_cost",
+      "vectorId": "levelup-1-to-2-ok"
+    },
+    {
+      "file": "clan-level.json",
+      "message": "clan.level_up_cost: rollback/atomicity contract not computed by pure check_clan_level_up",
+      "ruleId": "clan.level_up_cost",
+      "vectorId": "levelup-2-to-3-ok"
+    },
+    {
+      "file": "clan-level.json",
+      "message": "clan.level_up_cost: rollback/atomicity contract not computed by pure check_clan_level_up",
+      "ruleId": "clan.level_up_cost",
+      "vectorId": "levelup-3-to-4-ok"
+    },
+    {
+      "file": "clan-level.json",
+      "message": "clan.level_up_cost: rollback/atomicity contract not computed by pure check_clan_level_up",
+      "ruleId": "clan.level_up_cost",
+      "vectorId": "levelup-4-to-5-ok"
+    },
+    {
+      "file": "clan-level.json",
+      "message": "clan.level_up_cost: sequential runtime atomicity/serialization not verified by pure check_clan_level_up",
+      "ruleId": "clan.level_up_cost",
+      "vectorId": "duplicate-serialization"
+    },
+    {
+      "file": "clan-war.json",
+      "message": "alliance.management: implementation gap/authority audit",
+      "ruleId": "alliance.management",
+      "vectorId": "gap-audit"
     },
     {
       "file": "d2-reconciliation.json",
@@ -3488,6 +3530,12 @@
       "message": "olympiad.competition: static audit/prose vector 'olympiad-arena-and-forbidden-audit'",
       "ruleId": "olympiad.competition",
       "vectorId": "olympiad-arena-and-forbidden-audit"
+    },
+    {
+      "file": "olympiad-noblesse.json",
+      "message": "olympiad.hero_selection_and_status: static audit/prose vector 'hero-default-params'",
+      "ruleId": "olympiad.hero_selection_and_status",
+      "vectorId": "hero-default-params"
     },
     {
       "file": "olympiad-noblesse.json",

@@ -23,7 +23,6 @@
     "data/Items/Armors/c4_a_grade.json": "493252da2ac7c3adc850023284ea27389fc8efe30a6861064b93cee13e66eb08",
     "data/Items/Armors/c4_b_grade.json": "28bf47ce0cdc0d6dfb6b77276631dbfed1fad23b63fb51b08c889753cf598bd7",
     "data/Items/Armors/c4_christmas.json": "185709eb0c9977bd2e8e7e5aeb58a14f386e6dbb67c20ebcd970de374d26da5f",
-    "data/Items/Armors/c4_hero_circlet.json": "5cdb941c68f328b988ba7a5a93f0ab678f246f98024a582c4f0709c9813d620c",
     "data/Items/Armors/c4_noblesse_tiara.json": "23a10471649d3a1f6a56ff933f59f2cb13ce50a2fbeda8b2e93809ca3f478a73",
     "data/Items/Armors/c4_recipe_accessories.json": "a339fefccc4d246b9e31bc2e497e6e623b39ab20f5ea68a746705d228e2c2e45",
     "data/Items/Armors/c4_s_grade.json": "e378696f0128659a595e90559dc0b2c200c8e87990c53e890bdb3973eda8a250",
@@ -270,9 +269,9 @@
       6632
     ],
     "localSnapshot": {
-      "fullCatalogIds": 6405,
-      "missingIds": 1444,
-      "missingPublicIds": 1433,
+      "fullCatalogIds": 6404,
+      "missingIds": 1445,
+      "missingPublicIds": 1434,
       "missingFourBuildOnlyIds": 11,
       "localIdsNotInFull": 0
     },
@@ -322,12 +321,12 @@
       ],
       "unexpectedSubdirectories": [],
       "missingSubdirectories": [],
-      "files": 86,
+      "files": 85,
       "nonArrayFiles": [],
-      "arrayRows": 6402,
+      "arrayRows": 6401,
       "rowsWithoutValidSelfId": 0,
-      "uniqueSelfIds": 6402,
-      "fullCatalogSelfIds": 6405,
+      "uniqueSelfIds": 6401,
+      "fullCatalogSelfIds": 6404,
       "grandBossItemIds": [
         6660,
         6661,
@@ -338,7 +337,7 @@
     },
     "itemStackableFlags": {
       "explicitTrue": 4018,
-      "explicitFalse": 696,
+      "explicitFalse": 695,
       "missingInDataItems": 1688,
       "missingByKind": {
         "Armor.Chain": 71,

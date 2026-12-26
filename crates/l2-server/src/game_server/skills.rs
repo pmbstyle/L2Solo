@@ -1611,21 +1611,6 @@ pub(super) fn handle_skill_use_request(
 
     // Validate the target before stopping movement or cancelling an active
     // attack/approach: an invalid target must leave existing combat state alone.
-    if super::siege::is_siege_aux_skill(skill_id as u32) {
-        if let Err(msg) = super::siege::validate_siege_aux_skill(
-            store,
-            state,
-            conn_id,
-            skill_id as u32,
-            target_u32,
-        ) {
-            let text_pkt = encode_console_text(SYSMSG_S1_S2, &[ConsoleParam::Text(msg)]);
-            let fail = encode_action_failed();
-            queue_send(&mut state.sessions, conn_id, &text_pkt, outbound);
-            queue_send(&mut state.sessions, conn_id, &fail, outbound);
-            return;
-        }
-    }
     let (tx, ty, tz, _target_radius) = if super::siege::is_siege_skill(skill_id as u32) {
         match super::siege::validate_siege_skill_target(
             world_data,
@@ -2445,26 +2430,6 @@ pub(super) fn tick_player_skill_cast(
             if super::siege::is_siege_skill(cast.skill_id) {
                 if let Err(msg) = super::siege::validate_siege_skill_target(
                     world_data,
-                    store,
-                    state,
-                    conn_id,
-                    cast.skill_id,
-                    cast.target_id,
-                ) {
-                    if let Some(s) = state.sessions.get_mut(&conn_id) {
-                        s.combat.active_cast = None;
-                    }
-                    let text_pkt = encode_console_text(SYSMSG_S1_S2, &[ConsoleParam::Text(msg)]);
-                    let fail = encode_action_failed();
-                    queue_send(&mut state.sessions, conn_id, &text_pkt, outbound);
-                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
-                    return;
-                }
-            }
-
-            // Re-validate auxiliary siege skills (13/299/4079/4230) before consuming reagents.
-            if super::siege::is_siege_aux_skill(cast.skill_id) {
-                if let Err(msg) = super::siege::validate_siege_aux_skill(
                     store,
                     state,
                     conn_id,
