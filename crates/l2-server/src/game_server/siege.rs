@@ -1,6 +1,6 @@
 //! Castle siege herald dialog (`Siege/Herald.js`) and schedule helpers.
 
-use l2_siege_core::catalog_data::{CASTLE_DEFS, GLUDIO_DEF};
+use l2_siege_core::catalog_data::{CASTLE_DEFS, GLUDIO_DEF, SIEGE_NPC_TEMPLATES};
 use l2_siege_core::rules::{first_window, next_start_at, settings, SiegeSettings, SiegeSettingsInput};
 
 use crate::config::SiegesConfig;
@@ -353,15 +353,23 @@ pub(super) fn render_herald_html(
         ));
         html.push_str("<br>");
     }
+    const MAX_HERALD_ATTACKERS_SHOWN: usize = 25;
+    const MAX_HERALD_PENDING_SHOWN: usize = 20;
     if !view.attackers.is_empty() {
-        html.push_str(&format!(
-            "Attackers: {}<br>",
-            view.attackers
-                .iter()
-                .map(|n| escape_html(n))
-                .collect::<Vec<_>>()
-                .join(", ")
-        ));
+        let total = view.attackers.len();
+        let shown = view
+            .attackers
+            .iter()
+            .take(MAX_HERALD_ATTACKERS_SHOWN)
+            .map(|n| escape_html(n))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let suffix = if total > MAX_HERALD_ATTACKERS_SHOWN {
+            format!(", ... (+{} more)", total - MAX_HERALD_ATTACKERS_SHOWN)
+        } else {
+            String::new()
+        };
+        html.push_str(&format!("Attackers: {shown}{suffix}<br>"));
     }
     if let Some(entry) = &view.registration {
         html.push_str(&format!("Your registration: {}.<br>", escape_html(entry)));
@@ -373,10 +381,17 @@ pub(super) fn render_herald_html(
     {
         let owner_clan = view.castle.as_ref().and_then(|c| c.owner_clan_id);
         if owner_clan == Some(view.viewer_clan_id) {
-            for (cid, cname) in &view.pending_defenders {
+            let pending_total = view.pending_defenders.len();
+            for (cid, cname) in view.pending_defenders.iter().take(MAX_HERALD_PENDING_SHOWN) {
                 html.push_str(&format!(
-                    "Pending defender: {} <a action=\"bypass -h castle-siege approve {cid}\">Approve</a><br>",
+                    "Pending defender: {} <a action=\"bypass -h castle-siege approve {cid}\">Approve</a> | <a action=\"bypass -h castle-siege reject {cid}\">Reject</a><br>",
                     escape_html(cname)
+                ));
+            }
+            if pending_total > MAX_HERALD_PENDING_SHOWN {
+                html.push_str(&format!(
+                    "... and {} more pending defender(s).<br>",
+                    pending_total - MAX_HERALD_PENDING_SHOWN
                 ));
             }
         } else {
@@ -570,7 +585,7 @@ pub(super) fn siege_bypass(
     let mut message = String::new();
     match action {
         "status" => {}
-        "attack" | "defend" | "cancel" | "approve" => {
+        "attack" | "defend" | "cancel" | "approve" | "reject" => {
             let leader_check = l2_siege_core::rules::check_siege_registration(
                 view.viewer_clan_id > 0,
                 view.viewer_is_leader,
@@ -641,6 +656,7 @@ pub(super) fn siege_bypass(
                     }
                     Ok(allied_with_owner) => {
                         let castle = &mut state.sim.sieges[index];
+                        let core_action = if action == "reject" { "approve" } else { action };
                         let reg_check = l2_siege_core::rules::check_siege_registration(
                             true,
                             true,
@@ -650,7 +666,7 @@ pub(super) fn siege_bypass(
                             castle.starts_at,
                             castle.lead_ms,
                             owns_another_castle,
-                            action,
+                            core_action,
                             owner_clan_id.is_some(),
                             owner_clan_id == Some(view.viewer_clan_id),
                         );
@@ -668,8 +684,9 @@ pub(super) fn siege_bypass(
                             .registrations
                             .iter()
                             .any(|(id, _)| *id == view.viewer_clan_id);
+                        let limit_action = if action == "reject" { "cancel" } else { action };
                         let limit_check = l2_siege_core::rules::check_siege_registration_limits(
-                            action,
+                            limit_action,
                             attacker_count,
                             defender_count,
                             allied_with_owner,
@@ -760,6 +777,28 @@ pub(super) fn siege_bypass(
                                         }
                                     } else {
                                         message = "No pending defender request found for that clan.".to_string();
+                                    }
+                                }
+                                "reject" => {
+                                    let target_clan_id = parts
+                                        .get(2)
+                                        .and_then(|s| s.parse::<i64>().ok())
+                                        .unwrap_or(0);
+                                    let mut next_regs = castle.registrations.clone();
+                                    let prev_len = next_regs.len();
+                                    next_regs.retain(|(id, side)| {
+                                        !(*id == target_clan_id && side == "defender_pending")
+                                    });
+                                    if next_regs.len() == prev_len {
+                                        message = "No pending defender request found for that clan.".to_string();
+                                    } else {
+                                        match persist_regs(&next_regs) {
+                                            Ok(()) => {
+                                                castle.registrations = next_regs;
+                                                message = format!("Rejected defender clan {target_clan_id}.");
+                                            }
+                                            Err(msg) => message = msg.to_string(),
+                                        }
                                     }
                                 }
                                 "cancel" => {
@@ -1652,6 +1691,126 @@ pub(super) fn hydrate_castle_doors_for_castle(
                 default_open: def.default_open,
                 invulnerable: def.invulnerable,
                 p_def: def.p_def,
+            },
+        );
+    }
+}
+
+/// Spawns any C4 castle siege Herald absent from `spawns.json` (Innadril `12601`,
+/// Goddard `12792`) using its canonical `SIEGE_NPC_TEMPLATES` definition (idempotent).
+pub(super) fn hydrate_missing_castle_heralds(
+    world_data: &LoadedWorldData,
+    npc_world: &mut NpcWorld,
+    hot_world: &mut HotWorldEngine,
+    aoi_grid: &mut SpatialGrid2D,
+) {
+    let mut heralds: Vec<l2_siege_core::catalog_data::NpcRefDef> = vec![GLUDIO_DEF.herald];
+    heralds.extend(CASTLE_DEFS.iter().map(|c| c.herald));
+    for h in heralds {
+        if npc_world.npcs.values().any(|n| n.template.self_id == h.npc_id) {
+            continue;
+        }
+        let Some(def) = SIEGE_NPC_TEMPLATES.iter().find(|t| t.self_id == h.npc_id) else {
+            continue;
+        };
+        let tmpl = if let Some(existing) = world_data.npc_templates.get(&h.npc_id) {
+            Arc::clone(existing)
+        } else {
+            Arc::new(NpcTemplate {
+                self_id: def.self_id,
+                display_id: None,
+                kind: def.kind.to_string(),
+                name: def.name.to_string(),
+                title: def.title.to_string(),
+                level: def.level.max(1),
+                hostile: def.hostile,
+                raid_boss: false,
+                base_str: def.str_stat,
+                base_dex: def.dex_stat,
+                base_con: def.con_stat,
+                base_int: def.int_stat,
+                base_wit: def.wit_stat,
+                base_men: def.men_stat,
+                p_atk: def.p_atk,
+                p_atk_rnd: def.p_atk_rnd,
+                p_def: def.p_def,
+                m_atk: def.m_atk,
+                m_def: def.m_def,
+                accur: def.accur,
+                evasion: 0.0,
+                crit: 4.0,
+                atk_spd: f64_to_i32(def.atk_spd.round().max(1.0)),
+                cast_spd: f64_to_i32(def.cast_spd.round().max(1.0)),
+                atk_radius: f64_to_i32(def.atk_radius.round().max(0.0)),
+                walk_spd: f64_to_i32(def.walk.round().max(0.0)),
+                run_spd: f64_to_i32(def.run.round().max(0.0)),
+                max_hp: def.max_hp.max(1.0),
+                max_mp: def.max_mp.max(0.0),
+                rev_hp: def.rev_hp,
+                rev_mp: def.rev_mp,
+                corpse_time_ms: u64::from(u32::try_from(f64_to_i32(def.corpse_time.round().max(0.0))).unwrap_or(0)),
+                radius: def.collision_radius,
+                size: def.collision_size,
+                weapon: def.weapon.max(0),
+                shield: def.shield.max(0),
+                armor: 0,
+                reuse_time: def.reuse_time,
+                exp: def.exp.max(0.0),
+                sp: i64::from(f64_to_i32(def.sp.round().max(0.0))),
+                strong_type_max_hp_mul: 1.0,
+                strong_type_skill_ids: Vec::new(),
+                race: "human".to_string(),
+                undead: false,
+                passive_damage_modifiers: Default::default(),
+            })
+        };
+        let oid = npc_world.allocate_id();
+        #[allow(clippy::cast_possible_truncation)]
+        let (max_hp, max_mp, hx, hy, hz) = (
+            tmpl.max_hp.max(1.0) as f32,
+            tmpl.max_mp.max(0.0) as f32,
+            h.position.loc_x as f32,
+            h.position.loc_y as f32,
+            h.position.loc_z as f32,
+        );
+        let _ = hot_world.upsert_entity(EntitySpec {
+            entity_id: oid,
+            flags: FLAG_NPC | FLAG_ALIVE,
+            hp: max_hp,
+            max_hp,
+            mp: max_mp,
+            max_mp,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 0.0,
+            mp_regen: 0.0,
+            cp_regen: 0.0,
+            x: hx,
+            y: hy,
+            z: hz,
+            move_speed: 0.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        aoi_grid.upsert(oid, h.position.loc_x, h.position.loc_y);
+        npc_world.npcs.insert(
+            oid,
+            NpcInstance {
+                id: oid,
+                template: tmpl,
+                blueprint: None,
+                head: h.position.head,
+                dead: false,
+                state_run: false,
+                state_attack: false,
+                show_summon_animation: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: f64_to_i32(h.position.loc_x),
+                home_y: f64_to_i32(h.position.loc_y),
+                home_z: f64_to_i32(h.position.loc_z),
             },
         );
     }
@@ -3426,6 +3585,7 @@ pub(super) fn try_dismount_wyvern_with_refresh(
     };
     if let Some(session) = state.sessions.get_mut(&conn_id) {
         session.mount_npc_id = 0;
+        session.mounted_pet_control_item_id = None;
         if let Some(actor) = session.actor.as_mut() {
             actor.mount_npc_id = 0;
         }
@@ -3452,7 +3612,7 @@ fn render_wyvern_manager_html(castle_id: u32, mounted: bool, msg: &str) -> Strin
         );
     } else {
         html.push_str(&format!(
-            "Riding a Wyvern costs {WYVERN_MOUNT_CRYSTAL_COUNT} Crystals (B-Grade).<br>\
+            "Requires a mounted Strider (level 55+) and {WYVERN_MOUNT_CRYSTAL_COUNT} Crystals (B-Grade).<br>\
              <a action=\"bypass -h castle-chamberlain wyvern_mount\">Ride Wyvern</a><br>"
         ));
     }
@@ -3812,6 +3972,19 @@ pub(super) fn chamberlain_bypass(
             conn_id,
             npc_obj,
             "Only the castle owner clan may use chamberlain services.",
+            outbound,
+        );
+        return;
+    }
+    if npc_role == CastleServiceRole::Chamberlain
+        && matches!(action, "tax" | "func_buy" | "door" | "teleport" | "support")
+        && is_castle_siege_active(state, castle_id)
+    {
+        castle_service_fail(
+            state,
+            conn_id,
+            npc_obj,
+            "Castle management is unavailable during an active siege.",
             outbound,
         );
         return;
@@ -4311,26 +4484,48 @@ pub(super) fn chamberlain_bypass(
             format!("Applied support buff: {}.", buff.name)
         }
         "wyvern_mount" => {
-            let already_mounted = state
+            let (mount_npc_id, mounted_ctrl_id) = state
                 .sessions
                 .get(&conn_id)
-                .is_some_and(|s| s.mount_npc_id != 0);
-            let crystal_count = runtime
+                .map_or((0, None), |s| (s.mount_npc_id, s.mounted_pet_control_item_id));
+            let already_on_wyvern = mount_npc_id == WYVERN_NPC_ID;
+            let is_mounted_strider = u32::try_from(mount_npc_id)
+                .is_ok_and(super::summon::is_strider_npc_id);
+            let (strider_level, crystal_count) = runtime
                 .store
                 .lock()
                 .ok()
-                .and_then(|st| st.character_by_id(char_id))
-                .map_or(0, |ch| {
-                    ch.items
-                        .iter()
-                        .filter(|it| {
-                            it.self_id == WYVERN_MOUNT_CRYSTAL_ID
-                                && !it.equipped
-                                && it.amount > 0
-                        })
-                        .fold(0i64, |acc, it| acc.saturating_add(it.amount))
+                .map_or((0, 0), |st| {
+                    let level = if is_mounted_strider {
+                        mounted_ctrl_id
+                            .and_then(|oid| st.load_pet_data(oid).ok().flatten())
+                            .filter(|rec| super::summon::is_strider_npc_id(rec.npc_id))
+                            .map_or(0, |rec| rec.level)
+                    } else {
+                        0
+                    };
+                    let crystals = st
+                        .character_by_id(char_id)
+                        .map_or(0, |ch| {
+                            ch.items
+                                .iter()
+                                .filter(|it| {
+                                    it.self_id == WYVERN_MOUNT_CRYSTAL_ID
+                                        && !it.equipped
+                                        && it.amount > 0
+                                })
+                                .fold(0i64, |acc, it| acc.saturating_add(it.amount))
+                        });
+                    (level, crystals)
                 });
-            if let Err(msg) = check_wyvern_mount(true, is_leader, already_mounted, crystal_count) {
+            if let Err(msg) = check_wyvern_mount(
+                true,
+                is_leader,
+                already_on_wyvern,
+                is_mounted_strider,
+                strider_level,
+                crystal_count,
+            ) {
                 castle_service_fail(state, conn_id, npc_obj, msg, outbound);
                 return;
             }
@@ -5997,11 +6192,13 @@ mod tests {
 
         if let Some(session) = state.sessions.get_mut(&conn_id) {
             session.mount_npc_id = WYVERN_NPC_ID;
+            session.mounted_pet_control_item_id = Some(999_001);
             session.actor = Some(view);
         }
         let mut out = Vec::new();
         on_player_died(&mut state, conn_id, &mut out);
         assert_eq!(state.sessions[&conn_id].mount_npc_id, 0);
+        assert_eq!(state.sessions[&conn_id].mounted_pet_control_item_id, None);
         assert_eq!(state.sessions[&conn_id].actor.as_ref().unwrap().mount_npc_id, 0);
         let body = out
             .iter()
@@ -6015,6 +6212,264 @@ mod tests {
         assert_eq!(body[0], 0x86);
         assert_eq!(i32::from_le_bytes([body[5], body[6], body[7], body[8]]), 0, "mounted=0");
         assert_eq!(i32::from_le_bytes([body[9], body[10], body[11], body[12]]), 0, "ride_type=0");
+    }
+
+    #[test]
+    fn wyvern_mount_enforces_lv55_strider_prereq_and_locks_control_item() {
+        let (tmp, runtime) = setup_clan_runtime("wyvern_strider_prereq");
+        let mut state = runtime.state.lock().unwrap();
+        let owner_id = spawn_clan_player(&runtime, &mut state, 1, "headless-account-1", "HeadlessWyv", 60);
+        let now = state.epoch_now_ms();
+        let owner_clan = {
+            let mut st = runtime.store.lock().unwrap();
+            let c1 = st.create_clan("headless-wyv-clan", owner_id).unwrap();
+            st.set_clan_level(c1.id, 4).unwrap();
+            c1.id
+        };
+        let bugle_id = {
+            let db = rusqlite::Connection::open(tmp.0.join("world.sqlite")).unwrap();
+            db.execute(
+                "INSERT INTO items (characterId, selfId, name, amount, enchant, equipped, slot) \
+                 VALUES (?1, 4422, 'Wind Strider Bugle', 1, 0, 0, 0)",
+                rusqlite::params![owner_id],
+            )
+            .unwrap();
+            let bugle = db.last_insert_rowid();
+            db.execute(
+                "INSERT INTO items (characterId, selfId, name, amount, enchant, equipped, slot) \
+                 VALUES (?1, ?2, 'Crystal: B-Grade', 9, 0, 0, 0)",
+                rusqlite::params![owner_id, i64::from(WYVERN_MOUNT_CRYSTAL_ID)],
+            )
+            .unwrap();
+            bugle
+        };
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = owner_clan;
+        state.sim.config.sieges.enabled = true;
+        state.sim.sieges.push(CastleState {
+            id: 1,
+            name: "Gludio".to_string(),
+            owner_clan_id: Some(owner_clan),
+            attacker_clan_id: None,
+            registrations: Vec::new(),
+            active: true,
+            starts_at: now - 10_000,
+            ends_at: now + 3_600_000,
+            lead_ms: 0,
+            interval_ms: 14 * 86_400_000,
+            duration_ms: 3_600_000,
+            score: 0.0,
+            tax_percent: 0,
+            treasury: 0,
+            route: None,
+            route_requested: false,
+            herald_x: 0,
+            herald_y: 0,
+            herald_z: 0,
+        });
+        let _ = state.hot_world.set_position(owner_id as u32, 0.0, 0.0, 0.0);
+        spawn_talk_npc_at(&runtime, &mut state, 1_900_061, 8162, 5.0, 5.0, 0.0);
+        set_active_talk(&mut state, 1, 1_900_061, 8162);
+        let extract_html = |cmds: &[OutboundCmd], cid: u64| -> String {
+            let cmd = cmds.iter().find_map(|c| match c {
+                OutboundCmd::Send(c_id, framed) if *c_id == cid && framed.len() >= 9 && framed[2] == 0x0f => Some(&framed[2..]),
+                _ => None,
+            }).unwrap_or(&[]);
+            if cmd.len() < 5 { return String::new(); }
+            let u: Vec<u16> = cmd[5..].chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).take_while(|&x| x != 0).collect();
+            String::from_utf16_lossy(&u)
+        };
+
+        // 1. Unmounted rejected.
+        let mut out = Vec::new();
+        chamberlain_bypass(&runtime, &mut state, 1, &["castle-chamberlain", "wyvern_mount"], &mut out);
+        assert!(extract_html(&out, 1).contains("Strider of level 55 or higher"));
+        assert_eq!(state.sessions[&1].mount_npc_id, 0);
+
+        // 2. Non-Strider mount (wolf 12077) rejected.
+        state.sessions.get_mut(&1).unwrap().mount_npc_id = 12077;
+        out.clear();
+        chamberlain_bypass(&runtime, &mut state, 1, &["castle-chamberlain", "wyvern_mount"], &mut out);
+        assert!(extract_html(&out, 1).contains("Strider of level 55 or higher"));
+        assert_eq!(state.sessions[&1].mount_npc_id, 12077);
+
+        // 3. Strider mount (12526) without pet_data rejected fail-closed.
+        state.sessions.get_mut(&1).unwrap().mount_npc_id = 12526;
+        state.sessions.get_mut(&1).unwrap().mounted_pet_control_item_id = Some(bugle_id);
+        out.clear();
+        chamberlain_bypass(&runtime, &mut state, 1, &["castle-chamberlain", "wyvern_mount"], &mut out);
+        assert!(extract_html(&out, 1).contains("at least level 55"));
+        assert_eq!(state.sessions[&1].mount_npc_id, 12526);
+
+        // 4. Lv54 Strider rejected.
+        runtime.store.lock().unwrap().save_pet_data(&crate::persistence::PetDataRecord {
+            object_id: bugle_id, npc_id: 12526, level: 54, exp: 17_919_061, sp: 0,
+            hp: 1200.0, mp: 1000.0, fed: 4000, dead: false, lost_exp: 0,
+            name: "Strider".to_string(), inventory: Vec::new(),
+        }).unwrap();
+        out.clear();
+        chamberlain_bypass(&runtime, &mut state, 1, &["castle-chamberlain", "wyvern_mount"], &mut out);
+        assert!(extract_html(&out, 1).contains("at least level 55"));
+        assert_eq!(state.sessions[&1].mount_npc_id, 12526);
+
+        // 5. Lv55 Strider with 9 crystals rejected.
+        runtime.store.lock().unwrap().save_pet_data(&crate::persistence::PetDataRecord {
+            object_id: bugle_id, npc_id: 12526, level: 55, exp: 19_617_231, sp: 0,
+            hp: 1321.0, mp: 1138.0, fed: 4000, dead: false, lost_exp: 0,
+            name: "Strider".to_string(), inventory: Vec::new(),
+        }).unwrap();
+        out.clear();
+        chamberlain_bypass(&runtime, &mut state, 1, &["castle-chamberlain", "wyvern_mount"], &mut out);
+        assert!(extract_html(&out, 1).contains("10 Crystals"));
+        assert_eq!(state.sessions[&1].mount_npc_id, 12526);
+
+        // 6. Lv55 Strider + 10 crystals succeeds during active siege, keeps control item locked, and dismount unlocks it.
+        {
+            let db = rusqlite::Connection::open(tmp.0.join("world.sqlite")).unwrap();
+            db.execute(
+                "INSERT INTO items (characterId, selfId, name, amount, enchant, equipped, slot) \
+                 VALUES (?1, ?2, 'Crystal: B-Grade', 1, 0, 0, 0)",
+                rusqlite::params![owner_id, i64::from(WYVERN_MOUNT_CRYSTAL_ID)],
+            )
+            .unwrap();
+        }
+        out.clear();
+        chamberlain_bypass(&runtime, &mut state, 1, &["castle-chamberlain", "wyvern_mount"], &mut out);
+        assert_eq!(state.sessions[&1].mount_npc_id, WYVERN_NPC_ID);
+        assert_eq!(state.sessions[&1].mounted_pet_control_item_id, Some(bugle_id));
+        assert!(extract_opcodes(&out, 1).contains(&0x86));
+        assert!(try_dismount_wyvern_with_refresh(Some((&runtime.world_data, &runtime.store)), &mut state, 1, 0, &mut out));
+        assert_eq!(state.sessions[&1].mount_npc_id, 0);
+        assert_eq!(state.sessions[&1].mounted_pet_control_item_id, None);
+    }
+
+    #[test]
+    fn herald_reject_chamberlain_lockouts_and_missing_herald_hydration() {
+        let (_tmp, runtime) = setup_clan_runtime("herald_reject_lockouts");
+        let mut state = runtime.state.lock().unwrap();
+        let owner_id = spawn_clan_player(&runtime, &mut state, 1, "headless-account-1", "HeadlessLOwn", 60);
+        let pend_id = spawn_clan_player(&runtime, &mut state, 2, "headless-account-2", "HeadlessLPend", 60);
+        let now = state.epoch_now_ms();
+        let (owner_clan, pend_clan) = {
+            let mut st = runtime.store.lock().unwrap();
+            let c1 = st.create_clan("headless-lown", owner_id).unwrap();
+            let c2 = st.create_clan("headless-lpend", pend_id).unwrap();
+            st.set_clan_level(c1.id, 4).unwrap();
+            st.set_clan_level(c2.id, 4).unwrap();
+            (c1.id, c2.id)
+        };
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = owner_clan;
+        state.sessions.get_mut(&2).unwrap().actor.as_mut().unwrap().clan_id = pend_clan;
+        let mut regs: Vec<(i64, String)> = (1..=255).map(|i| (10_000 + i, "defender".to_string())).collect();
+        regs.push((pend_clan, "defender_pending".to_string()));
+        state.sim.config.sieges.enabled = true;
+        state.sim.sieges.push(CastleState {
+            id: 1,
+            name: "Gludio".to_string(),
+            owner_clan_id: Some(owner_clan),
+            attacker_clan_id: None,
+            registrations: regs,
+            active: false,
+            starts_at: now + 86_400_000 * 7,
+            ends_at: now + 86_400_000 * 7 + 7_200_000,
+            lead_ms: 86_400_000,
+            interval_ms: 14 * 86_400_000,
+            duration_ms: 7_200_000,
+            score: 0.0,
+            tax_percent: 5,
+            treasury: 0,
+            route: None,
+            route_requested: false,
+            herald_x: 0,
+            herald_y: 0,
+            herald_z: 0,
+        });
+        let _ = state.hot_world.set_position(owner_id as u32, 0.0, 0.0, 0.0);
+        let _ = state.hot_world.set_position(pend_id as u32, 0.0, 0.0, 0.0);
+        spawn_talk_npc_at(&runtime, &mut state, 1_900_071, 12253, 5.0, 5.0, 0.0);
+        set_active_talk(&mut state, 1, 1_900_071, 12253);
+        set_active_talk(&mut state, 2, 1_900_071, 12253);
+        let extract_html = |cmds: &[OutboundCmd], cid: u64| -> String {
+            let cmd = cmds.iter().find_map(|c| match c {
+                OutboundCmd::Send(c_id, framed) if *c_id == cid && framed.len() >= 9 && framed[2] == 0x0f => Some(&framed[2..]),
+                _ => None,
+            }).unwrap_or(&[]);
+            if cmd.len() < 5 { return String::new(); }
+            let u: Vec<u16> = cmd[5..].chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).take_while(|&x| x != 0).collect();
+            String::from_utf16_lossy(&u)
+        };
+
+        // Non-owner cannot reject pending defender.
+        let mut out = Vec::new();
+        siege_bypass(&runtime, &mut state, 2, &["castle-siege", "reject", &pend_clan.to_string()], &mut out);
+        assert!(state.sim.sieges[0].registrations.contains(&(pend_clan, "defender_pending".to_string())));
+
+        // Owner sees Reject link and can reject even while defender_count == 255.
+        out.clear();
+        siege_bypass(&runtime, &mut state, 1, &["castle-siege", "status"], &mut out);
+        assert!(extract_html(&out, 1).contains(&format!("castle-siege reject {pend_clan}")));
+        out.clear();
+        siege_bypass(&runtime, &mut state, 1, &["castle-siege", "reject", &pend_clan.to_string()], &mut out);
+        assert!(!state.sim.sieges[0].registrations.iter().any(|(id, _)| *id == pend_clan));
+        let persisted = runtime.store.lock().unwrap().load_castle_siege_registrations().unwrap();
+        assert!(persisted.get(&1).is_some_and(|r| !r.iter().any(|(id, _)| *id == pend_clan)));
+
+        // Chamberlain active-siege lockouts refuse tax/func_buy/door/teleport/support.
+        state.sim.sieges[0].active = true;
+        spawn_talk_npc_at(&runtime, &mut state, 1_900_072, 12252, 5.0, 5.0, 0.0);
+        set_active_talk(&mut state, 1, 1_900_072, 12252);
+        for cmd in [
+            vec!["castle-chamberlain", "tax", "10"],
+            vec!["castle-chamberlain", "func_buy", "3", "1"],
+            vec!["castle-chamberlain", "door", "open", "all"],
+            vec!["castle-chamberlain", "teleport", "13019"],
+            vec!["castle-chamberlain", "support", "1204"],
+        ] {
+            out.clear();
+            chamberlain_bypass(&runtime, &mut state, 1, &cmd, &mut out);
+            let h = extract_html(&out, 1);
+            assert!(h.contains("unavailable during an active siege"), "{cmd:?} got: {h}");
+            assert!(extract_opcodes(&out, 1).contains(&0x25), "{cmd:?} missing 0x25");
+        }
+        assert_eq!(state.sim.sieges[0].tax_percent, 5);
+
+        // Herald HTML stays bounded under MAX_NPC_HTML_CHARS at 256 attackers + 255 pending defenders.
+        let mut peace_castle = state.sim.sieges[0].clone();
+        peace_castle.active = false;
+        let big_view = HeraldView {
+            castle: Some(peace_castle),
+            owner_name: Some("OwnerClanNameMax".to_string()),
+            attackers: (0..256).map(|i| format!("AttackerClan{i:04}")).collect(),
+            pending_defenders: (0..255).map(|i| (i64::from(50_000 + i), format!("PendingClan{i:05}"))).collect(),
+            viewer_clan_id: owner_clan,
+            viewer_is_leader: true,
+            viewer_clan_level: 5,
+            registration: None,
+        };
+        let big_html = render_herald_html(
+            &state.sim.config.sieges,
+            1,
+            now,
+            "Attacker registration limit (256) has been reached.",
+            &big_view,
+        );
+        assert!(
+            big_html.encode_utf16().count() <= super::npc_dialog::MAX_NPC_HTML_CHARS,
+            "herald HTML overflowed MAX_NPC_HTML_CHARS: {}",
+            big_html.encode_utf16().count()
+        );
+        assert!(big_html.contains("Attacker registration limit (256) has been reached."));
+        assert!(big_html.contains("Attackers: ") && big_html.contains("(+231 more)"));
+        assert!(big_html.contains("... and 235 more pending defender(s)."));
+
+        // Missing Herald hydration is idempotent and spawns Innadril (12601) and Goddard (12792).
+        let s_ref = &mut *state;
+        hydrate_missing_castle_heralds(&runtime.world_data, &mut s_ref.npc_world, &mut s_ref.hot_world, &mut s_ref.aoi_grid);
+        let c1_12601 = s_ref.npc_world.npcs.values().filter(|n| n.template.self_id == 12601).count();
+        let c1_12792 = s_ref.npc_world.npcs.values().filter(|n| n.template.self_id == 12792).count();
+        assert_eq!((c1_12601, c1_12792), (1, 1));
+        hydrate_missing_castle_heralds(&runtime.world_data, &mut s_ref.npc_world, &mut s_ref.hot_world, &mut s_ref.aoi_grid);
+        assert_eq!(s_ref.npc_world.npcs.values().filter(|n| n.template.self_id == 12601).count(), 1);
+        assert_eq!(s_ref.npc_world.npcs.values().filter(|n| n.template.self_id == 12792).count(), 1);
     }
 
     #[test]
