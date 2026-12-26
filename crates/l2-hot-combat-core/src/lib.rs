@@ -887,6 +887,21 @@ pub fn sa_hp_drain_3pct(hp_damage: f64) -> Option<f64> {
     Some((3.0 / 100.0 * hp_damage.max(0.0)).floor())
 }
 
+/// C4 Critical Drain SA per-crit HP recovery cap (`C4WeaponSA.CRITICAL_DRAIN`).
+#[inline]
+pub fn sa_critical_drain_cap(weapon_self_id: u32) -> Option<f64> {
+    match weapon_self_id {
+        4694 | 6308 => Some(9.0),
+        4789 => Some(6.0),
+        4795 => Some(10.0),
+        4804 => Some(14.0),
+        4807 => Some(16.0),
+        5604 => Some(19.0),
+        5646 => Some(11.0),
+        _ => None,
+    }
+}
+
 /// Shield block percentage (`Formulas.shieldBlockRate`).
 #[inline]
 pub fn shield_block_rate(shield_rate: f64, dex: i32, facing: bool, bow: bool) -> f64 {

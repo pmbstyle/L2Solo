@@ -227,6 +227,8 @@ pub(super) struct PlayerActiveCast {
     pub land_at_ms: u64,
     pub cool_end_ms: u64,
     pub landed: bool,
+    pub is_item_skill: bool,
+    pub weapon_self_id: u32,
 }
 
 fn is_self_centered_skill(semantic: &SkillSemantic) -> bool {
@@ -739,9 +741,10 @@ fn begin_skill_cast(
     let Some(psnap) = state.hot_world.get_entity(player_id) else {
         return;
     };
-    let Some((actor_name, actor_level, cast_spd, atk_spd, caster_wit, mods)) =
+    let Some((actor_name, actor_level, cast_spd, atk_spd, caster_wit, weapon_self_id, mods)) =
         state.sessions.get(&conn_id).and_then(|s| {
         let a = s.actor.as_ref()?;
+        let wid = super::shots::equipped_weapon_self_id(a).unwrap_or(0);
         let mods = super::effects::compute_modifiers(&s.effects, now_ms);
         Some((
             a.name.clone(),
@@ -749,6 +752,7 @@ fn begin_skill_cast(
             a.cast_spd,
             a.combat.atk_spd,
             a.combat.wit,
+            wid,
             mods,
         ))
     }) else {
@@ -1135,6 +1139,8 @@ fn begin_skill_cast(
             land_at_ms,
             cool_end_ms: land_at_ms.saturating_add(cool_ms),
             landed: false,
+            is_item_skill: !consume_reagent_at_landing,
+            weapon_self_id,
         });
     }
 }
@@ -2321,6 +2327,10 @@ pub(super) fn tick_player_skill_cast(
                 if let Some(s) = state.sessions.get_mut(&conn_id) {
                     s.combat.active_cast = None;
                 }
+                let cancel = encode_magic_skill_canceld(player_id as i32);
+                let fail = encode_action_failed();
+                broadcast_to_player_and_viewers(state, conn_id, &cancel, outbound);
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             }
 
@@ -2794,6 +2804,145 @@ pub(super) fn tick_player_skill_cast(
             // clears spiritshot + blessed, physical clears soulshot. A resisted
             // effect, missed blow or blocked hit still clears at landing.
             super::shots::clear_loaded_shot_for_cast(state, conn_id, cast.magic_skill);
+
+            if cast.magic_skill && !cast.is_item_skill && cast.weapon_self_id != 0 {
+                let is_toggle = world_data
+                    .skill_def(cast.skill_id)
+                    .and_then(|d| {
+                        let lv = d.resolve_level_def(cast.skill_level)?;
+                        Some(
+                            resolve_rule(
+                                cast.skill_id as i32,
+                                lv.level,
+                                &d.name,
+                                lv.power,
+                                f64::from(d.buff),
+                                d.spell,
+                                f64::from(d.distance),
+                            )
+                            .operate_type
+                            .as_deref()
+                                == Some("toggle"),
+                        )
+                    })
+                    .unwrap_or(false);
+                let still_valid = !is_toggle
+                    && state
+                        .hot_world
+                        .get_entity(player_id)
+                        .is_some_and(|s| (s.flags & FLAG_ALIVE) != 0)
+                    && state
+                        .sessions
+                        .get(&conn_id)
+                        .and_then(|s| s.actor.as_ref())
+                        .and_then(super::shots::equipped_weapon_self_id)
+                        == Some(cast.weapon_self_id);
+                if still_valid {
+                    let wid = cast.weapon_self_id;
+                    let offensive = cast.is_enemy_target;
+                    let target_alive = state
+                        .hot_world
+                        .get_entity(cast.target_id)
+                        .is_some_and(|s| (s.flags & FLAG_ALIVE) != 0);
+                    // Aura AoE offensive spells resolve cast.target_id == player_id; never apply
+                    // offensive weapon SA bonus damage or debuff procs back onto the caster, and
+                    // dead targets (e.g. Resurrection 1016 corpses) never receive any SA proc.
+                    if target_alive {
+                        if wid == 5606 && offensive && cast.target_id != player_id {
+                        let roll = state.npc_world.rng.next_f64();
+                        if l2_hot_combat_core::sa_proc_triggered(30.0, roll) == Some(true) {
+                            if let (Some(combat_stats), Some((_, target_m_def, _, _))) = (
+                                state
+                                    .sessions
+                                    .get(&conn_id)
+                                    .and_then(|s| s.actor.as_ref().map(|a| a.combat)),
+                                skill_target_defense(state, cast.target_id),
+                            ) {
+                                let pvp_mul =
+                                    if player_id >= 2_000_000 && cast.target_id >= 2_000_000 {
+                                        combat_stats.damage_modifiers.pvp_magical_dmg_mul
+                                    } else {
+                                        1.0
+                                    };
+                                let extra = f64_to_i32(
+                                    l2_hot_combat_core::sa_proc_extra_damage(
+                                        combat_stats.m_atk,
+                                        8.0,
+                                        target_m_def,
+                                    ) * pvp_mul,
+                                )
+                                .max(0);
+                                if extra > 0 {
+                                    super::combat::apply_damage_with_stats_overhit_flags(
+                                        world_data,
+                                        store,
+                                        state,
+                                        player_id,
+                                        cast.target_id,
+                                        extra,
+                                        now_ms,
+                                        false,
+                                        false,
+                                        false,
+                                        outbound,
+                                    );
+                                }
+                            }
+                        }
+                    } else if let Some((trigger, proc_def)) = state
+                        .sim
+                        .weapon_sa_procs
+                        .oncast
+                        .get(&wid)
+                        .copied()
+                        .and_then(|t| {
+                            let d = state
+                                .sim
+                                .weapon_sa_procs
+                                .procs
+                                .get(&(t.skill_id, t.level))?
+                                .clone();
+                            Some((t, d))
+                        })
+                    {
+                        let proc_is_offensive =
+                            proc_def.semantic.effect_type.as_deref() != Some("buff");
+                        if proc_is_offensive == offensive
+                            && (!offensive || cast.target_id != player_id)
+                            && l2_hot_combat_core::sa_proc_triggered(
+                                trigger.chance,
+                                state.npc_world.rng.next_f64(),
+                            ) == Some(true)
+                        {
+                            let magic = proc_def.semantic.is_magic.unwrap_or(proc_def.spell);
+                            let magic_level = proc_def
+                                .semantic
+                                .magic_level
+                                .map(f64_to_i32);
+                            // C4 weapon SA procs never inherit armed soulshot/spiritshot land-rate boosts.
+                            let _ = super::effects::apply_semantic_effect_to_target(
+                                world_data,
+                                store,
+                                state,
+                                player_id,
+                                cast.target_id,
+                                proc_def.skill_id,
+                                proc_def.level,
+                                &proc_def.name,
+                                magic,
+                                proc_def.buff_time_ms as f64,
+                                magic_level,
+                                &proc_def.semantic,
+                                true,
+                                now_ms,
+                                state.npc_world.show_monster_level,
+                                outbound,
+                            );
+                        }
+                        }
+                    }
+                }
+            }
 
             if cast.cool_end_ms > now_ms {
                 if cast.landing_kind == CastLandingKind::Recall
@@ -3371,7 +3520,7 @@ fn target_reflect_skill_chance(
     if !l2_hot_combat_core::skill_reflect_allowed(is_raid_boss) {
         return 0.0;
     }
-    let (base_from_gear, effs) = if let Some(&tconn) = state.char_to_conn.get(&i64::from(target_id)) {
+    let (gear_reflect, effs) = if let Some(&tconn) = state.char_to_conn.get(&i64::from(target_id)) {
         let Some(session) = state.sessions.get(&tconn) else {
             return 0.0;
         };
@@ -3383,39 +3532,27 @@ fn target_reflect_skill_chance(
             }
         });
         (gear.max(0.0), session.effects.as_slice())
-    } else {
-        let Some(npc_effs) = state.npc_world.npc_effects.get(&target_id) else {
-            return 0.0;
-        };
+    } else if let Some(npc_effs) = state.npc_world.npc_effects.get(&target_id) {
         (0.0, npc_effs.as_slice())
-    };
-    let mods = super::effects::compute_modifiers(effs, now_ms);
-    let key = if is_magic {
-        "reflectSkillMagic"
     } else {
-        "reflectSkillPhysic"
+        return 0.0;
     };
-    let has_typed_key = effs
+    // Filter strictly by expires_at_ms > now_ms so expired buffs drop immediately even when
+    // tick_combat runs before tick_effects in the same tick.
+    let mods = super::effects::compute_modifiers(effs, now_ms);
+    let active_typed = if is_magic {
+        mods.reflect_skill_magic
+    } else {
+        mods.reflect_skill_physic
+    };
+    let active_untyped: f64 = effs
         .iter()
         .filter(|e| e.expires_at_ms.is_none_or(|exp| exp > now_ms))
         .flat_map(|e| e.stats.iter())
-        .any(|(k, _)| k == key);
-    let from_effects = if has_typed_key {
-        if is_magic {
-            mods.reflect_skill_magic
-        } else {
-            mods.reflect_skill_physic
-        }
-    } else {
-        effs.iter()
-            .filter(|e| e.expires_at_ms.is_none_or(|exp| exp > now_ms))
-            .flat_map(|e| e.stats.iter())
-            .filter(|(k, _)| k == "reflectSkill")
-            .map(|(_, v)| *v)
-            .last()
-            .unwrap_or(0.0)
-    };
-    base_from_gear.max(from_effects).max(0.0)
+        .filter(|(k, v)| k == "reflectSkill" && v.is_finite())
+        .map(|(_, v)| *v)
+        .sum();
+    (gear_reflect + active_typed + active_untyped).max(0.0)
 }
 
 /// Dispel runtime handler wired to `l2_skills_core::lifecycle` cancel/bane/negate selectors.
@@ -6020,6 +6157,7 @@ mod tests {
             critical: false,
             critical_anger_hp_cost: 0.0,
             reflected: 0,
+            weapon_self_id: 0,
         });
         let mut out = Vec::new();
         tick_combat(&world_data, &store, &mut state, now + 20, &mut out);
@@ -6036,6 +6174,7 @@ mod tests {
             critical: false,
             critical_anger_hp_cost: 0.0,
             reflected: 0,
+            weapon_self_id: 0,
         });
         let mut out2 = Vec::new();
         tick_combat(&world_data, &store, &mut state, now + 40, &mut out2);
@@ -6168,6 +6307,8 @@ mod tests {
             land_at_ms: 0,
             cool_end_ms: 0,
             landed: false,
+            is_item_skill: false,
+            weapon_self_id: 0,
         }
     }
 
@@ -6748,6 +6889,8 @@ mod tests {
             land_at_ms: 0,
             cool_end_ms: 0,
             landed: false,
+            is_item_skill: false,
+            weapon_self_id: 0,
         }
     }
 
@@ -7650,6 +7793,8 @@ mod tests {
             land_at_ms: now,
             cool_end_ms: now,
             landed: false,
+            is_item_skill: false,
+            weapon_self_id: 0,
         };
         let mut out = Vec::new();
         apply_skill_heal(&world_data, &store, &mut state, 1, player_id, &heal_cast, now, &mut out);
@@ -7690,10 +7835,77 @@ mod tests {
         });
         assert_eq!(target_reflect_skill_chance(&state, player_id, true, now), 30.0);
         assert_eq!(target_reflect_skill_chance(&state, player_id, false, now), 10.0);
+        // Real equipped Infinity Cleaver (6612 -> skill 3582: +10% magic & physic) stacks on top of active buff
+        let saved_slot = state.sessions.get(&1).unwrap().actor.as_ref().unwrap().paperdoll[7];
+        let saved_gear_refl = {
+            let a = state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap();
+            let prev = (a.combat.gear_reflect_skill_magic, a.combat.gear_reflect_skill_physic);
+            a.paperdoll[7] = PaperdollSlot {
+                id: 99_6612,
+                self_id: 6612,
+                enchant: 0,
+            };
+            let sk = l2_items_core::equipment_skills::resolve_item(6612).expect("Infinity Cleaver");
+            let res = l2_items_core::equipment_skills::stats_for(
+                sk.skill_id,
+                sk.level,
+                l2_items_core::equipment_skills::EvalContext::default(),
+            ).expect("3582 stats");
+            for (k, v) in res.stats {
+                if k == "reflectSkillMagic" { a.combat.gear_reflect_skill_magic = v; }
+                if k == "reflectSkillPhysic" { a.combat.gear_reflect_skill_physic = v; }
+            }
+            prev
+        };
+        assert_eq!(target_reflect_skill_chance(&state, player_id, true, now), 40.0);
+        assert_eq!(target_reflect_skill_chance(&state, player_id, false, now), 20.0);
+        // Tick-order expiry: once now_ms >= expires_at_ms, buff drops immediately even before tick_effects runs
+        assert_eq!(target_reflect_skill_chance(&state, player_id, true, now + 60_000), 10.0);
+        assert_eq!(target_reflect_skill_chance(&state, player_id, false, now + 60_000), 10.0);
+        // Gear-only reflect (no buff effects) still applies from paperdoll
+        let saved_effs = std::mem::take(&mut state.sessions.get_mut(&1).unwrap().effects);
+        assert_eq!(target_reflect_skill_chance(&state, player_id, true, now), 10.0);
+        assert_eq!(target_reflect_skill_chance(&state, player_id, false, now), 10.0);
+        // Multiple untyped reflectSkill buffs sum additively with equipped gear
+        for (idx, val) in [(9903, 15.0), (9904, 5.0)] {
+            state.sessions.get_mut(&1).unwrap().effects.push(super::super::effects::ActiveEffect {
+                key: format!("untyped_reflect_{idx}"),
+                id: idx,
+                level: 1,
+                name: "Untyped Reflect".to_string(),
+                kind: l2_hot_combat_core::EffectKind::Buff,
+                category: "buff".to_string(),
+                stack_family: None,
+                stack_order: 1.0,
+                dispellable: false,
+                toggle: false,
+                stats: vec![("reflectSkill".to_string(), val)],
+                conditional_stats: Vec::new(),
+                bool_stats: Vec::new(),
+                dot: None,
+                hot: None,
+                mana_dot: None,
+                mana_hot: None,
+                source_id: player_id,
+                expires_at_ms: Some(now + 60_000),
+                sequence: idx as u64,
+            });
+        }
+        assert_eq!(target_reflect_skill_chance(&state, player_id, true, now), 30.0);
+        assert_eq!(target_reflect_skill_chance(&state, player_id, false, now), 30.0);
         let pflags = state.hot_world.get_entity(player_id).unwrap().flags;
         let _ = state.hot_world.set_flags(player_id, pflags | l2_hot_world_core::FLAG_RAID_BOSS);
         assert_eq!(target_reflect_skill_chance(&state, player_id, true, now), 0.0, "raid boss excluded from skill reflect");
         let _ = state.hot_world.set_flags(player_id, pflags);
+        {
+            let s = state.sessions.get_mut(&1).unwrap();
+            s.effects = saved_effs;
+            if let Some(a) = s.actor.as_mut() {
+                a.paperdoll[7] = saved_slot;
+                a.combat.gear_reflect_skill_magic = saved_gear_refl.0;
+                a.combat.gear_reflect_skill_physic = saved_gear_refl.1;
+            }
+        }
 
         // 3. apply_skill_dispel (cancel) removes dispellable buffs and keeps non-dispellable ones.
         let mut cancel_cast = heal_cast.clone();
@@ -8198,6 +8410,8 @@ mod tests {
             land_at_ms: now,
             cool_end_ms: now,
             landed: false,
+            is_item_skill: false,
+            weapon_self_id: 0,
         };
         let mut out_purify = Vec::new();
         assert!(apply_skill_cleanse(&world_data, &store, &mut state, &purify_cast, now, &mut out_purify));
@@ -8499,8 +8713,8 @@ mod tests {
         assert!((both_add.mods.reflect_skill_magic - 30.0).abs() < 1e-9,
             "Infinity weapon (10%) must not overwrite active Mirror buff (30%) down to 10%");
         assert!((both_add.gear_reflect_skill_magic - 10.0).abs() < 1e-9);
-        assert!((target_reflect_skill_chance(&state, player_id, true, now) - 30.0).abs() < 1e-9);
-        assert!((target_reflect_skill_chance(&state, player_id, false, now) - 10.0).abs() < 1e-9);
+        assert!((target_reflect_skill_chance(&state, player_id, true, now) - 40.0).abs() < 1e-9);
+        assert!((target_reflect_skill_chance(&state, player_id, false, now) - 20.0).abs() < 1e-9);
         // After buff expiry BEFORE stats refresh, Infinity weapon (10%) remains without stale 30%.
         assert!((target_reflect_skill_chance(&state, player_id, true, now + 10_000) - 10.0).abs() < 1e-9);
 
@@ -8509,5 +8723,262 @@ mod tests {
         let _ = state.hot_world.set_flags(player_id, prev_flags | l2_hot_world_core::FLAG_RAID_BOSS);
         assert_eq!(target_reflect_skill_chance(&state, player_id, true, now), 0.0);
         assert_eq!(target_reflect_skill_chance(&state, player_id, false, now), 0.0);
+    }
+
+    #[test]
+    fn aura_offensive_cast_does_not_self_proc_weapon_sa_and_procs_suppress_loaded_shots() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let (_, store, mut state, player_id, _mob_id) = mystic_test_world(1000.0, 50);
+        let world_data = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
+        state.sim.weapon_sa_procs = Arc::new(super::super::combat::load_weapon_sa_proc_catalog(&data_dir));
+        let now = state.wall_clock.now_ms();
+        let enemy_id = add_second_player(&mut state, &store, &world_data, 2, "HeadlessFoe", 1000.0, 500.0);
+        let _ = state.hot_world.set_position(player_id, 100_000.0, 100_000.0, -3500.0);
+        let _ = state.hot_world.set_position(enemy_id, 100_050.0, 100_000.0, -3500.0);
+        let hp_before = state.hot_world.get_entity(player_id).unwrap().hp;
+        let mut out = Vec::new();
+
+        // 1. Self-centered offensive aura cast (cast.target_id == player_id && is_enemy_target == true)
+        //    with 5606 (Branch of The Mother Tree - Magic Damage) must NEVER deal bonus damage to caster.
+        let mut aura_cast = PlayerActiveCast {
+            skill_id: 1171,
+            skill_level: 1,
+            target_id: player_id,
+            magic_skill: true,
+            trait_kind: DamageTrait::Fire,
+            mp_cost: 0.0,
+            hp_cost: 0.0,
+            power: 0.0,
+            base_crit_rate: 0.0,
+            magic_level: 38.0,
+            level_depend: 0.0,
+            rolls_magic_level: true,
+            is_enemy_target: true,
+            is_damage_skill: true,
+            is_effect_skill: false,
+            is_spoil: false,
+            is_sweep: false,
+            is_sow: false,
+            is_harvest: false,
+            spoil_on_hit: false,
+            is_drain_skill: false,
+            is_cleanse_skill: false,
+            is_create_item_skill: false,
+            landing_kind: CastLandingKind::None,
+            area_radius: 200.0,
+            target_is_party: false,
+            target_is_ally: false,
+            cp_damage_percent: 0.0,
+            mana_heal_percent: 0.0,
+            recall_where: RecallWhere::Town,
+            over_hit: false,
+            is_resurrect_skill: false,
+            resurrect_percent: 0.0,
+            effect_range: 0.0,
+            lethal: None,
+            is_summon_skill: false,
+            absorb_part: 0.0,
+            absorb_abs: 0.0,
+            consume_item_id: 0,
+            consume_item_count: 0,
+            summon_npc_template_id: 0,
+            summon_item_id: 0,
+            summon_item_count: 0,
+            is_corpse_target: false,
+            launch_at_ms: None,
+            launched: true,
+            land_at_ms: now,
+            cool_end_ms: now,
+            landed: false,
+            is_item_skill: false,
+            weapon_self_id: 5606,
+        };
+        {
+            let a = state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap();
+            a.paperdoll[7] = PaperdollSlot { id: 99_5606, self_id: 5606, enchant: 0 };
+        }
+        for i in 0..32u64 {
+            state.sessions.get_mut(&1).unwrap().combat.active_cast = Some(aura_cast.clone());
+            tick_player_skill_cast(&world_data, &store, &mut state, 1, player_id, true, now + i, &mut out);
+        }
+        assert_eq!(
+            state.hot_world.get_entity(player_id).unwrap().hp,
+            hp_before,
+            "aura spell with weapon 5606 must never deal bonus SA damage to caster"
+        );
+
+        // 2. Self-centered offensive aura cast with offensive on-cast SA weapon 5639 (Magic Paralyze 3075)
+        //    must NEVER apply paralyze debuff to caster.
+        aura_cast.weapon_self_id = 5639;
+        {
+            let a = state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap();
+            a.paperdoll[7] = PaperdollSlot { id: 99_5639, self_id: 5639, enchant: 0 };
+        }
+        for i in 0..32u64 {
+            state.sessions.get_mut(&1).unwrap().combat.active_cast = Some(aura_cast.clone());
+            tick_player_skill_cast(&world_data, &store, &mut state, 1, player_id, true, now + 100 + i, &mut out);
+        }
+        assert!(
+            !state.sessions.get(&1).unwrap().effects.iter().any(|e| e.id == 3075),
+            "aura spell with weapon 5639 must never apply Magic Paralyze to caster"
+        );
+
+        // 3. Loaded shot suppression check: apply_semantic_effect_to_target with suppress_loaded_shot=true
+        //    must match un-boosted land chance even when blessed spiritshot is armed.
+        let mut sem = state
+            .sim
+            .weapon_sa_procs
+            .procs
+            .get(&(3075, 1))
+            .expect("3075-1 proc")
+            .semantic
+            .clone();
+        sem.base_land_rate = Some(50.0);
+        // Set matched M.Atk/M.Def and level so unshot chance lands cleanly in mid-range (~40-50%)
+        // and blessed spiritshot boosts it measurably above unshot.
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().combat.m_atk = 100.0;
+        let enemy_conn = *state.char_to_conn.get(&i64::from(enemy_id)).unwrap();
+        state.sessions.get_mut(&enemy_conn).unwrap().actor.as_mut().unwrap().level = 1;
+        state.sessions.get_mut(&enemy_conn).unwrap().actor.as_mut().unwrap().combat.m_def = 100.0;
+        state.sessions.get_mut(&1).unwrap().spiritshot_loaded = true;
+        state.sessions.get_mut(&1).unwrap().blessed_spiritshot_loaded = true;
+        let mut run_trials = |state: &mut WorldState, suppress: bool| -> usize {
+            let mut landed = 0usize;
+            state.npc_world.rng = l2_hot_combat_core::CombatRng::new(0x1234_5678);
+            for t in 0..200u64 {
+                if let Some(s) = state.sessions.get_mut(&enemy_conn) {
+                    s.effects.clear();
+                }
+                if super::super::effects::apply_semantic_effect_to_target(
+                    &world_data,
+                    &store,
+                    state,
+                    player_id,
+                    enemy_id,
+                    3075,
+                    1,
+                    "Magic Paralyze",
+                    true,
+                    15_000.0,
+                    Some(1),
+                    &sem,
+                    suppress,
+                    now + 500 + t,
+                    false,
+                    &mut out,
+                ) {
+                    landed += 1;
+                }
+            }
+            landed
+        };
+        let boosted_landed = run_trials(&mut state, false);
+        let suppressed_landed = run_trials(&mut state, true);
+        state.sessions.get_mut(&1).unwrap().spiritshot_loaded = false;
+        state.sessions.get_mut(&1).unwrap().blessed_spiritshot_loaded = false;
+        let unshot_landed = run_trials(&mut state, false);
+        assert_eq!(
+            suppressed_landed, unshot_landed,
+            "suppress_loaded_shot=true must yield exact un-boosted land outcomes (boosted={boosted_landed}, suppressed={suppressed_landed}, unshot={unshot_landed})"
+        );
+        assert!(
+            boosted_landed > suppressed_landed,
+            "positive control: blessed spiritshot must raise land rate when not suppressed (boosted={boosted_landed}, suppressed={suppressed_landed})"
+        );
+    }
+
+    #[test]
+    fn friendly_oncast_weapon_sa_proc_skips_dead_player_corpse() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let (_, store, mut state, player_id, _) = mystic_test_world(1000.0, 50);
+        let world_data = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
+        let mut cat = super::super::combat::load_weapon_sa_proc_catalog(&data_dir);
+        if let Some(t) = cat.oncast.get_mut(&7711) {
+            t.chance = 100.0;
+        }
+        state.sim.weapon_sa_procs = Arc::new(cat);
+        let now = state.wall_clock.now_ms();
+        let target_id = add_second_player(&mut state, &store, &world_data, 2, "HeadlessAlly", 1000.0, 500.0);
+        let target_conn = *state.char_to_conn.get(&i64::from(target_id)).unwrap();
+        let _ = state.hot_world.set_position(player_id, 100_000.0, 100_000.0, -3500.0);
+        let _ = state.hot_world.set_position(target_id, 100_050.0, 100_000.0, -3500.0);
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().paperdoll[7] =
+            PaperdollSlot { id: 99_7711, self_id: 7711, enchant: 0 };
+
+        let make_cast = |skill_id: u32, is_corpse_target: bool, landing_kind: CastLandingKind, is_res: bool| PlayerActiveCast {
+            skill_id,
+            skill_level: 1,
+            target_id,
+            magic_skill: true,
+            trait_kind: DamageTrait::None,
+            mp_cost: 0.0,
+            hp_cost: 0.0,
+            power: 0.0,
+            base_crit_rate: 0.0,
+            magic_level: 20.0,
+            level_depend: 0.0,
+            rolls_magic_level: true,
+            is_enemy_target: false,
+            is_damage_skill: false,
+            is_effect_skill: false,
+            is_spoil: false,
+            is_sweep: false,
+            is_sow: false,
+            is_harvest: false,
+            spoil_on_hit: false,
+            is_drain_skill: false,
+            is_cleanse_skill: false,
+            is_create_item_skill: false,
+            landing_kind,
+            area_radius: 0.0,
+            target_is_party: false,
+            target_is_ally: false,
+            cp_damage_percent: 0.0,
+            mana_heal_percent: 0.0,
+            recall_where: RecallWhere::Town,
+            over_hit: false,
+            is_resurrect_skill: is_res,
+            resurrect_percent: if is_res { 10.0 } else { 0.0 },
+            effect_range: if is_res { 600.0 } else { 0.0 },
+            lethal: None,
+            is_summon_skill: false,
+            absorb_part: 0.0,
+            absorb_abs: 0.0,
+            consume_item_id: 0,
+            consume_item_count: 0,
+            summon_npc_template_id: 0,
+            summon_item_id: 0,
+            summon_item_count: 0,
+            is_corpse_target,
+            launch_at_ms: None,
+            launched: true,
+            land_at_ms: now,
+            cool_end_ms: now,
+            landed: false,
+            is_item_skill: false,
+            weapon_self_id: 7711,
+        };
+        let mut out = Vec::new();
+
+        // Negative control: Resurrection (1016) on a dead player corpse leaves target dead and must NOT proc Mental Shield (1035).
+        let t_flags = state.hot_world.get_entity(target_id).unwrap().flags & !FLAG_ALIVE;
+        let _ = state.hot_world.set_flags(target_id, t_flags);
+        state.sessions.get_mut(&1).unwrap().combat.active_cast =
+            Some(make_cast(1016, true, CastLandingKind::None, true));
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, player_id, true, now, &mut out);
+        assert!(
+            !state.sessions.get(&target_conn).unwrap().effects.iter().any(|e| e.id == 1035),
+            "friendly on-cast SA proc must never buff a dead player corpse"
+        );
+
+        // Positive control: friendly cast on an alive ally with 7711 equipped MUST proc Mental Shield (1035).
+        let _ = state.hot_world.set_flags(target_id, t_flags | FLAG_ALIVE);
+        state.sessions.get_mut(&1).unwrap().combat.active_cast =
+            Some(make_cast(1015, false, CastLandingKind::Heal, false));
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, player_id, true, now + 10, &mut out);
+        assert!(
+            state.sessions.get(&target_conn).unwrap().effects.iter().any(|e| e.id == 1035),
+            "positive control: friendly on-cast SA proc must buff an alive ally"
+        );
     }
 }

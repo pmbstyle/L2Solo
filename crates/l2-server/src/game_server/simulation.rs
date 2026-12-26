@@ -165,6 +165,8 @@ pub(super) struct WorldSim {
     /// Owned clan-hall HP/MP regen zones keyed by `owner_clan_id` for lock-free
     /// movement/restart regen updates.
     pub clan_hall_regen_zones: std::collections::HashMap<i64, ClanHallRegenZone>,
+    /// Active SA procs, Cheap Shot, and Miser tables loaded from `config.data_dir`.
+    pub weapon_sa_procs: Arc<super::combat::WeaponSaProcCatalog>,
 }
 
 /// Cached owned clan-hall bounds and HP/MP regen multipliers for one owning clan.
@@ -186,6 +188,7 @@ impl WorldSim {
         let epoch_origin_ms = now_epoch_ms
             .saturating_add(config.general.epoch_offset_ms)
             .saturating_sub(wall_clock_elapsed_ms as i64);
+        let weapon_sa_procs = Arc::new(super::combat::load_weapon_sa_proc_catalog(&config.data_dir));
         Self {
             config,
             seven_signs: SevenSignsState::default(),
@@ -204,6 +207,7 @@ impl WorldSim {
             player_clan_wars: std::collections::HashSet::new(),
             next_clan_hall_tick_ms: 0,
             clan_hall_regen_zones: std::collections::HashMap::new(),
+            weapon_sa_procs,
         }
     }
 }

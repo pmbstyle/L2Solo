@@ -4138,6 +4138,7 @@ pub(super) mod tests {
                 critical: false,
                 critical_anger_hp_cost: 0.0,
                 reflected: 0,
+                weapon_self_id: 0,
             });
         }
         out.clear();

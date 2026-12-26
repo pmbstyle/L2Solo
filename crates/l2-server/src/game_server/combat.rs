@@ -8,6 +8,7 @@ use l2_c4_protocol::game_responses::{
 };
 use l2_hot_combat_core::{
     action_stop_coords, attack_times, critical_anger_proc, distance_2d,
+    sa_critical_drain_cap, sa_critical_drain_heal, sa_proc_triggered,
     is_facing, is_within_range, movement_stop_radius, npc_collective_accur, npc_collective_evasion,
     position_context, resolve_melee_hit, DamageTrait, MeleeAttacker, MeleeDefender, PvpDamageKind,
 };
@@ -53,6 +54,239 @@ pub(super) struct PlayerPendingHit {
     pub critical: bool,
     pub critical_anger_hp_cost: f64,
     pub reflected: i32,
+    pub weapon_self_id: u32,
+}
+
+
+
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(super) struct WeaponSaProcTrigger {
+    pub skill_id: u32,
+    pub level: i32,
+    pub chance: f64,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(super) struct WeaponSaCheapShot {
+    pub mp: f64,
+    pub chance: f64,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(super) struct WeaponSaMiser {
+    pub count: u32,
+    pub chance: f64,
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct WeaponSaProcDef {
+    pub skill_id: u32,
+    pub level: i32,
+    pub name: String,
+    pub spell: bool,
+    pub buff_time_ms: u64,
+    pub semantic: l2_skills_core::skill_rules::SkillSemantic,
+}
+
+#[derive(Debug, Clone, Default)]
+pub(super) struct WeaponSaProcCatalog {
+    pub oncrit: HashMap<u32, WeaponSaProcTrigger>,
+    pub oncast: HashMap<u32, WeaponSaProcTrigger>,
+    pub cheap_shot: HashMap<u32, WeaponSaCheapShot>,
+    pub miser: HashMap<u32, WeaponSaMiser>,
+    pub procs: HashMap<(u32, i32), WeaponSaProcDef>,
+}
+
+fn parse_sa_proc_trigger(raw: Option<&crate::json::JsonValue>) -> Option<WeaponSaProcTrigger> {
+    let obj = raw?.as_object()?;
+    let skill_id = obj.get("skillId")?.as_u32()?;
+    let level = obj.get("level").and_then(crate::json::JsonValue::as_i64).and_then(|n| i32::try_from(n).ok()).unwrap_or(1);
+    let chance = obj
+        .get("chance")
+        .and_then(crate::json::JsonValue::as_f64)
+        .filter(|v| v.is_finite() && *v > 0.0)?;
+    Some(WeaponSaProcTrigger { skill_id, level, chance })
+}
+
+fn parse_sa_proc_def(raw: &crate::json::JsonValue) -> Option<WeaponSaProcDef> {
+    let skill_id = raw.get("selfId")?.as_u32()?;
+    let level = raw.get("level").and_then(crate::json::JsonValue::as_i64).and_then(|n| i32::try_from(n).ok()).unwrap_or(1);
+    let name = raw
+        .get("name")
+        .and_then(crate::json::JsonValue::as_str)
+        .unwrap_or("")
+        .to_string();
+    let spell = raw.get("spell").and_then(crate::json::JsonValue::as_bool).unwrap_or(false);
+    let power = raw.get("power").and_then(crate::json::JsonValue::as_f64).unwrap_or(0.0);
+    let buff_time_ms = raw
+        .get("buffTime")
+        .and_then(crate::json::JsonValue::as_i64)
+        .and_then(|v| u64::try_from(v).ok())
+        .unwrap_or(0);
+    let mut semantic = l2_skills_core::skill_rules::resolve_rule(
+        skill_id as i32,
+        level,
+        &name,
+        power,
+        buff_time_ms as f64,
+        spell,
+        0.0,
+    );
+    if let Some(sem) = raw.get("semantic").and_then(crate::json::JsonValue::as_object) {
+        if let Some(v) = sem.get("isMagic").and_then(crate::json::JsonValue::as_bool) {
+            semantic.is_magic = Some(v);
+        }
+        if let Some(v) = sem.get("baseLandRate").and_then(crate::json::JsonValue::as_f64) {
+            semantic.base_land_rate = Some(v);
+        }
+        if let Some(v) = sem.get("levelDepend").and_then(crate::json::JsonValue::as_f64) {
+            semantic.level_depend = Some(v);
+        }
+        if let Some(v) = sem.get("magicLevel").and_then(crate::json::JsonValue::as_f64) {
+            semantic.magic_level = Some(v);
+        }
+        if let Some(v) = sem.get("durationMs").and_then(crate::json::JsonValue::as_f64) {
+            semantic.duration_ms = Some(v);
+        }
+        if let Some(v) = sem.get("skillType").and_then(crate::json::JsonValue::as_str) {
+            semantic.skill_type = v.to_string();
+        }
+        if let Some(v) = sem.get("effect").and_then(crate::json::JsonValue::as_str) {
+            semantic.effect = Some(v.to_string());
+        }
+        if let Some(v) = sem.get("effectType").and_then(crate::json::JsonValue::as_str) {
+            semantic.effect_type = Some(v.to_string());
+        }
+        if let Some(v) = sem.get("target").and_then(crate::json::JsonValue::as_str) {
+            semantic.target = v.to_string();
+        }
+        if let Some(v) = sem.get("trait").and_then(crate::json::JsonValue::as_str) {
+            semantic.trait_name = v.to_string();
+        }
+        if let Some(v) = sem.get("stackFamily").and_then(crate::json::JsonValue::as_str) {
+            semantic.stack_family = Some(v.to_string());
+        }
+        if let Some(v) = sem.get("stackOrder").and_then(crate::json::JsonValue::as_f64) {
+            semantic.stack_order = Some(v);
+        }
+        if let Some(dot) = sem.get("dot").and_then(crate::json::JsonValue::as_object) {
+            let count = dot.get("count").and_then(crate::json::JsonValue::as_i64).and_then(|n| i32::try_from(n).ok()).unwrap_or(1);
+            let interval_ms = dot
+                .get("intervalMs")
+                .and_then(crate::json::JsonValue::as_i64)
+                .and_then(|n| i32::try_from(n).ok())
+                .unwrap_or(3000);
+            let amount = dot.get("damage").and_then(crate::json::JsonValue::as_f64);
+            semantic.dot = Some(l2_skills_core::skill_rules::ResolvedTick {
+                count,
+                interval_ms,
+                amount,
+                amount_by_level: &[],
+            });
+        }
+        if let Some(stats) = sem.get("stats").and_then(crate::json::JsonValue::as_object) {
+            for (k, v) in stats {
+                if let Some(n) = v.as_f64() {
+                    if let Some(slot) = semantic.stats.iter_mut().find(|(ek, _)| ek == k) {
+                        slot.1 = l2_skills_core::skill_rules::StatValue::Num(n);
+                    } else {
+                        semantic.stats.push((
+                            k.clone(),
+                            l2_skills_core::skill_rules::StatValue::Num(n),
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    if matches!(skill_id, 3075 | 3079) {
+        // Bounded C4 compatibility semantic for Magic Paralyze procs (`C4WeaponSA.procSkill`).
+        semantic.skill_type = "effect".to_string();
+        semantic.effect = Some("paralyze".to_string());
+        semantic.effect_type = Some("debuff".to_string());
+        semantic.target = "enemy".to_string();
+        semantic.trait_name = "paralyze".to_string();
+        semantic.duration_ms = Some(15_000.0);
+        semantic.stack_family = Some("paralyze".to_string());
+        semantic.stack_order = Some(1.0);
+    }
+    Some(WeaponSaProcDef {
+        skill_id,
+        level,
+        name,
+        spell,
+        buff_time_ms,
+        semantic,
+    })
+}
+
+pub(super) fn load_weapon_sa_proc_catalog(data_dir: &std::path::Path) -> WeaponSaProcCatalog {
+    let mut cat = WeaponSaProcCatalog::default();
+    let path = data_dir.join("Items").join("weapon_sa.json");
+    let raw_json = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(err) => {
+            if err.kind() != std::io::ErrorKind::NotFound {
+                eprintln!("l2-server: warning: failed reading {}: {err}", path.display());
+            }
+            return cat;
+        }
+    };
+    let Ok(root) = crate::json::parse_json(&raw_json) else {
+        eprintln!("l2-server: warning: failed parsing {}", path.display());
+        return cat;
+    };
+    {
+        if let Some(weapons) = root.get("weapons").and_then(crate::json::JsonValue::as_object) {
+            for (key, raw) in weapons {
+                let Ok(self_id) = key.parse::<u32>() else {
+                    continue;
+                };
+                if let Some(t) = parse_sa_proc_trigger(raw.get("oncrit")) {
+                    cat.oncrit.insert(self_id, t);
+                }
+                if let Some(t) = parse_sa_proc_trigger(raw.get("oncast")) {
+                    cat.oncast.insert(self_id, t);
+                }
+                if let Some(c) = raw
+                    .get("cheapShot")
+                    .and_then(crate::json::JsonValue::as_object)
+                    .and_then(|obj| {
+                        let mp = obj.get("mp")?.as_f64().filter(|v| v.is_finite() && *v >= 0.0)?;
+                        let chance = obj
+                            .get("chance")
+                            .and_then(crate::json::JsonValue::as_f64)
+                            .filter(|v| v.is_finite() && *v > 0.0)?;
+                        Some(WeaponSaCheapShot { mp, chance })
+                    })
+                {
+                    cat.cheap_shot.insert(self_id, c);
+                }
+                if let Some(m) = raw
+                    .get("miser")
+                    .and_then(crate::json::JsonValue::as_object)
+                    .and_then(|obj| {
+                        let count = obj.get("count")?.as_u32()?;
+                        let chance = obj
+                            .get("chance")
+                            .and_then(crate::json::JsonValue::as_f64)
+                            .filter(|v| v.is_finite() && *v > 0.0)?;
+                        Some(WeaponSaMiser { count, chance })
+                    })
+                {
+                    cat.miser.insert(self_id, m);
+                }
+            }
+        }
+        if let Some(procs_obj) = root.get("procs").and_then(crate::json::JsonValue::as_object) {
+            for raw in procs_obj.values() {
+                if let Some(def) = parse_sa_proc_def(raw) {
+                    cat.procs.insert((def.skill_id, def.level), def);
+                }
+            }
+        }
+    }
+    cat
 }
 
 pub(super) fn reflect_dam_for_entity(state: &WorldState, entity_id: u32, now_ms: u64) -> f64 {
@@ -2053,15 +2287,63 @@ fn consume_bow_arrow_or_reject(
     player_id: u32,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
-    let expected_arrow = state
+    let (expected_arrow, weapon_self_id) = state
         .sessions
         .get(&conn_id)
         .and_then(|s| s.actor.as_ref())
         .map(|actor| {
             let rank = super::shots::actor_weapon_rank(world_data, actor);
-            l2_hot_combat_core::shots::expected_arrow_item_id(rank.as_str())
+            let wid = super::shots::equipped_weapon_self_id(actor).unwrap_or(0);
+            (
+                l2_hot_combat_core::shots::expected_arrow_item_id(rank.as_str()),
+                wid,
+            )
         })
-        .unwrap_or(17);
+        .unwrap_or((17, 0));
+    let bow_mp = world_data
+        .static_world
+        .get_item(weapon_self_id)
+        .map(|t| t.bow_mp)
+        .unwrap_or(0.0);
+    let cheap_shot = state
+        .sim
+        .weapon_sa_procs
+        .cheap_shot
+        .get(&weapon_self_id)
+        .map(|c| (c.mp, c.chance));
+    let mp_cost = if bow_mp > 0.0 {
+        let normal_mp = i64::from(f64_to_i32(bow_mp).max(0));
+        match cheap_shot {
+            Some((cheap_mp, chance)) => {
+                let roll = state.npc_world.rng.next_f64();
+                l2_hot_combat_core::shots::roll_cheap_shot_mp(
+                    normal_mp,
+                    i64::from(f64_to_i32(cheap_mp).max(0)),
+                    chance,
+                    roll,
+                ) as f64
+            }
+            None => normal_mp as f64,
+        }
+    } else {
+        0.0
+    };
+    if mp_cost > 0.0 {
+        let enough_mp = state
+            .hot_world
+            .get_entity(player_id)
+            .is_some_and(|snap| f64::from(snap.mp) + 1e-9 >= mp_cost);
+        if !enough_mp {
+            if let Some(s) = state.sessions.get_mut(&conn_id) {
+                s.combat.auto_target_id = None;
+                s.combat.repeat_target_id = None;
+                s.player_approach = None;
+            }
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return false;
+        }
+    }
     let items_pkt = store.lock().ok().and_then(|mut st| {
         let ch = st.character_by_id(i64::from(player_id))?;
         let arrow_obj_id = ch
@@ -2089,6 +2371,31 @@ fn consume_bow_arrow_or_reject(
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return false;
     };
+    if mp_cost > 0.0 {
+        if let Some(snap) = state.hot_world.get_entity(player_id) {
+            #[allow(clippy::cast_possible_truncation)]
+            let new_mp = (f64::from(snap.mp) - mp_cost).max(0.0) as f32;
+            let _ = state.hot_world.set_vitals(
+                player_id,
+                snap.hp,
+                snap.max_hp,
+                new_mp,
+                snap.max_mp,
+                snap.cp,
+                snap.max_cp,
+            );
+            let status = build_vitals_status_update(
+                player_id as i32,
+                f64::from(snap.hp),
+                f64::from(snap.max_hp),
+                f64::from(new_mp),
+                f64::from(snap.max_mp),
+                f64::from(snap.cp),
+                f64::from(snap.max_cp),
+            );
+            queue_send(&mut state.sessions, conn_id, &status, outbound);
+        }
+    }
     queue_send(&mut state.sessions, conn_id, &pkt, outbound);
     true
 }
@@ -2162,6 +2469,7 @@ pub(super) fn start_player_melee_swing(
                 critical: false,
                 reflected: 0,
                 critical_anger_hp_cost: 0.0,
+                weapon_self_id: 0,
             });
         }
         let atk_pkt = encode_attack(
@@ -2656,6 +2964,7 @@ pub(super) fn start_player_melee_swing(
                     } else {
                         0
                     },
+                    weapon_self_id,
                 });
             }
         }
@@ -2697,6 +3006,7 @@ pub(super) fn start_player_melee_swing(
                 0.0
             },
             reflected: if outcome.landed { outcome.reflected.max(0) } else { 0 },
+            weapon_self_id,
         });
         session.combat.extra_hits = extra_pending;
         session.combat.swing_with_soulshot = swung_with_soulshot;
@@ -3490,6 +3800,124 @@ fn tick_player_combat(
                                                     new_hp: f64::from(new_hp),
                                                     send_status_update: false,
                                                 },
+                                                outbound,
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if hit.critical && !target_is_door_hit && hit.weapon_self_id != 0 {
+                            let still_equipped = state
+                                .sessions
+                                .get(&conn_id)
+                                .and_then(|s| s.actor.as_ref())
+                                .and_then(super::shots::equipped_weapon_self_id)
+                                == Some(hit.weapon_self_id);
+                            let attacker_alive = state
+                                .hot_world
+                                .get_entity(player_id)
+                                .is_some_and(|s| (s.flags & FLAG_ALIVE) != 0);
+                            let wid = hit.weapon_self_id;
+                            if still_equipped
+                                && attacker_alive
+                                && !matches!(wid, 6584 | 6591 | 6598)
+                            {
+                                if let Some(drain_cap) = sa_critical_drain_cap(wid) {
+                                    if let Some(after_snap) = state.hot_world.get_entity(player_id) {
+                                        if let Some(heal) = sa_critical_drain_heal(
+                                                f64::from(after_snap.hp),
+                                                f64::from(after_snap.max_hp),
+                                                f64::from(dealt),
+                                                drain_cap,
+                                            ) {
+                                                #[allow(clippy::cast_possible_truncation)]
+                                                let new_hp = (f64::from(after_snap.hp) + heal)
+                                                    .min(f64::from(after_snap.max_hp))
+                                                    as f32;
+                                                if new_hp > after_snap.hp {
+                                                    let _ = state.hot_world.set_vitals(
+                                                        player_id,
+                                                        new_hp,
+                                                        after_snap.max_hp,
+                                                        after_snap.mp,
+                                                        after_snap.max_mp,
+                                                        after_snap.cp,
+                                                        after_snap.max_cp,
+                                                    );
+                                                    let status = build_vitals_status_update(
+                                                        player_id as i32,
+                                                        f64::from(new_hp),
+                                                        f64::from(after_snap.max_hp),
+                                                        f64::from(after_snap.mp),
+                                                        f64::from(after_snap.max_mp),
+                                                        f64::from(after_snap.cp),
+                                                        f64::from(after_snap.max_cp),
+                                                    );
+                                                    queue_send(&mut state.sessions, conn_id, &status, outbound);
+                                                    super::items::refresh_player_conditional_stats_after_hp_change(
+                                                        world_data,
+                                                        store,
+                                                        state,
+                                                        conn_id,
+                                                        super::items::HpRefreshChange {
+                                                            old_hp: f64::from(after_snap.hp),
+                                                            new_hp: f64::from(new_hp),
+                                                            send_status_update: false,
+                                                        },
+                                                        outbound,
+                                                    );
+                                                }
+                                            }
+                                    }
+                                } else if let Some((trigger, proc_def)) = state
+                                    .sim
+                                    .weapon_sa_procs
+                                    .oncrit
+                                    .get(&wid)
+                                    .copied()
+                                    .and_then(|trigger| {
+                                        let proc_def = state
+                                            .sim
+                                            .weapon_sa_procs
+                                            .procs
+                                            .get(&(trigger.skill_id, trigger.level))?
+                                            .clone();
+                                        Some((trigger, proc_def))
+                                    })
+                                {
+                                    let target_alive = state
+                                        .hot_world
+                                        .get_entity(hit.target_id)
+                                        .is_some_and(|s| (s.flags & FLAG_ALIVE) != 0);
+                                    if target_alive {
+                                        let roll = state.npc_world.rng.next_f64();
+                                        if sa_proc_triggered(trigger.chance, roll) == Some(true) {
+                                            let magic = proc_def
+                                                .semantic
+                                                .is_magic
+                                                .unwrap_or(proc_def.spell);
+                                            let magic_level = proc_def
+                                                .semantic
+                                                .magic_level
+                                                .map(f64_to_i32);
+                                            // C4 weapon SA procs never inherit armed soulshot/spiritshot land-rate boosts.
+                                            let _ = super::effects::apply_semantic_effect_to_target(
+                                                world_data,
+                                                store,
+                                                state,
+                                                player_id,
+                                                hit.target_id,
+                                                proc_def.skill_id,
+                                                proc_def.level,
+                                                &proc_def.name,
+                                                magic,
+                                                proc_def.buff_time_ms as f64,
+                                                magic_level,
+                                                &proc_def.semantic,
+                                                true,
+                                                now_ms,
+                                                state.npc_world.show_monster_level,
                                                 outbound,
                                             );
                                         }
@@ -7580,6 +8008,44 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
     }
 
     #[test]
+    fn weapon_sa_proc_catalog_and_helpers_cover_all_categories() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let cat = load_weapon_sa_proc_catalog(&data_dir);
+        assert_eq!(cat.procs.len(), 36);
+        assert_eq!(cat.oncrit.len(), 49);
+        assert_eq!(cat.oncast.len(), 55);
+        assert_eq!(cat.cheap_shot.len(), 6);
+        assert_eq!(cat.miser.len(), 5);
+        // Club of Nature - Magic Mental Shield (7711 -> 1035 lv3) merges base rule effect/stats
+        let ms = cat.procs.get(&(1035, 3)).expect("1035-3 proc");
+        assert_eq!(ms.semantic.effect.as_deref(), Some("mental_shield"));
+        assert_eq!(ms.semantic.effect_type.as_deref(), Some("buff"));
+        assert!(!ms.semantic.stats.is_empty());
+        // Magic Paralyze compat semantic (3075, 3079)
+        for sid in [3075, 3079] {
+            let p = cat.procs.get(&(sid, 1)).expect("paralyze proc");
+            assert_eq!(p.semantic.effect.as_deref(), Some("paralyze"));
+            assert_eq!(p.semantic.effect_type.as_deref(), Some("debuff"));
+            assert_eq!(p.semantic.duration_ms, Some(15_000.0));
+        }
+        // Conformance-tested shot helpers
+        assert_eq!(l2_hot_combat_core::shots::roll_cheap_shot_mp(7, 2, 46.0, 0.10), 2);
+        assert_eq!(l2_hot_combat_core::shots::roll_cheap_shot_mp(7, 2, 46.0, 0.90), 7);
+        assert_eq!(l2_hot_combat_core::shots::roll_miser_shots(3, 2, 30.0, 0.10), 2);
+        assert_eq!(l2_hot_combat_core::shots::roll_miser_shots(3, 2, 30.0, 0.90), 3);
+        assert_eq!(sa_critical_drain_cap(4694), Some(9.0));
+        assert_eq!(sa_critical_drain_cap(6584), None);
+        // Overwrite reflectSkillMagic/Physic semantics inside EffectStatModifiers
+        let mut mods = l2_hot_combat_core::EffectStatModifiers::default();
+        mods.apply_stat("reflectSkillMagic", 30.0);
+        mods.apply_stat("reflectSkillMagic", 20.0);
+        assert_eq!(mods.reflect_skill_magic, 20.0);
+        mods.apply_stat("reflectSkillPhysic", 30.0);
+        mods.apply_stat("reflectSkillPhysic", 20.0);
+        assert_eq!(mods.reflect_skill_physic, 20.0);
+    }
+
+    #[test]
     fn reflect_dam_effect_is_read_and_pending_hit_applies_reflected_damage() {
         let make_effect = |now: u64, pct: f64| super::super::effects::ActiveEffect {
             key: "reflect_damage".to_string(),
@@ -7740,6 +8206,8 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             land_at_ms: 0,
             cool_end_ms: 0,
             landed: false,
+            is_item_skill: false,
+            weapon_self_id: 0,
         }
     }
 
@@ -9160,5 +9628,61 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         let w_peace = spawn_wolf(&mut state, 83_400.0, 147_943.0, -3404.0);
         apply_damage_with_stats(&world_data, &store, &mut state, mob_id, w_peace, 500, now_ms + 300, &mut out);
         assert_eq!(state.npc_world.summons[&w_peace].pet_lost_exp, 0, "peace zone kill must take 0 loss");
+    }
+
+    #[test]
+    fn dead_attacker_from_lethal_reflect_does_not_trigger_oncrit_sa_proc() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let run_case = |player_hp: f32, reflected: i32| -> (bool, bool) {
+            let (world_data, store, mut state, player_id, gremlin_id, _) = test_world_state(500.0);
+            state.sim.weapon_sa_procs = Arc::new(load_weapon_sa_proc_catalog(&data_dir));
+            let now = state.wall_clock.now_ms() + 10;
+            let _ = state.hot_world.set_vitals(gremlin_id, 5000.0, 5000.0, 0.0, 0.0, 0.0, 0.0);
+            let _ = state.hot_world.set_vitals(player_id, player_hp, 500.0, 100.0, 100.0, 0.0, 0.0);
+            // Set Bloody Orchid - Critical Bleed (5616 -> 3021 lv5 Bleed) with 100% deterministic proc chance
+            // so a negative control proves lethal reflect blocks it rather than RNG missing.
+            let mut cat = (*state.sim.weapon_sa_procs).clone();
+            if let Some(t) = cat.oncrit.get_mut(&5616) {
+                t.chance = 100.0;
+            }
+            if let Some(d) = cat.procs.get_mut(&(3021, 5)) {
+                d.semantic.base_land_rate = Some(100.0);
+            }
+            state.sim.weapon_sa_procs = Arc::new(cat);
+            if let Some(s) = state.sessions.get_mut(&1) {
+                if let Some(a) = s.actor.as_mut() {
+                    a.paperdoll[7] = PaperdollSlot { id: 99_5616, self_id: 5616, enchant: 0 };
+                }
+                s.combat.pending_hit = Some(PlayerPendingHit {
+                    hit_at_ms: now,
+                    target_id: gremlin_id,
+                    landed: true,
+                    damage: 100,
+                    critical: true,
+                    critical_anger_hp_cost: 0.0,
+                    reflected,
+                    weapon_self_id: 5616,
+                });
+            }
+            let mut out = Vec::new();
+            tick_combat(&world_data, &store, &mut state, now + 1, &mut out);
+            let alive = state
+                .hot_world
+                .get_entity(player_id)
+                .is_some_and(|e| (e.flags & FLAG_ALIVE) != 0);
+            let bled = state
+                .npc_world
+                .npc_effects
+                .get(&gremlin_id)
+                .is_some_and(|effs| effs.iter().any(|e| e.id == 3021));
+            (alive, bled)
+        };
+        let (dead_alive, dead_bled) = run_case(50.0, 100);
+        assert!(!dead_alive, "attacker must die to lethal reflected damage");
+        assert!(!dead_bled, "dead attacker must never trigger on-crit weapon SA proc");
+
+        let (live_alive, live_bled) = run_case(500.0, 100);
+        assert!(live_alive, "positive control attacker must survive non-lethal reflect");
+        assert!(live_bled, "positive control live attacker must trigger on-crit weapon SA proc");
     }
 }

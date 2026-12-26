@@ -3675,6 +3675,7 @@ mod tests {
             critical: false,
             critical_anger_hp_cost: 0.0,
             reflected: 0,
+            weapon_self_id: 0,
         });
         st.sessions.insert(999, viewer);
         st.npc_world.npcs.get_mut(&leader_oid).unwrap().dead = true;

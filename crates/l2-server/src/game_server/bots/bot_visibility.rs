@@ -5261,6 +5261,8 @@ pub(in crate::game_server) mod tests {
                 land_at_ms: 0,
                 cool_end_ms: 0,
                 landed: false,
+                is_item_skill: false,
+                weapon_self_id: 0,
             });
         }
         let now_ms = state.wall_clock.now_ms() + 10;
