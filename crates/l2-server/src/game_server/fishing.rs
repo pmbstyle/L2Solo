@@ -580,7 +580,7 @@ fn handle_cast_fishing(
         });
     }
     super::items::refresh_actor_equipment_and_stats(
-        world_data, store, state, conn_id, false, false, true, outbound,
+        world_data, store, state, conn_id, true, false, true, outbound,
     );
     let start_pkt = encode_ex_fishing_start(player_id as i32, 0, x, y, z, false);
     broadcast_to_player_and_viewers(state, conn_id, &start_pkt, outbound);
@@ -777,7 +777,7 @@ fn handle_fight_action(
                         outbound,
                     );
                     super::items::refresh_actor_equipment_and_stats(
-                        world_data, store, state, conn_id, false, false, true, outbound,
+                        world_data, store, state, conn_id, true, false, true, outbound,
                     );
                 }
                 Err(reason) => {
