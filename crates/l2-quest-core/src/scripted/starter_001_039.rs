@@ -2914,7 +2914,7 @@ fn q38_on_event(
     rng: &mut impl FnMut() -> f64,
 ) -> ScriptedOutcome {
     if event == "start" && !ctx.is_started() {
-        if ctx.level < 19 {
+        if ctx.is_completed() || ctx.level < 19 {
             return ScriptedOutcome::none();
         }
         let mut out = ScriptedOutcome::none();
@@ -2971,8 +2971,15 @@ fn q38_on_event(
 }
 
 fn q38_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
+    if ctx.is_completed() {
+        return completed_html();
+    }
     if !ctx.is_started() {
-        return ScriptedOutcome::html_only(page("Luis", &link(38, "start", "Accept."), ""));
+        return ScriptedOutcome::html_only(if npc_id == Q038_LUIS && ctx.level >= 19 {
+            page("Luis", "Will you help gather the ornaments?", &link(38, "start", "Accept."))
+        } else {
+            page("Luis", "Come back at level 19.", "")
+        });
     }
     let ev = match (npc_id, ctx.cond()) {
         (Q038_LUIS, 2) => Some("feathers"),
@@ -3018,7 +3025,7 @@ fn q38_on_kill(
 
 fn q39_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
     if event == "start" && !ctx.is_started() {
-        if ctx.level < 20 {
+        if ctx.is_completed() || ctx.level < 20 {
             return ScriptedOutcome::none();
         }
         let mut out = ScriptedOutcome::none();
@@ -3053,8 +3060,15 @@ fn q39_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
 }
 
 fn q39_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
+    if ctx.is_completed() {
+        return completed_html();
+    }
     if !ctx.is_started() {
-        return ScriptedOutcome::html_only(page("Babenco", &link(39, "start", "Accept."), ""));
+        return ScriptedOutcome::html_only(if npc_id == Q039_BABENCO && ctx.level >= 20 {
+            page("Babenco", "Will you help against the invaders?", &link(39, "start", "Accept."))
+        } else {
+            page("Babenco", "Come back at level 20.", "")
+        });
     }
     let ev = match ctx.cond() {
         1 => Some("bathis"),

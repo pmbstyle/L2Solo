@@ -1,23 +1,24 @@
-//! C4 behavioral parity oracle module: `c4_services_world` (30 checks).
+//! C4 behavioral parity oracle module: `c4_services_world` (31 checks).
 //!
 //! Covers:
 //! - 4.1  Karma gating on regular merchant, warehouse keeper, and gatekeeper NPCs
 //! - 4.2  MultiSell list-id independence, castle tax formula, keep_enchanted, insufficient adena
 //! - 4.3  Active quest cap of 16 + slot release via QuestAbort
-//! - 4.4  Quest registry completeness (starter / class / 600-699 series) + invalid quest guard
+//! - 4.4  Quest registry completeness (all 9 families, playability audit, 600-699 series) + live controls
 //! - 4.12 Consumable skill mapping integrity (healing/haste potions, mana drugs)
 //! - 4.13 Spellbook requirement on skill acquisition + core C4 skill catalog (`1323`, etc.)
 //! - 4.16 Clan Hall door wire packets (`0x4c`/`0x4d`) + non-castle door catalog completeness
 //! - 4.17 Environmental zones (`damage`/`poison`/`swamp`/`mother_tree`) + combat arenas
 //! - 4.18 Live Gatekeeper teleport execution (coords, Adena fee at Lv10 & Lv50, free route, guards)
 //! - 4.19 Live SoE, BSoE & Unstuck (`i_escape`) execution (cast times, consumption, PK-point, dead guard)
+//! - D6   Live E2E quest playthroughs (Q261 repeatable Adena/EXP + Q158 one-time item/lockout)
 //! - D9   Chat channels, friend list, block list, recommend, social emotes, walk/run toggle
 //! - D1   Item destroy (0x59), weight penalties, grade penalties (D-S), inventory/WH slot caps
 //! - D6   Live 1st/2nd/3rd class transfers, skill trainer (0x6b/0x6c), subclass system
 //!
 //! Zero SQL outcome seeding. Opens SQLite strictly read-only.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -35,8 +36,8 @@ use crate::oracles::parity_helpers::{
     admin_change_class, admin_full_buff, admin_give_adena, admin_set_level, admin_shop_buy,
     admin_teleport_and_appear, fail_ev, fail_msg, finalize_harness, latest_actor_hp,
     latest_hp_mp_for, latest_user_info_for, login_or_create_char, open_admin_panel,
-    read_char_adena_ro, read_char_ro, record_check, spawn_parity_harness, talk_to_npc_at,
-    ATTR_CUR_HP,
+    read_char_adena_ro, read_char_ro, record_check, send_purchase_raw, spawn_parity_harness,
+    talk_to_npc_at, ATTR_CUR_HP, ATTR_CUR_MP,
 };
 use crate::oracles::{open_db_readonly, oracle_base_ini_content, oracle_env, OracleConfig, OracleCtx, OracleModuleResult};
 use crate::server_harness::{HarnessOptions, ServerHarness};
@@ -159,35 +160,141 @@ const ARENA_SPOTS: &[(&str, (i32, i32, i32), (i32, i32, i32))] = &[
     ("colosseum_1", (149_460, 46_725, -3_413), (146_900, 46_725, -3_413)),
 ];
 
-fn load_all_skill_ids(data_dir: &Path) -> Result<BTreeSet<i32>, String> {
-    let mut ids = BTreeSet::new();
-    for rel in [
-        "Skills/Active/active.json",
-        "Skills/Passive/passive.json",
-        "Skills/Switch/switch.json",
+struct SkillCatalogEntry {
+    name: String,
+    level_count: usize,
+    buff_ms: i64,
+    first_item_id: i64,
+}
+
+fn load_and_validate_skill_catalog(
+    data_dir: &Path,
+) -> Result<(BTreeMap<i32, SkillCatalogEntry>, Vec<String>), String> {
+    let mut catalog: BTreeMap<i32, SkillCatalogEntry> = BTreeMap::new();
+    let mut schema_errors = Vec::new();
+    for (rel, expected_passive, require_time) in [
+        ("Skills/Active/active.json", Some(false), true),
+        ("Skills/Passive/passive.json", Some(true), false),
+        ("Skills/Switch/switch.json", None, false),
     ] {
         let path = data_dir.join(rel);
         if !path.is_file() {
-            continue;
+            return Err(format!("missing skill catalog file {}", path.display()));
         }
         let raw = fs::read_to_string(&path)
             .map_err(|e| format!("read {}: {e}", path.display()))?;
         let val: Value = serde_json::from_str(&raw)
             .map_err(|e| format!("parse {}: {e}", path.display()))?;
-        if let Some(arr) = val.as_array() {
-            for item in arr {
-                if let Some(sid) = item
-                    .get("selfId")
-                    .or_else(|| item.get("id"))
-                    .and_then(Value::as_i64)
-                    .and_then(|v| i32::try_from(v).ok())
-                {
-                    ids.insert(sid);
+        let Some(arr) = val.as_array() else {
+            return Err(format!("{} must be a JSON array", path.display()));
+        };
+        for (idx, item) in arr.iter().enumerate() {
+            let Some(sid) = item
+                .get("selfId")
+                .and_then(Value::as_i64)
+                .and_then(|v| i32::try_from(v).ok())
+                .filter(|&v| v > 0)
+            else {
+                schema_errors.push(format!("{rel}[{idx}]:invalid_or_missing_selfId"));
+                continue;
+            };
+            if catalog.contains_key(&sid) {
+                schema_errors.push(format!("{rel}[{idx}]:duplicate_skill_id_{sid}"));
+                continue;
+            }
+            let Some(tmpl) = item.get("template").and_then(Value::as_object) else {
+                schema_errors.push(format!("{rel}:skill_{sid}_missing_template"));
+                continue;
+            };
+            let name = tmpl
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            let lower = name.to_ascii_lowercase();
+            // Skill 2004 is a pre-existing legacy `notDone` rule entry in skill_rules_data.rs.
+            let is_legacy_not_done = sid == 2004;
+            if !is_legacy_not_done
+                && (lower.is_empty()
+                    || matches!(lower.as_str(), "none" | "null" | "deleted" | "dummy" | "placeholder" | "unknown")
+                    || lower.contains("deleted"))
+            {
+                schema_errors.push(format!("{rel}:skill_{sid}_placeholder_or_deleted_name:{name:?}"));
+                continue;
+            }
+            if let Some(exp_p) = expected_passive {
+                match tmpl.get("passive").and_then(Value::as_bool) {
+                    Some(got) if got == exp_p => {}
+                    other => {
+                        schema_errors.push(format!("{rel}:skill_{sid}_passive_mismatch:{other:?}"));
+                        continue;
+                    }
                 }
             }
+            let mut buff_ms = 0i64;
+            if require_time {
+                match item.get("time").and_then(Value::as_object) {
+                    Some(time_obj) => {
+                        let ht = time_obj.get("hitTime").and_then(Value::as_i64);
+                        let ru = time_obj.get("reuse").and_then(Value::as_i64);
+                        let bf = time_obj.get("buff").and_then(Value::as_i64);
+                        match (ht, ru, bf) {
+                            (Some(h), Some(r), Some(b)) if h >= 0 && r >= 0 && b >= 0 => buff_ms = b,
+                            _ => {
+                                schema_errors.push(format!("{rel}:skill_{sid}_invalid_time_fields"));
+                                continue;
+                            }
+                        }
+                    }
+                    None => {
+                        schema_errors.push(format!("{rel}:skill_{sid}_missing_time_object"));
+                        continue;
+                    }
+                }
+            }
+            let Some(levels) = item.get("levels").and_then(Value::as_array).filter(|a| !a.is_empty()) else {
+                schema_errors.push(format!("{rel}:skill_{sid}_missing_or_empty_levels"));
+                continue;
+            };
+            let mut first_item_id = 0i64;
+            let mut lv_ok = true;
+            for (li, lv) in levels.iter().enumerate() {
+                let level_num = lv.get("level").and_then(Value::as_i64);
+                let power = lv.get("power").and_then(Value::as_f64);
+                let mp = lv.get("mp").and_then(Value::as_f64);
+                let hp = lv.get("hp").and_then(Value::as_f64);
+                let iid = lv.get("itemId").and_then(Value::as_i64);
+                let icnt = lv.get("itemCount").and_then(Value::as_i64);
+                match (level_num, power, mp, hp, iid, icnt) {
+                    (Some(l), Some(pw), Some(m), Some(h), Some(id), Some(cnt))
+                        if l >= 1 && pw.is_finite() && m.is_finite() && m >= 0.0 && h.is_finite() && h >= 0.0 && id >= 0 && cnt >= 0 =>
+                    {
+                        if li == 0 {
+                            first_item_id = id;
+                        }
+                    }
+                    _ => {
+                        schema_errors.push(format!("{rel}:skill_{sid}_lv_{li}_invalid_fields"));
+                        lv_ok = false;
+                        break;
+                    }
+                }
+            }
+            if !lv_ok {
+                continue;
+            }
+            catalog.insert(
+                sid,
+                SkillCatalogEntry {
+                    name: name.to_string(),
+                    level_count: levels.len(),
+                    buff_ms,
+                    first_item_id,
+                },
+            );
         }
     }
-    Ok(ids)
+    Ok((catalog, schema_errors))
 }
 
 fn extract_first_gatekeeper_dest(html: &str) -> Option<String> {
@@ -964,49 +1071,833 @@ fn check_4_3_quest_limit_16(
     ))
 }
 
+fn load_npc_templates_and_spawns(data_dir: &Path) -> Result<(BTreeSet<i32>, BTreeSet<i32>), String> {
+    let mut templates = BTreeSet::new();
+    let npcs_dir = data_dir.join("Npcs");
+    let entries = fs::read_dir(&npcs_dir)
+        .map_err(|e| format!("read {}: {e}", npcs_dir.display()))?;
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.extension().and_then(|e| e.to_str()) != Some("json")
+            || p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with('.'))
+        {
+            continue;
+        }
+        let Ok(raw) = fs::read_to_string(&p) else { continue };
+        let Ok(Value::Array(arr)) = serde_json::from_str::<Value>(&raw) else { continue };
+        for item in arr {
+            if let Some(id) = item.get("selfId").and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok()) {
+                templates.insert(id);
+            }
+        }
+    }
+    let mut spawned = BTreeSet::new();
+    let spawns_dir = npcs_dir.join("Spawns");
+    let spawn_entries = fs::read_dir(&spawns_dir)
+        .map_err(|e| format!("read {}: {e}", spawns_dir.display()))?;
+    for entry in spawn_entries.flatten() {
+        let p = entry.path();
+        if p.extension().and_then(|e| e.to_str()) != Some("json")
+            || p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with('.'))
+        {
+            continue;
+        }
+        let Ok(raw) = fs::read_to_string(&p) else { continue };
+        let Ok(Value::Array(areas)) = serde_json::from_str::<Value>(&raw) else { continue };
+        for area in areas {
+            if let Some(spawns) = area.get("spawns").and_then(Value::as_array) {
+                for sp in spawns {
+                    if let Some(id) = sp.get("selfId").and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok()) {
+                        spawned.insert(id);
+                    }
+                }
+            }
+        }
+    }
+    Ok((templates, spawned))
+}
+
+fn load_all_item_ids(data_dir: &Path) -> Result<BTreeSet<i32>, String> {
+    let mut ids = BTreeSet::new();
+    for sub in ["Items/Weapons", "Items/Armors", "Items/Others", "Items/QuestItems"] {
+        let dir = data_dir.join(sub);
+        if !dir.is_dir() {
+            continue;
+        }
+        let entries = fs::read_dir(&dir).map_err(|e| format!("read {}: {e}", dir.display()))?;
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.extension().and_then(|e| e.to_str()) != Some("json")
+                || p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with('.'))
+            {
+                continue;
+            }
+            let Ok(raw) = fs::read_to_string(&p) else { continue };
+            let Ok(Value::Array(arr)) = serde_json::from_str::<Value>(&raw) else { continue };
+            for item in arr {
+                if let Some(id) = item.get("selfId").and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok()) {
+                    ids.insert(id);
+                }
+            }
+        }
+    }
+    Ok(ids)
+}
+
+fn read_char_class_id_ro(db_path: &Path, char_name: &str) -> Result<i32, String> {
+    let conn = crate::oracles::open_db_readonly(db_path)?;
+    conn.query_row(
+        "SELECT classId FROM characters WHERE name = ?1",
+        rusqlite::params![char_name],
+        |r| r.get::<_, i32>(0),
+    )
+    .map_err(|e| format!("read-only classId query '{char_name}': {e}"))
+}
+
+fn read_quest_state_ro(
+    db_path: &Path,
+    char_name: &str,
+    quest_id: i32,
+) -> Result<Option<(String, String)>, String> {
+    let conn = crate::oracles::open_db_readonly(db_path)?;
+    match conn.query_row(
+        "SELECT q.state, q.variables FROM character_quests q \
+         JOIN characters c ON c.id = q.characterId \
+         WHERE c.name = ?1 AND q.questId = ?2",
+        rusqlite::params![char_name, quest_id],
+        |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+    ) {
+        Ok(row) => Ok(Some(row)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(format!("read-only quest query '{char_name}' q{quest_id}: {e}")),
+    }
+}
+
+fn extract_quest_bypass_event(html: &str, quest_id: i32, preferred: &[&str]) -> Option<String> {
+    let prefix = format!("bypass -h quest {quest_id} ");
+    let mut found = Vec::new();
+    let mut rest = html;
+    while let Some(idx) = rest.find(&prefix) {
+        let after = &rest[idx + prefix.len()..];
+        let end = after.find('"')?;
+        let ev = after[..end].trim();
+        if !ev.is_empty() {
+            found.push(ev.to_string());
+        }
+        rest = &after[end..];
+    }
+    for pref in preferred {
+        if let Some(hit) = found.iter().find(|e| e.as_str() == *pref) {
+            return Some(hit.clone());
+        }
+    }
+    found.into_iter().next()
+}
+
+fn open_quest_dialog_at(
+    c: &mut C4WireClient,
+    npc_id: i32,
+    spot: (i32, i32, i32),
+    quest_id: i32,
+    timeout: Duration,
+) -> Result<String, String> {
+    let (_, mut html) = talk_to_npc_at(c, npc_id, spot, timeout)?;
+    let quest_menu_cmd = format!("bypass -h html {npc_id}-quest");
+    if html.contains(&quest_menu_cmd) {
+        let seq = c.next_seq();
+        c.bypass(&format!("html {npc_id}-quest"))?;
+        let pkt = c
+            .wait_packet(seq, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| format!("npc {npc_id} quest menu wait NpcHtmlMessage: {e}"))?;
+        html = decode_npc_html_message(&pkt.body)
+            .map_err(|e| format!("decode npc {npc_id} quest menu NpcHtmlMessage: {e}"))?
+            .html;
+    }
+    let show_cmd = format!("bypass -h quest {quest_id} show_quest");
+    if html.contains(&show_cmd) {
+        let seq = c.next_seq();
+        c.bypass(&format!("quest {quest_id} show_quest"))?;
+        let pkt = c
+            .wait_packet(seq, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| format!("q{quest_id} show_quest wait NpcHtmlMessage: {e}"))?;
+        let qhtml = decode_npc_html_message(&pkt.body)
+            .map_err(|e| format!("decode q{quest_id} NpcHtmlMessage: {e}"))?;
+        return Ok(qhtml.html);
+    }
+    Ok(html)
+}
+
+fn request_quest_list(c: &mut C4WireClient, timeout: Duration) -> Result<Vec<i32>, String> {
+    let seq = c.next_seq();
+    c.quest_list()?;
+    let pkt = c
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x80))
+        .map_err(|e| format!("wait QuestList (0x80): {e}"))?;
+    let entries = decode_quest_list(&pkt.body).map_err(|e| format!("decode 0x80: {e}"))?;
+    Ok(entries.into_iter().map(|e| e.quest_id).collect())
+}
+
+fn kill_live_mob_at_spots(
+    c: &mut C4WireClient,
+    actor_id: i32,
+    spots: &[(i32, (i32, i32, i32))],
+    excluded: &mut HashSet<i32>,
+    max_kill_secs: u64,
+    timeout: Duration,
+) -> Result<(i32, i32), String> {
+    let mut last_err = String::new();
+    for &(template_id, spot) in spots {
+        let hp_before = latest_hp_mp_for(c, actor_id, 0).0;
+        admin_teleport_and_appear(c, spot.0, spot.1, spot.2, timeout)?;
+        c.pump(Duration::from_millis(250));
+        let mob = match wait_for_mob(c, template_id, true, excluded, 3500.0, Duration::from_secs(3)) {
+            Ok(m) => m,
+            Err(e) => {
+                last_err = format!("mob {template_id} at {spot:?}: {e}");
+                continue;
+            }
+        };
+        let (ax, ay, _) = c.actor_loc();
+        if dist_2d(ax, ay, mob.x, mob.y) > 120.0 {
+            admin_teleport_and_appear(c, mob.x + 25, mob.y, mob.z, timeout)?;
+            c.pump(Duration::from_millis(120));
+        }
+        let seq_kill = c.next_seq();
+        select_target(c, mob.object_id, mob.x, mob.y, mob.z, timeout)?;
+        let deadline = Instant::now() + Duration::from_secs(max_kill_secs);
+        let mut last_send = Instant::now() - Duration::from_secs(2);
+        let mut attacks_sent = 0u32;
+        while Instant::now() < deadline {
+            if last_send.elapsed() >= Duration::from_millis(900) {
+                c.attack(mob.object_id, mob.x, mob.y, mob.z, false)?;
+                attacks_sent += 1;
+                last_send = Instant::now();
+            }
+            let _ = c.poll_packet(Duration::from_millis(160));
+            let mut mob_died = false;
+            let mut self_died = false;
+            for p in c.packets_from(seq_kill) {
+                if p.opcode == Some(0x06) && p.body.len() >= 5 {
+                    let dead_oid = i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]);
+                    if dead_oid == mob.object_id {
+                        mob_died = true;
+                        break;
+                    }
+                    if dead_oid == actor_id {
+                        self_died = true;
+                    }
+                }
+            }
+            if mob_died {
+                excluded.insert(mob.object_id);
+                c.pump(Duration::from_millis(180));
+                return Ok((template_id, mob.object_id));
+            }
+            if self_died {
+                let hp_after = latest_hp_mp_for(c, actor_id, 0).0;
+                let atk_by_actor = c.packets_from(seq_kill).filter(|p| p.opcode == Some(0x05) && p.body.len() >= 5 && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == actor_id).count();
+                let msu = c.packets_from(seq_kill).filter(|p| p.opcode == Some(0x48)).count();
+                return Err(format!(
+                    "actor {actor_id} died killing mob {template_id} oid={} mob=({},{},{}) actor={:?} hp={hp_before:?}->{hp_after:?} attacks_sent={attacks_sent} atk_by_actor={atk_by_actor} msu={msu}",
+                    mob.object_id, mob.x, mob.y, mob.z, c.actor_loc()
+                ));
+            }
+        }
+        let atk_pkts = c.packets_from(seq_kill).filter(|p| p.opcode == Some(0x05)).count();
+        let sys_msgs = c.packets_from(seq_kill).filter(|p| p.opcode == Some(0x64)).count();
+        let af_pkts = c.packets_from(seq_kill).filter(|p| p.opcode == Some(0x25)).count();
+        let die_ids: Vec<i32> = c
+            .packets_from(seq_kill)
+            .filter(|p| p.opcode == Some(0x06) && p.body.len() >= 5)
+            .map(|p| i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]))
+            .collect();
+        let hp_after = latest_hp_mp_for(c, actor_id, 0).0;
+        let actor_loc = c.actor_loc();
+        return Err(format!(
+            "timed out killing mob {template_id} oid={} mob=({},{},{}) actor={actor_loc:?} hp={hp_before:?}->{hp_after:?} attacks_sent={attacks_sent} atk_pkts={atk_pkts} af_pkts={af_pkts} sys_msgs={sys_msgs} die_ids={die_ids:?}",
+            mob.object_id, mob.x, mob.y, mob.z
+        ));
+    }
+    Err(format!("no alive target mob found across spots: {last_err}"))
+}
+
+fn accept_and_abort_live_quest(
+    c: &mut C4WireClient,
+    npc_id: i32,
+    spot: (i32, i32, i32),
+    quest_id: i32,
+    preferred_events: &[&str],
+    timeout: Duration,
+) -> Result<(), String> {
+    let html = open_quest_dialog_at(c, npc_id, spot, quest_id, timeout)?;
+    let ev = extract_quest_bypass_event(&html, quest_id, preferred_events)
+        .ok_or_else(|| format!("q{quest_id}_npc_{npc_id}_missing_start_link:{html}"))?;
+    c.bypass(&format!("quest {quest_id} {ev}"))?;
+    c.pump(Duration::from_millis(220));
+    let ids = request_quest_list(c, timeout)?;
+    if !ids.contains(&quest_id) {
+        return Err(format!("q{quest_id}_not_in_questlist_after_accept:{ids:?}"));
+    }
+    c.quest_abort(quest_id)?;
+    c.pump(Duration::from_millis(180));
+    let after = request_quest_list(c, timeout)?;
+    if after.contains(&quest_id) {
+        return Err(format!("q{quest_id}_abort_did_not_clear_questlist:{after:?}"));
+    }
+    Ok(())
+}
+
 fn check_4_4_quest_registry_completeness(
+    game_port: u16,
     c1: &mut C4WireClient,
+    db_path: &Path,
+    data_dir: &Path,
     timeout: Duration,
 ) -> Result<String, (String, Option<String>)> {
-    // Positive sample: beginner + low-level already exist; verify bogus quest 99999 is rejected.
-    let seq_bad = c1.next_seq();
+    // 1. Live negative controls: nonexistent quest 99999 and disabled quest 11 must be rejected.
     c1.bypass("quest 99999 start").map_err(fail_msg)?;
+    c1.bypass("quest 11 start").map_err(fail_msg)?;
     c1.pump(Duration::from_millis(250));
-    c1.quest_list().map_err(fail_msg)?;
-    let ql_bad = c1
-        .wait_packet(seq_bad, timeout, |p| p.opcode == Some(0x80))
-        .map_err(fail_msg)?;
-    let bad_list = decode_quest_list(&ql_bad.body).map_err(|e| fail_msg(format!("decode 0x80: {e}")))?;
-    if bad_list.iter().any(|e| e.quest_id == 99999) {
+    let bad_ids = request_quest_list(c1, timeout).map_err(fail_msg)?;
+    if bad_ids.contains(&99999) || bad_ids.contains(&11) {
         return Err(fail_ev(
-            "negative control failed: nonexistent quest 99999 appeared in QuestList",
-            format!("entries={}", bad_list.len()),
+            "negative control failed: nonexistent/disabled quest appeared in QuestList",
+            format!("entries={bad_ids:?}"),
         ));
     }
 
-    // Check representative C4 600-699 series quests (e.g., 601-610, 620, 631, 642, 653, 662) in l2-quest-core.
-    let registered_low = l2_quest_core::low_level_defs::definitions();
-    let registered_beg = l2_quest_core::beginner_defs::definitions();
-    let total_decl = registered_low.len() + registered_beg.len();
-    let series_600_count = registered_low
-        .iter()
-        .chain(registered_beg.iter())
-        .filter(|q| (600..=699).contains(&q.id))
-        .count();
+    // 2. Live TCP positive controls across ALL 9 quest families AND ALL 10 new 600-series quests
+    // on an isolated character so deleting any family handler from l2-server::QuestRegistry fails.
+    const REG_ACC: &str = "headless_qr1";
+    const REG_CHAR: &str = "HeadlessRegOne";
+    const TEMPLE_PRIEST_DION: (i32, (i32, i32, i32)) = (7070, (15_795, 142_347, -2_680));
     let mut gaps = Vec::new();
-    if series_600_count < 10 {
-        gaps.push(format!("series_600_699_count={series_600_count} < 10 (vanilla C4 has 34)"));
+    match login_or_create_char(game_port, REG_ACC, REG_CHAR, 0, timeout) {
+        Ok((mut qr, _)) => {
+            let pos_res = (|| -> Result<(), String> {
+                // Lv 15: Family 1 (beginner Q257), Family 2 (low_level Q259), Family 3 (scripted Q151).
+                admin_set_level(&mut qr, 15, timeout)?;
+                accept_and_abort_live_quest(&mut qr, 7039, (-82_236, 241_573, -3_728), 257, &["start"], timeout)?;
+                accept_and_abort_live_quest(&mut qr, 7497, (-114_685, 222_291, -2_925), 259, &["start"], timeout)?;
+                accept_and_abort_live_quest(&mut qr, 7050, (-84_057, 242_832, -3_729), 151, &["start"], timeout)?;
+
+                // Lv 75: Family 4 (all 10 new 600-series mid_quest handlers), Family 6 (forest_watch Q1002),
+                // Family 7 (recipe_contract Q1007), Family 9 (clan Q501 & Q503 dialog + neg accept).
+                admin_set_level(&mut qr, 75, timeout)?;
+                for &(qid, npc_id, spot) in &[
+                    (601, 8683, (183_553, -53_453, -1_904)),
+                    (602, 8683, (183_553, -53_453, -1_904)),
+                    (617, 8539, (180_352, -111_888, -5_824)),
+                    (618, 8540, (183_664, -114_944, -3_336)),
+                    (623, 8521, (149_540, -112_690, -2_064)),
+                    (624, 8521, (149_540, -112_690, -2_064)),
+                    (626, 8517, (72_704, -72_480, -4_480)),
+                    (627, 8518, (68_064, -71_712, -3_736)),
+                    (632, 8522, (51_899, -54_771, -3_160)),
+                    (633, 8388, (59_626, -41_684, -3_000)),
+                    (1002, 8340, (42_596, -47_988, -792)),
+                    (1007, 7862, (143_776, 23_936, -2_118)),
+                ] {
+                    accept_and_abort_live_quest(&mut qr, npc_id, spot, qid, &["start"], timeout)?;
+                }
+
+                // Family 9 (clan): Q501 (Rodemai 7756) & Q503 (Athebaldt 7760) live dialog + gate reject.
+                for &(qid, npc_id, spot, needle) in &[
+                    (501, 7756, (84_521, 146_372, -3_404), "Proof of Clan Alliance"),
+                    (503, 7760, (80_036, 56_568, -1_557), "Pursuit of Clan Ambition"),
+                ] {
+                    let html = open_quest_dialog_at(&mut qr, npc_id, spot, qid, timeout)?;
+                    if !html.contains(needle) || !html.contains(&format!("quest {qid} accept")) {
+                        return Err(format!("clan_q{qid}_dialog_missing_expected_gate:{html}"));
+                    }
+                    qr.bypass(&format!("quest {qid} accept"))?;
+                    qr.pump(Duration::from_millis(200));
+                    if request_quest_list(&mut qr, timeout)?.contains(&qid) {
+                        return Err(format!("clan_q{qid}_accepted_without_qualifying_clan"));
+                    }
+                }
+
+                // Family 5 (second_prof): transfer to Warrior (class 1) at Temple Priest 7070, accept Q211 at Kash (7644).
+                let _ = talk_to_npc_at(&mut qr, TEMPLE_PRIEST_DION.0, TEMPLE_PRIEST_DION.1, timeout)?;
+                qr.bypass("change-class 1")?;
+                qr.pump(Duration::from_millis(250));
+                if read_char_class_id_ro(db_path, REG_CHAR)? != 1 {
+                    return Err("failed_to_transfer_to_warrior_class_1_for_q211".to_string());
+                }
+                accept_and_abort_live_quest(&mut qr, 7644, (19_831, 144_514, -3_098), 211, &["start"], timeout)?;
+
+                // Family 8 (third_profession Q1001): Lv 76 + Gladiator (class 2), accept via Temple Priest 7070,
+                // verify DB state=started (client_journal=false), and abort cleanly.
+                let _ = talk_to_npc_at(&mut qr, TEMPLE_PRIEST_DION.0, TEMPLE_PRIEST_DION.1, timeout)?;
+                qr.bypass("change-class 2")?;
+                qr.pump(Duration::from_millis(250));
+                if read_char_class_id_ro(db_path, REG_CHAR)? != 2 {
+                    return Err("failed_to_transfer_to_gladiator_class_2_for_q1001".to_string());
+                }
+                admin_set_level(&mut qr, 76, timeout)?;
+                let _ = talk_to_npc_at(&mut qr, TEMPLE_PRIEST_DION.0, TEMPLE_PRIEST_DION.1, timeout)?;
+                let seq_offer = qr.next_seq();
+                qr.bypass("quest 1001 offer")?;
+                let offer_pkt = qr
+                    .wait_packet(seq_offer, timeout, |p| p.opcode == Some(0x0f))
+                    .map_err(|e| format!("q1001 offer wait html: {e}"))?;
+                let offer_html = decode_npc_html_message(&offer_pkt.body)
+                    .map_err(|e| format!("decode q1001 offer html: {e}"))?
+                    .html;
+                let ev1001 = extract_quest_bypass_event(&offer_html, 1001, &["start"])
+                    .ok_or_else(|| format!("q1001_offer_missing_start_link:{offer_html}"))?;
+                qr.bypass(&format!("quest 1001 {ev1001}"))?;
+                qr.pump(Duration::from_millis(250));
+                let q1001_db = read_quest_state_ro(db_path, REG_CHAR, 1001)?;
+                if !matches!(q1001_db.as_ref().map(|r| r.0.as_str()), Some("started")) {
+                    return Err(format!("q1001_db_not_started_after_accept:{q1001_db:?}"));
+                }
+                qr.quest_abort(1001)?;
+                qr.pump(Duration::from_millis(200));
+                let q1001_after = read_quest_state_ro(db_path, REG_CHAR, 1001)?;
+                if matches!(q1001_after.as_ref().map(|r| r.0.as_str()), Some("started")) {
+                    return Err(format!("q1001_still_started_after_abort:{q1001_after:?}"));
+                }
+                Ok(())
+            })();
+            qr.logout_graceful(Duration::from_secs(2));
+            if let Err(err) = pos_res {
+                gaps.push(err);
+            }
+        }
+        Err(e) => gaps.push(format!("quest_families_live_control_login_err:{e}")),
     }
-    if total_decl < 100 {
-        gaps.push(format!("declarative_quests={total_decl} (beginner={}, low_level={})", registered_beg.len(), registered_low.len()));
+
+    // 3. Structural playability & referential-integrity audit across all 9 quest families.
+    let (templates, spawned) = load_npc_templates_and_spawns(data_dir).map_err(fail_msg)?;
+    let item_ids = load_all_item_ids(data_dir).map_err(fail_msg)?;
+    let registered_beg = l2_quest_core::beginner_defs::definitions();
+    let registered_low = l2_quest_core::low_level_defs::definitions();
+    let mut active_ids = BTreeSet::new();
+    let mut disabled_leaks = Vec::new();
+    let mut invalid_defs = Vec::new();
+
+    for def in registered_beg.iter().chain(registered_low.iter()) {
+        if let Err(err) = l2_quest_core::declarative::validate(def) {
+            invalid_defs.push(format!("Q{}:validate:{err}", def.id));
+        }
+        if def.name.trim().is_empty() || def.stages.is_empty() {
+            invalid_defs.push(format!("Q{}:empty_name_or_stages", def.id));
+        }
+        if !templates.contains(&def.start_npc) || !spawned.contains(&def.start_npc) {
+            invalid_defs.push(format!("Q{}:start_npc_{}_missing_or_unspawned", def.id, def.start_npc));
+        }
+        if l2_quest_core::registry::disabled_reason(def.id).is_none() {
+            active_ids.insert(def.id);
+        }
+    }
+    for qid in l2_quest_core::scripted::all_ids() {
+        if l2_quest_core::registry::disabled_reason(qid).is_some() {
+            continue;
+        }
+        match l2_quest_core::scripted::meta(qid) {
+            Some(m) if !m.name.trim().is_empty() && !m.npcs.is_empty() => {
+                if !m.npcs.iter().any(|nid| templates.contains(nid)) {
+                    invalid_defs.push(format!("scripted_Q{qid}:no_npc_in_templates"));
+                }
+                active_ids.insert(qid);
+            }
+            _ => invalid_defs.push(format!("scripted_Q{qid}:missing_meta_or_npcs")),
+        }
+    }
+    for qid in l2_quest_core::mid_quest::all_ids() {
+        if l2_quest_core::registry::disabled_reason(qid).is_some() {
+            continue;
+        }
+        match l2_quest_core::mid_quest::meta(qid) {
+            Some(m) if !m.name.trim().is_empty() && !m.npcs.is_empty() => {
+                if (600..=699).contains(&qid) {
+                    for &npc_id in m.start_npcs {
+                        if !templates.contains(&npc_id) || !spawned.contains(&npc_id) {
+                            invalid_defs.push(format!("mid_Q{qid}:start_npc_{npc_id}_missing_or_unspawned"));
+                        }
+                    }
+                    for &npc_id in m.npcs {
+                        if !templates.contains(&npc_id) || !spawned.contains(&npc_id) {
+                            invalid_defs.push(format!("mid_Q{qid}:secondary_npc_{npc_id}_missing_or_unspawned"));
+                        }
+                    }
+                    for &iid in m.quest_items {
+                        if !item_ids.contains(&iid) {
+                            invalid_defs.push(format!("mid_Q{qid}:quest_item_{iid}_missing"));
+                        }
+                    }
+                    if !m.kill_npcs.is_empty() && !m.kill_npcs.iter().any(|nid| spawned.contains(nid)) {
+                        invalid_defs.push(format!("mid_Q{qid}:no_kill_npc_spawned"));
+                    }
+                } else if !m.npcs.iter().any(|nid| templates.contains(nid) || (8095..=8125).contains(nid)) {
+                    invalid_defs.push(format!("mid_Q{qid}:no_npc_in_templates"));
+                }
+                active_ids.insert(qid);
+            }
+            _ => invalid_defs.push(format!("mid_Q{qid}:missing_meta_or_npcs")),
+        }
+    }
+    for qid in l2_quest_core::second_prof::all_ids() {
+        if l2_quest_core::registry::disabled_reason(qid).is_some() {
+            continue;
+        }
+        match l2_quest_core::second_prof::meta(qid) {
+            Some(m) if !m.name.trim().is_empty() && !m.npcs.is_empty() => {
+                if !m.npcs.iter().any(|nid| templates.contains(nid)) {
+                    invalid_defs.push(format!("second_prof_Q{qid}:no_npc_in_templates"));
+                }
+                active_ids.insert(qid);
+            }
+            _ => invalid_defs.push(format!("second_prof_Q{qid}:missing_meta_or_npcs")),
+        }
+    }
+    for ch in l2_quest_core::forest_watch::CHAPTERS {
+        if l2_quest_core::registry::disabled_reason(ch.id).is_none() {
+            if ch.name.trim().is_empty() || ch.stages.is_empty() {
+                invalid_defs.push(format!("forest_Q{}:empty_name_or_stages", ch.id));
+            } else if !templates.contains(&ch.start_npc) || !spawned.contains(&ch.start_npc) {
+                invalid_defs.push(format!("forest_Q{}:start_npc_{}_missing_or_unspawned", ch.id, ch.start_npc));
+            } else {
+                active_ids.insert(ch.id);
+            }
+        }
+    }
+    // Validate recipe contracts against data/Recipes/c4_high_grade_recipe_quests.json instead of blind IDs.
+    let recipe_path = data_dir.join("Recipes/c4_high_grade_recipe_quests.json");
+    let recipe_raw = fs::read_to_string(&recipe_path).map_err(|e| fail_msg(format!("read {}: {e}", recipe_path.display())))?;
+    let recipe_arr: Value = serde_json::from_str(&recipe_raw).map_err(|e| fail_msg(format!("parse {}: {e}", recipe_path.display())))?;
+    let recipe_by_src: BTreeMap<i32, &Value> = recipe_arr
+        .as_array()
+        .ok_or_else(|| fail_msg("c4_high_grade_recipe_quests.json must be array"))?
+        .iter()
+        .filter_map(|v| {
+            let sid = v.get("quest").and_then(Value::as_i64).and_then(|x| i32::try_from(x).ok())?;
+            Some((sid, v))
+        })
+        .collect();
+    for &(contract_id, src_id) in &[
+        (1007, 358),
+        (1008, 372),
+        (1009, 375),
+        (1010, 617),
+        (1011, 619),
+        (1012, 376),
+        (1013, 377),
+    ] {
+        match recipe_by_src.get(&src_id) {
+            Some(entry)
+                if !entry.get("name").and_then(Value::as_str).unwrap_or("").trim().is_empty()
+                    && entry.get("minLevel").and_then(Value::as_i64).unwrap_or(0) > 0
+                    && entry.get("exchanges").and_then(Value::as_array).is_some_and(|a| !a.is_empty()) =>
+            {
+                if l2_quest_core::registry::disabled_reason(contract_id).is_none() {
+                    active_ids.insert(contract_id);
+                }
+            }
+            _ => invalid_defs.push(format!("recipe_Q{contract_id}:invalid_or_missing_src_{src_id}")),
+        }
+    }
+    if l2_quest_core::third_profession::ROUTES.is_empty()
+        || l2_quest_core::third_profession::ASSIGNMENTS.is_empty()
+        || l2_quest_core::third_profession::kill_npcs().is_empty()
+        || l2_quest_core::third_profession::MIN_LEVEL != 76
+    {
+        invalid_defs.push("third_prof_Q1001:incomplete_routes_or_assignments".to_string());
+    } else {
+        active_ids.insert(l2_quest_core::third_profession::QUEST_ID);
+    }
+    for &(clan_qid, start_npc) in &[(501, 7756), (503, 7760)] {
+        if !templates.contains(&start_npc) || !spawned.contains(&start_npc) {
+            invalid_defs.push(format!("clan_Q{clan_qid}:start_npc_{start_npc}_missing_or_unspawned"));
+        } else {
+            active_ids.insert(clan_qid);
+        }
+    }
+
+    for &(dis_id, _) in l2_quest_core::registry::DISABLED_QUEST_REASONS {
+        if active_ids.contains(&dis_id) {
+            disabled_leaks.push(dis_id);
+        }
+    }
+    if !disabled_leaks.is_empty() {
+        gaps.push(format!("disabled_quests_registered:{disabled_leaks:?}"));
+    }
+    if !invalid_defs.is_empty() {
+        gaps.push(format!("invalid_quest_defs:{}", invalid_defs.join(",")));
+    }
+
+    let series_600: Vec<i32> = active_ids
+        .iter()
+        .copied()
+        .filter(|id| (600..=699).contains(id))
+        .collect();
+    if active_ids.len() < 100 {
+        gaps.push(format!("active_quests={} < 100", active_ids.len()));
+    }
+    if series_600.len() < 10 {
+        gaps.push(format!(
+            "series_600_699_count={} < 10 (vanilla C4 has 34; active={series_600:?})",
+            series_600.len()
+        ));
     }
     if !gaps.is_empty() {
         return Err(fail_ev(
-            "C4 quest registry incomplete (missing 600-699 repeatable series / vanilla quests)",
+            format!(
+                "C4 quest registry incomplete or unplayable (active={}, 600_series={})",
+                active_ids.len(),
+                series_600.len()
+            ),
             gaps.join("; "),
         ));
     }
-    Ok(format!("quest registry includes {total_decl} declarative quests and {series_600_count} 600-699 quests"))
+    Ok(format!(
+        "quest registry validated {} active quests across 9 families ({} 600-699 quests), live TCP accept/abort across all 9 families + all 10 600-series quests, and Q99999/Q11 negative controls",
+        active_ids.len(),
+        series_600.len()
+    ))
+}
+
+fn check_d6_quest_playthroughs_e2e(
+    game_port: u16,
+    db_path: &Path,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    const Q_ACC: &str = "headless_q1";
+    const Q_CHAR: &str = "HeadlessQuest1";
+    const ALSHUPES_ID: i32 = 7222;
+    const ALSHUPES_SPOT: (i32, i32, i32) = (45_859, 50_827, -3_058);
+    const Q261_SPIDER_LEG: i32 = 1087;
+    const Q261_SPIDER_SPOTS: &[(i32, (i32, i32, i32))] = &[
+        (308, (11_150, 56_049, -3_744)),
+        (308, (6_566, 59_847, -3_700)),
+        (466, (3_184, 62_308, -3_824)),
+        (460, (9_730, 49_233, -3_784)),
+        (466, (4_753, 81_796, -3_664)),
+    ];
+    const BIOTIN_ID: i32 = 7031;
+    const BIOTIN_SPOT: (i32, i32, i32) = (-84_516, 245_449, -3_714);
+    const NERKAS_ID: i32 = 5016;
+    const NERKAS_SPOT: (i32, i32, i32) = (46_828, 246_674, -6_672);
+    const Q158_CLAY_TABLET: i32 = 1025;
+    const SCROLL_EAD: i32 = 956;
+
+    let (mut c, ui0) = login_or_create_char(game_port, Q_ACC, Q_CHAR, 0, timeout).map_err(fail_msg)?;
+    let actor_id = ui0.actor_id;
+    let res = (|| -> Result<String, (String, Option<String>)> {
+        admin_give_adena(&mut c, Q_CHAR, 10_000_000, timeout).map_err(fail_msg)?;
+        let inv_w = admin_shop_buy(&mut c, "weapon-none", 68, 1, timeout).map_err(fail_msg)?;
+        let falchion = inv_w
+            .iter()
+            .find(|it| it.item_id == 68)
+            .ok_or_else(|| fail_msg("missing Falchion (68) after admin-shop buy"))?;
+        c.use_item(falchion.object_id).map_err(fail_msg)?;
+        c.pump(Duration::from_millis(120));
+        let _ = admin_shop_buy(&mut c, "supply-soulshots", 1835, 300, timeout).map_err(fail_msg)?;
+        c.auto_soulshot(1835, true).map_err(fail_msg)?;
+        c.pump(Duration::from_millis(120));
+        let mut excluded = HashSet::new();
+
+        // === Playthrough 1: Q261 Collector's Dream (declarative, repeatable, Adena + EXP) ===
+        // Neg 1: below min_level (Lv 10 < 15) must not accept Q261.
+        admin_set_level(&mut c, 10, timeout).map_err(fail_msg)?;
+        let _ = open_quest_dialog_at(&mut c, ALSHUPES_ID, ALSHUPES_SPOT, 261, timeout).map_err(fail_msg)?;
+        c.bypass("quest 261 start").map_err(fail_msg)?;
+        c.pump(Duration::from_millis(200));
+        if request_quest_list(&mut c, timeout).map_err(fail_msg)?.contains(&261) {
+            return Err(fail_msg("Q261 accepted below min_level 15 (at Lv 10)"));
+        }
+
+        // Neg 2: Lv 15 at wrong NPC (Biotin 7031) must not accept Q261.
+        admin_set_level(&mut c, 15, timeout).map_err(fail_msg)?;
+        let _ = talk_to_npc_at(&mut c, BIOTIN_ID, BIOTIN_SPOT, timeout).map_err(fail_msg)?;
+        c.bypass("quest 261 start").map_err(fail_msg)?;
+        c.pump(Duration::from_millis(200));
+        if request_quest_list(&mut c, timeout).map_err(fail_msg)?.contains(&261) {
+            return Err(fail_msg("Q261 accepted via wrong NPC Biotin (7031)"));
+        }
+
+        // Neg 3: killing a live spider BEFORE accepting Q261 must drop 0 Giant Spider Legs (1087).
+        admin_full_buff(&mut c, timeout).map_err(fail_msg)?;
+        let _ = kill_live_mob_at_spots(&mut c, actor_id, Q261_SPIDER_SPOTS, &mut excluded, 35, timeout)
+            .map_err(|e| fail_ev("Q261 pre-accept spider kill failed", e))?;
+        let pre_legs = read_item_amount_ro(db_path, Q_CHAR, Q261_SPIDER_LEG).map_err(fail_msg)?;
+        if pre_legs != 0 {
+            return Err(fail_ev("Q261 dropped quest item before quest accepted", format!("legs={pre_legs}")));
+        }
+
+        // Accept Q261 via real NPC dialog bypass link.
+        let q261_html = open_quest_dialog_at(&mut c, ALSHUPES_ID, ALSHUPES_SPOT, 261, timeout).map_err(fail_msg)?;
+        let start_ev = extract_quest_bypass_event(&q261_html, 261, &["start"])
+            .ok_or_else(|| fail_ev("Q261 dialog missing start bypass", q261_html.clone()))?;
+        c.bypass(&format!("quest 261 {start_ev}")).map_err(fail_msg)?;
+        c.pump(Duration::from_millis(250));
+        if !request_quest_list(&mut c, timeout).map_err(fail_msg)?.contains(&261) {
+            return Err(fail_msg("Q261 not in QuestList (0x80) after accept"));
+        }
+        let q261_db = read_quest_state_ro(db_path, Q_CHAR, 261).map_err(fail_msg)?;
+        if !matches!(q261_db.as_ref().map(|r| r.0.as_str()), Some("started")) {
+            return Err(fail_ev("Q261 DB state not 'started' after accept", format!("{q261_db:?}")));
+        }
+
+        // Neg 4: turning in with 0/8 Giant Spider Legs must grant no reward and keep Q261 active.
+        let adena_early = read_char_adena_ro(db_path, Q_CHAR).map_err(fail_msg)?;
+        let exp_early = read_char_ro(db_path, Q_CHAR).map_err(fail_msg)?.exp;
+        let _ = open_quest_dialog_at(&mut c, ALSHUPES_ID, ALSHUPES_SPOT, 261, timeout).map_err(fail_msg)?;
+        c.bypass("quest 261 complete").map_err(fail_msg)?;
+        c.pump(Duration::from_millis(200));
+        if !request_quest_list(&mut c, timeout).map_err(fail_msg)?.contains(&261) {
+            return Err(fail_msg("Q261 cleared prematurely with 0/8 Spider Legs"));
+        }
+        if read_char_adena_ro(db_path, Q_CHAR).map_err(fail_msg)? != adena_early
+            || read_char_ro(db_path, Q_CHAR).map_err(fail_msg)?.exp != exp_early
+        {
+            return Err(fail_msg("Q261 awarded Adena/EXP with 0/8 Spider Legs"));
+        }
+
+        // Kill live spiders until 8/8 Giant Spider Legs (1087) drop.
+        let mut spider_kills = 0u32;
+        while read_item_amount_ro(db_path, Q_CHAR, Q261_SPIDER_LEG).map_err(fail_msg)? < 8 {
+            if spider_kills >= 12 {
+                let legs = read_item_amount_ro(db_path, Q_CHAR, Q261_SPIDER_LEG).map_err(fail_msg)?;
+                return Err(fail_ev("Q261 failed to collect 8 Spider Legs within 12 kills", format!("legs={legs}")));
+            }
+            let _ = kill_live_mob_at_spots(&mut c, actor_id, Q261_SPIDER_SPOTS, &mut excluded, 35, timeout)
+                .map_err(|e| fail_ev(format!("Q261 spider kill #{} failed", spider_kills + 1), e))?;
+            spider_kills += 1;
+        }
+
+        // Snapshot Adena & EXP right before talking to Alshupes (StageType::Complete auto-turns in on talk).
+        let adena_before = read_char_adena_ro(db_path, Q_CHAR).map_err(fail_msg)?;
+        let exp_before = read_char_ro(db_path, Q_CHAR).map_err(fail_msg)?.exp;
+        let turnin_html = open_quest_dialog_at(&mut c, ALSHUPES_ID, ALSHUPES_SPOT, 261, timeout).map_err(fail_msg)?;
+        c.pump(Duration::from_millis(250));
+
+        let legs_after = read_item_amount_ro(db_path, Q_CHAR, Q261_SPIDER_LEG).map_err(fail_msg)?;
+        let adena_delta = read_char_adena_ro(db_path, Q_CHAR).map_err(fail_msg)? - adena_before;
+        let exp_delta = read_char_ro(db_path, Q_CHAR).map_err(fail_msg)?.exp - exp_before;
+        let q261_list_after = request_quest_list(&mut c, timeout).map_err(fail_msg)?;
+        if !turnin_html.contains("Your task is complete")
+            || legs_after != 0
+            || adena_delta != 1000
+            || exp_delta != 2000
+            || q261_list_after.contains(&261)
+        {
+            return Err(fail_ev(
+                "Q261 turn-in reward or state mismatch",
+                format!(
+                    "legs_after={legs_after}, adena_delta={adena_delta}, exp_delta={exp_delta}, in_list={}, html={turnin_html}",
+                    q261_list_after.contains(&261)
+                ),
+            ));
+        }
+
+        // === Playthrough 2: Q158 Seed of Evil (scripted, one-time, item reward 956 + completed lockout) ===
+        // Neg 5: Lv 20 (< 21) at Biotin must neither offer start link nor accept Q158.
+        admin_set_level(&mut c, 20, timeout).map_err(fail_msg)?;
+        let q158_low_html = open_quest_dialog_at(&mut c, BIOTIN_ID, BIOTIN_SPOT, 158, timeout).map_err(fail_msg)?;
+        if q158_low_html.contains("quest 158 start") {
+            return Err(fail_ev("Q158 offered Accept below min_level 21", q158_low_html));
+        }
+        c.bypass("quest 158 start").map_err(fail_msg)?;
+        c.pump(Duration::from_millis(200));
+        if request_quest_list(&mut c, timeout).map_err(fail_msg)?.contains(&158) {
+            return Err(fail_msg("Q158 accepted below min_level 21 (at Lv 20)"));
+        }
+
+        // Upgrade to Lv 45 (Q158 has no max_level cap) with C-grade weapon (73) + soulshots (1464)
+        // and full Brigandine/Elven gear + buffs so surrounding hostile Elven Ruins adds cannot cause a 50/50 death race.
+        admin_set_level(&mut c, 45, timeout).map_err(fail_msg)?;
+        for &(cat, item_id) in &[
+            ("armor-d", 352),
+            ("armor-d", 2378),
+            ("armor-d", 2411),
+            ("armor-d", 2425),
+            ("armor-d", 2449),
+            ("armor-d", 2493),
+            ("armor-d", 850),
+            ("armor-d", 881),
+            ("armor-d", 913),
+            ("weapon-c", 73),
+        ] {
+            let inv = admin_shop_buy(&mut c, cat, item_id, 1, timeout).map_err(fail_msg)?;
+            if let Some(it) = inv.iter().find(|it| it.item_id == item_id) {
+                c.use_item(it.object_id).map_err(fail_msg)?;
+                c.pump(Duration::from_millis(80));
+            }
+        }
+        let _ = admin_shop_buy(&mut c, "supply-soulshots", 1464, 200, timeout).map_err(fail_msg)?;
+        c.auto_soulshot(1464, true).map_err(fail_msg)?;
+        admin_full_buff(&mut c, timeout).map_err(fail_msg)?;
+
+        let q158_html = open_quest_dialog_at(&mut c, BIOTIN_ID, BIOTIN_SPOT, 158, timeout).map_err(fail_msg)?;
+        let q158_start_ev = extract_quest_bypass_event(&q158_html, 158, &["start"])
+            .ok_or_else(|| fail_ev("Q158 dialog missing start bypass at Lv 45", q158_html.clone()))?;
+        c.bypass(&format!("quest 158 {q158_start_ev}")).map_err(fail_msg)?;
+        c.pump(Duration::from_millis(250));
+        if !request_quest_list(&mut c, timeout).map_err(fail_msg)?.contains(&158) {
+            return Err(fail_msg("Q158 not in QuestList (0x80) after accept"));
+        }
+
+        // Neg 6: talk to Biotin with 0 Clay Tablets (1025) must grant no reward and keep Q158 active.
+        let _ = open_quest_dialog_at(&mut c, BIOTIN_ID, BIOTIN_SPOT, 158, timeout).map_err(fail_msg)?;
+        if read_item_amount_ro(db_path, Q_CHAR, SCROLL_EAD).map_err(fail_msg)? != 0
+            || !request_quest_list(&mut c, timeout).map_err(fail_msg)?.contains(&158)
+        {
+            return Err(fail_msg("Q158 completed or rewarded without Clay Tablet (1025)"));
+        }
+
+        // Kill live Nerkas (5016) for guaranteed Clay Tablet (1025).
+        let _ = kill_live_mob_at_spots(&mut c, actor_id, &[(NERKAS_ID, NERKAS_SPOT)], &mut excluded, 45, timeout)
+            .map_err(|e| fail_ev("Q158 Nerkas kill failed", e))?;
+        let tablets = read_item_amount_ro(db_path, Q_CHAR, Q158_CLAY_TABLET).map_err(fail_msg)?;
+        if tablets != 1 {
+            return Err(fail_ev("Q158 Nerkas did not drop Clay Tablet (1025)", format!("tablets={tablets}")));
+        }
+
+        // Turn in Q158 at Biotin -> consumes 1025, grants 956, marks completed, removes from QuestList.
+        let _ = open_quest_dialog_at(&mut c, BIOTIN_ID, BIOTIN_SPOT, 158, timeout).map_err(fail_msg)?;
+        c.pump(Duration::from_millis(250));
+        let tablets_after = read_item_amount_ro(db_path, Q_CHAR, Q158_CLAY_TABLET).map_err(fail_msg)?;
+        let ead_after = read_item_amount_ro(db_path, Q_CHAR, SCROLL_EAD).map_err(fail_msg)?;
+        let q158_db_after = read_quest_state_ro(db_path, Q_CHAR, 158).map_err(fail_msg)?;
+        let q158_list_after = request_quest_list(&mut c, timeout).map_err(fail_msg)?;
+        if tablets_after != 0
+            || ead_after != 1
+            || !matches!(q158_db_after.as_ref().map(|r| r.0.as_str()), Some("completed"))
+            || q158_list_after.contains(&158)
+        {
+            return Err(fail_ev(
+                "Q158 turn-in reward or completed state mismatch",
+                format!(
+                    "tablets_after={tablets_after}, ead_956={ead_after}, db={q158_db_after:?}, in_list={}",
+                    q158_list_after.contains(&158)
+                ),
+            ));
+        }
+
+        // Neg 7: completed one-time Q158 must NOT offer Accept or allow bypass restart.
+        let q158_done_html = open_quest_dialog_at(&mut c, BIOTIN_ID, BIOTIN_SPOT, 158, timeout).map_err(fail_msg)?;
+        if q158_done_html.contains("quest 158 start") {
+            return Err(fail_ev("Q158 offered Accept after completion", q158_done_html));
+        }
+        c.bypass("quest 158 start").map_err(fail_msg)?;
+        c.pump(Duration::from_millis(200));
+        let ead_replay = read_item_amount_ro(db_path, Q_CHAR, SCROLL_EAD).map_err(fail_msg)?;
+        let q158_replay_list = request_quest_list(&mut c, timeout).map_err(fail_msg)?;
+        if ead_replay != 1 || q158_replay_list.contains(&158) {
+            return Err(fail_ev(
+                "completed Q158 allowed replay",
+                format!("ead_956={ead_replay}, in_list={}", q158_replay_list.contains(&158)),
+            ));
+        }
+
+        Ok(format!(
+            "live E2E quest playthroughs passed: Q261 ({spider_kills} spider kills -> 8x1087 -> +1000 adena, +2000 EXP, cleared) + Q158 (Nerkas -> 1x1025 -> 1x956, completed lockout); all 7 negative guards verified"
+        ))
+    })();
+    c.logout_graceful(Duration::from_secs(3));
+    res
 }
 
 fn read_item_amount_ro(db_path: &Path, char_name: &str, self_id: i32) -> Result<i64, String> {
@@ -1475,18 +2366,21 @@ fn check_4_12_consumable_skill_integrity(
 }
 
 fn check_4_13_skill_books_and_catalog(
+    game_port: u16,
     c1: &mut C4WireClient,
+    db_path: &Path,
     data_dir: &Path,
-    _timeout: Duration,
+    timeout: Duration,
 ) -> Result<String, (String, Option<String>)> {
     let mut gaps = Vec::new();
     let books_path = data_dir.join("Skills/c4-skill-books.json");
     let raw = fs::read_to_string(&books_path).map_err(|e| fail_msg(format!("read books: {e}")))?;
     let val: Value = serde_json::from_str(&raw).map_err(|e| fail_msg(format!("parse books: {e}")))?;
-    let book_count = val
+    let book_pairs = val
         .get("skills")
         .and_then(Value::as_array)
-        .map_or(0, Vec::len);
+        .ok_or_else(|| fail_msg("c4-skill-books.json missing skills array"))?;
+    let book_count = book_pairs.len();
     if book_count < 200 {
         gaps.push(format!("c4-skill-books.json count too small: {book_count}"));
     }
@@ -1508,18 +2402,339 @@ fn check_4_13_skill_books_and_catalog(
         gaps.push("request_acquire_skill_0x6c_granted_skill_10_without_spellbook_3039".to_string());
     }
 
-    // Mandatory C4 skill catalog completeness (vanilla C4 has ~1,970 unique skill IDs).
-    let skill_ids = load_all_skill_ids(data_dir).map_err(fail_msg)?;
-    if skill_ids.len() < 1800 {
-        gaps.push(format!("skill_catalog_incomplete: unique_ids={} < 1800", skill_ids.len()));
+    // Live positive + negative controls on isolated Human Mystic (class 10, Lv 7):
+    // missing-book reject, private-store-sell busy guard reject, purchase book 1152 from Enverun (7892),
+    // acquire Heal (1011) lv 1 via 0x6c, cast Heal (1011) live (0x48 + MP drop), duplicate lv 1 reject.
+    const SB_ACC: &str = "headless_sb1";
+    const SB_CHAR: &str = "HeadlessBookOne";
+    const ENVERUN_ID: i32 = 7892;
+    const ENVERUN_SPOT: (i32, i32, i32) = (107_082, 216_673, -3_592);
+    const HEAL_SKILL_ID: i32 = 1011;
+    const HEAL_BOOK_ID: i32 = 1152;
+    match login_or_create_char(game_port, SB_ACC, SB_CHAR, 10, timeout) {
+        Ok((mut sb, ui0)) => {
+            let sb_actor_id = ui0.actor_id;
+            let pos_res = (|| -> Result<(), String> {
+                sb.bypass("admin-set-level 7 nolearn")?;
+                sb.pump(Duration::from_millis(200));
+                sb.bypass(&format!("admin-give-sp {SB_CHAR} 500"))?;
+                sb.pump(Duration::from_millis(200));
+                // Open nearby skill trainer Temple Priest Sylvain (7070) -> AquireSkillList (0x8a).
+                let _ = talk_to_npc_at(&mut sb, 7070, (15_795, 142_347, -2_680), timeout)?;
+                let seq_sl1 = sb.next_seq();
+                sb.bypass("skill-learn")?;
+                sb.wait_packet(seq_sl1, timeout, |p| p.opcode == Some(0x8a))
+                    .map_err(|e| format!("sb wait AquireSkillList(0x8a) before neg1: {e}"))?;
+
+                // Neg 1: eligible Mystic BEFORE buying Spellbook: Heal (1152) must reject with SP unchanged.
+                let seq_nobook = sb.next_seq();
+                sb.acquire_skill(HEAL_SKILL_ID, 1, 0)?;
+                sb.pump(Duration::from_millis(250));
+                let learned_without_book = sb
+                    .packets_from(seq_nobook)
+                    .filter(|p| p.opcode == Some(0x58))
+                    .filter_map(|p| decode_skills_list(&p.body).ok())
+                    .any(|sl| sl.skills.iter().any(|s| s.id == HEAL_SKILL_ID));
+                if learned_without_book {
+                    return Err(format!("acquire_skill_0x6c_granted_{HEAL_SKILL_ID}_before_buying_book_{HEAL_BOOK_ID}"));
+                }
+                if read_char_ro(db_path, SB_CHAR)?.sp != 500 {
+                    return Err("sp_changed_on_rejected_missing_book_acquire_skill".to_string());
+                }
+                admin_give_adena(&mut sb, SB_CHAR, 5_000, timeout)?;
+                let (_, _html) = talk_to_npc_at(&mut sb, ENVERUN_ID, ENVERUN_SPOT, timeout)?;
+                let seq_list = sb.next_seq();
+                sb.bypass("buy-shop npc")?;
+                let list_pkt = sb
+                    .wait_packet(seq_list, timeout, |p| p.opcode == Some(0x11))
+                    .map_err(|e| format!("wait PurchaseList from Enverun ({ENVERUN_ID}): {e}"))?;
+                let plist = decode_purchase_list(&list_pkt.body)
+                    .map_err(|e| format!("decode PurchaseList: {e}"))?;
+                if !plist.entries.iter().any(|&(id, _)| id == HEAL_BOOK_ID) {
+                    return Err(format!("Enverun ({ENVERUN_ID}) shop missing Spellbook {HEAL_BOOK_ID}"));
+                }
+                let seq_buy = sb.next_seq();
+                send_purchase_raw(&mut sb, plist.list_id, HEAL_BOOK_ID, 1)?;
+                let inv_pkt = sb
+                    .wait_packet(seq_buy, timeout, |p| p.opcode == Some(0x1b))
+                    .map_err(|e| format!("wait ItemsList after buying book {HEAL_BOOK_ID}: {e}"))?;
+                let inv = decode_items_list(&inv_pkt.body)
+                    .map_err(|e| format!("decode ItemsList: {e}"))?;
+                let book_oid = inv
+                    .items
+                    .iter()
+                    .find(|it| it.item_id == HEAL_BOOK_ID)
+                    .ok_or_else(|| format!("book {HEAL_BOOK_ID} missing from ItemsList after buy"))?
+                    .object_id;
+                let book_pre = read_item_amount_ro(db_path, SB_CHAR, HEAL_BOOK_ID)?;
+                let sp_pre = read_char_ro(db_path, SB_CHAR)?.sp;
+                if book_pre < 1 {
+                    return Err(format!("book {HEAL_BOOK_ID} not in inventory after buy"));
+                }
+
+                // Return to skill trainer Temple Priest Sylvain (7070) -> AquireSkillList (0x8a) after buying book.
+                let _ = talk_to_npc_at(&mut sb, 7070, (15_795, 142_347, -2_680), timeout)?;
+                let seq_sl2 = sb.next_seq();
+                sb.bypass("skill-learn")?;
+                sb.wait_packet(seq_sl2, timeout, |p| p.opcode == Some(0x8a))
+                    .map_err(|e| format!("sb wait AquireSkillList(0x8a) before pos1: {e}"))?;
+
+                // Neg 2 (busy guard): open Private Store Sell listing the spellbook -> 0x6c MUST reject.
+                let seq_mgr = sb.next_seq();
+                sb.send_raw(&[0x73])?;
+                sb.wait_packet(seq_mgr, timeout, |p| p.opcode == Some(0x9a))
+                    .map_err(|e| format!("wait PrivateStoreManageListSell (0x9a): {e}"))?;
+                let seq_mt = sb.next_seq();
+                sb.set_private_store_msg_sell("BookLock")?;
+                sb.wait_packet(seq_mt, timeout, |p| p.opcode == Some(0x9c))
+                    .map_err(|e| format!("wait PrivateStoreMsg (0x9c): {e}"))?;
+                let seq_pl = sb.next_seq();
+                sb.set_private_store_list_sell(false, &[(book_oid, 1, 1000)])?;
+                sb.wait_packet(seq_pl, timeout, |p| p.opcode == Some(0x9c))
+                    .map_err(|e| format!("wait PrivateStoreMsg after list (0x9c): {e}"))?;
+                let seq_busy = sb.next_seq();
+                sb.acquire_skill(HEAL_SKILL_ID, 1, 0)?;
+                sb.pump(Duration::from_millis(250));
+                let learned_while_selling = sb
+                    .packets_from(seq_busy)
+                    .filter(|p| p.opcode == Some(0x58))
+                    .filter_map(|p| decode_skills_list(&p.body).ok())
+                    .any(|sl| sl.skills.iter().any(|s| s.id == HEAL_SKILL_ID));
+                sb.send_raw(&[0x76])?; // Quit Private Store Sell
+                sb.pump(Duration::from_millis(200));
+                if learned_while_selling
+                    || read_item_amount_ro(db_path, SB_CHAR, HEAL_BOOK_ID)? != book_pre
+                    || read_char_ro(db_path, SB_CHAR)?.sp != sp_pre
+                {
+                    return Err("acquire_skill_0x6c_mutated_state_during_private_store_sell".to_string());
+                }
+
+                // Pos 1: acquire Heal (1011) lv 1 cleanly.
+                let seq_learn = sb.next_seq();
+                sb.acquire_skill(HEAL_SKILL_ID, 1, 0)?;
+                sb.pump(Duration::from_millis(300));
+                let learned_heal = sb
+                    .packets_from(seq_learn)
+                    .filter(|p| p.opcode == Some(0x58))
+                    .filter_map(|p| decode_skills_list(&p.body).ok())
+                    .any(|sl| sl.skills.iter().any(|s| s.id == HEAL_SKILL_ID));
+                if !learned_heal {
+                    return Err(format!("acquire_skill_0x6c_did_not_grant_skill_{HEAL_SKILL_ID}_with_book_{HEAL_BOOK_ID}"));
+                }
+                let book_post = read_item_amount_ro(db_path, SB_CHAR, HEAL_BOOK_ID)?;
+                let sp_post = read_char_ro(db_path, SB_CHAR)?.sp;
+                if book_post != book_pre - 1 {
+                    return Err(format!("book_{HEAL_BOOK_ID}_not_consumed({book_pre}->{book_post})"));
+                }
+                if sp_post != sp_pre - 160 {
+                    return Err(format!("unexpected_sp_debit_on_heal_lv1({sp_pre}->{sp_post}, expected -160)"));
+                }
+
+                // Pos 2: actually cast the newly learned Heal (1011) live and verify MagicSkillUse (0x48) + MP deduction.
+                let (ax, ay, az) = sb.actor_loc();
+                select_target(&mut sb, sb_actor_id, ax, ay, az, timeout)?;
+                let mp_before = latest_hp_mp_for(&sb, sb_actor_id, 0)
+                    .1
+                    .ok_or_else(|| "heal_1011_cast_missing_mp_before_status_update".to_string())?;
+                let seq_cast = sb.next_seq();
+                sb.skill_use(HEAL_SKILL_ID, false, false)?;
+                let msu_pkt = sb
+                    .wait_packet(seq_cast, timeout, |p| {
+                        p.opcode == Some(0x48)
+                            && decode_magic_skill_use(&p.body)
+                                .is_ok_and(|m| m.actor_id == sb_actor_id && m.skill_id == HEAL_SKILL_ID && m.skill_level == 1)
+                    })
+                    .map_err(|e| format!("wait MagicSkillUse (0x48) for acquired Heal (1011) lv 1: {e}"))?;
+                let _ = decode_magic_skill_use(&msu_pkt.body)
+                    .map_err(|e| format!("decode Heal 0x48: {e}"))?;
+                let su_pkt = sb
+                    .wait_packet(msu_pkt.seq.saturating_add(1), timeout, |p| {
+                        p.opcode == Some(0x0e)
+                            && decode_status_update(&p.body).is_ok_and(|su| {
+                                su.object_id == sb_actor_id
+                                    && su.attrs.iter().any(|(a, _)| *a == ATTR_CUR_MP)
+                            })
+                    })
+                    .map_err(|e| format!("wait StatusUpdate (0x0e) MP deduction for Heal (1011): {e}"))?;
+                let mp_after = decode_status_update(&su_pkt.body)
+                    .map_err(|e| format!("decode Heal StatusUpdate (0x0e): {e}"))?
+                    .attrs
+                    .iter()
+                    .find(|(a, _)| *a == ATTR_CUR_MP)
+                    .map(|&(_, v)| v)
+                    .ok_or_else(|| "heal_1011_cast_missing_mp_after_status_update".to_string())?;
+                if mp_after >= mp_before {
+                    return Err(format!("heal_1011_cast_did_not_consume_mp({mp_before}->{mp_after})"));
+                }
+
+                // Neg 3: re-acquiring Heal level 1 must be rejected without deducting SP.
+                sb.acquire_skill(HEAL_SKILL_ID, 1, 0)?;
+                sb.pump(Duration::from_millis(200));
+                let sp_dup = read_char_ro(db_path, SB_CHAR)?.sp;
+                if sp_dup != sp_post {
+                    return Err(format!("sp_deducted_on_duplicate_acquire_skill({sp_post}->{sp_dup})"));
+                }
+                Ok(())
+            })();
+            sb.logout_graceful(Duration::from_secs(2));
+            if let Err(err) = pos_res {
+                gaps.push(err);
+            }
+        }
+        Err(err) => gaps.push(format!("skill_book_positive_control_login_failed:{err}")),
+    }
+
+    // Live class-lineage proof: Human Mystic (10) transfers to Cleric (15) without learning Ice Bolt (1184),
+    // which lives ONLY on ancestor class 10 in tree.json (absent on Cleric 15 & Bishop 16).
+    const SB2_ACC: &str = "headless_sb2";
+    const SB2_CHAR: &str = "HeadlessBookTwo";
+    const ICE_BOLT_SKILL_ID: i32 = 1184;
+    const ICE_BOLT_BOOK_ID: i32 = 1049;
+    match login_or_create_char(game_port, SB2_ACC, SB2_CHAR, 10, timeout) {
+        Ok((mut sb2, _)) => {
+            let lin_res = (|| -> Result<(), String> {
+                sb2.bypass("admin-set-level 20 nolearn")?;
+                sb2.pump(Duration::from_millis(200));
+                let _ = talk_to_npc_at(&mut sb2, 7070, (15_795, 142_347, -2_680), timeout)?;
+                sb2.bypass("change-class 15")?;
+                sb2.pump(Duration::from_millis(250));
+                if read_char_class_id_ro(db_path, SB2_CHAR)? != 15 {
+                    return Err("failed_to_transfer_sb2_to_cleric_15".to_string());
+                }
+                sb2.bypass(&format!("admin-give-sp {SB2_CHAR} 1000"))?;
+                admin_give_adena(&mut sb2, SB2_CHAR, 5_000, timeout)?;
+                let (_, _) = talk_to_npc_at(&mut sb2, ENVERUN_ID, ENVERUN_SPOT, timeout)?;
+                let seq_list = sb2.next_seq();
+                sb2.bypass("buy-shop npc")?;
+                let list_pkt = sb2
+                    .wait_packet(seq_list, timeout, |p| p.opcode == Some(0x11))
+                    .map_err(|e| format!("sb2 wait PurchaseList from Enverun: {e}"))?;
+                let plist = decode_purchase_list(&list_pkt.body)
+                    .map_err(|e| format!("sb2 decode PurchaseList: {e}"))?;
+                let seq_buy = sb2.next_seq();
+                send_purchase_raw(&mut sb2, plist.list_id, ICE_BOLT_BOOK_ID, 1)?;
+                sb2.wait_packet(seq_buy, timeout, |p| p.opcode == Some(0x1b))
+                    .map_err(|e| format!("sb2 wait ItemsList after buying book {ICE_BOLT_BOOK_ID}: {e}"))?;
+                let sp0 = read_char_ro(db_path, SB2_CHAR)?.sp;
+                let bk0 = read_item_amount_ro(db_path, SB2_CHAR, ICE_BOLT_BOOK_ID)?;
+                // Return to skill trainer Temple Priest Sylvain (7070) -> AquireSkillList (0x8a).
+                let _ = talk_to_npc_at(&mut sb2, 7070, (15_795, 142_347, -2_680), timeout)?;
+                let seq_sl3 = sb2.next_seq();
+                sb2.bypass("skill-learn")?;
+                sb2.wait_packet(seq_sl3, timeout, |p| p.opcode == Some(0x8a))
+                    .map_err(|e| format!("sb2 wait AquireSkillList(0x8a): {e}"))?;
+                let seq_l1 = sb2.next_seq();
+                sb2.acquire_skill(ICE_BOLT_SKILL_ID, 1, 0)?;
+                sb2.pump(Duration::from_millis(250));
+                let learned_l1 = sb2
+                    .packets_from(seq_l1)
+                    .filter(|p| p.opcode == Some(0x58))
+                    .filter_map(|p| decode_skills_list(&p.body).ok())
+                    .any(|sl| sl.skills.iter().any(|s| s.id == ICE_BOLT_SKILL_ID && s.level == 1));
+                if !learned_l1 {
+                    return Err("cleric_15_failed_to_inherit_ancestor_ice_bolt_1184_lv1".to_string());
+                }
+                let sp1 = read_char_ro(db_path, SB2_CHAR)?.sp;
+                let bk1 = read_item_amount_ro(db_path, SB2_CHAR, ICE_BOLT_BOOK_ID)?;
+                if bk1 != bk0 - 1 || sp1 != sp0 - 240 {
+                    return Err(format!("cleric_15_ice_bolt_lv1_debit_mismatch(bk:{bk0}->{bk1},sp:{sp0}->{sp1})"));
+                }
+                // Rank 2 from ancestor class 10 must succeed without a second spellbook.
+                let seq_l2 = sb2.next_seq();
+                sb2.acquire_skill(ICE_BOLT_SKILL_ID, 2, 0)?;
+                sb2.pump(Duration::from_millis(250));
+                let learned_l2 = sb2
+                    .packets_from(seq_l2)
+                    .filter(|p| p.opcode == Some(0x58))
+                    .filter_map(|p| decode_skills_list(&p.body).ok())
+                    .any(|sl| sl.skills.iter().any(|s| s.id == ICE_BOLT_SKILL_ID && s.level == 2));
+                let sp2 = read_char_ro(db_path, SB2_CHAR)?.sp;
+                if !learned_l2 || sp2 >= sp1 {
+                    return Err(format!("cleric_15_failed_to_inherit_ancestor_ice_bolt_1184_lv2(ok={learned_l2},sp:{sp1}->{sp2})"));
+                }
+                Ok(())
+            })();
+            sb2.logout_graceful(Duration::from_secs(2));
+            if let Err(err) = lin_res {
+                gaps.push(err);
+            }
+        }
+        Err(err) => gaps.push(format!("skill_lineage_control_login_failed:{err}")),
+    }
+
+    // Strict schema + substance validation of the entire C4 skill catalog (no dummy/deleted stubs)
+    // and strict malformed-row-free referential integrity of c4-skill-books.json.
+    let (catalog, schema_errors) = load_and_validate_skill_catalog(data_dir).map_err(fail_msg)?;
+    if !schema_errors.is_empty() {
+        let preview: Vec<&str> = schema_errors.iter().take(12).map(String::as_str).collect();
+        gaps.push(format!("skill_catalog_schema_errors({}):{}", schema_errors.len(), preview.join(",")));
+    }
+    let item_ids = load_all_item_ids(data_dir).map_err(fail_msg)?;
+    let mut seen_book_skills = BTreeSet::new();
+    let mut malformed_books = Vec::new();
+    let mut duplicate_book_skills = Vec::new();
+    let mut missing_book_skills = Vec::new();
+    let mut missing_book_items = Vec::new();
+    for (idx, entry) in book_pairs.iter().enumerate() {
+        let Some(pair) = entry.as_array().filter(|a| a.len() == 2) else {
+            malformed_books.push(format!("idx_{idx}"));
+            continue;
+        };
+        let sid = pair[0].as_i64().and_then(|v| i32::try_from(v).ok()).filter(|&v| v > 0);
+        let bid = pair[1].as_i64().and_then(|v| i32::try_from(v).ok()).filter(|&v| v > 0);
+        let (Some(sid), Some(bid)) = (sid, bid) else {
+            malformed_books.push(format!("idx_{idx}:{entry}"));
+            continue;
+        };
+        if !seen_book_skills.insert(sid) {
+            duplicate_book_skills.push(sid);
+        }
+        if !catalog.contains_key(&sid) {
+            missing_book_skills.push(sid);
+        }
+        if !item_ids.contains(&bid) {
+            missing_book_items.push((sid, bid));
+        }
+    }
+    if !malformed_books.is_empty() {
+        gaps.push(format!("c4_skill_books_malformed:{malformed_books:?}"));
+    }
+    if !duplicate_book_skills.is_empty() {
+        gaps.push(format!("c4_skill_books_duplicates:{duplicate_book_skills:?}"));
+    }
+    if !missing_book_skills.is_empty() {
+        gaps.push(format!("c4_skill_books_missing_skills:{missing_book_skills:?}"));
+    }
+    if !missing_book_items.is_empty() {
+        gaps.push(format!("c4_skill_books_missing_items:{missing_book_items:?}"));
+    }
+    if catalog.len() < 1800 {
+        gaps.push(format!("skill_catalog_incomplete: valid_unique_ids={} < 1800", catalog.len()));
     }
     for &req_id in &[
         1323, 1243, 1016, 1056, 1350, 1351, 316, 317, 318, 325, 326, 327, 330, 332, 333, 334,
         1262, 1312, 1313, 1314, 1315, 1324, 1325, 1326, 1327, 1368, 1369, 1370, 1371, 1372, 1373,
     ] {
-        if !skill_ids.contains(&req_id) {
+        if !catalog.contains_key(&req_id) {
             gaps.push(format!("skill_{req_id}_missing_from_data_catalog"));
         }
+    }
+    // Iconic skill substance guards (catches dummy stub records even if ID exists).
+    match catalog.get(&1323) {
+        Some(s) if s.name == "Blessing of Noblesse" && s.buff_ms == 3_600_000 && s.first_item_id == 3031 && s.level_count >= 1 => {}
+        _ => gaps.push("skill_1323_blessing_of_noblesse_metadata_mismatch".to_string()),
+    }
+    match catalog.get(&1011) {
+        Some(s) if s.name == "Heal" && s.level_count >= 18 => {}
+        _ => gaps.push("skill_1011_heal_metadata_mismatch".to_string()),
+    }
+    match catalog.get(&1262) {
+        Some(s) if s.name == "Transfer Pain" && s.level_count >= 5 => {}
+        _ => gaps.push("skill_1262_transfer_pain_metadata_mismatch".to_string()),
+    }
+    match catalog.get(&1283) {
+        Some(s) if s.name == "Soul Guard" && s.level_count >= 13 => {}
+        _ => gaps.push("skill_1283_soul_guard_metadata_mismatch".to_string()),
     }
     if !gaps.is_empty() {
         return Err(fail_ev(
@@ -1527,7 +2742,7 @@ fn check_4_13_skill_books_and_catalog(
             gaps.join("; "),
         ));
     }
-    Ok(format!("skill book catalog ({book_count} entries) and {} C4 skills verified", skill_ids.len()))
+    Ok(format!("skill book catalog ({book_count} entries, strict referential integrity), live 0x6c neg+busy+pos+cast+lineage controls, and {} schema-validated C4 skills verified", catalog.len()))
 }
 
 fn check_4_16_clan_hall_doors_and_catalog(
@@ -2637,6 +3852,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         "c4_services_world::multisell_list_tax_enchant",
         "c4_services_world::quest_limit_16",
         "c4_services_world::quest_registry_completeness",
+        "c4_services_world::quest_playthroughs_e2e",
         "c4_services_world::consumable_skill_integrity",
         "c4_services_world::skill_books_and_catalog",
         "c4_services_world::clan_hall_doors_and_catalog",
@@ -2741,7 +3957,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             record_check(&mut ctx, "c4_services_world::quest_limit_16", GROUP, r_4_3);
         }
         if config.matches_check("c4_services_world::quest_registry_completeness") {
-            let r_4_4 = check_4_4_quest_registry_completeness(&mut c1, timeout);
+            let r_4_4 = check_4_4_quest_registry_completeness(game_port, &mut c1, &db_path, &config.data_dir, timeout);
             record_check(&mut ctx, "c4_services_world::quest_registry_completeness", GROUP, r_4_4);
         }
         if config.matches_check("c4_services_world::consumable_skill_integrity") {
@@ -2749,7 +3965,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             record_check(&mut ctx, "c4_services_world::consumable_skill_integrity", GROUP, r_4_12);
         }
         if config.matches_check("c4_services_world::skill_books_and_catalog") {
-            let r_4_13 = check_4_13_skill_books_and_catalog(&mut c1, &config.data_dir, timeout);
+            let r_4_13 = check_4_13_skill_books_and_catalog(game_port, &mut c1, &db_path, &config.data_dir, timeout);
             record_check(&mut ctx, "c4_services_world::skill_books_and_catalog", GROUP, r_4_13);
         }
         if config.matches_check("c4_services_world::clan_hall_doors_and_catalog") {
@@ -2759,6 +3975,12 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
 
         c1.logout_graceful(Duration::from_secs(3));
         c2.logout_graceful(Duration::from_secs(3));
+    }
+
+    // Isolated D6 quest playthrough E2E check uses a dedicated synthetic account so it never taints c1/c2.
+    if config.matches_check("c4_services_world::quest_playthroughs_e2e") {
+        let r_d6 = check_d6_quest_playthroughs_e2e(game_port, &db_path, timeout);
+        record_check(&mut ctx, "c4_services_world::quest_playthroughs_e2e", GROUP, r_d6);
     }
 
     // Isolated D9 checks use dedicated synthetic accounts so they never taint c1/c2 or each other.

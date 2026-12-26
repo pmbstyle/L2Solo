@@ -1263,6 +1263,7 @@ pub(super) fn refresh_player_after_effect_change(
                 siege_relation,
                 is_noble,
                 is_hero,
+                is_night: state.npc_world.last_is_night,
                 mount_npc_id,
                 cubics: &cubics,
             };

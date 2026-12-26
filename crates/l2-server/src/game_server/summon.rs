@@ -8009,6 +8009,8 @@ mod tests {
             disconnected_char_id: None,
             last_countdown_sec: None,
             hud_dirty: false,
+            last_vitals_a: (0, 0, 0, 0),
+            last_vitals_b: (0, 0, 0, 0),
         });
         // Negative: outsider cannot damage participant's summon during Olympiad match.
         assert_eq!(super::combat::apply_damage(&mut state, 888_888, cm_oid, 100, now_ms, &mut out), 0);
@@ -8845,6 +8847,8 @@ mod tests {
             disconnected_char_id: None,
             last_countdown_sec: None,
             hud_dirty: false,
+            last_vitals_a: (0, 0, 0, 0),
+            last_vitals_b: (0, 0, 0, 0),
         });
         for step in 1..=10u64 {
             out.clear();

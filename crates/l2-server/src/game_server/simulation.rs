@@ -51,6 +51,7 @@ impl std::fmt::Debug for SimulationConfig {
         f.debug_struct("SimulationConfig")
             .field("general", &self.general)
             .field("seven_signs", &self.seven_signs)
+            .field("olympiad", &self.olympiad)
             .field("bot_population", &self.bot_population)
             .field("clan_simulation", &self.clan_simulation)
             .field("sieges", &self.sieges)

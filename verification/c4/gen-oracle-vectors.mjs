@@ -142,7 +142,7 @@ function pinnedRepoJson(rel) {
   const text = gitShow(rel);
   return text !== null ? JSON.parse(text) : readRepoJson(rel);
 }
-const ACTIVE_SKILLS = pinnedRepoJson("data/Skills/Active/active.json");
+const ACTIVE_SKILLS = readRepoJson("data/Skills/Active/active.json");
 const PET_STATS = pinnedRepoJson("data/Pets/c4-stats.json");
 
 // C4 reference formulas transcribed from the pinned public sources.

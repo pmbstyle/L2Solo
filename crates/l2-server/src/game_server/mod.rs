@@ -1580,7 +1580,10 @@ impl GameRuntime {
             if dist_sq > 0.0 {
                 any_moved = true;
             }
-            if (just_arrived && prev != Some((ix, iy, iz))) || dist_sq >= DURABLE_MOVE_STEP_SQ {
+            if !olympiad::is_spectating(&state, char_id)
+                && !olympiad::is_in_active_olympiad_match(&state, char_id)
+                && ((just_arrived && prev != Some((ix, iy, iz))) || dist_sq >= DURABLE_MOVE_STEP_SQ)
+            {
                 to_commit.push((char_id, ix, iy, iz, head));
             }
         }
@@ -1689,14 +1692,35 @@ impl GameRuntime {
         );
         combat_skills_effects_us = combat_skills_effects_us.saturating_add(perf::elapsed_us(t_se));
         let t_dn = Instant::now();
-        sync_day_night_spawns(
+        let day_night_now = world_time::is_game_night(state.epoch_now_ms());
+        let day_night_changed = sync_day_night_spawns(
             &self.world_data,
             &mut state,
-            stat_sources::is_game_night_now(),
+            day_night_now,
             self.opts.aoi_radius,
             self.opts.show_monster_level,
             &mut outbound,
         );
+        if day_night_changed {
+            let online_conns: Vec<u64> = state
+                .sessions
+                .iter()
+                .filter(|(_, s)| s.phase == ConnPhase::InWorld)
+                .map(|(&cid, _)| cid)
+                .collect();
+            for conn_id in online_conns {
+                items::refresh_actor_equipment_and_stats(
+                    &self.world_data,
+                    &self.store,
+                    &mut state,
+                    conn_id,
+                    true,
+                    false,
+                    false,
+                    &mut outbound,
+                );
+            }
+        }
         let npc_day_night_spawns_us = perf::elapsed_us(t_dn);
         let t_lc = Instant::now();
         tick_npc_lifecycle_with_store(

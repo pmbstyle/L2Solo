@@ -297,7 +297,37 @@ pub(super) fn resolve_stat_additions_with_effects(
     walking: bool,
     moving: bool,
 ) -> ResolvedStatSources {
+    resolve_stat_additions_with_effects_and_night(
+        world_data,
+        ch,
+        base_mods,
+        effects,
+        now_ms,
+        seated,
+        walking,
+        moving,
+        None,
+    )
+}
+
+/// Resolves stat sources with an optional explicit game-night flag (`None`
+/// falls back to `is_game_night_now()` for callers without `WorldState`).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn resolve_stat_additions_with_effects_and_night(
+    world_data: &LoadedWorldData,
+    ch: &CharacterRecord,
+    base_mods: &EffectStatModifiers,
+    effects: &[ActiveEffect],
+    now_ms: u64,
+    seated: bool,
+    walking: bool,
+    moving: bool,
+    night: Option<bool>,
+) -> ResolvedStatSources {
     let mut situation = StatSituation::for_character(ch, seated, walking, moving);
+    if let Some(is_night) = night {
+        situation.night = is_night;
+    }
     let mut additions =
         compute_stat_additions(world_data, ch, base_mods, effects, now_ms, &situation);
     let mut effective = effective_max_hp(world_data, ch, &additions.mods);
@@ -1214,6 +1244,18 @@ fn rank_index(rank: &str) -> i32 {
 // ---------------------------------------------------------------------------
 // JS GameTime day/night parity (EffectStats.SituationContext.night).
 // ---------------------------------------------------------------------------
+
+/// Returns the authoritative game-clock night flag from `WorldState` (so
+/// `worldTimeScale` stays consistent across `SunRise`/`SunSet`, `Shadow Sense`,
+/// night spawns, and combat hit-chance), falling back to wall-clock
+/// `is_game_night_now()` when `None`.
+pub(super) fn is_game_night_for(last_is_night: Option<bool>) -> bool {
+    #[cfg(test)]
+    if let Some(value) = NIGHT_OVERRIDE.with(|cell| cell.get()) {
+        return value;
+    }
+    last_is_night.unwrap_or_else(is_game_night_now)
+}
 
 /// JS `GameTime.isNight()` at the current wall clock. Shared by the stat
 /// condition sources and the hot combat hit-chance context.

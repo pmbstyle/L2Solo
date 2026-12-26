@@ -18,26 +18,25 @@ theorem stakeTransfer_zero_divisor (w l : Nat) :
 
 theorem stakeTransfer_eq_social (p : OlympiadParams) (w l : Nat) :
     stakeTransfer p.winTransferDivisor w l = olympiadPointTransfer p w l := by
-  unfold stakeTransfer olympiadPointTransfer
-  by_cases h : p.winTransferDivisor = 0
-  · simp [h]
-  · simp [h]
+  rfl
 
 theorem stakeTransfer_le_loser (divisor w l : Nat) :
     stakeTransfer divisor w l ≤ l := by
   unfold stakeTransfer
-  by_cases h : divisor = 0
-  · simp [h]
-  · simp only [h, ↓reduceIte]
-    exact Nat.le_trans (Nat.min_le_right _ _) (Nat.div_le_self l divisor)
+  dsimp only
+  split
+  · exact Nat.zero_le _
+  · have hdiv := Nat.div_le_self (min w l - 1) divisor
+    omega
 
 theorem stakeTransfer_le_winner (divisor w l : Nat) :
     stakeTransfer divisor w l ≤ w := by
   unfold stakeTransfer
-  by_cases h : divisor = 0
-  · simp [h]
-  · simp only [h, ↓reduceIte]
-    exact Nat.le_trans (Nat.min_le_left _ _) (Nat.div_le_self w divisor)
+  dsimp only
+  split
+  · exact Nat.zero_le _
+  · have hdiv := Nat.div_le_self (min w l - 1) divisor
+    omega
 
 theorem applyStakeUpdate_winner_le_cap (divisor w l cap : Nat) (hW : w ≤ cap) :
     (applyStakeUpdate divisor w l cap).1 ≤ cap := by
@@ -581,8 +580,8 @@ theorem sample_five_matches_hero_eligible :
       b := { sampleContestantB with points := 10, matchCount := 1, wins := 0, losses := 1 } } := by
     decide
   have h2 : s2 = { sampleInitState with
-      a := { sampleContestantA with points := 20, matchCount := 2, wins := 1, losses := 1 },
-      b := { sampleContestantB with points := 13, matchCount := 2, wins := 1, losses := 1 } } := by
+      a := { sampleContestantA with points := 19, matchCount := 2, wins := 1, losses := 1 },
+      b := { sampleContestantB with points := 14, matchCount := 2, wins := 1, losses := 1 } } := by
     show runMatchRound olympiadDefaultParams s1 false = _
     rw [h1]; decide
   have h3 : s3 = { sampleInitState with

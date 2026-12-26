@@ -2000,11 +2000,11 @@
         "raceBonusRule": "only animal, beast, construct, dragon, giant, insect and plant map to an attacker race-bonus stat"
       },
       "expected": {
-        "loadedTemplates": 3811,
-        "baseTemplates": 3753,
+        "loadedTemplates": 3820,
+        "baseTemplates": 3762,
         "syntheticGatekeeperTemplates": 32,
         "sevenSignsStaticTemplates": 26,
-        "racePresent": 2365,
+        "racePresent": 2374,
         "raceMapped": 796,
         "raceMappedByRace": {
           "plant": 38,
@@ -2022,7 +2022,7 @@
           "demonic": 209,
           "castle_guard": 141,
           "etc": 6,
-          "human": 8,
+          "human": 17,
           "spirit": 58,
           "divine": 100,
           "mercenary": 10

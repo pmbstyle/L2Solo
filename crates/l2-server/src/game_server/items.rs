@@ -190,6 +190,7 @@ pub(super) fn refresh_actor_equipment_and_stats(
         siege_relation,
         is_noble,
         is_hero,
+        is_night: state.npc_world.last_is_night,
         mount_npc_id: state.sessions.get(&conn_id).map_or(0, |s| s.mount_npc_id),
         cubics: &cubics,
     };
@@ -466,6 +467,7 @@ pub(super) fn refresh_player_conditional_stats_after_hp_change(
         siege_relation,
         is_noble,
         is_hero,
+        is_night: state.npc_world.last_is_night,
         mount_npc_id,
         cubics: &cubics,
     };

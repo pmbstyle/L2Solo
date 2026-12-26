@@ -1318,7 +1318,8 @@ impl GameRuntime {
         let has_clan_hall = clan_hall_coords.is_some();
         let arena_death = super::arena::is_arena_death(state, entity_id);
         let duel_active = super::arena::is_duel_active_for_player(state, entity_id)
-            || super::olympiad::is_in_active_olympiad_match(state, i64::from(entity_id));
+            || super::olympiad::is_in_active_olympiad_match(state, i64::from(entity_id))
+            || super::olympiad::is_spectating(state, i64::from(entity_id));
         let restart_decision = l2_world_data::restart::resolve_restart_location(
             location,
             active_siege,

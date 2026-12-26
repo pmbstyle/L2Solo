@@ -7226,11 +7226,15 @@ mod tests {
             target_is_valid(&state, 1, p1, p1, &self_sem, false).is_ok(),
             "positive control: non-spectator self skill target must be valid"
         );
-        state.sim.olympiad.spectators.push(super::olympiad::OlympiadSpectator {
-            char_id: i64::from(p1),
-            match_id: 1,
-            return_pos: (147_472, -55_232, -2_728, 0),
-        });
+        state.sim.olympiad.spectators.insert(
+            i64::from(p1),
+            super::olympiad::OlympiadSpectator {
+                match_id: Some(1),
+                stadium_idx: 0,
+                return_pos: (147_472, -55_232, -2_728, 0),
+                observation_mode: true,
+            },
+        );
         assert_eq!(
             target_is_valid(&state, 1, p1, p1, &self_sem, false),
             Err(None),
