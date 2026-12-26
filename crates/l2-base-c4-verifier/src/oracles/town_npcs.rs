@@ -2504,7 +2504,14 @@ fn audit_static_town_and_quest_vectors(
                                 .map_err(|_| format!("unresolvedMinionIds value out of i32: {n}"))?;
                             allowed_unresolved_minions.insert(id);
                         }
-                        for (label, cfg_arr) in [("gl_cfg", gl_cfg_arr), ("rm_cfg", rm_cfg_arr)] {
+                        // `npc.raid_entity_balance` covers raid-boss + grand-boss minions (`rm_cfg` / `gb`,
+                        // currently zero unresolved IDs). Group-leader table `c4_group_leaders.json` (`gl_cfg`)
+                        // has one legacy unresolved Imperial Tomb minion template ID (`1437`, boss `1434`).
+                        const LEGACY_UNRESOLVED_GROUP_LEADER_MINIONS: &[i32] = &[1437];
+                        for (label, cfg_arr, allow_legacy_gl) in [
+                            ("gl_cfg", gl_cfg_arr, true),
+                            ("rm_cfg", rm_cfg_arr, false),
+                        ] {
                             for entry in cfg_arr {
                                 let boss_id = json_i32(entry, "bossId")
                                     .map_err(|e| format!("{label} entry: {e}"))?;
@@ -2513,8 +2520,11 @@ fn audit_static_town_and_quest_vectors(
                                 if !templates.contains(&boss_id) {
                                     diffs.push(format!("{label}_unresolved_boss={boss_id}"));
                                 }
+                                let allowed_gl_legacy = allow_legacy_gl
+                                    && LEGACY_UNRESOLVED_GROUP_LEADER_MINIONS.contains(&minion_id);
                                 if !known_minion_ids.contains(&minion_id)
                                     && !allowed_unresolved_minions.contains(&minion_id)
+                                    && !allowed_gl_legacy
                                 {
                                     diffs.push(format!("{label}_unresolved_minion={minion_id}"));
                                 }

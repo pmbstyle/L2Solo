@@ -2194,7 +2194,13 @@ mod tests {
             .world_data
             .npc_templates
             .values()
-            .find(|t| t.kind == "Monster" && t.is_attackable() && t.is_killable() && !t.raid_boss)
+            .find(|t| {
+                t.kind == "Monster"
+                    && t.is_attackable()
+                    && t.is_killable()
+                    && !t.raid_boss
+                    && !is_town_guard(&t.kind, &t.name, None)
+            })
             .cloned()
             .expect("real Monster template in world_data");
         let guard_tmpl = runtime
