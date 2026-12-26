@@ -2547,6 +2547,53 @@ fn begin_player_approach(
     broadcast_to_player_and_viewers(state, conn_id, &move_pkt, outbound);
 }
 
+/// Consumes `count` grade-matched arrows, prioritizing equipped arrow stacks
+/// over unequipped ones (matching C4 bow auto-attacks and migrated slot-8 saves).
+/// Returns the updated `ItemsList (0x1b)` packet on success.
+pub(super) fn consume_bow_arrow_stack(
+    store: &Arc<Mutex<WorldStore>>,
+    player_id: u32,
+    expected_arrow: u32,
+    count: i64,
+) -> Option<Vec<u8>> {
+    if expected_arrow == 0 || count <= 0 {
+        return None;
+    }
+    store.lock().ok().and_then(|mut st| {
+        let char_id = i64::from(player_id);
+        let ch = st.character_by_id(char_id)?;
+        let available: i64 = ch
+            .items
+            .iter()
+            .filter(|it| it.self_id == expected_arrow && it.amount > 0)
+            .fold(0i64, |acc, it| acc.saturating_add(it.amount));
+        if available < count {
+            return None;
+        }
+        let mut candidates: Vec<(i64, bool, i64)> = ch
+            .items
+            .iter()
+            .filter(|it| it.self_id == expected_arrow && it.amount > 0)
+            .map(|it| (it.id, it.equipped, it.amount))
+            .collect();
+        candidates.sort_by_key(|&(_, equipped, _)| !equipped);
+        let mut remaining = count;
+        for (arrow_obj_id, _, avail) in candidates {
+            if remaining <= 0 {
+                break;
+            }
+            let take = remaining.min(avail);
+            st.consume_item(char_id, arrow_obj_id, take, true).ok()?;
+            remaining -= take;
+        }
+        if remaining != 0 {
+            return None;
+        }
+        st.character_by_id(char_id)
+            .map(|updated| build_items_list_sorted_packet(false, &updated.items))
+    })
+}
+
 /// Consumes one grade-matched arrow for a bow attack (preferring an equipped stack).
 /// On failure (0 matching arrows), clears auto-attack/approach state and sends `ActionFailed`.
 fn consume_bow_arrow_or_reject(
@@ -2614,23 +2661,7 @@ fn consume_bow_arrow_or_reject(
             return false;
         }
     }
-    let items_pkt = store.lock().ok().and_then(|mut st| {
-        let ch = st.character_by_id(i64::from(player_id))?;
-        let arrow_obj_id = ch
-            .items
-            .iter()
-            .find(|it| it.equipped && it.self_id == expected_arrow && it.amount > 0)
-            .or_else(|| {
-                ch.items
-                    .iter()
-                    .find(|it| it.self_id == expected_arrow && it.amount > 0)
-            })
-            .map(|it| it.id)?;
-        st.consume_item(i64::from(player_id), arrow_obj_id, 1, true)
-            .ok()?;
-        st.character_by_id(i64::from(player_id))
-            .map(|updated| build_items_list_sorted_packet(false, &updated.items))
-    });
+    let items_pkt = consume_bow_arrow_stack(store, player_id, expected_arrow, 1);
     let Some(pkt) = items_pkt else {
         if let Some(s) = state.sessions.get_mut(&conn_id) {
             s.combat.auto_target_id = None;

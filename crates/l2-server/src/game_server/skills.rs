@@ -1196,12 +1196,29 @@ fn begin_skill_cast(
     let base_crit_rate = semantic.base_crit_rate.unwrap_or(0.0);
     let level_depend = semantic.level_depend.unwrap_or(0.0);
     let rolls_magic = rolls_magic_level(semantic, magic_skill);
-    let (consume_item_id, consume_item_count) =
-        if consume_reagent_at_landing && should_consume_skill_items(&semantic.skill_type) {
+    let (consume_item_id, consume_item_count) = if consume_reagent_at_landing {
+        let base = if should_consume_skill_items(&semantic.skill_type) {
             skill_item_requirement(semantic, level_def)
         } else {
             (0, 0)
         };
+        if base.0 > 0 && base.1 > 0 {
+            base
+        } else if let Some(arrow_id) = state
+            .sessions
+            .get(&conn_id)
+            .and_then(|s| s.actor.as_ref())
+            .and_then(|a| {
+                super::skill_requirements::bow_skill_arrow_item(world_data, a, semantic)
+            })
+        {
+            (arrow_id, 1)
+        } else {
+            (0, 0)
+        }
+    } else {
+        (0, 0)
+    };
 
     if let Some(session) = state.sessions.get_mut(&conn_id) {
         session.combat.active_cast = Some(PlayerActiveCast {
@@ -2620,19 +2637,40 @@ pub(super) fn tick_player_skill_cast(
             }
 
             // Consume required skill reagents at landing (C4 Attack.consumeSkillItems).
-            if cast.consume_item_id > 0
-                && cast.consume_item_count > 0
-                && !super::summon::consume_summon_items(
-                    world_data,
-                    store,
-                    state,
-                    conn_id,
-                    i64::from(player_id),
-                    cast.consume_item_id,
-                    cast.consume_item_count,
-                    outbound,
-                )
-            {
+            // Arrows use the equipped-first helper matching bow auto-attacks so pre-cast
+            // validation and landing consumption agree on `equipped = true` arrow stacks.
+            let reagent_ok = if cast.consume_item_id > 0 && cast.consume_item_count > 0 {
+                if super::skill_requirements::is_arrow_item_id(cast.consume_item_id) {
+                    if let Some(items_pkt) = super::combat::consume_bow_arrow_stack(
+                        store,
+                        player_id,
+                        cast.consume_item_id,
+                        cast.consume_item_count,
+                    ) {
+                        queue_send(&mut state.sessions, conn_id, &items_pkt, outbound);
+                        super::items::refresh_actor_equipment_and_stats(
+                            world_data, store, state, conn_id, false, false, false, outbound,
+                        );
+                        true
+                    } else {
+                        false
+                    }
+                } else {
+                    super::summon::consume_summon_items(
+                        world_data,
+                        store,
+                        state,
+                        conn_id,
+                        i64::from(player_id),
+                        cast.consume_item_id,
+                        cast.consume_item_count,
+                        outbound,
+                    )
+                }
+            } else {
+                true
+            };
+            if !reagent_ok {
                 if let Some(s) = state.sessions.get_mut(&conn_id) {
                     s.combat.active_cast = None;
                 }
@@ -11369,5 +11407,148 @@ mod tests {
             state.sessions[&c_conn].effects.iter().all(|e| e.id != 1167),
             "ranged AoE debuff must not land on caster"
         );
+    }
+
+    #[test]
+    fn offensive_bow_skill_consumes_equipped_arrow_stack_first_and_rejects_empty() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
+        let (_, store, mut state, player_id, target_id) = mystic_test_world(1000.0, 55);
+        let char_id = i64::from(player_id);
+        let _ = state
+            .hot_world
+            .set_vitals(player_id, 1000.0, 1000.0, 1000.0, 1000.0, 200.0, 200.0);
+
+        // Equip Short Bow (13, Weapon.Bow, no-grade, slot 14) and ONLY an equipped Wooden Arrow (17) stack (amount 1).
+        let eq_arrow_only_id = {
+            let mut st = store.lock().unwrap();
+            let bow = st
+                .add_item(
+                    char_id,
+                    crate::persistence::AddItemSpec {
+                        self_id: 13,
+                        name: "Short Bow".to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: false,
+                    },
+                )
+                .unwrap();
+            st.set_item_equip_state(char_id, bow[0].id, true, 14).unwrap();
+            let arrow = st
+                .add_item(
+                    char_id,
+                    crate::persistence::AddItemSpec {
+                        self_id: 17,
+                        name: "Wooden Arrow".to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    },
+                )
+                .unwrap();
+            st.set_item_equip_state(char_id, arrow[0].id, true, 8).unwrap();
+            arrow[0].id
+        };
+        let mut out = Vec::new();
+        super::items::refresh_actor_equipment_and_stats(
+            &world_data, &store, &mut state, 1, false, false, false, &mut out,
+        );
+        let ps = state.hot_world.get_entity(player_id).unwrap();
+        let _ = state.hot_world.set_position(target_id, ps.x + 50.0, ps.y, ps.z);
+        let _ = state
+            .hot_world
+            .set_vitals(player_id, 1000.0, 1000.0, 1000.0, 1000.0, 200.0, 200.0);
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.known_skills.insert(19, (1, false));
+            s.target_id = Some(target_id as i32);
+        }
+        let saw_opcode = |cmds: &[OutboundCmd], op: u8| -> bool {
+            cmds.iter().any(|cmd| match cmd {
+                OutboundCmd::Send(1, f) => {
+                    l2_c4_protocol::unframe_body(f).ok().is_some_and(|b| b.first() == Some(&op))
+                }
+                _ => false,
+            })
+        };
+
+        // 1. Equipped-only arrow stack passes pre-cast AND lands Double Shot (19), consuming 1 -> 0.
+        out.clear();
+        handle_skill_use_request(&world_data, &store, &mut state, 1, 19, false, &mut out);
+        let dbg: Vec<_> = out.iter().filter_map(|c| match c { OutboundCmd::Send(1, f) => l2_c4_protocol::unframe_body(f).ok().map(|b| (b.first().copied(), String::from_utf8_lossy(b).replace(char::from(0), ""))), _ => None }).collect(); assert!(saw_opcode(&out, 0x48), "Double Shot must start with equipped-only arrow stack: {dbg:?}");
+        assert!(!saw_opcode(&out, 0x25), "Double Shot must not fail pre-cast with equipped arrow");
+        let land_at = state.sessions[&1].combat.active_cast.expect("active cast").land_at_ms;
+        out.clear();
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, player_id, true, land_at, &mut out);
+        assert!(!saw_opcode(&out, 0x25), "Double Shot must not abort at landing on equipped-only arrow stack");
+        assert!(saw_opcode(&out, 0x1b), "landing arrow consume must emit ItemsList (0x1b)");
+        {
+            let st = store.lock().unwrap();
+            let ch = st.character_by_id(char_id).unwrap();
+            assert!(
+                ch.items.iter().all(|it| it.id != eq_arrow_only_id),
+                "last equipped arrow stack must be consumed and deleted"
+            );
+        }
+
+        // 2. Negative control: with 0 matching arrows, Double Shot fails pre-cast without spending MP or cooldown.
+        let mp_before = state.hot_world.get_entity(player_id).unwrap().mp;
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.skill_reuse_until.clear();
+            s.combat.active_cast = None;
+        }
+        out.clear();
+        handle_skill_use_request(&world_data, &store, &mut state, 1, 19, false, &mut out);
+        assert!(saw_opcode(&out, 0x25), "Double Shot with 0 arrows must emit ActionFailed");
+        assert!(saw_opcode(&out, 0x4a), "Double Shot with 0 arrows must emit Speak refusal");
+        assert!(!saw_opcode(&out, 0x48), "Double Shot with 0 arrows must not start cast");
+        assert_eq!(state.hot_world.get_entity(player_id).unwrap().mp, mp_before);
+        assert!(state.sessions[&1].skill_reuse_until.is_empty());
+
+        // 3. Grade/equipped control: unequipped D-grade stack (1341) stays untouched while equipped NG stack (17) is consumed.
+        //    (Note: `add_item` merges same-selfId stacks even when equipped, matching `siege.rs`.)
+        let (other_grade_id, eq_ng_id) = {
+            let mut st = store.lock().unwrap();
+            let other = st
+                .add_item(
+                    char_id,
+                    crate::persistence::AddItemSpec {
+                        self_id: 1341,
+                        name: "Bone Arrow".to_string(),
+                        amount: 5,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    },
+                )
+                .unwrap();
+            let eq = st
+                .add_item(
+                    char_id,
+                    crate::persistence::AddItemSpec {
+                        self_id: 17,
+                        name: "Wooden Arrow".to_string(),
+                        amount: 2,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    },
+                )
+                .unwrap();
+            st.set_item_equip_state(char_id, eq[0].id, true, 8).unwrap();
+            (other[0].id, eq[0].id)
+        };
+        assert!(
+            super::combat::consume_bow_arrow_stack(&store, player_id, 17, 1).is_some(),
+            "equipped NG arrow consume must succeed"
+        );
+        {
+            let st = store.lock().unwrap();
+            let ch = st.character_by_id(char_id).unwrap();
+            assert_eq!(ch.items.iter().find(|it| it.id == other_grade_id).unwrap().amount, 5);
+            assert_eq!(ch.items.iter().find(|it| it.id == eq_ng_id).unwrap().amount, 1);
+        }
     }
 }

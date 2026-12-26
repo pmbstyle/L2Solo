@@ -629,7 +629,10 @@ pub(super) fn build_user_info_and_view_with_context(
     let radius = motion.map(|m| m.radius).unwrap_or(9.0);
     let size = motion.map(|m| m.size).unwrap_or(23.0);
     let is_crafter = i32::from(motion.map(|m| m.is_crafter).unwrap_or(false));
-    let is_spellcaster = matches!(ch.class_id, 10..=17 | 25..=30 | 38..=43 | 49..=52);
+    let is_spellcaster = matches!(
+        ch.class_id,
+        10..=17 | 25..=30 | 38..=43 | 49..=52 | 94..=98 | 103..=105 | 110..=112 | 115..=116
+    );
 
     let mut combat = l2_hot_combat_core::compute_player_combat_stats_with_effects(
         &l2_hot_combat_core::PlayerGearInputs {
