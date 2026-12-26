@@ -2142,10 +2142,19 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
     C4Contract {
         id: "d7.crest_size_alliance_war_stop_multibid_ch_funcs",
         domain: DomainId::Domain7,
-        title: "Crest size, alliance war stop, multi-bid & CH funcs",
+        title: "Crest size (3072B), alliance dissolve/war stop, multi-bid & CH funcs (hp/mp/exp/support/door/leave)",
         status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_endgame_systems::crest_size_alliance_war_stop_multibid_ch_funcs"],
         gap_reason: "",
+        temporary_shortcut: None,
+    },
+    C4Contract {
+        id: "d7.clan_hall_teleport_item_banish",
+        domain: DomainId::Domain7,
+        title: "Clan Hall teleport destinations, item creation & banish outsiders",
+        status: ContractStatus::Blind,
+        linked_checks: &[],
+        gap_reason: "C4 Clan Hall paid teleport destination menus, item creation production, and banish-outsiders functions are not yet implemented in clan_hall.rs, l2-clan-core, or C4Spec/Siege.lean (only hp/mp/exp/support buffs, door toggle, and leave-to-town respawn exist).",
         temporary_shortcut: None,
     },
     C4Contract {

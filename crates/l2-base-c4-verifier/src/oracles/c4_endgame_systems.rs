@@ -11865,6 +11865,32 @@ fn check_d7_alliance_full_lifecycle(
 
 const D7_HOUR_MS: i64 = 3_600_000;
 
+fn expect_html_reject(
+    c: &mut C4WireClient,
+    cmd: &str,
+    expected_substr: &str,
+    label: &str,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    let seq = c.next_seq();
+    c.bypass(cmd).map_err(fail_msg)?;
+    let hp = c
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x0f))
+        .map_err(|e| fail_ev(format!("{label} missing NpcHtmlMessage 0x0f"), e))?;
+    let html = decode_npc_html_message(&hp.body)
+        .map_err(|e| fail_msg(format!("{label} decode 0x0f: {e:?}")))?
+        .html;
+    c.wait_packet(hp.seq + 1, timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| fail_ev(format!("{label} missing ActionFailed 0x25 after 0x0f"), e))?;
+    if !html.to_lowercase().contains(&expected_substr.to_lowercase()) {
+        return Err(fail_ev(
+            format!("{label} HTML did not contain expected rejection '{expected_substr}'"),
+            html,
+        ));
+    }
+    Ok(html)
+}
+
 fn create_lv5_clan_live(
     c: &mut C4WireClient,
     db_path: &Path,
@@ -12474,11 +12500,16 @@ fn check_d7_crest_war_multibid_live(
         if read_clan_ro(&db_path, "CrDisClan").map_err(fail_msg)?.map_or(-1, |r| r.crest_id) != 0 {
             return Err(fail_msg("dissolving clan persisted crestId"));
         }
-        let seq_da = dis_c.next_seq();
-        dis_c.bypass("clan ally-create DisAlly").map_err(fail_msg)?;
-        dis_c.wait_packet(seq_da, timeout, |p| p.opcode == Some(0x25))
-            .map_err(|e| fail_ev("dissolving clan ally-create missing 0x25", e))?;
-        if read_clan_ro(&db_path, "CrDisClan").map_err(fail_msg)?.map_or(-1, |r| r.ally_id) != 0 {
+        let _ = expect_html_reject(
+            &mut dis_c,
+            "clan ally-create DisAlly",
+            "while your clan is dissolving",
+            "dissolving clan ally-create",
+            timeout,
+        )?;
+        if read_clan_ro(&db_path, "CrDisClan").map_err(fail_msg)?.map_or(-1, |r| r.ally_id) != 0
+            || read_alliance_ro(&db_path, "DisAlly").map_err(fail_msg)?.is_some()
+        {
             return Err(fail_msg("dissolving clan erroneously created an alliance"));
         }
         let seq_di_inv = lead_a.next_seq();
@@ -12578,6 +12609,7 @@ fn check_d7_crest_war_multibid_live(
         let port2 = harness.game_port();
         let (mut ch_c, _) = login_or_create_char(port2, "cw_ch", "CwChLead", 0, timeout).map_err(fail_msg)?;
         let (mut late_c, _) = login_or_create_char(port2, "cw_late", "CwLateLead", 0, timeout).map_err(fail_msg)?;
+        let late_oid_p2 = late_c.actor_id().ok_or_else(|| fail_msg("missing late_oid_p2"))?;
         let seq_di = ch_c.next_seq();
         admin_teleport_and_appear(&mut ch_c, MOONSTONE_HALL_DOOR_SPOT.0, MOONSTONE_HALL_DOOR_SPOT.1, MOONSTONE_HALL_DOOR_SPOT.2, timeout).map_err(fail_msg)?;
         let di_pkt = ch_c
@@ -12590,16 +12622,58 @@ fn check_d7_crest_war_multibid_live(
             .object_id;
         talk_to_npc_at(&mut ch_c, MOONSTONE_HALL_MGR_ID, MOONSTONE_HALL_MGR_SPOT, timeout).map_err(fail_msg)?;
         talk_to_npc_at(&mut late_c, MOONSTONE_HALL_MGR_ID, MOONSTONE_HALL_MGR_SPOT, timeout).map_err(fail_msg)?;
-        for cmd in [
-            format!("clan-hall door {MOONSTONE_HALL_ID}"),
-            format!("clan-hall func {MOONSTONE_HALL_ID} hp 80"),
-            format!("clan-hall buff {MOONSTONE_HALL_ID} 1204"),
-            format!("clan-hall leave {MOONSTONE_HALL_ID}"),
+        let pre_ch = read_clan_hall_ro(&db_path, MOONSTONE_HALL_ID)
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_msg("Moonstone Hall row missing before non-owner checks"))?;
+        if pre_ch.door_open
+            || pre_ch.hp_level != 0
+            || pre_ch.mp_level != 0
+            || pre_ch.exp_level != 0
+            || pre_ch.support_level != 0
+        {
+            return Err(fail_ev("Moonstone Hall did not start clean", format!("{pre_ch:?}")));
+        }
+        for (cmd, expected_msg) in [
+            (format!("clan-hall door {MOONSTONE_HALL_ID}"), "only authorized members"),
+            (format!("clan-hall func {MOONSTONE_HALL_ID} hp 80"), "function update rejected: not_authorized"),
+            (format!("clan-hall buff {MOONSTONE_HALL_ID} 1204"), "support buff rejected: not_authorized"),
+            (format!("clan-hall leave {MOONSTONE_HALL_ID}"), "only members"),
         ] {
-            let seq = late_c.next_seq();
-            late_c.bypass(&cmd).map_err(fail_msg)?;
-            late_c.wait_packet(seq, timeout, |p| p.opcode == Some(0x25))
-                .map_err(|e| fail_ev(format!("non-owner CH guard '{cmd}' missing 0x25"), e))?;
+            let seq_neg = late_c.next_seq();
+            let _ = expect_html_reject(
+                &mut late_c,
+                &cmd,
+                expected_msg,
+                &format!("non-owner CH guard '{cmd}'"),
+                timeout,
+            )?;
+            late_c.pump(Duration::from_millis(200));
+            let leaked_door = late_c.packets_from(seq_neg).any(|p| p.opcode == Some(0x4d));
+            let leaked_buff = late_c.packets_from(seq_neg).any(|p| {
+                p.opcode == Some(0x7f)
+                    && decode_abnormal_status_entries(&p.body)
+                        .is_ok_and(|e| e.iter().any(|&(id, _, _)| id == 1204))
+            });
+            let leaked_tp = late_c.packets_from(seq_neg).any(|p| {
+                decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == late_oid_p2)
+            });
+            let post_ch = read_clan_hall_ro(&db_path, MOONSTONE_HALL_ID)
+                .map_err(fail_msg)?
+                .ok_or_else(|| fail_msg("Moonstone Hall row missing after non-owner check"))?;
+            if leaked_door
+                || leaked_buff
+                || leaked_tp
+                || post_ch.door_open != pre_ch.door_open
+                || post_ch.hp_level != pre_ch.hp_level
+                || post_ch.mp_level != pre_ch.mp_level
+                || post_ch.exp_level != pre_ch.exp_level
+                || post_ch.support_level != pre_ch.support_level
+            {
+                return Err(fail_ev(
+                    format!("non-owner CH guard '{cmd}' leaked side effect or mutated DB"),
+                    format!("door={leaked_door} buff={leaked_buff} tp={leaked_tp} post={post_ch:?}"),
+                ));
+            }
         }
         let seq_dr = ch_c.next_seq();
         let _ = send_bypass_html(&mut ch_c, &format!("clan-hall door {MOONSTONE_HALL_ID}"), timeout).map_err(fail_msg)?;
@@ -12608,8 +12682,20 @@ fn check_d7_crest_war_multibid_live(
                 decode_door_status_update(&p.body).is_ok_and(|d| d.object_id == door_obj_id)
             })
             .map_err(|e| fail_ev("DoorStatusUpdate 0x4d missing on owner toggle", e))?;
-        if !decode_door_status_update(&ds_pkt.body).is_ok_and(|d| d.is_open) {
-            return Err(fail_msg("Moonstone Hall door did not open in 0x4d"));
+        if !decode_door_status_update(&ds_pkt.body).is_ok_and(|d| d.is_open)
+            || !read_clan_hall_ro(&db_path, MOONSTONE_HALL_ID).map_err(fail_msg)?.is_some_and(|r| r.door_open)
+        {
+            return Err(fail_msg("Moonstone Hall door did not open in 0x4d and DB"));
+        }
+        let _ = expect_html_reject(
+            &mut ch_c,
+            &format!("clan-hall func {MOONSTONE_HALL_ID} hp 300"),
+            "invalid_function",
+            "grade-2 invalid hp=300",
+            timeout,
+        )?;
+        if read_clan_hall_ro(&db_path, MOONSTONE_HALL_ID).map_err(fail_msg)?.is_some_and(|r| r.hp_level != 0) {
+            return Err(fail_msg("grade-2 invalid hp=300 persisted to DB"));
         }
         for (kind, lvl) in [("hp", 200i64), ("mp", 30), ("exp", 40), ("support", 5)] {
             let html = send_bypass_html(&mut ch_c, &format!("clan-hall func {MOONSTONE_HALL_ID} {kind} {lvl}"), timeout).map_err(fail_msg)?;
@@ -12617,10 +12703,37 @@ fn check_d7_crest_war_multibid_live(
                 return Err(fail_ev(format!("CH func {kind}={lvl} failed"), html));
             }
         }
+        let fn_row = read_clan_hall_ro(&db_path, MOONSTONE_HALL_ID)
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_msg("Moonstone Hall row missing after func updates"))?;
+        if !fn_row.door_open
+            || fn_row.hp_level != 200
+            || fn_row.mp_level != 30
+            || fn_row.exp_level != 40
+            || fn_row.support_level != 5
+        {
+            return Err(fail_ev(
+                "CH func DB persistence mismatch after hp/mp/exp/support updates",
+                format!("{fn_row:?}"),
+            ));
+        }
         let seq_bneg = ch_c.next_seq();
-        ch_c.bypass(&format!("clan-hall buff {MOONSTONE_HALL_ID} 1086")).map_err(fail_msg)?;
-        ch_c.wait_packet(seq_bneg, timeout, |p| p.opcode == Some(0x25))
-            .map_err(|e| fail_ev("tier-6 buff 1086 missing 0x25", e))?;
+        let _ = expect_html_reject(
+            &mut ch_c,
+            &format!("clan-hall buff {MOONSTONE_HALL_ID} 1086"),
+            "invalid_function",
+            "tier-6 buff 1086",
+            timeout,
+        )?;
+        ch_c.pump(Duration::from_millis(200));
+        if ch_c.packets_from(seq_bneg).any(|p| {
+            (p.opcode == Some(0x7f)
+                && decode_abnormal_status_entries(&p.body)
+                    .is_ok_and(|e| e.iter().any(|&(id, _, _)| id == 1086)))
+                || decode_magic_skill_use(&p.body).is_ok_and(|m| m.skill_id == 1086)
+        }) {
+            return Err(fail_msg("tier-6 buff 1086 leaked cast or abnormal status effect"));
+        }
         let seq_buf = ch_c.next_seq();
         let _ = send_bypass_html(&mut ch_c, &format!("clan-hall buff {MOONSTONE_HALL_ID} 1204"), timeout).map_err(fail_msg)?;
         ch_c.pump(Duration::from_millis(250));
@@ -12721,7 +12834,8 @@ fn check_d7_clan_penalties_5d_7d_10d_live(
         let (mut p3, p3_ui) = login_or_create_char(game_port, "pen_p3", "PenChar3", 0, timeout).map_err(fail_msg)?;
         let (mut p4, p4_ui) = login_or_create_char(game_port, "pen_p4", "PenChar4", 0, timeout).map_err(fail_msg)?;
         let (mut p5, _) = login_or_create_char(game_port, "pen_p5", "PenChar5", 0, timeout).map_err(fail_msg)?;
-        for (client, dx) in [(&mut p1, 0), (&mut p2, 25), (&mut p3, 50), (&mut p4, 75), (&mut p5, 100)] {
+        let (mut p6, p6_ui) = login_or_create_char(game_port, "pen_p6", "PenChar6", 0, timeout).map_err(fail_msg)?;
+        for (client, dx) in [(&mut p1, 0), (&mut p2, 25), (&mut p3, 50), (&mut p4, 75), (&mut p5, 100), (&mut p6, 125)] {
             admin_set_level(client, 10, timeout).map_err(fail_msg)?;
             admin_teleport_and_appear(
                 client,
@@ -12746,10 +12860,14 @@ fn check_d7_clan_penalties_5d_7d_10d_live(
         p2.wait_packet(seq_inv2, timeout, |p| p.opcode == Some(0x32)).map_err(fail_msg)?;
         p2.request_answer_join_pledge(1).map_err(fail_msg)?;
         p2.pump(Duration::from_millis(300));
-        let seq_nl_cd = p2.next_seq();
-        p2.bypass("clan cancel-dissolve").map_err(fail_msg)?;
-        p2.wait_packet(seq_nl_cd, timeout, |p| p.opcode == Some(0x25))
-            .map_err(|e| fail_ev("non-leader cancel-dissolve missing 0x25", e))?;
+        talk_to_npc_at(&mut p2, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+        let _ = expect_html_reject(
+            &mut p2,
+            "clan cancel-dissolve",
+            "only the clan leader",
+            "non-leader cancel-dissolve on ParityClanPen",
+            timeout,
+        )?;
 
         let leave_before = now_epoch_ms();
         p2.request_withdrawal_pledge().map_err(fail_msg)?;
@@ -12828,14 +12946,32 @@ fn check_d7_clan_penalties_5d_7d_10d_live(
             return Err(fail_msg("oust cooldown failed to block clan create with cooldown HTML"));
         }
 
-        // Fresh clean clan ParityClanDis: cancel-dissolve neg -> dissolve 7d/10d -> pending negs -> cancel positive -> re-dissolve.
+        // Fresh clean clan ParityClanDis: recruit p6 -> cancel-dissolve neg -> dissolve 7d/10d -> pending negs (incl. non-leader cancel on active dissolve) -> cancel positive -> re-dissolve.
         talk_to_npc_at(&mut p5, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
         p5.bypass(&format!("clan create {DIS_CLAN}")).map_err(fail_msg)?;
         p5.pump(Duration::from_millis(400));
-        let seq_cd_neg = p5.next_seq();
-        p5.bypass("clan cancel-dissolve").map_err(fail_msg)?;
-        p5.wait_packet(seq_cd_neg, timeout, |p| p.opcode == Some(0x25))
-            .map_err(|e| fail_ev("cancel-dissolve while not dissolving missing 0x25", e))?;
+        let dis_clan_id = read_clan_ro(&db_path, DIS_CLAN)
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_msg("ParityClanDis missing after create"))?
+            .id;
+        let seq_inv6 = p6.next_seq();
+        p5.request_join_pledge(p6_ui.actor_id).map_err(fail_msg)?;
+        p6.wait_packet(seq_inv6, timeout, |p| p.opcode == Some(0x32)).map_err(fail_msg)?;
+        p6.request_answer_join_pledge(1).map_err(fail_msg)?;
+        p6.pump(Duration::from_millis(300));
+        if read_char_ro(&db_path, "PenChar6").map_err(fail_msg)?.clan_id != dis_clan_id {
+            return Err(fail_msg("PenChar6 failed to join ParityClanDis"));
+        }
+        let _ = expect_html_reject(
+            &mut p5,
+            "clan cancel-dissolve",
+            "not pending",
+            "cancel-dissolve while not dissolving",
+            timeout,
+        )?;
+        if read_clan_ro(&db_path, DIS_CLAN).map_err(fail_msg)?.map_or(-1, |r| r.dissolving_expiry) != 0 {
+            return Err(fail_msg("cancel-dissolve while not dissolving changed dissolving_expiry"));
+        }
 
         let dis_before = now_epoch_ms();
         p5.bypass("clan dissolve").map_err(fail_msg)?;
@@ -12855,10 +12991,30 @@ fn check_d7_clan_penalties_5d_7d_10d_live(
                 format!("dis={} p5_create={}", dis_row.dissolving_expiry, p5_dis.clan_create_expiry),
             ));
         }
-        let seq_dis2 = p5.next_seq();
-        p5.bypass("clan dissolve").map_err(fail_msg)?;
-        p5.wait_packet(seq_dis2, timeout, |p| p.opcode == Some(0x25))
-            .map_err(|e| fail_ev("second dissolve while pending missing 0x25", e))?;
+        let _ = expect_html_reject(
+            &mut p5,
+            "clan dissolve",
+            "already pending",
+            "second dissolve while pending",
+            timeout,
+        )?;
+        if read_clan_ro(&db_path, DIS_CLAN).map_err(fail_msg)?.map(|r| r.dissolving_expiry) != Some(dis_row.dissolving_expiry) {
+            return Err(fail_msg("second dissolve while pending altered dissolving_expiry"));
+        }
+        // Non-leader member p6 CANNOT cancel an ACTIVE pending dissolution.
+        talk_to_npc_at(&mut p6, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+        let _ = expect_html_reject(
+            &mut p6,
+            "clan cancel-dissolve",
+            "only the clan leader",
+            "non-leader cancel-dissolve on active dissolving ParityClanDis",
+            timeout,
+        )?;
+        if read_clan_ro(&db_path, DIS_CLAN).map_err(fail_msg)?.map(|r| r.dissolving_expiry) != Some(dis_row.dissolving_expiry)
+            || read_char_ro(&db_path, "PenChar5").map_err(fail_msg)?.clan_create_expiry != p5_dis.clan_create_expiry
+        {
+            return Err(fail_msg("non-leader cancel-dissolve altered active dissolving_expiry or leader create expiry"));
+        }
         let seq_di_inv = p5.next_seq();
         let seq_p4_dis = p4.next_seq();
         p5.request_join_pledge(p4_ui.actor_id).map_err(fail_msg)?;
@@ -12870,7 +13026,10 @@ fn check_d7_clan_penalties_5d_7d_10d_live(
         }
 
         // Cancel dissolve positive control: clears BOTH dissolvingExpiryTime and clanCreateExpiryTime; invites work again.
-        let _ = send_bypass_html(&mut p5, "clan cancel-dissolve", timeout).map_err(fail_msg)?;
+        let cancel_html = send_bypass_html(&mut p5, "clan cancel-dissolve", timeout).map_err(fail_msg)?;
+        if !cancel_html.to_lowercase().contains("has been cancelled") {
+            return Err(fail_ev("cancel-dissolve positive control unexpected HTML", cancel_html));
+        }
         let cancelled_row = read_clan_ro(&db_path, DIS_CLAN)
             .map_err(fail_msg)?
             .ok_or_else(|| fail_msg("ParityClanDis missing after cancel-dissolve"))?;
@@ -12895,7 +13054,7 @@ fn check_d7_clan_penalties_5d_7d_10d_live(
             return Err(fail_msg("ParityClanDis failed to re-enter pending dissolution"));
         }
 
-        for cli in [&mut p5, &mut p4, &mut p3, &mut p2, &mut p1] {
+        for cli in [&mut p6, &mut p5, &mut p4, &mut p3, &mut p2, &mut p1] {
             cli.logout_graceful(Duration::from_secs(2));
         }
 
@@ -12955,10 +13114,23 @@ fn check_d7_clan_penalties_5d_7d_10d_live(
         if read_clan_ro(&db_path, "TooSoonClan").map_err(fail_msg)?.is_some() || !has_cd_html(&p5, seq_too_soon) {
             return Err(fail_msg("10d leader create cooldown failed to block create at +8d"));
         }
-        let seq_fin_cancel = p5.next_seq();
-        p5.bypass("clan cancel-dissolve").map_err(fail_msg)?;
-        p5.wait_packet(seq_fin_cancel, timeout, |p| p.opcode == Some(0x25))
-            .map_err(|e| fail_ev("cancel-dissolve after finalization missing 0x25", e))?;
+        if read_char_ro(&db_path, "PenChar6").map_err(fail_msg)?.clan_id != 0 {
+            return Err(fail_msg("PenChar6 was not released from finalized ParityClanDis at +8d"));
+        }
+        let _ = expect_html_reject(
+            &mut p5,
+            "clan cancel-dissolve",
+            "no clan",
+            "cancel-dissolve after finalization",
+            timeout,
+        )?;
+        let p5_after_cancel_neg = read_char_ro(&db_path, "PenChar5").map_err(fail_msg)?;
+        if p5_after_cancel_neg.clan_id != 0 || p5_after_cancel_neg.clan_create_expiry != p5_after_fin.clan_create_expiry {
+            return Err(fail_ev(
+                "cancel-dissolve after finalization altered leader state",
+                format!("before={p5_after_fin:?} after={p5_after_cancel_neg:?}"),
+            ));
+        }
         p5.logout_graceful(Duration::from_secs(2));
 
         // Phase 4 (+11d): 10d leader create cooldown expired & dissolved clan name reusable.
