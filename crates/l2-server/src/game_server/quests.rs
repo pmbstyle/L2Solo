@@ -4318,19 +4318,15 @@ mod tests {
             st.sim.config.general.quest_exp_rate = None;
             st.sim.config.general.quest_sp_rate = None;
             let mut out = Vec::new();
-            // Lv19 negative control: must NOT promote and must KEEP quest items.
-            assert!(on_talk(&rt1.world_data, &rt1.store, &mut st, conn1, 7010, obj1, &mut out));
+            // C4: Q401 awards Medallion of Warrior (1145) + 3200 EXP / 1500 SP at Lv19 without auto-promoting.
             let ch_before = rt1.store.lock().unwrap().character_by_id(char1).unwrap();
-            assert_eq!(ch_before.class_id, 0, "Lv19 must not promote to Warrior");
-            assert!(ch_before.items.iter().any(|it| it.self_id == 1144 && it.amount == 20));
-            // Raise to Lv20 and re-talk: promotes to Warrior (1) + awards 3200 EXP / 1500 SP!
             let exp_before = ch_before.exp;
             let sp_before = ch_before.sp;
-            rt1.store.lock().unwrap().conn_execute_for_test(&format!("UPDATE characters SET level = 20 WHERE id = {char1}"));
-            out.clear();
             assert!(on_talk(&rt1.world_data, &rt1.store, &mut st, conn1, 7010, obj1, &mut out));
             let ch_after = rt1.store.lock().unwrap().character_by_id(char1).unwrap();
-            assert_eq!(ch_after.class_id, 1, "Lv20 Q401 turn-in must promote to Warrior");
+            assert_eq!(ch_after.class_id, 0, "Q401 turn-in must leave class promotion to a Grand Master");
+            assert!(ch_after.items.iter().any(|it| it.self_id == 1145 && it.amount == 1));
+            assert!(!ch_after.items.iter().any(|it| it.self_id == 1144));
             assert_eq!(ch_after.exp - exp_before, 3200);
             assert_eq!(ch_after.sp - sp_before, 1500);
         }
@@ -4370,7 +4366,7 @@ mod tests {
             handle_bypass_quest(&rt2, &mut st, conn2, &["quest", "402", "finish"], &mut out);
             let db = rt2.store.lock().unwrap();
             let ch = db.character_by_id(char2).unwrap();
-            assert_eq!(ch.class_id, 4, "Q402 finish must promote to Knight");
+            assert_eq!(ch.class_id, 0, "Q402 finish must leave class promotion to a Grand Master");
             assert_eq!(ch.exp - exp0, 3200);
             assert_eq!(ch.sp - sp0, 1500);
             assert!(ch.items.iter().any(|it| it.self_id == 1161));

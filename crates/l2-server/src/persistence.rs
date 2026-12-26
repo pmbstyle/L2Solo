@@ -5406,6 +5406,64 @@ impl WorldStore {
         Ok(())
     }
 
+    /// Atomically verifies `expected_class_id`, consumes one unequipped copy of
+    /// every item in `required_self_ids`, and updates `classId` plus vitals.
+    /// Rolls back all item removals if any item is missing or the class changed.
+    #[allow(clippy::too_many_arguments)]
+    pub fn transfer_class_consuming_items(
+        &mut self,
+        character_id: i64,
+        expected_class_id: i32,
+        target_class_id: i32,
+        required_self_ids: &[u32],
+        hp: f64,
+        max_hp: f64,
+        mp: f64,
+        max_mp: f64,
+    ) -> io::Result<Result<(), &'static str>> {
+        if !hp.is_finite() || !max_hp.is_finite() || !mp.is_finite() || !max_mp.is_finite() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "non-finite vitals value",
+            ));
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        let db_class: i32 = tx
+            .query_row(
+                "SELECT classId FROM characters WHERE id = ?1",
+                params![character_id],
+                |r| r.get(0),
+            )
+            .map_err(sql_err)?;
+        if db_class != expected_class_id {
+            return Ok(Err("class_changed"));
+        }
+        for &self_id in required_self_ids {
+            if tx_consume_item_across_stacks(&tx, character_id, self_id, 1).is_err() {
+                return Ok(Err("missing_required_item"));
+            }
+        }
+        tx.execute(
+            "UPDATE characters SET classId = ?1, hp = ?2, maxHp = ?3, mp = ?4, maxMp = ?5 \
+             WHERE id = ?6",
+            params![target_class_id, hp, max_hp, mp, max_mp, character_id],
+        )
+        .map_err(sql_err)?;
+        tx.execute(
+            "UPDATE character_subclasses SET classId = ?1, hp = ?2, mp = ?3 \
+             WHERE characterId = ?4 AND active != 0",
+            params![target_class_id, hp, mp, character_id],
+        )
+        .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        Ok(Ok(()))
+    }
+
     pub fn fetch_saved_locations(&self, character_id: i64) -> io::Result<Vec<SavedLocationRecord>> {
         let mut stmt = self
             .conn

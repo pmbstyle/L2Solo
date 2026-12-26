@@ -4950,7 +4950,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     }
 
     if config.matches_check("c4_services_world::class_transfers_1_2_3") {
-        let r = check_d6_class_transfers_1_2_3(game_port, &db_path, timeout);
+        let r = check_d6_class_transfers_1_2_3(game_port, &db_path, &config.data_dir, timeout);
         record_check(&mut ctx, "c4_services_world::class_transfers_1_2_3", GROUP, r);
     }
     if config.matches_check("c4_services_world::subclass_system") {
@@ -10758,9 +10758,525 @@ fn wait_npc_html_after_bypass(
         .map_err(|e| format!("decode NpcHtmlMessage: {e}"))
 }
 
+fn load_npc_spawn_spots_from_data(
+    data_dir: &Path,
+    wanted_ids: &[i32],
+) -> Result<std::collections::HashMap<i32, Vec<(i32, i32, i32)>>, String> {
+    let wanted: HashSet<i32> = wanted_ids.iter().copied().collect();
+    let mut out: std::collections::HashMap<i32, Vec<(i32, i32, i32)>> =
+        std::collections::HashMap::new();
+    let spawns_dir = data_dir.join("Npcs").join("Spawns");
+    let entries = fs::read_dir(&spawns_dir)
+        .map_err(|e| format!("read {}: {e}", spawns_dir.display()))?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|s| s.to_str()) != Some("json") {
+            continue;
+        }
+        let raw = match fs::read_to_string(&path) {
+            Ok(s) => s,
+            Err(_) => continue,
+        };
+        let Ok(val) = serde_json::from_str::<Value>(&raw) else {
+            continue;
+        };
+        let zones = match val.as_array() {
+            Some(arr) => arr.as_slice(),
+            None => std::slice::from_ref(&val),
+        };
+        for zone in zones {
+            let bounds_pt = zone
+                .get("bounds")
+                .and_then(Value::as_array)
+                .and_then(|b| b.first())
+                .and_then(|b| {
+                    let x = b.get("locX").and_then(Value::as_i64)? as i32;
+                    let y = b.get("locY").and_then(Value::as_i64)? as i32;
+                    let min_z = b.get("minZ").and_then(Value::as_i64).unwrap_or(-3500) as i32;
+                    let max_z = b.get("maxZ").and_then(Value::as_i64).unwrap_or(min_z as i64) as i32;
+                    Some((x, y, (min_z + max_z) / 2))
+                });
+            let Some(spawns) = zone.get("spawns").and_then(Value::as_array) else {
+                continue;
+            };
+            for sp in spawns {
+                let Some(sid) = sp.get("selfId").and_then(Value::as_i64).map(|v| v as i32) else {
+                    continue;
+                };
+                if !wanted.contains(&sid) {
+                    continue;
+                }
+                let coords = sp.get("coords").and_then(Value::as_array);
+                let mut added = false;
+                if let Some(arr) = coords {
+                    for c in arr {
+                        if let (Some(x), Some(y), Some(z)) = (
+                            c.get("locX").and_then(Value::as_i64),
+                            c.get("locY").and_then(Value::as_i64),
+                            c.get("locZ").and_then(Value::as_i64),
+                        ) {
+                            out.entry(sid).or_default().push((x as i32, y as i32, z as i32));
+                            added = true;
+                        }
+                    }
+                }
+                if !added {
+                    if let Some(pt) = bounds_pt {
+                        out.entry(sid).or_default().push(pt);
+                    }
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn npc_first_spot(
+    spots: &std::collections::HashMap<i32, Vec<(i32, i32, i32)>>,
+    npc_id: i32,
+) -> Result<(i32, i32, i32), String> {
+    spots
+        .get(&npc_id)
+        .and_then(|v| v.first().copied())
+        .ok_or_else(|| format!("missing static spawn coordinate for NPC {npc_id}"))
+}
+
+fn quest_event_at(
+    c: &mut C4WireClient,
+    npc_id: i32,
+    spot: (i32, i32, i32),
+    quest_id: i32,
+    event: &str,
+    timeout: Duration,
+) -> Result<String, String> {
+    let html = open_quest_dialog_at(c, npc_id, spot, quest_id, timeout)?;
+    let cmd = format!("bypass -h quest {quest_id} {event}");
+    if !html.contains(&cmd) {
+        return Err(format!("q{quest_id} at npc {npc_id} missing '{event}' link: {html}"));
+    }
+    let out = wait_npc_html_after_bypass(c, &format!("quest {quest_id} {event}"), timeout)?;
+    c.pump(Duration::from_millis(120));
+    Ok(out)
+}
+
+fn quest_cond_ro(db_path: &Path, cname: &str, quest_id: i32) -> Result<(String, i32), String> {
+    let Some((state, vars_json)) = read_quest_state_ro(db_path, cname, quest_id)? else {
+        return Ok(("created".to_string(), 0));
+    };
+    let cond = serde_json::from_str::<Value>(&vars_json)
+        .ok()
+        .and_then(|v| v.get("cond").and_then(|c| c.as_str().and_then(|s| s.parse::<i32>().ok()).or_else(|| c.as_i64().map(|n| n as i32))))
+        .unwrap_or(0);
+    Ok((state, cond))
+}
+
+fn wait_and_kill_spawned_quest_mob(
+    c: &mut C4WireClient,
+    actor_id: i32,
+    template_id: i32,
+    center: (i32, i32, i32),
+    since_seq: u64,
+    excluded: &mut HashSet<i32>,
+    max_secs: u64,
+    timeout: Duration,
+) -> Result<i32, String> {
+    admin_teleport_and_appear(c, center.0, center.1, center.2, timeout)?;
+    let deadline = Instant::now() + Duration::from_secs(max_secs);
+    let mut mob_opt = None;
+    while Instant::now() < deadline {
+        c.pump(Duration::from_millis(150));
+        let mut best: Option<(f64, i32, i32, i32, i32)> = None;
+        for p in c.packets_from(since_seq) {
+            if p.opcode == Some(0x16) {
+                if let Ok(info) = decode_npc_info_header(&p.body) {
+                    if info.template_id == template_id && !excluded.contains(&info.object_id) {
+                        let d = dist_2d(info.x, info.y, center.0, center.1);
+                        if d <= 3500.0 && best.is_none_or(|b| d < b.0) {
+                            best = Some((d, info.object_id, info.x, info.y, info.z));
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(b) = best {
+            mob_opt = Some(b);
+            break;
+        }
+    }
+    let (_, oid, mx, my, mz) = mob_opt.ok_or_else(|| {
+        format!("spawned quest mob {template_id} did not appear near {center:?}")
+    })?;
+    let (ax, ay, _) = c.actor_loc();
+    if dist_2d(ax, ay, mx, my) > 120.0 {
+        admin_teleport_and_appear(c, mx + 25, my, mz, timeout)?;
+        c.pump(Duration::from_millis(120));
+    }
+    let seq_kill = c.next_seq();
+    select_target(c, oid, mx, my, mz, timeout).map_err(|e| format!("select spawned quest mob {template_id} oid={oid}: {e}"))?;
+    let mut last_send = Instant::now() - Duration::from_secs(2);
+    while Instant::now() < deadline {
+        if last_send.elapsed() >= Duration::from_millis(750) {
+            c.attack(oid, mx, my, mz, false)?;
+            last_send = Instant::now();
+        }
+        let _ = c.poll_packet(Duration::from_millis(140));
+        let (mob_died, actor_died) = {
+            let mut md = false;
+            let mut ad = false;
+            for p in c.packets_from(seq_kill) {
+                if p.opcode == Some(0x06) {
+                    if let Ok(d) = decode_die(&p.body) {
+                        if d.object_id == oid {
+                            md = true;
+                            break;
+                        }
+                        if d.object_id == actor_id {
+                            ad = true;
+                        }
+                    }
+                }
+            }
+            (md, ad)
+        };
+        if mob_died {
+            excluded.insert(oid);
+            c.pump(Duration::from_millis(200));
+            return Ok(oid);
+        }
+        if actor_died {
+            return Err(format!("actor died while fighting quest mob {template_id}"));
+        }
+    }
+    Err(format!("timed out killing spawned quest mob {template_id} oid={oid}"))
+}
+
+fn find_live_mob_any(
+    c: &C4WireClient,
+    template_ids: &[i32],
+    excluded: &HashSet<i32>,
+    max_dist: f64,
+) -> Option<(i32, i32, i32, i32, i32)> {
+    let (ax, ay, _) = c.actor_loc();
+    let mut latest: std::collections::HashMap<i32, (i32, i32, i32, i32)> =
+        std::collections::HashMap::new();
+    let mut dead: HashSet<i32> = HashSet::new();
+    for p in c.packets_from(0) {
+        match p.opcode {
+            Some(0x16) => {
+                if let Ok(info) = decode_npc_info_header(&p.body) {
+                    if template_ids.contains(&info.template_id) && !excluded.contains(&info.object_id) {
+                        dead.remove(&info.object_id);
+                        latest.insert(info.object_id, (info.template_id, info.x, info.y, info.z));
+                    }
+                }
+            }
+            Some(0x06) => {
+                if let Ok(d) = decode_die(&p.body) {
+                    dead.insert(d.object_id);
+                }
+            }
+            Some(0x12) => {
+                if let Ok(del) = decode_delete_object_id(&p.body) {
+                    latest.remove(&del);
+                }
+            }
+            _ => {}
+        }
+    }
+    latest
+        .into_iter()
+        .filter(|(oid, _)| !dead.contains(oid))
+        .map(|(oid, (tid, x, y, z))| (dist_2d(ax, ay, x, y), oid, tid, x, y, z))
+        .filter(|&(d, _, _, _, _, _)| d <= max_dist)
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, oid, tid, x, y, z)| (oid, tid, x, y, z))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn hunt_mobs_until(
+    c: &mut C4WireClient,
+    actor_id: i32,
+    template_ids: &[i32],
+    spots: &[(i32, i32, i32)],
+    excluded: &mut HashSet<i32>,
+    max_kills: usize,
+    label: &str,
+    timeout: Duration,
+    on_after_kill: impl FnMut(&mut C4WireClient, &HashSet<i32>) -> Result<bool, String>,
+) -> Result<usize, String> {
+    hunt_mobs_until_inner(c, actor_id, template_ids, spots, excluded, max_kills, label, timeout, &[], false, None, on_after_kill)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn hunt_mobs_until_inner(
+    c: &mut C4WireClient,
+    actor_id: i32,
+    template_ids: &[i32],
+    spots: &[(i32, i32, i32)],
+    excluded: &mut HashSet<i32>,
+    max_kills: usize,
+    label: &str,
+    timeout: Duration,
+    fight_pots: &[(i32, u64)],
+    hop_spot_each_kill: bool,
+    safe_rest_spot: Option<(i32, i32, i32)>,
+    mut on_after_kill: impl FnMut(&mut C4WireClient, &HashSet<i32>) -> Result<bool, String>,
+) -> Result<usize, String> {
+    if spots.is_empty() {
+        return Err(format!("{label}: no spawn spots configured for {template_ids:?}"));
+    }
+    let mut kills = 0usize;
+    let mut spot_idx = 0usize;
+    let t_start = Instant::now();
+    let mut empty_sweeps = 0usize;
+    let mut last_tp = Instant::now() - Duration::from_secs(10);
+    let mut pot_oids: Vec<(i32, u64, Option<i32>, Instant)> = fight_pots
+        .iter()
+        .map(|&(iid, iv)| (iid, iv, None, Instant::now() - Duration::from_secs(60)))
+        .collect();
+    let mut cur_hp: u32 = 0;
+    let mut max_hp_seen: u32 = 0;
+    for pkt in c.packets_from(0) {
+        if pkt.opcode == Some(0x0e) {
+            if let Ok(su) = decode_status_update(&pkt.body) {
+                if su.object_id == actor_id {
+                    for &(a, v) in &su.attrs {
+                        if a == 0x09 && v > 0 {
+                            cur_hp = v;
+                            max_hp_seen = max_hp_seen.max(v);
+                        } else if a == 0x0a && v > 0 {
+                            max_hp_seen = max_hp_seen.max(v);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if !pot_oids.is_empty() {
+        if let Ok(inv) = request_items_list(c, timeout) {
+            for entry in &mut pot_oids {
+                entry.2 = inv.iter().find(|it| it.item_id == entry.0).map(|it| it.object_id);
+            }
+        }
+    }
+    while kills < max_kills {
+        let mut target = find_live_mob_any(c, template_ids, excluded, 2200.0);
+        if target.is_none() || last_tp.elapsed() > Duration::from_secs(45) {
+            let sp = spots[spot_idx % spots.len()];
+            spot_idx += 1;
+            admin_teleport_and_appear(c, sp.0, sp.1, sp.2, timeout)?;
+            c.pump(Duration::from_millis(260));
+            last_tp = Instant::now();
+            target = find_live_mob_any(c, template_ids, excluded, 3200.0);
+        }
+        let Some((oid, tid, mx, my, mz)) = target else {
+            empty_sweeps += 1;
+            if empty_sweeps >= spots.len().saturating_mul(2) {
+                if empty_sweeps > spots.len().saturating_mul(6) + 20 {
+                    return Err(format!("{label}: timed out waiting for respawn of {template_ids:?}"));
+                }
+                c.pump(Duration::from_millis(1200));
+            }
+            continue;
+        };
+        empty_sweeps = 0;
+        let (ax, ay, _) = c.actor_loc();
+        if dist_2d(ax, ay, mx, my) > 120.0 {
+            admin_teleport_and_appear(c, mx + 25, my, mz, timeout)?;
+            c.pump(Duration::from_millis(120));
+        }
+        let seq_kill = c.next_seq();
+        if let Err(e) = select_target(c, oid, mx, my, mz, timeout) {
+            eprintln!("[ct] {label}: select_target tid={tid} oid={oid} retry after: {e}");
+            excluded.insert(oid);
+            continue;
+        }
+        let deadline = Instant::now() + Duration::from_secs(if pot_oids.is_empty() { 30 } else { 60 });
+        let mut last_send = Instant::now() - Duration::from_secs(2);
+        let mut died = false;
+        while Instant::now() < deadline {
+            let hp_low = max_hp_seen > 0 && cur_hp > 0 && (cur_hp as i64) * 100 < (max_hp_seen as i64) * 85;
+            for entry in &mut pot_oids {
+                if let Some(poid) = entry.2 {
+                    let eff_iv = if entry.0 == 5592 && hp_low { entry.1.min(2_000) } else { entry.1 };
+                    if entry.3.elapsed() >= Duration::from_millis(eff_iv) {
+                        let _ = c.use_item(poid);
+                        entry.3 = Instant::now();
+                    }
+                }
+            }
+            if last_send.elapsed() >= Duration::from_millis(700) {
+                c.attack(oid, mx, my, mz, false)?;
+                last_send = Instant::now();
+            }
+            let _ = c.poll_packet(Duration::from_millis(50));
+            for p in c.packets_from(seq_kill) {
+                if p.opcode == Some(0x0e) {
+                    if let Ok(su) = decode_status_update(&p.body) {
+                        if su.object_id == actor_id {
+                            for &(a, v) in &su.attrs {
+                                if a == 0x09 && v > 0 {
+                                    cur_hp = v;
+                                    max_hp_seen = max_hp_seen.max(v);
+                                } else if a == 0x0a && v > 0 {
+                                    max_hp_seen = max_hp_seen.max(v);
+                                }
+                            }
+                        }
+                    }
+                } else if p.opcode == Some(0x06) {
+                    if let Ok(d) = decode_die(&p.body) {
+                        if d.object_id == oid {
+                            died = true;
+                            break;
+                        }
+                        if d.object_id == actor_id {
+                            return Err(format!("{label}: actor died killing mob {tid} oid={oid}"));
+                        }
+                    }
+                }
+            }
+            if died {
+                break;
+            }
+        }
+        if !died {
+            excluded.insert(oid);
+            continue;
+        }
+        excluded.insert(oid);
+        kills += 1;
+        if kills <= 3 {
+            let sm = c.packets_from(seq_kill).filter(|p| p.opcode == Some(0x64)).count();
+            let atk = c.packets_from(seq_kill).filter(|p| p.opcode == Some(0x05)).count();
+            let msu = c.packets_from(seq_kill).filter(|p| p.opcode == Some(0x48)).count();
+            eprintln!("[ct] {label} kill#{kills} tid={tid} elapsed={}ms atk={atk} msu={msu} sysmsg={sm}", t_start.elapsed().as_millis());
+        }
+        c.pump(Duration::from_millis(80));
+        if hop_spot_each_kill {
+            eprintln!("[ct] {label} post-kill#{kills} elapsed={}ms hp={cur_hp}/{max_hp_seen}", t_start.elapsed().as_millis());
+            last_tp = Instant::now() - Duration::from_secs(60);
+        }
+        if let Some(rest) = safe_rest_spot {
+            if max_hp_seen > 0 && cur_hp > 0 && (cur_hp as i64) * 100 < (max_hp_seen as i64) * 75 {
+                let target_hp = ((max_hp_seen as u64) * 90 / 100) as u32;
+                let _ = admin_teleport_and_appear(c, rest.0, rest.1, rest.2, timeout);
+                let rest_start = Instant::now();
+                let mut rest_seq = c.next_seq();
+                while cur_hp < target_hp && rest_start.elapsed() < Duration::from_secs(45) {
+                    for entry in &mut pot_oids {
+                        if entry.0 == 1539 {
+                            if let Some(poid) = entry.2 {
+                                if entry.3.elapsed() >= Duration::from_millis(entry.1) {
+                                    let _ = c.use_item(poid);
+                                    entry.3 = Instant::now();
+                                }
+                            }
+                        }
+                    }
+                    c.pump(Duration::from_millis(500));
+                    for p in c.packets_from(rest_seq) {
+                        if p.opcode == Some(0x0e) {
+                            if let Ok(su) = decode_status_update(&p.body) {
+                                if su.object_id == actor_id {
+                                    for &(a, v) in &su.attrs {
+                                        if a == 0x09 && v > 0 {
+                                            cur_hp = v;
+                                            max_hp_seen = max_hp_seen.max(v);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    rest_seq = c.next_seq();
+                }
+                eprintln!("[ct] {label} rested in town -> hp={cur_hp}/{max_hp_seen} ({}ms)", rest_start.elapsed().as_millis());
+                last_tp = Instant::now() - Duration::from_secs(60);
+            }
+        }
+        if kills % 20 == 0 {
+            eprintln!("[ct] {label}: {kills} kills ({} ms)", t_start.elapsed().as_millis());
+            let _ = admin_full_buff(c, timeout);
+        }
+        if on_after_kill(c, excluded)? {
+            eprintln!("[ct] {label}: done in {kills} kills ({} ms)", t_start.elapsed().as_millis());
+            return Ok(kills);
+        }
+    }
+    Err(format!("{label}: reached max_kills={max_kills} without satisfying completion"))
+}
+
+fn collect_spots_for(
+    all: &std::collections::HashMap<i32, Vec<(i32, i32, i32)>>,
+    ids: &[i32],
+    cap: usize,
+) -> Vec<(i32, i32, i32)> {
+    let mut out = Vec::new();
+    for &id in ids {
+        if let Some(v) = all.get(&id) {
+            for &pt in v {
+                if out.iter().all(|&e: &(i32, i32, i32)| dist_2d(e.0, e.1, pt.0, pt.1) > 450.0) {
+                    out.push(pt);
+                    if out.len() >= cap {
+                        return out;
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+fn equip_item_by_self_id(
+    c: &mut C4WireClient,
+    self_id: i32,
+    timeout: Duration,
+) -> Result<(), String> {
+    let inv = request_items_list(c, timeout)?;
+    let entry = inv
+        .iter()
+        .find(|it| it.item_id == self_id)
+        .ok_or_else(|| format!("item {self_id} missing in inventory"))?;
+    if !entry.equipped {
+        c.use_item(entry.object_id)?;
+        c.pump(Duration::from_millis(180));
+    }
+    Ok(())
+}
+
+fn use_item_by_self_id(
+    c: &mut C4WireClient,
+    self_id: i32,
+    timeout: Duration,
+) -> Result<(), String> {
+    let inv = request_items_list(c, timeout)?;
+    if let Some(entry) = inv.iter().find(|it| it.item_id == self_id) {
+        c.use_item(entry.object_id)?;
+        c.pump(Duration::from_millis(80));
+    }
+    Ok(())
+}
+
+fn learn_expertise_up_to(c: &mut C4WireClient, max_lv: i32, timeout: Duration) {
+    for lv in 1..=max_lv {
+        let s = c.next_seq();
+        let _ = c.bypass("skill-learn");
+        let _ = c.wait_packet(s, timeout, |p| p.opcode == Some(0x8a));
+        let sa = c.next_seq();
+        let _ = c.acquire_skill(239, lv, 0);
+        let msg = c.wait_packet(sa, Duration::from_secs(2), |p| p.opcode == Some(0x64))
+            .ok()
+            .and_then(|p| decode_system_message(&p.body).ok())
+            .map(|m| m.message_id);
+        eprintln!("[ct] acquire_skill(239, lv={lv}) -> sysmsg={msg:?}");
+    }
+}
+
 fn check_d6_class_transfers_1_2_3(
     game_port: u16,
     db_path: &Path,
+    data_dir: &Path,
     timeout: Duration,
 ) -> Result<String, (String, Option<String>)> {
     // (account, char_name, base_class, first_class, second_class, third_class) across all 5 races.
@@ -10939,7 +11455,537 @@ fn check_d6_class_transfers_1_2_3(
             }
         }
     }
-    Ok("all 5 races verified live for 1st(Lv20)/2nd(Lv40)/3rd(Lv76) transfers, below-level & invalid-path refusals, GM quest gate, autoLearnSkills=false guard, SocialAction(15), and relog persistence".to_string())
+    // =========================================================================
+    // Part 2: Real Mystic branch via Temple Priest 7070 (Human Mystic -> Wizard -> Sorcerer -> Archmage)
+    // =========================================================================
+    {
+        let (mut cli, ui0) = login_or_create_char(game_port, "headless_ctmw", "HeadlessCtMw", 10, timeout)
+            .map_err(|e| fail_ev("login HeadlessCtMw failed", e))?;
+        let aid = ui0.actor_id;
+        let mres = (|| -> Result<(), (String, Option<String>)> {
+            admin_set_level(&mut cli, 20, timeout).map_err(fail_msg)?;
+            let _ = talk_to_npc_at(&mut cli, TEMPLE_PRIEST_SYLVAIN_ID, TEMPLE_PRIEST_SYLVAIN_SPOT, timeout).map_err(fail_msg)?;
+            let _ = wait_npc_html_after_bypass(&mut cli, "change-class 11", timeout).map_err(fail_msg)?;
+            admin_set_level(&mut cli, 40, timeout).map_err(fail_msg)?;
+            let _ = talk_to_npc_at(&mut cli, TEMPLE_PRIEST_SYLVAIN_ID, TEMPLE_PRIEST_SYLVAIN_SPOT, timeout).map_err(fail_msg)?;
+            let _ = wait_npc_html_after_bypass(&mut cli, "change-class 12", timeout).map_err(fail_msg)?;
+            admin_set_level(&mut cli, 76, timeout).map_err(fail_msg)?;
+            let _ = talk_to_npc_at(&mut cli, TEMPLE_PRIEST_SYLVAIN_ID, TEMPLE_PRIEST_SYLVAIN_SPOT, timeout).map_err(fail_msg)?;
+            let _ = wait_npc_html_after_bypass(&mut cli, "change-class 94", timeout).map_err(fail_msg)?;
+            let ui3 = request_user_info(&mut cli, aid, timeout).map_err(fail_msg)?;
+            let (db_c, _, _) = read_char_class_level_ro(db_path, "HeadlessCtMw").map_err(fail_msg)?;
+            if ui3.class_id != 94 || db_c != 94 {
+                return Err(fail_ev("Mystic Wizard->Sorcerer->Archmage transfer mismatch", format!("wire={} db={db_c}", ui3.class_id)));
+            }
+            Ok(())
+        })();
+        cli.logout_graceful(Duration::from_secs(2));
+        mres?;
+    }
+
+    // Load exact live NPC/mob coordinates from data/Npcs/Spawns/*.json (zero magic tables).
+    let needed_ids: &[i32] = &[
+        7109, 7293, 7424, 7428, // Q409 + GM
+        7116, 7311, 7653, 7654, 7655, 190, 191, 200, 201, 144, 577, 578, 579, 580, 581, 582, 270, // Q212
+        7473, 7658, 7327, 7674, 7661, 7665, // Q226
+        7191, 7154, 7358, 7464, 7657, 7565, 7515, 7531, 7621, 7031, // Q217 NPCs
+        36, 44, 13, 19, 550, 82, 84, 86, 157, 230, 553, 213, // Q217 mobs
+        1109, 1112, 1301, 1302, // Q1001 assignment 0 (Phoenix Knight 90)
+    ];
+    let spawns = load_npc_spawn_spots_from_data(data_dir, needed_ids).map_err(fail_msg)?;
+    let gm_spot = npc_first_spot(&spawns, 7109).map_err(fail_msg)?;
+
+    // =========================================================================
+    eprintln!("[ct] Parts 1+2 (5 Fighter races + Mystic Wizard->Archmage) done");
+    // Part 3: Real 1st-profession quest Q409 (Elven Mystic 25 -> Elven Oracle 29)
+    //         earning Leaf of Oracle (1235) -> Grand Master mark-gated transfer
+    // =========================================================================
+    {
+        let acct = "headless_cteo";
+        let cname = "HeadlessCtEo";
+        let (mut cli, ui0) = login_or_create_char(game_port, acct, cname, 25, timeout)
+            .map_err(|e| fail_ev("login HeadlessCtEo failed", e))?;
+        let aid = ui0.actor_id;
+        let res_eo = (|| -> Result<(), (String, Option<String>)> {
+            let s_manuel = npc_first_spot(&spawns, 7293).map_err(fail_msg)?;
+            let s_allana = npc_first_spot(&spawns, 7424).map_err(fail_msg)?;
+            let s_perrin = npc_first_spot(&spawns, 7428).map_err(fail_msg)?;
+
+            admin_set_level(&mut cli, 19, timeout).map_err(fail_msg)?;
+            admin_full_buff(&mut cli, timeout).map_err(fail_msg)?;
+            admin_give_adena(&mut cli, cname, 1_000_000, timeout).map_err(fail_msg)?;
+            let _ = admin_shop_buy(&mut cli, "weapon-none", 68, 1, timeout).map_err(fail_msg)?;
+            let _ = admin_shop_buy(&mut cli, "armor-none", 23, 1, timeout).map_err(fail_msg)?;
+            let _ = admin_shop_buy(&mut cli, "armor-none", 2386, 1, timeout).map_err(fail_msg)?;
+            for iid in [68, 23, 2386] {
+                equip_item_by_self_id(&mut cli, iid, timeout).map_err(fail_msg)?;
+            }
+            let _ = admin_shop_buy(&mut cli, "supply-soulshots", 1835, 300, timeout).map_err(fail_msg)?;
+            let _ = cli.auto_soulshot(1835, true);
+
+            // Negative control: Lv20 GM transfer without Leaf of Oracle (1235) refused.
+            admin_set_level(&mut cli, 20, timeout).map_err(fail_msg)?;
+            let _ = talk_to_npc_at(&mut cli, 7109, gm_spot, timeout).map_err(fail_msg)?;
+            let ref_no_proof = wait_npc_html_after_bypass(&mut cli, "change-class 29", timeout).map_err(fail_msg)?;
+            let (cls_np, _, _) = read_char_class_level_ro(db_path, cname).map_err(fail_msg)?;
+            if cls_np != 25 || !ref_no_proof.to_ascii_lowercase().contains("leaf of oracle") {
+                return Err(fail_ev("GM allowed 1st-class without Leaf of Oracle or omitted item name", format!("cls={cls_np} html={ref_no_proof}")));
+            }
+            admin_set_level(&mut cli, 19, timeout).map_err(fail_msg)?;
+
+            // Execute full real Q409 (Path to Elven Oracle) over TCP at Lv19.
+            let (_, sp0) = {
+                let r = read_char_ro(db_path, cname).map_err(fail_msg)?;
+                (r.id, r.sp)
+            };
+            let _ = quest_event_at(&mut cli, 7293, s_manuel, 409, "start", timeout).map_err(fail_msg)?;
+            let seq_liz = cli.next_seq();
+            let _ = quest_event_at(&mut cli, 7424, s_allana, 409, "lizardmen", timeout).map_err(fail_msg)?;
+            let mut ex = HashSet::new();
+            let _ = wait_and_kill_spawned_quest_mob(&mut cli, aid, 5032, s_allana, seq_liz, &mut ex, 45, timeout).map_err(fail_msg)?;
+            let _ = open_quest_dialog_at(&mut cli, 7424, s_allana, 409, timeout).map_err(fail_msg)?;
+            admin_full_buff(&mut cli, timeout).map_err(fail_msg)?;
+            let seq_tam = cli.next_seq();
+            let _ = quest_event_at(&mut cli, 7428, s_perrin, 409, "tamato", timeout).map_err(fail_msg)?;
+            let _ = wait_and_kill_spawned_quest_mob(&mut cli, aid, 5035, s_perrin, seq_tam, &mut ex, 45, timeout).map_err(fail_msg)?;
+            let _ = open_quest_dialog_at(&mut cli, 7428, s_perrin, 409, timeout).map_err(fail_msg)?;
+            let _ = open_quest_dialog_at(&mut cli, 7424, s_allana, 409, timeout).map_err(fail_msg)?;
+            let _ = open_quest_dialog_at(&mut cli, 7293, s_manuel, 409, timeout).map_err(fail_msg)?;
+            cli.pump(Duration::from_millis(200));
+
+            let leaf_cnt = crate::oracles::c4_skills_buffs_ext::read_char_item_count_ro(db_path, cname, 1235).map_err(fail_msg)?;
+            let (q409_state, _) = quest_cond_ro(db_path, cname, 409).map_err(fail_msg)?;
+            let (cls_post_q409, _, sp1) = read_char_class_level_ro(db_path, cname).map_err(fail_msg)?;
+            if leaf_cnt != 1 || q409_state != "completed" || cls_post_q409 != 25 || sp1 <= sp0 {
+                return Err(fail_ev(
+                    "Q409 completion must grant Leaf of Oracle (1235) + SP without auto-promoting",
+                    format!("leaf={leaf_cnt} state={q409_state} cls={cls_post_q409} sp={sp0}->{sp1}"),
+                ));
+            }
+
+            // Negative control: Lv19 WITH 1235 -> GM refuses and keeps 1235.
+            let _ = talk_to_npc_at(&mut cli, 7109, gm_spot, timeout).map_err(fail_msg)?;
+            let _ = wait_npc_html_after_bypass(&mut cli, "change-class 29", timeout).map_err(fail_msg)?;
+            let (cls_l19, _, _) = read_char_class_level_ro(db_path, cname).map_err(fail_msg)?;
+            let leaf_l19 = crate::oracles::c4_skills_buffs_ext::read_char_item_count_ro(db_path, cname, 1235).map_err(fail_msg)?;
+            if cls_l19 != 25 || leaf_l19 != 1 {
+                return Err(fail_ev("GM promoted Lv19 or consumed 1235", format!("cls={cls_l19} leaf={leaf_l19}")));
+            }
+
+            // Negative control: Lv20 wrong Mystic branch (26 Elven Wizard needs 1230) -> refused, keeps 1235.
+            admin_set_level(&mut cli, 20, timeout).map_err(fail_msg)?;
+            let _ = talk_to_npc_at(&mut cli, 7109, gm_spot, timeout).map_err(fail_msg)?;
+            let _ = wait_npc_html_after_bypass(&mut cli, "change-class 26", timeout).map_err(fail_msg)?;
+            let (cls_wb, _, _) = read_char_class_level_ro(db_path, cname).map_err(fail_msg)?;
+            let leaf_wb = crate::oracles::c4_skills_buffs_ext::read_char_item_count_ro(db_path, cname, 1235).map_err(fail_msg)?;
+            if cls_wb != 25 || leaf_wb != 1 {
+                return Err(fail_ev("GM allowed wrong Mystic branch 26 or consumed 1235", format!("cls={cls_wb} leaf={leaf_wb}")));
+            }
+
+            // Positive control: Lv20 GM mark-gated transfer 25 -> 29 consumes 1235 and emits SocialAction(15).
+            let seq_gm1 = cli.next_seq();
+            let _ = wait_npc_html_after_bypass(&mut cli, "change-class 29", timeout).map_err(fail_msg)?;
+            let saw_sa1 = cli
+                .packets_from(seq_gm1)
+                .filter(|p| p.opcode == Some(0x2d))
+                .filter_map(|p| decode_social_action(&p.body).ok())
+                .any(|sa| sa.object_id == aid && sa.action_id == 15);
+            let ui_eo = request_user_info(&mut cli, aid, timeout).map_err(fail_msg)?;
+            let (cls_eo, _, _) = read_char_class_level_ro(db_path, cname).map_err(fail_msg)?;
+            let leaf_after = crate::oracles::c4_skills_buffs_ext::read_char_item_count_ro(db_path, cname, 1235).map_err(fail_msg)?;
+            if ui_eo.class_id != 29 || cls_eo != 29 || leaf_after != 0 || !saw_sa1 {
+                return Err(fail_ev(
+                    "GM 1st-class transfer 25->29 failed",
+                    format!("wire={} db={cls_eo} leaf_after={leaf_after} sa={saw_sa1}", ui_eo.class_id),
+                ));
+            }
+            Ok(())
+        })();
+        cli.logout_graceful(Duration::from_secs(2));
+        res_eo?;
+
+        // Relog persistence check for Elven Oracle (29).
+        let (mut cli_r, ui_r) = login_or_create_char(game_port, acct, cname, 25, timeout)
+            .map_err(|e| fail_ev("relog HeadlessCtEo failed", e))?;
+        let leaf_r = crate::oracles::c4_skills_buffs_ext::read_char_item_count_ro(db_path, cname, 1235).map_err(fail_msg)?;
+        cli_r.logout_graceful(Duration::from_secs(2));
+        if ui_r.class_id != 29 || leaf_r != 0 {
+            return Err(fail_ev("HeadlessCtEo relog mismatch", format!("class={} leaf={leaf_r}", ui_r.class_id)));
+        }
+    }
+
+    // =========================================================================
+    eprintln!("[ct] Part 3 (Q409 + GM 1235 + relog) done");
+    // Part 4: Real 2nd-profession 3-mark flow (Q212 + Q226 + Q217) -> GM mark-gated
+    //         Human Knight (4) -> Paladin (5), then real 3rd-profession quest Q1001
+    //         -> Phoenix Knight (90) + relog persistence. Zero SQL writes!
+    // =========================================================================
+    {
+        let acct = "headless_ctpk";
+        let cname = "HeadlessCtPk";
+        let (mut cli, ui0) = login_or_create_char(game_port, acct, cname, 0, timeout)
+            .map_err(|e| fail_ev("login HeadlessCtPk failed", e))?;
+        let aid = ui0.actor_id;
+        let res_pk = (|| -> Result<(), (String, Option<String>)> {
+            admin_set_level(&mut cli, 20, timeout).map_err(fail_msg)?;
+            let _ = talk_to_npc_at(&mut cli, TEMPLE_PRIEST_SYLVAIN_ID, TEMPLE_PRIEST_SYLVAIN_SPOT, timeout).map_err(fail_msg)?;
+            let _ = wait_npc_html_after_bypass(&mut cli, "change-class 4", timeout).map_err(fail_msg)?;
+            admin_set_level(&mut cli, 40, timeout).map_err(fail_msg)?;
+            admin_give_adena(&mut cli, cname, 50_000_000, timeout).map_err(fail_msg)?;
+            let _ = admin_shop_buy(&mut cli, "weapon-d", 2499, 1, timeout).map_err(fail_msg)?;
+            for iid in [352i32, 2378, 2411, 2425, 2449, 2493] {
+                let _ = admin_shop_buy(&mut cli, "armor-d", iid, 1, timeout).map_err(fail_msg)?;
+            }
+            let _ = admin_shop_buy(&mut cli, "supply-soulshots", 1463, 6000, timeout).map_err(fail_msg)?;
+            let _ = admin_shop_buy(&mut cli, "supply-soulshots", 1835, 300, timeout).map_err(fail_msg)?;
+            let _ = admin_shop_buy(&mut cli, "supply-potions", 1539, 50, timeout).map_err(fail_msg)?;
+            let _ = talk_to_npc_at(&mut cli, TEMPLE_PRIEST_SYLVAIN_ID, TEMPLE_PRIEST_SYLVAIN_SPOT, timeout).map_err(fail_msg)?;
+            learn_expertise_up_to(&mut cli, 1, timeout);
+            for iid in [2499, 352, 2378, 2411, 2425, 2449, 2493] {
+                equip_item_by_self_id(&mut cli, iid, timeout).map_err(fail_msg)?;
+            }
+            let _ = cli.auto_soulshot(1463, true);
+            let ui_now = request_user_info(&mut cli, aid, timeout).map_err(fail_msg)?;
+            eprintln!("[ct] HeadlessCtPk lv40 D-grade pAtk={} atkSpd={}", ui_now.p_atk, ui_now.atk_spd);
+            admin_full_buff(&mut cli, timeout).map_err(fail_msg)?;
+
+            // Negative control: 0 marks at Lv40 GM 7109 -> refused.
+            let _ = talk_to_npc_at(&mut cli, 7109, gm_spot, timeout).map_err(fail_msg)?;
+            let ref0 = wait_npc_html_after_bypass(&mut cli, "change-class 5", timeout).map_err(fail_msg)?;
+            let (c0, _, _) = read_char_class_level_ro(db_path, cname).map_err(fail_msg)?;
+            if c0 != 4 || !ref0.to_ascii_lowercase().contains("mark of duty") {
+                return Err(fail_ev("GM allowed Paladin with 0 marks or omitted Mark of Duty", format!("cls={c0} html={ref0}")));
+            }
+
+            let mut ex = HashSet::new();
+
+            // --- Q212: Trial of Duty -> Mark of Duty (2633) ---
+            let s7653 = npc_first_spot(&spawns, 7653).map_err(fail_msg)?;
+            let s7654 = npc_first_spot(&spawns, 7654).map_err(fail_msg)?;
+            let s7655 = npc_first_spot(&spawns, 7655).map_err(fail_msg)?;
+            let s7116 = npc_first_spot(&spawns, 7116).map_err(fail_msg)?;
+            let s7311 = npc_first_spot(&spawns, 7311).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7109, gm_spot, 212, "start", timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7653, s7653, 212, "handin", timeout).map_err(fail_msg)?;
+            // Hunt Skeleton Marauder/Raider (190/191) until Spirit of Sir Herod (5119) spawns, then equip 3027 to kill him.
+            let skel_spots = collect_spots_for(&spawns, &[190, 191], 20);
+            let _ = hunt_mobs_until(&mut cli, aid, &[190, 191], &skel_spots, &mut ex, 240, "Q212-herod-spawn", timeout, |c, ex_ro| {
+                Ok(find_live_mob_any(c, &[5119], ex_ro, 4000.0).is_some())
+            }).map_err(fail_msg)?;
+            let herod_loc = find_live_mob_any(&cli, &[5119], &ex, 4000.0)
+                .map(|(_, _, x, y, z)| (x, y, z))
+                .unwrap_or_else(|| cli.actor_loc());
+            equip_item_by_self_id(&mut cli, 3027, timeout).map_err(fail_msg)?;
+            let _ = cli.auto_soulshot(1835, true);
+            admin_full_buff(&mut cli, timeout).map_err(fail_msg)?;
+            let _ = wait_and_kill_spawned_quest_mob(&mut cli, aid, 5119, herod_loc, 0, &mut ex, 120, timeout).map_err(fail_msg)?;
+            equip_item_by_self_id(&mut cli, 2499, timeout).map_err(fail_msg)?;
+            equip_item_by_self_id(&mut cli, 2493, timeout).map_err(fail_msg)?;
+            let _ = cli.auto_soulshot(1463, true);
+            let _ = quest_event_at(&mut cli, 7653, s7653, 212, "handin", timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7654, s7654, 212, "handin", timeout).map_err(fail_msg)?;
+            let sg_spots = collect_spots_for(&spawns, &[200, 201], 10);
+            let _ = hunt_mobs_until(&mut cli, aid, &[200, 201], &sg_spots, &mut ex, 120, "Q212-report", timeout, |_, _| {
+                Ok(crate::oracles::c4_skills_buffs_ext::read_char_item_count_ro(db_path, cname, 2639)? >= 1)
+            }).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7654, s7654, 212, "handin", timeout).map_err(fail_msg)?;
+            let hm_spots = collect_spots_for(&spawns, &[144], 10);
+            let _ = hunt_mobs_until(&mut cli, aid, &[144], &hm_spots, &mut ex, 60, "Q212-talianus-spawn", timeout, |c, ex_ro| {
+                Ok(find_live_mob_any(c, &[7656], ex_ro, 3500.0).is_some())
+            }).map_err(fail_msg)?;
+            let tal_loc = find_live_mob_any(&cli, &[7656], &ex, 3500.0)
+                .map(|(_, _, x, y, z)| (x, y, z))
+                .ok_or_else(|| fail_msg("Q212 Spirit of Sir Talianus (7656) disappeared"))?;
+            let _ = quest_event_at(&mut cli, 7656, tal_loc, 212, "handin", timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7654, s7654, 212, "handin", timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7655, s7655, 212, "handin", timeout).map_err(fail_msg)?;
+            let leto_spots = collect_spots_for(&spawns, &[577, 578, 579, 580, 581, 582], 12);
+            let _ = hunt_mobs_until(&mut cli, aid, &[577, 578, 579, 580, 581, 582], &leto_spots, &mut ex, 60, "Q212-militas", timeout, |_, _| {
+                Ok(crate::oracles::c4_skills_buffs_ext::read_char_item_count_ro(db_path, cname, 2641)? >= 20)
+            }).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7655, s7655, 212, "handin", timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7116, s7116, 212, "handin", timeout).map_err(fail_msg)?;
+            let breka_spots = collect_spots_for(&spawns, &[270], 15);
+            let _ = hunt_mobs_until(&mut cli, aid, &[270], &breka_spots, &mut ex, 80, "Q212-bones", timeout, |_, _| {
+                Ok(quest_cond_ro(db_path, cname, 212)?.1 >= 15)
+            }).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7116, s7116, 212, "handin", timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7311, s7311, 212, "handin", timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7116, s7116, 212, "handin", timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7109, gm_spot, 212, "handin", timeout).map_err(fail_msg)?;
+            if crate::oracles::c4_skills_buffs_ext::read_char_item_count_ro(db_path, cname, 2633).map_err(fail_msg)? != 1 {
+                return Err(fail_msg("Q212 did not award Mark of Duty (2633)"));
+            }
+
+            // Negative control: 1 mark (2633) at GM 7109 -> refused, 2633 retained.
+            let _ = talk_to_npc_at(&mut cli, 7109, gm_spot, timeout).map_err(fail_msg)?;
+            let _ = wait_npc_html_after_bypass(&mut cli, "change-class 5", timeout).map_err(fail_msg)?;
+            let (c1m, _, _) = read_char_class_level_ro(db_path, cname).map_err(fail_msg)?;
+            if c1m != 4 || crate::oracles::c4_skills_buffs_ext::read_char_item_count_ro(db_path, cname, 2633).map_err(fail_msg)? != 1 {
+                return Err(fail_msg("GM promoted with 1/3 marks or consumed Mark of Duty"));
+            }
+
+            eprintln!("[ct] Q212 done (Mark of Duty 2633)");
+            // --- Q226: Test of the Healer -> Mark of Healer (2820) ---
+            let s7473 = npc_first_spot(&spawns, 7473).map_err(fail_msg)?;
+            let s7428 = npc_first_spot(&spawns, 7428).map_err(fail_msg)?;
+            let s7424 = npc_first_spot(&spawns, 7424).map_err(fail_msg)?;
+            let s7658 = npc_first_spot(&spawns, 7658).map_err(fail_msg)?;
+            let s7327 = npc_first_spot(&spawns, 7327).map_err(fail_msg)?;
+            let s7674 = npc_first_spot(&spawns, 7674).map_err(fail_msg)?;
+            let s7661 = npc_first_spot(&spawns, 7661).map_err(fail_msg)?;
+            let s7665 = npc_first_spot(&spawns, 7665).map_err(fail_msg)?;
+            admin_full_buff(&mut cli, timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7473, s7473, 226, "start", timeout).map_err(fail_msg)?;
+            let sq = cli.next_seq();
+            let _ = quest_event_at(&mut cli, 7428, s7428, 226, "challenge", timeout).map_err(fail_msg)?;
+            let _ = wait_and_kill_spawned_quest_mob(&mut cli, aid, 5134, s7428, sq, &mut ex, 45, timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7428, s7428, 226, "handin", timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7424, s7424, 226, "handin", timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7658, s7658, 226, "handin", timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7658, s7658, 226, "skip", timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7327, s7327, 226, "handin", timeout).map_err(fail_msg)?;
+            let sq = cli.next_seq();
+            let _ = quest_event_at(&mut cli, 7674, s7674, 226, "challenge", timeout).map_err(fail_msg)?;
+            let _ = wait_and_kill_spawned_quest_mob(&mut cli, aid, 5123, (-97441, 106585, -3405), sq, &mut ex, 45, timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7674, s7674, 226, "handin", timeout).map_err(fail_msg)?;
+            for mob_id in [5124, 5125, 5127] {
+                let sq = cli.next_seq();
+                let _ = quest_event_at(&mut cli, 7661, s7661, 226, "challenge", timeout).map_err(fail_msg)?;
+                let _ = wait_and_kill_spawned_quest_mob(&mut cli, aid, mob_id, s7661, sq, &mut ex, 45, timeout).map_err(fail_msg)?;
+            }
+            let _ = quest_event_at(&mut cli, 7661, s7661, 226, "handin", timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7665, s7665, 226, "handin", timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7327, s7327, 226, "handin", timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7473, s7473, 226, "finish", timeout).map_err(fail_msg)?;
+            if crate::oracles::c4_skills_buffs_ext::read_char_item_count_ro(db_path, cname, 2820).map_err(fail_msg)? != 1 {
+                return Err(fail_msg("Q226 did not award Mark of Healer (2820)"));
+            }
+
+            // Negative control: 2 marks (2633 + 2820, missing 2734) at GM 7109 -> refused, both retained!
+            let _ = talk_to_npc_at(&mut cli, 7109, gm_spot, timeout).map_err(fail_msg)?;
+            let ref2m = wait_npc_html_after_bypass(&mut cli, "change-class 5", timeout).map_err(fail_msg)?;
+            let (c2m, _, _) = read_char_class_level_ro(db_path, cname).map_err(fail_msg)?;
+            let m2633 = crate::oracles::c4_skills_buffs_ext::read_char_item_count_ro(db_path, cname, 2633).map_err(fail_msg)?;
+            let m2820 = crate::oracles::c4_skills_buffs_ext::read_char_item_count_ro(db_path, cname, 2820).map_err(fail_msg)?;
+            if c2m != 4 || m2633 != 1 || m2820 != 1 || !ref2m.to_ascii_lowercase().contains("mark of trust") {
+                return Err(fail_ev("GM promoted with 2/3 marks or consumed held marks", format!("cls={c2m} 2633={m2633} 2820={m2820} html={ref2m}")));
+            }
+
+            eprintln!("[ct] Q226 done (Mark of Healer 2820)");
+            // --- Q217: Testimony of Trust -> Mark of Trust (2734) ---
+            let s7191 = npc_first_spot(&spawns, 7191).map_err(fail_msg)?;
+            let s7154 = npc_first_spot(&spawns, 7154).map_err(fail_msg)?;
+            let s7358 = npc_first_spot(&spawns, 7358).map_err(fail_msg)?;
+            let s7464 = npc_first_spot(&spawns, 7464).map_err(fail_msg)?;
+            let s7657 = npc_first_spot(&spawns, 7657).map_err(fail_msg)?;
+            let s7565 = npc_first_spot(&spawns, 7565).map_err(fail_msg)?;
+            let s7515 = npc_first_spot(&spawns, 7515).map_err(fail_msg)?;
+            let s7531 = npc_first_spot(&spawns, 7531).map_err(fail_msg)?;
+            let s7621 = npc_first_spot(&spawns, 7621).map_err(fail_msg)?;
+            let s7031 = npc_first_spot(&spawns, 7031).map_err(fail_msg)?;
+            admin_full_buff(&mut cli, timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7191, s7191, 217, "start", timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7154, s7154, 217, "handin", timeout).map_err(fail_msg)?;
+            let lir_spots = collect_spots_for(&spawns, &[36, 44], 8);
+            let sq_a = cli.next_seq();
+            let _ = hunt_mobs_until(&mut cli, aid, &[36, 44], &lir_spots, &mut ex, 20, "Q217-actea-spawn", timeout, |c, _| {
+                let id_var = read_quest_state_ro(db_path, cname, 217)?.map(|(_, v)| v).unwrap_or_default();
+                let attempts = serde_json::from_str::<Value>(&id_var).ok().and_then(|v| v.get("id").and_then(|x| x.as_str().and_then(|s| s.parse::<i32>().ok()))).unwrap_or(0);
+                // Once attempts >= 4, spirit spawn is guaranteed at [9410, 50301, -3713].
+                if attempts >= 4 || c.packets_from(sq_a).any(|p| p.opcode == Some(0x16) && decode_npc_info_header(&p.body).is_ok_and(|h| h.template_id == 5120)) {
+                    return Ok(true);
+                }
+                Ok(false)
+            }).map_err(fail_msg)?;
+            let _ = wait_and_kill_spawned_quest_mob(&mut cli, aid, 5120, (9410, 50301, -3713), sq_a, &mut ex, 45, timeout).map_err(fail_msg)?;
+            let dry_spots = collect_spots_for(&spawns, &[13, 19], 8);
+            let sq_l = cli.next_seq();
+            let _ = hunt_mobs_until(&mut cli, aid, &[13, 19], &dry_spots, &mut ex, 20, "Q217-luell-spawn", timeout, |c, _| {
+                if c.packets_from(sq_l).any(|p| p.opcode == Some(0x16) && decode_npc_info_header(&p.body).is_ok_and(|h| h.template_id == 5121)) {
+                    return Ok(true);
+                }
+                if quest_cond_ro(db_path, cname, 217)?.1 >= 3 {
+                    return Ok(true);
+                }
+                let id_var = read_quest_state_ro(db_path, cname, 217)?.map(|(_, v)| v).unwrap_or_default();
+                let attempts = serde_json::from_str::<Value>(&id_var).ok().and_then(|v| v.get("id").and_then(|x| x.as_str().and_then(|s| s.parse::<i32>().ok()))).unwrap_or(0);
+                // Note attempts is cumulative across both spirits; after spirit 1 it's >= 1 and quickly hits 100%.
+                Ok(attempts >= 8)
+            }).map_err(fail_msg)?;
+            let _ = wait_and_kill_spawned_quest_mob(&mut cli, aid, 5121, (16895, 47210, -3673), sq_l, &mut ex, 45, timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7154, s7154, 217, "handin", timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7358, s7358, 217, "handin", timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7464, s7464, 217, "handin", timeout).map_err(fail_msg)?;
+            for (mobs, res_item, label) in [
+                (&[550][..], 2752, "Q217-basilisk"),
+                (&[82, 84, 86][..], 2753, "Q217-ants"),
+                (&[157, 230][..], 2754, "Q217-stakato"),
+            ] {
+                let mspots = collect_spots_for(&spawns, mobs, 20);
+                let _ = hunt_mobs_until(&mut cli, aid, mobs, &mspots, &mut ex, 40, label, timeout, |_, _| {
+                    Ok(crate::oracles::c4_skills_buffs_ext::read_char_item_count_ro(db_path, cname, res_item)? >= 1)
+                }).map_err(fail_msg)?;
+            }
+            let _ = quest_event_at(&mut cli, 7464, s7464, 217, "handin", timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7358, s7358, 217, "handin", timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7191, s7191, 217, "handin", timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7657, s7657, 217, "handin", timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7565, s7565, 217, "handin", timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7515, s7515, 217, "handin", timeout).map_err(fail_msg)?;
+            let w_spots = collect_spots_for(&spawns, &[553], 10);
+            let _ = hunt_mobs_until(&mut cli, aid, &[553], &w_spots, &mut ex, 80, "Q217-windsus", timeout, |_, _| {
+                Ok(crate::oracles::c4_skills_buffs_ext::read_char_item_count_ro(db_path, cname, 2756)? >= 10)
+            }).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7515, s7515, 217, "handin", timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7565, s7565, 217, "handin", timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7531, s7531, 217, "handin", timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7621, s7621, 217, "handin", timeout).map_err(fail_msg)?;
+            eprintln!("[ct] Q217-windsus handins done; starting Porta (213)");
+            admin_full_buff(&mut cli, timeout).map_err(fail_msg)?;
+            let _ = admin_shop_buy(&mut cli, "supply-potions", 5592, 25, timeout).map_err(fail_msg)?;
+            let _ = use_item_by_self_id(&mut cli, 1539, timeout);
+            let _ = use_item_by_self_id(&mut cli, 5592, timeout);
+            let p_spots = collect_spots_for(&spawns, &[213], 15);
+            let _ = cli.auto_soulshot(1463, true);
+            let _ = hunt_mobs_until_inner(&mut cli, aid, &[213], &p_spots, &mut ex, 40, "Q217-porta", timeout, &[(1539, 9_500), (5592, 5_000)], true, Some(gm_spot), |_, _| {
+                Ok(crate::oracles::c4_skills_buffs_ext::read_char_item_count_ro(db_path, cname, 2761)? >= 10)
+            }).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7621, s7621, 217, "handin", timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7531, s7531, 217, "handin", timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7191, s7191, 217, "handin", timeout).map_err(fail_msg)?;
+            let _ = quest_event_at(&mut cli, 7031, s7031, 217, "handin", timeout).map_err(fail_msg)?;
+            if crate::oracles::c4_skills_buffs_ext::read_char_item_count_ro(db_path, cname, 2734).map_err(fail_msg)? != 1 {
+                return Err(fail_msg("Q217 did not award Mark of Trust (2734)"));
+            }
+
+            // Negative control: Lv39 WITH all 3 marks -> GM 7109 refuses and retains all 3 marks.
+            admin_set_level(&mut cli, 39, timeout).map_err(fail_msg)?;
+            let _ = talk_to_npc_at(&mut cli, 7109, gm_spot, timeout).map_err(fail_msg)?;
+            let _ = wait_npc_html_after_bypass(&mut cli, "change-class 5", timeout).map_err(fail_msg)?;
+            let (cls_l39, _, _) = read_char_class_level_ro(db_path, cname).map_err(fail_msg)?;
+            let held_l39: i64 = [2633, 2734, 2820]
+                .iter()
+                .try_fold(0i64, |acc, &mid| Ok::<i64, String>(acc + crate::oracles::c4_skills_buffs_ext::read_char_item_count_ro(db_path, cname, mid)?))
+                .map_err(fail_msg)?;
+            if cls_l39 != 4 || held_l39 != 3 {
+                return Err(fail_ev(
+                    "GM promoted Lv39 2nd-class or consumed marks",
+                    format!("cls={cls_l39} held_marks={held_l39}"),
+                ));
+            }
+            // Positive control: Lv40 WITH all 3 marks -> GM 7109 promotes 4->5 and consumes all 3 marks.
+            admin_set_level(&mut cli, 40, timeout).map_err(fail_msg)?;
+            let _ = talk_to_npc_at(&mut cli, 7109, gm_spot, timeout).map_err(fail_msg)?;
+            let seq_gm2 = cli.next_seq();
+            let _ = wait_npc_html_after_bypass(&mut cli, "change-class 5", timeout).map_err(fail_msg)?;
+            let saw_sa2 = cli
+                .packets_from(seq_gm2)
+                .filter(|p| p.opcode == Some(0x2d))
+                .filter_map(|p| decode_social_action(&p.body).ok())
+                .any(|sa| sa.object_id == aid && sa.action_id == 15);
+            let ui_pal = request_user_info(&mut cli, aid, timeout).map_err(fail_msg)?;
+            let (db_pal, _, _) = read_char_class_level_ro(db_path, cname).map_err(fail_msg)?;
+            let rem_marks: i64 = [2633, 2734, 2820]
+                .iter()
+                .try_fold(0i64, |acc, &mid| Ok::<i64, String>(acc + crate::oracles::c4_skills_buffs_ext::read_char_item_count_ro(db_path, cname, mid)?))
+                .map_err(fail_msg)?;
+            if ui_pal.class_id != 5 || db_pal != 5 || rem_marks != 0 || !saw_sa2 {
+                return Err(fail_ev(
+                    "GM 2nd-class transfer 4->5 failed",
+                    format!("wire={} db={db_pal} rem_marks={rem_marks} sa={saw_sa2}", ui_pal.class_id),
+                ));
+            }
+
+            eprintln!("[ct] Q217 + GM 2nd transfer 4->5 done");
+            // --- Q1001: Third Profession Field Trial -> Phoenix Knight (90) ---
+            admin_set_level(&mut cli, 75, timeout).map_err(fail_msg)?;
+            let _ = talk_to_npc_at(&mut cli, 7109, gm_spot, timeout).map_err(fail_msg)?;
+            let _ = wait_npc_html_after_bypass(&mut cli, "change-class 90", timeout).map_err(fail_msg)?;
+            let (cls_gm3, _, _) = read_char_class_level_ro(db_path, cname).map_err(fail_msg)?;
+            if cls_gm3 != 5 {
+                return Err(fail_msg("GM allowed 3rd-class transfer without autoClassMaster"));
+            }
+            let _ = talk_to_npc_at(&mut cli, TEMPLE_PRIEST_SYLVAIN_ID, TEMPLE_PRIEST_SYLVAIN_SPOT, timeout).map_err(fail_msg)?;
+            let offer75 = wait_npc_html_after_bypass(&mut cli, "quest 1001 offer", timeout).map_err(fail_msg)?;
+            if !offer75.contains("76") {
+                return Err(fail_ev("Q1001 offer at Lv75 did not require Lv76", offer75));
+            }
+
+            admin_set_level(&mut cli, 76, timeout).map_err(fail_msg)?;
+            let _ = admin_shop_buy(&mut cli, "weapon-s", 6364, 1, timeout).map_err(fail_msg)?;
+            for iid in [6373i32, 6374, 6375, 6376, 6377, 6378] {
+                let _ = admin_shop_buy(&mut cli, "armor-s", iid, 1, timeout).map_err(fail_msg)?;
+            }
+            let _ = admin_shop_buy(&mut cli, "supply-soulshots", 1467, 1500, timeout).map_err(fail_msg)?;
+            let _ = talk_to_npc_at(&mut cli, TEMPLE_PRIEST_SYLVAIN_ID, TEMPLE_PRIEST_SYLVAIN_SPOT, timeout).map_err(fail_msg)?;
+            learn_expertise_up_to(&mut cli, 5, timeout);
+            for iid in [6364, 6373, 6374, 6375, 6376, 6377, 6378] {
+                equip_item_by_self_id(&mut cli, iid, timeout).map_err(fail_msg)?;
+            }
+            let _ = cli.auto_soulshot(1467, true);
+            admin_full_buff(&mut cli, timeout).map_err(fail_msg)?;
+            let ui_sg = request_user_info(&mut cli, aid, timeout).map_err(fail_msg)?;
+            eprintln!("[ct] HeadlessCtPk lv76 S-grade pAtk={} atkSpd={}", ui_sg.p_atk, ui_sg.atk_spd);
+
+            let _ = talk_to_npc_at(&mut cli, TEMPLE_PRIEST_SYLVAIN_ID, TEMPLE_PRIEST_SYLVAIN_SPOT, timeout).map_err(fail_msg)?;
+            let _ = wait_npc_html_after_bypass(&mut cli, "quest 1001 offer", timeout).map_err(fail_msg)?;
+            let _ = wait_npc_html_after_bypass(&mut cli, "quest 1001 start", timeout).map_err(fail_msg)?;
+
+            let s1_spots = collect_spots_for(&spawns, &[1109, 1112], 8);
+            let _ = hunt_mobs_until(&mut cli, aid, &[1109, 1112], &s1_spots, &mut ex, 20, "Q1001-stage1", timeout, |_, _| {
+                let vars = read_quest_state_ro(db_path, cname, 1001)?.map(|(_, v)| v).unwrap_or_default();
+                let k = serde_json::from_str::<Value>(&vars).ok().and_then(|v| v.get("kills").and_then(|x| x.as_str().and_then(|s| s.parse::<i32>().ok()))).unwrap_or(0);
+                Ok(k >= 6)
+            }).map_err(fail_msg)?;
+            let _ = talk_to_npc_at(&mut cli, TEMPLE_PRIEST_SYLVAIN_ID, TEMPLE_PRIEST_SYLVAIN_SPOT, timeout).map_err(fail_msg)?;
+            let _ = wait_npc_html_after_bypass(&mut cli, "quest 1001 offer", timeout).map_err(fail_msg)?;
+            let _ = wait_npc_html_after_bypass(&mut cli, "quest 1001 report", timeout).map_err(fail_msg)?;
+
+            admin_full_buff(&mut cli, timeout).map_err(fail_msg)?;
+            let _ = admin_shop_buy(&mut cli, "supply-potions", 1539, 30, timeout).map_err(fail_msg)?;
+            let _ = admin_shop_buy(&mut cli, "supply-potions", 5592, 40, timeout).map_err(fail_msg)?;
+            let _ = use_item_by_self_id(&mut cli, 1539, timeout);
+            let _ = use_item_by_self_id(&mut cli, 5592, timeout);
+            let s2_spots = collect_spots_for(&spawns, &[1301, 1302], 8);
+            let _ = hunt_mobs_until_inner(&mut cli, aid, &[1301, 1302], &s2_spots, &mut ex, 20, "Q1001-stage2", timeout, &[(1539, 9_500), (5592, 3_500)], true, Some(gm_spot), |_, _| {
+                let vars = read_quest_state_ro(db_path, cname, 1001)?.map(|(_, v)| v).unwrap_or_default();
+                let k = serde_json::from_str::<Value>(&vars).ok().and_then(|v| v.get("kills").and_then(|x| x.as_str().and_then(|s| s.parse::<i32>().ok()))).unwrap_or(0);
+                Ok(k >= 6)
+            }).map_err(fail_msg)?;
+            let _ = talk_to_npc_at(&mut cli, TEMPLE_PRIEST_SYLVAIN_ID, TEMPLE_PRIEST_SYLVAIN_SPOT, timeout).map_err(fail_msg)?;
+            let _ = wait_npc_html_after_bypass(&mut cli, "quest 1001 offer", timeout).map_err(fail_msg)?;
+            let seq_q1001 = cli.next_seq();
+            let _ = wait_npc_html_after_bypass(&mut cli, "quest 1001 finish", timeout).map_err(fail_msg)?;
+            let saw_sa3 = cli
+                .packets_from(seq_q1001)
+                .filter(|p| p.opcode == Some(0x2d))
+                .filter_map(|p| decode_social_action(&p.body).ok())
+                .any(|sa| sa.object_id == aid && sa.action_id == 15);
+            let ui_pk = request_user_info(&mut cli, aid, timeout).map_err(fail_msg)?;
+            let (db_pk, _, _) = read_char_class_level_ro(db_path, cname).map_err(fail_msg)?;
+            let (q1001_st, _) = quest_cond_ro(db_path, cname, 1001).map_err(fail_msg)?;
+            if ui_pk.class_id != 90 || db_pk != 90 || q1001_st != "completed" || !saw_sa3 {
+                return Err(fail_ev(
+                    "Q1001 3rd-class transfer 5->90 failed",
+                    format!("wire={} db={db_pk} state={q1001_st} sa={saw_sa3}", ui_pk.class_id),
+                ));
+            }
+            Ok(())
+        })();
+        cli.logout_graceful(Duration::from_secs(2));
+        res_pk?;
+
+        // Relog persistence check for Phoenix Knight (90).
+        let (mut cli_r, ui_r) = login_or_create_char(game_port, acct, cname, 0, timeout)
+            .map_err(|e| fail_ev("relog HeadlessCtPk failed", e))?;
+        cli_r.logout_graceful(Duration::from_secs(2));
+        if ui_r.class_id != 90 {
+            return Err(fail_ev("HeadlessCtPk relog class mismatch", format!("expected=90 got={}", ui_r.class_id)));
+        }
+    }
+
+    Ok("all 5 Fighter races + Mystic Wizard->Archmage, real Q409->GM(1235) Elven Oracle(29), real Q212+Q226+Q217->GM(2633/2734/2820) Paladin(5), real Q1001->Phoenix Knight(90), mark/level refusals, SocialAction(15), and relog persistence verified live".to_string())
 }
 
 fn check_d6_skill_trainer_learning(

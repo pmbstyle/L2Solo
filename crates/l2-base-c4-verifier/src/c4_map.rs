@@ -1871,9 +1871,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d6.class_transfers_1_2_3",
         domain: DomainId::Domain6,
         title: "Live 1st, 2nd & 3rd Class Transfers across all 5 races",
-        status: ContractStatus::SmokeOnly,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_services_world::class_transfers_1_2_3"],
-        gap_reason: "Live E2E covers Lv20/40/76 NPC promotions across 5 Fighter branches at Temple Priest 7070, GM questless refusal, and relog persistence; does not execute real 1st-profession (Q401-Q418), 2nd-profession (Q211-Q233), or 3rd-profession (Q1001) quests, mark-gated Grand Master promotions, or Mystic branches.",
+        gap_reason: "",
         temporary_shortcut: Some("autoClassMaster (opt-in, default false)"),
     },
     C4Contract {
