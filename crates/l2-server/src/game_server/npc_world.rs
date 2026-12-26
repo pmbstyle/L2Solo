@@ -923,7 +923,7 @@ pub(super) fn spawn_instance_from_blueprint_with_geodata(
         } else {
             0.0
         },
-        aggro_eligible_at_ms: if tmpl.hostile {
+        aggro_eligible_at_ms: if tmpl.is_attackable() {
             npc_world
                 .aggro_spawn_at_ms
                 .saturating_add(SPAWN_AGGRO_DELAY_MS)

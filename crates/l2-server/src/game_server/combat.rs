@@ -1285,6 +1285,9 @@ pub(super) fn retarget_npc_after_aggro_change(
         .hot_world
         .get_entity(npc_id)
         .is_some_and(|snap| (snap.flags & FLAG_SIEGE_GUARD) != 0);
+    if !in_combat {
+        return;
+    }
     if let Some(best) = pick_engageable_hate_target(
         state,
         npc_id,
@@ -1293,21 +1296,17 @@ pub(super) fn retarget_npc_after_aggro_change(
         passive_grand_boss,
         false,
     ) {
-        if in_combat {
-            if let Some(npc) = state.npc_world.npcs.get_mut(&npc_id) {
-                if let Some(c) = npc.combat.as_mut() {
-                    if c.target_id != best {
-                        c.target_id = best;
-                        c.combat_active_at_ms = now_ms;
-                        c.pending_hit = None;
-                        c.unreachable_since_ms = None;
-                    }
+        if let Some(npc) = state.npc_world.npcs.get_mut(&npc_id) {
+            if let Some(c) = npc.combat.as_mut() {
+                if c.target_id != best {
+                    c.target_id = best;
+                    c.combat_active_at_ms = now_ms;
+                    c.pending_hit = None;
+                    c.unreachable_since_ms = None;
                 }
             }
-        } else {
-            enter_npc_combat_skip_aggro(state, npc_id, best, now_ms, outbound);
         }
-    } else if in_combat {
+    } else {
         end_npc_fight(state, npc_id, outbound);
     }
 }
@@ -4742,7 +4741,8 @@ c.unreachable_since_ms = None;
         }
     }
 
-    if l2_hot_world_core::npc_ai::npc_should_forget_target_3d(dist_3d, dz_target)
+    if (!raid_target_blocked
+        && l2_hot_world_core::npc_ai::npc_should_forget_target_3d(dist_3d, dz_target))
         || l2_hot_world_core::npc_ai::npc_attack_timed_out(
             now_ms.saturating_sub(combat.combat_active_at_ms),
         )
@@ -5513,35 +5513,111 @@ pub(super) mod tests {
     fn social_aggro_respects_spawn_grace() {
         let (_world_data, _store, mut state, player_id, gremlin_id, _helper_id) =
             test_world_state_seeded(100.0, 1, 0, 0, 78);
-        let stakato_id = state
-            .npc_world
-            .npcs
-            .values()
-            .find(|n| n.template.self_id == 794)
-            .expect("stakato")
-            .id;
         set_npc_clan(&mut state, gremlin_id, "Goblin", 300.0);
-        set_npc_clan(&mut state, stakato_id, "Goblin", 300.0);
-        arm_hostile_aggro(&mut state, stakato_id, 500.0, 10_000, 0);
+        let mut passive_tmpl = (*state.npc_world.npcs.get(&gremlin_id).unwrap().template).clone();
+        passive_tmpl.hostile = false;
+        let gsnap = state.hot_world.get_entity(gremlin_id).expect("gremlin snap");
+        let bp = Arc::new(super::super::npc_world::SpawnBlueprint {
+            template: Arc::new(passive_tmpl),
+            fixed_coord: Some(crate::data_loader::NpcSpawnCoord {
+                loc_x: gsnap.x.round() as i32 + 50,
+                loc_y: gsnap.y.round() as i32,
+                loc_z: gsnap.z.round() as i32,
+                head: 0,
+            }),
+            bounds: Arc::from([]),
+            respawn_sec: 15,
+            bias_sec: 0,
+            period: crate::data_loader::SpawnPeriod::Always,
+            aggro_radius: 0.0,
+            clan_name: Arc::from("Goblin"),
+            help_radius: 300.0,
+            has_spoils: false,
+        });
+        state.npc_world.aggro_spawn_at_ms = 0;
+        let (helper_id, _, _, _) =
+            super::super::npc_world::spawn_instance_from_blueprint_with_geodata(
+                &mut state.npc_world,
+                &mut state.hot_world,
+                &mut state.aoi_grid,
+                &bp,
+                None,
+            )
+            .expect("spawn passive clan helper");
+        assert!(
+            !state.npc_world.npcs.get(&helper_id).unwrap().template.hostile,
+            "helper must be passive (!hostile)"
+        );
         let mut out = Vec::new();
-        // Negative control: helper still within 10s spawn grace must not assist.
+        // Negative control: passive clan helper still within 10s spawn grace must not assist.
         apply_damage(&mut state, player_id, gremlin_id, 10, 9_999, &mut out);
         assert!(
-            state.npc_world.npcs.get(&stakato_id).unwrap().combat.is_none(),
-            "helper inside spawn grace must not answer CLAN_ATTACKED"
+            state.npc_world.npcs.get(&helper_id).unwrap().combat.is_none(),
+            "passive clan helper inside spawn grace must not answer CLAN_ATTACKED"
         );
-        // Positive control: once spawn grace expires, same-clan helper joins.
+        // Positive control: once spawn grace expires, passive same-clan helper joins.
         notify_social_aggro(&mut state, gremlin_id, player_id, 10_000, &mut out);
         assert_eq!(
             state
                 .npc_world
                 .npcs
-                .get(&stakato_id)
+                .get(&helper_id)
                 .and_then(|n| n.combat)
                 .map(|c| c.target_id),
             Some(player_id),
-            "positive control: helper past spawn grace must answer CLAN_ATTACKED"
+            "positive control: passive clan helper past spawn grace must answer CLAN_ATTACKED"
         );
+    }
+
+    #[test]
+    fn retarget_after_aggro_change_does_not_engage_idle_npc() {
+        let (_wd, _store, mut st, player_id, npc_id, _helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        st.npc_world.record_npc_hate(npc_id, player_id, 250.0);
+        assert!(st.npc_world.npcs.get(&npc_id).unwrap().combat.is_none());
+        let mut out = Vec::new();
+        retarget_npc_after_aggro_change(&mut st, npc_id, 1_000, &mut out);
+        assert!(
+            st.npc_world.npcs.get(&npc_id).unwrap().combat.is_none(),
+            "de-aggro retarget must never pull an idle NPC into combat"
+        );
+    }
+
+    #[test]
+    fn raid_boss_dz_600_holds_for_5s_then_resets_home() {
+        let (wd, store, mut st, player_id, npc_id, _helper) = test_world_state(1000.0);
+        let (hx, hy, hz) = (1000, 1000, 0);
+        if let Some(n) = st.npc_world.npcs.get_mut(&npc_id) {
+            let mut t = (*n.template).clone();
+            t.self_id = 10375;
+            t.raid_boss = true;
+            n.template = Arc::new(t);
+            n.home_x = hx;
+            n.home_y = hy;
+            n.home_z = hz;
+        }
+        let _ = st.hot_world.set_position(npc_id, (hx + 400) as f32, hy as f32, hz as f32);
+        let _ = st.hot_world.set_position(player_id, (hx + 400) as f32, hy as f32, (hz + 600) as f32);
+        let _ = st.hot_world.set_vitals(npc_id, 300.0, 1000.0, 100.0, 100.0, 0.0, 0.0);
+        let mut out = Vec::new();
+        enter_npc_combat_impl(&mut st, npc_id, player_id, 100, &mut out, true, false);
+        if let Some(n) = st.npc_world.npcs.get_mut(&npc_id) {
+            if let Some(c) = n.combat.as_mut() {
+                c.combat_start_at_ms = 0;
+                c.swing_end_ms = 0;
+            }
+        }
+        out.clear();
+        // Tick 1 at |dZ|=600 (>500): must hold for unreachable timer instead of end_npc_fight.
+        assert!(
+            tick_single_npc_combat(&wd, &store, &mut st, npc_id, 1_000, &mut out),
+            "regular raid boss at |dZ|=600 must stay in combat waiting for 5s unreachable reset"
+        );
+        // After 5s: must call raid_boss_leash_reset_home (teleports home and restores full HP).
+        assert!(!tick_single_npc_combat(&wd, &store, &mut st, npc_id, 6_000, &mut out));
+        let snap = st.hot_world.get_entity(npc_id).unwrap();
+        assert_eq!((snap.x.round() as i32, snap.y.round() as i32), (hx, hy));
+        assert_eq!(snap.hp, snap.max_hp, "raid boss reset must restore HP");
     }
 
     #[test]
@@ -5780,7 +5856,7 @@ pub(super) mod tests {
         set_npc_clan(&mut state, stakato_id, "Goblin", 300.0);
         set_npc_clan(&mut state, helper_id, "Goblin", 300.0);
         let mut out = Vec::new();
-        apply_damage(&mut state, player_id, gremlin_id, 10, 1_000, &mut out);
+        apply_damage(&mut state, player_id, gremlin_id, 10, 10_000, &mut out);
         assert!(state.npc_world.npcs.get(&gremlin_id).unwrap().combat.is_some());
         assert_eq!(
             state
@@ -6015,7 +6091,7 @@ pub(super) mod tests {
                 .combat_active_at_ms,
             500
         );
-        notify_social_aggro(&mut state, gremlin_id, player_id, 2_000, &mut out);
+        notify_social_aggro(&mut state, gremlin_id, player_id, 12_000, &mut out);
         assert_eq!(
             state
                 .npc_world
@@ -6036,7 +6112,7 @@ pub(super) mod tests {
             tmpl.self_id = SOCIAL_ASSIST_SCRIPT_SELF_ID;
             npc.template = Arc::new(tmpl);
         }
-        notify_social_aggro(&mut state, gremlin_id, player_id, 2_500, &mut out);
+        notify_social_aggro(&mut state, gremlin_id, player_id, 12_500, &mut out);
         assert_eq!(
             state
                 .npc_world
@@ -6046,7 +6122,7 @@ pub(super) mod tests {
                 .combat
                 .unwrap()
                 .combat_active_at_ms,
-            2_500,
+            12_500,
             "scripted helper 12173 must assist even when already in combat targeting attacker"
         );
     }

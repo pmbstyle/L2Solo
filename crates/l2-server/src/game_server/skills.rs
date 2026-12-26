@@ -3949,7 +3949,8 @@ fn apply_skill_aggro(
                 super::combat::retarget_npc_after_aggro_change(state, tid, now_ms, outbound);
             }
             CastLandingKind::AggroReduceChar => {
-                if npc_level_opt.is_none() {
+                let has_effect = semantic_opt.as_ref().is_some_and(|s| s.effect.is_some());
+                if npc_level_opt.is_none() && !has_effect {
                     continue;
                 }
                 if let Some(sem) = semantic_opt.as_ref() {
@@ -3967,9 +3968,11 @@ fn apply_skill_aggro(
                         continue;
                     }
                 }
-                let _ = state.npc_world.remove_npc_hate_target(tid, player_id);
-                super::combat::retarget_npc_after_aggro_change(state, tid, now_ms, outbound);
-                if semantic_opt.as_ref().is_some_and(|s| s.effect.is_some()) {
+                if npc_level_opt.is_some() {
+                    let _ = state.npc_world.remove_npc_hate_target(tid, player_id);
+                    super::combat::retarget_npc_after_aggro_change(state, tid, now_ms, outbound);
+                }
+                if has_effect {
                     let _ = super::effects::apply_landed_skill_effect_to_target(
                         world_data,
                         store,
@@ -8005,6 +8008,39 @@ mod tests {
             state.hot_world.get_entity(mob_id).unwrap().flags & FLAG_COMBAT,
             0,
             "AggroRemove must clear FLAG_COMBAT via end_npc_fight"
+        );
+
+        // 4b. Bluff (358, AggroReduceChar + stun debuff) must still roll and land stun on an enemy player.
+        let pvp_target = add_second_player(&mut state, &store, &world_data, 9, "HeadlessPvpBluff", 40.0, 0.0);
+        let pvp_conn = *state.char_to_conn.get(&i64::from(pvp_target)).unwrap();
+        let mut bluff_cast = heal_cast.clone();
+        bluff_cast.skill_id = 358;
+        bluff_cast.skill_level = 1;
+        bluff_cast.target_id = pvp_target;
+        bluff_cast.landing_kind = CastLandingKind::AggroReduceChar;
+        bluff_cast.magic_skill = false;
+        let mut bluff_seed = 1u64;
+        for s in 1..256u64 {
+            let mut rng = l2_hot_combat_core::CombatRng::new(s);
+            if rng.next_f64() * 100.0 < 5.0 {
+                bluff_seed = s;
+                break;
+            }
+        }
+        let saved_caster_lv = state.sessions.get(&1).unwrap().actor.as_ref().unwrap().level;
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().level = 77;
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(bluff_seed);
+        apply_skill_aggro(&world_data, &store, &mut state, player_id, &bluff_cast, now, &mut out);
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().level = saved_caster_lv;
+        assert!(
+            state
+                .sessions
+                .get(&pvp_conn)
+                .unwrap()
+                .effects
+                .iter()
+                .any(|e| e.key == "stun" || e.id == 358),
+            "Bluff (358) must land its stun debuff on an enemy player in PvP"
         );
 
         // 5. party_member_targets includes caster and excludes out-of-range and dead party members.
