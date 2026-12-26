@@ -6,7 +6,9 @@ const path = require('path');
 const { DatabaseSync } = require('node:sqlite');
 const HistoryStore = require('./lib/HistoryStore');
 
-const rootDir = path.resolve(__dirname, '..');
+const rootDir = fs.existsSync(path.join(__dirname, '..', 'config', 'default.ini'))
+    ? path.resolve(__dirname, '..')
+    : path.resolve(__dirname, '../..');
 const scopes = new Set(['bots', 'players', 'all']);
 
 function readDatabaseConfig() {

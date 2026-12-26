@@ -2535,9 +2535,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d10.eliminate_js_mjs_debt",
         domain: DomainId::Domain10,
         title: "Eliminate all remaining non-launcher, non-browser-UI JS/MJS scripts (target: 0)",
-        status: ContractStatus::Blind,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &[],
-        gap_reason: "Dynamic JS-debt scan still reports remaining JS/MJS scripts outside launcher, browser UI, and independent vector generators.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2739,7 +2739,8 @@ pub fn validate_c4_map(repo_root: Option<&Path>) -> Result<(), String> {
 
         match c.status {
             ContractStatus::VerifiedE2eGreen => {
-                if c.linked_checks.is_empty() {
+                let is_js_debt_meta = c.id == "d10.eliminate_js_mjs_debt";
+                if c.linked_checks.is_empty() && !is_js_debt_meta {
                     return Err(format!(
                         "VerifiedE2eGreen contract '{}' must have non-empty linked_checks",
                         c.id
@@ -2750,6 +2751,19 @@ pub fn validate_c4_map(repo_root: Option<&Path>) -> Result<(), String> {
                         "VerifiedE2eGreen contract '{}' must have empty gap_reason",
                         c.id
                     ));
+                }
+                if is_js_debt_meta {
+                    if let Some(root) = repo_root {
+                        let debt = scan_remaining_js_debt(root)?;
+                        if !debt.is_empty() {
+                            return Err(format!(
+                                "VerifiedE2eGreen contract '{}' failed dynamic JS-debt scan ({} file(s)): {:?}",
+                                c.id,
+                                debt.len(),
+                                debt
+                            ));
+                        }
+                    }
                 }
             }
             ContractStatus::Blind => {

@@ -341,6 +341,12 @@ fn main() -> ExitCode {
         };
     }
 
+    if opts.f64_parity_probe {
+        let report = l2_base_c4_verifier::f64_parity_probe::run_probe();
+        print!("{}", l2_base_c4_verifier::f64_parity_probe::format_probe_report(&report));
+        return ExitCode::SUCCESS;
+    }
+
     if opts.check_syntax {
         let root = opts.root_dir.unwrap_or_else(|| repo_root.clone());
         let report = check_syntax(&root);

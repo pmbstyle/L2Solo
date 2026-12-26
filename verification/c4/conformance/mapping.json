@@ -5,7 +5,7 @@
     "oracleVectorsDir": "verification/c4/oracle-vectors",
     "existingTestCoverage": "verification/c4/conformance/existing-test-coverage.json",
     "modelCorrections": "verification/c4/conformance/model-corrections.json",
-    "generator": "verification/c4/conformance/gen-conformance-mapping.mjs",
+    "generator": "crates/l2-c4-conformance (mapping)",
     "adapterList": {
       "command": "cargo run -q -p l2-c4-conformance -- --list-supported",
       "rules": [

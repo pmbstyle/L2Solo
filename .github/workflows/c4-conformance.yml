@@ -54,9 +54,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Setup Node.js
-        uses: ./.github/actions/setup-node
-
       - name: Setup Rust toolchain and cache
         uses: ./.github/actions/setup-rust
 
@@ -70,14 +67,14 @@ jobs:
       - name: Run conformance report (advisory)
         id: advisory
         continue-on-error: true
-        run: node verification/c4/conformance/run-conformance.mjs --advisory
+        run: ./target/debug/l2-c4-conformance run --advisory
 
       # Drift + blocking gate without a second cargo run: --check verifies that the artifacts
       # written by the advisory step are byte-exact with the tracked inputs (cargo-free) and
       # --blocking enforces the existing C4 tests and blocking-rules.json from the verified report.
       - name: Enforce stable pass groups (blocking)
         id: blocking
-        run: node verification/c4/conformance/run-conformance.mjs --check --blocking
+        run: ./target/debug/l2-c4-conformance run --check --blocking
 
       - name: Verify advisory run and tracked conformance artifacts (blocking)
         shell: bash
@@ -89,7 +86,7 @@ jobs:
           changed="$(git status --porcelain -- verification/c4/conformance/)"
           if [ -n "$changed" ]; then
             echo 'Tracked conformance artifacts are stale; regenerate and commit them:'
-            echo '  node verification/c4/conformance/run-conformance.mjs --write'
+            echo '  cargo run --locked -p l2-c4-conformance -- run --write'
             echo "$changed"
             echo
             git --no-pager diff --stat -- verification/c4/conformance/ || true

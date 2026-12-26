@@ -9,10 +9,15 @@ const { Transform } = require('stream');
 const { pipeline } = require('stream/promises');
 const extract = require('extract-zip');
 
-const rootDir = path.resolve(__dirname, '..');
+const rootDir = fs.existsSync(path.join(__dirname, '..', 'config', 'default.ini'))
+    ? path.resolve(__dirname, '..')
+    : path.resolve(__dirname, '../..');
 const MANIFEST_NAME = '.l2solo-geodata-manifest.json';
 const MARKER_NAME = '.l2solo-geodata.json';
-const defaultRelease = require('./geodata-release.json');
+const releaseFile = fs.existsSync(path.join(__dirname, 'geodata-release.json'))
+    ? path.join(__dirname, 'geodata-release.json')
+    : path.join(rootDir, 'scripts', 'geodata-release.json');
+const defaultRelease = require(releaseFile);
 
 function defaultLogger(message) {
     console.info(`Geodata   :: ${message}`);

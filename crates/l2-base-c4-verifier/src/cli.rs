@@ -126,6 +126,7 @@ pub struct CliOptions {
     pub check_tables: bool,
     pub tables_strict: bool,
     pub check_syntax: bool,
+    pub f64_parity_probe: bool,
     pub check_ci_workflows: bool,
     pub check_pr_issue_tokens: bool,
     pub c4_depth_matrix: bool,
@@ -176,6 +177,7 @@ impl Default for CliOptions {
             check_tables: false,
             tables_strict: false,
             check_syntax: false,
+            f64_parity_probe: false,
             check_ci_workflows: false,
             check_pr_issue_tokens: false,
             c4_depth_matrix: false,
@@ -296,6 +298,10 @@ where
             "--check-syntax" => {
                 opts.check_syntax = true;
                 opts.mode = "check-syntax".to_string();
+            }
+            "--f64-parity-probe" => {
+                opts.f64_parity_probe = true;
+                opts.mode = "f64-parity-probe".to_string();
             }
             "--check-ci-workflows" => {
                 opts.check_ci_workflows = true;
@@ -497,6 +503,7 @@ where
         + usize::from(opts.clippy_diff)
         + usize::from(opts.check_tables)
         + usize::from(opts.check_syntax)
+        + usize::from(opts.f64_parity_probe)
         + usize::from(opts.check_ci_workflows)
         + usize::from(opts.check_pr_issue_tokens)
         + usize::from(opts.c4_depth_matrix)
@@ -643,6 +650,7 @@ pub fn help_text() -> &'static str {
      \x20 --ci-guard                   Run L2Solo domain static Rust lint + unused-dependency audit across all crates\n\
      \x20 --check-tables               Validate committed data/Bots/*.json tables (use --strict to fail on missing required tables)\n\
      \x20 --check-syntax               Run node --check across remaining JS/CJS files under src/scripts/tests/launcher\n\
+     \x20 --f64-parity-probe           Run the (5/6)^k rational vs fixed-point f64 parity probe\n\
      \x20 --check-ci-workflows         Validate CI workflow pins, concurrency, path filters, and guard wiring\n\
      \x20 --check-pr-issue-tokens      Validate PR title/body/commit issue tokens\n\
      \x20 --c4-depth-matrix            Validate/generate Lean depth matrix (--check|--write)\n\

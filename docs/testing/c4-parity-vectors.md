@@ -15,7 +15,7 @@ C4 death EXP bracket fix (see §5 for the independent C4 reference layer).
 ## 1. Provenance and regeneration
 
 ```bash
-node scripts/testing/generate-c4-parity-vectors.js
+node verification/c4/gen-c4-parity-vectors.mjs
 # optional: --out <file>
 # --ref accepts only 559c85a0b; other refs are rejected (see below)
 ```
@@ -187,10 +187,10 @@ and level-up (2/79/2).
 
 ## 4. Adding vectors
 
-1. Extend `scripts/testing/generate-c4-parity-vectors.js` to call the reference
+1. Extend `verification/c4/gen-c4-parity-vectors.mjs` to call the reference
    function (never a Rust implementation) and add the case to the appropriate
    section.
-2. Regenerate: `node scripts/testing/generate-c4-parity-vectors.js`.
+2. Regenerate: `node verification/c4/gen-c4-parity-vectors.mjs`.
 3. Add or extend the consumer in `crates/l2-server/tests/c4_parity_vectors.rs` and
    run `cargo test -p l2-server --test c4_parity_vectors`.
 4. If a value intentionally changes, update the generator and fixture together and
@@ -199,7 +199,7 @@ and level-up (2/79/2).
 ## 5. C4 reference vectors (rules, enchant, death EXP, economy)
 
 The second fixture `crates/l2-server/tests/fixtures/c4_reference_vectors.json` pairs with
-`scripts/testing/generate-c4-reference-vectors.js` and the consumer
+`verification/c4/gen-c4-reference-vectors.mjs` and the consumer
 `crates/l2-server/tests/c4_reference_vectors.rs`. Unlike `c4_parity_vectors.json`, its
 expected values are **not** produced by executing the pre-cutover JS modules: they encode
 public Chronicle 4 reference behavior and canonical C4 rules/data
@@ -212,7 +212,7 @@ committed C4 experience table `data/Templates/Experience/experience.json`; it do
 git history or `node_modules`, and its output is deterministic integers.
 
 ```bash
-node scripts/testing/generate-c4-reference-vectors.js   # regenerate fixture
+node verification/c4/gen-c4-reference-vectors.mjs   # regenerate fixture
 cargo test -p l2-server --test c4_reference_vectors      # consume vectors
 ```
 

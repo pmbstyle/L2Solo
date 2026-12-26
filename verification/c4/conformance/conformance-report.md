@@ -1,14 +1,14 @@
 # C4 Conformance Report
 
-> Generated deterministically by `verification/c4/conformance/gen-conformance-report.mjs --write` from `mapping.json`, `adapter-results.json`, `existing-test-results.json`, `blocking-rules.json` and optional `handoff-notes.md`. Do not hand-edit; `--check` fails when this file, `conformance-report.json` or `handoff.md` is out of sync. No timestamps or machine paths; provenance is input content hashes only. Explicit baseline labels (e.g. develop baseline commit) appear only as prose in notes/model-corrections, never as provenance.
+> Generated deterministically by `crates/l2-c4-conformance (report) --write` from `mapping.json`, `adapter-results.json`, `existing-test-results.json`, `blocking-rules.json` and optional `handoff-notes.md`. Do not hand-edit; `--check` fails when this file, `conformance-report.json` or `handoff.md` is out of sync. No timestamps or machine paths; provenance is input content hashes only. Explicit baseline labels (e.g. develop baseline commit) appear only as prose in notes/model-corrections, never as provenance.
 
 ## Provenance
 
 | Input | SHA-256 | Bytes |
 | --- | --- | --- |
-| mapping.json | `3139726a6506061b44f97fb2c59d2b030d02ef6b539436d5d893d9d5c93d230a` | 629,561 |
+| mapping.json | `3ec880307c5d0768e7c01f0a96e6c0bf3b906909c7613b333190e001d673d23c` | 629,540 |
 | adapter-results.json | `3b75ae5af37eddf1501df22edc9eaddc0d3f446020a81faa5c13b59f27f2f846` | 98,248 |
-| existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
+| existing-test-results.json | `e375d5afbd0b06034ed09f507a99f96e9c4a576566af6c94a265c17cac3466fa` | 6,352 |
 | blocking-rules.json | `c88290e92c0f97527ef69461ea82c38cf4bd116967130b8e12e575a355b96c8d` | 8,507 |
 | runtime-wiring.json | `eff0f22aa6a73d9e8b1c64b1b5b7ae905575227afc4da87ef2580abf13e13b52` | 85,987 |
 | handoff-notes.md | `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e` | 65,969 |

@@ -4,7 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const os = require('node:os');
 const { confirmDatabaseRestore } = require('../main/database-recovery.cjs');
-const { resolveDatabasePaths } = require('../../scripts/database-access.js');
+const { resolveDatabasePaths } = require('../server-scripts/database-access.js');
 
 test('server rejects a single file configured as both world and history', () => {
     assert.throws(() => resolveDatabasePaths(os.tmpdir(), { path: 'same.sqlite', historyPath: 'same.sqlite' }),

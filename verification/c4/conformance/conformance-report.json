@@ -1,22 +1,22 @@
 {
   "schemaVersion": 1,
-  "generator": "verification/c4/conformance/gen-conformance-report.mjs",
+  "generator": "crates/l2-c4-conformance (report)",
   "policy": "Read-only conformance bridge: Rust adapters call existing pure functions and compare against committed oracle vectors; the report never edits reference truth. Reference-model truth and known divergences are owned by the C4 reference workflow (Goal 5); confirmed mismatches are handed off for adjudication, never auto-reconciled. Advisory results never fail CI; only the blocking group (existing C4 Rust tests plus rules in blocking-rules.json) is enforced.",
   "provenance": {
     "deterministic": true,
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "3139726a6506061b44f97fb2c59d2b030d02ef6b539436d5d893d9d5c93d230a",
-        "bytes": 629561
+        "sha256": "3ec880307c5d0768e7c01f0a96e6c0bf3b906909c7613b333190e001d673d23c",
+        "bytes": 629540
       },
       "adapter-results.json": {
         "sha256": "3b75ae5af37eddf1501df22edc9eaddc0d3f446020a81faa5c13b59f27f2f846",
         "bytes": 98248
       },
       "existing-test-results.json": {
-        "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
-        "bytes": 6341
+        "sha256": "e375d5afbd0b06034ed09f507a99f96e9c4a576566af6c94a265c17cac3466fa",
+        "bytes": 6352
       },
       "blocking-rules.json": {
         "sha256": "c88290e92c0f97527ef69461ea82c38cf4bd116967130b8e12e575a355b96c8d",

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "tool": "run-conformance.mjs",
+  "tool": "crates/l2-c4-conformance (run)",
   "description": "Existing C4 Rust conformance test results (blocking group)",
   "command": [
     "cargo",

@@ -17,7 +17,8 @@ const Statements = require('./DatabaseStatements');
 
 const SCHEMA_FILE = [
     path.join(__dirname, '..', '..', 'database', 'sql', 'history.sql'),
-    path.join(__dirname, '..', 'database', 'sql', 'history.sql')
+    path.join(__dirname, '..', 'database', 'sql', 'history.sql'),
+    path.join(__dirname, '..', '..', '..', 'database', 'sql', 'history.sql')
 ].find(candidate => fs.existsSync(candidate)) || path.join(__dirname, '..', '..', 'database', 'sql', 'history.sql');
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;

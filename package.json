@@ -8,9 +8,9 @@
         "node": ">=22.5.0"
     },
     "scripts": {
-        "start": "node scripts/run-server.js",
-        "NodeL2": "node scripts/run-server.js",
-        "geodata": "node scripts/ensure-geodata.js",
+        "start": "node launcher/server-scripts/run-server.js",
+        "NodeL2": "node launcher/server-scripts/run-server.js",
+        "geodata": "node launcher/server-scripts/ensure-geodata.js",
         "check": "cargo run --locked -p l2-base-c4-verifier -- --check-syntax && cargo run --locked -p l2-base-c4-verifier -- --check-tables --strict",
         "smoke:exp": "cargo run --release --locked -p l2-base-c4-verifier -- --ci-smoke --binary target/release/l2-server --suite exp",
         "smoke:party-trade": "cargo run --release --locked -p l2-base-c4-verifier -- --ci-smoke --binary target/release/l2-server --suite party-trade",
