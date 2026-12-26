@@ -3604,15 +3604,40 @@ mod tests {
                 open: false,
             },
         );
+        {
+            let st = &mut *state;
+            super::siege::hydrate_all_castle_doors(
+                1.0,
+                &mut st.npc_world.siege_runtime,
+                &mut st.aoi_grid,
+            );
+        }
+        let castle_door_oid = *state
+            .npc_world
+            .siege_runtime
+            .doors
+            .keys()
+            .next()
+            .expect("peacetime castle doors must be hydrated");
+        state.sessions.get_mut(&conn_id).unwrap().known_doors.insert(castle_door_oid);
         state.sessions.get_mut(&conn_id).unwrap().known_ch_doors.insert(door_oid);
         let mut out = Vec::new();
         runtime.on_restart_point(&mut state, conn_id, 0, &mut out);
+        assert!(
+            !state.sessions[&conn_id].known_doors.contains(&castle_door_oid)
+                || bodies(&out).iter().any(|b| b.len() >= 9 && b[0] == 0x4c && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == castle_door_oid as i32),
+            "restart_point must drain known_doors and only keep doors re-sent via DoorInfo (0x4c)"
+        );
         assert_eq!(
             state.sessions[&conn_id].env_mother_tree,
             Some((99, 2.0, 1.0, 115)),
             "restart_point must sync Mother Tree zone at destination"
         );
         let pkts = bodies(&out);
+        assert!(
+            pkts.iter().any(|b| b.len() >= 5 && b[0] == 0x12 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == castle_door_oid as i32),
+            "restart_point must emit DeleteObject (0x12) for previously known castle door"
+        );
         assert!(
             pkts.iter().any(|b| b.len() >= 5 && b[0] == 0x12 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == door_oid as i32),
             "restart_point must emit DeleteObject (0x12) for previously known CH door"

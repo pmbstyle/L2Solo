@@ -1681,12 +1681,12 @@ impl GameRuntime {
         );
         broadcast_to_player_and_viewers(state, conn_id, &tp_pkt, outbound);
 
-        let old_ch_doors: Vec<u32> = state
+        let (old_doors, old_ch_doors): (Vec<u32>, Vec<u32>) = state
             .sessions
             .get_mut(&conn_id)
-            .map(|s| s.known_ch_doors.drain().collect())
+            .map(|s| (s.known_doors.drain().collect(), s.known_ch_doors.drain().collect()))
             .unwrap_or_default();
-        for door_id in old_ch_doors {
+        for door_id in old_doors.into_iter().chain(old_ch_doors) {
             let del_door = encode_delete_ob(door_id as i32);
             queue_send(&mut state.sessions, conn_id, &del_door, outbound);
         }

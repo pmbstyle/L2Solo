@@ -649,11 +649,22 @@ impl NativeGeodata {
         from: (i32, i32, i32),
         to: (i32, i32, i32),
     ) -> Option<Vec<(i32, i32, i32)>> {
+        self.find_path_with_goal(from, to, 48.0, 128.0)
+    }
+
+    /// Finds a walkable path with explicit goal radius and Z tolerance.
+    pub(super) fn find_path_with_goal(
+        &mut self,
+        from: (i32, i32, i32),
+        to: (i32, i32, i32),
+        goal_radius: f64,
+        goal_z_tolerance: f64,
+    ) -> Option<Vec<(i32, i32, i32)>> {
         let t0 = self.perf_start();
         let opts = FindPathOptions {
             max_nodes: 24_000,
-            goal_radius: 48.0,
-            goal_z_tolerance: 128.0,
+            goal_radius,
+            goal_z_tolerance,
             heuristic_weight: 1.25,
             preserve_turns: false,
         };
