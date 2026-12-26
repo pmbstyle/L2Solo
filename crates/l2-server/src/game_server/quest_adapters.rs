@@ -234,7 +234,11 @@ fn hatchling_status(
     ) else {
         return (false, 0);
     };
-    if !summon.is_pet || summon.pet_dead || !HATCHLING_NPC_IDS.contains(&npc.template.self_id) {
+    if !summon.is_pet
+        || summon.pet_dead
+        || summon.pet_level < 55
+        || !HATCHLING_NPC_IDS.contains(&npc.template.self_id)
+    {
         return (false, 0);
     }
     let Some(ctrl_id) = summon.control_item_id else {
@@ -1743,7 +1747,24 @@ impl SecondProfQuestHandler {
                 .npc_world
                 .summons
                 .get(&sid)
-                .is_some_and(|s| s.owner_char_id == char_id && !s.pet_dead)
+                .is_some_and(|s| {
+                    s.owner_char_id == char_id
+                        && !s.pet_dead
+                        && (!self.meta.needs_hatchling
+                            || (s.is_pet
+                                && state
+                                    .npc_world
+                                    .npcs
+                                    .get(&sid)
+                                    .is_some_and(|n| {
+                                        HATCHLING_NPC_IDS.contains(&n.template.self_id)
+                                    })
+                                && base
+                                    .variables
+                                    .get("controlId")
+                                    .and_then(|v| v.trim().parse::<i64>().ok())
+                                    .is_some_and(|cid| s.control_item_id == Some(cid))))
+                })
         });
         let spoil_valid = hook.npc_object_id.is_some_and(|oid| {
             state
@@ -1769,7 +1790,10 @@ impl SecondProfQuestHandler {
             class_id: base.class_id,
             actor_id: char_id,
             actor_coords: coords,
-            actor_mounted: false,
+            actor_mounted: state
+                .sessions
+                .get(&conn_id)
+                .is_some_and(|s| s.mount_npc_id != 0),
             equipped_weapon_id,
             active_npc_talk_id,
             active_npc_talk_owned,

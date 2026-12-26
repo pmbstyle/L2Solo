@@ -17483,6 +17483,28 @@ impl WorldStore {
         if let Some((hatch_item_id, expected_self_id, ref strider_spec, strider_npc_id, min_level, base_hp, base_mp)) =
             extras.pet_evolve
         {
+            let cur_cond = cur_vars
+                .get("cond")
+                .and_then(|s| s.trim().parse::<i32>().ok())
+                .unwrap_or(0);
+            let cur_trees = cur_vars
+                .get("trees")
+                .and_then(|s| s.trim().parse::<i32>().ok())
+                .unwrap_or(0);
+            let cur_control_id = cur_vars
+                .get("controlId")
+                .and_then(|s| s.trim().parse::<i64>().ok())
+                .unwrap_or(0);
+            if expected_state != "started"
+                || cur_cond != 3
+                || cur_trees != 15
+                || cur_control_id != hatch_item_id
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "hatchling evolution quest state not ready or mismatched controlId",
+                ));
+            }
             let actual_self_id: Option<i64> = tx
                 .query_row(
                     "SELECT selfId FROM items WHERE id = ?1 AND characterId = ?2 AND amount > 0",
@@ -17497,7 +17519,15 @@ impl WorldStore {
                     "hatchling control item missing or mismatched",
                 ));
             }
-            let old_pet = tx_load_pet_data(&tx, hatch_item_id)?;
+            let old_pet = tx_load_pet_data(&tx, hatch_item_id)?.ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidInput, "hatchling pet_data missing")
+            })?;
+            if old_pet.dead || old_pet.level < min_level {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "hatchling must be alive and at least minimum evolution level",
+                ));
+            }
             let _ = tx_consume_item(
                 &tx,
                 world_data.as_deref(),
@@ -17515,50 +17545,45 @@ impl WorldStore {
             let new_item = created.first().ok_or_else(|| {
                 io::Error::new(io::ErrorKind::Other, "missing created strider control item")
             })?;
-            let evolved_level = old_pet
-                .as_ref()
-                .map(|p| p.level.max(min_level))
-                .unwrap_or(min_level);
-            let (hp, mp) = world_data
+            let evolved_level = old_pet.level.max(min_level);
+            let (hp, mp, fed) = world_data
                 .as_deref()
                 .and_then(|wd| wd.pet_catalog.stats_for(strider_npc_id, evolved_level))
-                .map(|s| (s.max_hp, s.max_mp))
-                .unwrap_or((base_hp, base_mp));
+                .map(|s| (s.max_hp, s.max_mp, s.max_feed))
+                .unwrap_or((base_hp, base_mp, 100));
             let evolved_pet = PetDataRecord {
                 object_id: new_item.id,
                 npc_id: strider_npc_id,
                 level: evolved_level,
-                exp: old_pet.as_ref().map(|p| p.exp).unwrap_or(0),
-                sp: old_pet.as_ref().map(|p| p.sp).unwrap_or(0),
+                exp: old_pet.exp,
+                sp: old_pet.sp,
                 hp,
                 mp,
-                fed: 100,
+                fed,
                 dead: false,
                 lost_exp: 0,
-                name: old_pet
-                    .as_ref()
-                    .map(|p| p.name.trim())
-                    .filter(|n| {
-                        !n.is_empty()
-                            && !n.eq_ignore_ascii_case("Hatchling")
-                            && !n.eq_ignore_ascii_case("Hatchling of Wind")
-                            && !n.eq_ignore_ascii_case("Hatchling of Star")
-                            && !n.eq_ignore_ascii_case("Hatchling of Twilight")
-                            && !n.eq_ignore_ascii_case("Strider")
-                    })
-                    .map(str::to_string)
-                    .unwrap_or_default(),
+                name: {
+                    let n = old_pet.name.trim();
+                    if !n.is_empty()
+                        && !n.eq_ignore_ascii_case("Hatchling")
+                        && !n.eq_ignore_ascii_case("Hatchling of Wind")
+                        && !n.eq_ignore_ascii_case("Hatchling of Star")
+                        && !n.eq_ignore_ascii_case("Hatchling of Twilight")
+                        && !n.eq_ignore_ascii_case("Strider")
+                    {
+                        n.to_string()
+                    } else {
+                        String::new()
+                    }
+                },
                 inventory: old_pet
-                    .map(|p| {
-                        p.inventory
-                            .into_iter()
-                            .map(|mut it| {
-                                it.equipped = false;
-                                it
-                            })
-                            .collect()
+                    .inventory
+                    .into_iter()
+                    .map(|mut it| {
+                        it.equipped = false;
+                        it
                     })
-                    .unwrap_or_default(),
+                    .collect(),
             };
             tx_save_pet_data(&tx, &evolved_pet)?;
             items_changed = true;

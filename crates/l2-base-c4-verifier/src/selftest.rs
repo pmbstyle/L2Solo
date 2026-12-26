@@ -2374,18 +2374,18 @@ exit 127\n",
         if full.summary.domains.len() != 11 {
             return Err(format!("expected 11 domains, got {}",full.summary.domains.len()));
         }
-        if full.summary.mapped_oracle_checks != 215 {
+        if full.summary.mapped_oracle_checks != 217 {
             return Err(format!(
-                "expected 215 mapped oracle checks (incl. 4 harness infra), got {}",
+                "expected 217 mapped oracle checks (incl. 4 harness infra), got {}",
                 full.summary.mapped_oracle_checks
             ));
         }
         if full.summary.c4_parity_complete {
             return Err("c4ParityComplete must be false while non-green contracts or JS debt remain".to_string());
         }
-        if full.summary.verified_e2e_green != 185 {
+        if full.summary.verified_e2e_green != 187 {
             return Err(format!(
-                "expected exactly 185 VerifiedE2eGreen checks, got {}",
+                "expected exactly 187 VerifiedE2eGreen checks, got {}",
                 full.summary.verified_e2e_green
             ));
         }

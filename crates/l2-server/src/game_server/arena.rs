@@ -319,11 +319,30 @@ pub(super) fn handle_opponent_click(
 
 /// Applies damage to the ephemeral arena opponent and handles `BotDeath`
 /// (`Fighting -> Ready`, immediate revive) via `evaluate_arena_duel_death`.
+#[cfg(test)]
 pub(super) fn apply_damage_to_opponent(
     state: &mut WorldState,
     attacker_id: u32,
     opponent_id: u32,
     damage: i32,
+    outbound: &mut Vec<OutboundCmd>,
+) -> i32 {
+    apply_damage_to_opponent_with_pre_attack(
+        state,
+        attacker_id,
+        opponent_id,
+        damage,
+        None,
+        outbound,
+    )
+}
+
+pub(super) fn apply_damage_to_opponent_with_pre_attack(
+    state: &mut WorldState,
+    attacker_id: u32,
+    opponent_id: u32,
+    damage: i32,
+    pre_attack: Option<(u32, u32, &[u8])>,
     outbound: &mut Vec<OutboundCmd>,
 ) -> i32 {
     if damage <= 0 {
@@ -375,6 +394,9 @@ pub(super) fn apply_damage_to_opponent(
         new_cp,
         max_cp,
     );
+    if hp_lost > 0 || cp_absorbed > 0.0 {
+        super::combat::emit_pre_attack(state, pre_attack, outbound);
+    }
     if let Some(conn_id) = player_conn {
         queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
     }
