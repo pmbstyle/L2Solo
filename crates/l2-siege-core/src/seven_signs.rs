@@ -1174,6 +1174,11 @@ mod tests {
         assert_eq!(evaluate_ssq_priest_blessing(3, false, 2, 2, 400.0, false, true), (false, None, 1_200_000));
         assert_eq!(evaluate_ssq_priest_blessing(3, true, 2, 2, 501.0, false, true), (false, None, 1_200_000));
         assert_eq!(evaluate_ssq_priest_blessing(3, true, 2, 2, 400.0, true, true), (false, None, 1_200_000));
+        assert!(ssq_priest_blessing_spec(SSQ_BLESSING_WINNER_MAGE).is_some_and(|s| !s.is_debuff && s.stats.contains(&("cancelResist", 25.0))));
+        assert!(ssq_priest_blessing_spec(SSQ_BLESSING_WINNER_FIGHTER).is_some_and(|s| !s.is_debuff && s.stats.contains(&("maxLoadMul", 1.25))));
+        assert!(ssq_priest_blessing_spec(SSQ_BLESSING_LOSER_MAGE).is_some_and(|s| s.is_debuff && s.stats.contains(&("castSpdMul", 0.7))));
+        assert!(ssq_priest_blessing_spec(SSQ_BLESSING_LOSER_FIGHTER).is_some_and(|s| s.is_debuff && s.stats.contains(&("pAccuracyCombatAdd", -10.0))));
+        assert_eq!(ssq_priest_blessing_spec(4363), None);
     }
 
     #[test]
@@ -1310,6 +1315,84 @@ pub const SSQ_BLESSING_WINNER_FIGHTER: i32 = 4364;
 pub const SSQ_BLESSING_LOSER_MAGE: i32 = 4362;
 pub const SSQ_BLESSING_LOSER_FIGHTER: i32 = 4361;
 
+pub const MAMMON_NPC_BLACK_MARKETEER: u32 = 8092;
+pub const GNOSIS_NPC_PREACHER: u32 = 8093;
+pub const GNOSIS_NPC_ORATOR: u32 = 8094;
+pub const MAMMON_NPC_NECRO_GK: u32 = 8111;
+pub const MAMMON_NPC_CATA_GK: u32 = 8112;
+pub const MAMMON_NPC_MERCHANT: u32 = 8113;
+pub const MAMMON_NPC_BLACKSMITH: u32 = 8126;
+
+/// Pure stat specification for Seven Signs Orator (`8094`) / Preacher (`8093`)
+/// proximity effects (`4361`/`4362`/`4364`/`4365`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SsqPriestBlessingSpec {
+    pub name: &'static str,
+    pub is_debuff: bool,
+    pub category: &'static str,
+    pub stats: &'static [(&'static str, f64)],
+}
+
+const SSQ_STATS_WINNER_MAGE: &[(&str, f64)] = &[
+    ("rootVuln", 0.75),
+    ("stunVuln", 0.75),
+    ("paralyzeVuln", 0.75),
+    ("derangementVuln", 0.75),
+    ("cancelResist", 25.0),
+];
+const SSQ_STATS_WINNER_FIGHTER: &[(&str, f64)] = &[
+    ("rootVuln", 0.75),
+    ("stunVuln", 0.75),
+    ("paralyzeVuln", 0.75),
+    ("maxLoadMul", 1.25),
+    ("poisonVuln", 0.75),
+    ("bleedVuln", 0.75),
+];
+const SSQ_STATS_LOSER_MAGE: &[(&str, f64)] = &[
+    ("sleepVuln", 1.5),
+    ("rootVuln", 1.5),
+    ("stunVuln", 1.5),
+    ("castSpdMul", 0.7),
+];
+const SSQ_STATS_LOSER_FIGHTER: &[(&str, f64)] = &[
+    ("sleepVuln", 1.5),
+    ("rootVuln", 1.5),
+    ("stunVuln", 1.5),
+    ("pAccuracyCombatAdd", -10.0),
+];
+
+/// Returns the canonical C4 stat table for a Seven Signs Orator/Preacher effect ID.
+#[inline]
+pub fn ssq_priest_blessing_spec(effect_id: i32) -> Option<SsqPriestBlessingSpec> {
+    match effect_id {
+        SSQ_BLESSING_WINNER_MAGE => Some(SsqPriestBlessingSpec {
+            name: "Blessing of Prophecy",
+            is_debuff: false,
+            category: "buff",
+            stats: SSQ_STATS_WINNER_MAGE,
+        }),
+        SSQ_BLESSING_WINNER_FIGHTER => Some(SsqPriestBlessingSpec {
+            name: "Blessing of Prophecy",
+            is_debuff: false,
+            category: "buff",
+            stats: SSQ_STATS_WINNER_FIGHTER,
+        }),
+        SSQ_BLESSING_LOSER_MAGE => Some(SsqPriestBlessingSpec {
+            name: "Curse of Destruction",
+            is_debuff: true,
+            category: "debuff",
+            stats: SSQ_STATS_LOSER_MAGE,
+        }),
+        SSQ_BLESSING_LOSER_FIGHTER => Some(SsqPriestBlessingSpec {
+            name: "Curse of Destruction",
+            is_debuff: true,
+            category: "debuff",
+            stats: SSQ_STATS_LOSER_FIGHTER,
+        }),
+        _ => None,
+    }
+}
+
 /// Outcome of a Seven Signs festival/registration certificate batch purchase (`seven_signs.certificates`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CertificateOutcome {
@@ -1407,10 +1490,10 @@ pub fn mammon_npc_usable(
     controls_gnosis: bool,
 ) -> Option<bool> {
     let winner_side = winner != 0 && side == winner;
-    match npc_id {
-        8092 | 8112 => Some(true),
-        8111 | 8113 => Some(winner_side && controls_avarice),
-        8126 => Some(winner_side && controls_gnosis),
+    match u32::try_from(npc_id).ok()? {
+        MAMMON_NPC_BLACK_MARKETEER | MAMMON_NPC_CATA_GK => Some(true),
+        MAMMON_NPC_NECRO_GK | MAMMON_NPC_MERCHANT => Some(winner_side && controls_avarice),
+        MAMMON_NPC_BLACKSMITH => Some(winner_side && controls_gnosis),
         _ => None,
     }
 }

@@ -15,7 +15,9 @@ use l2_hot_world_core::{
 };
 use l2_siege_core::seven_signs::{
     self as ssq_core, compute_standings, strife_owner, FestivalRecord, SsqPlayerRecord,
-    FESTIVAL_FEES, FESTIVAL_LEVELS, FESTIVAL_POINTS, SIDE_DAWN, SIDE_DUSK,
+    FESTIVAL_FEES, FESTIVAL_LEVELS, FESTIVAL_POINTS, GNOSIS_NPC_ORATOR, GNOSIS_NPC_PREACHER,
+    MAMMON_NPC_BLACKSMITH, MAMMON_NPC_BLACK_MARKETEER, MAMMON_NPC_CATA_GK, MAMMON_NPC_MERCHANT,
+    MAMMON_NPC_NECRO_GK, SIDE_DAWN, SIDE_DUSK,
 };
 pub(super) use l2_siege_core::seven_signs::{SSQ_COMPETE, SSQ_PREPARE, SSQ_RESULTS, SSQ_VALIDATE};
 
@@ -31,15 +33,8 @@ const FESTIVAL_MOB_RESPAWN_DELAY_MS: i64 = 60_000;
 const FESTIVAL_OFFERING_PER_MOB: i64 = 1;
 const FESTIVAL_REGISTER_RANGE: f64 = 500.0;
 const FESTIVAL_SCORE_RANGE: f64 = 1300.0;
-const MAMMON_NPC_BLACK_MARKETEER: u32 = 8092;
-const GNOSIS_NPC_PREACHER: u32 = 8093;
-const GNOSIS_NPC_ORATOR: u32 = 8094;
 const SSQ_BLESSING_EFFECT_KEY: &str = "seven_signs";
 const SSQ_BLESSING_EFFECT_LEVEL: i32 = 2;
-const MAMMON_NPC_NECRO_GK: u32 = 8111;
-const MAMMON_NPC_CATA_GK: u32 = 8112;
-const MAMMON_NPC_MERCHANT: u32 = 8113;
-const MAMMON_NPC_BLACKSMITH: u32 = 8126;
 
 const PERIOD_MESSAGES: [i32; 4] = [1183, 1176, 1184, 1177];
 const SEAL_NAMES: [&str; 4] = ["Closed", "Avarice", "Gnosis", "Strife"];
@@ -1424,56 +1419,18 @@ fn sync_mammon_npcs(
 fn priest_blessing_spec(
     effect_id: i32,
 ) -> Option<(&'static str, EffectKind, &'static str, Vec<(String, f64)>)> {
-    match effect_id {
-        ssq_core::SSQ_BLESSING_WINNER_MAGE => Some((
-            "Blessing of Prophecy",
-            EffectKind::Buff,
-            "buff",
-            vec![
-                ("rootVuln".to_string(), 0.75),
-                ("stunVuln".to_string(), 0.75),
-                ("paralyzeVuln".to_string(), 0.75),
-                ("derangementVuln".to_string(), 0.75),
-                ("cancelResist".to_string(), 25.0),
-            ],
-        )),
-        ssq_core::SSQ_BLESSING_WINNER_FIGHTER => Some((
-            "Blessing of Prophecy",
-            EffectKind::Buff,
-            "buff",
-            vec![
-                ("rootVuln".to_string(), 0.75),
-                ("stunVuln".to_string(), 0.75),
-                ("paralyzeVuln".to_string(), 0.75),
-                ("maxLoadMul".to_string(), 1.25),
-                ("poisonVuln".to_string(), 0.75),
-                ("bleedVuln".to_string(), 0.75),
-            ],
-        )),
-        ssq_core::SSQ_BLESSING_LOSER_MAGE => Some((
-            "Curse of Destruction",
-            EffectKind::Debuff,
-            "debuff",
-            vec![
-                ("sleepVuln".to_string(), 1.5),
-                ("rootVuln".to_string(), 1.5),
-                ("stunVuln".to_string(), 1.5),
-                ("castSpdMul".to_string(), 0.7),
-            ],
-        )),
-        ssq_core::SSQ_BLESSING_LOSER_FIGHTER => Some((
-            "Curse of Destruction",
-            EffectKind::Debuff,
-            "debuff",
-            vec![
-                ("sleepVuln".to_string(), 1.5),
-                ("rootVuln".to_string(), 1.5),
-                ("stunVuln".to_string(), 1.5),
-                ("pAccuracyCombatAdd".to_string(), -10.0),
-            ],
-        )),
-        _ => None,
-    }
+    let spec = ssq_core::ssq_priest_blessing_spec(effect_id)?;
+    let kind = if spec.is_debuff {
+        EffectKind::Debuff
+    } else {
+        EffectKind::Buff
+    };
+    let stats = spec
+        .stats
+        .iter()
+        .map(|&(k, v)| (k.to_string(), v))
+        .collect();
+    Some((spec.name, kind, spec.category, stats))
 }
 
 /// Applies Seven Signs Orator (`8094`, winner buff) / Preacher (`8093`, loser curse)

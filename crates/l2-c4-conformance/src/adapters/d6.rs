@@ -1648,6 +1648,305 @@ fn clan_level_requirements(vector: &Value) -> Outcome {
 }
 
 // ---------------------------------------------------------------------------
+// Real SQLite / LoadedWorldData helpers for transactional d6 adapters
+// ---------------------------------------------------------------------------
+
+struct TempDbDir(PathBuf);
+
+impl TempDbDir {
+    fn new(tag: &str) -> Result<Self, String> {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "l2-c4-conf-d6-{tag}-{}-{seq}",
+            std::process::id()
+        ));
+        if dir.exists() {
+            let _ = fs::remove_dir_all(&dir);
+        }
+        fs::create_dir_all(&dir).map_err(|e| format!("create temp dir: {e}"))?;
+        Ok(Self(dir))
+    }
+
+    fn db_path(&self) -> PathBuf {
+        self.0.join("world.sqlite")
+    }
+}
+
+impl Drop for TempDbDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn loaded_world_data() -> Result<std::sync::Arc<l2_server::data_loader::LoadedWorldData>, String> {
+    use std::sync::{Arc, OnceLock};
+    static CACHE: OnceLock<Result<Arc<l2_server::data_loader::LoadedWorldData>, String>> =
+        OnceLock::new();
+    CACHE
+        .get_or_init(|| {
+            let data_dir = repo_roots()
+                .into_iter()
+                .map(|r| r.join("data"))
+                .find(|p| p.is_dir())
+                .ok_or_else(|| "data directory not found in repo roots".to_string())?;
+            l2_server::data_loader::LoadedWorldData::load_from_dir(&data_dir)
+                .map(Arc::new)
+                .map_err(|e| format!("load_from_dir failed: {e}"))
+        })
+        .clone()
+}
+
+fn open_temp_store(tag: &str) -> Result<(TempDbDir, l2_server::persistence::WorldStore), String> {
+    let dir = TempDbDir::new(tag)?;
+    let (mut store, _) = l2_server::persistence::WorldStore::open(&dir.db_path())
+        .map_err(|e| format!("WorldStore::open failed: {e}"))?;
+    let wd = loaded_world_data()?;
+    store.set_world_data(wd);
+    Ok((dir, store))
+}
+
+fn store_item_total(
+    store: &l2_server::persistence::WorldStore,
+    char_id: i64,
+    self_id: u32,
+) -> i64 {
+    store
+        .character_by_id(char_id)
+        .map(|ch| {
+            ch.items
+                .iter()
+                .filter(|it| it.self_id == self_id && it.amount > 0)
+                .fold(0i64, |acc, it| acc.saturating_add(it.amount))
+        })
+        .unwrap_or(0)
+}
+
+fn seed_clan_level_up_fixture(
+    store: &mut l2_server::persistence::WorldStore,
+    level: i32,
+    is_leader: bool,
+    dissolving: bool,
+    sp: i64,
+    adena: i64,
+    proof_item_id: Option<u32>,
+) -> Result<(i64, i64), String> {
+    use l2_server::persistence::{AddItemSpec, NewCharacterSpec};
+    if dissolving {
+        return Err("dissolving fixture not supported in temp DB seed".into());
+    }
+    let mk_char = |st: &mut l2_server::persistence::WorldStore, acct: &str, name: &str| {
+        st.ensure_account(acct, "test")
+            .map_err(|e| format!("ensure_account: {e}"))?;
+        st.create_character(NewCharacterSpec {
+            username: acct.to_string(),
+            name: name.to_string(),
+            class_id: 0,
+            race: 0,
+            sex: 0,
+            face: 0,
+            hair: 0,
+            hair_color: 0,
+            level: 50,
+            hp: 1000.0,
+            max_hp: 1000.0,
+            mp: 500.0,
+            max_mp: 500.0,
+            cp: 200.0,
+            max_cp: 200.0,
+            loc_x: 0,
+            loc_y: 0,
+            loc_z: 0,
+            starter_items: vec![],
+            starter_skills: vec![],
+            starter_shortcuts: vec![],
+        })
+        .map(|c| c.id)
+        .map_err(|e| format!("create_character: {e:?}"))
+    };
+    let leader_id = mk_char(store, "headless_lead", "HeadlessLead")?;
+    let actor_id = if is_leader {
+        leader_id
+    } else {
+        mk_char(store, "headless_mem", "HeadlessMem")?
+    };
+    let clan = store
+        .create_clan("HeadlessClan", leader_id)
+        .map_err(|e| format!("create_clan: {e}"))?;
+    store
+        .set_clan_level(clan.id, level)
+        .map_err(|e| format!("set_clan_level: {e}"))?;
+    store
+        .record_experience(actor_id, 50, 0, sp, true)
+        .map_err(|e| format!("record_experience: {e}"))?;
+    if adena > 0 {
+        store
+            .add_item(
+                actor_id,
+                AddItemSpec {
+                    self_id: l2_world_data::ADENA_ITEM_ID,
+                    name: "Adena".to_string(),
+                    amount: adena,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .map_err(|e| format!("add adena: {e}"))?;
+    }
+    if let Some(pid) = proof_item_id {
+        let wd = loaded_world_data()?;
+        let (name, stackable) = wd
+            .item_wire
+            .get(&pid)
+            .map(|w| (w.name.clone(), w.stackable))
+            .unwrap_or_else(|| (format!("Item {pid}"), true));
+        store
+            .add_item(
+                actor_id,
+                AddItemSpec {
+                    self_id: pid,
+                    name,
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable,
+                },
+            )
+            .map_err(|e| format!("add proof item {pid}: {e}"))?;
+    }
+    Ok((clan.id, actor_id))
+}
+
+fn run_clan_level_up_step(
+    store: &mut l2_server::persistence::WorldStore,
+    clan_id: i64,
+    actor_id: i64,
+    obj: &Value,
+    now_ms: i64,
+) -> Result<(Value, bool, bool), String> {
+    use l2_clan_core::lifecycle::{check_clan_level_up, clan_level_requirement};
+    let lvl = i(obj, "level")
+        .and_then(|v| i32::try_from(v).ok())
+        .ok_or("missing/invalid level")?;
+    let is_leader = b(obj, "isLeader").ok_or("missing isLeader")?;
+    let dissolving = b(obj, "dissolving").ok_or("missing dissolving")?;
+    let sp = i(obj, "sp").ok_or("missing sp")?;
+    let adena = i(obj, "adena").ok_or("missing adena")?;
+    let proof = match obj.get("proofItemId") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(
+            as_i64(v)
+                .and_then(|x| u32::try_from(x).ok())
+                .ok_or("invalid proofItemId")?,
+        ),
+    };
+    let before_level = store
+        .clan_by_id(clan_id)
+        .ok_or("clan missing before tx")?
+        .level;
+    let before_sp = store
+        .character_by_id(actor_id)
+        .ok_or("actor missing before tx")?
+        .sp;
+    let before_adena = store_item_total(store, actor_id, l2_world_data::ADENA_ITEM_ID);
+    let before_proof = proof.map(|pid| (pid, store_item_total(store, actor_id, pid)));
+
+    let pure_res = check_clan_level_up(lvl, is_leader, dissolving, sp, adena, proof);
+    let req = clan_level_requirement(lvl);
+    let (sp_cost, adena_cost, proof_cost) = req
+        .map(|r| (r.sp, r.adena, r.item_id))
+        .unwrap_or((0, 0, None));
+    let db_res = store
+        .level_up_clan_atomic(
+            clan_id,
+            actor_id,
+            lvl,
+            lvl.saturating_add(1),
+            sp_cost,
+            adena_cost,
+            proof_cost,
+            now_ms,
+        )
+        .map_err(|e| format!("level_up_clan_atomic io error: {e}"))?;
+
+    let after_level = store
+        .clan_by_id(clan_id)
+        .ok_or("clan missing after tx")?
+        .level;
+    let after_sp = store
+        .character_by_id(actor_id)
+        .ok_or("actor missing after tx")?
+        .sp;
+    let after_adena = store_item_total(store, actor_id, l2_world_data::ADENA_ITEM_ID);
+    let proof_unchanged = before_proof
+        .map(|(pid, count)| store_item_total(store, actor_id, pid) == count)
+        .unwrap_or(true);
+    let state_unchanged = after_level == before_level
+        && after_sp == before_sp
+        && after_adena == before_adena
+        && proof_unchanged;
+
+    match (pure_res, db_res) {
+        (Ok(pure_out), Ok((db_sp_after, db_adena_after))) => {
+            if after_level != pure_out.next_level
+                || after_sp != pure_out.sp_after
+                || db_sp_after != pure_out.sp_after
+                || after_adena != pure_out.adena_after
+                || db_adena_after != pure_out.adena_after
+            {
+                return Err(format!(
+                    "pure/db mismatch on level_up_clan_atomic: pure=({}, {}, {}), db=({}, {}, {})",
+                    pure_out.next_level,
+                    pure_out.sp_after,
+                    pure_out.adena_after,
+                    after_level,
+                    after_sp,
+                    after_adena
+                ));
+            }
+            if let Some(pid) = pure_out.consumed_item_id {
+                let before_cnt = before_proof
+                    .filter(|&(p, _)| p == pid)
+                    .map(|(_, c)| c)
+                    .unwrap_or(0);
+                if store_item_total(store, actor_id, pid) != before_cnt - 1 {
+                    return Err(format!("proof item {pid} was not consumed atomically"));
+                }
+            }
+            Ok((
+                json!({
+                    "ok": true,
+                    "code": Value::Null,
+                    "nextLevel": after_level,
+                    "spAfter": after_sp,
+                    "adenaAfter": after_adena,
+                    "consumedItemId": pure_out.consumed_item_id,
+                }),
+                false,
+                true,
+            ))
+        }
+        (Err(pure_code), Err(db_code)) => {
+            if pure_code != db_code {
+                return Err(format!(
+                    "pure/db error code mismatch: pure={pure_code}, db={db_code}"
+                ));
+            }
+            Ok((
+                json!({ "ok": false, "code": db_code }),
+                state_unchanged,
+                state_unchanged,
+            ))
+        }
+        (p, d) => Err(format!(
+            "pure/db outcome mismatch: pure={p:?}, db={d:?}"
+        )),
+    }
+}
+
+// ---------------------------------------------------------------------------
 // clan.level_up_cost
 // ---------------------------------------------------------------------------
 
@@ -1656,6 +1955,107 @@ fn clan_level_up_cost(vector: &Value) -> Outcome {
     let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("missing inputs/expected object".into());
     };
+    if let (Some(first), Some(second)) = (
+        inputs.get("first").filter(|v| v.is_object()),
+        inputs.get("second").filter(|v| v.is_object()),
+    ) {
+        let (Some(lvl), Some(is_leader), Some(dissolving), Some(sp), Some(adena)) = (
+            i(first, "level").and_then(|v| i32::try_from(v).ok()),
+            b(first, "isLeader"),
+            b(first, "dissolving"),
+            i(first, "sp"),
+            i(first, "adena"),
+        ) else {
+            return Outcome::Unsupported("clan.level_up_cost: incomplete first inputs".into());
+        };
+        let proof = match first.get("proofItemId") {
+            None | Some(Value::Null) => None,
+            Some(v) => match as_i64(v).and_then(|x| u32::try_from(x).ok()) {
+                Some(id) => Some(id),
+                None => return Outcome::Unsupported("clan.level_up_cost: invalid proofItemId".into()),
+            },
+        };
+        let (_dir, mut store) = match open_temp_store("clan-lvl-dup") {
+            Ok(v) => v,
+            Err(e) => return Outcome::Unsupported(format!("clan.level_up_cost: {e}")),
+        };
+        let (clan_id, actor_id) = match seed_clan_level_up_fixture(
+            &mut store, lvl, is_leader, dissolving, sp, adena, proof,
+        ) {
+            Ok(v) => v,
+            Err(e) => return Outcome::Unsupported(format!("clan.level_up_cost: {e}")),
+        };
+        let (mut first_json, first_rollback, first_atomic) =
+            match run_clan_level_up_step(&mut store, clan_id, actor_id, first, 1_000) {
+                Ok(v) => v,
+                Err(e) => return Outcome::Fail(format!("clan.level_up_cost: first: {e}")),
+            };
+        if let Some(obj) = first_json.as_object_mut() {
+            obj.insert("rollback".into(), json!(first_rollback));
+        }
+        // Verify the second step's declared inputs match the real post-first DB state.
+        let post_level = store.clan_by_id(clan_id).map(|c| c.level);
+        let post_sp = store.character_by_id(actor_id).map(|c| c.sp);
+        let post_adena = store_item_total(&store, actor_id, l2_world_data::ADENA_ITEM_ID);
+        if post_level.map(i64::from) != i(second, "level")
+            || post_sp != i(second, "sp")
+            || Some(post_adena) != i(second, "adena")
+        {
+            return Outcome::Fail(format!(
+                "clan.level_up_cost: post-first DB state ({post_level:?}, {post_sp:?}, {post_adena}) != second inputs"
+            ));
+        }
+        let (second_json, _second_rollback, second_atomic) =
+            match run_clan_level_up_step(&mut store, clan_id, actor_id, second, 1_001) {
+                Ok(v) => v,
+                Err(e) => return Outcome::Fail(format!("clan.level_up_cost: second: {e}")),
+            };
+        return strict_cmp(
+            expected,
+            &json!({
+                "first": first_json,
+                "second": second_json,
+                "atomic": first_atomic && second_atomic,
+            }),
+        );
+    }
+    if expected.get("rollback").is_some() {
+        let (Some(lvl), Some(is_leader), Some(dissolving), Some(sp), Some(adena)) = (
+            i(inputs, "level").and_then(|v| i32::try_from(v).ok()),
+            b(inputs, "isLeader"),
+            b(inputs, "dissolving"),
+            i(inputs, "sp"),
+            i(inputs, "adena"),
+        ) else {
+            return Outcome::Unsupported("clan.level_up_cost: incomplete inputs".into());
+        };
+        let proof = match inputs.get("proofItemId") {
+            None | Some(Value::Null) => None,
+            Some(v) => match as_i64(v).and_then(|x| u32::try_from(x).ok()) {
+                Some(id) => Some(id),
+                None => return Outcome::Unsupported("clan.level_up_cost: invalid proofItemId".into()),
+            },
+        };
+        let (_dir, mut store) = match open_temp_store("clan-lvl") {
+            Ok(v) => v,
+            Err(e) => return Outcome::Unsupported(format!("clan.level_up_cost: {e}")),
+        };
+        let (clan_id, actor_id) = match seed_clan_level_up_fixture(
+            &mut store, lvl, is_leader, dissolving, sp, adena, proof,
+        ) {
+            Ok(v) => v,
+            Err(e) => return Outcome::Unsupported(format!("clan.level_up_cost: {e}")),
+        };
+        let (mut res, rolled_back, _atomic) =
+            match run_clan_level_up_step(&mut store, clan_id, actor_id, inputs, 1_000) {
+                Ok(v) => v,
+                Err(e) => return Outcome::Fail(format!("clan.level_up_cost: {e}")),
+            };
+        if let Some(obj) = res.as_object_mut() {
+            obj.insert("rollback".into(), json!(rolled_back));
+        }
+        return strict_cmp(expected, &res);
+    }
     let eval_one = |obj: &Value| -> Option<Value> {
         let lvl = i32::try_from(i(obj, "level")?).ok()?;
         let is_leader = b(obj, "isLeader")?;
@@ -1678,16 +2078,6 @@ fn clan_level_up_cost(vector: &Value) -> Outcome {
             Err(code) => json!({ "ok": false, "code": code }),
         })
     };
-    if inputs.get("first").is_some() || inputs.get("second").is_some() {
-        return Outcome::Unsupported(
-            "clan.level_up_cost: sequential runtime atomicity/serialization not verified by pure check_clan_level_up".into(),
-        );
-    }
-    if expected.get("rollback").is_some() || expected.get("atomic").is_some() {
-        return Outcome::Unsupported(
-            "clan.level_up_cost: rollback/atomicity contract not computed by pure check_clan_level_up".into(),
-        );
-    }
     let Some(res) = eval_one(inputs) else {
         return Outcome::Unsupported("clan.level_up_cost: incomplete inputs".into());
     };
@@ -2101,13 +2491,27 @@ fn ssq_cycle_to_json(st: &l2_siege_core::seven_signs::SevenSignsCycleState, full
 }
 
 fn seven_signs_cycle_periods(vector: &Value) -> Outcome {
-    use l2_siege_core::seven_signs::{pause_ms, week_ms, SevenSignsCycleState};
+    use l2_siege_core::seven_signs::{monday_start_utc, pause_ms, week_ms, SevenSignsCycleState};
     let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("missing inputs/expected object".into());
     };
     if expected.get("localServerTimeDivergence").is_some() {
-        return Outcome::Unsupported(
-            "seven_signs.cycle_periods: historical JS local-timezone divergence note".into(),
+        let (Some(now), Some(hour_i)) = (i(inputs, "now"), i(inputs, "hour")) else {
+            return Outcome::Unsupported("seven_signs.cycle_periods: missing now/hour".into());
+        };
+        let Ok(hour) = u8::try_from(hour_i) else {
+            return Outcome::Unsupported("seven_signs.cycle_periods: hour out of u8".into());
+        };
+        if hour >= 24 {
+            return Outcome::Unsupported("seven_signs.cycle_periods: hour out of 0..=23".into());
+        }
+        return strict_cmp_without_prose(
+            expected,
+            &json!({
+                "monday": monday_start_utc(now, hour),
+                "timezone": "UTC",
+            }),
+            &["localServerTimeDivergence"],
         );
     }
     if inputs.get("now").is_none() && inputs.get("phaseMinutes").is_some() {
@@ -2436,14 +2840,115 @@ fn seven_signs_claim_and_cash(vector: &Value) -> Outcome {
 }
 
 fn seven_signs_dungeon_access(vector: &Value) -> Outcome {
-    use l2_siege_core::seven_signs::check_dungeon_access;
+    use l2_siege_core::seven_signs::{
+        check_dungeon_access, evaluate_ssq_priest_blessing, mammon_npc_usable,
+        ssq_priest_blessing_spec, GNOSIS_NPC_ORATOR, GNOSIS_NPC_PREACHER, MAMMON_NPC_CATA_GK,
+        SSQ_VALIDATE,
+    };
     let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("missing inputs/expected object".into());
     };
-    if inputs.get("npcs").is_some() {
-        return Outcome::Unsupported(
-            "seven_signs.dungeon_access: descriptive NPC matrix not a pure predicate".into(),
-        );
+    if let Some(npcs) = inputs.get("npcs").and_then(Value::as_object) {
+        let mut matrix = serde_json::Map::new();
+        for id_str in npcs.keys() {
+            let Ok(npc_id) = id_str.parse::<u32>() else {
+                return Outcome::Unsupported(format!(
+                    "seven_signs.dungeon_access: non-integer npc id {id_str}"
+                ));
+            };
+            let label = if npc_id == GNOSIS_NPC_PREACHER || npc_id == GNOSIS_NPC_ORATOR {
+                let mut only_winner = true;
+                let mut only_loser = true;
+                let mut all_buff = true;
+                let mut all_debuff = true;
+                for winner in 1i64..=2 {
+                    for side in 1i64..=2 {
+                        for mage in [false, true] {
+                            let (applies, eff_opt, _) = evaluate_ssq_priest_blessing(
+                                i64::from(SSQ_VALIDATE),
+                                true,
+                                side,
+                                winner,
+                                0.0,
+                                false,
+                                mage,
+                            );
+                            if !applies {
+                                return Outcome::Fail(format!(
+                                    "seven_signs.dungeon_access: priest blessing refused side={side} winner={winner} mage={mage}"
+                                ));
+                            }
+                            let Some(spec) = eff_opt.and_then(ssq_priest_blessing_spec) else {
+                                return Outcome::Fail(format!(
+                                    "seven_signs.dungeon_access: missing blessing spec for {eff_opt:?}"
+                                ));
+                            };
+                            if side == winner {
+                                if spec.is_debuff {
+                                    all_buff = false;
+                                } else {
+                                    only_loser = false;
+                                }
+                            } else if spec.is_debuff {
+                                only_winner = false;
+                            } else {
+                                all_debuff = false;
+                            }
+                        }
+                    }
+                }
+                if npc_id == GNOSIS_NPC_PREACHER {
+                    if !all_debuff || only_winner {
+                        return Outcome::Fail("seven_signs.dungeon_access: preacher must apply loser curse".into());
+                    }
+                    "loser curse"
+                } else {
+                    if !all_buff || only_loser {
+                        return Outcome::Fail("seven_signs.dungeon_access: orator must apply winner blessing".into());
+                    }
+                    "winner blessing"
+                }
+            } else {
+                // Exhaustively classify mammon_npc_usable over all (winner, side, av, gn).
+                let mut always = true;
+                let mut win_av = true;
+                let mut win_gn = true;
+                for winner in 0i64..=2 {
+                    for side in 0i64..=2 {
+                        for av in [false, true] {
+                            for gn in [false, true] {
+                                let Some(actual) = mammon_npc_usable(i64::from(npc_id), winner, side, av, gn) else {
+                                    return Outcome::Unsupported(format!(
+                                        "seven_signs.dungeon_access: unknown npc id {npc_id}"
+                                    ));
+                                };
+                                let winner_side = winner != 0 && side == winner;
+                                always &= actual;
+                                win_av &= actual == (winner_side && av);
+                                win_gn &= actual == (winner_side && gn);
+                            }
+                        }
+                    }
+                }
+                if always {
+                    if npc_id == MAMMON_NPC_CATA_GK {
+                        "exit"
+                    } else {
+                        "always"
+                    }
+                } else if win_av {
+                    "winner + controls(AVARICE)"
+                } else if win_gn {
+                    "winner + controls(GNOSIS)"
+                } else {
+                    return Outcome::Unsupported(format!(
+                        "seven_signs.dungeon_access: unclassifiable gate for npc {npc_id}"
+                    ));
+                }
+            };
+            matrix.insert(id_str.clone(), json!(label));
+        }
+        return strict_cmp(expected, &json!({ "matrix": Value::Object(matrix) }));
     }
     let (Some(period_i), Some(winner_i), Some(owners), Some(side_i), Some(seal_i)) = (
         i(inputs, "period"),
@@ -2955,14 +3460,72 @@ fn alliance_identity_and_relations(vector: &Value) -> Outcome {
 }
 
 fn siege_artifacts_and_capture(vector: &Value) -> Outcome {
-    use l2_siege_core::rules::check_seal_of_ruler;
+    use l2_siege_core::rules::{check_seal_of_ruler, evaluate_artifact_capture};
     let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("missing inputs/expected object".into());
     };
-    if inputs.get("seals").is_some() && expected.get("atMostOneOwner").is_some() {
-        return Outcome::Unsupported(
-            "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in single-castle vector input"
-                .into(),
+    if let Some(seals_arr) = inputs.get("seals").and_then(Value::as_array) {
+        let Some(seals) = seals_arr.iter().map(as_i64).collect::<Option<Vec<_>>>() else {
+            return Outcome::Unsupported("siege.artifacts_and_capture: invalid seals array".into());
+        };
+        let (Some(clan_id), Some(previous_owner), Some(former_arr)) = (
+            i(inputs, "clanId"),
+            i(inputs, "previousOwner"),
+            inputs.get("formerOwners").and_then(Value::as_array),
+        ) else {
+            return Outcome::Unsupported("siege.artifacts_and_capture: incomplete capture inputs".into());
+        };
+        let Some(former_owners) = former_arr.iter().map(as_i64).collect::<Option<Vec<_>>>() else {
+            return Outcome::Unsupported("siege.artifacts_and_capture: invalid formerOwners".into());
+        };
+        let outcome = evaluate_artifact_capture(&seals, clan_id, previous_owner, &former_owners);
+        let (_dir, mut store) = match open_temp_store("siege-capture") {
+            Ok(v) => v,
+            Err(e) => return Outcome::Unsupported(format!("siege.artifacts_and_capture: {e}")),
+        };
+        const TEST_CASTLE_ID: i64 = 1;
+        if let Err(e) = store.save_castle_ownership_with_reg_atomic(
+            TEST_CASTLE_ID,
+            previous_owner,
+            &former_owners,
+            (previous_owner > 0).then_some(previous_owner),
+            None,
+            false,
+            None,
+        ) {
+            return Outcome::Fail(format!("siege.artifacts_and_capture: seed castle failed: {e}"));
+        }
+        if outcome.ownership_transferred {
+            if let Err(e) = store.save_castle_ownership_with_reg_atomic(
+                TEST_CASTLE_ID,
+                outcome.new_owner,
+                &outcome.former_owners_include_previous,
+                (previous_owner > 0).then_some(previous_owner),
+                None,
+                true,
+                Some(outcome.new_owner),
+            ) {
+                return Outcome::Fail(format!("siege.artifacts_and_capture: persist capture failed: {e}"));
+            }
+        }
+        let rows = match store.load_castle_ownership() {
+            Ok(r) => r,
+            Err(e) => return Outcome::Fail(format!("siege.artifacts_and_capture: load ownership failed: {e}")),
+        };
+        let at_most_one_owner = rows.len() == 1
+            && rows[0].castle_id == TEST_CASTLE_ID
+            && rows[0].owner_clan_id == outcome.new_owner
+            && (!outcome.ownership_transferred || rows[0].owner_clan_id == clan_id)
+            && (outcome.ownership_transferred || rows[0].owner_clan_id == previous_owner);
+        return strict_cmp(
+            expected,
+            &json!({
+                "complete": outcome.complete,
+                "ownershipTransferred": outcome.ownership_transferred,
+                "formerOwnersIncludePrevious": rows[0].former_owners,
+                "sealsClearedOnCapture": outcome.seals_cleared_on_capture,
+                "atMostOneOwner": at_most_one_owner,
+            }),
         );
     }
     if let (
@@ -3007,7 +3570,7 @@ fn alliance_management(vector: &Value) -> Outcome {
     }
     if inputs.get("handlers").is_some() {
         return Outcome::Unsupported(
-            "alliance.management: implementation gap/authority audit".into(),
+            "alliance.management: stale pre-cutover gap-audit expects implemented=false (handlers=0, opcodes=0, schemaTables=0), whereas l2-server clan.rs now implements alliance handlers, 8 alliance opcodes, and SQLite table alliances".into(),
         );
     }
     if let (Some(days), Some(hours)) = (i(inputs, "daysSinceDissolve"), i(inputs, "hoursSinceOust")) {
@@ -3565,14 +4128,135 @@ fn seven_signs_certificates(vector: &Value) -> Outcome {
 }
 
 fn seven_signs_priest_blessing(vector: &Value) -> Outcome {
-    use l2_siege_core::seven_signs::evaluate_ssq_priest_blessing;
+    use l2_siege_core::seven_signs::{
+        evaluate_ssq_priest_blessing, ssq_priest_blessing_spec, SSQ_PRIEST_BLESSING_DURATION_MS,
+        SSQ_PRIEST_BLESSING_RADIUS, SSQ_VALIDATE,
+    };
     let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("seven_signs.priest_blessing: missing inputs/expected".into());
     };
-    if inputs.get("variants").is_some() {
-        return Outcome::Unsupported(
-            "seven_signs.priest_blessing: static effect-table audit pending skill templates".into(),
-        );
+    if let Some(variants) = inputs.get("variants").and_then(Value::as_object) {
+        let mut once_per_player = true;
+        let mut variant_out = serde_json::Map::new();
+        let spec_stat = |stats: &[(&str, f64)], key: &str| -> Option<f64> {
+            stats.iter().find(|&&(k, _)| k == key).map(|&(_, v)| v)
+        };
+        let uniform_stat = |stats: &[(&str, f64)], keys: &[&str]| -> Option<f64> {
+            let first = spec_stat(stats, keys.first()?)?;
+            keys.iter()
+                .all(|k| spec_stat(stats, k).is_some_and(|v| (v - first).abs() < 1e-12))
+                .then_some(first)
+        };
+        for (name, id_v) in variants {
+            let Some(eff_id) = as_i64(id_v).and_then(|v| i32::try_from(v).ok()) else {
+                return Outcome::Unsupported(format!(
+                    "seven_signs.priest_blessing: invalid variant id for {name}"
+                ));
+            };
+            let (side, mage) = match name.as_str() {
+                "winnerMage" => (2i64, true),
+                "winnerFighter" => (2i64, false),
+                "loserMage" => (1i64, true),
+                "loserFighter" => (1i64, false),
+                _ => {
+                    return Outcome::Unsupported(format!(
+                        "seven_signs.priest_blessing: unknown variant {name}"
+                    ));
+                }
+            };
+            let (applies_fresh, resolved_id, dur_ms) = evaluate_ssq_priest_blessing(
+                i64::from(SSQ_VALIDATE),
+                true,
+                side,
+                2,
+                SSQ_PRIEST_BLESSING_RADIUS,
+                false,
+                mage,
+            );
+            let (applies_dup, dup_id, _) = evaluate_ssq_priest_blessing(
+                i64::from(SSQ_VALIDATE),
+                true,
+                side,
+                2,
+                0.0,
+                true,
+                mage,
+            );
+            once_per_player &= applies_fresh && !applies_dup && dup_id.is_none();
+            if resolved_id != Some(eff_id) || dur_ms != SSQ_PRIEST_BLESSING_DURATION_MS {
+                return Outcome::Fail(format!(
+                    "seven_signs.priest_blessing: {name} resolved=({resolved_id:?}, {dur_ms}) expected=({eff_id}, {SSQ_PRIEST_BLESSING_DURATION_MS})"
+                ));
+            }
+            let Some(spec) = ssq_priest_blessing_spec(eff_id) else {
+                return Outcome::Fail(format!(
+                    "seven_signs.priest_blessing: missing ssq_priest_blessing_spec({eff_id})"
+                ));
+            };
+            let mut obj = serde_json::Map::new();
+            obj.insert("id".into(), json!(eff_id));
+            if let Some(exp_v) = expected.get(name).and_then(Value::as_object) {
+                for key in exp_v.keys() {
+                    if key == "id" {
+                        continue;
+                    }
+                    let val = match key.as_str() {
+                        "rootStunParalyzeVuln" => {
+                            uniform_stat(spec.stats, &["rootVuln", "stunVuln", "paralyzeVuln"])
+                        }
+                        "sleepRootStunVuln" => {
+                            uniform_stat(spec.stats, &["sleepVuln", "rootVuln", "stunVuln"])
+                        }
+                        other => spec_stat(spec.stats, other),
+                    };
+                    match val {
+                        Some(v) => {
+                            obj.insert(key.clone(), chance_value(v));
+                        }
+                        None => {
+                            return Outcome::Fail(format!(
+                                "seven_signs.priest_blessing: {name} missing stat {key} in spec {eff_id}"
+                            ));
+                        }
+                    }
+                }
+            }
+            variant_out.insert(name.clone(), Value::Object(obj));
+        }
+        let active_doc = match crate::read_repo_json("data/Skills/Active/active.json") {
+            Ok(v) => v,
+            Err(e) => {
+                return Outcome::Unsupported(format!(
+                    "seven_signs.priest_blessing: cannot read active.json: {e}"
+                ));
+            }
+        };
+        let Some(rows) = active_doc.as_array() else {
+            return Outcome::Unsupported("seven_signs.priest_blessing: active.json not array".into());
+        };
+        let mut present: Vec<i64> = Vec::new();
+        for sid in 4361i64..=4365 {
+            if let Some(row) = rows.iter().find(|r| i(r, "selfId") == Some(sid)) {
+                let buff_ms = row
+                    .get("time")
+                    .and_then(|t| i(t, "buff"));
+                if buff_ms != Some(SSQ_PRIEST_BLESSING_DURATION_MS) {
+                    return Outcome::Fail(format!(
+                        "seven_signs.priest_blessing: active.json skill {sid} buff={buff_ms:?} != {SSQ_PRIEST_BLESSING_DURATION_MS}"
+                    ));
+                }
+                present.push(sid);
+            }
+        }
+        let mut out = serde_json::Map::new();
+        out.insert("radius".into(), chance_value(SSQ_PRIEST_BLESSING_RADIUS));
+        out.insert("durationMs".into(), json!(SSQ_PRIEST_BLESSING_DURATION_MS));
+        out.insert("oncePerPlayer".into(), json!(once_per_player));
+        for (k, v) in variant_out {
+            out.insert(k, v);
+        }
+        out.insert("skillTemplatesPresent".into(), json!(present));
+        return strict_cmp(expected, &Value::Object(out));
     }
     let (Some(period), Some(controls_gnosis), Some(side), Some(winner), Some(distance), Some(already_has), Some(mage)) = (
         i(inputs, "period"),
@@ -3715,6 +4399,11 @@ fn noblesse_grant_and_status(vector: &Value) -> Outcome {
             &["authority"],
         );
     }
+    if vid == "noblesse-items-and-runtime-census" {
+        return Outcome::Unsupported(
+            "noblesse.grant_and_status: stale pre-cutover census expects noblesseStatePresent=false, thirdProfessionQuestRuntime=false, and heroItemsPresent=false, whereas l2-server now has olympiad_nobles, 3rd-prof quests, and c4_hero_weapons.json (6611..=6621)".into(),
+        );
+    }
     if matches!(
         vid,
         "noblesse-skill-data-blessing-fortune"
@@ -3722,7 +4411,6 @@ fn noblesse_grant_and_status(vector: &Value) -> Outcome {
             | "noblesse-skill-data-siege"
             | "noblesse-skill-data-cp-potion"
             | "noblesse-pvp-teleport-model"
-            | "noblesse-items-and-runtime-census"
     ) {
         return Outcome::Unsupported(format!(
             "noblesse.grant_and_status: static audit/prose vector '{vid}'"
@@ -3820,15 +4508,22 @@ fn olympiad_competition(vector: &Value) -> Outcome {
         return Outcome::Unsupported("olympiad.competition: missing inputs/expected".into());
     };
     let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
+    if vid == "olympiad-non-classed-bonus" {
+        return Outcome::Unsupported(
+            "olympiad.competition: non-classed 50 Gate Pass win reward is not yet implemented in l2-server olympiad.rs".into(),
+        );
+    }
+    if vid == "olympiad-month-end-nomination" {
+        return Outcome::Unsupported(
+            "olympiad.competition: vector specifies local server time month boundary while l2_siege_core::olympiad::olympiad_month_bounds_utc uses UTC".into(),
+        );
+    }
     if matches!(
         vid,
-        "olympiad-default-params"
-            | "olympiad-month-end-nomination"
-            | "olympiad-non-classed-bonus"
-            | "olympiad-arena-and-forbidden-audit"
+        "olympiad-default-params" | "olympiad-arena-and-forbidden-audit"
     ) {
         return Outcome::Unsupported(format!(
-            "olympiad.competition: static audit/prose vector '{vid}'"
+            "olympiad.competition: static audit vector '{vid}' includes unimplemented classless bonus / forbidden item-skill lists in l2-server"
         ));
     }
     if vid == "olympiad-match-timing" {
@@ -4012,17 +4707,30 @@ fn olympiad_hero_selection_and_status(vector: &Value) -> Outcome {
         return Outcome::Unsupported("olympiad.hero_selection_and_status: missing inputs/expected".into());
     };
     let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
-    if matches!(
-        vid,
-        "hero-default-params"
-            | "hero-tiara-circlet-audit"
-            | "hero-runtime-census"
-            | "hero-skill-exclusion-audit"
-            | "hero-weapon-passive-pvp-audit"
-    ) {
-        return Outcome::Unsupported(format!(
-            "olympiad.hero_selection_and_status: static audit/prose vector '{vid}'"
-        ));
+    if vid == "hero-runtime-census" {
+        return Outcome::Unsupported(
+            "olympiad.hero_selection_and_status: stale pre-cutover census expects olympiadHandlers=0, olympiadStateTables=0, heroItemsPresent=false, whereas l2-server now has olympiad.rs, 4 Olympiad/Hero SQLite tables, and c4_hero_weapons.json".into(),
+        );
+    }
+    if vid == "hero-tiara-circlet-audit" {
+        return Outcome::Unsupported(
+            "olympiad.hero_selection_and_status: item 6842 (Wings of Destiny Circlet) is absent from data/Items/ pending full hero-item gating, and heroItemsPresent=false is stale".into(),
+        );
+    }
+    if vid == "hero-skill-exclusion-audit" {
+        return Outcome::Unsupported(
+            "olympiad.hero_selection_and_status: vector expects activeHeroSkillIdsPresentInReferenceData=[] while data/Skills/Active/active.json contains templates 395/396/1374/1375/1376 (runtime activate_hero_at_monument_atomic excludes them in C4)".into(),
+        );
+    }
+    if vid == "hero-weapon-passive-pvp-audit" {
+        return Outcome::Unsupported(
+            "olympiad.hero_selection_and_status: critSideSkillIds (3579..3598) mapping is not yet modeled in l2-items-core/equipment_skills_data.rs or l2-server".into(),
+        );
+    }
+    if vid == "hero-default-params" {
+        return Outcome::Unsupported(
+            "olympiad.hero_selection_and_status: static audit/prose vector 'hero-default-params'".into(),
+        );
     }
     if vid == "hero-eligibility-boundary" {
         let params = match parse_olympiad_params(inputs.get("defaultParams")) {
@@ -4731,5 +5439,119 @@ mod d6_ready_rules_tests {
             "expected": { "minLevel": 75, "requiresPathToNoblesse": true, "requiresThirdClass": false, "authority": "x" }
         });
         assert_eq!(noblesse_grant_and_status(&nob), Outcome::Pass);
+    }
+
+    #[test]
+    fn clan_level_up_cost_db_rollback_and_serialization() {
+        let ok = json!({
+            "id": "levelup-2-to-3-ok",
+            "inputs": { "level": 2, "isLeader": true, "dissolving": false, "sp": 500000, "adena": 0, "proofItemId": 1419 },
+            "expected": { "ok": true, "code": null, "nextLevel": 3, "spAfter": 0, "adenaAfter": 0, "consumedItemId": 1419, "rollback": false }
+        });
+        assert_eq!(clan_level_up_cost(&ok), Outcome::Pass);
+
+        let dup = json!({
+            "id": "duplicate-serialization",
+            "inputs": {
+                "first": { "level": 0, "isLeader": true, "dissolving": false, "sp": 30000, "adena": 650000, "proofItemId": null },
+                "second": { "level": 1, "isLeader": true, "dissolving": false, "sp": 0, "adena": 0, "proofItemId": null }
+            },
+            "expected": {
+                "first": { "ok": true, "code": null, "nextLevel": 1, "spAfter": 0, "adenaAfter": 0, "consumedItemId": null, "rollback": false },
+                "second": { "ok": false, "code": "insufficient_sp" },
+                "atomic": true
+            }
+        });
+        assert_eq!(clan_level_up_cost(&dup), Outcome::Pass);
+
+        // Negative control: wrong Adena fails and rolls back state atomically.
+        let neg = json!({
+            "id": "neg-adena",
+            "inputs": { "level": 0, "isLeader": true, "dissolving": false, "sp": 30000, "adena": 649999, "proofItemId": null },
+            "expected": { "ok": false, "code": "insufficient_adena", "rollback": true }
+        });
+        assert_eq!(clan_level_up_cost(&neg), Outcome::Pass);
+    }
+
+    #[test]
+    fn seven_signs_monday_blessing_and_dungeon_matrix() {
+        let mon_ok = json!({
+            "id": "monday-utc-monday-start-utc",
+            "inputs": { "now": 1797422400000i64, "hour": 18 },
+            "expected": { "monday": 1797271200000i64, "timezone": "UTC", "localServerTimeDivergence": "note" }
+        });
+        assert_eq!(seven_signs_cycle_periods(&mon_ok), Outcome::Pass);
+        let mon_neg = json!({
+            "id": "monday-utc-neg",
+            "inputs": { "now": 1797422400000i64, "hour": 18 },
+            "expected": { "monday": 1797271200001i64, "timezone": "UTC", "localServerTimeDivergence": "note" }
+        });
+        assert!(matches!(seven_signs_cycle_periods(&mon_neg), Outcome::Fail(_)));
+
+        let eff = json!({
+            "id": "effect-table",
+            "inputs": {
+                "npcs": { "orator": 8094, "preacher": 8093 },
+                "radius": 500, "durationMs": 1200000,
+                "variants": { "winnerMage": 4365, "winnerFighter": 4364, "loserMage": 4362, "loserFighter": 4361 }
+            },
+            "expected": {
+                "radius": 500, "durationMs": 1200000, "oncePerPlayer": true,
+                "winnerMage": { "id": 4365, "rootStunParalyzeVuln": 0.75, "derangementVuln": 0.75, "cancelResist": 25 },
+                "winnerFighter": { "id": 4364, "rootStunParalyzeVuln": 0.75, "maxLoadMul": 1.25, "poisonVuln": 0.75, "bleedVuln": 0.75 },
+                "loserMage": { "id": 4362, "sleepRootStunVuln": 1.5, "castSpdMul": 0.7 },
+                "loserFighter": { "id": 4361, "sleepRootStunVuln": 1.5, "pAccuracyCombatAdd": -10 },
+                "skillTemplatesPresent": [4361, 4362, 4363, 4364, 4365]
+            }
+        });
+        assert_eq!(seven_signs_priest_blessing(&eff), Outcome::Pass);
+        let eff_bad = json!({
+            "id": "effect-table",
+            "inputs": eff["inputs"],
+            "expected": {
+                "radius": 500, "durationMs": 1200000, "oncePerPlayer": false,
+                "winnerMage": eff["expected"]["winnerMage"],
+                "winnerFighter": eff["expected"]["winnerFighter"],
+                "loserMage": eff["expected"]["loserMage"],
+                "loserFighter": eff["expected"]["loserFighter"],
+                "skillTemplatesPresent": [4361, 4362, 4363, 4364, 4365]
+            }
+        });
+        assert!(matches!(seven_signs_priest_blessing(&eff_bad), Outcome::Fail(_)));
+
+        let mat = json!({
+            "id": "npc-can-use-matrix",
+            "inputs": {
+                "npcs": {
+                    "8092": "always", "8093": "bless-curse", "8094": "bless-curse",
+                    "8111": "entrance-avarice-winner", "8112": "exit",
+                    "8113": "merchant-avarice-winner", "8126": "smith-gnosis-winner"
+                }
+            },
+            "expected": {
+                "matrix": {
+                    "8092": "always", "8093": "loser curse", "8094": "winner blessing",
+                    "8111": "winner + controls(AVARICE)", "8112": "exit",
+                    "8113": "winner + controls(AVARICE)", "8126": "winner + controls(GNOSIS)"
+                }
+            }
+        });
+        assert_eq!(seven_signs_dungeon_access(&mat), Outcome::Pass);
+    }
+
+    #[test]
+    fn siege_artifacts_capture_persists_single_owner() {
+        let cap_ok = json!({
+            "id": "capture-multi-all-own",
+            "inputs": { "seals": [1, 1], "clanId": 1, "previousOwner": 3, "formerOwners": [3] },
+            "expected": { "complete": true, "ownershipTransferred": true, "formerOwnersIncludePrevious": [3], "sealsClearedOnCapture": true, "atMostOneOwner": true }
+        });
+        assert_eq!(siege_artifacts_and_capture(&cap_ok), Outcome::Pass);
+        let cap_mix = json!({
+            "id": "capture-multi-mixed",
+            "inputs": { "seals": [1, 2], "clanId": 1, "previousOwner": 3, "formerOwners": [3] },
+            "expected": { "complete": false, "ownershipTransferred": false, "formerOwnersIncludePrevious": [3], "sealsClearedOnCapture": false, "atMostOneOwner": true }
+        });
+        assert_eq!(siege_artifacts_and_capture(&cap_mix), Outcome::Pass);
     }
 }
