@@ -6458,6 +6458,26 @@ mod tests {
         // + 7 synthetic Wyvern Managers (8162..=8167, 8446) = 3,896.
         // + 24 net new C4 quest NPCs in c4_quest_content.json (8256 replaces synthetic entry) = 3,920.
         assert_eq!(world.npc_templates.len(), 3920);
+        // Added quest NPCs must carry collision.size (not silently fall back to 16.0).
+        for &(id, expected_size) in &[
+            (8147_u32, 17.5_f64),
+            (8256, 23.0),
+            (8371, 26.0),
+            (8378, 26.0),
+            (8453, 23.0),
+            (8508, 30.0),
+            (8516, 30.0),
+            (8520, 22.5),
+            (8661, 28.0),
+            (8665, 12.0),
+            (8706, 18.0),
+        ] {
+            let tpl = world
+                .npc_templates
+                .get(&id)
+                .unwrap_or_else(|| panic!("missing quest NPC template {id}"));
+            assert_eq!(tpl.size, expected_size, "collision.size mismatch for NPC {id}");
+        }
 
         let overlay = read_json_file(&data_dir.join("RaidBoss").join("c4_grand_bosses.json"))
             .expect("read grand boss overlay");

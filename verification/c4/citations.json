@@ -4058,7 +4058,7 @@
       "symbols": [
         "npcs"
       ],
-      "contentSha256": "00a47379eb3696f8989c30e3bc1bb38602d0a1fdcf254cbaba0cce0995b5d775",
+      "contentSha256": "cd3d41f066bfd5b9a214292ef5f30fd53fc520429fb76cf813a838ed55ffc06d",
       "notes": "Quest-content NPC template snapshot: 28 NPCs used by quest content."
     },
     "l2solo-data-quest-content-spawns": {
@@ -7490,7 +7490,7 @@
       ]
     },
     "oracle-vectors/content-audit.json": {
-      "sha256": "7c04328294fdddb3f0c005ab3300239d01f6ab6f701ef1753b549f92730f4bc9",
+      "sha256": "5a132841ce522185649fe62363385790ce2b05359c86c5798802c0d634da0661",
       "rules": [
         "content.cross_reference_integrity",
         "content.hash_manifest",
@@ -8205,7 +8205,7 @@
       ]
     },
     "oracle-vectors/npc-content-audit.json": {
-      "sha256": "13cd02b02ca5c3e8270a3f68097f7b50c0493efadcccea466c0d65e331e219f2",
+      "sha256": "1d8ee8b322e1da5d2ca98a69e2b90a22335d860455b9f219caeb599049d43f50",
       "rules": [
         "npc.template_precedence",
         "npc.raid_entity_balance",

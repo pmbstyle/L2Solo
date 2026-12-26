@@ -1722,7 +1722,7 @@
     },
     "collision": {
       "radius": 8,
-      "height": 17.5
+      "size": 17.5
     },
     "sex": "male"
   },
@@ -1769,7 +1769,7 @@
     },
     "collision": {
       "radius": 8,
-      "height": 23.0
+      "size": 23.0
     },
     "sex": "male"
   },
@@ -1816,7 +1816,7 @@
     },
     "collision": {
       "radius": 10,
-      "height": 26.0
+      "size": 26.0
     },
     "sex": "male"
   },
@@ -1863,7 +1863,7 @@
     },
     "collision": {
       "radius": 10,
-      "height": 26.0
+      "size": 26.0
     },
     "sex": "male"
   },
@@ -1910,7 +1910,7 @@
     },
     "collision": {
       "radius": 8,
-      "height": 23.0
+      "size": 23.0
     },
     "sex": "male"
   },
@@ -1957,7 +1957,7 @@
     },
     "collision": {
       "radius": 14,
-      "height": 30.0
+      "size": 30.0
     },
     "sex": "etc"
   },
@@ -2004,7 +2004,7 @@
     },
     "collision": {
       "radius": 14,
-      "height": 30.0
+      "size": 30.0
     },
     "sex": "etc"
   },
@@ -2051,7 +2051,7 @@
     },
     "collision": {
       "radius": 14,
-      "height": 30.0
+      "size": 30.0
     },
     "sex": "etc"
   },
@@ -2098,7 +2098,7 @@
     },
     "collision": {
       "radius": 14,
-      "height": 30.0
+      "size": 30.0
     },
     "sex": "etc"
   },
@@ -2145,7 +2145,7 @@
     },
     "collision": {
       "radius": 14,
-      "height": 30.0
+      "size": 30.0
     },
     "sex": "etc"
   },
@@ -2192,7 +2192,7 @@
     },
     "collision": {
       "radius": 14,
-      "height": 30.0
+      "size": 30.0
     },
     "sex": "etc"
   },
@@ -2239,7 +2239,7 @@
     },
     "collision": {
       "radius": 14,
-      "height": 30.0
+      "size": 30.0
     },
     "sex": "etc"
   },
@@ -2286,7 +2286,7 @@
     },
     "collision": {
       "radius": 14,
-      "height": 30.0
+      "size": 30.0
     },
     "sex": "etc"
   },
@@ -2333,7 +2333,7 @@
     },
     "collision": {
       "radius": 14,
-      "height": 30.0
+      "size": 30.0
     },
     "sex": "etc"
   },
@@ -2380,7 +2380,7 @@
     },
     "collision": {
       "radius": 8,
-      "height": 22.5
+      "size": 22.5
     },
     "sex": "female"
   },
@@ -2427,7 +2427,7 @@
     },
     "collision": {
       "radius": 8,
-      "height": 23.0
+      "size": 23.0
     },
     "sex": "male"
   },
@@ -2474,7 +2474,7 @@
     },
     "collision": {
       "radius": 8,
-      "height": 23.0
+      "size": 23.0
     },
     "sex": "male"
   },
@@ -2521,7 +2521,7 @@
     },
     "collision": {
       "radius": 8,
-      "height": 17.5
+      "size": 17.5
     },
     "sex": "male"
   },
@@ -2568,7 +2568,7 @@
     },
     "collision": {
       "radius": 8,
-      "height": 17.5
+      "size": 17.5
     },
     "sex": "male"
   },
@@ -2615,7 +2615,7 @@
     },
     "collision": {
       "radius": 12,
-      "height": 28.0
+      "size": 28.0
     },
     "sex": "etc"
   },
@@ -2662,7 +2662,7 @@
     },
     "collision": {
       "radius": 12,
-      "height": 28.0
+      "size": 28.0
     },
     "sex": "etc"
   },
@@ -2709,7 +2709,7 @@
     },
     "collision": {
       "radius": 12,
-      "height": 28.0
+      "size": 28.0
     },
     "sex": "etc"
   },
@@ -2756,7 +2756,7 @@
     },
     "collision": {
       "radius": 12,
-      "height": 28.0
+      "size": 28.0
     },
     "sex": "etc"
   },
@@ -2803,7 +2803,7 @@
     },
     "collision": {
       "radius": 10,
-      "height": 12.0
+      "size": 12.0
     },
     "sex": "male"
   },
@@ -2850,7 +2850,7 @@
     },
     "collision": {
       "radius": 8,
-      "height": 18.0
+      "size": 18.0
     },
     "sex": "male"
   }

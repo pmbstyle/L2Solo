@@ -64,9 +64,9 @@
       },
       "expected": {
         "dataUniqueIds": 3787,
-        "nativeSynthetic": 32,
-        "nativeTotal": 3819,
-        "preCutoverTotal": 3819,
+        "nativeSynthetic": 31,
+        "nativeTotal": 3818,
+        "preCutoverTotal": 3818,
         "winnerDiffs": 0,
         "missingIds": [],
         "serviceNpcs": [
@@ -140,7 +140,7 @@
       },
       "expected": {
         "missingFromNative": [],
-        "syntheticGatekeepersPresent": 32
+        "syntheticGatekeepersPresent": 31
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -638,13 +638,13 @@
       "arithmetic": "data_census",
       "inputs": {
         "liveDeclarativeQuests": 41,
-        "distinctReferencedNpcs": 153
+        "distinctReferencedNpcs": 182
       },
       "expected": {
         "templatesMissing": 0,
         "spawnsMissing": 0,
         "checkedQuests": 41,
-        "expectedRefs": 153
+        "expectedRefs": 182
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -786,12 +786,12 @@
       "ruleId": "npc.spawn_catalogue_integrity",
       "arithmetic": "data_census",
       "inputs": {
-        "syntheticGatekeepers": 32,
+        "syntheticGatekeepers": 31,
         "questContentArea": 27
       },
       "expected": {
-        "syntheticGatekeepers": 32,
-        "lateTown": 4,
+        "syntheticGatekeepers": 31,
+        "lateTown": 3,
         "ziggurat": 28,
         "questContentDefinitions": 27,
         "noMissingTemplates": true
@@ -895,8 +895,8 @@
         "crystal90001Present": true,
         "mara90002Present": true,
         "missing": [],
-        "nativeTotal": 3819,
-        "preCutoverTotal": 3819
+        "nativeTotal": 3818,
+        "preCutoverTotal": 3818
       },
       "provenance": {
         "method": "reference_data_audit",

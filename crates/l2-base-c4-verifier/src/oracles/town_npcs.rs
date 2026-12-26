@@ -14,12 +14,14 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use l2_c4_protocol::wire::PacketWriter;
+use l2_quest_core::beginner_defs;
 use l2_quest_core::declarative::{
-    drop_roll_passes, on_kill as decl_on_kill, pick_cascade_drop, ActorContext, CascadeSlotOutcome,
-    DeclarativeQuestDef, DropAmount, DropDef, DropItemSpec, DropOutcome, QuestOutcome, QuestStatus,
-    SideDrop, StageDef, StageType, TransformRule,
+    compiled_meta, drop_roll_passes, on_kill as decl_on_kill, pick_cascade_drop, ActorContext,
+    CascadeSlotOutcome, DeclarativeQuestDef, DropAmount, DropDef, DropItemSpec, DropOutcome,
+    QuestOutcome, QuestStatus, SideDrop, StageDef, StageType, TransformRule,
 };
 use l2_quest_core::forest_watch;
+use l2_quest_core::low_level_defs;
 use l2_quest_core::registry::{disabled_reason, DISABLED_QUEST_REASONS};
 use l2_quest_core::runtime_rules::evaluate_quest_spawn_ownership;
 use l2_quest_core::scripted::{self, QuestAction, ScriptedContext};
@@ -1121,6 +1123,7 @@ struct SpawnCensus {
     missing_templates: usize,
     quest_content_defs: usize,
     chest_7989_static_spawn: bool,
+    all_spawn_ids: HashSet<i32>,
 }
 
 struct SkillBindingCensus {
@@ -1196,6 +1199,7 @@ fn compute_spawn_census(data_dir: &Path, templates: &HashSet<i32>) -> Result<Spa
     let mut missing_templates = 0usize;
     let mut quest_content_defs = 0usize;
     let mut chest_7989_static_spawn = false;
+    let mut all_spawn_ids = HashSet::new();
 
     for path in json_paths {
         let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
@@ -1216,6 +1220,7 @@ fn compute_spawn_census(data_dir: &Path, templates: &HashSet<i32>) -> Result<Spa
                 }
                 let self_id = json_i32(sp, "selfId")
                     .map_err(|e| format!("{}: {e}", path.display()))?;
+                all_spawn_ids.insert(self_id);
                 if self_id == 7989 {
                     chest_7989_static_spawn = true;
                 }
@@ -1251,6 +1256,7 @@ fn compute_spawn_census(data_dir: &Path, templates: &HashSet<i32>) -> Result<Spa
         missing_templates,
         quest_content_defs,
         chest_7989_static_spawn,
+        all_spawn_ids,
     })
 }
 
@@ -1911,7 +1917,22 @@ fn audit_static_town_and_quest_vectors(
             }
         }
         let live_vec = find_vector(&doc, "npc.quest_npc_availability", "live-quest-npc-closure")?;
+        let exp_live_quests = expected_usize(live_vec, "checkedQuests")?;
         let exp_live_refs = expected_usize(live_vec, "expectedRefs")?;
+        let exp_tpl_missing = expected_usize(live_vec, "templatesMissing")?;
+        let exp_sp_missing = expected_usize(live_vec, "spawnsMissing")?;
+        let all_spawn_ids = &spawn_census
+            .as_ref()
+            .map_err(|e| format!("failed loading full spawn census for live-quest-npc-closure: {e}"))?
+            .all_spawn_ids;
+        let live_msg = verify_live_quest_npc_closure(
+            &templates,
+            all_spawn_ids,
+            exp_live_quests,
+            exp_live_refs,
+            exp_tpl_missing,
+            exp_sp_missing,
+        )?;
         if !missing_npcs.is_empty() || !missing_spawns.is_empty() {
             return Err(format!(
                 "missing_templates={}/{total_refs} {:?}; missing_spawns={}/{total_refs} {:?}",
@@ -1922,7 +1943,7 @@ fn audit_static_town_and_quest_vectors(
             ));
         }
         Ok(format!(
-            "disabled-reason-closure {total_refs}/{total_refs} templates & static spawns present (live-quest-npc-closure target={exp_live_refs})"
+            "disabled-reason-closure {total_refs}/{total_refs} templates & static spawns present; {live_msg}"
         ))
     })();
 
@@ -2766,6 +2787,68 @@ fn kill_spawned_quest_mob(
     Err(format!(
         "timed out waiting for Die (0x06) of quest mob {mob_template_id} oid={}",
         mob.object_id
+    ))
+}
+
+fn verify_live_quest_npc_closure(
+    templates: &HashSet<i32>,
+    spawn_ids: &HashSet<i32>,
+    expected_quests: usize,
+    expected_refs: usize,
+    expected_templates_missing: usize,
+    expected_spawns_missing: usize,
+) -> Result<String, String> {
+    let mut checked_quests = 0usize;
+    let mut referenced_npcs: BTreeMap<i32, Vec<i32>> = BTreeMap::new();
+    let mut disabled_in_live = Vec::new();
+    for def in beginner_defs::definitions()
+        .iter()
+        .chain(low_level_defs::definitions().iter())
+    {
+        if disabled_reason(def.id).is_some() {
+            disabled_in_live.push(def.id);
+            continue;
+        }
+        checked_quests += 1;
+        let meta = compiled_meta(def);
+        for npc_id in meta.npcs.into_iter().chain(meta.kill_npcs) {
+            let quests = referenced_npcs.entry(npc_id).or_default();
+            if !quests.contains(&def.id) {
+                quests.push(def.id);
+            }
+        }
+    }
+    if !disabled_in_live.is_empty() {
+        return Err(format!(
+            "live declarative quest(s) unexpectedly disabled: {disabled_in_live:?}"
+        ));
+    }
+    let mut missing_templates = Vec::new();
+    let mut missing_spawns = Vec::new();
+    for (&npc_id, quests) in &referenced_npcs {
+        if !templates.contains(&npc_id) {
+            missing_templates.push(format!("{npc_id}(q{quests:?})"));
+        }
+        if !spawn_ids.contains(&npc_id) {
+            missing_spawns.push(format!("{npc_id}(q{quests:?})"));
+        }
+    }
+    let total_refs = referenced_npcs.len();
+    if checked_quests != expected_quests
+        || total_refs != expected_refs
+        || missing_templates.len() != expected_templates_missing
+        || missing_spawns.len() != expected_spawns_missing
+    {
+        return Err(format!(
+            "live-quest-npc-closure mismatch: quests={checked_quests}/{expected_quests} refs={total_refs}/{expected_refs} missing_templates={}/{expected_templates_missing} {:?} missing_spawns={}/{expected_spawns_missing} {:?}",
+            missing_templates.len(),
+            missing_templates.iter().take(12).cloned().collect::<Vec<_>>(),
+            missing_spawns.len(),
+            missing_spawns.iter().take(12).cloned().collect::<Vec<_>>(),
+        ));
+    }
+    Ok(format!(
+        "live-quest-npc-closure {total_refs}/{total_refs} refs across {checked_quests} quests resolve in templates & static spawns"
     ))
 }
 
@@ -4514,5 +4597,34 @@ mod tests {
 
         fs::write(base.join("Npcs").join("ai.json"), r#"{"7001":123}"#).unwrap();
         assert!(compute_ai_distribution(base).is_err());
+    }
+
+    #[test]
+    fn verify_live_quest_npc_closure_checks_real_data_and_rejects_missing_npc() {
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let templates = load_npc_template_ids(&data_dir).expect("load npc templates");
+        let sp_census = compute_spawn_census(&data_dir, &templates).expect("compute spawn census");
+        let spawn_ids = &sp_census.all_spawn_ids;
+        let ok = verify_live_quest_npc_closure(&templates, spawn_ids, 41, 182, 0, 0)
+            .expect("all live declarative quest NPCs must resolve");
+        assert!(ok.contains("182/182") && ok.contains("41 quests"), "{ok}");
+
+        // Negative controls: removing either a template or a static spawn for an active
+        // declarative quest talk NPC or kill target NPC must fail closure verification.
+        let sample_talk_npc = beginner_defs::definitions()[0].start_npc;
+        let sample_kill_npc = compiled_meta(&beginner_defs::definitions()[0]).kill_npcs[0];
+        for sample_npc in [sample_talk_npc, sample_kill_npc] {
+            let mut tpl_missing = templates.clone();
+            tpl_missing.remove(&sample_npc);
+            let tpl_err = verify_live_quest_npc_closure(&tpl_missing, spawn_ids, 41, 182, 0, 0)
+                .expect_err("missing template must fail closure");
+            assert!(tpl_err.contains(&sample_npc.to_string()), "{tpl_err}");
+
+            let mut sp_missing = spawn_ids.clone();
+            sp_missing.remove(&sample_npc);
+            let sp_err = verify_live_quest_npc_closure(&templates, &sp_missing, 41, 182, 0, 0)
+                .expect_err("missing static spawn must fail closure");
+            assert!(sp_err.contains(&sample_npc.to_string()), "{sp_err}");
+        }
     }
 }

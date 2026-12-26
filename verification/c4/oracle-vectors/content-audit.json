@@ -48,8 +48,8 @@
       },
       "expected": {
         "liveQuestNpcRefs": {
-          "resolved": 153,
-          "total": 153
+          "resolved": 182,
+          "total": 182
         },
         "spawnDefs": {
           "resolved": 10310,
@@ -124,7 +124,7 @@
           "data/ClanHalls/support.json": "e6037d250ff54e786a2da9a83631ceca73b29ddbd018e259583f24586e578f02",
           "data/Items/dimensional_diamond_exchanges.json": "4c2c05a0a001a1e583785a2c282df57a42323b6be7a8c94d22b8fd5e414dfa3c",
           "data/ExtractableItems/extractable_items.csv": "c2ea3e3d4456e45f98e0787e53ec7235ae12582b69c34def1e6aecc83621bd12",
-          "data/Npcs/c4_quest_content.json": "00a47379eb3696f8989c30e3bc1bb38602d0a1fdcf254cbaba0cce0995b5d775",
+          "data/Npcs/c4_quest_content.json": "cd3d41f066bfd5b9a214292ef5f30fd53fc520429fb76cf813a838ed55ffc06d",
           "data/Npcs/Spawns/c4_quest_content.json": "30f50e0f36877a159784023a7ed007a77068a11c1978eba01d7b818cec6c45ad",
           "data/Pets/c4-wolf-quiz.json": "cbf84dc22e127b5fa4fadb94cc8838dddc909bc4898c3fc5bec63e86dc7e4044",
           "data/Recipes/c4_high_grade_recipe_quests.json": "0858f3ce593c6f8f598536734f8b5e9e0641f5cba5717bf4d6221f8e53d104ad",
