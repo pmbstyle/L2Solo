@@ -2223,6 +2223,8 @@ fn inspect_bot_selector_guards_from_src(src: &str) -> Result<BotSelectorGuards, 
                 let name = pi.ident.to_string().to_ascii_lowercase();
                 if name.contains("reuse")
                     || name.contains("spammable")
+                    || name.contains("core_cd")
+                    || name.contains("cooldown")
                     || name.contains("legal")
                     || name.contains("consumes_item")
                     || name.contains("has_seed")

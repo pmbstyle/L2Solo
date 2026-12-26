@@ -2981,13 +2981,13 @@ mod tests {
             "unspawned_quest_npcs={:?}",
             census.unspawned_quest_npcs
         );
-        for active_id in [8263, 8274, 90_002, 7862, 7844, 7515, 12_084, 12_089] {
+        for active_id in [8263, 8274, 8538, 90_002, 7862, 7844, 7515, 12_084, 12_089] {
             assert!(
                 census.active_quest_npc_ids.contains(&active_id),
                 "expected active quest npc {active_id}"
             );
         }
-        for inactive_id in [8147, 8453, 8538] {
+        for inactive_id in [8147, 8453] {
             assert!(
                 !census.active_quest_npc_ids.contains(&inactive_id),
                 "unexpected inactive recipe-catalog npc {inactive_id}"
