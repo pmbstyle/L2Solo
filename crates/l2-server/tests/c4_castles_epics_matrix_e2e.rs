@@ -36,6 +36,8 @@ const RAID_CURSE_SKILL_ID: i32 = 4515;
 const GRAND_MASTER_BITZ_ID: i32 = 7026;
 const GRAND_MASTER_BITZ_SPOT: (i32, i32, i32) = (-84_115, 243_254, -3_729);
 const RUNE_TOWN_SPOT: (i32, i32) = (43_835, -47_749);
+const SAFE_PEACE_SPOT: (i32, i32, i32) = GRAND_MASTER_BITZ_SPOT;
+const CHAMBERLAIN_OWNER_ERR: &str = "Only the castle owner clan may use chamberlain services.";
 
 struct CastleSpec {
     id: u32,
@@ -164,6 +166,40 @@ fn castle_has_reg_ro(db_path: &Path, castle_id: u32, clan_id: i64) -> bool {
             arr.iter()
                 .any(|e| e.get("clanId").and_then(serde_json::Value::as_i64) == Some(clan_id))
         })
+}
+
+fn castle_functions_count_ro(db_path: &Path, castle_id: u32) -> i64 {
+    let conn = open_ro(db_path);
+    conn.query_row(
+        "SELECT COUNT(*) FROM castle_functions WHERE castleId = ?1",
+        rusqlite::params![i64::from(castle_id)],
+        |row| row.get(0),
+    )
+    .expect("query castle_functions count")
+}
+
+fn castle_state_ro(db_path: &Path, castle_id: u32) -> Option<serde_json::Value> {
+    let conn = open_ro(db_path);
+    let raw: String = conn
+        .query_row(
+            "SELECT state FROM castle_sieges WHERE castleId = ?1",
+            rusqlite::params![i64::from(castle_id)],
+            |row| row.get(0),
+        )
+        .ok()?;
+    Some(serde_json::from_str(&raw).expect("parse castle_sieges.state JSON"))
+}
+
+fn castle_tax_ro(db_path: &Path, castle_id: u32) -> Option<i64> {
+    castle_state_ro(db_path, castle_id)?
+        .pointer("/residence/tax")
+        .and_then(serde_json::Value::as_i64)
+}
+
+fn castle_owner_ro(db_path: &Path, castle_id: u32) -> Option<i64> {
+    castle_state_ro(db_path, castle_id)?
+        .get("ownerClanId")
+        .and_then(serde_json::Value::as_i64)
 }
 
 fn clan_id_ro(db_path: &Path, clan_name: &str) -> Option<i64> {
@@ -615,9 +651,6 @@ fn all_seven_c4_castles_live_tcp_matrix_and_c5_exclusion() {
     let db_path = harness.db_path().to_path_buf();
 
     let (mut c, _actor_id) = login_or_create(game_port, "headless_1", "CastleProbe");
-    // Live negative control: Rune(8) & Schuttgart(9) rejected over TCP.
-    admin_castle_owner_expect_fail(&mut c, 8);
-    admin_castle_owner_expect_fail(&mut c, 9);
 
     let mut observed_doors = BTreeSet::new();
     for spec in &specs {
@@ -663,20 +696,33 @@ fn all_seven_c4_castles_live_tcp_matrix_and_c5_exclusion() {
         );
         let fee_neg = send_bypass_html(&mut c, "castle-chamberlain func_buy 1 1");
         assert!(
-            fee_neg.to_ascii_lowercase().contains("owner")
-                || fee_neg.to_ascii_lowercase().contains("authorized")
-                || fee_neg.to_ascii_lowercase().contains("leader")
-                || fee_neg.to_ascii_lowercase().contains("lord"),
-            "{} Chamberlain did not reject non-owner func_buy: {fee_neg}",
+            fee_neg.contains(CHAMBERLAIN_OWNER_ERR),
+            "{} Chamberlain did not reject non-owner func_buy with exact guard message: {fee_neg}",
             spec.name
         );
         let tax_neg = send_bypass_html(&mut c, "castle-chamberlain tax 0");
         assert!(
-            tax_neg.to_ascii_lowercase().contains("owner")
-                || tax_neg.to_ascii_lowercase().contains("authorized")
-                || tax_neg.to_ascii_lowercase().contains("leader")
-                || tax_neg.to_ascii_lowercase().contains("lord"),
-            "{} Chamberlain did not reject non-owner tax change: {tax_neg}",
+            tax_neg.contains(CHAMBERLAIN_OWNER_ERR),
+            "{} Chamberlain did not reject non-owner tax change with exact guard message: {tax_neg}",
+            spec.name
+        );
+        assert_eq!(
+            castle_functions_count_ro(&db_path, spec.id),
+            0,
+            "{} non-owner func_buy unexpectedly mutated castle_functions",
+            spec.name
+        );
+        assert_ne!(
+            castle_tax_ro(&db_path, spec.id),
+            Some(0),
+            "{} non-owner tax 0 unexpectedly mutated castle tax",
+            spec.name
+        );
+        let ch_after = talk_npc(&mut c, &ch);
+        assert!(
+            ch_after.contains(&format!("Tax rate: {STARTING_TAX_PCT}% (limit: 15%)"))
+                && ch_after.contains("Teleport stage: 0"),
+            "{} Chamberlain state changed after rejected non-owner bypasses: {ch_after}",
             spec.name
         );
 
@@ -755,6 +801,34 @@ fn all_seven_c4_castles_live_tcp_matrix_and_c5_exclusion() {
     assert!(
         castle_has_reg_ro(&db_path, 1, clan_id),
         "Gludio registration missing in SQLite"
+    );
+
+    // Live C5 exclusion negative controls WITH clan_id > 0 (avoids clanless ActionFailed masking),
+    // paired with a positive control on valid C4 castle Gludio (1).
+    admin_castle_owner_expect_fail(&mut c, 8);
+    admin_castle_owner_expect_fail(&mut c, 9);
+    open_admin(&mut c);
+    let pos_owner_html = send_bypass_html(&mut c, "admin-castle-owner 1 10");
+    let expected_owner_msg = format!("Castle 1 assigned to clan {clan_id} (tax 10%).");
+    assert!(
+        pos_owner_html.contains(&expected_owner_msg),
+        "positive control admin-castle-owner 1 10 failed: expected {expected_owner_msg:?}, got {pos_owner_html}"
+    );
+    assert_eq!(
+        castle_owner_ro(&db_path, 1),
+        Some(clan_id),
+        "Gludio ownerClanId not persisted by admin-castle-owner 1 10"
+    );
+    assert_eq!(
+        castle_tax_ro(&db_path, 1),
+        Some(10),
+        "Gludio residence.tax not persisted by admin-castle-owner 1 10"
+    );
+    let gludio_ch = find_npc_at(&mut c, specs[0].chamberlain_id, specs[0].chamberlain_pos);
+    let gludio_ch_html = talk_npc(&mut c, &gludio_ch);
+    assert!(
+        gludio_ch_html.contains("Tax rate: 10% (limit: 15%)"),
+        "Gludio Chamberlain did not reflect positive control owner/tax=10%: {gludio_ch_html}"
     );
 
     c.logout_graceful(Duration::from_secs(2));
@@ -1216,6 +1290,9 @@ fn all_seven_grand_epic_bosses_live_tcp_matrix_and_respawn_persistence() {
             "{} Lv{safe_level} positive attack failed: saw_attack={saw_attack}, cursed={cursed_pos}",
             spec.name
         );
+        // Move immediately out of boss melee range so retaliation cannot kill the probe
+        // while the other client runs subsequent checks/relogins.
+        admin_teleport(&mut lv_ok, SAFE_PEACE_SPOT.0, SAFE_PEACE_SPOT.1, SAFE_PEACE_SPOT.2);
 
         let boss_for_78 = find_boss_live(&mut lv78, spec);
         lv78.action(
@@ -1288,6 +1365,7 @@ fn all_seven_grand_epic_bosses_live_tcp_matrix_and_respawn_persistence() {
                 spec.name,
                 spec.level
             );
+            admin_teleport(&mut lv78, SAFE_PEACE_SPOT.0, SAFE_PEACE_SPOT.1, SAFE_PEACE_SPOT.2);
         }
     }
 
@@ -1310,6 +1388,7 @@ fn all_seven_grand_epic_bosses_live_tcp_matrix_and_respawn_persistence() {
             "{} missing or dead after restart",
             spec.name
         );
+        admin_teleport(&mut c_re, SAFE_PEACE_SPOT.0, SAFE_PEACE_SPOT.1, SAFE_PEACE_SPOT.2);
     }
     c_re.logout_graceful(Duration::from_secs(2));
     let _ = harness.stop_strict("grand epic matrix");
