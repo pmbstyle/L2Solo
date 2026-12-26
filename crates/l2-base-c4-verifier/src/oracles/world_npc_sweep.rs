@@ -20,7 +20,8 @@ use l2_c4_protocol::wire::PacketWriter;
 use l2_items_core::{multisell, npc_shop_buy_lists};
 use l2_quest_core::registry::disabled_reason;
 use l2_quest_core::{
-    beginner_defs, declarative, forest_watch, low_level_defs, mid_quest, scripted, second_prof,
+    beginner_defs, declarative, forest_watch, low_level_defs, mid_quest, recipe_contract, scripted,
+    second_prof,
 };
 use serde_json::Value;
 
@@ -28,8 +29,8 @@ use crate::oracles::{open_db_readonly, OracleCtx, OracleStatus};
 use crate::smokes::{dist_2d, ensure_char, login_and_read, select_target};
 use crate::wire_client::{
     decode_items_list, decode_multi_sell_list, decode_npc_html_message, decode_npc_info_header,
-    decode_purchase_list, decode_teleport_to_location, decode_warehouse_withdrawal_header,
-    C4WireClient,
+    decode_purchase_list, decode_quest_list, decode_teleport_to_location,
+    decode_warehouse_withdrawal_header, C4WireClient,
 };
 
 use super::town_npcs::GROUP;
@@ -73,9 +74,6 @@ const DYNAMIC_RUNTIME_SPAWNS: &[(i32, &str, &str, &str, i32, i32, i32)] = &[
 
 /// Seal-gated NPCs that legitimately do NOT spawn outside Seal Validation.
 const SEAL_MANAGED_NPC_IDS: &[i32] = &[8092, 8111, 8112, 8113, 8126];
-
-/// Temporary quest-spawned NPCs (not expected in static boot spawns).
-const DYNAMIC_QUEST_SPAWN_IDS: &[i32] = &[7989];
 
 /// Temple priests registered for Q1001 Third Profession Field Trial (`admin.rs::TEMPLE_PRIEST_IDS`).
 const TEMPLE_PRIEST_IDS: &[i32] = &[
@@ -197,6 +195,7 @@ pub struct WorldNpcTarget {
     pub x: i32,
     pub y: i32,
     pub z: i32,
+    pub territory_spots: Vec<(i32, i32, i32)>,
     pub roles: WorldNpcRoles,
 }
 
@@ -292,34 +291,9 @@ pub fn collect_active_quest_npc_ids(data_dir: &Path) -> Result<BTreeSet<i32>, St
         ids.extend(TEMPLE_PRIEST_IDS.iter().copied());
     }
 
-    // Recipe contract quests (`data/Recipes/c4_high_grade_recipe_quests.json`)
-    let rq_path = data_dir
-        .join("Recipes")
-        .join("c4_high_grade_recipe_quests.json");
-    if rq_path.is_file() {
-        let raw = fs::read_to_string(&rq_path)
-            .map_err(|e| format!("read {}: {e}", rq_path.display()))?;
-        let val: Value = serde_json::from_str(&raw)
-            .map_err(|e| format!("parse {}: {e}", rq_path.display()))?;
-        if let Some(arr) = val.as_array() {
-            for entry in arr {
-                let qid = entry
-                    .get("quest")
-                    .and_then(Value::as_i64)
-                    .and_then(|n| i32::try_from(n).ok());
-                if qid.is_some_and(|id| disabled_reason(id).is_some()) {
-                    continue;
-                }
-                if let Some(npc) = entry
-                    .get("startNpc")
-                    .and_then(Value::as_i64)
-                    .and_then(|n| i32::try_from(n).ok())
-                {
-                    ids.insert(npc);
-                }
-            }
-        }
-    }
+    // Active High-Grade Recipe Field Contracts (`Q1007`–`Q1013`), matching `l2-server` registry.
+    let _ = data_dir;
+    ids.extend(recipe_contract::ACTIVE_CONTRACT_NPC_IDS.iter().copied());
 
     Ok(ids)
 }
@@ -425,8 +399,97 @@ fn load_full_npc_templates(data_dir: &Path) -> Result<BTreeMap<i32, WorldNpcTemp
     Ok(out)
 }
 
-fn load_first_spawn_coords(data_dir: &Path) -> Result<BTreeMap<i32, (i32, i32, i32)>, String> {
+fn collect_dynamic_quest_spawn_ids() -> (BTreeSet<i32>, BTreeSet<i32>) {
+    let mut quest_spawns = BTreeSet::new();
+    let mut personal_npcs = BTreeSet::new();
+    for qid in scripted::all_ids() {
+        if disabled_reason(qid).is_some() {
+            continue;
+        }
+        if let Some(meta) = scripted::meta(qid) {
+            quest_spawns.extend(meta.quest_spawns.iter().copied());
+        }
+    }
+    for qid in mid_quest::all_ids() {
+        if disabled_reason(qid).is_some() {
+            continue;
+        }
+        if let Some(meta) = mid_quest::meta(qid) {
+            quest_spawns.extend(meta.quest_spawns.iter().copied());
+        }
+    }
+    for qid in second_prof::all_ids() {
+        if disabled_reason(qid).is_some() {
+            continue;
+        }
+        if let Some(meta) = second_prof::meta(qid) {
+            quest_spawns.extend(meta.quest_spawns.iter().copied());
+            personal_npcs.extend(meta.personal_npcs.iter().copied());
+        }
+    }
+    quest_spawns.extend(personal_npcs.iter().copied());
+    (quest_spawns, personal_npcs)
+}
+
+fn area_bounds_centroid(area: &Value) -> Option<(i32, i32, i32)> {
+    let bounds = area.get("bounds").and_then(Value::as_array)?;
+    if bounds.is_empty() {
+        return None;
+    }
+    let mut sx = 0i64;
+    let mut sy = 0i64;
+    let mut sz = 0i64;
+    let mut n = 0i64;
+    for pt in bounds {
+        let (Some(x), Some(y), Some(min_z), Some(max_z)) = (
+            pt.get("locX").and_then(Value::as_i64),
+            pt.get("locY").and_then(Value::as_i64),
+            pt.get("minZ").and_then(Value::as_i64),
+            pt.get("maxZ").and_then(Value::as_i64),
+        ) else {
+            return None;
+        };
+        sx = sx.checked_add(x)?;
+        sy = sy.checked_add(y)?;
+        sz = sz.checked_add(min_z.checked_add(max_z)? / 2)?;
+        n = n.checked_add(1)?;
+    }
+    Some((
+        i32::try_from(sx / n).ok()?,
+        i32::try_from(sy / n).ok()?,
+        i32::try_from(sz / n).ok()?,
+    ))
+}
+
+fn area_bounds_area_and_center(area: &Value) -> Option<(i64, (i32, i32, i32))> {
+    let bounds = area.get("bounds").and_then(Value::as_array)?;
+    if bounds.is_empty() {
+        return None;
+    }
+    let center = area_bounds_centroid(area)?;
+    let (mut min_x, mut max_x, mut min_y, mut max_y) = (i64::MAX, i64::MIN, i64::MAX, i64::MIN);
+    for pt in bounds {
+        let (Some(x), Some(y)) = (
+            pt.get("locX").and_then(Value::as_i64),
+            pt.get("locY").and_then(Value::as_i64),
+        ) else {
+            return None;
+        };
+        min_x = min_x.min(x);
+        max_x = max_x.max(x);
+        min_y = min_y.min(y);
+        max_y = max_y.max(y);
+    }
+    let w = (max_x - min_x).max(1);
+    let h = (max_y - min_y).max(1);
+    Some((w.saturating_mul(h), center))
+}
+
+fn load_first_spawn_coords(
+    data_dir: &Path,
+) -> Result<(BTreeMap<i32, (i32, i32, i32)>, BTreeMap<i32, Vec<(i32, i32, i32)>>), String> {
     let mut spawns: BTreeMap<i32, (i32, i32, i32)> = BTreeMap::new();
+    let mut territory_ranked: BTreeMap<i32, Vec<(f64, (i32, i32, i32))>> = BTreeMap::new();
     let spawns_dir = data_dir.join("Npcs").join("Spawns");
     let mut paths = Vec::new();
     for entry in fs::read_dir(&spawns_dir).map_err(|e| format!("read {}: {e}", spawns_dir.display()))? {
@@ -462,30 +525,53 @@ fn load_first_spawn_coords(data_dir: &Path) -> Result<BTreeMap<i32, (i32, i32, i
                 else {
                     continue;
                 };
-                if spawns.contains_key(&sid) {
-                    continue;
-                }
-                if let Some(c) = sp
+                let has_point = sp
                     .get("coords")
                     .and_then(Value::as_array)
-                    .and_then(|a| a.first())
-                {
-                    let (Some(x), Some(y), Some(z)) = (
-                        c.get("locX").and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok()),
-                        c.get("locY").and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok()),
-                        c.get("locZ").and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok()),
-                    ) else {
+                    .is_some_and(|a| !a.is_empty());
+                if has_point {
+                    if spawns.contains_key(&sid) {
                         continue;
-                    };
-                    spawns.insert(sid, (x, y, z));
+                    }
+                    if let Some(c) = sp
+                        .get("coords")
+                        .and_then(Value::as_array)
+                        .and_then(|a| a.first())
+                    {
+                        let (Some(x), Some(y), Some(z)) = (
+                            c.get("locX").and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok()),
+                            c.get("locY").and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok()),
+                            c.get("locZ").and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok()),
+                        ) else {
+                            continue;
+                        };
+                        spawns.insert(sid, (x, y, z));
+                        territory_ranked.remove(&sid);
+                    }
+                } else if let Some((bbox_area, center)) = area_bounds_area_and_center(area) {
+                    let total = sp.get("total").and_then(Value::as_f64).unwrap_or(1.0);
+                    let density = total / (bbox_area as f64).max(1.0);
+                    territory_ranked.entry(sid).or_default().push((density, center));
                 }
             }
+        }
+    }
+    let mut territory_spots: BTreeMap<i32, Vec<(i32, i32, i32)>> = BTreeMap::new();
+    for (sid, mut rows) in territory_ranked {
+        if spawns.contains_key(&sid) {
+            continue;
+        }
+        rows.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let coords: Vec<(i32, i32, i32)> = rows.into_iter().take(12).map(|(_, p)| p).collect();
+        if let Some(&first) = coords.first() {
+            spawns.insert(sid, first);
+            territory_spots.insert(sid, coords);
         }
     }
     for &(sid, _, _, _, x, y, z) in DYNAMIC_RUNTIME_SPAWNS {
         spawns.entry(sid).or_insert((x, y, z));
     }
-    Ok(spawns)
+    Ok((spawns, territory_spots))
 }
 
 fn classify_roles(
@@ -543,7 +629,7 @@ fn classify_roles(
             | "OlympiadManager"
             | "SymbolMaker"
             | "Adventurer"
-    ) || matches!(sid, 8126 | 90_001 | 90_002)
+    ) || matches!(sid, 8126 | 90_001)
         || tl.contains("manor")
         || tl.contains("priest of dawn")
         || tl.contains("dusk priestess");
@@ -565,8 +651,9 @@ fn classify_roles(
 
 pub fn build_world_npc_census(data_dir: &Path) -> Result<WorldNpcCensus, String> {
     let templates = load_full_npc_templates(data_dir)?;
-    let spawns = load_first_spawn_coords(data_dir)?;
+    let (spawns, territory_map) = load_first_spawn_coords(data_dir)?;
     let active_quest_npc_ids = collect_active_quest_npc_ids(data_dir)?;
+    let (dynamic_quest_spawn_ids, personal_quest_npc_ids) = collect_dynamic_quest_spawn_ids();
 
     let mut missing_quest_templates = Vec::new();
     let mut unspawned_quest_npcs = Vec::new();
@@ -574,7 +661,7 @@ pub fn build_world_npc_census(data_dir: &Path) -> Result<WorldNpcCensus, String>
         if !templates.contains_key(&qid) {
             missing_quest_templates.push(qid);
         } else if !spawns.contains_key(&qid)
-            && !DYNAMIC_QUEST_SPAWN_IDS.contains(&qid)
+            && !dynamic_quest_spawn_ids.contains(&qid)
             && !SEAL_MANAGED_NPC_IDS.contains(&qid)
         {
             unspawned_quest_npcs.push(qid);
@@ -593,7 +680,7 @@ pub fn build_world_npc_census(data_dir: &Path) -> Result<WorldNpcCensus, String>
     let mut other_service_count = 0usize;
 
     for (&sid, &(x, y, z)) in &spawns {
-        if SEAL_MANAGED_NPC_IDS.contains(&sid) || DYNAMIC_QUEST_SPAWN_IDS.contains(&sid) {
+        if SEAL_MANAGED_NPC_IDS.contains(&sid) || personal_quest_npc_ids.contains(&sid) {
             continue;
         }
         let Some(tmpl) = templates.get(&sid) else {
@@ -647,6 +734,7 @@ pub fn build_world_npc_census(data_dir: &Path) -> Result<WorldNpcCensus, String>
             x,
             y,
             z,
+            territory_spots: territory_map.get(&sid).cloned().unwrap_or_default(),
             roles,
         });
     }
@@ -899,9 +987,69 @@ fn open_npc_dialog(
         *last_tp = Some((target.x, target.y, target.z));
     }
 
-    let (obj_id, nx, ny, nz) = pick_closest(known_npcs, target)
-        .filter(|&(_, nx, ny, nz)| dist_2d(nx, ny, target.x, target.y) <= 600.0 && (nz - target.z).abs() <= 400)
-        .ok_or_else(|| "not_in_aoi".to_string())?;
+    let found = if target.territory_spots.is_empty() {
+        pick_closest(known_npcs, target).filter(|&(_, nx, ny, nz)| {
+            dist_2d(nx, ny, target.x, target.y) <= 600.0 && (nz - target.z).abs() <= 400
+        })
+    } else {
+        let mut hit = pick_closest(known_npcs, target);
+        if hit.is_none() {
+            for &(tx, ty, tz) in target.territory_spots.iter().skip(1) {
+                let seq_tp = fast_teleport_and_sync(client, tx, ty, tz, timeout)?;
+                known_npcs.clear();
+                for p in client.packets_from(seq_tp) {
+                    if p.opcode == Some(0x16) {
+                        if let Ok(n) = decode_npc_info_header(&p.body) {
+                            let entries = known_npcs.entry(n.template_id).or_default();
+                            if let Some(existing) = entries.iter_mut().find(|e| e.0 == n.object_id) {
+                                *existing = (n.object_id, n.x, n.y, n.z);
+                            } else {
+                                entries.push((n.object_id, n.x, n.y, n.z));
+                            }
+                        }
+                    }
+                }
+                *last_tp = Some((tx, ty, tz));
+                if let Some(cand) = known_npcs.get(&target.wire_template_id).and_then(|rows| {
+                    rows.iter().copied().min_by(|a, b| {
+                        dist_2d(a.1, a.2, tx, ty).total_cmp(&dist_2d(b.1, b.2, tx, ty))
+                    })
+                }) {
+                    hit = Some(cand);
+                    break;
+                }
+            }
+        }
+        hit
+    };
+    let (obj_id, mut nx, mut ny, mut nz) = found.ok_or_else(|| "not_in_aoi".to_string())?;
+    if !target.territory_spots.is_empty()
+        && last_tp.is_none_or(|(px, py, pz)| dist_2d(nx, ny, px, py) > 150.0 || (nz - pz).abs() > 150)
+    {
+        let seq_close = fast_teleport_and_sync(client, nx, ny, nz, timeout)?;
+        known_npcs.clear();
+        for p in client.packets_from(seq_close) {
+            if p.opcode == Some(0x16) {
+                if let Ok(n) = decode_npc_info_header(&p.body) {
+                    let entries = known_npcs.entry(n.template_id).or_default();
+                    if let Some(existing) = entries.iter_mut().find(|e| e.0 == n.object_id) {
+                        *existing = (n.object_id, n.x, n.y, n.z);
+                    } else {
+                        entries.push((n.object_id, n.x, n.y, n.z));
+                    }
+                }
+            }
+        }
+        *last_tp = Some((nx, ny, nz));
+        if let Some(&(_, ux, uy, uz)) = known_npcs
+            .get(&target.wire_template_id)
+            .and_then(|rows| rows.iter().find(|r| r.0 == obj_id))
+        {
+            nx = ux;
+            ny = uy;
+            nz = uz;
+        }
+    }
 
     let seq_talk = client.next_seq();
     select_target(client, obj_id, nx, ny, nz, timeout)
@@ -1574,6 +1722,12 @@ fn talk_known_world_npc(
     let _ = client.wait_packet(pkt.seq.saturating_add(1), Duration::from_millis(500), |p| {
         p.opcode == Some(0x25)
     });
+    if html.npc_object_id != obj_id {
+        return Err(format!(
+            "npc {self_id} talk wrong obj_id: {} != {obj_id}",
+            html.npc_object_id
+        ));
+    }
     Ok((obj_id, html.html))
 }
 
@@ -2142,6 +2296,344 @@ fn run_double_lock_transactions(
 /// active-quest NPCs on the already-running isolated `town_npcs` server, plus Double-Lock E2E
 /// transactions (Buy/Sell, Warehouse deposit/withdraw, Multisell, Class dialog, Gatekeeper TP,
 /// Doorman, and combined service+quest transitions) verified against read-only SQLite.
+fn db_char_exp(db_path: &Path, char_name: &str) -> Result<i64, String> {
+    let conn = open_db_readonly(db_path)?;
+    conn.query_row(
+        "SELECT COALESCE(exp, 0) FROM characters WHERE name = ?1",
+        [char_name],
+        |r| r.get(0),
+    )
+    .map_err(|e| format!("db_char_exp({char_name}): {e}"))
+}
+
+fn db_quest_row(
+    db_path: &Path,
+    char_name: &str,
+    quest_id: i32,
+) -> Result<Option<(String, String)>, String> {
+    let conn = open_db_readonly(db_path)?;
+    match conn.query_row(
+        "SELECT q.state, q.variables FROM character_quests q          JOIN characters c ON c.id = q.characterId          WHERE c.name = ?1 AND q.questId = ?2",
+        rusqlite::params![char_name, quest_id],
+        |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+    ) {
+        Ok(row) => Ok(Some(row)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(format!("db_quest_row({char_name}, q{quest_id}): {e}")),
+    }
+}
+
+fn quest_list_ids(client: &mut C4WireClient, timeout: Duration) -> Result<Vec<i32>, String> {
+    let seq = client.next_seq();
+    client.quest_list()?;
+    let pkt = client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x80))
+        .map_err(|e| format!("wait QuestList (0x80): {e}"))?;
+    let entries = decode_quest_list(&pkt.body).map_err(|e| format!("decode 0x80: {e:?}"))?;
+    Ok(entries.into_iter().map(|e| e.quest_id).collect())
+}
+
+fn quest_var_cond(vars_json: &str) -> i32 {
+    serde_json::from_str::<Value>(vars_json)
+        .ok()
+        .and_then(|v| {
+            let c = v.get("cond")?;
+            c.as_i64()
+                .or_else(|| c.as_str().and_then(|s| s.parse::<i64>().ok()))
+        })
+        .and_then(|n| i32::try_from(n).ok())
+        .unwrap_or(0)
+}
+
+fn talk_and_click_quest_npc(
+    client: &mut C4WireClient,
+    npc_id: i32,
+    x: i32,
+    y: i32,
+    z: i32,
+    timeout: Duration,
+) -> Result<(i32, String), String> {
+    let (obj_id, html) = talk_known_world_npc(client, npc_id, x, y, z, timeout)?;
+    let sub_link = extract_all_bypasses(&html).into_iter().find(|cmd| {
+        let lower = cmd.to_ascii_lowercase();
+        lower == format!("html {npc_id}-quest") || lower.starts_with("gatekeeper-quest")
+    });
+    let final_html = if let Some(q_cmd) = sub_link {
+        let seq_q = client.next_seq();
+        client.bypass(&q_cmd)?;
+        let pkt = client
+            .wait_packet(seq_q, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| format!("npc {npc_id} quest link no 0x0f({q_cmd}): {e}"))?;
+        let _ = client.wait_packet(pkt.seq.saturating_add(1), Duration::from_millis(400), |p| {
+            p.opcode == Some(0x25)
+        });
+        let q_html = decode_npc_html_message(&pkt.body)
+            .map_err(|e| format!("npc {npc_id} quest decode 0x0f: {e:?}"))?;
+        if q_html.npc_object_id != obj_id {
+            return Err(format!(
+                "npc {npc_id} quest reply wrong obj_id: {} != {obj_id}",
+                q_html.npc_object_id
+            ));
+        }
+        q_html.html
+    } else {
+        let lower = html.to_ascii_lowercase();
+        if !lower.contains("<html")
+            || lower.contains("greetings, traveler")
+            || lower.contains("what brings you here today")
+        {
+            let snip: String = html.chars().take(160).collect();
+            return Err(format!("npc {npc_id} missing quest link in html={snip:?}"));
+        }
+        html
+    };
+    Ok((obj_id, final_html))
+}
+
+/// Sends a positive quest bypass and strictly drains the full `[NpcHtmlMessage 0x0f, ActionFailed 0x25]`
+/// reply barrier (skipping any preceding `QuestList 0x80` emitted by `handle_bypass_quest`).
+fn send_quest_bypass_expect_html(
+    client: &mut C4WireClient,
+    expected_obj_id: i32,
+    cmd: &str,
+    timeout: Duration,
+) -> Result<String, String> {
+    let seq = client.next_seq();
+    client.bypass(cmd)?;
+    let pkt = client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x0f))
+        .map_err(|e| format!("bypass({cmd}) wait 0x0f: {e}"))?;
+    let _ = client
+        .wait_packet(pkt.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| format!("bypass({cmd}) wait trailing 0x25: {e}"))?;
+    let h = decode_npc_html_message(&pkt.body)
+        .map_err(|e| format!("bypass({cmd}) decode 0x0f: {e:?}"))?;
+    if h.npc_object_id != expected_obj_id {
+        return Err(format!(
+            "bypass({cmd}) wrong obj_id: {} != {expected_obj_id}",
+            h.npc_object_id
+        ));
+    }
+    Ok(h.html)
+}
+
+/// Sends a negative-control quest bypass expected to be silently rejected (`html_opt == None`),
+/// then synchronizes deterministically with an ordered `QuestList (0x63 -> 0x80)` round-trip barrier
+/// instead of waiting out the full timeout or swallowing socket errors.
+fn send_rejected_quest_bypass(
+    client: &mut C4WireClient,
+    cmd: &str,
+    timeout: Duration,
+) -> Result<Vec<i32>, String> {
+    let seq = client.next_seq();
+    client.bypass(cmd)?;
+    let seq_ql = client.next_seq();
+    client.quest_list()?;
+    let ql_pkt = client
+        .wait_packet(seq_ql, timeout, |p| p.opcode == Some(0x80))
+        .map_err(|e| format!("rejected bypass({cmd}) sync QuestList (0x80): {e}"))?;
+    if let Some(bad) = client
+        .packets_from(seq)
+        .take_while(|p| p.seq < ql_pkt.seq)
+        .find(|p| p.opcode == Some(0x0f))
+    {
+        return Err(format!(
+            "rejected bypass({cmd}) unexpectedly emitted NpcHtmlMessage (0x0f, len={})",
+            bad.body.len()
+        ));
+    }
+    let entries = decode_quest_list(&ql_pkt.body)
+        .map_err(|e| format!("rejected bypass({cmd}) decode 0x80: {e:?}"))?;
+    Ok(entries.into_iter().map(|e| e.quest_id).collect())
+}
+
+fn run_world_active_quest_e2e(
+    db_path: &Path,
+    game_port: u16,
+    timeout: Duration,
+) -> Result<String, String> {
+    let acc = "headless_wqdl";
+    let ch = "HeadlessWqDl1";
+    let (mut client, _) = ensure_char(game_port, acc, ch, timeout)
+        .and_then(|()| login_and_read(game_port, acc, true, 150, timeout))?;
+
+    let res = (|| -> Result<String, String> {
+        let seq_adm = client.next_seq();
+        client.say(".admin", 0, None)?;
+        let adm_pkt = client.wait_packet(seq_adm, timeout, |p| p.opcode == Some(0x0f))?;
+        let _ = client.wait_packet(adm_pkt.seq.saturating_add(1), timeout, |p| {
+            p.opcode == Some(0x25)
+        });
+
+        let set_level = |c: &mut C4WireClient, lvl: i32| -> Result<(), String> {
+            let seq = c.next_seq();
+            c.bypass(&format!("admin-set-level {lvl}"))?;
+            let _ = c.wait_packet(seq, timeout, |p| p.opcode == Some(0x04))?;
+            let _ = c.wait_packet(seq, Duration::from_millis(300), |p| p.opcode == Some(0x25));
+            Ok(())
+        };
+
+        // --- Q153 (Deliver Goods — scripted multi-NPC quest, 100% deterministic) ---
+        // Negative control 1: Lv1 refused at Arnold (7041).
+        let (arnold_lv1_obj, lv1_html) =
+            talk_and_click_quest_npc(&mut client, 7041, -82_319, 244_709, -3_727, timeout)?;
+        if lv1_html.contains("bypass -h quest 153 start") {
+            return Err("q153_lv1_offered_start_link".to_string());
+        }
+        let lv1_ids = send_rejected_quest_bypass(&mut client, "quest 153 start", timeout)?;
+        let _ = arnold_lv1_obj;
+        if lv1_ids.contains(&153) || db_quest_row(db_path, ch, 153)?.is_some() {
+            return Err("q153_lv1_accepted_illegally".to_string());
+        }
+
+        // Accept Q153 at Lv2.
+        set_level(&mut client, 2)?;
+        let (arnold_obj, offer_html) =
+            talk_and_click_quest_npc(&mut client, 7041, -82_319, 244_709, -3_727, timeout)?;
+        if !offer_html.contains("quest 153 start") {
+            return Err(format!("q153_lv2_missing_start_link: {offer_html:.160}"));
+        }
+        let _ = send_quest_bypass_expect_html(&mut client, arnold_obj, "quest 153 start", timeout)?;
+        if !quest_list_ids(&mut client, timeout)?.contains(&153) {
+            return Err("q153_not_in_quest_list_after_start".to_string());
+        }
+        let (st0, vars0) = db_quest_row(db_path, ch, 153)?
+            .ok_or_else(|| "q153_missing_db_row_after_start".to_string())?;
+        if !st0.eq_ignore_ascii_case("started") || quest_var_cond(&vars0) != 1 {
+            return Err(format!("q153_bad_start_db_state: state={st0} vars={vars0}"));
+        }
+        for parcel in [1012, 1013, 1014, 1015] {
+            let (_, _, q) = db_char_adena_and_item(db_path, ch, parcel)?;
+            if q != 1 {
+                return Err(format!("q153_missing_start_parcel_{parcel}: qty={q}"));
+            }
+        }
+
+        // Negative control 2: premature turn-in at Arnold (7041) before deliveries.
+        let exp_pre = db_char_exp(db_path, ch)?;
+        let _ = talk_and_click_quest_npc(&mut client, 7041, -82_319, 244_709, -3_727, timeout)?;
+        let (st_prem, vars_prem) = db_quest_row(db_path, ch, 153)?
+            .ok_or_else(|| "q153_row_lost_on_premature_talk".to_string())?;
+        let (_, _, rings_prem) = db_char_adena_and_item(db_path, ch, 875)?;
+        if !st_prem.eq_ignore_ascii_case("started")
+            || quest_var_cond(&vars_prem) != 1
+            || rings_prem != 0
+            || db_char_exp(db_path, ch)? != exp_pre
+        {
+            return Err("q153_premature_turnin_mutated_state".to_string());
+        }
+
+        // Complete all 3 deliveries: Jackson (7002), Silvia (7003), Rant (7054).
+        let (_, _, ss_pre) = db_char_adena_and_item(db_path, ch, 1835)?;
+        let _ = talk_and_click_quest_npc(&mut client, 7002, -86_733, 242_918, -3_717, timeout)?;
+        let _ = talk_and_click_quest_npc(&mut client, 7003, -83_789, 240_799, -3_717, timeout)?;
+        let _ = talk_and_click_quest_npc(&mut client, 7054, -81_895, 243_917, -3_721, timeout)?;
+        for receipt in [1016, 1017, 1018] {
+            let (_, _, q) = db_char_adena_and_item(db_path, ch, receipt)?;
+            if q != 1 {
+                return Err(format!("q153_missing_receipt_{receipt}: qty={q}"));
+            }
+        }
+        let (_, _, ss_post) = db_char_adena_and_item(db_path, ch, 1835)?;
+        if ss_post - ss_pre != 3 {
+            return Err(format!("q153_silvia_soulshot_delta: {ss_pre} -> {ss_post}"));
+        }
+        let (_, vars_d) = db_quest_row(db_path, ch, 153)?
+            .ok_or_else(|| "q153_missing_db_row_after_deliveries".to_string())?;
+        if quest_var_cond(&vars_d) != 2 {
+            return Err(format!("q153_cond_not_2_after_deliveries: vars={vars_d}"));
+        }
+
+        // Final turn-in at Arnold (7041): consume parcels/receipts, grant 2x 875 + 600 EXP, COMPLETED.
+        let (_, _, rings_pre) = db_char_adena_and_item(db_path, ch, 875)?;
+        let _ = talk_and_click_quest_npc(&mut client, 7041, -82_319, 244_709, -3_727, timeout)?;
+        let (st_done, _) = db_quest_row(db_path, ch, 153)?
+            .ok_or_else(|| "q153_missing_db_row_after_turnin".to_string())?;
+        if !st_done.eq_ignore_ascii_case("completed") {
+            return Err(format!("q153_not_completed_after_turnin: state={st_done}"));
+        }
+        if quest_list_ids(&mut client, timeout)?.contains(&153) {
+            return Err("q153_still_in_quest_list_after_completion".to_string());
+        }
+        for spent in [1012, 1013, 1014, 1015, 1016, 1017, 1018] {
+            let (_, _, q) = db_char_adena_and_item(db_path, ch, spent)?;
+            if q != 0 {
+                return Err(format!("q153_item_not_consumed_{spent}: qty={q}"));
+            }
+        }
+        let (_, _, rings_post) = db_char_adena_and_item(db_path, ch, 875)?;
+        let exp_post = db_char_exp(db_path, ch)?;
+        if rings_post - rings_pre != 2 || exp_post - exp_pre != 600 {
+            return Err(format!(
+                "q153_reward_mismatch: rings={rings_pre}->{rings_post} exp={exp_pre}->{exp_post}"
+            ));
+        }
+
+        // Negative control 3: already-completed refusal.
+        let (arnold_re_obj, re_html) =
+            talk_and_click_quest_npc(&mut client, 7041, -82_319, 244_709, -3_727, timeout)?;
+        if re_html.contains("quest 153 start") {
+            return Err("q153_completed_offered_restart".to_string());
+        }
+        let _ = send_rejected_quest_bypass(&mut client, "quest 153 start", timeout)?;
+        let _ = arnold_re_obj;
+        let (_, _, rings_re) = db_char_adena_and_item(db_path, ch, 875)?;
+        if rings_re != rings_post || db_char_exp(db_path, ch)? != exp_post {
+            return Err("q153_completed_replay_mutated_rewards".to_string());
+        }
+
+        // --- Q1011 (active recipe contract on newly included NPC 8263 Trader Liesel) ---
+        let (liesel_lv2_obj, l_lv2_html) =
+            talk_and_click_quest_npc(&mut client, 8263, 149_240, -57_400, -2_968, timeout)?;
+        if l_lv2_html.contains("quest 1011 start") {
+            return Err("q1011_lv2_offered_start_link".to_string());
+        }
+        let l_lv2_ids = send_rejected_quest_bypass(&mut client, "quest 1011 start", timeout)?;
+        let _ = liesel_lv2_obj;
+        if l_lv2_ids.contains(&1011) || db_quest_row(db_path, ch, 1011)?.is_some() {
+            return Err("q1011_lv2_accepted_illegally".to_string());
+        }
+
+        set_level(&mut client, 74)?;
+        let (liesel_obj, l_offer) =
+            talk_and_click_quest_npc(&mut client, 8263, 149_240, -57_400, -2_968, timeout)?;
+        if !l_offer.contains("quest 1011 start") {
+            return Err(format!("q1011_lv74_missing_start_link: {l_offer:.160}"));
+        }
+        let _ = send_quest_bypass_expect_html(&mut client, liesel_obj, "quest 1011 start", timeout)?;
+        if !quest_list_ids(&mut client, timeout)?.contains(&1011) {
+            return Err("q1011_not_in_quest_list_after_start".to_string());
+        }
+        let (l_st, _) = db_quest_row(db_path, ch, 1011)?
+            .ok_or_else(|| "q1011_missing_db_row_after_start".to_string())?;
+        if !l_st.eq_ignore_ascii_case("started") {
+            return Err(format!("q1011_bad_start_state: {l_st}"));
+        }
+        // Negative control: premature claim without kills must keep contract started.
+        let l_prem_ids = send_rejected_quest_bypass(&mut client, "quest 1011 claim", timeout)?;
+        let (l_st2, _) = db_quest_row(db_path, ch, 1011)?
+            .ok_or_else(|| "q1011_missing_row_after_premature_claim".to_string())?;
+        if !l_prem_ids.contains(&1011) || !l_st2.eq_ignore_ascii_case("started") {
+            return Err(format!("q1011_premature_claim_changed_state: {l_st2}"));
+        }
+        // Clean abandon.
+        let _ = send_quest_bypass_expect_html(&mut client, liesel_obj, "quest 1011 abandon", timeout)?;
+        if quest_list_ids(&mut client, timeout)?.contains(&1011) {
+            return Err("q1011_still_in_quest_list_after_abandon".to_string());
+        }
+        if let Some((st_ab, _)) = db_quest_row(db_path, ch, 1011)? {
+            if !st_ab.eq_ignore_ascii_case("created") {
+                return Err(format!("q1011_abandon_left_state: {st_ab}"));
+            }
+        }
+
+        Ok("e2e=Q153(completed,rings=0->2,exp+600,ss+3,3_neg_ctrl)+Q1011(8263_accept,neg_ctrl,abandon)".to_string())
+    })();
+
+    let _ = client.logout_and_close_ack(timeout);
+    res
+}
+
 pub fn run_world_npc_sweep(
     ctx: &mut OracleCtx,
     data_dir: &Path,
@@ -2382,11 +2874,18 @@ pub fn run_world_npc_sweep(
             census.unspawned_quest_npcs
         ));
     }
+    let e2e_summary = match run_world_active_quest_e2e(db_path, game_port, timeout) {
+        Ok(s) => s,
+        Err(err) => {
+            q_failed.push(format!("world_active_quest_e2e_failed: {err}"));
+            format!("e2e_failed({err})")
+        }
+    };
     emit(
         ctx,
         "town_npcs::world_active_quest_npcs_live_sweep",
         "quest.family_runtime_adapters",
-        "active quest NPCs",
+        &format!("active quest NPCs + {e2e_summary}"),
         bucket.quest_passed,
         census.quest_count,
         &q_failed,
@@ -2472,5 +2971,27 @@ mod tests {
         assert!(census.gatekeeper_count >= 40, "gatekeepers={}", census.gatekeeper_count);
         assert!(census.quest_count >= 100, "quest_npcs={}", census.quest_count);
         assert!(census.combined_count >= 30, "combined={}", census.combined_count);
+        assert!(
+            census.missing_quest_templates.is_empty(),
+            "missing_quest_templates={:?}",
+            census.missing_quest_templates
+        );
+        assert!(
+            census.unspawned_quest_npcs.is_empty(),
+            "unspawned_quest_npcs={:?}",
+            census.unspawned_quest_npcs
+        );
+        for active_id in [8263, 8274, 90_002, 7862, 7844, 7515, 12_084, 12_089] {
+            assert!(
+                census.active_quest_npc_ids.contains(&active_id),
+                "expected active quest npc {active_id}"
+            );
+        }
+        for inactive_id in [8147, 8453, 8538] {
+            assert!(
+                !census.active_quest_npc_ids.contains(&inactive_id),
+                "unexpected inactive recipe-catalog npc {inactive_id}"
+            );
+        }
     }
 }
