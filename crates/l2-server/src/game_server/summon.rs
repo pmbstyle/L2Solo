@@ -488,7 +488,7 @@ fn synthesize_pet_template(
         max_mp: stats.max_mp.max(0.0),
         rev_hp: stats.rev_hp,
         rev_mp: stats.rev_mp,
-        corpse_time_ms: 600_000,
+        corpse_time_ms: l2_c4_rules_core::pet_rules::PET_CORPSE_VANISH_MS,
         radius: 10.0,
         size: 15.0,
         weapon: 0,
@@ -906,7 +906,7 @@ pub(super) fn on_use_pet_control_item(
             t
         }
     };
-    tmpl_val.corpse_time_ms = 600_000;
+    tmpl_val.corpse_time_ms = state.sim.config.general.pet_corpse_vanish_ms;
     let tmpl = Arc::new(tmpl_val);
 
     let angle = (f64::from(owner_head) / 65535.0) * std::f64::consts::PI * 2.0;
@@ -1039,9 +1039,10 @@ pub(super) fn on_use_pet_control_item(
         let die_pkt =
             l2_c4_protocol::game_responses::encode_die(npc_id as i32, false, false, false, false);
         broadcast_to_npc_viewers(state, npc_id, None, &die_pkt, outbound);
+        let vanish_ms = state.sim.config.general.pet_corpse_vanish_ms;
         state
             .npc_world
-            .schedule_decay(npc_id, now_ms.saturating_add(600_000));
+            .schedule_decay(npc_id, now_ms.saturating_add(vanish_ms));
     }
     if let Some(info) = build_pet_info_packet(state, npc_id, now_ms, 0) {
         queue_send(&mut state.sessions, conn_id, &info, outbound);
@@ -2146,7 +2147,7 @@ fn active_living_pet_for_owner(
     Some((actor.char_id, npc_id, control_item_id, pet_self_id))
 }
 
-fn sync_owner_inventory_and_load(
+pub(super) fn sync_owner_inventory_and_load(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
@@ -6694,6 +6695,153 @@ mod tests {
         assert!(!revived_rec.dead);
         assert_eq!(revived_rec.lost_exp, 0);
         assert_eq!(revived_rec.exp, expected_death.exp_after_revive);
+    }
+
+    #[test]
+    fn pet_corpse_vanish_defaults_to_20_min_ignores_stale_decay_and_consumes_collar_on_expiry() {
+        assert_eq!(
+            l2_c4_rules_core::pet_rules::PET_CORPSE_VANISH_MS,
+            1_200_000,
+            "canonical C4 pet corpse vanish window must be 20 minutes (1_200_000 ms)"
+        );
+        assert_eq!(
+            crate::config::GeneralConfig::default().pet_corpse_vanish_ms,
+            1_200_000
+        );
+
+        let (world_data, store, mut state, player_id) = pet_test_world();
+        let char_id = i64::from(player_id);
+        let now_ms = state.wall_clock.now_ms();
+        let aoi_radius = state.npc_world.aoi_radius;
+        state.sim.config.general.pet_corpse_vanish_ms = 3_000;
+        let mut out = Vec::new();
+        let collar = give_item(&store, char_id, 2375, 1);
+        give_item(&store, char_id, 6387, 1);
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.known_skills.insert(2179, (1, false));
+        }
+
+        let wolf_id = on_use_pet_control_item(
+            &world_data,
+            &store,
+            &mut state,
+            1,
+            char_id,
+            collar,
+            12077,
+            now_ms,
+            aoi_radius,
+            &mut out,
+        )
+        .unwrap();
+
+        // Kill #1 at now_ms + 50 -> decay scheduled at now_ms + 3_050.
+        super::super::combat::apply_damage_with_stats(
+            &world_data,
+            &store,
+            &mut state,
+            999_999,
+            wolf_id,
+            9999,
+            now_ms + 50,
+            &mut out,
+        );
+        assert_eq!(
+            state.npc_world.active_decay_at.get(&wolf_id).copied(),
+            Some(now_ms + 3_050)
+        );
+
+        // Revive before expiry (clears active_decay_at), then kill #2 at now_ms + 1_500 -> decay at now_ms + 4_500.
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.target_id = Some(wolf_id as i32);
+        }
+        handle_skill_use_request(&world_data, &store, &mut state, 1, 2179, false, &mut out);
+        let land_at = state
+            .sessions
+            .get(&1)
+            .unwrap()
+            .combat
+            .active_cast
+            .as_ref()
+            .expect("2179 active cast")
+            .land_at_ms;
+        tick_combat(&world_data, &store, &mut state, land_at + 1, &mut out);
+        assert!(!state.npc_world.npcs.get(&wolf_id).unwrap().dead);
+        assert!(!state.npc_world.active_decay_at.contains_key(&wolf_id));
+
+        let kill2_ms = (land_at + 100).max(now_ms + 1_500);
+        super::super::combat::apply_damage_with_stats(
+            &world_data,
+            &store,
+            &mut state,
+            999_999,
+            wolf_id,
+            9999,
+            kill2_ms,
+            &mut out,
+        );
+        assert_eq!(
+            state.npc_world.active_decay_at.get(&wolf_id).copied(),
+            Some(kill2_ms + 3_000)
+        );
+
+        // Positive control: past kill #1's stale expiry (now_ms + 3_100) but before kill #2's expiry,
+        // the corpse, pet_data, and collar MUST still exist!
+        out.clear();
+        super::super::npc_world::tick_npc_lifecycle_with_store(
+            Some(&world_data),
+            Some(&store),
+            &mut state,
+            now_ms + 3_100,
+            aoi_radius,
+            true,
+            &mut out,
+        );
+        assert!(state.npc_world.npcs.contains_key(&wolf_id), "stale decay must not delete re-killed pet");
+        assert!(store.lock().unwrap().load_pet_data(collar).unwrap().is_some());
+        assert!(store
+            .lock()
+            .unwrap()
+            .character_by_id(char_id)
+            .unwrap()
+            .items
+            .iter()
+            .any(|i| i.id == collar));
+
+        // Expiry at kill2_ms + 3_001: corpse, pet_data, and control item vanish atomically!
+        out.clear();
+        super::super::npc_world::tick_npc_lifecycle_with_store(
+            Some(&world_data),
+            Some(&store),
+            &mut state,
+            kill2_ms + 3_001,
+            aoi_radius,
+            true,
+            &mut out,
+        );
+        assert!(!state.npc_world.npcs.contains_key(&wolf_id));
+        assert!(!state.npc_world.summons.contains_key(&wolf_id));
+        assert!(!state.npc_world.owner_to_summon.contains_key(&char_id));
+        assert!(!state.npc_world.active_decay_at.contains_key(&wolf_id));
+        assert!(
+            store.lock().unwrap().load_pet_data(collar).unwrap().is_none(),
+            "expired pet corpse must delete pet_data row"
+        );
+        assert!(
+            !store
+                .lock()
+                .unwrap()
+                .character_by_id(char_id)
+                .unwrap()
+                .items
+                .iter()
+                .any(|i| i.id == collar),
+            "expired pet corpse must permanently consume collar"
+        );
+        let pkts = packets_of(&out);
+        assert!(pkts.iter().any(|p| p[0] == 0xb6), "PetDelete (0xb6) emitted");
+        assert!(pkts.iter().any(|p| p[0] == 0xb0), "PetStatusShow (0xb0) emitted");
+        assert!(pkts.iter().any(|p| p[0] == 0x1b), "ItemList (0x1b) synced after collar removal");
     }
 
     #[test]

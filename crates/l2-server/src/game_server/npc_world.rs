@@ -220,6 +220,9 @@ pub(super) struct NpcWorld {
     pub active_combat_npcs: Vec<u32>,
     pub active_combat_set: HashSet<u32>,
     pub pending_decays: BinaryHeap<Reverse<ScheduledDecay>>,
+    /// Latest scheduled corpse-decay deadline per NPC so stale entries from an
+    /// earlier death (e.g. a pet resurrected and later killed again) are ignored.
+    pub active_decay_at: HashMap<u32, u64>,
     pub pending_effect_expiries: BinaryHeap<Reverse<ScheduledDecay>>,
     pub pending_respawns: BinaryHeap<Reverse<ScheduledRespawn>>,
     pub respawn_seq: u64,
@@ -296,6 +299,7 @@ impl NpcWorld {
             active_combat_npcs: Vec::new(),
             active_combat_set: HashSet::new(),
             pending_decays: BinaryHeap::new(),
+            active_decay_at: HashMap::new(),
             pending_effect_expiries: BinaryHeap::new(),
             pending_respawns: BinaryHeap::new(),
             respawn_seq: 0,
@@ -356,6 +360,7 @@ impl NpcWorld {
         self.active_combat_npcs.clear();
         self.active_combat_set.clear();
         self.pending_decays.clear();
+        self.active_decay_at.clear();
         self.pending_effect_expiries.clear();
         self.pending_respawns.clear();
         self.aggro_spawn_at_ms = 0;
@@ -370,6 +375,7 @@ impl NpcWorld {
     /// cooldowns, damage contributions, overhit, drop context) to prevent leaks.
     pub(super) fn remove_npc_runtime_state(&mut self, npc_id: u32) {
         self.npcs.remove(&npc_id);
+        self.active_decay_at.remove(&npc_id);
         self.npc_effects.remove(&npc_id);
         self.drop_attacker_levels.remove(&npc_id);
         self.overhit_context.remove(&npc_id);
@@ -576,6 +582,7 @@ impl NpcWorld {
     }
 
     pub(super) fn schedule_decay(&mut self, npc_id: u32, at_ms: u64) {
+        self.active_decay_at.insert(npc_id, at_ms);
         self.pending_decays.push(Reverse(ScheduledDecay {
             at_ms,
             npc_id,
@@ -1681,7 +1688,30 @@ fn spawn_definition_instances(
 }
 
 /// Processes due corpse decays and due NPC respawns (`NpcDecay.js` + `RemoveNpc.js`).
+#[cfg_attr(not(test), allow(dead_code))]
 pub(super) fn tick_npc_lifecycle(
+    state: &mut WorldState,
+    now_ms: u64,
+    aoi_radius: f64,
+    show_monster_level: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    tick_npc_lifecycle_with_store(
+        None,
+        None,
+        state,
+        now_ms,
+        aoi_radius,
+        show_monster_level,
+        outbound,
+    );
+}
+
+/// Processes due corpse decays (including permanent C4 pet corpse + control-item
+/// expiry when `store` is provided) and due NPC respawns.
+pub(super) fn tick_npc_lifecycle_with_store(
+    world_data: Option<&LoadedWorldData>,
+    store: Option<&Arc<Mutex<WorldStore>>>,
     state: &mut WorldState,
     now_ms: u64,
     aoi_radius: f64,
@@ -1696,7 +1726,9 @@ pub(super) fn tick_npc_lifecycle(
             break;
         };
         let npc_id = ev.npc_id;
-        if !state.npc_world.npcs.get(&npc_id).is_some_and(|n| n.dead) {
+        if !state.npc_world.npcs.get(&npc_id).is_some_and(|n| n.dead)
+            || state.npc_world.active_decay_at.get(&npc_id).copied() != Some(ev.at_ms)
+        {
             continue;
         }
         let del_pkt = encode_delete_ob(npc_id as i32);
@@ -1706,12 +1738,58 @@ pub(super) fn tick_npc_lifecycle(
             let (action, retry_delay_ms) =
                 l2_world_data::spawn::decay_failure_policy(i64::from(next_failures));
             if action == "retry" {
+                let retry_at_ms =
+                    now_ms.saturating_add(u64::try_from(retry_delay_ms).unwrap_or(0));
+                state.npc_world.active_decay_at.insert(npc_id, retry_at_ms);
                 state.npc_world.pending_decays.push(Reverse(ScheduledDecay {
-                    at_ms: now_ms.saturating_add(retry_delay_ms.max(0) as u64),
+                    at_ms: retry_at_ms,
                     npc_id,
                     retry_count: next_failures,
                 }));
                 continue;
+            }
+        }
+        let pet_expiry = state
+            .npc_world
+            .summons
+            .get(&npc_id)
+            .filter(|s| s.is_pet)
+            .and_then(|s| s.control_item_id.map(|cid| (s.owner_char_id, cid)));
+        let mut deleted_control_item = false;
+        if let (Some(st_arc), Some((owner_char_id, control_item_id))) = (store, pet_expiry) {
+            let consume_res = match st_arc.lock() {
+                Ok(mut st) => {
+                    st.consume_item_taking_pet_data(owner_char_id, control_item_id, 1, false)
+                }
+                Err(_) => Err(std::io::Error::other("store lock poisoned")),
+            };
+            match consume_res {
+                Ok((outcome, _)) => {
+                    deleted_control_item =
+                        matches!(outcome, crate::persistence::ConsumeItemOutcome::Deleted { .. });
+                }
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                    // Control item was already removed externally; finish cleaning up the corpse.
+                }
+                Err(err) => {
+                    let next_failures = ev.retry_count.saturating_add(1);
+                    let (action, retry_delay_ms) =
+                        l2_world_data::spawn::decay_failure_policy(i64::from(next_failures));
+                    eprintln!(
+                        "l2-server: warning: failed to consume expired pet collar {control_item_id} for char {owner_char_id}: {err}"
+                    );
+                    if action == "retry" {
+                        let retry_at_ms =
+                            now_ms.saturating_add(u64::try_from(retry_delay_ms).unwrap_or(0));
+                        state.npc_world.active_decay_at.insert(npc_id, retry_at_ms);
+                        state.npc_world.pending_decays.push(Reverse(ScheduledDecay {
+                            at_ms: retry_at_ms,
+                            npc_id,
+                            retry_count: next_failures,
+                        }));
+                        continue;
+                    }
+                }
             }
         }
         despawn_linked_minions_of_leader(state, npc_id, outbound);
@@ -1722,6 +1800,13 @@ pub(super) fn tick_npc_lifecycle(
             }
             if s.is_pet {
                 if let Some(&owner_conn) = state.char_to_conn.get(&s.owner_char_id) {
+                    if deleted_control_item {
+                        if let (Some(wd), Some(st_arc)) = (world_data, store) {
+                            super::summon::sync_owner_inventory_and_load(
+                                wd, st_arc, state, owner_conn, outbound,
+                            );
+                        }
+                    }
                     let del_pet = l2_c4_protocol::game_responses::encode_pet_delete(2, npc_id as i32);
                     let hide = l2_c4_protocol::game_responses::encode_pet_status_show(0);
                     queue_send(&mut state.sessions, owner_conn, &del_pet, outbound);
@@ -3593,11 +3678,7 @@ mod tests {
         });
         st.sessions.insert(999, viewer);
         st.npc_world.npcs.get_mut(&leader_oid).unwrap().dead = true;
-        st.npc_world.pending_decays.push(Reverse(ScheduledDecay {
-            at_ms: now_ms + 1_200_000,
-            npc_id: leader_oid,
-            retry_count: 0,
-        }));
+        st.npc_world.schedule_decay(leader_oid, now_ms + 1_200_000);
         out.clear();
         tick_npc_lifecycle(&mut st, now_ms + 1_200_001, 3200.0, true, &mut out);
         assert!(!st.npc_world.npcs.contains_key(&leader_oid));

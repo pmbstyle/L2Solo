@@ -2742,8 +2742,26 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 }
                 (Ok(()), Some(mut wl)) => {
                     let warlock_id = wl.actor_id();
-                    // 4j. summon.pet_cubic (Wolf Collar 2375 + Summon Storm Cubic 10)
+                    // 4j. summon.pet_cubic:
+                    // (a) Wolf summon, invalid-target ActionUse(0x16) negative control, live pet combat
+                    //     against passive Young Keltir (545), ActionUse(0x17) stop, and unsummon (0x34);
+                    // (b) Warlock Summon Storm Cubic (10 -> 1) in UserInfo.cubics;
+                    // (c) Isolated fast-feed sub-harness: hunger <50% WalkAndRun(0x2e, 0) penalty, invalid-food
+                    //     rejection, and Wolf Food (2515) recovery restoring WalkAndRun(0x2e, 1);
+                    // (d) Fresh Shillien Knight (33): Lv49 2-slot eviction ([5,2]->[2,4]), Lv55 3-slot cap
+                    //     ([2,4,5]), out-of-combat negative control (0 procs), and live offensive cubic proc
+                    //     (4050/4052/4053/4054/4055) against passive Vanor Silenos Chieftain (686).
                     let pet_cubic_res: Result<String, String> = (|| {
+                        const ACTION_PET_ATTACK: i32 = 0x16;
+                        const ACTION_PET_STOP: i32 = 0x17;
+                        const YOUNG_KELTIR_ID: i32 = 545;
+                        const YOUNG_KELTIR_SPOT: (i32, i32, i32) = (-87_140, 251_482, -3_608);
+                        const WOLF_FOOD_ID: i32 = 2515;
+                        const VANOR_CHIEFTAIN_ID: i32 = 686;
+                        const VANOR_SPOT: (i32, i32, i32) = (136_386, 10_908, -4_062);
+                        const GIRAN_SPOT: (i32, i32, i32) = (83_400, 147_943, -3_404);
+                        const OFFENSIVE_CUBIC_SKILLS: &[i32] = &[4050, 4052, 4053, 4054, 4055];
+
                         let wid = warlock_id.ok_or_else(|| "missing warlock actor_id".to_string())?;
                         let collar_obj = query_item_obj_id_ro(&db_path, CHAR_WARLOCK, WOLF_COLLAR_ID)?;
                         let seq_pet = wl.next_seq();
@@ -2754,7 +2772,6 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                         let (_, pet_obj_id, pet_npc_id) = decode_pet_info_header(&pet_pkt.body)
                             .ok_or_else(|| "failed decoding PetInfo (0xb1)".to_string())?;
                         if pet_npc_id != WOLF_NPC_ID {
-                            // Best-effort cleanup so an unexpected pet does not leak into servitor_lifecycle.
                             let seq_uns_bad = wl.next_seq();
                             let _ = send_action_use(&mut wl, ACTION_SUMMON_UNSUMMON);
                             let _ = wl.wait_packet(seq_uns_bad, Duration::from_secs(3), |p| {
@@ -2765,14 +2782,117 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                                 "Wolf collar ({WOLF_COLLAR_ID}) spawned unexpected pet npc_id={pet_npc_id} (expected {WOLF_NPC_ID})"
                             ));
                         }
+
+                        // (a1) Negative controls: commanding Wolf to attack owner or itself must return ActionFailed (0x25).
+                        let (wx, wy, wz) = wl.actor_loc();
+                        select_target(&mut wl, wid, wx, wy, wz, timeout)?;
+                        let seq_neg_owner = wl.next_seq();
+                        send_action_use(&mut wl, ACTION_PET_ATTACK)?;
+                        wl.wait_packet(seq_neg_owner, timeout, |p| p.opcode == Some(0x25))
+                            .map_err(|e| format!("pet attack on owner did not emit ActionFailed (0x25): {e}"))?;
+                        select_target(&mut wl, pet_obj_id, wx, wy, wz, timeout)?;
+                        let seq_neg_self = wl.next_seq();
+                        send_action_use(&mut wl, ACTION_PET_ATTACK)?;
+                        wl.wait_packet(seq_neg_self, timeout, |p| p.opcode == Some(0x25))
+                            .map_err(|e| format!("pet attack on self did not emit ActionFailed (0x25): {e}"))?;
+
+                        // (a2) Positive control: live Wolf combat against passive Young Keltir (545).
+                        crate::oracles::parity_helpers::admin_teleport_and_appear(
+                            &mut wl,
+                            YOUNG_KELTIR_SPOT.0,
+                            YOUNG_KELTIR_SPOT.1,
+                            YOUNG_KELTIR_SPOT.2,
+                            timeout,
+                        )?;
+                        let empty_seen = HashSet::new();
+                        let keltir = wait_for_mob(&mut wl, YOUNG_KELTIR_ID, false, &empty_seen, 2500.0, timeout)?;
+                        let seq_sel_keltir = wl.next_seq();
+                        select_target(&mut wl, keltir.object_id, keltir.x, keltir.y, keltir.z, timeout)?;
+                        // Drain target-selection's trailing full-HP StatusUpdate (0x0e) before snapshotting seq_atk.
+                        wl.pump(Duration::from_millis(150));
+                        let baseline_hp: u32 = wl
+                            .packets_from(seq_sel_keltir)
+                            .filter(|p| p.opcode == Some(0x0e))
+                            .filter_map(|p| decode_status_update(&p.body).ok())
+                            .filter(|su| su.object_id == keltir.object_id)
+                            .flat_map(|su| su.attrs)
+                            .find_map(|(a, v)| (a == ATTR_CUR_HP || a == ATTR_MAX_HP).then_some(v))
+                            .ok_or_else(|| {
+                                format!(
+                                    "missing pre-attack StatusUpdate (0x0e) HP baseline for Young Keltir {}",
+                                    keltir.object_id
+                                )
+                            })?;
+                        if baseline_hp == 0 {
+                            return Err(format!(
+                                "Young Keltir {} already at 0 HP before Wolf attack",
+                                keltir.object_id
+                            ));
+                        }
+                        let seq_atk = wl.next_seq();
+                        send_action_use(&mut wl, ACTION_PET_ATTACK)?;
+                        let atk_deadline = Instant::now() + Duration::from_secs(15);
+                        let mut pet_atk_dmg: Option<i32> = None;
+                        let mut observed_hp: Option<u32> = None;
+                        let mut saw_mob_die = false;
+                        while Instant::now() < atk_deadline {
+                            let _ = wl.poll_packet(Duration::from_millis(150));
+                            if pet_atk_dmg.is_none() {
+                                pet_atk_dmg = wl.packets_from(seq_atk).find_map(|p| {
+                                    (p.opcode == Some(0x05)
+                                        && p.body.len() >= 14
+                                        && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == pet_obj_id
+                                        && i32::from_le_bytes([p.body[5], p.body[6], p.body[7], p.body[8]]) == keltir.object_id)
+                                        .then(|| i32::from_le_bytes([p.body[9], p.body[10], p.body[11], p.body[12]]))
+                                        .filter(|&dmg| dmg > 0)
+                                });
+                            }
+                            if !saw_mob_die {
+                                saw_mob_die = wl.packets_from(seq_atk).any(|p| {
+                                    p.opcode == Some(0x06)
+                                        && p.body.len() >= 5
+                                        && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == keltir.object_id
+                                });
+                            }
+                            if observed_hp.is_none() {
+                                observed_hp = wl.packets_from(seq_atk).find_map(|p| {
+                                    (p.opcode == Some(0x0e))
+                                        .then(|| decode_status_update(&p.body).ok())
+                                        .flatten()
+                                        .filter(|su| su.object_id == keltir.object_id)
+                                        .and_then(|su| {
+                                            let cur = su.attrs.iter().find(|&&(a, _)| a == ATTR_CUR_HP).map(|&(_, v)| v)?;
+                                            let max = su.attrs.iter().find(|&&(a, _)| a == ATTR_MAX_HP).map(|&(_, v)| v);
+                                            (cur < baseline_hp && max.is_none_or(|m| cur < m)).then_some(cur)
+                                        })
+                                });
+                            }
+                            if pet_atk_dmg.is_some() && (saw_mob_die || observed_hp.is_some()) {
+                                break;
+                            }
+                        }
+                        if pet_atk_dmg.is_none() || (!saw_mob_die && observed_hp.is_none()) {
+                            return Err(format!(
+                                "Wolf combat failed (attack_dmg={pet_atk_dmg:?}, mob_hp={baseline_hp}->{observed_hp:?}, died={saw_mob_die}, pet={pet_obj_id}, mob={})",
+                                keltir.object_id
+                            ));
+                        }
+                        let seq_stop = wl.next_seq();
+                        send_action_use(&mut wl, ACTION_PET_STOP)?;
+                        wl.wait_packet(seq_stop, timeout, |p| decode_stop_move_id(&p.body) == Some(pet_obj_id))
+                            .map_err(|e| format!("ACTION_PET_STOP (0x17) did not emit StopMove (0x47) for wolf {pet_obj_id}: {e}"))?;
                         let seq_uns = wl.next_seq();
                         send_action_use(&mut wl, ACTION_SUMMON_UNSUMMON)?;
                         wl.wait_packet(seq_uns, timeout, |p| {
                             decode_delete_object_id(&p.body) == Some(pet_obj_id)
                                 || decode_pet_delete(&p.body) == Some((SUMMON_TYPE_PET, pet_obj_id))
                         })?;
-                        // Now test cubic summoning (`Summon Storm Cubic 10`, hitTime=6000ms, cubic npcId=1):
-                        // require SkillStarted (0x48) for caster AND UserInfo (0x04) carrying Storm Cubic id=1 in `cubics`.
+                        // Return Warlock to Giran town so subsequent checks stay isolated from roaming mobs.
+                        crate::oracles::parity_helpers::admin_teleport_and_appear(
+                            &mut wl, GIRAN_SPOT.0, GIRAN_SPOT.1, GIRAN_SPOT.2, timeout,
+                        )?;
+
+                        // (b) Warlock Storm Cubic (10 -> 1) summon verified in UserInfo.cubics.
                         let seq_cub = wl.next_seq();
                         wl.skill_use(SUMMON_STORM_CUBIC_SKILL_ID, false, false)?;
                         let cub_started = wl
@@ -2783,7 +2903,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                             .is_ok();
                         if !cub_started {
                             return Err(format!(
-                                "Wolf pet (npc={pet_npc_id}, obj={pet_obj_id}) summoned & unsummoned ok, but Summon Storm Cubic ({SUMMON_STORM_CUBIC_SKILL_ID}) did not emit SkillStarted (0x48) for caster {wid}"
+                                "Summon Storm Cubic ({SUMMON_STORM_CUBIC_SKILL_ID}) did not emit SkillStarted (0x48) for caster {wid}"
                             ));
                         }
                         wl.wait_packet(seq_cub, Duration::from_secs(9), |p| {
@@ -2792,12 +2912,232 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                                     .is_ok_and(|ui| ui.actor_id == wid && ui.cubics.contains(&STORM_CUBIC_NPC_ID))
                         })
                         .map_err(|e| {
-                            // Best-effort settle so Warlock is not mid-cast when servitor_lifecycle starts.
                             wl.pump(Duration::from_millis(6_500));
                             format!("Summon Storm Cubic ({SUMMON_STORM_CUBIC_SKILL_ID}) started but UserInfo.cubics never contained {STORM_CUBIC_NPC_ID}: {e}")
                         })?;
+
+                        // (c) Live feeding penalty (<50% WalkAndRun=0 + stat drop) & recovery (Wolf Food 2515 -> WalkAndRun=1).
+                        let feed_res = (|| -> Result<String, String> {
+                            // Caller already holds a module-level server slot; do not re-acquire recursively.
+                            let (feed_harness, feed_port) = crate::oracles::parity_helpers::spawn_parity_harness_with_extra_ini(
+                                config,
+                                "l2-oracle-pet-feed-",
+                                true,
+                                "[General]\npetFeedIntervalMs = 15\npetStarvationGraceMs = 60000",
+                            )?;
+                            let (mut fc, _) = crate::oracles::parity_helpers::login_or_create_char(
+                                feed_port, "headless_pf1", "HeadlessPf1", 0, timeout,
+                            )?;
+                            let feed_inner = (|| -> Result<String, String> {
+                                crate::oracles::parity_helpers::admin_set_level(&mut fc, 20, timeout)?;
+                                let col_items = crate::oracles::parity_helpers::admin_shop_buy(&mut fc, "pet-summons", WOLF_COLLAR_ID, 1, timeout)?;
+                                let food_items = crate::oracles::parity_helpers::admin_shop_buy(&mut fc, "pet-food", WOLF_FOOD_ID, 5, timeout)?;
+                                let f_collar_oid = col_items.iter().find(|i| i.item_id == WOLF_COLLAR_ID).map(|i| i.object_id).ok_or_else(|| "collar missing".to_string())?;
+                                let f_food_oid = food_items.iter().find(|i| i.item_id == WOLF_FOOD_ID).map(|i| i.object_id).ok_or_else(|| "wolf food missing".to_string())?;
+                                let f_seq = fc.next_seq();
+                                fc.use_item(f_collar_oid)?;
+                                let f_pkt = fc.wait_packet(f_seq, Duration::from_secs(10), |p| p.opcode == Some(0xb1))?;
+                                let base_pi = crate::oracles::c4_party_pets_ai::decode_pet_info_full(&f_pkt.body)
+                                    .ok_or_else(|| "decode initial PetInfo failed".to_string())?;
+                                let f_pet_oid = base_pi.object_id;
+                                // Negative control: feeding a non-food item (collar itself) must be rejected without raising fed.
+                                let seq_bad_food = fc.next_seq();
+                                fc.pet_deposit_item(f_collar_oid, 1)?;
+                                fc.wait_packet(seq_bad_food, timeout, |p| p.opcode == Some(0x25))
+                                    .map_err(|e| format!("depositing collar into pet bag did not emit ActionFailed (0x25): {e}"))?;
+                                // Wait until Wolf drops below 50% fed and emits WalkAndRun(0x2e, 0) + reduced stats.
+                                let h_deadline = Instant::now() + Duration::from_secs(18);
+                                let mut hungry_pi = None;
+                                let mut saw_walk = false;
+                                while Instant::now() < h_deadline && (hungry_pi.is_none() || !saw_walk) {
+                                    if let Ok(Some(pkt)) = fc.poll_packet(Duration::from_millis(120)) {
+                                        if pkt.opcode == Some(0xb1)
+                                            && let Some(pi) = crate::oracles::c4_party_pets_ai::decode_pet_info_full(&pkt.body)
+                                            && pi.object_id == f_pet_oid
+                                            && pi.max_fed > 0
+                                            && pi.fed * 2 < pi.max_fed
+                                        {
+                                            hungry_pi = Some(pi);
+                                        } else if pkt.opcode == Some(0x2e)
+                                            && crate::wire_client::decode_walk_and_run(&pkt.body)
+                                                .is_ok_and(|(aid, mode)| aid == f_pet_oid && mode == 0)
+                                        {
+                                            saw_walk = true;
+                                        }
+                                    }
+                                }
+                                let hpi = hungry_pi.ok_or_else(|| "never observed pet fed < 50%".to_string())?;
+                                if !saw_walk || hpi.p_atk >= base_pi.p_atk || hpi.run_spd >= base_pi.run_spd {
+                                    return Err(format!(
+                                        "hunger penalty missing (walk={saw_walk}, pAtk={}->{}, run={}->{})",
+                                        base_pi.p_atk, hpi.p_atk, base_pi.run_spd, hpi.run_spd
+                                    ));
+                                }
+                                // Positive control: deposit Wolf Food (2515) so autofeed consumes it, raises fed, and restores run mode (WalkAndRun 0x2e, 1).
+                                let seq_feed = fc.next_seq();
+                                fc.pet_deposit_item(f_food_oid, 5)?;
+                                let rec_deadline = Instant::now() + Duration::from_secs(6);
+                                let mut saw_run_restore = false;
+                                let mut saw_fed_rise = false;
+                                while Instant::now() < rec_deadline && (!saw_run_restore || !saw_fed_rise) {
+                                    if let Ok(Some(pkt)) = fc.poll_packet(Duration::from_millis(100)) {
+                                        if pkt.opcode == Some(0x2e)
+                                            && crate::wire_client::decode_walk_and_run(&pkt.body)
+                                                .is_ok_and(|(aid, mode)| aid == f_pet_oid && mode == 1)
+                                        {
+                                            saw_run_restore = true;
+                                        } else if pkt.opcode == Some(0xb1)
+                                            && let Some(pi) = crate::oracles::c4_party_pets_ai::decode_pet_info_full(&pkt.body)
+                                            && pi.object_id == f_pet_oid
+                                            && pi.fed > hpi.fed
+                                        {
+                                            saw_fed_rise = true;
+                                        }
+                                    }
+                                }
+                                let _ = fc.packets_from(seq_feed).count();
+                                if !saw_run_restore || !saw_fed_rise {
+                                    return Err(format!(
+                                        "feeding recovery incomplete (run_restore={saw_run_restore}, fed_rise={saw_fed_rise})"
+                                    ));
+                                }
+                                Ok(format!(
+                                    "hunger<50% walk+pAtk({}->{})+run({}->{}), invalid_deposit=0x25, food_recovery=run",
+                                    base_pi.p_atk, hpi.p_atk, base_pi.run_spd, hpi.run_spd
+                                ))
+                            })();
+                            fc.logout_graceful(Duration::from_secs(2));
+                            drop(feed_harness);
+                            feed_inner
+                        })()?;
+
+                        // (d) Fresh Shillien Knight (33): cubic cap enforcement (Lv49 [5,2]->[2,4], Lv55 [2,4,5])
+                        //     + out-of-combat negative control (0 offensive procs over 9s)
+                        //     + live offensive cubic proc tick against passive Vanor Silenos Chieftain (686).
+                        let (mut sk, sk_ui) = crate::oracles::parity_helpers::login_or_create_char(
+                            game_port, "headless_pcc1", "HeadlessPcc1", 31, timeout,
+                        )?;
+                        let sk_id = sk_ui.actor_id;
+                        let sk_res = (|| -> Result<String, String> {
+                            crate::oracles::parity_helpers::admin_set_level(&mut sk, 20, timeout)?;
+                            crate::oracles::parity_helpers::admin_change_class(&mut sk, 32, timeout)?;
+                            crate::oracles::parity_helpers::admin_set_level(&mut sk, 49, timeout)?;
+                            crate::oracles::parity_helpers::admin_change_class(&mut sk, 33, timeout)?;
+                            let _ = crate::oracles::parity_helpers::admin_shop_buy(&mut sk, "supply-crystals", CRYSTAL_D_ID, 120, timeout)?;
+                            let _ = crate::oracles::c4_party_pets_ai::summon_cubic_and_wait_userinfo(&mut sk, sk_id, 33, 5, timeout)?;
+                            let sk49_two = crate::oracles::c4_party_pets_ai::summon_cubic_and_wait_userinfo(&mut sk, sk_id, 22, 2, timeout)?;
+                            if sk49_two != vec![5, 2] {
+                                return Err(format!("SK Lv49 expected [5,2], got {sk49_two:?}"));
+                            }
+                            let sk49_evicted = crate::oracles::c4_party_pets_ai::summon_cubic_and_wait_userinfo(&mut sk, sk_id, 278, 4, timeout)?;
+                            if sk49_evicted != vec![2, 4] {
+                                return Err(format!("SK Lv49 eviction expected [2,4], got {sk49_evicted:?}"));
+                            }
+                            crate::oracles::parity_helpers::admin_set_level(&mut sk, 55, timeout)?;
+                            let mut sk55_three = Vec::new();
+                            let reuse_deadline = Instant::now() + Duration::from_secs(25);
+                            let mut last_err = String::new();
+                            while Instant::now() < reuse_deadline {
+                                match crate::oracles::c4_party_pets_ai::summon_cubic_and_wait_userinfo(&mut sk, sk_id, 33, 5, timeout) {
+                                    Ok(c) => {
+                                        sk55_three = c;
+                                        break;
+                                    }
+                                    Err(e) => {
+                                        last_err = e;
+                                        sk.pump(Duration::from_millis(1500));
+                                    }
+                                }
+                            }
+                            if sk55_three.len() != 3 || !sk55_three.contains(&2) || !sk55_three.contains(&4) || !sk55_three.contains(&5) {
+                                return Err(format!("SK Lv55 3-slot cap failed: {sk55_three:?} ({last_err})"));
+                            }
+                            // Negative control: out of combat in peace zone, 0 offensive cubic procs over 9s (> 8s Phantom cycle).
+                            let seq_ooc = sk.next_seq();
+                            sk.pump(Duration::from_secs(9));
+                            if let Some(leaked) = sk.packets_from(seq_ooc).find(|p| {
+                                p.opcode == Some(0x48)
+                                    && crate::wire_client::decode_magic_skill_use(&p.body)
+                                        .is_ok_and(|m| m.actor_id == sk_id && OFFENSIVE_CUBIC_SKILLS.contains(&m.skill_id))
+                            }) {
+                                return Err(format!("offensive cubic fired out of combat: {:?}", crate::wire_client::decode_magic_skill_use(&leaked.body)));
+                            }
+                            // Positive control: engage passive Vanor Silenos Chieftain (686) bare-handed (buffed so nearby mobs cannot kill SK) until an offensive cubic procs.
+                            let _ = crate::oracles::parity_helpers::admin_full_buff(&mut sk, timeout);
+                            crate::oracles::parity_helpers::admin_teleport_and_appear(
+                                &mut sk, VANOR_SPOT.0, VANOR_SPOT.1, VANOR_SPOT.2, timeout,
+                            )?;
+                            let empty_seen = HashSet::new();
+                            let target = wait_for_mob(&mut sk, VANOR_CHIEFTAIN_ID, false, &empty_seen, 2500.0, timeout)?;
+                            let mut cur_target = target;
+                            let mut seen_mobs = HashSet::new();
+                            seen_mobs.insert(cur_target.object_id);
+                            let proc_deadline = Instant::now() + Duration::from_secs(90);
+                            let seq_proc = sk.next_seq();
+                            select_target(&mut sk, cur_target.object_id, cur_target.x, cur_target.y, cur_target.z, timeout)?;
+                            sk.attack(cur_target.object_id, cur_target.x, cur_target.y, cur_target.z, false)?;
+                            let mut matched_proc: Option<(i32, i32)> = None;
+                            let mut last_atk = Instant::now();
+                            while Instant::now() < proc_deadline {
+                                if let Ok(Some(pkt)) = sk.poll_packet(Duration::from_millis(200))
+                                    && pkt.opcode == Some(0x48)
+                                    && let Ok(m) = crate::wire_client::decode_magic_skill_use(&pkt.body)
+                                    && m.actor_id == sk_id
+                                    && (m.target_id == cur_target.object_id || seen_mobs.contains(&m.target_id))
+                                    && OFFENSIVE_CUBIC_SKILLS.contains(&m.skill_id)
+                                {
+                                    matched_proc = Some((m.skill_id, m.target_id));
+                                    break;
+                                }
+                                let sk_died = sk.packets_from(seq_proc).any(|p| {
+                                    p.opcode == Some(0x06)
+                                        && p.body.len() >= 5
+                                        && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == sk_id
+                                });
+                                if sk_died {
+                                    return Err("SK died fighting Vanor Silenos Chieftain before cubic could proc".to_string());
+                                }
+                                let dead = sk.packets_from(seq_proc).any(|p| {
+                                    p.opcode == Some(0x06)
+                                        && p.body.len() >= 5
+                                        && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == cur_target.object_id
+                                });
+                                if dead {
+                                    if let Ok(next_mob) = wait_for_mob(&mut sk, VANOR_CHIEFTAIN_ID, false, &seen_mobs, 2500.0, timeout) {
+                                        seen_mobs.insert(next_mob.object_id);
+                                        cur_target = next_mob;
+                                        let _ = select_target(&mut sk, cur_target.object_id, cur_target.x, cur_target.y, cur_target.z, timeout);
+                                        let _ = sk.attack(cur_target.object_id, cur_target.x, cur_target.y, cur_target.z, false);
+                                        last_atk = Instant::now();
+                                    }
+                                } else if last_atk.elapsed() >= Duration::from_secs(4) {
+                                    let _ = sk.attack(cur_target.object_id, cur_target.x, cur_target.y, cur_target.z, false);
+                                    last_atk = Instant::now();
+                                }
+                            }
+                            let _ = crate::oracles::parity_helpers::stop_auto_attack(&mut sk, (cur_target.x, cur_target.y, cur_target.z));
+                            let (proc_sid, proc_tid) = matched_proc.ok_or_else(|| {
+                                let attacks = sk.packets_from(seq_proc).filter(|p| p.opcode == Some(0x05)).count();
+                                let skills: Vec<(i32, i32, i32)> = sk
+                                    .packets_from(seq_proc)
+                                    .filter(|p| p.opcode == Some(0x48))
+                                    .filter_map(|p| crate::wire_client::decode_magic_skill_use(&p.body).ok())
+                                    .map(|m| (m.actor_id, m.target_id, m.skill_id))
+                                    .collect();
+                                let sk_hp = crate::oracles::parity_helpers::latest_actor_hp(&sk, sk_id, 0);
+                                format!(
+                                    "SK offensive cubics [2,4,5] did not proc within 90s (attacks={attacks}, sk_hp={sk_hp:?}, kills={}, skills={skills:?})",
+                                    seen_mobs.len().saturating_sub(1)
+                                )
+                            })?;
+                            Ok(format!(
+                                "SK Lv49 [5,2]->[2,4] evicted 5; Lv55 {sk55_three:?}; ooc_proc=0/9s; combat_proc=skill_{proc_sid}->mob_{proc_tid}"
+                            ))
+                        })();
+                        sk.logout_graceful(Duration::from_secs(2));
+                        let sk_msg = sk_res?;
                         Ok(format!(
-                            "Wolf pet (npc={pet_npc_id}, obj={pet_obj_id}) and Summon Storm Cubic ({SUMMON_STORM_CUBIC_SKILL_ID}, cubic={STORM_CUBIC_NPC_ID}) verified live in UserInfo.cubics"
+                            "Wolf(npc={pet_npc_id},obj={pet_obj_id}) combat(0x16->0x05+dmg,owner/self=0x25,stop=0x47,unsummon); StormCubic(10->1); {feed_res}; {sk_msg}"
                         ))
                     })();
                     match pet_cubic_res {

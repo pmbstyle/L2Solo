@@ -4984,6 +4984,7 @@ fn revive_dead_pet(
         );
     }
     super::summon::persist_pet_state(store, state, pet_npc_id);
+    state.npc_world.active_decay_at.remove(&pet_npc_id);
     let revive_pkt = encode_revive(pet_npc_id as i32);
     broadcast_to_npc_viewers(state, pet_npc_id, None, &revive_pkt, outbound);
     if let Some(&owner_conn) = state.char_to_conn.get(&owner_char_id) {
