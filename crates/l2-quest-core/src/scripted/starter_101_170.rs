@@ -677,7 +677,7 @@ pub fn on_kill(
 fn q101_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
     let mut out = ScriptedOutcome::none();
     if event == "start" && !ctx.is_started() {
-        if ctx.race != 0 || ctx.level < 9 {
+        if ctx.is_completed() || ctx.race != 0 || ctx.level < 9 {
             return out;
         }
         out.set_state(QuestStatus::Started)
@@ -770,7 +770,7 @@ fn q101_on_kill(ctx: &ScriptedContext, rng: &mut impl FnMut() -> f64) -> Scripte
 // ---------------------------------------------------------------------------
 
 fn q102_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
-    if event != "start" || ctx.is_started() || ctx.race != 1 || ctx.level < 12 {
+    if event != "start" || ctx.is_started() || ctx.is_completed() || ctx.race != 1 || ctx.level < 12 {
         return ScriptedOutcome::none();
     }
     let mut out = ScriptedOutcome::none();
@@ -920,7 +920,7 @@ fn q103_step(ctx: &ScriptedContext, step: &Q103Step) -> ScriptedOutcome {
 }
 
 fn q103_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
-    if event != "start" || ctx.is_started() || ctx.race != 2 || ctx.level < 11 {
+    if event != "start" || ctx.is_started() || ctx.is_completed() || ctx.race != 2 || ctx.level < 11 {
         return ScriptedOutcome::none();
     }
     let mut out = ScriptedOutcome::none();
@@ -1060,7 +1060,7 @@ fn q103_on_kill(
 // ---------------------------------------------------------------------------
 
 fn q104_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
-    if event != "start" || ctx.is_started() || ctx.race != 0 || ctx.level < 10 {
+    if event != "start" || ctx.is_started() || ctx.is_completed() || ctx.race != 0 || ctx.level < 10 {
         return ScriptedOutcome::none();
     }
     let mut out = ScriptedOutcome::none();
@@ -1144,7 +1144,7 @@ fn q105_on_event(
     event: &str,
     rng: &mut impl FnMut() -> f64,
 ) -> ScriptedOutcome {
-    if event != "start" || ctx.is_started() || ctx.race != 1 || ctx.level < 10 {
+    if event != "start" || ctx.is_started() || ctx.is_completed() || ctx.race != 1 || ctx.level < 10 {
         return ScriptedOutcome::none();
     }
     const ORDERS_1: [i32; 4] = [1836, 1837, 1838, 1839];
@@ -1251,7 +1251,7 @@ fn q105_on_kill(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
 // ---------------------------------------------------------------------------
 
 fn q106_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
-    if event != "start" || ctx.is_started() || ctx.race != 2 || ctx.level < 10 {
+    if event != "start" || ctx.is_started() || ctx.is_completed() || ctx.race != 2 || ctx.level < 10 {
         return ScriptedOutcome::none();
     }
     let mut out = ScriptedOutcome::none();
@@ -1348,7 +1348,7 @@ fn q106_on_kill(ctx: &ScriptedContext, rng: &mut impl FnMut() -> f64) -> Scripte
 // ---------------------------------------------------------------------------
 
 fn q107_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
-    if event != "start" || ctx.is_started() || ctx.race != 3 || ctx.level < 12 {
+    if event != "start" || ctx.is_started() || ctx.is_completed() || ctx.race != 3 || ctx.level < 12 {
         return ScriptedOutcome::none();
     }
     let mut out = ScriptedOutcome::none();
@@ -1462,7 +1462,7 @@ fn q108_move(ctx: &ScriptedContext, step: &Q108Move) -> ScriptedOutcome {
 }
 
 fn q108_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
-    if event != "start" || ctx.is_started() || ctx.race != 4 || ctx.level < 10 {
+    if event != "start" || ctx.is_started() || ctx.is_completed() || ctx.race != 4 || ctx.level < 10 {
         return ScriptedOutcome::none();
     }
     let mut out = ScriptedOutcome::none();
@@ -1632,7 +1632,7 @@ fn q108_on_kill(
 // ---------------------------------------------------------------------------
 
 fn q151_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
-    if event != "start" || ctx.is_started() || ctx.level < 15 {
+    if event != "start" || ctx.is_started() || ctx.is_completed() || ctx.level < 15 {
         return ScriptedOutcome::none();
     }
     let mut out = ScriptedOutcome::none();
@@ -1643,8 +1643,15 @@ fn q151_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
 }
 
 fn q151_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
+    if ctx.is_completed() {
+        return already_completed();
+    }
     if !ctx.is_started() {
-        return ScriptedOutcome::html_only(page("Elias", &link(151, "start", "Accept."), ""));
+        return ScriptedOutcome::html_only(if npc_id == 7050 && ctx.level >= 15 {
+            page("Elias", "Will you find a cure for the fever?", &link(151, "start", "Accept."))
+        } else {
+            page("Elias", "Come back at level 15.", "")
+        });
     }
     let c = ctx.cond();
     let mut out = ScriptedOutcome::none();
@@ -1680,7 +1687,7 @@ fn q151_on_kill(ctx: &ScriptedContext, rng: &mut impl FnMut() -> f64) -> Scripte
 // ---------------------------------------------------------------------------
 
 fn q152_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
-    if event != "start" || ctx.is_started() || ctx.level < 10 {
+    if event != "start" || ctx.is_started() || ctx.is_completed() || ctx.level < 10 {
         return ScriptedOutcome::none();
     }
     let mut out = ScriptedOutcome::none();
@@ -1912,7 +1919,7 @@ fn q154_on_kill(ctx: &ScriptedContext, rng: &mut impl FnMut() -> f64) -> Scripte
 // ---------------------------------------------------------------------------
 
 fn q155_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
-    if event != "start" || ctx.is_started() || ctx.level < 3 {
+    if event != "start" || ctx.is_started() || ctx.is_completed() || ctx.level < 3 {
         return ScriptedOutcome::none();
     }
     let mut out = ScriptedOutcome::none();
@@ -1954,7 +1961,7 @@ fn q155_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
 // ---------------------------------------------------------------------------
 
 fn q156_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
-    if event != "start" || ctx.is_started() || ctx.level < 15 {
+    if event != "start" || ctx.is_started() || ctx.is_completed() || ctx.level < 15 {
         return ScriptedOutcome::none();
     }
     let mut out = ScriptedOutcome::none();
@@ -1965,8 +1972,15 @@ fn q156_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
 }
 
 fn q156_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
+    if ctx.is_completed() {
+        return already_completed();
+    }
     if !ctx.is_started() {
-        return ScriptedOutcome::html_only(page("Lilith", &link(156, "start", "Accept."), ""));
+        return ScriptedOutcome::html_only(if npc_id == 7368 && ctx.level >= 15 {
+            page("Lilith", "Will you deliver my letter?", &link(156, "start", "Accept."))
+        } else {
+            page("Lilith", "Come back at level 15.", "")
+        });
     }
     let c = ctx.cond();
     let mut out = ScriptedOutcome::none();
@@ -1995,7 +2009,7 @@ fn q156_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
 // ---------------------------------------------------------------------------
 
 fn q157_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
-    if event != "start" || ctx.is_started() || ctx.level < 5 {
+    if event != "start" || ctx.is_started() || ctx.is_completed() || ctx.level < 5 {
         return ScriptedOutcome::none();
     }
     let mut out = ScriptedOutcome::none();
@@ -2056,7 +2070,7 @@ fn q157_on_kill(ctx: &ScriptedContext, rng: &mut impl FnMut() -> f64) -> Scripte
 // ---------------------------------------------------------------------------
 
 fn q158_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
-    if event != "start" || ctx.is_started() || ctx.level < 21 {
+    if event != "start" || ctx.is_started() || ctx.is_completed() || ctx.level < 21 {
         return ScriptedOutcome::none();
     }
     let mut out = ScriptedOutcome::none();
@@ -2067,8 +2081,15 @@ fn q158_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
 }
 
 fn q158_on_talk(ctx: &ScriptedContext) -> ScriptedOutcome {
+    if ctx.is_completed() {
+        return already_completed();
+    }
     if !ctx.is_started() {
-        return ScriptedOutcome::html_only(page("Biotin", &link(158, "start", "Accept."), ""));
+        return ScriptedOutcome::html_only(if ctx.level >= 21 {
+            page("Biotin", "Will you destroy the seed of evil?", &link(158, "start", "Accept."))
+        } else {
+            page("Biotin", "Come back at level 21.", "")
+        });
     }
     if !ctx.has(1025) {
         return ScriptedOutcome::html_only(page("Biotin", "The clay tablet is missing.", ""));
@@ -2091,7 +2112,7 @@ fn q158_on_kill(ctx: &ScriptedContext) -> ScriptedOutcome {
 // ---------------------------------------------------------------------------
 
 fn q159_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
-    if event != "start" || ctx.is_started() || ctx.race != 1 || ctx.level < 12 {
+    if event != "start" || ctx.is_started() || ctx.is_completed() || ctx.race != 1 || ctx.level < 12 {
         return ScriptedOutcome::none();
     }
     let mut out = ScriptedOutcome::none();
@@ -2178,7 +2199,7 @@ fn q159_on_kill(ctx: &ScriptedContext, rng: &mut impl FnMut() -> f64) -> Scripte
 // ---------------------------------------------------------------------------
 
 fn q160_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
-    if event != "start" || ctx.is_started() || ctx.race != 1 || ctx.level < 3 {
+    if event != "start" || ctx.is_started() || ctx.is_completed() || ctx.race != 1 || ctx.level < 3 {
         return ScriptedOutcome::none();
     }
     let mut out = ScriptedOutcome::none();
@@ -2231,7 +2252,7 @@ fn q160_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
 // ---------------------------------------------------------------------------
 
 fn q161_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
-    if event != "start" || ctx.is_started() || ctx.race != 1 || ctx.level < 3 {
+    if event != "start" || ctx.is_started() || ctx.is_completed() || ctx.race != 1 || ctx.level < 3 {
         return ScriptedOutcome::none();
     }
     let mut out = ScriptedOutcome::none();
@@ -2286,7 +2307,7 @@ fn q161_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
 // ---------------------------------------------------------------------------
 
 fn q162_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
-    if event != "start" || ctx.is_started() || ctx.race == 2 || ctx.level < 12 {
+    if event != "start" || ctx.is_started() || ctx.is_completed() || ctx.race == 2 || ctx.level < 12 {
         return ScriptedOutcome::none();
     }
     let mut out = ScriptedOutcome::none();
@@ -2376,7 +2397,7 @@ fn q162_on_kill(
 // ---------------------------------------------------------------------------
 
 fn q163_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
-    if event != "start" || ctx.is_started() || ctx.race == 2 || ctx.level < 11 {
+    if event != "start" || ctx.is_started() || ctx.is_completed() || ctx.race == 2 || ctx.level < 11 {
         return ScriptedOutcome::none();
     }
     let mut out = ScriptedOutcome::none();
@@ -2446,7 +2467,7 @@ fn q163_on_kill(ctx: &ScriptedContext, rng: &mut impl FnMut() -> f64) -> Scripte
 // ---------------------------------------------------------------------------
 
 fn q164_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
-    if event != "start" || ctx.is_started() || ctx.race == 2 || ctx.level < 21 {
+    if event != "start" || ctx.is_started() || ctx.is_completed() || ctx.race == 2 || ctx.level < 21 {
         return ScriptedOutcome::none();
     }
     let mut out = ScriptedOutcome::none();
@@ -2455,8 +2476,15 @@ fn q164_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
 }
 
 fn q164_on_talk(ctx: &ScriptedContext) -> ScriptedOutcome {
+    if ctx.is_completed() {
+        return already_completed();
+    }
     if !ctx.is_started() {
-        return ScriptedOutcome::html_only(page("Creamees", &link(164, "start", "Accept."), ""));
+        return ScriptedOutcome::html_only(if ctx.race != 2 && ctx.level >= 21 {
+            page("Creamees", "Will you defeat Kirunak?", &link(164, "start", "Accept."))
+        } else {
+            page("Creamees", "Non-Dark Elves of level 21 or higher only.", "")
+        });
     }
     if !ctx.has(1044) {
         return ScriptedOutcome::html_only(page("Creamees", "Bring Kirunak's skull.", ""));

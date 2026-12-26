@@ -1,0 +1,332 @@
+[
+  {
+    "selfId": 7080,
+    "template": {
+      "kind": "Other.None",
+      "name": "Cryolite",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 20000
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7169,
+    "template": {
+      "kind": "Other.Quest",
+      "name": "Blood of Saint",
+      "class1": 4,
+      "class2": 3,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7170,
+    "template": {
+      "kind": "Other.Quest",
+      "name": "Seal of Light",
+      "class1": 4,
+      "class2": 3,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7171,
+    "template": {
+      "kind": "Other.Quest",
+      "name": "Bead of Obedience",
+      "class1": 4,
+      "class2": 3,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7172,
+    "template": {
+      "kind": "Other.Quest",
+      "name": "Gem of Saints",
+      "class1": 4,
+      "class2": 3,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7188,
+    "template": {
+      "kind": "Other.Quest",
+      "name": "Proof of Avenger",
+      "class1": 4,
+      "class2": 3,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7189,
+    "template": {
+      "kind": "Other.Quest",
+      "name": "Eye of Darkness",
+      "class1": 4,
+      "class2": 3,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7199,
+    "template": {
+      "kind": "Other.Quest",
+      "name": "Leaf of Flava",
+      "class1": 4,
+      "class2": 3,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7200,
+    "template": {
+      "kind": "Other.Quest",
+      "name": "Buffalo Meat",
+      "class1": 4,
+      "class2": 3,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7201,
+    "template": {
+      "kind": "Other.Quest",
+      "name": "Antelope Horn",
+      "class1": 4,
+      "class2": 3,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7202,
+    "template": {
+      "kind": "Other.Quest",
+      "name": "Trunk of Nepenthes",
+      "class1": 4,
+      "class2": 3,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7203,
+    "template": {
+      "kind": "Other.Quest",
+      "name": "Foot of Bandersnatchling",
+      "class1": 4,
+      "class2": 3,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7204,
+    "template": {
+      "kind": "Other.Quest",
+      "name": "Secret Spice",
+      "class1": 4,
+      "class2": 3,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7205,
+    "template": {
+      "kind": "Other.Quest",
+      "name": "Soy Sauce Jar",
+      "class1": 4,
+      "class2": 3,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7264,
+    "template": {
+      "kind": "Other.Quest",
+      "name": "Torch",
+      "class1": 4,
+      "class2": 3,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7265,
+    "template": {
+      "kind": "Other.Quest",
+      "name": "Vacualite Ore",
+      "class1": 4,
+      "class2": 3,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7266,
+    "template": {
+      "kind": "Other.Quest",
+      "name": "Vacualite",
+      "class1": 4,
+      "class2": 3,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7267,
+    "template": {
+      "kind": "Other.Quest",
+      "name": "Floating Stone",
+      "class1": 4,
+      "class2": 3,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7542,
+    "template": {
+      "kind": "Other.Quest",
+      "name": "Vampire's Heart",
+      "class1": 4,
+      "class2": 3,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7543,
+    "template": {
+      "kind": "Other.Quest",
+      "name": "Zombie's Brain",
+      "class1": 4,
+      "class2": 3,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7544,
+    "template": {
+      "kind": "Other.Quest",
+      "name": "Rib Bone of a Black Magus",
+      "class1": 4,
+      "class2": 3,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7545,
+    "template": {
+      "kind": "Other.Quest",
+      "name": "Zombie's Liver",
+      "class1": 4,
+      "class2": 3,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  }
+]

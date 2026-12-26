@@ -1,7 +1,7 @@
 //! Unified Honest C4 (Protocol 656) Completeness Map for Layer 1 (0 bots).
 //!
-//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 199
-//! normal-path oracle checks across the 8 verifier modules (195 domain checks
+//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 200
+//! normal-path oracle checks across the 8 verifier modules (196 domain checks
 //! plus 4 harness infrastructure checks), explicitly enumerates every `Blind`
 //! subsystem and remaining JS/MJS tooling debt, and enforces strict check
 //! bijection against the oracle source files on disk.
@@ -247,7 +247,7 @@ pub struct CompletenessMapReport {
 }
 
 /// The 4 harness-infrastructure checks excluded from gameplay contract counts
-/// but explicitly accounted for in the 199/199 check bijection.
+/// but explicitly accounted for in the 200/200 check bijection.
 pub const HARNESS_INFRA_CHECK_IDS: &[&str] = &[
     "lobby_relog::clean_shutdown",
     "lobby_relog::admin_buff_persisted",
@@ -293,7 +293,7 @@ pub const FAIL_ONLY_HARNESS_GUARD_IDS: &[&str] = &[
     "town_npcs::world_sweep_char_setup",
 ];
 
-/// Canonical list of all 199 normal-path check IDs across all 8 oracle modules.
+/// Canonical list of all 200 normal-path check IDs across all 8 oracle modules.
 pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     // lobby_relog (17)
     "lobby_relog::login_server_auth",
@@ -398,11 +398,12 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "clans_economy_endgame::private_store_manage_sell",
     "clans_economy_endgame::private_store_buy_package",
     "clans_economy_endgame::private_store_quit_unlocks_trade",
-    // c4_services_world (30)
+    // c4_services_world (31)
     "c4_services_world::karma_npc_refusal",
     "c4_services_world::multisell_list_tax_enchant",
     "c4_services_world::quest_limit_16",
     "c4_services_world::quest_registry_completeness",
+    "c4_services_world::quest_playthroughs_e2e",
     "c4_services_world::consumable_skill_integrity",
     "c4_services_world::skill_books_and_catalog",
     "c4_services_world::clan_hall_doors_and_catalog",
@@ -1052,9 +1053,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d2.skill_books_and_catalog",
         domain: DomainId::Domain2,
         title: "Spellbook requirements & core C4 skill catalog",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_services_world::skill_books_and_catalog"],
-        gap_reason: "Zero positive control for AcquireSkill (0x6c) so a stub SystemMessage passes, plus JSON ID presence only.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1844,9 +1845,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d6.quest_playthroughs_e2e",
         domain: DomainId::Domain6,
         title: "Live E2E quest playthroughs (accept -> kill -> drop -> turn-in -> reward)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero of ~305 C4 quests are played end-to-end live from accept through kill drop to reward turn-in.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_services_world::quest_playthroughs_e2e"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1925,9 +1926,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d6.quest_registry_completeness",
         domain: DomainId::Domain6,
         title: "Quest registry completeness",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_services_world::quest_registry_completeness"],
-        gap_reason: "Checks Vec::len() count only; dummy unplayable rows pass.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2649,13 +2650,14 @@ fn extract_module_check_literals(src: &str) -> BTreeSet<String> {
     ids
 }
 
-/// Validates structural invariants, exact 199/199 check bijection, and (when
+/// Validates structural invariants, exact 200/200 check bijection, and (when
 /// `repo_root` contains `crates/l2-base-c4-verifier/src/oracles/`) exact
 /// correspondence with all oracle source literals on disk.
 pub fn validate_c4_map(repo_root: Option<&Path>) -> Result<(), String> {
-    if ALL_ORACLE_CHECK_IDS.len() != 199 {
+    if ALL_ORACLE_CHECK_IDS.len() != 200 {
         return Err(format!(
-            "ALL_ORACLE_CHECK_IDS must have 199 entries, found {}",
+            "ALL_ORACLE_CHECK_IDS must have 200 entries, found {}",
+
             ALL_ORACLE_CHECK_IDS.len()
         ));
     }

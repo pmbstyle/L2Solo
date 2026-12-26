@@ -311,10 +311,12 @@ pub struct SubclassRecord {
     pub active: bool,
 }
 
+/// Error returned by [`WorldStore::acquire_skill_atomic`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AcquireSkillError {
     InsufficientSp,
     MissingItem,
+    UnexpectedLevel { current: i32 },
     InvalidInput(&'static str),
     Io(String),
 }
@@ -1892,9 +1894,10 @@ impl WorldStore {
         Ok(new_sp)
     }
 
-    /// Atomically debits `sp_cost`, optionally consumes 1 unequipped non-pet spellbook,
-    /// and upserts `skill` inside a single `IMMEDIATE` transaction.
-    /// Rolls back completely on insufficient SP, missing spellbook, or any SQLite error.
+    /// Atomically verifies sequential skill level progression, debits `sp_cost`,
+    /// optionally consumes 1 unequipped non-pet spellbook across stacks, and upserts
+    /// `skill` inside a single `IMMEDIATE` transaction.
+    /// Rolls back completely on bad level, insufficient SP, missing spellbook, or any SQLite error.
     #[must_use = "check the returned acquire result; discarding it risks silent SP/book desync"]
     pub fn acquire_skill_atomic(
         &mut self,
@@ -1903,8 +1906,8 @@ impl WorldStore {
         book_item_id: Option<u32>,
         skill: &NewSkillSpec,
     ) -> Result<AcquireSkillOutcome, AcquireSkillError> {
-        if sp_cost < 0 {
-            return Err(AcquireSkillError::InvalidInput("negative_sp_cost"));
+        if skill.level < 1 || sp_cost < 0 {
+            return Err(AcquireSkillError::InvalidInput("invalid_skill_level_or_sp_cost"));
         }
         let t0 = self.sqlite_write_start();
         let tx = self
@@ -1915,6 +1918,20 @@ impl WorldStore {
             .map_err(|e| AcquireSkillError::Io(e.to_string()))?;
         tx_require_character(&tx, character_id)
             .map_err(|e| AcquireSkillError::Io(e.to_string()))?;
+        let current_level: i32 = tx
+            .query_row(
+                "SELECT level FROM skills WHERE characterId = ?1 AND selfId = ?2",
+                params![character_id, i64::from(skill.self_id)],
+                |r| r.get::<_, i32>(0),
+            )
+            .optional()
+            .map_err(|e| AcquireSkillError::Io(e.to_string()))?
+            .unwrap_or(0);
+        if current_level.checked_add(1) != Some(skill.level) {
+            return Err(AcquireSkillError::UnexpectedLevel {
+                current: current_level,
+            });
+        }
         let updated = tx
             .execute(
                 "UPDATE characters SET sp = sp - ?1 WHERE id = ?2 AND sp >= ?1",
@@ -1925,39 +1942,19 @@ impl WorldStore {
             return Err(AcquireSkillError::InsufficientSp);
         }
         let mut consumed_book = false;
-        if let Some(book_self_id) = book_item_id {
-            let row: Option<(i64, i64)> = tx
-                .query_row(
-                    "SELECT id, amount FROM items                      WHERE characterId = ?1 AND selfId = ?2 AND equipped = 0 AND petData IS NULL AND amount > 0                      ORDER BY id LIMIT 1",
-                    params![character_id, i64::from(book_self_id)],
-                    |r| Ok((r.get(0)?, r.get(1)?)),
-                )
-                .optional()
-                .map_err(|e| AcquireSkillError::Io(e.to_string()))?;
-            let Some((row_id, amount)) = row else {
-                return Err(AcquireSkillError::MissingItem);
-            };
-            if amount == 1 {
-                tx.execute(
-                    "DELETE FROM items WHERE id = ?1 AND characterId = ?2 AND amount = 1",
-                    params![row_id, character_id],
-                )
-                .map_err(|e| AcquireSkillError::Io(e.to_string()))?;
-            } else {
-                let changed = tx
-                    .execute(
-                        "UPDATE items SET amount = amount - 1 WHERE id = ?1 AND characterId = ?2 AND amount >= 1",
-                        params![row_id, character_id],
-                    )
-                    .map_err(|e| AcquireSkillError::Io(e.to_string()))?;
-                if changed != 1 {
-                    return Err(AcquireSkillError::MissingItem);
-                }
+        if let Some(bid) = book_item_id {
+            if let Err(err) = tx_consume_item_across_stacks(&tx, character_id, bid, 1) {
+                return if err.kind() == io::ErrorKind::InvalidInput {
+                    Err(AcquireSkillError::MissingItem)
+                } else {
+                    Err(AcquireSkillError::Io(err.to_string()))
+                };
             }
             consumed_book = true;
         }
         tx.execute(
             "INSERT INTO skills (selfId, name, passive, level, characterId) VALUES (?1, ?2, ?3, ?4, ?5)              ON CONFLICT(characterId, selfId) DO UPDATE SET name = excluded.name, passive = excluded.passive, level = excluded.level",
+
             params![
                 i64::from(skill.self_id),
                 skill.name,
@@ -24463,6 +24460,73 @@ mod native_persistence_tests {
     }
 
     #[test]
+    fn acquire_skill_atomic_rolls_back_and_enforces_book_sp_level() {
+        let dir = std::env::temp_dir().join(format!("l2_acq_atomic_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("test.sqlite");
+        let (mut store, _) = WorldStore::open(&db_path).unwrap();
+        store.ensure_account("headless_acq", "pw").unwrap();
+        let cid = store
+            .create_character(NewCharacterSpec {
+                username: "headless_acq".to_string(),
+                name: "HeadlessAcq1".to_string(),
+                race: 0,
+                sex: 0,
+                class_id: 10,
+                hair: 0,
+                hair_color: 0,
+                face: 0,
+                level: 1,
+                hp: 100.0,
+                max_hp: 100.0,
+                mp: 50.0,
+                max_mp: 50.0,
+                cp: 40.0,
+                max_cp: 40.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: Vec::new(),
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap()
+            .id;
+        store.record_experience(cid, 7, 11_287, 200, true).unwrap();
+        let heal1 = NewSkillSpec { self_id: 1011, name: "Heal".to_string(), passive: false, level: 1 };
+        let heal2 = NewSkillSpec { self_id: 1011, name: "Heal".to_string(), passive: false, level: 2 };
+
+        // Missing book must reject and leave SP untouched.
+        assert_eq!(store.acquire_skill_atomic(cid, 160, Some(1152), &heal1), Err(AcquireSkillError::MissingItem));
+        assert_eq!(store.character_by_id(cid).unwrap().sp, 200);
+        assert!(store.skills_for_character(cid).is_empty());
+
+        // Add book, but try skipping straight to level 2 -> rejected, book & SP untouched.
+        store.add_item(cid, AddItemSpec { self_id: 1152, name: "Spellbook: Heal".to_string(), amount: 1, enchant: 0, slot: 0, stackable: true }).unwrap();
+        assert_eq!(store.acquire_skill_atomic(cid, 160, None, &heal2), Err(AcquireSkillError::UnexpectedLevel { current: 0 }));
+        assert_eq!(store.character_by_id(cid).unwrap().sp, 200);
+
+        // Insufficient SP must reject and leave book untouched.
+        assert_eq!(store.acquire_skill_atomic(cid, 250, Some(1152), &heal1), Err(AcquireSkillError::InsufficientSp));
+        assert_eq!(store.character_by_id(cid).unwrap().items.iter().filter(|i| i.self_id == 1152).map(|i| i.amount).sum::<i64>(), 1);
+
+        // Valid acquisition consumes 1 book, deducts 160 SP, inserts skill 1011 lv 1.
+        assert_eq!(
+            store.acquire_skill_atomic(cid, 160, Some(1152), &heal1),
+            Ok(AcquireSkillOutcome { new_sp: 40, consumed_book: true })
+        );
+        let ch = store.character_by_id(cid).unwrap();
+        assert_eq!(ch.sp, 40);
+        assert_eq!(ch.items.iter().filter(|i| i.self_id == 1152).map(|i| i.amount).sum::<i64>(), 0);
+        assert_eq!(store.skills_for_character(cid), vec![(1011, 1, false)]);
+
+        // Duplicate level 1 rejected.
+        assert_eq!(store.acquire_skill_atomic(cid, 160, Some(1152), &heal1), Err(AcquireSkillError::UnexpectedLevel { current: 1 }));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn freight_migrates_pet_data_enforces_20_slots_and_rejects_untradeables() {
         let db_path = std::env::temp_dir().join(format!(
             "l2-freight-pet-cap-{}-{}.sqlite",
@@ -24797,5 +24861,4 @@ mod native_persistence_tests {
 
         let _ = std::fs::remove_file(&db_path);
     }
-
 }

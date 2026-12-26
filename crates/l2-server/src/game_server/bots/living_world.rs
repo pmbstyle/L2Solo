@@ -1025,18 +1025,7 @@ fn class_is_mage(class_id: u32) -> bool {
     matches!(class_id, 10 | 25 | 38 | 49)
 }
 
-/// Chronicle 4 first-profession branches (ClassProgression.firstProfMap).
-const FIRST_PROFESSION_OPTIONS: &[(u32, &[u32])] = &[
-    (0, &[1, 4, 7]),
-    (10, &[11, 15]),
-    (18, &[19, 22]),
-    (25, &[26, 29]),
-    (31, &[32, 35]),
-    (38, &[39, 42]),
-    (44, &[45, 47]),
-    (49, &[50]),
-    (53, &[54, 56]),
-];
+use crate::data_loader::FIRST_PROFESSION_OPTIONS;
 
 fn first_profession_options(class_id: u32) -> &'static [u32] {
     FIRST_PROFESSION_OPTIONS
@@ -1107,47 +1096,7 @@ pub(super) fn resolve_profession_class(class_id: u32, level: i32, seed: i64) -> 
     current
 }
 
-/// Parent class lookup walking third -> second -> first -> starter tables.
-fn parent_profession_class(class_id: u32) -> Option<u32> {
-    if let Some(route) = l2_quest_core::third_profession::ROUTES
-        .iter()
-        .find(|route| route.class_id as u32 == class_id)
-    {
-        return Some(route.parent_class_id as u32);
-    }
-    for parent in 0u32..=60u32 {
-        if l2_bot_ops_core::bot_roles::second_prof_options(i64::from(parent))
-            .contains(&i64::from(class_id))
-        {
-            return Some(parent);
-        }
-    }
-    for &(starter, options) in FIRST_PROFESSION_OPTIONS {
-        if options.contains(&class_id) {
-            return Some(starter);
-        }
-    }
-    None
-}
-
-/// Returns the full C4 class lineage from starter class to `class_id` (root-to-leaf,
-/// deduped, max 4 entries). `data/Skills/Tree/tree.json` does not duplicate parent
-/// skills into promoted classes, so bot skill/passive lookups walk this chain.
-pub(super) fn class_lineage(class_id: u32) -> Vec<u32> {
-    let mut chain = vec![class_id];
-    let mut cur = class_id;
-    for _ in 0..3 {
-        match parent_profession_class(cur) {
-            Some(parent) if !chain.contains(&parent) => {
-                chain.push(parent);
-                cur = parent;
-            }
-            _ => break,
-        }
-    }
-    chain.reverse();
-    chain
-}
+pub(super) use crate::data_loader::class_lineage;
 
 fn region_town_for_race(race: i32) -> &'static str {
     match race {

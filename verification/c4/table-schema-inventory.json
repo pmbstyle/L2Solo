@@ -10,7 +10,7 @@
     {
       "path": "verification/c4/data-audit/d2-baseline.json",
       "scope": "item/recipe/reward/shop/NPC data manifest and full C4 reference closure",
-      "sourceFiles": 201,
+      "sourceFiles": 204,
       "sections": 9
     },
     {
@@ -52,7 +52,7 @@
   ],
   "counts": {
     "tables": 14,
-    "totalBytes": 8154244,
+    "totalBytes": 9155135,
     "ruleConsumers": 28
   },
   "tables": [
@@ -86,9 +86,9 @@
     },
     {
       "path": "data/Skills/Active/active.json",
-      "sha256": "750cc2ccbc7a568579817065fc18a3bd83c5b2f78954f1aa1c2a461573406847",
-      "bytes": 923253,
-      "rows": 649,
+      "sha256": "f1195c927bb03c6de87a84f6625ce221a6e9ee5aa29fcf18f4ba9443eab14f94",
+      "bytes": 1661002,
+      "rows": 1270,
       "consumers": [
         "resurrect.skill_recovery",
         "resurrect.mass",
@@ -114,9 +114,9 @@
     },
     {
       "path": "data/Skills/Passive/passive.json",
-      "sha256": "c091475547cdcc4edd8717b5fb7623e1fcb5899d14802a129ebc544d56e9d4ff",
-      "bytes": 76375,
-      "rows": 87,
+      "sha256": "aa686a91218717a6b8e9cfa34885ec3ff063f92de998fb481ce4ac741b292ace",
+      "bytes": 339517,
+      "rows": 564,
       "consumers": [
         "progression.level_up_skills",
         "resurrect.pet"

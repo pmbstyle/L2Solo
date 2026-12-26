@@ -66973,7 +66973,7 @@
       ]
     },
     "oracle-vectors/c4-table-schema.json": {
-      "sha256": "727ce35932ac2a4bb1535eb88a17c4c12ce51465a9a097dc191d246f63cb7faf",
+      "sha256": "5adb7e039ac854d8e230fd1fef31ad668279c72647e478ed525a0c33e94ac80c",
       "rules": [
         "data.c4_table_schema"
       ],
@@ -67093,7 +67093,7 @@
       ]
     },
     "oracle-vectors/content-audit.json": {
-      "sha256": "f2f0749e15816c9e77c8a317838d971d6e982785d57db0969aedc5d7fe91c434",
+      "sha256": "2891b4e6cece9a2be58af4af0babb52ba788bd769d0745eb181c4cb943d949d1",
       "rules": [
         "content.cross_reference_integrity",
         "content.hash_manifest",
@@ -67146,7 +67146,7 @@
       ]
     },
     "oracle-vectors/d2-reconciliation.json": {
-      "sha256": "087e34a2ec850c709afb322abe312312b7987da278e95a4c373edee6a970e926",
+      "sha256": "bdec05da9fc59cdca8e201ef03128ea70e81907ae93ce6600f2948f15c190431",
       "rules": [
         "shop.price_resolution"
       ],
@@ -67199,7 +67199,7 @@
       ]
     },
     "oracle-vectors/damage-modifiers.json": {
-      "sha256": "b9533a01fdebdb891617f406538d4780f6d05c7588d2bbd39666a0e7a7057bb3",
+      "sha256": "ed18fe5e5c2bdc4f181cef1b56e627f6b6b8fb5e61252a49270d834e3f266ecc",
       "rules": [
         "stats.effect_stat_keys",
         "damage.target_modifiers",
@@ -67611,7 +67611,7 @@
       ]
     },
     "oracle-vectors/item-data-invariants.json": {
-      "sha256": "2eaabd20855616ee111abe9b9de5299c5cf9c66fa7c213aff9e2b85e63a3e194",
+      "sha256": "f9013331f799fc053c1e485c8ca325a783060355c44f62ba621ade1945221d5a",
       "rules": [
         "item.data_reference_integrity",
         "craft.recipe_data"
@@ -67635,7 +67635,7 @@
       ]
     },
     "oracle-vectors/item-rules.json": {
-      "sha256": "fee89d97afa9b3bae8394b0a233f28957b8e3d198d6e8ed92fa8a55208983368",
+      "sha256": "521582b2262c7b02b0bddf55db1c46e1231aae139745ebd7512da35380882abe",
       "rules": [
         "item.stackable_semantics",
         "item.data_bounds",
@@ -67808,7 +67808,7 @@
       ]
     },
     "oracle-vectors/npc-content-audit.json": {
-      "sha256": "8934f54e647788f6497bbc5e4744931972009111fe114b2448dd302fdd83cafe",
+      "sha256": "36416f957aa99f3e9bc475d9d314742ee1b8601687bdd7e31cc99e84b3aabb57",
       "rules": [
         "npc.template_precedence",
         "npc.raid_entity_balance",
@@ -67890,7 +67890,7 @@
       ]
     },
     "oracle-vectors/npc-template-content.json": {
-      "sha256": "5520840ee474a578ea42d39db68861aba297b86af921736fde81a8d05cd7778f",
+      "sha256": "ffc75b87a96e9032808216c7d5417eb1c9ee537af030ca3535a478ed8f8258fd",
       "rules": [
         "npc.grand_boss_overlay"
       ],
@@ -68157,7 +68157,7 @@
       ]
     },
     "oracle-vectors/quest-content.json": {
-      "sha256": "f49b9659941825aa6a387cc0dd4b333cf7db531eb5347cc228f649dabfd3e827",
+      "sha256": "cf00d553c4c65924257ef2a90c6fe9e669f734d09c62999c54b7a9ef388fb395",
       "rules": [
         "quest.authored_reward_data",
         "quest.forest_watch_chain",
@@ -68494,7 +68494,7 @@
       ]
     },
     "oracle-vectors/seven-signs.json": {
-      "sha256": "e885be6fac0169d9fea3c4a46299c3eba349f220379f748795db545c58af75cf",
+      "sha256": "b83409950a2b4e2cadfd5f4a803bdeb3339ad96d8aa422bb285bab595cbb7939",
       "rules": [
         "seven_signs.cycle_periods",
         "seven_signs.standings_and_seals",
@@ -68708,7 +68708,7 @@
       ]
     },
     "oracle-vectors/spawn-respawn.json": {
-      "sha256": "491c3f864a34b47d72bad1e7d9b33639878c781f43cbf8b3d1bb9e6c13c8135d",
+      "sha256": "ef825840f094a07f14db206d5d5fbc750e0957cbc2c2c24107d68410bb1b041b",
       "rules": [
         "spawn.territory_point",
         "spawn.respawn_delay",

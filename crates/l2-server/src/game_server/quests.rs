@@ -4172,7 +4172,7 @@ mod tests {
     }
 
     #[test]
-    fn registry_activates_all_164_c4_quests_and_excludes_disabled() {
+    fn registry_activates_all_174_c4_quests_and_excludes_disabled() {
         let reg = QuestRegistry::global();
         let active_ids: std::collections::BTreeSet<i32> = reg
             .by_id
@@ -4182,8 +4182,8 @@ mod tests {
             .collect();
         assert_eq!(
             active_ids.len(),
-            164,
-            "expected all 164 active quests registered in QuestRegistry, got {}",
+            174,
+            "expected all 174 active quests registered in QuestRegistry, got {}",
             active_ids.len()
         );
 
@@ -4196,7 +4196,7 @@ mod tests {
         }
 
         // Exact per-family reachability counts:
-        // 5 beginner + 36 low-level + 66 scripted + 17 mid + 25 second-prof + 5 forest + 7 recipe + 1 third-prof + 2 clan = 164
+        // 5 beginner + 36 low-level + 66 scripted + 27 mid + 25 second-prof + 5 forest + 7 recipe + 1 third-prof + 2 clan = 174
         let beginner: usize = l2_quest_core::beginner_defs::definitions()
             .iter()
             .filter(|d| active_ids.contains(&d.id))
@@ -4226,7 +4226,7 @@ mod tests {
         let clan = usize::from(active_ids.contains(&501)) + usize::from(active_ids.contains(&503));
         assert_eq!(
             (beginner, low_level, scripted, mid, second_prof, forest, recipe, third_prof, clan),
-            (5, 36, 66, 17, 25, 5, 7, 1, 2),
+            (5, 36, 66, 27, 25, 5, 7, 1, 2),
             "per-family active quest counts mismatch"
         );
 
