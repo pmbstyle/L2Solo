@@ -36,8 +36,8 @@ use crate::smokes::{
 };
 use crate::wire_client::{
     decode_abnormal_status_entries, decode_items_list, decode_npc_info_header,
-    decode_skills_list, decode_status_update, decode_teleport_to_location, decode_user_info,
-    C4WireClient,
+    decode_skills_list, decode_speak, decode_status_update, decode_teleport_to_location,
+    decode_user_info, C4WireClient,
 };
 
 const GROUP_COMBAT: &str = "combat_skills_sa_effects";
@@ -1532,6 +1532,454 @@ fn latest_user_p_atk(client: &C4WireClient) -> Option<i32> {
         .find(|p| p.opcode == Some(0x04))
         .and_then(|p| decode_user_info(&p.body).ok())
         .map(|ui| ui.p_atk)
+}
+
+fn query_item_amount_ro(db_path: &Path, char_name: &str, self_id: i32) -> Result<i64, String> {
+    let conn = open_db_readonly(db_path)?;
+    conn.query_row(
+        "SELECT COALESCE(SUM(i.amount), 0) FROM items i \
+         JOIN characters c ON c.id = i.characterId \
+         WHERE c.name = ?1 AND i.selfId = ?2 AND i.equipped = 0",
+        rusqlite::params![char_name, self_id],
+        |r| r.get(0),
+    )
+    .map_err(|e| format!("read-only item sum '{char_name}' selfId={self_id}: {e}"))
+}
+
+fn decode_pet_status_show_id(body: &[u8]) -> Option<i32> {
+    if body.len() < 5 || body[0] != 0xb0 {
+        return None;
+    }
+    Some(i32::from_le_bytes([body[1], body[2], body[3], body[4]]))
+}
+
+fn lookup_summon_skill_crystal_cost(
+    data_dir: &Path,
+    skill_id: i32,
+    skill_level: i32,
+) -> Result<i64, String> {
+    let path = data_dir.join("Skills").join("Active").join("active.json");
+    let raw = fs::read_to_string(&path).map_err(|e| format!("read {}: {e}", path.display()))?;
+    let skills: Vec<Value> =
+        serde_json::from_str(&raw).map_err(|e| format!("parse {}: {e}", path.display()))?;
+    let skill = skills
+        .iter()
+        .find(|s| s.get("selfId").and_then(Value::as_i64) == Some(i64::from(skill_id)))
+        .ok_or_else(|| format!("skill {skill_id} not found in active.json"))?;
+    let levels = skill
+        .get("levels")
+        .and_then(Value::as_array)
+        .ok_or_else(|| format!("skill {skill_id} missing levels array"))?;
+    let lv = levels
+        .iter()
+        .find(|l| l.get("level").and_then(Value::as_i64) == Some(i64::from(skill_level)))
+        .ok_or_else(|| format!("skill {skill_id} level {skill_level} not found in active.json"))?;
+    let item_count = lv
+        .get("itemCount")
+        .and_then(Value::as_i64)
+        .ok_or_else(|| format!("skill {skill_id} lv {skill_level} missing itemCount"))?;
+    Ok(item_count)
+}
+
+fn wait_for_servitor_spawn(
+    client: &mut C4WireClient,
+    seq: u64,
+    skill_id: i32,
+) -> Result<(i32, i32), String> {
+    let deadline = Instant::now() + Duration::from_secs(22);
+    let mut pet_info: Option<(i32, i32)> = None;
+    let mut npc_info: Option<(i32, i32)> = None;
+    let mut saw_show = false;
+    while Instant::now() < deadline {
+        let _ = client.poll_packet(Duration::from_millis(150));
+        if pet_info.is_none() {
+            pet_info = client.packets_from(seq).find_map(|p| {
+                decode_pet_info_header(&p.body)
+                    .filter(|&(t, _, _)| t == SUMMON_TYPE_SERVITOR)
+                    .map(|(_, oid, nid)| (oid, nid))
+            });
+        }
+        if npc_info.is_none() {
+            npc_info = client.packets_from(seq).find_map(|p| {
+                (p.opcode == Some(0x16))
+                    .then(|| decode_npc_info_header(&p.body).ok())
+                    .flatten()
+                    .filter(|n| is_kat_the_cat_npc_id(n.template_id))
+                    .map(|n| (n.object_id, n.template_id))
+            });
+        }
+        if !saw_show {
+            saw_show = client
+                .packets_from(seq)
+                .any(|p| decode_pet_status_show_id(&p.body) == Some(SUMMON_TYPE_SERVITOR));
+        }
+        if pet_info.is_some() && npc_info.is_some() && saw_show {
+            break;
+        }
+    }
+    let (p_oid, p_nid) = pet_info.ok_or_else(|| {
+        let ops: Vec<Option<u8>> = client.packets_from(seq).map(|p| p.opcode).collect();
+        format!("skill {skill_id} missing PetInfo(0xb1, type=1) (ops={ops:02x?})")
+    })?;
+    let (n_oid, n_nid) = npc_info.ok_or_else(|| {
+        let ops: Vec<Option<u8>> = client.packets_from(seq).map(|p| p.opcode).collect();
+        format!("skill {skill_id} missing Kat NpcInfo(0x16) (ops={ops:02x?})")
+    })?;
+    if p_oid != n_oid || p_nid != n_nid || !is_kat_the_cat_npc_id(p_nid) {
+        return Err(format!(
+            "skill {skill_id} PetInfo/NpcInfo mismatch: pet=({p_oid},{p_nid}) npc=({n_oid},{n_nid})"
+        ));
+    }
+    if !saw_show {
+        return Err(format!("skill {skill_id} missing PetStatusShow(0xb0, 1)"));
+    }
+    Ok((p_oid, p_nid))
+}
+
+fn assert_servitor_action_failed(
+    client: &mut C4WireClient,
+    action_id: i32,
+    label: &str,
+    timeout: Duration,
+) -> Result<(), String> {
+    client.pump(Duration::from_millis(80));
+    let seq = client.next_seq();
+    send_action_use(client, action_id)?;
+    client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| format!("{label}: ActionUse({action_id}) did not emit ActionFailed (0x25): {e}"))?;
+    Ok(())
+}
+
+fn run_servitor_lifecycle(
+    config: &OracleConfig,
+    game_port: u16,
+    db_path: &Path,
+    wl: &mut C4WireClient,
+    warlock_id: i32,
+    timeout: Duration,
+) -> Result<String, String> {
+    const ACCOUNT_SOBS: &str = "headless_sneg";
+    const CHAR_SOBS: &str = "HeadlessSneg";
+    const SUMMON_MEW_SKILL_ID: i32 = 1225;
+    const ACTION_SUMMON_ATTACK: i32 = 22;
+    const ACTION_SUMMON_STOP: i32 = 23;
+    const YOUNG_KELTIR_ID: i32 = 545;
+    const YOUNG_KELTIR_SPOT: (i32, i32, i32) = (-87_140, 251_482, -3_608);
+    const GIRAN_SPOT: (i32, i32, i32) = (83_400, 147_943, -3_404);
+
+    // Prepare fresh Lv40 Warlock with 0 D-crystals; serves for negative controls AND as world observer.
+    ensure_char_with_class(game_port, ACCOUNT_SOBS, CHAR_SOBS, 0, 10, timeout)?;
+    let (obs_init, _) = login_and_read(game_port, ACCOUNT_SOBS, true, 250, timeout)?;
+    let mut obs_slot = Some(obs_init);
+    let res = (|| -> Result<String, String> {
+        let obs = obs_slot
+            .as_mut()
+            .ok_or_else(|| "missing servitor observer client".to_string())?;
+        open_admin_panel(obs, timeout)?;
+        let lvl_seq = obs.next_seq();
+        obs.bypass("admin-set-level 40")?;
+        obs.wait_packet(lvl_seq, timeout, |p| p.opcode == Some(0x58))?;
+        let cc1_seq = obs.next_seq();
+        obs.bypass("change-class 11 Wizard")?;
+        obs.wait_packet(cc1_seq, timeout, |p| p.opcode == Some(0x58))?;
+        let cc2_seq = obs.next_seq();
+        obs.bypass("change-class 14 Warlock")?;
+        obs.wait_packet(cc2_seq, timeout, |p| p.opcode == Some(0x58))?;
+        crate::oracles::parity_helpers::admin_teleport_and_appear(
+            obs, GIRAN_SPOT.0, GIRAN_SPOT.1, GIRAN_SPOT.2, timeout,
+        )?;
+        crate::oracles::parity_helpers::admin_teleport_and_appear(
+            wl, GIRAN_SPOT.0, GIRAN_SPOT.1, GIRAN_SPOT.2, timeout,
+        )?;
+
+        // 1. Negative controls without an active servitor
+        assert_servitor_action_failed(obs, ACTION_SUMMON_FOLLOW_STOP, "no-summon follow/stop", timeout)?;
+        assert_servitor_action_failed(obs, ACTION_SUMMON_ATTACK, "no-summon attack", timeout)?;
+        assert_servitor_action_failed(obs, ACTION_SUMMON_STOP, "no-summon stop", timeout)?;
+        assert_servitor_action_failed(obs, ACTION_SUMMON_UNSUMMON, "no-summon unsummon", timeout)?;
+
+        // 2. Missing D-crystal negative control (0 crystals on obs)
+        let obs_crys0 = query_item_amount_ro(db_path, CHAR_SOBS, CRYSTAL_D_ID)?;
+        if obs_crys0 != 0 {
+            return Err(format!("expected 0 D-crystals on {CHAR_SOBS}, found {obs_crys0}"));
+        }
+        let seq_nocrys = obs.next_seq();
+        obs.skill_use(SUMMON_KAT_SKILL_ID, false, false)?;
+        obs.wait_packet(seq_nocrys, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("missing-crystal summon did not return ActionFailed (0x25): {e}"))?;
+        obs.pump(Duration::from_millis(150));
+        let saw_nocrys_msg = obs.packets_from(seq_nocrys).any(|p| {
+            p.opcode == Some(0x4a)
+                && decode_speak(&p.body)
+                    .is_ok_and(|sp| sp.text.contains("Not enough required items."))
+        });
+        if !saw_nocrys_msg {
+            return Err("missing-crystal summon did not emit 'Not enough required items.' Speak(0x4a)".to_string());
+        }
+        if obs
+            .packets_from(seq_nocrys)
+            .any(|p| matches!(p.opcode, Some(0x48 | 0xb1)))
+        {
+            return Err("missing-crystal summon unexpectedly started cast or emitted PetInfo".to_string());
+        }
+
+        // 3. Determine exact Kat crystal cost for Warlock's learned level and summon Kat (1111)
+        let wl_sl_pkt = wl
+            .packet_log()
+            .iter()
+            .rev()
+            .find(|p| p.opcode == Some(0x58))
+            .ok_or_else(|| "missing Warlock SkillsList (0x58)".to_string())?;
+        let wl_sl = decode_skills_list(&wl_sl_pkt.body)
+            .map_err(|e| format!("decode Warlock SkillsList: {e:?}"))?;
+        let kat_level = wl_sl
+            .skills
+            .iter()
+            .find(|s| s.id == SUMMON_KAT_SKILL_ID)
+            .map(|s| s.level)
+            .ok_or_else(|| format!("Warlock missing skill {SUMMON_KAT_SKILL_ID}"))?;
+        if !wl_sl.skills.iter().any(|s| s.id == SUMMON_MEW_SKILL_ID) {
+            return Err(format!("Warlock missing skill {SUMMON_MEW_SKILL_ID} for double-summon guard"));
+        }
+        let expected_crystals =
+            lookup_summon_skill_crystal_cost(&config.data_dir, SUMMON_KAT_SKILL_ID, kat_level)?;
+        let crys0 = query_item_amount_ro(db_path, CHAR_WARLOCK, CRYSTAL_D_ID)?;
+
+        let seq_sum = wl.next_seq();
+        let seq_obs_sum = obs.next_seq();
+        wl.skill_use(SUMMON_KAT_SKILL_ID, false, false)?;
+        let (srv_obj_id, srv_npc_id) = wait_for_servitor_spawn(wl, seq_sum, SUMMON_KAT_SKILL_ID)?;
+        obs.wait_packet(seq_obs_sum, Duration::from_secs(22), |p| {
+            p.opcode == Some(0x16)
+                && decode_npc_info_header(&p.body)
+                    .is_ok_and(|n| n.object_id == srv_obj_id && n.template_id == srv_npc_id)
+        })
+        .map_err(|e| format!("observer did not receive NpcInfo(0x16) for servitor {srv_obj_id}: {e}"))?;
+        let crys1 = query_item_amount_ro(db_path, CHAR_WARLOCK, CRYSTAL_D_ID)?;
+        if crys0 - crys1 != expected_crystals {
+            return Err(format!(
+                "Kat lv{kat_level} D-crystal cost mismatch: {crys0}->{crys1} (expected -{expected_crystals})"
+            ));
+        }
+
+        // 4. Double-summon negative control (1225 Summon Mew while Kat is active) + invalid attack targets
+        let seq_dup = wl.next_seq();
+        wl.skill_use(SUMMON_MEW_SKILL_ID, false, false)?;
+        wl.wait_packet(seq_dup, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("double-summon 1225 did not emit ActionFailed (0x25): {e}"))?;
+        wl.pump(Duration::from_millis(150));
+        let saw_dup_msg = wl.packets_from(seq_dup).any(|p| {
+            p.opcode == Some(0x4a)
+                && decode_speak(&p.body)
+                    .is_ok_and(|sp| sp.text.contains("You already have a servitor."))
+        });
+        if !saw_dup_msg {
+            return Err("double-summon 1225 missing 'You already have a servitor.' message".to_string());
+        }
+        if wl
+            .packets_from(seq_dup)
+            .any(|p| matches!(p.opcode, Some(0x48 | 0xb1)))
+        {
+            return Err("double-summon 1225 unexpectedly started cast or emitted PetInfo".to_string());
+        }
+        let crys_after_dup = query_item_amount_ro(db_path, CHAR_WARLOCK, CRYSTAL_D_ID)?;
+        if crys_after_dup != crys1 {
+            return Err(format!("double-summon 1225 mutated crystals: {crys1}->{crys_after_dup}"));
+        }
+
+        let (wx, wy, wz) = wl.actor_loc();
+        select_target(wl, warlock_id, wx, wy, wz, timeout)?;
+        assert_servitor_action_failed(wl, ACTION_SUMMON_ATTACK, "attack owner", timeout)?;
+        select_target(wl, srv_obj_id, wx, wy, wz, timeout)?;
+        assert_servitor_action_failed(wl, ACTION_SUMMON_ATTACK, "attack self", timeout)?;
+
+        // 5. Follow -> Stop toggle emits StopMove (0x47) carrying srv_obj_id
+        let seq_stop1 = wl.next_seq();
+        send_action_use(wl, ACTION_SUMMON_FOLLOW_STOP)?;
+        wl.wait_packet(seq_stop1, timeout, |p| {
+            decode_stop_move_id(&p.body) == Some(srv_obj_id)
+        })
+        .map_err(|e| format!("ACTION_SUMMON_FOLLOW_STOP (21) did not emit StopMove (0x47) for servitor {srv_obj_id}: {e}"))?;
+
+        // 6. Stop -> Follow toggle + owner walk triggers MoveToPawn (0x60) for (srv_obj_id, warlock_id)
+        crate::oracles::parity_helpers::admin_teleport_and_appear(
+            wl, YOUNG_KELTIR_SPOT.0, YOUNG_KELTIR_SPOT.1, YOUNG_KELTIR_SPOT.2, timeout,
+        )?;
+        wl.pump(Duration::from_millis(150));
+        send_action_use(wl, ACTION_SUMMON_FOLLOW_STOP)?;
+        let (fx, fy, fz) = wl.actor_loc();
+        let seq_fol = wl.next_seq();
+        wl.walk(fx + 220, fy, fz, fx, fy, fz)?;
+        wl.wait_packet(seq_fol, Duration::from_secs(5), |p| {
+            decode_move_to_pawn_ids(&p.body) == Some((srv_obj_id, warlock_id))
+        })
+        .map_err(|e| format!("owner walk did not trigger servitor MoveToPawn(0x60, {srv_obj_id}->{warlock_id}): {e}"))?;
+
+        // 7. Live servitor attack (ActionUse 22 = 0x16) on passive Young Keltir (545) + Stop (23 = 0x17)
+        let empty_seen = HashSet::new();
+        let keltir = wait_for_mob(wl, YOUNG_KELTIR_ID, false, &empty_seen, 2500.0, timeout)?;
+        let seq_sel_k = wl.next_seq();
+        select_target(wl, keltir.object_id, keltir.x, keltir.y, keltir.z, timeout)?;
+        wl.pump(Duration::from_millis(150));
+        let baseline_hp: u32 = wl
+            .packets_from(seq_sel_k)
+            .filter(|p| p.opcode == Some(0x0e))
+            .filter_map(|p| decode_status_update(&p.body).ok())
+            .filter(|su| su.object_id == keltir.object_id)
+            .flat_map(|su| su.attrs)
+            .find_map(|(a, v)| (a == ATTR_CUR_HP || a == ATTR_MAX_HP).then_some(v))
+            .ok_or_else(|| {
+                format!("missing pre-attack StatusUpdate (0x0e) HP baseline for Young Keltir {}", keltir.object_id)
+            })?;
+        if baseline_hp == 0 {
+            return Err(format!("Young Keltir {} already at 0 HP before servitor attack", keltir.object_id));
+        }
+        let seq_atk = wl.next_seq();
+        send_action_use(wl, ACTION_SUMMON_ATTACK)?;
+        let atk_deadline = Instant::now() + Duration::from_secs(15);
+        let mut srv_atk_dmg: Option<i32> = None;
+        let mut observed_hp: Option<u32> = None;
+        let mut saw_mob_die = false;
+        while Instant::now() < atk_deadline {
+            let _ = wl.poll_packet(Duration::from_millis(150));
+            if srv_atk_dmg.is_none() {
+                srv_atk_dmg = wl.packets_from(seq_atk).find_map(|p| {
+                    decode_attack_header(&p.body)
+                        .filter(|&(att, tgt, dmg, _)| {
+                            att == srv_obj_id && tgt == keltir.object_id && dmg > 0
+                        })
+                        .map(|(_, _, dmg, _)| dmg)
+                });
+            }
+            if !saw_mob_die {
+                saw_mob_die = wl.packets_from(seq_atk).any(|p| {
+                    p.opcode == Some(0x06)
+                        && p.body.len() >= 5
+                        && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]])
+                            == keltir.object_id
+                });
+            }
+            if observed_hp.is_none() {
+                observed_hp = wl.packets_from(seq_atk).find_map(|p| {
+                    (p.opcode == Some(0x0e))
+                        .then(|| decode_status_update(&p.body).ok())
+                        .flatten()
+                        .filter(|su| su.object_id == keltir.object_id)
+                        .and_then(|su| {
+                            let cur = su
+                                .attrs
+                                .iter()
+                                .find(|&&(a, _)| a == ATTR_CUR_HP)
+                                .map(|&(_, v)| v)?;
+                            let max = su
+                                .attrs
+                                .iter()
+                                .find(|&&(a, _)| a == ATTR_MAX_HP)
+                                .map(|&(_, v)| v);
+                            (cur < baseline_hp && max.is_none_or(|m| cur < m)).then_some(cur)
+                        })
+                });
+            }
+            if srv_atk_dmg.is_some() && (saw_mob_die || observed_hp.is_some()) {
+                break;
+            }
+        }
+        if srv_atk_dmg.is_none() || (!saw_mob_die && observed_hp.is_none()) {
+            return Err(format!(
+                "servitor combat failed (dmg={srv_atk_dmg:?}, hp={baseline_hp}->{observed_hp:?}, died={saw_mob_die}, srv={srv_obj_id}, mob={})",
+                keltir.object_id
+            ));
+        }
+        let seq_stop2 = wl.next_seq();
+        send_action_use(wl, ACTION_SUMMON_STOP)?;
+        wl.wait_packet(seq_stop2, timeout, |p| {
+            decode_stop_move_id(&p.body) == Some(srv_obj_id)
+        })
+        .map_err(|e| format!("ACTION_SUMMON_STOP (23) did not emit StopMove (0x47) for servitor {srv_obj_id}: {e}"))?;
+
+        // 8. Return to Giran beside obs; verify exact unsummon emits DeleteObject + PetDelete(1, oid) + PetStatusShow(0) + observer DeleteObject
+        let seq_obs_ret = obs.next_seq();
+        crate::oracles::parity_helpers::admin_teleport_and_appear(
+            wl, GIRAN_SPOT.0, GIRAN_SPOT.1, GIRAN_SPOT.2, timeout,
+        )?;
+        obs.wait_packet(seq_obs_ret, timeout, |p| {
+            p.opcode == Some(0x16)
+                && decode_npc_info_header(&p.body).is_ok_and(|n| n.object_id == srv_obj_id)
+        })
+        .map_err(|e| format!("observer did not see servitor {srv_obj_id} return to Giran: {e}"))?;
+
+        let seq_uns = wl.next_seq();
+        let seq_obs_uns = obs.next_seq();
+        send_action_use(wl, ACTION_SUMMON_UNSUMMON)?;
+        wl.wait_packet(seq_uns, timeout, |p| {
+            decode_delete_object_id(&p.body) == Some(srv_obj_id)
+        })
+        .map_err(|e| format!("unsummon missing DeleteObject(0x12) for servitor {srv_obj_id}: {e}"))?;
+        wl.wait_packet(seq_uns, timeout, |p| {
+            decode_pet_delete(&p.body) == Some((SUMMON_TYPE_SERVITOR, srv_obj_id))
+        })
+        .map_err(|e| format!("unsummon missing PetDelete(0xb6, type=1, oid={srv_obj_id}): {e}"))?;
+        wl.wait_packet(seq_uns, timeout, |p| decode_pet_status_show_id(&p.body) == Some(0))
+            .map_err(|e| format!("unsummon missing PetStatusShow(0xb0, 0): {e}"))?;
+        obs.wait_packet(seq_obs_uns, timeout, |p| {
+            decode_delete_object_id(&p.body) == Some(srv_obj_id)
+        })
+        .map_err(|e| format!("observer missing DeleteObject(0x12) for unsummoned servitor {srv_obj_id}: {e}"))?;
+        assert_servitor_action_failed(wl, ACTION_SUMMON_UNSUMMON, "post-unsummon double unsummon", timeout)?;
+
+        // 9. Same-fixture positive crystal unblock + logout/relog despawn verification on obs (wl observes world)
+        admin_shop_buy(obs, "supply-crystals", CRYSTAL_D_ID, 50, timeout)?;
+        let seq_obs2 = obs.next_seq();
+        let seq_wl_obs2 = wl.next_seq();
+        obs.skill_use(SUMMON_KAT_SKILL_ID, false, false)?;
+        let (srv2_obj_id, srv2_npc_id) =
+            wait_for_servitor_spawn(obs, seq_obs2, SUMMON_KAT_SKILL_ID)?;
+        wl.wait_packet(seq_wl_obs2, Duration::from_secs(22), |p| {
+            p.opcode == Some(0x16)
+                && decode_npc_info_header(&p.body)
+                    .is_ok_and(|n| n.object_id == srv2_obj_id && n.template_id == srv2_npc_id)
+        })
+        .map_err(|e| format!("wl did not observe obs servitor {srv2_obj_id} spawn: {e}"))?;
+
+        let seq_wl_lo = wl.next_seq();
+        let old_obs = obs_slot
+            .take()
+            .ok_or_else(|| "missing obs handle for logout test".to_string())?;
+        old_obs.logout_and_close_ack(timeout)?;
+        wl.wait_packet(seq_wl_lo, timeout, |p| {
+            decode_delete_object_id(&p.body) == Some(srv2_obj_id)
+        })
+        .map_err(|e| format!("wl missing DeleteObject(0x12) for obs servitor {srv2_obj_id} after owner logout: {e}"))?;
+
+        let (mut relog_obs, _) = login_and_read(game_port, ACCOUNT_SOBS, false, 250, timeout)?;
+        let saw_stale = relog_obs.packet_log().iter().any(|p| {
+            decode_pet_info_header(&p.body)
+                .is_some_and(|(t, oid, _)| t == SUMMON_TYPE_SERVITOR && oid == srv2_obj_id)
+                || (p.opcode == Some(0x16)
+                    && decode_npc_info_header(&p.body).is_ok_and(|n| n.object_id == srv2_obj_id))
+        });
+        let post_relog_res = if saw_stale {
+            Err(format!("relogged {CHAR_SOBS} unexpectedly saw stale servitor {srv2_obj_id}"))
+        } else {
+            assert_servitor_action_failed(
+                &mut relog_obs,
+                ACTION_SUMMON_UNSUMMON,
+                "post-relog unsummon",
+                timeout,
+            )
+        };
+        let _ = relog_obs.logout_and_close_ack(timeout);
+        post_relog_res?;
+
+        Ok(format!(
+            "Servitor Kat (npc={srv_npc_id}, obj={srv_obj_id}, crys=-{expected_crystals}) verified no-summon/no-crystal/dup/self/owner neg guards, follow/stop/walk MoveToPawn(0x60), live Keltir attack (dmg={srv_atk_dmg:?}, hp={baseline_hp}->{observed_hp:?}, died={saw_mob_die})+stop(0x47), unsummon (0x12/0xb6/0xb0+observer), and logout/relog despawn (obj2={srv2_obj_id})"
+        ))
+    })();
+    if let Some(obs) = obs_slot.take() {
+        let _ = obs.logout_and_close_ack(timeout);
+    }
+    res
 }
 
 pub fn run(config: &OracleConfig) -> OracleModuleResult {
@@ -3634,58 +4082,11 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
 
                     }
 
-                    // 4k. summon.servitor_lifecycle (Summon Kat the Cat 1111 + verified follow/stop 0x47 + exact unsummon)
+                    // 4k. summon.servitor_lifecycle (full live E2E: neg guards, crystal cost, follow/stop/walk, combat, unsummon, relog despawn)
                     if want_servitor {
                     let servitor_res: Result<String, String> = (|| {
-                        let seq_sum = wl.next_seq();
-                        wl.skill_use(SUMMON_KAT_SKILL_ID, false, false)?;
-                        let srv_pkt = wl
-                            .wait_packet(seq_sum, Duration::from_secs(22), |p| {
-                                decode_pet_info_header(&p.body).is_some_and(|(t, _, _)| t == SUMMON_TYPE_SERVITOR)
-                                    || (p.opcode == Some(0x16)
-                                        && decode_npc_info_header(&p.body)
-                                            .is_ok_and(|n| is_kat_the_cat_npc_id(n.template_id)))
-                            })
-                            .map_err(|e| {
-                                let ops: Vec<u8> = wl.packets_from(seq_sum).filter_map(|p| p.opcode).collect();
-                                format!("Summon Kat the Cat (1111, hitTime=15s) wait PetInfo/NpcInfo: {e} (ops={ops:02x?})")
-                            })?;
-                        let (srv_obj_id, srv_npc_id) = if srv_pkt.opcode == Some(0xb1) {
-                            let (_, oid, nid) = decode_pet_info_header(&srv_pkt.body)
-                                .ok_or_else(|| "failed decoding servitor PetInfo (0xb1)".to_string())?;
-                            if !is_kat_the_cat_npc_id(nid) {
-                                return Err(format!(
-                                    "Summon Kat the Cat ({SUMMON_KAT_SKILL_ID}) emitted unexpected PetInfo npc_id={nid}"
-                                ));
-                            }
-                            (oid, nid)
-                        } else {
-                            let n = decode_npc_info_header(&srv_pkt.body)
-                                .map_err(|e| format!("failed decoding servitor NpcInfo (0x16): {e:?}"))?;
-                            if !is_kat_the_cat_npc_id(n.template_id) {
-                                return Err(format!(
-                                    "Summon Kat the Cat ({SUMMON_KAT_SKILL_ID}) emitted unexpected NpcInfo template_id={}",
-                                    n.template_id
-                                ));
-                            }
-                            (n.object_id, n.template_id)
-                        };
-                        // Toggling Follow -> Stop emits StopMove (0x47) carrying srv_obj_id (summon.rs:1274).
-                        let seq_stop = wl.next_seq();
-                        send_action_use(&mut wl, ACTION_SUMMON_FOLLOW_STOP)?;
-                        wl.wait_packet(seq_stop, timeout, |p| {
-                            decode_stop_move_id(&p.body) == Some(srv_obj_id)
-                        })
-                        .map_err(|e| format!("ACTION_SUMMON_FOLLOW_STOP (21) did not emit StopMove (0x47) for servitor {srv_obj_id}: {e}"))?;
-                        let seq_uns = wl.next_seq();
-                        send_action_use(&mut wl, ACTION_SUMMON_UNSUMMON)?;
-                        wl.wait_packet(seq_uns, timeout, |p| {
-                            decode_delete_object_id(&p.body) == Some(srv_obj_id)
-                                || decode_pet_delete(&p.body) == Some((SUMMON_TYPE_SERVITOR, srv_obj_id))
-                        })?;
-                        Ok(format!(
-                            "Servitor Kat the Cat (npc={srv_npc_id}, obj={srv_obj_id}) summoned (0x16/0xb1), stopped via StopMove(0x47) on 0x45/21, and unsummoned (0x45/52)"
-                        ))
+                        let wid = warlock_id.ok_or_else(|| "missing warlock actor_id".to_string())?;
+                        run_servitor_lifecycle(config, game_port, &db_path, &mut wl, wid, timeout)
                     })();
                     match servitor_res {
                         Ok(msg) => ctx.pass_with_rule(

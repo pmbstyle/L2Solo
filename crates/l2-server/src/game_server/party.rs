@@ -1037,7 +1037,7 @@ pub(super) fn remove_member_from_party(
                 send_to_char(state, member, &del_all, outbound);
                 clear_pending_invites_for_char(state, member);
             }
-            for &member in &remaining_members {
+            for member in std::iter::once(removed).chain(remaining_members.iter().copied()) {
                 if let Some(&conn_id) = state.char_to_conn.get(&member) {
                     if let Some(session) = state.sessions.get_mut(&conn_id) {
                         if session.party_id == Some(group_id) {
@@ -2362,6 +2362,46 @@ mod command_channel_tests {
         assert!(state.sessions[&4].party_id.is_none());
         assert_eq!(state.sim.parties.groups[&pid1].roster.len(), 2);
         let _ = c2;
+    }
+
+    #[test]
+    fn d5_two_member_leave_and_oust_clear_removed_party_id_for_reinvite() {
+        let (_temp, runtime) = super::super::clan::tests::setup_clan_runtime("d5_disband_clear");
+        let mut state = runtime.state.lock().unwrap();
+        let _c1 = super::super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 1, "headless-account-1", "HeadlessDis1", 50,
+        );
+        let _c2 = super::super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 2, "headless-account-2", "HeadlessDis2", 50,
+        );
+        let mut out = Vec::new();
+
+        runtime.on_ask_for_team_up(&mut state, 1, "HeadlessDis2", 0, &mut out);
+        runtime.on_answer_for_team_up(&mut state, 2, 1, &mut out);
+        assert!(state.sessions.get(&1).unwrap().party_id.is_some());
+        assert!(state.sessions.get(&2).unwrap().party_id.is_some());
+
+        // Non-leader leaves 2-member party -> both sessions cleared -> immediate re-invite succeeds.
+        runtime.on_dismiss_party(&mut state, 2, &mut out);
+        assert!(state.sessions.get(&1).unwrap().party_id.is_none());
+        assert!(state.sessions.get(&2).unwrap().party_id.is_none());
+        assert!(state.sim.parties.groups.is_empty());
+
+        out.clear();
+        runtime.on_ask_for_team_up(&mut state, 1, "HeadlessDis2", 3, &mut out);
+        assert!(
+            out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(2, frame) if frame.len() >= 3 && frame[2] == 0x39)),
+            "re-invite after 2-member leave must emit AskForTeamUp (0x39)"
+        );
+        runtime.on_answer_for_team_up(&mut state, 2, 1, &mut out);
+        assert!(state.sessions.get(&1).unwrap().party_id.is_some());
+        assert!(state.sessions.get(&2).unwrap().party_id.is_some());
+
+        // Leader ousts last member -> both sessions cleared.
+        runtime.on_oust_party_member(&mut state, 1, "HeadlessDis2", &mut out);
+        assert!(state.sessions.get(&1).unwrap().party_id.is_none());
+        assert!(state.sessions.get(&2).unwrap().party_id.is_none());
+        assert!(state.sim.parties.groups.is_empty());
     }
 
     #[test]

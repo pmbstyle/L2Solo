@@ -101,13 +101,14 @@ use crate::smokes::{
     dist_2d, ensure_char, kill_mob, login_and_read, select_target, wait_for_mob,
 };
 use crate::wire_client::{
-    decode_abnormal_status_entries, decode_delete_object_id, decode_die, decode_items_list,
-    decode_join_party, decode_npc_html_message, decode_npc_info_header,
-    decode_party_small_window_all, decode_party_spelled, decode_private_store_list_buy,
+    decode_abnormal_status_entries, decode_ask_for_team_up, decode_delete_object_id, decode_die,
+    decode_items_list, decode_join_party, decode_npc_html_message, decode_npc_info_header,
+    decode_party_small_window_add, decode_party_small_window_all,
+    decode_party_small_window_delete, decode_party_spelled, decode_private_store_list_buy,
     decode_private_store_list_sell, decode_send_trade_request, decode_skills_list,
     decode_spawn_item, decode_speak, decode_status_update, decode_system_message,
     decode_teleport_to_location, decode_trade_done, decode_trade_start, decode_user_info,
-    decode_warehouse_list, C4WireClient,
+    decode_warehouse_list, C4WireClient, SysMsgParam,
 };
 
 fn truncate_chars(s: &str, max_chars: usize) -> String {
@@ -5436,6 +5437,455 @@ fn run_p2p_trade_commit_cancel(
     ))
 }
 
+fn wait_party_op(
+    client: &mut C4WireClient,
+    since_seq: u64,
+    opcode: u8,
+    timeout: Duration,
+    label: &str,
+) -> Result<Vec<u8>, String> {
+    client
+        .wait_packet(since_seq, timeout, |p| p.opcode == Some(opcode))
+        .map(|p| p.body)
+        .map_err(|e| {
+            let ops: Vec<Option<u8>> = client.packets_from(since_seq).map(|p| p.opcode).collect();
+            format!("{label} missing 0x{opcode:02x}: {e} (ops={ops:02x?})")
+        })
+}
+
+fn wait_party_sysmsg(
+    client: &mut C4WireClient,
+    since_seq: u64,
+    msg_id: i32,
+    expected_name: &str,
+    timeout: Duration,
+    label: &str,
+) -> Result<(), String> {
+    client
+        .wait_packet(since_seq, timeout, |p| {
+            p.opcode == Some(0x64)
+                && decode_system_message(&p.body).is_ok_and(|m| {
+                    m.message_id == msg_id
+                        && matches!(m.params.first(), Some(SysMsgParam::Text(name)) if name == expected_name)
+                })
+        })
+        .map(|_| ())
+        .map_err(|e| {
+            let ops: Vec<Option<u8>> = client.packets_from(since_seq).map(|p| p.opcode).collect();
+            format!("{label} missing SysMsg {msg_id} for {expected_name}: {e} (ops={ops:02x?})")
+        })
+}
+
+fn assert_party_action_failed(
+    client: &mut C4WireClient,
+    label: &str,
+    send: impl FnOnce(&mut C4WireClient) -> Result<(), String>,
+) -> Result<(), String> {
+    drain_trailing_packets(client);
+    let seq = client.next_seq();
+    send(client)?;
+    client
+        .wait_packet(seq, Duration::from_secs(3), |p| p.opcode == Some(0x25))
+        .map_err(|e| format!("{label}: expected ActionFailed (0x25): {e}"))?;
+    client.pump(Duration::from_millis(120));
+    if let Some(bad) = client
+        .packets_from(seq)
+        .find(|p| matches!(p.opcode, Some(0x39 | 0x3a | 0x4e | 0x4f | 0x50 | 0x51)))
+    {
+        return Err(format!(
+            "{label}: rejected request unexpectedly emitted party opcode {:02x?}",
+            bad.opcode
+        ));
+    }
+    Ok(())
+}
+
+fn run_party_invite_accept_dismiss(
+    game_port: u16,
+    c1: &mut C4WireClient,
+    c2_slot: &mut Option<C4WireClient>,
+    timeout: Duration,
+) -> Result<String, String> {
+    const ACCOUNT_P3: &str = "headless_p3";
+    const CHAR_P3: &str = "HeadlessParty3";
+    const SYSMSG_JOINED_PARTY: i32 = 107;
+    const SYSMSG_LEFT_PARTY: i32 = 108;
+    const SYSMSG_EXPELLED_FROM_PARTY: i32 = 201;
+    const SYSMSG_BECAME_PARTY_LEADER: i32 = 1384;
+
+    let id1 = c1
+        .actor_id()
+        .ok_or_else(|| "missing c1 actor_id for party lifecycle".to_string())?;
+    let c2_ref = c2_slot
+        .as_mut()
+        .ok_or_else(|| "missing c2 client for party lifecycle".to_string())?;
+    let id2 = c2_ref
+        .actor_id()
+        .ok_or_else(|| "missing c2 actor_id for party lifecycle".to_string())?;
+
+    ensure_char(game_port, ACCOUNT_P3, CHAR_P3, timeout)?;
+    let (mut c3, _) = login_and_read(game_port, ACCOUNT_P3, false, 200, timeout)?;
+    let res = (|| -> Result<String, String> {
+        let id3 = c3
+            .actor_id()
+            .ok_or_else(|| "missing c3 actor_id for party lifecycle".to_string())?;
+        let c2 = c2_slot
+            .as_mut()
+            .ok_or_else(|| "missing c2 client".to_string())?;
+        drain_trailing_packets(c1);
+        drain_trailing_packets(c2);
+        drain_trailing_packets(&mut c3);
+
+        // 1. Solo negative controls (before any party exists)
+        assert_party_action_failed(c1, "self-invite", |cl| cl.ask_for_team_up(CHAR_1, 0))?;
+        assert_party_action_failed(c1, "offline-invite", |cl| {
+            cl.ask_for_team_up("NoSuchPartyTarget", 0)
+        })?;
+        assert_party_action_failed(c2, "answer-without-pending", |cl| cl.answer_for_team_up(1))?;
+        assert_party_action_failed(c1, "solo-leave", |cl| cl.dismiss_party())?;
+        assert_party_action_failed(c1, "solo-dismiss", |cl| cl.request_dismiss_party())?;
+        assert_party_action_failed(c1, "solo-oust", |cl| cl.oust_party_member(CHAR_2))?;
+        assert_party_action_failed(c1, "solo-change-leader", |cl| {
+            cl.change_party_leader(CHAR_2)
+        })?;
+
+        // 2. Distribution clamp (9 -> 4) + pending-invite conflict + explicit reject (0)
+        let seq_c2_rej = c2.next_seq();
+        let seq_c3_conflict = c3.next_seq();
+        c1.ask_for_team_up(CHAR_2, 9)?;
+        let inv_pkt = c2
+            .wait_packet(seq_c2_rej, timeout, |p| p.opcode == Some(0x39))
+            .map_err(|e| format!("invite(9) did not emit AskForTeamUp (0x39): {e}"))?;
+        let inv = decode_ask_for_team_up(&inv_pkt.body)
+            .map_err(|e| format!("decode AskForTeamUp (0x39): {e:?}"))?;
+        if inv.requestor_name != CHAR_1 || inv.distribution != 4 {
+            return Err(format!("invite clamp mismatch: {inv:?}"));
+        }
+        assert_party_action_failed(c1, "pending-invite-conflict", |cl| {
+            cl.ask_for_team_up(CHAR_P3, 0)
+        })?;
+        c3.pump(Duration::from_millis(120));
+        if c3.packets_from(seq_c3_conflict).any(|p| p.opcode == Some(0x39)) {
+            return Err("pending-invite conflict leaked AskForTeamUp (0x39) to c3".to_string());
+        }
+        let seq_c1_rej = c1.next_seq();
+        c2.answer_for_team_up(0)?;
+        let rej_jp = decode_join_party(
+            &c1.wait_packet(seq_c1_rej, timeout, |p| p.opcode == Some(0x3a))?
+                .body,
+        )
+        .map_err(|e| format!("decode decline JoinParty: {e}"))?;
+        if rej_jp.response != 0 {
+            return Err(format!("decline(0) expected JoinParty(0), got {}", rej_jp.response));
+        }
+        c1.pump(Duration::from_millis(120));
+        if c1
+            .packets_from(seq_c1_rej)
+            .any(|p| matches!(p.opcode, Some(0x4e | 0x4f)))
+        {
+            return Err("decline(0) unexpectedly opened party window on c1".to_string());
+        }
+        assert_party_action_failed(c2, "re-answer-after-decline", |cl| cl.answer_for_team_up(1))?;
+
+        // 3. Auto-refuse / busy decline (-1)
+        let seq_c2_busy = c2.next_seq();
+        c1.ask_for_team_up(CHAR_2, 3)?;
+        let inv_busy = decode_ask_for_team_up(
+            &c2.wait_packet(seq_c2_busy, timeout, |p| p.opcode == Some(0x39))?
+                .body,
+        )
+        .map_err(|e| format!("decode busy AskForTeamUp: {e:?}"))?;
+        if inv_busy.distribution != 3 {
+            return Err(format!("expected dist=3 on busy invite, got {}", inv_busy.distribution));
+        }
+        let seq_c1_busy = c1.next_seq();
+        c2.answer_for_team_up(-1)?;
+        let busy_jp = decode_join_party(
+            &c1.wait_packet(seq_c1_busy, timeout, |p| p.opcode == Some(0x3a))?
+                .body,
+        )
+        .map_err(|e| format!("decode busy JoinParty: {e}"))?;
+        if busy_jp.response != -1 {
+            return Err(format!(
+                "decline(-1) expected JoinParty(-1), got {}",
+                busy_jp.response
+            ));
+        }
+
+        // 4. Positive invite(dist=3) + accept (c1 + c2) + member-side negative guards
+        let seq_c2_inv = c2.next_seq();
+        c1.ask_for_team_up(CHAR_2, 3)?;
+        let inv2 = decode_ask_for_team_up(
+            &c2.wait_packet(seq_c2_inv, timeout, |p| p.opcode == Some(0x39))?
+                .body,
+        )
+        .map_err(|e| format!("decode accept AskForTeamUp: {e:?}"))?;
+        if inv2.requestor_name != CHAR_1 || inv2.distribution != 3 {
+            return Err(format!("accept invite mismatch: {inv2:?}"));
+        }
+        let seq_c1_acc = c1.next_seq();
+        let seq_c2_acc = c2.next_seq();
+        c2.answer_for_team_up(1)?;
+        let jp_ok = decode_join_party(
+            &c1.wait_packet(seq_c1_acc, timeout, |p| p.opcode == Some(0x3a))?
+                .body,
+        )
+        .map_err(|e| format!("decode accept JoinParty: {e}"))?;
+        if jp_ok.response != 1 {
+            return Err(format!("accept expected JoinParty(1), got {}", jp_ok.response));
+        }
+        let add_c1 = decode_party_small_window_add(
+            &c1.wait_packet(seq_c1_acc, timeout, |p| p.opcode == Some(0x4f))?
+                .body,
+        )
+        .map_err(|e| format!("decode c1 PartySmallWindowAdd (0x4f): {e:?}"))?;
+        if add_c1.leader_id != id1 || add_c1.distribution != 3 || add_c1.member.id != id2 {
+            return Err(format!("unexpected c1 0x4f after c2 join: {add_c1:?}"));
+        }
+        wait_party_sysmsg(c1, seq_c1_acc, SYSMSG_JOINED_PARTY, CHAR_2, timeout, "c1 join")?;
+        let all_c2 = decode_party_small_window_all(
+            &c2.wait_packet(seq_c2_acc, timeout, |p| p.opcode == Some(0x4e))?
+                .body,
+        )
+        .map_err(|e| format!("decode c2 PartySmallWindowAll (0x4e): {e:?}"))?;
+        if all_c2.leader_id != id1
+            || all_c2.distribution != 3
+            || !all_c2.members.iter().any(|m| m.id == id1)
+        {
+            return Err(format!("unexpected c2 0x4e after join: {all_c2:?}"));
+        }
+
+        assert_party_action_failed(c1, "invite-already-in-party", |cl| {
+            cl.ask_for_team_up(CHAR_2, 0)
+        })?;
+        let seq_c3_nl = c3.next_seq();
+        assert_party_action_failed(c2, "non-leader-invite", |cl| {
+            cl.ask_for_team_up(CHAR_P3, 0)
+        })?;
+        c3.pump(Duration::from_millis(120));
+        if c3.packets_from(seq_c3_nl).any(|p| p.opcode == Some(0x39)) {
+            return Err("non-leader invite leaked AskForTeamUp (0x39) to c3".to_string());
+        }
+        assert_party_action_failed(c2, "non-leader-dismiss", |cl| cl.request_dismiss_party())?;
+        assert_party_action_failed(c2, "non-leader-oust", |cl| cl.oust_party_member(CHAR_1))?;
+        assert_party_action_failed(c2, "non-leader-change-leader", |cl| {
+            cl.change_party_leader(CHAR_2)
+        })?;
+
+        // 5. 3rd member joins: existing party distribution (3) overrides invite arg (1)
+        let seq_c3_inv = c3.next_seq();
+        c1.ask_for_team_up(CHAR_P3, 1)?;
+        let inv3 = decode_ask_for_team_up(
+            &c3.wait_packet(seq_c3_inv, timeout, |p| p.opcode == Some(0x39))?
+                .body,
+        )
+        .map_err(|e| format!("decode c3 AskForTeamUp: {e:?}"))?;
+        if inv3.distribution != 3 {
+            return Err(format!(
+                "existing party dist=3 must override invite arg 1, got {}",
+                inv3.distribution
+            ));
+        }
+        let seq_c1_j3 = c1.next_seq();
+        let seq_c2_j3 = c2.next_seq();
+        let seq_c3_j3 = c3.next_seq();
+        c3.answer_for_team_up(1)?;
+        wait_party_op(c1, seq_c1_j3, 0x3a, timeout, "step5 c1 join3")?;
+        let add1_c3 = decode_party_small_window_add(
+            &c1.wait_packet(seq_c1_j3, timeout, |p| p.opcode == Some(0x4f))?
+                .body,
+        )
+        .map_err(|e| format!("decode c1 0x4f for c3: {e:?}"))?;
+        let add2_c3 = decode_party_small_window_add(
+            &c2.wait_packet(seq_c2_j3, timeout, |p| p.opcode == Some(0x4f))?
+                .body,
+        )
+        .map_err(|e| format!("decode c2 0x4f for c3: {e:?}"))?;
+        let all_c3 = decode_party_small_window_all(
+            &c3.wait_packet(seq_c3_j3, timeout, |p| p.opcode == Some(0x4e))?
+                .body,
+        )
+        .map_err(|e| format!("decode c3 0x4e: {e:?}"))?;
+        if add1_c3.member.id != id3
+            || add1_c3.distribution != 3
+            || add2_c3.member.id != id3
+            || add2_c3.distribution != 3
+            || all_c3.leader_id != id1
+            || all_c3.distribution != 3
+            || all_c3.members.len() != 2
+        {
+            return Err(format!(
+                "3-member join mismatch: add1={add1_c3:?} add2={add2_c3:?} all3={all_c3:?}"
+            ));
+        }
+
+        // 6. Explicit leader transfer (0xee) negative + positive + authority swap
+        assert_party_action_failed(c1, "transfer-leader-to-self", |cl| {
+            cl.change_party_leader(CHAR_1)
+        })?;
+        assert_party_action_failed(c1, "transfer-leader-to-nonmember", |cl| {
+            cl.change_party_leader("NoSuchMember")
+        })?;
+        let seq_c1_lt = c1.next_seq();
+        let seq_c2_lt = c2.next_seq();
+        let seq_c3_lt = c3.next_seq();
+        c1.change_party_leader(CHAR_2)?;
+        for (label, cl, seq) in [
+            ("c1", &mut *c1, seq_c1_lt),
+            ("c2", &mut *c2, seq_c2_lt),
+            ("c3", &mut c3, seq_c3_lt),
+        ] {
+            cl.wait_packet(seq, timeout, |p| p.opcode == Some(0x50))
+                .map_err(|e| format!("{label} missing 0x50 on leader transfer: {e}"))?;
+            let all = decode_party_small_window_all(
+                &cl.wait_packet(seq, timeout, |p| p.opcode == Some(0x4e))?
+                    .body,
+            )
+            .map_err(|e| format!("{label} decode 0x4e on leader transfer: {e:?}"))?;
+            if all.leader_id != id2 || all.distribution != 3 {
+                return Err(format!("{label} post-transfer 0x4e mismatch: {all:?}"));
+            }
+            wait_party_sysmsg(cl, seq, SYSMSG_BECAME_PARTY_LEADER, CHAR_2, timeout, label)?;
+        }
+        assert_party_action_failed(c1, "old-leader-dismiss", |cl| cl.request_dismiss_party())?;
+        assert_party_action_failed(c1, "old-leader-oust", |cl| cl.oust_party_member(CHAR_P3))?;
+        assert_party_action_failed(c1, "old-leader-transfer", |cl| {
+            cl.change_party_leader(CHAR_1)
+        })?;
+        assert_party_action_failed(c2, "new-leader-self-oust", |cl| {
+            cl.oust_party_member(CHAR_2)
+        })?;
+
+        // 7. Leader oust (0x2c) of c3 + re-invite + leader leave (0x2b) auto-transfer
+        let seq_c1_ou = c1.next_seq();
+        let seq_c2_ou = c2.next_seq();
+        let seq_c3_ou = c3.next_seq();
+        c2.oust_party_member(CHAR_P3)?;
+        c3.wait_packet(seq_c3_ou, timeout, |p| p.opcode == Some(0x50))
+            .map_err(|e| format!("ousted c3 missing 0x50: {e}"))?;
+        for (label, cl, seq) in [("c1", &mut *c1, seq_c1_ou), ("c2", &mut *c2, seq_c2_ou)] {
+            let del = decode_party_small_window_delete(
+                &cl.wait_packet(seq, timeout, |p| p.opcode == Some(0x51))?
+                    .body,
+            )
+            .map_err(|e| format!("{label} decode 0x51 on oust: {e:?}"))?;
+            if del.id != id3 || del.name != CHAR_P3 {
+                return Err(format!("{label} oust 0x51 mismatch: {del:?}"));
+            }
+            wait_party_sysmsg(cl, seq, SYSMSG_EXPELLED_FROM_PARTY, CHAR_P3, timeout, label)?;
+        }
+        // Re-invite c3 so leader c2 can leave a 3-member party (auto-transfers leadership to c1).
+        let seq_c3_re = c3.next_seq();
+        c2.ask_for_team_up(CHAR_P3, 0)?;
+        wait_party_op(&mut c3, seq_c3_re, 0x39, timeout, "step7 c3 reinvite")?;
+        let seq_c3_re_acc = c3.next_seq();
+        c3.answer_for_team_up(1)?;
+        let re_all3 = decode_party_small_window_all(
+            &wait_party_op(&mut c3, seq_c3_re_acc, 0x4e, timeout, "step7 c3 rejoin")?,
+        )
+        .map_err(|e| format!("decode c3 0x4e on re-join: {e:?}"))?;
+        if re_all3.leader_id != id2 {
+            return Err(format!("re-join expected leader {id2}, got {}", re_all3.leader_id));
+        }
+
+        let seq_c1_ll = c1.next_seq();
+        let seq_c2_ll = c2.next_seq();
+        let seq_c3_ll = c3.next_seq();
+        c2.dismiss_party()?;
+        c2.wait_packet(seq_c2_ll, timeout, |p| p.opcode == Some(0x50))
+            .map_err(|e| format!("leaving leader c2 missing 0x50: {e}"))?;
+        for (label, cl, seq) in [("c1", &mut *c1, seq_c1_ll), ("c3", &mut c3, seq_c3_ll)] {
+            let del = decode_party_small_window_delete(
+                &cl.wait_packet(seq, timeout, |p| p.opcode == Some(0x51))?
+                    .body,
+            )
+            .map_err(|e| format!("{label} decode 0x51 on leader leave: {e:?}"))?;
+            if del.id != id2 || del.name != CHAR_2 {
+                return Err(format!("{label} leader-leave 0x51 mismatch: {del:?}"));
+            }
+            wait_party_sysmsg(cl, seq, SYSMSG_LEFT_PARTY, CHAR_2, timeout, label)?;
+            cl.wait_packet(seq, timeout, |p| p.opcode == Some(0x50))
+                .map_err(|e| format!("{label} missing 0x50 refresh on leader leave: {e}"))?;
+            let all = decode_party_small_window_all(
+                &cl.wait_packet(seq, timeout, |p| p.opcode == Some(0x4e))?
+                    .body,
+            )
+            .map_err(|e| format!("{label} decode 0x4e on leader leave: {e:?}"))?;
+            if all.leader_id != id1 {
+                return Err(format!(
+                    "{label} leader leave expected auto-transfer to {id1}, got {}",
+                    all.leader_id
+                ));
+            }
+            wait_party_sysmsg(cl, seq, SYSMSG_BECAME_PARTY_LEADER, CHAR_1, timeout, label)?;
+        }
+
+        // 8. Auto-promoted leader c1 dismisses whole party (0x2d) -> both c1 and c3 receive 0x50
+        let seq_c1_dis = c1.next_seq();
+        let seq_c3_dis = c3.next_seq();
+        c1.request_dismiss_party()?;
+        wait_party_op(c1, seq_c1_dis, 0x50, timeout, "step8 c1 dismiss")?;
+        wait_party_op(&mut c3, seq_c3_dis, 0x50, timeout, "step8 c3 dismiss")?;
+        assert_party_action_failed(c1, "dismiss-after-disband", |cl| {
+            cl.request_dismiss_party()
+        })?;
+
+        // 9. Non-leader leave in 2-member party (0x2b) disbands both + logout cleanup check
+        let seq_c2_j2 = c2.next_seq();
+        c1.ask_for_team_up(CHAR_2, 0)?;
+        wait_party_op(c2, seq_c2_j2, 0x39, timeout, "step9a c2 inv")?;
+        let seq_c1_j2 = c1.next_seq();
+        c2.answer_for_team_up(1)?;
+        wait_party_op(c1, seq_c1_j2, 0x4f, timeout, "step9a c1 add")?;
+        let seq_c1_lv2 = c1.next_seq();
+        let seq_c2_lv2 = c2.next_seq();
+        c2.dismiss_party()?;
+        wait_party_op(c2, seq_c2_lv2, 0x50, timeout, "step9a c2 leave")?;
+        let del_lv2 = decode_party_small_window_delete(
+            &wait_party_op(c1, seq_c1_lv2, 0x51, timeout, "step9a c1 del")?,
+        )
+        .map_err(|e| format!("decode c1 0x51 on 2-member leave: {e:?}"))?;
+        if del_lv2.id != id2 || del_lv2.name != CHAR_2 {
+            return Err(format!("2-member leave 0x51 mismatch: {del_lv2:?}"));
+        }
+        wait_party_op(c1, seq_c1_lv2, 0x50, timeout, "step9a c1 del_all")?;
+        wait_party_sysmsg(c1, seq_c1_lv2, SYSMSG_LEFT_PARTY, CHAR_2, timeout, "2-member leave")?;
+
+        // Form 2-member party, then log out c2; c1 must receive 0x51 + SysMsg 108 + 0x50 and return to solo.
+        let seq_c2_j3 = c2.next_seq();
+        c1.ask_for_team_up(CHAR_2, 0)?;
+        wait_party_op(c2, seq_c2_j3, 0x39, timeout, "step9b c2 inv")?;
+        let seq_c1_j3b = c1.next_seq();
+        c2.answer_for_team_up(1)?;
+        wait_party_op(c1, seq_c1_j3b, 0x4f, timeout, "step9b c1 add")?;
+        let seq_c1_lo = c1.next_seq();
+        let old_c2 = c2_slot
+            .take()
+            .ok_or_else(|| "missing c2 client for logout cleanup".to_string())?;
+        old_c2.logout_and_close_ack(timeout)?;
+        let del_lo = decode_party_small_window_delete(
+            &wait_party_op(c1, seq_c1_lo, 0x51, timeout, "step9b c1 del")?,
+        )
+        .map_err(|e| format!("decode c1 0x51 on c2 logout: {e:?}"))?;
+        if del_lo.id != id2 || del_lo.name != CHAR_2 {
+            return Err(format!("logout 0x51 mismatch: {del_lo:?}"));
+        }
+        wait_party_op(c1, seq_c1_lo, 0x50, timeout, "step9b c1 del_all")?;
+        wait_party_sysmsg(c1, seq_c1_lo, SYSMSG_LEFT_PARTY, CHAR_2, timeout, "c2 logout")?;
+        assert_party_action_failed(c1, "dismiss-after-c2-logout", |cl| {
+            cl.request_dismiss_party()
+        })?;
+        let (mut fresh_c2, _) = login_and_read(game_port, ACCOUNT_2, true, 300, timeout)?;
+        fresh_c2.say(".admin", 0, None)?;
+        fresh_c2.pump(Duration::from_millis(150));
+        *c2_slot = Some(fresh_c2);
+
+        Ok("verified solo/pending/non-leader/self/dup neg controls, clamp(9->4), reject(0/-1), accept(dist=3 preserved on 3rd join), 0xee leader transfer+authority swap, 0x2c oust(201), 0x2b leader-leave auto-transfer(108/1384)+2-member disband, 0x2d dismiss, and logout cleanup".to_string())
+    })();
+    let _ = c3.logout_and_close_ack(timeout);
+    res
+}
+
 fn run_private_warehouse_deposit_withdraw(
     game_port: u16,
     c1_slot: &mut Option<C4WireClient>,
@@ -7240,7 +7690,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     Some(err),
                 ),
             }
-            let (Some(mut c1), Some(mut c2)) = (c1_slot.take(), c2_slot.take()) else {
+            let (Some(mut c1), Some(c2)) = (c1_slot.take(), c2_slot.take()) else {
                 aborted_check = Some("clans_economy_endgame::private_warehouse_deposit_withdraw");
                 if let Some(mut c) = c1_slot.take() {
                     c.logout_graceful(Duration::from_secs(2));
@@ -7251,66 +7701,29 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 break 'session;
             };
 
-            // Group 7: Party invite + accept + dismiss (clean session)
-            let seq_pinv = c2.next_seq();
-            let pinv_res = c1
-                .ask_for_team_up(CHAR_2, 0)
-                .and_then(|()| c2.wait_packet(seq_pinv, Duration::from_secs(3), |p| p.opcode == Some(0x39)).map(|_| ()));
-            match pinv_res {
-                Err(err) => {
-                    ctx.fail(
-                        "clans_economy_endgame::party_invite_accept_dismiss",
-                        GROUP_CLAN,
-                        Some("TON14/L2Solo#298"),
-                        Some("party.membership_invariants"),
-                        "Party invite did not emit AskForTeamUp (0x39)",
-                        Some(err),
-                    );
-                }
-                Ok(()) => {
-                    let seq_acc = c1.next_seq();
-                    let acc_res = c2
-                        .answer_for_team_up(1)
-                        .and_then(|()| c1.wait_packet(seq_acc, Duration::from_secs(3), |p| p.opcode == Some(0x3a)))
-                        .and_then(|p| {
-                            decode_join_party(&p.body)
-                                .map_err(|e| format!("decode JoinParty: {e}"))
-                        });
-                    if matches!(acc_res, Ok(ref jp) if jp.response == 1) {
-                        let seq_dis_c1 = c1.next_seq();
-                        let seq_dis_c2 = c2.next_seq();
-                        let dis_res = c1
-                            .request_dismiss_party()
-                            .and_then(|()| c1.wait_packet(seq_dis_c1, Duration::from_secs(3), |p| p.opcode == Some(0x50)).map(|_| ()))
-                            .and_then(|()| c2.wait_packet(seq_dis_c2, Duration::from_secs(3), |p| p.opcode == Some(0x50)).map(|_| ()));
-                        if dis_res.is_ok() {
-                            ctx.pass(
-                                "clans_economy_endgame::party_invite_accept_dismiss",
-                                GROUP_CLAN,
-                                "Party invite (0x39) -> JoinParty(1) -> dismiss DeleteAll (0x50) on both members confirmed",
-                            );
-                        } else {
-                            ctx.fail(
-                                "clans_economy_endgame::party_invite_accept_dismiss",
-                                GROUP_CLAN,
-                                Some("TON14/L2Solo#298"),
-                                Some("party.membership_invariants"),
-                                "Party dismiss DeleteAll (0x50) failed",
-                                Some(format!("dismiss_0x50={dis_res:?}")),
-                            );
-                        }
-                    } else {
-                        ctx.fail(
-                            "clans_economy_endgame::party_invite_accept_dismiss",
-                            GROUP_CLAN,
-                            Some("TON14/L2Solo#298"),
-                            Some("party.membership_invariants"),
-                            "Party accept did not return JoinParty(1)",
-                            Some(format!("join_party={acc_res:?}")),
-                        );
-                    }
-                }
+            // Group 7: Full party membership lifecycle (positive & negative controls + leader transfer + logout cleanup)
+            let mut c2_party_slot = Some(c2);
+            match run_party_invite_accept_dismiss(game_port, &mut c1, &mut c2_party_slot, timeout) {
+                Ok(msg) => ctx.pass_with_rule(
+                    "clans_economy_endgame::party_invite_accept_dismiss",
+                    GROUP_CLAN,
+                    "party.membership_invariants",
+                    msg,
+                ),
+                Err(err) => ctx.fail(
+                    "clans_economy_endgame::party_invite_accept_dismiss",
+                    GROUP_CLAN,
+                    Some("TON14/L2Solo#298"),
+                    Some("party.membership_invariants"),
+                    "Full party membership lifecycle check failed live over TCP",
+                    Some(err),
+                ),
             }
+            let Some(mut c2) = c2_party_slot.take() else {
+                aborted_check = Some("clans_economy_endgame::party_invite_accept_dismiss");
+                c1.logout_graceful(Duration::from_secs(2));
+                break 'session;
+            };
 
             // Group 7: Independent Gludio Siege Herald (12253) live dialog + clanless rejection check (NO fallback masking!)
             let herald_res = talk_to_template_at(
