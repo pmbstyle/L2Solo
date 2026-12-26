@@ -2791,25 +2791,31 @@ fn audit_raid_entity_balance_affected_templates(
     exp: &Value,
     id: &str,
 ) -> Result<(), String> {
-    let (mut templates, raid_boss_ids) = load_npc_templates_map(data_dir)?;
+    let (mut templates, mut raid_boss_ids) = load_npc_templates_map(data_dir)?;
     let gb_doc = read_json_file(&data_dir.join("RaidBoss").join("c4_grand_bosses.json"))?;
     if let Some(npcs) = gb_doc.get("npcs").and_then(Value::as_array) {
         for r in npcs {
             if let Some(sid_i64) = r.get("selfId").and_then(Value::as_i64) {
                 let sid = i32::try_from(sid_i64)
                     .map_err(|_| format!("{id}: grand boss selfId out of i32: {sid_i64}"))?;
+                if r.get("template")
+                    .and_then(|t| t.get("raidBoss"))
+                    .and_then(Value::as_bool)
+                    == Some(true)
+                {
+                    raid_boss_ids.insert(sid);
+                }
                 templates.entry(sid).or_insert_with(|| r.clone());
             }
         }
     }
     let mut minion_ids = HashSet::new();
-    for fname in ["c4_raid_bosses.json", "c4_group_leaders.json"] {
-        let arr = read_json_file(&data_dir.join("Npcs").join("Minions").join(fname))?;
-        for row in arr.as_array().ok_or_else(|| format!("{id}: {fname} not array"))? {
-            let mid = i32::try_from(req_i64(row, "minionId", id)?)
-                .map_err(|_| format!("{id}: minionId out of i32"))?;
-            minion_ids.insert(mid);
-        }
+    // Match data_loader::load_raid_minion_ids: only raid boss minions (not group leaders).
+    let arr = read_json_file(&data_dir.join("Npcs").join("Minions").join("c4_raid_bosses.json"))?;
+    for row in arr.as_array().ok_or_else(|| format!("{id}: c4_raid_bosses.json not array"))? {
+        let mid = i32::try_from(req_i64(row, "minionId", id)?)
+            .map_err(|_| format!("{id}: minionId out of i32"))?;
+        minion_ids.insert(mid);
     }
     for row in gb_doc
         .get("minions")
