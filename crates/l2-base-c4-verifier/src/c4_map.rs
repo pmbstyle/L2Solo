@@ -2283,10 +2283,10 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
     C4Contract {
         id: "d8.noblesse_grant_and_status_smoke",
         domain: DomainId::Domain8,
-        title: "Noblesse grant & status smoke",
-        status: ContractStatus::SmokeOnly,
+        title: "Noblesse grant, status, Tiara (7694), Blessing (1323) death-buff preservation & Gatekeeper teleports",
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["clans_economy_endgame::noblesse_grant_and_status"],
-        gap_reason: "Grant/eligibility/8-skill/idempotency/is_noble/relog verified live; omits Noblesse Tiara (7694), Blessing 1323 death-buff preservation, and Noblesse Gatekeeper teleports (tracked under d8.noblesse_full_live_flow).",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
