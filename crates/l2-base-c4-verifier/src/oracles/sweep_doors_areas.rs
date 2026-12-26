@@ -152,23 +152,37 @@ fn extract_zone_interior_point(row: &Value) -> Result<(i32, i32, i32), String> {
         if tz.contains(f64::from(cx), f64::from(cy), Some(mid_z)) {
             return Ok((cx, cy, mid_z));
         }
-        // Fallback for non-convex polygons: scan an interior grid inside the bounding box.
+        // Fallback for non-convex polygons: scan increasingly fine interior grids inside the bounding box.
         let min_x = tz.min_x;
         let max_x = tz.max_x;
         let min_y = tz.min_y;
         let max_y = tz.max_y;
-        for gx in 1..=7 {
-            let px = min_x + (max_x - min_x) * (f64::from(gx) / 8.0);
-            for gy in 1..=7 {
-                let py = min_y + (max_y - min_y) * (f64::from(gy) / 8.0);
+        for steps in [8u32, 24u32] {
+            for gx in 1..steps {
+                let px = min_x + (max_x - min_x) * (f64::from(gx) / f64::from(steps));
+                for gy in 1..steps {
+                    let py = min_y + (max_y - min_y) * (f64::from(gy) / f64::from(steps));
+                    if tz.contains(px, py, Some(mid_z)) {
+                        return Ok((f64_to_i32_round(px), f64_to_i32_round(py), mid_z));
+                    }
+                }
+            }
+        }
+        // Final fallback: nudge each edge midpoint slightly inward and verify containment.
+        for i in 0..pts.len() {
+            let a = pts[i];
+            let b = pts[(i + 1) % pts.len()];
+            let mx = (f64::from(a.x) + f64::from(b.x)) * 0.5;
+            let my = (f64::from(a.y) + f64::from(b.y)) * 0.5;
+            for scale in [0.01_f64, 0.05, 0.15] {
+                let px = mx + (f64::from(cx) - mx) * scale;
+                let py = my + (f64::from(cy) - my) * scale;
                 if tz.contains(px, py, Some(mid_z)) {
                     return Ok((f64_to_i32_round(px), f64_to_i32_round(py), mid_z));
                 }
             }
         }
-        // Final fallback: midpoint of first edge nudged toward centroid.
-        let p0 = pts[0];
-        return Ok((p0.x, p0.y, mid_z));
+        return Err("could not find verified interior point inside zone polygon".to_string());
     }
 
     let min_x = json_i32(row.get("minX")).ok_or("box zone missing minX")?;
@@ -388,6 +402,24 @@ fn validate_catalog_and_geodata(data_dir: &Path) -> Result<DynamicDoorZoneCatalo
             "expected >= 150 catalog doors validated, got {total_doors_validated}"
         ));
     }
+    if castle_targets.len() < 7 {
+        return Err(format!(
+            "expected >= 7 castle targets, got {}",
+            castle_targets.len()
+        ));
+    }
+    if ch_targets.len() < 5 {
+        return Err(format!(
+            "expected >= 5 clan hall town targets, got {}",
+            ch_targets.len()
+        ));
+    }
+    if world_targets.len() < 5 {
+        return Err(format!(
+            "expected >= 5 world/dungeon door targets, got {}",
+            world_targets.len()
+        ));
+    }
 
     // 4. Validate ALL zones across all 7 zone catalogs and collect geodata probe samples.
     let mut total_zones_validated = 0usize;
@@ -429,9 +461,17 @@ fn validate_catalog_and_geodata(data_dir: &Path) -> Result<DynamicDoorZoneCatalo
         }
     }
 
+    if peace_town_spots.len() < 3 {
+        return Err(format!(
+            "expected >= 3 peace town sample spots, got {}",
+            peace_town_spots.len()
+        ));
+    }
+
     // 5. Real l2-geodata-core differential height/move/LOS checks across sampled zones & doors.
     let mut geo = GeodataCache::new(data_dir);
     let mut geodata_probes = 0usize;
+    let mut positive_move_and_los = 0usize;
     for (family, (x, y, z)) in &geo_samples {
         let (loaded, _, height, _) = geo.get_height(*x, *y, *z);
         if loaded {
@@ -440,8 +480,11 @@ fn validate_catalog_and_geodata(data_dir: &Path) -> Result<DynamicDoorZoneCatalo
                     "geodata get_height returned None for loaded zone family '{family}' at ({x},{y},{z})"
                 ));
             };
-            let _ = geo.can_move((*x, *y, h), (x.saturating_add(16), *y, h));
-            let _ = geo.can_see((*x, *y, h), (x.saturating_add(32), *y, h));
+            let (mv_loaded, mv_ok, _) = geo.can_move((*x, *y, h), (x.saturating_add(16), *y, h));
+            let (los_loaded, los_ok) = geo.can_see((*x, *y, h), (x.saturating_add(32), *y, h));
+            if mv_loaded && mv_ok && los_loaded && los_ok {
+                positive_move_and_los += 1;
+            }
             geodata_probes += 1;
         }
     }
@@ -459,15 +502,39 @@ fn validate_catalog_and_geodata(data_dir: &Path) -> Result<DynamicDoorZoneCatalo
         }
     }
     // Real solid-wall negative control when 19_21.l2j is available.
+    let mut wall_neg_control_ran = false;
     if geo.has_region_for(GLUDIO_WALL_SOLID.0, GLUDIO_WALL_SOLID.1) {
         let (loaded, can_move, _) = geo.can_move(GLUDIO_WALL_OUTSIDE, GLUDIO_WALL_SOLID);
-        if loaded && can_move {
+        if !loaded {
+            return Err("geodata negative control: Gludio region loaded check contradicted can_move".to_string());
+        }
+        if can_move {
             return Err(
                 "geodata negative control failed: Gludio solid castle wall allowed straight-line movement"
                     .to_string(),
             );
         }
+        wall_neg_control_ran = true;
         geodata_probes += 1;
+    }
+    if data_dir.join("Geodata").is_dir() {
+        if geodata_probes < 10 {
+            return Err(format!(
+                "Geodata directory is present but only {geodata_probes} geodata probes ran (expected >= 10)"
+            ));
+        }
+        if positive_move_and_los == 0 {
+            return Err(
+                "Geodata directory is present but 0 positive can_move && can_see probes succeeded"
+                    .to_string(),
+            );
+        }
+        if !wall_neg_control_ran {
+            return Err(
+                "Geodata directory is present but Gludio solid-wall negative control (19_21.l2j) did not run"
+                    .to_string(),
+            );
+        }
     }
 
     Ok(DynamicDoorZoneCatalog {
@@ -588,6 +655,19 @@ fn run_doors_sweep(
             viewer
                 .wait_packet(seq_ch_neg, timeout, |p| p.opcode == Some(0x25))
                 .map_err(|e| format!("non-owner CH 44 ActionFailed (0x25) missing: {e}"))?;
+            let bad_open = viewer.packets_from(seq_ch_neg).any(|p| {
+                p.opcode == Some(0x4d)
+                    && decode_door_status_update(&p.body)
+                        .is_ok_and(|ds| ds.door_id == 22_220_012 && ds.is_open)
+            });
+            if bad_open {
+                return Err("non-owner wrongly opened CH 44 door 22220012".to_string());
+            }
+        }
+        if ch_checked < 5 {
+            return Err(format!(
+                "expected >= 5 clan hall towns checked over live TCP, got {ch_checked}"
+            ));
         }
 
         // 2. Dynamic world/dungeon door sweep across all discovered world door groups.
@@ -624,6 +704,11 @@ fn run_doors_sweep(
             }
             world_checked += 1;
         }
+        if world_checked < 5 {
+            return Err(format!(
+                "expected >= 5 world/dungeon door groups checked over live TCP, got {world_checked}"
+            ));
+        }
 
         // 3. Dynamic ALL-castle door sweep (all 7 C4 castles from GLUDIO_DEF + CASTLE_DEFS).
         let mut castle_info_checked = 0usize;
@@ -653,6 +738,11 @@ fn run_doors_sweep(
                 ));
             }
             castle_info_checked += 1;
+        }
+        if castle_info_checked < 7 {
+            return Err(format!(
+                "expected >= 7 castles checked via DoorInfo (0x4c), got {castle_info_checked}"
+            ));
         }
 
         // 4. Live open/close state transitions over TCP across 3 distinct castles (Gludio, Dion, Giran).
@@ -802,6 +892,11 @@ fn run_doors_sweep(
                 })?;
             castles_toggled += 1;
         }
+        if castles_toggled != 3 {
+            return Err(format!(
+                "expected 3 castles open/close toggled over live TCP, got {castles_toggled}"
+            ));
+        }
 
         Ok(format!(
             "doors(catalog_validated={},ch_towns={ch_checked}+neg,world_groups={world_checked},castles_0x4c={castle_info_checked},castles_open_close={castles_toggled})",
@@ -858,6 +953,11 @@ fn run_zones_sweep(
                 ));
             }
             peace_towns_verified += 1;
+        }
+        if peace_towns_verified < 3 {
+            return Err(format!(
+                "expected >= 3 peace towns verified over live TCP, got {peace_towns_verified}"
+            ));
         }
 
         // Positive control: outside peace zone (open field), forced attack deals PvP CP/HP damage.

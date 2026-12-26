@@ -73,7 +73,7 @@ struct DynamicItemSweepPlan {
     buff_potions: Vec<i32>,
     consumable_potions: Vec<i32>,
     dye_item_id: i32,
-    symbol_maker_npc: Option<(i32, (i32, i32, i32))>,
+    symbol_maker_npc: (i32, (i32, i32, i32)),
     common_recipe_item_id: i32,
     dwarven_recipe_item_id: i32,
     quest_item_id: i32,
@@ -187,20 +187,21 @@ fn build_dynamic_catalog_plan(data_dir: &Path) -> Result<DynamicItemSweepPlan, S
     }
     let dye_item_id = valid_dye_id.ok_or("no valid dye item discovered from c4-henna.json")?;
 
-    // Check weapon_sa.json confirms SA weapon pairs exist in catalog.
+    // Check weapon_sa.json exists and confirms SA weapon pairs exist in catalog.
     let sa_path = data_dir.join("Items").join("weapon_sa.json");
-    if sa_path.is_file() {
-        let raw = fs::read_to_string(&sa_path)
-            .map_err(|e| format!("failed to read {}: {e}", sa_path.display()))?;
-        let doc: Value = serde_json::from_str(&raw)
-            .map_err(|e| format!("invalid JSON in {}: {e}", sa_path.display()))?;
-        let sa_count = doc
-            .get("weapons")
-            .and_then(Value::as_object)
-            .map_or(0, serde_json::Map::len);
-        if sa_count < 100 {
-            return Err(format!("weapon_sa.json has only {sa_count} weapons"));
-        }
+    if !sa_path.is_file() {
+        return Err(format!("missing required catalog file {}", sa_path.display()));
+    }
+    let raw = fs::read_to_string(&sa_path)
+        .map_err(|e| format!("failed to read {}: {e}", sa_path.display()))?;
+    let doc: Value = serde_json::from_str(&raw)
+        .map_err(|e| format!("invalid JSON in {}: {e}", sa_path.display()))?;
+    let sa_count = doc
+        .get("weapons")
+        .and_then(Value::as_object)
+        .map_or(0, serde_json::Map::len);
+    if sa_count < 100 {
+        return Err(format!("weapon_sa.json has only {sa_count} weapons"));
     }
 
     // Dynamically pick representative items per category from the loaded catalog.
@@ -208,14 +209,19 @@ fn build_dynamic_catalog_plan(data_dir: &Path) -> Result<DynamicItemSweepPlan, S
         it.kind == "Weapon.Sword" && it.grade == "none" && it.p_atk > 0.0 && it.p_atk <= 20.0
     })
     .ok_or("catalog missing NG sword")?;
-    let d_weapon = find_item_id(&items, |it| {
-        it.kind == "Weapon.Sword" && it.grade == "d" && it.p_atk >= 50.0
-    })
-    .ok_or("catalog missing D sword")?;
+    let d_weapon_item = items
+        .iter()
+        .find(|it| it.kind == "Weapon.Sword" && it.grade == "d" && it.p_atk >= 50.0)
+        .ok_or("catalog missing D sword")?;
+    let d_weapon = i32::try_from(d_weapon_item.self_id).map_err(|_| "D weapon id overflow")?;
+    let d_weapon_p_atk = d_weapon_item.p_atk;
     let c_weapon = find_item_id(&items, |it| {
-        it.kind == "Weapon.Sword" && it.grade == "c" && it.p_atk >= 100.0 && it.self_id != 4682
+        it.kind == "Weapon.Sword"
+            && it.grade == "c"
+            && it.p_atk > d_weapon_p_atk
+            && it.self_id != 4682
     })
-    .ok_or("catalog missing C sword")?;
+    .ok_or("catalog missing C sword stronger than selected D sword")?;
     let d_armor = find_item_id(&items, |it| {
         matches!(
             it.kind.as_str(),
@@ -349,7 +355,8 @@ fn build_dynamic_catalog_plan(data_dir: &Path) -> Result<DynamicItemSweepPlan, S
 
     let symbol_maker_npc = [8046u32, 8047, 8048, 8049, 8050, 8051]
         .iter()
-        .find_map(|&nid| npc_first_coord(nid).map(|pos| (nid as i32, pos)));
+        .find_map(|&nid| npc_first_coord(nid).map(|pos| (nid as i32, pos)))
+        .ok_or("catalog missing spawned Symbol Maker NPC (8046..=8051)")?;
 
     // Dynamically discover Human Fighter (race 0, class 0, level 30) eligible quests from low_level_defs.
     let mut seen_start_npcs: HashSet<i32> = HashSet::new();
@@ -381,6 +388,12 @@ fn build_dynamic_catalog_plan(data_dir: &Path) -> Result<DynamicItemSweepPlan, S
         return Err(format!(
             "dynamic quest discovery found only {} Human-eligible quests with spawns (need >= 17)",
             quest_fixtures.len()
+        ));
+    }
+    if extra_quest_npcs.len() < 5 {
+        return Err(format!(
+            "dynamic quest discovery found only {} extra registered quest NPCs (need >= 5)",
+            extra_quest_npcs.len()
         ));
     }
 
@@ -778,13 +791,12 @@ fn run_equipment_consumables_sa_enchant(
         if latest_item_amount(&c, plan.dye_item_id) != 10 {
             return Err(format!("dye item {} missing after grant", plan.dye_item_id));
         }
-        if let Some((sm_id, sm_spot)) = plan.symbol_maker_npc {
-            let (_, html) = talk_to_npc_at(&mut c, sm_id, sm_spot, timeout)?;
-            if html.trim().is_empty() {
-                return Err(format!("Symbol Maker {sm_id} returned empty HTML"));
-            }
-            admin_teleport_and_appear(&mut c, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, timeout)?;
+        let (sm_id, sm_spot) = plan.symbol_maker_npc;
+        let (_, html) = talk_to_npc_at(&mut c, sm_id, sm_spot, timeout)?;
+        if html.trim().is_empty() {
+            return Err(format!("Symbol Maker {sm_id} returned empty HTML"));
         }
+        admin_teleport_and_appear(&mut c, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, timeout)?;
 
         // 10. Quest item (Other.Quest): inventory grant + non-droppable negative control.
         admin_give_item(&mut c, "SwIqEq", plan.quest_item_id, 3, timeout)?;
@@ -795,7 +807,8 @@ fn run_equipment_consumables_sa_enchant(
         c.pump(Duration::from_millis(200));
         let seq_inv = c.next_seq();
         c.send_raw(&[0x0f])?;
-        let _ = c.wait_packet(seq_inv, timeout, |p| p.opcode == Some(0x1b));
+        c.wait_packet(seq_inv, timeout, |p| p.opcode == Some(0x1b))
+            .map_err(|e| format!("quest item {} inventory refresh 0x1b missing: {e}", plan.quest_item_id))?;
         if latest_item_amount(&c, plan.quest_item_id) != 3 {
             return Err(format!(
                 "quest item {} was wrongly dropped (remaining={})",

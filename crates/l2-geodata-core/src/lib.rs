@@ -688,6 +688,9 @@ impl RegionData {
 
     /// Parses a raw `.l2j` region byte buffer into an indexed [`RegionData`].
     pub fn from_l2j_bytes(bytes: Vec<u8>) -> Result<Self, &'static str> {
+        if bytes.len() > MAX_REGION_BYTES {
+            return Err("region bytes exceed limit");
+        }
         let index = build_l2j_offset_index(&bytes);
         Self::new(index, bytes)
     }
