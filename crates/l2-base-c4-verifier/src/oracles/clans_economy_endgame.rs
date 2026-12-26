@@ -65,7 +65,7 @@ use l2_siege_core::olympiad::{
     OLYMPIAD_HERO_STANDBY_BONUS_POINTS, OLYMPIAD_INITIAL_POINTS, OLYMPIAD_MATCH_SECONDS,
     OLYMPIAD_MAX_MATCH_MINUTES, OLYMPIAD_PREP_SECONDS, OLYMPIAD_PRE_NOTICE_SECONDS,
 };
-use l2_siege_core::rift::DIMENSION_FRAGMENT_ID;
+use l2_siege_core::rift::{DIMENSION_FRAGMENT_ID, RIFT_OUTPOST};
 use l2_siege_core::catalog_data::GLUDIO_DEF;
 use l2_siege_core::rules::{
     check_hq_placement, check_seal_of_ruler, classify_siege_skill, evaluate_artifact_capture,
@@ -4525,6 +4525,439 @@ fn run_noblesse_grant_live_probe(
         c2.logout_graceful(Duration::from_secs(2));
         c1_re.logout_graceful(Duration::from_secs(2));
         Ok("Lv74/Lv75-no-quest refusals (0x25) + Lv75 grant (is_noble=1 in UserInfo+CharInfo, 18 pts, 8/8 skills) + idempotency + relog persistence verified live".to_string())
+    })();
+    let stop_res = oly_finish_harness(harness);
+    let msg = probe?;
+    stop_res?;
+    Ok(msg)
+}
+
+
+const ANAKAZEL_RECRUIT_ID: i32 = 10_333;
+const RIFT_WAVE_RECRUIT_ID: i32 = 1_141;
+
+fn rift_talk_live_npc_since(
+    client: &mut C4WireClient,
+    since_seq: u64,
+    template_id: i32,
+    near_pos: (i32, i32, i32),
+    timeout: Duration,
+) -> Result<(i32, String), String> {
+    let deadline = Instant::now() + timeout;
+    let npc = loop {
+        if let Some(found) = client
+            .packets_from(since_seq)
+            .filter(|p| p.opcode == Some(0x16))
+            .filter_map(|p| decode_npc_info_header(&p.body).ok())
+            .filter(|n| n.template_id == template_id && dist_2d(n.x, n.y, near_pos.0, near_pos.1) <= 350.0)
+            .min_by(|a, b| dist_2d(a.x, a.y, near_pos.0, near_pos.1).total_cmp(&dist_2d(b.x, b.y, near_pos.0, near_pos.1)))
+        {
+            break found;
+        }
+        if Instant::now() >= deadline {
+            return Err(format!("NPC template {template_id} not seen near {near_pos:?} since seq={since_seq}"));
+        }
+        client.pump(Duration::from_millis(60));
+    };
+    select_target(client, npc.object_id, npc.x, npc.y, npc.z, timeout)?;
+    let seq_talk = client.next_seq();
+    client.action(npc.object_id, npc.x, npc.y, npc.z, false)?;
+    let pkt = client.wait_packet(seq_talk, timeout, |p| p.opcode == Some(0x0f))?;
+    let html = decode_npc_html_message(&pkt.body).map_err(|e| format!("decode HTML: {e:?}"))?;
+    if html.npc_object_id != npc.object_id {
+        return Err(format!(
+            "NpcHtmlMessage npc_object_id mismatch: expected {}, got {}",
+            npc.object_id, html.npc_object_id
+        ));
+    }
+    Ok((npc.object_id, html.html))
+}
+
+fn rift_expect_refused_html(
+    client: &mut C4WireClient,
+    cmd: &str,
+    actor_id: i32,
+    expected_substr: &str,
+    ctx_label: &str,
+    timeout: Duration,
+) -> Result<(), String> {
+    drain_trailing_packets(client);
+    let seq = client.next_seq();
+    client.bypass(cmd)?;
+    client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| format!("{ctx_label}: missing ActionFailed(0x25): {e}"))?;
+    let html_pkt = client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x0f))
+        .map_err(|e| format!("{ctx_label}: missing refusal HTML(0x0f): {e}"))?;
+    let html = decode_npc_html_message(&html_pkt.body)
+        .map_err(|e| format!("{ctx_label}: decode refusal HTML: {e:?}"))?
+        .html;
+    client.pump(Duration::from_millis(80));
+    if !html.contains(expected_substr) {
+        return Err(format!(
+            "{ctx_label}: refusal HTML lacked {expected_substr:?}: {}",
+            truncate_chars(&html, 180)
+        ));
+    }
+    let teleported = client.packets_from(seq).any(|p| {
+        p.opcode == Some(0x28)
+            && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == actor_id)
+    });
+    if teleported {
+        return Err(format!("{ctx_label}: refused command unexpectedly emitted TeleportToLocation(0x28)"));
+    }
+    Ok(())
+}
+
+fn rift_expect_refused_silent(
+    client: &mut C4WireClient,
+    cmd: &str,
+    actor_id: i32,
+    ctx_label: &str,
+    timeout: Duration,
+) -> Result<(), String> {
+    drain_trailing_packets(client);
+    let seq = client.next_seq();
+    client.bypass(cmd)?;
+    client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| format!("{ctx_label}: missing ActionFailed(0x25): {e}"))?;
+    client.pump(Duration::from_millis(80));
+    if client.packets_from(seq).any(|p| p.opcode == Some(0x0f)) {
+        return Err(format!("{ctx_label}: refused command unexpectedly emitted NpcHtmlMessage(0x0f)"));
+    }
+    if client.packets_from(seq).any(|p| {
+        p.opcode == Some(0x28)
+            && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == actor_id)
+    }) {
+        return Err(format!("{ctx_label}: refused command unexpectedly emitted TeleportToLocation(0x28)"));
+    }
+    Ok(())
+}
+
+fn rift_wait_tp_for(
+    client: &mut C4WireClient,
+    since_seq: u64,
+    actor_id: i32,
+    timeout: Duration,
+    ctx_label: &str,
+) -> Result<crate::wire_client::TeleportToLocationPacket, String> {
+    let pkt = client
+        .wait_packet(since_seq, timeout, |p| {
+            p.opcode == Some(0x28)
+                && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == actor_id)
+        })
+        .map_err(|e| format!("{ctx_label}: missing TeleportToLocation(0x28) for actor {actor_id}: {e}"))?;
+    decode_teleport_to_location(&pkt.body).map_err(|e| format!("{ctx_label}: decode 0x28: {e:?}"))
+}
+
+fn rift_equip_armor(
+    client: &mut C4WireClient,
+    category: &str,
+    item_id: i32,
+    timeout: Duration,
+) -> Result<(), String> {
+    let inv = ph_admin_shop_buy(client, category, item_id, 1, timeout)?;
+    let entry = inv
+        .iter()
+        .find(|i| i.item_id == item_id)
+        .ok_or_else(|| format!("armor {item_id} missing after admin-shop {category}"))?;
+    if !entry.equipped {
+        client.use_item(entry.object_id)?;
+        client.pump(Duration::from_millis(120));
+    }
+    Ok(())
+}
+
+fn run_rift_passage_and_party_live_probe(
+    config: &OracleConfig,
+    timeout: Duration,
+) -> Result<String, String> {
+    let frag_id = i32::try_from(DIMENSION_FRAGMENT_ID)
+        .map_err(|_| "DIMENSION_FRAGMENT_ID overflow i32".to_string())?;
+    let ini = format!(
+        "{}\n[General]\nspRate = 25000\n\n[Rift]\nroomDurationSeconds = 3\nmaxRotations = 1\n",
+        oracle_base_ini_content()
+    );
+    let opts = HarnessOptions {
+        data_dir: Some(config.data_dir.clone()),
+        ini_content: Some(ini),
+        require_observer: false,
+        temp_prefix: "l2-oracle-d8-rift-live-",
+        ..HarnessOptions::default()
+    };
+    let harness = ServerHarness::spawn_custom(
+        &config.repo_root,
+        &config.binary_path,
+        opts,
+        Duration::from_secs(30),
+        &oracle_env(),
+    )?;
+    let port = harness.game_port();
+    let db_path = harness.db_path().to_path_buf();
+
+    let probe: Result<String, String> = (|| {
+        let mut c1 = login_or_create_char(port, ACCOUNT_1, CHAR_1, 0, timeout)?.0;
+        let mut c2 = login_or_create_char(port, ACCOUNT_2, CHAR_2, 0, timeout)?.0;
+        let c1_id = c1.actor_id().ok_or_else(|| "missing c1 actor_id".to_string())?;
+        let c2_id = c2.actor_id().ok_or_else(|| "missing c2 actor_id".to_string())?;
+
+        // 1. Dimension Keeper (8495) guards: Lv10/0frag, DK spoofed change-room/exit, Lv39/0frag, Lv10/1frag, Lv39/1frag passage.
+        talk_to_template_at(&mut c1, DIMENSION_KEEPER_ID, DIMENSION_KEEPER_SPOT.0, DIMENSION_KEEPER_SPOT.1, DIMENSION_KEEPER_SPOT.2, timeout)?;
+        rift_expect_refused_html(&mut c1, "rift passage", c1_id, "The rift will not hold anyone below level 20.", "DK Lv10/0frag passage", timeout)?;
+        rift_expect_refused_silent(&mut c1, "rift change-room", c1_id, "DK spoofed change-room", timeout)?;
+        rift_expect_refused_silent(&mut c1, "rift exit", c1_id, "DK spoofed exit", timeout)?;
+
+        admin_set_level(&mut c1, 39, timeout)?;
+        talk_to_template_at(&mut c1, DIMENSION_KEEPER_ID, DIMENSION_KEEPER_SPOT.0, DIMENSION_KEEPER_SPOT.1, DIMENSION_KEEPER_SPOT.2, timeout)?;
+        rift_expect_refused_html(&mut c1, "rift passage", c1_id, "You need at least one Fragment of Dimension to cross to the Rift outpost.", "DK Lv39/0frag passage", timeout)?;
+
+        oly_give_item_cmd(&mut c1, CHAR_1, frag_id, 1, timeout)?;
+        admin_set_level(&mut c1, 10, timeout)?;
+        talk_to_template_at(&mut c1, DIMENSION_KEEPER_ID, DIMENSION_KEEPER_SPOT.0, DIMENSION_KEEPER_SPOT.1, DIMENSION_KEEPER_SPOT.2, timeout)?;
+        rift_expect_refused_html(&mut c1, "rift passage", c1_id, "The rift will not hold anyone below level 20.", "DK Lv10/1frag passage", timeout)?;
+
+        admin_set_level(&mut c1, 39, timeout)?;
+        talk_to_template_at(&mut c1, DIMENSION_KEEPER_ID, DIMENSION_KEEPER_SPOT.0, DIMENSION_KEEPER_SPOT.1, DIMENSION_KEEPER_SPOT.2, timeout)?;
+        drain_trailing_packets(&mut c1);
+        let seq_pass = c1.next_seq();
+        c1.bypass("rift passage")?;
+        let pass_tp = rift_wait_tp_for(&mut c1, seq_pass, c1_id, timeout, "DK Lv39/1frag passage")?;
+        if dist_2d(pass_tp.x, pass_tp.y, RIFT_OUTPOST.0, RIFT_OUTPOST.1) > 120.0 {
+            return Err(format!("DK passage landed away from outpost: {pass_tp:?}"));
+        }
+        let frag_post_pass = query_item_amount_ro(&db_path, CHAR_1, frag_id)?;
+        if frag_post_pass != 1 {
+            return Err(format!("DK passage must not consume fragments: expected 1, got {frag_post_pass}"));
+        }
+
+        // Prep combat survivability for Lv39 Recruit Rift timer wait.
+        admin_change_class(&mut c1, 1, timeout)?;
+        admin_set_level(&mut c2, 39, timeout)?;
+        admin_change_class(&mut c2, 1, timeout)?;
+        rift_equip_armor(&mut c1, "armor-d", 352, timeout)?;
+        rift_equip_armor(&mut c2, "armor-d", 352, timeout)?;
+        admin_full_buff(&mut c1, timeout)?;
+        admin_full_buff(&mut c2, timeout)?;
+
+        // 2. Rift Post Recruit (8488) negative guards: solo exit/enter, spoofed bracket, non-leader, 17 fragments, wrong level, out-of-range.
+        oly_give_item_cmd(&mut c1, CHAR_1, frag_id, 16, timeout)?; // 17 total (1 short of 18)
+        let frag_check = query_item_amount_ro(&db_path, CHAR_1, frag_id)?;
+        if frag_check != 17 {
+            return Err(format!("expected 17 fragments before Recruit guards, got {frag_check}"));
+        }
+        talk_to_template_at(&mut c1, RIFT_POST_RECRUIT_ID, RIFT_POST_RECRUIT_SPOT.0, RIFT_POST_RECRUIT_SPOT.1, RIFT_POST_RECRUIT_SPOT.2, timeout)?;
+        rift_expect_refused_html(&mut c1, "rift exit", c1_id, "You are not inside the Dimensional Rift.", "solo outside-Rift exit", timeout)?;
+        rift_expect_refused_html(&mut c1, "rift enter recruit", c1_id, "You must be in a party to enter the Dimensional Rift.", "solo enter recruit", timeout)?;
+        rift_expect_refused_silent(&mut c1, "rift enter hero", c1_id, "spoofed bracket hero at Recruit post", timeout)?;
+
+        admin_teleport_and_appear(&mut c2, RIFT_POST_RECRUIT_SPOT.0 + 30, RIFT_POST_RECRUIT_SPOT.1, RIFT_POST_RECRUIT_SPOT.2, timeout)?;
+        form_party(&mut c1, &mut c2, CHAR_2, 0, timeout)?;
+
+        talk_to_template_at(&mut c1, RIFT_POST_RECRUIT_ID, RIFT_POST_RECRUIT_SPOT.0, RIFT_POST_RECRUIT_SPOT.1, RIFT_POST_RECRUIT_SPOT.2, timeout)?;
+        rift_expect_refused_html(&mut c1, "rift exit", c1_id, "Your party is not inside the Dimensional Rift.", "party outside-Rift exit", timeout)?;
+
+        talk_to_template_at(&mut c2, RIFT_POST_RECRUIT_ID, RIFT_POST_RECRUIT_SPOT.0, RIFT_POST_RECRUIT_SPOT.1, RIFT_POST_RECRUIT_SPOT.2, timeout)?;
+        rift_expect_refused_html(&mut c2, "rift enter recruit", c2_id, "Only the party leader may initiate entry into the Dimensional Rift.", "non-leader enter recruit", timeout)?;
+
+        talk_to_template_at(&mut c1, RIFT_POST_RECRUIT_ID, RIFT_POST_RECRUIT_SPOT.0, RIFT_POST_RECRUIT_SPOT.1, RIFT_POST_RECRUIT_SPOT.2, timeout)?;
+        rift_expect_refused_html(&mut c1, "rift enter recruit", c1_id, "You do not have enough Fragments of Dimension to enter this Rift.", "17-fragment Recruit entry", timeout)?;
+        if query_item_amount_ro(&db_path, CHAR_1, frag_id)? != 17 {
+            return Err("17-fragment refused entry mutated fragment count".to_string());
+        }
+
+        oly_give_item_cmd(&mut c1, CHAR_1, frag_id, 703, timeout)?; // 720 total (40 entries)
+        admin_set_level(&mut c2, 50, timeout)?;
+        talk_to_template_at(&mut c1, RIFT_POST_RECRUIT_ID, RIFT_POST_RECRUIT_SPOT.0, RIFT_POST_RECRUIT_SPOT.1, RIFT_POST_RECRUIT_SPOT.2, timeout)?;
+        rift_expect_refused_html(&mut c1, "rift enter recruit", c1_id, "A party member is outside this Rift bracket's level range.", "Lv50 member in Recruit bracket", timeout)?;
+        if query_item_amount_ro(&db_path, CHAR_1, frag_id)? != 720 {
+            return Err("wrong-level refused entry mutated fragment count".to_string());
+        }
+        admin_set_level(&mut c2, 39, timeout)?;
+        admin_full_buff(&mut c2, timeout)?;
+
+        // Out-of-range member guard.
+        admin_teleport_and_appear(&mut c2, RIFT_OUTPOST.0, RIFT_OUTPOST.1, RIFT_OUTPOST.2, timeout)?;
+        talk_to_template_at(&mut c1, RIFT_POST_RECRUIT_ID, RIFT_POST_RECRUIT_SPOT.0, RIFT_POST_RECRUIT_SPOT.1, RIFT_POST_RECRUIT_SPOT.2, timeout)?;
+        rift_expect_refused_html(&mut c1, "rift enter recruit", c1_id, "All party members must gather near the Rift Post to enter.", "out-of-range member Recruit entry", timeout)?;
+        if query_item_amount_ro(&db_path, CHAR_1, frag_id)? != 720 {
+            return Err("out-of-range refused entry mutated fragment count".to_string());
+        }
+
+        // 3. Valid entry: exact DB + wire ItemsList(0x1b) debit, wave spawn, stale dialog cleared, AlreadyInRift, non-leader exit refusal, 1x change-room & 2nd reject.
+        admin_teleport_and_appear(&mut c2, RIFT_POST_RECRUIT_SPOT.0 + 30, RIFT_POST_RECRUIT_SPOT.1, RIFT_POST_RECRUIT_SPOT.2, timeout)?;
+        talk_to_template_at(&mut c1, RIFT_POST_RECRUIT_ID, RIFT_POST_RECRUIT_SPOT.0, RIFT_POST_RECRUIT_SPOT.1, RIFT_POST_RECRUIT_SPOT.2, timeout)?;
+        drain_trailing_packets(&mut c1);
+        drain_trailing_packets(&mut c2);
+        let seq_e1 = c1.next_seq();
+        let seq_e2 = c2.next_seq();
+        c1.bypass("rift enter recruit")?;
+        let tp1 = rift_wait_tp_for(&mut c1, seq_e1, c1_id, timeout, "party enter c1")?;
+        let tp2 = rift_wait_tp_for(&mut c2, seq_e2, c2_id, timeout, "party enter c2")?;
+        if dist_2d(tp1.x, tp1.y, RIFT_OUTPOST.0, RIFT_OUTPOST.1) <= 200.0
+            || dist_2d(tp2.x, tp2.y, RIFT_OUTPOST.0, RIFT_OUTPOST.1) <= 200.0
+        {
+            return Err(format!("party enter stayed at outpost: c1={tp1:?} c2={tp2:?}"));
+        }
+        let inv_pkt = c1
+            .wait_packet(seq_e1, timeout, |p| p.opcode == Some(0x1b))
+            .map_err(|e| format!("Rift entry missing wire ItemsList(0x1b) fragment refresh: {e}"))?;
+        let wire_frags: i64 = decode_items_list(&inv_pkt.body)
+            .map_err(|e| format!("decode entry ItemsList(0x1b): {e:?}"))?
+            .items
+            .iter()
+            .filter(|i| i.item_id == frag_id)
+            .map(|i| i64::from(i.amount))
+            .sum();
+        if wire_frags != 702 {
+            return Err(format!("wire ItemsList(0x1b) fragment count mismatch after entry: expected 702, got {wire_frags}"));
+        }
+        let db_frags_after = query_item_amount_ro(&db_path, CHAR_1, frag_id)?;
+        if db_frags_after != 702 {
+            return Err(format!("DB fragment count mismatch after entry: expected 702, got {db_frags_after}"));
+        }
+        c1.pump(Duration::from_millis(250));
+        let saw_wave = c1
+            .packets_from(seq_e1)
+            .filter(|p| p.opcode == Some(0x16))
+            .filter_map(|p| decode_npc_info_header(&p.body).ok())
+            .any(|n| n.template_id == RIFT_WAVE_RECRUIT_ID && dist_2d(n.x, n.y, tp1.x, tp1.y) <= 450.0);
+        if !saw_wave {
+            return Err(format!("Rift entry room did not spawn Catacomb Serpent ({RIFT_WAVE_RECRUIT_ID}) near {tp1:?}"));
+        }
+
+        // Stale active_npc_talk cleared on Rift teleport: blind bypass without re-talking refuses with 0x25 and no HTML/teleport.
+        rift_expect_refused_silent(&mut c1, "rift exit", c1_id, "stale-dialog exit after enter", timeout)?;
+
+        // Talk to in-room Rift Post (8488).
+        rift_talk_live_npc_since(&mut c1, seq_e1, RIFT_POST_RECRUIT_ID, (tp1.x + 60, tp1.y, tp1.z), timeout)?;
+        rift_expect_refused_html(&mut c1, "rift enter recruit", c1_id, "Your party is already inside the Dimensional Rift.", "AlreadyInRift re-entry", timeout)?;
+        if query_item_amount_ro(&db_path, CHAR_1, frag_id)? != 702 {
+            return Err("AlreadyInRift refused re-entry mutated fragment count".to_string());
+        }
+
+        // Non-leader cannot exit the whole party.
+        c2.pump(Duration::from_millis(120));
+        rift_talk_live_npc_since(&mut c2, seq_e2, RIFT_POST_RECRUIT_ID, (tp2.x + 60, tp2.y, tp2.z), timeout)?;
+        rift_expect_refused_html(&mut c2, "rift exit", c2_id, "Only the party leader may exit the entire party from the Rift.", "non-leader party exit", timeout)?;
+
+        // Leader changes room once; 2nd change-room is rejected.
+        drain_trailing_packets(&mut c1);
+        drain_trailing_packets(&mut c2);
+        let seq_j1 = c1.next_seq();
+        let seq_j2 = c2.next_seq();
+        c1.bypass("rift change-room")?;
+        let jtp1 = rift_wait_tp_for(&mut c1, seq_j1, c1_id, timeout, "change-room #1 c1")?;
+        let _jtp2 = rift_wait_tp_for(&mut c2, seq_j2, c2_id, timeout, "change-room #1 c2")?;
+        if dist_2d(jtp1.x, jtp1.y, tp1.x, tp1.y) < 100.0 || dist_2d(jtp1.x, jtp1.y, RIFT_OUTPOST.0, RIFT_OUTPOST.1) <= 200.0 {
+            return Err(format!("change-room #1 landed invalid coords: prev={tp1:?} next={jtp1:?}"));
+        }
+        c1.pump(Duration::from_millis(200));
+        let mut saw_anakazel = c1
+            .packets_from(seq_j1)
+            .filter(|p| p.opcode == Some(0x16))
+            .filter_map(|p| decode_npc_info_header(&p.body).ok())
+            .any(|n| n.template_id == ANAKAZEL_RECRUIT_ID);
+
+        rift_talk_live_npc_since(&mut c1, seq_j1, RIFT_POST_RECRUIT_ID, (jtp1.x + 60, jtp1.y, jtp1.z), timeout)?;
+        rift_expect_refused_html(&mut c1, "rift change-room", c1_id, "Your party has already changed rooms once in this Rift.", "2nd change-room rejected", timeout)?;
+
+        // 4. Live automatic timer rotation (3s) and expiration back to RIFT_OUTPOST (+3s).
+        let seq_rot1 = c1.next_seq();
+        let seq_rot2 = c2.next_seq();
+        let timer_timeout = Duration::from_secs(12);
+        let rtp1 = rift_wait_tp_for(&mut c1, seq_rot1, c1_id, timer_timeout, "auto-rotation c1")?;
+        let _rtp2 = rift_wait_tp_for(&mut c2, seq_rot2, c2_id, timer_timeout, "auto-rotation c2")?;
+        if dist_2d(rtp1.x, rtp1.y, jtp1.x, jtp1.y) < 100.0 || dist_2d(rtp1.x, rtp1.y, RIFT_OUTPOST.0, RIFT_OUTPOST.1) <= 200.0 {
+            return Err(format!("auto-rotation landed invalid coords: prev={jtp1:?} next={rtp1:?}"));
+        }
+        c1.pump(Duration::from_millis(120));
+        if c1
+            .packets_from(seq_rot1)
+            .filter(|p| p.opcode == Some(0x16))
+            .filter_map(|p| decode_npc_info_header(&p.body).ok())
+            .any(|n| n.template_id == ANAKAZEL_RECRUIT_ID)
+        {
+            saw_anakazel = true;
+        }
+        let seq_exp1 = c1.next_seq();
+        let seq_exp2 = c2.next_seq();
+        let etp1 = rift_wait_tp_for(&mut c1, seq_exp1, c1_id, timer_timeout, "auto-expiry c1")?;
+        let etp2 = rift_wait_tp_for(&mut c2, seq_exp2, c2_id, timer_timeout, "auto-expiry c2")?;
+        if dist_2d(etp1.x, etp1.y, RIFT_OUTPOST.0, RIFT_OUTPOST.1) > 120.0
+            || dist_2d(etp2.x, etp2.y, RIFT_OUTPOST.0, RIFT_OUTPOST.1) > 120.0
+        {
+            return Err(format!("auto-expiry did not return party to outpost: c1={etp1:?} c2={etp2:?}"));
+        }
+
+        // 5. Manual leader exit + natural Anakazel (10333) boss chamber discovery.
+        let mut saw_exit = false;
+        let mut attempts_run = 0usize;
+        for attempt in 0..36 {
+            let frag_before = query_item_amount_ro(&db_path, CHAR_1, frag_id)?;
+            if frag_before < 18 {
+                break;
+            }
+            attempts_run = attempt + 1;
+            admin_teleport_and_appear(&mut c1, RIFT_POST_RECRUIT_SPOT.0, RIFT_POST_RECRUIT_SPOT.1, RIFT_POST_RECRUIT_SPOT.2, timeout)?;
+            admin_teleport_and_appear(&mut c2, RIFT_POST_RECRUIT_SPOT.0 + 30, RIFT_POST_RECRUIT_SPOT.1, RIFT_POST_RECRUIT_SPOT.2, timeout)?;
+            talk_to_template_at(&mut c1, RIFT_POST_RECRUIT_ID, RIFT_POST_RECRUIT_SPOT.0, RIFT_POST_RECRUIT_SPOT.1, RIFT_POST_RECRUIT_SPOT.2, timeout)?;
+            drain_trailing_packets(&mut c1);
+            drain_trailing_packets(&mut c2);
+            let s_e1 = c1.next_seq();
+            let s_e2 = c2.next_seq();
+            c1.bypass("rift enter recruit")?;
+            let atp1 = rift_wait_tp_for(&mut c1, s_e1, c1_id, timeout, &format!("anakazel attempt {attempt} enter c1"))?;
+            let _atp2 = rift_wait_tp_for(&mut c2, s_e2, c2_id, timeout, &format!("anakazel attempt {attempt} enter c2"))?;
+            let frag_after = query_item_amount_ro(&db_path, CHAR_1, frag_id)?;
+            if frag_before - frag_after != 18 {
+                return Err(format!("attempt {attempt} debit mismatch: {frag_before} -> {frag_after}"));
+            }
+            rift_talk_live_npc_since(&mut c1, s_e1, RIFT_POST_RECRUIT_ID, (atp1.x + 60, atp1.y, atp1.z), timeout)?;
+            drain_trailing_packets(&mut c1);
+            drain_trailing_packets(&mut c2);
+            let s_j1 = c1.next_seq();
+            let s_j2 = c2.next_seq();
+            c1.bypass("rift change-room")?;
+            let ajtp1 = rift_wait_tp_for(&mut c1, s_j1, c1_id, timeout, &format!("anakazel attempt {attempt} change c1"))?;
+            let _ajtp2 = rift_wait_tp_for(&mut c2, s_j2, c2_id, timeout, &format!("anakazel attempt {attempt} change c2"))?;
+            c1.pump(Duration::from_millis(180));
+            if c1
+                .packets_from(s_j1)
+                .filter(|p| p.opcode == Some(0x16))
+                .filter_map(|p| decode_npc_info_header(&p.body).ok())
+                .any(|n| n.template_id == ANAKAZEL_RECRUIT_ID)
+            {
+                saw_anakazel = true;
+            }
+            rift_talk_live_npc_since(&mut c1, s_j1, RIFT_POST_RECRUIT_ID, (ajtp1.x + 60, ajtp1.y, ajtp1.z), timeout)?;
+            drain_trailing_packets(&mut c1);
+            drain_trailing_packets(&mut c2);
+            let s_ex1 = c1.next_seq();
+            let s_ex2 = c2.next_seq();
+            c1.bypass("rift exit")?;
+            let xtp1 = rift_wait_tp_for(&mut c1, s_ex1, c1_id, timeout, &format!("anakazel attempt {attempt} exit c1"))?;
+            let xtp2 = rift_wait_tp_for(&mut c2, s_ex2, c2_id, timeout, &format!("anakazel attempt {attempt} exit c2"))?;
+            if dist_2d(xtp1.x, xtp1.y, RIFT_OUTPOST.0, RIFT_OUTPOST.1) > 120.0
+                || dist_2d(xtp2.x, xtp2.y, RIFT_OUTPOST.0, RIFT_OUTPOST.1) > 120.0
+            {
+                return Err(format!("attempt {attempt} manual exit landed away from outpost: c1={xtp1:?} c2={xtp2:?}"));
+            }
+            saw_exit = true;
+            if saw_anakazel {
+                break;
+            }
+        }
+
+        let _ = c2.logout_graceful(Duration::from_secs(2));
+        let _ = c1.logout_graceful(Duration::from_secs(2));
+        if !saw_anakazel || !saw_exit {
+            return Err(format!("Rift live run incomplete: saw_anakazel={saw_anakazel} saw_exit={saw_exit} attempts={attempts_run}"));
+        }
+        Ok(format!(
+            "isolated live E2E verified: DK({DIMENSION_KEEPER_ID}) Lv10/0frag/spoof/Lv39+1frag guards+passage; Recruit({RIFT_POST_RECRUIT_ID}) solo/spoof/non-leader/17frag/Lv50/far/already-in-rift/non-leader-exit guards; entry -18frags DB+0x1b wire + wave({RIFT_WAVE_RECRUIT_ID}) + stale-dlg cleared + 1x jump/2nd reject + 3s auto-rotate & expiry + manual exit + natural Anakazel({ANAKAZEL_RECRUIT_ID}) in {attempts_run} attempt(s)"
+        ))
     })();
     let stop_res = oly_finish_harness(harness);
     let msg = probe?;
@@ -12285,9 +12718,13 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     syms.len()
                 ))
             })();
-            match rift_res {
+            let rift_live = rift_res.and_then(|smoke_msg| {
+                let live_msg = run_rift_passage_and_party_live_probe(config, timeout)?;
+                Ok(format!("{smoke_msg}; {live_msg}"))
+            });
+            match rift_live {
                 Ok(msg) => ctx.pass_with_rule("clans_economy_endgame::rift_passage_access", GROUP_ENDGAME, "rift.passage_access", msg),
-                Err(err) => ctx.fail("clans_economy_endgame::rift_passage_access", GROUP_ENDGAME, None, Some("rift.passage_access"), "Rift vector or live Dimension Keeper/Rift Post check failed", Some(err)),
+                Err(err) => ctx.fail("clans_economy_endgame::rift_passage_access", GROUP_ENDGAME, None, Some("rift.passage_access"), "Rift vector or live Dimension Keeper/Rift Post/party room E2E check failed", Some(err)),
             }
 
             // 9) raid_entity_balance_audit (8/8 vectors + weaken_raid_stat wiring + live 0.75x Kutus/Guard/Pan Dryad + Pan AI + Gremlin 1.0x; raw default control runs after harness shutdown)

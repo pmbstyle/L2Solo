@@ -2310,10 +2310,10 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
     C4Contract {
         id: "d8.rift_passage_access_smoke",
         domain: DomainId::Domain8,
-        title: "Dimensional Rift passage refusal smoke",
-        status: ContractStatus::SmokeOnly,
+        title: "Dimensional Rift passage access, fragment guards, party entry, room change, rotation/expiry, Anakazel & exit",
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["clans_economy_endgame::rift_passage_access"],
-        gap_reason: "Refusal HTML smoke only; never runs a party through Rift rooms or Anakazel.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
