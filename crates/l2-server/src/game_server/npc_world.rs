@@ -3807,8 +3807,14 @@ mod tests {
             "positive control: Festival Guide 8131 must spawn from seven_signs_npcs"
         );
         assert!(
-            !nw3.npcs.values().any(|n| matches!(n.template.self_id, 8092 | 8113 | 8126)),
-            "seal-managed Mammon NPCs (8092, 8113, 8126) must not spawn unconditionally at boot"
+            wd.seven_signs_npcs.iter().any(|a| a.spawns.iter().any(|s| s.self_id == 8093))
+                && wd.seven_signs_npcs.iter().any(|a| a.spawns.iter().any(|s| s.self_id == 8094)),
+            "precondition: seven_signs_npcs must carry 8093/8094 coordinates for dynamic Gnosis spawning"
+        );
+        let leaked: Vec<u32> = nw3.npcs.values().map(|n| n.template.self_id).filter(|id| matches!(id, 8092 | 8093 | 8094 | 8113 | 8126)).collect();
+        assert!(
+            leaked.is_empty(),
+            "seal-managed Seven Signs NPCs (8092, 8093, 8094, 8113, 8126) must not spawn unconditionally at boot: leaked={leaked:?}"
         );
         let control_after_sync = st
             .npc_world

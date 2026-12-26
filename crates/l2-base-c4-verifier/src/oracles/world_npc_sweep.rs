@@ -73,7 +73,7 @@ const DYNAMIC_RUNTIME_SPAWNS: &[(i32, &str, &str, &str, i32, i32, i32)] = &[
 ];
 
 /// Seal-gated NPCs that legitimately do NOT spawn outside Seal Validation.
-const SEAL_MANAGED_NPC_IDS: &[i32] = &[8092, 8111, 8112, 8113, 8126];
+const SEAL_MANAGED_NPC_IDS: &[i32] = &[8092, 8093, 8094, 8111, 8112, 8113, 8126];
 
 /// Temple priests registered for Q1001 Third Profession Field Trial (`admin.rs::TEMPLE_PRIEST_IDS`).
 const TEMPLE_PRIEST_IDS: &[i32] = &[

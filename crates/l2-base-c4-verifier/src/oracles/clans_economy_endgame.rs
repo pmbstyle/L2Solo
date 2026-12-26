@@ -13419,107 +13419,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 }
             }
 
-            // 10) seven_signs_dungeon_access (live Ziggurat 8095 negative control: unregistered side=0 must NOT teleport into Necropolis)
-            let dung_res: Result<String, String> = (|| {
-                let (_, (dung_n, _), _, _) = ssq_vec_res.as_ref().map_err(Clone::clone)?;
-                let wired = layer1_server_uses_crate_symbols(
-                    &config.repo_root,
-                    "l2_siege_core",
-                    &["check_dungeon_access"],
-                )?;
-                let z_html = talk_to_template_at(
-                    &mut c1,
-                    8095,
-                    -41_564,
-                    209_356,
-                    -5_088,
-                    timeout,
-                )?;
-                if !z_html.contains("seven-signs-dungeon-teleport") {
-                    return Err(format!("Ziggurat (8095) HTML missing seven-signs-dungeon-teleport: {}", truncate_chars(&z_html, 180)));
-                }
-                let seq_dung = c1.next_seq();
-                c1.bypass("seven-signs-dungeon-teleport")?;
-                let saw_fail = c1
-                    .wait_packet(seq_dung, Duration::from_millis(500), |p| p.opcode == Some(0x25))
-                    .is_ok();
-                c1.pump(Duration::from_millis(120));
-                let leaked_tp = c1.packets_from(seq_dung).any(|p| p.opcode == Some(0x28));
-                if leaked_tp || !saw_fail {
-                    return Err(format!(
-                        "unregistered player (side=0) was NOT blocked by Ziggurat (8095): leaked_0x28={leaked_tp} saw_0x25={saw_fail} wired={}",
-                        wired.contains("check_dungeon_access")
-                    ));
-                }
-                if !wired.contains("check_dungeon_access") {
-                    return Err(format!("vecs={dung_n} live blocked but check_dungeon_access not wired in Layer-1 server"));
-                }
-                Ok(format!("seven_signs.dungeon_access vecs={dung_n}; check_dungeon_access wired and unregistered Ziggurat(8095) entry refused (0x25, no 0x28)"))
-            })();
-            match dung_res {
-                Ok(msg) => ctx.pass_with_rule("clans_economy_endgame::seven_signs_dungeon_access", GROUP_ENDGAME, "seven_signs.dungeon_access", msg),
-                Err(err) => ctx.fail("clans_economy_endgame::seven_signs_dungeon_access", GROUP_ENDGAME, None, Some("seven_signs.dungeon_access"), "Unregistered player was allowed past Ziggurat (8095) or check_dungeon_access is unwired", Some(err)),
-            }
-
-            // 11) seven_signs_priest_blessing (vectors + parsed data/World/c4_seven_signs.json locations["8093"]/["8094"] + wiring + live NpcInfo spawn check)
-            let bless_res: Result<String, String> = (|| {
-                let (_, _, (bless_n, _), _) = ssq_vec_res.as_ref().map_err(Clone::clone)?;
-                let wired = layer1_server_uses_crate_symbols(
-                    &config.repo_root,
-                    "l2_siege_core",
-                    &["evaluate_ssq_priest_blessing"],
-                )?;
-                let ssq_world = read_json_file(&config.data_dir.join("World").join("c4_seven_signs.json"))?;
-                let locs = ssq_world
-                    .get("locations")
-                    .and_then(Value::as_object)
-                    .ok_or_else(|| "c4_seven_signs.json missing locations object".to_string())?;
-                let first_spot = |npc_id: &str| -> Result<(i32, i32, i32), String> {
-                    let arr = locs
-                        .get(npc_id)
-                        .and_then(Value::as_array)
-                        .filter(|a| !a.is_empty())
-                        .ok_or_else(|| format!("c4_seven_signs.json missing non-empty locations.{npc_id}"))?;
-                    let row = arr[0]
-                        .as_array()
-                        .filter(|r| r.len() >= 3)
-                        .ok_or_else(|| format!("c4_seven_signs.json bad coord tuple for {npc_id}"))?;
-                    Ok((
-                        i32::try_from(row[0].as_i64().ok_or_else(|| format!("{npc_id}: bad x"))?).map_err(|_| format!("{npc_id}: x overflow"))?,
-                        i32::try_from(row[1].as_i64().ok_or_else(|| format!("{npc_id}: bad y"))?).map_err(|_| format!("{npc_id}: y overflow"))?,
-                        i32::try_from(row[2].as_i64().ok_or_else(|| format!("{npc_id}: bad z"))?).map_err(|_| format!("{npc_id}: z overflow"))?,
-                    ))
-                };
-                let (px, py, pz) = first_spot("8093")?;
-                let (ox, oy, oz) = first_spot("8094")?;
-                let seq_p = teleport_and_appear(&mut c1, px, py, pz, timeout)?;
-                let live_8093 = c1
-                    .packets_from(seq_p)
-                    .filter(|p| p.opcode == Some(0x16))
-                    // Skip non-NpcInfo or truncated frames while checking Preacher(8093) spawn.
-                    .filter_map(|p| decode_npc_info_header(&p.body).ok())
-                    .any(|n| n.template_id == 8093);
-                let seq_o = teleport_and_appear(&mut c1, ox, oy, oz, timeout)?;
-                let live_8094 = c1
-                    .packets_from(seq_o)
-                    .filter(|p| p.opcode == Some(0x16))
-                    // Skip non-NpcInfo or truncated frames while checking Orator(8094) spawn.
-                    .filter_map(|p| decode_npc_info_header(&p.body).ok())
-                    .any(|n| n.template_id == 8094);
-                let is_wired = wired.contains("evaluate_ssq_priest_blessing");
-                if !is_wired || !live_8093 || !live_8094 {
-                    return Err(format!(
-                        "vecs={bless_n} wired={is_wired} live_preacher_8093={live_8093} live_orator_8094={live_8094}"
-                    ));
-                }
-                Ok(format!(
-                    "seven_signs.priest_blessing vecs={bless_n}; evaluate_ssq_priest_blessing wired and live Preacher(8093)/Orator(8094) spawned"
-                ))
-            })();
-            match bless_res {
-                Ok(msg) => ctx.pass_with_rule("clans_economy_endgame::seven_signs_priest_blessing", GROUP_ENDGAME, "seven_signs.priest_blessing", msg),
-                Err(err) => ctx.fail("clans_economy_endgame::seven_signs_priest_blessing", GROUP_ENDGAME, None, Some("seven_signs.priest_blessing"), "Layer-1 server lacks wired evaluate_ssq_priest_blessing and/or live Preacher(8093)/Orator(8094) spawns", Some(err)),
-            }
+            // seven_signs_dungeon_access and seven_signs_priest_blessing run in the isolated phaseMinutes=1 Gnosis Validation harness below.
 
             // Replaced gap: private_store_partial_sell_revision (TON14/L2Solo#485)
             // Runs BEFORE final private_store_quit_unlocks_trade check so store state is isolated at end of session.
@@ -14139,7 +14039,719 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         }
     }
 
+    let want_ssq_dungeon = config.matches_check("clans_economy_endgame::seven_signs_dungeon_access");
+    let want_ssq_blessing = config.matches_check("clans_economy_endgame::seven_signs_priest_blessing");
+    if want_ssq_dungeon || want_ssq_blessing {
+        let gnosis_res = run_live_ssq_gnosis_dungeon_and_blessing_probe(config, timeout);
+        if want_ssq_dungeon {
+            let res: Result<String, String> = (|| {
+                let (_, (dung_n, _), _, _) = ssq_vec_res.as_ref().map_err(Clone::clone)?;
+                let wired = layer1_server_uses_crate_symbols(
+                    &config.repo_root,
+                    "l2_siege_core",
+                    &["check_dungeon_access"],
+                )?;
+                if !wired.contains("check_dungeon_access") {
+                    return Err(format!("vecs={dung_n} check_dungeon_access not wired in Layer-1 server"));
+                }
+                let ev = gnosis_res.as_ref().map_err(Clone::clone)?;
+                Ok(format!(
+                    "seven_signs.dungeon_access vecs={dung_n}; wired=1/1; {}",
+                    ev.dungeon_summary
+                ))
+            })();
+            match res {
+                Ok(msg) => ctx.pass_with_rule(
+                    "clans_economy_endgame::seven_signs_dungeon_access",
+                    GROUP_ENDGAME,
+                    "seven_signs.dungeon_access",
+                    msg,
+                ),
+                Err(err) => ctx.fail(
+                    "clans_economy_endgame::seven_signs_dungeon_access",
+                    GROUP_ENDGAME,
+                    None,
+                    Some("seven_signs.dungeon_access"),
+                    "Live unseeded Seven Signs dungeon access, Catacomb mobs, or Blacksmith of Mammon check failed",
+                    Some(err),
+                ),
+            }
+        }
+        if want_ssq_blessing {
+            let res: Result<String, String> = (|| {
+                let (_, _, (bless_n, _), _) = ssq_vec_res.as_ref().map_err(Clone::clone)?;
+                let wired = layer1_server_uses_crate_symbols(
+                    &config.repo_root,
+                    "l2_siege_core",
+                    &["evaluate_ssq_priest_blessing"],
+                )?;
+                if !wired.contains("evaluate_ssq_priest_blessing") {
+                    return Err(format!("vecs={bless_n} evaluate_ssq_priest_blessing not wired in Layer-1 server"));
+                }
+                let ev = gnosis_res.as_ref().map_err(Clone::clone)?;
+                Ok(format!(
+                    "seven_signs.priest_blessing vecs={bless_n}; wired=1/1; {}",
+                    ev.blessing_summary
+                ))
+            })();
+            match res {
+                Ok(msg) => ctx.pass_with_rule(
+                    "clans_economy_endgame::seven_signs_priest_blessing",
+                    GROUP_ENDGAME,
+                    "seven_signs.priest_blessing",
+                    msg,
+                ),
+                Err(err) => ctx.fail(
+                    "clans_economy_endgame::seven_signs_priest_blessing",
+                    GROUP_ENDGAME,
+                    None,
+                    Some("seven_signs.priest_blessing"),
+                    "Live unseeded Seven Signs Preacher(8093)/Orator(8094) spawn, dialog, or proximity buff/curse check failed",
+                    Some(err),
+                ),
+            }
+        }
+    }
+
     finalize_result(ctx, config, aborted_check, start)
+}
+
+struct LiveSsqGnosisEvidence {
+    dungeon_summary: String,
+    blessing_summary: String,
+}
+
+fn decode_ui_actor_max_load_cast_acc(body: &[u8]) -> Option<(i32, i32, i32, i32)> {
+    let ui = decode_user_info(body).ok()?;
+    let mut r = PacketReader::new(body);
+    for _ in 0..4 {
+        r.read_d().ok()?;
+    }
+    let actor_id = r.read_d().ok()?;
+    let _name = r.read_s().ok()?;
+    for _ in 0..19 {
+        r.read_d().ok()?;
+    }
+    for _ in 0..32 {
+        r.read_d().ok()?;
+    }
+    for _ in 0..4 {
+        r.read_d().ok()?;
+    }
+    let accuracy = r.read_d().ok()?;
+    Some((actor_id, ui.max_load, ui.cast_spd, accuracy))
+}
+
+fn read_char_effects_json_ro(db_path: &Path, char_name: &str) -> Result<Vec<Value>, String> {
+    let conn = open_db_readonly(db_path)?;
+    let raw: String = conn
+        .query_row(
+            "SELECT COALESCE(effects, '') FROM characters WHERE name = ?1",
+            rusqlite::params![char_name],
+            |r| r.get(0),
+        )
+        .map_err(|e| format!("read-only effects for '{char_name}': {e}"))?;
+    if raw.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    let parsed: Value = serde_json::from_str(&raw)
+        .map_err(|e| format!("parse effects json for '{char_name}': {e}"))?;
+    Ok(parsed.as_array().cloned().unwrap_or_default())
+}
+
+fn request_ui_stats(
+    client: &mut C4WireClient,
+    x: i32,
+    y: i32,
+    z: i32,
+    timeout: Duration,
+) -> Result<(i32, i32, i32), String> {
+    let my_id = client.actor_id().ok_or_else(|| "missing actor_id".to_string())?;
+    let seq = admin_teleport_and_appear(client, x, y, z, timeout)?;
+    client.pump(Duration::from_millis(120));
+    client
+        .packets_from(seq)
+        .filter(|p| p.opcode == Some(0x04))
+        .filter_map(|p| {
+            decode_ui_actor_max_load_cast_acc(&p.body)
+                .filter(|(aid, _, _, _)| *aid == my_id)
+                .map(|(_, max_load, cast_spd, acc)| (max_load, cast_spd, acc))
+        })
+        .last()
+        .ok_or_else(|| format!("missing UserInfo(0x04) for actor {my_id}"))
+}
+
+fn assert_ziggurat_denied(
+    client: &mut C4WireClient,
+    npc_id: i32,
+    spot: (i32, i32, i32),
+    label: &str,
+    timeout: Duration,
+) -> Result<(), String> {
+    let my_id = client.actor_id().ok_or_else(|| format!("{label}: missing actor_id"))?;
+    let html = talk_to_template_at(client, npc_id, spot.0, spot.1, spot.2, timeout)?;
+    if !html.contains("seven-signs-dungeon-teleport") {
+        return Err(format!("{label}: Ziggurat({npc_id}) HTML missing bypass: {}", truncate_chars(&html, 180)));
+    }
+    let seq = client.next_seq();
+    client.bypass("seven-signs-dungeon-teleport")?;
+    let reply = client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x0f) || p.opcode == Some(0x25))
+        .map_err(|e| format!("{label}: missing refusal packet (0x0f/0x25): {e}"))?;
+    client.pump(Duration::from_millis(120));
+    let leaked_tp = client.packets_from(seq).any(|p| {
+        p.opcode == Some(0x28)
+            && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == my_id)
+    });
+    if leaked_tp {
+        return Err(format!("{label}: player was teleported (0x28) past restricted Ziggurat({npc_id})"));
+    }
+    if reply.opcode == Some(0x0f) {
+        let msg = decode_npc_html_message(&reply.body)
+            .map_err(|e| format!("{label}: decode refusal html: {e}"))?
+            .html;
+        if !msg.contains("You cannot use this gate") {
+            return Err(format!("{label}: unexpected Ziggurat refusal html: {}", truncate_chars(&msg, 180)));
+        }
+    }
+    Ok(())
+}
+
+fn assert_ziggurat_allowed(
+    client: &mut C4WireClient,
+    npc_id: i32,
+    spot: (i32, i32, i32),
+    dest_xy: (i32, i32),
+    label: &str,
+    timeout: Duration,
+) -> Result<(), String> {
+    let my_id = client.actor_id().ok_or_else(|| format!("{label}: missing actor_id"))?;
+    talk_to_npc_at(client, npc_id, spot, timeout)?;
+    let seq = client.next_seq();
+    client.bypass("seven-signs-dungeon-teleport")?;
+    let tp_pkt = client
+        .wait_packet(seq, timeout, |p| {
+            p.opcode == Some(0x28)
+                && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == my_id)
+        })
+        .map_err(|e| format!("{label}: Ziggurat({npc_id}) teleport 0x28 missing: {e}"))?;
+    let tp = decode_teleport_to_location(&tp_pkt.body)
+        .map_err(|e| format!("{label}: decode 0x28: {e}"))?;
+    let d_dest = dist_2d(tp.x, tp.y, dest_xy.0, dest_xy.1);
+    let d_src = dist_2d(tp.x, tp.y, spot.0, spot.1);
+    if d_dest > 80.0 || d_src <= 100.0 {
+        return Err(format!("{label}: unexpected teleport coords ({},{},{}) d_dest={d_dest:.1} d_src={d_src:.1}", tp.x, tp.y, tp.z));
+    }
+    client.pump(Duration::from_millis(120));
+    Ok(())
+}
+
+fn wait_for_ssq_effect_wire_and_ui(
+    client: &mut C4WireClient,
+    since_seq: u64,
+    expected_id: i32,
+    timeout: Duration,
+) -> Result<(i32, Option<(i32, i32, i32)>), String> {
+    let my_id = client.actor_id().ok_or_else(|| "missing actor_id".to_string())?;
+    let deadline = Instant::now() + timeout;
+    let mut found_dur: Option<i32> = None;
+    let mut found_ui: Option<(i32, i32, i32)> = None;
+    while Instant::now() < deadline {
+        let _ = client.poll_packet(Duration::from_millis(150));
+        for p in client.packets_from(since_seq) {
+            if p.opcode == Some(0x7f)
+                && let Ok(entries) = decode_abnormal_status_entries(&p.body)
+                && let Some(&(_, lv, dur_s)) = entries.iter().find(|(id, _, _)| *id == expected_id)
+            {
+                if lv != 2 {
+                    return Err(format!("SSQ effect {expected_id} level={lv} != 2"));
+                }
+                found_dur = Some(dur_s);
+            } else if p.opcode == Some(0x04)
+                && let Some((aid, max_load, cast_spd, acc)) = decode_ui_actor_max_load_cast_acc(&p.body)
+                && aid == my_id
+            {
+                found_ui = Some((max_load, cast_spd, acc));
+            }
+        }
+        if let Some(dur) = found_dur
+            && found_ui.is_some()
+        {
+            return Ok((dur, found_ui));
+        }
+    }
+    Err(format!("timed out waiting for SSQ effect {expected_id} in 0x7f+0x04 (dur={found_dur:?} ui={found_ui:?})"))
+}
+
+fn run_live_ssq_gnosis_dungeon_and_blessing_probe(
+    config: &OracleConfig,
+    timeout: Duration,
+) -> Result<LiveSsqGnosisEvidence, String> {
+    const G1_ACC: &str = "headless_g1";
+    const G1_CHAR: &str = "HeadlessGn1";
+    const G2_ACC: &str = "headless_g2";
+    const G2_CHAR: &str = "HeadlessGn2";
+    const G3_ACC: &str = "headless_g3";
+    const G3_CHAR: &str = "HeadlessGn3";
+    const G4_ACC: &str = "headless_g4";
+    const G4_CHAR: &str = "HeadlessGn4";
+    const G5_ACC: &str = "headless_g5";
+    const G5_CHAR: &str = "HeadlessGn5";
+
+    const PRIEST_DAWN_ID: i32 = 8692;
+    const PRIEST_DAWN_SPOT: (i32, i32, i32) = (148_256, -55_504, -2_776);
+    const PRIEST_DUSK_ID: i32 = 8693;
+    const PRIEST_DUSK_SPOT: (i32, i32, i32) = (149_888, -56_624, -2_976);
+    const ZIGGURAT_8095_ID: i32 = 8095;
+    const ZIGGURAT_8095_SPOT: (i32, i32, i32) = (-41_564, 209_356, -5_088);
+    const ZIGGURAT_8103_ID: i32 = 8103;
+    const ZIGGURAT_8103_SPOT: (i32, i32, i32) = (-41_571, 210_126, -5_080);
+    const ZIGGURAT_8114_ID: i32 = 8114;
+    const ZIGGURAT_8114_SPOT: (i32, i32, i32) = (42_590, 143_933, -5_376);
+    const ZIGGURAT_8120_ID: i32 = 8120;
+    const ZIGGURAT_8120_SPOT: (i32, i32, i32) = (43_375, 143_937, -5_376);
+    const NECRO_LITH_SPOT: (i32, i32, i32) = (47_976, 154_060, -5_375);
+    const STONE_BLUE: i32 = 6360;
+    const STONE_GREEN: i32 = 6361;
+    const STONE_RED: i32 = 6362;
+
+    let ssq_world = read_json_file(&config.data_dir.join("World").join("c4_seven_signs.json"))?;
+    let locs = ssq_world
+        .get("locations")
+        .and_then(Value::as_object)
+        .ok_or_else(|| "c4_seven_signs.json missing locations object".to_string())?;
+    let first_spot = |npc_id: &str| -> Result<(i32, i32, i32), String> {
+        let arr = locs
+            .get(npc_id)
+            .and_then(Value::as_array)
+            .filter(|a| !a.is_empty())
+            .ok_or_else(|| format!("c4_seven_signs.json missing non-empty locations.{npc_id}"))?;
+        let row = arr[0]
+            .as_array()
+            .filter(|r| r.len() >= 3)
+            .ok_or_else(|| format!("c4_seven_signs.json bad coord tuple for {npc_id}"))?;
+        Ok((
+            i32::try_from(row[0].as_i64().ok_or_else(|| format!("{npc_id}: bad x"))?).map_err(|_| format!("{npc_id}: x overflow"))?,
+            i32::try_from(row[1].as_i64().ok_or_else(|| format!("{npc_id}: bad y"))?).map_err(|_| format!("{npc_id}: y overflow"))?,
+            i32::try_from(row[2].as_i64().ok_or_else(|| format!("{npc_id}: bad z"))?).map_err(|_| format!("{npc_id}: z overflow"))?,
+        ))
+    };
+    let all_spots = |npc_id: &str| -> Result<Vec<(i32, i32, i32)>, String> {
+        let arr = locs
+            .get(npc_id)
+            .and_then(Value::as_array)
+            .filter(|a| !a.is_empty())
+            .ok_or_else(|| format!("c4_seven_signs.json missing non-empty locations.{npc_id}"))?;
+        arr.iter()
+            .map(|row| {
+                let r = row
+                    .as_array()
+                    .filter(|r| r.len() >= 3)
+                    .ok_or_else(|| format!("c4_seven_signs.json bad coord tuple for {npc_id}"))?;
+                Ok((
+                    i32::try_from(r[0].as_i64().ok_or_else(|| format!("{npc_id}: bad x"))?).map_err(|_| format!("{npc_id}: x overflow"))?,
+                    i32::try_from(r[1].as_i64().ok_or_else(|| format!("{npc_id}: bad y"))?).map_err(|_| format!("{npc_id}: y overflow"))?,
+                    i32::try_from(r[2].as_i64().ok_or_else(|| format!("{npc_id}: bad z"))?).map_err(|_| format!("{npc_id}: z overflow"))?,
+                ))
+            })
+            .collect()
+    };
+    let dist_3d = |a: (i32, i32, i32), b: (i32, i32, i32)| -> f64 {
+        let dx = f64::from(a.0) - f64::from(b.0);
+        let dy = f64::from(a.1) - f64::from(b.1);
+        let dz = f64::from(a.2) - f64::from(b.2);
+        (dx * dx + dy * dy + dz * dz).sqrt()
+    };
+    let preacher_pts = all_spots("8093")?;
+    let orator_pts = all_spots("8094")?;
+    // Pick a Preacher(8093) and Orator(8094) isolated by >700 units from every opposing herald
+    // so cross-faction negative controls cannot be hit by a neighboring town NPC (e.g. 8093[0] is
+    // 427u from 8094[1]).
+    let preacher_spot = preacher_pts
+        .iter()
+        .copied()
+        .find(|p| orator_pts.iter().all(|o| dist_3d(*p, *o) > 700.0))
+        .ok_or_else(|| "no isolated Preacher(8093) spot >700u from all Orator(8094)".to_string())?;
+    let orator_spot = orator_pts
+        .iter()
+        .copied()
+        .find(|o| preacher_pts.iter().all(|p| dist_3d(*o, *p) > 700.0))
+        .ok_or_else(|| "no isolated Orator(8094) spot >700u from all Preacher(8093)".to_string())?;
+    let far_from_all = |base: (i32, i32, i32)| -> Result<(i32, i32, i32), String> {
+        for (dx, dy) in [(600, 0), (-600, 0), (0, 600), (0, -600)] {
+            let cand = (base.0 + dx, base.1 + dy, base.2);
+            if preacher_pts.iter().chain(orator_pts.iter()).all(|h| dist_3d(cand, *h) > 550.0) {
+                return Ok(cand);
+            }
+        }
+        Err(format!("no out-of-range (>550u) offset beside {base:?}"))
+    };
+    let far_orator_spot = far_from_all(orator_spot)?;
+    let far_preacher_spot = far_from_all(preacher_spot)?;
+    let blacksmith_spot = first_spot("8126")?;
+
+    let _slot = config.acquire_server_slot();
+    let ini = format!(
+        "{}
+[General]
+spRate = 25000
+dropChanceRate = 200
+
+[SevenSigns]
+enabled = true
+phaseMinutes = 1
+festivalMinPlayers = 1
+restrictDungeons = true
+",
+        oracle_base_ini_content()
+    );
+    let opts = HarnessOptions {
+        data_dir: Some(config.data_dir.clone()),
+        ini_content: Some(ini),
+        require_observer: false,
+        temp_prefix: "l2-oracle-d8-ssq-gnosis-",
+        ..HarnessOptions::default()
+    };
+    let env = oracle_env();
+    let harness = ServerHarness::spawn_custom(
+        &config.repo_root,
+        &config.binary_path,
+        opts,
+        Duration::from_secs(30),
+        &env,
+    )?;
+    let game_port = harness.game_port();
+    let db_path = harness.db_path().to_path_buf();
+
+    let res = (|| -> Result<LiveSsqGnosisEvidence, String> {
+        // 5 real TCP characters: 2 Dawn (Fighter + Mage), 2 Dusk (Fighter + Mage), 1 Unregistered Fighter.
+        let (mut g1, _) = login_or_create_char(game_port, G1_ACC, G1_CHAR, 0, timeout)?;
+        let (mut g2, _) = login_or_create_char(game_port, G2_ACC, G2_CHAR, 10, timeout)?;
+        let (mut g3, _) = login_or_create_char(game_port, G3_ACC, G3_CHAR, 0, timeout)?;
+        let (mut g4, _) = login_or_create_char(game_port, G4_ACC, G4_CHAR, 10, timeout)?;
+        let (mut g5, _) = login_or_create_char(game_port, G5_ACC, G5_CHAR, 0, timeout)?;
+
+        // Wait for Competition period (1).
+        let mut seen_periods = Vec::new();
+        wait_ssq_period_full(&mut g1, 1, Duration::from_secs(20), &mut seen_periods)?;
+
+        // Phase A negative controls:
+        // 1) Unregistered player denied at both Necropolis (8095) and Catacomb (8114).
+        assert_ziggurat_denied(&mut g5, ZIGGURAT_8095_ID, ZIGGURAT_8095_SPOT, "compete_unreg_8095", timeout)?;
+        assert_ziggurat_denied(&mut g5, ZIGGURAT_8114_ID, ZIGGURAT_8114_SPOT, "compete_unreg_8114", timeout)?;
+
+        // 2) Preacher(8093), Orator(8094), and Blacksmith of Mammon(8126) must NOT spawn during Competition.
+        for (tid, spot, label) in [
+            (8093, preacher_spot, "Preacher(8093)"),
+            (8094, orator_spot, "Orator(8094)"),
+            (8126, blacksmith_spot, "Blacksmith(8126)"),
+        ] {
+            let seq = admin_teleport_and_appear(&mut g5, spot.0, spot.1, spot.2, timeout)?;
+            g5.pump(Duration::from_millis(200));
+            let present = g5
+                .packets_from(seq)
+                .filter(|p| p.opcode == Some(0x16))
+                .filter_map(|p| decode_npc_info_header(&p.body).ok())
+                .any(|n| n.template_id == tid);
+            if present {
+                return Err(format!("{label} must not spawn during Competition period"));
+            }
+        }
+
+        // Register Dawn Seal 2 (Gnosis) on g1 (Fighter) and g2 (Mage).
+        for (client, label) in [(&mut g1, "g1"), (&mut g2, "g2")] {
+            talk_to_npc_at(client, PRIEST_DAWN_ID, PRIEST_DAWN_SPOT, timeout)?;
+            let seq_j = client.next_seq();
+            client.bypass("seven-signs join 2")?;
+            let html = client
+                .wait_packet(seq_j, timeout, |p| p.opcode == Some(0x0f))
+                .map_err(|e| format!("{label} join Dawn Gnosis html missing: {e}"))
+                .and_then(|p| decode_npc_html_message(&p.body).map_err(|e| e.to_string()))?
+                .html;
+            if !html.contains("Registered with Dawn for the Seal of Gnosis.") {
+                return Err(format!("{label} Dawn Gnosis join unexpected html: {}", truncate_chars(&html, 180)));
+            }
+        }
+        // Register Dusk Seal 2 (Gnosis) on g3 (Fighter) and g4 (Mage).
+        for (client, label) in [(&mut g3, "g3"), (&mut g4, "g4")] {
+            talk_to_npc_at(client, PRIEST_DUSK_ID, PRIEST_DUSK_SPOT, timeout)?;
+            let seq_j = client.next_seq();
+            client.bypass("seven-signs join 2")?;
+            let html = client
+                .wait_packet(seq_j, timeout, |p| p.opcode == Some(0x0f))
+                .map_err(|e| format!("{label} join Dusk Gnosis html missing: {e}"))
+                .and_then(|p| decode_npc_html_message(&p.body).map_err(|e| e.to_string()))?
+                .html;
+            if !html.contains("Registered with Dusk for the Seal of Gnosis.") {
+                return Err(format!("{label} Dusk Gnosis join unexpected html: {}", truncate_chars(&html, 180)));
+            }
+        }
+
+        // Positive control during Competition: registered g1 enters Necropolis (8095) and exits via (8103).
+        assert_ziggurat_allowed(&mut g1, ZIGGURAT_8095_ID, ZIGGURAT_8095_SPOT, (-41_570, 209_785), "compete_dawn_enter_8095", timeout)?;
+        assert_ziggurat_allowed(&mut g1, ZIGGURAT_8103_ID, ZIGGURAT_8103_SPOT, (-41_567, 209_292), "compete_dawn_exit_8103", timeout)?;
+
+        // Level g1 to 36 Warrior with D-grade gear and kill real Lith Medium (1170) to loot real Seal Stones.
+        admin_set_level(&mut g1, 36, timeout)?;
+        admin_change_class(&mut g1, 1, timeout)?;
+        admin_full_buff(&mut g1, timeout)?;
+        equip_admin_item(&mut g1, "weapon-d", 129, timeout)?;
+        equip_admin_item(&mut g1, "armor-d", 352, timeout)?;
+        admin_give_item_local(&mut g1, G1_CHAR, 1463, 200, timeout)?;
+        g1.auto_soulshot(1463, true)?;
+
+        let mut killed_oids = std::collections::BTreeSet::new();
+        let (mut blue_held, mut green_held, mut red_held) = (0i64, 0i64, 0i64);
+        for _attempt in 0..4 {
+            let seq_cat = admin_teleport_and_appear(&mut g1, NECRO_LITH_SPOT.0, NECRO_LITH_SPOT.1, NECRO_LITH_SPOT.2, timeout)?;
+            g1.pump(Duration::from_millis(250));
+            let mob = collect_live_npc_map(&g1, seq_cat)
+                .into_iter()
+                .find(|(oid, (tid, _, _, _, _))| *tid == 1170 && !killed_oids.contains(oid));
+            if let Some((mob_oid, (_, _, mx, my, mz))) = mob {
+                killed_oids.insert(mob_oid);
+                admin_teleport_and_appear(&mut g1, mx + 25, my, mz, timeout)?;
+                let _ = kill_and_pickup_seal_stones(&mut g1, mob_oid, mx, my, mz, Duration::from_secs(20))?;
+            }
+            blue_held = query_item_amount_ro(&db_path, G1_CHAR, STONE_BLUE)?;
+            green_held = query_item_amount_ro(&db_path, G1_CHAR, STONE_GREEN)?;
+            red_held = query_item_amount_ro(&db_path, G1_CHAR, STONE_RED)?;
+            if blue_held + green_held + red_held > 0 {
+                break;
+            }
+        }
+        let (contrib_stone, contrib_amt) = if blue_held > 0 {
+            (STONE_BLUE, blue_held.min(100))
+        } else if green_held > 0 {
+            (STONE_GREEN, green_held.min(100))
+        } else if red_held > 0 {
+            (STONE_RED, red_held.min(100))
+        } else {
+            return Err(format!("Lith Medium (1170) kill dropped/picked zero Seal Stones (b={blue_held},g={green_held},r={red_held})"));
+        };
+        talk_to_npc_at(&mut g1, PRIEST_DAWN_ID, PRIEST_DAWN_SPOT, timeout)?;
+        let seq_con = g1.next_seq();
+        g1.bypass(&format!("seven-signs contribute {contrib_stone} {contrib_amt}"))?;
+        let con_html = g1
+            .wait_packet(seq_con, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| format!("contribute html missing: {e}"))
+            .and_then(|p| decode_npc_html_message(&p.body).map_err(|e| e.to_string()))?
+            .html;
+        if !con_html.contains("Contributed") {
+            return Err(format!("Seal Stone contribute did not confirm: {}", truncate_chars(&con_html, 180)));
+        }
+
+        // Wait for Seal Validation (period 3). Dawn wins with owners = [0, 0, 2, 0] (Gnosis ONLY!).
+        wait_ssq_period_full(&mut g1, 3, Duration::from_secs(90), &mut seen_periods)?;
+        let SsqStatusFull::Page4(p4) = req_ssq_page(&mut g1, 4, timeout)? else {
+            return Err("expected SSQStatus page 4 during Seal Validation".to_string());
+        };
+        if p4.period != 3 || p4.outcome_winner != 2 {
+            return Err(format!("expected Validation winner=2 (Dawn), got p4={p4:?}"));
+        }
+        let seal_owner = |id: u8| p4.seals.iter().find(|s| s.0 == id).map(|s| s.1);
+        if seal_owner(1) != Some(0) || seal_owner(2) != Some(2) || seal_owner(3) != Some(0) {
+            return Err(format!("expected owners=(Avarice=0,Gnosis=2,Strife=0), got {:?}", p4.seals));
+        }
+
+        // Give the 1s Seven Signs tick time to spawn 8093, 8094, and 8126.
+        std::thread::sleep(Duration::from_millis(1500));
+
+        // === Part 1: seven_signs.dungeon_access full unseeded E2E ===
+        // Controlled Catacomb (Seal 2 = Gnosis): winner allowed in + mobs visible + exit allowed; loser & unregistered denied.
+        assert_ziggurat_allowed(&mut g1, ZIGGURAT_8114_ID, ZIGGURAT_8114_SPOT, (43_050, 143_933), "validate_dawn_enter_catacomb_8114", timeout)?;
+        let seq_mob = admin_teleport_and_appear(&mut g1, NECRO_LITH_SPOT.0, NECRO_LITH_SPOT.1, NECRO_LITH_SPOT.2, timeout)?;
+        g1.pump(Duration::from_millis(200));
+        let catacomb_mobs = collect_live_npc_map(&g1, seq_mob)
+            .into_iter()
+            .filter(|(_, (tid, _, _, _, _))| *tid == 1170)
+            .count();
+        if catacomb_mobs == 0 {
+            return Err("expected live Catacomb monsters (1170) visible during Seal Validation".to_string());
+        }
+        assert_ziggurat_allowed(&mut g1, ZIGGURAT_8120_ID, ZIGGURAT_8120_SPOT, (42_514, 143_917), "validate_dawn_exit_catacomb_8120", timeout)?;
+        assert_ziggurat_denied(&mut g3, ZIGGURAT_8114_ID, ZIGGURAT_8114_SPOT, "validate_dusk_denied_catacomb_8114", timeout)?;
+        assert_ziggurat_denied(&mut g5, ZIGGURAT_8114_ID, ZIGGURAT_8114_SPOT, "validate_unreg_denied_catacomb_8114", timeout)?;
+
+        // Uncontrolled Necropolis (Seal 1 = Avarice): winner WITHOUT Avarice control must be DENIED!
+        assert_ziggurat_denied(&mut g1, ZIGGURAT_8095_ID, ZIGGURAT_8095_SPOT, "validate_dawn_no_avarice_denied_8095", timeout)?;
+
+        // Blacksmith of Mammon (8126, Gnosis-gated): spawned dynamically, Dawn winner authorized, Dusk loser refused.
+        let bs_dawn_html = talk_to_template_at(&mut g1, 8126, blacksmith_spot.0, blacksmith_spot.1, blacksmith_spot.2, timeout)?;
+        if !bs_dawn_html.contains("Blacksmith of Mammon") || bs_dawn_html.contains("not authorized") {
+            return Err(format!("Dawn winner denied Blacksmith of Mammon (8126): {}", truncate_chars(&bs_dawn_html, 180)));
+        }
+        let bs_dusk_html = talk_to_template_at(&mut g3, 8126, blacksmith_spot.0, blacksmith_spot.1, blacksmith_spot.2, timeout)?;
+        if !bs_dusk_html.contains("not authorized") {
+            return Err(format!("Dusk loser was NOT refused by Blacksmith of Mammon (8126): {}", truncate_chars(&bs_dusk_html, 180)));
+        }
+
+        // === Part 2: seven_signs.priest_blessing full unseeded E2E ===
+        // Confirm Preacher(8093) and Orator(8094) are spawned live.
+        let seq_sp = admin_teleport_and_appear(&mut g5, preacher_spot.0, preacher_spot.1, preacher_spot.2, timeout)?;
+        g5.pump(Duration::from_millis(200));
+        let saw_8093 = g5.packets_from(seq_sp).filter(|p| p.opcode == Some(0x16)).filter_map(|p| decode_npc_info_header(&p.body).ok()).any(|n| n.template_id == 8093);
+        let seq_so = admin_teleport_and_appear(&mut g5, orator_spot.0, orator_spot.1, orator_spot.2, timeout)?;
+        g5.pump(Duration::from_millis(200));
+        let saw_8094 = g5.packets_from(seq_so).filter(|p| p.opcode == Some(0x16)).filter_map(|p| decode_npc_info_header(&p.body).ok()).any(|n| n.template_id == 8094);
+        if !saw_8093 || !saw_8094 {
+            return Err(format!("Gnosis heralds missing during Seal Validation: saw_8093={saw_8093} saw_8094={saw_8094}"));
+        }
+
+        // Negative control 1: unregistered g5 standing beside both Orator(8094) and Preacher(8093).
+        std::thread::sleep(Duration::from_millis(1500));
+        admin_teleport_and_appear(&mut g5, preacher_spot.0, preacher_spot.1, preacher_spot.2, timeout)?;
+        std::thread::sleep(Duration::from_millis(1500));
+        if !read_char_effects_json_ro(&db_path, G5_CHAR)?.is_empty() {
+            return Err("unregistered player (side=0) received a Seven Signs blessing/curse".to_string());
+        }
+
+        // Negative control 2: distance > 500 receives nothing + capture baseline UserInfo stats cleanly.
+        let (base_g1_load, _, _) = request_ui_stats(&mut g1, far_orator_spot.0, far_orator_spot.1, far_orator_spot.2, timeout)?;
+        let (_, _, base_g3_acc) = request_ui_stats(&mut g3, far_preacher_spot.0, far_preacher_spot.1, far_preacher_spot.2, timeout)?;
+        let (_, base_g4_cast, _) = request_ui_stats(&mut g4, far_preacher_spot.0, far_preacher_spot.1, far_preacher_spot.2, timeout)?;
+        let _ = request_ui_stats(&mut g2, far_orator_spot.0, far_orator_spot.1, far_orator_spot.2, timeout)?;
+        std::thread::sleep(Duration::from_millis(1600));
+        for cname in [G1_CHAR, G2_CHAR, G3_CHAR, G4_CHAR] {
+            let effs = read_char_effects_json_ro(&db_path, cname)?;
+            if effs.iter().any(|e| e.get("key").and_then(Value::as_str) == Some("seven_signs")) {
+                return Err(format!("{cname} received seven_signs effect at distance > 500"));
+            }
+        }
+
+        // Negative control 3: cross-faction proximity (Dawn beside Preacher 8093, Dusk beside Orator 8094).
+        admin_teleport_and_appear(&mut g1, preacher_spot.0 + 30, preacher_spot.1, preacher_spot.2, timeout)?;
+        admin_teleport_and_appear(&mut g3, orator_spot.0 + 30, orator_spot.1, orator_spot.2, timeout)?;
+        std::thread::sleep(Duration::from_millis(1600));
+        for cname in [G1_CHAR, G3_CHAR] {
+            let effs = read_char_effects_json_ro(&db_path, cname)?;
+            if effs.iter().any(|e| e.get("key").and_then(Value::as_str) == Some("seven_signs")) {
+                return Err(format!("{cname} received cross-faction seven_signs effect"));
+            }
+        }
+
+        // Positive controls: move each character within 500 of their matching herald and verify 0x7f, 0x04 stats & DB.
+        let seq_g1 = admin_teleport_and_appear(&mut g1, orator_spot.0 + 30, orator_spot.1, orator_spot.2, timeout)?;
+        let seq_g2 = admin_teleport_and_appear(&mut g2, orator_spot.0 + 30, orator_spot.1, orator_spot.2, timeout)?;
+        let seq_g3 = admin_teleport_and_appear(&mut g3, preacher_spot.0 + 30, preacher_spot.1, preacher_spot.2, timeout)?;
+        let seq_g4 = admin_teleport_and_appear(&mut g4, preacher_spot.0 + 30, preacher_spot.1, preacher_spot.2, timeout)?;
+
+        let (g1_dur, g1_ui) = wait_for_ssq_effect_wire_and_ui(&mut g1, seq_g1, SSQ_BLESSING_WINNER_FIGHTER, Duration::from_secs(6))?;
+        let (g2_dur, _) = wait_for_ssq_effect_wire_and_ui(&mut g2, seq_g2, SSQ_BLESSING_WINNER_MAGE, Duration::from_secs(6))?;
+        let (g3_dur, g3_ui) = wait_for_ssq_effect_wire_and_ui(&mut g3, seq_g3, SSQ_BLESSING_LOSER_FIGHTER, Duration::from_secs(6))?;
+        let (g4_dur, g4_ui) = wait_for_ssq_effect_wire_and_ui(&mut g4, seq_g4, SSQ_BLESSING_LOSER_MAGE, Duration::from_secs(6))?;
+
+        let (g1_load, _, _) = g1_ui.ok_or_else(|| "missing g1 post-4364 UserInfo".to_string())?;
+        let (_, _, g3_acc) = g3_ui.ok_or_else(|| "missing g3 post-4361 UserInfo".to_string())?;
+        let (_, g4_cast, _) = g4_ui.ok_or_else(|| "missing g4 post-4362 UserInfo".to_string())?;
+        if g1_load <= base_g1_load {
+            return Err(format!("4364 winner fighter maxLoad did not increase: base={base_g1_load} after={g1_load}"));
+        }
+        if g3_acc != base_g3_acc - 10 {
+            return Err(format!("4361 loser fighter accuracy delta != -10: base={base_g3_acc} after={g3_acc}"));
+        }
+        if g4_cast >= base_g4_cast {
+            return Err(format!("4362 loser mage castSpd did not drop: base={base_g4_cast} after={g4_cast}"));
+        }
+        for (label, dur) in [("4364", g1_dur), ("4365", g2_dur), ("4361", g3_dur), ("4362", g4_dur)] {
+            if !(1180..=1200).contains(&dur) {
+                return Err(format!("{label} duration_s={dur} outside 1180..=1200"));
+            }
+        }
+
+        // Verify persisted DB state & single-effect non-refresh (alreadyHas negative control).
+        let g1_effs_1 = read_char_effects_json_ro(&db_path, G1_CHAR)?;
+        let g1_ssq_1: Vec<&Value> = g1_effs_1
+            .iter()
+            .filter(|e| e.get("key").and_then(Value::as_str) == Some("seven_signs"))
+            .collect();
+        if g1_ssq_1.len() != 1
+            || g1_ssq_1[0].get("id").and_then(Value::as_i64) != Some(i64::from(SSQ_BLESSING_WINNER_FIGHTER))
+            || g1_ssq_1[0].get("dispellable").and_then(Value::as_bool) != Some(false)
+        {
+            return Err(format!("unexpected g1 persisted seven_signs effect: {g1_ssq_1:?}"));
+        }
+        let first_exp = g1_ssq_1[0].get("expiresAt").and_then(Value::as_f64).unwrap_or(0.0);
+        let first_seq = g1_ssq_1[0].get("sequence").and_then(Value::as_i64).unwrap_or(0);
+        std::thread::sleep(Duration::from_millis(2200));
+        let g1_effs_2 = read_char_effects_json_ro(&db_path, G1_CHAR)?;
+        let g1_ssq_2: Vec<&Value> = g1_effs_2
+            .iter()
+            .filter(|e| e.get("key").and_then(Value::as_str) == Some("seven_signs"))
+            .collect();
+        let second_exp = g1_ssq_2.first().and_then(|e| e.get("expiresAt")).and_then(Value::as_f64).unwrap_or(0.0);
+        let second_seq = g1_ssq_2.first().and_then(|e| e.get("sequence")).and_then(Value::as_i64).unwrap_or(0);
+        if g1_ssq_2.len() != 1 || second_exp != first_exp || second_seq != first_seq {
+            return Err(format!(
+                "alreadyHas violated: count={} exp1={first_exp} exp2={second_exp} seq1={first_seq} seq2={second_seq}",
+                g1_ssq_2.len()
+            ));
+        }
+
+        // Verify persisted effects on g2 (4365), g3 (4361), g4 (4362).
+        for (cname, want_id, want_type) in [
+            (G2_CHAR, SSQ_BLESSING_WINNER_MAGE, "buff"),
+            (G3_CHAR, SSQ_BLESSING_LOSER_FIGHTER, "debuff"),
+            (G4_CHAR, SSQ_BLESSING_LOSER_MAGE, "debuff"),
+        ] {
+            let effs = read_char_effects_json_ro(&db_path, cname)?;
+            let matched: Vec<&Value> = effs
+                .iter()
+                .filter(|e| e.get("key").and_then(Value::as_str) == Some("seven_signs"))
+                .collect();
+            if matched.len() != 1
+                || matched[0].get("id").and_then(Value::as_i64) != Some(i64::from(want_id))
+                || matched[0].get("type").and_then(Value::as_str) != Some(want_type)
+                || matched[0].get("dispellable").and_then(Value::as_bool) != Some(false)
+            {
+                return Err(format!("{cname} persisted seven_signs mismatch: want=({want_id},{want_type}) got={matched:?}"));
+            }
+        }
+
+        // Verify canonical dialog HTML + home refresh on both Orator(8094) and Preacher(8093).
+        let o_html = talk_to_template_at(&mut g1, 8094, orator_spot.0, orator_spot.1, orator_spot.2, timeout)?;
+        if !o_html.contains("Orator of Revelations") || !o_html.contains("I bless nearby members of the winning faction.") || !o_html.contains("20 minutes") {
+            return Err(format!("Orator(8094) unexpected dialog html: {}", truncate_chars(&o_html, 180)));
+        }
+        let seq_oh = g1.next_seq();
+        g1.bypass("seven-signs home")?;
+        let oh_html = g1.wait_packet(seq_oh, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| format!("Orator home bypass missing: {e}"))
+            .and_then(|p| decode_npc_html_message(&p.body).map_err(|e| e.to_string()))?
+            .html;
+        if !oh_html.contains("Orator of Revelations") {
+            return Err(format!("Orator home refresh unexpected html: {}", truncate_chars(&oh_html, 180)));
+        }
+
+        let p_html = talk_to_template_at(&mut g3, 8093, preacher_spot.0, preacher_spot.1, preacher_spot.2, timeout)?;
+        if !p_html.contains("Preacher of Doom") || !p_html.contains("I curse nearby members of the defeated faction.") || !p_html.contains("20 minutes") {
+            return Err(format!("Preacher(8093) unexpected dialog html: {}", truncate_chars(&p_html, 180)));
+        }
+        let seq_ph = g3.next_seq();
+        g3.bypass("seven-signs home")?;
+        let ph_html = g3.wait_packet(seq_ph, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| format!("Preacher home bypass missing: {e}"))
+            .and_then(|p| decode_npc_html_message(&p.body).map_err(|e| e.to_string()))?
+            .html;
+        if !ph_html.contains("Preacher of Doom") {
+            return Err(format!("Preacher home refresh unexpected html: {}", truncate_chars(&ph_html, 180)));
+        }
+
+        for c in [&mut g5, &mut g4, &mut g3, &mut g2, &mut g1] {
+            c.logout_graceful(Duration::from_secs(2));
+        }
+
+        Ok(LiveSsqGnosisEvidence {
+            dungeon_summary: format!(
+                "unseeded phaseMinutes=1 cycle={seen_periods:?} owners=[0,2,0]: unreg denied (8095/8114), compete Dawn allowed (8095/8103), validate Dawn Catacomb(8114) allowed + {catacomb_mobs} live Lith(1170) + exit(8120), Dusk/unreg denied (8114), Dawn no-Avarice denied (8095), Blacksmith(8126) Dawn ok/Dusk refused"
+            ),
+            blessing_summary: format!(
+                "unseeded 8093/8094 absent in compete, spawned in Gnosis validation; dialog+home verified; >500/unreg/cross-faction/alreadyHas blocked; 4364 load {base_g1_load}->{g1_load}, 4365 ok, 4361 acc {base_g3_acc}->{g3_acc}, 4362 cast {base_g4_cast}->{g4_cast}"
+            ),
+        })
+    })();
+    drop(harness);
+    res
 }
 
 
