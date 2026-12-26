@@ -34,7 +34,7 @@ use l2_quest_core::registry::{disabled_reason, DISABLED_QUEST_REASONS};
 use l2_quest_core::scripted;
 use l2_quest_core::second_prof;
 use l2_quest_core::third_profession;
-use l2_siege_core::catalog_data::{CASTLE_DEFS, GLUDIO_DEF};
+use l2_siege_core::catalog_data::{CASTLE_DEFS, GLUDIO_DEF, SIEGE_NPC_TEMPLATES};
 use l2_siege_core::manor_data::MANOR_SEEDS;
 use l2_skills_core::skill_rules::resolve_rule;
 
@@ -660,11 +660,12 @@ fn parse_item_row(raw: &Value) -> Option<ItemDump> {
     let drop_allowed = etc
         .and_then(|e| e.get("drop"))
         .and_then(Value::as_bool)
-        .unwrap_or_else(|| is_droppable_item(self_id, false, default_trade));
+        .unwrap_or_else(|| is_droppable_item(self_id, false, trade));
+    let hero_indestructible = (6611..=6621).contains(&self_id);
     let destruct = etc
         .and_then(|e| e.get("destruct"))
         .and_then(Value::as_bool)
-        .unwrap_or_else(|| is_destroyable_item(self_id, 1, false, false, false));
+        .unwrap_or_else(|| is_destroyable_item(self_id, 1, false, false, hero_indestructible));
 
     let grade_raw = val_str(etc.and_then(|e| e.get("rank")));
     let grade = if grade_raw.is_empty() {
@@ -1059,7 +1060,114 @@ fn load_npc_rewards_map(
             }
         }
     }
+
+    // Apply Grand Boss epicDrops overlay (matching `data_loader::apply_epic_drops`).
+    if let Some(gb) =
+        read_json_value_optional(&data_dir.join("RaidBoss").join("c4_grand_bosses.json"))?
+    {
+        if let Some(epic_drops) = gb.get("epicDrops").and_then(Value::as_array) {
+            for drop in epic_drops {
+                let (Some(npc_id), Some(item_id)) = (
+                    val_u32(drop.get("npcId")),
+                    val_u32(drop.get("itemId")),
+                ) else {
+                    continue;
+                };
+                let min = val_u32(drop.get("min")).unwrap_or(1);
+                let max = val_u32(drop.get("max")).unwrap_or(min).max(min);
+                let chance = val_f64(drop.get("chance"), 0.0).max(0.0);
+                let entry = map.entry(npc_id).or_default();
+                entry
+                    .0
+                    .groups
+                    .retain(|g| !g.items.iter().any(|it| it.item_id == item_id));
+                entry.0.groups.push(DropGroupDump {
+                    overall: chance,
+                    items: vec![DropItemDump {
+                        item_id,
+                        min,
+                        max,
+                        chance: 100.0,
+                    }],
+                });
+                entry.0.group_count = entry.0.groups.len();
+                entry.0.item_count = entry.0.groups.iter().map(|g| g.items.len()).sum();
+            }
+        }
+    }
     Ok(map)
+}
+
+fn seven_signs_npc_name(id: u32) -> Option<&'static str> {
+    if (8078..=8084).contains(&id) || matches!(id, 8168 | 8692 | 8694) {
+        Some("Priest of Dawn")
+    } else if (8085..=8091).contains(&id) || matches!(id, 8169 | 8693 | 8695) {
+        Some("Dusk Priestess")
+    } else if (8127..=8131).contains(&id) || (8137..=8141).contains(&id) {
+        Some("Festival Guide")
+    } else if id == 8092 {
+        Some("Black Marketeer of Mammon")
+    } else if id == 8093 {
+        Some("Preacher of Doom")
+    } else if id == 8094 {
+        Some("Orator of Revelations")
+    } else if id == 8111 {
+        Some("Necropolis Gatekeeper")
+    } else if id == 8112 {
+        Some("Catacomb Gatekeeper")
+    } else if id == 8113 {
+        Some("Merchant of Mammon")
+    } else if id == 8126 {
+        Some("Blacksmith of Mammon")
+    } else {
+        None
+    }
+}
+
+fn synthetic_npc_dump(
+    id: u32,
+    name: &str,
+    title: &str,
+    kind: &str,
+    spawns_map: &HashMap<u32, Vec<NpcSpawnEntryDump>>,
+    rewards_map: &HashMap<u32, (NpcDropSummaryDump, NpcDropSummaryDump)>,
+) -> NpcDump {
+    let spawns = spawns_map.get(&id).cloned().unwrap_or_default();
+    let spawn_count = spawns
+        .iter()
+        .map(|s| {
+            if s.total > 0 {
+                u64::from(s.total)
+            } else {
+                s.coords.len() as u64
+            }
+        })
+        .sum();
+    let (drops, spoils) = rewards_map.get(&id).cloned().unwrap_or_default();
+    NpcDump {
+        self_id: id,
+        name: name.to_string(),
+        title: title.to_string(),
+        kind: kind.to_string(),
+        level: 70,
+        hostile: false,
+        max_hp: 2444.46818899627,
+        max_mp: 1345.8,
+        p_atk: 688.863725587608,
+        m_atk: 470.404627426724,
+        p_def: 295.91597408024,
+        m_def: 216.538467292763,
+        exp: 0.1,
+        sp: 10,
+        radius: 8.0,
+        height: 25.0,
+        aggro_range: 0.0,
+        clan: None,
+        spawn_count,
+        spawns,
+        drops,
+        spoils,
+    }
 }
 
 fn load_npc_spawns_map(
@@ -1136,10 +1244,10 @@ fn load_npc_spawns_map(
         }
     }
 
-    // Synthetic late-town & ziggurat spawns (matching `append_synthetic_gatekeeper_spawns`).
-    let existing_ids: HashSet<u32> = by_npc.keys().copied().collect();
+    // Synthetic late-town, ziggurat, and Surveyor Mara (90002) spawns (matching `append_synthetic_gatekeeper_spawns`).
+    let base_ids: HashSet<u32> = by_npc.keys().copied().collect();
     for &(id, _, _, _, x, y, z) in LATE_TOWN_NPC_SYNTHETIC {
-        if !existing_ids.contains(&id) {
+        if !base_ids.contains(&id) {
             total_spawned += 1;
             by_npc.entry(id).or_default().push(NpcSpawnEntryDump {
                 area_id: "c4_late_town_gatekeepers".to_string(),
@@ -1160,7 +1268,203 @@ fn load_npc_spawns_map(
             coords: vec![NpcSpawnCoordDump { x, y, z }],
         });
     }
-    area_count += 2;
+    total_spawned += 1;
+    by_npc.entry(90002).or_default().push(NpcSpawnEntryDump {
+        area_id: "c4-service-npcs".to_string(),
+        total: 1,
+        respawn_sec: 60,
+        period: "always".to_string(),
+        coords: vec![NpcSpawnCoordDump {
+            x: 174126,
+            y: 54022,
+            z: -4368,
+        }],
+    });
+    area_count += 3;
+
+    // Grand Boss ambient spawns (`data/RaidBoss/c4_grand_bosses.json#ambientSpawns`).
+    if let Some(gb) =
+        read_json_value_optional(&data_dir.join("RaidBoss").join("c4_grand_bosses.json"))?
+    {
+        if let Some(ambient) = gb.get("ambientSpawns").and_then(Value::as_array) {
+            if !ambient.is_empty() {
+                area_count += 1;
+                for sp in ambient {
+                    let Some(npc_id) = val_u32(sp.get("selfId")) else {
+                        continue;
+                    };
+                    let total = val_u32(sp.get("total")).unwrap_or(1);
+                    let respawn_sec = val_u32(sp.get("respawn")).unwrap_or(60);
+                    let coords = sp
+                        .get("coords")
+                        .and_then(Value::as_array)
+                        .map(|arr| {
+                            arr.iter()
+                                .map(|c| NpcSpawnCoordDump {
+                                    x: val_i32(c.get("locX"), 0),
+                                    y: val_i32(c.get("locY"), 0),
+                                    z: val_i32(c.get("locZ"), 0),
+                                })
+                                .collect::<Vec<_>>()
+                        })
+                        .unwrap_or_default();
+                    let count_add = if total > 0 {
+                        u64::from(total)
+                    } else {
+                        coords.len() as u64
+                    };
+                    total_spawned += count_add;
+                    by_npc.entry(npc_id).or_default().push(NpcSpawnEntryDump {
+                        area_id: "c4_grand_boss_ambient".to_string(),
+                        total,
+                        respawn_sec,
+                        period: "always".to_string(),
+                        coords,
+                    });
+                }
+            }
+        }
+    }
+
+    // Seven Signs priest/guide/Mammon fixed spawns (`data/World/c4_seven_signs.json#locations`).
+    let existing_before_services: HashSet<u32> = by_npc.keys().copied().collect();
+    if let Some(ss) =
+        read_json_value_optional(&data_dir.join("World").join("c4_seven_signs.json"))?
+    {
+        if let Some(locations) = ss.get("locations").and_then(Value::as_object) {
+            for (key, value) in locations {
+                let Ok(id) = key.parse::<u32>() else {
+                    continue;
+                };
+                if seven_signs_npc_name(id).is_none() || existing_before_services.contains(&id) {
+                    continue;
+                }
+                let Some(points) = value.as_array() else {
+                    continue;
+                };
+                let mut coords = Vec::new();
+                for pt in points {
+                    if let Some(parts) = pt.as_array() {
+                        if parts.len() >= 3 {
+                            coords.push(NpcSpawnCoordDump {
+                                x: val_i32(parts.first(), 0),
+                                y: val_i32(parts.get(1), 0),
+                                z: val_i32(parts.get(2), 0),
+                            });
+                        }
+                    }
+                }
+                if coords.is_empty() {
+                    continue;
+                }
+                area_count += 1;
+                total_spawned += 1;
+                by_npc.entry(id).or_default().push(NpcSpawnEntryDump {
+                    area_id: format!("seven_signs_{id}"),
+                    total: 1,
+                    respawn_sec: 0,
+                    period: "always".to_string(),
+                    coords,
+                });
+            }
+        }
+    }
+
+    // Castle service & manor fixed spawns (`data/World/c4_castle_services.json`).
+    if let Some(cs) =
+        read_json_value_optional(&data_dir.join("World").join("c4_castle_services.json"))?
+    {
+        if let Some(castles) = cs.get("castles").and_then(Value::as_array) {
+            for castle in castles {
+                let Some(castle_id) = val_u32(castle.get("id")) else {
+                    continue;
+                };
+                let Some(npcs) = castle.get("npcs").and_then(Value::as_array) else {
+                    continue;
+                };
+                let mut grouped: BTreeMap<(String, u32), Vec<NpcSpawnCoordDump>> = BTreeMap::new();
+                for entry in npcs {
+                    let Some(cols) = entry.as_array() else {
+                        continue;
+                    };
+                    let role = cols.first().and_then(Value::as_str).unwrap_or("");
+                    if cols.len() < 5
+                        || !matches!(role, "manor" | "wyvern" | "chamberlain" | "mass" | "mercenary")
+                    {
+                        continue;
+                    }
+                    let Some(npc_id) = val_u32(cols.get(1)) else {
+                        continue;
+                    };
+                    if existing_before_services.contains(&npc_id) {
+                        continue;
+                    }
+                    grouped.entry((role.to_string(), npc_id)).or_default().push(
+                        NpcSpawnCoordDump {
+                            x: val_i32(cols.get(2), 0),
+                            y: val_i32(cols.get(3), 0),
+                            z: val_i32(cols.get(4), 0),
+                        },
+                    );
+                }
+                for ((role, npc_id), coords) in grouped {
+                    let count = u32::try_from(coords.len()).unwrap_or(1).max(1);
+                    area_count += 1;
+                    total_spawned += u64::from(count);
+                    by_npc.entry(npc_id).or_default().push(NpcSpawnEntryDump {
+                        area_id: format!("{role}_{castle_id}_{npc_id}"),
+                        total: count,
+                        respawn_sec: 0,
+                        period: "always".to_string(),
+                        coords,
+                    });
+                }
+            }
+        }
+    }
+
+    // Castle siege herald spawns (`GLUDIO_DEF` + `CASTLE_DEFS`).
+    let mut herald_spawns: Vec<(u32, u32, i32, i32, i32)> = Vec::with_capacity(1 + CASTLE_DEFS.len());
+    #[allow(clippy::cast_possible_truncation)]
+    herald_spawns.push((
+        GLUDIO_DEF.id,
+        GLUDIO_DEF.herald.npc_id,
+        GLUDIO_DEF.herald.position.loc_x as i32,
+        GLUDIO_DEF.herald.position.loc_y as i32,
+        GLUDIO_DEF.herald.position.loc_z as i32,
+    ));
+    for c in CASTLE_DEFS {
+        #[allow(clippy::cast_possible_truncation)]
+        herald_spawns.push((
+            c.id,
+            c.herald.npc_id,
+            c.herald.position.loc_x as i32,
+            c.herald.position.loc_y as i32,
+            c.herald.position.loc_z as i32,
+        ));
+    }
+    for (castle_id, npc_id, x, y, z) in herald_spawns {
+        if !by_npc.contains_key(&npc_id) {
+            area_count += 1;
+            total_spawned += 1;
+            by_npc.entry(npc_id).or_default().push(NpcSpawnEntryDump {
+                area_id: format!("siege_herald_{castle_id}"),
+                total: 1,
+                respawn_sec: 0,
+                period: "always".to_string(),
+                coords: vec![NpcSpawnCoordDump { x, y, z }],
+            });
+        }
+    }
+
+    for list in by_npc.values_mut() {
+        list.sort_by(|a, b| {
+            a.area_id
+                .cmp(&b.area_id)
+                .then_with(|| a.total.cmp(&b.total))
+                .then_with(|| a.respawn_sec.cmp(&b.respawn_sec))
+        });
+    }
 
     Ok((by_npc, area_count, total_spawned))
 }
@@ -1397,63 +1701,31 @@ fn load_npcs(data_dir: &Path) -> Result<(Vec<NpcDump>, usize, u64), String> {
 
     // Synthetic late-town & ziggurat templates (matching `append_synthetic_gatekeeper_templates`).
     for &(id, name, title, kind, _, _, _) in LATE_TOWN_NPC_SYNTHETIC {
-        by_id.entry(id).or_insert_with(|| {
-            let spawns = spawns_map.get(&id).cloned().unwrap_or_default();
-            let spawn_count = spawns.iter().map(|s| u64::from(s.total.max(1))).sum();
-            NpcDump {
-                self_id: id,
-                name: name.to_string(),
-                title: title.to_string(),
-                kind: kind.to_string(),
-                level: 70,
-                hostile: false,
-                max_hp: 2444.46818899627,
-                max_mp: 1345.8,
-                p_atk: 688.863725587608,
-                m_atk: 470.404627426724,
-                p_def: 295.91597408024,
-                m_def: 216.538467292763,
-                exp: 0.1,
-                sp: 10,
-                radius: 8.0,
-                height: 25.0,
-                aggro_range: 0.0,
-                clan: None,
-                spawn_count,
-                spawns,
-                drops: NpcDropSummaryDump::default(),
-                spoils: NpcDropSummaryDump::default(),
-            }
-        });
+        by_id
+            .entry(id)
+            .or_insert_with(|| synthetic_npc_dump(id, name, title, kind, &spawns_map, &rewards_map));
     }
     for &(id, _, _, _) in ZIGGURAT_NPC_SYNTHETIC {
         by_id.entry(id).or_insert_with(|| {
-            let spawns = spawns_map.get(&id).cloned().unwrap_or_default();
-            let spawn_count = spawns.iter().map(|s| u64::from(s.total.max(1))).sum();
-            NpcDump {
-                self_id: id,
-                name: "Gatekeeper Ziggurat".to_string(),
-                title: String::new(),
-                kind: "Teleporter".to_string(),
-                level: 70,
-                hostile: false,
-                max_hp: 3862.0,
-                max_mp: 1493.0,
-                p_atk: 1314.0,
-                m_atk: 780.0,
-                p_def: 470.0,
-                m_def: 382.0,
-                exp: 0.0,
-                sp: 0,
-                radius: 7.0,
-                height: 15.0,
-                aggro_range: 0.0,
-                clan: None,
-                spawn_count,
-                spawns,
-                drops: NpcDropSummaryDump::default(),
-                spoils: NpcDropSummaryDump::default(),
-            }
+            let mut npc = synthetic_npc_dump(
+                id,
+                "Gatekeeper Ziggurat",
+                "",
+                "Teleporter",
+                &spawns_map,
+                &rewards_map,
+            );
+            npc.max_hp = 3862.0;
+            npc.max_mp = 1493.0;
+            npc.p_atk = 1314.0;
+            npc.m_atk = 780.0;
+            npc.p_def = 470.0;
+            npc.m_def = 382.0;
+            npc.exp = 0.0;
+            npc.sp = 0;
+            npc.radius = 7.0;
+            npc.height = 15.0;
+            npc
         });
     }
 
@@ -1473,6 +1745,187 @@ fn load_npcs(data_dir: &Path) -> Result<(Vec<NpcDump>, usize, u64), String> {
                 }
             }
         }
+    }
+
+    // Runtime-synthesized Seven Signs festival monsters & priests/guides/Mammon (`c4_seven_signs.json`).
+    if let Some(ss) =
+        read_json_value_optional(&data_dir.join("World").join("c4_seven_signs.json"))?
+    {
+        if let Some(monsters) = ss.get("monsters").and_then(Value::as_object) {
+            for (key, value) in monsters {
+                let Ok(id) = key.parse::<u32>() else {
+                    continue;
+                };
+                let Some(parts) = value.as_array() else {
+                    continue;
+                };
+                if parts.len() < 15 {
+                    continue;
+                }
+                by_id.entry(id).or_insert_with(|| {
+                    let name = parts
+                        .first()
+                        .and_then(Value::as_str)
+                        .unwrap_or("Festival Offering");
+                    let mut npc = synthetic_npc_dump(
+                        id,
+                        name,
+                        "",
+                        "Monster",
+                        &spawns_map,
+                        &rewards_map,
+                    );
+                    npc.level = val_i32(parts.get(1), 30);
+                    npc.hostile = true;
+                    npc.radius = val_f64(parts.get(2), 12.0);
+                    npc.height = val_f64(parts.get(3), 24.0);
+                    npc.max_hp = val_f64(parts.get(4), 500.0).max(1.0);
+                    npc.max_mp = val_f64(parts.get(5), 200.0).max(0.0);
+                    npc.p_atk = val_f64(parts.get(6), 100.0).max(0.0);
+                    npc.p_def = val_f64(parts.get(7), 100.0).max(1.0);
+                    npc.m_atk = val_f64(parts.get(8), 50.0).max(0.0);
+                    npc.m_def = val_f64(parts.get(9), 100.0).max(1.0);
+                    npc.aggro_range = aggro_ranges.get(&id).copied().unwrap_or(500.0);
+                    npc
+                });
+            }
+        }
+        if let Some(locations) = ss.get("locations").and_then(Value::as_object) {
+            for key in locations.keys() {
+                let Ok(id) = key.parse::<u32>() else {
+                    continue;
+                };
+                if let Some(name) = seven_signs_npc_name(id) {
+                    by_id.entry(id).or_insert_with(|| {
+                        synthetic_npc_dump(id, name, "", "Npc", &spawns_map, &rewards_map)
+                    });
+                }
+            }
+        }
+    }
+
+    // Runtime-synthesized Castle Service & Manor NPCs (`c4_castle_services.json`).
+    if let Some(cs) =
+        read_json_value_optional(&data_dir.join("World").join("c4_castle_services.json"))?
+    {
+        if let Some(castles) = cs.get("castles").and_then(Value::as_array) {
+            for castle in castles {
+                let npc_names = castle.get("npcNames").and_then(Value::as_object);
+                let Some(npcs) = castle.get("npcs").and_then(Value::as_array) else {
+                    continue;
+                };
+                for entry in npcs {
+                    let Some(cols) = entry.as_array() else {
+                        continue;
+                    };
+                    let role = cols.first().and_then(Value::as_str).unwrap_or("");
+                    if cols.len() < 5
+                        || !matches!(role, "manor" | "wyvern" | "chamberlain" | "mass" | "mercenary")
+                    {
+                        continue;
+                    }
+                    let Some(npc_id) = val_u32(cols.get(1)) else {
+                        continue;
+                    };
+                    by_id.entry(npc_id).or_insert_with(|| {
+                        let (default_name, npc_kind) = match role {
+                            "wyvern" => ("Wyvern Manager", "Npc"),
+                            "chamberlain" => ("Chamberlain", "Chamberlain"),
+                            "mass" => ("Mass Gatekeeper", "Citizen"),
+                            "mercenary" => ("Mercenary Manager", "Citizen"),
+                            _ => ("Manor Manager", "Npc"),
+                        };
+                        let (name, title) = npc_names
+                            .and_then(|m| m.get(&npc_id.to_string()))
+                            .and_then(Value::as_array)
+                            .map(|arr| {
+                                let nm = arr
+                                    .first()
+                                    .and_then(Value::as_str)
+                                    .filter(|s| !s.is_empty())
+                                    .unwrap_or(default_name);
+                                let tt = arr.get(1).and_then(Value::as_str).unwrap_or("");
+                                (nm.to_string(), tt.to_string())
+                            })
+                            .unwrap_or_else(|| (default_name.to_string(), String::new()));
+                        synthetic_npc_dump(
+                            npc_id,
+                            &name,
+                            &title,
+                            npc_kind,
+                            &spawns_map,
+                            &rewards_map,
+                        )
+                    });
+                }
+            }
+        }
+    }
+
+    // Castle siege NPCs & heralds (`l2_siege_core::catalog_data::SIEGE_NPC_TEMPLATES` + `CASTLE_DEFS`).
+    for t in SIEGE_NPC_TEMPLATES {
+        by_id.entry(t.self_id).or_insert_with(|| {
+            let spawns = spawns_map.get(&t.self_id).cloned().unwrap_or_default();
+            let spawn_count = spawns
+                .iter()
+                .map(|s| {
+                    if s.total > 0 {
+                        u64::from(s.total)
+                    } else {
+                        s.coords.len() as u64
+                    }
+                })
+                .sum();
+            let (drops, spoils) = rewards_map.get(&t.self_id).cloned().unwrap_or_default();
+            let clan = if t.clan_name.is_empty() && t.help_radius <= 0 {
+                None
+            } else {
+                Some(NpcClanDump {
+                    clan_name: t.clan_name.to_string(),
+                    help_radius: f64::from(t.help_radius),
+                })
+            };
+            #[allow(clippy::cast_possible_truncation)]
+            NpcDump {
+                self_id: t.self_id,
+                name: t.name.to_string(),
+                title: t.title.to_string(),
+                kind: t.kind.to_string(),
+                level: t.level,
+                hostile: t.hostile,
+                max_hp: t.max_hp,
+                max_mp: t.max_mp,
+                p_atk: t.p_atk,
+                m_atk: t.m_atk,
+                p_def: t.p_def,
+                m_def: t.m_def,
+                exp: t.exp,
+                sp: t.sp as i64,
+                radius: t.collision_radius,
+                height: t.collision_size,
+                aggro_range: t.aggro_radius as f32,
+                clan,
+                spawn_count,
+                spawns,
+                drops,
+                spoils,
+            }
+        });
+    }
+    let herald_ids: Vec<u32> = std::iter::once(GLUDIO_DEF.herald.npc_id)
+        .chain(CASTLE_DEFS.iter().map(|c| c.herald.npc_id))
+        .collect();
+    for hid in herald_ids {
+        by_id.entry(hid).or_insert_with(|| {
+            synthetic_npc_dump(
+                hid,
+                "Messenger",
+                "Castle Siege",
+                "Npc",
+                &spawns_map,
+                &rewards_map,
+            )
+        });
     }
 
     Ok((by_id.into_values().collect(), area_count, total_spawned))
@@ -1972,9 +2425,10 @@ fn load_pets(data_dir: &Path) -> Result<PetsDump, String> {
 
     let gear_count = read_json_value_optional(&pets_dir.join("c4-gear.json"))?
         .and_then(|v| {
-            v.get("items")
-                .and_then(Value::as_array)
-                .map(Vec::len)
+            v.get("gear")
+                .and_then(Value::as_object)
+                .map(serde_json::Map::len)
+                .or_else(|| v.get("items").and_then(Value::as_array).map(Vec::len))
                 .or_else(|| v.as_array().map(Vec::len))
                 .or_else(|| v.as_object().map(serde_json::Map::len))
         })
@@ -1987,13 +2441,10 @@ fn load_pets(data_dir: &Path) -> Result<PetsDump, String> {
     })
 }
 
-fn parse_hex_u8(tok: &str) -> Option<u8> {
+fn parse_hex_only_u8(tok: &str) -> Option<u8> {
     let s = tok.trim();
-    if let Some(hex) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
-        u8::from_str_radix(hex, 16).ok()
-    } else {
-        s.parse::<u8>().ok()
-    }
+    let hex = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X"))?;
+    u8::from_str_radix(hex, 16).ok()
 }
 
 fn parse_hex_u16(tok: &str) -> Option<u16> {
@@ -2005,60 +2456,144 @@ fn parse_hex_u16(tok: &str) -> Option<u16> {
     }
 }
 
+fn extract_game_request_variants(line: &str, out: &mut BTreeSet<String>) {
+    let mut rest = line;
+    while let Some(pos) = rest.find("GameRequest::") {
+        let tail = &rest[pos + "GameRequest::".len()..];
+        let name: String = tail
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+            .collect();
+        let name_len = name.len();
+        if !name.is_empty() && name != "ExtendedOther" {
+            out.insert(name);
+        }
+        rest = &tail[name_len..];
+    }
+}
+
 fn extract_c2s_names_from_source(repo_root: &Path) -> (BTreeMap<u8, String>, BTreeMap<u16, String>) {
-    let mut main_names: BTreeMap<u8, String> = BTreeMap::new();
-    let mut ext_names: BTreeMap<u16, String> = BTreeMap::new();
+    let mut main_sets: BTreeMap<u8, BTreeSet<String>> = BTreeMap::new();
+    let mut ext_sets: BTreeMap<u16, BTreeSet<String>> = BTreeMap::new();
     let path = repo_root
         .join("crates")
         .join("l2-c4-protocol")
         .join("src")
         .join("game_requests.rs");
     let Ok(src) = fs::read_to_string(&path) else {
-        return (main_names, ext_names);
+        return (BTreeMap::new(), BTreeMap::new());
     };
     let prod = src.split("#[cfg(test)]").next().unwrap_or(&src);
     let Some(fn_start) = prod.find("pub fn decode_game_request") else {
-        return (main_names, ext_names);
+        return (BTreeMap::new(), BTreeMap::new());
     };
     let body = &prod[fn_start..];
     let mut in_ext = false;
+    let mut cur_op: Option<u8> = None;
+    let mut cur_ext: Option<u16> = None;
     for line in body.lines() {
         let t = line.trim();
         if t.starts_with("0xd0 =>") {
             in_ext = true;
-            main_names.insert(0xd0, "ExtendedRequest".to_string());
+            cur_op = None;
+            cur_ext = None;
+            main_sets
+                .entry(0xd0)
+                .or_default()
+                .insert("ExtendedRequest".to_string());
+            continue;
+        }
+        if t.starts_with("other =>") {
+            cur_op = None;
+            cur_ext = None;
             continue;
         }
         if let Some((lhs, rhs)) = t.split_once("=>") {
             let lhs = lhs.trim();
             if !in_ext {
-                if let Some(op) = parse_hex_u8(lhs) {
-                    if let Some(pos) = rhs.find("GameRequest::") {
-                        let tail = &rhs[pos + "GameRequest::".len()..];
-                        let name: String = tail
-                            .chars()
-                            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
-                            .collect();
-                        if !name.is_empty() {
-                            main_names.insert(op, name);
-                        }
-                    }
+                if let Some(op) = parse_hex_only_u8(lhs) {
+                    cur_op = Some(op);
+                    extract_game_request_variants(rhs, main_sets.entry(op).or_default());
+                    continue;
                 }
             } else if let Some(sub) = parse_hex_u16(lhs) {
-                if let Some(pos) = rhs.find("GameRequest::") {
-                    let tail = &rhs[pos + "GameRequest::".len()..];
-                    let name: String = tail
-                        .chars()
-                        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
-                        .collect();
-                    if !name.is_empty() && name != "ExtendedOther" {
-                        ext_names.insert(sub, name);
-                    }
-                }
+                cur_ext = Some(sub);
+                extract_game_request_variants(rhs, ext_sets.entry(sub).or_default());
+                continue;
+            }
+        }
+        if !in_ext {
+            if let Some(op) = cur_op {
+                extract_game_request_variants(t, main_sets.entry(op).or_default());
+            }
+        } else if let Some(sub) = cur_ext {
+            extract_game_request_variants(t, ext_sets.entry(sub).or_default());
+        }
+    }
+
+    let main_names = main_sets
+        .into_iter()
+        .filter(|(_, s)| !s.is_empty())
+        .map(|(k, s)| (k, s.into_iter().collect::<Vec<_>>().join(",")))
+        .collect();
+    let ext_names = ext_sets
+        .into_iter()
+        .filter(|(_, s)| !s.is_empty())
+        .map(|(k, s)| (k, s.into_iter().collect::<Vec<_>>().join(",")))
+        .collect();
+    (main_names, ext_names)
+}
+
+fn find_first_hex_arg_in_call(lines: &[&str], line_idx: usize, trimmed: &str) -> Option<u8> {
+    let check_call_after = |after: &str| -> Option<u8> {
+        let tok = after.split([',', ')']).next().map(str::trim).unwrap_or("");
+        if tok.is_empty() {
+            lines.get(line_idx + 1).and_then(|nl| {
+                let t2 = nl.trim().split([',', ')']).next().unwrap_or("").trim();
+                parse_hex_only_u8(t2)
+            })
+        } else {
+            parse_hex_only_u8(tok)
+        }
+    };
+
+    for pat in ["PacketWriter::new(", "PacketWriter::with_capacity("] {
+        if let Some(pos) = trimmed.find(pat) {
+            if let Some(op) = check_call_after(&trimmed[pos + pat.len()..]) {
+                return Some(op);
             }
         }
     }
-    (main_names, ext_names)
+
+    // Match any helper call `encode_<name>(0xNN, ...)` (single-line or multiline).
+    let mut search = trimmed;
+    while let Some(pos) = search.find("encode_") {
+        let tail = &search[pos..];
+        let ident_len = tail
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+            .count();
+        let after_ident = &tail[ident_len..];
+        if let Some(after_paren) = after_ident.strip_prefix('(') {
+            if let Some(op) = check_call_after(after_paren) {
+                return Some(op);
+            }
+        }
+        search = &tail[ident_len.max(1)..];
+    }
+    None
+}
+
+fn parse_u16_expr(raw: &str, consts: &HashMap<String, u16>) -> Option<u16> {
+    let base = raw
+        .split(" as ")
+        .next()
+        .unwrap_or(raw)
+        .trim();
+    if let Some(v) = parse_hex_u16(base) {
+        return Some(v);
+    }
+    consts.get(base).copied()
 }
 
 fn extract_s2c_opcodes_from_source(
@@ -2093,6 +2628,28 @@ fn extract_s2c_opcodes_from_source(
         };
         let prod = src.split("#[cfg(test)]").next().unwrap_or(&src);
         let lines: Vec<&str> = prod.lines().collect();
+
+        // Pre-scan module-level `const NAME: u16|i16 = 0x...;` declarations (e.g. `manor_packets.rs`).
+        let mut mod_consts: HashMap<String, u16> = HashMap::new();
+        for line in &lines {
+            let t = line.trim();
+            let rest = t
+                .strip_prefix("pub const ")
+                .or_else(|| t.strip_prefix("pub(crate) const "))
+                .or_else(|| t.strip_prefix("const "));
+            if let Some(after_const) = rest {
+                if let Some((lhs, rhs)) = after_const.split_once('=') {
+                    let name = lhs.split(':').next().unwrap_or("").trim();
+                    let val_str = rhs.trim().trim_end_matches(';').trim();
+                    if !name.is_empty() {
+                        if let Some(v) = parse_hex_u16(val_str) {
+                            mod_consts.insert(name.to_string(), v);
+                        }
+                    }
+                }
+            }
+        }
+
         let mut cur_fn: Option<String> = None;
         let mut saw_fe_in_fn = false;
 
@@ -2110,6 +2667,12 @@ fn extract_s2c_opcodes_from_source(
                     cur_fn = None;
                     saw_fe_in_fn = false;
                 }
+                continue;
+            }
+            if trimmed.starts_with("fn ") {
+                cur_fn = None;
+                saw_fe_in_fn = false;
+                continue;
             }
             let Some(ref fn_name) = cur_fn else {
                 continue;
@@ -2128,38 +2691,7 @@ fn extract_s2c_opcodes_from_source(
                 continue;
             }
 
-            let op_opt = [
-                "PacketWriter::new(",
-                "PacketWriter::with_capacity(",
-                "encode_empty(",
-                "encode_single_d(",
-                "encode_two_d(",
-                "encode_three_d(",
-                "encode_four_d(",
-                "encode_five_d(",
-                "encode_d_string(",
-            ]
-            .into_iter()
-            .find_map(|pat| {
-                let pos = trimmed.find(pat)?;
-                let after = &trimmed[pos + pat.len()..];
-                let tok = after
-                    .split([',', ')'])
-                    .next()
-                    .map(str::trim)
-                    .unwrap_or("");
-                if tok.is_empty() {
-                    // Multiline call: inspect next non-empty line.
-                    lines.get(i + 1).and_then(|nl| {
-                        let t2 = nl.trim().split([',', ')']).next().unwrap_or("").trim();
-                        parse_hex_u8(t2)
-                    })
-                } else {
-                    parse_hex_u8(tok)
-                }
-            });
-
-            if let Some(op) = op_opt {
+            if let Some(op) = find_first_hex_arg_in_call(&lines, i, trimmed) {
                 if op == 0xfe {
                     saw_fe_in_fn = true;
                 } else {
@@ -2168,12 +2700,15 @@ fn extract_s2c_opcodes_from_source(
             }
 
             if saw_fe_in_fn {
-                if let Some(pos) = trimmed.find("write_h(") {
-                    let after = &trimmed[pos + "write_h(".len()..];
-                    let tok = after.split(')').next().unwrap_or("").trim();
-                    if let Some(sub) = parse_hex_u16(tok) {
-                        ext_ops.entry(sub).or_default().insert(fn_name.clone());
-                        saw_fe_in_fn = false;
+                for hpat in ["write_h_u16(", "write_h("] {
+                    if let Some(pos) = trimmed.find(hpat) {
+                        let after = &trimmed[pos + hpat.len()..];
+                        let tok = after.split(')').next().unwrap_or("").trim();
+                        if let Some(sub) = parse_u16_expr(tok, &mod_consts) {
+                            ext_ops.entry(sub).or_default().insert(fn_name.clone());
+                            saw_fe_in_fn = false;
+                            break;
+                        }
                     }
                 }
             }
@@ -2530,7 +3065,95 @@ mod tests {
             7,
             "expected 7 castle manor entries"
         );
+
+        // Regression checks for review findings (pets gear, opcodes, epic drops, hero weapons, synthesized NPCs).
+        let gear_count = parsed["pets"]["gearCount"].as_u64().unwrap_or(0);
+        assert!(gear_count >= 60, "expected pets.gearCount >= 60, got {gear_count}");
+
+        let s2c_ops: BTreeSet<&str> = parsed["opcodes"]["serverToClient"]
+            .as_array()
+            .expect("s2c array")
+            .iter()
+            .filter_map(|e| e["opcode"].as_str())
+            .collect();
+        for want in ["0x41", "0x42", "0xe2", "0xe3", "0xe5", "0xe6"] {
+            assert!(s2c_ops.contains(want), "missing S->C opcode {want}");
+        }
+        let s2c_ext_ops: BTreeSet<&str> = parsed["opcodes"]["serverToClientExtended"]
+            .as_array()
+            .expect("s2c ext array")
+            .iter()
+            .filter_map(|e| e["subOpcode"].as_str())
+            .collect();
+        for want in ["0x1f", "0x20", "0x29", "0x2a", "0x2b", "0x2c"] {
+            assert!(
+                s2c_ext_ops.contains(want),
+                "missing S->C extended opcode 0xfe:{want}"
+            );
+        }
+
+        let c2s_by_op: HashMap<&str, &str> = parsed["opcodes"]["clientToServer"]
+            .as_array()
+            .expect("c2s array")
+            .iter()
+            .filter_map(|e| Some((e["opcode"].as_str()?, e["name"].as_str()?)))
+            .collect();
+        for op in ["0x0b", "0x5c", "0x5d", "0x68", "0x74", "0x79", "0x91", "0x96", "0xc5"] {
+            let name = c2s_by_op.get(op).copied().unwrap_or("");
+            assert!(
+                !name.is_empty() && !name.starts_with("Opcode0x"),
+                "expected real C->S variant name for {op}, got `{name}`"
+            );
+        }
+
+        let npcs_arr = parsed["npcs"].as_array().expect("npcs array");
+        let find_npc = |id: u64| npcs_arr.iter().find(|n| n["selfId"] == id);
+        let queen_ant = find_npc(12001).expect("Queen Ant (12001)");
+        let qa_has_ring = queen_ant["drops"]["groups"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|g| g["items"].as_array().into_iter().flatten())
+            .any(|it| it["itemId"] == 6660);
+        assert!(qa_has_ring, "Queen Ant (12001) must include Ring of Queen Ant (6660) epic drop");
+
+        // Seven Signs, Castle Manor, Siege Herald, and Surveyor Mara (90002) present with spawns.
+        assert!(find_npc(8078).is_some(), "Priest of Dawn (8078) must be present");
+        assert!(find_npc(8126).is_some(), "Blacksmith of Mammon (8126) must be present");
+        assert!(find_npc(12253).is_some(), "Gludio Siege Herald (12253) must be present");
+        let mara = find_npc(90002).expect("Surveyor Mara (90002)");
+        assert!(
+            mara["spawnCount"].as_u64().unwrap_or(0) >= 1,
+            "Surveyor Mara (90002) must have spawnCount >= 1"
+        );
+        let has_manor_npc = npcs_arr
+            .iter()
+            .any(|n| n["spawns"].as_array().into_iter().flatten().any(|s| {
+                s["areaId"].as_str().is_some_and(|a| a.starts_with("manor_"))
+            }));
+        assert!(has_manor_npc, "expected Castle Manor NPCs with manor_* spawns");
+
+        // Hero weapon (6611) must be indestructible.
+        let hero_wpn = parsed["items"]
+            .as_array()
+            .expect("items array")
+            .iter()
+            .find(|it| it["selfId"] == 6611)
+            .expect("Infinity Blade (6611)");
+        assert_eq!(hero_wpn["destruct"], Value::Bool(false), "Hero weapon 6611 must not be destructible");
+
+        // Byte-exact determinism check across two independent runs.
+        let out_path2 = std::env::temp_dir().join(format!("l2solo_catalog_test2_{unique}.json"));
+        let res2 = run_catalog_dump(&root, &data_dir, &out_path2).expect("second dump");
+        assert_eq!(res.bytes_written, res2.bytes_written, "two runs must produce identical byte length");
+        assert_eq!(
+            fs::read(&out_path).expect("read dump 1"),
+            fs::read(&out_path2).expect("read dump 2"),
+            "two runs of --dump-catalog must be byte-for-byte deterministic"
+        );
+
         let _ = fs::remove_file(&out_path);
+        let _ = fs::remove_file(&out_path2);
 
         // Negative control: missing data directory fails cleanly.
         let missing_dir = std::env::temp_dir().join(format!("l2solo_missing_data_{unique}"));
