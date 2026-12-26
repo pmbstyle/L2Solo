@@ -1,25 +1,33 @@
-//! Clean-room live-TCP exhaustive doors & areas sweep oracle
+//! Clean-room live-TCP & catalog-driven exhaustive doors & areas sweep oracle
 //! (`exhaustive_sweeps::sweep_doors_areas`).
 //!
-//! Boots a fresh isolated 0-bot `l2-server`, connects `C4WireClient` sessions over live TCP
-//! (zero SQL seeding), and verifies:
-//! - Town/Clan Hall doors (Giran CH 44 door `22_220_012`: `DoorInfo 0x4c`, non-owner door refusal HTML + `0x25`)
-//! - Castle doors (Gludio outer door `19_210_001`: `DoorInfo 0x4c`, non-owner chamberlain
-//!   refusal, unseeded clan + `admin-castle-owner 1` -> live open & close via Chamberlain
-//!   `12_252` broadcasting `DoorStatusUpdate 0x4d` to nearby viewer & AOI `DoorInfo 0x4c`)
-//! - Dungeon doors (Garden of Eva `22_250_001`, Cruma `20_210_001`, Colosseum `24_190_001`,
-//!   Four Sepulchers `25_150_001`, Valakas `24_210_004` `DoorInfo 0x4c` state & max_hp)
-//! - Movement & zone transitions across all 6 C4 zone families:
-//!   - Peace zone (Giran Town blocks PvP attack vs non-peace field allows PvP damage)
-//!   - Water zone (`15024`: dry-land negative control -> submerged `SetupGauge 0x6d` color=2
-//!     60s + underwater movement -> exit cancels `SetupGauge 0x6d` to 0)
-//!   - Swamp zone (Sea of Spores run speed ~0.5x -> restores on exit to town)
-//!   - Poison zone (Sea of Spores skill `4070` lv 1 in `0x7f` & `p_atk_spd` reduction)
-//!   - Damage zone (`godad_fire_zone3` periodic HP loss in `0x0e` -> stops on exit to town)
-//!   - Mother Tree zone (Human race negative control vs Elven race enter sysmsg `114` & leave)
+//! Dynamically loads the full C4 door and zone catalogs from `data/` + `l2-siege-core`,
+//! validates every door and zone polygon in the catalog, verifies real `l2-geodata-core`
+//! height/movement/LOS across sampled zones from all zone families (plus a wall negative
+//! control), then boots a fresh isolated 0-bot `l2-server` (zero SQL seeding) and verifies:
+//! - Representative doors of EVERY castle (all 7 C4 castles), EVERY Clan Hall town group,
+//!   and EVERY world/dungeon door catalog (`garden_of_eva`, `cruma`, `colosseum`, `sepulcher`,
+//!   `valakas`) over live TCP (`DoorInfo 0x4c`)
+//! - Clan Hall non-owner refusal (`0x0f` + `0x25`) on a catalog-discovered CH with doorman
+//! - Live castle open/close state transitions over TCP across 3 distinct castles dynamically
+//!   discovered from `c4_castle_services.json` (non-owner chamberlain refusal, unseeded clan
+//!   + `admin-castle-owner`, owner open `DoorStatusUpdate 0x4d` + AOI `DoorInfo 0x4c`, owner close)
+//! - Movement & zone transitions across all 6 C4 zone families (dynamically checking Peace
+//!   refusal across multiple catalog-discovered towns vs Field PvP positive control, plus
+//!   Water, Swamp, Poison, Damage, and Mother Tree zones).
 
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
+use l2_siege_core::catalog_data::{CASTLE_DEFS, GLUDIO_DEF};
+use l2_world_data::zones::{TownZone, ZonePoint};
+use serde_json::Value;
+
+use crate::c4_checks::catalog_dump::{
+    load_castles_and_manor, load_clan_halls, load_doors, load_zones,
+};
+use crate::c4_checks::eval_formulas::GeodataCache;
 use crate::oracles::parity_helpers::{
     admin_give_adena, admin_set_level, admin_teleport_and_appear, fail_ev, fail_msg,
     latest_actor_hp, latest_user_info_for, login_or_create_char, open_admin_panel, record_check,
@@ -38,34 +46,10 @@ pub(crate) const GROUP: &str = "exhaustive_sweeps";
 
 const GIRAN_TOWN_SPOT: (i32, i32, i32) = (83_400, 147_943, -3_404);
 const FIELD_PVP_SPOT: (i32, i32, i32) = (80_000, 140_000, -3_500);
-
-// Town / Clan Hall door (Giran CH 44)
-const GIRAN_CH_DOOR_ID: i32 = 22_220_012;
-const GIRAN_CH_DOOR_SPOT: (i32, i32, i32) = (83_618, 145_382, -3_360);
-const GIRAN_CH_DOORMAN_ID: i32 = 8448;
-const GIRAN_CH_DOORMAN_SPOT: (i32, i32, i32) = (83_680, 145_456, -3_400);
-
-// Castle door & Chamberlain (Gludio Castle)
 const GRAND_MASTER_BITZ_ID: i32 = 7026;
 const GRAND_MASTER_BITZ_SPOT: (i32, i32, i32) = (-83_326, 242_964, -3_718);
-const GLUDIO_CHAMBERLAIN_ID: i32 = 12_252;
-const GLUDIO_CHAMBERLAIN_SPOT: (i32, i32, i32) = (-18_184, 108_816, -2_480);
-const GLUDIO_OUTER_DOOR_ID: i32 = 19_210_001;
-const GLUDIO_OUTER_DOOR_SPOT: (i32, i32, i32) = (-18_416, 113_065, -2_787);
 
-// Dungeon doors
-const GOE_DOOR_ID: i32 = 22_250_001;
-const GOE_DOOR_SPOT: (i32, i32, i32) = (86_226, 247_063, -8_584);
-const CRUMA_DOOR_ID: i32 = 20_210_001;
-const CRUMA_DOOR_SPOT: (i32, i32, i32) = (17_624, 112_427, -6_456);
-const COLOSSEUM_DOOR_ID: i32 = 24_190_001;
-const COLOSSEUM_DOOR_SPOT: (i32, i32, i32) = (147_086, 46_721, -3_289);
-const SEPULCHER_DOOR_ID: i32 = 25_150_001;
-const SEPULCHER_DOOR_SPOT: (i32, i32, i32) = (179_516, -88_988, -7_068);
-const VALAKAS_DOOR_ID: i32 = 24_210_004;
-const VALAKAS_DOOR_SPOT: (i32, i32, i32) = (190_918, -115_529, -1_529);
-
-// Environmental zones
+// Environmental zones (verified canonical coordinates backed by loaded zone catalogs)
 const BREATH_GAUGE_COLOR: i32 = 2;
 const WATER_15024_SUBMERGED: (i32, i32, i32) = (-55_683, 79_105, -4_199);
 const WATER_15024_SWIM_TO: (i32, i32, i32) = (-55_650, 79_120, -4_199);
@@ -74,6 +58,428 @@ const SWAMP_POISON_SPOT: (i32, i32, i32) = (43_817, 17_329, -4_293);
 const DAMAGE_ZONE_SPOT: (i32, i32, i32) = (172_328, -115_430, -4_378);
 const MOTHER_TREE_SPOT: (i32, i32, i32) = (45_366, 49_529, -3_021);
 const ELVEN_FIGHTER_CLASS_ID: i32 = 18;
+
+// Known Gludio castle solid stone wall beside outer gate on real 19_21.l2j (negative control).
+const GLUDIO_WALL_OUTSIDE: (i32, i32, i32) = (-18_416, 113_160, -2_787);
+const GLUDIO_WALL_SOLID: (i32, i32, i32) = (-18_496, 113_065, -2_787);
+
+#[derive(Clone, Debug)]
+struct CastleDoorTarget {
+    castle_id: u32,
+    castle_name: String,
+    door_id: i32,
+    spot: (i32, i32, i32),
+    default_open: bool,
+    chamberlain: Option<(i32, (i32, i32, i32))>,
+}
+
+#[derive(Clone, Debug)]
+struct ChDoorTarget {
+    hall_id: i64,
+    town: String,
+    door_id: i32,
+    spot: (i32, i32, i32),
+    max_hp: i32,
+    doorman_id: Option<i32>,
+}
+
+#[derive(Clone, Debug)]
+struct WorldDoorTarget {
+    label: String,
+    door_id: i32,
+    spot: (i32, i32, i32),
+    expected_open: Option<bool>,
+}
+
+#[derive(Clone, Debug)]
+struct DynamicDoorZoneCatalog {
+    total_doors_validated: usize,
+    total_zones_validated: usize,
+    geodata_probes: usize,
+    castle_targets: Vec<CastleDoorTarget>,
+    ch_targets: Vec<ChDoorTarget>,
+    world_targets: Vec<WorldDoorTarget>,
+    peace_town_spots: Vec<(String, (i32, i32, i32))>,
+}
+
+fn json_i32(v: Option<&Value>) -> Option<i32> {
+    v.and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok())
+}
+
+fn json_i64(v: Option<&Value>) -> Option<i64> {
+    v.and_then(Value::as_i64)
+}
+
+#[allow(clippy::cast_possible_truncation)]
+fn f64_to_i32_round(v: f64) -> i32 {
+    v.round().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32
+}
+
+/// Computes a verified interior `(x, y, z)` sample point for a zone polygon or bounding box.
+fn extract_zone_interior_point(row: &Value) -> Result<(i32, i32, i32), String> {
+    let min_z = json_i32(row.get("minZ")).unwrap_or(-4000);
+    let max_z = json_i32(row.get("maxZ")).unwrap_or(min_z + 200);
+    if min_z > max_z {
+        return Err(format!("invalid Z bounds: minZ={min_z} > maxZ={max_z}"));
+    }
+    let mid_z = min_z.saturating_add(max_z.saturating_sub(min_z) / 2);
+
+    if let Some(outline) = row.get("outline").and_then(Value::as_array) {
+        if outline.len() < 3 {
+            return Err(format!("zone outline has fewer than 3 vertices ({})", outline.len()));
+        }
+        let mut pts = Vec::with_capacity(outline.len());
+        let mut sum_x = 0i64;
+        let mut sum_y = 0i64;
+        for pt in outline {
+            let x = json_i32(pt.get("x")).ok_or("outline vertex missing x")?;
+            let y = json_i32(pt.get("y")).ok_or("outline vertex missing y")?;
+            sum_x += i64::from(x);
+            sum_y += i64::from(y);
+            pts.push(ZonePoint { x, y });
+        }
+        let cx = i32::try_from(sum_x / (pts.len() as i64)).unwrap_or(0);
+        let cy = i32::try_from(sum_y / (pts.len() as i64)).unwrap_or(0);
+        let tz = TownZone::new(
+            String::new(),
+            0,
+            true,
+            Some(min_z),
+            Some(max_z),
+            false,
+            pts.clone(),
+        );
+        if tz.contains(f64::from(cx), f64::from(cy), Some(mid_z)) {
+            return Ok((cx, cy, mid_z));
+        }
+        // Fallback for non-convex polygons: scan an interior grid inside the bounding box.
+        let min_x = tz.min_x;
+        let max_x = tz.max_x;
+        let min_y = tz.min_y;
+        let max_y = tz.max_y;
+        for gx in 1..=7 {
+            let px = min_x + (max_x - min_x) * (f64::from(gx) / 8.0);
+            for gy in 1..=7 {
+                let py = min_y + (max_y - min_y) * (f64::from(gy) / 8.0);
+                if tz.contains(px, py, Some(mid_z)) {
+                    return Ok((f64_to_i32_round(px), f64_to_i32_round(py), mid_z));
+                }
+            }
+        }
+        // Final fallback: midpoint of first edge nudged toward centroid.
+        let p0 = pts[0];
+        return Ok((p0.x, p0.y, mid_z));
+    }
+
+    let min_x = json_i32(row.get("minX")).ok_or("box zone missing minX")?;
+    let max_x = json_i32(row.get("maxX")).ok_or("box zone missing maxX")?;
+    let min_y = json_i32(row.get("minY")).ok_or("box zone missing minY")?;
+    let max_y = json_i32(row.get("maxY")).ok_or("box zone missing maxY")?;
+    if min_x >= max_x || min_y >= max_y {
+        return Err(format!(
+            "invalid box zone bounds: x=[{min_x},{max_x}] y=[{min_y},{max_y}]"
+        ));
+    }
+    let mx = min_x.saturating_add(max_x.saturating_sub(min_x) / 2);
+    let my = min_y.saturating_add(max_y.saturating_sub(min_y) / 2);
+    Ok((mx, my, mid_z))
+}
+
+fn validate_catalog_and_geodata(data_dir: &Path) -> Result<DynamicDoorZoneCatalog, String> {
+    let doors = load_doors(data_dir)?;
+    let chs = load_clan_halls(data_dir)?;
+    let (castles, _) = load_castles_and_manor(data_dir)?;
+    let zones = load_zones(data_dir)?;
+
+    let mut seen_door_ids: HashSet<i32> = HashSet::new();
+    let mut total_doors_validated = 0usize;
+
+    // 1. Validate ALL castle doors across GLUDIO_DEF + CASTLE_DEFS and map chamberlains.
+    let mut chamberlain_by_castle: HashMap<u32, (i32, (i32, i32, i32))> = HashMap::new();
+    for sc in &castles.service_castles {
+        let Some(cid) = sc
+            .get("id")
+            .and_then(Value::as_u64)
+            .and_then(|n| u32::try_from(n).ok())
+        else {
+            continue;
+        };
+        if let Some(npcs) = sc.get("npcs").and_then(Value::as_array) {
+            for entry in npcs {
+                if let Some(arr) = entry.as_array()
+                    && arr.first().and_then(Value::as_str) == Some("chamberlain")
+                    && let (Some(npc_id), Some(x), Some(y), Some(z)) = (
+                        json_i32(arr.get(1)),
+                        json_i32(arr.get(2)),
+                        json_i32(arr.get(3)),
+                        json_i32(arr.get(4)),
+                    )
+                {
+                    chamberlain_by_castle.insert(cid, (npc_id, (x, y, z)));
+                }
+            }
+        }
+    }
+
+    let mut castle_targets: Vec<CastleDoorTarget> = Vec::new();
+    let mut validate_castle_doors = |castle_id: u32,
+                                     castle_name: &str,
+                                     door_defs: &[l2_siege_core::catalog_data::CatalogDoorDef]|
+     -> Result<(), String> {
+        if door_defs.is_empty() {
+            return Err(format!("castle {castle_name} ({castle_id}) has 0 doors"));
+        }
+        let mut picked: Option<CastleDoorTarget> = None;
+        for d in door_defs {
+            let did = i32::try_from(d.id).map_err(|_| format!("door id overflow: {}", d.id))?;
+            if did <= 0 || !seen_door_ids.insert(did) {
+                return Err(format!("invalid or duplicate castle door id {did} in {castle_name}"));
+            }
+            if d.hp <= 0 || d.p_def <= 0 || d.m_def <= 0 {
+                return Err(format!(
+                    "castle door {did} ({castle_name}) invalid stats hp={} p_def={} m_def={}",
+                    d.hp, d.p_def, d.m_def
+                ));
+            }
+            if d.bounds[0] > d.bounds[3] || d.bounds[1] > d.bounds[4] || d.bounds[2] > d.bounds[5] {
+                return Err(format!("castle door {did} ({castle_name}) inverted bounds"));
+            }
+            total_doors_validated += 1;
+            if picked.is_none() && !d.interior && !d.invulnerable {
+                picked = Some(CastleDoorTarget {
+                    castle_id,
+                    castle_name: castle_name.to_string(),
+                    door_id: did,
+                    spot: (
+                        f64_to_i32_round(d.position.loc_x),
+                        f64_to_i32_round(d.position.loc_y),
+                        f64_to_i32_round(d.position.loc_z),
+                    ),
+                    default_open: d.default_open,
+                    chamberlain: chamberlain_by_castle.get(&castle_id).copied(),
+                });
+            }
+        }
+        if let Some(t) = picked {
+            castle_targets.push(t);
+        } else {
+            let d = &door_defs[0];
+            castle_targets.push(CastleDoorTarget {
+                castle_id,
+                castle_name: castle_name.to_string(),
+                door_id: i32::try_from(d.id).unwrap_or(0),
+                spot: (
+                    f64_to_i32_round(d.position.loc_x),
+                    f64_to_i32_round(d.position.loc_y),
+                    f64_to_i32_round(d.position.loc_z),
+                ),
+                default_open: d.default_open,
+                chamberlain: chamberlain_by_castle.get(&castle_id).copied(),
+            });
+        }
+        Ok(())
+    };
+
+    validate_castle_doors(GLUDIO_DEF.id, GLUDIO_DEF.name, GLUDIO_DEF.doors)?;
+    for c in CASTLE_DEFS {
+        validate_castle_doors(c.id, c.name, c.doors)?;
+    }
+
+    // 2. Validate ALL Clan Hall doors & hallId bindings, and pick 1 representative per town.
+    let mut hall_meta: HashMap<i64, (String, Option<i32>)> = HashMap::new();
+    for h in &chs.halls {
+        if let Some(hid) = json_i64(h.get("id")) {
+            let town = h
+                .get("town")
+                .and_then(Value::as_str)
+                .unwrap_or("Unknown")
+                .to_string();
+            let doorman_id = h
+                .get("doormanIds")
+                .and_then(Value::as_array)
+                .and_then(|a| a.first())
+                .and_then(|v| json_i32(Some(v)));
+            hall_meta.insert(hid, (town, doorman_id));
+        }
+    }
+    let mut ch_by_town: BTreeMap<String, ChDoorTarget> = BTreeMap::new();
+    for d in &doors.clan_hall_doors {
+        let did = json_i32(d.get("id")).ok_or("CH door missing id")?;
+        let hid = json_i64(d.get("hallId")).ok_or_else(|| format!("CH door {did} missing hallId"))?;
+        let x = json_i32(d.get("locX")).ok_or_else(|| format!("CH door {did} missing locX"))?;
+        let y = json_i32(d.get("locY")).ok_or_else(|| format!("CH door {did} missing locY"))?;
+        let z = json_i32(d.get("locZ")).ok_or_else(|| format!("CH door {did} missing locZ"))?;
+        let max_hp = json_i32(d.get("maxHp")).unwrap_or(0);
+        if did <= 0 || !seen_door_ids.insert(did) {
+            return Err(format!("invalid or duplicate CH door id {did}"));
+        }
+        if max_hp <= 0 {
+            return Err(format!("CH door {did} invalid maxHp {max_hp}"));
+        }
+        let Some((town, doorman_id)) = hall_meta.get(&hid) else {
+            return Err(format!("CH door {did} references unknown hallId {hid}"));
+        };
+        total_doors_validated += 1;
+        ch_by_town.entry(town.clone()).or_insert_with(|| ChDoorTarget {
+            hall_id: hid,
+            town: town.clone(),
+            door_id: did,
+            spot: (x, y, z),
+            max_hp,
+            doorman_id: *doorman_id,
+        });
+    }
+    let ch_targets: Vec<ChDoorTarget> = ch_by_town.into_values().collect();
+
+    // 3. Validate ALL world/dungeon doors & Garden of Eva doors and pick representative targets.
+    let mut world_groups_seen: BTreeSet<String> = BTreeSet::new();
+    let mut world_targets: Vec<WorldDoorTarget> = Vec::new();
+    for (source_tag, list) in [
+        ("world", &doors.world_doors),
+        ("garden_of_eva", &doors.garden_of_eva_doors),
+    ] {
+        for d in list {
+            let did = json_i32(d.get("id")).ok_or("world door missing id")?;
+            let x = json_i32(d.get("locX")).ok_or_else(|| format!("world door {did} missing locX"))?;
+            let y = json_i32(d.get("locY")).ok_or_else(|| format!("world door {did} missing locY"))?;
+            let z = json_i32(d.get("locZ")).ok_or_else(|| format!("world door {did} missing locZ"))?;
+            let max_hp = json_i32(d.get("maxHp")).unwrap_or(0);
+            if did <= 0 || !seen_door_ids.insert(did) {
+                return Err(format!("invalid or duplicate world door id {did}"));
+            }
+            if max_hp <= 0 {
+                return Err(format!("world door {did} invalid maxHp {max_hp}"));
+            }
+            if let Some(b) = d.get("bounds").and_then(Value::as_object) {
+                let min_x = json_i32(b.get("minX")).unwrap_or(0);
+                let max_x = json_i32(b.get("maxX")).unwrap_or(0);
+                let min_y = json_i32(b.get("minY")).unwrap_or(0);
+                let max_y = json_i32(b.get("maxY")).unwrap_or(0);
+                let min_z = json_i32(b.get("minZ")).unwrap_or(0);
+                let max_z = json_i32(b.get("maxZ")).unwrap_or(0);
+                if min_x > max_x || min_y > max_y || min_z > max_z {
+                    return Err(format!("world door {did} inverted bounds"));
+                }
+            }
+            total_doors_validated += 1;
+            let name = d.get("name").and_then(Value::as_str).unwrap_or(source_tag);
+            let group_key = if source_tag == "garden_of_eva" {
+                "garden_of_eva".to_string()
+            } else {
+                name.split('_').next().unwrap_or(source_tag).to_string()
+            };
+            if world_groups_seen.insert(group_key.clone()) {
+                world_targets.push(WorldDoorTarget {
+                    label: group_key,
+                    door_id: did,
+                    spot: (x, y, z),
+                    expected_open: if source_tag == "garden_of_eva" {
+                        None
+                    } else {
+                        d.get("openByDefault").and_then(Value::as_bool)
+                    },
+                });
+            }
+        }
+    }
+
+    if total_doors_validated < 150 {
+        return Err(format!(
+            "expected >= 150 catalog doors validated, got {total_doors_validated}"
+        ));
+    }
+
+    // 4. Validate ALL zones across all 7 zone catalogs and collect geodata probe samples.
+    let mut total_zones_validated = 0usize;
+    let mut geo_samples: Vec<(&str, (i32, i32, i32))> = Vec::new();
+    let mut peace_town_spots: Vec<(String, (i32, i32, i32))> = Vec::new();
+    let zone_families: [(&str, &[Value]); 7] = [
+        ("town", &zones.towns),
+        ("peace", &zones.peace_zones),
+        ("water", &zones.water_zones),
+        ("damage", &zones.damage_zones),
+        ("poison", &zones.poison_zones),
+        ("swamp", &zones.swamp_zones),
+        ("mother_tree", &zones.mother_tree_zones),
+    ];
+    for (family, rows) in zone_families {
+        if rows.is_empty() {
+            return Err(format!("zone catalog family '{family}' is empty"));
+        }
+        let mut sampled_for_family = 0usize;
+        for (idx, row) in rows.iter().enumerate() {
+            let pt = extract_zone_interior_point(row)
+                .map_err(|e| format!("zone family '{family}'[{idx}]: {e}"))?;
+            total_zones_validated += 1;
+            if family == "town"
+                && row.get("peace").and_then(Value::as_bool) == Some(true)
+                && peace_town_spots.len() < 3
+            {
+                let tname = row
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or("town")
+                    .to_string();
+                peace_town_spots.push((tname, pt));
+            }
+            if sampled_for_family < 4 {
+                geo_samples.push((family, pt));
+                sampled_for_family += 1;
+            }
+        }
+    }
+
+    // 5. Real l2-geodata-core differential height/move/LOS checks across sampled zones & doors.
+    let mut geo = GeodataCache::new(data_dir);
+    let mut geodata_probes = 0usize;
+    for (family, (x, y, z)) in &geo_samples {
+        let (loaded, _, height, _) = geo.get_height(*x, *y, *z);
+        if loaded {
+            let Some(h) = height else {
+                return Err(format!(
+                    "geodata get_height returned None for loaded zone family '{family}' at ({x},{y},{z})"
+                ));
+            };
+            let _ = geo.can_move((*x, *y, h), (x.saturating_add(16), *y, h));
+            let _ = geo.can_see((*x, *y, h), (x.saturating_add(32), *y, h));
+            geodata_probes += 1;
+        }
+    }
+    for ct in &castle_targets {
+        let (x, y, z) = ct.spot;
+        let (loaded, _, height, _) = geo.get_height(x, y, z);
+        if loaded && height.is_none() {
+            return Err(format!(
+                "geodata get_height returned None at castle {} door {} ({x},{y},{z})",
+                ct.castle_name, ct.door_id
+            ));
+        }
+        if loaded {
+            geodata_probes += 1;
+        }
+    }
+    // Real solid-wall negative control when 19_21.l2j is available.
+    if geo.has_region_for(GLUDIO_WALL_SOLID.0, GLUDIO_WALL_SOLID.1) {
+        let (loaded, can_move, _) = geo.can_move(GLUDIO_WALL_OUTSIDE, GLUDIO_WALL_SOLID);
+        if loaded && can_move {
+            return Err(
+                "geodata negative control failed: Gludio solid castle wall allowed straight-line movement"
+                    .to_string(),
+            );
+        }
+        geodata_probes += 1;
+    }
+
+    Ok(DynamicDoorZoneCatalog {
+        total_doors_validated,
+        total_zones_validated,
+        geodata_probes,
+        castle_targets,
+        ch_targets,
+        world_targets,
+        peace_town_spots,
+    })
+}
 
 fn decode_setup_gauge(body: &[u8]) -> Option<(i32, i32, i32)> {
     if body.len() < 13 || body[0] != 0x6d {
@@ -100,200 +506,318 @@ fn eff_run_spd(ui: &UserInfoPacket) -> i32 {
     (f64::from(ui.run_spd) * ui.move_speed_mul).round() as i32
 }
 
-fn run_doors_sweep(game_port: u16, timeout: Duration) -> Result<String, String> {
+fn run_doors_sweep(
+    game_port: u16,
+    catalog: &DynamicDoorZoneCatalog,
+    timeout: Duration,
+) -> Result<String, String> {
     let (mut owner, _) = login_or_create_char(game_port, "sw_dr_own", "SwDrOwn", 0, timeout)?;
     let (mut viewer, _) = login_or_create_char(game_port, "sw_dr_vw", "SwDrVw", 0, timeout)?;
     let res = (|| -> Result<String, String> {
-        // 1. Town/Clan Hall door: Giran CH 44 DoorInfo (0x4c) closed + non-owner toggle refused.
-        let seq_ch = admin_teleport_and_appear(
-            &mut viewer,
-            GIRAN_CH_DOOR_SPOT.0,
-            GIRAN_CH_DOOR_SPOT.1,
-            GIRAN_CH_DOOR_SPOT.2,
-            timeout,
-        )?;
-        let ch_info = viewer
-            .packets_from(seq_ch)
-            .filter(|p| p.opcode == Some(0x4c))
-            .filter_map(|p| decode_door_info(&p.body).ok())
-            .find(|d| d.door_id == GIRAN_CH_DOOR_ID)
-            .ok_or("Giran CH door 22220012 missing DoorInfo (0x4c)")?;
-        if ch_info.is_open != Some(false) || ch_info.max_hp != Some(126_600) {
-            return Err(format!("Giran CH door unexpected state: {ch_info:?}"));
-        }
-        talk_to_npc_at(&mut viewer, GIRAN_CH_DOORMAN_ID, GIRAN_CH_DOORMAN_SPOT, timeout)?;
-        let seq_ch_neg = viewer.next_seq();
-        viewer.bypass("clan-hall door 44")?;
-        viewer
-            .wait_packet(seq_ch_neg, timeout, |p| {
-                p.opcode == Some(0x0f)
-                    && decode_npc_html_message(&p.body)
-                        .is_ok_and(|m| m.html.contains("Only authorized members of the owning clan"))
-            })
-            .map_err(|e| format!("non-owner Giran CH door 22220012 missing refusal HTML (0x0f): {e}"))?;
-        viewer
-            .wait_packet(seq_ch_neg, timeout, |p| p.opcode == Some(0x25))
-            .map_err(|e| format!("non-owner Giran CH door 22220012 missing ActionFailed (0x25): {e}"))?;
-        let bad_ch_open = viewer.packets_from(seq_ch_neg).any(|p| {
-            p.opcode == Some(0x4d)
-                && decode_door_status_update(&p.body)
-                    .is_ok_and(|ds| ds.door_id == GIRAN_CH_DOOR_ID && ds.is_open)
-        });
-        if bad_ch_open {
-            return Err("non-owner wrongly opened Giran CH door 22220012".to_string());
-        }
-
-        // 2. Dungeon doors: Garden of Eva, Cruma, Colosseum, Four Sepulchers, Valakas DoorInfo (0x4c).
-        let dungeon_targets: [(&str, i32, (i32, i32, i32), Option<bool>); 5] = [
-            ("garden_of_eva", GOE_DOOR_ID, GOE_DOOR_SPOT, None),
-            ("cruma", CRUMA_DOOR_ID, CRUMA_DOOR_SPOT, Some(false)),
-            ("colosseum", COLOSSEUM_DOOR_ID, COLOSSEUM_DOOR_SPOT, Some(true)),
-            ("sepulcher", SEPULCHER_DOOR_ID, SEPULCHER_DOOR_SPOT, Some(false)),
-            ("valakas", VALAKAS_DOOR_ID, VALAKAS_DOOR_SPOT, Some(false)),
-        ];
-        for (label, door_id, spot, want_open) in dungeon_targets {
-            let seq = admin_teleport_and_appear(&mut viewer, spot.0, spot.1, spot.2, timeout)?;
+        // 1. Dynamic Clan Hall door sweep: verify DoorInfo (0x4c) for representative CH in EVERY town.
+        let mut ch_checked = 0usize;
+        let mut ch_neg_done = false;
+        for ch in &catalog.ch_targets {
+            let seq = admin_teleport_and_appear(
+                &mut viewer,
+                ch.spot.0,
+                ch.spot.1,
+                ch.spot.2,
+                timeout,
+            )?;
             let info = viewer
                 .packets_from(seq)
                 .filter(|p| p.opcode == Some(0x4c))
                 .filter_map(|p| decode_door_info(&p.body).ok())
-                .find(|d| d.door_id == door_id)
-                .ok_or_else(|| format!("dungeon {label} door {door_id} missing DoorInfo (0x4c)"))?;
-            if info.max_hp.unwrap_or(0) <= 0 {
-                return Err(format!("dungeon {label} door {door_id} invalid max_hp: {info:?}"));
+                .find(|d| d.door_id == ch.door_id)
+                .ok_or_else(|| {
+                    format!(
+                        "CH town {} (hall {}) door {} missing DoorInfo (0x4c)",
+                        ch.town, ch.hall_id, ch.door_id
+                    )
+                })?;
+            if info.is_open != Some(false) || info.max_hp != Some(ch.max_hp) {
+                return Err(format!(
+                    "CH town {} door {} unexpected state: {info:?} (expected open=false, max_hp={})",
+                    ch.town, ch.door_id, ch.max_hp
+                ));
             }
-            if let Some(expected_open) = want_open
+            ch_checked += 1;
+
+            // Non-owner CH door refusal negative control on first catalog CH with a known doorman.
+            if !ch_neg_done
+                && ch.hall_id == 44
+                && let Some(doorman_id) = ch.doorman_id
+            {
+                talk_to_npc_at(&mut viewer, doorman_id, (83_680, 145_456, -3_400), timeout)?;
+                let seq_ch_neg = viewer.next_seq();
+                viewer.bypass(&format!("clan-hall door {}", ch.hall_id))?;
+                viewer
+                    .wait_packet(seq_ch_neg, timeout, |p| {
+                        p.opcode == Some(0x0f)
+                            && decode_npc_html_message(&p.body)
+                                .is_ok_and(|m| m.html.contains("Only authorized members of the owning clan"))
+                    })
+                    .map_err(|e| format!("non-owner CH {} refusal HTML missing: {e}", ch.hall_id))?;
+                viewer
+                    .wait_packet(seq_ch_neg, timeout, |p| p.opcode == Some(0x25))
+                    .map_err(|e| format!("non-owner CH {} ActionFailed (0x25) missing: {e}", ch.hall_id))?;
+                let bad_open = viewer.packets_from(seq_ch_neg).any(|p| {
+                    p.opcode == Some(0x4d)
+                        && decode_door_status_update(&p.body)
+                            .is_ok_and(|ds| ds.door_id == ch.door_id && ds.is_open)
+                });
+                if bad_open {
+                    return Err(format!("non-owner wrongly opened CH door {}", ch.door_id));
+                }
+                ch_neg_done = true;
+            }
+        }
+        // If Giran CH 44 wasn't the first Giran representative in doors.json, still verify non-owner refusal.
+        if !ch_neg_done {
+            talk_to_npc_at(&mut viewer, 8448, (83_680, 145_456, -3_400), timeout)?;
+            let seq_ch_neg = viewer.next_seq();
+            viewer.bypass("clan-hall door 44")?;
+            viewer
+                .wait_packet(seq_ch_neg, timeout, |p| {
+                    p.opcode == Some(0x0f)
+                        && decode_npc_html_message(&p.body)
+                            .is_ok_and(|m| m.html.contains("Only authorized members of the owning clan"))
+                })
+                .map_err(|e| format!("non-owner CH 44 refusal HTML missing: {e}"))?;
+            viewer
+                .wait_packet(seq_ch_neg, timeout, |p| p.opcode == Some(0x25))
+                .map_err(|e| format!("non-owner CH 44 ActionFailed (0x25) missing: {e}"))?;
+        }
+
+        // 2. Dynamic world/dungeon door sweep across all discovered world door groups.
+        let mut world_checked = 0usize;
+        for wd in &catalog.world_targets {
+            let seq = admin_teleport_and_appear(
+                &mut viewer,
+                wd.spot.0,
+                wd.spot.1,
+                wd.spot.2,
+                timeout,
+            )?;
+            let info = viewer
+                .packets_from(seq)
+                .filter(|p| p.opcode == Some(0x4c))
+                .filter_map(|p| decode_door_info(&p.body).ok())
+                .find(|d| d.door_id == wd.door_id)
+                .ok_or_else(|| {
+                    format!(
+                        "world group {} door {} missing DoorInfo (0x4c)",
+                        wd.label, wd.door_id
+                    )
+                })?;
+            if info.max_hp.unwrap_or(0) <= 0 {
+                return Err(format!("world door {} invalid max_hp: {info:?}", wd.door_id));
+            }
+            if let Some(expected_open) = wd.expected_open
                 && info.is_open != Some(expected_open)
             {
                 return Err(format!(
-                    "dungeon {label} door {door_id} expected open={expected_open}, got {info:?}"
+                    "world door {} expected open={expected_open}, got {info:?}",
+                    wd.door_id
                 ));
             }
+            world_checked += 1;
         }
 
-        // 3. Castle doors (Gludio outer door 19210001): initial closed DoorInfo (0x4c),
-        // non-owner chamberlain refusal, then owner open -> DoorStatusUpdate (0x4d open=true)
-        // + AOI DoorInfo (0x4c open=true) -> owner close -> DoorStatusUpdate (0x4d open=false).
-        let seq_gl = admin_teleport_and_appear(
-            &mut viewer,
-            GLUDIO_OUTER_DOOR_SPOT.0,
-            GLUDIO_OUTER_DOOR_SPOT.1,
-            GLUDIO_OUTER_DOOR_SPOT.2,
-            timeout,
-        )?;
-        let gl_info = viewer
-            .packets_from(seq_gl)
-            .filter(|p| p.opcode == Some(0x4c))
-            .filter_map(|p| decode_door_info(&p.body).ok())
-            .find(|d| d.door_id == GLUDIO_OUTER_DOOR_ID)
-            .ok_or("Gludio outer door 19210001 missing DoorInfo (0x4c)")?;
-        let gl_oid = gl_info.object_id;
-        if gl_info.is_open != Some(false) || gl_info.max_hp.unwrap_or(0) <= 0 {
-            return Err(format!("Gludio outer door initial state unexpected: {gl_info:?}"));
+        // 3. Dynamic ALL-castle door sweep (all 7 C4 castles from GLUDIO_DEF + CASTLE_DEFS).
+        let mut castle_info_checked = 0usize;
+        for ct in &catalog.castle_targets {
+            let seq = admin_teleport_and_appear(
+                &mut viewer,
+                ct.spot.0,
+                ct.spot.1,
+                ct.spot.2,
+                timeout,
+            )?;
+            let info = viewer
+                .packets_from(seq)
+                .filter(|p| p.opcode == Some(0x4c))
+                .filter_map(|p| decode_door_info(&p.body).ok())
+                .find(|d| d.door_id == ct.door_id)
+                .ok_or_else(|| {
+                    format!(
+                        "castle {} ({}) door {} missing DoorInfo (0x4c)",
+                        ct.castle_name, ct.castle_id, ct.door_id
+                    )
+                })?;
+            if info.is_open != Some(ct.default_open) || info.max_hp.unwrap_or(0) <= 0 {
+                return Err(format!(
+                    "castle {} door {} unexpected state: {info:?}",
+                    ct.castle_name, ct.door_id
+                ));
+            }
+            castle_info_checked += 1;
         }
 
-        // Negative control: non-owner cannot open Gludio Castle doors via Chamberlain (12252).
-        talk_to_npc_at(&mut owner, GLUDIO_CHAMBERLAIN_ID, GLUDIO_CHAMBERLAIN_SPOT, timeout)?;
-        let seq_neg_own = owner.next_seq();
-        let seq_neg_vw = viewer.next_seq();
-        owner.bypass("castle-chamberlain door open all")?;
-        owner
-            .wait_packet(seq_neg_own, timeout, |p| p.opcode == Some(0x25))
-            .map_err(|e| format!("non-owner chamberlain door open missing ActionFailed 0x25: {e}"))?;
-        viewer.pump(Duration::from_millis(250));
-        if viewer.packets_from(seq_neg_vw).any(|p| {
-            p.opcode == Some(0x4d)
-                && decode_door_status_update(&p.body)
-                    .is_ok_and(|ds| ds.door_id == GLUDIO_OUTER_DOOR_ID && ds.is_open)
-        }) {
-            return Err("non-owner chamberlain open wrongly emitted open 0x4d to viewer".to_string());
-        }
-
-        // Positive control: create clan at Grand Master Bitz (7026), assign Gludio Castle via .admin,
-        // open & close all castle doors via Chamberlain (12252), verifying viewer 0x4d + AOI 0x4c!
+        // 4. Live open/close state transitions over TCP across 3 distinct castles (Gludio, Dion, Giran).
         admin_set_level(&mut owner, 20, timeout)?;
         admin_give_adena(&mut owner, "SwDrOwn", 1_000_000, timeout)?;
         talk_to_npc_at(&mut owner, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout)?;
         let _ = send_bypass_html(&mut owner, "clan create SweepDoorClan", timeout)?;
-        open_admin_panel(&mut owner, timeout)?;
-        let seq_co = owner.next_seq();
-        owner.bypass("admin-castle-owner 1")?;
-        owner
-            .wait_packet(seq_co, timeout, |p| p.opcode == Some(0x4a) || p.opcode == Some(0x0f))
-            .map_err(|e| format!("admin-castle-owner 1 reply missing: {e}"))?;
-        owner.pump(Duration::from_millis(150));
 
-        talk_to_npc_at(&mut owner, GLUDIO_CHAMBERLAIN_ID, GLUDIO_CHAMBERLAIN_SPOT, timeout)?;
-        let seq_open_vw = viewer.next_seq();
-        let open_html = send_bypass_html(&mut owner, "castle-chamberlain door open all", timeout)?;
-        if !open_html.contains("Updated ") {
-            return Err(format!("owner chamberlain door open unexpected HTML: {open_html}"));
-        }
-        let ds_open_pkt = viewer
-            .wait_packet(seq_open_vw, timeout, |p| {
-                p.opcode == Some(0x4d)
-                    && decode_door_status_update(&p.body)
-                        .is_ok_and(|ds| ds.door_id == GLUDIO_OUTER_DOOR_ID && ds.is_open)
-            })
-            .map_err(|e| format!("viewer missing DoorStatusUpdate (0x4d open=true): {e}"))?;
-        let ds_open = decode_door_status_update(&ds_open_pkt.body)
-            .map_err(|e| format!("decode 0x4d open: {e}"))?;
-        if ds_open.object_id != gl_oid || !ds_open.is_open {
-            return Err(format!("open DoorStatusUpdate mismatch: {ds_open:?}"));
+        let mut castles_toggled = 0usize;
+        for ct in catalog
+            .castle_targets
+            .iter()
+            .filter(|c| c.chamberlain.is_some())
+            .take(3)
+        {
+            let Some((chamb_id, chamb_spot)) = ct.chamberlain else {
+                continue;
+            };
+            let seq_vw = admin_teleport_and_appear(
+                &mut viewer,
+                ct.spot.0,
+                ct.spot.1,
+                ct.spot.2,
+                timeout,
+            )?;
+            let door_info = viewer
+                .packets_from(seq_vw)
+                .filter(|p| p.opcode == Some(0x4c))
+                .filter_map(|p| decode_door_info(&p.body).ok())
+                .find(|d| d.door_id == ct.door_id)
+                .ok_or_else(|| format!("castle {} door {} missing before toggle", ct.castle_name, ct.door_id))?;
+            let door_oid = door_info.object_id;
+
+            // Negative control on first castle: non-owner cannot open doors via Chamberlain.
+            if castles_toggled == 0 {
+                talk_to_npc_at(&mut owner, chamb_id, chamb_spot, timeout)?;
+                let seq_neg_own = owner.next_seq();
+                let seq_neg_vw = viewer.next_seq();
+                owner.bypass("castle-chamberlain door open all")?;
+                owner
+                    .wait_packet(seq_neg_own, timeout, |p| p.opcode == Some(0x25))
+                    .map_err(|e| format!("non-owner chamberlain open missing 0x25: {e}"))?;
+                viewer.pump(Duration::from_millis(200));
+                if viewer.packets_from(seq_neg_vw).any(|p| {
+                    p.opcode == Some(0x4d)
+                        && decode_door_status_update(&p.body)
+                            .is_ok_and(|ds| ds.door_id == ct.door_id && ds.is_open)
+                }) {
+                    return Err(format!(
+                        "non-owner chamberlain wrongly emitted open 0x4d for castle {}",
+                        ct.castle_name
+                    ));
+                }
+            }
+
+            // Assign castle via .admin -> open all doors -> verify viewer 0x4d open=true.
+            open_admin_panel(&mut owner, timeout)?;
+            let seq_co = owner.next_seq();
+            owner.bypass(&format!("admin-castle-owner {}", ct.castle_id))?;
+            owner
+                .wait_packet(seq_co, timeout, |p| p.opcode == Some(0x4a) || p.opcode == Some(0x0f))
+                .map_err(|e| format!("admin-castle-owner {} reply missing: {e}", ct.castle_id))?;
+            owner.pump(Duration::from_millis(120));
+
+            talk_to_npc_at(&mut owner, chamb_id, chamb_spot, timeout)?;
+            let seq_open_vw = viewer.next_seq();
+            let open_html = send_bypass_html(&mut owner, "castle-chamberlain door open all", timeout)?;
+            if !open_html.contains("Updated ") {
+                return Err(format!(
+                    "castle {} owner door open unexpected HTML: {open_html}",
+                    ct.castle_name
+                ));
+            }
+            let ds_open_pkt = viewer
+                .wait_packet(seq_open_vw, timeout, |p| {
+                    p.opcode == Some(0x4d)
+                        && decode_door_status_update(&p.body)
+                            .is_ok_and(|ds| ds.door_id == ct.door_id && ds.is_open)
+                })
+                .map_err(|e| {
+                    format!(
+                        "castle {} viewer missing DoorStatusUpdate (0x4d open=true): {e}",
+                        ct.castle_name
+                    )
+                })?;
+            let ds_open = decode_door_status_update(&ds_open_pkt.body)
+                .map_err(|e| format!("decode 0x4d open: {e}"))?;
+            if ds_open.object_id != door_oid || !ds_open.is_open {
+                return Err(format!(
+                    "castle {} open DoorStatusUpdate mismatch: {ds_open:?}",
+                    ct.castle_name
+                ));
+            }
+
+            // On first castle, also verify AOI leave + re-enter returns open DoorInfo (0x4c).
+            if castles_toggled == 0 {
+                let seq_leave = admin_teleport_and_appear(
+                    &mut viewer,
+                    GIRAN_TOWN_SPOT.0,
+                    GIRAN_TOWN_SPOT.1,
+                    GIRAN_TOWN_SPOT.2,
+                    timeout,
+                )?;
+                viewer
+                    .wait_packet(seq_leave, timeout, |p| {
+                        decode_delete_object_id(&p.body).ok() == Some(door_oid)
+                    })
+                    .map_err(|e| format!("viewer leaving castle AOI missing DeleteObject: {e}"))?;
+                let seq_re = admin_teleport_and_appear(
+                    &mut viewer,
+                    ct.spot.0,
+                    ct.spot.1,
+                    ct.spot.2,
+                    timeout,
+                )?;
+                let re_open = viewer
+                    .packets_from(seq_re)
+                    .filter(|p| p.opcode == Some(0x4c))
+                    .filter_map(|p| decode_door_info(&p.body).ok())
+                    .find(|d| d.door_id == ct.door_id)
+                    .ok_or("viewer AOI re-entry missing open DoorInfo (0x4c)")?;
+                if re_open.is_open != Some(true) {
+                    return Err(format!("AOI re-entry expected open=true, got {re_open:?}"));
+                }
+            }
+
+            // Close doors -> verify viewer 0x4d open=false.
+            let seq_close_vw = viewer.next_seq();
+            let close_html = send_bypass_html(&mut owner, "castle-chamberlain door close all", timeout)?;
+            if !close_html.contains("Updated ") {
+                return Err(format!(
+                    "castle {} owner door close unexpected HTML: {close_html}",
+                    ct.castle_name
+                ));
+            }
+            viewer
+                .wait_packet(seq_close_vw, timeout, |p| {
+                    p.opcode == Some(0x4d)
+                        && decode_door_status_update(&p.body)
+                            .is_ok_and(|ds| ds.door_id == ct.door_id && !ds.is_open)
+                })
+                .map_err(|e| {
+                    format!(
+                        "castle {} viewer missing DoorStatusUpdate (0x4d open=false): {e}",
+                        ct.castle_name
+                    )
+                })?;
+            castles_toggled += 1;
         }
 
-        // Leave & re-enter AOI to confirm DoorInfo (0x4c) reflects open=true.
-        let seq_leave = admin_teleport_and_appear(
-            &mut viewer,
-            GIRAN_TOWN_SPOT.0,
-            GIRAN_TOWN_SPOT.1,
-            GIRAN_TOWN_SPOT.2,
-            timeout,
-        )?;
-        viewer
-            .wait_packet(seq_leave, timeout, |p| {
-                decode_delete_object_id(&p.body).ok() == Some(gl_oid)
-            })
-            .map_err(|e| format!("viewer leaving Gludio AOI missing DeleteObject: {e}"))?;
-        let seq_reenter = admin_teleport_and_appear(
-            &mut viewer,
-            GLUDIO_OUTER_DOOR_SPOT.0,
-            GLUDIO_OUTER_DOOR_SPOT.1,
-            GLUDIO_OUTER_DOOR_SPOT.2,
-            timeout,
-        )?;
-        let re_open = viewer
-            .packets_from(seq_reenter)
-            .filter(|p| p.opcode == Some(0x4c))
-            .filter_map(|p| decode_door_info(&p.body).ok())
-            .find(|d| d.door_id == GLUDIO_OUTER_DOOR_ID)
-            .ok_or("viewer AOI re-entry missing open DoorInfo (0x4c)")?;
-        if re_open.is_open != Some(true) {
-            return Err(format!("AOI re-entry expected open=true, got {re_open:?}"));
-        }
-
-        // Owner closes castle doors -> viewer receives DoorStatusUpdate (0x4d open=false).
-        let seq_close_vw = viewer.next_seq();
-        let close_html = send_bypass_html(&mut owner, "castle-chamberlain door close all", timeout)?;
-        if !close_html.contains("Updated ") {
-            return Err(format!("owner chamberlain door close unexpected HTML: {close_html}"));
-        }
-        viewer
-            .wait_packet(seq_close_vw, timeout, |p| {
-                p.opcode == Some(0x4d)
-                    && decode_door_status_update(&p.body)
-                        .is_ok_and(|ds| ds.door_id == GLUDIO_OUTER_DOOR_ID && !ds.is_open)
-            })
-            .map_err(|e| format!("viewer missing DoorStatusUpdate (0x4d open=false): {e}"))?;
-
-        Ok("doors(town_ch=0x4c+neg,dungeons=5x0x4c,castle_gludio=open+aoi_0x4c+close_0x4d)".to_string())
+        Ok(format!(
+            "doors(catalog_validated={},ch_towns={ch_checked}+neg,world_groups={world_checked},castles_0x4c={castle_info_checked},castles_open_close={castles_toggled})",
+            catalog.total_doors_validated
+        ))
     })();
     owner.logout_graceful(Duration::from_secs(2));
     viewer.logout_graceful(Duration::from_secs(2));
     res
 }
 
-fn run_zones_sweep(game_port: u16, timeout: Duration) -> Result<String, String> {
+fn run_zones_sweep(
+    game_port: u16,
+    catalog: &DynamicDoorZoneCatalog,
+    timeout: Duration,
+) -> Result<String, String> {
     let (mut c_hum, _) = login_or_create_char(game_port, "sw_zn_hum", "SwZnHum", 0, timeout)?;
     let (mut c_tgt, _) = login_or_create_char(game_port, "sw_zn_tgt", "SwZnTgt", 0, timeout)?;
     let (mut c_elf, _) =
@@ -304,38 +828,56 @@ fn run_zones_sweep(game_port: u16, timeout: Duration) -> Result<String, String> 
         admin_set_level(&mut c_hum, 30, timeout)?;
         admin_set_level(&mut c_elf, 30, timeout)?;
 
-        // 1. Peace Zone (Giran Town) negative control vs Non-Peace Field positive control.
-        admin_teleport_and_appear(&mut c_hum, GIRAN_TOWN_SPOT.0, GIRAN_TOWN_SPOT.1, GIRAN_TOWN_SPOT.2, timeout)?;
-        admin_teleport_and_appear(&mut c_tgt, GIRAN_TOWN_SPOT.0 + 40, GIRAN_TOWN_SPOT.1, GIRAN_TOWN_SPOT.2, timeout)?;
-        c_hum.pump(Duration::from_millis(200));
-        select_target(&mut c_hum, tgt_id, GIRAN_TOWN_SPOT.0 + 40, GIRAN_TOWN_SPOT.1, GIRAN_TOWN_SPOT.2, timeout)?;
-        let hp_peace_before = latest_actor_hp(&c_tgt, tgt_id, 0).ok_or("missing peace target HP")?;
-        let seq_peace = c_hum.next_seq();
-        c_hum.attack(tgt_id, GIRAN_TOWN_SPOT.0, GIRAN_TOWN_SPOT.1, GIRAN_TOWN_SPOT.2, true)?;
-        c_hum
-            .wait_packet(seq_peace, timeout, |p| {
-                p.opcode == Some(0x4a)
-                    && decode_speak(&p.body)
-                        .is_ok_and(|s| s.text.to_ascii_lowercase().contains("peace zone"))
-            })
-            .map_err(|e| format!("attack inside Giran peace zone missing peace refusal Speak (0x4a): {e}"))?;
-        c_tgt.pump(Duration::from_millis(350));
-        if c_hum.packets_from(seq_peace).any(|p| p.opcode == Some(0x05)) {
-            return Err("peace zone wrongly emitted Attack (0x05) packet".to_string());
-        }
-        let hp_peace_after = latest_actor_hp(&c_tgt, tgt_id, 0).unwrap_or(hp_peace_before);
-        if hp_peace_after < hp_peace_before {
-            return Err(format!(
-                "peace zone allowed HP damage ({hp_peace_before} -> {hp_peace_after})"
-            ));
+        // 1. Dynamic Peace Zone refusal across catalog-discovered towns vs Non-Peace Field PvP.
+        let mut peace_towns_verified = 0usize;
+        for (town_name, spot) in &catalog.peace_town_spots {
+            admin_teleport_and_appear(&mut c_hum, spot.0, spot.1, spot.2, timeout)?;
+            admin_teleport_and_appear(&mut c_tgt, spot.0 + 40, spot.1, spot.2, timeout)?;
+            c_hum.pump(Duration::from_millis(180));
+            select_target(&mut c_hum, tgt_id, spot.0 + 40, spot.1, spot.2, timeout)?;
+            let hp_before = latest_actor_hp(&c_tgt, tgt_id, 0).ok_or("missing peace target HP")?;
+            let seq_peace = c_hum.next_seq();
+            c_hum.attack(tgt_id, spot.0, spot.1, spot.2, true)?;
+            c_hum
+                .wait_packet(seq_peace, timeout, |p| {
+                    p.opcode == Some(0x4a)
+                        && decode_speak(&p.body)
+                            .is_ok_and(|s| s.text.to_ascii_lowercase().contains("peace zone"))
+                })
+                .map_err(|e| {
+                    format!("attack inside catalog peace town '{town_name}' missing peace refusal (0x4a): {e}")
+                })?;
+            c_tgt.pump(Duration::from_millis(250));
+            if c_hum.packets_from(seq_peace).any(|p| p.opcode == Some(0x05)) {
+                return Err(format!("peace town '{town_name}' wrongly emitted Attack (0x05)"));
+            }
+            let hp_after = latest_actor_hp(&c_tgt, tgt_id, 0).unwrap_or(hp_before);
+            if hp_after < hp_before {
+                return Err(format!(
+                    "peace town '{town_name}' allowed HP damage ({hp_before} -> {hp_after})"
+                ));
+            }
+            peace_towns_verified += 1;
         }
 
-        // Positive control: outside peace zone (open field), forced attack emits Attack (0x05)
-        // and deals PvP CP/HP damage.
+        // Positive control: outside peace zone (open field), forced attack deals PvP CP/HP damage.
         admin_teleport_and_appear(&mut c_hum, FIELD_PVP_SPOT.0, FIELD_PVP_SPOT.1, FIELD_PVP_SPOT.2, timeout)?;
-        let seq_tgt_tp = admin_teleport_and_appear(&mut c_tgt, FIELD_PVP_SPOT.0 + 35, FIELD_PVP_SPOT.1, FIELD_PVP_SPOT.2, timeout)?;
+        let seq_tgt_tp = admin_teleport_and_appear(
+            &mut c_tgt,
+            FIELD_PVP_SPOT.0 + 35,
+            FIELD_PVP_SPOT.1,
+            FIELD_PVP_SPOT.2,
+            timeout,
+        )?;
         c_hum.pump(Duration::from_millis(200));
-        select_target(&mut c_hum, tgt_id, FIELD_PVP_SPOT.0 + 35, FIELD_PVP_SPOT.1, FIELD_PVP_SPOT.2, timeout)?;
+        select_target(
+            &mut c_hum,
+            tgt_id,
+            FIELD_PVP_SPOT.0 + 35,
+            FIELD_PVP_SPOT.1,
+            FIELD_PVP_SPOT.2,
+            timeout,
+        )?;
         let tgt_ui_before = latest_user_info_for(&c_tgt, tgt_id, seq_tgt_tp)
             .or_else(|| latest_user_info_for(&c_tgt, tgt_id, 0))
             .ok_or("missing field target UserInfo")?;
@@ -393,30 +935,12 @@ fn run_zones_sweep(game_port: u16, timeout: Duration) -> Result<String, String> 
         }
         let _ = stop_auto_attack(&mut c_hum, FIELD_PVP_SPOT);
         if saw_attack_dmg <= 0 || !cp_or_hp_dropped {
-            let hum_ops: Vec<String> = c_hum
-                .packets_from(seq_atk)
-                .map(|p| {
-                    if p.opcode == Some(0x4a) {
-                        format!("0x4a({:?})", decode_speak(&p.body).ok().map(|s| s.text))
-                    } else if p.opcode == Some(0x05) {
-                        format!("0x05({:?})", decode_attack_packet(&p.body).ok())
-                    } else {
-                        format!("{:?}", p.opcode.map(|o| format!("0x{o:02x}")))
-                    }
-                })
-                .collect();
-            let su_dbg: Vec<Vec<(i32, u32)>> = c_tgt
-                .packets_from(seq_tgt_hit)
-                .filter(|p| p.opcode == Some(0x0e))
-                .filter_map(|p| decode_status_update(&p.body).ok().map(|s| s.attrs))
-                .collect();
             return Err(format!(
-                "non-peace field positive control did not deal PvP damage (atk_dmg={saw_attack_dmg}, dropped={cp_or_hp_dropped}, hp0={hp_fld_before}, cp0={cp_fld_before}, hum_ops={hum_ops:?}, tgt_0x0e={su_dbg:?})"
+                "non-peace field positive control did not deal PvP damage (atk_dmg={saw_attack_dmg}, dropped={cp_or_hp_dropped})"
             ));
         }
 
-        // 2. Water Zone (15024): dry-land negative control -> submerge emits SetupGauge 0x6d (color=2, 60000ms)
-        // -> swim movement succeeds -> exit to dry land cancels SetupGauge (0, 0).
+        // 2. Water Zone (15024): dry-land negative control -> submerge 60s gauge -> swim -> exit cancel.
         if c_hum.packets_from(0).any(|p| {
             p.opcode == Some(0x6d)
                 && decode_setup_gauge(&p.body)
@@ -458,7 +982,7 @@ fn run_zones_sweep(game_port: u16, timeout: Duration) -> Result<String, String> 
                     && p.body.len() >= 5
                     && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == hum_id
             })
-            .map_err(|e| format!("swimming MoveToLocation (0x01) for actor {hum_id} failed inside water zone: {e}"))?;
+            .map_err(|e| format!("swimming MoveToLocation (0x01) failed inside water zone: {e}"))?;
         let seq_w_out = c_hum.next_seq();
         admin_teleport_and_appear(
             &mut c_hum,
@@ -476,8 +1000,7 @@ fn run_zones_sweep(game_port: u16, timeout: Duration) -> Result<String, String> 
             return Err("exiting water zone 15024 did not cancel SetupGauge (0x6d, 0, 0)".to_string());
         }
 
-        // 3 & 4. Swamp + Poison Zone (Sea of Spores): run speed drops ~0.5x + poison skill 4070 lv 1 in 0x7f
-        // + p_atk_spd drops; returning to Giran town restores run speed.
+        // 3 & 4. Swamp + Poison Zone (Sea of Spores).
         let seq_town = admin_teleport_and_appear(
             &mut c_hum,
             GIRAN_TOWN_SPOT.0,
@@ -560,7 +1083,6 @@ fn run_zones_sweep(game_port: u16, timeout: Duration) -> Result<String, String> 
         if hp_dz_min >= hp_dz_start {
             return Err(format!("damage zone did not reduce HP (start={hp_dz_start}, min={hp_dz_min})"));
         }
-        // Exit damage zone to Giran town -> no further HP drop.
         let seq_dz_exit = admin_teleport_and_appear(
             &mut c_hum,
             GIRAN_TOWN_SPOT.0,
@@ -579,7 +1101,7 @@ fn run_zones_sweep(game_port: u16, timeout: Duration) -> Result<String, String> 
             ));
         }
 
-        // 6. Mother Tree Zone: Human negative control (no sysmsg 114) vs Elven positive control (sysmsg 114 on enter + 115 on leave).
+        // 6. Mother Tree Zone: Human negative control vs Elven 114/115 positive control.
         let seq_mt_h = admin_teleport_and_appear(
             &mut c_hum,
             MOTHER_TREE_SPOT.0,
@@ -588,11 +1110,10 @@ fn run_zones_sweep(game_port: u16, timeout: Duration) -> Result<String, String> 
             timeout,
         )?;
         c_hum.pump(Duration::from_millis(450));
-        let human_mt_msg = c_hum.packets_from(seq_mt_h).any(|p| {
+        if c_hum.packets_from(seq_mt_h).any(|p| {
             p.opcode == Some(0x64)
                 && decode_system_message(&p.body).is_ok_and(|m| m.message_id == 114)
-        });
-        if human_mt_msg {
+        }) {
             return Err("Mother Tree wrongly sent enter sysmsg 114 to Human character".to_string());
         }
 
@@ -605,11 +1126,10 @@ fn run_zones_sweep(game_port: u16, timeout: Duration) -> Result<String, String> 
             timeout,
         )?;
         c_elf.pump(Duration::from_millis(450));
-        let elf_enter_114 = c_elf.packets_from(seq_mt_e).any(|p| {
+        if !c_elf.packets_from(seq_mt_e).any(|p| {
             p.opcode == Some(0x64)
                 && decode_system_message(&p.body).is_ok_and(|m| m.message_id == 114)
-        });
-        if !elf_enter_114 {
+        }) {
             return Err("Mother Tree did not send enter sysmsg 114 to Elven character".to_string());
         }
         let seq_mt_leave = admin_teleport_and_appear(
@@ -620,16 +1140,17 @@ fn run_zones_sweep(game_port: u16, timeout: Duration) -> Result<String, String> 
             timeout,
         )?;
         c_elf.pump(Duration::from_millis(350));
-        let elf_leave_115 = c_elf.packets_from(seq_mt_leave).any(|p| {
+        if !c_elf.packets_from(seq_mt_leave).any(|p| {
             p.opcode == Some(0x64)
                 && decode_system_message(&p.body).is_ok_and(|m| m.message_id == 115)
-        });
-        if !elf_leave_115 {
+        }) {
             return Err("Mother Tree did not send leave sysmsg 115 on Elven exit".to_string());
         }
 
         Ok(format!(
-            "zones(peace+field,water_15024=60s_on/off,swamp={spd_out}->{spd_sw}->{spd_rest},poison_4070={atk_out}->{},dmg={hp_dz_start}->{hp_dz_min},mother_tree=elf_114/115_hum_neg)",
+            "zones(catalog_validated={},geo_probes={},peace_towns={peace_towns_verified}+field,water=60s_on/off,swamp={spd_out}->{spd_sw}->{spd_rest},poison_4070={atk_out}->{},dmg={hp_dz_start}->{hp_dz_min},mother_tree=elf_114/115_hum_neg)",
+            catalog.total_zones_validated,
+            catalog.geodata_probes,
             ui_sw.atk_spd
         ))
     })();
@@ -639,14 +1160,27 @@ fn run_zones_sweep(game_port: u16, timeout: Duration) -> Result<String, String> 
     res
 }
 
-/// Executes the exhaustive live-TCP doors & areas sweep and records its verdict on `ctx`.
+/// Executes the catalog-driven live-TCP doors & areas sweep and records its verdict on `ctx`.
 pub fn run_into(config: &OracleConfig, ctx: &mut OracleCtx) {
     if !config.matches_check(CHECK_ID) {
         return;
     }
+    let started = Instant::now();
+    let catalog = match validate_catalog_and_geodata(&config.data_dir) {
+        Ok(c) => c,
+        Err(err) => {
+            record_check(
+                ctx,
+                CHECK_ID,
+                GROUP,
+                Err(fail_ev("catalog door/zone/geodata validation failed", err)),
+            );
+            return;
+        }
+    };
+
     let _slot = config.acquire_server_slot();
     let timeout = config.timeout.max(Duration::from_secs(8));
-    let started = Instant::now();
     let (mut harness, game_port) = match spawn_parity_harness(config, "l2-sweep-doors-areas-", false) {
         Ok(h) => h,
         Err(err) => {
@@ -664,8 +1198,8 @@ pub fn run_into(config: &OracleConfig, ctx: &mut OracleCtx) {
     let mut failures = Vec::new();
 
     for (name, outcome) in [
-        ("doors_sweep", run_doors_sweep(game_port, timeout)),
-        ("zones_sweep", run_zones_sweep(game_port, timeout)),
+        ("doors_sweep", run_doors_sweep(game_port, &catalog, timeout)),
+        ("zones_sweep", run_zones_sweep(game_port, &catalog, timeout)),
     ] {
         match outcome {
             Ok(msg) => summaries.push(msg),

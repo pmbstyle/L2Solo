@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -13,6 +14,7 @@ use l2_base_c4_verifier::c4_checks::depth_matrix::run_depth_matrix;
 use l2_base_c4_verifier::c4_checks::economy_no_arbitrage::{
     run_economy_no_arbitrage, run_economy_selftest,
 };
+use l2_base_c4_verifier::c4_checks::eval_formulas::eval_formulas_json;
 use l2_base_c4_verifier::c4_checks::item_inventory::{run_item_inventory_integrity, AuditMode};
 use l2_base_c4_verifier::c4_checks::reference_status::{
     run_reference_status_check, run_reference_status_selftest,
@@ -110,6 +112,49 @@ fn main() -> ExitCode {
     }
 
     let repo_root = resolve_repo_root(&cwd);
+
+    if opts.eval_formulas {
+        let root = opts.root_dir.unwrap_or_else(|| repo_root.clone());
+        let data_dir = opts.data_dir.unwrap_or_else(|| root.join("data"));
+        let raw_input = if let Some(in_path) = &opts.input_file {
+            match fs::read_to_string(in_path) {
+                Ok(s) => s,
+                Err(err) => {
+                    eprintln!("FAIL: --eval-formulas failed to read {}: {err}", in_path.display());
+                    return ExitCode::from(2);
+                }
+            }
+        } else {
+            let mut buf = String::new();
+            if let Err(err) = std::io::stdin().read_to_string(&mut buf) {
+                eprintln!("FAIL: --eval-formulas failed to read stdin: {err}");
+                return ExitCode::from(2);
+            }
+            buf
+        };
+        let resp = match eval_formulas_json(&raw_input, &data_dir) {
+            Ok(r) => r,
+            Err(err) => {
+                eprintln!("FAIL: --eval-formulas: {err}");
+                return ExitCode::from(2);
+            }
+        };
+        let serialized = match serde_json::to_string_pretty(&resp) {
+            Ok(s) => s,
+            Err(err) => {
+                eprintln!("Failed to serialize --eval-formulas output: {err}");
+                return ExitCode::FAILURE;
+            }
+        };
+        if let Some(out_path) = &opts.out {
+            if let Err(err) = write_json_file(out_path, &serialized) {
+                eprintln!("Error: {err}");
+                return ExitCode::FAILURE;
+            }
+        }
+        println!("{serialized}");
+        return ExitCode::SUCCESS;
+    }
 
     if let Some(out_path) = &opts.dump_catalog {
         let root = opts.root_dir.unwrap_or_else(|| repo_root.clone());

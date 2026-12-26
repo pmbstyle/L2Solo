@@ -27,7 +27,8 @@ use super::npc_world::NpcWorld;
 use super::perf::{elapsed_us, SharedPerfCollector};
 use super::{queue_send, ConnPhase, OutboundCmd, WorldState};
 
-const BLOCKS: usize = 256 * 256;
+#[cfg(test)]
+const BLOCKS: usize = l2_geodata_core::L2J_REGION_BLOCKS;
 
 /// Shared zero-copy `.l2j` region cache used across `WorldState.geodata` and
 /// the off-tick `l2-geodata` worker thread so regions are parsed only once.
@@ -408,35 +409,6 @@ impl std::fmt::Debug for NativeGeodata {
     }
 }
 
-fn build_offset_index(bytes: &[u8]) -> Vec<i32> {
-    let mut index = vec![0i32; BLOCKS];
-    let mut offset = 0usize;
-    let mut block = 0usize;
-    while offset < bytes.len() && block < BLOCKS {
-        index[block] = offset as i32;
-        let kind = bytes[offset];
-        offset += 1;
-        match kind {
-            0 => offset += 2,
-            1 => offset += 128,
-            2 => {
-                for _ in 0..64 {
-                    let Some(&layers) = bytes.get(offset) else {
-                        break;
-                    };
-                    offset += 1 + usize::from(layers) * 2;
-                }
-            }
-            _ => {
-                // Unknown block type: stop scanning after recording its offset.
-                break;
-            }
-        }
-        block += 1;
-    }
-    index
-}
-
 impl NativeGeodata {
     pub(super) fn new(dir: PathBuf) -> Self {
         Self::new_with_cache(dir, Arc::new(Mutex::new(HashMap::new())))
@@ -615,8 +587,7 @@ impl NativeGeodata {
         } else {
             let path = self.dir.join(format!("{rx}_{ry}.l2j"));
             if let Ok(bytes) = fs::read(&path) {
-                let index = build_offset_index(&bytes);
-                if let Ok(region) = RegionData::new(index, bytes) {
+                if let Ok(region) = RegionData::from_l2j_bytes(bytes) {
                     let shared = Arc::new(region);
                     if self
                         .world

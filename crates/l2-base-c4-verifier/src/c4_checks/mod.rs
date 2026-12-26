@@ -14,6 +14,7 @@ pub mod crosscutting_data;
 pub mod d2_reconciliation;
 pub mod depth_matrix;
 pub mod economy_no_arbitrage;
+pub mod eval_formulas;
 pub mod item_inventory;
 pub mod reference_status;
 pub mod runtime_target_matrix;

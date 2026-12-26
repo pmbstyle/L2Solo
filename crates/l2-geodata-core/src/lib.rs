@@ -630,6 +630,39 @@ fn box_overlaps(b: &[f64; 6], x: f64, y: f64, z: f64, tx: f64, ty: f64, tz: f64)
         && z.min(tz) <= b[5]
 }
 
+/// Number of 8x8-cell blocks in one standard L2J region (`256 * 256`).
+pub const L2J_REGION_BLOCKS: usize = 65536;
+
+/// Builds the 65536-entry block byte-offset index for a raw `.l2j` region buffer.
+pub fn build_l2j_offset_index(bytes: &[u8]) -> Vec<i32> {
+    let mut index = vec![0i32; L2J_REGION_BLOCKS];
+    let mut offset = 0usize;
+    let mut block = 0usize;
+    while offset < bytes.len() && block < L2J_REGION_BLOCKS {
+        index[block] = i32::try_from(offset).unwrap_or(i32::MAX);
+        let kind = bytes[offset];
+        offset += 1;
+        match kind {
+            0 => offset += 2,
+            1 => offset += 128,
+            2 => {
+                for _ in 0..64 {
+                    let Some(&layers) = bytes.get(offset) else {
+                        break;
+                    };
+                    offset += 1 + usize::from(layers) * 2;
+                }
+            }
+            _ => {
+                // Unknown block type: stop scanning after recording its offset.
+                break;
+            }
+        }
+        block += 1;
+    }
+    index
+}
+
 /// Immutable L2J region payload shareable across worker threads via `Arc<RegionData>`.
 #[derive(Debug)]
 pub struct RegionData {
@@ -640,7 +673,7 @@ pub struct RegionData {
 
 impl RegionData {
     pub fn new(index: Vec<i32>, bytes: Vec<u8>) -> Result<Self, &'static str> {
-        if index.len() != 65536 {
+        if index.len() != L2J_REGION_BLOCKS {
             return Err("region index must have 65536 entries");
         }
         if bytes.len() > MAX_REGION_BYTES {
@@ -651,6 +684,12 @@ impl RegionData {
             index,
             bytes,
         })
+    }
+
+    /// Parses a raw `.l2j` region byte buffer into an indexed [`RegionData`].
+    pub fn from_l2j_bytes(bytes: Vec<u8>) -> Result<Self, &'static str> {
+        let index = build_l2j_offset_index(&bytes);
+        Self::new(index, bytes)
     }
 
     pub fn missing_region() -> Self {

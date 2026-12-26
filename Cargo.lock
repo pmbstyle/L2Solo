@@ -573,6 +573,7 @@ dependencies = [
  "l2-c4-rules-core",
  "l2-clan-core",
  "l2-cold-world-core",
+ "l2-combat-verified",
  "l2-geodata-core",
  "l2-hot-combat-core",
  "l2-hot-world-core",

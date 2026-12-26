@@ -18,6 +18,7 @@ l2-c4-protocol = { path = "../l2-c4-protocol" }
 l2-c4-rules-core = { path = "../l2-c4-rules-core" }
 l2-clan-core = { path = "../l2-clan-core" }
 l2-cold-world-core = { path = "../l2-cold-world-core" }
+l2-combat-verified = { path = "../l2-combat-verified" }
 l2-geodata-core = { path = "../l2-geodata-core" }
 l2-hot-combat-core = { path = "../l2-hot-combat-core" }
 l2-hot-world-core = { path = "../l2-hot-world-core" }

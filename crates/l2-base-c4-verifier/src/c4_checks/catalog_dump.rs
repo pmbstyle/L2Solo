@@ -713,7 +713,7 @@ fn parse_item_row(raw: &Value) -> Option<ItemDump> {
     })
 }
 
-fn load_items(data_dir: &Path) -> Result<Vec<ItemDump>, String> {
+pub(crate) fn load_items(data_dir: &Path) -> Result<Vec<ItemDump>, String> {
     let mut by_id: BTreeMap<u32, ItemDump> = BTreeMap::new();
     let items_root = data_dir.join("Items");
 
@@ -1170,7 +1170,7 @@ fn synthetic_npc_dump(
     }
 }
 
-fn load_npc_spawns_map(
+pub(crate) fn load_npc_spawns_map(
     data_dir: &Path,
 ) -> Result<(HashMap<u32, Vec<NpcSpawnEntryDump>>, usize, u64), String> {
     let mut by_npc: HashMap<u32, Vec<NpcSpawnEntryDump>> = HashMap::with_capacity(2048);
@@ -1999,7 +1999,7 @@ fn load_multisell() -> Vec<MultiSellListDump> {
     out
 }
 
-fn load_recipes(data_dir: &Path) -> Result<Vec<RecipeDump>, String> {
+pub(crate) fn load_recipes(data_dir: &Path) -> Result<Vec<RecipeDump>, String> {
     let csv_path = data_dir.join("Recipes").join("recipes.csv");
     if !csv_path.is_file() {
         return Ok(Vec::new());
@@ -2039,7 +2039,7 @@ fn load_recipes(data_dir: &Path) -> Result<Vec<RecipeDump>, String> {
     Ok(recipes)
 }
 
-fn load_quests(data_dir: &Path) -> Result<QuestsDump, String> {
+pub(crate) fn load_quests(data_dir: &Path) -> Result<QuestsDump, String> {
     let mut registered: BTreeSet<i32> = BTreeSet::new();
     for def in beginner_defs::definitions()
         .iter()
@@ -2110,7 +2110,7 @@ fn load_quests(data_dir: &Path) -> Result<QuestsDump, String> {
     })
 }
 
-fn load_henna(data_dir: &Path) -> Result<HennaDump, String> {
+pub(crate) fn load_henna(data_dir: &Path) -> Result<HennaDump, String> {
     let symbols = read_json_value_optional(&data_dir.join("Henna").join("c4-henna.json"))?
         .and_then(|v| v.get("symbols").and_then(Value::as_array).cloned())
         .unwrap_or_default();
@@ -2138,7 +2138,7 @@ fn load_henna(data_dir: &Path) -> Result<HennaDump, String> {
     Ok(HennaDump { symbols, trees })
 }
 
-fn load_doors(data_dir: &Path) -> Result<DoorsDump, String> {
+pub(crate) fn load_doors(data_dir: &Path) -> Result<DoorsDump, String> {
     let clan_hall_doors = read_json_value_optional(&data_dir.join("ClanHalls").join("doors.json"))?
         .and_then(|v| v.as_array().cloned())
         .unwrap_or_default();
@@ -2203,7 +2203,7 @@ fn load_doors(data_dir: &Path) -> Result<DoorsDump, String> {
     })
 }
 
-fn load_zones(data_dir: &Path) -> Result<ZonesDump, String> {
+pub(crate) fn load_zones(data_dir: &Path) -> Result<ZonesDump, String> {
     let world_dir = data_dir.join("World");
     let town_doc = read_json_value_optional(&world_dir.join("c4_town_zones.json"))?;
     let towns = town_doc
@@ -2232,7 +2232,7 @@ fn load_zones(data_dir: &Path) -> Result<ZonesDump, String> {
     })
 }
 
-fn load_clan_halls(data_dir: &Path) -> Result<ClanHallsDump, String> {
+pub(crate) fn load_clan_halls(data_dir: &Path) -> Result<ClanHallsDump, String> {
     let ch_dir = data_dir.join("ClanHalls");
     let cat = read_json_value_optional(&ch_dir.join("catalog.json"))?;
     let halls = cat
@@ -2262,7 +2262,7 @@ fn load_clan_halls(data_dir: &Path) -> Result<ClanHallsDump, String> {
     })
 }
 
-fn load_castles_and_manor(data_dir: &Path) -> Result<(CastlesDump, ManorDump), String> {
+pub(crate) fn load_castles_and_manor(data_dir: &Path) -> Result<(CastlesDump, ManorDump), String> {
     let mut siege_castles = Vec::with_capacity(1 + CASTLE_DEFS.len());
     siege_castles.push(SiegeCastleSummary {
         id: GLUDIO_DEF.id,
