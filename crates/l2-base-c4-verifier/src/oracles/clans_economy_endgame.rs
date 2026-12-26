@@ -4527,25 +4527,19 @@ fn run_noblesse_grant_live_probe(
             timeout,
         )
         .map_err(|e| format!("talk Clarissa (non-noble) failed: {e}"))?;
-        let seq_nt_neg = c1.next_seq();
-        c1.bypass("gatekeeper-teleport noblesse-list")?;
-        let nt_neg_html = c1
-            .wait_packet(seq_nt_neg, timeout, |p| p.opcode == Some(0x0f))
-            .ok()
-            .and_then(|p| decode_npc_html_message(&p.body).ok())
-            .map(|h| h.html)
-            .unwrap_or_default();
-        c1.pump(Duration::from_millis(150));
-        if gk_html_non_noble.1.contains("noblesse-list")
-            || !c1.packets_from(seq_nt_neg).any(|p| p.opcode == Some(0x25))
-            || !nt_neg_html.contains("Only Noblesse")
-        {
+        if gk_html_non_noble.1.contains("noblesse-list") {
             return Err(format!(
-                "non-Noblesse Gatekeeper negative control failed: has_link={} refusal={}",
-                gk_html_non_noble.1.contains("noblesse-list"),
-                truncate_chars(&nt_neg_html, 160)
+                "non-Noblesse Gatekeeper menu unexpectedly contained noblesse-list: {}",
+                truncate_chars(&gk_html_non_noble.1, 160)
             ));
         }
+        c1.pump(Duration::from_millis(80));
+        let _ = oly_expect_refusal(
+            &mut c1,
+            "gatekeeper-teleport noblesse-list",
+            "Only Noblesse",
+            timeout,
+        )?;
 
         // Negative control 4: without Blessing of Noblesse (1323), buffs are wiped on live death.
         admin_teleport_and_appear(
@@ -4660,7 +4654,7 @@ fn run_noblesse_grant_live_probe(
             ));
         }
 
-        // Tiara 7694: equip in hair slot (1 << 16), block destroy & ground drop, block non-Noblesse equip.
+        // Tiara 7694: equip in hair slot (1 << 16), unequip, block destroy & ground drop while unequipped, re-equip, block non-Noblesse equip.
         let seq_eq = c1.next_seq();
         c1.use_item(tiara_entry.object_id)?;
         c1.pump(Duration::from_millis(250));
@@ -4673,13 +4667,7 @@ fn run_noblesse_grant_live_probe(
         if !tiara_eq.as_ref().is_some_and(|i| i.equipped && i.body_part == (1u32 << 16)) {
             return Err(format!("Noblesse Tiara 7694 failed to equip in hair slot: {tiara_eq:?}"));
         }
-        let seq_del = c1.next_seq();
-        c1.trash_item(tiara_entry.object_id, 1)?;
-        c1.pump(Duration::from_millis(200));
-        let tiara_qty_del = query_item_amount_ro(&db_path, "NobleChar1", OLY_NOBLESSE_TIARA_ID)?;
-        if !c1.packets_from(seq_del).any(|p| p.opcode == Some(0x25)) || tiara_qty_del != 1 {
-            return Err(format!("Noblesse Tiara destroy was NOT blocked: qty={tiara_qty_del}"));
-        }
+        // Unequip first so destroy and ground-drop refusals exercise is_noblesse_tiara, not equipped-item rejection.
         let seq_uneq = c1.next_seq();
         c1.use_item(tiara_entry.object_id)?;
         c1.pump(Duration::from_millis(200));
@@ -4690,8 +4678,20 @@ fn run_noblesse_grant_live_probe(
             .last()
             .and_then(|il| il.items.into_iter().find(|i| i.item_id == OLY_NOBLESSE_TIARA_ID));
         if !tiara_uneq.as_ref().is_some_and(|i| !i.equipped) {
-            return Err(format!("Noblesse Tiara 7694 failed to unequip before drop test: {tiara_uneq:?}"));
+            return Err(format!("Noblesse Tiara 7694 failed to unequip before destroy/drop tests: {tiara_uneq:?}"));
         }
+        c1.pump(Duration::from_millis(80));
+        let seq_del = c1.next_seq();
+        c1.trash_item(tiara_entry.object_id, 1)?;
+        let _ = c1
+            .wait_packet(seq_del, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("unequipped Noblesse Tiara destroy missing ActionFailed(0x25): {e}"))?;
+        c1.pump(Duration::from_millis(150));
+        let tiara_qty_del = query_item_amount_ro(&db_path, "NobleChar1", OLY_NOBLESSE_TIARA_ID)?;
+        if tiara_qty_del != 1 {
+            return Err(format!("unequipped Noblesse Tiara destroy was NOT blocked: qty={tiara_qty_del}"));
+        }
+        c1.pump(Duration::from_millis(80));
         let seq_drop = c1.next_seq();
         c1.drop_item(
             tiara_entry.object_id,
@@ -4700,10 +4700,13 @@ fn run_noblesse_grant_live_probe(
             GODDARD_OLYMPIAD_MANAGER_SPOT.1,
             GODDARD_OLYMPIAD_MANAGER_SPOT.2,
         )?;
-        c1.pump(Duration::from_millis(200));
+        let _ = c1
+            .wait_packet(seq_drop, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("unequipped Noblesse Tiara drop missing ActionFailed(0x25): {e}"))?;
+        c1.pump(Duration::from_millis(150));
         let tiara_qty_drop = query_item_amount_ro(&db_path, "NobleChar1", OLY_NOBLESSE_TIARA_ID)?;
-        if !c1.packets_from(seq_drop).any(|p| p.opcode == Some(0x25)) || tiara_qty_drop != 1 {
-            return Err(format!("Noblesse Tiara ground drop was NOT blocked: qty={tiara_qty_drop}"));
+        if tiara_qty_drop != 1 {
+            return Err(format!("unequipped Noblesse Tiara ground drop was NOT blocked: qty={tiara_qty_drop}"));
         }
         let seq_req = c1.next_seq();
         c1.use_item(tiara_entry.object_id)?;
@@ -4718,22 +4721,24 @@ fn run_noblesse_grant_live_probe(
             return Err(format!("Noblesse Tiara 7694 failed to re-equip: {tiara_req:?}"));
         }
         let c2_tiara_oid = oly_give_item_cmd(&mut c2, "NobleChar2", OLY_NOBLESSE_TIARA_ID, 1, timeout)?;
+        c2.pump(Duration::from_millis(80));
         let seq_c2_eq = c2.next_seq();
         c2.use_item(c2_tiara_oid)?;
-        c2.pump(Duration::from_millis(200));
+        let _ = c2
+            .wait_packet(seq_c2_eq, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("non-Noblesse c2 Tiara equip missing ActionFailed(0x25): {e}"))?;
+        c2.pump(Duration::from_millis(150));
         let c2_eq_after = c2
             .packets_from(seq_c2_eq)
             .filter(|p| p.opcode == Some(0x1b))
             .filter_map(|p| decode_items_list(&p.body).ok())
             .last()
             .and_then(|il| il.items.into_iter().find(|i| i.item_id == OLY_NOBLESSE_TIARA_ID));
-        if !c2.packets_from(seq_c2_eq).any(|p| p.opcode == Some(0x25))
-            || c2_eq_after.as_ref().is_some_and(|i| i.equipped)
-        {
+        if c2_eq_after.as_ref().is_some_and(|i| i.equipped) {
             return Err(format!("non-Noblesse c2 was allowed to equip Tiara 7694: {c2_eq_after:?}"));
         }
 
-        // Negative control 5: casting 1323 without Spirit Ore (3031) must not apply the buff.
+        // Negative control 5: casting 1323 without Spirit Ore (3031) must reject immediately (0x25 + 0x4a) with no MagicSkillUse(0x48).
         let _ = select_target(
             &mut c1,
             c1_id,
@@ -4742,16 +4747,34 @@ fn run_noblesse_grant_live_probe(
             GODDARD_OLYMPIAD_MANAGER_SPOT.2,
             timeout,
         );
+        c1.pump(Duration::from_millis(80));
         let seq_no_ore = c1.next_seq();
         c1.skill_use(OLY_BLESSING_NOBLESSE_SKILL_ID, false, false)?;
+        let _ = c1
+            .wait_packet(seq_no_ore, timeout, |p| {
+                p.opcode == Some(0x4a)
+                    && decode_speak(&p.body).is_ok_and(|sp| {
+                        sp.speaker_id == c1_id && sp.text.contains("Not enough required items.")
+                    })
+            })
+            .map_err(|e| {
+                format!("Blessing of Noblesse 1323 without Spirit Ore missing reagent refusal speak(0x4a): {e}")
+            })?;
         c1.pump(Duration::from_millis(350));
+        let has_no_ore_af = c1.packets_from(seq_no_ore).any(|p| p.opcode == Some(0x25));
+        let started_cast_without_ore = c1.packets_from(seq_no_ore).any(|p| {
+            p.opcode == Some(0x48)
+                && decode_magic_skill_use(&p.body).is_ok_and(|m| m.actor_id == c1_id)
+        });
         let applied_without_ore = c1.packets_from(seq_no_ore).any(|p| {
             p.opcode == Some(0x7f)
                 && decode_abnormal_status_entries(&p.body)
                     .is_ok_and(|e| e.iter().any(|x| x.0 == OLY_BLESSING_NOBLESSE_SKILL_ID))
         });
-        if applied_without_ore {
-            return Err("Blessing of Noblesse 1323 applied without Spirit Ore 3031".to_string());
+        if !has_no_ore_af || started_cast_without_ore || applied_without_ore {
+            return Err(format!(
+                "Blessing of Noblesse 1323 reagent negative control failed: af={has_no_ore_af} started_cast={started_cast_without_ore} applied={applied_without_ore}"
+            ));
         }
 
         // Positive control 2: 1323 consumes 5 Spirit Ore (20->15), clears debuff 4515, preserves buffs across death & respawn.
@@ -4919,13 +4942,23 @@ fn run_noblesse_grant_live_probe(
                 truncate_chars(&nl_html, 180)
             ));
         }
+        // Drain the trailing ActionFailed(0x25) emitted by send_npc_html after noblesse-list 0x0f.
+        let _ = c1
+            .wait_packet(seq_nl, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("noblesse-list missing trailing ActionFailed(0x25): {e}"))?;
+        c1.pump(Duration::from_millis(80));
         let seq_np_neg = c1.next_seq();
-        c1.bypass("gatekeeper-teleport noble-2")?;
-        c1.pump(Duration::from_millis(200));
-        if !c1.packets_from(seq_np_neg).any(|p| p.opcode == Some(0x25))
-            || c1.packets_from(seq_np_neg).any(|p| p.opcode == Some(0x28))
-        {
-            return Err("Noblesse teleport succeeded without Gate Pass 6651".to_string());
+        let _ = oly_expect_refusal(
+            &mut c1,
+            "gatekeeper-teleport noble-2",
+            "You do not have enough Noblesse Gate Passes.",
+            timeout,
+        )?;
+        if c1.packets_from(seq_np_neg).any(|p| {
+            p.opcode == Some(0x28)
+                && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == c1_id)
+        }) {
+            return Err("Noblesse teleport emitted 0x28 without Gate Pass 6651".to_string());
         }
         let _ = oly_give_item_cmd(&mut c1, "NobleChar1", OLY_GATE_PASS_ID, 2, timeout)?;
         talk_to_npc_at(
