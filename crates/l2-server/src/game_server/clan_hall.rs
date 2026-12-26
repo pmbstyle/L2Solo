@@ -376,11 +376,21 @@ pub(super) fn clan_hall_restart_coords(
     Some(def.spawn)
 }
 
-/// Returns the EXP-restore percentage (`0..=50`) configured on `clan_id`'s owned clan hall.
-pub(super) fn clan_hall_exp_restore_pct(store: &WorldStore, clan_id: i64) -> i64 {
+/// `service_due_at` stores the paid-through expiry timestamp (`0` = unset / active in fixtures).
+#[inline]
+fn service_is_active(service_due_at: i64, now_sec: i64) -> bool {
+    service_due_at == 0 || now_sec < service_due_at
+}
+
+/// Returns the EXP-restore percentage (`0..=50`) configured on `clan_id`'s owned clan hall
+/// while its paid service period is active.
+pub(super) fn clan_hall_exp_restore_pct(store: &WorldStore, clan_id: i64, now_sec: i64) -> i64 {
     let Some(row) = store.clan_hall_for_clan(clan_id) else {
         return 0;
     };
+    if !service_is_active(row.service_due_at, now_sec) {
+        return 0;
+    }
     evaluate_clan_hall_regen("exp", row.exp_level).2
 }
 
@@ -399,6 +409,7 @@ fn regen_zone_from_row(
         bounds: def.bounds,
         hp_mul: evaluate_clan_hall_regen("hp", row.hp_level).1,
         mp_mul: evaluate_clan_hall_regen("mp", row.mp_level).1,
+        service_due_at: row.service_due_at,
     })
 }
 
@@ -408,7 +419,11 @@ fn regen_multipliers_for_zone(
     x: i32,
     y: i32,
     z: i32,
+    now_sec: i64,
 ) -> (f64, f64) {
+    if !service_is_active(zone.service_due_at, now_sec) {
+        return (1.0, 1.0);
+    }
     let inside = match zone.bounds {
         Some((min_x, max_x, min_y, max_y, min_z, max_z)) => {
             x >= min_x && x <= max_x && y >= min_y && y <= max_y && z >= min_z && z <= max_z
@@ -476,6 +491,7 @@ pub(super) fn clan_hall_regen_multipliers_for_actor(
     x: i32,
     y: i32,
     z: i32,
+    now_sec: i64,
 ) -> (f64, f64) {
     if clan_id <= 0 {
         return (1.0, 1.0);
@@ -486,7 +502,7 @@ pub(super) fn clan_hall_regen_multipliers_for_actor(
     let Some(zone) = regen_zone_from_row(world_data, &row) else {
         return (1.0, 1.0);
     };
-    regen_multipliers_for_zone(&zone, x, y, z)
+    regen_multipliers_for_zone(&zone, x, y, z, now_sec)
 }
 
 /// Applies the clan hall HP/MP regen multipliers for `char_id` if it belongs to a clan
@@ -506,12 +522,14 @@ pub(super) fn scaled_regen_with_clan_hall(
     let Some(snap) = state.hot_world.get_entity(char_id as u32) else {
         return (hp_regen, mp_regen);
     };
+    let now_sec = state.epoch_now_ms() / 1000;
     let (hp_mul, mp_mul) = if let Some(zone) = state.sim.clan_hall_regen_zones.get(&clan_id) {
         regen_multipliers_for_zone(
             zone,
             snap.x.round() as i32,
             snap.y.round() as i32,
             snap.z.round() as i32,
+            now_sec,
         )
     } else {
         let Ok(st) = store.lock() else {
@@ -524,6 +542,7 @@ pub(super) fn scaled_regen_with_clan_hall(
             snap.x.round() as i32,
             snap.y.round() as i32,
             snap.z.round() as i32,
+            now_sec,
         )
     };
     (hp_regen * hp_mul, mp_regen * mp_mul)
@@ -542,6 +561,7 @@ pub(super) fn sync_actor_clan_hall_regen_from_cache(
     let Some(snap) = state.hot_world.get_entity(char_id as u32) else {
         return;
     };
+    let now_sec = state.epoch_now_ms() / 1000;
     let (hp_mul, mp_mul) = if clan_id > 0 {
         state
             .sim
@@ -553,6 +573,7 @@ pub(super) fn sync_actor_clan_hall_regen_from_cache(
                     snap.x.round() as i32,
                     snap.y.round() as i32,
                     snap.z.round() as i32,
+                    now_sec,
                 )
             })
             .unwrap_or((1.0, 1.0))
@@ -663,9 +684,16 @@ pub(super) fn on_npc_talk_clan_hall(
             hall_id: def.id,
             ..Default::default()
         });
-        let (_hp_fee, hp_mult, _) = evaluate_clan_hall_regen("hp", row.hp_level);
-        let (_mp_fee, mp_mult, _) = evaluate_clan_hall_regen("mp", row.mp_level);
-        let (_exp_fee, _, exp_restore) = evaluate_clan_hall_regen("exp", row.exp_level);
+        let active = service_is_active(row.service_due_at, state.epoch_now_ms() / 1000);
+        let (_hp_fee, raw_hp_mult, _) = evaluate_clan_hall_regen("hp", row.hp_level);
+        let (_mp_fee, raw_mp_mult, _) = evaluate_clan_hall_regen("mp", row.mp_level);
+        let (_exp_fee, _, raw_exp_restore) = evaluate_clan_hall_regen("exp", row.exp_level);
+        let (hp_mult, mp_mult, exp_restore) = if active {
+            (raw_hp_mult, raw_mp_mult, raw_exp_restore)
+        } else {
+            (1.0, 1.0, 0)
+        };
+        let status_note = if active { "" } else { " (overdue)" };
         if is_doorman {
             format!(
                 "{} ({})<br>Door: {}<br><a action=\"bypass -h clan-hall door {}\">Toggle Door</a>",
@@ -676,7 +704,7 @@ pub(super) fn on_npc_talk_clan_hall(
             )
         } else {
             format!(
-                "{} ({}, Grade {})<br>Owner Clan ID: {}<br>HP Regen x{:.2} (Lv {}) | MP Regen x{:.2} (Lv {}) | EXP Restore {}% (Lv {}) | Support Lv {}<br>\
+                "{} ({}, Grade {})<br>Owner Clan ID: {}<br>HP Regen x{:.2} (Lv {}){} | MP Regen x{:.2} (Lv {}) | EXP Restore {}% (Lv {}) | Support Lv {}<br>\
                  <a action=\"bypass -h clan-hall support {}\">Support magic</a><br>\
                  <a action=\"bypass -h clan-hall leave {}\">Teleport to town</a><br>\
                  <a action=\"bypass -h clan-hall door {}\">Toggle Door</a><br>\
@@ -687,6 +715,7 @@ pub(super) fn on_npc_talk_clan_hall(
                 row.owner_clan_id,
                 hp_mult,
                 row.hp_level,
+                status_note,
                 mp_mult,
                 row.mp_level,
                 exp_restore,
@@ -1324,10 +1353,7 @@ pub(super) fn set_function(
             return;
         };
         let owner_clan = clan_id > 0 && row.owner_clan_id == clan_id;
-        // `service_due_at` stores the paid-through expiry timestamp (set to `now + 7d` on
-        // auction win and extended on weekly rent collection). Service is active while
-        // `now_sec < service_due_at` (matching `C4Spec.Siege.hallConfigureCode`).
-        let service_due = row.service_due_at == 0 || now_sec < row.service_due_at;
+        let service_due = service_is_active(row.service_due_at, now_sec);
         let out = evaluate_clan_hall_function_set(
             manager_npc,
             owner_clan,
@@ -1401,7 +1427,7 @@ fn show_support_menu(
         };
         if clan_id == 0 || row.owner_clan_id != clan_id {
             Err("Only members of the owning clan can use this hall.")
-        } else if row.service_due_at > 0 && now_sec >= row.service_due_at {
+        } else if !service_is_active(row.service_due_at, now_sec) {
             Err("Support magic is unavailable because clan hall service is overdue.")
         } else if row.support_level <= 0 {
             Ok(format!("{}<br>Support magic is not enabled.", def.name))
@@ -1471,7 +1497,7 @@ fn cast_support_buff(
         };
         if clan_id == 0 || row.owner_clan_id != clan_id {
             Err("not_authorized")
-        } else if row.service_due_at > 0 && now_sec >= row.service_due_at {
+        } else if !service_is_active(row.service_due_at, now_sec) {
             Err("service_not_due")
         } else if row.support_level <= 0 {
             Err("invalid_function")
@@ -1812,7 +1838,7 @@ pub(super) fn tick_clan_halls(
                 }
                 if let Err(err) = st.collect_clan_hall_rent_atomic(leader_id, total_due, &row) {
                     eprintln!("clan_hall rent collect tick error (hall {}): {err}", row.hall_id);
-                } else if disable_funcs {
+                } else {
                     let owner_clan_id = row.owner_clan_id;
                     regen_refresh_clans.push(owner_clan_id);
                     cache_updates.push((row, owner_clan_id));
@@ -1839,7 +1865,7 @@ pub(super) fn tick_clan_halls(
                 }
                 if let Err(err) = st.upsert_clan_hall(&row) {
                     eprintln!("clan_hall rent failure tick error (hall {}): {err}", row.hall_id);
-                } else if repossessing {
+                } else if repossessing || !service_is_active(row.service_due_at, now_sec) {
                     regen_refresh_clans.push(prev_owner);
                     cache_updates.push((row, prev_owner));
                 }
@@ -2334,7 +2360,8 @@ mod tests {
                     clan_id,
                     def_a.spawn.0,
                     def_a.spawn.1,
-                    def_a.spawn.2
+                    def_a.spawn.2,
+                    1_700_000_000
                 ),
                 (1.0 + hp_lvl as f64 / 100.0, 1.0 + mp_lvl as f64 / 100.0)
             );
@@ -2345,11 +2372,31 @@ mod tests {
                     clan_id,
                     def_a.spawn.0 + 50_000,
                     def_a.spawn.1 + 50_000,
-                    def_a.spawn.2
+                    def_a.spawn.2,
+                    1_700_000_000
                 ),
                 (1.0, 1.0)
             );
-            assert_eq!(clan_hall_exp_restore_pct(&st, clan_id), exp_lvl);
+            assert_eq!(clan_hall_exp_restore_pct(&st, clan_id, 1_700_000_000), exp_lvl);
+
+            // Overdue service_due_at disables regen multipliers and EXP restore immediately.
+            row.service_due_at = 1_699_999_999;
+            st.upsert_clan_hall(&row).unwrap();
+            assert_eq!(
+                clan_hall_regen_multipliers_for_actor(
+                    &runtime.world_data,
+                    &st,
+                    clan_id,
+                    def_a.spawn.0,
+                    def_a.spawn.1,
+                    def_a.spawn.2,
+                    1_700_000_000
+                ),
+                (1.0, 1.0)
+            );
+            assert_eq!(clan_hall_exp_restore_pct(&st, clan_id, 1_700_000_000), 0);
+            row.service_due_at = 0;
+            st.upsert_clan_hall(&row).unwrap();
         }
 
         // Manager NPC HTML displays HP mult, MP mult, and EXP restore %.
@@ -2811,5 +2858,119 @@ mod tests {
             _ => false,
         });
         assert!(saw_closed, "second owner toggle must emit 0x4d closed (wire 1) for 22220012");
+    }
+
+    #[test]
+    fn clan_hall_rent_renewal_refreshes_regen_zone_cache_and_recovers_overdue() {
+        let (_temp, runtime) = super::super::clan::tests::setup_clan_runtime("clan_hall_renew_cache");
+        let def = runtime.world_data.clan_halls[0].clone();
+        let hp_lvl = l2_clan_core::clan_hall::clan_hall_grade_levels(def.grade, "hp")[0];
+        let mp_lvl = l2_clan_core::clan_hall::clan_hall_grade_levels(def.grade, "mp")[0];
+        let hp_mul = 1.0 + hp_lvl as f64 / 100.0;
+        let mp_mul = 1.0 + mp_lvl as f64 / 100.0;
+
+        let mut state = runtime.state.lock().unwrap();
+        let leader = super::super::clan::tests::spawn_clan_player(
+            &runtime,
+            &mut state,
+            1,
+            "headless-ch-ren",
+            "HeadlessChRen",
+            50,
+        );
+        let now_sec = 1_700_000_000i64;
+        state.sim.epoch_origin_ms = now_sec * 1000 - state.wall_clock.now_ms() as i64;
+        let expired_due = now_sec - 10;
+        let clan_id = {
+            let mut st = runtime.store.lock().unwrap();
+            let clan = st.create_clan("RenewCacheClan", leader).unwrap();
+            st.set_clan_level(clan.id, 3).unwrap();
+            // Enough Adena to pay rent + functions AND keep > total_due + 2*weekly_rent reserve.
+            st.insert_adena_stack_for_test(leader, def.weekly_rent.saturating_mul(10));
+            let mut row = ensure_hall_row(&mut st, &def).unwrap();
+            row.owner_clan_id = clan.id;
+            row.state = 0;
+            row.hp_level = hp_lvl;
+            row.mp_level = mp_lvl;
+            row.rent_due_at = expired_due;
+            row.service_due_at = expired_due;
+            st.upsert_clan_hall(&row).unwrap();
+            clan.id
+        };
+        let (base_hp, base_mp, base_cp) = {
+            let a = state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap();
+            a.clan_id = clan_id;
+            a.hp_condition_thresholds.clear();
+            (a.hp_regen_per_s, a.mp_regen_per_s, a.cp_regen_per_s)
+        };
+        let _ = state.hot_world.set_position(
+            leader as u32,
+            def.spawn.0 as f32,
+            def.spawn.1 as f32,
+            def.spawn.2 as f32,
+        );
+        let _ = state.hot_world.set_regen(leader as u32, base_hp as f32, base_mp as f32, base_cp as f32);
+
+        // Simulate boot hydrating the stale/expired service_due_at BEFORE tick_clan_halls renews it.
+        hydrate_clan_hall_regen_zones(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state.sim.clan_hall_regen_zones,
+        );
+        assert_eq!(state.sim.clan_hall_regen_zones[&clan_id].service_due_at, expired_due);
+
+        // 1. Normal renewal (payable && !disable_funcs) must advance cached service_due_at and keep boosted regen.
+        state.sim.next_clan_hall_tick_ms = 0;
+        let eff_now_sec = state.epoch_now_ms() / 1000;
+        assert!(tick_clan_halls(&runtime.world_data, &runtime.store, &mut state, eff_now_sec * 1000));
+        let renewed = runtime.store.lock().unwrap().clan_hall_by_id(def.id).unwrap();
+        assert_eq!(renewed.hp_level, hp_lvl);
+        assert_eq!(renewed.mp_level, mp_lvl);
+        assert_eq!(renewed.cost_fail, 0);
+        assert!(renewed.service_due_at > eff_now_sec);
+        assert_eq!(
+            state.sim.clan_hall_regen_zones[&clan_id].service_due_at,
+            renewed.service_due_at,
+            "regen zone cache must refresh service_due_at on normal rent renewal"
+        );
+        refresh_online_clan_hall_regen_from_cache(&mut state);
+        let (got_hp, got_mp, _) = state.hot_world.get_regen(leader as u32).unwrap();
+        assert!((got_hp - (base_hp * hp_mul) as f32).abs() < 1e-2, "expected boosted hp regen after renewal, got {got_hp}");
+        assert!((got_mp - (base_mp * mp_mul) as f32).abs() < 1e-2, "expected boosted mp regen after renewal, got {got_mp}");
+
+        // 2. Recovery from unpaid grace week (cost_fail == 1, expired cache) must also restore cache & boosted regen.
+        {
+            let mut st = runtime.store.lock().unwrap();
+            let mut row = st.clan_hall_by_id(def.id).unwrap();
+            row.cost_fail = 1;
+            row.rent_due_at = expired_due;
+            row.service_due_at = expired_due;
+            row.next_rent_retry_at = 0;
+            st.upsert_clan_hall(&row).unwrap();
+        }
+        hydrate_clan_hall_regen_zones(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state.sim.clan_hall_regen_zones,
+        );
+        refresh_online_clan_hall_regen_from_cache(&mut state);
+        let (od_hp, od_mp, _) = state.hot_world.get_regen(leader as u32).unwrap();
+        assert!((od_hp - base_hp as f32).abs() < 1e-2, "overdue hall must drop hp regen to 1.0x, got {od_hp}");
+        assert!((od_mp - base_mp as f32).abs() < 1e-2, "overdue hall must drop mp regen to 1.0x, got {od_mp}");
+
+        let eff_now_sec2 = state.epoch_now_ms() / 1000;
+        state.sim.next_clan_hall_tick_ms = 0;
+        assert!(tick_clan_halls(&runtime.world_data, &runtime.store, &mut state, eff_now_sec2 * 1000));
+        let recovered = runtime.store.lock().unwrap().clan_hall_by_id(def.id).unwrap();
+        assert_eq!(recovered.cost_fail, 0);
+        assert_eq!(
+            state.sim.clan_hall_regen_zones[&clan_id].service_due_at,
+            recovered.service_due_at,
+            "regen zone cache must refresh service_due_at after overdue recovery payment"
+        );
+        refresh_online_clan_hall_regen_from_cache(&mut state);
+        let (rec_hp, rec_mp, _) = state.hot_world.get_regen(leader as u32).unwrap();
+        assert!((rec_hp - (base_hp * hp_mul) as f32).abs() < 1e-2, "recovered hall must restore boosted hp regen, got {rec_hp}");
+        assert!((rec_mp - (base_mp * mp_mul) as f32).abs() < 1e-2, "recovered hall must restore boosted mp regen, got {rec_mp}");
     }
 }

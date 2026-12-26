@@ -1407,10 +1407,11 @@ impl GameRuntime {
         // premature hp=0 UserInfo at the death coordinates.
         let ch_exp_restore_pct = if location == 1 && !restart_decision.release_arena && clan_id > 0
         {
+            let now_sec = state.epoch_now_ms() / 1000;
             self.store
                 .lock()
                 .ok()
-                .map(|st| super::clan_hall::clan_hall_exp_restore_pct(&st, clan_id))
+                .map(|st| super::clan_hall::clan_hall_exp_restore_pct(&st, clan_id, now_sec))
                 .unwrap_or(0)
         } else {
             0
