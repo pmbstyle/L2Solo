@@ -83,8 +83,8 @@
       "model-only": 2
     },
     "conformanceStatus": {
-      "pass": 253,
-      "unsupported": 54,
+      "pass": 255,
+      "unsupported": 52,
       "not-executed": 9
     },
     "handoffPriority": {
@@ -113,7 +113,7 @@
       "public_reference_repo": 134
     },
     "oracleVectorFiles": 103,
-    "oracleVectors": 7440,
+    "oracleVectors": 7442,
     "coverageRows": 377,
     "coverageOutOfScopeRows": 12,
     "depth": {
@@ -135,17 +135,17 @@
       "rulesAtTarget": 316
     },
     "conformance": {
-      "pass": 253,
+      "pass": 255,
       "fail": 0,
-      "unsupported": 54,
+      "unsupported": 52,
       "notExecuted": 9
     },
     "adapter": {
-      "handled": 7333,
-      "supported": 7204,
-      "pass": 7204,
+      "handled": 7335,
+      "supported": 7210,
+      "pass": 7210,
       "fail": 0,
-      "unsupported": 129,
+      "unsupported": 125,
       "rulesWithAdapter": 304,
       "rulesWithAdapterExecution": 295,
       "rulesAllUnsupported": 9
@@ -153,12 +153,12 @@
     "existingOracle": {
       "executed": 549,
       "fileLevel": 626,
-      "unionTotal": 7440,
-      "unionPct": 97.54,
-      "adapterSupportedPct": 96.83,
+      "unionTotal": 7442,
+      "unionPct": 97.59,
+      "adapterSupportedPct": 96.88,
       "adapterHandledPct": 98.56,
-      "unionLower": 7257,
-      "unionUpper": 7257
+      "unionLower": 7263,
+      "unionUpper": 7263
     },
     "existingTests": {
       "binaries": 6,
@@ -172,7 +172,9 @@
       "rules": 0,
       "vectors": 0,
       "documentedRules": 0,
-      "documentedVectors": 0
+      "documentedVectors": 0,
+      "newFindingRules": 0,
+      "newFindingVectors": 0
     },
     "crosswalk": {
       "entries": 1,
@@ -182,7 +184,7 @@
       "unapplied": 0
     },
     "blocking": {
-      "rules": 249,
+      "rules": 254,
       "status": "pass",
       "violations": 0,
       "existingTestsPass": true
@@ -4474,7 +4476,7 @@
         "unsupported": 0
       },
       "oracleVectorFiles": 103,
-      "oracleVectorCount": 7440
+      "oracleVectorCount": 7442
     },
     "bridgeCoverage": {
       "totalRules": 316,

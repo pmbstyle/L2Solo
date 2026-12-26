@@ -27,9 +27,11 @@ use crate::oracles::{
 };
 use crate::server_harness::{HarnessOptions, ServerHarness};
 use crate::smokes::login_and_read;
+use crate::oracles::c4_services_world::wait_macro_batch;
 use crate::wire_client::{
-    authenticate_login_server, decode_items_list, decode_macro_list, decode_shortcut_init,
-    decode_user_info, C4WireClient, DEFAULT_BLOWFISH_KEY,
+    authenticate_login_server, decode_change_wait_type, decode_items_list, decode_macro_list,
+    decode_shortcut_init, decode_shortcut_register, decode_speak, decode_user_info, C4WireClient,
+    DEFAULT_BLOWFISH_KEY,
 };
 
 const GROUP: &str = "lobby_relog_macros_shortcuts";
@@ -1199,14 +1201,26 @@ fn send_macro_delete(client: &mut C4WireClient, macro_id: i32) -> Result<(), Str
     client.send_packet(w)
 }
 
-fn decode_shortcut_register(body: &[u8]) -> Option<(i32, i32, i32)> {
-    if body.len() < 13 || body[0] != 0x44 {
-        return None;
-    }
-    let kind = i32::from_le_bytes([body[1], body[2], body[3], body[4]]);
-    let slot = i32::from_le_bytes([body[5], body[6], body[7], body[8]]);
-    let id = i32::from_le_bytes([body[9], body[10], body[11], body[12]]);
-    Some((kind, slot, id))
+fn count_shortcut_slot_ro(db_path: &Path, char_name: &str, slot: i32) -> Result<i64, String> {
+    let char_id = char_id_ro(db_path, char_name)?;
+    let conn = open_db_readonly(db_path)?;
+    conn.query_row(
+        "SELECT COUNT(*) FROM shortcuts WHERE characterId = ?1 AND slot = ?2",
+        rusqlite::params![char_id, slot],
+        |r| r.get(0),
+    )
+    .map_err(|e| format!("read-only count shortcut slot {slot}: {e}"))
+}
+
+fn count_invalid_shortcuts_ro(db_path: &Path, char_name: &str) -> Result<i64, String> {
+    let char_id = char_id_ro(db_path, char_name)?;
+    let conn = open_db_readonly(db_path)?;
+    conn.query_row(
+        "SELECT COUNT(*) FROM shortcuts WHERE characterId = ?1 AND (slot < 0 OR slot >= 120 OR kind NOT IN (1,2,3,4,5) OR id < 0 OR slot IN (5,6,7))",
+        rusqlite::params![char_id],
+        |r| r.get(0),
+    )
+    .map_err(|e| format!("read-only invalid shortcut count: {e}"))
 }
 
 fn char_id_ro(db_path: &Path, char_name: &str) -> Result<i64, String> {
@@ -1279,7 +1293,64 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     let start = Instant::now();
     let mut ctx = OracleCtx::new("lobby_relog");
     ctx.set_progress(config.progress);
+    let all_ids = [
+        "lobby_relog::login_server_auth",
+        "lobby_relog::races_starter_classes_lobby",
+        "lobby_relog::enter_world",
+        "lobby_relog::shortcut_invalid_slot_rejected",
+        "lobby_relog::shortcut_register",
+        "lobby_relog::macro_invalid_rejected",
+        "lobby_relog::macro_create",
+        "lobby_relog::shortcut_relog_persist",
+        "lobby_relog::macro_relog_persist",
+        "lobby_relog::cleanup_persisted",
+        "lobby_relog::admin_buff_persisted",
+        "lobby_relog::rapid_relog_3x",
+        "lobby_relog::buff_expiry_relog_parity",
+        "lobby_relog::skill_cooldown_relog_cycle",
+        "lobby_relog::buff_and_effect_relog_persistence",
+        "lobby_relog::concurrent_logout_race",
+        "lobby_relog::clean_shutdown",
+    ];
+    if !all_ids.iter().any(|id| config.matches_check(id)) {
+        return ctx.into_result(
+            &[GROUP],
+            u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX),
+        );
+    }
+    let need_shortcut_macro = [
+        "lobby_relog::shortcut_invalid_slot_rejected",
+        "lobby_relog::shortcut_register",
+        "lobby_relog::shortcut_relog_persist",
+        "lobby_relog::cleanup_persisted",
+        "lobby_relog::macro_invalid_rejected",
+        "lobby_relog::macro_create",
+        "lobby_relog::macro_relog_persist",
+    ]
+    .iter()
+    .any(|id| config.matches_check(id));
+    let need_buff_expiry = config.matches_check("lobby_relog::buff_expiry_relog_parity");
+    let need_cooldown = config.matches_check("lobby_relog::skill_cooldown_relog_cycle");
+    let need_toggle = config.matches_check("lobby_relog::buff_and_effect_relog_persistence");
+    let need_race = config.matches_check("lobby_relog::concurrent_logout_race");
+    let need_rapid = config.matches_check("lobby_relog::rapid_relog_3x")
+        || config.matches_check("lobby_relog::admin_buff_persisted")
+        || need_buff_expiry;
+    let need_admin_buff = need_rapid;
+    let need_auth_races = config.matches_check("lobby_relog::login_server_auth")
+        || config.matches_check("lobby_relog::races_starter_classes_lobby");
+    let need_main_server = need_shortcut_macro
+        || need_admin_buff
+        || need_rapid
+        || need_buff_expiry
+        || need_cooldown
+        || need_toggle
+        || need_race
+        || config.matches_check("lobby_relog::enter_world")
+        || config.matches_check("lobby_relog::clean_shutdown");
+    let timeout = config.timeout;
     let _slot = config.acquire_server_slot();
+    if need_main_server {
     let env = oracle_env();
     let opts = HarnessOptions {
         data_dir: Some(config.data_dir.clone()),
@@ -1316,8 +1387,6 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     let auth_port = harness.auth_port();
     let game_port = harness.game_port();
     let db_path = harness.db_path().to_path_buf();
-    let timeout = config.timeout;
-
     // 1. Real LoginServer PlayOk -> Game -> Create char -> EnterWorld (full C4 initial state check)
     let enter_res = (|| -> Result<(C4WireClient, crate::wire_client::UserInfoPacket, usize), String> {
         let mut c = C4WireClient::authenticate(
@@ -1399,29 +1468,64 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         ),
     );
 
-    // 2. Shortcut bar negative control + register (FIFO barrier: send invalid 120 immediately before valid slot 0)
+    if need_shortcut_macro {
+    // 2. Shortcut bar negative controls + overwrite away from starter id=2 (2 -> 3 -> 0 Sit/Stand, kept across relog) + live execution.
     let seq_sc = client.next_seq();
-    let sc_neg_send = send_add_shortcut(&mut client, 3, 120, 0, 0);
-    let sc_pos_res = sc_neg_send
-        .and_then(|()| send_add_shortcut(&mut client, 3, 0, 2, 0))
+    let sc_pos_res = send_add_shortcut(&mut client, 3, 120, 0, 0)
+        .and_then(|()| send_add_shortcut(&mut client, 3, -1, 0, 0))
+        .and_then(|()| send_add_shortcut(&mut client, 0, 5, 2, 0))
+        .and_then(|()| send_add_shortcut(&mut client, 6, 5, 2, 0))
+        .and_then(|()| send_add_shortcut(&mut client, 3, 6, -1, 0))
+        .and_then(|()| send_add_shortcut(&mut client, 2, 7, 99_999, 0))
+        .and_then(|()| send_add_shortcut(&mut client, 3, 0, 3, 0))
         .and_then(|()| {
             client.wait_packet(seq_sc, timeout, |p| {
-                p.opcode == Some(0x44) && decode_shortcut_register(&p.body) == Some((3, 0, 2))
+                p.opcode == Some(0x44)
+                    && decode_shortcut_register(&p.body).is_ok_and(|e| {
+                        (e.kind, e.slot, e.id, e.level, e.unknown) == (3, 0, 3, None, 0)
+                    })
             })
         });
     let mut invalid_sc_replies = Vec::new();
     for p in client.packets_from(seq_sc).filter(|p| p.opcode == Some(0x44)) {
         match decode_shortcut_register(&p.body) {
-            Some((3, 0, 2)) => {}
-            Some(other) => invalid_sc_replies.push(format!("unexpected_0x44={other:?}")),
-            None => invalid_sc_replies.push(format!("malformed_0x44(len={})", p.body.len())),
+            Ok(e) if (e.kind, e.slot, e.id, e.level, e.unknown) == (3, 0, 3, None, 0) => {}
+            Ok(other) => invalid_sc_replies.push(format!("unexpected_0x44={other:?}")),
+            Err(err) => invalid_sc_replies.push(format!("malformed_0x44({err:?}, len={})", p.body.len())),
         }
     }
-    if invalid_sc_replies.is_empty() && sc_pos_res.is_ok() {
+    let sc_overwrite_res = sc_pos_res.as_ref().map_err(Clone::clone).and_then(|_| {
+        // Overwrite slot 0 from (3,0,3,0) to (3,0,0,7) (Action 0 = Sit/Stand), distinct from starter id=2 and id=3, and keep it across relog.
+        let s_ow = client.next_seq();
+        send_add_shortcut(&mut client, 3, 0, 0, 7)?;
+        let e_ow = client
+            .wait_packet(s_ow, timeout, |p| p.opcode == Some(0x44))
+            .and_then(|p| decode_shortcut_register(&p.body).map_err(|e| format!("{e}")))?;
+        if (e_ow.kind, e_ow.slot, e_ow.id, e_ow.level, e_ow.unknown) != (3, 0, 0, None, 7) {
+            return Err(format!("slot 0 overwrite to Sit/Stand mismatch: {e_ow:?}"));
+        }
+        Ok(e_ow)
+    });
+    let action_exec_res = sc_overwrite_res.as_ref().map_err(Clone::clone).and_then(|reg| {
+        let s_sit = client.next_seq();
+        client.action_use(reg.id, false, false)?;
+        let _ = client.wait_packet(s_sit, timeout, |p| {
+            p.opcode == Some(0x2f)
+                && decode_change_wait_type(&p.body).is_ok_and(|(oid, wt)| oid == ui.actor_id && wt == 0)
+        })?;
+        let s_stand = client.next_seq();
+        client.action_use(reg.id, false, false)?;
+        let _ = client.wait_packet(s_stand, timeout, |p| {
+            p.opcode == Some(0x2f)
+                && decode_change_wait_type(&p.body).is_ok_and(|(oid, wt)| oid == ui.actor_id && wt == 1)
+        })?;
+        Ok(())
+    });
+    if invalid_sc_replies.is_empty() && sc_pos_res.is_ok() && action_exec_res.is_ok() {
         ctx.pass(
             "lobby_relog::shortcut_invalid_slot_rejected",
             GROUP,
-            "Invalid shortcut slot 120 rejected (no 0x44 before valid slot 0 barrier)",
+            "Invalid shortcuts (slot 120/-1, kind 0/6, id -1, unlearned skill 99999) rejected before FIFO barrier (3,0,3,0) + overwritten Sit/Stand ActionUse(reg.id=0) verified",
         );
     } else {
         ctx.fail(
@@ -1429,51 +1533,40 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             GROUP,
             None,
             None,
-            "Invalid shortcut slot 120 check failed",
+            "Invalid shortcut rejection / action execution check failed",
             Some(format!(
-                "invalid_replies={invalid_sc_replies:?} pos_res={sc_pos_res:?}"
+                "invalid_replies={invalid_sc_replies:?} pos_res={sc_pos_res:?} action_exec={action_exec_res:?}"
             )),
         );
     }
-    let shortcut_created = match sc_pos_res.and_then(|p| {
-        decode_shortcut_register(&p.body)
-            .ok_or_else(|| "Malformed ShortCutRegister (0x44)".to_string())
-    }) {
-        Ok((3, 0, 2)) => {
-            ctx.pass(
-                "lobby_relog::shortcut_register",
-                GROUP,
-                "ShortCutRegister (0x44) confirmed kind=3 slot=0 id=2",
-            );
-            true
-        }
-        Ok(got) => {
-            ctx.fail(
-                "lobby_relog::shortcut_register",
-                GROUP,
-                None,
-                None,
-                "ShortCutRegister field mismatch",
-                Some(format!("expected (3,0,2), got {got:?}")),
-            );
-            false
-        }
-        Err(err) => {
-            ctx.fail(
-                "lobby_relog::shortcut_register",
-                GROUP,
-                None,
-                None,
-                "Failed to register shortcut over TCP",
-                Some(err),
-            );
-            false
-        }
-    };
 
-    // 3. Macro negative control + create (FIFO barrier: send invalid empty-name macro immediately before valid macro)
+    // 3. Macro negative controls (9 C4 bounds) + create + overwrite + 48-cap + kind=4 shortcut.
+    let desc_33 = "d".repeat(33);
+    let cmd_256 = "x".repeat(256);
+    let cmd_128a = "a".repeat(128);
+    let cmd_128b = "b".repeat(128);
+    let thirteen_cmds: Vec<(u8, u8, i32, u8, &str)> =
+        (1u8..=13).map(|i| (i, 3u8, 0i32, 0u8, "/x")).collect();
     let seq_mac = client.next_seq();
-    let mac_neg_send = send_macro_make(&mut client, 0, "", "empty name", "EMP", 0, &[]);
+    let mac_neg_send = send_macro_make(&mut client, -1, "BadId", "", "", 0, &[])
+        .and_then(|()| send_macro_make(&mut client, 0, "", "empty name", "EMP", 0, &[]))
+        .and_then(|()| send_macro_make(&mut client, 0, "ABCDEFGHIJKLM", "", "", 0, &[]))
+        .and_then(|()| send_macro_make(&mut client, 0, "BadDesc", &desc_33, "", 0, &[]))
+        .and_then(|()| send_macro_make(&mut client, 0, "BadAcr", "", "ABCDE", 0, &[]))
+        .and_then(|()| send_macro_make(&mut client, 0, "BadType", "", "", 0, &[(1, 2, 0, 0, "/sit")]))
+        .and_then(|()| send_macro_make(&mut client, 0, "BadCnt", "", "", 0, &thirteen_cmds))
+        .and_then(|()| send_macro_make(&mut client, 0, "BadLen", "", "", 0, &[(1, 3, 0, 0, &cmd_256)]))
+        .and_then(|()| {
+            send_macro_make(
+                &mut client,
+                0,
+                "BadTot",
+                "",
+                "",
+                0,
+                &[(1, 3, 0, 0, &cmd_128a), (2, 3, 0, 0, &cmd_128b)],
+            )
+        });
     let created_macro = mac_neg_send
         .and_then(|()| {
             send_macro_make(
@@ -1483,11 +1576,10 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 "Verifier macro",
                 "ORA",
                 2,
-                &[(1, 3, 0, 0, "/target HeadlessChar1")],
+                &[(1, 3, 0, 0, "lobby-mac-ping"), (2, 1, 0, 0, "/sit")],
             )
         })
-        .and_then(|()| client.wait_packet(seq_mac, timeout, |p| p.opcode == Some(0xe7)))
-        .and_then(|p| decode_macro_list(&p.body).map_err(|e| format!("decode MacroList: {e:?}")));
+        .and_then(|()| wait_macro_batch(&mut client, seq_mac, 1, timeout));
 
     let mut invalid_mac_replies = Vec::new();
     for p in client.packets_from(seq_mac).filter(|p| p.opcode == Some(0xe7)) {
@@ -1496,7 +1588,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 if pkt
                     .entry
                     .as_ref()
-                    .is_none_or(|e| e.name.is_empty() || e.descr == "empty name")
+                    .is_none_or(|e| e.name != "OracleMac" || e.descr != "Verifier macro")
                 {
                     invalid_mac_replies.push(match pkt.entry {
                         Some(e) => format!("id={} name={:?}", e.id, e.name),
@@ -1513,7 +1605,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         ctx.pass(
             "lobby_relog::macro_invalid_rejected",
             GROUP,
-            "Invalid empty-name macro ignored (no 0xe7 before valid macro barrier)",
+            "Invalid macros (neg id, empty/13-char name, 33-char desc, 5-char acronym, bad cmd_type, 13 cmds, >255 cmd/total) rejected before valid FIFO barrier",
         );
     } else {
         ctx.fail(
@@ -1521,40 +1613,100 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             GROUP,
             None,
             None,
-            "Invalid empty-name macro check failed",
+            "Invalid macro boundary check failed",
             Some(format!(
-                "invalid_replies={invalid_mac_replies:?} pos_ok={}",
-                created_macro.is_ok()
+                "invalid_replies={invalid_mac_replies:?} pos_res={created_macro:?}"
             )),
         );
     }
 
-    let created_macro_id = match created_macro {
-        Ok(pkt) => {
-            if let Some(entry) = pkt.entry.as_ref().filter(|e| {
+    let mut extra_macro_ids = Vec::new();
+    let macro_create_res = created_macro.and_then(|(rev_init, entries)| {
+        let entry = entries
+            .first()
+            .filter(|e| {
+                let cmds: Vec<(u8, &str)> =
+                    e.commands.iter().map(|c| (c.cmd_type, c.command.as_str())).collect();
                 e.id >= 1000
                     && e.name == "OracleMac"
-                    && e.commands
-                        .iter()
-                        .any(|c| c.cmd_type == 3 && c.command == "/target HeadlessChar1")
-            }) {
-                ctx.pass(
-                    "lobby_relog::macro_create",
-                    GROUP,
-                    format!("MacroList (0xe7) confirmed id={} name=OracleMac", entry.id),
-                );
-                Some(entry.id)
-            } else {
-                ctx.fail(
-                    "lobby_relog::macro_create",
-                    GROUP,
-                    None,
-                    None,
-                    "MacroList payload did not match created macro",
-                    Some(format!("count={} entry={:?}", pkt.count, pkt.entry)),
-                );
-                None
+                    && e.descr == "Verifier macro"
+                    && e.acronym == "ORA"
+                    && e.icon == 2
+                    && cmds == vec![(3, "lobby-mac-ping"), (1, "/sit")]
+            })
+            .ok_or_else(|| format!("initial OracleMac mismatch: {entries:?}"))?;
+        let mid = entry.id;
+
+        // Overwrite in place by id and confirm strict revision bump.
+        let s_ow = client.next_seq();
+        send_macro_make(
+            &mut client,
+            mid,
+            "OracleMac2",
+            "Updated macro",
+            "OR2",
+            5,
+            &[(1, 3, 0, 0, "lobby-mac-upd"), (2, 1, 0, 0, "/sit")],
+        )?;
+        let (rev_ow, ow_entries) = wait_macro_batch(&mut client, s_ow, 1, timeout)?;
+        let ow_cmds: Vec<(u8, &str)> = ow_entries[0]
+            .commands
+            .iter()
+            .map(|c| (c.cmd_type, c.command.as_str()))
+            .collect();
+        if rev_ow <= rev_init
+            || ow_entries[0].id != mid
+            || ow_entries[0].name != "OracleMac2"
+            || ow_entries[0].descr != "Updated macro"
+            || ow_entries[0].acronym != "OR2"
+            || ow_entries[0].icon != 5
+            || ow_cmds != vec![(3, "lobby-mac-upd"), (1, "/sit")]
+        {
+            return Err(format!("macro overwrite mismatch: rev={rev_init}->{rev_ow} entry={:?}", ow_entries[0]));
+        }
+
+        // Fill to exact C4 48-macro cap, reject 49th, and allow overwrite at 48/48.
+        for idx in 2..=48 {
+            let sq = client.next_seq();
+            send_macro_make(&mut client, 0, &format!("M{idx}"), "", "", 1, &[(1, 3, 0, 0, "ok")])?;
+            let (_, batch) = wait_macro_batch(&mut client, sq, idx, timeout)?;
+            if idx == 48 {
+                let unique: std::collections::BTreeSet<i32> = batch.iter().map(|m| m.id).collect();
+                if unique.len() != 48 {
+                    return Err(format!("expected 48 unique macro IDs at cap, got {}", unique.len()));
+                }
             }
+        }
+        send_macro_make(&mut client, 0, "Cap49", "", "", 1, &[(1, 3, 0, 0, "no")])?;
+        let s_cap = client.next_seq();
+        send_macro_make(
+            &mut client,
+            mid,
+            "OracleMac",
+            "Updated macro",
+            "OR2",
+            5,
+            &[(1, 3, 0, 0, "lobby-mac-upd"), (2, 1, 0, 0, "/sit")],
+        )?;
+        let (_, at_cap) = wait_macro_batch(&mut client, s_cap, 48, timeout)?;
+        if at_cap.iter().any(|m| m.name == "Cap49") {
+            return Err("49th macro bypassed the C4 48-macro cap".to_string());
+        }
+        if !at_cap.iter().any(|m| m.id == mid && m.name == "OracleMac" && m.icon == 5) {
+            return Err("overwrite at 48/48 failed".to_string());
+        }
+        extra_macro_ids = at_cap.into_iter().map(|m| m.id).filter(|&id| id != mid).collect();
+        Ok(mid)
+    });
+
+    let created_macro_id = match macro_create_res {
+        Ok(mid) => {
+            ctx.pass(
+                "lobby_relog::macro_create",
+                GROUP,
+                format!("MacroList (0xe7) confirmed create id={mid}, in-place overwrite rev bump, and 48/48 cap (49th rejected)"),
+            );
+            Some(mid)
         }
         Err(err) => {
             ctx.fail(
@@ -1562,14 +1714,30 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 GROUP,
                 None,
                 None,
-                "Failed to create macro over TCP",
+                "Macro create / overwrite / 48-cap check failed",
                 Some(err),
             );
             None
         }
     };
 
-    // Relog to verify shortcut & macro persistence (strict LogoutSuccess 0x7e barrier)
+    // Register kind=4 macro shortcut on slot 2 alongside overwritten action slot 0.
+    let macro_sc_res = created_macro_id
+        .ok_or_else(|| "missing created macro id for kind=4 shortcut".to_string())
+        .and_then(|mid| {
+            let s_msc = client.next_seq();
+            send_add_shortcut(&mut client, 4, 2, mid, 0)?;
+            let em = client
+                .wait_packet(s_msc, timeout, |p| p.opcode == Some(0x44))
+                .and_then(|p| decode_shortcut_register(&p.body).map_err(|e| format!("{e}")))?;
+            if (em.kind, em.slot, em.id, em.level, em.unknown) != (4, 2, mid, None, 0) {
+                return Err(format!("macro ShortCutRegister mismatch: {em:?}"));
+            }
+            Ok(mid)
+        });
+    let ack_ok = sc_overwrite_res.is_ok() && macro_sc_res.is_ok();
+
+    // Relog to verify shortcut & all-48 macro persistence + live execution (strict LogoutSuccess 0x7e barrier)
     if let Err(err) = client.logout_and_close_ack(timeout) {
         ctx.fail(
             "lobby_relog::relogin_persistence",
@@ -1585,7 +1753,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX),
         );
     }
-    let (mut client, _ui2) = match login_and_read(game_port, ACCOUNT, true, 400, timeout) {
+    let (mut client, ui2) = match login_and_read(game_port, ACCOUNT, true, 400, timeout) {
         Ok(pair) => pair,
         Err(err) => {
             ctx.fail(
@@ -1605,48 +1773,209 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         }
     };
 
-    let restored_sc = client
+    let relog_sc_init = client
         .packet_log()
         .iter()
         .rev()
         .find(|p| p.opcode == Some(0x45))
-        .and_then(|p| decode_shortcut_init(&p.body).ok())
-        .is_some_and(|init| {
+        .and_then(|p| decode_shortcut_init(&p.body).ok());
+    let slot0_entries: Vec<_> = relog_sc_init
+        .as_ref()
+        .map(|init| init.shortcuts.iter().filter(|s| s.slot == 0).cloned().collect())
+        .unwrap_or_default();
+    let slot2_entries: Vec<_> = relog_sc_init
+        .as_ref()
+        .map(|init| init.shortcuts.iter().filter(|s| s.slot == 2).cloned().collect())
+        .unwrap_or_default();
+    let bad_slots: Vec<i32> = relog_sc_init
+        .as_ref()
+        .map(|init| {
             init.shortcuts
                 .iter()
-                .any(|s| s.kind == 3 && s.slot == 0 && s.id == 2)
-        });
-    if restored_sc {
-        ctx.pass(
-            "lobby_relog::shortcut_relog_persist",
-            GROUP,
-            "ShortCutInit (0x45) restored kind=3 slot=0 id=2 after relog",
-        );
-    } else {
-        ctx.fail(
-            "lobby_relog::shortcut_relog_persist",
-            GROUP,
-            None,
-            None,
-            "Shortcut kind=3 slot=0 id=2 did not survive relog",
-            None,
-        );
-    }
-
-    let restored_macro = created_macro_id.is_some_and(|mid| {
-        client
-            .packet_log()
+                .filter(|s| matches!(s.slot, -1 | 5 | 6 | 7 | 120))
+                .map(|s| s.slot)
+                .collect()
+        })
+        .unwrap_or_default();
+    let has_untouched_starters = relog_sc_init.as_ref().is_some_and(|init| {
+        init.shortcuts
             .iter()
-            .filter(|p| p.opcode == Some(0xe7))
-            .filter_map(|p| decode_macro_list(&p.body).ok())
-            .filter_map(|pkt| pkt.entry)
-            .any(|e| e.id == mid && e.name == "OracleMac")
+            .any(|s| (s.kind, s.slot, s.id, s.level, s.unknown) == (3, 3, 5, None, 1))
+            && init
+                .shortcuts
+                .iter()
+                .any(|s| (s.kind, s.slot, s.id, s.level, s.unknown) == (3, 9, 0, None, 1))
     });
-    if restored_macro {
+    // Slot 0 must contain exactly ONE entry matching the overwritten Sit/Stand (3,0,0,7), never starter id=2 or intermediate id=3.
+    let restored_action = if slot0_entries.len() == 1
+        && (
+            slot0_entries[0].kind,
+            slot0_entries[0].slot,
+            slot0_entries[0].id,
+            slot0_entries[0].level,
+            slot0_entries[0].unknown,
+        ) == (3, 0, 0, None, 7)
+    {
+        Some(slot0_entries[0].clone())
+    } else {
+        None
+    };
+    let restored_macro_sc = created_macro_id.and_then(|mid| {
+        if slot2_entries.len() == 1
+            && (
+                slot2_entries[0].kind,
+                slot2_entries[0].slot,
+                slot2_entries[0].id,
+                slot2_entries[0].level,
+                slot2_entries[0].unknown,
+            ) == (4, 2, mid, None, 0)
+        {
+            Some(slot2_entries[0].clone())
+        } else {
+            None
+        }
+    });
+    let restored_sc = restored_action.is_some()
+        && restored_macro_sc.is_some()
+        && bad_slots.is_empty()
+        && has_untouched_starters;
+    let shortcut_created = if ack_ok && restored_sc {
+        let mid = restored_macro_sc.as_ref().map(|e| e.id).unwrap_or(0);
+        ctx.pass(
+            "lobby_relog::shortcut_register",
+            GROUP,
+            format!("ShortCutRegister (0x44) + relog ShortCutInit (0x45) confirmed unique overwritten slot 0 (3,0,0,u=7 vs starter id=2/id=3) and slot 2 macro (4,2,{mid})"),
+        );
+        true
+    } else {
+        ctx.fail(
+            "lobby_relog::shortcut_register",
+            GROUP,
+            None,
+            None,
+            "Shortcut register / overwrite / relog uniqueness check failed",
+            Some(format!(
+                "overwrite={sc_overwrite_res:?} macro_sc={macro_sc_res:?} slot0={slot0_entries:?} slot2={slot2_entries:?} bad_slots={bad_slots:?} starters={has_untouched_starters}"
+            )),
+        );
+        false
+    };
+
+    let relog_macros_res = if restored_macro_sc.is_some() || created_macro_id.is_some() {
+        wait_macro_batch(&mut client, 0, 48, timeout)
+    } else {
+        Err("missing restored macro shortcut and created_macro_id before relog".to_string())
+    };
+    // Resolve the relogged macro strictly via the restored slot-2 shortcut entry id.
+    let restored_macro_entry = match (&relog_macros_res, restored_macro_sc.as_ref()) {
+        (Ok((_rev, list)), Some(macro_sc)) => {
+            if list.iter().any(|m| m.name == "Cap49") {
+                None
+            } else {
+                list.iter()
+                    .find(|e| {
+                        let cmds: Vec<(u8, &str)> =
+                            e.commands.iter().map(|c| (c.cmd_type, c.command.as_str())).collect();
+                        e.id == macro_sc.id
+                            && e.name == "OracleMac"
+                            && e.descr == "Updated macro"
+                            && e.acronym == "OR2"
+                            && e.icon == 5
+                            && cmds == vec![(3, "lobby-mac-upd"), (1, "/sit")]
+                    })
+                    .cloned()
+            }
+        }
+        _ => None,
+    };
+    let restored_macro = restored_macro_entry.is_some();
+
+    // Live execution of restored slot-0 action id + macro resolved via restored slot-2 shortcut id.
+    let relog_exec_res = (|| -> Result<(), String> {
+        let relog_actor_id = ui2
+            .object_id
+            .ok_or_else(|| "missing object_id on relog UserInfo".to_string())?;
+        if relog_actor_id != ui.actor_id {
+            return Err(format!("relog object_id drifted: {} != {}", relog_actor_id, ui.actor_id));
+        }
+        let action_sc = restored_action
+            .as_ref()
+            .ok_or_else(|| "missing restored slot-0 action shortcut for execution".to_string())?;
+        let entry = restored_macro_entry
+            .as_ref()
+            .ok_or_else(|| "missing restored OracleMac resolved from slot-2 shortcut".to_string())?;
+        // Execute the exact action id restored in slot 0 (Sit/Stand = 0).
+        let s_sit = client.next_seq();
+        client.action_use(action_sc.id, false, false)?;
+        let _ = client.wait_packet(s_sit, timeout, |p| {
+            p.opcode == Some(0x2f)
+                && decode_change_wait_type(&p.body).is_ok_and(|(oid, wt)| oid == relog_actor_id && wt == 0)
+        })?;
+        let s_stand = client.next_seq();
+        client.action_use(action_sc.id, false, false)?;
+        let _ = client.wait_packet(s_stand, timeout, |p| {
+            p.opcode == Some(0x2f)
+                && decode_change_wait_type(&p.body).is_ok_and(|(oid, wt)| oid == relog_actor_id && wt == 1)
+        })?;
+        // Macro commands (chat ping + /sit -> stand).
+        for cmd in &entry.commands {
+            match cmd.cmd_type {
+                3 => {
+                    let s_say = client.next_seq();
+                    client.say(&cmd.command, 0, None)?;
+                    let _ = client.wait_packet(s_say, timeout, |p| {
+                        p.opcode == Some(0x4a)
+                            && decode_speak(&p.body).is_ok_and(|sp| {
+                                sp.speaker_id == relog_actor_id
+                                    && sp.kind == 0
+                                    && sp.text == "lobby-mac-upd"
+                            })
+                    })?;
+                }
+                1 if cmd.command == "/sit" => {
+                    let sm_sit = client.next_seq();
+                    client.change_wait_type(0)?;
+                    let _ = client.wait_packet(sm_sit, timeout, |p| {
+                        p.opcode == Some(0x2f)
+                            && decode_change_wait_type(&p.body)
+                                .is_ok_and(|(oid, wt)| oid == relog_actor_id && wt == 0)
+                    })?;
+                    let sm_stand = client.next_seq();
+                    client.change_wait_type(1)?;
+                    let _ = client.wait_packet(sm_stand, timeout, |p| {
+                        p.opcode == Some(0x2f)
+                            && decode_change_wait_type(&p.body)
+                                .is_ok_and(|(oid, wt)| oid == relog_actor_id && wt == 1)
+                    })?;
+                }
+                other => return Err(format!("unexpected restored macro command: {other} {:?}", cmd.command)),
+            }
+        }
+        Ok(())
+    })();
+
+    if restored_sc && relog_exec_res.is_ok() {
+        ctx.pass(
+            "lobby_relog::shortcut_relog_persist",
+            GROUP,
+            "ShortCutInit (0x45) restored unique overwritten action (3,0,0,u=7) and macro (4,2,mid), excluded invalid slots, preserved starters, and executed restored ids live after relog",
+        );
+    } else {
+        ctx.fail(
+            "lobby_relog::shortcut_relog_persist",
+            GROUP,
+            None,
+            None,
+            "Shortcut relog persistence / execution check failed",
+            Some(format!("restored_sc={restored_sc} exec={relog_exec_res:?}")),
+        );
+    }
+
+    if restored_macro && relog_exec_res.is_ok() {
         ctx.pass(
             "lobby_relog::macro_relog_persist",
             GROUP,
-            "MacroList (0xe7) restored OracleMac after relog",
+            "MacroList (0xe7) restored all 48 macros (excl. Cap49) with overwritten OracleMac fields and executed both commands live after relog",
         );
     } else {
         ctx.fail(
@@ -1654,12 +1983,16 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             GROUP,
             None,
             None,
-            "Macro OracleMac did not survive relog",
-            None,
+            "Macro 48-cap relog persistence / execution check failed",
+            Some(format!(
+                "restored_macro={restored_macro} batch_err={:?} exec={relog_exec_res:?}",
+                relog_macros_res.as_ref().err()
+            )),
         );
     }
 
-    // Remove shortcut & delete macro, collecting all cleanup errors into a single verdict.
+    // Remove slot 0 and delete OracleMac (without manually removing slot 2 to prove cascade delete),
+    // then delete all 47 remaining cap macros so DB cleanup is complete.
     let mut cleanup_errors = Vec::new();
     if !shortcut_created || !restored_sc {
         cleanup_errors.push(format!(
@@ -1675,44 +2008,59 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         ));
     } else if let Some(mid) = created_macro_id {
         let seq_del = client.next_seq();
+        let expected_after_mid = extra_macro_ids.len();
         if let Err(err) = send_macro_delete(&mut client, mid)
-            .and_then(|()| client.wait_packet(seq_del, timeout, |p| p.opcode == Some(0xe7)).map(|_| ()))
+            .and_then(|()| wait_macro_batch(&mut client, seq_del, expected_after_mid, timeout).map(|_| ()))
         {
-            cleanup_errors.push(format!("MacroDelete (0xc2) failed: {err}"));
+            cleanup_errors.push(format!("MacroDelete (0xc2) for {mid} failed: {err}"));
+        }
+        let mut remaining = extra_macro_ids.len();
+        for extra_id in &extra_macro_ids {
+            remaining = remaining.saturating_sub(1);
+            let sq = client.next_seq();
+            if let Err(err) = send_macro_delete(&mut client, *extra_id)
+                .and_then(|()| wait_macro_batch(&mut client, sq, remaining, timeout).map(|_| ()))
+            {
+                cleanup_errors.push(format!("MacroDelete (0xc2) for cap macro {extra_id} failed: {err}"));
+                break;
+            }
         }
     }
     client.pump(Duration::from_millis(200));
 
-    // 4. Buff persistence via real `.admin` -> `admin-full-buff` -> logout -> inspect `characters.effects` -> relogin `0x7f`
-    let pre_buff_effects = read_char_effects_ro(&db_path, CHAR_NAME)
-        .and_then(|raw| count_effects_json_entries(&raw).map(|n| (raw, n)));
-    let s_adm = client.next_seq();
-    let buff_send = client
-        .say(".admin", 0, None)
-        .and_then(|()| {
-            let html_pkt = client.wait_packet(s_adm, timeout, |p| p.opcode == Some(0x0f))?;
-            let _ = client.wait_packet(html_pkt.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))?;
-            let s_buff = client.next_seq();
-            client.bypass("admin-full-buff")?;
-            let _ = client.wait_packet(s_buff, timeout, |p| p.opcode == Some(0x7f))?;
-            Ok(())
-        });
-    let buff_logout_res = client.logout_and_close_ack(timeout);
-    if let Err(err) = buff_logout_res {
+    // Flush shortcut/macro deletes via logout before read-only SQLite checks.
+    if let Err(err) = client.logout_and_close_ack(timeout) {
         cleanup_errors.push(format!("logout_and_close_ack before DB read failed: {err}"));
     }
 
     if shortcut_created {
-        match has_shortcut_row_ro(&db_path, CHAR_NAME, 3, 0, 2) {
-            Ok(false) => {}
-            Ok(true) => cleanup_errors.push("shortcut (kind=3, slot=0, id=2) still present after delete".to_string()),
-            Err(err) => cleanup_errors.push(format!("shortcut read-only check failed: {err}")),
+        match count_shortcut_slot_ro(&db_path, CHAR_NAME, 0) {
+            Ok(0) => {}
+            Ok(n) => cleanup_errors.push(format!("expected 0 rows in slot 0 after RemoveShortcut(0), found {n}")),
+            Err(err) => cleanup_errors.push(format!("slot 0 read-only check failed: {err}")),
+        }
+        for &(skind, sslot, sid) in &[(3, 3, 5), (3, 9, 0)] {
+            match has_shortcut_row_ro(&db_path, CHAR_NAME, skind, sslot, sid) {
+                Ok(true) => {}
+                Ok(false) => cleanup_errors.push(format!("untouched starter shortcut ({skind},{sslot},{sid}) missing after cleanup")),
+                Err(err) => cleanup_errors.push(format!("starter shortcut ({skind},{sslot},{sid}) read-only check failed: {err}")),
+            }
+        }
+        match count_invalid_shortcuts_ro(&db_path, CHAR_NAME) {
+            Ok(0) => {}
+            Ok(n) => cleanup_errors.push(format!("expected 0 invalid shortcut rows, found {n}")),
+            Err(err) => cleanup_errors.push(format!("invalid shortcut read-only check failed: {err}")),
         }
     }
-    if created_macro_id.is_some() {
+    if let Some(mid) = created_macro_id {
+        match count_shortcut_slot_ro(&db_path, CHAR_NAME, 2) {
+            Ok(0) => {}
+            Ok(n) => cleanup_errors.push(format!("expected 0 rows in slot 2 after cascade delete of macro {mid}, found {n}")),
+            Err(err) => cleanup_errors.push(format!("cascade slot 2 read-only check failed: {err}")),
+        }
         match count_char_rows_ro(&db_path, "macros", CHAR_NAME) {
             Ok(0) => {}
-            Ok(n) => cleanup_errors.push(format!("expected 0 macro rows after delete, found {n}")),
+            Ok(n) => cleanup_errors.push(format!("expected 0 macro rows after deleting all 48, found {n}")),
             Err(err) => cleanup_errors.push(format!("macro read-only check failed: {err}")),
         }
     }
@@ -1720,7 +2068,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         ctx.pass(
             "lobby_relog::cleanup_persisted",
             GROUP,
-            "Deleted shortcut (kind=3, slot=0, id=2) and macro removed from SQLite (read-only verified)",
+            "Cleared slot 0 (0 rows), cascade-deleted slot 2 macro shortcut (0 rows), preserved untouched starters (3,3,5) and (3,9,0), rejected invalid rows, and deleted all 48 macros (SQLite read-only verified)",
         );
     } else {
         ctx.fail(
@@ -1732,14 +2080,38 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             Some(cleanup_errors.join("; ")),
         );
     }
+    } else {
+        let _ = client.logout_and_close_ack(timeout);
+    }
 
-    let post_buff_effects = read_char_effects_ro(&db_path, CHAR_NAME)
-        .and_then(|raw| count_effects_json_entries(&raw).map(|n| (raw, n)));
+    // 4. Buff persistence via real `.admin` -> `admin-full-buff` -> logout -> inspect `characters.effects` -> relogin `0x7f`
+    let (pre_buff_effects, buff_send, post_buff_effects) = if need_admin_buff {
+        let pre = read_char_effects_ro(&db_path, CHAR_NAME)
+            .and_then(|raw| count_effects_json_entries(&raw).map(|n| (raw, n)));
+        let send = login_and_read(game_port, ACCOUNT, true, 200, timeout).and_then(|(mut bc, _)| {
+            let s_adm = bc.next_seq();
+            let res = bc.say(".admin", 0, None).and_then(|()| {
+                let html_pkt = bc.wait_packet(s_adm, timeout, |p| p.opcode == Some(0x0f))?;
+                let _ = bc.wait_packet(html_pkt.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))?;
+                let s_buff = bc.next_seq();
+                bc.bypass("admin-full-buff")?;
+                let _ = bc.wait_packet(s_buff, timeout, |p| p.opcode == Some(0x7f))?;
+                Ok(())
+            });
+            let logout_res = bc.logout_and_close_ack(timeout);
+            res.and(logout_res)
+        });
+        let post = read_char_effects_ro(&db_path, CHAR_NAME)
+            .and_then(|raw| count_effects_json_entries(&raw).map(|n| (raw, n)));
+        (Some(pre), Some(send), Some(post))
+    } else {
+        (None, None, None)
+    };
 
     // 5. Upgraded rapid 3-cycle relog conservation check: verifies adena, arrow stack (25),
     //    weapon enchant (+1), active buffs (0x7f), HP/MP/CP, EXP/SP, walked (x,y,z), and DB parity.
     let mut relogin_abn_count: Option<usize> = None;
-    let rapid_res = (|| -> Result<String, String> {
+    let rapid_res = if need_rapid { Some((|| -> Result<String, String> {
         let (mut prep, prep_ui) = login_and_read(game_port, ACCOUNT, true, 200, timeout)?;
         // Raise to Lv 2 so EXP/level conservation proves non-trivial values (not hardcoded 0/1).
         admin_set_level(&mut prep, 2, timeout)?;
@@ -1939,8 +2311,11 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             "3-cycle authenticated relog conserved adena={exp_adena}, arrows={arrow_qty}, +1 SwordOfRev, {} buffs, EXP/SP=({exp_xp},{exp_sp}), HP/MP/CP={last_ui_hp_mp_cp:?}, walked loc={exp_loc:?}, rows={exp_rows}, 0 server errors",
             prep_abn_ids.len()
         ))
-    })();
+    })()) } else { None };
 
+    if let (Some(pre_buff_effects), Some(buff_send), Some(post_buff_effects)) =
+        (pre_buff_effects, buff_send, post_buff_effects)
+    {
     match (pre_buff_effects, buff_send, post_buff_effects, relogin_abn_count) {
         (Err(err), _, _, _) => {
             ctx.fail(
@@ -2005,104 +2380,116 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         }
     }
 
-    match rapid_res {
-        Ok(msg) => ctx.pass("lobby_relog::rapid_relog_3x", GROUP, msg),
-        Err(err) => ctx.fail(
-            "lobby_relog::rapid_relog_3x",
-            GROUP,
-            Some("TON14/L2Solo#485"),
-            None,
-            "Rapid 3-cycle relog persistence check failed",
-            Some(err),
-        ),
     }
 
-    match check_buff_expiry_relog_parity(game_port, &db_path, relogin_abn_count, timeout) {
-        Ok(msg) => {
-            ctx.pass_with_rule(
-                "lobby_relog::buff_expiry_relog_parity",
-                GROUP,
-                "effect.expiry_persistence",
-                msg,
-            );
-        }
-        Err(err) => {
-            ctx.fail(
-                "lobby_relog::buff_expiry_relog_parity",
-                GROUP,
-                Some("TON14/L2Solo#293"),
-                Some("effect.expiry_persistence"),
-                "Buff expiry/count parity failed across relogin",
-                Some(err),
-            );
-        }
-    }
-
-    match run_cooldown_relog_cycle_probe(game_port, &db_path, timeout) {
-        Ok(msg) => {
-            ctx.pass_with_rule(
-                "lobby_relog::skill_cooldown_relog_cycle",
-                GROUP,
-                "effect.expiry_persistence",
-                msg,
-            );
-        }
-        Err(err) => {
-            ctx.fail(
-                "lobby_relog::skill_cooldown_relog_cycle",
-                GROUP,
-                Some("TON14/L2Solo#293"),
-                Some("effect.expiry_persistence"),
-                "Skill cooldown persistence/expiry cycle failed across relogin",
-                Some(err),
-            );
-        }
-    }
-
-    match run_toggle_relog_persistence_probe(game_port, &db_path, timeout) {
-        Ok(msg) => {
-            ctx.pass_with_rule(
-                "lobby_relog::buff_and_effect_relog_persistence",
-                GROUP,
-                "effect.expiry_persistence",
-                msg,
-            );
-        }
-        Err(err) => {
-            ctx.fail(
-                "lobby_relog::buff_and_effect_relog_persistence",
-                GROUP,
-                Some("TON14/L2Solo#293"),
-                Some("effect.expiry_persistence"),
-                "Toggle persistence across logout/relogin failed",
-                Some(err),
-            );
-        }
-    }
-
-    match run_concurrent_logout_race_probe(game_port, &db_path, timeout) {
-        Ok(msg) if harness.first_error_line().is_none() => {
-            ctx.pass("lobby_relog::concurrent_logout_race", GROUP, msg);
-        }
-        Ok(msg) => {
-            ctx.fail(
-                "lobby_relog::concurrent_logout_race",
+    if let Some(rapid_res) = rapid_res {
+        match rapid_res {
+            Ok(msg) => ctx.pass("lobby_relog::rapid_relog_3x", GROUP, msg),
+            Err(err) => ctx.fail(
+                "lobby_relog::rapid_relog_3x",
                 GROUP,
                 Some("TON14/L2Solo#485"),
                 None,
-                "Concurrent Logout-vs-AuthLogin race saw server error line",
-                Some(format!("{msg}; server_err={:?}", harness.first_error_line())),
-            );
+                "Rapid 3-cycle relog persistence check failed",
+                Some(err),
+            ),
         }
-        Err(err) => {
-            ctx.fail(
-                "lobby_relog::concurrent_logout_race",
-                GROUP,
-                Some("TON14/L2Solo#485"),
-                None,
-                "Concurrent Logout-vs-AuthLogin persistence race check failed",
-                Some(format!("{err}; server_err={:?}", harness.first_error_line())),
-            );
+    }
+
+    if need_buff_expiry {
+        match check_buff_expiry_relog_parity(game_port, &db_path, relogin_abn_count, timeout) {
+            Ok(msg) => {
+                ctx.pass_with_rule(
+                    "lobby_relog::buff_expiry_relog_parity",
+                    GROUP,
+                    "effect.expiry_persistence",
+                    msg,
+                );
+            }
+            Err(err) => {
+                ctx.fail(
+                    "lobby_relog::buff_expiry_relog_parity",
+                    GROUP,
+                    Some("TON14/L2Solo#293"),
+                    Some("effect.expiry_persistence"),
+                    "Buff expiry/count parity failed across relogin",
+                    Some(err),
+                );
+            }
+        }
+    }
+
+    if need_cooldown {
+        match run_cooldown_relog_cycle_probe(game_port, &db_path, timeout) {
+            Ok(msg) => {
+                ctx.pass_with_rule(
+                    "lobby_relog::skill_cooldown_relog_cycle",
+                    GROUP,
+                    "effect.expiry_persistence",
+                    msg,
+                );
+            }
+            Err(err) => {
+                ctx.fail(
+                    "lobby_relog::skill_cooldown_relog_cycle",
+                    GROUP,
+                    Some("TON14/L2Solo#293"),
+                    Some("effect.expiry_persistence"),
+                    "Skill cooldown persistence/expiry cycle failed across relogin",
+                    Some(err),
+                );
+            }
+        }
+    }
+
+    if need_toggle {
+        match run_toggle_relog_persistence_probe(game_port, &db_path, timeout) {
+            Ok(msg) => {
+                ctx.pass_with_rule(
+                    "lobby_relog::buff_and_effect_relog_persistence",
+                    GROUP,
+                    "effect.expiry_persistence",
+                    msg,
+                );
+            }
+            Err(err) => {
+                ctx.fail(
+                    "lobby_relog::buff_and_effect_relog_persistence",
+                    GROUP,
+                    Some("TON14/L2Solo#293"),
+                    Some("effect.expiry_persistence"),
+                    "Toggle persistence across logout/relogin failed",
+                    Some(err),
+                );
+            }
+        }
+    }
+
+    if need_race {
+        match run_concurrent_logout_race_probe(game_port, &db_path, timeout) {
+            Ok(msg) if harness.first_error_line().is_none() => {
+                ctx.pass("lobby_relog::concurrent_logout_race", GROUP, msg);
+            }
+            Ok(msg) => {
+                ctx.fail(
+                    "lobby_relog::concurrent_logout_race",
+                    GROUP,
+                    Some("TON14/L2Solo#485"),
+                    None,
+                    "Concurrent Logout-vs-AuthLogin race saw server error line",
+                    Some(format!("{msg}; server_err={:?}", harness.first_error_line())),
+                );
+            }
+            Err(err) => {
+                ctx.fail(
+                    "lobby_relog::concurrent_logout_race",
+                    GROUP,
+                    Some("TON14/L2Solo#485"),
+                    None,
+                    "Concurrent Logout-vs-AuthLogin persistence race check failed",
+                    Some(format!("{err}; server_err={:?}", harness.first_error_line())),
+                );
+            }
         }
     }
 
@@ -2128,9 +2515,18 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         );
     }
     harness.shutdown();
+    }
 
     // Isolated allowDirectZeroAuth=false server for LoginServer auth + 5-race/9-class lobby contracts.
-    run_login_server_auth_and_races_lobby(config, &mut ctx, timeout);
+    if need_auth_races {
+        run_login_server_auth_and_races_lobby(config, &mut ctx, timeout);
+    }
+
+    if config.check_filter.is_some() {
+        ctx.checks.retain(|c| {
+            c.status == crate::oracles::OracleStatus::Fail || config.matches_check(&c.id)
+        });
+    }
 
     ctx.into_result(
         &[GROUP],

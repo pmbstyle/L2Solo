@@ -5338,7 +5338,7 @@
         "armorSet3551ReflectDam": 5,
         "infinityReflectDam": 9,
         "infinityReflectSkill": 10,
-        "equipmentReflectSkillEntryCount": 6,
+        "equipmentReflectSkillEntryCount": 5,
         "raidBossExcluded": true
       },
       "provenance": {

@@ -1,4 +1,4 @@
-//! C4 behavioral parity oracle module: `c4_services_world` (25 checks).
+//! C4 behavioral parity oracle module: `c4_services_world` (30 checks).
 //!
 //! Covers:
 //! - 4.1  Karma gating on regular merchant, warehouse keeper, and gatekeeper NPCs
@@ -9,6 +9,8 @@
 //! - 4.13 Spellbook requirement on skill acquisition + core C4 skill catalog (`1323`, etc.)
 //! - 4.16 Clan Hall door wire packets (`0x4c`/`0x4d`) + non-castle door catalog completeness
 //! - 4.17 Environmental zones (`damage`/`poison`/`swamp`/`mother_tree`) + combat arenas
+//! - 4.18 Live Gatekeeper teleport execution (coords, Adena fee at Lv10 & Lv50, free route, guards)
+//! - 4.19 Live SoE, BSoE & Unstuck (`i_escape`) execution (cast times, consumption, PK-point, dead guard)
 //! - D9   Chat channels, friend list, block list, recommend, social emotes, walk/run toggle
 //! - D1   Item destroy (0x59), weight penalties, grade penalties (D-S), inventory/WH slot caps
 //! - D6   Live 1st/2nd/3rd class transfers, skill trainer (0x6b/0x6c), subclass system
@@ -21,27 +23,35 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use l2_world_data::zones::is_in_giran_arena;
+use l2_c4_protocol::vehicle_packets::{
+    decode_get_off_vehicle, decode_get_on_vehicle, decode_move_to_location_in_vehicle,
+    decode_stop_move_in_vehicle, decode_validate_location_in_vehicle,
+    decode_vehicle_check_location, decode_vehicle_departure, decode_vehicle_info,
+};
+use l2_c4_protocol::PacketWriter;
 use serde_json::Value;
 
 use crate::oracles::parity_helpers::{
     admin_change_class, admin_full_buff, admin_give_adena, admin_set_level, admin_shop_buy,
-    admin_teleport_and_appear, fail_ev, fail_msg, finalize_harness, latest_hp_mp_for,
-    latest_user_info_for, login_or_create_char, open_admin_panel, read_char_adena_ro,
-    read_char_ro, record_check, spawn_parity_harness, talk_to_npc_at,
+    admin_teleport_and_appear, fail_ev, fail_msg, finalize_harness, latest_actor_hp,
+    latest_hp_mp_for, latest_user_info_for, login_or_create_char, open_admin_panel,
+    read_char_adena_ro, read_char_ro, record_check, spawn_parity_harness, talk_to_npc_at,
+    ATTR_CUR_HP,
 };
 use crate::oracles::{open_db_readonly, oracle_base_ini_content, oracle_env, OracleConfig, OracleCtx, OracleModuleResult};
 use crate::server_harness::{HarnessOptions, ServerHarness};
-use crate::smokes::{select_target, wait_for_mob};
+use crate::smokes::{dist_2d, select_target, wait_for_mob};
 use crate::wire_client::{
     decode_abnormal_status_entries, decode_acquire_skill_info, decode_acquire_skill_list,
-    decode_change_wait_type, decode_char_info, decode_door_info, decode_door_status_update,
+    decode_change_wait_type, decode_char_info, decode_door_info,
     decode_etc_status_update, decode_ex_storage_max_count, decode_friend_list,
     decode_friend_recv_request, decode_items_list, decode_macro_list, decode_magic_skill_use,
-    decode_multi_sell_list, decode_npc_html_message, decode_purchase_list, decode_quest_list,
-    decode_shortcut_init, decode_shortcut_register, decode_show_board, decode_skills_list,
-    decode_social_action, decode_spawn_item, decode_speak, decode_status_update,
-    decode_stop_move_loc, decode_system_message, decode_user_info, decode_walk_and_run,
-    C4WireClient, ItemListEntry, SysMsgParam,
+    decode_multi_sell_list, decode_npc_html_message, decode_package_sendable_list,
+    decode_package_to_list, decode_purchase_list, decode_quest_list, decode_shortcut_init,
+    decode_shortcut_register, decode_show_board, decode_skills_list, decode_social_action,
+    decode_spawn_item, decode_speak, decode_status_update, decode_stop_move_loc,
+    decode_system_message, decode_teleport_to_location, decode_user_info, decode_walk_and_run,
+    decode_warehouse_list, C4WireClient, ItemListEntry, SysMsgParam,
 };
 
 pub(crate) const GROUP: &str = "c4_services_world";
@@ -58,7 +68,24 @@ const ACCOUNT_5: &str = "headless_5";
 const CHAR_5: &str = "HeadlessChar5";
 const ACCOUNT_6: &str = "headless_6";
 const CHAR_6: &str = "HeadlessChar6";
+const ACCOUNT_7: &str = "headless_7";
+const CHAR_7: &str = "HeadlessChar7";
+const ACCOUNT_8: &str = "headless_8";
+const CHAR_8: &str = "HeadlessChar8";
+const ACCOUNT_9: &str = "headless_9";
+const CHAR_9: &str = "HeadlessChar9";
 const ELVEN_FIGHTER_CLASS_ID: i32 = 18;
+const TRISHA_ID: i32 = 7059;
+const TRISHA_SPOT: (i32, i32, i32) = (15_631, 142_885, -2_704);
+const TIRAMISA_ID: i32 = 7429;
+const TIRAMISA_SPOT: (i32, i32, i32) = (49_328, 248_416, -5_952);
+const GIRAN_CH_DOORMAN_ID: i32 = 8448;
+const GIRAN_CH_DOORMAN_SPOT: (i32, i32, i32) = (83_680, 145_456, -3_400);
+const SCROLL_OF_ESCAPE_ID: i32 = 736;
+const BLESSED_SOE_ID: i32 = 1538;
+const GIRAN_GK_DEST: (i32, i32, i32) = (83_400, 147_943, -3_404);
+const DION_GK_DEST: (i32, i32, i32) = (15_670, 142_983, -2_705);
+const ELVEN_RUINS_EXIT_DEST: (i32, i32, i32) = (-113_329, 235_327, -3_653);
 
 const MERCHANT_HELVETIA_ID: i32 = 7081;
 const MERCHANT_HELVETIA_SPOT: (i32, i32, i32) = (80_518, 147_922, -3_506);
@@ -83,9 +110,19 @@ const OPEN_FIELD_SPOT: (i32, i32, i32) = (80_000, 140_000, -3_500);
 const GIRAN_CH_DOOR_ID: i32 = 22_220_012;
 const GIRAN_CH_HALL_ID: i32 = 44;
 const GIRAN_CH_DOOR_SPOT: (i32, i32, i32) = (83_618, 145_382, -3_360);
-const SWAMP_SPOT: (i32, i32, i32) = (17_144, 114_152, -3_420);
-const DAMAGE_ZONE_SPOT: (i32, i32, i32) = (178_000, -115_000, -3_700);
-const MOTHER_TREE_SPOT: (i32, i32, i32) = (46_934, 51_467, -2_977);
+const CRUMA_DOOR_ID: i32 = 20_210_001;
+const CRUMA_DOOR_SPOT: (i32, i32, i32) = (17_624, 112_427, -6_456);
+const COLOSSEUM_DOOR_ID: i32 = 24_190_001;
+const COLOSSEUM_DOOR_SPOT: (i32, i32, i32) = (147_086, 46_721, -3_289);
+const SEPULCHER_DOOR_ID: i32 = 25_150_001;
+const SEPULCHER_DOOR_SPOT: (i32, i32, i32) = (179_516, -88_988, -7_068);
+const VALAKAS_DOOR_ID: i32 = 24_210_004;
+const VALAKAS_DOOR_SPOT: (i32, i32, i32) = (190_918, -115_529, -1_529);
+const SWAMP_SPOT: (i32, i32, i32) = (43_817, 17_329, -4_293);
+const DEVIL_POISON_SPOT: (i32, i32, i32) = (48_233, 220_895, -3_528);
+const DEVIL_POISON_OUTSIDE_SPOT: (i32, i32, i32) = (83_400, 147_943, -3_404);
+const DAMAGE_ZONE_SPOT: (i32, i32, i32) = (172_328, -115_430, -4_378);
+const MOTHER_TREE_SPOT: (i32, i32, i32) = (45_366, 49_529, -3_021);
 
 const GREATER_HEALING_POTION_ID: i32 = 1539;
 const HEALING_POTION_ID: i32 = 1061;
@@ -254,6 +291,13 @@ fn assert_karma_refused(
     Ok(())
 }
 
+fn send_user_command(client: &mut C4WireClient, command: i32) -> Result<(), String> {
+    let mut pkt = Vec::with_capacity(5);
+    pkt.push(0xaa);
+    pkt.extend_from_slice(&command.to_le_bytes());
+    client.send_raw(&pkt)
+}
+
 fn kill_char_for_pk(
     killer: &mut C4WireClient,
     killer_name: &str,
@@ -274,10 +318,11 @@ fn kill_char_for_pk(
     let seq_victim = victim.next_seq();
     let mut last_send = Instant::now() - Duration::from_secs(2);
     let mut last_msg: Option<String> = None;
-    let deadline = Instant::now() + Duration::from_secs(15);
+    let deadline = Instant::now() + Duration::from_secs(20);
     let mut killed = false;
     while Instant::now() < deadline {
-        if last_send.elapsed() >= Duration::from_millis(1200) {
+        // Send attack periodically at >1.6s cadence so swings are never disrupted mid-flight.
+        if last_send.elapsed() >= Duration::from_millis(1600) {
             killer.attack(victim_id, spot.0 + 30, spot.1, spot.2, true)?;
             last_send = Instant::now();
         }
@@ -308,28 +353,25 @@ fn kill_char_for_pk(
     if !killed {
         let v_hp = latest_hp_mp_for(victim, victim_id, 0).0;
         let v_db_karma = read_char_ro(db_path, victim_name).ok().map(|r| r.karma); // best-effort diagnostic
-        let ops: Vec<String> = killer
-            .packets_from(seq_atk)
-            .filter_map(|p| p.opcode.map(|op| format!("0x{op:02x}")))
-            .take(24)
-            .collect();
+        let k_ops: Vec<String> = killer.packets_from(seq_atk).map(|p| format!("{:?}", p.opcode.map(|o| format!("0x{o:02x}")))).collect();
+        let v_ops: Vec<String> = victim.packets_from(seq_victim).map(|p| format!("{:?}", p.opcode.map(|o| format!("0x{o:02x}")))).collect();
         return Err(format!(
-            "killer failed to kill victim within 15s (victim_hp={v_hp:?}, db_karma={v_db_karma:?}, last_msg={last_msg:?}, ops={ops:?})"
+            "killer failed to kill victim within 20s (victim_hp={v_hp:?}, victim_id={victim_id}, db_karma={v_db_karma:?}, last_msg={last_msg:?}, k_ops={k_ops:?}, v_ops={v_ops:?})"
         ));
     }
     killer.pump(Duration::from_millis(250));
-    let ui = killer
+    // Always revive victim back to village immediately so subsequent arena probes stay clean.
+    victim.restart_point(0)?;
+    victim.pump(Duration::from_millis(300));
+    let row = read_char_ro(db_path, killer_name)?;
+    let karma = killer
         .packet_log()
         .iter()
         .rev()
         .take_while(|p| p.seq >= seq_atk)
         .find_map(|p| (p.opcode == Some(0x04)).then(|| decode_user_info(&p.body).ok()).flatten())
-        .ok_or_else(|| "missing killer UserInfo after PK".to_string())?;
-    let row = read_char_ro(db_path, killer_name)?;
-    // Revive victim back to village for subsequent checks.
-    victim.restart_point(0)?;
-    victim.pump(Duration::from_millis(300));
-    Ok((ui.karma, row.pk))
+        .map_or_else(|| i32::try_from(row.karma).unwrap_or(0), |ui| ui.karma);
+    Ok((karma, row.pk))
 }
 
 fn check_4_1_karma_npc_refusal(
@@ -1503,39 +1545,81 @@ fn check_4_16_clan_hall_doors_and_catalog(
         timeout,
     )
     .map_err(fail_msg)?;
-    let saw_ch_door_info = c1
+    let ch_door_info = c1
         .packets_from(seq_tp)
         .filter(|p| p.opcode == Some(0x4c))
         .filter_map(|p| decode_door_info(&p.body).ok())
-        .any(|d| d.door_id == GIRAN_CH_DOOR_ID);
-    if !saw_ch_door_info {
-        gaps.push(format!(
+        .find(|d| d.door_id == GIRAN_CH_DOOR_ID);
+    match ch_door_info {
+        None => gaps.push(format!(
             "live_clan_hall_door_{GIRAN_CH_DOOR_ID}_missing_DoorInfo_0x4c"
-        ));
+        )),
+        Some(d) => {
+            if d.is_open != Some(false) || d.max_hp != Some(126_600) || d.hp != Some(126_600) {
+                gaps.push(format!(
+                    "live_clan_hall_door_{GIRAN_CH_DOOR_ID}_unexpected_state(open={:?},max_hp={:?},hp={:?})",
+                    d.is_open, d.max_hp, d.hp
+                ));
+            }
+        }
     }
-    // Negative control: non-owner toggling CH door must not emit DoorStatusUpdate (0x4d) open=1.
-    let seq_tog = c1.next_seq();
-    c1.bypass(&format!("clan-hall door {GIRAN_CH_HALL_ID}")).map_err(fail_msg)?;
-    c1.pump(Duration::from_millis(300));
-    let opened_for_non_owner = c1
-        .packets_from(seq_tog)
-        .filter(|p| p.opcode == Some(0x4d))
-        .filter_map(|p| decode_door_status_update(&p.body).ok())
-        .any(|d| d.is_open);
-    if opened_for_non_owner {
-        gaps.push("non_owner_clan_hall_door_toggle_emitted_0x4d_open".to_string());
+    // Negative control: talk to the real Giran CH 44 doorman NPC, then try toggling as non-owner.
+    if let Err(e) = talk_to_npc_at(c1, GIRAN_CH_DOORMAN_ID, GIRAN_CH_DOORMAN_SPOT, timeout) {
+        gaps.push(format!("giran_ch_doorman_talk_failed:{e}"));
+    } else {
+        let seq_tog = c1.next_seq();
+        c1.bypass(&format!("clan-hall door {GIRAN_CH_HALL_ID}")).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(300));
+        let denied_0x4d = c1.packets_from(seq_tog).any(|p| p.opcode == Some(0x4d));
+        if denied_0x4d {
+            gaps.push("non_owner_clan_hall_door_toggle_emitted_0x4d".to_string());
+        }
+        let saw_owner_denial_html = c1
+            .packets_from(seq_tog)
+            .filter(|p| p.opcode == Some(0x0f))
+            .filter_map(|p| decode_npc_html_message(&p.body).ok())
+            .any(|m| m.html.contains("Only authorized members of the owning clan"));
+        let saw_action_failed = c1.packets_from(seq_tog).any(|p| p.opcode == Some(0x25));
+        if !saw_owner_denial_html || !saw_action_failed {
+            gaps.push(format!(
+                "non_owner_clan_hall_door_toggle_missing_denial(html={saw_owner_denial_html},action_failed={saw_action_failed})"
+            ));
+        }
     }
 
     let ch_doors_path = data_dir.join("ClanHalls/doors.json");
     let raw = fs::read_to_string(&ch_doors_path).map_err(|e| fail_msg(format!("read CH doors: {e}")))?;
     let doors: Value = serde_json::from_str(&raw).map_err(|e| fail_msg(format!("parse CH doors: {e}")))?;
-    let ch_door_count = doors.as_array().map_or(0, Vec::len);
-    if ch_door_count < 40 {
-        gaps.push(format!("clan_hall_doors_count_low: {ch_door_count}"));
+    let ch_arr = doors.as_array();
+    let ch_door_count = ch_arr.map_or(0, Vec::len);
+    let ch_valid = ch_arr.is_some_and(|arr| {
+        arr.iter().all(|d| {
+            d.get("id").and_then(Value::as_i64).is_some_and(|v| v > 0)
+                && d.get("hallId").and_then(Value::as_i64).is_some_and(|v| v > 0)
+                && d.get("maxHp").and_then(Value::as_i64).is_some_and(|v| v > 0)
+        })
+    });
+    if ch_door_count < 40 || !ch_valid {
+        gaps.push(format!("clan_hall_doors_invalid_or_low: count={ch_door_count}, valid={ch_valid}"));
     }
     let goe_path = data_dir.join("World/garden_of_eva_doors.json");
-    if !goe_path.is_file() {
-        gaps.push("garden_of_eva_doors_json_missing".to_string());
+    match fs::read_to_string(&goe_path)
+        .map_err(|e| format!("read: {e}"))
+        .and_then(|s| serde_json::from_str::<Value>(&s).map_err(|e| format!("parse: {e}")))
+    {
+        Ok(val) => {
+            let count = val.get("doors").and_then(Value::as_array).map_or(0, Vec::len);
+            let valid = val.get("doors").and_then(Value::as_array).is_some_and(|arr| {
+                arr.iter().all(|d| {
+                    d.get("id").and_then(Value::as_i64).is_some_and(|v| v > 0)
+                        && d.get("maxHp").and_then(Value::as_i64).is_some_and(|v| v > 0)
+                })
+            });
+            if count < 20 || !valid {
+                gaps.push(format!("garden_of_eva_doors_invalid_or_low: count={count}, valid={valid}"));
+            }
+        }
+        Err(e) => gaps.push(format!("garden_of_eva_doors_json_invalid: {e}")),
     }
     let mut non_castle_files = Vec::new();
     if let Ok(entries) = fs::read_dir(data_dir.join("World")) {
@@ -1548,11 +1632,53 @@ fn check_4_16_clan_hall_doors_and_catalog(
     }
     non_castle_files.sort();
     for needed in ["cruma", "sepulcher", "colosseum", "valakas"] {
-        if !non_castle_files
+        match non_castle_files
             .iter()
-            .any(|n| n.to_ascii_lowercase().contains(needed))
+            .find(|n| n.to_ascii_lowercase().contains(needed))
         {
-            gaps.push(format!("non_castle_door_catalog_missing_{needed}"));
+            None => gaps.push(format!("non_castle_door_catalog_missing_{needed}")),
+            Some(fname) => {
+                let p = data_dir.join("World").join(fname);
+                let valid = fs::read_to_string(&p)
+                    .ok()
+                    .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+                    .and_then(|v| v.get("doors").and_then(Value::as_array).cloned())
+                    .is_some_and(|arr| {
+                        !arr.is_empty()
+                            && arr.iter().all(|d| {
+                                d.get("id").and_then(Value::as_i64).is_some_and(|v| v > 0)
+                                    && d.get("maxHp").and_then(Value::as_i64).is_some_and(|v| v > 0)
+                            })
+                    });
+                if !valid {
+                    gaps.push(format!("non_castle_door_catalog_invalid_{needed}"));
+                }
+            }
+        }
+    }
+    // Live TCP DoorInfo (0x4c) checks for Cruma, Colosseum (open by default), Sepulcher, and Valakas doors.
+    for &(label, door_id, spot, want_open, want_hp) in &[
+        ("cruma", CRUMA_DOOR_ID, CRUMA_DOOR_SPOT, false, 150_000),
+        ("colosseum", COLOSSEUM_DOOR_ID, COLOSSEUM_DOOR_SPOT, true, 687_500),
+        ("sepulcher", SEPULCHER_DOOR_ID, SEPULCHER_DOOR_SPOT, false, 158_250),
+        ("valakas", VALAKAS_DOOR_ID, VALAKAS_DOOR_SPOT, false, 158_250),
+    ] {
+        let seq = admin_teleport_and_appear(c1, spot.0, spot.1, spot.2, timeout).map_err(fail_msg)?;
+        let info = c1
+            .packets_from(seq)
+            .filter(|p| p.opcode == Some(0x4c))
+            .filter_map(|p| decode_door_info(&p.body).ok())
+            .find(|d| d.door_id == door_id);
+        match info {
+            None => gaps.push(format!("live_{label}_door_{door_id}_missing_DoorInfo_0x4c")),
+            Some(d) => {
+                if d.is_open != Some(want_open) || d.max_hp != Some(want_hp) || d.hp != Some(want_hp) {
+                    gaps.push(format!(
+                        "live_{label}_door_{door_id}_unexpected_state(open={:?},max_hp={:?},hp={:?},want_open={want_open},want_hp={want_hp})",
+                        d.is_open, d.max_hp, d.hp
+                    ));
+                }
+            }
         }
     }
     if !gaps.is_empty() {
@@ -1561,13 +1687,11 @@ fn check_4_16_clan_hall_doors_and_catalog(
             gaps.join("; "),
         ));
     }
-    Ok(format!("clan hall door 0x4c/0x4d live check and {ch_door_count} door catalogs verified"))
+    Ok(format!("clan hall + cruma/colosseum/sepulcher/valakas DoorInfo 0x4c, non-owner guard, and {ch_door_count} CH door catalogs verified"))
 }
 
 fn check_4_17_environmental_zones_and_arenas(
     game_port: u16,
-    c1: &mut C4WireClient,
-    c2: &mut C4WireClient,
     db_path: &Path,
     data_dir: &Path,
     timeout: Duration,
@@ -1580,92 +1704,138 @@ fn check_4_17_environmental_zones_and_arenas(
         gaps.push("giran_arena_bounds_positive_or_negative_mismatch".to_string());
     }
 
-    // Check environmental zone catalog files under data/World/ (damage/poison/swamp/mother_tree).
-    let mut world_files = Vec::new();
+    // Check environmental zone catalog files under data/World/ (damage/poison/swamp/mother_tree),
+    // validating non-empty JSON structure rather than filenames alone.
+    let mut world_entries = Vec::new();
     if let Ok(entries) = fs::read_dir(data_dir.join("World")) {
         for e in entries.flatten() {
-            world_files.push(e.file_name().to_string_lossy().to_ascii_lowercase());
+            world_entries.push((
+                e.file_name().to_string_lossy().to_ascii_lowercase(),
+                e.path(),
+            ));
         }
     }
     for zone_kind in ["damage", "poison", "swamp", "mother_tree"] {
-        if !world_files.iter().any(|f| f.contains(zone_kind)) {
-            gaps.push(format!("env_zone_catalog_missing_{zone_kind}"));
-        }
-    }
-
-    // Live TCP arena check across Giran Arena, Gludin Arena, Monster Derby, and Colosseum 1.
-    // Ensure c1 is high level, c2 is low level, and check karma/pk delta on kill inside each arena.
-    admin_set_level(c1, 40, timeout).map_err(fail_msg)?;
-    admin_set_level(c2, 1, timeout).map_err(fail_msg)?;
-    let (mut prev_karma, mut prev_pk) = read_char_ro(db_path, CHAR_1)
-        .map(|r| (i32::try_from(r.karma).unwrap_or(0), r.pk))
-        .unwrap_or((0, 0));
-
-    for &(arena_name, inside_spot, _outside_spot) in ARENA_SPOTS {
-        match kill_char_for_pk(c1, CHAR_1, c2, CHAR_2, db_path, inside_spot, timeout) {
-            Ok((karma_after, pk_after)) => {
-                if karma_after != prev_karma || pk_after != prev_pk {
-                    gaps.push(format!(
-                        "{arena_name}_awarded_karma_pk_inside_arena(karma:{prev_karma}->{karma_after},pk:{prev_pk}->{pk_after})"
-                    ));
-                }
-                prev_karma = karma_after;
-                prev_pk = pk_after;
-            }
-            Err(e) => gaps.push(format!("{arena_name}_kill_probe_failed:{e}")),
-        }
-    }
-
-    // Outside-arena negative control: killing c2 outside Giran Arena MUST award karma & PK.
-    let giran_outside = ARENA_SPOTS[0].2;
-    if is_in_giran_arena(
-        f64::from(giran_outside.0),
-        f64::from(giran_outside.1),
-        f64::from(giran_outside.2),
-    ) {
-        gaps.push("giran_outside_spot_unexpectedly_inside_arena".to_string());
-    } else {
-        match login_or_create_char(game_port, ACCOUNT_4, CHAR_4, 0, timeout) {
-            Ok((mut c_out, _)) => {
-                let setup_res = admin_set_level(&mut c_out, 40, timeout)
-                    .and_then(|_| admin_give_adena(&mut c_out, CHAR_4, 50_000, timeout))
-                    .and_then(|_| admin_shop_buy(&mut c_out, "weapon-none", 1, 1, timeout))
-                    .and_then(|items| {
-                        let wpn = items
-                            .iter()
-                            .find(|i| i.item_id == 1)
-                            .ok_or_else(|| "weapon 1 missing after admin_shop_buy".to_string())?;
-                        c_out.use_item(wpn.object_id)?;
-                        c_out.pump(Duration::from_millis(120));
-                        Ok(())
+        match world_entries.iter().find(|(f, _)| f.contains(zone_kind)) {
+            None => gaps.push(format!("env_zone_catalog_missing_{zone_kind}")),
+            Some((_, path)) => {
+                let valid = fs::read_to_string(path)
+                    .ok()
+                    .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+                    .is_some_and(|v| {
+                        v.as_array().is_some_and(|a| !a.is_empty())
+                            || v.get("zones").and_then(Value::as_array).is_some_and(|a| !a.is_empty())
                     });
-                if let Err(e) = setup_res {
-                    gaps.push(format!("giran_outside_arena_setup_failed:{e}"));
-                } else {
-                    match kill_char_for_pk(&mut c_out, CHAR_4, c2, CHAR_2, db_path, giran_outside, timeout) {
-                        Ok((out_karma, out_pk)) => {
-                            if out_karma <= 0 || out_pk <= 0 {
-                                gaps.push(format!(
-                                    "giran_outside_arena_did_not_award_karma_pk(karma={out_karma},pk={out_pk})"
-                                ));
-                            }
-                        }
-                        Err(e) => gaps.push(format!("giran_outside_arena_kill_probe_failed:{e}")),
-                    }
+                if !valid {
+                    gaps.push(format!("env_zone_catalog_empty_or_invalid_{zone_kind}"));
                 }
-                c_out.logout_graceful(Duration::from_secs(2));
             }
-            Err(e) => gaps.push(format!("giran_outside_arena_killer_login_failed:{e}")),
         }
     }
 
-    // Live TCP swamp zone speed reduction check (outside vs inside Cruma Marshlands).
-    if let Some(aid) = c1.actor_id() {
-        let seq_town = admin_teleport_and_appear(c1, 83_400, 147_943, -3_404, timeout).map_err(fail_msg)?;
-        let spd_outside = latest_user_info_for(c1, aid, seq_town).map(|ui| ui.run_spd);
-        let seq_swamp = admin_teleport_and_appear(c1, SWAMP_SPOT.0, SWAMP_SPOT.1, SWAMP_SPOT.2, timeout).map_err(fail_msg)?;
-        c1.pump(Duration::from_millis(600));
-        let spd_swamp = latest_user_info_for(c1, aid, seq_swamp).map(|ui| ui.run_spd);
+    // Use completely isolated killer/victim characters so shared c1/c2 karma is never tainted.
+    let (mut c_arena_k, _) = login_or_create_char(game_port, ACCOUNT_7, CHAR_7, 0, timeout)
+        .map_err(|e| fail_ev("arena killer login failed", e))?;
+    let (mut c_arena_v, _) = login_or_create_char(game_port, ACCOUNT_8, CHAR_8, 0, timeout)
+        .map_err(|e| {
+            c_arena_k.logout_graceful(Duration::from_secs(2));
+            fail_ev("arena victim login failed", e)
+        })?;
+    let setup_res = admin_set_level(&mut c_arena_k, 75, timeout)
+        .and_then(|_| admin_full_buff(&mut c_arena_k, timeout))
+        .and_then(|_| admin_give_adena(&mut c_arena_k, CHAR_7, 600_000, timeout))
+        .and_then(|_| admin_shop_buy(&mut c_arena_k, "weapon-d", 123, 1, timeout))
+        .and_then(|items| {
+            let wpn = items
+                .iter()
+                .find(|i| i.item_id == 123)
+                .ok_or_else(|| "weapon 123 missing after admin_shop_buy".to_string())?;
+            c_arena_k.use_item(wpn.object_id)?;
+            c_arena_k.pump(Duration::from_millis(150));
+            Ok(())
+        })
+        .and_then(|_| admin_set_level(&mut c_arena_v, 1, timeout));
+    if let Err(e) = setup_res {
+        gaps.push(format!("arena_setup_failed:{e}"));
+    } else {
+        let (mut prev_karma, mut prev_pk) = read_char_ro(db_path, CHAR_7)
+            .map(|r| (i32::try_from(r.karma).unwrap_or(0), r.pk))
+            .unwrap_or((0, 0));
+
+        for &(arena_name, inside_spot, _outside_spot) in ARENA_SPOTS {
+            match kill_char_for_pk(&mut c_arena_k, CHAR_7, &mut c_arena_v, CHAR_8, db_path, inside_spot, timeout) {
+                Ok((karma_after, pk_after)) => {
+                    if karma_after != prev_karma || pk_after != prev_pk {
+                        gaps.push(format!(
+                            "{arena_name}_awarded_karma_pk_inside_arena(karma:{prev_karma}->{karma_after},pk:{prev_pk}->{pk_after})"
+                        ));
+                    }
+                    prev_karma = karma_after;
+                    prev_pk = pk_after;
+                }
+                Err(e) => gaps.push(format!("{arena_name}_kill_probe_failed:{e}")),
+            }
+        }
+
+        // Outside-arena negative control: killing victim outside Giran Arena MUST award karma & PK.
+        let giran_outside = ARENA_SPOTS[0].2;
+        if is_in_giran_arena(
+            f64::from(giran_outside.0),
+            f64::from(giran_outside.1),
+            f64::from(giran_outside.2),
+        ) {
+            gaps.push("giran_outside_spot_unexpectedly_inside_arena".to_string());
+        } else {
+            match login_or_create_char(game_port, ACCOUNT_4, CHAR_4, 0, timeout) {
+                Ok((mut c_out, _)) => {
+                    let out_setup = admin_set_level(&mut c_out, 60, timeout)
+                        .and_then(|_| admin_give_adena(&mut c_out, CHAR_4, 600_000, timeout))
+                        .and_then(|_| admin_shop_buy(&mut c_out, "weapon-d", 123, 1, timeout))
+                        .and_then(|items| {
+                            let wpn = items
+                                .iter()
+                                .find(|i| i.item_id == 123)
+                                .ok_or_else(|| "weapon 123 missing after admin_shop_buy".to_string())?;
+                            c_out.use_item(wpn.object_id)?;
+                            c_out.pump(Duration::from_millis(150));
+                            Ok(())
+                        });
+                    if let Err(e) = out_setup {
+                        gaps.push(format!("giran_outside_arena_setup_failed:{e}"));
+                    } else {
+                        match kill_char_for_pk(&mut c_out, CHAR_4, &mut c_arena_v, CHAR_8, db_path, giran_outside, timeout) {
+                            Ok((out_karma, out_pk)) => {
+                                if out_karma <= 0 || out_pk <= 0 {
+                                    gaps.push(format!(
+                                        "giran_outside_arena_did_not_award_karma_pk(karma={out_karma},pk={out_pk})"
+                                    ));
+                                }
+                            }
+                            Err(e) => gaps.push(format!("giran_outside_arena_kill_probe_failed:{e}")),
+                        }
+                    }
+                    c_out.logout_graceful(Duration::from_secs(2));
+                }
+                Err(e) => gaps.push(format!("giran_outside_arena_killer_login_failed:{e}")),
+            }
+        }
+    }
+
+    // Environmental zone probes run on isolated character so shared c1 is never touched.
+    if let Some(aid) = c_arena_k.actor_id() {
+        let seq_town = admin_teleport_and_appear(&mut c_arena_k, 83_400, 147_943, -3_404, timeout).map_err(fail_msg)?;
+        let eff_run_spd = |ui: &crate::wire_client::UserInfoPacket| -> i32 {
+            (f64::from(ui.run_spd) * ui.move_speed_mul).round() as i32
+        };
+        let ui_outside = latest_user_info_for(&c_arena_k, aid, seq_town);
+        let spd_outside = ui_outside.as_ref().map(eff_run_spd);
+        let atk_spd_outside = ui_outside.as_ref().map(|ui| ui.atk_spd);
+        // Sea of Spores center lies inside both spore_boss_swamp_zone (0.5x) and spore_boss_poison_zone (4070-1, 100%, pAtkSpdMul=0.77).
+        let seq_swamp = admin_teleport_and_appear(&mut c_arena_k, SWAMP_SPOT.0, SWAMP_SPOT.1, SWAMP_SPOT.2, timeout).map_err(fail_msg)?;
+        c_arena_k.pump(Duration::from_millis(800));
+        let ui_swamp = latest_user_info_for(&c_arena_k, aid, seq_swamp);
+        let spd_swamp = ui_swamp.as_ref().map(eff_run_spd);
+        let atk_spd_swamp = ui_swamp.as_ref().map(|ui| ui.atk_spd);
         if let (Some(out_s), Some(in_s)) = (spd_outside, spd_swamp)
             && in_s >= out_s
         {
@@ -1673,38 +1843,180 @@ fn check_4_17_environmental_zones_and_arenas(
         } else if spd_outside.is_none() || spd_swamp.is_none() {
             gaps.push(format!("swamp_zone_missing_user_info(out={spd_outside:?},in={spd_swamp:?})"));
         }
-
-        // Live TCP damage/lava zone probe: capture fresh pre-entry HP and require strict HP drop within 2.5s.
-        let hp_enter = latest_hp_mp_for(c1, aid, seq_swamp)
-            .0
-            .or_else(|| latest_user_info_for(c1, aid, seq_swamp).and_then(|ui| u32::try_from(ui.hp).ok()));
-        let seq_dmg = admin_teleport_and_appear(c1, DAMAGE_ZONE_SPOT.0, DAMAGE_ZONE_SPOT.1, DAMAGE_ZONE_SPOT.2, timeout)
-            .map_err(fail_msg)?;
-        c1.pump(Duration::from_millis(2500));
-        let hp_after = latest_hp_mp_for(c1, aid, seq_dmg)
-            .0
-            .or_else(|| latest_user_info_for(c1, aid, seq_dmg).and_then(|ui| u32::try_from(ui.hp).ok()));
-        let pre_mt_effects: std::collections::BTreeSet<i32> = c1
-            .packets_from(0)
+        let saw_poison_4070 = c_arena_k
+            .packets_from(seq_swamp)
             .filter(|p| p.opcode == Some(0x7f))
             .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
-            .flat_map(|v| v.into_iter().map(|(sid, _, _)| sid))
-            .collect();
+            .any(|entries| entries.iter().any(|&(sid, lvl, _)| sid == 4070 && lvl == 1));
+        if !saw_poison_4070 {
+            gaps.push("poison_zone_missing_skill_4070_lv1_abnormal_0x7f".to_string());
+        }
+        let latest_0x7f_swamp_len = c_arena_k
+            .packets_from(seq_swamp)
+            .filter(|p| p.opcode == Some(0x7f))
+            .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
+            .last()
+            .map(|entries| entries.len());
+        if let Some(len) = latest_0x7f_swamp_len
+            && len > 20
+        {
+            gaps.push(format!("poison_zone_4070_exceeded_20_slot_pool(len={len})"));
+        }
+        match (atk_spd_outside, atk_spd_swamp) {
+            (Some(out_a), Some(in_a)) if out_a > 0 && in_a < out_a && in_a * 100 <= out_a * 82 => {}
+            (out_a, in_a) => gaps.push(format!(
+                "poison_zone_4070_did_not_lower_p_atk_spd({out_a:?}->{in_a:?})"
+            )),
+        }
+
+        // Return to Giran town: swamp speed slow must clear back to outside speed, and capture clean pre-damage HP.
+        let seq_restore = admin_teleport_and_appear(&mut c_arena_k, 83_400, 147_943, -3_404, timeout).map_err(fail_msg)?;
+        c_arena_k.pump(Duration::from_millis(250));
+        let spd_restored = latest_user_info_for(&c_arena_k, aid, seq_restore).map(|ui| eff_run_spd(&ui));
+        if let (Some(out_s), Some(res_s)) = (spd_outside, spd_restored)
+            && res_s != out_s
+        {
+            gaps.push(format!("swamp_zone_did_not_restore_run_spd({out_s}->{res_s})"));
+        }
+        let hp_enter = latest_hp_mp_for(&c_arena_k, aid, seq_restore)
+            .0
+            .or_else(|| latest_user_info_for(&c_arena_k, aid, seq_restore).and_then(|ui| u32::try_from(ui.hp).ok()));
+        let seq_dmg = admin_teleport_and_appear(&mut c_arena_k, DAMAGE_ZONE_SPOT.0, DAMAGE_ZONE_SPOT.1, DAMAGE_ZONE_SPOT.2, timeout)
+            .map_err(fail_msg)?;
+        // godad_fire_zone3 fires at initialDelay=1000ms (reuse=5000ms) for 51 HP with zero nearby mobs.
+        c_arena_k.pump(Duration::from_millis(1800));
+        let hp_after = latest_hp_mp_for(&c_arena_k, aid, seq_dmg)
+            .0
+            .or_else(|| latest_user_info_for(&c_arena_k, aid, seq_dmg).and_then(|ui| u32::try_from(ui.hp).ok()));
         if hp_after.zip(hp_enter).is_none_or(|(a, b)| a >= b) {
             gaps.push(format!("damage_zone_no_hp_loss(hp={hp_enter:?}->{hp_after:?})"));
         }
 
-        // Live TCP Mother Tree negative control: Human (race=0) MUST NOT receive Elf-only
-        // Mother Tree regen effect (0x7f) or SystemMessage (114).
-        let seq_mt_human = admin_teleport_and_appear(c1, MOTHER_TREE_SPOT.0, MOTHER_TREE_SPOT.1, MOTHER_TREE_SPOT.2, timeout)
+        // Actual poison DoT/abnormal zone probe: devil_poison_003 (4148 lv4, 30% chance,
+        // initialDelay=1000ms, tickMs=3000ms, dmgPerTick=31, abnormal="poison" bit 0x0002).
+        // Exit to safe Giran town (0 mobs) resets initialDelay to 1000ms and prevents mob hits
+        // from killing c_arena_k or spoofing the DoT tick; 30 attempts -> 0.002% miss rate.
+        let mut landed_4148_seq = None;
+        for attempt in 0..30 {
+            if attempt > 0 {
+                admin_teleport_and_appear(
+                    &mut c_arena_k,
+                    DEVIL_POISON_OUTSIDE_SPOT.0,
+                    DEVIL_POISON_OUTSIDE_SPOT.1,
+                    DEVIL_POISON_OUTSIDE_SPOT.2,
+                    timeout,
+                )
+                .map_err(fail_msg)?;
+            }
+            let seq_p = admin_teleport_and_appear(
+                &mut c_arena_k,
+                DEVIL_POISON_SPOT.0,
+                DEVIL_POISON_SPOT.1,
+                DEVIL_POISON_SPOT.2,
+                timeout,
+            )
             .map_err(fail_msg)?;
-        c1.pump(Duration::from_millis(1500));
-        let human_new_mt_effect = c1
+            c_arena_k.pump(Duration::from_millis(1350));
+            let hit = c_arena_k
+                .packets_from(seq_p)
+                .filter(|p| p.opcode == Some(0x7f))
+                .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
+                .any(|entries| entries.iter().any(|&(sid, lvl, _)| sid == 4148 && lvl == 4));
+            if hit {
+                landed_4148_seq = Some(seq_p);
+                break;
+            }
+        }
+        match landed_4148_seq {
+            None => gaps.push("devil_poison_003_4148_lv4_never_landed_in_30_entries".to_string()),
+            Some(seq_p) => {
+                let latest_0x7f_len = c_arena_k
+                    .packets_from(seq_p)
+                    .filter(|p| p.opcode == Some(0x7f))
+                    .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
+                    .last()
+                    .map(|entries| entries.len());
+                if let Some(len) = latest_0x7f_len
+                    && len > 20
+                {
+                    gaps.push(format!("devil_poison_4148_exceeded_20_slot_pool(len={len})"));
+                }
+                let ui_poison = latest_user_info_for(&c_arena_k, aid, seq_p);
+                if !ui_poison.as_ref().is_some_and(|ui| (ui.abnormal_mask & 0x0002) != 0) {
+                    gaps.push(format!(
+                        "devil_poison_4148_missing_poison_abnormal_mask(mask={:?})",
+                        ui_poison.as_ref().map(|ui| ui.abnormal_mask)
+                    ));
+                }
+                // Move immediately to mob-free Giran town and anchor baseline HP strictly from
+                // the post-teleport UserInfo (0x04) emitted by teleport_to_with_deps so no prior
+                // arrow hit in Devil's Isle can spoof the DoT HP drop.
+                let seq_out = admin_teleport_and_appear(
+                    &mut c_arena_k,
+                    DEVIL_POISON_OUTSIDE_SPOT.0,
+                    DEVIL_POISON_OUTSIDE_SPOT.1,
+                    DEVIL_POISON_OUTSIDE_SPOT.2,
+                    timeout,
+                )
+                .map_err(fail_msg)?;
+                let town_ui = c_arena_k
+                    .packets_from(seq_out)
+                    .filter(|p| p.opcode == Some(0x04))
+                    .filter_map(|p| decode_user_info(&p.body).ok().map(|ui| (p.seq, ui)))
+                    .find(|(_, ui)| ui.actor_id == aid);
+                match town_ui {
+                    None => gaps.push("devil_poison_4148_missing_post_teleport_user_info_0x04".to_string()),
+                    Some((ui_seq, ui_town)) => {
+                        let hp_town_start = u32::try_from(ui_town.hp).ok();
+                        c_arena_k.pump(Duration::from_millis(3600));
+                        let mut prev_hp = hp_town_start;
+                        let mut max_drop: i64 = 0;
+                        for pkt in c_arena_k.packets_from(ui_seq.saturating_add(1)) {
+                            if pkt.opcode == Some(0x0e)
+                                && let Ok(su) = decode_status_update(&pkt.body)
+                                && su.object_id == aid
+                            {
+                                for (attr, val) in su.attrs {
+                                    if attr == ATTR_CUR_HP {
+                                        if let Some(p) = prev_hp {
+                                            let drop_hp = i64::from(p) - i64::from(val);
+                                            if drop_hp > max_drop {
+                                                max_drop = drop_hp;
+                                            }
+                                        }
+                                        prev_hp = Some(val);
+                                    }
+                                }
+                            }
+                        }
+                        if max_drop < 20 {
+                            gaps.push(format!(
+                                "devil_poison_4148_no_dot_hp_drop(town_start={hp_town_start:?},end={prev_hp:?},max_drop={max_drop})"
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+
+        // Capture the latest 0x7f set immediately before entering Mother Tree so active
+        // skill 4148 from the poison probe is never misclassified as a Mother Tree effect.
+        let pre_mt_effects: BTreeSet<i32> = c_arena_k
+            .packets_from(0)
+            .filter(|p| p.opcode == Some(0x7f))
+            .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
+            .last()
+            .map(|v| v.into_iter().map(|(sid, _, _)| sid).collect())
+            .unwrap_or_default();
+        let seq_mt_human = admin_teleport_and_appear(&mut c_arena_k, MOTHER_TREE_SPOT.0, MOTHER_TREE_SPOT.1, MOTHER_TREE_SPOT.2, timeout)
+            .map_err(fail_msg)?;
+        c_arena_k.pump(Duration::from_millis(600));
+        let human_new_mt_effect = c_arena_k
             .packets_from(seq_mt_human)
             .filter(|p| p.opcode == Some(0x7f))
             .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
             .any(|v| v.iter().any(|(sid, _, _)| !pre_mt_effects.contains(sid)));
-        let human_mt_sysmsg = c1.packets_from(seq_mt_human).any(|p| {
+        let human_mt_sysmsg = c_arena_k.packets_from(seq_mt_human).any(|p| {
             p.opcode == Some(0x64)
                 && decode_system_message(&p.body).is_ok_and(|m| m.message_id == 114)
         });
@@ -1714,41 +2026,135 @@ fn check_4_17_environmental_zones_and_arenas(
             ));
         }
 
-        // Live TCP Mother Tree positive control: Elven Fighter (race=1, class_id=18) MUST receive
-        // a NEW 0x7f effect ID OR C4 Mother Tree shadow enter SystemMessage (114).
         match login_or_create_char(game_port, ACCOUNT_3, CHAR_3, ELVEN_FIGHTER_CLASS_ID, timeout) {
             Ok((mut c_elf, _)) => {
-                let elf_pre_effects: std::collections::BTreeSet<i32> = c_elf
-                    .packets_from(0)
-                    .filter(|p| p.opcode == Some(0x7f))
-                    .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
-                    .flat_map(|v| v.into_iter().map(|(sid, _, _)| sid))
-                    .collect();
-                match admin_teleport_and_appear(
-                    &mut c_elf,
-                    MOTHER_TREE_SPOT.0,
-                    MOTHER_TREE_SPOT.1,
-                    MOTHER_TREE_SPOT.2,
-                    timeout,
-                ) {
-                    Ok(seq_mt_elf) => {
-                        c_elf.pump(Duration::from_millis(1500));
-                        let saw_new_mt_effect = c_elf
-                            .packets_from(seq_mt_elf)
-                            .filter(|p| p.opcode == Some(0x7f))
-                            .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
-                            .any(|v| v.iter().any(|(sid, _, _)| !elf_pre_effects.contains(sid)));
-                        let saw_mt_sysmsg = c_elf.packets_from(seq_mt_elf).any(|p| {
-                            p.opcode == Some(0x64)
-                                && decode_system_message(&p.body).is_ok_and(|m| m.message_id == 114)
-                        });
-                        if !saw_new_mt_effect && !saw_mt_sysmsg {
-                            gaps.push(format!(
-                                "mother_tree_no_regen_effect_on_elf(new_0x7f={saw_new_mt_effect},sysmsg_114={saw_mt_sysmsg})"
-                            ));
+                let elf_id = c_elf.actor_id();
+                if let Err(e) = admin_set_level(&mut c_elf, 40, timeout) {
+                    gaps.push(format!("mother_tree_elf_set_level_failed:{e}"));
+                } else if let Some(eid) = elf_id {
+                    // Damage c_elf via mob-free godad_fire_zone3 (51 HP every 5s, 0 nearby mobs)
+                    // until >= 110 HP below max_hp so both 9s regen windows stay safely uncapped.
+                    let elf_ui = latest_user_info_for(&c_elf, eid, 0);
+                    let elf_max_hp = elf_ui.as_ref().map(|u| u.max_hp).unwrap_or(0);
+                    let need_dmg = elf_ui
+                        .as_ref()
+                        .is_some_and(|ui| ui.max_hp - ui.hp < 110);
+                    if need_dmg {
+                        if let Err(e) = admin_teleport_and_appear(
+                            &mut c_elf,
+                            DAMAGE_ZONE_SPOT.0,
+                            DAMAGE_ZONE_SPOT.1,
+                            DAMAGE_ZONE_SPOT.2,
+                            timeout,
+                        ) {
+                            gaps.push(format!("mother_tree_elf_damage_zone_tp_failed:{e}"));
+                        } else {
+                            let deadline = Instant::now() + Duration::from_secs(18);
+                            while Instant::now() < deadline {
+                                c_elf.pump(Duration::from_millis(500));
+                                let cur = latest_actor_hp(&c_elf, eid, 0)
+                                    .and_then(|v| i32::try_from(v).ok())
+                                    .unwrap_or(elf_max_hp);
+                                if elf_max_hp - cur >= 110 {
+                                    break;
+                                }
+                            }
                         }
                     }
-                    Err(e) => gaps.push(format!("mother_tree_elf_teleport_failed:{e}")),
+                    let elf_ui_post = latest_user_info_for(&c_elf, eid, 0).map(|u| (u.hp, u.max_hp, u.x, u.y, u.z));
+                    let elf_hp_post = latest_actor_hp(&c_elf, eid, 0);
+                    let sample_hp_regen_rate = |client: &mut C4WireClient| -> Result<(u32, u32, f64), String> {
+                        let wait_hp_tick = |c: &mut C4WireClient| -> Result<(Instant, u32), String> {
+                            let s = c.next_seq();
+                            let pkt = c.wait_packet(s, Duration::from_secs(6), |p| {
+                                p.opcode == Some(0x0e)
+                                    && decode_status_update(&p.body).is_ok_and(|su| {
+                                        su.object_id == eid
+                                            && su.attrs.iter().any(|&(a, _)| a == ATTR_CUR_HP)
+                                    })
+                            })?;
+                            let su = decode_status_update(&pkt.body)
+                                .map_err(|e| format!("decode 0x0e: {e}"))?;
+                            let hp = su
+                                .attrs
+                                .iter()
+                                .find_map(|&(a, v)| (a == ATTR_CUR_HP).then_some(v))
+                                .ok_or_else(|| "missing ATTR_CUR_HP".to_string())?;
+                            Ok((Instant::now(), hp))
+                        };
+                        // Regen StatusUpdate (0x0e) is throttled to 3s ticks; anchor on one fresh
+                        // tick and measure through a tick >= 9s later to eliminate quantization noise.
+                        let (t0, hp0) = wait_hp_tick(client)?;
+                        let (mut t1, mut hp1) = (t0, hp0);
+                        while t1.duration_since(t0) < Duration::from_millis(8800) {
+                            let next = wait_hp_tick(client)?;
+                            t1 = next.0;
+                            hp1 = next.1;
+                        }
+                        let dt_s = t1.duration_since(t0).as_secs_f64();
+                        Ok((hp0, hp1, (f64::from(hp1) - f64::from(hp0)) / dt_s))
+                    };
+                    // Baseline HP regen outside Mother Tree (standing in Giran town).
+                    match admin_teleport_and_appear(&mut c_elf, 83_400, 147_943, -3_404, timeout) {
+                        Ok(_seq_out_base) => {
+                            let max_hp = latest_user_info_for(&c_elf, eid, 0)
+                                .and_then(|ui| u32::try_from(ui.max_hp).ok());
+                            let out_rate = sample_hp_regen_rate(&mut c_elf);
+
+                            match admin_teleport_and_appear(
+                                &mut c_elf,
+                                MOTHER_TREE_SPOT.0,
+                                MOTHER_TREE_SPOT.1,
+                                MOTHER_TREE_SPOT.2,
+                                timeout,
+                            ) {
+                                Ok(seq_mt_elf) => {
+                                    let saw_mt_sysmsg = c_elf.packets_from(seq_mt_elf).any(|p| {
+                                        p.opcode == Some(0x64)
+                                            && decode_system_message(&p.body).is_ok_and(|m| m.message_id == 114)
+                                    });
+                                    if !saw_mt_sysmsg {
+                                        gaps.push("mother_tree_missing_enter_sysmsg_114_on_elf".to_string());
+                                    }
+                                    let in_rate = sample_hp_regen_rate(&mut c_elf);
+
+                                    match (out_rate, in_rate, max_hp) {
+                                        (Ok((o0, o1, r_out)), Ok((i0, i1, r_in)), Some(mhp)) => {
+                                            if o1 >= mhp || i1 >= mhp {
+                                                gaps.push(format!(
+                                                    "mother_tree_elf_hp_capped_during_regen_probe(out={o0}->{o1},in={i0}->{i1},max={mhp})"
+                                                ));
+                                            } else if r_in - r_out < 0.3 {
+                                                gaps.push(format!(
+                                                    "mother_tree_did_not_boost_elf_hp_regen(out={o0}->{o1} [{r_out:.3}/s],in={i0}->{i1} [{r_in:.3}/s],delta={:.3}/s,max={mhp})",
+                                                    r_in - r_out
+                                                ));
+                                            }
+                                        }
+                                        (o, i, m) => gaps.push(format!(
+                                            "mother_tree_missing_hp_regen_samples(out={o:?},in={i:?},max={m:?})"
+                                        )),
+                                    }
+                                    if let Ok(seq_exit) = admin_teleport_and_appear(&mut c_elf, 83_400, 147_943, -3_404, timeout) {
+                                        c_elf.pump(Duration::from_millis(400));
+                                        let saw_exit_sysmsg = c_elf.packets_from(seq_exit).any(|p| {
+                                            p.opcode == Some(0x64)
+                                                && decode_system_message(&p.body).is_ok_and(|m| m.message_id == 115)
+                                        });
+                                        if !saw_exit_sysmsg {
+                                            gaps.push("mother_tree_missing_exit_sysmsg_115_on_elf".to_string());
+                                        }
+                                    } else {
+                                        gaps.push("mother_tree_elf_exit_teleport_failed".to_string());
+                                    }
+                                }
+                                Err(e) => gaps.push(format!("mother_tree_elf_teleport_failed:{e}")),
+                            }
+                        }
+                        Err(e) => gaps.push(format!("mother_tree_elf_baseline_tp_failed:{e}(ui_pre={:?},ui_post={elf_ui_post:?},hp_post={elf_hp_post:?})", elf_ui.as_ref().map(|u| (u.hp, u.max_hp)))),
+                    }
+                } else {
+                    gaps.push("mother_tree_missing_elf_actor_id".to_string());
                 }
                 c_elf.logout_graceful(Duration::from_secs(2));
             }
@@ -1758,13 +2164,467 @@ fn check_4_17_environmental_zones_and_arenas(
         gaps.push("missing_actor_id_for_env_zone_probes".to_string());
     }
 
+    c_arena_k.logout_graceful(Duration::from_secs(2));
+    c_arena_v.logout_graceful(Duration::from_secs(2));
+
     if !gaps.is_empty() {
         return Err(fail_ev(
             "environmental zones or combat arena protection incomplete",
             gaps.join("; "),
         ));
     }
-    Ok("all 4 arenas protected and environmental zone catalogs present".to_string())
+    Ok("all 4 arenas (plus Giran outside contrast) and damage/poison (4070 pAtkSpd + 4148 DoT/abnormal/20-slot pool)/swamp/mother_tree (HP regen delta) zones verified live".to_string())
+}
+
+fn check_4_18_gatekeeper_teleport_execution(
+    game_port: u16,
+    db_path: &Path,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    let (mut c_gk, _) = login_or_create_char(game_port, ACCOUNT_5, CHAR_5, 0, timeout)
+        .map_err(|e| fail_ev("gatekeeper test char login failed", e))?;
+    let actor_id = c_gk.actor_id().ok_or_else(|| fail_msg("missing actor_id for CHAR_5"))?;
+    let mut issues = Vec::new();
+
+    if let Err(e) = admin_set_level(&mut c_gk, 10, timeout)
+        .and_then(|_| admin_give_adena(&mut c_gk, CHAR_5, 50_000, timeout))
+    {
+        c_gk.logout_graceful(Duration::from_secs(2));
+        return Err(fail_ev("gatekeeper test char setup failed", e));
+    }
+
+    // 1. Lv 10 paid teleport Clarissa (7080) -> Dion (25, 8100 Adena) — C4 charges at ALL levels.
+    if let Err(e) = talk_to_npc_at(&mut c_gk, GATEKEEPER_CLARISSA_ID, GATEKEEPER_CLARISSA_SPOT, timeout) {
+        c_gk.logout_graceful(Duration::from_secs(2));
+        return Err(fail_ev("Clarissa talk failed", e));
+    }
+    let seq_menu = c_gk.next_seq();
+    c_gk.bypass("gatekeeper-teleport").map_err(fail_msg)?;
+    let menu_pkt = c_gk
+        .wait_packet(seq_menu, timeout, |p| p.opcode == Some(0x0f))
+        .map_err(|e| fail_ev("Clarissa submenu did not open", e))?;
+    let menu_html = decode_npc_html_message(&menu_pkt.body).map(|m| m.html).unwrap_or_default();
+    if !menu_html.contains("gatekeeper-teleport 25") {
+        issues.push("clarissa_submenu_missing_dest_25".to_string());
+    }
+    let adena_0 = read_char_adena_ro(db_path, CHAR_5).map_err(fail_msg)?;
+    let seq_tp1 = c_gk.next_seq();
+    c_gk.bypass("gatekeeper-teleport 25").map_err(fail_msg)?;
+    match c_gk.wait_packet(seq_tp1, timeout, |p| {
+        p.opcode == Some(0x28)
+            && decode_teleport_to_location(&p.body).is_ok_and(|tp| tp.target_id == actor_id)
+    }) {
+        Ok(pkt) => {
+            let tp = decode_teleport_to_location(&pkt.body).map_err(|e| fail_msg(format!("decode 0x28: {e}")))?;
+            if (tp.x, tp.y, tp.z) != DION_GK_DEST {
+                issues.push(format!("lv10_clarissa_25_coords_mismatch(got=({},{},{}),want={DION_GK_DEST:?})", tp.x, tp.y, tp.z));
+            }
+            c_gk.pump(Duration::from_millis(250));
+            let adena_1 = read_char_adena_ro(db_path, CHAR_5).map_err(fail_msg)?;
+            if adena_1 != adena_0 - 8_100 {
+                issues.push(format!("lv10_clarissa_25_adena_mismatch({adena_0}->{adena_1},want_delta=-8100)"));
+            }
+        }
+        Err(e) => issues.push(format!("lv10_clarissa_25_failed:{e}")),
+    }
+
+    // 2. Lv 50 paid teleport Trisha (7059) -> Giran (19, 8100 Adena).
+    admin_set_level(&mut c_gk, 50, timeout).map_err(fail_msg)?;
+    talk_to_npc_at(&mut c_gk, TRISHA_ID, TRISHA_SPOT, timeout).map_err(fail_msg)?;
+    let adena_before_50 = read_char_adena_ro(db_path, CHAR_5).map_err(fail_msg)?;
+    let seq_tp2 = c_gk.next_seq();
+    c_gk.bypass("gatekeeper-teleport 19").map_err(fail_msg)?;
+    match c_gk.wait_packet(seq_tp2, timeout, |p| {
+        p.opcode == Some(0x28)
+            && decode_teleport_to_location(&p.body).is_ok_and(|tp| tp.target_id == actor_id)
+    }) {
+        Ok(pkt) => {
+            let tp = decode_teleport_to_location(&pkt.body).map_err(|e| fail_msg(format!("decode 0x28: {e}")))?;
+            if (tp.x, tp.y, tp.z) != GIRAN_GK_DEST {
+                issues.push(format!("lv50_trisha_19_coords_mismatch(got=({},{},{}),want={GIRAN_GK_DEST:?})", tp.x, tp.y, tp.z));
+            }
+            c_gk.pump(Duration::from_millis(250));
+            let adena_after_50 = read_char_adena_ro(db_path, CHAR_5).map_err(fail_msg)?;
+            if adena_after_50 != adena_before_50 - 8_100 {
+                issues.push(format!("lv50_trisha_19_adena_mismatch({adena_before_50}->{adena_after_50},want_delta=-8100)"));
+            }
+        }
+        Err(e) => issues.push(format!("lv50_trisha_19_failed:{e}")),
+    }
+
+    // 3. Free price == 0 route: Tiramisa (7429) -> Elven Ruins exit (1003).
+    talk_to_npc_at(&mut c_gk, TIRAMISA_ID, TIRAMISA_SPOT, timeout).map_err(fail_msg)?;
+    let adena_before_free = read_char_adena_ro(db_path, CHAR_5).map_err(fail_msg)?;
+    let seq_tp3 = c_gk.next_seq();
+    c_gk.bypass("gatekeeper-teleport 1003").map_err(fail_msg)?;
+    match c_gk.wait_packet(seq_tp3, timeout, |p| {
+        p.opcode == Some(0x28)
+            && decode_teleport_to_location(&p.body).is_ok_and(|tp| tp.target_id == actor_id)
+    }) {
+        Ok(pkt) => {
+            let tp = decode_teleport_to_location(&pkt.body).map_err(|e| fail_msg(format!("decode 0x28: {e}")))?;
+            if (tp.x, tp.y, tp.z) != ELVEN_RUINS_EXIT_DEST {
+                issues.push(format!("free_tiramisa_1003_coords_mismatch(got=({},{},{}),want={ELVEN_RUINS_EXIT_DEST:?})", tp.x, tp.y, tp.z));
+            }
+            c_gk.pump(Duration::from_millis(250));
+            let adena_after_free = read_char_adena_ro(db_path, CHAR_5).map_err(fail_msg)?;
+            if adena_after_free != adena_before_free {
+                issues.push(format!("free_tiramisa_1003_charged_adena({adena_before_free}->{adena_after_free})"));
+            }
+        }
+        Err(e) => issues.push(format!("free_tiramisa_1003_failed:{e}")),
+    }
+
+    // 4. Forged destination ID belonging to another gatekeeper (59 at Clarissa 7080) must fail.
+    talk_to_npc_at(&mut c_gk, GATEKEEPER_CLARISSA_ID, GATEKEEPER_CLARISSA_SPOT, timeout).map_err(fail_msg)?;
+    // Drain the trailing ActionFailed (0x25) emitted by send_npc_html right after 0x0f.
+    c_gk.pump(Duration::from_millis(150));
+    let adena_before_forged = read_char_adena_ro(db_path, CHAR_5).map_err(fail_msg)?;
+    let seq_forged = c_gk.next_seq();
+    c_gk.bypass("gatekeeper-teleport 59").map_err(fail_msg)?;
+    c_gk.pump(Duration::from_millis(300));
+    if c_gk.packets_from(seq_forged).any(|p| p.opcode == Some(0x28)) {
+        issues.push("forged_dest_59_at_clarissa_teleported".to_string());
+    }
+    if !c_gk.packets_from(seq_forged).any(|p| p.opcode == Some(0x25)) {
+        issues.push("forged_dest_59_at_clarissa_missing_ActionFailed_0x25".to_string());
+    }
+    let adena_after_forged = read_char_adena_ro(db_path, CHAR_5).map_err(fail_msg)?;
+    if adena_after_forged != adena_before_forged {
+        issues.push(format!("forged_dest_59_changed_adena({adena_before_forged}->{adena_after_forged})"));
+    }
+
+    // 5. Out-of-range check: talk to Clarissa, WALK away (>250u) keeping active_npc_talk open, request teleport.
+    // Using MoveBackwardToLocation (0x01) instead of admin-teleport keeps active_npc_talk set so the
+    // bypass reaches has_nearby_talk_npc rather than exiting early on active_talk == None.
+    talk_to_npc_at(&mut c_gk, GATEKEEPER_CLARISSA_ID, GATEKEEPER_CLARISSA_SPOT, timeout).map_err(fail_msg)?;
+    // Drain the trailing ActionFailed (0x25) emitted by send_npc_html right after 0x0f.
+    c_gk.pump(Duration::from_millis(150));
+    // Walk west (-450u) into open Giran town plaza (exceeds 250u NEARBY_TALK_RANGE).
+    let walk_dest = (
+        GATEKEEPER_CLARISSA_SPOT.0 - 450,
+        GATEKEEPER_CLARISSA_SPOT.1,
+        GATEKEEPER_CLARISSA_SPOT.2,
+    );
+    let run_spd = latest_user_info_for(&c_gk, actor_id, 0)
+        .map(|ui| (f64::from(ui.run_spd) * ui.move_speed_mul).max(60.0))
+        .unwrap_or(115.0);
+    let walk_wait_ms = ((450.0 / run_spd) * 1000.0).ceil() as u64 + 1200;
+    let seq_walk = c_gk.next_seq();
+    c_gk.walk(
+        walk_dest.0,
+        walk_dest.1,
+        walk_dest.2,
+        GATEKEEPER_CLARISSA_SPOT.0,
+        GATEKEEPER_CLARISSA_SPOT.1,
+        GATEKEEPER_CLARISSA_SPOT.2,
+    )
+    .map_err(fail_msg)?;
+    if let Err(e) = c_gk.wait_packet(seq_walk, timeout, |p| p.opcode == Some(0x01)) {
+        issues.push(format!("out_of_range_walk_not_accepted:{e}"));
+    }
+    c_gk.pump(Duration::from_millis(walk_wait_ms));
+    // Query authoritative server position using a far-away probe (>512u STOP_MOVE_TOLERANCE)
+    // so ValidatePosition cannot snap the player back toward Clarissa.
+    let seq_val = c_gk.next_seq();
+    c_gk.validate_position(0, 0, 0, 0, 0).map_err(fail_msg)?;
+    match c_gk.wait_packet(seq_val, timeout, |p| p.opcode == Some(0x61)) {
+        Ok(pkt) => {
+            let loc = crate::wire_client::decode_validate_location(&pkt.body)
+                .map_err(|e| fail_msg(format!("decode 0x61: {e}")))?;
+            let moved = dist_2d(loc.x, loc.y, GATEKEEPER_CLARISSA_SPOT.0, GATEKEEPER_CLARISSA_SPOT.1);
+            if moved <= 280.0 {
+                issues.push(format!("out_of_range_walk_did_not_leave_talk_range(dist={moved:.1},loc=({},{}))", loc.x, loc.y));
+            }
+        }
+        Err(e) => issues.push(format!("out_of_range_missing_validate_location_0x61:{e}")),
+    }
+    let seq_far = c_gk.next_seq();
+    c_gk.bypass("gatekeeper-teleport 25").map_err(fail_msg)?;
+    c_gk.pump(Duration::from_millis(300));
+    if c_gk.packets_from(seq_far).any(|p| p.opcode == Some(0x28)) {
+        issues.push("out_of_range_gatekeeper_teleport_succeeded".to_string());
+    }
+    if !c_gk.packets_from(seq_far).any(|p| p.opcode == Some(0x25)) {
+        issues.push("out_of_range_gatekeeper_missing_ActionFailed_0x25".to_string());
+    }
+    if read_char_adena_ro(db_path, CHAR_5).map_err(fail_msg)? != adena_after_forged {
+        issues.push("out_of_range_gatekeeper_teleport_charged_adena".to_string());
+    }
+    c_gk.logout_graceful(Duration::from_secs(2));
+
+    // 6. Insufficient Adena refusal on fresh 0-Adena char.
+    let (mut c_poor, _) = login_or_create_char(game_port, ACCOUNT_9, CHAR_9, 0, timeout)
+        .map_err(|e| fail_ev("poor gatekeeper char login failed", e))?;
+    talk_to_npc_at(&mut c_poor, GATEKEEPER_CLARISSA_ID, GATEKEEPER_CLARISSA_SPOT, timeout).map_err(fail_msg)?;
+    // Drain the trailing ActionFailed (0x25) emitted by send_npc_html right after 0x0f.
+    c_poor.pump(Duration::from_millis(150));
+    let seq_poor = c_poor.next_seq();
+    c_poor.bypass("gatekeeper-teleport 25").map_err(fail_msg)?;
+    c_poor.pump(Duration::from_millis(300));
+    if c_poor.packets_from(seq_poor).any(|p| p.opcode == Some(0x28)) {
+        issues.push("insufficient_adena_gatekeeper_teleported".to_string());
+    }
+    if !c_poor.packets_from(seq_poor).any(|p| p.opcode == Some(0x25)) {
+        issues.push("insufficient_adena_gatekeeper_missing_ActionFailed_0x25".to_string());
+    }
+    if read_char_adena_ro(db_path, CHAR_9).map_err(fail_msg)? != 0 {
+        issues.push("insufficient_adena_gatekeeper_mutated_adena".to_string());
+    }
+    c_poor.logout_graceful(Duration::from_secs(2));
+
+    if !issues.is_empty() {
+        return Err(fail_ev("gatekeeper teleport execution failed", issues.join("; ")));
+    }
+    Ok("gatekeeper coords, Lv10/Lv50 Adena fee (-8100), free route (0), forged/range/insufficient-Adena guards verified".to_string())
+}
+
+fn check_4_19_escape_soe_bsoe_unstuck(
+    game_port: u16,
+    db_path: &Path,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    let mut issues = Vec::new();
+    let (mut c_esc, _) = login_or_create_char(game_port, ACCOUNT_6, CHAR_6, 0, timeout)
+        .map_err(|e| fail_ev("escape test char login failed", e))?;
+    let esc_id = c_esc.actor_id().ok_or_else(|| fail_msg("missing actor_id for CHAR_6"))?;
+    admin_set_level(&mut c_esc, 20, timeout).map_err(fail_msg)?;
+    admin_give_adena(&mut c_esc, CHAR_6, 500_000, timeout).map_err(fail_msg)?;
+    let soe_items = admin_shop_buy(&mut c_esc, "supply-scrolls", SCROLL_OF_ESCAPE_ID, 2, timeout).map_err(fail_msg)?;
+    let bsoe_items = admin_shop_buy(&mut c_esc, "supply-scrolls", BLESSED_SOE_ID, 2, timeout).map_err(fail_msg)?;
+    let soe_obj = soe_items
+        .iter()
+        .find(|i| i.item_id == SCROLL_OF_ESCAPE_ID)
+        .map(|i| i.object_id)
+        .ok_or_else(|| fail_msg("SoE 736 missing after admin_shop_buy"))?;
+    let bsoe_obj = bsoe_items
+        .iter()
+        .find(|i| i.item_id == BLESSED_SOE_ID)
+        .map(|i| i.object_id)
+        .ok_or_else(|| fail_msg("BSoE 1538 missing after admin_shop_buy"))?;
+
+    // 1. Blessed Scroll of Escape (1538 -> skill 2036, hitTime=200ms, consume on start, nearest town).
+    admin_teleport_and_appear(&mut c_esc, OPEN_FIELD_SPOT.0, OPEN_FIELD_SPOT.1, OPEN_FIELD_SPOT.2, timeout)
+        .map_err(fail_msg)?;
+    let bsoe_before = read_item_amount_ro(db_path, CHAR_6, BLESSED_SOE_ID).map_err(fail_msg)?;
+    let seq_bsoe = c_esc.next_seq();
+    c_esc.use_item(bsoe_obj).map_err(fail_msg)?;
+    match c_esc.wait_packet(seq_bsoe, timeout, |p| {
+        p.opcode == Some(0x48)
+            && decode_magic_skill_use(&p.body)
+                .is_ok_and(|m| m.actor_id == esc_id && m.skill_id == 2036)
+    }) {
+        Ok(pkt) => {
+            let m = decode_magic_skill_use(&pkt.body).map_err(|e| fail_msg(format!("decode 0x48: {e}")))?;
+            if m.hit_time_ms != 200 {
+                issues.push(format!("bsoe_2036_hit_time_mismatch(got={},want=200)", m.hit_time_ms));
+            }
+        }
+        Err(e) => issues.push(format!("bsoe_2036_missing_0x48:{e}")),
+    }
+    match c_esc.wait_packet(seq_bsoe, Duration::from_secs(4), |p| {
+        p.opcode == Some(0x28)
+            && decode_teleport_to_location(&p.body).is_ok_and(|tp| tp.target_id == esc_id)
+    }) {
+        Ok(pkt) => {
+            let tp = decode_teleport_to_location(&pkt.body).map_err(|e| fail_msg(format!("decode 0x28: {e}")))?;
+            if dist_2d(tp.x, tp.y, GIRAN_GK_DEST.0, GIRAN_GK_DEST.1) > 200.0 {
+                issues.push(format!("bsoe_2036_dest_not_giran(got=({},{},{}))", tp.x, tp.y, tp.z));
+            }
+        }
+        Err(e) => issues.push(format!("bsoe_2036_missing_0x28:{e}")),
+    }
+    let bsoe_after = read_item_amount_ro(db_path, CHAR_6, BLESSED_SOE_ID).map_err(fail_msg)?;
+    if bsoe_after != bsoe_before - 1 {
+        issues.push(format!("bsoe_1538_stack_mismatch({bsoe_before}->{bsoe_after})"));
+    }
+
+    // 2. Scroll of Escape (736 -> skill 2013, hitTime=20000ms, consumed immediately on start, nearest town).
+    admin_teleport_and_appear(&mut c_esc, OPEN_FIELD_SPOT.0, OPEN_FIELD_SPOT.1, OPEN_FIELD_SPOT.2, timeout)
+        .map_err(fail_msg)?;
+    let soe_before = read_item_amount_ro(db_path, CHAR_6, SCROLL_OF_ESCAPE_ID).map_err(fail_msg)?;
+    let seq_soe = c_esc.next_seq();
+    c_esc.use_item(soe_obj).map_err(fail_msg)?;
+    match c_esc.wait_packet(seq_soe, timeout, |p| {
+        p.opcode == Some(0x48)
+            && decode_magic_skill_use(&p.body)
+                .is_ok_and(|m| m.actor_id == esc_id && m.skill_id == 2013)
+    }) {
+        Ok(pkt) => {
+            let m = decode_magic_skill_use(&pkt.body).map_err(|e| fail_msg(format!("decode 0x48: {e}")))?;
+            if m.hit_time_ms != 20_000 {
+                issues.push(format!("soe_2013_hit_time_mismatch(got={},want=20000)", m.hit_time_ms));
+            }
+        }
+        Err(e) => issues.push(format!("soe_2013_missing_0x48:{e}")),
+    }
+    let soe_mid = read_item_amount_ro(db_path, CHAR_6, SCROLL_OF_ESCAPE_ID).map_err(fail_msg)?;
+    if soe_mid != soe_before - 1 {
+        issues.push(format!("soe_736_not_consumed_at_cast_start({soe_before}->{soe_mid})"));
+    }
+    c_esc.pump(Duration::from_secs(2));
+    if c_esc.packets_from(seq_soe).any(|p| {
+        p.opcode == Some(0x28)
+            && decode_teleport_to_location(&p.body).is_ok_and(|tp| tp.target_id == esc_id)
+    }) {
+        issues.push("soe_2013_teleported_too_early_within_2s".to_string());
+    }
+    match c_esc.wait_packet(seq_soe, Duration::from_secs(23), |p| {
+        p.opcode == Some(0x28)
+            && decode_teleport_to_location(&p.body).is_ok_and(|tp| tp.target_id == esc_id)
+    }) {
+        Ok(pkt) => {
+            let tp = decode_teleport_to_location(&pkt.body).map_err(|e| fail_msg(format!("decode 0x28: {e}")))?;
+            if dist_2d(tp.x, tp.y, GIRAN_GK_DEST.0, GIRAN_GK_DEST.1) > 200.0 {
+                issues.push(format!("soe_2013_dest_not_giran(got=({},{},{}))", tp.x, tp.y, tp.z));
+            }
+        }
+        Err(e) => issues.push(format!("soe_2013_missing_0x28_after_20s:{e}")),
+    }
+
+    // 3. /unstuck (UserCommand 0xaa, id 52 -> skill 2099, hitTime=300000ms, zero items consumed).
+    admin_teleport_and_appear(&mut c_esc, OPEN_FIELD_SPOT.0, OPEN_FIELD_SPOT.1, OPEN_FIELD_SPOT.2, timeout)
+        .map_err(fail_msg)?;
+    let seq_unstuck = c_esc.next_seq();
+    send_user_command(&mut c_esc, 52).map_err(fail_msg)?;
+    match c_esc.wait_packet(seq_unstuck, timeout, |p| {
+        p.opcode == Some(0x48)
+            && decode_magic_skill_use(&p.body)
+                .is_ok_and(|m| m.actor_id == esc_id && m.skill_id == 2099)
+    }) {
+        Ok(pkt) => {
+            let m = decode_magic_skill_use(&pkt.body).map_err(|e| fail_msg(format!("decode 0x48: {e}")))?;
+            if m.hit_time_ms != 300_000 {
+                issues.push(format!("unstuck_2099_hit_time_mismatch(got={},want=300000)", m.hit_time_ms));
+            }
+        }
+        Err(e) => issues.push(format!("unstuck_2099_missing_0x48:{e}")),
+    }
+    let soe_after_unstuck = read_item_amount_ro(db_path, CHAR_6, SCROLL_OF_ESCAPE_ID).map_err(fail_msg)?;
+    let bsoe_after_unstuck = read_item_amount_ro(db_path, CHAR_6, BLESSED_SOE_ID).map_err(fail_msg)?;
+    if soe_after_unstuck != soe_mid || bsoe_after_unstuck != bsoe_after {
+        issues.push(format!("unstuck_consumed_scroll(soe:{soe_mid}->{soe_after_unstuck},bsoe:{bsoe_after}->{bsoe_after_unstuck})"));
+    }
+    c_esc.logout_graceful(Duration::from_secs(2));
+
+    // 4. Dead negative control + karma PK-point recall contrast using isolated pair.
+    let (mut c_ek, _) = login_or_create_char(game_port, "headless_ek", "HeadlessEscK", 0, timeout)
+        .map_err(|e| fail_ev("escape killer login failed", e))?;
+    let (mut c_ev, _) = login_or_create_char(game_port, "headless_ev", "HeadlessEscV", 0, timeout)
+        .map_err(|e| {
+            c_ek.logout_graceful(Duration::from_secs(2));
+            fail_ev("escape victim login failed", e)
+        })?;
+    let ek_id = c_ek.actor_id().ok_or_else(|| fail_msg("missing actor_id for HeadlessEscK"))?;
+    let ev_id = c_ev.actor_id().ok_or_else(|| fail_msg("missing actor_id for HeadlessEscV"))?;
+    admin_set_level(&mut c_ek, 75, timeout).map_err(fail_msg)?;
+    admin_full_buff(&mut c_ek, timeout).map_err(fail_msg)?;
+    admin_give_adena(&mut c_ek, "HeadlessEscK", 800_000, timeout).map_err(fail_msg)?;
+    let ek_wpn = admin_shop_buy(&mut c_ek, "weapon-d", 123, 1, timeout)
+        .map_err(fail_msg)?
+        .into_iter()
+        .find(|i| i.item_id == 123)
+        .map(|i| i.object_id)
+        .ok_or_else(|| fail_msg("weapon 123 missing for HeadlessEscK"))?;
+    c_ek.use_item(ek_wpn).map_err(fail_msg)?;
+    c_ek.pump(Duration::from_millis(150));
+    let ek_bsoe = admin_shop_buy(&mut c_ek, "supply-scrolls", BLESSED_SOE_ID, 1, timeout)
+        .map_err(fail_msg)?
+        .into_iter()
+        .find(|i| i.item_id == BLESSED_SOE_ID)
+        .map(|i| i.object_id)
+        .ok_or_else(|| fail_msg("BSoE missing for HeadlessEscK"))?;
+    admin_set_level(&mut c_ev, 1, timeout).map_err(fail_msg)?;
+    admin_give_adena(&mut c_ev, "HeadlessEscV", 200_000, timeout).map_err(fail_msg)?;
+    let ev_bsoe = admin_shop_buy(&mut c_ev, "supply-scrolls", BLESSED_SOE_ID, 1, timeout)
+        .map_err(fail_msg)?
+        .into_iter()
+        .find(|i| i.item_id == BLESSED_SOE_ID)
+        .map(|i| i.object_id)
+        .ok_or_else(|| fail_msg("BSoE missing for HeadlessEscV"))?;
+
+    // Kill victim WITHOUT reviving yet so we can test dead recall refusal.
+    admin_teleport_and_appear(&mut c_ek, OPEN_FIELD_SPOT.0, OPEN_FIELD_SPOT.1, OPEN_FIELD_SPOT.2, timeout).map_err(fail_msg)?;
+    admin_teleport_and_appear(&mut c_ev, OPEN_FIELD_SPOT.0 + 30, OPEN_FIELD_SPOT.1, OPEN_FIELD_SPOT.2, timeout).map_err(fail_msg)?;
+    select_target(&mut c_ek, ev_id, OPEN_FIELD_SPOT.0 + 30, OPEN_FIELD_SPOT.1, OPEN_FIELD_SPOT.2, timeout).map_err(fail_msg)?;
+    let seq_kill = c_ek.next_seq();
+    let seq_ev_die = c_ev.next_seq();
+    let mut last_send = Instant::now() - Duration::from_secs(2);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut killed = false;
+    while Instant::now() < deadline {
+        if last_send.elapsed() >= Duration::from_millis(1600) {
+            c_ek.attack(ev_id, OPEN_FIELD_SPOT.0 + 30, OPEN_FIELD_SPOT.1, OPEN_FIELD_SPOT.2, true).map_err(fail_msg)?;
+            last_send = Instant::now();
+        }
+        let _ = c_ek.poll_packet(Duration::from_millis(160));
+        let _ = c_ev.poll_packet(Duration::from_millis(80));
+        if c_ek.packets_from(seq_kill).chain(c_ev.packets_from(seq_ev_die)).any(|p| {
+            p.opcode == Some(0x06)
+                && p.body.len() >= 5
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == ev_id
+        }) {
+            killed = true;
+            break;
+        }
+    }
+    if !killed {
+        let ev_hp = latest_hp_mp_for(&c_ev, ev_id, 0).0;
+        let k_ops: Vec<Option<u8>> = c_ek.packets_from(seq_kill).map(|p| p.opcode).collect();
+        let v_ops: Vec<Option<u8>> = c_ev.packets_from(seq_ev_die).map(|p| p.opcode).collect();
+        issues.push(format!("dead_guard_setup_pk_failed(ev_hp={ev_hp:?},ev_id={ev_id},k_ops={k_ops:?},v_ops={v_ops:?})"));
+    } else {
+        c_ek.pump(Duration::from_millis(250));
+        // Dead victim must be refused BSoE and /unstuck without consuming the scroll.
+        let seq_dead_bsoe = c_ev.next_seq();
+        c_ev.use_item(ev_bsoe).map_err(fail_msg)?;
+        send_user_command(&mut c_ev, 52).map_err(fail_msg)?;
+        c_ev.pump(Duration::from_millis(300));
+        if c_ev.packets_from(seq_dead_bsoe).any(|p| {
+            p.opcode == Some(0x48)
+                && decode_magic_skill_use(&p.body).is_ok_and(|m| m.actor_id == ev_id)
+        }) {
+            issues.push("dead_actor_started_recall_cast".to_string());
+        }
+        if read_item_amount_ro(db_path, "HeadlessEscV", BLESSED_SOE_ID).map_err(fail_msg)? != 1 {
+            issues.push("dead_actor_bsoe_was_consumed".to_string());
+        }
+        c_ev.restart_point(0).map_err(fail_msg)?;
+        c_ev.pump(Duration::from_millis(250));
+
+        // Chaotic killer (karma > 0) using BSoE must recall to PK point, NOT Giran town gatekeeper.
+        let ek_karma = read_char_ro(db_path, "HeadlessEscK").map(|r| r.karma).unwrap_or(0);
+        if ek_karma <= 0 {
+            issues.push(format!("escape_killer_expected_positive_karma_got_{ek_karma}"));
+        } else {
+            // Wait past the killing blow's melee swing cycle so start_recall_cast isn't mid-swing.
+            c_ek.pump(Duration::from_millis(1600));
+            let seq_pk_bsoe = c_ek.next_seq();
+            c_ek.use_item(ek_bsoe).map_err(fail_msg)?;
+            match c_ek.wait_packet(seq_pk_bsoe, Duration::from_secs(4), |p| {
+                p.opcode == Some(0x28)
+                    && decode_teleport_to_location(&p.body).is_ok_and(|tp| tp.target_id == ek_id)
+            }) {
+                Ok(pkt) => {
+                    let tp = decode_teleport_to_location(&pkt.body).map_err(|e| fail_msg(format!("decode 0x28: {e}")))?;
+                    if dist_2d(tp.x, tp.y, GIRAN_GK_DEST.0, GIRAN_GK_DEST.1) <= 300.0 {
+                        issues.push(format!("karma_bsoe_escaped_into_giran_town(got=({},{},{}))", tp.x, tp.y, tp.z));
+                    }
+                }
+                Err(e) => {
+                    let ops: Vec<Option<u8>> = c_ek.packets_from(seq_pk_bsoe).map(|p| p.opcode).collect();
+                    issues.push(format!("karma_bsoe_missing_0x28:{e} (ops={ops:?})"));
+                }
+            }
+        }
+    }
+    c_ev.logout_graceful(Duration::from_secs(2));
+    c_ek.logout_graceful(Duration::from_secs(2));
+
+    if !issues.is_empty() {
+        return Err(fail_ev("SoE/BSoE/Unstuck execution failed", issues.join("; ")));
+    }
+    Ok("SoE (2013/20s), BSoE (2036/200ms), /unstuck (2099/300s), dead guard, and karma PK-point recall verified".to_string())
 }
 
 pub fn run(config: &OracleConfig) -> OracleModuleResult {
@@ -1781,6 +2641,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         "c4_services_world::skill_books_and_catalog",
         "c4_services_world::clan_hall_doors_and_catalog",
         "c4_services_world::environmental_zones_and_arenas",
+        "c4_services_world::gatekeeper_teleport_execution",
+        "c4_services_world::escape_soe_bsoe_unstuck",
         "c4_services_world::karma_npc_refusal",
         "c4_services_world::chat_channels_all",
         "c4_services_world::friend_list",
@@ -1792,10 +2654,13 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         "c4_services_world::macro_overwrite_and_cap_48",
         "c4_services_world::community_board",
         "c4_services_world::petitions_gm",
+        "c4_services_world::boats_vehicles",
         "c4_services_world::item_destroy",
         "c4_services_world::weight_penalties",
         "c4_services_world::grade_penalties",
         "c4_services_world::inventory_warehouse_slot_limits",
+        "c4_services_world::freight_delivery",
+        "c4_services_world::castle_shop_tax_live",
         "c4_services_world::class_transfers_1_2_3",
         "c4_services_world::skill_trainer_learning",
         "c4_services_world::subclass_system",
@@ -1805,7 +2670,15 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         return ctx.into_result(&[GROUP], elapsed);
     }
 
+    let need_tax_live = config.matches_check("c4_services_world::castle_shop_tax_live");
+    let need_main_harness = all_ids
+        .iter()
+        .copied()
+        .filter(|&id| id != "c4_services_world::castle_shop_tax_live")
+        .any(|id| config.matches_check(id));
+
     let _slot = config.acquire_server_slot();
+    if need_main_harness {
     let (harness, game_port) = match spawn_parity_harness(config, "l2-oracle-c4-services-", false) {
         Ok(pair) => pair,
         Err(err) => {
@@ -1822,7 +2695,6 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         "c4_services_world::consumable_skill_integrity",
         "c4_services_world::skill_books_and_catalog",
         "c4_services_world::clan_hall_doors_and_catalog",
-        "c4_services_world::environmental_zones_and_arenas",
         "c4_services_world::karma_npc_refusal",
     ]
     .iter()
@@ -1884,11 +2756,6 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             let r_4_16 = check_4_16_clan_hall_doors_and_catalog(&mut c1, &config.data_dir, timeout);
             record_check(&mut ctx, "c4_services_world::clan_hall_doors_and_catalog", GROUP, r_4_16);
         }
-        // Arena check runs BEFORE karma PK check so c1 starts clean with karma == 0.
-        if config.matches_check("c4_services_world::environmental_zones_and_arenas") {
-            let r_4_17 = check_4_17_environmental_zones_and_arenas(game_port, &mut c1, &mut c2, &db_path, &config.data_dir, timeout);
-            record_check(&mut ctx, "c4_services_world::environmental_zones_and_arenas", GROUP, r_4_17);
-        }
 
         c1.logout_graceful(Duration::from_secs(3));
         c2.logout_graceful(Duration::from_secs(3));
@@ -1935,6 +2802,10 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         let r = check_d9_petitions_gm(game_port, timeout);
         record_check(&mut ctx, "c4_services_world::petitions_gm", GROUP, r);
     }
+    if config.matches_check("c4_services_world::boats_vehicles") {
+        let r = check_d4_boats_vehicles(game_port, &db_path, timeout);
+        record_check(&mut ctx, "c4_services_world::boats_vehicles", GROUP, r);
+    }
     // Isolated D1 economy/stat checks use dedicated synthetic accounts (zero SQL writes).
     if config.matches_check("c4_services_world::item_destroy") {
         let r = check_d1_item_destroy(game_port, &db_path, timeout);
@@ -1956,6 +2827,23 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             GROUP,
             r,
         );
+    }
+    if config.matches_check("c4_services_world::freight_delivery") {
+        let r = check_d1_freight_delivery(game_port, &db_path, timeout);
+        record_check(&mut ctx, "c4_services_world::freight_delivery", GROUP, r);
+    }
+    // Arena check runs on isolated characters and never taints c1/c2.
+    if config.matches_check("c4_services_world::environmental_zones_and_arenas") {
+        let r_4_17 = check_4_17_environmental_zones_and_arenas(game_port, &db_path, &config.data_dir, timeout);
+        record_check(&mut ctx, "c4_services_world::environmental_zones_and_arenas", GROUP, r_4_17);
+    }
+    if config.matches_check("c4_services_world::gatekeeper_teleport_execution") {
+        let r_4_18 = check_4_18_gatekeeper_teleport_execution(game_port, &db_path, timeout);
+        record_check(&mut ctx, "c4_services_world::gatekeeper_teleport_execution", GROUP, r_4_18);
+    }
+    if config.matches_check("c4_services_world::escape_soe_bsoe_unstuck") {
+        let r_4_19 = check_4_19_escape_soe_bsoe_unstuck(game_port, &db_path, timeout);
+        record_check(&mut ctx, "c4_services_world::escape_soe_bsoe_unstuck", GROUP, r_4_19);
     }
     // Run karma refusal on a dedicated fresh karma==0 pair (c5/c6) so full-module
     // execution is isolated from c1's arena/PK state in check_4_17.
@@ -1990,6 +2878,12 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     }
 
     finalize_harness(&mut ctx, harness);
+    }
+    if need_tax_live {
+        let r = check_d1_castle_shop_tax_live(config, &mut ctx, timeout);
+        record_check(&mut ctx, "c4_services_world::castle_shop_tax_live", GROUP, r);
+    }
+
 
     // Skill trainer check uses its own isolated ServerHarness with elevated spRate so
     // real monster kills earn authentic SP quickly while keeping autoLearnSkills=false
@@ -2855,7 +3749,7 @@ fn check_d9_evaluate_recommend(
         admin_teleport_and_appear(&mut e_cli, x0, y0 - 30, z0, timeout).map_err(fail_msg)?;
         a.pump(Duration::from_millis(200));
 
-        // 1. Level < 10 guard (898).
+        // 1. Level < 10 guards (Lv1 and Lv9 boundary -> 898).
         select_target(a, ui_b.actor_id, x0 + 30, y0, z0, timeout).map_err(fail_msg)?;
         let s = a.next_seq();
         a.recommend(ui_b.actor_id).map_err(fail_msg)?;
@@ -2864,10 +3758,20 @@ fn check_d9_evaluate_recommend(
         if decode_system_message(&msg.body).map_err(|err| fail_msg(format!("{err}")))?.message_id != 898 {
             return Err(fail_msg("Lv1 recommend did not emit SystemMessage(898)"));
         }
+        admin_set_level(a, 9, timeout).map_err(fail_msg)?;
+        select_target(a, ui_b.actor_id, x0 + 30, y0, z0, timeout).map_err(fail_msg)?;
+        let s9 = a.next_seq();
+        a.recommend(ui_b.actor_id).map_err(fail_msg)?;
+        let _ = a.wait_packet(s9, timeout, |p| p.opcode == Some(0x25)).map_err(fail_msg)?;
+        let msg9 = a.wait_packet(s9, timeout, |p| p.opcode == Some(0x64)).map_err(fail_msg)?;
+        if decode_system_message(&msg9.body).map_err(|err| fail_msg(format!("{err}")))?.message_id != 898 {
+            return Err(fail_msg("Lv9 recommend did not emit SystemMessage(898)"));
+        }
 
         // 2. Raise a to Lv10 -> rec_remain == 3.
+        let s_lv10 = a.next_seq();
         admin_set_level(a, 10, timeout).map_err(fail_msg)?;
-        let ui10 = latest_user_info_for(a, ui_a.actor_id, 0)
+        let ui10 = latest_user_info_for(a, ui_a.actor_id, s_lv10)
             .ok_or_else(|| fail_msg("missing UserInfo after Lv10"))?;
         if ui10.rec_remain != 3 {
             return Err(fail_ev("Lv10 rec_remain != 3", format!("got {}", ui10.rec_remain)));
@@ -2902,11 +3806,17 @@ fn check_d9_evaluate_recommend(
             return Err(fail_msg("valid recommend missing SystemMessage 830/831"));
         }
         let ui_a1 = a
-            .wait_packet(sa, timeout, |p| p.opcode == Some(0x04))
+            .wait_packet(sa, timeout, |p| {
+                p.opcode == Some(0x04)
+                    && decode_user_info(&p.body).is_ok_and(|ui| ui.actor_id == ui_a.actor_id)
+            })
             .and_then(|p| decode_user_info(&p.body).map_err(|err| format!("{err}")))
             .map_err(fail_msg)?;
         let ui_b1 = b
-            .wait_packet(sb, timeout, |p| p.opcode == Some(0x04))
+            .wait_packet(sb, timeout, |p| {
+                p.opcode == Some(0x04)
+                    && decode_user_info(&p.body).is_ok_and(|ui| ui.actor_id == ui_b.actor_id)
+            })
             .and_then(|p| decode_user_info(&p.body).map_err(|err| format!("{err}")))
             .map_err(fail_msg)?;
         let ci_b1 = a
@@ -2935,16 +3845,23 @@ fn check_d9_evaluate_recommend(
             return Err(fail_msg("duplicate recommend did not emit SystemMessage(832)"));
         }
 
-        // 6. Exhaust daily limit (3 -> 1 -> 0), then 4th target fails with 833.
-        for (tid, (tx, ty, tz), exp_rem) in [
-            (ui_c.actor_id, (x0 - 30, y0, z0), 1i16),
-            (ui_d.actor_id, (x0, y0 + 30, z0), 0i16),
+        // 6. Exhaust Lv10 daily limit (2 -> 1 via ActionUse(0x28), 1 -> 0 via Recommend(0xb9)), then 4th target fails with 833.
+        for (tid, (tx, ty, tz), via_action_use, exp_rem) in [
+            (ui_c.actor_id, (x0 - 30, y0, z0), true, 1i16),
+            (ui_d.actor_id, (x0, y0 + 30, z0), false, 0i16),
         ] {
             select_target(a, tid, tx, ty, tz, timeout).map_err(fail_msg)?;
             let s = a.next_seq();
-            a.recommend(tid).map_err(fail_msg)?;
+            if via_action_use {
+                a.action_use(0x28, false, false).map_err(fail_msg)?;
+            } else {
+                a.recommend(tid).map_err(fail_msg)?;
+            }
             let ui_now = a
-                .wait_packet(s, timeout, |p| p.opcode == Some(0x04))
+                .wait_packet(s, timeout, |p| {
+                    p.opcode == Some(0x04)
+                        && decode_user_info(&p.body).is_ok_and(|ui| ui.actor_id == ui_a.actor_id)
+                })
                 .and_then(|p| decode_user_info(&p.body).map_err(|err| format!("{err}")))
                 .map_err(fail_msg)?;
             if ui_now.rec_remain != exp_rem {
@@ -2960,7 +3877,23 @@ fn check_d9_evaluate_recommend(
             return Err(fail_msg("exhausted recommend did not emit SystemMessage(833)"));
         }
 
-        // 7. Relog persistence.
+        // 7. Level-up allowance tiers with 3 already spent today: Lv20 -> 6-3=3, Lv40 -> 9-3=6.
+        let s_lv20 = a.next_seq();
+        admin_set_level(a, 20, timeout).map_err(fail_msg)?;
+        let ui20 = latest_user_info_for(a, ui_a.actor_id, s_lv20)
+            .ok_or_else(|| fail_msg("missing UserInfo after Lv20"))?;
+        if ui20.rec_remain != 3 {
+            return Err(fail_ev("Lv20 rec_remain != 3 (6 - 3 spent)", format!("got {}", ui20.rec_remain)));
+        }
+        let s_lv40 = a.next_seq();
+        admin_set_level(a, 40, timeout).map_err(fail_msg)?;
+        let ui40 = latest_user_info_for(a, ui_a.actor_id, s_lv40)
+            .ok_or_else(|| fail_msg("missing UserInfo after Lv40"))?;
+        if ui40.rec_remain != 6 {
+            return Err(fail_ev("Lv40 rec_remain != 6 (9 - 3 spent)", format!("got {}", ui40.rec_remain)));
+        }
+
+        // 8. Relog persistence (Lv40 with 3 spent today -> rec_remain=6, target eval_score=1).
         a_slot
             .take()
             .ok_or_else(|| fail_msg("missing client a before relog"))?
@@ -2975,14 +3908,14 @@ fn check_d9_evaluate_recommend(
         let (b2, ui_b2) = login_or_create_char(game_port, "headless_rc2", "HeadlessRcTwo", 0, timeout)
             .map_err(fail_msg)?;
         b_slot = Some(b2);
-        if ui_a2.rec_remain != 0 || ui_b2.eval_score != 1 {
+        if ui_a2.rec_remain != 6 || ui_b2.eval_score != 1 {
             return Err(fail_ev(
                 "recommend state did not persist across relog",
                 format!("a.rec_remain={}, b.eval_score={}", ui_a2.rec_remain, ui_b2.eval_score),
             ));
         }
 
-        Ok("Recommend(0xb9) level/invalid/self/duplicate/exhausted guards + UserInfo/CharInfo/relog verified (daily rollover unit-tested)".to_string())
+        Ok("Recommend(0xb9)/ActionUse(0x28) Lv1/9/10/20/40 tiers, invalid/self/duplicate/exhausted guards + UserInfo/CharInfo/relog verified (UTC rollover/decay & 255 cap require clock jump or 255 chars)".to_string())
     })();
     if let Some(mut a) = a_slot { a.logout_graceful(Duration::from_secs(2)); }
     if let Some(mut b) = b_slot { b.logout_graceful(Duration::from_secs(2)); }
@@ -3014,8 +3947,8 @@ fn check_d9_chat_channels_all(
         let sb = b.next_seq();
         let sc = c.next_seq();
         a.say("all-local", 0, None).map_err(fail_msg)?;
-        let _ = a.wait_packet(sa, timeout, |p| p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.kind == 0 && s.text == "all-local")).map_err(fail_msg)?;
-        let _ = b.wait_packet(sb, timeout, |p| p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.kind == 0 && s.text == "all-local")).map_err(fail_msg)?;
+        let _ = a.wait_packet(sa, timeout, |p| p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.speaker_id == ui_a.actor_id && s.speaker == "HeadlessChOne" && s.kind == 0 && s.text == "all-local")).map_err(fail_msg)?;
+        let _ = b.wait_packet(sb, timeout, |p| p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.speaker_id == ui_a.actor_id && s.speaker == "HeadlessChOne" && s.kind == 0 && s.text == "all-local")).map_err(fail_msg)?;
         c.pump(Duration::from_millis(150));
         if c.packets_from(sc).any(|p| p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.text == "all-local")) {
             return Err(fail_msg("CHAT_ALL leaked beyond AOI range"));
@@ -3031,22 +3964,28 @@ fn check_d9_chat_channels_all(
                 let _ = cli
                     .wait_packet(sq, timeout, |p| {
                         p.opcode == Some(0x4a)
-                            && decode_speak(&p.body).is_ok_and(|s| s.kind == kind && s.text == text)
+                            && decode_speak(&p.body).is_ok_and(|s| s.speaker_id == ui_a.actor_id && s.speaker == "HeadlessChOne" && s.kind == kind && s.text == text)
                     })
                     .map_err(|e| fail_ev(format!("chat kind {kind} missing on {label}"), e))?;
             }
         }
 
-        // 3. Whisper (2): target + echo, no leak to c, empty/offline rejected.
+        // 3. Whisper (2): target + echo, no leak to c, offline/empty/self cases.
         let sa = a.next_seq();
         let sb = b.next_seq();
         let sc = c.next_seq();
         a.say("secret-hi", 2, Some("HeadlessChTwo")).map_err(fail_msg)?;
-        let echo = a.wait_packet(sa, timeout, |p| p.opcode == Some(0x4a)).map_err(fail_msg)?;
-        let got = b.wait_packet(sb, timeout, |p| p.opcode == Some(0x4a)).map_err(fail_msg)?;
+        let echo = a.wait_packet(sa, timeout, |p| {
+            p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.kind == 2 && s.text == "secret-hi")
+        }).map_err(fail_msg)?;
+        let got = b.wait_packet(sb, timeout, |p| {
+            p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.kind == 2 && s.text == "secret-hi")
+        }).map_err(fail_msg)?;
         let ed = decode_speak(&echo.body).map_err(|e| fail_msg(format!("{e}")))?;
         let gd = decode_speak(&got.body).map_err(|e| fail_msg(format!("{e}")))?;
-        if ed.speaker != "->HeadlessChTwo" || gd.speaker != "HeadlessChOne" || gd.text != "secret-hi" {
+        if ed.speaker_id != ui_a.actor_id || ed.speaker != "->HeadlessChTwo"
+            || gd.speaker_id != ui_a.actor_id || gd.speaker != "HeadlessChOne" || gd.text != "secret-hi"
+        {
             return Err(fail_ev("whisper mismatch", format!("echo={ed:?}, got={gd:?}")));
         }
         c.pump(Duration::from_millis(120));
@@ -3056,6 +3995,22 @@ fn check_d9_chat_channels_all(
         let s = a.next_seq();
         a.say("ghost", 2, Some("NoSuchWhisper99")).map_err(fail_msg)?;
         let _ = a.wait_packet(s, timeout, |p| p.opcode == Some(0x25)).map_err(fail_msg)?;
+        std::thread::sleep(Duration::from_millis(2100));
+        let s_et = a.next_seq();
+        a.say("empty-tgt", 2, None).map_err(fail_msg)?;
+        let _ = a.wait_packet(s_et, timeout, |p| p.opcode == Some(0x25)).map_err(fail_msg)?;
+        let s_em = a.next_seq();
+        a.say("   ", 2, Some("HeadlessChTwo")).map_err(fail_msg)?;
+        let _ = a.wait_packet(s_em, timeout, |p| p.opcode == Some(0x25)).map_err(fail_msg)?;
+        let s_self = a.next_seq();
+        a.say("self-w", 2, Some("HeadlessChOne")).map_err(fail_msg)?;
+        let self_pkt = a.wait_packet(s_self, timeout, |p| {
+            p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|sp| sp.kind == 2 && sp.text == "self-w")
+        }).map_err(fail_msg)?;
+        let sd = decode_speak(&self_pkt.body).map_err(|e| fail_msg(format!("{e}")))?;
+        if sd.speaker_id != ui_a.actor_id || sd.speaker != "HeadlessChOne" {
+            return Err(fail_ev("self-whisper mismatch", format!("{sd:?}")));
+        }
 
         // 4. Party (3): solo rejected; party member receives; outsider does not.
         let sc = c.next_seq();
@@ -3145,8 +4100,12 @@ fn check_d9_chat_channels_all(
         for i in 0..6 {
             let s = c.next_seq();
             c.say(&format!("flood-{i}"), 0, None).map_err(fail_msg)?;
+            let expected = format!("flood-{i}");
             let _ = c
-                .wait_packet(s, timeout, |p| p.opcode == Some(0x4a))
+                .wait_packet(s, timeout, |p| {
+                    p.opcode == Some(0x4a)
+                        && decode_speak(&p.body).is_ok_and(|sp| sp.kind == 0 && sp.text == expected)
+                })
                 .map_err(|e| fail_ev(format!("flood msg {i} unexpectedly rejected"), e))?;
         }
         let s = c.next_seq();
@@ -3163,7 +4122,7 @@ fn check_d9_chat_channels_all(
     res
 }
 
-fn wait_macro_batch(
+pub(crate) fn wait_macro_batch(
     client: &mut C4WireClient,
     after_seq: u64,
     expected_count: usize,
@@ -4165,6 +5124,530 @@ fn check_d9_petitions_gm(
     })();
     p1.logout_graceful(Duration::from_secs(2));
     gm.logout_graceful(Duration::from_secs(2));
+    res
+}
+
+fn item_count_in_items_list(client: &mut C4WireClient, since_seq: u64, item_id: i32, timeout: Duration) -> Result<i64, String> {
+    let pkt = client.wait_packet(since_seq, timeout, |p| p.opcode == Some(0x1b))?;
+    let items = decode_items_list(&pkt.body).map_err(|e| format!("decode ItemsList: {e}"))?;
+    let total = items
+        .items
+        .into_iter()
+        .filter(|it| it.item_id == item_id)
+        .fold(0i64, |acc, it| acc.saturating_add(i64::from(it.amount)));
+    Ok(total)
+}
+
+fn wait_user_info_boat_id(
+    client: &mut C4WireClient,
+    since_seq: u64,
+    expected_boat_id: i32,
+    timeout: Duration,
+) -> Result<(i32, i32, i32, i32), String> {
+    let pkt = client.wait_packet(since_seq, timeout, |p| {
+        p.opcode == Some(0x04)
+            && decode_user_info(&p.body).is_ok_and(|ui| ui.boat_id == expected_boat_id)
+    })?;
+    let ui = decode_user_info(&pkt.body).map_err(|e| format!("decode UserInfo: {e}"))?;
+    Ok((ui.boat_id, ui.x, ui.y, ui.z))
+}
+
+fn send_raw_i32s(client: &mut C4WireClient, opcode: u8, fields: &[i32]) -> Result<(), String> {
+    let mut body = Vec::with_capacity(1 + fields.len() * 4);
+    body.push(opcode);
+    for &f in fields {
+        body.extend_from_slice(&f.to_le_bytes());
+    }
+    client.send_raw(&body)
+}
+
+fn send_get_on_vehicle(client: &mut C4WireClient, vehicle_id: i32, x: i32, y: i32, z: i32) -> Result<(), String> {
+    send_raw_i32s(client, 0x5c, &[vehicle_id, x, y, z])
+}
+
+fn send_get_off_vehicle(client: &mut C4WireClient, vehicle_id: i32, x: i32, y: i32, z: i32) -> Result<(), String> {
+    send_raw_i32s(client, 0x5d, &[vehicle_id, x, y, z])
+}
+
+#[allow(clippy::too_many_arguments)]
+fn send_move_in_vehicle(
+    client: &mut C4WireClient,
+    vehicle_id: i32,
+    dst_x: i32,
+    dst_y: i32,
+    dst_z: i32,
+    orig_x: i32,
+    orig_y: i32,
+    orig_z: i32,
+) -> Result<(), String> {
+    send_raw_i32s(client, 0x5c, &[vehicle_id, dst_x, dst_y, dst_z, orig_x, orig_y, orig_z])
+}
+
+fn send_stop_in_vehicle(
+    client: &mut C4WireClient,
+    vehicle_id: i32,
+    x: i32,
+    y: i32,
+    z: i32,
+    head: i32,
+) -> Result<(), String> {
+    send_raw_i32s(client, 0x5d, &[vehicle_id, x, y, z, head])
+}
+
+fn send_validate_position(client: &mut C4WireClient, x: i32, y: i32, z: i32, head: i32, vehicle_id: i32) -> Result<(), String> {
+    let mut w = PacketWriter::new(0x48);
+    w.write_d(x).write_d(y).write_d(z).write_d(head).write_d(vehicle_id);
+    client.send_packet(w)
+}
+
+fn check_d4_boats_vehicles(
+    game_port: u16,
+    db_path: &Path,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    const BOAT_TI_GLUDIN: i32 = 600_001;
+    const BOAT_TI_GIRAN: i32 = 600_002;
+    const WHARF_FIRON_TI: i32 = 7047;
+    const WHARF_CLANCY_GLUDIN: i32 = 7387;
+    const WHARF_FELTON_GIRAN: i32 = 7879;
+    const FIRON_SPOT: (i32, i32, i32) = (-97_131, 258_946, -3_622);
+    const CLANCY_SPOT: (i32, i32, i32) = (-91_792, 149_968, -3_629);
+    const FELTON_SPOT: (i32, i32, i32) = (48_564, 186_548, -3_445);
+    const TI_DOCK_SPOT: (i32, i32, i32) = (-96_041, 261_133, -3_484);
+    const GLUDIN_DOCK: (i32, i32, i32) = (-95_686, 150_576, -3_610);
+    const GLUDIN_DISEMBARK: (i32, i32, i32) = (-95_000, 150_576, -3_610);
+    const TICKET_TI_GLUDIN: i32 = 1074;
+    const TICKET_GLUDIN_TI: i32 = 1075;
+    const ADENA_ID: i32 = 57;
+
+    let (mut p1, p1_ui) = login_or_create_char(game_port, "headless_bt1", "HeadlessBoatOne", 0, timeout)
+        .map_err(fail_msg)?;
+    let (mut p2, p2_ui) = login_or_create_char(game_port, "headless_bt2", "HeadlessBoatTwo", 0, timeout)
+        .map_err(|e| {
+            p1.logout_graceful(Duration::from_secs(2));
+            fail_msg(e)
+        })?;
+    let p1_id = p1_ui.actor_id;
+    let p2_id = p2_ui.actor_id;
+
+    let res = (|| -> Result<String, (String, Option<String>)> {
+        // 1. Negative guards before talking/GM: non-GM admin-boat and ticket buy without NPC.
+        let s_noadm = p2.next_seq();
+        p2.bypass(&format!("admin-boat depart {BOAT_TI_GLUDIN}")).map_err(fail_msg)?;
+        let _ = p2
+            .wait_packet(s_noadm, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("non-GM admin-boat depart was not rejected with ActionFailed", e))?;
+        let s_notalk = p2.next_seq();
+        p2.bypass(&format!("boat-buy-ticket {TICKET_TI_GLUDIN}")).map_err(fail_msg)?;
+        let _ = p2
+            .wait_packet(s_notalk, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("boat-buy-ticket without Wharf Manager talk was not rejected", e))?;
+
+        // 2. Fund p1, deterministically dock boat 600001 at TI Harbor (immune to suite uptime > 60s),
+        //    verify Felton (7879) preserves Quest 35 link, and buy Boat Ticket 1074 from Firon (7047).
+        admin_give_adena(&mut p1, "HeadlessBoatOne", 50_000, timeout).map_err(fail_msg)?;
+        let s_dock = p1.next_seq();
+        p1.bypass(&format!("admin-boat dock {BOAT_TI_GLUDIN} ab")).map_err(fail_msg)?;
+        let _ = p1
+            .wait_packet(s_dock, timeout, |p| {
+                p.opcode == Some(0x4a)
+                    && decode_speak(&p.body).is_ok_and(|sp| sp.text.contains("docked."))
+            })
+            .map_err(|e| fail_ev("admin-boat dock 600001 ab confirmation missing", e))?;
+        let (_, felton_html) = talk_to_npc_at(&mut p1, WHARF_FELTON_GIRAN, FELTON_SPOT, timeout).map_err(fail_msg)?;
+        // Quest 35 (Felton 7879) is currently excluded in l2-quest-core/src/registry.rs
+        // (kill target 135 has no world spawn); wharf HTML injects `7879-quest` whenever
+        // `quests::handles_npc(7879)` is true (unit-tested in `vehicles.rs`).
+        if !felton_html.contains("boat-buy-ticket 3946") {
+            return Err(fail_ev("Felton Wharf Manager HTML missing ticket 3946 offer", felton_html));
+        }
+        let (_, firon_html) = talk_to_npc_at(&mut p1, WHARF_FIRON_TI, FIRON_SPOT, timeout).map_err(fail_msg)?;
+        if !firon_html.contains("boat-buy-ticket 1074") || !firon_html.contains("boat-buy-ticket 3945") {
+            return Err(fail_ev("Firon Wharf Manager HTML missing expected ticket offers", firon_html));
+        }
+
+        // Wrong-harbor ticket negative control (Gludin->TI ticket 1075 cannot be bought from Firon).
+        let s_wrong_tkt = p1.next_seq();
+        p1.bypass(&format!("boat-buy-ticket {TICKET_GLUDIN_TI}")).map_err(fail_msg)?;
+        let _ = p1
+            .wait_packet(s_wrong_tkt, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("wrong-harbor ticket buy at Firon was not rejected", e))?;
+
+        let s_buy = p1.next_seq();
+        p1.bypass(&format!("boat-buy-ticket {TICKET_TI_GLUDIN}")).map_err(fail_msg)?;
+        let buy_pkt = p1
+            .wait_packet(s_buy, timeout, |p| p.opcode == Some(0x1b))
+            .map_err(|e| fail_ev("ticket purchase missing ItemsList", e))?;
+        let inv_after_buy = decode_items_list(&buy_pkt.body).map_err(|e| fail_msg(format!("{e}")))?;
+        let ticket_qty: i64 = inv_after_buy
+            .items
+            .iter()
+            .filter(|it| it.item_id == TICKET_TI_GLUDIN)
+            .fold(0, |a, it| a + i64::from(it.amount));
+        let adena_after_buy: i64 = inv_after_buy
+            .items
+            .iter()
+            .filter(|it| it.item_id == ADENA_ID)
+            .fold(0, |a, it| a + i64::from(it.amount));
+        if ticket_qty != 1 || adena_after_buy != 48_000 {
+            return Err(fail_ev(
+                "unexpected ticket/adena balance after Firon ticket purchase",
+                format!("ticket_qty={ticket_qty} adena={adena_after_buy}"),
+            ));
+        }
+
+        // 3. Out-of-range boarding negative control (standing by Firon ~2761u from dock).
+        let s_oor = p1.next_seq();
+        send_get_on_vehicle(&mut p1, BOAT_TI_GLUDIN, 10, 20, 0).map_err(fail_msg)?;
+        let _ = p1
+            .wait_packet(s_oor, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("out-of-range GetOnVehicle was not rejected", e))?;
+        p1.pump(Duration::from_millis(120));
+        if p1.packets_from(s_oor).any(|p| p.opcode == Some(0x5c)) {
+            return Err(fail_msg("out-of-range GetOnVehicle unexpectedly emitted S->C 0x5c"));
+        }
+
+        // 4. Teleport both players to TI dock and confirm VehicleInfo (0x59) for boat 600001.
+        let s_p1_tp = admin_teleport_and_appear(&mut p1, TI_DOCK_SPOT.0, TI_DOCK_SPOT.1, TI_DOCK_SPOT.2, timeout)
+            .map_err(fail_msg)?;
+        let info_pkt = p1
+            .wait_packet(s_p1_tp, timeout, |p| {
+                p.opcode == Some(0x59)
+                    && decode_vehicle_info(&p.body).is_ok_and(|v| v.object_id == BOAT_TI_GLUDIN)
+            })
+            .map_err(|e| fail_ev("VehicleInfo (0x59) for boat 600001 missing at TI dock", e))?;
+        let vinfo = decode_vehicle_info(&info_pkt.body).map_err(|e| fail_msg(format!("{e}")))?;
+        if (vinfo.x - (-96_622)).abs() > 10 || (vinfo.y - 261_660).abs() > 10 {
+            return Err(fail_ev("unexpected docked TI boat coordinates", format!("{vinfo:?}")));
+        }
+        let _ = admin_teleport_and_appear(&mut p2, TI_DOCK_SPOT.0, TI_DOCK_SPOT.1, TI_DOCK_SPOT.2, timeout)
+            .map_err(fail_msg)?;
+
+        // 5. Invalid boat IDs, disembark-when-not-aboard, and move-in-vehicle-when-not-aboard guards.
+        for bad_id in [0, 699_999] {
+            let s_bad = p1.next_seq();
+            send_get_on_vehicle(&mut p1, bad_id, 0, 0, 0).map_err(fail_msg)?;
+            let _ = p1
+                .wait_packet(s_bad, timeout, |p| p.opcode == Some(0x25))
+                .map_err(|e| fail_ev("invalid boat GetOnVehicle not rejected", format!("id={bad_id}: {e}")))?;
+            p1.pump(Duration::from_millis(80));
+            if p1.packets_from(s_bad).any(|p| p.opcode == Some(0x5c)) {
+                return Err(fail_ev("invalid boat emitted S->C 0x5c", format!("id={bad_id}")));
+            }
+        }
+        let s_off0 = p1.next_seq();
+        send_get_off_vehicle(&mut p1, BOAT_TI_GLUDIN, TI_DOCK_SPOT.0, TI_DOCK_SPOT.1, TI_DOCK_SPOT.2).map_err(fail_msg)?;
+        let _ = p1
+            .wait_packet(s_off0, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("GetOffVehicle while not aboard not rejected", e))?;
+        let s_mv0 = p1.next_seq();
+        send_move_in_vehicle(&mut p1, BOAT_TI_GLUDIN, 20, 20, 0, 0, 0, 0).map_err(fail_msg)?;
+        let _ = p1
+            .wait_packet(s_mv0, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("MoveToLocationInVehicle while not aboard not rejected", e))?;
+
+        // 6. Positive boarding: p1 (with ticket) and p2 (without ticket); p2 sees p1's 0x5c broadcast.
+        let s_p1_on = p1.next_seq();
+        let s_p2_watch = p2.next_seq();
+        send_get_on_vehicle(&mut p1, BOAT_TI_GLUDIN, 12, -34, 5).map_err(fail_msg)?;
+        let on1_pkt = p1
+            .wait_packet(s_p1_on, timeout, |p| {
+                p.opcode == Some(0x5c)
+                    && decode_get_on_vehicle(&p.body)
+                        .is_ok_and(|m| m.char_id == p1_id && m.vehicle_id == BOAT_TI_GLUDIN)
+            })
+            .map_err(|e| fail_ev("p1 GetOnVehicle (0x5c) response missing", e))?;
+        let on1 = decode_get_on_vehicle(&on1_pkt.body).map_err(|e| fail_msg(format!("{e}")))?;
+        if on1.char_id != p1_id || on1.vehicle_id != BOAT_TI_GLUDIN || on1.rel_x != 12 || on1.rel_y != -34 || on1.rel_z != 5 {
+            return Err(fail_ev("p1 GetOnVehicle payload mismatch", format!("{on1:?}")));
+        }
+        let _ = wait_user_info_boat_id(&mut p1, s_p1_on, BOAT_TI_GLUDIN, timeout)
+            .map_err(|e| fail_ev("p1 UserInfo boat_id not set after boarding", e))?;
+        let _watch_on1 = p2
+            .wait_packet(s_p2_watch, timeout, |p| {
+                p.opcode == Some(0x5c)
+                    && decode_get_on_vehicle(&p.body).is_ok_and(|m| m.char_id == p1_id && m.vehicle_id == BOAT_TI_GLUDIN)
+            })
+            .map_err(|e| fail_ev("p2 did not observe p1 GetOnVehicle broadcast", e))?;
+
+        let s_p2_on = p2.next_seq();
+        send_get_on_vehicle(&mut p2, BOAT_TI_GLUDIN, -15, 25, 0).map_err(fail_msg)?;
+        let on2_pkt = p2
+            .wait_packet(s_p2_on, timeout, |p| {
+                p.opcode == Some(0x5c)
+                    && decode_get_on_vehicle(&p.body)
+                        .is_ok_and(|m| m.char_id == p2_id && m.vehicle_id == BOAT_TI_GLUDIN)
+            })
+            .map_err(|e| fail_ev("p2 GetOnVehicle (0x5c) response missing", e))?;
+        let on2 = decode_get_on_vehicle(&on2_pkt.body).map_err(|e| fail_msg(format!("{e}")))?;
+        if on2.char_id != p2_id || on2.vehicle_id != BOAT_TI_GLUDIN {
+            return Err(fail_ev("p2 GetOnVehicle payload mismatch", format!("{on2:?}")));
+        }
+        let _ = wait_user_info_boat_id(&mut p2, s_p2_on, BOAT_TI_GLUDIN, timeout)
+            .map_err(|e| fail_ev("p2 UserInfo boat_id not set after boarding", e))?;
+
+        // 6b. Buff/effect refresh while aboard keeps UserInfo boat_id == 600001 (effects/progression path).
+        open_admin_panel(&mut p1, timeout).map_err(fail_msg)?;
+        let s_buff = p1.next_seq();
+        p1.bypass("admin-full-buff").map_err(fail_msg)?;
+        let _ = wait_user_info_boat_id(&mut p1, s_buff, BOAT_TI_GLUDIN, timeout)
+            .map_err(|e| fail_ev("UserInfo lost boat_id during admin-full-buff while aboard boat", e))?;
+
+        // 7. Duplicate board, wrong-boat disembark, vertical Z-warp disembark, and land move blocked while aboard.
+        let s_zwarp = p1.next_seq();
+        send_get_off_vehicle(&mut p1, BOAT_TI_GLUDIN, TI_DOCK_SPOT.0, TI_DOCK_SPOT.1, -3_000).map_err(fail_msg)?;
+        let _ = p1.wait_packet(s_zwarp, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("vertical Z-warp GetOffVehicle not rejected", e))?;
+        let s_dup = p1.next_seq();
+        send_get_on_vehicle(&mut p1, BOAT_TI_GLUDIN, 0, 0, 0).map_err(fail_msg)?;
+        let _ = p1.wait_packet(s_dup, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("duplicate GetOnVehicle not rejected", e))?;
+        let s_wrong_off = p1.next_seq();
+        send_get_off_vehicle(&mut p1, BOAT_TI_GIRAN, TI_DOCK_SPOT.0, TI_DOCK_SPOT.1, TI_DOCK_SPOT.2).map_err(fail_msg)?;
+        let _ = p1.wait_packet(s_wrong_off, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("wrong-boat GetOffVehicle not rejected", e))?;
+        let s_land = p1.next_seq();
+        p1.move_to(TI_DOCK_SPOT.0 + 100, TI_DOCK_SPOT.1, TI_DOCK_SPOT.2, TI_DOCK_SPOT.0, TI_DOCK_SPOT.1, TI_DOCK_SPOT.2)
+            .map_err(fail_msg)?;
+        let _ = p1.wait_packet(s_land, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("land MoveToLocation while aboard boat not rejected", e))?;
+
+        // 8. In-vehicle movement (0x5c 29B -> 0x71 clamped + authoritative orig), stop (0x72), validate (0x73).
+        let s_mv = p1.next_seq();
+        let s_p2_mv = p2.next_seq();
+        send_move_in_vehicle(&mut p1, BOAT_TI_GLUDIN, 900, -25, 0, 0, 0, 0).map_err(fail_msg)?;
+        let mv_pkt = p1
+            .wait_packet(s_mv, timeout, |p| {
+                p.opcode == Some(0x71)
+                    && decode_move_to_location_in_vehicle(&p.body)
+                        .is_ok_and(|m| m.char_id == p1_id && m.vehicle_id == BOAT_TI_GLUDIN)
+            })
+            .map_err(|e| fail_ev("MoveToLocationInVehicle (0x71) missing", e))?;
+        let mv = decode_move_to_location_in_vehicle(&mv_pkt.body).map_err(|e| fail_msg(format!("{e}")))?;
+        if mv.dst_x != 400 || mv.dst_y != -25 || mv.orig_x != 12 || mv.orig_y != -34 || mv.orig_z != 5 {
+            return Err(fail_ev("MoveToLocationInVehicle clamp/orig mismatch", format!("{mv:?}")));
+        }
+        let _ = p2
+            .wait_packet(s_p2_mv, timeout, |p| {
+                p.opcode == Some(0x71)
+                    && decode_move_to_location_in_vehicle(&p.body).is_ok_and(|m| m.char_id == p1_id && m.dst_x == 400)
+            })
+            .map_err(|e| fail_ev("p2 did not observe p1 MoveToLocationInVehicle broadcast", e))?;
+
+        let s_st = p1.next_seq();
+        send_stop_in_vehicle(&mut p1, BOAT_TI_GLUDIN, 80, -25, 0, 12_345).map_err(fail_msg)?;
+        let st_pkt = p1
+            .wait_packet(s_st, timeout, |p| {
+                p.opcode == Some(0x72)
+                    && decode_stop_move_in_vehicle(&p.body)
+                        .is_ok_and(|m| m.char_id == p1_id && m.vehicle_id == BOAT_TI_GLUDIN)
+            })
+            .map_err(|e| fail_ev("StopMoveInVehicle (0x72) missing", e))?;
+        let st = decode_stop_move_in_vehicle(&st_pkt.body).map_err(|e| fail_msg(format!("{e}")))?;
+        if st.x != 80 || st.y != -25 || st.z != 0 || st.heading != 12_345 {
+            return Err(fail_ev("StopMoveInVehicle payload mismatch", format!("{st:?}")));
+        }
+
+        let s_val = p1.next_seq();
+        send_validate_position(&mut p1, 0, 0, 0, 0, 0).map_err(fail_msg)?;
+        let val_pkt = p1
+            .wait_packet(s_val, timeout, |p| {
+                p.opcode == Some(0x73)
+                    && decode_validate_location_in_vehicle(&p.body)
+                        .is_ok_and(|m| m.char_id == p1_id && m.vehicle_id == BOAT_TI_GLUDIN)
+            })
+            .map_err(|e| fail_ev("ValidateLocationInVehicle (0x73) missing", e))?;
+        let val = decode_validate_location_in_vehicle(&val_pkt.body).map_err(|e| fail_msg(format!("{e}")))?;
+        if val.vehicle_id != BOAT_TI_GLUDIN || val.x != 80 || val.y != -25 || val.z != 0 {
+            return Err(fail_ev("ValidateLocationInVehicle did not return authoritative deck pos", format!("{val:?}")));
+        }
+
+        // 9. Departure: ticketless p2 kicked off to TI dock; ticketed p1 loses 1 ticket and sails.
+        open_admin_panel(&mut p1, timeout).map_err(fail_msg)?;
+        let s_p1_dep = p1.next_seq();
+        let s_p2_dep = p2.next_seq();
+        p1.bypass(&format!("admin-boat depart {BOAT_TI_GLUDIN}")).map_err(fail_msg)?;
+
+        let dep1_pkt = p1
+            .wait_packet(s_p1_dep, timeout, |p| {
+                p.opcode == Some(0x5a)
+                    && decode_vehicle_departure(&p.body)
+                        .is_ok_and(|m| m.object_id == BOAT_TI_GLUDIN)
+            })
+            .map_err(|e| fail_ev("p1 VehicleDeparture (0x5a) missing", e))?;
+        let dep1 = decode_vehicle_departure(&dep1_pkt.body).map_err(|e| fail_msg(format!("{e}")))?;
+        if dep1.object_id != BOAT_TI_GLUDIN || dep1.move_speed != 350 || dep1.dst_x != -113_580 || dep1.dst_y != 260_000 {
+            return Err(fail_ev("VehicleDeparture payload mismatch", format!("{dep1:?}")));
+        }
+        let tickets_after_dep = item_count_in_items_list(&mut p1, s_p1_dep, TICKET_TI_GLUDIN, timeout)
+            .map_err(|e| fail_ev("p1 post-departure ItemsList missing", e))?;
+        if tickets_after_dep != 0 {
+            return Err(fail_ev("p1 boat ticket 1074 was not consumed on departure", format!("qty={tickets_after_dep}")));
+        }
+        let _ = wait_user_info_boat_id(&mut p1, s_p1_dep, BOAT_TI_GLUDIN, timeout)
+            .map_err(|e| fail_ev("p1 lost boat_id after departure refresh", e))?;
+
+        let kick2_pkt = p2
+            .wait_packet(s_p2_dep, timeout, |p| {
+                p.opcode == Some(0x5d)
+                    && decode_get_off_vehicle(&p.body).is_ok_and(|m| m.char_id == p2_id && m.vehicle_id == BOAT_TI_GLUDIN)
+            })
+            .map_err(|e| fail_ev("ticketless p2 was not kicked with GetOffVehicle (0x5d) on departure", e))?;
+        let kick2 = decode_get_off_vehicle(&kick2_pkt.body).map_err(|e| fail_msg(format!("{e}")))?;
+        if kick2.x != TI_DOCK_SPOT.0 || kick2.y != TI_DOCK_SPOT.1 {
+            return Err(fail_ev("ticketless p2 kick coordinates mismatch", format!("{kick2:?}")));
+        }
+        let _ = wait_user_info_boat_id(&mut p2, s_p2_dep, 0, timeout)
+            .map_err(|e| fail_ev("ticketless p2 UserInfo boat_id not cleared", e))?;
+
+        // 10. Negative guards while sailing: cannot board or disembark mid-voyage.
+        let s_board_mv = p2.next_seq();
+        send_get_on_vehicle(&mut p2, BOAT_TI_GLUDIN, 0, 0, 0).map_err(fail_msg)?;
+        let _ = p2.wait_packet(s_board_mv, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("boarding moving boat was not rejected", e))?;
+        let s_off_mv = p1.next_seq();
+        send_get_off_vehicle(&mut p1, BOAT_TI_GLUDIN, TI_DOCK_SPOT.0, TI_DOCK_SPOT.1, TI_DOCK_SPOT.2).map_err(fail_msg)?;
+        let _ = p1.wait_packet(s_off_mv, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("disembarking moving boat mid-voyage was not rejected", e))?;
+
+        // 11. Observe real tick-driven VehicleCheckLocation (0x5b) advancing westward along sea leg.
+        let chk_pkt = p1
+            .wait_packet(s_p1_dep, Duration::from_secs(5), |p| {
+                p.opcode == Some(0x5b)
+                    && decode_vehicle_check_location(&p.body)
+                        .is_ok_and(|c| c.object_id == BOAT_TI_GLUDIN && c.x < -96_622)
+            })
+            .map_err(|e| fail_ev("tick-driven VehicleCheckLocation (0x5b) did not advance westward", e))?;
+        let chk = decode_vehicle_check_location(&chk_pkt.body).map_err(|e| fail_msg(format!("{e}")))?;
+        // Send StopMove (0x36) mid-voyage with underwater Z (-3850): must reply 0x72 (NOT land 0x47)
+        // and must NOT persist mid-ocean coordinates to SQLite.
+        let s_stop_sea = p1.next_seq();
+        p1.stop_move(chk.x + 80, chk.y - 25, -3_850, 5_000).map_err(fail_msg)?;
+        let sea_stop_pkt = p1
+            .wait_packet(s_stop_sea, timeout, |p| {
+                p.opcode == Some(0x72)
+                    && decode_stop_move_in_vehicle(&p.body)
+                        .is_ok_and(|m| m.char_id == p1_id && m.vehicle_id == BOAT_TI_GLUDIN)
+            })
+            .map_err(|e| fail_ev("mid-voyage StopMove (0x36) did not return StopMoveInVehicle (0x72)", e))?;
+        let sea_stop = decode_stop_move_in_vehicle(&sea_stop_pkt.body).map_err(|e| fail_msg(format!("{e}")))?;
+        if sea_stop.vehicle_id != BOAT_TI_GLUDIN || sea_stop.x != 80 || sea_stop.y != -25 || sea_stop.z != 0 {
+            return Err(fail_ev("mid-voyage StopMoveInVehicle offset mismatch", format!("{sea_stop:?}")));
+        }
+        p1.pump(Duration::from_millis(120));
+        if p1.packets_from(s_stop_sea).any(|p| p.opcode == Some(0x47)) {
+            return Err(fail_msg("mid-voyage StopMove (0x36) unexpectedly emitted land StopMove (0x47)"));
+        }
+        let ro_conn = crate::oracles::open_db_readonly(db_path)
+            .map_err(|e| fail_ev("open_db_readonly mid-voyage failed", e))?;
+        let (db_x, db_y, db_z): (i64, i64, i64) = ro_conn
+            .query_row(
+                "SELECT locX, locY, locZ FROM characters WHERE name = ?1",
+                ["HeadlessBoatOne"],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .map_err(|e| fail_ev("query mid-voyage character position failed", format!("{e}")))?;
+        if (db_x, db_y, db_z) != (i64::from(TI_DOCK_SPOT.0), i64::from(TI_DOCK_SPOT.1), i64::from(TI_DOCK_SPOT.2)) {
+            return Err(fail_ev(
+                "mid-voyage SQLite position deviated from dry-land TI dock",
+                format!("got=({db_x}, {db_y}, {db_z}) expected={TI_DOCK_SPOT:?}"),
+            ));
+        }
+
+        // 12. Position p2 at Gludin pier (within 2000u AOI radius; Clancy sits 3941u away),
+        //     arrive at Gludin Harbor, confirm AOI + CharInfo(boat_id), disembark + viewer broadcast,
+        //     reject double disembark, confirm relog persistence, and verify Clancy (7387) return offer.
+        open_admin_panel(&mut p2, timeout).map_err(fail_msg)?;
+        let _ = admin_teleport_and_appear(&mut p2, GLUDIN_DISEMBARK.0, GLUDIN_DISEMBARK.1, GLUDIN_DISEMBARK.2, timeout)
+            .map_err(fail_msg)?;
+        let s_arr = p1.next_seq();
+        let s_p2_arr = p2.next_seq();
+        p1.bypass(&format!("admin-boat arrive {BOAT_TI_GLUDIN}")).map_err(fail_msg)?;
+        let _arr_pkt = p1
+            .wait_packet(s_arr, timeout, |p| {
+                p.opcode == Some(0x5b)
+                    && decode_vehicle_check_location(&p.body)
+                        .is_ok_and(|c| c.object_id == BOAT_TI_GLUDIN && c.x == GLUDIN_DOCK.0 && c.y == GLUDIN_DOCK.1)
+            })
+            .map_err(|e| fail_ev("arrival VehicleCheckLocation at Gludin dock missing", e))?;
+        let _p1_sees_p2 = p1
+            .wait_packet(s_arr, timeout, |p| {
+                p.opcode == Some(0x03)
+                    && crate::wire_client::decode_char_info(&p.body)
+                        .is_ok_and(|ci| ci.actor_id == p2_id)
+            })
+            .map_err(|e| fail_ev("Gludin pier viewer p2 did not appear via AOI on arrival", e))?;
+        let _p2_sees_p1_boat = p2
+            .wait_packet(s_p2_arr, timeout, |p| {
+                p.opcode == Some(0x03)
+                    && crate::wire_client::decode_char_info(&p.body)
+                        .is_ok_and(|ci| ci.actor_id == p1_id && ci.boat_id == BOAT_TI_GLUDIN)
+            })
+            .map_err(|e| fail_ev("p2 CharInfo on arrival missing p1 boat_id == 600001", e))?;
+
+        let s_dis = p1.next_seq();
+        let s_p2_dis = p2.next_seq();
+        send_get_off_vehicle(&mut p1, BOAT_TI_GLUDIN, GLUDIN_DISEMBARK.0, GLUDIN_DISEMBARK.1, GLUDIN_DISEMBARK.2)
+            .map_err(fail_msg)?;
+        let off1_pkt = p1
+            .wait_packet(s_dis, timeout, |p| {
+                p.opcode == Some(0x5d)
+                    && decode_get_off_vehicle(&p.body)
+                        .is_ok_and(|m| m.char_id == p1_id && m.vehicle_id == BOAT_TI_GLUDIN)
+            })
+            .map_err(|e| fail_ev("p1 GetOffVehicle (0x5d) at Gludin missing", e))?;
+        let off1 = decode_get_off_vehicle(&off1_pkt.body).map_err(|e| fail_msg(format!("{e}")))?;
+        if off1.char_id != p1_id || off1.vehicle_id != BOAT_TI_GLUDIN || off1.x != GLUDIN_DISEMBARK.0 || off1.y != GLUDIN_DISEMBARK.1 {
+            return Err(fail_ev("p1 Gludin GetOffVehicle payload mismatch", format!("{off1:?}")));
+        }
+        let _ = wait_user_info_boat_id(&mut p1, s_dis, 0, timeout)
+            .map_err(|e| fail_ev("p1 UserInfo boat_id not cleared after disembark", e))?;
+        let _p2_saw_off1 = p2
+            .wait_packet(s_p2_dis, timeout, |p| {
+                p.opcode == Some(0x5d)
+                    && decode_get_off_vehicle(&p.body)
+                        .is_ok_and(|m| m.char_id == p1_id && m.vehicle_id == BOAT_TI_GLUDIN && m.x == GLUDIN_DISEMBARK.0)
+            })
+            .map_err(|e| fail_ev("p2 did not observe p1 GetOffVehicle broadcast at Gludin", e))?;
+
+        let s_dis2 = p1.next_seq();
+        send_get_off_vehicle(&mut p1, BOAT_TI_GLUDIN, GLUDIN_DISEMBARK.0, GLUDIN_DISEMBARK.1, GLUDIN_DISEMBARK.2)
+            .map_err(fail_msg)?;
+        let _ = p1.wait_packet(s_dis2, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("double GetOffVehicle not rejected", e))?;
+
+        p1.restart_to_lobby(timeout).map_err(fail_msg)?;
+        let s_relog = p1.next_seq();
+        let relog_ui = p1.enter_world(0, timeout).map_err(fail_msg)?;
+        if relog_ui.boat_id != 0
+            || (relog_ui.x - GLUDIN_DISEMBARK.0).abs() > 100
+            || (relog_ui.y - GLUDIN_DISEMBARK.1).abs() > 100
+        {
+            return Err(fail_ev(
+                "Gludin disembark position/boat_id did not persist across relog",
+                format!("boat_id={} pos=({}, {}, {})", relog_ui.boat_id, relog_ui.x, relog_ui.y, relog_ui.z),
+            ));
+        }
+        let tickets_relog = item_count_in_items_list(&mut p1, s_relog, TICKET_TI_GLUDIN, timeout)
+            .map_err(|e| fail_ev("relog ItemsList missing", e))?;
+        if tickets_relog != 0 {
+            return Err(fail_ev("consumed ticket 1074 reappeared after relog", format!("qty={tickets_relog}")));
+        }
+
+        // Confirm Gludin Wharf Manager Clancy (7387) serves the return ticket 1075 offer.
+        open_admin_panel(&mut p1, timeout).map_err(fail_msg)?;
+        let (_, clancy_html) = talk_to_npc_at(&mut p1, WHARF_CLANCY_GLUDIN, CLANCY_SPOT, timeout).map_err(fail_msg)?;
+        if !clancy_html.contains("boat-buy-ticket 1075") {
+            return Err(fail_ev("Clancy Wharf Manager HTML missing return ticket 1075 offer", clancy_html));
+        }
+
+        Ok(format!(
+            "Boats & Vehicles 0x59-0x5d/0x71-0x73 verified (ticket buy/consume, ticketless kick, sea tick x={}, Gludin arrival AOI + CharInfo boat_id + disembark/relog + Clancy 1075, all negative guards)",
+            chk.x
+        ))
+    })();
+    p1.logout_graceful(Duration::from_secs(2));
+    p2.logout_graceful(Duration::from_secs(2));
     res
 }
 
@@ -5493,6 +6976,915 @@ fn check_d1_inventory_warehouse_slot_limits(
     })();
     h.logout_graceful(Duration::from_secs(2));
     d.logout_graceful(Duration::from_secs(2));
+    res
+}
+
+fn read_char_id_ro(db_path: &Path, char_name: &str) -> Result<i64, String> {
+    let conn = open_db_ro(db_path)?;
+    conn.query_row(
+        "SELECT id FROM characters WHERE name = ?1",
+        rusqlite::params![char_name],
+        |r| r.get(0),
+    )
+    .map_err(|e| format!("read_char_id_ro({char_name}): {e}"))
+}
+
+fn read_freight_rows_ro(
+    db_path: &Path,
+    owner_char_id: i64,
+) -> Result<Vec<(i64, i32, i64, i64)>, String> {
+    let conn = open_db_ro(db_path)?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, selfId, amount, senderCharacterId FROM freight_items              WHERE ownerCharacterId = ?1 AND amount > 0 ORDER BY id",
+        )
+        .map_err(|e| format!("prepare freight_items: {e}"))?;
+    let rows = stmt
+        .query_map(rusqlite::params![owner_char_id], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+        })
+        .map_err(|e| format!("query freight_items: {e}"))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("collect freight_items: {e}"))?;
+    Ok(rows)
+}
+
+fn read_castle_finance_ro(
+    db_path: &Path,
+    castle_id: i64,
+) -> Result<(Option<i64>, Option<i64>, i64, i64), String> {
+    let conn = open_db_ro(db_path)?;
+    let raw: Option<String> = conn
+        .query_row(
+            "SELECT state FROM castle_sieges WHERE castleId = ?1",
+            rusqlite::params![castle_id],
+            |r| r.get(0),
+        )
+        .ok();
+    let (owner, tax, treasury) = if let Some(json_raw) = raw {
+        let val: Value =
+            serde_json::from_str(&json_raw).map_err(|e| format!("castle state json: {e}"))?;
+        let owner = val.get("ownerClanId").and_then(Value::as_i64);
+        let res = val.get("residence");
+        let tax = res.and_then(|r| r.get("tax")).and_then(Value::as_i64);
+        let treasury = res
+            .and_then(|r| r.get("treasury"))
+            .and_then(Value::as_i64)
+            .unwrap_or(0);
+        (owner, tax, treasury)
+    } else {
+        (None, None, 0)
+    };
+    let income_sum: i64 = conn
+        .query_row(
+            "SELECT COALESCE(SUM(amount), 0) FROM castle_tax_income WHERE castleId = ?1",
+            rusqlite::params![castle_id],
+            |r| r.get(0),
+        )
+        .map_err(|e| format!("castle_tax_income sum: {e}"))?;
+    Ok((owner, tax, treasury, income_sum))
+}
+
+fn read_clan_id_ro(db_path: &Path, clan_name: &str) -> Result<i64, String> {
+    let conn = open_db_ro(db_path)?;
+    conn.query_row(
+        "SELECT id FROM clans WHERE name = ?1",
+        rusqlite::params![clan_name],
+        |r| r.get(0),
+    )
+    .map_err(|e| format!("read_clan_id_ro({clan_name}): {e}"))
+}
+
+fn wait_trailing_action_failed(
+    cli: &mut C4WireClient,
+    after_seq: u64,
+    timeout: Duration,
+    ctx: &str,
+) -> Result<(), (String, Option<String>)> {
+    cli.wait_packet(after_seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))
+        .map(|_| ())
+        .map_err(|e| fail_ev(format!("{ctx} missing trailing ActionFailed (0x25)"), e))
+}
+
+fn check_d1_freight_delivery(
+    game_port: u16,
+    db_path: &Path,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    const ACC_1: &str = "headless_fg1";
+    const CHAR_1A: &str = "HeadlessFg1a";
+    const CHAR_1B: &str = "HeadlessFg1b";
+    const ACC_2: &str = "headless_fg2";
+    const CHAR_2A: &str = "HeadlessFg2a";
+    const BALLIN_ID: i32 = 7322;
+    const BALLIN_SPOT: (i32, i32, i32) = (-13_049, 124_737, -3_118);
+    const ALDO_ID: i32 = 7057;
+    const ALDO_SPOT: (i32, i32, i32) = (20_777, 144_971, -3_068);
+    const SHORT_SWORD_ID: i32 = 1;
+    const LONG_SWORD_ID: i32 = 2;
+    const HEALING_POTION_ID: i32 = 1060;
+    const FREIGHT_FEE_PER_SLOT: i64 = 1000;
+
+    let (mut c1, ui1a) = login_or_create_char(game_port, ACC_1, CHAR_1A, 0, timeout)
+        .map_err(|e| fail_ev("freight login CHAR_1A failed", e))?;
+    let (mut c2, ui2a) = match login_or_create_char(game_port, ACC_2, CHAR_2A, 0, timeout) {
+        Ok(pair) => pair,
+        Err(e) => {
+            c1.close_now();
+            return Err(fail_ev("freight login CHAR_2A failed", e));
+        }
+    };
+    let char_1a_id = i64::from(ui1a.actor_id);
+    let char_2a_id = i64::from(ui2a.actor_id);
+
+    let mut c1b_opt: Option<C4WireClient> = None;
+    let res: Result<String, (String, Option<String>)> = (|| {
+        // 1. Non-Freightman Warehouse Keeper Wilford (7005) refuses freight UI & opcodes.
+        let sq_wilford = c1.next_seq();
+        let (_, wilford_html) =
+            talk_to_npc_at(&mut c1, WAREHOUSE_WILFORD_ID, WAREHOUSE_WILFORD_SPOT, timeout)
+                .map_err(fail_msg)?;
+        let wilford_html_seq = c1
+            .packets_from(sq_wilford)
+            .filter(|p| p.opcode == Some(0x0f))
+            .map(|p| p.seq)
+            .last()
+            .ok_or_else(|| fail_msg("Wilford talk did not log NpcHtmlMessage (0x0f)"))?;
+        wait_trailing_action_failed(&mut c1, wilford_html_seq, timeout, "Wilford talk 0x0f")?;
+        if wilford_html.contains("freight-deposit") || wilford_html.contains("freight-withdraw") {
+            return Err(fail_msg("Wilford (non-Freightman) unexpectedly exposed freight links"));
+        }
+        let sq = c1.next_seq();
+        c1.bypass("warehouse freight-deposit").map_err(fail_msg)?;
+        let _ = c1
+            .wait_packet(sq, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("Wilford freight-deposit not refused with 0x25", e))?;
+        let sq = c1.next_seq();
+        c1.request_package_sendable_item_list(ui2a.actor_id).map_err(fail_msg)?;
+        let _ = c1
+            .wait_packet(sq, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("Wilford 0x9e not refused with 0x25", e))?;
+        let sq = c1.next_seq();
+        c1.request_package_send(ui2a.actor_id, &[(1, 1)]).map_err(fail_msg)?;
+        let _ = c1
+            .wait_packet(sq, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("Wilford 0x9f not refused with 0x25", e))?;
+
+        // 2. Single-character account at Freightman Ballin (7322): empty 0xc2 & self/cross-account 0x9e refused.
+        let (_, ballin_html) =
+            talk_to_npc_at(&mut c1, BALLIN_ID, BALLIN_SPOT, timeout).map_err(fail_msg)?;
+        if !ballin_html.contains("warehouse freight-deposit")
+            || !ballin_html.contains("warehouse freight-withdraw")
+        {
+            return Err(fail_ev("Ballin missing freight links", ballin_html));
+        }
+        let sq = c1.next_seq();
+        c1.bypass("warehouse freight-deposit").map_err(fail_msg)?;
+        let p_to0 = c1
+            .wait_packet(sq, timeout, |p| p.opcode == Some(0xc2))
+            .map_err(|e| fail_ev("single-char freight-deposit missing PackageToList (0xc2)", e))?;
+        wait_trailing_action_failed(&mut c1, p_to0.seq, timeout, "single-char freight-deposit 0xc2")?;
+        let to0 = decode_package_to_list(&p_to0.body)
+            .map_err(|e| fail_ev("decode empty 0xc2 failed", e.to_string()))?;
+        if !to0.recipients.is_empty() {
+            return Err(fail_ev("single-char account returned non-empty 0xc2", format!("{to0:?}")));
+        }
+        let sq = c1.next_seq();
+        c1.request_package_sendable_item_list(ui1a.actor_id).map_err(fail_msg)?;
+        let _ = c1
+            .wait_packet(sq, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("self-target 0x9e not refused with 0x25", e))?;
+        let sq = c1.next_seq();
+        c1.request_package_sendable_item_list(ui2a.actor_id).map_err(fail_msg)?;
+        let _ = c1
+            .wait_packet(sq, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("cross-account 0x9e not refused with 0x25", e))?;
+
+        // 3. Create second character CHAR_1B on same account ACC_1, then log back in as CHAR_1A.
+        c1.logout_graceful(Duration::from_secs(2));
+        let (mut cli_re, info0) =
+            C4WireClient::connect_direct_zero_auth("127.0.0.1", game_port, ACC_1, timeout)
+                .map_err(|e| fail_ev("ACC_1 reconnect failed", e))?;
+        let info1 = cli_re
+            .create_char(CHAR_1B, 0, 0, 0, 0, 0, 0, timeout)
+            .map_err(|e| fail_ev("create CHAR_1B failed", e))?;
+        let slot_1a = info1
+            .chars
+            .iter()
+            .position(|ch| ch.name == CHAR_1A)
+            .ok_or_else(|| fail_msg("CHAR_1A missing after creating CHAR_1B"))? as i32;
+        if !info0.chars.iter().any(|ch| ch.name == CHAR_1A)
+            || !info1.chars.iter().any(|ch| ch.name == CHAR_1B)
+        {
+            cli_re.close_now();
+            return Err(fail_msg("ACC_1 lobby missing expected freight characters"));
+        }
+        let _ = cli_re
+            .enter_world_wait_items(slot_1a, true, timeout)
+            .map_err(|e| fail_ev("re-enter CHAR_1A failed", e))?;
+        c1 = cli_re;
+        let char_1b_id = read_char_id_ro(db_path, CHAR_1B).map_err(fail_msg)?;
+        let char_1b_i32 = i32::try_from(char_1b_id).map_err(|_| fail_msg("char_1b_id overflow"))?;
+
+        // Equip Long Sword (2), keep unequipped Short Sword (1) + 5 Healing Potions (1060).
+        let _ = admin_shop_buy(&mut c1, "weapon-none", LONG_SWORD_ID, 1, timeout)
+            .map_err(fail_msg)?;
+        let inv_after_ls = request_items_list(&mut c1, timeout).map_err(fail_msg)?;
+        let ls_obj = inv_after_ls
+            .iter()
+            .find(|it| it.item_id == LONG_SWORD_ID)
+            .ok_or_else(|| fail_msg("missing purchased Long Sword (2)"))?
+            .object_id;
+        c1.use_item(ls_obj).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(150));
+
+        let _ = admin_shop_buy(&mut c1, "weapon-none", SHORT_SWORD_ID, 1, timeout)
+            .map_err(fail_msg)?;
+        let inv_after_ss = request_items_list(&mut c1, timeout).map_err(fail_msg)?;
+        let ss_obj = inv_after_ss
+            .iter()
+            .find(|it| it.item_id == SHORT_SWORD_ID && !it.equipped)
+            .ok_or_else(|| fail_msg("missing unequipped Short Sword (1)"))?
+            .object_id;
+        let _ = admin_shop_buy(&mut c1, "supply-potions", HEALING_POTION_ID, 5, timeout)
+            .map_err(fail_msg)?;
+        let inv_ready = request_items_list(&mut c1, timeout).map_err(fail_msg)?;
+        let hp_obj = inv_ready
+            .iter()
+            .find(|it| it.item_id == HEALING_POTION_ID && !it.equipped)
+            .ok_or_else(|| fail_msg("missing Healing Potions (1060)"))?
+            .object_id;
+
+        // Set Adena to 1500 (enough for 1 slot fee, short of 2000 for 2 slots).
+        let adena_cur = read_char_adena_ro(db_path, CHAR_1A).map_err(fail_msg)?;
+        if adena_cur < 1500 {
+            admin_give_adena(&mut c1, CHAR_1A, 1500 - adena_cur, timeout).map_err(fail_msg)?;
+        }
+        let adena_pre_neg = read_char_adena_ro(db_path, CHAR_1A).map_err(fail_msg)?;
+        if !(1000..2000).contains(&adena_pre_neg) {
+            return Err(fail_msg(format!(
+                "expected CHAR_1A setup adena in [1000, 2000), got {adena_pre_neg}"
+            )));
+        }
+
+        // 4. Positive 0xc2 lists CHAR_1B only; positive 0x9e returns 0xc3 excluding equipped weapon.
+        let _ = talk_to_npc_at(&mut c1, BALLIN_ID, BALLIN_SPOT, timeout).map_err(fail_msg)?;
+        let sq = c1.next_seq();
+        c1.bypass("warehouse freight-deposit").map_err(fail_msg)?;
+        let p_to = c1
+            .wait_packet(sq, timeout, |p| p.opcode == Some(0xc2))
+            .map_err(|e| fail_ev("missing 0xc2 with CHAR_1B", e))?;
+        wait_trailing_action_failed(&mut c1, p_to.seq, timeout, "freight-deposit 0xc2")?;
+        let to = decode_package_to_list(&p_to.body)
+            .map_err(|e| fail_ev("decode 0xc2 failed", e.to_string()))?;
+        if to.recipients != vec![(char_1b_i32, CHAR_1B.to_string())] {
+            return Err(fail_ev(
+                "0xc2 recipients mismatch (expected CHAR_1B only)",
+                format!("{to:?}"),
+            ));
+        }
+
+        let sq = c1.next_seq();
+        c1.request_package_sendable_item_list(char_1b_i32).map_err(fail_msg)?;
+        let p_send = c1
+            .wait_packet(sq, timeout, |p| p.opcode == Some(0xc3))
+            .map_err(|e| fail_ev("missing PackageSendableList (0xc3)", e))?;
+        wait_trailing_action_failed(&mut c1, p_send.seq, timeout, "freight 0x9e -> 0xc3")?;
+        let send_list = decode_package_sendable_list(&p_send.body)
+            .map_err(|e| fail_ev("decode 0xc3 failed", e.to_string()))?;
+        if send_list.target_char_id != char_1b_i32 || i64::from(send_list.adena) != adena_pre_neg {
+            return Err(fail_ev("0xc3 header mismatch", format!("{send_list:?}")));
+        }
+        if send_list.items.iter().any(|it| it.object_id == ls_obj) {
+            return Err(fail_msg("0xc3 unexpectedly included equipped Long Sword"));
+        }
+        if !send_list.items.iter().any(|it| it.object_id == ss_obj)
+            || !send_list.items.iter().any(|it| it.object_id == hp_obj)
+        {
+            return Err(fail_ev("0xc3 missing sendable items", format!("{send_list:?}")));
+        }
+
+        // 5. Negative controls on 0x9f and 0x31: equipped, cross-account, over-qty, 0x31 hijack, insufficient fee.
+        let sq = c1.next_seq();
+        c1.request_package_send(char_1b_i32, &[(ls_obj, 1)]).map_err(fail_msg)?;
+        let _ = c1
+            .wait_packet(sq, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("equipped item 0x9f not refused with 0x25", e))?;
+        let sq = c1.next_seq();
+        c1.request_package_send(ui2a.actor_id, &[(ss_obj, 1)]).map_err(fail_msg)?;
+        let _ = c1
+            .wait_packet(sq, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("cross-account 0x9f not refused with 0x25", e))?;
+        let sq = c1.next_seq();
+        c1.request_package_send(char_1b_i32, &[(hp_obj, 99)]).map_err(fail_msg)?;
+        let _ = c1
+            .wait_packet(sq, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("over-qty 0x9f not refused with 0x25", e))?;
+        let sq = c1.next_seq();
+        c1.warehouse_deposit_items(&[(ss_obj, 1)]).map_err(fail_msg)?;
+        let _ = c1
+            .wait_packet(sq, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("0x31 during freight session not refused with 0x25", e))?;
+        let sq = c1.next_seq();
+        c1.request_package_send(char_1b_i32, &[(ss_obj, 1), (hp_obj, 5)]).map_err(fail_msg)?;
+        let p_msg = c1
+            .wait_packet(sq, timeout, |p| {
+                p.opcode == Some(0x64)
+                    && decode_system_message(&p.body).is_ok_and(|m| m.message_id == 279)
+            })
+            .map_err(|e| fail_ev("insufficient fee 0x9f missing SYSMSG_NOT_ENOUGH_ADENA(279)", e))?;
+        wait_trailing_action_failed(&mut c1, p_msg.seq, timeout, "insufficient fee 0x9f")?;
+        if !read_freight_rows_ro(db_path, char_1b_id).map_err(fail_msg)?.is_empty()
+            || read_char_adena_ro(db_path, CHAR_1A).map_err(fail_msg)? != adena_pre_neg
+        {
+            return Err(fail_msg("negative freight controls mutated freight_items or adena"));
+        }
+
+        // 6. Fund Adena, reopen freight-deposit -> 0x9e -> 0x9f positive 2-slot send (fee = 2000).
+        admin_give_adena(&mut c1, CHAR_1A, 30_000, timeout).map_err(fail_msg)?;
+        let adena_before_send = read_char_adena_ro(db_path, CHAR_1A).map_err(fail_msg)?;
+        let _ = talk_to_npc_at(&mut c1, BALLIN_ID, BALLIN_SPOT, timeout).map_err(fail_msg)?;
+        let sq = c1.next_seq();
+        c1.bypass("warehouse freight-deposit").map_err(fail_msg)?;
+        let p_to = c1.wait_packet(sq, timeout, |p| p.opcode == Some(0xc2)).map_err(fail_msg)?;
+        wait_trailing_action_failed(&mut c1, p_to.seq, timeout, "positive freight-deposit 0xc2")?;
+        let sq = c1.next_seq();
+        c1.request_package_sendable_item_list(char_1b_i32).map_err(fail_msg)?;
+        let p_send = c1.wait_packet(sq, timeout, |p| p.opcode == Some(0xc3)).map_err(fail_msg)?;
+        wait_trailing_action_failed(&mut c1, p_send.seq, timeout, "positive freight 0x9e -> 0xc3")?;
+        let sq = c1.next_seq();
+        c1.request_package_send(char_1b_i32, &[(ss_obj, 1), (hp_obj, 5)]).map_err(fail_msg)?;
+        let p_inv = c1
+            .wait_packet(sq, timeout, |p| p.opcode == Some(0x1b))
+            .map_err(|e| fail_ev("positive 0x9f missing ItemsList (0x1b)", e))?;
+        let inv_post_send = decode_items_list(&p_inv.body)
+            .map_err(|e| fail_ev("decode 0x1b after 0x9f failed", e.to_string()))?;
+        if inv_post_send
+            .items
+            .iter()
+            .any(|it| it.object_id == ss_obj || it.object_id == hp_obj)
+        {
+            return Err(fail_msg("sent freight items remained in sender inventory"));
+        }
+        let adena_after_send = read_char_adena_ro(db_path, CHAR_1A).map_err(fail_msg)?;
+        if adena_before_send - adena_after_send != 2 * FREIGHT_FEE_PER_SLOT {
+            return Err(fail_msg(format!(
+                "freight fee mismatch: {adena_before_send} -> {adena_after_send}, expected 2000"
+            )));
+        }
+        let f_rows = read_freight_rows_ro(db_path, char_1b_id).map_err(fail_msg)?;
+        if f_rows.len() != 2
+            || !f_rows.iter().any(|r| r.1 == SHORT_SWORD_ID && r.2 == 1 && r.3 == char_1a_id)
+            || !f_rows.iter().any(|r| r.1 == HEALING_POTION_ID && r.2 == 5 && r.3 == char_1a_id)
+        {
+            return Err(fail_ev("freight_items rows mismatch after deposit", format!("{f_rows:?}")));
+        }
+
+        // Fill recipient freight from 2 -> 20 distinct slots, assert 21st refused (0x25),
+        // and assert merging 1 more Healing Potion (1060) succeeds at 20/20 (0 new slots).
+        let (_wd_list, wd_ids) =
+            fetch_admin_shop_ids(&mut c1, "weapon-d", timeout).map_err(fail_msg)?;
+        let mut distinct_d = Vec::new();
+        for sid in wd_ids {
+            if sid != SHORT_SWORD_ID && sid != LONG_SWORD_ID && !distinct_d.contains(&sid) {
+                distinct_d.push(sid);
+                if distinct_d.len() == 19 {
+                    break;
+                }
+            }
+        }
+        if distinct_d.len() != 19 {
+            return Err(fail_msg(format!(
+                "expected 19 distinct D-grade weapons for freight 20-slot test, got {}",
+                distinct_d.len()
+            )));
+        }
+        let d_lines: Vec<(i32, i32)> = distinct_d.iter().map(|&id| (id, 1)).collect();
+        let inv_with_d = admin_shop_buy_many(&mut c1, "weapon-d", &d_lines, timeout)
+            .map_err(fail_msg)?;
+        let mut d_objs = Vec::with_capacity(19);
+        for &sid in &distinct_d {
+            let obj = inv_with_d
+                .iter()
+                .find(|it| it.item_id == sid && !it.equipped)
+                .ok_or_else(|| fail_msg(format!("missing bought D-grade weapon {sid}")))?
+                .object_id;
+            d_objs.push(obj);
+        }
+        let _ = admin_shop_buy(&mut c1, "supply-potions", HEALING_POTION_ID, 1, timeout)
+            .map_err(fail_msg)?;
+        let inv_merge = request_items_list(&mut c1, timeout).map_err(fail_msg)?;
+        let hp_merge_obj = inv_merge
+            .iter()
+            .find(|it| it.item_id == HEALING_POTION_ID && !it.equipped)
+            .ok_or_else(|| fail_msg("missing extra Healing Potion for 20/20 merge"))?
+            .object_id;
+
+        let _ = talk_to_npc_at(&mut c1, BALLIN_ID, BALLIN_SPOT, timeout).map_err(fail_msg)?;
+        let sq = c1.next_seq();
+        c1.bypass("warehouse freight-deposit").map_err(fail_msg)?;
+        let p_to = c1.wait_packet(sq, timeout, |p| p.opcode == Some(0xc2)).map_err(fail_msg)?;
+        wait_trailing_action_failed(&mut c1, p_to.seq, timeout, "fill freight-deposit 0xc2")?;
+        let sq = c1.next_seq();
+        c1.request_package_sendable_item_list(char_1b_i32).map_err(fail_msg)?;
+        let p_send = c1.wait_packet(sq, timeout, |p| p.opcode == Some(0xc3)).map_err(fail_msg)?;
+        wait_trailing_action_failed(&mut c1, p_send.seq, timeout, "fill freight 0x9e -> 0xc3")?;
+        let fill_18: Vec<(i32, i32)> = d_objs[..18].iter().map(|&oid| (oid, 1)).collect();
+        let sq = c1.next_seq();
+        c1.request_package_send(char_1b_i32, &fill_18).map_err(fail_msg)?;
+        let _ = c1
+            .wait_packet(sq, timeout, |p| p.opcode == Some(0x1b))
+            .map_err(|e| fail_ev("fill freight to 20 slots missing 0x1b", e))?;
+        if read_freight_rows_ro(db_path, char_1b_id).map_err(fail_msg)?.len() != 20 {
+            return Err(fail_msg("freight did not reach exactly 20 slots"));
+        }
+
+        // Reopen freight-deposit -> 0x9e: 21st distinct item MUST fail with 0x25.
+        let _ = talk_to_npc_at(&mut c1, BALLIN_ID, BALLIN_SPOT, timeout).map_err(fail_msg)?;
+        let sq = c1.next_seq();
+        c1.bypass("warehouse freight-deposit").map_err(fail_msg)?;
+        let p_to = c1.wait_packet(sq, timeout, |p| p.opcode == Some(0xc2)).map_err(fail_msg)?;
+        wait_trailing_action_failed(&mut c1, p_to.seq, timeout, "cap freight-deposit 0xc2")?;
+        let sq = c1.next_seq();
+        c1.request_package_sendable_item_list(char_1b_i32).map_err(fail_msg)?;
+        let p_send = c1.wait_packet(sq, timeout, |p| p.opcode == Some(0xc3)).map_err(fail_msg)?;
+        wait_trailing_action_failed(&mut c1, p_send.seq, timeout, "cap freight 0x9e -> 0xc3")?;
+        let sq = c1.next_seq();
+        c1.request_package_send(char_1b_i32, &[(d_objs[18], 1)]).map_err(fail_msg)?;
+        let _ = c1
+            .wait_packet(sq, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("21st distinct freight slot not refused with 0x25", e))?;
+        if read_freight_rows_ro(db_path, char_1b_id).map_err(fail_msg)?.len() != 20 {
+            return Err(fail_msg("freight exceeded 20-slot C4 cap in DB"));
+        }
+
+        // Merging into existing Healing Potion stack at 20/20 MUST succeed (0 new slots).
+        let sq = c1.next_seq();
+        c1.request_package_send(char_1b_i32, &[(hp_merge_obj, 1)]).map_err(fail_msg)?;
+        let _ = c1
+            .wait_packet(sq, timeout, |p| p.opcode == Some(0x1b))
+            .map_err(|e| fail_ev("stack merge at 20/20 freight cap failed", e))?;
+        let f_rows_20 = read_freight_rows_ro(db_path, char_1b_id).map_err(fail_msg)?;
+        if f_rows_20.len() != 20
+            || !f_rows_20.iter().any(|r| r.1 == HEALING_POTION_ID && r.2 == 6)
+        {
+            return Err(fail_ev("20/20 freight merge mismatch", format!("{f_rows_20:?}")));
+        }
+
+        // Sender cannot see recipient's freight.
+        let _ = talk_to_npc_at(&mut c1, BALLIN_ID, BALLIN_SPOT, timeout).map_err(fail_msg)?;
+        let sq = c1.next_seq();
+        c1.bypass("warehouse freight-withdraw").map_err(fail_msg)?;
+        let p_s_wd = c1
+            .wait_packet(sq, timeout, |p| p.opcode == Some(0x42))
+            .map_err(|e| fail_ev("sender freight-withdraw missing 0x42", e))?;
+        wait_trailing_action_failed(&mut c1, p_s_wd.seq, timeout, "sender freight-withdraw 0x42")?;
+        let s_wd = decode_warehouse_list(&p_s_wd.body, 0x42)
+            .map_err(|e| fail_ev("decode sender 0x42 failed", e.to_string()))?;
+        if s_wd.wh_type != 4 || !s_wd.items.is_empty() {
+            return Err(fail_ev("sender saw recipient freight or wrong wh_type", format!("{s_wd:?}")));
+        }
+
+        // 7. Relog as CHAR_1B at a DIFFERENT town's Freightman Aldo (7057, Dion).
+        c1.logout_graceful(Duration::from_secs(2));
+        let (mut c1b, info_b) =
+            C4WireClient::connect_direct_zero_auth("127.0.0.1", game_port, ACC_1, timeout)
+                .map_err(|e| fail_ev("ACC_1 login for CHAR_1B failed", e))?;
+        let slot_1b = info_b
+            .chars
+            .iter()
+            .position(|ch| ch.name == CHAR_1B)
+            .ok_or_else(|| fail_msg("CHAR_1B missing in lobby"))? as i32;
+        let _ = c1b
+            .enter_world_wait_items(slot_1b, true, timeout)
+            .map_err(|e| fail_ev("enter world CHAR_1B failed", e))?;
+        c1b_opt = Some(c1b);
+        let c1b = c1b_opt.as_mut().expect("set above");
+
+        let _ = talk_to_npc_at(c1b, ALDO_ID, ALDO_SPOT, timeout).map_err(fail_msg)?;
+        let sq = c1b.next_seq();
+        c1b.bypass("warehouse freight-withdraw").map_err(fail_msg)?;
+        let p_b_wd = c1b
+            .wait_packet(sq, timeout, |p| p.opcode == Some(0x42))
+            .map_err(|e| fail_ev("recipient freight-withdraw missing 0x42", e))?;
+        wait_trailing_action_failed(c1b, p_b_wd.seq, timeout, "recipient freight-withdraw 0x42")?;
+        let b_wd = decode_warehouse_list(&p_b_wd.body, 0x42)
+            .map_err(|e| fail_ev("decode recipient 0x42 failed", e.to_string()))?;
+        if b_wd.wh_type != 4 || b_wd.items.len() != 20 {
+            return Err(fail_ev("recipient 0x42 freight list mismatch (expected 20 slots)", format!("{b_wd:?}")));
+        }
+        let f_ss_id = b_wd
+            .items
+            .iter()
+            .find(|it| it.item_id == SHORT_SWORD_ID && it.amount == 1)
+            .ok_or_else(|| fail_msg("recipient 0x42 missing Short Sword"))?
+            .object_id;
+        let f_hp_id = b_wd
+            .items
+            .iter()
+            .find(|it| it.item_id == HEALING_POTION_ID && it.amount == 6)
+            .ok_or_else(|| fail_msg("recipient 0x42 missing Healing Potions (6)"))?
+            .object_id;
+
+        // Negative over-withdraw control.
+        let sq = c1b.next_seq();
+        c1b.warehouse_withdraw_items(&[(f_hp_id, 7)]).map_err(fail_msg)?;
+        let _ = c1b
+            .wait_packet(sq, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("freight over-withdraw not refused with 0x25", e))?;
+        if read_freight_rows_ro(db_path, char_1b_id).map_err(fail_msg)?.len() != 20 {
+            return Err(fail_msg("freight over-withdraw mutated DB"));
+        }
+
+        // Partial withdraw 2 of 6 Healing Potions -> 4 left in freight.
+        let sq = c1b.next_seq();
+        c1b.warehouse_withdraw_items(&[(f_hp_id, 2)]).map_err(fail_msg)?;
+        let p_b_inv = c1b
+            .wait_packet(sq, timeout, |p| p.opcode == Some(0x1b))
+            .map_err(|e| fail_ev("partial freight withdraw missing 0x1b", e))?;
+        let p_b_wd2 = c1b
+            .wait_packet(p_b_inv.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x42))
+            .map_err(|e| fail_ev("partial freight withdraw missing 0x42", e))?;
+        let b_wd2 = decode_warehouse_list(&p_b_wd2.body, 0x42)
+            .map_err(|e| fail_ev("decode 0x42 after partial withdraw", e.to_string()))?;
+        if b_wd2.wh_type != 4
+            || !b_wd2
+                .items
+                .iter()
+                .any(|it| it.object_id == f_hp_id && it.amount == 4)
+        {
+            return Err(fail_ev("partial freight withdraw remaining mismatch", format!("{b_wd2:?}")));
+        }
+
+        // Withdraw remaining 4 Healing Potions + 1 Short Sword (18 D-grade items remain).
+        let sq = c1b.next_seq();
+        c1b.warehouse_withdraw_items(&[(f_hp_id, 4), (f_ss_id, 1)]).map_err(fail_msg)?;
+        let p_b_inv = c1b
+            .wait_packet(sq, timeout, |p| p.opcode == Some(0x1b))
+            .map_err(|e| fail_ev("final freight withdraw missing 0x1b", e))?;
+        let b_inv = decode_items_list(&p_b_inv.body)
+            .map_err(|e| fail_ev("decode recipient 0x1b failed", e.to_string()))?;
+        if !b_inv
+            .items
+            .iter()
+            .any(|it| it.item_id == SHORT_SWORD_ID && it.amount == 1)
+            || !b_inv
+                .items
+                .iter()
+                .any(|it| it.item_id == HEALING_POTION_ID && it.amount == 6)
+        {
+            return Err(fail_ev("recipient inventory missing withdrawn freight items", format!("{b_inv:?}")));
+        }
+        if read_freight_rows_ro(db_path, char_1b_id).map_err(fail_msg)?.len() != 18 {
+            return Err(fail_msg("expected 18 remaining freight rows after partial+full pickup"));
+        }
+
+        Ok(format!(
+            "Freight 0x9e/0x9f/0xc2/0xc3 + 20-slot cap + 20/20 merge + pickup 0x42(type=4)/0x32 across Ballin(7322)->Aldo(7057) with 2000 adena fee and guards verified (sender={char_1a_id}, recipient={char_1b_id}, outsider={char_2a_id})"
+        ))
+    })();
+
+    if let Some(mut c1b) = c1b_opt {
+        c1b.logout_graceful(Duration::from_secs(2));
+    } else {
+        c1.logout_graceful(Duration::from_secs(2));
+    }
+    c2.logout_graceful(Duration::from_secs(2));
+    res
+}
+
+fn check_d1_castle_shop_tax_live(
+    config: &OracleConfig,
+    ctx: &mut OracleCtx,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    let (mut harness, game_port) = spawn_parity_harness(config, "l2-oracle-c4-tax-", false)
+        .map_err(|e| fail_ev("castle_shop_tax_live spawn harness failed", e))?;
+    let db_path = harness.db_path().to_path_buf();
+
+    const ACC_1: &str = "headless_tx1";
+    const CHAR_1: &str = "HeadlessTx1";
+    const ACC_2: &str = "headless_tx2";
+    const CHAR_2: &str = "HeadlessTx2";
+    const GRAND_MASTER_BITZ_ID: i32 = 7026;
+    const GRAND_MASTER_BITZ_SPOT: (i32, i32, i32) = (-83_326, 242_964, -3_718);
+    const SIMPLON_ID: i32 = 7253;
+    const SIMPLON_SPOT: (i32, i32, i32) = (-15_132, 123_282, -3_107);
+    const GLUDIO_CHAMBERLAIN_ID: i32 = 12_252;
+    const GLUDIO_CHAMBERLAIN_SPOT: (i32, i32, i32) = (-18_184, 108_816, -2_480);
+    const ROUND_SHIELD_ID: i32 = 102;
+    const BASE_PRICE: i64 = 8_532;
+    const GLUDIO_ID: i64 = 1;
+    const ADEN_ID: i64 = 5;
+
+    let res: Result<String, (String, Option<String>)> = (|| {
+        let (mut c1, _) = login_or_create_char(game_port, ACC_1, CHAR_1, 0, timeout)
+            .map_err(|e| fail_ev("tax login CHAR_1 failed", e))?;
+        let (mut c2, _) = match login_or_create_char(game_port, ACC_2, CHAR_2, 0, timeout) {
+            Ok(pair) => pair,
+            Err(e) => {
+                c1.close_now();
+                return Err(fail_ev("tax login CHAR_2 failed", e));
+            }
+        };
+
+        let inner: Result<String, (String, Option<String>)> = (|| {
+            admin_give_adena(&mut c1, CHAR_1, 2_000_000, timeout).map_err(fail_msg)?;
+            admin_give_adena(&mut c2, CHAR_2, 2_000_000, timeout).map_err(fail_msg)?;
+
+            // 1. Ownerless 0% baseline at Gludio merchant Simplon (7253).
+            let ad0 = read_char_adena_ro(&db_path, CHAR_1).map_err(fail_msg)?;
+            let _ = talk_to_npc_at(&mut c1, SIMPLON_ID, SIMPLON_SPOT, timeout).map_err(fail_msg)?;
+            let sq = c1.next_seq();
+            c1.bypass("buy-shop npc").map_err(fail_msg)?;
+            let p_list0 = c1
+                .wait_packet(sq, timeout, |p| p.opcode == Some(0x11))
+                .map_err(|e| fail_ev("Simplon ownerless 0x11 failed", e))?;
+            wait_trailing_action_failed(&mut c1, p_list0.seq, timeout, "Simplon ownerless 0x11")?;
+            let list0 = decode_purchase_list(&p_list0.body)
+                .map_err(|e| fail_ev("decode Simplon 0x11 failed", e.to_string()))?;
+            let p0 = list0
+                .entries
+                .iter()
+                .find(|(id, _)| *id == ROUND_SHIELD_ID)
+                .ok_or_else(|| fail_msg("Simplon missing Round Shield (102)"))?
+                .1;
+            if p0 != BASE_PRICE {
+                return Err(fail_msg(format!(
+                    "ownerless Simplon price for 102 expected {BASE_PRICE}, got {p0}"
+                )));
+            }
+            let sq = c1.next_seq();
+            send_purchase_many_raw(&mut c1, list0.list_id, &[(ROUND_SHIELD_ID, 1)])
+                .map_err(fail_msg)?;
+            let _ = c1
+                .wait_packet(sq, timeout, |p| p.opcode == Some(0x1b))
+                .map_err(|e| fail_ev("ownerless Simplon buy missing 0x1b", e))?;
+            let ad0_after = read_char_adena_ro(&db_path, CHAR_1).map_err(fail_msg)?;
+            let (own0, _, tr0, inc0) =
+                read_castle_finance_ro(&db_path, GLUDIO_ID).map_err(fail_msg)?;
+            if ad0 - ad0_after != BASE_PRICE || own0.is_some() || tr0 != 0 || inc0 != 0 {
+                return Err(fail_msg(format!(
+                    "ownerless baseline mismatch: delta={} own={own0:?} tr={tr0} inc={inc0}",
+                    ad0 - ad0_after
+                )));
+            }
+
+            // 2. Non-admin guard: active_admin_panel was cleared by NPC talk; admin-castle-owner MUST fail.
+            let sq = c1.next_seq();
+            c1.bypass("admin-castle-owner 1 15").map_err(fail_msg)?;
+            let _ = c1
+                .wait_packet(sq, timeout, |p| p.opcode == Some(0x25))
+                .map_err(|e| fail_ev("admin-castle-owner without .admin open not refused", e))?;
+
+            // 3. Create TaxClanA via Bitz (7026), assign Gludio (1) with 15% tax via .admin sandbox.
+            admin_set_level(&mut c1, 20, timeout).map_err(fail_msg)?;
+            let _ = talk_to_npc_at(&mut c1, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout)
+                .map_err(fail_msg)?;
+            let sq = c1.next_seq();
+            c1.bypass("clan create TaxClanA").map_err(fail_msg)?;
+            let p_clan_a = c1
+                .wait_packet(sq, timeout, |p| p.opcode == Some(0x0f))
+                .map_err(|e| fail_ev("clan create TaxClanA missing 0x0f reply", e))?;
+            let h_clan_a = decode_npc_html_message(&p_clan_a.body)
+                .map_err(|e| fail_ev("decode TaxClanA html", e.to_string()))?;
+            if !h_clan_a.html.contains("TaxClanA") || !h_clan_a.html.contains("has been created") {
+                return Err(fail_ev("TaxClanA creation HTML unexpected", h_clan_a.html));
+            }
+            let clan_a_id = read_clan_id_ro(&db_path, "TaxClanA").map_err(fail_msg)?;
+            open_admin_panel(&mut c1, timeout).map_err(fail_msg)?;
+            let sq = c1.next_seq();
+            c1.bypass("admin-castle-owner 1 15").map_err(fail_msg)?;
+            let _ = c1
+                .wait_packet(sq, timeout, |p| p.opcode == Some(0x0f))
+                .map_err(|e| fail_ev("admin-castle-owner 1 15 failed", e))?;
+            let (own1, tax1, tr1, _) =
+                read_castle_finance_ro(&db_path, GLUDIO_ID).map_err(fail_msg)?;
+            if own1 != Some(clan_a_id) || tax1 != Some(15) || tr1 != 0 {
+                return Err(fail_msg(format!(
+                    "Gludio assignment mismatch: own={own1:?} tax={tax1:?} tr={tr1}"
+                )));
+            }
+
+            // 4. Chamberlain (12252) authorization + Seven Signs limit checks.
+            let _ = talk_to_npc_at(&mut c2, GLUDIO_CHAMBERLAIN_ID, GLUDIO_CHAMBERLAIN_SPOT, timeout)
+                .map_err(fail_msg)?;
+            let sq = c2.next_seq();
+            c2.bypass("castle-chamberlain tax 10").map_err(fail_msg)?;
+            let p_out = c2
+                .wait_packet(sq, timeout, |p| {
+                    p.opcode == Some(0x0f)
+                        && decode_npc_html_message(&p.body)
+                            .is_ok_and(|h| h.html.contains("Only the castle owner clan"))
+                })
+                .map_err(|e| fail_ev("non-owner chamberlain tax 10 missing refusal HTML", e))?;
+            let _ = c2
+                .wait_packet(p_out.seq, timeout, |p| p.opcode == Some(0x25))
+                .map_err(|e| fail_ev("non-owner chamberlain tax 10 missing ActionFailed(0x25)", e))?;
+            let (_, tax_after_outsider, _, _) =
+                read_castle_finance_ro(&db_path, GLUDIO_ID).map_err(fail_msg)?;
+            if tax_after_outsider != Some(15) {
+                return Err(fail_msg("non-owner changed Gludio tax rate"));
+            }
+            let (_, ch_html) =
+                talk_to_npc_at(&mut c1, GLUDIO_CHAMBERLAIN_ID, GLUDIO_CHAMBERLAIN_SPOT, timeout)
+                    .map_err(fail_msg)?;
+            if !ch_html.contains("Tax rate: 15%") {
+                return Err(fail_ev("Chamberlain HTML missing 'Tax rate: 15%'", ch_html));
+            }
+            for bad_tax in ["16", "-1"] {
+                let sq_bad = c1.next_seq();
+                c1.bypass(&format!("castle-chamberlain tax {bad_tax}")).map_err(fail_msg)?;
+                let p_bad = c1
+                    .wait_packet(sq_bad, timeout, |p| {
+                        p.opcode == Some(0x0f)
+                            && decode_npc_html_message(&p.body).is_ok_and(|h| {
+                                h.html.contains("outside the allowed Seven Signs limit")
+                            })
+                    })
+                    .map_err(|e| fail_ev(format!("invalid tax {bad_tax} missing limit refusal HTML"), e))?;
+                let _ = c1
+                    .wait_packet(p_bad.seq, timeout, |p| p.opcode == Some(0x25))
+                    .map_err(|e| fail_ev(format!("invalid tax {bad_tax} missing ActionFailed(0x25)"), e))?;
+                let (_, tax_now, _, _) =
+                    read_castle_finance_ro(&db_path, GLUDIO_ID).map_err(fail_msg)?;
+                if tax_now != Some(15) {
+                    return Err(fail_msg(format!("invalid tax {bad_tax} mutated DB to {tax_now:?}")));
+                }
+            }
+
+            // 5. Simplon displays 15%-taxed unit price (> 8532).
+            let _ = talk_to_npc_at(&mut c2, SIMPLON_ID, SIMPLON_SPOT, timeout).map_err(fail_msg)?;
+            let sq = c2.next_seq();
+            c2.bypass("buy-shop npc").map_err(fail_msg)?;
+            let p_list15 = c2
+                .wait_packet(sq, timeout, |p| p.opcode == Some(0x11))
+                .map_err(|e| fail_ev("Simplon 15% 0x11 failed", e))?;
+            wait_trailing_action_failed(&mut c2, p_list15.seq, timeout, "Simplon 15% 0x11")?;
+            let list15 = decode_purchase_list(&p_list15.body)
+                .map_err(|e| fail_ev("decode Simplon 15% 0x11", e.to_string()))?;
+            let p15 = list15
+                .entries
+                .iter()
+                .find(|(id, _)| *id == ROUND_SHIELD_ID)
+                .ok_or_else(|| fail_msg("Simplon 15% missing 102"))?
+                .1;
+            let exp_p15 = BASE_PRICE + (BASE_PRICE * 15) / 100; // 9811
+            if p15 != exp_p15 {
+                return Err(fail_msg(format!("Simplon 15% price expected {exp_p15}, got {p15}")));
+            }
+
+            // 6. Stale-quote negative control: c1 changes tax 15% -> 10% while c2 holds 15% list open.
+            let c2_adena_pre_stale = read_char_adena_ro(&db_path, CHAR_2).map_err(fail_msg)?;
+            let sq = c1.next_seq();
+            c1.bypass("castle-chamberlain tax 10").map_err(fail_msg)?;
+            let p_tax10 = c1
+                .wait_packet(sq, timeout, |p| p.opcode == Some(0x0f))
+                .map_err(|e| fail_ev("chamberlain tax 10 failed", e))?;
+            let h_tax10 = decode_npc_html_message(&p_tax10.body)
+                .map_err(|e| fail_ev("decode chamberlain tax 10 html", e.to_string()))?;
+            if !h_tax10.html.contains("Tax rate: 10%") {
+                return Err(fail_ev("chamberlain did not switch to 10%", h_tax10.html));
+            }
+            let sq = c2.next_seq();
+            send_purchase_many_raw(&mut c2, list15.list_id, &[(ROUND_SHIELD_ID, 1)])
+                .map_err(fail_msg)?;
+            let p_speak = c2
+                .wait_packet(sq, timeout, |p| {
+                    p.opcode == Some(0x4a)
+                        && decode_speak(&p.body)
+                            .is_ok_and(|sp| sp.text.contains("shop quote has changed"))
+                })
+                .map_err(|e| fail_ev("stale quote purchase missing Speak warning", e))?;
+            wait_trailing_action_failed(&mut c2, p_speak.seq, timeout, "stale quote purchase 0x4a")?;
+            let (_, _, tr_stale, inc_stale) =
+                read_castle_finance_ro(&db_path, GLUDIO_ID).map_err(fail_msg)?;
+            if read_char_adena_ro(&db_path, CHAR_2).map_err(fail_msg)? != c2_adena_pre_stale
+                || tr_stale != 0
+                || inc_stale != 0
+            {
+                return Err(fail_msg("stale quote purchase mutated buyer adena or treasury"));
+            }
+
+            // 7. Live 10%-taxed purchase (Aden ownerless -> 100% of tax goes to Gludio treasury).
+            let _ = talk_to_npc_at(&mut c2, SIMPLON_ID, SIMPLON_SPOT, timeout).map_err(fail_msg)?;
+            let sq = c2.next_seq();
+            c2.bypass("buy-shop npc").map_err(fail_msg)?;
+            let p_list10 = c2
+                .wait_packet(sq, timeout, |p| p.opcode == Some(0x11))
+                .map_err(|e| fail_ev("Simplon 10% 0x11 failed", e))?;
+            wait_trailing_action_failed(&mut c2, p_list10.seq, timeout, "Simplon 10% 0x11")?;
+            let list10 = decode_purchase_list(&p_list10.body)
+                .map_err(|e| fail_ev("decode Simplon 10% 0x11", e.to_string()))?;
+            let p10 = list10
+                .entries
+                .iter()
+                .find(|(id, _)| *id == ROUND_SHIELD_ID)
+                .ok_or_else(|| fail_msg("Simplon 10% missing 102"))?
+                .1;
+            let tax_10 = (BASE_PRICE * 10) / 100; // 853
+            let charge_10 = BASE_PRICE + tax_10; // 9385
+            if p10 != charge_10 {
+                return Err(fail_msg(format!("Simplon 10% price expected {charge_10}, got {p10}")));
+            }
+            let c2_ad_pre = read_char_adena_ro(&db_path, CHAR_2).map_err(fail_msg)?;
+            let sq = c2.next_seq();
+            send_purchase_many_raw(&mut c2, list10.list_id, &[(ROUND_SHIELD_ID, 1)])
+                .map_err(fail_msg)?;
+            let _ = c2
+                .wait_packet(sq, timeout, |p| p.opcode == Some(0x1b))
+                .map_err(|e| fail_ev("10%-taxed Simplon buy missing 0x1b", e))?;
+            let c2_ad_post = read_char_adena_ro(&db_path, CHAR_2).map_err(fail_msg)?;
+            let (_, _, tr_10, inc_10) =
+                read_castle_finance_ro(&db_path, GLUDIO_ID).map_err(fail_msg)?;
+            if c2_ad_pre - c2_ad_post != charge_10 || tr_10 != tax_10 || inc_10 != tax_10 {
+                return Err(fail_msg(format!(
+                    "10% taxed buy mismatch: delta={} exp={charge_10} tr={tr_10} inc={inc_10} exp_tax={tax_10}",
+                    c2_ad_pre - c2_ad_post
+                )));
+            }
+
+            // 8. Live Aden tribute split: c2 creates TaxClanB and claims Aden (5) at 15%; c1 buys at Gludio (1, 10%).
+            admin_set_level(&mut c2, 20, timeout).map_err(fail_msg)?;
+            let _ = talk_to_npc_at(&mut c2, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout)
+                .map_err(fail_msg)?;
+            let sq = c2.next_seq();
+            c2.bypass("clan create TaxClanB").map_err(fail_msg)?;
+            let p_clan_b = c2
+                .wait_packet(sq, timeout, |p| p.opcode == Some(0x0f))
+                .map_err(|e| fail_ev("clan create TaxClanB missing 0x0f reply", e))?;
+            let h_clan_b = decode_npc_html_message(&p_clan_b.body)
+                .map_err(|e| fail_ev("decode TaxClanB html", e.to_string()))?;
+            if !h_clan_b.html.contains("TaxClanB") || !h_clan_b.html.contains("has been created") {
+                return Err(fail_ev("TaxClanB creation HTML unexpected", h_clan_b.html));
+            }
+            let _clan_b_id = read_clan_id_ro(&db_path, "TaxClanB").map_err(fail_msg)?;
+            open_admin_panel(&mut c2, timeout).map_err(fail_msg)?;
+            let sq = c2.next_seq();
+            c2.bypass("admin-castle-owner 5 15").map_err(fail_msg)?;
+            let _ = c2
+                .wait_packet(sq, timeout, |p| p.opcode == Some(0x0f))
+                .map_err(|e| fail_ev("admin-castle-owner 5 15 failed", e))?;
+
+            let c1_ad_pre = read_char_adena_ro(&db_path, CHAR_1).map_err(fail_msg)?;
+            let _ = talk_to_npc_at(&mut c1, SIMPLON_ID, SIMPLON_SPOT, timeout).map_err(fail_msg)?;
+            let sq = c1.next_seq();
+            c1.bypass("buy-shop npc").map_err(fail_msg)?;
+            let p_list_trib = c1
+                .wait_packet(sq, timeout, |p| p.opcode == Some(0x11))
+                .map_err(|e| fail_ev("Simplon tribute buy 0x11 failed", e))?;
+            wait_trailing_action_failed(&mut c1, p_list_trib.seq, timeout, "Simplon tribute 0x11")?;
+            let list_trib = decode_purchase_list(&p_list_trib.body)
+                .map_err(|e| fail_ev("decode tribute 0x11", e.to_string()))?;
+            let sq = c1.next_seq();
+            send_purchase_many_raw(&mut c1, list_trib.list_id, &[(ROUND_SHIELD_ID, 1)])
+                .map_err(fail_msg)?;
+            let _ = c1
+                .wait_packet(sq, timeout, |p| p.opcode == Some(0x1b))
+                .map_err(|e| fail_ev("tribute Simplon buy missing 0x1b", e))?;
+            let c1_ad_post = read_char_adena_ro(&db_path, CHAR_1).map_err(fail_msg)?;
+            let aden_credit = (tax_10 * 15) / 100; // 127
+            let gludio_credit = tax_10 - aden_credit; // 726
+            let (_, _, g_tr, g_inc) =
+                read_castle_finance_ro(&db_path, GLUDIO_ID).map_err(fail_msg)?;
+            let (_, _, a_tr, a_inc) =
+                read_castle_finance_ro(&db_path, ADEN_ID).map_err(fail_msg)?;
+            if c1_ad_pre - c1_ad_post != charge_10
+                || g_tr != tax_10 + gludio_credit
+                || g_inc != tax_10 + gludio_credit
+                || a_tr != aden_credit
+                || a_inc != aden_credit
+            {
+                return Err(fail_msg(format!(
+                    "Aden tribute split mismatch: delta={} g_tr={g_tr} g_inc={g_inc} a_tr={a_tr} a_inc={a_inc} (exp g={}, a={aden_credit})",
+                    c1_ad_pre - c1_ad_post,
+                    tax_10 + gludio_credit
+                )));
+            }
+
+            Ok(format!(
+                "Simplon(7253) ownerless 0%={BASE_PRICE} -> 15%={exp_p15} -> stale-quote refused -> 10%={charge_10} (tax={tax_10}) -> Aden(15%) tribute split (Gludio +{gludio_credit}, Aden +{aden_credit}) verified live in castle_sieges & castle_tax_income"
+            ))
+        })();
+        c1.logout_graceful(Duration::from_secs(2));
+        c2.logout_graceful(Duration::from_secs(2));
+        inner
+    })();
+
+    let tax_status = harness.stop_keep_db();
+    if !tax_status.clean {
+        let merged = match ctx.server_log_tail.take() {
+            Some(prev) => format!("{prev}
+--- castle_shop_tax_live harness ---
+{}", tax_status.log_full),
+            None => tax_status.log_full.clone(),
+        };
+        ctx.server_log_tail = Some(merged);
+        return Err(fail_ev(
+            "castle_shop_tax_live harness did not shut down cleanly",
+            tax_status.log_full,
+        ));
+    }
     res
 }
 

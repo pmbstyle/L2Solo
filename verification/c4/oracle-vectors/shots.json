@@ -29,9 +29,10 @@
       "lisvus-formulas-combat"
     ],
     "shotWeaponAudit": {
-      "totalWeaponRows": 862,
+      "totalWeaponRows": 869,
       "sourceFiles": [
         ".schema.json",
+        "c4_fishing_rods.json",
         "c4_necropolis_of_sacrifice.json",
         "c4_raid_bosses.json",
         "c4_s_grade.json",
@@ -41,15 +42,15 @@
         "weapons.json"
       ],
       "rankDistribution": {
-        "none": 137,
-        "d": 122,
-        "c": 304,
-        "b": 146,
-        "a": 100,
-        "s": 53
+        "none": 139,
+        "d": 123,
+        "c": 305,
+        "b": 147,
+        "a": 101,
+        "s": 54
       },
       "soulshotCostDistribution": {
-        "1": 360,
+        "1": 367,
         "2": 251,
         "3": 217,
         "6": 6,
@@ -59,7 +60,7 @@
         "10": 6
       },
       "spiritshotCostDistribution": {
-        "1": 379,
+        "1": 386,
         "2": 263,
         "3": 220
       },
@@ -1719,19 +1720,19 @@
         "audit": "all-weapon-templates"
       },
       "expected": {
-        "totalWeaponRows": 862,
+        "totalWeaponRows": 869,
         "minSoulshotCost": 1,
         "minSpiritshotCost": 1,
         "rankDistribution": {
-          "none": 137,
-          "d": 122,
-          "c": 304,
-          "b": 146,
-          "a": 100,
-          "s": 53
+          "none": 139,
+          "d": 123,
+          "c": 305,
+          "b": 147,
+          "a": 101,
+          "s": 54
         },
         "soulshotCostDistribution": {
-          "1": 360,
+          "1": 367,
           "2": 251,
           "3": 217,
           "6": 6,
@@ -1741,7 +1742,7 @@
           "10": 6
         },
         "spiritshotCostDistribution": {
-          "1": 379,
+          "1": 386,
           "2": 263,
           "3": 220
         }

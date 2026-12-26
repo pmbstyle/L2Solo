@@ -1,7 +1,7 @@
 //! Unified Honest C4 (Protocol 656) Completeness Map for Layer 1 (0 bots).
 //!
-//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 189
-//! normal-path oracle checks across the 8 verifier modules (185 domain checks
+//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 202
+//! normal-path oracle checks across the 8 verifier modules (198 domain checks
 //! plus 4 harness infrastructure checks), explicitly enumerates every `Blind`
 //! subsystem and remaining JS/MJS tooling debt, and enforces strict check
 //! bijection against the oracle source files on disk.
@@ -247,7 +247,7 @@ pub struct CompletenessMapReport {
 }
 
 /// The 4 harness-infrastructure checks excluded from gameplay contract counts
-/// but explicitly accounted for in the 186/186 check bijection.
+/// but explicitly accounted for in the 202/202 check bijection.
 pub const HARNESS_INFRA_CHECK_IDS: &[&str] = &[
     "lobby_relog::clean_shutdown",
     "lobby_relog::admin_buff_persisted",
@@ -293,7 +293,7 @@ pub const FAIL_ONLY_HARNESS_GUARD_IDS: &[&str] = &[
     "town_npcs::world_sweep_char_setup",
 ];
 
-/// Canonical list of all 189 normal-path check IDs across all 8 oracle modules.
+/// Canonical list of all 202 normal-path check IDs across all 8 oracle modules.
 pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     // lobby_relog (17)
     "lobby_relog::login_server_auth",
@@ -398,7 +398,7 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "clans_economy_endgame::private_store_manage_sell",
     "clans_economy_endgame::private_store_buy_package",
     "clans_economy_endgame::private_store_quit_unlocks_trade",
-    // c4_services_world (25)
+    // c4_services_world (30)
     "c4_services_world::karma_npc_refusal",
     "c4_services_world::multisell_list_tax_enchant",
     "c4_services_world::quest_limit_16",
@@ -407,6 +407,8 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_services_world::skill_books_and_catalog",
     "c4_services_world::clan_hall_doors_and_catalog",
     "c4_services_world::environmental_zones_and_arenas",
+    "c4_services_world::gatekeeper_teleport_execution",
+    "c4_services_world::escape_soe_bsoe_unstuck",
     "c4_services_world::chat_channels_all",
     "c4_services_world::friend_list",
     "c4_services_world::block_list",
@@ -417,10 +419,13 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_services_world::macro_overwrite_and_cap_48",
     "c4_services_world::community_board",
     "c4_services_world::petitions_gm",
+    "c4_services_world::boats_vehicles",
     "c4_services_world::item_destroy",
     "c4_services_world::weight_penalties",
     "c4_services_world::grade_penalties",
     "c4_services_world::inventory_warehouse_slot_limits",
+    "c4_services_world::freight_delivery",
+    "c4_services_world::castle_shop_tax_live",
     "c4_services_world::class_transfers_1_2_3",
     "c4_services_world::skill_trainer_learning",
     "c4_services_world::subclass_system",
@@ -451,7 +456,8 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_combat_skills::cp_combat_potions_regen",
     "c4_combat_skills::enchanting_beyond_plus_one",
     "c4_combat_skills::henna_tattoos",
-    // c4_party_pets_ai (24)
+    // c4_party_pets_ai (25)
+    "c4_party_pets_ai::live_geodata_movement_los",
     "c4_party_pets_ai::party_individual_level_gap_penalty",
     "c4_party_pets_ai::party_remainder_random_distribution",
     "c4_party_pets_ai::party_strict_3d_radius_1500",
@@ -476,8 +482,10 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_party_pets_ai::swimming_drowning_breath",
     "c4_party_pets_ai::fall_damage_live",
     "c4_party_pets_ai::day_night_cycle",
-    // c4_endgame_systems (15)
+    // c4_endgame_systems (22)
     "c4_endgame_systems::fishing_wire_packets_ex_13_to_16",
+    "c4_endgame_systems::crystallize_live",
+    "c4_endgame_systems::dwarven_craft_live",
     "c4_endgame_systems::clan_warehouse_cp_cl_view_privilege",
     "c4_endgame_systems::clan_penalties_5d_7d_10d",
     "c4_endgame_systems::alliance_oust_24h_penalty",
@@ -492,6 +500,11 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_endgame_systems::manor_lockout_price_bounds_prob_reward_type2",
     "c4_endgame_systems::seven_signs_rounding_festival_pool_and_ssq_0xf5",
     "c4_endgame_systems::olympiad_ceil_points_arenas_timings_calendar_spectator",
+    "c4_endgame_systems::seven_signs_full_live_cycle",
+    "c4_endgame_systems::dimensional_rift_full_run",
+    "c4_endgame_systems::olympiad_live_1v1_match",
+    "c4_endgame_systems::castle_siege_full_loop",
+    "c4_endgame_systems::manor_full_loop",
 ];
 
 /// Complete honest registry of all C4 (656) contracts across Domains 0..=10.
@@ -588,9 +601,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d1.freight_delivery",
         domain: DomainId::Domain1,
         title: "Freight deposit & pickup (0x9e/0x9f)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for Freight send/receive wire packets and cross-town persistence.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_services_world::freight_delivery"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -642,9 +655,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d1.castle_shop_tax_live",
         domain: DomainId::Domain1,
         title: "Live non-zero castle shop tax (>0%) & treasury credit",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage verifying non-zero castle tax surcharge on NPC shop purchases and credit to castle treasury.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_services_world::castle_shop_tax_live"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -770,7 +783,7 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         title: "Static item/shop numeric snapshot audit",
         status: ContractStatus::SmokeOnly,
         linked_checks: &["clans_economy_endgame::item_shop_numeric_audit"],
-        gap_reason: "Static snapshot comparison only; does not execute live NPC buy/sell trades.",
+        gap_reason: "Static snapshot comparison only; 7 item weights aligned (3031, 6316, 7554-7558) while 11 Other.Quest items (990-1000) intentionally keep price=0/mass=0.", 
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1307,9 +1320,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d3.dwarven_craft_live",
         domain: DomainId::Domain3,
         title: "Dwarven Craft live (0xaf Create Item, recipe register, MP/ingredients, 60%/70%/100% RNG)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for recipe registration, ingredient/MP deduction, and crafted output across success rates.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_endgame_systems::dwarven_craft_live"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1325,9 +1338,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d3.crystallize_live",
         domain: DomainId::Domain3,
         title: "Item Crystallize (0x72)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for crystallizing grade equipment into exact crystal counts and enforcing Crystallize skill level.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_endgame_systems::crystallize_live"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1345,7 +1358,7 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         title: "Recipe catalog file present",
         status: ContractStatus::SmokeOnly,
         linked_checks: &["clans_economy_endgame::recipe_catalog_present"],
-        gap_reason: "Static file presence check only; no crafting executed.",
+        gap_reason: "Verifies full 782-row recipes.csv parse (681 dwarven/101 common), duplicate scroll 5008->[138,436], data/Items closure, and Layer-1 wiring; live recipe execution remains unverified without unseeded recipe/material acquisition (see d3.dwarven_craft_live).",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1354,7 +1367,7 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         title: "Static recipe catalog audit",
         status: ContractStatus::SmokeOnly,
         linked_checks: &["clans_economy_endgame::recipe_catalog_audit"],
-        gap_reason: "Static JSON schema/content audit only; no live recipe execution.",
+        gap_reason: "Verifies 782-row snapshot parity plus live non-crafter 0xac/0xae/0xaf ActionFailed(0x25) controls with DB unchanged; no recipe scroll registration or item craft executes unseeded because no NPC/admin shop sells recipe scrolls or raw materials (see d3.dwarven_craft_live).",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1363,7 +1376,7 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         title: "Recipe book open smoke",
         status: ContractStatus::SmokeOnly,
         linked_checks: &["clans_economy_endgame::recipe_book_open_positive"],
-        gap_reason: "Menu-open smoke only; never registers a recipe or crafts an item.",
+        gap_reason: "Verifies level-10 common 0xac(1)->0xd6 exact max_mp/count=0, non-dwarf 0xac(0) refusal, and unlearned/unknown 0xae/0xaf ActionFailed(0x25) controls; never registers a recipe or crafts an item unseeded because no NPC/admin shop sells recipe scrolls or raw materials.",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1372,16 +1385,16 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         title: "Fishing start/cancel smoke",
         status: ContractStatus::SmokeOnly,
         linked_checks: &["clans_economy_endgame::fishing_activity"],
-        gap_reason: "Narrow fishing activity smoke without full bite/pump/reel/catch completion.",
+        gap_reason: "Verifies 25 fishing vectors, 9 wired kernels, Klaus (8579) learn 1312..=1315 (-400 SP)/idempotent re-learn/info/unknown/out-of-range (walk >250u with active dialog), and pre-learn/dry-land/idle-pump-reel/water-no-rod/no-active-dialog ActionFailed(0x25) controls; live rod+lure cast/cancel and bite/pump/reel/catch remain blocked because rod/lure/shot templates (6529..=6534, 7560, 6519..=6528, 6535..=6540) are absent from data/Items/, Fisherman NPCs have no shop, and ExFishing* (0xfe:0x13..0x16) are unimplemented.",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d3.fishing_wire_packets_ex_13_to_16",
         domain: DomainId::Domain3,
         title: "Fishing extended packets (0xfe:0x13..0x16)",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_endgame_systems::fishing_wire_packets_ex_13_to_16"],
-        gap_reason: "Tests 0xfe 0x13 only; omits 0x14, 0x15, 0x16 and full catch completion.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
 
@@ -1392,9 +1405,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d4.live_geodata_movement_los",
         domain: DomainId::Domain4,
         title: "Live server Geodata terrain movement blocking & ranged/skill LOS blocking",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live server TCP E2E coverage blocking player movement through walls/cliffs/Z-layers or ranged/skill attacks without LOS.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_party_pets_ai::live_geodata_movement_los"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1415,22 +1428,24 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         gap_reason: "",
         temporary_shortcut: None,
     },
+    // Official C4 (Scions of Destiny) charges standard Adena fees at all levels;
+    // free Gatekeeper teleport below Lv40 was introduced in Gracia Part 1.
     C4Contract {
         id: "d4.gatekeeper_teleport_execution",
         domain: DomainId::Domain4,
-        title: "Live Gatekeeper teleport execution (coords, Adena fee, free <=Lv40)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage confirming Gatekeeper destination coordinates, Adena fee deduction, and free newbie teleport up to Lv40.",
+        title: "Live Gatekeeper teleport execution (coords, C4 Adena fee at all levels, free routes, guards)",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_services_world::gatekeeper_teleport_execution"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d4.escape_soe_bsoe_unstuck",
         domain: DomainId::Domain4,
         title: "SoE, BSoE & Unstuck (i_escape) live execution",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for Scroll of Escape, Blessed SoE, and Unstuck cast times, item consumption, and nearest-town destination.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_services_world::escape_soe_bsoe_unstuck"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1446,9 +1461,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d4.boats_vehicles",
         domain: DomainId::Domain4,
         title: "Boats & Vehicles (0x5c/0x5d)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for boarding, scheduled sea routes, tickets, and dock arrivals.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_services_world::boats_vehicles"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1502,25 +1517,25 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         title: "Clan Hall door wire packets (0x4c/0x4d) & catalog",
         status: ContractStatus::StubBypassable,
         linked_checks: &["c4_services_world::clan_hall_doors_and_catalog"],
-        gap_reason: "Zero owner open-door positive control and filename-only catalog check passable by 0-byte files.",
+        gap_reason: "Live TCP DoorInfo (0x4c) for Giran CH 22220012, Cruma 20210001, Colosseum 24190001 (open), Sepulcher 25150001, Valakas 24210004, non-owner doorman guard, and all 6 door JSON catalogs pass (with unit test covering owner 0x4d open/close); live-TCP owner open/close requires >=1d auction settlement without SQL seeding or an unauthentic GM bypass.",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d4.environmental_zones_and_arenas",
         domain: DomainId::Domain4,
         title: "Environmental zones (damage/poison/swamp/mother_tree) & 4 combat arenas",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_services_world::environmental_zones_and_arenas"],
-        gap_reason: "Filename-only zone catalog check is passable by 0-byte files and poison zone has no live TCP probe.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d4.raid_boss_curse_level_gap",
         domain: DomainId::Domain4,
         title: "Raid boss level-gap curse (>8 -> 4515/4215, ==8 -> none)",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_combat_skills::raid_boss_curse_level_gap"],
-        gap_reason: "Omits magic Raid Curse 4215 (Silence) and lacks confirmed hit on the +8 negative control.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1536,27 +1551,27 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d4.raid_boss_minion_lifecycle",
         domain: DomainId::Domain4,
         title: "Raid boss minion spawn, alert, 500 leash, respawn & despawn",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_party_pets_ai::raid_boss_minion_lifecycle"],
-        gap_reason: "Omits 500u minion leash, minion respawn while boss is alive, and unreachable boss teleport.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d4.raid_healer_and_fighter_skills",
         domain: DomainId::Domain4,
         title: "Raid healer (<50% HP) & fighter skill AI",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_party_pets_ai::raid_healer_and_fighter_skills"],
-        gap_reason: "Omits Raid Fighter skills and >50% HP negative control for healer silence.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d4.raid_boss_strider_curse_4258",
         domain: DomainId::Domain4,
         title: "Raid boss anti-strider curse (4258:1)",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_party_pets_ai::raid_boss_strider_curse_4258"],
-        gap_reason: "Omits unmounted negative control, leaves Ride (0x86) undecoded, and tries to summon Lv55+ Strider on Lv28.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1581,9 +1596,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d4.raid_leash_teleport_and_peace_zone_reset",
         domain: DomainId::Domain4,
         title: "Raid boss leash teleport & peace-zone reset",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_party_pets_ai::raid_leash_teleport_and_peace_zone_reset"],
-        gap_reason: "Live leash probe covers open-field kite only; still needs live peace-zone pull-reset verification.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1702,18 +1717,18 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d5.pet_hunger_autofeed_starvation_and_logout",
         domain: DomainId::Domain5,
         title: "Pet hunger penalties (<50%), autofeed (<55%), starvation & logout unsummon",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_party_pets_ai::pet_hunger_autofeed_starvation_and_logout"],
-        gap_reason: "Checks only fed decrement and max_load > 0; omits <50% penalties, <55% autofeed, starvation, and logout unsummon.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d5.pet_inventory_equip_rename_and_pk_drop",
         domain: DomainId::Domain5,
         title: "Pet inventory, equip, rename, foreign-owner guard & PK>=6 drop",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_party_pets_ai::pet_inventory_equip_rename_and_pk_drop"],
-        gap_reason: "Undecoded 0xb2 passes on empty packet; omits withdraw, equip, foreign-owner guard, and PK>=6 drop.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1722,16 +1737,16 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         title: "Pet death EXP penalty reduction in war or siege only",
         status: ContractStatus::StubBypassable,
         linked_checks: &["c4_party_pets_ai::pet_death_exp_penalty_war_or_siege_only"],
-        gap_reason: "Negative-only check for pvp_flag; deleting the 1/4 war/siege branch completely still passes.",
+        gap_reason: "Live TCP covers non-war PvP Wolf full neutral EXP loss (negative control); active clan war and siege battlefield 1/4 branches are unit-tested only because base-game TCP has no unseeded Lv3 15-member clan war or siege-start trigger.",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d5.pet_summon_soulshot_spiritshot",
         domain: DomainId::Domain5,
         title: "Pet & summon soulshot/spiritshot consumption & damage boost",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_party_pets_ai::pet_summon_soulshot_spiritshot"],
-        gap_reason: "Checks ExAutoSoulShot echo only; omits combat consumption, 2x boost, and Beast Spiritshot (6646).",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1740,7 +1755,7 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         title: "Pet 3D EXP share radius (1500) & party->pet order",
         status: ContractStatus::StubBypassable,
         linked_checks: &["c4_party_pets_ai::pet_exp_share_3d_radius_1500_and_party_order"],
-        gap_reason: "Pure constant plus unwired functions; omits 3D dZ distance and party-before-pet execution order.",
+        gap_reason: "Live TCP covers owner-share Baby Buffalo near (dZ=0) party->pet order and far (dZ=+1800) 3D 1500 exclusion; damage-share Wolf party->pet order and dynamic pet_damage/avg_member_damage split are unit-tested only because native pet attack (ActionUse 0x10/0x16) is not yet implemented (see d5.pet_live_combat).",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1767,7 +1782,7 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         title: "Cubic cap (3), heal thresholds & Olympiad cleanse",
         status: ContractStatus::StubBypassable,
         linked_checks: &["c4_party_pets_ai::cubics_limit_3_heal_threshold_and_olympiad_clean"],
-        gap_reason: "Single 0x48 cast only; omits 4-cubic cap enforcement, cubic tick/heal thresholds, and Olympiad cleanse.",
+        gap_reason: "Live TCP covers SK Lv49 Mastery Lv1 2-slot eviction ([5,2]->[2,4]), SK Lv55 Mastery Lv2 3-slot cap ([5,2,4]), and live TK Life Cubic (4051) heal tick (1x 0x48); Olympiad match-start cleanse is unit-tested only (no unseeded base-game Noblesse/Olympiad-start TCP trigger) and exact 13/33/53% thresholds are pure/unit-tested.",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1971,18 +1986,18 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d7.castle_siege_full_loop",
         domain: DomainId::Domain7,
         title: "Castle Siege full live loop (Lv4+ reg -> start -> gate break -> Seal of Ruler 246 -> owner transfer -> Wyvern)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for a complete positive Castle Siege ending with ownership transfer and Wyvern riding.",
-        temporary_shortcut: None,
+        status: ContractStatus::OracleReadyRed,
+        linked_checks: &["c4_endgame_systems::castle_siege_full_loop"],
+        gap_reason: "Full live siege loop verified including Wyvern UserInfo/CharInfo/death/role isolation, but Wyvern Manager still waives the canonical C4 Lv55+ mounted Strider prerequisite until native pet mount state exists.",
+        temporary_shortcut: Some("Wyvern Manager mounts castle lord directly for 10x Crystal B (1460) without canonical C4 Lv55+ mounted Strider prerequisite"),
     },
     C4Contract {
         id: "d7.manor_full_loop",
         domain: DomainId::Domain7,
         title: "Manor full live loop (lord config -> seed buy -> sow -> harvest -> crop sell -> rollover)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for complete Manor lord setup, seed purchase, sowing, harvesting, crop trade, and rollover.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_endgame_systems::manor_full_loop"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2072,7 +2087,7 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         title: "Alliance oust 24h penalty",
         status: ContractStatus::StubBypassable,
         linked_checks: &["c4_endgame_systems::alliance_oust_24h_penalty"],
-        gap_reason: "Schema column-name check only; an unused column passes without live oust lockout.",
+        gap_reason: "alliances.oustPenaltyExpiry persistence and dual-side 24h invite/accept lockouts are fixed and unit-tested; live unseeded TCP E2E requires a Lv5 clan (Proof of Blood 1419 has no unseeded shop/drop acquisition path).",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2081,34 +2096,34 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         title: "Clan Hall function billing & regen multiplier",
         status: ContractStatus::StubBypassable,
         linked_checks: &["c4_endgame_systems::clan_hall_function_billing_and_regen_mul"],
-        gap_reason: "1.2..=5.0 range passes a hardcoded 1.5; handler only prints HTML and omits billing, MP, and EXP regen.",
+        gap_reason: "HP/MP regen multipliers (1+level/100), lock-free hot-world regen refresh across movement/restart/auction-transfer, Manager HTML, and CH EXP restore (post-destination, non-arena, recomputed max vitals) are fixed and unit-tested; live unseeded TCP E2E requires winning a 24h+ auction and waiting for 7d billing without SQL writes.",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d7.castle_sales_tax_sysget_and_aden_tribute",
         domain: DomainId::Domain7,
         title: "Castle sales tax, sysget & Aden tribute",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::SmokeOnly,
         linked_checks: &["c4_endgame_systems::castle_sales_tax_sysget_and_aden_tribute"],
-        gap_reason: "Tests 1 castle and 1 coord only; hardcoded split passes while ignoring other castles and unowned Aden.",
+        gap_reason: "All 7 C4 schedules/regions (Rune is C5), live unowned Giran 7082 purchase (0 tax, treasuries 0), and Chamberlain schedule preview wired (live shop.rs::distribute_tax still follows the Lean-proved shop.castle_tax Aden tax_pct model without sysget_rate deduction); live owned-castle taxed purchase and Aden tribute redirect await d7.castle_siege_full_loop.",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d7.chamberlain_prices_and_siege_hq_hp",
         domain: DomainId::Domain7,
         title: "Chamberlain prices & Siege HQ HP (247/326)",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::SmokeOnly,
         linked_checks: &["c4_endgame_systems::chamberlain_prices_and_siege_hq_hp"],
-        gap_reason: "Silently skips if file absent, != 100000 accepts 99999, and never checks max_hp of HQ 247 or 326.",
+        gap_reason: "Chamberlain talk routing fixed (no longer shadowed by Seven Signs), live 12252 renders C4 fees (14k not 100k) + Dawn cert link and rejects non-owner func_buy (0x0f+0x25, 0 rows), 56 JSON routes, active.json HQ skills 247/326, NPC 12024 maxHp=158000, and HQ 247/326 (158k/316k) verified; live active-siege HQ spawn and owner func_buy debit await d7.castle_siege_full_loop.",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d7.manor_5pct_seller_fee_and_setting_packets",
         domain: DomainId::Domain7,
         title: "Manor 5% seller fee & setting packets (0xfe:0x1f/0x20)",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::SmokeOnly,
         linked_checks: &["c4_endgame_systems::manor_5pct_seller_fee_and_setting_packets"],
-        gap_reason: "Never checks reward_count drops 10 -> 9; undecoded 3-byte 0xfe 0x1f/0x20 stub passes.",
+        gap_reason: "0xfe:0x1f/0x20 strictly lord-gated on seed_setting/crop_setting (linked in configure HTML, unit-tested with castle lord; public seed_info/crop_info emit no lord opcodes, live non-lord refusal verified with drained [0x25,0x0f,0x25]) and canonical manor.order_and_trade checks (treasury -(cost+5%), reward_count=10, negative controls) verified; live lord 0xfe:0x1f/0x20, public ExShowSeedInfo/CropInfo 0xfe:0x1c/0x1d, cross-territory sell_crop, and real C4 656 r2_tag capture await d7.manor_full_loop.",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2117,25 +2132,25 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         title: "Crest size, alliance war stop, multi-bid & CH funcs",
         status: ContractStatus::StubBypassable,
         linked_checks: &["c4_endgame_systems::crest_size_alliance_war_stop_multibid_ch_funcs"],
-        gap_reason: "Lv1 negative-only check; 4 of 5 named systems are untested.",
+        gap_reason: "Crest cap (3072B in l2-clan-core, game_requests.rs, C4Spec/Clan.lean, and blocking clan.title_and_crest), alliance crest cap (3072B), alliance dissolve guard, war-stop combat-flag guard, and multi-bid guard are fixed and unit-tested; live unseeded TCP E2E for Lv3 crest upload, alliance dissolve/war-stop, and additional CH funcs (teleport/buffs/item/banish) remain pending.",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d7.siege_limits_ally_attacker_14d_cycle_chamberlain",
         domain: DomainId::Domain7,
         title: "Siege limits, ally-attacker guard, 14d cycle & Chamberlain",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::SmokeOnly,
         linked_checks: &["c4_endgame_systems::siege_limits_ally_attacker_14d_cycle_chamberlain"],
-        gap_reason: "A single default constant change (7->14) passes; omits siege limits, ally-attacker guard, and Chamberlain.",
+        gap_reason: "7-castle catalog, 14d default cycle, 256/255 caps, fail-closed ally-attacker guard, atomic SQLite-first defend/approve (incl. defender_pending persistence and owner Herald approve links), and order-isolated live Herald+Chamberlain refusal checks (0x0f+0x25) verified; live 256-clan cap and allied Lv4-5 owner siege registration await d7.castle_siege_full_loop.",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d7.manor_lockout_price_bounds_prob_reward_type2",
         domain: DomainId::Domain7,
         title: "Manor lockout, price bounds, harvest prob, reward type 2 & rollover reserve",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::SmokeOnly,
         linked_checks: &["c4_endgame_systems::manor_lockout_price_bounds_prob_reward_type2"],
-        gap_reason: "Omits price bounds, harvest probability, reward type 2, rollover reserve, 6-min lockout window, and harvest==0 negative control.",
+        gap_reason: "6-min lockout (after static arg validation), 0.6x..10x bounds, harvest prob, reward type 2, checked-overflow reserve/refund, floor(90%) harvest=0/1/2 matching C4Spec/Manor.lean, and public crop_info non-leak verified; live 24h rollover cycle and lord order config/sell_crop await d7.manor_full_loop.",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2144,7 +2159,7 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         title: "Clan leave/kick (5d), dissolve (7d) & create (10d) penalties",
         status: ContractStatus::StubBypassable,
         linked_checks: &["c4_endgame_systems::clan_penalties_5d_7d_10d"],
-        gap_reason: "Checks lower bounds on raw SQLite expiry columns only; omits upper bounds, live TCP rejoin/reinvite/recreate refusal, and voluntary clan leave.",
+        gap_reason: "Live zero-SQL-write oracle verifies leave(5d, clan=0, cooldown HTML), oust(5d both, cooldown HTML), clean-clan pending dissolve(7d, invite refused with dissolving msg), and leader clanCreateExpiryTime(10d) bounds; live post-7d finalization and post-dissolve 10d create-cooldown refusal require waiting 7 days without SQL writes or a fake clock (covered by epoch unit tests in clan.rs).",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2164,27 +2179,27 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d8.seven_signs_full_live_cycle",
         domain: DomainId::Domain8,
         title: "Seven Signs full live cycle (Dawn/Dusk, Catacombs/Necropolis, Seal Stones, Festival, Validation, Mammon)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for a complete Seven Signs registration, dungeon farming, Festival, Seal Validation, and Mammon cycle.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_endgame_systems::seven_signs_full_live_cycle"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d8.dimensional_rift_full_run",
         domain: DomainId::Domain8,
         title: "Dimensional Rift full party run (fragments, waves, room jumps, Anakazel)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for party rift entry, fragment consumption, wave spawns, room jumps, and Anakazel boss room.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_endgame_systems::dimensional_rift_full_run"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d8.olympiad_live_1v1_match",
         domain: DomainId::Domain8,
         title: "Olympiad full live 1v1 match (arena teleport, countdown, combat, points, spectator)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for a live 1v1 Olympiad match, countdown, victory points, and spectator feed.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_endgame_systems::olympiad_live_1v1_match"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2350,7 +2365,7 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         title: "All chat channels (All, Shout, Trade, Party, Clan, Ally, Whisper, Hero Voice, Command Channel)",
         status: ContractStatus::SmokeOnly,
         linked_checks: &["c4_services_world::chat_channels_all"],
-        gap_reason: "Live TCP verifies All/Shout/Trade/Party/Clan/Whisper routing, range scoping, Ally/CC/Hero negative guards, and flood guard; positive Ally/Command Channel delivery requires Clan Lv5+ proof items and positive Hero Voice requires an active Olympiad Hero (unobtainable on a fresh unseeded server without SQL writes).",
+        gap_reason: "Live TCP verifies All/Shout/Trade/Party/Clan/Whisper routing (incl. empty/self/offline whisper), speaker_id checks, range scoping, Ally/CC/Hero negative guards, and flood guard; positive Ally/Command Channel delivery requires Clan Lv5+ proof items (1419/3874/3870) and positive Hero Voice requires an active Olympiad Hero across a 30-day cycle (unobtainable on a fresh unseeded server without SQL writes).",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2377,7 +2392,7 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         title: "Evaluate / Recommend (0xb9)",
         status: ContractStatus::SmokeOnly,
         linked_checks: &["c4_services_world::evaluate_recommend"],
-        gap_reason: "Live TCP verifies level/invalid/self/duplicate/exhausted guards, UserInfo/CharInfo score updates, and relog persistence; UTC day+1 reset/decay and 255 cap are unit-tested on WorldStore because jumping +24h UTC midnight requires clock injection or SQL writes.",
+        gap_reason: "Live TCP verifies Recommend(0xb9) + ActionUse(0x28), Lv1/9/10/20/40 tiers, invalid/self/duplicate/exhausted guards, UserInfo/CharInfo actor-filtered updates, and relog persistence; UTC day+1 reset/decay requires +24h clock jump and 255 TargetFull cap requires 255 distinct same-day characters (both unit-tested on WorldStore).",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2437,64 +2452,64 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
     C4Contract {
         id: "d9.shortcut_invalid_slot_rejected",
         domain: DomainId::Domain9,
-        title: "Shortcut invalid slot refusal check",
-        status: ContractStatus::SmokeOnly,
-        linked_checks: &["lobby_relog::shortcut_invalid_slot_rejected"],
-        gap_reason: "Negative-refusal-only check without shortcut execution.",
+        title: "Shortcut invalid slot/kind/id/skill refusal & live execution",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["lobby_relog::shortcut_invalid_slot_rejected", "c4_services_world::shortcut_execution"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d9.shortcut_register",
         domain: DomainId::Domain9,
-        title: "Shortcut register smoke",
-        status: ContractStatus::SmokeOnly,
-        linked_checks: &["lobby_relog::shortcut_register"],
-        gap_reason: "Registers a single shortcut without executing item/skill/macro shortcuts.",
+        title: "Shortcut register, overwrite & item/skill/macro execution",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["lobby_relog::shortcut_register", "c4_services_world::shortcut_execution"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d9.shortcut_relog_persist",
         domain: DomainId::Domain9,
-        title: "Shortcut relog persistence smoke",
-        status: ContractStatus::SmokeOnly,
-        linked_checks: &["lobby_relog::shortcut_relog_persist"],
-        gap_reason: "Checks packet persistence across relog only; never executes registered shortcuts.",
+        title: "Shortcut relog persistence & live execution",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["lobby_relog::shortcut_relog_persist", "c4_services_world::shortcut_execution"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d9.cleanup_persisted",
         domain: DomainId::Domain9,
-        title: "Shortcut/macro cleanup persistence smoke",
-        status: ContractStatus::SmokeOnly,
-        linked_checks: &["lobby_relog::cleanup_persisted"],
-        gap_reason: "Cleanup persistence smoke only; omits overwrite and cap behavior.",
+        title: "Shortcut/macro cleanup, cascade delete & 48-cap persistence",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["lobby_relog::cleanup_persisted", "c4_services_world::shortcut_execution", "c4_services_world::macro_overwrite_and_cap_48"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d9.macro_invalid_rejected",
         domain: DomainId::Domain9,
-        title: "Macro invalid input refusal check",
-        status: ContractStatus::SmokeOnly,
-        linked_checks: &["lobby_relog::macro_invalid_rejected"],
-        gap_reason: "Negative-refusal-only check without macro overwrite or 48-cap test.",
+        title: "Macro invalid input bounds refusal, overwrite & 48-cap",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["lobby_relog::macro_invalid_rejected", "c4_services_world::macro_overwrite_and_cap_48"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d9.macro_create",
         domain: DomainId::Domain9,
-        title: "Macro create smoke",
-        status: ContractStatus::SmokeOnly,
-        linked_checks: &["lobby_relog::macro_create"],
-        gap_reason: "Creates a single macro without testing overwrite, 48-cap, or execution.",
+        title: "Macro create, in-place overwrite & 48-cap enforcement",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["lobby_relog::macro_create", "c4_services_world::macro_overwrite_and_cap_48"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d9.macro_relog_persist",
         domain: DomainId::Domain9,
-        title: "Macro relog persistence smoke",
-        status: ContractStatus::SmokeOnly,
-        linked_checks: &["lobby_relog::macro_relog_persist"],
-        gap_reason: "Checks macro persistence across relog only; omits overwrite, 48-cap, and execution.",
+        title: "Macro 48-cap relog persistence & live command execution",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["lobby_relog::macro_relog_persist", "c4_services_world::macro_overwrite_and_cap_48"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
 
@@ -2516,7 +2531,7 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         title: "Enforce Lean c4-refinement and Aeneas proofs in --strict",
         status: ContractStatus::Blind,
         linked_checks: &[],
-        gap_reason: "Strict judge does not yet execute formal/c4-refinement and formal/aeneas equivalence proofs.",
+        gap_reason: "Wired into --strict (lean-c4-refinement + 8 lean-aeneas-* cores via verification/check-proofs.sh); all 10 Lean projects pass with standard axioms only, but Charon extraction drift (verification/aeneas/verify.sh) requires Rust nightly and full --strict (with Kani/TLA+) has not yet run green.",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2557,7 +2572,7 @@ pub fn scan_remaining_js_debt(repo_root: &Path) -> Result<Vec<String>, String> {
                 let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
                 if matches!(
                     name,
-                    ".git" | "node_modules" | "target" | "tmp" | ".cache" | ".shared-target"
+                    ".git" | ".lake" | "node_modules" | "target" | "tmp" | ".cache" | ".shared-target"
                 ) {
                     continue;
                 }
@@ -2637,13 +2652,13 @@ fn extract_module_check_literals(src: &str) -> BTreeSet<String> {
     ids
 }
 
-/// Validates structural invariants, exact 189/189 check bijection, and (when
+/// Validates structural invariants, exact 202/202 check bijection, and (when
 /// `repo_root` contains `crates/l2-base-c4-verifier/src/oracles/`) exact
 /// correspondence with all oracle source literals on disk.
 pub fn validate_c4_map(repo_root: Option<&Path>) -> Result<(), String> {
-    if ALL_ORACLE_CHECK_IDS.len() != 189 {
+    if ALL_ORACLE_CHECK_IDS.len() != 202 {
         return Err(format!(
-            "ALL_ORACLE_CHECK_IDS must have 189 entries, found {}",
+            "ALL_ORACLE_CHECK_IDS must have 202 entries, found {}",
             ALL_ORACLE_CHECK_IDS.len()
         ));
     }

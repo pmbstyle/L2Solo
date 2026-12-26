@@ -1103,6 +1103,24 @@ impl C4WireClient {
         self.send_packet(w)
     }
 
+    /// Sends `ValidatePosition (0x48)`.
+    pub fn validate_position(
+        &mut self,
+        loc_x: i32,
+        loc_y: i32,
+        loc_z: i32,
+        head: i32,
+        vehicle_id: i32,
+    ) -> Result<(), String> {
+        let mut w = PacketWriter::new(0x48);
+        w.write_d(loc_x)
+            .write_d(loc_y)
+            .write_d(loc_z)
+            .write_d(head)
+            .write_d(vehicle_id);
+        self.send_packet(w)
+    }
+
     /// Sends `Action (0x04)`.
     pub fn action(
         &mut self,
@@ -1722,6 +1740,32 @@ impl C4WireClient {
         self.send_raw(&raw)
     }
 
+    /// Sends C4 `RequestPackageSendableItemList (0x9e)`.
+    pub fn request_package_sendable_item_list(&mut self, target_char_id: i32) -> Result<(), String> {
+        let mut w = PacketWriter::new(0x9e);
+        w.write_d(target_char_id);
+        self.send_packet(w)
+    }
+
+    /// Sends C4 `RequestPackageSend (0x9f)` exact-length frame (`9 + count * 8`).
+    pub fn request_package_send(
+        &mut self,
+        target_char_id: i32,
+        pairs: &[(i32, i32)],
+    ) -> Result<(), String> {
+        let count = i32::try_from(pairs.len())
+            .map_err(|_| format!("package send count overflow: {}", pairs.len()))?;
+        let mut raw = Vec::with_capacity(9 + pairs.len() * 8);
+        raw.push(0x9f);
+        raw.extend_from_slice(&target_char_id.to_le_bytes());
+        raw.extend_from_slice(&count.to_le_bytes());
+        for &(oid, amount) in pairs {
+            raw.extend_from_slice(&oid.to_le_bytes());
+            raw.extend_from_slice(&amount.to_le_bytes());
+        }
+        self.send_raw(&raw)
+    }
+
     /// Sends `DestCancel (0x37)`.
     pub fn target_cancel(&mut self) -> Result<(), String> {
         let mut w = PacketWriter::new(0x37);
@@ -1733,6 +1777,27 @@ impl C4WireClient {
     pub fn recipe_book_open(&mut self, book_type: i32) -> Result<(), String> {
         let mut w = PacketWriter::new(0xac);
         w.write_d(book_type);
+        self.send_packet(w)
+    }
+
+    /// Sends `RecipeItemMakeInfo (0xae)`.
+    pub fn recipe_item_make_info(&mut self, recipe_id: i32) -> Result<(), String> {
+        let mut w = PacketWriter::new(0xae);
+        w.write_d(recipe_id);
+        self.send_packet(w)
+    }
+
+    /// Sends `RecipeItemMakeSelf (0xaf)`.
+    pub fn recipe_item_make_self(&mut self, recipe_id: i32) -> Result<(), String> {
+        let mut w = PacketWriter::new(0xaf);
+        w.write_d(recipe_id);
+        self.send_packet(w)
+    }
+
+    /// Sends `CrystallizeItem (0x72)`.
+    pub fn crystallize_item(&mut self, object_id: i32, count: i32) -> Result<(), String> {
+        let mut w = PacketWriter::new(0x72);
+        w.write_d(object_id).write_d(count);
         self.send_packet(w)
     }
 
@@ -1870,6 +1935,7 @@ pub struct UserInfoPacket {
     pub x: i32,
     pub y: i32,
     pub z: i32,
+    pub boat_id: i32,
     pub actor_id: i32,
     pub name: String,
     pub race: i32,
@@ -1907,9 +1973,12 @@ pub struct UserInfoPacket {
     pub cubics: Vec<i16>,
     pub rec_remain: i16,
     pub eval_score: i16,
+    pub abnormal_mask: u32,
     pub max_cp: i32,
     pub cp: i32,
     pub enchant_effect: u8,
+    pub mount_type: u8,
+    pub mount_npc_id: i32,
 }
 
 pub fn decode_user_info(buf: &[u8]) -> Result<UserInfoPacket, DecodeError> {
@@ -1917,7 +1986,7 @@ pub fn decode_user_info(buf: &[u8]) -> Result<UserInfoPacket, DecodeError> {
     let x = r.read_d()?;
     let y = r.read_d()?;
     let z = r.read_d()?;
-    let _boat = r.read_d()?;
+    let boat_id = r.read_d()?;
     let actor_id = r.read_d()?;
     let name = r.read_s()?;
     let race = r.read_d()?;
@@ -1972,7 +2041,7 @@ pub fn decode_user_info(buf: &[u8]) -> Result<UserInfoPacket, DecodeError> {
     let _ally_id = r.read_d()?;
     let _ally_crest = r.read_d()?;
     let _relation = r.read_d()?;
-    let _mount_type = r.read_c()?;
+    let mount_type = r.read_c()?;
     let store_type = r.read_c()?;
     let _is_crafter = r.read_c()?;
     let pk = r.read_d()?;
@@ -1983,7 +2052,7 @@ pub fn decode_user_info(buf: &[u8]) -> Result<UserInfoPacket, DecodeError> {
         cubics.push(r.read_h()?);
     }
     let _ = r.read_c()?;
-    let _abnormal_mask = r.read_d()?;
+    let abnormal_mask = r.read_d()? as u32;
     let _ = r.read_c()?;
     let _privileges = r.read_d()?;
     for _ in 0..7 {
@@ -1991,7 +2060,7 @@ pub fn decode_user_info(buf: &[u8]) -> Result<UserInfoPacket, DecodeError> {
     }
     let rec_remain = r.read_h()?;
     let eval_score = r.read_h()?;
-    let _mount_npc = r.read_d()?;
+    let mount_npc_id = r.read_d()?;
     let _inv_limit = r.read_h()?;
     let _class_id2 = r.read_d()?;
     let _ = r.read_d()?;
@@ -2002,6 +2071,7 @@ pub fn decode_user_info(buf: &[u8]) -> Result<UserInfoPacket, DecodeError> {
         x,
         y,
         z,
+        boat_id,
         actor_id,
         name,
         race,
@@ -2039,9 +2109,12 @@ pub fn decode_user_info(buf: &[u8]) -> Result<UserInfoPacket, DecodeError> {
         cubics,
         rec_remain,
         eval_score,
+        abnormal_mask,
         max_cp,
         cp,
         enchant_effect,
+        mount_type,
+        mount_npc_id,
     })
 }
 
@@ -2180,6 +2253,7 @@ pub struct CharInfoPacket {
     pub x: i32,
     pub y: i32,
     pub z: i32,
+    pub boat_id: i32,
     pub actor_id: i32,
     pub name: String,
     pub race: i32,
@@ -2190,6 +2264,8 @@ pub struct CharInfoPacket {
     pub running: u8,
     pub eval_score: i16,
     pub enchant_effect: u8,
+    pub mount_type: u8,
+    pub mount_npc_id: i32,
 }
 
 pub fn decode_char_info(buf: &[u8]) -> Result<CharInfoPacket, DecodeError> {
@@ -2197,7 +2273,7 @@ pub fn decode_char_info(buf: &[u8]) -> Result<CharInfoPacket, DecodeError> {
     let x = r.read_d()?;
     let y = r.read_d()?;
     let z = r.read_d()?;
-    let _boat = r.read_d()?;
+    let boat_id = r.read_d()?;
     let actor_id = r.read_d()?;
     let name = r.read_s()?;
     let race = r.read_d()?;
@@ -2223,7 +2299,7 @@ pub fn decode_char_info(buf: &[u8]) -> Result<CharInfoPacket, DecodeError> {
     let _combat = r.read_c()?;
     let _dead = r.read_c()?;
     let _invisible = r.read_c()?;
-    let _mount_type = r.read_c()?;
+    let mount_type = r.read_c()?;
     let _private_store_type = r.read_c()?;
     let cubics_len = checked_count(i32::from(r.read_h()?), "char_info.cubics", r.remaining(), 2)?;
     for _ in 0..cubics_len {
@@ -2233,7 +2309,7 @@ pub fn decode_char_info(buf: &[u8]) -> Result<CharInfoPacket, DecodeError> {
     let _abnormal_mask = r.read_d()?;
     let _swimming = r.read_c()?;
     let eval_score = r.read_h()?;
-    let _mount_npc_id = r.read_d()?;
+    let mount_npc_id = r.read_d()?;
     let _class_id2 = r.read_d()?;
     let _ = r.read_d()?;
     let enchant_effect = r.read_c()?;
@@ -2241,6 +2317,7 @@ pub fn decode_char_info(buf: &[u8]) -> Result<CharInfoPacket, DecodeError> {
         x,
         y,
         z,
+        boat_id,
         actor_id,
         name,
         race,
@@ -2251,6 +2328,8 @@ pub fn decode_char_info(buf: &[u8]) -> Result<CharInfoPacket, DecodeError> {
         running,
         eval_score,
         enchant_effect,
+        mount_type,
+        mount_npc_id,
     })
 }
 
@@ -2634,6 +2713,26 @@ pub fn decode_user_info_header(buf: &[u8]) -> Result<UserInfoHeader, DecodeError
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ValidateLocationPacket {
+    pub object_id: i32,
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+    pub head: i32,
+}
+
+pub fn decode_validate_location(buf: &[u8]) -> Result<ValidateLocationPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x61)?;
+    Ok(ValidateLocationPacket {
+        object_id: r.read_d()?,
+        x: r.read_d()?,
+        y: r.read_d()?,
+        z: r.read_d()?,
+        head: r.read_d()?,
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TeleportToLocationPacket {
     pub target_id: i32,
     pub x: i32,
@@ -2648,6 +2747,24 @@ pub fn decode_teleport_to_location(buf: &[u8]) -> Result<TeleportToLocationPacke
         x: r.read_d()?,
         y: r.read_d()?,
         z: r.read_d()?,
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RidePacket {
+    pub actor_id: i32,
+    pub mounted: i32,
+    pub ride_type: i32,
+    pub npc_id: i32,
+}
+
+pub fn decode_ride(buf: &[u8]) -> Result<RidePacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x86)?;
+    Ok(RidePacket {
+        actor_id: r.read_d()?,
+        mounted: r.read_d()?,
+        ride_type: r.read_d()?,
+        npc_id: r.read_d()?,
     })
 }
 
@@ -3502,6 +3619,40 @@ pub fn decode_magic_skill_canceld(buf: &[u8]) -> Result<i32, DecodeError> {
     Ok(r.read_d()?)
 }
 
+/// Decoded `MagicSkillLaunched` (`0x76`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MagicSkillLaunchedPacket {
+    pub actor_id: i32,
+    pub skill_id: i32,
+    pub skill_level: i32,
+    pub target_ids: Vec<i32>,
+}
+
+/// Decodes `MagicSkillLaunched` (`0x76`).
+pub fn decode_magic_skill_launched(buf: &[u8]) -> Result<MagicSkillLaunchedPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x76)?;
+    let actor_id = r.read_d()?;
+    let skill_id = r.read_d()?;
+    let skill_level = r.read_d()?;
+    let raw_count = r.read_d()?;
+    let count = checked_count(
+        raw_count,
+        "MagicSkillLaunched.target_ids",
+        buf.len().saturating_sub(17),
+        4,
+    )?;
+    let mut target_ids = Vec::with_capacity(count);
+    for _ in 0..count {
+        target_ids.push(r.read_d()?);
+    }
+    Ok(MagicSkillLaunchedPacket {
+        actor_id,
+        skill_id,
+        skill_level,
+        target_ids,
+    })
+}
+
 /// Decoded `DropItem` (`0x0c`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DropItemPacket {
@@ -3725,9 +3876,10 @@ pub struct ExFishingStartPacket {
     pub x: i32,
     pub y: i32,
     pub z: i32,
+    pub is_night_lure: bool,
 }
 
-/// Decodes `ExFishingStart` (`0xfe 0x13`).
+/// Decodes `ExFishingStart` (`0xfe 0x13`, 24 bytes `(ch)dddddc`).
 pub fn decode_ex_fishing_start(buf: &[u8]) -> Result<ExFishingStartPacket, DecodeError> {
     let mut r = begin_decode(buf, 0xfe)?;
     let sub = r.read_h()?;
@@ -3743,6 +3895,157 @@ pub fn decode_ex_fishing_start(buf: &[u8]) -> Result<ExFishingStartPacket, Decod
         x: r.read_d()?,
         y: r.read_d()?,
         z: r.read_d()?,
+        is_night_lure: r.read_c()? != 0,
+    })
+}
+
+/// Decoded `ExFishingEnd` (`0xfe 0x14`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExFishingEndPacket {
+    pub object_id: i32,
+    pub is_win: bool,
+}
+
+/// Decodes `ExFishingEnd` (`0xfe 0x14`).
+pub fn decode_ex_fishing_end(buf: &[u8]) -> Result<ExFishingEndPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0xfe)?;
+    let sub = r.read_h()?;
+    if sub != 0x14 {
+        return Err(DecodeError::InvalidCount {
+            field: "ex_fishing_end.sub",
+            count: i64::from(sub),
+        });
+    }
+    Ok(ExFishingEndPacket {
+        object_id: r.read_d()?,
+        is_win: r.read_c()? != 0,
+    })
+}
+
+/// Decoded `ExFishingStartCombat` (`0xfe 0x15`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExFishingStartCombatPacket {
+    pub object_id: i32,
+    pub time_sec: i32,
+    pub hp: i32,
+    pub mode: u8,
+    pub lure_type: u8,
+    pub is_deceptive: bool,
+}
+
+/// Decodes `ExFishingStartCombat` (`0xfe 0x15`).
+pub fn decode_ex_fishing_start_combat(
+    buf: &[u8],
+) -> Result<ExFishingStartCombatPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0xfe)?;
+    let sub = r.read_h()?;
+    if sub != 0x15 {
+        return Err(DecodeError::InvalidCount {
+            field: "ex_fishing_start_combat.sub",
+            count: i64::from(sub),
+        });
+    }
+    Ok(ExFishingStartCombatPacket {
+        object_id: r.read_d()?,
+        time_sec: r.read_d()?,
+        hp: r.read_d()?,
+        mode: r.read_c()?,
+        lure_type: r.read_c()?,
+        is_deceptive: r.read_c()? != 0,
+    })
+}
+
+/// Decoded `ExFishingHpRegen` (`0xfe 0x16`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExFishingHpRegenPacket {
+    pub object_id: i32,
+    pub time_sec: i32,
+    pub fish_hp: i32,
+    pub hp_mode: u8,
+    pub good_use: u8,
+    pub anim: u8,
+    pub penalty: i32,
+    pub hp_bar_color: u8,
+}
+
+/// Decodes `ExFishingHpRegen` (`0xfe 0x16`).
+pub fn decode_ex_fishing_hp_regen(buf: &[u8]) -> Result<ExFishingHpRegenPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0xfe)?;
+    let sub = r.read_h()?;
+    if sub != 0x16 {
+        return Err(DecodeError::InvalidCount {
+            field: "ex_fishing_hp_regen.sub",
+            count: i64::from(sub),
+        });
+    }
+    Ok(ExFishingHpRegenPacket {
+        object_id: r.read_d()?,
+        time_sec: r.read_d()?,
+        fish_hp: r.read_d()?,
+        hp_mode: r.read_c()?,
+        good_use: r.read_c()?,
+        anim: r.read_c()?,
+        penalty: r.read_d()?,
+        hp_bar_color: r.read_c()?,
+    })
+}
+
+/// Decoded `RecipeBookItemList` (`0xd6`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecipeBookItemListPacket {
+    pub dwarven: bool,
+    pub max_mp: i32,
+    pub recipe_ids: Vec<i32>,
+}
+
+/// Decodes `RecipeBookItemList` (`0xd6`).
+pub fn decode_recipe_book_item_list(
+    buf: &[u8],
+) -> Result<RecipeBookItemListPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0xd6)?;
+    let dwarven = r.read_d()? == 0;
+    let max_mp = r.read_d()?;
+    let count = r.read_d()?;
+    if !(0..=2000).contains(&count) {
+        return Err(DecodeError::InvalidCount {
+            field: "recipe_book.count",
+            count: i64::from(count),
+        });
+    }
+    let mut recipe_ids = Vec::with_capacity(usize::try_from(count).unwrap_or(0));
+    for _ in 0..count {
+        let rid = r.read_d()?;
+        let _idx = r.read_d()?;
+        recipe_ids.push(rid);
+    }
+    Ok(RecipeBookItemListPacket {
+        dwarven,
+        max_mp,
+        recipe_ids,
+    })
+}
+
+/// Decoded `RecipeItemMakeInfo` (`0xd7`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecipeItemMakeInfoPacket {
+    pub recipe_id: i32,
+    pub dwarven: bool,
+    pub mp: i32,
+    pub max_mp: i32,
+    pub status: i32,
+}
+
+/// Decodes `RecipeItemMakeInfo` (`0xd7`).
+pub fn decode_recipe_item_make_info(
+    buf: &[u8],
+) -> Result<RecipeItemMakeInfoPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0xd7)?;
+    Ok(RecipeItemMakeInfoPacket {
+        recipe_id: r.read_d()?,
+        dwarven: r.read_d()? == 0,
+        mp: r.read_d()?,
+        max_mp: r.read_d()?,
+        status: r.read_d()?,
     })
 }
 
@@ -3955,6 +4258,174 @@ pub fn decode_ssq_status(buf: &[u8]) -> Result<SsqStatusDecoded, DecodeError> {
     }
 }
 
+/// Decoded entry in C4 `ExShowSeedSetting` (`0xfe:0x1f`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SeedSettingDecodedEntry {
+    pub seed_id: i32,
+    pub level: i32,
+    pub reward1_id: i32,
+    pub reward2_id: i32,
+    pub sales_limit: i32,
+    pub base_price: i32,
+    pub min_price: i32,
+    pub max_price: i32,
+    pub today_sales: i32,
+    pub today_price: i32,
+    pub next_sales: i32,
+    pub next_price: i32,
+}
+
+/// Decoded C4 `ExShowSeedSetting` (`0xfe:0x1f`) packet.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExShowSeedSettingDecoded {
+    pub manor_id: i32,
+    pub entries: Vec<SeedSettingDecodedEntry>,
+}
+
+/// Decodes C4 `ExShowSeedSetting` (`0xfe:0x1f`) strictly (rejects trailing bytes).
+pub fn decode_ex_show_seed_setting(buf: &[u8]) -> Result<ExShowSeedSettingDecoded, DecodeError> {
+    let mut r = begin_decode(buf, 0xfe)?;
+    let sub = r.read_h()?;
+    if sub != 0x001f {
+        return Err(DecodeError::InvalidCount {
+            field: "ex_show_seed_setting.sub_op",
+            count: i64::from(sub),
+        });
+    }
+    let manor_id = r.read_d()?;
+    let raw_count = r.read_d()?;
+    let count = checked_count(raw_count, "ex_show_seed_setting.count", r.remaining(), 50)?;
+    let mut entries = Vec::with_capacity(count);
+    for _ in 0..count {
+        let seed_id = r.read_d()?;
+        let level = r.read_d()?;
+        let r1_tag = r.read_c()?;
+        if r1_tag != 1 {
+            return Err(DecodeError::InvalidCount {
+                field: "ex_show_seed_setting.r1_tag",
+                count: i64::from(r1_tag),
+            });
+        }
+        let reward1_id = r.read_d()?;
+        let r2_tag = r.read_c()?;
+        if r2_tag != 2 {
+            return Err(DecodeError::InvalidCount {
+                field: "ex_show_seed_setting.r2_tag",
+                count: i64::from(r2_tag),
+            });
+        }
+        let reward2_id = r.read_d()?;
+        entries.push(SeedSettingDecodedEntry {
+            seed_id,
+            level,
+            reward1_id,
+            reward2_id,
+            sales_limit: r.read_d()?,
+            base_price: r.read_d()?,
+            min_price: r.read_d()?,
+            max_price: r.read_d()?,
+            today_sales: r.read_d()?,
+            today_price: r.read_d()?,
+            next_sales: r.read_d()?,
+            next_price: r.read_d()?,
+        });
+    }
+    let rem = r.remaining();
+    if rem > 3 || buf[buf.len() - rem..].iter().any(|&b| b != 0) {
+        return Err(DecodeError::InvalidCount {
+            field: "ex_show_seed_setting.trailing",
+            count: rem as i64,
+        });
+    }
+    Ok(ExShowSeedSettingDecoded { manor_id, entries })
+}
+
+/// Decoded entry in C4 `ExShowCropSetting` (`0xfe:0x20`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CropSettingDecodedEntry {
+    pub crop_id: i32,
+    pub level: i32,
+    pub reward1_id: i32,
+    pub reward2_id: i32,
+    pub buy_limit: i32,
+    pub base_price: i32,
+    pub min_price: i32,
+    pub max_price: i32,
+    pub today_buy: i32,
+    pub today_price: i32,
+    pub today_reward_type: u8,
+    pub next_buy: i32,
+    pub next_price: i32,
+    pub next_reward_type: u8,
+}
+
+/// Decoded C4 `ExShowCropSetting` (`0xfe:0x20`) packet.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExShowCropSettingDecoded {
+    pub manor_id: i32,
+    pub entries: Vec<CropSettingDecodedEntry>,
+}
+
+/// Decodes C4 `ExShowCropSetting` (`0xfe:0x20`) strictly (rejects trailing bytes).
+pub fn decode_ex_show_crop_setting(buf: &[u8]) -> Result<ExShowCropSettingDecoded, DecodeError> {
+    let mut r = begin_decode(buf, 0xfe)?;
+    let sub = r.read_h()?;
+    if sub != 0x0020 {
+        return Err(DecodeError::InvalidCount {
+            field: "ex_show_crop_setting.sub_op",
+            count: i64::from(sub),
+        });
+    }
+    let manor_id = r.read_d()?;
+    let raw_count = r.read_d()?;
+    let count = checked_count(raw_count, "ex_show_crop_setting.count", r.remaining(), 52)?;
+    let mut entries = Vec::with_capacity(count);
+    for _ in 0..count {
+        let crop_id = r.read_d()?;
+        let level = r.read_d()?;
+        let r1_tag = r.read_c()?;
+        if r1_tag != 1 {
+            return Err(DecodeError::InvalidCount {
+                field: "ex_show_crop_setting.r1_tag",
+                count: i64::from(r1_tag),
+            });
+        }
+        let reward1_id = r.read_d()?;
+        let r2_tag = r.read_c()?;
+        if r2_tag != 2 {
+            return Err(DecodeError::InvalidCount {
+                field: "ex_show_crop_setting.r2_tag",
+                count: i64::from(r2_tag),
+            });
+        }
+        let reward2_id = r.read_d()?;
+        entries.push(CropSettingDecodedEntry {
+            crop_id,
+            level,
+            reward1_id,
+            reward2_id,
+            buy_limit: r.read_d()?,
+            base_price: r.read_d()?,
+            min_price: r.read_d()?,
+            max_price: r.read_d()?,
+            today_buy: r.read_d()?,
+            today_price: r.read_d()?,
+            today_reward_type: r.read_c()?,
+            next_buy: r.read_d()?,
+            next_price: r.read_d()?,
+            next_reward_type: r.read_c()?,
+        });
+    }
+    let rem = r.remaining();
+    if rem > 3 || buf[buf.len() - rem..].iter().any(|&b| b != 0) {
+        return Err(DecodeError::InvalidCount {
+            field: "ex_show_crop_setting.trailing",
+            count: rem as i64,
+        });
+    }
+    Ok(ExShowCropSettingDecoded { manor_id, entries })
+}
+
 /// Decoded `PurchaseList` (`0x11`) summary.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PurchaseListPacket {
@@ -4018,6 +4489,66 @@ pub fn decode_warehouse_list(
     }
     Ok(WarehouseListPacket {
         wh_type,
+        adena,
+        items,
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PackageToListPacket {
+    pub recipients: Vec<(i32, String)>,
+}
+
+/// Decodes C4 `PackageToList (0xc2)`.
+pub fn decode_package_to_list(buf: &[u8]) -> Result<PackageToListPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0xc2)?;
+    let raw_count = r.read_d()?;
+    let count = checked_count(raw_count, "package_to_list.recipients", r.remaining(), 6)?;
+    let mut recipients = Vec::with_capacity(count);
+    for _ in 0..count {
+        let char_id = r.read_d()?;
+        let name = r.read_s()?;
+        recipients.push((char_id, name));
+    }
+    Ok(PackageToListPacket { recipients })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PackageSendableListPacket {
+    pub target_char_id: i32,
+    pub adena: i32,
+    pub items: Vec<WarehouseListItem>,
+}
+
+/// Decodes C4 `PackageSendableList (0xc3)`.
+pub fn decode_package_sendable_list(buf: &[u8]) -> Result<PackageSendableListPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0xc3)?;
+    let target_char_id = r.read_d()?;
+    let adena = r.read_d()?;
+    let raw_count = r.read_d()?;
+    let count = checked_count(raw_count, "package_sendable_list.items", r.remaining(), 32)?;
+    let mut items = Vec::with_capacity(count);
+    for _ in 0..count {
+        let _class1 = r.read_h()?;
+        let object_id = r.read_d()?;
+        let item_id = r.read_d()?;
+        let amount = r.read_d()?;
+        let _class2 = r.read_h()?;
+        let _custom1 = r.read_h()?;
+        let _body_part = r.read_d()?;
+        let enchant = r.read_h()?;
+        let _custom2 = r.read_h()?;
+        let _custom3 = r.read_h()?;
+        let _object_id2 = r.read_d()?;
+        items.push(WarehouseListItem {
+            object_id,
+            item_id,
+            amount,
+            enchant,
+        });
+    }
+    Ok(PackageSendableListPacket {
+        target_char_id,
         adena,
         items,
     })
@@ -4152,6 +4683,9 @@ pub fn server_packet_name(pkt: &LoggedPacket) -> String {
         Some(0x39) => "AskForTeamUp".to_string(),
         Some(0x3a) => "JoinParty".to_string(),
         Some(0x41) => "WareHouseDepositList".to_string(),
+        Some(0x42) => "WareHouseWithdrawalList".to_string(),
+        Some(0xc2) => "PackageToList".to_string(),
+        Some(0xc3) => "PackageSendableList".to_string(),
         Some(0x4a) => "Speak".to_string(),
         Some(0x4e) => "PartySmallWindowAll".to_string(),
         Some(0x4f) => "PartySmallWindowAdd".to_string(),
@@ -4404,6 +4938,30 @@ mod tests {
         assert_eq!(decoded_wd.items[0].enchant, 3);
         assert!(decode_warehouse_list(&wh_wd, 0x41).is_err());
 
+        let pkg_to = l2_c4_protocol::economy_responses::encode_package_to_list(&[(7, "AltOne")]);
+        let decoded_to = decode_package_to_list(&pkg_to).expect("valid 0xc2");
+        assert_eq!(decoded_to.recipients, vec![(7, "AltOne".to_string())]);
+        assert!(decode_package_to_list(&pkg_to[..4]).is_err());
+
+        let pkg_send = l2_c4_protocol::economy_responses::encode_package_sendable_list(
+            7,
+            2500,
+            &[4.0, 501.0, 1060.0, 5.0, 5.0, 0.0, 0.0],
+        );
+        let decoded_send = decode_package_sendable_list(&pkg_send).expect("valid 0xc3");
+        assert_eq!(decoded_send.target_char_id, 7);
+        assert_eq!(decoded_send.adena, 2500);
+        assert_eq!(
+            decoded_send.items,
+            vec![WarehouseListItem {
+                object_id: 501,
+                item_id: 1060,
+                amount: 5,
+                enchant: 0,
+            }]
+        );
+        assert!(decode_package_sendable_list(&pkg_send[..10]).is_err());
+
         let ps_sell = l2_c4_protocol::economy_responses::encode_private_store_list_sell(
             777,
             true,
@@ -4427,5 +4985,45 @@ mod tests {
         assert_eq!(db.adena, 4000);
         assert_eq!(db.items, vec![(404, 1835, 5, 150)]);
         assert!(decode_private_store_list_buy(&ps_buy[..20]).is_err());
+
+        let ride_on = l2_c4_protocol::game_responses::encode_ride(42, true, 12_526);
+        assert_eq!(
+            decode_ride(&ride_on).expect("valid Ride mount 0x86"),
+            RidePacket {
+                actor_id: 42,
+                mounted: 1,
+                ride_type: 1,
+                npc_id: 1_012_526,
+            }
+        );
+        let ride_off = l2_c4_protocol::game_responses::encode_ride(42, false, 0);
+        assert_eq!(
+            decode_ride(&ride_off).expect("valid Ride dismount 0x86"),
+            RidePacket {
+                actor_id: 42,
+                mounted: 0,
+                ride_type: 0,
+                npc_id: 1_000_000,
+            }
+        );
+        assert!(decode_ride(&ride_on[..10]).is_err());
+
+        let msl = l2_c4_protocol::game_responses::encode_magic_skill_launched(77, 4733, 2, &[99]);
+        assert_eq!(
+            decode_magic_skill_launched(&msl).expect("valid MagicSkillLaunched 0x76"),
+            MagicSkillLaunchedPacket {
+                actor_id: 77,
+                skill_id: 4733,
+                skill_level: 2,
+                target_ids: vec![99],
+            }
+        );
+        assert!(decode_magic_skill_launched(&msl[..12]).is_err());
+        let mut neg_cnt = msl.clone();
+        neg_cnt[13..17].copy_from_slice(&(-1i32).to_le_bytes());
+        assert!(decode_magic_skill_launched(&neg_cnt).is_err());
+        let mut huge_cnt = msl;
+        huge_cnt[13..17].copy_from_slice(&999i32.to_le_bytes());
+        assert!(decode_magic_skill_launched(&huge_cnt).is_err());
     }
 }

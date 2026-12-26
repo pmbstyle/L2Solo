@@ -12,11 +12,13 @@ use crate::c4_map::{
     validate_c4_map, DomainId,
 };
 use crate::checker::{
-    check_bot_crate_exclusion, evaluate_formal_status, parse_conformance_report,
+    check_bot_crate_exclusion, evaluate_formal_status, evaluate_lean_prereqs, lean_probe_dir,
+    parse_conformance_report, probe_lean_toolchain_in_dir, resolve_aeneas_lean_dir_from,
     resolve_default_tmp_base_from, resolve_formal_skill_dir_from, resolve_lake_bin_from,
+    resolve_lake_shared_packages_dir_from, resolve_lean_bin_from, run_pillar1,
     BuildCheckResult, CommandOutcome, ConformanceReportResult, FormalCheckResult,
-    FormalChecksResult, FormalDiscovered, FormalStatusInput, Pillar1Result, RuntimeWiring,
-    BOT_CRATES,
+    FormalChecksResult, FormalDiscovered, FormalStatusInput, LeanPrereqInput, Pillar1Result,
+    RuntimeWiring, AENEAS_PROMOTED_KEYS, BOT_CRATES,
 };
 use crate::ci_guard::{
     check_crate_unused_dependencies, classify_clippy_diagnostic, classify_clippy_diagnostic_span,
@@ -302,6 +304,244 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
         if resolve_lake_bin_from(&env_lake, &cwd) != cwd.join("bin/lake").to_string_lossy() {
             return Err("relative LAKE_BIN mismatch".to_string());
         }
+        if resolve_lean_bin_from(&empty, &cwd) != "lean" {
+            return Err("default LEAN_BIN must be 'lean'".to_string());
+        }
+        let mut env_lean = HashMap::new();
+        env_lean.insert("LEAN_BIN".to_string(), "bin/lean".to_string());
+        if resolve_lean_bin_from(&env_lean, &cwd) != cwd.join("bin/lean").to_string_lossy() {
+            return Err("relative LEAN_BIN mismatch".to_string());
+        }
+        let mut env_home = HashMap::new();
+        env_home.insert("HOME".to_string(), "/opt/test-home".to_string());
+        let expected_default_aeneas = Path::new("/opt/test-home")
+            .join(".local/opt/aeneas-toolchain/aeneas/backends/lean");
+        if resolve_aeneas_lean_dir_from(&env_home, &cwd) != expected_default_aeneas {
+            return Err("default AENEAS_LEAN_DIR mismatch".to_string());
+        }
+        env_home.insert("AENEAS_TOOLCHAIN_DIR".to_string(), "rel/aeneas".to_string());
+        if resolve_aeneas_lean_dir_from(&env_home, &cwd) != cwd.join("rel/aeneas/backends/lean") {
+            return Err("AENEAS_TOOLCHAIN_DIR fallback mismatch".to_string());
+        }
+        env_home.insert("AENEAS_LEAN_DIR".to_string(), "override/lean".to_string());
+        if resolve_aeneas_lean_dir_from(&env_home, &cwd) != cwd.join("override/lean") {
+            return Err("AENEAS_LEAN_DIR override mismatch".to_string());
+        }
+
+        // LAKE_SHARED_PACKAGES_DIR resolution: default reuses c4-refinement/.lake/packages;
+        // explicit relative values resolve against cwd (not repo_root).
+        let default_shared = repo_root
+            .join("formal")
+            .join("c4-refinement")
+            .join(".lake")
+            .join("packages");
+        if resolve_lake_shared_packages_dir_from(&empty, &cwd, repo_root) != default_shared {
+            return Err("default LAKE_SHARED_PACKAGES_DIR mismatch".to_string());
+        }
+        let mut env_shared = HashMap::new();
+        env_shared.insert("LAKE_SHARED_PACKAGES_DIR".to_string(), "   ".to_string());
+        if resolve_lake_shared_packages_dir_from(&env_shared, &cwd, repo_root) != default_shared {
+            return Err("blank LAKE_SHARED_PACKAGES_DIR must fall back to default".to_string());
+        }
+        let alt_cwd = repo_root.join("__alt_cwd__");
+        env_shared.insert("LAKE_SHARED_PACKAGES_DIR".to_string(), "rel/pkgs".to_string());
+        if resolve_lake_shared_packages_dir_from(&env_shared, &alt_cwd, repo_root)
+            != alt_cwd.join("rel/pkgs")
+        {
+            return Err("relative LAKE_SHARED_PACKAGES_DIR must resolve against cwd".to_string());
+        }
+        let abs_shared = std::env::temp_dir().join("l2-abs-lake-pkgs");
+        env_shared.insert(
+            "LAKE_SHARED_PACKAGES_DIR".to_string(),
+            abs_shared.to_string_lossy().into_owned(),
+        );
+        if resolve_lake_shared_packages_dir_from(&env_shared, &alt_cwd, repo_root) != abs_shared {
+            return Err("absolute LAKE_SHARED_PACKAGES_DIR mismatch".to_string());
+        }
+
+        // lean_probe_dir selects formal/c4-spec when present and falls back to repo_root.
+        let expected_spec_dir = repo_root.join("formal").join("c4-spec");
+        if expected_spec_dir.is_dir() && lean_probe_dir(repo_root) != expected_spec_dir {
+            return Err("lean_probe_dir must select formal/c4-spec when present".to_string());
+        }
+        let bare_root = std::env::temp_dir().join(format!(
+            "l2-verifier-bare-root-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&bare_root);
+        fs::create_dir_all(&bare_root).map_err(|e| e.to_string())?;
+        let bare_probe = lean_probe_dir(&bare_root);
+        let _ = fs::remove_dir_all(&bare_root);
+        if bare_probe != bare_root {
+            return Err("lean_probe_dir must fall back to repo_root when formal/c4-spec is absent".to_string());
+        }
+
+        // probe_lean_toolchain_in_dir: LAKE_BIN outside PATH must still detect lean via `lake env`
+        // inside probe_dir (positive + negative controls).
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let probe_tmp = std::env::temp_dir().join(format!(
+                "l2-verifier-lake-probe-{}",
+                std::process::id()
+            ));
+            let _ = fs::remove_dir_all(&probe_tmp);
+            let spec_probe = probe_tmp.join("formal").join("c4-spec");
+            fs::create_dir_all(&spec_probe).map_err(|e| e.to_string())?;
+            fs::write(spec_probe.join("lean-toolchain"), "leanprover/lean4:v4.36.0\n")
+                .map_err(|e| e.to_string())?;
+            let fake_lake = probe_tmp.join("lake");
+            fs::write(
+                &fake_lake,
+                "#!/bin/sh\n\
+if [ \"$1\" = \"--version\" ]; then echo \"Lake version 5.0.0\"; exit 0; fi\n\
+if [ \"$1\" = \"env\" ] && [ \"$2\" = \"lean\" ] && [ \"$3\" = \"--version\" ]; then\n\
+  test -f ./lean-toolchain && echo \"Lean 4.36.0\" && exit 0\n\
+  exit 1\n\
+fi\n\
+exit 127\n",
+            )
+            .map_err(|e| e.to_string())?;
+            let mut perms = fs::metadata(&fake_lake)
+                .map_err(|e| e.to_string())?
+                .permissions();
+            perms.set_mode(0o755);
+            fs::set_permissions(&fake_lake, perms).map_err(|e| e.to_string())?;
+            let mut stripped_env = HashMap::new();
+            stripped_env.insert("PATH".to_string(), "/usr/bin:/bin".to_string());
+            let fake_lake_str = fake_lake.to_string_lossy();
+            let pos = probe_lean_toolchain_in_dir(&fake_lake_str, "lean", &spec_probe, &stripped_env);
+            let neg_cwd = probe_lean_toolchain_in_dir(&fake_lake_str, "lean", &probe_tmp, &stripped_env);
+            let neg_lean = probe_lean_toolchain_in_dir(&fake_lake_str, "missing-lean", &spec_probe, &stripped_env);
+            let missing_lake = probe_tmp.join("no-such-lake");
+            let neg_lake = probe_lean_toolchain_in_dir(
+                &missing_lake.to_string_lossy(),
+                "lean",
+                &spec_probe,
+                &stripped_env,
+            );
+            let _ = fs::remove_dir_all(&probe_tmp);
+            if pos != (true, true) {
+                return Err(format!("LAKE_BIN outside PATH must probe lean via lake env: got {pos:?}"));
+            }
+            if neg_cwd != (true, false) {
+                return Err(format!("probe_lean_toolchain_in_dir must run inside probe_dir: got {neg_cwd:?}"));
+            }
+            if neg_lean != (true, false) {
+                return Err(format!("missing lean inside lake env must return (true, false): got {neg_lean:?}"));
+            }
+            if neg_lake != (false, false) {
+                return Err(format!("missing lake must return (false, false): got {neg_lake:?}"));
+            }
+        }
+
+        // Lean/Aeneas prereq matrix (positive + negative controls, no subprocesses).
+        let missing_aeneas_dir = cwd.join("__nonexistent_aeneas_lean_dir__");
+        if let Some(res) = evaluate_lean_prereqs(&LeanPrereqInput {
+            repo_root,
+            name: "lean-c4-spec",
+            requires_aeneas: false,
+            lake_bin: "lake",
+            has_lake: false,
+            lean_bin: "lean",
+            has_lean: true,
+            aeneas_lean_dir: &missing_aeneas_dir,
+        }) {
+            if res.status != "SKIPPED/UNAVAILABLE" || !res.reason.contains("lake") {
+                return Err(format!("missing lake prereq mismatch: {res:?}"));
+            }
+        } else {
+            return Err("missing lake must return SKIPPED/UNAVAILABLE".to_string());
+        }
+        if let Some(res) = evaluate_lean_prereqs(&LeanPrereqInput {
+            repo_root,
+            name: "lean-c4-spec",
+            requires_aeneas: false,
+            lake_bin: "lake",
+            has_lake: true,
+            lean_bin: "lean",
+            has_lean: false,
+            aeneas_lean_dir: &missing_aeneas_dir,
+        }) {
+            if res.status != "SKIPPED/UNAVAILABLE" || !res.reason.contains("lean") {
+                return Err(format!("missing lean prereq mismatch: {res:?}"));
+            }
+        } else {
+            return Err("missing lean must return SKIPPED/UNAVAILABLE".to_string());
+        }
+        if evaluate_lean_prereqs(&LeanPrereqInput {
+            repo_root,
+            name: "lean-c4-spec",
+            requires_aeneas: false,
+            lake_bin: "lake",
+            has_lake: true,
+            lean_bin: "lean",
+            has_lean: true,
+            aeneas_lean_dir: &missing_aeneas_dir,
+        })
+        .is_some()
+        {
+            return Err("c4-spec must not require Aeneas Lean backend".to_string());
+        }
+        if let Some(res) = evaluate_lean_prereqs(&LeanPrereqInput {
+            repo_root,
+            name: "lean-c4-refinement",
+            requires_aeneas: true,
+            lake_bin: "lake",
+            has_lake: true,
+            lean_bin: "lean",
+            has_lean: true,
+            aeneas_lean_dir: &missing_aeneas_dir,
+        }) {
+            if res.status != "SKIPPED/UNAVAILABLE" || !res.reason.contains("Aeneas") {
+                return Err(format!("missing Aeneas prereq mismatch: {res:?}"));
+            }
+        } else {
+            return Err("c4-refinement must return SKIPPED/UNAVAILABLE when Aeneas/ is missing".to_string());
+        }
+        let tmp_aeneas = std::env::temp_dir().join(format!(
+            "l2-verifier-aeneas-prereq-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&tmp_aeneas);
+        fs::create_dir_all(tmp_aeneas.join("Aeneas")).map_err(|e| e.to_string())?;
+        let prereq_ok = evaluate_lean_prereqs(&LeanPrereqInput {
+            repo_root,
+            name: "lean-c4-refinement",
+            requires_aeneas: true,
+            lake_bin: "lake",
+            has_lake: true,
+            lean_bin: "lean",
+            has_lean: true,
+            aeneas_lean_dir: &tmp_aeneas,
+        });
+        let missing_script_root = tmp_aeneas.join("empty-repo");
+        fs::create_dir_all(&missing_script_root).map_err(|e| e.to_string())?;
+        let prereq_no_script = evaluate_lean_prereqs(&LeanPrereqInput {
+            repo_root: &missing_script_root,
+            name: "lean-c4-refinement",
+            requires_aeneas: true,
+            lake_bin: "lake",
+            has_lake: true,
+            lean_bin: "lean",
+            has_lean: true,
+            aeneas_lean_dir: &tmp_aeneas,
+        });
+        let _ = fs::remove_dir_all(&tmp_aeneas);
+        if prereq_ok.is_some() {
+            return Err(format!("expected None when lake/lean/Aeneas/script exist, got {prereq_ok:?}"));
+        }
+        if !matches!(prereq_no_script, Some(ref r) if r.status == "SKIPPED/UNAVAILABLE" && r.reason.contains("check-proofs.sh")) {
+            return Err(format!("missing check-proofs.sh prereq mismatch: {prereq_no_script:?}"));
+        }
+        let skipped_p1 = run_pillar1(repo_root, true);
+        if skipped_p1.lean.status != "SKIPPED/UNAVAILABLE"
+            || skipped_p1.refinement.status != "SKIPPED/UNAVAILABLE"
+            || skipped_p1.aeneas.len() != AENEAS_PROMOTED_KEYS.len()
+            || !skipped_p1.aeneas.iter().all(|c| c.status == "SKIPPED/UNAVAILABLE")
+        {
+            return Err(format!("run_pillar1(skip_formal=true) must skip c4-spec, c4-refinement, and all 8 Aeneas cores: {skipped_p1:?}"));
+        }
 
         let missing = evaluate_formal_status(&FormalStatusInput {
             name: "kani",
@@ -555,6 +795,23 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
                         summary: None,
                         exit_code: None,
                     },
+                    refinement: FormalCheckResult {
+                        name: "lean-c4-refinement".to_string(),
+                        status: "SKIPPED/UNAVAILABLE".to_string(),
+                        reason: "Skipped via --skip-formal".to_string(),
+                        summary: None,
+                        exit_code: None,
+                    },
+                    aeneas: AENEAS_PROMOTED_KEYS
+                        .iter()
+                        .map(|key| FormalCheckResult {
+                            name: format!("lean-aeneas-{key}"),
+                            status: "SKIPPED/UNAVAILABLE".to_string(),
+                            reason: "Skipped via --skip-formal".to_string(),
+                            summary: None,
+                            exit_code: None,
+                        })
+                        .collect(),
                 },
                 formal: FormalChecksResult {
                     status: "SKIPPED/UNAVAILABLE".to_string(),
@@ -1210,16 +1467,19 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
             }
         }
 
-        // ExFishingStart (0xfe 0x13) & ex_sub_opcode
+        // ExFishingStart (0xfe 0x13, 24 bytes (ch)dddddc) & ex_sub_opcode
         let mut fs_pkt = PacketWriter::new(0xfe);
-        fs_pkt.write_h(0x13).write_d(5).write_d(1).write_d(100).write_d(200).write_d(-3000);
+        fs_pkt.write_h(0x13).write_d(5).write_d(1).write_d(100).write_d(200).write_d(-3000).write_c(1);
         let fs_b = fs_pkt.finish(false);
         if ex_sub_opcode(&fs_b) != Some(0x13) {
             return Err("ex_sub_opcode mismatch".to_string());
         }
         let fs_d = decode_ex_fishing_start(&fs_b).map_err(|e| format!("fishing_start: {e}"))?;
-        if fs_d.object_id != 5 || fs_d.x != 100 {
+        if fs_d.object_id != 5 || fs_d.x != 100 || !fs_d.is_night_lure {
             return Err(format!("fishing_start mismatch: {fs_d:?}"));
+        }
+        if decode_ex_fishing_start(&fs_b[..23]).is_ok() {
+            return Err("truncated 23-byte ex_fishing_start must fail".to_string());
         }
         if decode_ex_fishing_start(&[0xfe, 0x14, 0x00, 0, 0, 0, 0]).is_ok() {
             return Err("wrong ex fishing subopcode must fail".to_string());
@@ -1700,6 +1960,10 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
             summary: None,
             exit_code: None,
         };
+        let green_aeneas: Vec<FormalCheckResult> = AENEAS_PROMOTED_KEYS
+            .iter()
+            .map(|key| green_formal(&format!("lean-aeneas-{key}")))
+            .collect();
         let green_p1 = Pillar1Result {
             status: "PASS".to_string(),
             conformance: ConformanceReportResult {
@@ -1707,6 +1971,8 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
                 ..ConformanceReportResult::default()
             },
             lean: green_formal("lean-c4-spec"),
+            refinement: green_formal("lean-c4-refinement"),
+            aeneas: green_aeneas,
         };
         let green_cov = RuleCoverageAuditResult {
             ok: true,
@@ -1797,9 +2063,11 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
             return Err(format!("expected strict PASS/0/0, got {st}/{rc}/{}", bugs.len()));
         }
 
-        // Negative control: SKIPPED Lean/Kani/TLA+ + p95 > 25ms + 1 oracle gap all reported together.
+        // Negative control: SKIPPED Lean (c4-spec/c4-refinement/Aeneas)/Kani/TLA+ + p95 > 25ms + 1 oracle gap all reported together.
         let mut red_p1 = green_p1.clone();
         red_p1.lean = skipped_formal("lean-c4-spec");
+        red_p1.refinement = skipped_formal("lean-c4-refinement");
+        red_p1.aeneas[0] = skipped_formal(&format!("lean-aeneas-{}", AENEAS_PROMOTED_KEYS[0]));
         let red_formal = FormalChecksResult {
             status: "SKIPPED/UNAVAILABLE".to_string(),
             runner_configured: false,
@@ -1835,11 +2103,45 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
             &red_perf,
             &green_reg,
         );
-        if st2 != "FAIL" || rc2 != 1 || bugs2.len() != 5 {
+        if st2 != "FAIL" || rc2 != 1 || bugs2.len() != 7 {
             return Err(format!(
-                "expected strict FAIL/1/5 red bugs (no short-circuit), got {st2}/{rc2}/{} ({bugs2:?})",
+                "expected strict FAIL/1/7 red bugs (no short-circuit), got {st2}/{rc2}/{} ({bugs2:?})",
                 bugs2.len()
             ));
+        }
+        if !bugs2.iter().any(|b| b.id == "formal::lean-c4-refinement")
+            || !bugs2.iter().any(|b| b.id == format!("formal::lean-aeneas-{}", AENEAS_PROMOTED_KEYS[0]))
+        {
+            return Err(format!("missing refinement/aeneas red bugs in {bugs2:?}"));
+        }
+
+        // Negative control: empty or partial Aeneas list and FAIL refinement/Aeneas core must fail --strict.
+        let mut empty_aeneas_p1 = green_p1.clone();
+        empty_aeneas_p1.aeneas.clear();
+        let (_, rc_ea, bugs_ea) = evaluate_strict_outcome(
+            &clean_build, &empty_aeneas_p1, &green_cov, &green_wiring, &green_formal_suite, Some(&green_oracles), &green_perf, &green_reg,
+        );
+        if rc_ea != 1 || !bugs_ea.iter().any(|b| b.id == "formal::aeneas_empty") {
+            return Err(format!("expected formal::aeneas_empty failure, got {bugs_ea:?}"));
+        }
+        let mut partial_aeneas_p1 = green_p1.clone();
+        partial_aeneas_p1.aeneas.truncate(1);
+        partial_aeneas_p1.refinement = FormalCheckResult {
+            name: "lean-c4-refinement".to_string(),
+            status: "FAIL".to_string(),
+            reason: "axiom audit failed".to_string(),
+            summary: None,
+            exit_code: Some(1),
+        };
+        let (_, rc_pa, bugs_pa) = evaluate_strict_outcome(
+            &clean_build, &partial_aeneas_p1, &green_cov, &green_wiring, &green_formal_suite, Some(&green_oracles), &green_perf, &green_reg,
+        );
+        if rc_pa != 1
+            || !bugs_pa.iter().any(|b| b.id == "formal::lean-c4-refinement")
+            || !bugs_pa.iter().any(|b| b.id == format!("formal::lean-aeneas-{}_missing", AENEAS_PROMOTED_KEYS[1]))
+            || bugs_pa.iter().filter(|b| b.id.ends_with("_missing")).count() != AENEAS_PROMOTED_KEYS.len() - 1
+        {
+            return Err(format!("expected refinement FAIL + 7 missing Aeneas cores, got {bugs_pa:?}"));
         }
 
         // Negative control: live_perf PASS with metrics == None must fail.
@@ -2072,18 +2374,18 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
         if full.summary.domains.len() != 11 {
             return Err(format!("expected 11 domains, got {}", full.summary.domains.len()));
         }
-        if full.summary.mapped_oracle_checks != 189 {
+        if full.summary.mapped_oracle_checks != 202 {
             return Err(format!(
-                "expected 189 mapped oracle checks (incl. 4 harness infra), got {}",
+                "expected 202 mapped oracle checks (incl. 4 harness infra), got {}",
                 full.summary.mapped_oracle_checks
             ));
         }
         if full.summary.c4_parity_complete {
             return Err("c4ParityComplete must be false while non-green contracts or JS debt remain".to_string());
         }
-        if full.summary.verified_e2e_green != 84 {
+        if full.summary.verified_e2e_green != 113 {
             return Err(format!(
-                "expected exactly 84 VerifiedE2eGreen checks, got {}",
+                "expected exactly 113 VerifiedE2eGreen checks, got {}",
                 full.summary.verified_e2e_green
             ));
         }
@@ -2150,6 +2452,7 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
             "verification/aeneas/gen-js-vectors.mjs",
             "node_modules/pkg/index.js",
             "target/debug/out.js",
+            "formal/c4-refinement/.lake/packages/proofwidgets/widget/js/index.js",
         ] {
             let p = base.join(rel);
             if let Some(parent) = p.parent() {
@@ -3010,7 +3313,7 @@ mod tests {
 
         let res = run_command_sync_with_options(
             "sh",
-            &["-c".to_string(), "printf partial_err >&2; sleep 10".to_string()],
+            &["-c".to_string(), "printf partial_err >&2; exec sleep 10".to_string()],
             &cwd,
             &env,
             Duration::from_millis(1200),

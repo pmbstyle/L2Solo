@@ -23,7 +23,9 @@
 //! documented on the fields below.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, RwLock};
+use std::time::{Duration, Instant};
 
 use l2_sim_clock::{SimClock, WallClock};
 use serde_json::Value;
@@ -165,6 +167,32 @@ impl Default for ObserverLive {
     }
 }
 
+/// Minimum real-time interval between periodic `ObserverLive` publishes while
+/// an observer HTTP client is active. Using monotonic wall time ensures
+/// accelerated runs (`world_time_scale > 1.0`) do not publish on every tick.
+pub const OBSERVER_PUBLISH_INTERVAL: Duration = Duration::from_millis(500);
+
+/// Duration after the most recent live `/observer/api/*` HTTP request during
+/// which the runtime continues periodic snapshot publishing.
+pub const OBSERVER_ACTIVE_WINDOW: Duration = Duration::from_secs(10);
+
+/// Maximum age of an existing snapshot served immediately without waking the
+/// runtime tick for a fresh publish.
+const OBSERVER_STALE_AFTER: Duration = Duration::from_millis(1_500);
+
+/// Bounded wait for a fresh publish when a live HTTP request wakes an idle
+/// runtime publisher.
+const OBSERVER_WAKE_TIMEOUT: Duration = Duration::from_millis(500);
+
+const OBSERVER_PUBLISH_INTERVAL_MS: u64 = OBSERVER_PUBLISH_INTERVAL.as_millis() as u64;
+const OBSERVER_ACTIVE_WINDOW_MS: u64 = OBSERVER_ACTIVE_WINDOW.as_millis() as u64;
+const OBSERVER_STALE_AFTER_MS: u64 = OBSERVER_STALE_AFTER.as_millis() as u64;
+
+#[derive(Default)]
+struct LivePublishState {
+    publish_seq: u64,
+}
+
 /// Shared observer state used by the HTTP handlers and by the game runtime.
 pub struct ObserverShared {
     pub(crate) world_data: Arc<LoadedWorldData>,
@@ -175,6 +203,19 @@ pub struct ObserverShared {
     /// Bounded world clock for observer timestamps: 1.0x = real time, scaled
     /// under `L2NODE_WORLD_TIME_SCALE` so accelerated runs report virtual time.
     pub(crate) world_clock: WallClock,
+    /// Real monotonic origin for subscriber-lease tracking and publish cadence.
+    mono_origin: Instant,
+    #[cfg(test)]
+    mono_offset_ms: AtomicU64,
+    publisher_attached: AtomicBool,
+    /// Monotonic milliseconds since `mono_origin`, shifted by `+1` (`0` = never).
+    last_live_request_ms: AtomicU64,
+    /// Monotonic milliseconds since `mono_origin`, shifted by `+1` (`0` = never).
+    last_published_ms: AtomicU64,
+    publish_requested: AtomicBool,
+    /// Leaf lock coordinating wakeups between HTTP readers and `set_live` /
+    /// `detach_publisher`. Never held across `self.live`.
+    live_sync: (Mutex<LivePublishState>, Condvar),
     pub(crate) live: RwLock<ObserverLive>,
     pub(crate) knowledge: kb::KnowledgeBase,
     pub(crate) icons: icons::IconCache,
@@ -221,6 +262,14 @@ impl ObserverShared {
             started_at_ms: started,
             epoch,
             world_clock: WallClock::with_scale(world_time_scale),
+            mono_origin: Instant::now(),
+            #[cfg(test)]
+            mono_offset_ms: AtomicU64::new(0),
+            publisher_attached: AtomicBool::new(false),
+            last_live_request_ms: AtomicU64::new(0),
+            last_published_ms: AtomicU64::new(0),
+            publish_requested: AtomicBool::new(false),
+            live_sync: (Mutex::new(LivePublishState::default()), Condvar::new()),
             live: RwLock::new(ObserverLive::default()),
             knowledge,
             icons,
@@ -261,6 +310,128 @@ impl ObserverShared {
         self.started_at_ms.saturating_add(self.world_clock.now_ms())
     }
 
+    #[inline]
+    fn mono_now_ms(&self) -> u64 {
+        let base = self
+            .mono_origin
+            .elapsed()
+            .as_millis()
+            .min(u128::from(u64::MAX - 1)) as u64;
+        #[cfg(test)]
+        let base = base
+            .saturating_add(self.mono_offset_ms.load(Ordering::Relaxed))
+            .min(u64::MAX - 1);
+        base
+    }
+
+    #[inline]
+    fn is_live_fresh(&self, now_mono_ms: u64) -> bool {
+        let last_pub = self.last_published_ms.load(Ordering::Acquire);
+        last_pub != 0
+            && now_mono_ms.saturating_sub(last_pub.saturating_sub(1)) <= OBSERVER_STALE_AFTER_MS
+    }
+
+    /// Marks that a live `GameRuntime` tick thread is attached and will satisfy
+    /// on-demand publish wakeups.
+    pub fn attach_publisher(&self) {
+        let _sync = match self.live_sync.0.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        self.publisher_attached.store(true, Ordering::Release);
+    }
+
+    /// Marks the attached `GameRuntime` publisher detached and wakes any HTTP
+    /// readers waiting for a snapshot so shutdown completes promptly.
+    /// Stores happen under `live_sync.0` so an in-flight `live_snapshot_for_request`
+    /// cannot set `publish_requested = true` after `detach_publisher` returns.
+    pub fn detach_publisher(&self) {
+        let mut sync = match self.live_sync.0.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        self.publisher_attached.store(false, Ordering::Release);
+        self.publish_requested.store(false, Ordering::Release);
+        sync.publish_seq = sync.publish_seq.wrapping_add(1);
+        self.live_sync.1.notify_all();
+    }
+
+    /// Returns `true` when at least one live `/observer/api/*` client has
+    /// polled within [`OBSERVER_ACTIVE_WINDOW`] (or is waiting for a publish).
+    /// Idle fast-path is a single atomic load with zero allocations or locks.
+    #[inline]
+    pub fn is_live_active(&self) -> bool {
+        let last_req = self.last_live_request_ms.load(Ordering::Acquire);
+        if last_req == 0 {
+            return false;
+        }
+        if self.publish_requested.load(Ordering::Acquire) {
+            return true;
+        }
+        self.mono_now_ms()
+            .saturating_sub(last_req.saturating_sub(1))
+            <= OBSERVER_ACTIVE_WINDOW_MS
+    }
+
+    /// Returns `true` when the runtime tick should build and publish a fresh
+    /// [`ObserverLive`] projection (active client + real-time publish interval
+    /// elapsed, or an explicit on-demand wakeup request).
+    /// Idle fast-path is a single atomic load with zero allocations or locks.
+    #[inline]
+    pub fn should_publish(&self) -> bool {
+        let last_req = self.last_live_request_ms.load(Ordering::Acquire);
+        if last_req == 0 {
+            return false;
+        }
+        if self.publish_requested.load(Ordering::Acquire) {
+            return true;
+        }
+        let now = self.mono_now_ms();
+        if now.saturating_sub(last_req.saturating_sub(1)) > OBSERVER_ACTIVE_WINDOW_MS {
+            return false;
+        }
+        let last_pub = self.last_published_ms.load(Ordering::Acquire);
+        last_pub == 0
+            || now.saturating_sub(last_pub.saturating_sub(1)) >= OBSERVER_PUBLISH_INTERVAL_MS
+    }
+
+    /// Records live HTTP subscriber activity, wakes the attached runtime
+    /// publisher if the current snapshot is stale (bounded wait), and returns a
+    /// cloned [`ObserverLive`].
+    pub fn live_snapshot_for_request(&self) -> ObserverLive {
+        let now = self.mono_now_ms();
+        self.last_live_request_ms
+            .store(now.saturating_add(1), Ordering::Release);
+        if self.publisher_attached.load(Ordering::Acquire) && !self.is_live_fresh(now) {
+            let (lock, cvar) = &self.live_sync;
+            let mut guard = match lock.lock() {
+                Ok(g) => g,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            if self.publisher_attached.load(Ordering::Acquire)
+                && !self.is_live_fresh(self.mono_now_ms())
+            {
+                let start_seq = guard.publish_seq;
+                self.publish_requested.store(true, Ordering::Release);
+                let deadline = Instant::now() + OBSERVER_WAKE_TIMEOUT;
+                while guard.publish_seq == start_seq {
+                    if !self.publisher_attached.load(Ordering::Acquire) {
+                        break;
+                    }
+                    let remaining = deadline.saturating_duration_since(Instant::now());
+                    if remaining.is_zero() {
+                        break;
+                    }
+                    guard = match cvar.wait_timeout(guard, remaining) {
+                        Ok((g, _)) => g,
+                        Err(poisoned) => poisoned.into_inner().0,
+                    };
+                }
+            }
+        }
+        self.live_snapshot()
+    }
+
     /// Replace only the online player list (cheap update on session changes).
     pub fn update_players(&self, players: Vec<Value>) {
         match self.live.write() {
@@ -270,20 +441,45 @@ impl ObserverShared {
     }
 
     /// Publish a fresh live projection.  The previous value is replaced
-    /// atomically for HTTP readers.
+    /// atomically for HTTP readers and any waiters are notified after swap.
     pub fn set_live(&self, live: ObserverLive) {
         match self.live.write() {
             Ok(mut guard) => *guard = live,
             Err(poisoned) => *poisoned.into_inner() = live,
         }
+        let mut sync = match self.live_sync.0.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        let now = self.mono_now_ms();
+        self.last_published_ms
+            .store(now.saturating_add(1), Ordering::Release);
+        self.publish_requested.store(false, Ordering::Release);
+        sync.publish_seq = sync.publish_seq.wrapping_add(1);
+        self.live_sync.1.notify_all();
     }
 
-    /// Clone of the current live projection.
+    /// Clone of the current live projection without marking subscriber demand.
     pub fn live_snapshot(&self) -> ObserverLive {
         match self.live.read() {
             Ok(guard) => guard.clone(),
             Err(poisoned) => poisoned.into_inner().clone(),
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn advance_mono_ms_for_test(&self, delta_ms: u64) {
+        self.mono_offset_ms.fetch_add(delta_ms, Ordering::Relaxed);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_publisher_attached_for_test(&self) -> bool {
+        self.publisher_attached.load(Ordering::Acquire)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_publish_requested_for_test(&self) -> bool {
+        self.publish_requested.load(Ordering::Acquire)
     }
 
     /// The configured observer settings.

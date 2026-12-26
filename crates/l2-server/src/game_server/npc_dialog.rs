@@ -72,6 +72,7 @@ const SERVICE_BYPASS_PREFIXES: &[&str] = &[
     "seven-signs",
     "arena",
     "fisherman",
+    "boat-buy-ticket",
     "rift",
     "olympiad",
     "castle-",
@@ -227,10 +228,14 @@ pub(super) enum BypassCommand {
     AdminSetLevel,
     AdminGiveAdena,
     AdminTeleport,
+    AdminSpawn,
     AdminTeleportRandom,
     AdminSavedLocations,
     AdminShop,
     AdminFullBuff,
+    AdminGiveItem,
+    AdminGrantNoblesse,
+    AdminCastleOwner,
     ChangeClass,
     Clan,
     ClanHall,
@@ -257,6 +262,8 @@ pub(super) enum BypassCommand {
     BbsFriends,
     AdminGmDuty,
     PetitionGm,
+    BoatBuyTicket,
+    AdminBoat,
     SkillLearn,
     Subclass,
 }
@@ -277,10 +284,14 @@ impl BypassCommand {
         Self::AdminSetLevel,
         Self::AdminGiveAdena,
         Self::AdminTeleport,
+        Self::AdminSpawn,
         Self::AdminTeleportRandom,
         Self::AdminSavedLocations,
         Self::AdminShop,
         Self::AdminFullBuff,
+        Self::AdminGiveItem,
+        Self::AdminGrantNoblesse,
+        Self::AdminCastleOwner,
         Self::ChangeClass,
         Self::Clan,
         Self::ClanHall,
@@ -307,6 +318,8 @@ impl BypassCommand {
         Self::BbsFriends,
         Self::AdminGmDuty,
         Self::PetitionGm,
+        Self::BoatBuyTicket,
+        Self::AdminBoat,
         Self::SkillLearn,
         Self::Subclass,
     ];
@@ -328,10 +341,14 @@ impl BypassCommand {
             "admin-set-level" => Some(Self::AdminSetLevel),
             "admin-give-adena" => Some(Self::AdminGiveAdena),
             "admin-teleport" => Some(Self::AdminTeleport),
+            "admin-spawn" => Some(Self::AdminSpawn),
             "admin-teleport-random" => Some(Self::AdminTeleportRandom),
             "admin-saved-locations" => Some(Self::AdminSavedLocations),
             "admin-shop" => Some(Self::AdminShop),
             "admin-full-buff" => Some(Self::AdminFullBuff),
+            "admin-give-item" => Some(Self::AdminGiveItem),
+            "admin-grant-noblesse" => Some(Self::AdminGrantNoblesse),
+            "admin-castle-owner" => Some(Self::AdminCastleOwner),
             "change-class" => Some(Self::ChangeClass),
             "clan" => Some(Self::Clan),
             "clan-hall" => Some(Self::ClanHall),
@@ -358,6 +375,8 @@ impl BypassCommand {
             "_bbsfriends" => Some(Self::BbsFriends),
             "admin-gm-duty" => Some(Self::AdminGmDuty),
             "petition-gm" => Some(Self::PetitionGm),
+            "boat-buy-ticket" => Some(Self::BoatBuyTicket),
+            "admin-boat" => Some(Self::AdminBoat),
             "skill-learn" => Some(Self::SkillLearn),
             "subclass" => Some(Self::Subclass),
             _ => None,
@@ -382,10 +401,14 @@ impl BypassCommand {
             Self::AdminSetLevel => "admin-set-level",
             Self::AdminGiveAdena => "admin-give-adena",
             Self::AdminTeleport => "admin-teleport",
+            Self::AdminSpawn => "admin-spawn",
             Self::AdminTeleportRandom => "admin-teleport-random",
             Self::AdminSavedLocations => "admin-saved-locations",
             Self::AdminShop => "admin-shop",
             Self::AdminFullBuff => "admin-full-buff",
+            Self::AdminGiveItem => "admin-give-item",
+            Self::AdminGrantNoblesse => "admin-grant-noblesse",
+            Self::AdminCastleOwner => "admin-castle-owner",
             Self::ChangeClass => "change-class",
             Self::Clan => "clan",
             Self::ClanHall => "clan-hall",
@@ -412,6 +435,8 @@ impl BypassCommand {
             Self::BbsFriends => "_bbsfriends",
             Self::AdminGmDuty => "admin-gm-duty",
             Self::PetitionGm => "petition-gm",
+            Self::BoatBuyTicket => "boat-buy-ticket",
+            Self::AdminBoat => "admin-boat",
             Self::SkillLearn => "skill-learn",
             Self::Subclass => "subclass",
         }
@@ -436,10 +461,14 @@ impl BypassCommand {
             Self::AdminSetLevel => super::admin::handle_bypass_admin_set_level,
             Self::AdminGiveAdena => super::admin::handle_bypass_admin_give_adena,
             Self::AdminTeleport => super::admin::handle_bypass_admin_teleport,
+            Self::AdminSpawn => super::admin::handle_bypass_admin_spawn,
             Self::AdminTeleportRandom => super::admin::handle_bypass_admin_teleport_random,
             Self::AdminSavedLocations => super::admin::handle_bypass_admin_saved_locations,
             Self::AdminShop => super::admin::handle_bypass_admin_shop,
             Self::AdminFullBuff => super::admin::handle_bypass_admin_full_buff,
+            Self::AdminGiveItem => super::admin::handle_bypass_admin_give_item,
+            Self::AdminGrantNoblesse => super::admin::handle_bypass_admin_grant_noblesse,
+            Self::AdminCastleOwner => super::admin::handle_bypass_admin_castle_owner,
             Self::ChangeClass => super::admin::handle_bypass_change_class,
             Self::Clan => super::clan::handle_bypass_clan,
             Self::ClanHall => super::clan_hall::handle_bypass_clan_hall,
@@ -466,6 +495,8 @@ impl BypassCommand {
             | Self::BbsFriends => super::client_requests::handle_bypass_bbs,
             Self::AdminGmDuty => super::client_requests::handle_bypass_admin_gm_duty,
             Self::PetitionGm => super::client_requests::handle_bypass_petition_gm,
+            Self::BoatBuyTicket => super::vehicles::handle_bypass_boat_buy_ticket,
+            Self::AdminBoat => super::vehicles::handle_bypass_admin_boat,
             Self::SkillLearn => super::skills_list::handle_bypass_skill_learn,
             Self::Subclass => super::subclass::handle_bypass_subclass,
         }
@@ -735,6 +766,18 @@ pub(super) fn on_npc_talk(
         return;
     }
 
+    if super::siege::castle_service_npc_talk(
+        world_data,
+        store,
+        state,
+        conn_id,
+        npc_object_id,
+        npc_self_id,
+        outbound,
+    ) {
+        return;
+    }
+
     if super::seven_signs::seven_signs_npc_talk(
         world_data,
         store,
@@ -756,6 +799,10 @@ pub(super) fn on_npc_talk(
         return;
     }
 
+    if super::vehicles::on_npc_talk_wharf(state, conn_id, npc_object_id, npc_self_id, outbound) {
+        return;
+    }
+
     if super::rift::on_npc_talk_rift(state, conn_id, npc_object_id, npc_self_id, outbound) {
         return;
     }
@@ -772,18 +819,6 @@ pub(super) fn on_npc_talk(
     }
 
     if super::siege::siege_npc_talk(store, state, conn_id, npc_object_id, npc_self_id, outbound) {
-        return;
-    }
-
-    if super::siege::castle_service_npc_talk(
-        world_data,
-        store,
-        state,
-        conn_id,
-        npc_object_id,
-        npc_self_id,
-        outbound,
-    ) {
         return;
     }
 
@@ -873,6 +908,7 @@ pub(super) fn on_npc_talk(
                 .get(&conn_id)
                 .and_then(|s| s.actor.as_ref())
                 .is_some_and(|a| a.clan_id > 0);
+            let is_freightman = super::warehouse::is_freightman_npc_talk(&npc_title);
             super::warehouse::show_warehouse_talk(
                 &mut state.sessions,
                 conn_id,
@@ -880,6 +916,7 @@ pub(super) fn on_npc_talk(
                 npc_self_id,
                 quest_link,
                 has_clan,
+                is_freightman,
                 outbound,
             );
         }
@@ -1558,7 +1595,7 @@ mod tests {
                 "lookup_bypass handler mismatch for {name}"
             );
         }
-        assert_eq!(BypassCommand::ALL.len(), 46);
+        assert_eq!(BypassCommand::ALL.len(), 52);
         for bad in ["", "unknown", "HTML", "html ", "buy_shop"] {
             assert_eq!(BypassCommand::parse(bad), None, "unexpected match for {bad:?}");
             assert!(lookup_bypass(bad).is_none(), "unexpected handler for {bad:?}");

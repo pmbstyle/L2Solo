@@ -108,6 +108,7 @@ pub(super) struct SevenSignsState {
     pub pending_cleanup_npcs: Vec<u32>,
     pub pending_cleanup_members: Vec<i64>,
     pub last_festival_tick_ms: i64,
+    pub mammon_npcs: Vec<(u32, u32)>,
 }
 
 /// `Rules.periods[period]`.
@@ -1144,6 +1145,134 @@ pub(super) fn drain_pending_festival_cleanup(
     }
 }
 
+fn mammon_spawn_coords(world_data: &LoadedWorldData, self_id: u32) -> Option<(i32, i32, i32, i32)> {
+    for area in &world_data.seven_signs_npcs {
+        for def in &area.spawns {
+            if def.self_id == self_id {
+                if let Some(pt) = def.coords.first() {
+                    return Some((pt.loc_x, pt.loc_y, pt.loc_z, pt.head));
+                }
+            }
+        }
+    }
+    match self_id {
+        MAMMON_NPC_MERCHANT => Some((-52_172, 78_884, -4_741, 0)),
+        MAMMON_NPC_BLACKSMITH => Some((-19_360, 13_278, -4_901, 0)),
+        _ => None,
+    }
+}
+
+/// Spawns Merchant of Mammon (`8113`, Seal of Avarice) and Blacksmith of Mammon
+/// (`8126`, Seal of Gnosis) dynamically during Seal Validation (`SSQ_VALIDATE`),
+/// and despawns them once Seal Validation ends or control is lost.
+fn sync_mammon_npcs(
+    world_data: &LoadedWorldData,
+    state: &mut WorldState,
+    aoi_radius: f64,
+    show_monster_level: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let validating = state.sim.seven_signs.period == SSQ_VALIDATE && state.sim.seven_signs.winner != 0;
+    let want_merchant = validating && controls_seal(&state.sim.seven_signs, 1);
+    let want_blacksmith = validating && controls_seal(&state.sim.seven_signs, 2);
+
+    let mut keep = Vec::new();
+    let mut despawn = Vec::new();
+    for (obj_id, self_id) in std::mem::take(&mut state.sim.seven_signs.mammon_npcs) {
+        let still_wanted = (self_id == MAMMON_NPC_MERCHANT && want_merchant)
+            || (self_id == MAMMON_NPC_BLACKSMITH && want_blacksmith);
+        if still_wanted {
+            keep.push((obj_id, self_id));
+        } else {
+            despawn.push(obj_id);
+        }
+    }
+    if !despawn.is_empty() {
+        despawn_festival_npcs(state, &despawn, outbound);
+    }
+
+    let now_u64 = state.wall_clock.now_ms();
+    for (wanted, self_id, fallback_name) in [
+        (want_merchant, MAMMON_NPC_MERCHANT, "Merchant of Mammon"),
+        (want_blacksmith, MAMMON_NPC_BLACKSMITH, "Blacksmith of Mammon"),
+    ] {
+        if !wanted || keep.iter().any(|&(_, sid)| sid == self_id) {
+            continue;
+        }
+        let Some((x, y, z, head)) = mammon_spawn_coords(world_data, self_id) else {
+            continue;
+        };
+        let tmpl = world_data
+            .npc_templates
+            .get(&self_id)
+            .cloned()
+            .unwrap_or_else(|| {
+                std::sync::Arc::new(super::rift::synthetic_npc_template(
+                    self_id,
+                    fallback_name,
+                    "",
+                    "Npc",
+                ))
+            });
+        let npc_id = state.npc_world.allocate_id();
+        let max_hp = tmpl.effective_max_hp() as f32;
+        let spec = EntitySpec {
+            entity_id: npc_id,
+            flags: FLAG_ALIVE | FLAG_NPC,
+            hp: max_hp,
+            max_hp,
+            mp: tmpl.max_mp as f32,
+            max_mp: tmpl.max_mp as f32,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 0.0,
+            mp_regen: 0.0,
+            cp_regen: 0.0,
+            x: x as f32,
+            y: y as f32,
+            z: z as f32,
+            move_speed: tmpl.walk_spd as f32,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: now_u64,
+            lod_tier: 0,
+        };
+        if state.hot_world.upsert_entity(spec).is_err() {
+            continue;
+        }
+        state.aoi_grid.upsert(npc_id, f64::from(x), f64::from(y));
+        state.npc_world.npcs.insert(
+            npc_id,
+            NpcInstance {
+                id: npc_id,
+                template: tmpl,
+                blueprint: None,
+                head,
+                dead: false,
+                state_run: false,
+                show_summon_animation: false,
+                state_attack: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: x,
+                home_y: y,
+                home_z: z,
+            },
+        );
+        super::aoi::notify_npc_spawned_to_nearby(
+            state,
+            npc_id,
+            f64::from(x),
+            f64::from(y),
+            aoi_radius,
+            show_monster_level,
+            outbound,
+        );
+        keep.push((npc_id, self_id));
+    }
+    state.sim.seven_signs.mammon_npcs = keep;
+}
+
 /// Handles a lethal hit on a festival mob via `ssq_core::evaluate_festival_kill`.
 /// Awards Blood Offerings (`5901`) and increments `round.offerings_earned` without
 /// double-counting `round.score` (score is credited strictly on `festival submit-score`).
@@ -1336,6 +1465,7 @@ pub(super) fn tick_festival_rounds(
     state.sim.seven_signs.hydrate_from_store(store);
     state.sim.seven_signs.flush_pending_prizes(store);
     drain_pending_festival_cleanup(state, outbound);
+    sync_mammon_npcs(world_data, state, aoi_radius, show_monster_level, outbound);
 
     let keys: Vec<String> = state
         .sim
@@ -1544,16 +1674,6 @@ pub(super) fn seven_signs_npc_talk(
         send_npc_html(&mut state.sessions, conn_id, npc_object_id, &html, outbound);
         return true;
     }
-    if let Some(castle_id) = chamberlain_castle_id(npc_self_id) {
-        let issued = store
-            .lock()
-            .ok()
-            .and_then(|st| st.ssq_certificates_issued(castle_id, state.sim.seven_signs.cycle).ok())
-            .unwrap_or(0);
-        let html = chamberlain_cert_html(npc_name, castle_id, issued, "");
-        send_npc_html(&mut state.sessions, conn_id, npc_object_id, &html, outbound);
-        return true;
-    }
     if is_mammon_npc(npc_self_id) {
         let actor_side = state
             .sim
@@ -1648,6 +1768,21 @@ pub(super) fn seven_signs_bypass(
                 let html = dialog_html(&state.sim.seven_signs, &cfg, &npc_name, side, actor_id);
                 send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
             }
+        }
+        "certificate_menu" => {
+            let Some(castle_id) = chamberlain_castle_id(npc_self) else {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            };
+            let issued = runtime
+                .store
+                .lock()
+                .ok()
+                .and_then(|st| st.ssq_certificates_issued(castle_id, state.sim.seven_signs.cycle).ok())
+                .unwrap_or(0);
+            let html = chamberlain_cert_html(&npc_name, castle_id, issued, "");
+            send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
         }
         "certificate" => {
             let Some(castle_id) = chamberlain_castle_id(npc_self) else {
@@ -2706,7 +2841,7 @@ pub(super) fn seven_signs_bypass(
                         .players
                         .get(&actor_id)
                         .map_or(0, |p| p.side);
-                    if let Ok(out) = ssq_core::check_faction_join(
+                    match ssq_core::check_faction_join(
                         period,
                         side,
                         seal,
@@ -2717,14 +2852,47 @@ pub(super) fn seven_signs_bypass(
                         0,
                         existing_side,
                     ) {
-                        let entry = state
-                            .sim
-                            .seven_signs
-                            .players
-                            .entry(actor_id)
-                            .or_default();
-                        entry.side = out.side;
-                        entry.seal = out.seal;
+                        Ok(out) => {
+                            let entry = state
+                                .sim
+                                .seven_signs
+                                .players
+                                .entry(actor_id)
+                                .or_default();
+                            entry.side = out.side;
+                            entry.seal = out.seal;
+                            let html = dialog_html_with_notice(
+                                &state.sim.seven_signs,
+                                &cfg,
+                                &npc_name,
+                                side,
+                                actor_id,
+                                &format!(
+                                    "Registered with {} for the Seal of {}.",
+                                    SIDE_NAMES.get(usize::from(out.side)).copied().unwrap_or("None"),
+                                    SEAL_NAMES.get(usize::from(out.seal)).copied().unwrap_or("Closed"),
+                                ),
+                            );
+                            send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
+                            return;
+                        }
+                        Err(err) => {
+                            let notice = if err == "invalid_join" && existing_side != 0 {
+                                "You cannot switch cabals during the same cycle."
+                            } else {
+                                ssq_error_text(err)
+                            };
+                            let html = dialog_html_with_notice(
+                                &state.sim.seven_signs,
+                                &cfg,
+                                &npc_name,
+                                side,
+                                actor_id,
+                                notice,
+                            );
+                            send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
+                            return;
+                        }
                     }
                 }
                 let html = dialog_html(&state.sim.seven_signs, &cfg, &npc_name, side, actor_id);
@@ -3287,11 +3455,6 @@ pub(super) fn send_record_status(
     conn_id: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
-    let cfg = state.sim.config.seven_signs.clone();
-    let now = now_ms(state);
-    state.sim.seven_signs.initialize(&cfg, now);
-    state.sim.seven_signs.hydrate_from_store(store);
-    state.sim.seven_signs.flush_pending_prizes(store);
     let Some(actor_id) = state
         .sessions
         .get(&conn_id)
@@ -3299,7 +3462,35 @@ pub(super) fn send_record_status(
     else {
         return false;
     };
-    let pkt = state.sim.seven_signs.status_packet(actor_id, 1, now);
+    let held_item_id = store
+        .lock()
+        .ok()
+        .and_then(|st| st.character_by_id(actor_id))
+        .map(|ch| {
+            if held_unequipped_amount(&ch.items, ssq_core::RECORD_OF_SEVEN_SIGNS) > 0 {
+                ssq_core::RECORD_OF_SEVEN_SIGNS
+            } else {
+                0
+            }
+        })
+        .unwrap_or(0);
+    let check = ssq_core::check_record_use(held_item_id, 1);
+    if !check.ok {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return false;
+    }
+    let Ok(page) = u8::try_from(check.page) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return false;
+    };
+    let cfg = state.sim.config.seven_signs.clone();
+    let now = now_ms(state);
+    state.sim.seven_signs.initialize(&cfg, now);
+    state.sim.seven_signs.hydrate_from_store(store);
+    state.sim.seven_signs.flush_pending_prizes(store);
+    let pkt = state.sim.seven_signs.status_packet(actor_id, page, now);
     queue_send(&mut state.sessions, conn_id, &pkt, outbound);
     true
 }
@@ -3804,12 +3995,38 @@ mod tests {
         assert_eq!(item_count(&rt, char_id, ssq_core::ANCIENT_ADENA), 60);
         assert_eq!(item_count(&rt, char_id, ssq_core::ADENA), 640);
 
+        // Negative: using Record of Seven Signs before owning item 5707 is refused.
+        out.clear();
+        assert!(!send_record_status(&rt.store, &mut state, conn_id, &mut out));
+        assert!(out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(_, frame) => unframe_body(frame).is_ok_and(|b| b.first() == Some(&0x25)),
+            _ => false,
+        }));
+        assert!(!out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(_, frame) => unframe_body(frame).is_ok_and(|b| b.first() == Some(&0xf5)),
+            _ => false,
+        }));
+
         // Positive: buy Record of Seven Signs (500 Adena -> item 5707).
         out.clear();
         seven_signs_bypass(&rt, &mut state, conn_id, &["seven-signs", "record"], &mut out);
         assert!(html_of(&out).contains("Purchased Record of the Seven Signs"));
         assert_eq!(item_count(&rt, char_id, ssq_core::ADENA), 140);
         assert_eq!(item_count(&rt, char_id, ssq_core::RECORD_OF_SEVEN_SIGNS), 1);
+
+        // Positive: using Record of Seven Signs while holding item 5707 emits SsqStatus (0xf5, page 1).
+        out.clear();
+        assert!(send_record_status(&rt.store, &mut state, conn_id, &mut out));
+        assert!(out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(_, frame) => {
+                unframe_body(frame).is_ok_and(|b| b.first() == Some(&0xf5) && b.get(1) == Some(&1))
+            }
+            _ => false,
+        }));
+        assert!(!out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(_, frame) => unframe_body(frame).is_ok_and(|b| b.first() == Some(&0x25)),
+            _ => false,
+        }));
 
         // Negative: buying another Record with only 140 Adena is refused.
         out.clear();

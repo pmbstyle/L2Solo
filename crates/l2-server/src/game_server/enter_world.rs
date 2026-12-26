@@ -133,7 +133,7 @@ impl GameRuntime {
             let Ok(mut st) = self.store.lock() else {
                 return;
             };
-            let skills = if auto_learn_skills {
+            let mut skills = if auto_learn_skills {
                 super::progression::award_skills_for_class_and_level(
                     &mut st,
                     &self.world_data,
@@ -144,6 +144,37 @@ impl GameRuntime {
             } else {
                 reconcile_automatic_skills(&mut st, &self.world_data, ch.id, ch.level)
             };
+            let is_lv4_leader = ch.clan_id > 0
+                && st
+                    .clan_by_id(ch.clan_id)
+                    .is_some_and(|c| c.leader_id == ch.id && c.level >= l2_siege_core::rules::MIN_CLAN_LEVEL);
+            if is_lv4_leader {
+                let specs: Vec<crate::persistence::NewSkillSpec> =
+                    super::clan::CLAN_SIEGE_LEADER_SKILLS
+                        .iter()
+                        .map(|&(self_id, name)| crate::persistence::NewSkillSpec {
+                            self_id: self_id as u32,
+                            name: name.to_string(),
+                            passive: false,
+                            level: 1,
+                        })
+                        .collect();
+                if st.upsert_skills(ch.id, &specs).is_ok() {
+                    skills = st.skills_for_character(ch.id);
+                }
+            } else if skills.iter().any(|s| {
+                super::clan::CLAN_SIEGE_LEADER_SKILLS
+                    .iter()
+                    .any(|&(id, _)| s.0 == id)
+            }) {
+                let ids: [i32; 2] = [
+                    super::clan::CLAN_SIEGE_LEADER_SKILLS[0].0,
+                    super::clan::CLAN_SIEGE_LEADER_SKILLS[1].0,
+                ];
+                if st.delete_skills(ch.id, &ids).is_ok() {
+                    skills = st.skills_for_character(ch.id);
+                }
+            }
             let recipes = st.fetch_character_recipes(ch.id);
             let shortcuts = st.shortcuts_for_character(ch.id);
             let macros = st.fetch_macros(ch.id);
@@ -224,6 +255,13 @@ impl GameRuntime {
         super::olympiad::sync_char_caches_from_store(&self.store, state, ch.id);
         let (is_noble, is_hero) = super::olympiad::actor_noble_hero_flags(state, ch.id);
         let is_night = super::world_time::is_game_night(state.epoch_now_ms());
+        let restored_cubics = super::summon::restore_saved_cubics_for_char(
+            &self.store,
+            state,
+            ch.id,
+            now_ms,
+        );
+        let restored_cubic_ids: Vec<i16> = restored_cubics.iter().map(|c| c.cubic_id).collect();
         let stat_ctx = PlayerStatContext {
             expand_inventory_level: expand_inv_level,
             use_computed_stats: true,
@@ -247,6 +285,8 @@ impl GameRuntime {
             is_noble,
             is_hero,
             is_night: Some(is_night),
+            mount_npc_id: 0,
+            cubics: &restored_cubic_ids,
         };
         let (user_info_post_pkt, view, calc_max_hp, calc_max_mp, eff_max_cp) =
             build_user_info_and_view_with_context(&ch, &self.world_data, &stat_ctx);
@@ -262,6 +302,24 @@ impl GameRuntime {
             FLAG_ALIVE | FLAG_REAL_PLAYER
         };
         let clamped_hp = if is_dead { 0.0 } else { ch.hp.min(calc_max_hp) };
+        let (login_hp_mul, login_mp_mul) = if ch.clan_id > 0 {
+            self.store
+                .lock()
+                .ok()
+                .map(|st| {
+                    super::clan_hall::clan_hall_regen_multipliers_for_actor(
+                        &self.world_data,
+                        &st,
+                        ch.clan_id,
+                        ch.loc_x,
+                        ch.loc_y,
+                        ch.loc_z,
+                    )
+                })
+                .unwrap_or((1.0, 1.0))
+        } else {
+            (1.0, 1.0)
+        };
         let _ = state.hot_world.upsert_entity(EntitySpec {
             entity_id,
             flags,
@@ -271,8 +329,8 @@ impl GameRuntime {
             max_mp: calc_max_mp as f32,
             cp: ch.cp.min(eff_max_cp) as f32,
             max_cp: eff_max_cp as f32,
-            hp_regen: view.hp_regen_per_s as f32,
-            mp_regen: view.mp_regen_per_s as f32,
+            hp_regen: (view.hp_regen_per_s * login_hp_mul) as f32,
+            mp_regen: (view.mp_regen_per_s * login_mp_mul) as f32,
             cp_regen: view.cp_regen_per_s as f32,
             x: ch.loc_x as f32,
             y: ch.loc_y as f32,
@@ -357,6 +415,7 @@ impl GameRuntime {
             session.expertise_penalty = expertise_penalty;
             session.weight_penalty = weight_penalty;
             session.pending_death_effect_recompute = false;
+            session.cubics = restored_cubics;
             session.combat.reset();
             session.actor = Some(view);
         }
@@ -514,7 +573,25 @@ impl GameRuntime {
                 now_ms,
                 outbound,
             );
+            super::movement::sync_environmental_zones(
+                &self.world_data,
+                &self.store,
+                state,
+                conn_id,
+                ch.loc_x,
+                ch.loc_y,
+                ch.loc_z,
+                now_ms,
+                outbound,
+            );
         }
+        super::vehicles::send_nearby_vehicles_on_enter(
+            state,
+            conn_id,
+            ch.loc_x,
+            ch.loc_y,
+            outbound,
+        );
         queue_send(&mut state.sessions, conn_id, &welcome_pkt, outbound);
         // Notify online friends that this character entered the world.
         super::interaction::notify_online_friends_presence(

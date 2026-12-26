@@ -1,0 +1,58 @@
+{
+  "source": "https://gitlab.com/TheDnR/l2j-lisvus/-/raw/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/doors.xml",
+  "revision": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+  "doors": [
+    {
+      "id": 20210001,
+      "name": "cruma_001",
+      "locX": 17624,
+      "locY": 112427,
+      "locZ": -6456,
+      "maxHp": 150000,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 17741,
+        "maxY": 112452,
+        "maxZ": -6287,
+        "minX": 17506,
+        "minY": 112402,
+        "minZ": -6625
+      },
+      "autoCloseDelay": 1200000
+    },
+    {
+      "id": 20210002,
+      "name": "cruma_002",
+      "locX": 17820,
+      "locY": 112427,
+      "locZ": -6456,
+      "maxHp": 150000,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 17938,
+        "maxY": 112452,
+        "maxZ": -6289,
+        "minX": 17705,
+        "minY": 112402,
+        "minZ": -6627
+      }
+    },
+    {
+      "id": 20210003,
+      "name": "cruma_003",
+      "locX": 17721,
+      "locY": 112427,
+      "locZ": -6579,
+      "maxHp": 150000,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 17819,
+        "maxY": 112459,
+        "maxZ": -6530,
+        "minX": 17623,
+        "minY": 112396,
+        "minZ": -6628
+      }
+    }
+  ]
+}

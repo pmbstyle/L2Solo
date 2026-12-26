@@ -78,6 +78,9 @@ pub(super) struct StatSourceAdditions {
     /// C4 Weight Penalty (skill 4270) grade 0..4 derived from carried load vs
     /// effective max load; reported through `EtcStatusUpdate`.
     pub weight_penalty: i32,
+    /// Gear/passive-only skill reflection values isolated from active timed effects.
+    pub gear_reflect_skill_magic: f64,
+    pub gear_reflect_skill_physic: f64,
 }
 
 /// Gear view derived from worn items (`EffectStats.GearContext`).
@@ -103,10 +106,20 @@ pub(super) fn compute_stat_additions(
     let gear = build_gear_context(world_data, ch);
     let armor_bonus_mp = armor_bonus_mp(world_data, ch);
     let mut mods = *base_mods;
+    let effect_reflect_magic = base_mods.reflect_skill_magic.max(0.0);
+    let effect_reflect_physic = base_mods.reflect_skill_physic.max(0.0);
+    mods.reflect_skill_magic = 0.0;
+    mods.reflect_skill_physic = 0.0;
 
     apply_equipment_item_skills(&mut mods, world_data, ch, situation);
     apply_armor_sets(&mut mods, &gear);
     apply_passive_skills(&mut mods, world_data, ch, &gear, situation);
+    let gear_reflect_skill_magic = mods.reflect_skill_magic.max(0.0);
+    let gear_reflect_skill_physic = mods.reflect_skill_physic.max(0.0);
+    // Keep active-effect skill reflection buffs (e.g. Riposte 340, Mirror 350/351)
+    // from being overwritten downward by Infinity weapons (10%).
+    mods.reflect_skill_magic = effect_reflect_magic.max(gear_reflect_skill_magic);
+    mods.reflect_skill_physic = effect_reflect_physic.max(gear_reflect_skill_physic);
     apply_effect_conditional_stats(&mut mods, effects, now_ms, &gear, situation);
     apply_grade_penalty(&mut mods, world_data, ch);
     let weight_penalty = apply_weight_penalty(&mut mods, world_data, ch);
@@ -115,6 +128,8 @@ pub(super) fn compute_stat_additions(
         mods,
         armor_bonus_mp,
         weight_penalty,
+        gear_reflect_skill_magic,
+        gear_reflect_skill_physic,
     }
 }
 
