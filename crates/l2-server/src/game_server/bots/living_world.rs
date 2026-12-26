@@ -896,6 +896,7 @@ pub(in crate::game_server) struct LivingWorld {
     tick_geo_world: Option<l2_geodata_core::GeodataWorld>,
     tick_geo_loaded: HashSet<(i32, i32)>,
     tick_geo_failed: HashSet<(i32, i32)>,
+    tick_geo_ch_barriers_synced: bool,
     persist_tx: Option<std::sync::mpsc::Sender<PersistCmd>>,
     pub(super) geodata_cache: Option<crate::game_server::geodata::SharedRegionCache>,
     pub(super) geodata_barriers: Option<crate::game_server::geodata::SharedDynamicBarriersHandle>,
@@ -2646,11 +2647,16 @@ impl LivingWorld {
             crate::game_server::geodata::register_default_virtual_obstacles(&mut w);
             let (castles, _) = crate::game_server::geodata::build_siege_castle_barriers();
             let _ = w.set_siege_castles(castles);
-            if let Some(halls) = self.geodata_barriers.as_ref().and_then(|b| b.clan_hall_barriers()) {
-                let _ = w.set_clan_hall_barriers(halls.to_vec());
-            }
             w
         });
+        if !self.tick_geo_ch_barriers_synced
+            && let Some(halls) = self.geodata_barriers.as_ref().and_then(|b| b.clan_hall_barriers())
+        {
+            match world.set_clan_hall_barriers(halls.to_vec()) {
+                Ok(()) => self.tick_geo_ch_barriers_synced = true,
+                Err(err) => eprintln!("[living-world] failed to sync clan hall barriers: {err}"),
+            }
+        }
         let Some(cache) = &self.geodata_cache else {
             return;
         };

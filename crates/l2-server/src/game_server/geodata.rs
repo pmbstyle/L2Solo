@@ -106,7 +106,6 @@ impl SharedDynamicBarriers {
         let _ = self.clan_hall_barriers.set(halls);
     }
 
-    #[cfg(any(feature = "bots", test))]
     pub(super) fn clan_hall_barriers(&self) -> Option<&[CastleBarriers]> {
         self.clan_hall_barriers.get().map(Vec::as_slice)
     }
@@ -363,6 +362,7 @@ pub(super) struct NativeGeodata {
     perf: Option<SharedPerfCollector>,
     barriers: SharedDynamicBarriersHandle,
     clan_hall_bit_by_id: HashMap<i64, u8>,
+    ch_barriers_synced: bool,
 }
 
 impl std::fmt::Debug for NativeGeodata {
@@ -429,7 +429,7 @@ impl NativeGeodata {
         world
             .set_siege_castles(siege_castles)
             .expect("register static castle door barriers");
-        Self {
+        let mut geo = Self {
             dir,
             world,
             loaded: HashSet::new(),
@@ -438,7 +438,10 @@ impl NativeGeodata {
             perf: None,
             barriers,
             clan_hall_bit_by_id: HashMap::new(),
-        }
+            ch_barriers_synced: false,
+        };
+        geo.sync_clan_hall_barriers();
+        geo
     }
 
     pub(super) fn set_perf_collector(&mut self, perf: SharedPerfCollector) {
@@ -473,6 +476,20 @@ impl NativeGeodata {
         self.barriers.set_clan_hall_barriers(groups);
         self.barriers.set_clan_hall_closed_mask(closed_mask);
         self.clan_hall_bit_by_id = bit_by_hall;
+        self.ch_barriers_synced = true;
+    }
+
+    #[inline]
+    fn sync_clan_hall_barriers(&mut self) {
+        if self.ch_barriers_synced {
+            return;
+        }
+        if let Some(halls) = self.barriers.clan_hall_barriers() {
+            match self.world.set_clan_hall_barriers(halls.to_vec()) {
+                Ok(()) => self.ch_barriers_synced = true,
+                Err(err) => eprintln!("geodata: failed to sync clan hall barriers: {err}"),
+            }
+        }
     }
 
     pub(super) fn set_clan_hall_door_open(&mut self, hall_id: i64, open: bool) {
@@ -482,7 +499,8 @@ impl NativeGeodata {
     }
 
     #[inline]
-    fn barrier_snapshot(&self) -> (bool, [i32; SIEGE_CASTLE_COUNT], u64) {
+    fn barrier_snapshot(&mut self) -> (bool, [i32; SIEGE_CASTLE_COUNT], u64) {
+        self.sync_clan_hall_barriers();
         self.barriers.snapshot()
     }
 
@@ -1200,32 +1218,58 @@ mod tests {
             "expected >=58 clan hall doors"
         );
         let mut geo_main = NativeGeodata::new(geo_dir.clone());
-        let mut geo_worker = NativeGeodata::new_with_shared(
-            geo_dir,
+        let mut geo_worker_pre = NativeGeodata::new_with_shared(
+            geo_dir.clone(),
             geo_main.shared_cache(),
             geo_main.shared_barriers(),
         );
         let open_none = HashMap::new();
         geo_main.hydrate_clan_hall_barriers(&world_data.clan_hall_doors, &open_none);
         assert_eq!(geo_main.clan_hall_bit_by_id.len(), 27, "all 27 clan halls need barriers");
-        // Worker sharing SharedDynamicBarriers receives the hydrated CH planes too.
-        if let Some(halls) = geo_main.shared_barriers().clan_hall_barriers() {
-            geo_worker.world.set_clan_hall_barriers(halls.to_vec()).unwrap();
-        }
+        let mut geo_worker_post = NativeGeodata::new_with_shared(
+            geo_dir,
+            geo_main.shared_cache(),
+            geo_main.shared_barriers(),
+        );
+        assert!(
+            geo_worker_post.ch_barriers_synced,
+            "worker created after hydration must sync clan hall barriers in new_with_shared"
+        );
+        assert!(
+            !geo_worker_pre.ch_barriers_synced,
+            "pre-hydration worker starts unsynced and must lazily sync on first query"
+        );
 
         // Giran Mithril Chamber (hall 44) on real 22_22.l2j: outside (83664,145328) -> inside (83536,145328).
         let g_out = (83_664, 145_328, -3_392);
         let g_in = (83_536, 145_328, -3_392);
+        let crosses_ch44_door = |path: &[(i32, i32, i32)]| {
+            path.windows(2).any(|w| {
+                let (a, b) = (w[0], w[1]);
+                (a.0 > 83_600 && b.0 <= 83_600) || (a.0 <= 83_600 && b.0 > 83_600)
+            })
+        };
         assert!(!geo_main.can_walk_straight(g_out, g_in), "closed CH 44 must block walk");
         assert!(!geo_main.has_line_of_sight(g_out, g_in), "closed CH 44 must block LOS");
-        assert!(!geo_worker.can_walk_straight(g_out, g_in), "worker must observe closed CH 44");
+        assert!(!geo_worker_pre.can_walk_straight(g_out, g_in), "pre-hydration worker must lazily sync and block closed CH 44");
+        assert!(geo_worker_pre.ch_barriers_synced, "pre-hydration worker must mark ch_barriers_synced after query");
+        assert!(!geo_worker_post.can_walk_straight(g_out, g_in), "post-hydration worker must block closed CH 44");
+        if let Some(p) = geo_worker_post.find_path(g_out, g_in) {
+            assert!(!crosses_ch44_door(&p), "worker A* routed straight through closed CH 44 doorway: {p:?}");
+        }
         geo_main.set_clan_hall_door_open(44, true);
         assert!(geo_main.can_walk_straight(g_out, g_in), "open CH 44 must allow walk");
         assert!(geo_main.has_line_of_sight(g_out, g_in), "open CH 44 must allow LOS");
-        assert!(geo_worker.can_walk_straight(g_out, g_in), "worker must observe open CH 44");
+        assert!(geo_worker_pre.can_walk_straight(g_out, g_in), "pre-hydration worker must observe open CH 44");
+        assert!(geo_worker_post.can_walk_straight(g_out, g_in), "post-hydration worker must observe open CH 44");
+        assert!(geo_worker_post.find_path(g_out, g_in).is_some(), "worker A* must route through open CH 44 doorway");
         geo_main.set_clan_hall_door_open(44, false);
         assert!(!geo_main.can_walk_straight(g_out, g_in), "re-closed CH 44 must block walk");
         assert!(!geo_main.has_line_of_sight(g_out, g_in), "re-closed CH 44 must block LOS");
+        assert!(!geo_worker_post.can_walk_straight(g_out, g_in), "post-hydration worker must observe re-closed CH 44");
+        if let Some(p) = geo_worker_post.find_path(g_out, g_in) {
+            assert!(!crosses_ch44_door(&p), "worker A* routed through re-closed CH 44 doorway: {p:?}");
+        }
 
         // Gludio Moonstone Hall (hall 22) on real 19_21.l2j: outside (-15952,123792) -> inside (-15952,123664).
         let m_out = (-15_952, 123_792, -3_112);
