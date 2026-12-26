@@ -153,8 +153,10 @@ pub struct EffectStatModifiers {
     /// Skill reflection chance (overwrite semantics, NOT additive).
     pub reflect_skill_magic: f64,
     pub reflect_skill_physic: f64,
-    /// Dance/Song MP consumption multiplier (multiplicative `*=`).
+    /// Dance MP consumption multiplier (multiplicative `*=`).
     pub dance_mp_consume_mul: f64,
+    /// Song MP consumption multiplier (multiplicative `*=`).
+    pub song_mp_consume_mul: f64,
     pub absorb_dam: f64,
     pub absorb_dam_mul: f64,
     pub m_reuse_mul: f64,
@@ -294,6 +296,7 @@ impl Default for EffectStatModifiers {
             reflect_skill_magic: 0.0,
             reflect_skill_physic: 0.0,
             dance_mp_consume_mul: 1.0,
+            song_mp_consume_mul: 1.0,
             absorb_dam: 0.0,
             absorb_dam_mul: 1.0,
             m_reuse_mul: 1.0,
@@ -422,7 +425,16 @@ impl EffectStatModifiers {
             "reflectDam" => self.reflect_dam += value,
             "reflectSkillMagic" => self.reflect_skill_magic = value,
             "reflectSkillPhysic" => self.reflect_skill_physic = value,
-            "danceMpConsumeMul" | "danceMpConsume" => self.dance_mp_consume_mul *= value,
+            "danceMpConsumeMul" | "danceMpConsume" | "danceMpConsumeRate" => {
+                self.dance_mp_consume_mul *= value
+            }
+            "songMpConsumeMul" | "songMpConsume" | "songMpConsumeRate" => {
+                self.song_mp_consume_mul *= value
+            }
+            "musicMpConsumeMul" | "musicMpConsume" | "musicMpConsumeRate" => {
+                self.dance_mp_consume_mul *= value;
+                self.song_mp_consume_mul *= value;
+            }
             "absorbDam" => self.absorb_dam += value,
             "absorbDamMul" => self.absorb_dam_mul *= value,
             "mReuseMul" => self.m_reuse_mul *= value,
@@ -568,6 +580,7 @@ pub fn abnormal_mask_for_key(key_or_category: &str) -> u32 {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct EffectImpairments {
     pub disabled: bool,
+    pub petrified: bool,
     pub afraid: bool,
     pub confused: bool,
     pub rooted: bool,
@@ -586,6 +599,10 @@ impl EffectImpairments {
         let is = |needle: &str| k == needle || c == needle;
         if ["stun", "sleep", "paralyze", "fear"].iter().any(|n| is(n)) {
             self.disabled = true;
+        }
+        if is("petrification") {
+            self.disabled = true;
+            self.petrified = true;
         }
         if is("fear") {
             self.afraid = true;
@@ -683,6 +700,38 @@ pub const fn control_suspend_transition(
 #[inline]
 pub fn can_use_basic_action(impairments: &EffectImpairments) -> bool {
     !(impairments.disabled || impairments.fake_death)
+}
+
+/// Incoming damage permission: C4 petrification (`Dance of Medusa` 367)
+/// renders the target immune to damage while turned to stone.
+#[inline]
+pub fn can_take_damage(impairments: &EffectImpairments) -> bool {
+    !impairments.petrified
+}
+
+/// Computes one flee step directly away from `source` for a feared actor.
+/// Falls back to `+X` when the actor and fear source share exact coordinates.
+#[inline]
+pub fn fear_flee_destination(
+    actor_x: f64,
+    actor_y: f64,
+    source_x: f64,
+    source_y: f64,
+    step_dist: f64,
+) -> (f64, f64) {
+    let dist = if step_dist.is_finite() && step_dist > 0.0 {
+        step_dist
+    } else {
+        0.0
+    };
+    let dx = actor_x - source_x;
+    let dy = actor_y - source_y;
+    let len = (dx * dx + dy * dy).sqrt();
+    if !len.is_finite() || len <= 1e-6 {
+        (actor_x + dist, actor_y)
+    } else {
+        (actor_x + (dx / len) * dist, actor_y + (dy / len) * dist)
+    }
 }
 
 /// Resolves C4 stack order for an effect (`EffectStore.js::resolveStackOrder`).
@@ -1563,5 +1612,35 @@ mod periodic_tick_tests {
         assert!((mods.breath_mul - 1.2).abs() < 1e-12);
         assert_eq!(mods.fall_add, -60.0);
         assert!((mods.fall_mul - 0.42).abs() < 1e-12);
+    }
+
+    #[test]
+    fn petrification_blocks_damage_and_fear_flees_away() {
+        let mut pet = EffectImpairments::default();
+        pet.absorb_control("petrification", "paralyze");
+        assert!(pet.disabled && pet.petrified);
+        assert!(!can_take_damage(&pet));
+        assert!(!can_attack(&pet));
+        assert!(!can_move(&pet));
+        assert!(!can_cast(&pet, false));
+        assert!(can_take_damage(&EffectImpairments::default()));
+
+        let (fx, fy) = fear_flee_destination(10.0, 20.0, 10.0, 10.0, 100.0);
+        assert!((fx - 10.0).abs() < 1e-9 && (fy - 120.0).abs() < 1e-9);
+        let (sx, sy) = fear_flee_destination(5.0, 5.0, 5.0, 5.0, 50.0);
+        assert!((sx - 55.0).abs() < 1e-9 && (sy - 5.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn mp_consume_rate_splits_dance_and_song_buckets() {
+        let mut mods = EffectStatModifiers::default();
+        mods.apply_stat("danceMpConsumeRate", 0.8);
+        assert!((mods.dance_mp_consume_mul - 0.8).abs() < 1e-12);
+        assert!((mods.song_mp_consume_mul - 1.0).abs() < 1e-12);
+        mods.apply_stat("songMpConsumeRate", 0.7);
+        assert!((mods.song_mp_consume_mul - 0.7).abs() < 1e-12);
+        mods.apply_stat("musicMpConsumeRate", 0.5);
+        assert!((mods.dance_mp_consume_mul - 0.4).abs() < 1e-12);
+        assert!((mods.song_mp_consume_mul - 0.35).abs() < 1e-12);
     }
 }

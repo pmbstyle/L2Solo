@@ -20,9 +20,9 @@ pub mod damage_modifiers;
 pub use effects::{
     abnormal_mask_for_key, apply_base_stat_mod, can_attack, can_cast, can_move,
     control_suspend_transition, ControlSuspendOutcome,
-    CUBIC_HEAL_SKILL_ID, CubicActionSpec, MAX_CUBIC_SLOTS, can_use_basic_action,
-    check_effect_displacement, cubic_action_spec, cubic_slots, cubic_slots_capped,
-    included_in_buff_count,
+    CUBIC_HEAL_SKILL_ID, CubicActionSpec, MAX_CUBIC_SLOTS, can_take_damage,
+    can_use_basic_action, check_effect_displacement, cubic_action_spec, cubic_slots,
+    cubic_slots_capped, fear_flee_destination, included_in_buff_count,
     life_cubic_heal_chance_pct,
     HP_REGEN_UP_SKILL_IDS, STACK_FAMILY_ORDER_STATS,
     is_effect_active,

@@ -525,21 +525,24 @@ pub(super) fn compute_abnormal_mask(effects: &[ActiveEffect], now_ms: u64) -> u3
 pub(super) fn compute_impairments(effects: &[ActiveEffect], now_ms: u64) -> EffectImpairments {
     let mut imp = EffectImpairments::default();
     for eff in effects {
-        if eff.kind != EffectKind::Debuff {
-            continue;
-        }
         if eff.expires_at_ms.is_some_and(|exp| exp <= now_ms) {
             continue;
         }
-        imp.absorb_control(&eff.key, &eff.category);
+        // Self-buffs like Vengeance (368) carry `immobile: true` and must block movement.
         for (k, v) in &eff.bool_stats {
-            imp.absorb_bool_stat(k, *v);
+            if eff.kind == EffectKind::Debuff || k == "immobile" {
+                imp.absorb_bool_stat(k, *v);
+            }
         }
         for (k, v) in &eff.stats {
             if k == "immobile" && v.is_finite() && *v != 0.0 {
                 imp.immobile = true;
             }
         }
+        if eff.kind != EffectKind::Debuff {
+            continue;
+        }
+        imp.absorb_control(&eff.key, &eff.category);
     }
     imp
 }
@@ -779,7 +782,9 @@ pub(super) fn roll_effect_land(
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
-    let is_offensive = semantic.target != "self" && semantic.effect_type.as_deref() != Some("buff");
+    let is_offensive = semantic.target != "self"
+        && semantic.skill_type != "seed"
+        && semantic.effect_type.as_deref() != Some("buff");
     if !is_offensive {
         return true;
     }
@@ -2078,7 +2083,7 @@ fn apply_landed_semantic_effect_to_target(
     show_monster_level: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
-    let mut duration_ms = u64::try_from(f64_to_i32(semantic.duration_ms.unwrap_or(fallback_buff_ms)).max(0)).unwrap_or(0);
+    let mut duration_ms = u64::try_from(f64_to_i32(semantic.duration_ms.or(semantic.seed_duration_ms).unwrap_or(fallback_buff_ms)).max(0)).unwrap_or(0);
     if duration_ms == 0 {
         if let Some(tick) = semantic.hot.as_ref().or(semantic.mana_hot.as_ref()) {
             let interval = if tick.interval_ms > 0 {
@@ -2176,6 +2181,14 @@ fn apply_built_effect_to_target(
         let next_exp = next_expiry_ms(entry);
         state.npc_world.schedule_effect_expiry(target_id, next_exp);
         interrupt_npc_on_effect(state, target_id, caster_id, now_ms, outbound);
+        // A passive mob hit by Fear (1092) or Confusion (1105/1163) enters combat AI
+        // so it immediately flees away or retargets another nearby mob.
+        let target_imp = npc_impairments(state, target_id, now_ms);
+        if (target_imp.afraid || target_imp.confused)
+            && state.npc_world.npcs.get(&target_id).is_some_and(|n| !n.dead && n.template.is_attackable() && n.combat.is_none())
+        {
+            super::combat::enter_npc_combat(state, target_id, caster_id, now_ms, outbound);
+        }
         if let (Some(npc), Some(snap)) = (
             state.npc_world.npcs.get(&target_id),
             state.hot_world.get_entity(target_id),
@@ -2197,6 +2210,133 @@ fn apply_built_effect_to_target(
     }
 
     false
+}
+
+/// Returns `true` when `effects` contains a non-expired effect matching `key`.
+pub(super) fn has_active_effect_key(effects: &[ActiveEffect], key: &str, now_ms: u64) -> bool {
+    effects
+        .iter()
+        .any(|e| e.key == key && e.expires_at_ms.is_none_or(|exp| exp > now_ms))
+}
+
+/// Counts distinct active elemental seeds (`seed_of_fire`, `seed_of_water`,
+/// `seed_of_wind`) on an effect store at `now_ms`.
+pub(super) fn active_elemental_seed_count(effects: &[ActiveEffect], now_ms: u64) -> usize {
+    l2_skills_core::lifecycle::count_elemental_seeds(
+        effects
+            .iter()
+            .filter(|e| e.expires_at_ms.is_none_or(|exp| exp > now_ms))
+            .map(|e| e.key.as_str()),
+    )
+}
+
+/// Returns the caster entity id of an active `fear` debuff on `npc_id`, if any.
+pub(super) fn npc_fear_source_id(state: &WorldState, npc_id: u32, now_ms: u64) -> Option<u32> {
+    state.npc_world.npc_effects.get(&npc_id).and_then(|effects| {
+        effects
+            .iter()
+            .find(|e| {
+                e.kind == EffectKind::Debuff
+                    && e.expires_at_ms.is_none_or(|exp| exp > now_ms)
+                    && (e.key == "fear" || e.category == "fear")
+                    && e.source_id != 0
+            })
+            .map(|e| e.source_id)
+    })
+}
+
+/// Applies `semantic.self_effect` (e.g. `Vengeance` 368 +5400 P.Def / +4050 M.Def
+/// / immobile, `Evade Shot` 369 +6 evasion) to the casting player.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn apply_self_effect_from_semantic(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    caster_conn_id: u64,
+    caster_id: u32,
+    skill_id: u32,
+    skill_level: i32,
+    skill_name: &str,
+    self_eff: l2_skills_core::skill_rules::SelfEffectDef,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Some(key) = self_eff.effect.map(str::trim).filter(|k| !k.is_empty()) else {
+        return false;
+    };
+    let duration_ms = self_eff.duration_ms.unwrap_or(0).max(0) as u64;
+    if duration_ms == 0 {
+        return false;
+    }
+    let kind = match self_eff.effect_type {
+        Some("debuff") => EffectKind::Debuff,
+        Some("item_passive") => EffectKind::ItemPassive,
+        _ => EffectKind::Buff,
+    };
+    let mut stats = Vec::new();
+    let mut bool_stats = Vec::new();
+    for &(k, v) in self_eff.stats {
+        match v {
+            StatValue::Num(n) if n.is_finite() => stats.push((k.to_string(), n)),
+            StatValue::Bool(b) => bool_stats.push((k.to_string(), b)),
+            _ => {}
+        }
+    }
+    let stack_family = self_eff.stack_family.map(str::to_string);
+    let stats_refs: Vec<(&str, f64)> = stats.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+    let stack_order = resolve_effect_stack_order(
+        self_eff.stack_order,
+        stack_family.as_deref(),
+        &stats_refs,
+        skill_level.max(1),
+    );
+    let category = self_eff.trait_name.unwrap_or(key);
+    let effect = ActiveEffect {
+        key: key.to_string(),
+        id: skill_id,
+        level: skill_level.max(1),
+        name: skill_name.to_string(),
+        kind,
+        category: category.to_string(),
+        stack_family,
+        stack_order,
+        dispellable: true,
+        toggle: false,
+        stats,
+        conditional_stats: Vec::new(),
+        bool_stats,
+        dot: None,
+        hot: None,
+        mana_dot: None,
+        mana_hot: None,
+        source_id: caster_id,
+        expires_at_ms: Some(now_ms.saturating_add(duration_ms)),
+        sequence: 0,
+    };
+    let new_has_stats = effect.has_stats();
+    let mut next_seq = state.npc_world.next_effect_seq;
+    let removed_opt = state
+        .sessions
+        .get_mut(&caster_conn_id)
+        .and_then(|s| apply_to_store(&mut s.effects, &mut next_seq, effect, now_ms));
+    state.npc_world.next_effect_seq = next_seq;
+    let Some(removed) = removed_opt else {
+        return false;
+    };
+    if let Some(s) = state.sessions.get_mut(&caster_conn_id) {
+        s.next_effect_expiry_ms = next_expiry_ms(&s.effects);
+    }
+    let recompute = new_has_stats || removed.iter().any(ActiveEffect::has_stats);
+    refresh_player_after_effect_change(
+        world_data,
+        store,
+        state,
+        caster_conn_id,
+        now_ms,
+        recompute,
+        outbound,
+    );
+    true
 }
 
 /// Removes all active effects except the Henna passive stat carrier.

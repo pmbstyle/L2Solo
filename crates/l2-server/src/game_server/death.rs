@@ -186,7 +186,7 @@ fn derive_death_context_inputs(
     } else {
         0
     };
-    let (clan_war_outgoing, _) = clan_war_between(state, killer_clan_id, victim_clan_id);
+    let (clan_war_outgoing, clan_war_incoming) = clan_war_between(state, killer_clan_id, victim_clan_id);
     let (x, y, z) = state
         .hot_world
         .get_entity(player_id)
@@ -202,6 +202,7 @@ fn derive_death_context_inputs(
         victim_clan_id,
         killer_clan_id,
         clan_war_outgoing,
+        clan_war_incoming,
         active_siege_participant,
         // Unwired flags: no native duel, event, festival participant,
         // PvP-zone or killer-siege-NPC model; no explicit no-penalty caller.
@@ -283,8 +284,7 @@ pub(super) fn on_player_died(
     );
     let derived = derive_death_penalty_context(inputs);
     let ctx = derived.context;
-    let (_, clan_war_incoming) =
-        clan_war_between(state, inputs.killer_clan_id, inputs.victim_clan_id);
+    let clan_war_incoming = inputs.clan_war_incoming;
     let pk_drop_guards = PkDeathDropContext {
         // Die.js: `!siege && !duelForActor(actor)` (plus ephemeral arena sessions).
         siege_or_arena: derived.pk_drop_suppressed,
@@ -688,6 +688,16 @@ fn apply_npc_death_drop(
         .npcs
         .get(&attacker_id)
         .is_some_and(|n| n.template.raid_boss);
+    let has_fortune_of_noblesse = state
+        .sessions
+        .get(&conn_id)
+        .is_some_and(|s| {
+            super::effects::has_active_effect_key(
+                &s.effects,
+                "fortune_of_noblesse",
+                state.wall_clock.now_ms(),
+            )
+        });
     let outcome = plan_npc_death_drop(&NpcDeathDropInput {
         killer_kind: "npc",
         level: i64::from(ch.level),
@@ -695,7 +705,7 @@ fn apply_npc_death_drop(
         mutual_clan_war: guards.clan_war_either_direction,
         pvp_zone_playable_killer: guards.pvp_zone_with_playable_killer,
         festival: ctx.festival,
-        lucky_vs_raid: ctx.lucky_skill && killer_is_raid,
+        lucky_vs_raid: (ctx.lucky_skill || has_fortune_of_noblesse) && killer_is_raid,
         player_rate_drop_pct: rate_pct,
         player_drop_limit: limit,
         candidates: &candidates,
@@ -2421,7 +2431,7 @@ mod tests {
     }
 
     #[test]
-    fn player_clan_war_outgoing_quarters_death_exp_and_incoming_does_not() {
+    fn player_clan_war_both_directions_quarter_death_exp() {
         let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 0, 0, false);
         let world_data = Arc::clone(&runtime.world_data);
         let store = Arc::clone(&runtime.store);
@@ -2451,7 +2461,7 @@ mod tests {
         assert!(row.death_context.contains("\"clanWar\":true"));
         drop(st);
 
-        // Negative control: incoming-only war does not quarter.
+        // Incoming-only one-sided war also quarters death EXP in C4.
         let (_temp2, runtime2, conn_id2, char_id2) = setup_runtime(10, 55_000, 0, 0, false);
         let wd2 = Arc::clone(&runtime2.world_data);
         let st2 = Arc::clone(&runtime2.store);
@@ -2473,13 +2483,33 @@ mod tests {
             &mut out2,
         )
         .expect("incoming death outcome");
-        assert_eq!(outcome2.exp_lost, 2_038);
+        assert_eq!(outcome2.exp_lost, 509);
         let st2_locked = st2.lock().unwrap();
         let row2 = st2_locked
             .fetch_character_death_experience(char_id2)
             .unwrap()
             .unwrap();
-        assert!(row2.death_context.contains("\"clanWar\":false"));
+        assert!(row2.death_context.contains("\"clanWar\":true"));
+        drop(st2_locked);
+        drop(state2);
+
+        // Negative control: neutral playable killer keeps full death EXP loss.
+        let (_temp3, runtime3, conn_id3, char_id3) = setup_runtime(10, 55_000, 0, 0, false);
+        let wd3 = Arc::clone(&runtime3.world_data);
+        let st3 = Arc::clone(&runtime3.store);
+        let mut state3 = runtime3.state.lock().unwrap();
+        set_actor_clan(&mut state3, conn_id3, 100);
+        let killer_id3 =
+            add_other_player(&runtime3, &mut state3, 2, "headless_2", "NeutralHero", 10, 200);
+        let now3 = state3.wall_clock.now_ms() + 10;
+        let mut out3 = Vec::new();
+        let outcome3 = on_player_died(
+            &wd3, &st3, &mut state3, conn_id3, char_id3 as u32, killer_id3 as u32, now3, &mut out3,
+        )
+        .expect("neutral death outcome");
+        assert_eq!(outcome3.exp_lost, 2_038);
+        let row3 = st3.lock().unwrap().fetch_character_death_experience(char_id3).unwrap().unwrap();
+        assert!(row3.death_context.contains("\"clanWar\":false"));
     }
 
     #[test]
@@ -2582,7 +2612,7 @@ mod tests {
     }
 
     #[test]
-    fn incoming_only_clan_war_does_not_quarter() {
+    fn incoming_only_clan_war_quarters_death_exp() {
         let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 0, 0, false);
         let world_data = Arc::clone(&runtime.world_data);
         let store = Arc::clone(&runtime.store);
@@ -2590,7 +2620,8 @@ mod tests {
         set_actor_clan(&mut state, conn_id, 100);
         let killer_id =
             add_other_player(&runtime, &mut state, 2, "headless_2", "KillerHero", 10, 200);
-        // Only the victim's clan lists the killer's clan: JS `between.outgoing` is false.
+        // One-sided war (victim's clan declared on killer's clan): C4Spec/Proofs/Clan.lean
+        // and death-context-derivation.json ("incoming-only-clan-war") quarter loss either way.
         add_sim_clan(&mut state, 100, char_id, vec![200]);
         let now_ms = state.wall_clock.now_ms() + 10;
         let mut out = Vec::new();
@@ -2606,15 +2637,15 @@ mod tests {
         )
         .expect("death outcome");
         assert!(outcome.eligible);
-        assert_eq!(outcome.exp_lost, 2_038, "incoming-only war does not quarter");
+        assert_eq!(outcome.exp_lost, 509, "incoming-only war quarters death EXP 2038 -> 509");
         let st = store.lock().unwrap();
         let row = st
             .fetch_character_death_experience(char_id)
             .unwrap()
             .expect("pending row");
         assert!(
-            row.death_context.contains("\"clanWar\":false"),
-            "incoming-only war must not set clanWar: {}",
+            row.death_context.contains("\"clanWar\":true"),
+            "incoming-only war must set clanWar: {}",
             row.death_context
         );
         assert!(
@@ -3550,6 +3581,171 @@ mod tests {
                 .expect("death row");
             assert!(!row.pending_restoration);
         }
+    }
+
+    #[test]
+    fn fortune_of_noblesse_suppresses_raid_boss_death_item_drop() {
+        let (_dir, runtime, conn_id, char_id) = setup_runtime(40, 1_000, 0, 0, false);
+        let mut state = runtime.state.lock().unwrap();
+        state.sim.config.general.player_rate_drop = 100.0;
+        state.sim.config.general.player_drop_limit = 3;
+        {
+            let mut st = runtime.store.lock().unwrap();
+            st.add_item(
+                char_id,
+                crate::persistence::AddItemSpec {
+                    self_id: 1872,
+                    name: "Animal Bone".to_string(),
+                    amount: 2,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+        }
+        let raid_id = 9_100_001u32;
+        state.npc_world.npcs.insert(
+            raid_id,
+            crate::game_server::npc_world::NpcInstance {
+                id: raid_id,
+                template: Arc::new(crate::data_loader::NpcTemplate {
+                    self_id: 25_001,
+                    display_id: None,
+                    kind: "Monster".to_string(),
+                    name: "Test Raid Boss".to_string(),
+                    title: String::new(),
+                    level: 40,
+                    hostile: true,
+                    raid_boss: true,
+                    base_str: 40,
+                    base_dex: 30,
+                    base_con: 40,
+                    base_int: 20,
+                    base_wit: 20,
+                    base_men: 30,
+                    p_atk: 500.0,
+                    p_atk_rnd: 10.0,
+                    p_def: 300.0,
+                    m_atk: 200.0,
+                    m_def: 200.0,
+                    accur: 50.0,
+                    evasion: 0.0,
+                    crit: 40.0,
+                    atk_spd: 253,
+                    cast_spd: 333,
+                    atk_radius: 40,
+                    walk_spd: 60,
+                    run_spd: 120,
+                    max_hp: 100_000.0,
+                    max_mp: 1_000.0,
+                    rev_hp: 1.0,
+                    rev_mp: 1.0,
+                    corpse_time_ms: 7_000,
+                    radius: 20.0,
+                    size: 50.0,
+                    weapon: 0,
+                    shield: 0,
+                    armor: 0,
+                    reuse_time: 0,
+                    exp: 0.0,
+                    sp: 0,
+                    strong_type_max_hp_mul: 1.0,
+                    strong_type_skill_ids: Vec::new(),
+                    race: "demon".to_string(),
+                    undead: false,
+                    passive_damage_modifiers: l2_hot_combat_core::damage_modifiers::DamageModifierStats::default(),
+                }),
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                state_attack: false,
+                show_summon_animation: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: 0,
+                home_y: 0,
+                home_z: 0,
+            },
+        );
+        let ch = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
+        let ctx = l2_cold_world_core::death::DeathPenaltyContext::default();
+        let guards = PkDeathDropContext {
+            siege_or_arena: false,
+            pvp_zone_with_playable_killer: false,
+            clan_war_either_direction: false,
+        };
+        // Positive control: Fortune of Noblesse (1325) prevents raid-boss death item drop.
+        let now_ms = state.wall_clock.now_ms() + 100;
+        state.sessions.get_mut(&conn_id).unwrap().effects.push(
+            crate::game_server::effects::ActiveEffect {
+                key: "fortune_of_noblesse".to_string(),
+                id: 1325,
+                level: 1,
+                name: "Fortune of Noblesse".to_string(),
+                kind: l2_hot_combat_core::effects::EffectKind::Buff,
+                category: "buff".to_string(),
+                stack_family: None,
+                stack_order: 1.0,
+                dispellable: true,
+                toggle: false,
+                stats: Vec::new(),
+                conditional_stats: Vec::new(),
+                bool_stats: Vec::new(),
+                dot: None,
+                hot: None,
+                mana_dot: None,
+                mana_hot: None,
+                source_id: char_id as u32,
+                expires_at_ms: Some(now_ms + 3_600_000),
+                sequence: 1,
+            },
+        );
+        let mut out = Vec::new();
+        for seed in 1..32u64 {
+            state.npc_world.rng = l2_hot_combat_core::CombatRng::new(seed);
+            apply_npc_death_drop(
+                &runtime.world_data,
+                &runtime.store,
+                &mut state,
+                conn_id,
+                raid_id,
+                &ch,
+                &ctx,
+                guards,
+                &mut out,
+            );
+        }
+        let protected = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
+        assert!(
+            protected.items.iter().any(|i| i.self_id == 1872 && i.amount == 2),
+            "Fortune of Noblesse must protect items from raid-boss death drop"
+        );
+        // Negative control: without Fortune of Noblesse, raid-boss death drops Animal Bone (1872).
+        state.sessions.get_mut(&conn_id).unwrap().effects.clear();
+        let mut dropped = false;
+        for seed in 1..64u64 {
+            state.npc_world.rng = l2_hot_combat_core::CombatRng::new(seed);
+            apply_npc_death_drop(
+                &runtime.world_data,
+                &runtime.store,
+                &mut state,
+                conn_id,
+                raid_id,
+                &ch,
+                &ctx,
+                guards,
+                &mut out,
+            );
+            let now = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
+            if !now.items.iter().any(|i| i.self_id == 1872) {
+                dropped = true;
+                break;
+            }
+        }
+        assert!(dropped, "without Fortune of Noblesse, raid-boss death must drop eligible item");
     }
 
     #[test]

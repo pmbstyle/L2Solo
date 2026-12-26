@@ -84,6 +84,7 @@ const SERVICE_BYPASS_PREFIXES: &[&str] = &[
     "mammon-unseal",
     "weapon-sa",
     "crystallization-station",
+    "enchant-skill-list",
 ];
 
 /// Returns `true` when `html` contains any primary service bypass link.
@@ -160,6 +161,7 @@ fn default_greeting_html(
         if is_guild_master {
             body.push_str(
                 "<a action=\"bypass -h change-class menu\">Listen to information about class transfer</a><br>\
+                 <a action=\"bypass -h enchant-skill-list\">Enchant skills</a><br>\
                  <a action=\"bypass -h clan menu\">Clan</a><br>",
             );
         }

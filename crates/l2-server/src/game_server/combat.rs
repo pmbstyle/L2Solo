@@ -784,6 +784,9 @@ fn apply_damage_to_npc(
     if is_dead {
         return 0;
     }
+    if !l2_hot_combat_core::can_take_damage(&super::effects::npc_impairments(state, npc_id, now_ms)) {
+        return 0;
+    }
     if is_raid_boss && party_reward_owner.is_none() {
         if let Some((world_data, store)) = refresh {
             maybe_apply_raid_anti_strider_curse(
@@ -1213,6 +1216,13 @@ fn apply_damage_to_player(
         .sessions
         .get(&target_conn)
         .is_some_and(super::toggle_skills::is_fake_dead)
+    {
+        return 0;
+    }
+    if state
+        .sessions
+        .get(&target_conn)
+        .is_some_and(|s| !l2_hot_combat_core::can_take_damage(&super::effects::player_impairments(s, now_ms)))
     {
         return 0;
     }
@@ -2779,9 +2789,13 @@ pub(super) fn start_player_melee_swing(
         return;
     };
     if let Some(door) = state.npc_world.siege_runtime.doors.get(&target_id) {
-        let Some((combat_stats, prev_head, viewer_clan)) = state.sessions.get(&conn_id).and_then(|s| {
-            s.actor.as_ref().map(|a| (a.combat, a.head, a.clan_id))
-        }) else {
+        let Some((combat_stats, prev_head, _weapon_self_id, viewer_clan)) =
+            state.sessions.get(&conn_id).and_then(|s| {
+                s.actor
+                    .as_ref()
+                    .map(|a| (a.combat, a.head, a.equipped_weapon_self_id(), a.clan_id))
+            })
+        else {
             return;
         };
         let px = f64::from(psnap.x);
@@ -3158,7 +3172,7 @@ pub(super) fn start_player_melee_swing(
         soulshot: swung_with_soulshot,
         soulshot_grade_flag,
     };
-    let outcome = resolve_melee_hit(
+    let mut outcome = resolve_melee_hit(
         &attacker,
         &defender,
         pos_ctx,
@@ -5442,6 +5456,10 @@ fn tick_single_npc_combat(
     let is_bot_target = target_conn_opt.is_none()
         && !is_summon_target
         && super::bots::is_bot_id(state, target_id);
+    let is_npc_target = target_conn_opt.is_none()
+        && !is_summon_target
+        && !is_bot_target
+        && state.npc_world.npcs.contains_key(&target_id);
     let target_state = match target_conn_opt {
         None if is_summon_target => match (
             state.npc_world.npcs.get(&target_id),
@@ -5468,6 +5486,10 @@ fn tick_single_npc_combat(
                 AggroTargetState::Dead
             }
         }
+        None if is_npc_target => match state.npc_world.npcs.get(&target_id) {
+            Some(tn) if !tn.dead => AggroTargetState::Alive,
+            _ => AggroTargetState::Dead,
+        },
         None => AggroTargetState::Offline,
         Some(tc) => match state.sessions.get(&tc) {
             None => AggroTargetState::Stale,
@@ -5621,6 +5643,23 @@ c.unreachable_since_ms = None;
                     b.head,
                 ))
             })
+        } else if is_npc_target {
+            state.npc_world.npcs.get(&target_id).and_then(|tn| {
+                if tn.dead {
+                    return None;
+                }
+                let ts = state.hot_world.get_entity(target_id)?;
+                Some((
+                    ts,
+                    tn.template.p_def,
+                    tn.template.evasion,
+                    0.0,
+                    0.0,
+                    tn.template.base_dex,
+                    tn.template.radius,
+                    tn.head,
+                ))
+            })
         } else {
             None
         })
@@ -5648,8 +5687,78 @@ c.unreachable_since_ms = None;
         );
         broadcast_to_npc_viewers(state, npc_id, Some(target_id), &stop, outbound);
     }
+    if npc_impairments.afraid {
+        let source_id = super::effects::npc_fear_source_id(state, npc_id, now_ms)
+            .filter(|&id| state.hot_world.get_entity(id).is_some())
+            .unwrap_or(target_id);
+        if let Some(src_snap) = state.hot_world.get_entity(source_id) {
+            let nx = f64::from(nsnap.x);
+            let ny = f64::from(nsnap.y);
+            let nz = f64::from(nsnap.z);
+            if (nsnap.flags & l2_hot_world_core::FLAG_MOVING) == 0 {
+                let (fx, fy) = l2_hot_combat_core::fear_flee_destination(
+                    nx,
+                    ny,
+                    f64::from(src_snap.x),
+                    f64::from(src_snap.y),
+                    350.0,
+                );
+                let _ = state.hot_world.set_destination(
+                    npc_id,
+                    fx as f32,
+                    fy as f32,
+                    nz as f32,
+                    tmpl.run_spd as f32,
+                );
+                let mv = l2_c4_protocol::game_responses::encode_move_to_location(
+                    npc_id as i32,
+                    f64_to_i32(fx),
+                    f64_to_i32(fy),
+                    f64_to_i32(nz),
+                    f64_to_i32(nx),
+                    f64_to_i32(ny),
+                    f64_to_i32(nz),
+                );
+                broadcast_to_npc_viewers(state, npc_id, Some(source_id), &mv, outbound);
+            }
+        }
+        return true;
+    }
     if !l2_hot_combat_core::can_attack(&npc_impairments) {
         return true;
+    }
+    if npc_impairments.confused {
+        let nx = f64::from(nsnap.x);
+        let ny = f64::from(nsnap.y);
+        if !is_npc_target {
+            let alt_npc = state
+                .npc_world
+                .npcs
+                .iter()
+                .filter(|&(&oid, ref n)| oid != npc_id && !n.dead && n.template.is_attackable())
+                .filter_map(|(&oid, _)| {
+                    let s = state.hot_world.get_entity(oid)?;
+                    let d = distance_2d(nx, ny, f64::from(s.x), f64::from(s.y));
+                    (d <= 600.0).then_some((oid, d))
+                })
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|(oid, _)| oid);
+            if let Some(new_tid) = alt_npc {
+                if let Some(n) = state.npc_world.npcs.get_mut(&npc_id) {
+                    if let Some(c) = n.combat.as_mut() {
+                        c.target_id = new_tid;
+                        c.pending_hit = None;
+                        c.combat_active_at_ms = now_ms;
+                    }
+                }
+                // Stop this tick so the next tick resolves target snapshot/stats
+                // from the newly selected NPC instead of the previous player.
+                return true;
+            } else {
+                end_npc_fight(state, npc_id, outbound);
+                return false;
+            }
+        }
     }
 
     let nx = f64::from(nsnap.x);
@@ -9101,6 +9210,9 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             is_drain_skill: false,
             is_cleanse_skill: false,
             is_create_item_skill: false,
+            is_aura_enemy: false,
+            is_seed_skill: false,
+            unlock_door_chance: 0.0,
             landing_kind: super::super::skills::CastLandingKind::None,
             area_radius: 0.0,
             target_is_party: false,
@@ -10917,6 +11029,115 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         let _ = apply_damage_with_stats(&world_data, &store, &mut state, gremlin_id, player_id, 200, 1_100, &mut out);
         assert_eq!(state.hot_world.get_entity(summon_id).unwrap().hp, 400.0);
         assert_eq!(state.hot_world.get_entity(player_id).unwrap().hp, 400.0);
+    }
+
+    #[test]
+    fn confused_npc_retargets_nearby_npc_and_engages_without_stale_snapshot() {
+        let (world_data, store, mut state, player_id, npc_a, _helper_id) = test_world_state(5_000.0);
+        let now_ms = state.wall_clock.now_ms() + 100;
+        let base_tmpl = Arc::clone(&state.npc_world.npcs[&npc_a].template);
+        let a_snap = state.hot_world.get_entity(npc_a).unwrap();
+        // Isolate npc_a so only our spawned npc_b is a valid living attackable neighbor.
+        for (&oid, n) in state.npc_world.npcs.iter_mut() {
+            if oid != npc_a {
+                n.dead = true;
+            }
+        }
+        let npc_b = state.npc_world.allocate_id();
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: npc_b,
+            flags: FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
+            hp: 5_000.0,
+            max_hp: 5_000.0,
+            mp: 0.0,
+            max_mp: 0.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 0.0,
+            mp_regen: 0.0,
+            cp_regen: 0.0,
+            x: a_snap.x + 25.0,
+            y: a_snap.y,
+            z: a_snap.z,
+            move_speed: 0.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        state.npc_world.npcs.insert(
+            npc_b,
+            super::npc_world::NpcInstance {
+                id: npc_b,
+                template: Arc::clone(&base_tmpl),
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                state_attack: false,
+                show_summon_animation: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: 0,
+                home_y: 0,
+                home_z: 0,
+            },
+        );
+        // Apply confusion debuff to npc_a while it is targeting player_id.
+        let mut out = Vec::new();
+        enter_npc_combat(&mut state, npc_a, player_id, now_ms, &mut out);
+        state.npc_world.npc_effects.entry(npc_a).or_default().push(
+            super::effects::ActiveEffect {
+                key: "confusion".to_string(),
+                id: 1105,
+                level: 1,
+                name: "Madness".to_string(),
+                kind: l2_hot_combat_core::effects::EffectKind::Debuff,
+                category: "confusion".to_string(),
+                stack_family: None,
+                stack_order: 1.0,
+                dispellable: true,
+                toggle: false,
+                stats: Vec::new(),
+                conditional_stats: Vec::new(),
+                bool_stats: Vec::new(),
+                dot: None,
+                hot: None,
+                mana_dot: None,
+                mana_hot: None,
+                source_id: player_id,
+                expires_at_ms: Some(now_ms + 30_000),
+                sequence: 1,
+            },
+        );
+        out.clear();
+        assert!(tick_single_npc_combat(&world_data, &store, &mut state, npc_a, now_ms + 2_000, &mut out));
+        assert_eq!(
+            state.npc_world.npcs[&npc_a].combat.unwrap().target_id,
+            npc_b,
+            "confused NPC must switch from player to nearby NPC"
+        );
+        assert!(out.is_empty(), "switch tick must return immediately without attacking using stale player snapshot");
+        // Next tick resolves npc_b directly and emits Attack (0x05) targeting npc_b.
+        out.clear();
+        assert!(tick_single_npc_combat(&world_data, &store, &mut state, npc_a, now_ms + 2_100, &mut out));
+        let attacked_b = out.iter().any(|cmd| {
+            let OutboundCmd::Send(_, frame) = cmd else { return false; };
+            frame.len() >= 11 && frame[2] == 0x05
+                && i32::from_le_bytes([frame[3], frame[4], frame[5], frame[6]]) == npc_a as i32
+                && i32::from_le_bytes([frame[7], frame[8], frame[9], frame[10]]) == npc_b as i32
+        });
+        assert!(attacked_b, "confused NPC must attack retargeted NPC on following tick");
+
+        // Negative control: when no other living NPC is within 600, disengage cleanly.
+        state.npc_world.npcs.get_mut(&npc_b).unwrap().dead = true;
+        if let Some(c) = state.npc_world.npcs.get_mut(&npc_a).unwrap().combat.as_mut() {
+            c.target_id = player_id;
+            c.pending_hit = None;
+        }
+        out.clear();
+        assert!(!tick_single_npc_combat(&world_data, &store, &mut state, npc_a, now_ms + 2_500, &mut out));
+        assert!(state.npc_world.npcs[&npc_a].combat.is_none());
     }
 
     #[test]

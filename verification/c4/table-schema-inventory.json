@@ -97,7 +97,7 @@
         "progression.level_up_skills"
       ],
       "invariants": [
-        "649 rows with unique selfId",
+        "1275 rows with unique selfId",
         "skill 1016 powers 0/20/30/40/50/55/60/65/70",
         "skill 1254 powers 0/20/30/40/50/55",
         "skill 2014/2049/2062/2179 powers 0/100/100/100",

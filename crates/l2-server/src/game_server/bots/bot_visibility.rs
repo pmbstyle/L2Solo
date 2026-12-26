@@ -5245,6 +5245,9 @@ pub(in crate::game_server) mod tests {
                 is_drain_skill: false,
                 is_cleanse_skill: false,
                 is_create_item_skill: false,
+                is_aura_enemy: false,
+                is_seed_skill: false,
+                unlock_door_chance: 0.0,
                 landing_kind: crate::game_server::skills::CastLandingKind::None,
                 area_radius: 0.0,
                 target_is_party: false,
@@ -6913,7 +6916,12 @@ pub(in crate::game_server) mod tests {
             0.0,
             spread,
         ) * 1.05) as i32;
-        assert_eq!(damage, expected, "player melee vs bot applies pvpPhysDmg 1.05");
+        let expected_hit = if stats.weapon_kind.is_dual_hit() {
+            (expected / 2).max(1)
+        } else {
+            expected
+        };
+        assert_eq!(damage, expected_hit, "player melee vs bot applies pvpPhysDmg 1.05 (per-hit half on dual/dualfist)");
         let without_pvp = js_round(calc_melee_damage(
             per_hit_p_atk,
             stats.p_atk_rnd,

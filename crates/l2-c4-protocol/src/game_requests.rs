@@ -1263,6 +1263,17 @@ mod tests {
             }
         );
 
+        // Extended skill enchant requests (0xd0:0x06 and 0xd0:0x07).
+        for (sub, expected) in [
+            (6i16, GameRequest::ExtendedEnchantSkillInfo { skill_id: 1, skill_level: 101 }),
+            (7i16, GameRequest::ExtendedEnchantSkill { skill_id: 1, skill_level: 101 }),
+        ] {
+            let mut ext = PacketWriter::new(0xd0);
+            ext.write_h(sub).write_d(1).write_d(101);
+            let ext_raw = ext.finish(false);
+            assert_eq!(decode_game_request(&ext_raw).unwrap(), expected);
+        }
+
         // Unterminated string returns exact offset.
         let bad = [0x38u8, b'a', 0, b'b', 0];
         assert_eq!(

@@ -358,7 +358,7 @@ theorem petMaxExp_sentinel_known :
   decide
 
 theorem activeSkillsSchema_count (rows : List SkillRow) (h : activeSkillsSchema rows) :
-    rows.length = 649 := h.1
+    rows.length = 1275 := h.1
 
 theorem activeSkillsSchema_unique_ids (rows : List SkillRow) (h : activeSkillsSchema rows) :
     (rows.map SkillRow.selfId).Nodup := h.2.1

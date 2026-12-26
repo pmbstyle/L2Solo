@@ -74,6 +74,7 @@ pub(super) enum CastLandingKind {
     Negate,
     AggroHate,
     AggroReduce,
+    Unlock,
     AggroReduceChar,
     AggroRemove,
 }
@@ -98,6 +99,7 @@ impl CastLandingKind {
             "bane" => Self::Bane,
             "negate" => Self::Negate,
             "aggro" | "aggroHate" | "aggroDamage" => Self::AggroHate,
+            "unlock" => Self::Unlock,
             "aggroReduce" => Self::AggroReduce,
             "aggroReduceChar" => Self::AggroReduceChar,
             "aggroRemove" => Self::AggroRemove,
@@ -123,6 +125,7 @@ impl CastLandingKind {
             Self::Cancel => "cancel",
             Self::Bane => "bane",
             Self::Negate => "negate",
+            Self::Unlock => "unlock",
             Self::AggroHate => "aggroDamage",
             Self::AggroReduce => "aggroReduce",
             Self::AggroReduceChar => "aggroReduceChar",
@@ -200,6 +203,9 @@ pub(super) struct PlayerActiveCast {
     pub is_drain_skill: bool,
     pub is_cleanse_skill: bool,
     pub is_create_item_skill: bool,
+    pub is_aura_enemy: bool,
+    pub is_seed_skill: bool,
+    pub unlock_door_chance: f64,
     pub landing_kind: CastLandingKind,
     pub area_radius: f64,
     pub is_aura: bool,
@@ -277,7 +283,7 @@ fn is_damage_skill_type(skill_type: &str) -> bool {
 fn is_effect_skill_type(skill_type: &str) -> bool {
     matches!(
         skill_type,
-        "effect" | "damageEffect" | "hot" | "manaHot" | "healHot"
+        "effect" | "damageEffect" | "hot" | "manaHot" | "healHot" | "seed"
     )
 }
 
@@ -447,6 +453,12 @@ fn target_is_valid(
         };
         return Ok((x, y, z, radius));
     }
+    if semantic.skill_type == "unlock" {
+        if let Some(coords) = super::siege::castle_door_target(state, target_id) {
+            return Ok(coords);
+        }
+        return Err(Some(CONSOLE_INCORRECT_TARGET));
+    }
     if session.known_bots.contains(&target_i64) {
         // Corpse-target skills only accept their own corpse domain; bot corpses
         // are not player resurrection targets (and cannot be revived by scrolls).
@@ -467,7 +479,7 @@ fn target_is_valid(
         {
             return Err(None);
         }
-        if semantic.undead_only {
+        if semantic.undead_only || semantic.mob_only || semantic.confusion_mob_only {
             return Err(Some(CONSOLE_INCORRECT_TARGET));
         }
         let Some((x, y, z, radius)) = super::bots::bot_skill_target(state, target_id)
@@ -553,7 +565,7 @@ fn target_is_valid(
             let Some(&tconn) = state.char_to_conn.get(&target_i64) else {
                 return Err(Some(CONSOLE_INCORRECT_TARGET));
             };
-            if semantic.undead_only {
+            if semantic.undead_only || semantic.mob_only || semantic.confusion_mob_only {
                 return Err(Some(CONSOLE_INCORRECT_TARGET));
             }
             let Some(tsnap) = state.hot_world.get_entity(target_id) else {
@@ -565,7 +577,10 @@ fn target_is_valid(
             let Some(tactor) = state.sessions.get(&tconn).and_then(|s| s.actor.as_ref()) else {
                 return Err(None);
             };
-            if !ctrl && !super::pvp::is_player_auto_attackable_no_peace(state, conn_id, tconn, state.wall_clock.now_ms()) {
+            if semantic.skill_type != "seed"
+                && !ctrl
+                && !super::pvp::is_player_auto_attackable_no_peace(state, conn_id, tconn, state.wall_clock.now_ms())
+            {
                 return Err(None);
             }
             return Ok((
@@ -814,7 +829,14 @@ fn begin_skill_cast(
         return;
     }
 
-    let base_mp = semantic.mp_consume.unwrap_or(level_def.mp);
+    let owned_skill_level = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.known_skills.get(&(skill_id as i32)).map(|&(lv, _)| lv))
+        .unwrap_or(level_def.level);
+    let raw_base_mp = semantic.mp_consume.unwrap_or(level_def.mp);
+    let (_, base_mp) =
+        l2_skills_core::enchant_skill::enchant_power_mp_override(owned_skill_level, 0.0, raw_base_mp);
     let magic_skill = semantic.is_magic.unwrap_or(def.spell);
     let mp_mul = if magic_skill {
         mods.magic_mp_consume_mul * gear_magic_mp_mul
@@ -836,7 +858,11 @@ fn begin_skill_cast(
                     .count()
             })
             .unwrap_or(0);
-        c4_dance_song_mp_cost(base_mp, active_same_group, mods.dance_mp_consume_mul)
+        let music_mp_mul = match group {
+            l2_c4_rules_core::skills_buffs::MusicGroup::Dance => mods.dance_mp_consume_mul,
+            l2_c4_rules_core::skills_buffs::MusicGroup::Song => mods.song_mp_consume_mul,
+        };
+        c4_dance_song_mp_cost(base_mp, active_same_group, music_mp_mul)
     } else {
         base_mp
     };
@@ -1115,7 +1141,17 @@ fn begin_skill_cast(
         0
     };
 
-    let base_power = semantic.power.unwrap_or(level_def.power);
+    let owned_power_level = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.known_skills.get(&(skill_id as i32)).map(|&(lv, _)| lv))
+        .unwrap_or(level_def.level);
+    let raw_base_power = semantic.power.unwrap_or(level_def.power);
+    let (base_power, _) = l2_skills_core::enchant_skill::enchant_power_mp_override(
+        owned_power_level,
+        raw_base_power,
+        0.0,
+    );
     let landing_kind = CastLandingKind::from_skill_type(&semantic.skill_type);
     let power = match landing_kind {
         CastLandingKind::Heal
@@ -1162,6 +1198,9 @@ fn begin_skill_cast(
     let is_harvest = semantic.skill_type == "harvest";
     let spoil_on_hit = semantic.spoil_on_hit;
     let is_create_item_skill = semantic.skill_type == "createItem";
+    let is_aura_enemy = semantic.source_target.as_deref() == Some("aura") && semantic.target == "enemy";
+    let is_seed_skill = semantic.skill_type == "seed";
+    let unlock_door_chance = semantic.unlock_door_chance.unwrap_or(0.0);
     let is_resurrect_skill =
         semantic.skill_type == "resurrect" && is_supported_resurrect_skill(skill_id);
     // C4SkillEffects: skills 1016 (Resurrection) and 1254 (Mass Resurrection)
@@ -1255,6 +1294,9 @@ fn begin_skill_cast(
             is_drain_skill,
             is_cleanse_skill,
             is_create_item_skill,
+            is_aura_enemy,
+            is_seed_skill,
+            unlock_door_chance,
             landing_kind,
             area_radius,
             is_aura: semantic.source_target.as_deref() == Some("aura"),
@@ -2556,17 +2598,23 @@ pub(super) fn tick_player_skill_cast(
                 }
                 return;
             };
-            let target_in_view = state.hot_world.get_entity(cast.target_id).is_some_and(|ts| {
-                distance_2d(
-                    f64::from(psnap.x),
-                    f64::from(psnap.y),
-                    f64::from(ts.x),
-                    f64::from(ts.y),
-                ) < WORLD_CLIENT_VIEW_RADIUS
-            });
-            if !target_in_view
-                || !target_alive_for_cast(state, player_id, cast.target_id, cast.is_corpse_target)
-            {
+            let (target_in_view, target_valid_alive) = if cast.landing_kind == CastLandingKind::Unlock {
+                let in_view = super::siege::castle_door_target(state, cast.target_id).is_some_and(|(dx, dy, _, _)| {
+                    distance_2d(f64::from(psnap.x), f64::from(psnap.y), dx, dy) < WORLD_CLIENT_VIEW_RADIUS
+                });
+                (in_view, in_view)
+            } else {
+                let in_view = state.hot_world.get_entity(cast.target_id).is_some_and(|ts| {
+                    distance_2d(
+                        f64::from(psnap.x),
+                        f64::from(psnap.y),
+                        f64::from(ts.x),
+                        f64::from(ts.y),
+                    ) < WORLD_CLIENT_VIEW_RADIUS
+                });
+                (in_view, target_alive_for_cast(state, player_id, cast.target_id, cast.is_corpse_target))
+            };
+            if !target_in_view || !target_valid_alive {
                 if let Some(s) = state.sessions.get_mut(&conn_id) {
                     s.combat.active_cast = None;
                 }
@@ -3015,6 +3063,20 @@ pub(super) fn tick_player_skill_cast(
                             reflected_to_caster = true;
                         }
                     }
+                    CastLandingKind::Unlock => {
+                        let msg = match super::siege::try_unlock_door(
+                            state,
+                            cast.target_id,
+                            cast.unlock_door_chance,
+                            outbound,
+                        ) {
+                            Some(true) => "You have unlocked the door.",
+                            Some(false) => "You failed to unlock the door.",
+                            None => "The target cannot be unlocked.",
+                        };
+                        let pkt = encode_console_text(SYSMSG_S1_S2, &[ConsoleParam::Text(msg)]);
+                        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+                    }
                     CastLandingKind::None if cast.is_cleanse_skill => {
                         apply_skill_cleanse(world_data, store, state, &cast, now_ms, outbound);
                     }
@@ -3076,7 +3138,7 @@ pub(super) fn tick_player_skill_cast(
                     );
                     for tid in targets {
                         let mut target_reflected = false;
-                        if cast.is_enemy_target && tid != player_id && is_offensive_debuff {
+                        if cast.is_enemy_target && !cast.is_seed_skill && tid != player_id && is_offensive_debuff {
                             let refl_m = target_reflect_skill_chance(state, tid, true, now_ms);
                             let refl_p = target_reflect_skill_chance(state, tid, false, now_ms);
                             if refl_m > 0.0 || refl_p > 0.0 {
@@ -3133,6 +3195,7 @@ pub(super) fn tick_player_skill_cast(
                 } else {
                     if !reflected_to_caster
                         && cast.is_enemy_target
+                        && !cast.is_seed_skill
                         && cast.target_id != player_id
                         && is_offensive_debuff
                     {
@@ -3169,6 +3232,37 @@ pub(super) fn tick_player_skill_cast(
                         state.npc_world.show_monster_level,
                         outbound,
                     );
+                }
+            }
+            if !landing_rejected {
+                if let Some((def, lv)) = world_data
+                    .skill_def(cast.skill_id)
+                    .and_then(|d| d.resolve_level_def(cast.skill_level).map(|ld| (d, ld)))
+                {
+                    let sem = resolve_rule(
+                        cast.skill_id as i32,
+                        lv.level,
+                        &def.name,
+                        lv.power,
+                        f64::from(def.buff),
+                        def.spell,
+                        f64::from(def.distance),
+                    );
+                    if let Some(self_eff) = sem.self_effect {
+                        super::effects::apply_self_effect_from_semantic(
+                            world_data,
+                            store,
+                            state,
+                            conn_id,
+                            player_id,
+                            cast.skill_id,
+                            cast.skill_level,
+                            &def.name,
+                            self_eff,
+                            now_ms,
+                            outbound,
+                        );
+                    }
                 }
             }
 
@@ -7414,6 +7508,9 @@ mod tests {
             is_drain_skill: true,
             is_cleanse_skill: false,
             is_create_item_skill: false,
+            is_aura_enemy: false,
+            is_seed_skill: false,
+            unlock_door_chance: 0.0,
             landing_kind: CastLandingKind::None,
             area_radius: 0.0,
             target_is_party: false,
@@ -8143,6 +8240,9 @@ mod tests {
             is_drain_skill: false,
             is_cleanse_skill: false,
             is_create_item_skill: false,
+            is_aura_enemy: false,
+            is_seed_skill: false,
+            unlock_door_chance: 0.0,
             landing_kind,
             area_radius: 0.0,
             target_is_party: false,
@@ -9052,6 +9152,9 @@ mod tests {
             is_drain_skill: false,
             is_cleanse_skill: false,
             is_create_item_skill: false,
+            is_aura_enemy: false,
+            is_seed_skill: false,
+            unlock_door_chance: 0.0,
             landing_kind: CastLandingKind::Heal,
             area_radius: 0.0,
             target_is_party: false,
@@ -10354,6 +10457,9 @@ mod tests {
         sess.effects.push(make_paralyze(super::effects::RAID_PETRIFICATION_SKILL_ID, "raid_petrification", false, 50));
         sess.effects.push(make_paralyze(9991, "paralyze", true, 51));
         let purify_cast = PlayerActiveCast {
+            is_aura_enemy: false,
+            is_seed_skill: false,
+            unlock_door_chance: 0.0,
             skill_id: 1018,
             skill_level: 3,
             target_id: player_id,
@@ -10739,6 +10845,9 @@ mod tests {
         // 1. Self-centered offensive aura cast (cast.target_id == player_id && is_enemy_target == true)
         //    with 5606 (Branch of The Mother Tree - Magic Damage) must NEVER deal bonus damage to caster.
         let mut aura_cast = PlayerActiveCast {
+            is_aura_enemy: false,
+            is_seed_skill: false,
+            unlock_door_chance: 0.0,
             skill_id: 1171,
             skill_level: 1,
             target_id: player_id,
@@ -10909,6 +11018,9 @@ mod tests {
             PaperdollSlot { id: 99_7711, self_id: 7711, enchant: 0 };
 
         let make_cast = |skill_id: u32, is_corpse_target: bool, landing_kind: CastLandingKind, is_res: bool| PlayerActiveCast {
+            is_aura_enemy: false,
+            is_seed_skill: false,
+            unlock_door_chance: 0.0,
             skill_id,
             skill_level: 1,
             target_id,
@@ -11581,5 +11693,172 @@ mod tests {
             assert_eq!(ch.items.iter().find(|it| it.id == other_grade_id).unwrap().amount, 5);
             assert_eq!(ch.items.iter().find(|it| it.id == eq_ng_id).unwrap().amount, 1);
         }
+    }
+
+    #[test]
+    fn vengeance_368_aggros_nearby_npc_and_swings() {
+        let (_wd, store, mut state, player_id, mob_id) = mystic_test_world(1000.0, 50);
+        let real_data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = LoadedWorldData::load_from_dir(&real_data_dir).expect("load real data");
+        let now = state.wall_clock.now_ms();
+        let ps = state.hot_world.get_entity(player_id).unwrap();
+        let keltir_tpl = Arc::clone(world_data.npc_templates.get(&545).expect("Young Keltir 545"));
+        state.npc_world.npcs.get_mut(&mob_id).unwrap().template = keltir_tpl;
+        let _ = state.hot_world.set_position(mob_id, ps.x + 5.0, ps.y, ps.z);
+        state.sessions.get_mut(&1).unwrap().known_npcs.insert(mob_id);
+        let mut out = Vec::new();
+        let mut v_cast = base_test_cast(player_id, CastLandingKind::AggroHate, 3994.0);
+        v_cast.skill_id = 368;
+        v_cast.skill_level = 1;
+        v_cast.area_radius = 80.0;
+        v_cast.is_aura_enemy = true;
+        apply_skill_aggro(&world_data, &store, &mut state, player_id, &v_cast, now, &mut out);
+        assert!(
+            state.npc_world.npcs[&mob_id].combat.is_some(),
+            "Vengeance must engage mob within 80u"
+        );
+        assert!(
+            state.npc_world.active_combat_npcs.contains(&mob_id),
+            "Vengeance must register mob in active_combat_npcs"
+        );
+        out.clear();
+        tick_combat(&world_data, &store, &mut state, now + 1_500, &mut out);
+        let ops: Vec<u8> = out.iter().filter_map(|c| match c {
+            OutboundCmd::Send(_, f) => l2_c4_protocol::unframe_body(f).ok().and_then(|b| b.first().copied()),
+            _ => None,
+        }).collect();
+        assert!(
+            ops.contains(&0x05) || ops.contains(&0x60),
+            "aggroed mob must swing (0x05) or chase (0x60), got ops={ops:x?}, combat={:?}, nsnap={:?}, psnap={:?}",
+            state.npc_world.npcs[&mob_id].combat,
+            state.hot_world.get_entity(mob_id),
+            state.hot_world.get_entity(player_id),
+        );
+    }
+
+    #[test]
+    fn fortune_of_noblesse_1325_buffs_party_member_in_range() {
+        let (_wd, store, mut state, player_id, _mob_id) = mystic_test_world(1000.0, 50);
+        let real_data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = LoadedWorldData::load_from_dir(&real_data_dir).expect("load real data");
+        let now = state.wall_clock.now_ms();
+        let ps = state.hot_world.get_entity(player_id).unwrap();
+        let ally_id = 990_002u32;
+        state.hot_world.upsert_entity(l2_hot_world_core::EntitySpec {
+            entity_id: ally_id,
+            flags: FLAG_ALIVE | l2_hot_world_core::FLAG_REAL_PLAYER,
+            hp: 500.0, max_hp: 500.0, mp: 200.0, max_mp: 200.0, cp: 0.0, max_cp: 0.0,
+            hp_regen: 0.0, mp_regen: 0.0, cp_regen: 0.0,
+            x: ps.x + 100.0, y: ps.y, z: ps.z,
+            move_speed: 115.0, aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
+        }).unwrap();
+        let mut ally_sess = ConnSession::new([0u8; 8]);
+        ally_sess.phase = ConnPhase::InWorld;
+        let mut ally_actor = state.sessions[&1].actor.clone().unwrap();
+        ally_actor.char_id = i64::from(ally_id);
+        ally_actor.name = "HeadlessAlly".to_string();
+        ally_sess.actor = Some(ally_actor);
+        state.sessions.insert(2, ally_sess);
+        state.char_to_conn.insert(i64::from(ally_id), 2);
+        let gid = state.sim.parties.insert_test_party(
+            i64::from(player_id),
+            0,
+            &[
+                (i64::from(player_id), "HeadlessCaster"),
+                (i64::from(ally_id), "HeadlessAlly"),
+            ],
+        );
+        state.sessions.get_mut(&1).unwrap().party_id = Some(gid);
+        state.sessions.get_mut(&2).unwrap().party_id = Some(gid);
+        let mut cast = base_test_cast(player_id, CastLandingKind::None, 0.0);
+        cast.skill_id = 1325;
+        cast.skill_level = 1;
+        cast.is_effect_skill = true;
+        cast.target_is_party = true;
+        cast.area_radius = 1000.0;
+        cast.land_at_ms = now;
+        cast.cool_end_ms = now;
+        cast.launched = true;
+        state.sessions.get_mut(&1).unwrap().combat.active_cast = Some(cast);
+        let mut out = Vec::new();
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, player_id, true, now + 10, &mut out);
+        assert!(
+            state.sessions[&1].effects.iter().any(|e| e.id == 1325),
+            "caster must receive Fortune of Noblesse (1325)"
+        );
+        assert!(
+            state.sessions[&2].effects.iter().any(|e| e.id == 1325),
+            "party member within 1000u must receive Fortune of Noblesse (1325)"
+        );
+    }
+    #[test]
+    fn seed_skills_bypass_offensive_debuff_resist_while_debuffs_roll() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let (_, store, mut state, caster_id, _) = mystic_test_world(1000.0, 50);
+        let world_data = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
+        let target_id = add_second_player(&mut state, &store, &world_data, 2, "HeadlessSeedTgt", 1000.0, 500.0);
+        let now_ms = state.wall_clock.now_ms();
+        // Give the target extreme M.Def (and caster level 68 vs target 78) so any offensive debuff roll fails.
+        let target_conn = *state.char_to_conn.get(&i64::from(target_id)).unwrap();
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().level = 68;
+        let t_actor = state.sessions.get_mut(&target_conn).unwrap().actor.as_mut().unwrap();
+        t_actor.level = 78;
+        t_actor.combat.m_def = 50_000.0;
+        let mut out = Vec::new();
+        for seed_id in [1285_u32, 1286, 1287] {
+            let def = world_data.skill_def(seed_id).expect("seed def");
+            let lv = def.resolve_level_def(1).expect("seed lv1");
+            let sem = resolve_rule(
+                seed_id as i32,
+                lv.level,
+                &def.name,
+                lv.power,
+                f64::from(def.buff),
+                def.spell,
+                f64::from(def.distance),
+            );
+            assert!(
+                super::super::effects::roll_effect_land(
+                    &world_data,
+                    &mut state,
+                    caster_id,
+                    target_id,
+                    true,
+                    &sem,
+                    lv.magic_level,
+                    false,
+                    now_ms,
+                    &mut out,
+                ),
+                "seed skill {seed_id} must bypass offensive debuff resist roll"
+            );
+        }
+        // Negative control: offensive debuff 1201 (Dryad Root) must still be resisted under the same stats.
+        let root_def = world_data.skill_def(1201).expect("1201 def");
+        let root_lv = root_def.resolve_level_def(1).expect("1201 lv1");
+        let root_sem = resolve_rule(
+            1201,
+            root_lv.level,
+            &root_def.name,
+            root_lv.power,
+            f64::from(root_def.buff),
+            root_def.spell,
+            f64::from(root_def.distance),
+        );
+        assert!(
+            !super::super::effects::roll_effect_land(
+                &world_data,
+                &mut state,
+                caster_id,
+                target_id,
+                true,
+                &root_sem,
+                root_lv.magic_level,
+                false,
+                now_ms,
+                &mut out,
+            ),
+            "offensive debuff 1201 must still fail roll_effect_land against extreme M.Def"
+        );
     }
 }

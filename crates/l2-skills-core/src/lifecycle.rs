@@ -45,7 +45,7 @@ pub fn apply_give_sp(current_sp: i64, power: f64) -> (i64, i64) {
 pub fn should_consume_skill_items(skill_type: &str) -> bool {
     matches!(
         skill_type,
-        "damage" | "effect" | "healPercent" | "siegeFlag" | "resurrect"
+        "damage" | "effect" | "healPercent" | "siegeFlag" | "resurrect" | "unlock"
     )
 }
 
@@ -796,6 +796,58 @@ pub fn select_skill_targets(
     out
 }
 
+
+/// Weighted arrow output for `Quiver of Arrow: Grade A` (skill 323):
+/// C4 distributes 450 (30%), 900 (50%), and 1800 (20%) Mithril Arrows.
+#[inline]
+pub fn quiver_grade_a_arrow_count(roll_0_1: f64) -> i64 {
+    let r = if roll_0_1.is_finite() {
+        roll_0_1.clamp(0.0, 0.999_999_999)
+    } else {
+        0.0
+    };
+    if r < 0.30 {
+        450
+    } else if r < 0.80 {
+        900
+    } else {
+        1800
+    }
+}
+
+/// Counts distinct active elemental seeds (`seed_of_fire`, `seed_of_water`,
+/// `seed_of_wind`) for elemental symphony cast conditions (e.g. skill 1288).
+pub fn count_elemental_seeds<'a, I>(effect_keys: I) -> usize
+where
+    I: IntoIterator<Item = &'a str>,
+{
+    let mut fire = false;
+    let mut water = false;
+    let mut wind = false;
+    for key in effect_keys {
+        match key {
+            "seed_of_fire" => fire = true,
+            "seed_of_water" => water = true,
+            "seed_of_wind" => wind = true,
+            _ => {}
+        }
+    }
+    usize::from(fire) + usize::from(water) + usize::from(wind)
+}
+
+/// Evaluates `Unlock` (skill 27) against a door chance percentage in `[0, 100]`
+/// and a uniform roll in `[0, 100)`.
+#[inline]
+pub fn unlock_door_succeeds(chance_pct: f64, roll_0_100: f64) -> bool {
+    if !chance_pct.is_finite() || chance_pct <= 0.0 {
+        return false;
+    }
+    if chance_pct >= 100.0 {
+        return true;
+    }
+    roll_0_100.is_finite() && roll_0_100 >= 0.0 && roll_0_100 < chance_pct
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1077,5 +1129,23 @@ mod tests {
         assert_eq!(sel0.removed, vec!["low_slot_high_ml", "high_slot_low_ml"]);
         let miss = select_negate_effects(&effects, &["POISON"], 3, false);
         assert!(miss.removed.is_empty());
+    }
+
+    #[test]
+    fn quiver_seeds_unlock_helpers_match_c4() {
+        assert_eq!(quiver_grade_a_arrow_count(0.0), 450);
+        assert_eq!(quiver_grade_a_arrow_count(0.29), 450);
+        assert_eq!(quiver_grade_a_arrow_count(0.30), 900);
+        assert_eq!(quiver_grade_a_arrow_count(0.79), 900);
+        assert_eq!(quiver_grade_a_arrow_count(0.80), 1800);
+        assert_eq!(quiver_grade_a_arrow_count(1.5), 1800);
+        assert_eq!(count_elemental_seeds(["seed_of_fire", "seed_of_fire"]), 1);
+        assert_eq!(count_elemental_seeds(["seed_of_fire", "seed_of_water"]), 2);
+        assert_eq!(count_elemental_seeds(["seed_of_fire", "seed_of_water", "seed_of_wind"]), 3);
+        assert!(unlock_door_succeeds(100.0, 99.9));
+        assert!(unlock_door_succeeds(30.0, 29.9));
+        assert!(!unlock_door_succeeds(30.0, 30.0));
+        assert!(!unlock_door_succeeds(0.0, 0.0));
+        assert!(should_consume_skill_items("unlock"));
     }
 }

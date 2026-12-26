@@ -6842,6 +6842,11 @@ fn tx_finalize_clan_dissolve(
                 params![leader_id, i64::from(skill_id)],
             )
             .map_err(sql_err)?;
+            tx.execute(
+                "DELETE FROM character_subclass_skills WHERE characterId = ?1 AND selfId = ?2",
+                params![leader_id, i64::from(skill_id)],
+            )
+            .map_err(sql_err)?;
         }
     }
     tx.execute("DELETE FROM clans WHERE id = ?1", params![clan_id])
@@ -10308,6 +10313,11 @@ impl WorldStore {
                         params![old.char_id, i64::from(sid)],
                     )
                     .map_err(sql_err)?;
+                    tx.execute(
+                        "DELETE FROM character_subclass_skills WHERE characterId = ?1 AND selfId = ?2",
+                        params![old.char_id, i64::from(sid)],
+                    )
+                    .map_err(sql_err)?;
                 }
                 tx.execute("DELETE FROM heroes WHERE char_id = ?1", params![old.char_id])
                     .map_err(sql_err)?;
@@ -10315,7 +10325,7 @@ impl WorldStore {
             }
         }
 
-        // Load all noble rows and join live character level/class from `characters`.
+        // Load all noble rows, flush pending hot state (buffered level-ups), and join inactive base-class snapshot (`active = 0`) falling back to authoritative `characters`.
         let nobles: Vec<OlympiadNobleRow> = {
             let mut stmt = tx
                 .prepare(
@@ -10330,19 +10340,38 @@ impl WorldStore {
                 .map_err(sql_err)?;
             rows.collect::<Result<Vec<_>, _>>().map_err(sql_err)?
         };
+        let noble_ids: Vec<i64> = nobles
+            .iter()
+            .map(|n| n.char_id)
+            .filter(|id| !old_hero_ids.contains(id))
+            .collect();
+        if !noble_ids.is_empty() {
+            flush_pending_chars_in_tx(&tx, &self.pending, &noble_ids)?;
+        }
 
         let mut entries: Vec<l2_siege_core::olympiad::OlympiadEntry> =
             Vec::with_capacity(nobles.len());
         let mut class_ids: std::collections::BTreeSet<i64> = std::collections::BTreeSet::new();
         for noble in &nobles {
-            let char_info: Option<(i64, i64)> = tx
+            let base_info: Option<(i64, i64)> = tx
                 .query_row(
-                    "SELECT level, classId FROM characters WHERE id = ?1",
+                    "SELECT level, classId FROM character_subclasses WHERE characterId = ?1 AND classIndex = 0 AND active = 0",
                     params![noble.char_id],
                     |r| Ok((r.get(0)?, r.get(1)?)),
                 )
                 .optional()
                 .map_err(sql_err)?;
+            let char_info: Option<(i64, i64)> = match base_info {
+                Some(info) => Some(info),
+                None => tx
+                    .query_row(
+                        "SELECT level, classId FROM characters WHERE id = ?1",
+                        params![noble.char_id],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .optional()
+                    .map_err(sql_err)?,
+            };
             let (level, char_class_id) = char_info.unwrap_or((0, noble.class_id));
             let third_class =
                 i32::try_from(char_class_id).is_ok_and(|cid| {
@@ -10456,7 +10485,7 @@ impl WorldStore {
         .map_err(sql_err)?;
 
         tx.commit().map_err(sql_err)?;
-        for cid in old_hero_ids {
+        for cid in old_hero_ids.into_iter().chain(noble_ids) {
             self.pending.remove(&cid);
         }
         Ok(OlympiadCycleSettlement {
@@ -10691,6 +10720,11 @@ impl WorldStore {
         for &sid in l2_siege_core::olympiad::HERO_SKILL_IDS {
             tx.execute(
                 "DELETE FROM skills WHERE characterId = ?1 AND selfId = ?2",
+                params![char_id, i64::from(sid)],
+            )
+            .map_err(sql_err)?;
+            tx.execute(
+                "DELETE FROM character_subclass_skills WHERE characterId = ?1 AND selfId = ?2",
                 params![char_id, i64::from(sid)],
             )
             .map_err(sql_err)?;
@@ -25334,6 +25368,217 @@ mod native_persistence_tests {
             after_merge.iter().find(|i| i.self_id == 1060).unwrap().amount,
             5
         );
+
+        let _ = std::fs::remove_file(&db_path);
+    }
+
+    #[test]
+    fn olympiad_hero_and_clan_dissolve_revoke_subclass_skills_and_eval_base_class() {
+        let db_path = temp_db("r1-hero-subclass-skills");
+        let (mut store, _) = WorldStore::open(&db_path).unwrap();
+        let make = |st: &mut WorldStore, acc: &str, name: &str, class_id: i32, level: i32| {
+            st.ensure_account(acc, "hash").unwrap();
+            st.create_character(NewCharacterSpec {
+                username: acc.to_string(),
+                name: name.to_string(),
+                class_id,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level,
+                hp: 100.0,
+                max_hp: 100.0,
+                mp: 50.0,
+                max_mp: 50.0,
+                cp: 50.0,
+                max_cp: 50.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: vec![],
+                starter_skills: vec![],
+                starter_shortcuts: vec![],
+            })
+            .unwrap()
+            .id
+        };
+        let insert_both_skills = |st: &WorldStore, cid: i64, sid: i64, name: &str| {
+            st.conn
+                .execute(
+                    "INSERT INTO skills (selfId, name, passive, level, characterId) VALUES (?1, ?2, 0, 1, ?3)",
+                    params![sid, name, cid],
+                )
+                .unwrap();
+            st.conn
+                .execute(
+                    "INSERT INTO character_subclass_skills (characterId, classIndex, selfId, name, passive, level)                      VALUES (?1, 0, ?2, ?3, 0, 1)",
+                    params![cid, sid, name],
+                )
+                .unwrap();
+        };
+        let count_skill = |st: &WorldStore, table: &str, cid: i64, sid: i64| -> i64 {
+            let sql = format!("SELECT COUNT(*) FROM {table} WHERE characterId = ?1 AND selfId = ?2");
+            st.conn.query_row(&sql, params![cid, sid], |r| r.get(0)).unwrap()
+        };
+
+        // Case A: return_hero_weapon_atomic revokes legacy Hero skill 395 from both tables, keeping 1323.
+        let hero_ret = make(&mut store, "headless_h1", "HeroRet", 12, 40);
+        insert_both_skills(&store, hero_ret, 395, "Heroic Miracle");
+        insert_both_skills(&store, hero_ret, 1323, "Noblesse Blessing");
+        store
+            .conn
+            .execute(
+                "INSERT INTO heroes (char_id, class_id, char_name, cycle, stand_by, abilities_active, weapon_item_id, win_count, updated_at)                  VALUES (?1, 88, 'HeroRet', 1, 0, 1, 6611, 1, 1000)",
+                params![hero_ret],
+            )
+            .unwrap();
+        store.return_hero_weapon_atomic(hero_ret, 1500).unwrap();
+        assert_eq!(count_skill(&store, "skills", hero_ret, 395), 0);
+        assert_eq!(count_skill(&store, "character_subclass_skills", hero_ret, 395), 0);
+        assert_eq!(count_skill(&store, "skills", hero_ret, 1323), 1);
+        assert_eq!(count_skill(&store, "character_subclass_skills", hero_ret, 1323), 1);
+
+        // Case B: settle_olympiad_cycle_atomic revokes legacy Hero skill 396 from both tables,
+        // elects base-class Lv78 Duelist (88) currently on Lv40 subclass (12), and rejects a
+        // negative control whose base class is Lv70 (94) despite active subclass Lv78 (94).
+        let hero_old = make(&mut store, "headless_h2", "HeroOld", 12, 40);
+        insert_both_skills(&store, hero_old, 396, "Heroic Berserker");
+        insert_both_skills(&store, hero_old, 1323, "Noblesse Blessing");
+        store
+            .conn
+            .execute(
+                "INSERT INTO heroes (char_id, class_id, char_name, cycle, stand_by, abilities_active, weapon_item_id, win_count, updated_at)                  VALUES (?1, 88, 'HeroOld', 1, 0, 1, NULL, 1, 1000)",
+                params![hero_old],
+            )
+            .unwrap();
+
+        let hero_roll = make(&mut store, "headless_h3", "HeroRoll", 12, 40);
+        store
+            .conn
+            .execute(
+                "INSERT INTO character_subclasses (characterId, classIndex, classId, level, exp, sp, hp, mp, cp, active)                  VALUES (?1, 0, 88, 78, 0, 0, 100.0, 50.0, 50.0, 0)",
+                params![hero_roll],
+            )
+            .unwrap();
+        store
+            .conn
+            .execute(
+                "INSERT INTO olympiad_nobles (char_id, class_id, char_name, olympiad_points, competitions_done, competitions_won, competitions_lost, is_noblesse, updated_at)                  VALUES (?1, 88, 'HeroRoll', 50, 5, 3, 2, 1, 1000)",
+                params![hero_roll],
+            )
+            .unwrap();
+
+        let hero_neg = make(&mut store, "headless_h4", "HeroNeg", 94, 78);
+        store
+            .conn
+            .execute(
+                "INSERT INTO character_subclasses (characterId, classIndex, classId, level, exp, sp, hp, mp, cp, active)                  VALUES (?1, 0, 94, 70, 0, 0, 100.0, 50.0, 50.0, 0)",
+                params![hero_neg],
+            )
+            .unwrap();
+        store
+            .conn
+            .execute(
+                "INSERT INTO olympiad_nobles (char_id, class_id, char_name, olympiad_points, competitions_done, competitions_won, competitions_lost, is_noblesse, updated_at)                  VALUES (?1, 94, 'HeroNeg', 50, 5, 3, 2, 1, 1000)",
+                params![hero_neg],
+            )
+            .unwrap();
+
+        // Canonical C4 path: active base class whose classIndex=0 snapshot is stale at Lv75
+        // while live `characters.level` is 78 (Hell Knight 91) MUST still win Hero rollover.
+        let hero_active_db = make(&mut store, "headless_h5", "HeroActDb", 91, 78);
+        store
+            .conn
+            .execute(
+                "INSERT INTO character_subclasses (characterId, classIndex, classId, level, exp, sp, hp, mp, cp, active) \
+                 VALUES (?1, 0, 91, 75, 0, 0, 100.0, 50.0, 50.0, 1)",
+                params![hero_active_db],
+            )
+            .unwrap();
+        store
+            .conn
+            .execute(
+                "INSERT INTO olympiad_nobles (char_id, class_id, char_name, olympiad_points, competitions_done, competitions_won, competitions_lost, is_noblesse, updated_at) \
+                 VALUES (?1, 91, 'HeroActDb', 50, 5, 3, 2, 1, 1000)",
+                params![hero_active_db],
+            )
+            .unwrap();
+
+        // Pending hot level-up: DB `characters.level` and active snapshot are still 75,
+        // buffered `self.pending` experience holds level 78 (Phoenix Knight 90) -> must flush & win.
+        let hero_active_pend = make(&mut store, "headless_h6", "HeroActPend", 90, 75);
+        store
+            .conn
+            .execute(
+                "INSERT INTO character_subclasses (characterId, classIndex, classId, level, exp, sp, hp, mp, cp, active) \
+                 VALUES (?1, 0, 90, 75, 0, 0, 100.0, 50.0, 50.0, 1)",
+                params![hero_active_pend],
+            )
+            .unwrap();
+        store
+            .conn
+            .execute(
+                "INSERT INTO olympiad_nobles (char_id, class_id, char_name, olympiad_points, competitions_done, competitions_won, competitions_lost, is_noblesse, updated_at) \
+                 VALUES (?1, 90, 'HeroActPend', 50, 5, 3, 2, 1, 1000)",
+                params![hero_active_pend],
+            )
+            .unwrap();
+        store
+            .record_experience(hero_active_pend, 78, 1_511_275_834, 0, false)
+            .unwrap();
+
+        let settlement = store
+            .settle_olympiad_cycle_atomic(&l2_siege_core::olympiad::OlympiadParams::default(), 2000)
+            .unwrap();
+        assert_eq!(count_skill(&store, "skills", hero_old, 396), 0);
+        assert_eq!(count_skill(&store, "character_subclass_skills", hero_old, 396), 0);
+        assert_eq!(count_skill(&store, "skills", hero_old, 1323), 1);
+        assert_eq!(count_skill(&store, "character_subclass_skills", hero_old, 1323), 1);
+        assert!(
+            settlement.new_hero_ids.contains(&hero_roll),
+            "base-class Lv78 Duelist on Lv40 subclass must still win Hero rollover: {:?}",
+            settlement.new_hero_ids
+        );
+        assert!(
+            settlement.new_hero_ids.contains(&hero_active_db),
+            "active base-class Lv78 Hell Knight with stale classIndex=0 snapshot (Lv75, active=1) must win Hero rollover: {:?}",
+            settlement.new_hero_ids
+        );
+        assert!(
+            settlement.new_hero_ids.contains(&hero_active_pend),
+            "active base-class noble with buffered pending Lv78 must flush and win Hero rollover: {:?}",
+            settlement.new_hero_ids
+        );
+        assert!(!store.pending.contains_key(&hero_active_pend), "flushed noble pending entry must be cleared after commit");
+        let flushed_lv: i64 = store
+            .conn
+            .query_row("SELECT level FROM characters WHERE id = ?1", params![hero_active_pend], |r| r.get(0))
+            .unwrap();
+        assert_eq!(flushed_lv, 78);
+        assert!(
+            !settlement.new_hero_ids.contains(&hero_neg),
+            "noble with Lv70 base class must NOT win Hero rollover via Lv78 active subclass: {:?}",
+            settlement.new_hero_ids
+        );
+
+        // Case C: tx_finalize_clan_dissolve revokes clan siege leader skills 246/247 from both tables, keeping 1323.
+        let leader = make(&mut store, "headless_c1", "ClanLead", 12, 40);
+        let clan = store.create_clan("HeadlessDissolve", leader).unwrap();
+        insert_both_skills(&store, leader, i64::from(l2_siege_core::rules::SEAL), "Seal of Ruler");
+        insert_both_skills(&store, leader, i64::from(l2_siege_core::rules::HEADQUARTERS), "Build Headquarters");
+        insert_both_skills(&store, leader, 1323, "Noblesse Blessing");
+        store.dissolve_clan(clan.id, leader).unwrap().expect("clan must dissolve");
+        for sid in [
+            i64::from(l2_siege_core::rules::SEAL),
+            i64::from(l2_siege_core::rules::HEADQUARTERS),
+        ] {
+            assert_eq!(count_skill(&store, "skills", leader, sid), 0);
+            assert_eq!(count_skill(&store, "character_subclass_skills", leader, sid), 0);
+        }
+        assert_eq!(count_skill(&store, "skills", leader, 1323), 1);
+        assert_eq!(count_skill(&store, "character_subclass_skills", leader, 1323), 1);
 
         let _ = std::fs::remove_file(&db_path);
     }

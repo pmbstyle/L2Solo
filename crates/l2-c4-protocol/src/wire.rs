@@ -146,6 +146,12 @@ impl PacketWriter {
     }
 
     #[inline]
+    pub fn write_q(&mut self, value: i64) -> &mut Self {
+        self.buf.extend_from_slice(&value.to_le_bytes());
+        self
+    }
+
+    #[inline]
     pub fn write_f(&mut self, value: f64) -> &mut Self {
         self.buf.extend_from_slice(&value.to_le_bytes());
         self
@@ -262,6 +268,11 @@ impl<'a> PacketReader<'a> {
     #[inline]
     pub fn read_d(&mut self) -> Result<i32, WireError> {
         Ok(i32::from_le_bytes(self.take::<4>()?))
+    }
+
+    #[inline]
+    pub fn read_q(&mut self) -> Result<i64, WireError> {
+        Ok(i64::from_le_bytes(self.take::<8>()?))
     }
 
     #[inline]
