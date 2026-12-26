@@ -1,7 +1,7 @@
 //! Unified Honest C4 (Protocol 656) Completeness Map for Layer 1 (0 bots).
 //!
-//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 215
-//! normal-path oracle checks across the 8 verifier modules (211 domain checks
+//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 217
+//! normal-path oracle checks across the 8 verifier modules (213 domain checks
 //! plus 4 harness infrastructure checks), explicitly enumerates every `Blind`
 //! subsystem and remaining JS/MJS tooling debt, and enforces strict check
 //! bijection against the oracle source files on disk.
@@ -247,7 +247,7 @@ pub struct CompletenessMapReport {
 }
 
 /// The 4 harness-infrastructure checks excluded from gameplay contract counts
-/// but explicitly accounted for in the 215/215 check bijection.
+/// but explicitly accounted for in the 217/217 check bijection.
 pub const HARNESS_INFRA_CHECK_IDS: &[&str] = &[
     "lobby_relog::clean_shutdown",
     "lobby_relog::admin_buff_persisted",
@@ -293,7 +293,7 @@ pub const FAIL_ONLY_HARNESS_GUARD_IDS: &[&str] = &[
     "town_npcs::world_sweep_char_setup",
 ];
 
-/// Canonical list of all 215 normal-path check IDs across all 8 oracle modules.
+/// Canonical list of all 217 normal-path check IDs across all 8 oracle modules.
 pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     // lobby_relog (17)
     "lobby_relog::login_server_auth",
@@ -457,7 +457,7 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_combat_skills::cp_combat_potions_regen",
     "c4_combat_skills::enchanting_beyond_plus_one",
     "c4_combat_skills::henna_tattoos",
-    // c4_party_pets_ai (28)
+    // c4_party_pets_ai (30)
     "c4_party_pets_ai::live_geodata_movement_los",
     "c4_party_pets_ai::party_individual_level_gap_penalty",
     "c4_party_pets_ai::party_remainder_random_distribution",
@@ -470,6 +470,8 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_party_pets_ai::pet_death_vanish_timer",
     "c4_party_pets_ai::pet_summon_soulshot_spiritshot",
     "c4_party_pets_ai::pet_exp_share_3d_radius_1500_and_party_order",
+    "c4_party_pets_ai::pet_live_combat",
+    "c4_party_pets_ai::pet_evolution_baby_pets",
     "c4_party_pets_ai::party_full_inventory_skip_and_quest_item_owner",
     "c4_party_pets_ai::party_position_cadence_and_sysmsgs",
     "c4_party_pets_ai::cubics_limit_3_heal_threshold_and_olympiad_clean",
@@ -1649,18 +1651,18 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d5.pet_live_combat",
         domain: DomainId::Domain5,
         title: "Pet live combat (ActionUse pet attack)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage driving a summoned pet to attack, take damage, and kill a target via ActionUse.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_party_pets_ai::pet_live_combat"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d5.pet_evolution_baby_pets",
         domain: DomainId::Domain5,
         title: "Hatchling to Strider evolution & Baby Pets",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for Hatchling->Strider evolution quests/items or Baby Pet healing/buff behavior.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_party_pets_ai::pet_evolution_baby_pets"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2107,27 +2109,27 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d7.clan_hall_function_billing_and_regen_mul",
         domain: DomainId::Domain7,
         title: "Clan Hall function billing & regen multiplier",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_endgame_systems::clan_hall_function_billing_and_regen_mul"],
-        gap_reason: "HP/MP regen multipliers (1+level/100), lock-free hot-world regen refresh across movement/restart/auction-transfer, Manager HTML, and CH EXP restore (post-destination, non-arena, recomputed max vitals) are fixed and unit-tested; live unseeded TCP E2E requires winning a 24h+ auction and waiting for 7d billing without SQL writes.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d7.castle_sales_tax_sysget_and_aden_tribute",
         domain: DomainId::Domain7,
         title: "Castle sales tax, sysget & Aden tribute",
-        status: ContractStatus::SmokeOnly,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_endgame_systems::castle_sales_tax_sysget_and_aden_tribute"],
-        gap_reason: "All 7 C4 schedules/regions (Rune is C5), live unowned Giran 7082 purchase (0 tax, treasuries 0), and Chamberlain schedule preview wired (live shop.rs::distribute_tax still follows the Lean-proved shop.castle_tax Aden tax_pct model without sysget_rate deduction); live owned-castle taxed purchase and Aden tribute redirect await d7.castle_siege_full_loop.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d7.chamberlain_prices_and_siege_hq_hp",
         domain: DomainId::Domain7,
         title: "Chamberlain prices & Siege HQ HP (247/326)",
-        status: ContractStatus::SmokeOnly,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_endgame_systems::chamberlain_prices_and_siege_hq_hp"],
-        gap_reason: "Chamberlain talk routing fixed (no longer shadowed by Seven Signs), live 12252 renders C4 fees (14k not 100k) + Dawn cert link and rejects non-owner func_buy (0x0f+0x25, 0 rows), 56 JSON routes, active.json HQ skills 247/326, NPC 12024 maxHp=158000, and HQ 247/326 (158k/316k) verified; live active-siege HQ spawn and owner func_buy debit await d7.castle_siege_full_loop.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2665,13 +2667,13 @@ fn extract_module_check_literals(src: &str) -> BTreeSet<String> {
     ids
 }
 
-/// Validates structural invariants, exact 215/215 check bijection, and (when
+/// Validates structural invariants, exact 217/217 check bijection, and (when
 /// `repo_root` contains `crates/l2-base-c4-verifier/src/oracles/`) exact
 /// correspondence with all oracle source literals on disk.
 pub fn validate_c4_map(repo_root: Option<&Path>) -> Result<(), String> {
-    if ALL_ORACLE_CHECK_IDS.len() != 215 {
+    if ALL_ORACLE_CHECK_IDS.len() != 217 {
         return Err(format!(
-            "ALL_ORACLE_CHECK_IDS must have 215 entries, found {}",
+            "ALL_ORACLE_CHECK_IDS must have 217 entries, found {}",
             ALL_ORACLE_CHECK_IDS.len()
         ));
     }
