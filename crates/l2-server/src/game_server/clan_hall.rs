@@ -58,6 +58,7 @@ pub(super) fn hydrate_clan_hall_doors(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
     npc_world: &mut NpcWorld,
+    geodata: &mut super::geodata::NativeGeodata,
 ) {
     let open_by_hall: HashMap<i64, bool> = store
         .lock()
@@ -114,6 +115,7 @@ pub(super) fn hydrate_clan_hall_doors(
             },
         );
     }
+    geodata.hydrate_clan_hall_barriers(&world_data.clan_hall_doors, &open_by_hall);
 }
 
 /// Syncs clan hall doors into/out of a player's AOI via `DoorInfo` (`0x4c`)
@@ -179,6 +181,7 @@ fn broadcast_clan_hall_door_status(
     extra_conn_id: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) {
+    state.geodata.set_clan_hall_door_open(hall_id, open);
     let mut packets = Vec::new();
     for door in state.npc_world.clan_hall_doors.values_mut() {
         if door.hall_id != Some(hall_id) {
@@ -2720,7 +2723,15 @@ mod tests {
         let mut state = runtime.state.lock().unwrap();
         let mgr_oid = 900_444u32;
         spawn_talk_npc(&runtime, &mut state, mgr_oid, manager_npc_id);
-        hydrate_clan_hall_doors(&runtime.world_data, &runtime.store, &mut state.npc_world);
+        {
+            let ws = &mut *state;
+            hydrate_clan_hall_doors(
+                &runtime.world_data,
+                &runtime.store,
+                &mut ws.npc_world,
+                &mut ws.geodata,
+            );
+        }
         assert!(!state.npc_world.clan_hall_doors.is_empty());
 
         let owner_id = super::super::clan::tests::spawn_clan_player(
