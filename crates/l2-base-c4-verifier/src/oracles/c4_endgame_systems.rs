@@ -8068,6 +8068,8 @@ fn check_d7_manor_full_loop(config: &OracleConfig) -> Result<String, (String, Op
 
 
 const OPEN_FIELD_COMBAT_SPOT: (i32, i32, i32) = (80_000, 140_000, -3_500);
+// Young Keltir (545) spawn 4179 units away from nearest Talking Island Guard (7733).
+const D7_YOUNG_KELTIR_SPOT: (i32, i32, i32) = (-71_081, 254_981, -3_232);
 const GIRAN_AUCTIONEER_ID: i32 = 7767;
 const GIRAN_AUCTIONEER_SPOT: (i32, i32, i32) = (81_424, 149_728, -3_464);
 const MOONSTONE_HALL_ID: i64 = 22;
@@ -8225,56 +8227,58 @@ fn kill_keltir_for_sp(
     let _ = admin_full_buff(c, timeout);
     admin_teleport_and_appear(
         c,
-        YOUNG_KELTIR_SPOT.0,
-        YOUNG_KELTIR_SPOT.1,
-        YOUNG_KELTIR_SPOT.2,
+        D7_YOUNG_KELTIR_SPOT.0,
+        D7_YOUNG_KELTIR_SPOT.1,
+        D7_YOUNG_KELTIR_SPOT.2,
         timeout,
     )
     .map_err(fail_msg)?;
-    let empty = HashSet::new();
-    let keltir = wait_for_mob(c, YOUNG_KELTIR_ID, false, &empty, 2500.0, timeout)
-        .map_err(|e| fail_ev("wait for Young Keltir for clan SP", e))?;
-    select_target(c, keltir.object_id, keltir.x, keltir.y, keltir.z, timeout).map_err(fail_msg)?;
-    let seq_kill = c.next_seq();
-    let mut last_send = Instant::now() - Duration::from_secs(2);
-    let kill_deadline = Instant::now() + Duration::from_secs(18);
-    let mut killed = false;
-    while Instant::now() < kill_deadline {
-        if last_send.elapsed() >= Duration::from_millis(1100) {
-            c.attack(keltir.object_id, keltir.x, keltir.y, keltir.z, false).map_err(fail_msg)?;
-            last_send = Instant::now();
+    let mut exclude = HashSet::new();
+    for _attempt in 0..3 {
+        let keltir = wait_for_mob(c, YOUNG_KELTIR_ID, false, &exclude, 2500.0, timeout)
+            .map_err(|e| fail_ev("wait for Young Keltir for clan SP", e))?;
+        admin_teleport_and_appear(c, keltir.x, keltir.y, keltir.z, timeout).map_err(fail_msg)?;
+        select_target(c, keltir.object_id, keltir.x, keltir.y, keltir.z, timeout).map_err(fail_msg)?;
+        let seq_kill = c.next_seq();
+        let mut last_send = Instant::now() - Duration::from_secs(2);
+        let kill_deadline = Instant::now() + Duration::from_secs(18);
+        let mut killed = false;
+        let mut vanished = false;
+        while Instant::now() < kill_deadline {
+            if last_send.elapsed() >= Duration::from_millis(1100) {
+                c.attack(keltir.object_id, keltir.x, keltir.y, keltir.z, false).map_err(fail_msg)?;
+                last_send = Instant::now();
+            }
+            let _ = c.poll_packet(Duration::from_millis(180));
+            if c.packets_from(seq_kill).any(|p| {
+                decode_die(&p.body).is_ok_and(|d| d.object_id == keltir.object_id)
+            }) {
+                killed = true;
+                break;
+            }
+            if c.packets_from(seq_kill).any(|p| {
+                p.opcode == Some(0x12)
+                    && p.body.len() >= 5
+                    && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == keltir.object_id
+            }) {
+                vanished = true;
+                break;
+            }
         }
-        let _ = c.poll_packet(Duration::from_millis(180));
-        if c.packets_from(seq_kill).any(|p| {
-            decode_die(&p.body).is_ok_and(|d| d.object_id == keltir.object_id)
-        }) {
-            killed = true;
-            break;
+        if killed {
+            c.pump(Duration::from_millis(200));
+            return Ok(());
         }
-    }
-    if !killed {
-        let ops: Vec<(Option<u8>, usize)> = c
-            .packets_from(seq_kill)
-            .map(|p| (p.opcode, p.body.len()))
-            .collect();
-        let ui_last = crate::oracles::parity_helpers::latest_user_info_for(c, c.actor_id().unwrap_or(0), 0);
-        let saw_keltir_del = c.packets_from(0).filter(|p| p.opcode == Some(0x12) && p.body.len() >= 5 && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == keltir.object_id).count();
-        let saw_keltir_die = c.packets_from(0).filter(|p| p.opcode == Some(0x06) && p.body.len() >= 5 && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == keltir.object_id).count();
+        if vanished {
+            exclude.insert(keltir.object_id);
+            continue;
+        }
         return Err(fail_ev(
             "failed to kill Young Keltir for clan SP",
-            format!(
-                "mob={} pos=({},{},{}) actor_loc={:?} ui={:?} k_del={saw_keltir_del} k_die={saw_keltir_die} ops={ops:?}",
-                keltir.object_id,
-                keltir.x,
-                keltir.y,
-                keltir.z,
-                c.actor_loc(),
-                ui_last.map(|u| (u.hp, u.max_hp, u.x, u.y, u.z, u.abnormal_mask, u.level)),
-            ),
+            format!("mob={} pos=({},{},{})", keltir.object_id, keltir.x, keltir.y, keltir.z),
         ));
     }
-    c.pump(Duration::from_millis(200));
-    Ok(())
+    Err(fail_msg("failed to kill Young Keltir for clan SP after 3 attempts"))
 }
 
 fn create_and_level_clan_live(
@@ -8331,7 +8335,7 @@ fn recruit_one_member_live(
     timeout: Duration,
 ) -> Result<C4WireClient, (String, Option<String>)> {
     let (mut mem, _) = login_or_create_char(game_port, acc, char_name, 0, timeout).map_err(fail_msg)?;
-    let mem_oid = read_char_ro(db_path, char_name).map_err(fail_msg)?.id as i32;
+    let mem_oid = i32::try_from(read_char_ro(db_path, char_name).map_err(fail_msg)?.id).map_err(|_| fail_msg("mem_oid out of i32 range"))?;
     admin_teleport_and_appear(&mut mem, spot.0 + 30, spot.1, spot.2, timeout).map_err(fail_msg)?;
     let seq_inv = mem.next_seq();
     leader.request_join_pledge(mem_oid).map_err(fail_msg)?;
@@ -8451,7 +8455,7 @@ fn check_d7_clan_war_full_combat(config: &OracleConfig) -> Result<String, (Strin
         let clan_b_name = "WarClanB";
         let (mut lead_a, _) = login_or_create_char(game_port, "war_lead_a", "WarLeadA", 0, timeout).map_err(fail_msg)?;
         let clan_a = create_and_level_clan_live(&mut lead_a, &db_path, "WarLeadA", clan_a_name, 3, timeout)?;
-        let lead_a_oid = read_char_ro(&db_path, "WarLeadA").map_err(fail_msg)?.id as i32;
+        let lead_a_oid = i32::try_from(read_char_ro(&db_path, "WarLeadA").map_err(fail_msg)?.id).map_err(|_| fail_msg("lead_a_oid out of i32 range"))?;
 
         // Negative controls on empty/small clan.
         expect_war_refusal(&mut lead_a, true, "NoSuchWarClan", "clan not found", timeout)?;
@@ -8459,7 +8463,7 @@ fn check_d7_clan_war_full_combat(config: &OracleConfig) -> Result<String, (Strin
 
         let (mut lead_b, _) = login_or_create_char(game_port, "war_lead_b", "WarLeadB", 0, timeout).map_err(fail_msg)?;
         let clan_b = create_and_level_clan_live(&mut lead_b, &db_path, "WarLeadB", clan_b_name, 3, timeout)?;
-        let lead_b_oid = read_char_ro(&db_path, "WarLeadB").map_err(fail_msg)?.id as i32;
+        let lead_b_oid = i32::try_from(read_char_ro(&db_path, "WarLeadB").map_err(fail_msg)?.id).map_err(|_| fail_msg("lead_b_oid out of i32 range"))?;
 
         // Recruit members 1..=13 into ClanA (14 total) and verify <15 refusal.
         let mut mem_a1 = recruit_one_member_live(
@@ -8495,7 +8499,7 @@ fn check_d7_clan_war_full_combat(config: &OracleConfig) -> Result<String, (Strin
         let mut mem_b1 = recruit_one_member_live(
             game_port, &mut lead_b, "war_b_01", "WarMemB1", GRAND_MASTER_BITZ_SPOT, &db_path, clan_b, timeout,
         )?;
-        let mem_b1_oid = read_char_ro(&db_path, "WarMemB1").map_err(fail_msg)?.id as i32;
+        let mem_b1_oid = i32::try_from(read_char_ro(&db_path, "WarMemB1").map_err(fail_msg)?.id).map_err(|_| fail_msg("mem_b1_oid out of i32 range"))?;
         for i in 2..=14u32 {
             let mut m = recruit_one_member_live(
                 game_port,
@@ -8535,6 +8539,13 @@ fn check_d7_clan_war_full_combat(config: &OracleConfig) -> Result<String, (Strin
                 "1-sided war RelationChanged wrong for target",
                 format!("rel={rel_b_1s:#x} auto_atk={auto_b_1s}"),
             ));
+        }
+        let say_1s = lead_a
+            .wait_packet(seq_a_1s, timeout, |p| p.opcode == Some(0x4a))
+            .map_err(|e| fail_ev("WarLeadA missing 1-sided war Speak(0x4a)", e))?;
+        let say_1s_txt = decode_speak(&say_1s.body).map_err(|e| fail_msg(format!("{e:?}")))?.text;
+        if !say_1s_txt.contains("Clan war declared against") {
+            return Err(fail_ev("unexpected 1-sided war Speak(0x4a)", say_1s_txt));
         }
         if read_clan_wars_ro(&db_path).map_err(fail_msg)? != vec![(clan_a, clan_b)] {
             return Err(fail_msg("1-sided clan_wars DB row mismatch"));
@@ -8590,6 +8601,13 @@ fn check_d7_clan_war_full_combat(config: &OracleConfig) -> Result<String, (Strin
                 format!("A=({rel_a_mut:#x},{auto_a_mut}) B=({rel_b_mut:#x},{auto_b_mut})"),
             ));
         }
+        let say_mut = lead_b
+            .wait_packet(seq_b_mut, timeout, |p| p.opcode == Some(0x4a))
+            .map_err(|e| fail_ev("WarLeadB missing mutual war Speak(0x4a)", e))?;
+        let say_mut_txt = decode_speak(&say_mut.body).map_err(|e| fail_msg(format!("{e:?}")))?.text;
+        if !say_mut_txt.contains("Clan war declared against") {
+            return Err(fail_ev("unexpected mutual war Speak(0x4a)", say_mut_txt));
+        }
         let mut expected_both = vec![(clan_a, clan_b), (clan_b, clan_a)];
         expected_both.sort();
         if read_clan_wars_ro(&db_path).map_err(fail_msg)? != expected_both {
@@ -8600,6 +8618,7 @@ fn check_d7_clan_war_full_combat(config: &OracleConfig) -> Result<String, (Strin
         lead_a.logout_graceful(Duration::from_secs(2));
         lead_b.logout_graceful(Duration::from_secs(2));
         harness.restart(Duration::from_secs(45)).map_err(fail_msg)?;
+        let game_port = harness.game_port();
         let mut lead_a = login_or_create_char(game_port, "war_lead_a", "WarLeadA", 0, timeout).map_err(fail_msg)?.0;
         let mut lead_b = login_or_create_char(game_port, "war_lead_b", "WarLeadB", 0, timeout).map_err(fail_msg)?.0;
         if read_clan_wars_ro(&db_path).map_err(fail_msg)? != expected_both {
@@ -8662,20 +8681,22 @@ fn check_d7_clan_war_full_combat(config: &OracleConfig) -> Result<String, (Strin
         if !stopped_a {
             return Err(fail_msg("WarLeadA withdraw did not succeed within 32s after combat ended"));
         }
-        if let Some((rel, auto_atk)) = rel_a_after_stop
-            && ((rel & 0x18_000) != 0 || auto_atk != 0)
-        {
+        let Some((rel_a, auto_a)) = rel_a_after_stop else {
+            return Err(fail_msg("WarLeadA missing RelationChanged(0xce) after withdrawing"));
+        };
+        if (rel_a & 0x18_000) != 0 || auto_a != 0 {
             return Err(fail_ev(
                 "WarLeadA relation did not clear after withdrawing",
-                format!("rel={rel:#x} auto_atk={auto_atk}"),
+                format!("rel={rel_a:#x} auto_atk={auto_a}"),
             ));
         }
-        if let Some((rel, auto_atk)) = rel_b_after_stop
-            && ((rel & 0x18_000) != 0x10_000 || auto_atk != 1)
-        {
+        let Some((rel_b, auto_b)) = rel_b_after_stop else {
+            return Err(fail_msg("WarLeadB missing RelationChanged(0xce) after ClanA withdrew"));
+        };
+        if (rel_b & 0x18_000) != 0x10_000 || auto_b != 1 {
             return Err(fail_ev(
                 "WarLeadB relation did not drop to 1-sided after ClanA withdrew",
-                format!("rel={rel:#x} auto_atk={auto_atk}"),
+                format!("rel={rel_b:#x} auto_atk={auto_b}"),
             ));
         }
 
@@ -8730,16 +8751,33 @@ fn measure_regen_in_hall(
     select_target(attacker, victim_oid, OPEN_FIELD_COMBAT_SPOT.0 + 35, OPEN_FIELD_COMBAT_SPOT.1, OPEN_FIELD_COMBAT_SPOT.2, timeout).map_err(fail_msg)?;
     select_target(victim, attacker_oid, OPEN_FIELD_COMBAT_SPOT.0, OPEN_FIELD_COMBAT_SPOT.1, OPEN_FIELD_COMBAT_SPOT.2, timeout).map_err(fail_msg)?;
 
+    let seq_atk_start = attacker.next_seq();
     let seq_dmg = victim.next_seq();
-    let max_hp = {
-        let _ = victim.skill_use(1177, true, false);
-        victim.pump(Duration::from_millis(1600));
-        let _ = victim.skill_use(1177, true, false);
-        let hurt_deadline = Instant::now() + Duration::from_secs(12);
-        let mut max_seen = 0u32;
-        let mut cur_seen = 0u32;
+    let (max_hp, max_mp) = {
+        let hurt_deadline = Instant::now() + Duration::from_secs(14);
+        let mut last_cast = Instant::now() - Duration::from_secs(5);
+        let mut max_hp_seen = 0u32;
+        let mut cur_hp_seen = 0u32;
+        let mut max_mp_seen = 0u32;
+        let mut cur_mp_seen = 0u32;
+        let mut atk_stopped = false;
         while Instant::now() < hurt_deadline {
-            let _ = attacker.attack(victim_oid, OPEN_FIELD_COMBAT_SPOT.0 + 35, OPEN_FIELD_COMBAT_SPOT.1, OPEN_FIELD_COMBAT_SPOT.2, true);
+            let hp_low = max_hp_seen > 0 && cur_hp_seen > 0 && cur_hp_seen * 2 <= max_hp_seen;
+            let mp_low = max_mp_seen > 0 && cur_mp_seen + 35 <= max_mp_seen;
+            if hp_low && mp_low {
+                break;
+            }
+            if hp_low && !atk_stopped {
+                let _ = crate::oracles::parity_helpers::stop_auto_attack(attacker, OPEN_FIELD_COMBAT_SPOT);
+                atk_stopped = true;
+            }
+            if !atk_stopped {
+                let _ = attacker.attack(victim_oid, OPEN_FIELD_COMBAT_SPOT.0 + 35, OPEN_FIELD_COMBAT_SPOT.1, OPEN_FIELD_COMBAT_SPOT.2, true);
+            }
+            if !mp_low && last_cast.elapsed() >= Duration::from_millis(1600) {
+                let _ = victim.skill_use(1177, true, false);
+                last_cast = Instant::now();
+            }
             let _ = victim.poll_packet(Duration::from_millis(180));
             let _ = attacker.poll_packet(Duration::from_millis(60));
             for p in victim.packets_from(seq_dmg) {
@@ -8747,29 +8785,71 @@ fn measure_regen_in_hall(
                     && let Ok(ui) = decode_user_info(&p.body)
                     && ui.actor_id == victim_oid
                 {
-                    max_seen = max_seen.max(ui.max_hp as u32);
-                    cur_seen = ui.hp as u32;
+                    max_hp_seen = max_hp_seen.max(u32::try_from(ui.max_hp).unwrap_or(0));
+                    cur_hp_seen = u32::try_from(ui.hp).unwrap_or(0);
+                    max_mp_seen = max_mp_seen.max(u32::try_from(ui.max_mp).unwrap_or(0));
+                    cur_mp_seen = u32::try_from(ui.mp).unwrap_or(0);
                 } else if p.opcode == Some(0x0e)
                     && let Ok(su) = decode_status_update(&p.body)
                     && su.object_id == victim_oid
                 {
-                    for (attr, val) in su.attrs {
-                        if attr == 10 {
-                            max_seen = max_seen.max(val);
-                        } else if attr == 9 {
-                            cur_seen = val;
+                    for &(attr, val) in &su.attrs {
+                        match attr {
+                            9 => cur_hp_seen = val,
+                            10 => max_hp_seen = max_hp_seen.max(val),
+                            11 => cur_mp_seen = val,
+                            12 => max_mp_seen = max_mp_seen.max(val),
+                            _ => {}
                         }
                     }
                 }
             }
-            if max_seen > 0 && cur_seen > 0 && cur_seen * 2 <= max_seen {
+            if attacker.packets_from(seq_atk_start).any(|p| decode_die(&p.body).is_ok_and(|d| d.object_id == attacker_oid))
+                || victim.packets_from(seq_dmg).any(|p| decode_die(&p.body).is_ok_and(|d| d.object_id == attacker_oid))
+            {
                 break;
             }
         }
-        max_seen
+        if !atk_stopped {
+            let _ = crate::oracles::parity_helpers::stop_auto_attack(attacker, OPEN_FIELD_COMBAT_SPOT);
+        }
+        attacker.pump(Duration::from_millis(250));
+        // Burn extra MP right before entering Moonstone Hall if MP is still close to cap.
+        let mut cur_mp_now = cur_mp_seen;
+        for _ in 0..3 {
+            let atk_dead = attacker.packets_from(seq_atk_start).any(|p| decode_die(&p.body).is_ok_and(|d| d.object_id == attacker_oid))
+                || victim.packets_from(seq_dmg).any(|p| decode_die(&p.body).is_ok_and(|d| d.object_id == attacker_oid));
+            if atk_dead || (max_mp_seen > 0 && cur_mp_now + 35 <= max_mp_seen) {
+                break;
+            }
+            let _ = victim.skill_use(1177, true, false);
+            victim.pump(Duration::from_millis(1400));
+            attacker.pump(Duration::from_millis(120));
+            for p in victim.packets_from(seq_dmg) {
+                if p.opcode == Some(0x0e)
+                    && let Ok(su) = decode_status_update(&p.body)
+                    && su.object_id == victim_oid
+                {
+                    for &(attr, val) in &su.attrs {
+                        if attr == 11 {
+                            cur_mp_now = val;
+                        }
+                    }
+                }
+            }
+        }
+        let atk_dead = attacker.packets_from(seq_atk_start).any(|p| decode_die(&p.body).is_ok_and(|d| d.object_id == attacker_oid))
+            || victim.packets_from(seq_dmg).any(|p| decode_die(&p.body).is_ok_and(|d| d.object_id == attacker_oid));
+        if atk_dead {
+            let seq_rp = attacker.next_seq();
+            attacker.restart_point(0).map_err(fail_msg)?;
+            let _ = attacker.wait_packet(seq_rp, timeout, |p| {
+                decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == attacker_oid)
+            });
+            attacker.pump(Duration::from_millis(250));
+        }
+        (max_hp_seen, max_mp_seen)
     };
-    let _ = crate::oracles::parity_helpers::stop_auto_attack(attacker, OPEN_FIELD_COMBAT_SPOT);
-    attacker.pump(Duration::from_millis(150));
 
     // Teleport victim inside Moonstone Hall bounds and measure regen ticks.
     admin_teleport_and_appear(
@@ -8781,12 +8861,13 @@ fn measure_regen_in_hall(
     )
     .map_err(fail_msg)?;
     victim.pump(Duration::from_millis(600));
-    let mut hp_samples: Vec<(f64, f64)> = Vec::new();
-    let mut mp_samples: Vec<(f64, f64)> = Vec::new();
-    let mut max_mp = 0u32;
+    let mut hp_samples: Vec<(f64, u32)> = Vec::new();
+    let mut mp_samples: Vec<(f64, u32)> = Vec::new();
+    let mut max_hp_m = max_hp;
+    let mut max_mp_m = max_mp;
     let seq_m = victim.next_seq();
     let t0 = Instant::now();
-    let deadline = t0 + Duration::from_secs(10);
+    let deadline = t0 + Duration::from_secs(12);
     let mut seen_cursor = seq_m;
     while Instant::now() < deadline {
         let _ = victim.poll_packet(Duration::from_millis(250));
@@ -8797,35 +8878,36 @@ fn measure_regen_in_hall(
                 && let Ok(su) = decode_status_update(&p.body)
                 && su.object_id == victim_oid
             {
-                for (attr, val) in su.attrs {
-                    if attr == 9 {
-                        hp_samples.push((dt, f64::from(val)));
-                    } else if attr == 11 {
-                        mp_samples.push((dt, f64::from(val)));
-                    } else if attr == 12 {
-                        max_mp = max_mp.max(val);
+                for &(attr, val) in &su.attrs {
+                    match attr {
+                        10 => max_hp_m = max_hp_m.max(val),
+                        12 => max_mp_m = max_mp_m.max(val),
+                        _ => {}
+                    }
+                }
+                for &(attr, val) in &su.attrs {
+                    if attr == 9 && (max_hp_m == 0 || val < max_hp_m) {
+                        hp_samples.push((dt, val));
+                    } else if attr == 11 && (max_mp_m == 0 || val < max_mp_m) {
+                        mp_samples.push((dt, val));
                     }
                 }
             }
         }
         seen_cursor = next_cur;
     }
-    if hp_samples.len() < 2 {
+    if hp_samples.len() < 2 || mp_samples.len() < 2 {
         return Err(fail_ev(
-            "insufficient HP StatusUpdate samples in Moonstone Hall",
-            format!("hp_samples={hp_samples:?} max_hp={max_hp}"),
+            "insufficient uncapped HP/MP StatusUpdate samples in Moonstone Hall",
+            format!("max_hp={max_hp_m} hp_samples={hp_samples:?} max_mp={max_mp_m} mp_samples={mp_samples:?}"),
         ));
     }
     let (ht0, hv0) = hp_samples[0];
     let (ht1, hv1) = hp_samples[hp_samples.len() - 1];
-    let hp_rate = if ht1 > ht0 { (hv1 - hv0) / (ht1 - ht0) } else { 0.0 };
-    let mp_rate = if mp_samples.len() >= 2 {
-        let (mt0, mv0) = mp_samples[0];
-        let (mt1, mv1) = mp_samples[mp_samples.len() - 1];
-        if mt1 > mt0 { (mv1 - mv0) / (mt1 - mt0) } else { 0.0 }
-    } else {
-        0.0
-    };
+    let hp_rate = if ht1 > ht0 { (f64::from(hv1) - f64::from(hv0)) / (ht1 - ht0) } else { 0.0 };
+    let (mt0, mv0) = mp_samples[0];
+    let (mt1, mv1) = mp_samples[mp_samples.len() - 1];
+    let mp_rate = if mt1 > mt0 { (f64::from(mv1) - f64::from(mv0)) / (mt1 - mt0) } else { 0.0 };
     Ok((hp_rate, mp_rate))
 }
 
@@ -8870,8 +8952,8 @@ fn check_d7_clan_hall_auction_and_functions(config: &OracleConfig) -> Result<Str
 
         let (mut ch_b, _) = login_or_create_char(game_port, "ch_lead_b", "ChLeadB", 10, timeout).map_err(fail_msg)?;
         let clan_b = create_and_level_clan_live(&mut ch_b, &db_path, "ChLeadB", "ChClanB", 2, timeout)?;
-        let ch_b_oid = read_char_ro(&db_path, "ChLeadB").map_err(fail_msg)?.id as i32;
-        let ch_a_oid = read_char_ro(&db_path, "ChLeadA").map_err(fail_msg)?.id as i32;
+        let ch_b_oid = i32::try_from(read_char_ro(&db_path, "ChLeadB").map_err(fail_msg)?.id).map_err(|_| fail_msg("ch_b_oid out of i32 range"))?;
+        let ch_a_oid = i32::try_from(read_char_ro(&db_path, "ChLeadA").map_err(fail_msg)?.id).map_err(|_| fail_msg("ch_a_oid out of i32 range"))?;
         admin_set_level(&mut ch_b, 20, timeout).map_err(fail_msg)?;
         let cur_b_adena = read_char_adena_ro(&db_path, "ChLeadB").map_err(fail_msg)?;
         if cur_b_adena < 27_500_000 {
@@ -8904,7 +8986,13 @@ fn check_d7_clan_hall_auction_and_functions(config: &OracleConfig) -> Result<Str
         ] {
             let seq = cli.next_seq();
             cli.bypass(&format!("clan-hall bid {MOONSTONE_HALL_ID} {amt}")).map_err(fail_msg)?;
-            cli.wait_packet(seq, timeout, |p| p.opcode == Some(0x25))
+            let hp = cli.wait_packet(seq, timeout, |p| p.opcode == Some(0x0f))
+                .map_err(|e| fail_ev(format!("auction neg control {label} missing 0x0f"), e))?;
+            let html = decode_npc_html_message(&hp.body).map_err(|e| fail_msg(format!("{e:?}")))?.html;
+            if !html.contains("Bid rejected") {
+                return Err(fail_ev(format!("auction neg control {label} unexpected HTML"), html));
+            }
+            cli.wait_packet(hp.seq + 1, timeout, |p| p.opcode == Some(0x25))
                 .map_err(|e| fail_ev(format!("auction neg control {label} missing 0x25"), e))?;
         }
         if count_clan_hall_bids_ro(&db_path, MOONSTONE_HALL_ID).map_err(fail_msg)? != 0 {
@@ -8936,7 +9024,13 @@ fn check_d7_clan_hall_auction_and_functions(config: &OracleConfig) -> Result<Str
         }
         let seq_mb = ch_a.next_seq();
         ch_a.bypass(&format!("clan-hall bid {ONYX_HALL_ID} 20000000")).map_err(fail_msg)?;
-        ch_a.wait_packet(seq_mb, timeout, |p| p.opcode == Some(0x25))
+        let mb_hp = ch_a.wait_packet(seq_mb, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| fail_ev("multi-bid negative control missing 0x0f", e))?;
+        let mb_html = decode_npc_html_message(&mb_hp.body).map_err(|e| fail_msg(format!("{e:?}")))?.html;
+        if !mb_html.contains("already has an active bid") {
+            return Err(fail_ev("multi-bid negative control unexpected HTML", mb_html));
+        }
+        ch_a.wait_packet(mb_hp.seq + 1, timeout, |p| p.opcode == Some(0x25))
             .map_err(|e| fail_ev("multi-bid negative control missing 0x25", e))?;
         if count_clan_hall_bids_ro(&db_path, ONYX_HALL_ID).map_err(fail_msg)? != 0 {
             return Err(fail_msg("multi-bid unexpectedly inserted row for Onyx Hall"));
@@ -8990,10 +9084,13 @@ fn check_d7_clan_hall_auction_and_functions(config: &OracleConfig) -> Result<Str
             ));
         }
 
+        let game_port = harness.game_port();
         let mut ch_a = login_or_create_char(game_port, "ch_lead_a", "ChLeadA", 0, timeout).map_err(fail_msg)?.0;
         let mut ch_b = login_or_create_char(game_port, "ch_lead_b", "ChLeadB", 10, timeout).map_err(fail_msg)?.0;
         let mut mem_b = login_or_create_char(game_port, "ch_mem_b1", "ChMemB1", 0, timeout).map_err(fail_msg)?.0;
 
+        // Keep ChLeadA bare-handed at Lv25 so it survives ChLeadB's Wind Strike MP-burn casts.
+        admin_set_level(&mut ch_a, 25, timeout).map_err(fail_msg)?;
         // Baseline HP/MP regen in Moonstone Hall (functions off).
         let (base_hp_rate, base_mp_rate) =
             measure_regen_in_hall(&mut ch_b, &mut ch_a, ch_b_oid, ch_a_oid, timeout)?;
@@ -9017,7 +9114,13 @@ fn check_d7_clan_hall_auction_and_functions(config: &OracleConfig) -> Result<Str
         let expect_ch_reject = |cli: &mut C4WireClient, cmd: &str, label: &str| -> Result<(), (String, Option<String>)> {
             let seq = cli.next_seq();
             cli.bypass(cmd).map_err(fail_msg)?;
-            cli.wait_packet(seq, timeout, |p| p.opcode == Some(0x25))
+            let hp = cli.wait_packet(seq, timeout, |p| p.opcode == Some(0x0f))
+                .map_err(|e| fail_ev(format!("CH manager neg control '{label}' missing 0x0f"), e))?;
+            let html = decode_npc_html_message(&hp.body).map_err(|e| fail_msg(format!("{e:?}")))?.html;
+            if !html.contains("rejected") && !html.contains("Only ") {
+                return Err(fail_ev(format!("CH manager neg control '{label}' unexpected HTML"), html));
+            }
+            cli.wait_packet(hp.seq + 1, timeout, |p| p.opcode == Some(0x25))
                 .map_err(|e| fail_ev(format!("CH manager neg control '{label}' missing 0x25"), e))?;
             Ok(())
         };
@@ -9031,7 +9134,10 @@ fn check_d7_clan_hall_auction_and_functions(config: &OracleConfig) -> Result<Str
 
         // Positive door toggle -> DoorStatusUpdate(0x4d) open=true.
         let seq_dr = ch_b.next_seq();
-        let _ = send_bypass_html(&mut ch_b, &format!("clan-hall door {MOONSTONE_HALL_ID}"), timeout).map_err(fail_msg)?;
+        let dr_html = send_bypass_html(&mut ch_b, &format!("clan-hall door {MOONSTONE_HALL_ID}"), timeout).map_err(fail_msg)?;
+        if !dr_html.contains("door is now open") {
+            return Err(fail_ev("CH door toggle unexpected HTML", dr_html));
+        }
         let ds_pkt = ch_b
             .wait_packet(seq_dr, timeout, |p| {
                 decode_door_status_update(&p.body).is_ok_and(|d| d.object_id == door_obj_id)
@@ -9072,7 +9178,7 @@ fn check_d7_clan_hall_auction_and_functions(config: &OracleConfig) -> Result<Str
                 format!("base_hp={base_hp_rate:.2}/s boost_hp={boost_hp_rate:.2}/s base_mp={base_mp_rate:.2}/s boost_mp={boost_mp_rate:.2}/s"),
             ));
         }
-        if base_mp_rate > 0.0 && boost_mp_rate < base_mp_rate * 1.1 {
+        if base_mp_rate <= 0.0 || boost_mp_rate < base_mp_rate * 1.1 {
             return Err(fail_ev(
                 "CH MP regen 1.3x (lv30) did not boost live MP regen",
                 format!("base_mp={base_mp_rate:.2}/s boost_mp={boost_mp_rate:.2}/s"),
@@ -9083,7 +9189,13 @@ fn check_d7_clan_hall_auction_and_functions(config: &OracleConfig) -> Result<Str
         talk_to_npc_at(&mut ch_b, MOONSTONE_HALL_MGR_ID, MOONSTONE_HALL_MGR_SPOT, timeout).map_err(fail_msg)?;
         let seq_bneg = ch_b.next_seq();
         ch_b.bypass(&format!("clan-hall buff {MOONSTONE_HALL_ID} 1086")).map_err(fail_msg)?;
-        ch_b.wait_packet(seq_bneg, timeout, |p| p.opcode == Some(0x25))
+        let bn_hp = ch_b.wait_packet(seq_bneg, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| fail_ev("tier-6 buff 1086 on tier-5 CH missing 0x0f", e))?;
+        let bn_html = decode_npc_html_message(&bn_hp.body).map_err(|e| fail_msg(format!("{e:?}")))?.html;
+        if !bn_html.contains("invalid_function") {
+            return Err(fail_ev("tier-6 buff 1086 unexpected HTML", bn_html));
+        }
+        ch_b.wait_packet(bn_hp.seq + 1, timeout, |p| p.opcode == Some(0x25))
             .map_err(|e| fail_ev("tier-6 buff 1086 on tier-5 CH missing 0x25", e))?;
 
         let seq_buf = ch_b.next_seq();
@@ -9158,10 +9270,12 @@ fn check_d7_clan_hall_auction_and_functions(config: &OracleConfig) -> Result<Str
         let (_, _, _, pending_after) = read_death_exp_ro(&db_path, i64::from(ch_b_oid))
             .map_err(fail_msg)?
             .ok_or_else(|| fail_msg("ChLeadB death EXP record missing after restart"))?;
-        if pending_after != 0 || ch_b_rst.exp <= exp_after_death {
+        let expected_restore = (exp_lost * 40) / 100;
+        let actual_restore = ch_b_rst.exp - exp_after_death;
+        if pending_after != 0 || (actual_restore - expected_restore).abs() > 1 {
             return Err(fail_ev(
-                "CH 40% EXP restore on restart_point(1) failed",
-                format!("exp_after_death={exp_after_death} exp_after_rst={} lost={exp_lost} pending={pending_after}", ch_b_rst.exp),
+                "CH 40% EXP restore on restart_point(1) mismatch",
+                format!("exp_after_death={exp_after_death} exp_after_rst={} lost={exp_lost} actual_restore={actual_restore} expected_restore={expected_restore} pending={pending_after}", ch_b_rst.exp),
             ));
         }
 
@@ -9219,6 +9333,7 @@ fn check_d7_clan_hall_auction_and_functions(config: &OracleConfig) -> Result<Str
         }
 
         // Phase 4: drain Adena below weekly fee via RequestDestroyItem(0x59), advance +7d -> unpaid grace week & service_not_due!
+        let game_port = harness.game_port();
         let mut ch_b = login_or_create_char(game_port, "ch_lead_b", "ChLeadB", 10, timeout).map_err(fail_msg)?.0;
         let inv = request_items_list(&mut ch_b, timeout).map_err(fail_msg)?;
         let adena_item = inv
@@ -9249,15 +9364,26 @@ fn check_d7_clan_hall_auction_and_functions(config: &OracleConfig) -> Result<Str
         if overdue_row.owner_clan_id != clan_b {
             return Err(fail_msg("Hall unexpectedly repossessed on first missed rent tick"));
         }
+        let game_port = harness.game_port();
         let mut ch_b = login_or_create_char(game_port, "ch_lead_b", "ChLeadB", 10, timeout).map_err(fail_msg)?.0;
         talk_to_npc_at(&mut ch_b, MOONSTONE_HALL_MGR_ID, MOONSTONE_HALL_MGR_SPOT, timeout).map_err(fail_msg)?;
-        for (cmd, label) in [
-            (format!("clan-hall func {MOONSTONE_HALL_ID} hp 80"), "overdue func"),
-            (format!("clan-hall buff {MOONSTONE_HALL_ID} 1204"), "overdue buff"),
+        for (cmd, label, expect_substr) in [
+            (format!("clan-hall func {MOONSTONE_HALL_ID} hp 80"), "overdue func", "service_not_due"),
+            (format!("clan-hall buff {MOONSTONE_HALL_ID} 1204"), "overdue buff", "service_not_due"),
         ] {
             let seq = ch_b.next_seq();
             ch_b.bypass(&cmd).map_err(fail_msg)?;
-            ch_b.wait_packet(seq, timeout, |p| p.opcode == Some(0x25))
+            let hp = ch_b
+                .wait_packet(seq, timeout, |p| p.opcode == Some(0x0f))
+                .map_err(|e| fail_ev(format!("CH '{label}' during overdue week missing 0x0f"), e))?;
+            let html = decode_npc_html_message(&hp.body).map_err(|e| fail_msg(format!("decode overdue HTML: {e:?}")))?.html;
+            if !html.contains(expect_substr) {
+                return Err(fail_ev(
+                    format!("CH '{label}' returned unexpected refusal HTML"),
+                    format!("got={html:?} expected_substr={expect_substr:?}"),
+                ));
+            }
+            ch_b.wait_packet(hp.seq + 1, timeout, |p| p.opcode == Some(0x25))
                 .map_err(|e| fail_ev(format!("CH '{label}' during overdue week missing 0x25"), e))?;
         }
         ch_b.logout_graceful(Duration::from_secs(2));

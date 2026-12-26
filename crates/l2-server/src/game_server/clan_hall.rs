@@ -5,7 +5,7 @@
 
 use l2_c4_protocol::door_packets::{encode_door_info, encode_door_status_update};
 use l2_c4_protocol::game_responses::{
-    encode_action_failed, encode_delete_ob, encode_magic_skill_launched, encode_skill_started,
+    encode_delete_ob, encode_magic_skill_launched, encode_skill_started,
 };
 use l2_skills_core::skill_rules::resolve_rule;
 use l2_clan_core::clan_hall::{
@@ -260,8 +260,8 @@ fn ch_fail(
     msg: &str,
     outbound: &mut Vec<OutboundCmd>,
 ) {
+    // `send_npc_html` already emits `ActionFailed (0x25)` right after `NpcHtmlMessage (0x0f)`.
     ch_html(state, conn_id, msg, outbound);
-    queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
 }
 
 /// Validates that the actor is in-world, alive, not busy in combat/store/trade/enchant,
@@ -1323,7 +1323,7 @@ pub(super) fn set_function(
         let owner_clan = clan_id > 0 && row.owner_clan_id == clan_id;
         // `service_due_at` stores the paid-through expiry timestamp (set to `now + 7d` on
         // auction win and extended on weekly rent collection). Service is active while
-        // `now_sec < service_due_at` (matching `ClanHall/Npc.js` and `rule-registry.json`).
+        // `now_sec < service_due_at` (matching `C4Spec.Siege.hallConfigureCode`).
         let service_due = row.service_due_at == 0 || now_sec < row.service_due_at;
         let out = evaluate_clan_hall_function_set(
             manager_npc,
@@ -1445,7 +1445,7 @@ fn cast_support_buff(
         let (x, y, z) = state
             .hot_world
             .get_entity(talk.object_id)
-            .map(|snap| (snap.x.round() as i32, snap.y.round() as i32, snap.z.round() as i32))
+            .map(|snap| (super::f64_to_i32(f64::from(snap.x).round()), super::f64_to_i32(f64::from(snap.y).round()), super::f64_to_i32(f64::from(snap.z).round())))
             .unwrap_or(def.spawn);
         Some((talk.object_id, x, y, z))
     }) else {
@@ -1507,15 +1507,22 @@ fn cast_support_buff(
         skill_def.spell,
         f64::from(skill_def.distance),
     );
-    let fallback_ms = if skill_def.buff > 0 {
-        skill_def.buff as u64
-    } else {
-        1_200_000
-    };
+    let fallback_ms = u64::try_from(skill_def.buff)
+        .ok()
+        .filter(|&ms| ms > 0)
+        .unwrap_or(1_200_000);
     let duration_ms = semantic
         .duration_ms
         .filter(|&d| d.is_finite() && d > 0.0)
-        .map(|d| d.round().max(0.0) as u64)
+        .and_then(|d| {
+            let rounded = d.round();
+            if rounded >= 1.0 && rounded <= (u64::MAX as f64) {
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                Some(rounded as u64)
+            } else {
+                None
+            }
+        })
         .unwrap_or(fallback_ms);
     let now_wall_ms = state.wall_clock.now_ms();
     let Some(mut effect) = super::effects::build_effect_from_semantic(
@@ -1529,24 +1536,11 @@ fn cast_support_buff(
         ch_fail(state, conn_id, "Support buff rejected: invalid_function.", outbound);
         return;
     };
+    let (Ok(char_u32), Ok(char_i32)) = (u32::try_from(char_id), i32::try_from(char_id)) else {
+        ch_fail(state, conn_id, "Support buff rejected: unavailable.", outbound);
+        return;
+    };
     effect.source_id = npc_obj_id;
-    let cast_pkt = encode_skill_started(
-        npc_obj_id as i32,
-        char_id as i32,
-        buff_id as i32,
-        level_def.level,
-        skill_def.hit_time.max(0),
-        skill_def.reuse.max(0),
-        nx,
-        ny,
-        nz,
-    );
-    let launch_pkt = encode_magic_skill_launched(
-        npc_obj_id as i32,
-        buff_id as i32,
-        level_def.level,
-        &[char_id as i32],
-    );
     let recipients: Vec<u64> = state
         .sessions
         .get(&conn_id)
@@ -1561,19 +1555,39 @@ fn cast_support_buff(
             ids
         })
         .unwrap_or_else(|| vec![conn_id]);
+    let cast_pkt = encode_skill_started(
+        npc_obj_id as i32,
+        char_i32,
+        buff_id as i32,
+        level_def.level,
+        skill_def.hit_time.max(0),
+        skill_def.reuse.max(0),
+        nx,
+        ny,
+        nz,
+    );
+    let launch_pkt = encode_magic_skill_launched(
+        npc_obj_id as i32,
+        buff_id as i32,
+        level_def.level,
+        &[char_i32],
+    );
+    if !super::effects::apply_direct_effect_to_player(
+        &runtime.world_data,
+        &runtime.store,
+        state,
+        char_u32,
+        effect,
+        now_wall_ms,
+        outbound,
+    ) {
+        ch_fail(state, conn_id, "Support buff rejected: unavailable.", outbound);
+        return;
+    }
     for rc in recipients {
         queue_send(&mut state.sessions, rc, &cast_pkt, outbound);
         queue_send(&mut state.sessions, rc, &launch_pkt, outbound);
     }
-    let _ = super::effects::apply_direct_effect_to_player(
-        &runtime.world_data,
-        &runtime.store,
-        state,
-        char_id as u32,
-        effect,
-        now_wall_ms,
-        outbound,
-    );
     if let Some(effects_json) = state
         .sessions
         .get(&conn_id)
@@ -1637,10 +1651,10 @@ fn leave_clan_hall(
         );
         return;
     };
-    let (px, py, pz) = state
-        .hot_world
-        .get_entity(char_id as u32)
-        .map(|s| (s.x.round() as i32, s.y.round() as i32, s.z.round() as i32))
+    let (px, py, pz) = u32::try_from(char_id)
+        .ok()
+        .and_then(|cid| state.hot_world.get_entity(cid))
+        .map(|s| (super::f64_to_i32(f64::from(s.x).round()), super::f64_to_i32(f64::from(s.y).round()), super::f64_to_i32(f64::from(s.z).round())))
         .unwrap_or(def.spawn);
     let dest = l2_world_data::restart::respawn_coords(px, py, Some(pz));
     let _ = super::teleport::teleport_to(
