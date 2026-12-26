@@ -11599,6 +11599,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
                     Some((&wd, &store)),
                     false,
                     None,
+                    None,
                 );
                 assert!(dealt >= hp, "boss {boss_id} kill damage mismatch: dealt={dealt}, hp={hp}");
                 assert!(
