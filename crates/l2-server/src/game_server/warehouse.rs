@@ -6,7 +6,8 @@ use std::fmt::Write as _;
 use std::sync::OnceLock;
 
 use l2_c4_protocol::economy_responses::{
-    encode_ware_house_deposit_list, encode_ware_house_withdrawal_list, WAREHOUSE_ITEM_F64_STRIDE,
+    encode_package_sendable_list, encode_package_to_list, encode_ware_house_deposit_list,
+    encode_ware_house_withdrawal_list, WAREHOUSE_ITEM_F64_STRIDE,
 };
 use l2_c4_protocol::game_responses::{encode_action_failed, encode_console_text};
 use l2_items_core::eligibility::{
@@ -19,8 +20,8 @@ use l2_world_data::ADENA_ITEM_ID;
 
 use crate::data_loader::LoadedWorldData;
 use crate::persistence::{
-    ItemRecord, WarehouseError, WarehouseLineSpec, MAX_WAREHOUSE_LINES,
-    WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
+    ItemRecord, WarehouseError, WarehouseLineSpec, FREIGHT_DEPOSIT_FEE_PER_SLOT,
+    MAX_WAREHOUSE_LINES, WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
 };
 use crate::warehouse_limits::{
     effective_personal_warehouse_capacity, CLAN_WAREHOUSE_SHARED_CAPACITY, EXPAND_STORAGE_SKILL_ID,
@@ -44,6 +45,8 @@ pub(super) enum WarehouseMode {
 pub(super) enum WarehouseScope {
     Personal,
     Clan { clan_id: i64 },
+    FreightSelect,
+    Freight { target_char_id: i64 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +59,13 @@ pub(super) struct ActiveWarehouse {
 #[inline]
 pub(super) fn is_warehouse_npc_talk(npc_self_id: u32, title: &str) -> bool {
     is_warehouse_npc_talk_core(npc_self_id, title)
+}
+
+/// Returns `true` when the NPC title designates a C4 Warehouse Freightman.
+#[inline]
+pub(super) fn is_freightman_npc_talk(title: &str) -> bool {
+    let t = title.trim();
+    t.eq_ignore_ascii_case("Warehouse Freightman") || t.eq_ignore_ascii_case("Freightman")
 }
 
 fn extra_quest_npcs() -> &'static HashSet<i32> {
@@ -95,6 +105,7 @@ pub(super) fn show_warehouse_talk(
     npc_self_id: u32,
     quest_link: bool,
     has_clan: bool,
+    is_freightman: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) {
     let show_quest = quest_link
@@ -109,6 +120,13 @@ pub(super) fn show_warehouse_talk(
             "<br><br>Clan Warehouse<br><br>\
              <a action=\"bypass -h warehouse clan-deposit\">Deposit item</a><br>\
              <a action=\"bypass -h warehouse clan-withdraw\">Withdraw item</a>",
+        );
+    }
+    if is_freightman {
+        html.push_str(
+            "<br><br>Freight<br><br>\
+             <a action=\"bypass -h warehouse freight-deposit\">Deposit Freight</a><br>\
+             <a action=\"bypass -h warehouse freight-withdraw\">Withdraw Freight</a>",
         );
     }
     if show_quest {
@@ -144,7 +162,7 @@ fn can_deposit_item(world_data: &LoadedWorldData, item: &ItemRecord) -> bool {
         i32::from(item.class2),
         kind,
         false,
-    )
+    ) && !super::olympiad::is_noblesse_tiara(item.self_id)
 }
 
 #[inline]
@@ -181,6 +199,41 @@ fn sorted_deposit_items<'a>(
         .iter()
         .filter(|it| {
             can_deposit_item(world_data, it)
+                && !super::summon::is_pet_control_item_locked(state, store, char_id, it.id)
+        })
+        .collect();
+    out.sort_by_key(|it| {
+        if it.id <= login_max_item_id {
+            (0u8, it.self_id, it.id)
+        } else {
+            (1u8, 0u32, it.id)
+        }
+    });
+    out
+}
+
+/// C4 cross-character Freight eligibility: personal-warehouse predicate plus
+/// tradability checks excluding drop-restricted items (`5789`, `5790`, `3870`,
+/// castle regalia) and Hero weapons (`6611..=6621`).
+#[inline]
+fn can_freight_item(world_data: &LoadedWorldData, item: &ItemRecord) -> bool {
+    can_deposit_item(world_data, item)
+        && !l2_items_core::paperdoll::is_drop_restricted(item.self_id)
+        && !super::olympiad::is_hero_weapon_untradeable(item.self_id)
+}
+
+fn sorted_freight_items<'a>(
+    world_data: &LoadedWorldData,
+    state: &WorldState,
+    store: &WorldStore,
+    char_id: i64,
+    items: &'a [ItemRecord],
+    login_max_item_id: i64,
+) -> Vec<&'a ItemRecord> {
+    let mut out: Vec<&ItemRecord> = items
+        .iter()
+        .filter(|it| {
+            can_freight_item(world_data, it)
                 && !super::summon::is_pet_control_item_locked(state, store, char_id, it.id)
         })
         .collect();
@@ -232,6 +285,18 @@ fn is_warehouse_npc(state: &WorldState, conn_id: u64) -> bool {
     let dx = f64::from(psnap.x) - f64::from(nsnap.x);
     let dy = f64::from(psnap.y) - f64::from(nsnap.y);
     (dx * dx + dy * dy) <= (WAREHOUSE_INTERACTION_RADIUS * WAREHOUSE_INTERACTION_RADIUS)
+}
+
+fn is_freightman_npc(state: &WorldState, conn_id: u64) -> bool {
+    if !is_warehouse_npc(state, conn_id) {
+        return false;
+    }
+    state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.active_npc_talk.as_ref())
+        .and_then(|t| state.npc_world.npcs.get(&t.object_id))
+        .is_some_and(|npc| is_freightman_npc_talk(&npc.template.title))
 }
 
 /// Handles `bypass -h warehouse <deposit|withdraw>` (`NpcBypasses/Warehouse.js`).
@@ -462,6 +527,90 @@ pub(super) fn handle_bypass_warehouse(
             queue_send(&mut state.sessions, conn_id, &list_pkt, outbound);
             queue_send(&mut state.sessions, conn_id, &fail_pkt, outbound);
         }
+        "freight-deposit" => {
+            if !is_freightman_npc(state, conn_id) {
+                if let Some(session) = state.sessions.get_mut(&conn_id) {
+                    session.active_warehouse = None;
+                }
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+            let recipients = {
+                let Ok(st) = runtime.store.lock() else {
+                    return;
+                };
+                match st.fetch_account_freight_recipients(char_id, &username) {
+                    Ok(rows) => rows,
+                    Err(_) => {
+                        if let Some(session) = state.sessions.get_mut(&conn_id) {
+                            session.active_warehouse = None;
+                        }
+                        let fail = encode_action_failed();
+                        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                        return;
+                    }
+                }
+            };
+            if let Some(session) = state.sessions.get_mut(&conn_id) {
+                session.active_warehouse = Some(ActiveWarehouse {
+                    scope: WarehouseScope::FreightSelect,
+                    mode: WarehouseMode::Deposit,
+                });
+            }
+            let wire_rows: Vec<(i32, &str)> = recipients
+                .iter()
+                .filter_map(|(id, name)| i32::try_from(*id).ok().map(|cid| (cid, name.as_str())))
+                .collect();
+            let pkt = encode_package_to_list(&wire_rows);
+            let fail_pkt = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+            queue_send(&mut state.sessions, conn_id, &fail_pkt, outbound);
+        }
+        "freight-withdraw" => {
+            if !is_freightman_npc(state, conn_id) {
+                if let Some(session) = state.sessions.get_mut(&conn_id) {
+                    session.active_warehouse = None;
+                }
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+            let (adena, wh_items) = {
+                let Ok(st) = runtime.store.lock() else {
+                    return;
+                };
+                let Some(ch) = st.character_by_id(char_id) else {
+                    return;
+                };
+                let Ok(wh) = st.fetch_freight_items(char_id, &username) else {
+                    if let Some(session) = state.sessions.get_mut(&conn_id) {
+                        session.active_warehouse = None;
+                    }
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                    return;
+                };
+                (total_adena_of(&ch.items), wh)
+            };
+            if let Some(session) = state.sessions.get_mut(&conn_id) {
+                session.active_warehouse = Some(ActiveWarehouse {
+                    scope: WarehouseScope::Freight {
+                        target_char_id: char_id,
+                    },
+                    mode: WarehouseMode::Withdraw,
+                });
+            }
+            let rows = pack_warehouse_rows(&wh_items);
+            let list_pkt = encode_ware_house_withdrawal_list(
+                4,
+                adena.clamp(0, i64::from(i32::MAX)) as i32,
+                &rows,
+            );
+            let fail_pkt = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &list_pkt, outbound);
+            queue_send(&mut state.sessions, conn_id, &fail_pkt, outbound);
+        }
         _ => {
             if let Some(session) = state.sessions.get_mut(&conn_id) {
                 session.active_warehouse = None;
@@ -615,7 +764,9 @@ impl GameRuntime {
                         )
                         .map(|_| ())
                     }
-                    None => Err(WarehouseError::InvalidTransfer),
+                    Some(WarehouseScope::FreightSelect)
+                    | Some(WarehouseScope::Freight { .. })
+                    | None => Err(WarehouseError::InvalidTransfer),
                 }
             }
         };
@@ -711,7 +862,14 @@ impl GameRuntime {
                 Some(WarehouseScope::Personal) => {
                     st.fetch_account_warehouse_items(char_id, &username)
                 }
-                None => Err(WarehouseError::InvalidTransfer),
+                Some(WarehouseScope::Freight { target_char_id })
+                    if target_char_id == char_id && is_freightman_npc(state, conn_id) =>
+                {
+                    st.fetch_freight_items(char_id, &username)
+                }
+                Some(WarehouseScope::FreightSelect)
+                | Some(WarehouseScope::Freight { .. })
+                | None => Err(WarehouseError::InvalidTransfer),
             };
             match current_wh {
                 Err(err) => Err(err),
@@ -770,7 +928,15 @@ impl GameRuntime {
                             Some(WarehouseScope::Personal) => {
                                 st.warehouse_withdraw_batch(char_id, &username, &lines, max_load)
                             }
-                            None => Err(WarehouseError::InvalidTransfer),
+                            Some(WarehouseScope::Freight { target_char_id })
+                                if target_char_id == char_id
+                                    && is_freightman_npc(state, conn_id) =>
+                            {
+                                st.freight_withdraw_batch(char_id, &username, &lines, max_load)
+                            }
+                            Some(WarehouseScope::FreightSelect)
+                            | Some(WarehouseScope::Freight { .. })
+                            | None => Err(WarehouseError::InvalidTransfer),
                         }
                     }
                 }
@@ -813,6 +979,7 @@ impl GameRuntime {
                         let rows = pack_warehouse_rows(&remaining_wh);
                         let wh_type = match active_wh.map(|w| w.scope) {
                             Some(WarehouseScope::Clan { .. }) => 2,
+                            Some(WarehouseScope::Freight { .. }) => 4,
                             _ => 1,
                         };
                         let wh_pkt = encode_ware_house_withdrawal_list(
@@ -832,6 +999,272 @@ impl GameRuntime {
             }
             Err(WarehouseError::WeightLimit) => {
                 let msg = encode_console_text(SYSMSG_WEIGHT_LIMIT, &[]);
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &msg, outbound);
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            }
+            Err(_) => {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            }
+        }
+    }
+
+    /// Handles C4 `RequestPackageSendableItemList` (opcode `0x9e`).
+    pub(super) fn on_request_package_sendable_item_list(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        object_id: i32,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some((char_id, username, active_wh, login_max_item_id)) =
+            state.sessions.get(&conn_id).and_then(|s| {
+                if s.phase != ConnPhase::InWorld {
+                    return None;
+                }
+                let actor = s.actor.as_ref()?;
+                let username = s.username.as_ref()?.clone();
+                Some((
+                    actor.char_id,
+                    username,
+                    s.active_warehouse,
+                    s.login_max_item_id,
+                ))
+            })
+        else {
+            return;
+        };
+
+        let in_freight_deposit = matches!(
+            active_wh,
+            Some(ActiveWarehouse {
+                scope: WarehouseScope::FreightSelect | WarehouseScope::Freight { .. },
+                mode: WarehouseMode::Deposit,
+            })
+        );
+        let target_char_id = i64::from(object_id);
+        if !in_freight_deposit
+            || !is_freightman_npc(state, conn_id)
+            || target_char_id <= 0
+            || target_char_id == char_id
+        {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        let npc_obj = state
+            .sessions
+            .get(&conn_id)
+            .and_then(|s| s.active_npc_talk.as_ref())
+            .map_or(0, |t| t.object_id);
+        if super::teleport::refuse_karma_town_service(
+            &self.world_data,
+            state,
+            conn_id,
+            npc_obj,
+            outbound,
+        ) {
+            if let Some(session) = state.sessions.get_mut(&conn_id) {
+                session.active_warehouse = None;
+            }
+            return;
+        }
+
+        let res = {
+            let Ok(st) = self.store.lock() else {
+                return;
+            };
+            let recipients = match st.fetch_account_freight_recipients(char_id, &username) {
+                Ok(rows) => rows,
+                Err(_) => {
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                    return;
+                }
+            };
+            if !recipients.iter().any(|(id, _)| *id == target_char_id) {
+                None
+            } else {
+                st.character_by_id(char_id).map(|ch| {
+                    let adena = total_adena_of(&ch.items);
+                    let sorted = sorted_freight_items(
+                        &self.world_data,
+                        state,
+                        &st,
+                        char_id,
+                        &ch.items,
+                        login_max_item_id,
+                    )
+                    .into_iter()
+                    .cloned()
+                    .collect::<Vec<_>>();
+                    (adena, sorted)
+                })
+            }
+        };
+
+        let Some((adena, deposit_items)) = res else {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        };
+
+        if let Some(session) = state.sessions.get_mut(&conn_id) {
+            session.active_warehouse = Some(ActiveWarehouse {
+                scope: WarehouseScope::Freight { target_char_id },
+                mode: WarehouseMode::Deposit,
+            });
+        }
+        let rows = pack_warehouse_rows(&deposit_items);
+        let pkt = encode_package_sendable_list(
+            object_id,
+            adena.clamp(0, i64::from(i32::MAX)) as i32,
+            &rows,
+        );
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+    }
+
+    /// Handles C4 `RequestPackageSend` (opcode `0x9f`).
+    pub(super) fn on_request_package_send(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        parsed_opt: Option<(i32, Vec<i32>)>,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some((char_id, username, active_wh)) = state.sessions.get(&conn_id).and_then(|s| {
+            if s.phase != ConnPhase::InWorld {
+                return None;
+            }
+            let actor = s.actor.as_ref()?;
+            let username = s.username.as_ref()?.clone();
+            Some((actor.char_id, username, s.active_warehouse))
+        }) else {
+            return;
+        };
+
+        let Some((req_target, pairs_flat)) = parsed_opt else {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        };
+        let target_char_id = match active_wh {
+            Some(ActiveWarehouse {
+                scope: WarehouseScope::Freight { target_char_id },
+                mode: WarehouseMode::Deposit,
+            }) if target_char_id == i64::from(req_target) && target_char_id != char_id => {
+                target_char_id
+            }
+            _ => {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+        };
+        if !is_freightman_npc(state, conn_id)
+            || pairs_flat.is_empty()
+            || pairs_flat.len() % 2 != 0
+            || pairs_flat.len() / 2 > MAX_WAREHOUSE_LINES
+        {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        let npc_obj = state
+            .sessions
+            .get(&conn_id)
+            .and_then(|s| s.active_npc_talk.as_ref())
+            .map_or(0, |t| t.object_id);
+        if super::teleport::refuse_karma_town_service(
+            &self.world_data,
+            state,
+            conn_id,
+            npc_obj,
+            outbound,
+        ) {
+            if let Some(session) = state.sessions.get_mut(&conn_id) {
+                session.active_warehouse = None;
+            }
+            return;
+        }
+
+        let count = pairs_flat.len() / 2;
+        let outcome: Result<(), WarehouseError> = {
+            let Ok(mut st) = self.store.lock() else {
+                return;
+            };
+            let Some(ch) = st.character_by_id(char_id) else {
+                return;
+            };
+            let mut seen = HashSet::with_capacity(count);
+            let mut lines = Vec::with_capacity(count);
+            let mut valid = true;
+            for pair in pairs_flat.chunks_exact(2) {
+                let item_id = i64::from(pair[0]);
+                let amount = i64::from(pair[1]);
+                if item_id <= 0 || amount <= 0 || !seen.insert(item_id) {
+                    valid = false;
+                    break;
+                }
+                let Some(item) = ch.items.iter().find(|it| it.id == item_id) else {
+                    valid = false;
+                    break;
+                };
+                if !can_freight_item(&self.world_data, item)
+                    || amount > item.amount
+                    || super::summon::is_pet_control_item_locked(state, &st, char_id, item_id)
+                {
+                    valid = false;
+                    break;
+                }
+                let stackable = item_is_stackable(&self.world_data, item.self_id);
+                if !stackable && amount != 1 {
+                    valid = false;
+                    break;
+                }
+                lines.push(WarehouseLineSpec {
+                    item_id,
+                    self_id: item.self_id,
+                    amount,
+                    stackable,
+                });
+            }
+            if !valid {
+                Err(WarehouseError::InvalidTransfer)
+            } else {
+                let now_ms = state.epoch_now_ms();
+                st.freight_deposit_batch(
+                    char_id,
+                    target_char_id,
+                    &username,
+                    &lines,
+                    FREIGHT_DEPOSIT_FEE_PER_SLOT,
+                    now_ms,
+                )
+            }
+        };
+
+        match outcome {
+            Ok(()) => {
+                if let Some(session) = state.sessions.get_mut(&conn_id) {
+                    session.active_warehouse = None;
+                }
+                refresh_actor_equipment_and_stats(
+                    &self.world_data,
+                    &self.store,
+                    state,
+                    conn_id,
+                    false,
+                    false,
+                    true,
+                    outbound,
+                );
+            }
+            Err(WarehouseError::NotEnoughAdena) => {
+                let msg = encode_console_text(SYSMSG_NOT_ENOUGH_ADENA, &[]);
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &msg, outbound);
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -1936,5 +2369,172 @@ mod tests {
                 "slot 201 must be rejected at shared capacity 200"
             );
         }
+    }
+
+    #[test]
+    fn freight_list_and_send_exclude_drop_restricted_and_hero_weapons() {
+        let (_tmp, runtime, conn_id, sender_id, npc_obj) = setup_wilford_runtime();
+        let recipient_id = {
+            let mut st = runtime.store.lock().unwrap();
+            let ch = st
+                .create_character(NewCharacterSpec {
+                    username: "headless_1".to_string(),
+                    name: "FreightAlt".to_string(),
+                    class_id: 0,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 10,
+                    hp: 100.0,
+                    max_hp: 100.0,
+                    mp: 50.0,
+                    max_mp: 50.0,
+                    cp: 50.0,
+                    max_cp: 50.0,
+                    loc_x: 0,
+                    loc_y: 0,
+                    loc_z: 0,
+                    starter_items: vec![],
+                    starter_skills: vec![],
+                    starter_shortcuts: vec![],
+                })
+                .unwrap();
+            ch.id
+        };
+        let mut restricted_ids = Vec::new();
+        let normal_id = {
+            let mut st = runtime.store.lock().unwrap();
+            for (sid, name, stackable) in [
+                (5789u32, "Beginner Soulshot", true),
+                (5790, "Beginner Spiritshot", true),
+                (3870, "Seal of Aspiration", false),
+                (6611, "Infinity Blade", false),
+            ] {
+                let row_id = st
+                    .add_item(
+                        sender_id,
+                        AddItemSpec {
+                            self_id: sid,
+                            name: name.to_string(),
+                            amount: 1,
+                            enchant: 0,
+                            slot: 0,
+                            stackable,
+                        },
+                    )
+                    .unwrap()
+                    .into_iter()
+                    .find(|r| r.self_id == sid)
+                    .unwrap()
+                    .id;
+                restricted_ids.push(row_id);
+            }
+            st.add_item(
+                sender_id,
+                AddItemSpec {
+                    self_id: 57,
+                    name: "Adena".to_string(),
+                    amount: 10_000,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+            st.add_item(
+                sender_id,
+                AddItemSpec {
+                    self_id: 1,
+                    name: "Short Sword".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: false,
+                },
+            )
+            .unwrap()
+            .into_iter()
+            .find(|r| r.self_id == 1)
+            .unwrap()
+            .id
+        };
+
+        let mut state = runtime.state.lock().unwrap();
+        state.npc_world.npcs.get_mut(&npc_obj).unwrap().template = {
+            let mut tmpl = (*state.npc_world.npcs[&npc_obj].template).clone();
+            tmpl.title = "Warehouse Freightman".to_string();
+            std::sync::Arc::new(tmpl)
+        };
+        state.sessions.get_mut(&conn_id).unwrap().active_npc_talk =
+            Some(super::super::npc_dialog::ActiveNpcTalk {
+                self_id: 7005,
+                object_id: npc_obj,
+                name: "Wilford".to_string(),
+                title: "Warehouse Freightman".to_string(),
+            });
+
+        let mut out = Vec::new();
+        handle_bypass_warehouse(
+            &runtime,
+            &mut state,
+            conn_id,
+            &["warehouse", "freight-deposit"],
+            &mut out,
+        );
+        out.clear();
+        runtime.on_request_package_sendable_item_list(
+            &mut state,
+            conn_id,
+            recipient_id as i32,
+            &mut out,
+        );
+        let pkts = extract_packets(&out);
+        let c3 = pkts.iter().find(|p| p.first() == Some(&0xc3)).expect("missing 0xc3");
+        let mut r = PacketReader::new(c3);
+        let _target = r.read_d().unwrap();
+        let _adena = r.read_d().unwrap();
+        let count = r.read_d().unwrap() as usize;
+        let mut advertised = Vec::with_capacity(count);
+        for _ in 0..count {
+            let _class1 = r.read_h().unwrap();
+            let obj_id = r.read_d().unwrap();
+            let item_id = r.read_d().unwrap();
+            let _amt = r.read_d().unwrap();
+            let _class2 = r.read_h().unwrap();
+            let _c1 = r.read_h().unwrap();
+            let _bp = r.read_d().unwrap();
+            let _ench = r.read_h().unwrap();
+            let _c2 = r.read_h().unwrap();
+            let _c3 = r.read_h().unwrap();
+            let _obj2 = r.read_d().unwrap();
+            advertised.push((i64::from(obj_id), item_id));
+        }
+        assert!(advertised.iter().any(|&(oid, sid)| oid == normal_id && sid == 1));
+        for bad_oid in &restricted_ids {
+            assert!(
+                !advertised.iter().any(|&(oid, _)| oid == *bad_oid),
+                "0xc3 must not advertise restricted item row {bad_oid}"
+            );
+            out.clear();
+            runtime.on_request_package_send(
+                &mut state,
+                conn_id,
+                Some((recipient_id as i32, vec![*bad_oid as i32, 1])),
+                &mut out,
+            );
+            assert!(
+                extract_packets(&out).iter().any(|p| p.first() == Some(&0x25)),
+                "0x9f must reject restricted item row {bad_oid}"
+            );
+        }
+        assert!(runtime
+            .store
+            .lock()
+            .unwrap()
+            .fetch_freight_items(recipient_id, "headless_1")
+            .unwrap()
+            .is_empty());
     }
 }

@@ -18,7 +18,7 @@
 //! - NEW-1.7  Curse of Disease (`1269`) halving active Heal without halving passive regen
 //! - NEW-1.8  Medusa, Fear/Confusion, Vengeance, Seeds, distance skill, area_damage, Escape territory, Energy Max
 //! - NEW-1.9  Resurrection restore scaling for low WIT (`< 20`)
-//! - NEW-1.10 Positional 90-degree angle sectors (40° behind vs 50° side)
+//! - NEW-1.10 Positional 90-degree angle sectors (behind vs side vs front)
 //! - NEW-1.11 Blow overhit, block-first shield order, and Negate slot-level filter
 //! - NEW-1.12 MP/reuse buckets, Quiver (`323`), race restriction, Fortune (`1325`), Unlock (`27`)
 //!
@@ -48,11 +48,13 @@ use l2_hot_combat_core::effects::{
     check_effect_displacement, EffectKind, EffectStackMeta, BUFF_LIMIT, DEBUFF_RESERVED_SLOTS,
 };
 use l2_hot_combat_core::{
-    blow_lands, c4_additive_melee_reflection, c4_blow_crit_chance_pct, c4_blow_land_chance,
-    c4_roll_shield, c4_shield_chances, compute_player_combat_stats_with_effects, is_behind_target,
-    is_facing, resolve_melee_hit, CombatRng, MeleeAttacker, MeleeDefender, PlayerGearInputs,
-    PositionContext, WeaponKind, SHIELD_DEFENSE_FAILED, SHIELD_DEFENSE_PERFECT_BLOCK,
-    SHIELD_DEFENSE_SUCCEED,
+    c4_additive_melee_reflection, c4_blow_crit_chance_pct, c4_blow_crit_rolls,
+    c4_blow_land_chance_with_mode, c4_blow_roll_shield,
+    c4_blow_shield_chances, c4_roll_shield, c4_shield_chances,
+    compute_player_combat_stats_with_effects, hit_chance, is_behind_target, is_facing,
+    position_context, resolve_melee_hit, CombatRng, MeleeAttacker, MeleeDefender,
+    PlayerGearInputs, PositionContext, WeaponKind, SHIELD_DEFENSE_FAILED,
+    SHIELD_DEFENSE_PERFECT_BLOCK, SHIELD_DEFENSE_SUCCEED,
 };
 use l2_skills_core::lifecycle::{
     c4_dispel_effect_chance, cancel_rate, consume_elemental_seeds, elemental_seeds_satisfied,
@@ -70,15 +72,16 @@ use crate::oracles::parity_helpers::{
     admin_change_class, admin_full_buff, admin_give_adena, admin_set_level, admin_shop_buy,
     admin_teleport_and_appear, fail_ev, fail_msg, finalize_harness, latest_actor_hp,
     latest_user_info_for, login_or_create_char, open_admin_panel, record_check,
-    spawn_parity_harness, stop_auto_attack,
+    send_purchase_raw, spawn_parity_harness, stop_auto_attack, talk_to_npc_at,
 };
 use crate::oracles::{
     strip_rust_comments_strings_tests_and_bots, OracleConfig, OracleCtx, OracleModuleResult,
 };
 use crate::smokes::{dist_2d, select_target, wait_for_mob};
 use crate::wire_client::{
-    decode_abnormal_status_entries, decode_confirm_dlg, decode_magic_skill_use, decode_skills_list,
-    decode_status_update, decode_system_message, decode_user_info, C4WireClient,
+    decode_abnormal_status_entries, decode_confirm_dlg, decode_items_list, decode_magic_skill_use,
+    decode_purchase_list, decode_skills_list, decode_status_update, decode_system_message,
+    decode_user_info, C4WireClient, SysMsgParam,
 };
 
 pub(crate) const GROUP: &str = "c4_combat_skills";
@@ -2358,77 +2361,425 @@ fn check_4_11_one_sided_clan_war_exp_quarter(
 }
 
 fn check_4_15_raid_boss_curse(
-    c1: &mut C4WireClient,
+    game_port: u16,
     timeout: Duration,
 ) -> Result<String, (String, Option<String>)> {
     let mut gaps = Vec::new();
-    // Locate Pan Dryad (10019, Lv25) near its spawn and test BOTH negative (+8 = Lv33) and positive (+35 = Lv60).
-    admin_teleport_and_appear(c1, PAN_DRYAD_SPOT.0, PAN_DRYAD_SPOT.1, PAN_DRYAD_SPOT.2, timeout)
-        .map_err(|e| fail_ev("raid boss curse setup teleport failed", e))?;
     let empty = std::collections::HashSet::new();
-    let Ok(boss) = wait_for_mob(c1, PAN_DRYAD_ID, true, &empty, 3000.0, timeout) else {
-        return Err(fail_ev(
-            "raid boss level-gap curse (4515/4215 at >+8 levels) setup failed",
-            format!("raid_boss_{PAN_DRYAD_ID}_not_visible_near_{PAN_DRYAD_SPOT:?}"),
-        ));
-    };
 
-    // Negative control: Lv33 (boss Lv25 + 8) MUST NOT receive 4515/4215.
-    admin_set_level(c1, 33, timeout).map_err(|e| fail_ev("raid neg level failed", e))?;
-    let seq_neg = c1.next_seq();
-    if select_target(c1, boss.object_id, boss.x, boss.y, boss.z, timeout).is_ok() {
-        c1.attack(boss.object_id, boss.x, boss.y, boss.z, false)
+    // Part A: Physical attack curse (4515 Petrification) on isolated Fighter char.
+    let (mut rc_a, ui_a) = login_or_create_char(game_port, "headless_rb1", "HeadlessRcA", 0, timeout)
+        .map_err(|e| fail_ev("raid curse fighter login failed", e))?;
+    let res_a = (|| -> Result<(), (String, Option<String>)> {
+        let a_id = ui_a.actor_id;
+        admin_give_adena(&mut rc_a, "HeadlessRcA", 50_000, timeout)
+            .map_err(|e| fail_ev("raid curse fighter adena failed", e))?;
+        if let Ok(items) = admin_shop_buy(&mut rc_a, "weapon-none", 1, 1, timeout)
+            && let Some(wpn) = items.iter().find(|i| i.item_id == 1)
+        {
+            let _ = rc_a.use_item(wpn.object_id);
+            rc_a.pump(Duration::from_millis(120));
+        }
+
+        // Negative control (+8 = Lv33 vs Pan Dryad Lv25): MUST land a confirmed >0 dmg hit with NO 4515/4215.
+        admin_set_level(&mut rc_a, 33, timeout).map_err(|e| fail_ev("raid neg level failed", e))?;
+        admin_teleport_and_appear(
+            &mut rc_a,
+            PAN_DRYAD_SPOT.0,
+            PAN_DRYAD_SPOT.1,
+            PAN_DRYAD_SPOT.2,
+            timeout,
+        )
+        .map_err(|e| fail_ev("raid boss curse setup teleport failed", e))?;
+        let boss = wait_for_mob(&mut rc_a, PAN_DRYAD_ID, true, &empty, 3000.0, timeout)
+            .map_err(|_| {
+                fail_ev(
+                    "raid boss level-gap curse (4515/4215 at >+8 levels) setup failed",
+                    format!("raid_boss_{PAN_DRYAD_ID}_not_visible_near_{PAN_DRYAD_SPOT:?}"),
+                )
+            })?;
+        select_target(&mut rc_a, boss.object_id, boss.x, boss.y, boss.z, timeout)
+            .map_err(|e| fail_ev("could not select raid boss at Lv33", e))?;
+        let seq_neg = rc_a.next_seq();
+        rc_a.attack(boss.object_id, boss.x, boss.y, boss.z, false)
             .map_err(|e| fail_ev("raid neg attack send failed", e))?;
-        c1.pump(Duration::from_millis(800));
-        let cursed_at_plus_8 = c1
+        let neg_deadline = Instant::now() + Duration::from_secs(5);
+        let mut confirmed_hit = false;
+        while Instant::now() < neg_deadline {
+            rc_a.pump(Duration::from_millis(250));
+            confirmed_hit = rc_a.packets_from(seq_neg).any(|p| {
+                p.opcode == Some(0x05)
+                    && p.body.len() >= 14
+                    && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == a_id
+                    && i32::from_le_bytes([p.body[5], p.body[6], p.body[7], p.body[8]]) == boss.object_id
+                    && i32::from_le_bytes([p.body[9], p.body[10], p.body[11], p.body[12]]) > 0
+            });
+            if confirmed_hit {
+                break;
+            }
+        }
+        // Stop auto-attack AND teleport BEFORE raising level to 34 so a trailing Lv33 swing
+        // cycle can never race into Lv34 and prematurely apply 4515 before `seq_pos`.
+        let _ = stop_auto_attack(&mut rc_a, PAN_DRYAD_SPOT);
+        rc_a.pump(Duration::from_millis(250));
+        let cursed_at_plus_8 = rc_a
             .packets_from(seq_neg)
             .filter(|p| p.opcode == Some(0x7f))
             .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
             .any(|entries| entries.iter().any(|(sid, _, _)| *sid == 4515 || *sid == 4215));
+        if !confirmed_hit {
+            gaps.push("physical_plus8_negative_control_no_confirmed_hit_on_10019".to_string());
+        }
         if cursed_at_plus_8 {
             gaps.push("attacking_raid_10019_at_lv33_plus8_erroneously_applied_curse".to_string());
         }
-    } else {
-        gaps.push(format!("could_not_select_raid_{PAN_DRYAD_ID}_at_lv33"));
-    }
 
-    // Positive control: Lv60 (> boss Lv25 + 8) MUST receive 4515 (Petrify) on physical attack.
-    // Revive first in case Pan Dryad killed Lv33 c1, then require a fresh boss snapshot.
-    let _ = c1.restart_point(0);
-    c1.pump(Duration::from_millis(250));
-    admin_teleport_and_appear(c1, PAN_DRYAD_SPOT.0, PAN_DRYAD_SPOT.1, PAN_DRYAD_SPOT.2, timeout)
+        // Exact +9 boundary positive control (Lv34 vs Pan Dryad Lv25):
+        // MUST apply 4515 Petrify (120s), block Attack (0x05), and lock out move & attack actions.
+        let _ = rc_a.restart_point(0);
+        rc_a.pump(Duration::from_millis(250));
+        admin_teleport_and_appear(
+            &mut rc_a,
+            PAN_DRYAD_SPOT.0,
+            PAN_DRYAD_SPOT.1,
+            PAN_DRYAD_SPOT.2,
+            timeout,
+        )
         .map_err(|e| fail_ev("raid pos teleport failed", e))?;
-    admin_set_level(c1, 60, timeout).map_err(|e| fail_ev("raid pos level failed", e))?;
-    match wait_for_mob(c1, PAN_DRYAD_ID, true, &empty, 3000.0, timeout) {
-        Ok(boss_pos) => {
-            if let Err(e) = select_target(c1, boss_pos.object_id, boss_pos.x, boss_pos.y, boss_pos.z, timeout) {
-                gaps.push(format!("could_not_select_raid_{PAN_DRYAD_ID}_at_lv60: {e}"));
-            } else {
-                let seq = c1.next_seq();
-                if let Err(e) = c1.attack(boss_pos.object_id, boss_pos.x, boss_pos.y, boss_pos.z, false) {
-                    gaps.push(format!("raid_{PAN_DRYAD_ID}_attack_send_failed: {e}"));
+        let _ = stop_auto_attack(&mut rc_a, PAN_DRYAD_SPOT);
+        admin_set_level(&mut rc_a, 34, timeout).map_err(|e| fail_ev("raid pos level failed", e))?;
+        let boss_pos = wait_for_mob(&mut rc_a, PAN_DRYAD_ID, true, &empty, 3000.0, timeout)
+            .map_err(|e| fail_ev("raid boss not visible at Lv34 for 4515", e))?;
+        select_target(&mut rc_a, boss_pos.object_id, boss_pos.x, boss_pos.y, boss_pos.z, timeout)
+            .map_err(|e| fail_ev("could not select raid boss at Lv34 for 4515", e))?;
+        let seq_pos = rc_a.next_seq();
+        rc_a.attack(boss_pos.object_id, boss_pos.x, boss_pos.y, boss_pos.z, false)
+            .map_err(|e| fail_ev("raid pos attack send failed", e))?;
+        rc_a.pump(Duration::from_millis(1200));
+        let petrify_dur = rc_a
+            .packets_from(seq_pos)
+            .filter(|p| p.opcode == Some(0x7f))
+            .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
+            .flat_map(IntoIterator::into_iter)
+            .find(|(sid, _, _)| *sid == 4515)
+            .map(|(_, _, dur)| dur);
+        let atk_leaked = rc_a.packets_from(seq_pos).any(|p| {
+            p.opcode == Some(0x05)
+                && p.body.len() >= 9
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == a_id
+                && i32::from_le_bytes([p.body[5], p.body[6], p.body[7], p.body[8]]) == boss_pos.object_id
+        });
+        match petrify_dur {
+            None => gaps.push(format!("attacking_raid_{PAN_DRYAD_ID}_at_lv34_plus9_did_not_apply_4515_petrify")),
+            Some(dur) if !(100..=120).contains(&dur) => {
+                gaps.push(format!("raid_4515_wrong_duration_sec({dur}, expected 100..=120)"));
+            }
+            Some(_) => {}
+        }
+        if atk_leaked {
+            gaps.push(format!("cursed_physical_attack_on_{PAN_DRYAD_ID}_emitted_Attack_0x05"));
+        }
+        // Behavioral lockout under 4515:
+        // (1) Lower level back to 33 (+8, where raid_curse_applies(33, 25) == false and
+        //     session.effects are preserved) so ActionFailed (0x25) + no Attack (0x05) can
+        //     only come from active 4515 Petrification enforcement, not curse re-entry.
+        let ui_lock_a = admin_set_level(&mut rc_a, 33, timeout)
+            .map_err(|e| fail_ev("raid 4515 lockout level-33 reset failed", e))?;
+        let lock_a_lv_ok = ui_lock_a.level == 33;
+        let seq_lock_a_atk = rc_a.next_seq();
+        rc_a.attack(boss_pos.object_id, boss_pos.x, boss_pos.y, boss_pos.z, false)
+            .map_err(|e| fail_ev("raid 4515 lockout attack send failed", e))?;
+        let lock_a_atk_fail = rc_a
+            .wait_packet(seq_lock_a_atk, Duration::from_millis(1200), |p| p.opcode == Some(0x25))
+            .is_ok();
+        rc_a.pump(Duration::from_millis(250));
+        let lock_a_atk = rc_a.packets_from(seq_lock_a_atk).any(|p| {
+            p.opcode == Some(0x05)
+                && p.body.len() >= 5
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == a_id
+        });
+        let lock_a_reapplied = rc_a
+            .packets_from(seq_lock_a_atk)
+            .filter(|p| p.opcode == Some(0x7f))
+            .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
+            .any(|entries| entries.iter().any(|(sid, _, _)| *sid == 4515 || *sid == 4215));
+        let lock_a_died = rc_a.packets_from(seq_pos).any(|p| {
+            p.opcode == Some(0x06)
+                && p.body.len() >= 5
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == a_id
+        });
+        // (2) Test walk lockout on flat grounded open terrain (real floor z=-3232) on its own seq
+        //     so walk rejection is genuinely caused by 4515 Petrification (not terrain Z).
+        const GROUNDED_WALK_SPOT: (i32, i32, i32) = (10_000, 150_000, -3_232);
+        admin_teleport_and_appear(
+            &mut rc_a,
+            GROUNDED_WALK_SPOT.0,
+            GROUNDED_WALK_SPOT.1,
+            GROUNDED_WALK_SPOT.2,
+            timeout,
+        )
+        .map_err(|e| fail_ev("raid 4515 lockout teleport failed", e))?;
+        let seq_lock_a_walk = rc_a.next_seq();
+        rc_a.walk(
+            GROUNDED_WALK_SPOT.0 + 64,
+            GROUNDED_WALK_SPOT.1,
+            GROUNDED_WALK_SPOT.2,
+            GROUNDED_WALK_SPOT.0,
+            GROUNDED_WALK_SPOT.1,
+            GROUNDED_WALK_SPOT.2,
+        )
+        .map_err(|e| fail_ev("raid 4515 lockout walk send failed", e))?;
+        let lock_a_walk_fail = rc_a
+            .wait_packet(seq_lock_a_walk, Duration::from_millis(1200), |p| p.opcode == Some(0x25))
+            .is_ok();
+        rc_a.pump(Duration::from_millis(250));
+        let lock_a_moved = rc_a.packets_from(seq_lock_a_walk).any(|p| {
+            p.opcode == Some(0x01)
+                && p.body.len() >= 5
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == a_id
+        });
+        if !lock_a_lv_ok
+            || lock_a_died
+            || lock_a_atk
+            || lock_a_reapplied
+            || !lock_a_atk_fail
+            || lock_a_moved
+            || !lock_a_walk_fail
+        {
+            gaps.push(format!(
+                "raid_4515_behavioral_lockout_failed(lv={},died={lock_a_died},atk={lock_a_atk},reapplied={lock_a_reapplied},atk_fail={lock_a_atk_fail},moved={lock_a_moved},walk_fail={lock_a_walk_fail})",
+                ui_lock_a.level
+            ));
+        }
+        Ok(())
+    })();
+    rc_a.logout_graceful(Duration::from_secs(2));
+    res_a?;
+
+    // Part B: Magic skill curse (4215 Silence) on isolated Human Mystic char (Wind Strike 1177).
+    let (mut rc_b, ui_b) = login_or_create_char(
+        game_port,
+        "headless_rb2",
+        "HeadlessRcB",
+        HUMAN_MYSTIC_CLASS_ID,
+        timeout,
+    )
+    .map_err(|e| fail_ev("raid curse mystic login failed", e))?;
+    let res_b = (|| -> Result<(), (String, Option<String>)> {
+        let b_id = ui_b.actor_id;
+        // Negative control (+8 = Lv33 vs Pan Dryad Lv25): Wind Strike MUST start, launch (0x76),
+        // not cancel (0x49), and deal damage (SysMsg 35) with NO 4515/4215.
+        admin_set_level(&mut rc_b, 33, timeout).map_err(|e| fail_ev("raid magic neg level failed", e))?;
+        admin_teleport_and_appear(
+            &mut rc_b,
+            PAN_DRYAD_SPOT.0,
+            PAN_DRYAD_SPOT.1,
+            PAN_DRYAD_SPOT.2,
+            timeout,
+        )
+        .map_err(|e| fail_ev("raid magic neg teleport failed", e))?;
+        let boss_m = wait_for_mob(&mut rc_b, PAN_DRYAD_ID, true, &empty, 3000.0, timeout)
+            .map_err(|e| fail_ev("raid boss not visible at Lv33 for magic", e))?;
+        select_target(&mut rc_b, boss_m.object_id, boss_m.x, boss_m.y, boss_m.z, timeout)
+            .map_err(|e| fail_ev("could not select raid boss at Lv33 for magic", e))?;
+        let seq_m_neg = rc_b.next_seq();
+        rc_b.skill_use(1177, false, false)
+            .map_err(|e| fail_ev("raid magic neg Wind Strike send failed", e))?;
+        let m_started = rc_b.wait_packet(seq_m_neg, Duration::from_secs(4), |p| {
+            p.opcode == Some(0x48)
+                && decode_magic_skill_use(&p.body).is_ok_and(|m| {
+                    m.actor_id == b_id && m.target_id == boss_m.object_id && m.skill_id == 1177
+                })
+        });
+        let neg_cast_reuse_wait = match m_started {
+            Ok(pkt) => {
+                if let Ok(m) = decode_magic_skill_use(&pkt.body) {
+                    let hit_wait = u64::try_from(m.hit_time_ms.max(1200)).unwrap_or(6_000).min(6_000);
+                    rc_b.pump(Duration::from_millis(hit_wait + 600));
+                    let total_reuse = u64::try_from(m.reuse_ms.max(0)).unwrap_or(0).min(12_000);
+                    total_reuse.saturating_sub(hit_wait)
                 } else {
-                    c1.pump(Duration::from_millis(900));
-                    let saw_4515 = c1
-                        .packets_from(seq)
-                        .filter(|p| p.opcode == Some(0x7f))
-                        .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
-                        .any(|entries| entries.iter().any(|(sid, _, _)| *sid == 4515));
-                    if !saw_4515 {
-                        gaps.push(format!("attacking_raid_{PAN_DRYAD_ID}_at_lv60_did_not_apply_4515_petrify"));
-                    }
+                    rc_b.pump(Duration::from_millis(2000));
+                    4500
                 }
             }
+            Err(_) => {
+                gaps.push("magic_plus8_negative_control_no_MagicSkillUse_on_10019".to_string());
+                0
+            }
+        };
+        let m_launched = rc_b.packets_from(seq_m_neg).any(|p| {
+            p.opcode == Some(0x76)
+                && p.body.len() >= 17
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == b_id
+                && i32::from_le_bytes([p.body[5], p.body[6], p.body[7], p.body[8]]) == 1177
+        });
+        let m_canceled = rc_b.packets_from(seq_m_neg).any(|p| {
+            p.opcode == Some(0x49)
+                && p.body.len() >= 5
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == b_id
+        });
+        let m_hit_msg = rc_b.packets_from(seq_m_neg).any(|p| {
+            p.opcode == Some(0x64)
+                && decode_system_message(&p.body).is_ok_and(|sm| sm.message_id == 35)
+        });
+        if !m_launched || m_canceled || !m_hit_msg {
+            gaps.push(format!(
+                "magic_plus8_negative_control_incomplete_hit(launched={m_launched},canceled={m_canceled},sysmsg35={m_hit_msg})"
+            ));
         }
-        Err(e) => gaps.push(format!("raid_boss_{PAN_DRYAD_ID}_not_visible_at_lv60: {e}")),
-    }
+        let m_cursed_plus_8 = rc_b
+            .packets_from(seq_m_neg)
+            .filter(|p| p.opcode == Some(0x7f))
+            .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
+            .any(|entries| entries.iter().any(|(sid, _, _)| *sid == 4515 || *sid == 4215));
+        if m_cursed_plus_8 {
+            gaps.push("casting_on_raid_10019_at_lv33_plus8_erroneously_applied_curse".to_string());
+        }
+
+        // Exact +9 boundary positive control (Lv34 vs Pan Dryad Lv25):
+        // MUST apply 4215 Silence (3600s), block 0x48, block subsequent skill casts, and still allow movement.
+        let _ = rc_b.restart_point(0);
+        if neg_cast_reuse_wait > 0 {
+            rc_b.pump(Duration::from_millis(neg_cast_reuse_wait + 400));
+        } else {
+            rc_b.pump(Duration::from_millis(250));
+        }
+        admin_teleport_and_appear(
+            &mut rc_b,
+            PAN_DRYAD_SPOT.0,
+            PAN_DRYAD_SPOT.1,
+            PAN_DRYAD_SPOT.2,
+            timeout,
+        )
+        .map_err(|e| fail_ev("raid magic pos teleport failed", e))?;
+        admin_set_level(&mut rc_b, 34, timeout).map_err(|e| fail_ev("raid magic pos level failed", e))?;
+        let boss_m_pos = wait_for_mob(&mut rc_b, PAN_DRYAD_ID, true, &empty, 3000.0, timeout)
+            .map_err(|e| fail_ev("raid boss not visible at Lv34 for 4215", e))?;
+        select_target(&mut rc_b, boss_m_pos.object_id, boss_m_pos.x, boss_m_pos.y, boss_m_pos.z, timeout)
+            .map_err(|e| fail_ev("could not select raid boss at Lv34 for 4215", e))?;
+        let seq_m_pos = rc_b.next_seq();
+        rc_b.skill_use(1177, false, false)
+            .map_err(|e| fail_ev("raid magic pos Wind Strike send failed", e))?;
+        let _ = rc_b.wait_packet(seq_m_pos, Duration::from_millis(2000), |p| {
+            p.opcode == Some(0x7f)
+                && decode_abnormal_status_entries(&p.body)
+                    .is_ok_and(|entries| entries.iter().any(|(sid, _, _)| *sid == 4215))
+        });
+        rc_b.pump(Duration::from_millis(250));
+        let silence_dur = rc_b
+            .packets_from(seq_m_pos)
+            .filter(|p| p.opcode == Some(0x7f))
+            .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
+            .flat_map(IntoIterator::into_iter)
+            .find(|(sid, _, _)| *sid == 4215)
+            .map(|(_, _, dur)| dur);
+        let cast_leaked = rc_b.packets_from(seq_m_pos).any(|p| {
+            p.opcode == Some(0x48)
+                && decode_magic_skill_use(&p.body)
+                    .is_ok_and(|m| m.actor_id == b_id && m.target_id == boss_m_pos.object_id)
+        });
+        match silence_dur {
+            None => gaps.push(format!("casting_on_raid_{PAN_DRYAD_ID}_at_lv34_plus9_did_not_apply_4215_silence")),
+            Some(dur) if !(3500..=3600).contains(&dur) => {
+                gaps.push(format!("raid_4215_wrong_duration_sec({dur}, expected 3500..=3600)"));
+            }
+            Some(_) => {}
+        }
+        if cast_leaked {
+            gaps.push(format!("cursed_skill_cast_on_{PAN_DRYAD_ID}_emitted_MagicSkillUse_0x48"));
+        }
+        // Behavioral lockout under 4215:
+        // (1) Lower level back to 33 (+8, where raid_curse_applies(33, 25) == false and
+        //     session.effects are preserved) so ActionFailed (0x25) + no MagicSkillUse (0x48)
+        //     can only come from active 4215 Silence enforcement, not curse re-entry.
+        //     (1177 is off cooldown because the cursed cast aborted before setting reuse.)
+        let ui_lock_b = admin_set_level(&mut rc_b, 33, timeout)
+            .map_err(|e| fail_ev("raid 4215 lockout level-33 reset failed", e))?;
+        let lock_b_lv_ok = ui_lock_b.level == 33;
+        let seq_lock_b_cast = rc_b.next_seq();
+        rc_b.skill_use(1177, false, false)
+            .map_err(|e| fail_ev("raid 4215 lockout skill send failed", e))?;
+        let lock_b_fail = rc_b
+            .wait_packet(seq_lock_b_cast, Duration::from_millis(1200), |p| p.opcode == Some(0x25))
+            .is_ok();
+        rc_b.pump(Duration::from_millis(250));
+        let lock_b_cast = rc_b.packets_from(seq_lock_b_cast).any(|p| {
+            p.opcode == Some(0x48)
+                && decode_magic_skill_use(&p.body).is_ok_and(|m| m.actor_id == b_id)
+        });
+        let lock_b_reapplied = rc_b
+            .packets_from(seq_lock_b_cast)
+            .filter(|p| p.opcode == Some(0x7f))
+            .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
+            .any(|entries| entries.iter().any(|(sid, _, _)| *sid == 4215 || *sid == 4515));
+        let lock_b_died = rc_b.packets_from(seq_m_pos).any(|p| {
+            p.opcode == Some(0x06)
+                && p.body.len() >= 5
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == b_id
+        });
+        // (2) Move to flat grounded open terrain (real floor z=-3232) and confirm movement
+        //     remains allowed under 4215 Silence on its own seq.
+        const GROUNDED_WALK_SPOT: (i32, i32, i32) = (10_000, 150_000, -3_232);
+        admin_teleport_and_appear(
+            &mut rc_b,
+            GROUNDED_WALK_SPOT.0,
+            GROUNDED_WALK_SPOT.1,
+            GROUNDED_WALK_SPOT.2,
+            timeout,
+        )
+        .map_err(|e| fail_ev("raid 4215 lockout teleport failed", e))?;
+        let seq_lock_b_walk = rc_b.next_seq();
+        rc_b.walk(
+            GROUNDED_WALK_SPOT.0 + 64,
+            GROUNDED_WALK_SPOT.1,
+            GROUNDED_WALK_SPOT.2,
+            GROUNDED_WALK_SPOT.0,
+            GROUNDED_WALK_SPOT.1,
+            GROUNDED_WALK_SPOT.2,
+        )
+        .map_err(|e| fail_ev("raid 4215 lockout walk send failed", e))?;
+        let lock_b_moved = rc_b
+            .wait_packet(seq_lock_b_walk, Duration::from_millis(1500), |p| {
+                p.opcode == Some(0x01)
+                    && p.body.len() >= 5
+                    && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == b_id
+            })
+            .is_ok();
+        if !lock_b_lv_ok
+            || lock_b_died
+            || lock_b_cast
+            || lock_b_reapplied
+            || !lock_b_fail
+            || !lock_b_moved
+        {
+            let lock_b_ops: Vec<Option<u8>> = rc_b
+                .packets_from(seq_lock_b_cast)
+                .map(|p| p.opcode)
+                .collect();
+            let hp_now = latest_actor_hp(&rc_b, b_id, 0);
+            let abns: Vec<_> = rc_b
+                .packets_from(seq_m_pos)
+                .filter(|p| p.opcode == Some(0x7f))
+                .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
+                .collect();
+            gaps.push(format!(
+                "raid_4215_behavioral_lockout_failed(lv={},died={lock_b_died},cast={lock_b_cast},reapplied={lock_b_reapplied},fail={lock_b_fail},moved={lock_b_moved},ops={lock_b_ops:?},hp={hp_now:?},abns={abns:?})",
+                ui_lock_b.level
+            ));
+        }
+        Ok(())
+    })();
+    rc_b.logout_graceful(Duration::from_secs(2));
+    res_b?;
+
     if !gaps.is_empty() {
         return Err(fail_ev(
-            "raid boss level-gap curse (4515/4215 at >+8 levels) did not fire",
+            "raid boss level-gap curse (4515/4215 at >+8 levels) failed",
             gaps.join("; "),
         ));
     }
-    Ok("raid boss level-gap curse (none at +8, 4515 at >+8) verified".to_string())
+    Ok("raid boss level-gap curse (confirmed +8 physical/magic hits with no curse; exact +9 applies 4515 Petrify 120s w/ move+attack lockout and 4215 Silence 3600s w/ cast lockout + move allowed) verified".to_string())
 }
 
 fn check_new_1_1_reflect_skill(
@@ -3105,46 +3456,367 @@ fn check_new_1_3_dispel_cancel_bane_mass(
     Ok("Cancel, Warrior Bane (1350), Mage Bane (1351) formulas, controls, and live stat recalc verified".to_string())
 }
 
-fn check_new_1_4_blow_backstab_caps_shield_dex_crit() -> Result<String, (String, Option<String>)> {
+fn check_new_1_4_blow_backstab_caps_shield_dex_crit(
+    repo_root: &Path,
+    game_port: u16,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
     let mut gaps = Vec::new();
-    // Positive: Fatal Blow behind <= 80% cap.
-    let fb_behind = c4_blow_land_chance(1.25, 1.0, 100.0, 1.5, 25.0, true, false);
-    if fb_behind > 80.0 {
-        gaps.push(format!("fatal_blow_behind={fb_behind:.2}% > 80%"));
+    // 1. Fatal Blow behind cap: exact upper bound 80% AND positive lower bound (< 80% when low).
+    let fb_behind_cap = c4_blow_land_chance_with_mode(1.25, 1.0, 7300.0, 1.5, 25.0, true, false, false);
+    if (fb_behind_cap - 80.0).abs() > 1e-6 {
+        gaps.push(format!("fatal_blow_behind_cap={fb_behind_cap:.4}% (expected 80.0%)"));
     }
-    // Check DEX crit scaling (positive control: higher DEX => higher 2x blow crit chance).
+    let fb_behind_low = c4_blow_land_chance_with_mode(1.01, 1.0, 73.0, 1.0, 0.0, true, false, false);
+    if !(1.0..10.0).contains(&fb_behind_low) {
+        gaps.push(format!("fatal_blow_behind_low={fb_behind_low:.4}% out of (1, 10)"));
+    }
+    // Overflow product * 0.0 must never produce NaN.
+    let inf_zero = c4_blow_land_chance_with_mode(1e200, 1e200, 0.0, 0.0, 0.0, true, false, false);
+    if !inf_zero.is_finite() || inf_zero != 0.0 {
+        gaps.push(format!("c4_blow_inf_zero_not_guarded({inf_zero})"));
+    }
+    // 2. DEX-scaled 2x blow crit exact values & roll boundaries.
     let low_dex_crit = c4_blow_crit_chance_pct(0.9, 25.0);
     let high_dex_crit = c4_blow_crit_chance_pct(1.2, 25.0);
-    if high_dex_crit <= low_dex_crit {
-        gaps.push(format!("blow_crit_not_scaling_with_dex: {low_dex_crit} vs {high_dex_crit}"));
+    if (low_dex_crit - 0.225).abs() > 1e-9 || (high_dex_crit - 0.30).abs() > 1e-9 {
+        gaps.push(format!("blow_crit_exact_mismatch: low={low_dex_crit} high={high_dex_crit}"));
     }
-    // Non-vacuous check: Backstab front/side must cap at 3% (and NOT 0%!) even with high blow_chance_param & DEX.
-    let front_cap = c4_blow_land_chance(1.25, 1.5, 40.0, 1.5, 0.0, false, true);
-    if front_cap > 3.0 {
-        gaps.push(format!(
-            "c4_blow_land_chance_lacks_backstab_mode(front={front_cap:.2}%, expected <=3% for Backstab)"
-        ));
+    if !c4_blow_crit_rolls(1.2, 25.0, 0.0029) || c4_blow_crit_rolls(1.2, 25.0, 0.0031) {
+        gaps.push("blow_crit_roll_boundary_invalid".to_string());
     }
-    // Check ACTUAL wired `blow_lands` used by `blow_skills.rs`: Backstab front must NOT be hard-0%.
-    if blow_lands(
-        l2_hot_combat_core::BLOW_COND_BEHIND | l2_hot_combat_core::BLOW_COND_CRIT,
-        40.0,
-        1.0,
-        false,
-        true,
-        0.01,
-    ) {
-        // positive ok
-    } else {
-        gaps.push("wired_blow_lands_rejects_front_backstab_with_0pct_instead_of_3pct_cap".to_string());
+    // 3. Backstab front/side cap in Layer-1-wired `c4_blow_land_chance_with_mode`: strictly in (0%, 3%]
+    //    when `require_behind && !behind`, 80% behind cap, and > 3% for non-backstab frontal blows.
+    let c4_bs_front = c4_blow_land_chance_with_mode(1.25, 1.5, 40.0, 1.5, 0.0, false, true, true);
+    let c4_bs_side = c4_blow_land_chance_with_mode(1.25, 1.5, 40.0, 1.5, 0.0, false, false, true);
+    let c4_bs_behind = c4_blow_land_chance_with_mode(1.25, 1.0, 7300.0, 1.5, 25.0, true, false, true);
+    let c4_non_bs_front = c4_blow_land_chance_with_mode(1.10, 50.0 / 1.1, 0.0, 1.0, 0.0, false, true, false);
+    if !(c4_bs_front > 0.0 && c4_bs_front <= 3.0) || !(c4_bs_side > 0.0 && c4_bs_side <= 3.0) {
+        gaps.push(format!("c4_backstab_front_side_out_of_range(front={c4_bs_front:.4}%, side={c4_bs_side:.4}%)"));
     }
+    if (c4_bs_behind - 80.0).abs() > 1e-6 || c4_non_bs_front <= 3.0 {
+        gaps.push(format!("c4_blow_mode_mismatch(bs_behind={c4_bs_behind:.4}%, non_bs_front={c4_non_bs_front:.4}%)"));
+    }
+    // 4. 3x shield block rate against blows (facing) and 0% from behind.
+    let (p1, s1) = c4_shield_chances(20.0, 1.01, true, false);
+    let (pb, sb) = c4_blow_shield_chances(20.0, 1.01, true, false);
+    if ((pb + sb) - (p1 + s1) * 3.0).abs() > 1e-9 {
+        gaps.push(format!("blow_shield_not_3x: base={}, blow={}", p1 + s1, pb + sb));
+    }
+    if c4_blow_roll_shield(20.0, 1.01, true, false, 0.50, 0.50) != SHIELD_DEFENSE_SUCCEED
+        || c4_roll_shield(20.0, 1.01, true, false, 0.50, 0.50) != SHIELD_DEFENSE_FAILED
+        || c4_blow_roll_shield(20.0, 1.01, false, false, 0.01, 0.50) != SHIELD_DEFENSE_FAILED
+    {
+        gaps.push("blow_shield_3x_roll_control_failed".to_string());
+    }
+
+    // 4b. Strict non-comment/non-test Layer-1 source wiring audit of `blow_skills.rs::apply_blow_damage`:
+    //     verifies 3% Backstab front/side cap (`BLOW_COND_BEHIND` -> `c4_blow_land_chance_with_mode`),
+    //     3x shield block (`c4_blow_shield_chances` + `c4_blow_roll_shield`, no 1x `c4_roll_shield`),
+    //     and unconditional DEX blow crit (`DEFAULT_BLOW_CRIT_PARAM` + `c4_blow_crit_rolls` + 2x doubling).
+    let blow_rs = repo_root
+        .join("crates")
+        .join("l2-server")
+        .join("src")
+        .join("game_server")
+        .join("blow_skills.rs");
+    match fs::read_to_string(&blow_rs) {
+        Ok(raw) => {
+            let cleaned = strip_rust_comments_strings_tests_and_bots(&raw);
+            let compact: String = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+            if let Some(start) = compact.find("fn apply_blow_damage(") {
+                let end = compact[start..]
+                    .find("fn apply_charge_spender_damage(")
+                    .map(|off| start + off)
+                    .unwrap_or(compact.len());
+                let body = &compact[start..end];
+                if !body.contains("BLOW_COND_BEHIND")
+                    || !body.contains("require_behind")
+                    || !body.contains("c4_blow_land_chance_with_mode(")
+                {
+                    gaps.push("blow_skills_apply_blow_damage_missing_c4_blow_land_mode_wiring".to_string());
+                }
+                if !body.contains("c4_blow_shield_chances(")
+                    || !body.contains("c4_blow_roll_shield(")
+                    || body.contains("c4_roll_shield(")
+                {
+                    gaps.push("blow_skills_apply_blow_damage_missing_3x_shield_wiring".to_string());
+                }
+                if !body.contains("DEFAULT_BLOW_CRIT_PARAM")
+                    || !body.contains("c4_blow_crit_rolls(")
+                    || !body.contains("if critical { 2.0 }")
+                    || body.contains("cast.base_crit_rate > 0.0 && c4_blow_crit_rolls")
+                {
+                    gaps.push("blow_skills_apply_blow_damage_missing_dex_blow_crit_wiring".to_string());
+                }
+            } else {
+                gaps.push("blow_skills_apply_blow_damage_not_found".to_string());
+            }
+        }
+        Err(e) => gaps.push(format!("read_blow_skills_rs_failed: {e}")),
+    }
+
+    // 5. Live GameServer TCP E2E:
+    //    - Phase 1a/1c: Frontal Mortal Blow (16) across 10 THs against Lv74 Paladin with Shield Mastery Lv4
+    //      (rShldMul 2.0 -> 40% base, DEX 30 factor 1.10 -> 1x = 44% vs 3x = 132% -> 100% block) and
+    //      Shield of Nightmare (2498, A-grade, pDef=256 so even a 0.495% 2x blow crit on a blocked hit
+    //      stays <= 0.71 * un_med < 0.80 * un_med). Collect >= 10 shielded hits + >= 8 unshielded hits
+    //      and assert EVERY shielded hit is blocked (`max(sh) <= un_med * 0.80`): reverting 3x -> 1x fails >99.97%.
+    //    - Phase 1b: Frontal Backstab (30) across all 10 THs proves live frontal Backstab is capped (<= 3/10).
+    //    - Phase 2: Behind Backstab (30) across 10 THs x 4 rounds (40 casts) proves the 80% hard cap live
+    //      (`P(0 misses in 40) = 0.80^40 = 0.013%`).
+    const PALADIN_CLASS_ID: i32 = 5;
+    const TREASURE_HUNTER_CLASS_ID: i32 = 8;
+    const NIGHTMARE_SHIELD_ID: i32 = 2498;
+    const DAGGER_ID: i32 = 10;
+    struct BlowLiveStats {
+        shielded: Vec<i32>,
+        unshielded: Vec<i32>,
+        front_bs_hits: usize,
+        front_bs_misses: usize,
+        cap_hits: usize,
+        cap_misses: usize,
+        cap_rejects: usize,
+    }
+    let live_res: Result<BlowLiveStats, String> = (|| {
+        let (mut tank, _) = login_or_create_char(game_port, "headless_bs_t", "HeadlessBsT", 0, timeout)?;
+        admin_set_level(&mut tank, 20, timeout)?;
+        admin_change_class(&mut tank, KNIGHT_CLASS_ID, timeout)?;
+        admin_set_level(&mut tank, 40, timeout)?;
+        admin_change_class(&mut tank, PALADIN_CLASS_ID, timeout)?;
+        admin_set_level(&mut tank, 74, timeout)?;
+        let tank_id = tank.actor_id().ok_or("missing tank actor_id")?;
+        admin_give_adena(&mut tank, "HeadlessBsT", 5_000_000, timeout)?;
+        let inv_sh = admin_shop_buy(&mut tank, "armor-a", NIGHTMARE_SHIELD_ID, 1, timeout)?;
+        let shield_obj = inv_sh
+            .iter()
+            .find(|i| i.item_id == NIGHTMARE_SHIELD_ID)
+            .map(|i| i.object_id)
+            .ok_or("Shield of Nightmare 2498 missing")?;
+        tank.use_item(shield_obj)?;
+        tank.pump(Duration::from_millis(250));
+        // Locate a passive Young Keltir for exact geodata floor Z, then walk +40 along +X
+        // and verify MoveToLocation (0x01) filtered by exact tank_id so heading settles at +X (head = 0).
+        let (tx, ty, tz) = {
+            admin_teleport_and_appear(&mut tank, YOUNG_KELTIR_SPOT.0, YOUNG_KELTIR_SPOT.1, YOUNG_KELTIR_SPOT.2, timeout)?;
+            let keltir = wait_for_mob(&mut tank, YOUNG_KELTIR_ID, true, &std::collections::HashSet::new(), 2500.0, timeout)?;
+            admin_teleport_and_appear(&mut tank, keltir.x, keltir.y, keltir.z, timeout)?;
+            let seq_w = tank.next_seq();
+            tank.walk(keltir.x + 40, keltir.y, keltir.z, keltir.x, keltir.y, keltir.z)?;
+            let mv_pkt = tank
+                .wait_packet(seq_w, timeout, |p| {
+                    p.opcode == Some(0x25)
+                        || (p.opcode == Some(0x01)
+                            && p.body.len() >= 17
+                            && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == tank_id)
+                })
+                .map_err(|e| format!("tank walk +X wait 0x01: {e}"))?;
+            if mv_pkt.opcode != Some(0x01) || mv_pkt.body.len() < 17 {
+                return Err(format!("tank walk +X rejected or malformed (op={:?}, len={})", mv_pkt.opcode, mv_pkt.body.len()));
+            }
+            let dx = i32::from_le_bytes([mv_pkt.body[5], mv_pkt.body[6], mv_pkt.body[7], mv_pkt.body[8]]);
+            let dy = i32::from_le_bytes([mv_pkt.body[9], mv_pkt.body[10], mv_pkt.body[11], mv_pkt.body[12]]);
+            let dz = i32::from_le_bytes([mv_pkt.body[13], mv_pkt.body[14], mv_pkt.body[15], mv_pkt.body[16]]);
+            tank.pump(Duration::from_millis(900));
+            (dx, dy, dz)
+        };
+
+        let spawn_th_at = |idx: usize, dx: i32, dy: i32| -> Result<C4WireClient, String> {
+            let acc = format!("headless_bm{idx}");
+            let name = format!("HeadlessBm{idx}");
+            let (mut c, _) = login_or_create_char(game_port, &acc, &name, 0, timeout)?;
+            admin_set_level(&mut c, 20, timeout)?;
+            admin_change_class(&mut c, ROGUE_CLASS_ID, timeout)?;
+            admin_set_level(&mut c, 40, timeout)?;
+            admin_change_class(&mut c, TREASURE_HUNTER_CLASS_ID, timeout)?;
+            admin_give_adena(&mut c, &name, 50_000, timeout)?;
+            let inv_w = admin_shop_buy(&mut c, "weapon-none", DAGGER_ID, 1, timeout)?;
+            let w_obj = inv_w
+                .iter()
+                .find(|it| it.item_id == DAGGER_ID)
+                .map(|it| it.object_id)
+                .ok_or("Dagger 10 missing")?;
+            c.use_item(w_obj)?;
+            c.pump(Duration::from_millis(160));
+            admin_teleport_and_appear(&mut c, tx + dx, ty + dy, tz, timeout)?;
+            select_target(&mut c, tank_id, tx, ty, tz, timeout)?;
+            Ok(c)
+        };
+
+        // Spawn all 10 Treasure Hunters up front at (+30, 0) for Phase 1a/1b/1c, then reuse behind for Phase 2.
+        let mut attackers = Vec::new();
+        for i in 0..10 {
+            attackers.push(spawn_th_at(i, 30, 0)?);
+        }
+
+        let collect_hits_until = |tank_c: &mut C4WireClient,
+                                  atks: &mut [C4WireClient],
+                                  skill_id: i32,
+                                  min_hits: usize,
+                                  min_rounds: usize,
+                                  max_rounds: usize|
+         -> Result<(Vec<i32>, usize, usize, Instant), String> {
+            let mut dmgs = Vec::new();
+            let mut misses = 0usize;
+            let mut rejects = 0usize;
+            let mut last_cast_at = Instant::now();
+            for r in 0..max_rounds {
+                admin_set_level(tank_c, 74, timeout)?;
+                let seqs: Vec<u64> = atks.iter().map(|c| c.next_seq()).collect();
+                last_cast_at = Instant::now();
+                for c in atks.iter_mut() {
+                    c.skill_use(skill_id, true, false)?;
+                }
+                let deadline = Instant::now() + Duration::from_secs(5);
+                let mut resolved = vec![false; atks.len()];
+                while Instant::now() < deadline && resolved.iter().any(|&done| !done) {
+                    for (idx, (c, &sq)) in atks.iter_mut().zip(seqs.iter()).enumerate() {
+                        if resolved[idx] {
+                            continue;
+                        }
+                        let _ = c.poll_packet(Duration::from_millis(30));
+                        for pkt in c.packets_from(sq) {
+                            if pkt.opcode == Some(0x25) {
+                                rejects += 1;
+                                resolved[idx] = true;
+                                break;
+                            }
+                            if pkt.opcode == Some(0x64)
+                                && let Ok(sm) = decode_system_message(&pkt.body)
+                                && (sm.message_id == 35 || sm.message_id == 43)
+                            {
+                                if sm.message_id == 35
+                                    && let Some(SysMsgParam::Int { value, .. }) = sm.params.first()
+                                {
+                                    dmgs.push(*value);
+                                } else {
+                                    misses += 1;
+                                }
+                                resolved[idx] = true;
+                                break;
+                            }
+                        }
+                    }
+                    let _ = tank_c.poll_packet(Duration::from_millis(15));
+                }
+                if r + 1 >= min_rounds && dmgs.len() >= min_hits {
+                    break;
+                }
+                if r + 1 < max_rounds {
+                    let elapsed = last_cast_at.elapsed();
+                    if elapsed < Duration::from_secs(12) {
+                        std::thread::sleep(Duration::from_secs(12) - elapsed);
+                    }
+                }
+            }
+            Ok((dmgs, misses, rejects, last_cast_at))
+        };
+
+        // Phase 1a: Shielded frontal Mortal Blow (16) -> collect >= 12 landed hits (all must be blocked).
+        let (shielded_dmgs, _, _, last_mb_cast) = collect_hits_until(&mut tank, &mut attackers, 16, 12, 2, 5)?;
+
+        // Wait for Mortal Blow's post-hit coolTime (720ms) to finish before casting Backstab (30).
+        std::thread::sleep(Duration::from_millis(1500));
+
+        // Phase 1b: Frontal Backstab (30) while attackers are in front -> proves 3% front cap live (<= 3/10).
+        let (front_bs_dmgs, front_bs_misses, front_bs_rejects, last_front_bs_cast) =
+            collect_hits_until(&mut tank, &mut attackers, 30, 0, 1, 1)?;
+        if front_bs_rejects > 2 {
+            return Err(format!("front_bs_excessive_rejects({front_bs_rejects})"));
+        }
+
+        // Phase 1c: Unequip shield for unshielded frontal Mortal Blow (16) negative control (>= 10 hits).
+        tank.use_item(shield_obj)?;
+        tank.pump(Duration::from_millis(250));
+        if last_mb_cast.elapsed() < Duration::from_secs(12) {
+            std::thread::sleep(Duration::from_secs(12) - last_mb_cast.elapsed());
+        }
+        let (unshielded_dmgs, _, _, _) = collect_hits_until(&mut tank, &mut attackers, 16, 10, 2, 5)?;
+
+        // Phase 2: 80% cap live check — move all 10 THs behind tank (-30, 0) and run 4 rounds (40 casts).
+        for c in attackers.iter_mut() {
+            admin_teleport_and_appear(c, tx - 30, ty, tz, timeout)?;
+            select_target(c, tank_id, tx, ty, tz, timeout)?;
+        }
+        if last_front_bs_cast.elapsed() < Duration::from_secs(12) {
+            std::thread::sleep(Duration::from_secs(12) - last_front_bs_cast.elapsed());
+        }
+        let (cap_dmgs, cap_misses, cap_rejects, _) =
+            collect_hits_until(&mut tank, &mut attackers, 30, usize::MAX, 4, 4)?;
+
+        tank.logout_graceful(Duration::from_secs(1));
+        for mut c in attackers {
+            c.logout_graceful(Duration::from_secs(1));
+        }
+        Ok(BlowLiveStats {
+            shielded: shielded_dmgs,
+            unshielded: unshielded_dmgs,
+            front_bs_hits: front_bs_dmgs.len(),
+            front_bs_misses,
+            cap_hits: cap_dmgs.len(),
+            cap_misses,
+            cap_rejects,
+        })
+    })();
+    let mut live_summary = String::new();
+    match live_res {
+        Ok(stats) => {
+            let sh = &stats.shielded;
+            let un = &stats.unshielded;
+            if sh.len() < 10 || un.len() < 8 {
+                gaps.push(format!(
+                    "live_blow_shield_insufficient_hits(shielded_n={} want>=10, unshielded_n={} want>=8)",
+                    sh.len(),
+                    un.len()
+                ));
+            } else {
+                let sh_avg = sh.iter().map(|&d| d as f64).sum::<f64>() / sh.len() as f64;
+                let un_avg = un.iter().map(|&d| d as f64).sum::<f64>() / un.len() as f64;
+                let sh_max = *sh.iter().max().unwrap_or(&0);
+                let mut un_sorted = un.clone();
+                un_sorted.sort_unstable();
+                let un_med = un_sorted[un_sorted.len() / 2] as f64;
+                live_summary = format!(
+                    "shielded_max={sh_max}/avg={sh_avg:.1}(n={}) vs unshielded_med={un_med:.0}/avg={un_avg:.1}(n={}), front_bs={}/{}, cap80={}/{}, rejects={}",
+                    sh.len(),
+                    un.len(),
+                    stats.front_bs_hits,
+                    stats.front_bs_hits + stats.front_bs_misses,
+                    stats.cap_hits,
+                    stats.cap_hits + stats.cap_misses,
+                    stats.cap_rejects
+                );
+                if (sh_max as f64) > un_med * 0.80 || sh_avg >= un_avg * 0.60 {
+                    gaps.push(format!(
+                        "live_blow_3x_shield_missed_block(sh_max={sh_max}, un_med={un_med:.1}, sh_avg={sh_avg:.1}, un_avg={un_avg:.1}, sh={sh:?}, un={un:?})"
+                    ));
+                }
+            }
+            let front_bs_total = stats.front_bs_hits + stats.front_bs_misses;
+            if front_bs_total < 8 || stats.front_bs_hits > 3 {
+                gaps.push(format!(
+                    "live_backstab_front_3pct_cap_failed(hits={}, misses={}, total={front_bs_total})",
+                    stats.front_bs_hits, stats.front_bs_misses
+                ));
+            }
+            let cap_total = stats.cap_hits + stats.cap_misses;
+            if cap_total < 34 || stats.cap_hits < 20 || stats.cap_misses < 1 {
+                gaps.push(format!(
+                    "live_blow_80_cap_failed(hits={}, misses={}, rejects={}, total={cap_total})",
+                    stats.cap_hits, stats.cap_misses, stats.cap_rejects
+                ));
+            }
+        }
+        Err(e) => gaps.push(format!("live_blow_shield_err: {e}")),
+    }
+
     if !gaps.is_empty() {
         return Err(fail_ev(
             "Fatal Blow / Backstab caps or shield-3x / DEX-crit parity gap",
             gaps.join("; "),
         ));
     }
-    Ok("blow/backstab caps, 3x shield, and DEX crit scaling verified".to_string())
+    Ok(format!("blow/backstab caps, live 3x shield block + 80% cap ({live_summary}), and DEX crit wiring verified"))
 }
 
 fn check_new_1_5_resurrect_confirm_dlg(
@@ -4755,8 +5427,15 @@ fn check_new_1_9_resurrect_low_wit(
         }
     }
     let pet_wit11 = l2_cold_world_core::resurrect::pet_resurrect_recovery_percent(100.0, 11);
-    if !(30.0..100.0).contains(&pet_wit11) {
-        gaps.push(format!("pet_wit11_formula_out_of_range({pet_wit11:.2}%)"));
+    let pet_200_wit4 = l2_cold_world_core::resurrect::pet_resurrect_recovery_percent(200.0, 4);
+    let pet_200_wit19 = l2_cold_world_core::resurrect::pet_resurrect_recovery_percent(200.0, 19);
+    if !(30.0..100.0).contains(&pet_wit11)
+        || (pet_200_wit4 - 92.0).abs() > 1e-6
+        || (pet_200_wit19 - 100.0).abs() > 1e-6
+    {
+        gaps.push(format!(
+            "pet_resurrect_formula_mismatch(p100_wit11={pet_wit11:.2}%, p200_wit4={pet_200_wit4:.2}%, p200_wit19={pet_200_wit19:.2}%)"
+        ));
     }
 
     // Live TCP: fresh Lv10 victim dies to Gora Werewolf -> Lv40 Shillien Oracle (38->42, base WIT=19 < 20)
@@ -4821,6 +5500,337 @@ fn check_new_1_9_resurrect_low_wit(
                 "lw_wit19_resurrect_exp_mismatch(restored={restored}, expected={expected_restore}, pct={expected_pct:.2}%, lost={lost_exp})"
             ));
         }
+
+        // Move victim and Shillien Oracle out of Gora Werewolf aggro immediately so round 2
+        // has zero premature deaths or stale mob aggro while fighter shops in Giran.
+        admin_teleport_and_appear(&mut victim, GIRAN_PEACE_SPOT.0, GIRAN_PEACE_SPOT.1, GIRAN_PEACE_SPOT.2, timeout)?;
+        admin_teleport_and_appear(&mut so, GIRAN_PEACE_SPOT.0 + 40, GIRAN_PEACE_SPOT.1, GIRAN_PEACE_SPOT.2, timeout)?;
+
+        // Live TCP RequestUseItem dispatch for Scroll of Resurrection (737 -> skill 2014, 0% restore):
+        // buy 2x 737 from Merchant Helvetia (7081), verify negative control on living victim leaves
+        // count=2, then kill victim and use 737 over TCP with low-WIT fighter (WIT=11) -> single consume
+        // (2->1), ConfirmDlg (0xed), accept (0xc5) -> Revive (0x07), restored EXP == 0.
+        const HELVETIA_ID: i32 = 7081;
+        const HELVETIA_SPOT: (i32, i32, i32) = (80_518, 147_922, -3_506);
+        const SCROLL_RES_ID: i32 = 737;
+        let (mut fighter, _) = login_or_create_char(game_port, "headless_lw_f", "HeadlessLwF", 0, timeout)?;
+        admin_give_adena(&mut fighter, "HeadlessLwF", 50_000, timeout)?;
+        let _ = talk_to_npc_at(&mut fighter, HELVETIA_ID, HELVETIA_SPOT, timeout)?;
+        let seq_pl = fighter.next_seq();
+        fighter.bypass("buy-shop npc")?;
+        let pl_pkt = fighter
+            .wait_packet(seq_pl, timeout, |p| p.opcode == Some(0x11))
+            .map_err(|e| format!("helvetia 7081 buy list: {e}"))?;
+        let pl = decode_purchase_list(&pl_pkt.body).map_err(|e| format!("decode 0x11: {e}"))?;
+        if !pl.entries.iter().any(|(id, _)| *id == SCROLL_RES_ID) {
+            return Err("helvetia_7081_missing_scroll_737".to_string());
+        }
+        let seq_buy = fighter.next_seq();
+        send_purchase_raw(&mut fighter, pl.list_id, SCROLL_RES_ID, 2)?;
+        let inv_pkt = fighter
+            .wait_packet(seq_buy, timeout, |p| p.opcode == Some(0x1b))
+            .map_err(|e| format!("buy 737 wait 0x1b: {e}"))?;
+        let inv = decode_items_list(&inv_pkt.body).map_err(|e| format!("decode 0x1b: {e}"))?;
+        let scroll_obj = inv
+            .items
+            .iter()
+            .find(|i| i.item_id == SCROLL_RES_ID)
+            .map(|i| i.object_id)
+            .ok_or("bought scroll 737 missing from inventory")?;
+
+        // Negative control: scroll 737 on LIVING victim emits ActionFailed and does not consume.
+        admin_teleport_and_appear(&mut fighter, GIRAN_PEACE_SPOT.0 + 40, GIRAN_PEACE_SPOT.1, GIRAN_PEACE_SPOT.2, timeout)?;
+        select_target(&mut fighter, victim_id, GIRAN_PEACE_SPOT.0, GIRAN_PEACE_SPOT.1, GIRAN_PEACE_SPOT.2, timeout)?;
+        let seq_neg = fighter.next_seq();
+        fighter.use_item(scroll_obj)?;
+        fighter
+            .wait_packet(seq_neg, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("scroll 737 on living victim missing ActionFailed: {e}"))?;
+        fighter.pump(Duration::from_millis(150));
+        let count_neg = read_item_amount_ro(db_path, "HeadlessLwF", SCROLL_RES_ID)?;
+        if count_neg != 2 {
+            gaps.push(format!("scroll_737_living_neg_consumed(count={count_neg})"));
+        }
+
+        // Helper: kill Lv10 victim next to a Gora Werewolf with caster parked 380u away
+        // (within scroll cast_range=400, outside mob aggro so 15s static scroll casts finish cleanly).
+        let mut last_mob_id = mob.object_id;
+        let mut kill_and_cast_player_scroll = |victim_c: &mut C4WireClient,
+                                                fighter_c: &mut C4WireClient,
+                                                so_c: &mut C4WireClient,
+                                                item_id: i32,
+                                                scroll_obj_id: i32,
+                                                expected_skill_id: i32,
+                                                expected_restore_pct: f64,
+                                                label: &str|
+         -> Result<(), String> {
+            let mut excl = std::collections::HashSet::new();
+            excl.insert(last_mob_id);
+            admin_teleport_and_appear(victim_c, GORA_WEREWOLF_SPOT.0, GORA_WEREWOLF_SPOT.1, GORA_WEREWOLF_SPOT.2, timeout)?;
+            let mob_n = wait_for_mob(victim_c, GORA_WEREWOLF_ID, true, &excl, 2500.0, timeout)
+                .or_else(|_| wait_for_mob(victim_c, GORA_WEREWOLF_ID, true, &std::collections::HashSet::new(), 2500.0, timeout))?;
+            last_mob_id = mob_n.object_id;
+            let seq_die = victim_c.next_seq();
+            admin_teleport_and_appear(victim_c, mob_n.x + 30, mob_n.y, mob_n.z, timeout)?;
+            admin_teleport_and_appear(fighter_c, mob_n.x + 380, mob_n.y, mob_n.z, timeout)?;
+            let is_victim_die = |p: &crate::wire_client::LoggedPacket| {
+                p.opcode == Some(0x06)
+                    && p.body.len() >= 5
+                    && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == victim_id
+            };
+            if !victim_c.packets_from(seq_die).any(is_victim_die) {
+                select_target(victim_c, mob_n.object_id, mob_n.x, mob_n.y, mob_n.z, timeout)?;
+                victim_c.attack(mob_n.object_id, mob_n.x, mob_n.y, mob_n.z, false)?;
+                let _ = victim_c.wait_packet(seq_die, Duration::from_secs(5), |p| {
+                    is_victim_die(p)
+                        || (p.opcode == Some(0x05)
+                            && p.body.len() >= 9
+                            && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == mob_n.object_id)
+                });
+                if !victim_c.packets_from(seq_die).any(is_victim_die) {
+                    let _ = victim_c.target_cancel();
+                }
+            }
+            let die_deadline = Instant::now() + Duration::from_secs(40);
+            let mut saw_die = victim_c.packets_from(seq_die).any(is_victim_die);
+            while !saw_die && Instant::now() < die_deadline {
+                let _ = victim_c.poll_packet(Duration::from_millis(120));
+                let _ = fighter_c.poll_packet(Duration::from_millis(40));
+                let _ = so_c.poll_packet(Duration::from_millis(10));
+                saw_die = victim_c.packets_from(seq_die).any(is_victim_die);
+            }
+            if !saw_die {
+                let saw_atk = victim_c.packets_from(seq_die).filter(|p| p.opcode == Some(0x05)).count();
+                return Err(format!("{label}_gora_werewolf_did_not_kill_victim(mob_id={}, atk_pkts={saw_atk})", mob_n.object_id));
+            }
+            victim_c.pump(Duration::from_millis(250));
+            let (exp_dead, pending_dead, lost_exp, _) = read_char_exp_and_pending_res_ro(db_path, "HeadlessLwV")?;
+            if pending_dead == 0 || lost_exp <= 0 {
+                return Err(format!("{label}_death_missing_pending_exp(pending={pending_dead}, lost={lost_exp})"));
+            }
+            select_target(fighter_c, victim_id, mob_n.x + 30, mob_n.y, mob_n.z, timeout)?;
+            let seq_sc = fighter_c.next_seq();
+            let seq_sc_v = victim_c.next_seq();
+            fighter_c.use_item(scroll_obj_id)?;
+            let msu_pkt = fighter_c
+                .wait_packet(seq_sc, timeout, |p| p.opcode == Some(0x48))
+                .map_err(|e| format!("{label} RequestUseItem missing MagicSkillUse (0x48): {e}"))?;
+            let msu = decode_magic_skill_use(&msu_pkt.body).map_err(|e| format!("decode 0x48: {e}"))?;
+            if msu.skill_id != expected_skill_id {
+                gaps.push(format!("{label}_wrong_skill_id(got={}, want={expected_skill_id})", msu.skill_id));
+            }
+            let dlg_deadline = Instant::now() + Duration::from_secs(22);
+            let mut dlg_pkt = None;
+            while Instant::now() < dlg_deadline {
+                let _ = victim_c.poll_packet(Duration::from_millis(120));
+                let _ = fighter_c.poll_packet(Duration::from_millis(40));
+                if let Some(p) = victim_c.packets_from(seq_sc_v).find(|p| p.opcode == Some(0xed)) {
+                    dlg_pkt = Some(p.clone());
+                    break;
+                }
+                if fighter_c.packets_from(seq_sc).any(|p| p.opcode == Some(0x49)) {
+                    return Err(format!("{label}_cast_interrupted_0x49"));
+                }
+            }
+            let dlg_pkt = dlg_pkt.ok_or_else(|| {
+                format!(
+                    "{label} missing ConfirmDlg (0xed) within 22s (fighter_hp={:?})",
+                    latest_actor_hp(fighter_c, fighter_c.actor_id().unwrap_or(0), seq_sc)
+                )
+            })?;
+            let dlg = decode_confirm_dlg(&dlg_pkt.body).map_err(|e| format!("decode {label} 0xed: {e}"))?;
+            let seq_acc = victim_c.next_seq();
+            victim_c.confirm_dlg_answer(dlg.message_id, 1, dlg.requester_id.unwrap_or(0))?;
+            victim_c
+                .wait_packet(seq_acc, timeout, |p| p.opcode == Some(0x07))
+                .map_err(|e| format!("{label} accept ConfirmDlg missing Revive (0x07): {e}"))?;
+            victim_c.pump(Duration::from_millis(300));
+            let count_after = read_item_amount_ro(db_path, "HeadlessLwF", item_id)?;
+            let (exp_after, pending_after, _, _) = read_char_exp_and_pending_res_ro(db_path, "HeadlessLwV")?;
+            let expected_restore = (lost_exp as f64 * expected_restore_pct / 100.0).round() as i64;
+            let restored = exp_after - exp_dead;
+            if count_after != 1 {
+                gaps.push(format!("{label}_consume_count_mismatch(got={count_after}, want=1)"));
+            }
+            if pending_after != 0 || (restored - expected_restore).abs() > 2 {
+                gaps.push(format!(
+                    "{label}_restore_mismatch(pending={pending_after}, restored={restored}, expected={expected_restore}, lost={lost_exp})"
+                ));
+            }
+            // Pull victim back to Giran peace zone between rounds so mob aggro cannot linger.
+            admin_teleport_and_appear(victim_c, GIRAN_PEACE_SPOT.0, GIRAN_PEACE_SPOT.1, GIRAN_PEACE_SPOT.2, timeout)
+                .map_err(|e| format!("{label}_tp_giran: {e}"))?;
+            Ok(())
+        };
+
+        // Round 2: Scroll of Resurrection (737 -> skill 2014, 0% restore) at WIT=11.
+        admin_set_level(&mut fighter, 40, timeout).map_err(|e| format!("fighter_lvl40: {e}"))?;
+        kill_and_cast_player_scroll(&mut victim, &mut fighter, &mut so, SCROLL_RES_ID, scroll_obj, 2014, 0.0, "scroll_737")?;
+
+        // Round 3 & 4: Blessed Scroll of Resurrection (3936 -> skill 2049, 100% restore)
+        // and L2Day Blessed Scroll (3959 -> skill 2062, 100% restore, ItemConsumeId=3959 single-consume) at WIT=11.
+        const BLESSED_RES_ID: i32 = 3936;
+        const L2DAY_RES_ID: i32 = 3959;
+        const PET_RES_ID: i32 = 6387;
+        const WOLF_COLLAR_ID: i32 = 2375;
+        let inv_3936 = admin_shop_buy(&mut fighter, "supply-resurrect", BLESSED_RES_ID, 2, timeout)
+            .map_err(|e| format!("buy_3936: {e}"))?;
+        let blessed_obj = inv_3936
+            .iter()
+            .find(|i| i.item_id == BLESSED_RES_ID)
+            .map(|i| i.object_id)
+            .ok_or("bought blessed scroll 3936 missing from inventory")?;
+        let inv_3959 = admin_shop_buy(&mut fighter, "supply-resurrect", L2DAY_RES_ID, 2, timeout)
+            .map_err(|e| format!("buy_3959: {e}"))?;
+        let l2day_obj = inv_3959
+            .iter()
+            .find(|i| i.item_id == L2DAY_RES_ID)
+            .map(|i| i.object_id)
+            .ok_or("bought L2Day blessed scroll 3959 missing from inventory")?;
+        kill_and_cast_player_scroll(&mut victim, &mut fighter, &mut so, BLESSED_RES_ID, blessed_obj, 2049, 100.0, "blessed_3936")?;
+        kill_and_cast_player_scroll(&mut victim, &mut fighter, &mut so, L2DAY_RES_ID, l2day_obj, 2062, 100.0, "l2day_3959")?;
+
+        // Round 5: Pet Blessed Scroll (6387 -> skill 2179) LIVE on a dead Wolf (collar 2375):
+        // negative control on alive wolf rejects without consuming (count stays 2), then fighter kills
+        // wolf outside peace zone, `so` casts 6387 via RequestUseItem -> MagicSkillUse(2179),
+        // wolf revives with dead=0, hp>0, lost_exp=0, and single consume (count 2->1).
+        admin_give_adena(&mut so, "HeadlessLwC", 500_000, timeout).map_err(|e| format!("so_adena: {e}"))?;
+        let inv_collar = admin_shop_buy(&mut so, "pet-summons", WOLF_COLLAR_ID, 1, timeout)
+            .map_err(|e| format!("buy_2375: {e}"))?;
+        let collar_obj = inv_collar
+            .iter()
+            .find(|i| i.item_id == WOLF_COLLAR_ID)
+            .map(|i| i.object_id)
+            .ok_or("bought Wolf Collar 2375 missing from inventory")?;
+        let inv_pet_sc = admin_shop_buy(&mut so, "supply-resurrect", PET_RES_ID, 2, timeout)
+            .map_err(|e| format!("buy_6387: {e}"))?;
+        let pet_scroll_obj = inv_pet_sc
+            .iter()
+            .find(|i| i.item_id == PET_RES_ID)
+            .map(|i| i.object_id)
+            .ok_or("bought pet scroll 6387 missing from inventory")?;
+        admin_teleport_and_appear(&mut so, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, timeout)
+            .map_err(|e| format!("so_tp_open: {e}"))?;
+        let seq_pet = so.next_seq();
+        so.use_item(collar_obj)?;
+        let pet_pkt = so
+            .wait_packet(seq_pet, Duration::from_secs(10), |p| p.opcode == Some(0xb1))
+            .map_err(|e| format!("summon Wolf 2375 missing PetInfo (0xb1): {e}"))?;
+        let pi = crate::wire_client::decode_pet_info_summary(&pet_pkt.body)
+            .map_err(|e| format!("decode PetInfo 0xb1: {e}"))?;
+        let pet_obj_id = pi.object_id;
+
+        // Negative control: scroll 6387 on ALIVE wolf rejects with ActionFailed and keeps count=2.
+        select_target(&mut so, pet_obj_id, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, timeout)
+            .map_err(|e| format!("so_select_alive_pet: {e}"))?;
+        let seq_pneg = so.next_seq();
+        so.use_item(pet_scroll_obj)?;
+        so.wait_packet(seq_pneg, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("pet scroll 6387 on alive wolf missing ActionFailed: {e}"))?;
+        so.pump(Duration::from_millis(150));
+        let pet_cnt_neg = read_item_amount_ro(db_path, "HeadlessLwC", PET_RES_ID)?;
+        if pet_cnt_neg != 2 {
+            gaps.push(format!("pet_6387_alive_neg_consumed(count={pet_cnt_neg})"));
+        }
+
+        // Equip Sword of Revolution (129) + full buffs on fighter (player scroll rounds 2-4 are done)
+        // so the Lv15 wolf dies reliably in a few swings outside peace zone.
+        admin_give_adena(&mut fighter, "HeadlessLwF", 500_000, timeout).map_err(|e| format!("fighter_adena: {e}"))?;
+        let inv_sw = admin_shop_buy(&mut fighter, "weapon-d", SWORD_OF_REVOLUTION_ID, 1, timeout)
+            .map_err(|e| format!("buy_129: {e}"))?;
+        if let Some(sw) = inv_sw.iter().find(|i| i.item_id == SWORD_OF_REVOLUTION_ID) {
+            fighter.use_item(sw.object_id)?;
+            fighter.pump(Duration::from_millis(150));
+        }
+        admin_full_buff(&mut fighter, timeout).map_err(|e| format!("fighter_full_buff: {e}"))?;
+        admin_teleport_and_appear(&mut fighter, OPEN_SPOT.0 + 40, OPEN_SPOT.1, OPEN_SPOT.2, timeout)
+            .map_err(|e| format!("fighter_tp_open: {e}"))?;
+        let seq_pdie = so.next_seq();
+        let seq_pf = fighter.next_seq();
+        select_target(&mut fighter, pet_obj_id, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, timeout)
+            .map_err(|e| format!("fighter_select_pet: {e}"))?;
+        let pkill_deadline = Instant::now() + Duration::from_secs(35);
+        let mut last_swing = Instant::now() - Duration::from_secs(2);
+        let is_pet_die = |p: &crate::wire_client::LoggedPacket| {
+            p.opcode == Some(0x06)
+                && p.body.len() >= 5
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == pet_obj_id
+        };
+        while Instant::now() < pkill_deadline && !so.packets_from(seq_pdie).any(is_pet_die) {
+            if last_swing.elapsed() >= Duration::from_millis(600) {
+                let _ = fighter.attack(pet_obj_id, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, true);
+                last_swing = Instant::now();
+            }
+            let _ = so.poll_packet(Duration::from_millis(120));
+            let _ = fighter.poll_packet(Duration::from_millis(40));
+        }
+        let _ = stop_auto_attack(&mut fighter, (OPEN_SPOT.0 + 40, OPEN_SPOT.1, OPEN_SPOT.2));
+        if !so.packets_from(seq_pdie).any(is_pet_die) {
+            let db_diag = read_pet_state_ro(db_path, collar_obj);
+            let f_atk = fighter.packets_from(seq_pf).filter(|p| p.opcode == Some(0x05)).count();
+            let f_fail = fighter.packets_from(seq_pf).filter(|p| p.opcode == Some(0x25)).count();
+            return Err(format!(
+                "fighter_did_not_kill_wolf_pet({pet_obj_id}, atk={f_atk}, fail={f_fail}, db={db_diag:?})"
+            ));
+        }
+        so.pump(Duration::from_millis(250));
+        let (pdead_before, _, pexp_dead, plost_before) = read_pet_state_ro(db_path, collar_obj)?;
+        if pdead_before != 1 {
+            gaps.push(format!("pet_6387_not_dead_in_db(dead={pdead_before})"));
+        }
+        if plost_before <= 0 {
+            gaps.push(format!("pet_6387_missing_death_exp_loss(exp={pexp_dead}, lost_exp={plost_before})"));
+        }
+
+        // Cast 6387 via RequestUseItem on dead wolf corpse -> MagicSkillUse(2179) -> revived with 100% EXP!
+        // `so` (WIT=19) already had `pet_obj_id` selected from the alive negative control; cancel first
+        // so selecting the dead corpse re-emits MyTargetSelected (0xa6).
+        let _ = so.target_cancel();
+        so.pump(Duration::from_millis(100));
+        select_target(&mut so, pet_obj_id, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, timeout)
+            .map_err(|e| format!("so_select_dead_pet: {e}"))?;
+        let seq_pr = so.next_seq();
+        so.use_item(pet_scroll_obj)?;
+        let pmsu_pkt = so
+            .wait_packet(seq_pr, timeout, |p| p.opcode == Some(0x48))
+            .map_err(|e| format!("pet scroll 6387 missing MagicSkillUse (0x48): {e}"))?;
+        let pmsu = decode_magic_skill_use(&pmsu_pkt.body).map_err(|e| format!("decode pet 0x48: {e}"))?;
+        if pmsu.skill_id != 2179 {
+            gaps.push(format!("pet_6387_wrong_skill_id(got={}, want=2179)", pmsu.skill_id));
+        }
+        let prev_deadline = Instant::now() + Duration::from_secs(22);
+        let mut pet_revived = false;
+        while Instant::now() < prev_deadline {
+            let _ = so.poll_packet(Duration::from_millis(150));
+            if so.packets_from(seq_pr).any(|p| p.opcode == Some(0x49)) {
+                return Err("pet_6387_cast_interrupted_0x49".to_string());
+            }
+            if let Ok((dead, hp, _, _)) = read_pet_state_ro(db_path, collar_obj)
+                && dead == 0
+                && hp > 0.0
+            {
+                pet_revived = true;
+                break;
+            }
+        }
+        let (pdead_after, php_after, pexp_after, plost_after) = read_pet_state_ro(db_path, collar_obj)?;
+        let pet_cnt_after = read_item_amount_ro(db_path, "HeadlessLwC", PET_RES_ID)?;
+        let expected_pexp_after = pexp_dead.saturating_add(plost_before);
+        if !pet_revived || pdead_after != 0 || php_after <= 0.0 || plost_after != 0 {
+            gaps.push(format!(
+                "pet_6387_did_not_revive(revived={pet_revived}, dead={pdead_after}, hp={php_after}, lost_exp={plost_after})"
+            ));
+        }
+        if plost_before > 0 && pexp_after != expected_pexp_after {
+            gaps.push(format!(
+                "pet_6387_exp_not_100pct_restored(exp_dead={pexp_dead}, lost_exp={plost_before}, exp_after={pexp_after}, expected={expected_pexp_after})"
+            ));
+        }
+        if pet_cnt_after != 1 {
+            gaps.push(format!("pet_6387_consume_count_mismatch(got={pet_cnt_after}, want=1)"));
+        }
+
+        fighter.logout_graceful(Duration::from_secs(2));
         Ok(())
     })();
     victim.logout_graceful(Duration::from_secs(2));
@@ -4834,24 +5844,308 @@ fn check_new_1_9_resurrect_low_wit(
             gaps.join("; "),
         ));
     }
-    Ok(format!("resurrect WIT scaling verified pure-core + live Shillien Oracle WIT=19: low={low_wit:.2}%, high={high_wit:.2}%"))
+    Ok(format!("resurrect WIT scaling + live RequestUseItem scrolls 737/3936/3959/6387 verified: low={low_wit:.2}%, high={high_wit:.2}%"))
 }
 
-fn check_new_1_10_positional_90_deg_sectors() -> Result<String, (String, Option<String>)> {
-    // Target faces +X (head = 0), so pure back axis is -X (dx=-100, dy=0).
-    // 40 deg off back axis => behind (within +/-45 deg = 90 deg sector).
+fn check_new_1_10_positional_90_deg_sectors(
+    repo_root: &Path,
+    game_port: u16,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    // 1. Pure-core 90-degree front/side/behind checks on `is_behind_target`, `position_context`,
+    //    melee `hit_chance`, and `c4_blow_land_chance_with_mode` across both ±45° boundaries.
+    //    Target faces +X (head = 0).
     let rad40 = 40.0_f64.to_radians();
-    let behind_40 = is_behind_target(-100.0 * rad40.cos(), 100.0 * rad40.sin(), 0.0, 0.0, 0);
-    // 50 deg off back axis => side (outside +/-45 deg = 90 deg sector).
     let rad50 = 50.0_f64.to_radians();
+    let behind_40 = is_behind_target(-100.0 * rad40.cos(), 100.0 * rad40.sin(), 0.0, 0.0, 0);
     let behind_50 = is_behind_target(-100.0 * rad50.cos(), 100.0 * rad50.sin(), 0.0, 0.0, 0);
-    if !behind_40 || behind_50 {
-        return Err(fail_ev(
-            "behind sector does not match C4 90-degree (+/-45 deg) geometry",
-            format!("is_behind(40deg)={behind_40} (want true), is_behind(50deg)={behind_50} (want false)"),
+    let p_back_40 = position_context(-100.0 * rad40.cos(), 100.0 * rad40.sin(), 0.0, 0.0, 0, false);
+    let p_back_50 = position_context(-100.0 * rad50.cos(), 100.0 * rad50.sin(), 0.0, 0.0, 0, false);
+    let p_front_40 = position_context(100.0 * rad40.cos(), 100.0 * rad40.sin(), 0.0, 0.0, 0, false);
+    let p_front_50 = position_context(100.0 * rad50.cos(), 100.0 * rad50.sin(), 0.0, 0.0, 0, false);
+    let mut gaps = Vec::new();
+    if !behind_40 || behind_50 || !p_back_40.behind || p_back_40.front || p_back_50.behind || p_back_50.front {
+        gaps.push(format!(
+            "rear_sector_mismatch(is_behind40={behind_40}, is_behind50={behind_50}, ctx40={p_back_40:?}, ctx50={p_back_50:?})"
         ));
     }
-    Ok("90-degree positional back sector (40°=behind, 50°=side) verified".to_string())
+    if !p_front_40.front || p_front_40.behind || p_front_50.front || p_front_50.behind {
+        gaps.push(format!(
+            "front_sector_mismatch(ctx40={p_front_40:?}, ctx50={p_front_50:?})"
+        ));
+    }
+    // Diverging combat formulas across ±45° front/side and ±45° rear/side boundaries:
+    let h_f40 = hit_chance(20.0, 20.0, p_front_40, 0.0);
+    let h_f50 = hit_chance(20.0, 20.0, p_front_50, 0.0);
+    let h_b50 = hit_chance(20.0, 20.0, p_back_50, 0.0);
+    let h_b40 = hit_chance(20.0, 20.0, p_back_40, 0.0);
+    if !(h_f40 < h_f50 && (h_f50 - h_b50).abs() < 1e-9 && h_b50 < h_b40) {
+        gaps.push(format!(
+            "melee_hit_chance_sector_divergence_failed(f40={h_f40:.4}, f50={h_f50:.4}, b50={h_b50:.4}, b40={h_b40:.4})"
+        ));
+    }
+    let mb_f40 = c4_blow_land_chance_with_mode(1.10, 50.0 / 1.1, 0.0, 1.0, 0.0, p_front_40.behind, p_front_40.front, false);
+    let mb_f50 = c4_blow_land_chance_with_mode(1.10, 50.0 / 1.1, 0.0, 1.0, 0.0, p_front_50.behind, p_front_50.front, false);
+    let mb_b50 = c4_blow_land_chance_with_mode(1.10, 50.0 / 1.1, 0.0, 1.0, 0.0, p_back_50.behind, p_back_50.front, false);
+    let mb_b40 = c4_blow_land_chance_with_mode(1.10, 50.0 / 1.1, 0.0, 1.0, 0.0, p_back_40.behind, p_back_40.front, false);
+    if !(mb_f40 < mb_f50 && (mb_f50 - mb_b50).abs() < 1e-9 && mb_b50 < mb_b40) {
+        gaps.push(format!(
+            "blow_land_sector_divergence_failed(f40={mb_f40:.4}, f50={mb_f50:.4}, b50={mb_b50:.4}, b40={mb_b40:.4})"
+        ));
+    }
+
+    // 1b. Strict non-comment/non-test Layer-1 source wiring audit of `blow_skills.rs` and `combat.rs`:
+    //     both MUST classify front/behind via `position_context(` with NO hardcoded `120.0` front-sector
+    //     override or `front = false` stub (reverting `blow_skills.rs:269` to 120° or `front = false` fails immediately).
+    let blow_rs = repo_root
+        .join("crates")
+        .join("l2-server")
+        .join("src")
+        .join("game_server")
+        .join("blow_skills.rs");
+    match fs::read_to_string(&blow_rs) {
+        Ok(raw) => {
+            let cleaned = strip_rust_comments_strings_tests_and_bots(&raw);
+            let compact: String = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+            if let Some(start) = compact.find("fn apply_blow_damage(") {
+                let end = compact[start..]
+                    .find("fn apply_charge_spender_damage(")
+                    .map(|off| start + off)
+                    .unwrap_or(compact.len());
+                let body = &compact[start..end];
+                if !body.contains("position_context(")
+                    || !body.contains(".behind")
+                    || !body.contains(".front")
+                    || body.contains("120.0")
+                    || body.contains("front = false")
+                    || body.contains("front: false")
+                    || body.contains("let front = is_facing")
+                {
+                    gaps.push("blow_skills_apply_blow_damage_positional_wiring_violation".to_string());
+                }
+            } else {
+                gaps.push("blow_skills_apply_blow_damage_not_found".to_string());
+            }
+        }
+        Err(e) => gaps.push(format!("read_blow_skills_rs_failed: {e}")),
+    }
+    let combat_rs = repo_root
+        .join("crates")
+        .join("l2-server")
+        .join("src")
+        .join("game_server")
+        .join("combat.rs");
+    match fs::read_to_string(&combat_rs) {
+        Ok(raw) => {
+            let cleaned = strip_rust_comments_strings_tests_and_bots(&raw);
+            let compact: String = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+            let pos_calls = compact.matches("position_context(").count();
+            if pos_calls < 3
+                || compact.contains("120.0")
+                || compact.contains("front = false")
+                || compact.contains("front: false")
+            {
+                gaps.push(format!(
+                    "combat_rs_positional_wiring_violation(position_context_calls={pos_calls})"
+                ));
+            }
+        }
+        Err(e) => gaps.push(format!("read_combat_rs_failed: {e}")),
+    }
+
+    // 2. Live GameServer TCP E2E: stationary Paladin Lv74 facing +X (head = 0); HP/CP reset every round.
+    //    - Rear ±45° boundary via Backstab (30): 4 THs at (-30, +23) (37.5° off back -> BEHIND ~80%)
+    //      vs 4 THs at (-23, -30) (52.5° off back -> SIDE 3%; old 120° rear sector called this BEHIND!).
+    //    - Front ±45° boundary via Mortal Blow (16, non-backstab so front/side do NOT collapse to 3%):
+    //      4 THs at (+30, +23) (37.5° off front -> FRONT ~55%) and 4 THs at (+23, +30) (52.5° off front -> SIDE ~60.5%).
+    const PALADIN_CLASS_ID: i32 = 5;
+    const TREASURE_HUNTER_CLASS_ID: i32 = 8;
+    const DAGGER_ID: i32 = 10;
+    struct SectorLiveStats {
+        bh: usize,
+        bm: usize,
+        srh: usize,
+        srm: usize,
+        fh: usize,
+        fm: usize,
+        fsh: usize,
+        fsm: usize,
+    }
+    let live_res: Result<SectorLiveStats, String> = (|| {
+        let (mut target, _) = login_or_create_char(game_port, "headless_pa_t", "HeadlessPaT", 0, timeout)?;
+        admin_set_level(&mut target, 20, timeout)?;
+        admin_change_class(&mut target, KNIGHT_CLASS_ID, timeout)?;
+        admin_set_level(&mut target, 40, timeout)?;
+        admin_change_class(&mut target, PALADIN_CLASS_ID, timeout)?;
+        admin_set_level(&mut target, 74, timeout)?;
+        let target_id = target.actor_id().ok_or("missing positional target actor_id")?;
+        let (tx, ty, tz) = {
+            admin_teleport_and_appear(&mut target, YOUNG_KELTIR_SPOT.0, YOUNG_KELTIR_SPOT.1, YOUNG_KELTIR_SPOT.2, timeout)?;
+            let keltir = wait_for_mob(&mut target, YOUNG_KELTIR_ID, true, &std::collections::HashSet::new(), 2500.0, timeout)?;
+            admin_teleport_and_appear(&mut target, keltir.x, keltir.y, keltir.z, timeout)?;
+            let seq_w = target.next_seq();
+            target.walk(keltir.x + 40, keltir.y, keltir.z, keltir.x, keltir.y, keltir.z)?;
+            let mv_pkt = target
+                .wait_packet(seq_w, timeout, |p| {
+                    p.opcode == Some(0x25)
+                        || (p.opcode == Some(0x01)
+                            && p.body.len() >= 17
+                            && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == target_id)
+                })
+                .map_err(|e| format!("target walk +X wait 0x01: {e}"))?;
+            if mv_pkt.opcode != Some(0x01) || mv_pkt.body.len() < 17 {
+                return Err(format!("target walk +X rejected or malformed (op={:?}, len={})", mv_pkt.opcode, mv_pkt.body.len()));
+            }
+            let dx = i32::from_le_bytes([mv_pkt.body[5], mv_pkt.body[6], mv_pkt.body[7], mv_pkt.body[8]]);
+            let dy = i32::from_le_bytes([mv_pkt.body[9], mv_pkt.body[10], mv_pkt.body[11], mv_pkt.body[12]]);
+            let dz = i32::from_le_bytes([mv_pkt.body[13], mv_pkt.body[14], mv_pkt.body[15], mv_pkt.body[16]]);
+            target.pump(Duration::from_millis(900));
+            (dx, dy, dz)
+        };
+
+        let spawn_th = |idx: usize, tag: &str, dx: i32, dy: i32| -> Result<C4WireClient, String> {
+            let acc = format!("headless_p{tag}{idx}");
+            let name = format!("HeadlessP{tag}{idx}");
+            let (mut c, _) = login_or_create_char(game_port, &acc, &name, 0, timeout)?;
+            admin_set_level(&mut c, 20, timeout)?;
+            admin_change_class(&mut c, ROGUE_CLASS_ID, timeout)?;
+            admin_set_level(&mut c, 40, timeout)?;
+            admin_change_class(&mut c, TREASURE_HUNTER_CLASS_ID, timeout)?;
+            admin_give_adena(&mut c, &name, 50_000, timeout)?;
+            let inv_w = admin_shop_buy(&mut c, "weapon-none", DAGGER_ID, 1, timeout)?;
+            let w_obj = inv_w
+                .iter()
+                .find(|it| it.item_id == DAGGER_ID)
+                .map(|it| it.object_id)
+                .ok_or("Dagger 10 missing")?;
+            c.use_item(w_obj)?;
+            c.pump(Duration::from_millis(160));
+            admin_teleport_and_appear(&mut c, tx + dx, ty + dy, tz, timeout)?;
+            select_target(&mut c, target_id, tx, ty, tz, timeout)?;
+            Ok(c)
+        };
+
+        let mut behind_atks = Vec::new();
+        let mut side_rear_atks = Vec::new();
+        let mut front_atks = Vec::new();
+        let mut front_side_atks = Vec::new();
+        for i in 0..4 {
+            // 37.5° off back axis (|offset|=142.5°, dist=37.8 <= 40) -> BEHIND
+            behind_atks.push(spawn_th(i, "b", -30, 23)?);
+            // 52.5° off back axis (|offset|=127.5°, dist=37.8 <= 40) -> SIDE (old 120° sector called this BEHIND!)
+            side_rear_atks.push(spawn_th(i, "s", -23, -30)?);
+            // 37.5° off front axis (|offset|=37.5°, dist=37.8 <= 40) -> FRONT
+            front_atks.push(spawn_th(i, "f", 30, 23)?);
+            // 52.5° off front axis (|offset|=52.5°, dist=37.8 <= 40) -> SIDE (old 120° sector called this FRONT!)
+            front_side_atks.push(spawn_th(i, "q", 23, 30)?);
+        }
+
+        let mut stats = SectorLiveStats {
+            bh: 0,
+            bm: 0,
+            srh: 0,
+            srm: 0,
+            fh: 0,
+            fm: 0,
+            fsh: 0,
+            fsm: 0,
+        };
+        for round in 0..3 {
+            // Restore target HP/CP before every round so the Paladin never dies mid-sample.
+            admin_set_level(&mut target, 74, timeout)?;
+            let b_seqs: Vec<u64> = behind_atks.iter().map(|c| c.next_seq()).collect();
+            let sr_seqs: Vec<u64> = side_rear_atks.iter().map(|c| c.next_seq()).collect();
+            let f_seqs: Vec<u64> = front_atks.iter().map(|c| c.next_seq()).collect();
+            let fs_seqs: Vec<u64> = front_side_atks.iter().map(|c| c.next_seq()).collect();
+            let cast_at = Instant::now();
+            for c in behind_atks.iter_mut().chain(side_rear_atks.iter_mut()) {
+                c.skill_use(30, true, false)?;
+            }
+            for c in front_atks.iter_mut().chain(front_side_atks.iter_mut()) {
+                c.skill_use(16, true, false)?;
+            }
+            let deadline = Instant::now() + Duration::from_secs(4);
+            while Instant::now() < deadline {
+                for c in behind_atks
+                    .iter_mut()
+                    .chain(side_rear_atks.iter_mut())
+                    .chain(front_atks.iter_mut())
+                    .chain(front_side_atks.iter_mut())
+                {
+                    let _ = c.poll_packet(Duration::from_millis(25));
+                }
+                let _ = target.poll_packet(Duration::from_millis(20));
+            }
+            let tally = |atks: &[C4WireClient], seqs: &[u64], hits: &mut usize, misses: &mut usize| {
+                for (c, &sq) in atks.iter().zip(seqs.iter()) {
+                    for pkt in c.packets_from(sq) {
+                        if pkt.opcode == Some(0x64)
+                            && let Ok(sm) = decode_system_message(&pkt.body)
+                        {
+                            if sm.message_id == 35 {
+                                *hits += 1;
+                                break;
+                            } else if sm.message_id == 43 {
+                                *misses += 1;
+                                break;
+                            }
+                        }
+                    }
+                }
+            };
+            tally(&behind_atks, &b_seqs, &mut stats.bh, &mut stats.bm);
+            tally(&side_rear_atks, &sr_seqs, &mut stats.srh, &mut stats.srm);
+            tally(&front_atks, &f_seqs, &mut stats.fh, &mut stats.fm);
+            tally(&front_side_atks, &fs_seqs, &mut stats.fsh, &mut stats.fsm);
+            if round < 2 {
+                let elapsed = cast_at.elapsed();
+                if elapsed < Duration::from_secs(12) {
+                    std::thread::sleep(Duration::from_secs(12) - elapsed);
+                }
+            }
+        }
+        target.logout_graceful(Duration::from_secs(1));
+        for mut c in behind_atks
+            .into_iter()
+            .chain(side_rear_atks.into_iter())
+            .chain(front_atks.into_iter())
+            .chain(front_side_atks.into_iter())
+        {
+            c.logout_graceful(Duration::from_secs(1));
+        }
+        Ok(stats)
+    })();
+    let mut live_summary = String::new();
+    match live_res {
+        Ok(st) => {
+            live_summary = format!(
+                "bs_behind={}/{}, bs_side52={}/{}, mb_front37={}/{}, mb_side52={}/{}",
+                st.bh,
+                st.bh + st.bm,
+                st.srh,
+                st.srh + st.srm,
+                st.fh,
+                st.fh + st.fm,
+                st.fsh,
+                st.fsh + st.fsm
+            );
+            if st.bh + st.bm < 10 || st.srh + st.srm < 10 || st.fh + st.fm < 10 || st.fsh + st.fsm < 10 {
+                gaps.push(format!("incomplete_sector_samples({live_summary})"));
+            } else if st.bh < 5 || st.srh > 3 || st.bh <= st.srh {
+                gaps.push(format!("live_90deg_rear_sector_failed({live_summary})"));
+            } else if st.fh < 2 || st.fsh < 2 || (st.fm + st.fsm) < 1 {
+                gaps.push(format!("live_front_side_mortal_blow_band_failed({live_summary})"));
+            }
+        }
+        Err(e) => gaps.push(format!("live_90deg_sector_err: {e}")),
+    }
+    if !gaps.is_empty() {
+        return Err(fail_ev(
+            "positional 90-degree sectors (behind/side/front) parity gap",
+            gaps.join("; "),
+        ));
+    }
+    Ok(format!("90-degree positional sectors verified ({live_summary})"))
 }
 
 fn check_new_1_11_overhit_shield_order_negate(
@@ -5485,12 +6779,6 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     if config.matches_check("c4_combat_skills::one_sided_clan_war_exp_quarter") {
         record_check(&mut ctx, "c4_combat_skills::one_sided_clan_war_exp_quarter", GROUP, check_4_11_one_sided_clan_war_exp_quarter(&config.repo_root));
     }
-    if config.matches_check("c4_combat_skills::blow_backstab_caps_shield_and_dex_crit") {
-        record_check(&mut ctx, "c4_combat_skills::blow_backstab_caps_shield_and_dex_crit", GROUP, check_new_1_4_blow_backstab_caps_shield_dex_crit());
-    }
-    if config.matches_check("c4_combat_skills::positional_angle_sectors_90_deg") {
-        record_check(&mut ctx, "c4_combat_skills::positional_angle_sectors_90_deg", GROUP, check_new_1_10_positional_90_deg_sectors());
-    }
 
     if config.matches_check("c4_combat_skills::mp_reuse_buckets_quiver_race_fortune_unlock") {
         record_check(&mut ctx, "c4_combat_skills::mp_reuse_buckets_quiver_race_fortune_unlock", GROUP, check_new_1_12_buckets_quiver_race_fortune_unlock(&config.data_dir));
@@ -5498,7 +6786,10 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
 
     // 6 balanced parallel shards (each with an isolated 0-bot server gated by `config.server_slots`)
     // eliminate cross-check state leakage and cut full-module wall time ~6x (~15.5m -> ~2.5m).
-    let shard1_ids = ["c4_combat_skills::dispel_cancel_bane_mass_rules"];
+    let shard1_ids = [
+        "c4_combat_skills::dispel_cancel_bane_mass_rules",
+        "c4_combat_skills::blow_backstab_caps_shield_and_dex_crit",
+    ];
     let shard2_ids = [
         "c4_combat_skills::live_shots_and_arrows",
         "c4_combat_skills::enchanting_beyond_plus_one",
@@ -5506,6 +6797,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     let shard3_ids = [
         "c4_combat_skills::effect_pool_20_and_debuff_refresh",
         "c4_combat_skills::curse_of_disease_heal_halving",
+        "c4_combat_skills::positional_angle_sectors_90_deg",
     ];
     let shard4_ids = [
         "c4_combat_skills::cp_combat_potions_regen",
@@ -5556,6 +6848,14 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     "c4_combat_skills::dispel_cancel_bane_mass_rules",
                     GROUP,
                     check_new_1_3_dispel_cancel_bane_mass(game_port, &config.data_dir, timeout),
+                );
+            }
+            if config.matches_check("c4_combat_skills::blow_backstab_caps_shield_and_dex_crit") {
+                record_check(
+                    &mut sub,
+                    "c4_combat_skills::blow_backstab_caps_shield_and_dex_crit",
+                    GROUP,
+                    check_new_1_4_blow_backstab_caps_shield_dex_crit(&config.repo_root, game_port, timeout),
                 );
             }
             finalize_harness(&mut sub, harness);
@@ -5620,6 +6920,14 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     "c4_combat_skills::curse_of_disease_heal_halving",
                     GROUP,
                     check_new_1_7_curse_of_disease(game_port, &config.data_dir, timeout),
+                );
+            }
+            if config.matches_check("c4_combat_skills::positional_angle_sectors_90_deg") {
+                record_check(
+                    &mut sub,
+                    "c4_combat_skills::positional_angle_sectors_90_deg",
+                    GROUP,
+                    check_new_1_10_positional_90_deg_sectors(&config.repo_root, game_port, timeout),
                 );
             }
             finalize_harness(&mut sub, harness);
@@ -5808,7 +7116,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     &mut sub,
                     "c4_combat_skills::raid_boss_curse_level_gap",
                     GROUP,
-                    check_4_15_raid_boss_curse(&mut c1, timeout),
+                    check_4_15_raid_boss_curse(game_port, timeout),
                 );
             }
             if config.matches_check("c4_combat_skills::resurrect_confirm_dlg_and_offer_guard") {
@@ -5929,6 +7237,16 @@ fn read_item_amount_ro(db_path: &Path, char_name: &str, self_id: i32) -> Result<
         |r| r.get(0),
     )
     .map_err(|e| format!("read-only item amount '{char_name}' selfId={self_id}: {e}"))
+}
+
+fn read_pet_state_ro(db_path: &Path, collar_obj_id: i32) -> Result<(i64, f64, i64, i64), String> {
+    let conn = crate::oracles::open_db_readonly(db_path)?;
+    conn.query_row(
+        "SELECT dead, hp, exp, lost_exp FROM pet_data WHERE object_id = ?1",
+        rusqlite::params![i64::from(collar_obj_id)],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+    )
+    .map_err(|e| format!("read-only pet_data state collar={collar_obj_id}: {e}"))
 }
 
 fn read_item_enchant_ro(db_path: &Path, object_id: i32) -> Result<i64, String> {

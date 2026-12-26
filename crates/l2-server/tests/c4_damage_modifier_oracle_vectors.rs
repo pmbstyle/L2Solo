@@ -264,8 +264,8 @@ fn data_audit_vectors_are_consistent_with_loaded_data() {
         .iter()
         .filter_map(Value::as_str)
         .collect();
-    assert_eq!(resist_without.len(), 7, "seven of thirteen resist keys have no current data source");
-    for key in ["cancelResist", "fireResist", "waterResist", "windResist", "earthResist", "holyResist", "darkResist"] {
+    assert_eq!(resist_without.len(), 6, "six of thirteen resist keys have no current data source");
+    for key in ["fireResist", "waterResist", "windResist", "earthResist", "holyResist", "darkResist"] {
         assert!(resist_without.contains(&key), "no-source resist key {key}");
     }
     assert_eq!(
@@ -274,7 +274,7 @@ fn data_audit_vectors_are_consistent_with_loaded_data() {
             .and_then(Value::as_array)
             .unwrap()
             .len(),
-        6
+        7
     );
 
     let traits = vec(&root, "data-audit-loaded-npc-traits").get("expected").unwrap().clone();

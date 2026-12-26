@@ -47,10 +47,9 @@ def contributionReward (itemId count : Nat) : Nat := stoneValue itemId * count
 
 def contributionAllowed (current reward limit : Nat) : Bool := current + reward ≤ limit
 
-/-- `Math.round(500 * raw / total)` for non-negative integers (`total = 0` falls
-back to divisor 1, so the result is 0). Exact half-up via `(1000*raw + total)/(2*total)`. -/
+/-- Canonical C4 floor `500 * raw / total` for non-negative integers (`total = 0` gives `0`). -/
 def stonesForTeam (raw total : Nat) : Nat :=
-  if total = 0 then 0 else (1000 * raw + total) / (2 * total)
+  if total = 0 then 0 else (500 * raw) / total
 
 def ownerThreshold (oldWasWinner : Bool) : Nat := if oldWasWinner then 10 else 35
 
@@ -290,14 +289,16 @@ def festivalFor (side : Nat) (records : List (Option Nat)) : Nat :=
       | some s => if s = side then acc + entry.1 else acc
       | none => acc) 0
 
-/-- Percentage of a seal's votes: `round(100 * votes / members)` with `members = 0 -> 0`.
-For non-negative integers, half-up rounding is the exact integer quotient
-`(200 * votes + members) / (2 * members)` (the same half-up rule as `stonesForTeam`). -/
-def percentForSeal (votes members : Nat) : Nat :=
-  if members = 0 then 0 else (200 * votes + members) / (2 * members)
+/-- Percentage of a seal's votes: canonical C4 floor `100 * votes / totalVotes`
+with `totalVotes = 0 -> 0` (excluding non-voters with `sealId = 0`). -/
+def percentForSeal (votes totalVotes : Nat) : Nat :=
+  if totalVotes = 0 then 0 else (100 * votes) / totalVotes
+
+def teamVotedCount (side : Nat) (players : List SsPlayer) : Nat :=
+  ((teamMembers side players).filter (fun p => p.sealId ≠ 0)).length
 
 def percentFor (side sealId : Nat) (players : List SsPlayer) : Nat :=
-  percentForSeal (teamVotes side sealId players) (teamMembersCount side players)
+  percentForSeal (teamVotes side sealId players) (teamVotedCount side players)
 
 def winnerOf (duskTotal dawnTotal : Nat) : Nat :=
   if duskTotal = dawnTotal then NONE else if dawnTotal < duskTotal then DUSK else DAWN

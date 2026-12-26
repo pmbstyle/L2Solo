@@ -1281,8 +1281,8 @@ function buildNpcAi(ctx) {
   });
 
   // combat loop thresholds and actions
-  for (const [id, distance] of [["out-of-reach-1499", 1499], ["out-of-reach-1500", 1500], ["out-of-reach-1501", 1501]]) {
-    push("npc.ai.combat_loop", id, { distance2d: distance }, { forgetTarget: distance >= 1500 }, "boolean+integer");
+  for (const [id, distance] of [["out-of-reach-3999", 3999], ["out-of-reach-4000", 4000], ["out-of-reach-4001", 4001]]) {
+    push("npc.ai.combat_loop", id, { distance2d: distance }, { forgetTarget: distance >= 4000 }, "boolean+integer");
   }
   for (const [id, elapsed] of [["timeout-119999", 119999], ["timeout-120000", 120000], ["timeout-120001", 120001]]) {
     push("npc.ai.combat_loop", id, { elapsedMs: elapsed }, { timeout: elapsed >= 120000 }, "boolean+integer");
@@ -1291,7 +1291,7 @@ function buildNpcAi(ctx) {
     push("npc.ai.combat_loop", id, { dist3d, atkRange }, { inAttackRange: dist3d <= atkRange + 1 }, "boolean+integer");
   }
   push("npc.ai.combat_loop", "loop-timing-constants", { source: "Npc.js combat loop + native tick" }, {
-    combatStartDelayMs: 1000, jsTickMs: 100, nativeTickHz: 32, chaseGiveUpRange: 1500, attackTimeoutMs: 120000,
+    combatStartDelayMs: 1000, jsTickMs: 100, nativeTickHz: 32, chaseGiveUpRange: 4000, attackTimeoutMs: 120000,
     targetValidity: "confusion > mostHated > current valid target; end fight when target dead/fake-dead/invalid",
     chase: "JS has LOS/A* pathing with repath on target drift; native chases straight line with no LOS/A*",
   }, "integer", "reference_data_comparison", {
@@ -1301,7 +1301,7 @@ function buildNpcAi(ctx) {
     ["target-invalid-ends", { targetValid: false }, { action: "end_fight" }],
     ["target-dead-ends", { targetDead: true }, { action: "end_fight" }],
     ["target-fake-dead-ends", { targetFakeDead: true }, { action: "end_fight" }],
-    ["distance-1500-forgets-one-target", { distance2d: 1500, hatedCount: 2 }, { action: "forget_target_retarget", nativeAction: "end_fight" }],
+    ["distance-4000-forgets-one-target", { distance2d: 4000, hatedCount: 2 }, { action: "forget_target_retarget", nativeAction: "end_fight" }],
     ["timeout-forgets-one-target", { elapsedMs: 120000, hatedCount: 2 }, { action: "forget_target_retarget", nativeAction: "end_fight" }],
     ["no-los-no-straight-walk-path", { sees: false, straightWalk: false }, { action: "request_astar_path" }],
     ["no-los-straight-walk", { sees: false, straightWalk: true }, { action: "move_straight" }],
@@ -1311,6 +1311,15 @@ function buildNpcAi(ctx) {
     push("npc.ai.combat_loop", "action-" + id, input, expected, "boolean+integer", "reference_formula", {
       currentL2SoloBehavior: "hot loop keeps one target, melee-only, no LOS/A* pathing; timeout/out-of-reach ends fight.",
     });
+  }
+
+  for (const [id, distance3d, dz] of [
+    ["chase-3d-below-4000", 3999, 500],
+    ["chase-3d-diagonal-4005", 4005.36, 450],
+    ["chase-dz-501-drops", 501, 501],
+    ["chase-dz-neg-501-drops", 501, -501],
+  ]) {
+    push("npc.ai.combat_loop", id, { distance3d, dz }, { forgetTarget: distance3d >= 4000 || Math.abs(dz) > 500 }, "boolean+float");
   }
 
   // wander / return-home

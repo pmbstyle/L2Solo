@@ -107,10 +107,16 @@ impl ChildGuard {
 
         let _ = fs::remove_file(ready_file);
         let config_env = config_override.unwrap_or(&default_ini);
+        // Isolate live E2E assertions from any optional local gitignored `data/Geodata` symlink
+        // so tests match CI's geodata-free fixture deterministically.
+        let no_geodata_dir = db_path
+            .parent()
+            .map_or_else(|| PathBuf::from("/nonexistent-e2e-geodata"), |p| p.join("__no_geodata__"));
 
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_l2-server"));
         cmd.env_remove("L2NODE_SHARED_CONFIG_FILE")
             .env("L2NODE_CONFIG_FILE", config_env)
+            .env("L2NODE_GEODATA_DIR", &no_geodata_dir)
             .arg("--config")
             .arg(&default_ini)
             .arg("--data-dir")

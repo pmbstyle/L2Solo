@@ -16,11 +16,17 @@ use l2_c4_protocol::game_responses::{encode_action_failed, encode_console_text, 
 use l2_cold_world_core::rates::roll_spoil_group;
 use l2_cold_world_core::rewards::calc_spoil_magic_success;
 use l2_cold_world_core::rng::FnRng;
+use l2_items_core::paperdoll::PickupRefusal;
 use l2_skills_core::skill_rules::resolve_rule;
+use std::collections::{BTreeSet, HashMap};
 
 use crate::persistence::AddItemSpec;
 
 use super::combat::enter_npc_combat;
+use super::ground_items::{
+    item_wire_props, resolve_party_item_recipient, PartyLootPlan, ProjectedItemDelta,
+    CONSOLE_INVENTORY_FULL, CONSOLE_LOAD_LIMIT_EXCEEDED,
+};
 use super::npc_world::NpcSpoilState;
 use super::*;
 
@@ -400,48 +406,145 @@ pub(super) fn land_sweep(
     if rolled.is_empty() {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
-    }
-    for (item_id, amount) in rolled {
-        let (name, stackable, _mass) =
-            super::kill_rewards::dropped_item_meta(world_data, item_id);
-        let slot = world_data
-            .item_wire
-            .get(&item_id)
-            .map(|wire| {
-                if wire.class1 == 0 || wire.class1 == 1 {
-                    wire.slot as i32
-                } else {
-                    0
-                }
-            })
-            .unwrap_or(0);
-        let add_res = {
-            let Ok(mut st) = store.lock() else {
-                return;
-            };
-            st.add_item(
-                char_id,
-                AddItemSpec {
-                    self_id: item_id,
-                    name,
-                    amount: amount.min(i64::MAX as u64) as i64,
-                    enchant: 0,
-                    slot,
-                    stackable,
-                },
-            )
-        };
-        if add_res.is_err() {
-            continue;
+        if let Some(npc) = state.npc_world.npcs.get_mut(&target_id) {
+            if let Some(spoil) = npc.spoil.as_mut() {
+                spoil.swept = true;
+            }
         }
-        let _ = super::items::refresh_actor_equipment_and_stats(
-            world_data, store, state, conn_id, true, false, true, outbound,
-        );
+        remove_swept_corpse(state, target_id, outbound);
+        return;
+    }
+
+    let party_alloc = state.hot_world.get_entity(target_id).and_then(|snap| {
+        super::party::eligible_party_loot_members(state, char_id, snap.x, snap.y, snap.z)
+    });
+    let mut planned_cursor: Option<(u64, usize)> = None;
+    let mut pending_by_char: HashMap<i64, Vec<ProjectedItemDelta>> = HashMap::new();
+    let mut planned_awards: Vec<(u64, i64, AddItemSpec)> = Vec::with_capacity(rolled.len());
+    let mut refusal: Option<(u64, PickupRefusal)> = None;
+
+    {
+        let Ok(st) = store.lock() else {
+            return;
+        };
+        for (item_id, raw_amount) in rolled {
+            let amount = raw_amount.min(i64::MAX as u64) as i64;
+            let (name, _meta_stackable, _meta_mass) =
+                super::kill_rewards::dropped_item_meta(world_data, item_id);
+            let (stackable, mass) = item_wire_props(world_data, item_id);
+            let slot = world_data
+                .item_wire
+                .get(&item_id)
+                .map(|wire| {
+                    if wire.class1 == 0 || wire.class1 == 1 {
+                        wire.slot as i32
+                    } else {
+                        0
+                    }
+                })
+                .unwrap_or(0);
+            let start_cursor = planned_cursor.map(|(_, c)| c);
+            match resolve_party_item_recipient(
+                world_data,
+                &st,
+                state,
+                conn_id,
+                char_id,
+                party_alloc.as_ref(),
+                true,
+                start_cursor,
+                item_id,
+                0,
+                stackable,
+                mass,
+                amount,
+                false,
+                &pending_by_char,
+            ) {
+                PartyLootPlan::Award(target) => {
+                    if let Some(next_c) = target.next_cursor {
+                        planned_cursor = Some(next_c);
+                    }
+                    pending_by_char
+                        .entry(target.char_id)
+                        .or_default()
+                        .push(ProjectedItemDelta {
+                            self_id: item_id,
+                            amount,
+                            enchant: 0,
+                            stackable,
+                            mass,
+                            has_pet_data: false,
+                        });
+                    planned_awards.push((
+                        target.conn_id,
+                        target.char_id,
+                        AddItemSpec {
+                            self_id: item_id,
+                            name,
+                            amount,
+                            enchant: 0,
+                            slot,
+                            stackable,
+                        },
+                    ));
+                }
+                PartyLootPlan::Refused {
+                    notify_conn_id,
+                    reason,
+                } => {
+                    refusal = Some((notify_conn_id, reason));
+                    break;
+                }
+            }
+        }
+    }
+
+    if let Some((notify_conn_id, reason)) = refusal {
+        let fail = encode_action_failed();
+        let msg_id = match reason {
+            PickupRefusal::Slots => CONSOLE_INVENTORY_FULL,
+            PickupRefusal::Weight => CONSOLE_LOAD_LIMIT_EXCEEDED,
+        };
+        let txt = encode_console_text(msg_id, &[]);
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        queue_send(&mut state.sessions, notify_conn_id, &txt, outbound);
+        return;
+    }
+
+    // Persist ALL swept spoil items inside one atomic SQLite transaction before
+    // advancing the party loot cursor or removing the corpse.
+    let batch: Vec<(i64, AddItemSpec)> = planned_awards
+        .iter()
+        .map(|(_, rchar, spec)| (*rchar, spec.clone()))
+        .collect();
+    let persist_res = {
+        let Ok(mut st) = store.lock() else {
+            return;
+        };
+        st.add_items_atomic(&batch)
+    };
+    if persist_res.is_err() {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+
+    if let Some((pid, next_cursor)) = planned_cursor {
+        state.sim.parties.commit_party_loot_cursor(pid, next_cursor);
+    }
+    let mut refreshed = BTreeSet::new();
+    for (rconn, _rchar, spec) in &planned_awards {
+        if refreshed.insert(*rconn) {
+            let _ = super::items::refresh_actor_equipment_and_stats(
+                world_data, store, state, *rconn, true, false, true, outbound,
+            );
+        }
         super::ground_items::transmit_pickup_console_text(
             state,
-            conn_id,
-            item_id,
-            amount.min(i64::MAX as u64) as i64,
+            *rconn,
+            spec.self_id,
+            spec.amount,
             outbound,
         );
     }
@@ -613,6 +716,9 @@ mod tests {
             summon_item_id_ot: 0,
             summon_item_consume_steps: 0,
             summon_is_cubic: false,
+                summon_activation_time_s: 0,
+                summon_activation_chance: 0,
+                summon_save_cubic_on_exit: false,
             levels: vec![1],
             level_defs: vec![SkillLevelDef {
                 level: 1,
@@ -1381,5 +1487,245 @@ mod tests {
             !f.state.npc_world.npcs.contains_key(&mob_id),
             "unspoiled corpse decays at its normal 500 ms corpse time"
         );
+    }
+
+    #[test]
+    fn party_spoil_loot_modes_respect_0_1_2_3_4_full_skip_and_refusal() {
+        let mut f = spoil_fixture(1, 100.0, false);
+        let p1 = f.player_id;
+        let p2 = add_second_player(&mut f, 1, "PartySweepPeer");
+        let p1_id = i64::from(p1);
+        let p2_id = i64::from(p2);
+        let pid = f
+            .state
+            .sim
+            .parties
+            .insert_test_party(p1_id, 0, &[(p1_id, "Sweeper"), (p2_id, "PartySweepPeer")]);
+        let item_count = |st: &Arc<Mutex<WorldStore>>, char_id: i64, self_id: u32| -> i64 {
+            st.lock()
+                .unwrap()
+                .character_by_id(char_id)
+                .unwrap()
+                .items
+                .iter()
+                .filter(|it| it.self_id == self_id)
+                .map(|it| it.amount)
+                .sum()
+        };
+        let reset_corpse = |state: &mut WorldState, mob_id: u32, npc_self_id: u32, x: f32| {
+            let mut template = test_mob(npc_self_id, 1, 100.0);
+            template.self_id = npc_self_id;
+            let template = Arc::new(template);
+            state.npc_world.npcs.insert(
+                mob_id,
+                super::super::npc_world::NpcInstance {
+                    id: mob_id,
+                    template: Arc::clone(&template),
+                    blueprint: Some(Arc::new(super::super::npc_world::SpawnBlueprint {
+                        template,
+                        fixed_coord: None,
+                        bounds: Arc::from([]),
+                        respawn_sec: 10,
+                        bias_sec: 0,
+                        period: SpawnPeriod::Always,
+                        aggro_radius: 0.0,
+                        clan_name: Arc::from(""),
+                        help_radius: 0.0,
+                        has_spoils: true,
+                    })),
+                    head: 0,
+                    dead: true,
+                    state_run: false,
+                    state_attack: false,
+                    show_summon_animation: false,
+                    combat: None,
+                    spoil: Some(NpcSpoilState {
+                        spoiled: true,
+                        swept: false,
+                        spoiler_id: p1_id,
+                        spoiled_at_ms: 1,
+                    }),
+                    sown: None,
+                    home_x: x as i32,
+                    home_y: PLAYER_Y as i32,
+                    home_z: PLAYER_Z as i32,
+                },
+            );
+            let _ = state.hot_world.upsert_entity(EntitySpec {
+                entity_id: mob_id,
+                flags: 0,
+                hp: 0.0,
+                max_hp: 100.0,
+                mp: 0.0,
+                max_mp: 44.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x,
+                y: PLAYER_Y,
+                z: PLAYER_Z,
+                move_speed: 0.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            });
+        };
+
+        let mut out = Vec::new();
+        // Modes 0, 1, 3 must keep spoil on sweeper (p1) and leave loot_cursor untouched.
+        for mode in [0, 1, 3] {
+            let p1_before = item_count(&f.store, p1_id, SPOIL_ITEM_ID);
+            let p2_before = item_count(&f.store, p2_id, SPOIL_ITEM_ID);
+            f.state.sim.parties.groups_mut_for_test(pid, mode, 1);
+            reset_corpse(&mut f.state, 999_001, MOB_SELF_ID, MOB_X as f32);
+            out.clear();
+            land_sweep(&f.world_data, &f.store, &mut f.state, 1, p1, 999_001, &mut out);
+            assert_eq!(
+                item_count(&f.store, p1_id, SPOIL_ITEM_ID),
+                p1_before + 1,
+                "mode {mode} must award spoil to sweeper"
+            );
+            assert_eq!(
+                item_count(&f.store, p2_id, SPOIL_ITEM_ID),
+                p2_before,
+                "mode {mode} must not route spoil to p2"
+            );
+            assert_eq!(
+                f.state.sim.parties.party_loot_cursor(pid),
+                1,
+                "mode {mode} spoil must not advance loot_cursor"
+            );
+        }
+
+        // Mode 4 (By Turn incl. Spoil): cursor 0 -> p1 (cursor 1), cursor 1 -> p2 (cursor 2).
+        let p1_b4 = item_count(&f.store, p1_id, SPOIL_ITEM_ID);
+        let p2_b4 = item_count(&f.store, p2_id, SPOIL_ITEM_ID);
+        f.state.sim.parties.groups_mut_for_test(pid, 4, 0);
+        reset_corpse(&mut f.state, 999_002, MOB_SELF_ID, MOB_X as f32);
+        land_sweep(&f.world_data, &f.store, &mut f.state, 1, p1, 999_002, &mut out);
+        reset_corpse(&mut f.state, 999_003, MOB_SELF_ID, MOB_X as f32);
+        land_sweep(&f.world_data, &f.store, &mut f.state, 1, p1, 999_003, &mut out);
+        assert_eq!(item_count(&f.store, p1_id, SPOIL_ITEM_ID), p1_b4 + 1);
+        assert_eq!(item_count(&f.store, p2_id, SPOIL_ITEM_ID), p2_b4 + 1);
+        assert_eq!(f.state.sim.parties.party_loot_cursor(pid), 2);
+
+        // Mode 2 (Random incl. Spoil): over repeated sweeps, both members receive spoils.
+        let p1_m2 = item_count(&f.store, p1_id, SPOIL_ITEM_ID);
+        let p2_m2 = item_count(&f.store, p2_id, SPOIL_ITEM_ID);
+        f.state.sim.parties.groups_mut_for_test(pid, 2, 0);
+        for i in 0..24u32 {
+            reset_corpse(&mut f.state, 999_100 + i, MOB_SELF_ID, MOB_X as f32);
+            land_sweep(&f.world_data, &f.store, &mut f.state, 1, p1, 999_100 + i, &mut out);
+        }
+        assert!(item_count(&f.store, p1_id, SPOIL_ITEM_ID) > p1_m2);
+        assert!(item_count(&f.store, p2_id, SPOIL_ITEM_ID) > p2_m2);
+        assert_eq!(f.state.sim.parties.party_loot_cursor(pid), 0);
+
+        // Full inventory skip in mode 4: fill p2 to 80 slots; cursor 1 must skip p2 -> p1 (cursor 3).
+        {
+            let mut st = f.store.lock().unwrap();
+            for _ in 0..80 {
+                st.add_item(
+                    p2_id,
+                    AddItemSpec {
+                        self_id: 1,
+                        name: "Short Sword".to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: false,
+                    },
+                )
+                .unwrap();
+            }
+        }
+        let p1_skip = item_count(&f.store, p1_id, SPOIL_ITEM_ID);
+        let p2_skip = item_count(&f.store, p2_id, SPOIL_ITEM_ID);
+        f.state.sim.parties.groups_mut_for_test(pid, 4, 1);
+        reset_corpse(&mut f.state, 999_004, MOB_SELF_ID, MOB_X as f32);
+        land_sweep(&f.world_data, &f.store, &mut f.state, 1, p1, 999_004, &mut out);
+        assert_eq!(item_count(&f.store, p1_id, SPOIL_ITEM_ID), p1_skip + 1);
+        assert_eq!(item_count(&f.store, p2_id, SPOIL_ITEM_ID), p2_skip);
+        assert_eq!(f.state.sim.parties.party_loot_cursor(pid), 3);
+
+        // Negative control: when BOTH members are full, sweep refuses and preserves the corpse unswept.
+        {
+            let mut st = f.store.lock().unwrap();
+            for _ in 0..80 {
+                st.add_item(
+                    p1_id,
+                    AddItemSpec {
+                        self_id: 1,
+                        name: "Short Sword".to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: false,
+                    },
+                )
+                .unwrap();
+            }
+        }
+        f.state.sim.parties.groups_mut_for_test(pid, 4, 1);
+        reset_corpse(&mut f.state, 999_005, MOB_SELF_ID, MOB_X as f32);
+        out.clear();
+        land_sweep(&f.world_data, &f.store, &mut f.state, 1, p1, 999_005, &mut out);
+        let ops: Vec<u8> = packets_of(&out).iter().map(|p| p[0]).collect();
+        assert!(ops.contains(&0x25), "ActionFailed expected when all recipients full");
+        let p2_sysmsgs: Vec<i32> = out
+            .iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(2, frame) if frame.len() >= 7 && frame[2] == 0x64 => {
+                    Some(i32::from_le_bytes([frame[3], frame[4], frame[5], frame[6]]))
+                }
+                _ => None,
+            })
+            .collect();
+        assert!(
+            p2_sysmsgs.contains(&CONSOLE_INVENTORY_FULL),
+            "first blocked turn recipient (conn 2) must receive inventory-full SysMsg 129, got {p2_sysmsgs:?}"
+        );
+        assert!(f.state.npc_world.npcs.contains_key(&999_005), "corpse must remain unswept");
+        assert!(!f.state.npc_world.npcs[&999_005].spoil.unwrap().swept);
+        assert_eq!(f.state.sim.parties.party_loot_cursor(pid), 1);
+
+        // Regression: pending delta for an already-held stackable item must NOT allocate a phantom slot
+        // at 79/80 inventory slots when checking a new stackable item.
+        {
+            let mut st = f.store.lock().unwrap();
+            let ch_items = st.character_by_id(p1_id).unwrap().items;
+            let first_sword = ch_items.iter().find(|it| it.self_id == 1).unwrap().id;
+            let _ = st.consume_item(p1_id, first_sword, 1, false).unwrap();
+            let st_ref = &st;
+            let already_held = super::super::ground_items::ProjectedItemDelta {
+                self_id: SPOIL_ITEM_ID,
+                amount: 1,
+                enchant: 0,
+                stackable: true,
+                mass: 0.0,
+                has_pet_data: false,
+            };
+            let new_item_refusal = super::super::ground_items::actor_pickup_capacity_refusal(
+                &f.world_data,
+                st_ref,
+                p1_id,
+                4,
+                0,
+                100_000.0,
+                1831,
+                0,
+                true,
+                0.0,
+                1,
+                false,
+                &[already_held],
+            );
+            assert_eq!(
+                new_item_refusal, None,
+                "pending already-held stackable must not consume an extra slot at 79/80"
+            );
+        }
     }
 }

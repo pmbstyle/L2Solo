@@ -5,8 +5,11 @@
 //! - 2 dynamic runtime service NPC Gatekeepers (Goddard `8275` Tatiana, Rune `8320` Ilyana,
 //!   spawned by `data_loader.rs`) explicitly verified live over TCP
 //! - Cross-reference integrity across ALL `data/Npcs/*.json` templates (fails on any error or empty set)
-//! - Live TCP sweep targets EACH town's exact `expected_gk_id` and verifies gatekeeper teleport HTML
-//! - Negative control asserts exact `ActionFailed (0x25)` and no `NpcHtmlMessage (0x0f)`
+//! - Live TCP sweep targets EACH town's exact `expected_gk_id`, parses its teleport menu,
+//!   rejects invalid/foreign routes and `fee - 1` adena, executes a real paid town-to-town teleport,
+//!   and verifies wire (`0x1b`/`0x28`) plus read-only SQLite fee deduction and coordinate persistence
+//! - Invalid NPC negative guard pairs nonexistent/negative NPC `Action` and spoofed/out-of-range
+//!   bypasses with a full live Gatekeeper service transaction (refusal + paid teleport + DB delta)
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
@@ -14,12 +17,14 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use l2_c4_protocol::wire::PacketWriter;
+use l2_quest_core::beginner_defs;
 use l2_quest_core::declarative::{
-    drop_roll_passes, on_kill as decl_on_kill, pick_cascade_drop, ActorContext, CascadeSlotOutcome,
-    DeclarativeQuestDef, DropAmount, DropDef, DropItemSpec, DropOutcome, QuestOutcome, QuestStatus,
-    SideDrop, StageDef, StageType, TransformRule,
+    compiled_meta, drop_roll_passes, on_kill as decl_on_kill, pick_cascade_drop, ActorContext,
+    CascadeSlotOutcome, DeclarativeQuestDef, DropAmount, DropDef, DropItemSpec, DropOutcome,
+    QuestOutcome, QuestStatus, SideDrop, StageDef, StageType, TransformRule,
 };
 use l2_quest_core::forest_watch;
+use l2_quest_core::low_level_defs;
 use l2_quest_core::registry::{disabled_reason, DISABLED_QUEST_REASONS};
 use l2_quest_core::runtime_rules::evaluate_quest_spawn_ownership;
 use l2_quest_core::scripted::{self, QuestAction, ScriptedContext};
@@ -30,6 +35,10 @@ use l2_quest_core::third_profession::{
 };
 use serde_json::Value;
 
+use crate::oracles::parity_helpers::{
+    admin_change_class, admin_full_buff, admin_give_adena, admin_set_level, admin_shop_buy,
+    login_or_create_char, open_admin_panel, read_char_adena_ro, read_char_ro,
+};
 use crate::oracles::{
     open_db_readonly, oracle_base_ini_content, oracle_env, OracleConfig, OracleCtx,
     OracleModuleResult,
@@ -37,12 +46,91 @@ use crate::oracles::{
 use crate::server_harness::{HarnessOptions, ServerHarness};
 use crate::smokes::{dist_2d, ensure_char, login_and_read, select_target};
 use crate::wire_client::{
-    decode_npc_html_message, decode_npc_info_header, decode_teleport_to_location, C4WireClient,
+    decode_die, decode_items_list, decode_magic_skill_use, decode_npc_html_message,
+    decode_npc_info_header, decode_purchase_list, decode_quest_list, decode_speak,
+    decode_teleport_to_location, C4WireClient, NpcInfoHeader,
 };
 
 pub(crate) const GROUP: &str = "npc_dialogs_town_services";
 const ACCOUNT: &str = "headless_1";
 const CHAR_NAME: &str = "HeadlessChar1";
+const INV_ACCOUNT: &str = "headless_inv";
+const INV_CHAR_NAME: &str = "HeadlessInvNpc";
+const CAT_ACCOUNT: &str = "headless_cat";
+const CAT_CHAR_NAME: &str = "HeadlessCat1";
+const GIRAN_CLARISSA_POS: (i32, i32, i32) = (83_396, 147_904, -3_404);
+const DION_GK_DEST: (i32, i32, i32) = (15_670, 142_983, -2_705);
+const DION_SABRIN_POS: (i32, i32, i32) = (17_999, 144_484, -3_046);
+const DION_TRISHA_ID: i32 = 7059;
+const YOUNG_KELTIR_ID: i32 = 545;
+const YOUNG_KELTIR_POS: (i32, i32, i32) = (-87_140, 251_482, -3_608);
+const MONSTER_EYE_TRACKER_ID: i32 = 331;
+const MONSTER_EYE_TRACKER_POS: (i32, i32, i32) = (136_288, -173_530, -1_777);
+const QUEEN_ANT_ID: i32 = 12_001;
+const QUEEN_ANT_LARVA_ID: i32 = 12_002;
+const TANUKIA_ID: i32 = 5062;
+const TANUKIA_POS: (i32, i32, i32) = (23_048, 56_322, -3_376);
+const QUEEN_ANT_POS: (i32, i32, i32) = (-21_610, 181_594, -5_734);
+
+struct CrossRefLiveSample {
+    spawn_file: &'static str,
+    npc_id: i32,
+    /// Wire template ID emitted in `NpcInfo (0x16)` (`template.displayId` when present, else `selfId`).
+    wire_id: i32,
+    name: &'static str,
+    x: i32,
+    y: i32,
+    z: i32,
+    attackable_mob: bool,
+}
+
+const CROSS_REF_SPAWN_FILE_SAMPLES: &[CrossRefLiveSample] = &[
+    CrossRefLiveSample { spawn_file: "spawns.json", npc_id: 7496, wire_id: 7496, name: "Partisan Ordery Brakel", x: 50_343, y: 111_282, z: -1_970, attackable_mob: false },
+    CrossRefLiveSample { spawn_file: "c4_goddard_rune.json", npc_id: 8837, wire_id: 8731, name: "Adventure Guild Member", x: 144_604, y: -57_124, z: -2_976, attackable_mob: false },
+    CrossRefLiveSample { spawn_file: "c4_heine.json", npc_id: 7917, wire_id: 7917, name: "Dupuis", x: 106_938, y: 218_283, z: -3_672, attackable_mob: false },
+    CrossRefLiveSample { spawn_file: "c4_quest_600_spawns.json", npc_id: 8388, wire_id: 8388, name: "Mina", x: 59_626, y: -41_684, z: -3_000, attackable_mob: false },
+    CrossRefLiveSample { spawn_file: "c4_quest_content.json", npc_id: 7956, wire_id: 7956, name: "Nanarin", x: 17_025, y: 146_070, z: -3_074, attackable_mob: false },
+    CrossRefLiveSample { spawn_file: "c4_symbol_makers.json", npc_id: 8046, wire_id: 8046, name: "Marsden", x: -81_520, y: 152_256, z: -3_120, attackable_mob: false },
+    CrossRefLiveSample { spawn_file: "clan_halls.json", npc_id: 12_861, wire_id: 12_861, name: "Seth", x: 19_996, y: 146_216, z: -3_112, attackable_mob: false },
+    CrossRefLiveSample { spawn_file: "c4_low_level_raid_bosses.json", npc_id: 10_019, wire_id: 10_019, name: "Pan Dryad", x: 7_352, y: 169_433, z: -3_172, attackable_mob: true },
+    CrossRefLiveSample { spawn_file: "c4_raid_bosses.json", npc_id: 10_001, wire_id: 10_001, name: "Greyclaw Kutus", x: -54_464, y: 146_572, z: -2_400, attackable_mob: true },
+    CrossRefLiveSample { spawn_file: "c4_mobius_monsters.json", npc_id: 5065, wire_id: 5065, name: "Roko", x: 36_148, y: 81_950, z: -3_592, attackable_mob: true },
+];
+
+fn count_missing_spawn_refs(spawns: &[SpawnEntry], templates: &HashSet<i32>) -> usize {
+    spawns
+        .iter()
+        .filter(|s| !templates.contains(&s.self_id))
+        .count()
+}
+
+fn check_coverage_thresholds(
+    spawn_defs: usize,
+    exp_defs: usize,
+    skill_rows: usize,
+    exp_sk_rows: usize,
+    gb_count: usize,
+    exp_gb: usize,
+) -> Result<(), String> {
+    if spawn_defs >= exp_defs && gb_count >= exp_gb && skill_rows >= exp_sk_rows {
+        Ok(())
+    } else {
+        Err(format!(
+            "spawn_defs={spawn_defs}/{exp_defs} skill_rows={skill_rows}/{exp_sk_rows} grand_boss={gb_count}/{exp_gb}"
+        ))
+    }
+}
+
+fn decode_attack_header(body: &[u8]) -> Option<(i32, i32, i32, u8)> {
+    if body.len() < 14 || body[0] != 0x05 {
+        return None;
+    }
+    let src_id = i32::from_le_bytes([body[1], body[2], body[3], body[4]]);
+    let dest_id = i32::from_le_bytes([body[5], body[6], body[7], body[8]]);
+    let dmg = i32::from_le_bytes([body[9], body[10], body[11], body[12]]);
+    let flags = body[13];
+    Some((src_id, dest_id, dmg, flags))
+}
 
 struct TownAnchor {
     name: &'static str,
@@ -54,25 +142,34 @@ struct TownAnchor {
     /// True when the town Gatekeeper is declared in static `data/Npcs/Spawns/*.json`.
     /// False for dynamic runtime service NPCs (Goddard `8275` Tatiana, Rune `8320` Ilyana).
     static_gk_spawn: bool,
+    /// Canonical safe town/harbor/guild paid destination exercised by `all_town_live_sweep`.
+    tp_dest_id: u32,
+    tp_x: i32,
+    tp_y: i32,
+    tp_z: i32,
+    tp_fee: i64,
 }
 
 const ALL_C4_TOWNS: &[TownAnchor] = &[
-    TownAnchor { name: "Talking Island", x: -84108, y: 244604, z: -3729, expected_gk_id: 7006, expected_gk_name: "Roxxy", static_gk_spawn: true },
-    TownAnchor { name: "Elven Village", x: 46926, y: 51511, z: -2977, expected_gk_id: 7146, expected_gk_name: "Mirabel", static_gk_spawn: true },
-    TownAnchor { name: "Dark Elven Village", x: 9670, y: 15537, z: -4574, expected_gk_id: 7134, expected_gk_name: "Jasmine", static_gk_spawn: true },
-    TownAnchor { name: "Orc Village", x: -45264, y: -112512, z: -235, expected_gk_id: 7576, expected_gk_name: "Tamil", static_gk_spawn: true },
-    TownAnchor { name: "Dwarven Village", x: 115072, y: -178176, z: -906, expected_gk_id: 7540, expected_gk_name: "Wirphy", static_gk_spawn: true },
-    TownAnchor { name: "Gludin", x: -80752, y: 149776, z: -3044, expected_gk_id: 7320, expected_gk_name: "Richlin", static_gk_spawn: true },
-    TownAnchor { name: "Gludio", x: -12736, y: 122816, z: -3114, expected_gk_id: 7256, expected_gk_name: "Bella", static_gk_spawn: true },
-    TownAnchor { name: "Dion", x: 15631, y: 142885, z: -2704, expected_gk_id: 7059, expected_gk_name: "Trisha", static_gk_spawn: true },
-    TownAnchor { name: "Giran", x: 83396, y: 147904, z: -3404, expected_gk_id: 7080, expected_gk_name: "Clarissa", static_gk_spawn: true },
-    TownAnchor { name: "Oren", x: 82992, y: 53171, z: -1492, expected_gk_id: 7177, expected_gk_name: "Valentina", static_gk_spawn: true },
-    TownAnchor { name: "Hunters Village", x: 117129, y: 76917, z: -2689, expected_gk_id: 7233, expected_gk_name: "Esmeralda", static_gk_spawn: true },
-    TownAnchor { name: "Aden", x: 146737, y: 25807, z: -2013, expected_gk_id: 7848, expected_gk_name: "Elisa", static_gk_spawn: true },
-    TownAnchor { name: "Heine", x: 111386, y: 219413, z: -3544, expected_gk_id: 7899, expected_gk_name: "Flauen", static_gk_spawn: true },
-    TownAnchor { name: "Goddard", x: 147966, y: -55228, z: -2728, expected_gk_id: 8275, expected_gk_name: "Tatiana", static_gk_spawn: false },
-    TownAnchor { name: "Rune", x: 43824, y: -47664, z: -792, expected_gk_id: 8320, expected_gk_name: "Ilyana", static_gk_spawn: false },
+    TownAnchor { name: "Talking Island", x: -84108, y: 244604, z: -3729, expected_gk_id: 7006, expected_gk_name: "Roxxy", static_gk_spawn: true, tp_dest_id: 15, tp_x: -80826, tp_y: 149775, tp_z: -3043, tp_fee: 18000 },
+    TownAnchor { name: "Elven Village", x: 46926, y: 51511, z: -2977, expected_gk_id: 7146, expected_gk_name: "Mirabel", static_gk_spawn: true, tp_dest_id: 2, tp_x: -12672, tp_y: 122776, tp_z: -3116, tp_fee: 3700 },
+    TownAnchor { name: "Dark Elven Village", x: 9670, y: 15537, z: -4574, expected_gk_id: 7134, expected_gk_name: "Jasmine", static_gk_spawn: true, tp_dest_id: 14, tp_x: -12672, tp_y: 122776, tp_z: -3116, tp_fee: 4300 },
+    TownAnchor { name: "Orc Village", x: -45264, y: -112512, z: -235, expected_gk_id: 7576, expected_gk_name: "Tamil", static_gk_spawn: true, tp_dest_id: 16, tp_x: -80826, tp_y: 149775, tp_z: -3043, tp_fee: 3000 },
+    TownAnchor { name: "Dwarven Village", x: 115072, y: -178176, z: -906, expected_gk_id: 7540, expected_gk_name: "Wirphy", static_gk_spawn: true, tp_dest_id: 16, tp_x: -80826, tp_y: 149775, tp_z: -3043, tp_fee: 3000 },
+    TownAnchor { name: "Gludin", x: -80752, y: 149776, z: -3044, expected_gk_id: 7320, expected_gk_name: "Richlin", static_gk_spawn: true, tp_dest_id: 12, tp_x: -12672, tp_y: 122776, tp_z: -3116, tp_fee: 2900 },
+    TownAnchor { name: "Gludio", x: -12736, y: 122816, z: -3114, expected_gk_id: 7256, expected_gk_name: "Bella", static_gk_spawn: true, tp_dest_id: 5, tp_x: -80826, tp_y: 149775, tp_z: -3043, tp_fee: 2900 },
+    TownAnchor { name: "Dion", x: 15631, y: 142885, z: -2704, expected_gk_id: 7059, expected_gk_name: "Trisha", static_gk_spawn: true, tp_dest_id: 18, tp_x: -12672, tp_y: 122776, tp_z: -3116, tp_fee: 4100 },
+    TownAnchor { name: "Giran", x: 83396, y: 147904, z: -3404, expected_gk_id: 7080, expected_gk_name: "Clarissa", static_gk_spawn: true, tp_dest_id: 136, tp_x: 47942, tp_y: 186764, tp_z: -3485, tp_fee: 6300 },
+    TownAnchor { name: "Oren", x: 82992, y: 53171, z: -1492, expected_gk_id: 7177, expected_gk_name: "Valentina", static_gk_spawn: true, tp_dest_id: 49, tp_x: 117088, tp_y: 76931, tp_z: -2696, tp_fee: 4900 },
+    TownAnchor { name: "Hunters Village", x: 117129, y: 76917, z: -2689, expected_gk_id: 7233, expected_gk_name: "Esmeralda", static_gk_spawn: true, tp_dest_id: 43, tp_x: 82956, tp_y: 53162, tp_z: -1495, tp_fee: 4900 },
+    TownAnchor { name: "Aden", x: 146737, y: 25807, z: -2013, expected_gk_id: 7848, expected_gk_name: "Elisa", static_gk_spawn: true, tp_dest_id: 76, tp_x: 146440, tp_y: 46723, tp_z: -3432, tp_fee: 4100 },
+    TownAnchor { name: "Heine", x: 111386, y: 219413, z: -3544, expected_gk_id: 7899, expected_gk_name: "Flauen", static_gk_spawn: true, tp_dest_id: 60, tp_x: 47942, tp_y: 186764, tp_z: -3485, tp_fee: 8500 },
+    TownAnchor { name: "Goddard", x: 147966, y: -55228, z: -2728, expected_gk_id: 8275, expected_gk_name: "Tatiana", static_gk_spawn: false, tp_dest_id: 132, tp_x: 146783, tp_y: 25808, tp_z: -2008, tp_fee: 16000 },
+    TownAnchor { name: "Rune", x: 43824, y: -47664, z: -792, expected_gk_id: 8320, expected_gk_name: "Ilyana", static_gk_spawn: false, tp_dest_id: 122, tp_x: 38320, tp_y: -48092, tp_z: -1153, tp_fee: 150 },
 ];
+
+const FOREIGN_DEST_ID_FOR_ROXXY: u32 = 30;
+const INVALID_DEST_ID: u32 = 999_999;
 
 struct SpawnEntry {
     self_id: i32,
@@ -325,6 +422,360 @@ fn find_nearest_npc_strict(
         }
     }
     Ok(best.map(|(_, n)| n))
+}
+
+fn read_db_adena(db_path: &Path, char_name: &str) -> Result<i64, String> {
+    let conn = open_db_readonly(db_path)?;
+    conn.query_row(
+        "SELECT COALESCE(SUM(i.amount), 0) FROM items i JOIN characters c ON c.id = i.characterId WHERE c.name = ?1 AND i.selfId = 57 AND i.amount > 0",
+        [char_name],
+        |r| r.get(0),
+    )
+    .map_err(|e| format!("read_db_adena({char_name}): {e}"))
+}
+
+fn read_db_loc(db_path: &Path, char_name: &str) -> Result<(i32, i32, i32), String> {
+    let conn = open_db_readonly(db_path)?;
+    conn.query_row(
+        "SELECT locX, locY, locZ FROM characters WHERE name = ?1",
+        [char_name],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )
+    .map_err(|e| format!("read_db_loc({char_name}): {e}"))
+}
+
+fn parse_gatekeeper_teleport_links(html: &str) -> Result<Vec<(u32, i64)>, String> {
+    let marker = "bypass -h gatekeeper-teleport ";
+    let mut links = Vec::new();
+    for chunk in html.split(marker).skip(1) {
+        let id_digits: String = chunk.chars().take_while(|c| c.is_ascii_digit()).collect();
+        if id_digits.is_empty() {
+            return Err(format!("missing numeric destination id in GK link: {chunk:.80}"));
+        }
+        let dest_id = id_digits
+            .parse::<u32>()
+            .map_err(|e| format!("invalid destination id {id_digits:?}: {e}"))?;
+        let after_open = chunk
+            .find('>')
+            .ok_or_else(|| format!("unclosed anchor tag for dest {dest_id}"))?;
+        let rest = &chunk[after_open + 1..];
+        let close = rest
+            .find("</a>")
+            .ok_or_else(|| format!("missing </a> for dest {dest_id}"))?;
+        let label = rest[..close].trim();
+        let price = if let Some(price_part) = label.strip_suffix(" Adena") {
+            let (_, digits_raw) = price_part
+                .rsplit_once(" - ")
+                .ok_or_else(|| format!("missing price separator in GK label {label:?}"))?;
+            let p = digits_raw
+                .trim()
+                .parse::<i64>()
+                .map_err(|e| format!("invalid price {digits_raw:?} in GK label {label:?}: {e}"))?;
+            if p <= 0 {
+                return Err(format!("expected positive price in GK label {label:?}"));
+            }
+            p
+        } else {
+            0
+        };
+        links.push((dest_id, price));
+    }
+    if links.is_empty() {
+        return Err("no gatekeeper-teleport destination links found in HTML".to_string());
+    }
+    Ok(links)
+}
+
+fn wire_adena_total(body: &[u8], context: &str) -> Result<i64, String> {
+    let inv = decode_items_list(body).map_err(|e| format!("decode 0x1b ({context}): {e:?}"))?;
+    Ok(inv
+        .items
+        .iter()
+        .filter(|it| it.item_id == 57)
+        .map(|it| i64::from(it.amount))
+        .sum())
+}
+
+fn grant_adena_and_verify(
+    client: &mut C4WireClient,
+    db_path: &Path,
+    char_name: &str,
+    amount: i64,
+    expected_total: i64,
+    timeout: Duration,
+) -> Result<(), String> {
+    let actor_id = client
+        .actor_id()
+        .ok_or_else(|| format!("missing_actor_id before admin-give-adena({amount})"))?;
+    let seq = client.next_seq();
+    client.bypass(&format!("admin-give-adena {char_name} {amount}"))?;
+    let inv_pkt = client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x1b))
+        .map_err(|e| format!("wait 0x1b after admin-give-adena({amount}): {e}"))?;
+    let wire_total = wire_adena_total(&inv_pkt.body, "admin-give-adena")?;
+    if wire_total != expected_total {
+        return Err(format!(
+            "wire adena mismatch after grant({amount}): got {wire_total}, expected {expected_total}"
+        ));
+    }
+    // Consume trailing CreatureSay (0x4a) emitted after ItemList (0x1b) by handle_bypass_admin_give_adena
+    // so subsequent refusal checks cannot match a stale admin-grant message across TCP reads.
+    let expected_msg = format!("Received {amount} Adena from Admin.");
+    let ack_pkt = client
+        .wait_packet(inv_pkt.seq.saturating_add(1), timeout, |p| {
+            p.opcode == Some(0x4a)
+                && decode_speak(&p.body).is_ok_and(|sp| sp.speaker_id == actor_id)
+        })
+        .map_err(|e| format!("wait 0x4a ack after admin-give-adena({amount}): {e}"))?;
+    let ack = decode_speak(&ack_pkt.body)
+        .map_err(|e| format!("decode 0x4a ack after admin-give-adena({amount}): {e:?}"))?;
+    if ack.text != expected_msg {
+        return Err(format!(
+            "unexpected 0x4a ack after admin-give-adena({amount}): got {:?}, expected {expected_msg:?}",
+            ack.text
+        ));
+    }
+    let db_total = read_db_adena(db_path, char_name)?;
+    if db_total != expected_total {
+        return Err(format!(
+            "db adena mismatch after grant({amount}): got {db_total}, expected {expected_total}"
+        ));
+    }
+    Ok(())
+}
+
+fn open_gatekeeper_destinations(
+    client: &mut C4WireClient,
+    town: &TownAnchor,
+    timeout: Duration,
+) -> Result<(NpcInfoHeader, Vec<(u32, i64)>), String> {
+    let seq_tp = teleport_and_sync_aoi(client, town.x, town.y, town.z, timeout)?;
+    let npc = find_nearest_npc_strict(
+        client,
+        seq_tp,
+        town.name,
+        |n| {
+            n.template_id == town.expected_gk_id
+                && n.attackable == 0
+                && dist_2d(n.x, n.y, town.x, town.y) <= 2500.0
+        },
+        town.x,
+        town.y,
+    )?
+    .ok_or_else(|| {
+        format!(
+            "gk_{}_{}_not_in_aoi",
+            town.expected_gk_id, town.expected_gk_name
+        )
+    })?;
+
+    select_target(client, npc.object_id, npc.x, npc.y, npc.z, timeout)
+        .map_err(|e| format!("select:{e}"))?;
+    let seq_talk = client.next_seq();
+    client
+        .action(npc.object_id, npc.x, npc.y, npc.z, false)
+        .map_err(|e| format!("action:{e}"))?;
+    let root_pkt = client
+        .wait_packet(seq_talk, timeout, |p| p.opcode == Some(0x0f))
+        .map_err(|e| format!("gk_{}_no_root_html:{e}", npc.template_id))?;
+    client
+        .wait_packet(root_pkt.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| format!("gk_{}_root_html_missing_0x25:{e}", npc.template_id))?;
+    let root_html = decode_npc_html_message(&root_pkt.body)
+        .map_err(|e| format!("root_html_decode:{e:?}"))?;
+    let root_lower = root_html.html.to_ascii_lowercase();
+    if root_html.npc_object_id != npc.object_id
+        || !root_lower.contains("<html")
+        || !root_lower.contains("bypass -h gatekeeper-teleport")
+    {
+        return Err(format!(
+            "gk={} obj={} vs {} invalid_root_menu",
+            npc.template_id, root_html.npc_object_id, npc.object_id
+        ));
+    }
+
+    let seq_list = client.next_seq();
+    client
+        .bypass("gatekeeper-teleport")
+        .map_err(|e| format!("open_dest_list_send:{e}"))?;
+    let list_pkt = client
+        .wait_packet(seq_list, timeout, |p| p.opcode == Some(0x0f))
+        .map_err(|e| format!("gk_{}_no_dest_list_html:{e}", npc.template_id))?;
+    client
+        .wait_packet(list_pkt.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| format!("gk_{}_dest_list_missing_0x25:{e}", npc.template_id))?;
+    let list_html = decode_npc_html_message(&list_pkt.body)
+        .map_err(|e| format!("dest_list_decode:{e:?}"))?;
+    if list_html.npc_object_id != npc.object_id {
+        return Err(format!(
+            "gk={} dest_list_obj={} vs {}",
+            npc.template_id, list_html.npc_object_id, npc.object_id
+        ));
+    }
+    let links = parse_gatekeeper_teleport_links(&list_html.html)?;
+    if !links
+        .iter()
+        .any(|&(id, price)| id == town.tp_dest_id && price == town.tp_fee)
+    {
+        return Err(format!(
+            "gk={} missing canonical link ({}, {} adena) in {links:?}",
+            npc.template_id, town.tp_dest_id, town.tp_fee
+        ));
+    }
+    Ok((npc, links))
+}
+
+fn verify_rejected_teleport_bypass(
+    client: &mut C4WireClient,
+    db_path: &Path,
+    char_name: &str,
+    dest_id: u32,
+    timeout: Duration,
+    label: &str,
+) -> Result<(), String> {
+    let adena_pre = read_db_adena(db_path, char_name)?;
+    let loc_pre = read_db_loc(db_path, char_name)?;
+    let seq = client.next_seq();
+    client
+        .bypass(&format!("gatekeeper-teleport {dest_id}"))
+        .map_err(|e| format!("{label}(send):{e}"))?;
+    client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| format!("{label}(missing_0x25):{e}"))?;
+    if client
+        .packets_from(seq)
+        .any(|p| matches!(p.opcode, Some(0x28) | Some(0x0f) | Some(0x4a)))
+    {
+        return Err(format!("{label}(unexpected_0x28_0x0f_or_0x4a)"));
+    }
+    let adena_post = read_db_adena(db_path, char_name)?;
+    let loc_post = read_db_loc(db_path, char_name)?;
+    if adena_post != adena_pre || loc_post != loc_pre {
+        return Err(format!(
+            "{label}(mutated_db:adena={adena_pre}->{adena_post},loc={loc_pre:?}->{loc_post:?})"
+        ));
+    }
+    Ok(())
+}
+
+fn verify_insufficient_adena_teleport(
+    client: &mut C4WireClient,
+    db_path: &Path,
+    char_name: &str,
+    dest_id: u32,
+    timeout: Duration,
+    label: &str,
+) -> Result<(), String> {
+    let actor_id = client
+        .actor_id()
+        .ok_or_else(|| format!("{label}(missing_actor_id)"))?;
+    let adena_pre = read_db_adena(db_path, char_name)?;
+    let loc_pre = read_db_loc(db_path, char_name)?;
+    let seq = client.next_seq();
+    client
+        .bypass(&format!("gatekeeper-teleport {dest_id}"))
+        .map_err(|e| format!("{label}(send):{e}"))?;
+    let speak_pkt = client
+        .wait_packet(seq, timeout, |p| {
+            p.opcode == Some(0x4a)
+                && decode_speak(&p.body).is_ok_and(|sp| sp.speaker_id == actor_id)
+        })
+        .map_err(|e| format!("{label}(missing_0x4a_refusal):{e}"))?;
+    let speak = decode_speak(&speak_pkt.body)
+        .map_err(|e| format!("{label}(decode_0x4a):{e:?}"))?;
+    if !speak.text.contains("You do not have enough Adena.") {
+        return Err(format!("{label}(unexpected_refusal_text:{:?})", speak.text));
+    }
+    client
+        .wait_packet(speak_pkt.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| format!("{label}(missing_0x25_after_0x4a):{e}"))?;
+    if client.packets_from(seq).any(|p| p.opcode == Some(0x28)) {
+        return Err(format!("{label}(unexpected_teleport_0x28)"));
+    }
+    let adena_post = read_db_adena(db_path, char_name)?;
+    let loc_post = read_db_loc(db_path, char_name)?;
+    if adena_post != adena_pre || loc_post != loc_pre {
+        return Err(format!(
+            "{label}(mutated_db:adena={adena_pre}->{adena_post},loc={loc_pre:?}->{loc_post:?})"
+        ));
+    }
+    Ok(())
+}
+
+fn execute_paid_teleport_and_verify(
+    client: &mut C4WireClient,
+    db_path: &Path,
+    char_name: &str,
+    town: &TownAnchor,
+    timeout: Duration,
+) -> Result<(), String> {
+    let actor_id = client
+        .actor_id()
+        .ok_or_else(|| "missing_actor_id".to_string())?;
+    let adena_pre = read_db_adena(db_path, char_name)?;
+    let loc_pre = read_db_loc(db_path, char_name)?;
+    if adena_pre < town.tp_fee {
+        return Err(format!(
+            "pre_adena_{adena_pre}_below_fee_{}",
+            town.tp_fee
+        ));
+    }
+    let expected_adena = adena_pre - town.tp_fee;
+    let seq_go = client.next_seq();
+    client
+        .bypass(&format!("gatekeeper-teleport {}", town.tp_dest_id))
+        .map_err(|e| format!("tp_send:{e}"))?;
+    let inv_pkt = client
+        .wait_packet(seq_go, timeout, |p| p.opcode == Some(0x1b))
+        .map_err(|e| format!("missing_0x1b_fee_update:{e}"))?;
+    let wire_adena = wire_adena_total(&inv_pkt.body, town.name)?;
+    if wire_adena != expected_adena {
+        return Err(format!(
+            "wire_adena={wire_adena}_expected_{expected_adena}_from_{adena_pre}_fee_{}",
+            town.tp_fee
+        ));
+    }
+    let tp_pkt = client
+        .wait_packet(seq_go, timeout, |p| {
+            p.opcode == Some(0x28)
+                && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == actor_id)
+        })
+        .map_err(|e| format!("missing_0x28:{e}"))?;
+    let tp = decode_teleport_to_location(&tp_pkt.body)
+        .map_err(|e| format!("decode_0x28:{e:?}"))?;
+    if dist_2d(tp.x, tp.y, town.tp_x, town.tp_y) > 50.0
+        || (i64::from(tp.z) - i64::from(town.tp_z)).abs() > 50
+    {
+        return Err(format!(
+            "wire_dest=({},{},{})_expected=({},{},{})",
+            tp.x, tp.y, tp.z, town.tp_x, town.tp_y, town.tp_z
+        ));
+    }
+    complete_teleport_barrier(client, tp_pkt.seq, timeout)?;
+    let adena_post = read_db_adena(db_path, char_name)?;
+    if adena_post != expected_adena {
+        return Err(format!(
+            "db_adena={adena_post}_expected_{expected_adena}_from_{adena_pre}_fee_{}",
+            town.tp_fee
+        ));
+    }
+    let loc_post = read_db_loc(db_path, char_name)?;
+    if dist_2d(loc_post.0, loc_post.1, town.tp_x, town.tp_y) > 50.0
+        || (i64::from(loc_post.2) - i64::from(town.tp_z)).abs() > 50
+        || dist_2d(loc_post.0, loc_post.1, tp.x, tp.y) > 1.0
+        || loc_post.2 != tp.z
+    {
+        return Err(format!(
+            "db_loc={loc_post:?}_vs_wire=({},{},{})_expected=({},{},{})",
+            tp.x, tp.y, tp.z, town.tp_x, town.tp_y, town.tp_z
+        ));
+    }
+    if dist_2d(loc_post.0, loc_post.1, loc_pre.0, loc_pre.1) < 1000.0 {
+        return Err(format!(
+            "db_loc_did_not_move:{loc_pre:?}->{loc_post:?}"
+        ));
+    }
+    Ok(())
 }
 
 fn run_declarative_drop_vectors(qd_doc: &Value) -> Result<(usize, Vec<String>), String> {
@@ -1116,6 +1567,7 @@ struct SpawnCensus {
     missing_templates: usize,
     quest_content_defs: usize,
     chest_7989_static_spawn: bool,
+    all_spawn_ids: HashSet<i32>,
 }
 
 struct SkillBindingCensus {
@@ -1191,6 +1643,7 @@ fn compute_spawn_census(data_dir: &Path, templates: &HashSet<i32>) -> Result<Spa
     let mut missing_templates = 0usize;
     let mut quest_content_defs = 0usize;
     let mut chest_7989_static_spawn = false;
+    let mut all_spawn_ids = HashSet::new();
 
     for path in json_paths {
         let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
@@ -1211,6 +1664,7 @@ fn compute_spawn_census(data_dir: &Path, templates: &HashSet<i32>) -> Result<Spa
                 }
                 let self_id = json_i32(sp, "selfId")
                     .map_err(|e| format!("{}: {e}", path.display()))?;
+                all_spawn_ids.insert(self_id);
                 if self_id == 7989 {
                     chest_7989_static_spawn = true;
                 }
@@ -1246,6 +1700,7 @@ fn compute_spawn_census(data_dir: &Path, templates: &HashSet<i32>) -> Result<Spa
         missing_templates,
         quest_content_defs,
         chest_7989_static_spawn,
+        all_spawn_ids,
     })
 }
 
@@ -1530,185 +1985,420 @@ fn load_item_ids_present(data_dir: &Path) -> Result<HashSet<i32>, String> {
     Ok(ids)
 }
 
-fn audit_static_town_and_quest_vectors(
+struct StaticAuditOutcome {
+    content_xref_res: Result<String, String>,
+    managed_catalog_res: Result<String, String>,
+    spawn_catalogue_res: Result<String, String>,
+    npc_catalogue_res: Result<String, String>,
+    content_audit_coverage_res: Result<String, String>,
+    total_spawn_defs: usize,
+    total_spawn_missing: usize,
+}
+
+fn emit_deferred_static_failure(
     ctx: &mut OracleCtx,
+    audits: StaticAuditOutcome,
+    reason: &str,
+) {
+    for (id, rule, res) in [
+        (
+            "town_npcs::content_cross_reference_gap",
+            "content.cross_reference_integrity",
+            audits.content_xref_res,
+        ),
+        (
+            "town_npcs::managed_spawns_gap",
+            "spawn.managed_spawns",
+            audits.managed_catalog_res,
+        ),
+        (
+            "town_npcs::spawn_catalogue_full_gap",
+            "npc.spawn_catalogue_integrity",
+            audits.spawn_catalogue_res,
+        ),
+        (
+            "town_npcs::npc_catalogue_audit",
+            "npc.ai_type_assignment",
+            audits.npc_catalogue_res,
+        ),
+    ] {
+        match res {
+            Ok(cat) => ctx.fail(
+                id,
+                GROUP,
+                None,
+                Some(rule),
+                "Live verification blocked before probe completed",
+                Some(format!("{reason}; catalog={cat}")),
+            ),
+            Err(cat_err) => ctx.fail(
+                id,
+                GROUP,
+                None,
+                Some(rule),
+                "Static audit and live verification both failed before probe completed",
+                Some(format!("{reason}; catalog_err={cat_err}")),
+            ),
+        }
+    }
+}
+
+fn emit_early_exit_failures(
+    ctx: &mut OracleCtx,
+    static_audits: Option<StaticAuditOutcome>,
+    reason: &str,
+) {
+    match static_audits {
+        Some(audits) => {
+            let cov_note = match &audits.content_audit_coverage_res {
+                Ok(msg) => format!("catalog={msg}"),
+                Err(err) => format!("catalog_err={err}"),
+            };
+            let spawn_note = format!(
+                "spawn_defs={}, spawn_missing={}",
+                audits.total_spawn_defs, audits.total_spawn_missing
+            );
+            emit_deferred_static_failure(ctx, audits, reason);
+            for (cid, rule, extra) in [
+                ("town_npcs::content_cross_reference_integrity", "content.cross_reference_integrity", spawn_note.as_str()),
+                ("town_npcs::npc_spawn_catalogue_audit", "npc.spawn_catalogue_integrity", spawn_note.as_str()),
+                ("town_npcs::content_audit_coverage", "content.audit_coverage", cov_note.as_str()),
+            ] {
+                ctx.fail(
+                    cid,
+                    GROUP,
+                    None,
+                    Some(rule),
+                    "Live E2E catalog verification blocked before Step E2",
+                    Some(format!("{reason}; {extra}")),
+                );
+            }
+        }
+        None => {
+            for (cid, rule) in [
+                ("town_npcs::content_cross_reference_integrity", "content.cross_reference_integrity"),
+                ("town_npcs::npc_spawn_catalogue_audit", "npc.spawn_catalogue_integrity"),
+                ("town_npcs::content_audit_coverage", "content.audit_coverage"),
+            ] {
+                ctx.fail(
+                    cid,
+                    GROUP,
+                    None,
+                    Some(rule),
+                    "Live E2E catalog verification blocked before Step E2",
+                    Some(reason.to_string()),
+                );
+            }
+        }
+    }
+}
+
+fn epoch_offset_for_utc_cycle_ms(target_in_cycle_ms: i64) -> Result<i64, String> {
+    const GAME_CYCLE_MS: i64 = 4 * 60 * 60 * 1000;
+    let now_u128 = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| format!("system clock before UNIX_EPOCH: {e}"))?
+        .as_millis();
+    let now_ms = i64::try_from(now_u128)
+        .map_err(|_| format!("system clock ms out of i64 range: {now_u128}"))?;
+    let in_cycle = now_ms.rem_euclid(GAME_CYCLE_MS);
+    Ok(target_in_cycle_ms - in_cycle)
+}
+
+fn count_static_coords_within(
+    data_dir: &Path,
+    target_id: i32,
+    cx: i32,
+    cy: i32,
+    radius: f64,
+) -> Result<usize, String> {
+    let spawns_dir = data_dir.join("Npcs").join("Spawns");
+    let entries = fs::read_dir(&spawns_dir)
+        .map_err(|e| format!("Failed reading {}: {e}", spawns_dir.display()))?;
+    let mut paths = Vec::new();
+    for entry in entries {
+        let path = entry
+            .map_err(|e| format!("Failed reading dir entry in {}: {e}", spawns_dir.display()))?
+            .path();
+        let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if file_name.ends_with(".json") && !file_name.starts_with('.') {
+            paths.push(path);
+        }
+    }
+    paths.sort();
+    let mut count = 0usize;
+    for path in paths {
+        let val = read_json_file(&path)?;
+        let Some(areas) = val.as_array() else {
+            continue;
+        };
+        for area in areas {
+            let Some(spawns) = area.get("spawns").and_then(Value::as_array) else {
+                continue;
+            };
+            for sp in spawns {
+                if sp.get("selfId").and_then(Value::as_i64) != Some(i64::from(target_id)) {
+                    continue;
+                }
+                if sp.get("period").and_then(Value::as_str).unwrap_or("always") != "always" {
+                    continue;
+                }
+                let Some(coords) = sp.get("coords").and_then(Value::as_array) else {
+                    continue;
+                };
+                for c in coords {
+                    let x = json_i32(c, "locX")?;
+                    let y = json_i32(c, "locY")?;
+                    if dist_2d(x, y, cx, cy) <= radius {
+                        count += 1;
+                    }
+                }
+            }
+        }
+    }
+    Ok(count)
+}
+
+fn reopen_admin_panel(client: &mut C4WireClient, timeout: Duration) -> Result<(), String> {
+    let seq = client.next_seq();
+    client.say(".admin", 0, None)?;
+    let html_pkt = client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x0f))
+        .map_err(|e| format!("reopen .admin missing NpcHtmlMessage (0x0f): {e}"))?;
+    client
+        .wait_packet(html_pkt.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| format!("reopen .admin missing ActionFailed (0x25) barrier: {e}"))?;
+    Ok(())
+}
+
+fn wait_for_day_night_state(
+    client: &mut C4WireClient,
+    expected_night: bool,
+    timeout: Duration,
+) -> Result<bool, String> {
+    let target_op = if expected_night { 0x1d } else { 0x1c };
+    let opp_op = if expected_night { 0x1c } else { 0x1d };
+    let latest = |c: &C4WireClient| -> Option<bool> {
+        let mut state = None;
+        for p in c.packets_from(0) {
+            if p.opcode == Some(0x1c) {
+                state = Some(false);
+            } else if p.opcode == Some(0x1d) {
+                state = Some(true);
+            }
+        }
+        state
+    };
+    if latest(client) == Some(expected_night) {
+        return Ok(expected_night);
+    }
+    let seq = client.next_seq();
+    client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(target_op))
+        .map_err(|e| {
+            format!(
+                "timed out waiting for {} (0x{target_op:02x}); last_night={:?}, opp=0x{opp_op:02x}: {e}",
+                if expected_night { "SunSet" } else { "SunRise" },
+                latest(client)
+            )
+        })?;
+    Ok(expected_night)
+}
+
+fn probe_day_night_period_at_anchor(
+    client: &mut C4WireClient,
+    expected_night: bool,
+    timeout: Duration,
+) -> Result<(bool, bool, bool), String> {
+    let latest = |c: &C4WireClient| -> Option<bool> {
+        let mut state = None;
+        for p in c.packets_from(0) {
+            if p.opcode == Some(0x1c) {
+                state = Some(false);
+            } else if p.opcode == Some(0x1d) {
+                state = Some(true);
+            }
+        }
+        state
+    };
+    wait_for_day_night_state(client, expected_night, timeout)?;
+    // Anchor (50400, -55000, -2900) keeps always-spawned 8522 (1516u), night 1548 (519u),
+    // and day 1553 (639u) all inside the 2000u AoI radius.
+    let mut last_err = String::new();
+    for attempt in 0..2 {
+        let seq_dn = teleport_and_sync_aoi(client, 50_400, -55_000, -2_900, timeout)?;
+        let observed = latest(client).unwrap_or(expected_night);
+        if observed != expected_night {
+            last_err = format!(
+                "day/night mismatch attempt={attempt} expected_night={expected_night} observed_night={observed}"
+            );
+            wait_for_day_night_state(client, expected_night, timeout)?;
+            continue;
+        }
+        let (mut saw_8522, mut saw_1548, mut saw_1553) = (false, false, false);
+        for p in client.packets_from(seq_dn) {
+            if p.opcode == Some(0x16) {
+                let npc = decode_npc_info_header(&p.body)
+                    .map_err(|e| format!("malformed NpcInfo (0x16) at day/night anchor: {e:?}"))?;
+                match npc.template_id {
+                    8522 => saw_8522 = true,
+                    1548 => saw_1548 = true,
+                    1553 => saw_1553 = true,
+                    _ => {}
+                }
+            }
+        }
+        return Ok((saw_8522, saw_1548, saw_1553));
+    }
+    Err(last_err)
+}
+
+fn read_npc_max_hp(
+    client: &mut C4WireClient,
+    npc: &crate::wire_client::NpcInfoHeader,
+    timeout: Duration,
+) -> Result<u32, String> {
+    let seq_sel = client.next_seq();
+    client.action(npc.object_id, npc.x, npc.y, npc.z, false)?;
+    let pkt = client
+        .wait_packet(seq_sel, timeout, |p| {
+            p.opcode == Some(0x0e)
+                && crate::wire_client::decode_status_update(&p.body)
+                    .is_ok_and(|su| su.object_id == npc.object_id && su.attrs.iter().any(|&(id, _)| id == 0x0a))
+        })
+        .map_err(|e| format!("wait StatusUpdate (0x0e) for npc {} (obj {}): {e}", npc.template_id, npc.object_id))?;
+    let su = crate::wire_client::decode_status_update(&pkt.body)
+        .map_err(|e| format!("decode StatusUpdate (0x0e): {e:?}"))?;
+    su.attrs
+        .iter()
+        .find_map(|&(id, val)| (id == 0x0a).then_some(val))
+        .ok_or_else(|| format!("StatusUpdate missing MAX_HP (0x0a) for npc {}", npc.template_id))
+}
+
+fn audit_static_town_and_quest_vectors(
     config: &OracleConfig,
     templates: &HashSet<i32>,
-) -> Result<String, String> {
+    spawns: &[SpawnEntry],
+) -> (StaticAuditOutcome, Result<String, String>, Result<String, String>) {
     let vectors_dir = config.repo_root.join("verification").join("c4").join("oracle-vectors");
     let spawn_census = compute_spawn_census(&config.data_dir, templates);
     let skill_census = compute_skill_binding_census(&config.data_dir, templates);
     let ai_census = compute_ai_distribution(&config.data_dir);
     let items_res = load_item_ids_present(&config.data_dir);
 
-    // 1. content.audit_coverage
-    match (
+    // 1. content.audit_coverage (static result returned and paired with live E2E checks in run())
+    let content_audit_coverage_res: Result<String, String> = match (
         read_json_file(&vectors_dir.join("content-audit.json"))
             .and_then(|d| find_vector(&d, "content.audit_coverage", "coverage-metrics").cloned()),
         &spawn_census,
         &skill_census,
     ) {
-        (Ok(vec), Ok(sp), Ok(sk)) => {
-            let parsed = (|| -> Result<(usize, usize, usize, usize), String> {
-                let d = expected_usize(&vec, "spawnDefsReferentialAudit")?;
-                let s = expected_usize(&vec, "skillBindingsCountDuplicateTemplateAudit")?;
-                let gb_raw = vec
-                    .get("expected")
-                    .and_then(|e| e.get("affectedIdsAudited"))
-                    .and_then(|a| a.get("grandBoss"))
-                    .and_then(Value::as_u64)
-                    .ok_or_else(|| "missing expected.affectedIdsAudited.grandBoss".to_string())?;
-                let gb_doc = read_json_file(&config.data_dir.join("RaidBoss").join("c4_grand_bosses.json"))?;
-                let gb_actual = gb_doc
-                    .get("npcs")
-                    .and_then(Value::as_array)
-                    .ok_or_else(|| "c4_grand_bosses.json missing 'npcs' array".to_string())?
-                    .len();
-                Ok((d, s, u64_to_usize(gb_raw)?, gb_actual))
-            })();
-            match parsed {
-                Err(e) => ctx.fail(
-                    "town_npcs::content_audit_coverage",
-                    GROUP,
-                    None,
-                    Some("content.audit_coverage"),
-                    "Failed validating content-audit.json coverage vector fields",
-                    Some(e),
-                ),
-                Ok((exp_defs, exp_sk_rows, exp_gb, gb_count)) => {
-                    if sp.definitions >= exp_defs && gb_count >= exp_gb && sk.rows >= exp_sk_rows {
-                        ctx.pass_with_rule(
-                            "town_npcs::content_audit_coverage",
-                            GROUP,
-                            "content.audit_coverage",
-                            format!(
-                                "content-audit coverage matched: spawn_defs={}, skill_rows={}, grand_boss={gb_count}",
-                                sp.definitions, sk.rows
-                            ),
-                        );
-                    } else {
-                        ctx.fail(
-                            "town_npcs::content_audit_coverage",
-                            GROUP,
-                            None,
-                            Some("content.audit_coverage"),
-                            "Content audit coverage drift between data/ and content-audit.json",
-                            Some(format!(
-                                "spawn_defs={}/{} skill_rows={}/{} grand_boss={gb_count}/{exp_gb}",
-                                sp.definitions, exp_defs, sk.rows, exp_sk_rows
-                            )),
-                        );
-                    }
-                }
+        (Ok(vec), Ok(sp), Ok(sk)) => (|| -> Result<String, String> {
+            let exp_defs = expected_usize(&vec, "spawnDefsReferentialAudit")?;
+            let exp_sk_rows = expected_usize(&vec, "skillBindingsCountDuplicateTemplateAudit")?;
+            let gb_raw = vec
+                .get("expected")
+                .and_then(|e| e.get("affectedIdsAudited"))
+                .and_then(|a| a.get("grandBoss"))
+                .and_then(Value::as_u64)
+                .ok_or_else(|| "missing expected.affectedIdsAudited.grandBoss".to_string())?;
+            let exp_gb = u64_to_usize(gb_raw)?;
+            let gb_doc = read_json_file(&config.data_dir.join("RaidBoss").join("c4_grand_bosses.json"))?;
+            let gb_count = gb_doc
+                .get("npcs")
+                .and_then(Value::as_array)
+                .ok_or_else(|| "c4_grand_bosses.json missing 'npcs' array".to_string())?
+                .len();
+            check_coverage_thresholds(sp.definitions, exp_defs, sk.rows, exp_sk_rows, gb_count, exp_gb)?;
+            if exp_defs > 0 && check_coverage_thresholds(exp_defs - 1, exp_defs, sk.rows, exp_sk_rows, gb_count, exp_gb).is_ok() {
+                return Err("coverage negative control failed for spawn_defs".to_string());
             }
-        }
-        (Err(e), _, _) => ctx.fail(
-            "town_npcs::content_audit_coverage",
-            GROUP,
-            None,
-            Some("content.audit_coverage"),
-            "Failed reading content-audit.json coverage vector",
-            Some(e),
-        ),
-        (_, Err(e), _) | (_, _, Err(e)) => ctx.fail(
-            "town_npcs::content_audit_coverage",
-            GROUP,
-            None,
-            Some("content.audit_coverage"),
-            "Failed computing content audit census from data/",
-            Some(e.clone()),
-        ),
-    }
+            if exp_sk_rows > 0 && check_coverage_thresholds(sp.definitions, exp_defs, exp_sk_rows - 1, exp_sk_rows, gb_count, exp_gb).is_ok() {
+                return Err("coverage negative control failed for skill_rows".to_string());
+            }
+            if exp_gb > 0 && check_coverage_thresholds(sp.definitions, exp_defs, sk.rows, exp_sk_rows, exp_gb - 1, exp_gb).is_ok() {
+                return Err("coverage negative control failed for grand_boss".to_string());
+            }
+            Ok(format!(
+                "spawn_defs={}/{exp_defs}, skill_rows={}/{exp_sk_rows}, grand_boss={gb_count}/{exp_gb}",
+                sp.definitions, sk.rows
+            ))
+        })(),
+        (Err(e), _, _) => Err(format!("Failed reading content-audit.json coverage vector: {e}")),
+        (_, Err(e), _) | (_, _, Err(e)) => Err(format!("Failed computing content audit census from data/: {e}")),
+    };
 
-    // 2. content.cross_reference_integrity (incl. recipeSourceRefs)
-    match (
+    // 2. content.cross_reference_integrity (incl. recipeSourceRefs; live admin-give-item verified in run())
+    let content_xref_res: Result<String, String> = match (
         read_json_file(&vectors_dir.join("content-audit.json"))
             .and_then(|d| find_vector(&d, "content.cross_reference_integrity", "audit-summary").cloned()),
         &items_res,
     ) {
         (Ok(vec), Ok(item_ids)) => {
-            let parsed_ids = (|| -> Result<Vec<i32>, String> {
-                let arr = vec
+            let check_res = (|| -> Result<String, String> {
+                let rsr = vec
                     .get("expected")
                     .and_then(|e| e.get("recipeSourceRefs"))
-                    .and_then(|r| r.get("missingIds"))
+                    .ok_or_else(|| "missing expected.recipeSourceRefs object".to_string())?;
+                let exp_total = u64_to_usize(
+                    rsr.get("total")
+                        .and_then(Value::as_u64)
+                        .ok_or_else(|| "missing expected.recipeSourceRefs.total".to_string())?,
+                )?;
+                let exp_resolved = u64_to_usize(
+                    rsr.get("resolved")
+                        .and_then(Value::as_u64)
+                        .ok_or_else(|| "missing expected.recipeSourceRefs.resolved".to_string())?,
+                )?;
+                let exp_missing = u64_to_usize(
+                    rsr.get("missing")
+                        .and_then(Value::as_u64)
+                        .ok_or_else(|| "missing expected.recipeSourceRefs.missing".to_string())?,
+                )?;
+                let vec_missing_arr = rsr
+                    .get("missingIds")
                     .and_then(Value::as_array)
                     .ok_or_else(|| "missing expected.recipeSourceRefs.missingIds array".to_string())?;
-                if arr.is_empty() {
-                    return Err("expected.recipeSourceRefs.missingIds must be non-empty".to_string());
-                }
-                let mut out = Vec::with_capacity(arr.len());
-                for v in arr {
+                let mut vec_missing_ids = Vec::with_capacity(vec_missing_arr.len());
+                for v in vec_missing_arr {
                     let raw = v
                         .as_i64()
                         .ok_or_else(|| format!("non-integer recipeSourceRefs missingId: {v}"))?;
-                    let id = i32::try_from(raw)
-                        .map_err(|_| format!("recipeSourceRefs missingId out of i32: {raw}"))?;
-                    out.push(id);
+                    vec_missing_ids.push(
+                        i32::try_from(raw)
+                            .map_err(|_| format!("recipeSourceRefs missingId out of i32: {raw}"))?,
+                    );
                 }
-                Ok(out)
+                if exp_total == 0 {
+                    return Err("expected.recipeSourceRefs.total must be > 0".to_string());
+                }
+                let (_quests, actual_total, actual_missing) =
+                    audit_recipe_source_refs(&config.data_dir, item_ids)?;
+                let actual_resolved = actual_total.saturating_sub(actual_missing.len());
+                if actual_total != exp_total
+                    || actual_resolved != exp_resolved
+                    || actual_missing.len() != exp_missing
+                    || !actual_missing.is_empty()
+                    || !vec_missing_ids.is_empty()
+                {
+                    return Err(format!(
+                        "actual=({actual_resolved}/{actual_total}, missing={}) expected=({exp_resolved}/{exp_total}, missing={exp_missing}) sample={:?}",
+                        actual_missing.len(),
+                        &actual_missing[..actual_missing.len().min(10)]
+                    ));
+                }
+                Ok(format!(
+                    "resolved={actual_resolved}/{actual_total} data_items={}",
+                    item_ids.len()
+                ))
             })();
-            match parsed_ids {
-                Err(e) => ctx.fail(
-                    "town_npcs::content_cross_reference_gap",
-                    GROUP,
-                    None,
-                    Some("content.cross_reference_integrity"),
-                    "Invalid content-audit.json recipeSourceRefs schema",
-                    Some(e),
-                ),
-                Ok(missing_ids) => {
-                    let still_missing: Vec<i32> = missing_ids
-                        .iter()
-                        .copied()
-                        .filter(|id| !item_ids.contains(id))
-                        .collect();
-                    if still_missing.is_empty() {
-                        ctx.pass_with_rule(
-                            "town_npcs::content_cross_reference_gap",
-                            GROUP,
-                            "content.cross_reference_integrity",
-                            format!(
-                                "All {} previously missing recipeSourceRefs are now present in data/Items ({} items)",
-                                missing_ids.len(),
-                                item_ids.len()
-                            ),
-                        );
-                    } else {
-                        ctx.fail(
-                            "town_npcs::content_cross_reference_gap",
-                            GROUP,
-                            None,
-                            Some("content.cross_reference_integrity"),
-                            "Unresolved recipeSourceRefs remain missing from data/Items",
-                            Some(format!(
-                                "missing_count={}/{} sample={:?}",
-                                still_missing.len(),
-                                missing_ids.len(),
-                                &still_missing[..still_missing.len().min(10)]
-                            )),
-                        );
-                    }
-                }
-            }
+            check_res
         }
-        (Err(e), _) => ctx.fail(
-            "town_npcs::content_cross_reference_gap",
-            GROUP,
-            None,
-            Some("content.cross_reference_integrity"),
-            "Failed running cross-reference integrity audit",
-            Some(e),
-        ),
-        (_, Err(e)) => ctx.fail(
-            "town_npcs::content_cross_reference_gap",
-            GROUP,
-            None,
-            Some("content.cross_reference_integrity"),
-            "Failed loading data/Items for cross-reference integrity audit",
-            Some(e.clone()),
-        ),
-    }
+        (Err(e), _) => Err(format!("Failed running cross-reference integrity audit: {e}")),
+        (_, Err(e)) => Err(format!(
+            "Failed loading data/Items for cross-reference integrity audit: {e}"
+        )),
+    };
 
     // 3. spawn.managed_spawns (catalog + referential integrity; live seal-gating checked in run())
     let managed_catalog_res: Result<String, String> = match read_json_file(&vectors_dir.join("spawn-respawn.json"))
@@ -1859,85 +2549,74 @@ fn audit_static_town_and_quest_vectors(
         Err(e) => Err(format!("Failed reading spawn.managed_spawns vector: {e}")),
     };
 
-    // 4. npc.quest_npc_availability
-    match read_json_file(&vectors_dir.join("npc-content-audit.json"))
-        .and_then(|d| find_vector(&d, "npc.quest_npc_availability", "disabled-reason-closure").cloned())
-    {
-        Ok(vec) => {
-            let parsed_res = (|| -> Result<(usize, Vec<String>), String> {
-                let still = vec
-                    .get("expected")
-                    .and_then(|e| e.get("stillMissing"))
-                    .and_then(Value::as_object)
-                    .ok_or_else(|| "missing expected.stillMissing object".to_string())?;
-                if still.is_empty() {
-                    return Err("expected.stillMissing must be non-empty".to_string());
+    // 4. npc.quest_npc_availability (static closure verified here; live E2E runs after server boot)
+    let spawn_ids: HashSet<i32> = spawns.iter().map(|s| s.self_id).collect();
+    let qavail_static_res: Result<String, String> = (|| {
+        let doc = read_json_file(&vectors_dir.join("npc-content-audit.json"))?;
+        let vec = find_vector(&doc, "npc.quest_npc_availability", "disabled-reason-closure")?;
+        let still = vec
+            .get("expected")
+            .and_then(|e| e.get("stillMissing"))
+            .and_then(Value::as_object)
+            .ok_or_else(|| "missing expected.stillMissing object".to_string())?;
+        if still.is_empty() {
+            return Err("expected.stillMissing must be non-empty".to_string());
+        }
+        let mut total_refs = 0usize;
+        let mut missing_npcs = Vec::new();
+        let mut missing_spawns = Vec::new();
+        for (qid, arr_val) in still {
+            let arr = arr_val
+                .as_array()
+                .ok_or_else(|| format!("stillMissing.{qid} is not an array"))?;
+            for id_val in arr {
+                let raw = id_val
+                    .as_i64()
+                    .ok_or_else(|| format!("stillMissing.{qid} contains non-integer {id_val}"))?;
+                let id = i32::try_from(raw)
+                    .map_err(|_| format!("stillMissing.{qid} id out of i32: {raw}"))?;
+                total_refs += 1;
+                if !templates.contains(&id) {
+                    missing_npcs.push(format!("q{qid}:{id}"));
                 }
-                let mut total_refs = 0usize;
-                let mut missing_npcs = Vec::new();
-                for (qid, arr_val) in still {
-                    let arr = arr_val
-                        .as_array()
-                        .ok_or_else(|| format!("stillMissing.{qid} is not an array"))?;
-                    for id_val in arr {
-                        let raw = id_val
-                            .as_i64()
-                            .ok_or_else(|| format!("stillMissing.{qid} contains non-integer {id_val}"))?;
-                        let id = i32::try_from(raw)
-                            .map_err(|_| format!("stillMissing.{qid} id out of i32: {raw}"))?;
-                        total_refs += 1;
-                        if !templates.contains(&id) {
-                            missing_npcs.push(format!("q{qid}:{id}"));
-                        }
-                    }
-                }
-                Ok((total_refs, missing_npcs))
-            })();
-            match parsed_res {
-                Err(e) => ctx.fail(
-                    "town_npcs::quest_npc_availability_gap",
-                    GROUP,
-                    None,
-                    Some("npc.quest_npc_availability"),
-                    "Invalid disabled-reason-closure vector schema",
-                    Some(e),
-                ),
-                Ok((total_refs, missing_npcs)) if missing_npcs.is_empty() => {
-                    ctx.pass_with_rule(
-                        "town_npcs::quest_npc_availability_gap",
-                        GROUP,
-                        "npc.quest_npc_availability",
-                        format!("All {total_refs} quest NPC IDs listed in disabled-reason-closure are now present in data/Npcs"),
-                    );
-                }
-                Ok((total_refs, missing_npcs)) => {
-                    ctx.fail(
-                        "town_npcs::quest_npc_availability_gap",
-                        GROUP,
-                        None,
-                        Some("npc.quest_npc_availability"),
-                        "Disabled quest NPC references remain missing from data/Npcs",
-                        Some(format!(
-                            "missing_count={}/{total_refs} sample={}",
-                            missing_npcs.len(),
-                            missing_npcs.iter().take(12).cloned().collect::<Vec<_>>().join(", ")
-                        )),
-                    );
+                if !spawn_ids.contains(&id) {
+                    missing_spawns.push(format!("q{qid}:{id}"));
                 }
             }
         }
-        Err(e) => ctx.fail(
-            "town_npcs::quest_npc_availability_gap",
-            GROUP,
-            None,
-            Some("npc.quest_npc_availability"),
-            "Failed reading npc.quest_npc_availability vector",
-            Some(e),
-        ),
-    }
+        let live_vec = find_vector(&doc, "npc.quest_npc_availability", "live-quest-npc-closure")?;
+        let exp_live_quests = expected_usize(live_vec, "checkedQuests")?;
+        let exp_live_refs = expected_usize(live_vec, "expectedRefs")?;
+        let exp_tpl_missing = expected_usize(live_vec, "templatesMissing")?;
+        let exp_sp_missing = expected_usize(live_vec, "spawnsMissing")?;
+        let all_spawn_ids = &spawn_census
+            .as_ref()
+            .map_err(|e| format!("failed loading full spawn census for live-quest-npc-closure: {e}"))?
+            .all_spawn_ids;
+        let live_msg = verify_live_quest_npc_closure(
+            &templates,
+            all_spawn_ids,
+            exp_live_quests,
+            exp_live_refs,
+            exp_tpl_missing,
+            exp_sp_missing,
+        )?;
+        if !missing_npcs.is_empty() || !missing_spawns.is_empty() {
+            return Err(format!(
+                "missing_templates={}/{total_refs} {:?}; missing_spawns={}/{total_refs} {:?}",
+                missing_npcs.len(),
+                missing_npcs.iter().take(12).cloned().collect::<Vec<_>>(),
+                missing_spawns.len(),
+                missing_spawns.iter().take(12).cloned().collect::<Vec<_>>(),
+            ));
+        }
+        Ok(format!(
+            "disabled-reason-closure {total_refs}/{total_refs} templates & static spawns present; {live_msg}"
+        ))
+    })();
 
-    // 5. npc.spawn_catalogue_integrity (exact census counts)
-    match (
+    // 5. npc.spawn_catalogue_integrity (exact census counts; live multi-file & day/night verified in run())
+    let spawn_catalogue_res: Result<String, String> = match (
         read_json_file(&vectors_dir.join("npc-content-audit.json"))
             .and_then(|d| find_vector(&d, "npc.spawn_catalogue_integrity", "spawn-census").cloned()),
         &spawn_census,
@@ -1953,14 +2632,9 @@ fn audit_static_town_and_quest_vectors(
                 ))
             })();
             match exp_res {
-                Err(e) => ctx.fail(
-                    "town_npcs::spawn_catalogue_full_gap",
-                    GROUP,
-                    None,
-                    Some("npc.spawn_catalogue_integrity"),
-                    "Invalid spawn-census vector fields in npc-content-audit.json",
-                    Some(e),
-                ),
+                Err(e) => Err(format!(
+                    "Invalid spawn-census vector fields in npc-content-audit.json: {e}"
+                )),
                 Ok((exp_files, exp_areas, exp_defs, exp_inst, exp_miss)) => {
                     if sp.files_including_schema >= exp_files
                         && sp.areas >= exp_areas
@@ -1969,48 +2643,22 @@ fn audit_static_town_and_quest_vectors(
                         && sp.missing_templates == 0
                         && exp_miss == 0
                     {
-                        ctx.pass_with_rule(
-                            "town_npcs::spawn_catalogue_full_gap",
-                            GROUP,
-                            "npc.spawn_catalogue_integrity",
-                            format!(
-                                "Full spawn census matched npc-content-audit.json: files={} areas={} defs={} instances={} missing={}",
-                                sp.files_including_schema, sp.areas, sp.definitions, sp.instances, sp.missing_templates
-                            ),
-                        );
+                        Ok(format!(
+                            "files={} areas={} defs={} instances={} missing={}",
+                            sp.files_including_schema, sp.areas, sp.definitions, sp.instances, sp.missing_templates
+                        ))
                     } else {
-                        ctx.fail(
-                            "town_npcs::spawn_catalogue_full_gap",
-                            GROUP,
-                            None,
-                            Some("npc.spawn_catalogue_integrity"),
-                            "Full spawn census differs from npc-content-audit.json",
-                            Some(format!(
-                                "files={}/{exp_files} areas={}/{exp_areas} defs={}/{exp_defs} instances={}/{exp_inst} missing={}/{exp_miss}",
-                                sp.files_including_schema, sp.areas, sp.definitions, sp.instances, sp.missing_templates
-                            )),
-                        );
+                        Err(format!(
+                            "files={}/{exp_files} areas={}/{exp_areas} defs={}/{exp_defs} instances={}/{exp_inst} missing={}/{exp_miss}",
+                            sp.files_including_schema, sp.areas, sp.definitions, sp.instances, sp.missing_templates
+                        ))
                     }
                 }
             }
         }
-        (Err(e), _) => ctx.fail(
-            "town_npcs::spawn_catalogue_full_gap",
-            GROUP,
-            None,
-            Some("npc.spawn_catalogue_integrity"),
-            "Failed reading npc.spawn_catalogue_integrity vector",
-            Some(e),
-        ),
-        (_, Err(e)) => ctx.fail(
-            "town_npcs::spawn_catalogue_full_gap",
-            GROUP,
-            None,
-            Some("npc.spawn_catalogue_integrity"),
-            "Failed computing full spawn census from data/Npcs/Spawns",
-            Some(e.clone()),
-        ),
-    }
+        (Err(e), _) => Err(format!("Failed reading npc.spawn_catalogue_integrity vector: {e}")),
+        (_, Err(e)) => Err(format!("Failed computing full spawn census from data/Npcs/Spawns: {e}")),
+    };
 
     // 7. npc.ai_type_assignment + npc.skill_binding_integrity + npc.skill_catalogue_composition + npc.template_precedence
     let audit_doc_res = read_json_file(&vectors_dir.join("npc-content-audit.json"));
@@ -2157,33 +2805,23 @@ fn audit_static_town_and_quest_vectors(
             }
         }
     };
-    if let Some(err) = catalogue_err {
-        ctx.fail(
-            "town_npcs::npc_catalogue_audit",
-            GROUP,
-            None,
-            Some("npc.ai_type_assignment"),
-            "NPC AI, skill-binding, composition, or template-precedence audit failed",
-            Some(err),
-        );
+    let npc_catalogue_res: Result<String, String> = if let Some(err) = catalogue_err {
+        Err(err)
     } else if let (Ok((ai_total, _)), Ok(sk)) = (&ai_census, &skill_census) {
-        ctx.pass_with_rule(
-            "town_npcs::npc_catalogue_audit",
-            GROUP,
-            "npc.ai_type_assignment",
-            format!(
-                "AI, skill-binding, composition & precedence matched: tpl={} ai_entries={ai_total} skill_files={} rows={} distinct={} dupes={} npcs={} skills={} template_less={}",
-                templates.len(),
-                sk.files,
-                sk.rows,
-                sk.distinct_triples,
-                sk.duplicate_triples,
-                sk.unique_npcs,
-                sk.unique_skills,
-                sk.template_less_skill_ids
-            ),
-        );
-    }
+        Ok(format!(
+            "tpl={} ai_entries={ai_total} skill_files={} rows={} distinct={} dupes={} npcs={} skills={} template_less={}",
+            templates.len(),
+            sk.files,
+            sk.rows,
+            sk.distinct_triples,
+            sk.duplicate_triples,
+            sk.unique_npcs,
+            sk.unique_skills,
+            sk.template_less_skill_ids
+        ))
+    } else {
+        Err("NPC AI or skill census unexpectedly missing".to_string())
+    };
 
     // 8. npc.quest_content_bindings + recipe-ref resolution audit
     let qdata_err: Option<String> = match (&audit_doc_res, &spawn_census, &items_res) {
@@ -2561,24 +3199,1908 @@ fn audit_static_town_and_quest_vectors(
             }
         }
     };
-    if let Some(err) = qdata_err {
-        ctx.fail(
-            "town_npcs::quest_data_integrity_audit",
+    let qdata_static_res: Result<String, String> = match qdata_err {
+        Some(err) => Err(err),
+        None => Ok("all quest content bindings, reward items, wolf quiz, and recipe source refs resolved cleanly".to_string()),
+    };
+    let (total_spawn_defs, total_spawn_missing) = match &spawn_census {
+        Ok(sp) => (sp.definitions, sp.missing_templates),
+        Err(_) => (0, 1),
+    };
+    (
+        StaticAuditOutcome {
+            content_xref_res,
+            managed_catalog_res,
+            spawn_catalogue_res,
+            npc_catalogue_res,
+            content_audit_coverage_res,
+            total_spawn_defs,
+            total_spawn_missing,
+        },
+        qavail_static_res,
+        qdata_static_res,
+    )
+}
+
+struct RadarControlPacket {
+    show: i32,
+    kind: i32,
+    x: i32,
+    y: i32,
+    z: i32,
+}
+
+fn decode_radar_control(body: &[u8]) -> Result<RadarControlPacket, String> {
+    if body.len() < 21 || body[0] != 0xeb {
+        return Err(format!(
+            "invalid RadarControl (0xeb) length={} opcode={:?}",
+            body.len(),
+            body.first()
+        ));
+    }
+    let read_i32 = |offset: usize| -> Result<i32, String> {
+        let bytes: [u8; 4] = body[offset..offset + 4]
+            .try_into()
+            .map_err(|_| format!("truncated RadarControl at {offset}"))?;
+        Ok(i32::from_le_bytes(bytes))
+    };
+    Ok(RadarControlPacket {
+        show: read_i32(1)?,
+        kind: read_i32(5)?,
+        x: read_i32(9)?,
+        y: read_i32(13)?,
+        z: read_i32(17)?,
+    })
+}
+
+fn read_quest_row_ro(
+    db_path: &Path,
+    char_name: &str,
+    quest_id: i32,
+) -> Result<Option<(String, String)>, String> {
+    let conn = open_db_readonly(db_path)?;
+    match conn.query_row(
+        "SELECT q.state, q.variables FROM character_quests q \
+         JOIN characters c ON c.id = q.characterId \
+         WHERE c.name = ?1 AND q.questId = ?2",
+        rusqlite::params![char_name, quest_id],
+        |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+    ) {
+        Ok(row) => Ok(Some(row)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(format!("read-only character_quests {char_name} q{quest_id}: {e}")),
+    }
+}
+
+fn read_item_amount_ro(db_path: &Path, char_name: &str, self_id: i32) -> Result<i64, String> {
+    let conn = open_db_readonly(db_path)?;
+    conn.query_row(
+        "SELECT COALESCE(SUM(i.amount), 0) FROM items i \
+         JOIN characters c ON c.id = i.characterId \
+         WHERE c.name = ?1 AND i.selfId = ?2 AND i.amount > 0",
+        rusqlite::params![char_name, self_id],
+        |r| r.get(0),
+    )
+    .map_err(|e| format!("read-only items {char_name} selfId={self_id}: {e}"))
+}
+
+fn request_quest_ids_live(client: &mut C4WireClient, timeout: Duration) -> Result<Vec<i32>, String> {
+    let seq = client.next_seq();
+    client.quest_list()?;
+    let pkt = client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x80))
+        .map_err(|e| format!("wait QuestList (0x80): {e}"))?;
+    let entries = decode_quest_list(&pkt.body)
+        .map_err(|e| format!("decode QuestList (0x80): {e:?}"))?;
+    Ok(entries.into_iter().map(|e| e.quest_id).collect())
+}
+
+fn talk_npc_live(
+    client: &mut C4WireClient,
+    npc_id: i32,
+    coords: (i32, i32, i32),
+    timeout: Duration,
+) -> Result<(crate::wire_client::NpcInfoHeader, String), String> {
+    let seq_tp = teleport_and_sync_aoi(client, coords.0, coords.1, coords.2, timeout)?;
+    let npc = find_nearest_npc_strict(
+        client,
+        seq_tp,
+        &format!("npc_{npc_id}"),
+        |n| n.template_id == npc_id && dist_2d(n.x, n.y, coords.0, coords.1) <= 2500.0,
+        coords.0,
+        coords.1,
+    )?
+    .ok_or_else(|| format!("npc {npc_id} not found in AoI at {coords:?}"))?;
+    let seq_talk = client.next_seq();
+    select_target(client, npc.object_id, npc.x, npc.y, npc.z, timeout)?;
+    client.action(npc.object_id, npc.x, npc.y, npc.z, false)?;
+    let pkt = client
+        .wait_packet(seq_talk, timeout, |p| {
+            p.opcode == Some(0x0f)
+                && decode_npc_html_message(&p.body)
+                    .is_ok_and(|h| h.npc_object_id == npc.object_id)
+        })
+        .map_err(|e| format!("npc {npc_id} wait NpcHtmlMessage (0x0f): {e}"))?;
+    let _ = client.wait_packet(
+        pkt.seq.saturating_add(1),
+        Duration::from_millis(250),
+        |p| p.opcode == Some(0x25),
+    );
+    let html = decode_npc_html_message(&pkt.body)
+        .map_err(|e| format!("npc {npc_id} decode NpcHtmlMessage (0x0f): {e:?}"))?
+        .html;
+    Ok((npc, html))
+}
+
+fn open_quest_dialog_live(
+    client: &mut C4WireClient,
+    npc_id: i32,
+    coords: (i32, i32, i32),
+    quest_id: i32,
+    timeout: Duration,
+) -> Result<String, String> {
+    let (_, mut html) = talk_npc_live(client, npc_id, coords, timeout)?;
+    let q_menu = format!("html {npc_id}-quest");
+    let menu_cmd = if html.contains(&q_menu) {
+        Some(q_menu.as_str())
+    } else if html.contains("gatekeeper-quest") {
+        Some("gatekeeper-quest")
+    } else {
+        None
+    };
+    if let Some(cmd) = menu_cmd {
+        let seq = client.next_seq();
+        client.bypass(cmd)?;
+        let pkt = client
+            .wait_packet(seq, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| format!("npc {npc_id} quest menu ({cmd}) 0x0f: {e}"))?;
+        html = decode_npc_html_message(&pkt.body)
+            .map_err(|e| format!("npc {npc_id} decode quest menu ({cmd}) 0x0f: {e:?}"))?
+            .html;
+    }
+    let show_cmd = format!("quest {quest_id} show_quest");
+    if html.contains(&show_cmd) {
+        let seq = client.next_seq();
+        client.bypass(&show_cmd)?;
+        let pkt = client
+            .wait_packet(seq, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| format!("q{quest_id} show_quest 0x0f: {e}"))?;
+        html = decode_npc_html_message(&pkt.body)
+            .map_err(|e| format!("q{quest_id} decode show_quest 0x0f: {e:?}"))?
+            .html;
+    }
+    Ok(html)
+}
+
+fn send_quest_bypass_live(
+    client: &mut C4WireClient,
+    cmd: &str,
+    timeout: Duration,
+) -> Result<u64, String> {
+    let seq = client.next_seq();
+    client.bypass(cmd)?;
+    let _ = client.wait_packet(seq, timeout.min(Duration::from_secs(2)), |p| {
+        matches!(p.opcode, Some(0x0f | 0x25 | 0x64 | 0xeb | 0x80))
+    });
+    client.pump(Duration::from_millis(200));
+    Ok(seq)
+}
+
+fn kill_spawned_quest_mob(
+    client: &mut C4WireClient,
+    since_seq: u64,
+    mob_template_id: i32,
+    center: (i32, i32, i32),
+    max_wait_secs: u64,
+    timeout: Duration,
+) -> Result<i32, String> {
+    let deadline = Instant::now() + Duration::from_secs(max_wait_secs);
+    let mut mob_opt = None;
+    while Instant::now() < deadline {
+        client.pump(Duration::from_millis(150));
+        mob_opt = find_nearest_npc_strict(
+            client,
+            since_seq,
+            &format!("quest_mob_{mob_template_id}"),
+            |n| n.template_id == mob_template_id && dist_2d(n.x, n.y, center.0, center.1) <= 3000.0,
+            center.0,
+            center.1,
+        )?;
+        if mob_opt.is_some() {
+            break;
+        }
+    }
+    let mob = mob_opt.ok_or_else(|| {
+        format!("spawned quest mob {mob_template_id} never appeared via NpcInfo (0x16) near {center:?}")
+    })?;
+    select_target(client, mob.object_id, mob.x, mob.y, mob.z, timeout)?;
+    client.action(mob.object_id, mob.x, mob.y, mob.z, false)?;
+    while Instant::now() < deadline {
+        let seq = client.next_seq();
+        if let Ok(pkt) = client.wait_packet(seq, Duration::from_millis(500), |p| {
+            p.opcode == Some(0x06)
+                && decode_die(&p.body).is_ok_and(|d| d.object_id == mob.object_id)
+        }) {
+            let _ = pkt;
+            client.pump(Duration::from_millis(250));
+            return Ok(mob.object_id);
+        }
+        let _ = client.action(mob.object_id, mob.x, mob.y, mob.z, false);
+    }
+    Err(format!(
+        "timed out waiting for Die (0x06) of quest mob {mob_template_id} oid={}",
+        mob.object_id
+    ))
+}
+
+fn verify_live_quest_npc_closure(
+    templates: &HashSet<i32>,
+    spawn_ids: &HashSet<i32>,
+    expected_quests: usize,
+    expected_refs: usize,
+    expected_templates_missing: usize,
+    expected_spawns_missing: usize,
+) -> Result<String, String> {
+    let mut checked_quests = 0usize;
+    let mut referenced_npcs: BTreeMap<i32, Vec<i32>> = BTreeMap::new();
+    let mut disabled_in_live = Vec::new();
+    for def in beginner_defs::definitions()
+        .iter()
+        .chain(low_level_defs::definitions().iter())
+    {
+        if disabled_reason(def.id).is_some() {
+            disabled_in_live.push(def.id);
+            continue;
+        }
+        checked_quests += 1;
+        let meta = compiled_meta(def);
+        for npc_id in meta.npcs.into_iter().chain(meta.kill_npcs) {
+            let quests = referenced_npcs.entry(npc_id).or_default();
+            if !quests.contains(&def.id) {
+                quests.push(def.id);
+            }
+        }
+    }
+    if !disabled_in_live.is_empty() {
+        return Err(format!(
+            "live declarative quest(s) unexpectedly disabled: {disabled_in_live:?}"
+        ));
+    }
+    let mut missing_templates = Vec::new();
+    let mut missing_spawns = Vec::new();
+    for (&npc_id, quests) in &referenced_npcs {
+        if !templates.contains(&npc_id) {
+            missing_templates.push(format!("{npc_id}(q{quests:?})"));
+        }
+        if !spawn_ids.contains(&npc_id) {
+            missing_spawns.push(format!("{npc_id}(q{quests:?})"));
+        }
+    }
+    let total_refs = referenced_npcs.len();
+    if checked_quests != expected_quests
+        || total_refs != expected_refs
+        || missing_templates.len() != expected_templates_missing
+        || missing_spawns.len() != expected_spawns_missing
+    {
+        return Err(format!(
+            "live-quest-npc-closure mismatch: quests={checked_quests}/{expected_quests} refs={total_refs}/{expected_refs} missing_templates={}/{expected_templates_missing} {:?} missing_spawns={}/{expected_spawns_missing} {:?}",
+            missing_templates.len(),
+            missing_templates.iter().take(12).cloned().collect::<Vec<_>>(),
+            missing_spawns.len(),
+            missing_spawns.iter().take(12).cloned().collect::<Vec<_>>(),
+        ));
+    }
+    Ok(format!(
+        "live-quest-npc-closure {total_refs}/{total_refs} refs across {checked_quests} quests resolve in templates & static spawns"
+    ))
+}
+
+fn run_live_quest_npc_availability_e2e(
+    game_port: u16,
+    db_path: &Path,
+    timeout: Duration,
+) -> Result<String, String> {
+    const ADDED_QUEST_NPCS: &[(i32, (i32, i32, i32))] = &[
+        (8147, (174_528, 52_683, -4_371)),
+        (8256, (148_832, -58_960, -2_968)),
+        (8371, (146_954, -67_390, -3_660)),
+        (8378, (125_543, -40_953, -3_724)),
+        (8453, (183_338, -80_844, -5_320)),
+        (8508, (79_696, -84_196, -3_468)),
+        (8509, (79_084, -84_012, -3_468)),
+        (8510, (80_148, -84_828, -3_468)),
+        (8511, (79_817, -83_878, -3_592)),
+        (8512, (72_850, -72_550, -4_480)),
+        (8513, (78_520, -75_860, -4_488)),
+        (8514, (70_080, -83_980, -4_320)),
+        (8515, (95_350, -87_240, -3_816)),
+        (8516, (89_120, -92_560, -3_800)),
+        (8520, (146_120, 27_293, -2_189)),
+        (8537, (58_414, -78_043, -3_300)),
+        (8538, (183_293, -80_595, -5_217)),
+        (8555, (70_006, -49_902, -3_251)),
+        (8627, (150_566, -109_550, -2_672)),
+        (8661, (71_784, -50_659, -2_989)),
+        (8662, (71_456, -51_543, -2_989)),
+        (8663, (71_416, -51_586, -3_147)),
+        (8664, (81_345, -53_085, -2_608)),
+        (8665, (71_200, -51_200, -2_989)),
+        (8706, (42_006, 208_234, -3_756)),
+    ];
+    const ACC: &str = "headless_qa";
+    const CH: &str = "HeadlessQuestA";
+    let (mut client, _) = login_or_create_char(game_port, ACC, CH, 0, timeout)?;
+    let res = (|| -> Result<String, String> {
+        open_admin_panel(&mut client, timeout)?;
+        admin_set_level(&mut client, 20, timeout)?;
+
+        // 1. Live NpcInfo (0x16) + Action -> NpcHtmlMessage (0x0f) for ALL 25 newly-added NPCs
+        for &(npc_id, coords) in ADDED_QUEST_NPCS {
+            let (_npc, html) = talk_npc_live(&mut client, npc_id, coords, timeout)?;
+            if !html.to_ascii_lowercase().contains("<html") {
+                return Err(format!("npc {npc_id} returned non-HTML dialog: {html:?}"));
+            }
+        }
+
+        // 2. Negative control: disabled Q11 must not accept at Cadmon (8296)
+        let _ = talk_npc_live(&mut client, 8296, (147_920, -59_424, -2_976), timeout)?;
+        let _ = send_quest_bypass_live(&mut client, "quest 11 start", timeout)?;
+        if request_quest_ids_live(&mut client, timeout)?.contains(&11) {
+            return Err("negative control failed: disabled Q11 appeared in QuestList (0x80)".to_string());
+        }
+        if read_quest_row_ro(db_path, CH, 11)?.is_some() {
+            return Err("negative control failed: disabled Q11 persisted to character_quests".to_string());
+        }
+
+        // 3. Positive control: full live E2E playthrough of Q1 (Letters of Love)
+        let neck_before = read_item_amount_ro(db_path, CH, 906)?;
+        let q1_html = open_quest_dialog_live(&mut client, 7048, (-84_436, 242_793, -3_729), 1, timeout)?;
+        if !q1_html.contains("quest 1 start") {
+            return Err(format!("Q1 Darin dialog missing start bypass: {q1_html:?}"));
+        }
+        let _ = send_quest_bypass_live(&mut client, "quest 1 start", timeout)?;
+        if !request_quest_ids_live(&mut client, timeout)?.contains(&1) {
+            return Err("Q1 not listed in QuestList (0x80) after accept".to_string());
+        }
+        let _ = open_quest_dialog_live(&mut client, 7006, (-84_108, 244_604, -3_729), 1, timeout)?;
+        let _ = open_quest_dialog_live(&mut client, 7048, (-84_436, 242_793, -3_729), 1, timeout)?;
+        let _ = open_quest_dialog_live(&mut client, 7033, (-84_729, 245_001, -3_726), 1, timeout)?;
+        let _ = open_quest_dialog_live(&mut client, 7048, (-84_436, 242_793, -3_729), 1, timeout)?;
+
+        let q1_db = read_quest_row_ro(db_path, CH, 1)?;
+        let neck_after = read_item_amount_ro(db_path, CH, 906)?;
+        if !matches!(q1_db.as_ref().map(|r| r.0.as_str()), Some("completed")) {
+            return Err(format!("Q1 DB state not completed after turn-in: {q1_db:?}"));
+        }
+        if neck_after != neck_before + 1 {
+            return Err(format!(
+                "Q1 reward Necklace of Knowledge (906) mismatch: {neck_before} -> {neck_after}"
+            ));
+        }
+
+        Ok(format!(
+            "live-verified {}/{} added NPCs (NpcInfo+Html), disabled Q11 rejected, Q1 completed (+1 item 906)",
+            ADDED_QUEST_NPCS.len(),
+            ADDED_QUEST_NPCS.len()
+        ))
+    })();
+    let _ = client.logout_and_close_ack(timeout);
+    res
+}
+
+fn run_live_quest_data_integrity_e2e(
+    game_port: u16,
+    db_path: &Path,
+    timeout: Duration,
+) -> Result<String, String> {
+    const ACC: &str = "headless_qd";
+    const CH: &str = "HeadlessQuestD";
+    const MATHIAS: (i32, (i32, i32, i32)) = (8340, (42_596, -47_988, -792));
+    const ILYANA: (i32, (i32, i32, i32)) = (8320, (43_824, -47_664, -792));
+    const SIRIUS: (i32, (i32, i32, i32)) = (8346, (42_544, -46_688, -800));
+
+    let (mut client, _) = login_or_create_char(game_port, ACC, CH, 0, timeout)?;
+    let res = (|| -> Result<String, String> {
+        open_admin_panel(&mut client, timeout)?;
+        admin_set_level(&mut client, 65, timeout)?;
+
+        // Accept Q1002 (authored-08-q1002: exp=100000, sp=4000, adena=10000)
+        let q_html = open_quest_dialog_live(&mut client, MATHIAS.0, MATHIAS.1, 1002, timeout)?;
+        if !q_html.contains("quest 1002 start") {
+            return Err(format!("Q1002 Mathias dialog missing start bypass: {q_html:?}"));
+        }
+        let _ = send_quest_bypass_live(&mut client, "quest 1002 start", timeout)?;
+        let before_char = read_char_ro(db_path, CH)?;
+        let before_adena = read_char_adena_ro(db_path, CH)?;
+
+        // Negative control: premature turn-in at wrong NPC/stage (Mathias) must grant 0 reward
+        let _ = send_quest_bypass_live(&mut client, "quest 1002 advance", timeout)?;
+        let neg_char = read_char_ro(db_path, CH)?;
+        let neg_adena = read_char_adena_ro(db_path, CH)?;
+        let neg_state = read_quest_row_ro(db_path, CH, 1002)?;
+        if neg_char.exp != before_char.exp
+            || neg_char.sp != before_char.sp
+            || neg_adena != before_adena
+            || !matches!(neg_state.as_ref().map(|r| r.0.as_str()), Some("started"))
+        {
+            return Err(format!(
+                "Q1002 premature advance negative control mutated state: exp {}->{}, sp {}->{}, adena {before_adena}->{neg_adena}, db={neg_state:?}",
+                before_char.exp, neg_char.exp, before_char.sp, neg_char.sp
+            ));
+        }
+
+        // Positive control: advance stage 1 (Ilyana) and stage 2 (Sirius -> reward)
+        let _ = open_quest_dialog_live(&mut client, ILYANA.0, ILYANA.1, 1002, timeout)?;
+        let _ = send_quest_bypass_live(&mut client, "quest 1002 advance", timeout)?;
+        let _ = open_quest_dialog_live(&mut client, SIRIUS.0, SIRIUS.1, 1002, timeout)?;
+        let _ = send_quest_bypass_live(&mut client, "quest 1002 advance", timeout)?;
+
+        let after_char = read_char_ro(db_path, CH)?;
+        let after_adena = read_char_adena_ro(db_path, CH)?;
+        let after_state = read_quest_row_ro(db_path, CH, 1002)?;
+        let exp_delta = after_char.exp - before_char.exp;
+        let sp_delta = after_char.sp - before_char.sp;
+        let adena_delta = after_adena - before_adena;
+        if !matches!(after_state.as_ref().map(|r| r.0.as_str()), Some("completed")) {
+            return Err(format!("Q1002 DB state not completed: {after_state:?}"));
+        }
+        if exp_delta != 100_000 || sp_delta != 4_000 || adena_delta != 10_000 {
+            return Err(format!(
+                "Q1002 live reward mismatch vs authored-08-q1002: exp={exp_delta}/100000 sp={sp_delta}/4000 adena={adena_delta}/10000"
+            ));
+        }
+
+        Ok(format!(
+            "live Q1002 verified (premature turn-in blocked; reward exp+{exp_delta} sp+{sp_delta} adena+{adena_delta})"
+        ))
+    })();
+    let _ = client.logout_and_close_ack(timeout);
+    res
+}
+
+fn run_live_quest_radar_session_local_e2e(
+    game_port: u16,
+    db_path: &Path,
+    timeout: Duration,
+) -> Result<String, String> {
+    const ACC: &str = "headless_qr";
+    const CH: &str = "HeadlessQuestR";
+    const Q226_RADAR_0: (i32, i32, i32) = (-59_985, 79_234, -3_502);
+    const BANDELLOS: (i32, (i32, i32, i32)) = (7473, (85_829, 148_365, -3_392));
+    const PERRIN: (i32, (i32, i32, i32)) = (7428, (-93_275, 147_654, -2_674));
+    const ALLANA: (i32, (i32, i32, i32)) = (7424, (-92_310, 154_223, -3_284));
+    const GUPU: (i32, (i32, i32, i32)) = (7658, (-28_103, 120_634, -3_724));
+    const SORIUS: (i32, (i32, i32, i32)) = (7327, (-13_440, 122_643, -3_103));
+    const DAURIN: (i32, (i32, i32, i32)) = (7674, (-97_611, 106_574, -3_388));
+
+    let (mut client, _) = login_or_create_char(game_port, ACC, CH, 0, timeout)?;
+    let res = (|| -> Result<(), String> {
+        open_admin_panel(&mut client, timeout)?;
+        admin_set_level(&mut client, 45, timeout)?;
+        admin_change_class(&mut client, 4, timeout)?; // Human Knight (eligible for Q226)
+        admin_give_adena(&mut client, CH, 5_000_000, timeout)?;
+        let inv = admin_shop_buy(&mut client, "weapon-none", 68, 1, timeout)?;
+        let falchion = inv
+            .iter()
+            .find(|it| it.item_id == 68)
+            .ok_or_else(|| "missing Falchion (68) for Q226".to_string())?;
+        client.use_item(falchion.object_id)?;
+        client.pump(Duration::from_millis(120));
+        let _ = admin_shop_buy(&mut client, "supply-soulshots", 1835, 300, timeout)?;
+        client.auto_soulshot(1835, true)?;
+        admin_full_buff(&mut client, timeout)?;
+
+        // Accept Q226 -> Negative control #1: no 0xeb before cond 13
+        let seq_accept_mark = client.next_seq();
+        let start_html = open_quest_dialog_live(&mut client, BANDELLOS.0, BANDELLOS.1, 226, timeout)?;
+        if !start_html.contains("quest 226 start") {
+            return Err(format!("Q226 Bandellos dialog missing start bypass: {start_html:?}"));
+        }
+        let _ = send_quest_bypass_live(&mut client, "quest 226 start", timeout)?;
+        if client.packets_from(seq_accept_mark).any(|p| p.opcode == Some(0xeb)) {
+            return Err("negative control failed: unexpected 0xeb emitted on Q226 accept".to_string());
+        }
+
+        // Progress Q226 cond 1 -> 2 (challenge Tatoma 5134 at Perrin) -> kill -> handin 7428 -> 7424 -> 7658 skip -> 7327
+        let _ = open_quest_dialog_live(&mut client, PERRIN.0, PERRIN.1, 226, timeout)?;
+        let seq_tatoma = send_quest_bypass_live(&mut client, "quest 226 challenge", timeout)?;
+        let _ = kill_spawned_quest_mob(&mut client, seq_tatoma, 5134, PERRIN.1, 35, timeout)?;
+        let _ = open_quest_dialog_live(&mut client, PERRIN.0, PERRIN.1, 226, timeout)?;
+        let _ = send_quest_bypass_live(&mut client, "quest 226 handin", timeout)?;
+
+        let _ = open_quest_dialog_live(&mut client, ALLANA.0, ALLANA.1, 226, timeout)?;
+        let _ = send_quest_bypass_live(&mut client, "quest 226 handin", timeout)?;
+
+        let _ = open_quest_dialog_live(&mut client, GUPU.0, GUPU.1, 226, timeout)?;
+        let _ = send_quest_bypass_live(&mut client, "quest 226 handin", timeout)?;
+        let _ = send_quest_bypass_live(&mut client, "quest 226 skip", timeout)?;
+
+        let _ = open_quest_dialog_live(&mut client, SORIUS.0, SORIUS.1, 226, timeout)?;
+        let _ = send_quest_bypass_live(&mut client, "quest 226 handin", timeout)?;
+
+        // Challenge ambush at Daurin (7674) -> kill Leto Lizardman Leader (5123) -> handin emits AddRadar (0xeb show=0)
+        let _ = open_quest_dialog_live(&mut client, DAURIN.0, DAURIN.1, 226, timeout)?;
+        let seq_ambush = send_quest_bypass_live(&mut client, "quest 226 challenge", timeout)?;
+        let _ = kill_spawned_quest_mob(
+            &mut client,
+            seq_ambush,
+            5123,
+            (-97_547, 106_503, -3_405),
+            35,
+            timeout,
+        )?;
+        let _ = open_quest_dialog_live(&mut client, DAURIN.0, DAURIN.1, 226, timeout)?;
+        let seq_radar = client.next_seq();
+        client.bypass("quest 226 handin")?;
+        let add_pkt = client
+            .wait_packet(seq_radar, timeout, |p| {
+                p.opcode == Some(0xeb)
+                    && decode_radar_control(&p.body).is_ok_and(|r| {
+                        r.show == 0
+                            && r.kind == 1
+                            && (r.x, r.y, r.z) == Q226_RADAR_0
+                    })
+            })
+            .map_err(|e| {
+                let db_now = read_quest_row_ro(db_path, CH, 226).ok().flatten();
+                format!("Q226 handin did not emit expected AddRadar (0xeb show=0): {e}; db={db_now:?}")
+            })?;
+        let _ = decode_radar_control(&add_pkt.body)?;
+
+        // Inspect live schemaless character_quests.variables JSON in read-only SQLite
+        let db_row = read_quest_row_ro(db_path, CH, 226)?
+            .ok_or_else(|| "Q226 row missing from character_quests at cond 13".to_string())?;
+        let vars_json: Value = serde_json::from_str(&db_row.1)
+            .map_err(|e| format!("Q226 variables JSON parse error ({}): {e}", db_row.1))?;
+        let cond_val = vars_json.get("cond").and_then(|v| {
+            v.as_str().map(str::to_string).or_else(|| v.as_i64().map(|n| n.to_string()))
+        });
+        if db_row.0 != "started" || cond_val.as_deref() != Some("13") {
+            return Err(format!("Q226 unexpected DB row at cond 13: {db_row:?}"));
+        }
+        if db_row.1.to_ascii_lowercase().contains("radar") {
+            return Err(format!(
+                "Q226 persisted unexpected radar key in character_quests.variables: {}",
+                db_row.1
+            ));
+        }
+
+        Ok(())
+    })();
+    let logout_res = client.logout_and_close_ack(timeout);
+    res?;
+    logout_res?;
+
+    // Negative control #2: logout & relogin MUST NOT replay any 0xeb radar packet
+    let (mut relog_client, _) = login_and_read(game_port, ACC, true, 150, timeout)?;
+    let relog_res = (|| -> Result<String, String> {
+        relog_client.pump(Duration::from_millis(300));
+        if relog_client.packets_from(0).any(|p| p.opcode == Some(0xeb)) {
+            return Err("negative control failed: 0xeb RadarControl replayed on relogin".to_string());
+        }
+
+        // Positive control #2: QuestAbort (0x64) MUST clear Q226_RADAR_0 via 0xeb show=1 & reset DB row
+        let seq_abort = relog_client.next_seq();
+        relog_client.quest_abort(226)?;
+        let rm_pkt = relog_client
+            .wait_packet(seq_abort, timeout, |p| {
+                p.opcode == Some(0xeb)
+                    && decode_radar_control(&p.body).is_ok_and(|r| {
+                        r.show == 1
+                            && r.kind == 1
+                            && (r.x, r.y, r.z) == Q226_RADAR_0
+                    })
+            })
+            .map_err(|e| format!("Q226 QuestAbort did not emit RemoveRadar (0xeb show=1): {e}"))?;
+        let _ = decode_radar_control(&rm_pkt.body)?;
+        relog_client.pump(Duration::from_millis(200));
+        let aborted_row = read_quest_row_ro(db_path, CH, 226)?;
+        if matches!(aborted_row.as_ref().map(|r| r.0.as_str()), Some("started")) {
+            return Err(format!("Q226 still started after QuestAbort: {aborted_row:?}"));
+        }
+        Ok("Q226 AddRadar(0xeb show=0) at cond=13, variables JSON radar-free, relogin 0xeb-free, QuestAbort cleared via RemoveRadar(0xeb show=1)".to_string())
+    })();
+    let _ = relog_client.logout_and_close_ack(timeout);
+    relog_res
+}
+
+fn db_char_adena_ro(db_path: &Path, char_name: &str) -> Result<i64, String> {
+    let conn = open_db_readonly(db_path)?;
+    conn.query_row(
+        "SELECT COALESCE(SUM(i.amount), 0) FROM items i JOIN characters c ON c.id = i.characterId WHERE c.name = ?1 AND i.selfId = 57 AND i.amount > 0",
+        [char_name],
+        |r| r.get(0),
+    )
+    .map_err(|e| format!("db_char_adena_ro({char_name}): {e}"))
+}
+
+fn db_char_item_qty_ro(db_path: &Path, char_name: &str, self_id: i32) -> Result<i64, String> {
+    let conn = open_db_readonly(db_path)?;
+    conn.query_row(
+        "SELECT COALESCE(SUM(i.amount), 0) FROM items i JOIN characters c ON c.id = i.characterId WHERE c.name = ?1 AND i.selfId = ?2 AND i.amount > 0",
+        rusqlite::params![char_name, self_id],
+        |r| r.get(0),
+    )
+    .map_err(|e| format!("db_char_item_qty_ro({char_name},{self_id}): {e}"))
+}
+
+fn db_char_exp_ro(db_path: &Path, char_name: &str) -> Result<i64, String> {
+    let conn = open_db_readonly(db_path)?;
+    conn.query_row(
+        "SELECT exp FROM characters WHERE name = ?1",
+        [char_name],
+        |r| r.get(0),
+    )
+    .map_err(|e| format!("db_char_exp_ro({char_name}): {e}"))
+}
+
+fn admin_set_level_and_sync(
+    client: &mut C4WireClient,
+    level: u8,
+    timeout: Duration,
+) -> Result<(), String> {
+    let seq = client.next_seq();
+    client.bypass(&format!("admin-set-level {level}"))?;
+    client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x04))
+        .map_err(|e| format!("admin-set-level {level} missing UserInfo (0x04): {e}"))?;
+    Ok(())
+}
+
+fn admin_full_buff_and_drain(
+    client: &mut C4WireClient,
+    timeout: Duration,
+) -> Result<(), String> {
+    let seq = client.next_seq();
+    client.bypass("admin-full-buff")?;
+    let _ = client.wait_packet(seq, timeout, |p| p.opcode == Some(0x04));
+    client.pump(Duration::from_millis(150));
+    Ok(())
+}
+
+struct CatalogStaticResults {
+    xref_static_res: Result<String, String>,
+    spawn_catalogue_static_res: Result<String, String>,
+    content_audit_coverage_res: Result<String, String>,
+    all_town_live_ok: bool,
+}
+
+fn run_catalog_live_e2e(
+    ctx: &mut OracleCtx,
+    game_port: u16,
+    db_path: &Path,
+    timeout: Duration,
+    statics: CatalogStaticResults,
+) {
+    let CatalogStaticResults {
+        xref_static_res,
+        spawn_catalogue_static_res,
+        content_audit_coverage_res,
+        all_town_live_ok,
+    } = statics;
+
+    let setup_res: Result<(C4WireClient, i32), String> = (|| {
+        ensure_char(game_port, CAT_ACCOUNT, CAT_CHAR_NAME, timeout)
+            .map_err(|e| format!("ensure_char({CAT_CHAR_NAME}): {e}"))?;
+        let (mut client, _ui) = login_and_read(game_port, CAT_ACCOUNT, true, 300, timeout)
+            .map_err(|e| format!("login({CAT_ACCOUNT}): {e}"))?;
+        let Some(actor_id) = client.actor_id() else {
+            let _ = client.logout_and_close_ack(timeout);
+            return Err("missing actor_id for HeadlessCat1".to_string());
+        };
+        let seq_adm = client.next_seq();
+        let admin_res = client
+            .say(".admin", 0, None)
+            .and_then(|()| client.wait_packet(seq_adm, timeout, |p| p.opcode == Some(0x0f)))
+            .and_then(|html_pkt| {
+                client.wait_packet(html_pkt.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))
+            });
+        if let Err(err) = admin_res {
+            let _ = client.logout_and_close_ack(timeout);
+            return Err(format!(".admin barrier: {err}"));
+        }
+        Ok((client, actor_id))
+    })();
+
+    let (mut client, actor_id) = match setup_res {
+        Ok(pair) => pair,
+        Err(reason) => {
+            for (cid, rule) in [
+                ("town_npcs::content_cross_reference_integrity", "content.cross_reference_integrity"),
+                ("town_npcs::npc_spawn_catalogue_audit", "npc.spawn_catalogue_integrity"),
+                ("town_npcs::content_audit_coverage", "content.audit_coverage"),
+            ] {
+                ctx.fail(
+                    cid,
+                    GROUP,
+                    None,
+                    Some(rule),
+                    "Live E2E catalog verification failed setup",
+                    Some(reason.clone()),
+                );
+            }
+            return;
+        }
+    };
+
+    // ------------------------------------------------------------------
+    // 1. Independent live E2E for d1.npc_spawn_catalogue_audit
+    //    (15/15 towns live + Clarissa 7080 paid GK neg/pos + Trisha 7059 peace + Keltir 545 kill)
+    // ------------------------------------------------------------------
+    let spawn_live_res: Result<String, String> = (|| {
+        if !all_town_live_ok {
+            return Err("all_town_live_sweep did not pass 15/15 towns".to_string());
+        }
+        admin_set_level_and_sync(&mut client, 10, timeout)?;
+
+        // Teleport to Giran Clarissa (7080) with 0 Adena.
+        let seq_tp_giran = teleport_and_sync_aoi(
+            &mut client,
+            GIRAN_CLARISSA_POS.0,
+            GIRAN_CLARISSA_POS.1,
+            GIRAN_CLARISSA_POS.2,
+            timeout,
+        )
+        .map_err(|e| format!("tp_giran: {e}"))?;
+        let clarissa = find_nearest_npc_strict(
+            &client,
+            seq_tp_giran,
+            "Clarissa (7080)",
+            |n| {
+                n.template_id == 7080
+                    && n.attackable == 0
+                    && dist_2d(n.x, n.y, GIRAN_CLARISSA_POS.0, GIRAN_CLARISSA_POS.1) <= 2500.0
+            },
+            GIRAN_CLARISSA_POS.0,
+            GIRAN_CLARISSA_POS.1,
+        )?
+        .ok_or_else(|| "Clarissa (7080) not in Giran AoI".to_string())?;
+
+        let adena_zero = db_char_adena_ro(db_path, CAT_CHAR_NAME)?;
+        if adena_zero != 0 {
+            return Err(format!("expected fresh HeadlessCat1 adena=0, got {adena_zero}"));
+        }
+        let talk_clarissa = |c: &mut C4WireClient, label: &str, reselect: bool| -> Result<(), String> {
+            let seq_t = c.next_seq();
+            if reselect {
+                select_target(c, clarissa.object_id, clarissa.x, clarissa.y, clarissa.z, timeout)
+                    .map_err(|e| format!("clarissa_{label}_select_target: {e}"))?;
+            }
+            c.action(clarissa.object_id, clarissa.x, clarissa.y, clarissa.z, false)?;
+            let pkt = c
+                .wait_packet(seq_t, timeout, |p| p.opcode == Some(0x0f))
+                .map_err(|e| format!("clarissa_{label}_open_0x0f: {e}"))?;
+            let _ = c.wait_packet(pkt.seq.saturating_add(1), Duration::from_millis(400), |p| p.opcode == Some(0x25));
+            let html = decode_npc_html_message(&pkt.body).map_err(|e| format!("decode 0x0f: {e:?}"))?;
+            if html.npc_object_id != clarissa.object_id {
+                return Err(format!("Clarissa html npc_object_id mismatch: {} vs {}", html.npc_object_id, clarissa.object_id));
+            }
+            let seq_m = c.next_seq();
+            c.bypass("gatekeeper-teleport")?;
+            let m_pkt = c
+                .wait_packet(seq_m, timeout, |p| p.opcode == Some(0x0f))
+                .map_err(|e| format!("clarissa_{label}_submenu_0x0f: {e}"))?;
+            let _ = c.wait_packet(m_pkt.seq.saturating_add(1), Duration::from_millis(400), |p| p.opcode == Some(0x25));
+            let m_html = decode_npc_html_message(&m_pkt.body).map_err(|e| format!("decode submenu 0x0f: {e:?}"))?;
+            if !m_html.html.contains("gatekeeper-teleport 25") {
+                return Err("Clarissa submenu missing gatekeeper-teleport 25".to_string());
+            }
+            Ok(())
+        };
+
+        // Negative control: 0 Adena paid teleport request to Dion must be refused.
+        talk_clarissa(&mut client, "neg", true)?;
+        let seq_gk_neg = client.next_seq();
+        client.bypass("gatekeeper-teleport 25")?;
+        client.pump(Duration::from_millis(700));
+        let unexpected_tp = client.packets_from(seq_gk_neg).any(|p| {
+            p.opcode == Some(0x28)
+                && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == actor_id)
+        });
+        if unexpected_tp {
+            return Err("Clarissa (7080) teleported with 0 Adena".to_string());
+        }
+        let adena_after_neg = db_char_adena_ro(db_path, CAT_CHAR_NAME)?;
+        if adena_after_neg != 0 {
+            return Err(format!("0-Adena GK refusal mutated adena: {adena_after_neg}"));
+        }
+
+        // Positive control: grant 10,000 Adena -> pay exact 8,100 fare to Dion (15670, 142983, -2705).
+        let seq_grant = client.next_seq();
+        client.bypass(&format!("admin-give-adena {CAT_CHAR_NAME} 10000"))?;
+        client
+            .wait_packet(seq_grant, timeout, |p| p.opcode == Some(0x1b))
+            .map_err(|e| {
+                let ops: Vec<_> = client.packets_from(seq_grant).map(|p| (p.seq, p.opcode)).collect();
+                format!("admin_give_adena_0x1b: {e} ops={ops:?}")
+            })?;
+        let adena_pre = db_char_adena_ro(db_path, CAT_CHAR_NAME)?;
+        if adena_pre != 10_000 {
+            return Err(format!("expected adena=10000 after grant, got {adena_pre}"));
+        }
+        talk_clarissa(&mut client, "pos", false)?;
+        let seq_gk_ok = client.next_seq();
+        client.bypass("gatekeeper-teleport 25")?;
+        let tp_pkt = client
+            .wait_packet(seq_gk_ok, timeout, |p| {
+                p.opcode == Some(0x28)
+                    && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == actor_id)
+            })
+            .map_err(|e| format!("Clarissa paid TP missing TeleportToLocation (0x28): {e}"))?;
+        let tp = decode_teleport_to_location(&tp_pkt.body)
+            .map_err(|e| format!("decode Clarissa 0x28: {e:?}"))?;
+        if (tp.x, tp.y, tp.z) != DION_GK_DEST {
+            return Err(format!("Clarissa TP coord mismatch: ({},{},{}) != {DION_GK_DEST:?}", tp.x, tp.y, tp.z));
+        }
+        complete_teleport_barrier(&mut client, tp_pkt.seq, timeout)?;
+        client.pump(Duration::from_millis(250));
+        let adena_post = db_char_adena_ro(db_path, CAT_CHAR_NAME)?;
+        if adena_post != adena_pre - 8_100 {
+            return Err(format!("Clarissa paid TP fare mismatch: {adena_pre} -> {adena_post} (expected -8100)"));
+        }
+
+        // Negative combat control: peaceful town Gatekeeper Trisha (7059) in Dion must take no Attack (0x05) or Die (0x06).
+        let trisha = find_nearest_npc_strict(
+            &client,
+            tp_pkt.seq,
+            "Trisha (7059)",
+            |n| {
+                n.template_id == DION_TRISHA_ID
+                    && n.attackable == 0
+                    && dist_2d(n.x, n.y, DION_GK_DEST.0, DION_GK_DEST.1) <= 2500.0
+            },
+            DION_GK_DEST.0,
+            DION_GK_DEST.1,
+        )?
+        .ok_or_else(|| "Trisha (7059) not in Dion AoI after GK teleport".to_string())?;
+        let seq_atk_neg = client.next_seq();
+        select_target(&mut client, trisha.object_id, trisha.x, trisha.y, trisha.z, timeout)
+            .map_err(|e| format!("trisha_select_target: {e}"))?;
+        client.attack(trisha.object_id, trisha.x, trisha.y, trisha.z, false)?;
+        client.pump(Duration::from_millis(600));
+        let trisha_hit_or_died = client.packets_from(seq_atk_neg).any(|p| {
+            (p.opcode == Some(0x06)
+                && decode_die(&p.body).is_ok_and(|d| d.object_id == trisha.object_id))
+                || (p.opcode == Some(0x05)
+                    && decode_attack_header(&p.body).is_some_and(|(_, dst, _, _)| dst == trisha.object_id))
+        });
+        if trisha_hit_or_died {
+            return Err("peaceful town Gatekeeper Trisha (7059) unexpectedly took Attack (0x05) or Die (0x06)".to_string());
+        }
+
+        // Positive combat control: kill cataloged static Young Keltir (545) and verify EXP gain in DB.
+        let exp_pre = db_char_exp_ro(db_path, CAT_CHAR_NAME)?;
+        let seq_tp_k = teleport_and_sync_aoi(
+            &mut client,
+            YOUNG_KELTIR_POS.0,
+            YOUNG_KELTIR_POS.1,
+            YOUNG_KELTIR_POS.2,
+            timeout,
+        )
+        .map_err(|e| format!("tp_keltir: {e}"))?;
+        let keltir = find_nearest_npc_strict(
+            &client,
+            seq_tp_k,
+            "Young Keltir (545)",
+            |n| {
+                n.template_id == YOUNG_KELTIR_ID
+                    && n.attackable == 1
+                    && dist_2d(n.x, n.y, YOUNG_KELTIR_POS.0, YOUNG_KELTIR_POS.1) <= 2500.0
+            },
+            YOUNG_KELTIR_POS.0,
+            YOUNG_KELTIR_POS.1,
+        )?
+        .ok_or_else(|| "Young Keltir (545) not in Talking Island AoI".to_string())?;
+        let seq_fight = client.next_seq();
+        select_target(&mut client, keltir.object_id, keltir.x, keltir.y, keltir.z, timeout)
+            .map_err(|e| format!("keltir_select_target: {e}"))?;
+        let fight_deadline = Instant::now() + Duration::from_secs(15);
+        let mut saw_keltir_die = false;
+        while Instant::now() < fight_deadline {
+            client.attack(keltir.object_id, keltir.x, keltir.y, keltir.z, false)?;
+            if client
+                .wait_packet(seq_fight, Duration::from_millis(1000), |p| {
+                    p.opcode == Some(0x06)
+                        && decode_die(&p.body).is_ok_and(|d| d.object_id == keltir.object_id)
+                })
+                .is_ok()
+            {
+                saw_keltir_die = true;
+                break;
+            }
+        }
+        if !saw_keltir_die {
+            return Err(format!("Young Keltir (545, obj={}) did not emit Die (0x06) within 15s", keltir.object_id));
+        }
+        client.pump(Duration::from_millis(300));
+        let exp_post = db_char_exp_ro(db_path, CAT_CHAR_NAME)?;
+        if exp_post <= exp_pre {
+            return Err(format!("Young Keltir (545) kill did not increase DB exp: {exp_pre} -> {exp_post}"));
+        }
+
+        Ok(format!(
+            "15_towns_live=ok clarissa_7080_neg_0adena=refused paid_tp=10000->1900(-8100) trisha_7059_peace=alive keltir_545_kill_exp={exp_pre}->{exp_post}"
+        ))
+    })();
+
+    match (spawn_catalogue_static_res, spawn_live_res) {
+        (Ok(stat_msg), Ok(live_msg)) => ctx.pass_with_rule(
+            "town_npcs::npc_spawn_catalogue_audit",
+            GROUP,
+            "npc.spawn_catalogue_integrity",
+            format!("{stat_msg}; live: {live_msg}"),
+        ),
+        (Err(stat_err), Ok(live_msg)) => ctx.fail(
+            "town_npcs::npc_spawn_catalogue_audit",
             GROUP,
             None,
-            Some("npc.quest_content_bindings"),
-            "Quest content bindings or recipe source item references failed integrity check",
-            Some(err),
-        );
-    } else {
-        ctx.pass_with_rule(
-            "town_npcs::quest_data_integrity_audit",
+            Some("npc.spawn_catalogue_integrity"),
+            "One or more C4 towns are missing required Gatekeeper/service NPC spawns",
+            Some(format!("{stat_err}; live: {live_msg}")),
+        ),
+        (Ok(stat_msg), Err(live_err)) => ctx.fail(
+            "town_npcs::npc_spawn_catalogue_audit",
             GROUP,
-            "npc.quest_content_bindings",
-            "All quest content bindings, reward items, wolf quiz, and recipe source refs resolved cleanly",
-        );
+            None,
+            Some("npc.spawn_catalogue_integrity"),
+            "Live NPC spawn catalogue verification failed (GK fee/combat loop)",
+            Some(format!("{live_err}; static={stat_msg}")),
+        ),
+        (Err(stat_err), Err(live_err)) => ctx.fail(
+            "town_npcs::npc_spawn_catalogue_audit",
+            GROUP,
+            None,
+            Some("npc.spawn_catalogue_integrity"),
+            "Static and live NPC spawn catalogue audits both failed",
+            Some(format!("{stat_err}; {live_err}")),
+        ),
     }
-    managed_catalog_res
+
+    // ------------------------------------------------------------------
+    // 2. Independent live E2E for d1.content_cross_reference_integrity
+    //    (all 10/10 spawn files incl. c4_mobius_monsters.json + Sabrin buy + neg 0x25)
+    // ------------------------------------------------------------------
+    let xref_live_res: Result<String, String> = (|| {
+        // Negative control: Action on nonexistent NPC object ID returns ActionFailed (0x25) and no NpcHtmlMessage (0x0f).
+        let seq_neg = client.next_seq();
+        client.action(0x7fff_0002_i32, 17_999, 144_484, -3_046, false)?;
+        client
+            .wait_packet(seq_neg, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("nonexistent NPC action missing 0x25: {e}"))?;
+        if client.packets_from(seq_neg).any(|p| p.opcode == Some(0x0f)) {
+            return Err("nonexistent NPC action unexpectedly returned NpcHtmlMessage (0x0f)".to_string());
+        }
+
+        // State-changing positive control: independently fund & buy 1 cheapest item from Dion Trader Sabrin (7060).
+        let seq_tp_s = teleport_and_sync_aoi(
+            &mut client,
+            DION_SABRIN_POS.0,
+            DION_SABRIN_POS.1,
+            DION_SABRIN_POS.2,
+            timeout,
+        )
+        .map_err(|e| format!("tp_sabrin: {e}"))?;
+        let sabrin = find_nearest_npc_strict(
+            &client,
+            seq_tp_s,
+            "Sabrin (7060)",
+            |n| {
+                n.template_id == 7060
+                    && n.attackable == 0
+                    && dist_2d(n.x, n.y, DION_SABRIN_POS.0, DION_SABRIN_POS.1) <= 2500.0
+            },
+            DION_SABRIN_POS.0,
+            DION_SABRIN_POS.1,
+        )?
+        .ok_or_else(|| "Sabrin (7060) not in Dion AoI".to_string())?;
+        let seq_st = client.next_seq();
+        select_target(&mut client, sabrin.object_id, sabrin.x, sabrin.y, sabrin.z, timeout)
+            .map_err(|e| format!("sabrin_select_target: {e}"))?;
+        client.action(sabrin.object_id, sabrin.x, sabrin.y, sabrin.z, false)?;
+        let st_pkt = client
+            .wait_packet(seq_st, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| format!("sabrin_open_0x0f: {e}"))?;
+        let _ = client.wait_packet(st_pkt.seq.saturating_add(1), Duration::from_millis(400), |p| p.opcode == Some(0x25));
+        let st_html = decode_npc_html_message(&st_pkt.body).map_err(|e| format!("Sabrin 0x0f: {e:?}"))?;
+        let buy_cmd = extract_bypass_matching(&st_html.html, "buy")
+            .ok_or_else(|| "Sabrin (7060) missing buy bypass".to_string())?;
+        let seq_pl = client.next_seq();
+        client.bypass(&buy_cmd)?;
+        let pl_pkt = client
+            .wait_packet(seq_pl, timeout, |p| p.opcode == Some(0x11))
+            .map_err(|e| format!("sabrin_buylist_0x11: {e}"))?;
+        let _ = client.wait_packet(pl_pkt.seq.saturating_add(1), Duration::from_millis(400), |p| p.opcode == Some(0x25));
+        let pl = decode_purchase_list(&pl_pkt.body).map_err(|e| format!("Sabrin decode 0x11: {e:?}"))?;
+        let seq_sg = client.next_seq();
+        client.bypass(&format!("admin-give-adena {CAT_CHAR_NAME} 2000000"))?;
+        client
+            .wait_packet(seq_sg, timeout, |p| p.opcode == Some(0x1b))
+            .map_err(|e| format!("sabrin_give_adena_0x1b: {e}"))?;
+        let ad_avail = db_char_adena_ro(db_path, CAT_CHAR_NAME)?;
+        let (item_id, price) = pl
+            .entries
+            .iter()
+            .copied()
+            .filter(|&(_, pr)| pr > 0 && pr <= ad_avail)
+            .min_by_key(|&(_, pr)| pr)
+            .ok_or_else(|| {
+                format!(
+                    "Sabrin has no item priced <= {ad_avail} Adena (entries={}, sample={:?})",
+                    pl.entries.len(),
+                    &pl.entries[..pl.entries.len().min(5)]
+                )
+            })?;
+        let qty_pre = db_char_item_qty_ro(db_path, CAT_CHAR_NAME, item_id)?;
+        let ad_pre_buy = db_char_adena_ro(db_path, CAT_CHAR_NAME)?;
+        let mut buy_buf = Vec::with_capacity(17);
+        buy_buf.push(0x1f);
+        buy_buf.extend_from_slice(&pl.list_id.to_le_bytes());
+        buy_buf.extend_from_slice(&1i32.to_le_bytes());
+        buy_buf.extend_from_slice(&item_id.to_le_bytes());
+        buy_buf.extend_from_slice(&1i32.to_le_bytes());
+        let seq_buy = client.next_seq();
+        client.send_raw(&buy_buf)?;
+        client
+            .wait_packet(seq_buy, timeout, |p| p.opcode == Some(0x1b))
+            .map_err(|e| {
+                let ops: Vec<_> = client.packets_from(seq_buy).map(|p| (p.seq, p.opcode)).collect();
+                format!("sabrin_buy_0x1b: {e} ops={ops:?}")
+            })?;
+        client.pump(Duration::from_millis(250));
+        let qty_post = db_char_item_qty_ro(db_path, CAT_CHAR_NAME, item_id)?;
+        let ad_post_buy = db_char_adena_ro(db_path, CAT_CHAR_NAME)?;
+        if qty_post != qty_pre + 1 || ad_post_buy != ad_pre_buy - price {
+            return Err(format!(
+                "Sabrin buy DB mismatch item={item_id} qty={qty_pre}->{qty_post} adena={ad_pre_buy}->{ad_post_buy} price={price}"
+            ));
+        }
+        let buy_msg = format!("sabrin_7060_buy(item={item_id},price={price},qty={qty_pre}->{qty_post})");
+
+        // Probe ALL 10 spawn files on disk (9 non-mobius + c4_mobius_monsters.json).
+        let mut verified = 0usize;
+        let mut issues = Vec::new();
+        for s in CROSS_REF_SPAWN_FILE_SAMPLES {
+            let seq_tp = match teleport_and_sync_aoi(&mut client, s.x, s.y, s.z, timeout) {
+                Ok(seq) => seq,
+                Err(e) => {
+                    issues.push(format!("{}:{}(tp:{e})", s.spawn_file, s.npc_id));
+                    continue;
+                }
+            };
+            let npc_opt = match find_nearest_npc_strict(
+                &client,
+                seq_tp,
+                s.name,
+                |n| n.template_id == s.wire_id && dist_2d(n.x, n.y, s.x, s.y) <= 2500.0,
+                s.x,
+                s.y,
+            ) {
+                Ok(o) => o,
+                Err(e) => {
+                    issues.push(format!("{}:{}(decode:{e})", s.spawn_file, s.npc_id));
+                    continue;
+                }
+            };
+            let Some(npc) = npc_opt else {
+                issues.push(format!("{}:{}(not_in_aoi)", s.spawn_file, s.npc_id));
+                continue;
+            };
+            if s.attackable_mob {
+                if npc.attackable == 1 {
+                    verified += 1;
+                } else {
+                    issues.push(format!("{}:{}(expected_attackable_got_{})", s.spawn_file, s.npc_id, npc.attackable));
+                }
+            } else {
+                let seq_t = client.next_seq();
+                if let Err(e) = select_target(&mut client, npc.object_id, npc.x, npc.y, npc.z, timeout)
+                    .and_then(|()| client.action(npc.object_id, npc.x, npc.y, npc.z, false))
+                {
+                    issues.push(format!("{}:{}(talk:{e})", s.spawn_file, s.npc_id));
+                    continue;
+                }
+                match client.wait_packet(seq_t, timeout, |p| p.opcode == Some(0x0f)) {
+                    Ok(pkt) => {
+                        let _ = client.wait_packet(pkt.seq.saturating_add(1), Duration::from_millis(300), |p| p.opcode == Some(0x25));
+                        match decode_npc_html_message(&pkt.body) {
+                            Ok(html) if html.npc_object_id == npc.object_id && html.html.to_ascii_lowercase().contains("<html") => {
+                                verified += 1;
+                            }
+                            Ok(html) => issues.push(format!("{}:{}(bad_html obj={} vs {})", s.spawn_file, s.npc_id, html.npc_object_id, npc.object_id)),
+                            Err(e) => issues.push(format!("{}:{}(decode_html:{e:?})", s.spawn_file, s.npc_id)),
+                        }
+                    }
+                    Err(e) => issues.push(format!("{}:{}(no_html:{e})", s.spawn_file, s.npc_id)),
+                }
+            }
+        }
+        if !issues.is_empty() || verified != CROSS_REF_SPAWN_FILE_SAMPLES.len() {
+            return Err(format!("spawn_file_samples={verified}/{}: {}", CROSS_REF_SPAWN_FILE_SAMPLES.len(), issues.join(", ")));
+        }
+        Ok(format!("spawn_files_live={verified}/{} neg_0x7fff0002=0x25 {buy_msg}", CROSS_REF_SPAWN_FILE_SAMPLES.len()))
+    })();
+
+    match (xref_static_res, xref_live_res) {
+        (Ok(stat_msg), Ok(live_msg)) => ctx.pass_with_rule(
+            "town_npcs::content_cross_reference_integrity",
+            GROUP,
+            "content.cross_reference_integrity",
+            format!("{stat_msg}; live: {live_msg}"),
+        ),
+        (Err(stat_err), Ok(live_msg)) => ctx.fail(
+            "town_npcs::content_cross_reference_integrity",
+            GROUP,
+            None,
+            Some("content.cross_reference_integrity"),
+            "Static cross-reference integrity failed",
+            Some(format!("{stat_err}; live: {live_msg}")),
+        ),
+        (Ok(stat_msg), Err(live_err)) => ctx.fail(
+            "town_npcs::content_cross_reference_integrity",
+            GROUP,
+            None,
+            Some("content.cross_reference_integrity"),
+            "Live cross-referenced NPC verification failed",
+            Some(format!("{live_err}; static={stat_msg}")),
+        ),
+        (Err(stat_err), Err(live_err)) => ctx.fail(
+            "town_npcs::content_cross_reference_integrity",
+            GROUP,
+            None,
+            Some("content.cross_reference_integrity"),
+            "Static and live cross-reference checks both failed",
+            Some(format!("{stat_err}; {live_err}")),
+        ),
+    }
+
+    // ------------------------------------------------------------------
+    // 3. Independent live E2E for d1.content_audit_coverage
+    //    (spawn_defs via Tanukia 5062 + skill_rows 0x48 neg/pos + grand_boss 12001/12002)
+    // ------------------------------------------------------------------
+    let coverage_live_res: Result<String, String> = (|| {
+        // Pillar 1 (spawn_defs) + Pillar 2 negative (skill_rows):
+        // Tanukia (5062, Lv 8, no active skills, disjoint from Keltir 545 and Roko 5065) dies with zero 0x48.
+        admin_set_level_and_sync(&mut client, 10, timeout)?;
+        admin_full_buff_and_drain(&mut client, timeout)?;
+        let seq_tp_tan = teleport_and_sync_aoi(
+            &mut client,
+            TANUKIA_POS.0,
+            TANUKIA_POS.1,
+            TANUKIA_POS.2,
+            timeout,
+        )
+        .map_err(|e| format!("tp_tanukia: {e}"))?;
+        let tanukia = find_nearest_npc_strict(
+            &client,
+            seq_tp_tan,
+            "Tanukia (5062)",
+            |n| {
+                n.template_id == TANUKIA_ID
+                    && n.attackable == 1
+                    && dist_2d(n.x, n.y, TANUKIA_POS.0, TANUKIA_POS.1) <= 2500.0
+            },
+            TANUKIA_POS.0,
+            TANUKIA_POS.1,
+        )?
+        .ok_or_else(|| "Tanukia (5062) not in Elven AoI".to_string())?;
+        let seq_tan = client.next_seq();
+        select_target(&mut client, tanukia.object_id, tanukia.x, tanukia.y, tanukia.z, timeout)
+            .map_err(|e| format!("tanukia_select_target: {e}"))?;
+        let tan_deadline = Instant::now() + Duration::from_secs(15);
+        let mut saw_tan_die = false;
+        while Instant::now() < tan_deadline {
+            client.attack(tanukia.object_id, tanukia.x, tanukia.y, tanukia.z, false)?;
+            if client
+                .wait_packet(seq_tan, Duration::from_millis(1000), |p| {
+                    p.opcode == Some(0x06)
+                        && decode_die(&p.body).is_ok_and(|d| d.object_id == tanukia.object_id)
+                })
+                .is_ok()
+            {
+                saw_tan_die = true;
+                break;
+            }
+        }
+        if !saw_tan_die {
+            return Err(format!("Tanukia (5062, obj={}) did not emit Die (0x06) within 15s", tanukia.object_id));
+        }
+        if client.packets_from(seq_tan).any(|p| {
+            p.opcode == Some(0x48)
+                && decode_magic_skill_use(&p.body).is_ok_and(|m| m.actor_id == tanukia.object_id)
+        }) {
+            return Err("no-skill Tanukia (5062) unexpectedly emitted MagicSkillUse (0x48)".to_string());
+        }
+
+        // Pillar 2 positive (skill_rows): Monster Eye Tracker (331, Lv 10) casts bound skill 4151/4160.
+        let seq_tp_eye = teleport_and_sync_aoi(
+            &mut client,
+            MONSTER_EYE_TRACKER_POS.0,
+            MONSTER_EYE_TRACKER_POS.1,
+            MONSTER_EYE_TRACKER_POS.2,
+            timeout,
+        )
+        .map_err(|e| format!("tp_eye: {e}"))?;
+        let eye = find_nearest_npc_strict(
+            &client,
+            seq_tp_eye,
+            "Monster Eye Tracker (331)",
+            |n| {
+                n.template_id == MONSTER_EYE_TRACKER_ID
+                    && n.attackable == 1
+                    && dist_2d(n.x, n.y, MONSTER_EYE_TRACKER_POS.0, MONSTER_EYE_TRACKER_POS.1) <= 2500.0
+            },
+            MONSTER_EYE_TRACKER_POS.0,
+            MONSTER_EYE_TRACKER_POS.1,
+        )?
+        .ok_or_else(|| "Monster Eye Tracker (331) not in Dwarven AoI".to_string())?;
+        let seq_eye = client.next_seq();
+        select_target(&mut client, eye.object_id, eye.x, eye.y, eye.z, timeout)
+            .map_err(|e| format!("eye_select_target: {e}"))?;
+        client.attack(eye.object_id, eye.x, eye.y, eye.z, false)?;
+        client.pump(Duration::from_millis(200));
+        client.move_to(
+            eye.x.saturating_add(300),
+            eye.y,
+            eye.z,
+            MONSTER_EYE_TRACKER_POS.0,
+            MONSTER_EYE_TRACKER_POS.1,
+            MONSTER_EYE_TRACKER_POS.2,
+        )?;
+        let skill_pkt = client
+            .wait_packet(seq_eye, Duration::from_secs(12), |p| {
+                p.opcode == Some(0x48)
+                    && decode_magic_skill_use(&p.body).is_ok_and(|m| {
+                        m.actor_id == eye.object_id && (m.skill_id == 4151 || m.skill_id == 4160)
+                    })
+            })
+            .map_err(|e| format!("Monster Eye Tracker (331, obj={}) did not cast bound skill 4151/4160: {e}", eye.object_id))?;
+        let msu = decode_magic_skill_use(&skill_pkt.body)
+            .map_err(|e| format!("decode MagicSkillUse (0x48): {e:?}"))?;
+
+        // Pillar 3 (grand_boss live): passive Queen Ant Larva (12002) refuses combat,
+        // while Queen Ant (12001) actively retaliates (boss-originated 0x05 or 0x48).
+        admin_set_level_and_sync(&mut client, 40, timeout)?;
+        admin_full_buff_and_drain(&mut client, timeout)?;
+        const QUEEN_ANT_LARVA_POS: (i32, i32, i32) = (-21_600, 179_482, -5_846);
+        let seq_tp_larva = teleport_and_sync_aoi(
+            &mut client,
+            QUEEN_ANT_LARVA_POS.0,
+            QUEEN_ANT_LARVA_POS.1,
+            QUEEN_ANT_LARVA_POS.2,
+            timeout,
+        )
+        .map_err(|e| format!("tp_larva: {e}"))?;
+        let larva = find_nearest_npc_strict(
+            &client,
+            seq_tp_larva,
+            "Queen Ant Larva (12002)",
+            |n| {
+                n.template_id == QUEEN_ANT_LARVA_ID
+                    && dist_2d(n.x, n.y, QUEEN_ANT_LARVA_POS.0, QUEEN_ANT_LARVA_POS.1) <= 2500.0
+            },
+            QUEEN_ANT_LARVA_POS.0,
+            QUEEN_ANT_LARVA_POS.1,
+        )?
+        .ok_or_else(|| "Queen Ant Larva (12002) not in larva chamber AoI".to_string())?;
+        let seq_larva = client.next_seq();
+        select_target(&mut client, larva.object_id, larva.x, larva.y, larva.z, timeout)
+            .map_err(|e| format!("larva_select_target: {e}"))?;
+        client.attack(larva.object_id, larva.x, larva.y, larva.z, false)?;
+        client.pump(Duration::from_millis(1000));
+        let larva_retaliated = client.packets_from(seq_larva).any(|p| {
+            (p.opcode == Some(0x05)
+                && decode_attack_header(&p.body).is_some_and(|(src, _, _, _)| src == larva.object_id))
+                || (p.opcode == Some(0x48)
+                    && decode_magic_skill_use(&p.body).is_ok_and(|m| m.actor_id == larva.object_id))
+        });
+        let larva_died = client.packets_from(seq_larva).any(|p| {
+            p.opcode == Some(0x06)
+                && decode_die(&p.body).is_ok_and(|d| d.object_id == larva.object_id)
+        });
+        if larva_retaliated || larva_died {
+            return Err(format!("passive grand boss 12002 violated combat refusal (retaliated={larva_retaliated}, died={larva_died})"));
+        }
+
+        let seq_tp_qa = teleport_and_sync_aoi(
+            &mut client,
+            QUEEN_ANT_POS.0,
+            QUEEN_ANT_POS.1,
+            QUEEN_ANT_POS.2,
+            timeout,
+        )
+        .map_err(|e| format!("tp_qa: {e}"))?;
+        let qa = find_nearest_npc_strict(
+            &client,
+            seq_tp_qa,
+            "Queen Ant (12001)",
+            |n| {
+                n.template_id == QUEEN_ANT_ID
+                    && n.attackable == 1
+                    && dist_2d(n.x, n.y, QUEEN_ANT_POS.0, QUEEN_ANT_POS.1) <= 2500.0
+            },
+            QUEEN_ANT_POS.0,
+            QUEEN_ANT_POS.1,
+        )?
+        .ok_or_else(|| "Queen Ant (12001) not in lair AoI".to_string())?;
+        let seq_qa = client.next_seq();
+        select_target(&mut client, qa.object_id, qa.x, qa.y, qa.z, timeout)
+            .map_err(|e| format!("qa_select_target: {e}"))?;
+        client.attack(qa.object_id, qa.x, qa.y, qa.z, false)?;
+        let qa_retal_pkt = client
+            .wait_packet(seq_qa, Duration::from_secs(12), |p| {
+                (p.opcode == Some(0x05)
+                    && decode_attack_header(&p.body)
+                        .is_some_and(|(src, dst, _, _)| src == qa.object_id && dst == actor_id))
+                    || (p.opcode == Some(0x48)
+                        && decode_magic_skill_use(&p.body).is_ok_and(|m| m.actor_id == qa.object_id))
+            })
+            .map_err(|e| {
+                format!(
+                    "Queen Ant (12001, obj={}) did not retaliate (no boss-originated 0x05/0x48): {e}",
+                    qa.object_id
+                )
+            })?;
+        let qa_retal_kind = match qa_retal_pkt.opcode {
+            Some(0x05) => "attack".to_string(),
+            Some(0x48) => {
+                let m = decode_magic_skill_use(&qa_retal_pkt.body)
+                    .map_err(|e| format!("decode Queen Ant 0x48: {e:?}"))?;
+                format!("skill:{}", m.skill_id)
+            }
+            other => return Err(format!("unexpected Queen Ant retaliation opcode: {other:?}")),
+        };
+
+        Ok(format!(
+            "spawn_defs_live=ok tanukia_5062_no_0x48=ok skill_331_cast={}(lv={}) gb_12001_retal={qa_retal_kind} gb_12002_refused=ok",
+            msu.skill_id, msu.skill_level
+        ))
+    })();
+
+    match (content_audit_coverage_res, coverage_live_res) {
+        (Ok(stat_msg), Ok(live_msg)) => ctx.pass_with_rule(
+            "town_npcs::content_audit_coverage",
+            GROUP,
+            "content.audit_coverage",
+            format!("content-audit coverage matched: {stat_msg}; live: {live_msg}"),
+        ),
+        (Err(stat_err), Ok(live_msg)) => ctx.fail(
+            "town_npcs::content_audit_coverage",
+            GROUP,
+            None,
+            Some("content.audit_coverage"),
+            "Content audit coverage drift between data/ and content-audit.json",
+            Some(format!("{stat_err}; live: {live_msg}")),
+        ),
+        (Ok(stat_msg), Err(live_err)) => ctx.fail(
+            "town_npcs::content_audit_coverage",
+            GROUP,
+            None,
+            Some("content.audit_coverage"),
+            "Live coverage pillar verification failed (spawn_defs / skill_rows / grand_boss)",
+            Some(format!("{live_err}; static={stat_msg}")),
+        ),
+        (Err(stat_err), Err(live_err)) => ctx.fail(
+            "town_npcs::content_audit_coverage",
+            GROUP,
+            None,
+            Some("content.audit_coverage"),
+            "Static and live content audit coverage checks both failed",
+            Some(format!("{stat_err}; {live_err}")),
+        ),
+    }
+
+    let _ = client.logout_and_close_ack(timeout);
+}
+
+fn db_quest_state_ro(
+    db_path: &Path,
+    char_name: &str,
+    quest_id: i32,
+) -> Result<Option<(String, String)>, String> {
+    let conn = open_db_readonly(db_path)?;
+    match conn.query_row(
+        "SELECT q.state, q.variables FROM character_quests q \
+         JOIN characters c ON c.id = q.characterId \
+         WHERE c.name = ?1 AND q.questId = ?2",
+        rusqlite::params![char_name, quest_id],
+        |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+    ) {
+        Ok(row) => Ok(Some(row)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(format!("db_quest_state_ro({char_name}, q{quest_id}): {e}")),
+    }
+}
+
+fn db_char_class_ro(db_path: &Path, char_name: &str) -> Result<i32, String> {
+    let conn = open_db_readonly(db_path)?;
+    conn.query_row(
+        "SELECT classId FROM characters WHERE name = ?1",
+        [char_name],
+        |r| r.get(0),
+    )
+    .map_err(|e| format!("db_char_class_ro({char_name}): {e}"))
+}
+
+fn quest_cond_from_vars(vars_json: &str) -> i32 {
+    serde_json::from_str::<Value>(vars_json)
+        .ok()
+        .and_then(|v| {
+            let c = v.get("cond")?;
+            c.as_i64()
+                .or_else(|| c.as_str().and_then(|s| s.parse::<i64>().ok()))
+        })
+        .and_then(|n| i32::try_from(n).ok())
+        .unwrap_or(0)
+}
+
+fn probe_quest_list_ids(client: &mut C4WireClient, timeout: Duration) -> Result<Vec<i32>, String> {
+    let seq = client.next_seq();
+    client.quest_list()?;
+    let pkt = client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x80))
+        .map_err(|e| format!("wait QuestList (0x80): {e}"))?;
+    let entries = decode_quest_list(&pkt.body).map_err(|e| format!("decode 0x80: {e:?}"))?;
+    Ok(entries.into_iter().map(|e| e.quest_id).collect())
+}
+
+fn probe_open_admin(client: &mut C4WireClient, timeout: Duration) -> Result<(), String> {
+    let seq = client.next_seq();
+    client.say(".admin", 0, None)?;
+    let pkt = client.wait_packet(seq, timeout, |p| p.opcode == Some(0x0f))?;
+    let _ = client.wait_packet(pkt.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25));
+    Ok(())
+}
+
+fn probe_talk_quest_npc(
+    client: &mut C4WireClient,
+    npc_id: i32,
+    label: &str,
+    x: i32,
+    y: i32,
+    z: i32,
+    timeout: Duration,
+) -> Result<(i32, String), String> {
+    let seq_tp = teleport_and_sync_aoi(client, x, y, z, timeout)?;
+    let npc = find_nearest_npc_strict(
+        client,
+        seq_tp,
+        label,
+        |n| n.template_id == npc_id && dist_2d(n.x, n.y, x, y) <= 2500.0,
+        x,
+        y,
+    )?
+    .ok_or_else(|| format!("{label}(id_{npc_id}_not_in_aoi)"))?;
+    let seq_talk = client.next_seq();
+    select_target(client, npc.object_id, npc.x, npc.y, npc.z, timeout)?;
+    client.action(npc.object_id, npc.x, npc.y, npc.z, false)?;
+    let h_pkt = client.wait_packet(seq_talk, timeout, |p| p.opcode == Some(0x0f))?;
+    let _ = client.wait_packet(h_pkt.seq.saturating_add(1), Duration::from_millis(500), |p| {
+        p.opcode == Some(0x25)
+    });
+    let html = decode_npc_html_message(&h_pkt.body).map_err(|e| format!("{label}(html:{e:?})"))?;
+    if html.npc_object_id != npc.object_id {
+        return Err(format!(
+            "{label}(html_wrong_obj:{}!={})",
+            html.npc_object_id, npc.object_id
+        ));
+    }
+    let sub_link = extract_bypass_matching(&html.html, &format!("{npc_id}-quest"))
+        .or_else(|| extract_bypass_matching(&html.html, "gatekeeper-quest"));
+    let final_html = if let Some(q_cmd) = sub_link {
+        let seq_q = client.next_seq();
+        client.bypass(&q_cmd)?;
+        let q_pkt = client.wait_packet(seq_q, timeout, |p| p.opcode == Some(0x0f))?;
+        let _ = client.wait_packet(q_pkt.seq.saturating_add(1), Duration::from_millis(500), |p| {
+            p.opcode == Some(0x25)
+        });
+        let q_html =
+            decode_npc_html_message(&q_pkt.body).map_err(|e| format!("{label}(quest_html:{e:?})"))?;
+        if q_html.npc_object_id != npc.object_id {
+            return Err(format!(
+                "{label}(quest_reply_wrong_obj:{}!={})",
+                q_html.npc_object_id, npc.object_id
+            ));
+        }
+        q_html.html
+    } else {
+        // Pure quest NPCs take `NpcDialogRoute::QuestDirect` and emit the quest page directly on Action.
+        let lower0 = html.html.to_ascii_lowercase();
+        if !lower0.contains("<html")
+            || lower0.contains("greetings, traveler")
+            || lower0.contains("what brings you here today")
+        {
+            let snip: String = html.html.chars().take(160).collect();
+            return Err(format!("{label}(missing_quest_bypass html={snip:?})"));
+        }
+        html.html
+    };
+    let lower = final_html.to_ascii_lowercase();
+    if !lower.contains("<html") || lower.contains("greetings, traveler") {
+        let snip: String = final_html.chars().take(160).collect();
+        return Err(format!("{label}(quest_reply_stub html={snip:?})"));
+    }
+    Ok((npc.object_id, final_html))
+}
+
+/// Sends a positive quest bypass and strictly drains the full `[NpcHtmlMessage 0x0f, ActionFailed 0x25]`
+/// reply barrier (skipping any preceding `QuestList 0x80` emitted by `handle_bypass_quest`).
+fn probe_send_quest_bypass_expect_html(
+    client: &mut C4WireClient,
+    expected_obj_id: i32,
+    cmd: &str,
+    timeout: Duration,
+) -> Result<String, String> {
+    let seq = client.next_seq();
+    client.bypass(cmd)?;
+    let pkt = client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x0f))
+        .map_err(|e| format!("bypass({cmd}) wait 0x0f: {e}"))?;
+    let _ = client
+        .wait_packet(pkt.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| format!("bypass({cmd}) wait trailing 0x25: {e}"))?;
+    let h = decode_npc_html_message(&pkt.body)
+        .map_err(|e| format!("bypass({cmd}) decode 0x0f: {e:?}"))?;
+    if h.npc_object_id != expected_obj_id {
+        return Err(format!(
+            "bypass({cmd}) wrong obj_id: {} != {expected_obj_id}",
+            h.npc_object_id
+        ));
+    }
+    Ok(h.html)
+}
+
+/// Sends a negative-control quest bypass expected to be silently rejected (`html_opt == None`),
+/// then synchronizes deterministically with an ordered `QuestList (0x63 -> 0x80)` round-trip barrier
+/// instead of waiting out the full timeout or swallowing socket errors.
+fn probe_send_rejected_quest_bypass(
+    client: &mut C4WireClient,
+    cmd: &str,
+    timeout: Duration,
+) -> Result<Vec<i32>, String> {
+    let seq = client.next_seq();
+    client.bypass(cmd)?;
+    let seq_ql = client.next_seq();
+    client.quest_list()?;
+    let ql_pkt = client
+        .wait_packet(seq_ql, timeout, |p| p.opcode == Some(0x80))
+        .map_err(|e| format!("rejected bypass({cmd}) sync QuestList (0x80): {e}"))?;
+    if let Some(bad) = client
+        .packets_from(seq)
+        .take_while(|p| p.seq < ql_pkt.seq)
+        .find(|p| p.opcode == Some(0x0f))
+    {
+        return Err(format!(
+            "rejected bypass({cmd}) unexpectedly emitted NpcHtmlMessage (0x0f, len={})",
+            bad.body.len()
+        ));
+    }
+    let entries = decode_quest_list(&ql_pkt.body)
+        .map_err(|e| format!("rejected bypass({cmd}) decode 0x80: {e:?}"))?;
+    Ok(entries.into_iter().map(|e| e.quest_id).collect())
+}
+
+fn run_q325_live_probe(db_path: &Path, game_port: u16, timeout: Duration) -> Result<String, String> {
+    const ACC: &str = "headless_qprb";
+    const CH: &str = "HeadlessQprb1";
+    const CURTIS_POS: (i32, i32, i32) = (-14_005, 126_542, -3_148);
+    const VARSAK_POS: (i32, i32, i32) = (-14_977, 126_035, -3_143);
+    const ZOMBIE_WARRIOR_POS: (i32, i32, i32) = (-20_696, 141_176, -3_896);
+
+    let (mut c, _) = ensure_char(game_port, ACC, CH, timeout)
+        .and_then(|()| login_and_read(game_port, ACC, true, 150, timeout))?;
+    let res = (|| -> Result<String, String> {
+        probe_open_admin(&mut c, timeout)?;
+
+        // Negative control 1: fresh Lv1 refused by Curtis (7336) for Q325 (min_level=15).
+        let (curtis_lv1_obj, lv1_html) = probe_talk_quest_npc(
+            &mut c,
+            7336,
+            "Curtis (Q325 lv1)",
+            CURTIS_POS.0,
+            CURTIS_POS.1,
+            CURTIS_POS.2,
+            timeout,
+        )?;
+        if lv1_html.contains("quest 325 start") {
+            return Err("q325_lv1_offered_start".to_string());
+        }
+        let lv1_ids = probe_send_rejected_quest_bypass(&mut c, "quest 325 start", timeout)?;
+        let _ = curtis_lv1_obj;
+        if lv1_ids.contains(&325) || db_quest_state_ro(db_path, CH, 325)?.is_some() {
+            return Err("q325_lv1_accepted_illegally".to_string());
+        }
+
+        // Level to 35 + full buff for deterministic fast kill on Lv22 Zombie Warrior (458).
+        admin_set_level_and_sync(&mut c, 35, timeout)?;
+        admin_full_buff_and_drain(&mut c, timeout)?;
+
+        // Accept Q325 at Curtis (7336).
+        let (curtis_obj, offer_html) = probe_talk_quest_npc(
+            &mut c,
+            7336,
+            "Curtis (Q325 start)",
+            CURTIS_POS.0,
+            CURTIS_POS.1,
+            CURTIS_POS.2,
+            timeout,
+        )?;
+        if !offer_html.contains("quest 325 start") {
+            return Err(format!("q325_missing_start_link:{offer_html:.160}"));
+        }
+        let _ = probe_send_quest_bypass_expect_html(&mut c, curtis_obj, "quest 325 start", timeout)?;
+        if !probe_quest_list_ids(&mut c, timeout)?.contains(&325) {
+            return Err("q325_not_in_quest_list_after_start".to_string());
+        }
+        let (st0, vars0) = db_quest_state_ro(db_path, CH, 325)?
+            .ok_or_else(|| "q325_missing_db_row_after_start".to_string())?;
+        if !st0.eq_ignore_ascii_case("started") || quest_cond_from_vars(&vars0) != 1 {
+            return Err(format!("q325_bad_start_state:st={st0} vars={vars0}"));
+        }
+
+        // Negative control 2: invalid event & wrong-NPC sell_parts at Curtis (7336).
+        let adena_neg = read_db_adena(db_path, CH)?;
+        let _ = probe_send_rejected_quest_bypass(&mut c, "quest 325 bogus_event", timeout)?;
+        let _ = probe_send_rejected_quest_bypass(&mut c, "quest 325 sell_parts", timeout)?;
+        let (_, vars_neg) = db_quest_state_ro(db_path, CH, 325)?
+            .ok_or_else(|| "q325_row_missing_after_neg".to_string())?;
+        if quest_cond_from_vars(&vars_neg) != 1 || read_db_adena(db_path, CH)? != adena_neg {
+            return Err("q325_wrong_npc_or_bogus_event_mutated_state".to_string());
+        }
+
+        // Progress Step 1: talk to Varsak (7434) -> cond=2 + Anatomy Diagram (1349).
+        let _ = probe_talk_quest_npc(
+            &mut c,
+            7434,
+            "Samed (Q325 step1)",
+            VARSAK_POS.0,
+            VARSAK_POS.1,
+            VARSAK_POS.2,
+            timeout,
+        )?;
+        let (_, vars1) = db_quest_state_ro(db_path, CH, 325)?
+            .ok_or_else(|| "q325_missing_row_after_samed".to_string())?;
+        if quest_cond_from_vars(&vars1) != 2 || db_char_item_qty_ro(db_path, CH, 1349)? != 1 {
+            return Err(format!(
+                "q325_samed_step1_failed: vars={vars1} diagram_1349={}",
+                db_char_item_qty_ro(db_path, CH, 1349)?
+            ));
+        }
+
+        // Progress Step 2: real kill on Zombie Warrior (458) -> guaranteed 100% part drop (1350/1351/1352).
+        let seq_mob = teleport_and_sync_aoi(
+            &mut c,
+            ZOMBIE_WARRIOR_POS.0,
+            ZOMBIE_WARRIOR_POS.1,
+            ZOMBIE_WARRIOR_POS.2,
+            timeout,
+        )?;
+        let mob = find_nearest_npc_strict(
+            &mut c,
+            seq_mob,
+            "Zombie Warrior (458)",
+            |n| n.template_id == 458 && dist_2d(n.x, n.y, ZOMBIE_WARRIOR_POS.0, ZOMBIE_WARRIOR_POS.1) <= 2500.0,
+            ZOMBIE_WARRIOR_POS.0,
+            ZOMBIE_WARRIOR_POS.1,
+        )?
+        .ok_or_else(|| "q325_zombie_warrior_458_not_in_aoi".to_string())?;
+        // Close distance if mob spawned far inside AOI so attack connects immediately.
+        let mut mob = mob;
+        if dist_2d(mob.x, mob.y, ZOMBIE_WARRIOR_POS.0, ZOMBIE_WARRIOR_POS.1) > 150.0 {
+            let seq_near = teleport_and_sync_aoi(&mut c, mob.x, mob.y, mob.z, timeout)?;
+            if let Some(m2) = find_nearest_npc_strict(
+                &c,
+                seq_near,
+                "Zombie Warrior (458 near)",
+                |n| n.object_id == mob.object_id,
+                mob.x,
+                mob.y,
+            )? {
+                mob = m2;
+            }
+        }
+        let seq_atk = c.next_seq();
+        select_target(&mut c, mob.object_id, mob.x, mob.y, mob.z, timeout)?;
+        let kill_deadline = Instant::now() + Duration::from_secs(25);
+        let mut killed = false;
+        while Instant::now() < kill_deadline {
+            c.attack(mob.object_id, mob.x, mob.y, mob.z, false)?;
+            if c.wait_packet(seq_atk, Duration::from_millis(1000), |p| {
+                p.opcode == Some(0x06)
+                    && decode_die(&p.body).is_ok_and(|d| d.object_id == mob.object_id)
+            })
+            .is_ok()
+            {
+                killed = true;
+                break;
+            }
+        }
+        if !killed {
+            return Err(format!(
+                "q325_wait_458_die: timed out killing mob obj={} at ({},{},{})",
+                mob.object_id, mob.x, mob.y, mob.z
+            ));
+        }
+        let c1350 = db_char_item_qty_ro(db_path, CH, 1350)?;
+        let c1351 = db_char_item_qty_ro(db_path, CH, 1351)?;
+        let c1352 = db_char_item_qty_ro(db_path, CH, 1352)?;
+        if c1350 + c1351 + c1352 < 1 {
+            return Err("q325_458_kill_dropped_zero_quest_parts".to_string());
+        }
+        let expected_payout = c1350 * 30 + c1351 * 20 + c1352 * 20;
+
+        // Turn-in / cashout at Varsak (7434): verify exact canonical Adena payout and part consumption.
+        let (varsak_obj, _) = probe_talk_quest_npc(
+            &mut c,
+            7434,
+            "Samed (Q325 cashout)",
+            VARSAK_POS.0,
+            VARSAK_POS.1,
+            VARSAK_POS.2,
+            timeout,
+        )?;
+        let adena_pre = read_db_adena(db_path, CH)?;
+        let _ = probe_send_quest_bypass_expect_html(&mut c, varsak_obj, "quest 325 sell_parts", timeout)?;
+        let adena_post = read_db_adena(db_path, CH)?;
+        if adena_post - adena_pre != expected_payout {
+            return Err(format!(
+                "q325_sell_parts_payout_mismatch: {adena_pre}->{adena_post} expected +{expected_payout} (1350={c1350},1351={c1351},1352={c1352})"
+            ));
+        }
+        for part in [1350, 1351, 1352] {
+            let rem = db_char_item_qty_ro(db_path, CH, part)?;
+            if rem != 0 {
+                return Err(format!("q325_part_{part}_not_consumed:{rem}"));
+            }
+        }
+
+        // Quit Q325 at Varsak (7434) -> reclaim 1349 and remove from QuestList & DB.
+        let _ = probe_send_quest_bypass_expect_html(&mut c, varsak_obj, "quest 325 quit", timeout)?;
+        if db_char_item_qty_ro(db_path, CH, 1349)? != 0 {
+            return Err("q325_quit_did_not_reclaim_1349".to_string());
+        }
+        if probe_quest_list_ids(&mut c, timeout)?.contains(&325) {
+            return Err("q325_still_in_quest_list_after_quit".to_string());
+        }
+        if let Some((st_after, _)) = db_quest_state_ro(db_path, CH, 325)? {
+            if !st_after.eq_ignore_ascii_case("created") {
+                return Err(format!("q325_bad_state_after_quit:{st_after}"));
+            }
+        }
+
+        Ok(format!("Q325(kill458,payout+{expected_payout},quit_reclaim=ok)"))
+    })();
+    let _ = c.logout_and_close_ack(timeout);
+    res
+}
+
+fn run_q212_live_probe(db_path: &Path, game_port: u16, timeout: Duration) -> Result<String, String> {
+    const ACC: &str = "headless_qprb2";
+    const CH: &str = "HeadlessQprb2";
+    const HANNAVALT_POS: (i32, i32, i32) = (85_655, 146_471, -3_399);
+    const TANFORD_POS: (i32, i32, i32) = (-6_774, 202_086, -3_649);
+
+    let (mut c, _) = ensure_char(game_port, ACC, CH, timeout)
+        .and_then(|()| login_and_read(game_port, ACC, true, 150, timeout))?;
+    let res = (|| -> Result<String, String> {
+        probe_open_admin(&mut c, timeout)?;
+
+        // Negative control 1: fresh Lv1 Human Fighter (classId=0) refused at Hannavalt (7109).
+        let (han_neg_obj, neg_html) = probe_talk_quest_npc(
+            &mut c,
+            7109,
+            "Hannavalt (Q212 lv1 neg)",
+            HANNAVALT_POS.0,
+            HANNAVALT_POS.1,
+            HANNAVALT_POS.2,
+            timeout,
+        )?;
+        if neg_html.contains("quest 212 start") {
+            return Err("q212_lv1_fighter_offered_start".to_string());
+        }
+        let neg_ids = probe_send_rejected_quest_bypass(&mut c, "quest 212 start", timeout)?;
+        let _ = han_neg_obj;
+        if neg_ids.contains(&212) || db_quest_state_ro(db_path, CH, 212)?.is_some() {
+            return Err("q212_lv1_fighter_accepted_illegally".to_string());
+        }
+
+        // Transfer to Human Knight (classId=4) and Lv35 via admin bypasses.
+        admin_set_level_and_sync(&mut c, 35, timeout)?;
+        // Re-open .admin so `using_admin` is active after talking to Hannavalt (7109).
+        probe_open_admin(&mut c, timeout)?;
+        let seq_cc = c.next_seq();
+        c.bypass("change-class 4")?;
+        let _ = c.wait_packet(seq_cc, timeout, |p| p.opcode == Some(0x04));
+        if db_char_class_ro(db_path, CH)? != 4 {
+            return Err(format!(
+                "q212_change_class_4_failed: classId={}",
+                db_char_class_ro(db_path, CH)?
+            ));
+        }
+
+        // Accept Q212 at Hannavalt (7109).
+        let (han_obj, offer_html) = probe_talk_quest_npc(
+            &mut c,
+            7109,
+            "Hannavalt (Q212 start)",
+            HANNAVALT_POS.0,
+            HANNAVALT_POS.1,
+            HANNAVALT_POS.2,
+            timeout,
+        )?;
+        if !offer_html.contains("quest 212 start") {
+            return Err(format!("q212_missing_start_link:{offer_html:.160}"));
+        }
+        let _ = probe_send_quest_bypass_expect_html(&mut c, han_obj, "quest 212 start", timeout)?;
+        if !probe_quest_list_ids(&mut c, timeout)?.contains(&212) {
+            return Err("q212_not_in_quest_list_after_start".to_string());
+        }
+        let (st0, vars0) = db_quest_state_ro(db_path, CH, 212)?
+            .ok_or_else(|| "q212_missing_db_row_after_start".to_string())?;
+        if !st0.eq_ignore_ascii_case("started") || quest_cond_from_vars(&vars0) != 1 {
+            return Err(format!("q212_bad_start_state: st={st0} vars={vars0}"));
+        }
+
+        // Step 1: Sir Aron Tanford (7653) -> handin -> cond=2 + Old Knight's Sword (3027).
+        let (tan_obj, tan_html) = probe_talk_quest_npc(
+            &mut c,
+            7653,
+            "Tanford (Q212 step1)",
+            TANFORD_POS.0,
+            TANFORD_POS.1,
+            TANFORD_POS.2,
+            timeout,
+        )?;
+        if !tan_html.contains("quest 212 handin") {
+            return Err(format!("q212_tanford_missing_handin:{tan_html:.160}"));
+        }
+        let _ = probe_send_quest_bypass_expect_html(&mut c, tan_obj, "quest 212 handin", timeout)?;
+        let (_, vars1) = db_quest_state_ro(db_path, CH, 212)?
+            .ok_or_else(|| "q212_missing_row_after_tanford".to_string())?;
+        if quest_cond_from_vars(&vars1) != 2 || db_char_item_qty_ro(db_path, CH, 3027)? != 1 {
+            return Err(format!(
+                "q212_tanford_step1_failed: vars={vars1} sword_3027={}",
+                db_char_item_qty_ro(db_path, CH, 3027)?
+            ));
+        }
+
+        // Negative control 2: premature handin at Tanford without report piece (2635).
+        let _ = probe_send_rejected_quest_bypass(&mut c, "quest 212 handin", timeout)?;
+        let (_, vars_neg) = db_quest_state_ro(db_path, CH, 212)?
+            .ok_or_else(|| "q212_row_lost_after_premature_handin".to_string())?;
+        if quest_cond_from_vars(&vars_neg) != 2 || db_char_item_qty_ro(db_path, CH, 3027)? != 1 {
+            return Err("q212_premature_handin_mutated_state".to_string());
+        }
+
+        // Abort via QuestAbort (0x64) -> reclaim temporary tool 3027 and remove from QuestList & DB.
+        let seq_ab = c.next_seq();
+        c.quest_abort(212)?;
+        let _ = c.wait_packet(seq_ab, timeout, |p| p.opcode == Some(0x80))?;
+        if probe_quest_list_ids(&mut c, timeout)?.contains(&212) {
+            return Err("q212_still_in_quest_list_after_abort".to_string());
+        }
+        if db_char_item_qty_ro(db_path, CH, 3027)? != 0 {
+            return Err("q212_abort_did_not_reclaim_3027".to_string());
+        }
+        if let Some((st_ab, _)) = db_quest_state_ro(db_path, CH, 212)? {
+            if !st_ab.eq_ignore_ascii_case("created") {
+                return Err(format!("q212_bad_state_after_abort:{st_ab}"));
+            }
+        }
+
+        Ok("Q212(class4,step1_sword3027,neg_handin,abort_reclaim=ok)".to_string())
+    })();
+    let _ = c.logout_and_close_ack(timeout);
+    res
+}
+
+fn run_quest_live_npc_e2e_probe(
+    db_path: &Path,
+    game_port: u16,
+    timeout: Duration,
+) -> Result<String, String> {
+    let q325 = run_q325_live_probe(db_path, game_port, timeout)?;
+    let q212 = run_q212_live_probe(db_path, game_port, timeout)?;
+    Ok(format!("{q325}; {q212}"))
 }
 
 pub fn run(config: &OracleConfig) -> OracleModuleResult {
@@ -2590,14 +5112,20 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     let spawns = match load_non_monster_spawns(&config.data_dir) {
         Ok(s) => s,
         Err(err) => {
-            ctx.fail(
-                "town_npcs::npc_spawn_catalogue_audit",
-                GROUP,
-                None,
-                Some("npc.spawn_catalogue_integrity"),
-                "Failed loading NPC spawn files",
-                Some(err),
-            );
+            for (cid, rule) in [
+                ("town_npcs::npc_spawn_catalogue_audit", "npc.spawn_catalogue_integrity"),
+                ("town_npcs::content_cross_reference_integrity", "content.cross_reference_integrity"),
+                ("town_npcs::content_audit_coverage", "content.audit_coverage"),
+            ] {
+                ctx.fail(
+                    cid,
+                    GROUP,
+                    None,
+                    Some(rule),
+                    "Failed loading NPC spawn files",
+                    Some(err.clone()),
+                );
+            }
             return ctx.into_result(
                 &[GROUP],
                 u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX),
@@ -2606,48 +5134,6 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     };
 
     let templates_res = load_npc_template_ids(&config.data_dir);
-    match &templates_res {
-        Err(err) => {
-            ctx.fail(
-                "town_npcs::content_cross_reference_integrity",
-                GROUP,
-                None,
-                Some("content.cross_reference_integrity"),
-                "Failed loading NPC templates from data/Npcs/*.json",
-                Some(err.clone()),
-            );
-        }
-        Ok(templates) => {
-            let missing_refs: usize = spawns
-                .iter()
-                .filter(|s| !templates.contains(&s.self_id))
-                .count();
-            if missing_refs == 0 {
-                ctx.pass_with_rule(
-                    "town_npcs::content_cross_reference_integrity",
-                    GROUP,
-                    "content.cross_reference_integrity",
-                    format!(
-                        "All {} non-monster spawn coordinates reference valid NPC templates ({} templates)",
-                        spawns.len(),
-                        templates.len()
-                    ),
-                );
-            } else {
-                ctx.fail(
-                    "town_npcs::content_cross_reference_integrity",
-                    GROUP,
-                    None,
-                    Some("content.cross_reference_integrity"),
-                    "Found non-monster spawns referencing missing NPC templates",
-                    Some(format!(
-                        "missing_refs={missing_refs} total_spawns={}",
-                        spawns.len()
-                    )),
-                );
-            }
-        }
-    }
 
     let mut missing_towns = Vec::new();
     let mut town_summary = Vec::new();
@@ -2673,51 +5159,102 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             ));
         }
     }
-    if missing_towns.is_empty() {
-        ctx.pass_with_rule(
-            "town_npcs::npc_spawn_catalogue_audit",
-            GROUP,
-            "npc.spawn_catalogue_integrity",
-            format!(
-                "All 15 C4 towns verified (13 static GKs + 2 dynamic GKs): {}",
-                town_summary.join(", ")
-            ),
-        );
+    let spawn_catalogue_static_res: Result<String, String> = if missing_towns.is_empty() {
+        Ok(format!(
+            "All 15 C4 towns verified (13 static GKs + 2 dynamic GKs): {}",
+            town_summary.join(", ")
+        ))
     } else {
-        ctx.fail(
-            "town_npcs::npc_spawn_catalogue_audit",
-            GROUP,
-            None,
-            Some("npc.spawn_catalogue_integrity"),
-            "One or more C4 towns are missing required Gatekeeper/service NPC spawns",
-            Some(missing_towns.join(", ")),
-        );
-    }
+        Err(missing_towns.join(", "))
+    };
 
-    // Executable static vector & catalog audits (replacing previous ctx.gap stubs)
-    let managed_catalog_res: Option<Result<String, String>> = if let Ok(templates) = &templates_res {
-        Some(audit_static_town_and_quest_vectors(&mut ctx, config, templates))
+    // Executable static vector & catalog audits (live TCP verification completes in Steps E/E2/E.5)
+    let (
+        static_audits,
+        content_audit_coverage_res,
+        xref_static_res,
+        qavail_static_res,
+        qdata_static_res,
+    ): (
+        Option<StaticAuditOutcome>,
+        Result<String, String>,
+        Result<String, String>,
+        Result<String, String>,
+        Result<String, String>,
+    ) = if let Ok(templates) = &templates_res {
+        let (audits, qavail_res, qdata_res) =
+            audit_static_town_and_quest_vectors(config, templates, &spawns);
+        let non_monster_missing = count_missing_spawn_refs(&spawns, templates);
+        let neg_probe = [SpawnEntry { self_id: 999_999, x: 0, y: 0 }];
+        let neg_caught = count_missing_spawn_refs(&neg_probe, templates) == 1;
+        let xref_res = if non_monster_missing == 0
+            && audits.total_spawn_defs > 0
+            && audits.total_spawn_missing == 0
+            && neg_caught
+        {
+            Ok(format!(
+                "non_monster_coords={} all_spawn_defs={} templates={} missing=0 neg_ctrl=ok",
+                spawns.len(),
+                audits.total_spawn_defs,
+                templates.len()
+            ))
+        } else {
+            Err(format!(
+                "non_monster_missing={non_monster_missing} total_spawn_defs={} total_spawn_missing={} neg_caught={neg_caught}",
+                audits.total_spawn_defs, audits.total_spawn_missing
+            ))
+        };
+        let cov_res = audits.content_audit_coverage_res.clone();
+        (Some(audits), cov_res, xref_res, qavail_res, qdata_res)
     } else {
-        let err = "NPC template index failed to load".to_string();
+        let err = templates_res
+            .as_ref()
+            .err()
+            .cloned()
+            .unwrap_or_else(|| "NPC template index failed to load".to_string());
         for (id, rule) in [
-            ("town_npcs::content_audit_coverage", "content.audit_coverage"),
             ("town_npcs::content_cross_reference_gap", "content.cross_reference_integrity"),
             ("town_npcs::managed_spawns_gap", "spawn.managed_spawns"),
-            ("town_npcs::quest_npc_availability_gap", "npc.quest_npc_availability"),
             ("town_npcs::spawn_catalogue_full_gap", "npc.spawn_catalogue_integrity"),
             ("town_npcs::npc_catalogue_audit", "npc.ai_type_assignment"),
-            ("town_npcs::quest_data_integrity_audit", "npc.quest_content_bindings"),
         ] {
             ctx.fail(id, GROUP, None, Some(rule), "Static audit blocked by template load error", Some(err.clone()));
         }
-        None
+        (
+            None,
+            Err(format!("Static audit blocked by template load error: {err}")),
+            Err(format!("Failed loading NPC templates from data/Npcs/*.json: {err}")),
+            Err(err.clone()),
+            Err(err),
+        )
     };
 
-    // Step B: Live TCP sweep across ALL 15 C4 towns targeting each exact Gatekeeper ID
+    // Step B: Live TCP sweep across ALL 15 C4 towns targeting each exact Gatekeeper ID.
+    // Pin main server cleanly mid-DAY (UTC cycle +150m, 90m from night on either side);
+    // the matching mid-NIGHT verification server runs right after shutdown under the same slot.
     let env = oracle_env();
+    let day_offset_ms = match epoch_offset_for_utc_cycle_ms(150 * 60 * 1000) {
+        Ok(off) => off,
+        Err(err) => {
+            ctx.fail(
+                "town_npcs::server_boot",
+                GROUP,
+                None,
+                None,
+                "Failed computing deterministic mid-day epochOffsetMs",
+                Some(err.clone()),
+            );
+            emit_early_exit_failures(&mut ctx, static_audits, &format!("day_offset: {err}"));
+            return ctx.into_result(
+                &[GROUP],
+                u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX),
+            );
+        }
+    };
+    let day_ini = format!("{}\n[General]\nepochOffsetMs = {day_offset_ms}\n", oracle_base_ini_content());
     let opts = HarnessOptions {
         data_dir: Some(config.data_dir.clone()),
-        ini_content: Some(oracle_base_ini_content().to_string()),
+        ini_content: Some(day_ini),
         require_observer: false,
         temp_prefix: "l2-oracle-towns-",
         ..HarnessOptions::default()
@@ -2739,8 +5276,9 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 None,
                 None,
                 "Failed to spawn isolated base-game l2-server for 15-town sweep",
-                Some(err),
+                Some(err.clone()),
             );
+            emit_early_exit_failures(&mut ctx, static_audits, &format!("server_boot: {err}"));
             return ctx.into_result(
                 &[GROUP],
                 u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX),
@@ -2798,19 +5336,65 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         }
         Ok(format!("tables={} character_quests_cols={cq_cols:?} radar_hits=0", tables.len()))
     })();
-    match radar_schema_res {
+    let qavail_live_res = qavail_static_res.and_then(|static_msg| {
+        run_live_quest_npc_availability_e2e(game_port, &db_path, timeout)
+            .map(|live_msg| format!("{static_msg}; {live_msg}"))
+    });
+    match qavail_live_res {
+        Ok(msg) => ctx.pass_with_rule(
+            "town_npcs::quest_npc_availability_gap",
+            GROUP,
+            "npc.quest_npc_availability",
+            msg,
+        ),
+        Err(err) => ctx.fail(
+            "town_npcs::quest_npc_availability_gap",
+            GROUP,
+            None,
+            Some("npc.quest_npc_availability"),
+            "Quest NPC availability, live spawn/dialog, or E2E quest playthrough check failed",
+            Some(err),
+        ),
+    }
+
+    let qdata_live_res = qdata_static_res.and_then(|static_msg| {
+        run_live_quest_data_integrity_e2e(game_port, &db_path, timeout)
+            .map(|live_msg| format!("{static_msg}; {live_msg}"))
+    });
+    match qdata_live_res {
+        Ok(msg) => ctx.pass_with_rule(
+            "town_npcs::quest_data_integrity_audit",
+            GROUP,
+            "npc.quest_content_bindings",
+            msg,
+        ),
+        Err(err) => ctx.fail(
+            "town_npcs::quest_data_integrity_audit",
+            GROUP,
+            None,
+            Some("npc.quest_content_bindings"),
+            "Quest content integrity or live authored reward E2E check failed",
+            Some(err),
+        ),
+    }
+
+    let radar_live_res = radar_schema_res.and_then(|schema_msg| {
+        run_live_quest_radar_session_local_e2e(game_port, &db_path, timeout)
+            .map(|live_msg| format!("{schema_msg}; {live_msg}"))
+    });
+    match radar_live_res {
         Ok(msg) => ctx.pass_with_rule(
             "town_npcs::quest_radar_session_local_schema",
             GROUP,
             "quest.quest_spawn_ownership",
-            format!("Live SQLite schema has no radar table/column across all tables ({msg}; schemaless variables JSON not tested here)"),
+            format!("Live SQLite schema & session-local 0xeb radar E2E passed ({msg})"),
         ),
         Err(err) => ctx.fail(
             "town_npcs::quest_radar_session_local_schema",
             GROUP,
             None,
             Some("quest.quest_spawn_ownership"),
-            "Live SQLite schema check for quest radar table/column absence failed",
+            "Live SQLite schema or session-local quest radar 0xeb E2E check failed",
             Some(err),
         ),
     }
@@ -2822,8 +5406,9 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             None,
             None,
             "Failed creating character for town sweep",
-            Some(err),
+            Some(err.clone()),
         );
+        emit_early_exit_failures(&mut ctx, static_audits, &format!("char_create: {err}"));
         ctx.server_log_tail = Some(harness.log_tail());
         harness.shutdown();
         return ctx.into_result(
@@ -2841,8 +5426,9 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 None,
                 None,
                 "EnterWorld failed for town sweep",
-                Some(err),
+                Some(err.clone()),
             );
+            emit_early_exit_failures(&mut ctx, static_audits, &format!("enter_world: {err}"));
             ctx.server_log_tail = Some(harness.log_tail());
             harness.shutdown();
             return ctx.into_result(
@@ -2873,124 +5459,237 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         );
     }
 
-    // Negative control: Action on nonexistent NPC object ID waits deterministically for ActionFailed (0x25) and verifies no NpcHtmlMessage (0x0f)
-    let seq_neg = client.next_seq();
-    match client
-        .action(0x7fff_0001_i32, -84108, 244604, -3729, false)
-        .and_then(|()| client.wait_packet(seq_neg, timeout, |p| p.opcode == Some(0x25)))
-    {
+    // Invalid NPC target negative guard paired with a full live Gatekeeper service transaction.
+    // Runs on an isolated character/session (INV_ACCOUNT / INV_CHAR_NAME) so shared balance/state
+    // cannot taint sibling check `all_town_live_sweep` on ACCOUNT / CHAR_NAME.
+    let inv_npc_res: Result<String, String> = (|| {
+        ensure_char(game_port, INV_ACCOUNT, INV_CHAR_NAME, timeout)
+            .map_err(|e| format!("inv_char_create:{e}"))?;
+        let (mut inv_client, _inv_ui) = login_and_read(game_port, INV_ACCOUNT, true, 300, timeout)
+            .map_err(|e| format!("inv_enter_world:{e}"))?;
+
+        let body_res: Result<String, String> = (|| {
+            let seq_inv_adm = inv_client.next_seq();
+            inv_client
+                .say(".admin", 0, None)
+                .and_then(|()| inv_client.wait_packet(seq_inv_adm, timeout, |p| p.opcode == Some(0x0f)))
+                .and_then(|html_pkt| {
+                    inv_client.wait_packet(html_pkt.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))
+                })
+                .map_err(|e| format!("inv_admin_open:{e}"))?;
+
+            let adena_start = read_db_adena(&db_path, INV_CHAR_NAME)?;
+            let loc_start = read_db_loc(&db_path, INV_CHAR_NAME)?;
+            if adena_start != 0 {
+                return Err(format!("expected fresh inv char adena=0, got {adena_start}"));
+            }
+
+            // Negative 1 & 2: nonexistent and negative NPC object IDs return ActionFailed (0x25) only.
+            for (label, bad_oid) in [("nonexistent_oid", 0x7fff_0001_i32), ("negative_oid", -1_i32)] {
+                let seq_neg = inv_client.next_seq();
+                inv_client
+                    .action(bad_oid, -84108, 244604, -3729, false)
+                    .map_err(|e| format!("{label}(send):{e}"))?;
+                inv_client
+                    .wait_packet(seq_neg, timeout, |p| p.opcode == Some(0x25))
+                    .map_err(|e| format!("{label}(missing_0x25):{e}"))?;
+                if inv_client.packets_from(seq_neg).any(|p| {
+                    matches!(p.opcode, Some(0x0f) | Some(0xa6) | Some(0x28) | Some(0x4a))
+                }) {
+                    return Err(format!("{label}(unexpected_0x0f_0xa6_0x28_or_0x4a)"));
+                }
+            }
+
+            // Negative 3a: spoofed bypass to FREE route 30 (cannot be masked by 0 Adena) with no active talk.
+            verify_rejected_teleport_bypass(
+                &mut inv_client,
+                &db_path,
+                INV_CHAR_NAME,
+                FOREIGN_DEST_ID_FOR_ROXXY,
+                timeout,
+                "spoofed_no_active_talk_free_30",
+            )?;
+
+            if read_db_adena(&db_path, INV_CHAR_NAME)? != adena_start
+                || read_db_loc(&db_path, INV_CHAR_NAME)? != loc_start
+            {
+                return Err("invalid NPC/bypass actions mutated DB state".to_string());
+            }
+
+            // Positive control + paired full live service transaction at Talking Island Roxxy (7006).
+            let ti = &ALL_C4_TOWNS[0];
+            let (roxxy, _links) = open_gatekeeper_destinations(&mut inv_client, ti, timeout)?;
+            verify_insufficient_adena_teleport(
+                &mut inv_client,
+                &db_path,
+                INV_CHAR_NAME,
+                ti.tp_dest_id,
+                timeout,
+                "zero_adena_refusal",
+            )?;
+            verify_rejected_teleport_bypass(
+                &mut inv_client,
+                &db_path,
+                INV_CHAR_NAME,
+                INVALID_DEST_ID,
+                timeout,
+                "invalid_dest_id",
+            )?;
+            // Fund 2x fee so after the live paid teleport completes, balance remains >= ti.tp_fee
+            // and neither stale-talk negative check below can be masked by insufficient Adena.
+            let funded_start = ti.tp_fee * 2;
+            grant_adena_and_verify(
+                &mut inv_client,
+                &db_path,
+                INV_CHAR_NAME,
+                funded_start,
+                funded_start,
+                timeout,
+            )?;
+            execute_paid_teleport_and_verify(&mut inv_client, &db_path, INV_CHAR_NAME, ti, timeout)?;
+
+            // Negative 4a: stale talk bypass while standing far away with funded balance (>= ti.tp_fee).
+            verify_rejected_teleport_bypass(
+                &mut inv_client,
+                &db_path,
+                INV_CHAR_NAME,
+                ti.tp_dest_id,
+                timeout,
+                "stale_out_of_range_talk_funded_15",
+            )?;
+
+            // Negative 4b: return right next to Roxxy (within talk range) with funded balance (>= ti.tp_fee)
+            // and confirm teleport_to cleared session.active_npc_talk (cannot be masked by Adena OR distance).
+            let _ = teleport_and_sync_aoi(&mut inv_client, ti.x, ti.y, ti.z, timeout)?;
+            verify_rejected_teleport_bypass(
+                &mut inv_client,
+                &db_path,
+                INV_CHAR_NAME,
+                ti.tp_dest_id,
+                timeout,
+                "stale_talk_cleared_near_roxxy_funded_15",
+            )?;
+
+            Ok(format!(
+                "Invalid NPC IDs (0x7fff0001/-1), unmasked free/funded no-talk, stale out-of-range, stale in-range cleared-talk, invalid-dest, and zero-adena bypasses refused with no DB mutation; Roxxy(7006 obj={}) live paid teleport {} ({} Adena) verified on wire (0x1b/0x28) and SQLite (isolated {INV_CHAR_NAME})",
+                roxxy.object_id, ti.tp_dest_id, ti.tp_fee
+            ))
+        })();
+
+        let logout_res = inv_client.logout_and_close_ack(timeout);
+        match (body_res, logout_res) {
+            (Ok(msg), Ok(())) => Ok(msg),
+            (Err(err), _) => Err(err),
+            (Ok(_), Err(err)) => Err(format!("inv_logout:{err}")),
+        }
+    })();
+    match inv_npc_res {
+        Ok(msg) => ctx.pass("town_npcs::invalid_npc_negative", GROUP, msg),
         Err(err) => ctx.fail(
             "town_npcs::invalid_npc_negative",
             GROUP,
             None,
             None,
-            "Action on nonexistent NPC did not return ActionFailed (0x25)",
+            "Invalid NPC negative guard or paired live Gatekeeper service transaction failed",
             Some(err),
         ),
-        Ok(_) => {
-            let neg_html = client
-                .packets_from(seq_neg)
-                .any(|p| p.opcode == Some(0x0f));
-            if neg_html {
-                ctx.fail(
-                    "town_npcs::invalid_npc_negative",
-                    GROUP,
-                    None,
-                    None,
-                    "Action on nonexistent NPC unexpectedly returned NpcHtmlMessage (0x0f)",
-                    None,
-                );
-            } else {
-                ctx.pass(
-                    "town_npcs::invalid_npc_negative",
-                    GROUP,
-                    "Nonexistent NPC target returned ActionFailed (0x25) with no NpcHtmlMessage (0x0f)",
-                );
-            }
-        }
     }
 
+    // All-town Gatekeeper live sweep: real paid town-to-town teleport + fee deduction + negative guards across all 15 towns.
+    let total_tp_fees: i64 = ALL_C4_TOWNS.iter().map(|t| t.tp_fee).sum();
+    let sweep_adena_base = read_db_adena(&db_path, CHAR_NAME).unwrap_or(-1);
     let mut passed_towns = 0usize;
     let mut failed_towns = Vec::new();
-    for town in ALL_C4_TOWNS {
-        let seq_tp = match teleport_and_sync_aoi(&mut client, town.x, town.y, town.z, timeout) {
-            Ok(s) => s,
-            Err(err) => {
-                failed_towns.push(format!("{}(tp:{err})", town.name));
-                continue;
-            }
-        };
-
-        // Explicitly require each town's verified Gatekeeper NPC template ID.
-        let gk_opt = match find_nearest_npc_strict(
-            &client,
-            seq_tp,
-            town.name,
-            |n| {
-                n.template_id == town.expected_gk_id
-                    && n.attackable == 0
-                    && dist_2d(n.x, n.y, town.x, town.y) <= 2500.0
-            },
-            town.x,
-            town.y,
-        ) {
-            Ok(o) => o,
-            Err(err) => {
-                failed_towns.push(format!("{}(decode:{err})", town.name));
-                continue;
-            }
-        };
-
-        let Some(npc) = gk_opt else {
-            failed_towns.push(format!(
-                "{}(gk_{}_{}_not_in_aoi)",
-                town.name, town.expected_gk_id, town.expected_gk_name
+    let first_town = &ALL_C4_TOWNS[0];
+    let boundary_setup_res: Result<(), String> = (|| {
+        if sweep_adena_base < 0 {
+            return Err("failed reading initial adena before all-town sweep".to_string());
+        }
+        if sweep_adena_base >= first_town.tp_fee {
+            return Err(format!(
+                "expected base adena < {} for boundary test, got {sweep_adena_base}",
+                first_town.tp_fee
             ));
-            continue;
-        };
+        }
+        let (_npc, _links) = open_gatekeeper_destinations(&mut client, first_town, timeout)?;
+        let boundary_grant = first_town.tp_fee - 1 - sweep_adena_base;
+        if boundary_grant > 0 {
+            grant_adena_and_verify(
+                &mut client,
+                &db_path,
+                CHAR_NAME,
+                boundary_grant,
+                first_town.tp_fee - 1,
+                timeout,
+            )?;
+        }
+        verify_insufficient_adena_teleport(
+            &mut client,
+            &db_path,
+            CHAR_NAME,
+            first_town.tp_dest_id,
+            timeout,
+            "boundary_fee_minus_1",
+        )?;
+        verify_rejected_teleport_bypass(
+            &mut client,
+            &db_path,
+            CHAR_NAME,
+            FOREIGN_DEST_ID_FOR_ROXXY,
+            timeout,
+            "foreign_dest_id_30_on_7006",
+        )?;
+        let topup = total_tp_fees - (first_town.tp_fee - 1);
+        grant_adena_and_verify(
+            &mut client,
+            &db_path,
+            CHAR_NAME,
+            topup,
+            total_tp_fees,
+            timeout,
+        )?;
+        Ok(())
+    })();
+    if let Err(err) = boundary_setup_res {
+        failed_towns.push(format!("setup_boundary({err})"));
+    }
 
-        let seq_talk = client.next_seq();
-        if let Err(err) = select_target(&mut client, npc.object_id, npc.x, npc.y, npc.z, timeout) {
-            failed_towns.push(format!("{}(select:{err})", town.name));
-            continue;
-        }
-        if let Err(err) = client.action(npc.object_id, npc.x, npc.y, npc.z, false) {
-            failed_towns.push(format!("{}(action:{err})", town.name));
-            continue;
-        }
-        match client.wait_packet(seq_talk, timeout, |p| p.opcode == Some(0x0f)) {
-            Ok(pkt) => match decode_npc_html_message(&pkt.body) {
-                Ok(html) => {
-                    let lower = html.html.to_ascii_lowercase();
-                    let is_gk_html = html.npc_object_id == npc.object_id
-                        && lower.contains("<html")
-                        && lower.contains("bypass")
-                        && lower.contains("teleport");
-                    if is_gk_html {
-                        passed_towns += 1;
-                    } else {
-                        failed_towns.push(format!(
-                            "{}(gk={} obj={} vs {} non_teleport_html)",
-                            town.name, npc.template_id, html.npc_object_id, npc.object_id
-                        ));
-                    }
-                }
-                Err(e) => {
-                    failed_towns.push(format!("{}(html_decode:{e:?})", town.name));
-                }
-            },
-            Err(e) => {
-                failed_towns.push(format!("{}(gk={} no_html:{e})", town.name, npc.template_id));
+    if failed_towns.is_empty() {
+        for town in ALL_C4_TOWNS {
+            let town_res: Result<(), String> = (|| {
+                let (_npc, _links) = open_gatekeeper_destinations(&mut client, town, timeout)?;
+                verify_rejected_teleport_bypass(
+                    &mut client,
+                    &db_path,
+                    CHAR_NAME,
+                    INVALID_DEST_ID,
+                    timeout,
+                    "invalid_dest_id",
+                )?;
+                execute_paid_teleport_and_verify(&mut client, &db_path, CHAR_NAME, town, timeout)?;
+                Ok(())
+            })();
+            match town_res {
+                Ok(()) => passed_towns += 1,
+                Err(err) => failed_towns.push(format!("{}({err})", town.name)),
             }
+        }
+        match read_db_adena(&db_path, CHAR_NAME) {
+            Ok(0) => {}
+            Ok(rem) => failed_towns.push(format!("final_adena_not_zero:{rem}")),
+            Err(err) => failed_towns.push(format!("final_adena_read_err:{err}")),
         }
     }
 
-    if failed_towns.is_empty() && passed_towns == ALL_C4_TOWNS.len() {
+    let all_town_live_ok = failed_towns.is_empty() && passed_towns == ALL_C4_TOWNS.len();
+    if all_town_live_ok {
         ctx.pass_with_rule(
             "town_npcs::all_town_live_sweep",
             GROUP,
             "npc.dynamic_service_npcs",
-            format!("Live TCP Gatekeeper teleport dialogs verified across all {passed_towns}/15 C4 towns"),
+            format!(
+                "Live TCP Gatekeeper dialogs, invalid/foreign/fee-1 refusals, paid teleports (0x1b/0x28), exact fee deductions ({total_tp_fees} Adena total -> 0 remaining), and SQLite coords verified across {passed_towns}/15 C4 towns"
+            ),
         );
     } else {
         ctx.fail(
@@ -3524,124 +6223,185 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         );
     }
 
-    // Step D: Live TCP quest NPC probe (positive control: Q325 Guard Curtis 7336; family handler: Q212 Hannavalt 7109)
-    let quest_probes: &[(i32, &str, i32, i32, i32)] = &[
-        (7336, "Curtis (Q325 Grim Collector)", -14005, 126542, -3148),
-        (7109, "Hannavalt (Q212 Trial of Duty)", 85655, 146471, -3399),
-    ];
-    let mut quest_ok = 0usize;
-    let mut quest_failed = Vec::new();
-    for &(qid, label, qx, qy, qz) in quest_probes {
-        let seq_tp = match teleport_and_sync_aoi(&mut client, qx, qy, qz, timeout) {
-            Ok(s) => s,
-            Err(err) => {
-                quest_failed.push(format!("{label}(tp:{err})"));
-                continue;
-            }
-        };
-        let npc_opt = match find_nearest_npc_strict(
-            &client,
-            seq_tp,
-            label,
-            |n| n.template_id == qid && dist_2d(n.x, n.y, qx, qy) <= 2500.0,
-            qx,
-            qy,
-        ) {
-            Ok(o) => o,
-            Err(err) => {
-                quest_failed.push(format!("{label}(decode:{err})"));
-                continue;
-            }
-        };
-        let Some(npc) = npc_opt else {
-            quest_failed.push(format!("{label}(id_{qid}_not_in_aoi)"));
-            continue;
-        };
-        let seq_talk = client.next_seq();
-        if let Err(err) = select_target(&mut client, npc.object_id, npc.x, npc.y, npc.z, timeout)
-            .and_then(|()| client.action(npc.object_id, npc.x, npc.y, npc.z, false))
-        {
-            quest_failed.push(format!("{label}(talk:{err})"));
-            continue;
-        }
-        let html = match client
-            .wait_packet(seq_talk, timeout, |p| p.opcode == Some(0x0f))
-            .and_then(|pkt| {
-                let _ = client.wait_packet(
-                    pkt.seq.saturating_add(1),
-                    Duration::from_millis(500),
-                    |p| p.opcode == Some(0x25),
-                );
-                decode_npc_html_message(&pkt.body).map_err(|e| format!("{e:?}"))
-            })
-        {
-            Ok(h) => h,
-            Err(e) => {
-                quest_failed.push(format!("{label}(html:{e})"));
-                continue;
-            }
-        };
-        let Some(q_cmd) = extract_bypass_matching(&html.html, "quest") else {
-            let snippet: String = html.html.chars().take(160).collect();
-            quest_failed.push(format!("{label}(missing_quest_bypass html={snippet:?})"));
-            continue;
-        };
-        let seq_q = client.next_seq();
-        if let Err(err) = client.bypass(&q_cmd) {
-            quest_failed.push(format!("{label}(quest_bypass_send:{err})"));
-            continue;
-        }
-        match client
-            .wait_packet(seq_q, timeout, |p| p.opcode == Some(0x0f))
-            .and_then(|pkt| {
-                let _ = client.wait_packet(
-                    pkt.seq.saturating_add(1),
-                    Duration::from_millis(500),
-                    |p| p.opcode == Some(0x25),
-                );
-                decode_npc_html_message(&pkt.body).map_err(|e| format!("{e:?}"))
-            })
-        {
-            Ok(q_html) => {
-                let lower = q_html.html.to_ascii_lowercase();
-                if q_html.npc_object_id == npc.object_id
-                    && lower.contains("<html")
-                    && !lower.contains("greetings, traveler")
-                {
-                    quest_ok += 1;
-                } else {
-                    let snippet: String = q_html.html.chars().take(160).collect();
-                    quest_failed.push(format!("{label}(quest_reply_stub html={snippet:?})"));
-                }
-            }
-            Err(e) => quest_failed.push(format!("{label}(quest_reply:{e})")),
-        }
-    }
-    if quest_failed.is_empty() && quest_ok == quest_probes.len() {
-        ctx.pass_with_rule(
+    // Step D: Live TCP quest E2E probe on isolated characters (zero taint on HeadlessChar1):
+    // - Q325 Grim Collector (Curtis 7336 -> Varsak 7434 -> real Zombie Warrior 458 kill/drop -> sell_parts payout -> quit/reclaim)
+    // - Q212 Trial of Duty (Hannavalt 7109 -> class/level neg ctrl -> Knight class 4 accept -> Tanford 7653 step 1 + 3027 -> neg handin -> QuestAbort 0x64 reclaim)
+    let probe_res = run_quest_live_npc_e2e_probe(&db_path, game_port, timeout);
+    match probe_res {
+        Ok(summary) => ctx.pass_with_rule(
             "town_npcs::quest_live_npc_probe",
             GROUP,
             "quest.family_runtime_adapters",
-            format!("Live TCP quest bypasses responded cleanly on {quest_ok}/{} quest NPCs (Q325 & Q212)", quest_probes.len()),
-        );
-    } else {
-        ctx.fail(
+            format!("Live TCP quest E2E probe verified Q325 & Q212 end-to-end: {summary}"),
+        ),
+        Err(err) => ctx.fail(
             "town_npcs::quest_live_npc_probe",
             GROUP,
             Some("TON14/L2Solo#327"),
             Some("quest.family_runtime_adapters"),
-            format!("Live TCP quest NPC probe passed {quest_ok}/{}", quest_probes.len()),
-            Some(quest_failed.join(", ")),
-        );
+            "Live TCP quest E2E probe (Q325 / Q212) failed",
+            Some(err),
+        ),
     }
 
-    // Step E: Live seal-managed spawn suppression check for spawn.managed_spawns (TON14/L2Solo#355).
-    // Uses Goddard Black Marketeer of Mammon (8092) at (144400, -54048, -2976), sharing its AoI
-    // with non-seal-managed positive controls (8291 Terava, 8290 Skahi, 8589 Duda-Mara Totem Spirit).
-    // On a freshly bootstrapped DB Seven Signs starts outside Seal Validation (period != 3), so this
-    // live probe verifies suppression outside Seal Validation (not spawning during Seal Validation).
-    if let Some(catalog_res) = managed_catalog_res {
-        let seal_res: Result<String, String> = (|| {
+    // Step E: Live D1 catalog/spawn verification (managed spawns + ambient deduplication counts,
+    // full spawn catalogue & deterministic day/night periods, NPC template precedence/Strong Type HP
+    // with paired positive+negative admin-spawn, and resolved recipeSourceRefs item grants).
+    let mut deferred_spawn_full: Option<(Result<String, String>, Result<String, String>)> = None;
+    if let Some(audits) = static_audits {
+        // Re-open .admin because talking to NPCs in Steps C/D clears `active_admin_panel`
+        // (required by admin-set-level, admin-spawn, and admin-give-item). Fail fast on error.
+        let adm_e_res = reopen_admin_panel(&mut client, timeout);
+        let lv76_res: Result<(), String> = adm_e_res.as_ref().map_err(Clone::clone).and_then(|()| {
+            let seq_lv76 = client.next_seq();
+            client
+                .bypass("admin-set-level 76")
+                .and_then(|()| client.wait_packet(seq_lv76, timeout, |p| p.opcode == Some(0x04)))
+                .map(|_| ())
+                .map_err(|e| format!("admin-set-level 76 failed: {e}"))
+        });
+
+        // Shared Ant Nest probe (reused across managed_spawns_gap, spawn_catalogue_full_gap, and npc_catalogue_audit).
+        // Midpoint (-21605, 180500, -5790) keeps 12001/12002/12003 (all 6), 12005 (all 8 at ~400u offset), and static 12004 (15/25) within 2000u AoI.
+        let ant_nest_res: Result<(u32, u32, usize, usize), String> = (|| {
+            lv76_res.as_ref().map_err(Clone::clone)?;
+            let (ax, ay, az) = (-21_605i32, 180_500i32, -5_790i32);
+            let seq_tp = teleport_and_sync_aoi(&mut client, ax, ay, az, timeout)?;
+            let mut saw_12001 = None;
+            let mut saw_12002 = None;
+            let mut ids_by_tpl: BTreeMap<i32, HashSet<i32>> = BTreeMap::new();
+            for p in client.packets_from(seq_tp) {
+                if p.opcode == Some(0x16) {
+                    let npc = decode_npc_info_header(&p.body)
+                        .map_err(|e| format!("malformed NpcInfo (0x16) in Ant Nest: {e:?}"))?;
+                    if dist_2d(npc.x, npc.y, ax, ay) <= 2_000.0 {
+                        ids_by_tpl.entry(npc.template_id).or_default().insert(npc.object_id);
+                    }
+                    match npc.template_id {
+                        12001 => saw_12001 = Some(npc),
+                        12002 => saw_12002 = Some(npc),
+                        _ => {}
+                    }
+                }
+            }
+            let c12001 = ids_by_tpl.get(&12001).map_or(0, HashSet::len);
+            let c12002 = ids_by_tpl.get(&12002).map_or(0, HashSet::len);
+            let c12003 = ids_by_tpl.get(&12003).map_or(0, HashSet::len);
+            let c12004 = ids_by_tpl.get(&12004).map_or(0, HashSet::len);
+            let c12005 = ids_by_tpl.get(&12005).map_or(0, HashSet::len);
+            let exp_static_12004 = count_static_coords_within(&config.data_dir, 12004, ax, ay, 2_000.0)?;
+            if c12001 != 1 {
+                return Err(format!("Queen Ant (12001) count={c12001}, expected 1"));
+            }
+            if c12002 != 1 {
+                return Err(format!("Queen Ant Larva (12002) count={c12002}, expected 1"));
+            }
+            if c12003 != 6 {
+                return Err(format!("Nurse Ant (12003) count={c12003}, expected 6"));
+            }
+            if c12005 != 8 {
+                return Err(format!("Royal Guard Ant (12005) count={c12005}, expected 8"));
+            }
+            // data_loader.rs skips ambient: true entries in c4_grand_bosses.json#minions, so Queen Ant never
+            // spawns 12004 minions; c4_grand_bosses.json#ambientSpawns (25x 12004) are deduplicated against
+            // static c4_mobius_monsters.json spawns. Exact equality rejects both missing and double-spawned 12004.
+            if c12004 != exp_static_12004 {
+                return Err(format!(
+                    "deduplicated ambient 12004 (Guard Ant) live count={c12004}, expected exactly {exp_static_12004}"
+                ));
+            }
+            let qa = saw_12001.ok_or_else(|| "Queen Ant (12001) missing from Ant Nest AoI".to_string())?;
+            let larva = saw_12002.ok_or_else(|| "Queen Ant Larva (12002) missing from Ant Nest AoI".to_string())?;
+            let qa_max_hp = read_npc_max_hp(&mut client, &qa, timeout)?;
+            let larva_max_hp = read_npc_max_hp(&mut client, &larva, timeout)?;
+            Ok((qa_max_hp, larva_max_hp, c12004, exp_static_12004))
+        })();
+
+        // Shared Raid Boss probe: Greyclaw Kutus (10001) + exact minions 10002 (3x) & 10003 (1x).
+        let rb_probe_res: Result<String, String> = (|| {
+            lv76_res.as_ref().map_err(Clone::clone)?;
+            let (rx, ry, rz) = (-54_464i32, 146_572i32, -2_400i32);
+            let seq_tp = teleport_and_sync_aoi(&mut client, rx, ry, rz, timeout)?;
+            let mut ids_by_tpl: BTreeMap<i32, HashSet<i32>> = BTreeMap::new();
+            for p in client.packets_from(seq_tp) {
+                if p.opcode == Some(0x16) {
+                    let npc = decode_npc_info_header(&p.body)
+                        .map_err(|e| format!("malformed NpcInfo (0x16) at Raid Boss 10001: {e:?}"))?;
+                    if matches!(npc.template_id, 10001 | 10002 | 10003) {
+                        ids_by_tpl.entry(npc.template_id).or_default().insert(npc.object_id);
+                    }
+                }
+            }
+            let c10001 = ids_by_tpl.get(&10001).map_or(0, HashSet::len);
+            let c10002 = ids_by_tpl.get(&10002).map_or(0, HashSet::len);
+            let c10003 = ids_by_tpl.get(&10003).map_or(0, HashSet::len);
+            if c10001 != 1 || c10002 != 3 || c10003 != 1 {
+                return Err(format!(
+                    "RB 10001/minions count mismatch at ({rx},{ry},{rz}): 10001={c10001}/1 10002={c10002}/3 10003={c10003}/1"
+                ));
+            }
+            Ok("rb_10001(1)+10002(3)+10003(1)=ok".to_string())
+        })();
+
+        // 1) town_npcs::managed_spawns_gap: catalog + live seal suppression (8092) + GB minions
+        //    (12001/12002/12003/12005 exact) + static-covered ambient deduplication (12004 exact, 12173 exact 2/2)
+        //    + GL (117 exact + 118 bounded) + RB (10001/10002/10003 exact).
+        let managed_live_res: Result<String, String> = (|| {
+            let (_, _, c12004, exp_static_12004) = ant_nest_res.as_ref().copied().map_err(|e| format!("ant_nest: {e}"))?;
+            let rb_msg = rb_probe_res.as_ref().map_err(|e| format!("rb: {e}"))?;
+
+            // Static-covered ambient deduplication check: c4_grand_bosses.json#ambientSpawns lists 2x 12173
+            // (Riba Iren), deduplicated at load time against the 2 static c4_mobius_monsters.json spawns
+            // at (43602,16055) and (44681,18047) so world_data.grand_boss_ambient_spawns is empty.
+            // Asserting exact live count == 2 rejects both missing spawns (0) and double-spawns (4).
+            let exp_static_12173 = count_static_coords_within(&config.data_dir, 12173, 43_656, 17_560, 2_000.0)?;
+            if exp_static_12173 != 2 {
+                return Err(format!("expected 2 static 12173 spawns near (43656,17560), got {exp_static_12173}"));
+            }
+            let seq_amb = teleport_and_sync_aoi(&mut client, 43_656, 17_560, -4_368, timeout)?;
+            let mut riba_ids = HashSet::new();
+            for p in client.packets_from(seq_amb) {
+                if p.opcode == Some(0x16) {
+                    let npc = decode_npc_info_header(&p.body)
+                        .map_err(|e| format!("malformed NpcInfo (0x16) near Riba Iren 12173: {e:?}"))?;
+                    if npc.template_id == 12173 && dist_2d(npc.x, npc.y, 43_656, 17_560) <= 2_000.0 {
+                        riba_ids.insert(npc.object_id);
+                    }
+                }
+            }
+            if riba_ids.len() != exp_static_12173 {
+                return Err(format!(
+                    "deduplicated ambient 12173 (Riba Iren) live count={}, expected exactly {exp_static_12173}",
+                    riba_ids.len()
+                ));
+            }
+
+            // Group Leader Dre Vanul (117) + managed minions (118, min=1 max=3 per leader) at (45449, 245936, -6663).
+            let exp_static_117 = count_static_coords_within(&config.data_dir, 117, 45_449, 245_936, 2_000.0)?;
+            let seq_gl = teleport_and_sync_aoi(&mut client, 45_449, 245_936, -6_663, timeout)?;
+            let (mut ids_117, mut ids_118) = (HashSet::new(), HashSet::new());
+            for p in client.packets_from(seq_gl) {
+                if p.opcode == Some(0x16) {
+                    let npc = decode_npc_info_header(&p.body)
+                        .map_err(|e| format!("malformed NpcInfo (0x16) at GL 117: {e:?}"))?;
+                    if npc.template_id == 117 {
+                        ids_117.insert(npc.object_id);
+                    }
+                    if npc.template_id == 118 {
+                        ids_118.insert(npc.object_id);
+                    }
+                }
+            }
+            if ids_117.len() != exp_static_117 || ids_118.is_empty() || ids_118.len() > exp_static_117 * 3 {
+                return Err(format!(
+                    "GL 117/minion 118 count mismatch: 117={}/{exp_static_117} 118={} (expected 1..={})",
+                    ids_117.len(),
+                    ids_118.len(),
+                    exp_static_117 * 3
+                ));
+            }
+
+            // Live seal-managed spawn suppression outside Seal Validation (TON14/L2Solo#355).
             let mut ssq_req = PacketWriter::new(0xc7);
             ssq_req.write_c(1);
             let seq_ssq = client.next_seq();
@@ -3674,52 +6434,282 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 ));
             }
             if period == 3 {
-                Err(format!(
+                return Err(format!(
                     "unexpected Seal Validation period=3 on fresh DB (mammon_8092={saw_mammon_8092})"
-                ))
-            } else if saw_mammon_8092 {
-                Err(format!(
-                    "seal-managed NPC 8092 spawned live outside Seal Validation (ssq_period={period})"
-                ))
-            } else {
-                Ok(format!(
-                    "ssq_period={period} mammon_8092=false (suppressed outside Seal Validation) goddard_aoi_pos_ctrl=ok"
-                ))
+                ));
             }
+            if saw_mammon_8092 {
+                return Err(format!(
+                    "seal-managed NPC 8092 spawned live outside Seal Validation (ssq_period={period})"
+                ));
+            }
+            Ok(format!(
+                "gb=12001(1)/12002(1)/12003(6)/12005(8) dedup_12004={c12004}/{exp_static_12004} dedup_12173={}/{exp_static_12173} gl_117({})/118({}) {rb_msg} ssq_period={period} mammon_8092=false goddard_aoi_pos_ctrl=ok",
+                riba_ids.len(),
+                ids_117.len(),
+                ids_118.len()
+            ))
         })();
-        match (catalog_res, seal_res) {
-            (Ok(cat_msg), Ok(seal_msg)) => ctx.pass_with_rule(
+        match (audits.managed_catalog_res, managed_live_res) {
+            (Ok(cat_msg), Ok(live_msg)) => ctx.pass_with_rule(
                 "town_npcs::managed_spawns_gap",
                 GROUP,
                 "spawn.managed_spawns",
-                format!("Managed spawn catalogs & live seal gating matched: {cat_msg}; {seal_msg}"),
+                format!("Managed spawn catalogs & live deduplicated TCP checks matched: {cat_msg}; {live_msg}"),
             ),
-            (Err(cat_err), Ok(seal_msg)) => ctx.fail(
+            (Err(cat_err), Ok(live_msg)) => ctx.fail(
                 "town_npcs::managed_spawns_gap",
                 GROUP,
                 Some("TON14/L2Solo#355"),
                 Some("spawn.managed_spawns"),
                 "Managed spawn catalog counts or referential integrity failed",
-                Some(format!("{cat_err}; {seal_msg}")),
+                Some(format!("{cat_err}; {live_msg}")),
             ),
-            (Ok(cat_msg), Err(seal_err)) => ctx.fail(
+            (Ok(cat_msg), Err(live_err)) => ctx.fail(
                 "town_npcs::managed_spawns_gap",
                 GROUP,
                 Some("TON14/L2Solo#355"),
                 Some("spawn.managed_spawns"),
-                "Live seal-managed spawn gating failed (TON14/L2Solo#355)",
-                Some(format!("{seal_err}; catalog={cat_msg}")),
+                "Live managed spawn or seal-gating check failed (TON14/L2Solo#355)",
+                Some(format!("{live_err}; catalog={cat_msg}")),
             ),
-            (Err(cat_err), Err(seal_err)) => ctx.fail(
+            (Err(cat_err), Err(live_err)) => ctx.fail(
                 "town_npcs::managed_spawns_gap",
                 GROUP,
                 Some("TON14/L2Solo#355"),
                 Some("spawn.managed_spawns"),
-                "Managed spawn catalog and live seal-gating checks both failed",
-                Some(format!("{cat_err}; {seal_err}")),
+                "Managed spawn catalog and live checks both failed",
+                Some(format!("{cat_err}; {live_err}")),
+            ),
+        }
+
+        // 2) town_npcs::spawn_catalogue_full_gap (part 1: DAY server): full static census + live multi-file
+        //    spawns (spawns.json 12001, c4_raid_bosses.json 10001, c4_quest_content.json 7956 dialog,
+        //    c4_mobius_monsters.json deterministic mid-DAY check). NIGHT period completes after main shutdown.
+        let spawn_day_res: Result<String, String> = (|| {
+            ant_nest_res.as_ref().map_err(|e| format!("spawns.json(12001): {e}"))?;
+            rb_probe_res.as_ref().map_err(|e| format!("c4_raid_bosses.json(10001): {e}"))?;
+
+            // c4_quest_content.json: Nanarin (7956) at (17025, 146070, -3074) + live HTML dialog.
+            let seq_qc = teleport_and_sync_aoi(&mut client, 17_025, 146_070, -3_074, timeout)?;
+            let nanarin = find_nearest_npc_strict(
+                &client,
+                seq_qc,
+                "Nanarin 7956",
+                |n| n.template_id == 7956 && dist_2d(n.x, n.y, 17_025, 146_070) <= 2_500.0,
+                17_025,
+                146_070,
+            )?
+            .ok_or_else(|| "c4_quest_content.json NPC 7956 (Nanarin) missing in AoI".to_string())?;
+            let seq_talk = client.next_seq();
+            select_target(&mut client, nanarin.object_id, nanarin.x, nanarin.y, nanarin.z, timeout)?;
+            client.action(nanarin.object_id, nanarin.x, nanarin.y, nanarin.z, false)?;
+            let html_pkt = client.wait_packet(seq_talk, timeout, |p| p.opcode == Some(0x0f))?;
+            let _ = client.wait_packet(html_pkt.seq.saturating_add(1), Duration::from_millis(400), |p| p.opcode == Some(0x25));
+            let html = decode_npc_html_message(&html_pkt.body)
+                .map_err(|e| format!("Nanarin 7956 HTML decode: {e:?}"))?;
+            if html.npc_object_id != nanarin.object_id || !html.html.to_ascii_lowercase().contains("<html") {
+                return Err(format!("Nanarin 7956 bad HTML reply obj={} vs {}", html.npc_object_id, nanarin.object_id));
+            }
+
+            let (saw_8522, saw_1548, saw_1553) =
+                probe_day_night_period_at_anchor(&mut client, false, timeout)?;
+            if !saw_8522 || !saw_1553 || saw_1548 {
+                return Err(format!(
+                    "DAY period mismatch: 8522={saw_8522} night_1548={saw_1548} day_1553={saw_1553}"
+                ));
+            }
+            Ok(format!(
+                "live_files=4(spawns/rb/qc_7956/mobius) day(8522={saw_8522},1548={saw_1548},1553={saw_1553})"
+            ))
+        })();
+        deferred_spawn_full = Some((audits.spawn_catalogue_res, spawn_day_res));
+
+        // Re-open .admin because talking to Nanarin (7956) clears `active_admin_panel`
+        // (required by admin-spawn and admin-give-item below). Fail fast on error.
+        let adm_e2_res = reopen_admin_panel(&mut client, timeout);
+
+        // 3) town_npcs::npc_catalogue_audit: static AI/skill/precedence audit + live overlay/Strong-Type
+        //    MAX_HP verification & paired positive (90001) + negative (9999999) admin-spawn controls.
+        //    (Note: ai.json remains loaded but unread at combat.rs:4385 CHOICE_AI_NONE, so c4_map keeps
+        //    d1.npc_catalogue_audit SmokeOnly.)
+        let npc_live_res: Result<String, String> = (|| {
+            adm_e2_res.as_ref().map_err(Clone::clone)?;
+            let (qa_hp, larva_hp, _, _) = ant_nest_res.as_ref().copied().map_err(|e| format!("ant_nest: {e}"))?;
+            if qa_hp != 229_898 {
+                return Err(format!("Queen Ant (12001) overlay MAX_HP={qa_hp}, expected 229898 (base 60000)"));
+            }
+            if larva_hp != 935 {
+                return Err(format!("Queen Ant Larva (12002) baseline overlay MAX_HP={larva_hp}, expected 935"));
+            }
+            // Strong Type 4303 (2x maxHp): Blade Stakato (794) base 1593 -> 3186.
+            let seq_794 = teleport_and_sync_aoi(&mut client, 85_271, 245_759, -8_816, timeout)?;
+            let stakato = find_nearest_npc_strict(
+                &client,
+                seq_794,
+                "Blade Stakato 794",
+                |n| n.template_id == 794 && dist_2d(n.x, n.y, 85_271, 245_759) <= 2_500.0,
+                85_271,
+                245_759,
+            )?
+            .ok_or_else(|| "Strong Type NPC 794 (Blade Stakato) missing at (85271,245759,-8816)".to_string())?;
+            let stakato_hp = read_npc_max_hp(&mut client, &stakato, timeout)?;
+            if stakato_hp != 3_186 {
+                return Err(format!("Blade Stakato (794) Strong Type 2x MAX_HP={stakato_hp}, expected 3186 (raw 1593)"));
+            }
+            // Positive control BEFORE negative refusal: valid synthetic service template 90001
+            // (displayId=8126 on the wire per data/Npcs/c4_service_npcs.json) must spawn live.
+            let seq_pos = client.next_seq();
+            client.bypass("admin-spawn 90001")?;
+            let pos_pkt = client
+                .wait_packet(seq_pos, timeout, |p| {
+                    p.opcode == Some(0x16)
+                        && decode_npc_info_header(&p.body)
+                            .is_ok_and(|n| n.template_id == 8126 && dist_2d(n.x, n.y, 85_271, 245_759) <= 50.0)
+                })
+                .map_err(|e| format!("positive admin-spawn 90001 (displayId 8126) did not emit NpcInfo (0x16): {e}"))?;
+            let pos_npc = decode_npc_info_header(&pos_pkt.body)
+                .map_err(|e| format!("decode positive admin-spawn 90001 NpcInfo: {e:?}"))?;
+            // Negative control on same active .admin session: nonexistent 9999999 refused with ActionFailed (0x25) and no NpcInfo.
+            let seq_bad = client.next_seq();
+            client.bypass("admin-spawn 9999999")?;
+            let _ = client
+                .wait_packet(seq_bad, timeout, |p| p.opcode == Some(0x25))
+                .map_err(|e| format!("admin-spawn 9999999 did not return ActionFailed (0x25): {e}"))?;
+            let spawned_bad = client.packets_from(seq_bad).any(|p| {
+                p.opcode == Some(0x16)
+                    && decode_npc_info_header(&p.body).is_ok_and(|n| n.template_id == 9_999_999)
+            });
+            if spawned_bad {
+                return Err("admin-spawn 9999999 unexpectedly emitted NpcInfo (0x16)".to_string());
+            }
+            Ok(format!(
+                "qa_12001_hp={qa_hp} larva_12002_hp={larva_hp} strong_794_hp={stakato_hp} pos_spawn_90001_obj={} bad_spawn_refused=true",
+                pos_npc.object_id
+            ))
+        })();
+        match (audits.npc_catalogue_res, npc_live_res) {
+            (Ok(cat_msg), Ok(live_msg)) => ctx.pass_with_rule(
+                "town_npcs::npc_catalogue_audit",
+                GROUP,
+                "npc.ai_type_assignment",
+                format!("AI/skill/precedence audit & live template/Strong-Type checks matched: {cat_msg}; {live_msg}"),
+            ),
+            (Err(cat_err), live_r) => ctx.fail(
+                "town_npcs::npc_catalogue_audit",
+                GROUP,
+                None,
+                Some("npc.ai_type_assignment"),
+                "NPC AI, skill-binding, composition, or template-precedence audit failed",
+                Some(format!("{cat_err}; live={live_r:?}")),
+            ),
+            (Ok(cat_msg), Err(live_err)) => ctx.fail(
+                "town_npcs::npc_catalogue_audit",
+                GROUP,
+                None,
+                Some("npc.ai_type_assignment"),
+                "Live NPC template precedence, Strong Type HP, or admin-spawn pos/neg guard failed",
+                Some(format!("{live_err}; catalog={cat_msg}")),
+            ),
+        }
+
+        // 4) town_npcs::content_cross_reference_gap: static 123/123 recipeSourceRefs resolved + live
+        //    admin-give-item Double-Lock (ItemsList 0x1b + read-only SQLite) + nonexistent ID negative control.
+        let xref_live_res: Result<String, String> = (|| {
+            adm_e2_res.as_ref().map_err(Clone::clone)?;
+            let give_and_check = |c: &mut C4WireClient, item_id: i32, add_qty: i32, exp_qty: u32, exp_c1: i16, exp_c2: i16| -> Result<(), String> {
+                let seq_g = c.next_seq();
+                c.bypass(&format!("admin-give-item {CHAR_NAME} {item_id} {add_qty}"))?;
+                let list_pkt = c
+                    .wait_packet(seq_g, timeout, |p| p.opcode == Some(0x1b))
+                    .map_err(|e| format!("admin-give-item {item_id} x{add_qty} no ItemsList (0x1b): {e}"))?;
+                let list = crate::wire_client::decode_items_list(&list_pkt.body)
+                    .map_err(|e| format!("decode ItemsList (0x1b) for {item_id}: {e:?}"))?;
+                let matching: Vec<_> = list.items.iter().filter(|it| it.item_id == item_id).collect();
+                if matching.len() != 1 {
+                    return Err(format!("item {item_id}: expected 1 stack in ItemsList, got {}", matching.len()));
+                }
+                let entry = matching[0];
+                if entry.amount != exp_qty || entry.class1 != exp_c1 || entry.class2 != exp_c2 {
+                    return Err(format!(
+                        "item {item_id}: got (amt={},c1={},c2={}) expected ({exp_qty},{exp_c1},{exp_c2})",
+                        entry.amount, entry.class1, entry.class2
+                    ));
+                }
+                Ok(())
+            };
+            // Positive controls across questitem (5868 stack merge), etcitem (5966), and '&'-decoded name (5945).
+            give_and_check(&mut client, 5868, 2, 2, 4, 3)?;
+            give_and_check(&mut client, 5868, 1, 3, 4, 3)?;
+            give_and_check(&mut client, 5966, 3, 3, 4, 5)?;
+            give_and_check(&mut client, 5945, 1, 1, 4, 5)?;
+
+            // Negative control: nonexistent item ID must return ActionFailed (0x25) with no ItemsList (0x1b).
+            let seq_bad = client.next_seq();
+            client.bypass(&format!("admin-give-item {CHAR_NAME} 9999999 1"))?;
+            let _ = client
+                .wait_packet(seq_bad, timeout, |p| p.opcode == Some(0x25))
+                .map_err(|e| format!("admin-give-item 9999999 did not return ActionFailed (0x25): {e}"))?;
+            if client.packets_from(seq_bad).any(|p| p.opcode == Some(0x1b)) {
+                return Err("admin-give-item 9999999 unexpectedly sent ItemsList (0x1b)".to_string());
+            }
+
+            // Read-only SQLite Double-Lock verifying exact persisted counts and zero ghost rows.
+            let conn = open_db_readonly(&db_path)?;
+            for (item_id, exp_amt) in [(5868i32, 3i64), (5966, 3), (5945, 1), (9_999_999, 0)] {
+                let got: i64 = conn
+                    .query_row(
+                        "SELECT COALESCE(SUM(i.amount), 0) FROM items i JOIN characters c ON c.id = i.characterId WHERE c.name = ?1 AND i.selfId = ?2 AND i.amount > 0",
+                        rusqlite::params![CHAR_NAME, item_id],
+                        |r| r.get(0),
+                    )
+                    .map_err(|e| format!("db_item_{item_id}:{e}"))?;
+                if got != exp_amt {
+                    return Err(format!("db item {item_id} amount={got}, expected {exp_amt}"));
+                }
+            }
+            Ok("live_give_db=5868(3,q)/5966(3,etc)/5945(1,amp) bad_9999999_refused=true".to_string())
+        })();
+        match (audits.content_xref_res, xref_live_res) {
+            (Ok(cat_msg), Ok(live_msg)) => ctx.pass_with_rule(
+                "town_npcs::content_cross_reference_gap",
+                GROUP,
+                "content.cross_reference_integrity",
+                format!("All recipeSourceRefs present & live-verified: {cat_msg}; {live_msg}"),
+            ),
+            (Err(cat_err), live_r) => ctx.fail(
+                "town_npcs::content_cross_reference_gap",
+                GROUP,
+                None,
+                Some("content.cross_reference_integrity"),
+                "Unresolved recipeSourceRefs remain missing from data/Items",
+                Some(format!("{cat_err}; live={live_r:?}")),
+            ),
+            (Ok(cat_msg), Err(live_err)) => ctx.fail(
+                "town_npcs::content_cross_reference_gap",
+                GROUP,
+                None,
+                Some("content.cross_reference_integrity"),
+                "Live item grant/persistence check for resolved recipeSourceRefs failed",
+                Some(format!("{live_err}; catalog={cat_msg}")),
             ),
         }
     }
+
+    // Step E2: Isolated live E2E verification for the 3 D1 catalog contracts on dedicated account
+    // `headless_cat` / `HeadlessCat1` (zero state shared with HeadlessChar1 or Step F workers).
+    run_catalog_live_e2e(
+        &mut ctx,
+        game_port,
+        &db_path,
+        timeout,
+        CatalogStaticResults {
+            xref_static_res,
+            spawn_catalogue_static_res,
+            content_audit_coverage_res,
+            all_town_live_ok,
+        },
+    );
 
     // Step F: Data-driven world-wide peaceful / merchant / combined / service / active-quest NPC sweep
     // (reuses the single isolated 0-bot server via 4 concurrent admin TCP workers).
@@ -3757,6 +6747,83 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         );
     }
     harness.shutdown();
+
+    // Step G: Complete town_npcs::spawn_catalogue_full_gap with a deterministic mid-NIGHT isolated
+    // server (UTC cycle +30m, 30m from day on either side) under the same server slot so both
+    // SpawnPeriod::Day and SpawnPeriod::Night are positively and negatively verified live regardless
+    // of real wall-clock time.
+    if let Some((cat_res, day_res)) = deferred_spawn_full {
+        let night_res: Result<String, String> = (|| {
+            let night_offset_ms = epoch_offset_for_utc_cycle_ms(30 * 60 * 1000)?;
+            let night_ini = format!("{}\n[General]\nepochOffsetMs = {night_offset_ms}\n", oracle_base_ini_content());
+            let night_opts = HarnessOptions {
+                data_dir: Some(config.data_dir.clone()),
+                ini_content: Some(night_ini),
+                require_observer: false,
+                temp_prefix: "l2-oracle-towns-night-",
+                ..HarnessOptions::default()
+            };
+            let mut night_harness = ServerHarness::spawn_custom(
+                &config.repo_root,
+                &config.binary_path,
+                night_opts,
+                Duration::from_secs(30),
+                &env,
+            )
+            .map_err(|e| format!("spawn night server: {e}"))?;
+            let night_port = night_harness.game_port();
+            let inner = (|| -> Result<String, String> {
+                ensure_char(night_port, ACCOUNT, CHAR_NAME, timeout)
+                    .map_err(|e| format!("night ensure_char: {e}"))?;
+                let (mut nclient, _) = login_and_read(night_port, ACCOUNT, true, 300, timeout)
+                    .map_err(|e| format!("night login: {e}"))?;
+                reopen_admin_panel(&mut nclient, timeout)?;
+                let (saw_8522, saw_1548, saw_1553) =
+                    probe_day_night_period_at_anchor(&mut nclient, true, timeout)?;
+                let _ = nclient.logout_and_close_ack(timeout);
+                if !saw_8522 || !saw_1548 || saw_1553 {
+                    return Err(format!(
+                        "NIGHT period mismatch: 8522={saw_8522} night_1548={saw_1548} day_1553={saw_1553}"
+                    ));
+                }
+                Ok(format!("night(8522={saw_8522},1548={saw_1548},1553={saw_1553})"))
+            })();
+            let nstop = night_harness.stop_keep_db();
+            night_harness.shutdown();
+            let night_msg = inner?;
+            if !nstop.clean || nstop.first_error_line.is_some() {
+                return Err(format!(
+                    "night server shutdown unclean: exit={:?} err={:?}",
+                    nstop.exit_code, nstop.first_error_line
+                ));
+            }
+            Ok(night_msg)
+        })();
+        match (cat_res, day_res, night_res) {
+            (Ok(cat_msg), Ok(day_msg), Ok(night_msg)) => ctx.pass_with_rule(
+                "town_npcs::spawn_catalogue_full_gap",
+                GROUP,
+                "npc.spawn_catalogue_integrity",
+                format!("Full spawn census & live multi-file/day+night verification passed: {cat_msg}; {day_msg}; {night_msg}"),
+            ),
+            (Err(cat_err), day_r, night_r) => ctx.fail(
+                "town_npcs::spawn_catalogue_full_gap",
+                GROUP,
+                None,
+                Some("npc.spawn_catalogue_integrity"),
+                "Full spawn census differs from npc-content-audit.json",
+                Some(format!("{cat_err}; day={day_r:?}; night={night_r:?}")),
+            ),
+            (Ok(cat_msg), day_r, night_r) => ctx.fail(
+                "town_npcs::spawn_catalogue_full_gap",
+                GROUP,
+                None,
+                Some("npc.spawn_catalogue_integrity"),
+                "Live multi-file or deterministic day/night spawn verification failed",
+                Some(format!("day={day_r:?}; night={night_r:?}; census={cat_msg}")),
+            ),
+        }
+    }
 
     ctx.into_result(
         &[GROUP],
@@ -3858,10 +6925,7 @@ mod tests {
         let allowed_town_fails = [
             "town_npcs::content_cross_reference_gap",
             "town_npcs::managed_spawns_gap",
-            "town_npcs::quest_npc_availability_gap",
             "town_npcs::dynamic_service_npcs_gap",
-            "town_npcs::quest_data_integrity_audit",
-            "town_npcs::quest_live_npc_probe",
         ];
         for c in &lobby.checks {
             if c.status == crate::oracles::OracleStatus::Fail {
@@ -3971,5 +7035,71 @@ mod tests {
 
         fs::write(base.join("Npcs").join("ai.json"), r#"{"7001":123}"#).unwrap();
         assert!(compute_ai_distribution(base).is_err());
+    }
+
+    #[test]
+    fn verify_live_quest_npc_closure_checks_real_data_and_rejects_missing_npc() {
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let templates = load_npc_template_ids(&data_dir).expect("load npc templates");
+        let sp_census = compute_spawn_census(&data_dir, &templates).expect("compute spawn census");
+        let spawn_ids = &sp_census.all_spawn_ids;
+        let ok = verify_live_quest_npc_closure(&templates, spawn_ids, 41, 182, 0, 0)
+            .expect("all live declarative quest NPCs must resolve");
+        assert!(ok.contains("182/182") && ok.contains("41 quests"), "{ok}");
+
+        // Negative controls: removing either a template or a static spawn for an active
+        // declarative quest talk NPC or kill target NPC must fail closure verification.
+        let sample_talk_npc = beginner_defs::definitions()[0].start_npc;
+        let sample_kill_npc = compiled_meta(&beginner_defs::definitions()[0]).kill_npcs[0];
+        for sample_npc in [sample_talk_npc, sample_kill_npc] {
+            let mut tpl_missing = templates.clone();
+            tpl_missing.remove(&sample_npc);
+            let tpl_err = verify_live_quest_npc_closure(&tpl_missing, spawn_ids, 41, 182, 0, 0)
+                .expect_err("missing template must fail closure");
+            assert!(tpl_err.contains(&sample_npc.to_string()), "{tpl_err}");
+
+            let mut sp_missing = spawn_ids.clone();
+            sp_missing.remove(&sample_npc);
+            let sp_err = verify_live_quest_npc_closure(&templates, &sp_missing, 41, 182, 0, 0)
+                .expect_err("missing static spawn must fail closure");
+            assert!(sp_err.contains(&sample_npc.to_string()), "{sp_err}");
+        }
+    }
+
+    #[test]
+    fn parse_gatekeeper_teleport_links_handles_paid_free_and_malformed_html() {
+        let html = r#"<html><body>Region where teleporting is possible<br><a action="bypass -h gatekeeper-teleport 15" msg="811;The Village of Gludin">The Village of Gludin - 18000 Adena</a><br1><a action="bypass -h gatekeeper-teleport 30" msg="811;Ruins">Teleport into the ruins</a><br1></body></html>"#;
+        let links = parse_gatekeeper_teleport_links(html).unwrap();
+        assert_eq!(links, vec![(15, 18_000), (30, 0)]);
+
+        for bad in [
+            "<html><body>no links</body></html>",
+            r#"<a action="bypass -h gatekeeper-teleport abc">Bad</a>"#,
+            r#"<a action="bypass -h gatekeeper-teleport 15">Unclosed"#,
+            r#"<a action="bypass -h gatekeeper-teleport 15">NoSep 0 Adena</a>"#,
+            r#"<a action="bypass -h gatekeeper-teleport 15">Zero - 0 Adena</a>"#,
+        ] {
+            assert!(parse_gatekeeper_teleport_links(bad).is_err(), "expected err for {bad}");
+        }
+    }
+
+    #[test]
+    fn catalog_integrity_helpers_enforce_positive_and_negative_controls() {
+        let mut tpls = HashSet::new();
+        tpls.insert(7001);
+        tpls.insert(545);
+        assert_eq!(
+            count_missing_spawn_refs(&[SpawnEntry { self_id: 7001, x: 1, y: 2 }, SpawnEntry { self_id: 545, x: 3, y: 4 }], &tpls),
+            0
+        );
+        assert_eq!(
+            count_missing_spawn_refs(&[SpawnEntry { self_id: 7001, x: 1, y: 2 }, SpawnEntry { self_id: 999_999, x: 3, y: 4 }], &tpls),
+            1
+        );
+
+        assert!(check_coverage_thresholds(10_319, 10_310, 9_781, 9_781, 12, 12).is_ok());
+        assert!(check_coverage_thresholds(10_309, 10_310, 9_781, 9_781, 12, 12).is_err());
+        assert!(check_coverage_thresholds(10_319, 10_310, 9_780, 9_781, 12, 12).is_err());
+        assert!(check_coverage_thresholds(10_319, 10_310, 9_781, 9_781, 11, 12).is_err());
     }
 }

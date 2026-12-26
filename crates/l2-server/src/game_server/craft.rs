@@ -200,20 +200,45 @@ impl GameRuntime {
         };
         let dwarven = recipe.recipe_type == "dwarven";
 
-        let Some((char_id, should_register)) = state.sessions.get(&conn_id).and_then(|s| {
-            let actor = s.actor.as_ref()?;
-            let already = has_recipe(s, recipe.recipe_id);
-            let craft_lv = craft_level_for(&self.world_data, s, actor, dwarven);
-            let outcome = l2_items_core::store_craft::evaluate_recipe_scroll_learn(
-                already,
-                craft_lv,
-                recipe.level,
-                1,
-            )?;
-            Some((actor.char_id, outcome.learnable))
-        }) else {
+        let Some((char_id, can_learn, should_register)) = state
+            .sessions
+            .get(&conn_id)
+            .filter(|s| s.phase == ConnPhase::InWorld)
+            .and_then(|s| {
+                let actor = s.actor.as_ref()?;
+                let snap = state.hot_world.get_entity(actor.char_id as u32)?;
+                let alive = (snap.flags & FLAG_ALIVE) != 0;
+                let in_combat = (snap.flags & FLAG_COMBAT) != 0;
+                let busy = s.active_enchant_item.is_some()
+                    || s.active_trade.is_some()
+                    || s.active_merchant_trade.is_some()
+                    || s.fishing.is_some()
+                    || actor.private_store_type != 0
+                    || s.combat.is_active()
+                    || s.skill_approach.is_some()
+                    || in_combat;
+                if !alive || busy {
+                    return Some((actor.char_id, false, false));
+                }
+                let already = has_recipe(s, recipe.recipe_id);
+                let craft_lv = craft_level_for(&self.world_data, s, actor, dwarven);
+                let outcome = l2_items_core::store_craft::evaluate_recipe_scroll_learn(
+                    already,
+                    craft_lv,
+                    recipe.level,
+                    1,
+                )?;
+                Some((actor.char_id, true, outcome.learnable))
+            })
+        else {
             return;
         };
+
+        if !can_learn {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
 
         if should_register {
             let persisted = {
@@ -223,16 +248,19 @@ impl GameRuntime {
                 st.register_recipe_from_item(char_id, item_id, recipe.recipe_id, recipe.recipe_type)
                     .is_ok()
             };
-            if persisted {
-                if let Some(session) = state.sessions.get_mut(&conn_id) {
-                    let book = if dwarven {
-                        &mut session.dwarven_recipes
-                    } else {
-                        &mut session.common_recipes
-                    };
-                    if !book.contains(&recipe.recipe_id) {
-                        book.push(recipe.recipe_id);
-                    }
+            if !persisted {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+            if let Some(session) = state.sessions.get_mut(&conn_id) {
+                let book = if dwarven {
+                    &mut session.dwarven_recipes
+                } else {
+                    &mut session.common_recipes
+                };
+                if !book.contains(&recipe.recipe_id) {
+                    book.push(recipe.recipe_id);
                 }
             }
         }
@@ -256,7 +284,7 @@ impl GameRuntime {
         dwarven: bool,
         outbound: &mut Vec<OutboundCmd>,
     ) {
-        let Some((craft_level, max_mp, recipe_ids)) = state
+        let Some((can_open, max_mp, recipe_ids)) = state
             .sessions
             .get(&conn_id)
             .filter(|s| s.phase == ConnPhase::InWorld)
@@ -264,18 +292,19 @@ impl GameRuntime {
                 let actor = s.actor.as_ref()?;
                 let snap = state.hot_world.get_entity(actor.char_id as u32)?;
                 let level = craft_level_for(&self.world_data, s, actor, dwarven);
+                let can_open = actor.private_store_type == 0 && level > 0;
                 let ids = if dwarven {
                     s.dwarven_recipes.clone()
                 } else {
                     s.common_recipes.clone()
                 };
-                Some((level, f64::from(snap.max_mp), ids))
+                Some((can_open, f64::from(snap.max_mp), ids))
             })
         else {
             return;
         };
 
-        if craft_level <= 0 {
+        if !can_open {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
@@ -363,6 +392,10 @@ impl GameRuntime {
                 let alive = (snap.flags & FLAG_ALIVE) != 0;
                 let in_combat = (snap.flags & FLAG_COMBAT) != 0;
                 let busy = s.active_enchant_item.is_some()
+                    || s.active_trade.is_some()
+                    || s.active_merchant_trade.is_some()
+                    || s.fishing.is_some()
+                    || actor.private_store_type != 0
                     || s.combat.is_active()
                     || s.skill_approach.is_some()
                     || in_combat;
@@ -741,7 +774,11 @@ impl GameRuntime {
                     return None;
                 }
                 let recipe = self.world_data.recipe_by_id(recipe_id)?;
-                if recipe.level > craft_lv {
+                let has_product = recipe.product_count > 0
+                    && u32::try_from(recipe.product_id)
+                        .ok()
+                        .is_some_and(|pid| self.world_data.item_wire.contains_key(&pid));
+                if recipe.level > craft_lv || !has_product {
                     return None;
                 }
                 entries.push(PlayerManufactureEntry { recipe_id, price });
@@ -801,6 +838,49 @@ impl GameRuntime {
             s.manufacture_shop = None;
             Some(actor.char_id)
         }) else {
+            return;
+        };
+
+        set_posture(state, conn_id, false, outbound);
+        refresh_actor_equipment_and_stats(
+            &self.world_data,
+            &self.store,
+            state,
+            conn_id,
+            true,
+            true,
+            false,
+            outbound,
+        );
+        clear_viewer_windows(state, char_id);
+    }
+
+    /// Handles `RequestRecipeShopManageCancel` (`0xb4`).
+    ///
+    /// Cancels an active manufacture setup window (`PRIVATE_STORE_MANUFACTURE_MANAGE`)
+    /// or clears a buyer's viewed manufacture shop window without closing an already
+    /// open workshop (`PRIVATE_STORE_MANUFACTURE`).
+    pub(super) fn on_recipe_shop_manage_cancel(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let exited_manage = state.sessions.get_mut(&conn_id).and_then(|s| {
+            if s.phase != ConnPhase::InWorld {
+                return None;
+            }
+            if let Some(actor) = s.actor.as_mut()
+                && actor.private_store_type == PRIVATE_STORE_MANUFACTURE_MANAGE
+            {
+                actor.private_store_type = PRIVATE_STORE_NONE;
+                s.manufacture_shop = None;
+                return Some(actor.char_id);
+            }
+            s.viewed_manufacture_crafter = None;
+            None
+        });
+        let Some(char_id) = exited_manage else {
             return;
         };
 
@@ -905,6 +985,9 @@ impl GameRuntime {
                 return None;
             }
             let buyer_id = s.actor.as_ref()?.char_id;
+            if buyer_id == crafter_id_i64 || s.fishing.is_some() {
+                return None;
+            }
             let c_conn = *state.char_to_conn.get(&crafter_id_i64)?;
             Some((buyer_id, c_conn))
         }) else {
@@ -923,7 +1006,8 @@ impl GameRuntime {
         let dx = f64::from(bsnap.x) - f64::from(csnap.x);
         let dy = f64::from(bsnap.y) - f64::from(csnap.y);
         let dz = f64::from(bsnap.z) - f64::from(csnap.z);
-        let listed = (csnap.flags & FLAG_ALIVE) != 0
+        let listed = (bsnap.flags & FLAG_ALIVE) != 0
+            && (csnap.flags & FLAG_ALIVE) != 0
             && (dx * dx + dy * dy + dz * dz) <= (MANUFACTURE_CRAFT_RANGE * MANUFACTURE_CRAFT_RANGE)
             && state.sessions.get(&crafter_conn_id).is_some_and(|cs| {
                 cs.phase == ConnPhase::InWorld
@@ -994,6 +1078,7 @@ impl GameRuntime {
                 let in_combat = (snap.flags & FLAG_COMBAT) != 0;
                 if !alive
                     || in_combat
+                    || s.fishing.is_some()
                     || s.active_trade.is_some()
                     || s.active_enchant_item.is_some()
                     || s.combat.is_active()
@@ -1031,6 +1116,15 @@ impl GameRuntime {
                     return None;
                 }
                 let shop = cs.manufacture_shop.as_ref()?;
+                let craft_lv = craft_level_for(&self.world_data, cs, ca, shop.dwarven);
+                let book = if shop.dwarven {
+                    &cs.dwarven_recipes
+                } else {
+                    &cs.common_recipes
+                };
+                if craft_lv < recipe.level || !book.contains(&recipe_id) {
+                    return None;
+                }
                 let entry = shop.entries.iter().find(|e| e.recipe_id == recipe_id)?;
                 let csnap = state.hot_world.get_entity(crafter_id_i64 as u32)?;
                 let bsnap = state.hot_world.get_entity(buyer_id as u32)?;
@@ -1259,6 +1353,9 @@ impl GameRuntime {
             }
             let buyer_id = s.actor.as_ref()?.char_id;
             let crafter_id = s.viewed_manufacture_crafter?;
+            if buyer_id == crafter_id {
+                return None;
+            }
             let c_conn = *state.char_to_conn.get(&crafter_id)?;
             let cs = state.sessions.get(&c_conn)?;
             if cs
@@ -1269,6 +1366,9 @@ impl GameRuntime {
                 return None;
             }
             let shop = cs.manufacture_shop.clone()?;
+            if shop.entries.is_empty() {
+                return None;
+            }
             let bsnap = state.hot_world.get_entity(buyer_id as u32)?;
             let csnap = state.hot_world.get_entity(crafter_id as u32)?;
             let dx = f64::from(bsnap.x) - f64::from(csnap.x);
@@ -1666,6 +1766,150 @@ mod tests {
         );
     }
 
+    #[test]
+    fn recipe_book_open_refuses_private_store_and_dup_scroll_5008_keeps_138() {
+        let (_dir, _wd, store, rt, mut state, char_id) = setup_crafter("book_store_dup", 60, false);
+        {
+            let s = state.sessions.get_mut(&1).unwrap();
+            s.known_skills.insert(172, (8, true));
+            s.known_skills.insert(1320, (5, true));
+        }
+
+        // Positive control: idle crafter opens both Dwarven and Common recipe books.
+        let mut out = Vec::new();
+        rt.on_recipe_book_open(&mut state, 1, true, &mut out);
+        assert_eq!(unframe_opcodes(&out)[0].1, 0xd6);
+        out.clear();
+        rt.on_recipe_book_open(&mut state, 1, false, &mut out);
+        assert_eq!(unframe_opcodes(&out)[0].1, 0xd6);
+
+        // Negative control: private store / manufacture manage mode refuses 0xac (both books).
+        for st_type in [1u8, PRIVATE_STORE_MANUFACTURE_MANAGE, PRIVATE_STORE_MANUFACTURE] {
+            state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().private_store_type = st_type;
+            for dwarven in [true, false] {
+                out.clear();
+                rt.on_recipe_book_open(&mut state, 1, dwarven, &mut out);
+                let frames = unframe_opcodes(&out);
+                assert_eq!(frames.len(), 1, "private_store_type={st_type} dwarven={dwarven}");
+                assert_eq!(frames[0].1, 0x25, "private_store_type={st_type} dwarven={dwarven}");
+            }
+        }
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().private_store_type = 0;
+
+        // Positive control: duplicate scroll 5008 registers 138 (not 436) once and keeps the 2nd scroll.
+        let scroll_row_id = {
+            let mut st = store.lock().unwrap();
+            st.add_item(
+                char_id,
+                AddItemSpec {
+                    self_id: 5008,
+                    name: "Recipe: Pata (60%)".to_string(),
+                    amount: 2,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap()
+            .into_iter()
+            .next()
+            .unwrap()
+            .id
+        };
+        out.clear();
+        rt.on_use_recipe_item(&mut state, 1, scroll_row_id, 5008, &mut out);
+        assert_eq!(state.sessions[&1].dwarven_recipes, vec![138]);
+        let after_first = store
+            .lock()
+            .unwrap()
+            .character_by_id(char_id)
+            .unwrap()
+            .items
+            .iter()
+            .filter(|i| i.self_id == 5008)
+            .map(|i| i.amount)
+            .sum::<i64>();
+        assert_eq!(after_first, 1);
+
+        out.clear();
+        rt.on_use_recipe_item(&mut state, 1, scroll_row_id, 5008, &mut out);
+        assert_eq!(state.sessions[&1].dwarven_recipes, vec![138]);
+        let after_second = store
+            .lock()
+            .unwrap()
+            .character_by_id(char_id)
+            .unwrap()
+            .items
+            .iter()
+            .filter(|i| i.self_id == 5008)
+            .map(|i| i.amount)
+            .sum::<i64>();
+        assert_eq!(after_second, 1);
+    }
+
+    #[test]
+    fn recipe_learn_and_craft_reject_busy_fishing_trade_and_store() {
+        let (_dir, _wd, store, rt, mut state, char_id) = setup_crafter("busy_guards", 10, true);
+        let rec_item_id = store
+            .lock()
+            .unwrap()
+            .character_by_id(char_id)
+            .unwrap()
+            .items
+            .iter()
+            .find(|i| i.self_id == 1666)
+            .unwrap()
+            .id;
+
+        let mp_before = state.hot_world.get_entity(char_id as u32).unwrap().mp;
+        let busy_cases: [&str; 4] = ["trade", "merchant", "fishing", "store"];
+        for case in busy_cases {
+            {
+                let s = state.sessions.get_mut(&1).unwrap();
+                match case {
+                    "trade" => s.active_trade = Some(trade::ActiveTrade { partner_char_id: 2, items: Vec::new(), confirmed: false }),
+                    "merchant" => s.active_merchant_trade = Some(ActiveMerchantTrade { merchant_char_id: 2, revision: 1, package_sale: false }),
+                    "fishing" => s.fishing = Some(super::fishing::ActiveFishingSession {
+                        fight: l2_items_core::fishing::FishingFightState::new_waiting(10, false, 0.5),
+                        rod_grade: l2_items_core::fishing::FishingGrade::D,
+                        is_beginner_lure: false,
+                        next_tick_ms: 1_000,
+                    }),
+                    "store" => s.actor.as_mut().unwrap().private_store_type = 1,
+                    _ => unreachable!(),
+                }
+            }
+            let mut out = Vec::new();
+            rt.on_use_recipe_item(&mut state, 1, rec_item_id, 1666, &mut out);
+            assert_eq!(unframe_opcodes(&out)[0].1, 0x25, "use_recipe must fail while {case}");
+            assert!(state.sessions[&1].dwarven_recipes.is_empty(), "recipe must not register while {case}");
+
+            // Pretend recipe 1 is already known so make_self exercises the busy guard directly.
+            state.sessions.get_mut(&1).unwrap().dwarven_recipes.push(1);
+            out.clear();
+            rt.on_recipe_item_make_self(&mut state, 1, 1, &mut out);
+            assert_eq!(unframe_opcodes(&out)[0].1, 0x25, "make_self must fail while {case}");
+            state.sessions.get_mut(&1).unwrap().dwarven_recipes.clear();
+
+            {
+                let s = state.sessions.get_mut(&1).unwrap();
+                s.active_trade = None;
+                s.active_merchant_trade = None;
+                s.fishing = None;
+                s.actor.as_mut().unwrap().private_store_type = 0;
+            }
+        }
+
+        // Positive control: once idle, recipe scroll still exists and registers cleanly, MP untouched.
+        let ch = store.lock().unwrap().character_by_id(char_id).unwrap();
+        assert!(ch.items.iter().any(|i| i.id == rec_item_id && i.amount == 1));
+        assert_eq!(ch.items.iter().find(|i| i.self_id == 1864).unwrap().amount, 4);
+        assert_eq!(state.hot_world.get_entity(char_id as u32).unwrap().mp, mp_before);
+        let mut out = Vec::new();
+        rt.on_use_recipe_item(&mut state, 1, rec_item_id, 1666, &mut out);
+        assert_eq!(state.sessions[&1].dwarven_recipes, vec![1]);
+    }
+
     const GOLDEN_CRAFT_JSON: &str =
         include_str!("../../tests/fixtures/craft_manufacture_golden.json");
 
@@ -2061,6 +2305,32 @@ mod tests {
         rt.on_use_item(&mut state, 1, rec_item_id as i32, &mut out);
         assert_eq!(state.sessions[&1].dwarven_recipes, vec![1]);
 
+        // Fishing must block opening manufacture manage mode.
+        state.sessions.get_mut(&1).unwrap().fishing = Some(super::fishing::ActiveFishingSession {
+            fight: l2_items_core::fishing::FishingFightState::new_waiting(10, false, 0.5),
+            rod_grade: l2_items_core::fishing::FishingGrade::D,
+            is_beginner_lure: false,
+            next_tick_ms: 1_000,
+        });
+        out.clear();
+        rt.on_recipe_shop_manage_list(&mut state, 1, Some(true), &mut out);
+        assert_eq!(unframe_opcodes(&out)[0].1, 0x25, "fishing must block manage list");
+        state.sessions.get_mut(&1).unwrap().fishing = None;
+
+        // Manage cancel (0xb4) exits PRIVATE_STORE_MANUFACTURE_MANAGE without leaving stale state.
+        out.clear();
+        rt.on_recipe_shop_manage_list(&mut state, 1, Some(true), &mut out);
+        assert_eq!(
+            state.sessions[&1].actor.as_ref().unwrap().private_store_type,
+            PRIVATE_STORE_MANUFACTURE_MANAGE
+        );
+        rt.on_recipe_shop_manage_cancel(&mut state, 1, &mut out);
+        assert_eq!(
+            state.sessions[&1].actor.as_ref().unwrap().private_store_type,
+            PRIVATE_STORE_NONE
+        );
+        assert!(state.sessions[&1].manufacture_shop.is_none());
+
         // Open manufacture manage list, set title, list recipe 1 for 250 Adena.
         // Also verify explicit common-mode selection (ActionUse 0x33) stays common
         // even when Create Item (172) is known, and dwarven mode (0x25) switches back.
@@ -2110,6 +2380,21 @@ mod tests {
         assert_eq!(ir.read_d().unwrap(), 106);
         assert_eq!(ir.read_d().unwrap(), 106);
         assert_eq!(ir.read_d().unwrap(), -1);
+
+        // Self-preview guard on 0xb5 must emit ActionFailed (0x25).
+        out.clear();
+        rt.on_recipe_shop_make_info(&mut state, 1, crafter_id as i32, 1, &mut out);
+        assert!(unframe_opcodes(&out).iter().any(|(_, op, _)| *op == 0x25));
+
+        // Buyer 0xb4 cancel clears viewed window without closing the open workshop.
+        rt.on_recipe_shop_manage_cancel(&mut state, 2, &mut out);
+        assert_eq!(state.sessions[&2].viewed_manufacture_crafter, None);
+        assert_eq!(
+            state.sessions[&1].actor.as_ref().unwrap().private_store_type,
+            PRIVATE_STORE_MANUFACTURE
+        );
+        rt.on_interact_with_private_store(&mut state, 2, 1, &mut out);
+        assert_eq!(state.sessions[&2].viewed_manufacture_crafter, Some(crafter_id));
 
         // Positive control: buyer crafts recipe 1 -> fee 250 Adena conserved, 500 arrows added, crafter MP 106 -> 76.
         out.clear();

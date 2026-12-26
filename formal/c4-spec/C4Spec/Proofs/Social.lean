@@ -238,7 +238,7 @@ theorem olympiadDefaultParams_known :
     C4Spec.Social.olympiadDefaultParams.heroMinWins = 1 ∧
     C4Spec.Social.olympiadDefaultParams.windowStartHourLocal = 20 ∧
     C4Spec.Social.olympiadDefaultParams.windowEndHourLocal = 24 ∧
-    C4Spec.Social.olympiadDefaultParams.prepSeconds = 45 ∧
+    C4Spec.Social.olympiadDefaultParams.prepSeconds = 50 ∧
     C4Spec.Social.olympiadDefaultParams.matchSeconds = 180 ∧
     C4Spec.Social.olympiadDefaultParams.exchangeThreshold = 40 ∧
     C4Spec.Social.olympiadDefaultParams.exchangeCapPoints = 2000 ∧
@@ -314,31 +314,40 @@ theorem olympiadPointsAtDay_known :
 
 theorem olympiadPointTransfer_eq (p : OlympiadParams) (p1 p2 : Nat) :
     olympiadPointTransfer p p1 p2 =
-      min (p1 / p.winTransferDivisor) (p2 / p.winTransferDivisor) := rfl
+      if p.winTransferDivisor = 0 ∨ min p1 p2 = 0 then 0
+      else (min p1 p2 - 1) / p.winTransferDivisor + 1 := rfl
 theorem olympiadPointTransfer_comm (p : OlympiadParams) (p1 p2 : Nat) :
     olympiadPointTransfer p p1 p2 = olympiadPointTransfer p p2 p1 := by
   unfold olympiadPointTransfer
-  exact Nat.min_comm _ _
+  simp only [Nat.min_comm p1 p2]
 theorem olympiadPointTransfer_le_winner (p : OlympiadParams) (p1 p2 : Nat) :
     olympiadPointTransfer p p1 p2 ≤ p1 := by
   unfold olympiadPointTransfer
-  exact Nat.le_trans (Nat.min_le_left _ _) (Nat.div_le_self p1 p.winTransferDivisor)
+  dsimp only
+  split
+  · exact Nat.zero_le _
+  · have hdiv := Nat.div_le_self (min p1 p2 - 1) p.winTransferDivisor
+    omega
 theorem olympiadPointTransfer_le_loser (p : OlympiadParams) (p1 p2 : Nat) :
     olympiadPointTransfer p p1 p2 ≤ p2 := by
   unfold olympiadPointTransfer
-  exact Nat.le_trans (Nat.min_le_right _ _) (Nat.div_le_self p2 p.winTransferDivisor)
+  dsimp only
+  split
+  · exact Nat.zero_le _
+  · have hdiv := Nat.div_le_self (min p1 p2 - 1) p.winTransferDivisor
+    omega
 theorem olympiadPointTransfer_known :
     olympiadPointTransfer olympiadDefaultParams 180 90 = 30 ∧
     olympiadPointTransfer olympiadDefaultParams 90 180 = 30 ∧
-    olympiadPointTransfer olympiadDefaultParams 2 2 = 0 ∧
-    olympiadPointTransfer olympiadDefaultParams 5 2 = 0 ∧
+    olympiadPointTransfer olympiadDefaultParams 2 2 = 1 ∧
+    olympiadPointTransfer olympiadDefaultParams 5 2 = 1 ∧
     olympiadPointTransfer olympiadDefaultParams 30 30 = 10 ∧
-    olympiadPointTransfer olympiadDefaultParams 29 29 = 9 := by decide
+    olympiadPointTransfer olympiadDefaultParams 29 29 = 10 := by decide
 theorem olympiadApplyPointTransfer_known :
     olympiadApplyPointTransfer olympiadDefaultParams 180 90 = (210, 60) ∧
     olympiadApplyPointTransfer olympiadDefaultParams 90 180 = (120, 150) ∧
-    olympiadApplyPointTransfer olympiadDefaultParams 2 2 = (2, 2) ∧
-    olympiadApplyPointTransfer olympiadDefaultParams 5 2 = (5, 2) := by decide
+    olympiadApplyPointTransfer olympiadDefaultParams 2 2 = (3, 1) ∧
+    olympiadApplyPointTransfer olympiadDefaultParams 5 2 = (6, 1) := by decide
 
 theorem olympiadWindowOpen_iff (p : OlympiadParams) (minuteOfDay : Nat) :
     olympiadWindowOpen p minuteOfDay = true ↔

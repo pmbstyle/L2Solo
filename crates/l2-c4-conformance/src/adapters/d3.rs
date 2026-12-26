@@ -1063,15 +1063,14 @@ fn effect_damage_reflection(vector: &Value) -> Outcome {
         if !diffs.is_empty() {
             return finish(diffs);
         }
-        let exp_count = i(exp, "equipmentReflectSkillEntryCount");
-        if exp_count.is_some_and(|want| reflect_skill_entries as i64 != want)
-            || exp.get("raidBossExcluded").is_some()
-        {
-            return Outcome::Unsupported(format!(
-                "effect.damage_reflection: armorSet3551ReflectDam/infinityReflectDam/infinityReflectSkill checked; equipmentReflectSkillEntryCount={reflect_skill_entries} vs expected {exp_count:?} (TON14/L2Solo#486, verified dynamically in l2-base-c4-verifier) and raidBossExcluded remain unsupported"
-            ));
+        if let Some(want) = i(exp, "equipmentReflectSkillEntryCount") {
+            cmp_i("equipmentReflectSkillEntryCount", want, reflect_skill_entries as i64, &mut diffs);
+            checked += 1;
         }
-        if exp_count.is_some() {
+        if let Some(want) = exp.get("raidBossExcluded").and_then(Value::as_bool) {
+            let actual = !l2_hot_combat_core::skill_reflect_allowed(true)
+                && l2_hot_combat_core::skill_reflect_allowed(false);
+            cmp_b("raidBossExcluded", want, actual, &mut diffs);
             checked += 1;
         }
         if checked == 0 {
@@ -6310,57 +6309,9 @@ mod reflect_audit_tests {
             }
         }
 
-        // Canonical effects.json shape reports dynamic actual=5 vs expected=6 and raidBossExcluded as Unsupported.
+        // Canonical effects.json shape now passes against the 5 Infinity reflectSkill entries
+        // and l2_hot_combat_core::skill_reflect_allowed(is_raid_boss).
         let audit_vec = json!({
-            "inputs": { "audit": "reflect stat entries" },
-            "expected": {
-                "armorSet3551ReflectDam": 5,
-                "infinityReflectDam": 9,
-                "infinityReflectSkill": 10,
-                "equipmentReflectSkillEntryCount": 6,
-                "raidBossExcluded": true
-            }
-        });
-        match effect_damage_reflection(&audit_vec) {
-            Outcome::Unsupported(msg) => {
-                assert!(msg.contains("equipmentReflectSkillEntryCount=5 vs expected Some(6)"), "unexpected msg: {msg}");
-                assert!(msg.contains("TON14/L2Solo#486"), "missing issue ref in {msg}");
-                assert!(msg.contains("raidBossExcluded"), "missing raidBossExcluded in {msg}");
-            }
-            other => panic!("expected Unsupported on reflect-source-audit, got {other:?}"),
-        }
-
-        // Matching numerics without raidBossExcluded pass cleanly.
-        let matching = json!({
-            "inputs": { "audit": "reflect stat entries" },
-            "expected": {
-                "armorSet3551ReflectDam": 5,
-                "infinityReflectDam": 9,
-                "infinityReflectSkill": 10,
-                "equipmentReflectSkillEntryCount": 5
-            }
-        });
-        assert_eq!(effect_damage_reflection(&matching), Outcome::Pass);
-
-        // Isolated count mismatch without raidBossExcluded must still return Unsupported.
-        let count_only = json!({
-            "inputs": { "audit": "reflect stat entries" },
-            "expected": {
-                "armorSet3551ReflectDam": 5,
-                "infinityReflectDam": 9,
-                "infinityReflectSkill": 10,
-                "equipmentReflectSkillEntryCount": 6
-            }
-        });
-        match effect_damage_reflection(&count_only) {
-            Outcome::Unsupported(msg) => {
-                assert!(msg.contains("equipmentReflectSkillEntryCount=5 vs expected Some(6)"), "unexpected msg: {msg}");
-            }
-            other => panic!("expected Unsupported on isolated count mismatch, got {other:?}"),
-        }
-
-        // Isolated raidBossExcluded with matching count must still return Unsupported.
-        let raid_only = json!({
             "inputs": { "audit": "reflect stat entries" },
             "expected": {
                 "armorSet3551ReflectDam": 5,
@@ -6370,12 +6321,32 @@ mod reflect_audit_tests {
                 "raidBossExcluded": true
             }
         });
-        match effect_damage_reflection(&raid_only) {
-            Outcome::Unsupported(msg) => {
-                assert!(msg.contains("raidBossExcluded"), "missing raidBossExcluded in {msg}");
+        assert_eq!(effect_damage_reflection(&audit_vec), Outcome::Pass);
+
+        // Negative control: wrong entry count fails instead of passing silently.
+        let count_only = json!({
+            "inputs": { "audit": "reflect stat entries" },
+            "expected": {
+                "armorSet3551ReflectDam": 5,
+                "infinityReflectDam": 9,
+                "infinityReflectSkill": 10,
+                "equipmentReflectSkillEntryCount": 6
             }
-            other => panic!("expected Unsupported on isolated raidBossExcluded, got {other:?}"),
-        }
+        });
+        assert!(matches!(effect_damage_reflection(&count_only), Outcome::Fail(_)));
+
+        // Negative control: inverted raidBossExcluded fails.
+        let raid_only = json!({
+            "inputs": { "audit": "reflect stat entries" },
+            "expected": {
+                "armorSet3551ReflectDam": 5,
+                "infinityReflectDam": 9,
+                "infinityReflectSkill": 10,
+                "equipmentReflectSkillEntryCount": 5,
+                "raidBossExcluded": false
+            }
+        });
+        assert!(matches!(effect_damage_reflection(&raid_only), Outcome::Fail(_)));
 
         // Empty expected object must return Unsupported (checked == 0 guard).
         let empty = json!({

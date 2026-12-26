@@ -11,9 +11,10 @@ name: C4 Spec (Lean reference)
 # (Aeneas extraction drift of the original verified cores) so the new
 # reference-model layer is checked without changing the existing pipelines.
 #
-# Toolchains come from .github/actions composites: Node from .node-version
-# (22.23.0), Python 3.14, Lean 4.36.0, and the pinned Aeneas/Charon release
-# (nightly-2026.12.11-0a8562f, bundled Charon commit 3f69bd9f4c823f77943875ae377a43b7e2c3117a).
+# Toolchains come from .github/actions composites: Rust stable 1.100.1,
+# Node from .node-version (22.23.0), Python 3.14, Lean 4.36.0, and the pinned
+# Aeneas/Charon release (nightly-2026.12.11-0a8562f, bundled Charon commit
+# 3f69bd9f4c823f77943875ae377a43b7e2c3117a).
 # Both jobs use fetch-depth: 0 so generated-artifact/commit provenance stays reproducible.
 # Path filter includes .github/actions/** so toolchain-pin changes re-run this workflow.
 
@@ -45,6 +46,11 @@ on:
       - 'data/RaidBoss/c4_grand_bosses.json'
       - 'crates/l2-items-core/src/npc_shop_buy_lists_data.rs'
       - 'crates/l2-items-core/src/recipe_items.rs'
+      - 'crates/l2-base-c4-verifier/Cargo.toml'
+      - 'crates/l2-base-c4-verifier/src/cli.rs'
+      - 'crates/l2-base-c4-verifier/src/lib.rs'
+      - 'crates/l2-base-c4-verifier/src/main.rs'
+      - 'crates/l2-base-c4-verifier/src/c4_checks/**'
       - 'crates/l2-server/src/data_loader.rs'
       - '.node-version'
       - '.github/actions/**'
@@ -69,22 +75,33 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Setup Node.js
-        uses: ./.github/actions/setup-node
+      - name: Setup Rust toolchain and cache
+        uses: ./.github/actions/setup-rust
+        with:
+          cache-key: c4-verification
 
-      # Cheap Node-only stale-reference guard runs before Python/Lean toolchain setup
-      # and the Lean build so stale status text fails fast.
+      - name: Build base C4 verifier
+        env:
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+        run: cargo build --release --locked -p l2-base-c4-verifier
+
+      # Cheap native-Rust stale-reference and matrix guards run before Node/Python/Lean
+      # toolchain setup and the Lean build so stale status text fails fast.
       - name: Reference status stale-wording and current-vs-frozen guard
-        run: node verification/c4/check-reference-status.mjs --check
+        run: ./target/release/l2-base-c4-verifier --c4-reference-status --check
 
       - name: Reference status guard selftest (positive/negative fixtures)
-        run: node verification/c4/check-reference-status.mjs --selftest
+        run: ./target/release/l2-base-c4-verifier --c4-reference-status --selftest
 
       - name: Runtime target matrix drift guard (316 rules / A1-A11 / formal+model-sync debt)
-        run: node verification/c4/check-runtime-target-matrix.mjs --check
+        run: ./target/release/l2-base-c4-verifier --c4-runtime-target-matrix --check
 
       - name: Runtime target matrix checker selftest (negative mutation cases)
-        run: node verification/c4/check-runtime-target-matrix.mjs --selftest
+        run: ./target/release/l2-base-c4-verifier --c4-runtime-target-matrix --selftest
+
+      - name: Setup Node.js
+        uses: ./.github/actions/setup-node
 
       - name: Setup Python
         uses: ./.github/actions/setup-python
@@ -96,10 +113,12 @@ jobs:
         run: bash verification/check-proofs.sh c4-spec
 
       - name: Oracle vector generator drift check
+        env:
+          L2_VERIFIER_BIN: ./target/release/l2-base-c4-verifier
         run: node verification/c4/gen-oracle-vectors.mjs --check
 
       - name: D8 cross-cutting catalog and table-schema inventory drift check
-        run: node verification/c4/gen-crosscutting-catalog.mjs --check
+        run: ./target/release/l2-base-c4-verifier --c4-crosscutting-catalog --check
 
       - name: Citation and vector hash drift check
         run: python3 verification/c4/check-citations.py --check
@@ -111,7 +130,7 @@ jobs:
         run: python3 verification/c4/check-coverage.py --check
 
       - name: Lean depth matrix drift check
-        run: node verification/c4/gen-depth-matrix.mjs --check
+        run: ./target/release/l2-base-c4-verifier --c4-depth-matrix --check
 
       - name: Lean formalization depth taxonomy and closure check (strict)
         run: python3 verification/c4/check-depth.py --check --strict
@@ -120,15 +139,15 @@ jobs:
         run: python3 verification/c4/check-theorem-audits.py --check
 
       - name: D2 item/recipe/reward/shop data-invariant baseline check
-        run: node verification/c4/data-audit/check_item_inventory_integrity.mjs --check
+        run: ./target/release/l2-base-c4-verifier --c4-item-integrity --check
 
       - name: D2-11 full C4 snapshot reconciliation audit check
-        run: node verification/c4/data-audit/check_d2_reconciliation.mjs --check
+        run: ./target/release/l2-base-c4-verifier --c4-d2-reconciliation --check
 
       - name: NPC economy no-arbitrage audit check and selftest
         run: |
-          node verification/c4/data-audit/check_economy_no_arbitrage.mjs --selftest
-          node verification/c4/data-audit/check_economy_no_arbitrage.mjs --check
+          ./target/release/l2-base-c4-verifier --c4-economy-no-arbitrage --selftest
+          ./target/release/l2-base-c4-verifier --c4-economy-no-arbitrage --check
 
   c4-refinement:
     name: C4 refinement bridge proofs

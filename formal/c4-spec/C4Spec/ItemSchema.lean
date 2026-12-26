@@ -181,10 +181,10 @@ def lookupSkillPowers : List SkillRow → Nat → Option (List Nat)
   | [], _ => none
   | r :: rest, id => if r.selfId = id then some r.powers else lookupSkillPowers rest id
 
-/-- Active-skill table schema: 648 unique skill ids, with the pinned
+/-- Active-skill table schema: 649 unique skill ids (incl. 326 Build Advanced Headquarters), with the pinned
 resurrection/SP roll power rows (1016, 1254, 2014, 2049, 2062, 2167, 2179). -/
 def activeSkillsSchema (rows : List SkillRow) : Prop :=
-  rows.length = 648 ∧ (rows.map SkillRow.selfId).Nodup ∧
+  rows.length = 649 ∧ (rows.map SkillRow.selfId).Nodup ∧
   lookupSkillPowers rows 1016 = some [0, 20, 30, 40, 50, 55, 60, 65, 70] ∧
   lookupSkillPowers rows 1254 = some [0, 20, 30, 40, 50, 55] ∧
   lookupSkillPowers rows 2014 = some [0] ∧

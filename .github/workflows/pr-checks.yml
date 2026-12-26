@@ -1,9 +1,11 @@
 name: Rust & CI checks
 
-# Always-on PR gate (no path filter) split into 4 parallel jobs so total wall-clock
+# Always-on PR gate (no path filter) split into 3 parallel jobs so total wall-clock
 # time is bounded by the single longest lane (~5-6m instead of ~16m sequential):
-#   1. rust-workspace-tests: L2Solo domain static & unused-dependency guard (--ci-guard),
-#      full `cargo test --workspace --locked` (incl. live-WorldStore SQLite EXPLAIN guard),
+#   1. rust-workspace-tests: native Rust domain static/unused-dep guard (--ci-guard),
+#      CI workflow consistency lint (--check-ci-workflows), JS syntax check (--check-syntax),
+#      bot-table strict validation (--check-tables --strict), full
+#      `cargo test --workspace --locked` (incl. live-WorldStore SQLite EXPLAIN guard),
 #      and diff-scoped `cargo clippy` regression guard (--clippy-diff).
 #   2. rust-base-game: fail-fast 13-bot-crate tree exclusion checks, single-pass
 #      `--no-default-features --lib --bins --tests` base-game verification, and
@@ -12,8 +14,6 @@ name: Rust & CI checks
 #      `l2-base-c4-verifier` for smoke speed (full thin-LTO / 1-CGU remains enforced
 #      in release.yml) + concurrent execution of all 3 isolated ephemeral-port native
 #      Rust `--ci-smoke` suites (`exp`, `party-trade`, `no-bots`).
-#   4. ci-lint: repo-local CI workflow consistency lint, JS syntax check, and bot-table
-#      strict validation.
 #
 # The lightweight PR issue-token guard lives in issue-token-guard.yml (also triggered
 # on PR body edits so Rust tests do not re-run).
@@ -40,6 +40,9 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Setup Node.js (for JS syntax check)
+        uses: ./.github/actions/setup-node
+
       - name: Setup Rust toolchain and cache
         uses: ./.github/actions/setup-rust
         with:
@@ -49,8 +52,15 @@ jobs:
         if: github.event_name == 'pull_request'
         run: rustup component add clippy
 
-      - name: Run L2Solo domain static and unused-dependency guard
-        run: cargo run --locked -p l2-base-c4-verifier -- --ci-guard
+      - name: Build base C4 verifier
+        run: cargo build --locked -p l2-base-c4-verifier
+
+      - name: Run L2Solo domain static, workflow, syntax, and bot-table guards
+        run: |
+          ./target/debug/l2-base-c4-verifier --ci-guard
+          ./target/debug/l2-base-c4-verifier --check-ci-workflows
+          ./target/debug/l2-base-c4-verifier --check-syntax
+          ./target/debug/l2-base-c4-verifier --check-tables --strict
 
       - name: Run Rust workspace tests
         run: cargo test --workspace --locked
@@ -165,24 +175,3 @@ jobs:
             echo "ERROR: one or more live TCP smokes failed (exp=$rc_exp, party-trade=$rc_pt, no-bots=$rc_nb)" >&2
             exit 1
           fi
-
-  ci-lint:
-    name: CI workflow consistency, JS syntax & table lint
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-
-      - name: Setup Node.js
-        uses: ./.github/actions/setup-node
-
-      - name: Lint workflow pins, concurrency, path filters and C4/issue guards
-        run: node scripts/check-ci-workflows.mjs
-
-      - name: Check server scripts and bot tables
-        run: |
-          node scripts/check-syntax.js
-          node scripts/check-tables.js --strict

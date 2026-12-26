@@ -10,7 +10,7 @@
     {
       "path": "verification/c4/data-audit/d2-baseline.json",
       "scope": "item/recipe/reward/shop/NPC data manifest and full C4 reference closure",
-      "sourceFiles": 199,
+      "sourceFiles": 208,
       "sections": 9
     },
     {
@@ -52,7 +52,7 @@
   ],
   "counts": {
     "tables": 14,
-    "totalBytes": 8153683,
+    "totalBytes": 9157147,
     "ruleConsumers": 28
   },
   "tables": [
@@ -86,9 +86,9 @@
     },
     {
       "path": "data/Skills/Active/active.json",
-      "sha256": "14c67db94226ddc9ad16f0f6d876ad87c13467bda97bee5e5bed76b06a2fb7ef",
-      "bytes": 922842,
-      "rows": 648,
+      "sha256": "997c6a1b9eba029ca1d39655b66af88384d039a1237f63f1292581ec7f668ef7",
+      "bytes": 1663014,
+      "rows": 1275,
       "consumers": [
         "resurrect.skill_recovery",
         "resurrect.mass",
@@ -97,7 +97,7 @@
         "progression.level_up_skills"
       ],
       "invariants": [
-        "648 rows with unique selfId",
+        "649 rows with unique selfId",
         "skill 1016 powers 0/20/30/40/50/55/60/65/70",
         "skill 1254 powers 0/20/30/40/50/55",
         "skill 2014/2049/2062/2179 powers 0/100/100/100",
@@ -114,9 +114,9 @@
     },
     {
       "path": "data/Skills/Passive/passive.json",
-      "sha256": "20b219d11cdc5e37961ba8db83a264ca78ee9d804007bca7d7565b37b3605662",
-      "bytes": 76225,
-      "rows": 87,
+      "sha256": "aa686a91218717a6b8e9cfa34885ec3ff063f92de998fb481ce4ac741b292ace",
+      "bytes": 339517,
+      "rows": 564,
       "consumers": [
         "progression.level_up_skills",
         "resurrect.pet"

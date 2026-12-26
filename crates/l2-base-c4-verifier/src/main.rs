@@ -6,6 +6,21 @@ use std::process::ExitCode;
 
 use std::time::Duration;
 
+use l2_base_c4_verifier::c4_checks::crosscutting_catalog::run_crosscutting_catalog;
+use l2_base_c4_verifier::c4_checks::d2_reconciliation::run_d2_reconciliation;
+use l2_base_c4_verifier::c4_checks::depth_matrix::run_depth_matrix;
+use l2_base_c4_verifier::c4_checks::economy_no_arbitrage::{
+    run_economy_no_arbitrage, run_economy_selftest,
+};
+use l2_base_c4_verifier::c4_checks::item_inventory::{run_item_inventory_integrity, AuditMode};
+use l2_base_c4_verifier::c4_checks::reference_status::{
+    run_reference_status_check, run_reference_status_selftest,
+};
+use l2_base_c4_verifier::c4_checks::runtime_target_matrix::{
+    run_check as run_rtm_check, run_dump_counts as run_rtm_dump_counts,
+    run_write as run_rtm_write,
+};
+use l2_base_c4_verifier::c4_checks::runtime_target_selftest::run_runtime_target_selftest;
 use l2_base_c4_verifier::c4_map::{
     build_completeness_map_report, build_completeness_map_summary, format_completeness_map_human,
     validate_c4_map,
@@ -18,6 +33,10 @@ use l2_base_c4_verifier::oracles::{
 };
 use l2_base_c4_verifier::perf::{run_isolated_perf_probe, LivePerfResult};
 use l2_base_c4_verifier::registry::{base_c4_subsystems, validate_subsystem_registry};
+use l2_base_c4_verifier::repo_checks::{
+    analyze_pull_request, check_ci_workflows, check_syntax, check_tables,
+    format_issue_token_report, load_issue_token_inputs, run_issue_token_selftest,
+};
 use l2_base_c4_verifier::report::{
     format_human_report, iso_timestamp_now, FullReport, Pillar3, Pillars, ReportOptions,
 };
@@ -87,6 +106,367 @@ fn main() -> ExitCode {
     }
 
     let repo_root = resolve_repo_root(&cwd);
+
+    if opts.c4_depth_matrix {
+        let root = opts.root_dir.unwrap_or_else(|| repo_root.clone());
+        let res = run_depth_matrix(&root, opts.write_output);
+        for d in &res.drift {
+            eprintln!("{d}");
+        }
+        if !res.errors.is_empty() {
+            eprintln!("FAIL: {} depth matrix error(s):", res.errors.len());
+            for e in &res.errors {
+                eprintln!("  - {e}");
+            }
+        }
+        if res.ok {
+            println!("{}", res.summary);
+            return ExitCode::SUCCESS;
+        }
+        return ExitCode::FAILURE;
+    }
+
+    if opts.c4_economy_no_arbitrage {
+        if opts.selftest {
+            match run_economy_selftest() {
+                Ok(n) => {
+                    println!("SELFTEST OK: check_economy_no_arbitrage ({n} checks: 0%/15% tax, null fallback, partial & fractional recipes, clean control)");
+                    return ExitCode::SUCCESS;
+                }
+                Err(e) => {
+                    eprintln!("SELFTEST FAILED: {e}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
+        let root = opts.root_dir.unwrap_or_else(|| repo_root.clone());
+        let emit = opts.json || opts.emit_baseline;
+        let res = run_economy_no_arbitrage(&root, emit);
+        if let Some(err) = &res.error {
+            eprintln!("{err}");
+            return ExitCode::FAILURE;
+        }
+        if emit {
+            println!("{}", res.snapshot_json);
+        } else {
+            println!("{}", res.summary);
+        }
+        return ExitCode::SUCCESS;
+    }
+
+    if opts.c4_item_integrity {
+        let root = opts.root_dir.unwrap_or_else(|| repo_root.clone());
+        let mode = if opts.emit_baseline {
+            AuditMode::EmitBaseline
+        } else if opts.json {
+            AuditMode::Json
+        } else {
+            AuditMode::Check
+        };
+        let res = run_item_inventory_integrity(&root, mode);
+        if mode != AuditMode::Check && res.exit_code == 0 {
+            println!("{}", res.output_json);
+        } else {
+            for line in &res.lines {
+                println!("{line}");
+            }
+            for e in &res.errors {
+                eprintln!("{e}");
+            }
+        }
+        return ExitCode::from(res.exit_code);
+    }
+
+    if opts.c4_d2_reconciliation {
+        let root = opts.root_dir.unwrap_or_else(|| repo_root.clone());
+        let mode = if opts.emit_baseline {
+            AuditMode::EmitBaseline
+        } else if opts.json {
+            AuditMode::Json
+        } else {
+            AuditMode::Check
+        };
+        let res = run_d2_reconciliation(&root, mode);
+        if mode != AuditMode::Check && res.exit_code == 0 {
+            println!("{}", res.output_json);
+        } else if res.exit_code == 0 {
+            println!("{}", res.summary);
+        } else {
+            for e in &res.errors {
+                eprintln!("{e}");
+            }
+        }
+        return ExitCode::from(res.exit_code);
+    }
+
+    if opts.c4_crosscutting_catalog {
+        let root = opts.root_dir.unwrap_or_else(|| repo_root.clone());
+        let res = run_crosscutting_catalog(&root, opts.write_output);
+        if res.ok {
+            println!("{}", res.summary);
+            return ExitCode::SUCCESS;
+        }
+        for e in &res.errors {
+            eprintln!("FAIL: {e}");
+        }
+        return ExitCode::FAILURE;
+    }
+
+    if opts.c4_reference_status {
+        if opts.selftest {
+            match run_reference_status_selftest() {
+                Ok(n) => {
+                    println!("SELFTEST PASSED: {n} cases");
+                    return ExitCode::SUCCESS;
+                }
+                Err(e) => {
+                    eprintln!("SELFTEST FAILED: {e}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
+        let root = opts.root_dir.unwrap_or_else(|| repo_root.clone());
+        let res = run_reference_status_check(&root);
+        for note in &res.notes {
+            println!("info: {note}");
+        }
+        if res.ok {
+            println!("OK: reference status current (Goal v14 Lean-complete + Goal v15 one-pass clean-core runtime; DEC final; model-corrections final; lean-completeness-matrix 316 classified; handoff 10 RTO / 273 ids; readyForGoalV15 true; blocking consistent/pass; crosswalk/runtime-lag consistent)");
+            return ExitCode::SUCCESS;
+        }
+        eprintln!(
+            "FAIL: reference status/stale-reference guard found {} issue(s):",
+            res.errors.len()
+        );
+        for e in &res.errors {
+            eprintln!("  - {e}");
+        }
+        return ExitCode::FAILURE;
+    }
+
+    if opts.c4_runtime_target_matrix {
+        let root = opts.root_dir.unwrap_or_else(|| repo_root.clone());
+        if opts.selftest {
+            match run_runtime_target_selftest(&root) {
+                Ok(n) => {
+                    println!("SELFTEST PASSED: {n} cases");
+                    return ExitCode::SUCCESS;
+                }
+                Err(e) => {
+                    eprintln!("SELFTEST FAILED: {e}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
+        if opts.dump_counts {
+            let res = run_rtm_dump_counts(&root);
+            if res.ok {
+                println!("{}", res.output_json);
+                return ExitCode::SUCCESS;
+            }
+            for e in &res.errors {
+                eprintln!("  - {e}");
+            }
+            return ExitCode::FAILURE;
+        }
+        let res = if opts.write_output {
+            run_rtm_write(&root)
+        } else {
+            run_rtm_check(&root)
+        };
+        for note in &res.notes {
+            println!("info: {note}");
+        }
+        if res.ok {
+            if opts.write_output {
+                println!("OK: runtime target matrix written: 316 rules / 8 domains / A1-A11 / reference-perfect / all zero fields 0 / readyForRuntime / readyForGoalV14 + readyForGoalV15");
+            } else {
+                println!("OK: runtime target matrix fresh and drift-guarded (316 rules, 8 domains, A1-A11, reference-perfect, all zero fields 0, formalAudit, runtimeEquivalenceObligations, runtimeOnly, readyForRuntime, readyForGoalV14 + readyForGoalV15, leanCompleteness, 10 RTO groups / 273 rule ids, lead-decided sign-off; forbidden-token scan clean)");
+            }
+            return ExitCode::SUCCESS;
+        }
+        eprintln!(
+            "FAIL: runtime target matrix ({} issue(s)):",
+            res.errors.len()
+        );
+        for e in &res.errors {
+            eprintln!("  - {e}");
+        }
+        return ExitCode::FAILURE;
+    }
+
+    if opts.check_tables {
+        let root = opts.root_dir.unwrap_or_else(|| repo_root.clone());
+        let strict = opts.tables_strict || std::env::var("CI").as_deref() == Ok("true");
+        let report = check_tables(&root, strict);
+        let serialized = match serde_json::to_string_pretty(&report) {
+            Ok(s) => s,
+            Err(err) => {
+                eprintln!("Failed to serialize --check-tables output: {err}");
+                return ExitCode::FAILURE;
+            }
+        };
+        if let Some(out_path) = &opts.out {
+            if let Err(err) = write_json_file(out_path, &serialized) {
+                eprintln!("Error: {err}");
+                return ExitCode::FAILURE;
+            }
+        }
+        if opts.json {
+            println!("{serialized}");
+        } else {
+            for w in &report.warnings {
+                eprintln!("warning: {w}");
+            }
+            for e in &report.errors {
+                eprintln!("error: {e}");
+            }
+            if report.ok {
+                let n = report.fresh.len();
+                let suffix = if n == 1 { "" } else { "s" };
+                let warn_part = if report.warnings.is_empty() {
+                    String::new()
+                } else {
+                    let wn = report.warnings.len();
+                    let ws = if wn == 1 { "" } else { "s" };
+                    format!(", {wn} warning{ws}")
+                };
+                println!("Bot tables check passed: {n} valid table{suffix}{warn_part}");
+            }
+        }
+        return if report.ok {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
+    }
+
+    if opts.check_syntax {
+        let root = opts.root_dir.unwrap_or_else(|| repo_root.clone());
+        let report = check_syntax(&root);
+        let serialized = match serde_json::to_string_pretty(&report) {
+            Ok(s) => s,
+            Err(err) => {
+                eprintln!("Failed to serialize --check-syntax output: {err}");
+                return ExitCode::FAILURE;
+            }
+        };
+        if let Some(out_path) = &opts.out {
+            if let Err(err) = write_json_file(out_path, &serialized) {
+                eprintln!("Error: {err}");
+                return ExitCode::FAILURE;
+            }
+        }
+        if opts.json {
+            println!("{serialized}");
+        } else if report.ok {
+            println!("Syntax check passed for {} JavaScript files", report.checked_files);
+        } else if let Some(err) = &report.error {
+            eprintln!("error: {err}");
+        }
+        return if report.ok {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
+    }
+
+    if opts.check_ci_workflows {
+        let root = opts.root_dir.unwrap_or_else(|| repo_root.clone());
+        let report = check_ci_workflows(&root);
+        let serialized = match serde_json::to_string_pretty(&report) {
+            Ok(s) => s,
+            Err(err) => {
+                eprintln!("Failed to serialize --check-ci-workflows output: {err}");
+                return ExitCode::FAILURE;
+            }
+        };
+        if let Some(out_path) = &opts.out {
+            if let Err(err) = write_json_file(out_path, &serialized) {
+                eprintln!("Error: {err}");
+                return ExitCode::FAILURE;
+            }
+        }
+        if opts.json {
+            println!("{serialized}");
+        } else {
+            for info in &report.infos {
+                println!("info: {info}");
+            }
+            if report.ok {
+                println!(
+                    "OK: CI workflow consistency lint passed ({} workflows, {} composites, single-source pins verified)",
+                    report.workflow_count, report.composite_count
+                );
+            } else {
+                eprintln!(
+                    "FAIL: CI workflow consistency lint found {} issue(s):",
+                    report.errors.len()
+                );
+                for err in &report.errors {
+                    eprintln!("  - {err}");
+                }
+            }
+        }
+        return if report.ok {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
+    }
+
+    if opts.check_pr_issue_tokens {
+        if opts.selftest {
+            match run_issue_token_selftest() {
+                Ok(n) => {
+                    println!("SELFTEST PASSED: {n} issue-token cases");
+                    return ExitCode::SUCCESS;
+                }
+                Err(err) => {
+                    eprintln!("SELFTEST FAILED:\n{err}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
+        let inputs = match load_issue_token_inputs(
+            opts.event_file.as_deref(),
+            opts.body_file.as_deref(),
+            opts.body_text.as_deref(),
+            opts.commits_file.as_deref(),
+            opts.title_text.as_deref(),
+            opts.fork_repo.as_deref(),
+        ) {
+            Ok(i) => i,
+            Err(err) => {
+                eprintln!("ERROR: cannot load PR inputs: {err}");
+                return ExitCode::from(2);
+            }
+        };
+        let report = analyze_pull_request(&inputs);
+        let serialized = match serde_json::to_string_pretty(&report) {
+            Ok(s) => s,
+            Err(err) => {
+                eprintln!("Failed to serialize --check-pr-issue-tokens output: {err}");
+                return ExitCode::FAILURE;
+            }
+        };
+        if let Some(out_path) = &opts.out {
+            if let Err(err) = write_json_file(out_path, &serialized) {
+                eprintln!("Error: {err}");
+                return ExitCode::FAILURE;
+            }
+        }
+        if opts.json {
+            println!("{serialized}");
+        } else if !opts.quiet {
+            println!("{}", format_issue_token_report(&report));
+        }
+        return if report.errors.is_empty() {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
+    }
 
     if opts.selftest {
         let res = match run_selftest(&repo_root) {

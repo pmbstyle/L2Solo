@@ -72,6 +72,92 @@ pub fn weight_penalty_grade_f64(load: f64, max_load: f64) -> u32 {
     weight_penalty_grade_u64(scaled_load, SCALE)
 }
 
+/// Canonical C4 v2.1 Weight Penalty (Skill `4270`) grade `0..=4` using exact
+/// cross-multiplied integer arithmetic matching `C4Spec.Stats.weightGrade`:
+/// - `< 50%` -> `0`
+/// - `>= 50%` and `< 66.6%` (`333/500`) -> `1`
+/// - `>= 66.6%` and `< 80%` -> `2`
+/// - `>= 80%` and `< 100%` -> `3`
+/// - `>= 100%` -> `4`
+#[inline]
+pub fn canonical_weight_penalty_grade_u64(load: u64, max_load: u64) -> u8 {
+    if max_load == 0 || load == 0 {
+        return 0;
+    }
+    let l = u128::from(load);
+    let m = u128::from(max_load);
+    if l >= m {
+        4
+    } else if l * 5 >= m * 4 {
+        3
+    } else if l * 500 >= m * 333 {
+        2
+    } else if l * 2 >= m {
+        1
+    } else {
+        0
+    }
+}
+
+/// Floating-point canonical C4 v2.1 Weight Penalty grade `0..=4` matching
+/// `C4Spec.Stats.weightGrade` (`50% / 66.6% / 80% / 100%`, with exact integer
+/// cross-multiplication for integer inputs and `333/500` ratio semantics).
+pub fn canonical_weight_penalty_grade_f64(load: f64, max_load: f64) -> u8 {
+    if load.is_nan() || max_load.is_nan() || load <= 0.0 || max_load <= 0.0 {
+        return 0;
+    }
+    if max_load.is_infinite() {
+        return 0;
+    }
+    if load.is_infinite() {
+        return 4;
+    }
+    const MAX_EXACT_INT: f64 = 9_007_199_254_740_991.0;
+    if load.fract() == 0.0
+        && max_load.fract() == 0.0
+        && load <= MAX_EXACT_INT
+        && max_load <= MAX_EXACT_INT
+    {
+        return canonical_weight_penalty_grade_u64(load as u64, max_load as u64);
+    }
+    let ratio = load / max_load;
+    if !ratio.is_finite() || ratio >= 1.0 {
+        return 4;
+    }
+    let l5 = load * 5.0;
+    let m4 = max_load * 4.0;
+    let l500 = load * 500.0;
+    let m333 = max_load * 333.0;
+    let l2 = load * 2.0;
+    if (l5.is_finite() && m4.is_finite() && l5 >= m4) || (!(l5.is_finite() && m4.is_finite()) && ratio >= 0.8) {
+        3
+    } else if (l500.is_finite() && m333.is_finite() && l500 >= m333)
+        || (!(l500.is_finite() && m333.is_finite()) && ratio >= 0.666)
+    {
+        2
+    } else if (l2.is_finite() && l2 >= max_load) || (!l2.is_finite() && ratio >= 0.5) {
+        1
+    } else {
+        0
+    }
+}
+
+/// Canonical C4 v2.1 Weight Penalty effects matching `C4Spec.Stats`:
+/// `(grade, run_spd_pct, regen_pct, blocks_combat, blocks_move)`.
+/// Run speed: `(100, 100, 50, 50, 0)`, regen: `(100, 50, 50, 50, 10)`,
+/// combat never blocked, Lv4 blocks movement.
+#[inline]
+pub fn canonical_weight_penalty_effects(load: f64, max_load: f64) -> (u8, u32, u32, bool, bool) {
+    let grade = canonical_weight_penalty_grade_f64(load, max_load);
+    let (run_spd_pct, regen_pct, blocks_move) = match grade {
+        0 => (100, 100, false),
+        1 => (100, 50, false),
+        2 | 3 => (50, 50, false),
+        _ => (0, 10, true),
+    };
+    (grade, run_spd_pct, regen_pct, false, blocks_move)
+}
+
 /// Sentinel `resist_stat` indicating no base-stat debuff resistance applies.
 pub const STAT_NONE: u8 = 255;
 
@@ -659,6 +745,19 @@ pub fn evaluate_kill_reward_eligibility(
     (true, true, idxs, Some(reward_level))
 }
 
+/// Default non-karma NPC-killer death drop rate percent (`death.npc_kill_item_drop`).
+pub const NPC_DEATH_DROP_RATE_PCT: i64 = 5;
+/// Default unequipped item drop chance percent when an NPC-kill drop triggers.
+pub const NPC_DEATH_DROP_ITEM_PCT: i64 = 70;
+/// Default equipped non-weapon drop chance percent when an NPC-kill drop triggers.
+pub const NPC_DEATH_DROP_EQUIP_PCT: i64 = 25;
+/// Default equipped weapon drop chance percent when an NPC-kill drop triggers.
+pub const NPC_DEATH_DROP_EQUIP_WEAPON_PCT: i64 = 5;
+/// Default maximum items dropped per non-karma NPC-kill death.
+pub const NPC_DEATH_DROP_LIMIT: usize = 3;
+/// Maximum protected player level (`level <= 4` is exempt from non-karma NPC-kill drop).
+pub const NPC_DEATH_DROP_MIN_LEVEL_EXCLUSIVE: i64 = 4;
+
 /// Candidate item for non-karma NPC-killer death drop (`death.npc_kill_item_drop`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NpcDeathDropCandidate {
@@ -726,7 +825,10 @@ pub fn plan_npc_death_drop(input: &NpcDeathDropInput<'_>) -> NpcDeathDropOutcome
     if input.killer_kind != "npc" {
         return base;
     }
-    if input.level <= 4 || input.festival || input.lucky_vs_raid {
+    if i64::from(input.level) <= NPC_DEATH_DROP_MIN_LEVEL_EXCLUSIVE
+        || input.festival
+        || input.lucky_vs_raid
+    {
         return base;
     }
     if !input.player_rate_drop_pct.is_finite()
@@ -760,12 +862,12 @@ pub fn plan_npc_death_drop(input: &NpcDeathDropInput<'_>) -> NpcDeathDropOutcome
         }
         let chance_pct = if cand.equipped {
             if cand.is_weapon {
-                5.0
+                NPC_DEATH_DROP_EQUIP_WEAPON_PCT as f64
             } else {
-                25.0
+                NPC_DEATH_DROP_EQUIP_PCT as f64
             }
         } else {
-            70.0
+            NPC_DEATH_DROP_ITEM_PCT as f64
         };
         let roll = draw();
         rng_draws += 1;
@@ -1129,5 +1231,29 @@ mod tests {
         assert_eq!(weight_penalty_grade_f64(0.666_667, 1.0), 2);
         // Very tiny positive max_load producing non-finite ratio -> grade 4
         assert_eq!(weight_penalty_grade_f64(1e300, 1e-300), 4);
+    }
+
+    #[test]
+    fn canonical_weight_penalty_matches_c4_333_500_thresholds_and_effects() {
+        assert_eq!(canonical_weight_penalty_grade_u64(0, 1000), 0);
+        assert_eq!(canonical_weight_penalty_grade_u64(499, 1000), 0);
+        assert_eq!(canonical_weight_penalty_grade_u64(500, 1000), 1);
+        assert_eq!(canonical_weight_penalty_grade_u64(665, 1000), 1);
+        assert_eq!(canonical_weight_penalty_grade_u64(666, 1000), 2);
+        assert_eq!(canonical_weight_penalty_grade_u64(799, 1000), 2);
+        assert_eq!(canonical_weight_penalty_grade_u64(800, 1000), 3);
+        assert_eq!(canonical_weight_penalty_grade_u64(999, 1000), 3);
+        assert_eq!(canonical_weight_penalty_grade_u64(1000, 1000), 4);
+        assert_eq!(canonical_weight_penalty_grade_u64(7505 * 6, 67620), 1);
+        assert_eq!(canonical_weight_penalty_grade_u64(7506 * 6, 67620), 2);
+        assert_eq!(canonical_weight_penalty_grade_f64(665.9, 1000.0), 1);
+        assert_eq!(canonical_weight_penalty_grade_f64(666.0, 1000.0), 2);
+        assert_eq!(canonical_weight_penalty_grade_f64(f64::NAN, 100.0), 0);
+        assert_eq!(canonical_weight_penalty_grade_f64(f64::INFINITY, 100.0), 4);
+        assert_eq!(canonical_weight_penalty_effects(10.0, 100.0), (0, 100, 100, false, false));
+        assert_eq!(canonical_weight_penalty_effects(50.0, 100.0), (1, 100, 50, false, false));
+        assert_eq!(canonical_weight_penalty_effects(666.0, 1000.0), (2, 50, 50, false, false));
+        assert_eq!(canonical_weight_penalty_effects(80.0, 100.0), (3, 50, 50, false, false));
+        assert_eq!(canonical_weight_penalty_effects(100.0, 100.0), (4, 0, 10, false, true));
     }
 }

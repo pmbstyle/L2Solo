@@ -14,7 +14,7 @@ use l2_items_core::paperdoll::{
     can_pickup_merge_stack, check_drop_item_allowed, is_drop_restricted, is_valid_item_row_amount,
     pickup_capacity_refusal, plan_item_spawn, stacks_merge_compatible, PickupRefusal,
 };
-use l2_party_core::{split_party_adena, PARTY_REWARD_RADIUS};
+use l2_party_core::split_party_adena;
 
 use crate::persistence::AddItemSpec;
 
@@ -30,8 +30,8 @@ const PICKUP_APPROACH_SHORT_STOP: f64 = 20.0;
 const CONSOLE_PICKUP_ADENA_AMOUNT: i32 = 28;
 const CONSOLE_PICKUP_AMOUNT_OF: i32 = 29;
 const CONSOLE_PICKUP_SINGLE: i32 = 30;
-const CONSOLE_INVENTORY_FULL: i32 = 129;
-const CONSOLE_LOAD_LIMIT_EXCEEDED: i32 = 422;
+pub(super) const CONSOLE_INVENTORY_FULL: i32 = 129;
+pub(super) const CONSOLE_LOAD_LIMIT_EXCEEDED: i32 = 422;
 const CONSOLE_PARAM_NUMBER: i32 = 1;
 const CONSOLE_PARAM_ITEM: i32 = 3;
 const ADENA_SELF_ID: u32 = 57;
@@ -99,6 +99,11 @@ impl GroundItemWorld {
     #[inline]
     pub(super) fn len(&self) -> usize {
         self.items.len()
+    }
+
+    #[cfg(test)]
+    pub(super) fn values(&self) -> impl Iterator<Item = &GroundItem> {
+        self.items.values()
     }
 
     fn alloc_id(&mut self) -> u32 {
@@ -357,8 +362,345 @@ pub(super) fn transmit_pickup_console_text(
     queue_send(&mut state.sessions, conn_id, &pkt, outbound);
 }
 
+/// In-flight item delta used when checking multi-item atomic awards (e.g. Sweep).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct ProjectedItemDelta {
+    pub self_id: u32,
+    pub amount: i64,
+    pub enchant: i16,
+    pub stackable: bool,
+    pub mass: f64,
+    pub has_pet_data: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct ResolvedLootTarget {
+    pub conn_id: u64,
+    pub char_id: i64,
+    pub next_cursor: Option<(u64, usize)>,
+}
+
+pub(super) enum PartyLootPlan {
+    Award(ResolvedLootTarget),
+    Refused {
+        notify_conn_id: u64,
+        reason: PickupRefusal,
+    },
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn actor_pickup_capacity_refusal(
+    world_data: &LoadedWorldData,
+    st: &WorldStore,
+    recipient_char_id: i64,
+    rec_race: i32,
+    rec_expand_inv_level: i32,
+    rec_max_load: f64,
+    g_self_id: u32,
+    g_enchant: i16,
+    g_stackable: bool,
+    g_mass: f64,
+    g_amount: i64,
+    g_has_pet_data: bool,
+    pending: &[ProjectedItemDelta],
+) -> Option<PickupRefusal> {
+    let Some(ch) = st.character_by_id(recipient_char_id) else {
+        return Some(PickupRefusal::Slots);
+    };
+    let mut slots: usize = 0;
+    let mut load = 0.0f64;
+    let mut held_stack = false;
+    let mut held_existing_amount = 0i64;
+    let mut stack_overflow = false;
+    let mut seen_stacks: Vec<(u32, i16)> = Vec::new();
+    let track_stacks = !pending.is_empty();
+    for item in &ch.items {
+        if item.amount <= 0 {
+            continue;
+        }
+        let (it_stack, it_mass) = item_wire_props(world_data, item.self_id);
+        if it_stack {
+            slots = slots.saturating_add(1);
+            let row_has_pet = st.item_has_pet_data(item.id).unwrap_or(true);
+            if track_stacks && !row_has_pet {
+                let key = (item.self_id, item.enchant);
+                if !seen_stacks.contains(&key) {
+                    seen_stacks.push(key);
+                }
+            }
+            if g_stackable
+                && stacks_merge_compatible(
+                    item.self_id,
+                    i32::from(item.enchant),
+                    row_has_pet,
+                    g_self_id,
+                    i32::from(g_enchant),
+                    g_has_pet_data,
+                )
+                && !held_stack
+            {
+                held_stack = true;
+                held_existing_amount = item.amount;
+                if !can_pickup_merge_stack(item.amount, g_amount) {
+                    stack_overflow = true;
+                }
+            }
+        } else {
+            slots = slots.saturating_add(usize::try_from(item.amount).unwrap_or(1));
+        }
+        if it_mass > 0.0 {
+            load += (item.amount as f64) * it_mass;
+        }
+    }
+    let mut pending_stack_amt = 0i64;
+    for delta in pending {
+        if delta.amount <= 0 {
+            continue;
+        }
+        if delta.stackable {
+            if stacks_merge_compatible(
+                delta.self_id,
+                i32::from(delta.enchant),
+                delta.has_pet_data,
+                g_self_id,
+                i32::from(g_enchant),
+                g_has_pet_data,
+            ) && g_stackable
+            {
+                pending_stack_amt = pending_stack_amt.saturating_add(delta.amount);
+                if !held_stack {
+                    slots = slots.saturating_add(1);
+                    held_stack = true;
+                }
+                if !delta.has_pet_data {
+                    let key = (delta.self_id, delta.enchant);
+                    if !seen_stacks.contains(&key) {
+                        seen_stacks.push(key);
+                    }
+                }
+            } else if delta.has_pet_data {
+                slots = slots.saturating_add(1);
+            } else {
+                let key = (delta.self_id, delta.enchant);
+                if !seen_stacks.contains(&key) {
+                    seen_stacks.push(key);
+                    slots = slots.saturating_add(1);
+                }
+            }
+        } else {
+            slots = slots.saturating_add(usize::try_from(delta.amount).unwrap_or(1));
+        }
+        if delta.mass > 0.0 {
+            load += (delta.amount as f64) * delta.mass;
+        }
+    }
+    if g_stackable {
+        if !held_stack {
+            if !can_pickup_merge_stack(0, g_amount) {
+                stack_overflow = true;
+            }
+        } else if pending_stack_amt > 0
+            && !can_pickup_merge_stack(held_existing_amount.saturating_add(pending_stack_amt), g_amount)
+        {
+            stack_overflow = true;
+        }
+    }
+    if stack_overflow {
+        return Some(PickupRefusal::Slots);
+    }
+    let limit = inventory_limit(rec_race, rec_expand_inv_level).max(0) as usize;
+    pickup_capacity_refusal(
+        slots,
+        load,
+        limit,
+        rec_max_load,
+        held_stack,
+        g_stackable,
+        g_mass,
+        g_amount,
+    )
+}
+
+/// Resolves the party loot recipient for a non-Adena ground pickup or spoil sweep.
+///
+/// In turn-based modes (`3` non-spoil, `4` all) and random modes (`1` non-spoil,
+/// `2` all), full/overweight/stack-overflow members are skipped cleanly while
+/// preserving roster order; Finder's Keepers (`0`) and spoil-excluded modes
+/// (`1`/`3` with `is_spoil=true`) never reroute away from the picker/sweeper.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn resolve_party_item_recipient(
+    world_data: &LoadedWorldData,
+    st: &WorldStore,
+    state: &mut WorldState,
+    picker_conn_id: u64,
+    picker_char_id: i64,
+    party_alloc: Option<&(u64, i32, Vec<i64>)>,
+    is_spoil: bool,
+    start_cursor: Option<usize>,
+    item_self_id: u32,
+    item_enchant: i16,
+    item_stackable: bool,
+    item_mass: f64,
+    item_amount: i64,
+    item_has_pet_data: bool,
+    pending_by_char: &HashMap<i64, Vec<ProjectedItemDelta>>,
+) -> PartyLootPlan {
+    let online_actor = |st_world: &WorldState, char_id: i64| {
+        let cid = *st_world.char_to_conn.get(&char_id)?;
+        st_world
+            .sessions
+            .get(&cid)
+            .filter(|s| s.phase == ConnPhase::InWorld)
+            .and_then(|s| {
+                s.actor
+                    .as_ref()
+                    .map(|a| (cid, a.char_id, a.race, a.expand_inventory_level, a.max_load))
+            })
+    };
+
+    let Some((pid, dist, eligible)) = party_alloc.filter(|(_, _, e)| !e.is_empty()) else {
+        let Some((cid, rchar, rrace, rexp, rmax)) = online_actor(state, picker_char_id) else {
+            return PartyLootPlan::Refused {
+                notify_conn_id: picker_conn_id,
+                reason: PickupRefusal::Slots,
+            };
+        };
+        let pending = pending_by_char.get(&rchar).map(Vec::as_slice).unwrap_or(&[]);
+        return match actor_pickup_capacity_refusal(
+            world_data,
+            st,
+            rchar,
+            rrace,
+            rexp,
+            rmax,
+            item_self_id,
+            item_enchant,
+            item_stackable,
+            item_mass,
+            item_amount,
+            item_has_pet_data,
+            pending,
+        ) {
+            None => PartyLootPlan::Award(ResolvedLootTarget {
+                conn_id: cid,
+                char_id: rchar,
+                next_cursor: None,
+            }),
+            Some(reason) => PartyLootPlan::Refused {
+                notify_conn_id: cid,
+                reason,
+            },
+        };
+    };
+
+    let distributes = matches!((*dist, is_spoil), (2 | 4, _) | (1 | 3, false));
+    if !distributes {
+        let Some((cid, rchar, rrace, rexp, rmax)) = online_actor(state, picker_char_id) else {
+            return PartyLootPlan::Refused {
+                notify_conn_id: picker_conn_id,
+                reason: PickupRefusal::Slots,
+            };
+        };
+        let pending = pending_by_char.get(&rchar).map(Vec::as_slice).unwrap_or(&[]);
+        return match actor_pickup_capacity_refusal(
+            world_data,
+            st,
+            rchar,
+            rrace,
+            rexp,
+            rmax,
+            item_self_id,
+            item_enchant,
+            item_stackable,
+            item_mass,
+            item_amount,
+            item_has_pet_data,
+            pending,
+        ) {
+            None => PartyLootPlan::Award(ResolvedLootTarget {
+                conn_id: cid,
+                char_id: rchar,
+                next_cursor: None,
+            }),
+            Some(reason) => PartyLootPlan::Refused {
+                notify_conn_id: cid,
+                reason,
+            },
+        };
+    }
+
+    let base_cursor = start_cursor.unwrap_or_else(|| state.sim.parties.party_loot_cursor(*pid));
+    let base_roll = if matches!(*dist, 1 | 2) && eligible.len() > 1 {
+        let raw = state.npc_world.rng.next_f64();
+        let scaled = (raw.clamp(0.0, 1.0 - f64::EPSILON) * (eligible.len() as f64)).floor();
+        scaled as usize
+    } else {
+        0
+    };
+
+    let mut first_refusal: Option<(u64, PickupRefusal)> = None;
+    for attempt in 0..eligible.len() {
+        let cursor_try = if matches!(*dist, 3 | 4) {
+            base_cursor
+                .checked_add(attempt)
+                .unwrap_or_else(|| (base_cursor % eligible.len()).saturating_add(attempt))
+        } else {
+            base_cursor
+        };
+        let roll_try = if matches!(*dist, 1 | 2) {
+            base_roll.wrapping_add(attempt)
+        } else {
+            0
+        };
+        let (cand_char_id, next_cursor) = state.sim.parties.preview_party_loot(
+            *pid,
+            is_spoil,
+            eligible,
+            cursor_try,
+            roll_try,
+            picker_char_id,
+        );
+        let Some((cid, rchar, rrace, rexp, rmax)) = online_actor(state, cand_char_id) else {
+            continue;
+        };
+        let pending = pending_by_char.get(&rchar).map(Vec::as_slice).unwrap_or(&[]);
+        match actor_pickup_capacity_refusal(
+            world_data,
+            st,
+            rchar,
+            rrace,
+            rexp,
+            rmax,
+            item_self_id,
+            item_enchant,
+            item_stackable,
+            item_mass,
+            item_amount,
+            item_has_pet_data,
+            pending,
+        ) {
+            None => {
+                return PartyLootPlan::Award(ResolvedLootTarget {
+                    conn_id: cid,
+                    char_id: rchar,
+                    next_cursor: matches!(*dist, 3 | 4).then_some((*pid, next_cursor)),
+                });
+            }
+            Some(reason) => {
+                first_refusal.get_or_insert((cid, reason));
+            }
+        }
+    }
+
+    let (notify_conn_id, reason) = first_refusal.unwrap_or((picker_conn_id, PickupRefusal::Slots));
+    PartyLootPlan::Refused {
+        notify_conn_id,
+        reason,
+    }
+}
+
 #[inline]
-fn item_wire_props(world_data: &LoadedWorldData, self_id: u32) -> (bool, f64) {
+pub(super) fn item_wire_props(world_data: &LoadedWorldData, self_id: u32) -> (bool, f64) {
     world_data
         .item_wire
         .get(&self_id)
@@ -463,7 +805,13 @@ impl GameRuntime {
 
             let (stackable, mass) = item_wire_props(&self.world_data, item.self_id);
             let amount_req = i64::from(count);
+            let is_quest = self
+                .world_data
+                .static_world
+                .get_item(item.self_id)
+                .is_some_and(|t| t.is_quest());
             let restricted = is_drop_restricted(item.self_id)
+                || is_quest
                 || super::olympiad::is_hero_weapon_undroppable(item.self_id);
             if check_drop_item_allowed(
                 is_alive,
@@ -574,6 +922,14 @@ impl GameRuntime {
         };
 
         if !is_alive || is_blocked {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        if state.sim.vehicles.boat_id_for_char(char_id) != 0 {
+            if let Some(session) = state.sessions.get_mut(&conn_id) {
+                session.pickup_approach = None;
+            }
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
@@ -743,10 +1099,20 @@ fn execute_pickup_now(
         return;
     }
 
-    let Some((g_self_id, g_amount, g_stackable, g_mass, gx, gy, gz, g_has_pet_data)) = state
-        .ground_items
-        .get(ground_id)
-        .map(|g| (g.self_id, g.amount, g.stackable, g.mass, g.x, g.y, g.z, g.pet_data.is_some()))
+    let Some((g_self_id, g_amount, g_enchant, g_stackable, g_mass, gx, gy, gz, g_has_pet_data)) =
+        state.ground_items.get(ground_id).map(|g| {
+            (
+                g.self_id,
+                g.amount,
+                g.enchant,
+                g.stackable,
+                g.mass,
+                g.x,
+                g.y,
+                g.z,
+                g.pet_data.is_some(),
+            )
+        })
     else {
         let fail = encode_action_failed();
         let del = encode_delete_ob(ground_id as i32);
@@ -758,41 +1124,16 @@ fn execute_pickup_now(
         return;
     };
 
-    // Resolve party loot recipient (`party.loot_allocation`) before checking
-    // capacity or claiming the item so a full inventory never consumes the drop
-    // or advances the turn cursor.
-    let party_alloc = state.sim.parties.group_for_char(char_id).and_then(|(pid, group)| {
-        if group.roster.len() <= 1 {
-            return None;
-        }
-        let dist = group.roster.distribution();
-        let mut eligible = Vec::with_capacity(group.roster.len());
-        for &member_id in group.roster.members() {
-            let Some(&mconn) = state.char_to_conn.get(&member_id) else {
-                continue;
-            };
-            let online = state
-                .sessions
-                .get(&mconn)
-                .is_some_and(|s| s.phase == ConnPhase::InWorld && s.actor.is_some());
-            if !online {
-                continue;
-            }
-            let Some(msnap) = state.hot_world.get_entity(member_id as u32) else {
-                continue;
-            };
-            if (msnap.flags & FLAG_ALIVE) == 0 {
-                continue;
-            }
-            let dx = f64::from(msnap.x) - f64::from(gx);
-            let dy = f64::from(msnap.y) - f64::from(gy);
-            let dz = f64::from(msnap.z) - f64::from(gz);
-            if dx * dx + dy * dy + dz * dz < PARTY_REWARD_RADIUS * PARTY_REWARD_RADIUS {
-                eligible.push(member_id);
-            }
-        }
-        Some((pid, dist, eligible))
-    });
+    // Resolve party loot recipient (`party.loot_allocation`) before claiming the
+    // item so full/overweight members are skipped cleanly in random/turn modes
+    // without consuming the drop or stranding the turn cursor.
+    let party_alloc = super::party::eligible_party_loot_members(
+        state,
+        char_id,
+        gx as f32,
+        gy as f32,
+        gz as f32,
+    );
     // C4 party Adena distribution: regardless of the party's item loot mode,
     // picked-up Adena is split evenly across all eligible living party members
     // strictly within 3D `PARTY_REWARD_RADIUS` (remainder stays with the picker
@@ -1011,116 +1352,81 @@ fn execute_pickup_now(
         }
     }
 
-    let (recipient_conn_id, recipient_char_id, rec_race, rec_expand_inv_level, rec_max_load, commit_cursor) =
-        if g_self_id == ADENA_SELF_ID {
-            (conn_id, char_id, race, expand_inv_level, max_load, None)
-        } else if let Some((pid, dist, eligible)) = party_alloc {
-            let roll = if matches!(dist, 1 | 2) && eligible.len() > 1 {
-                let raw = state.npc_world.rng.next_f64();
-                let scaled = (raw.clamp(0.0, 1.0 - f64::EPSILON) * (eligible.len() as f64)).floor();
-                scaled as usize
-            } else {
-                0
+    let (recipient_conn_id, recipient_char_id, commit_cursor) = if g_self_id == ADENA_SELF_ID {
+        let refusal = {
+            let Ok(st) = store.lock() else {
+                return;
             };
-            let (cand_char_id, next_cursor) =
-                state
-                    .sim
-                    .parties
-                    .preview_party_loot(pid, false, &eligible, roll, char_id);
-            let cand_conn = state
-                .char_to_conn
-                .get(&cand_char_id)
-                .copied()
-                .and_then(|cid| {
-                    state
-                        .sessions
-                        .get(&cid)
-                        .filter(|s| s.phase == ConnPhase::InWorld)
-                        .and_then(|s| s.actor.as_ref().map(|a| (cid, a.char_id, a.race, a.expand_inventory_level, a.max_load)))
-                });
-            match cand_conn {
-                Some((rc, rchar, rrace, rexp, rmax)) => {
-                    (rc, rchar, rrace, rexp, rmax, Some((pid, next_cursor)))
-                }
-                None => (conn_id, char_id, race, expand_inv_level, max_load, None),
-            }
-        } else {
-            (conn_id, char_id, race, expand_inv_level, max_load, None)
-        };
-
-    // Capacity check matching PickupCapacity.js before claiming the ground item.
-    let refusal = {
-        let Ok(st) = store.lock() else {
-            return;
-        };
-        let Some(ch) = st.character_by_id(recipient_char_id) else {
-            return;
-        };
-        // Check `pet_data` directly when present in persistence so pickup
-        // never merges a pet-bearing row with a regular stack (`TON14/L2Solo#337`).
-        let mut slots: usize = 0;
-        let mut load = 0.0f64;
-        let mut held_stack = false;
-        let mut stack_overflow = false;
-        for item in &ch.items {
-            if item.amount <= 0 {
-                continue;
-            }
-            let (it_stack, it_mass) = item_wire_props(world_data, item.self_id);
-            if it_stack {
-                slots = slots.saturating_add(1);
-                let row_has_pet = st.item_has_pet_data(item.id).unwrap_or(true);
-                if g_stackable
-                    && stacks_merge_compatible(
-                        item.self_id,
-                        i32::from(item.enchant),
-                        row_has_pet,
-                        g_self_id,
-                        0,
-                        g_has_pet_data,
-                    )
-                    && !held_stack
-                {
-                    held_stack = true;
-                    if !can_pickup_merge_stack(item.amount, g_amount) {
-                        stack_overflow = true;
-                    }
-                }
-            } else {
-                slots = slots.saturating_add(usize::try_from(item.amount).unwrap_or(1));
-            }
-            if it_mass > 0.0 {
-                load += (item.amount as f64) * it_mass;
-            }
-        }
-        if stack_overflow {
-            Some(PickupRefusal::Slots)
-        } else {
-            let limit = inventory_limit(rec_race, rec_expand_inv_level).max(0) as usize;
-            pickup_capacity_refusal(
-                slots,
-                load,
-                limit,
-                rec_max_load,
-                held_stack,
+            actor_pickup_capacity_refusal(
+                world_data,
+                &st,
+                char_id,
+                race,
+                expand_inv_level,
+                max_load,
+                g_self_id,
+                g_enchant,
                 g_stackable,
                 g_mass,
                 g_amount,
+                g_has_pet_data,
+                &[],
             )
+        };
+        if let Some(reason) = refusal {
+            let fail = encode_action_failed();
+            let msg_id = match reason {
+                PickupRefusal::Slots => CONSOLE_INVENTORY_FULL,
+                PickupRefusal::Weight => CONSOLE_LOAD_LIMIT_EXCEEDED,
+            };
+            let txt = encode_console_text(msg_id, &[]);
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            queue_send(&mut state.sessions, conn_id, &txt, outbound);
+            return;
+        }
+        (conn_id, char_id, None)
+    } else {
+        let empty_pending = HashMap::new();
+        let plan = {
+            let Ok(st) = store.lock() else {
+                return;
+            };
+            resolve_party_item_recipient(
+                world_data,
+                &st,
+                state,
+                conn_id,
+                char_id,
+                party_alloc.as_ref(),
+                false,
+                None,
+                g_self_id,
+                g_enchant,
+                g_stackable,
+                g_mass,
+                g_amount,
+                g_has_pet_data,
+                &empty_pending,
+            )
+        };
+        match plan {
+            PartyLootPlan::Award(target) => (target.conn_id, target.char_id, target.next_cursor),
+            PartyLootPlan::Refused {
+                notify_conn_id,
+                reason,
+            } => {
+                let fail = encode_action_failed();
+                let msg_id = match reason {
+                    PickupRefusal::Slots => CONSOLE_INVENTORY_FULL,
+                    PickupRefusal::Weight => CONSOLE_LOAD_LIMIT_EXCEEDED,
+                };
+                let txt = encode_console_text(msg_id, &[]);
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                queue_send(&mut state.sessions, notify_conn_id, &txt, outbound);
+                return;
+            }
         }
     };
-
-    if let Some(reason) = refusal {
-        let fail = encode_action_failed();
-        let msg_id = match reason {
-            PickupRefusal::Slots => CONSOLE_INVENTORY_FULL,
-            PickupRefusal::Weight => CONSOLE_LOAD_LIMIT_EXCEEDED,
-        };
-        let txt = encode_console_text(msg_id, &[]);
-        queue_send(&mut state.sessions, conn_id, &fail, outbound);
-        queue_send(&mut state.sessions, recipient_conn_id, &txt, outbound);
-        return;
-    }
 
     // Persist award BEFORE deleting the ground item or broadcasting pickup so
     // any DB error / stack overflow never destroys the drop (`TON14/L2Solo#338`).
@@ -1275,7 +1581,6 @@ mod tests {
         i32,
         i32,
     ) {
-        let dir = LocalTempDir::new(tag);
         let mut wd = LoadedWorldData::minimal_builtin();
         wd.add_test_item_wire(crate::data_loader::ItemWireMeta {
             self_id: 1864,
@@ -1287,7 +1592,24 @@ mod tests {
             mass: 0.0,
             price: 1.0,
         });
-        let world_data = Arc::new(wd);
+        setup_drop_world_with_data(tag, Arc::new(wd))
+    }
+
+    fn setup_drop_world_with_data(
+        tag: &str,
+        world_data: Arc<LoadedWorldData>,
+    ) -> (
+        LocalTempDir,
+        Arc<Mutex<WorldStore>>,
+        GameRuntime,
+        WorldState,
+        i64,
+        i64,
+        i32,
+        i32,
+        i32,
+    ) {
+        let dir = LocalTempDir::new(tag);
         let (mut store, _) = WorldStore::open(&dir.path.join("world.sqlite")).unwrap();
         store.set_world_data(Arc::clone(&world_data));
         store.ensure_account("headless_1", "").unwrap();
@@ -1645,6 +1967,7 @@ mod tests {
                 dead: true,
                 lost_exp: 0,
                 name: "DeadWolf".to_string(),
+                inventory: Vec::new(),
             })
             .unwrap();
             cid
@@ -1952,6 +2275,49 @@ mod tests {
         assert_eq!(count_item(&store, ch1_id, 57), 200);
         assert_eq!(count_item(&store, ch2_id, 57), 101);
         assert_eq!(state.sim.parties.group_for_char(ch1_id).unwrap().1.loot_cursor, 2);
+
+        // Full-inventory skip in By Turn (mode 3): fill ch2 to 80/80 slots while cursor = 1 (ch2's turn).
+        // Pickup by ch1 must skip full ch2 and award the item to ch1 without ActionFailed (0x25).
+        let _ = state
+            .hot_world
+            .set_position(ch2_id as u32, x as f32, y as f32, z as f32);
+        {
+            let mut st = store.lock().unwrap();
+            for _ in 0..80 {
+                st.add_item(
+                    ch2_id,
+                    AddItemSpec {
+                        self_id: 1,
+                        name: "Short Sword".to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: false,
+                    },
+                )
+                .unwrap();
+            }
+        }
+        state.sim.parties.groups_mut_for_test(pid, 3, 1);
+        let (gid_skip, _) =
+            state
+                .ground_items
+                .spawn(1864, "Stem".to_string(), 7, 0, true, 0.0, x, y, z);
+        state.sessions.get_mut(&1).unwrap().known_ground_items.insert(gid_skip);
+        out.clear();
+        rt.on_action(&mut state, 1, gid_skip as i32, &mut out);
+        let skip_pkts = packets_for(&out);
+        assert!(
+            !state.ground_items.contains(gid_skip),
+            "By Turn must pick up the ground item by skipping full ch2"
+        );
+        assert!(
+            skip_pkts.iter().any(|(c, op, _)| *c == 1 && *op == 0x12),
+            "ground item DeleteObject expected"
+        );
+        assert_eq!(count_item(&store, ch1_id, 1864), 167);
+        assert_eq!(count_item(&store, ch2_id, 1864), 125);
+        assert_eq!(state.sim.parties.group_for_char(ch1_id).unwrap().1.loot_cursor, 3);
     }
 
     #[test]
@@ -2057,5 +2423,126 @@ mod tests {
         assert!(!state.ground_items.contains(gid_cap));
         assert_eq!(count_item(&store, ch1_id, 57), near_cap);
         assert_eq!(count_item(&store, ch2_id, 57), 100);
+    }
+
+    #[test]
+    fn quest_item_drop_refused_and_missing_actor_capacity_fails_closed() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data =
+            Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 data"));
+        let (_dir, store, rt, mut state, ch1_id, _ch2_id, x, y, z) =
+            setup_drop_world_with_data("quest_drop_and_cap", world_data);
+        const WOLF_PELT_SELF_ID: u32 = 702;
+
+        // Isolate the `is_quest` branch in `on_drop_item` (Wolf Pelt is not in static `is_drop_restricted`).
+        assert!(
+            rt.world_data
+                .static_world
+                .get_item(WOLF_PELT_SELF_ID)
+                .is_some_and(|t| t.is_quest()),
+            "Wolf Pelt (702) must be marked as a quest item in static world data"
+        );
+        assert!(!is_drop_restricted(WOLF_PELT_SELF_ID));
+        assert!(l2_items_core::eligibility::is_droppable_item(
+            WOLF_PELT_SELF_ID,
+            false,
+            true
+        ));
+
+        let (pelt_row_id, potion_row_id) = {
+            let mut st = store.lock().unwrap();
+            let added = st
+                .add_item(
+                    ch1_id,
+                    AddItemSpec {
+                        self_id: WOLF_PELT_SELF_ID,
+                        name: "Wolf Pelt".to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    },
+                )
+                .unwrap();
+            let pelt_id = added.iter().find(|i| i.self_id == WOLF_PELT_SELF_ID).unwrap().id;
+            let ch = st.character_by_id(ch1_id).unwrap();
+            let pot_id = ch.items.iter().find(|i| i.self_id == 1060).unwrap().id;
+            (pelt_id, pot_id)
+        };
+
+        // Positive control: regular item drops cleanly at exact player coordinates (x, y, z).
+        let mut out = Vec::new();
+        rt.on_drop_item(&mut state, 1, potion_row_id as i32, 1, x, y, z, &mut out);
+        assert!(
+            packets_for(&out).iter().any(|(c, op, _)| *c == 1 && *op == 0x0b),
+            "positive control potion drop at ({x},{y},{z}) must emit SpawnItem (0x0b)"
+        );
+        let spawned_before = state.ground_items.len();
+
+        // Quest item drop at the exact same coordinates must be rejected with ActionFailed (0x25)
+        // and leave both inventory and ground items untouched.
+        out.clear();
+        rt.on_drop_item(&mut state, 1, pelt_row_id as i32, 1, x, y, z, &mut out);
+        let pkts = packets_for(&out);
+        assert!(
+            pkts.iter().any(|(c, op, _)| *c == 1 && *op == 0x25),
+            "quest item drop at exact actor coords must emit ActionFailed (0x25)"
+        );
+        assert!(
+            !pkts.iter().any(|(_, op, _)| matches!(*op, 0x0b | 0x0c)),
+            "quest item drop must not spawn a ground item"
+        );
+        assert_eq!(state.ground_items.len(), spawned_before);
+        {
+            let st = store.lock().unwrap();
+            let pelt_amt: i64 = st
+                .character_by_id(ch1_id)
+                .unwrap()
+                .items
+                .iter()
+                .filter(|i| i.self_id == WOLF_PELT_SELF_ID)
+                .map(|i| i.amount)
+                .sum();
+            assert_eq!(pelt_amt, 1);
+
+            // Fail-closed capacity guard: missing character row must refuse (`Slots`), not return `None`.
+            assert_eq!(
+                actor_pickup_capacity_refusal(
+                    &rt.world_data,
+                    &st,
+                    999_999_999,
+                    0,
+                    0,
+                    69_000.0,
+                    1864,
+                    0,
+                    true,
+                    2.0,
+                    1,
+                    false,
+                    &[],
+                ),
+                Some(PickupRefusal::Slots)
+            );
+            // Positive control: existing character with spare capacity returns `None`.
+            assert_eq!(
+                actor_pickup_capacity_refusal(
+                    &rt.world_data,
+                    &st,
+                    ch1_id,
+                    0,
+                    0,
+                    69_000.0,
+                    1864,
+                    0,
+                    true,
+                    2.0,
+                    1,
+                    false,
+                    &[],
+                ),
+                None
+            );
+        }
     }
 }

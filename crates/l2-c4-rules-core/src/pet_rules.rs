@@ -3,8 +3,15 @@
 //!
 //! Single source of truth shared by `crates/l2-server` and `crates/l2-c4-conformance`.
 
-/// Maximum 2D distance from a slain NPC for a pet to receive a damage-share reward.
+/// Maximum 2D distance for legacy L2Solo DEC-7 `pet.damage_share` conformance vectors.
 pub const PET_DAMAGE_SHARE_MAX_DISTANCE: f64 = 2500.0;
+
+/// Chronicle 4 strict 3D EXP-share radius between a pet and a slain monster.
+pub const PET_EXP_SHARE_RADIUS_3D: f64 = 1500.0;
+
+/// Chronicle 4 dead pet corpse vanish window in milliseconds (20 minutes = 1,200 s).
+/// If not resurrected before expiry, the corpse and its control item disappear permanently.
+pub const PET_CORPSE_VANISH_MS: u64 = 1_200_000;
 
 /// Exact ECMAScript `Math.round(x)` semantics (ties round toward `+infinity`).
 #[inline]
@@ -513,12 +520,26 @@ pub fn pet_death_exp_loss_half_bps(level: u32) -> u32 {
     2000u32.saturating_sub((lv - 1).saturating_mul(25)).max(800)
 }
 
+/// Returns `true` iff a pet death qualifies for the Chronicle 4 1/4 EXP-loss
+/// reduction: active clan war or active siege battlefield only (never ordinary
+/// PvP flag, peace zone, or safe cell).
+#[inline]
+pub fn pet_death_war_or_siege_applies(
+    peace_zone: bool,
+    safe_cell: bool,
+    clan_war: bool,
+    siege_battlefield: bool,
+) -> bool {
+    !peace_zone && !safe_cell && (clan_war || siege_battlefield)
+}
+
 /// Input parameters for computing a pet's death EXP loss (`pet.death_loss`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PetDeathLossInput {
     pub level: i64,
     pub exp_before: i64,
     pub peace_zone: bool,
+    /// True iff the 1/4 war-or-siege reduction applies (see `pet_death_war_or_siege_applies`).
     pub pvp_flag: bool,
     pub safe_cell: bool,
     pub recovery: f64,
@@ -607,6 +628,12 @@ mod tests {
         assert!((pet_party_owner_share(None, 25.0, 100.0).0 - 0.75).abs() < 1e-12);
         assert_eq!(pet_party_owner_share(None, 150.0, 100.0), (0.0, 1.0));
         assert_eq!(pet_party_owner_share(None, 50.0, 0.0), (1.0, 0.0));
+        assert!((PET_EXP_SHARE_RADIUS_3D - 1500.0).abs() < 1e-12);
+        assert!(!pet_death_war_or_siege_applies(false, false, false, false));
+        assert!(pet_death_war_or_siege_applies(false, false, true, false));
+        assert!(pet_death_war_or_siege_applies(false, false, false, true));
+        assert!(!pet_death_war_or_siege_applies(true, false, true, true));
+        assert!(!pet_death_war_or_siege_applies(false, true, true, true));
     }
 
     #[test]
