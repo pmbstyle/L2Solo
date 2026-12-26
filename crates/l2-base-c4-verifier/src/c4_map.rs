@@ -1550,9 +1550,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d4.mob_aggro_scaling_and_hate_skills",
         domain: DomainId::Domain4,
         title: "Mob aggro scaling & Hate/AggroReduce skills",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_party_pets_ai::mob_aggro_scaling_and_hate_skills"],
-        gap_reason: "aggro_hate_for_skill checks >0 only; omits level-gap scaling and AggroReduce skills.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1586,9 +1586,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d4.mob_aggro_delay_territory_and_chase_range",
         domain: DomainId::Domain4,
         title: "Mob aggro delay, spawn territory gate & 3D chase range",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_party_pets_ai::mob_aggro_delay_territory_and_chase_range"],
-        gap_reason: "Checks 2 constants only; omits spawn territory gate, 3D chase distance, and |dZ| <= 500 check.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {

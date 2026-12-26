@@ -1502,6 +1502,66 @@ pub(super) fn enter_npc_combat(
     enter_npc_combat_impl(state, npc_id, attacker_id, now_ms, outbound, true, false);
 }
 
+/// Engages an attackable NPC without adding the fallback +1.0 engage hate point
+/// (caller already recorded skill hate).
+pub(super) fn enter_npc_combat_skip_aggro(
+    state: &mut WorldState,
+    npc_id: u32,
+    attacker_id: u32,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    enter_npc_combat_impl(state, npc_id, attacker_id, now_ms, outbound, true, true);
+}
+
+/// Re-evaluates an NPC's active combat target from its hate table after a hate
+/// add/reduce/remove skill. Switches target when a higher-hated valid actor exists,
+/// or cleanly ends the fight when no valid target with positive hate remains.
+pub(super) fn retarget_npc_after_aggro_change(
+    state: &mut WorldState,
+    npc_id: u32,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((passive_grand_boss, in_combat)) = state
+        .npc_world
+        .npcs
+        .get(&npc_id)
+        .filter(|n| !n.dead)
+        .map(|n| (n.template.self_id == PASSIVE_GRAND_BOSS_SELF_ID, n.combat.is_some()))
+    else {
+        return;
+    };
+    let npc_siege_guard = state
+        .hot_world
+        .get_entity(npc_id)
+        .is_some_and(|snap| (snap.flags & FLAG_SIEGE_GUARD) != 0);
+    if !in_combat {
+        return;
+    }
+    if let Some(best) = pick_engageable_hate_target(
+        state,
+        npc_id,
+        None,
+        npc_siege_guard,
+        passive_grand_boss,
+        false,
+    ) {
+        if let Some(npc) = state.npc_world.npcs.get_mut(&npc_id) {
+            if let Some(c) = npc.combat.as_mut() {
+                if c.target_id != best {
+                    c.target_id = best;
+                    c.combat_active_at_ms = now_ms;
+                    c.pending_hit = None;
+                    c.unreachable_since_ms = None;
+                }
+            }
+        }
+    } else {
+        end_npc_fight(state, npc_id, outbound);
+    }
+}
+
 /// Town-guard engagement for red-name players (`TownGuard.engageNearby`):
 /// guards are `Guard` kind (not attackable monster templates) and enter combat
 /// against a player with positive karma.
@@ -1616,7 +1676,7 @@ fn enter_npc_combat_impl(
     alert_raid_group(state, npc_id, attacker_id, now_ms, outbound);
 }
 
-fn end_npc_fight(state: &mut WorldState, npc_id: u32, outbound: &mut Vec<OutboundCmd>) {
+pub(super) fn end_npc_fight(state: &mut WorldState, npc_id: u32, outbound: &mut Vec<OutboundCmd>) {
     let was_moving = state
         .hot_world
         .get_entity(npc_id)
@@ -3265,6 +3325,19 @@ fn tick_npc_aggro(state: &mut WorldState, now_ms: u64, outbound: &mut Vec<Outbou
                 }
             }
         }
+        if let (Some(npc), Some(asnap)) = (
+            state.npc_world.npcs.get(&npc_id),
+            state.hot_world.get_entity(actor_id),
+        ) {
+            if !super::npc_world::target_in_npc_spawn_territory(
+                npc,
+                f64::from(asnap.x),
+                f64::from(asnap.y),
+                f64::from(asnap.z),
+            ) {
+                continue;
+            }
+        }
         enter_npc_combat(state, npc_id, actor_id, now_ms, outbound);
     }
 
@@ -4878,6 +4951,7 @@ fn pick_engageable_hate_target(
             .npc_hate
             .get(&npc_id)?
             .iter()
+            .filter(|(_, h)| h.is_finite() && *h > 0.0)
             .filter_map(|(id, h)| id.parse::<u32>().ok().map(|u| (u, *h)))
             .collect();
         candidates.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
@@ -5113,6 +5187,8 @@ c.unreachable_since_ms = None;
     let ty = f64::from(tsnap.y);
     let tz = f64::from(tsnap.z);
     let dist = distance_2d(nx, ny, tx, ty);
+    let dz_target = nz - tz;
+    let dist_3d = ((tx - nx).powi(2) + (ty - ny).powi(2) + dz_target.powi(2)).sqrt();
 
     // 500u minion leash: teleport raid-boss minion back near its living leader if drifted > 500u.
     if let Some(leader_id) = state.npc_world.minion_leader_by_npc.get(&npc_id).copied() {
@@ -5222,7 +5298,8 @@ c.unreachable_since_ms = None;
         }
     }
 
-    if l2_hot_world_core::npc_ai::npc_should_forget_target(dist)
+    if (!raid_target_blocked
+        && l2_hot_world_core::npc_ai::npc_should_forget_target_3d(dist_3d, dz_target))
         || l2_hot_world_core::npc_ai::npc_attack_timed_out(
             now_ms.saturating_sub(combat.combat_active_at_ms),
         )
@@ -5334,7 +5411,6 @@ c.unreachable_since_ms = None;
     }
 
     let atk_range = f64::from(tmpl.atk_radius.max(0)).max(player_radius);
-    let dist_3d = ((tx - nx).powi(2) + (ty - ny).powi(2) + (tz - nz).powi(2)).sqrt();
 
     // While a regular raid boss's target is blocked (no LOS or |dZ| > 250u),
     // hold position without casting or swinging through walls until the 5s reset fires.
@@ -5991,6 +6067,212 @@ pub(super) mod tests {
     // Aggro: hostile NPC auto-aggros a nearby live player after the 10 s spawn
     // grace, with a 1 Hz sweep cadence like `NpcAggro.tickLiveActors`.
     #[test]
+    fn social_aggro_respects_spawn_grace() {
+        let (_world_data, _store, mut state, player_id, gremlin_id, _helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        set_npc_clan(&mut state, gremlin_id, "Goblin", 300.0);
+        let mut passive_tmpl = (*state.npc_world.npcs.get(&gremlin_id).unwrap().template).clone();
+        passive_tmpl.hostile = false;
+        let gsnap = state.hot_world.get_entity(gremlin_id).expect("gremlin snap");
+        let bp = Arc::new(super::super::npc_world::SpawnBlueprint {
+            template: Arc::new(passive_tmpl),
+            fixed_coord: Some(crate::data_loader::NpcSpawnCoord {
+                loc_x: gsnap.x.round() as i32 + 50,
+                loc_y: gsnap.y.round() as i32,
+                loc_z: gsnap.z.round() as i32,
+                head: 0,
+            }),
+            bounds: Arc::from([]),
+            respawn_sec: 15,
+            bias_sec: 0,
+            period: crate::data_loader::SpawnPeriod::Always,
+            aggro_radius: 0.0,
+            clan_name: Arc::from("Goblin"),
+            help_radius: 300.0,
+            has_spoils: false,
+        });
+        state.npc_world.aggro_spawn_at_ms = 0;
+        let (helper_id, _, _, _) =
+            super::super::npc_world::spawn_instance_from_blueprint_with_geodata(
+                &mut state.npc_world,
+                &mut state.hot_world,
+                &mut state.aoi_grid,
+                &bp,
+                None,
+            )
+            .expect("spawn passive clan helper");
+        state
+            .npc_world
+            .social_assist_spawn_at_ms
+            .insert(helper_id, 0);
+        assert!(
+            !state.npc_world.npcs.get(&helper_id).unwrap().template.hostile,
+            "helper must be passive (!hostile)"
+        );
+        let mut out = Vec::new();
+        // Negative control: passive clan helper still within 7s CLAN_ATTACKED spawn grace must not assist.
+        apply_damage(&mut state, player_id, gremlin_id, 10, 6_999, &mut out);
+        assert!(
+            state.npc_world.npcs.get(&helper_id).unwrap().combat.is_none(),
+            "passive clan helper inside 7s CLAN_ATTACKED spawn grace must not answer CLAN_ATTACKED"
+        );
+        // Positive control: once 7s CLAN_ATTACKED spawn grace expires, passive same-clan helper joins.
+        notify_social_aggro(&mut state, gremlin_id, player_id, 7_000, &mut out);
+        assert_eq!(
+            state
+                .npc_world
+                .npcs
+                .get(&helper_id)
+                .and_then(|n| n.combat)
+                .map(|c| c.target_id),
+            Some(player_id),
+            "positive control: passive clan helper past spawn grace must answer CLAN_ATTACKED"
+        );
+    }
+
+    #[test]
+    fn retarget_after_aggro_change_does_not_engage_idle_npc() {
+        let (_wd, _store, mut st, player_id, npc_id, _helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        st.npc_world.record_npc_hate(npc_id, player_id, 250.0);
+        assert!(st.npc_world.npcs.get(&npc_id).unwrap().combat.is_none());
+        let mut out = Vec::new();
+        retarget_npc_after_aggro_change(&mut st, npc_id, 1_000, &mut out);
+        assert!(
+            st.npc_world.npcs.get(&npc_id).unwrap().combat.is_none(),
+            "de-aggro retarget must never pull an idle NPC into combat"
+        );
+    }
+
+    #[test]
+    fn raid_boss_dz_600_holds_for_5s_then_resets_home() {
+        let (wd, store, mut st, player_id, npc_id, _helper) = test_world_state(1000.0);
+        let (hx, hy, hz) = (1000, 1000, 0);
+        if let Some(n) = st.npc_world.npcs.get_mut(&npc_id) {
+            let mut t = (*n.template).clone();
+            t.self_id = 10375;
+            t.raid_boss = true;
+            n.template = Arc::new(t);
+            n.home_x = hx;
+            n.home_y = hy;
+            n.home_z = hz;
+        }
+        let _ = st.hot_world.set_position(npc_id, (hx + 400) as f32, hy as f32, hz as f32);
+        let _ = st.hot_world.set_position(player_id, (hx + 400) as f32, hy as f32, (hz + 600) as f32);
+        let _ = st.hot_world.set_vitals(npc_id, 300.0, 1000.0, 100.0, 100.0, 0.0, 0.0);
+        let mut out = Vec::new();
+        enter_npc_combat_impl(&mut st, npc_id, player_id, 100, &mut out, true, false);
+        if let Some(n) = st.npc_world.npcs.get_mut(&npc_id) {
+            if let Some(c) = n.combat.as_mut() {
+                c.combat_start_at_ms = 0;
+                c.swing_end_ms = 0;
+            }
+        }
+        out.clear();
+        // Tick 1 at |dZ|=600 (>500): must hold for unreachable timer instead of end_npc_fight.
+        assert!(
+            tick_single_npc_combat(&wd, &store, &mut st, npc_id, 1_000, &mut out),
+            "regular raid boss at |dZ|=600 must stay in combat waiting for 5s unreachable reset"
+        );
+        // After 5s: must call raid_boss_leash_reset_home (teleports home and restores full HP).
+        assert!(!tick_single_npc_combat(&wd, &store, &mut st, npc_id, 6_000, &mut out));
+        let snap = st.hot_world.get_entity(npc_id).unwrap();
+        assert_eq!((snap.x.round() as i32, snap.y.round() as i32), (hx, hy));
+        assert_eq!(snap.hp, snap.max_hp, "raid boss reset must restore HP");
+    }
+
+    #[test]
+    fn aggro_sweep_gates_by_spawn_territory_polygon() {
+        let (_world_data, _store, mut state, player_id, gremlin_id, _helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let poly = Arc::from([
+            crate::data_loader::NpcTerritoryBound { loc_x: 0, loc_y: 0, min_z: -500, max_z: 500 },
+            crate::data_loader::NpcTerritoryBound { loc_x: 500, loc_y: 0, min_z: -500, max_z: 500 },
+            crate::data_loader::NpcTerritoryBound { loc_x: 500, loc_y: 500, min_z: -500, max_z: 500 },
+            crate::data_loader::NpcTerritoryBound { loc_x: 0, loc_y: 500, min_z: -500, max_z: 500 },
+        ]);
+        let tmpl = Arc::clone(&state.npc_world.npcs.get(&gremlin_id).unwrap().template);
+        let bp = Arc::new(super::super::npc_world::SpawnBlueprint {
+            template: tmpl,
+            fixed_coord: None,
+            bounds: poly,
+            respawn_sec: 15,
+            bias_sec: 0,
+            period: crate::data_loader::SpawnPeriod::Always,
+            aggro_radius: 500.0,
+            clan_name: Arc::from(""),
+            help_radius: 0.0,
+            has_spoils: false,
+        });
+        let _ = state.hot_world.set_position(gremlin_id, 100.0, 100.0, 0.0);
+        state.aoi_grid.upsert(gremlin_id, 100.0, 100.0);
+        {
+            let npc = state.npc_world.npcs.get_mut(&gremlin_id).unwrap();
+            npc.blueprint = Some(bp);
+            npc.home_x = 100;
+            npc.home_y = 100;
+            npc.home_z = 0;
+        }
+        arm_hostile_aggro(&mut state, gremlin_id, 500.0, 10_000, 0);
+        state.npc_world.next_aggro_sweep_ms = 0;
+        // Player at (-50, 100, 0) is only 150u away (< 500 aggro radius) but outside polygon.
+        let _ = state.hot_world.set_position(player_id, -50.0, 100.0, 0.0);
+        state.aoi_grid.upsert(player_id, -50.0, 100.0);
+        let mut out = Vec::new();
+        tick_npc_aggro(&mut state, 20_000, &mut out);
+        assert!(
+            state.npc_world.npcs.get(&gremlin_id).unwrap().combat.is_none(),
+            "outside spawn territory must block auto-aggro even inside aggro radius"
+        );
+        // Positive control: step inside polygon at (200, 100, 0) -> auto-aggros.
+        let _ = state.hot_world.set_position(player_id, 200.0, 100.0, 0.0);
+        state.aoi_grid.upsert(player_id, 200.0, 100.0);
+        tick_npc_aggro(&mut state, 21_000, &mut out);
+        assert!(
+            state.npc_world.npcs.get(&gremlin_id).unwrap().combat.is_some(),
+            "positive control: inside spawn territory must auto-aggro"
+        );
+    }
+
+    #[test]
+    fn chase_loop_uses_3d_4000_range_and_500_z_gate() {
+        let (world_data, store, mut state, player_id, gremlin_id, _helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let _ = state.hot_world.set_position(gremlin_id, 100.0, 0.0, 0.0);
+        let mut out = Vec::new();
+        let now = state.wall_clock.now_ms();
+        // 1800u horizontal, dZ=0: previously dropped at 1500, must now keep chasing.
+        enter_npc_combat(&mut state, gremlin_id, player_id, now, &mut out);
+        if let Some(c) = state.npc_world.npcs.get_mut(&gremlin_id).and_then(|n| n.combat.as_mut()) {
+            c.combat_start_at_ms = 0;
+            c.combat_active_at_ms = now;
+        }
+        let _ = state.hot_world.set_position(player_id, 1900.0, 0.0, 0.0);
+        assert!(
+            tick_single_npc_combat(&world_data, &store, &mut state, gremlin_id, now + 100, &mut out),
+            "mob must keep chasing at 1800u (< 4000u) with dZ=0"
+        );
+        // |dZ| = 501 at close horizontal distance -> must drop target.
+        let _ = state.hot_world.set_position(player_id, 150.0, 0.0, 501.0);
+        assert!(
+            !tick_single_npc_combat(&world_data, &store, &mut state, gremlin_id, now + 200, &mut out),
+            "mob must drop target when |dZ| > 500"
+        );
+        assert!(state.npc_world.npcs.get(&gremlin_id).unwrap().combat.is_none());
+        // True 3D diagonal: dx=3980, dz=450 -> d3=4005.36 >= 4000 (while |dz| <= 500) -> drop.
+        enter_npc_combat(&mut state, gremlin_id, player_id, now + 300, &mut out);
+        if let Some(c) = state.npc_world.npcs.get_mut(&gremlin_id).and_then(|n| n.combat.as_mut()) {
+            c.combat_start_at_ms = 0;
+            c.combat_active_at_ms = now + 300;
+        }
+        let _ = state.hot_world.set_position(player_id, 4080.0, 0.0, 450.0);
+        assert!(
+            !tick_single_npc_combat(&world_data, &store, &mut state, gremlin_id, now + 400, &mut out),
+            "mob must drop target when 3D distance >= 4000 even if 2D < 4000 and |dZ| <= 500"
+        );
+    }
+
+    #[test]
     fn aggro_sweep_engages_hostile_npc_after_spawn_grace() {
         let (world_data, store, mut state, player_id, gremlin_id, _helper_id) =
             test_world_state_seeded(100.0, 1, 0, 0, 78);
@@ -6135,7 +6417,7 @@ pub(super) mod tests {
         set_npc_clan(&mut state, stakato_id, "Goblin", 300.0);
         set_npc_clan(&mut state, helper_id, "Goblin", 300.0);
         let mut out = Vec::new();
-        apply_damage(&mut state, player_id, gremlin_id, 10, 1_000, &mut out);
+        apply_damage(&mut state, player_id, gremlin_id, 10, 10_000, &mut out);
         assert!(state.npc_world.npcs.get(&gremlin_id).unwrap().combat.is_some());
         assert_eq!(
             state
@@ -6370,7 +6652,7 @@ pub(super) mod tests {
                 .combat_active_at_ms,
             500
         );
-        notify_social_aggro(&mut state, gremlin_id, player_id, 2_000, &mut out);
+        notify_social_aggro(&mut state, gremlin_id, player_id, 12_000, &mut out);
         assert_eq!(
             state
                 .npc_world
@@ -6391,7 +6673,7 @@ pub(super) mod tests {
             tmpl.self_id = SOCIAL_ASSIST_SCRIPT_SELF_ID;
             npc.template = Arc::new(tmpl);
         }
-        notify_social_aggro(&mut state, gremlin_id, player_id, 2_500, &mut out);
+        notify_social_aggro(&mut state, gremlin_id, player_id, 12_500, &mut out);
         assert_eq!(
             state
                 .npc_world
@@ -6401,7 +6683,7 @@ pub(super) mod tests {
                 .combat
                 .unwrap()
                 .combat_active_at_ms,
-            2_500,
+            12_500,
             "scripted helper 12173 must assist even when already in combat targeting attacker"
         );
     }
