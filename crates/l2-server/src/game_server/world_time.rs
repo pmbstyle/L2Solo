@@ -5,6 +5,7 @@
 //! local UTC offset is read from `TZ` (when set) before `/etc/localtime` (TZif), with UTC as fallback,
 //! so no unsafe libc calls or external time crates are needed.
 
+use std::path::Path;
 use std::sync::OnceLock;
 
 const GAME_DAY_MS: i64 = 86_400_000;
@@ -47,29 +48,44 @@ fn local_utc_offset_seconds(epoch_secs: i64) -> i32 {
     }
 }
 
+fn is_explicit_utc_tz(raw: &str) -> bool {
+    raw.eq_ignore_ascii_case("UTC")
+        || raw.eq_ignore_ascii_case("UTC0")
+        || raw.eq_ignore_ascii_case("GMT")
+        || raw.eq_ignore_ascii_case("GMT0")
+        || raw.eq_ignore_ascii_case("Etc/UTC")
+        || raw.eq_ignore_ascii_case("Etc/GMT")
+}
+
 fn load_local_timezone() -> LocalTimezone {
     let tz_env = std::env::var("TZ").ok();
     load_local_timezone_from(tz_env.as_deref())
 }
 
 fn load_local_timezone_from(tz_env: Option<&str>) -> LocalTimezone {
-    let bytes = tz_env
-        .and_then(|tz| {
-            let raw = tz.trim().trim_start_matches(':');
-            if raw.is_empty() {
-                return None;
-            }
-            if raw.starts_with('/') {
+    load_local_timezone_from_with_fallback(tz_env, Path::new("/etc/localtime"))
+}
+
+fn load_local_timezone_from_with_fallback(
+    tz_env: Option<&str>,
+    localtime_path: &Path,
+) -> LocalTimezone {
+    let bytes = match tz_env
+        .map(|tz| tz.trim().trim_start_matches(':'))
+        .filter(|raw| !raw.is_empty())
+    {
+        Some(raw) if is_explicit_utc_tz(raw) => return LocalTimezone::default(),
+        Some(raw) => {
+            let primary = if Path::new(raw).is_absolute() {
                 std::fs::read(raw).ok()
             } else {
                 std::fs::read(format!("/usr/share/zoneinfo/{raw}")).ok()
-            }
-        })
-        .or_else(|| std::fs::read("/etc/localtime").ok());
-    bytes
-        .as_deref()
-        .and_then(parse_tzif)
-        .unwrap_or_default()
+            };
+            primary.or_else(|| std::fs::read(localtime_path).ok())
+        }
+        None => std::fs::read(localtime_path).ok(),
+    };
+    bytes.as_deref().and_then(parse_tzif).unwrap_or_default()
 }
 
 /// Pure-safe TZif (v1/v2/v3/v4) parser returning transitions and offsets.
@@ -272,5 +288,59 @@ mod tests {
             offset_at(&tz_empty, 1_797_372_000),
             offset_at(&tz_none, 1_797_372_000)
         );
+    }
+
+    #[test]
+    fn explicit_utc_and_paths_override_non_utc_localtime() {
+        let pid = std::process::id();
+        let localtime_path =
+            std::env::temp_dir().join(format!("l2solo-world-time-localtime-{pid}.tzif"));
+        let override_path =
+            std::env::temp_dir().join(format!("l2solo-world-time-override-{pid}.tzif"));
+        std::fs::write(&localtime_path, synthetic_tzif_v2(10_800))
+            .expect("write synthetic localtime TZif");
+        std::fs::write(&override_path, synthetic_tzif_v2(25_200))
+            .expect("write synthetic override TZif");
+        let path_str = override_path.to_str().expect("utf-8 temp path").to_string();
+        let colon_path = format!(":{path_str}");
+
+        let utc_cases = [
+            "UTC", "utc", "UTC0", "utc0", "GMT", "gmt", "GMT0", "Etc/UTC", "etc/utc", "Etc/GMT",
+            "etc/gmt", ":UTC", "  UTC0  ",
+        ];
+        let utc_offsets: Vec<_> = utc_cases
+            .iter()
+            .map(|tz| {
+                (
+                    *tz,
+                    offset_at(
+                        &load_local_timezone_from_with_fallback(Some(tz), &localtime_path),
+                        1_797_372_000,
+                    ),
+                )
+            })
+            .collect();
+        let tz_override = load_local_timezone_from_with_fallback(Some(&path_str), &localtime_path);
+        let tz_colon = load_local_timezone_from_with_fallback(Some(&colon_path), &localtime_path);
+        let tz_empty = load_local_timezone_from_with_fallback(Some(""), &localtime_path);
+        let tz_colon_empty = load_local_timezone_from_with_fallback(Some(":"), &localtime_path);
+        let tz_none = load_local_timezone_from_with_fallback(None, &localtime_path);
+        let missing_path = std::env::temp_dir().join(format!("l2solo-world-time-missing-{pid}.tzif"));
+        let missing_str = missing_path.to_str().expect("utf-8 missing path");
+        let tz_missing_abs =
+            load_local_timezone_from_with_fallback(Some(missing_str), &localtime_path);
+        let _ = std::fs::remove_file(&override_path);
+        let _ = std::fs::remove_file(&localtime_path);
+
+        for (tz, offset) in utc_offsets {
+            assert_eq!(offset, 0, "expected UTC offset 0 for TZ={tz:?}");
+        }
+        assert_eq!(offset_at(&tz_override, 1_797_372_000), 25_200);
+        assert_eq!(offset_at(&tz_colon, 1_797_372_000), 25_200);
+        // Positive controls: empty / ":" / None / missing absolute path fall back to non-UTC localtime.
+        assert_eq!(offset_at(&tz_empty, 1_797_372_000), 10_800);
+        assert_eq!(offset_at(&tz_colon_empty, 1_797_372_000), 10_800);
+        assert_eq!(offset_at(&tz_none, 1_797_372_000), 10_800);
+        assert_eq!(offset_at(&tz_missing_abs, 1_797_372_000), 10_800);
     }
 }
