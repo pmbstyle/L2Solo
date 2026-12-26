@@ -7677,6 +7677,10 @@ fn check_skill_enchanting(
         admin_full_buff(&mut t, timeout)?;
         admin_give_adena(&mut m, CHAR_1, 50_000_000, timeout)?;
         open_bitz_dialog(&mut m)?;
+        let no_sp_list_seq = m.next_seq();
+        m.bypass("enchant-skill-list")?;
+        m.wait_packet(no_sp_list_seq, timeout, |p| decode_ex_enchant_skill_list(&p.body).is_some())
+            .map_err(|e| format!("wait ExEnchantSkillList at Bitz before 0 SP / 0 Book check: {e}"))?;
         let no_sp_seq = m.next_seq();
         send_ex_enchant_req(&mut m, 0x07, 1230, 101)?;
         m.wait_packet(no_sp_seq, timeout, |p| p.opcode == Some(0x25))
@@ -7803,14 +7807,9 @@ fn check_skill_enchanting(
             return Err(format!("remote enchant mutated state: ({sp_rem},{exp_rem},{lv_rem},{sk_rem})"));
         }
 
-        // Open Grand Master Bitz (7026) dialog before valid skill-enchant requests.
+        // Open Grand Master Bitz (7026) dialog and skill-enchant list before requests so
+        // active_skill_trainer is populated (dialog open clears it via clear_active_windows).
         open_bitz_dialog(&mut m)?;
-
-        // Invalid level jump (+2 from base max) must reject.
-        let jump_seq = m.next_seq();
-        send_ex_enchant_req(&mut m, 0x07, 1230, 102)?;
-        m.wait_packet(jump_seq, timeout, |p| p.opcode == Some(0x25))
-            .map_err(|e| format!("level-jump 1230->102 must emit ActionFailed: {e}"))?;
 
         // 2. Open ExEnchantSkillList (0xfe:0x17) -> must list 1230 Power (101) & Cost (141) and exclude passives.
         let list_seq = m.next_seq();
@@ -7837,6 +7836,12 @@ fn check_skill_enchanting(
                 return Err(format!("ExEnchantSkillList erroneously included toggle skill {toggle_id}"));
             }
         }
+
+        // Invalid level jump (+2 from base max) must reject inside resolve_enchant_step.
+        let jump_seq = m.next_seq();
+        send_ex_enchant_req(&mut m, 0x07, 1230, 102)?;
+        m.wait_packet(jump_seq, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("level-jump 1230->102 must emit ActionFailed: {e}"))?;
 
         // 3. RequestExEnchantSkillInfo (0xd0:0x06) for 1230->101 at Lv 77 must require Secret Book 6622 & rate 92%.
         let info_seq = m.next_seq();
