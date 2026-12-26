@@ -269,9 +269,9 @@
       6632
     ],
     "localSnapshot": {
-      "fullCatalogIds": 6404,
-      "missingIds": 1445,
-      "missingPublicIds": 1434,
+      "fullCatalogIds": 6405,
+      "missingIds": 1444,
+      "missingPublicIds": 1433,
       "missingFourBuildOnlyIds": 11,
       "localIdsNotInFull": 0
     },
@@ -323,10 +323,10 @@
       "missingSubdirectories": [],
       "files": 85,
       "nonArrayFiles": [],
-      "arrayRows": 6401,
+      "arrayRows": 6402,
       "rowsWithoutValidSelfId": 0,
-      "uniqueSelfIds": 6401,
-      "fullCatalogSelfIds": 6404,
+      "uniqueSelfIds": 6402,
+      "fullCatalogSelfIds": 6405,
       "grandBossItemIds": [
         6660,
         6661,
@@ -336,7 +336,7 @@
       "duplicates": []
     },
     "itemStackableFlags": {
-      "explicitTrue": 4018,
+      "explicitTrue": 4019,
       "explicitFalse": 695,
       "missingInDataItems": 1688,
       "missingByKind": {
