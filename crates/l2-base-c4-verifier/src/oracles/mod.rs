@@ -18,6 +18,7 @@ pub mod combat_ai_pets;
 pub mod lobby_relog;
 pub(crate) mod parity_helpers;
 pub mod town_npcs;
+pub mod true_c4_tcp_audit;
 pub mod world_npc_sweep;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -192,6 +193,13 @@ impl OracleConfig {
 
 /// Returns all canonical check IDs belonging to `module` whose ID contains `needle`.
 pub fn matching_checks_in_module(module: OracleModuleName, needle: &str) -> Vec<&'static str> {
+    if module == OracleModuleName::TrueC4Tcp {
+        return true_c4_tcp_audit::TRUE_C4_TCP_CHECK_IDS
+            .iter()
+            .copied()
+            .filter(|id| id.contains(needle))
+            .collect();
+    }
     let prefix = format!("{}::", module.as_str());
     crate::c4_map::ALL_ORACLE_CHECK_IDS
         .iter()
@@ -332,6 +340,7 @@ pub fn run_oracle_module(module: OracleModuleName, config: &OracleConfig) -> Ora
         OracleModuleName::C4CombatSkills => c4_combat_skills::run(config),
         OracleModuleName::C4PartyPetsAi => c4_party_pets_ai::run(config),
         OracleModuleName::C4EndgameSystems => c4_endgame_systems::run(config),
+        OracleModuleName::TrueC4Tcp => true_c4_tcp_audit::run(config),
     }
 }
 

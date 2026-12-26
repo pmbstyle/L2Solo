@@ -18,6 +18,7 @@ pub mod reference_status;
 pub mod runtime_target_matrix;
 pub mod runtime_target_patterns;
 pub mod runtime_target_selftest;
+pub mod true_c4_audit;
 
 // ---------------------------------------------------------------------------
 // Pure-Rust FIPS 180-4 SHA-256

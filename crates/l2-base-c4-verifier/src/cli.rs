@@ -59,6 +59,7 @@ pub enum OracleModuleName {
     C4CombatSkills,
     C4PartyPetsAi,
     C4EndgameSystems,
+    TrueC4Tcp,
 }
 
 impl OracleModuleName {
@@ -72,8 +73,9 @@ impl OracleModuleName {
             "c4_combat_skills" => Ok(Self::C4CombatSkills),
             "c4_party_pets_ai" => Ok(Self::C4PartyPetsAi),
             "c4_endgame_systems" => Ok(Self::C4EndgameSystems),
+            "true_c4_tcp" => Ok(Self::TrueC4Tcp),
             other => Err(format!(
-                "Invalid --module '{other}' (expected one of: lobby_relog, town_npcs, combat_ai_pets, clans_economy_endgame, c4_services_world, c4_combat_skills, c4_party_pets_ai, c4_endgame_systems)"
+                "Invalid --module '{other}' (expected one of: lobby_relog, town_npcs, combat_ai_pets, clans_economy_endgame, c4_services_world, c4_combat_skills, c4_party_pets_ai, c4_endgame_systems, true_c4_tcp)"
             )),
         }
     }
@@ -88,6 +90,7 @@ impl OracleModuleName {
             Self::C4CombatSkills => "c4_combat_skills",
             Self::C4PartyPetsAi => "c4_party_pets_ai",
             Self::C4EndgameSystems => "c4_endgame_systems",
+            Self::TrueC4Tcp => "true_c4_tcp",
         }
     }
 
@@ -102,6 +105,7 @@ impl OracleModuleName {
                 | Self::C4ServicesWorld
                 | Self::C4PartyPetsAi
                 | Self::C4EndgameSystems
+                | Self::TrueC4Tcp
         )
     }
 }
@@ -136,6 +140,7 @@ pub struct CliOptions {
     pub c4_crosscutting_catalog: bool,
     pub c4_reference_status: bool,
     pub c4_runtime_target_matrix: bool,
+    pub c4_true_audit: bool,
     pub c4_check: bool,
     pub write_output: bool,
     pub emit_baseline: bool,
@@ -187,6 +192,7 @@ impl Default for CliOptions {
             c4_crosscutting_catalog: false,
             c4_reference_status: false,
             c4_runtime_target_matrix: false,
+            c4_true_audit: false,
             c4_check: false,
             write_output: false,
             emit_baseline: false,
@@ -226,6 +232,7 @@ impl CliOptions {
             || self.c4_crosscutting_catalog
             || self.c4_reference_status
             || self.c4_runtime_target_matrix
+            || self.c4_true_audit
     }
 }
 
@@ -338,6 +345,10 @@ where
             "--c4-runtime-target-matrix" => {
                 opts.c4_runtime_target_matrix = true;
                 opts.mode = "c4-runtime-target-matrix".to_string();
+            }
+            "--c4-true-audit" => {
+                opts.c4_true_audit = true;
+                opts.mode = "c4-true-audit".to_string();
             }
             "--write" => opts.write_output = true,
             "--emit-baseline" => opts.emit_baseline = true,
@@ -513,6 +524,7 @@ where
         + usize::from(opts.c4_crosscutting_catalog)
         + usize::from(opts.c4_reference_status)
         + usize::from(opts.c4_runtime_target_matrix)
+        + usize::from(opts.c4_true_audit)
         + usize::from(opts.strict)
         + usize::from(opts.module.is_some());
     if !opts.help {
@@ -562,25 +574,28 @@ where
             return Err("--check requires --module <name> or a --c4-* mode".to_string());
         }
         if opts.is_c4_mode() {
-            let action_count = usize::from(opts.c4_check)
-                + usize::from(opts.write_output)
-                + usize::from(opts.emit_baseline)
-                + usize::from(opts.dump_counts)
-                + usize::from(opts.selftest)
-                + usize::from(opts.json);
-            if action_count > 1 {
-                return Err(
-                    "Sub-mode flags (--check, --write, --emit-baseline, --dump-counts, --selftest, --json) are mutually exclusive for --c4-* modes"
-                        .to_string(),
-                );
+            if !opts.c4_true_audit {
+                let action_count = usize::from(opts.c4_check)
+                    + usize::from(opts.write_output)
+                    + usize::from(opts.emit_baseline)
+                    + usize::from(opts.dump_counts)
+                    + usize::from(opts.selftest)
+                    + usize::from(opts.json);
+                if action_count > 1 {
+                    return Err(
+                        "Sub-mode flags (--check, --write, --emit-baseline, --dump-counts, --selftest, --json) are mutually exclusive for --c4-* modes"
+                            .to_string(),
+                    );
+                }
             }
             if opts.json
                 && !(opts.c4_economy_no_arbitrage
                     || opts.c4_item_integrity
-                    || opts.c4_d2_reconciliation)
+                    || opts.c4_d2_reconciliation
+                    || opts.c4_true_audit)
             {
                 return Err(
-                    "--json requires --c4-economy-no-arbitrage, --c4-item-integrity, or --c4-d2-reconciliation"
+                    "--json requires --c4-economy-no-arbitrage, --c4-item-integrity, --c4-d2-reconciliation, or --c4-true-audit"
                         .to_string(),
                 );
             }
@@ -660,6 +675,7 @@ pub fn help_text() -> &'static str {
      \x20 --c4-crosscutting-catalog    Validate/generate D8 divergences & table inventory (--check|--write)\n\
      \x20 --c4-reference-status        Run C4 stale-reference & status guard (--check|--selftest)\n\
      \x20 --c4-runtime-target-matrix   Validate/generate runtime target matrix (--check|--write|--selftest|--dump-counts)\n\
+     \x20 --c4-true-audit              Run 6-section canonical C4 completeness & fidelity audit ([--check] [--json] [--data-dir <dir>])\n\
      \x20 --root <dir>                 Override repo root for --check-* and --c4-* modes\n\
      \x20 --clippy-diff                Run diff-scoped cargo clippy regression guard against --base <ref>\n\
      \x20 --base <git-ref>             Base git ref for --clippy-diff (default: upstream/develop)\n\
@@ -707,5 +723,11 @@ mod tests {
         assert!(parse_args(["--c4-runtime-target-matrix", "--check", "--dump-counts"], cwd).is_err());
         assert!(parse_args(["--c4-item-integrity", "--check", "--json"], cwd).is_err());
         assert!(parse_args(["--c4-depth-matrix", "--json"], cwd).is_err());
+
+        let ta = parse_args(["--c4-true-audit", "--check", "--json"], cwd).unwrap();
+        assert!(ta.c4_true_audit && ta.c4_check && ta.json);
+        let tcp = parse_args(["--module", "true_c4_tcp", "--check", "counter_talk"], cwd).unwrap();
+        assert_eq!(tcp.module, Some(OracleModuleName::TrueC4Tcp));
+        assert_eq!(tcp.check_filter.as_deref(), Some("counter_talk"));
     }
 }
