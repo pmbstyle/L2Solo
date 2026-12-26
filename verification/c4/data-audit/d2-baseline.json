@@ -23,6 +23,7 @@
     "data/Items/Armors/c4_a_grade.json": "493252da2ac7c3adc850023284ea27389fc8efe30a6861064b93cee13e66eb08",
     "data/Items/Armors/c4_b_grade.json": "28bf47ce0cdc0d6dfb6b77276631dbfed1fad23b63fb51b08c889753cf598bd7",
     "data/Items/Armors/c4_christmas.json": "185709eb0c9977bd2e8e7e5aeb58a14f386e6dbb67c20ebcd970de374d26da5f",
+    "data/Items/Armors/c4_noblesse_tiara.json": "23a10471649d3a1f6a56ff933f59f2cb13ce50a2fbeda8b2e93809ca3f478a73",
     "data/Items/Armors/c4_recipe_accessories.json": "a339fefccc4d246b9e31bc2e497e6e623b39ab20f5ea68a746705d228e2c2e45",
     "data/Items/Armors/c4_s_grade.json": "e378696f0128659a595e90559dc0b2c200c8e87990c53e890bdb3973eda8a250",
     "data/Items/Armors/c4_sealed_a_grade.json": "f259e2f083ddea99303628fa20e33628d8b859392f3f03ca39640bfeef296900",
@@ -70,6 +71,7 @@
     "data/Items/Others/c4_necropolis_of_saints.json": "e6de0349287f4df67f286a60f69f5515468d377bc8d612192a14c11a1423eb18",
     "data/Items/Others/c4_necropolis_of_the_disciples.json": "d9fe7da2d48d9577f79983b35394040863e055fd2dd1ad78244e46026b719339",
     "data/Items/Others/c4_necropolis_of_worshipers.json": "1034b0c4e3ea87e51ce17bdad2adddea2b6e982edd10e795fe55d874d665f230",
+    "data/Items/Others/c4_noblesse_gate_pass.json": "e884f2fbf2eaf49c646fe229082d06f11a8b39a5fafedd88fa4910c90334f9b0",
     "data/Items/Others/c4_potions.json": "44cba731848a5e6b18fef2c2906fda29605f47154e527d5978a4d44569841ee9",
     "data/Items/Others/c4_quest_298_380_items.json": "994de9f55a9d0a092b7af7c333abb0ddbd64b24679fc653b658b5ed3af8049d8",
     "data/Items/Others/c4_quest_334_items.json": "db8517c6f6092a42900b411b6b02380d6d10e58e8e3a29d537103eab1d062658",
@@ -93,6 +95,7 @@
     "data/Items/Others/c4_wall_of_argos.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
     "data/Items/Others/others.json": "b5f9392542f0ac36c5d377816a8b7426a130d19079133bbd5f8f4bc8dc0cd822",
     "data/Items/Weapons/c4_fishing_rods.json": "ddf543fb3459f6dfe6d26d0c9964b418ab05c26bf7e91159b6ce7a4aebcdaf7a",
+    "data/Items/Weapons/c4_hero_weapons.json": "ec4c3b52752de8e8735bd0197dcf208af057713b573546a0d1ba889b35410fad",
     "data/Items/Weapons/c4_necropolis_of_sacrifice.json": "2619efffb387403aa8d7ea599fb1574d47f2d659c4280c8e8466cb2508ac317e",
     "data/Items/Weapons/c4_raid_bosses.json": "7d32bcea13dd9ba1a80fa655f4d1f456ba4417673959023b757440f85bf4e860",
     "data/Items/Weapons/c4_s_grade.json": "42925f3a979e7aea849071339a181ca3789d5d088d3b2d96eb3810883e0fb03e",
@@ -265,9 +268,9 @@
       6632
     ],
     "localSnapshot": {
-      "fullCatalogIds": 6333,
-      "missingIds": 1516,
-      "missingPublicIds": 1505,
+      "fullCatalogIds": 6346,
+      "missingIds": 1503,
+      "missingPublicIds": 1492,
       "missingFourBuildOnlyIds": 11,
       "localIdsNotInFull": 0
     },
@@ -317,12 +320,12 @@
       ],
       "unexpectedSubdirectories": [],
       "missingSubdirectories": [],
-      "files": 81,
+      "files": 84,
       "nonArrayFiles": [],
-      "arrayRows": 6330,
+      "arrayRows": 6343,
       "rowsWithoutValidSelfId": 0,
-      "uniqueSelfIds": 6330,
-      "fullCatalogSelfIds": 6333,
+      "uniqueSelfIds": 6343,
+      "fullCatalogSelfIds": 6346,
       "grandBossItemIds": [
         6660,
         6661,
@@ -332,8 +335,8 @@
       "duplicates": []
     },
     "itemStackableFlags": {
-      "explicitTrue": 3959,
-      "explicitFalse": 683,
+      "explicitTrue": 3960,
+      "explicitFalse": 695,
       "missingInDataItems": 1688,
       "missingByKind": {
         "Armor.Chain": 71,
@@ -366,9 +369,9 @@
       "badPrices": 0,
       "badMasses": 0,
       "maxPrice": {
-        "value": 48800000,
-        "selfId": 6365,
-        "file": "data/Items/Weapons/c4_raid_bosses.json"
+        "value": 57000000,
+        "selfId": 6611,
+        "file": "data/Items/Weapons/c4_hero_weapons.json"
       },
       "maxMass": {
         "value": 10980,

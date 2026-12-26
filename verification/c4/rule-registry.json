@@ -66973,7 +66973,7 @@
       ]
     },
     "oracle-vectors/c4-table-schema.json": {
-      "sha256": "5adb7e039ac854d8e230fd1fef31ad668279c72647e478ed525a0c33e94ac80c",
+      "sha256": "548451272690fe902c9e790bdf8d3ee0f7dc0babfdd943c5d3bffb4f32df539e",
       "rules": [
         "data.c4_table_schema"
       ],
@@ -67146,7 +67146,7 @@
       ]
     },
     "oracle-vectors/d2-reconciliation.json": {
-      "sha256": "bdec05da9fc59cdca8e201ef03128ea70e81907ae93ce6600f2948f15c190431",
+      "sha256": "91f18f6c37f45031fb07af75f1ad656d7e61a955bfef45e0ca5ebbf1a899e9eb",
       "rules": [
         "shop.price_resolution"
       ],
@@ -67199,7 +67199,7 @@
       ]
     },
     "oracle-vectors/damage-modifiers.json": {
-      "sha256": "ed18fe5e5c2bdc4f181cef1b56e627f6b6b8fb5e61252a49270d834e3f266ecc",
+      "sha256": "ef0266eaeba39ee3fda8c0474f64de6c9c7515f52269d4117f43a4e4744b2ef6",
       "rules": [
         "stats.effect_stat_keys",
         "damage.target_modifiers",
@@ -67611,7 +67611,7 @@
       ]
     },
     "oracle-vectors/item-data-invariants.json": {
-      "sha256": "f9013331f799fc053c1e485c8ca325a783060355c44f62ba621ade1945221d5a",
+      "sha256": "ba9f069393658020702d5bfcec1016bf6620f7ada92309e230bdf910b0dba2d0",
       "rules": [
         "item.data_reference_integrity",
         "craft.recipe_data"
@@ -67635,7 +67635,7 @@
       ]
     },
     "oracle-vectors/item-rules.json": {
-      "sha256": "521582b2262c7b02b0bddf55db1c46e1231aae139745ebd7512da35380882abe",
+      "sha256": "34a15f9b73bb190223d4929779debe289f946692bf86b6672c71e43a56120f04",
       "rules": [
         "item.stackable_semantics",
         "item.data_bounds",
@@ -68580,7 +68580,7 @@
       ]
     },
     "oracle-vectors/shots.json": {
-      "sha256": "37ab5b4ff23c82974edd8e6c7529c073e22f8814cd283009e53f665db242cb69",
+      "sha256": "b25ae6d06ad0433f9f9ad07ccb8b118eb2c6e22ed32b4bc5c5e8150146c635ab",
       "rules": [
         "shot.item_grade_compatibility",
         "shot.loading_consumption",

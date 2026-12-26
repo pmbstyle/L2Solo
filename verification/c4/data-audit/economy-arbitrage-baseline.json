@@ -1,8 +1,8 @@
 {
   "auditId": "c4-economy-no-arbitrage",
   "counts": {
-    "itemFiles": 81,
-    "uniqueItems": 6330,
+    "itemFiles": 84,
+    "uniqueItems": 6343,
     "shopLists": 87,
     "shopEntries": 3832,
     "recipes": 782,

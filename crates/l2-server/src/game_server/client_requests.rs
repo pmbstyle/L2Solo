@@ -514,7 +514,8 @@ impl GameRuntime {
                 None => false,
                 Some(item) => {
                     let hero_indestructible =
-                        super::olympiad::is_hero_weapon_indestructible(item.self_id);
+                        super::olympiad::is_hero_weapon_indestructible(item.self_id)
+                            || super::olympiad::is_noblesse_tiara(item.self_id);
                     if !l2_items_core::eligibility::is_destroyable_item(
                         item.self_id,
                         item.amount,

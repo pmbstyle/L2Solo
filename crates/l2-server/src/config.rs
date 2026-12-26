@@ -505,6 +505,9 @@ pub struct OlympiadConfig {
     /// When `0` (default), weekly `+3` bonus fires every `7` calendar days.
     /// When `> 0`, accelerates each weekly bonus step for isolated tests.
     pub week_seconds: i64,
+    /// When `0` (default), Olympiad cycles use real UTC monthly boundaries.
+    /// When `> 0`, accelerates cycle rollover duration for isolated tests.
+    pub cycle_seconds: i64,
 }
 
 impl Default for OlympiadConfig {
@@ -517,6 +520,7 @@ impl Default for OlympiadConfig {
             match_seconds: l2_siege_core::olympiad::OLYMPIAD_MATCH_SECONDS,
             min_participants: l2_siege_core::olympiad::OLYMPIAD_MIN_PARTICIPANTS,
             week_seconds: 0,
+            cycle_seconds: 0,
         }
     }
 }
@@ -1382,6 +1386,9 @@ fn build_server_config(
     }
     if let Some(v) = get_opt(ini, "Olympiad", "weekSeconds") {
         cfg.olympiad.week_seconds = parse_i64_nonneg("Olympiad", "weekSeconds", v)?;
+    }
+    if let Some(v) = get_opt(ini, "Olympiad", "cycleSeconds") {
+        cfg.olympiad.cycle_seconds = parse_i64_nonneg("Olympiad", "cycleSeconds", v)?;
     }
 
     // [Rift]

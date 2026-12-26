@@ -10,7 +10,7 @@
     {
       "path": "verification/c4/data-audit/d2-baseline.json",
       "scope": "item/recipe/reward/shop/NPC data manifest and full C4 reference closure",
-      "sourceFiles": 204,
+      "sourceFiles": 207,
       "sections": 9
     },
     {
@@ -52,7 +52,7 @@
   ],
   "counts": {
     "tables": 14,
-    "totalBytes": 9155135,
+    "totalBytes": 9157147,
     "ruleConsumers": 28
   },
   "tables": [
@@ -86,9 +86,9 @@
     },
     {
       "path": "data/Skills/Active/active.json",
-      "sha256": "f1195c927bb03c6de87a84f6625ce221a6e9ee5aa29fcf18f4ba9443eab14f94",
-      "bytes": 1661002,
-      "rows": 1270,
+      "sha256": "997c6a1b9eba029ca1d39655b66af88384d039a1237f63f1292581ec7f668ef7",
+      "bytes": 1663014,
+      "rows": 1275,
       "consumers": [
         "resurrect.skill_recovery",
         "resurrect.mass",

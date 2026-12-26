@@ -1,7 +1,7 @@
 //! Unified Honest C4 (Protocol 656) Completeness Map for Layer 1 (0 bots).
 //!
-//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 208
-//! normal-path oracle checks across the 8 verifier modules (204 domain checks
+//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 211
+//! normal-path oracle checks across the 8 verifier modules (207 domain checks
 //! plus 4 harness infrastructure checks), explicitly enumerates every `Blind`
 //! subsystem and remaining JS/MJS tooling debt, and enforces strict check
 //! bijection against the oracle source files on disk.
@@ -247,7 +247,7 @@ pub struct CompletenessMapReport {
 }
 
 /// The 4 harness-infrastructure checks excluded from gameplay contract counts
-/// but explicitly accounted for in the 208/208 check bijection.
+/// but explicitly accounted for in the 211/211 check bijection.
 pub const HARNESS_INFRA_CHECK_IDS: &[&str] = &[
     "lobby_relog::clean_shutdown",
     "lobby_relog::admin_buff_persisted",
@@ -293,7 +293,7 @@ pub const FAIL_ONLY_HARNESS_GUARD_IDS: &[&str] = &[
     "town_npcs::world_sweep_char_setup",
 ];
 
-/// Canonical list of all 208 normal-path check IDs across all 8 oracle modules.
+/// Canonical list of all 211 normal-path check IDs across all 8 oracle modules.
 pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     // lobby_relog (17)
     "lobby_relog::login_server_auth",
@@ -484,7 +484,7 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_party_pets_ai::swimming_drowning_breath",
     "c4_party_pets_ai::fall_damage_live",
     "c4_party_pets_ai::day_night_cycle",
-    // c4_endgame_systems (26)
+    // c4_endgame_systems (29)
     "c4_endgame_systems::fishing_wire_packets_ex_13_to_16",
     "c4_endgame_systems::fishing_full_catch_loop",
     "c4_endgame_systems::crystallize_live",
@@ -507,6 +507,9 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_endgame_systems::seven_signs_full_live_cycle",
     "c4_endgame_systems::dimensional_rift_full_run",
     "c4_endgame_systems::olympiad_live_1v1_match",
+    "c4_endgame_systems::noblesse_full_live_flow",
+    "c4_endgame_systems::hero_full_live_flow",
+    "c4_endgame_systems::grand_epic_bosses_live",
     "c4_endgame_systems::castle_siege_full_loop",
     "c4_endgame_systems::manor_full_loop",
     "c4_endgame_systems::clan_lv3_to_5_skills_notices",
@@ -2212,27 +2215,27 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d8.noblesse_full_live_flow",
         domain: DomainId::Domain8,
         title: "Noblesse full live flow (grant, Tiara, Noblesse Blessing 1323, teleports)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage verifying Noblesse grant, Tiara, Blessing skill 1323 persistence, and Noblesse teleports.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_endgame_systems::noblesse_full_live_flow"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d8.hero_full_live_flow",
         domain: DomainId::Domain8,
         title: "Hero full live flow (election, aura, Hero skills 395/396/1374..1376, Hero Voice, Infinity weapon)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for Hero election, aura, Hero skills, Hero Voice chat, and Infinity weapon grant.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_endgame_systems::hero_full_live_flow"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d8.grand_epic_bosses_live",
         domain: DomainId::Domain8,
         title: "Grand/Epic Bosses live (Antharas, Valakas, Baium, Queen Ant, Core, Orfen, Zaken)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for Epic Boss lairs, entrance quests, wake-up, AI, respawn timers, and epic jewel drops.",
+        status: ContractStatus::SmokeOnly,
+        linked_checks: &["c4_endgame_systems::grand_epic_bosses_live"],
+        gap_reason: "Live E2E covers Queen Ant/Core/Orfen/Antharas alive spawns, Heart of Warding Portal Stone lair entry, Queen Ant Lv48 Attack (0x05) vs Lv76 Raid Curse (4515), respawn schedule check, and alive state surviving restart; boss kill, killed-boss respawn persistence, Valakas/Baium/Zaken templates/lairs/jewels (6656..=6659), entrance quests Q337/Q348, wake-up AI, and deterministic epic jewel drops remain unverified or unimplemented.",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2658,13 +2661,13 @@ fn extract_module_check_literals(src: &str) -> BTreeSet<String> {
     ids
 }
 
-/// Validates structural invariants, exact 208/208 check bijection, and (when
+/// Validates structural invariants, exact 211/211 check bijection, and (when
 /// `repo_root` contains `crates/l2-base-c4-verifier/src/oracles/`) exact
 /// correspondence with all oracle source literals on disk.
 pub fn validate_c4_map(repo_root: Option<&Path>) -> Result<(), String> {
-    if ALL_ORACLE_CHECK_IDS.len() != 208 {
+    if ALL_ORACLE_CHECK_IDS.len() != 211 {
         return Err(format!(
-            "ALL_ORACLE_CHECK_IDS must have 208 entries, found {}",
+            "ALL_ORACLE_CHECK_IDS must have 211 entries, found {}",
             ALL_ORACLE_CHECK_IDS.len()
         ));
     }

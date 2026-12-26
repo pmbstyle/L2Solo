@@ -33,6 +33,7 @@ const CONSOLE_ATTACK_FAILED: i32 = 158;
 const DOT_DEFAULT_INTERVAL_MS: u64 = 3000;
 pub(super) const HOT_DEFAULT_INTERVAL_MS: u64 = 1000;
 pub(super) const RAID_CURSE_SKILL_ID: u32 = 4215;
+pub(super) const BLESSING_OF_NOBLESSE_SKILL_ID: u32 = 1323;
 pub(super) const RAID_PETRIFICATION_SKILL_ID: u32 = 4515;
 const RAID_CURSE_DURATION_MS: u64 = 60 * 60 * 1000;
 const RAID_PETRIFICATION_DURATION_MS: u64 = 120 * 1000;
@@ -1825,6 +1826,32 @@ pub(super) fn clear_effects_preserving_henna(effects: &mut Vec<ActiveEffect>) ->
         e.kind == EffectKind::ItemPassive && e.key == super::henna::HENNA_EFFECT_KEY
     });
     effects.len() != before
+}
+
+/// Clears active effects on player death. If `Blessing of Noblesse` (1323) is
+/// active and unexpired, consumes 1323 and removes debuffs while preserving all
+/// remaining buffs (songs/dances/buffs) and Henna stats.
+/// Returns `(changed, preserved_buffs)`.
+pub(super) fn clear_effects_on_death(effects: &mut Vec<ActiveEffect>, now_ms: u64) -> (bool, bool) {
+    let has_noblesse_blessing = effects.iter().any(|e| {
+        e.id == BLESSING_OF_NOBLESSE_SKILL_ID
+            && e.kind == EffectKind::Buff
+            && e.expires_at_ms.is_none_or(|exp| exp > now_ms)
+    });
+    if !has_noblesse_blessing {
+        return (clear_effects_preserving_henna(effects), false);
+    }
+    let before = effects.len();
+    effects.retain(|e| {
+        if e.kind == EffectKind::ItemPassive && e.key == super::henna::HENNA_EFFECT_KEY {
+            return true;
+        }
+        if e.id == BLESSING_OF_NOBLESSE_SKILL_ID && e.kind == EffectKind::Buff {
+            return false;
+        }
+        e.category != "debuff" && e.expires_at_ms.is_none_or(|exp| exp > now_ms)
+    });
+    (effects.len() != before, true)
 }
 
 #[cfg(test)]

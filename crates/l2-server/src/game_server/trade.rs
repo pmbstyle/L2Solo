@@ -786,6 +786,7 @@ impl GameRuntime {
         if !is_tradeable_item(&self.world_data, item)
             || pet_locked
             || super::olympiad::is_hero_weapon_untradeable(item.self_id)
+            || super::olympiad::is_noblesse_tiara(item.self_id)
         {
             send_action_failed(state, conn_id, outbound);
             return;

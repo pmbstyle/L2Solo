@@ -6803,6 +6803,1069 @@ fn check_d8_olympiad_live_1v1_match(
     res
 }
 
+
+const MONUMENT_OF_HEROES_GODDARD_ID: i32 = 8690;
+const MONUMENT_OF_HEROES_GODDARD_SPOT: (i32, i32, i32) = (147_408, -55_232, -2_728);
+const GATEKEEPER_CLARISSA_GIRAN_ID: i32 = 7080;
+const GATEKEEPER_CLARISSA_GIRAN_SPOT: (i32, i32, i32) = (83_396, 147_904, -3_404);
+const HEART_OF_WARDING_ID: i32 = 12_250;
+const HEART_OF_WARDING_SPOT: (i32, i32, i32) = (154_695, 121_097, -3_757);
+const NOBLESSE_TIARA_ID: i32 = 7694;
+const NOBLESSE_GATE_PASS_ID: i32 = 6651;
+const SOUL_ORE_ID: i32 = 1785;
+const SPIRIT_ORE_ID: i32 = 3031;
+const CHAT_HERO_VOICE_KIND: i32 = 17;
+
+fn decode_noble_hero_tail(body: &[u8], expected_opcode: u8) -> Option<(u8, u8)> {
+    let mut r = PacketReader::new(body);
+    if r.opcode()? != expected_opcode {
+        return None;
+    }
+    match expected_opcode {
+        0x04 => {
+            // UserInfo: skip header up to cubics, then fixed tail to noble/hero bytes.
+            for _ in 0..5 { let _ = r.read_d().ok()?; }
+            let _ = r.read_s().ok()?;
+            for _ in 0..71 { let _ = r.read_d().ok()?; }
+            for _ in 0..4 { let _ = r.read_f().ok()?; }
+            for _ in 0..4 { let _ = r.read_d().ok()?; }
+            let _ = r.read_s().ok()?;
+            for _ in 0..5 { let _ = r.read_d().ok()?; }
+            for _ in 0..3 { let _ = r.read_c().ok()?; }
+            for _ in 0..2 { let _ = r.read_d().ok()?; }
+            let cubics = usize::try_from(r.read_h().ok()?).ok()?;
+            for _ in 0..cubics { let _ = r.read_h().ok()?; }
+            let _ = r.read_c().ok()?;
+            let _ = r.read_d().ok()?;
+            let _ = r.read_c().ok()?;
+            for _ in 0..8 { let _ = r.read_d().ok()?; }
+            let _ = r.read_h().ok()?;
+            let _ = r.read_h().ok()?;
+            let _ = r.read_d().ok()?;
+            let _ = r.read_h().ok()?;
+            for _ in 0..4 { let _ = r.read_d().ok()?; }
+            let _ = r.read_c().ok()?; // enchant_effect
+            let _ = r.read_c().ok()?; // team_circle
+            let _ = r.read_d().ok()?; // large_crest_id
+            Some((r.read_c().ok()?, r.read_c().ok()?))
+        }
+        0x03 => {
+            // CharInfo: skip header up to cubics, then fixed tail to noble/hero bytes.
+            for _ in 0..5 { let _ = r.read_d().ok()?; }
+            let _ = r.read_s().ok()?;
+            for _ in 0..28 { let _ = r.read_d().ok()?; }
+            for _ in 0..4 { let _ = r.read_f().ok()?; }
+            for _ in 0..3 { let _ = r.read_d().ok()?; }
+            let _ = r.read_s().ok()?;
+            for _ in 0..5 { let _ = r.read_d().ok()?; }
+            for _ in 0..7 { let _ = r.read_c().ok()?; }
+            let cubics = usize::try_from(r.read_h().ok()?).ok()?;
+            for _ in 0..cubics { let _ = r.read_h().ok()?; }
+            let _ = r.read_c().ok()?;
+            let _ = r.read_d().ok()?;
+            let _ = r.read_c().ok()?;
+            let _ = r.read_h().ok()?;
+            for _ in 0..3 { let _ = r.read_d().ok()?; }
+            let _ = r.read_c().ok()?; // enchant_effect
+            let _ = r.read_c().ok()?; // team_circle
+            let _ = r.read_d().ok()?; // large_crest_id
+            Some((r.read_c().ok()?, r.read_c().ok()?))
+        }
+        _ => None,
+    }
+}
+
+fn read_hero_row_ro(
+    db_path: &Path,
+    char_name: &str,
+) -> Result<Option<(bool, bool, Option<i64>)>, String> {
+    let conn = open_db_readonly(db_path)?;
+    let char_id: i64 = conn
+        .query_row(
+            "SELECT id FROM characters WHERE name = ?1",
+            rusqlite::params![char_name],
+            |r| r.get(0),
+        )
+        .map_err(|e| format!("lookup char '{char_name}': {e}"))?;
+    let mut stmt = conn
+        .prepare("SELECT stand_by, abilities_active, weapon_item_id FROM heroes WHERE char_id = ?1")
+        .map_err(|e| format!("prepare heroes: {e}"))?;
+    let mut rows = stmt
+        .query(rusqlite::params![char_id])
+        .map_err(|e| format!("query heroes: {e}"))?;
+    if let Some(r) = rows.next().map_err(|e| format!("next heroes: {e}"))? {
+        let sb: i64 = r.get(0).map_err(|e| format!("col 0: {e}"))?;
+        let active: i64 = r.get(1).map_err(|e| format!("col 1: {e}"))?;
+        let wpn: Option<i64> = r.get(2).map_err(|e| format!("col 2: {e}"))?;
+        Ok(Some((sb != 0, active != 0, wpn)))
+    } else {
+        Ok(None)
+    }
+}
+
+fn read_raid_boss_respawn_ro(db_path: &Path, boss_id: u32) -> Result<Option<i64>, String> {
+    let conn = open_db_readonly(db_path)?;
+    let mut stmt = conn
+        .prepare("SELECT respawn_at_ms FROM raid_boss_state WHERE boss_id = ?1")
+        .map_err(|e| format!("prepare raid_boss_state: {e}"))?;
+    let mut rows = stmt
+        .query(rusqlite::params![i64::from(boss_id)])
+        .map_err(|e| format!("query raid_boss_state: {e}"))?;
+    if let Some(r) = rows.next().map_err(|e| format!("next raid_boss_state: {e}"))? {
+        Ok(Some(r.get(0).map_err(|e| format!("col 0: {e}"))?))
+    } else {
+        Ok(None)
+    }
+}
+
+fn latest_user_info_noble_hero(client: &C4WireClient, since_seq: u64, actor_id: i32) -> Option<(u8, u8)> {
+    client
+        .packets_from(since_seq)
+        .filter(|p| {
+            p.opcode == Some(0x04)
+                && decode_user_info(&p.body).is_ok_and(|u| u.actor_id == actor_id)
+        })
+        .filter_map(|p| decode_noble_hero_tail(&p.body, 0x04))
+        .last()
+}
+
+fn latest_char_info_noble_hero(observer: &C4WireClient, since_seq: u64, target_id: i32) -> Option<(u8, u8)> {
+    observer
+        .packets_from(since_seq)
+        .filter(|p| {
+            p.opcode == Some(0x03)
+                && decode_char_info(&p.body).is_ok_and(|ci| ci.actor_id == target_id)
+        })
+        .filter_map(|p| decode_noble_hero_tail(&p.body, 0x03))
+        .last()
+}
+
+fn kill_player_live(
+    killer: &mut C4WireClient,
+    victim: &mut C4WireClient,
+    victim_id: i32,
+    spot: (i32, i32, i32),
+    timeout: Duration,
+) -> Result<u64, String> {
+    let seq_v = victim.next_seq();
+    let _ = select_target(killer, victim_id, spot.0, spot.1, spot.2, timeout);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while Instant::now() < deadline {
+        let _ = killer.attack(victim_id, spot.0, spot.1, spot.2, true);
+        killer.pump(Duration::from_millis(250));
+        victim.pump(Duration::from_millis(250));
+        if victim.packets_from(seq_v).any(|p| {
+            p.opcode == Some(0x06)
+                && decode_die(&p.body).is_ok_and(|d| d.object_id == victim_id)
+        }) {
+            return Ok(seq_v);
+        }
+    }
+    Err(format!("victim {victim_id} did not die within 20s"))
+}
+
+fn check_d8_noblesse_full_live_flow(
+    config: &OracleConfig,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    let extra_ini = "[General]\nspRate = 25000\n";
+    let (harness, game_port) = spawn_isolated_d8_harness(config, extra_ini, "l2-oracle-d8-noble-")
+        .map_err(fail_msg)?;
+    let db_path = harness.db_path().to_path_buf();
+
+    let res = (|| -> Result<String, (String, Option<String>)> {
+        let mut c1 = login_or_create_char(game_port, ACCOUNT_1, CHAR_1, 0, timeout)
+            .map_err(fail_msg)?
+            .0;
+        let mut c2 = login_or_create_char(game_port, ACCOUNT_2, CHAR_2, 0, timeout)
+            .map_err(fail_msg)?
+            .0;
+        let c1_id = c1.actor_id().ok_or_else(|| fail_msg("missing c1 actor_id"))?;
+
+        admin_set_level(&mut c1, 74, timeout).map_err(fail_msg)?;
+        admin_set_level(&mut c2, 76, timeout).map_err(fail_msg)?;
+        admin_change_class(&mut c2, 1, timeout).map_err(fail_msg)?;
+        admin_change_class(&mut c2, 2, timeout).map_err(fail_msg)?;
+        admin_change_class(&mut c2, 88, timeout).map_err(fail_msg)?;
+        equip_admin_weapon(&mut c2, "weapon-s", 6364, timeout).map_err(fail_msg)?;
+        admin_give_item_cmd(&mut c2, CHAR_2, 1467, 200, timeout).map_err(fail_msg)?;
+        c2.auto_soulshot(1467, true).map_err(fail_msg)?;
+
+        // Neg 1: Lv 74 cannot receive Noblesse; noble flag is 0 and no Tiara 7694.
+        let seq_n1 = c1.next_seq();
+        let _ = admin_grant_noblesse_cmd(&mut c1, CHAR_1, timeout);
+        let n1_db = read_olympiad_noble_full_ro(&db_path, CHAR_1).map_err(fail_msg)?;
+        let t1_pre = read_char_item_qty_ro(&db_path, CHAR_1, NOBLESSE_TIARA_ID).map_err(fail_msg)?;
+        if !c1.packets_from(seq_n1).any(|p| p.opcode == Some(0x25)) || n1_db.is_some() || t1_pre != 0 {
+            return Err(fail_ev(
+                "Lv 74 Noblesse negative control failed",
+                format!("n1_db={n1_db:?}, tiara_qty={t1_pre}"),
+            ));
+        }
+
+        // Neg 2: non-Noblesse Gatekeeper menu lacks Noblesse teleport and direct bypass is rejected.
+        let gk_html_non_noble = talk_to_npc_at(
+            &mut c1,
+            GATEKEEPER_CLARISSA_GIRAN_ID,
+            GATEKEEPER_CLARISSA_GIRAN_SPOT,
+            timeout,
+        )
+        .map_err(|e| fail_ev("talk Clarissa (non-noble) failed", e))?;
+        let seq_nt_neg = c1.next_seq();
+        c1.bypass("gatekeeper-teleport noblesse-list").map_err(fail_msg)?;
+        let nt_neg_html = c1
+            .wait_packet(seq_nt_neg, timeout, |p| p.opcode == Some(0x0f))
+            .ok()
+            .and_then(|p| decode_npc_html_message(&p.body).ok())
+            .map(|h| h.html)
+            .unwrap_or_default();
+        c1.pump(Duration::from_millis(150));
+        if gk_html_non_noble.1.contains("noblesse-list")
+            || !c1.packets_from(seq_nt_neg).any(|p| p.opcode == Some(0x25))
+            || !nt_neg_html.contains("Only Noblesse")
+        {
+            return Err(fail_ev(
+                "non-Noblesse teleport negative control failed",
+                format!("menu_has_link={}, refusal={nt_neg_html}", gk_html_non_noble.1.contains("noblesse-list")),
+            ));
+        }
+
+        // Neg 3: Without Blessing of Noblesse (1323), buffs are wiped on death and town restart.
+        admin_teleport_and_appear(&mut c1, LV10_ORC_SPOT.0, LV10_ORC_SPOT.1, LV10_ORC_SPOT.2, timeout)
+            .map_err(fail_msg)?;
+        admin_teleport_and_appear(&mut c2, LV10_ORC_SPOT.0 + 40, LV10_ORC_SPOT.1, LV10_ORC_SPOT.2, timeout)
+            .map_err(fail_msg)?;
+        let seq_buf_neg = c1.next_seq();
+        admin_full_buff(&mut c1, timeout).map_err(fail_msg)?;
+        let pre_neg_buffs = c1
+            .wait_packet(seq_buf_neg, timeout, |p| {
+                p.opcode == Some(0x7f)
+                    && decode_abnormal_status_entries(&p.body).is_ok_and(|e| !e.is_empty())
+            })
+            .ok()
+            .and_then(|p| decode_abnormal_status_entries(&p.body).ok())
+            .unwrap_or_default();
+        if pre_neg_buffs.is_empty() {
+            return Err(fail_msg("admin-full-buff produced no active buffs before neg death"));
+        }
+        let seq_die_neg = kill_player_live(&mut c2, &mut c1, c1_id, LV10_ORC_SPOT, timeout)
+            .map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(250));
+        let post_die_neg_empty = c1.packets_from(seq_die_neg).any(|p| {
+            p.opcode == Some(0x7f)
+                && decode_abnormal_status_entries(&p.body).is_ok_and(|e| e.is_empty())
+        });
+        if !post_die_neg_empty {
+            return Err(fail_msg("buffs were NOT wiped on death without Blessing of Noblesse 1323"));
+        }
+        let seq_rp_neg = c1.next_seq();
+        c1.restart_point(0).map_err(fail_msg)?;
+        c1.wait_packet(seq_rp_neg, timeout, |p| {
+            p.opcode == Some(0x28)
+                && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == c1_id)
+        })
+        .map_err(|e| fail_ev("c1 RestartPoint after neg death failed", e))?;
+        c1.pump(Duration::from_millis(200));
+
+        // Pos 1: Level 76 -> grant Noblesse -> UserInfo/CharInfo noble=1, 8 skills, Tiara 7694 equip + indestructible.
+        admin_set_level(&mut c1, 76, timeout).map_err(fail_msg)?;
+        let seq_grant = c1.next_seq();
+        admin_grant_noblesse_cmd(&mut c1, CHAR_1, timeout).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(300));
+        let skills_after = c1
+            .packets_from(seq_grant)
+            .filter(|p| p.opcode == Some(0x58))
+            .filter_map(|p| decode_skills_list(&p.body).ok())
+            .last()
+            .map(|sl| sl.skills.into_iter().map(|s| s.id).collect::<Vec<_>>())
+            .unwrap_or_default();
+        for want_sid in [325, 326, 327, 1323, 1324, 1325, 1326, 1327] {
+            if !skills_after.contains(&want_sid) {
+                return Err(fail_ev(
+                    "Noblesse skill missing from SkillsList (0x58)",
+                    format!("missing={want_sid}, got={skills_after:?}"),
+                ));
+            }
+        }
+        let ui_nh = latest_user_info_noble_hero(&c1, seq_grant, c1_id);
+        if !matches!(ui_nh, Some((1, _))) {
+            let ui_debug: Vec<String> = c1
+                .packets_from(seq_grant)
+                .filter(|p| p.opcode == Some(0x04))
+                .map(|p| {
+                    let dec = decode_user_info(&p.body).map(|u| u.actor_id).map_err(|e| e.to_string());
+                    let tail = if p.body.len() >= 20 { p.body[p.body.len() - 20..].to_vec() } else { p.body.clone() };
+                    format!("len={} dec={dec:?} tail={tail:02x?}", p.body.len())
+                })
+                .collect();
+            return Err(fail_ev(
+                "UserInfo noble flag != 1 after grant",
+                format!("got={ui_nh:?}, c1_id={c1_id}, uis={ui_debug:?}"),
+            ));
+        }
+        let tiara_entry = c1
+            .packets_from(seq_grant)
+            .filter(|p| p.opcode == Some(0x1b))
+            .filter_map(|p| decode_items_list(&p.body).ok())
+            .last()
+            .and_then(|il| il.items.into_iter().find(|i| i.item_id == NOBLESSE_TIARA_ID))
+            .ok_or_else(|| fail_msg("Noblesse Tiara 7694 missing from ItemsList after grant"))?;
+
+        // Observe c1 CharInfo noble=1 from c2 after teleporting together.
+        admin_teleport_and_appear(&mut c1, LV10_ORC_SPOT.0, LV10_ORC_SPOT.1, LV10_ORC_SPOT.2, timeout)
+            .map_err(fail_msg)?;
+        let seq_c2_obs = c2.next_seq();
+        admin_teleport_and_appear(&mut c2, LV10_ORC_SPOT.0 + 40, LV10_ORC_SPOT.1, LV10_ORC_SPOT.2, timeout)
+            .map_err(fail_msg)?;
+        c2.pump(Duration::from_millis(300));
+        let ci_nh = latest_char_info_noble_hero(&c2, seq_c2_obs, c1_id);
+        if !matches!(ci_nh, Some((1, _))) {
+            return Err(fail_ev("observer CharInfo noble flag != 1", format!("got={ci_nh:?}")));
+        }
+
+        // Equip Noblesse Tiara (7694) live and confirm hair slot (1 << 16).
+        let seq_eq = c1.next_seq();
+        c1.use_item(tiara_entry.object_id).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(250));
+        let tiara_eq = c1
+            .packets_from(seq_eq)
+            .filter(|p| p.opcode == Some(0x1b))
+            .filter_map(|p| decode_items_list(&p.body).ok())
+            .last()
+            .and_then(|il| il.items.into_iter().find(|i| i.item_id == NOBLESSE_TIARA_ID));
+        if !tiara_eq.as_ref().is_some_and(|i| i.equipped && i.body_part == (1u32 << 16)) {
+            return Err(fail_ev("Noblesse Tiara 7694 failed to equip in hair slot", format!("entry={tiara_eq:?}")));
+        }
+
+        // Neg 4: Tiara 7694 cannot be destroyed.
+        let seq_del = c1.next_seq();
+        c1.trash_item(tiara_entry.object_id, 1).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(200));
+        let tiara_qty_post = read_char_item_qty_ro(&db_path, CHAR_1, NOBLESSE_TIARA_ID).map_err(fail_msg)?;
+        if !c1.packets_from(seq_del).any(|p| p.opcode == Some(0x25)) || tiara_qty_post != 1 {
+            return Err(fail_ev("Noblesse Tiara destroy was NOT blocked", format!("qty={tiara_qty_post}")));
+        }
+
+        // Neg 5: Casting 1323 without Spirit Ore (3031) must fail.
+        let _ = select_target(&mut c1, c1_id, LV10_ORC_SPOT.0, LV10_ORC_SPOT.1, LV10_ORC_SPOT.2, timeout);
+        let seq_no_ore = c1.next_seq();
+        c1.skill_use(1323, false, false).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(350));
+        let applied_without_ore = c1.packets_from(seq_no_ore).any(|p| {
+            p.opcode == Some(0x7f)
+                && decode_abnormal_status_entries(&p.body)
+                    .is_ok_and(|e| e.iter().any(|x| x.0 == 1323))
+        });
+        if applied_without_ore {
+            return Err(fail_msg("Blessing of Noblesse 1323 applied without Spirit Ore 3031"));
+        }
+
+        // Pos 2: Give 20 Spirit Ore, buff, cast 1323 (consumes 5), die live -> 1323 consumed & buffs preserved!
+        admin_give_item_cmd(&mut c1, CHAR_1, SPIRIT_ORE_ID, 20, timeout).map_err(fail_msg)?;
+        let seq_buf_pos = c1.next_seq();
+        admin_full_buff(&mut c1, timeout).map_err(fail_msg)?;
+        let pre_pos_buffs: Vec<i32> = c1
+            .wait_packet(seq_buf_pos, timeout, |p| {
+                p.opcode == Some(0x7f)
+                    && decode_abnormal_status_entries(&p.body).is_ok_and(|e| !e.is_empty())
+            })
+            .ok()
+            .and_then(|p| decode_abnormal_status_entries(&p.body).ok())
+            .map(|v| v.into_iter().map(|x| x.0).collect())
+            .unwrap_or_default();
+        if pre_pos_buffs.is_empty() {
+            return Err(fail_msg("admin-full-buff produced no buffs before positive 1323 death test"));
+        }
+        let _ = select_target(&mut c1, c1_id, LV10_ORC_SPOT.0, LV10_ORC_SPOT.1, LV10_ORC_SPOT.2, timeout);
+        let seq_cast_1323 = c1.next_seq();
+        c1.skill_use(1323, false, false).map_err(fail_msg)?;
+        let pre_with_1323 = c1
+            .wait_packet(seq_cast_1323, Duration::from_secs(10), |p| {
+                p.opcode == Some(0x7f)
+                    && decode_abnormal_status_entries(&p.body)
+                        .is_ok_and(|e| e.iter().any(|x| x.0 == 1323))
+            })
+            .map_err(|e| fail_ev("Blessing of Noblesse 1323 did not appear in AbnormalStatusUpdate", e))?;
+        // Snapshot the surviving buffs after C4 20-slot FIFO displacement from casting 1323.
+        let pre_pos_buffs: Vec<i32> = decode_abnormal_status_entries(&pre_with_1323.body)
+            .map_err(|e| fail_msg(e.to_string()))?
+            .into_iter()
+            .map(|x| x.0)
+            .filter(|&sid| sid != 1323)
+            .collect();
+        if pre_pos_buffs.len() < 10 {
+            return Err(fail_ev("too few surviving buffs alongside 1323", format!("{pre_pos_buffs:?}")));
+        }
+        let ore_after = read_char_item_qty_ro(&db_path, CHAR_1, SPIRIT_ORE_ID).map_err(fail_msg)?;
+        if ore_after != 15 {
+            return Err(fail_ev("Spirit Ore 3031 consumption mismatch for 1323", format!("want=15, got={ore_after}")));
+        }
+
+        let seq_die_pos = kill_player_live(&mut c2, &mut c1, c1_id, LV10_ORC_SPOT, timeout)
+            .map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(300));
+        let post_die_buffs: Vec<i32> = c1
+            .packets_from(seq_die_pos)
+            .filter(|p| p.opcode == Some(0x7f))
+            .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
+            .last()
+            .map(|v| v.into_iter().map(|x| x.0).collect())
+            .unwrap_or_default();
+        if post_die_buffs.contains(&1323)
+            || !pre_pos_buffs.iter().all(|sid| post_die_buffs.contains(sid))
+        {
+            return Err(fail_ev(
+                "Blessing of Noblesse 1323 did not consume self & preserve buffs across death",
+                format!("pre={pre_pos_buffs:?}, post={post_die_buffs:?}"),
+            ));
+        }
+        let seq_rp_pos = c1.next_seq();
+        c1.restart_point(0).map_err(fail_msg)?;
+        c1.wait_packet(seq_rp_pos, timeout, |p| {
+            p.opcode == Some(0x28)
+                && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == c1_id)
+        })
+        .map_err(|e| fail_ev("c1 RestartPoint after pos death failed", e))?;
+        c1.pump(Duration::from_millis(250));
+        if let Some(last_abn) = c1
+            .packets_from(seq_rp_pos)
+            .filter(|p| p.opcode == Some(0x7f))
+            .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
+            .last()
+        {
+            let ids: Vec<i32> = last_abn.into_iter().map(|x| x.0).collect();
+            if ids.contains(&1323) || !pre_pos_buffs.iter().all(|sid| ids.contains(sid)) {
+                return Err(fail_ev("surviving buffs changed on town respawn", format!("pre={pre_pos_buffs:?}, post={ids:?}")));
+            }
+        }
+
+        // Pos 3: Noblesse Gatekeeper Teleport (negative without 6651, positive with 2 -> 1).
+        let gk_html_noble = talk_to_npc_at(
+            &mut c1,
+            GATEKEEPER_CLARISSA_GIRAN_ID,
+            GATEKEEPER_CLARISSA_GIRAN_SPOT,
+            timeout,
+        )
+        .map_err(|e| fail_ev("talk Clarissa (noble) failed", e))?;
+        if !gk_html_noble.1.contains("noblesse-list") {
+            return Err(fail_ev("Noblesse Gatekeeper menu missing noblesse-list link", gk_html_noble.1));
+        }
+        let seq_nl = c1.next_seq();
+        c1.bypass("gatekeeper-teleport noblesse-list").map_err(fail_msg)?;
+        let nl_html = c1
+            .wait_packet(seq_nl, timeout, |p| p.opcode == Some(0x0f))
+            .ok()
+            .and_then(|p| decode_npc_html_message(&p.body).ok())
+            .map(|h| h.html)
+            .unwrap_or_default();
+        if !nl_html.contains("noble-2") {
+            return Err(fail_ev("noblesse-list missing noble-2 (Aden)", nl_html));
+        }
+        let seq_np_neg = c1.next_seq();
+        c1.bypass("gatekeeper-teleport noble-2").map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(200));
+        if !c1.packets_from(seq_np_neg).any(|p| p.opcode == Some(0x25))
+            || c1.packets_from(seq_np_neg).any(|p| p.opcode == Some(0x28))
+        {
+            return Err(fail_msg("Noblesse teleport succeeded without Gate Pass 6651"));
+        }
+        admin_give_item_cmd(&mut c1, CHAR_1, NOBLESSE_GATE_PASS_ID, 2, timeout).map_err(fail_msg)?;
+        talk_to_npc_at(
+            &mut c1,
+            GATEKEEPER_CLARISSA_GIRAN_ID,
+            GATEKEEPER_CLARISSA_GIRAN_SPOT,
+            timeout,
+        )
+        .map_err(|e| fail_ev("re-talk Clarissa after give pass failed", e))?;
+        let seq_np_pos = c1.next_seq();
+        c1.bypass("gatekeeper-teleport noble-2").map_err(fail_msg)?;
+        let tp_pkt = c1
+            .wait_packet(seq_np_pos, timeout, |p| {
+                p.opcode == Some(0x28)
+                    && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == c1_id)
+            })
+            .map_err(|e| fail_ev("Noblesse teleport noble-2 missing 0x28", e))?;
+        let tp = decode_teleport_to_location(&tp_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
+        let passes_after = read_char_item_qty_ro(&db_path, CHAR_1, NOBLESSE_GATE_PASS_ID).map_err(fail_msg)?;
+        if dist_2d_i32(tp.x, tp.y, 146_783, 25_808) > 300.0 || passes_after != 1 {
+            return Err(fail_ev(
+                "Noblesse teleport landing or Gate Pass debit mismatch",
+                format!("tp={tp:?}, passes_after={passes_after}"),
+            ));
+        }
+
+        let _ = c2.logout_graceful(Duration::from_secs(2));
+        let _ = c1.logout_graceful(Duration::from_secs(2));
+        Ok(format!(
+            "Noblesse full live flow verified: Lv74 neg, grant noble=1 (UI+CI) + 8 skills, Tiara 7694 equip+indestructible, 1323 ore(20->15) + buff preservation across live death ({} buffs kept, neg wiped), Gate Pass teleport (2->1)",
+            pre_pos_buffs.len()
+        ))
+    })();
+
+    finalize_harness(&mut OracleCtx::new(GROUP), harness);
+    res
+}
+
+fn check_d8_hero_full_live_flow(
+    config: &OracleConfig,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    let extra_ini = "[General]\nspRate = 25000\n\n[Olympiad]\nwindowStartHour = 0\nwindowEndHour = 24\npreNoticeSeconds = 0\nprepSeconds = 1\nmatchSeconds = 120\nminParticipants = 2\ncycleSeconds = 110\n";
+    let (harness, game_port) = spawn_isolated_d8_harness(config, extra_ini, "l2-oracle-d8-hero-")
+        .map_err(fail_msg)?;
+    let db_path = harness.db_path().to_path_buf();
+
+    let res = (|| -> Result<String, (String, Option<String>)> {
+        let mut c1 = login_or_create_char(game_port, ACCOUNT_1, CHAR_1, 0, timeout)
+            .map_err(fail_msg)?
+            .0;
+        let mut c2 = login_or_create_char(game_port, ACCOUNT_2, CHAR_2, 10, timeout)
+            .map_err(fail_msg)?
+            .0;
+        let mut c3 = login_or_create_char(game_port, SSQ_ACCOUNT_3, SSQ_CHAR_3, 0, timeout)
+            .map_err(fail_msg)?
+            .0;
+        let c1_id = c1.actor_id().ok_or_else(|| fail_msg("missing c1 actor_id"))?;
+        let c2_id = c2.actor_id().ok_or_else(|| fail_msg("missing c2 actor_id"))?;
+
+        // Park c3 in Giran (far outside Goddard AOI) to prove Hero Voice global reach.
+        admin_teleport_and_appear(&mut c3, GIRAN_SQUARE.0, GIRAN_SQUARE.1, GIRAN_SQUARE.2, timeout)
+            .map_err(fail_msg)?;
+
+        admin_set_level(&mut c1, 76, timeout).map_err(fail_msg)?;
+        admin_change_class(&mut c1, 1, timeout).map_err(fail_msg)?;
+        admin_change_class(&mut c1, 2, timeout).map_err(fail_msg)?;
+        admin_change_class(&mut c1, 88, timeout).map_err(fail_msg)?;
+        // Naked Lv76 Archmage (94) opponent keeps 5 real non-classed matches fast (~50s total).
+        admin_set_level(&mut c2, 76, timeout).map_err(fail_msg)?;
+        admin_change_class(&mut c2, 11, timeout).map_err(fail_msg)?;
+        admin_change_class(&mut c2, 12, timeout).map_err(fail_msg)?;
+        admin_change_class(&mut c2, 94, timeout).map_err(fail_msg)?;
+        admin_grant_noblesse_cmd(&mut c1, CHAR_1, timeout).map_err(fail_msg)?;
+        admin_grant_noblesse_cmd(&mut c2, CHAR_2, timeout).map_err(fail_msg)?;
+        equip_admin_weapon(&mut c1, "weapon-s", 6364, timeout).map_err(fail_msg)?;
+        admin_give_item_cmd(&mut c1, CHAR_1, 1467, 500, timeout).map_err(fail_msg)?;
+        c1.auto_soulshot(1467, true).map_err(fail_msg)?;
+
+        // Run 5 REAL live 1v1 Olympiad matches so c1 legitimately satisfies hero_min_matches=5, wins>=1.
+        for round in 1..=5 {
+            talk_to_npc_at(&mut c1, OLYMPIAD_MANAGER_GODDARD_ID, OLYMPIAD_MANAGER_GODDARD_SPOT, timeout)
+                .map_err(|e| fail_ev(format!("round {round} talk Oly Mgr c1"), e))?;
+            let seq_r1 = c1.next_seq();
+            c1.bypass("olympiad register-nonclassed").map_err(fail_msg)?;
+            c1.pump(Duration::from_millis(120));
+
+            talk_to_npc_at(&mut c2, OLYMPIAD_MANAGER_GODDARD_ID, OLYMPIAD_MANAGER_GODDARD_SPOT, timeout)
+                .map_err(|e| fail_ev(format!("round {round} talk Oly Mgr c2"), e))?;
+            let seq_r2 = c2.next_seq();
+            c2.bypass("olympiad register-nonclassed").map_err(fail_msg)?;
+
+            let tp1_pkt = c1
+                .wait_packet(seq_r1, timeout, |p| {
+                    p.opcode == Some(0x28)
+                        && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == c1_id)
+                })
+                .map_err(|e| {
+                    let n1 = read_olympiad_noble_full_ro(&db_path, CHAR_1).ok().flatten();
+                    let n2 = read_olympiad_noble_full_ro(&db_path, CHAR_2).ok().flatten();
+                    let h = c1.packets_from(seq_r1).filter(|p| p.opcode == Some(0x0f)).filter_map(|p| decode_npc_html_message(&p.body).ok()).map(|x| x.html).collect::<Vec<_>>();
+                    fail_ev(format!("round {round} c1 arena tp missing"), format!("{e} | n1={n1:?} n2={n2:?} html={h:?}"))
+                })?;
+            let tp2_pkt = c2
+                .wait_packet(seq_r2, timeout, |p| {
+                    p.opcode == Some(0x28)
+                        && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == c2_id)
+                })
+                .map_err(|e| fail_ev(format!("round {round} c2 arena tp missing"), e))?;
+            let tp2 = decode_teleport_to_location(&tp2_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
+            let _ = tp1_pkt;
+
+            // Wait for "Fight!" system message.
+            let fight_deadline = Instant::now() + Duration::from_secs(10);
+            let mut fight_started = false;
+            while Instant::now() < fight_deadline {
+                c1.pump(Duration::from_millis(200));
+                if c1.packets_from(seq_r1).any(|p| {
+                    p.opcode == Some(0x64)
+                        && decode_system_message(&p.body).is_ok_and(|sm| {
+                            sm.params.iter().any(|x| matches!(x, SysMsgParam::Text(t) if t == "Fight!"))
+                        })
+                }) {
+                    fight_started = true;
+                    break;
+                }
+            }
+            if !fight_started {
+                return Err(fail_msg(format!("round {round} Olympiad Fight! did not trigger")));
+            }
+            let seq_end = c1.next_seq();
+            let _ = select_target(&mut c1, c2_id, tp2.x, tp2.y, tp2.z, timeout);
+            let kill_deadline = Instant::now() + Duration::from_secs(60);
+            let mut last_send = Instant::now() - Duration::from_secs(2);
+            let mut sends = 0usize;
+            let mut returned = false;
+            while Instant::now() < kill_deadline {
+                if last_send.elapsed() >= Duration::from_millis(1100) {
+                    let _ = c1.attack(c2_id, tp2.x, tp2.y, tp2.z, false);
+                    last_send = Instant::now();
+                    sends += 1;
+                }
+                let _ = c1.poll_packet(Duration::from_millis(150));
+                c2.pump(Duration::from_millis(50));
+                if c1.packets_from(seq_end).any(|p| ex_sub_opcode(&p.body) == Some(0x2c))
+                    && c1.packets_from(seq_end).any(|p| {
+                        p.opcode == Some(0x28)
+                            && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == c1_id)
+                    })
+                {
+                    returned = true;
+                    break;
+                }
+            }
+            if !returned {
+                let atk = c1.packets_from(seq_end).filter(|p| p.opcode == Some(0x05)).count();
+                let die = c1.packets_from(seq_end).filter(|p| p.opcode == Some(0x06)).count();
+                let end_m = c1.packets_from(seq_end).filter(|p| ex_sub_opcode(&p.body) == Some(0x2c)).count();
+                let tps = c1.packets_from(seq_end).filter(|p| p.opcode == Some(0x28)).count();
+                let af = c1.packets_from(seq_end).filter(|p| p.opcode == Some(0x25)).count();
+                return Err(fail_ev(
+                    format!("round {round} Olympiad match did not conclude"),
+                    format!("sends={sends} atk={atk} af={af} die={die} end={end_m} tp={tps}"),
+                ));
+            }
+            c2.pump(Duration::from_millis(150));
+        }
+
+        let n1_pre = read_olympiad_noble_full_ro(&db_path, CHAR_1).map_err(fail_msg)?;
+        if !matches!(n1_pre, Some((true, _, 5, 5, 0))) {
+            return Err(fail_ev("c1 did not finish 5 wins before rollover", format!("n1={n1_pre:?}")));
+        }
+
+        // Wait for natural cycle rollover (cycleSeconds = 90) electing c1 as Hero in standby.
+        let roll_deadline = Instant::now() + Duration::from_secs(140);
+        let mut hero_row = None;
+        while Instant::now() < roll_deadline {
+            if let Ok(Some(r)) = read_hero_row_ro(&db_path, CHAR_1) {
+                hero_row = Some(r);
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(500));
+            c1.pump(Duration::from_millis(100));
+        }
+        if !matches!(hero_row, Some((true, false, None))) {
+            return Err(fail_ev("c1 was not elected standby Hero at cycle rollover", format!("hero_row={hero_row:?}")));
+        }
+
+        // Neg 1: standby Hero & non-Hero cannot use Hero Voice, activate/claim (for non-Hero).
+        let seq_hv_sb = c1.next_seq();
+        let seq_c3_sb = c3.next_seq();
+        c1.say("too early", CHAT_HERO_VOICE_KIND, None).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(200));
+        c3.pump(Duration::from_millis(200));
+        if !c1.packets_from(seq_hv_sb).any(|p| p.opcode == Some(0x25))
+            || c3.packets_from(seq_c3_sb).any(|p| p.opcode == Some(0x4a))
+        {
+            return Err(fail_msg("standby Hero Voice was NOT rejected"));
+        }
+        talk_to_npc_at(&mut c2, MONUMENT_OF_HEROES_GODDARD_ID, MONUMENT_OF_HEROES_GODDARD_SPOT, timeout)
+            .map_err(|e| fail_ev("talk Monument c2 failed", e))?;
+        let seq_c2_act = c2.next_seq();
+        c2.bypass("olympiad activate").map_err(fail_msg)?;
+        c2.bypass("olympiad claim-weapon 6611").map_err(fail_msg)?;
+        c2.pump(Duration::from_millis(200));
+        let c2_afs = c2.packets_from(seq_c2_act).filter(|p| p.opcode == Some(0x25)).count();
+        if c2_afs < 2 || read_char_item_qty_ro(&db_path, CHAR_2, 6611).map_err(fail_msg)? != 0 {
+            return Err(fail_ev("non-Hero Monument activate/claim negative control failed", format!("afs={c2_afs}")));
+        }
+
+        // Pos 1: c1 activates Hero at Monument -> aura flag 1 in UI & c2 CI + 5 Hero skills.
+        talk_to_npc_at(&mut c1, MONUMENT_OF_HEROES_GODDARD_ID, MONUMENT_OF_HEROES_GODDARD_SPOT, timeout)
+            .map_err(|e| fail_ev("talk Monument c1 failed", e))?;
+        let seq_act = c1.next_seq();
+        let seq_c2_aura = c2.next_seq();
+        c1.bypass("olympiad activate").map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(300));
+        c2.pump(Duration::from_millis(300));
+
+        let ui_nh = latest_user_info_noble_hero(&c1, seq_act, c1_id);
+        let ci_nh = latest_char_info_noble_hero(&c2, seq_c2_aura, c1_id);
+        let hero_skills = c1
+            .packets_from(seq_act)
+            .filter(|p| p.opcode == Some(0x58))
+            .filter_map(|p| decode_skills_list(&p.body).ok())
+            .last()
+            .map(|sl| sl.skills.into_iter().map(|s| s.id).collect::<Vec<_>>())
+            .unwrap_or_default();
+        for want_sid in [395, 396, 1374, 1375, 1376] {
+            if !hero_skills.contains(&want_sid) {
+                return Err(fail_ev("Hero skill missing after activate", format!("missing={want_sid}, got={hero_skills:?}")));
+            }
+        }
+        if !matches!(ui_nh, Some((_, 1))) || !matches!(ci_nh, Some((_, 1))) {
+            return Err(fail_ev("Hero aura flag != 1 in UserInfo or CharInfo", format!("ui={ui_nh:?}, ci={ci_nh:?}")));
+        }
+
+        // Neg 2 & Pos 2: Heroic Miracle (395) without/with Soul Ore (1785 x40) -> +5400 pDef.
+        let pdef_pre = c1
+            .packets_from(seq_act)
+            .filter(|p| p.opcode == Some(0x04))
+            .filter_map(|p| decode_user_info(&p.body).ok())
+            .filter(|u| u.actor_id == c1_id)
+            .last()
+            .map(|u| u.p_def)
+            .unwrap_or(0);
+        let seq_395_neg = c1.next_seq();
+        c1.skill_use(395, false, false).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(300));
+        if c1.packets_from(seq_395_neg).any(|p| {
+            p.opcode == Some(0x7f)
+                && decode_abnormal_status_entries(&p.body).is_ok_and(|e| e.iter().any(|x| x.0 == 395))
+        }) {
+            return Err(fail_msg("Heroic Miracle 395 fired without Soul Ore 1785"));
+        }
+        admin_give_item_cmd(&mut c1, CHAR_1, SOUL_ORE_ID, 50, timeout).map_err(fail_msg)?;
+        let seq_395_pos = c1.next_seq();
+        c1.skill_use(395, false, false).map_err(fail_msg)?;
+        c1.wait_packet(seq_395_pos, Duration::from_secs(6), |p| {
+            p.opcode == Some(0x7f)
+                && decode_abnormal_status_entries(&p.body).is_ok_and(|e| e.iter().any(|x| x.0 == 395))
+        })
+        .map_err(|e| fail_ev("Heroic Miracle 395 missing from AbnormalStatusUpdate", e))?;
+        c1.pump(Duration::from_millis(250));
+        let pdef_post = c1
+            .packets_from(seq_395_pos)
+            .filter(|p| p.opcode == Some(0x04))
+            .filter_map(|p| decode_user_info(&p.body).ok())
+            .filter(|u| u.actor_id == c1_id)
+            .last()
+            .map(|u| u.p_def)
+            .unwrap_or(0);
+        let soul_ore_after = read_char_item_qty_ro(&db_path, CHAR_1, SOUL_ORE_ID).map_err(fail_msg)?;
+        if soul_ore_after != 10 || pdef_post < pdef_pre + 5000 {
+            return Err(fail_ev(
+                "Heroic Miracle 395 ore or pDef mismatch",
+                format!("ore={soul_ore_after}, pdef={pdef_pre}->{pdef_post}"),
+            ));
+        }
+
+        // Pos 3 & Neg 3: Hero Voice (17) reaches distant c3 in Giran, then 10s cooldown rejects spam.
+        let seq_c3_hv = c3.next_seq();
+        c1.say("Hail from the Hero!", CHAT_HERO_VOICE_KIND, None).map_err(fail_msg)?;
+        let hv_pkt = c3
+            .wait_packet(seq_c3_hv, timeout, |p| {
+                p.opcode == Some(0x4a)
+                    && decode_speak(&p.body)
+                        .is_ok_and(|s| s.kind == CHAT_HERO_VOICE_KIND && s.text == "Hail from the Hero!")
+            })
+            .map_err(|e| fail_ev("Hero Voice did not reach distant observer c3 in Giran", e));
+        hv_pkt?;
+        let seq_hv_cd = c1.next_seq();
+        c1.say("spam", CHAT_HERO_VOICE_KIND, None).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(200));
+        if !c1.packets_from(seq_hv_cd).any(|p| p.opcode == Some(0x25)) {
+            return Err(fail_msg("Hero Voice 10s cooldown did NOT reject rapid repeat"));
+        }
+
+        // Pos 4: Re-talk Monument (admin-give-item cleared active_npc_talk), then claim Infinity Blade (6611)!
+        talk_to_npc_at(&mut c1, MONUMENT_OF_HEROES_GODDARD_ID, MONUMENT_OF_HEROES_GODDARD_SPOT, timeout)
+            .map_err(|e| fail_ev("re-talk Monument c1 before claim-weapon failed", e))?;
+        let seq_cl = c1.next_seq();
+        c1.bypass("olympiad claim-weapon 6610").map_err(fail_msg)?;
+        let cl_bad_html = c1
+            .wait_packet(seq_cl, timeout, |p| p.opcode == Some(0x0f))
+            .ok()
+            .and_then(|p| decode_npc_html_message(&p.body).ok())
+            .map(|h| h.html)
+            .unwrap_or_default();
+        c1.pump(Duration::from_millis(150));
+        if !c1.packets_from(seq_cl).any(|p| p.opcode == Some(0x25))
+            || !cl_bad_html.contains("Invalid Hero weapon")
+        {
+            return Err(fail_ev("invalid Hero weapon 6610 was NOT rejected by Monument validation", cl_bad_html));
+        }
+        let seq_cl_ok = c1.next_seq();
+        c1.bypass("olympiad claim-weapon 6611").map_err(fail_msg)?;
+        let inf_entry = c1
+            .wait_packet(seq_cl_ok, timeout, |p| {
+                p.opcode == Some(0x1b)
+                    && decode_items_list(&p.body)
+                        .is_ok_and(|il| il.items.iter().any(|i| i.item_id == 6611))
+            })
+            .ok()
+            .and_then(|p| decode_items_list(&p.body).ok())
+            .and_then(|il| il.items.into_iter().find(|i| i.item_id == 6611))
+            .ok_or_else(|| fail_msg("Infinity Blade 6611 missing from ItemsList after claim"))?;
+        let seq_cl_dup = c1.next_seq();
+        c1.bypass("olympiad claim-weapon 6612").map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(150));
+        if !c1.packets_from(seq_cl_dup).any(|p| p.opcode == Some(0x25)) {
+            return Err(fail_msg("duplicate Hero weapon claim 6612 was NOT rejected"));
+        }
+        let max_cp_pre = c1
+            .packets_from(seq_act)
+            .filter(|p| p.opcode == Some(0x04))
+            .filter_map(|p| decode_user_info(&p.body).ok())
+            .filter(|u| u.actor_id == c1_id)
+            .last()
+            .map(|u| u.max_cp)
+            .unwrap_or(0);
+        let seq_eq_inf = c1.next_seq();
+        c1.use_item(inf_entry.object_id).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(300));
+        let inf_eq = c1
+            .packets_from(seq_eq_inf)
+            .filter(|p| p.opcode == Some(0x1b))
+            .filter_map(|p| decode_items_list(&p.body).ok())
+            .last()
+            .and_then(|il| il.items.into_iter().find(|i| i.item_id == 6611));
+        let max_cp_post = c1
+            .packets_from(seq_eq_inf)
+            .filter(|p| p.opcode == Some(0x04))
+            .filter_map(|p| decode_user_info(&p.body).ok())
+            .filter(|u| u.actor_id == c1_id)
+            .last()
+            .map(|u| u.max_cp)
+            .unwrap_or(0);
+        if !inf_eq.as_ref().is_some_and(|i| i.equipped) || max_cp_post <= max_cp_pre + (max_cp_pre / 4) {
+            return Err(fail_ev(
+                "Infinity Blade 6611 equip or SA maxCpMul bonus missing",
+                format!("eq={inf_eq:?}, max_cp={max_cp_pre}->{max_cp_post}"),
+            ));
+        }
+
+        // Pos 5: return-weapon clears aura (UI+CI), weapon, 5 Hero skills, and Hero Voice.
+        let seq_ret = c1.next_seq();
+        let seq_c2_ret = c2.next_seq();
+        c1.bypass("olympiad return-weapon").map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(300));
+        c2.pump(Duration::from_millis(300));
+        let ui_post = latest_user_info_noble_hero(&c1, seq_ret, c1_id);
+        let ci_post = latest_char_info_noble_hero(&c2, seq_c2_ret, c1_id);
+        let wpn_after = read_char_item_qty_ro(&db_path, CHAR_1, 6611).map_err(fail_msg)?;
+        let sk_after = read_char_skill_ids_ro(&db_path, CHAR_1).map_err(fail_msg)?;
+        let seq_hv_after = c1.next_seq();
+        c1.say("after return", CHAT_HERO_VOICE_KIND, None).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(200));
+        if !matches!(ui_post, Some((_, 0)))
+            || !matches!(ci_post, Some((_, 0)))
+            || wpn_after != 0
+            || [395, 396, 1374, 1375, 1376].iter().any(|sid| sk_after.contains(sid))
+            || !c1.packets_from(seq_hv_after).any(|p| p.opcode == Some(0x25))
+        {
+            return Err(fail_ev(
+                "return-weapon cleanup incomplete",
+                format!("ui={ui_post:?}, ci={ci_post:?}, wpn={wpn_after}, sk={sk_after:?}"),
+            ));
+        }
+
+        let _ = c3.logout_graceful(Duration::from_secs(2));
+        let _ = c2.logout_graceful(Duration::from_secs(2));
+        let _ = c1.logout_graceful(Duration::from_secs(2));
+        Ok(format!(
+            "Hero full live flow verified: 5 real 1v1 matches -> cycle rollover -> standby neg -> activate aura=1 (UI+CI) + 5 skills, 395 ore(50->10) pDef({pdef_pre}->{pdef_post}), Hero Voice global+10s CD, Infinity Blade 6611 equip maxCp({max_cp_pre}->{max_cp_post}), return-weapon cleanup"
+        ))
+    })();
+
+    finalize_harness(&mut OracleCtx::new(GROUP), harness);
+    res
+}
+
+fn check_d8_grand_epic_bosses_live(
+    config: &OracleConfig,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    let extra_ini = "[General]\nspRate = 25000\n";
+    let (mut harness, game_port) = spawn_isolated_d8_harness(config, extra_ini, "l2-oracle-d8-boss-")
+        .map_err(fail_msg)?;
+    let db_path = harness.db_path().to_path_buf();
+
+    let res = (|| -> Result<String, (String, Option<String>)> {
+        let mut c1 = login_or_create_char(game_port, ACCOUNT_1, CHAR_1, 0, timeout)
+            .map_err(fail_msg)?
+            .0;
+        let c1_id = c1.actor_id().ok_or_else(|| fail_msg("missing c1 actor_id"))?;
+
+        // Verify live spawn of the 4 currently implemented Grand Bosses (QA, Core, Orfen, Antharas).
+        let boss_spots: &[(i32, &str, &[(i32, i32, i32)])] = &[
+            (12_001, "Queen Ant", &[(-21_610, 181_594, -5_734)]),
+            (12_052, "Core", &[(17_726, 108_915, -6_480)]),
+            (12_169, "Orfen", &[(55_024, 17_368, -5_412), (53_504, 21_248, -5_496), (53_248, 24_576, -5_272)]),
+            (12_211, "Antharas", &[(185_708, 114_298, -8_221)]),
+        ];
+        let mut qa_info = None;
+        for &(boss_id, boss_name, spots) in boss_spots {
+            let mut found = None;
+            for &(bx, by, bz) in spots {
+                let seq = c1.next_seq();
+                admin_teleport_and_appear(&mut c1, bx, by, bz, timeout).map_err(fail_msg)?;
+                c1.pump(Duration::from_millis(350));
+                if let Some(info) = find_nearest_npc_in_history(&c1, seq, Some(boss_id)) {
+                    found = Some(info);
+                    break;
+                }
+            }
+            let Some(info) = found else {
+                return Err(fail_ev("Grand Boss not spawned alive in world", format!("{boss_name} ({boss_id})")));
+            };
+            if boss_id == 12_001 {
+                qa_info = Some(info);
+            }
+        }
+
+        // Heart of Warding (12250) Antharas lair entry: negative without Portal Stone (3865), positive with 3865.
+        talk_to_npc_at(&mut c1, HEART_OF_WARDING_ID, HEART_OF_WARDING_SPOT, timeout)
+            .map_err(|e| fail_ev("talk Heart of Warding 12250 failed", e))?;
+        let seq_hw_neg = c1.next_seq();
+        c1.bypass("gatekeeper-teleport antharas").map_err(fail_msg)?;
+        let hw_html = c1
+            .wait_packet(seq_hw_neg, timeout, |p| p.opcode == Some(0x0f))
+            .ok()
+            .and_then(|p| decode_npc_html_message(&p.body).ok())
+            .map(|h| h.html)
+            .unwrap_or_default();
+        c1.pump(Duration::from_millis(200));
+        if !hw_html.contains("Portal Stone")
+            || c1.packets_from(seq_hw_neg).any(|p| p.opcode == Some(0x28))
+        {
+            return Err(fail_ev("Heart of Warding negative control failed", hw_html));
+        }
+        admin_give_item_cmd(&mut c1, CHAR_1, 3865, 1, timeout).map_err(fail_msg)?;
+        talk_to_npc_at(&mut c1, HEART_OF_WARDING_ID, HEART_OF_WARDING_SPOT, timeout)
+            .map_err(|e| fail_ev("re-talk Heart of Warding after give stone failed", e))?;
+        let seq_hw_pos = c1.next_seq();
+        c1.bypass("gatekeeper-teleport antharas").map_err(fail_msg)?;
+        let tp_pkt = c1
+            .wait_packet(seq_hw_pos, timeout, |p| {
+                p.opcode == Some(0x28)
+                    && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == c1_id)
+            })
+            .map_err(|e| fail_ev("Heart of Warding positive teleport 0x28 missing", e))?;
+        let tp = decode_teleport_to_location(&tp_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
+        if dist_2d_i32(tp.x, tp.y, 173_826, 115_333) > 300.0 {
+            return Err(fail_ev("Antharas lair teleport landed off target", format!("tp={tp:?}")));
+        }
+
+        // Positive control: Lv 48 (== 40 + 8) Gladiator engages Queen Ant (12001) without Raid Curse.
+        let _ = qa_info.ok_or_else(|| fail_msg("Queen Ant info missing"))?;
+        admin_set_level(&mut c1, 48, timeout).map_err(fail_msg)?;
+        admin_change_class(&mut c1, 1, timeout).map_err(fail_msg)?;
+        admin_change_class(&mut c1, 2, timeout).map_err(fail_msg)?;
+        equip_admin_weapon(&mut c1, "weapon-c", 135, timeout).map_err(fail_msg)?;
+        admin_give_item_cmd(&mut c1, CHAR_1, 1464, 500, timeout).map_err(fail_msg)?;
+        c1.auto_soulshot(1464, true).map_err(fail_msg)?;
+        admin_full_buff(&mut c1, timeout).map_err(fail_msg)?;
+        let seq_qa_re = c1.next_seq();
+        admin_teleport_and_appear(&mut c1, -21_610, 181_594, -5_734, timeout).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(350));
+        let (qa_obj, _, qx, qy, qz, _) = find_nearest_npc_in_history(&c1, seq_qa_re, Some(12_001))
+            .ok_or_else(|| fail_msg("Queen Ant 12001 missing on re-entry"))?;
+        select_target(&mut c1, qa_obj, qx, qy, qz, timeout)
+            .map_err(|e| fail_ev("select_target Queen Ant 12001 failed", e))?;
+        let seq_atk = c1.next_seq();
+        let atk_deadline = Instant::now() + Duration::from_secs(12);
+        let mut last_send = Instant::now() - Duration::from_secs(2);
+        let mut saw_hit = false;
+        while Instant::now() < atk_deadline {
+            if last_send.elapsed() >= Duration::from_millis(1200) {
+                let _ = c1.attack(qa_obj, qx, qy, qz, false);
+                last_send = Instant::now();
+            }
+            let _ = c1.poll_packet(Duration::from_millis(150));
+            if c1.packets_from(seq_atk).any(|p| {
+                p.opcode == Some(0x05)
+                    && p.body.len() >= 13
+                    && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == c1_id
+                    && i32::from_le_bytes([p.body[5], p.body[6], p.body[7], p.body[8]]) == qa_obj
+            }) {
+                saw_hit = true;
+                break;
+            }
+        }
+        if !saw_hit {
+            let attacks: Vec<(i32, i32)> = c1
+                .packets_from(seq_atk)
+                .filter(|p| p.opcode == Some(0x05) && p.body.len() >= 9)
+                .map(|p| (
+                    i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]),
+                    i32::from_le_bytes([p.body[5], p.body[6], p.body[7], p.body[8]]),
+                ))
+                .collect();
+            return Err(fail_ev("did not observe live Lv48 Attack (0x05) against Queen Ant 12001", format!("c1_id={c1_id}, qa_obj={qa_obj}, attacks={attacks:?}")));
+        }
+
+        // Negative control: Lv 76 (> 40 + 8) attacker triggers C4 Raid Curse Petrification (4515) & ActionFailed!
+        let mut c2 = login_or_create_char(game_port, ACCOUNT_2, CHAR_2, 0, timeout)
+            .map_err(fail_msg)?
+            .0;
+        let c2_id = c2.actor_id().ok_or_else(|| fail_msg("missing c2 actor_id"))?;
+        admin_set_level(&mut c2, 76, timeout).map_err(fail_msg)?;
+        let seq_c2_qa = c2.next_seq();
+        admin_teleport_and_appear(&mut c2, -21_610, 181_594, -5_734, timeout).map_err(fail_msg)?;
+        c2.pump(Duration::from_millis(350));
+        let (qa_obj2, _, qx2, qy2, qz2, _) = find_nearest_npc_in_history(&c2, seq_c2_qa, Some(12_001))
+            .ok_or_else(|| fail_msg("Queen Ant 12001 missing for c2"))?;
+        select_target(&mut c2, qa_obj2, qx2, qy2, qz2, timeout)
+            .map_err(|e| fail_ev("c2 select_target Queen Ant 12001 failed", e))?;
+        let seq_curse = c2.next_seq();
+        c2.attack(qa_obj2, qx2, qy2, qz2, false).map_err(fail_msg)?;
+        let saw_curse = c2
+            .wait_packet(seq_curse, Duration::from_secs(6), |p| {
+                p.opcode == Some(0x7f)
+                    && decode_abnormal_status_entries(&p.body)
+                        .is_ok_and(|e| e.iter().any(|x| x.0 == 4515))
+            })
+            .is_ok();
+        c2.pump(Duration::from_millis(200));
+        let c2_swung = c2.packets_from(seq_curse).any(|p| {
+            p.opcode == Some(0x05)
+                && p.body.len() >= 13
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == c2_id
+                && i32::from_le_bytes([p.body[5], p.body[6], p.body[7], p.body[8]]) == qa_obj2
+        });
+        let _ = c2.logout_graceful(Duration::from_secs(2));
+        if !saw_curse || c2_swung {
+            return Err(fail_ev(
+                "Lv 76 Queen Ant Raid Curse (4515) negative control failed",
+                format!("saw_curse={saw_curse}, c2_swung={c2_swung}"),
+            ));
+        }
+
+        // Verify respawn hours table covers the 4 existing bosses (12001, 12052, 12169, 12211).
+        for (bid, want) in [
+            (12_001u32, (36u32, 17u32)),
+            (12_052u32, (60u32, 23u32)),
+            (12_169u32, (48u32, 20u32)),
+            (12_211u32, (264u32, 72u32)),
+        ] {
+            if l2_world_data::spawn::grand_boss_respawn_hours(bid) != Some(want) {
+                return Err(fail_ev("grand_boss_respawn_hours mismatch", format!("boss={bid}, want={want:?}")));
+            }
+        }
+        // Verify restart preserves server cleanly and Queen Ant respawn row remains absent while alive.
+        let qa_respawn_alive = read_raid_boss_respawn_ro(&db_path, 12_001).map_err(fail_msg)?;
+        if qa_respawn_alive.is_some() {
+            return Err(fail_ev("alive Queen Ant unexpectedly has raid_boss_state row", format!("{qa_respawn_alive:?}")));
+        }
+
+        let _ = c1.logout_graceful(Duration::from_secs(2));
+        let _ = harness.restart(Duration::from_secs(45)).map_err(fail_msg)?;
+        let mut c1_re = login_or_create_char(harness.game_port(), ACCOUNT_1, CHAR_1, 0, timeout)
+            .map_err(fail_msg)?
+            .0;
+        let seq_re = c1_re.next_seq();
+        admin_teleport_and_appear(&mut c1_re, -21_610, 181_594, -5_734, timeout).map_err(fail_msg)?;
+        c1_re.pump(Duration::from_millis(350));
+        if find_nearest_npc_in_history(&c1_re, seq_re, Some(12_001)).is_none() {
+            return Err(fail_msg("alive Queen Ant 12001 vanished after restart"));
+        }
+        let _ = c1_re.logout_graceful(Duration::from_secs(2));
+        Ok("Grand Boss live smoke verified (4/7 imported bosses: QA 12001, Core 12052, Orfen 12169, Antharas 12211): alive spawns, Heart of Warding 12250 Portal Stone neg/pos lair entry, Queen Ant Lv48 live attack + Lv76 Raid Curse 4515 neg, respawn schedule + restart sanity. Valakas/Baium/Zaken remain unimported (kept SmokeOnly).".to_string())
+    })();
+
+    finalize_harness(&mut OracleCtx::new(GROUP), harness);
+    res
+}
+
 const GLUDIO_OUTER_DOOR_ID: i32 = 19210001;
 const GLUDIO_OUTER_DOOR_SPOT: (i32, i32, i32) = (-18_416, 113_065, -2_787);
 const GLUDIO_ARTIFACT_ID: i32 = 7250;
@@ -8122,6 +9185,18 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     if config.matches_check("c4_endgame_systems::olympiad_live_1v1_match") {
         let _slot = config.acquire_server_slot();
         record_check(&mut ctx, "c4_endgame_systems::olympiad_live_1v1_match", GROUP, check_d8_olympiad_live_1v1_match(config, timeout));
+    }
+    if config.matches_check("c4_endgame_systems::noblesse_full_live_flow") {
+        let _slot = config.acquire_server_slot();
+        record_check(&mut ctx, "c4_endgame_systems::noblesse_full_live_flow", GROUP, check_d8_noblesse_full_live_flow(config, timeout));
+    }
+    if config.matches_check("c4_endgame_systems::hero_full_live_flow") {
+        let _slot = config.acquire_server_slot();
+        record_check(&mut ctx, "c4_endgame_systems::hero_full_live_flow", GROUP, check_d8_hero_full_live_flow(config, timeout));
+    }
+    if config.matches_check("c4_endgame_systems::grand_epic_bosses_live") {
+        let _slot = config.acquire_server_slot();
+        record_check(&mut ctx, "c4_endgame_systems::grand_epic_bosses_live", GROUP, check_d8_grand_epic_bosses_live(config, timeout));
     }
 
     if !live_ids.iter().any(|id| config.matches_check(id)) {

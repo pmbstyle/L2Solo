@@ -167,11 +167,11 @@
       }
     },
     "localSnapshot": {
-      "itemFiles": 81,
-      "dataRows": 6330,
-      "uniqueDataIds": 6330,
+      "itemFiles": 84,
+      "dataRows": 6343,
+      "uniqueDataIds": 6343,
       "overlayIds": 3,
-      "fullCatalogIds": 6333,
+      "fullCatalogIds": 6346,
       "duplicateSelfIds": [],
       "missingIds": [
         1308,
@@ -961,17 +961,6 @@
         6526,
         6527,
         6528,
-        6611,
-        6612,
-        6613,
-        6614,
-        6615,
-        6616,
-        6617,
-        6618,
-        6619,
-        6620,
-        6621,
         6623,
         6624,
         6625,
@@ -994,7 +983,6 @@
         6642,
         6643,
         6644,
-        6651,
         6652,
         6653,
         6654,
@@ -1573,7 +1561,6 @@
         7677,
         7678,
         7679,
-        7694,
         7725,
         7726,
         7727,
@@ -1691,8 +1678,8 @@
         7848,
         7849
       ],
-      "missingCount": 1516,
-      "missingPublicCount": 1505,
+      "missingCount": 1503,
+      "missingPublicCount": 1492,
       "missingFourBuildOnlyIds": [
         7839,
         7840,
@@ -1707,9 +1694,9 @@
         7849
       ],
       "missingByType": {
-        "armor": 76,
-        "weapon": 65,
-        "etcitem": 892,
+        "armor": 75,
+        "weapon": 54,
+        "etcitem": 891,
         "questitem": 479,
         "accessary": 4
       },
@@ -1719,7 +1706,7 @@
         "fishingRods": 0,
         "spScrolls": 3,
         "sevenSigns": 2,
-        "other": 1451
+        "other": 1438
       },
       "referenceSets": {
         "recipeIds": 0,
@@ -2211,14 +2198,14 @@
           ]
         },
         "localExplicit": {
-          "true": 3959,
-          "false": 683,
+          "true": 3960,
+          "false": 695,
           "missingInDataItems": 1688,
           "grandBossMissing": 3,
           "fullMissing": 1691
         },
         "deviations": {
-          "agree": 4420,
+          "agree": 4433,
           "falseToCanonicalTrue": 200,
           "trueToCanonicalFalse": 22,
           "missingDefaultFalse": 1691,
@@ -2457,7 +2444,7 @@
         ]
       },
       "numeric": {
-        "comparedUniqueLocalIds": 6330,
+        "comparedUniqueLocalIds": 6343,
         "priceDeviations": {
           "count": 11,
           "ids": [
@@ -4354,9 +4341,9 @@
           "badPrices": 0,
           "badMasses": 0,
           "maxPrice": {
-            "value": 48800000,
-            "selfId": 6365,
-            "file": "data/Items/Weapons/c4_raid_bosses.json"
+            "value": 57000000,
+            "selfId": 6611,
+            "file": "data/Items/Weapons/c4_hero_weapons.json"
           },
           "maxMass": {
             "value": 10980,

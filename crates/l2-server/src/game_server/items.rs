@@ -703,6 +703,8 @@ impl GameRuntime {
             } else if !item_is_wearable(&self.world_data, target.self_id)
                 || is_pet_gear(target.self_id)
                 || is_castle_regalia(target.self_id)
+                || (l2_siege_core::olympiad::is_hero_weapon_id(i64::from(target.self_id))
+                    && !super::olympiad::is_active_hero(state, char_id))
             {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);

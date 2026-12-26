@@ -1185,6 +1185,7 @@ fn apply_damage_to_player(
             );
         }
         let mut had_effects = false;
+        let mut remaining_effects: Vec<super::effects::ActiveEffect> = Vec::new();
         let mut was_in_water = false;
         if let Some(session) = state.sessions.get_mut(&target_conn) {
             session.player_approach = None;
@@ -1202,8 +1203,15 @@ fn apply_damage_to_player(
             session.env_mother_tree = None;
             session.env_damage_next_ms.clear();
             session.env_poison_next_ms.clear();
-            if super::effects::clear_effects_preserving_henna(&mut session.effects) {
-                session.next_effect_expiry_ms = None;
+            let (changed, preserved) =
+                super::effects::clear_effects_on_death(&mut session.effects, now_ms);
+            if changed {
+                session.next_effect_expiry_ms = if preserved {
+                    remaining_effects = session.effects.clone();
+                    super::effects::next_expiry_ms(&session.effects)
+                } else {
+                    None
+                };
                 session.pending_death_effect_recompute = true;
                 had_effects = true;
             } else if had_env_mods {
@@ -1215,10 +1223,12 @@ fn apply_damage_to_player(
             queue_send(&mut state.sessions, target_conn, &gauge_pkt, outbound);
         }
         if had_effects {
-            let empty_abn = super::effects::build_abnormal_status_update_packet(&[], now_ms);
-            let empty_sb = super::effects::build_short_buff_status_update_packet(&[], now_ms);
-            queue_send(&mut state.sessions, target_conn, &empty_abn, outbound);
-            queue_send(&mut state.sessions, target_conn, &empty_sb, outbound);
+            let abn =
+                super::effects::build_abnormal_status_update_packet(&remaining_effects, now_ms);
+            let sb =
+                super::effects::build_short_buff_status_update_packet(&remaining_effects, now_ms);
+            queue_send(&mut state.sessions, target_conn, &abn, outbound);
+            queue_send(&mut state.sessions, target_conn, &sb, outbound);
             super::party::broadcast_party_spelled_for_char(
                 state,
                 i64::from(player_id),
