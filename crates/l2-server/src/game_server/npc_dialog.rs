@@ -268,6 +268,7 @@ pub(super) enum BypassCommand {
     AdminBoat,
     SkillLearn,
     Subclass,
+    NewbieBuff,
 }
 
 impl BypassCommand {
@@ -326,6 +327,7 @@ impl BypassCommand {
         Self::AdminBoat,
         Self::SkillLearn,
         Self::Subclass,
+        Self::NewbieBuff,
     ];
 
     #[inline]
@@ -385,6 +387,7 @@ impl BypassCommand {
             "admin-boat" => Some(Self::AdminBoat),
             "skill-learn" => Some(Self::SkillLearn),
             "subclass" => Some(Self::Subclass),
+            "newbie_buff" => Some(Self::NewbieBuff),
             _ => None,
         }
     }
@@ -447,6 +450,7 @@ impl BypassCommand {
             Self::AdminBoat => "admin-boat",
             Self::SkillLearn => "skill-learn",
             Self::Subclass => "subclass",
+            Self::NewbieBuff => "newbie_buff",
         }
     }
 
@@ -509,6 +513,7 @@ impl BypassCommand {
             Self::AdminBoat => super::vehicles::handle_bypass_admin_boat,
             Self::SkillLearn => super::skills_list::handle_bypass_skill_learn,
             Self::Subclass => super::subclass::handle_bypass_subclass,
+            Self::NewbieBuff => handle_bypass_newbie_buff,
         }
     }
 }
@@ -653,6 +658,162 @@ fn handle_bypass_henna_draw(
     outbound: &mut Vec<OutboundCmd>,
 ) {
     super::henna::dispatch_henna_list(runtime, state, conn_id, outbound);
+}
+
+const NEWBIE_GUIDE_NPC_IDS: &[u32] = &[
+    7009, 7019, 7131, 7400, 7530, 7575, 7598, 7599, 7600, 7601, 7602,
+];
+const NEWBIE_BUFF_MAX_LEVEL: i32 = 25;
+
+fn handle_bypass_newbie_buff(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((char_id, actor_name, level, talk)) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
+        let actor = s.actor.as_ref()?;
+        Some((
+            actor.char_id,
+            actor.name.clone(),
+            actor.level,
+            s.active_npc_talk.clone(),
+        ))
+    }) else {
+        return;
+    };
+    let Some(talk) = talk else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    if !NEWBIE_GUIDE_NPC_IDS.contains(&talk.self_id)
+        || super::teleport::has_nearby_talk_npc(state, conn_id)
+            != Some((talk.object_id, talk.self_id))
+        || super::olympiad::is_olympiad_locked(state, char_id)
+    {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    if super::teleport::refuse_karma_town_service(
+        &runtime.world_data,
+        state,
+        conn_id,
+        talk.object_id,
+        outbound,
+    ) {
+        return;
+    }
+    if level > NEWBIE_BUFF_MAX_LEVEL {
+        let speak = l2_c4_protocol::game_responses::encode_speak(
+            char_id as i32,
+            CHAT_ALL,
+            &actor_name,
+            "Newbie Guide: Your level is too high! I can only help adventurers under level 25.",
+        );
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &speak, outbound);
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    let buff_type = parts.get(1).copied().unwrap_or("");
+    let now_ms = state.wall_clock.now_ms();
+    if buff_type == "heal" {
+        let Some(snap) = state.hot_world.get_entity(char_id as u32) else {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        };
+        let _ = state.hot_world.set_vitals(
+            char_id as u32,
+            snap.max_hp,
+            snap.max_hp,
+            snap.max_mp,
+            snap.max_mp,
+            snap.cp,
+            snap.max_cp,
+        );
+        if let Ok(mut st) = runtime.store.lock()
+            && let Some(ch) = st.character_by_id(char_id)
+        {
+            let _ = st.record_vitals(
+                char_id,
+                f64::from(snap.max_hp),
+                ch.max_hp,
+                f64::from(snap.max_mp),
+                ch.max_mp,
+                f64::from(snap.cp),
+                true,
+            );
+        }
+        super::effects::refresh_player_after_effect_change(
+            &runtime.world_data,
+            &runtime.store,
+            state,
+            conn_id,
+            now_ms,
+            true,
+            outbound,
+        );
+        let speak = l2_c4_protocol::game_responses::encode_speak(
+            char_id as i32,
+            CHAT_ALL,
+            &actor_name,
+            "Newbie Guide: Your HP and MP have been fully restored.",
+        );
+        queue_send(&mut state.sessions, conn_id, &speak, outbound);
+        return;
+    }
+    let (skill_id, skill_level, msg) = match buff_type {
+        "windwalk" => (1204u32, 2i32, "Newbie Guide: Bestowed Wind Walk! May the wind guide your steps."),
+        "shield" => (1040u32, 3i32, "Newbie Guide: Bestowed Shield! May your defenses be unbreakable."),
+        "haste" => (1086u32, 2i32, "Newbie Guide: Bestowed Haste! Strike with the speed of lightning."),
+        _ => {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+    };
+    let Some(effect) =
+        super::admin::build_admin_buff_effect(&runtime.world_data, skill_id, skill_level, now_ms)
+    else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let mut next_seq = state.npc_world.next_effect_seq;
+    let effects_json = if let Some(s) = state.sessions.get_mut(&conn_id) {
+        let _ = super::effects::apply_to_store(&mut s.effects, &mut next_seq, effect, now_ms);
+        s.next_effect_expiry_ms = super::effects::next_expiry_ms(&s.effects);
+        super::effects::serialize_effects_json(&s.effects, now_ms)
+    } else {
+        return;
+    };
+    state.npc_world.next_effect_seq = next_seq;
+    if let Ok(mut st) = runtime.store.lock() {
+        let _ = st.save_character_effects(char_id, &effects_json);
+    }
+    super::effects::refresh_player_after_effect_change(
+        &runtime.world_data,
+        &runtime.store,
+        state,
+        conn_id,
+        now_ms,
+        true,
+        outbound,
+    );
+    let speak = l2_c4_protocol::game_responses::encode_speak(
+        char_id as i32,
+        CHAT_ALL,
+        &actor_name,
+        msg,
+    );
+    queue_send(&mut state.sessions, conn_id, &speak, outbound);
 }
 
 fn handle_bypass_henna_remove(
@@ -1605,7 +1766,7 @@ mod tests {
                 "lookup_bypass handler mismatch for {name}"
             );
         }
-        assert_eq!(BypassCommand::ALL.len(), 54);
+        assert_eq!(BypassCommand::ALL.len(), 55);
         for bad in ["", "unknown", "HTML", "html ", "buy_shop"] {
             assert_eq!(BypassCommand::parse(bad), None, "unexpected match for {bad:?}");
             assert!(lookup_bypass(bad).is_none(), "unexpected handler for {bad:?}");
