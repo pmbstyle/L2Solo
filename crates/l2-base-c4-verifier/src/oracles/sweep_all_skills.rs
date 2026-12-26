@@ -9,7 +9,7 @@
 //! - Weapon `operate_cond` (`Mortal Blow 16` unarmed rejection vs Dagger acceptance)
 //! - Buffs + `AbnormalStatusUpdate 0x7f` `<= 20`-slot pool cap & oldest-slot eviction
 //! - Debuffs (`1164`/`1168`/`1222`) + unlearned skill rejection + Heals (`Battle Heal 1015`)
-//! - Summons (`Summon Kai the Cat 1276`) + Crystal D (`1458`) reagent enforcement
+//! - Summons (`Summon Kai the Cat 1276`) + Crystal C (`1459`) reagent enforcement
 //! - Noblesse (`Blessing of Noblesse 1323`) + Spirit Ore (`3031`) reagent enforcement
 //! - Fishing (`1312`/`1313`/`1314`) dry-land/idle negative controls vs water cast & cancel
 
@@ -25,10 +25,10 @@ use crate::oracles::parity_helpers::{
 use crate::oracles::{OracleConfig, OracleCtx};
 use crate::smokes::{select_target, wait_for_mob};
 use crate::wire_client::{
-    decode_abnormal_status_entries, decode_ex_fishing_end, decode_ex_fishing_start,
-    decode_items_list, decode_magic_skill_use, decode_pet_info_summary, decode_purchase_list,
-    decode_skills_list, decode_speak, decode_status_update, decode_user_info, C4WireClient,
-    SkillEntry,
+    decode_abnormal_status_entries, decode_die, decode_ex_fishing_end, decode_ex_fishing_start,
+    decode_items_list, decode_magic_skill_canceld, decode_magic_skill_launched,
+    decode_magic_skill_use, decode_pet_info_summary, decode_purchase_list, decode_skills_list,
+    decode_speak, decode_status_update, decode_user_info, C4WireClient, SkillEntry,
 };
 
 pub(crate) const CHECK_ID: &str = "exhaustive_sweeps::sweep_all_skills";
@@ -184,34 +184,59 @@ fn wait_for_effect(
 
 fn run_combat_mp_split(game_port: u16, timeout: Duration) -> Result<String, String> {
     let (mut c, _) = login_or_create_char(game_port, "sw_sk_mp", "SwSkMp", 10, timeout)?;
+    let (mut helper, _) = login_or_create_char(game_port, "sw_sk_hlp", "SwSkHlp", 0, timeout)?;
     let res = (|| -> Result<String, String> {
         let cid = c.actor_id().ok_or("missing actor_id for mp split")?;
+        admin_set_level(&mut helper, 30, timeout)?;
         admin_teleport_and_appear(&mut c, YOUNG_KELTIR_SPOT.0, YOUNG_KELTIR_SPOT.1, YOUNG_KELTIR_SPOT.2, timeout)?;
         let empty = HashSet::new();
-        let mob = wait_for_mob(&mut c, YOUNG_KELTIR_ID, false, &empty, 2500.0, timeout)?;
+        let mob = wait_for_mob(&mut c, YOUNG_KELTIR_ID, true, &empty, 2500.0, timeout)?;
+        admin_teleport_and_appear(&mut c, mob.x + 200, mob.y, mob.z, timeout)?;
+        admin_teleport_and_appear(&mut helper, mob.x + 25, mob.y, mob.z, timeout)?;
         select_target(&mut c, mob.object_id, mob.x, mob.y, mob.z, timeout)?;
+        select_target(&mut helper, mob.object_id, mob.x, mob.y, mob.z, timeout)?;
 
-        // Negative control: cancel mid-cast -> mp_consume1 (2) deducted, mp_consume2 (7) NOT deducted.
+        // Negative control: helper kills the target mid-cast -> server emits MagicSkillCanceled (0x49),
+        // zero MagicSkillLaunched (0x76), mp_consume1 (2) deducted, mp_consume2 (7) NOT deducted.
         let mp_before = latest_actor_mp(&c, cid, 0).ok_or("missing MP before cancel")?;
         let seq_c = c.next_seq();
         c.skill_use(SKILL_WIND_STRIKE, false, false)?;
         c.wait_packet(seq_c, timeout, |p| {
             p.opcode == Some(0x48)
-                && decode_magic_skill_use(&p.body).is_ok_and(|m| m.skill_id == SKILL_WIND_STRIKE)
+                && decode_magic_skill_use(&p.body)
+                    .is_ok_and(|m| m.actor_id == cid && m.skill_id == SKILL_WIND_STRIKE)
         })
         .map_err(|e| format!("cancel Wind Strike 0x48 missing: {e}"))?;
-        c.pump(Duration::from_millis(350));
+        c.pump(Duration::from_millis(250));
         let mp_mid = latest_actor_mp(&c, cid, seq_c).ok_or("missing MP after cast start")?;
-        let _ = c.walk(
-            YOUNG_KELTIR_SPOT.0 + 120,
-            YOUNG_KELTIR_SPOT.1,
-            YOUNG_KELTIR_SPOT.2,
-            YOUNG_KELTIR_SPOT.0,
-            YOUNG_KELTIR_SPOT.1,
-            YOUNG_KELTIR_SPOT.2,
-        );
-        c.pump(Duration::from_millis(500));
-        let mp_after_cancel = latest_actor_mp(&c, cid, seq_c).unwrap_or(mp_mid);
+        helper.attack(mob.object_id, mob.x, mob.y, mob.z, false)?;
+        let cancel_pkt = c
+            .wait_packet(seq_c, Duration::from_secs(8), |p| {
+                p.opcode == Some(0x49) && decode_magic_skill_canceld(&p.body).ok() == Some(cid)
+            })
+            .map_err(|e| format!("mid-cast target kill did not emit MagicSkillCanceled (0x49): {e}"))?;
+        let saw_die = c
+            .packets_from(seq_c)
+            .any(|p| p.opcode == Some(0x06) && decode_die(&p.body).is_ok_and(|d| d.object_id == mob.object_id))
+            || c.wait_packet(seq_c, Duration::from_secs(2), |p| {
+                p.opcode == Some(0x06) && decode_die(&p.body).is_ok_and(|d| d.object_id == mob.object_id)
+            })
+            .is_ok();
+        if !saw_die {
+            return Err(format!("mid-cast target kill missing Die (0x06) for mob {}", mob.object_id));
+        }
+        c.pump(Duration::from_millis(350));
+        let saw_launched = c.packets_from(seq_c).any(|p| {
+            p.opcode == Some(0x76)
+                && decode_magic_skill_launched(&p.body)
+                    .is_ok_and(|l| l.actor_id == cid && l.skill_id == SKILL_WIND_STRIKE)
+        });
+        if saw_launched {
+            return Err("canceled Wind Strike (1177) wrongly emitted MagicSkillLaunched (0x76)".to_string());
+        }
+        let mp_after_cancel = latest_actor_mp(&c, cid, cancel_pkt.seq)
+            .or_else(|| latest_actor_mp(&c, cid, seq_c))
+            .unwrap_or(mp_mid);
         let start_spent = i64::from(mp_before) - i64::from(mp_mid);
         let cancel_total = i64::from(mp_before) - i64::from(mp_after_cancel);
         if !(1..=3).contains(&start_spent) {
@@ -253,9 +278,10 @@ fn run_combat_mp_split(game_port: u16, timeout: Duration) -> Result<String, Stri
                 "full cast mp split mismatch: before={mp_b2}, mid={mp_m2}, end={mp_end}, s1={s1}, s2={s2}"
             ));
         }
-        Ok(format!("mp_split(cancel={start_spent}/{cancel_total},full={s1}+{s2})"))
+        Ok(format!("mp_split(cancel_0x49={start_spent}/{cancel_total},full={s1}+{s2})"))
     })();
     c.logout_graceful(Duration::from_secs(2));
+    helper.logout_graceful(Duration::from_secs(2));
     res
 }
 
@@ -269,13 +295,16 @@ fn run_passive_toggle_weapon_cond(game_port: u16, timeout: Duration) -> Result<S
         admin_set_level(&mut c, 40, timeout)?;
         admin_change_class(&mut c, 8, timeout)?; // Treasure Hunter
 
-        // 1. Passive skills check + negative control (casting passive rejected with 0x25, no 0x48).
+        // 1. Passive skills check + negative control (server ignores passive RequestMagicSkillUse:
+        // zero 0x48/0x76 cast packets and zero MP spent).
+        let cid = c.actor_id().ok_or("missing rogue actor_id")?;
         let skills = fetch_skills_list(&mut c, timeout)?;
         let passive_skill = skills
             .iter()
             .find(|s| s.passive != 0)
             .ok_or("Treasure Hunter missing passive skills in SkillsList (0x58)")?;
         let passive_id = passive_skill.id;
+        let mp_pre_passive = latest_actor_mp(&c, cid, 0);
         let seq_p = c.next_seq();
         c.skill_use(passive_id, false, false)?;
         c.pump(Duration::from_millis(350));
@@ -284,6 +313,11 @@ fn run_passive_toggle_weapon_cond(game_port: u16, timeout: Duration) -> Result<S
         });
         if saw_passive_cast {
             return Err(format!("passive skill {passive_id} wrongly emitted MagicSkillUse/Launched"));
+        }
+        if let (Some(mp0), Some(mp1)) = (mp_pre_passive, latest_actor_mp(&c, cid, seq_p))
+            && mp1 < mp0
+        {
+            return Err(format!("passive skill {passive_id} wrongly deducted MP ({mp0} -> {mp1})"));
         }
 
         // 2. Toggle skill (Vicious Stance 312) ON -> in 0x7f, OFF -> removed from 0x7f.
@@ -486,18 +520,31 @@ fn run_debuff_and_heal(game_port: u16, timeout: Duration) -> Result<String, Stri
         }
         let deb_id = landed_debuff.ok_or("no Necromancer debuff (1164/1168/1222) landed in target 0x7f")?;
 
-        // Heal: damage target slightly with Wind Strike (1177), then Bishop casts Battle Heal (1015).
-        let seq_dmg = necro.next_seq();
-        necro.skill_use(SKILL_WIND_STRIKE, true, false)?;
-        let _ = necro.wait_packet(seq_dmg, Duration::from_secs(8), |p| p.opcode == Some(0x76));
-        tgt.pump(Duration::from_millis(400));
-        let hp_before = latest_actor_hp(&tgt, tgt_id, 0)
-            .ok_or("missing target HP after damage before heal")?;
+        // Heal: strip target CP and drop HP by >= 25 without killing target using Wind Strike (1177),
+        // then verify Bishop Battle Heal (1015) restores >= 25 HP (or to max_hp) and deducts MP.
         let max_hp = latest_user_info_for(&tgt, tgt_id, 0)
             .and_then(|u| u32::try_from(u.max_hp).ok())
-            .unwrap_or(hp_before);
-        if hp_before >= max_hp {
-            return Err(format!("target was not damaged before heal probe (hp={hp_before}, max={max_hp})"));
+            .ok_or("missing target max_hp before heal damage")?;
+        let mut hp_before = latest_actor_hp(&tgt, tgt_id, 0).unwrap_or(max_hp);
+        for attempt in 0..3 {
+            if hp_before > 0 && max_hp.saturating_sub(hp_before) >= 25 {
+                break;
+            }
+            if attempt > 0 {
+                std::thread::sleep(Duration::from_millis(6200));
+            }
+            let seq_dmg = necro.next_seq();
+            necro.skill_use(SKILL_WIND_STRIKE, true, false)?;
+            let _ = necro.wait_packet(seq_dmg, Duration::from_secs(8), |p| p.opcode == Some(0x76));
+            tgt.pump(Duration::from_millis(450));
+            if let Some(cur) = latest_actor_hp(&tgt, tgt_id, 0) {
+                hp_before = cur;
+            }
+        }
+        if hp_before == 0 || max_hp.saturating_sub(hp_before) < 25 {
+            return Err(format!(
+                "target damage unsuitable before heal probe (hp={hp_before}, max={max_hp}, need alive & >=25 missing HP)"
+            ));
         }
 
         select_target(&mut bish, tgt_id, OPEN_SPOT.0 + 160, OPEN_SPOT.1, OPEN_SPOT.2, timeout)?;
@@ -515,8 +562,10 @@ fn run_debuff_and_heal(game_port: u16, timeout: Duration) -> Result<String, Stri
         tgt.pump(Duration::from_millis(550));
         let mp_b1 = latest_actor_mp(&bish, bish_id, seq_h).unwrap_or(mp_b0);
         let hp_after = latest_actor_hp(&tgt, tgt_id, seq_th).unwrap_or(hp_before);
-        if hp_after <= hp_before {
-            return Err(format!("Battle Heal (1015) did not increase target HP ({hp_before} -> {hp_after})"));
+        if hp_after < hp_before.saturating_add(25) && hp_after < max_hp {
+            return Err(format!(
+                "Battle Heal (1015) heal delta below 25 HP threshold ({hp_before} -> {hp_after}, max={max_hp})"
+            ));
         }
         if mp_b1 >= mp_b0 {
             return Err(format!("Battle Heal (1015) did not deduct Bishop MP ({mp_b0} -> {mp_b1})"));

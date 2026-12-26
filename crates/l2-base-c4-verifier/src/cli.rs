@@ -669,8 +669,8 @@ pub fn help_text() -> &'static str {
      \x20 --base <git-ref>             Base git ref for --clippy-diff (default: upstream/develop)\n\
      \x20 --ci-smoke                   Run live TCP base-game smoke suite(s) against an isolated l2-server\n\
      \x20 --strict                     Run strict 4-pillar Base C4 judge incl. all 8 live TCP oracles\n\
-     \x20 --module <name>              Diagnostic single oracle module\n\
-     \x20 --check [substring]          Bare flag for --c4-* modes, or substring filter for supported --module suites (lobby_relog, clans_economy_endgame, combat_ai_pets, c4_*)\n\
+     \x20 --module <name>              Diagnostic single oracle module (incl. exhaustive_sweeps)\n\
+     \x20 --check [substring]          Bare flag for --c4-* modes, or substring filter for supported --module suites (lobby_relog, clans_economy_endgame, combat_ai_pets, c4_*, exhaustive_sweeps)\n\
      \x20 --jobs <1..12>               Max concurrent live l2-server processes (default: 6)\n\
      \x20 --binary <path>              Path to native l2-server binary\n\
      \x20 --data-dir <path>            Static C4 data directory (default: <repo>/data)\n\

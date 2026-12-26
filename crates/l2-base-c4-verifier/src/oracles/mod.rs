@@ -389,7 +389,8 @@ pub fn run_exhaustive_sweeps(config: &OracleConfig) -> OracleModuleResult {
             }
         }
     }
-    combined.into_result(&["exhaustive_sweeps"], start.elapsed().as_millis() as u64)
+    let elapsed_ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
+    combined.into_result(&["exhaustive_sweeps"], elapsed_ms)
 }
 
 /// Runs one diagnostic live TCP & catalog oracle module without short-circuiting.

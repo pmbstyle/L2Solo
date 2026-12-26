@@ -3,7 +3,7 @@
 //!
 //! Boots a fresh isolated 0-bot `l2-server`, connects `C4WireClient` sessions over live TCP
 //! (zero SQL seeding), and verifies:
-//! - Town/Clan Hall doors (`DoorInfo 0x4c`, non-owner door toggle refusal)
+//! - Town/Clan Hall doors (Giran CH 44 door `22_220_012`: `DoorInfo 0x4c`, non-owner door refusal HTML + `0x25`)
 //! - Castle doors (Gludio outer door `19_210_001`: `DoorInfo 0x4c`, non-owner chamberlain
 //!   refusal, unseeded clan + `admin-castle-owner 1` -> live open & close via Chamberlain
 //!   `12_252` broadcasting `DoorStatusUpdate 0x4d` to nearby viewer & AOI `DoorInfo 0x4c`)
@@ -95,6 +95,7 @@ fn send_bypass_html(c: &mut C4WireClient, cmd: &str, timeout: Duration) -> Resul
     Ok(html.html)
 }
 
+#[allow(clippy::cast_possible_truncation)]
 fn eff_run_spd(ui: &UserInfoPacket) -> i32 {
     (f64::from(ui.run_spd) * ui.move_speed_mul).round() as i32
 }
@@ -123,14 +124,23 @@ fn run_doors_sweep(game_port: u16, timeout: Duration) -> Result<String, String> 
         talk_to_npc_at(&mut viewer, GIRAN_CH_DOORMAN_ID, GIRAN_CH_DOORMAN_SPOT, timeout)?;
         let seq_ch_neg = viewer.next_seq();
         viewer.bypass("clan-hall door 44")?;
-        viewer.pump(Duration::from_millis(300));
+        viewer
+            .wait_packet(seq_ch_neg, timeout, |p| {
+                p.opcode == Some(0x0f)
+                    && decode_npc_html_message(&p.body)
+                        .is_ok_and(|m| m.html.contains("Only authorized members of the owning clan"))
+            })
+            .map_err(|e| format!("non-owner Giran CH door 22220012 missing refusal HTML (0x0f): {e}"))?;
+        viewer
+            .wait_packet(seq_ch_neg, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("non-owner Giran CH door 22220012 missing ActionFailed (0x25): {e}"))?;
         let bad_ch_open = viewer.packets_from(seq_ch_neg).any(|p| {
             p.opcode == Some(0x4d)
                 && decode_door_status_update(&p.body)
                     .is_ok_and(|ds| ds.door_id == GIRAN_CH_DOOR_ID && ds.is_open)
         });
         if bad_ch_open {
-            return Err("non-owner wrongly opened Giran CH door 22220005".to_string());
+            return Err("non-owner wrongly opened Giran CH door 22220012".to_string());
         }
 
         // 2. Dungeon doors: Garden of Eva, Cruma, Colosseum, Four Sepulchers, Valakas DoorInfo (0x4c).
@@ -443,8 +453,12 @@ fn run_zones_sweep(game_port: u16, timeout: Duration) -> Result<String, String> 
             WATER_15024_SUBMERGED.2,
         )?;
         c_hum
-            .wait_packet(seq_swim, timeout, |p| p.opcode == Some(0x01))
-            .map_err(|e| format!("swimming MoveToLocation (0x01) failed inside water zone: {e}"))?;
+            .wait_packet(seq_swim, timeout, |p| {
+                p.opcode == Some(0x01)
+                    && p.body.len() >= 5
+                    && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == hum_id
+            })
+            .map_err(|e| format!("swimming MoveToLocation (0x01) for actor {hum_id} failed inside water zone: {e}"))?;
         let seq_w_out = c_hum.next_seq();
         admin_teleport_and_appear(
             &mut c_hum,

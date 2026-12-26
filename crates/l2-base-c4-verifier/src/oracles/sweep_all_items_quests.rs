@@ -8,7 +8,7 @@
 //!   - Armors (equip/unequip `p_def` delta & revert)
 //!   - Jewels (equip/unequip `m_def` delta & revert)
 //!   - Shots (grade mismatch negative control + matching grade charge positive control)
-//!   - Scrolls (Scroll of Escape `736` cast `MagicSkillUse 0x48` skill `2013`)
+//!   - Scrolls (Blessed Scroll of Escape `1538` cast `MagicSkillUse 0x48` skill `2036` + `0x28` teleport)
 //!   - Potions (Haste Potion `734` `AbnormalStatusUpdate 0x7f`, Greater Healing `1539`, Mana Potion `728`)
 //!   - Special Abilities (Stormbringer `72` vs Stormbringer - Focus `4682` crit delta & revert)
 //!   - Enchanting (`EnchantResult 0x81`: unarmed & grade-mismatch negative controls + safe `+0 -> +3` weapon & armor)
@@ -532,21 +532,12 @@ fn run_quests_lifecycle_and_16_cap(game_port: u16, timeout: Duration) -> Result<
             }
             let seq = c.next_seq();
             c.bypass(&format!("quest {qid} start"))?;
-            c.pump(Duration::from_millis(200));
-            let in_list = c
-                .packet_log()
-                .iter()
-                .rev()
-                .take_while(|p| p.seq >= seq)
-                .find_map(|p| {
-                    (p.opcode == Some(0x80))
-                        .then(|| decode_quest_list(&p.body).ok())
-                        .flatten()
-                })
-                .is_some_and(|list| list.iter().any(|e| e.quest_id == qid));
-            if !in_list {
-                return Err(format!("quest Q{qid} missing from QuestList after start at NPC {npc_id}"));
-            }
+            c.wait_packet(seq, timeout, |p| {
+                p.opcode == Some(0x80)
+                    && decode_quest_list(&p.body)
+                        .is_ok_and(|list| list.iter().any(|e| e.quest_id == qid))
+            })
+            .map_err(|e| format!("quest Q{qid} missing from QuestList after start at NPC {npc_id}: {e}"))?;
             accepted.push(qid);
         }
 
@@ -599,7 +590,8 @@ pub fn run_into(config: &OracleConfig, ctx: &mut OracleCtx) {
     let _slot = config.acquire_server_slot();
     let timeout = config.timeout.max(Duration::from_secs(8));
     let started = Instant::now();
-    let extra_ini = "[Enchant]\nweaponChance = 100\nmageWeaponChance = 100\narmorChance = 100\n";
+    // Configure 0% enchant rate so safe +0..+3 enchanting genuinely proves C4 is_safe_enchant protection.
+    let extra_ini = "[Enchant]\nweaponChance = 0\nmageWeaponChance = 0\narmorChance = 0\n";
     let (mut harness, game_port) =
         match spawn_parity_harness_with_extra_ini(config, "l2-sweep-items-quests-", false, extra_ini)
         {
