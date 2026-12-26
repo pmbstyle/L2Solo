@@ -65,8 +65,11 @@ use l2_siege_core::olympiad::{
     OLYMPIAD_MAX_MATCH_MINUTES, OLYMPIAD_PREP_SECONDS, OLYMPIAD_PRE_NOTICE_SECONDS,
 };
 use l2_siege_core::rift::DIMENSION_FRAGMENT_ID;
+use l2_siege_core::catalog_data::GLUDIO_DEF;
 use l2_siege_core::rules::{
     check_hq_placement, check_seal_of_ruler, classify_siege_skill, evaluate_artifact_capture,
+    scale_siege_door_hp, siege_hq_max_hp, ADVANCED_HEADQUARTERS, DEFAULT_SIEGE_DOOR_HP_SCALE,
+    HEADQUARTERS, SEAL, SIEGE_HQ_BASE_MAX_HP,
 };
 use l2_siege_core::seven_signs::{
     check_diamond_conservation, check_diamond_exchange, check_dungeon_access, check_record_buy,
@@ -90,7 +93,7 @@ use crate::oracles::parity_helpers::{
     admin_change_class, admin_full_buff, admin_give_adena as ph_admin_give_adena,
     admin_shop_buy as ph_admin_shop_buy,
     admin_set_level, admin_teleport_and_appear, latest_user_info_for, login_or_create_char,
-    read_char_ro,
+    open_admin_panel, read_char_ro, stop_auto_attack,
 };
 use crate::oracles::{
     layer1_server_uses_crate_symbols, open_db_readonly, oracle_base_ini_content, oracle_env,
@@ -102,8 +105,9 @@ use crate::smokes::{
 };
 use crate::wire_client::{
     decode_abnormal_status_entries, decode_ask_for_team_up, decode_delete_object_id, decode_die,
-    decode_items_list, decode_join_party, decode_npc_html_message, decode_npc_info_header,
-    decode_party_small_window_add, decode_party_small_window_all,
+    decode_door_info, decode_door_status_update, decode_items_list, decode_join_party,
+    decode_magic_skill_canceld, decode_magic_skill_use, decode_npc_html_message,
+    decode_npc_info_header, decode_party_small_window_add, decode_party_small_window_all,
     decode_party_small_window_delete, decode_party_spelled, decode_private_store_list_buy,
     decode_private_store_list_sell, decode_send_trade_request, decode_skills_list,
     decode_spawn_item, decode_speak, decode_status_update, decode_system_message,
@@ -6508,6 +6512,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     let mut aborted_check: Option<&str> = None;
     let mut raid_bal_true_res: Option<Result<(String, RaidSpawnCatalogAudit, (i64, i64, i64)), String>> = None;
     let mut deferred_shop_tax_ownerless_outer: Option<Result<String, String>> = None;
+    let mut deferred_siege_art_smoke: Option<Result<String, String>> = None;
+    let mut deferred_siege_hq_smoke: Option<Result<String, String>> = None;
     match (
         login_and_read(game_port, ACCOUNT_1, true, 300, timeout),
         login_and_read(game_port, ACCOUNT_2, true, 300, timeout),
@@ -8326,22 +8332,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     "siege_artifact_vecs={vec_n}; level-2 clan leader registration rejected with explicit level-4 message (castle_sieges=0)"
                 ))
             })();
-            match siege_art_res {
-                Ok(msg) => ctx.pass_with_rule(
-                    "clans_economy_endgame::siege_artifacts_capture",
-                    GROUP_CLAN,
-                    "siege.artifacts_and_capture",
-                    msg,
-                ),
-                Err(err) => ctx.fail(
-                    "clans_economy_endgame::siege_artifacts_capture",
-                    GROUP_CLAN,
-                    None,
-                    Some("siege.artifacts_and_capture"),
-                    "Siege artifact vector audit or live registration prerequisite check failed",
-                    Some(err),
-                ),
-            }
+            deferred_siege_art_smoke = Some(siege_art_res);
 
             // Positive control for RecipeBookOpen (0xac, 1 -> 0xd6) at level 10 (every class learns Create Common Item 1320 at level 5),
             // paired with non-dwarf dwarven-book refusal and unlearned/unknown 0xae/0xaf negative controls.
@@ -8459,8 +8450,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                         sl.skills.len()
                     ));
                 }
-                if sl.skills.iter().any(|s| s.id == 247) {
-                    return Err("level-2 clan leader unexpectedly possesses Build Headquarters (247) in fresh post-clan SkillsList (0x58)".to_string());
+                if sl.skills.iter().any(|s| s.id == SEAL || s.id == HEADQUARTERS || s.id == ADVANCED_HEADQUARTERS) {
+                    return Err("level-2 clan leader unexpectedly possesses siege skill 246/247/326 in fresh post-clan SkillsList (0x58)".to_string());
                 }
                 let siege_syms = [
                     "check_hq_placement",
@@ -8480,22 +8471,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     sl.skills.len()
                 ))
             })();
-            match siege_hq_res {
-                Ok(msg) => ctx.pass_with_rule(
-                    "clans_economy_endgame::siege_hq_and_skills",
-                    GROUP_CLAN,
-                    "siege.headquarters_and_siege_skills",
-                    msg,
-                ),
-                Err(err) => ctx.fail(
-                    "clans_economy_endgame::siege_hq_and_skills",
-                    GROUP_CLAN,
-                    None,
-                    Some("siege.headquarters_and_siege_skills"),
-                    "Siege HQ/skills vector audit or live outside-siege negative control failed",
-                    Some(err),
-                ),
-            }
+            deferred_siege_hq_smoke = Some(siege_hq_res);
 
             // Group 8: Seven Signs status packet check (0xc7): FIFO barrier sending invalid pages 0/99 immediately before page 1
             let seq_ssq = c1.next_seq();
@@ -9623,7 +9599,1093 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         }
     }
 
+    if config.matches_check("clans_economy_endgame::siege_artifacts_capture") {
+        let combined = match deferred_siege_art_smoke {
+            Some(Ok(smoke_msg)) => run_live_siege_artifacts_capture_e2e(config, timeout)
+                .map(|e2e_msg| format!("{smoke_msg}; {e2e_msg}")),
+            Some(Err(err)) => Err(err),
+            None => Err("clans_economy_endgame::siege_artifacts_capture inline phase did not execute".to_string()),
+        };
+        match combined {
+            Ok(msg) => ctx.pass_with_rule(
+                "clans_economy_endgame::siege_artifacts_capture",
+                GROUP_CLAN,
+                "siege.artifacts_and_capture",
+                msg,
+            ),
+            Err(err) => ctx.fail(
+                "clans_economy_endgame::siege_artifacts_capture",
+                GROUP_CLAN,
+                None,
+                Some("siege.artifacts_and_capture"),
+                "Siege artifact capture live E2E or prerequisite check failed",
+                Some(err),
+            ),
+        }
+    }
+
+    if config.matches_check("clans_economy_endgame::siege_hq_and_skills") {
+        let combined = match deferred_siege_hq_smoke {
+            Some(Ok(smoke_msg)) => run_live_siege_hq_and_skills_e2e(config, timeout)
+                .map(|e2e_msg| format!("{smoke_msg}; {e2e_msg}")),
+            Some(Err(err)) => Err(err),
+            None => Err("clans_economy_endgame::siege_hq_and_skills inline phase did not execute".to_string()),
+        };
+        match combined {
+            Ok(msg) => ctx.pass_with_rule(
+                "clans_economy_endgame::siege_hq_and_skills",
+                GROUP_CLAN,
+                "siege.headquarters_and_siege_skills",
+                msg,
+            ),
+            Err(err) => ctx.fail(
+                "clans_economy_endgame::siege_hq_and_skills",
+                GROUP_CLAN,
+                None,
+                Some("siege.headquarters_and_siege_skills"),
+                "Siege HQ/skills live E2E or prerequisite check failed",
+                Some(err),
+            ),
+        }
+    }
+
     finalize_result(ctx, config, aborted_check, start)
+}
+
+
+const SIEGE_YOUNG_KELTIR_ID: i32 = 545;
+const SIEGE_YOUNG_KELTIR_SPOT: (i32, i32, i32) = (-87_140, 251_482, -3_608);
+const SIEGE_GLUDIO_OUTER_DOOR_ID: i32 = 19_210_001;
+const SIEGE_GLUDIO_OUTER_DOOR_SPOT: (i32, i32, i32) = (-18_416, 113_065, -2_787);
+const SIEGE_GLUDIO_ARTIFACT_ID: i32 = 7_250;
+const SIEGE_GLUDIO_ARTIFACT_SPOT: (i32, i32, i32) = (-18_113, 107_972, -2_480);
+const SIEGE_GLUDIO_HQ_FIELD_SPOT: (i32, i32, i32) = (-21_500, 115_500, -2_800);
+const SIEGE_HQ_NPC_ID: i32 = 12_024;
+const GEMSTONE_C_ITEM_ID: i32 = 2_131;
+const GEMSTONE_C_BASE_PRICE: i64 = 3_300;
+const HEAVENS_DIVIDER_ID: i32 = 6_372;
+const SOULSHOT_S_ID: i32 = 1_467;
+const BLOOD_MARK_ID: i32 = 1_419;
+const ALLIANCE_MANIFESTO_ID: i32 = 3_874;
+const STATUS_ATTR_CUR_HP: i32 = 9;
+const STATUS_ATTR_MAX_HP: i32 = 10;
+
+fn now_epoch_ms_local() -> i64 {
+    let dur = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    i64::try_from(dur.as_millis()).unwrap_or(i64::MAX)
+}
+
+fn format_iso_utc_local(epoch_ms: i64) -> String {
+    let total_secs = epoch_ms.div_euclid(1_000);
+    let days = total_secs.div_euclid(86_400);
+    let tod = total_secs.rem_euclid(86_400);
+    let hour = tod / 3_600;
+    let minute = (tod % 3_600) / 60;
+    let second = tod % 60;
+    // Howard Hinnant civil_from_days (zero external crates).
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    format!("{y:04}-{m:02}-{d:02}T{hour:02}:{minute:02}:{second:02}Z")
+}
+
+fn make_gludio_siege_ini(
+    gludio_start_epoch_ms: i64,
+    sp_rate: i64,
+    door_hp_scale: f64,
+    seal_cast_ms: u64,
+) -> String {
+    format!(
+        "{}\n[General]\nspRate = {sp_rate}\n\
+         [Sieges]\nenabled = true\nbotSieges = false\n\
+         gludioFirstStartAt = {}\nregistrationLeadMinutes = 0\n\
+         durationMinutes = 30\ndoorHpScale = {door_hp_scale}\nsealCastMs = {seal_cast_ms}\n",
+        oracle_base_ini_content(),
+        format_iso_utc_local(gludio_start_epoch_ms),
+    )
+}
+
+fn read_castle_state_ro_local(db_path: &Path, castle_id: i64) -> Result<Option<Value>, String> {
+    let conn = open_db_readonly(db_path)?;
+    let raw: Option<String> = conn
+        .query_row(
+            "SELECT state FROM castle_sieges WHERE castleId = ?1",
+            rusqlite::params![castle_id],
+            |r| r.get(0),
+        )
+        .ok();
+    match raw {
+        Some(txt) => serde_json::from_str::<Value>(&txt)
+            .map(Some)
+            .map_err(|e| format!("parse castle_sieges[{castle_id}]: {e}")),
+        None => Ok(None),
+    }
+}
+
+fn read_castle_owner_ro_local(db_path: &Path, castle_id: i64) -> Result<i64, String> {
+    Ok(read_castle_state_ro_local(db_path, castle_id)?
+        .and_then(|v| v.get("ownerClanId").and_then(Value::as_i64))
+        .unwrap_or(0))
+}
+
+fn read_castle_has_reg_ro_local(db_path: &Path, castle_id: i64, clan_id: i64) -> Result<bool, String> {
+    Ok(read_castle_state_ro_local(db_path, castle_id)?
+        .and_then(|v| v.get("registrations")?.as_array().cloned())
+        .is_some_and(|arr| {
+            arr.iter()
+                .any(|e| e.get("clanId").and_then(Value::as_i64) == Some(clan_id))
+        }))
+}
+
+fn send_bypass_html_local(c: &mut C4WireClient, cmd: &str, timeout: Duration) -> Result<String, String> {
+    let seq = c.next_seq();
+    c.bypass(cmd)?;
+    let pkt = c.wait_packet(seq, timeout, |p| p.opcode == Some(0x0f)).map_err(|e| {
+        let ops: Vec<String> = c.packets_from(seq).map(|p| format!("{:?}", p.opcode)).collect();
+        format!("wait html 0x0f for '{cmd}': {e} ops={ops:?}")
+    })?;
+    decode_npc_html_message(&pkt.body)
+        .map(|d| d.html)
+        .map_err(|e| format!("decode html for '{cmd}': {e}"))
+}
+
+fn fetch_skills_list_local(c: &mut C4WireClient, timeout: Duration) -> Result<Vec<i32>, String> {
+    let seq = c.next_seq();
+    send_opcode_only(c, 0x3f)?;
+    let pkt = c
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x58))
+        .map_err(|e| format!("wait SkillsList 0x58: {e}"))?;
+    decode_skills_list(&pkt.body)
+        .map(|d| d.skills.into_iter().map(|s| s.id).collect())
+        .map_err(|e| format!("decode SkillsList 0x58: {e}"))
+}
+
+fn buy_from_npc_shop_local(
+    c: &mut C4WireClient,
+    npc_id: i32,
+    spot: (i32, i32, i32),
+    item_id: i32,
+    amount: i32,
+    timeout: Duration,
+) -> Result<(), String> {
+    let _html = talk_to_template_at(c, npc_id, spot.0, spot.1, spot.2, timeout)?;
+    let seq_list = c.next_seq();
+    c.bypass("buy-shop npc")?;
+    let list_pkt = c.wait_packet(seq_list, timeout, |p| p.opcode == Some(0x11))?;
+    let (list_id, entries) = decode_purchase_list_entries(&list_pkt.body)?;
+    if !entries.iter().any(|&(id, _)| id == item_id) {
+        return Err(format!("NPC {npc_id} shop list {list_id} does not sell item {item_id}"));
+    }
+    let seq_buy = c.next_seq();
+    send_purchase(c, list_id, item_id, amount)?;
+    c.wait_packet(seq_buy, timeout, |p| p.opcode == Some(0x1b))
+        .map_err(|e| format!("NPC {npc_id} buy item {item_id} x{amount} missing InventoryUpdate(0x1b): {e}"))?;
+    Ok(())
+}
+
+fn equip_heavens_divider_with_shots(
+    c: &mut C4WireClient,
+    char_name: &str,
+    level: i32,
+    shot_count: i32,
+    timeout: Duration,
+) -> Result<(), String> {
+    admin_set_level(c, level, timeout)?;
+    ph_admin_give_adena(c, char_name, 10_000_000, timeout)?;
+    let wpns = ph_admin_shop_buy(c, "weapon-s", HEAVENS_DIVIDER_ID, 1, timeout)?;
+    let wpn = wpns
+        .iter()
+        .find(|i| i.item_id == HEAVENS_DIVIDER_ID)
+        .ok_or_else(|| format!("{char_name}: Heaven's Divider ({HEAVENS_DIVIDER_ID}) missing after buy"))?;
+    c.use_item(wpn.object_id)?;
+    c.pump(Duration::from_millis(120));
+    let _ = ph_admin_shop_buy(c, "supply-soulshots", SOULSHOT_S_ID, shot_count, timeout)?;
+    c.auto_soulshot(SOULSHOT_S_ID, true)?;
+    c.pump(Duration::from_millis(120));
+    let _ = admin_full_buff(c, timeout);
+    Ok(())
+}
+
+fn bootstrap_gludio_attacker_clan_lv4(
+    c: &mut C4WireClient,
+    db_path: &Path,
+    char_name: &str,
+    clan_name: &str,
+    arm_leader: bool,
+    timeout: Duration,
+) -> Result<(i64, i32), String> {
+    // 1. Earn >= 2,080,000 SP via 1 real Young Keltir kill (spRate = 1,500,000).
+    ph_admin_give_adena(c, char_name, 20_000_000, timeout)?;
+    if let Ok(items) = ph_admin_shop_buy(c, "weapon-none", 1, 1, timeout)
+        && let Some(wpn) = items.iter().find(|i| i.item_id == 1)
+    {
+        c.use_item(wpn.object_id)?;
+        c.pump(Duration::from_millis(120));
+    }
+    let _ = admin_full_buff(c, timeout);
+    admin_teleport_and_appear(
+        c,
+        SIEGE_YOUNG_KELTIR_SPOT.0,
+        SIEGE_YOUNG_KELTIR_SPOT.1,
+        SIEGE_YOUNG_KELTIR_SPOT.2,
+        timeout,
+    )?;
+    let empty = HashSet::new();
+    let keltir = wait_for_mob(c, SIEGE_YOUNG_KELTIR_ID, false, &empty, 2500.0, timeout)
+        .map_err(|e| format!("wait Young Keltir for siege SP: {e}"))?;
+    select_target(c, keltir.object_id, keltir.x, keltir.y, keltir.z, timeout)?;
+    let seq_kill = c.next_seq();
+    let mut last_send = Instant::now() - Duration::from_secs(2);
+    let kill_deadline = Instant::now() + Duration::from_secs(20);
+    let mut killed = false;
+    while Instant::now() < kill_deadline {
+        if last_send.elapsed() >= Duration::from_millis(1_100) {
+            c.attack(keltir.object_id, keltir.x, keltir.y, keltir.z, false)?;
+            last_send = Instant::now();
+        }
+        let _ = c.poll_packet(Duration::from_millis(180));
+        if c.packets_from(seq_kill).any(|p| {
+            p.opcode == Some(0x06)
+                && decode_die(&p.body).is_ok_and(|d| d.object_id == keltir.object_id)
+        }) {
+            killed = true;
+            break;
+        }
+    }
+    if !killed {
+        return Err(format!("failed to kill Young Keltir {} for clan SP", keltir.object_id));
+    }
+    c.pump(Duration::from_millis(200));
+    let char_row = read_char_ro(db_path, char_name)?;
+    if char_row.sp < 2_080_000 {
+        return Err(format!("SP after Young Keltir kill too low for Lv0->4: {}", char_row.sp));
+    }
+    let char_id = i32::try_from(char_row.id).map_err(|_| format!("char_id overflow: {}", char_row.id))?;
+
+    // 2. Equip Lv75 gear if requested, buy proof items (1419, 3874), raise clan Lv0->3.
+    if arm_leader {
+        equip_heavens_divider_with_shots(c, char_name, 75, 500, timeout)?;
+    } else {
+        admin_set_level(c, 75, timeout)?;
+    }
+    let _ = ph_admin_shop_buy(c, "clan-proofs", BLOOD_MARK_ID, 1, timeout)?;
+    let _ = ph_admin_shop_buy(c, "clan-proofs", ALLIANCE_MANIFESTO_ID, 1, timeout)?;
+    let _ = talk_to_template_at(
+        c,
+        TI_GRAND_MASTER_BITZ_ID,
+        TI_GRAND_MASTER_SPOT.0,
+        TI_GRAND_MASTER_SPOT.1,
+        TI_GRAND_MASTER_SPOT.2,
+        timeout,
+    )?;
+    let _ = send_bypass_html_local(c, &format!("clan create {clan_name}"), timeout)?;
+    for step in 1..=3 {
+        let html = send_bypass_html_local(c, "clan level-up", timeout)?;
+        let row = query_clan_row_ro(db_path, clan_name)?;
+        if row.as_ref().map(|r| r.1) != Some(step) {
+            return Err(format!("clan level-up to Lv{step} failed: db={row:?} html={}", truncate_chars(&html, 160)));
+        }
+    }
+    let clan_id = query_clan_row_ro(db_path, clan_name)?
+        .ok_or_else(|| format!("clan {clan_name} missing at Lv3"))?
+        .0;
+
+    // Negative control: Lv3 leader lacks 246/247/326 and is refused by Gludio Herald (12253).
+    let lv3_skills = fetch_skills_list_local(c, timeout)?;
+    if lv3_skills.iter().any(|&s| s == SEAL || s == HEADQUARTERS || s == ADVANCED_HEADQUARTERS) {
+        return Err(format!("Lv3 clan leader unexpectedly possesses siege skill 246/247/326: {lv3_skills:?}"));
+    }
+    let _ = talk_to_template_at(c, GLUDIO_HERALD_ID, HERALD_SPOT.0, HERALD_SPOT.1, HERALD_SPOT.2, timeout)?;
+    let lv3_html = send_bypass_html_local(c, "castle-siege attack", timeout)?;
+    if read_castle_has_reg_ro_local(db_path, 1, clan_id)?
+        || !lv3_html.to_ascii_lowercase().contains("level 4")
+    {
+        return Err(format!("Lv3 clan not refused at Gludio Herald: html={}", truncate_chars(&lv3_html, 160)));
+    }
+
+    // Level 3 -> 4: grants Seal of Ruler (246) and Build Headquarters (247), NOT 326.
+    let _ = talk_to_template_at(
+        c,
+        TI_GRAND_MASTER_BITZ_ID,
+        TI_GRAND_MASTER_SPOT.0,
+        TI_GRAND_MASTER_SPOT.1,
+        TI_GRAND_MASTER_SPOT.2,
+        timeout,
+    )?;
+    let html4 = send_bypass_html_local(c, "clan level-up", timeout)?;
+    let row4 = query_clan_row_ro(db_path, clan_name)?;
+    if row4.as_ref().map(|r| r.1) != Some(4) {
+        return Err(format!("clan level-up to Lv4 failed: db={row4:?} html={}", truncate_chars(&html4, 160)));
+    }
+    let lv4_skills = fetch_skills_list_local(c, timeout)?;
+    if !lv4_skills.contains(&SEAL) || !lv4_skills.contains(&HEADQUARTERS) {
+        return Err(format!("Lv4 clan leader missing 246/247 in SkillsList: {lv4_skills:?}"));
+    }
+    if lv4_skills.contains(&ADVANCED_HEADQUARTERS) {
+        return Err("non-Noblesse Lv4 clan leader unexpectedly possesses 326".to_string());
+    }
+
+    // Register as Gludio siege attacker.
+    let _ = talk_to_template_at(c, GLUDIO_HERALD_ID, HERALD_SPOT.0, HERALD_SPOT.1, HERALD_SPOT.2, timeout)?;
+    let reg_html = send_bypass_html_local(c, "castle-siege attack", timeout)?;
+    if !read_castle_has_reg_ro_local(db_path, 1, clan_id)? {
+        return Err(format!(
+            "Gludio siege attacker registration failed to persist (clan={clan_id}): html={}",
+            truncate_chars(&reg_html, 160)
+        ));
+    }
+    Ok((clan_id, char_id))
+}
+
+fn wait_gludio_outer_gate_attackable(
+    c: &mut C4WireClient,
+    timeout: Duration,
+) -> Result<(i32, i32), String> {
+    let seq_tp = admin_teleport_and_appear(
+        c,
+        SIEGE_GLUDIO_OUTER_DOOR_SPOT.0,
+        SIEGE_GLUDIO_OUTER_DOOR_SPOT.1,
+        SIEGE_GLUDIO_OUTER_DOOR_SPOT.2,
+        timeout,
+    )?;
+    let mut door_oid = 0i32;
+    let mut door_max_hp = 0i32;
+    let mut door_attackable = false;
+    let deadline = Instant::now() + Duration::from_secs(95);
+    while Instant::now() < deadline {
+        let _ = c.poll_packet(Duration::from_millis(250));
+        for pkt in c.packets_from(seq_tp) {
+            if pkt.opcode == Some(0x4c)
+                && let Ok(di) = decode_door_info(&pkt.body)
+                && di.door_id == SIEGE_GLUDIO_OUTER_DOOR_ID
+            {
+                door_oid = di.object_id;
+                if let Some(mh) = di.max_hp {
+                    door_max_hp = mh;
+                }
+            } else if pkt.opcode == Some(0x4d)
+                && let Ok(ds) = decode_door_status_update(&pkt.body)
+                && ds.door_id == SIEGE_GLUDIO_OUTER_DOOR_ID
+            {
+                door_oid = ds.object_id;
+                door_max_hp = ds.max_hp;
+                if ds.attackable {
+                    door_attackable = true;
+                }
+            }
+        }
+        if door_oid > 0 && door_attackable {
+            break;
+        }
+    }
+    if door_oid == 0 || !door_attackable {
+        return Err(format!(
+            "Gludio outer gate ({SIEGE_GLUDIO_OUTER_DOOR_ID}) did not become attackable (oid={door_oid}, attackable={door_attackable}, max_hp={door_max_hp})"
+        ));
+    }
+    let expected_max_hp = i32::try_from(scale_siege_door_hp(GLUDIO_DEF.doors[0].hp, 0.002))
+        .map_err(|_| "scaled door HP overflow".to_string())?;
+    if door_max_hp != expected_max_hp {
+        return Err(format!(
+            "Gludio outer gate scaled max_hp mismatch: got={door_max_hp} expected={expected_max_hp}"
+        ));
+    }
+    Ok((door_oid, door_max_hp))
+}
+
+fn assert_seal_of_ruler_rejected(
+    c: &mut C4WireClient,
+    char_id: i32,
+    timeout: Duration,
+    label: &str,
+) -> Result<(), String> {
+    let empty = HashSet::new();
+    let _ = admin_teleport_and_appear(
+        c,
+        SIEGE_GLUDIO_ARTIFACT_SPOT.0,
+        SIEGE_GLUDIO_ARTIFACT_SPOT.1,
+        SIEGE_GLUDIO_ARTIFACT_SPOT.2,
+        timeout,
+    )?;
+    let art = wait_for_mob(c, SIEGE_GLUDIO_ARTIFACT_ID, false, &empty, 2500.0, timeout)
+        .map_err(|e| format!("{label}: wait Holy Artifact {SIEGE_GLUDIO_ARTIFACT_ID}: {e}"))?;
+    select_target(c, art.object_id, art.x, art.y, art.z, timeout)?;
+    drain_trailing_packets(c);
+    let seq = c.next_seq();
+    c.skill_use(SEAL, false, false)?;
+    c.pump(Duration::from_millis(500));
+    let rejected = c.packets_from(seq).any(|p| p.opcode == Some(0x25));
+    let started = c.packets_from(seq).any(|p| {
+        p.opcode == Some(0x48)
+            && decode_magic_skill_use(&p.body)
+                .is_ok_and(|m| m.actor_id == char_id && m.skill_id == SEAL)
+    });
+    if !rejected || started {
+        return Err(format!("{label}: Seal of Ruler (246) not rejected (rejected={rejected}, started={started})"));
+    }
+    Ok(())
+}
+
+fn run_live_siege_artifacts_capture_e2e(
+    config: &OracleConfig,
+    base_timeout: Duration,
+) -> Result<String, String> {
+    if GLUDIO_DEF.doors[0].hp != 633_000
+        || GLUDIO_DEF.artifact.npc_id != u32::try_from(SIEGE_GLUDIO_ARTIFACT_ID).unwrap_or(0)
+        || scale_siege_door_hp(633_000, DEFAULT_SIEGE_DOOR_HP_SCALE) != 633_000
+    {
+        return Err("canonical Gludio C4 defaults drifted".to_string());
+    }
+    let ini = make_gludio_siege_ini(now_epoch_ms_local() + 75_000, 1_500_000, 0.002, 2_500);
+    let opts = HarnessOptions {
+        data_dir: Some(config.data_dir.clone()),
+        ini_content: Some(ini),
+        temp_prefix: "l2-oracle-d7-art-",
+        ..HarnessOptions::default()
+    };
+    let env = oracle_env();
+    let mut harness = ServerHarness::spawn_custom(
+        &config.repo_root,
+        &config.binary_path,
+        opts,
+        Duration::from_secs(45),
+        &env,
+    )?;
+    let db_path = harness.db_path().to_path_buf();
+    let timeout = base_timeout.max(Duration::from_secs(8));
+    let res = (|| {
+        let (mut c, _) = login_or_create_char(harness.game_port(), "sart_lead1", "SiegeArt1", 0, timeout)?;
+        let res_inner = (|| {
+            let (clan_id, char_id) = bootstrap_gludio_attacker_clan_lv4(
+                &mut c,
+                &db_path,
+                "SiegeArt1",
+                "SiegeArtClan",
+                true,
+                timeout,
+            )?;
+            let (door_oid, door_max_hp) = wait_gludio_outer_gate_attackable(&mut c, timeout)?;
+
+            // Negative control: Seal of Ruler (246) rejected while outer gate closed.
+            assert_seal_of_ruler_rejected(&mut c, char_id, timeout, "closed_gate")?;
+            let owner_neg = read_castle_owner_ro_local(&db_path, 1)?;
+            if owner_neg == clan_id {
+                return Err(format!("closed-gate Seal of Ruler transferred ownership to {clan_id}"));
+            }
+
+            // Break Gludio outer gate (19210001) live until hp==0 && is_open==true.
+            let seq_break = admin_teleport_and_appear(
+                &mut c,
+                SIEGE_GLUDIO_OUTER_DOOR_SPOT.0,
+                SIEGE_GLUDIO_OUTER_DOOR_SPOT.1,
+                SIEGE_GLUDIO_OUTER_DOOR_SPOT.2,
+                timeout,
+            )?;
+            let mut gate_broken = false;
+            let mut saw_partial_hp = false;
+            let mut last_atk = Instant::now() - Duration::from_secs(2);
+            let break_deadline = Instant::now() + Duration::from_secs(45);
+            while Instant::now() < break_deadline {
+                if last_atk.elapsed() >= Duration::from_millis(900) {
+                    c.attack(
+                        door_oid,
+                        SIEGE_GLUDIO_OUTER_DOOR_SPOT.0,
+                        SIEGE_GLUDIO_OUTER_DOOR_SPOT.1,
+                        SIEGE_GLUDIO_OUTER_DOOR_SPOT.2,
+                        false,
+                    )?;
+                    last_atk = Instant::now();
+                }
+                let _ = c.poll_packet(Duration::from_millis(200));
+                for pkt in c.packets_from(seq_break) {
+                    if pkt.opcode == Some(0x4d)
+                        && let Ok(ds) = decode_door_status_update(&pkt.body)
+                        && ds.object_id == door_oid
+                    {
+                        if ds.hp > 0 && ds.hp < ds.max_hp {
+                            saw_partial_hp = true;
+                        }
+                        if ds.hp == 0 && ds.is_open {
+                            gate_broken = true;
+                        }
+                    }
+                }
+                if gate_broken {
+                    break;
+                }
+            }
+            if !gate_broken || !saw_partial_hp {
+                return Err(format!(
+                    "Gludio outer gate break failed (broken={gate_broken}, partial_hp={saw_partial_hp}, oid={door_oid})"
+                ));
+            }
+
+            // Positive control: Seal of Ruler (246) transfers Gludio ownership and clears attacker reg.
+            let empty = HashSet::new();
+            let _ = admin_teleport_and_appear(
+                &mut c,
+                SIEGE_GLUDIO_ARTIFACT_SPOT.0,
+                SIEGE_GLUDIO_ARTIFACT_SPOT.1,
+                SIEGE_GLUDIO_ARTIFACT_SPOT.2,
+                timeout,
+            )?;
+            let art = wait_for_mob(&mut c, SIEGE_GLUDIO_ARTIFACT_ID, false, &empty, 2500.0, timeout)
+                .map_err(|e| format!("wait Holy Artifact {SIEGE_GLUDIO_ARTIFACT_ID} for capture: {e}"))?;
+            select_target(&mut c, art.object_id, art.x, art.y, art.z, timeout)?;
+            let seq_seal = c.next_seq();
+            c.skill_use(SEAL, false, false)?;
+            let start_pkt = c
+                .wait_packet(seq_seal, Duration::from_secs(5), |p| {
+                    p.opcode == Some(0x48)
+                        && decode_magic_skill_use(&p.body)
+                            .is_ok_and(|m| m.actor_id == char_id && m.skill_id == SEAL)
+                })
+                .map_err(|e| format!("Seal of Ruler (246) did not emit MagicSkillUse (0x48): {e}"))?;
+            let msu = decode_magic_skill_use(&start_pkt.body).map_err(|e| e.to_string())?;
+            c.pump(Duration::from_millis(3_500));
+            let canceled = c.packets_from(seq_seal).any(|p| {
+                p.opcode == Some(0x49)
+                    && decode_magic_skill_canceld(&p.body).is_ok_and(|id| id == char_id)
+            });
+            if canceled {
+                return Err(format!("Seal of Ruler (246) cast canceled (hit_time_ms={})", msu.hit_time_ms));
+            }
+            let owner_after = read_castle_owner_ro_local(&db_path, 1)?;
+            if owner_after != clan_id {
+                return Err(format!("Gludio ownership did not transfer: expected={clan_id} got={owner_after}"));
+            }
+            if read_castle_has_reg_ro_local(&db_path, 1, clan_id)? {
+                return Err(format!("captured Gludio still lists new owner {clan_id} in registrations"));
+            }
+
+            // Post-capture negative control: new owner cannot re-engrave Seal of Ruler (246).
+            assert_seal_of_ruler_rejected(&mut c, char_id, timeout, "post_capture_owner")?;
+
+            Ok(format!(
+                "live_e2e(Lv3_refused,Lv4_246_247,door_max_hp={door_max_hp},closed_gate_246_rejected,gate_broken,seal_246_owner={owner_after},reg_cleared,post_capture_rejected)"
+            ))
+        })();
+        c.logout_graceful(Duration::from_secs(2));
+        res_inner
+    })();
+    let stop = harness.stop_keep_db();
+    harness.shutdown();
+    let msg = res?;
+    if !stop.clean || stop.first_error_line.is_some() {
+        return Err(format!(
+            "siege artifacts harness shutdown unclean: exit={:?} err={:?}",
+            stop.exit_code, stop.first_error_line
+        ));
+    }
+    Ok(msg)
+}
+
+fn find_spawned_hq_oid(c: &C4WireClient, from_seq: u64, exclude_oid: Option<i32>) -> Option<(i32, bool)> {
+    c.packets_from(from_seq).find_map(|p| {
+        if p.opcode != Some(0x16) {
+            return None;
+        }
+        let info = decode_npc_info_header(&p.body).ok()?;
+        if info.template_id == SIEGE_HQ_NPC_ID && Some(info.object_id) != exclude_oid {
+            Some((info.object_id, info.attackable != 0))
+        } else {
+            None
+        }
+    })
+}
+
+fn extract_status_hp(c: &C4WireClient, from_seq: u64, oid: i32) -> (Option<u32>, Option<u32>) {
+    let mut max_hp: Option<u32> = None;
+    let mut min_cur_hp: Option<u32> = None;
+    for pkt in c.packets_from(from_seq) {
+        if pkt.opcode == Some(0x0e)
+            && let Ok(su) = decode_status_update(&pkt.body)
+            && su.object_id == oid
+        {
+            for (attr, val) in su.attrs {
+                if attr == STATUS_ATTR_MAX_HP {
+                    max_hp = Some(val);
+                } else if attr == STATUS_ATTR_CUR_HP {
+                    min_cur_hp = Some(min_cur_hp.map_or(val, |prev| prev.min(val)));
+                }
+            }
+        }
+    }
+    (max_hp, min_cur_hp)
+}
+
+fn wait_for_npc_info_oid(
+    c: &mut C4WireClient,
+    from_seq: u64,
+    target_oid: i32,
+    timeout: Duration,
+) -> Result<(i32, i32, i32, bool), String> {
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        for pkt in c.packets_from(from_seq) {
+            if pkt.opcode == Some(0x16)
+                && let Ok(info) = decode_npc_info_header(&pkt.body)
+                && info.object_id == target_oid
+            {
+                return Ok((info.x, info.y, info.z, info.attackable != 0));
+            }
+        }
+        let _ = c.poll_packet(Duration::from_millis(120));
+    }
+    Err(format!("timed out waiting for NpcInfo(0x16) for oid={target_oid}"))
+}
+
+fn run_live_siege_hq_and_skills_e2e(
+    config: &OracleConfig,
+    base_timeout: Duration,
+) -> Result<String, String> {
+    if HEADQUARTERS != 247
+        || ADVANCED_HEADQUARTERS != 326
+        || SIEGE_HQ_BASE_MAX_HP != 158_000
+        || siege_hq_max_hp(HEADQUARTERS) != Some(158_000)
+        || siege_hq_max_hp(ADVANCED_HEADQUARTERS) != Some(316_000)
+    {
+        return Err("canonical siege HQ HP constants drifted".to_string());
+    }
+    let ini = make_gludio_siege_ini(now_epoch_ms_local() + 75_000, 1_500_000, 0.002, 2_500);
+    let opts = HarnessOptions {
+        data_dir: Some(config.data_dir.clone()),
+        ini_content: Some(ini),
+        temp_prefix: "l2-oracle-d7-hq-",
+        ..HarnessOptions::default()
+    };
+    let env = oracle_env();
+    let mut harness = ServerHarness::spawn_custom(
+        &config.repo_root,
+        &config.binary_path,
+        opts,
+        Duration::from_secs(45),
+        &env,
+    )?;
+    let db_path = harness.db_path().to_path_buf();
+    let timeout = base_timeout.max(Duration::from_secs(8));
+    let res = (|| {
+        let (mut lead, _) = login_or_create_char(harness.game_port(), "shq_lead1", "SiegeHq1", 0, timeout)?;
+        let (mut atk1, _) = login_or_create_char(harness.game_port(), "shq_atk1", "SiegeHqAtk1", 44, timeout)?;
+        let (mut atk2, _) = login_or_create_char(harness.game_port(), "shq_atk2", "SiegeHqAtk2", 44, timeout)?;
+        let (mut atk3, _) = login_or_create_char(harness.game_port(), "shq_atk3", "SiegeHqAtk3", 44, timeout)?;
+        let res_inner = (|| {
+            let (_clan_id, lead_id) = bootstrap_gludio_attacker_clan_lv4(
+                &mut lead,
+                &db_path,
+                "SiegeHq1",
+                "SiegeHqClan",
+                false,
+                timeout,
+            )?;
+            // Grant Noblesse to leader to unlock Build Advanced Headquarters (326).
+            open_admin_panel(&mut lead, timeout)?;
+            let seq_nob = lead.next_seq();
+            lead.bypass("admin-grant-noblesse SiegeHq1")?;
+            lead.wait_packet(seq_nob, timeout, |p| p.opcode == Some(0x58))
+                .map_err(|e| format!("admin-grant-noblesse did not emit SkillsList(0x58): {e}"))?;
+            let nob_skills = fetch_skills_list_local(&mut lead, timeout)?;
+            if !nob_skills.contains(&SEAL)
+                || !nob_skills.contains(&HEADQUARTERS)
+                || !nob_skills.contains(&ADVANCED_HEADQUARTERS)
+            {
+                return Err(format!("Noblesse Lv4 leader missing 246/247/326: {nob_skills:?}"));
+            }
+
+            // Prepare 3 neutral Lv75 attackers with Heaven's Divider (6372) + Soulshot S (1467) + full buff.
+            let mut atk_seqs = [0u64; 3];
+            for (idx, (atk, cname, dx)) in [
+                (&mut atk1, "SiegeHqAtk1", 40),
+                (&mut atk2, "SiegeHqAtk2", -40),
+                (&mut atk3, "SiegeHqAtk3", 0),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                admin_set_level(atk, 76, timeout)?;
+                for cid in [45, 46, 113] {
+                    admin_change_class(atk, cid, timeout)?;
+                }
+                equip_heavens_divider_with_shots(atk, cname, 76, 2_000, timeout)?;
+                atk_seqs[idx] = admin_teleport_and_appear(
+                    atk,
+                    SIEGE_GLUDIO_HQ_FIELD_SPOT.0 + dx,
+                    SIEGE_GLUDIO_HQ_FIELD_SPOT.1 + 35,
+                    SIEGE_GLUDIO_HQ_FIELD_SPOT.2,
+                    timeout,
+                )?;
+            }
+            let atk1_id = i32::try_from(read_char_ro(&db_path, "SiegeHqAtk1")?.id)
+                .map_err(|_| "atk1 char_id overflow".to_string())?;
+
+            // Buy 299 Gemstone C (2131) from Trader Helvetia (7081) for insufficient-reagent control.
+            let adena_before_299 = query_item_amount_ro(&db_path, "SiegeHq1", ADENA_ITEM_ID)?;
+            buy_from_npc_shop_local(&mut lead, GIRAN_GROCERY_HELVETIA_ID, GIRAN_GROCERY_SPOT, GEMSTONE_C_ITEM_ID, 299, timeout)?;
+            let gem_299 = query_item_amount_ro(&db_path, "SiegeHq1", GEMSTONE_C_ITEM_ID)?;
+            let adena_after_299 = query_item_amount_ro(&db_path, "SiegeHq1", ADENA_ITEM_ID)?;
+            if gem_299 != 299 || adena_before_299 - adena_after_299 != 299 * GEMSTONE_C_BASE_PRICE {
+                return Err(format!(
+                    "Helvetia Gemstone C buy mismatch: qty={gem_299} adena_delta={} expected={}",
+                    adena_before_299 - adena_after_299,
+                    299 * GEMSTONE_C_BASE_PRICE
+                ));
+            }
+
+            // Wait for scheduled Gludio siege start.
+            let _ = wait_gludio_outer_gate_attackable(&mut lead, timeout)?;
+
+            // Neg control A: closed outer gate blocks Seal of Ruler (246).
+            assert_seal_of_ruler_rejected(&mut lead, lead_id, timeout, "hq_check_closed_gate")?;
+
+            let has_sysmsg_text = |c: &C4WireClient, seq: u64, needle: &str| -> bool {
+                c.packets_from(seq).any(|p| {
+                    (p.opcode == Some(0x64)
+                        && decode_system_message(&p.body).is_ok_and(|sm| {
+                            sm.params.iter().any(|pr| matches!(pr, SysMsgParam::Text(t) if t.contains(needle)))
+                        }))
+                        || (p.opcode == Some(0x4a)
+                            && decode_speak(&p.body).is_ok_and(|sp| sp.text.contains(needle)))
+                })
+            };
+
+            // Neg control B: insufficient reagents (299 < 300) in valid HQ field rejects 247 cleanly without consuming Gemstones.
+            let _ = admin_teleport_and_appear(
+                &mut lead,
+                SIEGE_GLUDIO_HQ_FIELD_SPOT.0,
+                SIEGE_GLUDIO_HQ_FIELD_SPOT.1,
+                SIEGE_GLUDIO_HQ_FIELD_SPOT.2,
+                timeout,
+            )?;
+            drain_trailing_packets(&mut lead);
+            let seq_ins = lead.next_seq();
+            lead.skill_use(HEADQUARTERS, false, false)?;
+            let ins_deadline = Instant::now() + Duration::from_secs(6);
+            let mut ins_rej = false;
+            while Instant::now() < ins_deadline {
+                if lead.packets_from(seq_ins).any(|p| p.opcode == Some(0x25)) {
+                    ins_rej = true;
+                    break;
+                }
+                let _ = lead.poll_packet(Duration::from_millis(120));
+            }
+            lead.pump(Duration::from_millis(180));
+            let ins_msg = has_sysmsg_text(&lead, seq_ins, "Not enough required items.");
+            let ins_hq = find_spawned_hq_oid(&lead, seq_ins, None);
+            let gem_after_ins = query_item_amount_ro(&db_path, "SiegeHq1", GEMSTONE_C_ITEM_ID)?;
+            if !ins_rej || !ins_msg || ins_hq.is_some() || gem_after_ins != 299 {
+                return Err(format!(
+                    "insufficient Gemstone C (299) Build HQ (247) failed: rej={ins_rej} msg={ins_msg} hq={ins_hq:?} gem={gem_after_ins}"
+                ));
+            }
+
+            // Buy 601 more Gemstone C (total 900) so subsequent zone/duplicate controls hit validate_siege_skill_target, not reagent guard.
+            buy_from_npc_shop_local(&mut lead, GIRAN_GROCERY_HELVETIA_ID, GIRAN_GROCERY_SPOT, GEMSTONE_C_ITEM_ID, 601, timeout)?;
+            let gem_900 = query_item_amount_ro(&db_path, "SiegeHq1", GEMSTONE_C_ITEM_ID)?;
+            if gem_900 != 900 {
+                return Err(format!("expected 900 Gemstone C after second Helvetia buy, got {gem_900}"));
+            }
+
+            // Neg control C: non-participant Noblesse attacker with 300 Gemstone C casting learned 326 is refused cleanly.
+            open_admin_panel(&mut atk1, timeout)?;
+            let seq_atk_nob = atk1.next_seq();
+            atk1.bypass("admin-grant-noblesse SiegeHqAtk1")?;
+            atk1.wait_packet(seq_atk_nob, timeout, |p| p.opcode == Some(0x58))
+                .map_err(|e| format!("atk1 admin-grant-noblesse missing SkillsList(0x58): {e}"))?;
+            buy_from_npc_shop_local(&mut atk1, GIRAN_GROCERY_HELVETIA_ID, GIRAN_GROCERY_SPOT, GEMSTONE_C_ITEM_ID, 300, timeout)?;
+            atk_seqs[0] = admin_teleport_and_appear(
+                &mut atk1,
+                SIEGE_GLUDIO_HQ_FIELD_SPOT.0 + 40,
+                SIEGE_GLUDIO_HQ_FIELD_SPOT.1 + 35,
+                SIEGE_GLUDIO_HQ_FIELD_SPOT.2,
+                timeout,
+            )?;
+            drain_trailing_packets(&mut atk1);
+            let seq_nl = atk1.next_seq();
+            atk1.skill_use(ADVANCED_HEADQUARTERS, false, false)?;
+            atk1.pump(Duration::from_millis(500));
+            let nl_rej = atk1.packets_from(seq_nl).any(|p| p.opcode == Some(0x25));
+            let nl_msg = has_sysmsg_text(&atk1, seq_nl, "not participating in an active siege");
+            let nl_started = atk1.packets_from(seq_nl).any(|p| {
+                p.opcode == Some(0x48)
+                    && decode_magic_skill_use(&p.body)
+                        .is_ok_and(|m| m.actor_id == atk1_id && m.skill_id == ADVANCED_HEADQUARTERS)
+            });
+            let atk1_gem_after = query_item_amount_ro(&db_path, "SiegeHqAtk1", GEMSTONE_C_ITEM_ID)?;
+            if !nl_rej || !nl_msg || nl_started || atk1_gem_after != 300 {
+                return Err(format!(
+                    "non-participant learned 326 not rejected cleanly: rej={nl_rej} msg={nl_msg} started={nl_started} gem={atk1_gem_after}"
+                ));
+            }
+
+            // Neg control D: no_headquarters zone (outer gate / castle grounds) with 900 Gemstone C rejects 247 cleanly.
+            let _ = admin_teleport_and_appear(
+                &mut lead,
+                SIEGE_GLUDIO_OUTER_DOOR_SPOT.0,
+                SIEGE_GLUDIO_OUTER_DOOR_SPOT.1,
+                SIEGE_GLUDIO_OUTER_DOOR_SPOT.2,
+                timeout,
+            )?;
+            drain_trailing_packets(&mut lead);
+            let seq_zone = lead.next_seq();
+            lead.skill_use(HEADQUARTERS, false, false)?;
+            lead.pump(Duration::from_millis(500));
+            let zone_rej = lead.packets_from(seq_zone).any(|p| p.opcode == Some(0x25));
+            let zone_msg = has_sysmsg_text(&lead, seq_zone, "Siege Headquarters cannot be placed here.");
+            let zone_started = lead.packets_from(seq_zone).any(|p| {
+                p.opcode == Some(0x48)
+                    && decode_magic_skill_use(&p.body)
+                        .is_ok_and(|m| m.actor_id == lead_id && m.skill_id == HEADQUARTERS)
+            });
+            let zone_hq = find_spawned_hq_oid(&lead, seq_zone, None);
+            let gem_after_zone = query_item_amount_ro(&db_path, "SiegeHq1", GEMSTONE_C_ITEM_ID)?;
+            if !zone_rej || !zone_msg || zone_started || zone_hq.is_some() || gem_after_zone != 900 {
+                return Err(format!(
+                    "no_headquarters zone allowed Build HQ (247): rej={zone_rej} msg={zone_msg} started={zone_started} hq={zone_hq:?} gem={gem_after_zone}"
+                ));
+            }
+
+            let _ = admin_teleport_and_appear(
+                &mut lead,
+                SIEGE_GLUDIO_HQ_FIELD_SPOT.0,
+                SIEGE_GLUDIO_HQ_FIELD_SPOT.1,
+                SIEGE_GLUDIO_HQ_FIELD_SPOT.2,
+                timeout,
+            )?;
+            drain_trailing_packets(&mut lead);
+
+            // Positive control 1: Build Headquarters (247) spawns NPC 12024 and debits exactly 300 Gemstone C.
+            let seq_hq1 = lead.next_seq();
+            lead.skill_use(HEADQUARTERS, false, false)?;
+            let _msu1 = lead
+                .wait_packet(seq_hq1, Duration::from_secs(5), |p| {
+                    p.opcode == Some(0x48)
+                        && decode_magic_skill_use(&p.body)
+                            .is_ok_and(|m| m.actor_id == lead_id && m.skill_id == HEADQUARTERS)
+                })
+                .map_err(|e| format!("Build HQ (247) missing MagicSkillUse (0x48): {e}"))?;
+            let hq1_deadline = Instant::now() + Duration::from_secs(14);
+            let mut hq1_opt = None;
+            while Instant::now() < hq1_deadline {
+                if let Some(found) = find_spawned_hq_oid(&lead, seq_hq1, None) {
+                    hq1_opt = Some(found);
+                    break;
+                }
+                let _ = lead.poll_packet(Duration::from_millis(120));
+            }
+            let (hq1_oid, hq1_attackable) =
+                hq1_opt.ok_or_else(|| "Build HQ (247) did not emit NpcInfo (0x16) for NPC 12024".to_string())?;
+            if !hq1_attackable {
+                return Err(format!("spawned HQ 247 oid={hq1_oid} is not attackable"));
+            }
+            let gem_600 = query_item_amount_ro(&db_path, "SiegeHq1", GEMSTONE_C_ITEM_ID)?;
+            if gem_600 != 600 {
+                return Err(format!("Build HQ (247) expected Gemstone C 900->600, got {gem_600}"));
+            }
+
+            // Neg control E: duplicate HQ refused via Advanced HQ (326, not on reuse) while HQ1 stands.
+            drain_trailing_packets(&mut lead);
+            let seq_dup = lead.next_seq();
+            lead.skill_use(ADVANCED_HEADQUARTERS, false, false)?;
+            lead.pump(Duration::from_millis(500));
+            let dup_rej = lead.packets_from(seq_dup).any(|p| p.opcode == Some(0x25));
+            let dup_started = lead.packets_from(seq_dup).any(|p| {
+                p.opcode == Some(0x48)
+                    && decode_magic_skill_use(&p.body)
+                        .is_ok_and(|m| m.actor_id == lead_id && m.skill_id == ADVANCED_HEADQUARTERS)
+            });
+            let dup_msg = has_sysmsg_text(&lead, seq_dup, "Siege Headquarters cannot be placed here.");
+            let dup_hq = find_spawned_hq_oid(&lead, seq_dup, Some(hq1_oid));
+            let gem_still_600 = query_item_amount_ro(&db_path, "SiegeHq1", GEMSTONE_C_ITEM_ID)?;
+            if !dup_rej || !dup_msg || dup_started || dup_hq.is_some() || gem_still_600 != 600 {
+                return Err(format!(
+                    "duplicate HQ via 326 not rejected: rej={dup_rej} msg={dup_msg} started={dup_started} hq={dup_hq:?} gem={gem_still_600}"
+                ));
+            }
+
+            // Positive control 2: Verify HQ1 max_hp == 158,000 and destroy HQ1 live with 3 attackers.
+            let mut hq1_pos = (0i32, 0i32, 0i32);
+            for (idx, atk) in [&mut atk1, &mut atk2, &mut atk3].into_iter().enumerate() {
+                let (hx, hy, hz, h_atk) = wait_for_npc_info_oid(atk, atk_seqs[idx], hq1_oid, timeout)?;
+                if !h_atk {
+                    return Err(format!("attacker {idx} saw HQ1 oid={hq1_oid} as non-attackable"));
+                }
+                hq1_pos = (hx, hy, hz);
+                select_target(atk, hq1_oid, hx, hy, hz, timeout)?;
+            }
+            let seq_destroy = atk1.next_seq();
+            let destroy_start = Instant::now();
+            let destroy_deadline = destroy_start + Duration::from_secs(180);
+            let mut last_atk = Instant::now() - Duration::from_secs(2);
+            let mut hq1_dead = false;
+            let mut atk1_died = false;
+            while Instant::now() < destroy_deadline {
+                if last_atk.elapsed() >= Duration::from_millis(1_000) {
+                    for atk in [&mut atk1, &mut atk2, &mut atk3] {
+                        atk.attack(hq1_oid, hq1_pos.0, hq1_pos.1, hq1_pos.2, false)?;
+                    }
+                    last_atk = Instant::now();
+                }
+                for atk in [&mut atk1, &mut atk2, &mut atk3] {
+                    let _ = atk.poll_packet(Duration::from_millis(80));
+                }
+                if atk1.packets_from(seq_destroy).any(|p| {
+                    p.opcode == Some(0x06)
+                        && decode_die(&p.body).is_ok_and(|d| d.object_id == atk1_id)
+                }) {
+                    atk1_died = true;
+                    break;
+                }
+                if atk1.packets_from(seq_destroy).any(|p| {
+                    p.opcode == Some(0x06)
+                        && decode_die(&p.body).is_ok_and(|d| d.object_id == hq1_oid)
+                }) {
+                    hq1_dead = true;
+                    break;
+                }
+            }
+            let destroy_ms = destroy_start.elapsed().as_millis();
+            let (hq1_max_hp, hq1_min_hp) = extract_status_hp(&atk1, seq_destroy, hq1_oid);
+            if atk1_died {
+                return Err(format!("HQ1 oid={hq1_oid} retaliated and killed attacker {atk1_id} (max_hp={hq1_max_hp:?}, min_cur_hp={hq1_min_hp:?})"));
+            }
+            if !hq1_dead {
+                return Err(format!(
+                    "failed to destroy HQ1 oid={hq1_oid} within 180s (max_hp={hq1_max_hp:?}, min_cur_hp={hq1_min_hp:?})"
+                ));
+            }
+            if hq1_max_hp != Some(158_000) || hq1_min_hp.is_none_or(|hp| hp >= 158_000) {
+                return Err(format!(
+                    "HQ1 (247) StatusUpdate HP mismatch: max_hp={hq1_max_hp:?} min_cur_hp={hq1_min_hp:?} (expected 158000)"
+                ));
+            }
+
+            // Positive control 3: After HQ1 dies, Build Advanced Headquarters (326) succeeds with 316,000 HP.
+            drain_trailing_packets(&mut lead);
+            let seq_hq2 = lead.next_seq();
+            let atk1_pre_hq2 = atk1.next_seq();
+            lead.skill_use(ADVANCED_HEADQUARTERS, false, false)?;
+            let _msu2 = lead
+                .wait_packet(seq_hq2, Duration::from_secs(5), |p| {
+                    p.opcode == Some(0x48)
+                        && decode_magic_skill_use(&p.body)
+                            .is_ok_and(|m| m.actor_id == lead_id && m.skill_id == ADVANCED_HEADQUARTERS)
+                })
+                .map_err(|e| format!("Build Advanced HQ (326) missing MagicSkillUse (0x48): {e}"))?;
+            let hq2_deadline = Instant::now() + Duration::from_secs(14);
+            let mut hq2_opt = None;
+            while Instant::now() < hq2_deadline {
+                if let Some(found) = find_spawned_hq_oid(&lead, seq_hq2, Some(hq1_oid)) {
+                    hq2_opt = Some(found);
+                    break;
+                }
+                let _ = lead.poll_packet(Duration::from_millis(120));
+            }
+            let (hq2_oid, hq2_attackable) =
+                hq2_opt.ok_or_else(|| "Build Advanced HQ (326) did not spawn new NPC 12024".to_string())?;
+            if !hq2_attackable {
+                return Err(format!("spawned Advanced HQ 326 oid={hq2_oid} is not attackable"));
+            }
+            let gem_300 = query_item_amount_ro(&db_path, "SiegeHq1", GEMSTONE_C_ITEM_ID)?;
+            if gem_300 != 300 {
+                return Err(format!("Build Advanced HQ (326) expected Gemstone C 600->300, got {gem_300}"));
+            }
+            let (h2x, h2y, h2z, _) = wait_for_npc_info_oid(&mut atk1, atk1_pre_hq2, hq2_oid, timeout)?;
+            select_target(&mut atk1, hq2_oid, h2x, h2y, h2z, timeout)?;
+            let seq_hit2 = atk1.next_seq();
+            let hit2_deadline = Instant::now() + Duration::from_secs(12);
+            let mut hq2_hp_pair = (None, None);
+            let mut last_hit2 = Instant::now() - Duration::from_secs(2);
+            while Instant::now() < hit2_deadline {
+                if last_hit2.elapsed() >= Duration::from_millis(1_000) {
+                    atk1.attack(hq2_oid, h2x, h2y, h2z, false)?;
+                    last_hit2 = Instant::now();
+                }
+                let _ = atk1.poll_packet(Duration::from_millis(150));
+                hq2_hp_pair = extract_status_hp(&atk1, seq_hit2, hq2_oid);
+                if hq2_hp_pair.0.is_some() && hq2_hp_pair.1.is_some() {
+                    break;
+                }
+            }
+            if hq2_hp_pair.0 != Some(316_000) || hq2_hp_pair.1.is_none_or(|hp| hp >= 316_000) {
+                return Err(format!(
+                    "Advanced HQ2 (326) StatusUpdate HP mismatch: max_hp={:?} min_cur_hp={:?} (expected 316000)",
+                    hq2_hp_pair.0, hq2_hp_pair.1
+                ));
+            }
+
+            // Positive control 4: Live Die(0x06) to_headquarters==true + RequestRestartPoint(3) lands at HQ2.
+            stop_auto_attack(&mut atk1, SIEGE_GLUDIO_HQ_FIELD_SPOT)?;
+            select_target(&mut atk1, lead_id, SIEGE_GLUDIO_HQ_FIELD_SPOT.0, SIEGE_GLUDIO_HQ_FIELD_SPOT.1, SIEGE_GLUDIO_HQ_FIELD_SPOT.2, timeout)?;
+            let seq_pvp = lead.next_seq();
+            let pvp_deadline = Instant::now() + Duration::from_secs(25);
+            let mut last_pvp = Instant::now() - Duration::from_secs(2);
+            let mut lead_die = None;
+            while Instant::now() < pvp_deadline {
+                if last_pvp.elapsed() >= Duration::from_millis(900) {
+                    atk1.attack(lead_id, SIEGE_GLUDIO_HQ_FIELD_SPOT.0, SIEGE_GLUDIO_HQ_FIELD_SPOT.1, SIEGE_GLUDIO_HQ_FIELD_SPOT.2, true)?;
+                    last_pvp = Instant::now();
+                }
+                let _ = lead.poll_packet(Duration::from_millis(120));
+                let _ = atk1.poll_packet(Duration::from_millis(40));
+                if let Some(d) = lead.packets_from(seq_pvp).find_map(|p| {
+                    if p.opcode == Some(0x06) {
+                        decode_die(&p.body).ok().filter(|d| d.object_id == lead_id)
+                    } else {
+                        None
+                    }
+                }) {
+                    lead_die = Some(d);
+                    break;
+                }
+            }
+            let die_pkt = lead_die.ok_or_else(|| "SiegeHq1 did not die near HQ2 for restart check".to_string())?;
+            if !die_pkt.to_headquarters {
+                return Err(format!("Die(0x06) missing to_headquarters=true while HQ2 standing: {die_pkt:?}"));
+            }
+            let seq_rp = lead.next_seq();
+            lead.restart_point(3)?;
+            let tp_pkt = lead
+                .wait_packet(seq_rp, timeout, |p| {
+                    p.opcode == Some(0x28)
+                        && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == lead_id)
+                })
+                .map_err(|e| format!("RequestRestartPoint(3) to HQ2 missing TeleportToLocation(0x28): {e}"))?;
+            let tp = decode_teleport_to_location(&tp_pkt.body).map_err(|e| e.to_string())?;
+            let (rx, ry) = (tp.x, tp.y);
+            let dist_hq2 = dist_2d(rx, ry, h2x, h2y);
+            if dist_hq2 > 250.0 {
+                return Err(format!("HQ restart landed too far from HQ2: dist={dist_hq2:.1} ({rx},{ry}) vs ({h2x},{h2y})"));
+            }
+
+            Ok(format!(
+                "live_hq_e2e(Lv3_no_skills,Lv4_246_247,noblesse_326,closed_gate_246_rej,nonleader_247_rej,no_hq_zone_rej,gem299_rej,hq1_247_oid={hq1_oid}_hp=158000,dup_326_rej,hq1_destroyed_{destroy_ms}ms,hq2_326_oid={hq2_oid}_hp=316000,gem_900->600->300,hq_restart_dist={dist_hq2:.1})"
+            ))
+        })();
+        lead.logout_graceful(Duration::from_secs(2));
+        atk1.logout_graceful(Duration::from_secs(2));
+        atk2.logout_graceful(Duration::from_secs(2));
+        atk3.logout_graceful(Duration::from_secs(2));
+        res_inner
+    })();
+    let stop = harness.stop_keep_db();
+    harness.shutdown();
+    let msg = res?;
+    if !stop.clean || stop.first_error_line.is_some() {
+        return Err(format!(
+            "siege HQ harness shutdown unclean: exit={:?} err={:?}",
+            stop.exit_code, stop.first_error_line
+        ));
+    }
+    Ok(msg)
 }
 
 fn read_castle_finance_ro_local(
@@ -10077,7 +11139,6 @@ mod tests {
             "clans_economy_endgame::item_shop_numeric_audit",
             "clans_economy_endgame::party_lifecycle",
             "clans_economy_endgame::clan_war_lifecycle",
-            "clans_economy_endgame::siege_artifacts_capture",
         ];
         expected_failed.sort_unstable();
         assert_eq!(
