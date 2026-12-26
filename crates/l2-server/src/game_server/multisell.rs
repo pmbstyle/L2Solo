@@ -421,7 +421,12 @@ impl GameRuntime {
                 return;
             };
             if multisell::is_taxable_ingredient(ctx.duty_free, r.self_id) {
-                base_adena_total = base_adena_total.saturating_add(tot);
+                let Some(next_total) = base_adena_total.checked_add(tot) else {
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                    return;
+                };
+                base_adena_total = next_total;
                 if adena_idx.is_none() {
                     adena_idx = Some(required.len());
                     required.push((r.self_id, tot));

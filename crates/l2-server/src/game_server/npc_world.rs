@@ -22,7 +22,7 @@ pub(super) const INITIAL_NPC_OBJECT_ID: u32 = 1_000_000;
 pub(super) const DEFAULT_HOSTILE_AGGRO_RANGE: f32 = 500.0;
 /// C4 spawn aggro grace: a newly spawned attackable cannot auto-aggro for its
 /// first ten seconds in the world (`NpcAggro.armSpawnGrace`).
-pub(super) const SPAWN_AGGRO_DELAY_MS: u64 = 10_000;
+pub(super) use l2_hot_world_core::aggro_rules::SPAWN_AGGRO_DELAY_MS;
 pub(super) use l2_hot_world_core::npc_ai::NPC_COMBAT_START_DELAY_MS;
 
 /// Immutable spawn blueprint shared via `Arc` across respawns (zero per-entity cloning).
@@ -63,6 +63,7 @@ pub(super) struct NpcCombatState {
     pub combat_active_at_ms: u64,
     pub swing_end_ms: u64,
     pub pending_hit: Option<NpcPendingHit>,
+    pub unreachable_since_ms: Option<u64>,
 }
 
 /// Spoil/Sweeper state recorded on an NPC by a successful Spoil cast
@@ -219,12 +220,17 @@ pub(super) struct NpcWorld {
     pub active_combat_npcs: Vec<u32>,
     pub active_combat_set: HashSet<u32>,
     pub pending_decays: BinaryHeap<Reverse<ScheduledDecay>>,
+    /// Latest scheduled corpse-decay deadline per NPC so stale entries from an
+    /// earlier death (e.g. a pet resurrected and later killed again) are ignored.
+    pub active_decay_at: HashMap<u32, u64>,
     pub pending_effect_expiries: BinaryHeap<Reverse<ScheduledDecay>>,
     pub pending_respawns: BinaryHeap<Reverse<ScheduledRespawn>>,
     pub respawn_seq: u64,
     pub next_effect_seq: u64,
     pub show_monster_level: bool,
     pub aoi_radius: f64,
+    /// Configured respawn delay (seconds) for slain raid-boss minions while their boss is alive.
+    pub raid_minion_respawn_sec: u32,
     pub rng: CombatRng,
     /// Wall-clock timestamp used to arm the spawn aggro grace for initial
     /// spawns (0 at boot; respawns overwrite it with the respawn time).
@@ -243,6 +249,8 @@ pub(super) struct NpcWorld {
     pub overhit_context: HashMap<u32, (u32, l2_cold_world_core::rewards::OverhitInput)>,
     /// Per-NPC damage dealt by persistent pets: `npc_id -> (pet_runtime_id -> total_damage)`.
     pub npc_pet_damage: HashMap<u32, HashMap<u32, f64>>,
+    /// Per-character `saveCubicOnExit` cubics stashed on logout/restart (cleared on enter or Olympiad).
+    pub saved_cubics: HashMap<i64, Vec<super::summon::PersistedCubic>>,
     /// Per-NPC C4 hate table entries (`aggro.hate_table`). Preserved across Fake
     /// Death / control suspend and cleared on death or corpse decay.
     pub npc_hate: HashMap<u32, Vec<(String, f64)>>,
@@ -250,8 +258,14 @@ pub(super) struct NpcWorld {
     pub npc_skill_cooldowns: HashMap<u32, HashMap<u32, u64>>,
     /// Timestamp of last debuff/control skill cast by each NPC (`DEBUFF_GAP_MS`).
     pub npc_last_debuff_at_ms: HashMap<u32, u64>,
+    /// Per-NPC spawn/respawn timestamp enforcing the C4 7s `CLAN_ATTACKED`
+    /// social-assist delay (`social_assist_spawn_ready`). Entries are pruned
+    /// once elapsed and on NPC removal.
+    pub social_assist_spawn_at_ms: HashMap<u32, u64>,
     /// Live castle siege structures (doors, towers, HQ flags, holy artifacts, guards).
     pub siege_runtime: super::siege::SiegeRuntimeState,
+    /// Live clan hall doors keyed by runtime object ID (`600_000..=699_999`).
+    pub clan_hall_doors: HashMap<u32, super::clan_hall::ClanHallDoorState>,
     /// Last observed game day/night flag for dynamic Day/Night spawn switching.
     pub last_is_night: Option<bool>,
     /// Grand Boss template IDs currently on persisted respawn cooldown at startup.
@@ -289,12 +303,14 @@ impl NpcWorld {
             active_combat_npcs: Vec::new(),
             active_combat_set: HashSet::new(),
             pending_decays: BinaryHeap::new(),
+            active_decay_at: HashMap::new(),
             pending_effect_expiries: BinaryHeap::new(),
             pending_respawns: BinaryHeap::new(),
             respawn_seq: 0,
             next_effect_seq: 0,
             show_monster_level: true,
             aoi_radius: DEFAULT_AOI_RADIUS,
+            raid_minion_respawn_sec: 300,
             rng: CombatRng::new(seed),
             aggro_spawn_at_ms: 0,
             next_aggro_sweep_ms: 0,
@@ -303,10 +319,13 @@ impl NpcWorld {
             active_wander_npcs: HashSet::new(),
             overhit_context: HashMap::new(),
             npc_pet_damage: HashMap::new(),
+            saved_cubics: HashMap::new(),
             npc_hate: HashMap::new(),
             npc_skill_cooldowns: HashMap::new(),
             npc_last_debuff_at_ms: HashMap::new(),
+            social_assist_spawn_at_ms: HashMap::new(),
             siege_runtime: super::siege::SiegeRuntimeState::default(),
+            clan_hall_doors: HashMap::new(),
             last_is_night: None,
             suppressed_boss_spawns: HashSet::new(),
             respawned_boss_ids: Vec::new(),
@@ -326,9 +345,11 @@ impl NpcWorld {
         self.drop_attacker_levels.clear();
         self.npc_damage_contrib.clear();
         self.npc_pet_damage.clear();
+        self.saved_cubics.clear();
         self.npc_hate.clear();
         self.npc_skill_cooldowns.clear();
         self.npc_last_debuff_at_ms.clear();
+        self.social_assist_spawn_at_ms.clear();
         self.siege_runtime.clear();
         self.last_is_night = None;
         self.suppressed_boss_spawns.clear();
@@ -345,6 +366,7 @@ impl NpcWorld {
         self.active_combat_npcs.clear();
         self.active_combat_set.clear();
         self.pending_decays.clear();
+        self.active_decay_at.clear();
         self.pending_effect_expiries.clear();
         self.pending_respawns.clear();
         self.aggro_spawn_at_ms = 0;
@@ -359,6 +381,7 @@ impl NpcWorld {
     /// cooldowns, damage contributions, overhit, drop context) to prevent leaks.
     pub(super) fn remove_npc_runtime_state(&mut self, npc_id: u32) {
         self.npcs.remove(&npc_id);
+        self.active_decay_at.remove(&npc_id);
         self.npc_effects.remove(&npc_id);
         self.drop_attacker_levels.remove(&npc_id);
         self.overhit_context.remove(&npc_id);
@@ -367,6 +390,7 @@ impl NpcWorld {
         self.npc_damage_contrib.remove(&npc_id);
         self.npc_skill_cooldowns.remove(&npc_id);
         self.npc_last_debuff_at_ms.remove(&npc_id);
+        self.social_assist_spawn_at_ms.remove(&npc_id);
         self.quest_spawns.remove(&npc_id);
         if let Some(leader_id) = self.minion_leader_by_npc.remove(&npc_id) {
             if let Some(list) = self.minions_by_leader.get_mut(&leader_id) {
@@ -565,6 +589,7 @@ impl NpcWorld {
     }
 
     pub(super) fn schedule_decay(&mut self, npc_id: u32, at_ms: u64) {
+        self.active_decay_at.insert(npc_id, at_ms);
         self.pending_decays.push(Reverse(ScheduledDecay {
             at_ms,
             npc_id,
@@ -613,6 +638,46 @@ impl NpcWorld {
         sel.and_then(|s| s.parse::<u32>().ok())
     }
 
+    /// Returns the current hate stored for `actor_id` on `npc_id` (0.0 if absent).
+    pub(super) fn get_npc_hate(&self, npc_id: u32, actor_id: u32) -> f64 {
+        let key = actor_id.to_string();
+        self.npc_hate
+            .get(&npc_id)
+            .and_then(|entries| entries.iter().find(|(id, _)| id == &key))
+            .map(|(_, h)| *h)
+            .unwrap_or(0.0)
+    }
+
+    /// Reduces `actor_id`'s hate on `npc_id` using `HateTableAction::Reduce`, pruning
+    /// zeroed entries, and returns the next most-hated target (if any).
+    pub(super) fn reduce_npc_hate(
+        &mut self,
+        npc_id: u32,
+        actor_id: u32,
+        amount: f64,
+    ) -> Option<u32> {
+        let key = actor_id.to_string();
+        let cur = self.npc_hate.get_mut(&npc_id)?;
+        let (mut next, _, _) = l2_cold_world_core::fight_loop::apply_hate_table_action(
+            cur,
+            l2_cold_world_core::fight_loop::HateTableAction::Reduce {
+                target: Some(&key),
+                amount,
+            },
+        );
+        next.retain(|(_, h)| *h > 0.0);
+        if next.is_empty() {
+            self.npc_hate.remove(&npc_id);
+            None
+        } else {
+            let refs: Vec<(&str, f64)> = next.iter().map(|(id, h)| (id.as_str(), *h)).collect();
+            let (sel, _) = l2_cold_world_core::fight_loop::select_most_hated(&refs);
+            let sel_id = sel.and_then(|s| s.parse::<u32>().ok());
+            *cur = next;
+            sel_id
+        }
+    }
+
     /// Removes `target_id` from an NPC's hate table and returns the next most-hated target.
     pub(super) fn remove_npc_hate_target(&mut self, npc_id: u32, target_id: u32) -> Option<u32> {
         let key = target_id.to_string();
@@ -652,7 +717,19 @@ impl NpcWorld {
             if blueprint.respawn_sec == 0 {
                 return None;
             }
-            respawn_delay_ms(blueprint.respawn_sec, blueprint.bias_sec, &mut self.rng)
+            let is_regular_raid_minion = npc_id
+                .and_then(|nid| self.minion_leader_by_npc.get(&nid).copied())
+                .and_then(|lid| self.npcs.get(&lid))
+                .is_some_and(|leader| {
+                    leader.template.raid_boss
+                        && l2_world_data::spawn::grand_boss_respawn_hours(leader.template.self_id)
+                            .is_none()
+                });
+            if is_regular_raid_minion {
+                u64::from(self.raid_minion_respawn_sec.max(1)).saturating_mul(1_000)
+            } else {
+                respawn_delay_ms(blueprint.respawn_sec, blueprint.bias_sec, &mut self.rng)
+            }
         };
         self.respawn_seq = self.respawn_seq.wrapping_add(1);
         let seq = self.respawn_seq;
@@ -860,7 +937,7 @@ pub(super) fn spawn_instance_from_blueprint_with_geodata(
         } else {
             0.0
         },
-        aggro_eligible_at_ms: if tmpl.hostile {
+        aggro_eligible_at_ms: if tmpl.is_attackable() {
             npc_world
                 .aggro_spawn_at_ms
                 .saturating_add(SPAWN_AGGRO_DELAY_MS)
@@ -913,8 +990,10 @@ pub(super) fn spawn_period_active(period: SpawnPeriod, is_night: bool) -> bool {
 }
 
 /// Switches Day/Night spawns when the game clock crosses a period boundary:
-/// despawns opposite-period living non-combat NPCs and spawns newly active
-/// Day/Night definitions.
+/// broadcasts `SunSet (0x1d)` / `SunRise (0x1c)` to online players, despawns
+/// opposite-period living non-combat NPCs, and spawns newly active Day/Night
+/// definitions. Returns `true` when an active period flipped (`Some(prev)` to
+/// a different period), signaling callers to refresh online player stats.
 pub(super) fn sync_day_night_spawns(
     world_data: &LoadedWorldData,
     state: &mut WorldState,
@@ -922,11 +1001,29 @@ pub(super) fn sync_day_night_spawns(
     aoi_radius: f64,
     show_monster_level: bool,
     outbound: &mut Vec<OutboundCmd>,
-) {
-    if state.npc_world.last_is_night == Some(is_night) {
-        return;
+) -> bool {
+    let prev = state.npc_world.last_is_night;
+    if prev == Some(is_night) {
+        return false;
     }
     state.npc_world.last_is_night = Some(is_night);
+    let transitioned = prev.is_some();
+    if transitioned {
+        let day_night_pkt = if is_night {
+            l2_c4_protocol::game_responses::encode_sunset()
+        } else {
+            l2_c4_protocol::game_responses::encode_sunrise()
+        };
+        let online_conns: Vec<u64> = state
+            .sessions
+            .iter()
+            .filter(|(_, s)| s.phase == ConnPhase::InWorld)
+            .map(|(&cid, _)| cid)
+            .collect();
+        for conn_id in online_conns {
+            queue_send(&mut state.sessions, conn_id, &day_night_pkt, outbound);
+        }
+    }
 
     // Count already-living NPCs keyed by (self_id, period[, fixed_coord]) so:
     // - surviving mobs of one period never suppress the opposite period for mixed Day/Night self_ids,
@@ -1018,6 +1115,7 @@ pub(super) fn sync_day_night_spawns(
         state.aoi_grid.remove(npc_id);
     }
 
+    let spawn_now_ms = state.wall_clock.now_ms();
     let target_period = if is_night {
         SpawnPeriod::Night
     } else {
@@ -1151,6 +1249,10 @@ pub(super) fn sync_day_night_spawns(
             }
             let mut spawned_minions = Vec::new();
             for (npc_id, x, y) in spawned_ids {
+                state
+                    .npc_world
+                    .social_assist_spawn_at_ms
+                    .insert(npc_id, spawn_now_ms);
                 notify_npc_spawned_to_nearby(
                     state,
                     npc_id,
@@ -1181,6 +1283,10 @@ pub(super) fn sync_day_night_spawns(
                 }
             }
             for (mid, mx, my) in spawned_minions {
+                state
+                    .npc_world
+                    .social_assist_spawn_at_ms
+                    .insert(mid, spawn_now_ms);
                 notify_npc_spawned_to_nearby(
                     state,
                     mid,
@@ -1193,6 +1299,7 @@ pub(super) fn sync_day_night_spawns(
             }
         }
     }
+    transitioned
 }
 
 /// Whether the NPC has at least one C4 spoil group with items; only such
@@ -1497,6 +1604,9 @@ pub(super) fn spawn_extra_npc_areas(
     for area in areas {
         let bounds: Arc<[NpcTerritoryBound]> = Arc::from(area.bounds.as_slice());
         for spawn_def in &area.spawns {
+            if l2_world_data::spawn::is_seal_managed_spawn(spawn_def.self_id) {
+                continue;
+            }
             let Some(tmpl) = world_data.npc_templates.get(&spawn_def.self_id) else {
                 continue;
             };
@@ -1634,6 +1744,7 @@ fn spawn_definition_instances(
 }
 
 /// Processes due corpse decays and due NPC respawns (`NpcDecay.js` + `RemoveNpc.js`).
+#[cfg_attr(not(test), allow(dead_code))]
 pub(super) fn tick_npc_lifecycle(
     state: &mut WorldState,
     now_ms: u64,
@@ -1641,6 +1752,34 @@ pub(super) fn tick_npc_lifecycle(
     show_monster_level: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) {
+    tick_npc_lifecycle_with_store(
+        None,
+        None,
+        state,
+        now_ms,
+        aoi_radius,
+        show_monster_level,
+        outbound,
+    );
+}
+
+/// Processes due corpse decays (including permanent C4 pet corpse + control-item
+/// expiry when `store` is provided) and due NPC respawns.
+pub(super) fn tick_npc_lifecycle_with_store(
+    world_data: Option<&LoadedWorldData>,
+    store: Option<&Arc<Mutex<WorldStore>>>,
+    state: &mut WorldState,
+    now_ms: u64,
+    aoi_radius: f64,
+    show_monster_level: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if !state.npc_world.social_assist_spawn_at_ms.is_empty() {
+        state
+            .npc_world
+            .social_assist_spawn_at_ms
+            .retain(|_, &mut spawned| !l2_hot_world_core::social_assist_spawn_ready(now_ms, spawned));
+    }
     while let Some(Reverse(top)) = state.npc_world.pending_decays.peek() {
         if top.at_ms > now_ms {
             break;
@@ -1649,7 +1788,9 @@ pub(super) fn tick_npc_lifecycle(
             break;
         };
         let npc_id = ev.npc_id;
-        if !state.npc_world.npcs.get(&npc_id).is_some_and(|n| n.dead) {
+        if !state.npc_world.npcs.get(&npc_id).is_some_and(|n| n.dead)
+            || state.npc_world.active_decay_at.get(&npc_id).copied() != Some(ev.at_ms)
+        {
             continue;
         }
         let del_pkt = encode_delete_ob(npc_id as i32);
@@ -1659,12 +1800,58 @@ pub(super) fn tick_npc_lifecycle(
             let (action, retry_delay_ms) =
                 l2_world_data::spawn::decay_failure_policy(i64::from(next_failures));
             if action == "retry" {
+                let retry_at_ms =
+                    now_ms.saturating_add(u64::try_from(retry_delay_ms).unwrap_or(0));
+                state.npc_world.active_decay_at.insert(npc_id, retry_at_ms);
                 state.npc_world.pending_decays.push(Reverse(ScheduledDecay {
-                    at_ms: now_ms.saturating_add(retry_delay_ms.max(0) as u64),
+                    at_ms: retry_at_ms,
                     npc_id,
                     retry_count: next_failures,
                 }));
                 continue;
+            }
+        }
+        let pet_expiry = state
+            .npc_world
+            .summons
+            .get(&npc_id)
+            .filter(|s| s.is_pet)
+            .and_then(|s| s.control_item_id.map(|cid| (s.owner_char_id, cid)));
+        let mut deleted_control_item = false;
+        if let (Some(st_arc), Some((owner_char_id, control_item_id))) = (store, pet_expiry) {
+            let consume_res = match st_arc.lock() {
+                Ok(mut st) => {
+                    st.consume_item_taking_pet_data(owner_char_id, control_item_id, 1, false)
+                }
+                Err(_) => Err(std::io::Error::other("store lock poisoned")),
+            };
+            match consume_res {
+                Ok((outcome, _)) => {
+                    deleted_control_item =
+                        matches!(outcome, crate::persistence::ConsumeItemOutcome::Deleted { .. });
+                }
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                    // Control item was already removed externally; finish cleaning up the corpse.
+                }
+                Err(err) => {
+                    let next_failures = ev.retry_count.saturating_add(1);
+                    let (action, retry_delay_ms) =
+                        l2_world_data::spawn::decay_failure_policy(i64::from(next_failures));
+                    eprintln!(
+                        "l2-server: warning: failed to consume expired pet collar {control_item_id} for char {owner_char_id}: {err}"
+                    );
+                    if action == "retry" {
+                        let retry_at_ms =
+                            now_ms.saturating_add(u64::try_from(retry_delay_ms).unwrap_or(0));
+                        state.npc_world.active_decay_at.insert(npc_id, retry_at_ms);
+                        state.npc_world.pending_decays.push(Reverse(ScheduledDecay {
+                            at_ms: retry_at_ms,
+                            npc_id,
+                            retry_count: next_failures,
+                        }));
+                        continue;
+                    }
+                }
             }
         }
         despawn_linked_minions_of_leader(state, npc_id, outbound);
@@ -1675,6 +1862,13 @@ pub(super) fn tick_npc_lifecycle(
             }
             if s.is_pet {
                 if let Some(&owner_conn) = state.char_to_conn.get(&s.owner_char_id) {
+                    if deleted_control_item {
+                        if let (Some(wd), Some(st_arc)) = (world_data, store) {
+                            super::summon::sync_owner_inventory_and_load(
+                                wd, st_arc, state, owner_conn, outbound,
+                            );
+                        }
+                    }
                     let del_pet = l2_c4_protocol::game_responses::encode_pet_delete(2, npc_id as i32);
                     let hide = l2_c4_protocol::game_responses::encode_pet_status_show(0);
                     queue_send(&mut state.sessions, owner_conn, &del_pet, outbound);
@@ -1741,6 +1935,7 @@ pub(super) fn tick_npc_lifecycle(
             Some(&mut state.geodata),
         );
         if let Some((npc_id, x, y, z)) = spawn_result {
+            state.npc_world.social_assist_spawn_at_ms.insert(npc_id, now_ms);
             if let Some(leader_id) = minion_leader_opt {
                 state.npc_world.minion_leader_by_npc.insert(npc_id, leader_id);
                 state
@@ -1775,6 +1970,7 @@ pub(super) fn tick_npc_lifecycle(
                 &mut state.aoi_grid,
             );
             for (mid, mx, my) in minions {
+                state.npc_world.social_assist_spawn_at_ms.insert(mid, now_ms);
                 notify_npc_spawned_to_nearby(
                     state,
                     mid,
@@ -1994,6 +2190,43 @@ fn npc_territory_membership(
     )
 }
 
+/// Spawn territory gate for hostile auto-aggro: when an NPC spawned from a polygon
+/// territory (with its own home inside the polygon), only targets inside the polygon
+/// and `[min_z, max_z]` may trigger auto-aggro. Fixed-coord spawns or spawns whose
+/// home lies outside `bounds` are ungated.
+pub(super) fn target_in_npc_spawn_territory(
+    npc: &NpcInstance,
+    tx: f64,
+    ty: f64,
+    tz: f64,
+) -> bool {
+    if !tx.is_finite() || !ty.is_finite() || !tz.is_finite() {
+        return false;
+    }
+    let Some(bp) = npc.blueprint.as_ref() else {
+        return true;
+    };
+    if bp.bounds.len() < 3 {
+        return true;
+    }
+    if !point_in_polygon(f64::from(npc.home_x), f64::from(npc.home_y), &bp.bounds) {
+        return true;
+    }
+    let min_z = bp
+        .bounds
+        .iter()
+        .map(|b| b.min_z)
+        .min()
+        .unwrap_or(bp.bounds[0].min_z);
+    let max_z = bp
+        .bounds
+        .iter()
+        .map(|b| b.max_z)
+        .max()
+        .unwrap_or(bp.bounds[0].max_z);
+    point_in_polygon(tx, ty, &bp.bounds) && tz >= f64::from(min_z) && tz <= f64::from(max_z)
+}
+
 fn start_npc_walk(
     state: &mut WorldState,
     npc_id: u32,
@@ -2055,6 +2288,196 @@ fn start_npc_walk(
     true
 }
 
+/// Teleports an NPC immediately to `(x, y, z)` and notifies viewers with `TeleportToLocation (0x28)`.
+pub(super) fn teleport_npc_to(
+    state: &mut WorldState,
+    npc_id: u32,
+    x: i32,
+    y: i32,
+    z: i32,
+    head: i32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let _ = state.hot_world.stop_movement(npc_id);
+    let _ = state.hot_world.set_position(npc_id, x as f32, y as f32, z as f32);
+    state.aoi_grid.upsert(npc_id, f64::from(x), f64::from(y));
+    if let Some(npc) = state.npc_world.npcs.get_mut(&npc_id) {
+        npc.head = head;
+    }
+    let tp_pkt = l2_c4_protocol::game_responses::encode_teleport_to_location(
+        npc_id as i32,
+        x,
+        y,
+        z,
+        head,
+    );
+    broadcast_to_npc_viewers(state, npc_id, None, &tp_pkt, outbound);
+}
+
+/// Resets a living raid boss (and its surviving linked minions) back to spawn home
+/// with 100% HP/MP, cleared hate/combat, `TeleportToLocation (0x28)`, and `StatusUpdate (0x0e)`.
+pub(super) fn raid_boss_leash_reset_home(
+    state: &mut WorldState,
+    boss_id: u32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((home_x, home_y, home_z, head, max_hp, max_mp)) = state
+        .npc_world
+        .npcs
+        .get(&boss_id)
+        .filter(|n| !n.dead)
+        .map(|n| (n.home_x, n.home_y, n.home_z, n.head, n.template.effective_max_hp().max(1.0) as f32, n.template.max_mp.max(0.0) as f32))
+    else {
+        return;
+    };
+    let reset_one = |state: &mut WorldState, id: u32, x: i32, y: i32, z: i32, h: i32, mhp: f32, mmp: f32, outbound: &mut Vec<OutboundCmd>| {
+        teleport_npc_to(state, id, x, y, z, h, outbound);
+        let _ = state.hot_world.set_vitals(id, mhp, mhp, mmp, mmp, 0.0, 0.0);
+        if let Some(snap) = state.hot_world.get_entity(id) {
+            let _ = state.hot_world.set_flags(id, snap.flags & !FLAG_COMBAT);
+        }
+        state.npc_world.npc_hate.remove(&id);
+        state.npc_world.npc_effects.remove(&id);
+        state.npc_world.npc_last_debuff_at_ms.remove(&id);
+        if let Some(n) = state.npc_world.npcs.get_mut(&id) {
+            n.combat = None;
+            n.state_attack = false;
+            n.state_run = false;
+        }
+        let su_pkt = l2_c4_protocol::game_responses::encode_status_update(
+            id as i32,
+            &[9, 10, 11, 12],
+            &[
+                f64::from(mhp.round()),
+                f64::from(mhp.round()),
+                f64::from(mmp.round()),
+                f64::from(mmp.round()),
+            ],
+        );
+        let stop_stance = l2_c4_protocol::game_responses::encode_auto_attack_stop(id as i32);
+        let walk_pkt = l2_c4_protocol::game_responses::encode_walk_and_run(id as i32, 0);
+        broadcast_to_npc_viewers(state, id, None, &su_pkt, outbound);
+        broadcast_to_npc_viewers(state, id, None, &stop_stance, outbound);
+        broadcast_to_npc_viewers(state, id, None, &walk_pkt, outbound);
+    };
+
+    reset_one(state, boss_id, home_x, home_y, home_z, head, max_hp, max_mp, outbound);
+
+    let minion_ids = state
+        .npc_world
+        .minions_by_leader
+        .get(&boss_id)
+        .cloned()
+        .unwrap_or_default();
+    let count = minion_ids.len().max(1) as f64;
+    for (idx, mid) in minion_ids.into_iter().enumerate() {
+        let Some((m_head, m_max_hp, m_max_mp)) = state
+            .npc_world
+            .npcs
+            .get(&mid)
+            .filter(|n| !n.dead)
+            .map(|n| (n.head, n.template.effective_max_hp().max(1.0) as f32, n.template.max_mp.max(0.0) as f32))
+        else {
+            continue;
+        };
+        let angle = (idx as f64 / count) * std::f64::consts::TAU;
+        let mx = home_x.saturating_add((angle.cos() * 70.0).round() as i32);
+        let my = home_y.saturating_add((angle.sin() * 70.0).round() as i32);
+        reset_one(state, mid, mx, my, home_z, m_head, m_max_hp, m_max_mp, outbound);
+    }
+}
+
+/// Spawns an NPC template (including any linked raid minions) at `(x, y, z)` for GM `.admin`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn spawn_admin_npc(
+    world_data: &LoadedWorldData,
+    state: &mut WorldState,
+    template_id: u32,
+    x: i32,
+    y: i32,
+    z: i32,
+    head: i32,
+    outbound: &mut Vec<OutboundCmd>,
+) -> Option<u32> {
+    let tmpl = world_data.npc_templates.get(&template_id)?;
+    let aggro_radius = world_data
+        .npc_aggro_ranges
+        .get(&template_id)
+        .copied()
+        .unwrap_or(DEFAULT_HOSTILE_AGGRO_RANGE);
+    let (clan_name, help_radius) = world_data
+        .npc_clans
+        .get(&template_id)
+        .map(|c| (Arc::from(c.clan_name.as_str()), c.help_radius))
+        .unwrap_or_else(|| (Arc::from(""), 0.0));
+    let bp = Arc::new(SpawnBlueprint {
+        template: Arc::clone(tmpl),
+        fixed_coord: Some(NpcSpawnCoord {
+            loc_x: x,
+            loc_y: y,
+            loc_z: z,
+            head,
+        }),
+        bounds: Arc::from([]),
+        respawn_sec: 0,
+        bias_sec: 0,
+        period: SpawnPeriod::Always,
+        aggro_radius,
+        clan_name,
+        help_radius,
+        has_spoils: npc_has_spoils(world_data, template_id),
+    });
+    let (npc_id, sx, sy, sz) = spawn_instance_from_blueprint(
+        &mut state.npc_world,
+        &mut state.hot_world,
+        &mut state.aoi_grid,
+        &bp,
+    )?;
+    let spawn_now_ms = state.wall_clock.now_ms();
+    state
+        .npc_world
+        .social_assist_spawn_at_ms
+        .insert(npc_id, spawn_now_ms);
+    let aoi_radius = state.npc_world.aoi_radius;
+    let show_monster_level = state.npc_world.show_monster_level;
+    notify_npc_spawned_to_nearby(
+        state,
+        npc_id,
+        f64::from(sx),
+        f64::from(sy),
+        aoi_radius,
+        show_monster_level,
+        outbound,
+    );
+    let minions = spawn_minions_for_leader(
+        npc_id,
+        template_id,
+        sx,
+        sy,
+        sz,
+        SpawnPeriod::Always,
+        &mut state.npc_world,
+        &mut state.hot_world,
+        &mut state.aoi_grid,
+    );
+    for (mid, mx, my) in minions {
+        state
+            .npc_world
+            .social_assist_spawn_at_ms
+            .insert(mid, spawn_now_ms);
+        notify_npc_spawned_to_nearby(
+            state,
+            mid,
+            f64::from(mx),
+            f64::from(my),
+            aoi_radius,
+            show_monster_level,
+            outbound,
+        );
+    }
+    Some(npc_id)
+}
+
 /// Checks if a post-combat living NPC is away from its spawn home and starts a
 /// walk back toward `(home_x, home_y, home_z)` (`npc.ai.wander_return`).
 pub(super) fn npc_return_home_step(
@@ -2075,11 +2498,12 @@ pub(super) fn npc_return_home_step(
     let Some(npc) = state.npc_world.npcs.get(&npc_id) else {
         return false;
     };
+    let is_regular_raid_boss = npc.template.raid_boss
+        && l2_world_data::spawn::grand_boss_respawn_hours(npc.template.self_id).is_none();
     if npc.dead
         || npc.combat.is_some()
         || npc.blueprint.is_none()
-        || npc.template.kind != "Monster"
-        || npc.template.raid_boss
+        || (!is_regular_raid_boss && (npc.template.kind != "Monster" || npc.template.raid_boss))
         || npc.template.walk_spd <= 0
     {
         return false;
@@ -2898,9 +3322,28 @@ mod tests {
             combat_active_at_ms: 0,
             combat_start_at_ms: 0,
             pending_hit: None,
+            unreachable_since_ms: None,
         });
         let mut out = Vec::new();
-        sync_day_night_spawns(&world_data, &mut state, true, 3200.0, true, &mut out);
+        let mut p_sess = ConnSession::new([0u8; 8]);
+        p_sess.phase = ConnPhase::InWorld;
+        state.sessions.insert(99, p_sess);
+        assert!(sync_day_night_spawns(&world_data, &mut state, true, 3200.0, true, &mut out));
+        let sent_ops = |cmds: &[OutboundCmd]| -> Vec<u8> {
+            cmds.iter()
+                .filter_map(|c| match c {
+                    OutboundCmd::Send(99, frame) => unframe_body(frame).ok().and_then(|b| b.first().copied()),
+                    _ => None,
+                })
+                .collect()
+        };
+        assert!(
+            sent_ops(&out).contains(&0x1d),
+            "Day->Night transition must broadcast SunSet (0x1d)"
+        );
+        let mut noop_out = Vec::new();
+        assert!(!sync_day_night_spawns(&world_data, &mut state, true, 3200.0, true, &mut noop_out));
+        assert!(sent_ops(&noop_out).is_empty(), "unchanged period must not re-broadcast");
         assert!(!state.npc_world.npcs.values().any(|n| n.template.self_id == 5198));
         assert_eq!(
             state.npc_world.npcs.values().filter(|n| n.template.self_id == 5199).count(),
@@ -2927,8 +3370,14 @@ mod tests {
             combat_active_at_ms: 0,
             combat_start_at_ms: 0,
             pending_hit: None,
+            unreachable_since_ms: None,
         });
-        sync_day_night_spawns(&world_data, &mut state, false, 3200.0, true, &mut out);
+        let mut day_out = Vec::new();
+        assert!(sync_day_night_spawns(&world_data, &mut state, false, 3200.0, true, &mut day_out));
+        assert!(
+            sent_ops(&day_out).contains(&0x1c),
+            "Night->Day transition must broadcast SunRise (0x1c)"
+        );
         assert_eq!(
             state.npc_world.npcs.values().filter(|n| n.template.self_id == 5199).count(),
             1,
@@ -3182,6 +3631,7 @@ mod tests {
             combat_active_at_ms: 0,
             swing_end_ms: 0,
             pending_hit: None,
+            unreachable_since_ms: None,
         });
         st.npc_world.last_is_night = Some(false);
         sync_day_night_spawns(&wd, &mut st, true, 3200.0, true, &mut out);
@@ -3262,10 +3712,46 @@ mod tests {
                 && n.blueprint.as_ref().is_some_and(|bp| bp.period == SpawnPeriod::Night))
             .count();
         st.npc_world.last_is_night = Some(false);
+        let before_ids: HashSet<u32> = st.npc_world.npcs.keys().copied().collect();
         sync_day_night_spawns(&wd, &mut st, true, 3200.0, true, &mut out);
         assert!(
             !st.npc_world.npcs.values().any(|n| n.template.self_id == 8126),
             "synthetic 8126 must not spawn via sync_day_night_spawns"
+        );
+        // Every NPC newly spawned during a day/night transition must record social_assist_spawn_at_ms.
+        let spawned_night_ids: Vec<u32> = st
+            .npc_world
+            .npcs
+            .keys()
+            .copied()
+            .filter(|id| !before_ids.contains(id))
+            .collect();
+        assert!(!spawned_night_ids.is_empty(), "expected at least one night NPC spawned");
+        for nid in spawned_night_ids {
+            assert!(
+                st.npc_world.social_assist_spawn_at_ms.contains_key(&nid),
+                "day/night spawned npc {nid} missing from social_assist_spawn_at_ms"
+            );
+        }
+
+        // Extra Seven Signs areas must skip seal-managed Mammon NPCs (8092, 8113, 8126)
+        // while still spawning regular priests (positive control: 8692).
+        let mut nw3 = NpcWorld::new(1);
+        let mut hw3 = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let mut g3 = SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let extra_spawned = spawn_extra_npc_areas(&wd.seven_signs_npcs, &wd, &mut nw3, &mut hw3, &mut g3);
+        assert!(extra_spawned > 0, "regular Seven Signs NPCs must spawn");
+        assert!(
+            wd.seven_signs_npcs.iter().any(|a| a.spawns.iter().any(|s| s.self_id == 8113)),
+            "precondition: seven_signs_npcs must carry 8113 coordinates for dynamic spawning"
+        );
+        assert!(
+            nw3.npcs.values().any(|n| n.template.self_id == 8131),
+            "positive control: Festival Guide 8131 must spawn from seven_signs_npcs"
+        );
+        assert!(
+            !nw3.npcs.values().any(|n| matches!(n.template.self_id, 8092 | 8113 | 8126)),
+            "seal-managed Mammon NPCs (8092, 8113, 8126) must not spawn unconditionally at boot"
         );
         let control_after_sync = st
             .npc_world
@@ -3319,11 +3805,7 @@ mod tests {
         });
         st.sessions.insert(999, viewer);
         st.npc_world.npcs.get_mut(&leader_oid).unwrap().dead = true;
-        st.npc_world.pending_decays.push(Reverse(ScheduledDecay {
-            at_ms: now_ms + 1_200_000,
-            npc_id: leader_oid,
-            retry_count: 0,
-        }));
+        st.npc_world.schedule_decay(leader_oid, now_ms + 1_200_000);
         out.clear();
         tick_npc_lifecycle(&mut st, now_ms + 1_200_001, 3200.0, true, &mut out);
         assert!(!st.npc_world.npcs.contains_key(&leader_oid));
@@ -3451,5 +3933,90 @@ mod tests {
             )),
             "positive control: accepted NPC walk must emit MoveToLocation (0x01)"
         );
+    }
+
+    #[test]
+    fn target_in_npc_spawn_territory_gates_polygon_and_z() {
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
+        let base = world_data
+            .npc_templates
+            .values()
+            .next()
+            .expect("at least one real NPC template");
+        let tmpl = Arc::new(NpcTemplate {
+            self_id: 466,
+            kind: "Monster".to_string(),
+            name: "Test Spider".to_string(),
+            title: String::new(),
+            level: 17,
+            hostile: true,
+            ..(**base).clone()
+        });
+        let poly = Arc::from([
+            NpcTerritoryBound { loc_x: 0, loc_y: 0, min_z: -500, max_z: -100 },
+            NpcTerritoryBound { loc_x: 1000, loc_y: 0, min_z: -500, max_z: -100 },
+            NpcTerritoryBound { loc_x: 1000, loc_y: 1000, min_z: -500, max_z: -100 },
+            NpcTerritoryBound { loc_x: 0, loc_y: 1000, min_z: -500, max_z: -100 },
+        ]);
+        let bp_poly = Arc::new(SpawnBlueprint {
+            template: Arc::clone(&tmpl),
+            fixed_coord: None,
+            bounds: poly,
+            respawn_sec: 15,
+            bias_sec: 0,
+            period: SpawnPeriod::Always,
+            aggro_radius: 500.0,
+            clan_name: Arc::from(""),
+            help_radius: 0.0,
+            has_spoils: false,
+        });
+        let mut npc = NpcInstance {
+            id: 1_000_001,
+            template: Arc::clone(&tmpl),
+            blueprint: Some(bp_poly),
+            head: 0,
+            dead: false,
+            state_run: false,
+            state_attack: false,
+            show_summon_animation: false,
+            combat: None,
+            spoil: None,
+            sown: None,
+            home_x: 500,
+            home_y: 500,
+            home_z: -300,
+        };
+        assert!(target_in_npc_spawn_territory(&npc, 500.0, 500.0, -300.0));
+        assert!(target_in_npc_spawn_territory(&npc, 100.0, 900.0, -500.0));
+        assert!(target_in_npc_spawn_territory(&npc, 900.0, 100.0, -100.0));
+        assert!(!target_in_npc_spawn_territory(&npc, -10.0, 500.0, -300.0));
+        assert!(!target_in_npc_spawn_territory(&npc, 500.0, 1010.0, -300.0));
+        assert!(!target_in_npc_spawn_territory(&npc, 500.0, 500.0, -501.0));
+        assert!(!target_in_npc_spawn_territory(&npc, 500.0, 500.0, -99.0));
+        assert!(!target_in_npc_spawn_territory(&npc, f64::NAN, 500.0, -300.0));
+        // Home outside bounds -> ungated (preserves fixed-coord spawns outside polygons).
+        npc.home_x = -200;
+        assert!(target_in_npc_spawn_territory(&npc, -10.0, 500.0, -300.0));
+        // No blueprint -> ungated.
+        npc.blueprint = None;
+        assert!(target_in_npc_spawn_territory(&npc, -500.0, -500.0, -900.0));
+    }
+
+    #[test]
+    fn reduce_npc_hate_subtracts_prunes_zero_and_retargets() {
+        let mut world = NpcWorld::new(1);
+        assert_eq!(world.record_npc_hate(1_000_001, 10, 200.0), Some(10));
+        assert_eq!(world.record_npc_hate(1_000_001, 20, 80.0), Some(10));
+        assert_eq!(world.get_npc_hate(1_000_001, 10), 200.0);
+        // Partial reduce keeps 10 on top (150 > 80).
+        assert_eq!(world.reduce_npc_hate(1_000_001, 10, 50.0), Some(10));
+        assert_eq!(world.get_npc_hate(1_000_001, 10), 150.0);
+        // Over-reduce prunes 10 and switches to 20.
+        assert_eq!(world.reduce_npc_hate(1_000_001, 10, 200.0), Some(20));
+        assert_eq!(world.get_npc_hate(1_000_001, 10), 0.0);
+        // Final reduce clears table completely.
+        assert_eq!(world.reduce_npc_hate(1_000_001, 20, 80.0), None);
+        assert!(!world.npc_hate.contains_key(&1_000_001));
     }
 }

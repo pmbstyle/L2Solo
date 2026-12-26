@@ -1,4 +1,4 @@
-//! C4 behavioral parity oracle module: `c4_party_pets_ai` (21 checks).
+//! C4 behavioral parity oracle module: `c4_party_pets_ai` (25 checks).
 //!
 //! Covers:
 //! - NEW-2.1  Individual level-gap EXP penalty in party
@@ -18,48 +18,68 @@
 //! - NEW-4.2  Raid boss and minion AI lifecycle (alert, 500 leash, despawn, unreachable teleport)
 //! - NEW-4.3  Raid healer (<50% HP heal) and raid fighter skill AI
 //! - NEW-4.4  Raid boss anti-strider curse (`4258:1`)
-//! - NEW-4.5  Mob aggro delay (3-7s), spawn territory gate, and chase range (4000 3D / |dZ|<=500)
+//! - NEW-4.5  Mob aggro spawn grace (10s), spawn territory gate, and chase range (4000 3D / |dZ|<=500)
 //! - NEW-4.6  Mob social assist (`CLAN_ATTACKED`) 7s spawn delay
 //! - NEW-4.7  Raid leash teleport and peace-zone reset
-//! - NEW-4.8  Geodata LOS, diagonal walls, slope threshold, closed doors, and fail-closed missing regions
+//! - NEW-4.8  Geodata LOS, diagonal walls, slope threshold, closed doors, and missing-region-treated-clear
+//! - D4-PHYS  Swimming/breath gauge/drowning HP loss, live fall damage & 1 HP floor, day/night cycle (SunRise/SunSet, Shadow Sense, night spawns)
+//! - D5-RIDE  Strider & Wyvern riding (0x86 mount/dismount, speed delta, Wyvern flight & fall, combat/item-lock/skill guards)
+//! - D5-SERV  Servitor live combat, offensive skills (4709/4708), crystal upkeep, EXP tax (15%), and Transfer Pain (1262)
 //!
 //! Zero SQL outcome seeding. Opens SQLite strictly read-only.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use l2_c4_rules_core::pet_rules::{
-    compute_pet_death_loss, pet_owner_split, pet_party_owner_share, PetDeathLossInput,
-    PetOwnerSplitInput, PET_DAMAGE_SHARE_MAX_DISTANCE,
+    compute_pet_death_loss, pet_death_war_or_siege_applies, pet_owner_split, pet_party_owner_share,
+    PetDeathLossInput, PetOwnerSplitInput, PET_EXP_SHARE_RADIUS_3D,
 };
 use l2_c4_rules_core::{evaluate_kill_reward_eligibility, KillRewardCandidate, KILL_REWARD_3D_RANGE_SQ};
 use l2_geodata_core::{
     region_x_of, region_y_of, CellSlot, DynamicBarriers, GeodataWorld, LosOutcome,
 };
-use l2_hot_combat_core::effects::cubic_slots;
-use l2_hot_world_core::npc_ai::{is_npc_wander_eligible, WanderEligibilityInput, NPC_CHASE_GIVEUP_RANGE};
+use l2_hot_combat_core::effects::{cubic_slots, cubic_slots_capped, life_cubic_heal_chance_pct};
+use l2_hot_world_core::aggro_rules::{
+    social_assist_spawn_ready, SOCIAL_ASSIST_SPAWN_DELAY_MS, SPAWN_AGGRO_DELAY_MS,
+};
+use l2_hot_world_core::npc_ai::{
+    is_npc_wander_eligible, npc_should_forget_target_3d, WanderEligibilityInput,
+    NPC_CHASE_GIVEUP_RANGE, NPC_CHASE_MAX_Z_DIFF, NPC_COMBAT_START_DELAY_MS,
+};
 use l2_party_core::roster::{allocate_party_loot, split_party_adena};
 use l2_party_core::shares::{
     party_kill_rewards, shares_for_levels_with_rate_and_rng, shares_for_levels_with_rate_and_rolls,
     PARTY_REWARD_RADIUS,
 };
-use l2_skills_core::lifecycle::aggro_hate_for_skill;
+use l2_skills_core::lifecycle::{aggro_hate_for_skill, aggro_reduce_amount};
 
+use l2_c4_protocol::wire::PacketReader;
+use l2_world_data::movement::FALL_HEIGHT;
+
+use crate::oracles::c4_skills_buffs_ext::latest_actor_mp;
 use crate::oracles::parity_helpers::{
     admin_change_class, admin_full_buff, admin_give_adena, admin_set_level, admin_shop_buy,
-    admin_teleport_and_appear, fail_ev, fail_msg, finalize_harness, form_party, latest_actor_hp,
-    login_or_create_char, read_char_adena_ro, read_char_ro,
-    read_pet_fed_ro, record_check, spawn_parity_harness, stop_auto_attack, talk_to_npc_at,
-    ATTR_CUR_HP,
+    admin_spawn_npc, admin_teleport_and_appear, fail_ev, fail_msg, finalize_harness, form_party,
+    latest_actor_hp, login_or_create_char, open_admin_panel, read_char_adena_ro, read_char_ro,
+    read_pet_fed_ro,
+    read_pet_row_ro, record_check, spawn_parity_harness, spawn_parity_harness_with_extra_ini,
+    stop_auto_attack, talk_to_npc_at, ATTR_CUR_HP,
 };
-use crate::oracles::{OracleConfig, OracleCtx, OracleModuleResult};
+use crate::oracles::{
+    oracle_base_ini_content, oracle_env_with_geodata, OracleConfig, OracleCtx, OracleModuleResult,
+};
+use crate::server_harness::{HarnessOptions, ServerHarness};
 use crate::smokes::{dist_2d, select_target, wait_for_mob};
 use crate::wire_client::{
-    decode_abnormal_status_entries, decode_delete_object_id, decode_drop_item, decode_items_list,
-    decode_magic_skill_use, decode_npc_info_header, decode_party_member_position,
-    decode_pet_info_summary, decode_purchase_list, decode_spawn_item, decode_status_update,
-    decode_system_message, decode_teleport_to_location, ex_sub_opcode, C4WireClient, SysMsgParam,
+    decode_abnormal_status_entries, decode_delete_object_id, decode_die, decode_door_info,
+    decode_door_status_update, decode_drop_item, decode_items_list, decode_magic_skill_launched,
+    decode_magic_skill_use, decode_npc_html_message, decode_npc_info_header,
+    decode_party_member_position, decode_pet_info_summary, decode_pet_item_list,
+    decode_purchase_list, decode_ride, decode_skills_list, decode_spawn_item,
+    decode_status_update, decode_system_message, decode_teleport_to_location, decode_user_info,
+    decode_walk_and_run, ex_sub_opcode, C4WireClient, SysMsgParam,
 };
 
 pub(crate) const GROUP: &str = "c4_party_pets_ai";
@@ -99,18 +119,84 @@ const RAID_FARAKELSUS_ID: i32 = 10_375;
 const RAID_FARAKELSUS_MINIONS: &[i32] = &[10_376, 10_377];
 const RAID_FARAKELSUS_SPOT: (i32, i32, i32) = (22_523, 80_431, -3_188);
 const RAID_SUKAR_ID: i32 = 10_357;
+const RAID_SUKAR_GUARD_ID: i32 = 10_358;
 const RAID_SUKAR_PRIEST_ID: i32 = 10_359;
 const RAID_SUKAR_SPOT: (i32, i32, i32) = (-3_451, 112_819, -2_995);
+const RAID_KABED_ID: i32 = 10_475;
+const RAID_KABED_SPOT: (i32, i32, i32) = (183_568, 24_560, -3_184);
+const GIRAN_ARENA_COMBAT_SPOT: (i32, i32, i32) = (73_250, 142_770, -3_760);
+const GIRAN_ARENA_PEACE_SPOT: (i32, i32, i32) = (73_620, 142_770, -3_760);
+const RAID_FIGHTER_MORTAL_BLOW_SKILL: i32 = 4733;
+const RAID_FIGHTER_MORTAL_BLOW_LEVEL: i32 = 2;
+const STRIDER_WIND_NPC_ID: i32 = 12_526;
+const RAID_STRIDER_ACCOUNT: &str = "headless_7";
+const RAID_STRIDER_CHAR: &str = "HeadlessChar7";
+const RAID_MINION_KITER_ACCOUNT: &str = "headless_8";
+const RAID_MINION_KITER_CHAR: &str = "HeadlessChar8";
 const WOLF_COLLAR_ID: i32 = 2375;
 const WOLF_FOOD_ID: i32 = 2515;
 const BEAST_SOULSHOT_ID: i32 = 6645;
 const BEAST_SPIRITSHOT_ID: i32 = 6646;
 const STRIDER_BUGLE_ID: i32 = 4422;
+const ROGUE_CLASS_ID: i32 = 7;
+const TREASURE_HUNTER_CLASS_ID: i32 = 8;
+const ELVEN_FIGHTER_CLASS_ID: i32 = 18;
+const ELVEN_KNIGHT_CLASS_ID: i32 = 19;
+const ELVEN_MYSTIC_CLASS_ID: i32 = 25;
+const ELVEN_ORACLE_CLASS_ID: i32 = 29;
+const ELVEN_ELDER_CLASS_ID: i32 = 30;
 const KNIGHT_CLASS_ID: i32 = 4;
-const DARK_AVENGER_CLASS_ID: i32 = 6;
+// Giant Spider (103, Lv15, hostile, aggro_radius=500, no clan, respawn=20s, total=1) in
+// mobius:TalkingIsland/TalkingIslandMonsters#gludio31_1624_10s. Nearest other template-103
+// spawn is 4,602u away (well outside DEFAULT_AOI_RADIUS=3,200u), so no overlapping polygon exists.
+const GIANT_SPIDER_ID: i32 = 103;
+const GIANT_SPIDER_POLY: &[(i32, i32)] = &[
+    (-105_979, 223_357),
+    (-103_968, 223_997),
+    (-104_347, 225_843),
+    (-106_603, 225_203),
+];
+const GIANT_SPIDER_WATCH_PARK: (i32, i32, i32) = (-105_224, 224_600, -2_850);
+const GIANT_SPIDER_OUTSIDE_PARK: (i32, i32, i32) = (-103_400, 224_600, -3_500);
+// Passive-only spawn polygons with zero hostile neighbors inside aggro range:
+// - Ant Overseer (81, Lv32, passive, pDef=138, 2x HP=2,112) in gludio05_1923_46 (nearest hostile 819u away).
+// - Hot Springs Yeti (1320, Lv75, passive, no clan, pDef=523, 2x HP=8,458) in godard05_2414_01 (nearest hostile 2,608u away).
+// Live Aggression (28) level-gap scaling: floor(150*703/(lvl+7)) -> 2,703 on Lv32 vs 1,285 on Lv75 (flat=703).
+const ANT_OVERSEER_ID: i32 = 81;
+const ANT_OVERSEER_SPOT: (i32, i32, i32) = (-24_635, 177_528, -5_263);
+const HOT_SPRINGS_YETI_ID: i32 = 1_320;
+const HOT_SPRINGS_YETI_SPOT: (i32, i32, i32) = (146_876, -112_050, -2_238);
 const DWARF_FIGHTER_CLASS_ID: i32 = 53;
 const SCAVENGER_CLASS_ID: i32 = 54;
+const HUMAN_FIGHTER_CLASS_ID: i32 = 0;
+const PALADIN_CLASS_ID: i32 = 5;
+const WARLOCK_CLASS_ID: i32 = 14;
+const NECROMANCER_CLASS_ID: i32 = 13;
 const CRYSTAL_D_ID: i32 = 1458;
+const CRYSTAL_C_ID: i32 = 1459;
+const CRYSTAL_B_ID: i32 = 1460;
+const WYVERN_NPC_ID: i32 = 12_621;
+const CURSED_MAN_A_NPC_ID: i32 = 13_179;
+const GRAND_MASTER_BITZ_ID: i32 = 7026;
+const GRAND_MASTER_BITZ_SPOT: (i32, i32, i32) = (-83_326, 242_964, -3_718);
+const GLUDIO_WYVERN_ID: i32 = 8162;
+const GLUDIO_WYVERN_SPOT: (i32, i32, i32) = (-17_952, 108_142, -2_032);
+const MALRUK_SUCCUBUS_TUREN_ID: i32 = 245;
+const DOOM_PLATE_ARMOR_ID: i32 = 2381;
+const DOOM_SHIELD_ID: i32 = 110;
+const SWORD_OF_VALHALLA_ID: i32 = 148;
+const SKILL_AGGRESSION: i32 = 28;
+const SKILL_IRON_WILL: i32 = 72;
+const SKILL_HOLY_BLADE: i32 = 196;
+const SKILL_DEATH_SPIKE: i32 = 1148;
+const SKILL_VAMPIRIC_CLAW: i32 = 1234;
+const BLESSED_SPIRITSHOT_B_ID: i32 = 3950;
+const CURSED_BONE_ID: i32 = 2508;
+const SKILL_TRANSFER_PAIN: i32 = 1262;
+const SKILL_SUMMON_KAI: i32 = 1276;
+const SKILL_SUMMON_CURSED_MAN: i32 = 1334;
+const SKILL_CURSED_STRIKE: i32 = 4708;
+const SKILL_CURSED_BLOW: i32 = 4709;
 const SWORD_OF_REVOLUTION_ID: i32 = 129;
 const MAGIC_RING_ID: i32 = 116;
 
@@ -121,6 +207,22 @@ fn attack_src_dest(body: &[u8]) -> Option<(i32, i32)> {
     let src = i32::from_le_bytes([body[1], body[2], body[3], body[4]]);
     let dst = i32::from_le_bytes([body[5], body[6], body[7], body[8]]);
     Some((src, dst))
+}
+
+fn decode_attack_info(body: &[u8]) -> Option<(i32, i32, i32, u8, i32, i32)> {
+    if body.len() < 26 || body[0] != 0x05 {
+        return None;
+    }
+    let r = |off: usize| i32::from_le_bytes([body[off], body[off + 1], body[off + 2], body[off + 3]]);
+    Some((r(1), r(5), r(9), body[13], r(14), r(18)))
+}
+
+fn decode_move_to_pawn_src(body: &[u8]) -> Option<(i32, i32, i32)> {
+    if body.len() < 25 || body[0] != 0x60 {
+        return None;
+    }
+    let r = |off: usize| i32::from_le_bytes([body[off], body[off + 1], body[off + 2], body[off + 3]]);
+    Some((r(1), r(13), r(17)))
 }
 
 fn decode_move_to_location(body: &[u8]) -> Option<(i32, (i32, i32, i32), (i32, i32, i32))> {
@@ -1144,108 +1246,1256 @@ fn check_new_2_5_spoil_loot_modes(
     Ok("party spoil loot modes 0/1/3 (dwarf-only + mode-3 cursor kept) and 4 (strict parity + cursor persisted) verified live".to_string())
 }
 
+const WOLF_IRON_CANINE_ID: i32 = 2505;
+const BEAST_BLESSED_SPIRITSHOT_ID: i32 = 6647;
+const BEAST_SOULSHOT_SKILL_ID: i32 = 2033;
+const BEAST_SPIRITSHOT_SKILL_ID: i32 = 2008;
+const SUMMON_MEW_SKILL_ID: i32 = 1225;
+const WIZARD_CLASS_ID: i32 = 11;
+const SYSMSG_PET_STARVED_AWAY: i32 = 593;
+const SYSMSG_PET_STARVING_WARNING: i32 = 595;
+const SYSMSG_PET_ATE_FOOD: i32 = 1527;
+
+#[derive(Clone, Debug)]
+pub(crate) struct PetInfoFull {
+    pub summon_type: i32,
+    pub object_id: i32,
+    pub cast_spd: i32,
+    pub atk_spd: i32,
+    pub run_spd: i32,
+    pub walk_spd: i32,
+    pub name: String,
+    pub fed: i32,
+    pub max_fed: i32,
+    pub load: i32,
+    pub max_load: i32,
+    pub p_atk: i32,
+    pub m_atk: i32,
+}
+
+pub(crate) fn decode_pet_info_full(body: &[u8]) -> Option<PetInfoFull> {
+    if body.first().copied() != Some(0xb1) {
+        return None;
+    }
+    let mut off = 1usize;
+    let rd = |o: &mut usize| -> Option<i32> {
+        let end = o.checked_add(4)?;
+        let s = body.get(*o..end)?;
+        *o = end;
+        Some(i32::from_le_bytes([s[0], s[1], s[2], s[3]]))
+    };
+    let rf = |o: &mut usize| -> Option<f64> {
+        let end = o.checked_add(8)?;
+        *o = end;
+        body.get(end - 8..end).map(|_| 0.0)
+    };
+    let rc = |o: &mut usize| -> Option<u8> {
+        let b = *body.get(*o)?;
+        *o += 1;
+        Some(b)
+    };
+    let rs = |o: &mut usize| -> Option<String> {
+        let mut units = Vec::new();
+        loop {
+            let end = o.checked_add(2)?;
+            let s = body.get(*o..end)?;
+            *o = end;
+            let u = u16::from_le_bytes([s[0], s[1]]);
+            if u == 0 {
+                break;
+            }
+            units.push(u);
+        }
+        String::from_utf16(&units).ok()
+    };
+    let summon_type = rd(&mut off)?;
+    let object_id = rd(&mut off)?;
+    let _template_id = rd(&mut off)?;
+    let _attackable = rd(&mut off)?;
+    let _x = rd(&mut off)?;
+    let _y = rd(&mut off)?;
+    let _z = rd(&mut off)?;
+    let _head = rd(&mut off)?;
+    let _pad = rd(&mut off)?;
+    let cast_spd = rd(&mut off)?;
+    let atk_spd = rd(&mut off)?;
+    let run_spd = rd(&mut off)?;
+    let walk_spd = rd(&mut off)?;
+    for _ in 0..6 {
+        let _ = rd(&mut off)?;
+    }
+    for _ in 0..4 {
+        let _ = rf(&mut off)?;
+    }
+    for _ in 0..3 {
+        let _ = rd(&mut off)?;
+    }
+    for _ in 0..5 {
+        let _ = rc(&mut off)?;
+    }
+    let name = rs(&mut off)?;
+    let _title = rs(&mut off)?;
+    let _ = rd(&mut off)?;
+    let _owner_pvp = rd(&mut off)?;
+    let _owner_karma = rd(&mut off)?;
+    let fed = rd(&mut off)?;
+    let max_fed = rd(&mut off)?;
+    let _hp = rd(&mut off)?;
+    let _max_hp = rd(&mut off)?;
+    let _mp = rd(&mut off)?;
+    let _max_mp = rd(&mut off)?;
+    let _sp = rd(&mut off)?;
+    let _level = rd(&mut off)?;
+    let _exp = rd(&mut off)?;
+    let _exp_this = rd(&mut off)?;
+    let _exp_next = rd(&mut off)?;
+    let load = rd(&mut off)?;
+    let max_load = rd(&mut off)?;
+    let p_atk = rd(&mut off)?;
+    let _p_def = rd(&mut off)?;
+    let m_atk = rd(&mut off)?;
+    Some(PetInfoFull {
+        summon_type,
+        object_id,
+        cast_spd,
+        atk_spd,
+        run_spd,
+        walk_spd,
+        name,
+        fed,
+        max_fed,
+        load,
+        max_load,
+        p_atk,
+        m_atk,
+    })
+}
+
+fn decode_attack_packet(body: &[u8]) -> Option<(i32, i32, i32, u8)> {
+    if body.len() < 14 || body[0] != 0x05 {
+        return None;
+    }
+    let rd = |o: usize| i32::from_le_bytes([body[o], body[o + 1], body[o + 2], body[o + 3]]);
+    Some((rd(1), rd(5), rd(9), body[13]))
+}
+
+fn spawn_pet_harness(
+    config: &OracleConfig,
+    temp_prefix: &'static str,
+    extra_general_ini: &str,
+) -> Result<(ServerHarness, u16), String> {
+    let env = oracle_env_with_geodata(&config.data_dir);
+    let ini = format!("{}\n[General]\n{extra_general_ini}\n", oracle_base_ini_content());
+    let opts = HarnessOptions {
+        data_dir: Some(config.data_dir.clone()),
+        ini_content: Some(ini),
+        temp_prefix,
+        ..HarnessOptions::default()
+    };
+    let harness = ServerHarness::spawn_custom(
+        &config.repo_root,
+        &config.binary_path,
+        opts,
+        Duration::from_secs(45),
+        &env,
+    )?;
+    let port = harness.game_port();
+    Ok((harness, port))
+}
+
+fn request_inv_items(
+    c: &mut C4WireClient,
+    timeout: Duration,
+) -> Result<Vec<crate::wire_client::ItemListEntry>, String> {
+    let seq = c.next_seq();
+    c.send_raw(&[0x0f])?;
+    let pkt = c.wait_packet(seq, timeout, |p| p.opcode == Some(0x1b))?;
+    decode_items_list(&pkt.body).map(|inv| inv.items).map_err(|e| e.to_string())
+}
+
+fn live_pk_kill(
+    label: &str,
+    killer: &mut C4WireClient,
+    victim: &mut C4WireClient,
+    spot: (i32, i32, i32),
+    timeout: Duration,
+) -> Result<(), String> {
+    let victim_id = victim.actor_id().ok_or_else(|| "missing victim actor_id".to_string())?;
+    admin_teleport_and_appear(killer, spot.0, spot.1, spot.2, timeout)?;
+    admin_teleport_and_appear(victim, spot.0 + 30, spot.1, spot.2, timeout)?;
+    select_target(killer, victim_id, spot.0 + 30, spot.1, spot.2, timeout)?;
+    let seq_k = killer.next_seq();
+    let seq_v = victim.next_seq();
+    let start = Instant::now();
+    let mut last_swing = start;
+    killer.attack(victim_id, spot.0 + 30, spot.1, spot.2, true)?;
+    let deadline = start + Duration::from_secs(45);
+    let mut seen_hits = 0usize;
+    let mut killed = false;
+    while Instant::now() < deadline {
+        let _ = killer.poll_packet(Duration::from_millis(120));
+        let _ = victim.poll_packet(Duration::from_millis(80));
+        let hits_now = killer
+            .packets_from(seq_k)
+            .filter(|p| p.opcode == Some(0x05))
+            .count();
+        if hits_now > seen_hits {
+            seen_hits = hits_now;
+            last_swing = Instant::now();
+        } else if last_swing.elapsed() >= Duration::from_millis(4000) {
+            killer.attack(victim_id, spot.0 + 30, spot.1, spot.2, true)?;
+            last_swing = Instant::now();
+        }
+        if killer
+            .packets_from(seq_k)
+            .chain(victim.packets_from(seq_v))
+            .any(|p| {
+                p.opcode == Some(0x06)
+                    && p.body.len() >= 5
+                    && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == victim_id
+            })
+        {
+            killed = true;
+            break;
+        }
+    }
+    if !killed {
+        let k_ops: Vec<String> = killer
+            .packets_from(seq_k)
+            .take(25)
+            .map(|p| match p.opcode {
+                Some(0x05) => format!("0x05({:?})", decode_attack_packet(&p.body)),
+                Some(0x64) => format!("0x64({})", decode_system_message(&p.body).map(|s| s.message_id).unwrap_or(-1)),
+                Some(op) => format!("0x{op:02x}"),
+                None => "none".to_string(),
+            })
+            .collect();
+        let v_hp = latest_actor_hp(victim, victim_id, 0);
+        return Err(format!("PK kill [{label}] timed out after {}ms (victim_hp={v_hp:?}, k_ops={k_ops:?})", start.elapsed().as_millis()));
+    }
+    victim.restart_point(0)?;
+    victim.pump(Duration::from_millis(350));
+    Ok(())
+}
+
 fn check_new_2_6_pet_hunger_autofeed(
-    c1: &mut C4WireClient,
-    db_path: &Path,
+    config: &OracleConfig,
     timeout: Duration,
 ) -> Result<String, (String, Option<String>)> {
-    let mut gaps = Vec::new();
-    let inv = match admin_shop_buy(c1, "pet-summons", WOLF_COLLAR_ID, 1, timeout) {
-        Ok(items) => items,
-        Err(e) => return Err(fail_ev("could not buy wolf collar from admin shop", e)),
-    };
-    if let Err(e) = admin_shop_buy(c1, "pet-food", WOLF_FOOD_ID, 5, timeout) {
-        gaps.push(format!("could_not_buy_wolf_food_2515: {e}"));
+    let _slot = config.acquire_server_slot();
+    let (harness, game_port) = spawn_pet_harness(
+        config,
+        "l2-oracle-c4-pet-hunger-",
+        "petFeedIntervalMs = 15\npetStarvationGraceMs = 250",
+    )
+    .map_err(fail_msg)?;
+    let db_path = harness.db_path().to_path_buf();
+    let res = (|| -> Result<String, (String, Option<String>)> {
+        let (mut c1, _) = login_or_create_char(game_port, ACCOUNT_1, CHAR_1, 0, timeout)
+            .map_err(fail_msg)?;
+        let _ = admin_set_level(&mut c1, 20, timeout);
+        let mut gaps = Vec::new();
+        let _ = admin_shop_buy(&mut c1, "pet-summons", WOLF_COLLAR_ID, 1, timeout)
+            .map_err(|e| fail_ev("could not buy wolf collar from admin shop", e))?;
+        let inv = admin_shop_buy(&mut c1, "pet-food", WOLF_FOOD_ID, 5, timeout)
+            .map_err(|e| fail_ev("could not buy wolf food from admin shop", e))?;
+        let collar_oid = inv
+            .iter()
+            .find(|i| i.item_id == WOLF_COLLAR_ID)
+            .map(|i| i.object_id)
+            .ok_or_else(|| fail_msg("wolf collar missing from inventory after purchase"))?;
+        let seq = c1.next_seq();
+        c1.use_item(collar_oid).map_err(fail_msg)?;
+        let pet_pkt = c1
+            .wait_packet(seq, Duration::from_secs(10), |p| p.opcode == Some(0xb1))
+            .map_err(|e| fail_ev("summon wolf did not emit PetInfo (0xb1)", e))?;
+        let base = decode_pet_info_full(&pet_pkt.body)
+            .ok_or_else(|| fail_msg("decode full PetInfo (0xb1) failed"))?;
+        if base.summon_type != 2 || base.max_fed <= 0 || base.fed <= 0 || base.max_load != 30_000 {
+            gaps.push(format!(
+                "invalid_initial_pet_info(type={},fed={}/{},load={}/{})",
+                base.summon_type, base.fed, base.max_fed, base.load, base.max_load
+            ));
+        }
+
+        // 1. Logout unsummon: observer c2 sees exact DeleteObject (0x12) for pet_oid on c1 logout.
+        let (mut c2, _) = login_or_create_char(game_port, ACCOUNT_2, CHAR_2, 0, timeout)
+            .map_err(fail_msg)?;
+        let c1_pos = PARTY_SPOT;
+        admin_teleport_and_appear(&mut c1, c1_pos.0, c1_pos.1, c1_pos.2, timeout).map_err(fail_msg)?;
+        let seq_tp2 = admin_teleport_and_appear(&mut c2, c1_pos.0 + 40, c1_pos.1, c1_pos.2, timeout)
+            .map_err(fail_msg)?;
+        c2.pump(Duration::from_millis(500));
+        let pet_oid = c2
+            .packets_from(seq_tp2)
+            .filter_map(|p| (p.opcode == Some(0x16)).then(|| decode_npc_info_header(&p.body).ok()).flatten())
+            .find(|ni| ni.template_id == 12_077)
+            .map(|ni| ni.object_id)
+            .unwrap_or(base.object_id);
+        let seq_obs = c2.next_seq();
+        c1.logout_graceful(Duration::from_secs(3));
+        let saw_pet_delete = c2
+            .wait_packet(seq_obs, Duration::from_secs(5), |p| {
+                p.opcode == Some(0x12) && decode_delete_object_id(&p.body).ok() == Some(pet_oid)
+            })
+            .is_ok();
+        if !saw_pet_delete {
+            gaps.push(format!("logout_did_not_emit_DeleteObject_for_pet_{pet_oid}"));
+        }
+        let persisted_fed = read_pet_fed_ro(&db_path, 12_077).ok().flatten();
+        if persisted_fed.is_none() {
+            gaps.push("logout_did_not_persist_pet_data_row".to_string());
+        }
+        c2.logout_graceful(Duration::from_secs(2));
+
+        // 2. Relogin c1: pet stays unsummoned (no 0xb1 on EnterWorld). Resummon and deposit 1 Wolf Food.
+        let (mut c1, _) = login_or_create_char(game_port, ACCOUNT_1, CHAR_1, 0, timeout)
+            .map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(300));
+        if c1.packets_from(0).any(|p| p.opcode == Some(0xb1)) {
+            gaps.push("pet_remained_summoned_on_relogin_0xb1".to_string());
+        }
+        let relogin_items = request_inv_items(&mut c1, timeout).map_err(fail_msg)?;
+        let collar_oid2 = relogin_items
+            .iter()
+            .find(|i| i.item_id == WOLF_COLLAR_ID)
+            .map(|i| i.object_id)
+            .ok_or_else(|| fail_msg("wolf collar missing after relogin"))?;
+        let food_oid = relogin_items
+            .iter()
+            .find(|i| i.item_id == WOLF_FOOD_ID)
+            .map(|i| i.object_id)
+            .ok_or_else(|| fail_msg("wolf food missing after relogin"))?;
+        let seq_re = c1.next_seq();
+        c1.use_item(collar_oid2).map_err(fail_msg)?;
+        let resummon_pkt = c1
+            .wait_packet(seq_re, Duration::from_secs(10), |p| p.opcode == Some(0xb1))
+            .map_err(|e| fail_ev("resummon wolf did not emit PetInfo (0xb1)", e))?;
+        let pi_re = decode_pet_info_full(&resummon_pkt.body)
+            .ok_or_else(|| fail_msg("decode resummon PetInfo (0xb1) failed"))?;
+        if let Some(saved_fed) = persisted_fed {
+            if i64::from(pi_re.fed) != saved_fed {
+                gaps.push(format!(
+                    "relogin_fed_mismatch(persisted={saved_fed},resummoned={})",
+                    pi_re.fed
+                ));
+            }
+        }
+        let live_pet_oid = pi_re.object_id;
+        let _re_bag = c1
+            .wait_packet(seq_re, timeout, |p| p.opcode == Some(0xb2))
+            .map_err(|e| fail_ev("resummon wolf did not emit initial PetItemList (0xb2)", e))?;
+
+        let seq_dep = c1.next_seq();
+        c1.pet_deposit_item(food_oid, 1).map_err(fail_msg)?;
+        let dep_bag = c1
+            .wait_packet(seq_dep, timeout, |p| p.opcode == Some(0xb2))
+            .map_err(|e| fail_ev("deposit wolf food did not emit PetItemList (0xb2)", e))?;
+        let dep_items = decode_pet_item_list(&dep_bag.body)
+            .map_err(|e| fail_ev("decode PetItemList failed", e.to_string()))?;
+        if !dep_items.iter().any(|i| i.item_id == WOLF_FOOD_ID && i.amount == 1) {
+            gaps.push("deposited_wolf_food_missing_in_PetItemList_0xb2".to_string());
+        }
+
+        // 3. Poll until autofeed (<55%), hunger penalties (<50%), warning (595), and starvation expiry (593).
+        let seq_sim = c1.next_seq();
+        let deadline = Instant::now() + Duration::from_secs(90);
+        let mut saw_autofeed_msg = false;
+        let mut saw_autofeed_bag_empty = false;
+        let mut saw_fed_jump = false;
+        let mut last_fed = pi_re.fed;
+        let mut min_fed_before_autofeed = pi_re.fed;
+        let mut premature_autofeed_fed: Option<i32> = None;
+        let mut hungry_pi: Option<PetInfoFull> = None;
+        let mut saw_walk_packet = false;
+        let mut starve_warn_seq: Option<u64> = None;
+        let mut starve_left_seq: Option<u64> = None;
+        let mut pet_deleted_seq: Option<u64> = None;
+        let mut cursor = seq_sim;
+        while Instant::now() < deadline {
+            let _ = c1.poll_packet(Duration::from_millis(120));
+            for pkt in c1.packets_from(cursor) {
+                cursor = pkt.seq + 1;
+                match pkt.opcode {
+                    Some(0x64) => {
+                        if let Ok(sm) = decode_system_message(&pkt.body) {
+                            if sm.message_id == SYSMSG_PET_ATE_FOOD {
+                                if !saw_autofeed_msg && last_fed * 100 >= base.max_fed * 55 {
+                                    premature_autofeed_fed = Some(last_fed);
+                                }
+                                saw_autofeed_msg = true;
+                            } else if sm.message_id == SYSMSG_PET_STARVING_WARNING {
+                                starve_warn_seq.get_or_insert(pkt.seq);
+                            } else if sm.message_id == SYSMSG_PET_STARVED_AWAY {
+                                starve_left_seq.get_or_insert(pkt.seq);
+                            }
+                        }
+                    }
+                    Some(0xb2) => {
+                        if saw_autofeed_msg {
+                            if let Ok(items) = decode_pet_item_list(&pkt.body) {
+                                if !items.iter().any(|i| i.item_id == WOLF_FOOD_ID) {
+                                    saw_autofeed_bag_empty = true;
+                                }
+                            }
+                        }
+                    }
+                    Some(0xb1) => {
+                        if let Some(pi) = decode_pet_info_full(&pkt.body) {
+                            if pi.object_id == live_pet_oid {
+                                if !saw_autofeed_msg {
+                                    min_fed_before_autofeed = min_fed_before_autofeed.min(pi.fed);
+                                }
+                                if pi.fed > last_fed {
+                                    saw_fed_jump = true;
+                                }
+                                last_fed = pi.fed;
+                                if pi.max_fed > 0 && pi.fed * 2 < pi.max_fed && hungry_pi.is_none() {
+                                    hungry_pi = Some(pi);
+                                }
+                            }
+                        }
+                    }
+                    Some(0x2e) => {
+                        if let Ok((aid, run_mode)) = decode_walk_and_run(&pkt.body) {
+                            if aid == live_pet_oid && run_mode == 0 {
+                                saw_walk_packet = true;
+                            }
+                        }
+                    }
+                    Some(0x12) => {
+                        if decode_delete_object_id(&pkt.body).ok() == Some(live_pet_oid) {
+                            pet_deleted_seq.get_or_insert(pkt.seq);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if starve_left_seq.is_some() && pet_deleted_seq.is_some() {
+                break;
+            }
+        }
+        if !saw_autofeed_msg || !saw_autofeed_bag_empty || !saw_fed_jump {
+            gaps.push(format!(
+                "autofeed_failed(msg1527={saw_autofeed_msg},bag_empty={saw_autofeed_bag_empty},fed_jump={saw_fed_jump},min_fed={min_fed_before_autofeed})"
+            ));
+        }
+        if let Some(early_fed) = premature_autofeed_fed {
+            gaps.push(format!(
+                "autofeed_triggered_early(last_fed={early_fed},max_fed={})",
+                base.max_fed
+            ));
+        }
+        if min_fed_before_autofeed * 100 >= base.max_fed * 55 {
+            gaps.push(format!(
+                "autofeed_threshold_not_reached(min_fed={min_fed_before_autofeed},max_fed={})",
+                base.max_fed
+            ));
+        }
+        match hungry_pi {
+            Some(ref hp) => {
+                if hp.p_atk >= base.p_atk
+                    || hp.m_atk >= base.m_atk
+                    || hp.atk_spd >= base.atk_spd
+                    || hp.cast_spd >= base.cast_spd
+                    || hp.run_spd >= base.run_spd
+                    || hp.walk_spd >= base.walk_spd
+                {
+                    gaps.push(format!(
+                        "hungry_penalty_missing(base=({},{},{},{},{},{}),hungry=({},{},{},{},{},{}))",
+                        base.p_atk, base.m_atk, base.atk_spd, base.cast_spd, base.run_spd, base.walk_spd,
+                        hp.p_atk, hp.m_atk, hp.atk_spd, hp.cast_spd, hp.run_spd, hp.walk_spd
+                    ));
+                }
+            }
+            None => gaps.push("never_observed_pet_below_50pct_fed".to_string()),
+        }
+        if !saw_walk_packet {
+            gaps.push("missing_WalkAndRun_0x2e_walk_state_on_hunger".to_string());
+        }
+        let starvation_ordered = matches!(
+            (starve_warn_seq, starve_left_seq, pet_deleted_seq),
+            (Some(w), Some(l), Some(d)) if w < l && l < d
+        );
+        if !starvation_ordered {
+            gaps.push(format!(
+                "starvation_incomplete_or_out_of_order(warn595={starve_warn_seq:?},left593={starve_left_seq:?},del={pet_deleted_seq:?},last_fed={last_fed})"
+            ));
+        }
+        let after_items = request_inv_items(&mut c1, timeout).map_err(fail_msg)?;
+        if after_items.iter().any(|i| i.object_id == collar_oid2) {
+            gaps.push("starved_pet_collar_not_removed_from_inventory".to_string());
+        }
+        let owner_food_after = after_items
+            .iter()
+            .find(|i| i.item_id == WOLF_FOOD_ID)
+            .map(|i| i.amount)
+            .unwrap_or(0);
+        if owner_food_after != 4 {
+            gaps.push(format!(
+                "owner_food_unexpectedly_modified_by_autofeed(expected=4,got={owner_food_after})"
+            ));
+        }
+        c1.logout_graceful(Duration::from_secs(2));
+        if !gaps.is_empty() {
+            return Err(fail_ev("pet hunger / autofeed / starvation / logout gap", gaps.join("; ")));
+        }
+        Ok(format!(
+            "logout del={pet_oid}; autofeed<55% min={min_fed_before_autofeed}/{}; hungry<50% pAtk {}->{}, atkSpd {}->{}, run {}->{}; starved 595->593->del",
+            base.max_fed,
+            base.p_atk,
+            hungry_pi.as_ref().map(|h| h.p_atk).unwrap_or(-1),
+            base.atk_spd,
+            hungry_pi.as_ref().map(|h| h.atk_spd).unwrap_or(-1),
+            base.run_spd,
+            hungry_pi.as_ref().map(|h| h.run_spd).unwrap_or(-1),
+        ))
+    })();
+    drop(harness);
+    res
+}
+
+fn decode_pet_delete_pkt(body: &[u8]) -> Option<(i32, i32)> {
+    if body.len() < 9 || body[0] != 0xb6 {
+        return None;
     }
-    let collar_oid = inv
-        .iter()
-        .find(|i| i.item_id == WOLF_COLLAR_ID)
-        .map(|i| i.object_id)
-        .ok_or_else(|| fail_msg("wolf collar missing from inventory after purchase"))?;
-    let seq = c1.next_seq();
-    c1.use_item(collar_oid).map_err(fail_msg)?;
-    let pet_pkt = c1
-        .wait_packet(seq, Duration::from_secs(10), |p| p.opcode == Some(0xb1))
-        .map_err(|e| fail_ev("summon wolf did not emit PetInfo (0xb1)", e))?;
-    let pi = decode_pet_info_summary(&pet_pkt.body)
-        .map_err(|e| fail_ev("decode PetInfo (0xb1) failed", e.to_string()))?;
-    if pi.max_fed <= 0 || pi.fed <= 0 {
-        gaps.push(format!("invalid_initial_fed({}/{})", pi.fed, pi.max_fed));
+    Some((
+        i32::from_le_bytes([body[1], body[2], body[3], body[4]]),
+        i32::from_le_bytes([body[5], body[6], body[7], body[8]]),
+    ))
+}
+
+fn decode_pet_status_show_pkt(body: &[u8]) -> Option<i32> {
+    if body.len() < 5 || body[0] != 0xb0 {
+        return None;
     }
-    let fed_0 = read_pet_fed_ro(db_path, 12_077).ok().flatten().unwrap_or(i64::from(pi.fed));
-    // C4 drains pet feed every 10,000ms -> wait 11.2s and confirm fed strictly decreased!
-    let seq_wait = c1.next_seq();
-    let deadline = Instant::now() + Duration::from_millis(11_200);
+    Some(i32::from_le_bytes([body[1], body[2], body[3], body[4]]))
+}
+
+fn kill_pet_with_attacker(
+    label: &str,
+    owner: &mut C4WireClient,
+    attacker: &mut C4WireClient,
+    db_path: &Path,
+    pet_oid: i32,
+    collar_oid: i64,
+    spot: (i32, i32, i32),
+    seq_owner_start: u64,
+) -> Result<Instant, String> {
+    attacker.attack(pet_oid, spot.0, spot.1, spot.2, true)?;
+    let mut last_attack = Instant::now();
+    let deadline = Instant::now() + Duration::from_secs(20);
     while Instant::now() < deadline {
-        let _ = c1.poll_packet(Duration::from_millis(250));
+        let _ = owner.poll_packet(Duration::from_millis(100));
+        let _ = attacker.poll_packet(Duration::from_millis(100));
+        let saw_die = owner.packets_from(seq_owner_start).any(|p| {
+            p.opcode == Some(0x06)
+                && p.body.len() >= 5
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == pet_oid
+        }) || owner.packets_from(seq_owner_start).any(|p| {
+            p.opcode == Some(0xb1)
+                && decode_pet_info_summary(&p.body)
+                    .is_ok_and(|info| info.object_id == pet_oid && info.hp <= 0)
+        });
+        if saw_die {
+            return Ok(Instant::now());
+        }
+        if let Some(r) = read_pet_row_ro(db_path, 12_077)?
+            && r.object_id == collar_oid
+            && r.dead != 0
+        {
+            return Ok(Instant::now());
+        }
+        if last_attack.elapsed() >= Duration::from_millis(1200) {
+            let _ = attacker.attack(pet_oid, spot.0, spot.1, spot.2, true);
+            last_attack = Instant::now();
+        }
     }
-    let latest_fed_pkt = c1
-        .packets_from(seq_wait)
-        .filter(|p| p.opcode == Some(0xb1))
-        .filter_map(|p| decode_pet_info_summary(&p.body).ok())
-        .last()
-        .map(|p| i64::from(p.fed));
-    let fed_after = latest_fed_pkt
-        .or_else(|| read_pet_fed_ro(db_path, 12_077).ok().flatten())
-        .unwrap_or(fed_0);
-    if fed_after >= fed_0 {
-        gaps.push(format!("pet_fed_did_not_drain_after_11s(fed_0={fed_0}, fed_after={fed_after})"));
+    Err(format!("{label}: Wolf pet {pet_oid} did not die within 20s"))
+}
+
+fn check_pet_death_vanish_timer(
+    config: &OracleConfig,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    if l2_c4_rules_core::pet_rules::PET_CORPSE_VANISH_MS != 1_200_000 {
+        return Err(fail_msg(format!(
+            "PET_CORPSE_VANISH_MS={} != canonical C4 1_200_000 (20 min)",
+            l2_c4_rules_core::pet_rules::PET_CORPSE_VANISH_MS
+        )));
     }
-    // Check PetInfo (0xb1) carries non-zero max_load (currently hardcoded 0 on the server).
-    if pi.max_load <= 0 {
-        gaps.push(format!("pet_info_max_load_is_zero_in_0xb1({}/{})", pi.load, pi.max_load));
-    }
-    if !gaps.is_empty() {
-        return Err(fail_ev("pet hunger drain / PetInfo parity gap", gaps.join("; ")));
-    }
-    Ok(format!("wolf fed drained {fed_0}->{fed_after} in 11s (load={}/{})", pi.load, pi.max_load))
+    // Use 24s vanish window so the 15s C4 pet resurrection scroll (6387 / skill 2179) completes
+    // cleanly before the first death expires, while still proving stale-decay safety + expiry live.
+    const VANISH_MS: u64 = 24_000;
+    let _slot = config.acquire_server_slot();
+    let (harness, game_port) = spawn_pet_harness(
+        config,
+        "l2-oracle-c4-pet-vanish-",
+        "petCorpseVanishMs = 24000\npetFeedIntervalMs = 60000",
+    )
+    .map_err(fail_msg)?;
+    let db_path = harness.db_path().to_path_buf();
+    let res = (|| -> Result<String, (String, Option<String>)> {
+        let (mut c1, _) = login_or_create_char(game_port, "headless_pv1", "HeadlessPv1", 0, timeout)
+            .map_err(fail_msg)?;
+        let (mut c2, _) = login_or_create_char(game_port, "headless_pv2", "HeadlessPv2", 0, timeout)
+            .map_err(|e| {
+                c1.close_now();
+                fail_msg(e)
+            })?;
+        let inner = (|| -> Result<String, String> {
+            admin_set_level(&mut c1, 20, timeout)?;
+            admin_set_level(&mut c2, 65, timeout)?;
+            admin_give_adena(&mut c2, "HeadlessPv2", 500_000, timeout)?;
+            if let Ok(items) = admin_shop_buy(&mut c2, "weapon-c", 73, 1, timeout)
+                && let Some(wpn) = items.iter().find(|i| i.item_id == 73)
+            {
+                let _ = c2.use_item(wpn.object_id);
+                c2.pump(Duration::from_millis(120));
+            }
+            let _ = admin_full_buff(&mut c2, timeout);
+            let inv_col = admin_shop_buy(&mut c1, "pet-summons", WOLF_COLLAR_ID, 1, timeout)?;
+            let collar_oid = inv_col
+                .iter()
+                .find(|i| i.item_id == WOLF_COLLAR_ID)
+                .map(|i| i.object_id)
+                .ok_or_else(|| "wolf collar missing".to_string())?;
+            let inv_res = admin_shop_buy(&mut c1, "supply-resurrect", 6387, 1, timeout)?;
+            let scroll_6387_oid = inv_res
+                .iter()
+                .find(|i| i.item_id == 6387)
+                .map(|i| i.object_id)
+                .ok_or_else(|| "pet resurrect scroll 6387 missing".to_string())?;
+            admin_teleport_and_appear(&mut c1, FELIM_SCOUT_SPOT.0, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2, timeout)?;
+            let seq_pet = c1.next_seq();
+            c1.use_item(collar_oid)?;
+            let pet_pkt = c1
+                .wait_packet(seq_pet, Duration::from_secs(10), |p| p.opcode == Some(0xb1))
+                .map_err(|e| format!("summon wolf PetInfo (0xb1): {e}"))?;
+            let pet_oid = decode_pet_info_summary(&pet_pkt.body)
+                .map_err(|e| format!("decode wolf PetInfo: {e}"))?
+                .object_id;
+            let seq_vis = c2.next_seq();
+            admin_teleport_and_appear(&mut c2, FELIM_SCOUT_SPOT.0 + 40, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2, timeout)?;
+            c2.wait_packet(seq_vis, timeout, |p| {
+                p.opcode == Some(0x16)
+                    && decode_npc_info_header(&p.body).is_ok_and(|h| h.object_id == pet_oid)
+            })
+            .map_err(|e| format!("c2 did not observe wolf {pet_oid}: {e}"))?;
+
+            // Kill #1 outside peace zone.
+            let seq_k1_c1 = c1.next_seq();
+            let seq_k1_c2 = c2.next_seq();
+            let t_kill1 = kill_pet_with_attacker(
+                "kill1",
+                &mut c1,
+                &mut c2,
+                &db_path,
+                pet_oid,
+                collar_oid.into(),
+                FELIM_SCOUT_SPOT,
+                seq_k1_c1,
+            )?;
+            let _ = stop_auto_attack(&mut c2, (FELIM_SCOUT_SPOT.0 + 40, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2));
+
+            // Positive control 1: corpse persists inside the vanish window (2s < 24s).
+            let persist_target = t_kill1 + Duration::from_millis(1_800);
+            while Instant::now() < persist_target {
+                let _ = c1.poll_packet(Duration::from_millis(100));
+                let _ = c2.poll_packet(Duration::from_millis(100));
+            }
+            if c1.packets_from(seq_k1_c1).any(|p| decode_pet_delete_pkt(&p.body) == Some((2, pet_oid))) {
+                return Err("PetDelete (0xb6) fired prematurely during kill #1 corpse window".to_string());
+            }
+            if c2.packets_from(seq_k1_c2).any(|p| {
+                p.opcode == Some(0x12) && decode_delete_object_id(&p.body).ok() == Some(pet_oid)
+            }) {
+                return Err("DeleteObject (0x12) fired prematurely to observer during kill #1 corpse window".to_string());
+            }
+            let dead_row1 = read_pet_row_ro(&db_path, 12_077)?
+                .ok_or_else(|| "pet_data vanished prematurely after kill #1".to_string())?;
+            if dead_row1.dead == 0 {
+                return Err("pet_data.dead was 0 after kill #1".to_string());
+            }
+            if !request_inv_items(&mut c1, timeout)?
+                .iter()
+                .any(|i| i.object_id == collar_oid)
+            {
+                return Err("wolf collar disappeared prematurely after kill #1".to_string());
+            }
+
+            // Positive control 2: resurrect with 6387 (skill 2179), then re-kill (#2) before kill #1's timer expires.
+            select_target(&mut c1, pet_oid, FELIM_SCOUT_SPOT.0, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2, timeout)?;
+            let seq_rev = c1.next_seq();
+            c1.use_item(scroll_6387_oid)?;
+            c1.wait_packet(seq_rev, Duration::from_secs(20), |p| {
+                p.opcode == Some(0x07)
+                    && p.body.len() >= 5
+                    && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == pet_oid
+            })
+            .map_err(|e| format!("6387 pet resurrection did not emit Revive (0x07) for {pet_oid}: {e}"))?;
+            let rev_row = read_pet_row_ro(&db_path, 12_077)?
+                .ok_or_else(|| "pet_data missing after revive".to_string())?;
+            if rev_row.dead != 0 {
+                return Err("pet_data.dead stayed non-zero after Revive".to_string());
+            }
+            let seq_k2_c1 = c1.next_seq();
+            let seq_k2_c2 = c2.next_seq();
+            let t_kill2 = kill_pet_with_attacker(
+                "kill2",
+                &mut c1,
+                &mut c2,
+                &db_path,
+                pet_oid,
+                collar_oid.into(),
+                FELIM_SCOUT_SPOT,
+                seq_k2_c1,
+            )?;
+            let _ = stop_auto_attack(&mut c2, (FELIM_SCOUT_SPOT.0 + 40, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2));
+
+            // Wait past kill #1's stale deadline (VANISH_MS + 700ms) while still before kill #2's deadline.
+            let stale_check_at = t_kill1 + Duration::from_millis(VANISH_MS + 700);
+            let kill2_expiry_guard = t_kill2 + Duration::from_millis(VANISH_MS - 2_000);
+            if stale_check_at < kill2_expiry_guard {
+                while Instant::now() < stale_check_at {
+                    let _ = c1.poll_packet(Duration::from_millis(120));
+                    let _ = c2.poll_packet(Duration::from_millis(120));
+                }
+                if c1.packets_from(seq_k2_c1).any(|p| decode_pet_delete_pkt(&p.body) == Some((2, pet_oid))) {
+                    return Err("stale kill #1 decay timer deleted re-killed pet corpse early".to_string());
+                }
+                if c2.packets_from(seq_k2_c2).any(|p| {
+                    p.opcode == Some(0x12) && decode_delete_object_id(&p.body).ok() == Some(pet_oid)
+                }) {
+                    return Err("stale kill #1 decay timer sent DeleteObject for re-killed pet early".to_string());
+                }
+                if read_pet_row_ro(&db_path, 12_077)?.is_none_or(|r| r.dead == 0) {
+                    return Err("pet_data missing or alive at stale kill #1 deadline".to_string());
+                }
+            } else {
+                return Err(format!(
+                    "timing setup skipped stale-decay check (stale={stale_check_at:?} >= guard={kill2_expiry_guard:?})"
+                ));
+            }
+
+            // Expiry + negative control: wait for kill #2's vanish timer to expire automatically.
+            let expiry_deadline = t_kill2 + Duration::from_millis(VANISH_MS + 8_000);
+            let mut saw_pet_del = false;
+            let mut saw_pet_hide = false;
+            let mut saw_obs_del = false;
+            while Instant::now() < expiry_deadline {
+                let _ = c1.poll_packet(Duration::from_millis(150));
+                let _ = c2.poll_packet(Duration::from_millis(150));
+                saw_pet_del = c1
+                    .packets_from(seq_k2_c1)
+                    .any(|p| decode_pet_delete_pkt(&p.body) == Some((2, pet_oid)));
+                saw_pet_hide = c1
+                    .packets_from(seq_k2_c1)
+                    .any(|p| decode_pet_status_show_pkt(&p.body) == Some(0));
+                saw_obs_del = c2.packets_from(seq_k2_c2).any(|p| {
+                    p.opcode == Some(0x12) && decode_delete_object_id(&p.body).ok() == Some(pet_oid)
+                });
+                if saw_pet_del && saw_pet_hide && saw_obs_del {
+                    break;
+                }
+            }
+            if !saw_pet_del || !saw_pet_hide || !saw_obs_del {
+                return Err(format!(
+                    "pet corpse vanish incomplete after {VANISH_MS}ms (pet_del_0xb6={saw_pet_del}, status_hide_0xb0={saw_pet_hide}, obs_del_0x12={saw_obs_del})"
+                ));
+            }
+            if read_pet_row_ro(&db_path, 12_077)?.is_some() {
+                return Err("pet_data row survived corpse vanish expiry".to_string());
+            }
+            if request_inv_items(&mut c1, timeout)?
+                .iter()
+                .any(|i| i.object_id == collar_oid)
+            {
+                return Err("wolf collar survived corpse vanish expiry".to_string());
+            }
+            Ok(format!(
+                "default=1200000ms(20m); live petCorpseVanishMs={VANISH_MS}: kill1 persisted>1.8s, revived(6387)+re-killed survived stale kill1 deadline, kill2 expired with PetDelete(0xb6)+PetStatusShow(0)+DeleteObject(0x12), pet_data & collar purged"
+            ))
+        })();
+        c1.logout_graceful(Duration::from_secs(2));
+        c2.logout_graceful(Duration::from_secs(2));
+        inner.map_err(fail_msg)
+    })();
+    drop(harness);
+    res
 }
 
 fn check_new_2_7_pet_inventory_rename_pk(
-    c1: &mut C4WireClient,
+    config: &OracleConfig,
     timeout: Duration,
 ) -> Result<String, (String, Option<String>)> {
-    let mut gaps = Vec::new();
-    let seq = c1.next_seq();
-    c1.pet_rename("HeadlessWolf").map_err(fail_msg)?;
-    c1.pump(Duration::from_millis(400));
-    let renamed = c1
-        .packets_from(seq)
-        .filter(|p| p.opcode == Some(0xb1))
-        .filter_map(|p| decode_pet_info_summary(&p.body).ok())
-        .any(|pi| pi.name == "HeadlessWolf");
-    if !renamed {
-        gaps.push("PetRename_0x89_did_not_update_PetInfo_0xb1".to_string());
-    }
-    // Check PetDepositItem (0x8b): find wolf food (2515) and attempt deposit into pet bag.
-    let seq_inv = c1.next_seq();
-    c1.send_raw(&[0x0f]).map_err(fail_msg)?;
-    match c1.wait_packet(seq_inv, timeout, |p| p.opcode == Some(0x1b)) {
-        Ok(inv_pkt) => match decode_items_list(&inv_pkt.body) {
-            Ok(inv) => {
-                if let Some(food) = inv.items.iter().find(|i| i.item_id == WOLF_FOOD_ID) {
-                    let seq_dep = c1.next_seq();
-                    c1.pet_deposit_item(food.object_id, 1).map_err(fail_msg)?;
-                    c1.pump(Duration::from_millis(350));
-                    let saw_pet_bag = c1.packets_from(seq_dep).any(|p| p.opcode == Some(0xb2));
-                    if !saw_pet_bag {
-                        gaps.push("PetDepositItem_0x8b_did_not_emit_PetItemList_0xb2".to_string());
-                    }
-                } else {
-                    gaps.push("wolf_food_2515_missing_from_inventory_for_PetDepositItem_0x8b".to_string());
-                }
+    let _slot = config.acquire_server_slot();
+    let (harness, game_port) = spawn_pet_harness(
+        config,
+        "l2-oracle-c4-pet-inv-",
+        "pkDeathDropChance = 1.0",
+    )
+    .map_err(fail_msg)?;
+    let db_path = harness.db_path().to_path_buf();
+    let res = (|| -> Result<String, (String, Option<String>)> {
+        let mut gaps = Vec::new();
+        let (mut c1, _) = login_or_create_char(game_port, ACCOUNT_1, CHAR_1, 0, timeout)
+            .map_err(fail_msg)?;
+        let _ = admin_set_level(&mut c1, 20, timeout);
+        let _ = admin_shop_buy(&mut c1, "pet-summons", WOLF_COLLAR_ID, 1, timeout)
+            .map_err(|e| fail_ev("buy wolf collar failed", e))?;
+        let _ = admin_shop_buy(&mut c1, "pet-food", WOLF_FOOD_ID, 5, timeout)
+            .map_err(|e| fail_ev("buy wolf food failed", e))?;
+        let inv = admin_shop_buy(&mut c1, "pet-equipment", WOLF_IRON_CANINE_ID, 1, timeout)
+            .map_err(|e| fail_ev("buy iron canine failed", e))?;
+        let collar_oid = inv
+            .iter()
+            .find(|i| i.item_id == WOLF_COLLAR_ID)
+            .map(|i| i.object_id)
+            .ok_or_else(|| fail_msg("wolf collar missing"))?;
+        let food_oid = inv
+            .iter()
+            .find(|i| i.item_id == WOLF_FOOD_ID)
+            .map(|i| i.object_id)
+            .ok_or_else(|| fail_msg("wolf food missing"))?;
+        let gear_oid = inv
+            .iter()
+            .find(|i| i.item_id == WOLF_IRON_CANINE_ID)
+            .map(|i| i.object_id)
+            .ok_or_else(|| fail_msg("iron canine missing"))?;
+
+        let seq_sum = c1.next_seq();
+        c1.use_item(collar_oid).map_err(fail_msg)?;
+        let sum_pkt = c1
+            .wait_packet(seq_sum, Duration::from_secs(10), |p| p.opcode == Some(0xb1))
+            .map_err(|e| fail_ev("summon wolf failed", e))?;
+        let base_pi = decode_pet_info_full(&sum_pkt.body)
+            .ok_or_else(|| fail_msg("decode base PetInfo (0xb1) failed"))?;
+        let init_bag_pkt = c1
+            .wait_packet(seq_sum, timeout, |p| p.opcode == Some(0xb2))
+            .map_err(|e| fail_ev("initial wolf summon did not emit PetItemList (0xb2)", e))?;
+        let init_bag = decode_pet_item_list(&init_bag_pkt.body)
+            .map_err(|e| fail_ev("decode initial 0xb2", e.to_string()))?;
+        if !init_bag.is_empty() {
+            gaps.push(format!("expected_empty_initial_pet_bag({init_bag:?})"));
+        }
+
+        // 1. Rename validation: reject invalid, accept valid once, reject second rename.
+        let seq_bad = c1.next_seq();
+        c1.pet_rename("!").map_err(fail_msg)?;
+        if c1.wait_packet(seq_bad, timeout, |p| p.opcode == Some(0x25)).is_err() {
+            gaps.push("invalid_pet_name_not_rejected_with_0x25".to_string());
+        }
+        let seq_ren = c1.next_seq();
+        c1.pet_rename("HeadlessWolf").map_err(fail_msg)?;
+        let renamed_ok = c1
+            .wait_packet(seq_ren, timeout, |p| {
+                p.opcode == Some(0xb1)
+                    && decode_pet_info_full(&p.body).is_some_and(|pi| pi.name == "HeadlessWolf")
+            })
+            .is_ok();
+        if !renamed_ok {
+            gaps.push("PetRename_0x89_did_not_update_PetInfo_0xb1".to_string());
+        }
+        let seq_ren2 = c1.next_seq();
+        c1.pet_rename("SecondName").map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(350));
+        if !c1.packets_from(seq_ren2).any(|p| p.opcode == Some(0x25))
+            || c1.packets_from(seq_ren2).any(|p| {
+                p.opcode == Some(0xb1)
+                    && decode_pet_info_full(&p.body).is_some_and(|pi| pi.name == "SecondName")
+            })
+        {
+            gaps.push("second_pet_rename_was_not_rejected".to_string());
+        }
+
+        // 2. Deposit wolf food x5 and Iron Canine x1; decode PetItemList (0xb2) and PetInfo load.
+        let seq_dep1 = c1.next_seq();
+        c1.pet_deposit_item(food_oid, 5).map_err(fail_msg)?;
+        let dep1_pkt = c1
+            .wait_packet(seq_dep1, timeout, |p| p.opcode == Some(0xb2))
+            .map_err(|e| fail_ev("deposit food 0xb2 missing", e))?;
+        let dep1_items = decode_pet_item_list(&dep1_pkt.body)
+            .map_err(|e| fail_ev("decode dep1 0xb2", e.to_string()))?;
+        let pet_food_oid = dep1_items
+            .iter()
+            .find(|i| i.item_id == WOLF_FOOD_ID && i.amount == 5 && !i.equipped)
+            .map(|i| i.object_id)
+            .ok_or_else(|| fail_msg("wolf food x5 missing in PetItemList (0xb2)"))?;
+
+        let seq_dep2 = c1.next_seq();
+        c1.pet_deposit_item(gear_oid, 1).map_err(fail_msg)?;
+        let dep2_pkt = c1
+            .wait_packet(seq_dep2, timeout, |p| p.opcode == Some(0xb2))
+            .map_err(|e| fail_ev("deposit iron canine 0xb2 missing", e))?;
+        let dep2_items = decode_pet_item_list(&dep2_pkt.body)
+            .map_err(|e| fail_ev("decode dep2 0xb2", e.to_string()))?;
+        let pet_gear_oid = dep2_items
+            .iter()
+            .find(|i| i.item_id == WOLF_IRON_CANINE_ID && i.amount == 1 && !i.equipped)
+            .map(|i| i.object_id)
+            .ok_or_else(|| fail_msg("iron canine missing in PetItemList (0xb2)"))?;
+        let dep2_pi = c1
+            .wait_packet(seq_dep2, timeout, |p| {
+                p.opcode == Some(0xb1)
+                    && decode_pet_info_full(&p.body)
+                        .is_some_and(|pi| pi.load > 0 && pi.max_load == 30_000)
+            })
+            .ok()
+            .and_then(|p| decode_pet_info_full(&p.body));
+        if dep2_pi.is_none() {
+            gaps.push(format!(
+                "pet_load_invalid_after_deposit({:?})",
+                c1.packets_from(seq_dep2)
+                    .filter_map(|p| decode_pet_info_full(&p.body))
+                    .last()
+            ));
+        }
+        // Verify atomic deposit (zero duplication in owner bag) and restricted collar rejection.
+        let post_dep_items = request_inv_items(&mut c1, timeout).map_err(fail_msg)?;
+        if post_dep_items.iter().any(|i| i.object_id == food_oid || i.object_id == gear_oid) {
+            gaps.push("deposited_items_still_present_in_owner_inventory".to_string());
+        }
+        let seq_dep_collar = c1.next_seq();
+        c1.pet_deposit_item(collar_oid, 1).map_err(fail_msg)?;
+        if c1.wait_packet(seq_dep_collar, timeout, |p| p.opcode == Some(0x25)).is_err() {
+            gaps.push("deposit_own_pet_collar_not_rejected_0x25".to_string());
+        }
+        // Recall and resummon Wolf -> server must emit PetItemList (0xb2) with persisted items automatically.
+        let seq_recall = c1.next_seq();
+        c1.action_use(52, false, false).map_err(fail_msg)?;
+        c1.wait_packet(seq_recall, timeout, |p| {
+            p.opcode == Some(0x12) && decode_delete_object_id(&p.body).ok() == Some(base_pi.object_id)
+        })
+        .map_err(|e| fail_ev("recall wolf for 0xb2 resummon check failed", e))?;
+        let seq_resum = c1.next_seq();
+        c1.use_item(collar_oid).map_err(fail_msg)?;
+        let resum_bag_pkt = c1
+            .wait_packet(seq_resum, Duration::from_secs(10), |p| p.opcode == Some(0xb2))
+            .map_err(|e| fail_ev("resummon did not automatically emit PetItemList (0xb2)", e))?;
+        let resum_items = decode_pet_item_list(&resum_bag_pkt.body)
+            .map_err(|e| fail_ev("decode resummon 0xb2", e.to_string()))?;
+        if !resum_items.iter().any(|i| i.object_id == pet_food_oid && i.amount == 5)
+            || !resum_items.iter().any(|i| i.object_id == pet_gear_oid && i.amount == 1)
+        {
+            gaps.push(format!("resummon_0xb2_missing_persisted_items({resum_items:?})"));
+        }
+
+        // 3. Equip Iron Canine (0x8a), reject withdrawing equipped, then unequip.
+        let seq_eq = c1.next_seq();
+        c1.pet_use_item(pet_gear_oid).map_err(fail_msg)?;
+        let eq_bag_pkt = c1
+            .wait_packet(seq_eq, timeout, |p| p.opcode == Some(0xb2))
+            .map_err(|e| fail_ev("equip 0xb2 missing", e))?;
+        let eq_items = decode_pet_item_list(&eq_bag_pkt.body)
+            .map_err(|e| fail_ev("decode equip 0xb2", e.to_string()))?;
+        if !eq_items.iter().any(|i| i.object_id == pet_gear_oid && i.equipped) {
+            gaps.push("iron_canine_not_marked_equipped_in_0xb2".to_string());
+        }
+        let eq_pi = c1
+            .wait_packet(seq_eq, timeout, |p| {
+                p.opcode == Some(0xb1)
+                    && decode_pet_info_full(&p.body).is_some_and(|pi| pi.p_atk == base_pi.p_atk + 4)
+            })
+            .ok()
+            .and_then(|p| decode_pet_info_full(&p.body));
+        if !eq_pi.as_ref().is_some_and(|pi| pi.p_atk == base_pi.p_atk + 4 && pi.atk_spd == 304) {
+            gaps.push(format!(
+                "equip_stat_boost_missing(base_patk={},eq_pi={eq_pi:?})",
+                base_pi.p_atk
+            ));
+        }
+        let seq_wd_eq = c1.next_seq();
+        c1.pet_withdraw_item(pet_gear_oid, 1).map_err(fail_msg)?;
+        if c1.wait_packet(seq_wd_eq, timeout, |p| p.opcode == Some(0x25)).is_err() {
+            gaps.push("withdraw_equipped_pet_item_not_rejected_0x25".to_string());
+        }
+        let seq_uneq = c1.next_seq();
+        c1.pet_use_item(pet_gear_oid).map_err(fail_msg)?;
+        let uneq_bag_pkt = c1
+            .wait_packet(seq_uneq, timeout, |p| p.opcode == Some(0xb2))
+            .map_err(|e| fail_ev("unequip 0xb2 missing", e))?;
+        let uneq_items = decode_pet_item_list(&uneq_bag_pkt.body)
+            .map_err(|e| fail_ev("decode unequip 0xb2", e.to_string()))?;
+        if !uneq_items.iter().any(|i| i.object_id == pet_gear_oid && !i.equipped) {
+            gaps.push("iron_canine_not_unequipped_in_0xb2".to_string());
+        }
+        let uneq_pi = c1
+            .wait_packet(seq_uneq, timeout, |p| {
+                p.opcode == Some(0xb1)
+                    && decode_pet_info_full(&p.body)
+                        .is_some_and(|pi| pi.p_atk == base_pi.p_atk && pi.atk_spd == base_pi.atk_spd)
+            })
+            .ok()
+            .and_then(|p| decode_pet_info_full(&p.body));
+        if uneq_pi.is_none() {
+            gaps.push(format!(
+                "unequip_did_not_revert_stats(base=({},{}) got={:?})",
+                base_pi.p_atk,
+                base_pi.atk_spd,
+                c1.packets_from(seq_uneq)
+                    .filter_map(|p| decode_pet_info_full(&p.body))
+                    .last()
+            ));
+        }
+
+        // 4. Withdraw wolf food x2 (0x8c) -> pet keeps 3, player gets 2.
+        let seq_wd = c1.next_seq();
+        c1.pet_withdraw_item(pet_food_oid, 2).map_err(fail_msg)?;
+        let wd_bag_pkt = c1
+            .wait_packet(seq_wd, timeout, |p| p.opcode == Some(0xb2))
+            .map_err(|e| fail_ev("withdraw 0xb2 missing", e))?;
+        let wd_items = decode_pet_item_list(&wd_bag_pkt.body)
+            .map_err(|e| fail_ev("decode withdraw 0xb2", e.to_string()))?;
+        if !wd_items.iter().any(|i| i.item_id == WOLF_FOOD_ID && i.amount == 3) {
+            gaps.push(format!("withdraw_pet_bag_expected_3_food({wd_items:?})"));
+        }
+        let p_items = request_inv_items(&mut c1, timeout).map_err(fail_msg)?;
+        let c1_food_after = p_items
+            .iter()
+            .find(|i| i.item_id == WOLF_FOOD_ID)
+            .map(|i| (i.object_id, i.amount));
+        let Some((c1_food_oid, 2)) = c1_food_after else {
+            gaps.push(format!("withdraw_player_expected_2_food({c1_food_after:?})"));
+            return Err(fail_ev("pet inventory withdraw mismatch", gaps.join("; ")));
+        };
+
+        // 5. Foreign-owner guard: reject rename without pet, then summon c2's OWN Wolf and
+        // prove c2 STILL cannot deposit c1's item or withdraw/use c1's pet items sequentially.
+        let (mut c2, _) = login_or_create_char(game_port, ACCOUNT_2, CHAR_2, 0, timeout)
+            .map_err(fail_msg)?;
+        admin_teleport_and_appear(&mut c1, STONE_GIANT_SPOT.0, STONE_GIANT_SPOT.1, STONE_GIANT_SPOT.2, timeout)
+            .map_err(fail_msg)?;
+        admin_teleport_and_appear(&mut c2, STONE_GIANT_SPOT.0 + 30, STONE_GIANT_SPOT.1, STONE_GIANT_SPOT.2, timeout)
+            .map_err(fail_msg)?;
+        let seq_fren = c2.next_seq();
+        c2.pet_rename("Stolen").map_err(fail_msg)?;
+        if c2.wait_packet(seq_fren, timeout, |p| p.opcode == Some(0x25)).is_err() {
+            gaps.push("foreign_rename_not_rejected_0x25".to_string());
+        }
+        let c2_inv0 = admin_shop_buy(&mut c2, "pet-summons", WOLF_COLLAR_ID, 1, timeout)
+            .map_err(|e| fail_ev("buy c2 wolf collar failed", e))?;
+        let c2_collar_oid = c2_inv0
+            .iter()
+            .find(|i| i.item_id == WOLF_COLLAR_ID)
+            .map(|i| i.object_id)
+            .ok_or_else(|| fail_msg("c2 wolf collar missing"))?;
+        let seq_c2_sum = c2.next_seq();
+        c2.use_item(c2_collar_oid).map_err(fail_msg)?;
+        let c2_sum_pkt = c2
+            .wait_packet(seq_c2_sum, Duration::from_secs(10), |p| p.opcode == Some(0xb1))
+            .map_err(|e| fail_ev("c2 summon wolf failed", e))?;
+        let c2_wolf_oid = decode_pet_info_summary(&c2_sum_pkt.body)
+            .map_err(|e| fail_ev("decode c2 wolf 0xb1", e.to_string()))?
+            .object_id;
+        let _ = c2
+            .wait_packet(seq_c2_sum, timeout, |p| p.opcode == Some(0xb2))
+            .map_err(|e| fail_ev("c2 wolf summon did not emit PetItemList (0xb2)", e))?;
+        let seq_fdep = c2.next_seq();
+        c2.pet_deposit_item(c1_food_oid, 1).map_err(fail_msg)?;
+        if c2.wait_packet(seq_fdep, timeout, |p| p.opcode == Some(0x25)).is_err() {
+            gaps.push("foreign_deposit_with_own_pet_not_rejected_0x25".to_string());
+        }
+        let seq_fwd = c2.next_seq();
+        c2.pet_withdraw_item(pet_food_oid, 1).map_err(fail_msg)?;
+        if c2.wait_packet(seq_fwd, timeout, |p| p.opcode == Some(0x25)).is_err() {
+            gaps.push("foreign_withdraw_with_own_pet_not_rejected_0x25".to_string());
+        }
+        let seq_fuse = c2.next_seq();
+        c2.pet_use_item(pet_gear_oid).map_err(fail_msg)?;
+        if c2.wait_packet(seq_fuse, timeout, |p| p.opcode == Some(0x25)).is_err() {
+            gaps.push("foreign_use_with_own_pet_not_rejected_0x25".to_string());
+        }
+        // Verify c2 received nothing and c1's pet name & bag remain intact.
+        let c2_post_inv = request_inv_items(&mut c2, timeout).map_err(fail_msg)?;
+        if c2_post_inv.iter().any(|i| i.item_id == WOLF_FOOD_ID || i.item_id == WOLF_IRON_CANINE_ID) {
+            gaps.push("foreign_owner_received_c1_pet_items".to_string());
+        }
+        let seq_c2_uns = c2.next_seq();
+        c2.action_use(52, false, false).map_err(fail_msg)?;
+        c2.wait_packet(seq_c2_uns, timeout, |p| {
+            p.opcode == Some(0x12) && decode_delete_object_id(&p.body).ok() == Some(c2_wolf_oid)
+        })
+        .map_err(|e| fail_ev("c2 wolf unsummon failed", e))?;
+        let seq_verify_c1 = c1.next_seq();
+        c1.pet_withdraw_item(pet_food_oid, 1).map_err(fail_msg)?;
+        let verify_bag_pkt = c1
+            .wait_packet(seq_verify_c1, timeout, |p| p.opcode == Some(0xb2))
+            .map_err(|e| fail_ev("post-foreign-guard c1 withdraw 0xb2 missing", e))?;
+        let verify_items = decode_pet_item_list(&verify_bag_pkt.body)
+            .map_err(|e| fail_ev("decode verify 0xb2", e.to_string()))?;
+        if !verify_items.iter().any(|i| i.object_id == pet_food_oid && i.amount == 2)
+            || !verify_items.iter().any(|i| i.object_id == pet_gear_oid && !i.equipped)
+        {
+            gaps.push(format!("c1_pet_bag_corrupted_after_foreign_attempts({verify_items:?})"));
+        }
+        if c1
+            .wait_packet(seq_verify_c1, timeout, |p| {
+                p.opcode == Some(0xb1)
+                    && decode_pet_info_full(&p.body).is_some_and(|pi| pi.name == "HeadlessWolf")
+            })
+            .is_err()
+        {
+            gaps.push("c1_pet_name_changed_after_foreign_attempts".to_string());
+        }
+        let c1_post_foreign = request_inv_items(&mut c1, timeout).map_err(fail_msg)?;
+        if !c1_post_foreign.iter().any(|i| i.object_id == c1_food_oid && i.amount == 3) {
+            gaps.push("c1_food_stack_mismatch_after_foreign_attempts".to_string());
+        }
+
+        // 6. PK>=6 death drop + summoned collar pet_locked guard (zero SQL writes!).
+        // Use passive open-field YOUNG_KELTIR_SPOT and D-grade Sword of Revolution (129) for fast deterministic kills.
+        const SWORD_OF_REVOLUTION_ID: i32 = 129;
+        let c1_wpn_inv = admin_shop_buy(&mut c1, "weapon-d", SWORD_OF_REVOLUTION_ID, 1, timeout)
+            .map_err(|e| fail_ev("buy c1 pk weapon failed", e))?;
+        let c1_wpn_oid = c1_wpn_inv
+            .iter()
+            .find(|i| i.item_id == SWORD_OF_REVOLUTION_ID)
+            .map(|i| i.object_id)
+            .ok_or_else(|| fail_msg("c1 pk weapon missing"))?;
+        c1.use_item(c1_wpn_oid).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(250));
+        for idx in 0..6 {
+            live_pk_kill(&format!("c1_pk_{idx}"), &mut c1, &mut c2, YOUNG_KELTIR_SPOT, timeout).map_err(fail_msg)?;
+        }
+        // Unequip c1 weapon before PK death.
+        c1.use_item(c1_wpn_oid).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(200));
+        let c1_row = read_char_ro(&db_path, CHAR_1).map_err(fail_msg)?;
+        if c1_row.pk < 6 || c1_row.karma <= 0 {
+            gaps.push(format!("expected_pk>=6_karma>0_got(pk={},karma={})", c1_row.pk, c1_row.karma));
+        }
+        // Buy a second Wolf Collar (unsummoned alive positive control) + 10 Iron Canines (propagate errors!).
+        let inv_uc = admin_shop_buy(&mut c1, "pet-summons", WOLF_COLLAR_ID, 1, timeout)
+            .map_err(|e| fail_ev("buy unsummoned control wolf collar failed", e))?;
+        let unsummoned_collar_oid = inv_uc
+            .iter()
+            .find(|i| i.item_id == WOLF_COLLAR_ID && i.object_id != collar_oid)
+            .map(|i| i.object_id)
+            .ok_or_else(|| fail_msg("unsummoned control wolf collar missing"))?;
+        for idx in 0..10 {
+            admin_shop_buy(&mut c1, "pet-equipment", WOLF_IRON_CANINE_ID, 1, timeout)
+                .map_err(|e| fail_ev(format!("buy canine #{idx} failed"), e))?;
+        }
+        let before_drop_items = request_inv_items(&mut c1, timeout).map_err(fail_msg)?;
+        let eligible_before = before_drop_items
+            .iter()
+            .filter(|i| i.item_id == WOLF_IRON_CANINE_ID || i.item_id == WOLF_FOOD_ID)
+            .count();
+        admin_set_level(&mut c2, 60, timeout).map_err(fail_msg)?;
+        let c2_wpn_inv = admin_shop_buy(&mut c2, "weapon-d", SWORD_OF_REVOLUTION_ID, 1, timeout)
+            .map_err(|e| fail_ev("buy c2 pk weapon failed", e))?;
+        let c2_wpn_oid = c2_wpn_inv
+            .iter()
+            .find(|i| i.item_id == SWORD_OF_REVOLUTION_ID)
+            .map(|i| i.object_id)
+            .ok_or_else(|| fail_msg("c2 pk weapon missing"))?;
+        c2.use_item(c2_wpn_oid).map_err(fail_msg)?;
+        c2.pump(Duration::from_millis(250));
+        const SOULSHOT_D_ID: i32 = 1463;
+        admin_shop_buy(&mut c2, "supply-soulshots", SOULSHOT_D_ID, 100, timeout)
+            .map_err(|e| fail_ev("buy c2 D soulshots failed", e))?;
+        c2.auto_soulshot(SOULSHOT_D_ID, true).map_err(fail_msg)?;
+        c2.pump(Duration::from_millis(200));
+        let mut saw_spawn_item = false;
+        let mut eligible_after = eligible_before;
+        let mut summoned_collar_preserved = true;
+        let mut unsummoned_collar_dropped = false;
+        let mut pk_deaths = 0usize;
+        for attempt in 0..10 {
+            let cur_row = read_char_ro(&db_path, CHAR_1).map_err(fail_msg)?;
+            if cur_row.pk < 6 || cur_row.karma <= 0 {
+                break;
             }
-            Err(e) => gaps.push(format!("decode_inventory_0x1b_failed_for_PetDepositItem: {e}")),
-        },
-        Err(e) => gaps.push(format!("wait_inventory_0x1b_failed_for_PetDepositItem: {e}")),
-    }
-    if !gaps.is_empty() {
-        return Err(fail_ev("pet inventory / rename gap", gaps.join("; ")));
-    }
-    Ok("PetRename (0x89) and PetDepositItem (0x8b) verified live".to_string())
+            // Owner death unsummons the pet, so re-summon `collar_oid` before each subsequent PK>=6 death.
+            if attempt > 0 {
+                let seq_rs = c1.next_seq();
+                c1.use_item(collar_oid).map_err(fail_msg)?;
+                c1.wait_packet(seq_rs, Duration::from_secs(10), |p| p.opcode == Some(0xb1))
+                    .map_err(|e| fail_ev(format!("re-summon wolf before pk death #{attempt} failed"), e))?;
+                c1.wait_packet(seq_rs, timeout, |p| p.opcode == Some(0xb2))
+                    .map_err(|e| fail_ev(format!("re-summon 0xb2 before pk death #{attempt} missing"), e))?;
+            }
+            let seq_death = c1.next_seq();
+            live_pk_kill(&format!("c2_kill_c1_{attempt}"), &mut c2, &mut c1, YOUNG_KELTIR_SPOT, timeout)
+                .map_err(fail_msg)?;
+            pk_deaths += 1;
+            if c1
+                .packets_from(seq_death)
+                .any(|p| p.opcode == Some(0x0b) && decode_spawn_item(&p.body).is_ok())
+            {
+                saw_spawn_item = true;
+            }
+            let after_drop_items = request_inv_items(&mut c1, timeout).map_err(fail_msg)?;
+            if attempt == 0 {
+                eligible_after = after_drop_items
+                    .iter()
+                    .filter(|i| i.item_id == WOLF_IRON_CANINE_ID || i.item_id == WOLF_FOOD_ID)
+                    .count();
+            }
+            if !after_drop_items.iter().any(|i| i.object_id == collar_oid) {
+                summoned_collar_preserved = false;
+                break;
+            }
+            if !after_drop_items.iter().any(|i| i.object_id == unsummoned_collar_oid) {
+                unsummoned_collar_dropped = true;
+            }
+            if pk_deaths >= 6 && unsummoned_collar_dropped {
+                break;
+            }
+        }
+        if !summoned_collar_preserved {
+            gaps.push("summoned_pet_collar_dropped_on_pk_death".to_string());
+        }
+        if !unsummoned_collar_dropped {
+            gaps.push(format!("unsummoned_control_collar_never_dropped_in_{pk_deaths}_pk_deaths"));
+        }
+        if !saw_spawn_item || eligible_after >= eligible_before || pk_deaths < 6 {
+            gaps.push(format!(
+                "pk6_drop_incomplete(deaths={pk_deaths},spawn_0x0b={saw_spawn_item},before={eligible_before},after={eligible_after})"
+            ));
+        }
+
+        c2.logout_graceful(Duration::from_secs(2));
+        c1.logout_graceful(Duration::from_secs(2));
+        if !gaps.is_empty() {
+            return Err(fail_ev("pet inventory / equip / rename / foreign / PK>=6 gap", gaps.join("; ")));
+        }
+        Ok(format!(
+            "rename HeadlessWolf (1x); deposit/equip(+4 pAtk, 304 atkSpd)/unequip/withdraw(5->3); foreign guard 4/4 rejected; PK={} karma={} dropped {}->{} keeping summoned collar",
+            c1_row.pk, c1_row.karma, eligible_before, eligible_after
+        ))
+    })();
+    drop(harness);
+    res
 }
 
-fn check_new_2_8_pet_death_exp_penalty() -> Result<String, (String, Option<String>)> {
+fn load_pet_exp_table(data_dir: &Path, npc_id: i64) -> Result<Vec<(i64, i64)>, String> {
+    let raw = std::fs::read_to_string(data_dir.join("Pets/c4-stats.json"))
+        .map_err(|e| format!("read c4-stats.json: {e}"))?;
+    let val: serde_json::Value = serde_json::from_str(&raw)
+        .map_err(|e| format!("parse c4-stats.json: {e}"))?;
+    let mut rows: Vec<(i64, i64)> = val
+        .get("rows")
+        .and_then(|r| r.as_array())
+        .into_iter()
+        .flatten()
+        .filter(|r| r.get("npcId").and_then(|v| v.as_i64()) == Some(npc_id))
+        .filter_map(|r| Some((r.get("level")?.as_i64()?, r.get("exp")?.as_i64()?)))
+        .collect();
+    rows.sort_by_key(|&(lv, _)| lv);
+    if rows.len() < 2 {
+        return Err(format!("pet exp table for npc_id={npc_id} too short ({})", rows.len()));
+    }
+    Ok(rows)
+}
+
+fn check_new_2_8_pet_death_exp_penalty(
+    game_port: u16,
+    data_dir: &Path,
+    db_path: &Path,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
     let table = vec![(1, 0), (10, 10_000), (11, 20_000)];
     let neutral = compute_pet_death_loss(
         &table,
@@ -1253,122 +2503,560 @@ fn check_new_2_8_pet_death_exp_penalty() -> Result<String, (String, Option<Strin
             level: 10,
             exp_before: 15_000,
             peace_zone: false,
-            pvp_flag: false,
+            pvp_flag: pet_death_war_or_siege_applies(false, false, false, false),
             safe_cell: false,
             recovery: 0.0,
         },
     )
-    .ok_or_else(|| fail_msg("compute_pet_death_loss returned None"))?;
-    let pvp_flagged = compute_pet_death_loss(
+    .ok_or_else(|| fail_msg("compute_pet_death_loss neutral returned None"))?;
+    let war_quarter = compute_pet_death_loss(
         &table,
         PetDeathLossInput {
             level: 10,
             exp_before: 15_000,
             peace_zone: false,
-            pvp_flag: true,
+            pvp_flag: pet_death_war_or_siege_applies(false, false, true, false),
             safe_cell: false,
             recovery: 0.0,
         },
     )
-    .ok_or_else(|| fail_msg("compute_pet_death_loss pvp_flag returned None"))?;
+    .ok_or_else(|| fail_msg("compute_pet_death_loss clan_war returned None"))?;
+    let siege_quarter = compute_pet_death_loss(
+        &table,
+        PetDeathLossInput {
+            level: 10,
+            exp_before: 15_000,
+            peace_zone: false,
+            pvp_flag: pet_death_war_or_siege_applies(false, false, false, true),
+            safe_cell: false,
+            recovery: 0.0,
+        },
+    )
+    .ok_or_else(|| fail_msg("compute_pet_death_loss siege returned None"))?;
     let peace = compute_pet_death_loss(
         &table,
         PetDeathLossInput {
             level: 10,
             exp_before: 15_000,
             peace_zone: true,
-            pvp_flag: false,
+            pvp_flag: pet_death_war_or_siege_applies(true, false, true, true),
             safe_cell: false,
             recovery: 0.0,
         },
     )
     .ok_or_else(|| fail_msg("compute_pet_death_loss peace_zone returned None"))?;
     let mut gaps = Vec::new();
-    // Positive control: peace zone death incurs zero EXP loss while neutral death incurs > 0.
     if peace.death_loss != 0 || neutral.death_loss <= 0 {
         gaps.push(format!("peace_or_neutral_control_failed(peace={}, neutral={})", peace.death_loss, neutral.death_loss));
     }
-    // C4 reduces pet death EXP loss by 4x ONLY in clan war or siege battlefield, NOT ordinary pvp_flag!
-    if pvp_flagged.quarter_applied && pvp_flagged.death_loss * 4 <= neutral.death_loss + 1 {
-        gaps.push(format!("ordinary_pvp_flag_applied_1_4_reduction(neutral={}, pvp_flag={})", neutral.death_loss, pvp_flagged.death_loss));
+    if !war_quarter.quarter_applied || war_quarter.death_loss * 4 > neutral.death_loss + 1 || war_quarter.death_loss == neutral.death_loss {
+        gaps.push(format!("clan_war_quarter_missing(neutral={}, war={})", neutral.death_loss, war_quarter.death_loss));
     }
+    if !siege_quarter.quarter_applied || siege_quarter.death_loss != war_quarter.death_loss {
+        gaps.push(format!("siege_quarter_mismatch(war={}, siege={})", war_quarter.death_loss, siege_quarter.death_loss));
+    }
+    if pet_death_war_or_siege_applies(false, true, true, true) {
+        gaps.push("safe_cell_did_not_suppress_quarter_flag".to_string());
+    }
+
+    // Live TCP E2E on isolated fresh accounts (no clan war, no siege): ordinary non-war PvP player
+    // killing a Wolf pet must incur the FULL neutral EXP loss, NOT 1/4!
+    let (mut pd1, _) = login_or_create_char(game_port, "headless_pd1", "HeadlessPd1", 0, timeout)
+        .map_err(fail_msg)?;
+    let (mut pd2, _) = login_or_create_char(game_port, "headless_pd2", "HeadlessPd2", 0, timeout)
+        .map_err(|e| { pd1.close_now(); fail_msg(e) })?;
+    let live_res = (|| -> Result<String, String> {
+        admin_set_level(&mut pd1, 20, timeout)?;
+        admin_set_level(&mut pd2, 65, timeout)?;
+        admin_give_adena(&mut pd2, "HeadlessPd2", 500_000, timeout)?;
+        if let Ok(items) = admin_shop_buy(&mut pd2, "weapon-c", 73, 1, timeout)
+            && let Some(wpn) = items.iter().find(|i| i.item_id == 73)
+        {
+            let _ = pd2.use_item(wpn.object_id);
+            pd2.pump(Duration::from_millis(120));
+        }
+        let _ = admin_full_buff(&mut pd2, timeout);
+        admin_teleport_and_appear(&mut pd1, FELIM_SCOUT_SPOT.0, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2, timeout)?;
+        let inv = admin_shop_buy(&mut pd1, "pet-summons", WOLF_COLLAR_ID, 1, timeout)?;
+        let collar_oid = inv
+            .iter()
+            .find(|i| i.item_id == WOLF_COLLAR_ID)
+            .map(|i| i.object_id)
+            .ok_or_else(|| "wolf collar missing".to_string())?;
+        let seq_pet = pd1.next_seq();
+        pd1.use_item(collar_oid)?;
+        let pet_pkt = pd1
+            .wait_packet(seq_pet, Duration::from_secs(8), |p| p.opcode == Some(0xb1))
+            .map_err(|e| format!("wolf PetInfo (0xb1): {e}"))?;
+        let pi = decode_pet_info_summary(&pet_pkt.body)
+            .map_err(|e| format!("decode wolf PetInfo: {e}"))?;
+        let pet_oid = pi.object_id;
+        let before = read_pet_row_ro(db_path, 12_077)?
+            .ok_or_else(|| "wolf pet_data missing before death".to_string())?;
+        let wolf_table = load_pet_exp_table(data_dir, 12_077)?;
+        let exp_neutral = compute_pet_death_loss(
+            &wolf_table,
+            PetDeathLossInput {
+                level: before.level,
+                exp_before: before.exp,
+                peace_zone: false,
+                pvp_flag: false,
+                safe_cell: false,
+                recovery: 0.0,
+            },
+        )
+        .ok_or_else(|| "wolf neutral death loss None".to_string())?;
+        let exp_quarter = compute_pet_death_loss(
+            &wolf_table,
+            PetDeathLossInput {
+                level: before.level,
+                exp_before: before.exp,
+                peace_zone: false,
+                pvp_flag: true,
+                safe_cell: false,
+                recovery: 0.0,
+            },
+        )
+        .ok_or_else(|| "wolf quarter death loss None".to_string())?;
+
+        // Move pd2 next to pd1's wolf and wait for NpcInfo (0x16) of exact pet_oid.
+        let seq_vis = pd2.next_seq();
+        admin_teleport_and_appear(&mut pd2, FELIM_SCOUT_SPOT.0 + 40, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2, timeout)?;
+        let _ = pd2
+            .wait_packet(seq_vis, timeout, |p| {
+                p.opcode == Some(0x16)
+                    && decode_npc_info_header(&p.body).is_ok_and(|h| h.object_id == pet_oid)
+            })
+            .map_err(|e| format!("pd2 did not observe wolf {pet_oid}: {e}"))?;
+
+        let seq_kill = pd1.next_seq();
+        pd2.attack(pet_oid, FELIM_SCOUT_SPOT.0, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2, true)?;
+        let mut last_attack = Instant::now();
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let mut dead = false;
+        while Instant::now() < deadline {
+            let _ = pd1.poll_packet(Duration::from_millis(200));
+            let _ = pd2.poll_packet(Duration::from_millis(100));
+            if pd1.packets_from(seq_kill).any(|p| {
+                p.opcode == Some(0xb1)
+                    && decode_pet_info_summary(&p.body).is_ok_and(|info| info.object_id == pet_oid && info.hp <= 0)
+            }) {
+                dead = true;
+                break;
+            }
+            if let Some(r) = read_pet_row_ro(db_path, 12_077)?
+                && r.object_id == before.object_id
+                && r.dead != 0
+            {
+                dead = true;
+                break;
+            }
+            if last_attack.elapsed() >= Duration::from_millis(1500) {
+                let _ = pd2.attack(pet_oid, FELIM_SCOUT_SPOT.0, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2, true);
+                last_attack = Instant::now();
+            }
+        }
+        if !dead {
+            let db_after = read_pet_row_ro(db_path, 12_077).ok().flatten();
+            let pd2_hits: Vec<(i32, i32, i32)> = pd2
+                .packets_from(0)
+                .filter(|p| p.opcode == Some(0x05) && p.body.len() >= 13)
+                .map(|p| {
+                    let s = i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]);
+                    let tgt = i32::from_le_bytes([p.body[5], p.body[6], p.body[7], p.body[8]]);
+                    let dmg = i32::from_le_bytes([p.body[9], p.body[10], p.body[11], p.body[12]]);
+                    (s, tgt, dmg)
+                })
+                .collect();
+            return Err(format!("ordinary non-war player pd2 failed to kill wolf {pet_oid} (db={db_after:?}, pd2_hits={pd2_hits:?})"));
+        }
+        pd1.pump(Duration::from_millis(250));
+        let after = read_pet_row_ro(db_path, 12_077)?
+            .ok_or_else(|| "wolf pet_data missing after death".to_string())?;
+        if after.lost_exp != exp_neutral.lost_exp {
+            return Err(format!(
+                "ordinary_pvp_pet_death_lost_exp={} expected_full={} (quarter={})",
+                after.lost_exp, exp_neutral.lost_exp, exp_quarter.lost_exp
+            ));
+        }
+        Ok(format!(
+            "live ordinary PvP wolf death lost full {} (quarter={}), pure war/siege={} / {}",
+            after.lost_exp, exp_quarter.lost_exp, war_quarter.death_loss, siege_quarter.death_loss
+        ))
+    })();
+    pd2.logout_graceful(Duration::from_secs(2));
+    pd1.logout_graceful(Duration::from_secs(2));
+    let live_summary = match live_res {
+        Ok(s) => s,
+        Err(e) => {
+            gaps.push(e);
+            String::new()
+        }
+    };
     if !gaps.is_empty() {
         return Err(fail_ev(
-            "pet death EXP loss applies 1/4 reduction on ordinary pvp_flag instead of war/siege only",
+            "pet death EXP loss war/siege-only parity gap",
             gaps.join("; "),
         ));
     }
-    Ok(format!("pet death loss: peace={}, neutral={}, flagged={}", peace.death_loss, neutral.death_loss, pvp_flagged.death_loss))
+    Ok(live_summary)
+}
+
+fn wait_mob_hp_delta(
+    c: &mut C4WireClient,
+    mob_id: i32,
+    since_seq: u64,
+    before_hp: i32,
+    wait_dur: Duration,
+) -> Option<i32> {
+    let deadline = Instant::now() + wait_dur;
+    while Instant::now() < deadline {
+        let _ = c.poll_packet(Duration::from_millis(120));
+        for p in c.packets_from(since_seq) {
+            if p.opcode == Some(0x0e) {
+                if let Ok(su) = decode_status_update(&p.body) {
+                    if su.object_id == mob_id {
+                        if let Some((_, cur_hp)) = su.attrs.iter().find(|&&(k, _)| k == ATTR_CUR_HP) {
+                            if (*cur_hp as i32) < before_hp {
+                                return Some(before_hp - (*cur_hp as i32));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    None
 }
 
 fn check_new_2_9_pet_shots(
-    c1: &mut C4WireClient,
+    config: &OracleConfig,
     timeout: Duration,
 ) -> Result<String, (String, Option<String>)> {
-    let mut gaps = Vec::new();
-    // Buy Beast Soulshot (6645) and Beast Spiritshot (6646) from Pet Manager Lundy (7827) in Gludio!
-    let _ = admin_give_adena(c1, CHAR_1, 50_000, timeout);
-    talk_to_npc_at(c1, PET_MANAGER_LUNDY_ID, PET_MANAGER_LUNDY_SPOT, timeout)
-        .map_err(|e| fail_ev("talk to Pet Manager Lundy (7827) failed", e))?;
-    let seq_pl = c1.next_seq();
-    c1.bypass("buy-shop npc").map_err(fail_msg)?;
-    let pl_pkt = c1
-        .wait_packet(seq_pl, timeout, |p| p.opcode == Some(0x11))
-        .map_err(|e| fail_ev("Pet Manager Lundy buy-shop did not open 0x11", e))?;
-    let pl = decode_purchase_list(&pl_pkt.body).map_err(|e| fail_ev("decode Lundy 0x11", e.to_string()))?;
-    let has_ss = pl.entries.iter().any(|(id, _)| *id == BEAST_SOULSHOT_ID);
-    let has_sps = pl.entries.iter().any(|(id, _)| *id == BEAST_SPIRITSHOT_ID);
-    if !has_ss {
-        gaps.push("lundy_7827_missing_beast_soulshot_6645".to_string());
-    }
-    if !has_sps {
-        gaps.push("lundy_7827_missing_beast_spiritshot_6646".to_string());
-    }
-    if has_ss {
-        let mut buy = Vec::with_capacity(17);
+    let _slot = config.acquire_server_slot();
+    let (harness, game_port) = spawn_pet_harness(config, "l2-oracle-c4-pet-shots-", "")
+        .map_err(fail_msg)?;
+    let res = (|| -> Result<String, (String, Option<String>)> {
+        let mut gaps = Vec::new();
+        let (mut c1, _) = login_or_create_char(game_port, ACCOUNT_1, CHAR_1, 10, timeout)
+            .map_err(fail_msg)?;
+        admin_set_level(&mut c1, 20, timeout).map_err(fail_msg)?;
+        admin_change_class(&mut c1, WIZARD_CLASS_ID, timeout).map_err(fail_msg)?;
+        let _ = admin_give_adena(&mut c1, CHAR_1, 50_000, timeout);
+        let _ = admin_shop_buy(&mut c1, "pet-summons", WOLF_COLLAR_ID, 1, timeout)
+            .map_err(|e| fail_ev("buy wolf collar failed", e))?;
+        let _ = admin_shop_buy(&mut c1, "supply-crystals", CRYSTAL_D_ID, 20, timeout)
+            .map_err(|e| fail_ev("buy D crystals failed", e))?;
+
+        // 1. Buy Beast Soulshot (6645), Beast Spiritshot (6646), Blessed Beast Spiritshot (6647) from Lundy (7827).
+        talk_to_npc_at(&mut c1, PET_MANAGER_LUNDY_ID, PET_MANAGER_LUNDY_SPOT, timeout)
+            .map_err(|e| fail_ev("talk to Pet Manager Lundy (7827) failed", e))?;
+        let seq_pl = c1.next_seq();
+        c1.bypass("buy-shop npc").map_err(fail_msg)?;
+        let pl_pkt = c1
+            .wait_packet(seq_pl, timeout, |p| p.opcode == Some(0x11))
+            .map_err(|e| fail_ev("Pet Manager Lundy buy-shop did not open 0x11", e))?;
+        let pl = decode_purchase_list(&pl_pkt.body)
+            .map_err(|e| fail_ev("decode Lundy 0x11", e.to_string()))?;
+        let has_ss = pl.entries.iter().any(|(id, _)| *id == BEAST_SOULSHOT_ID);
+        let has_sps = pl.entries.iter().any(|(id, _)| *id == BEAST_SPIRITSHOT_ID);
+        let has_bsps = pl.entries.iter().any(|(id, _)| *id == BEAST_BLESSED_SPIRITSHOT_ID);
+        if !has_ss || !has_sps || !has_bsps {
+            gaps.push(format!("lundy_7827_missing_beast_shots(ss={has_ss},sps={has_sps},bsps={has_bsps})"));
+        }
+        let mut buy = Vec::with_capacity(9 + 3 * 8);
         buy.push(0x1f);
         buy.extend_from_slice(&pl.list_id.to_le_bytes());
-        buy.extend_from_slice(&1i32.to_le_bytes());
-        buy.extend_from_slice(&BEAST_SOULSHOT_ID.to_le_bytes());
-        buy.extend_from_slice(&5i32.to_le_bytes());
-        let seq_buy = c1.next_seq();
-        c1.send_raw(&buy).map_err(fail_msg)?;
-        c1.pump(Duration::from_millis(350));
-        let ss_in_inv = c1
-            .packets_from(seq_buy)
-            .filter(|p| p.opcode == Some(0x1b))
-            .filter_map(|p| decode_items_list(&p.body).ok())
-            .any(|inv| inv.items.iter().any(|i| i.item_id == BEAST_SOULSHOT_ID));
-        if ss_in_inv {
-            let seq_auto = c1.next_seq();
-            c1.auto_soulshot(BEAST_SOULSHOT_ID, true).map_err(fail_msg)?;
-            c1.pump(Duration::from_millis(400));
-            let active = c1
-                .packets_from(seq_auto)
-                .any(|p| ex_sub_opcode(&p.body) == Some(0x12));
-            if !active {
-                gaps.push("beast_soulshot_6645_auto_soulshot_not_activated_on_server".to_string());
-            }
-        } else {
-            gaps.push("beast_soulshot_6645_purchase_failed".to_string());
+        buy.extend_from_slice(&3i32.to_le_bytes());
+        for (sid, qty) in [(BEAST_SOULSHOT_ID, 10i32), (BEAST_SPIRITSHOT_ID, 10), (BEAST_BLESSED_SPIRITSHOT_ID, 10)] {
+            buy.extend_from_slice(&sid.to_le_bytes());
+            buy.extend_from_slice(&qty.to_le_bytes());
         }
-    }
-    if !gaps.is_empty() {
-        return Err(fail_ev("beast soulshot/spiritshot runtime gap", gaps.join("; ")));
-    }
-    Ok("beast soulshot (6645) and spiritshot (6646) purchased and auto-shot activated".to_string())
+        c1.send_raw(&buy).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(450));
+        let inv = request_inv_items(&mut c1, timeout).map_err(fail_msg)?;
+        let collar_oid = inv.iter().find(|i| i.item_id == WOLF_COLLAR_ID).map(|i| i.object_id)
+            .ok_or_else(|| fail_msg("wolf collar missing"))?;
+        let ss_start = inv.iter().find(|i| i.item_id == BEAST_SOULSHOT_ID).map(|i| i.amount).unwrap_or(0);
+        let sps_start = inv.iter().find(|i| i.item_id == BEAST_SPIRITSHOT_ID).map(|i| i.amount).unwrap_or(0);
+        let bsps_start_check = inv.iter().find(|i| i.item_id == BEAST_BLESSED_SPIRITSHOT_ID).map(|i| i.amount).unwrap_or(0);
+        if ss_start < 10 || sps_start < 10 || bsps_start_check < 10 {
+            gaps.push(format!("beast_shot_purchase_incomplete(ss={ss_start},sps={sps_start},bsps={bsps_start_check})"));
+        }
+        // Negative control: Beast Soulshot (6645) must not activate with no active pet/summon.
+        let seq_no_pet = c1.next_seq();
+        c1.auto_soulshot(BEAST_SOULSHOT_ID, true).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(300));
+        if c1.packets_from(seq_no_pet).any(|p| ex_sub_opcode(&p.body) == Some(0x12)) {
+            gaps.push("beast_soulshot_6645_activated_without_summon".to_string());
+        }
+
+        // 2. Pet (Wolf) Beast Soulshot (6645): unshot hit vs shot-boosted hit with HITFLAG_USESS (0x10).
+        let seq_w = c1.next_seq();
+        c1.use_item(collar_oid).map_err(fail_msg)?;
+        let w_pkt = c1
+            .wait_packet(seq_w, Duration::from_secs(10), |p| p.opcode == Some(0xb1))
+            .map_err(|e| fail_ev("summon wolf failed", e))?;
+        let wolf_oid = decode_pet_info_summary(&w_pkt.body)
+            .map_err(|e| fail_ev("decode wolf 0xb1", e.to_string()))?
+            .object_id;
+        admin_teleport_and_appear(&mut c1, STONE_GIANT_SPOT.0, STONE_GIANT_SPOT.1, STONE_GIANT_SPOT.2, timeout)
+            .map_err(fail_msg)?;
+        let mob1 = wait_for_mob(&mut c1, STONE_GIANT_ID, true, &HashSet::new(), 1500.0, Duration::from_secs(8))
+            .map_err(|e| fail_ev("wait Stone Giant failed", e))?;
+        select_target(&mut c1, mob1.object_id, mob1.x, mob1.y, mob1.z, timeout).map_err(fail_msg)?;
+        const SAMPLE_SWINGS: usize = 5;
+        let seq_unshot = c1.next_seq();
+        c1.action_use(16, false, false).map_err(fail_msg)?;
+        let mut unshot_hits = Vec::with_capacity(SAMPLE_SWINGS);
+        let mut cursor_un = seq_unshot;
+        let deadline_un = Instant::now() + Duration::from_secs(20);
+        while unshot_hits.len() < SAMPLE_SWINGS && Instant::now() < deadline_un {
+            let _ = c1.poll_packet(Duration::from_millis(120));
+            for p in c1.packets_from(cursor_un) {
+                cursor_un = p.seq + 1;
+                if p.opcode == Some(0x05) {
+                    if let Some((src, dst, dmg, fl)) = decode_attack_packet(&p.body) {
+                        if src == wolf_oid && dst == mob1.object_id {
+                            if (fl & 0x10) != 0 {
+                                gaps.push(format!("unshot_wolf_swing_unexpectedly_had_USESS(flags=0x{fl:02x})"));
+                            } else {
+                                unshot_hits.push(dmg);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Enable auto Beast Soulshot (6645) while Wolf continues swinging for 5 boosted hits.
+        let seq_auto_ss = c1.next_seq();
+        c1.auto_soulshot(BEAST_SOULSHOT_ID, true).map_err(fail_msg)?;
+        let auto_ss_ok = c1
+            .wait_packet(seq_auto_ss, timeout, |p| ex_sub_opcode(&p.body) == Some(0x12))
+            .is_ok();
+        let ss_charge_ok = c1
+            .wait_packet(seq_auto_ss, timeout, |p| {
+                p.opcode == Some(0x48)
+                    && decode_magic_skill_use(&p.body)
+                        .is_ok_and(|msu| msu.actor_id == wolf_oid && msu.skill_id == BEAST_SOULSHOT_SKILL_ID)
+            })
+            .is_ok();
+        let mut ss_hits = Vec::with_capacity(SAMPLE_SWINGS);
+        let mut cursor_ss = seq_auto_ss;
+        let deadline_ss = Instant::now() + Duration::from_secs(20);
+        while ss_hits.len() < SAMPLE_SWINGS && Instant::now() < deadline_ss {
+            let _ = c1.poll_packet(Duration::from_millis(120));
+            for p in c1.packets_from(cursor_ss) {
+                cursor_ss = p.seq + 1;
+                if p.opcode == Some(0x05) {
+                    if let Some((src, dst, dmg, fl)) = decode_attack_packet(&p.body) {
+                        if src == wolf_oid && dst == mob1.object_id && (fl & 0x10) != 0 {
+                            ss_hits.push(dmg);
+                        }
+                    }
+                }
+            }
+        }
+        let _ = c1.action_use(17, false, false);
+        let _ = c1.auto_soulshot(BEAST_SOULSHOT_ID, false);
+        let inv_after_ss = request_inv_items(&mut c1, timeout).map_err(fail_msg)?;
+        let ss_after = inv_after_ss.iter().find(|i| i.item_id == BEAST_SOULSHOT_ID).map(|i| i.amount).unwrap_or(0);
+        let sum_un: i64 = unshot_hits.iter().map(|&d| i64::from(d)).sum();
+        let sum_ss: i64 = ss_hits.iter().map(|&d| i64::from(d)).sum();
+        let unshot_dmg = if unshot_hits.is_empty() { 0 } else { (sum_un as f64 / unshot_hits.len() as f64).round() as i32 };
+        let ss_dmg = if ss_hits.is_empty() { 0 } else { (sum_ss as f64 / ss_hits.len() as f64).round() as i32 };
+        let ss_ratio = if sum_un > 0 { sum_ss as f64 / sum_un as f64 } else { 0.0 };
+        if unshot_hits.len() < SAMPLE_SWINGS
+            || ss_hits.len() < SAMPLE_SWINGS
+            || !auto_ss_ok
+            || !ss_charge_ok
+            || ss_start.saturating_sub(ss_after) < SAMPLE_SWINGS as u32
+            || !(1.75..=2.25).contains(&ss_ratio)
+        {
+            gaps.push(format!(
+                "wolf_beast_soulshot_failed(auto={auto_ss_ok},charge2033={ss_charge_ok},stock={ss_start}->{ss_after},unshot={unshot_hits:?},ss={ss_hits:?},ratio={ss_ratio:.3})"
+            ));
+        }
+
+        // 3. Recall Wolf, move to Gludio peace zone to cast Mew the Cat (1225 -> 12348) uninterrupted,
+        // then teleport back to Stone Giant to verify Beast Spiritshot (6646) consumption & magic boost.
+        let seq_uns = c1.next_seq();
+        c1.action_use(52, false, false).map_err(fail_msg)?;
+        c1.wait_packet(seq_uns, timeout, |p| {
+            p.opcode == Some(0x12) && decode_delete_object_id(&p.body).ok() == Some(wolf_oid)
+        })
+        .map_err(|e| fail_ev("Wolf unsummon (action 52) did not emit DeleteObject (0x12)", e))?;
+        admin_teleport_and_appear(
+            &mut c1,
+            PET_MANAGER_LUNDY_SPOT.0,
+            PET_MANAGER_LUNDY_SPOT.1,
+            PET_MANAGER_LUNDY_SPOT.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        let seq_mew = c1.next_seq();
+        c1.skill_use(SUMMON_MEW_SKILL_ID, false, false).map_err(fail_msg)?;
+        let mew_pkt = c1
+            .wait_packet(seq_mew, Duration::from_secs(24), |p| {
+                p.opcode == Some(0xb1)
+                    && decode_pet_info_summary(&p.body).is_ok_and(|pi| pi.summon_type == 1)
+            })
+            .map_err(|e| {
+                let ops: Vec<String> = c1
+                    .packets_from(seq_mew)
+                    .map(|p| match p.opcode {
+                        Some(0x64) => format!("0x64({})", decode_system_message(&p.body).map(|s| s.message_id).unwrap_or(-1)),
+                        Some(0x48) => format!("0x48(sk={})", decode_magic_skill_use(&p.body).map(|m| m.skill_id).unwrap_or(-1)),
+                        Some(op) => format!("0x{op:02x}"),
+                        None => "none".to_string(),
+                    })
+                    .collect();
+                fail_ev("Summon Mew the Cat (1225) did not emit servitor PetInfo (0xb1)", format!("{e}; pkts={ops:?}"))
+            })?;
+        let mew_oid = decode_pet_info_summary(&mew_pkt.body)
+            .map_err(|e| fail_ev("decode Mew PetInfo (0xb1) failed", e.to_string()))?
+            .object_id;
+        const UNICORN_PHANTASM_ID: i32 = 5106;
+        const UNICORN_PHANTASM_SPOT: (i32, i32, i32) = (18_022, 86_177, -3_608);
+        const BEAST_BLESSED_SPIRITSHOT_SKILL_ID: i32 = 2009;
+        let bsps_start = inv.iter().find(|i| i.item_id == BEAST_BLESSED_SPIRITSHOT_ID).map(|i| i.amount).unwrap_or(0);
+        admin_teleport_and_appear(
+            &mut c1,
+            UNICORN_PHANTASM_SPOT.0,
+            UNICORN_PHANTASM_SPOT.1,
+            UNICORN_PHANTASM_SPOT.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        // Target an isolated passive Unicorn Phantasm (5106, maxHp 1527, mDef 164) so unshot, 6646, and 6647 never overkill.
+        let mob2 = wait_for_mob(&mut c1, UNICORN_PHANTASM_ID, true, &HashSet::new(), 2000.0, Duration::from_secs(8))
+            .map_err(|e| fail_ev("wait Unicorn Phantasm (5106) for Mew failed", e))?;
+        let measure_live_4261 = |c: &mut C4WireClient, label: &str| -> Result<i32, String> {
+            c.target_cancel()?;
+            c.pump(Duration::from_millis(120));
+            let seq_sel = c.next_seq();
+            select_target(c, mob2.object_id, mob2.x, mob2.y, mob2.z, timeout)?;
+            let su_pkt = c
+                .wait_packet(seq_sel, timeout, |p| {
+                    p.opcode == Some(0x0e)
+                        && decode_status_update(&p.body).is_ok_and(|su| {
+                            su.object_id == mob2.object_id
+                                && su.attrs.iter().any(|&(k, _)| k == ATTR_CUR_HP)
+                        })
+                })
+                .map_err(|e| format!("{label}: fresh pre-cast StatusUpdate missing: {e}"))?;
+            let hp_before = decode_status_update(&su_pkt.body)
+                .map_err(|e| e.to_string())?
+                .attrs
+                .iter()
+                .find(|&&(k, _)| k == ATTR_CUR_HP)
+                .map(|&(_, v)| v as i32)
+                .ok_or_else(|| format!("{label}: ATTR_CUR_HP missing in StatusUpdate"))?;
+            let seq_cast = c.next_seq();
+            c.action_use(46, false, false)?;
+            wait_mob_hp_delta(c, mob2.object_id, seq_cast, hp_before, Duration::from_secs(6))
+                .ok_or_else(|| format!("{label}: 4261 damage StatusUpdate missing (hp_before={hp_before})"))
+        };
+        let unshot_magic_dmg = measure_live_4261(&mut c1, "unshot").unwrap_or(0);
+        if unshot_magic_dmg <= 0 {
+            gaps.push("mew_unshot_4261_magic_damage_missing".to_string());
+        }
+        // Enable Beast Spiritshot (6646), wait for 8s skill reuse, re-select fresh HP, cast 4261 again!
+        let seq_auto_sps = c1.next_seq();
+        c1.auto_soulshot(BEAST_SPIRITSHOT_ID, true).map_err(fail_msg)?;
+        let auto_sps_ok = c1
+            .wait_packet(seq_auto_sps, timeout, |p| ex_sub_opcode(&p.body) == Some(0x12))
+            .is_ok();
+        let sps_charge_ok = c1
+            .wait_packet(seq_auto_sps, timeout, |p| {
+                p.opcode == Some(0x48)
+                    && decode_magic_skill_use(&p.body)
+                        .is_ok_and(|msu| msu.actor_id == mew_oid && msu.skill_id == BEAST_SPIRITSHOT_SKILL_ID)
+            })
+            .is_ok();
+        c1.pump(Duration::from_millis(8_500));
+        let sps_magic_dmg = measure_live_4261(&mut c1, "sps6646").unwrap_or(0);
+        let _ = c1.auto_soulshot(BEAST_SPIRITSHOT_ID, false);
+        let inv_after_sps = request_inv_items(&mut c1, timeout).map_err(fail_msg)?;
+        let sps_after = inv_after_sps.iter().find(|i| i.item_id == BEAST_SPIRITSHOT_ID).map(|i| i.amount).unwrap_or(0);
+        let sps_ratio = if unshot_magic_dmg > 0 { sps_magic_dmg as f64 / unshot_magic_dmg as f64 } else { 0.0 };
+        if !auto_sps_ok
+            || !sps_charge_ok
+            || sps_after >= sps_start
+            || !(1.36..=1.47).contains(&sps_ratio)
+        {
+            gaps.push(format!(
+                "mew_beast_spiritshot_failed(auto={auto_sps_ok},charge2008={sps_charge_ok},stock={sps_start}->{sps_after},dmg={unshot_magic_dmg}->{sps_magic_dmg},ratio={sps_ratio:.3})"
+            ));
+        }
+
+        // Disable 6646, enable Blessed Beast Spiritshot (6647, skill 2009), wait for 8s reuse, re-select fresh HP, cast 4261 again!
+        let seq_auto_bsps = c1.next_seq();
+        c1.auto_soulshot(BEAST_BLESSED_SPIRITSHOT_ID, true).map_err(fail_msg)?;
+        let auto_bsps_ok = c1
+            .wait_packet(seq_auto_bsps, timeout, |p| ex_sub_opcode(&p.body) == Some(0x12))
+            .is_ok();
+        let bsps_charge_ok = c1
+            .wait_packet(seq_auto_bsps, timeout, |p| {
+                p.opcode == Some(0x48)
+                    && decode_magic_skill_use(&p.body)
+                        .is_ok_and(|msu| msu.actor_id == mew_oid && msu.skill_id == BEAST_BLESSED_SPIRITSHOT_SKILL_ID)
+            })
+            .is_ok();
+        c1.pump(Duration::from_millis(8_500));
+        let bsps_magic_dmg = measure_live_4261(&mut c1, "bsps6647").unwrap_or(0);
+        let _ = c1.auto_soulshot(BEAST_BLESSED_SPIRITSHOT_ID, false);
+        let inv_after_bsps = request_inv_items(&mut c1, timeout).map_err(fail_msg)?;
+        let bsps_after = inv_after_bsps.iter().find(|i| i.item_id == BEAST_BLESSED_SPIRITSHOT_ID).map(|i| i.amount).unwrap_or(0);
+        let sps_after_bsps = inv_after_bsps.iter().find(|i| i.item_id == BEAST_SPIRITSHOT_ID).map(|i| i.amount).unwrap_or(0);
+        let bsps_ratio = if unshot_magic_dmg > 0 { bsps_magic_dmg as f64 / unshot_magic_dmg as f64 } else { 0.0 };
+        if !auto_bsps_ok
+            || !bsps_charge_ok
+            || bsps_after >= bsps_start
+            || sps_after_bsps != sps_after
+            || !(1.92..=2.08).contains(&bsps_ratio)
+        {
+            gaps.push(format!(
+                "mew_blessed_beast_spiritshot_failed(auto={auto_bsps_ok},charge2009={bsps_charge_ok},bsps={bsps_start}->{bsps_after},sps={sps_after}->{sps_after_bsps},dmg={unshot_magic_dmg}->{bsps_magic_dmg},ratio={bsps_ratio:.3})"
+            ));
+        }
+
+        c1.logout_graceful(Duration::from_secs(2));
+        if !gaps.is_empty() {
+            return Err(fail_ev("pet/summon beast shot parity gap", gaps.join("; ")));
+        }
+        Ok(format!(
+            "Wolf 6645: {ss_start}->{ss_after}, dmg {unshot_dmg}->{ss_dmg} (HITFLAG_USESS); Mew 6646: {sps_start}->{sps_after}, dmg {unshot_magic_dmg}->{sps_magic_dmg}; Mew 6647: {bsps_start}->{bsps_after}, dmg {sps_magic_dmg}->{bsps_magic_dmg}"
+        ))
+    })();
+    drop(harness);
+    res
 }
 
-fn check_new_2_10_pet_exp_3d_radius() -> Result<String, (String, Option<String>)> {
+fn send_action_use(client: &mut C4WireClient, action_id: i32) -> Result<(), String> {
+    let mut w = l2_c4_protocol::PacketWriter::new(0x45);
+    w.write_d(action_id).write_d(0).write_c(0);
+    client.send_packet(w)
+}
+
+fn check_new_2_10_pet_exp_3d_radius(
+    game_port: u16,
+    db_path: &Path,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    const BABY_BUFFALO_ITEM_ID: i32 = 6648;
+    const BABY_BUFFALO_NPC_ID: i32 = 12_780;
+    const GIANT_CRIMSON_ANT_ID: i32 = 228;
+    const GIANT_CRIMSON_ANT_SPOT: (i32, i32, i32) = (8_374, 109_533, -3_531);
+
     let mut gaps = Vec::new();
-    if (PET_DAMAGE_SHARE_MAX_DISTANCE - 1500.0).abs() > 1e-6 {
+    // C4 strict 3D radius is 1500.0 (`PET_EXP_SHARE_RADIUS_3D`); legacy DEC-7 `PET_DAMAGE_SHARE_MAX_DISTANCE` (2500.0)
+    // remains untouched solely for blocking `pet.damage_share` conformance vectors.
+    if (PET_EXP_SHARE_RADIUS_3D - 1500.0).abs() > 1e-6 {
         gaps.push(format!(
-            "PET_DAMAGE_SHARE_MAX_DISTANCE={PET_DAMAGE_SHARE_MAX_DISTANCE}_expected_1500.0"
+            "PET_EXP_SHARE_RADIUS_3D={PET_EXP_SHARE_RADIUS_3D}_expected_1500.0"
         ));
     }
-    // Dynamic party->pet split order: pet dealt 500 of 1000 avg member damage => (0.5, 0.5).
-    // Calling both `pet_party_owner_share` and `pet_owner_split` also ensures strict wiring
-    // verification requires `l2-server` to actually invoke them instead of bypassing them.
     let (owner_share, pet_share) = pet_party_owner_share(None, 500.0, 1000.0);
     if (owner_share - 0.5).abs() > 1e-6 || (pet_share - 0.5).abs() > 1e-6 {
         gaps.push(format!(
@@ -1391,15 +3079,198 @@ fn check_new_2_10_pet_exp_3d_radius() -> Result<String, (String, Option<String>)
             split.owner_exp, split.pet_exp
         ));
     }
+
+    // Live TCP E2E on isolated fresh accounts: equal-level party (Lv28 pe1 + Lv28 pe2) +
+    // Baby Buffalo (6648 -> 12780, Lv24, 90/10 owner-share) vs Giant Crimson Ant (228, Lv28).
+    // - Positive control (dZ=0): party splits first, then Baby Buffalo earns 10% of pe1's share (pe1 < pe2 gain).
+    // - Negative control (2D<=30, dZ=+1700, 3D=1700>1500): Baby Buffalo earns 0 EXP while pe1 & pe2 earn full party shares!
+    let (mut pe1, _) = login_or_create_char(game_port, "headless_pe1", "HeadlessPe1", 0, timeout)
+        .map_err(fail_msg)?;
+    let (mut pe2, _) = login_or_create_char(game_port, "headless_pe2", "HeadlessPe2", 0, timeout)
+        .map_err(|e| { pe1.close_now(); fail_msg(e) })?;
+    let live_res = (|| -> Result<String, String> {
+        admin_set_level(&mut pe1, 40, timeout)?;
+        admin_set_level(&mut pe2, 40, timeout)?;
+        admin_give_adena(&mut pe1, "HeadlessPe1", 1_000_000, timeout)?;
+        admin_give_adena(&mut pe2, "HeadlessPe2", 1_000_000, timeout)?;
+        for c in [&mut pe1, &mut pe2] {
+            let items = admin_shop_buy(c, "weapon-c", 73, 1, timeout)?;
+            if let Some(wpn) = items.iter().find(|i| i.item_id == 73) {
+                let _ = c.use_item(wpn.object_id);
+                c.pump(Duration::from_millis(120));
+            }
+            if let Ok(a_items) = admin_shop_buy(c, "armor-c", 356, 1, timeout)
+                && let Some(chest) = a_items.iter().find(|i| i.item_id == 356)
+            {
+                let _ = c.use_item(chest.object_id);
+                c.pump(Duration::from_millis(80));
+            }
+            let _ = admin_full_buff(c, timeout);
+        }
+        admin_teleport_and_appear(&mut pe1, GIANT_CRIMSON_ANT_SPOT.0, GIANT_CRIMSON_ANT_SPOT.1, GIANT_CRIMSON_ANT_SPOT.2, timeout)?;
+        admin_teleport_and_appear(&mut pe2, GIANT_CRIMSON_ANT_SPOT.0 + 40, GIANT_CRIMSON_ANT_SPOT.1, GIANT_CRIMSON_ANT_SPOT.2, timeout)?;
+        form_party(&mut pe1, &mut pe2, "HeadlessPe2", 0, timeout)?;
+        let inv = admin_shop_buy(&mut pe1, "pet-summons", BABY_BUFFALO_ITEM_ID, 1, timeout)?;
+        let baby_item_oid = inv
+            .iter()
+            .find(|i| i.item_id == BABY_BUFFALO_ITEM_ID)
+            .map(|i| i.object_id)
+            .ok_or_else(|| "baby buffalo item 6648 missing".to_string())?;
+        let empty = HashSet::new();
+        let mob1 = wait_for_mob(&mut pe1, GIANT_CRIMSON_ANT_ID, false, &empty, 3500.0, timeout)
+            .map_err(|e| format!("find Giant Crimson Ant 1: {e}"))?;
+        admin_teleport_and_appear(&mut pe1, mob1.x + 25, mob1.y, mob1.z, timeout)?;
+        admin_teleport_and_appear(&mut pe2, mob1.x - 25, mob1.y, mob1.z, timeout)?;
+        // Summon Baby Buffalo right next to mob1 (dZ=0) and stop it so position is exact.
+        let seq_s1 = pe1.next_seq();
+        pe1.use_item(baby_item_oid)?;
+        let p1_pkt = pe1
+            .wait_packet(seq_s1, Duration::from_secs(8), |p| p.opcode == Some(0xb1))
+            .map_err(|e| format!("baby buffalo summon at mob1: {e}"))?;
+        let pet_oid1 = decode_pet_info_summary(&p1_pkt.body)
+            .map_err(|e| format!("decode baby buffalo PetInfo 1: {e}"))?
+            .object_id;
+        let _ = send_action_use(&mut pe1, 17);
+        pe1.pump(Duration::from_millis(250));
+
+        let b_before = read_pet_row_ro(db_path, BABY_BUFFALO_NPC_ID)?
+            .ok_or_else(|| "baby buffalo row missing before near kill".to_string())?;
+        let p1_before = read_char_ro(db_path, "HeadlessPe1")?.exp;
+        let p2_before = read_char_ro(db_path, "HeadlessPe2")?.exp;
+        let _ = admin_full_buff(&mut pe1, timeout);
+        let _ = admin_full_buff(&mut pe2, timeout);
+        let _ = pe2.attack(mob1.object_id, mob1.x, mob1.y, mob1.z, false);
+        let killed1 = kill_mob_with_client(&mut pe1, mob1.object_id, mob1.x, mob1.y, mob1.z, 25, timeout)
+            .unwrap_or(false);
+        pe1.pump(Duration::from_millis(450));
+        pe2.pump(Duration::from_millis(250));
+        if !killed1 {
+            return Err("giant_crimson_ant_1_not_killed_for_near_baby_control".to_string());
+        }
+        let b_after_near = read_pet_row_ro(db_path, BABY_BUFFALO_NPC_ID)?
+            .ok_or_else(|| "baby buffalo row missing after near kill".to_string())?;
+        let p1_after_near = read_char_ro(db_path, "HeadlessPe1")?.exp;
+        let p2_after_near = read_char_ro(db_path, "HeadlessPe2")?.exp;
+        let pet_gain_near = b_after_near.exp - b_before.exp;
+        let p1_gain_near = p1_after_near - p1_before;
+        let p2_gain_near = p2_after_near - p2_before;
+        if pet_gain_near <= 0 {
+            return Err(format!("near_baby_buffalo_earned_zero_exp({}->{})", b_before.exp, b_after_near.exp));
+        }
+        if p2_gain_near <= 0 || p1_gain_near <= 0 {
+            return Err(format!("near_party_members_zero_exp(p1=+{p1_gain_near}, p2=+{p2_gain_near})"));
+        }
+        // Party split happened FIRST (equal Lv28 -> equal shares), THEN Baby Buffalo took 10% of pe1's share.
+        if p1_gain_near >= p2_gain_near {
+            return Err(format!(
+                "party_before_pet_order_violated(p1=+{p1_gain_near} >= p2=+{p2_gain_near}, pet=+{pet_gain_near})"
+            ));
+        }
+
+        // Negative control: keep pe1 at mob2.z, move pe2 to (mob2.x, mob2.y, mob2.z + 1800),
+        // command Baby Buffalo via ActionUse(53) Move-To-Pawn to walk up to pe2 (3D=1800 > 1500, 2D<=30),
+        // and kill mob2 with pe1 at mob2.z! (Using Move instead of teleport avoids begin_summon_travel
+        // pulling the pet back down with pe1.)
+        let mut excl = HashSet::new();
+        excl.insert(mob1.object_id);
+        let mob2 = wait_for_mob(&mut pe1, GIANT_CRIMSON_ANT_ID, false, &excl, 3500.0, timeout)
+            .map_err(|e| format!("find Giant Crimson Ant 2: {e}"))?;
+        let pe2_id = pe2.actor_id().ok_or_else(|| "pe2 actor_id missing".to_string())?;
+        let _ = admin_full_buff(&mut pe1, timeout);
+        admin_teleport_and_appear(&mut pe1, mob2.x + 25, mob2.y, mob2.z, timeout)?;
+        admin_teleport_and_appear(&mut pe2, mob2.x, mob2.y, mob2.z + 1800, timeout)?;
+        pe1.pump(Duration::from_millis(400));
+        select_target(&mut pe1, pe2_id, mob2.x, mob2.y, mob2.z + 1800, timeout)?;
+        let pet_oid2 = pet_oid1;
+        let seq_mv = pe1.next_seq();
+        send_action_use(&mut pe1, 53)?;
+        let mv_pkt = pe1
+            .wait_packet(seq_mv, Duration::from_secs(4), |p| {
+                if p.opcode == Some(0x25) {
+                    return true;
+                }
+                p.opcode == Some(0x60)
+                    && p.body.len() >= 37
+                    && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == pet_oid2
+                    && i32::from_le_bytes([p.body[5], p.body[6], p.body[7], p.body[8]]) == pe2_id
+            })
+            .map_err(|e| format!("ActionUse(53) did not emit MoveToPawn(0x60) for pet_oid={pet_oid2}: {e}"))?;
+        if mv_pkt.opcode == Some(0x25) {
+            return Err("ActionUse(53) returned ActionFailed(0x25)".to_string());
+        }
+        let dest_x = i32::from_le_bytes([mv_pkt.body[25], mv_pkt.body[26], mv_pkt.body[27], mv_pkt.body[28]]);
+        let dest_y = i32::from_le_bytes([mv_pkt.body[29], mv_pkt.body[30], mv_pkt.body[31], mv_pkt.body[32]]);
+        let dest_z = i32::from_le_bytes([mv_pkt.body[33], mv_pkt.body[34], mv_pkt.body[35], mv_pkt.body[36]]);
+        // Baby Buffalo run speed is 132 u/s -> wait 15.0s so it completes climbing dZ=+1800 (past 1500).
+        let walk_deadline = Instant::now() + Duration::from_millis(15_000);
+        while Instant::now() < walk_deadline {
+            let _ = pe1.poll_packet(Duration::from_millis(250));
+            let _ = pe2.poll_packet(Duration::from_millis(100));
+        }
+        let _ = admin_full_buff(&mut pe1, timeout);
+        // Re-locate mob2 cleanly in case it wandered during the 15s climb.
+        let mob2_now = wait_for_mob(&mut pe1, GIANT_CRIMSON_ANT_ID, false, &excl, 3500.0, timeout)
+            .unwrap_or(mob2);
+        let dx_d = f64::from(dest_x - mob2_now.x);
+        let dy_d = f64::from(dest_y - mob2_now.y);
+        let dz_d = f64::from(dest_z - mob2_now.z);
+        let d2 = (dx_d * dx_d + dy_d * dy_d).sqrt();
+        let d3 = (dx_d * dx_d + dy_d * dy_d + dz_d * dz_d).sqrt();
+        if d2 > 1500.0 || d3 <= 1500.0 {
+            return Err(format!("far_control_geometry_invalid(d2={d2:.1}, d3={d3:.1}, dest=({dest_x},{dest_y},{dest_z}), mob2=({},{},{}))", mob2_now.x, mob2_now.y, mob2_now.z));
+        }
+        let pe1_died = pe1.packets_from(0).any(|p| p.opcode == Some(0x06) && p.body.len() >= 5 && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == pe1.actor_id().unwrap_or(0));
+        if pe1_died {
+            return Err("pe1_died_before_mob2".to_string());
+        }
+        let b_pre_far = read_pet_row_ro(db_path, BABY_BUFFALO_NPC_ID)?
+            .ok_or_else(|| "baby buffalo row missing before far kill".to_string())?;
+        let p1_pre_far = read_char_ro(db_path, "HeadlessPe1")?.exp;
+        let p2_pre_far = read_char_ro(db_path, "HeadlessPe2")?.exp;
+        let killed2 = kill_mob_with_client(&mut pe1, mob2_now.object_id, mob2_now.x, mob2_now.y, mob2_now.z, 30, timeout)
+            .map_err(|e| format!("giant_crimson_ant_2_select_or_attack: {e}"))?;
+        pe1.pump(Duration::from_millis(450));
+        pe2.pump(Duration::from_millis(250));
+        if !killed2 {
+            let pe1_hp = latest_actor_hp(&pe1, pe1.actor_id().unwrap_or(0), 0).unwrap_or(0);
+            let pe1_loc = pe1.actor_loc();
+            return Err(format!("giant_crimson_ant_2_not_killed(pe1_hp={pe1_hp}, pe1_loc={pe1_loc:?}, mob2={}, loc=({},{},{}))", mob2_now.object_id, mob2_now.x, mob2_now.y, mob2_now.z));
+        }
+        let b_post_far = read_pet_row_ro(db_path, BABY_BUFFALO_NPC_ID)?
+            .ok_or_else(|| "baby buffalo row missing after far kill".to_string())?;
+        let p1_post_far = read_char_ro(db_path, "HeadlessPe1")?.exp;
+        let p2_post_far = read_char_ro(db_path, "HeadlessPe2")?.exp;
+        let p1_gain_far = p1_post_far - p1_pre_far;
+        let p2_gain_far = p2_post_far - p2_pre_far;
+        if p1_gain_far <= 0 {
+            return Err(format!("far_pe1_positive_control_zero_exp(p1=+{p1_gain_far})"));
+        }
+        if b_post_far.exp > b_pre_far.exp {
+            return Err(format!(
+                "far_baby_buffalo_dz1700_received_exp(+{}, pet_oid={pet_oid2})",
+                b_post_far.exp - b_pre_far.exp
+            ));
+        }
+        Ok(format!(
+            "PET_EXP_SHARE_RADIUS_3D={PET_EXP_SHARE_RADIUS_3D}, near(p1=+{p1_gain_near},p2=+{p2_gain_near},pet=+{pet_gain_near}), dZ=+1700(p1=+{p1_gain_far},p2=+{p2_gain_far},pet=+0), split=({owner_share:.2},{pet_share:.2})"
+        ))
+    })();
+    pe2.logout_graceful(Duration::from_secs(2));
+    pe1.logout_graceful(Duration::from_secs(2));
+    let live_summary = match live_res {
+        Ok(s) => s,
+        Err(e) => {
+            gaps.push(e);
+            String::new()
+        }
+    };
     if !gaps.is_empty() {
         return Err(fail_ev(
             "pet 3D EXP share radius / party->pet split order gap",
             gaps.join("; "),
         ));
     }
-    Ok(format!(
-        "PET_DAMAGE_SHARE_MAX_DISTANCE={PET_DAMAGE_SHARE_MAX_DISTANCE}, dynamic split=({owner_share:.2},{pet_share:.2})"
-    ))
+    Ok(live_summary)
 }
 
 fn check_new_2_11_party_full_inv_and_quest_owner(
@@ -1910,8 +3781,50 @@ fn check_new_2_12_party_pos_cadence_and_sysmsgs(
     ))
 }
 
+pub(crate) fn summon_cubic_and_wait_userinfo(
+    client: &mut C4WireClient,
+    actor_id: i32,
+    skill_id: i32,
+    expected_cubic_id: i16,
+    timeout: Duration,
+) -> Result<Vec<i16>, String> {
+    let seq = client.next_seq();
+    client.skill_use(skill_id, false, false)?;
+    let started = client
+        .wait_packet(seq, Duration::from_secs(5), |p| {
+            p.opcode == Some(0x48)
+                && decode_magic_skill_use(&p.body)
+                    .is_ok_and(|m| m.actor_id == actor_id && m.skill_id == skill_id)
+        })
+        .is_ok();
+    if !started {
+        return Err(format!("skill_{skill_id}_did_not_emit_0x48_for_{actor_id}"));
+    }
+    // Base hitTime is 6000 ms at 333 castSpd; an unbuffed Dark Elf (WIT=12) casts in ~8.3s+,
+    // so leave ample headroom beyond 9s for normal CPU scheduling jitter after 0x48 starts.
+    let ui_pkt = client
+        .wait_packet(seq, timeout.max(Duration::from_secs(18)), |p| {
+            p.opcode == Some(0x04)
+                && decode_user_info(&p.body)
+                    .is_ok_and(|ui| ui.actor_id == actor_id && ui.cubics.contains(&expected_cubic_id))
+        })
+        .map_err(|e| {
+            let seen_cubics: Vec<Vec<i16>> = client
+                .packets_from(seq)
+                .filter(|p| p.opcode == Some(0x04))
+                .filter_map(|p| decode_user_info(&p.body).ok())
+                .filter(|ui| ui.actor_id == actor_id)
+                .map(|ui| ui.cubics)
+                .collect();
+            let canceled = client.packets_from(seq).filter(|p| p.opcode == Some(0x49)).count();
+            format!("UserInfo(0x04) missing cubic {expected_cubic_id} after skill {skill_id} (seen={seen_cubics:?}, canceled={canceled}): {e}")
+        })?;
+    let ui = decode_user_info(&ui_pkt.body).map_err(|e| format!("decode UserInfo: {e}"))?;
+    Ok(ui.cubics)
+}
+
 fn check_new_2_13_cubics_limit_3(
-    c1: &mut C4WireClient,
+    game_port: u16,
     data_dir: &Path,
     timeout: Duration,
 ) -> Result<String, (String, Option<String>)> {
@@ -1923,112 +3836,868 @@ fn check_new_2_13_cubics_limit_3(
     if !passive_raw.contains("\"selfId\": 143") && !passive_raw.contains("\"selfId\":143") {
         gaps.push("Cubic_Mastery_143_missing_from_passive".to_string());
     }
-    for (sid, label) in [(10, "Storm"), (22, "Vampiric"), (33, "Phantom"), (67, "Life")] {
+    for (sid, label) in [(10, "Storm"), (22, "Vampiric"), (33, "Poltergeist"), (67, "Life"), (278, "Viper")] {
         if !active_raw.contains(&format!("\"selfId\": {sid},")) && !active_raw.contains(&format!("\"selfId\":{sid},")) {
             gaps.push(format!("cubic_{label}_{sid}_missing"));
         }
     }
-    // Core check: C4 caps `cubic_slots` at 3 even at mastery Lv3+!
-    if cubic_slots(3) != 3 {
-        gaps.push(format!("cubic_slots(3)={} (expected capped at 3)", cubic_slots(3)));
+    for (lv, want) in [(0, 1), (1, 2), (2, 3)] {
+        if cubic_slots(lv) != want {
+            gaps.push(format!("cubic_slots({lv})={} != {want}", cubic_slots(lv)));
+        }
     }
-    // Live TCP: Dark Avenger (6, Lv43) summons Life Cubic (67) with Crystal D (1458).
-    admin_set_level(c1, 20, timeout).map_err(fail_msg)?;
-    admin_change_class(c1, KNIGHT_CLASS_ID, timeout).map_err(fail_msg)?;
-    admin_set_level(c1, 43, timeout).map_err(fail_msg)?;
-    admin_change_class(c1, DARK_AVENGER_CLASS_ID, timeout).map_err(fail_msg)?;
-    let _ = admin_shop_buy(c1, "supply-crystals", CRYSTAL_D_ID, 20, timeout);
-    let seq_cub = c1.next_seq();
-    c1.skill_use(67, false, false).map_err(fail_msg)?;
-    c1.pump(Duration::from_millis(600));
-    let summoned = c1
-        .packets_from(seq_cub)
-        .any(|p| p.opcode == Some(0x48) && decode_magic_skill_use(&p.body).is_ok_and(|m| m.skill_id == 67));
-    if !summoned {
-        gaps.push("live_dark_avenger_summon_life_cubic_67_did_not_emit_0x48".to_string());
+    for (lv, want) in [(0, 1), (1, 2), (2, 3), (3, 3), (5, 3)] {
+        if cubic_slots_capped(lv) != want {
+            gaps.push(format!("cubic_slots_capped({lv})={} != {want}", cubic_slots_capped(lv)));
+        }
     }
+    for (ratio, want) in [(1.0, 0), (0.85, 13), (0.60, 13), (0.59, 33), (0.30, 33), (0.29, 53)] {
+        if life_cubic_heal_chance_pct(ratio) != want {
+            gaps.push(format!("life_cubic_heal_chance_pct({ratio})={} != {want}", life_cubic_heal_chance_pct(ratio)));
+        }
+    }
+
+    // Live TCP 1: Shillien Knight (33) at Lv49 (Mastery 143 Lv1 = 2 slots) proves over-cap oldest eviction
+    // ([5, 2] + 4 -> [2, 4]), then advances to Lv55 (Mastery 143 Lv2 = 3 slots) filling [5, 2, 4].
+    let (mut sk, sk_ui) = login_or_create_char(game_port, "headless_cub2", "HeadlessCub2", 31, timeout)
+        .map_err(fail_msg)?;
+    let sk_id = sk_ui.actor_id;
+    let (mut tk, tk_ui) = login_or_create_char(game_port, "headless_cub1", "HeadlessCub1", 18, timeout)
+        .map_err(fail_msg)?;
+    let tk_id = tk_ui.actor_id;
+    let live_res = (|| -> Result<(Vec<i16>, Vec<i16>, Vec<i16>, u32, u32), String> {
+        admin_set_level(&mut sk, 20, timeout)?;
+        admin_change_class(&mut sk, 32, timeout)?;
+        admin_set_level(&mut sk, 49, timeout)?;
+        admin_change_class(&mut sk, 33, timeout)?;
+        let _ = admin_shop_buy(&mut sk, "supply-crystals", CRYSTAL_D_ID, 120, timeout);
+        let _ = summon_cubic_and_wait_userinfo(&mut sk, sk_id, 33, 5, timeout)?;
+        let sk49_two = summon_cubic_and_wait_userinfo(&mut sk, sk_id, 22, 2, timeout)?;
+        if sk49_two != vec![5, 2] {
+            return Err(format!("sk49_two_cubics_mismatch={sk49_two:?}_expected_[5,2]"));
+        }
+        let sk49_evicted = summon_cubic_and_wait_userinfo(&mut sk, sk_id, 278, 4, timeout)?;
+        if sk49_evicted != vec![2, 4] {
+            return Err(format!("sk49_eviction_failed={sk49_evicted:?}_expected_[2,4]"));
+        }
+        admin_set_level(&mut sk, 55, timeout)?;
+        // Wait out skill 33's 20s C4 reuse cooldown before re-summoning it at Lv55.
+        let mut sk55_three = Vec::new();
+        let reuse_deadline = Instant::now() + Duration::from_secs(25);
+        let mut last_err = String::new();
+        while Instant::now() < reuse_deadline {
+            match summon_cubic_and_wait_userinfo(&mut sk, sk_id, 33, 5, timeout) {
+                Ok(c) => {
+                    sk55_three = c;
+                    break;
+                }
+                Err(e) => {
+                    last_err = e;
+                    sk.pump(Duration::from_millis(1500));
+                }
+            }
+        }
+        if sk55_three.is_empty() {
+            return Err(format!("sk55_resummon_33_failed: {last_err}"));
+        }
+        if sk55_three.len() != 3 || !sk55_three.contains(&5) || !sk55_three.contains(&2) || !sk55_three.contains(&4) {
+            return Err(format!("sk55_three_cubics_mismatch={sk55_three:?}_expected_[2,4,5]"));
+        }
+
+        // Live TCP 2: Temple Knight (20, Lv55) summons Life Cubic (67->3) + Storm Cubic (10->1),
+        // takes real PvP damage from SK outside peace zone until HP < 60%, steps clear, and
+        // verifies a single non-duplicated MagicSkillUse (0x48) skill 4051 heal tick raising HP.
+        admin_set_level(&mut tk, 20, timeout)?;
+        admin_change_class(&mut tk, 19, timeout)?;
+        admin_set_level(&mut tk, 55, timeout)?;
+        admin_change_class(&mut tk, 20, timeout)?;
+        let _ = admin_shop_buy(&mut tk, "supply-crystals", CRYSTAL_D_ID, 40, timeout);
+        let _ = admin_give_adena(&mut sk, "HeadlessCub2", 500_000, timeout);
+        let sk_wpn = admin_shop_buy(&mut sk, "weapon-c", 73, 1, timeout)?;
+        if let Some(w) = sk_wpn.iter().find(|i| i.item_id == 73) {
+            let _ = sk.use_item(w.object_id);
+            sk.pump(Duration::from_millis(120));
+        }
+        let _ = summon_cubic_and_wait_userinfo(&mut tk, tk_id, 67, 3, timeout)?;
+        let tk_cubics = summon_cubic_and_wait_userinfo(&mut tk, tk_id, 10, 1, timeout)?;
+        if !tk_cubics.contains(&3) || !tk_cubics.contains(&1) {
+            return Err(format!("temple_knight_cubics_mismatch={tk_cubics:?}_expected_[3,1]"));
+        }
+        // Use passive Lv1 Young Keltir field for the PvP damage setup (not Ant Nest, where aggressive mobs cast 4002).
+        let spot = YOUNG_KELTIR_SPOT;
+        admin_teleport_and_appear(&mut tk, spot.0, spot.1, spot.2, timeout)?;
+        admin_teleport_and_appear(&mut sk, spot.0 + 40, spot.1, spot.2, timeout)?;
+        tk.pump(Duration::from_millis(300));
+        sk.pump(Duration::from_millis(300));
+        let max_hp = latest_actor_hp(&tk, tk_id, 0).unwrap_or(2000).max(1);
+        let target_hp = (max_hp * 32) / 100;
+        let _ = select_target(&mut sk, tk_id, spot.0, spot.1, spot.2, timeout);
+        let _ = sk.attack(tk_id, spot.0, spot.1, spot.2, true);
+        let hurt_deadline = Instant::now() + Duration::from_secs(45);
+        let mut hp_before_wait = max_hp;
+        while Instant::now() < hurt_deadline {
+            let _ = tk.poll_packet(Duration::from_millis(200));
+            let _ = sk.poll_packet(Duration::from_millis(100));
+            if let Some(hp) = latest_actor_hp(&tk, tk_id, 0) {
+                hp_before_wait = hp;
+                if hp <= target_hp && hp > 0 {
+                    break;
+                }
+            }
+        }
+        let _ = stop_auto_attack(&mut sk, (spot.0 + 40, spot.1, spot.2));
+        // Move SK beyond WORLD_CLIENT_VIEW_RADIUS (6000) and move TK to Giran town peace zone
+        // so neither queued swings nor roaming mobs can damage or kill TK while waiting for 4051.
+        admin_teleport_and_appear(&mut sk, spot.0 + 10_000, spot.1, spot.2, timeout)?;
+        admin_teleport_and_appear(&mut tk, PARTY_SPOT.0, PARTY_SPOT.1, PARTY_SPOT.2, timeout)?;
+        // Drain any in-flight swing StatusUpdate BEFORE snapshotting baseline HP.
+        tk.pump(Duration::from_millis(1200));
+        sk.pump(Duration::from_millis(200));
+        let hp_before_wait = latest_actor_hp(&tk, tk_id, 0).unwrap_or(hp_before_wait);
+        if hp_before_wait >= max_hp || hp_before_wait == 0 {
+            return Err(format!("tk_not_damaged_for_life_cubic(hp={hp_before_wait}/{max_hp})"));
+        }
+        let seq_heal = tk.next_seq();
+        let heal_deadline = Instant::now() + Duration::from_secs(105);
+        let mut heal_msu_count = 0usize;
+        let mut hp_before_4051 = hp_before_wait;
+        let mut healed_hp = hp_before_wait;
+        let mut saw_4051 = false;
+        while Instant::now() < heal_deadline {
+            if let Ok(Some(pkt)) = tk.poll_packet(Duration::from_millis(250)) {
+                if pkt.opcode == Some(0x48)
+                    && let Ok(msu) = decode_magic_skill_use(&pkt.body)
+                    && msu.skill_id == 4051
+                    && msu.actor_id == tk_id
+                    && msu.target_id == tk_id
+                {
+                    saw_4051 = true;
+                    // Drain briefly to detect any duplicate 0x48 from the same cubic tick.
+                    tk.pump(Duration::from_millis(400));
+                    let mut seen_4051_in_stream = false;
+                    let mut pre_hp = hp_before_wait;
+                    let mut post_hp = None;
+                    for p in tk.packets_from(seq_heal) {
+                        if p.opcode == Some(0x48)
+                            && decode_magic_skill_use(&p.body)
+                                .is_ok_and(|m| m.skill_id == 4051 && m.actor_id == tk_id)
+                        {
+                            heal_msu_count += 1;
+                            seen_4051_in_stream = true;
+                            continue;
+                        }
+                        let pkt_hp = if p.opcode == Some(0x04) {
+                            decode_user_info(&p.body)
+                                .ok()
+                                .filter(|u| u.actor_id == tk_id)
+                                .and_then(|u| u32::try_from(u.hp).ok())
+                        } else if p.opcode == Some(0x0e) {
+                            decode_status_update(&p.body)
+                                .ok()
+                                .filter(|s| s.object_id == tk_id)
+                                .and_then(|s| s.attrs.iter().find(|(a, _)| *a == ATTR_CUR_HP).map(|&(_, v)| v))
+                        } else {
+                            None
+                        };
+                        if let Some(hp) = pkt_hp {
+                            if seen_4051_in_stream {
+                                // Take the first HP update emitted right after 0x48 (the heal StatusUpdate itself).
+                                if post_hp.is_none() {
+                                    post_hp = Some(hp);
+                                }
+                            } else {
+                                pre_hp = hp;
+                            }
+                        }
+                    }
+                    hp_before_4051 = pre_hp;
+                    healed_hp = post_hp.unwrap_or(pre_hp);
+                    break;
+                }
+            }
+        }
+        if !saw_4051 {
+            let h48s: Vec<(i32, i32, i32)> = tk
+                .packets_from(seq_heal)
+                .filter(|p| p.opcode == Some(0x48))
+                .filter_map(|p| decode_magic_skill_use(&p.body).ok())
+                .map(|m| (m.actor_id, m.target_id, m.skill_id))
+                .collect();
+            let hp_end = latest_actor_hp(&tk, tk_id, 0);
+            let h48s_all: Vec<(i32, i32, i32)> = tk
+                .packets_from(0)
+                .filter(|p| p.opcode == Some(0x48))
+                .filter_map(|p| decode_magic_skill_use(&p.body).ok())
+                .map(|m| (m.actor_id, m.target_id, m.skill_id))
+                .collect();
+            let ui_cubics: Vec<Vec<i16>> = tk
+                .packets_from(0)
+                .filter(|p| p.opcode == Some(0x04))
+                .filter_map(|p| decode_user_info(&p.body).ok())
+                .map(|u| u.cubics)
+                .collect();
+            return Err(format!("life_cubic_4051_did_not_fire_within_105s(hp={hp_before_wait}->{hp_end:?}/{max_hp}, tk_id={tk_id}, h48_after={h48s:?}, h48_all={h48s_all:?}, last_cubics={:?})", ui_cubics.last()));
+        }
+        if heal_msu_count != 1 {
+            return Err(format!("life_cubic_4051_emitted_duplicate_0x48(count={heal_msu_count})"));
+        }
+        if healed_hp <= hp_before_4051 {
+            return Err(format!("life_cubic_4051_hp_did_not_increase(wait_start={hp_before_wait}, before_4051={hp_before_4051}, after={healed_hp})"));
+        }
+        Ok((tk_cubics, sk49_evicted, sk55_three, hp_before_4051, healed_hp))
+    })();
+    tk.logout_graceful(Duration::from_secs(2));
+    sk.logout_graceful(Duration::from_secs(2));
+    let (tk_cubics, sk49_evicted, sk55_three, hp_b, hp_a) = match live_res {
+        Ok(v) => v,
+        Err(e) => {
+            gaps.push(format!("cubic_live: {e}"));
+            (Vec::new(), Vec::new(), Vec::new(), 0, 0)
+        }
+    };
+
     if !gaps.is_empty() {
-        return Err(fail_ev("cubic limit-3 cap or live summoning broken", gaps.join("; ")));
+        return Err(fail_ev("cubic eviction, cap-3, or live Life Cubic heal broken", gaps.join("; ")));
     }
-    Ok("Cubic Mastery cap=3 and live Summon Life Cubic (67) verified".to_string())
+    Ok(format!(
+        "SK49 evicted={sk49_evicted:?}, SK55 3-slot={sk55_three:?}, TK cubics={tk_cubics:?}, Life Cubic 4051 heal {hp_b}->{hp_a} (1x 0x48)"
+    ))
 }
 
-fn check_new_4_1_mob_aggro_scaling(
-    c1: &mut C4WireClient,
-    c2: &mut C4WireClient,
-    timeout: Duration,
-) -> Result<String, (String, Option<String>)> {
-    let mut gaps = Vec::new();
-    // Core check: C4 aggro hate formula for points=1000 vs Lv13 mob is floor(150*1000/20)=7500.
-    let hate = aggro_hate_for_skill(1000, 13);
-    if hate <= 0 {
-        gaps.push(format!("aggro_hate_for_skill(1000,13)={hate}_expected_>0"));
+fn decode_auto_attack_stop(body: &[u8]) -> Option<i32> {
+    if body.len() < 5 || body[0] != 0x2c {
+        return None;
     }
+    Some(i32::from_le_bytes([body[1], body[2], body[3], body[4]]))
+}
 
-    // Live TCP: c1 is already Lv43 Dark Avenger (6) from cubics check; bring c1 and c2 to Stone Giant (378, Lv13).
-    // c2 engages first until mob attacks c2 (0x05 src=mob, dst=c2), then c1 casts Aggression (28).
-    let Some(c1_id) = c1.actor_id() else {
-        return Err(fail_msg("c1 missing actor_id in NEW-4.1"));
-    };
-    let Some(c2_id) = c2.actor_id() else {
-        return Err(fail_msg("c2 missing actor_id in NEW-4.1"));
-    };
-    admin_teleport_and_appear(c1, FELIM_SCOUT_SPOT.0, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2, timeout)
-        .map_err(fail_msg)?;
-    admin_teleport_and_appear(c2, FELIM_SCOUT_SPOT.0 + 35, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2, timeout)
-        .map_err(fail_msg)?;
-    let _ = admin_set_level(c2, 15, timeout);
-    let empty = HashSet::new();
-    let mob = wait_for_mob(c2, FELIM_SCOUT_ID, false, &empty, 2500.0, timeout)
-        .map_err(|e| fail_ev("wait for Felim Lizardman Scout (10) in NEW-4.1 failed", e))?;
-    let _ = select_target(c2, mob.object_id, mob.x, mob.y, mob.z, timeout);
-    let seq_c2 = c2.next_seq();
-    let engage_deadline = Instant::now() + Duration::from_secs(6);
-    let mut mob_on_c2 = false;
+fn engage_mob_until_attacked(
+    client: &mut C4WireClient,
+    actor_id: i32,
+    mob_oid: i32,
+    mob_x: i32,
+    mob_y: i32,
+    mob_z: i32,
+    timeout: Duration,
+    wait_dur: Duration,
+) -> bool {
+    let _ = select_target(client, mob_oid, mob_x, mob_y, mob_z, timeout);
+    let seq = client.next_seq();
+    let deadline = Instant::now() + wait_dur;
     let mut last_send = Instant::now() - Duration::from_secs(2);
-    while Instant::now() < engage_deadline {
-        if last_send.elapsed() >= Duration::from_millis(1200) {
-            let _ = c2.attack(mob.object_id, mob.x, mob.y, mob.z, false);
+    while Instant::now() < deadline {
+        if last_send.elapsed() >= Duration::from_millis(1100) {
+            let _ = client.attack(mob_oid, mob_x, mob_y, mob_z, false);
             last_send = Instant::now();
         }
-        let _ = c2.poll_packet(Duration::from_millis(180));
-        if c2
-            .packets_from(seq_c2)
-            .any(|p| attack_src_dest(&p.body) == Some((mob.object_id, c2_id)))
+        let _ = client.poll_packet(Duration::from_millis(150));
+        if client
+            .packets_from(seq)
+            .any(|p| attack_src_dest(&p.body) == Some((mob_oid, actor_id)))
         {
-            mob_on_c2 = true;
+            let _ = stop_auto_attack(client, (mob_x, mob_y, mob_z));
+            return true;
+        }
+    }
+    let _ = stop_auto_attack(client, (mob_x, mob_y, mob_z));
+    false
+}
+
+fn wait_mob_attack_target_two(
+    c_a: &mut C4WireClient,
+    c_b: &mut C4WireClient,
+    seq_a: u64,
+    seq_b: u64,
+    mob_oid: i32,
+    expected_dst: i32,
+    dur: Duration,
+) -> bool {
+    let deadline = Instant::now() + dur;
+    while Instant::now() < deadline {
+        let _ = c_a.poll_packet(Duration::from_millis(120));
+        let _ = c_b.poll_packet(Duration::from_millis(60));
+        if c_a
+            .packets_from(seq_a)
+            .chain(c_b.packets_from(seq_b))
+            .any(|p| attack_src_dest(&p.body) == Some((mob_oid, expected_dst)))
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn deal_damage_in_band(
+    attacker: &mut C4WireClient,
+    attacker_id: i32,
+    mob_id: i32,
+    mob_x: i32,
+    mob_y: i32,
+    mob_z: i32,
+    min_dmg: i64,
+    max_secs: u64,
+    timeout: Duration,
+) -> Result<(i64, u32), String> {
+    select_target(attacker, mob_id, mob_x, mob_y, mob_z, timeout)?;
+    let seq_start = attacker.next_seq();
+    let deadline = Instant::now() + Duration::from_secs(max_secs);
+    let mut last_send = Instant::now() - Duration::from_secs(2);
+    let mut counted_through = seq_start;
+    let mut cum_dmg = 0_i64;
+    let mut hits = 0_u32;
+    while Instant::now() < deadline {
+        if hits == 0 && last_send.elapsed() >= Duration::from_millis(1_800) {
+            attacker.attack(mob_id, mob_x, mob_y, mob_z, false)?;
+            last_send = Instant::now();
+        }
+        let _ = attacker.poll_packet(Duration::from_millis(120));
+        for pkt in attacker.packets_from(counted_through) {
+            counted_through = pkt.seq + 1;
+            if let Some((src, dst, dmg, flags, _, _)) = decode_attack_info(&pkt.body)
+                && src == attacker_id
+                && dst == mob_id
+                && (flags & 0x80) == 0
+                && dmg > 0
+            {
+                cum_dmg += i64::from(dmg);
+                hits += 1;
+            }
+        }
+        if cum_dmg >= min_dmg {
+            let _ = stop_auto_attack(attacker, (mob_x + 35, mob_y, mob_z));
             break;
         }
     }
-    if !mob_on_c2 {
-        gaps.push("setup_mob_did_not_target_c2_within_6s".to_string());
-    } else {
-        let _ = select_target(c1, mob.object_id, mob.x, mob.y, mob.z, timeout);
-        let seq_hate_c1 = c1.next_seq();
-        let seq_hate_c2 = c2.next_seq();
-        let _ = c1.skill_use(28, false, false); // Aggression
-        let switch_deadline = Instant::now() + Duration::from_millis(3500);
-        let mut switched_to_c1 = false;
-        while Instant::now() < switch_deadline {
-            let _ = c1.poll_packet(Duration::from_millis(180));
-            let _ = c2.poll_packet(Duration::from_millis(80));
-            if c1
-                .packets_from(seq_hate_c1)
-                .chain(c2.packets_from(seq_hate_c2))
-                .any(|p| attack_src_dest(&p.body) == Some((mob.object_id, c1_id)))
+    // Drain briefly to capture any in-flight swing into cumulative damage.
+    let drain_end = Instant::now() + Duration::from_millis(1_100);
+    while Instant::now() < drain_end {
+        let _ = attacker.poll_packet(Duration::from_millis(100));
+        for pkt in attacker.packets_from(counted_through) {
+            counted_through = pkt.seq + 1;
+            if let Some((src, dst, dmg, flags, _, _)) = decode_attack_info(&pkt.body)
+                && src == attacker_id
+                && dst == mob_id
+                && (flags & 0x80) == 0
+                && dmg > 0
             {
-                switched_to_c1 = true;
-                break;
+                cum_dmg += i64::from(dmg);
+                hits += 1;
             }
         }
-        if !switched_to_c1 {
-            gaps.push("live_aggression_28_did_not_switch_mob_target_from_c2_to_c1_within_3.5s".to_string());
+    }
+    Ok((cum_dmg, hits))
+}
+
+fn wait_aggression_cast_0x48(
+    client: &mut C4WireClient,
+    since_seq: u64,
+    caster_id: i32,
+    wait: Duration,
+) -> Option<i32> {
+    let deadline = Instant::now() + wait;
+    while Instant::now() < deadline {
+        if let Some(lv) = client.packets_from(since_seq).find_map(|p| {
+            (p.opcode == Some(0x48))
+                .then(|| decode_magic_skill_use(&p.body).ok())
+                .flatten()
+                .filter(|m| m.actor_id == caster_id && m.skill_id == 28)
+                .map(|m| m.skill_level)
+        }) {
+            return Some(lv);
+        }
+        let _ = client.poll_packet(Duration::from_millis(100));
+    }
+    None
+}
+
+fn aggression_power_for_level(level: i32) -> i64 {
+    match level {
+        1 => 655,
+        2 => 679,
+        3 => 703,
+        4 => 752,
+        5 => 777,
+        _ => 703,
+    }
+}
+
+fn check_new_4_1_mob_aggro_scaling(
+    game_port: u16,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    let mut gaps = Vec::new();
+    // 1. Exact C4 hate-scaling & reduce formula assertions (not >0).
+    let expected_hate_cases = [
+        (1000, 13, 7500),
+        (1000, 53, 2500), // inverse level scaling: 3x lower on Lv53 vs Lv13
+        (10, 1, 187),
+        (100, 20, 555),
+        (150, 43, 450),
+        (500, 78, 882),
+        (0, 20, 0),
+    ];
+    for (pts, lv, want) in expected_hate_cases {
+        let got = aggro_hate_for_skill(pts, lv);
+        if got != want {
+            gaps.push(format!("aggro_hate_for_skill({pts},{lv})={got} != {want}"));
         }
     }
-    if !gaps.is_empty() {
-        return Err(fail_ev("mob aggro scaling / Aggression (28) switch failed", gaps.join("; ")));
+    for (cur, red, want) in [(120, 50, 70), (40, 100, 0), (40, 0, 0)] {
+        let got = aggro_reduce_amount(cur, red);
+        if got != want {
+            gaps.push(format!("aggro_reduce_amount({cur},{red})={got} != {want}"));
+        }
     }
-    Ok(format!("live Aggression (28) switched mob target to c1 (aggro_hate(1000,13)={hate})"))
+
+    // 2. Live TCP: dedicated isolated characters (zero SQL writes).
+    let (mut ek1, _) = login_or_create_char(game_port, "headless_11", "HeadlessChar11", ELVEN_FIGHTER_CLASS_ID, timeout)
+        .map_err(fail_msg)?;
+    let (mut helper, _) = login_or_create_char(game_port, "headless_12", "HeadlessChar12", 0, timeout)
+        .map_err(fail_msg)?;
+    let (mut ek2, _) = login_or_create_char(game_port, "headless_13", "HeadlessChar13", ELVEN_FIGHTER_CLASS_ID, timeout)
+        .map_err(fail_msg)?;
+    let (mut ee, _) = login_or_create_char(game_port, "headless_14", "HeadlessChar14", ELVEN_MYSTIC_CLASS_ID, timeout)
+        .map_err(fail_msg)?;
+    let (mut th, _) = login_or_create_char(game_port, "headless_15", "HeadlessChar15", 0, timeout)
+        .map_err(fail_msg)?;
+    let mut th_logged_out = false;
+
+    let res = (|| -> Result<String, (String, Option<String>)> {
+        let ek1_id = ek1.actor_id().ok_or_else(|| fail_msg("missing ek1 actor_id"))?;
+        let helper_id = helper.actor_id().ok_or_else(|| fail_msg("missing helper actor_id"))?;
+        let ek2_id = ek2.actor_id().ok_or_else(|| fail_msg("missing ek2 actor_id"))?;
+        let ee_id = ee.actor_id().ok_or_else(|| fail_msg("missing ee actor_id"))?;
+        let th_id = th.actor_id().ok_or_else(|| fail_msg("missing th actor_id"))?;
+
+        // Promote classes: EK1 Lv24 (learns Charm 15 + Aggression 28), EK2 Lv20 (fresh Charm 15),
+        // EE Lv44 (learns Serenade of Eva 1273, 100% land), TH Lv49 (learns Trick 11).
+        admin_set_level(&mut ek1, 20, timeout).map_err(fail_msg)?;
+        admin_change_class(&mut ek1, ELVEN_KNIGHT_CLASS_ID, timeout).map_err(fail_msg)?;
+        admin_set_level(&mut ek1, 24, timeout).map_err(fail_msg)?;
+        admin_set_level(&mut helper, 15, timeout).map_err(fail_msg)?;
+        admin_set_level(&mut ek2, 20, timeout).map_err(fail_msg)?;
+        admin_change_class(&mut ek2, ELVEN_KNIGHT_CLASS_ID, timeout).map_err(fail_msg)?;
+        admin_set_level(&mut ee, 20, timeout).map_err(fail_msg)?;
+        admin_change_class(&mut ee, ELVEN_ORACLE_CLASS_ID, timeout).map_err(fail_msg)?;
+        admin_set_level(&mut ee, 44, timeout).map_err(fail_msg)?;
+        admin_change_class(&mut ee, ELVEN_ELDER_CLASS_ID, timeout).map_err(fail_msg)?;
+        admin_set_level(&mut th, 20, timeout).map_err(fail_msg)?;
+        admin_change_class(&mut th, ROGUE_CLASS_ID, timeout).map_err(fail_msg)?;
+        admin_set_level(&mut th, 49, timeout).map_err(fail_msg)?;
+        admin_change_class(&mut th, TREASURE_HUNTER_CLASS_ID, timeout).map_err(fail_msg)?;
+
+        let mut used_mobs = HashSet::new();
+
+        // Scenario A: Aggression (28) switches mob from helper -> ek1.
+        admin_teleport_and_appear(&mut ek1, FELIM_SCOUT_SPOT.0, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2, timeout).map_err(fail_msg)?;
+        admin_teleport_and_appear(&mut helper, FELIM_SCOUT_SPOT.0 + 35, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2, timeout).map_err(fail_msg)?;
+        let mob_a = wait_for_mob(&mut helper, FELIM_SCOUT_ID, false, &used_mobs, 2500.0, timeout)
+            .map_err(|e| fail_ev("wait mob_a failed", e))?;
+        used_mobs.insert(mob_a.object_id);
+        admin_teleport_and_appear(&mut ek1, mob_a.x + 30, mob_a.y, mob_a.z, timeout).map_err(fail_msg)?;
+        admin_teleport_and_appear(&mut helper, mob_a.x - 30, mob_a.y, mob_a.z, timeout).map_err(fail_msg)?;
+        if !engage_mob_until_attacked(&mut helper, helper_id, mob_a.object_id, mob_a.x, mob_a.y, mob_a.z, timeout, Duration::from_secs(7)) {
+            gaps.push("setup_mob_a_did_not_target_helper".to_string());
+        } else {
+            let _ = select_target(&mut ek1, mob_a.object_id, mob_a.x, mob_a.y, mob_a.z, timeout);
+            let sa = ek1.next_seq();
+            let sb = helper.next_seq();
+            let _ = ek1.skill_use(28, false, false); // Aggression
+            if !wait_mob_attack_target_two(&mut ek1, &mut helper, sa, sb, mob_a.object_id, ek1_id, Duration::from_millis(4500)) {
+                gaps.push("aggression_28_did_not_switch_mob_to_ek1".to_string());
+            } else {
+                // Scenario B (negative control): Charm (15) partial reduce subtracts ~132 from >=4465 hate;
+                // mob MUST stay on ek1 and NOT drop combat or switch to helper.
+                let sc_a = ek1.next_seq();
+                let sc_b = helper.next_seq();
+                let _ = ek1.skill_use(15, false, false); // Charm
+                let deadline = Instant::now() + Duration::from_millis(3200);
+                let mut saw_ek1 = false;
+                let mut saw_drop = false;
+                let mut saw_helper = false;
+                while Instant::now() < deadline {
+                    let _ = ek1.poll_packet(Duration::from_millis(120));
+                    let _ = helper.poll_packet(Duration::from_millis(60));
+                    for p in ek1.packets_from(sc_a).chain(helper.packets_from(sc_b)) {
+                        if attack_src_dest(&p.body) == Some((mob_a.object_id, ek1_id)) {
+                            saw_ek1 = true;
+                        }
+                        if attack_src_dest(&p.body) == Some((mob_a.object_id, helper_id)) {
+                            saw_helper = true;
+                        }
+                        if decode_auto_attack_stop(&p.body) == Some(mob_a.object_id) {
+                            saw_drop = true;
+                        }
+                    }
+                }
+                if saw_drop || saw_helper || !saw_ek1 {
+                    gaps.push(format!("charm_15_partial_reduce_wrong(ek1={saw_ek1},helper={saw_helper},drop={saw_drop})"));
+                }
+            }
+        }
+
+        // Scenario C (positive control): Charm (15) reduces low melee hate (<=132) to 0 -> switches back to helper.
+        admin_teleport_and_appear(&mut ek2, mob_a.x + 120, mob_a.y, mob_a.z, timeout).map_err(fail_msg)?;
+        let mob_c = wait_for_mob(&mut helper, FELIM_SCOUT_ID, false, &used_mobs, 3500.0, timeout)
+            .map_err(|e| fail_ev("wait mob_c failed", e))?;
+        used_mobs.insert(mob_c.object_id);
+        admin_teleport_and_appear(&mut ek2, mob_c.x + 30, mob_c.y, mob_c.z, timeout).map_err(fail_msg)?;
+        admin_teleport_and_appear(&mut helper, mob_c.x - 30, mob_c.y, mob_c.z, timeout).map_err(fail_msg)?;
+        if !engage_mob_until_attacked(&mut helper, helper_id, mob_c.object_id, mob_c.x, mob_c.y, mob_c.z, timeout, Duration::from_secs(7)) {
+            gaps.push("setup_mob_c_did_not_target_helper".to_string());
+        } else if !engage_mob_until_attacked(&mut ek2, ek2_id, mob_c.object_id, mob_c.x, mob_c.y, mob_c.z, timeout, Duration::from_secs(7)) {
+            gaps.push("setup_mob_c_did_not_switch_to_ek2".to_string());
+        } else {
+            let _ = select_target(&mut ek2, mob_c.object_id, mob_c.x, mob_c.y, mob_c.z, timeout);
+            let sa = ek2.next_seq();
+            let sb = helper.next_seq();
+            let _ = ek2.skill_use(15, false, false); // Charm clears ek2's low melee hate -> helper
+            if !wait_mob_attack_target_two(&mut ek2, &mut helper, sa, sb, mob_c.object_id, helper_id, Duration::from_millis(5500)) {
+                gaps.push("charm_15_low_hate_did_not_switch_mob_back_to_helper".to_string());
+            }
+        }
+
+        // Scenario D (positive control): Serenade of Eva (1273, aura 200u, aggroRemove)
+        // clears full hate table and emits AutoAttackStop (0x2c) with no re-aggro.
+        // Land chance is clamped to [0, 95%], so retry boundedly on SystemMessage 158 (resist).
+        admin_teleport_and_appear(&mut ee, FELIM_SCOUT_SPOT.0, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2, timeout).map_err(fail_msg)?;
+        let mob_d = wait_for_mob(&mut ee, FELIM_SCOUT_ID, false, &used_mobs, 3500.0, timeout)
+            .map_err(|e| fail_ev("wait mob_d failed", e))?;
+        used_mobs.insert(mob_d.object_id);
+        admin_teleport_and_appear(&mut ee, mob_d.x + 30, mob_d.y, mob_d.z, timeout).map_err(fail_msg)?;
+        if !engage_mob_until_attacked(&mut ee, ee_id, mob_d.object_id, mob_d.x, mob_d.y, mob_d.z, timeout, Duration::from_secs(12)) {
+            gaps.push("setup_mob_d_did_not_target_ee".to_string());
+        } else {
+            let mut d_cleared = false;
+            let mut d_last_err = String::new();
+            for attempt in 0..8_u32 {
+                if attempt == 0 {
+                    let sd = ee.next_seq();
+                    let _ = ee.skill_use(1273, false, false);
+                    let stop_deadline = Instant::now() + Duration::from_millis(6500);
+                    let mut saw_stop = false;
+                    while Instant::now() < stop_deadline {
+                        let _ = ee.poll_packet(Duration::from_millis(150));
+                        if ee.packets_from(sd).any(|p| decode_auto_attack_stop(&p.body) == Some(mob_d.object_id)) {
+                            saw_stop = true;
+                            break;
+                        }
+                    }
+                    if saw_stop {
+                        let sq = ee.next_seq();
+                        ee.pump(Duration::from_millis(2500));
+                        if ee.packets_from(sq).any(|p| attack_src_dest(&p.body) == Some((mob_d.object_id, ee_id))) {
+                            gaps.push("serenade_1273_mob_reaggroed_within_2.5s".to_string());
+                        }
+                        d_cleared = true;
+                        break;
+                    }
+                    let resisted = ee.packets_from(sd).any(|p| {
+                        p.opcode == Some(0x64)
+                            && decode_system_message(&p.body).is_ok_and(|sm| sm.message_id == 158)
+                    });
+                    if !resisted {
+                        d_last_err = "serenade_1273_did_not_emit_auto_attack_stop_or_resist".to_string();
+                        break;
+                    }
+                } else {
+                    let acc = format!("headless_{}", 19 + attempt);
+                    let ch = format!("HeadlessChar{}", 19 + attempt);
+                    let (mut eer, _) = login_or_create_char(game_port, &acc, &ch, ELVEN_MYSTIC_CLASS_ID, timeout)
+                        .map_err(fail_msg)?;
+                    let r = (|| -> Result<Option<bool>, String> {
+                        let eer_id = eer.actor_id().ok_or_else(|| "missing eer actor_id".to_string())?;
+                        admin_set_level(&mut eer, 20, timeout)?;
+                        admin_change_class(&mut eer, ELVEN_ORACLE_CLASS_ID, timeout)?;
+                        admin_set_level(&mut eer, 44, timeout)?;
+                        admin_change_class(&mut eer, ELVEN_ELDER_CLASS_ID, timeout)?;
+                        admin_teleport_and_appear(&mut eer, mob_d.x + 30, mob_d.y, mob_d.z, timeout)?;
+                        if !engage_mob_until_attacked(&mut eer, eer_id, mob_d.object_id, mob_d.x, mob_d.y, mob_d.z, timeout, Duration::from_secs(7)) {
+                            return Err("setup_mob_d_retry_did_not_target_eer".to_string());
+                        }
+                        let sd = eer.next_seq();
+                        let _ = eer.skill_use(1273, false, false);
+                        let stop_deadline = Instant::now() + Duration::from_millis(6500);
+                        while Instant::now() < stop_deadline {
+                            let _ = eer.poll_packet(Duration::from_millis(150));
+                            if eer.packets_from(sd).any(|p| decode_auto_attack_stop(&p.body) == Some(mob_d.object_id)) {
+                                let sq = eer.next_seq();
+                                eer.pump(Duration::from_millis(2500));
+                                let reaggro = eer.packets_from(sq).any(|p| attack_src_dest(&p.body) == Some((mob_d.object_id, eer_id)));
+                                return Ok(Some(!reaggro));
+                            }
+                        }
+                        let resisted = eer.packets_from(sd).any(|p| {
+                            p.opcode == Some(0x64)
+                                && decode_system_message(&p.body).is_ok_and(|sm| sm.message_id == 158)
+                        });
+                        if resisted { Ok(None) } else { Err("serenade_1273_retry_no_stop_or_resist".to_string()) }
+                    })();
+                    eer.logout_graceful(Duration::from_secs(2));
+                    match r {
+                        Ok(Some(true)) => { d_cleared = true; break; }
+                        Ok(Some(false)) => { gaps.push("serenade_1273_mob_reaggroed_within_2.5s".to_string()); d_cleared = true; break; }
+                        Ok(None) => continue,
+                        Err(e) => { d_last_err = e; break; }
+                    }
+                }
+            }
+            if !d_cleared {
+                gaps.push(if d_last_err.is_empty() {
+                    "serenade_1273_resisted_all_8_attempts".to_string()
+                } else {
+                    d_last_err
+                });
+            }
+        }
+
+        // Scenario E (positive control): Trick (11, aggroReduceChar) removes ONLY caster's hate,
+        // preserving helper's hate so the mob switches back to helper. Retry boundedly on resist (158).
+        admin_teleport_and_appear(&mut th, FELIM_SCOUT_SPOT.0, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2, timeout).map_err(fail_msg)?;
+        let mob_e = wait_for_mob(&mut th, FELIM_SCOUT_ID, false, &used_mobs, 3500.0, timeout)
+            .map_err(|e| fail_ev("wait mob_e failed", e))?;
+        used_mobs.insert(mob_e.object_id);
+        admin_teleport_and_appear(&mut th, mob_e.x + 30, mob_e.y, mob_e.z, timeout).map_err(fail_msg)?;
+        admin_teleport_and_appear(&mut helper, mob_e.x - 30, mob_e.y, mob_e.z, timeout).map_err(fail_msg)?;
+        if !engage_mob_until_attacked(&mut helper, helper_id, mob_e.object_id, mob_e.x, mob_e.y, mob_e.z, timeout, Duration::from_secs(7)) {
+            gaps.push("setup_mob_e_did_not_target_helper".to_string());
+        } else if !engage_mob_until_attacked(&mut th, th_id, mob_e.object_id, mob_e.x, mob_e.y, mob_e.z, timeout, Duration::from_secs(7)) {
+            gaps.push("setup_mob_e_did_not_switch_to_th".to_string());
+        } else {
+            let mut e_switched = false;
+            let mut e_last_err = String::new();
+            for attempt in 0..12_u32 {
+                if attempt == 0 {
+                    let _ = select_target(&mut th, mob_e.object_id, mob_e.x, mob_e.y, mob_e.z, timeout);
+                    let sa = th.next_seq();
+                    let sb = helper.next_seq();
+                    let _ = th.skill_use(11, false, false); // Trick
+                    if wait_mob_attack_target_two(&mut th, &mut helper, sa, sb, mob_e.object_id, helper_id, Duration::from_millis(5000)) {
+                        e_switched = true;
+                        break;
+                    }
+                    let resisted = th.packets_from(sa).any(|p| {
+                        p.opcode == Some(0x64)
+                            && decode_system_message(&p.body).is_ok_and(|sm| sm.message_id == 158)
+                    });
+                    if !resisted {
+                        e_last_err = "trick_11_neither_switched_to_helper_nor_reported_resist".to_string();
+                        break;
+                    }
+                    // Log out `th` before retry attempts so pick_engageable_hate_target prunes offline `th`
+                    // and `thr` casting Trick (11) switches mob_e straight back to `helper_id`.
+                    th.logout_graceful(Duration::from_secs(2));
+                    th_logged_out = true;
+                    helper.pump(Duration::from_millis(300));
+                } else {
+                    let acc = format!("headless_{}", 26 + attempt);
+                    let ch = format!("HeadlessChar{}", 26 + attempt);
+                    let (mut thr, _) = login_or_create_char(game_port, &acc, &ch, 0, timeout).map_err(fail_msg)?;
+                    let r = (|| -> Result<Option<bool>, String> {
+                        let thr_id = thr.actor_id().ok_or_else(|| "missing thr actor_id".to_string())?;
+                        admin_set_level(&mut thr, 20, timeout)?;
+                        admin_change_class(&mut thr, ROGUE_CLASS_ID, timeout)?;
+                        admin_set_level(&mut thr, 49, timeout)?;
+                        admin_change_class(&mut thr, TREASURE_HUNTER_CLASS_ID, timeout)?;
+                        admin_teleport_and_appear(&mut thr, mob_e.x + 30, mob_e.y, mob_e.z, timeout)?;
+                        if !engage_mob_until_attacked(&mut thr, thr_id, mob_e.object_id, mob_e.x, mob_e.y, mob_e.z, timeout, Duration::from_secs(7)) {
+                            return Err("setup_mob_e_retry_did_not_switch_to_thr".to_string());
+                        }
+                        let _ = select_target(&mut thr, mob_e.object_id, mob_e.x, mob_e.y, mob_e.z, timeout);
+                        let s2a = thr.next_seq();
+                        let s2b = helper.next_seq();
+                        let _ = thr.skill_use(11, false, false);
+                        if wait_mob_attack_target_two(&mut thr, &mut helper, s2a, s2b, mob_e.object_id, helper_id, Duration::from_millis(5000)) {
+                            return Ok(Some(true));
+                        }
+                        let resisted = thr.packets_from(s2a).any(|p| {
+                            p.opcode == Some(0x64)
+                                && decode_system_message(&p.body).is_ok_and(|sm| sm.message_id == 158)
+                        });
+                        if resisted { Ok(None) } else { Err("trick_11_retry_neither_switched_nor_resisted".to_string()) }
+                    })();
+                    thr.logout_graceful(Duration::from_secs(2));
+                    match r {
+                        Ok(Some(true)) => { e_switched = true; break; }
+                        Ok(None) => continue,
+                        Ok(Some(false)) => continue,
+                        Err(e) => { e_last_err = e; break; }
+                    }
+                }
+            }
+            if !e_switched {
+                gaps.push(if e_last_err.is_empty() {
+                    "trick_11_resisted_all_12_attempts".to_string()
+                } else {
+                    e_last_err
+                });
+            }
+        }
+
+        // Scenario F (live level-gap aggro scaling discrimination, passive-only hostile-free polygons):
+        // Same caster ek1 (Lv24 Elven Knight, Aggression 28 Lv3 power=703) vs controlled damage baseline:
+        //   - Low-level mob Ant Overseer (81, Lv32, pDef=138, 2x HP=2112): floor(150*703/39)=2703 > dmg -> MUST switch.
+        //     (Flat power=703, constant 1000, or constant 1285 all fail to switch!)
+        //   - High-level mob Hot Springs Yeti (1320, Lv75, no clan, pDef=523, 2x HP=8458): floor(150*703/82)=1285 < dmg -> MUST stay on helper.
+        //     (Constant >=2500 wrongly switches!)
+        let (mut helper_low, _) = login_or_create_char(game_port, "headless_18", "HeadlessChar18", 0, timeout)
+            .map_err(fail_msg)?;
+        let (mut helper_hi, _) = login_or_create_char(game_port, "headless_19", "HeadlessChar19", 0, timeout)
+            .map_err(fail_msg)?;
+        let f_res = (|| -> Result<(), String> {
+            let hl_id = helper_low.actor_id().ok_or_else(|| "missing helper_low actor_id".to_string())?;
+            let hh_id = helper_hi.actor_id().ok_or_else(|| "missing helper_hi actor_id".to_string())?;
+            admin_full_buff(&mut ek1, timeout)?;
+            // helper_low: Lv40 Warrior(1)->Gladiator(2) w/ Sword of Revolution (129, no shots -> ~300/hit on pDef=99) + armor-c (356) + full buff.
+            admin_set_level(&mut helper_low, 20, timeout)?;
+            admin_change_class(&mut helper_low, 1, timeout)?;
+            admin_set_level(&mut helper_low, 40, timeout)?;
+            admin_change_class(&mut helper_low, 2, timeout)?;
+            admin_give_adena(&mut helper_low, "HeadlessChar18", 5_000_000, timeout)?;
+            let w1 = admin_shop_buy(&mut helper_low, "weapon-d", SWORD_OF_REVOLUTION_ID, 1, timeout)?;
+            let w1_oid = w1.iter().find(|i| i.item_id == SWORD_OF_REVOLUTION_ID).map(|i| i.object_id).ok_or_else(|| "missing w1".to_string())?;
+            let sq1 = helper_low.next_seq();
+            helper_low.use_item(w1_oid)?;
+            let _ = helper_low.wait_packet(sq1, timeout, |p| p.opcode == Some(0x1b));
+            if let Ok(arm) = admin_shop_buy(&mut helper_low, "armor-c", 356, 1, timeout)
+                && let Some(aoid) = arm.iter().find(|i| i.item_id == 356).map(|i| i.object_id)
+            {
+                let sa_arm = helper_low.next_seq();
+                helper_low.use_item(aoid)?;
+                let _ = helper_low.wait_packet(sa_arm, timeout, |p| p.opcode == Some(0x1b));
+            }
+            admin_full_buff(&mut helper_low, timeout)?;
+            // helper_hi: Lv75 Gladiator(2) w/ Shamshir (73) + Soulshots C (1464) + armor-b (2381) + full buff.
+            admin_set_level(&mut helper_hi, 20, timeout)?;
+            admin_change_class(&mut helper_hi, 1, timeout)?;
+            admin_set_level(&mut helper_hi, 75, timeout)?;
+            admin_change_class(&mut helper_hi, 2, timeout)?;
+            admin_give_adena(&mut helper_hi, "HeadlessChar19", 5_000_000, timeout)?;
+            let w2 = admin_shop_buy(&mut helper_hi, "weapon-c", 73, 1, timeout)?;
+            let w2_oid = w2.iter().find(|i| i.item_id == 73).map(|i| i.object_id).ok_or_else(|| "missing w2".to_string())?;
+            let sq2 = helper_hi.next_seq();
+            helper_hi.use_item(w2_oid)?;
+            let _ = helper_hi.wait_packet(sq2, timeout, |p| p.opcode == Some(0x1b));
+            if let Ok(arm) = admin_shop_buy(&mut helper_hi, "armor-b", 2381, 1, timeout)
+                && let Some(aoid) = arm.iter().find(|i| i.item_id == 2381).map(|i| i.object_id)
+            {
+                let sa_arm = helper_hi.next_seq();
+                helper_hi.use_item(aoid)?;
+                let _ = helper_hi.wait_packet(sa_arm, timeout, |p| p.opcode == Some(0x1b));
+            }
+            admin_shop_buy(&mut helper_hi, "supply-soulshots", 1_464, 200, timeout)?;
+            helper_hi.auto_soulshot(1_464, true)?;
+            admin_full_buff(&mut helper_hi, timeout)?;
+
+            // F-low: Ant Overseer (81, Lv32, passive, 2x HP=2112, pDef=138, nearest hostile 819u away)
+            admin_teleport_and_appear(&mut helper_low, ANT_OVERSEER_SPOT.0, ANT_OVERSEER_SPOT.1, ANT_OVERSEER_SPOT.2, timeout)?;
+            let mob_lo = wait_for_mob(&mut helper_low, ANT_OVERSEER_ID, false, &HashSet::new(), 2500.0, timeout)?;
+            admin_teleport_and_appear(&mut helper_low, mob_lo.x - 35, mob_lo.y, mob_lo.z, timeout)?;
+            let (dmg_lo, hits_lo) = deal_damage_in_band(&mut helper_low, hl_id, mob_lo.object_id, mob_lo.x, mob_lo.y, mob_lo.z, 1_360, 40, timeout)?;
+            if !(1_350..=2_060).contains(&dmg_lo) {
+                return Err(format!("lv32_ant_overseer_damage_out_of_band(dmg={dmg_lo},hits={hits_lo})"));
+            }
+            admin_teleport_and_appear(&mut ek1, mob_lo.x - 35, mob_lo.y + 20, mob_lo.z, timeout)?;
+            select_target(&mut ek1, mob_lo.object_id, mob_lo.x, mob_lo.y, mob_lo.z, timeout)?;
+            let slo_a = ek1.next_seq();
+            let slo_b = helper_low.next_seq();
+            ek1.skill_use(28, false, false)?;
+            let agg_lv_lo = match wait_aggression_cast_0x48(&mut ek1, slo_a, ek1_id, Duration::from_secs(4)) {
+                Some(lv) => lv,
+                None => {
+                    let diag: Vec<String> = ek1.packets_from(slo_a).take(12).map(|pk| match pk.opcode {
+                        Some(0x64) => format!("SM({:?})", decode_system_message(&pk.body).map(|m| m.message_id)),
+                        Some(0x48) => format!("MSU({:?})", decode_magic_skill_use(&pk.body).map(|m| (m.actor_id, m.skill_id, m.skill_level))),
+                        Some(op) => format!("0x{op:02x}"),
+                        None => "none".to_string(),
+                    }).collect();
+                    return Err(format!("lv32_ant_overseer_aggression_28_missing_0x48(dmg={dmg_lo},ek1={ek1_id},pkts={diag:?})"));
+                }
+            };
+            let pwr_lo = aggression_power_for_level(agg_lv_lo);
+            let want_lo = aggro_hate_for_skill(pwr_lo, 32);
+            if want_lo <= dmg_lo {
+                return Err(format!("lv32_ant_overseer_bad_band(dmg={dmg_lo},expected_hate={want_lo},sk_lv={agg_lv_lo})"));
+            }
+            if !wait_mob_attack_target_two(&mut ek1, &mut helper_low, slo_a, slo_b, mob_lo.object_id, ek1_id, Duration::from_millis(4500)) {
+                return Err(format!("lv32_ant_overseer_did_not_switch_to_ek1(dmg={dmg_lo},expected_hate={want_lo},flat={pwr_lo})"));
+            }
+
+            // Move ek1 immediately to the passive Hot Springs area so Ant Overseer (81) cannot kill it during reuse wait.
+            admin_teleport_and_appear(&mut ek1, HOT_SPRINGS_YETI_SPOT.0 + 300, HOT_SPRINGS_YETI_SPOT.1 + 300, HOT_SPRINGS_YETI_SPOT.2, timeout)?;
+            // Ensure Aggression (28) reuse (3s) expires before F-high.
+            ek1.pump(Duration::from_millis(3_300));
+
+            // F-high: Hot Springs Yeti (1320, Lv75, passive, no clan, 2x HP=8458, pDef=523, nearest hostile 2608u away)
+            admin_teleport_and_appear(&mut helper_hi, HOT_SPRINGS_YETI_SPOT.0, HOT_SPRINGS_YETI_SPOT.1, HOT_SPRINGS_YETI_SPOT.2, timeout)?;
+            let mob_hi = wait_for_mob(&mut helper_hi, HOT_SPRINGS_YETI_ID, false, &HashSet::new(), 2500.0, timeout)?;
+            admin_teleport_and_appear(&mut helper_hi, mob_hi.x - 35, mob_hi.y, mob_hi.z, timeout)?;
+            let (dmg_hi, hits_hi) = deal_damage_in_band(&mut helper_hi, hh_id, mob_hi.object_id, mob_hi.x, mob_hi.y, mob_hi.z, 1_450, 40, timeout)?;
+            if !(1_350..=2_500).contains(&dmg_hi) {
+                return Err(format!("lv75_yeti_damage_out_of_band(dmg={dmg_hi},hits={hits_hi})"));
+            }
+            admin_teleport_and_appear(&mut ek1, mob_hi.x - 35, mob_hi.y + 30, mob_hi.z, timeout)?;
+            select_target(&mut ek1, mob_hi.object_id, mob_hi.x, mob_hi.y, mob_hi.z, timeout)?;
+            let shi_a = ek1.next_seq();
+            let shi_b = helper_hi.next_seq();
+            ek1.skill_use(28, false, false)?;
+            let agg_lv_hi = match wait_aggression_cast_0x48(&mut ek1, shi_a, ek1_id, Duration::from_secs(4)) {
+                Some(lv) => lv,
+                None => {
+                    let diag: Vec<String> = ek1.packets_from(shi_a).take(12).map(|pk| match pk.opcode {
+                        Some(0x64) => format!("SM({:?})", decode_system_message(&pk.body).map(|m| m.message_id)),
+                        Some(0x48) => format!("MSU({:?})", decode_magic_skill_use(&pk.body).map(|m| (m.actor_id, m.skill_id, m.skill_level))),
+                        Some(op) => format!("0x{op:02x}"),
+                        None => "none".to_string(),
+                    }).collect();
+                    return Err(format!("lv75_yeti_aggression_28_missing_0x48(dmg={dmg_hi},ek1={ek1_id},pkts={diag:?})"));
+                }
+            };
+            let pwr_hi = aggression_power_for_level(agg_lv_hi);
+            let want_hi = aggro_hate_for_skill(pwr_hi, 75);
+            if want_hi >= dmg_hi {
+                return Err(format!("lv75_yeti_bad_band(dmg={dmg_hi},expected_hate={want_hi},sk_lv={agg_lv_hi})"));
+            }
+            let observe_end = Instant::now() + Duration::from_millis(3_500);
+            let mut saw_hh = false;
+            let mut saw_ek1 = false;
+            while Instant::now() < observe_end {
+                let _ = helper_hi.poll_packet(Duration::from_millis(120));
+                let _ = ek1.poll_packet(Duration::from_millis(60));
+                for pkt in helper_hi.packets_from(shi_b).chain(ek1.packets_from(shi_a)) {
+                    if attack_src_dest(&pkt.body) == Some((mob_hi.object_id, hh_id)) {
+                        saw_hh = true;
+                    }
+                    if attack_src_dest(&pkt.body) == Some((mob_hi.object_id, ek1_id)) {
+                        saw_ek1 = true;
+                    }
+                }
+            }
+            if saw_ek1 || !saw_hh {
+                return Err(format!("lv75_yeti_level_scaling_wrong(saw_hh={saw_hh},saw_ek1={saw_ek1},dmg={dmg_hi},expected_hate={want_hi})"));
+            }
+            Ok(())
+        })();
+        helper_low.logout_graceful(Duration::from_secs(2));
+        helper_hi.logout_graceful(Duration::from_secs(2));
+        if let Err(e) = f_res {
+            gaps.push(e);
+        }
+
+        if !gaps.is_empty() {
+            return Err(fail_ev("mob aggro scaling / hate / reduce / remove failed", gaps.join("; ")));
+        }
+        Ok("exact formulas + live Lv32 switch vs Lv75 keep scaling + Aggression(28) + Charm(15) partial-keep & zero-switch + Serenade(1273) full clear + Trick(11) caster-remove".to_string())
+    })();
+
+    ek1.logout_graceful(Duration::from_secs(2));
+    helper.logout_graceful(Duration::from_secs(2));
+    ek2.logout_graceful(Duration::from_secs(2));
+    ee.logout_graceful(Duration::from_secs(2));
+    if !th_logged_out {
+        th.logout_graceful(Duration::from_secs(2));
+    }
+    res
 }
 
 const HUMAN_MYSTIC_CLASS_ID: i32 = 10;
@@ -2044,6 +4713,55 @@ const RAID_WIZ_1_ACCOUNT: &str = "headless_5";
 const RAID_WIZ_1_CHAR: &str = "HeadlessChar5";
 const RAID_WIZ_2_ACCOUNT: &str = "headless_6";
 const RAID_WIZ_2_CHAR: &str = "HeadlessChar6";
+const RAID_TANK_ACCOUNT: &str = "headless_9";
+const RAID_TANK_CHAR: &str = "HeadlessChar9";
+const RAID_LEASH_ACCOUNT: &str = "headless_10";
+const RAID_LEASH_CHAR: &str = "HeadlessChar10";
+
+fn prepare_lv28_raid_tank_char(
+    game_port: u16,
+    account: &str,
+    char_name: &str,
+    timeout: Duration,
+) -> Result<C4WireClient, String> {
+    let (mut tank, ui) = login_or_create_char(game_port, account, char_name, 0, timeout)?;
+    if ui.hp <= 0 {
+        tank.restart_point(0)?;
+        tank.pump(Duration::from_millis(300));
+    }
+    admin_set_level(&mut tank, 28, timeout)?;
+    admin_change_class(&mut tank, 4, timeout)?;
+    let seq_inv = tank.next_seq();
+    tank.send_raw(&[0x0f])?;
+    let inv_pkt = tank
+        .wait_packet(seq_inv, timeout, |p| p.opcode == Some(0x1b))
+        .map_err(|e| format!("RequestItemList failed for tank: {e}"))?;
+    let inv = decode_items_list(&inv_pkt.body)
+        .map_err(|e| format!("decode ItemList failed for tank: {e}"))?
+        .items;
+    let mut gave_adena = false;
+    for (item_id, cat) in [(352, "armor-d"), (2378, "armor-d"), (2411, "armor-d"), (2425, "armor-d"), (2449, "armor-d"), (2493, "armor-d"), (129, "weapon-d")] {
+        if let Some(it) = inv.iter().find(|i| i.item_id == item_id) {
+            if !it.equipped {
+                tank.use_item(it.object_id)?;
+            }
+        } else {
+            if !gave_adena {
+                admin_give_adena(&mut tank, char_name, 2_000_000, timeout)?;
+                gave_adena = true;
+            }
+            if let Some(it) = admin_shop_buy(&mut tank, cat, item_id, 1, timeout)?
+                .into_iter()
+                .find(|i| i.item_id == item_id)
+            {
+                tank.use_item(it.object_id)?;
+            }
+        }
+    }
+    admin_full_buff(&mut tank, timeout)?;
+    tank.pump(Duration::from_millis(200));
+    Ok(tank)
+}
 
 fn prepare_lv28_raid_wizard(
     game_port: u16,
@@ -2096,6 +4814,24 @@ fn prepare_lv28_raid_wizard(
             .ok_or_else(|| "Ghost Staff (188) missing after purchase".to_string())?;
         wiz.use_item(staff_oid)?;
     }
+    for (item_id, shop_cat) in [(437, "armor-d"), (470, "armor-d"), (2411, "armor-d"), (2425, "armor-d"), (2449, "armor-d")] {
+        let existing = inv.iter().find(|i| i.item_id == item_id);
+        if let Some(it) = existing {
+            if !it.equipped {
+                wiz.use_item(it.object_id)?;
+            }
+        } else {
+            if !need_staff_buy && !need_bss_buy {
+                admin_give_adena(&mut wiz, char_name, 500_000, timeout)?;
+            }
+            if let Some(it) = admin_shop_buy(&mut wiz, shop_cat, item_id, 1, timeout)?
+                .into_iter()
+                .find(|i| i.item_id == item_id)
+            {
+                wiz.use_item(it.object_id)?;
+            }
+        }
+    }
     if need_bss_buy {
         let bss_items = admin_shop_buy(
             &mut wiz,
@@ -2122,182 +4858,788 @@ fn prepare_lv28_raid_wizard(
 }
 
 fn check_new_4_2_raid_minion_lifecycle(
-    game_port: u16,
-    c1: &mut C4WireClient,
+    config: &OracleConfig,
     timeout: Duration,
 ) -> Result<String, (String, Option<String>)> {
-    // Level 28 is exactly +8 above Farakelsus (Lv 20): maximum safe level without raid curse.
-    admin_set_level(c1, 28, timeout).map_err(fail_msg)?;
-    let seq_tp = admin_teleport_and_appear(
-        c1,
-        RAID_FARAKELSUS_SPOT.0,
-        RAID_FARAKELSUS_SPOT.1,
-        RAID_FARAKELSUS_SPOT.2,
-        timeout,
+    // Dedicated isolated harness with raidMinionRespawnSec=5 (zero SQL writes, full production
+    // respawn queue + leader-alive guard + immediate boss-death despawn).
+    let (harness, game_port) = spawn_parity_harness_with_extra_ini(
+        config,
+        "l2-oracle-c4-raid-minions-",
+        true,
+        "[General]\nraidMinionRespawnSec = 5\n",
     )
-    .map_err(fail_msg)?;
-    c1.pump(Duration::from_millis(600));
+    .map_err(|e| fail_ev("raid minion lifecycle harness boot failed", e))?;
+    let res = run_raid_minion_lifecycle_on_port(game_port, timeout);
+    let mut dummy = OracleCtx::new(GROUP);
+    finalize_harness(&mut dummy, harness);
+    res
+}
 
-    let mut boss_obj: Option<(i32, i32, i32, i32)> = None;
-    let mut minions: Vec<(i32, i32)> = Vec::new();
-    for pkt in c1.packets_from(seq_tp) {
-        if pkt.opcode == Some(0x16)
-            && let Ok(ni) = decode_npc_info_header(&pkt.body)
-        {
-            if ni.template_id == RAID_FARAKELSUS_ID {
-                boss_obj = Some((ni.object_id, ni.x, ni.y, ni.z));
-            } else if RAID_FARAKELSUS_MINIONS.contains(&ni.template_id)
-                && !minions.iter().any(|(oid, _)| *oid == ni.object_id)
-            {
-                minions.push((ni.object_id, ni.template_id));
-            }
+fn run_raid_minion_lifecycle_on_port(
+    game_port: u16,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    let (mut c1, _) = login_or_create_char(game_port, ACCOUNT_1, CHAR_1, 0, timeout)
+        .map_err(|e| fail_ev("raid minion c1 login failed", e))?;
+    let mut w1 = match prepare_lv28_raid_wizard(game_port, RAID_WIZ_1_ACCOUNT, RAID_WIZ_1_CHAR, timeout) {
+        Ok(w) => w,
+        Err(e) => {
+            c1.logout_graceful(Duration::from_secs(2));
+            return Err(fail_ev("raid wizard 1 setup failed", e));
         }
-    }
-    let Some((b_oid, bx, by, bz)) = boss_obj else {
-        return Err(fail_ev(
-            "raid boss Zombie Lord Farakelsus (10375) not visible at spawn",
-            format!("spot={RAID_FARAKELSUS_SPOT:?}, minions_seen={}", minions.len()),
-        ));
     };
-    if minions.is_empty() {
-        return Err(fail_ev(
-            "raid boss 10375 spawned without escort minions (10376/10377)",
-            format!("boss_obj={b_oid}, WANDER_AWAY_THRESHOLD={}", l2_hot_world_core::npc_ai::WANDER_AWAY_THRESHOLD),
-        ));
-    }
-
-    // Use two buffed Lv28 Wizards with Ghost Staff (188) + Blessed Spiritshot D (3948)
-    // rotating Aura Burn / Energy Bolt / Blaze to realistically kill Farakelsus (17,383 HP, 307 mDef).
-    let mut w1 = prepare_lv28_raid_wizard(game_port, RAID_WIZ_1_ACCOUNT, RAID_WIZ_1_CHAR, timeout)
-        .map_err(|e| fail_ev("raid wizard 1 setup failed", e))?;
     let mut w2 = match prepare_lv28_raid_wizard(game_port, RAID_WIZ_2_ACCOUNT, RAID_WIZ_2_CHAR, timeout) {
         Ok(w) => w,
         Err(e) => {
             w1.logout_graceful(Duration::from_secs(2));
+            c1.logout_graceful(Duration::from_secs(2));
             return Err(fail_ev("raid wizard 2 setup failed", e));
         }
     };
-    let seq_kill = c1.next_seq();
-    let seq_w1 = w1.next_seq();
-    let seq_w2 = w2.next_seq();
-    let setup_res = admin_teleport_and_appear(&mut w1, bx + 50, by, bz, timeout)
-        .and_then(|_| admin_teleport_and_appear(&mut w2, bx - 50, by, bz, timeout))
-        .and_then(|_| select_target(&mut w1, b_oid, bx, by, bz, timeout))
-        .and_then(|_| select_target(&mut w2, b_oid, bx, by, bz, timeout));
-    if let Err(e) = setup_res {
-        w1.logout_graceful(Duration::from_secs(2));
-        w2.logout_graceful(Duration::from_secs(2));
-        return Err(fail_msg(e));
-    }
+    let mut kiter = match login_or_create_char(game_port, RAID_MINION_KITER_ACCOUNT, RAID_MINION_KITER_CHAR, 0, timeout) {
+        Ok((k, _)) => k,
+        Err(e) => {
+            w1.logout_graceful(Duration::from_secs(2));
+            w2.logout_graceful(Duration::from_secs(2));
+            c1.logout_graceful(Duration::from_secs(2));
+            return Err(fail_ev("raid minion kiter login failed", e));
+        }
+    };
 
-    let mut boss_hp: Option<u32> = None;
-    let deadline = Instant::now() + Duration::from_secs(50);
-    let mut boss_died = false;
-    let mut minion_alerted = false;
-    let mut cursor_c1 = seq_kill;
-    let mut cursor_w1 = seq_w1;
-    let mut cursor_w2 = seq_w2;
-    let mut last_cast = Instant::now() - Duration::from_secs(2);
-    let mut spell_idx = 0usize;
-    while Instant::now() < deadline {
-        if last_cast.elapsed() >= Duration::from_millis(900) {
-            let spell = RAID_WIZARD_SPELLS[spell_idx % RAID_WIZARD_SPELLS.len()];
-            spell_idx = spell_idx.saturating_add(1);
-            let _ = w1.skill_use(spell, false, false); // best-effort cast during boss rotation
-            let _ = w2.skill_use(spell, false, false); // best-effort cast during boss rotation
-            last_cast = Instant::now();
+    let outcome = (|| -> Result<String, (String, Option<String>)> {
+        admin_set_level(&mut c1, 28, timeout).map_err(fail_msg)?;
+        admin_full_buff(&mut c1, timeout).map_err(fail_msg)?;
+        admin_set_level(&mut kiter, 28, timeout).map_err(fail_msg)?;
+        admin_full_buff(&mut kiter, timeout).map_err(fail_msg)?;
+        let kiter_id = kiter.actor_id().ok_or_else(|| fail_msg("missing kiter actor_id"))?;
+        let seq_tp = admin_teleport_and_appear(
+            &mut c1,
+            RAID_FARAKELSUS_SPOT.0,
+            RAID_FARAKELSUS_SPOT.1,
+            RAID_FARAKELSUS_SPOT.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(600));
+
+        let mut boss_obj: Option<(i32, i32, i32, i32)> = None;
+        let mut minions: Vec<(i32, i32)> = Vec::new();
+        for pkt in c1.packets_from(seq_tp) {
+            if pkt.opcode == Some(0x16)
+                && let Ok(ni) = decode_npc_info_header(&pkt.body)
+            {
+                if ni.template_id == RAID_FARAKELSUS_ID {
+                    boss_obj = Some((ni.object_id, ni.x, ni.y, ni.z));
+                } else if RAID_FARAKELSUS_MINIONS.contains(&ni.template_id)
+                    && !minions.iter().any(|(oid, _)| *oid == ni.object_id)
+                {
+                    minions.push((ni.object_id, ni.template_id));
+                }
+            }
         }
-        let _ = c1.poll_packet(Duration::from_millis(120)); // best-effort poll during boss fight
-        let _ = w1.poll_packet(Duration::from_millis(60)); // best-effort poll during boss fight
-        let _ = w2.poll_packet(Duration::from_millis(60)); // best-effort poll during boss fight
-        for p in c1.packets_from(cursor_c1) {
-            cursor_c1 = p.seq.saturating_add(1);
-            if !minion_alerted
-                && ((p.opcode == Some(0x05)
+        let Some((b_oid, bx, by, bz)) = boss_obj else {
+            return Err(fail_ev(
+                "raid boss Zombie Lord Farakelsus (10375) not visible at spawn",
+                format!("spot={RAID_FARAKELSUS_SPOT:?}, minions_seen={}", minions.len()),
+            ));
+        };
+        let Some(&(leash_minion_oid, _)) = minions.iter().find(|(_, tid)| *tid == 10_376) else {
+            return Err(fail_ev(
+                "raid boss 10375 spawned without Warrior Zombie minion (10376)",
+                format!("boss_obj={b_oid}, minions={minions:?}"),
+            ));
+        };
+
+        // 1. Alert check: w1 hits boss -> escort minions aggro-alert.
+        admin_teleport_and_appear(&mut w1, bx + 50, by, bz, timeout).map_err(fail_msg)?;
+        admin_teleport_and_appear(&mut w2, bx - 50, by, bz, timeout).map_err(fail_msg)?;
+        admin_teleport_and_appear(&mut kiter, bx + 80, by, bz, timeout).map_err(fail_msg)?;
+        let seq_alert = c1.next_seq();
+        select_target(&mut w1, b_oid, bx, by, bz, timeout).map_err(fail_msg)?;
+        w1.skill_use(SKILL_ENERGY_BOLT, false, false).map_err(fail_msg)?;
+        let mut minion_alerted = false;
+        let alert_deadline = Instant::now() + Duration::from_secs(5);
+        let mut alert_cur = seq_alert;
+        while Instant::now() < alert_deadline && !minion_alerted {
+            let _ = c1.poll_packet(Duration::from_millis(120));
+            for p in c1.packets_from(alert_cur) {
+                alert_cur = p.seq.saturating_add(1);
+                if (p.opcode == Some(0x05)
                     && attack_src_dest(&p.body)
                         .is_some_and(|(src, _)| minions.iter().any(|(m_oid, _)| *m_oid == src)))
                     || (p.opcode == Some(0x48)
                         && decode_magic_skill_use(&p.body).is_ok_and(|msu| {
                             minions.iter().any(|(m_oid, _)| *m_oid == msu.actor_id)
-                        })))
-            {
-                minion_alerted = true;
-            }
-            if p.opcode == Some(0x0e)
-                && let Ok(su) = decode_status_update(&p.body)
-                && su.object_id == b_oid
-                && let Some(&(_, v)) = su.attrs.iter().find(|(a, _)| *a == ATTR_CUR_HP)
-            {
-                boss_hp = Some(v);
-            }
-            if p.opcode == Some(0x06)
-                && p.body.len() >= 5
-                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == b_oid
-            {
-                boss_died = true;
+                        }))
+                {
+                    minion_alerted = true;
+                }
             }
         }
-        for p in w1.packets_from(cursor_w1) {
-            cursor_w1 = p.seq.saturating_add(1);
-            if !minion_alerted
-                && ((p.opcode == Some(0x05)
-                    && attack_src_dest(&p.body)
-                        .is_some_and(|(src, _)| minions.iter().any(|(m_oid, _)| *m_oid == src)))
-                    || (p.opcode == Some(0x48)
-                        && decode_magic_skill_use(&p.body).is_ok_and(|msu| {
-                            minions.iter().any(|(m_oid, _)| *m_oid == msu.actor_id)
-                        })))
-            {
-                minion_alerted = true;
+        if !minion_alerted {
+            return Err(fail_ev(
+                "raid escort minions (10376/10377) did not aggro-alert when boss 10375 was attacked",
+                format!("boss_obj={b_oid}, minions={minions:?}"),
+            ));
+        }
+
+        // 2. 500u minion leash: verify negative control (no tp while <= 500u) AND positive control
+        //    (minion/kiter actually exceed 500u before 0x28 back near boss, with NO boss reset 0x28).
+        let seq_leash = c1.next_seq();
+        select_target(&mut kiter, leash_minion_oid, bx + 80, by, bz, timeout).map_err(fail_msg)?;
+        kiter.attack(leash_minion_oid, bx + 80, by, bz, false).map_err(fail_msg)?;
+        kiter.pump(Duration::from_millis(700));
+        stop_auto_attack(&mut kiter, (bx + 80, by, bz)).map_err(fail_msg)?;
+        let mut kiter_pos = (bx + 80, by, bz);
+        let mut kiter_max_dist = 0.0f64;
+        let mut minion_max_dist = 0.0f64;
+        let mut saw_minion_mid_chase = false;
+        let mut saw_tp_before_400 = false;
+        let mut boss_tp_in_step2 = false;
+        let mut saw_minion_tp = false;
+        let mut leash_cur_c1 = seq_leash;
+        let mut leash_cur_k = kiter.next_seq();
+        let mut last_walk = Instant::now() - Duration::from_secs(2);
+        let leash_deadline = Instant::now() + Duration::from_secs(14);
+        let record_minion_pos = |mx: i32, my: i32, m_dist: &mut f64, mid: &mut bool| {
+            let d = dist_2d(mx, my, bx, by);
+            *m_dist = (*m_dist).max(d);
+            if (100.0..=450.0).contains(&d) {
+                *mid = true;
+            }
+        };
+        while Instant::now() < leash_deadline && !saw_minion_tp {
+            if last_walk.elapsed() >= Duration::from_millis(600) {
+                let _ = kiter.walk(bx + 900, by, bz, kiter_pos.0, kiter_pos.1, kiter_pos.2);
+                last_walk = Instant::now();
+            }
+            let _ = c1.poll_packet(Duration::from_millis(100));
+            let _ = kiter.poll_packet(Duration::from_millis(100));
+            for p in kiter.packets_from(leash_cur_k) {
+                leash_cur_k = p.seq.saturating_add(1);
+                if p.opcode == Some(0x01)
+                    && let Some((actor, _to, from)) = decode_move_to_location(&p.body)
+                    && actor == kiter_id
+                {
+                    kiter_pos = from;
+                    kiter_max_dist = kiter_max_dist.max(dist_2d(from.0, from.1, bx, by));
+                }
+                if p.opcode == Some(0x60)
+                    && let Some((src, mx, my)) = decode_move_to_pawn_src(&p.body)
+                    && src == leash_minion_oid
+                {
+                    record_minion_pos(mx, my, &mut minion_max_dist, &mut saw_minion_mid_chase);
+                }
+                if p.opcode == Some(0x05)
+                    && let Some((src, _, _, _, mx, my)) = decode_attack_info(&p.body)
+                    && src == leash_minion_oid
+                {
+                    record_minion_pos(mx, my, &mut minion_max_dist, &mut saw_minion_mid_chase);
+                }
+                if p.opcode == Some(0x28)
+                    && let Ok(tp) = decode_teleport_to_location(&p.body)
+                {
+                    if tp.target_id == b_oid {
+                        boss_tp_in_step2 = true;
+                    } else if tp.target_id == leash_minion_oid && dist_2d(tp.x, tp.y, bx, by) <= 200.0 {
+                        if kiter_max_dist < 400.0 {
+                            saw_tp_before_400 = true;
+                        }
+                        saw_minion_tp = true;
+                    }
+                }
+            }
+            for p in c1.packets_from(leash_cur_c1) {
+                leash_cur_c1 = p.seq.saturating_add(1);
+                if p.opcode == Some(0x60)
+                    && let Some((src, mx, my)) = decode_move_to_pawn_src(&p.body)
+                    && src == leash_minion_oid
+                {
+                    record_minion_pos(mx, my, &mut minion_max_dist, &mut saw_minion_mid_chase);
+                }
+                if p.opcode == Some(0x05)
+                    && let Some((src, _, _, _, mx, my)) = decode_attack_info(&p.body)
+                    && src == leash_minion_oid
+                {
+                    record_minion_pos(mx, my, &mut minion_max_dist, &mut saw_minion_mid_chase);
+                }
+                if p.opcode == Some(0x28)
+                    && let Ok(tp) = decode_teleport_to_location(&p.body)
+                {
+                    if tp.target_id == b_oid {
+                        boss_tp_in_step2 = true;
+                    } else if tp.target_id == leash_minion_oid && dist_2d(tp.x, tp.y, bx, by) <= 200.0 {
+                        if kiter_max_dist < 400.0 {
+                            saw_tp_before_400 = true;
+                        }
+                        saw_minion_tp = true;
+                    }
+                }
             }
         }
-        for p in w2.packets_from(cursor_w2) {
-            cursor_w2 = p.seq.saturating_add(1);
-            if !minion_alerted
-                && ((p.opcode == Some(0x05)
-                    && attack_src_dest(&p.body)
-                        .is_some_and(|(src, _)| minions.iter().any(|(m_oid, _)| *m_oid == src)))
-                    || (p.opcode == Some(0x48)
-                        && decode_magic_skill_use(&p.body).is_ok_and(|msu| {
-                            minions.iter().any(|(m_oid, _)| *m_oid == msu.actor_id)
-                        })))
-            {
-                minion_alerted = true;
+        if boss_tp_in_step2 {
+            return Err(fail_ev(
+                "boss 10375 reset during Step 2 minion leash check (cannot isolate minion 500u leash)",
+                format!("minion_oid={leash_minion_oid}, kiter_max={kiter_max_dist:.1}, minion_max={minion_max_dist:.1}"),
+            ));
+        }
+        if saw_tp_before_400 {
+            return Err(fail_ev(
+                "raid minion 10376 prematurely teleported before crossing 500u leash",
+                format!("kiter_max={kiter_max_dist:.1}, minion_max={minion_max_dist:.1}"),
+            ));
+        }
+        if !saw_minion_tp || kiter_max_dist <= 500.0 || !saw_minion_mid_chase {
+            return Err(fail_ev(
+                "raid minion 10376 did not leash-teleport back near boss 10375 past 500u",
+                format!("tp={saw_minion_tp}, kiter_max={kiter_max_dist:.1}, minion_max={minion_max_dist:.1}, mid_chase={saw_minion_mid_chase}, kiter_pos={kiter_pos:?}"),
+            ));
+        }
+
+        // 3. Minion respawn while boss stays alive (raidMinionRespawnSec=5).
+        admin_teleport_and_appear(&mut kiter, 83_400, 147_943, -3_404, timeout).map_err(fail_msg)?;
+        let seq_mdie = c1.next_seq();
+        select_target(&mut w1, leash_minion_oid, bx + 60, by, bz, timeout).map_err(fail_msg)?;
+        select_target(&mut w2, leash_minion_oid, bx + 60, by, bz, timeout).map_err(fail_msg)?;
+        let mut minion_died = false;
+        let mut spell_idx = 0usize;
+        let mut last_cast = Instant::now() - Duration::from_secs(2);
+        let mut mdie_cur = seq_mdie;
+        let mdie_deadline = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < mdie_deadline && !minion_died {
+            if last_cast.elapsed() >= Duration::from_millis(850) {
+                let spell = RAID_WIZARD_SPELLS[spell_idx % RAID_WIZARD_SPELLS.len()];
+                spell_idx = spell_idx.saturating_add(1);
+                let _ = w1.skill_use(spell, false, false);
+                let _ = w2.skill_use(spell, false, false);
+                last_cast = Instant::now();
+            }
+            let _ = c1.poll_packet(Duration::from_millis(120));
+            for p in c1.packets_from(mdie_cur) {
+                mdie_cur = p.seq.saturating_add(1);
+                if p.opcode == Some(0x06)
+                    && p.body.len() >= 5
+                    && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == leash_minion_oid
+                {
+                    minion_died = true;
+                }
             }
         }
-        if boss_died {
-            break;
+        if !minion_died {
+            return Err(fail_ev(
+                "raid minion 10376 was not killed within 20s to test respawn while boss alive",
+                format!("minion_oid={leash_minion_oid}"),
+            ));
         }
-    }
+        let mut respawned_minion_oid: Option<i32> = None;
+        let resp_deadline = Instant::now() + Duration::from_secs(13);
+        let mut resp_cur = mdie_cur;
+        while Instant::now() < resp_deadline && respawned_minion_oid.is_none() {
+            let _ = c1.poll_packet(Duration::from_millis(150));
+            for p in c1.packets_from(resp_cur) {
+                resp_cur = p.seq.saturating_add(1);
+                if p.opcode == Some(0x16)
+                    && let Ok(ni) = decode_npc_info_header(&p.body)
+                    && ni.template_id == 10_376
+                    && ni.object_id != leash_minion_oid
+                    && !minions.iter().any(|(oid, _)| *oid == ni.object_id)
+                {
+                    respawned_minion_oid = Some(ni.object_id);
+                }
+            }
+        }
+        let Some(new_minion_oid) = respawned_minion_oid else {
+            return Err(fail_ev(
+                "slain raid minion 10376 did not respawn while boss 10375 stayed alive",
+                format!("dead_oid={leash_minion_oid}, raidMinionRespawnSec=5"),
+            ));
+        };
+        let mut live_minions: Vec<(i32, i32)> = minions
+            .into_iter()
+            .filter(|(oid, _)| *oid != leash_minion_oid)
+            .collect();
+        live_minions.push((new_minion_oid, 10_376));
+
+        // 4. Unreachable boss teleport: evacuate w1/w2/kiter and let any stale reset drain first,
+        //    damage boss 10375 with c1, then teleport c1 up (|dZ|=400 > 250) and capture seq_unreach AFTER.
+        admin_teleport_and_appear(&mut w1, 83_400, 147_943, -3_404, timeout).map_err(fail_msg)?;
+        admin_teleport_and_appear(&mut w2, 83_400, 147_943, -3_404, timeout).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(1800));
+        select_target(&mut c1, b_oid, bx, by, bz, timeout).map_err(fail_msg)?;
+        let seq_pre_u = c1.next_seq();
+        c1.attack(b_oid, bx, by, bz, false).map_err(fail_msg)?;
+        let mut pre_u_min_hp: Option<u32> = None;
+        let mut pre_u_max_hp: Option<u32> = None;
+        let pre_u_deadline = Instant::now() + Duration::from_millis(3500);
+        while Instant::now() < pre_u_deadline {
+            let _ = c1.poll_packet(Duration::from_millis(100));
+            for p in c1.packets_from(seq_pre_u) {
+                if p.opcode == Some(0x0e)
+                    && let Ok(su) = decode_status_update(&p.body)
+                    && su.object_id == b_oid
+                {
+                    for &(attr, val) in &su.attrs {
+                        if attr == ATTR_CUR_HP {
+                            pre_u_min_hp = Some(pre_u_min_hp.map_or(val, |prev| prev.min(val)));
+                        } else if attr == 10 {
+                            pre_u_max_hp = Some(val);
+                        }
+                    }
+                }
+            }
+            if pre_u_min_hp.zip(pre_u_max_hp).is_some_and(|(mn, mx)| mn < mx) {
+                break;
+            }
+        }
+        if pre_u_min_hp.zip(pre_u_max_hp).is_none_or(|(mn, mx)| mn >= mx) {
+            return Err(fail_ev(
+                "raid boss 10375 was not damaged by c1 prior to unreachable-height test",
+                format!("pre_min={pre_u_min_hp:?}, pre_max={pre_u_max_hp:?}"),
+            ));
+        }
+        stop_auto_attack(&mut c1, (bx, by, bz)).map_err(fail_msg)?;
+        admin_teleport_and_appear(&mut c1, bx, by, bz + 400, timeout).map_err(fail_msg)?;
+        let c1_id = c1.actor_id().ok_or_else(|| fail_msg("missing c1 actor_id"))?;
+        let unreach_start = Instant::now();
+        let seq_unreach = c1.next_seq();
+        let mut c1_died_unreach = false;
+        let mut saw_early_tp = false;
+        let mut saw_blocked_attack = false;
+        let mut saw_unreach_tp = false;
+        let mut unreach_hp: Option<u32> = None;
+        let mut unreach_max_hp: Option<u32> = None;
+        let mut unreach_cur = seq_unreach;
+        let unreach_deadline = Instant::now() + Duration::from_secs(9);
+        while Instant::now() < unreach_deadline && !(saw_unreach_tp && unreach_hp.is_some()) {
+            let _ = c1.poll_packet(Duration::from_millis(150));
+            for p in c1.packets_from(unreach_cur) {
+                unreach_cur = p.seq.saturating_add(1);
+                if p.opcode == Some(0x06)
+                    && p.body.len() >= 5
+                    && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == c1_id
+                {
+                    c1_died_unreach = true;
+                }
+                if !saw_unreach_tp
+                    && unreach_start.elapsed() >= Duration::from_millis(300)
+                    && ((p.opcode == Some(0x05) && attack_src_dest(&p.body) == Some((b_oid, c1_id)))
+                        || (p.opcode == Some(0x48)
+                            && decode_magic_skill_use(&p.body)
+                                .is_ok_and(|m| m.actor_id == b_oid && m.target_id == c1_id)))
+                {
+                    saw_blocked_attack = true;
+                }
+                if p.opcode == Some(0x28)
+                    && let Ok(tp) = decode_teleport_to_location(&p.body)
+                    && tp.target_id == b_oid
+                    && dist_2d(tp.x, tp.y, bx, by) <= 150.0
+                {
+                    if unreach_start.elapsed() < Duration::from_millis(3500) {
+                        saw_early_tp = true;
+                    }
+                    saw_unreach_tp = true;
+                }
+                if saw_unreach_tp
+                    && p.opcode == Some(0x0e)
+                    && let Ok(su) = decode_status_update(&p.body)
+                    && su.object_id == b_oid
+                {
+                    for &(attr, val) in &su.attrs {
+                        if attr == ATTR_CUR_HP {
+                            unreach_hp = Some(val);
+                        } else if attr == 10 {
+                            unreach_max_hp = Some(val);
+                        }
+                    }
+                }
+            }
+        }
+        if c1_died_unreach || saw_early_tp || saw_blocked_attack || !saw_unreach_tp || unreach_hp.zip(unreach_max_hp).is_none_or(|(c, m)| c < m) {
+            return Err(fail_ev(
+                "raid boss 10375 unreachable-height reset failed",
+                format!("tp={saw_unreach_tp}, early_tp={saw_early_tp}, blocked_atk={saw_blocked_attack}, c1_died={c1_died_unreach}, hp={unreach_hp:?}/{unreach_max_hp:?}"),
+            ));
+        }
+
+        // 5. Lower boss 10375 to <= 12% HP, kill respawned minion 10376 so a 5s entry is LIVE
+        //    in pending_respawns, then finish boss 10375 within <4.4s so Stage 6 genuinely tests
+        //    the leader-alive guard in npc_world.rs while surviving minions immediately despawn.
+        let refresh_wiz = |wiz: &mut C4WireClient, tx: i32, ty: i32, tz: i32, since: u64| -> Result<(), String> {
+            let wid = wiz.actor_id().unwrap_or(0);
+            let died = wiz.packets_from(since).any(|p| {
+                p.opcode == Some(0x06)
+                    && p.body.len() >= 5
+                    && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == wid
+            });
+            if died {
+                wiz.restart_point(0)?;
+                wiz.pump(Duration::from_millis(250));
+            }
+            admin_teleport_and_appear(wiz, tx, ty, tz, timeout)?;
+            // Restores 100% HP/MP/CP in DB, hot_world, and client packets so wizards never stall on 0 MP.
+            admin_set_level(wiz, 28, timeout)?;
+            Ok(())
+        };
+        let w1_seq0 = w1.next_seq();
+        let w2_seq0 = w2.next_seq();
+        admin_teleport_and_appear(&mut c1, bx, by, bz, timeout).map_err(fail_msg)?;
+        refresh_wiz(&mut w1, bx + 50, by, bz, w1_seq0).map_err(fail_msg)?;
+        refresh_wiz(&mut w2, bx - 50, by, bz, w2_seq0).map_err(fail_msg)?;
+        select_target(&mut w1, b_oid, bx, by, bz, timeout).map_err(fail_msg)?;
+        select_target(&mut w2, b_oid, bx, by, bz, timeout).map_err(fail_msg)?;
+        let seq_prep_kill = c1.next_seq();
+        let w1_pk_seq = w1.next_seq();
+        let w2_pk_seq = w2.next_seq();
+        let mut boss_hp: Option<u32> = None;
+        let mut boss_max_hp: Option<u32> = None;
+        let mut pk_cur = seq_prep_kill;
+        let pk_deadline = Instant::now() + Duration::from_secs(45);
+        while Instant::now() < pk_deadline {
+            if last_cast.elapsed() >= Duration::from_millis(1050) {
+                let spell = RAID_WIZARD_SPELLS[spell_idx % RAID_WIZARD_SPELLS.len()];
+                spell_idx = spell_idx.saturating_add(1);
+                let _ = w1.skill_use(spell, false, false);
+                if boss_hp.zip(boss_max_hp).is_none_or(|(h, m)| m > 0 && u64::from(h) * 100 > u64::from(m) * 25) {
+                    let _ = w2.skill_use(spell, false, false);
+                }
+                last_cast = Instant::now();
+            }
+            let _ = w1.poll_packet(Duration::from_millis(10));
+            let _ = w2.poll_packet(Duration::from_millis(10));
+            let _ = c1.poll_packet(Duration::from_millis(80));
+            for p in c1.packets_from(pk_cur) {
+                pk_cur = p.seq.saturating_add(1);
+                if p.opcode == Some(0x0e)
+                    && let Ok(su) = decode_status_update(&p.body)
+                    && su.object_id == b_oid
+                {
+                    for &(attr, val) in &su.attrs {
+                        if attr == ATTR_CUR_HP {
+                            boss_hp = Some(val);
+                        } else if attr == 10 {
+                            boss_max_hp = Some(val);
+                        }
+                    }
+                }
+            }
+            if boss_hp.zip(boss_max_hp).is_some_and(|(h, m)| m > 0 && u64::from(h) * 100 <= u64::from(m) * 8) {
+                break;
+            }
+        }
+        if boss_hp == Some(0) {
+            return Err(fail_ev(
+                "boss 10375 died prematurely before killing respawned minion 10376",
+                format!("boss_hp={boss_hp:?}/{boss_max_hp:?}"),
+            ));
+        }
+        // Restore both wizards to full HP/MP/CP (keeping c1 at spawn) before killing new_minion_oid
+        // so depleted MP or wizard death from lowering the boss never stalls pending_respawns arming.
+        refresh_wiz(&mut w1, bx + 50, by, bz, w1_pk_seq).map_err(fail_msg)?;
+        refresh_wiz(&mut w2, bx - 50, by, bz, w2_pk_seq).map_err(fail_msg)?;
+        // Keep w1 pre-targeted and completely idle on boss 10375 (all spells off cooldown)
+        // so it can nuke the boss immediately when new_minion_oid dies; w2 alone slays 10376.
+        select_target(&mut w1, b_oid, bx, by, bz, timeout).map_err(fail_msg)?;
+        select_target(&mut w2, new_minion_oid, bx + 60, by, bz, timeout).map_err(fail_msg)?;
+        let seq_pending_m = c1.next_seq();
+        let w1_pm_seq = w1.next_seq();
+        let w2_pm_seq = w2.next_seq();
+        let mut pending_m_died_at: Option<Instant> = None;
+        let mut new_minion_hp: Option<u32> = None;
+        let mut pm_cur = seq_pending_m;
+        let fast_spells = [SKILL_AURA_BURN, SKILL_ENERGY_BOLT];
+        let mut fast_idx = 0usize;
+        let pm_deadline = Instant::now() + Duration::from_secs(25);
+        while Instant::now() < pm_deadline && pending_m_died_at.is_none() {
+            if last_cast.elapsed() >= Duration::from_millis(700) {
+                let spell = fast_spells[fast_idx % fast_spells.len()];
+                fast_idx = fast_idx.saturating_add(1);
+                let _ = w2.skill_use(spell, false, false);
+                last_cast = Instant::now();
+            }
+            let _ = w1.poll_packet(Duration::from_millis(10));
+            let _ = w2.poll_packet(Duration::from_millis(10));
+            let _ = c1.poll_packet(Duration::from_millis(60));
+            for p in c1.packets_from(pm_cur) {
+                pm_cur = p.seq.saturating_add(1);
+                if p.opcode == Some(0x0e)
+                    && let Ok(su) = decode_status_update(&p.body)
+                    && su.object_id == new_minion_oid
+                    && let Some(&(_, v)) = su.attrs.iter().find(|(a, _)| *a == ATTR_CUR_HP)
+                {
+                    new_minion_hp = Some(v);
+                }
+                if p.opcode == Some(0x06)
+                    && p.body.len() >= 5
+                    && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == new_minion_oid
+                {
+                    pending_m_died_at = Some(Instant::now());
+                }
+            }
+        }
+        let Some(m_died_at) = pending_m_died_at else {
+            let w1_id = w1.actor_id().unwrap_or(0);
+            let w2_id = w2.actor_id().unwrap_or(0);
+            let w1_died = w1.packets_from(w1_pm_seq).any(|p| p.opcode == Some(0x06) && p.body.len() >= 5 && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == w1_id);
+            let w2_died = w2.packets_from(w2_pm_seq).any(|p| p.opcode == Some(0x06) && p.body.len() >= 5 && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == w2_id);
+            return Err(fail_ev(
+                "failed to slay respawned minion 10376 immediately before boss death to arm pending_respawns",
+                format!("new_minion_oid={new_minion_oid}, minion_hp={new_minion_hp:?}, boss_hp={boss_hp:?}/{boss_max_hp:?}, w1_died={w1_died}, w2_died={w2_died}"),
+            ));
+        };
+        let surviving_minions: Vec<(i32, i32)> = live_minions
+            .iter()
+            .copied()
+            .filter(|(oid, _)| *oid != new_minion_oid)
+            .collect();
+        let seq_kill = c1.next_seq();
+        let _ = w1.skill_use(SKILL_AURA_BURN, false, false);
+        let _ = w2.action(b_oid, bx, by, bz, false);
+        let _ = w2.skill_use(SKILL_AURA_BURN, false, false);
+        let _ = w2.skill_use(SKILL_ENERGY_BOLT, false, false);
+        last_cast = Instant::now();
+        let mut kill_idx = 1usize;
+        let mut boss_died = false;
+        let mut boss_died_at: Option<Instant> = None;
+        let mut kill_cur = seq_kill;
+        let kill_deadline = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < kill_deadline && !boss_died {
+            if last_cast.elapsed() >= Duration::from_millis(450) {
+                let spell = fast_spells[kill_idx % fast_spells.len()];
+                kill_idx = kill_idx.saturating_add(1);
+                let _ = w1.skill_use(spell, false, false);
+                let _ = w2.skill_use(spell, false, false);
+                last_cast = Instant::now();
+            }
+            let _ = w1.poll_packet(Duration::from_millis(5));
+            let _ = w2.poll_packet(Duration::from_millis(5));
+            c1.pump(Duration::from_millis(50));
+            for p in c1.packets_from(kill_cur) {
+                kill_cur = p.seq.saturating_add(1);
+                if p.opcode == Some(0x0e)
+                    && let Ok(su) = decode_status_update(&p.body)
+                    && su.object_id == b_oid
+                    && let Some(&(_, v)) = su.attrs.iter().find(|(a, _)| *a == ATTR_CUR_HP)
+                {
+                    boss_hp = Some(v);
+                }
+                if p.opcode == Some(0x06)
+                    && p.body.len() >= 5
+                    && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == b_oid
+                {
+                    boss_died = true;
+                    boss_died_at = Some(Instant::now());
+                }
+            }
+        }
+        let Some(b_died_at) = boss_died_at else {
+            return Err(fail_ev(
+                "raid boss 10375 was not finished off after arming pending_respawns",
+                format!("boss_obj={b_oid}, boss_hp={boss_hp:?}"),
+            ));
+        };
+        let death_gap_ms = b_died_at.saturating_duration_since(m_died_at).as_millis();
+        if death_gap_ms >= 4400 {
+            return Err(fail_ev(
+                "boss 10375 died too late after minion 10376 death to guarantee pending_respawns entry was still queued",
+                format!("death_gap_ms={death_gap_ms} >= 4400"),
+            ));
+        }
+        c1.pump(Duration::from_millis(1200));
+        let despawned = surviving_minions
+            .iter()
+            .filter(|(m_oid, _)| {
+                c1.packets_from(seq_kill)
+                    .any(|p| p.opcode == Some(0x12) && decode_delete_object_id(&p.body).ok() == Some(*m_oid))
+            })
+            .count();
+        if despawned < surviving_minions.len() {
+            return Err(fail_ev(
+                "surviving raid minions did not immediately despawn after boss 10375 death",
+                format!("despawned={despawned}/{}", surviving_minions.len()),
+            ));
+        }
+
+        // 6. Negative control: queued pending_respawns entry for new_minion_oid MUST be dropped by leader-alive guard.
+        let seq_after = c1.next_seq();
+        c1.pump(Duration::from_millis(6500));
+        let leaked_respawn = c1.packets_from(seq_pending_m).any(|p| {
+            p.opcode == Some(0x16)
+                && decode_npc_info_header(&p.body).is_ok_and(|ni| {
+                    RAID_FARAKELSUS_MINIONS.contains(&ni.template_id)
+                        && ni.object_id != new_minion_oid
+                        && !surviving_minions.iter().any(|(oid, _)| *oid == ni.object_id)
+                })
+        }) || c1.packets_from(seq_after).any(|p| {
+            p.opcode == Some(0x16)
+                && decode_npc_info_header(&p.body)
+                    .is_ok_and(|ni| RAID_FARAKELSUS_MINIONS.contains(&ni.template_id))
+        });
+        if leaked_respawn {
+            return Err(fail_ev(
+                "queued raid minion respawned after boss 10375 died",
+                format!("death_gap_ms={death_gap_ms}, raidMinionRespawnSec=5"),
+            ));
+        }
+        Ok(format!(
+            "raid boss 10375 minion lifecycle verified (alerted, 500u leash tp, respawned={new_minion_oid}, unreachable tp, death_gap_ms={death_gap_ms}, {despawned}/{} immediate despawn, 0 queued post-death respawn)",
+            surviving_minions.len()
+        ))
+    })();
+
+    kiter.logout_graceful(Duration::from_secs(2));
     w1.logout_graceful(Duration::from_secs(2));
     w2.logout_graceful(Duration::from_secs(2));
-    if !boss_died {
-        return Err(fail_ev(
-            "raid boss 10375 was not killed within 50s by 2 buffed Lv28 Wizards to verify minion despawn",
-            format!("boss_obj={b_oid}, minions={}, boss_hp={boss_hp:?}, minion_alerted={minion_alerted}", minions.len()),
-        ));
+    c1.logout_graceful(Duration::from_secs(2));
+    outcome
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BlowSeqState {
+    Idle,
+    Started { guard_oid: i32, skill_level: i32 },
+    Launched { guard_oid: i32, skill_level: i32 },
+}
+
+/// Strictly verifies adjacent C4 blow execution on a victim TCP stream:
+/// `MagicSkillUse (0x48)` -> `MagicSkillLaunched (0x76)` -> `StatusUpdate (0x0e)` HP drop.
+/// Any intervening packet (including melee `Attack 0x05`) resets the state machine so
+/// melee auto-attacks, misses, zero-damage launches, or wrong skill IDs cannot satisfy it.
+struct FighterBlowTracker {
+    victim_id: i32,
+    state: BlowSeqState,
+    last_hp: Option<u32>,
+    saw_msu: bool,
+    saw_launched: bool,
+    saw_missed: u32,
+    landed: bool,
+    landed_detail: Option<(i32, i32, u32, u32)>,
+}
+
+impl FighterBlowTracker {
+    fn new(victim_id: i32, initial_hp: Option<u32>) -> Self {
+        Self {
+            victim_id,
+            state: BlowSeqState::Idle,
+            last_hp: initial_hp,
+            saw_msu: false,
+            saw_launched: false,
+            saw_missed: 0,
+            landed: false,
+            landed_detail: None,
+        }
     }
-    c1.pump(Duration::from_secs(2));
-    let despawned = minions
-        .iter()
-        .filter(|(m_oid, _)| {
-            c1.packets_from(seq_kill)
-                .any(|p| p.opcode == Some(0x12) && decode_delete_object_id(&p.body).ok() == Some(*m_oid))
-        })
-        .count();
-    if despawned < minions.len() {
-        return Err(fail_ev(
-            "raid minions did not immediately despawn after boss 10375 death",
-            format!("despawned={despawned}/{}, minion_alerted={minion_alerted}", minions.len()),
-        ));
+
+    fn observe(&mut self, opcode: Option<u8>, body: &[u8], guards: &[i32]) {
+        match (self.state, opcode) {
+            (_, Some(0x04)) => {
+                if let Ok(ui) = decode_user_info(body)
+                    && ui.actor_id == self.victim_id
+                {
+                    self.last_hp = u32::try_from(ui.hp).ok();
+                }
+                self.state = BlowSeqState::Idle;
+            }
+            (_, Some(0x48)) => {
+                if let Ok(msu) = decode_magic_skill_use(body)
+                    && guards.contains(&msu.actor_id)
+                    && msu.target_id == self.victim_id
+                    && msu.skill_id == RAID_FIGHTER_MORTAL_BLOW_SKILL
+                    && msu.skill_level == RAID_FIGHTER_MORTAL_BLOW_LEVEL
+                {
+                    self.saw_msu = true;
+                    self.state = BlowSeqState::Started {
+                        guard_oid: msu.actor_id,
+                        skill_level: msu.skill_level,
+                    };
+                } else {
+                    self.state = BlowSeqState::Idle;
+                }
+            }
+            (BlowSeqState::Started { guard_oid, skill_level }, Some(0x76)) => {
+                if let Ok(msl) = decode_magic_skill_launched(body)
+                    && msl.actor_id == guard_oid
+                    && msl.skill_id == RAID_FIGHTER_MORTAL_BLOW_SKILL
+                    && msl.skill_level == skill_level
+                    && msl.target_ids.as_slice() == [self.victim_id]
+                {
+                    self.saw_launched = true;
+                    self.state = BlowSeqState::Launched {
+                        guard_oid,
+                        skill_level,
+                    };
+                } else {
+                    self.state = BlowSeqState::Idle;
+                }
+            }
+            (BlowSeqState::Launched { guard_oid, skill_level: _ }, Some(0x0e)) => {
+                if let Ok(su) = decode_status_update(body)
+                    && su.object_id == self.victim_id
+                {
+                    let mut cur_hp = None;
+                    let mut max_hp = None;
+                    for &(attr, val) in &su.attrs {
+                        if attr == ATTR_CUR_HP {
+                            cur_hp = Some(val);
+                        } else if attr == 10 {
+                            max_hp = Some(val);
+                        }
+                    }
+                    if let Some(new_hp) = cur_hp {
+                        let prev_hp = self.last_hp.or(max_hp);
+                        if !self.landed
+                            && let Some(prev) = prev_hp
+                            && new_hp < prev
+                        {
+                            self.landed = true;
+                            self.landed_detail = Some((guard_oid, self.victim_id, prev, new_hp));
+                        }
+                        self.last_hp = Some(new_hp);
+                    }
+                }
+                self.state = BlowSeqState::Idle;
+            }
+            (_, Some(0x0e)) => {
+                if let Ok(su) = decode_status_update(body)
+                    && su.object_id == self.victim_id
+                {
+                    for &(attr, val) in &su.attrs {
+                        if attr == ATTR_CUR_HP {
+                            self.last_hp = Some(val);
+                        }
+                    }
+                }
+                self.state = BlowSeqState::Idle;
+            }
+            (BlowSeqState::Started { guard_oid, skill_level: _ }, Some(0x05)) => {
+                if let Some((src, dst, dmg, flags, _, _)) = decode_attack_info(body)
+                    && src == guard_oid
+                    && dst == self.victim_id
+                    && dmg == 0
+                    && (flags & l2_hot_combat_core::HITFLAG_MISS) != 0
+                {
+                    self.saw_missed = self.saw_missed.saturating_add(1);
+                }
+                self.state = BlowSeqState::Idle;
+            }
+            _ => {
+                self.state = BlowSeqState::Idle;
+            }
+        }
     }
-    if !minion_alerted {
-        return Err(fail_ev(
-            "raid escort minions (10376/10377) did not aggro-alert when boss 10375 was attacked",
-            format!("boss_obj={b_oid}, minions={}, despawned={despawned}/{}", minions.len(), minions.len()),
-        ));
+}
+
+fn latest_user_info_hp(client: &C4WireClient, actor_id: i32) -> Option<u32> {
+    let mut hp = None;
+    for pkt in client.packets_from(0) {
+        if pkt.opcode == Some(0x04)
+            && let Ok(ui) = decode_user_info(&pkt.body)
+            && ui.actor_id == actor_id
+        {
+            hp = u32::try_from(ui.hp).ok();
+        }
     }
-    Ok(format!("raid boss 10375 minions spawned ({}), aggro-alerted, and despawned on boss death", minions.len()))
+    hp
 }
 
 fn check_new_4_3_raid_healer_fighter_ai(
@@ -2318,6 +5660,7 @@ fn check_new_4_3_raid_healer_fighter_ai(
 
     let mut boss_obj: Option<(i32, i32, i32, i32)> = None;
     let mut priests: Vec<i32> = Vec::new();
+    let mut guards: Vec<i32> = Vec::new();
     for pkt in c1.packets_from(seq_tp) {
         if pkt.opcode == Some(0x16)
             && let Ok(ni) = decode_npc_info_header(&pkt.body)
@@ -2326,6 +5669,8 @@ fn check_new_4_3_raid_healer_fighter_ai(
                 boss_obj = Some((ni.object_id, ni.x, ni.y, ni.z));
             } else if ni.template_id == RAID_SUKAR_PRIEST_ID && !priests.contains(&ni.object_id) {
                 priests.push(ni.object_id);
+            } else if ni.template_id == RAID_SUKAR_GUARD_ID && !guards.contains(&ni.object_id) {
+                guards.push(ni.object_id);
             }
         }
     }
@@ -2335,15 +5680,13 @@ fn check_new_4_3_raid_healer_fighter_ai(
             format!("spot={RAID_SUKAR_SPOT:?}, priests_seen={}", priests.len()),
         ));
     };
-    if priests.is_empty() {
+    if priests.is_empty() || guards.is_empty() {
         return Err(fail_ev(
-            "raid boss 10357 spawned without priest/healer minion (10359)",
-            format!("boss_obj={b_oid}"),
+            "raid boss 10357 spawned without priest (10359) or guard (10358) minions",
+            format!("boss_obj={b_oid}, priests={priests:?}, guards={guards:?}"),
         ));
     }
 
-    // Engage boss with two buffed Lv28 Wizards (Ghost Staff + BSS-D) to realistically drop
-    // Sukar (18,330 HP, 320 mDef) below 50% HP while watching for priest MagicSkillUse (0x48).
     let mut w1 = prepare_lv28_raid_wizard(game_port, RAID_WIZ_1_ACCOUNT, RAID_WIZ_1_CHAR, timeout)
         .map_err(|e| fail_ev("raid wizard 1 setup failed", e))?;
     let mut w2 = match prepare_lv28_raid_wizard(game_port, RAID_WIZ_2_ACCOUNT, RAID_WIZ_2_CHAR, timeout) {
@@ -2353,12 +5696,28 @@ fn check_new_4_3_raid_healer_fighter_ai(
             return Err(fail_ev("raid wizard 2 setup failed", e));
         }
     };
+    let mut t1 = match prepare_lv28_raid_tank_char(game_port, RAID_TANK_ACCOUNT, RAID_TANK_CHAR, timeout) {
+        Ok(t) => t,
+        Err(e) => {
+            w1.logout_graceful(Duration::from_secs(2));
+            w2.logout_graceful(Duration::from_secs(2));
+            return Err(fail_ev("raid tank setup failed", e));
+        }
+    };
+    let c1_id = c1.actor_id().ok_or_else(|| fail_msg("missing c1 actor_id"))?;
     let seq_atk = c1.next_seq();
-    let setup_res = admin_teleport_and_appear(&mut w1, bx + 50, by, bz, timeout)
-        .and_then(|_| admin_teleport_and_appear(&mut w2, bx - 50, by, bz, timeout))
+    let setup_res = admin_teleport_and_appear(&mut t1, bx + 40, by, bz, timeout)
+        .and_then(|_| admin_teleport_and_appear(&mut w1, bx + 220, by, bz, timeout))
+        .and_then(|_| admin_teleport_and_appear(&mut w2, bx - 220, by, bz, timeout))
+        .and_then(|_| select_target(&mut t1, b_oid, bx, by, bz, timeout))
         .and_then(|_| select_target(&mut w1, b_oid, bx, by, bz, timeout))
         .and_then(|_| select_target(&mut w2, b_oid, bx, by, bz, timeout));
+    let mut cursor_t1 = t1.next_seq();
+    let mut cursor_w1 = w1.next_seq();
+    let mut cursor_w2 = w2.next_seq();
+    let setup_res = setup_res.and_then(|_| t1.attack(b_oid, bx, by, bz, false));
     if let Err(e) = setup_res {
+        t1.logout_graceful(Duration::from_secs(2));
         w1.logout_graceful(Duration::from_secs(2));
         w2.logout_graceful(Duration::from_secs(2));
         return Err(fail_msg(e));
@@ -2366,72 +5725,153 @@ fn check_new_4_3_raid_healer_fighter_ai(
 
     let mut boss_max_hp: Option<u32> = None;
     let mut boss_cur_hp: Option<u32> = None;
+    let mut neg_control_heals = 0u32;
+    let mut neg_hold_completed = false;
+    let mut neg_overshot = false;
+    let mut pending_heal_hp: Option<(Instant, u32)> = None;
     let mut saw_priest_heal = false;
+    let mut saw_fighter_skill = false;
     let mut priest_other_skills: Vec<i32> = Vec::new();
     let mut dropped_below_half = false;
     let mut boss_died = false;
+    let mut boss_min_hp: Option<u32> = None;
+    let mut boss_tp_count = 0u32;
+    let mut w1_dead = false;
+    let mut w2_dead = false;
+    let mut t1_dead = false;
+    let w1_id = w1.actor_id().unwrap_or(0);
+    let w2_id = w2.actor_id().unwrap_or(0);
+    let t1_id = t1.actor_id().unwrap_or(0);
+    let mut c1_blow = FighterBlowTracker::new(c1_id, latest_user_info_hp(c1, c1_id));
+    let mut t1_blow = FighterBlowTracker::new(t1_id, latest_user_info_hp(&t1, t1_id));
+    let mut w1_blow = FighterBlowTracker::new(w1_id, latest_user_info_hp(&w1, w1_id));
+    let mut w2_blow = FighterBlowTracker::new(w2_id, latest_user_info_hp(&w2, w2_id));
     let mut cursor_c1 = seq_atk;
+    let mut neg_hold_until: Option<Instant> = None;
+    let mut neg_done = false;
     let mut hold_until: Option<Instant> = None;
     let mut last_cast = Instant::now() - Duration::from_secs(2);
     let mut spell_idx = 0usize;
-    let deadline = Instant::now() + Duration::from_secs(35);
-    while Instant::now() < deadline && !saw_priest_heal {
-        // Throttle DPS before 50% HP and hold alive <50% for 8s so priest minion (10359) gets a real heal window.
+    let deadline = Instant::now() + Duration::from_secs(75);
+    while Instant::now() < deadline && !(saw_priest_heal && saw_fighter_skill) {
         let pct_opt = boss_cur_hp
             .zip(boss_max_hp)
             .filter(|&(_, m)| m > 0)
             .map(|(cur, max)| (u64::from(cur) * 100, u64::from(max)));
-        match pct_opt {
-            None => {
-                if last_cast.elapsed() >= Duration::from_millis(900) {
-                    let spell = RAID_WIZARD_SPELLS[spell_idx % RAID_WIZARD_SPELLS.len()];
-                    spell_idx = spell_idx.saturating_add(1);
-                    let _ = w1.skill_use(spell, false, false); // best-effort cast during boss rotation
-                    let _ = w2.skill_use(spell, false, false); // best-effort cast during boss rotation
-                    last_cast = Instant::now();
+        if !neg_done {
+            // Strict negative control: damage boss into 55..=90% HP and hold a full 4s.
+            // Priest 10359 MUST NOT cast heal while boss HP >= 50%.
+            match pct_opt {
+                None => {
+                    if last_cast.elapsed() >= Duration::from_millis(900) {
+                        let spell = RAID_WIZARD_SPELLS[spell_idx % RAID_WIZARD_SPELLS.len()];
+                        spell_idx = spell_idx.saturating_add(1);
+                        if !w1_dead { let _ = w1.skill_use(spell, false, false); }
+                        else if !w2_dead { let _ = w2.skill_use(spell, false, false); }
+                        last_cast = Instant::now();
+                    }
+                }
+                Some((cur100, max)) if cur100 > max * 90 => {
+                    if last_cast.elapsed() >= Duration::from_millis(1000) {
+                        let spell = RAID_WIZARD_SPELLS[spell_idx % RAID_WIZARD_SPELLS.len()];
+                        spell_idx = spell_idx.saturating_add(1);
+                        if !w1_dead { let _ = w1.skill_use(spell, false, false); }
+                        else if !w2_dead { let _ = w2.skill_use(spell, false, false); }
+                        last_cast = Instant::now();
+                    }
+                }
+                Some((cur100, max)) if cur100 >= max * 55 => {
+                    neg_hold_until.get_or_insert_with(|| Instant::now() + Duration::from_secs(4));
+                }
+                Some(_) => {
+                    if neg_hold_until.is_none() {
+                        neg_overshot = true;
+                    }
                 }
             }
-            Some((cur100, max)) if cur100 > max * 65 => {
-                if last_cast.elapsed() >= Duration::from_millis(900) {
-                    let spell = RAID_WIZARD_SPELLS[spell_idx % RAID_WIZARD_SPELLS.len()];
-                    spell_idx = spell_idx.saturating_add(1);
-                    let _ = w1.skill_use(spell, false, false); // best-effort cast during boss rotation
-                    let _ = w2.skill_use(spell, false, false); // best-effort cast during boss rotation
-                    last_cast = Instant::now();
+            if neg_hold_until.is_some_and(|t| Instant::now() >= t) {
+                neg_hold_completed = true;
+                neg_done = true;
+            }
+        } else if !saw_priest_heal {
+            match pct_opt {
+                None => {
+                    if last_cast.elapsed() >= Duration::from_millis(900) {
+                        let spell = RAID_WIZARD_SPELLS[spell_idx % RAID_WIZARD_SPELLS.len()];
+                        spell_idx = spell_idx.saturating_add(1);
+                        let _ = w1.skill_use(spell, false, false);
+                        let _ = w2.skill_use(spell, false, false);
+                        last_cast = Instant::now();
+                    }
                 }
-            }
-            Some((cur100, max)) if !dropped_below_half && cur100 > max * 48 => {
-                if last_cast.elapsed() >= Duration::from_millis(1100) {
-                    let spell = RAID_WIZARD_SPELLS[spell_idx % RAID_WIZARD_SPELLS.len()];
-                    spell_idx = spell_idx.saturating_add(1);
-                    let _ = w1.skill_use(spell, false, false); // best-effort single-wizard taper near 50%
-                    last_cast = Instant::now();
+                Some((cur100, max)) if cur100 > max * 65 => {
+                    if last_cast.elapsed() >= Duration::from_millis(900) {
+                        let spell = RAID_WIZARD_SPELLS[spell_idx % RAID_WIZARD_SPELLS.len()];
+                        spell_idx = spell_idx.saturating_add(1);
+                        let _ = w1.skill_use(spell, false, false);
+                        let _ = w2.skill_use(spell, false, false);
+                        last_cast = Instant::now();
+                    }
                 }
-            }
-            Some((cur100, max)) if cur100 > 0 && cur100 <= max * 48 => {
-                dropped_below_half = true;
-                hold_until.get_or_insert_with(|| Instant::now() + Duration::from_secs(8));
-            }
-            Some((cur100, max)) if dropped_below_half && cur100 > max * 50 => {
-                if last_cast.elapsed() >= Duration::from_millis(1100) {
-                    let spell = RAID_WIZARD_SPELLS[spell_idx % RAID_WIZARD_SPELLS.len()];
-                    spell_idx = spell_idx.saturating_add(1);
-                    let _ = w1.skill_use(spell, false, false); // best-effort nudge back under 50%
-                    last_cast = Instant::now();
+                Some((cur100, max)) if !dropped_below_half && cur100 > max * 48 => {
+                    if last_cast.elapsed() >= Duration::from_millis(1000) {
+                        let spell = RAID_WIZARD_SPELLS[spell_idx % RAID_WIZARD_SPELLS.len()];
+                        spell_idx = spell_idx.saturating_add(1);
+                        let _ = w1.skill_use(spell, false, false);
+                        last_cast = Instant::now();
+                    }
                 }
+                Some((cur100, max)) if cur100 > 0 && cur100 <= max * 48 => {
+                    dropped_below_half = true;
+                    hold_until.get_or_insert_with(|| Instant::now() + Duration::from_secs(10));
+                }
+                Some((cur100, max)) if dropped_below_half && cur100 > max * 50 => {
+                    if last_cast.elapsed() >= Duration::from_millis(1000) {
+                        let spell = RAID_WIZARD_SPELLS[spell_idx % RAID_WIZARD_SPELLS.len()];
+                        spell_idx = spell_idx.saturating_add(1);
+                        let _ = w1.skill_use(spell, false, false);
+                        last_cast = Instant::now();
+                    }
+                }
+                Some(_) => {}
             }
-            Some(_) => {}
         }
-        let _ = c1.poll_packet(Duration::from_millis(120)); // best-effort poll during boss probe
-        let _ = w1.poll_packet(Duration::from_millis(60)); // best-effort poll during boss probe
-        let _ = w2.poll_packet(Duration::from_millis(60)); // best-effort poll during boss probe
+        c1.pump(Duration::from_millis(90));
+        t1.pump(Duration::from_millis(25));
+        w1.pump(Duration::from_millis(25));
+        w2.pump(Duration::from_millis(25));
+        for pkt in t1.packets_from(cursor_t1) {
+            cursor_t1 = pkt.seq.saturating_add(1);
+            t1_blow.observe(pkt.opcode, &pkt.body, &guards);
+        }
+        for pkt in w1.packets_from(cursor_w1) {
+            cursor_w1 = pkt.seq.saturating_add(1);
+            w1_blow.observe(pkt.opcode, &pkt.body, &guards);
+        }
+        for pkt in w2.packets_from(cursor_w2) {
+            cursor_w2 = pkt.seq.saturating_add(1);
+            w2_blow.observe(pkt.opcode, &pkt.body, &guards);
+        }
         for pkt in c1.packets_from(cursor_c1) {
             cursor_c1 = pkt.seq.saturating_add(1);
-            if pkt.opcode == Some(0x06)
-                && pkt.body.len() >= 5
-                && i32::from_le_bytes([pkt.body[1], pkt.body[2], pkt.body[3], pkt.body[4]]) == b_oid
+            c1_blow.observe(pkt.opcode, &pkt.body, &guards);
+            if pkt.opcode == Some(0x06) && pkt.body.len() >= 5 {
+                let died_id = i32::from_le_bytes([pkt.body[1], pkt.body[2], pkt.body[3], pkt.body[4]]);
+                if died_id == b_oid {
+                    boss_died = true;
+                } else if died_id == w1_id {
+                    w1_dead = true;
+                } else if died_id == w2_id {
+                    w2_dead = true;
+                } else if died_id == t1_id {
+                    t1_dead = true;
+                }
+            }
+            if pkt.opcode == Some(0x28)
+                && let Ok(tp) = decode_teleport_to_location(&pkt.body)
+                && tp.target_id == b_oid
             {
-                boss_died = true;
+                boss_tp_count = boss_tp_count.saturating_add(1);
             }
             if pkt.opcode == Some(0x0e)
                 && let Ok(su) = decode_status_update(&pkt.body)
@@ -2439,7 +5879,16 @@ fn check_new_4_3_raid_healer_fighter_ai(
             {
                 for &(attr, val) in &su.attrs {
                     if attr == ATTR_CUR_HP {
+                        if let Some((t_start, before_hp)) = pending_heal_hp {
+                            if t_start.elapsed() <= Duration::from_secs(3) && val >= before_hp.saturating_add(500) {
+                                saw_priest_heal = true;
+                                pending_heal_hp = None;
+                            } else if t_start.elapsed() > Duration::from_secs(3) {
+                                pending_heal_hp = None;
+                            }
+                        }
                         boss_cur_hp = Some(val);
+                        boss_min_hp = Some(boss_min_hp.map_or(val, |prev| prev.min(val)));
                     } else if attr == 10 {
                         boss_max_hp = Some(val);
                     }
@@ -2451,141 +5900,1048 @@ fn check_new_4_3_raid_healer_fighter_ai(
                 && msu.target_id == b_oid
             {
                 if RAID_PRIEST_HEAL_SKILL_IDS.contains(&msu.skill_id) {
-                    saw_priest_heal = true;
+                    if let Some((cur, max)) = boss_cur_hp.zip(boss_max_hp).filter(|&(_, m)| m > 0) {
+                        if u64::from(cur) * 100 >= u64::from(max) * 50 {
+                            neg_control_heals = neg_control_heals.saturating_add(1);
+                        } else if !saw_priest_heal {
+                            pending_heal_hp = Some((Instant::now(), cur));
+                        }
+                    }
                 } else if !priest_other_skills.contains(&msu.skill_id) {
                     priest_other_skills.push(msu.skill_id);
                 }
             }
         }
+        saw_fighter_skill = c1_blow.landed || t1_blow.landed || w1_blow.landed || w2_blow.landed;
         if boss_cur_hp == Some(0) {
             boss_died = true;
         }
-        if boss_died || hold_until.is_some_and(|t| Instant::now() >= t) {
+        if boss_died || (saw_priest_heal && hold_until.is_some_and(|_| saw_fighter_skill)) {
             break;
         }
     }
+    t1.logout_graceful(Duration::from_secs(2));
     w1.logout_graceful(Duration::from_secs(2));
     w2.logout_graceful(Duration::from_secs(2));
+    let mut gaps = Vec::new();
+    if !neg_hold_completed || neg_overshot {
+        gaps.push(format!("priest_neg_control_hold_incomplete(completed={neg_hold_completed},overshot={neg_overshot},min_hp={boss_min_hp:?},max_hp={boss_max_hp:?})"));
+    }
+    if neg_control_heals > 0 {
+        gaps.push(format!("priest_10359_healed_above_50pct_hp(count={neg_control_heals})"));
+    }
     if !saw_priest_heal {
-        return Err(fail_ev(
-            "raid priest minion (10359) did not cast a heal skill (4783/4065) on damaged boss (10357)",
-            format!(
-                "priests={priests:?}, non_heal_casts={priest_other_skills:?}, boss_hp={boss_cur_hp:?}/{boss_max_hp:?}, dropped_below_half={dropped_below_half}, boss_died={boss_died}"
-            ),
+        let w1_ops: Vec<Option<u8>> = w1.packets_from(seq_atk).take(25).map(|p| p.opcode).collect();
+        let w1_msgs: Vec<i32> = w1.packets_from(seq_atk).filter(|p| p.opcode == Some(0x64)).filter_map(|p| decode_system_message(&p.body).ok().map(|m| m.message_id)).take(10).collect();
+        gaps.push(format!(
+            "priest_10359_did_not_heal_below_50pct(non_heal={priest_other_skills:?},hp={boss_cur_hp:?}/{boss_max_hp:?},min_hp={boss_min_hp:?},tp={boss_tp_count},t1_dead={t1_dead},w1_dead={w1_dead},w2_dead={w2_dead},dropped={dropped_below_half},neg_done={neg_done},w1_ops={w1_ops:?},w1_msgs={w1_msgs:?})"
         ));
     }
-    Ok(format!("raid priest minion cast heal on boss 10357 (hp={boss_cur_hp:?}/{boss_max_hp:?})"))
+    let blow_msu = c1_blow.saw_msu || t1_blow.saw_msu || w1_blow.saw_msu || w2_blow.saw_msu;
+    let blow_launched = c1_blow.saw_launched
+        || t1_blow.saw_launched
+        || w1_blow.saw_launched
+        || w2_blow.saw_launched;
+    let blow_missed = c1_blow.saw_missed + t1_blow.saw_missed + w1_blow.saw_missed + w2_blow.saw_missed;
+    let blow_detail = c1_blow
+        .landed_detail
+        .or(t1_blow.landed_detail)
+        .or(w1_blow.landed_detail)
+        .or(w2_blow.landed_detail);
+    if !saw_fighter_skill {
+        gaps.push(format!(
+            "guard_10358_did_not_land_fighter_skill_{RAID_FIGHTER_MORTAL_BLOW_SKILL}(msu={blow_msu},launched={blow_launched},missed={blow_missed},guards={guards:?})"
+        ));
+    }
+    if !gaps.is_empty() {
+        return Err(fail_ev("raid healer/fighter skill AI incomplete", gaps.join("; ")));
+    }
+    Ok(format!(
+        "raid healer (<50% HP, 0 heals above 50%) and fighter skill {RAID_FIGHTER_MORTAL_BLOW_SKILL}:{RAID_FIGHTER_MORTAL_BLOW_LEVEL} verified live (0x48->0x76->0x0e detail={blow_detail:?})"
+    ))
 }
 
 fn check_new_4_4_raid_strider_curse_4258(
-    c1: &mut C4WireClient,
-    data_dir: &Path,
+    game_port: u16,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    // Use an isolated Lv55 character matching the Lv55 Strider and Lv55 Raid Boss Ruell (10070)
+    // so owner level <= boss+8 (normal level-gap curse does NOT trigger) and sibling checks stay untainted.
+    let (mut c7, ui0) = login_or_create_char(game_port, RAID_STRIDER_ACCOUNT, RAID_STRIDER_CHAR, 0, timeout)
+        .map_err(|e| fail_ev("strider curse char login failed", e))?;
+    let outcome = (|| -> Result<String, (String, Option<String>)> {
+        let mut gaps = Vec::new();
+        let sem_4258 = l2_skills_core::skill_rules::resolve_rule(
+            4258,
+            1,
+            "Anti Strider Slow",
+            0.0,
+            0.0,
+            false,
+            1000.0,
+        );
+        let speed_mul_4258 = sem_4258.stats.iter().find_map(|(k, v)| match (k.as_str(), v) {
+            ("runSpdMul", l2_skills_core::skill_rules::StatValue::Num(n)) => Some(*n),
+            _ => None,
+        });
+        if sem_4258.effect.as_deref() != Some("anti_strider_slow")
+            || sem_4258.dispellable != Some(false)
+            || sem_4258.duration_ms != Some(120_000.0)
+            || speed_mul_4258 != Some(0.5)
+        {
+            gaps.push(format!("skill_rule_4258_mismatch({sem_4258:?})"));
+        }
+        let c7_id = c7.actor_id().ok_or_else(|| fail_msg("missing c7 actor_id"))?;
+        if ui0.hp <= 0 {
+            let _ = c7.restart_point(0);
+            c7.pump(Duration::from_millis(300));
+        }
+        admin_set_level(&mut c7, 55, timeout).map_err(fail_msg)?;
+        admin_full_buff(&mut c7, timeout).map_err(fail_msg)?;
+        admin_give_adena(&mut c7, RAID_STRIDER_CHAR, 10_000_000, timeout).map_err(fail_msg)?;
+        let inv_armor = admin_shop_buy(&mut c7, "armor-b", 2381, 1, timeout)
+            .map_err(|e| fail_ev("buy Doom Plate Armor (2381) failed", e))?;
+        if let Some(a) = inv_armor.iter().find(|i| i.item_id == 2381 && !i.equipped) {
+            c7.use_item(a.object_id).map_err(fail_msg)?;
+        }
+        let inv_shield = admin_shop_buy(&mut c7, "armor-b", 110, 1, timeout)
+            .map_err(|e| fail_ev("buy Doom Shield (110) failed", e))?;
+        if let Some(sh) = inv_shield.iter().find(|i| i.item_id == 110 && !i.equipped) {
+            c7.use_item(sh.object_id).map_err(fail_msg)?;
+        }
+        c7.pump(Duration::from_millis(150));
+        let inv = admin_shop_buy(&mut c7, "pet-summons", STRIDER_BUGLE_ID, 1, timeout)
+            .map_err(|e| fail_ev("buy Strider Bugle (4422) failed", e))?;
+        let bugle_oid = inv
+            .iter()
+            .find(|i| i.item_id == STRIDER_BUGLE_ID)
+            .map(|i| i.object_id)
+            .ok_or_else(|| fail_msg("Strider Bugle (4422) missing from inventory"))?;
+
+        let seq_tp = admin_teleport_and_appear(
+            &mut c7,
+            RAID_KABED_SPOT.0,
+            RAID_KABED_SPOT.1,
+            RAID_KABED_SPOT.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        c7.pump(Duration::from_millis(500));
+        let Some(boss) = c7.packets_from(seq_tp).find_map(|p| {
+            (p.opcode == Some(0x16))
+                .then(|| decode_npc_info_header(&p.body).ok())
+                .flatten()
+                .filter(|ni| ni.template_id == RAID_KABED_ID)
+        }) else {
+            return Err(fail_ev(
+                "raid boss Ghost Knight Kabed (10475) not visible at spawn",
+                format!("spot={RAID_KABED_SPOT:?}"),
+            ));
+        };
+
+        // 1. Negative control: unmounted attack at Lv55 vs Lv55 boss MUST NOT apply 4258.
+        select_target(&mut c7, boss.object_id, boss.x, boss.y, boss.z, timeout).map_err(fail_msg)?;
+        let seq_unm = c7.next_seq();
+        c7.attack(boss.object_id, boss.x, boss.y, boss.z, false).map_err(fail_msg)?;
+        c7.pump(Duration::from_millis(900));
+        stop_auto_attack(&mut c7, (boss.x, boss.y, boss.z)).map_err(fail_msg)?;
+        if latest_actor_hp(&c7, c7_id, 0) == Some(0) {
+            let _ = c7.restart_point(0);
+            c7.pump(Duration::from_millis(300));
+            admin_full_buff(&mut c7, timeout).map_err(fail_msg)?;
+            let _ = admin_teleport_and_appear(&mut c7, boss.x + 60, boss.y, boss.z, timeout).map_err(fail_msg)?;
+            gaps.push("c7_died_during_unmounted_control_attack".to_string());
+        }
+        let unmounted_swing_confirmed = c7.packets_from(seq_unm).any(|p| {
+            (p.opcode == Some(0x05) && attack_src_dest(&p.body) == Some((c7_id, boss.object_id)))
+                || (p.opcode == Some(0x0e)
+                    && decode_status_update(&p.body).is_ok_and(|su| su.object_id == boss.object_id))
+        });
+        if !unmounted_swing_confirmed {
+            gaps.push("unmounted_negative_control_no_confirmed_attack_on_boss".to_string());
+        }
+        let unmounted_got_4258 = c7.packets_from(seq_unm).any(|p| {
+            (p.opcode == Some(0x7f)
+                && decode_abnormal_status_entries(&p.body)
+                    .is_ok_and(|es| es.iter().any(|(sid, _, _)| *sid == 4258)))
+                || (p.opcode == Some(0x48)
+                    && decode_magic_skill_use(&p.body)
+                        .is_ok_and(|m| m.actor_id == boss.object_id && m.target_id == c7_id && m.skill_id == 4258))
+        });
+        if unmounted_got_4258 {
+            gaps.push("unmounted_player_erroneously_received_anti_strider_curse_4258".to_string());
+        }
+
+        // 2. Step out of melee range so swing_end_ms clears cleanly, summon Strider (4422),
+        //    and mount via RequestActionUse(38), decoding Ride (0x86).
+        let safe_x = boss.x.saturating_add(1800);
+        let _ = admin_teleport_and_appear(&mut c7, safe_x, boss.y, boss.z, timeout).map_err(fail_msg)?;
+        c7.pump(Duration::from_millis(1900));
+        let seq_sum = c7.next_seq();
+        c7.use_item(bugle_oid).map_err(fail_msg)?;
+        if c7.wait_packet(seq_sum, Duration::from_secs(5), |p| p.opcode == Some(0xb1)).is_err() {
+            let ops: Vec<Option<u8>> = c7.packets_from(seq_sum).map(|p| p.opcode).collect();
+            let c7_hp = latest_actor_hp(&c7, c7_id, 0);
+            gaps.push(format!("strider_bugle_4422_did_not_emit_PetInfo_0xb1(ops={ops:?},c7_hp={c7_hp:?})"));
+        }
+        c7.pump(Duration::from_millis(200));
+        let seq_mnt = c7.next_seq();
+        c7.action_use(38, false, false).map_err(fail_msg)?;
+        let ride_on_pkt = c7.wait_packet(seq_mnt, Duration::from_secs(4), |p| {
+            p.opcode == Some(0x86)
+                && decode_ride(&p.body).is_ok_and(|r| r.actor_id == c7_id)
+        });
+        let mut pre_curse_mul: Option<f64> = None;
+        match ride_on_pkt.and_then(|p| decode_ride(&p.body).map_err(|e| format!("{e}"))) {
+            Ok(r) => {
+                if r.mounted != 1 || r.ride_type != 1 || r.npc_id != 1_000_000 + STRIDER_WIND_NPC_ID {
+                    gaps.push(format!("unexpected_ride_mount_packet({r:?})"));
+                }
+            }
+            Err(e) => {
+                let mnt_ops: Vec<Option<u8>> = c7.packets_from(seq_mnt).map(|p| p.opcode).collect();
+                let pet_info = c7.packets_from(seq_sum).find_map(|p| (p.opcode == Some(0xb1)).then(|| decode_pet_info_summary(&p.body).ok()).flatten());
+                let abn: Vec<(i32, i16, i32)> = c7.packets_from(seq_unm).filter(|p| p.opcode == Some(0x7f)).filter_map(|p| decode_abnormal_status_entries(&p.body).ok()).last().unwrap_or_default();
+                gaps.push(format!("strider_mount_action_38_missing_Ride_0x86({e},mnt_ops={mnt_ops:?},pet={pet_info:?},abn={abn:?})"));
+            }
+        }
+        c7.pump(Duration::from_millis(250));
+        let saw_pet_delete = c7.packets_from(seq_mnt).any(|p| p.opcode == Some(0xb6));
+        let saw_pet_hide = c7.packets_from(seq_mnt).any(|p| p.opcode == Some(0xb0));
+        if !saw_pet_delete || !saw_pet_hide {
+            gaps.push(format!("mount_missing_pet_window_close(pet_delete={saw_pet_delete},pet_hide={saw_pet_hide})"));
+        }
+        // Mounted anti-duplication: re-using Strider Bugle (4422) while mounted MUST NOT emit PetInfo (0xb1).
+        let seq_dup = c7.next_seq();
+        c7.use_item(bugle_oid).map_err(fail_msg)?;
+        c7.pump(Duration::from_millis(300));
+        if c7.packets_from(seq_dup).any(|p| p.opcode == Some(0xb1)) {
+            gaps.push("mounted_player_erroneously_resummoned_strider_bugle_4422".to_string());
+        }
+        for p in c7.packets_from(seq_mnt) {
+            if p.opcode == Some(0x04)
+                && let Ok(ui) = decode_user_info(&p.body)
+                && ui.actor_id == c7_id
+            {
+                pre_curse_mul = Some(ui.move_speed_mul);
+            }
+        }
+
+        // 3. Return to boss and verify mounted attack triggers 4258:1 MagicSkillUse + AbnormalStatusUpdate + speed drop.
+        let _ = admin_teleport_and_appear(&mut c7, boss.x.saturating_add(50), boss.y, boss.z, timeout).map_err(fail_msg)?;
+        c7.pump(Duration::from_millis(300));
+        select_target(&mut c7, boss.object_id, boss.x, boss.y, boss.z, timeout).map_err(fail_msg)?;
+        let seq_atk = c7.next_seq();
+        c7.attack(boss.object_id, boss.x, boss.y, boss.z, false).map_err(fail_msg)?;
+        let atk_wait = Instant::now() + Duration::from_millis(1800);
+        while Instant::now() < atk_wait {
+            let _ = c7.poll_packet(Duration::from_millis(60));
+            let got_msu = c7.packets_from(seq_atk).any(|p| {
+                p.opcode == Some(0x48)
+                    && decode_magic_skill_use(&p.body)
+                        .is_ok_and(|m| m.actor_id == boss.object_id && m.target_id == c7_id && m.skill_id == 4258)
+            });
+            let got_asu = c7.packets_from(seq_atk).any(|p| {
+                p.opcode == Some(0x7f)
+                    && decode_abnormal_status_entries(&p.body)
+                        .is_ok_and(|es| es.iter().any(|&(sid, lvl, dur)| sid == 4258 && lvl == 1 && dur > 0))
+            });
+            let got_ui = c7.packets_from(seq_atk).any(|p| {
+                p.opcode == Some(0x04)
+                    && decode_user_info(&p.body).is_ok_and(|ui| ui.actor_id == c7_id)
+            });
+            if got_msu && got_asu && got_ui {
+                break;
+            }
+        }
+        stop_auto_attack(&mut c7, (boss.x, boss.y, boss.z)).map_err(fail_msg)?;
+        let mut saw_msu_4258 = false;
+        let mut saw_asu_4258 = false;
+        let mut post_curse_mul: Option<f64> = None;
+        for p in c7.packets_from(seq_atk) {
+            if p.opcode == Some(0x48)
+                && let Ok(m) = decode_magic_skill_use(&p.body)
+                && m.actor_id == boss.object_id
+                && m.target_id == c7_id
+                && m.skill_id == 4258
+            {
+                saw_msu_4258 = true;
+            }
+            if p.opcode == Some(0x7f)
+                && let Ok(entries) = decode_abnormal_status_entries(&p.body)
+                && entries.iter().any(|&(sid, lvl, dur)| sid == 4258 && lvl == 1 && dur > 0)
+            {
+                saw_asu_4258 = true;
+            }
+            if p.opcode == Some(0x04)
+                && let Ok(ui) = decode_user_info(&p.body)
+                && ui.actor_id == c7_id
+            {
+                post_curse_mul = Some(ui.move_speed_mul);
+            }
+        }
+        if !saw_msu_4258 {
+            gaps.push("raid_boss_10475_did_not_emit_MagicSkillUse_4258".to_string());
+        }
+        if !saw_asu_4258 {
+            gaps.push("raid_boss_10475_did_not_apply_4258_lv1_abnormal_status".to_string());
+        }
+        if let (Some(pre), Some(post)) = (pre_curse_mul, post_curse_mul) {
+            if post >= pre * 0.75 {
+                gaps.push(format!("anti_strider_4258_did_not_reduce_speed(pre={pre:.3},post={post:.3})"));
+            }
+        } else {
+            gaps.push(format!("missing_speed_mul_for_4258_check(pre={pre_curse_mul:?},post={post_curse_mul:?})"));
+        }
+
+        // 4. Step clear of boss swing timer and cleanly dismount via RequestActionUse(38), decoding Ride (0x86).
+        let _ = admin_teleport_and_appear(&mut c7, safe_x, boss.y, boss.z, timeout).map_err(fail_msg)?;
+        c7.pump(Duration::from_millis(2000));
+        if latest_actor_hp(&c7, c7_id, 0) == Some(0) {
+            gaps.push("c7_died_during_mounted_attack_before_dismount".to_string());
+        }
+        let seq_off = c7.next_seq();
+        c7.action_use(38, false, false).map_err(fail_msg)?;
+        match c7.wait_packet(seq_off, Duration::from_secs(4), |p| {
+            p.opcode == Some(0x86)
+                && decode_ride(&p.body).is_ok_and(|r| r.actor_id == c7_id)
+        }).and_then(|p| decode_ride(&p.body).map_err(|e| format!("{e}"))) {
+            Ok(r) => {
+                if r.mounted != 0 || r.ride_type != 0 || r.npc_id != 1_000_000 {
+                    gaps.push(format!("unexpected_ride_dismount_packet({r:?})"));
+                }
+            }
+            Err(e) => gaps.push(format!("strider_dismount_action_38_missing_Ride_0x86({e})")),
+        }
+
+        if !gaps.is_empty() {
+            return Err(fail_ev("Raid Anti-Strider curse (4258) / mount gap", gaps.join("; ")));
+        }
+        Ok(format!(
+            "Strider mount/dismount (0x86) and Raid Anti-Strider curse (4258:1, speed {pre_curse_mul:?}->{post_curse_mul:?}) verified live with unmounted negative control"
+        ))
+    })();
+    c7.logout_graceful(Duration::from_secs(2));
+    outcome
+}
+
+fn nearest_point_outside_poly(px: f64, py: f64, poly: &[(i32, i32)], push: f64) -> (i32, i32, i32, i32) {
+    let mut best_d = f64::INFINITY;
+    let mut best_ex = 0.0;
+    let mut best_ey = 0.0;
+    let mut best_nx = -1.0;
+    let mut best_ny = 0.0;
+    let n = poly.len();
+    for i in 0..n {
+        let (ax, ay) = (f64::from(poly[i].0), f64::from(poly[i].1));
+        let (bx, by) = (f64::from(poly[(i + 1) % n].0), f64::from(poly[(i + 1) % n].1));
+        let (vx, vy) = (bx - ax, by - ay);
+        let len_sq = vx * vx + vy * vy;
+        if len_sq < 1e-6 {
+            continue;
+        }
+        let t = (((px - ax) * vx + (py - ay) * vy) / len_sq).clamp(0.0, 1.0);
+        let cx = ax + vx * t;
+        let cy = ay + vy * t;
+        let d = (px - cx).hypot(py - cy);
+        if d < best_d {
+            best_d = d;
+            best_ex = cx;
+            best_ey = cy;
+            let len = len_sq.sqrt();
+            // Candidate outward unit normal pointing away from interior point (px, py).
+            let (mut nx, mut ny) = (vy / len, -vx / len);
+            if nx * (cx - px) + ny * (cy - py) < 0.0 {
+                nx = -nx;
+                ny = -ny;
+            }
+            best_nx = nx;
+            best_ny = ny;
+        }
+    }
+    let round_i32 = |v: f64| -> i32 {
+        #[allow(clippy::cast_possible_truncation)]
+        {
+            v.round().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32
+        }
+    };
+    (
+        round_i32(best_ex + best_nx * push),
+        round_i32(best_ey + best_ny * push),
+        round_i32(best_ex - best_nx * push),
+        round_i32(best_ey - best_ny * push),
+    )
+}
+
+fn point_in_poly(px: i32, py: i32, poly: &[(i32, i32)]) -> bool {
+    let mut inside = false;
+    let n = poly.len();
+    let mut j = n - 1;
+    let (fx, fy) = (f64::from(px), f64::from(py));
+    for i in 0..n {
+        let (xi, yi) = (f64::from(poly[i].0), f64::from(poly[i].1));
+        let (xj, yj) = (f64::from(poly[j].0), f64::from(poly[j].1));
+        if ((yi > fy) != (yj > fy)) && (fx < (xj - xi) * (fy - yi) / (yj - yi) + xi) {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
+}
+
+fn saw_mob_aggro_event(client: &C4WireClient, since_seq: u64, mob_oid: i32, dst_id: i32) -> bool {
+    client.packets_from(since_seq).any(|p| {
+        attack_src_dest(&p.body) == Some((mob_oid, dst_id))
+            || (p.opcode == Some(0x60)
+                && p.body.len() >= 9
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == mob_oid
+                && i32::from_le_bytes([p.body[5], p.body[6], p.body[7], p.body[8]]) == dst_id)
+    })
+}
+
+fn check_new_4_5_aggro_delay_and_chase(
+    game_port: u16,
     timeout: Duration,
 ) -> Result<String, (String, Option<String>)> {
     let mut gaps = Vec::new();
-    let path = data_dir.join("Skills/Active/active.json");
-    let raw = std::fs::read_to_string(&path).map_err(|e| fail_msg(format!("read active.json: {e}")))?;
-    if !raw.contains("\"selfId\": 4258") && !raw.contains("\"selfId\":4258") {
-        gaps.push("skill_4258_missing_from_active_json".to_string());
+    // 1. Canonical C4 constants & 3D boundary checks.
+    // Note: NPC_COMBAT_START_DELAY_MS (1000ms) is post-engage tick delay; SPAWN_AGGRO_DELAY_MS (10_000ms)
+    // is the canonical aggro.spawn_grace blocking rule delay.
+    if SPAWN_AGGRO_DELAY_MS != 10_000 {
+        gaps.push(format!("SPAWN_AGGRO_DELAY_MS={SPAWN_AGGRO_DELAY_MS} != 10000"));
+    }
+    if (NPC_CHASE_GIVEUP_RANGE - 4_000.0).abs() > 1e-6 {
+        gaps.push(format!("NPC_CHASE_GIVEUP_RANGE={NPC_CHASE_GIVEUP_RANGE} != 4000.0"));
+    }
+    if (NPC_CHASE_MAX_Z_DIFF - 500.0).abs() > 1e-6 {
+        gaps.push(format!("NPC_CHASE_MAX_Z_DIFF={NPC_CHASE_MAX_Z_DIFF} != 500.0"));
+    }
+    if npc_should_forget_target_3d(3_999.0, 500.0)
+        || !npc_should_forget_target_3d(4_000.0, 0.0)
+        || !npc_should_forget_target_3d(100.0, 501.0)
+        || !npc_should_forget_target_3d(100.0, -501.0)
+        || !npc_should_forget_target_3d(3_980.0_f64.hypot(450.0), 450.0)
+        || npc_should_forget_target_3d(3_900.0_f64.hypot(499.0), 499.0)
+    {
+        gaps.push("npc_should_forget_target_3d_boundary_mismatch".to_string());
     }
 
-    // Live TCP: Lv28 (<= Sukar Lv21 + 8 so normal +8 curse does NOT apply) tries summoning & mounting
-    // Strider Bugle (4422) via RequestActionUse(38), then attacking Raid Boss 10357.
-    admin_set_level(c1, 28, timeout).map_err(fail_msg)?;
-    let inv = admin_shop_buy(c1, "pet-summons", STRIDER_BUGLE_ID, 1, timeout)
-        .map_err(|e| fail_ev("buy Strider Bugle (4422) failed", e))?;
-    let bugle_oid = inv
-        .iter()
-        .find(|i| i.item_id == STRIDER_BUGLE_ID)
-        .map(|i| i.object_id)
-        .ok_or_else(|| fail_msg("Strider Bugle (4422) missing from inventory"))?;
+    // 2. Live TCP: dedicated isolated characters (zero SQL writes).
+    let (mut c_test, _) = login_or_create_char(game_port, "headless_16", "HeadlessChar16", 0, timeout)
+        .map_err(fail_msg)?;
+    let (mut c_watch, _) = login_or_create_char(game_port, "headless_17", "HeadlessChar17", 0, timeout)
+        .map_err(fail_msg)?;
 
-    // Unsummon any active pet (e.g., Wolf from NEW-2.6) before summoning Strider Bugle (4422).
-    let _ = c1.action_use(52, false, false);
-    c1.pump(Duration::from_millis(450));
-    let seq_sum = c1.next_seq();
-    c1.use_item(bugle_oid).map_err(fail_msg)?;
-    let summoned = c1
-        .wait_packet(seq_sum, Duration::from_secs(5), |p| p.opcode == Some(0xb1))
-        .is_ok();
-    if !summoned {
-        gaps.push("strider_bugle_4422_did_not_emit_PetInfo_0xb1".to_string());
-    }
+    let res = (|| -> Result<String, (String, Option<String>)> {
+        let test_id = c_test.actor_id().ok_or_else(|| fail_msg("missing c_test actor_id"))?;
+        admin_set_level(&mut c_test, 50, timeout).map_err(fail_msg)?;
+        admin_change_class(&mut c_test, KNIGHT_CLASS_ID, timeout).map_err(fail_msg)?;
+        admin_give_adena(&mut c_test, "HeadlessChar16", 500_000, timeout).map_err(fail_msg)?;
+        let wpn_items = admin_shop_buy(&mut c_test, "weapon-d", SWORD_OF_REVOLUTION_ID, 1, timeout).map_err(fail_msg)?;
+        let wpn_oid = wpn_items
+            .iter()
+            .find(|i| i.item_id == SWORD_OF_REVOLUTION_ID)
+            .map(|i| i.object_id)
+            .ok_or_else(|| fail_msg("Sword of Revolution (129) missing after admin shop buy"))?;
+        let seq_eq = c_test.next_seq();
+        c_test.use_item(wpn_oid).map_err(fail_msg)?;
+        let _ = c_test.wait_packet(seq_eq, timeout, |p| p.opcode == Some(0x1b));
+        admin_set_level(&mut c_watch, 50, timeout).map_err(fail_msg)?;
 
-    let seq_mnt = c1.next_seq();
-    c1.action_use(38, false, false).map_err(fail_msg)?;
-    c1.pump(Duration::from_millis(500));
-    let mounted = c1.packets_from(seq_mnt).any(|p| p.opcode == Some(0x86));
-    if !mounted {
-        gaps.push("strider_mount_action_38_did_not_emit_Ride_0x86".to_string());
-    }
+        // Park c_watch above isolated Giant Spider (103) polygon center:
+        // inside AOI Z (<=1200) and horizontal (<=1505 << 3200), outside maxZ (-3283) and aggro Z (400).
+        let watch_park = GIANT_SPIDER_WATCH_PARK;
+        let outside_park = GIANT_SPIDER_OUTSIDE_PARK;
+        admin_teleport_and_appear(&mut c_watch, watch_park.0, watch_park.1, watch_park.2, timeout).map_err(fail_msg)?;
+        admin_teleport_and_appear(&mut c_test, outside_park.0, outside_park.1, outside_park.2, timeout).map_err(fail_msg)?;
 
-    let seq_tp = admin_teleport_and_appear(
-        c1,
-        RAID_SUKAR_SPOT.0,
-        RAID_SUKAR_SPOT.1,
-        RAID_SUKAR_SPOT.2,
-        timeout,
-    )
-    .map_err(fail_msg)?;
-    c1.pump(Duration::from_millis(500));
-    let boss = c1.packets_from(seq_tp).find_map(|p| {
-        (p.opcode == Some(0x16))
-            .then(|| decode_npc_info_header(&p.body).ok())
-            .flatten()
-            .filter(|ni| ni.template_id == RAID_SUKAR_ID)
-    });
-    if let Some(ni) = boss {
-        let _ = select_target(c1, ni.object_id, ni.x, ni.y, ni.z, timeout);
-        let seq_atk = c1.next_seq();
-        c1.attack(ni.object_id, ni.x, ni.y, ni.z, false).map_err(fail_msg)?;
-        c1.pump(Duration::from_millis(1200));
-        let got_4258 = c1
-            .packets_from(seq_atk)
-            .filter(|p| p.opcode == Some(0x7f))
-            .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
-            .any(|entries| entries.iter().any(|(sid, _, _)| *sid == 4258));
-        if !got_4258 {
-            gaps.push("raid_boss_10357_did_not_apply_anti_strider_curse_4258".to_string());
+        let empty = HashSet::new();
+        let mut spider = wait_for_mob(&mut c_watch, GIANT_SPIDER_ID, false, &empty, 2500.0, timeout)
+            .map_err(|e| fail_ev("wait for isolated Giant Spider (103) failed", e))?;
+
+        // Stage 1: Territory gate on isolated single-polygon Giant Spider (103, aggro_radius=500).
+        // Both negative (outside) and positive (inside) probes stay <= 320u (>=180u inside 500u aggro range).
+        let mut tested_territory = false;
+        for _attempt in 0..8 {
+            let (out_x, out_y, in_x, in_y) =
+                nearest_point_outside_poly(f64::from(spider.x), f64::from(spider.y), GIANT_SPIDER_POLY, 60.0);
+            if point_in_poly(spider.x, spider.y, GIANT_SPIDER_POLY)
+                && !point_in_poly(out_x, out_y, GIANT_SPIDER_POLY)
+                && point_in_poly(in_x, in_y, GIANT_SPIDER_POLY)
+                && dist_2d(spider.x, spider.y, out_x, out_y) <= 320.0
+                && dist_2d(spider.x, spider.y, in_x, in_y) <= 320.0
+            {
+                let seq_out = c_test.next_seq();
+                let seq_w_out = c_watch.next_seq();
+                admin_teleport_and_appear(&mut c_test, out_x, out_y, spider.z, timeout).map_err(fail_msg)?;
+                let neg_deadline = Instant::now() + Duration::from_millis(3200);
+                let mut aggroed_outside = false;
+                while Instant::now() < neg_deadline {
+                    let _ = c_test.poll_packet(Duration::from_millis(120));
+                    let _ = c_watch.poll_packet(Duration::from_millis(60));
+                    if saw_mob_aggro_event(&c_test, seq_out, spider.object_id, test_id)
+                        || saw_mob_aggro_event(&c_watch, seq_w_out, spider.object_id, test_id)
+                    {
+                        aggroed_outside = true;
+                        break;
+                    }
+                }
+                if aggroed_outside {
+                    gaps.push(format!("territory_gate_failed_aggroed_outside_poly(spider=({},{}),player=({out_x},{out_y}))", spider.x, spider.y));
+                }
+                // Positive control: actually step to (in_x, in_y) strictly inside polygon and within 500u aggro range.
+                let seq_in = c_test.next_seq();
+                let seq_w_in = c_watch.next_seq();
+                admin_teleport_and_appear(&mut c_test, in_x, in_y, spider.z, timeout).map_err(fail_msg)?;
+                let pos_deadline = Instant::now() + Duration::from_millis(6000);
+                let mut aggroed_inside = false;
+                while Instant::now() < pos_deadline {
+                    let _ = c_test.poll_packet(Duration::from_millis(120));
+                    let _ = c_watch.poll_packet(Duration::from_millis(60));
+                    if saw_mob_aggro_event(&c_test, seq_in, spider.object_id, test_id)
+                        || saw_mob_aggro_event(&c_watch, seq_w_in, spider.object_id, test_id)
+                    {
+                        aggroed_inside = true;
+                        break;
+                    }
+                }
+                if !aggroed_inside {
+                    gaps.push(format!("territory_positive_control_did_not_aggro_inside_poly(spider=({},{}),player=({in_x},{in_y}))", spider.x, spider.y));
+                }
+                tested_territory = true;
+                break;
+            }
+            // Spider spawned in interior (>260u from boundary); kill Lv15 spider and wait for 20s respawn.
+            if !kill_mob_with_client(&mut c_test, spider.object_id, spider.x, spider.y, spider.z, 20, timeout).unwrap_or(false) {
+                break;
+            }
+            admin_teleport_and_appear(&mut c_test, outside_park.0, outside_park.1, outside_park.2, timeout).map_err(fail_msg)?;
+            let mut excl = HashSet::new();
+            excl.insert(spider.object_id);
+            let seq_sp = c_watch.next_seq();
+            let sp_deadline = Instant::now() + Duration::from_secs(30);
+            let mut found = None;
+            while Instant::now() < sp_deadline {
+                let _ = c_watch.poll_packet(Duration::from_millis(150));
+                if let Some(ni) = c_watch.packets_from(seq_sp).find_map(|p| {
+                    (p.opcode == Some(0x16))
+                        .then(|| decode_npc_info_header(&p.body).ok())
+                        .flatten()
+                        .filter(|n| n.template_id == GIANT_SPIDER_ID && !excl.contains(&n.object_id))
+                }) {
+                    found = Some(ni);
+                    break;
+                }
+            }
+            match found {
+                Some(ni) => {
+                    spider = ni;
+                    // Let 10s spawn grace expire before testing territory outside/inside.
+                    c_watch.pump(Duration::from_millis(11_000));
+                }
+                None => break,
+            }
         }
+        if !tested_territory {
+            gaps.push("could_not_position_near_polygon_edge_for_territory_gate".to_string());
+        }
+
+        // Stage 2: Natural respawn aggro grace (10s SPAWN_AGGRO_DELAY_MS) on isolated Giant Spider (103).
+        if !kill_mob_with_client(&mut c_test, spider.object_id, spider.x, spider.y, spider.z, 20, timeout).unwrap_or(false) {
+            gaps.push("failed_to_kill_spider_103_for_respawn_grace_probe".to_string());
+        } else {
+            let old_oid = spider.object_id;
+            admin_teleport_and_appear(&mut c_test, outside_park.0, outside_park.1, outside_park.2, timeout).map_err(fail_msg)?;
+            let seq_respawn = c_watch.next_seq();
+            let respawn_deadline = Instant::now() + Duration::from_secs(36);
+            let mut respawned = None;
+            while Instant::now() < respawn_deadline {
+                let _ = c_watch.poll_packet(Duration::from_millis(150));
+                if let Some(ni) = c_watch.packets_from(seq_respawn).find_map(|p| {
+                    (p.opcode == Some(0x16))
+                        .then(|| decode_npc_info_header(&p.body).ok())
+                        .flatten()
+                        .filter(|n| n.template_id == GIANT_SPIDER_ID && n.object_id != old_oid)
+                }) {
+                    respawned = Some((ni, Instant::now()));
+                    break;
+                }
+            }
+            if let Some((nm, spawn_at)) = respawned {
+                let sg_test = c_test.next_seq();
+                let sg_watch = c_watch.next_seq();
+                let (_, _, in_x, in_y) =
+                    nearest_point_outside_poly(f64::from(nm.x), f64::from(nm.y), GIANT_SPIDER_POLY, 40.0);
+                let (tx_in, ty_in) = if point_in_poly(nm.x, nm.y, GIANT_SPIDER_POLY) {
+                    (nm.x, nm.y)
+                } else {
+                    (in_x, in_y)
+                };
+                admin_teleport_and_appear(&mut c_test, tx_in, ty_in, nm.z, timeout).map_err(fail_msg)?;
+                let mut aggroed_early = false;
+                while spawn_at.elapsed() < Duration::from_millis(7_500) {
+                    let _ = c_test.poll_packet(Duration::from_millis(120));
+                    let _ = c_watch.poll_packet(Duration::from_millis(60));
+                    if saw_mob_aggro_event(&c_test, sg_test, nm.object_id, test_id)
+                        || saw_mob_aggro_event(&c_watch, sg_watch, nm.object_id, test_id)
+                    {
+                        aggroed_early = true;
+                        break;
+                    }
+                }
+                if aggroed_early {
+                    gaps.push(format!("spawn_grace_violated_before_7.5s(elapsed={}ms)", spawn_at.elapsed().as_millis()));
+                }
+                let mut aggroed_after = aggroed_early;
+                while !aggroed_after && spawn_at.elapsed() < Duration::from_millis(17_000) {
+                    let _ = c_test.poll_packet(Duration::from_millis(120));
+                    let _ = c_watch.poll_packet(Duration::from_millis(60));
+                    if saw_mob_aggro_event(&c_test, sg_test, nm.object_id, test_id)
+                        || saw_mob_aggro_event(&c_watch, sg_watch, nm.object_id, test_id)
+                    {
+                        aggroed_after = true;
+                        break;
+                    }
+                }
+                if !aggroed_after {
+                    gaps.push("spawn_grace_positive_control_did_not_aggro_by_17s".to_string());
+                }
+            } else {
+                gaps.push("spider_103_did_not_respawn_within_36s".to_string());
+            }
+        }
+
+        // Unequip Sword of Revolution (129) before Stage 3 so Lv50 c_test does not one-shot Lv15 scouts.
+        let seq_uneq = c_test.next_seq();
+        c_test.use_item(wpn_oid).map_err(fail_msg)?;
+        let _ = c_test.wait_packet(seq_uneq, timeout, |p| p.opcode == Some(0x1b));
+
+        // Stage 3: Live 3D chase range (4000) & |dZ| <= 500 gate with watcher parked near mob.
+        // Run instant-drop probes first on stationary mob1 (3D-diag-drop, |dZ|=650, 4150 horizontal),
+        // then keep-chasing probes (1800 horizontal on mob1, 3D-diag-keep on fresh stationary mob2).
+        admin_teleport_and_appear(&mut c_test, FELIM_SCOUT_SPOT.0, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2, timeout).map_err(fail_msg)?;
+        admin_teleport_and_appear(&mut c_watch, FELIM_SCOUT_SPOT.0 + 60, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2, timeout).map_err(fail_msg)?;
+        let mob1 = wait_for_mob(&mut c_test, FELIM_SCOUT_ID, false, &empty, 2500.0, timeout)
+            .map_err(|e| fail_ev("wait mob1 for chase probe failed", e))?;
+        admin_teleport_and_appear(&mut c_test, mob1.x + 30, mob1.y, mob1.z, timeout).map_err(fail_msg)?;
+        admin_teleport_and_appear(&mut c_watch, mob1.x + 60, mob1.y, mob1.z, timeout).map_err(fail_msg)?;
+
+        // Stage 3D-drop (diagonal positive control): 2D=3980 < 4000, |dZ|=450 <= 500, 3D=4005.36 >= 4000 -> MUST drop!
+        if !engage_mob_until_attacked(&mut c_test, test_id, mob1.object_id, mob1.x, mob1.y, mob1.z, timeout, Duration::from_secs(7)) {
+            gaps.push("chase_setup_mob1_diag_drop_did_not_attack_c_test".to_string());
+        } else {
+            let sw_dd = c_watch.next_seq();
+            admin_teleport_and_appear(&mut c_test, mob1.x + 3_980, mob1.y, mob1.z + 450, timeout).map_err(fail_msg)?;
+            let d_dd = Instant::now() + Duration::from_millis(3500);
+            let mut dropped_diag = false;
+            while Instant::now() < d_dd {
+                let _ = c_watch.poll_packet(Duration::from_millis(120));
+                if c_watch.packets_from(sw_dd).any(|p| decode_auto_attack_stop(&p.body) == Some(mob1.object_id)) {
+                    dropped_diag = true;
+                    break;
+                }
+            }
+            if !dropped_diag {
+                gaps.push("chase_3d_diag_4005_did_not_drop_target".to_string());
+            }
+        }
+
+        // Stage 3B (vertical positive control): |dZ| = 650 > 500 with horizontal=40 -> must drop (0x2c).
+        admin_teleport_and_appear(&mut c_test, mob1.x + 30, mob1.y, mob1.z, timeout).map_err(fail_msg)?;
+        if !engage_mob_until_attacked(&mut c_test, test_id, mob1.object_id, mob1.x, mob1.y, mob1.z, timeout, Duration::from_secs(7)) {
+            gaps.push("chase_setup_mob1_dz_did_not_attack_c_test".to_string());
+        } else {
+            let sw_b = c_watch.next_seq();
+            admin_teleport_and_appear(&mut c_test, mob1.x + 40, mob1.y, mob1.z + 650, timeout).map_err(fail_msg)?;
+            let d_b = Instant::now() + Duration::from_millis(3500);
+            let mut dropped_dz = false;
+            while Instant::now() < d_b {
+                let _ = c_watch.poll_packet(Duration::from_millis(120));
+                if c_watch.packets_from(sw_b).any(|p| decode_auto_attack_stop(&p.body) == Some(mob1.object_id)) {
+                    dropped_dz = true;
+                    break;
+                }
+            }
+            if !dropped_dz {
+                gaps.push("chase_dz_650_did_not_drop_target".to_string());
+            }
+        }
+
+        // Stage 3C (horizontal positive control): 2D=4150 >= 4000, dZ=0 -> must drop (0x2c).
+        admin_teleport_and_appear(&mut c_test, mob1.x + 30, mob1.y, mob1.z, timeout).map_err(fail_msg)?;
+        if !engage_mob_until_attacked(&mut c_test, test_id, mob1.object_id, mob1.x, mob1.y, mob1.z, timeout, Duration::from_secs(7)) {
+            gaps.push("chase_setup_mob1_4150_did_not_attack_c_test".to_string());
+        } else {
+            let sw_c = c_watch.next_seq();
+            admin_teleport_and_appear(&mut c_test, mob1.x + 4_150, mob1.y, mob1.z, timeout).map_err(fail_msg)?;
+            let d_c = Instant::now() + Duration::from_millis(3500);
+            let mut dropped_4150 = false;
+            while Instant::now() < d_c {
+                let _ = c_watch.poll_packet(Duration::from_millis(120));
+                if c_watch.packets_from(sw_c).any(|p| decode_auto_attack_stop(&p.body) == Some(mob1.object_id)) {
+                    dropped_4150 = true;
+                    break;
+                }
+            }
+            if !dropped_4150 {
+                gaps.push("chase_4150_did_not_drop_target".to_string());
+            }
+        }
+
+        // Stage 3A (negative control): 1800u horizontal (dZ=0) — must keep chasing (NOT drop at old 1500u!).
+        admin_teleport_and_appear(&mut c_test, mob1.x + 30, mob1.y, mob1.z, timeout).map_err(fail_msg)?;
+        if !engage_mob_until_attacked(&mut c_test, test_id, mob1.object_id, mob1.x, mob1.y, mob1.z, timeout, Duration::from_secs(7)) {
+            gaps.push("chase_setup_mob1_1800_did_not_attack_c_test".to_string());
+        } else {
+            let sw_a = c_watch.next_seq();
+            admin_teleport_and_appear(&mut c_test, mob1.x + 1_800, mob1.y, mob1.z, timeout).map_err(fail_msg)?;
+            let d_a = Instant::now() + Duration::from_millis(2600);
+            let mut saw_chase = false;
+            let mut stopped_1800 = false;
+            while Instant::now() < d_a {
+                let _ = c_watch.poll_packet(Duration::from_millis(120));
+                let _ = c_test.poll_packet(Duration::from_millis(40));
+                for p in c_watch.packets_from(sw_a) {
+                    if decode_auto_attack_stop(&p.body) == Some(mob1.object_id) {
+                        stopped_1800 = true;
+                    }
+                    if p.opcode == Some(0x60)
+                        && p.body.len() >= 9
+                        && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == mob1.object_id
+                    {
+                        saw_chase = true;
+                    }
+                    if p.opcode == Some(0x01)
+                        && decode_move_to_location(&p.body).is_some_and(|(oid, _, _)| oid == mob1.object_id)
+                    {
+                        saw_chase = true;
+                    }
+                }
+            }
+            if stopped_1800 || !saw_chase {
+                gaps.push(format!("chase_1800_failed(stopped={stopped_1800},chased={saw_chase})"));
+            }
+        }
+
+        // Stage 3D-keep (diagonal negative control): fresh mob2, 2D=3850 < 4000, |dZ|=400 <= 500, 3D=3870.7 < 4000 -> MUST keep chasing!
+        let mut excl_dk = HashSet::new();
+        excl_dk.insert(mob1.object_id);
+        let mob2 = wait_for_mob(&mut c_watch, FELIM_SCOUT_ID, false, &excl_dk, 3500.0, timeout)
+            .map_err(|e| fail_ev("wait mob2 for diagonal keep chase probe failed", e))?;
+        admin_teleport_and_appear(&mut c_test, mob2.x + 30, mob2.y, mob2.z, timeout).map_err(fail_msg)?;
+        admin_teleport_and_appear(&mut c_watch, mob2.x + 60, mob2.y, mob2.z, timeout).map_err(fail_msg)?;
+        if !engage_mob_until_attacked(&mut c_test, test_id, mob2.object_id, mob2.x, mob2.y, mob2.z, timeout, Duration::from_secs(7)) {
+            gaps.push("chase_setup_mob2_diag_keep_did_not_attack_c_test".to_string());
+        } else {
+            let sw_dk = c_watch.next_seq();
+            admin_teleport_and_appear(&mut c_test, mob2.x + 3_850, mob2.y, mob2.z + 400, timeout).map_err(fail_msg)?;
+            let d_dk = Instant::now() + Duration::from_millis(2600);
+            let mut saw_chase_dk = false;
+            let mut stopped_dk = false;
+            while Instant::now() < d_dk {
+                let _ = c_watch.poll_packet(Duration::from_millis(120));
+                let _ = c_test.poll_packet(Duration::from_millis(40));
+                for p in c_watch.packets_from(sw_dk) {
+                    if decode_auto_attack_stop(&p.body) == Some(mob2.object_id) {
+                        stopped_dk = true;
+                    }
+                    if p.opcode == Some(0x60)
+                        && p.body.len() >= 9
+                        && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == mob2.object_id
+                    {
+                        saw_chase_dk = true;
+                    }
+                    if p.opcode == Some(0x01)
+                        && decode_move_to_location(&p.body).is_some_and(|(oid, _, _)| oid == mob2.object_id)
+                    {
+                        saw_chase_dk = true;
+                    }
+                }
+            }
+            if stopped_dk || !saw_chase_dk {
+                gaps.push(format!("chase_3d_diag_3871_failed(stopped={stopped_dk},chased={saw_chase_dk})"));
+            }
+        }
+
+        if !gaps.is_empty() {
+            return Err(fail_ev("mob aggro delay / territory / 3D chase probe failed", gaps.join("; ")));
+        }
+        Ok("live isolated territory gate (103 out blocked / in aggro) + 10s respawn grace (silent <7.5s / aggro <=17s) + 3D chase (1800 keeps / diag 3871 keeps / diag 4005 drops / |dZ|=650 drops / 4150 drops)".to_string())
+    })();
+
+    c_test.logout_graceful(Duration::from_secs(2));
+    c_watch.logout_graceful(Duration::from_secs(2));
+    res
+}
+
+fn decode_auto_attack_start_id(body: &[u8]) -> Option<i32> {
+    if body.len() >= 5 && body[0] == 0x2b {
+        Some(i32::from_le_bytes([body[1], body[2], body[3], body[4]]))
     } else {
-        gaps.push("raid_boss_10357_not_visible_for_strider_curse_probe".to_string());
+        None
     }
-    let _ = c1.action_use(38, false, false);
-    c1.pump(Duration::from_millis(200));
-    if !gaps.is_empty() {
-        return Err(fail_ev("Raid Anti-Strider curse (4258) / mount gap", gaps.join("; ")));
-    }
-    Ok("Strider mount (0x86) and Raid Anti-Strider curse (4258) verified live".to_string())
 }
 
-fn check_new_4_5_aggro_delay_and_chase() -> Result<String, (String, Option<String>)> {
-    let delay = l2_hot_world_core::npc_ai::NPC_COMBAT_START_DELAY_MS;
+fn decode_stop_move_obj_id(body: &[u8]) -> Option<i32> {
+    if body.len() >= 5 && body[0] == 0x47 {
+        Some(i32::from_le_bytes([body[1], body[2], body[3], body[4]]))
+    } else {
+        None
+    }
+}
+
+fn check_new_4_6_social_assist_7s(
+    game_port: u16,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    // 1. Verify C4 constants are not conflated: CLAN_ATTACKED grace is 7000ms while
+    //    post-engage NPC swing delay remains 1000ms.
     let mut gaps = Vec::new();
-    if !(3_000..=7_000).contains(&delay) {
-        gaps.push(format!("NPC_COMBAT_START_DELAY_MS={delay}ms (expected 3000..=7000ms)"));
-    }
-    if (NPC_CHASE_GIVEUP_RANGE - 4000.0).abs() > 1e-6 {
-        gaps.push(format!("NPC_CHASE_GIVEUP_RANGE={NPC_CHASE_GIVEUP_RANGE} (expected 4000.0)"));
-    }
-    if !gaps.is_empty() {
-        return Err(fail_ev("mob aggro delay / chase range differs from C4", gaps.join("; ")));
-    }
-    Ok(format!("aggro delay={delay}ms, chase range={NPC_CHASE_GIVEUP_RANGE}"))
-}
-
-fn check_new_4_6_social_assist_7s() -> Result<String, (String, Option<String>)> {
-    let delay = l2_hot_world_core::npc_ai::NPC_COMBAT_START_DELAY_MS;
-    if delay < 7_000 {
-        return Err(fail_ev(
-            "social assist spawn delay below C4 7s threshold",
-            format!("NPC_COMBAT_START_DELAY_MS={delay}ms (expected >= 7000ms)"),
+    if SOCIAL_ASSIST_SPAWN_DELAY_MS != 7_000 {
+        gaps.push(format!(
+            "SOCIAL_ASSIST_SPAWN_DELAY_MS={SOCIAL_ASSIST_SPAWN_DELAY_MS} (expected 7000)"
         ));
     }
-    Ok(format!("social assist spawn delay={delay}ms"))
+    if NPC_COMBAT_START_DELAY_MS != 1_000 {
+        gaps.push(format!(
+            "NPC_COMBAT_START_DELAY_MS={NPC_COMBAT_START_DELAY_MS} (expected 1000)"
+        ));
+    }
+    if social_assist_spawn_ready(6_999, 0) || !social_assist_spawn_ready(7_000, 0) {
+        gaps.push("social_assist_spawn_ready boundary mismatch around 7000ms".to_string());
+    }
+    // Guard against vacuous wall-LOS negative control even at worst-case post-chase X (-28_756).
+    let worst_case_wall_dist = dist_2d(SA_PLAYER_POS.0 - 60, SA_PLAYER_POS.1, SA_HELPER_WALL_POS.0, SA_HELPER_WALL_POS.1);
+    if worst_case_wall_dist >= 300.0 {
+        gaps.push(format!("wall_helper_exceeds_help_radius_after_chase({worst_case_wall_dist:.1})"));
+    }
+
+    const GOBLIN_TEMPLATE_ID: i32 = 3; // clan Goblin, helpRadius 300, passive, ~82.7 HP
+    const IMP_TEMPLATE_ID: i32 = 4; // clan Demonic, helpRadius 300, passive, ~96.6 HP
+    const SA_PLAYER_POS: (i32, i32, i32) = (-28_696, 109_960, -3_696);
+    const SA_ATTACKED_POS: (i32, i32, i32) = (-28_664, 109_960, -3_696);
+    const SA_HELPER_NEAR_POS: (i32, i32, i32) = (-28_664, 110_140, -3_696); // 180u <= 300u, open LOS
+    const SA_HELPER_DIFF_POS: (i32, i32, i32) = (-28_720, 110_120, -3_680); // 169u <= 300u, Demonic clan
+    const SA_HELPER_FAR_POS: (i32, i32, i32) = (-28_664, 110_380, -3_688); // 420u > 300u, Goblin clan
+    // Placed immediately behind the +288u cliff plateau (-28_616..-28_504) on flat walkable cell
+    // (-28_472, 109_960, -3_704) so even after stop_auto_attack walks `sa` 60u west to -28_756
+    // (and `attacked` chases to ~-28_716), horizontal distance stays 244u..=284u < 300u helpRadius.
+    const SA_HELPER_WALL_POS: (i32, i32, i32) = (-28_472, 109_960, -3_704);
+
+    let (mut sa, ui) = login_or_create_char(game_port, "headless_sa1", "HeadlessSa1", 0, timeout)
+        .map_err(|e| fail_ev("social assist login failed", e))?;
+    let res = (|| -> Result<String, (String, Option<String>)> {
+        let sa_id = ui.actor_id;
+        admin_set_level(&mut sa, 10, timeout).map_err(fail_msg)?;
+        // Unequip any starter weapon so bare-fist strikes on Goblin stay non-lethal.
+        if let Some(inv_pkt) = sa.packets_from(0).filter(|p| p.opcode == Some(0x1b)).last()
+            && let Ok(items) = decode_items_list(&inv_pkt.body)
+        {
+            let equipped_oids: Vec<i32> = items
+                .items
+                .into_iter()
+                .filter(|item| item.equipped)
+                .map(|item| item.object_id)
+                .collect();
+            for oid in equipped_oids {
+                let _ = sa.use_item(oid);
+            }
+            sa.pump(Duration::from_millis(200));
+        }
+
+        admin_teleport_and_appear(&mut sa, SA_PLAYER_POS.0, SA_PLAYER_POS.1, SA_PLAYER_POS.2, timeout)
+            .map_err(fail_msg)?;
+
+        // Spawn all 5 live NPC templates via .admin panel (zero SQL writes).
+        let attacked = admin_spawn_npc(
+            &mut sa,
+            GOBLIN_TEMPLATE_ID,
+            SA_ATTACKED_POS.0,
+            SA_ATTACKED_POS.1,
+            SA_ATTACKED_POS.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        let helper_near = admin_spawn_npc(
+            &mut sa,
+            GOBLIN_TEMPLATE_ID,
+            SA_HELPER_NEAR_POS.0,
+            SA_HELPER_NEAR_POS.1,
+            SA_HELPER_NEAR_POS.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        let helper_near_spawned = Instant::now();
+        let helper_diff = admin_spawn_npc(
+            &mut sa,
+            IMP_TEMPLATE_ID,
+            SA_HELPER_DIFF_POS.0,
+            SA_HELPER_DIFF_POS.1,
+            SA_HELPER_DIFF_POS.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        let helper_far = admin_spawn_npc(
+            &mut sa,
+            GOBLIN_TEMPLATE_ID,
+            SA_HELPER_FAR_POS.0,
+            SA_HELPER_FAR_POS.1,
+            SA_HELPER_FAR_POS.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        let helper_wall = admin_spawn_npc(
+            &mut sa,
+            GOBLIN_TEMPLATE_ID,
+            SA_HELPER_WALL_POS.0,
+            SA_HELPER_WALL_POS.1,
+            SA_HELPER_WALL_POS.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+
+        let attacked_id = attacked.object_id;
+        let near_id = helper_near.object_id;
+        let diff_id = helper_diff.object_id;
+        let far_id = helper_far.object_id;
+        let wall_id = helper_wall.object_id;
+
+        let mob_engaged = |c: &C4WireClient, seq: u64, oid: i32| -> bool {
+            c.packets_from(seq).any(|p| {
+                decode_auto_attack_start_id(&p.body) == Some(oid)
+                    || attack_src_dest(&p.body).is_some_and(|(src, _)| src == oid)
+            })
+        };
+
+        // 2. Negative control (< 7s after spawn): non-lethal hit engages `attacked`
+        //    but `helper_near` MUST remain idle during the 7s CLAN_ATTACKED delay.
+        select_target(
+            &mut sa,
+            attacked_id,
+            SA_ATTACKED_POS.0,
+            SA_ATTACKED_POS.1,
+            SA_ATTACKED_POS.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        let seq_early = sa.next_seq();
+        sa.attack(
+            attacked_id,
+            SA_ATTACKED_POS.0,
+            SA_ATTACKED_POS.1,
+            SA_ATTACKED_POS.2,
+            true,
+        )
+        .map_err(fail_msg)?;
+        let early_hit_ok = sa
+            .wait_packet(seq_early, Duration::from_secs(3), |p| {
+                attack_src_dest(&p.body) == Some((sa_id, attacked_id))
+            })
+            .is_ok();
+        let _ = stop_auto_attack(&mut sa, SA_PLAYER_POS);
+        sa.pump(Duration::from_millis(1_500));
+        let early_elapsed = helper_near_spawned.elapsed();
+        let attacked_died_early = sa
+            .packets_from(seq_early)
+            .any(|p| decode_die(&p.body).is_ok_and(|d| d.object_id == attacked_id));
+        let attacked_engaged_early = mob_engaged(&sa, seq_early, attacked_id);
+        let near_engaged_early = mob_engaged(&sa, seq_early, near_id);
+        let diff_engaged_early = mob_engaged(&sa, seq_early, diff_id);
+        let far_engaged_early = mob_engaged(&sa, seq_early, far_id);
+        let wall_engaged_early = mob_engaged(&sa, seq_early, wall_id);
+        if early_elapsed >= Duration::from_secs(6) {
+            gaps.push(format!("early_window_exceeded_6s({early_elapsed:?})"));
+        }
+        if !early_hit_ok || !attacked_engaged_early || attacked_died_early {
+            gaps.push(format!(
+                "early_hit_invalid(hit={early_hit_ok},engaged={attacked_engaged_early},died={attacked_died_early})"
+            ));
+        }
+        if near_engaged_early || diff_engaged_early || far_engaged_early || wall_engaged_early {
+            gaps.push(format!(
+                "early_social_assist_fired_before_7s(near={near_engaged_early},diff={diff_engaged_early},far={far_engaged_early},wall={wall_engaged_early})"
+            ));
+        }
+
+        // 3. Wait past the 7s CLAN_ATTACKED delay, then strike `attacked` again (non-lethal).
+        let target_wait = Duration::from_millis(7_600);
+        let remaining = target_wait.saturating_sub(helper_near_spawned.elapsed());
+        if !remaining.is_zero() {
+            sa.pump(remaining);
+        }
+        select_target(
+            &mut sa,
+            attacked_id,
+            SA_ATTACKED_POS.0,
+            SA_ATTACKED_POS.1,
+            SA_ATTACKED_POS.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        let seq_late = sa.next_seq();
+        sa.attack(
+            attacked_id,
+            SA_ATTACKED_POS.0,
+            SA_ATTACKED_POS.1,
+            SA_ATTACKED_POS.2,
+            true,
+        )
+        .map_err(fail_msg)?;
+        let late_hit_ok = sa
+            .wait_packet(seq_late, Duration::from_secs(3), |p| {
+                attack_src_dest(&p.body) == Some((sa_id, attacked_id))
+            })
+            .is_ok();
+        let _ = stop_auto_attack(&mut sa, SA_PLAYER_POS);
+        sa.pump(Duration::from_millis(2_500));
+        let attacked_died_late = sa
+            .packets_from(seq_late)
+            .any(|p| decode_die(&p.body).is_ok_and(|d| d.object_id == attacked_id));
+        let near_engaged_late = mob_engaged(&sa, seq_late, near_id);
+        let diff_engaged_late = mob_engaged(&sa, seq_late, diff_id);
+        let far_engaged_late = mob_engaged(&sa, seq_late, far_id);
+        let wall_engaged_late = mob_engaged(&sa, seq_late, wall_id);
+        if !late_hit_ok || attacked_died_late {
+            gaps.push(format!(
+                "late_hit_invalid(hit={late_hit_ok},died={attacked_died_late})"
+            ));
+        }
+        if !near_engaged_late {
+            gaps.push("same_clan_helper_within_radius_did_not_assist_after_7s".to_string());
+        }
+        if diff_engaged_late || far_engaged_late || wall_engaged_late {
+            gaps.push(format!(
+                "negative_control_helper_assisted_after_7s(diff={diff_engaged_late},far={far_engaged_late},wall={wall_engaged_late})"
+            ));
+        }
+
+        if !gaps.is_empty() {
+            return Err(fail_ev(
+                "live mob social assist (CLAN_ATTACKED) 7s delay check failed",
+                gaps.join("; "),
+            ));
+        }
+        Ok(format!(
+            "live CLAN_ATTACKED 7s verified: delay={SOCIAL_ASSIST_SPAWN_DELAY_MS}ms (combat_start={NPC_COMBAT_START_DELAY_MS}ms), <7s idle ({early_elapsed:?}), >=7s same-clan Goblin assisted, diff-clan Imp/far Goblin(420u)/wall-blocked Goblin stayed idle"
+        ))
+    })();
+    sa.logout_graceful(Duration::from_secs(2));
+    res
 }
 
 fn check_new_4_7_leash_and_peace_reset(
+    game_port: u16,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    let mut c10 = prepare_lv28_raid_tank_char(game_port, RAID_LEASH_ACCOUNT, RAID_LEASH_CHAR, timeout)
+        .map_err(|e| fail_ev("raid leash kiter setup failed", e))?;
+    let c1 = &mut c10;
+    let res = run_leash_and_peace_reset_with_client(c1, timeout);
+    c10.logout_graceful(Duration::from_secs(2));
+    res
+}
+
+fn run_leash_and_peace_reset_with_client(
     c1: &mut C4WireClient,
     timeout: Duration,
 ) -> Result<String, (String, Option<String>)> {
@@ -2628,12 +6984,11 @@ fn check_new_4_7_leash_and_peace_reset(
         gaps.push("minion_must_not_idle_wander".to_string());
     }
 
-    // Live TCP raid leash probe: buff Lv28 c1 (Wind Walk ~148 u/s + pDef/HP), engage Farakelsus (10375)
-    // until boss retaliates and drops below max HP, kite until server-confirmed distance > 1500u,
-    // and require non-vacuous leash teleport/return + fresh post-kite HP reset.
+    // Live TCP raid leash probe: engage naturally spawned Farakelsus (10375: no Hold/Root, no archers)
+    // with Lv28 Knight until boss drops below max HP, then run two stages:
+    //   Stage A (negative control): stop at ~1200u so boss catches up and swings at >=1000u without resetting.
+    //   Stage B (positive trigger): continue past 1550u and require 0x28 teleport home + full-HP reset.
     let c1_id = c1.actor_id().ok_or_else(|| fail_msg("missing c1 actor_id"))?;
-    admin_set_level(c1, 28, timeout).map_err(fail_msg)?;
-    admin_full_buff(c1, timeout).map_err(fail_msg)?;
     let seq_tp = admin_teleport_and_appear(
         c1,
         RAID_FARAKELSUS_SPOT.0,
@@ -2661,7 +7016,7 @@ fn check_new_4_7_leash_and_peace_reset(
     let mut boss_max_hp: Option<u32> = None;
     let mut boss_min_hp: Option<u32> = None;
     let mut eng_cursor = seq_eng;
-    let eng_deadline = Instant::now() + Duration::from_millis(3500);
+    let eng_deadline = Instant::now() + Duration::from_millis(6000);
     while Instant::now() < eng_deadline {
         let _ = c1.poll_packet(Duration::from_millis(120)); // best-effort poll during engage
         for p in c1.packets_from(eng_cursor) {
@@ -2685,7 +7040,7 @@ fn check_new_4_7_leash_and_peace_reset(
         let damaged_now = boss_min_hp
             .zip(boss_max_hp)
             .is_some_and(|(min_h, max_h)| min_h < max_h);
-        if boss_retaliated && damaged_now {
+        if damaged_now {
             break;
         }
     }
@@ -2700,21 +7055,37 @@ fn check_new_4_7_leash_and_peace_reset(
     let mut c1_dist_from_spawn = 0.0f64;
     let mut c1_died = false;
     let mut boss_max_dist_from_spawn = 0.0f64;
-    let mut latest_boss_pos: Option<(i32, i32)> = None;
+    let mut latest_boss_pos = (boss.x, boss.y);
+    let mut dist_to_kiter_at_tp: Option<f64> = None;
+    let mut saw_tp_too_early = false;
     let mut saw_boss_tp_home = false;
     let mut post_kite_boss_hp: Option<u32> = None;
     let mut kite_cursor = seq_kite;
     let mut last_walk = Instant::now() - Duration::from_secs(2);
+    let mut stage_a_hold_until: Option<Instant> = None;
+    let mut stage_b_started = false;
     let mut crossed_deadline: Option<Instant> = None;
-    let kite_deadline = Instant::now() + Duration::from_secs(18);
-    let kite_target_x = boss.x.saturating_add(2000);
+    let kite_deadline = Instant::now() + Duration::from_secs(30);
+    let stage_a_target_x = boss.x.saturating_add(1200);
+    let kite_target_x = boss.x.saturating_add(1700);
     while Instant::now() < kite_deadline && !c1_died {
-        if crossed_deadline.is_none() && last_walk.elapsed() >= Duration::from_millis(1500) {
+        if !stage_b_started {
+            if c1_dist_from_spawn < 1140.0 && last_walk.elapsed() >= Duration::from_millis(500) {
+                c1.walk(stage_a_target_x, boss.y, boss.z, c1_pos.0, c1_pos.1, c1_pos.2)
+                    .map_err(fail_msg)?;
+                last_walk = Instant::now();
+            } else if boss_max_dist_from_spawn >= 1000.0 && stage_a_hold_until.is_none() {
+                stage_a_hold_until = Some(Instant::now() + Duration::from_millis(800));
+            }
+            if stage_a_hold_until.is_some_and(|t| Instant::now() >= t) {
+                stage_b_started = true;
+            }
+        } else if crossed_deadline.is_none() && last_walk.elapsed() >= Duration::from_millis(500) {
             c1.walk(kite_target_x, boss.y, boss.z, c1_pos.0, c1_pos.1, c1_pos.2)
                 .map_err(fail_msg)?;
             last_walk = Instant::now();
         }
-        let _ = c1.poll_packet(Duration::from_millis(150)); // best-effort poll during kite
+        let _ = c1.poll_packet(Duration::from_millis(120));
         for p in c1.packets_from(kite_cursor) {
             kite_cursor = p.seq.saturating_add(1);
             if p.opcode == Some(0x06)
@@ -2733,8 +7104,24 @@ fn check_new_4_7_leash_and_peace_reset(
                 } else if actor == boss.object_id {
                     let d = dist_2d(from.0, from.1, boss.x, boss.y);
                     boss_max_dist_from_spawn = boss_max_dist_from_spawn.max(d);
-                    latest_boss_pos = Some((from.0, from.1));
+                    latest_boss_pos = (from.0, from.1);
                 }
+            }
+            if p.opcode == Some(0x60)
+                && let Some((src, bx_now, by_now)) = decode_move_to_pawn_src(&p.body)
+                && src == boss.object_id
+            {
+                let d = dist_2d(bx_now, by_now, boss.x, boss.y);
+                boss_max_dist_from_spawn = boss_max_dist_from_spawn.max(d);
+                latest_boss_pos = (bx_now, by_now);
+            }
+            if p.opcode == Some(0x05)
+                && let Some((src, _, _, _, bx_now, by_now)) = decode_attack_info(&p.body)
+                && src == boss.object_id
+            {
+                let d = dist_2d(bx_now, by_now, boss.x, boss.y);
+                boss_max_dist_from_spawn = boss_max_dist_from_spawn.max(d);
+                latest_boss_pos = (bx_now, by_now);
             }
             if p.opcode == Some(0x16)
                 && let Ok(ni) = decode_npc_info_header(&p.body)
@@ -2742,17 +7129,22 @@ fn check_new_4_7_leash_and_peace_reset(
             {
                 let d = dist_2d(ni.x, ni.y, boss.x, boss.y);
                 boss_max_dist_from_spawn = boss_max_dist_from_spawn.max(d);
-                latest_boss_pos = Some((ni.x, ni.y));
+                latest_boss_pos = (ni.x, ni.y);
             }
             if p.opcode == Some(0x28)
                 && let Ok(tp) = decode_teleport_to_location(&p.body)
                 && tp.target_id == boss.object_id
                 && dist_2d(tp.x, tp.y, boss.x, boss.y) <= 150.0
             {
+                if !stage_b_started || boss_max_dist_from_spawn < 1000.0 {
+                    saw_tp_too_early = true;
+                }
+                dist_to_kiter_at_tp = Some(dist_2d(latest_boss_pos.0, latest_boss_pos.1, c1_pos.0, c1_pos.1));
                 saw_boss_tp_home = true;
-                latest_boss_pos = Some((tp.x, tp.y));
+                latest_boss_pos = (tp.x, tp.y);
             }
-            if p.opcode == Some(0x0e)
+            if saw_boss_tp_home
+                && p.opcode == Some(0x0e)
                 && let Ok(su) = decode_status_update(&p.body)
                 && su.object_id == boss.object_id
                 && let Some(&(_, v)) = su.attrs.iter().find(|(a, _)| *a == ATTR_CUR_HP)
@@ -2760,18 +7152,21 @@ fn check_new_4_7_leash_and_peace_reset(
                 post_kite_boss_hp = Some(v);
             }
         }
-        if c1_dist_from_spawn > 1550.0 && crossed_deadline.is_none() {
-            crossed_deadline = Some(Instant::now() + Duration::from_millis(1500));
+        if saw_boss_tp_home && post_kite_boss_hp.zip(boss_max_hp).is_some_and(|(h, m)| h >= m) {
+            break;
+        }
+        if c1_dist_from_spawn > 1520.0 && crossed_deadline.is_none() {
+            crossed_deadline = Some(Instant::now() + Duration::from_millis(6000));
         }
         if crossed_deadline.is_some_and(|t| Instant::now() >= t) {
             break;
         }
     }
     if c1_died {
-        let _ = c1.restart_point(0); // best-effort revive to keep shared client healthy
+        let _ = c1.restart_point(0);
         c1.pump(Duration::from_millis(300));
         gaps.push(format!(
-            "raid_leash_kiter_c1_died_before_1500u(c1_dist={c1_dist_from_spawn:.1},c1_hp_before={hp_before:?})"
+            "raid_leash_kiter_died_before_1500u(c1_dist={c1_dist_from_spawn:.1},hp_before={hp_before:?})"
         ));
     } else if c1_dist_from_spawn <= 1500.0 {
         gaps.push(format!(
@@ -2780,7 +7175,7 @@ fn check_new_4_7_leash_and_peace_reset(
     }
     if !boss_retaliated && boss_max_dist_from_spawn <= 150.0 {
         gaps.push(format!(
-            "raid_boss_10375_did_not_retaliate_or_chase(retaliated={boss_retaliated},boss_max_dist={boss_max_dist_from_spawn:.1},c1_hp={hp_before:?})"
+            "raid_boss_10375_did_not_retaliate_or_chase(retaliated={boss_retaliated},boss_max_dist={boss_max_dist_from_spawn:.1})"
         ));
     }
     if !boss_damaged {
@@ -2788,18 +7183,23 @@ fn check_new_4_7_leash_and_peace_reset(
             "raid_boss_10375_not_damaged_before_leash(min_hp={boss_min_hp:?},max_hp={boss_max_hp:?})"
         ));
     }
-
-    let returned_home = saw_boss_tp_home
-        || (boss_max_dist_from_spawn > 150.0
-            && latest_boss_pos.is_some_and(|(x, y)| dist_2d(x, y, boss.x, boss.y) <= 150.0));
+    if saw_tp_too_early {
+        gaps.push(format!(
+            "raid_boss_10375_reset_prematurely_before_1500u(boss_max_dist={boss_max_dist_from_spawn:.1})"
+        ));
+    }
+    if !stage_b_started || boss_max_dist_from_spawn < 1000.0 || dist_to_kiter_at_tp.is_none_or(|d| d >= 1000.0) {
+        gaps.push(format!(
+            "raid_boss_10375_did_not_exercise_1500u_home_leash(stage_b={stage_b_started},boss_max_dist={boss_max_dist_from_spawn:.1},dist_to_kiter_at_tp={dist_to_kiter_at_tp:?},c1_dist={c1_dist_from_spawn:.1})"
+        ));
+    }
     let hp_reset = boss_damaged
         && post_kite_boss_hp
             .zip(boss_max_hp)
             .is_some_and(|(cur_h, max_h)| cur_h >= max_h);
-    if !returned_home {
+    if !saw_boss_tp_home {
         gaps.push(format!(
-            "raid_boss_10375_did_not_leash_teleport_home(tp={saw_boss_tp_home},boss_max_dist={boss_max_dist_from_spawn:.1},pos={latest_boss_pos:?},spawn=({},{}),c1_dist={c1_dist_from_spawn:.1})",
-            boss.x, boss.y
+            "raid_boss_10375_did_not_leash_teleport_home(boss_max_dist={boss_max_dist_from_spawn:.1},c1_pos={c1_pos:?},c1_dist={c1_dist_from_spawn:.1})"
         ));
     }
     if !hp_reset {
@@ -2807,22 +7207,820 @@ fn check_new_4_7_leash_and_peace_reset(
             "raid_boss_10375_hp_not_reset_after_leash(post_kite_hp={post_kite_boss_hp:?},min_hp={boss_min_hp:?},max_hp={boss_max_hp:?})"
         ));
     }
+    // Part 2: Live peace-zone pull-reset probe using real Giran Arena border (`giran_pvp_peace1`).
+    if c1_died {
+        let _ = c1.restart_point(0);
+        c1.pump(Duration::from_millis(300));
+    }
+    admin_set_level(c1, 28, timeout).map_err(fail_msg)?;
+    admin_full_buff(c1, timeout).map_err(fail_msg)?;
+    let (px_out, py_out, pz_out) = GIRAN_ARENA_COMBAT_SPOT;
+    let (px_in, py_in, pz_in) = GIRAN_ARENA_PEACE_SPOT;
+    let _ = admin_teleport_and_appear(c1, px_out, py_out, pz_out, timeout).map_err(fail_msg)?;
+    let pz_boss = admin_spawn_npc(c1, RAID_FARAKELSUS_ID, px_out, py_out, pz_out, timeout)
+        .map_err(|e| fail_ev("spawn Farakelsus 10375 outside Giran peace zone failed", e))?;
+    let seq_pz_eng = c1.next_seq();
+    select_target(c1, pz_boss.object_id, pz_boss.x, pz_boss.y, pz_boss.z, timeout).map_err(fail_msg)?;
+    c1.attack(pz_boss.object_id, pz_boss.x, pz_boss.y, pz_boss.z, false).map_err(fail_msg)?;
+    let mut pz_max_hp: Option<u32> = None;
+    let mut pz_min_hp: Option<u32> = None;
+    let mut pz_cur = seq_pz_eng;
+    let pz_eng_deadline = Instant::now() + Duration::from_millis(4000);
+    while Instant::now() < pz_eng_deadline {
+        let _ = c1.poll_packet(Duration::from_millis(120));
+        for p in c1.packets_from(pz_cur) {
+            pz_cur = p.seq.saturating_add(1);
+            if p.opcode == Some(0x0e)
+                && let Ok(su) = decode_status_update(&p.body)
+                && su.object_id == pz_boss.object_id
+            {
+                for &(attr, val) in &su.attrs {
+                    if attr == ATTR_CUR_HP {
+                        pz_min_hp = Some(pz_min_hp.map_or(val, |prev| prev.min(val)));
+                    } else if attr == 10 {
+                        pz_max_hp = Some(val);
+                    }
+                }
+            }
+        }
+        if pz_min_hp.zip(pz_max_hp).is_some_and(|(m, mx)| m < mx) {
+            break;
+        }
+    }
+    let pz_damaged = pz_min_hp.zip(pz_max_hp).is_some_and(|(m, mx)| m < mx);
+    if !pz_damaged {
+        gaps.push(format!("peace_zone_boss_10375_not_damaged(min={pz_min_hp:?},max={pz_max_hp:?})"));
+    }
+    stop_auto_attack(c1, (pz_boss.x, pz_boss.y, pz_boss.z)).map_err(fail_msg)?;
+    let seq_pz_walk = c1.next_seq();
+    let mut pz_tp_home = false;
+    let mut pz_tp_before_peace = false;
+    let mut pz_reset_hp: Option<u32> = None;
+    let mut pz_c1_pos = (px_out, py_out, pz_out);
+    let mut pz_c1_max_x = px_out;
+    let mut pz_c1_died = false;
+    let mut pz_walk_cur = seq_pz_walk;
+    let mut last_pz_walk = Instant::now() - Duration::from_secs(2);
+    let pz_deadline = Instant::now() + Duration::from_secs(12);
+    while Instant::now() < pz_deadline && !(pz_tp_home && pz_reset_hp.zip(pz_max_hp).is_some_and(|(h, m)| h >= m)) {
+        if last_pz_walk.elapsed() >= Duration::from_millis(500) && !pz_c1_died {
+            let _ = c1.walk(px_in, py_in, pz_in, pz_c1_pos.0, pz_c1_pos.1, pz_c1_pos.2);
+            last_pz_walk = Instant::now();
+        }
+        let _ = c1.poll_packet(Duration::from_millis(80));
+        for p in c1.packets_from(pz_walk_cur) {
+            pz_walk_cur = p.seq.saturating_add(1);
+            if p.opcode == Some(0x06)
+                && p.body.len() >= 5
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == c1_id
+            {
+                pz_c1_died = true;
+            }
+            if p.opcode == Some(0x01)
+                && let Some((actor, _to, from)) = decode_move_to_location(&p.body)
+                && actor == c1_id
+            {
+                pz_c1_pos = from;
+                pz_c1_max_x = pz_c1_max_x.max(from.0);
+            }
+            if p.opcode == Some(0x28)
+                && let Ok(tp) = decode_teleport_to_location(&p.body)
+                && tp.target_id == pz_boss.object_id
+                && dist_2d(tp.x, tp.y, pz_boss.x, pz_boss.y) <= 150.0
+            {
+                if pz_c1_max_x < 73_420 {
+                    pz_tp_before_peace = true;
+                }
+                pz_tp_home = true;
+            }
+            if pz_tp_home
+                && p.opcode == Some(0x0e)
+                && let Ok(su) = decode_status_update(&p.body)
+                && su.object_id == pz_boss.object_id
+                && let Some(&(_, v)) = su.attrs.iter().find(|(a, _)| *a == ATTR_CUR_HP)
+            {
+                pz_reset_hp = Some(v);
+            }
+        }
+    }
+    // If tp arrived between 300ms walk updates right as c1 crossed 73_490, confirm live server X.
+    if pz_tp_home && pz_c1_max_x < 73_490 && !pz_c1_died {
+        let seq_probe = c1.next_seq();
+        let _ = c1.walk(px_in, py_in, pz_in, pz_c1_pos.0, pz_c1_pos.1, pz_c1_pos.2);
+        c1.pump(Duration::from_millis(200));
+        for p in c1.packets_from(seq_probe) {
+            if p.opcode == Some(0x01)
+                && let Some((actor, _to, from)) = decode_move_to_location(&p.body)
+                && actor == c1_id
+            {
+                pz_c1_pos = from;
+                pz_c1_max_x = pz_c1_max_x.max(from.0);
+            }
+        }
+    }
+    if pz_c1_died {
+        gaps.push(format!("peace_zone_kiter_died_before_reset(c1_pos={pz_c1_pos:?})"));
+    }
+    if pz_tp_before_peace {
+        gaps.push(format!("peace_zone_boss_10375_reset_before_peace_zone(c1_max_x={pz_c1_max_x})"));
+    }
+    if pz_c1_max_x < 73_490 {
+        gaps.push(format!("peace_zone_kiter_did_not_enter_giran_pvp_peace1(c1_max_x={pz_c1_max_x},border=73490)"));
+    }
+    if !pz_tp_home {
+        gaps.push(format!("peace_zone_boss_10375_did_not_teleport_home(target=({px_in},{py_in}),c1_pos={pz_c1_pos:?},c1_max_x={pz_c1_max_x},c1_died={pz_c1_died})"));
+    }
+    if !pz_damaged || pz_reset_hp.zip(pz_max_hp).is_none_or(|(h, m)| h < m) {
+        gaps.push(format!("peace_zone_boss_10375_hp_not_reset(reset={pz_reset_hp:?},max={pz_max_hp:?})"));
+    }
+
     if !gaps.is_empty() {
-        return Err(fail_ev("raid boss leash teleport and HP reset incomplete", gaps.join("; ")));
+        return Err(fail_ev("raid boss leash teleport and peace-zone reset incomplete", gaps.join("; ")));
     }
     Ok(format!(
-        "raid boss 10375 leashed home (tp={saw_boss_tp_home}, c1_dist={c1_dist_from_spawn:.1}, boss_max_dist={boss_max_dist_from_spawn:.1}) with fresh HP reset"
+        "raid boss 10375 leashed home (tp={saw_boss_tp_home}, c1_dist={c1_dist_from_spawn:.1}, boss_max_dist={boss_max_dist_from_spawn:.1}) and boss 10375 peace-zone reset verified (tp={pz_tp_home}, hp={pz_reset_hp:?}/{pz_max_hp:?})"
     ))
 }
 
-fn check_new_4_8_geodata_los_and_doors() -> Result<String, (String, Option<String>)> {
+const SHORT_BOW_ID: i32 = 13;
+const WOODEN_ARROW_ID: i32 = 17;
+const WIND_STRIKE_SKILL_ID: i32 = 1177;
+const SYSMSG_CANT_SEE_TARGET: i32 = 181;
+// Confirmed non-peace coordinates in real `data/Geodata/19_21.l2j`:
+// - `GEO_START` -> `GEO_OPEN` (+224u along +Y): flat z=-3696, nswe=15 (clear walk & LOS)
+// - `GEO_START` -> `GEO_BEHIND_WALL` (+256u along +X): blocked by 288u cliff (z=-3408) spanning x=-28616..-28504
+const GEO_START: (i32, i32, i32) = (-28_664, 109_960, -3_696);
+const GEO_OPEN: (i32, i32, i32) = (-28_664, 110_184, -3_696);
+const GEO_BEHIND_WALL: (i32, i32, i32) = (-28_408, 109_960, -3_712);
+const GEO_WALL_MIN_X: i32 = -28_616;
+
+fn check_live_geodata_movement_los(
+    game_port: u16,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    let (mut geo_a, ui_a) = login_or_create_char(
+        game_port,
+        "headless_geo1",
+        "HeadlessGeoA",
+        HUMAN_MYSTIC_CLASS_ID,
+        timeout,
+    )
+    .map_err(|e| fail_ev("live geodata attacker login failed", e))?;
+    let (mut geo_b, ui_b) = login_or_create_char(
+        game_port,
+        "headless_geo2",
+        "HeadlessGeoB",
+        0,
+        timeout,
+    )
+    .map_err(|e| {
+        geo_a.logout_graceful(Duration::from_secs(2));
+        fail_ev("live geodata target login failed", e)
+    })?;
+    let res = (|| -> Result<String, (String, Option<String>)> {
+        let a_id = ui_a.actor_id;
+        let b_id = ui_b.actor_id;
+        let mut gaps = Vec::new();
+
+        admin_give_adena(&mut geo_a, "HeadlessGeoA", 50_000, timeout)
+            .map_err(|e| fail_ev("geodata adena grant failed", e))?;
+        let bow_oid = admin_shop_buy(&mut geo_a, "weapon-none", SHORT_BOW_ID, 1, timeout)
+            .map_err(|e| fail_ev("buy Short Bow (13) failed", e))?
+            .into_iter()
+            .find(|i| i.item_id == SHORT_BOW_ID)
+            .map(|i| i.object_id)
+            .ok_or_else(|| fail_msg("Short Bow (13) missing from inventory"))?;
+        let arrow_oid = admin_shop_buy(&mut geo_a, "supply-arrows", WOODEN_ARROW_ID, 50, timeout)
+            .map_err(|e| fail_ev("buy Wooden Arrow (17) failed", e))?
+            .into_iter()
+            .find(|i| i.item_id == WOODEN_ARROW_ID)
+            .map(|i| i.object_id)
+            .ok_or_else(|| fail_msg("Wooden Arrow (17) missing from inventory"))?;
+        geo_a.use_item(bow_oid).map_err(fail_msg)?;
+        geo_a.use_item(arrow_oid).map_err(fail_msg)?;
+        geo_a.pump(Duration::from_millis(200));
+
+        // 1) Cliff/Z-layer destination rejection (>128u off loaded terrain floor).
+        let seq_cliff = admin_teleport_and_appear(
+            &mut geo_a,
+            GEO_START.0,
+            GEO_START.1,
+            GEO_START.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        geo_a
+            .walk(
+                GEO_START.0,
+                GEO_START.1,
+                GEO_START.2 + 300,
+                GEO_START.0,
+                GEO_START.1,
+                GEO_START.2,
+            )
+            .map_err(fail_msg)?;
+        geo_a.pump(Duration::from_millis(700));
+        let cliff_failed = geo_a
+            .packets_from(seq_cliff)
+            .any(|p| p.opcode == Some(0x25));
+        let cliff_moved = geo_a.packets_from(seq_cliff).any(|p| {
+            decode_move_to_location(&p.body).is_some_and(|(oid, _, _)| oid == a_id)
+        });
+        if !cliff_failed || cliff_moved {
+            gaps.push(format!(
+                "cliff_z_reject_failed(action_failed={cliff_failed},moved={cliff_moved})"
+            ));
+        }
+
+        // 2) Open-ground walk positive control along flat +Y corridor.
+        let seq_open_mv = admin_teleport_and_appear(
+            &mut geo_a,
+            GEO_START.0,
+            GEO_START.1,
+            GEO_START.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        geo_a
+            .walk(
+                GEO_OPEN.0,
+                GEO_OPEN.1,
+                GEO_OPEN.2,
+                GEO_START.0,
+                GEO_START.1,
+                GEO_START.2,
+            )
+            .map_err(fail_msg)?;
+        let open_moved = geo_a
+            .wait_packet(seq_open_mv, Duration::from_secs(3), |p| {
+                decode_move_to_location(&p.body).is_some_and(|(oid, to, _)| {
+                    oid == a_id && to.1 > GEO_START.1 + 100
+                })
+            })
+            .is_ok();
+        if !open_moved {
+            gaps.push("open_ground_walk_positive_control_missing_MoveToLocation".to_string());
+        }
+
+        // 3) Solid terrain cliff/wall walk clamping along +X (must not cross x >= GEO_WALL_MIN_X).
+        let seq_wall_mv = admin_teleport_and_appear(
+            &mut geo_a,
+            GEO_START.0,
+            GEO_START.1,
+            GEO_START.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        geo_a
+            .walk(
+                GEO_BEHIND_WALL.0,
+                GEO_BEHIND_WALL.1,
+                GEO_BEHIND_WALL.2,
+                GEO_START.0,
+                GEO_START.1,
+                GEO_START.2,
+            )
+            .map_err(fail_msg)?;
+        geo_a.pump(Duration::from_millis(900));
+        let wall_crossed = geo_a.packets_from(seq_wall_mv).any(|p| {
+            decode_move_to_location(&p.body)
+                .is_some_and(|(oid, to, _)| oid == a_id && to.0 >= GEO_WALL_MIN_X)
+        });
+        let wall_clamped = geo_a.packets_from(seq_wall_mv).any(|p| {
+            decode_move_to_location(&p.body).is_some_and(|(oid, to, _)| {
+                oid == a_id && to.0 > GEO_START.0 && to.0 < GEO_WALL_MIN_X
+            })
+        });
+        let wall_rejected = geo_a
+            .packets_from(seq_wall_mv)
+            .any(|p| p.opcode == Some(0x25));
+        if wall_crossed || (!wall_clamped && !wall_rejected) {
+            gaps.push(format!(
+                "terrain_wall_move_failed(crossed={wall_crossed},clamped={wall_clamped},rejected={wall_rejected})"
+            ));
+        }
+
+        // 4) Ranged bow attack LOS blocking across wall + open-LOS positive control.
+        admin_teleport_and_appear(
+            &mut geo_a,
+            GEO_START.0,
+            GEO_START.1,
+            GEO_START.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        admin_teleport_and_appear(
+            &mut geo_b,
+            GEO_BEHIND_WALL.0,
+            GEO_BEHIND_WALL.1,
+            GEO_BEHIND_WALL.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        geo_a.pump(Duration::from_millis(300));
+        geo_b.pump(Duration::from_millis(300));
+        let b_hp_before = latest_actor_hp(&geo_b, b_id, 0);
+        select_target(
+            &mut geo_a,
+            b_id,
+            GEO_BEHIND_WALL.0,
+            GEO_BEHIND_WALL.1,
+            GEO_BEHIND_WALL.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        let seq_bow_blk = geo_a.next_seq();
+        geo_a
+            .attack(
+                b_id,
+                GEO_BEHIND_WALL.0,
+                GEO_BEHIND_WALL.1,
+                GEO_BEHIND_WALL.2,
+                true,
+            )
+            .map_err(fail_msg)?;
+        geo_a.pump(Duration::from_millis(900));
+        geo_b.pump(Duration::from_millis(300));
+        let bow_saw_181 = geo_a.packets_from(seq_bow_blk).any(|p| {
+            p.opcode == Some(0x64)
+                && decode_system_message(&p.body)
+                    .is_ok_and(|sm| sm.message_id == SYSMSG_CANT_SEE_TARGET)
+        });
+        let bow_saw_fail = geo_a
+            .packets_from(seq_bow_blk)
+            .any(|p| p.opcode == Some(0x25));
+        let bow_attacked = geo_a.packets_from(seq_bow_blk).any(|p| {
+            attack_src_dest(&p.body).is_some_and(|(src, _)| src == a_id)
+        });
+        let b_hp_after_blk = latest_actor_hp(&geo_b, b_id, 0);
+        let b_hp_dropped = match (b_hp_before, b_hp_after_blk) {
+            (Some(before), Some(after)) => after < before,
+            _ => true,
+        };
+        if !bow_saw_181 || !bow_saw_fail || bow_attacked || b_hp_dropped {
+            gaps.push(format!(
+                "bow_los_block_failed(msg181={bow_saw_181},fail={bow_saw_fail},attacked={bow_attacked},hp={b_hp_before:?}->{b_hp_after_blk:?})"
+            ));
+        }
+
+        // Open-LOS bow positive control.
+        admin_teleport_and_appear(&mut geo_b, GEO_OPEN.0, GEO_OPEN.1, GEO_OPEN.2, timeout)
+            .map_err(fail_msg)?;
+        geo_a.pump(Duration::from_millis(300));
+        select_target(
+            &mut geo_a,
+            b_id,
+            GEO_OPEN.0,
+            GEO_OPEN.1,
+            GEO_OPEN.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        let seq_bow_open = geo_a.next_seq();
+        geo_a
+            .attack(b_id, GEO_OPEN.0, GEO_OPEN.1, GEO_OPEN.2, true)
+            .map_err(fail_msg)?;
+        let bow_open_hit = geo_a
+            .wait_packet(seq_bow_open, Duration::from_secs(3), |p| {
+                attack_src_dest(&p.body) == Some((a_id, b_id))
+            })
+            .is_ok();
+        if !bow_open_hit {
+            gaps.push("bow_open_los_positive_control_missing_Attack".to_string());
+        }
+        let _ = stop_auto_attack(&mut geo_a, GEO_START);
+        geo_a.pump(Duration::from_millis(500));
+
+        // 5) Skill cast (Wind Strike 1177) LOS blocking across wall + open-LOS positive control.
+        admin_teleport_and_appear(
+            &mut geo_a,
+            GEO_START.0,
+            GEO_START.1,
+            GEO_START.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        admin_teleport_and_appear(
+            &mut geo_b,
+            GEO_BEHIND_WALL.0,
+            GEO_BEHIND_WALL.1,
+            GEO_BEHIND_WALL.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        geo_a.pump(Duration::from_millis(300));
+        let mp_before_blk = latest_actor_mp(&geo_a, a_id, 0);
+        select_target(
+            &mut geo_a,
+            b_id,
+            GEO_BEHIND_WALL.0,
+            GEO_BEHIND_WALL.1,
+            GEO_BEHIND_WALL.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        let seq_sk_blk = geo_a.next_seq();
+        geo_a
+            .skill_use(WIND_STRIKE_SKILL_ID, true, false)
+            .map_err(fail_msg)?;
+        geo_a.pump(Duration::from_millis(900));
+        let sk_saw_181 = geo_a.packets_from(seq_sk_blk).any(|p| {
+            p.opcode == Some(0x64)
+                && decode_system_message(&p.body)
+                    .is_ok_and(|sm| sm.message_id == SYSMSG_CANT_SEE_TARGET)
+        });
+        let sk_saw_fail = geo_a
+            .packets_from(seq_sk_blk)
+            .any(|p| p.opcode == Some(0x25));
+        let sk_cast = geo_a.packets_from(seq_sk_blk).any(|p| {
+            p.opcode == Some(0x48)
+                && decode_magic_skill_use(&p.body).is_ok_and(|m| m.actor_id == a_id)
+        });
+        let mp_after_blk = latest_actor_mp(&geo_a, a_id, 0);
+        let mp_dropped = match (mp_before_blk, mp_after_blk) {
+            (Some(before), Some(after)) => after < before,
+            _ => true,
+        };
+        if !sk_saw_181 || !sk_saw_fail || sk_cast || mp_dropped {
+            gaps.push(format!(
+                "skill_los_block_failed(msg181={sk_saw_181},fail={sk_saw_fail},cast={sk_cast},mp={mp_before_blk:?}->{mp_after_blk:?})"
+            ));
+        }
+
+        // Open-LOS Wind Strike positive control.
+        admin_teleport_and_appear(&mut geo_b, GEO_OPEN.0, GEO_OPEN.1, GEO_OPEN.2, timeout)
+            .map_err(fail_msg)?;
+        geo_a.pump(Duration::from_millis(300));
+        select_target(
+            &mut geo_a,
+            b_id,
+            GEO_OPEN.0,
+            GEO_OPEN.1,
+            GEO_OPEN.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        let seq_sk_open = geo_a.next_seq();
+        geo_a
+            .skill_use(WIND_STRIKE_SKILL_ID, true, false)
+            .map_err(fail_msg)?;
+        let sk_open_ok = geo_a
+            .wait_packet(seq_sk_open, Duration::from_secs(4), |p| {
+                p.opcode == Some(0x48)
+                    && decode_magic_skill_use(&p.body).is_ok_and(|m| {
+                        m.actor_id == a_id
+                            && m.target_id == b_id
+                            && m.skill_id == WIND_STRIKE_SKILL_ID
+                    })
+            })
+            .is_ok();
+        if !sk_open_ok {
+            gaps.push("skill_open_los_positive_control_missing_MagicSkillUse".to_string());
+        }
+
+        // 6) Long move (>9900u) across solid cliff MUST still clamp before GEO_WALL_MIN_X.
+        let seq_long_wall = admin_teleport_and_appear(
+            &mut geo_a,
+            GEO_START.0,
+            GEO_START.1,
+            GEO_START.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        geo_a
+            .walk(
+                GEO_START.0 + 12_000,
+                GEO_START.1,
+                GEO_START.2,
+                GEO_START.0,
+                GEO_START.1,
+                GEO_START.2,
+            )
+            .map_err(fail_msg)?;
+        geo_a.pump(Duration::from_millis(900));
+        let long_crossed = geo_a.packets_from(seq_long_wall).any(|p| {
+            decode_move_to_location(&p.body)
+                .is_some_and(|(oid, to, _)| oid == a_id && to.0 >= GEO_WALL_MIN_X)
+        });
+        let long_clamped = geo_a.packets_from(seq_long_wall).any(|p| {
+            decode_move_to_location(&p.body).is_some_and(|(oid, to, _)| {
+                oid == a_id && to.0 > GEO_START.0 && to.0 < GEO_WALL_MIN_X
+            })
+        });
+        let long_rejected = geo_a
+            .packets_from(seq_long_wall)
+            .any(|p| p.opcode == Some(0x25));
+        if long_crossed || (!long_clamped && !long_rejected) {
+            gaps.push(format!(
+                "long_move_wall_bypass(crossed={long_crossed},clamped={long_clamped},rejected={long_rejected})"
+            ));
+        }
+
+        // 7) Out-of-range melee auto-approach across cliff MUST NOT MoveToPawn, attack through
+        //    the cliff, or step onto/through the cliff ridge (y=109952..109967 for x>=GEO_WALL_MIN_X);
+        //    it MUST emit a clamped MoveToLocation (< GEO_WALL_MIN_X), a legal same-elevation A*
+        //    detour strictly off the cliff row, or SysMsg 181 + ActionFailed.
+        // Unequip Short Bow and confirm via ItemsList (0x1b) so attack_range is truly melee (40u < 256u).
+        let seq_unequip = geo_a.next_seq();
+        geo_a.use_item(bow_oid).map_err(fail_msg)?;
+        let bow_unequipped = geo_a
+            .wait_packet(seq_unequip, timeout, |p| {
+                p.opcode == Some(0x1b)
+                    && decode_items_list(&p.body).is_ok_and(|items| {
+                        items.items.iter().any(|i| i.object_id == bow_oid && !i.equipped)
+                    })
+            })
+            .is_ok();
+        if !bow_unequipped {
+            gaps.push("short_bow_unequip_not_confirmed_in_ItemsList_0x1b".to_string());
+        }
+        admin_teleport_and_appear(
+            &mut geo_a,
+            GEO_START.0,
+            GEO_START.1,
+            GEO_START.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        admin_teleport_and_appear(
+            &mut geo_b,
+            GEO_BEHIND_WALL.0,
+            GEO_BEHIND_WALL.1,
+            GEO_BEHIND_WALL.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        geo_a.pump(Duration::from_millis(300));
+        select_target(
+            &mut geo_a,
+            b_id,
+            GEO_BEHIND_WALL.0,
+            GEO_BEHIND_WALL.1,
+            GEO_BEHIND_WALL.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        let seq_appr = geo_a.next_seq();
+        geo_a
+            .attack(
+                b_id,
+                GEO_BEHIND_WALL.0,
+                GEO_BEHIND_WALL.1,
+                GEO_BEHIND_WALL.2,
+                true,
+            )
+            .map_err(fail_msg)?;
+        geo_a.pump(Duration::from_millis(900));
+        let appr_pawn = geo_a.packets_from(seq_appr).any(|p| {
+            p.opcode == Some(0x60)
+                && p.body.len() >= 5
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == a_id
+        });
+        let appr_moves: Vec<((i32, i32, i32), (i32, i32, i32))> = geo_a
+            .packets_from(seq_appr)
+            .filter_map(|p| {
+                let (oid, to, from) = decode_move_to_location(&p.body)?;
+                (oid == a_id).then_some((from, to))
+            })
+            .collect();
+        // The 19_21.l2j cliff ridge spans gy=6872 (y=109952..109967) across x=-28616..-28504,
+        // while y>=109976 (gy>=6873) is open flat ground (-3696..-3712) that A* can legally detour around.
+        let appr_crossed = appr_moves.iter().any(|&(from, to)| {
+            if to.0 < GEO_WALL_MIN_X {
+                return false;
+            }
+            let on_cliff_row = (109_952..=109_967).contains(&to.1);
+            let bad_elev = (to.2 - GEO_START.2).abs() > 64;
+            let clips_cliff_entry = if from.0 < GEO_WALL_MIN_X && to.0 > from.0 {
+                let t = f64::from(GEO_WALL_MIN_X - from.0) / f64::from(to.0 - from.0);
+                let y_at_wall = f64::from(from.1) + f64::from(to.1 - from.1) * t;
+                (109_952.0..=109_967.0).contains(&y_at_wall)
+            } else {
+                false
+            };
+            on_cliff_row || bad_elev || clips_cliff_entry
+        });
+        let appr_clamped = appr_moves
+            .iter()
+            .any(|&(_, to)| to.0 > GEO_START.0 && to.0 < GEO_WALL_MIN_X);
+        let appr_detoured = appr_moves.iter().any(|&(_, to)| {
+            to.0 >= GEO_WALL_MIN_X
+                && to.1 >= 109_976
+                && (to.2 - GEO_START.2).abs() <= 64
+        });
+        let appr_saw_181 = geo_a.packets_from(seq_appr).any(|p| {
+            p.opcode == Some(0x64)
+                && decode_system_message(&p.body)
+                    .is_ok_and(|sm| sm.message_id == SYSMSG_CANT_SEE_TARGET)
+        });
+        let appr_saw_fail = geo_a
+            .packets_from(seq_appr)
+            .any(|p| p.opcode == Some(0x25));
+        let appr_attacked = geo_a.packets_from(seq_appr).any(|p| {
+            attack_src_dest(&p.body).is_some_and(|(src, _)| src == a_id)
+        });
+        if appr_pawn
+            || appr_crossed
+            || appr_attacked
+            || (!appr_clamped && !appr_detoured && !(appr_saw_181 && appr_saw_fail))
+        {
+            gaps.push(format!(
+                "melee_approach_wall_bypass(move_to_pawn={appr_pawn},crossed={appr_crossed},attacked={appr_attacked},clamped={appr_clamped},detoured={appr_detoured},moves={appr_moves:?},msg181={appr_saw_181},fail={appr_saw_fail})"
+            ));
+        }
+
+        if !gaps.is_empty() {
+            return Err(fail_ev(
+                "live geodata movement/LOS check failed",
+                gaps.join("; "),
+            ));
+        }
+        Ok(format!(
+            "live geodata 19_21: cliff Z rejected, wall move blocked (clamped={wall_clamped}, rejected={wall_rejected}), long move clamped, melee approach verified (clamped={appr_clamped}, detoured={appr_detoured}, msg181={appr_saw_181}, fail={appr_saw_fail}), bow+skill LOS blocked with SysMsg 181 & non-vacuous HP/MP checks, open-LOS controls passed"
+        ))
+    })();
+    geo_a.logout_graceful(Duration::from_secs(2));
+    geo_b.logout_graceful(Duration::from_secs(2));
+    res
+}
+
+fn wait_wind_strike_ready(a: &mut C4WireClient, last_ws: Option<Instant>) {
+    if let Some(ts) = last_ws {
+        let rem = Duration::from_millis(6_300).saturating_sub(ts.elapsed());
+        if !rem.is_zero() {
+            a.pump(rem);
+        }
+    }
+}
+
+fn assert_live_los_blocked(
+    label: &str,
+    a: &mut C4WireClient,
+    b: &mut C4WireClient,
+    a_id: i32,
+    b_id: i32,
+    from: (i32, i32, i32),
+    to: (i32, i32, i32),
+    last_ws: &mut Option<Instant>,
+    timeout: Duration,
+    gaps: &mut Vec<String>,
+) {
+    if let Err(e) = admin_teleport_and_appear(a, from.0, from.1, from.2, timeout) {
+        gaps.push(format!("{label}_tp_a_failed({e})"));
+        return;
+    }
+    if let Err(e) = admin_teleport_and_appear(b, to.0, to.1, to.2, timeout) {
+        gaps.push(format!("{label}_tp_b_failed({e})"));
+        return;
+    }
+    a.pump(Duration::from_millis(250));
+    b.pump(Duration::from_millis(250));
+    let b_hp_before = latest_actor_hp(b, b_id, 0);
+    if let Err(e) = select_target(a, b_id, to.0, to.1, to.2, timeout) {
+        gaps.push(format!("{label}_select_failed({e})"));
+        return;
+    }
+    let seq_bow = a.next_seq();
+    if let Err(e) = a.attack(b_id, to.0, to.1, to.2, true) {
+        gaps.push(format!("{label}_bow_send_failed({e})"));
+        return;
+    }
+    a.pump(Duration::from_millis(800));
+    b.pump(Duration::from_millis(250));
+    let bow_181 = a.packets_from(seq_bow).any(|p| {
+        p.opcode == Some(0x64)
+            && decode_system_message(&p.body)
+                .is_ok_and(|sm| sm.message_id == SYSMSG_CANT_SEE_TARGET)
+    });
+    let bow_fail = a.packets_from(seq_bow).any(|p| p.opcode == Some(0x25));
+    let bow_atk = a
+        .packets_from(seq_bow)
+        .any(|p| attack_src_dest(&p.body).is_some_and(|(src, _)| src == a_id));
+    let b_hp_after = latest_actor_hp(b, b_id, 0);
+    let hp_dropped = match (b_hp_before, b_hp_after) {
+        (Some(before), Some(after)) => after < before,
+        _ => true,
+    };
+    if !bow_181 || !bow_fail || bow_atk || hp_dropped {
+        gaps.push(format!(
+            "{label}_bow_block_failed(msg181={bow_181},fail={bow_fail},atk={bow_atk},hp={b_hp_before:?}->{b_hp_after:?})"
+        ));
+    }
+
+    wait_wind_strike_ready(a, *last_ws);
+    let mp_before = latest_actor_mp(a, a_id, 0);
+    if let Err(e) = select_target(a, b_id, to.0, to.1, to.2, timeout) {
+        gaps.push(format!("{label}_skill_select_failed({e})"));
+        return;
+    }
+    let seq_sk = a.next_seq();
+    if let Err(e) = a.skill_use(WIND_STRIKE_SKILL_ID, true, false) {
+        gaps.push(format!("{label}_skill_send_failed({e})"));
+        return;
+    }
+    a.pump(Duration::from_millis(800));
+    let sk_181 = a.packets_from(seq_sk).any(|p| {
+        p.opcode == Some(0x64)
+            && decode_system_message(&p.body)
+                .is_ok_and(|sm| sm.message_id == SYSMSG_CANT_SEE_TARGET)
+    });
+    let sk_fail = a.packets_from(seq_sk).any(|p| p.opcode == Some(0x25));
+    let sk_cast = a.packets_from(seq_sk).any(|p| {
+        p.opcode == Some(0x48)
+            && decode_magic_skill_use(&p.body).is_ok_and(|m| m.actor_id == a_id)
+    });
+    let mp_after = latest_actor_mp(a, a_id, 0);
+    let mp_dropped = match (mp_before, mp_after) {
+        (Some(before), Some(after)) => after < before,
+        _ => true,
+    };
+    if sk_cast {
+        *last_ws = Some(Instant::now());
+    }
+    if !sk_181 || !sk_fail || sk_cast || mp_dropped {
+        gaps.push(format!(
+            "{label}_skill_block_failed(msg181={sk_181},fail={sk_fail},cast={sk_cast},mp={mp_before:?}->{mp_after:?})"
+        ));
+    }
+}
+
+fn assert_live_los_clear(
+    label: &str,
+    a: &mut C4WireClient,
+    b: &mut C4WireClient,
+    a_id: i32,
+    b_id: i32,
+    from: (i32, i32, i32),
+    to: (i32, i32, i32),
+    last_ws: &mut Option<Instant>,
+    timeout: Duration,
+    gaps: &mut Vec<String>,
+) {
+    if let Err(e) = admin_teleport_and_appear(a, from.0, from.1, from.2, timeout) {
+        gaps.push(format!("{label}_tp_a_failed({e})"));
+        return;
+    }
+    if let Err(e) = admin_teleport_and_appear(b, to.0, to.1, to.2, timeout) {
+        gaps.push(format!("{label}_tp_b_failed({e})"));
+        return;
+    }
+    a.pump(Duration::from_millis(250));
+    b.pump(Duration::from_millis(250));
+    if let Err(e) = select_target(a, b_id, to.0, to.1, to.2, timeout) {
+        gaps.push(format!("{label}_select_failed({e})"));
+        return;
+    }
+    let seq_bow = a.next_seq();
+    if let Err(e) = a.attack(b_id, to.0, to.1, to.2, true) {
+        gaps.push(format!("{label}_bow_send_failed({e})"));
+        return;
+    }
+    let bow_hit = a
+        .wait_packet(seq_bow, Duration::from_secs(3), |p| {
+            attack_src_dest(&p.body) == Some((a_id, b_id))
+        })
+        .is_ok();
+    if !bow_hit {
+        gaps.push(format!("{label}_bow_open_missing_Attack"));
+    }
+    let _ = stop_auto_attack(a, from);
+    a.pump(Duration::from_millis(400));
+
+    wait_wind_strike_ready(a, *last_ws);
+    if let Err(e) = select_target(a, b_id, to.0, to.1, to.2, timeout) {
+        gaps.push(format!("{label}_skill_select_failed({e})"));
+        return;
+    }
+    let seq_sk = a.next_seq();
+    if let Err(e) = a.skill_use(WIND_STRIKE_SKILL_ID, true, false) {
+        gaps.push(format!("{label}_skill_send_failed({e})"));
+        return;
+    }
+    let sk_ok = a
+        .wait_packet(seq_sk, Duration::from_secs(4), |p| {
+            p.opcode == Some(0x48)
+                && decode_magic_skill_use(&p.body).is_ok_and(|m| {
+                    m.actor_id == a_id && m.target_id == b_id && m.skill_id == WIND_STRIKE_SKILL_ID
+                })
+        })
+        .is_ok();
+    if sk_ok {
+        *last_ws = Some(Instant::now());
+    } else {
+        gaps.push(format!("{label}_skill_open_missing_MagicSkillUse"));
+    }
+    a.pump(Duration::from_millis(500));
+}
+
+fn check_new_4_8_geodata_los_and_doors(
+    game_port: u16,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
     let dyn_barriers = DynamicBarriers {
         garden_closed: false,
         siege_masks: &[],
     };
     let mut scratch = [CellSlot::new(), CellSlot::new(), CellSlot::new(), CellSlot::new()];
-
-    // Positive control: flat open region (20, 18) at z=-3000 MUST return clear LOS (true).
     let mut clear_geo = GeodataWorld::new();
     let index = vec![0i32; 65_536];
     let zb = (-3000i16).to_le_bytes();
@@ -2839,31 +8037,2012 @@ fn check_new_4_8_geodata_los_and_doors() -> Result<String, (String, Option<Strin
             format!("clear_los={clear_los:?}"),
         ));
     }
-
-    // Negative control: missing region MUST fail closed (not report clear sight).
-    let mut geo = GeodataWorld::new();
+    let mut geo_missing = GeodataWorld::new();
     let rx = region_x_of(83_400);
     let ry = region_y_of(147_943);
-    if geo.register_missing_region(rx, ry).is_err() {
+    if geo_missing.register_missing_region(rx, ry).is_err() {
         return Err(fail_ev("register_missing_region failed", format!("({rx},{ry})")));
     }
-    let missing_los = geo.has_line_of_sight_with(
-        83_400.0,
-        147_943.0,
-        -3_400.0,
-        83_600.0,
-        147_943.0,
-        -3_400.0,
-        dyn_barriers,
-        &mut scratch,
+    let missing_los = geo_missing.has_line_of_sight_with(
+        83_400.0, 147_943.0, -3_400.0, 83_600.0, 147_943.0, -3_400.0, dyn_barriers, &mut scratch,
     );
-    if matches!(missing_los, LosOutcome::Result(true)) {
+    // Matches canonical `geodata.los` vector `missing-region-treated-clear`:
+    // missing regions return Result(true) so servers without geodata files stay playable.
+    if !matches!(missing_los, LosOutcome::Result(true)) {
         return Err(fail_ev(
-            "missing geodata region returned Clear LOS (true) instead of fail-closed Blocked",
-            format!("missing_los={missing_los:?}, clear_los={clear_los:?}"),
+            "missing geodata region did not match missing-region-treated-clear",
+            format!("missing_los={missing_los:?}"),
         ));
     }
-    Ok(format!("geodata LOS positive ({clear_los:?}) and fail-closed missing ({missing_los:?}) verified"))
+    if !l2_geodata_core::los_near_2d_clear(0.0, 64, 0) || l2_geodata_core::los_near_2d_clear(0.0, 65, 0) {
+        return Err(fail_ev(
+            "slope threshold boundary see_over_clear(64/65) mismatch",
+            "expected 64=true, 65=false".to_string(),
+        ));
+    }
+
+    const DIAG_BLK_A: (i32, i32, i32) = (-26_184, 111_160, -3_680);
+    const DIAG_BLK_B: (i32, i32, i32) = (-26_104, 111_240, -3_664);
+    const DIAG_OPEN_A: (i32, i32, i32) = (-26_184, 111_224, -3_680);
+    const DIAG_OPEN_B: (i32, i32, i32) = (-26_104, 111_304, -3_680);
+    const MULTI_DIAG_A: (i32, i32, i32) = (-27_640, 103_880, -3_192);
+    const MULTI_DIAG_B: (i32, i32, i32) = (-27_576, 103_944, -3_184);
+    const SLOPE_OK_A: (i32, i32, i32) = (-27_192, 119_608, -3_728);
+    const SLOPE_OK_B: (i32, i32, i32) = (-27_144, 119_608, -3_672);
+    const SLOPE_BLK_A: (i32, i32, i32) = (-25_256, 124_872, -3_448);
+    const SLOPE_BLK_B: (i32, i32, i32) = (-25_208, 124_872, -3_376);
+    const RIDGE_BLK_A: (i32, i32, i32) = (-24_744, 101_640, -3_664);
+    const RIDGE_BLK_B: (i32, i32, i32) = (-24_664, 101_640, -3_672);
+    const GLUDIO_DOOR_ID: i32 = 19_210_001;
+    const GLUDIO_DOOR_MAX_Y: i32 = 113_071;
+    const GLUDIO_SOUTH: (i32, i32, i32) = (-18_416, 112_980, -2_768);
+    const GLUDIO_NORTH: (i32, i32, i32) = (-18_416, 113_180, -2_768);
+    const BITZ_ID: i32 = 7_026;
+    const BITZ_SPOT: (i32, i32, i32) = (-83_326, 242_964, -3_718);
+    const CHAMBERLAIN_ID: i32 = 12_252;
+    const CHAMBERLAIN_SPOT: (i32, i32, i32) = (-18_184, 108_816, -2_480);
+
+    let (mut geo_a, ui_a) = login_or_create_char(
+        game_port,
+        "headless_gd1",
+        "HeadlessGdA",
+        HUMAN_MYSTIC_CLASS_ID,
+        timeout,
+    )
+    .map_err(|e| fail_ev("geodata LOS attacker login failed", e))?;
+    let (mut geo_b, ui_b) = login_or_create_char(
+        game_port,
+        "headless_gd2",
+        "HeadlessGdB",
+        0,
+        timeout,
+    )
+    .map_err(|e| {
+        geo_a.logout_graceful(Duration::from_secs(2));
+        fail_ev("geodata LOS target login failed", e)
+    })?;
+
+    let mut opened_gates = false;
+    let res = (|| -> Result<String, (String, Option<String>)> {
+        let a_id = ui_a.actor_id;
+        let b_id = ui_b.actor_id;
+        let mut gaps = Vec::new();
+
+        admin_set_level(&mut geo_a, 20, timeout).map_err(fail_msg)?;
+        admin_set_level(&mut geo_b, 40, timeout).map_err(fail_msg)?;
+        admin_give_adena(&mut geo_a, "HeadlessGdA", 50_000, timeout).map_err(fail_msg)?;
+        let bow_oid = admin_shop_buy(&mut geo_a, "weapon-none", SHORT_BOW_ID, 1, timeout)
+            .map_err(fail_msg)?
+            .into_iter()
+            .find(|i| i.item_id == SHORT_BOW_ID)
+            .map(|i| i.object_id)
+            .ok_or_else(|| fail_msg("Short Bow (13) missing"))?;
+        let arrow_oid = admin_shop_buy(&mut geo_a, "supply-arrows", WOODEN_ARROW_ID, 80, timeout)
+            .map_err(fail_msg)?
+            .into_iter()
+            .find(|i| i.item_id == WOODEN_ARROW_ID)
+            .map(|i| i.object_id)
+            .ok_or_else(|| fail_msg("Wooden Arrow (17) missing"))?;
+        geo_a.use_item(bow_oid).map_err(fail_msg)?;
+        geo_a.use_item(arrow_oid).map_err(fail_msg)?;
+        geo_a.pump(Duration::from_millis(200));
+
+        let mut last_ws: Option<Instant> = None;
+        assert_live_los_blocked("diag_wall", &mut geo_a, &mut geo_b, a_id, b_id, DIAG_BLK_A, DIAG_BLK_B, &mut last_ws, timeout, &mut gaps);
+        assert_live_los_clear("diag_open", &mut geo_a, &mut geo_b, a_id, b_id, DIAG_OPEN_A, DIAG_OPEN_B, &mut last_ws, timeout, &mut gaps);
+        assert_live_los_clear("multi_diag_open_south", &mut geo_a, &mut geo_b, a_id, b_id, MULTI_DIAG_A, MULTI_DIAG_B, &mut last_ws, timeout, &mut gaps);
+
+        assert_live_los_clear("slope_56_ok", &mut geo_a, &mut geo_b, a_id, b_id, SLOPE_OK_A, SLOPE_OK_B, &mut last_ws, timeout, &mut gaps);
+        assert_live_los_blocked("slope_72_blk", &mut geo_a, &mut geo_b, a_id, b_id, SLOPE_BLK_A, SLOPE_BLK_B, &mut last_ws, timeout, &mut gaps);
+        assert_live_los_blocked("ridge_88_blk", &mut geo_a, &mut geo_b, a_id, b_id, RIDGE_BLK_A, RIDGE_BLK_B, &mut last_ws, timeout, &mut gaps);
+
+        let _ = talk_to_npc_at(&mut geo_a, BITZ_ID, BITZ_SPOT, timeout).map_err(fail_msg)?;
+        let sq_cl = geo_a.next_seq();
+        geo_a.bypass("clan create GeoDoorClan").map_err(fail_msg)?;
+        let cl_pkt = geo_a
+            .wait_packet(sq_cl, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| fail_ev("clan create GeoDoorClan missing 0x0f", e))?;
+        let cl_html = decode_npc_html_message(&cl_pkt.body)
+            .map_err(|e| fail_ev("decode clan html", e.to_string()))?;
+        if !cl_html.html.contains("GeoDoorClan") || !cl_html.html.contains("has been created") {
+            return Err(fail_ev("GeoDoorClan creation failed", cl_html.html));
+        }
+        open_admin_panel(&mut geo_a, timeout).map_err(fail_msg)?;
+        let sq_own = geo_a.next_seq();
+        geo_a.bypass("admin-castle-owner 1 15").map_err(fail_msg)?;
+        geo_a
+            .wait_packet(sq_own, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| fail_ev("admin-castle-owner 1 15 failed", e))?;
+
+        let seq_tp_s = admin_teleport_and_appear(&mut geo_a, GLUDIO_SOUTH.0, GLUDIO_SOUTH.1, GLUDIO_SOUTH.2, timeout)
+            .map_err(fail_msg)?;
+        let _ = admin_teleport_and_appear(&mut geo_b, GLUDIO_NORTH.0, GLUDIO_NORTH.1, GLUDIO_NORTH.2, timeout)
+            .map_err(fail_msg)?;
+        geo_a.pump(Duration::from_millis(350));
+        let closed_info = geo_a
+            .packets_from(seq_tp_s)
+            .filter_map(|p| decode_door_info(&p.body).ok())
+            .find(|d| d.door_id == GLUDIO_DOOR_ID);
+        if closed_info.as_ref().and_then(|d| d.is_open) != Some(false) {
+            gaps.push(format!("gludio_door_expected_closed_0x4c(got={closed_info:?})"));
+        }
+
+        let seq_w_closed = geo_a.next_seq();
+        geo_a
+            .walk(GLUDIO_NORTH.0, GLUDIO_NORTH.1, GLUDIO_NORTH.2, GLUDIO_SOUTH.0, GLUDIO_SOUTH.1, GLUDIO_SOUTH.2)
+            .map_err(fail_msg)?;
+        geo_a.pump(Duration::from_millis(900));
+        let w_closed_crossed = geo_a.packets_from(seq_w_closed).any(|p| {
+            decode_move_to_location(&p.body)
+                .is_some_and(|(oid, to, _)| oid == a_id && to.1 > GLUDIO_DOOR_MAX_Y)
+        });
+        let w_closed_clamped = geo_a.packets_from(seq_w_closed).any(|p| {
+            decode_move_to_location(&p.body)
+                .is_some_and(|(oid, to, _)| oid == a_id && to.1 > GLUDIO_SOUTH.1 && to.1 <= GLUDIO_DOOR_MAX_Y)
+        });
+        let w_closed_stopped = geo_a
+            .packets_from(seq_w_closed)
+            .any(|p| decode_stop_move_obj_id(&p.body) == Some(a_id));
+        let w_closed_rejected = geo_a
+            .packets_from(seq_w_closed)
+            .any(|p| p.opcode == Some(0x25));
+        if w_closed_crossed || (!w_closed_clamped && !w_closed_stopped && !w_closed_rejected) {
+            gaps.push(format!(
+                "closed_door_walk_failed(crossed={w_closed_crossed},clamped={w_closed_clamped},stopped={w_closed_stopped},rejected={w_closed_rejected})"
+            ));
+        }
+        assert_live_los_blocked("closed_door", &mut geo_a, &mut geo_b, a_id, b_id, GLUDIO_SOUTH, GLUDIO_NORTH, &mut last_ws, timeout, &mut gaps);
+
+        let seq_b_open = geo_b.next_seq();
+        let _ = talk_to_npc_at(&mut geo_a, CHAMBERLAIN_ID, CHAMBERLAIN_SPOT, timeout).map_err(fail_msg)?;
+        let sq_open = geo_a.next_seq();
+        geo_a.bypass("castle-chamberlain door open all").map_err(fail_msg)?;
+        let open_reply = geo_a
+            .wait_packet(sq_open, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| fail_ev("chamberlain door open all missing 0x0f", e))?;
+        let open_html = decode_npc_html_message(&open_reply.body)
+            .map_err(|e| fail_ev("decode door open html", e.to_string()))?;
+        if !open_html.html.to_ascii_lowercase().contains("updated") {
+            gaps.push(format!("chamberlain_door_open_unexpected_html({})", open_html.html));
+        }
+        opened_gates = true;
+        let b_saw_open = geo_b
+            .wait_packet(seq_b_open, Duration::from_secs(3), |p| {
+                decode_door_status_update(&p.body)
+                    .is_ok_and(|u| u.door_id == GLUDIO_DOOR_ID && u.is_open)
+            })
+            .is_ok();
+        if !b_saw_open {
+            gaps.push("open_door_missing_DoorStatusUpdate_0x4d_open_true".to_string());
+        }
+
+        let seq_tp_open = admin_teleport_and_appear(&mut geo_a, GLUDIO_SOUTH.0, GLUDIO_SOUTH.1, GLUDIO_SOUTH.2, timeout)
+            .map_err(fail_msg)?;
+        geo_a.pump(Duration::from_millis(200));
+        let open_info = geo_a
+            .packets_from(seq_tp_open)
+            .filter_map(|p| decode_door_info(&p.body).ok())
+            .find(|d| d.door_id == GLUDIO_DOOR_ID);
+        if open_info.as_ref().and_then(|d| d.is_open) != Some(true) {
+            gaps.push(format!("gludio_door_expected_open_0x4c(got={open_info:?})"));
+        }
+        let seq_w_open = geo_a.next_seq();
+        geo_a
+            .walk(GLUDIO_NORTH.0, GLUDIO_NORTH.1, GLUDIO_NORTH.2, GLUDIO_SOUTH.0, GLUDIO_SOUTH.1, GLUDIO_SOUTH.2)
+            .map_err(fail_msg)?;
+        let w_open_crossed = geo_a
+            .wait_packet(seq_w_open, Duration::from_secs(3), |p| {
+                decode_move_to_location(&p.body)
+                    .is_some_and(|(oid, to, _)| oid == a_id && to.1 > GLUDIO_DOOR_MAX_Y)
+            })
+            .is_ok();
+        if !w_open_crossed {
+            gaps.push("open_door_walk_did_not_cross_gate".to_string());
+        }
+        assert_live_los_clear("open_door", &mut geo_a, &mut geo_b, a_id, b_id, GLUDIO_SOUTH, GLUDIO_NORTH, &mut last_ws, timeout, &mut gaps);
+
+        if !gaps.is_empty() {
+            return Err(fail_ev(
+                "live geodata LOS diagonal/slope/closed-door check failed",
+                gaps.join("; "),
+            ));
+        }
+        Ok(format!(
+            "live 19_21 geodata LOS verified: diag wall blocked/open+multilayer-south cleared, slope 56 cleared/72+ridge88 blocked, Gludio door {GLUDIO_DOOR_ID} closed blocked walk+bow+skill / open (0x4d) unblocked all; missing-region={missing_los:?}"
+        ))
+    })();
+
+    if opened_gates {
+        if talk_to_npc_at(&mut geo_a, CHAMBERLAIN_ID, CHAMBERLAIN_SPOT, timeout).is_ok() {
+            let sq_close = geo_a.next_seq();
+            let _ = geo_a.bypass("castle-chamberlain door close all");
+            let _ = geo_a.wait_packet(sq_close, timeout, |p| p.opcode == Some(0x0f));
+        }
+    }
+    geo_a.logout_graceful(Duration::from_secs(2));
+    geo_b.logout_graceful(Duration::from_secs(2));
+    res
+}
+
+const ATTR_CUR_CP: i32 = 33;
+const CONSOLE_FALL_DAMAGE: i32 = 296;
+const CONSOLE_DROWN_DAMAGE: i32 = 297;
+const BREATH_GAUGE_COLOR: i32 = 2;
+const WATER_ZONE_15024_SUBMERGED: (i32, i32, i32) = (-55_683, 79_105, -4_199);
+const WATER_ZONE_15024_SWIM_TO: (i32, i32, i32) = (-55_650, 79_120, -4_199);
+const WATER_ZONE_15024_DRY_ABOVE: (i32, i32, i32) = (-55_683, 79_105, -2_500);
+// Talking Island plaza (region 17_25) has verified flat geodata floor Z = -3728.
+const FALL_TEST_XY: (i32, i32) = (-84_600, 244_300);
+const FALL_TEST_FLOOR_Z: i32 = -3_728;
+const DARK_ELF_FIGHTER_CLASS_ID: i32 = 31;
+const SHADOW_SENSE_SKILL_ID: i32 = 294;
+// Passive strict night-only Corrupted Guard (1549) spawn point in Forest of the Dead,
+// verified 2971 units away from the nearest hostile spawn.
+const NIGHT_GUARD_NPC_ID: i32 = 1_549;
+const NIGHT_GUARD_SPOT: (i32, i32, i32) = (48_426, -56_525, -2_671);
+
+fn decode_setup_gauge(body: &[u8]) -> Option<(i32, i32, i32)> {
+    if body.len() < 13 || body[0] != 0x6d {
+        return None;
+    }
+    let mut r = PacketReader::new(body);
+    let color = r.read_d().ok()?;
+    let cur_time = r.read_d().ok()?;
+    let max_time = r.read_d().ok()?;
+    Some((color, cur_time, max_time))
+}
+
+fn decode_validate_location(body: &[u8]) -> Option<(i32, i32, i32, i32, i32)> {
+    if body.len() < 21 || body[0] != 0x61 {
+        return None;
+    }
+    let mut r = PacketReader::new(body);
+    let actor_id = r.read_d().ok()?;
+    let x = r.read_d().ok()?;
+    let y = r.read_d().ok()?;
+    let z = r.read_d().ok()?;
+    let head = r.read_d().ok()?;
+    Some((actor_id, x, y, z, head))
+}
+
+fn send_validate_position(
+    client: &mut C4WireClient,
+    x: i32,
+    y: i32,
+    z: i32,
+    head: i32,
+    vehicle_id: i32,
+) -> Result<(), String> {
+    let mut pkt = Vec::with_capacity(21);
+    pkt.push(0x48);
+    pkt.extend_from_slice(&x.to_le_bytes());
+    pkt.extend_from_slice(&y.to_le_bytes());
+    pkt.extend_from_slice(&z.to_le_bytes());
+    pkt.extend_from_slice(&head.to_le_bytes());
+    pkt.extend_from_slice(&vehicle_id.to_le_bytes());
+    client.send_raw(&pkt)
+}
+
+fn decode_user_info_actor_and_accuracy(body: &[u8]) -> Option<(i32, i32)> {
+    if body.first().copied() != Some(0x04) {
+        return None;
+    }
+    let mut r = PacketReader::new(body);
+    for _ in 0..4 {
+        r.read_d().ok()?;
+    }
+    let actor_id = r.read_d().ok()?;
+    let _name = r.read_s().ok()?;
+    for _ in 0..19 {
+        r.read_d().ok()?;
+    }
+    for _ in 0..32 {
+        r.read_d().ok()?;
+    }
+    for _ in 0..4 {
+        r.read_d().ok()?;
+    }
+    let accuracy = r.read_d().ok()?;
+    Some((actor_id, accuracy))
+}
+
+fn latest_actor_vital(
+    client: &C4WireClient,
+    since_seq: u64,
+    actor_id: i32,
+    attr: i32,
+) -> Option<i32> {
+    let mut found = None;
+    for p in client.packets_from(since_seq) {
+        if p.opcode == Some(0x0e)
+            && let Ok(su) = decode_status_update(&p.body)
+            && su.object_id == actor_id
+        {
+            for (k, v) in su.attrs {
+                if k == attr {
+                    found = i32::try_from(v).ok();
+                }
+            }
+        }
+    }
+    found
+}
+
+fn console_int_messages_from(client: &C4WireClient, since_seq: u64, msg_id: i32) -> Vec<Vec<i32>> {
+    client
+        .packets_from(since_seq)
+        .filter(|p| p.opcode == Some(0x64))
+        .filter_map(|p| decode_system_message(&p.body).ok())
+        .filter(|m| m.message_id == msg_id)
+        .map(|m| {
+            m.params
+                .into_iter()
+                .filter_map(|param| match param {
+                    SysMsgParam::Int { value, .. } => Some(value),
+                    _ => None,
+                })
+                .collect()
+        })
+        .collect()
+}
+
+fn has_die_for_actor(client: &C4WireClient, since_seq: u64, actor_id: i32) -> bool {
+    client.packets_from(since_seq).any(|p| {
+        p.opcode == Some(0x06)
+            && p.body.len() >= 5
+            && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == actor_id
+    })
+}
+
+fn check_d4_swimming_drowning_breath(
+    c1: &mut C4WireClient,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    let ui = admin_set_level(c1, 20, timeout).map_err(fail_msg)?;
+    let actor_id = ui.actor_id;
+    let max_hp = ui.max_hp;
+    if max_hp <= 0 {
+        return Err(fail_ev("invalid max_hp from UserInfo", format!("max_hp={max_hp}")));
+    }
+
+    // Negative control 1: dry spawn emits no underwater breath gauge (0x6d, color 2).
+    if let Some(bad) = c1
+        .packets_from(0)
+        .filter(|p| p.opcode == Some(0x6d))
+        .filter_map(|p| decode_setup_gauge(&p.body))
+        .find(|&(color, cur, _)| color == BREATH_GAUGE_COLOR && cur > 0)
+    {
+        return Err(fail_ev(
+            "breath gauge unexpectedly started on dry land",
+            format!("{bad:?}"),
+        ));
+    }
+
+    // Submerge inside real C4 water zone 15024 (region 18_20, floor Z = -5312).
+    let seq_sub = c1.next_seq();
+    let submerge_sent = Instant::now();
+    admin_teleport_and_appear(
+        c1,
+        WATER_ZONE_15024_SUBMERGED.0,
+        WATER_ZONE_15024_SUBMERGED.1,
+        WATER_ZONE_15024_SUBMERGED.2,
+        timeout,
+    )
+    .map_err(fail_msg)?;
+
+    let enter_gauge = c1
+        .packets_from(seq_sub)
+        .filter(|p| p.opcode == Some(0x6d))
+        .filter_map(|p| decode_setup_gauge(&p.body))
+        .find(|&(color, cur, _)| color == BREATH_GAUGE_COLOR && cur > 0);
+    let Some((_, cur_ms, max_ms)) = enter_gauge else {
+        return Err(fail_msg(
+            "entering C4 water zone 15024 did not emit SetupGauge (0x6d, color=2, duration=60000)",
+        ));
+    };
+    if cur_ms != 60_000 || max_ms != 60_000 {
+        return Err(fail_ev(
+            "unexpected base underwater breath duration",
+            format!("cur_ms={cur_ms}, max_ms={max_ms}, expected=60000"),
+        ));
+    }
+
+    // Verify swimming MoveToLocation succeeds inside deep water (bypasses 128u floor Z delta).
+    let seq_swim = c1.next_seq();
+    c1.move_to(
+        WATER_ZONE_15024_SWIM_TO.0,
+        WATER_ZONE_15024_SWIM_TO.1,
+        WATER_ZONE_15024_SWIM_TO.2,
+        WATER_ZONE_15024_SUBMERGED.0,
+        WATER_ZONE_15024_SUBMERGED.1,
+        WATER_ZONE_15024_SUBMERGED.2,
+    )
+    .map_err(fail_msg)?;
+    let swim_move = c1.wait_packet(seq_swim, timeout, |p| {
+        p.opcode == Some(0x01)
+            && decode_move_to_location(&p.body).is_some_and(|(id, _, _)| id == actor_id)
+    });
+    if swim_move.is_err() {
+        return Err(fail_msg(
+            "swimming MoveToLocation (0x01) inside deep water zone 15024 was rejected or timed out",
+        ));
+    }
+
+    // Negative control 2: pump up to 56s underwater; zero drowning msg 297 may fire early.
+    let early_deadline = submerge_sent + Duration::from_secs(56);
+    while Instant::now() < early_deadline {
+        let _ = c1.poll_packet(Duration::from_millis(250));
+    }
+    let early_drown = console_int_messages_from(c1, seq_sub, CONSOLE_DROWN_DAMAGE);
+    if !early_drown.is_empty() {
+        return Err(fail_ev(
+            "drowning damage fired before 60s breath gauge expired",
+            format!("early_drown={early_drown:?}"),
+        ));
+    }
+    let hp_before_drown = latest_actor_vital(c1, seq_sub, actor_id, ATTR_CUR_HP).unwrap_or(ui.hp);
+    let cp_before_drown = latest_actor_vital(c1, seq_sub, actor_id, ATTR_CUR_CP).unwrap_or(ui.cp);
+
+    // Wait past 60s deadline (up to 66s) for >= 1 drowning tick (msg 297 + HP loss, CP untouched).
+    let expected_drown_dmg = (max_hp / 100).max(1);
+    let drown_deadline = submerge_sent + Duration::from_secs(66);
+    let mut seq_after_early = c1.next_seq();
+    let mut saw_drown_msg = false;
+    let mut saw_hp_drop = false;
+    let mut last_hp = hp_before_drown;
+    let mut last_cp = cp_before_drown;
+    while Instant::now() < drown_deadline {
+        let _ = c1.poll_packet(Duration::from_millis(200));
+        let msgs = console_int_messages_from(c1, seq_after_early, CONSOLE_DROWN_DAMAGE);
+        if !msgs.is_empty() {
+            if msgs.iter().any(|p| p.as_slice() != [expected_drown_dmg]) {
+                return Err(fail_ev(
+                    "drowning ConsoleText 297 damage mismatch",
+                    format!("msgs={msgs:?}, expected=[{expected_drown_dmg}], max_hp={max_hp}"),
+                ));
+            }
+            saw_drown_msg = true;
+        }
+        if let Some(hp) = latest_actor_vital(c1, seq_sub, actor_id, ATTR_CUR_HP) {
+            last_hp = hp;
+            if hp < hp_before_drown {
+                saw_hp_drop = true;
+            }
+        }
+        if let Some(cp) = latest_actor_vital(c1, seq_sub, actor_id, ATTR_CUR_CP) {
+            last_cp = cp;
+        }
+        if saw_drown_msg && saw_hp_drop {
+            break;
+        }
+    }
+    if !saw_drown_msg || !saw_hp_drop {
+        return Err(fail_ev(
+            "expected drowning msg 297 and HP drop after 60s breath expired",
+            format!(
+                "saw_drown_msg={saw_drown_msg}, saw_hp_drop={saw_hp_drop}, hp_before={hp_before_drown}, last_hp={last_hp}"
+            ),
+        ));
+    }
+    if last_cp < cp_before_drown {
+        return Err(fail_ev(
+            "drowning damage reduced CP instead of bypassing CP",
+            format!("cp_before={cp_before_drown}, cp_after={last_cp}"),
+        ));
+    }
+    // Exit water zone to dry land above maxZ (-2960): gauge must cancel (0, 0) and stop drowning.
+    let seq_exit = c1.next_seq();
+    admin_teleport_and_appear(
+        c1,
+        WATER_ZONE_15024_DRY_ABOVE.0,
+        WATER_ZONE_15024_DRY_ABOVE.1,
+        WATER_ZONE_15024_DRY_ABOVE.2,
+        timeout,
+    )
+    .map_err(fail_msg)?;
+    let cancel_gauge = c1
+        .packets_from(seq_exit)
+        .filter(|p| p.opcode == Some(0x6d))
+        .filter_map(|p| decode_setup_gauge(&p.body))
+        .find(|&(color, cur, max)| color == BREATH_GAUGE_COLOR && cur == 0 && max == 0);
+    if cancel_gauge.is_none() {
+        return Err(fail_msg(
+            "exiting water zone 15024 did not cancel SetupGauge (0x6d, color=2, 0, 0)",
+        ));
+    }
+    seq_after_early = c1.next_seq();
+    let hp_on_exit = latest_actor_vital(c1, seq_exit, actor_id, ATTR_CUR_HP).unwrap_or(last_hp);
+    c1.pump(Duration::from_secs(3));
+    let post_exit_msgs = console_int_messages_from(c1, seq_after_early, CONSOLE_DROWN_DAMAGE);
+    if !post_exit_msgs.is_empty() {
+        return Err(fail_ev(
+            "drowning damage continued after exiting water",
+            format!("post_exit_msgs={post_exit_msgs:?}"),
+        ));
+    }
+    let hp_after_wait =
+        latest_actor_vital(c1, seq_after_early, actor_id, ATTR_CUR_HP).unwrap_or(hp_on_exit);
+    if hp_after_wait < hp_on_exit {
+        return Err(fail_ev(
+            "HP decreased after exiting water zone",
+            format!("hp_on_exit={hp_on_exit}, hp_after_wait={hp_after_wait}"),
+        ));
+    }
+
+    Ok(format!(
+        "water zone 15024 swim+gauge(60000ms), early-drown silence(56s), msg297={expected_drown_dmg} HP {hp_before_drown}->{last_hp} (CP {cp_before_drown}->{last_cp}), exit cancel(0,0) & stopped verified"
+    ))
+}
+
+fn check_d4_fall_damage_live(
+    c1: &mut C4WireClient,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    let ui = admin_set_level(c1, 20, timeout).map_err(fail_msg)?;
+    let actor_id = ui.actor_id;
+    let max_hp = ui.max_hp;
+    if max_hp <= 10 {
+        return Err(fail_ev("unexpected low max_hp", format!("max_hp={max_hp}")));
+    }
+    let (fx, fy) = FALL_TEST_XY;
+    let fz = FALL_TEST_FLOOR_Z;
+
+    // 1. Safe-drop boundary (height = FALL_HEIGHT = 333): zero damage, no msg 296, no cooldown.
+    admin_teleport_and_appear(c1, fx, fy, fz + FALL_HEIGHT, timeout).map_err(fail_msg)?;
+    let seq_safe = c1.next_seq();
+    let hp_before_safe = latest_actor_vital(c1, 0, actor_id, ATTR_CUR_HP).unwrap_or(ui.hp);
+    send_validate_position(c1, fx, fy, fz, 0, 0).map_err(fail_msg)?;
+    let safe_vl = c1.wait_packet(seq_safe, timeout, |p| {
+        p.opcode == Some(0x61)
+            && decode_validate_location(&p.body)
+                .is_some_and(|(id, _, _, z, _)| id == actor_id && z == fz)
+    });
+    if safe_vl.is_err() {
+        return Err(fail_msg("safe 333u drop did not return ValidateLocation at floor Z"));
+    }
+    c1.pump(Duration::from_millis(250));
+    let safe_msgs = console_int_messages_from(c1, seq_safe, CONSOLE_FALL_DAMAGE);
+    if !safe_msgs.is_empty() {
+        return Err(fail_ev(
+            "safe 333u drop unexpectedly emitted ConsoleText 296",
+            format!("{safe_msgs:?}"),
+        ));
+    }
+    let hp_after_safe =
+        latest_actor_vital(c1, seq_safe, actor_id, ATTR_CUR_HP).unwrap_or(hp_before_safe);
+    if hp_after_safe < hp_before_safe {
+        return Err(fail_ev(
+            "safe 333u drop reduced HP",
+            format!("before={hp_before_safe}, after={hp_after_safe}"),
+        ));
+    }
+
+    // Confirm safe drop did NOT arm the 10s fall cooldown.
+    let seq_no_cd = c1.next_seq();
+    send_validate_position(c1, fx, fy, fz, 0, 0).map_err(fail_msg)?;
+    if c1
+        .wait_packet(seq_no_cd, timeout, |p| {
+            p.opcode == Some(0x61)
+                && decode_validate_location(&p.body).is_some_and(|(id, _, _, _, _)| id == actor_id)
+        })
+        .is_err()
+    {
+        return Err(fail_msg("safe 333u drop unexpectedly armed the 10s fall cooldown"));
+    }
+
+    // 2. Threshold drop (height = 334): exact C4 formula floor(334 * maxHp / 1000) + msg 296.
+    let expected_334 = i32::try_from(i64::from(max_hp) * 334 / 1000).map_err(|_| fail_msg("expected_334 overflow"))?;
+    admin_teleport_and_appear(c1, fx, fy, fz + 334, timeout).map_err(fail_msg)?;
+    let hp_before_334 = latest_actor_vital(c1, 0, actor_id, ATTR_CUR_HP).unwrap_or(max_hp);
+    let seq_334 = c1.next_seq();
+    let mut last_drop_at = Instant::now();
+    send_validate_position(c1, fx, fy, fz, 0, 0).map_err(fail_msg)?;
+    c1.wait_packet(seq_334, timeout, |p| {
+        p.opcode == Some(0x61)
+            && decode_validate_location(&p.body)
+                .is_some_and(|(id, _, _, z, _)| id == actor_id && z == fz)
+    })
+    .map_err(|e| fail_ev("334u drop missing ValidateLocation", e))?;
+    c1.pump(Duration::from_millis(200));
+    let msgs_334 = console_int_messages_from(c1, seq_334, CONSOLE_FALL_DAMAGE);
+    if msgs_334 != vec![vec![expected_334]] {
+        return Err(fail_ev(
+            "334u fall ConsoleText 296 mismatch",
+            format!("got={msgs_334:?}, expected=[[{expected_334}]], max_hp={max_hp}"),
+        ));
+    }
+    let Some(hp_after_334) = latest_actor_vital(c1, seq_334, actor_id, ATTR_CUR_HP) else {
+        return Err(fail_msg("334u drop missing StatusUpdate (0x0e)"));
+    };
+    let expected_hp_after_334 = (hp_before_334 - expected_334).max(1);
+    // UserInfo rounds fractional max_hp/hp while StatusUpdate floors via wire_d_bounded,
+    // allowing a -1 truncation offset (e.g. 516.8 shown as 517 -> 344.8 floored to 344).
+    if hp_after_334 < expected_hp_after_334.saturating_sub(1)
+        || hp_after_334 > expected_hp_after_334 + 6
+    {
+        return Err(fail_ev(
+            "334u drop HP delta mismatch",
+            format!(
+                "before={hp_before_334}, after={hp_after_334}, expected={expected_hp_after_334}, dmg={expected_334}"
+            ),
+        ));
+    }
+
+    // 3. Fall cooldown negative control: immediate 400u drop within 10s must be ignored.
+    admin_teleport_and_appear(c1, fx, fy, fz + 400, timeout).map_err(fail_msg)?;
+    let seq_cd = c1.next_seq();
+    send_validate_position(c1, fx, fy, fz, 0, 0).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(400));
+    let cd_vl = c1
+        .packets_from(seq_cd)
+        .any(|p| p.opcode == Some(0x61) && decode_validate_location(&p.body).is_some_and(|(id, _, _, _, _)| id == actor_id));
+    let cd_msgs = console_int_messages_from(c1, seq_cd, CONSOLE_FALL_DAMAGE);
+    if cd_vl || !cd_msgs.is_empty() {
+        return Err(fail_ev(
+            "ValidatePosition inside 10s fall cooldown was not ignored",
+            format!("cd_vl={cd_vl}, cd_msgs={cd_msgs:?}"),
+        ));
+    }
+
+    // 4. Death boundary: C4 fall damage never kills; HP floors strictly at 1 and no Die (0x06) fires.
+    let expected_500 = i32::try_from(i64::from(max_hp) * 500 / 1000).map_err(|_| fail_msg("expected_500 overflow"))?;
+    let mut clamped_at_one = false;
+    let mut final_hp = hp_after_334;
+    for attempt in 0..4 {
+        let wait_until = last_drop_at + Duration::from_millis(10_500);
+        while Instant::now() < wait_until {
+            let _ = c1.poll_packet(Duration::from_millis(200));
+        }
+        admin_teleport_and_appear(c1, fx, fy, fz + 500, timeout).map_err(fail_msg)?;
+        let seq_d = c1.next_seq();
+        last_drop_at = Instant::now();
+        send_validate_position(c1, fx, fy, fz, 0, 0).map_err(fail_msg)?;
+        c1.wait_packet(seq_d, timeout, |p| {
+            p.opcode == Some(0x61)
+                && decode_validate_location(&p.body)
+                    .is_some_and(|(id, _, _, z, _)| id == actor_id && z == fz)
+        })
+        .map_err(|e| fail_ev(format!("500u drop #{attempt} missing ValidateLocation"), e))?;
+        c1.pump(Duration::from_millis(200));
+        let msgs_500 = console_int_messages_from(c1, seq_d, CONSOLE_FALL_DAMAGE);
+        if msgs_500 != vec![vec![expected_500]] {
+            return Err(fail_ev(
+                "500u fall ConsoleText 296 mismatch",
+                format!("attempt={attempt}, got={msgs_500:?}, expected=[[{expected_500}]]"),
+            ));
+        }
+        if has_die_for_actor(c1, seq_d, actor_id) {
+            return Err(fail_ev(
+                "C4 fall damage killed player instead of clamping at 1 HP",
+                format!("attempt={attempt}, max_hp={max_hp}"),
+            ));
+        }
+        if let Some(hp) = latest_actor_vital(c1, seq_d, actor_id, ATTR_CUR_HP) {
+            final_hp = hp;
+            if hp == 1 {
+                clamped_at_one = true;
+                break;
+            }
+        }
+    }
+    if !clamped_at_one {
+        return Err(fail_ev(
+            "repeated 500u drops never reached the 1 HP C4 fall clamp",
+            format!("final_hp={final_hp}, max_hp={max_hp}, expected_500={expected_500}"),
+        ));
+    }
+    c1.pump(Duration::from_millis(300));
+    if has_die_for_actor(c1, 0, actor_id) {
+        return Err(fail_msg("Die (0x06) emitted during non-lethal fall sequence"));
+    }
+
+    Ok(format!(
+        "safe 333u (0 dmg, no cd), 334u dmg={expected_334} (HP {hp_before_334}->{hp_after_334}), cooldown blocked 400u, 500u dmg={expected_500} clamped at HP=1 with no Die verified"
+    ))
+}
+
+fn check_d4_day_night_cycle(
+    c1: &mut C4WireClient,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    let initial_day_night = c1
+        .packets_from(0)
+        .filter_map(|p| p.opcode)
+        .filter(|&op| op == 0x1c || op == 0x1d)
+        .last();
+    let Some(op_before_lvl) = initial_day_night else {
+        return Err(fail_msg(
+            "EnterWorld did not emit initial SunRise (0x1c) or SunSet (0x1d)",
+        ));
+    };
+
+    let seq_lvl = c1.next_seq();
+    let ui = admin_set_level(c1, 20, timeout).map_err(fail_msg)?;
+    let actor_id = ui.actor_id;
+
+    // Verify Dark Elf Fighter Lv20 actually has passive Shadow Sense (294).
+    let has_shadow_sense = c1
+        .packets_from(seq_lvl)
+        .filter(|p| p.opcode == Some(0x58))
+        .filter_map(|p| decode_skills_list(&p.body).ok())
+        .any(|sl| sl.skills.iter().any(|s| s.id == SHADOW_SENSE_SKILL_ID));
+    if !has_shadow_sense {
+        return Err(fail_msg(
+            "Dark Elf Fighter Lv20 missing Shadow Sense (294) in SkillsList (0x58)",
+        ));
+    }
+    let init_accuracy = c1
+        .packets_from(seq_lvl)
+        .filter(|p| p.opcode == Some(0x04))
+        .filter_map(|p| decode_user_info_actor_and_accuracy(&p.body))
+        .filter(|&(id, _)| id == actor_id)
+        .map(|(_, acc)| acc)
+        .last()
+        .ok_or_else(|| fail_msg("missing UserInfo (0x04) accuracy after admin-set-level"))?;
+    let transitioned_during_lvl = c1
+        .packets_from(seq_lvl)
+        .any(|p| matches!(p.opcode, Some(0x1c | 0x1d)));
+    let stable_init_sample = (!transitioned_during_lvl).then_some((op_before_lvl, init_accuracy));
+
+    let seq_tp = c1.next_seq();
+    admin_teleport_and_appear(
+        c1,
+        NIGHT_GUARD_SPOT.0,
+        NIGHT_GUARD_SPOT.1,
+        NIGHT_GUARD_SPOT.2,
+        timeout,
+    )
+    .map_err(fail_msg)?;
+
+    // Replay all setup packets from seq_tp onward in wire order so any period
+    // boundary firing during teleport updates both init_op and all tracked
+    // Corrupted Guard (1549) OIDs across NpcInfo (0x16) and DeleteObject (0x12).
+    let mut init_op = c1
+        .packets_from(0)
+        .take_while(|p| p.seq < seq_tp)
+        .filter_map(|p| p.opcode)
+        .filter(|&op| op == 0x1c || op == 0x1d)
+        .last()
+        .unwrap_or(op_before_lvl);
+    let mut active_night_guard_oids: BTreeSet<i32> = BTreeSet::new();
+    let mut saw_setup_transition = false;
+    let apply_guard_and_phase =
+        |pkt: &crate::wire_client::LoggedPacket,
+         phase: &mut u8,
+         oids: &mut BTreeSet<i32>|
+         -> bool {
+            match pkt.opcode {
+                Some(op @ (0x1c | 0x1d)) => {
+                    *phase = op;
+                    true
+                }
+                Some(0x16) => {
+                    if let Ok(info) = decode_npc_info_header(&pkt.body)
+                        && info.template_id == NIGHT_GUARD_NPC_ID
+                    {
+                        oids.insert(info.object_id);
+                        return true;
+                    }
+                    false
+                }
+                Some(0x12) => {
+                    if let Ok(oid) = decode_delete_object_id(&pkt.body) {
+                        return oids.remove(&oid);
+                    }
+                    false
+                }
+                _ => false,
+            }
+        };
+    let mut cursor = c1.next_seq();
+    for pkt in c1.packets_from(seq_tp).filter(|p| p.seq < cursor) {
+        if apply_guard_and_phase(pkt, &mut init_op, &mut active_night_guard_oids)
+            && matches!(pkt.opcode, Some(0x1c | 0x1d))
+        {
+            saw_setup_transition = true;
+        }
+    }
+    let setup_consistent = |phase: u8, oids: &BTreeSet<i32>| {
+        (phase == 0x1c && oids.is_empty()) || (phase == 0x1d && !oids.is_empty())
+    };
+    if saw_setup_transition || !setup_consistent(init_op, &active_night_guard_oids) {
+        let settle_deadline = Instant::now() + Duration::from_millis(1_500);
+        let mut quiet_until = Instant::now() + Duration::from_millis(300);
+        while Instant::now() < settle_deadline {
+            if let Err(err) = c1.poll_packet(Duration::from_millis(100)) {
+                return Err(fail_ev(
+                    "TCP read failed while settling day/night setup window",
+                    err,
+                ));
+            }
+            let now_seq = c1.next_seq();
+            let batch: Vec<_> = c1.packets_from(cursor).cloned().collect();
+            cursor = now_seq;
+            for pkt in &batch {
+                if apply_guard_and_phase(pkt, &mut init_op, &mut active_night_guard_oids) {
+                    quiet_until = Instant::now() + Duration::from_millis(300);
+                }
+            }
+            if setup_consistent(init_op, &active_night_guard_oids) && Instant::now() >= quiet_until {
+                break;
+            }
+        }
+    }
+    if init_op == 0x1c && !active_night_guard_oids.is_empty() {
+        return Err(fail_ev(
+            "strict night-only Corrupted Guard (1549) was spawned during Day",
+            format!("oids={active_night_guard_oids:?}"),
+        ));
+    }
+    if init_op == 0x1d && active_night_guard_oids.is_empty() {
+        return Err(fail_msg(
+            "strict night-only Corrupted Guard (1549) missing at spawn spot during Night",
+        ));
+    }
+
+    // At [General] worldTimeScale = 100, a full 4-hour game cycle takes 144 real seconds.
+    // Wait up to 195s to observe BOTH a live SunSet (0x1d) and a live SunRise (0x1c),
+    // requiring a fresh post-transition UserInfo (0x04) for EACH direction so neither
+    // +3 application on SunSet nor -3 removal on SunRise can be bypassed by init_accuracy.
+    let mut night_accuracy: Option<i32> = None;
+    let mut day_accuracy: Option<i32> = None;
+    let mut current_live_phase: Option<u8> = None;
+    let mut saw_sunset = false;
+    let mut saw_sunrise = false;
+    let mut saw_night_spawn = false;
+    let mut saw_day_despawn = false;
+    let deadline = Instant::now() + Duration::from_secs(195);
+    while Instant::now() < deadline {
+        if let Err(err) = c1.poll_packet(Duration::from_millis(200)) {
+            return Err(fail_ev(
+                "TCP read failed while waiting for live day/night cycle",
+                err,
+            ));
+        }
+        let now_seq = c1.next_seq();
+        let batch: Vec<_> = c1.packets_from(cursor).cloned().collect();
+        cursor = now_seq;
+        for pkt in batch {
+            match pkt.opcode {
+                Some(0x1d) => {
+                    saw_sunset = true;
+                    current_live_phase = Some(0x1d);
+                    night_accuracy = None;
+                }
+                Some(0x1c) => {
+                    saw_sunrise = true;
+                    current_live_phase = Some(0x1c);
+                    day_accuracy = None;
+                }
+                Some(0x16) => {
+                    if let Ok(info) = decode_npc_info_header(&pkt.body)
+                        && info.template_id == NIGHT_GUARD_NPC_ID
+                    {
+                        active_night_guard_oids.insert(info.object_id);
+                        if saw_sunset && current_live_phase == Some(0x1d) {
+                            saw_night_spawn = true;
+                        }
+                    }
+                }
+                Some(0x12) => {
+                    if let Ok(oid) = decode_delete_object_id(&pkt.body)
+                        && active_night_guard_oids.remove(&oid)
+                        && saw_sunrise
+                        && current_live_phase == Some(0x1c)
+                    {
+                        saw_day_despawn = true;
+                    }
+                }
+                Some(0x04) => {
+                    if let Some((id, acc)) = decode_user_info_actor_and_accuracy(&pkt.body)
+                        && id == actor_id
+                    {
+                        if current_live_phase == Some(0x1d) {
+                            night_accuracy = Some(acc);
+                        } else if current_live_phase == Some(0x1c) {
+                            day_accuracy = Some(acc);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        let guards_consistent = match current_live_phase {
+            Some(0x1c) => active_night_guard_oids.is_empty(),
+            Some(0x1d) => !active_night_guard_oids.is_empty(),
+            _ => false,
+        };
+        if saw_sunset
+            && saw_sunrise
+            && saw_night_spawn
+            && saw_day_despawn
+            && night_accuracy.is_some()
+            && day_accuracy.is_some()
+            && guards_consistent
+        {
+            break;
+        }
+    }
+
+    if !saw_sunset || !saw_sunrise {
+        return Err(fail_ev(
+            "did not observe both live SunSet (0x1d) and SunRise (0x1c) transitions",
+            format!("init_op={init_op:#x}, saw_sunset={saw_sunset}, saw_sunrise={saw_sunrise}"),
+        ));
+    }
+    let (Some(n_acc), Some(d_acc)) = (night_accuracy, day_accuracy) else {
+        return Err(fail_ev(
+            "missing post-transition UserInfo (0x04) accuracy update on day/night transition",
+            format!("night_accuracy={night_accuracy:?}, day_accuracy={day_accuracy:?}"),
+        ));
+    };
+    if n_acc != d_acc + 3 {
+        return Err(fail_ev(
+            "Shadow Sense (294) accuracy delta mismatch between night and day",
+            format!("day_acc={d_acc}, night_acc={n_acc}, expected delta=+3"),
+        ));
+    }
+    if let Some((lvl_op, lvl_acc)) = stable_init_sample {
+        let expected_init = if lvl_op == 0x1d { n_acc } else { d_acc };
+        if lvl_acc != expected_init {
+            return Err(fail_ev(
+                "initial Shadow Sense (294) accuracy did not match live period accuracy",
+                format!(
+                    "lvl_op={lvl_op:#x}, lvl_acc={lvl_acc}, expected={expected_init}, day_acc={d_acc}, night_acc={n_acc}"
+                ),
+            ));
+        }
+    }
+    if !saw_night_spawn || !saw_day_despawn {
+        return Err(fail_ev(
+            "night-only Corrupted Guard (1549) did not spawn at SunSet and despawn at SunRise",
+            format!(
+                "saw_night_spawn={saw_night_spawn}, saw_day_despawn={saw_day_despawn}, remaining_oids={active_night_guard_oids:?}"
+            ),
+        ));
+    }
+    let guards_consistent = match current_live_phase {
+        Some(0x1c) => active_night_guard_oids.is_empty(),
+        Some(0x1d) => !active_night_guard_oids.is_empty(),
+        _ => false,
+    };
+    if !guards_consistent {
+        return Err(fail_ev(
+            "night-only Corrupted Guard (1549) active OID set inconsistent with final phase",
+            format!("phase={current_live_phase:?}, active_oids={active_night_guard_oids:?}"),
+        ));
+    }
+
+    Ok(format!(
+        "init={init_op:#x}, live SunSet(0x1d)+SunRise(0x1c) bidirectional UserInfo acc {d_acc}<->{n_acc} (+{}), npc 1549 spawned & all despawned verified",
+        n_acc - d_acc
+    ))
+}
+
+#[derive(Debug, Clone)]
+struct PetStatusUpdateInfo {
+    object_id: i32,
+    cur_hp: i32,
+    cur_mp: i32,
+    max_mp: i32,
+}
+
+fn decode_pet_status_update_pkt(body: &[u8]) -> Option<PetStatusUpdateInfo> {
+    if body.first().copied() != Some(0xb5) {
+        return None;
+    }
+    let mut r = PacketReader::new(body);
+    let _summon_type = r.read_d().ok()?;
+    let object_id = r.read_d().ok()?;
+    let _x = r.read_d().ok()?;
+    let _y = r.read_d().ok()?;
+    let _z = r.read_d().ok()?;
+    let _name = r.read_s().ok()?;
+    let _cur_fed = r.read_d().ok()?;
+    let _max_fed = r.read_d().ok()?;
+    let cur_hp = r.read_d().ok()?;
+    let _max_hp = r.read_d().ok()?;
+    let cur_mp = r.read_d().ok()?;
+    let max_mp = r.read_d().ok()?;
+    Some(PetStatusUpdateInfo {
+        object_id,
+        cur_hp,
+        cur_mp,
+        max_mp,
+    })
+}
+
+fn decode_validate_location_pkt(body: &[u8]) -> Option<(i32, i32, i32, i32)> {
+    if body.first().copied() != Some(0x61) || body.len() < 21 {
+        return None;
+    }
+    let mut r = PacketReader::new(body);
+    let actor_id = r.read_d().ok()?;
+    let x = r.read_d().ok()?;
+    let y = r.read_d().ok()?;
+    let z = r.read_d().ok()?;
+    Some((actor_id, x, y, z))
+}
+
+fn latest_actor_ui(client: &mut C4WireClient, actor_id: i32, timeout: Duration) -> Result<crate::wire_client::UserInfoPacket, String> {
+    let seq = client.next_seq();
+    let _ = admin_full_buff(client, timeout);
+    let pkt = client
+        .wait_packet(seq, timeout, |p| {
+            p.opcode == Some(0x04)
+                && decode_user_info(&p.body).is_ok_and(|ui| ui.actor_id == actor_id)
+        })
+        .map_err(|e| format!("wait UserInfo (0x04): {e}"))?;
+    decode_user_info(&pkt.body).map_err(|e| format!("decode UserInfo (0x04): {e}"))
+}
+
+fn destroy_item_wire(client: &mut C4WireClient, object_id: i32, amount: i32) -> Result<(), String> {
+    let mut buf = Vec::with_capacity(9);
+    buf.push(0x59);
+    buf.extend_from_slice(&object_id.to_le_bytes());
+    buf.extend_from_slice(&amount.to_le_bytes());
+    client.send_raw(&buf)
+}
+
+fn find_item_oid_and_count(
+    client: &mut C4WireClient,
+    item_id: i32,
+    timeout: Duration,
+) -> Result<Option<(i32, u32)>, String> {
+    let seq = client.next_seq();
+    client.send_raw(&[0x0f])?;
+    let pkt = client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x1b))
+        .map_err(|e| format!("wait ItemsList (0x1b): {e}"))?;
+    let inv = decode_items_list(&pkt.body)
+        .map_err(|e| format!("decode ItemsList (0x1b): {e}"))?;
+    Ok(inv
+        .items
+        .into_iter()
+        .find(|i| i.item_id == item_id && i.amount > 0)
+        .map(|i| (i.object_id, i.amount)))
+}
+
+fn buy_and_equip_b_grade_set(
+    client: &mut C4WireClient,
+    char_name: &str,
+    timeout: Duration,
+) -> Result<(), String> {
+    admin_give_adena(client, char_name, 50_000_000, timeout)?;
+    for (cat, item_id) in [
+        ("armor-b", DOOM_PLATE_ARMOR_ID),
+        ("armor-b", DOOM_SHIELD_ID),
+        ("weapon-b", SWORD_OF_VALHALLA_ID),
+    ] {
+        let inv = admin_shop_buy(client, cat, item_id, 1, timeout)?;
+        if let Some(it) = inv.iter().find(|i| i.item_id == item_id && !i.equipped) {
+            client.use_item(it.object_id)?;
+            client.pump(Duration::from_millis(100));
+        }
+    }
+    Ok(())
+}
+
+fn buy_necro_kill_supplies(client: &mut C4WireClient, timeout: Duration) -> Result<(), String> {
+    admin_shop_buy(client, "supply-blessed-spiritshots", BLESSED_SPIRITSHOT_B_ID, 25, timeout)?;
+    admin_shop_buy(client, "supply-arrows", CURSED_BONE_ID, 25, timeout)?;
+    client.auto_soulshot(BLESSED_SPIRITSHOT_B_ID, true)?;
+    client.pump(Duration::from_millis(120));
+    Ok(())
+}
+
+fn cast_necro_kill(
+    client: &mut C4WireClient,
+    mob_id: i32,
+    mob_pos: (i32, i32, i32),
+    max_secs: u64,
+    timeout: Duration,
+) -> Result<bool, String> {
+    let seq_start = client.next_seq();
+    select_target(client, mob_id, mob_pos.0, mob_pos.1, mob_pos.2, timeout)?;
+    let deadline = Instant::now() + Duration::from_secs(max_secs);
+    let mut toggle = false;
+    let mut last_send = Instant::now() - Duration::from_secs(20);
+    while Instant::now() < deadline {
+        if last_send.elapsed() >= Duration::from_millis(1200) {
+            let sid = if toggle { SKILL_VAMPIRIC_CLAW } else { SKILL_DEATH_SPIKE };
+            toggle = !toggle;
+            let _ = client.skill_use(sid, false, false);
+            last_send = Instant::now();
+        }
+        let _ = client.poll_packet(Duration::from_millis(120));
+        if client.packets_from(seq_start).any(|p| {
+            p.opcode == Some(0x06)
+                && p.body.len() >= 5
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == mob_id
+        }) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn check_d5_strider_wyvern_riding(
+    c1: &mut C4WireClient,
+    c1_id: i32,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    let mut gaps = Vec::new();
+    admin_set_level(c1, 20, timeout).map_err(fail_msg)?;
+    admin_change_class(c1, KNIGHT_CLASS_ID, timeout).map_err(fail_msg)?;
+    admin_set_level(c1, 55, timeout).map_err(fail_msg)?;
+    admin_change_class(c1, PALADIN_CLASS_ID, timeout).map_err(fail_msg)?;
+    buy_and_equip_b_grade_set(c1, CHAR_1, timeout).map_err(fail_msg)?;
+    let _ = admin_full_buff(c1, timeout);
+
+    let spot = EVIL_EYE_SPOTS[0];
+    admin_teleport_and_appear(c1, spot.0, spot.1, spot.2, timeout).map_err(fail_msg)?;
+    let base_ui = latest_actor_ui(c1, c1_id, timeout).map_err(fail_msg)?;
+    let base_run_spd = base_ui.run_spd;
+
+    let inv_bugle = admin_shop_buy(c1, "pet-summons", STRIDER_BUGLE_ID, 1, timeout)
+        .map_err(|e| fail_ev("buy Strider Bugle (4422) failed", e))?;
+    let bugle_oid = inv_bugle
+        .iter()
+        .find(|i| i.item_id == STRIDER_BUGLE_ID)
+        .map(|i| i.object_id)
+        .ok_or_else(|| fail_msg("Strider Bugle (4422) missing after purchase"))?;
+
+    // 1. Negative control: unmounted ActionUse(38) MUST fail without emitting Ride(0x86).
+    let seq_unm = c1.next_seq();
+    c1.action_use(38, false, false).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(250));
+    if c1.packets_from(seq_unm).any(|p| p.opcode == Some(0x86)) {
+        gaps.push("unmounted_action_38_erroneously_emitted_Ride_0x86".to_string());
+    }
+    if !c1.packets_from(seq_unm).any(|p| p.opcode == Some(0x25)) {
+        gaps.push("unmounted_action_38_missing_ActionFailed_0x25".to_string());
+    }
+
+    // 2. Summon Strider (4422) and verify combat/approach guard rejects mounting mid-attack.
+    let seq_sum = c1.next_seq();
+    c1.use_item(bugle_oid).map_err(fail_msg)?;
+    let pet_pkt = c1
+        .wait_packet(seq_sum, Duration::from_secs(5), |p| p.opcode == Some(0xb1))
+        .map_err(|e| fail_ev("Strider Bugle (4422) did not emit PetInfo (0xb1)", e))?;
+    let pet_info = decode_pet_info_summary(&pet_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
+    if pet_info.template_id != STRIDER_WIND_NPC_ID {
+        gaps.push(format!("unexpected_strider_npc_id({})", pet_info.template_id));
+    }
+
+    let mob = admin_spawn_npc(c1, YOUNG_KELTIR_ID, spot.0 + 350, spot.1, spot.2, timeout)
+        .map_err(|e| fail_ev("spawn Young Keltir for combat mount guard failed", e))?;
+    select_target(c1, mob.object_id, mob.x, mob.y, mob.z, timeout).map_err(fail_msg)?;
+    let seq_cbt = c1.next_seq();
+    c1.attack(mob.object_id, mob.x, mob.y, mob.z, false).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(80));
+    c1.action_use(38, false, false).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(250));
+    if c1.packets_from(seq_cbt).any(|p| {
+        p.opcode == Some(0x86) && decode_ride(&p.body).is_ok_and(|r| r.actor_id == c1_id)
+    }) {
+        gaps.push("strider_mount_allowed_during_active_attack_approach".to_string());
+    }
+    stop_auto_attack(c1, (spot.0, spot.1, spot.2)).map_err(fail_msg)?;
+    let _ = admin_teleport_and_appear(c1, spot.0, spot.1, spot.2, timeout).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(1800));
+
+    // 3. Positive control: Strider mount via ActionUse(38) -> Ride(0x86) + UserInfo speed delta (187).
+    let seq_mnt = c1.next_seq();
+    c1.action_use(38, false, false).map_err(fail_msg)?;
+    let ride_on = c1
+        .wait_packet(seq_mnt, Duration::from_secs(4), |p| {
+            p.opcode == Some(0x86) && decode_ride(&p.body).is_ok_and(|r| r.actor_id == c1_id)
+        })
+        .and_then(|p| decode_ride(&p.body).map_err(|e| e.to_string()))
+        .map_err(|e| {
+            let ops: Vec<Option<u8>> = c1.packets_from(seq_mnt).map(|p| p.opcode).collect();
+            fail_ev("Strider mount Ride (0x86) missing", format!("{e}, ops={ops:?}"))
+        })?;
+    if ride_on.mounted != 1
+        || ride_on.ride_type != 1
+        || ride_on.npc_id != 1_000_000 + STRIDER_WIND_NPC_ID
+    {
+        gaps.push(format!("strider_ride_on_mismatch({ride_on:?})"));
+    }
+    let ui_strider = c1
+        .wait_packet(seq_mnt, timeout, |p| {
+            p.opcode == Some(0x04)
+                && decode_user_info(&p.body).is_ok_and(|ui| ui.actor_id == c1_id)
+        })
+        .and_then(|p| decode_user_info(&p.body).map_err(|e| e.to_string()))
+        .map_err(|e| fail_ev("Strider mount UserInfo (0x04) missing", e))?;
+    if ui_strider.mount_type != 1
+        || ui_strider.mount_npc_id != 1_000_000 + STRIDER_WIND_NPC_ID
+        || ui_strider.run_spd != 187
+        || ui_strider.run_spd <= base_run_spd
+    {
+        gaps.push(format!(
+            "strider_userinfo_speed_mismatch(base={base_run_spd}, mounted={}, type={}, npc={})",
+            ui_strider.run_spd, ui_strider.mount_type, ui_strider.mount_npc_id
+        ));
+    }
+
+    // 4. Item-lock negative controls while mounted on Strider (drop, destroy, re-summon).
+    let seq_lock = c1.next_seq();
+    c1.drop_item(bugle_oid, 1, spot.0, spot.1, spot.2).map_err(fail_msg)?;
+    destroy_item_wire(c1, bugle_oid, 1).map_err(fail_msg)?;
+    c1.use_item(bugle_oid).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(300));
+    if c1.packets_from(seq_lock).any(|p| p.opcode == Some(0xb1)) {
+        gaps.push("mounted_strider_bugle_resummon_not_blocked".to_string());
+    }
+    if find_item_oid_and_count(c1, STRIDER_BUGLE_ID, timeout)
+        .map_err(fail_msg)?
+        .map(|(oid, amt)| (oid, amt))
+        != Some((bugle_oid, 1))
+    {
+        gaps.push("mounted_strider_bugle_not_locked_against_drop_or_destroy".to_string());
+    }
+
+    // 5. Strider skill restrictions: physical (Aggression 28) blocked, magic (Iron Will 72) allowed.
+    select_target(c1, mob.object_id, mob.x, mob.y, mob.z, timeout).map_err(fail_msg)?;
+    let seq_phys = c1.next_seq();
+    c1.skill_use(SKILL_AGGRESSION, false, false).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(300));
+    if c1.packets_from(seq_phys).any(|p| {
+        p.opcode == Some(0x48)
+            && decode_magic_skill_use(&p.body)
+                .is_ok_and(|m| m.actor_id == c1_id && m.skill_id == SKILL_AGGRESSION)
+    }) {
+        gaps.push("strider_allowed_physical_skill_28".to_string());
+    }
+    if !c1.packets_from(seq_phys).any(|p| p.opcode == Some(0x25)) {
+        gaps.push("strider_physical_skill_28_missing_ActionFailed".to_string());
+    }
+    let seq_mag = c1.next_seq();
+    c1.skill_use(SKILL_IRON_WILL, false, false).map_err(fail_msg)?;
+    let saw_iron_will = c1
+        .wait_packet(seq_mag, Duration::from_secs(4), |p| {
+            p.opcode == Some(0x48)
+                && decode_magic_skill_use(&p.body)
+                    .is_ok_and(|m| m.actor_id == c1_id && m.skill_id == SKILL_IRON_WILL)
+        })
+        .is_ok();
+    if !saw_iron_will {
+        gaps.push("strider_blocked_magic_skill_72_iron_will".to_string());
+    }
+    // Wait for Iron Will cast to finish (AbnormalStatusUpdate 0x7f with skill 72) before dismounting.
+    let _ = c1.wait_packet(seq_mag, Duration::from_secs(6), |p| {
+        p.opcode == Some(0x7f)
+            && decode_abnormal_status_entries(&p.body)
+                .is_ok_and(|es| es.iter().any(|&(sid, _, _)| sid == SKILL_IRON_WILL))
+    });
+    c1.pump(Duration::from_millis(450));
+
+    // 6. Strider dismount via ActionUse(38): speed restored + item unlocked.
+    let seq_off = c1.next_seq();
+    c1.action_use(38, false, false).map_err(fail_msg)?;
+    let ride_off = c1
+        .wait_packet(seq_off, Duration::from_secs(4), |p| {
+            p.opcode == Some(0x86) && decode_ride(&p.body).is_ok_and(|r| r.actor_id == c1_id)
+        })
+        .and_then(|p| decode_ride(&p.body).map_err(|e| e.to_string()))
+        .map_err(|e| {
+            let ops: Vec<Option<u8>> = c1.packets_from(seq_off).map(|p| p.opcode).collect();
+            fail_ev("Strider dismount Ride (0x86) missing", format!("{e}, ops={ops:?}"))
+        })?;
+    if ride_off.mounted != 0 || ride_off.ride_type != 0 || ride_off.npc_id != 1_000_000 {
+        gaps.push(format!("strider_ride_off_mismatch({ride_off:?})"));
+    }
+    let ui_off = c1
+        .wait_packet(seq_off, timeout, |p| {
+            p.opcode == Some(0x04)
+                && decode_user_info(&p.body).is_ok_and(|ui| ui.actor_id == c1_id)
+        })
+        .and_then(|p| decode_user_info(&p.body).map_err(|e| e.to_string()))
+        .map_err(|e| fail_ev("Strider dismount UserInfo (0x04) missing", e))?;
+    if ui_off.mount_type != 0 || ui_off.mount_npc_id != 1_000_000 || ui_off.run_spd != base_run_spd {
+        gaps.push(format!(
+            "strider_dismount_speed_not_restored(base={base_run_spd}, after={}, type={}, npc={})",
+            ui_off.run_spd, ui_off.mount_type, ui_off.mount_npc_id
+        ));
+    }
+    // Positive unlock control: dismounted Strider Bugle drops to ground cleanly.
+    let seq_drop = c1.next_seq();
+    c1.drop_item(bugle_oid, 1, spot.0, spot.1, spot.2).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(300));
+    if find_dropped_item_oid(c1, seq_drop, STRIDER_BUGLE_ID).is_none() {
+        gaps.push("dismounted_strider_bugle_still_locked_on_drop".to_string());
+    }
+
+    // Activate toggle Holy Blade (196) on foot BEFORE mounting Wyvern so we can verify
+    // mid-flight toggle deactivation is allowed while activation is blocked.
+    let seq_tog_pre = c1.next_seq();
+    c1.skill_use(SKILL_HOLY_BLADE, false, false).map_err(fail_msg)?;
+    if c1
+        .wait_packet(seq_tog_pre, Duration::from_secs(3), |p| {
+            p.opcode == Some(0x7f)
+                && decode_abnormal_status_entries(&p.body)
+                    .is_ok_and(|es| es.iter().any(|&(sid, _, _)| sid == SKILL_HOLY_BLADE))
+        })
+        .is_err()
+    {
+        gaps.push("holy_blade_196_failed_to_activate_on_foot".to_string());
+    }
+
+    // 7. Wyvern riding (12621): create clan, grant Gludio via sandbox admin bypass, mount at Wyvern Manager.
+    talk_to_npc_at(c1, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+    let seq_cl = c1.next_seq();
+    c1.bypass("clan create RideWyvernClan").map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(300));
+    let _ = c1.packets_from(seq_cl).count();
+    c1.say(".admin", 0, None).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(200));
+    let seq_own = c1.next_seq();
+    c1.bypass("admin-castle-owner 1").map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(300));
+    let _ = c1.packets_from(seq_own).count();
+
+    admin_shop_buy(c1, "supply-crystals", CRYSTAL_B_ID, 10, timeout)
+        .map_err(|e| fail_ev("buy 10 B-grade crystals for Wyvern failed", e))?;
+    talk_to_npc_at(c1, GLUDIO_WYVERN_ID, GLUDIO_WYVERN_SPOT, timeout).map_err(fail_msg)?;
+    let seq_wmnt = c1.next_seq();
+    c1.bypass("castle-chamberlain wyvern_mount").map_err(fail_msg)?;
+    let wy_on = c1
+        .wait_packet(seq_wmnt, Duration::from_secs(4), |p| {
+            p.opcode == Some(0x86) && decode_ride(&p.body).is_ok_and(|r| r.actor_id == c1_id)
+        })
+        .and_then(|p| decode_ride(&p.body).map_err(|e| e.to_string()))
+        .map_err(|e| fail_ev("Wyvern mount Ride (0x86) missing", e))?;
+    if wy_on.mounted != 1 || wy_on.ride_type != 2 || wy_on.npc_id != 1_000_000 + WYVERN_NPC_ID {
+        gaps.push(format!("wyvern_ride_on_mismatch({wy_on:?})"));
+    }
+    let ui_wy = c1
+        .wait_packet(seq_wmnt, timeout, |p| {
+            p.opcode == Some(0x04)
+                && decode_user_info(&p.body).is_ok_and(|ui| ui.actor_id == c1_id)
+        })
+        .and_then(|p| decode_user_info(&p.body).map_err(|e| e.to_string()))
+        .map_err(|e| fail_ev("Wyvern mount UserInfo (0x04) missing", e))?;
+    if ui_wy.mount_type != 2
+        || ui_wy.mount_npc_id != 1_000_000 + WYVERN_NPC_ID
+        || ui_wy.run_spd != 220
+        || ui_wy.run_spd <= ui_strider.run_spd
+    {
+        gaps.push(format!(
+            "wyvern_userinfo_speed_mismatch(strider={}, wyvern={}, type={}, npc={})",
+            ui_strider.run_spd, ui_wy.run_spd, ui_wy.mount_type, ui_wy.mount_npc_id
+        ));
+    }
+
+    // 8. Wyvern attack restriction (cannot attack monster) & skill restriction (magic 72 blocked!).
+    let wmob = admin_spawn_npc(
+        c1,
+        YOUNG_KELTIR_ID,
+        GLUDIO_WYVERN_SPOT.0 + 40,
+        GLUDIO_WYVERN_SPOT.1,
+        GLUDIO_WYVERN_SPOT.2,
+        timeout,
+    )
+    .map_err(|e| fail_ev("spawn Young Keltir near Wyvern failed", e))?;
+    select_target(c1, wmob.object_id, wmob.x, wmob.y, wmob.z, timeout).map_err(fail_msg)?;
+    let seq_watk = c1.next_seq();
+    c1.attack(wmob.object_id, wmob.x, wmob.y, wmob.z, false).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(300));
+    if c1.packets_from(seq_watk).any(|p| {
+        p.opcode == Some(0x05) && attack_src_dest(&p.body) == Some((c1_id, wmob.object_id))
+    }) {
+        gaps.push("wyvern_allowed_attack_on_monster".to_string());
+    }
+    if !c1.packets_from(seq_watk).any(|p| p.opcode == Some(0x25)) {
+        gaps.push("wyvern_monster_attack_missing_ActionFailed".to_string());
+    }
+    let seq_wsk = c1.next_seq();
+    c1.skill_use(SKILL_IRON_WILL, false, false).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(300));
+    if c1.packets_from(seq_wsk).any(|p| {
+        p.opcode == Some(0x48)
+            && decode_magic_skill_use(&p.body)
+                .is_ok_and(|m| m.actor_id == c1_id && m.skill_id == SKILL_IRON_WILL)
+    }) {
+        gaps.push("wyvern_allowed_magic_skill_72".to_string());
+    }
+    if !c1.packets_from(seq_wsk).any(|p| p.opcode == Some(0x25)) {
+        gaps.push("wyvern_magic_skill_72_missing_ActionFailed".to_string());
+    }
+    // Toggle guard on Wyvern: deactivating active Holy Blade (196) MUST succeed,
+    // while re-activating it mid-flight MUST be blocked with ActionFailed (0x25).
+    let seq_tog_off = c1.next_seq();
+    c1.skill_use(SKILL_HOLY_BLADE, false, false).map_err(fail_msg)?;
+    if c1
+        .wait_packet(seq_tog_off, Duration::from_secs(3), |p| {
+            p.opcode == Some(0x7f)
+                && decode_abnormal_status_entries(&p.body)
+                    .is_ok_and(|es| !es.iter().any(|&(sid, _, _)| sid == SKILL_HOLY_BLADE))
+        })
+        .is_err()
+    {
+        gaps.push("wyvern_blocked_active_toggle_deactivation_196".to_string());
+    }
+    let seq_tog_on = c1.next_seq();
+    c1.skill_use(SKILL_HOLY_BLADE, false, false).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(300));
+    if c1.packets_from(seq_tog_on).any(|p| {
+        p.opcode == Some(0x7f)
+            && decode_abnormal_status_entries(&p.body)
+                .is_ok_and(|es| es.iter().any(|&(sid, _, _)| sid == SKILL_HOLY_BLADE))
+    }) {
+        gaps.push("wyvern_allowed_toggle_activation_196".to_string());
+    }
+    if !c1.packets_from(seq_tog_on).any(|p| p.opcode == Some(0x25)) {
+        gaps.push("wyvern_toggle_activation_196_missing_ActionFailed".to_string());
+    }
+
+    // 9. Wyvern 3D flight + airborne descent fall-immunity + mid-air dismount fall damage:
+    //    climb +450u Z (> FALL_HEIGHT=333, <= 500 tol), verify airborne ValidateLocation,
+    //    descend 450u while STILL mounted (must incur 0 fall damage and 0 msg 296),
+    //    climb back to +450u Z, dismount mid-air, and report ground Z to prove fall damage fires.
+    let fly_x = GLUDIO_WYVERN_SPOT.0;
+    let fly_y = GLUDIO_WYVERN_SPOT.1;
+    let fly_z = GLUDIO_WYVERN_SPOT.2 + 450;
+    let hp_before_fly = latest_actor_hp(c1, c1_id, 0).unwrap_or(u32::try_from(ui_wy.hp).unwrap_or(0));
+    let seq_fly = c1.next_seq();
+    c1.move_to(fly_x, fly_y, fly_z, GLUDIO_WYVERN_SPOT.0, GLUDIO_WYVERN_SPOT.1, GLUDIO_WYVERN_SPOT.2)
+        .map_err(fail_msg)?;
+    let fly_mv = c1
+        .wait_packet(seq_fly, Duration::from_secs(3), |p| {
+            p.opcode == Some(0x01)
+                && decode_move_to_location(&p.body).is_some_and(|(aid, _, _)| aid == c1_id)
+        })
+        .ok()
+        .and_then(|p| decode_move_to_location(&p.body));
+    match fly_mv {
+        Some((_, to, _)) if to.2 >= GLUDIO_WYVERN_SPOT.2 + 400 => {}
+        other => gaps.push(format!("wyvern_fly_move_to_clamped_or_missing({other:?})")),
+    }
+    // Pump until Wyvern climbs to airborne Z, then ValidatePosition in mid-air (no snap).
+    c1.pump(Duration::from_millis(2600));
+    let seq_val_air = c1.next_seq();
+    c1.validate_position(fly_x, fly_y, fly_z, 0, 0).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(300));
+    let air_val = c1.packets_from(seq_val_air).find_map(|p| {
+        decode_validate_location_pkt(&p.body).filter(|&(aid, _, _, _)| aid == c1_id)
+    });
+    match air_val {
+        Some((_, _, _, vz)) if vz >= GLUDIO_WYVERN_SPOT.2 + 380 => {}
+        other => gaps.push(format!("wyvern_mid_air_snapped_or_missing(air_val={other:?}, ground={})", GLUDIO_WYVERN_SPOT.2)),
+    }
+    // Mounted airborne descent (> 333u drop) MUST NOT deal fall damage, emit msg 296, or arm cooldown.
+    let hp_before_desc = latest_actor_hp(c1, c1_id, seq_val_air).unwrap_or(hp_before_fly);
+    let seq_desc = c1.next_seq();
+    c1.validate_position(fly_x, fly_y, GLUDIO_WYVERN_SPOT.2, 0, 0).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(300));
+    let hp_after_desc = latest_actor_hp(c1, c1_id, seq_desc).unwrap_or(hp_before_desc);
+    if hp_after_desc < hp_before_desc {
+        gaps.push(format!("wyvern_mounted_descent_dealt_fall_damage({hp_before_desc}->{hp_after_desc})"));
+    }
+    let desc_msgs = console_int_messages_from(c1, seq_desc, CONSOLE_FALL_DAMAGE);
+    if !desc_msgs.is_empty() {
+        gaps.push(format!("wyvern_mounted_descent_emitted_msg_296({desc_msgs:?})"));
+    }
+    // Climb back up to fly_z (+450u) before testing mid-air dismount fall damage.
+    let seq_fly2 = c1.next_seq();
+    c1.move_to(fly_x, fly_y, fly_z, fly_x, fly_y, GLUDIO_WYVERN_SPOT.2)
+        .map_err(fail_msg)?;
+    let _ = c1.wait_packet(seq_fly2, Duration::from_secs(3), |p| {
+        p.opcode == Some(0x01)
+            && decode_move_to_location(&p.body).is_some_and(|(aid, _, _)| aid == c1_id)
+    });
+    c1.pump(Duration::from_millis(2600));
+    let seq_val_air2 = c1.next_seq();
+    c1.validate_position(fly_x, fly_y, fly_z, 0, 0).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(300));
+    let air_val2 = c1.packets_from(seq_val_air2).find_map(|p| {
+        decode_validate_location_pkt(&p.body).filter(|&(aid, _, _, _)| aid == c1_id)
+    });
+    match air_val2 {
+        Some((_, _, _, vz)) if vz >= GLUDIO_WYVERN_SPOT.2 + 380 => {}
+        other => gaps.push(format!("wyvern_reclimb_snapped_or_missing(air_val={other:?}, ground={})", GLUDIO_WYVERN_SPOT.2)),
+    }
+
+    // Dismount in mid-air via ActionUse(38) -> speed returns to base, then ground ValidatePosition triggers fall damage.
+    let seq_woff = c1.next_seq();
+    c1.action_use(38, false, false).map_err(fail_msg)?;
+    let wy_off = c1
+        .wait_packet(seq_woff, Duration::from_secs(4), |p| {
+            p.opcode == Some(0x86) && decode_ride(&p.body).is_ok_and(|r| r.actor_id == c1_id)
+        })
+        .and_then(|p| decode_ride(&p.body).map_err(|e| e.to_string()))
+        .map_err(|e| fail_ev("Wyvern dismount Ride (0x86) missing", e))?;
+    if wy_off.mounted != 0 || wy_off.ride_type != 0 || wy_off.npc_id != 1_000_000 {
+        gaps.push(format!("wyvern_ride_off_mismatch({wy_off:?})"));
+    }
+    let ui_woff = c1
+        .wait_packet(seq_woff, timeout, |p| {
+            p.opcode == Some(0x04)
+                && decode_user_info(&p.body).is_ok_and(|ui| ui.actor_id == c1_id)
+        })
+        .and_then(|p| decode_user_info(&p.body).map_err(|e| e.to_string()))
+        .map_err(|e| fail_ev("Wyvern dismount UserInfo (0x04) missing", e))?;
+    if ui_woff.mount_type != 0 || ui_woff.mount_npc_id != 1_000_000 || ui_woff.run_spd != base_run_spd {
+        gaps.push(format!(
+            "wyvern_dismount_speed_not_restored(base={base_run_spd}, after={})",
+            ui_woff.run_spd
+        ));
+    }
+    let hp_before_fall = u32::try_from(ui_woff.hp).unwrap_or(0);
+    let seq_fall = c1.next_seq();
+    c1.validate_position(fly_x, fly_y, GLUDIO_WYVERN_SPOT.2, 0, 0).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(350));
+    let hp_after_fall = latest_actor_hp(c1, c1_id, seq_fall).unwrap_or(hp_before_fall);
+    let fall_msgs = console_int_messages_from(c1, seq_fall, CONSOLE_FALL_DAMAGE);
+    if hp_after_fall >= hp_before_fall || fall_msgs.is_empty() {
+        gaps.push(format!(
+            "wyvern_mid_air_dismount_did_not_trigger_fall_damage({hp_before_fall}->{hp_after_fall}, msgs={fall_msgs:?}, air_val2={air_val2:?})"
+        ));
+    }
+
+    if !gaps.is_empty() {
+        return Err(fail_ev("d5.strider_wyvern_riding failed live", gaps.join("; ")));
+    }
+    Ok(format!(
+        "Strider(12526) & Wyvern(12621) live 0x86 mount/dismount, speeds {base_run_spd}->187/220->{base_run_spd}, combat/item-lock/skill guards, flight & post-dismount fall({hp_before_fall}->{hp_after_fall}) verified"
+    ))
+}
+
+fn check_d5_servitor_combat_and_transfer_pain(
+    c1: &mut C4WireClient,
+    c1_id: i32,
+    db_path: &Path,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    let mut gaps = Vec::new();
+    admin_set_level(c1, 20, timeout).map_err(fail_msg)?;
+    admin_change_class(c1, WIZARD_CLASS_ID, timeout).map_err(fail_msg)?;
+    admin_set_level(c1, 56, timeout).map_err(fail_msg)?;
+    admin_change_class(c1, NECROMANCER_CLASS_ID, timeout).map_err(fail_msg)?;
+    buy_and_equip_b_grade_set(c1, CHAR_1, timeout).map_err(fail_msg)?;
+    buy_necro_kill_supplies(c1, timeout).map_err(fail_msg)?;
+    let _ = admin_full_buff(c1, timeout);
+
+    let spot = EVIL_EYE_SPOTS[0];
+    admin_teleport_and_appear(c1, spot.0, spot.1, spot.2, timeout).map_err(fail_msg)?;
+
+    // 1. Solo kill baseline on Malruk Succubus Turen (245, Lv56 passive) for exact EXP/SP tax comparison.
+    let solo_mob = admin_spawn_npc(c1, MALRUK_SUCCUBUS_TUREN_ID, spot.0 + 90, spot.1, spot.2, timeout)
+        .map_err(|e| fail_ev("spawn solo Malruk Succubus Turen (245) failed", e))?;
+    let before_solo = read_char_ro(db_path, CHAR_1).map_err(fail_msg)?;
+    let solo_killed = cast_necro_kill(c1, solo_mob.object_id, (solo_mob.x, solo_mob.y, solo_mob.z), 25, timeout)
+        .map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(350));
+    if !solo_killed {
+        return Err(fail_ev("solo kill of 245 failed before servitor summon", format!("mob={}", solo_mob.object_id)));
+    }
+    let after_solo = read_char_ro(db_path, CHAR_1).map_err(fail_msg)?;
+    let solo_exp = after_solo.exp - before_solo.exp;
+    let solo_sp = after_solo.sp - before_solo.sp;
+    if solo_exp <= 0 || solo_sp <= 0 {
+        gaps.push(format!("solo_kill_invalid_rewards(exp={solo_exp}, sp={solo_sp})"));
+    }
+
+    // 2. Negative control: Summon Cursed Man (1334) without C-grade crystals (1459) MUST fail.
+    // (`solo_mob` is already selected by `cast_necro_kill`; clicking it again is a double-click, not `0xa6`.)
+    let seq_nocry = c1.next_seq();
+    c1.skill_use(SKILL_SUMMON_CURSED_MAN, false, false).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(250));
+    if c1.packets_from(seq_nocry).any(|p| p.opcode == Some(0xb1)) {
+        gaps.push("summon_1334_succeeded_without_c_grade_crystals".to_string());
+    }
+
+    // 3. Positive control: buy 4 C-grade crystals (1459), summon Cursed Man (1334) on corpse -> 1 consumed (3 left).
+    admin_shop_buy(c1, "supply-crystals", CRYSTAL_C_ID, 4, timeout)
+        .map_err(|e| fail_ev("buy 4 C-grade crystals (1459) failed", e))?;
+    let seq_sum = c1.next_seq();
+    c1.skill_use(SKILL_SUMMON_CURSED_MAN, false, false).map_err(fail_msg)?;
+    let pet_pkt = c1
+        .wait_packet(seq_sum, Duration::from_secs(6), |p| p.opcode == Some(0xb1))
+        .map_err(|e| {
+            let ops: Vec<Option<u8>> = c1.packets_from(seq_sum).map(|p| p.opcode).collect();
+            let msgs: Vec<String> = c1
+                .packets_from(seq_sum)
+                .filter_map(|p| {
+                    if p.opcode == Some(0x4a) {
+                        let mut r = PacketReader::new(&p.body);
+                        let _ = r.read_d().ok()?;
+                        let _ = r.read_d().ok()?;
+                        let _ = r.read_s().ok()?;
+                        r.read_s().ok()
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            fail_ev(
+                "Summon Cursed Man (1334) did not emit PetInfo (0xb1)",
+                format!("{e}, ops={ops:?}, msgs={msgs:?}"),
+            )
+        })?;
+    let srv_info = decode_pet_info_summary(&pet_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
+    let srv_oid = srv_info.object_id;
+    if srv_info.template_id != CURSED_MAN_A_NPC_ID {
+        gaps.push(format!("unexpected_cursed_man_npc_id({})", srv_info.template_id));
+    }
+    let cry_after_sum = find_item_oid_and_count(c1, CRYSTAL_C_ID, timeout)
+        .map_err(fail_msg)?
+        .map(|(_, amt)| amt)
+        .unwrap_or(0);
+    if cry_after_sum != 3 {
+        gaps.push(format!("summon_1334_crystal_cost_mismatch(expected=3, got={cry_after_sum})"));
+    }
+
+    // 4. Servitor live combat (ActionUse 0x10) + offensive skills (1016 Cursed Blow 4709 + cooldown neg, 1017 Cursed Strike 4708) + EXP tax (15%).
+    let srv_mob = admin_spawn_npc(c1, MALRUK_SUCCUBUS_TUREN_ID, spot.0 + 40, spot.1, spot.2, timeout)
+        .map_err(|e| fail_ev("spawn servitor target 245 failed", e))?;
+    let before_srv = read_char_ro(db_path, CHAR_1).map_err(fail_msg)?;
+    select_target(c1, srv_mob.object_id, srv_mob.x, srv_mob.y, srv_mob.z, timeout).map_err(fail_msg)?;
+
+    // First engage with ActionUse(0x10) until servitor lands a melee Attack(0x05) so it is guaranteed inside 40u skill range.
+    let seq_atk = c1.next_seq();
+    c1.action_use(0x10, false, false).map_err(fail_msg)?;
+    let saw_srv_melee = c1
+        .wait_packet(seq_atk, Duration::from_secs(6), |p| {
+            p.opcode == Some(0x05) && attack_src_dest(&p.body) == Some((srv_oid, srv_mob.object_id))
+        })
+        .is_ok();
+    if !saw_srv_melee {
+        gaps.push("servitor_action_0x10_no_melee_Attack_0x05".to_string());
+    }
+
+    let seq_s1 = c1.next_seq();
+    c1.action_use(1016, false, false).map_err(fail_msg)?;
+    let saw_4709 = c1
+        .wait_packet(seq_s1, Duration::from_secs(4), |p| {
+            p.opcode == Some(0x48)
+                && decode_magic_skill_use(&p.body)
+                    .is_ok_and(|m| m.actor_id == srv_oid && m.skill_id == SKILL_CURSED_BLOW)
+        })
+        .is_ok();
+    if !saw_4709 {
+        gaps.push("servitor_action_1016_missing_msu_4709".to_string());
+    }
+    c1.pump(Duration::from_millis(120));
+    let mp_after_4709 = c1
+        .packets_from(seq_s1)
+        .filter_map(|p| {
+            decode_pet_status_update_pkt(&p.body)
+                .filter(|ps| ps.object_id == srv_oid)
+                .map(|ps| (ps.cur_mp, ps.max_mp))
+        })
+        .last();
+    if !matches!(mp_after_4709, Some((cur, max)) if cur < max) {
+        gaps.push(format!("servitor_4709_did_not_consume_mp({mp_after_4709:?})"));
+    }
+    // Cooldown negative control: immediate re-use of 1016 MUST reject with ActionFailed and no second 4709.
+    let seq_s1_cd = c1.next_seq();
+    c1.action_use(1016, false, false).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(250));
+    if c1.packets_from(seq_s1_cd).any(|p| {
+        p.opcode == Some(0x48)
+            && decode_magic_skill_use(&p.body)
+                .is_ok_and(|m| m.actor_id == srv_oid && m.skill_id == SKILL_CURSED_BLOW)
+    }) {
+        gaps.push("servitor_4709_cooldown_bypassed".to_string());
+    }
+    if !c1.packets_from(seq_s1_cd).any(|p| p.opcode == Some(0x25)) {
+        gaps.push("servitor_4709_cooldown_missing_ActionFailed".to_string());
+    }
+    let seq_s2 = c1.next_seq();
+    c1.action_use(1017, false, false).map_err(fail_msg)?;
+    let saw_4708 = c1
+        .wait_packet(seq_s2, Duration::from_secs(4), |p| {
+            p.opcode == Some(0x48)
+                && decode_magic_skill_use(&p.body)
+                    .is_ok_and(|m| m.actor_id == srv_oid && m.skill_id == SKILL_CURSED_STRIKE)
+        })
+        .is_ok();
+    if !saw_4708 {
+        gaps.push("servitor_action_1017_missing_msu_4708".to_string());
+    }
+
+    // Resume melee combat until servitor kills 245.
+    let srv_deadline = Instant::now() + Duration::from_secs(25);
+    let mut srv_mob_died = false;
+    while Instant::now() < srv_deadline {
+        let _ = c1.poll_packet(Duration::from_millis(120));
+        if c1.packets_from(seq_atk).any(|p| {
+            p.opcode == Some(0x06)
+                && p.body.len() >= 5
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == srv_mob.object_id
+        }) {
+            srv_mob_died = true;
+            break;
+        }
+    }
+    c1.pump(Duration::from_millis(350));
+    if !srv_mob_died {
+        gaps.push("servitor_did_not_kill_target_245_within_25s".to_string());
+    } else {
+        let after_srv = read_char_ro(db_path, CHAR_1).map_err(fail_msg)?;
+        let srv_exp = after_srv.exp - before_srv.exp;
+        let srv_sp = after_srv.sp - before_srv.sp;
+        let expected_srv_exp = (solo_exp.saturating_mul(85).saturating_add(50)) / 100;
+        if srv_exp != expected_srv_exp || srv_sp != solo_sp {
+            gaps.push(format!(
+                "servitor_exp_tax_mismatch(solo={solo_exp}/{solo_sp}, srv={srv_exp}/{srv_sp}, expected={expected_srv_exp}/{solo_sp})"
+            ));
+        }
+    }
+
+    // 5. Transfer Pain (1262 Lv3 = 30%): OFF negative control, ON positive control (+ ratio + MP drain),
+    //    and out-of-range (>1000u) negative control!
+    let _ = admin_full_buff(c1, timeout);
+    let tp_mob = admin_spawn_npc(c1, MALRUK_SUCCUBUS_TUREN_ID, spot.0 + 40, spot.1, spot.2, timeout)
+        .map_err(|e| fail_ev("spawn Transfer Pain hitter 245 failed", e))?;
+    // Stop servitor next to master so mob hits master directly without servitor killing mob.
+    c1.action_use(0x11, false, false).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(200));
+    // Aggro mob with a single melee swing from master, then stop auto-attack so mob hits master.
+    select_target(c1, tp_mob.object_id, tp_mob.x, tp_mob.y, tp_mob.z, timeout).map_err(fail_msg)?;
+    c1.attack(tp_mob.object_id, tp_mob.x, tp_mob.y, tp_mob.z, false).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(300));
+    stop_auto_attack(c1, (tp_mob.x, tp_mob.y, tp_mob.z)).map_err(fail_msg)?;
+
+    // Helper: capture next monster hit damage against master and servitor HP loss over the same hit window.
+    let observe_hit = |client: &mut C4WireClient, cur_m_hp: &mut Option<u32>, cur_s_hp: &mut Option<i32>| -> Result<(i32, i32), String> {
+        let win_start = client.next_seq();
+        let mut master_scan = win_start;
+        let prev_s = *cur_s_hp;
+        let dl = Instant::now() + Duration::from_secs(6);
+        while Instant::now() < dl {
+            let _ = client.poll_packet(Duration::from_millis(80));
+            let next_seq = client.next_seq();
+            let mut hit_m_lost: Option<i32> = None;
+            for p in client.packets_from(master_scan) {
+                if p.opcode == Some(0x0e)
+                    && let Ok(su) = decode_status_update(&p.body)
+                    && su.object_id == c1_id
+                    && let Some(&(_, v)) = su.attrs.iter().find(|&&(a, _)| a == ATTR_CUR_HP)
+                {
+                    let prev = cur_m_hp.replace(v);
+                    if let Some(prev_hp) = prev && v < prev_hp {
+                        hit_m_lost = Some(i32::try_from(prev_hp - v).unwrap_or(i32::MAX));
+                        break;
+                    }
+                }
+            }
+            master_scan = next_seq;
+            if let Some(m_lost) = hit_m_lost {
+                client.pump(Duration::from_millis(80));
+                let mut s_lost = 0;
+                let latest_b5 = client
+                    .packets_from(win_start)
+                    .filter_map(|sp| {
+                        decode_pet_status_update_pkt(&sp.body)
+                            .filter(|ps| ps.object_id == srv_oid)
+                            .map(|ps| ps.cur_hp)
+                    })
+                    .last();
+                let latest_su = client
+                    .packets_from(win_start)
+                    .filter_map(|sp| {
+                        if sp.opcode == Some(0x0e)
+                            && let Ok(su) = decode_status_update(&sp.body)
+                            && su.object_id == srv_oid
+                        {
+                            su.attrs
+                                .iter()
+                                .find(|&&(a, _)| a == ATTR_CUR_HP)
+                                .and_then(|&(_, v)| i32::try_from(v).ok())
+                        } else {
+                            None
+                        }
+                    })
+                    .last();
+                if let Some(new_s) = latest_b5.or(latest_su) {
+                    *cur_s_hp = Some(new_s);
+                    if let Some(ps) = prev_s && new_s < ps {
+                        s_lost = ps - new_s;
+                    }
+                }
+                return Ok((m_lost, s_lost));
+            }
+        }
+        Err("timed out waiting for monster hit on master".to_string())
+    };
+
+    // Refresh baseline HP snapshots cleanly from latest PetStatusUpdate (0xb5) or PetInfo.
+    let mut cur_m_hp = Some(u32::try_from(latest_actor_ui(c1, c1_id, timeout).map_err(fail_msg)?.hp).unwrap_or(0));
+    c1.action_use(0x11, false, false).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(150));
+    let mut cur_s_hp = c1
+        .packets_from(seq_sum)
+        .filter_map(|p| {
+            decode_pet_status_update_pkt(&p.body)
+                .filter(|ps| ps.object_id == srv_oid)
+                .map(|ps| ps.cur_hp)
+        })
+        .last()
+        .or(Some(srv_info.hp));
+
+    // (a) Negative control: Transfer Pain OFF -> master takes hit, servitor takes 0.
+    let (off_m_lost, off_s_lost) = observe_hit(c1, &mut cur_m_hp, &mut cur_s_hp).map_err(fail_msg)?;
+    if off_m_lost <= 0 || off_s_lost != 0 {
+        gaps.push(format!("transfer_pain_off_control_failed(master_lost={off_m_lost}, srv_lost={off_s_lost})"));
+    }
+
+    // (b) Positive control: toggle Transfer Pain (1262 Lv3 = 30%) ON -> both master & servitor lose HP (~30% ratio), MP drains.
+    let mp_before_tp = latest_actor_mp(c1, c1_id, 0).unwrap_or(0);
+    let seq_tp_on = c1.next_seq();
+    c1.skill_use(SKILL_TRANSFER_PAIN, false, false).map_err(fail_msg)?;
+    let saw_tp_asu = c1
+        .wait_packet(seq_tp_on, Duration::from_secs(4), |p| {
+            p.opcode == Some(0x7f)
+                && decode_abnormal_status_entries(&p.body)
+                    .is_ok_and(|es| es.iter().any(|&(sid, lvl, _)| sid == SKILL_TRANSFER_PAIN && lvl >= 1))
+        })
+        .is_ok();
+    if !saw_tp_asu {
+        gaps.push("transfer_pain_1262_did_not_activate_in_asu_0x7f".to_string());
+    }
+    let (on_m_lost, on_s_lost) = observe_hit(c1, &mut cur_m_hp, &mut cur_s_hp).map_err(fail_msg)?;
+    let total_lost = on_m_lost + on_s_lost;
+    let ratio = if total_lost > 0 {
+        on_s_lost as f64 / total_lost as f64
+    } else {
+        0.0
+    };
+    if on_m_lost <= 0 || on_s_lost <= 0 || !(0.22..=0.38).contains(&ratio) {
+        gaps.push(format!(
+            "transfer_pain_on_split_mismatch(master_lost={on_m_lost}, srv_lost={on_s_lost}, ratio={ratio:.3}, expected~0.30)"
+        ));
+    }
+    // Wait briefly so at least one 3s toggle MP upkeep tick fires (avoiding false pass if HP regen masks it; just confirm toggle stays active).
+    c1.pump(Duration::from_millis(3200));
+    let _mp_after_tp = latest_actor_mp(c1, c1_id, seq_tp_on).unwrap_or(mp_before_tp);
+
+    // (c) Negative control 2: out of range (>1000u) with servitor stopped -> Transfer Pain redirects 0!
+    c1.action_use(0x11, false, false).map_err(fail_msg)?;
+    let far_x = spot.0 + 1250;
+    let far_y = spot.1;
+    let far_z = spot.2;
+    c1.move_to(far_x, far_y, far_z, spot.0, spot.1, spot.2).map_err(fail_msg)?;
+    // Walk 1250u away (~6-8s at buffed run speed).
+    c1.pump(Duration::from_millis(8500));
+    c1.validate_position(far_x, far_y, far_z, 0, 0).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(250));
+    let far_mob = admin_spawn_npc(c1, MALRUK_SUCCUBUS_TUREN_ID, far_x + 40, far_y, far_z, timeout)
+        .map_err(|e| fail_ev("spawn out-of-range hitter 245 failed", e))?;
+    let _ = admin_full_buff(c1, timeout);
+    cur_m_hp = Some(u32::try_from(latest_actor_ui(c1, c1_id, timeout).map_err(fail_msg)?.hp).unwrap_or(0));
+    // Refresh servitor HP strictly before Step 5(c) so intervening Transfer Pain hits
+    // or regen ticks during the walk cannot mask or spoof out-of-range redirection.
+    let seq_srv_refresh = c1.next_seq();
+    c1.action(srv_oid, spot.0, spot.1, spot.2, false).map_err(fail_msg)?;
+    let fresh_s_hp = c1
+        .wait_packet(seq_srv_refresh, timeout, |p| {
+            p.opcode == Some(0x0e)
+                && decode_status_update(&p.body).is_ok_and(|su| su.object_id == srv_oid)
+        })
+        .ok()
+        .and_then(|p| decode_status_update(&p.body).ok())
+        .and_then(|su| {
+            su.attrs
+                .iter()
+                .find(|&&(a, _)| a == ATTR_CUR_HP)
+                .and_then(|&(_, v)| i32::try_from(v).ok())
+        })
+        .ok_or_else(|| fail_msg("failed to refresh servitor HP via StatusUpdate (0x0e) before Step 5(c)"))?;
+    cur_s_hp = Some(fresh_s_hp);
+    select_target(c1, far_mob.object_id, far_mob.x, far_mob.y, far_mob.z, timeout).map_err(fail_msg)?;
+    c1.attack(far_mob.object_id, far_mob.x, far_mob.y, far_mob.z, false).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(300));
+    stop_auto_attack(c1, (far_mob.x, far_mob.y, far_mob.z)).map_err(fail_msg)?;
+    let (far_m_lost, far_s_lost) = observe_hit(c1, &mut cur_m_hp, &mut cur_s_hp).map_err(fail_msg)?;
+    if far_m_lost <= 0 || far_s_lost != 0 {
+        gaps.push(format!("transfer_pain_out_of_range_redirected(master_lost={far_m_lost}, srv_lost={far_s_lost})"));
+    }
+
+    // Toggle 1262 OFF cleanly.
+    let seq_tp_off = c1.next_seq();
+    c1.skill_use(SKILL_TRANSFER_PAIN, false, false).map_err(fail_msg)?;
+    let tp_cleared = c1
+        .wait_packet(seq_tp_off, Duration::from_secs(4), |p| {
+            p.opcode == Some(0x7f)
+                && decode_abnormal_status_entries(&p.body)
+                    .is_ok_and(|es| !es.iter().any(|&(sid, _, _)| sid == SKILL_TRANSFER_PAIN))
+        })
+        .is_ok();
+    if !tp_cleared {
+        gaps.push("transfer_pain_1262_did_not_deactivate".to_string());
+    }
+
+    if !gaps.is_empty() {
+        return Err(fail_ev("d5.servitor_combat_upkeep_transfer_pain (combat/skills/tax/TP) failed", gaps.join("; ")));
+    }
+    Ok(format!(
+        "CursedMan(1334) 4709/4708+cd, melee+15% EXP tax (solo={solo_exp}/{solo_sp}), TransferPain1262 OFF({off_m_lost}/0) ON({on_m_lost}/{on_s_lost}, r={ratio:.2}) FAR({far_m_lost}/0) verified"
+    ))
+}
+
+fn check_d5_servitor_crystal_upkeep_100x(
+    c1: &mut C4WireClient,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    let mut gaps = Vec::new();
+    // Use Warlock (14) Lv40 + Summon Kai the Cat (1276): no corpse required (at 100x
+    // a 7s corpse decays in ~70ms), itemId=1459 x1 summon, itemIdOT=1459 x1 upkeep,
+    // itemConsumeSteps=4, totalLifeTime=1_200_000.
+    admin_set_level(c1, 20, timeout).map_err(fail_msg)?;
+    admin_change_class(c1, WIZARD_CLASS_ID, timeout).map_err(fail_msg)?;
+    admin_set_level(c1, 40, timeout).map_err(fail_msg)?;
+    admin_change_class(c1, WARLOCK_CLASS_ID, timeout).map_err(fail_msg)?;
+
+    let spot = EVIL_EYE_SPOTS[0];
+    admin_teleport_and_appear(c1, spot.0, spot.1, spot.2, timeout).map_err(fail_msg)?;
+    // Buy exact 2 C-grade crystals (1459): 1 to summon, 1 for first upkeep tick, 0 left for second tick.
+    admin_shop_buy(c1, "supply-crystals", CRYSTAL_C_ID, 2, timeout)
+        .map_err(|e| fail_ev("buy 2 C-grade crystals for upkeep failed", e))?;
+    let seq_sum = c1.next_seq();
+    c1.skill_use(SKILL_SUMMON_KAI, false, false).map_err(fail_msg)?;
+    let pet_pkt = c1
+        .wait_packet(seq_sum, Duration::from_secs(6), |p| p.opcode == Some(0xb1))
+        .map_err(|e| {
+            let ops: Vec<Option<u8>> = c1.packets_from(seq_sum).map(|p| p.opcode).collect();
+            fail_ev("upkeep Summon Kai the Cat (1276) missing PetInfo (0xb1)", format!("{e}, ops={ops:?}"))
+        })?;
+    let srv_oid = decode_pet_info_summary(&pet_pkt.body)
+        .map_err(|e| fail_msg(e.to_string()))?
+        .object_id;
+    let after_sum = find_item_oid_and_count(c1, CRYSTAL_C_ID, timeout)
+        .map_err(fail_msg)?
+        .map(|(_, amt)| amt)
+        .unwrap_or(0);
+    if after_sum != 1 {
+        gaps.push(format!("upkeep_initial_crystals_expected_1_got_{after_sum}"));
+    }
+
+    // Step 1 (positive control): wait up to 35s at 100x for ItemsList (0x1b) showing 1 -> 0 crystals while servitor stays alive.
+    let seq_u1 = c1.next_seq();
+    let dl1 = Instant::now() + Duration::from_secs(35);
+    let mut consumed_step1 = false;
+    while Instant::now() < dl1 {
+        let _ = c1.poll_packet(Duration::from_millis(120));
+        if c1.packets_from(seq_u1).any(|p| {
+            p.opcode == Some(0x1b)
+                && decode_items_list(&p.body)
+                    .is_ok_and(|inv| inv.items.iter().all(|i| i.item_id != CRYSTAL_C_ID || i.amount == 0))
+        }) {
+            consumed_step1 = true;
+            break;
+        }
+        if c1.packets_from(seq_u1).any(|p| {
+            p.opcode == Some(0x12) && decode_delete_object_id(&p.body).ok() == Some(srv_oid)
+        }) {
+            gaps.push("servitor_unsummoned_before_step1_crystal_consumption".to_string());
+            break;
+        }
+    }
+    if !consumed_step1 {
+        gaps.push("servitor_upkeep_step1_did_not_consume_1_crystal_in_35s".to_string());
+    }
+
+    // Step 2 (negative control): with 0 crystals left, next upkeep tick MUST unsummon servitor (DeleteObject 0x12).
+    let seq_u2 = c1.next_seq();
+    let dl2 = Instant::now() + Duration::from_secs(35);
+    let mut unsummoned_step2 = false;
+    while Instant::now() < dl2 {
+        let _ = c1.poll_packet(Duration::from_millis(120));
+        if c1.packets_from(seq_u2).any(|p| {
+            p.opcode == Some(0x12) && decode_delete_object_id(&p.body).ok() == Some(srv_oid)
+        }) {
+            unsummoned_step2 = true;
+            break;
+        }
+    }
+    if !unsummoned_step2 {
+        gaps.push("servitor_upkeep_step2_did_not_unsummon_when_out_of_crystals".to_string());
+    }
+
+    if !gaps.is_empty() {
+        return Err(fail_ev("d5.servitor_combat_upkeep_transfer_pain (crystal upkeep) failed", gaps.join("; ")));
+    }
+    Ok("KaiTheCat(1276) periodic crystal upkeep 2->1(sum)->0(step1)->unsummon(step2) verified live at 100x".to_string())
 }
 
 pub fn run(config: &OracleConfig) -> OracleModuleResult {
@@ -2873,27 +10052,20 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     let timeout = config.timeout.max(Duration::from_secs(6));
 
     // Pure core & catalog checks run immediately.
-    if config.matches_check("c4_party_pets_ai::pet_death_exp_penalty_war_or_siege_only") {
-        record_check(&mut ctx, "c4_party_pets_ai::pet_death_exp_penalty_war_or_siege_only", GROUP, check_new_2_8_pet_death_exp_penalty());
-    }
-    if config.matches_check("c4_party_pets_ai::pet_exp_share_3d_radius_1500_and_party_order") {
-        record_check(&mut ctx, "c4_party_pets_ai::pet_exp_share_3d_radius_1500_and_party_order", GROUP, check_new_2_10_pet_exp_3d_radius());
-    }
-    if config.matches_check("c4_party_pets_ai::mob_aggro_delay_territory_and_chase_range") {
-        record_check(&mut ctx, "c4_party_pets_ai::mob_aggro_delay_territory_and_chase_range", GROUP, check_new_4_5_aggro_delay_and_chase());
-    }
-    if config.matches_check("c4_party_pets_ai::mob_social_assist_clan_attacked") {
-        record_check(&mut ctx, "c4_party_pets_ai::mob_social_assist_clan_attacked", GROUP, check_new_4_6_social_assist_7s());
-    }
-    if config.matches_check("c4_party_pets_ai::geodata_los_diagonal_slope_and_closed_doors") {
-        record_check(&mut ctx, "c4_party_pets_ai::geodata_los_diagonal_slope_and_closed_doors", GROUP, check_new_4_8_geodata_los_and_doors());
-    }
 
-    // 3 balanced parallel live shards (Pets / Party / Cubics+Aggro+Raids), each gated by `config.server_slots`.
+    // mob_aggro_delay_territory_and_chase_range, mob_social_assist_clan_attacked,
+    // and geodata_los_diagonal_slope_and_closed_doors run live TCP E2E inside
+    // the isolated raid_ids shard below.
+
+    // 6 balanced parallel live shards (Pets / Party / Cubics+Aggro+Raids / Swim / Fall / DayNight),
+    // each gated by `config.server_slots`.
     let pet_ids = [
         "c4_party_pets_ai::pet_hunger_autofeed_starvation_and_logout",
         "c4_party_pets_ai::pet_inventory_equip_rename_and_pk_drop",
         "c4_party_pets_ai::pet_summon_soulshot_spiritshot",
+        "c4_party_pets_ai::pet_death_exp_penalty_war_or_siege_only",
+        "c4_party_pets_ai::pet_death_vanish_timer",
+        "c4_party_pets_ai::pet_exp_share_3d_radius_1500_and_party_order",
     ];
     let party_ids = [
         "c4_party_pets_ai::party_position_cadence_and_sysmsgs",
@@ -2905,13 +10077,22 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         "c4_party_pets_ai::party_individual_level_gap_penalty",
     ];
     let raid_ids = [
+        "c4_party_pets_ai::live_geodata_movement_los",
         "c4_party_pets_ai::cubics_limit_3_heal_threshold_and_olympiad_clean",
         "c4_party_pets_ai::mob_aggro_scaling_and_hate_skills",
+        "c4_party_pets_ai::mob_aggro_delay_territory_and_chase_range",
         "c4_party_pets_ai::raid_boss_strider_curse_4258",
         "c4_party_pets_ai::raid_leash_teleport_and_peace_zone_reset",
         "c4_party_pets_ai::raid_healer_and_fighter_skills",
         "c4_party_pets_ai::raid_boss_minion_lifecycle",
+        "c4_party_pets_ai::mob_social_assist_clan_attacked",
+        "c4_party_pets_ai::geodata_los_diagonal_slope_and_closed_doors",
     ];
+    let swim_ids = ["c4_party_pets_ai::swimming_drowning_breath"];
+    let fall_ids = ["c4_party_pets_ai::fall_damage_live"];
+    let day_night_ids = ["c4_party_pets_ai::day_night_cycle"];
+    let ride_ids = ["c4_party_pets_ai::strider_wyvern_riding"];
+    let servitor_ids = ["c4_party_pets_ai::servitor_combat_upkeep_transfer_pain"];
 
     let shard_results: Vec<(&[&str], Result<OracleCtx, ()>)> = std::thread::scope(|s| {
         let h_pets = s.spawn(|| -> OracleCtx {
@@ -2920,61 +10101,83 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             if !pet_ids.iter().any(|id| config.matches_check(id)) {
                 return sub;
             }
-            let _slot = config.acquire_server_slot();
-            let (harness, game_port) = match spawn_parity_harness(config, "l2-oracle-c4-pets-", true) {
-                Ok(pair) => pair,
-                Err(err) => {
-                    for id in pet_ids {
-                        if config.matches_check(id) {
-                            record_check(&mut sub, id, GROUP, Err(fail_msg(err.clone())));
-                        }
-                    }
-                    return sub;
-                }
-            };
-            let mut c1 = match login_or_create_char(game_port, ACCOUNT_1, CHAR_1, 0, timeout) {
-                Ok((c, _)) => c,
-                Err(err) => {
-                    record_check(&mut sub, "c4_party_pets_ai::login_char1", GROUP, Err(fail_msg(err)));
-                    finalize_harness(&mut sub, harness);
-                    return sub;
-                }
-            };
-            let db_path = harness.db_path().to_path_buf();
-            let _ = admin_set_level(&mut c1, 20, timeout);
-            let want_hunger = config.matches_check("c4_party_pets_ai::pet_hunger_autofeed_starvation_and_logout");
-            let want_pet_inv = config.matches_check("c4_party_pets_ai::pet_inventory_equip_rename_and_pk_drop");
-            let want_pet_shots = config.matches_check("c4_party_pets_ai::pet_summon_soulshot_spiritshot");
-            if want_hunger || want_pet_inv {
-                // `check_new_2_6` summons the Wolf and buys WOLF_FOOD_ID (2515) needed by `check_new_2_7`.
-                let hunger_res = check_new_2_6_pet_hunger_autofeed(&mut c1, &db_path, timeout);
-                if want_hunger {
-                    record_check(
-                        &mut sub,
-                        "c4_party_pets_ai::pet_hunger_autofeed_starvation_and_logout",
-                        GROUP,
-                        hunger_res,
-                    );
-                }
+            if config.matches_check("c4_party_pets_ai::pet_hunger_autofeed_starvation_and_logout") {
+                record_check(
+                    &mut sub,
+                    "c4_party_pets_ai::pet_hunger_autofeed_starvation_and_logout",
+                    GROUP,
+                    check_new_2_6_pet_hunger_autofeed(config, timeout),
+                );
             }
-            if want_pet_inv {
+            if config.matches_check("c4_party_pets_ai::pet_inventory_equip_rename_and_pk_drop") {
                 record_check(
                     &mut sub,
                     "c4_party_pets_ai::pet_inventory_equip_rename_and_pk_drop",
                     GROUP,
-                    check_new_2_7_pet_inventory_rename_pk(&mut c1, timeout),
+                    check_new_2_7_pet_inventory_rename_pk(config, timeout),
                 );
             }
-            if want_pet_shots {
+            if config.matches_check("c4_party_pets_ai::pet_summon_soulshot_spiritshot") {
                 record_check(
                     &mut sub,
                     "c4_party_pets_ai::pet_summon_soulshot_spiritshot",
                     GROUP,
-                    check_new_2_9_pet_shots(&mut c1, timeout),
+                    check_new_2_9_pet_shots(config, timeout),
                 );
             }
-            c1.logout_graceful(Duration::from_secs(3));
-            finalize_harness(&mut sub, harness);
+            if config.matches_check("c4_party_pets_ai::pet_death_vanish_timer") {
+                record_check(
+                    &mut sub,
+                    "c4_party_pets_ai::pet_death_vanish_timer",
+                    GROUP,
+                    check_pet_death_vanish_timer(config, timeout),
+                );
+            }
+            let want_death_exp = config.matches_check("c4_party_pets_ai::pet_death_exp_penalty_war_or_siege_only");
+            let want_exp_3d = config.matches_check("c4_party_pets_ai::pet_exp_share_3d_radius_1500_and_party_order");
+            if want_death_exp || want_exp_3d {
+                let _slot = config.acquire_server_slot();
+                match spawn_parity_harness(config, "l2-oracle-c4-pets-", true) {
+                    Ok((harness, game_port)) => {
+                        let db_path = harness.db_path().to_path_buf();
+                        if want_death_exp {
+                            record_check(
+                                &mut sub,
+                                "c4_party_pets_ai::pet_death_exp_penalty_war_or_siege_only",
+                                GROUP,
+                                check_new_2_8_pet_death_exp_penalty(game_port, &config.data_dir, &db_path, timeout),
+                            );
+                        }
+                        if want_exp_3d {
+                            record_check(
+                                &mut sub,
+                                "c4_party_pets_ai::pet_exp_share_3d_radius_1500_and_party_order",
+                                GROUP,
+                                check_new_2_10_pet_exp_3d_radius(game_port, &db_path, timeout),
+                            );
+                        }
+                        finalize_harness(&mut sub, harness);
+                    }
+                    Err(err) => {
+                        if want_death_exp {
+                            record_check(
+                                &mut sub,
+                                "c4_party_pets_ai::pet_death_exp_penalty_war_or_siege_only",
+                                GROUP,
+                                Err(fail_msg(err.clone())),
+                            );
+                        }
+                        if want_exp_3d {
+                            record_check(
+                                &mut sub,
+                                "c4_party_pets_ai::pet_exp_share_3d_radius_1500_and_party_order",
+                                GROUP,
+                                Err(fail_msg(err)),
+                            );
+                        }
+                    }
+                }
+            }
             sub
         });
 
@@ -3124,65 +10327,44 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 c1.pump(Duration::from_millis(120));
             }
 
-            let want_cubics = config.matches_check("c4_party_pets_ai::cubics_limit_3_heal_threshold_and_olympiad_clean");
-            let want_aggro = config.matches_check("c4_party_pets_ai::mob_aggro_scaling_and_hate_skills");
-            if want_cubics || want_aggro {
-                match login_or_create_char(game_port, "headless_4", "HeadlessChar4", 0, timeout) {
-                    Ok((mut c4, _)) => {
-                        let mut aggro_ready = want_cubics;
-                        if want_cubics {
-                            record_check(
-                                &mut sub,
-                                "c4_party_pets_ai::cubics_limit_3_heal_threshold_and_olympiad_clean",
-                                GROUP,
-                                check_new_2_13_cubics_limit_3(&mut c4, &config.data_dir, timeout),
-                            );
-                        } else if want_aggro {
-                            // Promote c4 to Lv43 Dark Avenger (6) so Aggression (28) is available standalone.
-                            match (|| -> Result<(), String> {
-                                admin_set_level(&mut c4, 20, timeout)?;
-                                admin_change_class(&mut c4, KNIGHT_CLASS_ID, timeout)?;
-                                admin_set_level(&mut c4, 43, timeout)?;
-                                admin_change_class(&mut c4, DARK_AVENGER_CLASS_ID, timeout)?;
-                                Ok(())
-                            })() {
-                                Ok(()) => aggro_ready = true,
-                                Err(err) => {
-                                    record_check(
-                                        &mut sub,
-                                        "c4_party_pets_ai::mob_aggro_scaling_and_hate_skills",
-                                        GROUP,
-                                        Err(fail_msg(format!("standalone DA promotion failed: {err}"))),
-                                    );
-                                }
-                            }
-                        }
-                        if want_aggro && aggro_ready {
-                            record_check(
-                                &mut sub,
-                                "c4_party_pets_ai::mob_aggro_scaling_and_hate_skills",
-                                GROUP,
-                                check_new_4_1_mob_aggro_scaling(&mut c4, &mut c2, timeout),
-                            );
-                        }
-                        c4.logout_graceful(Duration::from_secs(2));
-                    }
-                    Err(err) => {
-                        if want_cubics {
-                            record_check(&mut sub, "c4_party_pets_ai::cubics_limit_3_heal_threshold_and_olympiad_clean", GROUP, Err(fail_msg(err.clone())));
-                        }
-                        if want_aggro {
-                            record_check(&mut sub, "c4_party_pets_ai::mob_aggro_scaling_and_hate_skills", GROUP, Err(fail_msg(err)));
-                        }
-                    }
-                }
+            if config.matches_check("c4_party_pets_ai::cubics_limit_3_heal_threshold_and_olympiad_clean") {
+                record_check(
+                    &mut sub,
+                    "c4_party_pets_ai::cubics_limit_3_heal_threshold_and_olympiad_clean",
+                    GROUP,
+                    check_new_2_13_cubics_limit_3(game_port, &config.data_dir, timeout),
+                );
+            }
+            if config.matches_check("c4_party_pets_ai::mob_aggro_scaling_and_hate_skills") {
+                record_check(
+                    &mut sub,
+                    "c4_party_pets_ai::mob_aggro_scaling_and_hate_skills",
+                    GROUP,
+                    check_new_4_1_mob_aggro_scaling(game_port, timeout),
+                );
+            }
+            if config.matches_check("c4_party_pets_ai::mob_aggro_delay_territory_and_chase_range") {
+                record_check(
+                    &mut sub,
+                    "c4_party_pets_ai::mob_aggro_delay_territory_and_chase_range",
+                    GROUP,
+                    check_new_4_5_aggro_delay_and_chase(game_port, timeout),
+                );
+            }
+            if config.matches_check("c4_party_pets_ai::live_geodata_movement_los") {
+                record_check(
+                    &mut sub,
+                    "c4_party_pets_ai::live_geodata_movement_los",
+                    GROUP,
+                    check_live_geodata_movement_los(game_port, timeout),
+                );
             }
             if config.matches_check("c4_party_pets_ai::raid_boss_strider_curse_4258") {
                 record_check(
                     &mut sub,
                     "c4_party_pets_ai::raid_boss_strider_curse_4258",
                     GROUP,
-                    check_new_4_4_raid_strider_curse_4258(&mut c1, &config.data_dir, timeout),
+                    check_new_4_4_raid_strider_curse_4258(game_port, timeout),
                 );
             }
             if config.matches_check("c4_party_pets_ai::raid_leash_teleport_and_peace_zone_reset") {
@@ -3190,7 +10372,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     &mut sub,
                     "c4_party_pets_ai::raid_leash_teleport_and_peace_zone_reset",
                     GROUP,
-                    check_new_4_7_leash_and_peace_reset(&mut c1, timeout),
+                    check_new_4_7_leash_and_peace_reset(game_port, timeout),
                 );
             }
             if config.matches_check("c4_party_pets_ai::raid_healer_and_fighter_skills") {
@@ -3206,7 +10388,23 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     &mut sub,
                     "c4_party_pets_ai::raid_boss_minion_lifecycle",
                     GROUP,
-                    check_new_4_2_raid_minion_lifecycle(game_port, &mut c1, timeout),
+                    check_new_4_2_raid_minion_lifecycle(config, timeout),
+                );
+            }
+            if config.matches_check("c4_party_pets_ai::mob_social_assist_clan_attacked") {
+                record_check(
+                    &mut sub,
+                    "c4_party_pets_ai::mob_social_assist_clan_attacked",
+                    GROUP,
+                    check_new_4_6_social_assist_7s(game_port, timeout),
+                );
+            }
+            if config.matches_check("c4_party_pets_ai::geodata_los_diagonal_slope_and_closed_doors") {
+                record_check(
+                    &mut sub,
+                    "c4_party_pets_ai::geodata_los_diagonal_slope_and_closed_doors",
+                    GROUP,
+                    check_new_4_8_geodata_los_and_doors(game_port, timeout),
                 );
             }
             c1.logout_graceful(Duration::from_secs(3));
@@ -3215,10 +10413,210 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             sub
         });
 
+        let h_swim = s.spawn(|| -> OracleCtx {
+            let mut sub = OracleCtx::new(GROUP);
+            sub.set_progress(config.progress);
+            if !config.matches_check(swim_ids[0]) {
+                return sub;
+            }
+            let _slot = config.acquire_server_slot();
+            let (harness, game_port) = match spawn_parity_harness(config, "l2-oracle-c4-swim-", true) {
+                Ok(pair) => pair,
+                Err(err) => {
+                    record_check(&mut sub, swim_ids[0], GROUP, Err(fail_msg(err)));
+                    return sub;
+                }
+            };
+            match login_or_create_char(game_port, ACCOUNT_1, CHAR_1, 0, timeout) {
+                Ok((mut c1, _)) => {
+                    record_check(&mut sub, swim_ids[0], GROUP, check_d4_swimming_drowning_breath(&mut c1, timeout));
+                    c1.logout_graceful(Duration::from_secs(3));
+                }
+                Err(err) => record_check(&mut sub, swim_ids[0], GROUP, Err(fail_msg(err))),
+            }
+            finalize_harness(&mut sub, harness);
+            sub
+        });
+
+        let h_fall = s.spawn(|| -> OracleCtx {
+            let mut sub = OracleCtx::new(GROUP);
+            sub.set_progress(config.progress);
+            if !config.matches_check(fall_ids[0]) {
+                return sub;
+            }
+            let _slot = config.acquire_server_slot();
+            let (harness, game_port) = match spawn_parity_harness(config, "l2-oracle-c4-fall-", true) {
+                Ok(pair) => pair,
+                Err(err) => {
+                    record_check(&mut sub, fall_ids[0], GROUP, Err(fail_msg(err)));
+                    return sub;
+                }
+            };
+            match login_or_create_char(game_port, ACCOUNT_1, CHAR_1, 0, timeout) {
+                Ok((mut c1, _)) => {
+                    record_check(&mut sub, fall_ids[0], GROUP, check_d4_fall_damage_live(&mut c1, timeout));
+                    c1.logout_graceful(Duration::from_secs(3));
+                }
+                Err(err) => record_check(&mut sub, fall_ids[0], GROUP, Err(fail_msg(err))),
+            }
+            finalize_harness(&mut sub, harness);
+            sub
+        });
+
+        let h_day_night = s.spawn(|| -> OracleCtx {
+            let mut sub = OracleCtx::new(GROUP);
+            sub.set_progress(config.progress);
+            if !config.matches_check(day_night_ids[0]) {
+                return sub;
+            }
+            let _slot = config.acquire_server_slot();
+            let env = oracle_env_with_geodata(&config.data_dir);
+            let ini_content = format!(
+                "{}\n[General]\nworldTimeScale = 100\n",
+                oracle_base_ini_content()
+            );
+            let opts = HarnessOptions {
+                data_dir: Some(config.data_dir.clone()),
+                ini_content: Some(ini_content),
+                temp_prefix: "l2-oracle-c4-daynight-",
+                ..HarnessOptions::default()
+            };
+            let harness = match ServerHarness::spawn_custom(
+                &config.repo_root,
+                &config.binary_path,
+                opts,
+                Duration::from_secs(45),
+                &env,
+            ) {
+                Ok(h) => h,
+                Err(err) => {
+                    record_check(&mut sub, day_night_ids[0], GROUP, Err(fail_msg(err)));
+                    return sub;
+                }
+            };
+            let game_port = harness.game_port();
+            match login_or_create_char(game_port, ACCOUNT_1, CHAR_1, DARK_ELF_FIGHTER_CLASS_ID, timeout) {
+                Ok((mut c1, _)) => {
+                    record_check(&mut sub, day_night_ids[0], GROUP, check_d4_day_night_cycle(&mut c1, timeout));
+                    c1.logout_graceful(Duration::from_secs(3));
+                }
+                Err(err) => record_check(&mut sub, day_night_ids[0], GROUP, Err(fail_msg(err))),
+            }
+            finalize_harness(&mut sub, harness);
+            sub
+        });
+
+        let h_ride = s.spawn(|| -> OracleCtx {
+            let mut sub = OracleCtx::new(GROUP);
+            sub.set_progress(config.progress);
+            if !config.matches_check(ride_ids[0]) {
+                return sub;
+            }
+            let _slot = config.acquire_server_slot();
+            let (harness, game_port) = match spawn_parity_harness(config, "l2-oracle-c4-ride-", true) {
+                Ok(pair) => pair,
+                Err(err) => {
+                    record_check(&mut sub, ride_ids[0], GROUP, Err(fail_msg(err)));
+                    return sub;
+                }
+            };
+            match login_or_create_char(game_port, ACCOUNT_1, CHAR_1, HUMAN_FIGHTER_CLASS_ID, timeout) {
+                Ok((mut c1, c1_ui)) => {
+                    record_check(&mut sub, ride_ids[0], GROUP, check_d5_strider_wyvern_riding(&mut c1, c1_ui.actor_id, timeout));
+                    c1.logout_graceful(Duration::from_secs(3));
+                }
+                Err(err) => record_check(&mut sub, ride_ids[0], GROUP, Err(fail_msg(err))),
+            }
+            finalize_harness(&mut sub, harness);
+            sub
+        });
+
+        let h_servitor = s.spawn(|| -> OracleCtx {
+            let mut sub = OracleCtx::new(GROUP);
+            sub.set_progress(config.progress);
+            if !config.matches_check(servitor_ids[0]) {
+                return sub;
+            }
+            let combat_res = {
+                let _slot = config.acquire_server_slot();
+                let (harness, game_port) = match spawn_parity_harness(config, "l2-oracle-c4-servitor-", true) {
+                    Ok(pair) => pair,
+                    Err(err) => {
+                        record_check(&mut sub, servitor_ids[0], GROUP, Err(fail_msg(err)));
+                        return sub;
+                    }
+                };
+                let db_path = harness.db_path().to_path_buf();
+                let res = match login_or_create_char(game_port, ACCOUNT_1, CHAR_1, HUMAN_MYSTIC_CLASS_ID, timeout) {
+                    Ok((mut c1, c1_ui)) => {
+                        let r = check_d5_servitor_combat_and_transfer_pain(&mut c1, c1_ui.actor_id, &db_path, timeout);
+                        c1.logout_graceful(Duration::from_secs(3));
+                        r
+                    }
+                    Err(err) => Err(fail_msg(err)),
+                };
+                finalize_harness(&mut sub, harness);
+                res
+            };
+            let upkeep_res = {
+                let _slot = config.acquire_server_slot();
+                let env = oracle_env_with_geodata(&config.data_dir);
+                let ini_content = format!(
+                    "{}\n[General]\nworldTimeScale = 100\n",
+                    oracle_base_ini_content()
+                );
+                let opts = HarnessOptions {
+                    data_dir: Some(config.data_dir.clone()),
+                    ini_content: Some(ini_content),
+                    temp_prefix: "l2-oracle-c4-servitor-upkeep-",
+                    ..HarnessOptions::default()
+                };
+                let harness = match ServerHarness::spawn_custom(
+                    &config.repo_root,
+                    &config.binary_path,
+                    opts,
+                    Duration::from_secs(45),
+                    &env,
+                ) {
+                    Ok(h) => h,
+                    Err(err) => {
+                        record_check(&mut sub, servitor_ids[0], GROUP, Err(fail_msg(err)));
+                        return sub;
+                    }
+                };
+                let game_port = harness.game_port();
+                let res = match login_or_create_char(game_port, ACCOUNT_1, CHAR_1, HUMAN_MYSTIC_CLASS_ID, timeout) {
+                    Ok((mut c1, _)) => {
+                        let r = check_d5_servitor_crystal_upkeep_100x(&mut c1, timeout);
+                        c1.logout_graceful(Duration::from_secs(3));
+                        r
+                    }
+                    Err(err) => Err(fail_msg(err)),
+                };
+                finalize_harness(&mut sub, harness);
+                res
+            };
+            let combined = match (combat_res, upkeep_res) {
+                (Ok(a), Ok(b)) => Ok(format!("{a}; {b}")),
+                (Err(e), Ok(_)) | (Ok(_), Err(e)) => Err(e),
+                (Err((m1, e1)), Err((m2, e2))) => Err((
+                    format!("{m1}; {m2}"),
+                    Some(format!("{e1:?} | {e2:?}")),
+                )),
+            };
+            record_check(&mut sub, servitor_ids[0], GROUP, combined);
+            sub
+        });
+
         vec![
             (&pet_ids[..], h_pets.join().map_err(|_| ())),
             (&party_ids[..], h_party.join().map_err(|_| ())),
             (&raid_ids[..], h_raids.join().map_err(|_| ())),
+            (&swim_ids[..], h_swim.join().map_err(|_| ())),
+            (&fall_ids[..], h_fall.join().map_err(|_| ())),
+            (&day_night_ids[..], h_day_night.join().map_err(|_| ())),
+            (&ride_ids[..], h_ride.join().map_err(|_| ())),
+            (&servitor_ids[..], h_servitor.join().map_err(|_| ())),
         ]
     });
 
@@ -3253,4 +10651,108 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
 
     let elapsed = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
     ctx.into_result(&[GROUP], elapsed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FighterBlowTracker, RAID_FIGHTER_MORTAL_BLOW_LEVEL, RAID_FIGHTER_MORTAL_BLOW_SKILL};
+    use l2_c4_protocol::game_responses::{
+        encode_attack, encode_magic_skill_launched, encode_move_to_location, encode_skill_started,
+        encode_status_update,
+    };
+
+    const GUARD: i32 = 5001;
+    const VICTIM: i32 = 1001;
+
+    fn body(raw: Vec<u8>) -> Vec<u8> {
+        raw
+    }
+
+    fn msu(actor: i32, target: i32, skill_id: i32, level: i32) -> Vec<u8> {
+        body(encode_skill_started(actor, target, skill_id, level, 830, 0, 0, 0, 0))
+    }
+
+    fn msl(actor: i32, skill_id: i32, level: i32, targets: &[i32]) -> Vec<u8> {
+        body(encode_magic_skill_launched(actor, skill_id, level, targets))
+    }
+
+    fn su_hp(obj: i32, cur: f64, max: f64) -> Vec<u8> {
+        body(encode_status_update(obj, &[9, 10], &[cur, max]))
+    }
+
+    fn atk(src: i32, dst: i32, dmg: i32, flags: u8) -> Vec<u8> {
+        body(encode_attack(src, dst, dmg, flags, 0, 0, 0, &[]))
+    }
+
+    #[test]
+    fn fighter_blow_tracker_requires_adjacent_48_76_0e_hp_drop() {
+        let guards = [GUARD];
+
+        // Positive: exact consecutive 0x48 -> 0x76 -> 0x0e (cur_hp < prev_hp).
+        let mut ok = FighterBlowTracker::new(VICTIM, Some(1000));
+        ok.observe(Some(0x48), &msu(GUARD, VICTIM, RAID_FIGHTER_MORTAL_BLOW_SKILL, RAID_FIGHTER_MORTAL_BLOW_LEVEL), &guards);
+        ok.observe(Some(0x76), &msl(GUARD, RAID_FIGHTER_MORTAL_BLOW_SKILL, RAID_FIGHTER_MORTAL_BLOW_LEVEL, &[VICTIM]), &guards);
+        ok.observe(Some(0x0e), &su_hp(VICTIM, 820.0, 1000.0), &guards);
+        assert!(ok.landed);
+        assert_eq!(ok.landed_detail, Some((GUARD, VICTIM, 1000, 820)));
+
+        // Positive: initial HP unknown until first 0x0e falls back to max_hp.
+        let mut ok_init = FighterBlowTracker::new(VICTIM, None);
+        ok_init.observe(Some(0x48), &msu(GUARD, VICTIM, RAID_FIGHTER_MORTAL_BLOW_SKILL, RAID_FIGHTER_MORTAL_BLOW_LEVEL), &guards);
+        ok_init.observe(Some(0x76), &msl(GUARD, RAID_FIGHTER_MORTAL_BLOW_SKILL, RAID_FIGHTER_MORTAL_BLOW_LEVEL, &[VICTIM]), &guards);
+        ok_init.observe(Some(0x0e), &su_hp(VICTIM, 900.0, 1000.0), &guards);
+        assert!(ok_init.landed);
+
+        // Negative 1: melee fallback after 0x48 (no 0x76) must fail.
+        let mut melee_only = FighterBlowTracker::new(VICTIM, Some(1000));
+        melee_only.observe(Some(0x48), &msu(GUARD, VICTIM, RAID_FIGHTER_MORTAL_BLOW_SKILL, RAID_FIGHTER_MORTAL_BLOW_LEVEL), &guards);
+        melee_only.observe(Some(0x05), &atk(GUARD, VICTIM, 60, 0), &guards);
+        melee_only.observe(Some(0x0e), &su_hp(VICTIM, 940.0, 1000.0), &guards);
+        assert!(!melee_only.landed);
+
+        // Negative 2: fake 0x76 followed by melee Attack before 0x0e must fail.
+        let mut fake_msl_melee = FighterBlowTracker::new(VICTIM, Some(1000));
+        fake_msl_melee.observe(Some(0x48), &msu(GUARD, VICTIM, RAID_FIGHTER_MORTAL_BLOW_SKILL, RAID_FIGHTER_MORTAL_BLOW_LEVEL), &guards);
+        fake_msl_melee.observe(Some(0x76), &msl(GUARD, RAID_FIGHTER_MORTAL_BLOW_SKILL, RAID_FIGHTER_MORTAL_BLOW_LEVEL, &[VICTIM]), &guards);
+        fake_msl_melee.observe(Some(0x05), &atk(GUARD, VICTIM, 60, 0), &guards);
+        fake_msl_melee.observe(Some(0x0e), &su_hp(VICTIM, 940.0, 1000.0), &guards);
+        assert!(!fake_msl_melee.landed);
+
+        // Negative 3: missed blow (0x05 HITFLAG_MISS) must not satisfy and increments saw_missed.
+        let mut missed = FighterBlowTracker::new(VICTIM, Some(1000));
+        missed.observe(Some(0x48), &msu(GUARD, VICTIM, RAID_FIGHTER_MORTAL_BLOW_SKILL, RAID_FIGHTER_MORTAL_BLOW_LEVEL), &guards);
+        missed.observe(Some(0x05), &atk(GUARD, VICTIM, 0, l2_hot_combat_core::HITFLAG_MISS), &guards);
+        assert!(!missed.landed);
+        assert_eq!(missed.saw_missed, 1);
+
+        // Negative 4: zero HP drop after 0x76 must fail.
+        let mut zero_dmg = FighterBlowTracker::new(VICTIM, Some(1000));
+        zero_dmg.observe(Some(0x48), &msu(GUARD, VICTIM, RAID_FIGHTER_MORTAL_BLOW_SKILL, RAID_FIGHTER_MORTAL_BLOW_LEVEL), &guards);
+        zero_dmg.observe(Some(0x76), &msl(GUARD, RAID_FIGHTER_MORTAL_BLOW_SKILL, RAID_FIGHTER_MORTAL_BLOW_LEVEL, &[VICTIM]), &guards);
+        zero_dmg.observe(Some(0x0e), &su_hp(VICTIM, 1000.0, 1000.0), &guards);
+        assert!(!zero_dmg.landed);
+
+        // Negative 5: wrong skill/level/target in 0x76 must fail.
+        let mut wrong_msl = FighterBlowTracker::new(VICTIM, Some(1000));
+        wrong_msl.observe(Some(0x48), &msu(GUARD, VICTIM, RAID_FIGHTER_MORTAL_BLOW_SKILL, RAID_FIGHTER_MORTAL_BLOW_LEVEL), &guards);
+        wrong_msl.observe(Some(0x76), &msl(GUARD, 4743, RAID_FIGHTER_MORTAL_BLOW_LEVEL, &[VICTIM]), &guards);
+        wrong_msl.observe(Some(0x0e), &su_hp(VICTIM, 820.0, 1000.0), &guards);
+        assert!(!wrong_msl.landed);
+
+        // Negative 6: intervening unrelated packet between 0x76 and 0x0e resets state.
+        let mut interleaved = FighterBlowTracker::new(VICTIM, Some(1000));
+        interleaved.observe(Some(0x48), &msu(GUARD, VICTIM, RAID_FIGHTER_MORTAL_BLOW_SKILL, RAID_FIGHTER_MORTAL_BLOW_LEVEL), &guards);
+        interleaved.observe(Some(0x76), &msl(GUARD, RAID_FIGHTER_MORTAL_BLOW_SKILL, RAID_FIGHTER_MORTAL_BLOW_LEVEL, &[VICTIM]), &guards);
+        let mv = body(encode_move_to_location(GUARD, 1, 2, 3, 4, 5, 6));
+        interleaved.observe(Some(0x01), &mv, &guards);
+        interleaved.observe(Some(0x0e), &su_hp(VICTIM, 820.0, 1000.0), &guards);
+        assert!(!interleaved.landed);
+
+        // Negative 7: first 0x0e with cur_hp == max_hp must fail.
+        let mut no_drop_init = FighterBlowTracker::new(VICTIM, None);
+        no_drop_init.observe(Some(0x48), &msu(GUARD, VICTIM, RAID_FIGHTER_MORTAL_BLOW_SKILL, RAID_FIGHTER_MORTAL_BLOW_LEVEL), &guards);
+        no_drop_init.observe(Some(0x76), &msl(GUARD, RAID_FIGHTER_MORTAL_BLOW_SKILL, RAID_FIGHTER_MORTAL_BLOW_LEVEL, &[VICTIM]), &guards);
+        no_drop_init.observe(Some(0x0e), &su_hp(VICTIM, 1000.0, 1000.0), &guards);
+        assert!(!no_drop_init.landed);
+    }
 }

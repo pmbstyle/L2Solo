@@ -243,22 +243,6 @@ pub fn is_weapon_sa_hp_drain(self_id: u32) -> bool {
     matches!(self_id, 6584 | 6591 | 6598)
 }
 
-/// Flat HP heal on landed critical attack for Critical Drain SA weapons (`WEAPON_SA.md`,
-/// C4 skill 3022 item descriptions).
-#[inline]
-pub fn sa_critical_drain_amount(self_id: u32) -> Option<f64> {
-    match self_id {
-        4694 | 6308 => Some(9.0),
-        4789 => Some(6.0),
-        4795 => Some(10.0),
-        4804 => Some(14.0),
-        4807 => Some(16.0),
-        5604 => Some(19.0),
-        5646 => Some(11.0),
-        _ => None,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -276,15 +260,6 @@ mod tests {
         assert!(is_weapon_sa_hp_drain(6591));
         assert!(is_weapon_sa_hp_drain(6598));
         assert!(!is_weapon_sa_hp_drain(5604));
-        assert_eq!(sa_critical_drain_amount(5604), Some(19.0));
-        assert_eq!(sa_critical_drain_amount(4694), Some(9.0));
-        assert_eq!(sa_critical_drain_amount(4789), Some(6.0));
-        assert_eq!(sa_critical_drain_amount(4795), Some(10.0));
-        assert_eq!(sa_critical_drain_amount(4804), Some(14.0));
-        assert_eq!(sa_critical_drain_amount(4807), Some(16.0));
-        assert_eq!(sa_critical_drain_amount(5646), Some(11.0));
-        assert_eq!(sa_critical_drain_amount(6308), Some(9.0));
-        assert_eq!(sa_critical_drain_amount(6584), None);
     }
 
     #[test]

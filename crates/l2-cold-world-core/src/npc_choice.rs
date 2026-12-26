@@ -8,7 +8,8 @@ use l2_world_data::{
     NpcCombatSkill, CHOICE_AI_ARCHER, CHOICE_AI_BALANCED, CHOICE_AI_FIGHTER, CHOICE_AI_MAGE,
     CHOICE_AI_NONE, NPC_SKILL_FLAG_BUFF_EFFECT, NPC_SKILL_FLAG_HAS_EFFECT, NPC_SKILL_FLAG_HOT,
     NPC_SKILL_FLAG_SPELL, SKILL_CAT_DAMAGE, SKILL_CAT_DEBUFF, SKILL_CAT_HARD_CONTROL,
-    SKILL_CAT_MUTE, SKILL_CAT_ROOT, SKILL_CAT_SLEEP, SKILL_TARGET_ENEMY, SKILL_TARGET_SELF,
+    SKILL_CAT_HEAL, SKILL_CAT_MUTE, SKILL_CAT_ROOT, SKILL_CAT_SLEEP, SKILL_TARGET_ENEMY,
+    SKILL_TARGET_FRIENDLY, SKILL_TARGET_SELF,
 };
 
 pub const DEBUFF_GAP_MS: f64 = 6000.0;
@@ -211,4 +212,100 @@ where
         }
     }
     None
+}
+
+/// Selects a usable ally-heal skill (`SKILL_CAT_HEAL`) only when `ally_hp_ratio`
+/// is strictly below `hp_threshold` (C4 raid healer threshold is `0.50`).
+#[inline]
+pub fn select_heal_skill<FUsable>(
+    skills: &[NpcCombatSkill],
+    ally_hp_ratio: f64,
+    hp_threshold: f64,
+    mut is_usable: FUsable,
+) -> Option<usize>
+where
+    FUsable: FnMut(&NpcCombatSkill) -> bool,
+{
+    if !ally_hp_ratio.is_finite()
+        || !hp_threshold.is_finite()
+        || ally_hp_ratio < 0.0
+        || ally_hp_ratio >= hp_threshold
+    {
+        return None;
+    }
+    skills.iter().position(|sk| {
+        sk.category == SKILL_CAT_HEAL
+            && (sk.target_kind == SKILL_TARGET_FRIENDLY || sk.target_kind == SKILL_TARGET_SELF)
+            && is_usable(sk)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn skill(self_id: u32, category: u8, target_kind: u8, consumed_mp: f64) -> NpcCombatSkill {
+        NpcCombatSkill {
+            self_id,
+            level: 1,
+            target_kind,
+            category,
+            flags: NPC_SKILL_FLAG_SPELL,
+            vuln_idx: 0,
+            resist_stat_code: 0,
+            consumed_mp,
+            power: 500.0,
+            hit_time_ms: 2000.0,
+            reuse_ms: 0.0,
+            distance: 700.0,
+            raw_distance: 700.0,
+            duration_ms: 0.0,
+            magic_level: 0.0,
+            level_depend: 0.0,
+            eff_level_depend: 0.0,
+            base_land_rate: 100.0,
+            dot_count: 0,
+            dot_interval_ms: 0.0,
+            dot_damage: 0.0,
+            effect_name: String::new(),
+            resist_stat_name: String::new(),
+            vuln_stat_name: String::new(),
+            buff_muls: [0.0; 7],
+            buff_adds: [0.0; 3],
+        }
+    }
+
+    #[test]
+    fn select_heal_skill_respects_threshold_and_usability() {
+        let skills = vec![
+            skill(4743, SKILL_CAT_DAMAGE, SKILL_TARGET_ENEMY, 18.0),
+            skill(4783, SKILL_CAT_HEAL, SKILL_TARGET_FRIENDLY, 34.0),
+        ];
+        // Positive control: strictly below 50% selects the friendly heal skill.
+        assert_eq!(
+            select_heal_skill(&skills, 0.49, 0.50, |sk| sk.consumed_mp <= 50.0),
+            Some(1)
+        );
+        // Negative controls: at/above 50%, NaN, negative ratio, or unusable MP return None.
+        assert_eq!(
+            select_heal_skill(&skills, 0.50, 0.50, |sk| sk.consumed_mp <= 50.0),
+            None
+        );
+        assert_eq!(
+            select_heal_skill(&skills, 0.85, 0.50, |sk| sk.consumed_mp <= 50.0),
+            None
+        );
+        assert_eq!(
+            select_heal_skill(&skills, f64::NAN, 0.50, |_| true),
+            None
+        );
+        assert_eq!(
+            select_heal_skill(&skills, -0.1, 0.50, |_| true),
+            None
+        );
+        assert_eq!(
+            select_heal_skill(&skills, 0.30, 0.50, |sk| sk.consumed_mp <= 10.0),
+            None
+        );
+    }
 }

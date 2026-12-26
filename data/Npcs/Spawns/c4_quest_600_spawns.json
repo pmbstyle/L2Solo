@@ -1,0 +1,167 @@
+[
+  {
+    "selfId": "c4_quest_600",
+    "bounds": [],
+    "spawns": [
+      {
+        "selfId": 8388,
+        "name": "Mina",
+        "coords": [
+          {
+            "locX": 59626,
+            "locY": -41684,
+            "locZ": -3000,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 240,
+        "bias": 0
+      },
+      {
+        "selfId": 8517,
+        "name": "Hierarch",
+        "coords": [
+          {
+            "locX": 72704,
+            "locY": -72480,
+            "locZ": -4480,
+            "head": 49000
+          },
+          {
+            "locX": 78416,
+            "locY": -75760,
+            "locZ": -4488,
+            "head": 0
+          },
+          {
+            "locX": 69952,
+            "locY": -83904,
+            "locZ": -4320,
+            "head": 49000
+          },
+          {
+            "locX": 95476,
+            "locY": -87316,
+            "locZ": -3816,
+            "head": 12000
+          },
+          {
+            "locX": 89204,
+            "locY": -92656,
+            "locZ": -3800,
+            "head": 9000
+          }
+        ],
+        "total": 5,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8518,
+        "name": "Mysterious Necromancer",
+        "coords": [
+          {
+            "locX": 68064,
+            "locY": -71712,
+            "locZ": -3736,
+            "head": 30000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8519,
+        "name": "Enfeux",
+        "coords": [
+          {
+            "locX": 78064,
+            "locY": -82672,
+            "locZ": -3656,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8521,
+        "name": "Jeremy",
+        "coords": [
+          {
+            "locX": 149540,
+            "locY": -112690,
+            "locZ": -2064,
+            "head": 7739
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8522,
+        "name": "Mysterious Wizard",
+        "coords": [
+          {
+            "locX": 51899,
+            "locY": -54771,
+            "locZ": -3160,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 240,
+        "bias": 0
+      },
+      {
+        "selfId": 8539,
+        "name": "Vulcan",
+        "coords": [
+          {
+            "locX": 180352,
+            "locY": -111888,
+            "locZ": -5824,
+            "head": 24000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8540,
+        "name": "Klein",
+        "coords": [
+          {
+            "locX": 183664,
+            "locY": -114944,
+            "locZ": -3336,
+            "head": 20000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8683,
+        "name": "Eye of Argos",
+        "coords": [
+          {
+            "locX": 183553,
+            "locY": -53453,
+            "locZ": -1904,
+            "head": 25659
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  }
+]

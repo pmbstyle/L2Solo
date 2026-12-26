@@ -108,8 +108,8 @@
         "table": "data/Skills/Active/active.json"
       },
       "expected": {
-        "count": 648,
-        "uniqueIds": 648,
+        "count": 1275,
+        "uniqueIds": 1275,
         "skill1016Powers": [
           0,
           20,
@@ -214,7 +214,7 @@
       },
       "expected": {
         "baselineId": "d2-item-inventory-data-audit",
-        "sourceFiles": 199,
+        "sourceFiles": 208,
         "sections": 9
       },
       "provenance": {

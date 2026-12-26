@@ -8,12 +8,15 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use l2_geodata_core::{
-    DynamicBarriers, FindPathOutcome, FindPathOptions, GeodataWorld, ObstacleShape, RegionData,
+    castle_door_plane_from_geometry, CastleBarriers, CastleDoorPlane, DynamicBarriers,
+    FindPathOutcome, FindPathOptions, GeodataWorld, ObstacleShape, RegionData,
 };
+use l2_siege_core::catalog_data::{CASTLE_DEFS, GLUDIO_DEF};
 
 use super::perf::{elapsed_us, SharedPerfCollector};
 
@@ -66,6 +69,111 @@ pub(super) fn register_default_virtual_obstacles(world: &mut GeodataWorld) {
     let _ = world.set_region_obstacles(17, 25, vec![talking_island_obelisk_shape()]);
 }
 
+pub(super) const SIEGE_CASTLE_COUNT: usize = 7;
+
+/// Lock-free dynamic barrier masks shared between main-thread `WorldState.geodata`,
+/// the off-tick `l2-geodata` worker thread, and living-world segment checks.
+#[derive(Debug)]
+pub(super) struct SharedDynamicBarriers {
+    garden_closed: AtomicBool,
+    siege_masks: [AtomicI32; SIEGE_CASTLE_COUNT],
+}
+
+impl SharedDynamicBarriers {
+    pub(super) fn from_defaults(default_masks: [i32; SIEGE_CASTLE_COUNT]) -> Self {
+        Self {
+            garden_closed: AtomicBool::new(false),
+            siege_masks: std::array::from_fn(|i| AtomicI32::new(default_masks[i])),
+        }
+    }
+
+    pub(super) fn set_siege_mask(&self, castle_id: u32, mask: i32) {
+        if let Some(slot) = castle_id
+            .checked_sub(1)
+            .and_then(|i| self.siege_masks.get(i as usize))
+        {
+            slot.store(mask, Ordering::Release);
+        }
+    }
+
+    #[inline]
+    pub(super) fn snapshot(&self) -> (bool, [i32; SIEGE_CASTLE_COUNT]) {
+        (
+            self.garden_closed.load(Ordering::Acquire),
+            std::array::from_fn(|i| self.siege_masks[i].load(Ordering::Acquire)),
+        )
+    }
+}
+
+pub(super) type SharedDynamicBarriersHandle = Arc<SharedDynamicBarriers>;
+
+pub(super) fn build_siege_castle_barriers() -> (Vec<CastleBarriers>, [i32; SIEGE_CASTLE_COUNT]) {
+    let mut castles = Vec::with_capacity(SIEGE_CASTLE_COUNT);
+    let mut default_masks = [0i32; SIEGE_CASTLE_COUNT];
+    let defs = [
+        GLUDIO_DEF.doors,
+        CASTLE_DEFS[0].doors,
+        CASTLE_DEFS[1].doors,
+        CASTLE_DEFS[2].doors,
+        CASTLE_DEFS[3].doors,
+        CASTLE_DEFS[4].doors,
+        CASTLE_DEFS[5].doors,
+    ];
+    for (idx, door_defs) in defs.iter().enumerate() {
+        let mut bounds = [
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        ];
+        let mut doors = Vec::with_capacity(door_defs.len());
+        let mut mask = 0i32;
+        for (bit, def) in door_defs.iter().enumerate() {
+            // Match Siege/Barriers.js: expand castle AABB X/Y by +/-1 to seal gate-leaf seams.
+            bounds[0] = bounds[0].min(def.bounds[0] - 1.0);
+            bounds[1] = bounds[1].min(def.bounds[1] - 1.0);
+            bounds[2] = bounds[2].min(def.bounds[2]);
+            bounds[3] = bounds[3].max(def.bounds[3] + 1.0);
+            bounds[4] = bounds[4].max(def.bounds[4] + 1.0);
+            bounds[5] = bounds[5].max(def.bounds[5]);
+            let plane = castle_door_plane_from_geometry(
+                def.position.loc_x,
+                def.position.loc_y,
+                def.position.loc_z,
+                def.bounds,
+                def.footprint,
+                def.group == "wall",
+            )
+            .unwrap_or(CastleDoorPlane {
+                pos_x: def.position.loc_x,
+                pos_y: def.position.loc_y,
+                pos_z: def.position.loc_z,
+                tx: 1.0,
+                ty: 0.0,
+                nx: 0.0,
+                ny: 1.0,
+                min_z: def.bounds[2],
+                max_z: def.bounds[5],
+                min_along: 0.0,
+                max_along: 0.0,
+                plane: def.position.loc_y,
+            });
+            doors.push(plane);
+            if !def.default_open && bit < 31 {
+                mask |= 1i32 << bit;
+            }
+        }
+        if door_defs.is_empty() {
+            bounds = [0.0; 6];
+        }
+        castles.push(CastleBarriers { bounds, doors });
+        default_masks[idx] = mask;
+    }
+    (castles, default_masks)
+}
+
 pub(super) struct NativeGeodata {
     dir: PathBuf,
     world: GeodataWorld,
@@ -73,6 +181,7 @@ pub(super) struct NativeGeodata {
     missing: HashSet<(i32, i32)>,
     cache: SharedRegionCache,
     perf: Option<SharedPerfCollector>,
+    barriers: SharedDynamicBarriersHandle,
 }
 
 impl std::fmt::Debug for NativeGeodata {
@@ -119,12 +228,26 @@ impl NativeGeodata {
     }
 
     pub(super) fn new_with_cache(dir: PathBuf, cache: SharedRegionCache) -> Self {
+        let (_, default_masks) = build_siege_castle_barriers();
+        let barriers = Arc::new(SharedDynamicBarriers::from_defaults(default_masks));
+        Self::new_with_shared(dir, cache, barriers)
+    }
+
+    pub(super) fn new_with_shared(
+        dir: PathBuf,
+        cache: SharedRegionCache,
+        barriers: SharedDynamicBarriersHandle,
+    ) -> Self {
         let mut world = GeodataWorld::new();
         // Static 1-shape / 13-vertex polygon is always within MAX_OBSTACLES_PER_REGION (4096)
         // and MAX_POLYGON_POINTS (256).
         world
             .set_region_obstacles(17, 25, vec![talking_island_obelisk_shape()])
             .expect("register static Talking Island obelisk obstacle");
+        let (siege_castles, _) = build_siege_castle_barriers();
+        world
+            .set_siege_castles(siege_castles)
+            .expect("register static castle door barriers");
         Self {
             dir,
             world,
@@ -132,11 +255,25 @@ impl NativeGeodata {
             missing: HashSet::new(),
             cache,
             perf: None,
+            barriers,
         }
     }
 
     pub(super) fn set_perf_collector(&mut self, perf: SharedPerfCollector) {
         self.perf = Some(perf);
+    }
+
+    pub(super) fn shared_barriers(&self) -> SharedDynamicBarriersHandle {
+        Arc::clone(&self.barriers)
+    }
+
+    pub(super) fn set_siege_mask(&mut self, castle_id: u32, mask: i32) {
+        self.barriers.set_siege_mask(castle_id, mask);
+    }
+
+    #[inline]
+    fn barrier_snapshot(&self) -> (bool, [i32; SIEGE_CASTLE_COUNT]) {
+        self.barriers.snapshot()
     }
 
     #[inline]
@@ -368,10 +505,8 @@ impl NativeGeodata {
         to: (i32, i32, i32),
     ) -> bool {
         let t0 = self.perf_start();
-        let barriers = DynamicBarriers {
-            garden_closed: false,
-            siege_masks: &[],
-        };
+        let (garden_closed, siege_masks) = self.barrier_snapshot();
+        let barriers = DynamicBarriers { garden_closed, siege_masks: &siege_masks };
         let start_rx = l2_geodata_core::region_x_of(from.0);
         let start_ry = l2_geodata_core::region_y_of(from.1);
         let end_rx = l2_geodata_core::region_x_of(to.0);
@@ -414,16 +549,27 @@ impl NativeGeodata {
         from: (i32, i32, i32),
         to: (i32, i32, i32),
     ) -> bool {
+        self.walk_straight_end(from, to).0
+    }
+
+    /// Traces a straight-line geodata walk from `from` to `to`, returning
+    /// `(reached, clamped_world_pos)` with `clamped_world_pos` at the center of
+    /// the last walkable cell when blocked. Missing regions return `(true, to)`
+    /// so servers without geodata files remain playable.
+    pub(super) fn walk_straight_end(
+        &mut self,
+        from: (i32, i32, i32),
+        to: (i32, i32, i32),
+    ) -> (bool, (i32, i32, i32)) {
         let t0 = self.perf_start();
-        let barriers = DynamicBarriers {
-            garden_closed: false,
-            siege_masks: &[],
-        };
+        let (garden_closed, siege_masks) = self.barrier_snapshot();
+        let barriers = DynamicBarriers { garden_closed, siege_masks: &siege_masks };
         let start_rx = l2_geodata_core::region_x_of(from.0);
         let start_ry = l2_geodata_core::region_y_of(from.1);
         let end_rx = l2_geodata_core::region_x_of(to.0);
         let end_ry = l2_geodata_core::region_y_of(to.1);
         let mut can_walk = true;
+        let mut end_pos = to;
         if self.ensure_region_inner(start_rx, start_ry, false)
             && self.ensure_region_inner(end_rx, end_ry, false)
         {
@@ -437,8 +583,20 @@ impl NativeGeodata {
                     f64::from(to.2),
                     barriers,
                 ) {
-                    l2_geodata_core::WalkStraightOutcome::Result { reached, .. } => {
+                    l2_geodata_core::WalkStraightOutcome::Result {
+                        reached,
+                        stop_cx,
+                        stop_cy,
+                        stop_cz,
+                    } => {
                         can_walk = reached;
+                        if !reached {
+                            end_pos = (
+                                stop_cx.saturating_mul(16).saturating_add(8),
+                                stop_cy.saturating_mul(16).saturating_add(8),
+                                super::f64_to_i32(stop_cz),
+                            );
+                        }
                         break;
                     }
                     l2_geodata_core::WalkStraightOutcome::NeedRegion(rx, ry) => {
@@ -450,7 +608,7 @@ impl NativeGeodata {
             }
         }
         self.record_perf_since(t0);
-        can_walk
+        (can_walk, end_pos)
     }
 
     #[cfg(test)]
@@ -491,18 +649,27 @@ impl NativeGeodata {
         from: (i32, i32, i32),
         to: (i32, i32, i32),
     ) -> Option<Vec<(i32, i32, i32)>> {
+        self.find_path_with_goal(from, to, 48.0, 128.0)
+    }
+
+    /// Finds a walkable path with explicit goal radius and Z tolerance.
+    pub(super) fn find_path_with_goal(
+        &mut self,
+        from: (i32, i32, i32),
+        to: (i32, i32, i32),
+        goal_radius: f64,
+        goal_z_tolerance: f64,
+    ) -> Option<Vec<(i32, i32, i32)>> {
         let t0 = self.perf_start();
         let opts = FindPathOptions {
             max_nodes: 24_000,
-            goal_radius: 48.0,
-            goal_z_tolerance: 128.0,
+            goal_radius,
+            goal_z_tolerance,
             heuristic_weight: 1.25,
             preserve_turns: false,
         };
-        let barriers = DynamicBarriers {
-            garden_closed: false,
-            siege_masks: &[],
-        };
+        let (garden_closed, siege_masks) = self.barrier_snapshot();
+        let barriers = DynamicBarriers { garden_closed, siege_masks: &siege_masks };
         // The start/end regions must be present before A* can seed cells.
         let start_rx = (from.0 >> 15) + 20;
         let start_ry = (from.1 >> 15) + 18;
@@ -746,4 +913,67 @@ mod tests {
             .expect("unloaded virtual-obstacle point should nudge outside");
         assert!(!geo.world.is_in_virtual_obstacle(escaped.0, escaped.1));
     }
+
+    #[test]
+    fn siege_dynamic_barriers_seal_double_gate_seams_and_sync_across_instances() {
+        let mut geo_main = NativeGeodata::new(PathBuf::from("/nonexistent-geodata-dir"));
+        let mut geo_worker = NativeGeodata::new_with_shared(
+            PathBuf::from("/nonexistent-geodata-dir"),
+            geo_main.shared_cache(),
+            geo_main.shared_barriers(),
+        );
+        let (idx, bytes) = flat_region(-2787);
+        geo_main.register_test_region(19, 21, idx.clone(), bytes.clone()).unwrap();
+        geo_worker.register_test_region(19, 21, idx, bytes).unwrap();
+        // Closed Gludio outer gate leaf and center seam (-18350 / -18351) both block LOS on both instances.
+        assert!(!geo_main.has_line_of_sight((-18416, 112965, -2787), (-18416, 113165, -2787)));
+        assert!(!geo_worker.has_line_of_sight((-18416, 112965, -2787), (-18416, 113165, -2787)));
+        // Inner gate 2-unit seam at x=-18113 (between -18114 and -18112) is sealed by +/-1 leaf padding.
+        assert!(!geo_main.has_line_of_sight((-18113, 110420, -2535), (-18113, 110620, -2535)));
+        assert!(!geo_worker.has_line_of_sight((-18113, 110420, -2535), (-18113, 110620, -2535)));
+        // Breaching castle 1 doors on main thread immediately unblocks the worker sharing barriers.
+        geo_main.set_siege_mask(1, 0);
+        assert!(geo_main.has_line_of_sight((-18416, 112965, -2787), (-18416, 113165, -2787)));
+        assert!(geo_worker.has_line_of_sight((-18416, 112965, -2787), (-18416, 113165, -2787)));
+        assert!(geo_worker.has_line_of_sight((-18113, 110420, -2535), (-18113, 110620, -2535)));
+    }
+
+    #[test]
+    fn real_gludio_geodata_blocks_closed_outer_gates_and_wall_cell() {
+        let geo_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/Geodata");
+        if !geo_dir.join("19_21.l2j").is_file() {
+            return;
+        }
+        let (_, default_masks) = build_siege_castle_barriers();
+        let mut geo = NativeGeodata::new(geo_dir);
+        // Closed Gludio outer double gates 19210001 (-18416) and 19210002 (-18284) block walk and LOS.
+        for x in [-18_416, -18_284] {
+            let (reached, end_pos) =
+                geo.walk_straight_end((x, 112_980, -2_761), (x, 113_180, -2_761));
+            assert!(
+                !reached && end_pos.1 <= 113_071,
+                "closed Gludio gate at x={x} allowed walk_straight_end: reached={reached} end={end_pos:?}"
+            );
+            assert!(
+                !geo.has_line_of_sight((x, 112_980, -2_761), (x, 113_180, -2_761)),
+                "closed Gludio gate at x={x} allowed LOS"
+            );
+        }
+        // Open both outer gate leaves (bits 0 and 1): walk and LOS clear, while stone wall west stays blocked.
+        geo.set_siege_mask(1, default_masks[0] & !0b11);
+        for x in [-18_416, -18_284] {
+            assert!(
+                geo.can_walk_straight((x, 112_980, -2_761), (x, 113_180, -2_761)),
+                "open Gludio gate at x={x} blocked walk_straight"
+            );
+            assert!(
+                geo.has_line_of_sight((x, 112_980, -2_761), (x, 113_180, -2_761)),
+                "open Gludio gate at x={x} blocked LOS"
+            );
+        }
+        // Stone wall west of outer gate (-18496, 113065) has nswe=0 on real 19_21.l2j.
+        assert!(!geo.is_walkable_stand_point(-18_496, 113_065, -2_768));
+        assert!(!geo.can_walk_straight((-18_560, 113_065, -2_730), (-18_496, 113_065, -2_768)));
+    }
+
 }

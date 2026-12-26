@@ -195,7 +195,7 @@ def olympiadDefaultParams : OlympiadParams :=
     heroMinWins := 1,
     windowStartHourLocal := 20,
     windowEndHourLocal := 24,
-    prepSeconds := 45,
+    prepSeconds := 50,
     matchSeconds := 180,
     exchangeThreshold := 40,
     exchangeCapPoints := 2000,
@@ -250,11 +250,11 @@ capped at `weeklyBonusCount` bonuses. -/
 def olympiadPointsAtDay (p : OlympiadParams) (day : Nat) : Nat :=
   p.initialPoints + p.weeklyPoints * min (day / 7) p.weeklyBonusCount
 
-/-- Point transfer delta for a classed match: `min (floor p1/divisor) (floor p2/divisor)`.
-The winner gains the delta and the loser loses it; non-classed/emulator clamp differences
-are recorded as divergences. -/
+/-- Canonical C4 point transfer delta: `ceil(min(p1, p2) / divisor)` (0 when `divisor = 0`
+or `min(p1, p2) = 0`). The winner gains the delta and the loser loses it. -/
 def olympiadPointTransfer (p : OlympiadParams) (p1 p2 : Nat) : Nat :=
-  min (p1 / p.winTransferDivisor) (p2 / p.winTransferDivisor)
+  let m := min p1 p2
+  if p.winTransferDivisor = 0 ∨ m = 0 then 0 else (m - 1) / p.winTransferDivisor + 1
 
 /-- Applied point transfer: winner and loser points after a completed match. -/
 def olympiadApplyPointTransfer (p : OlympiadParams) (winner loser : Nat) : Nat × Nat :=

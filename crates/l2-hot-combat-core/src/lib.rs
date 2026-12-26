@@ -20,11 +20,15 @@ pub mod damage_modifiers;
 pub use effects::{
     abnormal_mask_for_key, apply_base_stat_mod, can_attack, can_cast, can_move,
     control_suspend_transition, ControlSuspendOutcome,
-    can_use_basic_action, check_effect_displacement, cubic_slots, included_in_buff_count,
+    CUBIC_HEAL_SKILL_ID, CubicActionSpec, MAX_CUBIC_SLOTS, can_use_basic_action,
+    check_effect_displacement, cubic_action_spec, cubic_slots, cubic_slots_capped,
+    included_in_buff_count,
+    life_cubic_heal_chance_pct,
     HP_REGEN_UP_SKILL_IDS, STACK_FAMILY_ORDER_STATS,
     is_effect_active,
     limit_packet_effects, npc_effect_adjusted, ordered_effect_indices, resolve_effect_stack_order,
-    select_slot_evictions, should_persist_effect_all, skill_reflects, residence_regen_rate,
+    select_slot_evictions, should_persist_effect_all, skill_reflect_allowed, skill_reflects,
+    residence_regen_rate,
     EffectImpairments, EffectKind,
     EffectStackMeta, EffectStatModifiers, ABNORMAL_MASK_BLEED, ABNORMAL_MASK_PARALYZE,
     ABNORMAL_MASK_PETRIFICATION, ABNORMAL_MASK_POISON, ABNORMAL_MASK_ROOT, ABNORMAL_MASK_SILENCE,
@@ -507,6 +511,12 @@ pub struct PlayerCombatStats {
     pub absorb_dam: f64,
     /// Effective melee damage-reflection percent (`reflectDam`).
     pub reflect_dam: f64,
+    /// Gear/passive-only magical skill-reflection percent (`reflectSkillMagic`, e.g. Infinity weapons),
+    /// kept strictly separate from active timed effects so expiry takes effect immediately.
+    pub gear_reflect_skill_magic: f64,
+    /// Gear/passive-only physical skill-reflection percent (`reflectSkillPhysic`, e.g. Infinity weapons),
+    /// kept strictly separate from active timed effects so expiry takes effect immediately.
+    pub gear_reflect_skill_physic: f64,
     /// Effective MEN (`EffectStats.baseStat(actor, 'MEN', 1)`), read by
     /// cast-break resistance (`hit.cast_break`).
     pub men: i32,
@@ -692,6 +702,8 @@ pub fn compute_player_combat_stats_with_effects(
         damage_modifiers: DamageModifierStats::from_modifiers(mods),
         absorb_dam: mods.effective_absorb_dam(),
         reflect_dam: mods.reflect_dam.max(0.0),
+        gear_reflect_skill_magic: 0.0,
+        gear_reflect_skill_physic: 0.0,
         men: eff_men,
         cancel_add: mods.cancel_add,
         atk_count_max_add: mods.atk_count_max_add,
@@ -885,6 +897,21 @@ pub fn sa_hp_drain_3pct(hp_damage: f64) -> Option<f64> {
         return None;
     }
     Some((3.0 / 100.0 * hp_damage.max(0.0)).floor())
+}
+
+/// C4 Critical Drain SA per-crit HP recovery cap (`C4WeaponSA.CRITICAL_DRAIN`).
+#[inline]
+pub fn sa_critical_drain_cap(weapon_self_id: u32) -> Option<f64> {
+    match weapon_self_id {
+        4694 | 6308 => Some(9.0),
+        4789 => Some(6.0),
+        4795 => Some(10.0),
+        4804 => Some(14.0),
+        4807 => Some(16.0),
+        5604 => Some(19.0),
+        5646 => Some(11.0),
+        _ => None,
+    }
 }
 
 /// Shield block percentage (`Formulas.shieldBlockRate`).

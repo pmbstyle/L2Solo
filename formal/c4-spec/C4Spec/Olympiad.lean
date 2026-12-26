@@ -96,12 +96,12 @@ inductive OlyAction where
   | grantPeriodPoints
   deriving DecidableEq, Repr
 
-/-- Total Olympiad stake transfer: `min (winnerPts / divisor) (loserPts / divisor)`,
-returning `0` when `divisor = 0`. Matches `C4Spec.Social.olympiadPointTransfer`
-for all divisors. -/
+/-- Total Olympiad stake transfer: canonical C4 `ceil(min(winnerPts, loserPts) / divisor)`,
+returning `0` when `divisor = 0` or either balance is `0`. Matches
+`C4Spec.Social.olympiadPointTransfer` for all divisors. -/
 def stakeTransfer (divisor winnerPts loserPts : Nat) : Nat :=
-  if divisor = 0 then 0
-  else min (winnerPts / divisor) (loserPts / divisor)
+  let m := min winnerPts loserPts
+  if divisor = 0 ∨ m = 0 then 0 else (m - 1) / divisor + 1
 
 /-- Apply a stake transfer symmetrically: cap the transferred delta at
 `min raw (maxPoints - winnerPts)` so total points are strictly conserved even

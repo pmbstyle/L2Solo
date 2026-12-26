@@ -183,6 +183,8 @@ pub struct EffectStatModifiers {
     pub root_vuln_mul: f64,
     pub stun_vuln_mul: f64,
     pub paralyze_vuln_mul: f64,
+    /// Transfer Pain (1262) damage redirection percentage (`0..=100`).
+    pub trans_dam: f64,
 }
 
 impl Default for EffectStatModifiers {
@@ -299,6 +301,7 @@ impl Default for EffectStatModifiers {
             root_vuln_mul: 1.0,
             stun_vuln_mul: 1.0,
             paralyze_vuln_mul: 1.0,
+            trans_dam: 0.0,
         }
     }
 }
@@ -423,6 +426,7 @@ impl EffectStatModifiers {
             "rootVuln" => self.root_vuln_mul *= value,
             "stunVuln" => self.stun_vuln_mul *= value,
             "paralyzeVuln" => self.paralyze_vuln_mul *= value,
+            "transDam" => self.trans_dam += value,
             _ => {}
         }
     }
@@ -794,6 +798,12 @@ pub const STACK_FAMILY_ORDER_STATS: [(&str, &str); 6] = [
     ("mAtk", "mAtkMul"),
 ];
 
+/// Whether a target may reflect incoming skills (`effect.damage_reflection`): raid bosses never reflect skills.
+#[inline]
+pub fn skill_reflect_allowed(is_raid_boss: bool) -> bool {
+    !is_raid_boss
+}
+
 /// Pure C4 skill-reflection probability check (`effect.damage_reflection`).
 #[inline]
 pub fn skill_reflects(chance_pct: f64, roll: f64) -> bool {
@@ -1127,8 +1137,24 @@ mod tests {
         assert!(!should_persist_effect_all(Some(1000), 1000));
         assert_eq!(cubic_slots(0), 1);
         assert_eq!(cubic_slots(1), 2);
+        assert_eq!(cubic_slots(2), 3);
+        assert_eq!(cubic_slots(3), 4);
         assert_eq!(cubic_slots(5), 6);
         assert_eq!(cubic_slots(-1), 1);
+        assert_eq!(cubic_slots_capped(0), 1);
+        assert_eq!(cubic_slots_capped(1), 2);
+        assert_eq!(cubic_slots_capped(2), 3);
+        assert_eq!(cubic_slots_capped(3), 3);
+        assert_eq!(cubic_slots_capped(5), 3);
+        assert_eq!(cubic_slots_capped(-1), 1);
+        assert_eq!(life_cubic_heal_chance_pct(1.0), 0);
+        assert_eq!(life_cubic_heal_chance_pct(0.85), 13);
+        assert_eq!(life_cubic_heal_chance_pct(0.60), 13);
+        assert_eq!(life_cubic_heal_chance_pct(0.59), 33);
+        assert_eq!(life_cubic_heal_chance_pct(0.30), 33);
+        assert_eq!(life_cubic_heal_chance_pct(0.29), 53);
+        assert_eq!(life_cubic_heal_chance_pct(-0.1), 0);
+        assert_eq!(life_cubic_heal_chance_pct(f64::NAN), 0);
     }
 
     #[test]
@@ -1183,10 +1209,81 @@ pub const PERSISTED_EFFECT_FIELDS: &[&str] = &[
     "sequence",
 ];
 
+/// Chronicle 4 hard cap on simultaneously active cubics per character
+/// (Cubic Mastery skill 143 has max level 2 in C4 data).
+pub const MAX_CUBIC_SLOTS: i32 = 3;
+
 /// Number of active cubic slots granted by Cubic Mastery (skill 143).
+/// Mirrors `C4Spec.Summons.cubicSlots` (`max(1, mastery143Level + 1)`) for
+/// conformance parity; runtime enforces the C4 cap of 3 via [`cubic_slots_capped`].
 #[inline]
 pub fn cubic_slots(mastery_143_level: i32) -> i32 {
     1_i32.saturating_add(mastery_143_level.max(0))
+}
+
+/// Number of active cubic slots allowed at Chronicle 4 runtime, capping
+/// [`cubic_slots`] at [`MAX_CUBIC_SLOTS`] (`3`).
+#[inline]
+pub fn cubic_slots_capped(mastery_143_level: i32) -> i32 {
+    cubic_slots(mastery_143_level).min(MAX_CUBIC_SLOTS)
+}
+
+/// Chronicle 4 Life Cubic action skill ID (Cubic Heal).
+pub const CUBIC_HEAL_SKILL_ID: i32 = 4051;
+
+/// Action skill specification for a Chronicle 4 cubic type (`1..=8`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CubicActionSpec {
+    pub action_skill_id: i32,
+    pub power: f64,
+    pub buff_duration_ms: u64,
+}
+
+/// Returns the C4 cubic action skill specification for cubic type `1..=8`,
+/// cubic level (`1..`), and random index (used by Phantom Cubic `5`).
+#[inline]
+pub fn cubic_action_spec(cubic_id: i16, level: i32, roll_idx: usize) -> Option<CubicActionSpec> {
+    let idx = usize::try_from(level.max(1).saturating_sub(1)).unwrap_or(0);
+    let pick = |arr: &[f64]| arr.get(idx).or_else(|| arr.last()).copied().unwrap_or(0.0);
+    let (action_skill_id, power, buff_duration_ms) = match cubic_id {
+        1 => (4049, pick(&[26.0, 31.0, 36.0, 41.0, 45.0, 48.0, 51.0, 54.0]), 0),
+        2 => (4050, pick(&[29.0, 33.0, 39.0, 43.0, 46.0, 50.0, 53.0]), 0),
+        3 => (CUBIC_HEAL_SKILL_ID, pick(&[201.0, 241.0, 281.0, 314.0, 339.0, 361.0, 382.0]), 0),
+        4 => (4052, 70.0, 30_000),
+        5 => {
+            let sid = match roll_idx % 3 {
+                0 => 4053,
+                1 => 4054,
+                _ => 4055,
+            };
+            (sid, 80.0, 120_000)
+        }
+        6 => (4164, 15.0, 120_000),
+        7 => (4165, pick(&[77.0, 77.0, 77.0, 94.0, 94.0, 108.0, 108.0, 118.0, 118.0]), 15_000),
+        8 => (4166, 80.0, 9_000),
+        _ => return None,
+    };
+    Some(CubicActionSpec {
+        action_skill_id,
+        power,
+        buff_duration_ms,
+    })
+}
+
+/// Chronicle 4 Life Cubic (skill 4051) activation chance (%) for a target HP
+/// fraction in `[0.0, 1.0)`: `<30% -> 53%`, `30%..60% -> 33%`, `60%..100% -> 13%`.
+/// Full HP (`>= 1.0`), negative, or non-finite values return `0`.
+#[inline]
+pub fn life_cubic_heal_chance_pct(hp_ratio: f64) -> u32 {
+    if !hp_ratio.is_finite() || hp_ratio < 0.0 || hp_ratio >= 1.0 {
+        0
+    } else if hp_ratio < 0.30 {
+        53
+    } else if hp_ratio < 0.60 {
+        33
+    } else {
+        13
+    }
 }
 
 /// Whether an effect is eligible for persist-all serialization at `now_ms`

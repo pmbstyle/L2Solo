@@ -70,9 +70,14 @@ pub(super) fn wire_body_part(wire: &ItemWireMeta) -> f64 {
     }
 }
 
+const FISHERMAN_SHOP_ITEM_IDS: &[u32] = &[
+    6529, 6530, 6531, 6532, 6533, 6534, 6519, 6520, 6521, 6535, 6536, 6537, 6538, 6539, 6540,
+];
+
 #[inline]
 fn is_merchant_npc_self_id(self_id: u32) -> bool {
     !npc_shop_buy_lists::fetch_for_npc(self_id as i32).is_empty()
+        || l2_items_core::fishing::is_fisherman_npc(self_id)
 }
 
 pub(super) fn total_adena_of(items: &[ItemRecord]) -> (i64, bool) {
@@ -335,16 +340,29 @@ pub(super) fn handle_bypass_buy_shop(
     }
 
     let key = parts.get(1).copied().unwrap_or("");
-    let mut entries = if key == "npc" {
-        active_talk
-            .as_ref()
-            .map(|t| npc_shop_buy_lists::fetch_for_npc(t.self_id as i32))
-            .unwrap_or_default()
+    let mut entries: Vec<(u32, Option<f64>)> = if key == "npc" {
+        let talk_id = active_talk.as_ref().map(|t| t.self_id).unwrap_or(0);
+        let list = npc_shop_buy_lists::fetch_for_npc(talk_id as i32);
+        if !list.is_empty() {
+            list.into_iter()
+                .filter_map(|e| u32::try_from(e.self_id).ok().map(|id| (id, e.base_price)))
+                .collect()
+        } else if l2_items_core::fishing::is_fisherman_npc(talk_id) {
+            FISHERMAN_SHOP_ITEM_IDS.iter().map(|&id| (id, None)).collect()
+        } else {
+            Vec::new()
+        }
     } else {
         npc_shop_buy_lists::fetch_fallback(key)
+            .into_iter()
+            .filter_map(|e| u32::try_from(e.self_id).ok().map(|id| (id, e.base_price)))
+            .collect()
     };
     if entries.is_empty() {
-        entries = npc_shop_buy_lists::fetch_fallback("grocer");
+        entries = npc_shop_buy_lists::fetch_fallback("grocer")
+            .into_iter()
+            .filter_map(|e| u32::try_from(e.self_id).ok().map(|id| (id, e.base_price)))
+            .collect();
     }
 
     let adena = {
@@ -370,15 +388,12 @@ pub(super) fn handle_bypass_buy_shop(
     let mut prices = HashMap::with_capacity(entries.len());
     let mut base_prices = HashMap::with_capacity(entries.len());
     let mut rows = Vec::with_capacity(entries.len() * PURCHASE_LIST_F64_STRIDE);
-    for entry in entries {
-        let Ok(self_id) = u32::try_from(entry.self_id) else {
-            continue;
-        };
+    for (self_id, entry_base_price) in entries {
         let Some(wire) = runtime.world_data.item_wire.get(&self_id) else {
             continue;
         };
         let base_price = scale_npc_price(l2_items_core::shop_rules::resolve_shop_base_price(
-            entry.base_price,
+            entry_base_price,
             wire.price,
         ));
         let price = match castle_quote {

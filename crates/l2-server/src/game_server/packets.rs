@@ -269,6 +269,47 @@ pub(super) struct PlayerStatContext<'a> {
     /// C4 Noblesse and active Hero aura flags encoded into UserInfo/CharInfo.
     pub is_noble: bool,
     pub is_hero: bool,
+    /// Authoritative game-clock night flag (`None` falls back to wall clock).
+    pub is_night: Option<bool>,
+    /// Mounted NPC template id (`0` = unmounted, `12526..=12528` = Strider, `12621` = Wyvern).
+    pub mount_npc_id: i32,
+    /// Active cubic type ids (1..=8) serialized in UserInfo/CharInfo.
+    pub cubics: &'a [i16],
+}
+
+fn mount_wire_fields(mount_npc_id: i32) -> (i32, i32) {
+    // encode_user_info / encode_char_info already add the 1_000_000 C4 NPC offset.
+    if mount_npc_id == l2_siege_core::rules::WYVERN_NPC_ID {
+        (2, mount_npc_id)
+    } else if mount_npc_id > 0 {
+        (1, mount_npc_id)
+    } else {
+        (0, 0)
+    }
+}
+
+/// Base `(walk_speed, run_speed)` for a mounted Strider (`12526..=12528`) or
+/// Wyvern (`12621`), read from `pet_catalog` with canonical C4 fallbacks.
+fn mounted_base_speeds(
+    world_data: &LoadedWorldData,
+    mount_npc_id: i32,
+    level: i32,
+) -> Option<(i32, i32)> {
+    if mount_npc_id <= 0 {
+        return None;
+    }
+    let npc_u32 = u32::try_from(mount_npc_id).ok()?;
+    let run_spd = world_data
+        .pet_catalog
+        .stats_for(npc_u32, level)
+        .map(|s| s.run_spd)
+        .filter(|&r| r > 0)
+        .or(match npc_u32 {
+            12526..=12528 => Some(187),
+            12621 => Some(220),
+            _ => None,
+        })?;
+    Some(((run_spd * 2 / 3).max(1), run_spd))
 }
 
 /// Backwards-compatible wrapper for static callers without active effects.
@@ -328,6 +369,9 @@ pub(super) fn build_user_info_and_view_with_effects_and_pvp(
         siege_relation: 0,
         is_noble: false,
         is_hero: false,
+        is_night: None,
+        mount_npc_id: 0,
+        cubics: &[],
     };
     build_user_info_and_view_with_context(ch, world_data, &ctx)
 }
@@ -363,7 +407,7 @@ pub(super) fn build_user_info_and_view_with_context(
     // Expertise grade penalty (CalculateStats.js + EffectStats.js).
     let (additions, hp_condition_thresholds, has_movement_conditioned_stats, gear_stats) =
         if use_computed_stats {
-            let resolved = super::stat_sources::resolve_stat_additions_with_effects(
+            let resolved = super::stat_sources::resolve_stat_additions_with_effects_and_night(
                 world_data,
                 ch,
                 mods,
@@ -372,6 +416,7 @@ pub(super) fn build_user_info_and_view_with_context(
                 seated,
                 walking,
                 ctx.moving,
+                ctx.is_night,
             );
             let gear_stats = super::stat_sources::compute_non_effect_multipliers(
                 world_data,
@@ -398,6 +443,8 @@ pub(super) fn build_user_info_and_view_with_context(
                     mods: *mods,
                     armor_bonus_mp: 0.0,
                     weight_penalty: 0,
+                    gear_reflect_skill_magic: 0.0,
+                    gear_reflect_skill_physic: 0.0,
                 },
                 Vec::new(),
                 false,
@@ -570,8 +617,15 @@ pub(super) fn build_user_info_and_view_with_context(
         (0.0, 0.0, 0.0)
     };
 
-    let tmpl_walk_speed = motion.map(|m| m.walk_speed).unwrap_or(80).max(1);
-    let tmpl_run_speed = motion.map(|m| m.run_speed).unwrap_or(115).max(1);
+    let (tmpl_walk_speed, tmpl_run_speed) =
+        if let Some((mwalk, mrun)) = mounted_base_speeds(world_data, ctx.mount_npc_id, ch.level) {
+            (mwalk, mrun)
+        } else {
+            (
+                motion.map(|m| m.walk_speed).unwrap_or(80).max(1),
+                motion.map(|m| m.run_speed).unwrap_or(115).max(1),
+            )
+        };
     let tmpl_swim_speed = motion.map(|m| m.swim_speed).unwrap_or(50).max(1);
     let max_load = if use_computed_stats {
         (world_data.max_load_for_con(eff_con) * mods.max_load_mul) + mods.max_load_add
@@ -583,7 +637,7 @@ pub(super) fn build_user_info_and_view_with_context(
     let is_crafter = i32::from(motion.map(|m| m.is_crafter).unwrap_or(false));
     let is_spellcaster = matches!(ch.class_id, 10..=17 | 25..=30 | 38..=43 | 49..=52);
 
-    let combat = l2_hot_combat_core::compute_player_combat_stats_with_effects(
+    let mut combat = l2_hot_combat_core::compute_player_combat_stats_with_effects(
         &l2_hot_combat_core::PlayerGearInputs {
             level: ch.level,
             is_spellcaster,
@@ -631,6 +685,8 @@ pub(super) fn build_user_info_and_view_with_context(
         },
         mods,
     );
+    combat.gear_reflect_skill_magic = additions.gear_reflect_skill_magic;
+    combat.gear_reflect_skill_physic = additions.gear_reflect_skill_physic;
 
     let run_speed = combat.run_speed;
     let walk_speed = combat.walk_speed;
@@ -685,12 +741,12 @@ pub(super) fn build_user_info_and_view_with_context(
         } else {
             (combat.run_speed_raw, f64::from(tmpl_run_speed))
         };
-        let raw_mult = if active_base > 0.0 && active_collective > 0.0 {
+        let raw_mult = if active_base > 0.0 && active_collective >= 0.0 {
             active_collective / active_base
         } else {
             1.0
         };
-        let mult = if raw_mult.is_finite() && raw_mult > 0.0 {
+        let mult = if raw_mult.is_finite() && raw_mult >= 0.0 {
             raw_mult
         } else {
             1.0
@@ -829,7 +885,8 @@ pub(super) fn build_user_info_and_view_with_context(
     ints[74] = bounded_i64_to_i32(ch.clan_ally_id); // ally id
     ints[75] = ch.clan_ally_crest_id; // ally crest id
     ints[76] = clan_relation | ctx.siege_relation; // leader/siege relation flags
-    ints[77] = 0; // mount_type
+    let (mount_type, mount_npc_wire) = mount_wire_fields(ctx.mount_npc_id);
+    ints[77] = mount_type; // mount_type
     ints[78] = i32::from(private_store_type);
     ints[79] = is_crafter;
     ints[80] = ch.pk;
@@ -842,7 +899,7 @@ pub(super) fn build_user_info_and_view_with_context(
     ints[83] = ch.clan_privileges; // clan privileges
     ints[84] = ch.rec_remain.clamp(0, i16::MAX as i32); // rec_remain
     ints[85] = ch.eval_score.clamp(0, i16::MAX as i32); // eval_score
-    ints[86] = 0; // mount_npc_id
+    ints[86] = mount_npc_wire; // mount_npc_id
     ints[87] = inventory_limit(ch.race, expand_inventory_level);
     ints[88] = ui_max_cp;
     ints[89] = ui_cp;
@@ -852,7 +909,7 @@ pub(super) fn build_user_info_and_view_with_context(
     ints[93] = i32::from(ctx.is_hero);
 
     let f64s: [f64; USER_INFO_F64S_LEN] = [total_load, max_load, move_mult, atk_spd_mult, radius, size];
-    let packet = encode_user_info(&ints, &f64s, &ch.name, &ch.title, &[]);
+    let packet = encode_user_info(&ints, &f64s, &ch.name, &ch.title, ctx.cubics);
 
     let view = PlayerActorView {
         char_id: ch.id,
@@ -873,7 +930,7 @@ pub(super) fn build_user_info_and_view_with_context(
         walk_speed,
         base_run_speed: tmpl_run_speed,
         base_walk_speed: tmpl_walk_speed,
-        move_mult: if move_mult.is_finite() && move_mult > 0.0 {
+        move_mult: if move_mult.is_finite() && move_mult >= 0.0 {
             move_mult
         } else {
             1.0
@@ -913,6 +970,8 @@ pub(super) fn build_user_info_and_view_with_context(
         gear_stats,
         is_noble: ctx.is_noble,
         is_hero: ctx.is_hero,
+        mount_npc_id: ctx.mount_npc_id,
+        cubics: ctx.cubics.to_vec(),
     };
 
     (packet, view, calc_max_hp, calc_max_mp, eff_max_cp)
@@ -966,12 +1025,13 @@ pub(super) fn build_char_info_packet(
     ints[31] = i32::from(!view.seated); // standing
     ints[32] = i32::from(!view.walking); // running gait (0 while walking)
     ints[33] = i32::from(is_dead);
-    ints[34] = 0; // mount_type
+    let (mount_type, mount_npc_wire) = mount_wire_fields(view.mount_npc_id);
+    ints[34] = mount_type; // mount_type
     ints[35] = i32::from(view.private_store_type); // private_store_type
     ints[36] = view.abnormal_mask as i32; // abnormal_mask
     ints[37] = 0; // swimming
     ints[38] = view.eval_score.clamp(0, i16::MAX as i32); // eval_score
-    ints[39] = 0; // mount_npc_id
+    ints[39] = mount_npc_wire; // mount_npc_id
     ints[40] = weapon_enchant_effect(&view.paperdoll);
     ints[41] = view.clan_large_crest_id;
     ints[42] = i32::from(view.is_noble);
@@ -983,7 +1043,7 @@ pub(super) fn build_char_info_packet(
         view.radius,
         view.size,
     ];
-    encode_char_info(&ints, &f64s, &view.name, &view.title, &[])
+    encode_char_info(&ints, &f64s, &view.name, &view.title, &view.cubics)
 }
 
 pub(super) fn item_body_part(item: &crate::persistence::ItemRecord) -> f64 {
@@ -1484,6 +1544,23 @@ mod tests {
         );
         assert_eq!(swim, (50.0 / expected_mult).round() as i32, "swim speed from clamped ratio");
         assert_eq!(swim, 23);
+    }
 
+    #[test]
+    fn user_info_and_char_info_emit_zero_move_multiplier_when_immobilized() {
+        let world = LoadedWorldData::minimal_builtin();
+        let ch = fighter_with(vec![]);
+        let mut mods = l2_hot_combat_core::EffectStatModifiers::default();
+        mods.apply_stat("runSpdMul", 0.0);
+        let (ui_pkt, view, ..) =
+            build_user_info_and_view_with_effects(&ch, &world, 0, true, 0, false, &mods, 0, false);
+        let (run, walk, swim, mult) = user_info_movement(&ui_pkt);
+        assert_eq!((run, walk), (115, 80), "template speeds stay on the wire");
+        assert_eq!(swim, 50, "swim speed avoids division by zero when mult == 0.0");
+        assert_eq!(mult, 0.0, "UserInfo move_mult must report 0.0 when collective speed is 0");
+        assert_eq!(view.move_mult, 0.0);
+        let ci_pkt = build_char_info_packet(&view, 0, 0, 0, false);
+        let (_, _, ci_mult, _, _) = read_char_info_movement(&ci_pkt);
+        assert_eq!(ci_mult, 0.0, "CharInfo move_mult must match UserInfo 0.0");
     }
 }

@@ -197,7 +197,7 @@
   {"selfId":5856,"template":{"kind":"Other.None","name":"Mature Alternative Great Codran","class1":4,"class2":5,"mass":1,"price":750},"etc":{"stackable":true,"consumable":false}},
   {"selfId":5857,"template":{"kind":"Other.None","name":"Mature Alternative Desert Codran","class1":4,"class2":5,"mass":1,"price":1000},"etc":{"stackable":true,"consumable":false}},
   {"selfId":5859,"template":{"kind":"Other.Scroll","name":"Blessed Scroll of Escape: Castle","class1":4,"class2":5,"mass":120,"price":80000},"etc":{"stackable":true,"consumable":true}},
-  {"selfId":6316,"template":{"kind":"Other.None","name":"Food for Wyvern","class1":4,"class2":5,"mass":10,"price":300},"etc":{"stackable":true,"consumable":false}},
+  {"selfId":6316,"template":{"kind":"Other.None","name":"Food for Wyvern","class1":4,"class2":5,"mass":30,"price":300},"etc":{"stackable":true,"consumable":false}},
   {"selfId":6541,"template":{"kind":"Other.None","name":"Blue Coba","class1":4,"class2":5,"mass":2,"price":1250},"etc":{"stackable":true,"consumable":false}},
   {"selfId":6542,"template":{"kind":"Other.None","name":"Red Coba","class1":4,"class2":5,"mass":2,"price":1500},"etc":{"stackable":true,"consumable":false}},
   {"selfId":6543,"template":{"kind":"Other.None","name":"Gold Coba","class1":4,"class2":5,"mass":2,"price":1750},"etc":{"stackable":true,"consumable":false}},
@@ -331,5 +331,6 @@
   {"selfId":7054,"template":{"kind":"Other.Seed","name":"Seed: Sea Codran","class1":4,"class2":5,"mass":1,"price":50},"etc":{"stackable":true,"consumable":true}},
   {"selfId":7055,"template":{"kind":"Other.Seed","name":"Seed: Sea Codran","class1":4,"class2":5,"mass":1,"price":50},"etc":{"stackable":true,"consumable":true}},
   {"selfId":7056,"template":{"kind":"Other.Seed","name":"Seed: Sea Codran","class1":4,"class2":5,"mass":1,"price":50},"etc":{"stackable":true,"consumable":true}},
-  {"selfId":7057,"template":{"kind":"Other.Seed","name":"Seed: Twin Codran","class1":4,"class2":5,"mass":1,"price":50},"etc":{"stackable":true,"consumable":true}}
+  {"selfId":7057,"template":{"kind":"Other.Seed","name":"Seed: Twin Codran","class1":4,"class2":5,"mass":1,"price":50},"etc":{"stackable":true,"consumable":true}},
+  {"selfId":5125,"template":{"kind":"Other.None","name":"Harvester","class1":4,"class2":5,"mass":20,"price":500},"etc":{"stackable":false,"consumable":false}}
 ]

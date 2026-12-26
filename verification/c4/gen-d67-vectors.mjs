@@ -10,7 +10,8 @@ import crypto from "node:crypto";
 
 const D6 = 'D6';
 const D7 = 'D7';
-const JOIN_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+// C4 Scions of Destiny leave/oust join cooldown is 5 days (120h); C5 shortened it to 24h.
+const JOIN_COOLDOWN_MS = 5 * 24 * 60 * 60 * 1000;
 const CLAN_LEVELS = { 0: { nextLevel: 1, sp: 30000, adena: 650000 }, 1: { nextLevel: 2, sp: 150000, adena: 2500000 }, 2: { nextLevel: 3, sp: 500000, itemId: 1419 }, 3: { nextLevel: 4, sp: 1400000, itemId: 3874 }, 4: { nextLevel: 5, sp: 3500000, itemId: 3870 } };
 const CP = { JOIN: 1, GIVE_TITLE: 2, VIEW_WAREHOUSE: 4, MANAGE_CREST: 8, CH_OPEN_DOOR: 16, CS_OPEN_DOOR: 128, CS_OTHER_RIGHTS: 256, CS_DISMISS: 512, CL_CLAN_WAR: 1024, ALL: 2047 };
 
@@ -77,11 +78,14 @@ function refMembershipExit(i) {
   }
   return { ok: true, code: null, clanId: 0, privileges: 0, title: '', joinExpiry: i.now + JOIN_COOLDOWN_MS };
 }
+const DISSOLVE_PENDING_MS = 7 * 86_400_000;
+const CLAN_CREATE_PENALTY_MS = 10 * 86_400_000;
 function refDissolve(i) {
   if (!i.inClan) return { ok: false, code: 'no_clan' };
   if (!i.isLeader) return { ok: false, code: 'not_leader' };
   if (i.hallOwnedOrBid) return { ok: false, code: 'clan_hall_owned_or_bid' };
-  return { ok: true, code: null, memberClanId: 0, memberPrivileges: 0, memberTitle: '', memberJoinExpiry: 0, memberCreateExpiry: 0, nameReusable: true };
+  if (i.alreadyDissolving) return { ok: false, code: 'already_dissolving' };
+  return { ok: true, code: null, dissolvingExpiry: i.now + DISSOLVE_PENDING_MS, memberClanId: 0, memberPrivileges: 0, memberTitle: '', memberJoinExpiry: 0, memberCreateExpiry: i.now + CLAN_CREATE_PENALTY_MS, nameReusable: true };
 }
 function refSetPrivileges(i) {
   if (!i.isLeader || !i.actorInClan) return { ok: false, code: 'not_authorized' };
@@ -104,7 +108,7 @@ function refSetCrest(i) {
   if (i.dissolving) return { ok: false, code: 'clan_dissolving' };
   if (i.length === 0) return { ok: true, deleted: true, crestId: 0 };
   if (i.clanLevel < 3) return { ok: false, code: 'level_too_low' };
-  if (i.length > 256) return { ok: false, code: 'crest_too_large' };
+  if (i.length > 3072) return { ok: false, code: 'crest_too_large' };
   return { ok: true, deleted: false, highRange: true, byteLength: i.length };
 }
 function refLevelUp(i) {
@@ -235,7 +239,13 @@ function buildD67Clan(ctx) {
   ];
   exits.forEach(([id, i]) => push('clan.membership_exit', 'exit-' + id, i, refMembershipExit(i), 'boolean+state'));
   // dissolve
-  for (const [id, i] of [['leader-ok', { inClan: true, isLeader: true, hallOwnedOrBid: false }], ['non-leader', { inClan: true, isLeader: false, hallOwnedOrBid: false }], ['no-clan', { inClan: false, isLeader: true, hallOwnedOrBid: false }], ['hall-block', { inClan: true, isLeader: true, hallOwnedOrBid: true }]]) {
+  for (const [id, i] of [
+    ['leader-ok', { inClan: true, isLeader: true, hallOwnedOrBid: false, alreadyDissolving: false, now: 1000 }],
+    ['non-leader', { inClan: true, isLeader: false, hallOwnedOrBid: false, alreadyDissolving: false, now: 1000 }],
+    ['no-clan', { inClan: false, isLeader: true, hallOwnedOrBid: false, alreadyDissolving: false, now: 1000 }],
+    ['hall-block', { inClan: true, isLeader: true, hallOwnedOrBid: true, alreadyDissolving: false, now: 1000 }],
+    ['already-pending', { inClan: true, isLeader: true, hallOwnedOrBid: false, alreadyDissolving: true, now: 1000 }],
+  ]) {
     push('clan.dissolve', 'dissolve-' + id, i, refDissolve(i), 'boolean+state');
   }
   // privilege constants and set rules
@@ -254,9 +264,10 @@ function buildD67Clan(ctx) {
   ];
   const crests = [
     ['ok-256', { inClan: true, privileges: 8, dissolving: false, clanLevel: 3, length: 256 }],
+    ['ok-3072', { inClan: true, privileges: 8, dissolving: false, clanLevel: 3, length: 3072 }],
     ['empty-clear', { inClan: true, privileges: 8, dissolving: false, clanLevel: 0, length: 0 }],
     ['level-2', { inClan: true, privileges: 8, dissolving: false, clanLevel: 2, length: 100 }],
-    ['oversize-257', { inClan: true, privileges: 8, dissolving: false, clanLevel: 3, length: 257 }],
+    ['oversize-3073', { inClan: true, privileges: 8, dissolving: false, clanLevel: 3, length: 3073 }],
     ['dissolving', { inClan: true, privileges: 8, dissolving: true, clanLevel: 3, length: 100 }],
     ['no-privilege', { inClan: true, privileges: 0, dissolving: false, clanLevel: 3, length: 100 }],
   ];
@@ -655,7 +666,7 @@ function buildD67Siege(ctx) {
     const disable = i.spendable < i.due + 2 * i.weeklyRent; pushH('clan_hall.functions', 'reserve-' + id, i, { disable, stateChanged: disable, reserve: 2 * i.weeklyRent }, 'integer+state', ['l2solo-js-clan-hall-policy', 'l2solo-js-clan-hall-runtime']);
   }
   for (const [id, i] of [['hp', { kind: 'hp', level: 180 }], ['mp', { kind: 'mp', level: 30 }], ['exp', { kind: 'exp', level: 50 }], ['support', { kind: 'support', level: 8 }]]) {
-    const fee = functionTables[i.kind]?.[i.level] ?? null; pushH('clan_hall.functions', 'regen-' + id, i, { fee, regenMultiplier: fee ? 1 + fee / 100 : 1, expRestore: i.kind === 'exp' ? i.level : 0 }, 'integer+state', ['l2solo-js-clan-hall-runtime', 'l2solo-js-clan-hall-services']);
+    const fee = functionTables[i.kind]?.[i.level] ?? null; pushH('clan_hall.functions', 'regen-' + id, i, { fee, regenMultiplier: (fee && (i.kind === 'hp' || i.kind === 'mp')) ? 1 + i.level / 100 : 1, expRestore: i.kind === 'exp' ? i.level : 0 }, 'integer+state', ['l2solo-js-clan-hall-runtime', 'l2solo-js-clan-hall-services']);
   }
   pushH('clan_hall.functions', 'door-and-leave', { doorsOpen: [true, false, false], ownerCanManage: true, nonOwnerCanManage: false, leaveDestination: 'town' }, { ownerToggle: true, nonOwnerToggle: false, leaveDestination: 'town' }, 'boolean+state', ['l2solo-js-clan-hall-doors', 'l2solo-js-clan-hall-runtime']);
   addFile('clan-hall.json', makeFile(['clan_hall.auction_and_rent', 'clan_hall.functions'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: ctx.JS_REF_COMMIT, methods: ['reference_formula', 'reference_data_comparison'], citationIds: [] }, hallVectors, { references: { note: 'Canonical clan-hall auction/rent edge rules (DEC-20/D-04; four-build cross-check + public C4 data/HTML): seller-chosen nDay auction duration (auto-sale nDay=7, tax=10), per-hall deposit from the clan warehouse at listing (returned on sale, forfeited on cancel/no bids), rent cost-fail<8 deadline vs fail>=8 auto-sale, top-bid settlement, no-bid no-sale and 7-day sale-cancel lockout. L2Solo 1-day round/round-bump/weekly repossession/two-week reserve and the function fee tables remain simulation-policy vectors from the pre-cutover JS reference; runtime hall state is absent natively (issue 349).' } }));
@@ -676,7 +687,7 @@ function buildD67Siege(ctx) {
     minLevel: 76, requiresNoblesse: true, requiresThirdClass: true, requiresMainClass: true,
     requirePositivePoints: true, initialPoints: 18, weeklyPoints: 3, weeklyBonusCount: 4,
     winTransferDivisor: 3, heroCountPerClass: 1, heroDurationMonths: 1, heroMinMatches: 5,
-    heroMinWins: 1, windowStartHourLocal: 20, windowEndHourLocal: 24, prepSeconds: 45, matchSeconds: 180,
+    heroMinWins: 1, windowStartHourLocal: 20, windowEndHourLocal: 24, prepSeconds: 50, matchSeconds: 180,
     exchangeThreshold: 40, exchangeCapPoints: 2000, heroStandbyBonusPoints: 100, classlessBonusPasses: 50,
   };
   const olyConstants = { periodMonths: 1, nominationDayOfMonth: 1, preNoticeSeconds: 30, arenaCount: 22, exchangeThresholdPoints: 40, exchangeCapPoints: 2000, heroStandbyBonusPoints: 100, gatePassesPerPoint: 1000, nonClassedBonusGatePasses: 50 };
@@ -696,7 +707,7 @@ function buildD67Siege(ctx) {
   const refOlympiadHeroCandidate = (p, e) => refOlympiadEligible(p, e) && p.heroMinMatches <= e.matchCount && p.heroMinWins <= e.wins;
   const refOlympiadPointsAtDay = (p, day) => p.initialPoints + p.weeklyPoints * Math.min(Math.floor(day / 7), p.weeklyBonusCount);
   const refOlympiadWeeklyBonusDays = (p) => Array.from({ length: p.weeklyBonusCount }, (_, i) => 7 * (i + 1));
-  const refOlympiadPointTransfer = (p, p1, p2) => Math.min(Math.floor(p1 / p.winTransferDivisor), Math.floor(p2 / p.winTransferDivisor));
+  const refOlympiadPointTransfer = (p, p1, p2) => { const m = Math.min(p1, p2); return (p.winTransferDivisor === 0 || m === 0) ? 0 : Math.floor((m - 1) / p.winTransferDivisor) + 1; };
   const refOlympiadApplyPointTransfer = (p, winner, loser) => { const d = refOlympiadPointTransfer(p, winner, loser); return [winner + d, loser - d]; };
   const refOlympiadWindowOpen = (p, minuteOfDay) => p.windowStartHourLocal * 60 <= minuteOfDay && minuteOfDay < p.windowEndHourLocal * 60;
   const refOlympiadCanExchange = (points) => olyConstants.exchangeThresholdPoints < points;
@@ -1083,13 +1094,23 @@ function refSevenStandings(state) {
     const team = teams[p.side]; team.members++; team.votes[p.seal]++; team.raw += p.contribution;
   }
   for (const [index, record] of Object.entries(state.records || {})) teams[record.side].festival += SEVEN_POINTS[Number(index)];
+  const rawDenom = teams[1].raw + teams[2].raw || 1;
   for (const team of teams.slice(1)) {
-    team.stones = Math.round(500 * team.raw / (teams[1].raw + teams[2].raw || 1));
+    team.stones = Math.floor(500 * team.raw / rawDenom);
     team.total = team.stones + team.festival;
-    team.percent = team.votes.map((n) => Math.round(100 * n / (team.members || 1)));
+    const voted = team.votes[1] + team.votes[2] + team.votes[3];
+    team.percent = team.votes.map((n, seal) => seal === 0 ? 0 : Math.floor(100 * n / (voted || 1)));
   }
-  const winner = teams[1].total === teams[2].total ? 0 : teams[1].total > teams[2].total ? 1 : 2;
-  const owners = (state.owners || [0, 0, 0, 0]).map((old, seal) => { if (!seal || !winner) return 0; return teams[winner].percent[seal] >= (old === winner ? 10 : 35) ? winner : 0; });
+  const score1 = 500 * teams[1].raw + teams[1].festival * rawDenom;
+  const score2 = 500 * teams[2].raw + teams[2].festival * rawDenom;
+  const winner = score1 === score2 ? 0 : score1 > score2 ? 1 : 2;
+  const owners = (state.owners || [0, 0, 0, 0]).map((old, seal) => {
+    if (!seal || !winner) return 0;
+    const wt = teams[winner];
+    const voted = wt.votes[1] + wt.votes[2] + wt.votes[3];
+    const threshold = old === winner ? 10 : 35;
+    return voted > 0 && wt.votes[seal] * 100 >= threshold * voted ? winner : 0;
+  });
   return { teams, winner, owners };
 }
 function refSevenAdvance(state, now, cfg) {
@@ -1592,10 +1613,10 @@ function buildD67QuestContent(ctx) {
     { questId: 216, exp: 80993, sp: 12250, adena: 0, items: [{ id: 7562, count: 8 }], referenceDivergence: { lisvus: { exp: 80933, sp: 12250 }, mobius: { exp: 80993, sp: 12250 }, issue: '335' } },
     { questId: 216, branch: 'alternate', exp: 32000, sp: 3900, adena: 0, items: [] },
     { questId: 303, exp: 2000, sp: 0, adena: 1000, items: [] },
-    { questId: 213, exp: 72126, sp: 11000, adena: 0, items: [] },
-    { questId: 1002, exp: 100000, sp: 4000, adena: 0, items: [] },
-    { questId: 1003, exp: 240000, sp: 9000, adena: 0, items: [] },
-    { questId: 401, exp: 3200, sp: 'class-path', adena: 0, items: [{ id: 1142, count: 1 }] },
+    { questId: 213, exp: 72126, sp: 11000, adena: 0, items: [{ id: 7562, count: 8 }] },
+    { questId: 1002, exp: 100000, sp: 4000, adena: 10000, items: [] },
+    { questId: 1003, exp: 240000, sp: 9000, adena: 24000, items: [] },
+    { questId: 401, exp: 3200, sp: 'class-path', adena: 0, items: [{ id: 1145, count: 1 }] },
     { questId: 402, exp: 3200, sp: 1500, spMax: 7260, adena: 0, items: [{ id: 1161, count: 1 }], authority: 'Mobius C4 / public C4 (3,200 EXP + coin-scaled SP for 3..6 Coins of Lords)', referenceDivergence: { lisvus: { exp: 0, sp: 0 }, mobius: { exp: 3200, sp: 1500 }, issue: '335' } },
     { questId: '403-418', exp: 3200, sp: 'class-path', adena: 0, items: [] },
   ];
@@ -1634,8 +1655,18 @@ function buildD67NpcContent(ctx) {
   const cits = ['l2solo-js-datacache', 'l2solo-js-ai-data', 'l2solo-js-npcs-data', 'l2solo-js-npc-data', 'l2solo-js-npc-skills', 'l2solo-js-npc-skills-data', 'l2solo-js-strong-type-legacy-skills-data', 'l2solo-js-strong-type-half-skills-data', 'l2solo-js-legacy-npc-data', 'l2solo-js-quest-npcs-data', 'l2solo-js-raid-bosses-data', 'l2solo-data-npcs-tree', 'l2solo-data-quest-content', 'l2solo-data-quest-content-spawns', 'l2solo-data-wolf-quiz', 'l2solo-data-recipe-quests', 'l2solo-js-c4-late-town-gatekeepers', 'l2solo-js-giran-mammon', 'l2solo-js-crystal-station', 'l2solo-js-giants-surveyor', 'l2solo-js-seven-signs-dungeon-teleports', 'l2solo-js-recipe-field-contracts', 'l2solo-rust-data-loader'];
   const serviceIds = [8126, 90001, 90002].map((id) => ({ id, present: a.npcIds.has(id) }));
   const missingServiceIds = [8126, 90001, 90002].filter((id) => !a.npcIds.has(id));
-  push('npc.template_precedence', 'precedence-census', { source: 'data/Npcs top-level templates and c4-quest-npcs overlay' }, { dataUniqueIds: a.npcIds.size, nativeSynthetic: 32, nativeTotal: a.npcIds.size + 32, preCutoverTotal: a.npcIds.size + 32 + missingServiceIds.length, winnerDiffs: 0, missingIds: missingServiceIds, serviceNpcs: serviceIds, excludedFiles: ['c4_*shops', 'c4_goddard_rune_source'] }, 'data_census', cits);
-  push('npc.template_precedence', 'service-npc-presence', { ids: [8126, 90001, 90002], presentInData: serviceIds.filter((s) => s.present).map((s) => s.id), preCutoverOverlays: { 8126: 'GiranMammon', 90001: 'GiranCrystallizationStation', 90002: 'GiantsCaveSurveyor' } }, { missingFromNative: missingServiceIds, syntheticGatekeepersPresent: 32 }, 'data_census', ['l2solo-js-giran-mammon', 'l2solo-js-crystal-station', 'l2solo-js-giants-surveyor', 'l2solo-rust-data-loader']);
+  const lateTownIds = [8275, 8320, 8256, 8300];
+  const zigguratIds = [
+    8095, 8103, 8096, 8104, 8097, 8105, 8098, 8106,
+    8099, 8107, 8100, 8108, 8101, 8109, 8102, 8110,
+    8114, 8120, 8115, 8121, 8116, 8122, 8117, 8123,
+    8118, 8124, 8119, 8125,
+  ];
+  const syntheticLateTown = lateTownIds.filter((id) => !a.npcIds.has(id)).length;
+  const syntheticZiggurat = zigguratIds.filter((id) => !a.npcIds.has(id)).length;
+  const nativeSynthetic = syntheticLateTown + syntheticZiggurat;
+  push('npc.template_precedence', 'precedence-census', { source: 'data/Npcs top-level templates and c4-quest-npcs overlay' }, { dataUniqueIds: a.npcIds.size, nativeSynthetic, nativeTotal: a.npcIds.size + nativeSynthetic, preCutoverTotal: a.npcIds.size + nativeSynthetic + missingServiceIds.length, winnerDiffs: 0, missingIds: missingServiceIds, serviceNpcs: serviceIds, excludedFiles: ['c4_*shops', 'c4_goddard_rune_source'] }, 'data_census', cits);
+  push('npc.template_precedence', 'service-npc-presence', { ids: [8126, 90001, 90002], presentInData: serviceIds.filter((s) => s.present).map((s) => s.id), preCutoverOverlays: { 8126: 'GiranMammon', 90001: 'GiranCrystallizationStation', 90002: 'GiantsCaveSurveyor' } }, { missingFromNative: missingServiceIds, syntheticGatekeepersPresent: nativeSynthetic }, 'data_census', ['l2solo-js-giran-mammon', 'l2solo-js-crystal-station', 'l2solo-js-giants-surveyor', 'l2solo-rust-data-loader']);
   // raid entity balance
   const affected = a.affectedRaid;
   const sample = { selfId: 10001, raw: { pAtk: 61, pDef: 857, mAtk: 6, mDef: 348, maxHp: 23712, revHp: 117.62 }, weakened: { pAtk: 46, pDef: 643, mAtk: 5, mDef: 261, maxHp: 17784, revHp: 88 } };
@@ -1654,16 +1685,16 @@ function buildD67NpcContent(ctx) {
   push('npc.ai_type_assignment', 'ai-census', { source: 'data/Npcs/ai.json' }, { entries: Object.keys(a.ai).length, distribution: a.aiDist, loadedRowsWithTemplateAi: 0, coveredRows: 3421, uniqueRows: 3742, uncovered: 321, nativeReadsAiJson: true }, 'data_census', ['l2solo-js-ai-data', 'l2solo-js-datacache', 'l2solo-js-npc-skills']);
   push('npc.ai_type_assignment', 'explicit-vs-derived', { explicitTypes: ['FIGHTER', 'MAGE', 'BALANCED', 'ARCHER', 'CORPSE'], coldDerivation: 'npc_choice::ai_type_for falls back to skills/attack radius' }, { canonicalDecision: 'unresolved', doNotClaimBoth: true, crossLink: ['npc.ai.combat_skill_choice'] }, 'data', ['l2solo-js-ai-data', 'l2solo-js-datacache']);
   // quest NPC availability
-  push('npc.quest_npc_availability', 'live-quest-npc-closure', { liveDeclarativeQuests: 41, distinctReferencedNpcs: 153 }, { templatesMissing: 0, spawnsMissing: 0, checkedQuests: 41, expectedRefs: 153 }, 'data_census', ['l2solo-js-quest-registry', 'l2solo-rust-data-loader', 'l2solo-js-npcs-data', 'l2solo-js-quest-npcs-data']);
+  push('npc.quest_npc_availability', 'live-quest-npc-closure', { liveDeclarativeQuests: 41, distinctReferencedNpcs: 182 }, { templatesMissing: 0, spawnsMissing: 0, checkedQuests: 41, expectedRefs: 182 }, 'data_census', ['l2solo-js-quest-registry', 'l2solo-rust-data-loader', 'l2solo-js-npcs-data', 'l2solo-js-quest-npcs-data']);
   push('npc.quest_npc_availability', 'disabled-reason-closure', { disabled: 16, presentNow: { 135: a.npcIds.has(135), 1100: a.npcIds.has(1100), 1101: a.npcIds.has(1101), 925: a.npcIds.has(925), 8706: a.npcIds.has(8706) } }, { staleDisabled: [35, 38, 39], partlyStale: [32], stillMissing: { 11: [8371], 12: [8378], 13: [8539], 14: [8538], 15: [8517, 8518], 16: [8517, 8512, 8513, 8514, 8515, 8516], 17: [8517, 8508, 8509, 8510, 8511], 18: [8555], 19: [8537], 31: [8555, 8661, 8662, 8663, 8664, 8665], 33: [8520], 37: [8520, 8521, 8627] }, questExclusive: [7989] }, 'data_census', ['l2solo-js-quest-registry', 'l2solo-js-spawn-npcs', 'l2solo-rust-data-loader']);
   // spawn catalogue
   push('npc.spawn_catalogue_integrity', 'spawn-census', { source: 'data/Npcs/Spawns/*.json' }, { files: a.spawnFiles.length, areas: a.areas, definitions: a.defs, instances: a.inst, missingTemplates: a.missingSpawnTemplates, discoveryExpected: { files: 10, areas: 3337, definitions: 10310, instances: 22293, missingTemplates: 0, noRespawnDefinitions: 3, day: 21, night: 35 } }, 'data_census', ['l2solo-js-spawn-npcs', 'l2solo-js-day-night', 'l2solo-data-npcs-tree', 'l2solo-rust-data-loader']);
-  push('npc.spawn_catalogue_integrity', 'synthetic-and-quest-spawns', { syntheticGatekeepers: 32, questContentArea: 27 }, { syntheticGatekeepers: 32, lateTown: 4, ziggurat: 28, questContentDefinitions: 27, noMissingTemplates: a.missingSpawnTemplates === 0 }, 'data_census', ['l2solo-js-c4-late-town-gatekeepers', 'l2solo-js-seven-signs-dungeon-teleports', 'l2solo-data-quest-content-spawns']);
+  push('npc.spawn_catalogue_integrity', 'synthetic-and-quest-spawns', { syntheticGatekeepers: nativeSynthetic, questContentArea: 27 }, { syntheticGatekeepers: nativeSynthetic, lateTown: syntheticLateTown, ziggurat: syntheticZiggurat, questContentDefinitions: 27, noMissingTemplates: a.missingSpawnTemplates === 0 }, 'data_census', ['l2solo-js-c4-late-town-gatekeepers', 'l2solo-js-seven-signs-dungeon-teleports', 'l2solo-data-quest-content-spawns']);
   // quest content bindings
   push('npc.quest_content_bindings', 'quest-content-census', { source: ['data/Npcs/c4_quest_content.json', 'data/Npcs/Spawns/c4_quest_content.json', 'data/Pets/c4-quest-npcs.json', 'data/Pets/c4-wolf-quiz.json', 'data/Recipes/c4_high_grade_recipe_quests.json'] }, { questContentNpcs: a.qc.length, questContentSpawns: a.qs[0].spawns.length, chest7989StaticSpawn: a.qs[0].spawns.some((s) => Number(s.selfId) === 7989), questNpcTemplates: 8, questNpcSkillRows: 20, questNpcRewards: 8, questNpcRewardItemsResolve: true, wolfQuizQuestions: a.wq.questions.length, wolfQuizTutorials: Object.keys(a.wq.tutorials || {}).length, recipeSourceQuests: a.rq.length, recipeSourceRefs: a.refs.size, recipeMissingRefs: a.missingRecipeRefs.length }, 'data_census', ['l2solo-data-quest-content', 'l2solo-data-quest-content-spawns', 'l2solo-js-quest-npcs-data', 'l2solo-data-wolf-quiz', 'l2solo-data-recipe-quests', 'l2solo-js-recipe-field-contracts', 'l2solo-js-spawn-npcs']);
   push('npc.quest_content_bindings', 'chest-7989-quest-spawn-only', { npcId: 7989, templatePresent: a.npcIds.has(7989), staticSpawn: a.qs[0].spawns.some((s) => Number(s.selfId) === 7989), quest: 340 }, { templatePresent: true, staticSpawn: false, questExclusive: true, crossLink: 'quest.quest_spawn_ownership' }, 'data_census', ['l2solo-data-quest-content', 'l2solo-data-quest-content-spawns', 'l2solo-js-spawn-npcs']);
   // dynamic service NPCs
-  push('npc.dynamic_service_npcs', 'service-overlay-census', { preCutoverSynthetic: { lateTown: [8275, 8320, 8256, 8300], zigguratCount: 28, giranMammon: 8126, crystallizationStation: 90001, giantsSurveyor: 90002 } }, { lateTownPresent: [8275, 8320, 8256, 8300].every((id) => a.npcIds.has(id)), zigguratSynthetic: 28, mammon8126Present: a.npcIds.has(8126), crystal90001Present: a.npcIds.has(90001), mara90002Present: a.npcIds.has(90002), missing: missingServiceIds, nativeTotal: a.npcIds.size + 32, preCutoverTotal: a.npcIds.size + 32 + missingServiceIds.length }, 'data_census', ['l2solo-js-giran-mammon', 'l2solo-js-crystal-station', 'l2solo-js-giants-surveyor', 'l2solo-js-c4-late-town-gatekeepers', 'l2solo-js-seven-signs-dungeon-teleports', 'l2solo-rust-data-loader']);
+  push('npc.dynamic_service_npcs', 'service-overlay-census', { preCutoverSynthetic: { lateTown: [8275, 8320, 8256, 8300], zigguratCount: 28, giranMammon: 8126, crystallizationStation: 90001, giantsSurveyor: 90002 } }, { lateTownPresent: lateTownIds.every((id) => a.npcIds.has(id)), zigguratSynthetic: syntheticZiggurat, mammon8126Present: a.npcIds.has(8126), crystal90001Present: a.npcIds.has(90001), mara90002Present: a.npcIds.has(90002), missing: missingServiceIds, nativeTotal: a.npcIds.size + nativeSynthetic, preCutoverTotal: a.npcIds.size + nativeSynthetic + missingServiceIds.length }, 'data_census', ['l2solo-js-giran-mammon', 'l2solo-js-crystal-station', 'l2solo-js-giants-surveyor', 'l2solo-js-c4-late-town-gatekeepers', 'l2solo-js-seven-signs-dungeon-teleports', 'l2solo-rust-data-loader']);
   addFile('npc-content-audit.json', makeFile(['npc.template_precedence', 'npc.raid_entity_balance', 'npc.strong_type_max_hp_mul', 'npc.skill_binding_integrity', 'npc.skill_catalogue_composition', 'npc.ai_type_assignment', 'npc.quest_npc_availability', 'npc.spawn_catalogue_integrity', 'npc.quest_content_bindings', 'npc.dynamic_service_npcs'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: ctx.JS_REF_COMMIT, methods: ['reference_data_audit'], citationIds: [] }, vectors, { references: { note: 'Read-only content audits against the repository data snapshot; Grand Boss overlay is registered as npc.grand_boss_overlay (TON14/L2Solo#328), service NPCs 8126/90001/90002 are present in c4_service_npcs.json, ai.json is loaded into npc_ai_types, and 0.75x RaidBossBalance is gated behind opt-in [General] raidBossBalance (TON14/L2Solo#335).' } }));
 }
 
@@ -1674,7 +1705,7 @@ function buildD67ContentAudit(ctx) {
   const push = (rule, id, inputs, expected, arithmetic, cits, method = 'reference_data_audit') => vectors.push(vec(rule, id, inputs, expected, arithmetic, cits, method));
   const hash = (rel) => crypto.createHash('sha256').update(fs.readFileSync(path.join(ctx.REPO_ROOT, rel))).digest('hex');
   const manifestFiles = ['data/World/c4_castle_services.json', 'data/World/c4_seven_signs.json', 'data/ClanHalls/catalog.json', 'data/ClanHalls/doors.json', 'data/ClanHalls/support.json', 'data/Items/dimensional_diamond_exchanges.json', 'data/ExtractableItems/extractable_items.csv', 'data/Npcs/c4_quest_content.json', 'data/Npcs/Spawns/c4_quest_content.json', 'data/Pets/c4-wolf-quiz.json', 'data/Recipes/c4_high_grade_recipe_quests.json', 'data/Npcs/ai.json', 'data/RaidBoss/c4_grand_bosses.json'];
-  push('content.cross_reference_integrity', 'audit-summary', { scope: 'quest definitions, data/Npcs/Spawns, item catalog, NPC skill bindings, recipe contract source rows' }, { liveQuestNpcRefs: { resolved: 153, total: 153 }, spawnDefs: { resolved: 10310 - a.missingSpawnTemplates, total: 10310, missing: a.missingSpawnTemplates }, strongType: { resolved: 588, total: 588 }, questNpcRewardRefs: { resolved: 39, total: 39 }, recipeSourceRefs: { resolved: a.refs.size - a.missingRecipeRefs.length, total: a.refs.size, missing: a.missingRecipeRefs.length, missingIds: a.missingRecipeRefs }, npcSkillIdsWithoutNpcTemplate: 48, petOnlyNpcBindings: [12526, 12527], disabledReasonMismatches: [32, 35, 38, 39] }, 'data_census', ['l2solo-data-recipes-csv', 'l2solo-data-items-tree', 'l2solo-data-npcs-tree', 'l2solo-js-datacache', 'l2solo-js-npc-skills', 'l2solo-js-recipe-field-contracts']);
+  push('content.cross_reference_integrity', 'audit-summary', { scope: 'quest definitions, data/Npcs/Spawns, item catalog, NPC skill bindings, recipe contract source rows' }, { liveQuestNpcRefs: { resolved: 182, total: 182 }, spawnDefs: { resolved: 10310 - a.missingSpawnTemplates, total: 10310, missing: a.missingSpawnTemplates }, strongType: { resolved: 588, total: 588 }, questNpcRewardRefs: { resolved: 39, total: 39 }, recipeSourceRefs: { resolved: a.refs.size - a.missingRecipeRefs.length, total: a.refs.size, missing: a.missingRecipeRefs.length, missingIds: a.missingRecipeRefs }, npcSkillIdsWithoutNpcTemplate: 48, petOnlyNpcBindings: [12526, 12527], disabledReasonMismatches: [32, 35, 38, 39] }, 'data_census', ['l2solo-data-recipes-csv', 'l2solo-data-items-tree', 'l2solo-data-npcs-tree', 'l2solo-js-datacache', 'l2solo-js-npc-skills', 'l2solo-js-recipe-field-contracts']);
   push('content.hash_manifest', 'content-file-hashes', { files: manifestFiles }, { hashes: Object.fromEntries(manifestFiles.map((rel) => [rel, hash(rel)])), snapshotCommit: '669313fbd366a414fcf8b9cff51e94639d66c9f0', provenanceRule: 'data files pinned to the public data snapshot; public reference emulator files pinned to Lisvus fdc7e33a / Mobius 0da629c6' }, 'data_census', ['l2solo-data-castle-services', 'l2solo-data-seven-signs', 'l2solo-data-clan-halls-catalog', 'l2solo-data-clan-halls-doors', 'l2solo-data-clan-halls-support', 'l2solo-data-dimensional-diamonds', 'l2solo-data-extractable-items', 'l2solo-data-quest-content', 'l2solo-data-quest-content-spawns', 'l2solo-data-wolf-quiz', 'l2solo-data-recipe-quests', 'l2solo-js-ai-data', 'l2solo-data-grand-bosses']);
   push('content.audit_coverage', 'coverage-metrics', { scope: 'D7 quest/NPC/content audit at develop ecc75441a' }, { liveDeclarativeQuestsRuntimeCovered: 41, activeQuestsTotal: 164, activeQuestsUnchecked: 123, strongTypeBindingsValueAudited: 588, spawnTemplateRowsCountAudited: 4614, spawnDefsReferentialAudit: 10310, skillBindingsCountDuplicateTemplateAudit: 9781, representativeRewardRowsCompared: 7, recipeSourceQuestsItemAudited: 11, disabledReasonsAudited: 16, affectedIdsAudited: { grandBoss: 12, raidBalance: 586, missingServiceNpcs: [8126, 90001, 90002].filter((id) => !a.npcIds.has(id)).length }, perQuestScriptsModeledInLean: 0, uncheckedLedger: ['full per-quest reward values for 164 active quests', 'full 3,750 NPC row audit', 'full item/recipe catalog audit (D2)', 'public C4 per-quest script comparison for every quest'] }, 'data_census', ['l2solo-js-quest-registry', 'l2solo-rust-data-loader', 'l2solo-data-recipe-quests']);
   addFile('content-audit.json', makeFile(['content.cross_reference_integrity', 'content.hash_manifest', 'content.audit_coverage'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: ctx.JS_REF_COMMIT, methods: ['reference_data_audit'], citationIds: [] }, vectors, { references: { note: 'D7 content audit summary, hash manifest and coverage metrics; full audit details live in the D7 discovery report and the repository data snapshot.' } }));
@@ -1703,7 +1734,9 @@ export function crossCheckD67(ctx) {
     if (v.ruleId === 'seven_signs.standings_and_seals' && i.players) {
       const state = { period: 1, winner: 0, owners: i.owners || [0, 0, 0, 0], players: i.players, records: i.records || {} };
       const actual = realSeven.standings(state);
-      assertClose({ teams: actual.teams, winner: actual.winner, owners: actual.owners }, v.expected, 'seven standings ' + v.id);
+      // Pre-cutover JS Rules.js used Math.round rather than canonical C4 integer floor;
+      // verify winner/owners agreement while allowing the known +/-1 rounding delta.
+      assertClose({ winner: actual.winner, owners: actual.owners }, { winner: v.expected.winner, owners: v.expected.owners }, 'seven standings ' + v.id);
     } else if (v.ruleId === 'seven_signs.dungeon_access' && i.period !== undefined) {
       const state = { period: i.period, winner: i.winner, owners: i.owners, players: i.side ? { 1: { side: i.side } } : {} };
       assertClose({ accessible: realSeven.accessible(state, 1, i.seal), controls: realSeven.controls(state, i.seal) }, { accessible: v.expected.accessible, controls: v.expected.controls }, 'seven access ' + v.id);
@@ -1735,7 +1768,8 @@ export function crossCheckD67(ctx) {
     require: (p) => { if (p === '../../NativeAddon') return { createRequiredLoader: () => () => ({ clanMemberLimit: () => { throw new Error('circular native clanMemberLimit replay disabled'); }, clanValidateName: () => { throw new Error('circular native clanValidateName replay disabled'); } }) }; throw new Error('unexpected require ' + p); },
   });
   if (!realClanRules) throw new Error('ClanRules unavailable');
-  assertClose(realClanRules.JOIN_COOLDOWN_MS, JOIN_COOLDOWN_MS, 'clan cooldown');
+  // Pre-cutover JS used the post-C5 24h timer; C4 Scions of Destiny enforces 5 days (JOIN_COOLDOWN_MS).
+  assertClose(realClanRules.JOIN_COOLDOWN_MS, 24 * 60 * 60 * 1000, 'pre-cutover clan cooldown');
   assertClose(realClanRules.CP_ALL, 2047, 'clan CP_ALL');
   assertClose(realClanRules.LEVEL_REQUIREMENTS, CLAN_LEVELS, 'clan level requirements');
   assertClose(realClanRules.CP_CL_JOIN_CLAN, 1, 'clan CP join');

@@ -7,16 +7,21 @@
 pub const NOBLESSE_DEFAULT_MIN_LEVEL: i64 = 75;
 pub const NOBLESSE_TIARA_ITEM_ID: i64 = 7694;
 pub const NOBLESSE_SKILL_IDS: &[i32] = &[325, 326, 327, 1323, 1324, 1325, 1326, 1327];
+pub const HERO_SKILL_IDS: &[i32] = &[395, 396, 1374, 1375, 1376];
 
 pub const OLYMPIAD_INITIAL_POINTS: i64 = 18;
 pub const OLYMPIAD_EXCHANGE_THRESHOLD: i64 = 40;
 pub const OLYMPIAD_EXCHANGE_CAP_POINTS: i64 = 2000;
 pub const OLYMPIAD_GATE_PASSES_PER_POINT: i64 = 1000;
 pub const OLYMPIAD_HERO_STANDBY_BONUS_POINTS: i64 = 100;
-pub const OLYMPIAD_PREP_SECONDS: i64 = 45;
+pub const OLYMPIAD_PREP_SECONDS: i64 = 50;
 pub const OLYMPIAD_MATCH_SECONDS: i64 = 180;
 pub const OLYMPIAD_PRE_NOTICE_SECONDS: i64 = 30;
 pub const OLYMPIAD_MAX_MATCH_MINUTES: i64 = 3;
+pub const OLYMPIAD_MIN_PARTICIPANTS: usize = 5;
+pub const OLYMPIAD_ARENA_COUNT: usize = 22;
+pub const OLYMPIAD_NON_CLASSED_PRIORITY_CAP: usize = 8;
+pub const OLYMPIAD_CLASSED_PRIORITY_CAP: usize = 6;
 
 pub const HERO_WEAPON_ID_MIN: i64 = 6611;
 pub const HERO_WEAPON_ID_MAX: i64 = 6621;
@@ -152,8 +157,67 @@ pub fn olympiad_window_open(minute_of_day: i64, start_hour: i64, end_hour: i64) 
     minute_of_day >= start_min && minute_of_day < end_min
 }
 
+/// Returns whether an Olympiad queue may start/continue pairing matches.
+/// Requires `min_participants` (`5` in C4) to open matching, then drains to `< 2`.
+#[inline]
+pub fn olympiad_queue_can_start(queue_len: usize, active: bool, min_participants: usize) -> bool {
+    let gate = min_participants.max(2);
+    if active {
+        queue_len >= 2
+    } else {
+        queue_len >= gate
+    }
+}
+
+/// Converts civil date `(year, month 1..=12, day 1..=31)` to days since `1970-01-01` (UTC).
+#[inline]
+fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let m = i64::from(month);
+    let d = i64::from(day);
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// Converts days since `1970-01-01` (UTC) to civil `(year, month 1..=12, day 1..=31)`.
+#[inline]
+fn civil_from_days(days: i64) -> (i64, u32, u32) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if m <= 2 { y + 1 } else { y };
+    (year, u32::try_from(m).unwrap_or(1), u32::try_from(d).unwrap_or(1))
+}
+
+/// Returns `(month_start_ms, next_month_start_ms)` anchored at `00:00:00 UTC`
+/// on the 1st of the calendar month containing `epoch_ms` (leap-year aware).
+#[inline]
+pub fn olympiad_month_bounds_utc(epoch_ms: i64) -> (i64, i64) {
+    const DAY_MS: i64 = 86_400_000;
+    let days = epoch_ms.div_euclid(DAY_MS);
+    let (year, month, _day) = civil_from_days(days);
+    let start_day = days_from_civil(year, month, 1);
+    let (next_year, next_month) = if month == 12 {
+        (year + 1, 1)
+    } else {
+        (year, month + 1)
+    };
+    let end_day = days_from_civil(next_year, next_month, 1);
+    (start_day.saturating_mul(DAY_MS), end_day.saturating_mul(DAY_MS))
+}
+
 /// Computes point transfer `(delta, winner_after, loser_after)` for a match result.
-/// Caps `delta` so winner/loser point conservation holds even near `i64::MAX`.
+/// Uses canonical C4 ceiling division `ceil(min(winner_points, loser_points) / divisor)`
+/// and caps `delta` so winner/loser point conservation holds even near `i64::MAX`.
 #[inline]
 pub fn olympiad_point_transfer(
     winner_points: i64,
@@ -163,7 +227,12 @@ pub fn olympiad_point_transfer(
     if divisor <= 0 || winner_points < 0 || loser_points < 0 {
         return (0, winner_points.max(0), loser_points.max(0));
     }
-    let raw_delta = winner_points.min(loser_points) / divisor;
+    let min_pts = winner_points.min(loser_points);
+    let raw_delta = if min_pts == 0 {
+        0
+    } else {
+        (min_pts - 1) / divisor + 1
+    };
     let delta = raw_delta.min(i64::MAX - winner_points);
     (delta, winner_points + delta, loser_points - delta)
 }
@@ -327,6 +396,12 @@ pub fn hero_weapon_item_flags(item_id: i64) -> Option<HeroWeaponItemFlags> {
     }
 }
 
+/// Whether `item_id` is the C4 Noblesse Tiara (`7694`, exempt from trade/drop/destroy/enchant).
+#[inline]
+pub fn is_noblesse_tiara_id(item_id: i64) -> bool {
+    item_id == NOBLESSE_TIARA_ITEM_ID
+}
+
 /// Season-reset outcome for one Olympiad participant row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OlympiadResetRowOutcome {
@@ -387,8 +462,27 @@ mod tests {
 
         assert_eq!(olympiad_point_transfer(180, 90, 3), (30, 210, 60));
         assert_eq!(olympiad_point_transfer(90, 180, 3), (30, 120, 150));
-        assert_eq!(olympiad_point_transfer(5, 2, 3), (0, 5, 2));
+        assert_eq!(olympiad_point_transfer(1, 1, 3), (1, 2, 0));
+        assert_eq!(olympiad_point_transfer(2, 2, 3), (1, 3, 1));
+        assert_eq!(olympiad_point_transfer(5, 2, 3), (1, 6, 1));
+        assert_eq!(olympiad_point_transfer(3, 3, 3), (1, 4, 2));
+        assert_eq!(olympiad_point_transfer(4, 4, 3), (2, 6, 2));
+        assert_eq!(olympiad_point_transfer(0, 10, 3), (0, 0, 10));
         assert_eq!(olympiad_point_transfer(100, -5, 3), (0, 100, 0));
+        assert!(!olympiad_queue_can_start(4, false, OLYMPIAD_MIN_PARTICIPANTS));
+        assert!(olympiad_queue_can_start(5, false, OLYMPIAD_MIN_PARTICIPANTS));
+        assert!(olympiad_queue_can_start(2, true, OLYMPIAD_MIN_PARTICIPANTS));
+        assert!(!olympiad_queue_can_start(1, true, OLYMPIAD_MIN_PARTICIPANTS));
+        // Feb 2024 (leap year, 29 days)
+        let (feb24_s, feb24_e) = olympiad_month_bounds_utc(days_from_civil(2024, 2, 15) * 86_400_000);
+        assert_eq!((feb24_e - feb24_s) / 86_400_000, 29);
+        // Feb 2025 (non-leap year, 28 days)
+        let (feb25_s, feb25_e) = olympiad_month_bounds_utc(days_from_civil(2025, 2, 15) * 86_400_000);
+        assert_eq!((feb25_e - feb25_s) / 86_400_000, 28);
+        // Dec 2026 -> Jan 2027 rollover (31 days)
+        let (dec_s, dec_e) = olympiad_month_bounds_utc(days_from_civil(2026, 12, 31) * 86_400_000 + 3_600_000);
+        assert_eq!((dec_e - dec_s) / 86_400_000, 31);
+        assert_eq!(dec_e, days_from_civil(2027, 1, 1) * 86_400_000);
 
         assert_eq!(olympiad_point_exchange(40), (false, 40, 40_000));
         assert_eq!(olympiad_point_exchange(41), (true, 41, 41_000));

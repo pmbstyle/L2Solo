@@ -5261,6 +5261,8 @@ pub(in crate::game_server) mod tests {
                 land_at_ms: 0,
                 cool_end_ms: 0,
                 landed: false,
+                is_item_skill: false,
+                weapon_self_id: 0,
             });
         }
         let now_ms = state.wall_clock.now_ms() + 10;
@@ -6112,11 +6114,21 @@ pub(in crate::game_server) mod tests {
             }),
             "viewer RelationChanged must carry pvp_flag=1/auto=1: {rels:?}"
         );
-        {
+        let t_after_attack = state.wall_clock.now_ms();
+        let pvp_until = {
             let session = state.sessions.get(&2).unwrap();
             assert_eq!(session.actor.as_ref().unwrap().pvp_flag, 1);
-            assert!(session.pvp_flag_until_ms > t0);
-        }
+            assert!(
+                session.pvp_flag_until_ms >= t0 + l2_c4_rules_core::pvp::PVP_FLAG_MS
+                    && session.pvp_flag_until_ms
+                        <= t_after_attack + l2_c4_rules_core::pvp::PVP_FLAG_MS,
+                "pvp_flag_until_ms={} out of [{}, {}]",
+                session.pvp_flag_until_ms,
+                t0 + l2_c4_rules_core::pvp::PVP_FLAG_MS,
+                t_after_attack + l2_c4_rules_core::pvp::PVP_FLAG_MS
+            );
+            session.pvp_flag_until_ms
+        };
 
         // Stop the swing so the expiry tick cannot immediately re-flag.
         {
@@ -6126,18 +6138,35 @@ pub(in crate::game_server) mod tests {
             s.combat.swing_end_ms = 0;
             s.combat.clear_pending_hits();
         }
+        // Negative control: 1 ms before expiry the flag remains active.
         out.clear();
         crate::game_server::combat::tick_combat(
             &rt.world_data,
             &rt.store,
             &mut state,
-            t0 + 20_000,
+            pvp_until - 1,
+            &mut out,
+        );
+        assert_ne!(
+            state.sessions.get(&2).unwrap().actor.as_ref().unwrap().pvp_flag,
+            0,
+            "PvP flag must remain active 1 ms before expiry"
+        );
+        assert_eq!(state.sessions.get(&2).unwrap().pvp_flag_until_ms, pvp_until);
+
+        // Positive control: at exact expiry timestamp the 20 s PvP flag clears.
+        out.clear();
+        crate::game_server::combat::tick_combat(
+            &rt.world_data,
+            &rt.store,
+            &mut state,
+            pvp_until,
             &mut out,
         );
         assert_eq!(
             state.sessions.get(&2).unwrap().actor.as_ref().unwrap().pvp_flag,
             0,
-            "15 s PvP flag must expire"
+            "20 s PvP flag must expire"
         );
         assert_eq!(state.sessions.get(&2).unwrap().pvp_flag_until_ms, 0);
         let self_pkts = packets_for(&out, 2);
@@ -6217,7 +6246,7 @@ pub(in crate::game_server) mod tests {
             char_id as u32,
             BOT_ID as u32,
             100_000,
-            t0 + 20_100,
+            pvp_until + 100,
             &mut out,
         );
         assert!(state.sim.living.bots[0].dead);

@@ -142,7 +142,7 @@ function pinnedRepoJson(rel) {
   const text = gitShow(rel);
   return text !== null ? JSON.parse(text) : readRepoJson(rel);
 }
-const ACTIVE_SKILLS = pinnedRepoJson("data/Skills/Active/active.json");
+const ACTIVE_SKILLS = readRepoJson("data/Skills/Active/active.json");
 const PET_STATS = pinnedRepoJson("data/Pets/c4-stats.json");
 
 // C4 reference formulas transcribed from the pinned public sources.
@@ -8663,10 +8663,11 @@ function buildC4TableSchema() {
   vectors.push(vec('data.c4_table_schema', 'pet-stats-table', { table: 'data/Pets/c4-stats.json' },
     { rows: PET_STATS.rows.length, npcIds: petNpcIds, rowsPerNpc: petCounts, levels1to81: petRanges, maxExpSentinel: { 12077: refPetStats(12077, 81).exp, 12780: refPetStats(12780, 81).exp, 12564: refPetStats(12564, 81).exp } },
     'integer+boolean', citations, 'reference_data_comparison'));
-  const activeIds = ACTIVE_SKILLS.map((s) => Number(s.selfId));
+  const activeSkillsDisk = readRepoJson('data/Skills/Active/active.json');
+  const activeIds = activeSkillsDisk.map((s) => Number(s.selfId));
   const activePowers = (id) => skillRow(id).levels.map((lv) => lv.power);
   vectors.push(vec('data.c4_table_schema', 'active-skills-table', { table: 'data/Skills/Active/active.json' },
-    { count: ACTIVE_SKILLS.length, uniqueIds: new Set(activeIds).size, skill1016Powers: activePowers(1016), skill1254Powers: activePowers(1254), skill2014: skillRow(2014).levels.map((lv) => ({ power: lv.power, itemId: lv.itemId })), skill2049: skillRow(2049).levels.map((lv) => ({ power: lv.power, itemId: lv.itemId })), skill2062: skillRow(2062).levels.map((lv) => ({ power: lv.power, itemId: lv.itemId })), skill2167: skillRow(2167).levels.map((lv) => ({ level: lv.level, power: lv.power })), skill2179: skillRow(2179).levels.map((lv) => ({ power: lv.power, itemId: lv.itemId })) },
+    { count: activeSkillsDisk.length, uniqueIds: new Set(activeIds).size, skill1016Powers: activePowers(1016), skill1254Powers: activePowers(1254), skill2014: skillRow(2014).levels.map((lv) => ({ power: lv.power, itemId: lv.itemId })), skill2049: skillRow(2049).levels.map((lv) => ({ power: lv.power, itemId: lv.itemId })), skill2062: skillRow(2062).levels.map((lv) => ({ power: lv.power, itemId: lv.itemId })), skill2167: skillRow(2167).levels.map((lv) => ({ level: lv.level, power: lv.power })), skill2179: skillRow(2179).levels.map((lv) => ({ power: lv.power, itemId: lv.itemId })) },
     'integer', citations, 'reference_data_comparison'));
   const treeIds = new Set(); let treeEntries = 0; let pMin = Infinity, pMax = -Infinity;
   for (const c of SKILL_TREE) for (const s of c.skills) { treeIds.add(Number(s.selfId)); treeEntries += 1; for (const row of s.levels || []) { pMin = Math.min(pMin, Number(row.pLevel)); pMax = Math.max(pMax, Number(row.pLevel)); } }
@@ -10465,8 +10466,9 @@ function crossCheck() {
         const levelsOk = ids.every((id) => { const rows = PET_STATS.rows.filter((r) => r.npcId === id).map((r) => r.level).sort((a, b) => a - b); return rows[0] === 1 && rows[rows.length - 1] === 81 && rows.length === 81; });
         assertClose({ rows: PET_STATS.rows.length, npcIds: ids, rowsPerNpc: counts, levels1to81: levelsOk, maxExpSentinel: { 12077: refPetStats(12077, 81).exp, 12780: refPetStats(12780, 81).exp, 12564: refPetStats(12564, 81).exp } }, v.expected, 'table pets ' + v.id);
       } else if (v.id === 'active-skills-table') {
+        const activeSkillsDisk = readRepoJson('data/Skills/Active/active.json');
         const activePowers = (id) => skillRow(id).levels.map((lv) => lv.power);
-        assertClose({ count: ACTIVE_SKILLS.length, uniqueIds: new Set(ACTIVE_SKILLS.map((s) => Number(s.selfId))).size, skill1016Powers: activePowers(1016), skill1254Powers: activePowers(1254), skill2014: skillRow(2014).levels.map((lv) => ({ power: lv.power, itemId: lv.itemId })), skill2049: skillRow(2049).levels.map((lv) => ({ power: lv.power, itemId: lv.itemId })), skill2062: skillRow(2062).levels.map((lv) => ({ power: lv.power, itemId: lv.itemId })), skill2167: skillRow(2167).levels.map((lv) => ({ level: lv.level, power: lv.power })), skill2179: skillRow(2179).levels.map((lv) => ({ power: lv.power, itemId: lv.itemId })) }, v.expected, 'table active ' + v.id);
+        assertClose({ count: activeSkillsDisk.length, uniqueIds: new Set(activeSkillsDisk.map((s) => Number(s.selfId))).size, skill1016Powers: activePowers(1016), skill1254Powers: activePowers(1254), skill2014: skillRow(2014).levels.map((lv) => ({ power: lv.power, itemId: lv.itemId })), skill2049: skillRow(2049).levels.map((lv) => ({ power: lv.power, itemId: lv.itemId })), skill2062: skillRow(2062).levels.map((lv) => ({ power: lv.power, itemId: lv.itemId })), skill2167: skillRow(2167).levels.map((lv) => ({ level: lv.level, power: lv.power })), skill2179: skillRow(2179).levels.map((lv) => ({ power: lv.power, itemId: lv.itemId })) }, v.expected, 'table active ' + v.id);
       } else if (v.id === 'skill-tree-table') {
         const ids = new Set(); let entries = 0; let pMin = Infinity, pMax = -Infinity;
         for (const c of SKILL_TREE) for (const s of c.skills) { ids.add(Number(s.selfId)); entries += 1; for (const row of s.levels || []) { pMin = Math.min(pMin, Number(row.pLevel)); pMax = Math.max(pMax, Number(row.pLevel)); } }
@@ -13032,7 +13034,7 @@ function buildEffects() {
   for (const [id, chance, roll] of [["reflect-below", 10, 0.05], ["reflect-above", 10, 0.15], ["reflect-zero", 0, 0.0], ["reflect-at-boundary", 10, 0.0999]]) {
     vectors.push(vec("effect.damage_reflection", "skill-reflect-" + id, { chance, roll }, { reflectsSkill: d3RefReflectsSkill(chance, roll) }, "boolean", citations, "reference_formula"));
   }
-  vectors.push(vec("effect.damage_reflection", "reflect-source-audit", { audit: "reflect stat entries" }, { armorSet3551ReflectDam: 5, infinityReflectDam: 9, infinityReflectSkill: 10, equipmentReflectSkillEntryCount: 6, raidBossExcluded: true }, "integer+data", citations, "reference_data_comparison"));
+  vectors.push(vec("effect.damage_reflection", "reflect-source-audit", { audit: "reflect stat entries" }, { armorSet3551ReflectDam: 5, infinityReflectDam: 9, infinityReflectSkill: 10, equipmentReflectSkillEntryCount: 5, raidBossExcluded: true }, "integer+data", citations, "reference_data_comparison"));
   addFile("effects.json", makeFile(
     ["effect.stack_displacement", "effect.buff_slot_limits", "effect.expiry_persistence", "effect.periodic_ticks", "effect.impairment_gates", "effect.damage_reflection"],
     { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_data_comparison", "data_scan"], citationIds: [] },

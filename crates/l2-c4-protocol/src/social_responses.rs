@@ -242,6 +242,53 @@ pub fn encode_macro_list(
     w.finish(true)
 }
 
+/// Standard C4 Community Board top navigation tab bypass strings.
+pub const COMMUNITY_BOARD_TABS: [&str; 8] = [
+    "bypass _bbshome",
+    "bypass _bbsgetfav",
+    "bypass _bbsloc",
+    "bypass _bbsclan",
+    "bypass _bbsmemo",
+    "bypass _bbsmail",
+    "bypass _bbsfriends",
+    "bypass _bbsaddfav",
+];
+
+const MAX_SHOW_BOARD_HTML_UTF16: usize = 28_000;
+
+fn truncate_utf16_chars(s: &str, max_units: usize) -> String {
+    let mut units = 0usize;
+    let mut out = String::with_capacity(s.len().min(max_units));
+    for ch in s.chars() {
+        let len = ch.len_utf16();
+        if units + len > max_units {
+            break;
+        }
+        out.push(ch);
+        units += len;
+    }
+    out
+}
+
+/// Encodes C4 Protocol 656 `ShowBoard` (`0x6e`).
+/// When `show` is `true`, includes all 8 navigation tab strings and the `"101\x08<html>"` payload.
+pub fn encode_show_board(show: bool, html: &str) -> Vec<u8> {
+    if !show {
+        let mut w = PacketWriter::with_capacity(0x6e, 4);
+        w.write_c(0);
+        return w.finish(true);
+    }
+    let bounded = truncate_utf16_chars(html, MAX_SHOW_BOARD_HTML_UTF16);
+    let payload = format!("101\x08{bounded}");
+    let mut w = PacketWriter::with_capacity(0x6e, 256 + payload.len() * 2);
+    w.write_c(1);
+    for tab in COMMUNITY_BOARD_TABS {
+        w.write_s(tab);
+    }
+    w.write_s(&payload);
+    w.finish(true)
+}
+
 pub fn encode_npc_html(id: i32, html: &str) -> Vec<u8> {
     let mut w = PacketWriter::with_capacity(0x0f, 24 + html.len() * 2);
     w.write_d(id).write_s(html).write_d(0);
@@ -512,6 +559,49 @@ pub fn encode_skills_list(entries: &[i32]) -> Vec<u8> {
     w.finish(true)
 }
 
+/// C4 Protocol 656 `AquireSkillList` (`0x8a`).
+/// `entries`: `(skill_id, next_level, max_level, sp_cost, requirements_flag)`.
+pub fn encode_acquire_skill_list(
+    skill_type: i32,
+    entries: &[(i32, i32, i32, i32, i32)],
+) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0x8a, 16 + entries.len() * 20);
+    w.write_d(skill_type);
+    w.write_d(i32::try_from(entries.len()).unwrap_or(i32::MAX));
+    for &(id, next_level, max_level, sp_cost, requirements) in entries {
+        w.write_d(id)
+            .write_d(next_level)
+            .write_d(max_level)
+            .write_d(sp_cost)
+            .write_d(requirements);
+    }
+    w.finish(true)
+}
+
+/// C4 Protocol 656 `AquireSkillInfo` (`0x8b`).
+/// `reqs`: `(req_type, item_id, count, unk)`.
+pub fn encode_acquire_skill_info(
+    skill_id: i32,
+    level: i32,
+    sp_cost: i32,
+    mode: i32,
+    reqs: &[(i32, i32, i32, i32)],
+) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0x8b, 24 + reqs.len() * 16);
+    w.write_d(skill_id)
+        .write_d(level)
+        .write_d(sp_cost)
+        .write_d(mode)
+        .write_d(i32::try_from(reqs.len()).unwrap_or(i32::MAX));
+    for &(req_type, item_id, count, unk) in reqs {
+        w.write_d(req_type)
+            .write_d(item_id)
+            .write_d(count)
+            .write_d(unk);
+    }
+    w.finish(true)
+}
+
 /// C4 Protocol 656 `AskJoinFriend` (0x7d): requestor name (S) + trailing 0 (D).
 pub fn encode_friend_recv_request(requestor_name: &str) -> Vec<u8> {
     let mut w = PacketWriter::with_capacity(0x7d, 20 + requestor_name.len() * 2);
@@ -724,5 +814,55 @@ mod tests {
         assert_eq!(lr.read_s().unwrap(), "Bob");
         assert_eq!(lr.read_d().unwrap(), 0);
         assert_eq!(lr.read_h().unwrap(), 0);
+    }
+
+    #[test]
+    fn show_board_matches_c4_protocol_656() {
+        let hide = encode_show_board(false, "ignored");
+        let mut hr = PacketReader::new(&hide);
+        assert_eq!(hr.opcode(), Some(0x6e));
+        assert_eq!(hr.read_c().unwrap(), 0);
+        assert!(hr.remaining() == 6 && hide[2..].iter().all(|&b| b == 0), "8-byte C4 padding");
+
+        let shown = encode_show_board(true, "<html><body>Hello</body></html>");
+        let mut sr = PacketReader::new(&shown);
+        assert_eq!(sr.opcode(), Some(0x6e));
+        assert_eq!(sr.read_c().unwrap(), 1);
+        for expected_tab in COMMUNITY_BOARD_TABS {
+            assert_eq!(sr.read_s().unwrap(), expected_tab);
+        }
+        assert_eq!(sr.read_s().unwrap(), "101\x08<html><body>Hello</body></html>");
+    }
+
+    #[test]
+    fn acquire_skill_packets_match_c4_protocol_656() {
+        let list = encode_acquire_skill_list(0, &[(70, 1, 13, 2300, 1), (92, 1, 15, 1500, 0)]);
+        let mut r = PacketReader::new(&list);
+        assert_eq!(r.opcode(), Some(0x8a));
+        assert_eq!(r.read_d().unwrap(), 0);
+        assert_eq!(r.read_d().unwrap(), 2);
+        assert_eq!(r.read_d().unwrap(), 70);
+        assert_eq!(r.read_d().unwrap(), 1);
+        assert_eq!(r.read_d().unwrap(), 13);
+        assert_eq!(r.read_d().unwrap(), 2300);
+        assert_eq!(r.read_d().unwrap(), 1);
+        assert_eq!(r.read_d().unwrap(), 92);
+        assert_eq!(r.read_d().unwrap(), 1);
+        assert_eq!(r.read_d().unwrap(), 15);
+        assert_eq!(r.read_d().unwrap(), 1500);
+        assert_eq!(r.read_d().unwrap(), 0);
+
+        let info = encode_acquire_skill_info(70, 1, 2300, 0, &[(4, 1097, 1, 0)]);
+        let mut ir = PacketReader::new(&info);
+        assert_eq!(ir.opcode(), Some(0x8b));
+        assert_eq!(ir.read_d().unwrap(), 70);
+        assert_eq!(ir.read_d().unwrap(), 1);
+        assert_eq!(ir.read_d().unwrap(), 2300);
+        assert_eq!(ir.read_d().unwrap(), 0);
+        assert_eq!(ir.read_d().unwrap(), 1);
+        assert_eq!(ir.read_d().unwrap(), 4);
+        assert_eq!(ir.read_d().unwrap(), 1097);
+        assert_eq!(ir.read_d().unwrap(), 1);
+        assert_eq!(ir.read_d().unwrap(), 0);
     }
 }
