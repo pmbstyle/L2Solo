@@ -2128,6 +2128,12 @@ impl GameServer {
             boot_epoch_ms,
         );
         clan_hall::hydrate_clan_hall_doors(&world_data, &store, &mut npc_world);
+        siege::hydrate_castle_doors(
+            sim.config.sieges.door_hp_scale,
+            &mut aoi_grid,
+            &mut npc_world.siege_runtime,
+            &mut geodata,
+        );
         if let Ok(st) = store.lock() {
             match st.fetch_all_clan_wars() {
                 Ok(wars) => {
