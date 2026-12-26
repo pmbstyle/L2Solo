@@ -3750,13 +3750,15 @@ fn request_skills_list_ids(client: &mut C4WireClient, timeout: Duration) -> Resu
     Ok(sl.skills.into_iter().map(|sk| sk.id).collect())
 }
 
-fn oly_spawn_isolated_harness(
+fn oly_spawn_isolated_harness_window(
     config: &OracleConfig,
     temp_prefix: &'static str,
+    window_start_hour: i64,
+    window_end_hour: i64,
     prep_seconds: i64,
 ) -> Result<(ServerHarness, u16, std::path::PathBuf), String> {
     let ini = format!(
-        "{}\n[General]\nspRate = 25000\n\n[Olympiad]\nwindowStartHour = 0\nwindowEndHour = 24\npreNoticeSeconds = 0\nprepSeconds = {prep_seconds}\nmatchSeconds = 60\nminParticipants = 2\n",
+        "{}\n[General]\nspRate = 25000\n\n[Olympiad]\nwindowStartHour = {window_start_hour}\nwindowEndHour = {window_end_hour}\npreNoticeSeconds = 0\nprepSeconds = {prep_seconds}\nmatchSeconds = 60\nminParticipants = 2\n",
         oracle_base_ini_content()
     );
     let opts = HarnessOptions {
@@ -3776,6 +3778,14 @@ fn oly_spawn_isolated_harness(
     let port = harness.game_port();
     let db_path = harness.db_path().to_path_buf();
     Ok((harness, port, db_path))
+}
+
+fn oly_spawn_isolated_harness(
+    config: &OracleConfig,
+    temp_prefix: &'static str,
+    prep_seconds: i64,
+) -> Result<(ServerHarness, u16, std::path::PathBuf), String> {
+    oly_spawn_isolated_harness_window(config, temp_prefix, 0, 24, prep_seconds)
 }
 
 fn oly_finish_harness(mut harness: ServerHarness) -> Result<(), String> {
@@ -3945,23 +3955,31 @@ fn oly_admin_settle_cmd(client: &mut C4WireClient, timeout: Duration) -> Result<
         .ok_or_else(|| "admin-settle-olympiad lacked Admin confirmation text".to_string())
 }
 
-fn oly_prepare_duelist(
+fn oly_prepare_third_class(
     client: &mut C4WireClient,
     char_name: &str,
+    class_path: &[i32],
     timeout: Duration,
 ) -> Result<(), String> {
     admin_set_level(client, 76, timeout)?;
-    admin_change_class(client, 1, timeout)?;
-    client.pump(Duration::from_millis(80));
-    admin_change_class(client, 2, timeout)?;
-    client.pump(Duration::from_millis(80));
-    admin_change_class(client, 88, timeout)?;
-    client.pump(Duration::from_millis(120));
+    for &cid in class_path {
+        admin_change_class(client, cid, timeout)?;
+        client.pump(Duration::from_millis(80));
+    }
+    client.pump(Duration::from_millis(60));
     let (_, ok, diag) = oly_grant_noblesse_cmd(client, char_name, timeout)?;
     if !ok {
         return Err(format!("admin-grant-noblesse failed for {char_name}: {diag}"));
     }
     Ok(())
+}
+
+fn oly_prepare_duelist(
+    client: &mut C4WireClient,
+    char_name: &str,
+    timeout: Duration,
+) -> Result<(), String> {
+    oly_prepare_third_class(client, char_name, &[1, 2, 88], timeout)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -4121,6 +4139,67 @@ fn oly_run_live_1v1_match(
         ));
     }
     Ok(())
+}
+
+fn run_olympiad_closed_window_probe(
+    config: &OracleConfig,
+    timeout: Duration,
+) -> Result<String, String> {
+    let utc_hour = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| format!("system clock before epoch: {e}"))?
+        .as_secs()
+        / 3600
+        % 24;
+    // Pick a 1-hour window strictly outside the current UTC hour (min 1h margin).
+    let (closed_start, closed_end) = if utc_hour < 20 { (21, 22) } else { (1, 2) };
+    let (harness, port, db_path) = oly_spawn_isolated_harness_window(
+        config,
+        "l2-oracle-d8-oly-closed-",
+        closed_start,
+        closed_end,
+        3,
+    )?;
+    let probe = (|| -> Result<String, String> {
+        let mut c = login_or_create_char(port, "oly_cl1", "OlyClosed1", 0, timeout)?.0;
+        // Make character fully eligible (Lv76 Duelist + Noblesse + 18 pts) so only
+        // `!is_window_open()` can reject registration.
+        oly_prepare_duelist(&mut c, "OlyClosed1", timeout)?;
+        if !matches!(query_olympiad_noble_ro(&db_path, "OlyClosed1")?, Some((true, 18, 0, 0, 0, 0, 0, 0))) {
+            return Err("closed-window Noblesse precondition failed".to_string());
+        }
+        let _ = oly_talk_to_template_at(
+            &mut c,
+            GODDARD_OLYMPIAD_MANAGER_ID,
+            GODDARD_OLYMPIAD_MANAGER_SPOT.0,
+            GODDARD_OLYMPIAD_MANAGER_SPOT.1,
+            GODDARD_OLYMPIAD_MANAGER_SPOT.2,
+            timeout,
+        )?;
+        let c_html = oly_expect_refusal(
+            &mut c,
+            "olympiad register-classed",
+            "The Grand Olympiad competition window is currently closed.",
+            timeout,
+        )?;
+        let nc_html = oly_expect_refusal(
+            &mut c,
+            "olympiad register-nonclassed",
+            "The Grand Olympiad competition window is currently closed.",
+            timeout,
+        )?;
+        if !c_html.contains("Queued: No") || !nc_html.contains("Queued: No") {
+            return Err("closed-window refusal HTML did not show Queued: No".to_string());
+        }
+        c.logout_graceful(Duration::from_secs(2));
+        Ok(format!(
+            "closed_window={closed_start}..{closed_end}Z (utc={utc_hour}Z) eligible Lv76 Noblesse classed+nonclassed refused with exact closed-window notice + af>=2 + Queued: No"
+        ))
+    })();
+    let stop_res = oly_finish_harness(harness);
+    let msg = probe?;
+    stop_res?;
+    Ok(msg)
 }
 
 fn run_olympiad_competition_live_probe(
@@ -4445,37 +4524,59 @@ fn run_olympiad_hero_live_probe(
             return Err("non-hero Hero Voice unexpectedly reached observer".to_string());
         }
 
+        let mut c3 = login_or_create_char(port, "hero_c3", "HeroChar3", 0, timeout)?.0;
+        let mut c4 = login_or_create_char(port, "hero_c4", "HeroChar4", 0, timeout)?.0;
+        let c3_id = c3.actor_id().ok_or_else(|| "missing c3 actor_id".to_string())?;
+        let c4_id = c4.actor_id().ok_or_else(|| "missing c4 actor_id".to_string())?;
+
         oly_prepare_duelist(&mut c1, "HeroChar1", timeout)?;
         oly_equip_duelist_gear(&mut c1, "HeroChar1", timeout)?;
         oly_prepare_duelist(&mut c2, "HeroChar2", timeout)?;
+        // Separate class (Phoenix Knight 90: 0->4->5->90) for the live `<5`-match negative control.
+        oly_prepare_third_class(&mut c3, "HeroChar3", &[4, 5, 90], timeout)?;
+        oly_equip_duelist_gear(&mut c3, "HeroChar3", timeout)?;
+        oly_prepare_third_class(&mut c4, "HeroChar4", &[4, 5, 90], timeout)?;
 
         // Execute 5 live 1v1 matches: c1 wins 5 (18->24->28->31->33->34), c2 loses 5 (18->12->8->5->3->2).
         for round in 0..5 {
             oly_run_live_1v1_match(&mut c1, &mut c2, c1_id, c2_id, false, round == 0, timeout)?;
         }
+        // Negative control: c3 wins 4/4 matches (18->24->28->31->33) as sole class-90 winner (< hero_min_matches=5).
+        for _ in 0..4 {
+            oly_run_live_1v1_match(&mut c3, &mut c4, c3_id, c4_id, false, false, timeout)?;
+        }
         let n1_pre = query_olympiad_noble_ro(&db_path, "HeroChar1")?;
         let n2_pre = query_olympiad_noble_ro(&db_path, "HeroChar2")?;
+        let n3_pre = query_olympiad_noble_ro(&db_path, "HeroChar3")?;
         if !matches!(n1_pre, Some((true, 34, 5, 5, 0, 0, 0, 0)))
             || !matches!(n2_pre, Some((true, 2, 5, 0, 5, 0, 0, 0)))
+            || !matches!(n3_pre, Some((true, 33, 4, 4, 0, 0, 0, 0)))
             || query_hero_row_ro(&db_path, "HeroChar1")?.is_some()
+            || query_hero_row_ro(&db_path, "HeroChar3")?.is_some()
         {
-            return Err(format!("pre-settle 5-match state unexpected: c1={n1_pre:?} c2={n2_pre:?}"));
+            return Err(format!("pre-settle match state unexpected: c1={n1_pre:?} c2={n2_pre:?} c3={n3_pre:?}"));
         }
 
-        // Trigger real cycle settlement (1 -> 2): c1 enters Standby Hero, c2 excluded (0 wins), season resets.
+        // Trigger real cycle settlement (1 -> 2): c1 enters Standby Hero, c2 (0 wins) and c3 (4<5 matches) excluded, season resets.
         let settle1 = oly_admin_settle_cmd(&mut c1, timeout)?;
         let h1_st = query_hero_row_ro(&db_path, "HeroChar1")?;
         let h2_st = query_hero_row_ro(&db_path, "HeroChar2")?;
+        let h3_st = query_hero_row_ro(&db_path, "HeroChar3")?;
         let n1_post = query_olympiad_noble_ro(&db_path, "HeroChar1")?;
         let n2_post = query_olympiad_noble_ro(&db_path, "HeroChar2")?;
+        let n3_post = query_olympiad_noble_ro(&db_path, "HeroChar3")?;
         if !settle1.contains("1 -> 2")
             || !matches!(h1_st, Some((88, 2, true, false, None, 1)))
             || h2_st.is_some()
+            || h3_st.is_some()
             || !matches!(n1_post, Some((true, 0, 0, 0, 0, 34, 1, 2)))
             || !matches!(n2_post, Some((true, 0, 0, 0, 0, 2, 0, 0)))
+            || !matches!(n3_post, Some((true, 0, 0, 0, 0, 33, 0, 0)))
         {
-            return Err(format!("cycle1 settlement mismatch: msg={settle1} h1={h1_st:?} h2={h2_st:?} n1={n1_post:?} n2={n2_post:?}"));
+            return Err(format!("cycle1 settlement mismatch: msg={settle1} h1={h1_st:?} h2={h2_st:?} h3={h3_st:?} n1={n1_post:?} n2={n2_post:?} n3={n3_post:?}"));
         }
+        c4.logout_graceful(Duration::from_secs(2));
+        c3.logout_graceful(Duration::from_secs(2));
 
         // Negative control: Standby Hero cannot broadcast Hero Voice.
         let seq_hv_obs_sb = c2.next_seq();
@@ -4537,8 +4638,13 @@ fn run_olympiad_hero_live_probe(
             return Err(format!("Hero activate mismatch: ui={act_ui:?} ci={act_ci:?} html={}", truncate_chars(&act_html, 160)));
         }
 
-        // Verify C4 skill exclusion: post-C4 active Hero skills (395/396/1374..1376) are NOT granted.
+        // Verify C4 skill exclusion with positive control: all 8 Noblesse skills remain present
+        // (rules out a vacuous empty SkillsList), while post-C4 active Hero skills are absent.
         let hero_skills = request_skills_list_ids(&mut c1, timeout)?;
+        let missing_noble_skills: Vec<i32> = OLY_NOBLESSE_SKILL_IDS.iter().copied().filter(|id| !hero_skills.contains(id)).collect();
+        if !missing_noble_skills.is_empty() {
+            return Err(format!("Hero SkillsList(0x58) positive control missing Noblesse skills: {missing_noble_skills:?} (total={})", hero_skills.len()));
+        }
         let leaked_post_c4: Vec<i32> = OLY_POST_C4_HERO_SKILL_IDS.iter().copied().filter(|id| hero_skills.contains(id)).collect();
         if !leaked_post_c4.is_empty() {
             return Err(format!("post-C4 active Hero skills unexpectedly granted: {leaked_post_c4:?}"));
@@ -4597,10 +4703,27 @@ fn run_olympiad_hero_live_probe(
             return Err("duplicate Hero weapon 6612 unexpectedly granted".to_string());
         }
 
-        // Live protection negative controls: destroy (0x59), drop (0x12), and trade-add on 6611 must fail with 0x25.
+        // Live protection negative controls paired with same-fixture positive controls on Stem (1864).
+        let stem_oid = oly_give_item_cmd(&mut c1, "HeroChar1", 1864, 3, timeout)?;
+        if query_item_amount_ro(&db_path, "HeroChar1", 1864)? != 3 {
+            return Err("disposable control item Stem (1864) qty != 3".to_string());
+        }
+
         let seq_del = c1.next_seq();
         destroy_item_wire_local(&mut c1, wpn_oid, 1)?;
         c1.wait_packet(seq_del, timeout, |p| p.opcode == Some(0x25))?;
+        let seq_del_pos = c1.next_seq();
+        destroy_item_wire_local(&mut c1, stem_oid, 1)?;
+        c1.wait_packet(seq_del_pos, timeout, |p| {
+            p.opcode == Some(0x1b)
+                && decode_items_list(&p.body)
+                    .is_ok_and(|l| l.items.iter().any(|i| i.object_id == stem_oid && i.amount == 2))
+        })?;
+        if c1.packets_from(seq_del_pos).any(|p| p.opcode == Some(0x25))
+            || query_item_amount_ro(&db_path, "HeroChar1", 1864)? != 2
+        {
+            return Err("destroy positive control on Stem (1864) failed".to_string());
+        }
 
         let seq_drp = c1.next_seq();
         c1.drop_item(
@@ -4611,6 +4734,24 @@ fn run_olympiad_hero_live_probe(
             GODDARD_MONUMENT_HEROES_SPOT.2,
         )?;
         c1.wait_packet(seq_drp, timeout, |p| p.opcode == Some(0x25))?;
+        let seq_drp_pos = c1.next_seq();
+        c1.drop_item(
+            stem_oid,
+            1,
+            GODDARD_MONUMENT_HEROES_SPOT.0,
+            GODDARD_MONUMENT_HEROES_SPOT.1,
+            GODDARD_MONUMENT_HEROES_SPOT.2,
+        )?;
+        c1.wait_packet(seq_drp_pos, timeout, |p| {
+            p.opcode == Some(0x1b)
+                && decode_items_list(&p.body)
+                    .is_ok_and(|l| l.items.iter().any(|i| i.object_id == stem_oid && i.amount == 1))
+        })?;
+        if c1.packets_from(seq_drp_pos).any(|p| p.opcode == Some(0x25))
+            || query_item_amount_ro(&db_path, "HeroChar1", 1864)? != 1
+        {
+            return Err("drop positive control on Stem (1864) failed".to_string());
+        }
 
         let seq_tr2 = c2.next_seq();
         c1.trade_request(c2_id)?;
@@ -4626,11 +4767,22 @@ fn run_olympiad_hero_live_probe(
         if c2.packets_from(seq_ta2).any(|p| p.opcode == Some(0x21)) {
             return Err("Hero weapon 6611 unexpectedly entered trade".to_string());
         }
+        // Same-trade positive control: normal Stem (1864) MUST add cleanly to both windows.
+        let seq_ta_pos1 = c1.next_seq();
+        let seq_ta_pos2 = c2.next_seq();
+        c1.add_trade_item(stem_oid, 1, 1)?;
+        c1.wait_packet(seq_ta_pos1, timeout, |p| p.opcode == Some(0x20))?;
+        c2.wait_packet(seq_ta_pos2, timeout, |p| p.opcode == Some(0x21))?;
+        if c1.packets_from(seq_ta_pos1).any(|p| p.opcode == Some(0x25)) {
+            return Err("trade-add positive control on Stem (1864) emitted ActionFailed(0x25)".to_string());
+        }
         c1.trade_done(0)?;
         c1.pump(Duration::from_millis(80));
         c2.pump(Duration::from_millis(80));
-        if query_item_amount_ro(&db_path, "HeroChar1", OLY_HERO_BLADE_ID)? != 1 {
-            return Err("Hero weapon 6611 was destroyed/dropped/traded".to_string());
+        if query_item_amount_ro(&db_path, "HeroChar1", OLY_HERO_BLADE_ID)? != 1
+            || query_item_amount_ro(&db_path, "HeroChar1", 1864)? != 1
+        {
+            return Err("Hero weapon 6611 or cancelled Stem (1864) inventory mutated".to_string());
         }
 
         // Return Hero weapon -> removes 6611, returns Hero to standby (is_hero=0 in UserInfo+CharInfo).
@@ -4712,7 +4864,7 @@ fn run_olympiad_hero_live_probe(
 
         c2.logout_graceful(Duration::from_secs(2));
         c1_re.logout_graceful(Duration::from_secs(2));
-        Ok("5 live 1v1 matches + admin-settle-olympiad (1->2 standby, season reset) + activate aura (UserInfo+CharInfo is_hero=1) + post-C4 skill exclusion + Hero Voice cooldown + 6611 claim/dup/destroy/drop/trade/return + 6621 relog + cycle 2->3 impound".to_string())
+        Ok("5 live 1v1 matches + <5-match (4w/4m class 90) & 0-win neg controls + admin-settle-olympiad (1->2 standby, season reset) + activate aura (UserInfo+CharInfo is_hero=1) + 8/8 Noblesse skills pos / post-C4 exclusion neg + Hero Voice cooldown + 6611 claim/dup/destroy/drop/trade (with Stem 1864 pos controls)/return + 6621 relog + cycle 2->3 impound".to_string())
     })();
     let stop_res = oly_finish_harness(harness);
     let msg = probe?;
@@ -9704,26 +9856,16 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 if !html.contains("Grand Olympiad Manager:") || !html.contains("olympiad register-classed") {
                     return Err(format!("unexpected Olympiad Manager HTML: {}", truncate_chars(&html, 180)));
                 }
-                let seq_reg = c1.next_seq();
-                c1.bypass("olympiad register-classed")?;
-                let reg_pkt = c1.wait_packet(seq_reg, timeout, |p| p.opcode == Some(0x0f))?;
-                let reg_html = decode_npc_html_message(&reg_pkt.body)
-                    .map_err(|e| format!("decode olympiad register HTML: {e:?}"))?
-                    .html;
-                let exact_refusal = reg_html.contains("The Grand Olympiad competition window is currently closed.")
-                    || reg_html.contains("Only Noblesse characters may enter the Grand Olympiad.");
-                if !exact_refusal || !reg_html.contains("Queued: No") {
-                    return Err(format!("olympiad register-classed lacked exact refusal notice: {}", truncate_chars(&reg_html, 180)));
-                }
                 Ok(format!(
-                    "olympiad_vecs={comp_n}; wired={}/{} kernels; Goddard Manager ({GODDARD_OLYMPIAD_MANAGER_ID}) returned exact refusal notice",
+                    "olympiad_vecs={comp_n}; wired={}/{} kernels; Goddard Manager ({GODDARD_OLYMPIAD_MANAGER_ID}) menu verified",
                     wired.len(),
                     syms.len()
                 ))
             })();
             let oly_comp_live = oly_comp_res.and_then(|smoke_msg| {
+                let closed_msg = run_olympiad_closed_window_probe(config, timeout)?;
                 let live_msg = run_olympiad_competition_live_probe(config, timeout)?;
-                Ok(format!("{smoke_msg}; {live_msg}"))
+                Ok(format!("{smoke_msg}; {closed_msg}; {live_msg}"))
             });
             match oly_comp_live {
                 Ok(msg) => ctx.pass_with_rule("clans_economy_endgame::olympiad_competition", GROUP_ENDGAME, "olympiad.competition", msg),
