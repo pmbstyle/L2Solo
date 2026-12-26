@@ -27,11 +27,14 @@ use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use l2_clan_core::clan_hall::evaluate_clan_hall_regen;
+use l2_c4_protocol::wire::{PacketReader, PacketWriter};
 use l2_clan_core::lifecycle::{
     alliance_oust_penalty_expiry, check_set_clan_crest, clan_dissolve_expiries, clan_join_cooldown,
-    clan_oust_penalty_expiry, evaluate_alliance_cooldowns, ALLIANCE_OUST_DISMISS_PENALTY_HOURS,
-    CLAN_JOIN_COOLDOWN_MS, CLAN_PRIV_VIEW_WAREHOUSE, MAX_CLAN_CREST_BYTES,
+    clan_oust_penalty_expiry, evaluate_alliance_cooldowns, is_high_range_crest_id,
+    ALLIANCE_OUST_DISMISS_PENALTY_HOURS, CLAN_JOIN_COOLDOWN_MS, CLAN_PRIV_VIEW_WAREHOUSE,
+    MAX_CLAN_CREST_BYTES,
 };
+use l2_clan_core::rules::member_limit;
 use l2_items_core::enchant_rules::crystal_count;
 use l2_items_core::fishing::{
     is_extractable_fish_item, SKILL_FISHING, SKILL_PUMPING, SKILL_REELING,
@@ -87,10 +90,11 @@ use crate::wire_client::{
     decode_magic_skill_launched, decode_magic_skill_use, decode_npc_html_message, decode_npc_info, decode_npc_info_header,
     decode_purchase_list, decode_recipe_book_item_list, decode_recipe_item_make_info,
     decode_recipe_shop_item_info, decode_recipe_shop_manage_list, decode_recipe_shop_msg,
-    decode_recipe_shop_sell_list, decode_skills_list, decode_spawn_item, decode_speak,
-    decode_ssq_status, decode_status_update, decode_system_message, decode_teleport_to_location, decode_user_info,
-    decode_warehouse_list, ex_sub_opcode, C4WireClient, RecipeShopManageListPacket,
-    RecipeShopSellListPacket, SsqStatusDecoded, SysMsgParam,
+    decode_recipe_shop_sell_list, decode_show_board, decode_skills_list, decode_spawn_item,
+    decode_speak, decode_ssq_status, decode_status_update, decode_system_message,
+    decode_teleport_to_location, decode_user_info, decode_warehouse_list, ex_sub_opcode,
+    C4WireClient, RecipeShopManageListPacket, RecipeShopSellListPacket, SsqStatusDecoded,
+    SysMsgParam,
 };
 
 pub(crate) const GROUP: &str = "c4_endgame_systems";
@@ -6954,7 +6958,10 @@ fn read_char_item_qty_ro(db_path: &Path, char_name: &str, self_id: i32) -> Resul
 fn send_bypass_html(c: &mut C4WireClient, cmd: &str, timeout: Duration) -> Result<String, String> {
     let seq = c.next_seq();
     c.bypass(cmd)?;
-    let pkt = c.wait_packet(seq, timeout, |p| p.opcode == Some(0x0f))?;
+    let pkt = c.wait_packet(seq, timeout, |p| p.opcode == Some(0x0f)).map_err(|e| {
+        let ops: Vec<String> = c.packets_from(seq).map(|p| format!("{:?}", p.opcode)).collect();
+        format!("wait html 0x0f for '{cmd}': {e} ops={ops:?}")
+    })?;
     let dec = decode_npc_html_message(&pkt.body).map_err(|e| format!("decode html for {cmd}: {e}"))?;
     Ok(dec.html)
 }
@@ -6962,7 +6969,7 @@ fn send_bypass_html(c: &mut C4WireClient, cmd: &str, timeout: Duration) -> Resul
 fn fetch_skills_list(c: &mut C4WireClient, timeout: Duration) -> Result<Vec<i32>, String> {
     let seq = c.next_seq();
     c.send_raw(&[0x3f])?;
-    let pkt = c.wait_packet(seq, timeout, |p| p.opcode == Some(0x58))?;
+    let pkt = c.wait_packet(seq, timeout, |p| p.opcode == Some(0x58)).map_err(|e| format!("wait SkillsList 0x58: {e}"))?;
     let dec = decode_skills_list(&pkt.body).map_err(|e| format!("decode SkillsList: {e}"))?;
     Ok(dec.skills.into_iter().map(|s| s.id).collect())
 }
@@ -9565,6 +9572,22 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 check_d7_clan_hall_auction_and_functions(config),
             );
         }
+        if config.matches_check("c4_endgame_systems::clan_lv3_to_5_skills_notices") {
+            record_check(
+                &mut ctx,
+                "c4_endgame_systems::clan_lv3_to_5_skills_notices",
+                GROUP,
+                check_d7_clan_lv3_to_5_skills_notices(config),
+            );
+        }
+        if config.matches_check("c4_endgame_systems::alliance_full_lifecycle") {
+            record_check(
+                &mut ctx,
+                "c4_endgame_systems::alliance_full_lifecycle",
+                GROUP,
+                check_d7_alliance_full_lifecycle(config),
+            );
+        }
         let elapsed = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
         return ctx.into_result(&[GROUP], elapsed);
     }
@@ -9777,6 +9800,1384 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     ctx.into_result(&[GROUP], elapsed)
 }
 
+
+struct PledgeInfoUpdateDecoded {
+    clan_id: i32,
+    crest_id: i32,
+    level: i32,
+    ally_id: i32,
+    ally_name: String,
+    ally_crest_id: i32,
+}
+
+struct UserInfoClanFields {
+    actor_id: i32,
+    title: String,
+    clan_id: i32,
+    ally_id: i32,
+    ally_crest_id: i32,
+}
+
+struct AllianceRoRow {
+    id: i64,
+    leader_clan_id: i64,
+    crest_id: i32,
+    oust_penalty_expiry: i64,
+}
+
+fn send_bypass_show_board(
+    c: &mut C4WireClient,
+    cmd: &str,
+    timeout: Duration,
+) -> Result<String, String> {
+    let seq = c.next_seq();
+    c.bypass(cmd)?;
+    let pkt = c.wait_packet(seq, timeout, |p| p.opcode == Some(0x6e)).map_err(|e| format!("wait ShowBoard 0x6e for {cmd}: {e}"))?;
+    let dec = decode_show_board(&pkt.body)
+        .map_err(|e| format!("decode ShowBoard for '{cmd}': {e}"))?;
+    Ok(dec.html)
+}
+
+fn request_give_nick_name(c: &mut C4WireClient, name: &str, title: &str) -> Result<(), String> {
+    let mut w = PacketWriter::new(0x55);
+    w.write_s(name).write_s(title);
+    c.send_packet(w)
+}
+
+fn request_pledge_crest(c: &mut C4WireClient, crest_id: i32) -> Result<(), String> {
+    let mut w = PacketWriter::new(0x68);
+    w.write_d(crest_id);
+    c.send_packet(w)
+}
+
+fn decode_pledge_crest_pkt(buf: &[u8]) -> Option<(i32, Vec<u8>)> {
+    if buf.first() != Some(&0x6c) {
+        return None;
+    }
+    let mut r = PacketReader::new(buf);
+    let crest_id = r.read_d().ok()?;
+    let len = usize::try_from(r.read_d().ok()?).ok()?;
+    let data = r.read_b(len).ok()?.to_vec();
+    Some((crest_id, data))
+}
+
+fn request_join_ally(c: &mut C4WireClient, target_id: i32) -> Result<(), String> {
+    let mut w = PacketWriter::new(0x82);
+    w.write_d(target_id);
+    c.send_packet(w)
+}
+
+fn request_answer_join_ally(c: &mut C4WireClient, answer: i32) -> Result<(), String> {
+    let mut w = PacketWriter::new(0x83);
+    w.write_d(answer);
+    c.send_packet(w)
+}
+
+fn request_withdrawal_ally(c: &mut C4WireClient) -> Result<(), String> {
+    c.send_packet(PacketWriter::new(0x84))
+}
+
+fn request_oust_ally(c: &mut C4WireClient, clan_name: &str) -> Result<(), String> {
+    let mut w = PacketWriter::new(0x85);
+    w.write_s(clan_name);
+    c.send_packet(w)
+}
+
+fn request_dismiss_ally(c: &mut C4WireClient) -> Result<(), String> {
+    c.send_packet(PacketWriter::new(0x86))
+}
+
+fn request_set_ally_crest(c: &mut C4WireClient, data: &[u8]) -> Result<(), String> {
+    let len_i32 = i32::try_from(data.len())
+        .map_err(|_| format!("ally crest length overflow: {}", data.len()))?;
+    let mut w = PacketWriter::with_capacity(0x87, 8 + data.len());
+    w.write_d(len_i32).write_b(data);
+    c.send_packet(w)
+}
+
+fn request_ally_crest(c: &mut C4WireClient, crest_id: i32) -> Result<(), String> {
+    let mut w = PacketWriter::new(0x88);
+    w.write_d(crest_id);
+    c.send_packet(w)
+}
+
+fn request_ally_info(c: &mut C4WireClient) -> Result<(), String> {
+    c.send_packet(PacketWriter::new(0x8e))
+}
+
+fn decode_ask_join_ally_pkt(buf: &[u8]) -> Option<(i32, String)> {
+    if buf.first() != Some(&0xa8) {
+        return None;
+    }
+    let mut r = PacketReader::new(buf);
+    let requestor_id = r.read_d().ok()?;
+    let requestor_name = r.read_s().ok()?;
+    Some((requestor_id, requestor_name))
+}
+
+fn decode_ally_crest_pkt(buf: &[u8]) -> Option<(i32, Vec<u8>)> {
+    if buf.first() != Some(&0xae) {
+        return None;
+    }
+    let mut r = PacketReader::new(buf);
+    let crest_id = r.read_d().ok()?;
+    let len = usize::try_from(r.read_d().ok()?).ok()?;
+    let data = r.read_b(len).ok()?.to_vec();
+    Some((crest_id, data))
+}
+
+fn decode_pledge_show_info_update_pkt(buf: &[u8]) -> Option<PledgeInfoUpdateDecoded> {
+    if buf.first() != Some(&0x88) {
+        return None;
+    }
+    let mut r = PacketReader::new(buf);
+    let clan_id = r.read_d().ok()?;
+    let crest_id = r.read_d().ok()?;
+    let level = r.read_d().ok()?;
+    let _castle_id = r.read_d().ok()?;
+    let _ch_id = r.read_d().ok()?;
+    let _zero1 = r.read_d().ok()?;
+    let _leader_level = r.read_d().ok()?;
+    let _dissolving = r.read_d().ok()?;
+    let _zero2 = r.read_d().ok()?;
+    let ally_id = r.read_d().ok()?;
+    let ally_name = r.read_s().ok()?;
+    let ally_crest_id = r.read_d().ok()?;
+    let _zero3 = r.read_d().ok()?;
+    Some(PledgeInfoUpdateDecoded {
+        clan_id,
+        crest_id,
+        level,
+        ally_id,
+        ally_name,
+        ally_crest_id,
+    })
+}
+
+fn decode_user_info_clan_fields(buf: &[u8]) -> Option<UserInfoClanFields> {
+    if buf.first() != Some(&0x04) {
+        return None;
+    }
+    let mut r = PacketReader::new(buf);
+    for _ in 0..4 {
+        r.read_d().ok()?;
+    }
+    let actor_id = r.read_d().ok()?;
+    let _name = r.read_s().ok()?;
+    for _ in 0..71 {
+        r.read_d().ok()?;
+    }
+    for _ in 0..4 {
+        r.read_f().ok()?;
+    }
+    for _ in 0..4 {
+        r.read_d().ok()?;
+    }
+    let title = r.read_s().ok()?;
+    let clan_id = r.read_d().ok()?;
+    let _crest_id = r.read_d().ok()?;
+    let ally_id = r.read_d().ok()?;
+    let ally_crest_id = r.read_d().ok()?;
+    Some(UserInfoClanFields {
+        actor_id,
+        title,
+        clan_id,
+        ally_id,
+        ally_crest_id,
+    })
+}
+
+fn read_char_title_ro(db_path: &Path, char_name: &str) -> Result<String, String> {
+    let conn = open_db_readonly(db_path)?;
+    conn.query_row(
+        "SELECT title FROM characters WHERE name = ?1",
+        rusqlite::params![char_name],
+        |r| r.get(0),
+    )
+    .map_err(|e| format!("read title for {char_name}: {e}"))
+}
+
+fn read_char_skill_ids_ro(db_path: &Path, char_name: &str) -> Result<Vec<i32>, String> {
+    let conn = open_db_readonly(db_path)?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT s.selfId FROM skills s \
+             JOIN characters c ON c.id = s.characterId \
+             WHERE c.name = ?1 ORDER BY s.selfId",
+        )
+        .map_err(|e| format!("prepare skills query: {e}"))?;
+    let rows = stmt
+        .query_map(rusqlite::params![char_name], |r| r.get::<_, i32>(0))
+        .map_err(|e| format!("query skills for {char_name}: {e}"))?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(row.map_err(|e| format!("read skill row: {e}"))?);
+    }
+    Ok(out)
+}
+
+fn read_clan_notice_ro(db_path: &Path, clan_id: i64) -> Result<Option<(String, bool)>, String> {
+    let conn = open_db_readonly(db_path)?;
+    match conn.query_row(
+        "SELECT notice, enabled FROM bbs_clan_notices WHERE clan_id = ?1",
+        rusqlite::params![clan_id],
+        |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? != 0)),
+    ) {
+        Ok(row) => Ok(Some(row)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(format!("read bbs_clan_notices for clan {clan_id}: {e}")),
+    }
+}
+
+fn read_alliance_ro(db_path: &Path, ally_name: &str) -> Result<Option<AllianceRoRow>, String> {
+    let conn = open_db_readonly(db_path)?;
+    match conn.query_row(
+        "SELECT id, leaderClanId, crestId, oustPenaltyExpiry FROM alliances WHERE name = ?1",
+        rusqlite::params![ally_name],
+        |r| {
+            Ok(AllianceRoRow {
+                id: r.get(0)?,
+                leader_clan_id: r.get(1)?,
+                crest_id: r.get(2)?,
+                oust_penalty_expiry: r.get(3)?,
+            })
+        },
+    ) {
+        Ok(row) => Ok(Some(row)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(format!("read alliance '{ally_name}': {e}")),
+    }
+}
+
+fn count_alliances_ro(db_path: &Path) -> Result<i64, String> {
+    let conn = open_db_readonly(db_path)?;
+    conn.query_row("SELECT COUNT(*) FROM alliances", [], |r| r.get(0))
+        .map_err(|e| format!("count alliances: {e}"))
+}
+
+fn read_clan_ally_crest_id_ro(db_path: &Path, clan_id: i64) -> Result<i32, String> {
+    let conn = open_db_readonly(db_path)?;
+    conn.query_row(
+        "SELECT allyCrestId FROM clans WHERE id = ?1",
+        rusqlite::params![clan_id],
+        |r| r.get(0),
+    )
+    .map_err(|e| format!("read allyCrestId for clan {clan_id}: {e}"))
+}
+
+fn count_ally_crests_ro(db_path: &Path) -> Result<i64, String> {
+    let conn = open_db_readonly(db_path)?;
+    conn.query_row(
+        "SELECT COUNT(*) FROM clan_crests WHERE kind = 'ally'",
+        [],
+        |r| r.get(0),
+    )
+    .map_err(|e| format!("count ally crests: {e}"))
+}
+
+fn earn_clan_sp_via_keltir(
+    c: &mut C4WireClient,
+    db_path: &Path,
+    char_name: &str,
+    min_sp: i64,
+    timeout: Duration,
+) -> Result<i64, (String, Option<String>)> {
+    if let Ok(items) = admin_shop_buy(c, "weapon-none", 1, 1, timeout)
+        && let Some(wpn) = items.iter().find(|i| i.item_id == 1)
+    {
+        c.use_item(wpn.object_id).map_err(fail_msg)?;
+        c.pump(Duration::from_millis(120));
+    }
+    let _ = admin_full_buff(c, timeout);
+    admin_teleport_and_appear(
+        c,
+        YOUNG_KELTIR_SPOT.0,
+        YOUNG_KELTIR_SPOT.1,
+        YOUNG_KELTIR_SPOT.2,
+        timeout,
+    )
+    .map_err(fail_msg)?;
+    let empty = HashSet::new();
+    let keltir = wait_for_mob(c, YOUNG_KELTIR_ID, false, &empty, 2500.0, timeout)
+        .map_err(|e| fail_ev("wait for Young Keltir for clan SP", e))?;
+    select_target(c, keltir.object_id, keltir.x, keltir.y, keltir.z, timeout).map_err(fail_msg)?;
+    let seq_kill = c.next_seq();
+    let mut last_send = Instant::now() - Duration::from_secs(2);
+    let kill_deadline = Instant::now() + Duration::from_secs(18);
+    let mut killed = false;
+    while Instant::now() < kill_deadline {
+        if last_send.elapsed() >= Duration::from_millis(1100) {
+            c.attack(keltir.object_id, keltir.x, keltir.y, keltir.z, false).map_err(fail_msg)?;
+            last_send = Instant::now();
+        }
+        let _ = c.poll_packet(Duration::from_millis(180));
+        if c.packets_from(seq_kill).any(|p| {
+            p.opcode == Some(0x06)
+                && p.body.len() >= 5
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == keltir.object_id
+        }) {
+            killed = true;
+            break;
+        }
+    }
+    if !killed {
+        return Err(fail_ev(
+            "failed to kill Young Keltir for clan SP",
+            format!("mob={}", keltir.object_id),
+        ));
+    }
+    c.pump(Duration::from_millis(200));
+    let sp_after = read_char_ro(db_path, char_name).map_err(fail_msg)?.sp;
+    if sp_after < min_sp {
+        return Err(fail_ev(
+            "SP after Young Keltir kill insufficient for clan progression",
+            format!("sp={sp_after} min_sp={min_sp}"),
+        ));
+    }
+    Ok(sp_after)
+}
+
+fn check_d7_clan_lv3_to_5_skills_notices(
+    config: &OracleConfig,
+) -> Result<String, (String, Option<String>)> {
+    // C4 member limits per clan level (no member-count gate to upgrade in C4).
+    for (lvl, expected) in [(0.0, 10u32), (1.0, 15), (2.0, 20), (3.0, 30), (4.0, 40), (5.0, 40)] {
+        let got = member_limit(lvl);
+        if got != expected {
+            return Err(fail_ev(
+                "C4 clan member_limit mismatch",
+                format!("level={lvl} got={got} expected={expected}"),
+            ));
+        }
+    }
+
+    let _slot = config.acquire_server_slot();
+    let ini = format!("{}\n[General]\nspRate = 8000000\n", oracle_base_ini_content());
+    let opts = HarnessOptions {
+        data_dir: Some(config.data_dir.clone()),
+        ini_content: Some(ini),
+        temp_prefix: "l2-oracle-d7-clan-lv5-",
+        ..HarnessOptions::default()
+    };
+    let env = oracle_env();
+    let harness = ServerHarness::spawn_custom(
+        &config.repo_root,
+        &config.binary_path,
+        opts,
+        Duration::from_secs(45),
+        &env,
+    )
+    .map_err(fail_msg)?;
+    let game_port = harness.game_port();
+    let db_path = harness.db_path().to_path_buf();
+    let timeout = config.timeout.max(Duration::from_secs(8));
+
+    let res: Result<String, (String, Option<String>)> = (|| {
+        let (mut c1, _) = login_or_create_char(game_port, ACCOUNT_1, CHAR_1, 0, timeout)
+            .map_err(fail_msg)?;
+        let (mut c2, _) = login_or_create_char(game_port, ACCOUNT_2, CHAR_2, 0, timeout)
+            .map_err(fail_msg)?;
+        let (mut c3, _) = login_or_create_char(game_port, ACCOUNT_3, CHAR_3, 0, timeout)
+            .map_err(fail_msg)?;
+        let c2_actor_id = c2.actor_id().ok_or_else(|| fail_msg("missing c2 actor_id"))?;
+
+        admin_set_level(&mut c1, 10, timeout).map_err(fail_msg)?;
+        admin_teleport_and_appear(
+            &mut c2,
+            GRAND_MASTER_BITZ_SPOT.0,
+            GRAND_MASTER_BITZ_SPOT.1,
+            GRAND_MASTER_BITZ_SPOT.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        talk_to_npc_at(&mut c1, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout)
+            .map_err(fail_msg)?;
+
+        let clan_name = "ParityLv5";
+        let _ = send_bypass_html(&mut c1, &format!("clan create {clan_name}"), timeout)
+            .map_err(fail_msg)?;
+        let clan_row0 = read_clan_ro(&db_path, clan_name)
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_msg("ParityLv5 not created"))?;
+        let clan_id = clan_row0.id;
+        let clan_id_i32 = i32::try_from(clan_id).map_err(|_| fail_msg("clan_id overflow"))?;
+        if clan_row0.level != 0 {
+            return Err(fail_ev("initial clan level != 0", format!("level={}", clan_row0.level)));
+        }
+
+        // Negative control: Lv0->1 with 0 SP and 0 Adena must be refused.
+        let html_no_sp = send_bypass_html(&mut c1, "clan level-up", timeout).map_err(|e| fail_ev("step_no_sp", e))?;
+        let lvl_after_no_sp = read_clan_ro(&db_path, clan_name)
+            .map_err(fail_msg)?
+            .map_or(-1, |r| r.level);
+        if !html_no_sp.contains("not have enough SP") || lvl_after_no_sp != 0 {
+            return Err(fail_ev(
+                "Lv0->1 with 0 SP was not refused",
+                format!("level={lvl_after_no_sp} html={html_no_sp}"),
+            ));
+        }
+
+        // Live invite c2 via RequestJoinPledge (0x24) -> RequestAnswerJoinPledge (0x25).
+        let seq_inv = c2.next_seq();
+        c1.request_join_pledge(c2_actor_id).map_err(fail_msg)?;
+        c2.wait_packet(seq_inv, timeout, |p| p.opcode == Some(0x32)).map_err(|e| fail_ev("wait 0x32 AskJoinPledge", e))?;
+        let seq_acc = c2.next_seq();
+        c2.request_answer_join_pledge(1).map_err(fail_msg)?;
+        c2.wait_packet(seq_acc, timeout, |p| p.opcode == Some(0x88)).map_err(|e| fail_ev("wait 0x88 after accept", e))?;
+        c2.pump(Duration::from_millis(200));
+        let c2_clan = read_char_ro(&db_path, CHAR_2).map_err(fail_msg)?.clan_id;
+        if c2_clan != clan_id {
+            return Err(fail_ev(
+                "c2 did not join clan via 0x24/0x25",
+                format!("c2_clan={c2_clan} expected={clan_id}"),
+            ));
+        }
+
+        // Earn >= 5,580,000 SP organically via 1 Young Keltir kill + fund Adena for Lv0->2.
+        admin_give_adena(&mut c1, CHAR_1, 10_000_000, timeout).map_err(fail_msg)?;
+        let _ = earn_clan_sp_via_keltir(&mut c1, &db_path, CHAR_1, 5_580_000, timeout)?;
+        talk_to_npc_at(&mut c1, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout)
+            .map_err(fail_msg)?;
+
+        // Lv0 -> Lv1 (-30k SP, -650k Adena) and Lv1 -> Lv2 (-150k SP, -2.5M Adena).
+        for (target_lvl, sp_cost, adena_cost) in [(1i64, 30_000i64, 650_000i64), (2, 150_000, 2_500_000)] {
+            let sp_before = read_char_ro(&db_path, CHAR_1).map_err(fail_msg)?.sp;
+            let adena_before = read_char_adena_ro(&db_path, CHAR_1).map_err(fail_msg)?;
+            let html = send_bypass_html(&mut c1, "clan level-up", timeout).map_err(|e| fail_ev(format!("step_lv{target_lvl}"), e))?;
+            let sp_after = read_char_ro(&db_path, CHAR_1).map_err(fail_msg)?.sp;
+            let adena_after = read_char_adena_ro(&db_path, CHAR_1).map_err(fail_msg)?;
+            let row = read_clan_ro(&db_path, clan_name).map_err(fail_msg)?;
+            if row.as_ref().map(|r| r.level) != Some(target_lvl)
+                || sp_before - sp_after != sp_cost
+                || adena_before - adena_after != adena_cost
+            {
+                return Err(fail_ev(
+                    format!("clan upgrade to Lv{target_lvl} failed"),
+                    format!(
+                        "row={row:?} sp={sp_before}->{sp_after} adena={adena_before}->{adena_after} html={html}"
+                    ),
+                ));
+            }
+        }
+
+        // Negative controls at Lv2: non-leader level-up, title (0x55), crest (0x53), missing 1419.
+        talk_to_npc_at(&mut c2, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+        let html_nonlead = send_bypass_html(&mut c2, "clan level-up", timeout).map_err(|e| fail_ev("step_nonlead", e))?;
+        let lvl_nl = read_clan_ro(&db_path, clan_name).map_err(fail_msg)?.map_or(-1, |r| r.level);
+        if !html_nonlead.contains("Only the clan leader") || lvl_nl != 2 {
+            return Err(fail_ev(
+                "non-leader clan level-up was not rejected",
+                format!("lvl={lvl_nl} html={html_nonlead}"),
+            ));
+        }
+
+        let seq_t2 = c1.next_seq();
+        request_give_nick_name(&mut c1, CHAR_2, "Knight").map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(250));
+        let t2_reject = c1.packets_from(seq_t2).any(|p| p.opcode == Some(0x25));
+        let t2_val = read_char_title_ro(&db_path, CHAR_2).map_err(fail_msg)?;
+        if !t2_reject || !t2_val.is_empty() {
+            return Err(fail_ev(
+                "Lv2 title grant was not rejected",
+                format!("saw_0x25={t2_reject} title='{t2_val}'"),
+            ));
+        }
+
+        let crest_payload: Vec<u8> = (0..1024usize)
+            .map(|i| u8::try_from((i * 13 + 7) & 0xff).unwrap_or(0))
+            .collect();
+        let seq_c2 = c1.next_seq();
+        c1.request_set_pledge_crest(&crest_payload).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(250));
+        let c2_reject = c1.packets_from(seq_c2).any(|p| p.opcode == Some(0x25));
+        let c2_crest = read_clan_ro(&db_path, clan_name).map_err(fail_msg)?.map_or(-1, |r| r.crest_id);
+        if !c2_reject || c2_crest != 0 {
+            return Err(fail_ev(
+                "Lv2 crest upload was not rejected",
+                format!("saw_0x25={c2_reject} crest_id={c2_crest}"),
+            ));
+        }
+
+        let html_no_1419 = send_bypass_html(&mut c1, "clan level-up", timeout).map_err(|e| fail_ev("step_no_1419", e))?;
+        let lvl_no_1419 = read_clan_ro(&db_path, clan_name).map_err(fail_msg)?.map_or(-1, |r| r.level);
+        if !html_no_1419.contains("missing the required proof item") || lvl_no_1419 != 2 {
+            return Err(fail_ev(
+                "Lv2->3 without Blood Mark (1419) was not rejected",
+                format!("lvl={lvl_no_1419} html={html_no_1419}"),
+            ));
+        }
+
+        // Lv2 -> Lv3 with Blood Mark (1419) + 500k SP.
+        admin_shop_buy(&mut c1, "clan-proofs", 1419, 1, timeout)
+            .map_err(|e| fail_ev("buy Blood Mark 1419 failed", e))?;
+        talk_to_npc_at(&mut c1, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+        let sp_b3 = read_char_ro(&db_path, CHAR_1).map_err(fail_msg)?.sp;
+        let seq_lv3 = c1.next_seq();
+        let html_lv3 = send_bypass_html(&mut c1, "clan level-up", timeout).map_err(|e| fail_ev("step_lv3", e))?;
+        c1.pump(Duration::from_millis(200));
+        let sp_a3 = read_char_ro(&db_path, CHAR_1).map_err(fail_msg)?.sp;
+        let q1419 = read_char_item_qty_ro(&db_path, CHAR_1, 1419).map_err(fail_msg)?;
+        let row3 = read_clan_ro(&db_path, clan_name).map_err(fail_msg)?;
+        let saw_lv3_pkt = c1.packets_from(seq_lv3).any(|p| {
+            decode_pledge_show_info_update_pkt(&p.body)
+                .is_some_and(|u| u.clan_id == clan_id_i32 && u.level == 3)
+        });
+        if row3.as_ref().map(|r| r.level) != Some(3)
+            || sp_b3 - sp_a3 != 500_000
+            || q1419 != 0
+            || !saw_lv3_pkt
+        {
+            return Err(fail_ev(
+                "Lv2->3 upgrade failed",
+                format!(
+                    "row={row3:?} sp={sp_b3}->{sp_a3} q1419={q1419} saw_0x88={saw_lv3_pkt} html={html_lv3}"
+                ),
+            ));
+        }
+
+        // Lv3 positive controls: title grant + 1024B crest upload & readback via 0x68->0x6c.
+        let seq_t3 = c2.next_seq();
+        request_give_nick_name(&mut c1, CHAR_2, "Knight").map_err(fail_msg)?;
+        let t3_ui = c2
+            .wait_packet(seq_t3, timeout, |p| {
+                decode_user_info_clan_fields(&p.body)
+                    .is_some_and(|u| u.actor_id == c2_actor_id && u.title == "Knight")
+            })
+            .map_err(|e| fail_ev("Lv3 title UserInfo missing", e))?;
+        let _ = t3_ui;
+        let t3_db = read_char_title_ro(&db_path, CHAR_2).map_err(fail_msg)?;
+        if t3_db != "Knight" {
+            return Err(fail_ev("Lv3 title did not persist", format!("title='{t3_db}'")));
+        }
+
+        let seq_c3 = c1.next_seq();
+        c1.request_set_pledge_crest(&crest_payload).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(300));
+        let crest_id_i64 = read_clan_ro(&db_path, clan_name)
+            .map_err(fail_msg)?
+            .map_or(0, |r| r.crest_id);
+        let crest_id = i32::try_from(crest_id_i64).map_err(|_| fail_msg("crest_id overflow"))?;
+        if !is_high_range_crest_id(crest_id) {
+            return Err(fail_ev("Lv3 crest upload failed", format!("crest_id={crest_id}")));
+        }
+        let saw_crest_info = c1.packets_from(seq_c3).any(|p| {
+            decode_pledge_show_info_update_pkt(&p.body)
+                .is_some_and(|u| u.clan_id == clan_id_i32 && u.crest_id == crest_id)
+        });
+        if !saw_crest_info {
+            return Err(fail_ev("Lv3 crest upload did not emit 0x88 with crest_id", format!("crest_id={crest_id}")));
+        }
+        let seq_get_c = c1.next_seq();
+        request_pledge_crest(&mut c1, crest_id).map_err(fail_msg)?;
+        let pc_pkt = c1
+            .wait_packet(seq_get_c, timeout, |p| p.opcode == Some(0x6c))
+            .map_err(|e| fail_ev("RequestPledgeCrest 0x68 did not return 0x6c", e))?;
+        let Some((got_cid, got_bytes)) = decode_pledge_crest_pkt(&pc_pkt.body) else {
+            return Err(fail_msg("failed to decode PledgeCrest 0x6c"));
+        };
+        if got_cid != crest_id || got_bytes != crest_payload {
+            return Err(fail_ev(
+                "PledgeCrest 0x6c roundtrip mismatch",
+                format!("got_cid={got_cid} expected={crest_id} len={}", got_bytes.len()),
+            ));
+        }
+
+        // Negative control: oversize 3073B crest must be rejected and preserve crest_id.
+        let seq_big_c = c1.next_seq();
+        c1.request_set_pledge_crest(&vec![0x11u8; 3073]).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(250));
+        let big_reject = c1.packets_from(seq_big_c).any(|p| p.opcode == Some(0x25));
+        let crest_after_big = read_clan_ro(&db_path, clan_name).map_err(fail_msg)?.map_or(-1, |r| r.crest_id);
+        if !big_reject || crest_after_big != crest_id_i64 {
+            return Err(fail_ev(
+                "oversize 3073B crest was not rejected",
+                format!("saw_0x25={big_reject} crest={crest_after_big}"),
+            ));
+        }
+
+        // Negative controls at Lv3: siege skills 246/247 absent & missing 3874 refused.
+        let skills_lv3 = fetch_skills_list(&mut c1, timeout).map_err(fail_msg)?;
+        if skills_lv3.contains(&SEAL) || skills_lv3.contains(&HEADQUARTERS) {
+            return Err(fail_ev(
+                "Lv3 clan leader prematurely received siege skills 246/247",
+                format!("skills={skills_lv3:?}"),
+            ));
+        }
+        let html_no_3874 = send_bypass_html(&mut c1, "clan level-up", timeout).map_err(|e| fail_ev("step_no_3874", e))?;
+        let lvl_no_3874 = read_clan_ro(&db_path, clan_name).map_err(fail_msg)?.map_or(-1, |r| r.level);
+        if !html_no_3874.contains("missing the required proof item") || lvl_no_3874 != 3 {
+            return Err(fail_ev(
+                "Lv3->4 without Alliance Manifesto (3874) was not rejected",
+                format!("lvl={lvl_no_3874} html={html_no_3874}"),
+            ));
+        }
+
+        // Lv3 -> Lv4 with Alliance Manifesto (3874) + 1.4M SP.
+        admin_shop_buy(&mut c1, "clan-proofs", 3874, 1, timeout)
+            .map_err(|e| fail_ev("buy Alliance Manifesto 3874 failed", e))?;
+        talk_to_npc_at(&mut c1, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+        let sp_b4 = read_char_ro(&db_path, CHAR_1).map_err(fail_msg)?.sp;
+        let html_lv4 = send_bypass_html(&mut c1, "clan level-up", timeout).map_err(|e| fail_ev("step_lv4", e))?;
+        c1.pump(Duration::from_millis(200));
+        let sp_a4 = read_char_ro(&db_path, CHAR_1).map_err(fail_msg)?.sp;
+        let q3874 = read_char_item_qty_ro(&db_path, CHAR_1, 3874).map_err(fail_msg)?;
+        let row4 = read_clan_ro(&db_path, clan_name).map_err(fail_msg)?;
+        if row4.as_ref().map(|r| r.level) != Some(4) || sp_b4 - sp_a4 != 1_400_000 || q3874 != 0 {
+            return Err(fail_ev(
+                "Lv3->4 upgrade failed",
+                format!("row={row4:?} sp={sp_b4}->{sp_a4} q3874={q3874} html={html_lv4}"),
+            ));
+        }
+
+        // Positive: Lv4 leader gets 246/247 in SkillsList and DB; Negative: non-leader c2 does not.
+        let skills_lv4 = fetch_skills_list(&mut c1, timeout).map_err(fail_msg)?;
+        let db_skills_lv4 = read_char_skill_ids_ro(&db_path, CHAR_1).map_err(fail_msg)?;
+        let c2_skills = fetch_skills_list(&mut c2, timeout).map_err(fail_msg)?;
+        if !skills_lv4.contains(&SEAL)
+            || !skills_lv4.contains(&HEADQUARTERS)
+            || !db_skills_lv4.contains(&SEAL)
+            || !db_skills_lv4.contains(&HEADQUARTERS)
+        {
+            return Err(fail_ev(
+                "Lv4 leader missing siege skills 246/247",
+                format!("wire={skills_lv4:?} db={db_skills_lv4:?}"),
+            ));
+        }
+        if c2_skills.contains(&SEAL) || c2_skills.contains(&HEADQUARTERS) {
+            return Err(fail_ev(
+                "non-leader member erroneously received siege skills 246/247",
+                format!("c2_skills={c2_skills:?}"),
+            ));
+        }
+
+        // Negative controls at Lv4: cannot create alliance & cannot upgrade without 3870.
+        let seq_a4 = c1.next_seq();
+        c1.bypass("clan ally-create Lv4Denied").map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(250));
+        let a4_rej = c1.packets_from(seq_a4).any(|p| p.opcode == Some(0x25));
+        let a4_cnt = count_alliances_ro(&db_path).map_err(fail_msg)?;
+        if !a4_rej || a4_cnt != 0 {
+            return Err(fail_ev(
+                "Lv4 alliance creation was not rejected",
+                format!("saw_0x25={a4_rej} alliances={a4_cnt}"),
+            ));
+        }
+        let html_no_3870 = send_bypass_html(&mut c1, "clan level-up", timeout).map_err(|e| fail_ev("step_no_3870", e))?;
+        let lvl_no_3870 = read_clan_ro(&db_path, clan_name).map_err(fail_msg)?.map_or(-1, |r| r.level);
+        if !html_no_3870.contains("missing the required proof item") || lvl_no_3870 != 4 {
+            return Err(fail_ev(
+                "Lv4->5 without Seal of Aspiration (3870) was not rejected",
+                format!("lvl={lvl_no_3870} html={html_no_3870}"),
+            ));
+        }
+
+        // Lv4 -> Lv5 with Seal of Aspiration (3870) + 3.5M SP.
+        admin_shop_buy(&mut c1, "clan-proofs", 3870, 1, timeout)
+            .map_err(|e| fail_ev("buy Seal of Aspiration 3870 failed", e))?;
+        talk_to_npc_at(&mut c1, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+        let sp_b5 = read_char_ro(&db_path, CHAR_1).map_err(fail_msg)?.sp;
+        let html_lv5 = send_bypass_html(&mut c1, "clan level-up", timeout).map_err(|e| fail_ev("step_lv5", e))?;
+        c1.pump(Duration::from_millis(200));
+        let sp_a5 = read_char_ro(&db_path, CHAR_1).map_err(fail_msg)?.sp;
+        let q3870 = read_char_item_qty_ro(&db_path, CHAR_1, 3870).map_err(fail_msg)?;
+        let row5 = read_clan_ro(&db_path, clan_name).map_err(fail_msg)?;
+        if row5.as_ref().map(|r| r.level) != Some(5) || sp_b5 - sp_a5 != 3_500_000 || q3870 != 0 {
+            return Err(fail_ev(
+                "Lv4->5 upgrade failed",
+                format!("row={row5:?} sp={sp_b5}->{sp_a5} q3870={q3870} html={html_lv5}"),
+            ));
+        }
+
+        // Max-level negative control: Lv5->6 refused.
+        let html_cap = send_bypass_html(&mut c1, "clan level-up", timeout).map_err(|e| fail_ev("step_cap", e))?;
+        let lvl_cap = read_clan_ro(&db_path, clan_name).map_err(fail_msg)?.map_or(-1, |r| r.level);
+        if !html_cap.contains("maximum level") || lvl_cap != 5 {
+            return Err(fail_ev(
+                "Lv5->6 max-level cap was not enforced",
+                format!("lvl={lvl_cap} html={html_cap}"),
+            ));
+        }
+
+        // Clan Notice negative controls via _bbsclan.
+        let seq_nn = c2.next_seq();
+        c2.bypass("_bbsclan setnotice 1 Unauthorized").map_err(fail_msg)?;
+        c2.pump(Duration::from_millis(200));
+        let nn_rej = c2.packets_from(seq_nn).any(|p| p.opcode == Some(0x25));
+        let nn_db = read_clan_notice_ro(&db_path, clan_id).map_err(fail_msg)?;
+        if !nn_rej || nn_db.is_some() {
+            return Err(fail_ev(
+                "non-leader _bbsclan setnotice was not rejected",
+                format!("saw_0x25={nn_rej} db={nn_db:?}"),
+            ));
+        }
+
+        let seq_empty = c1.next_seq();
+        c1.bypass("_bbsclan setnotice 1   ").map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(200));
+        if !c1.packets_from(seq_empty).any(|p| p.opcode == Some(0x25)) {
+            return Err(fail_msg("empty enabled clan notice was not rejected"));
+        }
+
+        let over_notice = format!("_bbsclan setnotice 1 {}", "x".repeat(513));
+        let seq_over = c1.next_seq();
+        c1.bypass(&over_notice).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(200));
+        if !c1.packets_from(seq_over).any(|p| p.opcode == Some(0x25)) {
+            return Err(fail_msg("oversize >512 UTF-16 clan notice was not rejected"));
+        }
+
+        // Clan Notice positive control + visibility across member/outsider + relog persistence.
+        let notice_msg = "Siege tonight at 20:00";
+        let set_html = send_bypass_show_board(
+            &mut c1,
+            &format!("_bbsclan setnotice 1 {notice_msg}"),
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        let db_notice = read_clan_notice_ro(&db_path, clan_id).map_err(fail_msg)?;
+        if !set_html.contains("enabled")
+            || !set_html.contains(notice_msg)
+            || db_notice != Some((notice_msg.to_string(), true))
+        {
+            return Err(fail_ev(
+                "enabled clan notice did not persist",
+                format!("db={db_notice:?} html={set_html}"),
+            ));
+        }
+        let view_member = send_bypass_show_board(&mut c2, &format!("_bbsclan view {clan_id}"), timeout)
+            .map_err(fail_msg)?;
+        let view_outsider = send_bypass_show_board(&mut c3, &format!("_bbsclan view {clan_id}"), timeout)
+            .map_err(fail_msg)?;
+        if !view_member.contains(notice_msg) || !view_outsider.contains(notice_msg) {
+            return Err(fail_ev(
+                "enabled clan notice missing in _bbsclan view",
+                format!("member={view_member} outsider={view_outsider}"),
+            ));
+        }
+
+        // Leader _bbsclan notice page exposes edit form; non-leader member sees read-only view.
+        let member_notice_page = send_bypass_show_board(&mut c2, "_bbsclan notice", timeout)
+            .map_err(fail_msg)?;
+        if member_notice_page.contains("setnotice 1 $notice") || member_notice_page.contains("<edit var=\"notice\"") {
+            return Err(fail_ev("non-leader _bbsclan notice exposed edit controls", member_notice_page));
+        }
+
+        // Logout & relog c1: verify Lv4/5 siege skills (246/247) AND automatic EnterWorld clan-notice popup.
+        c1.logout_graceful(Duration::from_secs(2));
+        let (mut c1_re, _) = login_or_create_char(game_port, ACCOUNT_1, CHAR_1, 0, timeout)
+            .map_err(fail_msg)?;
+        let saw_login_notice = c1_re.packets_from(0).any(|p| {
+            p.opcode == Some(0x0f)
+                && decode_npc_html_message(&p.body).is_ok_and(|h| {
+                    h.html.contains("Clan Notice") && h.html.contains(notice_msg)
+                })
+        });
+        if !saw_login_notice {
+            return Err(fail_msg("EnterWorld did not automatically send enabled clan notice popup (0x0f)"));
+        }
+        let skills_relog = fetch_skills_list(&mut c1_re, timeout).map_err(fail_msg)?;
+        if !skills_relog.contains(&SEAL) || !skills_relog.contains(&HEADQUARTERS) {
+            return Err(fail_ev(
+                "Lv5 leader lost siege skills 246/247 after relog",
+                format!("skills={skills_relog:?}"),
+            ));
+        }
+        let notice_relog = send_bypass_show_board(&mut c1_re, "_bbsclan notice", timeout)
+            .map_err(fail_msg)?;
+        if !notice_relog.contains("enabled")
+            || !notice_relog.contains(notice_msg)
+            || !notice_relog.contains("<edit var=\"notice\"")
+            || !notice_relog.contains("bypass _bbsclan setnotice 1 $notice")
+            || !notice_relog.contains("bypass _bbsclan setnotice 0 $notice")
+        {
+            return Err(fail_ev(
+                "clan notice lost or edit form missing after relog",
+                format!("html={notice_relog}"),
+            ));
+        }
+
+        // Disable notice control: outsider must not see disabled draft, member still sees disabled draft,
+        // and EnterWorld on relog must NOT pop up a disabled clan notice.
+        let draft_msg = "Internal draft only";
+        let _ = send_bypass_show_board(
+            &mut c1_re,
+            &format!("_bbsclan setnotice 0 {draft_msg}"),
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        let off_out = send_bypass_show_board(&mut c3, &format!("_bbsclan view {clan_id}"), timeout)
+            .map_err(fail_msg)?;
+        let off_mem = send_bypass_show_board(&mut c2, &format!("_bbsclan view {clan_id}"), timeout)
+            .map_err(fail_msg)?;
+        if off_out.contains(draft_msg) || !off_out.contains("No clan notice set.") {
+            return Err(fail_ev("disabled clan notice leaked to outsider", format!("html={off_out}")));
+        }
+        if !off_mem.contains("disabled") || !off_mem.contains(draft_msg) {
+            return Err(fail_ev("disabled clan notice hidden from clan member", format!("html={off_mem}")));
+        }
+        c2.logout_graceful(Duration::from_secs(2));
+        let (mut c2_re, _) = login_or_create_char(game_port, ACCOUNT_2, CHAR_2, 0, timeout)
+            .map_err(fail_msg)?;
+        let saw_disabled_login_notice = c2_re.packets_from(0).any(|p| {
+            p.opcode == Some(0x0f)
+                && decode_npc_html_message(&p.body).is_ok_and(|h| {
+                    h.html.contains("Clan Notice") || h.html.contains(draft_msg)
+                })
+        });
+        if saw_disabled_login_notice {
+            return Err(fail_msg("EnterWorld erroneously delivered disabled clan notice popup (0x0f)"));
+        }
+
+        c3.logout_graceful(Duration::from_secs(2));
+        c2_re.logout_graceful(Duration::from_secs(2));
+        c1_re.logout_graceful(Duration::from_secs(2));
+        Ok(format!(
+            "Clan '{clan_name}' (id={clan_id}) verified Lv0->1(-30k/-650k)->2(-150k/-2.5M)->3(1419,-500k,title,crest 1024B)->4(3874,-1.4M,skills 246/247 leader-only)->5(3870,-3.5M,cap,relog); member_limit=10/15/20/30/40/40; _bbsclan notice edit form + EnterWorld auto-popup(pos/disabled-neg) OK"
+        ))
+    })();
+    drop(harness);
+    res
+}
+
+fn check_d7_alliance_full_lifecycle(
+    config: &OracleConfig,
+) -> Result<String, (String, Option<String>)> {
+    let _slot = config.acquire_server_slot();
+    let ini = format!("{}\n[General]\nspRate = 8000000\n", oracle_base_ini_content());
+    let opts = HarnessOptions {
+        data_dir: Some(config.data_dir.clone()),
+        ini_content: Some(ini),
+        temp_prefix: "l2-oracle-d7-ally-life-",
+        ..HarnessOptions::default()
+    };
+    let env = oracle_env();
+    let harness = ServerHarness::spawn_custom(
+        &config.repo_root,
+        &config.binary_path,
+        opts,
+        Duration::from_secs(45),
+        &env,
+    )
+    .map_err(fail_msg)?;
+    let game_port = harness.game_port();
+    let db_path = harness.db_path().to_path_buf();
+    let timeout = config.timeout.max(Duration::from_secs(8));
+
+    let res: Result<String, (String, Option<String>)> = (|| {
+        let (mut c1, _) = login_or_create_char(game_port, ACCOUNT_1, CHAR_1, 0, timeout)
+            .map_err(fail_msg)?;
+        let (mut c2, _) = login_or_create_char(game_port, ACCOUNT_2, CHAR_2, 0, timeout)
+            .map_err(fail_msg)?;
+        let (mut c3, _) = login_or_create_char(game_port, ACCOUNT_3, CHAR_3, 0, timeout)
+            .map_err(fail_msg)?;
+        let c1_id = c1.actor_id().ok_or_else(|| fail_msg("missing c1 actor_id"))?;
+        let c2_id = c2.actor_id().ok_or_else(|| fail_msg("missing c2 actor_id"))?;
+        let c3_id = c3.actor_id().ok_or_else(|| fail_msg("missing c3 actor_id"))?;
+
+        // Negative controls for clanless actor over canonical C4 alliance wire opcodes.
+        for label in ["join_0x82", "answer_0x83", "oust_0x85", "dismiss_0x86", "set_crest_0x87", "get_crest_0x88", "info_0x8e"] {
+            let seq = c1.next_seq();
+            match label {
+                "join_0x82" => request_join_ally(&mut c1, c2_id),
+                "answer_0x83" => request_answer_join_ally(&mut c1, 1),
+                "oust_0x85" => request_oust_ally(&mut c1, "NoneClan"),
+                "dismiss_0x86" => request_dismiss_ally(&mut c1),
+                "set_crest_0x87" => request_set_ally_crest(&mut c1, &[1u8, 2, 3, 4]),
+                "get_crest_0x88" => request_ally_crest(&mut c1, 999_999_999),
+                _ => request_ally_info(&mut c1),
+            }
+            .map_err(fail_msg)?;
+            c1.pump(Duration::from_millis(200));
+            if !c1.packets_from(seq).any(|p| p.opcode == Some(0x25)) {
+                return Err(fail_ev("clanless ally wire opcode did not emit 0x25", label));
+            }
+        }
+
+        admin_set_level(&mut c1, 10, timeout).map_err(fail_msg)?;
+        admin_set_level(&mut c2, 10, timeout).map_err(fail_msg)?;
+        admin_set_level(&mut c3, 10, timeout).map_err(fail_msg)?;
+        admin_give_adena(&mut c1, CHAR_1, 10_000_000, timeout).map_err(fail_msg)?;
+        let _ = earn_clan_sp_via_keltir(&mut c1, &db_path, CHAR_1, 5_580_000, timeout)?;
+        admin_shop_buy(&mut c1, "clan-proofs", 1419, 1, timeout)
+            .map_err(|e| fail_ev("buy 1419 failed", e))?;
+        admin_shop_buy(&mut c1, "clan-proofs", 3874, 1, timeout)
+            .map_err(|e| fail_ev("buy 3874 failed", e))?;
+        admin_shop_buy(&mut c1, "clan-proofs", 3870, 1, timeout)
+            .map_err(|e| fail_ev("buy 3870 failed", e))?;
+
+        let clan_a_name = "ParityAllyA";
+        let clan_b_name = "ParityAllyB";
+        let clan_c_name = "ParityAllyC";
+        let ally_name = "ParityAlly";
+
+        talk_to_npc_at(&mut c1, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout)
+            .map_err(fail_msg)?;
+        talk_to_npc_at(&mut c2, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout)
+            .map_err(fail_msg)?;
+        talk_to_npc_at(&mut c3, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout)
+            .map_err(fail_msg)?;
+
+        // Verify NPC Grand Master dialog links cleanly to Alliance menu and creation form.
+        let clan_menu_html = send_bypass_html(&mut c1, "clan menu", timeout).map_err(fail_msg)?;
+        let ally_menu_html = send_bypass_html(&mut c1, "clan ally-menu", timeout).map_err(fail_msg)?;
+        let ally_form_html = send_bypass_html(&mut c1, "clan ally-create-form", timeout).map_err(fail_msg)?;
+        if !clan_menu_html.contains("bypass -h clan ally-menu")
+            || !ally_menu_html.contains("bypass -h clan ally-create-form")
+            || !ally_form_html.contains("bypass -h clan ally-create $allyname")
+        {
+            return Err(fail_ev(
+                "NPC Grand Master clan dialog missing alliance menu/create link chain",
+                format!("menu={clan_menu_html} ally_menu={ally_menu_html} form={ally_form_html}"),
+            ));
+        }
+
+        let _ = send_bypass_html(&mut c1, &format!("clan create {clan_a_name}"), timeout)
+            .map_err(fail_msg)?;
+        let _ = send_bypass_html(&mut c2, &format!("clan create {clan_b_name}"), timeout)
+            .map_err(fail_msg)?;
+        let _ = send_bypass_html(&mut c3, &format!("clan create {clan_c_name}"), timeout)
+            .map_err(fail_msg)?;
+        let clan_a = read_clan_ro(&db_path, clan_a_name)
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_msg("ParityAllyA missing"))?
+            .id;
+        let clan_b = read_clan_ro(&db_path, clan_b_name)
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_msg("ParityAllyB missing"))?
+            .id;
+        let clan_c = read_clan_ro(&db_path, clan_c_name)
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_msg("ParityAllyC missing"))?
+            .id;
+        let clan_a_i32 = i32::try_from(clan_a).map_err(|_| fail_msg("clan_a overflow"))?;
+        let clan_b_i32 = i32::try_from(clan_b).map_err(|_| fail_msg("clan_b overflow"))?;
+
+        for step in 1..=4i64 {
+            let _ = send_bypass_html(&mut c1, "clan level-up", timeout).map_err(fail_msg)?;
+            let lvl = read_clan_ro(&db_path, clan_a_name).map_err(fail_msg)?.map_or(-1, |r| r.level);
+            if lvl != step {
+                return Err(fail_ev(format!("ParityAllyA failed upgrade to Lv{step}"), format!("lvl={lvl}")));
+            }
+        }
+
+        // Negative control: Lv4 clan cannot create an alliance.
+        let seq_lv4 = c1.next_seq();
+        c1.bypass(&format!("clan ally-create {ally_name}")).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(250));
+        if !c1.packets_from(seq_lv4).any(|p| p.opcode == Some(0x25))
+            || count_alliances_ro(&db_path).map_err(fail_msg)? != 0
+        {
+            return Err(fail_msg("Lv4 clan was allowed to create an alliance"));
+        }
+
+        // Upgrade to Lv5 and create alliance via NPC dialog bypass.
+        let _ = send_bypass_html(&mut c1, "clan level-up", timeout).map_err(fail_msg)?;
+        let seq_create = c1.next_seq();
+        let create_html = send_bypass_html(&mut c1, &format!("clan ally-create {ally_name}"), timeout)
+            .map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(250));
+        let ally = read_alliance_ro(&db_path, ally_name)
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_ev("alliance row not persisted", create_html.clone()))?;
+        let ally_id_i32 = i32::try_from(ally.id).map_err(|_| fail_msg("ally_id overflow"))?;
+        let saw_create_info = c1.packets_from(seq_create).any(|p| {
+            decode_pledge_show_info_update_pkt(&p.body)
+                .is_some_and(|u| u.clan_id == clan_a_i32 && u.ally_id == ally_id_i32 && u.ally_name == ally_name)
+        });
+        if ally.leader_clan_id != clan_a || !saw_create_info {
+            return Err(fail_ev(
+                "alliance create state or 0x88 mismatch",
+                format!("leader={} expected={clan_a} saw_0x88={saw_create_info}", ally.leader_clan_id),
+            ));
+        }
+
+        // Negative controls: duplicate create, self-invite 0x82, unallied 0x82/0x83/0x85/0x86/0x8e.
+        let seq_dup = c1.next_seq();
+        c1.bypass("clan ally-create ParityAllyDup").map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(200));
+        if !c1.packets_from(seq_dup).any(|p| p.opcode == Some(0x25)) {
+            return Err(fail_msg("duplicate alliance create did not emit 0x25"));
+        }
+        let seq_self_inv = c1.next_seq();
+        request_join_ally(&mut c1, c1_id).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(200));
+        if !c1.packets_from(seq_self_inv).any(|p| p.opcode == Some(0x25)) {
+            return Err(fail_msg("self RequestJoinAlly 0x82 did not emit 0x25"));
+        }
+        for label in ["join_0x82", "answer_0x83", "oust_0x85", "dismiss_0x86", "info_0x8e"] {
+            let seq = c2.next_seq();
+            match label {
+                "join_0x82" => request_join_ally(&mut c2, c3_id),
+                "answer_0x83" => request_answer_join_ally(&mut c2, 1),
+                "oust_0x85" => request_oust_ally(&mut c2, clan_a_name),
+                "dismiss_0x86" => request_dismiss_ally(&mut c2),
+                _ => request_ally_info(&mut c2),
+            }
+            .map_err(fail_msg)?;
+            c2.pump(Duration::from_millis(200));
+            if !c2.packets_from(seq).any(|p| p.opcode == Some(0x25)) {
+                return Err(fail_ev("unallied negative wire guard did not emit 0x25", label));
+            }
+        }
+
+        // Canonical C4 wire invite & decline: 0x82 -> AskJoinAlly(0xa8) -> 0x83(0).
+        let seq_ask_dec = c2.next_seq();
+        request_join_ally(&mut c1, c2_id).map_err(fail_msg)?;
+        let ask_pkt = c2
+            .wait_packet(seq_ask_dec, timeout, |p| p.opcode == Some(0xa8))
+            .map_err(|e| fail_ev("wait AskJoinAlly 0xa8 (decline)", e))?;
+        if decode_ask_join_ally_pkt(&ask_pkt.body) != Some((c1_id, CHAR_1.to_string())) {
+            return Err(fail_ev(
+                "AskJoinAlly 0xa8 payload mismatch",
+                format!("{:?}", decode_ask_join_ally_pkt(&ask_pkt.body)),
+            ));
+        }
+        request_answer_join_ally(&mut c2, 0).map_err(fail_msg)?;
+        c2.pump(Duration::from_millis(200));
+        if read_clan_ro(&db_path, clan_b_name).map_err(fail_msg)?.map_or(-1, |r| r.ally_id) != 0 {
+            return Err(fail_msg("declined 0x83(0) alliance invite still attached ParityAllyB"));
+        }
+
+        // Canonical C4 wire invite & accept: 0x82 -> AskJoinAlly(0xa8) -> 0x83(1).
+        let seq_a_join = c1.next_seq();
+        let seq_b_join = c2.next_seq();
+        request_join_ally(&mut c1, c2_id).map_err(fail_msg)?;
+        c2.wait_packet(seq_b_join, timeout, |p| p.opcode == Some(0xa8))
+            .map_err(|e| fail_ev("wait AskJoinAlly 0xa8 (accept)", e))?;
+        request_answer_join_ally(&mut c2, 1).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(250));
+        c2.pump(Duration::from_millis(250));
+        let b_ally_after = read_clan_ro(&db_path, clan_b_name).map_err(fail_msg)?.map_or(-1, |r| r.ally_id);
+        let saw_a_join = c1.packets_from(seq_a_join).any(|p| {
+            decode_pledge_show_info_update_pkt(&p.body)
+                .is_some_and(|u| u.clan_id == clan_a_i32 && u.ally_id == ally_id_i32)
+        });
+        let saw_b_join = c2.packets_from(seq_b_join).any(|p| {
+            decode_pledge_show_info_update_pkt(&p.body)
+                .is_some_and(|u| u.clan_id == clan_b_i32 && u.ally_id == ally_id_i32)
+        });
+        if b_ally_after != ally.id || !saw_a_join || !saw_b_join {
+            return Err(fail_ev(
+                "0x82/0x83 alliance join state or 0x88 mismatch",
+                format!("b_ally={b_ally_after} want={} saw_a={saw_a_join} saw_b={saw_b_join}", ally.id),
+            ));
+        }
+
+        // Canonical C4 binary ally crest upload 0x87: negative non-leader & oversize (>3072B).
+        let binary_crest: Vec<u8> = (0..1024usize)
+            .map(|i| u8::try_from((i * 19 + 5) & 0xff).unwrap_or(0))
+            .collect();
+        let seq_cb = c2.next_seq();
+        request_set_ally_crest(&mut c2, &binary_crest).map_err(fail_msg)?;
+        c2.pump(Duration::from_millis(200));
+        if !c2.packets_from(seq_cb).any(|p| p.opcode == Some(0x25))
+            || read_alliance_ro(&db_path, ally_name).map_err(fail_msg)?.map_or(-1, |a| a.crest_id) != 0
+        {
+            return Err(fail_msg("non-leader 0x87 alliance crest upload was not rejected"));
+        }
+        let seq_over = c1.next_seq();
+        request_set_ally_crest(&mut c1, &vec![0x5au8; 3073]).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(250));
+        if !c1.packets_from(seq_over).any(|p| p.opcode == Some(0x25))
+            || read_alliance_ro(&db_path, ally_name).map_err(fail_msg)?.map_or(-1, |a| a.crest_id) != 0
+        {
+            return Err(fail_msg("oversize >3072B 0x87 alliance crest upload was not rejected"));
+        }
+
+        // Positive binary 0x87 upload -> DB + UserInfo(0x04) + 0x88 + 0x88->AllyCrest(0xae) byte-exact roundtrip.
+        let seq_ac_a = c1.next_seq();
+        let seq_ac_b = c2.next_seq();
+        request_set_ally_crest(&mut c1, &binary_crest).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(300));
+        c2.pump(Duration::from_millis(300));
+        let crest_id = read_alliance_ro(&db_path, ally_name)
+            .map_err(fail_msg)?
+            .map_or(0, |a| a.crest_id);
+        let a_crest = read_clan_ally_crest_id_ro(&db_path, clan_a).map_err(fail_msg)?;
+        let b_crest = read_clan_ally_crest_id_ro(&db_path, clan_b).map_err(fail_msg)?;
+        let saw_ui_a = c1.packets_from(seq_ac_a).any(|p| {
+            decode_user_info_clan_fields(&p.body)
+                .is_some_and(|u| u.actor_id == c1_id && u.clan_id == clan_a_i32 && u.ally_id == ally_id_i32 && u.ally_crest_id == crest_id)
+        });
+        let saw_ui_b = c2.packets_from(seq_ac_b).any(|p| {
+            decode_user_info_clan_fields(&p.body)
+                .is_some_and(|u| u.actor_id == c2_id && u.clan_id == clan_b_i32 && u.ally_id == ally_id_i32 && u.ally_crest_id == crest_id)
+        });
+        let saw_88_b = c2.packets_from(seq_ac_b).any(|p| {
+            decode_pledge_show_info_update_pkt(&p.body)
+                .is_some_and(|u| u.clan_id == clan_b_i32 && u.ally_crest_id == crest_id)
+        });
+        if !is_high_range_crest_id(crest_id) || a_crest != crest_id || b_crest != crest_id || !saw_ui_a || !saw_ui_b || !saw_88_b {
+            return Err(fail_ev(
+                "0x87 binary ally crest upload did not propagate to DB/UserInfo/0x88",
+                format!("crest={crest_id} a_crest={a_crest} b_crest={b_crest} ui_a={saw_ui_a} ui_b={saw_ui_b} p88_b={saw_88_b}"),
+            ));
+        }
+        let seq_fetch_ally = c2.next_seq();
+        request_ally_crest(&mut c2, crest_id).map_err(fail_msg)?;
+        let ac_pkt = c2
+            .wait_packet(seq_fetch_ally, timeout, |p| p.opcode == Some(0xae))
+            .map_err(|e| fail_ev("RequestAllyCrest 0x88 did not return AllyCrest 0xae", e))?;
+        if decode_ally_crest_pkt(&ac_pkt.body) != Some((crest_id, binary_crest.clone())) {
+            return Err(fail_msg("AllyCrest 0xae binary roundtrip mismatch"));
+        }
+        // Kind isolation: RequestPledgeCrest(0x68) MUST reject an ally crest id with 0x25.
+        let seq_wrong_kind = c1.next_seq();
+        request_pledge_crest(&mut c1, crest_id).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(200));
+        if !c1.packets_from(seq_wrong_kind).any(|p| p.opcode == Some(0x25))
+            || c1.packets_from(seq_wrong_kind).any(|p| p.opcode == Some(0x6c))
+        {
+            return Err(fail_msg("RequestPledgeCrest 0x68 erroneously served an ally crest"));
+        }
+
+        // Canonical C4 RequestAllyInfo (0x8e) -> SystemMessage (0x64) 491..=501.
+        let seq_info = c1.next_seq();
+        request_ally_info(&mut c1).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(250));
+        let sys_msgs: Vec<_> = c1
+            .packets_from(seq_info)
+            .filter(|p| p.opcode == Some(0x64))
+            .filter_map(|p| decode_system_message(&p.body).ok())
+            .collect();
+        let has_id = |id: i32| sys_msgs.iter().any(|m| m.message_id == id);
+        let ally_name_ok = sys_msgs.iter().any(|m| {
+            m.message_id == 492
+                && m.params.iter().any(|p| matches!(p, SysMsgParam::Text(s) if s == ally_name))
+        });
+        let leader_ok = sys_msgs.iter().any(|m| {
+            m.message_id == 494
+                && m.params.iter().any(|p| matches!(p, SysMsgParam::Text(s) if s == clan_a_name))
+                && m.params.iter().any(|p| matches!(p, SysMsgParam::Text(s) if s == CHAR_1))
+        });
+        if !has_id(491) || !ally_name_ok || !has_id(493) || !leader_ok || !has_id(495) || !has_id(496) || !has_id(497) || !has_id(498) || !has_id(499) || !has_id(500) || !has_id(501) {
+            return Err(fail_ev("RequestAllyInfo 0x8e missing expected 491..=501 SystemMessage lines", format!("{sys_msgs:?}")));
+        }
+
+        // 0x87 empty clear -> wait deterministically for 0x88 clear -> verify gone -> re-upload binary_crest.
+        let seq_clr = c1.next_seq();
+        request_set_ally_crest(&mut c1, &[]).map_err(fail_msg)?;
+        c1.wait_packet(seq_clr, timeout, |p| {
+            decode_pledge_show_info_update_pkt(&p.body)
+                .is_some_and(|u| u.clan_id == clan_a_i32 && u.ally_crest_id == 0)
+        })
+        .map_err(|e| fail_ev("empty 0x87 did not emit 0x88 ally_crest_id=0", e))?;
+        let clr_val = read_clan_ally_crest_id_ro(&db_path, clan_a).map_err(fail_msg)?;
+        if clr_val != 0 {
+            return Err(fail_ev("empty 0x87 did not clear alliance crest in DB", format!("crest={clr_val}")));
+        }
+        let seq_gone = c1.next_seq();
+        request_ally_crest(&mut c1, crest_id).map_err(fail_msg)?;
+        c1.wait_packet(seq_gone, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("cleared ally crest still served by 0x88", e))?;
+        let seq_reup = c1.next_seq();
+        request_set_ally_crest(&mut c1, &binary_crest).map_err(fail_msg)?;
+        c1.wait_packet(seq_reup, timeout, |p| {
+            decode_pledge_show_info_update_pkt(&p.body)
+                .is_some_and(|u| u.clan_id == clan_a_i32 && is_high_range_crest_id(u.ally_crest_id))
+        })
+        .map_err(|e| fail_ev("0x87 re-upload after clear did not emit 0x88", e))?;
+        let crest_id = read_alliance_ro(&db_path, ally_name)
+            .map_err(fail_msg)?
+            .map_or(0, |a| a.crest_id);
+        if !is_high_range_crest_id(crest_id) {
+            return Err(fail_msg("0x87 re-upload after clear failed"));
+        }
+
+        // Ally chat (CHAT_ALLY = 9): negative unallied c3 rejected; positive A<->B delivered & c3 excluded.
+        let seq_c3_leak = c3.next_seq();
+        let seq_a_leak = c1.next_seq();
+        let seq_b_leak = c2.next_seq();
+        c3.say("unallied leak", 9, None).map_err(fail_msg)?;
+        c3.pump(Duration::from_millis(200));
+        c1.pump(Duration::from_millis(200));
+        c2.pump(Duration::from_millis(200));
+        let c3_rej = c3.packets_from(seq_c3_leak).any(|p| p.opcode == Some(0x25));
+        let a_got_leak = c1.packets_from(seq_a_leak).any(|p| {
+            decode_speak(&p.body).is_ok_and(|s| s.kind == 9 && s.text == "unallied leak")
+        });
+        let b_got_leak = c2.packets_from(seq_b_leak).any(|p| {
+            decode_speak(&p.body).is_ok_and(|s| s.kind == 9 && s.text == "unallied leak")
+        });
+        if !c3_rej || a_got_leak || b_got_leak {
+            return Err(fail_ev(
+                "unallied CHAT_ALLY was not rejected/isolated",
+                format!("c3_0x25={c3_rej} a_leak={a_got_leak} b_leak={b_got_leak}"),
+            ));
+        }
+
+        let msg_ab = "rally at giran";
+        let seq_chat_a = c1.next_seq();
+        let seq_chat_b = c2.next_seq();
+        let seq_chat_c = c3.next_seq();
+        c1.say(msg_ab, 9, None).map_err(fail_msg)?;
+        let a_chat = c1.wait_packet(seq_chat_a, timeout, |p| {
+            decode_speak(&p.body).is_ok_and(|s| s.kind == 9 && s.speaker_id == c1_id && s.text == msg_ab)
+        });
+        let b_chat = c2.wait_packet(seq_chat_b, timeout, |p| {
+            decode_speak(&p.body).is_ok_and(|s| s.kind == 9 && s.speaker_id == c1_id && s.text == msg_ab)
+        });
+        c3.pump(Duration::from_millis(200));
+        let c_got_ab = c3.packets_from(seq_chat_c).any(|p| {
+            decode_speak(&p.body).is_ok_and(|s| s.kind == 9 && s.text == msg_ab)
+        });
+        if a_chat.is_err() || b_chat.is_err() || c_got_ab {
+            return Err(fail_ev(
+                "ally chat A->B failed or leaked to unallied c3",
+                format!("a_ok={} b_ok={} c_leak={c_got_ab}", a_chat.is_ok(), b_chat.is_ok()),
+            ));
+        }
+
+        let msg_ba = "on my way";
+        let seq_ba_a = c1.next_seq();
+        c2.say(msg_ba, 9, None).map_err(fail_msg)?;
+        c1.wait_packet(seq_ba_a, timeout, |p| {
+            decode_speak(&p.body).is_ok_and(|s| s.kind == 9 && s.speaker_id == c2_id && s.text == msg_ba)
+        })
+        .map_err(|e| fail_ev("ally chat B->A failed", e))?;
+
+        // Canonical C4 RequestWithdrawalAlly (0x84): leader blocked; member clan C joins via 0x82/0x83 and withdraws.
+        let seq_lead_lv = c1.next_seq();
+        request_withdrawal_ally(&mut c1).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(200));
+        if !c1.packets_from(seq_lead_lv).any(|p| p.opcode == Some(0x25))
+            || read_clan_ro(&db_path, clan_a_name).map_err(fail_msg)?.map_or(-1, |r| r.ally_id) != ally.id
+        {
+            return Err(fail_msg("alliance leader was allowed to withdraw via 0x84"));
+        }
+        let seq_c_ask = c3.next_seq();
+        request_join_ally(&mut c1, c3_id).map_err(fail_msg)?;
+        c3.wait_packet(seq_c_ask, timeout, |p| p.opcode == Some(0xa8))
+            .map_err(|e| fail_ev("wait AskJoinAlly 0xa8 for c3", e))?;
+        request_answer_join_ally(&mut c3, 1).map_err(fail_msg)?;
+        c3.pump(Duration::from_millis(250));
+        let c_joined = read_clan_ro(&db_path, clan_c_name).map_err(fail_msg)?.map_or(-1, |r| r.ally_id);
+        let c_crest = read_clan_ally_crest_id_ro(&db_path, clan_c).map_err(fail_msg)?;
+        if c_joined != ally.id || c_crest != crest_id {
+            return Err(fail_ev("ParityAllyC join/crest mismatch", format!("ally={c_joined} crest={c_crest}")));
+        }
+        request_withdrawal_ally(&mut c3).map_err(fail_msg)?;
+        c3.pump(Duration::from_millis(250));
+        let c_left = read_clan_ro(&db_path, clan_c_name).map_err(fail_msg)?;
+        if c_left.as_ref().map(|r| r.ally_id) != Some(0)
+            || c_left.as_ref().map_or(0, |r| r.ally_oust_at) <= 0
+            || read_clan_ally_crest_id_ro(&db_path, clan_c).map_err(fail_msg)? != 0
+        {
+            return Err(fail_ev("ParityAllyC 0x84 withdrawal did not clear state/set penalty", format!("{c_left:?}")));
+        }
+        let seq_c_post = c3.next_seq();
+        c3.say("left chat", 9, None).map_err(fail_msg)?;
+        c3.pump(Duration::from_millis(200));
+        if !c3.packets_from(seq_c_post).any(|p| p.opcode == Some(0x25)) {
+            return Err(fail_msg("c3 CHAT_ALLY after 0x84 withdrawal was not rejected"));
+        }
+
+        // Canonical C4 RequestOustAlly (0x85): self rejected; oust B sets dual 24h penalty, clears 0x88, blocks chat & 0x82 re-invite.
+        let seq_self = c1.next_seq();
+        request_oust_ally(&mut c1, clan_a_name).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(200));
+        if !c1.packets_from(seq_self).any(|p| p.opcode == Some(0x25)) {
+            return Err(fail_msg("alliance leader self-oust via 0x85 was not rejected"));
+        }
+        let seq_oust_b = c2.next_seq();
+        request_oust_ally(&mut c1, clan_b_name).map_err(fail_msg)?;
+        c2.pump(Duration::from_millis(250));
+        let b_after_oust = read_clan_ro(&db_path, clan_b_name).map_err(fail_msg)?;
+        let a_after_oust = read_clan_ro(&db_path, clan_a_name).map_err(fail_msg)?;
+        let ally_after_oust = read_alliance_ro(&db_path, ally_name).map_err(fail_msg)?;
+        let saw_b_clear = c2.packets_from(seq_oust_b).any(|p| {
+            decode_pledge_show_info_update_pkt(&p.body)
+                .is_some_and(|u| u.clan_id == clan_b_i32 && u.ally_id == 0 && u.ally_crest_id == 0)
+        });
+        if b_after_oust.as_ref().map(|r| r.ally_id) != Some(0)
+            || b_after_oust.as_ref().map_or(0, |r| r.ally_oust_at) <= 0
+            || a_after_oust.as_ref().map_or(0, |r| r.ally_oust_at) <= 0
+            || ally_after_oust.as_ref().map_or(0, |a| a.oust_penalty_expiry) <= 0
+            || read_clan_ally_crest_id_ro(&db_path, clan_b).map_err(fail_msg)? != 0
+            || !saw_b_clear
+        {
+            return Err(fail_ev(
+                "0x85 alliance oust did not clear state and persist dual 24h penalty",
+                format!("b={b_after_oust:?} a={a_after_oust:?} saw_clear={saw_b_clear}"),
+            ));
+        }
+        let seq_b_post = c2.next_seq();
+        c2.say("ousted chat", 9, None).map_err(fail_msg)?;
+        c2.pump(Duration::from_millis(200));
+        if !c2.packets_from(seq_b_post).any(|p| p.opcode == Some(0x25)) {
+            return Err(fail_msg("ousted clan CHAT_ALLY was not rejected"));
+        }
+        let seq_reinv = c1.next_seq();
+        request_join_ally(&mut c1, c2_id).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(200));
+        if !c1.packets_from(seq_reinv).any(|p| p.opcode == Some(0x25)) {
+            return Err(fail_msg("immediate 0x82 re-invite after oust bypassed 24h penalty"));
+        }
+
+        // Canonical C4 RequestDismissAlly (0x86): non-leader rejected; leader dismiss deletes alliance + ally crest, blocks chat & 10d recreate.
+        let seq_nl_dis = c2.next_seq();
+        request_dismiss_ally(&mut c2).map_err(fail_msg)?;
+        c2.pump(Duration::from_millis(200));
+        if !c2.packets_from(seq_nl_dis).any(|p| p.opcode == Some(0x25)) {
+            return Err(fail_msg("non-leader 0x86 dismiss was not rejected"));
+        }
+        let seq_dis = c1.next_seq();
+        request_dismiss_ally(&mut c1).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(250));
+        let a_after_dis = read_clan_ro(&db_path, clan_a_name).map_err(fail_msg)?;
+        let ally_gone = read_alliance_ro(&db_path, ally_name).map_err(fail_msg)?.is_none();
+        let ally_crests_left = count_ally_crests_ro(&db_path).map_err(fail_msg)?;
+        let saw_a_clear = c1.packets_from(seq_dis).any(|p| {
+            decode_pledge_show_info_update_pkt(&p.body)
+                .is_some_and(|u| u.clan_id == clan_a_i32 && u.ally_id == 0 && u.ally_crest_id == 0)
+        });
+        if !ally_gone
+            || ally_crests_left != 0
+            || a_after_dis.as_ref().map(|r| r.ally_id) != Some(0)
+            || a_after_dis.as_ref().map_or(0, |r| r.ally_dissolve_at) <= 0
+            || read_clan_ally_crest_id_ro(&db_path, clan_a).map_err(fail_msg)? != 0
+            || !saw_a_clear
+        {
+            return Err(fail_ev(
+                "0x86 alliance dismiss failed or leaked ally crest row",
+                format!(
+                    "ally_gone={ally_gone} ally_crests_left={ally_crests_left} a={a_after_dis:?} saw_clear={saw_a_clear}"
+                ),
+            ));
+        }
+        let seq_gone_crest = c1.next_seq();
+        request_ally_crest(&mut c1, crest_id).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(200));
+        if !c1.packets_from(seq_gone_crest).any(|p| p.opcode == Some(0x25)) {
+            return Err(fail_msg("dismissed alliance crest still served by 0x88"));
+        }
+        let seq_a_post = c1.next_seq();
+        c1.say("dismissed chat", 9, None).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(200));
+        if !c1.packets_from(seq_a_post).any(|p| p.opcode == Some(0x25)) {
+            return Err(fail_msg("dismissed alliance leader CHAT_ALLY was not rejected"));
+        }
+        let seq_recreate = c1.next_seq();
+        c1.bypass("clan ally-create ParityAllyReborn").map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(200));
+        if !c1.packets_from(seq_recreate).any(|p| p.opcode == Some(0x25))
+            || count_alliances_ro(&db_path).map_err(fail_msg)? != 0
+        {
+            return Err(fail_msg("immediate recreate after dismiss bypassed 10-day cooldown"));
+        }
+
+        c3.logout_graceful(Duration::from_secs(2));
+        c2.logout_graceful(Duration::from_secs(2));
+        c1.logout_graceful(Duration::from_secs(2));
+        Ok(format!(
+            "Alliance '{ally_name}' (id={}) verified via C4 wire opcodes (0x82->0xa8->0x83, 0x87->0x88->0xae roundtrip+kind-isolation+clear, 0x8e->0x64 491..=501, CHAT_ALLY 9, 0x84 withdraw, 0x85 oust 24h, 0x86 dismiss+crest-cleanup+10d) + NPC menu chain",
+            ally.id
+        ))
+    })();
+    drop(harness);
+    res
+}
+
 fn run_independent_d7_loops(config: &OracleConfig, ctx: &mut OracleCtx) {
     if config.matches_check("c4_endgame_systems::castle_siege_full_loop") {
         record_check(
@@ -9808,6 +11209,22 @@ fn run_independent_d7_loops(config: &OracleConfig, ctx: &mut OracleCtx) {
             "c4_endgame_systems::clan_hall_auction_and_functions",
             GROUP,
             check_d7_clan_hall_auction_and_functions(config),
+        );
+    }
+    if config.matches_check("c4_endgame_systems::clan_lv3_to_5_skills_notices") {
+        record_check(
+            ctx,
+            "c4_endgame_systems::clan_lv3_to_5_skills_notices",
+            GROUP,
+            check_d7_clan_lv3_to_5_skills_notices(config),
+        );
+    }
+    if config.matches_check("c4_endgame_systems::alliance_full_lifecycle") {
+        record_check(
+            ctx,
+            "c4_endgame_systems::alliance_full_lifecycle",
+            GROUP,
+            check_d7_alliance_full_lifecycle(config),
         );
     }
 }

@@ -3,7 +3,7 @@
 use l2_c4_protocol::game_responses::{
     encode_console_text, encode_party_small_window_delete_all, encode_sunrise, encode_sunset,
 };
-use l2_c4_protocol::social_responses::encode_etc_status_update;
+use l2_c4_protocol::social_responses::{encode_etc_status_update, encode_npc_html};
 
 use super::clan::{broadcast_relation_changed_for, build_clan_login_packets};
 use super::*;
@@ -429,25 +429,43 @@ impl GameRuntime {
             })
             .unwrap_or_else(|| encode_skill_cool_time(&[]));
 
-        // Clan login window and relation mask for the final self broadcast.
-        let (clan_window, entering_clan_leader): (ClanLoginPackets, Option<i64>) =
-            if ch.clan_id == 0 {
-                (None, None)
-            } else {
-                let Ok(store) = self.store.lock() else {
-                    return;
-                };
-                let leader = store.clan_by_id(ch.clan_id).map(|clan| clan.leader_id);
-                let window = build_clan_login_packets(
-                    &store,
-                    state,
-                    ch.clan_id,
-                    ch.id,
-                    ch.level,
-                    state.epoch_now_ms().max(0) as u64,
-                );
-                (window, leader)
+        // Clan login window, enabled clan notice popup, and relation mask for the final self broadcast.
+        let (clan_window, entering_clan_leader, clan_notice_pkt): (
+            ClanLoginPackets,
+            Option<i64>,
+            Option<Vec<u8>>,
+        ) = if ch.clan_id == 0 {
+            (None, None, None)
+        } else {
+            let Ok(store) = self.store.lock() else {
+                return;
             };
+            let clan = store.clan_by_id(ch.clan_id);
+            let leader = clan.as_ref().map(|c| c.leader_id);
+            let window = build_clan_login_packets(
+                &store,
+                state,
+                ch.clan_id,
+                ch.id,
+                ch.level,
+                u64::try_from(state.epoch_now_ms()).unwrap_or(0),
+            );
+            let notice_pkt = store
+                .get_clan_notice(ch.clan_id)
+                .ok()
+                .flatten()
+                .filter(|n| n.enabled && !n.notice.trim().is_empty())
+                .map(|n| {
+                    let clan_name = clan.as_ref().map(|c| c.name.as_str()).unwrap_or("");
+                    let html = format!(
+                        "<html><body><center><font color=\"LEVEL\">Clan Notice - {}</font></center><br>{}<br></body></html>",
+                        super::npc_dialog::html_esc(clan_name),
+                        super::npc_dialog::html_esc(n.notice.trim()),
+                    );
+                    encode_npc_html(0, &html)
+                });
+            (window, leader, notice_pkt)
+        };
 
         let day_night_pkt = if is_night {
             encode_sunset()
@@ -515,6 +533,9 @@ impl GameRuntime {
         if let Some((info_pkt, member_list_pkt)) = clan_window {
             queue_send(&mut state.sessions, conn_id, &info_pkt, outbound);
             queue_send(&mut state.sessions, conn_id, &member_list_pkt, outbound);
+        }
+        if let Some(notice_pkt) = clan_notice_pkt {
+            queue_send(&mut state.sessions, conn_id, &notice_pkt, outbound);
         }
         // Final refresh block after AoI/clan updates (EnterWorld.js:62-65).
         queue_send(&mut state.sessions, conn_id, &user_info_post_pkt, outbound);

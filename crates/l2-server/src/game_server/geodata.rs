@@ -649,11 +649,22 @@ impl NativeGeodata {
         from: (i32, i32, i32),
         to: (i32, i32, i32),
     ) -> Option<Vec<(i32, i32, i32)>> {
+        self.find_path_with_goal(from, to, 48.0, 128.0)
+    }
+
+    /// Finds a walkable path with explicit goal radius and Z tolerance.
+    pub(super) fn find_path_with_goal(
+        &mut self,
+        from: (i32, i32, i32),
+        to: (i32, i32, i32),
+        goal_radius: f64,
+        goal_z_tolerance: f64,
+    ) -> Option<Vec<(i32, i32, i32)>> {
         let t0 = self.perf_start();
         let opts = FindPathOptions {
             max_nodes: 24_000,
-            goal_radius: 48.0,
-            goal_z_tolerance: 128.0,
+            goal_radius,
+            goal_z_tolerance,
             heuristic_weight: 1.25,
             preserve_turns: false,
         };
@@ -925,6 +936,44 @@ mod tests {
         assert!(geo_main.has_line_of_sight((-18416, 112965, -2787), (-18416, 113165, -2787)));
         assert!(geo_worker.has_line_of_sight((-18416, 112965, -2787), (-18416, 113165, -2787)));
         assert!(geo_worker.has_line_of_sight((-18113, 110420, -2535), (-18113, 110620, -2535)));
+    }
+
+    #[test]
+    fn real_gludio_geodata_blocks_closed_outer_gates_and_wall_cell() {
+        let geo_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/Geodata");
+        if !geo_dir.join("19_21.l2j").is_file() {
+            return;
+        }
+        let (_, default_masks) = build_siege_castle_barriers();
+        let mut geo = NativeGeodata::new(geo_dir);
+        // Closed Gludio outer double gates 19210001 (-18416) and 19210002 (-18284) block walk and LOS.
+        for x in [-18_416, -18_284] {
+            let (reached, end_pos) =
+                geo.walk_straight_end((x, 112_980, -2_761), (x, 113_180, -2_761));
+            assert!(
+                !reached && end_pos.1 <= 113_071,
+                "closed Gludio gate at x={x} allowed walk_straight_end: reached={reached} end={end_pos:?}"
+            );
+            assert!(
+                !geo.has_line_of_sight((x, 112_980, -2_761), (x, 113_180, -2_761)),
+                "closed Gludio gate at x={x} allowed LOS"
+            );
+        }
+        // Open both outer gate leaves (bits 0 and 1): walk and LOS clear, while stone wall west stays blocked.
+        geo.set_siege_mask(1, default_masks[0] & !0b11);
+        for x in [-18_416, -18_284] {
+            assert!(
+                geo.can_walk_straight((x, 112_980, -2_761), (x, 113_180, -2_761)),
+                "open Gludio gate at x={x} blocked walk_straight"
+            );
+            assert!(
+                geo.has_line_of_sight((x, 112_980, -2_761), (x, 113_180, -2_761)),
+                "open Gludio gate at x={x} blocked LOS"
+            );
+        }
+        // Stone wall west of outer gate (-18496, 113065) has nswe=0 on real 19_21.l2j.
+        assert!(!geo.is_walkable_stand_point(-18_496, 113_065, -2_768));
+        assert!(!geo.can_walk_straight((-18_560, 113_065, -2_730), (-18_496, 113_065, -2_768)));
     }
 
 }

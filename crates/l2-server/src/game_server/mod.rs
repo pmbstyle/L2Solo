@@ -1073,6 +1073,30 @@ impl GameRuntime {
             GameRequest::GmList => {
                 self.on_gm_list(state, conn_id, outbound);
             }
+            GameRequest::RequestJoinAlly { target_id } => {
+                self.on_request_join_ally(state, conn_id, target_id, outbound);
+            }
+            GameRequest::RequestAnswerJoinAlly { answer } => {
+                self.on_request_answer_join_ally(state, conn_id, answer, outbound);
+            }
+            GameRequest::RequestWithdrawalAlly => {
+                self.on_request_withdrawal_ally(state, conn_id, outbound);
+            }
+            GameRequest::RequestOustAlly { name } => {
+                self.on_request_oust_ally(state, conn_id, name, outbound);
+            }
+            GameRequest::RequestDismissAlly => {
+                self.on_request_dismiss_ally(state, conn_id, outbound);
+            }
+            GameRequest::RequestSetAllyCrest(outcome) => {
+                self.on_request_set_ally_crest(state, conn_id, outcome, outbound);
+            }
+            GameRequest::RequestAllyCrest { crest_id } => {
+                self.on_request_ally_crest(state, conn_id, crest_id, outbound);
+            }
+            GameRequest::RequestAllyInfo => {
+                self.on_request_ally_info(state, conn_id, outbound);
+            }
             GameRequest::Restart => {
                 self.on_restart(state, conn_id, outbound);
             }
@@ -2129,6 +2153,12 @@ impl GameServer {
             &store,
             &mut npc_world.siege_runtime,
             boot_epoch_ms,
+        );
+        siege::hydrate_castle_doors(
+            sim.config.sieges.door_hp_scale,
+            &mut aoi_grid,
+            &mut npc_world.siege_runtime,
+            &mut geodata,
         );
         clan_hall::hydrate_clan_hall_doors(&world_data, &store, &mut npc_world);
         if let Ok(st) = store.lock() {

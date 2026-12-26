@@ -832,9 +832,10 @@ pub(super) fn teleport_to_with_deps(
 
     // Clear all origin visibility sets before relocating so both departing viewers and
     // short-range teleports (e.g. Cruma floors / Ziggurats / CH doors) reload cleanly at the destination.
-    let (old_actors, old_bots, old_npcs, old_ground, old_ch_doors): (
+    let (old_actors, old_bots, old_npcs, old_ground, old_doors, old_ch_doors): (
         Vec<i64>,
         Vec<i64>,
+        Vec<u32>,
         Vec<u32>,
         Vec<u32>,
         Vec<u32>,
@@ -847,6 +848,7 @@ pub(super) fn teleport_to_with_deps(
                 s.known_bots.drain().collect(),
                 s.known_npcs.drain().collect(),
                 s.known_ground_items.drain().collect(),
+                s.known_doors.drain().collect(),
                 s.known_ch_doors.drain().collect(),
             )
         })
@@ -877,6 +879,10 @@ pub(super) fn teleport_to_with_deps(
     for ground_id in old_ground {
         let del_ground = encode_delete_ob(ground_id as i32);
         queue_send(&mut state.sessions, conn_id, &del_ground, outbound);
+    }
+    for door_id in old_doors {
+        let del_door = encode_delete_ob(door_id as i32);
+        queue_send(&mut state.sessions, conn_id, &del_door, outbound);
     }
     for door_id in old_ch_doors {
         let del_door = encode_delete_ob(door_id as i32);

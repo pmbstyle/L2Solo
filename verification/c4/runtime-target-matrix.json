@@ -59,7 +59,7 @@
         "unsupported": 0
       },
       "oracleVectorFiles": 103,
-      "oracleVectorCount": 7442
+      "oracleVectorCount": 7446
     },
     "bridgeCoverage": {
       "totalRules": 316,
@@ -548,7 +548,7 @@
           "unsupported": 0
         },
         "oracleVectorFiles": 103,
-        "oracleVectorCount": 7442
+        "oracleVectorCount": 7446
       },
       "bridgeCoverage": {
         "totalRules": 316,
@@ -1110,7 +1110,7 @@
         "public_reference_repo": 134
       },
       "oracleVectorFiles": 103,
-      "oracleVectors": 7442,
+      "oracleVectors": 7446,
       "coverageRows": 377,
       "coverageOutOfScopeRows": 12,
       "depth": {
@@ -1138,9 +1138,9 @@
         "notExecuted": 9
       },
       "adapter": {
-        "handled": 7335,
-        "supported": 7210,
-        "pass": 7210,
+        "handled": 7339,
+        "supported": 7214,
+        "pass": 7214,
         "fail": 0,
         "unsupported": 125,
         "rulesWithAdapter": 304,
@@ -1150,10 +1150,10 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 7263,
-        "unionUpper": 7263,
-        "unionTotal": 7442,
-        "unionPct": 97.59,
+        "unionLower": 7267,
+        "unionUpper": 7267,
+        "unionTotal": 7446,
+        "unionPct": 97.6,
         "adapterSupportedPct": 96.88,
         "adapterHandledPct": 98.56
       },
@@ -1267,9 +1267,9 @@
           "unsupported": 52
         },
         "adapter": {
-          "handled": 7335,
-          "supported": 7210,
-          "pass": 7210,
+          "handled": 7339,
+          "supported": 7214,
+          "pass": 7214,
           "fail": 0,
           "unsupported": 125,
           "rulesWithAdapter": 304,
@@ -1292,10 +1292,10 @@
         "existingOracle": {
           "executed": 549,
           "fileLevel": 626,
-          "unionLower": 7263,
-          "unionUpper": 7263,
-          "unionTotal": 7442,
-          "unionPct": 97.59,
+          "unionLower": 7267,
+          "unionUpper": 7267,
+          "unionTotal": 7446,
+          "unionPct": 97.6,
           "adapterSupportedPct": 96.88,
           "adapterHandledPct": 98.56
         }
@@ -1360,7 +1360,7 @@
         "rulesWithDecision": 41
       },
       "oracleVectorFiles": 103,
-      "oracleVectors": 7442,
+      "oracleVectors": 7446,
       "ruleRows": 316,
       "ruleRowsWithAuthority": 316,
       "semanticItems": 11,
@@ -1821,7 +1821,7 @@
     },
     "oracleVectors": {
       "files": 103,
-      "vectors": 7442,
+      "vectors": 7446,
       "note": "Oracle vectors encode the canonical outcome; mismatches are documented in reference-divergences/conformance."
     },
     "unlabelled": {
@@ -5845,9 +5845,9 @@
         "notExecuted": 9
       },
       "adapter": {
-        "handled": 7335,
-        "supported": 7210,
-        "pass": 7210,
+        "handled": 7339,
+        "supported": 7214,
+        "pass": 7214,
         "fail": 0,
         "unsupported": 125,
         "rulesWithAdapter": 304,
@@ -5870,10 +5870,10 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 7263,
-        "unionUpper": 7263,
-        "unionTotal": 7442,
-        "unionPct": 97.59,
+        "unionLower": 7267,
+        "unionUpper": 7267,
+        "unionTotal": 7446,
+        "unionPct": 97.6,
         "adapterSupportedPct": 96.88,
         "adapterHandledPct": 98.56
       },
@@ -15829,7 +15829,7 @@
         "oracleVectors": [
           "oracle-vectors/npc-ai.json"
         ],
-        "oracleVectorCount": 18,
+        "oracleVectorCount": 22,
         "conformanceClass": "vector-executable",
         "conformanceStatus": "unsupported",
         "gapStatus": "partial",

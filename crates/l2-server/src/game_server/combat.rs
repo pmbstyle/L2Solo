@@ -14,6 +14,7 @@ use l2_hot_combat_core::{
 };
 use l2_hot_world_core::{
     can_social_assist, evaluate_aggro_target_validity, evaluate_attack_request,
+    social_assist_spawn_ready,
     evaluate_festival_swarm_aggro, town_guard_can_engage_flags, AggroDetectionInput,
     AggroTargetClass, AggroTargetState, AggroTargetValidityInput, AttackRequestDecision,
     AttackRequestGate, SocialAssistInput, AGGRO_SCAN_RADIUS, FLAG_ALIVE, FLAG_COMBAT,
@@ -1097,7 +1098,17 @@ fn apply_damage_to_player(
         return 0;
     }
 
-    let dmg = damage.max(0) as f32;
+    let raw_dmg = damage.max(0) as f32;
+    let dmg = super::summon::apply_transfer_pain(
+        refresh,
+        state,
+        target_conn,
+        player_id,
+        attacker_id,
+        raw_dmg,
+        now_ms,
+        outbound,
+    );
     let attacker_playable = attacker_id != player_id
         && state
             .npc_world
@@ -1491,6 +1502,66 @@ pub(super) fn enter_npc_combat(
     enter_npc_combat_impl(state, npc_id, attacker_id, now_ms, outbound, true, false);
 }
 
+/// Engages an attackable NPC without adding the fallback +1.0 engage hate point
+/// (caller already recorded skill hate).
+pub(super) fn enter_npc_combat_skip_aggro(
+    state: &mut WorldState,
+    npc_id: u32,
+    attacker_id: u32,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    enter_npc_combat_impl(state, npc_id, attacker_id, now_ms, outbound, true, true);
+}
+
+/// Re-evaluates an NPC's active combat target from its hate table after a hate
+/// add/reduce/remove skill. Switches target when a higher-hated valid actor exists,
+/// or cleanly ends the fight when no valid target with positive hate remains.
+pub(super) fn retarget_npc_after_aggro_change(
+    state: &mut WorldState,
+    npc_id: u32,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((passive_grand_boss, in_combat)) = state
+        .npc_world
+        .npcs
+        .get(&npc_id)
+        .filter(|n| !n.dead)
+        .map(|n| (n.template.self_id == PASSIVE_GRAND_BOSS_SELF_ID, n.combat.is_some()))
+    else {
+        return;
+    };
+    let npc_siege_guard = state
+        .hot_world
+        .get_entity(npc_id)
+        .is_some_and(|snap| (snap.flags & FLAG_SIEGE_GUARD) != 0);
+    if !in_combat {
+        return;
+    }
+    if let Some(best) = pick_engageable_hate_target(
+        state,
+        npc_id,
+        None,
+        npc_siege_guard,
+        passive_grand_boss,
+        false,
+    ) {
+        if let Some(npc) = state.npc_world.npcs.get_mut(&npc_id) {
+            if let Some(c) = npc.combat.as_mut() {
+                if c.target_id != best {
+                    c.target_id = best;
+                    c.combat_active_at_ms = now_ms;
+                    c.pending_hit = None;
+                    c.unreachable_since_ms = None;
+                }
+            }
+        }
+    } else {
+        end_npc_fight(state, npc_id, outbound);
+    }
+}
+
 /// Town-guard engagement for red-name players (`TownGuard.engageNearby`):
 /// guards are `Guard` kind (not attackable monster templates) and enter combat
 /// against a player with positive karma.
@@ -1605,7 +1676,7 @@ fn enter_npc_combat_impl(
     alert_raid_group(state, npc_id, attacker_id, now_ms, outbound);
 }
 
-fn end_npc_fight(state: &mut WorldState, npc_id: u32, outbound: &mut Vec<OutboundCmd>) {
+pub(super) fn end_npc_fight(state: &mut WorldState, npc_id: u32, outbound: &mut Vec<OutboundCmd>) {
     let was_moving = state
         .hot_world
         .get_entity(npc_id)
@@ -1883,6 +1954,15 @@ impl GameRuntime {
         };
         let target_is_player = target_player_conn.is_some();
         let target_is_playable = target_is_bot || target_is_player;
+        if state
+            .sessions
+            .get(&conn_id)
+            .is_some_and(|s| s.mount_npc_id == l2_siege_core::rules::WYVERN_NPC_ID)
+        {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
         let target_karma = if let Some(tconn) = target_player_conn {
             state
                 .sessions
@@ -2096,6 +2176,7 @@ impl GameRuntime {
                 target_u32,
                 required_range,
                 talk_only,
+                false,
                 now_ms,
                 outbound,
             );
@@ -2127,6 +2208,66 @@ impl GameRuntime {
     }
 }
 
+/// Whether an approach/arrival against `target_id` must satisfy geodata LOS.
+/// Matches `start_player_melee_swing` by exempting talk, self, and siege doors
+/// (whose anchors can sit on closed geodata cells).
+#[inline]
+fn approach_needs_los(state: &WorldState, player_id: u32, target_id: u32, talk: bool) -> bool {
+    !talk
+        && target_id != player_id
+        && !state.npc_world.siege_runtime.doors.contains_key(&target_id)
+}
+
+/// Returns the next walkable corner waypoint around a geodata obstacle from
+/// `from` toward `stop` (skipping `stop` when it lacks LOS to `target`, or
+/// falling back to `target` when `stop` fails pathing).
+fn next_approach_waypoint(
+    geodata: &mut super::geodata::NativeGeodata,
+    from: (i32, i32, i32),
+    target: (i32, i32, i32),
+    stop: (i32, i32, i32),
+    stop_has_los: bool,
+) -> Option<(i32, i32, i32)> {
+    let px = f64::from(from.0);
+    let py = f64::from(from.1);
+    let pick = |geo: &mut super::geodata::NativeGeodata, pts: Vec<(i32, i32, i32)>| {
+        for wp in pts {
+            if (f64::from(wp.0) - px).hypot(f64::from(wp.1) - py) < 16.0 {
+                continue;
+            }
+            if geo.is_in_virtual_obstacle(wp.0, wp.1) {
+                continue;
+            }
+            let (reached, clamped) = geo.walk_straight_end(from, wp);
+            if reached {
+                return Some(wp);
+            }
+            let step_dist = (f64::from(clamped.0) - px).hypot(f64::from(clamped.1) - py);
+            if step_dist >= 16.0 && !geo.is_in_virtual_obstacle(clamped.0, clamped.1) {
+                return Some(clamped);
+            }
+            return None;
+        }
+        None
+    };
+    const APPROACH_GOAL_RADIUS: f64 = 48.0;
+    const APPROACH_GOAL_Z_TOL: f64 = 64.0;
+    if stop_has_los
+        && let Some(pts) =
+            geodata.find_path_with_goal(from, stop, APPROACH_GOAL_RADIUS, APPROACH_GOAL_Z_TOL)
+        && let Some(wp) = pick(geodata, pts)
+    {
+        return Some(wp);
+    }
+    if (!stop_has_los || stop != target)
+        && let Some(pts) =
+            geodata.find_path_with_goal(from, target, APPROACH_GOAL_RADIUS, APPROACH_GOAL_Z_TOL)
+    {
+        return pick(geodata, pts);
+    }
+    None
+}
+
 #[allow(clippy::too_many_arguments)]
 fn begin_player_approach(
     state: &mut WorldState,
@@ -2135,6 +2276,7 @@ fn begin_player_approach(
     target_id: u32,
     attack_range: f64,
     talk: bool,
+    keep_current_leg: bool,
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) {
@@ -2191,42 +2333,72 @@ fn begin_player_approach(
     let pz_i = f64_to_i32(pz);
     let mut clamped_to_wall = false;
     if state.geodata.has_region_for(px_i, py_i) {
+        let tx_i = f64_to_i32(tx);
+        let ty_i = f64_to_i32(ty);
+        let tz_i = f64_to_i32(tz);
         let scz = state.geodata.floor_z(px_i, py_i, pz_i).unwrap_or(pz_i);
         let dcz = state.geodata.floor_z(stop_x, stop_y, stop_z).unwrap_or(stop_z);
-        let (reached, (cx, cy, cz)) =
+        let tcz = state.geodata.floor_z(tx_i, ty_i, tz_i).unwrap_or(tz_i);
+        let needs_los = approach_needs_los(state, player_id, target_id, talk);
+        let (straight_ok, (cx, cy, cz)) =
             state.geodata.walk_straight_end((px_i, py_i, scz), (stop_x, stop_y, dcz));
+        let stop_has_los =
+            !needs_los || state.geodata.has_line_of_sight((stop_x, stop_y, dcz), (tx_i, ty_i, tcz));
+        let reached = straight_ok && stop_has_los;
         if !reached {
-            let step_dist = (f64::from(cx) - px).hypot(f64::from(cy) - py);
-            if step_dist < 16.0 || state.geodata.is_in_virtual_obstacle(cx, cy) {
-                if let Some(session) = state.sessions.get_mut(&conn_id) {
-                    session.player_approach = None;
-                    session.combat.auto_target_id = None;
-                    session.combat.repeat_target_id = None;
+            let was_moving = (psnap.flags & l2_hot_world_core::FLAG_MOVING) != 0;
+            let dest_dist = (f64::from(psnap.dest_x) - px).hypot(f64::from(psnap.dest_y) - py);
+            if keep_current_leg && was_moving && dest_dist > 24.0 {
+                if let Some(session) = state.sessions.get_mut(&conn_id)
+                    && let Some(app) = session.player_approach.as_mut()
+                {
+                    app.next_repath_ms = now_ms.saturating_add(APPROACH_REPATH_INTERVAL_MS);
                 }
-                let was_moving = (psnap.flags & l2_hot_world_core::FLAG_MOVING) != 0;
-                let _ = state.hot_world.stop_movement(player_id);
-                if was_moving {
-                    let stop = encode_stop_move(
-                        player_id as i32,
-                        px_i,
-                        py_i,
-                        pz_i,
-                        prev_head,
-                    );
-                    broadcast_to_player_and_viewers(state, conn_id, &stop, outbound);
-                }
-                if !talk {
-                    let msg = encode_console_text(SYSMSG_CANT_SEE_TARGET, &[]);
-                    queue_send(&mut state.sessions, conn_id, &msg, outbound);
-                }
-                let fail = encode_action_failed();
-                queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             }
-            stop_x = cx;
-            stop_y = cy;
-            stop_z = cz;
-            clamped_to_wall = true;
+            if let Some((wx, wy, wz)) = next_approach_waypoint(
+                &mut state.geodata,
+                (px_i, py_i, scz),
+                (tx_i, ty_i, tcz),
+                (stop_x, stop_y, dcz),
+                stop_has_los,
+            ) {
+                stop_x = wx;
+                stop_y = wy;
+                stop_z = wz;
+                clamped_to_wall = true;
+            } else {
+                let step_dist = (f64::from(cx) - px).hypot(f64::from(cy) - py);
+                if !stop_has_los || step_dist < 16.0 || state.geodata.is_in_virtual_obstacle(cx, cy) {
+                    if let Some(session) = state.sessions.get_mut(&conn_id) {
+                        session.player_approach = None;
+                        session.combat.auto_target_id = None;
+                        session.combat.repeat_target_id = None;
+                    }
+                    let _ = state.hot_world.stop_movement(player_id);
+                    if was_moving {
+                        let stop = encode_stop_move(
+                            player_id as i32,
+                            px_i,
+                            py_i,
+                            pz_i,
+                            prev_head,
+                        );
+                        broadcast_to_player_and_viewers(state, conn_id, &stop, outbound);
+                    }
+                    if !talk {
+                        let msg = encode_console_text(SYSMSG_CANT_SEE_TARGET, &[]);
+                        queue_send(&mut state.sessions, conn_id, &msg, outbound);
+                    }
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                    return;
+                }
+                stop_x = cx;
+                stop_y = cy;
+                stop_z = cz;
+                clamped_to_wall = true;
+            }
         }
     }
 
@@ -3153,6 +3325,19 @@ fn tick_npc_aggro(state: &mut WorldState, now_ms: u64, outbound: &mut Vec<Outbou
                 }
             }
         }
+        if let (Some(npc), Some(asnap)) = (
+            state.npc_world.npcs.get(&npc_id),
+            state.hot_world.get_entity(actor_id),
+        ) {
+            if !super::npc_world::target_in_npc_spawn_territory(
+                npc,
+                f64::from(asnap.x),
+                f64::from(asnap.y),
+                f64::from(asnap.z),
+            ) {
+                continue;
+            }
+        }
         enter_npc_combat(state, npc_id, actor_id, now_ms, outbound);
     }
 
@@ -3284,6 +3469,14 @@ pub(super) fn notify_social_aggro(
         let Some(hsnap) = state.hot_world.get_entity(helper_id) else {
             continue;
         };
+        if state
+            .npc_world
+            .social_assist_spawn_at_ms
+            .get(&helper_id)
+            .is_some_and(|&spawned_at| !social_assist_spawn_ready(now_ms, spawned_at))
+        {
+            continue;
+        }
         let assist = can_social_assist(&SocialAssistInput {
             helper_id: i64::from(helper_id),
             attacked_id: i64::from(attacked_npc_id),
@@ -3533,7 +3726,15 @@ fn tick_player_combat(
                     ty,
                     t_radius,
                     approach.attack_range,
-                ) {
+                ) && (!approach_needs_los(state, player_id, approach.target_id, approach.talk)
+                    || state.geodata.has_line_of_sight(
+                        (
+                            f64_to_i32(f64::from(psnap.x)),
+                            f64_to_i32(f64::from(psnap.y)),
+                            f64_to_i32(f64::from(psnap.z)),
+                        ),
+                        (f64_to_i32(tx), f64_to_i32(ty), f64_to_i32(tz)),
+                    )) {
                     if let Some(s) = state.sessions.get_mut(&conn_id) {
                         s.player_approach = None;
                     }
@@ -3575,6 +3776,7 @@ fn tick_player_combat(
                             approach.target_id,
                             approach.attack_range,
                             approach.talk,
+                            true,
                             now_ms,
                             outbound,
                         );
@@ -4067,6 +4269,7 @@ fn tick_player_combat(
                                 player_id,
                                 next_target_id,
                                 attack_range,
+                                false,
                                 false,
                                 now_ms,
                                 outbound,
@@ -4748,6 +4951,7 @@ fn pick_engageable_hate_target(
             .npc_hate
             .get(&npc_id)?
             .iter()
+            .filter(|(_, h)| h.is_finite() && *h > 0.0)
             .filter_map(|(id, h)| id.parse::<u32>().ok().map(|u| (u, *h)))
             .collect();
         candidates.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
@@ -4983,6 +5187,8 @@ c.unreachable_since_ms = None;
     let ty = f64::from(tsnap.y);
     let tz = f64::from(tsnap.z);
     let dist = distance_2d(nx, ny, tx, ty);
+    let dz_target = nz - tz;
+    let dist_3d = ((tx - nx).powi(2) + (ty - ny).powi(2) + dz_target.powi(2)).sqrt();
 
     // 500u minion leash: teleport raid-boss minion back near its living leader if drifted > 500u.
     if let Some(leader_id) = state.npc_world.minion_leader_by_npc.get(&npc_id).copied() {
@@ -5092,7 +5298,8 @@ c.unreachable_since_ms = None;
         }
     }
 
-    if l2_hot_world_core::npc_ai::npc_should_forget_target(dist)
+    if (!raid_target_blocked
+        && l2_hot_world_core::npc_ai::npc_should_forget_target_3d(dist_3d, dz_target))
         || l2_hot_world_core::npc_ai::npc_attack_timed_out(
             now_ms.saturating_sub(combat.combat_active_at_ms),
         )
@@ -5204,7 +5411,6 @@ c.unreachable_since_ms = None;
     }
 
     let atk_range = f64::from(tmpl.atk_radius.max(0)).max(player_radius);
-    let dist_3d = ((tx - nx).powi(2) + (ty - ny).powi(2) + (tz - nz).powi(2)).sqrt();
 
     // While a regular raid boss's target is blocked (no LOS or |dZ| > 250u),
     // hold position without casting or swinging through walls until the 5s reset fires.
@@ -5861,6 +6067,212 @@ pub(super) mod tests {
     // Aggro: hostile NPC auto-aggros a nearby live player after the 10 s spawn
     // grace, with a 1 Hz sweep cadence like `NpcAggro.tickLiveActors`.
     #[test]
+    fn social_aggro_respects_spawn_grace() {
+        let (_world_data, _store, mut state, player_id, gremlin_id, _helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        set_npc_clan(&mut state, gremlin_id, "Goblin", 300.0);
+        let mut passive_tmpl = (*state.npc_world.npcs.get(&gremlin_id).unwrap().template).clone();
+        passive_tmpl.hostile = false;
+        let gsnap = state.hot_world.get_entity(gremlin_id).expect("gremlin snap");
+        let bp = Arc::new(super::super::npc_world::SpawnBlueprint {
+            template: Arc::new(passive_tmpl),
+            fixed_coord: Some(crate::data_loader::NpcSpawnCoord {
+                loc_x: gsnap.x.round() as i32 + 50,
+                loc_y: gsnap.y.round() as i32,
+                loc_z: gsnap.z.round() as i32,
+                head: 0,
+            }),
+            bounds: Arc::from([]),
+            respawn_sec: 15,
+            bias_sec: 0,
+            period: crate::data_loader::SpawnPeriod::Always,
+            aggro_radius: 0.0,
+            clan_name: Arc::from("Goblin"),
+            help_radius: 300.0,
+            has_spoils: false,
+        });
+        state.npc_world.aggro_spawn_at_ms = 0;
+        let (helper_id, _, _, _) =
+            super::super::npc_world::spawn_instance_from_blueprint_with_geodata(
+                &mut state.npc_world,
+                &mut state.hot_world,
+                &mut state.aoi_grid,
+                &bp,
+                None,
+            )
+            .expect("spawn passive clan helper");
+        state
+            .npc_world
+            .social_assist_spawn_at_ms
+            .insert(helper_id, 0);
+        assert!(
+            !state.npc_world.npcs.get(&helper_id).unwrap().template.hostile,
+            "helper must be passive (!hostile)"
+        );
+        let mut out = Vec::new();
+        // Negative control: passive clan helper still within 7s CLAN_ATTACKED spawn grace must not assist.
+        apply_damage(&mut state, player_id, gremlin_id, 10, 6_999, &mut out);
+        assert!(
+            state.npc_world.npcs.get(&helper_id).unwrap().combat.is_none(),
+            "passive clan helper inside 7s CLAN_ATTACKED spawn grace must not answer CLAN_ATTACKED"
+        );
+        // Positive control: once 7s CLAN_ATTACKED spawn grace expires, passive same-clan helper joins.
+        notify_social_aggro(&mut state, gremlin_id, player_id, 7_000, &mut out);
+        assert_eq!(
+            state
+                .npc_world
+                .npcs
+                .get(&helper_id)
+                .and_then(|n| n.combat)
+                .map(|c| c.target_id),
+            Some(player_id),
+            "positive control: passive clan helper past spawn grace must answer CLAN_ATTACKED"
+        );
+    }
+
+    #[test]
+    fn retarget_after_aggro_change_does_not_engage_idle_npc() {
+        let (_wd, _store, mut st, player_id, npc_id, _helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        st.npc_world.record_npc_hate(npc_id, player_id, 250.0);
+        assert!(st.npc_world.npcs.get(&npc_id).unwrap().combat.is_none());
+        let mut out = Vec::new();
+        retarget_npc_after_aggro_change(&mut st, npc_id, 1_000, &mut out);
+        assert!(
+            st.npc_world.npcs.get(&npc_id).unwrap().combat.is_none(),
+            "de-aggro retarget must never pull an idle NPC into combat"
+        );
+    }
+
+    #[test]
+    fn raid_boss_dz_600_holds_for_5s_then_resets_home() {
+        let (wd, store, mut st, player_id, npc_id, _helper) = test_world_state(1000.0);
+        let (hx, hy, hz) = (1000, 1000, 0);
+        if let Some(n) = st.npc_world.npcs.get_mut(&npc_id) {
+            let mut t = (*n.template).clone();
+            t.self_id = 10375;
+            t.raid_boss = true;
+            n.template = Arc::new(t);
+            n.home_x = hx;
+            n.home_y = hy;
+            n.home_z = hz;
+        }
+        let _ = st.hot_world.set_position(npc_id, (hx + 400) as f32, hy as f32, hz as f32);
+        let _ = st.hot_world.set_position(player_id, (hx + 400) as f32, hy as f32, (hz + 600) as f32);
+        let _ = st.hot_world.set_vitals(npc_id, 300.0, 1000.0, 100.0, 100.0, 0.0, 0.0);
+        let mut out = Vec::new();
+        enter_npc_combat_impl(&mut st, npc_id, player_id, 100, &mut out, true, false);
+        if let Some(n) = st.npc_world.npcs.get_mut(&npc_id) {
+            if let Some(c) = n.combat.as_mut() {
+                c.combat_start_at_ms = 0;
+                c.swing_end_ms = 0;
+            }
+        }
+        out.clear();
+        // Tick 1 at |dZ|=600 (>500): must hold for unreachable timer instead of end_npc_fight.
+        assert!(
+            tick_single_npc_combat(&wd, &store, &mut st, npc_id, 1_000, &mut out),
+            "regular raid boss at |dZ|=600 must stay in combat waiting for 5s unreachable reset"
+        );
+        // After 5s: must call raid_boss_leash_reset_home (teleports home and restores full HP).
+        assert!(!tick_single_npc_combat(&wd, &store, &mut st, npc_id, 6_000, &mut out));
+        let snap = st.hot_world.get_entity(npc_id).unwrap();
+        assert_eq!((snap.x.round() as i32, snap.y.round() as i32), (hx, hy));
+        assert_eq!(snap.hp, snap.max_hp, "raid boss reset must restore HP");
+    }
+
+    #[test]
+    fn aggro_sweep_gates_by_spawn_territory_polygon() {
+        let (_world_data, _store, mut state, player_id, gremlin_id, _helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let poly = Arc::from([
+            crate::data_loader::NpcTerritoryBound { loc_x: 0, loc_y: 0, min_z: -500, max_z: 500 },
+            crate::data_loader::NpcTerritoryBound { loc_x: 500, loc_y: 0, min_z: -500, max_z: 500 },
+            crate::data_loader::NpcTerritoryBound { loc_x: 500, loc_y: 500, min_z: -500, max_z: 500 },
+            crate::data_loader::NpcTerritoryBound { loc_x: 0, loc_y: 500, min_z: -500, max_z: 500 },
+        ]);
+        let tmpl = Arc::clone(&state.npc_world.npcs.get(&gremlin_id).unwrap().template);
+        let bp = Arc::new(super::super::npc_world::SpawnBlueprint {
+            template: tmpl,
+            fixed_coord: None,
+            bounds: poly,
+            respawn_sec: 15,
+            bias_sec: 0,
+            period: crate::data_loader::SpawnPeriod::Always,
+            aggro_radius: 500.0,
+            clan_name: Arc::from(""),
+            help_radius: 0.0,
+            has_spoils: false,
+        });
+        let _ = state.hot_world.set_position(gremlin_id, 100.0, 100.0, 0.0);
+        state.aoi_grid.upsert(gremlin_id, 100.0, 100.0);
+        {
+            let npc = state.npc_world.npcs.get_mut(&gremlin_id).unwrap();
+            npc.blueprint = Some(bp);
+            npc.home_x = 100;
+            npc.home_y = 100;
+            npc.home_z = 0;
+        }
+        arm_hostile_aggro(&mut state, gremlin_id, 500.0, 10_000, 0);
+        state.npc_world.next_aggro_sweep_ms = 0;
+        // Player at (-50, 100, 0) is only 150u away (< 500 aggro radius) but outside polygon.
+        let _ = state.hot_world.set_position(player_id, -50.0, 100.0, 0.0);
+        state.aoi_grid.upsert(player_id, -50.0, 100.0);
+        let mut out = Vec::new();
+        tick_npc_aggro(&mut state, 20_000, &mut out);
+        assert!(
+            state.npc_world.npcs.get(&gremlin_id).unwrap().combat.is_none(),
+            "outside spawn territory must block auto-aggro even inside aggro radius"
+        );
+        // Positive control: step inside polygon at (200, 100, 0) -> auto-aggros.
+        let _ = state.hot_world.set_position(player_id, 200.0, 100.0, 0.0);
+        state.aoi_grid.upsert(player_id, 200.0, 100.0);
+        tick_npc_aggro(&mut state, 21_000, &mut out);
+        assert!(
+            state.npc_world.npcs.get(&gremlin_id).unwrap().combat.is_some(),
+            "positive control: inside spawn territory must auto-aggro"
+        );
+    }
+
+    #[test]
+    fn chase_loop_uses_3d_4000_range_and_500_z_gate() {
+        let (world_data, store, mut state, player_id, gremlin_id, _helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let _ = state.hot_world.set_position(gremlin_id, 100.0, 0.0, 0.0);
+        let mut out = Vec::new();
+        let now = state.wall_clock.now_ms();
+        // 1800u horizontal, dZ=0: previously dropped at 1500, must now keep chasing.
+        enter_npc_combat(&mut state, gremlin_id, player_id, now, &mut out);
+        if let Some(c) = state.npc_world.npcs.get_mut(&gremlin_id).and_then(|n| n.combat.as_mut()) {
+            c.combat_start_at_ms = 0;
+            c.combat_active_at_ms = now;
+        }
+        let _ = state.hot_world.set_position(player_id, 1900.0, 0.0, 0.0);
+        assert!(
+            tick_single_npc_combat(&world_data, &store, &mut state, gremlin_id, now + 100, &mut out),
+            "mob must keep chasing at 1800u (< 4000u) with dZ=0"
+        );
+        // |dZ| = 501 at close horizontal distance -> must drop target.
+        let _ = state.hot_world.set_position(player_id, 150.0, 0.0, 501.0);
+        assert!(
+            !tick_single_npc_combat(&world_data, &store, &mut state, gremlin_id, now + 200, &mut out),
+            "mob must drop target when |dZ| > 500"
+        );
+        assert!(state.npc_world.npcs.get(&gremlin_id).unwrap().combat.is_none());
+        // True 3D diagonal: dx=3980, dz=450 -> d3=4005.36 >= 4000 (while |dz| <= 500) -> drop.
+        enter_npc_combat(&mut state, gremlin_id, player_id, now + 300, &mut out);
+        if let Some(c) = state.npc_world.npcs.get_mut(&gremlin_id).and_then(|n| n.combat.as_mut()) {
+            c.combat_start_at_ms = 0;
+            c.combat_active_at_ms = now + 300;
+        }
+        let _ = state.hot_world.set_position(player_id, 4080.0, 0.0, 450.0);
+        assert!(
+            !tick_single_npc_combat(&world_data, &store, &mut state, gremlin_id, now + 400, &mut out),
+            "mob must drop target when 3D distance >= 4000 even if 2D < 4000 and |dZ| <= 500"
+        );
+    }
+
+    #[test]
     fn aggro_sweep_engages_hostile_npc_after_spawn_grace() {
         let (world_data, store, mut state, player_id, gremlin_id, _helper_id) =
             test_world_state_seeded(100.0, 1, 0, 0, 78);
@@ -6005,7 +6417,7 @@ pub(super) mod tests {
         set_npc_clan(&mut state, stakato_id, "Goblin", 300.0);
         set_npc_clan(&mut state, helper_id, "Goblin", 300.0);
         let mut out = Vec::new();
-        apply_damage(&mut state, player_id, gremlin_id, 10, 1_000, &mut out);
+        apply_damage(&mut state, player_id, gremlin_id, 10, 10_000, &mut out);
         assert!(state.npc_world.npcs.get(&gremlin_id).unwrap().combat.is_some());
         assert_eq!(
             state
@@ -6240,7 +6652,7 @@ pub(super) mod tests {
                 .combat_active_at_ms,
             500
         );
-        notify_social_aggro(&mut state, gremlin_id, player_id, 2_000, &mut out);
+        notify_social_aggro(&mut state, gremlin_id, player_id, 12_000, &mut out);
         assert_eq!(
             state
                 .npc_world
@@ -6261,7 +6673,7 @@ pub(super) mod tests {
             tmpl.self_id = SOCIAL_ASSIST_SCRIPT_SELF_ID;
             npc.template = Arc::new(tmpl);
         }
-        notify_social_aggro(&mut state, gremlin_id, player_id, 2_500, &mut out);
+        notify_social_aggro(&mut state, gremlin_id, player_id, 12_500, &mut out);
         assert_eq!(
             state
                 .npc_world
@@ -6271,8 +6683,46 @@ pub(super) mod tests {
                 .combat
                 .unwrap()
                 .combat_active_at_ms,
-            2_500,
+            12_500,
             "scripted helper 12173 must assist even when already in combat targeting attacker"
+        );
+    }
+
+    #[test]
+    fn social_assist_enforces_7s_post_spawn_delay() {
+        let (_world_data, _store, mut state, player_id, gremlin_id, _helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let stakato_id = state
+            .npc_world
+            .npcs
+            .values()
+            .find(|n| n.template.self_id == 794)
+            .unwrap()
+            .id;
+        set_npc_clan(&mut state, gremlin_id, "Goblin", 300.0);
+        set_npc_clan(&mut state, stakato_id, "Goblin", 300.0);
+        state
+            .npc_world
+            .social_assist_spawn_at_ms
+            .insert(stakato_id, 10_000);
+        let mut out = Vec::new();
+        // Negative control: 6999 ms after spawn must NOT assist.
+        apply_damage(&mut state, player_id, gremlin_id, 10, 16_999, &mut out);
+        assert!(
+            state.npc_world.npcs.get(&stakato_id).unwrap().combat.is_none(),
+            "helper inside 7s CLAN_ATTACKED spawn delay must not assist"
+        );
+        // Positive control: 7000 ms after spawn MUST assist.
+        apply_damage(&mut state, player_id, gremlin_id, 10, 17_000, &mut out);
+        assert_eq!(
+            state
+                .npc_world
+                .npcs
+                .get(&stakato_id)
+                .and_then(|n| n.combat)
+                .map(|c| c.target_id),
+            Some(player_id),
+            "helper at >= 7s after spawn must assist same-clan target"
         );
     }
 
@@ -9049,13 +9499,18 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         state.hot_world.set_position(npc_id, 500.0, 100.0, -200.0);
         let mut out_appr = Vec::new();
         begin_player_approach(
-            &mut state, 1, player_id, npc_id, 40.0, false, now_ms + 4000, &mut out_appr,
+            &mut state, 1, player_id, npc_id, 40.0, false, false, now_ms + 4000, &mut out_appr,
         );
         let appr_snap = state.hot_world.get_entity(player_id).unwrap();
+        let dx_i = f64_to_i32(f64::from(appr_snap.dest_x));
+        let dy_i = f64_to_i32(f64::from(appr_snap.dest_y));
+        let dz_i = f64_to_i32(f64::from(appr_snap.dest_z));
+        let inside_wall_block = (256..384).contains(&dx_i) && (0..128).contains(&dy_i);
         assert!(
-            appr_snap.dest_x < 256.0,
-            "begin_player_approach must clamp destination before wall x=256, got {}",
-            appr_snap.dest_x
+            !inside_wall_block
+                && (dx_i < 256 || dy_i < 0 || dy_i >= 128)
+                && state.geodata.can_walk_straight((100, 100, -200), (dx_i, dy_i, dz_i)),
+            "begin_player_approach must route cleanly outside wall block (256..384, 0..128), got ({dx_i}, {dy_i}, {dz_i})"
         );
         assert!(
             !out_appr.iter().any(|cmd| {
@@ -9063,6 +9518,578 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
                 l2_c4_protocol::unframe_body(frame).ok().and_then(|b| b.first().copied()) == Some(0x60)
             }),
             "wall-clamped approach must not emit MoveToPawn (0x60) through wall"
+        );
+    }
+
+    #[test]
+    fn player_approach_routes_around_obstacle_and_rejects_sealed_wall() {
+        let (_world_data, _store, mut state, player_id, npc_id, _) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let now_ms = state.wall_clock.now_ms();
+
+        // Build a synthetic region with a raised central plinth blocking straight walk
+        // (mirroring Talking Island Starter Hall) plus a sealed wall box negative control.
+        let blocks = 256 * 256;
+        let mut index = vec![0i32; blocks];
+        let fz = (-3104i16).to_le_bytes();
+        let pz = (-3072i16).to_le_bytes();
+        let rz = (-2544i16).to_le_bytes();
+        let _ = (pz, rz);
+        // Build properly encoded multilayer block (type 2, 64 cells, each 2 layers).
+        let mut multi = vec![0u8, fz[0], fz[1]];
+        let plinth_off = multi.len() as i32;
+        multi.push(2u8);
+        // Encoded L2J cell: ((z * 2) & 0xFFF0) | nswe
+        let enc_cell = |z: i16, nswe: u8| -> [u8; 2] {
+            let v = (((z << 1) as u16) & 0xFFF0) | u16::from(nswe);
+            v.to_le_bytes()
+        };
+        for _ in 0..64 {
+            multi.push(2u8);
+            multi.extend_from_slice(&enc_cell(-3072, 0));
+            multi.extend_from_slice(&enc_cell(-2544, 15));
+        }
+        let sealed_off = multi.len() as i32;
+        multi.push(1u8);
+        for _ in 0..64 {
+            multi.extend_from_slice(&enc_cell(-3104, 0));
+        }
+        // Put plinth block at (256..383, 128..255) in region (20, 18).
+        index[((256 >> 7) << 8) + (128 >> 7)] = plinth_off;
+        // Surround (1024..1151, 1024..1151) with sealed nswe=0 ring on all 8 neighbor blocks.
+        for bx in 7usize..=9 {
+            for by in 7usize..=9 {
+                if bx == 8 && by == 8 {
+                    continue;
+                }
+                index[(bx << 8) + by] = sealed_off;
+            }
+        }
+        state.geodata.register_test_region(20, 18, index, multi).unwrap();
+
+        // 1. Positive control: target behind raised multi-layer plinth routes around via
+        //    MoveToLocation (0x01), never MoveToPawn (0x60) and never SysMsg 181 / ActionFailed.
+        state.hot_world.set_position(player_id, 192.0, 192.0, -3104.0);
+        state.hot_world.set_position(npc_id, 448.0, 192.0, -3104.0);
+        let mut out_plinth = Vec::new();
+        begin_player_approach(
+            &mut state, 1, player_id, npc_id, 40.0, false, false, now_ms, &mut out_plinth,
+        );
+        let ops_plinth: Vec<u8> = out_plinth
+            .iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(_, frame) => {
+                    l2_c4_protocol::unframe_body(frame).ok().and_then(|b| b.first().copied())
+                }
+                _ => None,
+            })
+            .collect();
+        assert!(
+            ops_plinth.contains(&0x01)
+                && !ops_plinth.contains(&0x60)
+                && !ops_plinth.contains(&0x64)
+                && !ops_plinth.contains(&0x25),
+            "plinth detour must emit MoveToLocation (0x01) without MoveToPawn/181/ActionFailed, got {ops_plinth:?}"
+        );
+        assert!(
+            state.sessions.get(&1).unwrap().player_approach.is_some(),
+            "plinth detour must keep player_approach active"
+        );
+        let snap1 = state.hot_world.get_entity(player_id).unwrap();
+        let d1x = f64_to_i32(f64::from(snap1.dest_x));
+        let d1y = f64_to_i32(f64::from(snap1.dest_y));
+        let d1z = f64_to_i32(f64::from(snap1.dest_z));
+        assert!(
+            !(256..384).contains(&d1x) || !(128..256).contains(&d1y),
+            "detour waypoint must lie outside plinth bounds (256..384, 128..256), got ({d1x}, {d1y})"
+        );
+        assert!(
+            d1y < 128 || d1y >= 256,
+            "detour waypoint must step off the blocked row around the plinth, got ({d1x}, {d1y})"
+        );
+        assert!(
+            state.geodata.can_walk_straight((192, 192, -3104), (d1x, d1y, d1z)),
+            "detour leg must be walk_straight-clear from start, got ({d1x}, {d1y}, {d1z})"
+        );
+
+        // 2. Active-leg throttle: repath_tick while moving keeps current leg without spamming.
+        let mut out_keep = Vec::new();
+        begin_player_approach(
+            &mut state,
+            1,
+            player_id,
+            npc_id,
+            40.0,
+            false,
+            true,
+            now_ms + 300,
+            &mut out_keep,
+        );
+        assert!(out_keep.is_empty(), "keep_current_leg must not re-emit packets mid-leg");
+        assert_eq!(
+            state.sessions.get(&1).unwrap().player_approach.unwrap().next_repath_ms,
+            now_ms + 300 + APPROACH_REPATH_INTERVAL_MS
+        );
+
+        // 3. Negative control: target inside sealed nswe=0 room right past wall stops immediately
+        //    with SysMsg 181 + ActionFailed and no MoveToPawn/MoveToLocation.
+        state.hot_world.set_position(player_id, 888.0, 1088.0, -3104.0);
+        state.hot_world.set_position(npc_id, 1088.0, 1088.0, -3104.0);
+        let mut out_sealed = Vec::new();
+        begin_player_approach(
+            &mut state, 1, player_id, npc_id, 40.0, false, false, now_ms + 1000, &mut out_sealed,
+        );
+        let ops_sealed: Vec<u8> = out_sealed
+            .iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(_, frame) => {
+                    l2_c4_protocol::unframe_body(frame).ok().and_then(|b| b.first().copied())
+                }
+                _ => None,
+            })
+            .collect();
+        assert!(
+            ops_sealed.contains(&0x64)
+                && ops_sealed.contains(&0x25)
+                && !ops_sealed.contains(&0x60)
+                && !ops_sealed.contains(&0x01),
+            "sealed-room negative control must emit SysMsg 181 + ActionFailed without moving, got {ops_sealed:?}"
+        );
+        assert!(
+            state.sessions.get(&1).unwrap().player_approach.is_none(),
+            "sealed-room rejection must clear player_approach"
+        );
+    }
+
+    #[test]
+    fn talking_island_real_geodata_gremlin_approach_and_melee_los() {
+        let geodata_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../data/Geodata");
+        if !geodata_dir.join("17_25.l2j").is_file() {
+            return;
+        }
+        let (world_data, store, mut state, player_id, npc_id, _) =
+            test_world_state_seeded(100.0, 1, 0, 0, 1);
+        state.geodata = super::geodata::NativeGeodata::new(geodata_dir);
+        let now_ms = state.wall_clock.now_ms();
+        let hunt = (-71338, 258271, -3104);
+        assert!(state.geodata.has_region_for(hunt.0, hunt.1));
+        if let Some(a) = state.sessions.get_mut(&1).and_then(|s| s.actor.as_mut()) {
+            a.radius = 9.0;
+            a.run_speed = 120;
+            a.combat.attack_range = 40.0;
+        }
+        if let Some(n) = state.npc_world.npcs.get_mut(&npc_id) {
+            let mut t = (*n.template).clone();
+            t.radius = 10.0;
+            t.atk_radius = 40;
+            n.template = Arc::new(t);
+        }
+
+        // Exact gludio32_qm1725_00 spawn polygon around Talking Island HUNT_SPOT.
+        let poly: [(i32, i32); 4] = [
+            (-71944, 258332),
+            (-71316, 257772),
+            (-70728, 258468),
+            (-71364, 259000),
+        ];
+        let in_poly = |x: i32, y: i32| -> bool {
+            let mut inside = false;
+            let mut j = poly.len() - 1;
+            for i in 0..poly.len() {
+                let (xi, yi) = (f64::from(poly[i].0), f64::from(poly[i].1));
+                let (xj, yj) = (f64::from(poly[j].0), f64::from(poly[j].1));
+                let (xf, yf) = (f64::from(x), f64::from(y));
+                if ((yi > yf) != (yj > yf)) && (xf < (xj - xi) * (yf - yi) / (yj - yi) + xi) {
+                    inside = !inside;
+                }
+                j = i;
+            }
+            inside
+        };
+
+        let mut straight_blocked = 0usize;
+        let mut reachable = 0usize;
+        let mut failures = Vec::new();
+        for x in (-71944..=-70728).step_by(32) {
+            for y in (257772..=259000).step_by(32) {
+                if !in_poly(x, y) {
+                    continue;
+                }
+                if (f64::from(x - hunt.0)).hypot(f64::from(y - hunt.1)) > 700.0 {
+                    continue;
+                }
+                let Some(gz) = state.geodata.floor_z(x, y, -2948) else {
+                    continue;
+                };
+                if !(-3148..=-2948).contains(&gz) {
+                    continue;
+                }
+                if !state.geodata.is_walkable_stand_point(x, y, gz) {
+                    continue;
+                }
+                let has_path = state
+                    .geodata
+                    .find_path_with_goal(hunt, (x, y, gz), 48.0, 64.0)
+                    .is_some();
+                if !has_path {
+                    continue;
+                }
+                reachable += 1;
+                if !state.geodata.can_walk_straight(hunt, (x, y, gz)) {
+                    straight_blocked += 1;
+                }
+                // Simulate player starting at HUNT_SPOT and attacking the Gremlin via
+                // begin_player_approach + movement stepping until within melee range,
+                // then start_player_melee_swing.
+                let _ = state.hot_world.set_position(player_id, hunt.0 as f32, hunt.1 as f32, hunt.2 as f32);
+                let _ = state.hot_world.stop_movement(player_id);
+                let _ = state.hot_world.set_position(npc_id, x as f32, y as f32, gz as f32);
+                if let Some(s) = state.sessions.get_mut(&1) {
+                    s.player_approach = None;
+                    s.combat.swing_end_ms = 0;
+                    s.combat.pending_hit = None;
+                }
+                let mut cur_t = now_ms;
+                let mut out = Vec::new();
+                if is_within_range(f64::from(hunt.0), f64::from(hunt.1), 9.0, f64::from(x), f64::from(y), 10.0, 40.0) {
+                    start_player_melee_swing(&world_data, &store, &mut state, 1, player_id, npc_id, cur_t, &mut out);
+                } else {
+                    begin_player_approach(&mut state, 1, player_id, npc_id, 40.0, false, false, cur_t, &mut out);
+                    for _ in 0..80 {
+                        let ps = state.hot_world.get_entity(player_id).unwrap();
+                        if is_within_range(f64::from(ps.x), f64::from(ps.y), 9.0, f64::from(x), f64::from(y), 10.0, 40.0)
+                            && state.geodata.has_line_of_sight(
+                                (f64_to_i32(f64::from(ps.x)), f64_to_i32(f64::from(ps.y)), f64_to_i32(f64::from(ps.z))),
+                                (x, y, gz),
+                            )
+                        {
+                            let _ = state.hot_world.stop_movement(player_id);
+                            out.clear();
+                            start_player_melee_swing(&world_data, &store, &mut state, 1, player_id, npc_id, cur_t, &mut out);
+                            break;
+                        }
+                        if state.sessions.get(&1).unwrap().player_approach.is_none() {
+                            break;
+                        }
+                        // Advance player linearly toward hot_world destination (200ms step at 120u/s = 24u).
+                        let dx = f64::from(ps.dest_x) - f64::from(ps.x);
+                        let dy = f64::from(ps.dest_y) - f64::from(ps.y);
+                        let dz = f64::from(ps.dest_z) - f64::from(ps.z);
+                        let d = dx.hypot(dy);
+                        if d <= 24.0 {
+                            let _ = state.hot_world.set_position(player_id, ps.dest_x, ps.dest_y, ps.dest_z);
+                            let _ = state.hot_world.stop_movement(player_id);
+                        } else {
+                            let r = 24.0 / d;
+                            let _ = state.hot_world.set_position(
+                                player_id,
+                                (f64::from(ps.x) + dx * r) as f32,
+                                (f64::from(ps.y) + dy * r) as f32,
+                                (f64::from(ps.z) + dz * r) as f32,
+                            );
+                        }
+                        cur_t += 300;
+                        let mut step_out = Vec::new();
+                        begin_player_approach(&mut state, 1, player_id, npc_id, 40.0, false, true, cur_t, &mut step_out);
+                    }
+                }
+                let saw_attack = out.iter().any(|cmd| {
+                    let OutboundCmd::Send(_, frame) = cmd else { return false };
+                    l2_c4_protocol::unframe_body(frame).ok().and_then(|b| b.first().copied()) == Some(0x05)
+                });
+                if !saw_attack {
+                    let ps = state.hot_world.get_entity(player_id).unwrap();
+                    failures.push((x, y, gz, f64_to_i32(f64::from(ps.x)), f64_to_i32(f64::from(ps.y)), f64_to_i32(f64::from(ps.z))));
+                }
+            }
+        }
+        assert!(reachable > 500 && straight_blocked > 150, "expected real blocked Talking Island cells, got reachable={reachable} straight_blocked={straight_blocked}");
+        assert!(
+            failures.is_empty(),
+            "failed to approach/swing at {}/{reachable} reachable Gremlin cells (straight_blocked={straight_blocked}): {:?}",
+            failures.len(),
+            &failures[..failures.len().min(10)]
+        );
+
+        // Negative control on real 17_25.l2j: (-71208, 258732, -3016) sits atop a +88u rock
+        // surrounded by inward-blocking nswe bits (b/7/e/d); standing below it at -3104 must
+        // refuse the melee swing with SysMsg 181 + ActionFailed rather than bypassing LOS.
+        let _ = state.hot_world.set_position(player_id, -71213.0, 258683.0, -3104.0);
+        let _ = state.hot_world.stop_movement(player_id);
+        let _ = state.hot_world.set_position(npc_id, -71208.0, 258732.0, -3016.0);
+        let mut rock_out = Vec::new();
+        begin_player_approach(&mut state, 1, player_id, npc_id, 40.0, false, false, now_ms + 5000, &mut rock_out);
+        let rock_ops: Vec<u8> = rock_out
+            .iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(_, frame) => {
+                    l2_c4_protocol::unframe_body(frame).ok().and_then(|b| b.first().copied())
+                }
+                _ => None,
+            })
+            .collect();
+        assert!(
+            rock_ops.contains(&0x64) && rock_ops.contains(&0x25) && !rock_ops.contains(&0x60),
+            "unreachable +88u rock top must reject with SysMsg 181 + ActionFailed, got {rock_ops:?}"
+        );
+    }
+
+    #[test]
+    fn player_approach_prevents_los_livelock_allows_elevated_bow_and_exempts_siege_doors() {
+        let (world_data, store, mut state, player_id, npc_id, _) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let now_ms = state.wall_clock.now_ms();
+        let ops_of = |cmds: &[OutboundCmd]| -> Vec<u8> {
+            cmds.iter()
+                .filter_map(|cmd| match cmd {
+                    OutboundCmd::Send(_, frame) => {
+                        l2_c4_protocol::unframe_body(frame).ok().and_then(|b| b.first().copied())
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+
+        let blocks = 256 * 256;
+        let mut index = vec![0i32; blocks];
+        let enc_cell = |z: i16, nswe: u8| -> [u8; 2] {
+            let v = (((z << 1) as u16) & 0xFFF0) | u16::from(nswe);
+            v.to_le_bytes()
+        };
+        let fz = (-200i16).to_le_bytes();
+        let mut bytes = vec![0u8, fz[0], fz[1]];
+        // Wall block (height +200, nswe=0)
+        let wall_off = bytes.len() as i32;
+        bytes.push(1u8);
+        for _ in 0..64 {
+            bytes.extend_from_slice(&enc_cell(200, 0));
+        }
+        // Unreachable elevated clear-LOS plateau (height -20, i.e., +180u above -200 floor;
+        // nswe=0 blocks walking onto it, while a distant bow shot from the floor has clear LOS
+        // along the interpolated ray).
+        let battlement_off = bytes.len() as i32;
+        bytes.push(1u8);
+        for _ in 0..64 {
+            bytes.extend_from_slice(&enc_cell(-20, 0));
+        }
+        // Single flat non-sealed pillar block at (1024..1151, 1024..1151) for detour-from-range check.
+        index[((1024 >> 7) << 8) + (1024 >> 7)] = wall_off;
+        // Sealed room enclosing (2048..2175, 2048..2175) on all 8 neighbor blocks.
+        for bx in 15usize..=17 {
+            for by in 15usize..=17 {
+                if bx == 16 && by == 16 {
+                    continue;
+                }
+                index[(bx << 8) + by] = wall_off;
+            }
+        }
+        // Elevated battlement block at (3072..3199, 2048..2175) with open floor west of it.
+        index[((3072 >> 7) << 8) + (2048 >> 7)] = battlement_off;
+        state.geodata.register_test_region(20, 18, index, bytes).unwrap();
+        if let Some(a) = state.sessions.get_mut(&1).and_then(|s| s.actor.as_mut()) {
+            a.radius = 9.0;
+            a.run_speed = 120;
+            a.combat.attack_range = 500.0;
+        }
+        if let Some(n) = state.npc_world.npcs.get_mut(&npc_id) {
+            let mut t = (*n.template).clone();
+            t.radius = 10.0;
+            t.atk_radius = 40;
+            n.template = Arc::new(t);
+        }
+
+        // 1. Finding 1A (sealed wall, bow player 600u away, stop is 91u ahead on open floor):
+        //    must NOT emit MoveToPawn (0x60) or walk into wall; must cancel with SysMsg 181 + ActionFailed.
+        let _ = state.hot_world.set_position(player_id, 1512.0, 2112.0, -200.0);
+        let _ = state.hot_world.stop_movement(player_id);
+        let _ = state.hot_world.set_position(npc_id, 2112.0, 2112.0, -200.0);
+        assert!(state.geodata.can_walk_straight((1512, 2112, -200), (1603, 2112, -200)));
+        assert!(!state.geodata.has_line_of_sight((1603, 2112, -200), (2112, 2112, -200)));
+        let mut out_sealed_bow = Vec::new();
+        begin_player_approach(
+            &mut state, 1, player_id, npc_id, 500.0, false, false, now_ms, &mut out_sealed_bow,
+        );
+        let ops_sealed_bow = ops_of(&out_sealed_bow);
+        assert!(
+            ops_sealed_bow.contains(&0x64)
+                && ops_sealed_bow.contains(&0x25)
+                && !ops_sealed_bow.contains(&0x60)
+                && !ops_sealed_bow.contains(&0x01),
+            "sealed-wall bow approach must reject with SysMsg 181 + ActionFailed without MoveToPawn/move, got {ops_sealed_bow:?}"
+        );
+        assert!(state.sessions.get(&1).unwrap().player_approach.is_none());
+
+        // 2. Finding 1B (non-sealed pillar, bow player already within eff_range=519 at dist=500 with blocked LOS):
+        //    tick_player_combat must NOT livelock broadcasting MoveToPawn (0x60); it must route around via MoveToLocation (0x01).
+        let _ = state.hot_world.set_position(player_id, 800.0, 1088.0, -200.0);
+        let _ = state.hot_world.stop_movement(player_id);
+        let _ = state.hot_world.set_position(npc_id, 1300.0, 1088.0, -200.0);
+        assert!(!state.geodata.has_line_of_sight((800, 1088, -200), (1300, 1088, -200)));
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.player_approach = Some(PlayerApproachState {
+                target_id: npc_id,
+                attack_range: 500.0,
+                talk: false,
+                next_repath_ms: now_ms,
+            });
+        }
+        let mut out_pillar_tick = Vec::new();
+        tick_player_combat(&world_data, &store, &mut state, 1, now_ms + 100, &mut out_pillar_tick);
+        let ops_pillar = ops_of(&out_pillar_tick);
+        assert!(
+            ops_pillar.contains(&0x01) && !ops_pillar.contains(&0x60),
+            "in-range LOS-blocked tick must detour with MoveToLocation (0x01) instead of livelocking MoveToPawn (0x60), got {ops_pillar:?}"
+        );
+        let ps_pillar = state.hot_world.get_entity(player_id).unwrap();
+        assert!(
+            ps_pillar.dest_y < 1024.0 || ps_pillar.dest_y >= 1152.0,
+            "detour around pillar (y=1024..1152) must step off the blocked row, got ({}, {})",
+            ps_pillar.dest_x,
+            ps_pillar.dest_y
+        );
+
+        // 3. Finding 2 (positive control: elevated clear-LOS defender 522u away on unreachable +180u battlement):
+        //    bow player standing 13u outside move_radius=509 must step forward via MoveToPawn (0x60), NOT SysMsg 181.
+        let _ = state.hot_world.set_position(player_id, 2614.0, 2112.0, -200.0);
+        let _ = state.hot_world.stop_movement(player_id);
+        let _ = state.hot_world.set_position(npc_id, 3136.0, 2112.0, -20.0);
+        assert!(
+            state.geodata.has_line_of_sight((2627, 2112, -200), (3136, 2112, -20)),
+            "fixture must have clear LOS up to elevated battlement"
+        );
+        assert!(
+            state.geodata.find_path_with_goal((2614, 2112, -200), (3136, 2112, -20), 48.0, 64.0).is_none(),
+            "battlement fixture must be unreachable on foot"
+        );
+        let mut out_elev = Vec::new();
+        begin_player_approach(
+            &mut state, 1, player_id, npc_id, 500.0, false, false, now_ms + 500, &mut out_elev,
+        );
+        let ops_elev = ops_of(&out_elev);
+        assert!(
+            ops_elev.contains(&0x60) && !ops_elev.contains(&0x64) && !ops_elev.contains(&0x25),
+            "elevated clear-LOS bow step-forward must emit MoveToPawn (0x60) without SysMsg 181/ActionFailed, got {ops_elev:?}"
+        );
+        assert!(state.sessions.get(&1).unwrap().player_approach.is_some());
+
+        // 1b. Thin sealed-wall polearm/melee just outside move_radius: must NOT livelock MoveToPawn (0x60).
+        let _ = state.hot_world.set_position(player_id, 1900.0, 2112.0, -200.0);
+        let _ = state.hot_world.stop_movement(player_id);
+        let _ = state.hot_world.set_position(npc_id, 2112.0, 2112.0, -200.0);
+        if let Some(a) = state.sessions.get_mut(&1).and_then(|s| s.actor.as_mut()) {
+            a.combat.attack_range = 80.0;
+        }
+        let mut out_pole = Vec::new();
+        begin_player_approach(
+            &mut state, 1, player_id, npc_id, 80.0, false, true, now_ms + 700, &mut out_pole,
+        );
+        let ops_pole = ops_of(&out_pole);
+        assert!(
+            ops_pole.contains(&0x64) && ops_pole.contains(&0x25) && !ops_pole.contains(&0x60),
+            "sealed-wall polearm approach must emit SysMsg 181 + ActionFailed without MoveToPawn (0x60), got {ops_pole:?}"
+        );
+        assert!(state.sessions.get(&1).unwrap().player_approach.is_none());
+
+        // 4. Finding 1C: siege doors anchored on closed geodata cells are exempt from approach LOS
+        //    (matching start_player_melee_swing), so tick_player_combat finishes arrival cleanly
+        //    instead of livelocking MoveToPawn (0x60).
+        let door_id = 19_210_001u32;
+        state.npc_world.siege_runtime.doors.insert(
+            door_id,
+            super::siege::CastleDoorState {
+                object_id: door_id,
+                castle_id: 1,
+                door_id: 19_210_001,
+                group: "outer",
+                x: 1088.0,
+                y: 1088.0,
+                z: -200.0,
+                hp: 10_000,
+                max_hp: 10_000,
+                open: false,
+                default_open: false,
+                invulnerable: false,
+                p_def: 500,
+            },
+        );
+        assert!(!approach_needs_los(&state, player_id, door_id, false));
+        assert!(approach_needs_los(&state, player_id, npc_id, false));
+        assert!(!approach_needs_los(&state, player_id, player_id, false));
+        assert!(!approach_needs_los(&state, player_id, npc_id, true));
+        // Activate castle 1 siege with the player clan registered as an attacker so
+        // door_attack_target_for_actor reports attackable=true and tick_player_combat
+        // must actually pass !approach_needs_los(...) and invoke start_player_melee_swing.
+        let attacker_clan_id = 777i64;
+        if let Some(a) = state.sessions.get_mut(&1).and_then(|s| s.actor.as_mut()) {
+            a.clan_id = attacker_clan_id;
+        }
+        if let Some(castle) = state.sim.sieges.iter_mut().find(|c| c.id == 1) {
+            castle.active = true;
+            castle.owner_clan_id = None;
+            castle.attacker_clan_id = Some(attacker_clan_id);
+            castle.registrations = vec![(attacker_clan_id, "attacker".to_string())];
+        } else {
+            state.sim.sieges.push(super::siege::CastleState {
+                id: 1,
+                name: "Gludio".to_string(),
+                starts_at: 0,
+                ends_at: i64::MAX / 2,
+                active: true,
+                owner_clan_id: None,
+                attacker_clan_id: Some(attacker_clan_id),
+                tax_percent: 0,
+                treasury: 0,
+                registrations: vec![(attacker_clan_id, "attacker".to_string())],
+                score: 0.0,
+                herald_x: 0,
+                herald_y: 0,
+                herald_z: 0,
+                interval_ms: 0,
+                lead_ms: 0,
+                duration_ms: 0,
+                route: None,
+                route_requested: false,
+            });
+        }
+        assert!(
+            matches!(
+                super::siege::door_attack_target_for_actor(
+                    &state,
+                    door_id,
+                    attacker_clan_id,
+                    Some((1000.0, 1088.0, -200.0)),
+                ),
+                Some((true, false, ..))
+            ),
+            "castle 1 siege door must be attackable and alive for registered attacker clan"
+        );
+        // Anchor is inside the closed (1024..1151, 1024..1151) wall block; player stands just outside.
+        assert!(!state.geodata.has_line_of_sight((1000, 1088, -200), (1088, 1088, -200)));
+        let _ = state.hot_world.set_position(player_id, 1000.0, 1088.0, -200.0);
+        let _ = state.hot_world.stop_movement(player_id);
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.combat.pending_hit = None;
+            s.combat.swing_end_ms = 0;
+            s.player_approach = Some(PlayerApproachState {
+                target_id: door_id,
+                attack_range: 80.0,
+                talk: false,
+                next_repath_ms: now_ms,
+            });
+        }
+        let mut out_door = Vec::new();
+        tick_player_combat(&world_data, &store, &mut state, 1, now_ms + 900, &mut out_door);
+        let ops_door = ops_of(&out_door);
+        let s_after_door = state.sessions.get(&1).unwrap();
+        assert!(
+            s_after_door.player_approach.is_none()
+                && ops_door.contains(&0x05)
+                && s_after_door.combat.pending_hit.is_some()
+                && !ops_door.contains(&0x60)
+                && !ops_door.contains(&0x64),
+            "siege-door arrival must emit Attack (0x05) and schedule pending_hit without MoveToPawn/SysMsg 181, got ops={ops_door:?} pending_hit={:?}",
+            s_after_door.combat.pending_hit
         );
     }
 
@@ -9684,5 +10711,91 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         let (live_alive, live_bled) = run_case(500.0, 100);
         assert!(live_alive, "positive control attacker must survive non-lethal reflect");
         assert!(live_bled, "positive control live attacker must trigger on-crit weapon SA proc");
+    }
+
+    #[test]
+    fn wyvern_blocks_request_attack_on_both_monster_and_player() {
+        let (world_data, store, mut state, player_id, gremlin_id, _) = test_world_state(1000.0);
+        let peer_id: u32 = 900_002;
+        state.hot_world.upsert_entity(EntitySpec {
+            entity_id: peer_id,
+            flags: FLAG_ALIVE,
+            hp: 1000.0,
+            max_hp: 1000.0,
+            mp: 100.0,
+            max_mp: 100.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 0.0,
+            mp_regen: 0.0,
+            cp_regen: 0.0,
+            x: 100.0,
+            y: 0.0,
+            z: 0.0,
+            move_speed: 115.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        }).unwrap();
+        let peer_conn = 2u64;
+        let mut peer_session = ConnSession::new([0u8; 8]);
+        peer_session.phase = ConnPhase::InWorld;
+        let mut peer_actor = state.sessions[&1].actor.clone().unwrap();
+        peer_actor.char_id = i64::from(peer_id);
+        peer_actor.name = "HeadlessPeer".to_string();
+        peer_session.actor = Some(peer_actor);
+        state.sessions.insert(peer_conn, peer_session);
+        state.char_to_conn.insert(i64::from(peer_id), peer_conn);
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.known_actors.insert(i64::from(peer_id));
+            s.known_npcs.insert(gremlin_id);
+            s.mount_npc_id = l2_siege_core::rules::WYVERN_NPC_ID;
+            if let Some(a) = s.actor.as_mut() {
+                a.mount_npc_id = l2_siege_core::rules::WYVERN_NPC_ID;
+            }
+        }
+        let (_, _, dummy_state, _, _, _) = test_world_state(1000.0);
+        let runtime = GameRuntime {
+            opts: GameServerOptions::default(),
+            world_data: Arc::new(world_data),
+            store: Arc::clone(&store),
+            admissions: SessionAdmissionBook::new(),
+            state: Mutex::new(dummy_state),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), Condvar::new()),
+            perf: Default::default(),
+        };
+        let saw_opcode = |out: &[OutboundCmd], op: u8| -> bool {
+            out.iter().any(|cmd| match cmd {
+                OutboundCmd::Send(1, f) => l2_c4_protocol::unframe_body(f).ok().is_some_and(|b| b.first() == Some(&op)),
+                _ => false,
+            })
+        };
+
+        // Wyvern rejects BOTH monster and playable player targets even with ctrl=true.
+        for (label, target_id) in [("monster", gremlin_id as i32), ("player", peer_id as i32)] {
+            let mut out = Vec::new();
+            runtime.on_attack_request(&mut state, 1, target_id, true, &mut out);
+            assert!(saw_opcode(&out, 0x25), "wyvern must emit ActionFailed attacking {label}");
+            assert!(!saw_opcode(&out, 0x05), "wyvern must not emit Attack (0x05) attacking {label}");
+        }
+
+        // Positive control: dismounting restores normal attack initiation on the player target.
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.mount_npc_id = 0;
+            if let Some(a) = s.actor.as_mut() {
+                a.mount_npc_id = 0;
+            }
+        }
+        let _ = state.hot_world.set_position(player_id, 0.0, 0.0, 0.0);
+        let _ = state.hot_world.set_position(peer_id, 20.0, 0.0, 0.0);
+        let mut out = Vec::new();
+        runtime.on_attack_request(&mut state, 1, peer_id as i32, true, &mut out);
+        assert!(!saw_opcode(&out, 0x25), "positive control: unmounted player attack must not be blocked by wyvern guard");
+        assert!(
+            state.sessions[&1].combat.auto_target_id == Some(peer_id)
+                || state.sessions[&1].player_approach.is_some(),
+            "positive control: unmounted player attack must initiate combat or approach"
+        );
     }
 }

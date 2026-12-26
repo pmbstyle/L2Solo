@@ -1858,6 +1858,161 @@ pub(super) fn is_strider_npc_id(npc_id: u32) -> bool {
     matches!(npc_id, 12526 | 12527 | 12528)
 }
 
+const TRANSFER_PAIN_MAX_RANGE: f64 = 1000.0;
+
+/// Redirects Transfer Pain (`1262`, `transDam` percent) damage from a master
+/// to their active living servitor (non-pet) within 3D range `1000.0`.
+/// Returns the remaining damage to apply to the master (strict conservation:
+/// `servitor_taken + remaining == dmg`).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn apply_transfer_pain(
+    refresh: Option<(&LoadedWorldData, &Arc<Mutex<WorldStore>>)>,
+    state: &mut WorldState,
+    target_conn: u64,
+    player_id: u32,
+    attacker_id: u32,
+    dmg: f32,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> f32 {
+    if attacker_id == player_id || dmg <= 0.0 || !dmg.is_finite() {
+        return dmg;
+    }
+    let pct = state
+        .sessions
+        .get(&target_conn)
+        .map(|s| super::effects::compute_modifiers(&s.effects, now_ms).trans_dam)
+        .unwrap_or(0.0);
+    if !pct.is_finite() || pct <= 0.0 {
+        return dmg;
+    }
+    let clamped_pct = pct.clamp(0.0, 100.0);
+    let Some(summon_id) = state.npc_world.active_summon_for_owner(i64::from(player_id)) else {
+        return dmg;
+    };
+    let Some((summon_self_id, corpse_time_ms, ssnap, psnap)) = state
+        .npc_world
+        .summons
+        .get(&summon_id)
+        .filter(|s| !s.is_pet && !s.pet_dead)
+        .and_then(|_| {
+            let npc = state.npc_world.npcs.get(&summon_id)?;
+            if npc.dead {
+                return None;
+            }
+            let ssnap = state.hot_world.get_entity(summon_id)?;
+            if (ssnap.flags & FLAG_ALIVE) == 0 || ssnap.hp <= 0.0 {
+                return None;
+            }
+            let psnap = state.hot_world.get_entity(player_id)?;
+            Some((npc.template.self_id, npc.template.corpse_time_ms, ssnap, psnap))
+        })
+    else {
+        return dmg;
+    };
+    let dx = f64::from(ssnap.x) - f64::from(psnap.x);
+    let dy = f64::from(ssnap.y) - f64::from(psnap.y);
+    let dz = f64::from(ssnap.z) - f64::from(psnap.z);
+    if (dx * dx + dy * dy + dz * dz).sqrt() > TRANSFER_PAIN_MAX_RANGE {
+        return dmg;
+    }
+    let raw_share = (f64::from(dmg) * (clamped_pct / 100.0)).floor();
+    // Bounded to `0.0..=f64::from(ssnap.hp)` so converting back to `f32` cannot overflow.
+    #[allow(clippy::cast_possible_truncation)]
+    let servitor_taken = raw_share.min(f64::from(ssnap.hp)).max(0.0) as f32;
+    if servitor_taken <= 0.0 {
+        return dmg;
+    }
+    let new_hp = (ssnap.hp - servitor_taken).max(0.0);
+    let remaining = (dmg - servitor_taken).max(0.0);
+    let _ = state.hot_world.set_vitals(
+        summon_id,
+        new_hp,
+        ssnap.max_hp,
+        ssnap.mp,
+        ssnap.max_mp,
+        ssnap.cp,
+        ssnap.max_cp,
+    );
+    let status_pkt = build_vitals_status_update(
+        summon_id as i32,
+        f64::from(new_hp),
+        f64::from(ssnap.max_hp),
+        f64::from(ssnap.mp),
+        f64::from(ssnap.max_mp),
+        0.0,
+        0.0,
+    );
+    broadcast_to_npc_viewers(state, summon_id, Some(player_id), &status_pkt, outbound);
+    send_summon_status_to_owner(state, summon_id, now_ms, outbound);
+    if new_hp <= 0.0 {
+        if let Some(npc) = state.npc_world.npcs.get_mut(&summon_id) {
+            npc.dead = true;
+            npc.state_attack = false;
+            npc.state_run = false;
+            npc.combat = None;
+        }
+        state.npc_world.npc_effects.remove(&summon_id);
+        if let Some(s) = state.npc_world.summons.remove(&summon_id) {
+            if state.npc_world.owner_to_summon.get(&s.owner_char_id).copied() == Some(summon_id) {
+                state.npc_world.owner_to_summon.remove(&s.owner_char_id);
+            }
+        }
+        state.npc_world.drop_attacker_levels.remove(&summon_id);
+        state.npc_world.npc_damage_contrib.remove(&summon_id);
+        state.npc_world.npc_hate.remove(&summon_id);
+        state.npc_world.npc_skill_cooldowns.remove(&summon_id);
+        state.npc_world.npc_last_debuff_at_ms.remove(&summon_id);
+        if state.npc_world.active_combat_set.remove(&summon_id) {
+            state
+                .npc_world
+                .active_combat_npcs
+                .retain(|&id| id != summon_id);
+        }
+        let _ = state
+            .hot_world
+            .set_flags(summon_id, ssnap.flags & !(FLAG_ALIVE | FLAG_COMBAT));
+        for session in state.sessions.values_mut() {
+            if session
+                .player_approach
+                .is_some_and(|a| a.target_id == summon_id)
+            {
+                session.player_approach = None;
+            }
+            if session
+                .skill_approach
+                .is_some_and(|a| a.target_id == summon_id)
+            {
+                session.skill_approach = None;
+            }
+            if session.combat.auto_target_id == Some(summon_id) {
+                session.combat.auto_target_id = None;
+            }
+            if session.combat.repeat_target_id == Some(summon_id) {
+                session.combat.repeat_target_id = None;
+            }
+        }
+        let die_pkt = encode_die(summon_id as i32, false, false, false, false);
+        broadcast_to_npc_viewers(state, summon_id, Some(player_id), &die_pkt, outbound);
+        if let Some((world_data, store)) = refresh {
+            super::quests::on_summon_death(
+                world_data,
+                store,
+                state,
+                target_conn,
+                summon_self_id,
+                summon_id,
+                outbound,
+            );
+        }
+        let decay_ms = l2_world_data::spawn::effective_corpse_time_ms(corpse_time_ms, false);
+        state
+            .npc_world
+            .schedule_decay(summon_id, now_ms.saturating_add(decay_ms));
+    }
+    remaining
+}
+
 /// Clears mount state without needing a store handle (used on death / forced dismount).
 pub(super) fn force_dismount_if_mounted(
     state: &mut WorldState,
@@ -1905,7 +2060,9 @@ pub(super) fn toggle_mount_strider(
                 || s.active_trade.is_some()
                 || s.fishing.is_some()
                 || s.combat.active_cast.is_some()
-                || s.combat.swing_end_ms > now_ms;
+                || s.combat.swing_end_ms > now_ms
+                || s.player_approach.is_some()
+                || s.combat.auto_target_id.is_some();
             Some((a.char_id, s.mount_npc_id, busy))
         })
     else {
@@ -1930,6 +2087,9 @@ pub(super) fn toggle_mount_strider(
         if let Some(s) = state.sessions.get_mut(&conn_id) {
             s.mount_npc_id = 0;
             s.mounted_pet_control_item_id = None;
+            if let Some(a) = s.actor.as_mut() {
+                a.mount_npc_id = 0;
+            }
         }
         let ride_pkt = encode_ride(char_id as i32, false, 0);
         broadcast_to_player_and_viewers(state, conn_id, &ride_pkt, outbound);
@@ -2001,6 +2161,9 @@ pub(super) fn toggle_mount_strider(
     if let Some(s) = state.sessions.get_mut(&conn_id) {
         s.mount_npc_id = pet_npc_id as i32;
         s.mounted_pet_control_item_id = control_item_id;
+        if let Some(a) = s.actor.as_mut() {
+            a.mount_npc_id = pet_npc_id as i32;
+        }
     }
     let ride_pkt = encode_ride(char_id as i32, true, pet_npc_id as i32);
     broadcast_to_player_and_viewers(state, conn_id, &ride_pkt, outbound);
@@ -2039,7 +2202,6 @@ pub(super) fn unsummon_by_id(
 ) {
     let removed_summon = state.npc_world.summons.remove(&npc_id);
     let owner_char_id = removed_summon.as_ref().map(|s| s.owner_char_id);
-    let was_pet = removed_summon.as_ref().is_some_and(|s| s.is_pet);
     if let Some(cid) = owner_char_id {
         if state.npc_world.owner_to_summon.get(&cid).copied() == Some(npc_id) {
             state.npc_world.owner_to_summon.remove(&cid);
@@ -2056,9 +2218,10 @@ pub(super) fn unsummon_by_id(
     state.aoi_grid.remove(npc_id);
 
     let owner_conn = owner_char_id.and_then(|cid| state.char_to_conn.get(&cid).copied());
-    if was_pet {
+    if let Some(summon) = removed_summon.as_ref() {
         if let Some(conn) = owner_conn {
-            let del_pet = encode_pet_delete(2, npc_id as i32);
+            let summon_type = if summon.is_pet { 2 } else { 1 };
+            let del_pet = encode_pet_delete(summon_type, npc_id as i32);
             let hide = encode_pet_status_show(0);
             queue_send(&mut state.sessions, conn, &del_pet, outbound);
             queue_send(&mut state.sessions, conn, &hide, outbound);
@@ -5341,11 +5504,20 @@ mod tests {
         tick_summons(&world_data, &store, &mut state, t0 + 20_000, &mut out);
         assert!(packets_of(&out).iter().any(|p| p[0] == 0x60)); // MoveToPawn
 
-        // 5. ActionUse(0x34 = 52) unsummons with DeleteOb
+        // 5. ActionUse(0x34 = 52) unsummons servitor with PetDelete(1, oid), PetStatusShow(0), and DeleteOb
         out.clear();
         on_action_use(&mut state, 1, 52, &mut out);
         let unsum_pkts = packets_of(&out);
         assert!(unsum_pkts.iter().any(|p| p[0] == 0x12));
+        assert!(unsum_pkts.iter().any(|p| {
+            p[0] == 0xb6
+                && p.len() >= 9
+                && i32::from_le_bytes([p[1], p[2], p[3], p[4]]) == 1
+                && i32::from_le_bytes([p[5], p[6], p[7], p[8]]) == summon_id as i32
+        }));
+        assert!(unsum_pkts.iter().any(|p| {
+            p[0] == 0xb0 && p.len() >= 5 && i32::from_le_bytes([p[1], p[2], p[3], p[4]]) == 0
+        }));
         assert!(state
             .npc_world
             .active_summon_for_owner(i64::from(player_id))

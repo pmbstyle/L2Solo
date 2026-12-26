@@ -1619,6 +1619,57 @@ fn spawn_siege_entity(
 }
 
 /// Ensures doors, control towers, and holy artifacts are materialized for `castle_id`.
+/// Materializes all catalog castle doors for `castle_id` into runtime state and
+/// `aoi_grid` so peacetime `DoorInfo` (0x4c), chamberlain open/close toggles, and
+/// geodata door barriers stay synchronized even outside active sieges.
+pub(super) fn hydrate_castle_doors_for_castle(
+    door_hp_scale: f64,
+    siege_runtime: &mut SiegeRuntimeState,
+    aoi_grid: &mut SpatialGrid2D,
+    castle_id: u32,
+) {
+    for def in castle_doors_def(castle_id) {
+        if siege_runtime.door_by_catalog_id.contains_key(&def.id) {
+            continue;
+        }
+        let scaled_hp = scale_siege_door_hp(def.hp, door_hp_scale);
+        let oid = siege_runtime.allocate_door_object_id();
+        aoi_grid.upsert(oid, def.position.loc_x, def.position.loc_y);
+        siege_runtime.door_by_catalog_id.insert(def.id, oid);
+        siege_runtime.doors.insert(
+            oid,
+            CastleDoorState {
+                object_id: oid,
+                castle_id,
+                door_id: def.id,
+                group: def.group,
+                x: def.position.loc_x,
+                y: def.position.loc_y,
+                z: def.position.loc_z,
+                hp: scaled_hp,
+                max_hp: scaled_hp,
+                open: def.default_open,
+                default_open: def.default_open,
+                invulnerable: def.invulnerable,
+                p_def: def.p_def,
+            },
+        );
+    }
+}
+
+/// Hydrates doors for all 7 castles at server startup (idempotent).
+pub(super) fn hydrate_all_castle_doors(
+    door_hp_scale: f64,
+    siege_runtime: &mut SiegeRuntimeState,
+    aoi_grid: &mut SpatialGrid2D,
+) {
+    for idx in 0..super::geodata::SIEGE_CASTLE_COUNT {
+        if let Ok(castle_id) = u32::try_from(idx + 1) {
+            hydrate_castle_doors_for_castle(door_hp_scale, siege_runtime, aoi_grid, castle_id);
+        }
+    }
+}
+
 pub(super) fn ensure_castle_structures(
     world_data: &LoadedWorldData,
     state: &mut WorldState,
@@ -1640,42 +1691,12 @@ pub(super) fn ensure_castle_structures(
         .initialized_castles
         .insert(castle_id, true);
 
-    for def in castle_doors_def(castle_id) {
-        if state
-            .npc_world
-            .siege_runtime
-            .door_by_catalog_id
-            .contains_key(&def.id)
-        {
-            continue;
-        }
-        let scaled_hp = scale_siege_door_hp(def.hp, state.sim.config.sieges.door_hp_scale);
-        let oid = state.npc_world.siege_runtime.allocate_door_object_id();
-        state.aoi_grid.upsert(oid, def.position.loc_x, def.position.loc_y);
-        state
-            .npc_world
-            .siege_runtime
-            .door_by_catalog_id
-            .insert(def.id, oid);
-        state.npc_world.siege_runtime.doors.insert(
-            oid,
-            CastleDoorState {
-                object_id: oid,
-                castle_id,
-                door_id: def.id,
-                group: def.group,
-                x: def.position.loc_x,
-                y: def.position.loc_y,
-                z: def.position.loc_z,
-                hp: scaled_hp,
-                max_hp: scaled_hp,
-                open: def.default_open,
-                default_open: def.default_open,
-                invulnerable: def.invulnerable,
-                p_def: def.p_def,
-            },
-        );
-    }
+    hydrate_castle_doors_for_castle(
+        state.sim.config.sieges.door_hp_scale,
+        &mut state.npc_world.siege_runtime,
+        &mut state.aoi_grid,
+        castle_id,
+    );
 
     for def in castle_towers_def(castle_id) {
         let is_life_tower = def.npc_id == LIFE_CONTROL_TOWER_NPC_ID;
@@ -1794,29 +1815,49 @@ pub(super) fn is_castle_door_id(state: &WorldState, object_id: u32) -> bool {
     state.npc_world.siege_runtime.doors.contains_key(&object_id)
 }
 
-/// Broadcasts `DoorStatusUpdate` (0x4d) to every viewer who knows `door.object_id`
-/// plus optional `extra_player_id`.
-pub(super) fn sync_castle_door_geodata_mask(state: &mut WorldState, castle_id: u32) {
+fn castle_door_geodata_mask(siege_runtime: &SiegeRuntimeState, castle_id: u32) -> i32 {
     let mut mask = 0i32;
     for (bit, def) in castle_doors_def(castle_id).iter().enumerate() {
         if bit >= 31 {
             break;
         }
-        let open = state
-            .npc_world
-            .siege_runtime
+        let open = siege_runtime
             .door_by_catalog_id
             .get(&def.id)
-            .and_then(|oid| state.npc_world.siege_runtime.doors.get(oid))
+            .and_then(|oid| siege_runtime.doors.get(oid))
             .map(|d| d.open || d.is_destroyed())
             .unwrap_or(def.default_open);
         if !open {
             mask |= 1i32 << bit;
         }
     }
+    mask
+}
+
+/// Materializes all castle doors at server boot so doors appear (`DoorInfo 0x4c`),
+/// block geodata movement/LOS, and respond to peacetime Chamberlain toggles before
+/// any siege window activates (towers, artifacts, and guards still spawn on siege start).
+pub(super) fn hydrate_castle_doors(
+    door_hp_scale: f64,
+    aoi_grid: &mut super::SpatialGrid2D,
+    siege_runtime: &mut SiegeRuntimeState,
+    geodata: &mut super::geodata::NativeGeodata,
+) {
+    let castle_ids = std::iter::once(GLUDIO_DEF.id).chain(CASTLE_DEFS.iter().map(|c| c.id));
+    for castle_id in castle_ids {
+        hydrate_castle_doors_for_castle(door_hp_scale, siege_runtime, aoi_grid, castle_id);
+        let mask = castle_door_geodata_mask(siege_runtime, castle_id);
+        geodata.set_siege_mask(castle_id, mask);
+    }
+}
+
+pub(super) fn sync_castle_door_geodata_mask(state: &mut WorldState, castle_id: u32) {
+    let mask = castle_door_geodata_mask(&state.npc_world.siege_runtime, castle_id);
     state.geodata.set_siege_mask(castle_id, mask);
 }
 
+/// Broadcasts `DoorStatusUpdate` (0x4d) to every viewer who knows `door.object_id`
+/// plus optional `extra_player_id`.
 fn broadcast_door_status(
     state: &mut WorldState,
     door: &CastleDoorState,
@@ -1901,24 +1942,6 @@ fn despawn_castle_hqs(
         .siege_runtime
         .hqs
         .retain(|&(cid, _), _| cid != castle_id);
-}
-
-fn broadcast_all_castle_doors(
-    state: &mut WorldState,
-    castle_id: u32,
-    outbound: &mut Vec<OutboundCmd>,
-) {
-    let doors: Vec<CastleDoorState> = state
-        .npc_world
-        .siege_runtime
-        .doors
-        .values()
-        .filter(|d| d.castle_id == castle_id)
-        .cloned()
-        .collect();
-    for door in &doors {
-        broadcast_door_status(state, door, None, outbound);
-    }
 }
 
 fn cleanup_castle_on_siege_end(
@@ -3047,6 +3070,11 @@ pub(super) fn tick_siege_structures(
         }
     }
     if !started_ids.is_empty() {
+        for &cid in &started_ids {
+            // Re-close doors opened in peacetime, restore full HP, and re-arm geodata barriers
+            // before sending DoorInfo/DoorStatusUpdate to players near the castle.
+            reset_castle_doors(state, cid, outbound);
+        }
         let aoi_radius = state.npc_world.aoi_radius;
         let show_lvl = state.npc_world.show_monster_level;
         let in_world: Vec<(u64, f64, f64, f64)> = state
@@ -3096,9 +3124,6 @@ pub(super) fn tick_siege_structures(
         for (oid, sx, sy) in spawned_struct_oids {
             super::aoi::notify_npc_spawned_to_nearby(state, oid, sx, sy, aoi_radius, show_lvl, outbound);
         }
-    }
-    for cid in started_ids {
-        broadcast_all_castle_doors(state, cid, outbound);
     }
     state.npc_world.siege_runtime.active_castles = active_ids;
 
@@ -3337,6 +3362,18 @@ pub(super) fn try_dismount_wyvern(
     conn_id: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
+    try_dismount_wyvern_with_refresh(None, state, conn_id, 0, outbound)
+}
+
+/// Dismounts an active Wyvern, broadcasts `Ride(0x86)`, and refreshes mounted
+/// speed/stats (`UserInfo`/`CharInfo`) when `refresh` is provided.
+pub(super) fn try_dismount_wyvern_with_refresh(
+    refresh: Option<(&LoadedWorldData, &Arc<Mutex<WorldStore>>)>,
+    state: &mut WorldState,
+    conn_id: u64,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
     let Some(char_id) = state.sessions.get(&conn_id).and_then(|s| {
         if s.phase != ConnPhase::InWorld || s.mount_npc_id != WYVERN_NPC_ID {
             return None;
@@ -3353,6 +3390,11 @@ pub(super) fn try_dismount_wyvern(
     }
     let pkt = encode_ride(char_id as i32, false, 0);
     super::broadcast_to_player_and_viewers(state, conn_id, &pkt, outbound);
+    if let Some((world_data, store)) = refresh {
+        super::effects::refresh_player_after_effect_change(
+            world_data, store, state, conn_id, now_ms, true, outbound,
+        );
+    }
     true
 }
 
@@ -4273,13 +4315,28 @@ pub(super) fn chamberlain_bypass(
             }
             let ride_pkt = encode_ride(char_id as i32, true, WYVERN_NPC_ID);
             super::broadcast_to_player_and_viewers(state, conn_id, &ride_pkt, outbound);
+            super::effects::refresh_player_after_effect_change(
+                &runtime.world_data,
+                &runtime.store,
+                state,
+                conn_id,
+                state.wall_clock.now_ms(),
+                true,
+                outbound,
+            );
             send_inventory_refresh(&runtime.store, state, conn_id, char_id, outbound);
             let html = render_wyvern_manager_html(castle_id, true, "You mounted a Wyvern.");
             send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
             return;
         }
         "wyvern_dismount" => {
-            if !try_dismount_wyvern(state, conn_id, outbound) {
+            if !try_dismount_wyvern_with_refresh(
+                Some((&runtime.world_data, &runtime.store)),
+                state,
+                conn_id,
+                state.wall_clock.now_ms(),
+                outbound,
+            ) {
                 castle_service_fail(state, conn_id, npc_obj, "You are not riding a Wyvern.", outbound);
                 return;
             }
@@ -4648,15 +4705,14 @@ mod tests {
         });
         ensure_castle_structures(&runtime.world_data, &mut state, 1);
 
-        // Pick an outer door for Gludio and sync AOI -> emits DoorInfo (0x4c).
-        let outer_oid = state
+        // Pick Gludio's west outer door leaf (19210001, x=-18416) deterministically so the LOS
+        // checks below always target the toggled leaf instead of HashMap iteration order.
+        let outer_oid = *state
             .npc_world
             .siege_runtime
-            .doors
-            .values()
-            .find(|d| d.castle_id == 1 && d.group == "outer")
-            .unwrap()
-            .object_id;
+            .door_by_catalog_id
+            .get(&19_210_001)
+            .expect("Gludio outer door 19210001 must be hydrated");
         let outer_door = state.npc_world.siege_runtime.doors.get(&outer_oid).unwrap().clone();
         let mut out = Vec::new();
         sync_door_aoi(
@@ -4681,7 +4737,43 @@ mod tests {
         assert_eq!(toggle_castle_doors(&mut state, 1, &[outer_door.door_id], true, Some(owner_id as u32), &mut out), Ok(1));
         assert!(state.npc_world.siege_runtime.doors.get(&outer_oid).unwrap().open);
         assert!(extract_opcodes(&out, 2).contains(&0x4d));
-        let _ = toggle_castle_doors(&mut state, 1, &[outer_door.door_id], false, Some(owner_id as u32), &mut out);
+        let (idx, bytes) = super::super::geodata::NativeGeodata::test_region_with_wall_block(-2787, -2787, -25000, 100000);
+        state.geodata.register_test_region(19, 21, idx, bytes).unwrap();
+        assert!(
+            state.geodata.has_line_of_sight((-18416, 112965, -2787), (-18416, 113165, -2787)),
+            "peacetime-opened castle door must clear geodata LOS barrier"
+        );
+        // Negative control: untouched sibling outer leaf (19210002, x=-18284) must stay blocked.
+        assert!(
+            !state.geodata.has_line_of_sight((-18284, 112965, -2787), (-18284, 113165, -2787)),
+            "untouched closed sibling castle door leaf must keep geodata LOS barrier"
+        );
+
+        // Starting siege while gate was left open in peace MUST reset door closed, restore HP,
+        // re-arm geodata barrier, and emit DoorStatusUpdate (0x4d) with attackable=true.
+        state.npc_world.siege_runtime.doors.get_mut(&outer_oid).unwrap().hp = outer_door.max_hp / 2;
+        state.sim.sieges[0].active = true;
+        state.npc_world.siege_runtime.next_tick_ms = 0;
+        out.clear();
+        tick_siege_structures(&runtime.world_data, &runtime.store, &mut state, 1_000, &mut out);
+        let reset_door = state.npc_world.siege_runtime.doors.get(&outer_oid).unwrap();
+        assert!(!reset_door.open, "siege start must close doors opened during peacetime");
+        assert_eq!(reset_door.hp, outer_door.max_hp, "siege start must restore door HP");
+        assert!(
+            !state.geodata.has_line_of_sight((-18416, 112965, -2787), (-18416, 113165, -2787)),
+            "siege start must re-arm geodata barrier for closed castle door"
+        );
+        let saw_attackable_update = out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(2, frame) => l2_c4_protocol::unframe_body(frame).ok().is_some_and(|b| {
+                b.len() >= 29
+                    && b[0] == 0x4d
+                    && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == outer_oid as i32
+                    && i32::from_le_bytes([b[5], b[6], b[7], b[8]]) == 1
+                    && i32::from_le_bytes([b[13], b[14], b[15], b[16]]) == 1
+            }),
+            _ => false,
+        });
+        assert!(saw_attackable_update, "siege start must emit closed attackable DoorStatusUpdate (0x4d)");
 
         // Activate siege: door damage/destroy emits DoorStatusUpdate (0x4d) and opens door.
         state.sim.sieges[0].active = true;
@@ -6068,5 +6160,98 @@ mod tests {
             "out-of-AOI player must not receive Gludio siege NpcInfo packets"
         );
         assert!(state.sessions[&conn_far].known_npcs.is_empty());
+    }
+
+    #[test]
+    fn hydrate_castle_doors_populates_peace_doors_without_duplicating_on_siege_start() {
+        let (_tmp, runtime) = setup_clan_runtime("hydrate_castle_doors");
+        let mut state = runtime.state.lock().unwrap();
+        let expected_gludio = castle_doors_def(GLUDIO_DEF.id).len();
+        let st = &mut *state;
+        hydrate_castle_doors(
+            st.sim.config.sieges.door_hp_scale,
+            &mut st.aoi_grid,
+            &mut st.npc_world.siege_runtime,
+            &mut st.geodata,
+        );
+        let expected_total =
+            expected_gludio + CASTLE_DEFS.iter().map(|c| c.doors.len()).sum::<usize>();
+        assert_eq!(state.npc_world.siege_runtime.doors.len(), expected_total);
+        assert!(state.npc_world.siege_runtime.towers.is_empty());
+        assert!(state.npc_world.siege_runtime.artifacts.is_empty());
+        let d1_oid = state.npc_world.siege_runtime.door_by_catalog_id[&19210001];
+        let d2_oid = state.npc_world.siege_runtime.door_by_catalog_id[&19210002];
+        assert!(!state.npc_world.siege_runtime.doors[&d1_oid].open);
+        assert!(!state.npc_world.siege_runtime.doors[&d2_oid].open);
+        let mut out = Vec::new();
+        assert_eq!(
+            toggle_castle_doors(
+                &mut state,
+                GLUDIO_DEF.id,
+                &[19210001, 19210002],
+                true,
+                None,
+                &mut out
+            ),
+            Ok(2)
+        );
+        assert!(state.npc_world.siege_runtime.doors[&d1_oid].open);
+        assert!(state.npc_world.siege_runtime.doors[&d2_oid].open);
+        // Confirm peacetime open cleared geodata LOS on a flat synthetic region (19, 21, z=-2787).
+        let zb = (-2787i16).to_le_bytes();
+        state
+            .geodata
+            .register_test_region(19, 21, vec![0i32; 256 * 256], vec![0u8, zb[0], zb[1]])
+            .unwrap();
+        assert!(
+            state
+                .geodata
+                .has_line_of_sight((-18_416, 112_965, -2_787), (-18_416, 113_165, -2_787)),
+            "peacetime-opened Gludio gate must clear geodata LOS before siege start"
+        );
+        // Activating siege must reset peacetime-opened doors back to default closed state,
+        // restore geodata blocking, avoid duplicating doors, and emit attackable DoorStatusUpdate (0x4d).
+        if let Some(d) = state.npc_world.siege_runtime.doors.get_mut(&d1_oid) {
+            d.hp = d.max_hp / 2;
+        }
+        state.sim.sieges.push(CastleState {
+            id: GLUDIO_DEF.id,
+            name: GLUDIO_DEF.name.to_string(),
+            owner_clan_id: None,
+            attacker_clan_id: None,
+            registrations: Vec::new(),
+            active: true,
+            starts_at: 0,
+            ends_at: 7_200_000,
+            lead_ms: 0,
+            interval_ms: 1,
+            duration_ms: 7_200_000,
+            score: 0.0,
+            tax_percent: l2_siege_core::tax::STARTING_TAX_PCT,
+            treasury: 0,
+            herald_x: 0,
+            herald_y: 0,
+            herald_z: 0,
+            route: None,
+            route_requested: false,
+        });
+        let tick_now = state.npc_world.siege_runtime.next_tick_ms;
+        out.clear();
+        tick_siege_structures(&runtime.world_data, &runtime.store, &mut state, tick_now, &mut out);
+        assert_eq!(state.npc_world.siege_runtime.doors.len(), expected_total);
+        assert_eq!(state.npc_world.siege_runtime.door_by_catalog_id[&19210001], d1_oid);
+        assert!(!state.npc_world.siege_runtime.doors[&d1_oid].open, "siege start must re-close gate 19210001");
+        assert!(!state.npc_world.siege_runtime.doors[&d2_oid].open, "siege start must re-close gate 19210002");
+        assert_eq!(
+            state.npc_world.siege_runtime.doors[&d1_oid].hp,
+            state.npc_world.siege_runtime.doors[&d1_oid].max_hp,
+            "siege start must restore full door HP"
+        );
+        assert!(
+            !state
+                .geodata
+                .has_line_of_sight((-18_416, 112_965, -2_787), (-18_416, 113_165, -2_787)),
+            "siege start must restore closed geodata LOS barrier on gate 19210001"
+        );
     }
 }

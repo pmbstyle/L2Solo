@@ -14,6 +14,18 @@ pub const TOWN_GUARD_AGGRO_RADIUS: f64 = 1000.0;
 /// `SocialAggro.MAX_ASSIST_Z_DIFFERENCE`: vertical tolerance for clan assists.
 pub const SOCIAL_ASSIST_MAX_Z_DIFFERENCE: f64 = 600.0;
 
+/// Post-spawn grace delay (ms) before a newly spawned/respawned NPC responds
+/// to `CLAN_ATTACKED` social assist (distinct from `SPAWN_AGGRO_DELAY_MS` for
+/// auto-aggro and `NPC_COMBAT_START_DELAY_MS` for post-engage swing start).
+pub const SOCIAL_ASSIST_SPAWN_DELAY_MS: u64 = 7_000;
+
+/// Whether a helper NPC with recorded spawn timestamp `spawned_at_ms` has
+/// cleared the C4 7-second `CLAN_ATTACKED` social-assist spawn delay at `now_ms`.
+#[inline]
+pub const fn social_assist_spawn_ready(now_ms: u64, spawned_at_ms: u64) -> bool {
+    now_ms.saturating_sub(spawned_at_ms) >= SOCIAL_ASSIST_SPAWN_DELAY_MS
+}
+
 /// Passive Grand Boss template id (`12002`) excluded from aggro/combat engagement.
 pub const PASSIVE_GRAND_BOSS_SELF_ID: u32 = 12002;
 
@@ -689,6 +701,12 @@ mod tests {
             script_call: false,
             ..base
         }));
+        assert_eq!(SOCIAL_ASSIST_SPAWN_DELAY_MS, 7_000);
+        assert!(!social_assist_spawn_ready(6_999, 0));
+        assert!(social_assist_spawn_ready(7_000, 0));
+        assert!(!social_assist_spawn_ready(16_999, 10_000));
+        assert!(social_assist_spawn_ready(17_000, 10_000));
+        assert!(!social_assist_spawn_ready(5_000, 10_000));
     }
 
     #[test]

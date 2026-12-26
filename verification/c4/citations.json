@@ -8166,7 +8166,7 @@
       ]
     },
     "oracle-vectors/npc-ai.json": {
-      "sha256": "88f664ecbba8d11126981cc3e7eab2906aff048ff11003aced35792d097a7c86",
+      "sha256": "1860e8ccb060ac386debcab54c6cd3f2bc528a3fad7d813512596d750152c5a6",
       "rules": [
         "npc.ai.combat_skill_choice",
         "npc.ai.combat_loop",
