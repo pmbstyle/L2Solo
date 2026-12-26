@@ -284,6 +284,7 @@ fn apply_lethal_env_damage(
         let empty_sb = super::effects::build_short_buff_status_update_packet(&[], now_ms);
         queue_send(&mut state.sessions, conn_id, &empty_abn, outbound);
         queue_send(&mut state.sessions, conn_id, &empty_sb, outbound);
+        super::party::broadcast_party_spelled_for_char(state, char_id, now_ms, outbound);
     }
     super::skill_requirements::clear_charges(state, conn_id, outbound);
     let die_pkt = encode_die(entity_id as i32, false, false, false, false);

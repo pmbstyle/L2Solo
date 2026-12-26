@@ -420,6 +420,7 @@ fn apply_active_class_refresh(
     if let Some(pkt) = effects_pkt {
         queue_send(&mut state.sessions, conn_id, &pkt, outbound);
     }
+    super::party::broadcast_party_spelled_for_char(state, char_id, now_ms, outbound);
     if let Ok(st) = store.lock() {
         send_skills_and_shortcut_refresh(&st, state, conn_id, char_id, &skills, outbound);
     }
@@ -1183,6 +1184,74 @@ mod tests {
         assert!(
             is_busy_for_subclass(&state, 1, p1).is_some_and(|m| m.contains("Olympiad")),
             "Olympiad-queued player must be blocked from subclass management"
+        );
+    }
+
+    #[test]
+    fn apply_active_class_refresh_clears_party_spelled_for_party_mates() {
+        let (_dir, runtime) = super::super::clan::tests::setup_clan_runtime("subclass-spelled");
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = super::super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 1, "headless-account-1", "HeadlessSubA", 75,
+        );
+        let p2 = super::super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 2, "headless-account-2", "HeadlessSubB", 75,
+        );
+        let now_ms = state.wall_clock.now_ms();
+        let pid = state
+            .sim
+            .parties
+            .insert_test_party(p1, 0, &[(p1, "HeadlessSubA"), (p2, "HeadlessSubB")]);
+        state.sessions.get_mut(&1).unwrap().party_id = Some(pid);
+        state.sessions.get_mut(&2).unwrap().party_id = Some(pid);
+        state.sessions.get_mut(&1).unwrap().effects.push(super::super::effects::ActiveEffect {
+            key: "buff_1040".to_string(),
+            id: 1040,
+            level: 3,
+            name: "Shield".to_string(),
+            kind: l2_hot_combat_core::EffectKind::Buff,
+            category: "buff".to_string(),
+            stack_family: None,
+            stack_order: 3.0,
+            dispellable: true,
+            toggle: false,
+            stats: Vec::new(),
+            conditional_stats: Vec::new(),
+            bool_stats: Vec::new(),
+            dot: None,
+            hot: None,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: p1 as u32,
+            expires_at_ms: Some(now_ms + 60_000),
+            sequence: 1,
+        });
+        let mut out = Vec::new();
+        assert!(apply_active_class_refresh(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            p1,
+            false,
+            false,
+            &mut out,
+        ));
+        let spelled_for_mate: Vec<(i32, i32, i32)> = out
+            .iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(2, f) if f.len() >= 15 && f[2] == 0xee => Some((
+                    i32::from_le_bytes([f[3], f[4], f[5], f[6]]),
+                    i32::from_le_bytes([f[7], f[8], f[9], f[10]]),
+                    i32::from_le_bytes([f[11], f[12], f[13], f[14]]),
+                )),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(spelled_for_mate, vec![(0, p1 as i32, 0)]);
+        assert!(
+            !out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(1, f) if f.len() >= 3 && f[2] == 0xee)),
+            "PartySpelled must not echo back to switcher p1"
         );
     }
 }

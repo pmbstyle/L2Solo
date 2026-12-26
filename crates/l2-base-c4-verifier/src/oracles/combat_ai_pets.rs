@@ -2806,41 +2806,74 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                         )?;
                         let empty_seen = HashSet::new();
                         let keltir = wait_for_mob(&mut wl, YOUNG_KELTIR_ID, false, &empty_seen, 2500.0, timeout)?;
+                        let seq_sel_keltir = wl.next_seq();
                         select_target(&mut wl, keltir.object_id, keltir.x, keltir.y, keltir.z, timeout)?;
+                        // Drain target-selection's trailing full-HP StatusUpdate (0x0e) before snapshotting seq_atk.
+                        wl.pump(Duration::from_millis(150));
+                        let baseline_hp: u32 = wl
+                            .packets_from(seq_sel_keltir)
+                            .filter(|p| p.opcode == Some(0x0e))
+                            .filter_map(|p| decode_status_update(&p.body).ok())
+                            .filter(|su| su.object_id == keltir.object_id)
+                            .flat_map(|su| su.attrs)
+                            .find_map(|(a, v)| (a == ATTR_CUR_HP || a == ATTR_MAX_HP).then_some(v))
+                            .ok_or_else(|| {
+                                format!(
+                                    "missing pre-attack StatusUpdate (0x0e) HP baseline for Young Keltir {}",
+                                    keltir.object_id
+                                )
+                            })?;
+                        if baseline_hp == 0 {
+                            return Err(format!(
+                                "Young Keltir {} already at 0 HP before Wolf attack",
+                                keltir.object_id
+                            ));
+                        }
                         let seq_atk = wl.next_seq();
                         send_action_use(&mut wl, ACTION_PET_ATTACK)?;
                         let atk_deadline = Instant::now() + Duration::from_secs(15);
-                        let mut saw_pet_attack = false;
-                        let mut saw_mob_damage = false;
+                        let mut pet_atk_dmg: Option<i32> = None;
+                        let mut observed_hp: Option<u32> = None;
+                        let mut saw_mob_die = false;
                         while Instant::now() < atk_deadline {
                             let _ = wl.poll_packet(Duration::from_millis(150));
-                            if !saw_pet_attack {
-                                saw_pet_attack = wl.packets_from(seq_atk).any(|p| {
-                                    p.opcode == Some(0x05)
-                                        && p.body.len() >= 13
+                            if pet_atk_dmg.is_none() {
+                                pet_atk_dmg = wl.packets_from(seq_atk).find_map(|p| {
+                                    (p.opcode == Some(0x05)
+                                        && p.body.len() >= 14
                                         && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == pet_obj_id
-                                        && i32::from_le_bytes([p.body[5], p.body[6], p.body[7], p.body[8]]) == keltir.object_id
+                                        && i32::from_le_bytes([p.body[5], p.body[6], p.body[7], p.body[8]]) == keltir.object_id)
+                                        .then(|| i32::from_le_bytes([p.body[9], p.body[10], p.body[11], p.body[12]]))
+                                        .filter(|&dmg| dmg > 0)
                                 });
                             }
-                            if !saw_mob_damage {
-                                saw_mob_damage = wl.packets_from(seq_atk).any(|p| {
-                                    (p.opcode == Some(0x06)
+                            if !saw_mob_die {
+                                saw_mob_die = wl.packets_from(seq_atk).any(|p| {
+                                    p.opcode == Some(0x06)
                                         && p.body.len() >= 5
-                                        && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == keltir.object_id)
-                                        || (p.opcode == Some(0x0e)
-                                            && decode_status_update(&p.body).is_ok_and(|su| {
-                                                su.object_id == keltir.object_id
-                                                    && su.attrs.iter().any(|&(a, _)| a == ATTR_CUR_HP)
-                                            }))
+                                        && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == keltir.object_id
                                 });
                             }
-                            if saw_pet_attack && saw_mob_damage {
+                            if observed_hp.is_none() {
+                                observed_hp = wl.packets_from(seq_atk).find_map(|p| {
+                                    (p.opcode == Some(0x0e))
+                                        .then(|| decode_status_update(&p.body).ok())
+                                        .flatten()
+                                        .filter(|su| su.object_id == keltir.object_id)
+                                        .and_then(|su| {
+                                            let cur = su.attrs.iter().find(|&&(a, _)| a == ATTR_CUR_HP).map(|&(_, v)| v)?;
+                                            let max = su.attrs.iter().find(|&&(a, _)| a == ATTR_MAX_HP).map(|&(_, v)| v);
+                                            (cur < baseline_hp && max.is_none_or(|m| cur < m)).then_some(cur)
+                                        })
+                                });
+                            }
+                            if pet_atk_dmg.is_some() && (saw_mob_die || observed_hp.is_some()) {
                                 break;
                             }
                         }
-                        if !saw_pet_attack || !saw_mob_damage {
+                        if pet_atk_dmg.is_none() || (!saw_mob_die && observed_hp.is_none()) {
                             return Err(format!(
-                                "Wolf combat failed (attack_0x05={saw_pet_attack}, mob_hp_or_die={saw_mob_damage}, pet={pet_obj_id}, mob={})",
+                                "Wolf combat failed (attack_dmg={pet_atk_dmg:?}, mob_hp={baseline_hp}->{observed_hp:?}, died={saw_mob_die}, pet={pet_obj_id}, mob={})",
                                 keltir.object_id
                             ));
                         }
@@ -3050,6 +3083,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                                     && pkt.opcode == Some(0x48)
                                     && let Ok(m) = crate::wire_client::decode_magic_skill_use(&pkt.body)
                                     && m.actor_id == sk_id
+                                    && (m.target_id == cur_target.object_id || seen_mobs.contains(&m.target_id))
                                     && OFFENSIVE_CUBIC_SKILLS.contains(&m.skill_id)
                                 {
                                     matched_proc = Some((m.skill_id, m.target_id));

@@ -984,6 +984,12 @@ fn apply_damage_to_player(
             let empty_sb = super::effects::build_short_buff_status_update_packet(&[], now_ms);
             queue_send(&mut state.sessions, target_conn, &empty_abn, outbound);
             queue_send(&mut state.sessions, target_conn, &empty_sb, outbound);
+            super::party::broadcast_party_spelled_for_char(
+                state,
+                i64::from(player_id),
+                now_ms,
+                outbound,
+            );
         }
         // Die.js `ChargeLifecycle.clear`: drop sonic/force charges on death.
         super::skill_requirements::clear_charges(state, target_conn, outbound);
