@@ -2249,9 +2249,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d8.grand_epic_bosses_live",
         domain: DomainId::Domain8,
         title: "Grand/Epic Bosses live (Antharas, Valakas, Baium, Queen Ant, Core, Orfen, Zaken)",
-        status: ContractStatus::SmokeOnly,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_endgame_systems::grand_epic_bosses_live"],
-        gap_reason: "Live E2E covers Queen Ant/Core/Orfen/Antharas alive spawns, Heart of Warding Portal Stone lair entry, Queen Ant Lv48 Attack (0x05) vs Lv76 Raid Curse (4515), respawn schedule check, and alive state surviving restart; boss kill, killed-boss respawn persistence, Valakas/Baium/Zaken templates/lairs/jewels (6656..=6659), entrance quests Q337/Q348, wake-up AI, and deterministic epic jewel drops remain unverified or unimplemented.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {

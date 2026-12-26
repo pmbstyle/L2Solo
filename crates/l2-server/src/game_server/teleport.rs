@@ -610,12 +610,69 @@ pub(super) fn cruma_tower_destination(npc_id: u32, teleport_id: u32) -> Option<G
         })
 }
 
+#[inline]
+fn is_grand_boss_alive(state: &WorldState, boss_id: u32) -> bool {
+    if state.npc_world.suppressed_boss_spawns.contains(&boss_id) {
+        return false;
+    }
+    state
+        .npc_world
+        .npcs
+        .values()
+        .any(|n| n.template.self_id == boss_id && !n.dead)
+}
+
+#[derive(Clone, Copy)]
+struct GrandBossLairEntry {
+    boss_id: u32,
+    stone_id: u32,
+    stone_name: &'static str,
+    npc_title: &'static str,
+    boss_name: &'static str,
+    lair_name: &'static str,
+    dest: (i32, i32, i32),
+}
+
+fn grand_boss_lair_entry(npc_self_id: u32, raw_dest: &str) -> Option<GrandBossLairEntry> {
+    match (npc_self_id, raw_dest) {
+        (12_250, "antharas") => Some(GrandBossLairEntry {
+            boss_id: l2_world_data::spawn::ANTHARAS_SELF_ID,
+            stone_id: 3865,
+            stone_name: "Portal Stone",
+            npc_title: "Heart of Warding",
+            boss_name: "Antharas",
+            lair_name: "Antharas' Lair",
+            dest: (173_826, 115_333, -7_708),
+        }),
+        (8_540, "valakas") => Some(GrandBossLairEntry {
+            boss_id: l2_world_data::spawn::VALAKAS_SELF_ID,
+            stone_id: 7267,
+            stone_name: "Floating Stone",
+            npc_title: "Watcher of Valakas Klein",
+            boss_name: "Valakas",
+            lair_name: "Valakas' Lair",
+            dest: (212_552, -114_842, -1_632),
+        }),
+        _ => None,
+    }
+}
+
 pub(super) fn seven_signs_dungeon_html(npc_id: u32) -> Option<String> {
     if npc_id == 12_250 {
         return Some(
             "<html><body>Heart of Warding:<br>\
              A faint glow pulses from the stone guarding the entrance to Antharas' Lair.<br><br>\
              <a action=\"bypass -h gatekeeper-teleport antharas\">Enter Antharas' Lair</a>\
+             </body></html>"
+                .to_string(),
+        );
+    }
+    if npc_id == 8_540 {
+        return Some(
+            "<html><body>Watcher of Valakas Klein:<br>\
+             The flames beyond this passage belong to Valakas, the Fire Dragon.<br><br>\
+             <a action=\"bypass -h gatekeeper-teleport valakas\">Enter Valakas' Lair</a><br>\
+             <a action=\"bypass -h html 8540-quest\">Quest</a>\
              </body></html>"
                 .to_string(),
         );
@@ -1089,8 +1146,8 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
         return;
     }
 
-    let is_antharas_entry = talk.self_id == 12_250 && raw_dest == "antharas";
-    let opt_dest = if is_antharas_entry || noble_dest.is_some() {
+    let lair_entry = grand_boss_lair_entry(talk.self_id, raw_dest);
+    let opt_dest = if lair_entry.is_some() || noble_dest.is_some() {
         None
     } else {
         let Some(dest) = raw_dest
@@ -1177,31 +1234,36 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
         return;
     }
 
-    if is_antharas_entry {
-        const PORTAL_STONE_ID: u32 = 3865;
+    if let Some(entry) = lair_entry {
         let has_stone = runtime
             .store
             .lock()
             .ok()
             .and_then(|st| st.character_by_id(char_id))
-            .is_some_and(|ch| ch.items.iter().any(|it| it.self_id == PORTAL_STONE_ID && it.amount > 0));
+            .is_some_and(|ch| ch.items.iter().any(|it| it.self_id == entry.stone_id && it.amount > 0));
         if !has_stone {
-            send_npc_html(
-                &mut state.sessions,
-                conn_id,
-                talk.object_id,
-                "<html><body>Heart of Warding:<br>You need a Portal Stone to enter Antharas' Lair.</body></html>",
-                outbound,
+            let html = format!(
+                "<html><body>{}:<br>You need a {} to enter {}.</body></html>",
+                entry.npc_title, entry.stone_name, entry.lair_name
             );
+            send_npc_html(&mut state.sessions, conn_id, talk.object_id, &html, outbound);
+            return;
+        }
+        if !is_grand_boss_alive(state, entry.boss_id) {
+            let html = format!(
+                "<html><body>{}:<br>{} is currently slumbering after defeat. You cannot enter {} right now.</body></html>",
+                entry.npc_title, entry.boss_name, entry.lair_name
+            );
+            send_npc_html(&mut state.sessions, conn_id, talk.object_id, &html, outbound);
             return;
         }
         if !teleport_to(
             runtime,
             state,
             conn_id,
-            173_826,
-            115_333,
-            -7_708,
+            entry.dest.0,
+            entry.dest.1,
+            entry.dest.2,
             head,
             false,
             outbound,
@@ -2788,7 +2850,24 @@ pub(super) mod tests {
         assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28));
         let _ = state.hot_world.set_flags(char_id as u32, prev_flags | FLAG_ALIVE);
 
-        // 5. Positive control: alive, 0 karma, nearby 12250, holding Portal Stone -> teleports to Antharas' Lair.
+        // 5. Negative: Antharas dead / suppressed blocks lair entry even with Portal Stone.
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport antharas", &mut out);
+        let locked_pkts = packets_for(&out, 1);
+        assert!(html_of(&locked_pkts).contains("slumbering"), "expected slumbering refusal when Antharas absent/dead");
+        assert!(locked_pkts.iter().all(|p| p[0] != 0x28), "absent Antharas must block teleport");
+
+        let antharas_obj = spawn_npc_in_world(&runtime.world_data, &mut state, l2_world_data::spawn::ANTHARAS_SELF_ID, 185_708, 114_298, -8_221);
+        state.npc_world.suppressed_boss_spawns.insert(l2_world_data::spawn::ANTHARAS_SELF_ID);
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport antharas", &mut out);
+        let supp_pkts = packets_for(&out, 1);
+        assert!(html_of(&supp_pkts).contains("slumbering"), "suppressed Antharas must refuse lair entry");
+        assert!(supp_pkts.iter().all(|p| p[0] != 0x28));
+        state.npc_world.suppressed_boss_spawns.remove(&l2_world_data::spawn::ANTHARAS_SELF_ID);
+        assert!(state.npc_world.npcs.contains_key(&antharas_obj));
+
+        // 6. Positive control: alive Antharas, alive player, 0 karma, nearby 12250, holding Portal Stone -> teleports to Antharas' Lair.
         out.clear();
         runtime.on_html_link(&mut state, 1, "gatekeeper-teleport antharas", &mut out);
         let tp = packets_for(&out, 1)
@@ -2798,6 +2877,95 @@ pub(super) mod tests {
         let mut r = PacketReader::new(&tp);
         let _oid = r.read_d().unwrap();
         assert_eq!((r.read_d().unwrap(), r.read_d().unwrap(), r.read_d().unwrap()), (173_826, 115_333, -7_708));
+    }
+
+    #[test]
+    fn klein_valakas_lair_entry_guards_stone_and_boss_state() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let (kx, ky, kz) = (183_664, -114_944, -3_336);
+        let klein_obj = spawn_npc_in_world(&runtime.world_data, &mut state, 8_540, kx, ky, kz);
+        let char_id = add_player_in_world(&runtime, &mut state, 1, "headless_1", "ValakasHero", kx, ky, kz, 0);
+        let talk_html = seven_signs_dungeon_html(8_540).expect("Klein 8540 dialog");
+        assert!(talk_html.contains("gatekeeper-teleport valakas"));
+        assert!(talk_html.contains("html 8540-quest"));
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: 8_540,
+            object_id: klein_obj,
+            name: "Klein".to_string(),
+            title: String::new(),
+        });
+        let html_of = |pkts: &[Vec<u8>]| -> String {
+            pkts.iter().find_map(|p| {
+                if p.first() == Some(&0x0f) {
+                    let mut r = PacketReader::new(p);
+                    let _ = r.read_d();
+                    r.read_s().ok()
+                } else {
+                    None
+                }
+            }).unwrap_or_default()
+        };
+
+        // 1. Negative: missing Floating Stone (7267).
+        let mut out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport valakas", &mut out);
+        let pkts = packets_for(&out, 1);
+        assert!(html_of(&pkts).contains("Floating Stone"), "expected Floating Stone refusal");
+        assert!(pkts.iter().all(|p| p[0] != 0x28));
+
+        // Grant Floating Stone (7267).
+        runtime
+            .store
+            .lock()
+            .unwrap()
+            .add_item(
+                char_id,
+                crate::persistence::AddItemSpec {
+                    self_id: 7267,
+                    name: "Floating Stone".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+
+        // 2. Negative: Valakas dead / absent blocks entry even with Floating Stone.
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport valakas", &mut out);
+        let locked_pkts = packets_for(&out, 1);
+        assert!(html_of(&locked_pkts).contains("slumbering"));
+        assert!(locked_pkts.iter().all(|p| p[0] != 0x28));
+
+        let val_obj = spawn_npc_in_world(&runtime.world_data, &mut state, l2_world_data::spawn::VALAKAS_SELF_ID, 212_852, -114_842, -1_632);
+        state.npc_world.suppressed_boss_spawns.insert(l2_world_data::spawn::VALAKAS_SELF_ID);
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport valakas", &mut out);
+        let supp_pkts = packets_for(&out, 1);
+        assert!(html_of(&supp_pkts).contains("slumbering"));
+        assert!(supp_pkts.iter().all(|p| p[0] != 0x28));
+        state.npc_world.suppressed_boss_spawns.remove(&l2_world_data::spawn::VALAKAS_SELF_ID);
+        assert!(state.npc_world.npcs.contains_key(&val_obj));
+
+        // 3. Negative: karma > 0.
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().karma = 50;
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport valakas", &mut out);
+        assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28));
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().karma = 0;
+
+        // 4. Positive control: alive Valakas + Floating Stone + 0 karma + nearby Klein -> teleports into Valakas' Lair.
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport valakas", &mut out);
+        let tp = packets_for(&out, 1)
+            .into_iter()
+            .find(|p| p[0] == 0x28)
+            .expect("expected TeleportToLocation (0x28) into Valakas' Lair");
+        let mut r = PacketReader::new(&tp);
+        let _oid = r.read_d().unwrap();
+        assert_eq!((r.read_d().unwrap(), r.read_d().unwrap(), r.read_d().unwrap()), (212_552, -114_842, -1_632));
     }
 
     #[test]
