@@ -36,7 +36,7 @@ use crate::oracles::parity_helpers::{
     admin_change_class, admin_full_buff, admin_give_adena, admin_set_level, admin_shop_buy,
     admin_teleport_and_appear, fail_ev, fail_msg, finalize_harness, latest_actor_hp,
     latest_hp_mp_for, latest_user_info_for, login_or_create_char, open_admin_panel,
-    read_char_adena_ro, read_char_ro, record_check, send_purchase_raw, spawn_parity_harness,
+    read_char_adena_ro, read_char_ro, read_clan_ro, record_check, send_purchase_raw, spawn_parity_harness,
     talk_to_npc_at, ATTR_CUR_HP, ATTR_CUR_MP,
 };
 use crate::oracles::{open_db_readonly, oracle_base_ini_content, oracle_env, OracleConfig, OracleCtx, OracleModuleResult};
@@ -4264,12 +4264,16 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
 
     let need_ms_tax = config.matches_check("c4_services_world::multisell_list_tax_enchant");
     let need_tax_live = config.matches_check("c4_services_world::castle_shop_tax_live");
+    let need_eval_rec = config.matches_check("c4_services_world::evaluate_recommend");
+    let need_chat_all = config.matches_check("c4_services_world::chat_channels_all");
     let need_main_harness = all_ids
         .iter()
         .copied()
         .filter(|&id| {
             id != "c4_services_world::castle_shop_tax_live"
                 && id != "c4_services_world::multisell_list_tax_enchant"
+                && id != "c4_services_world::evaluate_recommend"
+                && id != "c4_services_world::chat_channels_all"
         })
         .any(|id| config.matches_check(id));
 
@@ -4375,14 +4379,6 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         let r = check_d9_friend_list(game_port, timeout);
         record_check(&mut ctx, "c4_services_world::friend_list", GROUP, r);
     }
-    if config.matches_check("c4_services_world::evaluate_recommend") {
-        let r = check_d9_evaluate_recommend(game_port, timeout);
-        record_check(&mut ctx, "c4_services_world::evaluate_recommend", GROUP, r);
-    }
-    if config.matches_check("c4_services_world::chat_channels_all") {
-        let r = check_d9_chat_channels_all(game_port, timeout);
-        record_check(&mut ctx, "c4_services_world::chat_channels_all", GROUP, r);
-    }
     if config.matches_check("c4_services_world::shortcut_execution") {
         let r = check_d9_shortcut_execution(game_port, timeout);
         record_check(&mut ctx, "c4_services_world::shortcut_execution", GROUP, r);
@@ -4483,6 +4479,14 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     if need_tax_live {
         let r = check_d1_castle_shop_tax_live(config, &mut ctx, timeout);
         record_check(&mut ctx, "c4_services_world::castle_shop_tax_live", GROUP, r);
+    }
+    if need_eval_rec {
+        let r = check_d9_evaluate_recommend(config, timeout);
+        record_check(&mut ctx, "c4_services_world::evaluate_recommend", GROUP, r);
+    }
+    if need_chat_all {
+        let r = check_d9_chat_channels_all(config, timeout);
+        record_check(&mut ctx, "c4_services_world::chat_channels_all", GROUP, r);
     }
 
 
@@ -5323,404 +5327,1162 @@ fn check_d9_friend_list(
     res
 }
 
+fn d9_ex_sub_opcode(body: &[u8]) -> Option<u16> {
+    if body.first() != Some(&0xfe) || body.len() < 3 {
+        return None;
+    }
+    Some(u16::from_le_bytes([body[1], body[2]]))
+}
+
+fn d9_send_bypass_html(
+    client: &mut C4WireClient,
+    cmd: &str,
+    timeout: Duration,
+) -> Result<String, String> {
+    let seq = client.next_seq();
+    client.bypass(cmd)?;
+    let pkt = client.wait_packet(seq, timeout, |p| p.opcode == Some(0x0f))?;
+    Ok(decode_npc_html_message(&pkt.body).map_err(|e| format!("{e}"))?.html)
+}
+
+fn d9_request_join_ally(client: &mut C4WireClient, target_id: i32) -> Result<(), String> {
+    let mut w = PacketWriter::new(0x82);
+    w.write_d(target_id);
+    client.send_packet(w)
+}
+
+fn d9_request_answer_join_ally(client: &mut C4WireClient, answer: i32) -> Result<(), String> {
+    let mut w = PacketWriter::new(0x83);
+    w.write_d(answer);
+    client.send_packet(w)
+}
+
+fn d9_admin_give_item(
+    client: &mut C4WireClient,
+    target_name: &str,
+    self_id: i32,
+    amount: i32,
+    timeout: Duration,
+) -> Result<(), String> {
+    open_admin_panel(client, timeout)?;
+    let seq = client.next_seq();
+    client.bypass(&format!("admin-give-item {target_name} {self_id} {amount}"))?;
+    let _ = client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x1b))
+        .map_err(|e| format!("admin-give-item {target_name} {self_id} {amount}: {e}"))?;
+    client.pump(Duration::from_millis(120));
+    Ok(())
+}
+
+fn d9_admin_grant_noblesse(
+    client: &mut C4WireClient,
+    target_name: &str,
+    timeout: Duration,
+) -> Result<(), String> {
+    open_admin_panel(client, timeout)?;
+    let seq = client.next_seq();
+    client.bypass(&format!("admin-grant-noblesse {target_name}"))?;
+    let _ = client
+        .wait_packet(seq, timeout, |p| {
+            p.opcode == Some(0x4a) || p.opcode == Some(0x58) || p.opcode == Some(0x25)
+        })
+        .map_err(|e| format!("admin-grant-noblesse {target_name}: {e}"))?;
+    client.pump(Duration::from_millis(180));
+    Ok(())
+}
+
+fn d9_read_olympiad_noble_ro(
+    db_path: &Path,
+    char_name: &str,
+) -> Result<Option<(bool, i64, i64, i64, i64)>, String> {
+    let conn = open_db_readonly(db_path)?;
+    let char_id: i64 = conn
+        .query_row(
+            "SELECT id FROM characters WHERE name = ?1",
+            rusqlite::params![char_name],
+            |r| r.get(0),
+        )
+        .map_err(|e| format!("lookup char '{char_name}': {e}"))?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT is_noblesse, olympiad_points, competitions_done, competitions_won, competitions_lost \
+             FROM olympiad_nobles WHERE char_id = ?1",
+        )
+        .map_err(|e| format!("prepare olympiad_nobles: {e}"))?;
+    let mut rows = stmt
+        .query(rusqlite::params![char_id])
+        .map_err(|e| format!("query olympiad_nobles: {e}"))?;
+    if let Some(r) = rows.next().map_err(|e| format!("next olympiad_nobles: {e}"))? {
+        let is_noblesse: i64 = r.get(0).map_err(|e| format!("read is_noblesse: {e}"))?;
+        Ok(Some((
+            is_noblesse != 0,
+            r.get(1).map_err(|e| format!("read olympiad_points: {e}"))?,
+            r.get(2).map_err(|e| format!("read competitions_done: {e}"))?,
+            r.get(3).map_err(|e| format!("read competitions_won: {e}"))?,
+            r.get(4).map_err(|e| format!("read competitions_lost: {e}"))?,
+        )))
+    } else {
+        Ok(None)
+    }
+}
+
+fn d9_read_hero_ro(
+    db_path: &Path,
+    char_name: &str,
+) -> Result<Option<(bool, bool)>, String> {
+    let conn = open_db_readonly(db_path)?;
+    let mut stmt = conn
+        .prepare("SELECT stand_by, abilities_active FROM heroes WHERE char_name = ?1")
+        .map_err(|e| format!("prepare heroes: {e}"))?;
+    let mut rows = stmt
+        .query(rusqlite::params![char_name])
+        .map_err(|e| format!("query heroes: {e}"))?;
+    if let Some(r) = rows.next().map_err(|e| format!("next heroes: {e}"))? {
+        let stand_by: i64 = r.get(0).map_err(|e| format!("read stand_by: {e}"))?;
+        let active: i64 = r.get(1).map_err(|e| format!("read abilities_active: {e}"))?;
+        Ok(Some((stand_by != 0, active != 0)))
+    } else {
+        Ok(None)
+    }
+}
+
+fn d9_spawn_isolated_harness(
+    config: &OracleConfig,
+    ini_content: String,
+    prefix: &'static str,
+) -> Result<(ServerHarness, u16), String> {
+    let opts = HarnessOptions {
+        data_dir: Some(config.data_dir.clone()),
+        ini_content: Some(ini_content),
+        temp_prefix: prefix,
+        ..HarnessOptions::default()
+    };
+    let env = oracle_env();
+    let h = ServerHarness::spawn_custom(
+        &config.repo_root,
+        &config.binary_path,
+        opts,
+        Duration::from_secs(45),
+        &env,
+    )?;
+    let port = h.game_port();
+    Ok((h, port))
+}
+
+fn d9_recommend_err(
+    src: &mut C4WireClient,
+    target_id: i32,
+    expected_msg_id: i32,
+    label: &str,
+    timeout: Duration,
+) -> Result<(), (String, Option<String>)> {
+    let s = src.next_seq();
+    src.recommend(target_id).map_err(fail_msg)?;
+    let _ = src
+        .wait_packet(s, timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| fail_ev(format!("{label}: missing ActionFailed(0x25)"), e))?;
+    let msg = src
+        .wait_packet(s, timeout, |p| {
+            p.opcode == Some(0x64)
+                && decode_system_message(&p.body).is_ok_and(|m| m.message_id == expected_msg_id)
+        })
+        .map_err(|e| fail_ev(format!("{label}: missing SystemMessage({expected_msg_id})"), e))?;
+    let _ = msg;
+    Ok(())
+}
+
+fn d9_recommend_ok(
+    src: &mut C4WireClient,
+    src_actor_id: i32,
+    dst: &mut C4WireClient,
+    dst_actor_id: i32,
+    dst_pos: (i32, i32, i32),
+    via_action_use: bool,
+    exp_src_rem: i16,
+    exp_dst_eval: i16,
+    label: &str,
+    timeout: Duration,
+) -> Result<(), (String, Option<String>)> {
+    select_target(src, dst_actor_id, dst_pos.0, dst_pos.1, dst_pos.2, timeout).map_err(fail_msg)?;
+    let sa = src.next_seq();
+    let sb = dst.next_seq();
+    if via_action_use {
+        src.action_use(0x28, false, false).map_err(fail_msg)?;
+    } else {
+        src.recommend(dst_actor_id).map_err(fail_msg)?;
+    }
+    let _ = src
+        .wait_packet(sa, timeout, |p| {
+            p.opcode == Some(0x64)
+                && decode_system_message(&p.body).is_ok_and(|m| m.message_id == 830)
+        })
+        .map_err(|e| fail_ev(format!("{label}: missing sender SystemMessage(830)"), e))?;
+    let _ = dst
+        .wait_packet(sb, timeout, |p| {
+            p.opcode == Some(0x64)
+                && decode_system_message(&p.body).is_ok_and(|m| m.message_id == 831)
+        })
+        .map_err(|e| fail_ev(format!("{label}: missing target SystemMessage(831)"), e))?;
+    let ui_src = src
+        .wait_packet(sa, timeout, |p| {
+            p.opcode == Some(0x04)
+                && decode_user_info(&p.body).is_ok_and(|ui| ui.actor_id == src_actor_id)
+        })
+        .and_then(|p| decode_user_info(&p.body).map_err(|err| format!("{err}")))
+        .map_err(fail_msg)?;
+    let ui_dst = dst
+        .wait_packet(sb, timeout, |p| {
+            p.opcode == Some(0x04)
+                && decode_user_info(&p.body).is_ok_and(|ui| ui.actor_id == dst_actor_id)
+        })
+        .and_then(|p| decode_user_info(&p.body).map_err(|err| format!("{err}")))
+        .map_err(fail_msg)?;
+    let ci_dst = src
+        .wait_packet(sa, timeout, |p| {
+            p.opcode == Some(0x03)
+                && decode_char_info(&p.body).is_ok_and(|ci| ci.actor_id == dst_actor_id)
+        })
+        .and_then(|p| decode_char_info(&p.body).map_err(|err| format!("{err}")))
+        .map_err(fail_msg)?;
+    if ui_src.rec_remain != exp_src_rem
+        || ui_dst.eval_score != exp_dst_eval
+        || ci_dst.eval_score != exp_dst_eval
+    {
+        return Err(fail_ev(
+            format!("{label}: recommend score/remain mismatch"),
+            format!(
+                "src.rec_remain={} (want {exp_src_rem}), dst.eval_score={} (want {exp_dst_eval}), dst_charinfo.eval_score={} (want {exp_dst_eval})",
+                ui_src.rec_remain, ui_dst.eval_score, ci_dst.eval_score
+            ),
+        ));
+    }
+    Ok(())
+}
+
 fn check_d9_evaluate_recommend(
-    game_port: u16,
+    config: &OracleConfig,
     timeout: Duration,
 ) -> Result<String, (String, Option<String>)> {
-    let (mut a, ui_a) = login_or_create_char(game_port, "headless_rc1", "HeadlessRcOne", 0, timeout)
-        .map_err(fail_msg)?;
-    let (mut b, ui_b) = login_or_create_char(game_port, "headless_rc2", "HeadlessRcTwo", 0, timeout)
-        .map_err(|e| { a.logout_graceful(Duration::from_secs(2)); fail_msg(e) })?;
-    let (mut c, ui_c) = login_or_create_char(game_port, "headless_rc3", "HeadlessRcThree", 0, timeout)
-        .map_err(|e| { a.logout_graceful(Duration::from_secs(2)); b.logout_graceful(Duration::from_secs(2)); fail_msg(e) })?;
-    let (mut d, ui_d) = login_or_create_char(game_port, "headless_rc4", "HeadlessRcFour", 0, timeout)
-        .map_err(|e| { a.logout_graceful(Duration::from_secs(2)); b.logout_graceful(Duration::from_secs(2)); c.logout_graceful(Duration::from_secs(2)); fail_msg(e) })?;
-    let (mut e_cli, ui_e) = login_or_create_char(game_port, "headless_rc5", "HeadlessRcFive", 0, timeout)
-        .map_err(|err| { a.logout_graceful(Duration::from_secs(2)); b.logout_graceful(Duration::from_secs(2)); c.logout_graceful(Duration::from_secs(2)); d.logout_graceful(Duration::from_secs(2)); fail_msg(err) })?;
-    let mut a_slot = Some(a);
-    let mut b_slot = Some(b);
+    let rec_day_ms: i64 = 86_400_000;
+    let now_ms = i64::try_from(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| fail_msg(format!("system clock before unix epoch: {e}")))?
+            .as_millis(),
+    )
+    .map_err(|_| fail_msg("system clock ms overflow"))?;
+    let day0_target_ms = now_ms
+        .div_euclid(rec_day_ms)
+        .saturating_mul(rec_day_ms)
+        .saturating_add(rec_day_ms / 2);
+    let day0_offset_ms = day0_target_ms.saturating_sub(now_ms);
+    let day1_offset_ms = day0_offset_ms.saturating_add(rec_day_ms);
+
+    let day0_ini = format!(
+        "{}\n[General]\nepochOffsetMs = {day0_offset_ms}\n",
+        oracle_base_ini_content()
+    );
+    let day1_ini = format!(
+        "{}\n[General]\nepochOffsetMs = {day1_offset_ms}\n",
+        oracle_base_ini_content()
+    );
+
+    let (mut harness, game_port) =
+        d9_spawn_isolated_harness(config, day0_ini.clone(), "l2-oracle-d9-rec-").map_err(fail_msg)?;
+
     let res = (|| -> Result<String, (String, Option<String>)> {
-        let a = a_slot.as_mut().ok_or_else(|| fail_msg("missing client a"))?;
-        let b = b_slot.as_mut().ok_or_else(|| fail_msg("missing client b"))?;
         let (x0, y0, z0) = OPEN_FIELD_SPOT;
-        admin_teleport_and_appear(a, x0, y0, z0, timeout).map_err(fail_msg)?;
-        admin_teleport_and_appear(b, x0 + 30, y0, z0, timeout).map_err(fail_msg)?;
-        admin_teleport_and_appear(&mut c, x0 - 30, y0, z0, timeout).map_err(fail_msg)?;
-        admin_teleport_and_appear(&mut d, x0, y0 + 30, z0, timeout).map_err(fail_msg)?;
-        admin_teleport_and_appear(&mut e_cli, x0, y0 - 30, z0, timeout).map_err(fail_msg)?;
-        a.pump(Duration::from_millis(200));
+        let pos_a = (x0, y0, z0);
+        let pos_b = (x0 + 30, y0, z0);
+        let pos_c = (x0 - 30, y0, z0);
+        let pos_d = (x0, y0 + 30, z0);
+        let pos_e = (x0, y0 - 30, z0);
+        let pos_f = (x0 + 30, y0 + 30, z0);
 
-        // 1. Level < 10 guards (Lv1 and Lv9 boundary -> 898).
-        select_target(a, ui_b.actor_id, x0 + 30, y0, z0, timeout).map_err(fail_msg)?;
-        let s = a.next_seq();
-        a.recommend(ui_b.actor_id).map_err(fail_msg)?;
-        let _ = a.wait_packet(s, timeout, |p| p.opcode == Some(0x25)).map_err(fail_msg)?;
-        let msg = a.wait_packet(s, timeout, |p| p.opcode == Some(0x64)).map_err(fail_msg)?;
-        if decode_system_message(&msg.body).map_err(|err| fail_msg(format!("{err}")))?.message_id != 898 {
-            return Err(fail_msg("Lv1 recommend did not emit SystemMessage(898)"));
-        }
-        admin_set_level(a, 9, timeout).map_err(fail_msg)?;
-        select_target(a, ui_b.actor_id, x0 + 30, y0, z0, timeout).map_err(fail_msg)?;
-        let s9 = a.next_seq();
-        a.recommend(ui_b.actor_id).map_err(fail_msg)?;
-        let _ = a.wait_packet(s9, timeout, |p| p.opcode == Some(0x25)).map_err(fail_msg)?;
-        let msg9 = a.wait_packet(s9, timeout, |p| p.opcode == Some(0x64)).map_err(fail_msg)?;
-        if decode_system_message(&msg9.body).map_err(|err| fail_msg(format!("{err}")))?.message_id != 898 {
-            return Err(fail_msg("Lv9 recommend did not emit SystemMessage(898)"));
-        }
+        let mut a_slot: Option<C4WireClient> = None;
+        let mut b_slot: Option<C4WireClient> = None;
+        let mut c_slot: Option<C4WireClient> = None;
+        let mut d_slot: Option<C4WireClient> = None;
+        let mut e_slot: Option<C4WireClient> = None;
+        let mut f_slot: Option<C4WireClient> = None;
 
-        // 2. Raise a to Lv10 -> rec_remain == 3.
-        let s_lv10 = a.next_seq();
-        admin_set_level(a, 10, timeout).map_err(fail_msg)?;
-        let ui10 = latest_user_info_for(a, ui_a.actor_id, s_lv10)
-            .ok_or_else(|| fail_msg("missing UserInfo after Lv10"))?;
-        if ui10.rec_remain != 3 {
-            return Err(fail_ev("Lv10 rec_remain != 3", format!("got {}", ui10.rec_remain)));
-        }
+        let inner = (|| -> Result<String, (String, Option<String>)> {
+            let (mut a, ui_a) = login_or_create_char(game_port, "headless_rc1", "HeadlessRcOne", 0, timeout).map_err(fail_msg)?;
+            admin_teleport_and_appear(&mut a, pos_a.0, pos_a.1, pos_a.2, timeout).map_err(fail_msg)?;
+            a_slot = Some(a);
+            let (mut b, ui_b) = login_or_create_char(game_port, "headless_rc2", "HeadlessRcTwo", 0, timeout).map_err(fail_msg)?;
+            admin_teleport_and_appear(&mut b, pos_b.0, pos_b.1, pos_b.2, timeout).map_err(fail_msg)?;
+            b_slot = Some(b);
+            let (mut c, ui_c) = login_or_create_char(game_port, "headless_rc3", "HeadlessRcThree", 0, timeout).map_err(fail_msg)?;
+            admin_teleport_and_appear(&mut c, pos_c.0, pos_c.1, pos_c.2, timeout).map_err(fail_msg)?;
+            c_slot = Some(c);
+            let (mut d, ui_d) = login_or_create_char(game_port, "headless_rc4", "HeadlessRcFour", 0, timeout).map_err(fail_msg)?;
+            admin_teleport_and_appear(&mut d, pos_d.0, pos_d.1, pos_d.2, timeout).map_err(fail_msg)?;
+            d_slot = Some(d);
+            let (mut e_cli, ui_e) = login_or_create_char(game_port, "headless_rc5", "HeadlessRcFive", 0, timeout).map_err(fail_msg)?;
+            admin_teleport_and_appear(&mut e_cli, pos_e.0, pos_e.1, pos_e.2, timeout).map_err(fail_msg)?;
+            e_slot = Some(e_cli);
+            let (mut f_cli, ui_f) = login_or_create_char(game_port, "headless_rc6", "HeadlessRcSix", 0, timeout).map_err(fail_msg)?;
+            admin_teleport_and_appear(&mut f_cli, pos_f.0, pos_f.1, pos_f.2, timeout).map_err(fail_msg)?;
+            f_slot = Some(f_cli);
 
-        // 3. Invalid target (144) and self-eval (829).
-        let s = a.next_seq();
-        a.recommend(123).map_err(fail_msg)?;
-        let _ = a.wait_packet(s, timeout, |p| p.opcode == Some(0x25)).map_err(fail_msg)?;
-        let m144 = a.wait_packet(s, timeout, |p| p.opcode == Some(0x64)).map_err(fail_msg)?;
-        if decode_system_message(&m144.body).map_err(|err| fail_msg(format!("{err}")))?.message_id != 144 {
-            return Err(fail_msg("invalid target recommend did not emit SystemMessage(144)"));
-        }
-        let s = a.next_seq();
-        a.recommend(ui_a.actor_id).map_err(fail_msg)?;
-        let _ = a.wait_packet(s, timeout, |p| p.opcode == Some(0x25)).map_err(fail_msg)?;
-        let m829 = a.wait_packet(s, timeout, |p| p.opcode == Some(0x64)).map_err(fail_msg)?;
-        if decode_system_message(&m829.body).map_err(|err| fail_msg(format!("{err}")))?.message_id != 829 {
-            return Err(fail_msg("self recommend did not emit SystemMessage(829)"));
-        }
+            let a = a_slot.as_mut().ok_or_else(|| fail_msg("missing client a"))?;
+            let b = b_slot.as_mut().ok_or_else(|| fail_msg("missing client b"))?;
+            a.pump(Duration::from_millis(200));
 
-        // 4. Positive recommend: a -> b.
-        select_target(a, ui_b.actor_id, x0 + 30, y0, z0, timeout).map_err(fail_msg)?;
-        let sa = a.next_seq();
-        let sb = b.next_seq();
-        a.recommend(ui_b.actor_id).map_err(fail_msg)?;
-        let sm_a = a.wait_packet(sa, timeout, |p| p.opcode == Some(0x64)).map_err(fail_msg)?;
-        let sm_b = b.wait_packet(sb, timeout, |p| p.opcode == Some(0x64)).map_err(fail_msg)?;
-        if decode_system_message(&sm_a.body).map_err(|err| fail_msg(format!("{err}")))?.message_id != 830
-            || decode_system_message(&sm_b.body).map_err(|err| fail_msg(format!("{err}")))?.message_id != 831
-        {
-            return Err(fail_msg("valid recommend missing SystemMessage 830/831"));
-        }
-        let ui_a1 = a
-            .wait_packet(sa, timeout, |p| {
-                p.opcode == Some(0x04)
-                    && decode_user_info(&p.body).is_ok_and(|ui| ui.actor_id == ui_a.actor_id)
-            })
-            .and_then(|p| decode_user_info(&p.body).map_err(|err| format!("{err}")))
-            .map_err(fail_msg)?;
-        let ui_b1 = b
-            .wait_packet(sb, timeout, |p| {
-                p.opcode == Some(0x04)
-                    && decode_user_info(&p.body).is_ok_and(|ui| ui.actor_id == ui_b.actor_id)
-            })
-            .and_then(|p| decode_user_info(&p.body).map_err(|err| format!("{err}")))
-            .map_err(fail_msg)?;
-        let ci_b1 = a
-            .wait_packet(sa, timeout, |p| {
-                p.opcode == Some(0x03)
-                    && decode_char_info(&p.body).is_ok_and(|ci| ci.actor_id == ui_b.actor_id)
-            })
-            .and_then(|p| decode_char_info(&p.body).map_err(|err| format!("{err}")))
-            .map_err(fail_msg)?;
-        if ui_a1.rec_remain != 2 || ui_b1.eval_score != 1 || ci_b1.eval_score != 1 {
-            return Err(fail_ev(
-                "recommend score/remain mismatch",
-                format!(
-                    "a.rec_remain={}, b.eval_score={}, b_charinfo.eval_score={}",
-                    ui_a1.rec_remain, ui_b1.eval_score, ci_b1.eval_score
-                ),
-            ));
-        }
+            // 1. Level < 10 guards (Lv1 and Lv9 boundary -> 898).
+            select_target(a, ui_b.actor_id, pos_b.0, pos_b.1, pos_b.2, timeout).map_err(fail_msg)?;
+            d9_recommend_err(a, ui_b.actor_id, 898, "Lv1 recommend", timeout)?;
+            admin_set_level(a, 9, timeout).map_err(fail_msg)?;
+            select_target(a, ui_b.actor_id, pos_b.0, pos_b.1, pos_b.2, timeout).map_err(fail_msg)?;
+            d9_recommend_err(a, ui_b.actor_id, 898, "Lv9 recommend", timeout)?;
 
-        // 5. Duplicate same-day guard (832).
-        let s = a.next_seq();
-        a.recommend(ui_b.actor_id).map_err(fail_msg)?;
-        let _ = a.wait_packet(s, timeout, |p| p.opcode == Some(0x25)).map_err(fail_msg)?;
-        let m832 = a.wait_packet(s, timeout, |p| p.opcode == Some(0x64)).map_err(fail_msg)?;
-        if decode_system_message(&m832.body).map_err(|err| fail_msg(format!("{err}")))?.message_id != 832 {
-            return Err(fail_msg("duplicate recommend did not emit SystemMessage(832)"));
-        }
-
-        // 6. Exhaust Lv10 daily limit (2 -> 1 via ActionUse(0x28), 1 -> 0 via Recommend(0xb9)), then 4th target fails with 833.
-        for (tid, (tx, ty, tz), via_action_use, exp_rem) in [
-            (ui_c.actor_id, (x0 - 30, y0, z0), true, 1i16),
-            (ui_d.actor_id, (x0, y0 + 30, z0), false, 0i16),
-        ] {
-            select_target(a, tid, tx, ty, tz, timeout).map_err(fail_msg)?;
-            let s = a.next_seq();
-            if via_action_use {
-                a.action_use(0x28, false, false).map_err(fail_msg)?;
-            } else {
-                a.recommend(tid).map_err(fail_msg)?;
+            // 2. Raise a to Lv10 -> rec_remain == 3.
+            let s_lv10 = a.next_seq();
+            admin_set_level(a, 10, timeout).map_err(fail_msg)?;
+            let ui10 = latest_user_info_for(a, ui_a.actor_id, s_lv10)
+                .ok_or_else(|| fail_msg("missing UserInfo after Lv10"))?;
+            if ui10.rec_remain != 3 {
+                return Err(fail_ev("Lv10 rec_remain != 3", format!("got {}", ui10.rec_remain)));
             }
-            let ui_now = a
-                .wait_packet(s, timeout, |p| {
-                    p.opcode == Some(0x04)
-                        && decode_user_info(&p.body).is_ok_and(|ui| ui.actor_id == ui_a.actor_id)
-                })
-                .and_then(|p| decode_user_info(&p.body).map_err(|err| format!("{err}")))
-                .map_err(fail_msg)?;
-            if ui_now.rec_remain != exp_rem {
-                return Err(fail_ev("rec_remain mismatch", format!("got {}, expected {exp_rem}", ui_now.rec_remain)));
+
+            // 3. Invalid target (144) and self-eval (829).
+            d9_recommend_err(a, 123, 144, "invalid target recommend", timeout)?;
+            d9_recommend_err(a, ui_a.actor_id, 829, "self recommend", timeout)?;
+
+            // 4. Positive recommend: a -> b.
+            d9_recommend_ok(a, ui_a.actor_id, b, ui_b.actor_id, pos_b, false, 2, 1, "day0 a->b", timeout)?;
+
+            // 5. Duplicate same-day guard (832).
+            d9_recommend_err(a, ui_b.actor_id, 832, "duplicate recommend", timeout)?;
+
+            // 6. Exhaust Lv10 daily limit (2 -> 1 via ActionUse(0x28), 1 -> 0 via Recommend(0xb9)), then 4th target fails with 833.
+            let c = c_slot.as_mut().ok_or_else(|| fail_msg("missing client c"))?;
+            d9_recommend_ok(a, ui_a.actor_id, c, ui_c.actor_id, pos_c, true, 1, 1, "day0 a->c (0x28)", timeout)?;
+            let d = d_slot.as_mut().ok_or_else(|| fail_msg("missing client d"))?;
+            d9_recommend_ok(a, ui_a.actor_id, d, ui_d.actor_id, pos_d, false, 0, 1, "day0 a->d (0xb9)", timeout)?;
+            select_target(a, ui_e.actor_id, pos_e.0, pos_e.1, pos_e.2, timeout).map_err(fail_msg)?;
+            d9_recommend_err(a, ui_e.actor_id, 833, "exhausted recommend", timeout)?;
+
+            // 7. Level-up allowance tiers with 3 already spent today: Lv20 -> 6-3=3, Lv40 -> 9-3=6.
+            let s_lv20 = a.next_seq();
+            admin_set_level(a, 20, timeout).map_err(fail_msg)?;
+            let ui20 = latest_user_info_for(a, ui_a.actor_id, s_lv20)
+                .ok_or_else(|| fail_msg("missing UserInfo after Lv20"))?;
+            if ui20.rec_remain != 3 {
+                return Err(fail_ev("Lv20 rec_remain != 3 (6 - 3 spent)", format!("got {}", ui20.rec_remain)));
+            }
+            let s_lv40 = a.next_seq();
+            admin_set_level(a, 40, timeout).map_err(fail_msg)?;
+            let ui40 = latest_user_info_for(a, ui_a.actor_id, s_lv40)
+                .ok_or_else(|| fail_msg("missing UserInfo after Lv40"))?;
+            if ui40.rec_remain != 6 {
+                return Err(fail_ev("Lv40 rec_remain != 6 (9 - 3 spent)", format!("got {}", ui40.rec_remain)));
+            }
+
+            // 8. Relog persistence (Lv40 with 3 spent today -> rec_remain=6, target eval_score=1).
+            a_slot.take().ok_or_else(|| fail_msg("missing a before relog"))?.logout_graceful(Duration::from_secs(2));
+            b_slot.take().ok_or_else(|| fail_msg("missing b before relog"))?.logout_graceful(Duration::from_secs(2));
+            let (mut a2, ui_a2) = login_or_create_char(game_port, "headless_rc1", "HeadlessRcOne", 0, timeout).map_err(fail_msg)?;
+            let (mut b2, ui_b2) = login_or_create_char(game_port, "headless_rc2", "HeadlessRcTwo", 0, timeout).map_err(fail_msg)?;
+            if ui_a2.rec_remain != 6 || ui_b2.eval_score != 1 {
+                a2.logout_graceful(Duration::from_secs(2));
+                b2.logout_graceful(Duration::from_secs(2));
+                return Err(fail_ev(
+                    "recommend state did not persist across relog",
+                    format!("a.rec_remain={}, b.eval_score={}", ui_a2.rec_remain, ui_b2.eval_score),
+                ));
+            }
+            admin_teleport_and_appear(&mut a2, pos_a.0, pos_a.1, pos_a.2, timeout).map_err(fail_msg)?;
+            admin_teleport_and_appear(&mut b2, pos_b.0, pos_b.1, pos_b.2, timeout).map_err(fail_msg)?;
+            a_slot = Some(a2);
+            b_slot = Some(b2);
+
+            // 9. Stage all three C4 decay tiers on Day 0 (zero SQL writes):
+            //    b (Lv1):  eval_score=3 (decay 1 -> 2)
+            //    c (Lv20): eval_score=3 (decay 2 -> 1), rec_remain=4 (6-2 -> resets to 6)
+            //    d (Lv40): eval_score=4 (decay 3 -> 1), rec_remain=7 (9-2 -> resets to 9)
+            //    a (Lv40): rec_remain=6 (9-3 -> resets to 9)
+            let c = c_slot.as_mut().ok_or_else(|| fail_msg("missing client c"))?;
+            admin_set_level(c, 20, timeout).map_err(fail_msg)?;
+            let d = d_slot.as_mut().ok_or_else(|| fail_msg("missing client d"))?;
+            admin_set_level(d, 40, timeout).map_err(fail_msg)?;
+            let e_cli = e_slot.as_mut().ok_or_else(|| fail_msg("missing client e"))?;
+            admin_set_level(e_cli, 10, timeout).map_err(fail_msg)?;
+            let f_cli = f_slot.as_mut().ok_or_else(|| fail_msg("missing client f"))?;
+            admin_set_level(f_cli, 10, timeout).map_err(fail_msg)?;
+            c.pump(Duration::from_millis(180));
+
+            let b = b_slot.as_mut().ok_or_else(|| fail_msg("missing client b"))?;
+            d9_recommend_ok(c, ui_c.actor_id, b, ui_b.actor_id, pos_b, false, 5, 2, "day0 c->b", timeout)?;
+            d9_recommend_ok(c, ui_c.actor_id, d, ui_d.actor_id, pos_d, false, 4, 2, "day0 c->d", timeout)?;
+            d9_recommend_ok(d, ui_d.actor_id, b, ui_b.actor_id, pos_b, false, 8, 3, "day0 d->b", timeout)?;
+            d9_recommend_ok(d, ui_d.actor_id, c, ui_c.actor_id, pos_c, false, 7, 2, "day0 d->c", timeout)?;
+            d9_recommend_ok(e_cli, ui_e.actor_id, c, ui_c.actor_id, pos_c, false, 2, 3, "day0 e->c", timeout)?;
+            d9_recommend_ok(e_cli, ui_e.actor_id, d, ui_d.actor_id, pos_d, false, 1, 3, "day0 e->d", timeout)?;
+            d9_recommend_ok(f_cli, ui_f.actor_id, d, ui_d.actor_id, pos_d, false, 2, 4, "day0 f->d", timeout)?;
+            let _ = ui_f;
+
+            // Log out everyone cleanly before +24h restart on the same DB.
+            for slot in [&mut a_slot, &mut b_slot, &mut c_slot, &mut d_slot, &mut e_slot, &mut f_slot] {
+                if let Some(mut cli) = slot.take() {
+                    cli.logout_graceful(Duration::from_secs(2));
+                }
+            }
+
+            // 10. UTC Day+1 (+24h epochOffsetMs) on the same DB (zero SQL writes!).
+            harness
+                .rewrite_ini_and_restart(&day1_ini, Duration::from_secs(45))
+                .map_err(|e| fail_ev("restart server +24h for recommend rollover failed", e))?;
+            let day1_port = harness.game_port();
+            let (mut a3, ui_a3) = login_or_create_char(day1_port, "headless_rc1", "HeadlessRcOne", 0, timeout).map_err(fail_msg)?;
+            let (mut b3, ui_b3) = login_or_create_char(day1_port, "headless_rc2", "HeadlessRcTwo", 0, timeout).map_err(fail_msg)?;
+            let (c3, ui_c3) = login_or_create_char(day1_port, "headless_rc3", "HeadlessRcThree", 0, timeout).map_err(fail_msg)?;
+            let (d3, ui_d3) = login_or_create_char(day1_port, "headless_rc4", "HeadlessRcFour", 0, timeout).map_err(fail_msg)?;
+            let a3_id = ui_a3.actor_id;
+            let b3_id = ui_b3.actor_id;
+            c_slot = Some(c3);
+            d_slot = Some(d3);
+
+            if ui_a3.rec_remain != 9
+                || ui_b3.eval_score != 2
+                || ui_b3.rec_remain != 0
+                || ui_c3.eval_score != 1
+                || ui_c3.rec_remain != 6
+                || ui_d3.eval_score != 1
+                || ui_d3.rec_remain != 9
+            {
+                a_slot = Some(a3);
+                b_slot = Some(b3);
+                return Err(fail_ev(
+                    "UTC day+1 recommend reset/decay mismatch",
+                    format!(
+                        "a(rem={}/want 9), b(eval={}/want 2, rem={}/want 0), c(eval={}/want 1, rem={}/want 6), d(eval={}/want 1, rem={}/want 9)",
+                        ui_a3.rec_remain, ui_b3.eval_score, ui_b3.rec_remain,
+                        ui_c3.eval_score, ui_c3.rec_remain, ui_d3.eval_score, ui_d3.rec_remain
+                    ),
+                ));
+            }
+
+            // Day+1 duplicate cleared: a -> b succeeds (9->8, 2->3), then repeating fails with 832.
+            admin_teleport_and_appear(&mut a3, pos_a.0, pos_a.1, pos_a.2, timeout).map_err(fail_msg)?;
+            admin_teleport_and_appear(&mut b3, pos_b.0, pos_b.1, pos_b.2, timeout).map_err(fail_msg)?;
+            a3.pump(Duration::from_millis(200));
+            d9_recommend_ok(&mut a3, a3_id, &mut b3, b3_id, pos_b, false, 8, 3, "day1 a->b", timeout)?;
+            d9_recommend_err(&mut a3, b3_id, 832, "day1 duplicate a->b", timeout)?;
+            a_slot = Some(a3);
+            b_slot = Some(b3);
+
+            for slot in [&mut a_slot, &mut b_slot, &mut c_slot, &mut d_slot] {
+                if let Some(mut cli) = slot.take() {
+                    cli.logout_graceful(Duration::from_secs(2));
+                }
+            }
+
+            // 11. Negative control: -24h clock rollback must NOT reset day+1 rec_remain/eval_score or duplicate guard.
+            harness
+                .rewrite_ini_and_restart(&day0_ini, Duration::from_secs(45))
+                .map_err(|e| fail_ev("restart server -24h for rollback guard failed", e))?;
+            let rb_port = harness.game_port();
+            let (mut a4, ui_a4) = login_or_create_char(rb_port, "headless_rc1", "HeadlessRcOne", 0, timeout).map_err(fail_msg)?;
+            let (mut b4, ui_b4) = login_or_create_char(rb_port, "headless_rc2", "HeadlessRcTwo", 0, timeout).map_err(fail_msg)?;
+            let b4_id = ui_b4.actor_id;
+            if ui_a4.rec_remain != 8 || ui_b4.eval_score != 3 {
+                a_slot = Some(a4);
+                b_slot = Some(b4);
+                return Err(fail_ev(
+                    "clock rollback reopened recommend allowance or altered eval_score",
+                    format!("a.rec_remain={} (want 8), b.eval_score={} (want 3)", ui_a4.rec_remain, ui_b4.eval_score),
+                ));
+            }
+            admin_teleport_and_appear(&mut a4, pos_a.0, pos_a.1, pos_a.2, timeout).map_err(fail_msg)?;
+            admin_teleport_and_appear(&mut b4, pos_b.0, pos_b.1, pos_b.2, timeout).map_err(fail_msg)?;
+            a4.pump(Duration::from_millis(200));
+            select_target(&mut a4, b4_id, pos_b.0, pos_b.1, pos_b.2, timeout).map_err(fail_msg)?;
+            d9_recommend_err(&mut a4, b4_id, 832, "rollback duplicate a->b", timeout)?;
+            a_slot = Some(a4);
+            b_slot = Some(b4);
+
+            Ok("Recommend(0xb9)/ActionUse(0x28) Lv1/9/10/20/40 tiers, invalid/self/duplicate/exhausted guards, UserInfo/CharInfo, relog, +24h UTC rollover & exact decay (Lv1 3->2, Lv20 3->1, Lv40 4->1; rem 6->9, 4->6, 7->9), day+1 dup reset, and -24h rollback guard verified live (255 TargetFull cap unit-tested on WorldStore)".to_string())
+        })();
+
+        for slot in [&mut a_slot, &mut b_slot, &mut c_slot, &mut d_slot, &mut e_slot, &mut f_slot] {
+            if let Some(mut cli) = slot.take() {
+                cli.logout_graceful(Duration::from_secs(2));
             }
         }
-        select_target(a, ui_e.actor_id, x0, y0 - 30, z0, timeout).map_err(fail_msg)?;
-        let s = a.next_seq();
-        a.recommend(ui_e.actor_id).map_err(fail_msg)?;
-        let _ = a.wait_packet(s, timeout, |p| p.opcode == Some(0x25)).map_err(fail_msg)?;
-        let m833 = a.wait_packet(s, timeout, |p| p.opcode == Some(0x64)).map_err(fail_msg)?;
-        if decode_system_message(&m833.body).map_err(|err| fail_msg(format!("{err}")))?.message_id != 833 {
-            return Err(fail_msg("exhausted recommend did not emit SystemMessage(833)"));
-        }
-
-        // 7. Level-up allowance tiers with 3 already spent today: Lv20 -> 6-3=3, Lv40 -> 9-3=6.
-        let s_lv20 = a.next_seq();
-        admin_set_level(a, 20, timeout).map_err(fail_msg)?;
-        let ui20 = latest_user_info_for(a, ui_a.actor_id, s_lv20)
-            .ok_or_else(|| fail_msg("missing UserInfo after Lv20"))?;
-        if ui20.rec_remain != 3 {
-            return Err(fail_ev("Lv20 rec_remain != 3 (6 - 3 spent)", format!("got {}", ui20.rec_remain)));
-        }
-        let s_lv40 = a.next_seq();
-        admin_set_level(a, 40, timeout).map_err(fail_msg)?;
-        let ui40 = latest_user_info_for(a, ui_a.actor_id, s_lv40)
-            .ok_or_else(|| fail_msg("missing UserInfo after Lv40"))?;
-        if ui40.rec_remain != 6 {
-            return Err(fail_ev("Lv40 rec_remain != 6 (9 - 3 spent)", format!("got {}", ui40.rec_remain)));
-        }
-
-        // 8. Relog persistence (Lv40 with 3 spent today -> rec_remain=6, target eval_score=1).
-        a_slot
-            .take()
-            .ok_or_else(|| fail_msg("missing client a before relog"))?
-            .logout_graceful(Duration::from_secs(2));
-        b_slot
-            .take()
-            .ok_or_else(|| fail_msg("missing client b before relog"))?
-            .logout_graceful(Duration::from_secs(2));
-        let (a2, ui_a2) = login_or_create_char(game_port, "headless_rc1", "HeadlessRcOne", 0, timeout)
-            .map_err(fail_msg)?;
-        a_slot = Some(a2);
-        let (b2, ui_b2) = login_or_create_char(game_port, "headless_rc2", "HeadlessRcTwo", 0, timeout)
-            .map_err(fail_msg)?;
-        b_slot = Some(b2);
-        if ui_a2.rec_remain != 6 || ui_b2.eval_score != 1 {
-            return Err(fail_ev(
-                "recommend state did not persist across relog",
-                format!("a.rec_remain={}, b.eval_score={}", ui_a2.rec_remain, ui_b2.eval_score),
-            ));
-        }
-
-        Ok("Recommend(0xb9)/ActionUse(0x28) Lv1/9/10/20/40 tiers, invalid/self/duplicate/exhausted guards + UserInfo/CharInfo/relog verified (UTC rollover/decay & 255 cap require clock jump or 255 chars)".to_string())
+        inner
     })();
-    if let Some(mut a) = a_slot { a.logout_graceful(Duration::from_secs(2)); }
-    if let Some(mut b) = b_slot { b.logout_graceful(Duration::from_secs(2)); }
-    c.logout_graceful(Duration::from_secs(2));
-    d.logout_graceful(Duration::from_secs(2));
-    e_cli.logout_graceful(Duration::from_secs(2));
-    res
+
+    let stop = harness.stop_strict("evaluate_recommend");
+    match (res, stop) {
+        (Ok(msg), Ok(_)) => Ok(msg),
+        (Ok(_), Err(e)) => Err(fail_ev("evaluate_recommend server shutdown failed", e)),
+        (Err(e), _) => Err(e),
+    }
 }
 
 fn check_d9_chat_channels_all(
-    game_port: u16,
+    config: &OracleConfig,
     timeout: Duration,
 ) -> Result<String, (String, Option<String>)> {
-    let (mut a, ui_a) = login_or_create_char(game_port, "headless_ch1", "HeadlessChOne", 0, timeout)
-        .map_err(fail_msg)?;
-    let (mut b, ui_b) = login_or_create_char(game_port, "headless_ch2", "HeadlessChTwo", 0, timeout)
-        .map_err(|e| { a.logout_graceful(Duration::from_secs(2)); fail_msg(e) })?;
-    let (mut c, _ui_c) = login_or_create_char(game_port, "headless_ch3", "HeadlessChThree", 0, timeout)
-        .map_err(|e| { a.logout_graceful(Duration::from_secs(2)); b.logout_graceful(Duration::from_secs(2)); fail_msg(e) })?;
+    const GRAND_MASTER_BITZ_ID: i32 = 7026;
+    const GRAND_MASTER_BITZ_SPOT: (i32, i32, i32) = (-83_326, 242_964, -3_718);
+    const YOUNG_KELTIR_ID: i32 = 545;
+    const YOUNG_KELTIR_SPOT: (i32, i32, i32) = (-87_140, 251_482, -3_608);
+    const OLYMPIAD_MANAGER_GODDARD_ID: i32 = 8688;
+    const OLYMPIAD_MANAGER_GODDARD_SPOT: (i32, i32, i32) = (147_472, -55_232, -2_728);
+    const GODDARD_MONUMENT_HEROES_ID: i32 = 8690;
+    const GODDARD_MONUMENT_HEROES_SPOT: (i32, i32, i32) = (147_408, -55_232, -2_728);
+    const FAR_SPOT: (i32, i32, i32) = (149_000, 46_725, -3_413);
+    const HERO_CYCLE_OFFSET_MS: i64 = 35 * 86_400_000;
+
+    let base_ini = format!(
+        "{}\n[General]\nspRate = 8000000\n\n[Olympiad]\nwindowStartHour = 0\nwindowEndHour = 24\npreNoticeSeconds = 0\nprepSeconds = 1\nmatchSeconds = 30\nminParticipants = 2\n",
+        oracle_base_ini_content()
+    );
+    let hero_ini = format!(
+        "{}\n[General]\nspRate = 8000000\nepochOffsetMs = {HERO_CYCLE_OFFSET_MS}\n\n[Olympiad]\nwindowStartHour = 0\nwindowEndHour = 24\npreNoticeSeconds = 0\nprepSeconds = 1\nmatchSeconds = 30\nminParticipants = 2\n",
+        oracle_base_ini_content()
+    );
+
+    let (mut harness, game_port) =
+        d9_spawn_isolated_harness(config, base_ini, "l2-oracle-d9-chat-").map_err(fail_msg)?;
+    let db_path = harness.db_path().to_path_buf();
+
     let res = (|| -> Result<String, (String, Option<String>)> {
-        let (x0, y0, z0) = OPEN_FIELD_SPOT;
-        admin_teleport_and_appear(&mut a, x0, y0, z0, timeout).map_err(fail_msg)?;
-        admin_teleport_and_appear(&mut b, x0 + 40, y0, z0, timeout).map_err(fail_msg)?;
-        admin_teleport_and_appear(&mut c, 149_000, 46_725, -3_413, timeout).map_err(fail_msg)?;
-        a.pump(Duration::from_millis(200));
+        let mut a_slot: Option<C4WireClient> = None;
+        let mut b_slot: Option<C4WireClient> = None;
+        let mut c_slot: Option<C4WireClient> = None;
+        let mut d_slot: Option<C4WireClient> = None;
+        let mut e_slot: Option<C4WireClient> = None;
 
-        // 1. All (0): range-scoped to near players only.
-        let sa = a.next_seq();
-        let sb = b.next_seq();
-        let sc = c.next_seq();
-        a.say("all-local", 0, None).map_err(fail_msg)?;
-        let _ = a.wait_packet(sa, timeout, |p| p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.speaker_id == ui_a.actor_id && s.speaker == "HeadlessChOne" && s.kind == 0 && s.text == "all-local")).map_err(fail_msg)?;
-        let _ = b.wait_packet(sb, timeout, |p| p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.speaker_id == ui_a.actor_id && s.speaker == "HeadlessChOne" && s.kind == 0 && s.text == "all-local")).map_err(fail_msg)?;
-        c.pump(Duration::from_millis(150));
-        if c.packets_from(sc).any(|p| p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.text == "all-local")) {
-            return Err(fail_msg("CHAT_ALL leaked beyond AOI range"));
-        }
+        let inner = (|| -> Result<String, (String, Option<String>)> {
+            let (a, ui_a) = login_or_create_char(game_port, "headless_ch1", "HeadlessChOne", 0, timeout).map_err(fail_msg)?;
+            a_slot = Some(a);
+            let (b, ui_b) = login_or_create_char(game_port, "headless_ch2", "HeadlessChTwo", 0, timeout).map_err(fail_msg)?;
+            b_slot = Some(b);
+            let (c, ui_c) = login_or_create_char(game_port, "headless_ch3", "HeadlessChThree", 0, timeout).map_err(fail_msg)?;
+            c_slot = Some(c);
+            let (d, _ui_d) = login_or_create_char(game_port, "headless_ch4", "HeadlessChFour", 0, timeout).map_err(fail_msg)?;
+            d_slot = Some(d);
+            let (e_cli, _ui_e) = login_or_create_char(game_port, "headless_ch5", "HeadlessChFive", 0, timeout).map_err(fail_msg)?;
+            e_slot = Some(e_cli);
 
-        // 2. Shout (1) & Trade (8): global delivery.
-        for (kind, text) in [(1, "shout-global"), (8, "trade-global")] {
+            let a = a_slot.as_mut().ok_or_else(|| fail_msg("missing a"))?;
+            let b = b_slot.as_mut().ok_or_else(|| fail_msg("missing b"))?;
+            let c = c_slot.as_mut().ok_or_else(|| fail_msg("missing c"))?;
+            let d = d_slot.as_mut().ok_or_else(|| fail_msg("missing d"))?;
+            let e_cli = e_slot.as_mut().ok_or_else(|| fail_msg("missing e"))?;
+
+            let (x0, y0, z0) = OPEN_FIELD_SPOT;
+            admin_teleport_and_appear(a, x0, y0, z0, timeout).map_err(fail_msg)?;
+            admin_teleport_and_appear(b, x0 + 40, y0, z0, timeout).map_err(fail_msg)?;
+            admin_teleport_and_appear(c, FAR_SPOT.0, FAR_SPOT.1, FAR_SPOT.2, timeout).map_err(fail_msg)?;
+            a.pump(Duration::from_millis(200));
+
+            // 1. All (0): range-scoped to near players only.
             let sa = a.next_seq();
             let sb = b.next_seq();
             let sc = c.next_seq();
-            a.say(text, kind, None).map_err(fail_msg)?;
-            for (label, cli, sq) in [("self", &mut a, sa), ("near", &mut b, sb), ("far", &mut c, sc)] {
+            a.say("all-local", 0, None).map_err(fail_msg)?;
+            let _ = a.wait_packet(sa, timeout, |p| p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.speaker_id == ui_a.actor_id && s.speaker == "HeadlessChOne" && s.kind == 0 && s.text == "all-local")).map_err(fail_msg)?;
+            let _ = b.wait_packet(sb, timeout, |p| p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.speaker_id == ui_a.actor_id && s.speaker == "HeadlessChOne" && s.kind == 0 && s.text == "all-local")).map_err(fail_msg)?;
+            c.pump(Duration::from_millis(150));
+            if c.packets_from(sc).any(|p| p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.text == "all-local")) {
+                return Err(fail_msg("CHAT_ALL leaked beyond AOI range"));
+            }
+
+            // 2. Shout (1) & Trade (8): global delivery.
+            for (kind, text) in [(1, "shout-global"), (8, "trade-global")] {
+                let sa = a.next_seq();
+                let sb = b.next_seq();
+                let sc = c.next_seq();
+                a.say(text, kind, None).map_err(fail_msg)?;
+                for (label, cli, sq) in [("self", &mut *a, sa), ("near", &mut *b, sb), ("far", &mut *c, sc)] {
+                    let _ = cli
+                        .wait_packet(sq, timeout, |p| {
+                            p.opcode == Some(0x4a)
+                                && decode_speak(&p.body).is_ok_and(|s| s.speaker_id == ui_a.actor_id && s.speaker == "HeadlessChOne" && s.kind == kind && s.text == text)
+                        })
+                        .map_err(|e| fail_ev(format!("chat kind {kind} missing on {label}"), e))?;
+                }
+            }
+
+            // 3. Whisper (2): target + echo, no leak to c, offline/empty/self cases.
+            let sa = a.next_seq();
+            let sb = b.next_seq();
+            let sc = c.next_seq();
+            a.say("secret-hi", 2, Some("HeadlessChTwo")).map_err(fail_msg)?;
+            let echo = a.wait_packet(sa, timeout, |p| {
+                p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.kind == 2 && s.text == "secret-hi")
+            }).map_err(fail_msg)?;
+            let got = b.wait_packet(sb, timeout, |p| {
+                p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.kind == 2 && s.text == "secret-hi")
+            }).map_err(fail_msg)?;
+            let ed = decode_speak(&echo.body).map_err(|e| fail_msg(format!("{e}")))?;
+            let gd = decode_speak(&got.body).map_err(|e| fail_msg(format!("{e}")))?;
+            if ed.speaker_id != ui_a.actor_id || ed.speaker != "->HeadlessChTwo"
+                || gd.speaker_id != ui_a.actor_id || gd.speaker != "HeadlessChOne" || gd.text != "secret-hi"
+            {
+                return Err(fail_ev("whisper mismatch", format!("echo={ed:?}, got={gd:?}")));
+            }
+            c.pump(Duration::from_millis(120));
+            if c.packets_from(sc).any(|p| p.opcode == Some(0x4a)) {
+                return Err(fail_msg("whisper leaked to third player"));
+            }
+            let s = a.next_seq();
+            a.say("ghost", 2, Some("NoSuchWhisper99")).map_err(fail_msg)?;
+            let _ = a.wait_packet(s, timeout, |p| p.opcode == Some(0x25)).map_err(fail_msg)?;
+            std::thread::sleep(Duration::from_millis(2100));
+            let s_et = a.next_seq();
+            a.say("empty-tgt", 2, None).map_err(fail_msg)?;
+            let _ = a.wait_packet(s_et, timeout, |p| p.opcode == Some(0x25)).map_err(fail_msg)?;
+            let s_em = a.next_seq();
+            a.say("   ", 2, Some("HeadlessChTwo")).map_err(fail_msg)?;
+            let _ = a.wait_packet(s_em, timeout, |p| p.opcode == Some(0x25)).map_err(fail_msg)?;
+            let s_self = a.next_seq();
+            a.say("self-w", 2, Some("HeadlessChOne")).map_err(fail_msg)?;
+            let self_pkt = a.wait_packet(s_self, timeout, |p| {
+                p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|sp| sp.kind == 2 && sp.text == "self-w")
+            }).map_err(fail_msg)?;
+            let sd = decode_speak(&self_pkt.body).map_err(|e| fail_msg(format!("{e}")))?;
+            if sd.speaker_id != ui_a.actor_id || sd.speaker != "HeadlessChOne" {
+                return Err(fail_ev("self-whisper mismatch", format!("{sd:?}")));
+            }
+
+            // 4. Party (3): solo rejected; party member receives; outsider does not.
+            let sc = c.next_seq();
+            c.say("no-party", 3, None).map_err(fail_msg)?;
+            let _ = c.wait_packet(sc, timeout, |p| p.opcode == Some(0x25)).map_err(fail_msg)?;
+            let sb = b.next_seq();
+            a.ask_for_team_up("HeadlessChTwo", 0).map_err(fail_msg)?;
+            let _ = b.wait_packet(sb, timeout, |p| p.opcode == Some(0x39)).map_err(fail_msg)?;
+            b.answer_for_team_up(1).map_err(fail_msg)?;
+            a.pump(Duration::from_millis(200));
+            let sa = a.next_seq();
+            let sb = b.next_seq();
+            let sc = c.next_seq();
+            a.say("party-hi", 3, None).map_err(fail_msg)?;
+            let _ = a.wait_packet(sa, timeout, |p| p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.kind == 3 && s.text == "party-hi")).map_err(fail_msg)?;
+            let _ = b.wait_packet(sb, timeout, |p| p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.kind == 3 && s.text == "party-hi")).map_err(fail_msg)?;
+            c.pump(Duration::from_millis(120));
+            if c.packets_from(sc).any(|p| p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.text == "party-hi")) {
+                return Err(fail_msg("party chat leaked to outsider"));
+            }
+
+            // 5. Clan (4), Ally (9), CC (15), Hero (17) negative guards in clean flood window
+            // followed immediately by positive CHAT_ALL control (5 <= 6).
+            std::thread::sleep(Duration::from_millis(2100));
+            let sa_neg = a.next_seq();
+            let sb_neg = b.next_seq();
+            let sc_neg = c.next_seq();
+            for ch in [4, 9, 15, 17] {
+                let s = a.next_seq();
+                a.say("neg-guard", ch, None).map_err(fail_msg)?;
+                let _ = a
+                    .wait_packet(s, timeout, |p| p.opcode == Some(0x25))
+                    .map_err(|e| fail_ev(format!("chat kind {ch} negative guard missing ActionFailed"), e))?;
+            }
+            a.pump(Duration::from_millis(120));
+            b.pump(Duration::from_millis(120));
+            c.pump(Duration::from_millis(120));
+            if a.packets_from(sa_neg).any(|p| p.opcode == Some(0x4a))
+                || b.packets_from(sb_neg).any(|p| p.opcode == Some(0x4a))
+                || c.packets_from(sc_neg).any(|p| p.opcode == Some(0x4a))
+            {
+                return Err(fail_msg("negative chat guard leaked a 0x4a broadcast"));
+            }
+            let sa_ctrl = a.next_seq();
+            let sb_ctrl = b.next_seq();
+            a.say("neg-guard-ctrl", 0, None).map_err(fail_msg)?;
+            let _ = a
+                .wait_packet(sa_ctrl, timeout, |p| {
+                    p.opcode == Some(0x4a)
+                        && decode_speak(&p.body).is_ok_and(|s| s.kind == 0 && s.text == "neg-guard-ctrl")
+                })
+                .map_err(|e| fail_ev("positive CHAT_ALL control blocked after negative guards", e))?;
+            let _ = b
+                .wait_packet(sb_ctrl, timeout, |p| {
+                    p.opcode == Some(0x4a)
+                        && decode_speak(&p.body).is_ok_and(|s| s.kind == 0 && s.text == "neg-guard-ctrl")
+                })
+                .map_err(|e| fail_ev("positive CHAT_ALL control missing on near client", e))?;
+
+            // 6. Clan (4) positive + earn SP at Lv10 via live Young Keltir kill for Lv5 Clan + Alliance.
+            admin_set_level(a, 10, timeout).map_err(fail_msg)?;
+            admin_give_adena(a, "HeadlessChOne", 10_000_000, timeout).map_err(fail_msg)?;
+            if let Ok(items) = admin_shop_buy(a, "weapon-none", 1, 1, timeout)
+                && let Some(wpn) = items.iter().find(|i| i.item_id == 1)
+            {
+                a.use_item(wpn.object_id).map_err(fail_msg)?;
+                a.pump(Duration::from_millis(120));
+            }
+            let _ = admin_full_buff(a, timeout);
+            admin_teleport_and_appear(
+                a,
+                YOUNG_KELTIR_SPOT.0,
+                YOUNG_KELTIR_SPOT.1,
+                YOUNG_KELTIR_SPOT.2,
+                timeout,
+            )
+            .map_err(fail_msg)?;
+            let empty_seen = HashSet::new();
+            let keltir = wait_for_mob(a, YOUNG_KELTIR_ID, false, &empty_seen, 2500.0, timeout)
+                .map_err(|e| fail_ev("wait for Young Keltir for Lv5 clan SP", e))?;
+            select_target(a, keltir.object_id, keltir.x, keltir.y, keltir.z, timeout).map_err(fail_msg)?;
+            let seq_kill = a.next_seq();
+            let mut last_atk = Instant::now() - Duration::from_secs(2);
+            let kill_dl = Instant::now() + Duration::from_secs(20);
+            let mut killed = false;
+            while Instant::now() < kill_dl {
+                if last_atk.elapsed() >= Duration::from_millis(1100) {
+                    a.attack(keltir.object_id, keltir.x, keltir.y, keltir.z, false).map_err(fail_msg)?;
+                    last_atk = Instant::now();
+                }
+                let _ = a.poll_packet(Duration::from_millis(150));
+                if a.packets_from(seq_kill).any(|p| {
+                    p.opcode == Some(0x06)
+                        && p.body.len() >= 5
+                        && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == keltir.object_id
+                }) {
+                    killed = true;
+                    break;
+                }
+            }
+            if !killed {
+                return Err(fail_msg("failed to kill Young Keltir for Lv5 clan SP"));
+            }
+            a.pump(Duration::from_millis(200));
+            let sp_after = read_char_ro(&db_path, "HeadlessChOne").map_err(fail_msg)?.sp;
+            if sp_after < 5_580_000 {
+                return Err(fail_ev("insufficient SP after Young Keltir kill", format!("sp={sp_after}")));
+            }
+            admin_shop_buy(a, "clan-proofs", 1419, 1, timeout).map_err(fail_msg)?;
+            admin_shop_buy(a, "clan-proofs", 3874, 1, timeout).map_err(fail_msg)?;
+            admin_shop_buy(a, "clan-proofs", 3870, 1, timeout).map_err(fail_msg)?;
+
+            talk_to_npc_at(a, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+            let _ = d9_send_bypass_html(a, "clan create ParityD9Clan", timeout).map_err(fail_msg)?;
+            admin_teleport_and_appear(
+                b,
+                GRAND_MASTER_BITZ_SPOT.0 + 30,
+                GRAND_MASTER_BITZ_SPOT.1,
+                GRAND_MASTER_BITZ_SPOT.2,
+                timeout,
+            )
+            .map_err(fail_msg)?;
+            let sb = b.next_seq();
+            a.request_join_pledge(ui_b.actor_id).map_err(fail_msg)?;
+            let _ = b.wait_packet(sb, timeout, |p| p.opcode == Some(0x32)).map_err(fail_msg)?;
+            b.request_answer_join_pledge(1).map_err(fail_msg)?;
+            a.pump(Duration::from_millis(300));
+
+            std::thread::sleep(Duration::from_millis(2100));
+            let sa = a.next_seq();
+            let sb = b.next_seq();
+            let sc = c.next_seq();
+            a.say("clan-hi", 4, None).map_err(fail_msg)?;
+            let _ = a.wait_packet(sa, timeout, |p| p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.kind == 4 && s.text == "clan-hi")).map_err(fail_msg)?;
+            let _ = b.wait_packet(sb, timeout, |p| p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.kind == 4 && s.text == "clan-hi")).map_err(fail_msg)?;
+            c.pump(Duration::from_millis(120));
+            if c.packets_from(sc).any(|p| p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.text == "clan-hi")) {
+                return Err(fail_msg("clan chat leaked to outsider"));
+            }
+
+            // Upgrade ParityD9Clan Lv0 -> Lv4 (negative: Lv4 leader in party cannot open CC).
+            for step in 1..=4i64 {
+                let _ = d9_send_bypass_html(a, "clan level-up", timeout).map_err(fail_msg)?;
+                let lvl = read_clan_ro(&db_path, "ParityD9Clan").map_err(fail_msg)?.map_or(-1, |r| r.level);
+                if lvl != step {
+                    return Err(fail_ev(format!("ParityD9Clan failed upgrade to Lv{step}"), format!("lvl={lvl}")));
+                }
+            }
+            let sa_lv4_cc = a.next_seq();
+            a.say(".cc create", 0, None).map_err(fail_msg)?;
+            let _ = a
+                .wait_packet(sa_lv4_cc, timeout, |p| p.opcode == Some(0x25))
+                .map_err(|e| fail_ev("Lv4 clan leader was allowed to create a Command Channel", e))?;
+
+            // Upgrade to Lv5 and create Alliance ParityD9Ally; c creates ParityD9ClanB and joins via 0x82/0xa8/0x83.
+            let _ = d9_send_bypass_html(a, "clan level-up", timeout).map_err(fail_msg)?;
+            let lv5 = read_clan_ro(&db_path, "ParityD9Clan").map_err(fail_msg)?.map_or(-1, |r| r.level);
+            if lv5 != 5 {
+                return Err(fail_ev("ParityD9Clan failed upgrade to Lv5", format!("lvl={lv5}")));
+            }
+            let _ = d9_send_bypass_html(a, "clan ally-create ParityD9Ally", timeout).map_err(fail_msg)?;
+
+            admin_set_level(c, 10, timeout).map_err(fail_msg)?;
+            talk_to_npc_at(c, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+            let _ = d9_send_bypass_html(c, "clan create ParityD9ClanB", timeout).map_err(fail_msg)?;
+            let sc_ask = c.next_seq();
+            d9_request_join_ally(a, ui_c.actor_id).map_err(fail_msg)?;
+            let _ = c
+                .wait_packet(sc_ask, timeout, |p| p.opcode == Some(0xa8))
+                .map_err(|e| fail_ev("AskJoinAlly (0xa8) missing on c", e))?;
+            d9_request_answer_join_ally(c, 1).map_err(fail_msg)?;
+            a.pump(Duration::from_millis(300));
+            c.pump(Duration::from_millis(300));
+
+            // 7. Ally (9): unallied d rejected; a <-> c delivered to a, b, c and excluded from d.
+            admin_teleport_and_appear(
+                d,
+                GRAND_MASTER_BITZ_SPOT.0 - 30,
+                GRAND_MASTER_BITZ_SPOT.1,
+                GRAND_MASTER_BITZ_SPOT.2,
+                timeout,
+            )
+            .map_err(fail_msg)?;
+            std::thread::sleep(Duration::from_millis(2100));
+            let sd_neg = d.next_seq();
+            let sa_leak = a.next_seq();
+            d.say("unallied-ally", 9, None).map_err(fail_msg)?;
+            let _ = d
+                .wait_packet(sd_neg, timeout, |p| p.opcode == Some(0x25))
+                .map_err(|e| fail_ev("unallied CHAT_ALLY missing ActionFailed", e))?;
+            a.pump(Duration::from_millis(120));
+            if a.packets_from(sa_leak).any(|p| p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.kind == 9 && s.text == "unallied-ally")) {
+                return Err(fail_msg("unallied CHAT_ALLY leaked to alliance"));
+            }
+            let sa = a.next_seq();
+            let sb = b.next_seq();
+            let sc = c.next_seq();
+            let sd = d.next_seq();
+            a.say("ally-rally", 9, None).map_err(fail_msg)?;
+            for (label, cli, sq) in [("leader", &mut *a, sa), ("clan_mate", &mut *b, sb), ("ally_clan", &mut *c, sc)] {
                 let _ = cli
                     .wait_packet(sq, timeout, |p| {
                         p.opcode == Some(0x4a)
-                            && decode_speak(&p.body).is_ok_and(|s| s.speaker_id == ui_a.actor_id && s.speaker == "HeadlessChOne" && s.kind == kind && s.text == text)
+                            && decode_speak(&p.body).is_ok_and(|s| s.speaker_id == ui_a.actor_id && s.speaker == "HeadlessChOne" && s.kind == 9 && s.text == "ally-rally")
                     })
-                    .map_err(|e| fail_ev(format!("chat kind {kind} missing on {label}"), e))?;
+                    .map_err(|e| fail_ev(format!("CHAT_ALLY missing on {label}"), e))?;
+            }
+            d.pump(Duration::from_millis(120));
+            if d.packets_from(sd).any(|p| p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.kind == 9 && s.text == "ally-rally")) {
+                return Err(fail_msg("CHAT_ALLY leaked to unallied player d"));
+            }
+            let sa_reply = a.next_seq();
+            c.say("ally-omw", 9, None).map_err(fail_msg)?;
+            let _ = a
+                .wait_packet(sa_reply, timeout, |p| {
+                    p.opcode == Some(0x4a)
+                        && decode_speak(&p.body).is_ok_and(|s| s.speaker_id == ui_c.actor_id && s.speaker == "HeadlessChThree" && s.kind == 9 && s.text == "ally-omw")
+                })
+                .map_err(|e| fail_ev("CHAT_ALLY reply from allied clan missing on a", e))?;
+
+            // 8. Command Channel (15): Party1 (a+b) + Party2 (c+d), outsider e.
+            let sd_pi = d.next_seq();
+            c.ask_for_team_up("HeadlessChFour", 0).map_err(fail_msg)?;
+            let _ = d.wait_packet(sd_pi, timeout, |p| p.opcode == Some(0x39)).map_err(fail_msg)?;
+            d.answer_for_team_up(1).map_err(fail_msg)?;
+            c.pump(Duration::from_millis(200));
+
+            // Negative controls: non-leader b and Lv0 clan leader c cannot create CC.
+            for (label, cli) in [("non_leader_b", &mut *b), ("lv0_leader_c", &mut *c)] {
+                let s = cli.next_seq();
+                cli.say(".cc create", 0, None).map_err(fail_msg)?;
+                let _ = cli
+                    .wait_packet(s, timeout, |p| p.opcode == Some(0x25))
+                    .map_err(|e| fail_ev(format!("{label} .cc create was not rejected"), e))?;
+            }
+            // Lv5 leader a creates 1-party (inactive) CC -> CC chat MUST be rejected before 2nd party joins.
+            let s_cc_open = a.next_seq();
+            a.say(".cc create", 0, None).map_err(fail_msg)?;
+            let _ = a
+                .wait_packet(s_cc_open, timeout, |p| {
+                    p.opcode == Some(0x4a)
+                        && decode_speak(&p.body).is_ok_and(|sp| sp.kind == 10 && sp.text.contains("opened"))
+                })
+                .map_err(|e| fail_ev("Lv5 leader .cc create failed", e))?;
+
+            std::thread::sleep(Duration::from_millis(2100));
+            let s_inact = a.next_seq();
+            a.say("cc-too-early", 15, None).map_err(fail_msg)?;
+            let _ = a
+                .wait_packet(s_inact, timeout, |p| p.opcode == Some(0x25))
+                .map_err(|e| fail_ev("inactive 1-party CC allowed CHAT_COMMAND_CHANNEL", e))?;
+
+            // Non-party-leader invite rejected.
+            let s_bad_inv = a.next_seq();
+            a.say(".cc invite HeadlessChFour", 0, None).map_err(fail_msg)?;
+            let _ = a
+                .wait_packet(s_bad_inv, timeout, |p| p.opcode == Some(0x25))
+                .map_err(|e| fail_ev(".cc invite to non-party-leader was not rejected", e))?;
+
+            // Invite Party 2 leader c; before accept, CC chat still rejected.
+            let sc_inv = c.next_seq();
+            a.say(".cc invite HeadlessChThree", 0, None).map_err(fail_msg)?;
+            let _ = c
+                .wait_packet(sc_inv, timeout, |p| {
+                    p.opcode == Some(0x4a)
+                        && decode_speak(&p.body).is_ok_and(|sp| sp.kind == 10 && sp.text.contains(".cc accept"))
+                })
+                .map_err(|e| fail_ev(".cc invite notification missing on c", e))?;
+            let s_pre_acc = a.next_seq();
+            a.say("cc-pre-accept", 15, None).map_err(fail_msg)?;
+            let _ = a
+                .wait_packet(s_pre_acc, timeout, |p| p.opcode == Some(0x25))
+                .map_err(|e| fail_ev("CC chat allowed before 2nd party accepted", e))?;
+
+            // Accept -> active 2-party CC -> positive delivery to a, b, c, d; excluded from e.
+            let sc_acc = c.next_seq();
+            c.say(".cc accept", 0, None).map_err(fail_msg)?;
+            let _ = c
+                .wait_packet(sc_acc, timeout, |p| {
+                    p.opcode == Some(0x4a)
+                        && decode_speak(&p.body).is_ok_and(|sp| sp.kind == 10 && sp.text.contains("active=true"))
+                })
+                .map_err(|e| fail_ev(".cc accept did not activate command channel", e))?;
+
+            let sa = a.next_seq();
+            let sb = b.next_seq();
+            let sc = c.next_seq();
+            let sd = d.next_seq();
+            let se = e_cli.next_seq();
+            a.say("cc-pull", 15, None).map_err(fail_msg)?;
+            for (label, cli, sq) in [("p1_lead", &mut *a, sa), ("p1_mem", &mut *b, sb), ("p2_lead", &mut *c, sc), ("p2_mem", &mut *d, sd)] {
+                let _ = cli
+                    .wait_packet(sq, timeout, |p| {
+                        p.opcode == Some(0x4a)
+                            && decode_speak(&p.body).is_ok_and(|s| s.speaker_id == ui_a.actor_id && s.speaker == "HeadlessChOne" && s.kind == 15 && s.text == "cc-pull")
+                    })
+                    .map_err(|e| fail_ev(format!("CHAT_COMMAND_CHANNEL missing on {label}"), e))?;
+            }
+            e_cli.pump(Duration::from_millis(120));
+            if e_cli.packets_from(se).any(|p| p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.kind == 15 && s.text == "cc-pull")) {
+                return Err(fail_msg("CHAT_COMMAND_CHANNEL leaked to outsider e"));
+            }
+
+            // Leave -> disbands (2 -> 1 parties) -> CC chat rejected again.
+            let sc_lv = c.next_seq();
+            c.say(".cc leave", 0, None).map_err(fail_msg)?;
+            let _ = c
+                .wait_packet(sc_lv, timeout, |p| {
+                    p.opcode == Some(0x4a)
+                        && decode_speak(&p.body).is_ok_and(|sp| sp.kind == 10 && sp.text.contains("disband_channel"))
+                })
+                .map_err(|e| fail_ev(".cc leave did not disband 2-party command channel", e))?;
+            let s_post_lv = a.next_seq();
+            a.say("cc-after-disband", 15, None).map_err(fail_msg)?;
+            let _ = a
+                .wait_packet(s_post_lv, timeout, |p| p.opcode == Some(0x25))
+                .map_err(|e| fail_ev("CHAT_COMMAND_CHANNEL allowed after disband", e))?;
+
+            a.request_dismiss_party().map_err(fail_msg)?;
+            c.request_dismiss_party().map_err(fail_msg)?;
+            a.pump(Duration::from_millis(150));
+
+            // 9. Hero Voice (17) positive via authentic 5-match Olympiad win + cycle rollover (zero SQL writes!).
+            for cli in [&mut *a, &mut *b] {
+                admin_set_level(cli, 76, timeout).map_err(fail_msg)?;
+                admin_change_class(cli, 1, timeout).map_err(fail_msg)?;
+                admin_change_class(cli, 2, timeout).map_err(fail_msg)?;
+                admin_change_class(cli, 88, timeout).map_err(fail_msg)?;
+            }
+            d9_admin_grant_noblesse(a, "HeadlessChOne", timeout).map_err(fail_msg)?;
+            d9_admin_grant_noblesse(b, "HeadlessChTwo", timeout).map_err(fail_msg)?;
+            if let Ok(items) = admin_shop_buy(a, "weapon-s", 6364, 1, timeout)
+                && let Some(wpn) = items.iter().find(|i| i.item_id == 6364)
+            {
+                a.use_item(wpn.object_id).map_err(fail_msg)?;
+                a.pump(Duration::from_millis(150));
+            }
+            d9_admin_give_item(a, "HeadlessChOne", 1467, 500, timeout).map_err(fail_msg)?;
+            a.auto_soulshot(1467, true).map_err(fail_msg)?;
+
+            for match_idx in 1..=5 {
+                let _ = admin_full_buff(a, timeout);
+                talk_to_npc_at(a, OLYMPIAD_MANAGER_GODDARD_ID, OLYMPIAD_MANAGER_GODDARD_SPOT, timeout)
+                    .map_err(|e| fail_ev(format!("match {match_idx}: talk Oly Mgr (a)"), e))?;
+                let seq_r1 = a.next_seq();
+                a.bypass("olympiad register-nonclassed").map_err(fail_msg)?;
+                a.pump(Duration::from_millis(150));
+
+                talk_to_npc_at(b, OLYMPIAD_MANAGER_GODDARD_ID, OLYMPIAD_MANAGER_GODDARD_SPOT, timeout)
+                    .map_err(|e| fail_ev(format!("match {match_idx}: talk Oly Mgr (b)"), e))?;
+                let seq_r2 = b.next_seq();
+                b.bypass("olympiad register-nonclassed").map_err(fail_msg)?;
+
+                let tp2_pkt = b
+                    .wait_packet(seq_r2, timeout, |p| {
+                        p.opcode == Some(0x28)
+                            && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == ui_b.actor_id)
+                    })
+                    .map_err(|e| fail_ev(format!("match {match_idx}: b stadium teleport missing"), e))?;
+                let tp2 = decode_teleport_to_location(&tp2_pkt.body).map_err(|e| fail_msg(format!("{e}")))?;
+
+                let _ = a
+                    .wait_packet(seq_r1, Duration::from_secs(12), |p| {
+                        p.opcode == Some(0x64)
+                            && decode_system_message(&p.body).is_ok_and(|sm| {
+                                sm.params.iter().any(|prm| matches!(prm, SysMsgParam::Text(t) if t == "Fight!"))
+                            })
+                    })
+                    .map_err(|e| fail_ev(format!("match {match_idx}: Olympiad Fight! missing"), e))?;
+
+                let seq_combat = a.next_seq();
+                let _ = select_target(a, ui_b.actor_id, tp2.x, tp2.y, tp2.z, Duration::from_secs(4));
+                let combat_dl = Instant::now() + Duration::from_secs(45);
+                let mut last_send = Instant::now() - Duration::from_secs(2);
+                let mut settled = false;
+                while Instant::now() < combat_dl {
+                    if last_send.elapsed() >= Duration::from_millis(1100) {
+                        a.attack(ui_b.actor_id, tp2.x, tp2.y, tp2.z, false).map_err(fail_msg)?;
+                        last_send = Instant::now();
+                    }
+                    let _ = a.poll_packet(Duration::from_millis(120));
+                    b.pump(Duration::from_millis(40));
+                    if a.packets_from(seq_combat).any(|p| d9_ex_sub_opcode(&p.body) == Some(0x2c)) {
+                        settled = true;
+                        break;
+                    }
+                }
+                if !settled {
+                    return Err(fail_msg(format!("Olympiad match {match_idx} did not settle")));
+                }
+                b.pump(Duration::from_millis(250));
+            }
+            let n1_post = d9_read_olympiad_noble_ro(&db_path, "HeadlessChOne").map_err(fail_msg)?;
+            if !matches!(n1_post, Some((true, pts, 5, 5, 0)) if pts > 0) {
+                return Err(fail_ev("HeadlessChOne missing 5-0 Olympiad record", format!("n1={n1_post:?}")));
+            }
+
+            // Restart same DB shifted +35d to trigger authentic Olympiad cycle settlement -> Hero standby.
+            for slot in [&mut a_slot, &mut b_slot, &mut c_slot, &mut d_slot, &mut e_slot] {
+                if let Some(mut cli) = slot.take() {
+                    cli.logout_graceful(Duration::from_secs(2));
+                }
+            }
+            harness
+                .rewrite_ini_and_restart(&hero_ini, Duration::from_secs(45))
+                .map_err(|e| fail_ev("restart server +35d for Olympiad hero cycle failed", e))?;
+            let hero_port = harness.game_port();
+            let hero_dl = Instant::now() + Duration::from_secs(15);
+            let mut hero_ready = false;
+            while Instant::now() < hero_dl {
+                if d9_read_hero_ro(&db_path, "HeadlessChOne").map_err(fail_msg)? == Some((true, false)) {
+                    hero_ready = true;
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(150));
+            }
+            if !hero_ready {
+                return Err(fail_ev(
+                    "Olympiad rollover did not elect HeadlessChOne as standby Hero",
+                    format!("{:?}", d9_read_hero_ro(&db_path, "HeadlessChOne")),
+                ));
+            }
+
+            let (a_h, ui_ah) = login_or_create_char(hero_port, "headless_ch1", "HeadlessChOne", 0, timeout).map_err(fail_msg)?;
+            a_slot = Some(a_h);
+            let (b_h, _ui_bh) = login_or_create_char(hero_port, "headless_ch2", "HeadlessChTwo", 0, timeout).map_err(fail_msg)?;
+            b_slot = Some(b_h);
+            let (c_h, _ui_ch) = login_or_create_char(hero_port, "headless_ch3", "HeadlessChThree", 0, timeout).map_err(fail_msg)?;
+            c_slot = Some(c_h);
+            let (d_h, _ui_dh) = login_or_create_char(hero_port, "headless_ch4", "HeadlessChFour", 0, timeout).map_err(fail_msg)?;
+            d_slot = Some(d_h);
+
+            let a_h = a_slot.as_mut().ok_or_else(|| fail_msg("missing a_h"))?;
+            let b_h = b_slot.as_mut().ok_or_else(|| fail_msg("missing b_h"))?;
+            let c_h = c_slot.as_mut().ok_or_else(|| fail_msg("missing c_h"))?;
+            let d_h = d_slot.as_mut().ok_or_else(|| fail_msg("missing d_h"))?;
+
+            // Negative controls: non-hero b and standby (unactivated) hero a rejected on CHAT_HERO_VOICE (17).
+            let sb_nh = b_h.next_seq();
+            b_h.say("fake-hero", 17, None).map_err(fail_msg)?;
+            let _ = b_h
+                .wait_packet(sb_nh, timeout, |p| p.opcode == Some(0x25))
+                .map_err(|e| fail_ev("non-hero CHAT_HERO_VOICE missing ActionFailed", e))?;
+            let sa_sb = a_h.next_seq();
+            a_h.say("standby-hero", 17, None).map_err(fail_msg)?;
+            let _ = a_h
+                .wait_packet(sa_sb, timeout, |p| p.opcode == Some(0x25))
+                .map_err(|e| fail_ev("standby (unactivated) Hero allowed CHAT_HERO_VOICE", e))?;
+
+            // Activate Hero at Monument of Heroes (8690), d blocks a, c moves far away.
+            talk_to_npc_at(a_h, GODDARD_MONUMENT_HEROES_ID, GODDARD_MONUMENT_HEROES_SPOT, timeout).map_err(fail_msg)?;
+            let act_html = d9_send_bypass_html(a_h, "olympiad activate", timeout).map_err(fail_msg)?;
+            if d9_read_hero_ro(&db_path, "HeadlessChOne").map_err(fail_msg)? != Some((false, true)) {
+                return Err(fail_ev("Hero activation at Monument 8690 failed", act_html));
+            }
+            let sd_blk = d_h.next_seq();
+            d_h.request_block(0, Some("HeadlessChOne")).map_err(fail_msg)?;
+            let _ = d_h
+                .wait_packet(sd_blk, timeout, |p| {
+                    p.opcode == Some(0x64)
+                        && decode_system_message(&p.body).is_ok_and(|m| m.message_id == 617)
+                })
+                .map_err(|e| fail_ev("d failed to block hero a", e))?;
+            admin_teleport_and_appear(c_h, FAR_SPOT.0, FAR_SPOT.1, FAR_SPOT.2, timeout).map_err(fail_msg)?;
+            std::thread::sleep(Duration::from_millis(2100));
+
+            // Positive Hero Voice (17): global delivery to a, b, far c; suppressed on blocking d.
+            let sa = a_h.next_seq();
+            let sb = b_h.next_seq();
+            let sc = c_h.next_seq();
+            let sd = d_h.next_seq();
+            a_h.say("hero-global", 17, None).map_err(fail_msg)?;
+            for (label, cli, sq) in [("self", &mut *a_h, sa), ("near", &mut *b_h, sb), ("far", &mut *c_h, sc)] {
+                let _ = cli
+                    .wait_packet(sq, timeout, |p| {
+                        p.opcode == Some(0x4a)
+                            && decode_speak(&p.body).is_ok_and(|s| s.speaker_id == ui_ah.actor_id && s.speaker == "HeadlessChOne" && s.kind == 17 && s.text == "hero-global")
+                    })
+                    .map_err(|e| fail_ev(format!("CHAT_HERO_VOICE missing on {label}"), e))?;
+            }
+            d_h.pump(Duration::from_millis(150));
+            if d_h.packets_from(sd).any(|p| p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.kind == 17 && s.text == "hero-global")) {
+                return Err(fail_msg("CHAT_HERO_VOICE leaked to player who blocked the Hero"));
+            }
+
+            // Immediate 2nd Hero Voice rejected by 10s cooldown.
+            let sa_cd = a_h.next_seq();
+            let sc_cd = c_h.next_seq();
+            a_h.say("hero-cd", 17, None).map_err(fail_msg)?;
+            let _ = a_h
+                .wait_packet(sa_cd, timeout, |p| p.opcode == Some(0x25))
+                .map_err(|e| fail_ev("2nd Hero Voice inside 10s cooldown was not rejected", e))?;
+            c_h.pump(Duration::from_millis(120));
+            if c_h.packets_from(sc_cd).any(|p| p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.kind == 17 && s.text == "hero-cd")) {
+                return Err(fail_msg("cooldown-rejected Hero Voice leaked to far client"));
+            }
+
+            // 10. Flood guard: after clean 2s window, 6 rapid messages succeed and 7th is rejected.
+            std::thread::sleep(Duration::from_millis(2100));
+            for i in 0..6 {
+                let s = c_h.next_seq();
+                c_h.say(&format!("flood-{i}"), 0, None).map_err(fail_msg)?;
+                let expected = format!("flood-{i}");
+                let _ = c_h
+                    .wait_packet(s, timeout, |p| {
+                        p.opcode == Some(0x4a)
+                            && decode_speak(&p.body).is_ok_and(|sp| sp.kind == 0 && sp.text == expected)
+                    })
+                    .map_err(|e| fail_ev(format!("flood msg {i} unexpectedly rejected"), e))?;
+            }
+            let s = c_h.next_seq();
+            c_h.say("flood-burst", 0, None).map_err(fail_msg)?;
+            let _ = c_h
+                .wait_packet(s, timeout, |p| p.opcode == Some(0x25))
+                .map_err(|e| fail_ev("7th rapid chat message was not throttled by flood guard", e))?;
+
+            Ok("All 9 C4 chat channels verified live unseeded (All/Shout/Trade/Whisper/Party/Clan/Ally/CommandChannel/HeroVoice) incl. Lv5 clan+ally, CC active+disband guards, 5-match Olympiad Hero rollover+Monument activation+block+10s cooldown, and flood guard".to_string())
+        })();
+
+        for slot in [&mut a_slot, &mut b_slot, &mut c_slot, &mut d_slot, &mut e_slot] {
+            if let Some(mut cli) = slot.take() {
+                cli.logout_graceful(Duration::from_secs(2));
             }
         }
-
-        // 3. Whisper (2): target + echo, no leak to c, offline/empty/self cases.
-        let sa = a.next_seq();
-        let sb = b.next_seq();
-        let sc = c.next_seq();
-        a.say("secret-hi", 2, Some("HeadlessChTwo")).map_err(fail_msg)?;
-        let echo = a.wait_packet(sa, timeout, |p| {
-            p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.kind == 2 && s.text == "secret-hi")
-        }).map_err(fail_msg)?;
-        let got = b.wait_packet(sb, timeout, |p| {
-            p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.kind == 2 && s.text == "secret-hi")
-        }).map_err(fail_msg)?;
-        let ed = decode_speak(&echo.body).map_err(|e| fail_msg(format!("{e}")))?;
-        let gd = decode_speak(&got.body).map_err(|e| fail_msg(format!("{e}")))?;
-        if ed.speaker_id != ui_a.actor_id || ed.speaker != "->HeadlessChTwo"
-            || gd.speaker_id != ui_a.actor_id || gd.speaker != "HeadlessChOne" || gd.text != "secret-hi"
-        {
-            return Err(fail_ev("whisper mismatch", format!("echo={ed:?}, got={gd:?}")));
-        }
-        c.pump(Duration::from_millis(120));
-        if c.packets_from(sc).any(|p| p.opcode == Some(0x4a)) {
-            return Err(fail_msg("whisper leaked to third player"));
-        }
-        let s = a.next_seq();
-        a.say("ghost", 2, Some("NoSuchWhisper99")).map_err(fail_msg)?;
-        let _ = a.wait_packet(s, timeout, |p| p.opcode == Some(0x25)).map_err(fail_msg)?;
-        std::thread::sleep(Duration::from_millis(2100));
-        let s_et = a.next_seq();
-        a.say("empty-tgt", 2, None).map_err(fail_msg)?;
-        let _ = a.wait_packet(s_et, timeout, |p| p.opcode == Some(0x25)).map_err(fail_msg)?;
-        let s_em = a.next_seq();
-        a.say("   ", 2, Some("HeadlessChTwo")).map_err(fail_msg)?;
-        let _ = a.wait_packet(s_em, timeout, |p| p.opcode == Some(0x25)).map_err(fail_msg)?;
-        let s_self = a.next_seq();
-        a.say("self-w", 2, Some("HeadlessChOne")).map_err(fail_msg)?;
-        let self_pkt = a.wait_packet(s_self, timeout, |p| {
-            p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|sp| sp.kind == 2 && sp.text == "self-w")
-        }).map_err(fail_msg)?;
-        let sd = decode_speak(&self_pkt.body).map_err(|e| fail_msg(format!("{e}")))?;
-        if sd.speaker_id != ui_a.actor_id || sd.speaker != "HeadlessChOne" {
-            return Err(fail_ev("self-whisper mismatch", format!("{sd:?}")));
-        }
-
-        // 4. Party (3): solo rejected; party member receives; outsider does not.
-        let sc = c.next_seq();
-        c.say("no-party", 3, None).map_err(fail_msg)?;
-        let _ = c.wait_packet(sc, timeout, |p| p.opcode == Some(0x25)).map_err(fail_msg)?;
-        let sb = b.next_seq();
-        a.ask_for_team_up("HeadlessChTwo", 0).map_err(fail_msg)?;
-        let _ = b.wait_packet(sb, timeout, |p| p.opcode == Some(0x39)).map_err(fail_msg)?;
-        b.answer_for_team_up(1).map_err(fail_msg)?;
-        a.pump(Duration::from_millis(200));
-        let sa = a.next_seq();
-        let sb = b.next_seq();
-        let sc = c.next_seq();
-        a.say("party-hi", 3, None).map_err(fail_msg)?;
-        let _ = a.wait_packet(sa, timeout, |p| p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.kind == 3 && s.text == "party-hi")).map_err(fail_msg)?;
-        let _ = b.wait_packet(sb, timeout, |p| p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.kind == 3 && s.text == "party-hi")).map_err(fail_msg)?;
-        c.pump(Duration::from_millis(120));
-        if c.packets_from(sc).any(|p| p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.text == "party-hi")) {
-            return Err(fail_msg("party chat leaked to outsider"));
-        }
-        a.request_dismiss_party().map_err(fail_msg)?;
-        a.pump(Duration::from_millis(120));
-
-        // 5. Clan (4): clanless rejected; Ally (9), CC (15), Hero (17) negative guards
-        // run in a fresh flood window followed immediately by a positive CHAT_ALL control
-        // (4 negative + 1 positive = 5 <= 6) so the flood guard cannot mask missing channel guards.
-        std::thread::sleep(Duration::from_millis(2100));
-        let sa_neg = a.next_seq();
-        let sb_neg = b.next_seq();
-        let sc_neg = c.next_seq();
-        for ch in [4, 9, 15, 17] {
-            let s = a.next_seq();
-            a.say("neg-guard", ch, None).map_err(fail_msg)?;
-            let _ = a
-                .wait_packet(s, timeout, |p| p.opcode == Some(0x25))
-                .map_err(|e| fail_ev(format!("chat kind {ch} negative guard missing ActionFailed"), e))?;
-        }
-        a.pump(Duration::from_millis(120));
-        b.pump(Duration::from_millis(120));
-        c.pump(Duration::from_millis(120));
-        if a.packets_from(sa_neg).any(|p| p.opcode == Some(0x4a))
-            || b.packets_from(sb_neg).any(|p| p.opcode == Some(0x4a))
-            || c.packets_from(sc_neg).any(|p| p.opcode == Some(0x4a))
-        {
-            return Err(fail_msg("negative chat guard leaked a 0x4a broadcast"));
-        }
-        let sa_ctrl = a.next_seq();
-        let sb_ctrl = b.next_seq();
-        a.say("neg-guard-ctrl", 0, None).map_err(fail_msg)?;
-        let _ = a
-            .wait_packet(sa_ctrl, timeout, |p| {
-                p.opcode == Some(0x4a)
-                    && decode_speak(&p.body).is_ok_and(|s| s.kind == 0 && s.text == "neg-guard-ctrl")
-            })
-            .map_err(|e| fail_ev("positive CHAT_ALL control blocked after negative guards (flood guard masked them?)", e))?;
-        let _ = b
-            .wait_packet(sb_ctrl, timeout, |p| {
-                p.opcode == Some(0x4a)
-                    && decode_speak(&p.body).is_ok_and(|s| s.kind == 0 && s.text == "neg-guard-ctrl")
-            })
-            .map_err(|e| fail_ev("positive CHAT_ALL control missing on near client", e))?;
-        admin_set_level(&mut a, 20, timeout).map_err(fail_msg)?;
-        admin_give_adena(&mut a, "HeadlessChOne", 1_000_000, timeout).map_err(fail_msg)?;
-        talk_to_npc_at(&mut a, 7026, (-83_326, 242_964, -3_718), timeout).map_err(fail_msg)?;
-        a.bypass("clan create ParityD9Clan").map_err(fail_msg)?;
-        a.pump(Duration::from_millis(350));
-        admin_teleport_and_appear(&mut b, -83_296, 242_964, -3_718, timeout).map_err(fail_msg)?;
-        let sb = b.next_seq();
-        a.request_join_pledge(ui_b.actor_id).map_err(fail_msg)?;
-        let _ = b.wait_packet(sb, timeout, |p| p.opcode == Some(0x32)).map_err(fail_msg)?;
-        b.request_answer_join_pledge(1).map_err(fail_msg)?;
-        a.pump(Duration::from_millis(300));
-        let sa = a.next_seq();
-        let sb = b.next_seq();
-        let sc = c.next_seq();
-        std::thread::sleep(Duration::from_millis(2100));
-        a.say("clan-hi", 4, None).map_err(fail_msg)?;
-        let _ = a.wait_packet(sa, timeout, |p| p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.kind == 4 && s.text == "clan-hi")).map_err(fail_msg)?;
-        let _ = b.wait_packet(sb, timeout, |p| p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.kind == 4 && s.text == "clan-hi")).map_err(fail_msg)?;
-        c.pump(Duration::from_millis(120));
-        if c.packets_from(sc).any(|p| p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.text == "clan-hi")) {
-            return Err(fail_msg("clan chat leaked to outsider"));
-        }
-
-        // 6. Flood guard: after clean 2s window, 6 rapid messages succeed and 7th is rejected.
-        std::thread::sleep(Duration::from_millis(2100));
-        for i in 0..6 {
-            let s = c.next_seq();
-            c.say(&format!("flood-{i}"), 0, None).map_err(fail_msg)?;
-            let expected = format!("flood-{i}");
-            let _ = c
-                .wait_packet(s, timeout, |p| {
-                    p.opcode == Some(0x4a)
-                        && decode_speak(&p.body).is_ok_and(|sp| sp.kind == 0 && sp.text == expected)
-                })
-                .map_err(|e| fail_ev(format!("flood msg {i} unexpectedly rejected"), e))?;
-        }
-        let s = c.next_seq();
-        c.say("flood-burst", 0, None).map_err(fail_msg)?;
-        let _ = c
-            .wait_packet(s, timeout, |p| p.opcode == Some(0x25))
-            .map_err(|e| fail_ev("7th rapid chat message was not throttled by flood guard", e))?;
-        let _ = ui_a;
-        Ok("All/Shout/Trade/Whisper/Party/Clan delivery + range scoping + Ally/CC/Hero negative guards + flood guard verified".to_string())
+        inner
     })();
-    a.logout_graceful(Duration::from_secs(2));
-    b.logout_graceful(Duration::from_secs(2));
-    c.logout_graceful(Duration::from_secs(2));
-    res
+
+    let stop = harness.stop_strict("chat_channels_all");
+    match (res, stop) {
+        (Ok(msg), Ok(_)) => Ok(msg),
+        (Ok(_), Err(e)) => Err(fail_ev("chat_channels_all server shutdown failed", e)),
+        (Err(e), _) => Err(e),
+    }
 }
 
 pub(crate) fn wait_macro_batch(
