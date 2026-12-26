@@ -18,7 +18,7 @@
 //! - NEW-4.2  Raid boss and minion AI lifecycle (alert, 500 leash, despawn, unreachable teleport)
 //! - NEW-4.3  Raid healer (<50% HP heal) and raid fighter skill AI
 //! - NEW-4.4  Raid boss anti-strider curse (`4258:1`)
-//! - NEW-4.5  Mob aggro delay (3-7s), spawn territory gate, and chase range (4000 3D / |dZ|<=500)
+//! - NEW-4.5  Mob aggro spawn grace (10s), spawn territory gate, and chase range (4000 3D / |dZ|<=500)
 //! - NEW-4.6  Mob social assist (`CLAN_ATTACKED`) 7s spawn delay
 //! - NEW-4.7  Raid leash teleport and peace-zone reset
 //! - NEW-4.8  Geodata LOS, diagonal walls, slope threshold, closed doors, and fail-closed missing regions
@@ -38,13 +38,17 @@ use l2_geodata_core::{
     region_x_of, region_y_of, CellSlot, DynamicBarriers, GeodataWorld, LosOutcome,
 };
 use l2_hot_combat_core::effects::{cubic_slots, cubic_slots_capped, life_cubic_heal_chance_pct};
-use l2_hot_world_core::npc_ai::{is_npc_wander_eligible, WanderEligibilityInput, NPC_CHASE_GIVEUP_RANGE};
+use l2_hot_world_core::aggro_rules::SPAWN_AGGRO_DELAY_MS;
+use l2_hot_world_core::npc_ai::{
+    is_npc_wander_eligible, npc_should_forget_target_3d, WanderEligibilityInput,
+    NPC_CHASE_GIVEUP_RANGE, NPC_CHASE_MAX_Z_DIFF,
+};
 use l2_party_core::roster::{allocate_party_loot, split_party_adena};
 use l2_party_core::shares::{
     party_kill_rewards, shares_for_levels_with_rate_and_rng, shares_for_levels_with_rate_and_rolls,
     PARTY_REWARD_RADIUS,
 };
-use l2_skills_core::lifecycle::aggro_hate_for_skill;
+use l2_skills_core::lifecycle::{aggro_hate_for_skill, aggro_reduce_amount};
 
 use crate::oracles::c4_skills_buffs_ext::latest_actor_mp;
 use crate::oracles::parity_helpers::{
@@ -122,8 +126,24 @@ const WOLF_FOOD_ID: i32 = 2515;
 const BEAST_SOULSHOT_ID: i32 = 6645;
 const BEAST_SPIRITSHOT_ID: i32 = 6646;
 const STRIDER_BUGLE_ID: i32 = 4422;
+const ROGUE_CLASS_ID: i32 = 7;
+const TREASURE_HUNTER_CLASS_ID: i32 = 8;
+const ELVEN_FIGHTER_CLASS_ID: i32 = 18;
+const ELVEN_KNIGHT_CLASS_ID: i32 = 19;
+const ELVEN_MYSTIC_CLASS_ID: i32 = 25;
+const ELVEN_ORACLE_CLASS_ID: i32 = 29;
+const ELVEN_ELDER_CLASS_ID: i32 = 30;
 const KNIGHT_CLASS_ID: i32 = 4;
-const DARK_AVENGER_CLASS_ID: i32 = 6;
+// Pincer Spider (466, Lv17, hostile, no clan, respawn=15s, total=1) inside tight polygon
+// mobius:ElvenTerritory/ElvenStarting#oren04_2020_08s.
+const PINCER_SPIDER_ID: i32 = 466;
+const PINCER_SPIDER_POLY: &[(i32, i32)] = &[
+    (4_372, 82_036),
+    (5_380, 82_076),
+    (5_380, 83_892),
+    (4_232, 83_340),
+];
+const PINCER_SPIDER_Z: i32 = -3_500;
 const DWARF_FIGHTER_CLASS_ID: i32 = 53;
 const SCAVENGER_CLASS_ID: i32 = 54;
 const CRYSTAL_D_ID: i32 = 1458;
@@ -3724,82 +3744,298 @@ fn check_new_2_13_cubics_limit_3(
     ))
 }
 
+fn decode_auto_attack_stop(body: &[u8]) -> Option<i32> {
+    if body.len() < 5 || body[0] != 0x2c {
+        return None;
+    }
+    Some(i32::from_le_bytes([body[1], body[2], body[3], body[4]]))
+}
+
+fn engage_mob_until_attacked(
+    client: &mut C4WireClient,
+    actor_id: i32,
+    mob_oid: i32,
+    mob_x: i32,
+    mob_y: i32,
+    mob_z: i32,
+    timeout: Duration,
+    wait_dur: Duration,
+) -> bool {
+    let _ = select_target(client, mob_oid, mob_x, mob_y, mob_z, timeout);
+    let seq = client.next_seq();
+    let deadline = Instant::now() + wait_dur;
+    let mut last_send = Instant::now() - Duration::from_secs(2);
+    while Instant::now() < deadline {
+        if last_send.elapsed() >= Duration::from_millis(1100) {
+            let _ = client.attack(mob_oid, mob_x, mob_y, mob_z, false);
+            last_send = Instant::now();
+        }
+        let _ = client.poll_packet(Duration::from_millis(150));
+        if client
+            .packets_from(seq)
+            .any(|p| attack_src_dest(&p.body) == Some((mob_oid, actor_id)))
+        {
+            let _ = stop_auto_attack(client, (mob_x, mob_y, mob_z));
+            return true;
+        }
+    }
+    let _ = stop_auto_attack(client, (mob_x, mob_y, mob_z));
+    false
+}
+
+fn wait_mob_attack_target_two(
+    c_a: &mut C4WireClient,
+    c_b: &mut C4WireClient,
+    seq_a: u64,
+    seq_b: u64,
+    mob_oid: i32,
+    expected_dst: i32,
+    dur: Duration,
+) -> bool {
+    let deadline = Instant::now() + dur;
+    while Instant::now() < deadline {
+        let _ = c_a.poll_packet(Duration::from_millis(120));
+        let _ = c_b.poll_packet(Duration::from_millis(60));
+        if c_a
+            .packets_from(seq_a)
+            .chain(c_b.packets_from(seq_b))
+            .any(|p| attack_src_dest(&p.body) == Some((mob_oid, expected_dst)))
+        {
+            return true;
+        }
+    }
+    false
+}
+
 fn check_new_4_1_mob_aggro_scaling(
-    c1: &mut C4WireClient,
-    c2: &mut C4WireClient,
+    game_port: u16,
     timeout: Duration,
 ) -> Result<String, (String, Option<String>)> {
     let mut gaps = Vec::new();
-    // Core check: C4 aggro hate formula for points=1000 vs Lv13 mob is floor(150*1000/20)=7500.
-    let hate = aggro_hate_for_skill(1000, 13);
-    if hate <= 0 {
-        gaps.push(format!("aggro_hate_for_skill(1000,13)={hate}_expected_>0"));
+    // 1. Exact C4 hate-scaling & reduce formula assertions (not >0).
+    let expected_hate_cases = [
+        (1000, 13, 7500),
+        (1000, 53, 2500), // inverse level scaling: 3x lower on Lv53 vs Lv13
+        (10, 1, 187),
+        (100, 20, 555),
+        (150, 43, 450),
+        (500, 78, 882),
+        (0, 20, 0),
+    ];
+    for (pts, lv, want) in expected_hate_cases {
+        let got = aggro_hate_for_skill(pts, lv);
+        if got != want {
+            gaps.push(format!("aggro_hate_for_skill({pts},{lv})={got} != {want}"));
+        }
+    }
+    for (cur, red, want) in [(120, 50, 70), (40, 100, 0), (40, 0, 0)] {
+        let got = aggro_reduce_amount(cur, red);
+        if got != want {
+            gaps.push(format!("aggro_reduce_amount({cur},{red})={got} != {want}"));
+        }
     }
 
-    // Live TCP: c1 is already Lv43 Dark Avenger (6) from cubics check; bring c1 and c2 to Stone Giant (378, Lv13).
-    // c2 engages first until mob attacks c2 (0x05 src=mob, dst=c2), then c1 casts Aggression (28).
-    let Some(c1_id) = c1.actor_id() else {
-        return Err(fail_msg("c1 missing actor_id in NEW-4.1"));
-    };
-    let Some(c2_id) = c2.actor_id() else {
-        return Err(fail_msg("c2 missing actor_id in NEW-4.1"));
-    };
-    admin_teleport_and_appear(c1, FELIM_SCOUT_SPOT.0, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2, timeout)
+    // 2. Live TCP: dedicated isolated characters (zero SQL writes).
+    let (mut ek1, _) = login_or_create_char(game_port, "headless_11", "HeadlessChar11", ELVEN_FIGHTER_CLASS_ID, timeout)
         .map_err(fail_msg)?;
-    admin_teleport_and_appear(c2, FELIM_SCOUT_SPOT.0 + 35, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2, timeout)
+    let (mut helper, _) = login_or_create_char(game_port, "headless_12", "HeadlessChar12", 0, timeout)
         .map_err(fail_msg)?;
-    let _ = admin_set_level(c2, 15, timeout);
-    let empty = HashSet::new();
-    let mob = wait_for_mob(c2, FELIM_SCOUT_ID, false, &empty, 2500.0, timeout)
-        .map_err(|e| fail_ev("wait for Felim Lizardman Scout (10) in NEW-4.1 failed", e))?;
-    let _ = select_target(c2, mob.object_id, mob.x, mob.y, mob.z, timeout);
-    let seq_c2 = c2.next_seq();
-    let engage_deadline = Instant::now() + Duration::from_secs(6);
-    let mut mob_on_c2 = false;
-    let mut last_send = Instant::now() - Duration::from_secs(2);
-    while Instant::now() < engage_deadline {
-        if last_send.elapsed() >= Duration::from_millis(1200) {
-            let _ = c2.attack(mob.object_id, mob.x, mob.y, mob.z, false);
-            last_send = Instant::now();
-        }
-        let _ = c2.poll_packet(Duration::from_millis(180));
-        if c2
-            .packets_from(seq_c2)
-            .any(|p| attack_src_dest(&p.body) == Some((mob.object_id, c2_id)))
-        {
-            mob_on_c2 = true;
-            break;
-        }
-    }
-    if !mob_on_c2 {
-        gaps.push("setup_mob_did_not_target_c2_within_6s".to_string());
-    } else {
-        let _ = select_target(c1, mob.object_id, mob.x, mob.y, mob.z, timeout);
-        let seq_hate_c1 = c1.next_seq();
-        let seq_hate_c2 = c2.next_seq();
-        let _ = c1.skill_use(28, false, false); // Aggression
-        let switch_deadline = Instant::now() + Duration::from_millis(3500);
-        let mut switched_to_c1 = false;
-        while Instant::now() < switch_deadline {
-            let _ = c1.poll_packet(Duration::from_millis(180));
-            let _ = c2.poll_packet(Duration::from_millis(80));
-            if c1
-                .packets_from(seq_hate_c1)
-                .chain(c2.packets_from(seq_hate_c2))
-                .any(|p| attack_src_dest(&p.body) == Some((mob.object_id, c1_id)))
-            {
-                switched_to_c1 = true;
-                break;
+    let (mut ek2, _) = login_or_create_char(game_port, "headless_13", "HeadlessChar13", ELVEN_FIGHTER_CLASS_ID, timeout)
+        .map_err(fail_msg)?;
+    let (mut ee, _) = login_or_create_char(game_port, "headless_14", "HeadlessChar14", ELVEN_MYSTIC_CLASS_ID, timeout)
+        .map_err(fail_msg)?;
+    let (mut th, _) = login_or_create_char(game_port, "headless_15", "HeadlessChar15", 0, timeout)
+        .map_err(fail_msg)?;
+
+    let res = (|| -> Result<String, (String, Option<String>)> {
+        let ek1_id = ek1.actor_id().ok_or_else(|| fail_msg("missing ek1 actor_id"))?;
+        let helper_id = helper.actor_id().ok_or_else(|| fail_msg("missing helper actor_id"))?;
+        let ek2_id = ek2.actor_id().ok_or_else(|| fail_msg("missing ek2 actor_id"))?;
+        let ee_id = ee.actor_id().ok_or_else(|| fail_msg("missing ee actor_id"))?;
+        let th_id = th.actor_id().ok_or_else(|| fail_msg("missing th actor_id"))?;
+
+        // Promote classes: EK1 Lv24 (learns Charm 15 + Aggression 28), EK2 Lv20 (fresh Charm 15),
+        // EE Lv44 (learns Serenade of Eva 1273, 100% land), TH Lv49 (learns Trick 11).
+        admin_set_level(&mut ek1, 20, timeout).map_err(fail_msg)?;
+        admin_change_class(&mut ek1, ELVEN_KNIGHT_CLASS_ID, timeout).map_err(fail_msg)?;
+        admin_set_level(&mut ek1, 24, timeout).map_err(fail_msg)?;
+        admin_set_level(&mut helper, 15, timeout).map_err(fail_msg)?;
+        admin_set_level(&mut ek2, 20, timeout).map_err(fail_msg)?;
+        admin_change_class(&mut ek2, ELVEN_KNIGHT_CLASS_ID, timeout).map_err(fail_msg)?;
+        admin_set_level(&mut ee, 20, timeout).map_err(fail_msg)?;
+        admin_change_class(&mut ee, ELVEN_ORACLE_CLASS_ID, timeout).map_err(fail_msg)?;
+        admin_set_level(&mut ee, 44, timeout).map_err(fail_msg)?;
+        admin_change_class(&mut ee, ELVEN_ELDER_CLASS_ID, timeout).map_err(fail_msg)?;
+        admin_set_level(&mut th, 20, timeout).map_err(fail_msg)?;
+        admin_change_class(&mut th, ROGUE_CLASS_ID, timeout).map_err(fail_msg)?;
+        admin_set_level(&mut th, 49, timeout).map_err(fail_msg)?;
+        admin_change_class(&mut th, TREASURE_HUNTER_CLASS_ID, timeout).map_err(fail_msg)?;
+
+        let mut used_mobs = HashSet::new();
+
+        // Scenario A: Aggression (28) switches mob from helper -> ek1.
+        admin_teleport_and_appear(&mut ek1, FELIM_SCOUT_SPOT.0, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2, timeout).map_err(fail_msg)?;
+        admin_teleport_and_appear(&mut helper, FELIM_SCOUT_SPOT.0 + 35, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2, timeout).map_err(fail_msg)?;
+        let mob_a = wait_for_mob(&mut helper, FELIM_SCOUT_ID, false, &used_mobs, 2500.0, timeout)
+            .map_err(|e| fail_ev("wait mob_a failed", e))?;
+        used_mobs.insert(mob_a.object_id);
+        admin_teleport_and_appear(&mut ek1, mob_a.x + 30, mob_a.y, mob_a.z, timeout).map_err(fail_msg)?;
+        admin_teleport_and_appear(&mut helper, mob_a.x - 30, mob_a.y, mob_a.z, timeout).map_err(fail_msg)?;
+        if !engage_mob_until_attacked(&mut helper, helper_id, mob_a.object_id, mob_a.x, mob_a.y, mob_a.z, timeout, Duration::from_secs(7)) {
+            gaps.push("setup_mob_a_did_not_target_helper".to_string());
+        } else {
+            let _ = select_target(&mut ek1, mob_a.object_id, mob_a.x, mob_a.y, mob_a.z, timeout);
+            let sa = ek1.next_seq();
+            let sb = helper.next_seq();
+            let _ = ek1.skill_use(28, false, false); // Aggression
+            if !wait_mob_attack_target_two(&mut ek1, &mut helper, sa, sb, mob_a.object_id, ek1_id, Duration::from_millis(4500)) {
+                gaps.push("aggression_28_did_not_switch_mob_to_ek1".to_string());
+            } else {
+                // Scenario B (negative control): Charm (15) partial reduce subtracts ~132 from >=4465 hate;
+                // mob MUST stay on ek1 and NOT drop combat or switch to helper.
+                let sc_a = ek1.next_seq();
+                let sc_b = helper.next_seq();
+                let _ = ek1.skill_use(15, false, false); // Charm
+                let deadline = Instant::now() + Duration::from_millis(3200);
+                let mut saw_ek1 = false;
+                let mut saw_drop = false;
+                let mut saw_helper = false;
+                while Instant::now() < deadline {
+                    let _ = ek1.poll_packet(Duration::from_millis(120));
+                    let _ = helper.poll_packet(Duration::from_millis(60));
+                    for p in ek1.packets_from(sc_a).chain(helper.packets_from(sc_b)) {
+                        if attack_src_dest(&p.body) == Some((mob_a.object_id, ek1_id)) {
+                            saw_ek1 = true;
+                        }
+                        if attack_src_dest(&p.body) == Some((mob_a.object_id, helper_id)) {
+                            saw_helper = true;
+                        }
+                        if decode_auto_attack_stop(&p.body) == Some(mob_a.object_id) {
+                            saw_drop = true;
+                        }
+                    }
+                }
+                if saw_drop || saw_helper || !saw_ek1 {
+                    gaps.push(format!("charm_15_partial_reduce_wrong(ek1={saw_ek1},helper={saw_helper},drop={saw_drop})"));
+                }
             }
         }
-        if !switched_to_c1 {
-            gaps.push("live_aggression_28_did_not_switch_mob_target_from_c2_to_c1_within_3.5s".to_string());
+
+        // Scenario C (positive control): Charm (15) reduces low melee hate (<=132) to 0 -> switches back to helper.
+        admin_teleport_and_appear(&mut ek2, mob_a.x + 120, mob_a.y, mob_a.z, timeout).map_err(fail_msg)?;
+        let mob_c = wait_for_mob(&mut helper, FELIM_SCOUT_ID, false, &used_mobs, 3500.0, timeout)
+            .map_err(|e| fail_ev("wait mob_c failed", e))?;
+        used_mobs.insert(mob_c.object_id);
+        admin_teleport_and_appear(&mut ek2, mob_c.x + 30, mob_c.y, mob_c.z, timeout).map_err(fail_msg)?;
+        admin_teleport_and_appear(&mut helper, mob_c.x - 30, mob_c.y, mob_c.z, timeout).map_err(fail_msg)?;
+        if !engage_mob_until_attacked(&mut helper, helper_id, mob_c.object_id, mob_c.x, mob_c.y, mob_c.z, timeout, Duration::from_secs(7)) {
+            gaps.push("setup_mob_c_did_not_target_helper".to_string());
+        } else if !engage_mob_until_attacked(&mut ek2, ek2_id, mob_c.object_id, mob_c.x, mob_c.y, mob_c.z, timeout, Duration::from_secs(7)) {
+            gaps.push("setup_mob_c_did_not_switch_to_ek2".to_string());
+        } else {
+            let _ = select_target(&mut ek2, mob_c.object_id, mob_c.x, mob_c.y, mob_c.z, timeout);
+            let sa = ek2.next_seq();
+            let sb = helper.next_seq();
+            let _ = ek2.skill_use(15, false, false); // Charm clears ek2's low melee hate -> helper
+            if !wait_mob_attack_target_two(&mut ek2, &mut helper, sa, sb, mob_c.object_id, helper_id, Duration::from_millis(5500)) {
+                gaps.push("charm_15_low_hate_did_not_switch_mob_back_to_helper".to_string());
+            }
         }
-    }
-    if !gaps.is_empty() {
-        return Err(fail_ev("mob aggro scaling / Aggression (28) switch failed", gaps.join("; ")));
-    }
-    Ok(format!("live Aggression (28) switched mob target to c1 (aggro_hate(1000,13)={hate})"))
+
+        // Scenario D (positive control): Serenade of Eva (1273, aura 200u, aggroRemove, base_land_rate=100)
+        // clears full hate table and emits AutoAttackStop (0x2c) with no re-aggro.
+        admin_teleport_and_appear(&mut ee, FELIM_SCOUT_SPOT.0, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2, timeout).map_err(fail_msg)?;
+        let mob_d = wait_for_mob(&mut ee, FELIM_SCOUT_ID, false, &used_mobs, 3500.0, timeout)
+            .map_err(|e| fail_ev("wait mob_d failed", e))?;
+        used_mobs.insert(mob_d.object_id);
+        admin_teleport_and_appear(&mut ee, mob_d.x + 30, mob_d.y, mob_d.z, timeout).map_err(fail_msg)?;
+        if !engage_mob_until_attacked(&mut ee, ee_id, mob_d.object_id, mob_d.x, mob_d.y, mob_d.z, timeout, Duration::from_secs(7)) {
+            gaps.push("setup_mob_d_did_not_target_ee".to_string());
+        } else {
+            let sd = ee.next_seq();
+            let _ = ee.skill_use(1273, false, false); // Serenade of Eva (4s cast, self aura)
+            let stop_deadline = Instant::now() + Duration::from_millis(6500);
+            let mut saw_stop = false;
+            while Instant::now() < stop_deadline {
+                let _ = ee.poll_packet(Duration::from_millis(150));
+                if ee.packets_from(sd).any(|p| decode_auto_attack_stop(&p.body) == Some(mob_d.object_id)) {
+                    saw_stop = true;
+                    break;
+                }
+            }
+            if !saw_stop {
+                gaps.push("serenade_1273_did_not_emit_auto_attack_stop".to_string());
+            } else {
+                let sq = ee.next_seq();
+                ee.pump(Duration::from_millis(2500));
+                if ee.packets_from(sq).any(|p| attack_src_dest(&p.body) == Some((mob_d.object_id, ee_id))) {
+                    gaps.push("serenade_1273_mob_reaggroed_within_2.5s".to_string());
+                }
+            }
+        }
+
+        // Scenario E (positive control): Trick (11, aggroReduceChar) removes ONLY caster's hate,
+        // preserving helper's hate so the mob switches back to helper.
+        admin_teleport_and_appear(&mut th, FELIM_SCOUT_SPOT.0, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2, timeout).map_err(fail_msg)?;
+        let mob_e = wait_for_mob(&mut th, FELIM_SCOUT_ID, false, &used_mobs, 3500.0, timeout)
+            .map_err(|e| fail_ev("wait mob_e failed", e))?;
+        used_mobs.insert(mob_e.object_id);
+        admin_teleport_and_appear(&mut th, mob_e.x + 30, mob_e.y, mob_e.z, timeout).map_err(fail_msg)?;
+        admin_teleport_and_appear(&mut helper, mob_e.x - 30, mob_e.y, mob_e.z, timeout).map_err(fail_msg)?;
+        if !engage_mob_until_attacked(&mut helper, helper_id, mob_e.object_id, mob_e.x, mob_e.y, mob_e.z, timeout, Duration::from_secs(7)) {
+            gaps.push("setup_mob_e_did_not_target_helper".to_string());
+        } else if !engage_mob_until_attacked(&mut th, th_id, mob_e.object_id, mob_e.x, mob_e.y, mob_e.z, timeout, Duration::from_secs(7)) {
+            gaps.push("setup_mob_e_did_not_switch_to_th".to_string());
+        } else {
+            let _ = select_target(&mut th, mob_e.object_id, mob_e.x, mob_e.y, mob_e.z, timeout);
+            let sa = th.next_seq();
+            let sb = helper.next_seq();
+            let _ = th.skill_use(11, false, false); // Trick
+            let switched = wait_mob_attack_target_two(&mut th, &mut helper, sa, sb, mob_e.object_id, helper_id, Duration::from_millis(5000));
+            let resisted = th.packets_from(sa).any(|p| {
+                p.opcode == Some(0x64)
+                    && decode_system_message(&p.body).is_ok_and(|sm| sm.message_id == 158)
+            });
+            if !switched && !resisted {
+                gaps.push("trick_11_neither_switched_to_helper_nor_reported_resist".to_string());
+            } else if !switched {
+                // Retry once with a fresh TH class if RNG resisted (50% base rate).
+                let (mut th2, _) = login_or_create_char(game_port, "headless_18", "HeadlessChar18", 0, timeout).map_err(fail_msg)?;
+                let th2_ok = (|| -> Result<bool, String> {
+                    let th2_id = th2.actor_id().ok_or_else(|| "missing th2 actor_id".to_string())?;
+                    admin_set_level(&mut th2, 20, timeout)?;
+                    admin_change_class(&mut th2, ROGUE_CLASS_ID, timeout)?;
+                    admin_set_level(&mut th2, 49, timeout)?;
+                    admin_change_class(&mut th2, TREASURE_HUNTER_CLASS_ID, timeout)?;
+                    admin_teleport_and_appear(&mut th2, mob_e.x + 30, mob_e.y, mob_e.z, timeout)?;
+                    if !engage_mob_until_attacked(&mut th2, th2_id, mob_e.object_id, mob_e.x, mob_e.y, mob_e.z, timeout, Duration::from_secs(7)) {
+                        return Err("setup_mob_e_did_not_switch_to_th2".to_string());
+                    }
+                    let _ = select_target(&mut th2, mob_e.object_id, mob_e.x, mob_e.y, mob_e.z, timeout);
+                    let s2a = th2.next_seq();
+                    let s2b = helper.next_seq();
+                    let _ = th2.skill_use(11, false, false);
+                    Ok(wait_mob_attack_target_two(&mut th2, &mut helper, s2a, s2b, mob_e.object_id, helper_id, Duration::from_millis(5000)))
+                })();
+                th2.logout_graceful(Duration::from_secs(2));
+                if !matches!(th2_ok, Ok(true)) {
+                    gaps.push(format!("trick_11_retry_failed({th2_ok:?})"));
+                }
+            }
+        }
+
+        if !gaps.is_empty() {
+            return Err(fail_ev("mob aggro scaling / hate / reduce / remove failed", gaps.join("; ")));
+        }
+        Ok("exact formulas (7500 vs 2500 lv-scale) + live Aggression(28) switch + Charm(15) partial-keep & zero-switch + Serenade(1273) full clear + Trick(11) caster-remove".to_string())
+    })();
+
+    ek1.logout_graceful(Duration::from_secs(2));
+    helper.logout_graceful(Duration::from_secs(2));
+    ek2.logout_graceful(Duration::from_secs(2));
+    ee.logout_graceful(Duration::from_secs(2));
+    th.logout_graceful(Duration::from_secs(2));
+    res
 }
 
 const HUMAN_MYSTIC_CLASS_ID: i32 = 10;
@@ -5327,19 +5563,363 @@ fn check_new_4_4_raid_strider_curse_4258(
     outcome
 }
 
-fn check_new_4_5_aggro_delay_and_chase() -> Result<String, (String, Option<String>)> {
-    let delay = l2_hot_world_core::npc_ai::NPC_COMBAT_START_DELAY_MS;
+fn nearest_point_outside_poly(px: f64, py: f64, poly: &[(i32, i32)], push: f64) -> (i32, i32, i32, i32) {
+    let mut best_d = f64::INFINITY;
+    let mut best_ex = 0.0;
+    let mut best_ey = 0.0;
+    let mut best_nx = -1.0;
+    let mut best_ny = 0.0;
+    let n = poly.len();
+    for i in 0..n {
+        let (ax, ay) = (f64::from(poly[i].0), f64::from(poly[i].1));
+        let (bx, by) = (f64::from(poly[(i + 1) % n].0), f64::from(poly[(i + 1) % n].1));
+        let (vx, vy) = (bx - ax, by - ay);
+        let len_sq = vx * vx + vy * vy;
+        if len_sq < 1e-6 {
+            continue;
+        }
+        let t = (((px - ax) * vx + (py - ay) * vy) / len_sq).clamp(0.0, 1.0);
+        let cx = ax + vx * t;
+        let cy = ay + vy * t;
+        let d = (px - cx).hypot(py - cy);
+        if d < best_d {
+            best_d = d;
+            best_ex = cx;
+            best_ey = cy;
+            let len = len_sq.sqrt();
+            // Candidate outward unit normal pointing away from interior point (px, py).
+            let (mut nx, mut ny) = (vy / len, -vx / len);
+            if nx * (cx - px) + ny * (cy - py) < 0.0 {
+                nx = -nx;
+                ny = -ny;
+            }
+            best_nx = nx;
+            best_ny = ny;
+        }
+    }
+    let round_i32 = |v: f64| -> i32 {
+        #[allow(clippy::cast_possible_truncation)]
+        {
+            v.round().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32
+        }
+    };
+    (
+        round_i32(best_ex + best_nx * push),
+        round_i32(best_ey + best_ny * push),
+        round_i32(best_ex - best_nx * push),
+        round_i32(best_ey - best_ny * push),
+    )
+}
+
+fn saw_mob_aggro_event(client: &C4WireClient, since_seq: u64, mob_oid: i32, dst_id: i32) -> bool {
+    client.packets_from(since_seq).any(|p| {
+        attack_src_dest(&p.body) == Some((mob_oid, dst_id))
+            || (p.opcode == Some(0x60)
+                && p.body.len() >= 9
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == mob_oid
+                && i32::from_le_bytes([p.body[5], p.body[6], p.body[7], p.body[8]]) == dst_id)
+    })
+}
+
+fn check_new_4_5_aggro_delay_and_chase(
+    game_port: u16,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
     let mut gaps = Vec::new();
-    if !(3_000..=7_000).contains(&delay) {
-        gaps.push(format!("NPC_COMBAT_START_DELAY_MS={delay}ms (expected 3000..=7000ms)"));
+    // 1. Canonical C4 constants & 3D boundary checks.
+    // Note: NPC_COMBAT_START_DELAY_MS (1000ms) is post-engage tick delay; SPAWN_AGGRO_DELAY_MS (10_000ms)
+    // is the canonical aggro.spawn_grace blocking rule delay.
+    if SPAWN_AGGRO_DELAY_MS != 10_000 {
+        gaps.push(format!("SPAWN_AGGRO_DELAY_MS={SPAWN_AGGRO_DELAY_MS} != 10000"));
     }
-    if (NPC_CHASE_GIVEUP_RANGE - 4000.0).abs() > 1e-6 {
-        gaps.push(format!("NPC_CHASE_GIVEUP_RANGE={NPC_CHASE_GIVEUP_RANGE} (expected 4000.0)"));
+    if (NPC_CHASE_GIVEUP_RANGE - 4_000.0).abs() > 1e-6 {
+        gaps.push(format!("NPC_CHASE_GIVEUP_RANGE={NPC_CHASE_GIVEUP_RANGE} != 4000.0"));
     }
-    if !gaps.is_empty() {
-        return Err(fail_ev("mob aggro delay / chase range differs from C4", gaps.join("; ")));
+    if (NPC_CHASE_MAX_Z_DIFF - 500.0).abs() > 1e-6 {
+        gaps.push(format!("NPC_CHASE_MAX_Z_DIFF={NPC_CHASE_MAX_Z_DIFF} != 500.0"));
     }
-    Ok(format!("aggro delay={delay}ms, chase range={NPC_CHASE_GIVEUP_RANGE}"))
+    if npc_should_forget_target_3d(3_999.0, 500.0)
+        || !npc_should_forget_target_3d(4_000.0, 0.0)
+        || !npc_should_forget_target_3d(100.0, 501.0)
+        || !npc_should_forget_target_3d(100.0, -501.0)
+        || !npc_should_forget_target_3d(3_980.0_f64.hypot(450.0), 450.0)
+        || npc_should_forget_target_3d(3_900.0_f64.hypot(499.0), 499.0)
+    {
+        gaps.push("npc_should_forget_target_3d_boundary_mismatch".to_string());
+    }
+
+    // 2. Live TCP: dedicated isolated characters (zero SQL writes).
+    let (mut c_test, _) = login_or_create_char(game_port, "headless_16", "HeadlessChar16", 0, timeout)
+        .map_err(fail_msg)?;
+    let (mut c_watch, _) = login_or_create_char(game_port, "headless_17", "HeadlessChar17", 0, timeout)
+        .map_err(fail_msg)?;
+
+    let res = (|| -> Result<String, (String, Option<String>)> {
+        let test_id = c_test.actor_id().ok_or_else(|| fail_msg("missing c_test actor_id"))?;
+        admin_set_level(&mut c_test, 50, timeout).map_err(fail_msg)?;
+        admin_change_class(&mut c_test, KNIGHT_CLASS_ID, timeout).map_err(fail_msg)?;
+        admin_give_adena(&mut c_test, "HeadlessChar16", 500_000, timeout).map_err(fail_msg)?;
+        let wpn_items = admin_shop_buy(&mut c_test, "weapon-d", SWORD_OF_REVOLUTION_ID, 1, timeout).map_err(fail_msg)?;
+        let wpn_oid = wpn_items
+            .iter()
+            .find(|i| i.item_id == SWORD_OF_REVOLUTION_ID)
+            .map(|i| i.object_id)
+            .ok_or_else(|| fail_msg("Sword of Revolution (129) missing after admin shop buy"))?;
+        let seq_eq = c_test.next_seq();
+        c_test.use_item(wpn_oid).map_err(fail_msg)?;
+        let _ = c_test.wait_packet(seq_eq, timeout, |p| p.opcode == Some(0x1b));
+        admin_set_level(&mut c_watch, 50, timeout).map_err(fail_msg)?;
+
+        // Park c_watch 650u above polygon center: inside AOI Z (<=1200) and horizontal (<=1070),
+        // yet outside territory maxZ (-3344) and aggro Z (400) so it never pulls aggro.
+        let watch_park = (4_800, 82_950, -2_850);
+        let outside_park = (3_900, 82_950, PINCER_SPIDER_Z);
+        admin_teleport_and_appear(&mut c_watch, watch_park.0, watch_park.1, watch_park.2, timeout).map_err(fail_msg)?;
+        admin_teleport_and_appear(&mut c_test, outside_park.0, outside_park.1, outside_park.2, timeout).map_err(fail_msg)?;
+
+        let empty = HashSet::new();
+        let mut spider = wait_for_mob(&mut c_watch, PINCER_SPIDER_ID, false, &empty, 2500.0, timeout)
+            .map_err(|e| fail_ev("wait for Pincer Spider (466) failed", e))?;
+
+        // Stage 1: Territory gate (negative control outside polygon within 500u; positive inside polygon).
+        let mut tested_territory = false;
+        for _attempt in 0..3 {
+            let (out_x, out_y, in_x, in_y) =
+                nearest_point_outside_poly(f64::from(spider.x), f64::from(spider.y), PINCER_SPIDER_POLY, 80.0);
+            if dist_2d(spider.x, spider.y, out_x, out_y) <= 460.0
+                && dist_2d(spider.x, spider.y, in_x, in_y) <= 460.0
+            {
+                let seq_out = c_test.next_seq();
+                let seq_w_out = c_watch.next_seq();
+                admin_teleport_and_appear(&mut c_test, out_x, out_y, spider.z, timeout).map_err(fail_msg)?;
+                let neg_deadline = Instant::now() + Duration::from_millis(3200);
+                let mut aggroed_outside = false;
+                while Instant::now() < neg_deadline {
+                    let _ = c_test.poll_packet(Duration::from_millis(120));
+                    let _ = c_watch.poll_packet(Duration::from_millis(60));
+                    if saw_mob_aggro_event(&c_test, seq_out, spider.object_id, test_id)
+                        || saw_mob_aggro_event(&c_watch, seq_w_out, spider.object_id, test_id)
+                    {
+                        aggroed_outside = true;
+                        break;
+                    }
+                }
+                if aggroed_outside {
+                    gaps.push(format!("territory_gate_failed_aggroed_outside_poly(spider=({},{}),player=({out_x},{out_y}))", spider.x, spider.y));
+                }
+                // Positive control: step inside polygon directly beside spider (immune to 3.2s idle wander).
+                let _ = (in_x, in_y);
+                let pos_x = spider.x.clamp(4_400, 5_350);
+                let pos_y = spider.y.clamp(82_120, 83_300);
+                let seq_in = c_test.next_seq();
+                let seq_w_in = c_watch.next_seq();
+                admin_teleport_and_appear(&mut c_test, pos_x, pos_y, spider.z, timeout).map_err(fail_msg)?;
+                let pos_deadline = Instant::now() + Duration::from_millis(6000);
+                let mut aggroed_inside = false;
+                while Instant::now() < pos_deadline {
+                    let _ = c_test.poll_packet(Duration::from_millis(120));
+                    let _ = c_watch.poll_packet(Duration::from_millis(60));
+                    if saw_mob_aggro_event(&c_test, seq_in, spider.object_id, test_id)
+                        || saw_mob_aggro_event(&c_watch, seq_w_in, spider.object_id, test_id)
+                    {
+                        aggroed_inside = true;
+                        break;
+                    }
+                }
+                if !aggroed_inside {
+                    gaps.push("territory_positive_control_did_not_aggro_inside_poly".to_string());
+                }
+                tested_territory = true;
+                break;
+            }
+            // Spider spawned too far from edge; kill and wait for respawn closer to edge.
+            if !kill_mob_with_client(&mut c_test, spider.object_id, spider.x, spider.y, spider.z, 20, timeout).unwrap_or(false) {
+                break;
+            }
+            admin_teleport_and_appear(&mut c_test, outside_park.0, outside_park.1, outside_park.2, timeout).map_err(fail_msg)?;
+            let mut excl = HashSet::new();
+            excl.insert(spider.object_id);
+            let seq_sp = c_watch.next_seq();
+            let sp_deadline = Instant::now() + Duration::from_secs(24);
+            let mut found = None;
+            while Instant::now() < sp_deadline {
+                let _ = c_watch.poll_packet(Duration::from_millis(150));
+                if let Some(ni) = c_watch.packets_from(seq_sp).find_map(|p| {
+                    (p.opcode == Some(0x16))
+                        .then(|| decode_npc_info_header(&p.body).ok())
+                        .flatten()
+                        .filter(|n| n.template_id == PINCER_SPIDER_ID && !excl.contains(&n.object_id))
+                }) {
+                    found = Some(ni);
+                    break;
+                }
+            }
+            match found {
+                Some(ni) => {
+                    spider = ni;
+                    // Let spawn grace expire before testing territory outside/inside.
+                    c_watch.pump(Duration::from_millis(11_000));
+                }
+                None => break,
+            }
+        }
+        if !tested_territory {
+            gaps.push("could_not_position_near_polygon_edge_for_territory_gate".to_string());
+        }
+
+        // Stage 2: Natural respawn aggro grace (10s SPAWN_AGGRO_DELAY_MS).
+        if !kill_mob_with_client(&mut c_test, spider.object_id, spider.x, spider.y, spider.z, 20, timeout).unwrap_or(false) {
+            gaps.push("failed_to_kill_spider_for_respawn_grace_probe".to_string());
+        } else {
+            let old_oid = spider.object_id;
+            admin_teleport_and_appear(&mut c_test, outside_park.0, outside_park.1, outside_park.2, timeout).map_err(fail_msg)?;
+            let seq_respawn = c_watch.next_seq();
+            let respawn_deadline = Instant::now() + Duration::from_secs(32);
+            let mut respawned = None;
+            while Instant::now() < respawn_deadline {
+                let _ = c_watch.poll_packet(Duration::from_millis(150));
+                if let Some(ni) = c_watch.packets_from(seq_respawn).find_map(|p| {
+                    (p.opcode == Some(0x16))
+                        .then(|| decode_npc_info_header(&p.body).ok())
+                        .flatten()
+                        .filter(|n| n.template_id == PINCER_SPIDER_ID && n.object_id != old_oid)
+                }) {
+                    respawned = Some((ni, Instant::now()));
+                    break;
+                }
+            }
+            if let Some((nm, spawn_at)) = respawned {
+                let sg_test = c_test.next_seq();
+                let sg_watch = c_watch.next_seq();
+                // Clamp strictly inside oren04_2020_08s so an edge respawn doesn't place c_test outside the territory gate.
+                let tx_in = nm.x.clamp(4_400, 5_350);
+                let ty_in = nm.y.clamp(82_120, 83_300);
+                admin_teleport_and_appear(&mut c_test, tx_in, ty_in, nm.z, timeout).map_err(fail_msg)?;
+                let mut aggroed_early = false;
+                while spawn_at.elapsed() < Duration::from_millis(7_500) {
+                    let _ = c_test.poll_packet(Duration::from_millis(120));
+                    let _ = c_watch.poll_packet(Duration::from_millis(60));
+                    if saw_mob_aggro_event(&c_test, sg_test, nm.object_id, test_id)
+                        || saw_mob_aggro_event(&c_watch, sg_watch, nm.object_id, test_id)
+                    {
+                        aggroed_early = true;
+                        break;
+                    }
+                }
+                if aggroed_early {
+                    gaps.push(format!("spawn_grace_violated_before_7.5s(elapsed={}ms)", spawn_at.elapsed().as_millis()));
+                }
+                let mut aggroed_after = aggroed_early;
+                while !aggroed_after && spawn_at.elapsed() < Duration::from_millis(17_000) {
+                    let _ = c_test.poll_packet(Duration::from_millis(120));
+                    let _ = c_watch.poll_packet(Duration::from_millis(60));
+                    if saw_mob_aggro_event(&c_test, sg_test, nm.object_id, test_id)
+                        || saw_mob_aggro_event(&c_watch, sg_watch, nm.object_id, test_id)
+                    {
+                        aggroed_after = true;
+                        break;
+                    }
+                }
+                if !aggroed_after {
+                    gaps.push("spawn_grace_positive_control_did_not_aggro_by_17s".to_string());
+                }
+            } else {
+                gaps.push("spider_466_did_not_respawn_within_25s".to_string());
+            }
+        }
+
+        // Stage 3: Live 3D chase range (4000) & |dZ| <= 500 gate with watcher parked near mob.
+        admin_teleport_and_appear(&mut c_test, FELIM_SCOUT_SPOT.0, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2, timeout).map_err(fail_msg)?;
+        admin_teleport_and_appear(&mut c_watch, FELIM_SCOUT_SPOT.0 + 60, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2, timeout).map_err(fail_msg)?;
+        let mob1 = wait_for_mob(&mut c_test, FELIM_SCOUT_ID, false, &empty, 2500.0, timeout)
+            .map_err(|e| fail_ev("wait mob1 for chase probe failed", e))?;
+        admin_teleport_and_appear(&mut c_test, mob1.x + 30, mob1.y, mob1.z, timeout).map_err(fail_msg)?;
+        admin_teleport_and_appear(&mut c_watch, mob1.x + 60, mob1.y, mob1.z, timeout).map_err(fail_msg)?;
+        if !engage_mob_until_attacked(&mut c_test, test_id, mob1.object_id, mob1.x, mob1.y, mob1.z, timeout, Duration::from_secs(7)) {
+            gaps.push("chase_setup_mob1_did_not_attack_c_test".to_string());
+        } else {
+            // Stage 3A (negative control): 1800u horizontal (dZ=0) — must keep chasing (NOT drop at old 1500u!).
+            let sw_a = c_watch.next_seq();
+            admin_teleport_and_appear(&mut c_test, mob1.x + 1_800, mob1.y, mob1.z, timeout).map_err(fail_msg)?;
+            let d_a = Instant::now() + Duration::from_millis(2600);
+            let mut saw_chase = false;
+            let mut stopped_1800 = false;
+            while Instant::now() < d_a {
+                let _ = c_watch.poll_packet(Duration::from_millis(120));
+                let _ = c_test.poll_packet(Duration::from_millis(40));
+                for p in c_watch.packets_from(sw_a) {
+                    if decode_auto_attack_stop(&p.body) == Some(mob1.object_id) {
+                        stopped_1800 = true;
+                    }
+                    if p.opcode == Some(0x60)
+                        && p.body.len() >= 9
+                        && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == mob1.object_id
+                    {
+                        saw_chase = true;
+                    }
+                    if p.opcode == Some(0x01)
+                        && decode_move_to_location(&p.body).is_some_and(|(oid, _, _)| oid == mob1.object_id)
+                    {
+                        saw_chase = true;
+                    }
+                }
+            }
+            if stopped_1800 || !saw_chase {
+                gaps.push(format!("chase_1800_failed(stopped={stopped_1800},chased={saw_chase})"));
+            }
+
+            // Stage 3B (positive control): |dZ| = 650 > 500 with horizontal=40 -> must drop (0x2c).
+            let sw_b = c_watch.next_seq();
+            admin_teleport_and_appear(&mut c_test, mob1.x + 40, mob1.y, mob1.z + 650, timeout).map_err(fail_msg)?;
+            let d_b = Instant::now() + Duration::from_millis(3500);
+            let mut dropped_dz = false;
+            while Instant::now() < d_b {
+                let _ = c_watch.poll_packet(Duration::from_millis(120));
+                if c_watch.packets_from(sw_b).any(|p| decode_auto_attack_stop(&p.body) == Some(mob1.object_id)) {
+                    dropped_dz = true;
+                    break;
+                }
+            }
+            if !dropped_dz {
+                gaps.push("chase_dz_650_did_not_drop_target".to_string());
+            }
+        }
+
+        // Stage 3C (positive control): distance >= 4000 (4150u horizontal, dZ=0) -> must drop (0x2c).
+        let mut excl_c = HashSet::new();
+        excl_c.insert(mob1.object_id);
+        let mob2 = wait_for_mob(&mut c_watch, FELIM_SCOUT_ID, false, &excl_c, 3500.0, timeout)
+            .map_err(|e| fail_ev("wait mob2 for 4150u chase probe failed", e))?;
+        admin_teleport_and_appear(&mut c_test, mob2.x + 30, mob2.y, mob2.z, timeout).map_err(fail_msg)?;
+        admin_teleport_and_appear(&mut c_watch, mob2.x + 60, mob2.y, mob2.z, timeout).map_err(fail_msg)?;
+        if !engage_mob_until_attacked(&mut c_test, test_id, mob2.object_id, mob2.x, mob2.y, mob2.z, timeout, Duration::from_secs(7)) {
+            gaps.push("chase_setup_mob2_did_not_attack_c_test".to_string());
+        } else {
+            let sw_c = c_watch.next_seq();
+            admin_teleport_and_appear(&mut c_test, mob2.x + 4_150, mob2.y, mob2.z, timeout).map_err(fail_msg)?;
+            let d_c = Instant::now() + Duration::from_millis(3500);
+            let mut dropped_4150 = false;
+            while Instant::now() < d_c {
+                let _ = c_watch.poll_packet(Duration::from_millis(120));
+                if c_watch.packets_from(sw_c).any(|p| decode_auto_attack_stop(&p.body) == Some(mob2.object_id)) {
+                    dropped_4150 = true;
+                    break;
+                }
+            }
+            if !dropped_4150 {
+                gaps.push("chase_4150_did_not_drop_target".to_string());
+            }
+        }
+
+        if !gaps.is_empty() {
+            return Err(fail_ev("mob aggro delay / territory / 3D chase probe failed", gaps.join("; ")));
+        }
+        Ok("live territory gate (out blocked / in aggro) + 10s respawn grace (silent <7.5s / aggro <=17s) + 3D chase (1800 keeps / |dZ|=650 drops / 4150 drops)".to_string())
+    })();
+
+    c_test.logout_graceful(Duration::from_secs(2));
+    c_watch.logout_graceful(Duration::from_secs(2));
+    res
 }
 
 fn check_new_4_6_social_assist_7s() -> Result<String, (String, Option<String>)> {
@@ -6302,9 +6882,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
 
     // Pure core & catalog checks run immediately.
 
-    if config.matches_check("c4_party_pets_ai::mob_aggro_delay_territory_and_chase_range") {
-        record_check(&mut ctx, "c4_party_pets_ai::mob_aggro_delay_territory_and_chase_range", GROUP, check_new_4_5_aggro_delay_and_chase());
-    }
+    // mob_aggro_delay_territory_and_chase_range runs live in the raid/world shard below.
     if config.matches_check("c4_party_pets_ai::mob_social_assist_clan_attacked") {
         record_check(&mut ctx, "c4_party_pets_ai::mob_social_assist_clan_attacked", GROUP, check_new_4_6_social_assist_7s());
     }
@@ -6333,6 +6911,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         "c4_party_pets_ai::live_geodata_movement_los",
         "c4_party_pets_ai::cubics_limit_3_heal_threshold_and_olympiad_clean",
         "c4_party_pets_ai::mob_aggro_scaling_and_hate_skills",
+        "c4_party_pets_ai::mob_aggro_delay_territory_and_chase_range",
         "c4_party_pets_ai::raid_boss_strider_curse_4258",
         "c4_party_pets_ai::raid_leash_teleport_and_peace_zone_reset",
         "c4_party_pets_ai::raid_healer_and_fighter_skills",
@@ -6564,59 +7143,29 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 c1.pump(Duration::from_millis(120));
             }
 
-            let want_cubics = config.matches_check("c4_party_pets_ai::cubics_limit_3_heal_threshold_and_olympiad_clean");
-            let want_aggro = config.matches_check("c4_party_pets_ai::mob_aggro_scaling_and_hate_skills");
-            if want_cubics || want_aggro {
-                match login_or_create_char(game_port, "headless_4", "HeadlessChar4", 0, timeout) {
-                    Ok((mut c4, _)) => {
-                        let mut aggro_ready = false;
-                        if want_cubics {
-                            record_check(
-                                &mut sub,
-                                "c4_party_pets_ai::cubics_limit_3_heal_threshold_and_olympiad_clean",
-                                GROUP,
-                                check_new_2_13_cubics_limit_3(game_port, &config.data_dir, timeout),
-                            );
-                        }
-                        if want_aggro {
-                            // Promote c4 to Lv43 Dark Avenger (6) so Aggression (28) is available standalone.
-                            match (|| -> Result<(), String> {
-                                admin_set_level(&mut c4, 20, timeout)?;
-                                admin_change_class(&mut c4, KNIGHT_CLASS_ID, timeout)?;
-                                admin_set_level(&mut c4, 43, timeout)?;
-                                admin_change_class(&mut c4, DARK_AVENGER_CLASS_ID, timeout)?;
-                                Ok(())
-                            })() {
-                                Ok(()) => aggro_ready = true,
-                                Err(err) => {
-                                    record_check(
-                                        &mut sub,
-                                        "c4_party_pets_ai::mob_aggro_scaling_and_hate_skills",
-                                        GROUP,
-                                        Err(fail_msg(format!("standalone DA promotion failed: {err}"))),
-                                    );
-                                }
-                            }
-                        }
-                        if want_aggro && aggro_ready {
-                            record_check(
-                                &mut sub,
-                                "c4_party_pets_ai::mob_aggro_scaling_and_hate_skills",
-                                GROUP,
-                                check_new_4_1_mob_aggro_scaling(&mut c4, &mut c2, timeout),
-                            );
-                        }
-                        c4.logout_graceful(Duration::from_secs(2));
-                    }
-                    Err(err) => {
-                        if want_cubics {
-                            record_check(&mut sub, "c4_party_pets_ai::cubics_limit_3_heal_threshold_and_olympiad_clean", GROUP, Err(fail_msg(err.clone())));
-                        }
-                        if want_aggro {
-                            record_check(&mut sub, "c4_party_pets_ai::mob_aggro_scaling_and_hate_skills", GROUP, Err(fail_msg(err)));
-                        }
-                    }
-                }
+            if config.matches_check("c4_party_pets_ai::cubics_limit_3_heal_threshold_and_olympiad_clean") {
+                record_check(
+                    &mut sub,
+                    "c4_party_pets_ai::cubics_limit_3_heal_threshold_and_olympiad_clean",
+                    GROUP,
+                    check_new_2_13_cubics_limit_3(game_port, &config.data_dir, timeout),
+                );
+            }
+            if config.matches_check("c4_party_pets_ai::mob_aggro_scaling_and_hate_skills") {
+                record_check(
+                    &mut sub,
+                    "c4_party_pets_ai::mob_aggro_scaling_and_hate_skills",
+                    GROUP,
+                    check_new_4_1_mob_aggro_scaling(game_port, timeout),
+                );
+            }
+            if config.matches_check("c4_party_pets_ai::mob_aggro_delay_territory_and_chase_range") {
+                record_check(
+                    &mut sub,
+                    "c4_party_pets_ai::mob_aggro_delay_territory_and_chase_range",
+                    GROUP,
+                    check_new_4_5_aggro_delay_and_chase(game_port, timeout),
+                );
             }
             if config.matches_check("c4_party_pets_ai::live_geodata_movement_los") {
                 record_check(

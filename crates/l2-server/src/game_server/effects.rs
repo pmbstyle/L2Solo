@@ -589,7 +589,7 @@ fn emit_caster_attack_failed(state: &mut WorldState, caster_id: u32, outbound: &
 /// returns `true` when it lands. Self/party buffs and non-offensive effects do
 /// not roll. On a resisted roll the caster receives ConsoleText 158.
 #[allow(clippy::too_many_arguments)]
-fn roll_effect_land(
+pub(super) fn roll_effect_land(
     world_data: &LoadedWorldData,
     state: &mut WorldState,
     caster_id: u32,
@@ -1681,6 +1681,50 @@ pub(super) fn apply_skill_effect_to_target(
     ) {
         return false;
     }
+    apply_landed_skill_effect_to_target(
+        world_data,
+        store,
+        state,
+        caster_id,
+        target_id,
+        skill_id,
+        skill_level,
+        now_ms,
+        show_monster_level,
+        outbound,
+    )
+}
+
+/// Applies a skill effect whose land roll has already succeeded (avoids double-rolling
+/// for aggro skills that also carry a debuff such as Bluff 358 or Curse of Shade 4705/4706).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn apply_landed_skill_effect_to_target(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    caster_id: u32,
+    target_id: u32,
+    skill_id: u32,
+    skill_level: i32,
+    now_ms: u64,
+    show_monster_level: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Some(def) = world_data.skill_def(skill_id) else {
+        return false;
+    };
+    let Some(level_def) = def.resolve_level_def(skill_level) else {
+        return false;
+    };
+    let semantic = resolve_rule(
+        skill_id as i32,
+        level_def.level,
+        &def.name,
+        level_def.power,
+        f64::from(def.buff),
+        def.spell,
+        f64::from(def.distance),
+    );
     let mut duration_ms = semantic
         .duration_ms
         .unwrap_or(f64::from(def.buff))

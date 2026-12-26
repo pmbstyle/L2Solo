@@ -1373,14 +1373,14 @@
       "vectors": 16
     },
     {
-      "executed": 18,
+      "executed": 22,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 17,
+      "pass": 21,
       "ruleId": "npc.ai.combat_loop",
-      "supported": 17,
+      "supported": 21,
       "unsupported": 1,
-      "vectors": 18
+      "vectors": 22
     },
     {
       "executed": 44,
@@ -3166,15 +3166,15 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 7335,
+    "executed": 7339,
     "fail": 0,
-    "pass": 7210,
+    "pass": 7214,
     "rules": 316,
     "rulesWithAdapter": 304,
     "rulesWithAdapterExecution": 295,
-    "supported": 7210,
+    "supported": 7214,
     "unsupported": 125,
-    "vectors": 7442
+    "vectors": 7446
   },
   "unsupported": [
     {

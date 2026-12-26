@@ -3848,7 +3848,7 @@ fn zone_arena_giran(vector: &Value) -> Outcome {
 fn npc_ai_combat_loop(vector: &Value) -> Outcome {
     use l2_hot_world_core::npc_ai::{
         decide_npc_combat_action, npc_attack_timed_out, npc_in_attack_range,
-        npc_should_forget_target, NpcCombatLoopInput,
+        npc_should_forget_target, npc_should_forget_target_3d, NpcCombatLoopInput,
     };
     let Some(inputs) = inputs_of(vector).filter(|v| v.is_object()) else {
         return Outcome::Unsupported("missing inputs".to_string());
@@ -3952,6 +3952,15 @@ fn npc_ai_combat_loop(vector: &Value) -> Outcome {
             actual["nativeAction"] = json!(na);
         }
         return finish_actual(expected, &actual);
+    }
+    if let (Some(dist3d), Some(dz)) = (
+        inputs.get("distance3d").and_then(Value::as_f64),
+        inputs.get("dz").and_then(Value::as_f64),
+    ) {
+        return finish_actual(
+            expected,
+            &json!({ "forgetTarget": npc_should_forget_target_3d(dist3d, dz) }),
+        );
     }
     if let Some(dist2d) = inputs.get("distance2d").and_then(Value::as_f64) {
         return finish_actual(

@@ -20,6 +20,7 @@ use l2_hot_combat_core::effects::{residence_regen_rate, EffectStatModifiers};
 use l2_hot_combat_core::WeaponKind;
 use l2_hot_world_core::npc_ai::{
     decide_npc_combat_action, npc_attack_timed_out, npc_in_attack_range, npc_should_forget_target,
+    npc_should_forget_target_3d,
     NpcCombatLoopInput,
 };
 use l2_stat_core::regen_state_multiplier;
@@ -982,10 +983,17 @@ fn audit_npc_ai_vectors(vectors_dir: &Path) -> Result<usize, String> {
             continue;
         }
         if let Some(want) = exp.get("forgetTarget").and_then(Value::as_bool) {
-            let dist = inp.get("distance2d").and_then(Value::as_f64).ok_or_else(|| format!("{id}: missing distance2d"))?;
-            let got = npc_should_forget_target(dist);
+            let got = if let (Some(d3), Some(dz)) = (
+                inp.get("distance3d").and_then(Value::as_f64),
+                inp.get("dz").and_then(Value::as_f64),
+            ) {
+                npc_should_forget_target_3d(d3, dz)
+            } else {
+                let dist = inp.get("distance2d").and_then(Value::as_f64).ok_or_else(|| format!("{id}: missing distance2d"))?;
+                npc_should_forget_target(dist)
+            };
             if got != want {
-                return Err(format!("{id}: npc_should_forget_target({dist})={got} != {want}"));
+                return Err(format!("{id}: forgetTarget={got} != {want}"));
             }
             exec_n += 1;
         } else if let Some(want) = exp.get("timeout").and_then(Value::as_bool) {
