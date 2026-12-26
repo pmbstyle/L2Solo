@@ -546,6 +546,30 @@ pub(super) fn on_npc_talk_rift(
     true
 }
 
+/// Returns `false` when the character's party is inside an active Rift room and
+/// `talk` does not refer to that room's spawned bracket Rift Post NPC.
+fn active_room_matches_talk_npc(state: &WorldState, char_id: i64, talk: &ActiveNpcTalk) -> bool {
+    let Some((party_id, _)) = state.sim.parties.group_for_char(char_id) else {
+        return true;
+    };
+    let Some(room) = state.sim.rift.room_for_party(party_id) else {
+        return true;
+    };
+    if room.bracket.post_npc_id() != talk.self_id {
+        return false;
+    }
+    if let Some(post_oid) = state
+        .sim
+        .rift
+        .room_npcs
+        .get(&party_id)
+        .and_then(|n| n.post_npc_id)
+    {
+        return talk.object_id == post_oid;
+    }
+    true
+}
+
 /// Bypass handler for `"rift"` (`rift enter [bracket] | change-room | exit | status | passage`).
 pub(super) fn handle_bypass_rift(
     runtime: &GameRuntime,
@@ -675,22 +699,12 @@ pub(super) fn handle_bypass_rift(
             }
         }
         "change-room" => {
-            if !is_rift_post_npc(talk.self_id) {
+            if !is_rift_post_npc(talk.self_id)
+                || !active_room_matches_talk_npc(state, char_id, &talk)
+            {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
-            }
-            if let Some(room) = state
-                .sim
-                .parties
-                .group_for_char(char_id)
-                .and_then(|(pid, _)| state.sim.rift.room_for_party(pid))
-            {
-                if room.bracket.post_npc_id() != talk.self_id {
-                    let fail = encode_action_failed();
-                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
-                    return;
-                }
             }
             match try_change_rift_room(
                 &runtime.world_data,
@@ -717,7 +731,9 @@ pub(super) fn handle_bypass_rift(
             }
         }
         "exit" => {
-            if !is_rift_post_npc(talk.self_id) {
+            if !is_rift_post_npc(talk.self_id)
+                || !active_room_matches_talk_npc(state, char_id, &talk)
+            {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
@@ -1747,17 +1763,57 @@ mod tests {
         }
         assert_eq!(fragment_count(&runtime, leader_id), 2, "split-stack debit leaves exactly 2");
 
-        // 4. Non-leader cannot exit the whole party via bypass.
+        // 4. Wrong post object_id (outpost 8488) & wrong bracket (Hero 8493) reject change-room/exit;
+        //    real in-room Rift Post rejects non-leader exit.
         {
             let mut state = runtime.state.lock().unwrap();
+            let room_post_oid = state.sim.rift.room_npcs[&party_id].post_npc_id.expect("in-room post spawned");
+            let room_post_snap = state.hot_world.get_entity(room_post_oid).expect("in-room post entity");
+            spawn_rift_npc(&runtime.world_data, &mut state, 88_004, 8493, npc_pos.0, npc_pos.1, npc_pos.2);
+            let _ = state.hot_world.set_position(leader_id as u32, npc_pos.0, npc_pos.1, npc_pos.2);
+            for (oid, sid, label) in [
+                (88_001, 8488, "outpost Recruit post (wrong object_id)"),
+                (88_004, 8493, "Hero post (wrong bracket)"),
+            ] {
+                state.sessions.get_mut(&c1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+                    self_id: sid,
+                    object_id: oid,
+                    name: label.to_string(),
+                    title: String::new(),
+                });
+                for sub in ["change-room", "exit"] {
+                    out.clear();
+                    handle_bypass_rift(&runtime, &mut state, c1, &["rift", sub], &mut out);
+                    let ops: Vec<u8> = out.iter().filter_map(|cmd| match cmd {
+                        OutboundCmd::Send(cid, f) if *cid == c1 => {
+                            l2_c4_protocol::framing::unframe_body(f).ok().and_then(|b| b.first().copied())
+                        }
+                        _ => None,
+                    }).collect();
+                    assert_eq!(ops, vec![0x25], "{label} must reject rift {sub} with only 0x25");
+                    assert!(
+                        state.sim.rift.is_party_in_rift(party_id),
+                        "{label} must leave party inside Rift after rift {sub}"
+                    );
+                }
+            }
+            let _ = state.hot_world.set_position(leader_id as u32, room_post_snap.x, room_post_snap.y, room_post_snap.z);
+            let _ = state.hot_world.set_position(member_id as u32, room_post_snap.x, room_post_snap.y, room_post_snap.z);
             state.sessions.get_mut(&c2).unwrap().active_npc_talk = Some(ActiveNpcTalk {
                 self_id: 8488,
-                object_id: 88_001,
+                object_id: room_post_oid,
                 name: "Rift Post Recruit".to_string(),
                 title: String::new(),
             });
-            let _ = state.hot_world.set_position(member_id as u32, npc_pos.0, npc_pos.1, npc_pos.2);
+            out.clear();
             handle_bypass_rift(&runtime, &mut state, c2, &["rift", "exit"], &mut out);
+            let nl_ops: Vec<u8> = out.iter().filter_map(|cmd| match cmd {
+                OutboundCmd::Send(cid, f) if *cid == c2 => {
+                    l2_c4_protocol::framing::unframe_body(f).ok().and_then(|b| b.first().copied())
+                }
+                _ => None,
+            }).collect();
+            assert!(nl_ops.contains(&0x25) && nl_ops.contains(&0x0f), "non-leader exit must emit 0x25 and HTML, got {nl_ops:?}");
             assert!(
                 state.sim.rift.is_party_in_rift(party_id),
                 "non-leader must not exit the entire party"
