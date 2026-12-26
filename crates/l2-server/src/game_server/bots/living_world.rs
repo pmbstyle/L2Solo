@@ -1860,6 +1860,16 @@ fn bot_life_row(bot: &BotState, now_ms: i64) -> BotLifeRow {
 }
 
 impl LivingWorld {
+    pub(super) fn bench_counts(&self) -> (usize, usize, usize, usize) {
+        let hot = self.bots.iter().filter(|b| b.phase == "hot").count();
+        (
+            self.bots.len(),
+            hot,
+            self.bot_visibility.tracked_len(),
+            self.tick_geo_loaded.len(),
+        )
+    }
+
     pub(in crate::game_server) fn add_bot(&mut self, bot: BotState) {
         self.by_id.insert(bot.id, self.bots.len());
         self.bots.push(bot);
@@ -2904,11 +2914,11 @@ impl LivingWorld {
             }
             let was_hot = bot.phase == "hot";
             let now_hot = near || bot.activity == "party_companion";
-            bot.phase = if now_hot {
-                "hot".to_string()
-            } else {
-                "cold".to_string()
-            };
+            let want_phase = if now_hot { "hot" } else { "cold" };
+            if bot.phase != want_phase {
+                bot.phase.clear();
+                bot.phase.push_str(want_phase);
+            }
             // On cold->hot promotion, arm a one-time floor/obstacle snap (retried
             // automatically once the bot's `.l2j` region finishes loading into
             // `tick_geo_loaded`) and clear unvalidated cold leg timers.
@@ -2985,13 +2995,13 @@ impl LivingWorld {
             })
             .collect();
         if !due_indices.is_empty() {
-            let snapshots: Vec<BotState> = due_indices.iter().map(|&i| self.bots[i].clone()).collect();
             let max_level = config.effective_max_level();
-            let deltas: Vec<BotDelta> = snapshots
+            let bots_ref = &self.bots;
+            let deltas: Vec<BotDelta> = due_indices
                 .par_iter()
-                .map(|bot| {
+                .map(|&i| {
                     simulate_cold_bot(
-                        bot,
+                        &bots_ref[i],
                         world,
                         now_ms,
                         exp_mult,

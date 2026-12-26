@@ -142,6 +142,11 @@ mod imp {
     }
 
     #[inline]
+    pub(in crate::game_server) fn bench_counts(living: &BotsRuntime) -> (usize, usize, usize, usize) {
+        living.bench_counts()
+    }
+
+    #[inline]
     pub(in crate::game_server) fn contains_bot_id(living: &BotsRuntime, char_id: i64) -> bool {
         living.by_id.contains_key(&char_id)
     }
@@ -759,6 +764,11 @@ mod imp {
     #[inline]
     pub(in crate::game_server) fn bot_count(_living: &BotsRuntime) -> usize {
         0
+    }
+
+    #[inline]
+    pub(in crate::game_server) fn bench_counts(_living: &BotsRuntime) -> (usize, usize, usize, usize) {
+        (0, 0, 0, 0)
     }
 
     #[inline]

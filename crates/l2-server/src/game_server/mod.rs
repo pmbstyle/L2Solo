@@ -204,6 +204,33 @@ pub struct GameServerStats {
     pub hot_entities: usize,
 }
 
+/// Per-subsystem microsecond breakdown returned by [`GameServer::step_tick_manual`].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct TickPhaseTimings {
+    pub total_us: u64,
+    pub hot_world_us: u64,
+    pub env_and_pickups_us: u64,
+    pub combat_skills_effects_us: u64,
+    pub bots_combat_us: u64,
+    pub world_misc_us: u64,
+    pub npc_day_night_spawns_us: u64,
+    pub npc_lifecycle_us: u64,
+    pub npc_wander_us: u64,
+    pub bots_living_world_us: u64,
+    pub bots_sync_visible_us: u64,
+    pub siege_manor_festival_us: u64,
+    pub aoi_refresh_us: u64,
+    pub clan_siege_structs_us: u64,
+    pub sqlite_writes_us: u64,
+    pub was_base_due: bool,
+    pub bots_total: usize,
+    pub hot_bots: usize,
+    pub tracked_bots: usize,
+    pub geo_regions_loaded: usize,
+    pub players_online: usize,
+    pub npc_count: usize,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ConnPhase {
     AwaitingProtocol,
@@ -622,12 +649,20 @@ struct WorldState {
 }
 
 impl WorldState {
+    /// Active monotonic simulation milliseconds (honors manual benchmark clock override).
+    #[inline(always)]
+    pub(super) fn now_ms(&self) -> u64 {
+        self.sim
+            .manual_now_ms
+            .unwrap_or_else(|| self.wall_clock.now_ms())
+    }
+
     /// Wall-clock epoch milliseconds: the simulation's monotonic `WallClock`
     /// offset by the epoch at startup, for persisted/scheduled/observer timestamps.
     fn epoch_now_ms(&self) -> i64 {
         self.sim
             .epoch_origin_ms
-            .saturating_add(self.wall_clock.now_ms() as i64)
+            .saturating_add(self.now_ms() as i64)
     }
 }
 
@@ -1408,17 +1443,26 @@ impl GameRuntime {
 
 impl GameRuntime {
     fn tick_step(&self, dt_sec: f32) {
+        let _ = self.tick_step_inner(dt_sec, false);
+    }
+
+    fn tick_step_inner(&self, dt_sec: f32, collect_timings: bool) -> Option<TickPhaseTimings> {
         let mut outbound = Vec::new();
         let Ok(mut state) = self.state.lock() else {
-            return;
+            return None;
         };
         if state.closing {
-            return;
+            return None;
         }
         let t_tick = Instant::now();
+        let t_hot = Instant::now();
         let bots_enabled = cfg!(feature = "bots") && state.sim.config.bot_population.enabled;
         let mut combat_skills_effects_us = 0u64;
         let mut bots_us = 0u64;
+        let mut bots_combat_us = 0u64;
+        let mut bots_living_world_us = 0u64;
+        let mut bots_sync_visible_us = 0u64;
+        let mut siege_manor_festival_us = 0u64;
         let mut sqlite_writes_us = 0u64;
         let mut observer_us: Option<u64> = None;
 
@@ -1505,7 +1549,7 @@ impl GameRuntime {
         // Broadcast throttled (C4 3-second regen tick) StatusUpdate (0x0e) when
         // passive HP/MP/CP regen changes a player's vitals (even at full HP when
         // only CP or MP is regenerating, or when the player has no hp_condition_thresholds).
-        let vitals_now_ms = state.wall_clock.now_ms();
+        let vitals_now_ms = state.now_ms();
         for entity_id in vitals_changed {
             let Some(&conn_id) = state.char_to_conn.get(&i64::from(entity_id)) else {
                 continue;
@@ -1554,7 +1598,7 @@ impl GameRuntime {
         }
         let _ = state
             .hot_world
-            .evaluate_lod(1500.0, 2000.0, 3500.0, 6000.0, 9000.0);
+            .update_lod_tiers(1500.0, 2000.0, 3500.0, 6000.0, 9000.0);
 
         let online_chars: Vec<(i64, i32)> = state
             .char_to_conn
@@ -1636,7 +1680,9 @@ impl GameRuntime {
             }
         }
 
-        let now_ms = state.wall_clock.now_ms();
+        let hot_world_us = perf::elapsed_us(t_hot);
+        let t_env = Instant::now();
+        let now_ms = state.now_ms();
         for (conn_id, ix, iy, iz) in arrived_water_sync {
             movement::sync_water_state(
                 &self.world_data,
@@ -1669,10 +1715,11 @@ impl GameRuntime {
             &mut outbound,
         );
         tick_ground_pickups(&self.world_data, &self.store, &mut state, &arrived_set, &mut outbound);
+        let env_and_pickups_us = perf::elapsed_us(t_env);
         let t_combat = Instant::now();
         tick_combat(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
         combat_skills_effects_us = combat_skills_effects_us.saturating_add(perf::elapsed_us(t_combat));
-        let t_bots = bots_enabled.then(Instant::now);
+        let t_bots = (bots_enabled || collect_timings).then(Instant::now);
         bots::tick_bot_combat_with_stats(
             &self.world_data,
             &self.store,
@@ -1681,8 +1728,13 @@ impl GameRuntime {
         );
         bots::tick_bot_trades(&mut state);
         if let Some(t0) = t_bots {
-            bots_us = bots_us.saturating_add(perf::elapsed_us(t0));
+            let dt = perf::elapsed_us(t0);
+            bots_combat_us = dt;
+            if bots_enabled {
+                bots_us = bots_us.saturating_add(dt);
+            }
         }
+        let t_misc = Instant::now();
         party::tick_party(&mut state, now_ms, &mut outbound);
         trade::tick_trades(&mut state, now_ms, &mut outbound);
         arena::tick_arena_duel(&mut state, now_ms, &mut outbound);
@@ -1706,6 +1758,7 @@ impl GameRuntime {
             self.opts.show_monster_level,
             &mut outbound,
         );
+        let world_misc_us = perf::elapsed_us(t_misc);
         let t_se = Instant::now();
         tick_summons(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
         summon::tick_cubics(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
@@ -1789,6 +1842,7 @@ impl GameRuntime {
             || epoch_now_i64.saturating_sub(state.sim.last_siege_tick_ms) >= 1_000;
         let mut bots_changed = false;
         if base_due {
+            let t_smf = Instant::now();
             let players: Vec<(i64, f64, f64)> = state
                 .char_to_conn
                 .values()
@@ -1807,7 +1861,8 @@ impl GameRuntime {
                 siege::reconcile_boot_battle_owners(&self.store, &mut state, epoch_now_i64);
             }
             state.sim.last_siege_tick_ms = epoch_now_i64;
-            let t_bots = bots_enabled.then(Instant::now);
+            siege_manor_festival_us = siege_manor_festival_us.saturating_add(perf::elapsed_us(t_smf));
+            let t_bots = (bots_enabled || collect_timings).then(Instant::now);
             bots::tick_living_world(
                 &self.world_data,
                 &self.store,
@@ -1817,8 +1872,13 @@ impl GameRuntime {
                 &newly_activated,
             );
             if let Some(t0) = t_bots {
-                bots_us = bots_us.saturating_add(perf::elapsed_us(t0));
+                let dt = perf::elapsed_us(t0);
+                bots_living_world_us = dt;
+                if bots_enabled {
+                    bots_us = bots_us.saturating_add(dt);
+                }
             }
+            let t_smf2 = Instant::now();
             let cleared = siege::finalize_ended_sieges(&mut state.sim, epoch_now_i64);
             if !cleared.is_empty() {
                 bots::on_sieges_cleared(&mut state.sim.living, &cleared);
@@ -1847,7 +1907,8 @@ impl GameRuntime {
                 }
             }
             manor::tick_manor(&self.world_data, &self.store, &mut state, epoch_now_i64);
-            let t_bots = bots_enabled.then(Instant::now);
+            siege_manor_festival_us = siege_manor_festival_us.saturating_add(perf::elapsed_us(t_smf2));
+            let t_bots = (bots_enabled || collect_timings).then(Instant::now);
             bots_changed = bots::sync_visible_bots(
                 &self.world_data,
                 &self.store,
@@ -1857,8 +1918,13 @@ impl GameRuntime {
                 &mut outbound,
             );
             if let Some(t0) = t_bots {
-                bots_us = bots_us.saturating_add(perf::elapsed_us(t0));
+                let dt = perf::elapsed_us(t0);
+                bots_sync_visible_us = dt;
+                if bots_enabled {
+                    bots_us = bots_us.saturating_add(dt);
+                }
             }
+            let t_smf3 = Instant::now();
             seven_signs::tick_festival_rounds(
                 &self.world_data,
                 &self.store,
@@ -1867,6 +1933,7 @@ impl GameRuntime {
                 self.opts.show_monster_level,
                 &mut outbound,
             );
+            siege_manor_festival_us = siege_manor_festival_us.saturating_add(perf::elapsed_us(t_smf3));
         }
         if let Some(observer) = state.sim.config.observer.as_ref() {
             if observer.should_publish() {
@@ -1906,6 +1973,7 @@ impl GameRuntime {
             }
         }
 
+        let t_aoi = Instant::now();
         if any_moved || bots_changed {
             refresh_all_aoi(
                 &mut state,
@@ -1914,7 +1982,9 @@ impl GameRuntime {
                 &mut outbound,
             );
         }
+        let aoi_refresh_us = perf::elapsed_us(t_aoi);
 
+        let t_css = Instant::now();
         if clan_hall::tick_clan_halls(&self.world_data, &self.store, &mut state, epoch_now_i64) {
             clan::tick_clans(
                 &self.world_data,
@@ -1925,6 +1995,7 @@ impl GameRuntime {
             );
         }
         siege::tick_siege_structures(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
+        let clan_siege_structs_us = perf::elapsed_us(t_css);
         if self.opts.checkpoint_interval_ms > 0 {
             if now_ms.saturating_sub(state.last_checkpoint_ms) >= self.opts.checkpoint_interval_ms {
                 if let Ok(mut st) = self.store.lock() {
@@ -1936,6 +2007,20 @@ impl GameRuntime {
             }
         }
 
+        let timing_counts = if collect_timings {
+            let (bots_total, hot_bots, tracked_bots, geo_regions_loaded) =
+                bots::bench_counts(&state.sim.living);
+            Some((
+                bots_total,
+                hot_bots,
+                tracked_bots,
+                geo_regions_loaded,
+                state.char_to_conn.len(),
+                state.npc_world.npcs.len(),
+            ))
+        } else {
+            None
+        };
         self.dispatch_outbound(outbound);
         drop(state);
 
@@ -1957,6 +2042,32 @@ impl GameRuntime {
             ("observer", observer_us.unwrap_or(0)),
         ];
         self.perf.record_tick_total(total_us, &phases);
+        timing_counts.map(|(bots_total, hot_bots, tracked_bots, geo_regions_loaded, players_online, npc_count)| {
+            TickPhaseTimings {
+                total_us,
+                hot_world_us,
+                env_and_pickups_us,
+                combat_skills_effects_us,
+                bots_combat_us,
+                world_misc_us,
+                npc_day_night_spawns_us,
+                npc_lifecycle_us,
+                npc_wander_us,
+                bots_living_world_us,
+                bots_sync_visible_us,
+                siege_manor_festival_us,
+                aoi_refresh_us,
+                clan_siege_structs_us,
+                sqlite_writes_us,
+                was_base_due: base_due,
+                bots_total,
+                hot_bots,
+                tracked_bots,
+                geo_regions_loaded,
+                players_online,
+                npc_count,
+            }
+        })
     }
 }
 
@@ -1992,6 +2103,30 @@ impl GameServer {
         store: Arc<Mutex<WorldStore>>,
         admissions: SessionAdmissionBook,
         sim_config: SimulationConfig,
+    ) -> io::Result<Self> {
+        Self::start_with_sim_inner(opts, world_data, store, admissions, sim_config, true)
+    }
+
+    /// Starts the game server bound to TCP without spawning the background tick
+    /// thread, enabling deterministic zero-sleep tick benchmarking via
+    /// [`GameServer::step_tick_manual`].
+    pub fn start_manual_with_sim(
+        opts: GameServerOptions,
+        world_data: Arc<LoadedWorldData>,
+        store: Arc<Mutex<WorldStore>>,
+        admissions: SessionAdmissionBook,
+        sim_config: SimulationConfig,
+    ) -> io::Result<Self> {
+        Self::start_with_sim_inner(opts, world_data, store, admissions, sim_config, false)
+    }
+
+    fn start_with_sim_inner(
+        opts: GameServerOptions,
+        world_data: Arc<LoadedWorldData>,
+        store: Arc<Mutex<WorldStore>>,
+        admissions: SessionAdmissionBook,
+        sim_config: SimulationConfig,
+        spawn_tick_thread: bool,
     ) -> io::Result<Self> {
         let cell_size = DEFAULT_SPATIAL_CELL_SIZE;
         let mut hot_world = HotWorldEngine::new(cell_size)
@@ -2238,9 +2373,10 @@ impl GameServer {
         };
         let tick_interval = Duration::from_nanos(1_000_000_000u64 / u64::from(tick_hz));
 
-        let tick_thread = match thread::Builder::new()
-            .name("l2-game-tick".to_string())
-            .spawn(move || {
+        let tick_thread = if spawn_tick_thread {
+            Some(match thread::Builder::new()
+                .name("l2-game-tick".to_string())
+                .spawn(move || {
                 let mut next_tick = Instant::now() + tick_interval;
                 let (lock, cvar) = &tick_rt.tick_stop;
                 loop {
@@ -2286,6 +2422,9 @@ impl GameServer {
                 }
                 return Err(err);
             }
+        })
+        } else {
+            None
         };
 
         // Attach only after TCP bind and tick-thread spawn have both succeeded
@@ -2297,13 +2436,79 @@ impl GameServer {
         Ok(Self {
             runtime,
             local_port,
-            tick_thread: Some(tick_thread),
+            tick_thread,
         })
     }
 
     /// Returns the bound TCP port (resolving OS-assigned ephemeral port when `port == 0`).
     pub fn local_port(&self) -> u16 {
         self.local_port
+    }
+
+    /// Executes a single deterministic simulation tick at `virtual_now_ms` and
+    /// returns per-subsystem microsecond timings (for manual benchmark harnesses).
+    pub fn step_tick_manual(&self, dt_sec: f32, virtual_now_ms: u64) -> Option<TickPhaseTimings> {
+        if let Ok(mut state) = self.runtime.state.lock() {
+            state.sim.manual_now_ms = Some(virtual_now_ms);
+        }
+        self.runtime.tick_step_inner(dt_sec, true)
+    }
+
+    /// Teleports online `InWorld` sessions to `coords` using the standard
+    /// [`teleport::teleport_to`] path (for manual benchmark placement).
+    pub fn bench_spread_players_to_coords(&self, coords: &[(i32, i32, i32)]) -> usize {
+        let mut outbound = Vec::new();
+        let moved = {
+            let Ok(mut state) = self.runtime.state.lock() else {
+                return 0;
+            };
+            let mut conns: Vec<u64> = state.char_to_conn.values().copied().collect();
+            conns.sort_unstable();
+            let mut count = 0usize;
+            for (conn_id, &(x, y, z)) in conns.into_iter().zip(coords.iter()) {
+                if teleport::teleport_to(
+                    &self.runtime,
+                    &mut state,
+                    conn_id,
+                    x,
+                    y,
+                    z,
+                    0,
+                    true,
+                    &mut outbound,
+                ) {
+                    count += 1;
+                }
+            }
+            count
+        };
+        self.runtime.dispatch_outbound(outbound);
+        moved
+    }
+
+    /// Starts short in-place movement legs on all online `InWorld` sessions so
+    /// benchmark ticks exercise `step_movement`, `aoi_grid`, and `refresh_all_aoi`.
+    pub fn bench_nudge_players(&self, dx: f32, dy: f32) {
+        let Ok(mut state) = self.runtime.state.lock() else {
+            return;
+        };
+        let ids: Vec<u32> = state.char_to_conn.keys().filter_map(|&id| u32::try_from(id).ok()).collect();
+        for id in ids {
+            if let Some(snap) = state.hot_world.get_entity(id) {
+                let _ = state.hot_world.set_destination(
+                    id,
+                    snap.x + dx,
+                    snap.y + dy,
+                    snap.z,
+                    140.0,
+                );
+            }
+        }
+    }
+
+    /// Returns a shared handle to the runtime performance collector.
+    pub fn perf_collector(&self) -> SharedPerfCollector {
+        Arc::clone(&self.runtime.perf)
     }
 
     /// Returns a snapshot of current tick, player, connection, and hot-entity counters.
