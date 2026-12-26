@@ -141,6 +141,7 @@ pub struct CliOptions {
     pub c4_reference_status: bool,
     pub c4_runtime_target_matrix: bool,
     pub c4_true_audit: bool,
+    pub dump_catalog: Option<PathBuf>,
     pub c4_check: bool,
     pub write_output: bool,
     pub emit_baseline: bool,
@@ -193,6 +194,7 @@ impl Default for CliOptions {
             c4_reference_status: false,
             c4_runtime_target_matrix: false,
             c4_true_audit: false,
+            dump_catalog: None,
             c4_check: false,
             write_output: false,
             emit_baseline: false,
@@ -349,6 +351,10 @@ where
             "--c4-true-audit" => {
                 opts.c4_true_audit = true;
                 opts.mode = "c4-true-audit".to_string();
+            }
+            "--dump-catalog" => {
+                opts.dump_catalog = Some(take_non_empty_path(&mut iter, "--dump-catalog", cwd)?);
+                opts.mode = "dump-catalog".to_string();
             }
             "--write" => opts.write_output = true,
             "--emit-baseline" => opts.emit_baseline = true,
@@ -525,12 +531,13 @@ where
         + usize::from(opts.c4_reference_status)
         + usize::from(opts.c4_runtime_target_matrix)
         + usize::from(opts.c4_true_audit)
+        + usize::from(opts.dump_catalog.is_some())
         + usize::from(opts.strict)
         + usize::from(opts.module.is_some());
     if !opts.help {
         if active_modes > 1 {
             return Err(
-                "Verifier modes (--selftest, --map, --ci-smoke, --ci-guard, --clippy-diff, --check-*, --c4-*, --strict, --module) are mutually exclusive"
+                "Verifier modes (--selftest, --map, --ci-smoke, --ci-guard, --clippy-diff, --check-*, --c4-*, --dump-catalog, --strict, --module) are mutually exclusive"
                     .to_string(),
             );
         }
@@ -604,10 +611,11 @@ where
             && !(opts.check_tables
                 || opts.check_syntax
                 || opts.check_ci_workflows
-                || opts.is_c4_mode())
+                || opts.is_c4_mode()
+                || opts.dump_catalog.is_some())
         {
             return Err(
-                "--root requires --check-tables, --check-syntax, --check-ci-workflows, or a --c4-* mode"
+                "--root requires --check-tables, --check-syntax, --check-ci-workflows, --dump-catalog, or a --c4-* mode"
                     .to_string(),
             );
         }
@@ -676,7 +684,8 @@ pub fn help_text() -> &'static str {
      \x20 --c4-reference-status        Run C4 stale-reference & status guard (--check|--selftest)\n\
      \x20 --c4-runtime-target-matrix   Validate/generate runtime target matrix (--check|--write|--selftest|--dump-counts)\n\
      \x20 --c4-true-audit              Run 6-section canonical C4 completeness & fidelity audit ([--check] [--json] [--data-dir <dir>])\n\
-     \x20 --root <dir>                 Override repo root for --check-* and --c4-* modes\n\
+     \x20 --dump-catalog <out.json>    Export deterministic JSON snapshot of the runtime-loaded C4 catalog\n\
+     \x20 --root <dir>                 Override repo root for --check-*, --c4-*, and --dump-catalog modes\n\
      \x20 --clippy-diff                Run diff-scoped cargo clippy regression guard against --base <ref>\n\
      \x20 --base <git-ref>             Base git ref for --clippy-diff (default: upstream/develop)\n\
      \x20 --ci-smoke                   Run live TCP base-game smoke suite(s) against an isolated l2-server\n\
@@ -729,5 +738,10 @@ mod tests {
         let tcp = parse_args(["--module", "true_c4_tcp", "--check", "counter_talk"], cwd).unwrap();
         assert_eq!(tcp.module, Some(OracleModuleName::TrueC4Tcp));
         assert_eq!(tcp.check_filter.as_deref(), Some("counter_talk"));
+        let dc = parse_args(["--dump-catalog", "out.json", "--data-dir", "data"], cwd).unwrap();
+        assert_eq!(dc.dump_catalog, Some(PathBuf::from("/tmp/out.json")));
+        assert_eq!(dc.data_dir, Some(PathBuf::from("/tmp/data")));
+        assert!(parse_args(["--dump-catalog"], cwd).is_err());
+        assert!(parse_args(["--dump-catalog", "out.json", "--ci-guard"], cwd).is_err());
     }
 }

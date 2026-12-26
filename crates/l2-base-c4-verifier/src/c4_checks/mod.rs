@@ -8,6 +8,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
+pub mod catalog_dump;
 pub mod crosscutting_catalog;
 pub mod crosscutting_data;
 pub mod d2_reconciliation;
