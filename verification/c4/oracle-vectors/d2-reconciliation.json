@@ -208,11 +208,11 @@
         "scope": "data/Items plus data/RaidBoss/c4_grand_bosses.json items[] vs full C4 item snapshot"
       },
       "expected": {
-        "itemFiles": 85,
-        "dataRows": 6401,
-        "uniqueDataIds": 6401,
+        "itemFiles": 86,
+        "dataRows": 6402,
+        "uniqueDataIds": 6402,
         "overlayIds": 3,
-        "fullCatalogIds": 6404,
+        "fullCatalogIds": 6405,
         "duplicateSelfIds": [],
         "missingIds": [
           1308,
@@ -1045,7 +1045,6 @@
           6831,
           6832,
           6833,
-          6842,
           6902,
           6903,
           6917,
@@ -1661,8 +1660,8 @@
           7848,
           7849
         ],
-        "missingCount": 1445,
-        "missingPublicCount": 1434,
+        "missingCount": 1444,
+        "missingPublicCount": 1433,
         "missingFourBuildOnlyIds": [
           7839,
           7840,
@@ -1677,7 +1676,7 @@
           7849
         ],
         "missingByType": {
-          "armor": 75,
+          "armor": 74,
           "weapon": 54,
           "etcitem": 841,
           "questitem": 471,
@@ -1689,7 +1688,7 @@
           "fishingRods": 0,
           "spScrolls": 3,
           "sevenSigns": 2,
-          "other": 1438
+          "other": 1437
         },
         "referenceSets": {
           "recipeIds": 0,

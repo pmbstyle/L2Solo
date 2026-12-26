@@ -24,12 +24,12 @@ use l2_clan_core::clan_rules_ext::{
 };
 use l2_clan_core::lifecycle::{
     alliance_oust_penalty_expiry, check_clan_cancel_dissolve, check_clan_creation, check_clan_exit, check_clan_invite,
-    check_clan_invite_acceptance, check_clan_level_up, check_set_clan_crest,
+    check_clan_invite_acceptance, check_set_clan_crest,
     check_set_clan_privileges, check_set_clan_title, clan_join_cooldown,
     clan_level_requirement, clan_oust_penalty_expiry, evaluate_alliance_cooldowns,
     evaluate_alliance_formation, evaluate_alliance_identity, evaluate_clan_dissolve,
-    ALLIANCE_IDENTITY_FIELDS, CLAN_JOIN_COOLDOWN_MS, CLAN_MAX_LEVEL, CLAN_PRIV_CL_CLAN_WAR,
-    MAX_ALLIANCE_CLANS, MAX_CLAN_CREST_BYTES,
+    evaluate_clan_level_up_tx, ALLIANCE_IDENTITY_FIELDS, ClanLevelUpInput, CLAN_JOIN_COOLDOWN_MS,
+    CLAN_MAX_LEVEL, CLAN_PRIV_CL_CLAN_WAR, MAX_ALLIANCE_CLANS, MAX_CLAN_CREST_BYTES,
 };
 
 fn actor_info(state: &WorldState, conn_id: u64) -> Option<(i64, String, i32, i64, i32)> {
@@ -556,15 +556,23 @@ fn level_up_clan(
                     .iter()
                     .any(|it| it.self_id == pid && !it.equipped && it.amount > 0)
             });
-        match check_clan_level_up(
-            clan.level,
-            clan.leader_id == char_id,
-            clan.dissolving_expiry_time > 0,
-            ch.sp,
+        let tx = evaluate_clan_level_up_tx(&ClanLevelUpInput {
+            level: clan.level,
+            is_leader: clan.leader_id == char_id,
+            dissolving: clan.dissolving_expiry_time > 0,
+            sp: ch.sp,
             adena,
             proof_item_id,
-        ) {
-            Err(code) => Err(code),
+        });
+        match tx.outcome {
+            Err(code) => {
+                debug_assert!(tx.rollback);
+                if tx.rollback {
+                    Err(code)
+                } else {
+                    Err("invalid_level")
+                }
+            }
             Ok(outcome) => {
                 let req = clan_level_requirement(clan.level).expect("checked requirement");
                 match store.level_up_clan_atomic(

@@ -129,6 +129,19 @@
         }
       ]
     },
+    "alliance.management": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "evaluate_alliance_formation"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "evaluate_alliance_cooldowns"
+        }
+      ]
+    },
     "arena.buff_eligibility": {
       "status": "runtime-wired",
       "calls": [
@@ -250,7 +263,20 @@
         },
         {
           "file": "crates/l2-server/src/game_server/clan.rs",
-          "symbol": "check_clan_level_up"
+          "symbol": "evaluate_clan_level_up_tx"
+        }
+      ]
+    },
+    "clan.level_up_cost": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "evaluate_clan_level_up_tx"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "level_up_clan_atomic"
         }
       ]
     },
@@ -357,6 +383,27 @@
         {
           "file": "crates/l2-server/src/game_server/clan_hall.rs",
           "symbol": "evaluate_clan_hall_function_set"
+        }
+      ]
+    },
+    "clan_hall.functions": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "evaluate_clan_hall_function_set"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "evaluate_clan_hall_reserve"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "evaluate_clan_hall_regen"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "clan_hall_can_toggle_door"
         }
       ]
     },
@@ -1390,6 +1437,31 @@
         {
           "file": "crates/l2-server/src/game_server/manor.rs",
           "symbol": "harvest_items"
+        }
+      ]
+    },
+    "manor.order_and_trade": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/persistence.rs",
+          "symbol": "evaluate_manor_trade"
+        },
+        {
+          "file": "crates/l2-server/src/persistence.rs",
+          "symbol": "manor_configure_allowed_at"
+        },
+        {
+          "file": "crates/l2-server/src/persistence.rs",
+          "symbol": "evaluate_manor_reserve"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/manor.rs",
+          "symbol": "is_manor_config_window_open"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/manor.rs",
+          "symbol": "evaluate_manor_tick"
         }
       ]
     },
@@ -2519,6 +2591,27 @@
         {
           "file": "crates/l2-server/src/game_server/combat.rs",
           "symbol": "can_restart_at_castle"
+        }
+      ]
+    },
+    "siege.headquarters_and_siege_skills": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/siege.rs",
+          "symbol": "check_hq_placement"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/siege.rs",
+          "symbol": "siege_hq_max_hp"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/siege.rs",
+          "symbol": "classify_siege_skill"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "validate_siege_aux_skill"
         }
       ]
     },

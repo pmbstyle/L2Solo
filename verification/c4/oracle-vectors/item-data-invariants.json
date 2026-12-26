@@ -47,12 +47,12 @@
         ],
         "unexpectedSubdirectories": [],
         "missingSubdirectories": [],
-        "files": 85,
+        "files": 86,
         "nonArrayFiles": [],
-        "arrayRows": 6401,
+        "arrayRows": 6402,
         "rowsWithoutValidSelfId": 0,
-        "uniqueSelfIds": 6401,
-        "fullCatalogSelfIds": 6404,
+        "uniqueSelfIds": 6402,
+        "fullCatalogSelfIds": 6405,
         "grandBossItemIds": [
           6660,
           6661,
@@ -102,7 +102,7 @@
       },
       "expected": {
         "explicitTrue": 4018,
-        "explicitFalse": 695,
+        "explicitFalse": 696,
         "missingInDataItems": 1688,
         "missingByKind": {
           "Armor.Chain": 71,

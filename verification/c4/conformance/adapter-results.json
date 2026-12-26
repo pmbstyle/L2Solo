@@ -96,10 +96,10 @@
       "executed": 7,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 6,
+      "pass": 7,
       "ruleId": "alliance.management",
-      "supported": 6,
-      "unsupported": 1,
+      "supported": 7,
+      "unsupported": 0,
       "vectors": 7
     },
     {
@@ -206,10 +206,10 @@
       "executed": 13,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 7,
+      "pass": 13,
       "ruleId": "clan.level_up_cost",
-      "supported": 7,
-      "unsupported": 6,
+      "supported": 13,
+      "unsupported": 0,
       "vectors": 13
     },
     {
@@ -276,10 +276,10 @@
       "executed": 16,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 15,
+      "pass": 16,
       "ruleId": "clan_hall.functions",
-      "supported": 15,
-      "unsupported": 1,
+      "supported": 16,
+      "unsupported": 0,
       "vectors": 16
     },
     {
@@ -1266,10 +1266,10 @@
       "executed": 38,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 37,
+      "pass": 38,
       "ruleId": "manor.order_and_trade",
-      "supported": 37,
-      "unsupported": 1,
+      "supported": 38,
+      "unsupported": 0,
       "vectors": 38
     },
     {
@@ -1366,10 +1366,10 @@
       "executed": 16,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 8,
+      "pass": 9,
       "ruleId": "noblesse.grant_and_status",
-      "supported": 8,
-      "unsupported": 8,
+      "supported": 9,
+      "unsupported": 7,
       "vectors": 16
     },
     {
@@ -1546,10 +1546,10 @@
       "executed": 18,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 13,
+      "pass": 14,
       "ruleId": "olympiad.hero_selection_and_status",
-      "supported": 13,
-      "unsupported": 5,
+      "supported": 14,
+      "unsupported": 4,
       "vectors": 18
     },
     {
@@ -2586,10 +2586,10 @@
       "executed": 17,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 8,
+      "pass": 17,
       "ruleId": "siege.headquarters_and_siege_skills",
-      "supported": 8,
-      "unsupported": 9,
+      "supported": 17,
+      "unsupported": 0,
       "vectors": 17
     },
     {
@@ -3168,12 +3168,12 @@
   "totals": {
     "executed": 7339,
     "fail": 0,
-    "pass": 7215,
+    "pass": 7235,
     "rules": 316,
     "rulesWithAdapter": 304,
     "rulesWithAdapterExecution": 296,
-    "supported": 7215,
-    "unsupported": 124,
+    "supported": 7235,
+    "unsupported": 104,
     "vectors": 7446
   },
   "unsupported": [
@@ -3182,54 +3182,6 @@
       "message": "arena.giran_zone: external lisvusArenaZones XML list not in data/",
       "ruleId": "arena.giran_zone",
       "vectorId": "arena-data-audit"
-    },
-    {
-      "file": "clan-hall.json",
-      "message": "clan_hall.functions: door-and-leave covers unmodeled runtime door/leave policy",
-      "ruleId": "clan_hall.functions",
-      "vectorId": "door-and-leave"
-    },
-    {
-      "file": "clan-level.json",
-      "message": "clan.level_up_cost: rollback/atomicity contract not computed by pure check_clan_level_up",
-      "ruleId": "clan.level_up_cost",
-      "vectorId": "levelup-0-to-1-ok"
-    },
-    {
-      "file": "clan-level.json",
-      "message": "clan.level_up_cost: rollback/atomicity contract not computed by pure check_clan_level_up",
-      "ruleId": "clan.level_up_cost",
-      "vectorId": "levelup-1-to-2-ok"
-    },
-    {
-      "file": "clan-level.json",
-      "message": "clan.level_up_cost: rollback/atomicity contract not computed by pure check_clan_level_up",
-      "ruleId": "clan.level_up_cost",
-      "vectorId": "levelup-2-to-3-ok"
-    },
-    {
-      "file": "clan-level.json",
-      "message": "clan.level_up_cost: rollback/atomicity contract not computed by pure check_clan_level_up",
-      "ruleId": "clan.level_up_cost",
-      "vectorId": "levelup-3-to-4-ok"
-    },
-    {
-      "file": "clan-level.json",
-      "message": "clan.level_up_cost: rollback/atomicity contract not computed by pure check_clan_level_up",
-      "ruleId": "clan.level_up_cost",
-      "vectorId": "levelup-4-to-5-ok"
-    },
-    {
-      "file": "clan-level.json",
-      "message": "clan.level_up_cost: sequential runtime atomicity/serialization not verified by pure check_clan_level_up",
-      "ruleId": "clan.level_up_cost",
-      "vectorId": "duplicate-serialization"
-    },
-    {
-      "file": "clan-war.json",
-      "message": "alliance.management: implementation gap/authority audit",
-      "ruleId": "alliance.management",
-      "vectorId": "gap-audit"
     },
     {
       "file": "d2-reconciliation.json",
@@ -3380,12 +3332,6 @@
       "message": "karma.access_restrictions: AltSettings.properties config audit not a pure predicate",
       "ruleId": "karma.access_restrictions",
       "vectorId": "alt-karma-defaults"
-    },
-    {
-      "file": "manor-fishing-rift.json",
-      "message": "manor.order_and_trade: prose authority summary vector",
-      "ruleId": "manor.order_and_trade",
-      "vectorId": "treasury-direction-confirmed"
     },
     {
       "file": "npc-ai.json",
@@ -3545,12 +3491,6 @@
     },
     {
       "file": "olympiad-noblesse.json",
-      "message": "olympiad.hero_selection_and_status: static audit/prose vector 'hero-default-params'",
-      "ruleId": "olympiad.hero_selection_and_status",
-      "vectorId": "hero-default-params"
-    },
-    {
-      "file": "olympiad-noblesse.json",
       "message": "olympiad.hero_selection_and_status: static audit/prose vector 'hero-tiara-circlet-audit'",
       "ruleId": "olympiad.hero_selection_and_status",
       "vectorId": "hero-tiara-circlet-audit"
@@ -3572,12 +3512,6 @@
       "message": "olympiad.hero_selection_and_status: static audit/prose vector 'hero-weapon-passive-pvp-audit'",
       "ruleId": "olympiad.hero_selection_and_status",
       "vectorId": "hero-weapon-passive-pvp-audit"
-    },
-    {
-      "file": "olympiad-noblesse.json",
-      "message": "noblesse.grant_and_status: static audit/prose vector 'noblesse-default-params'",
-      "ruleId": "noblesse.grant_and_status",
-      "vectorId": "noblesse-default-params"
     },
     {
       "file": "olympiad-noblesse.json",
@@ -3824,60 +3758,6 @@
       "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in single-castle vector input",
       "ruleId": "siege.artifacts_and_capture",
       "vectorId": "capture-multi-all-other"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
-      "ruleId": "siege.headquarters_and_siege_skills",
-      "vectorId": "hq-ok"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
-      "ruleId": "siege.headquarters_and_siege_skills",
-      "vectorId": "hq-inactive"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
-      "ruleId": "siege.headquarters_and_siege_skills",
-      "vectorId": "hq-defender"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
-      "ruleId": "siege.headquarters_and_siege_skills",
-      "vectorId": "hq-level-3"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
-      "ruleId": "siege.headquarters_and_siege_skills",
-      "vectorId": "hq-no-zone"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
-      "ruleId": "siege.headquarters_and_siege_skills",
-      "vectorId": "hq-no-hq-zone"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
-      "ruleId": "siege.headquarters_and_siege_skills",
-      "vectorId": "hq-castle-grounds"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
-      "ruleId": "siege.headquarters_and_siege_skills",
-      "vectorId": "hq-water"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
-      "ruleId": "siege.headquarters_and_siege_skills",
-      "vectorId": "hq-already-placed"
     },
     {
       "file": "skill-targets-summon.json",

@@ -6,10 +6,21 @@
 
 pub const NOBLESSE_DEFAULT_MIN_LEVEL: i64 = 75;
 pub const NOBLESSE_TIARA_ITEM_ID: i64 = 7694;
+pub const NOBLESSE_GATE_PASS_ITEM_ID: u32 = 6651;
+pub const HERO_CIRCLET_ITEM_ID: i64 = 6842;
+pub const GRAND_OLYMPIAD_MANAGER_NPC_ID: u32 = 8688;
+pub const MONUMENT_OF_HEROES_NPC_ID: u32 = 8690;
 pub const NOBLESSE_SKILL_IDS: &[i32] = &[325, 326, 327, 1323, 1324, 1325, 1326, 1327];
 pub const HERO_SKILL_IDS: &[i32] = &[395, 396, 1374, 1375, 1376];
 
 pub const OLYMPIAD_INITIAL_POINTS: i64 = 18;
+pub const OLYMPIAD_WEEKLY_POINTS: i64 = 3;
+pub const OLYMPIAD_WEEKLY_BONUS_COUNT: i64 = 4;
+pub const OLYMPIAD_WIN_TRANSFER_DIVISOR: i64 = 3;
+pub const OLYMPIAD_WINDOW_START_HOUR: i64 = 20;
+pub const OLYMPIAD_WINDOW_END_HOUR: i64 = 24;
+pub const OLYMPIAD_HERO_COUNT_PER_CLASS: i64 = 1;
+pub const OLYMPIAD_HERO_DURATION_MONTHS: i64 = 1;
 pub const OLYMPIAD_EXCHANGE_THRESHOLD: i64 = 40;
 pub const OLYMPIAD_EXCHANGE_CAP_POINTS: i64 = 2000;
 pub const OLYMPIAD_GATE_PASSES_PER_POINT: i64 = 1000;
@@ -400,6 +411,12 @@ pub fn hero_weapon_item_flags(item_id: i64) -> Option<HeroWeaponItemFlags> {
 #[inline]
 pub fn is_noblesse_tiara_id(item_id: i64) -> bool {
     item_id == NOBLESSE_TIARA_ITEM_ID
+}
+
+/// Whether `item_id` is the C4 Hero Wings of Destiny Circlet (`6842`).
+#[inline]
+pub fn is_hero_circlet_id(item_id: i64) -> bool {
+    item_id == HERO_CIRCLET_ITEM_ID
 }
 
 /// Season-reset outcome for one Olympiad participant row.

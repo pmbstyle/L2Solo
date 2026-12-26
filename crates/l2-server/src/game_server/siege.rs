@@ -1282,7 +1282,8 @@ use l2_siege_core::catalog_data::{CatalogArtifactDef, CatalogDoorDef, CatalogTow
 use l2_siege_core::rules::{
     check_hq_placement, check_seal_of_ruler, check_wyvern_mount, evaluate_artifact_capture,
     evaluate_siege_guard_respawn, scale_siege_door_hp, siege_hq_max_hp, ADVANCED_HEADQUARTERS,
-    HEADQUARTERS, SEAL, WYVERN_MOUNT_CRYSTAL_COUNT, WYVERN_MOUNT_CRYSTAL_ID, WYVERN_NPC_ID,
+    HEADQUARTERS, SEAL, SIEGE_HQ_NPC_ID, WYVERN_MOUNT_CRYSTAL_COUNT, WYVERN_MOUNT_CRYSTAL_ID,
+    WYVERN_NPC_ID,
 };
 use l2_siege_core::tax::{
     castle_tax_schedule, compute_castle_tax_report, tax_limit_pct, ADEN_CASTLE_ID, MAX_ADENA,
@@ -1297,7 +1298,6 @@ use super::npc_world::NpcInstance;
 pub(super) const INITIAL_CASTLE_DOOR_OBJECT_ID: u32 = 500_000;
 const MAX_CASTLE_DOOR_OBJECT_ID: u32 = 599_999;
 pub(super) const LIFE_CONTROL_TOWER_NPC_ID: u32 = 12314;
-pub(super) const SIEGE_HQ_NPC_ID: u32 = 12024;
 const CONTROL_TOWER_MAX_HP: f64 = 250_000.0;
 const CASTLE_FUNC_DAILY_LEASE_MS: i64 = 86_400 * 1_000;
 const CASTLE_FUNC_WEEKLY_LEASE_MS: i64 = 7 * 86_400 * 1_000;
@@ -3005,6 +3005,49 @@ pub(super) fn is_siege_skill(skill_id: u32) -> bool {
     skill_id == SEAL as u32
         || skill_id == HEADQUARTERS as u32
         || skill_id == ADVANCED_HEADQUARTERS as u32
+}
+
+/// Returns `true` for auxiliary siege skills gated via `classify_siege_skill`:
+/// siege summons (`13`, `299`) and door-only siege weapon skills (`4079`, `4230`).
+pub(super) fn is_siege_aux_skill(skill_id: u32) -> bool {
+    matches!(skill_id, 13 | 299 | 4079 | 4230)
+}
+
+/// Validates auxiliary siege skills (`13`, `299`, `4079`, `4230`) against active siege
+/// participation, attacker side, clan level, and door-only targeting via `classify_siege_skill`.
+pub(super) fn validate_siege_aux_skill(
+    store: &Arc<Mutex<WorldStore>>,
+    state: &WorldState,
+    conn_id: u64,
+    skill_id: u32,
+    target_id: u32,
+) -> Result<(), &'static str> {
+    let Some((player_id, clan_id, is_leader, clan_level)) =
+        actor_clan_leader_level(store, state, conn_id)
+    else {
+        return Err("Character unavailable.");
+    };
+    let Some(psnap) = state.hot_world.get_entity(player_id) else {
+        return Err("Character not in world.");
+    };
+    let (px, py, pz) = (f64::from(psnap.x), f64::from(psnap.y), f64::from(psnap.z));
+    let Some((_castle_id, faction)) = active_siege_participant(state, clan_id, px, py, pz) else {
+        return Err("You are not participating in an active siege.");
+    };
+    let (usable, door_only, _) = l2_siege_core::rules::classify_siege_skill(
+        skill_id as i32,
+        true,
+        faction == SiegeFaction::Attacker,
+        is_leader,
+        clan_level,
+    );
+    if !usable {
+        return Err("You cannot use this siege skill.");
+    }
+    if door_only && !is_castle_door_id(state, target_id) {
+        return Err("This siege skill can only target a castle door.");
+    }
+    Ok(())
 }
 
 pub(super) fn validate_siege_skill_target(
@@ -5441,6 +5484,21 @@ mod tests {
         assert!(validate_siege_skill_target(&runtime.world_data, &runtime.store, &mut state, 3, HEADQUARTERS as u32, atk_id as u32).is_ok());
         let _ = place_siege_hq(&runtime.world_data, &runtime.store, &mut state, 3, 1, HEADQUARTERS as u32, true, &mut out).unwrap();
         assert!(validate_siege_skill_target(&runtime.world_data, &runtime.store, &mut state, 3, HEADQUARTERS as u32, atk_id as u32).is_err());
+
+        // Auxiliary siege skills (13, 299 summons; 4079, 4230 door-only) gated via classify_siege_skill.
+        assert!(validate_siege_aux_skill(&runtime.store, &state, 3, 13, atk_id as u32).is_ok());
+        assert!(validate_siege_aux_skill(&runtime.store, &state, 3, 299, atk_id as u32).is_ok());
+        assert!(validate_siege_aux_skill(&runtime.store, &state, 3, 4079, first_door_oid).is_ok());
+        assert!(validate_siege_aux_skill(&runtime.store, &state, 3, 4230, first_door_oid).is_ok());
+        assert!(validate_siege_aux_skill(&runtime.store, &state, 3, 4079, atk_id as u32).is_err());
+        assert!(validate_siege_aux_skill(&runtime.store, &state, 3, 4230, atk_id as u32).is_err());
+        assert!(validate_siege_aux_skill(&runtime.store, &state, 1, 13, owner_id as u32).is_err());
+        assert!(validate_siege_aux_skill(&runtime.store, &state, 1, 4079, first_door_oid).is_err());
+        let atk_clan = state.sessions.get(&3).unwrap().actor.as_ref().unwrap().clan_id;
+        runtime.store.lock().unwrap().set_clan_level(atk_clan, 3).unwrap();
+        assert!(validate_siege_aux_skill(&runtime.store, &state, 3, 13, atk_id as u32).is_err());
+        assert!(validate_siege_aux_skill(&runtime.store, &state, 3, 4079, first_door_oid).is_err());
+        runtime.store.lock().unwrap().set_clan_level(atk_clan, 4).unwrap();
 
         // Capture castle via Seal -> clears prior castle_functions row and despawns HQ!
         let _ = apply_damage_to_door(&mut state, atk_id as u32, first_door_oid, door_snap.max_hp as i32, &mut out);

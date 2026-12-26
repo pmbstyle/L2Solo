@@ -8,6 +8,8 @@ pub const MIN_CLAN_LEVEL: i32 = 4;
 pub const SEAL: i32 = 246;
 pub const HEADQUARTERS: i32 = 247;
 pub const ADVANCED_HEADQUARTERS: i32 = 326;
+/// C4 Siege Headquarters NPC template ID (`data/Npcs/npcs.json`).
+pub const SIEGE_HQ_NPC_ID: u32 = 12024;
 /// C4 Siege Headquarters NPC (`12024`) base max HP; Advanced HQ (`326`) doubles it.
 pub const SIEGE_HQ_BASE_MAX_HP: i64 = 158_000;
 /// Maximum attacking clans allowed per C4 castle siege.
