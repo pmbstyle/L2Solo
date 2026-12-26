@@ -1075,6 +1075,9 @@ pub(super) fn relay_command_channel_speak(
         let Some(cc) = state.sim.parties.command_channel_for_char(speaker_char) else {
             return false;
         };
+        if !cc.active {
+            return false;
+        }
         cc.party_ids
             .iter()
             .filter_map(|pid| state.sim.parties.members_of(*pid))
@@ -2269,6 +2272,11 @@ mod command_channel_tests {
         let mut out = Vec::new();
         runtime.on_command_channel_command(&mut state, 1, "create", &mut out);
         assert!(state.sim.parties.command_channel_for_char(c1).is_some());
+        assert!(!state.sim.parties.command_channel_for_char(c1).unwrap().active);
+        // Inactive 1-party command channel must reject CC chat until a 2nd party joins.
+        out.clear();
+        assert!(!relay_command_channel_speak(&mut state, 1, "HeadlessCcA1", "Too early", &mut out));
+        assert!(out.is_empty());
 
         // Invite requires consent: target is NOT forced into CC before .cc accept.
         out.clear();

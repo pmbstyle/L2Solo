@@ -2376,9 +2376,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d9.chat_channels_all",
         domain: DomainId::Domain9,
         title: "All chat channels (All, Shout, Trade, Party, Clan, Ally, Whisper, Hero Voice, Command Channel)",
-        status: ContractStatus::SmokeOnly,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_services_world::chat_channels_all"],
-        gap_reason: "Live TCP verifies All/Shout/Trade/Party/Clan/Whisper routing (incl. empty/self/offline whisper), speaker_id checks, range scoping, Ally/CC/Hero negative guards, and flood guard; positive Ally/Command Channel delivery requires Clan Lv5+ proof items (1419/3874/3870) and positive Hero Voice requires an active Olympiad Hero across a 30-day cycle (unobtainable on a fresh unseeded server without SQL writes).",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2403,9 +2403,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d9.evaluate_recommend",
         domain: DomainId::Domain9,
         title: "Evaluate / Recommend (0xb9)",
-        status: ContractStatus::SmokeOnly,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_services_world::evaluate_recommend"],
-        gap_reason: "Live TCP verifies Recommend(0xb9) + ActionUse(0x28), Lv1/9/10/20/40 tiers, invalid/self/duplicate/exhausted guards, UserInfo/CharInfo actor-filtered updates, and relog persistence; UTC day+1 reset/decay requires +24h clock jump and 255 TargetFull cap requires 255 distinct same-day characters (both unit-tested on WorldStore).",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
