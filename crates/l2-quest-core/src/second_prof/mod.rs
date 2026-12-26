@@ -869,6 +869,10 @@ mod tests {
             })
             .collect();
         assert_eq!(removed, vec![[100, 200, -300], [60, 160, -300]]);
+        assert!(out
+            .actions
+            .iter()
+            .any(|a| matches!(a, SecondProfAction::ClearRadars)));
     }
 
     #[test]

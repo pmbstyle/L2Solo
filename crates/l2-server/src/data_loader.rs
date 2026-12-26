@@ -5568,8 +5568,13 @@ fn append_synthetic_gatekeeper_templates(out: &mut HashMap<u32, Arc<NpcTemplate>
 }
 
 fn append_synthetic_gatekeeper_spawns(out: &mut Vec<NpcSpawnArea>) {
+    let static_ids: HashSet<u32> = out
+        .iter()
+        .flat_map(|a| a.spawns.iter().map(|s| s.self_id))
+        .collect();
     let late_spawns = LATE_TOWN_NPC_SPAWNS
         .iter()
+        .filter(|&&(self_id, ..)| !static_ids.contains(&self_id))
         .map(|&(self_id, name, _, _, loc_x, loc_y, loc_z, head)| NpcSpawnDef {
             self_id,
             name: name.to_string(),
@@ -6451,7 +6456,8 @@ mod tests {
         // + 2 service NPCs (90001, 90002; 8126 now backed by c4_service_npcs.json) = 3,880.
         // + 9 C4 600-series quest NPCs (8388, 8517, 8518, 8519, 8521, 8522, 8539, 8540, 8683) = 3,889.
         // + 7 synthetic Wyvern Managers (8162..=8167, 8446) = 3,896.
-        assert_eq!(world.npc_templates.len(), 3896);
+        // + 24 net new C4 quest NPCs in c4_quest_content.json (8256 replaces synthetic entry) = 3,920.
+        assert_eq!(world.npc_templates.len(), 3920);
 
         let overlay = read_json_file(&data_dir.join("RaidBoss").join("c4_grand_bosses.json"))
             .expect("read grand boss overlay");
@@ -6799,9 +6805,10 @@ mod tests {
         // stats, including grand-boss rows from c4_grand_bosses.json#skillRows.
         // Synthetic gatekeeper/Seven Signs templates add none of these.
         // + 9 C4 600-series quest NPCs carrying traits.race = 2,374.
+        // + 25 C4 quest NPCs carrying traits.race = 2,399 (incl. +1 animal 8706, +2 undead 8453/8538).
         assert_eq!(
             templates.iter().filter(|t| !t.race.is_empty()).count(),
-            2374,
+            2399,
             "templates with traits.race"
         );
         assert_eq!(
@@ -6809,12 +6816,12 @@ mod tests {
                 .iter()
                 .filter(|t| l2_hot_combat_core::race_stat(&t.race).is_some())
                 .count(),
-            796,
+            797,
             "templates mapping to a race bonus stat"
         );
         assert_eq!(
             templates.iter().filter(|t| t.undead).count(),
-            365,
+            367,
             "undead templates under NpcTraits.isUndead"
         );
         assert_eq!(
