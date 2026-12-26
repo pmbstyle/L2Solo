@@ -21,7 +21,7 @@
 | Runtime-only mismatch | 0 rules / 0 vectors / 0 new-finding |
 | Conformance status | pass 272 / fail 0 / unsupported 35 / not-executed 9 |
 | Adapter | handled 7339 / supported 7250 / pass 7250 / fail 0 / unsupported 89 |
-| Crosswalk | 1 entries / 1 explained runtime-lag / 0 unsupported |
+| Crosswalk | 0 entries / 0 explained runtime-lag / 0 unsupported |
 | Blocking / existing tests | 271 PASS / 40/40 tests |
 | Sign-off | lead-decided (userSignOffRequired=false); required 3; pending 0; signed-off 3; rejected 0 |
 
@@ -391,7 +391,7 @@ Lead-decided sign-off: userSignOffRequired=false; every sign-off item is signed-
 - 0 new-finding: all 0 mismatch rules / 0 mismatch vectors are documented divergence or runtime parity lag; no new semantic target is introduced in the Goal v14 Lean-complete reference-perfect baseline (target-vector mismatches such as magic.resist_outcome remain explained by the crosswalk as frozen adapter/runtime lag).
 - Mismatch: 0 rules / 0 vectors / 0 new-finding; conformance: pass 272 / fail 0 / unsupported 35 / not-executed 9.
 - Adapter: handled 7339 / supported 7250; existing-oracle executed 549 / file-level 626; union 7301..7301 / 7446 (98.05%).
-- Crosswalk: 1 entries / 1 explained runtime-lag / 0 unsupported; explained runtime-lag rules: party.reward_scope.
+- Crosswalk: 0 entries / 0 explained runtime-lag / 0 unsupported; explained runtime-lag rules: .
 - Blocking: 271 pass; existing tests: 40/40 pass (fail 0).
 - Handoff status rows: runtime-handoff 265; data-handoff 0 (eliminated; dataGaps=0).
 - Sources: verification/c4/conformance/conformance-report.json mismatchAnalysis + rules[].divergenceAssessment; verification/c4/conformance/adapter-results.json. verification/c4/conformance/vector-mismatches.json is absent in this tree; mismatch data is derived from conformance-report.json. No Rust runtime/data/live change is claimed in Goal v14 Lean completeness or the Goal v15 runtime handoff.

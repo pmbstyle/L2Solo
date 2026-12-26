@@ -35,8 +35,8 @@
         "bytes": 741147
       },
       "divergence-crosswalk.json": {
-        "sha256": "ff7ea26ce0b2e686c208c8207b781124bc6516c3c89a7360a5585d6016982961",
-        "bytes": 1274
+        "sha256": "be85fc57a89403adf0af33d5c643b45449c07245f2670652fd6219ff80b41db6",
+        "bytes": 696
       },
       "model-corrections.json": {
         "sha256": "4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a",
@@ -1262,20 +1262,8 @@
   "divergenceCrosswalk": {
     "source": "divergence-crosswalk.json",
     "present": true,
-    "entries": [
-      {
-        "ruleId": "party.reward_scope",
-        "verdict": "explained",
-        "divergenceIds": [
-          "party.reward_scope#1"
-        ],
-        "applied": false,
-        "note": "v2.1 canonical strict 3-D 1500 reward range and 10-entry/>=20/truncation+remainder party pipeline applied in C4Spec/vectors; frozen runtime keeps 2500 2-D and legacy party pipeline (party.reward_scope#1). Quest credit 2500/400 and pet radius 2500 remain separate. Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
-      }
-    ],
-    "unappliedRuleIds": [
-      "party.reward_scope"
-    ]
+    "entries": [],
+    "unappliedRuleIds": []
   },
   "modelCorrections": {
     "source": "model-corrections.json",
@@ -5004,9 +4992,7 @@
     "violations": [],
     "status": "pass"
   },
-  "warnings": [
-    "divergence-crosswalk.json entry for party.reward_scope has no current adapter mismatch or unsupported vectors (stale or already fixed)"
-  ],
+  "warnings": [],
   "rules": [
     {
       "ruleId": "death.exp_loss_brackets",

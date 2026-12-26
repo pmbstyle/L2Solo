@@ -12,7 +12,7 @@
 - Blocking gate: **PASS**; blocking rules configured: **271**.
 - Mismatch candidates: **0** vector(s) across **0** rule(s): documented divergences **0** rule(s) / 0 vector(s), new findings **0** rule(s) / **0** vector(s); unsupported (adapter limitations): **89** across **35** rule(s).
 - Model correction status: **0** pending model correction rule(s); follow-up **0**; open **0**.
-- Provenance: mapping.json `ac9314ed777d4151ecb2b195b99d07a2a9425dbf19c901c217e9b4ccbd74c31f`; adapter-results.json `2a75b951f8773efdc4853fe1122c125dc2444222f1ad06b41d397f5b549844ca`; existing-test-results.json `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6`; blocking-rules.json `b58983935bd34637a64bb4fd6e1050f57475e6429a56bc75513ab79e808bd07f`; reference-divergences.json `6349e14c877043102ea4fe88457c4d4f6b9fc37136d762eeda770305d722ad4c`; divergence-crosswalk.json `ff7ea26ce0b2e686c208c8207b781124bc6516c3c89a7360a5585d6016982961`; model-corrections.json `4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a`; handoff-notes.md `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e`.
+- Provenance: mapping.json `ac9314ed777d4151ecb2b195b99d07a2a9425dbf19c901c217e9b4ccbd74c31f`; adapter-results.json `2a75b951f8773efdc4853fe1122c125dc2444222f1ad06b41d397f5b549844ca`; existing-test-results.json `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6`; blocking-rules.json `b58983935bd34637a64bb4fd6e1050f57475e6429a56bc75513ab79e808bd07f`; reference-divergences.json `6349e14c877043102ea4fe88457c4d4f6b9fc37136d762eeda770305d722ad4c`; divergence-crosswalk.json `be85fc57a89403adf0af33d5c643b45449c07245f2670652fd6219ff80b41db6`; model-corrections.json `4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a`; handoff-notes.md `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e`.
 
 ## Model correction status (lead decisions)
 
@@ -41,7 +41,7 @@ This draft reflects the state at the provenance hashes above (final regeneration
 - Mismatch candidates: **0** vector(s) across **0** rule(s): **0** documented-divergence rule(s) (0 vector(s)) and **0** new finding rule(s) (0 vector(s)).
 - Existing C4 Rust test failures: **0** (separate from divergence cross-reference; runtime/test regressions).
 - Unsupported vectors (adapter limitations, not mismatches): **89** across **35** rule(s); matching documented divergence ids on **16** rule(s).
-- Divergence crosswalk entries: **1** (unapplied/stale: `party.reward_scope`).
+- Divergence crosswalk entries: **0**.
 
 ### 1.1 Mismatch candidates by assessment
 

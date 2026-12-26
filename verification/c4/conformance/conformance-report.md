@@ -13,7 +13,7 @@
 | runtime-wiring.json | `0f2a097d7d4adf92b3f0fe32f28d4f2c14a364b18da2ac628384f0a3d45b55a5` | 92,490 |
 | handoff-notes.md | `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e` | 65,969 |
 | verification/c4/reference-divergences.json | `6349e14c877043102ea4fe88457c4d4f6b9fc37136d762eeda770305d722ad4c` | 741,147 |
-| divergence-crosswalk.json | `ff7ea26ce0b2e686c208c8207b781124bc6516c3c89a7360a5585d6016982961` | 1,274 |
+| divergence-crosswalk.json | `be85fc57a89403adf0af33d5c643b45449c07245f2670652fd6219ff80b41db6` | 696 |
 | model-corrections.json | `4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a` | 26,456 |
 
 ## Overall summary
@@ -429,7 +429,7 @@ Adapter mismatch candidates are cross-referenced read-only against Goal 5 `verif
 
 - Mismatch candidates: **0** vector(s) across **0** rule(s) (documented: **0** rule(s) / 0 vector(s); new findings: **0** rule(s) / 0 vector(s)).
 - Unsupported vectors: **89** across **35** rule(s); with matching documented divergence ids: **16** rule(s).
-- Divergence crosswalk entries: **1** (unapplied/stale: `party.reward_scope`).
+- Divergence crosswalk entries: **0**.
 
 ### Documented divergences (confirm; not new) (0 rules)
 
@@ -537,7 +537,3 @@ Violations: none.
 - Divergence cross-reference is advisory triage: rule-level matching against `reference-divergences.json` plus hand-maintained `divergence-crosswalk.json` verdicts. It never edits divergence entries, and a documented label still requires confirmation.
 - Model-correction flags come from `model-corrections.json` (lead decisions D-01..D-11): rules whose decision status/flag marks them pending model correction must not be treated as final canonical models and are excluded from blocking while pending; follow-up/open decisions remain advisory limitations. Pending state is data-driven (no hardcoded decision ids): flipping a decision to final in `model-corrections.json` and regenerating resolves the pending state without code changes.
 - `--blocking` enforces only the explicit blocking group; a green run is not a full formal-proof substitute for the Lean/refinement pipelines.
-
-### Warnings (1)
-
-- divergence-crosswalk.json entry for party.reward_scope has no current adapter mismatch or unsupported vectors (stale or already fixed)

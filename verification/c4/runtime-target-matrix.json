@@ -1174,11 +1174,11 @@
         "newFindingVectors": 0
       },
       "crosswalk": {
-        "entries": 1,
-        "explained": 1,
-        "explainedRuntimeLag": 1,
+        "entries": 0,
+        "explained": 0,
+        "explainedRuntimeLag": 0,
         "unsupported": 0,
-        "unapplied": 1
+        "unapplied": 0
       },
       "blocking": {
         "rules": 271,
@@ -1277,9 +1277,9 @@
           "rulesAllUnsupported": 7
         },
         "crosswalk": {
-          "entries": 1,
-          "explained": 1,
-          "explainedRuntimeLag": 1,
+          "entries": 0,
+          "explained": 0,
+          "explainedRuntimeLag": 0,
           "unsupported": 0
         },
         "blocking": 271,
@@ -5855,9 +5855,9 @@
         "rulesAllUnsupported": 7
       },
       "crosswalk": {
-        "entries": 1,
-        "explained": 1,
-        "explainedRuntimeLag": 1,
+        "entries": 0,
+        "explained": 0,
+        "explainedRuntimeLag": 0,
         "unsupported": 0
       },
       "blocking": 271,
@@ -5896,15 +5896,13 @@
     },
     "mismatchRules": [],
     "crosswalk": {
-      "entryCount": 1,
-      "explainedCount": 1,
-      "explainedRuntimeLagCount": 1,
+      "entryCount": 0,
+      "explainedCount": 0,
+      "explainedRuntimeLagCount": 0,
       "explainedNonLagCount": 0,
       "unsupportedCount": 0,
-      "unappliedCount": 1,
-      "explainedLagRules": [
-        "party.reward_scope"
-      ],
+      "unappliedCount": 0,
+      "explainedLagRules": [],
       "explainedNonLagRules": [],
       "unsupportedRules": [],
       "runtimeLagDefinition": "verdict === explained && truthy public issue (same derivation as check-reference-status.mjs)"

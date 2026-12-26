@@ -177,11 +177,11 @@
       "newFindingVectors": 0
     },
     "crosswalk": {
-      "entries": 1,
-      "explained": 1,
-      "explainedRuntimeLag": 1,
+      "entries": 0,
+      "explained": 0,
+      "explainedRuntimeLag": 0,
       "unsupported": 0,
-      "unapplied": 1
+      "unapplied": 0
     },
     "blocking": {
       "rules": 271,
