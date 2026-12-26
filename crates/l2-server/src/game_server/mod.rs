@@ -94,7 +94,6 @@ mod shortcuts;
 mod simulation;
 mod skill_enchant;
 mod skill_requirements;
-mod skill_enchant;
 mod skills;
 mod skills_list;
 mod spoil_sweep;

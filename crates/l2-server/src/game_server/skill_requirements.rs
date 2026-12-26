@@ -191,7 +191,13 @@ pub(super) fn active_skill_requirement_failure(
     }
     let gear = GearRequirementContext::from_actor(world_data, actor);
     let _ = level;
-    let seed_count = super::effects::active_elemental_seed_count(&session.effects, state.wall_clock.now_ms());
+    let now_ms = state.wall_clock.now_ms();
+    let seed_count = session
+        .elemental_seeds
+        .iter()
+        .filter(|(_, exp)| *exp > now_ms)
+        .count()
+        .max(super::effects::active_elemental_seed_count(&session.effects, now_ms));
     if let Some(msg) = requirement_failure_text(
         store,
         actor.seated,

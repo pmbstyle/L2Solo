@@ -204,7 +204,6 @@ pub(super) struct PlayerActiveCast {
     pub is_cleanse_skill: bool,
     pub is_create_item_skill: bool,
     pub is_aura_enemy: bool,
-    pub is_seed_skill: bool,
     pub unlock_door_chance: f64,
     pub landing_kind: CastLandingKind,
     pub area_radius: f64,
@@ -829,14 +828,7 @@ fn begin_skill_cast(
         return;
     }
 
-    let owned_skill_level = state
-        .sessions
-        .get(&conn_id)
-        .and_then(|s| s.known_skills.get(&(skill_id as i32)).map(|&(lv, _)| lv))
-        .unwrap_or(level_def.level);
-    let raw_base_mp = semantic.mp_consume.unwrap_or(level_def.mp);
-    let (_, base_mp) =
-        l2_skills_core::enchant_skill::enchant_power_mp_override(owned_skill_level, 0.0, raw_base_mp);
+    let base_mp = semantic.mp_consume.unwrap_or(level_def.mp);
     let magic_skill = semantic.is_magic.unwrap_or(def.spell);
     let mp_mul = if magic_skill {
         mods.magic_mp_consume_mul * gear_magic_mp_mul
@@ -1141,17 +1133,7 @@ fn begin_skill_cast(
         0
     };
 
-    let owned_power_level = state
-        .sessions
-        .get(&conn_id)
-        .and_then(|s| s.known_skills.get(&(skill_id as i32)).map(|&(lv, _)| lv))
-        .unwrap_or(level_def.level);
-    let raw_base_power = semantic.power.unwrap_or(level_def.power);
-    let (base_power, _) = l2_skills_core::enchant_skill::enchant_power_mp_override(
-        owned_power_level,
-        raw_base_power,
-        0.0,
-    );
+    let base_power = semantic.power.unwrap_or(level_def.power);
     let landing_kind = CastLandingKind::from_skill_type(&semantic.skill_type);
     let power = match landing_kind {
         CastLandingKind::Heal
@@ -1199,7 +1181,6 @@ fn begin_skill_cast(
     let spoil_on_hit = semantic.spoil_on_hit;
     let is_create_item_skill = semantic.skill_type == "createItem";
     let is_aura_enemy = semantic.source_target.as_deref() == Some("aura") && semantic.target == "enemy";
-    let is_seed_skill = semantic.skill_type == "seed";
     let unlock_door_chance = semantic.unlock_door_chance.unwrap_or(0.0);
     let is_resurrect_skill =
         semantic.skill_type == "resurrect" && is_supported_resurrect_skill(skill_id);
@@ -1295,7 +1276,6 @@ fn begin_skill_cast(
             is_cleanse_skill,
             is_create_item_skill,
             is_aura_enemy,
-            is_seed_skill,
             unlock_door_chance,
             landing_kind,
             area_radius,
@@ -3232,6 +3212,32 @@ pub(super) fn tick_player_skill_cast(
                         state.npc_world.show_monster_level,
                         outbound,
                     );
+                }
+                if cast.target_is_party && !reflected_to_caster && !is_hostile_aoe {
+                    let radius = if cast.area_radius > 0.0 {
+                        cast.area_radius
+                    } else {
+                        1000.0
+                    };
+                    for (tid, _) in party_member_targets(state, conn_id, player_id, radius) {
+                        if tid == cast.target_id || (reflected_to_caster && tid == player_id) {
+                            continue;
+                        }
+                        if super::effects::apply_skill_effect_to_target(
+                            world_data,
+                            store,
+                            state,
+                            player_id,
+                            tid,
+                            cast.skill_id,
+                            cast.skill_level,
+                            now_ms,
+                            state.npc_world.show_monster_level,
+                            outbound,
+                        ) {
+                            effect_landed = true;
+                        }
+                    }
                 }
             }
             if !landing_rejected {
@@ -7509,7 +7515,6 @@ mod tests {
             is_cleanse_skill: false,
             is_create_item_skill: false,
             is_aura_enemy: false,
-            is_seed_skill: false,
             unlock_door_chance: 0.0,
             landing_kind: CastLandingKind::None,
             area_radius: 0.0,
@@ -8241,7 +8246,6 @@ mod tests {
             is_cleanse_skill: false,
             is_create_item_skill: false,
             is_aura_enemy: false,
-            is_seed_skill: false,
             unlock_door_chance: 0.0,
             landing_kind,
             area_radius: 0.0,
@@ -9153,7 +9157,6 @@ mod tests {
             is_cleanse_skill: false,
             is_create_item_skill: false,
             is_aura_enemy: false,
-            is_seed_skill: false,
             unlock_door_chance: 0.0,
             landing_kind: CastLandingKind::Heal,
             area_radius: 0.0,
@@ -10458,7 +10461,6 @@ mod tests {
         sess.effects.push(make_paralyze(9991, "paralyze", true, 51));
         let purify_cast = PlayerActiveCast {
             is_aura_enemy: false,
-            is_seed_skill: false,
             unlock_door_chance: 0.0,
             skill_id: 1018,
             skill_level: 3,
@@ -10846,7 +10848,6 @@ mod tests {
         //    with 5606 (Branch of The Mother Tree - Magic Damage) must NEVER deal bonus damage to caster.
         let mut aura_cast = PlayerActiveCast {
             is_aura_enemy: false,
-            is_seed_skill: false,
             unlock_door_chance: 0.0,
             skill_id: 1171,
             skill_level: 1,
@@ -11019,7 +11020,6 @@ mod tests {
 
         let make_cast = |skill_id: u32, is_corpse_target: bool, landing_kind: CastLandingKind, is_res: bool| PlayerActiveCast {
             is_aura_enemy: false,
-            is_seed_skill: false,
             unlock_door_chance: 0.0,
             skill_id,
             skill_level: 1,
@@ -11222,6 +11222,8 @@ mod tests {
         state.sessions.get_mut(&tconn).unwrap().actor.as_mut().unwrap().level = 77;
 
         let make_bluff = |land_at_ms: u64| PlayerActiveCast {
+            is_aura_enemy: false,
+            unlock_door_chance: 0.0,
             skill_id: 358,
             skill_level: 1,
             target_id,
@@ -11409,6 +11411,8 @@ mod tests {
         let _ = state.hot_world.set_position(player_id, 100_000.0, 100_000.0, -3500.0);
 
         let make_aoe = |skill_id: u32, skill_level: i32, target_id: u32, is_aura: bool, is_damage: bool, radius: f64, land_at_ms: u64| PlayerActiveCast {
+            is_aura_enemy: false,
+            unlock_door_chance: 0.0,
             skill_id,
             skill_level,
             target_id,

@@ -3172,7 +3172,7 @@ pub(super) fn start_player_melee_swing(
         soulshot: swung_with_soulshot,
         soulshot_grade_flag,
     };
-    let mut outcome = resolve_melee_hit(
+    let outcome = resolve_melee_hit(
         &attacker,
         &defender,
         pos_ctx,
@@ -9211,7 +9211,6 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             is_cleanse_skill: false,
             is_create_item_skill: false,
             is_aura_enemy: false,
-            is_seed_skill: false,
             unlock_door_chance: 0.0,
             landing_kind: super::super::skills::CastLandingKind::None,
             area_radius: 0.0,

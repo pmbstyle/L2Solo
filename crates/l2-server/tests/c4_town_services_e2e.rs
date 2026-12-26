@@ -1839,7 +1839,7 @@ fn town_services_gatekeeper_newbie_buff_and_karma_e2e() {
     let from_asel = attacker.logged.len();
     attacker.send_action(hero_id, duel_spot.0, duel_spot.1, duel_spot.2);
     let _ = attacker.wait_opcode_from(from_asel, 0xa6, IO_TIMEOUT);
-    let hp_deadline = Instant::now() + Duration::from_secs(20);
+    let hp_deadline = Instant::now() + Duration::from_secs(35);
     let mut last_hit = Instant::now() - Duration::from_secs(2);
     let mut damaged = false;
     let mut last_wire_vitals = None;

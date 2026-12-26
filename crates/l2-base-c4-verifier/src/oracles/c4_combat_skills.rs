@@ -39,9 +39,6 @@ use l2_c4_rules_core::{
     calc_resurrect_restore_pct, calc_skill_effect_success_rate, death_exp_loss_bps,
     plan_npc_death_drop, NpcDeathDropCandidate, NpcDeathDropInput, STAT_MEN, STAT_NONE,
 };
-use l2_cold_world_core::death::{
-    c4_death_penalty, derive_death_penalty_context, DeathContextInputs, DeathSourceKind,
-};
 use l2_cold_world_core::pk_drop::{pk_drop_enabled, roll_pk_drop_plan, PkDropCandidate, PK_DROP_MAX_DROPS, PK_DROP_MIN_PK};
 use l2_cold_world_core::rng::SliceRng;
 use l2_cold_world_core::resurrect::resurrect_recovery_percent;
@@ -155,7 +152,7 @@ impl DecodedAttack {
     }
 }
 
-fn decode_attack_packet(body: &[u8]) -> Option<DecodedAttack> {
+fn decode_attack_packet_local(body: &[u8]) -> Option<DecodedAttack> {
     if body.len() < 28 || body[0] != 0x05 {
         return None;
     }
@@ -324,7 +321,7 @@ fn collect_melee_attacks(
         attacker.pump(Duration::from_millis(120));
         let batch: Vec<DecodedAttack> = attacker
             .packets_from(seen_idx)
-            .filter_map(|p| decode_attack_packet(&p.body))
+            .filter_map(|p| decode_attack_packet_local(&p.body))
             .filter(|a| a.src_id == attacker_id && a.dest_id == target_id)
             .collect();
         seen_idx = attacker.next_seq();
@@ -2378,7 +2375,7 @@ fn raise_clan_to_lv3(
     c.wait_packet(seq_cr, timeout, |p| matches!(p.opcode, Some(0x0f) | Some(0x04) | Some(0x4a)))?;
     c.pump(Duration::from_millis(200));
     admin_give_adena(c, char_name, 10_000_000, timeout)?;
-    admin_give_sp(c, char_name, 2_000_000, timeout)?;
+    send_admin_give_sp(c, char_name, 2_000_000, timeout)?;
     let _ = admin_shop_buy(c, "supply-misc", 1419, 1, timeout)?;
     let _ = talk_to_npc_at(c, TI_GRAND_MASTER_BITZ_ID, TI_GRAND_MASTER_SPOT, timeout)?;
     for target_lv in 1..=3 {
