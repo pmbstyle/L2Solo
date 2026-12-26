@@ -254,6 +254,7 @@ fn party_huntable_target(
     bx: f64,
     by: f64,
     bz: f64,
+    leader_anchor_xy: Option<(f64, f64)>,
     exclude_tid: Option<u32>,
     epoch_now: u64,
 ) -> Option<u32> {
@@ -273,9 +274,19 @@ fn party_huntable_target(
             return None;
         }
         let snap = state.hot_world.get_entity(tid)?;
-        let dist = distance_2d(bx, by, f64::from(snap.x), f64::from(snap.y));
-        if dist > PVE_SEARCH_RADIUS_FALLBACK || (bz - f64::from(snap.z)).abs() > 800.0 {
+        let mx = f64::from(snap.x);
+        let my = f64::from(snap.y);
+        let mz = f64::from(snap.z);
+        let dist = distance_2d(bx, by, mx, my);
+        if dist > PVE_SEARCH_RADIUS_FALLBACK || (bz - mz).abs() > 800.0 {
             return None;
+        }
+        // Keep party-engaged targets inside COMPANION_TETHER_DIST of the leader anchor
+        // so the companion never ping-pongs across the 900u tether boundary.
+        if let Some((lx, ly)) = leader_anchor_xy {
+            if distance_2d(lx, ly, mx, my) > COMPANION_TETHER_DIST {
+                return None;
+            }
         }
         Some(tid)
     };
@@ -530,6 +541,7 @@ fn select_mob_target(
             if let Some((_, lx, ly, _, leader_alive)) = companion_anchor {
                 let leader_dist = distance_2d(lx, ly, nx, ny);
                 if (!leader_alive && !attacking_me)
+                    || (party_engaged && leader_dist > COMPANION_TETHER_DIST)
                     || (!attacking_me && !party_engaged && leader_dist > COMPANION_ASSIST_RADIUS)
                 {
                     continue;
@@ -1164,20 +1176,23 @@ fn tick_single_bot_pve(
         }
         // Only pivot away from a valid current target when a human party member
         // actively engages another huntable, non-blacklisted, in-range mob.
-        if companion_anchor.is_some() && !mob_engaged_by_party_human(state, tid, bot_id) {
-            if let Some(better) = party_huntable_target(
-                world_data,
-                state,
-                bot_id,
-                entity,
-                bx,
-                by,
-                bz,
-                Some(tid),
-                epoch_now,
-            ) {
-                pivot_target = Some(better);
-                return false;
+        if let Some((_, lx, ly, _, _)) = companion_anchor {
+            if !mob_engaged_by_party_human(state, tid, bot_id) {
+                if let Some(better) = party_huntable_target(
+                    world_data,
+                    state,
+                    bot_id,
+                    entity,
+                    bx,
+                    by,
+                    bz,
+                    Some((lx, ly)),
+                    Some(tid),
+                    epoch_now,
+                ) {
+                    pivot_target = Some(better);
+                    return false;
+                }
             }
         }
         true
@@ -2167,15 +2182,216 @@ mod tests {
         let mut state = runtime.state.lock().unwrap();
         let leader_id = 701i64;
         let bot_id = 2_000_701i64;
+        let bot_entity = bot_id as u32;
         state.char_to_conn.insert(leader_id, 1);
-        state.sim.parties.insert_test_party(leader_id, 0, &[(leader_id, "Leader"), (bot_id, "Companion")]);
+        state
+            .sim
+            .parties
+            .insert_test_party(leader_id, 0, &[(leader_id, "Leader"), (bot_id, "Companion")]);
+
+        // Spawn a real huntable monster template from world_data outside peace zones.
+        let monster_tmpl = runtime
+            .world_data
+            .npc_templates
+            .values()
+            .find(|t| t.kind == "Monster" && t.is_attackable() && t.is_killable() && !t.raid_boss)
+            .cloned()
+            .expect("real Monster template in world_data");
+        let guard_tmpl = runtime
+            .world_data
+            .npc_templates
+            .values()
+            .find(|t| t.kind == "Guard")
+            .cloned()
+            .expect("real Guard template in world_data");
+        let mob_id = 1_000_710u32;
+        let guard_id = 1_000_711u32;
+        let (bx, by, bz) = (120_000.0_f64, 120_000.0_f64, -3_000.0_f64);
+        assert!(
+            !runtime.world_data.zones.is_in_peace_zone(bx, by, Some(bz as i32)),
+            "fixture coordinates must be outside peace zone"
+        );
+        let mk_npc = |id: u32, template: std::sync::Arc<crate::data_loader::NpcTemplate>| {
+            crate::game_server::npc_world::NpcInstance {
+                id,
+                template,
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                state_attack: false,
+                show_summon_animation: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: bx as i32,
+                home_y: by as i32,
+                home_z: bz as i32,
+            }
+        };
+        let mk_spec = |id: u32, x: f32, y: f32, z: f32| l2_hot_world_core::EntitySpec {
+            entity_id: id,
+            flags: FLAG_ALIVE,
+            hp: 100.0,
+            max_hp: 100.0,
+            mp: 50.0,
+            max_mp: 50.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 0.0,
+            mp_regen: 0.0,
+            cp_regen: 0.0,
+            x,
+            y,
+            z,
+            move_speed: 120.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        };
+        state.npc_world.npcs.insert(mob_id, mk_npc(mob_id, monster_tmpl));
+        state.npc_world.npcs.insert(guard_id, mk_npc(guard_id, guard_tmpl));
+        let _ = state.hot_world.upsert_entity(mk_spec(mob_id, bx as f32 + 120.0, by as f32, bz as f32));
+        let _ = state.hot_world.upsert_entity(mk_spec(guard_id, bx as f32 + 100.0, by as f32, bz as f32));
+        let leader_xy = Some((bx, by));
+
+        // Positive control: real huntable, non-blacklisted mob inside tether returns Some(mob_id).
         let mut s = ConnSession::new([0u8; 8]);
-        s.combat.auto_target_id = Some(9_999_999); // non-existent / non-huntable entity
+        s.combat.auto_target_id = Some(mob_id);
         state.sessions.insert(1, s);
         assert_eq!(
-            party_huntable_target(&runtime.world_data, &state, bot_id, bot_id as u32, 0.0, 0.0, 0.0, None, 1000),
+            party_huntable_target(&runtime.world_data, &state, bot_id, bot_entity, bx, by, bz, leader_xy, None, 1_000),
+            Some(mob_id),
+            "valid huntable leader target must be selected"
+        );
+
+        // Negative control: exclude_tid filters out the current mob.
+        assert_eq!(
+            party_huntable_target(&runtime.world_data, &state, bot_id, bot_entity, bx, by, bz, leader_xy, Some(mob_id), 1_000),
+            None
+        );
+
+        // Negative control: blacklisted mob is rejected until blacklist expires.
+        state
+            .sim
+            .living
+            .bot_visibility
+            .pve
+            .entry(bot_id)
+            .or_default()
+            .blacklist_npc(mob_id, 1_000);
+        assert_eq!(
+            party_huntable_target(&runtime.world_data, &state, bot_id, bot_entity, bx, by, bz, leader_xy, None, 1_000),
             None,
-            "non-huntable leader target must not cause companion target thrash"
+            "blacklisted mob must be rejected"
+        );
+        // Positive recovery after blacklist expiry.
+        assert_eq!(
+            party_huntable_target(
+                &runtime.world_data,
+                &state,
+                bot_id,
+                bot_entity,
+                bx,
+                by,
+                bz,
+                leader_xy,
+                None,
+                1_000 + PVE_BLACKLIST_MS + 1,
+            ),
+            Some(mob_id)
+        );
+
+        // Negative control: party-engaged mob beyond COMPANION_TETHER_DIST from leader
+        // is rejected by BOTH party_huntable_target and select_mob_target (no tether ping-pong),
+        // even when still within PVE_SEARCH_RADIUS_FALLBACK of the bot.
+        let far_x = (bx + COMPANION_TETHER_DIST + 120.0) as f32;
+        let _ = state.hot_world.set_position(mob_id, far_x, by as f32, bz as f32);
+        assert_eq!(
+            party_huntable_target(&runtime.world_data, &state, bot_id, bot_entity, bx, by, bz, leader_xy, None, 1_000),
+            None,
+            "mob beyond COMPANION_TETHER_DIST of leader must be rejected"
+        );
+        let dummy_bot = BotPveLocSnap {
+            loc_x: bx as i32,
+            loc_y: by as i32,
+            loc_z: bz as i32,
+            level: 1,
+            max_hp: 200.0,
+        };
+        let dummy_cached = BotPveActorSnap {
+            level: 1,
+            radius: 8.0,
+            run_speed: 120,
+            cast_spd: 300,
+            p_atk: 20.0,
+            p_atk_rnd: 0.1,
+            m_atk: 20.0,
+            p_def: 20.0,
+            atk_spd: 300,
+            accur: 30.0,
+            crit_rate: 40.0,
+            crit_damage_mul: 2.0,
+            crit_damage_add: 0.0,
+            m_crit_rate_mul: 1.0,
+            m_crit_rate_add: 0.0,
+            wit: 20,
+            attack_range: 40.0,
+            reuse_delay: 0.0,
+            weapon_kind: l2_hot_combat_core::WeaponKind::Sword,
+            weapon_grade_flag: 0,
+            skill: None,
+        };
+        state
+            .npc_world
+            .npc_damage_contrib
+            .entry(mob_id)
+            .or_default()
+            .insert(leader_id as u32, (20.0, 100.0));
+        assert_eq!(
+            select_mob_target(
+                &runtime.world_data,
+                &mut state,
+                bot_id,
+                bot_entity,
+                dummy_bot,
+                &dummy_cached,
+                1_000,
+                Some((leader_id, bx, by, bz, true)),
+            ),
+            None,
+            "select_mob_target must not re-acquire a party-engaged mob beyond COMPANION_TETHER_DIST"
+        );
+
+        // Negative control: mob beyond PVE_SEARCH_RADIUS_FALLBACK of bot is rejected.
+        let too_far_x = (bx + PVE_SEARCH_RADIUS_FALLBACK + 100.0) as f32;
+        let _ = state.hot_world.set_position(mob_id, too_far_x, by as f32, bz as f32);
+        assert_eq!(
+            party_huntable_target(
+                &runtime.world_data,
+                &state,
+                bot_id,
+                bot_entity,
+                bx,
+                by,
+                bz,
+                Some((f64::from(too_far_x), by)),
+                None,
+                1_000,
+            ),
+            None
+        );
+
+        // Negative control: Guard NPC and nonexistent entity are rejected.
+        state.sessions.get_mut(&1).unwrap().combat.auto_target_id = Some(guard_id);
+        assert_eq!(
+            party_huntable_target(&runtime.world_data, &state, bot_id, bot_entity, bx, by, bz, leader_xy, None, 1_000),
+            None
+        );
+        state.sessions.get_mut(&1).unwrap().combat.auto_target_id = Some(9_999_999);
+        assert_eq!(
+            party_huntable_target(&runtime.world_data, &state, bot_id, bot_entity, bx, by, bz, leader_xy, None, 1_000),
+            None
         );
     }
 

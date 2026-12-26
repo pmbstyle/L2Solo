@@ -1714,15 +1714,8 @@ maxBots = 48
         "transferring party leadership to a bot companion must fail with ActionFailed (0x25)"
     );
 
-    // 4. Co-op combat: human engages a real nearby mob alongside the bot companion!
-    let (mob_oid, mx, my, mz) = seen_mobs
-        .into_iter()
-        .min_by_key(|&(_, x, y, _)| {
-            let dx = i64::from(x - hx);
-            let dy = i64::from(y - hy);
-            dx * dx + dy * dy
-        })
-        .expect("real alive mob near hunting bot");
+    // 4. Co-op combat: refresh live mob state after invite/leader-check, filtering out
+    // any mob that received Die (0x06) or DeleteObject (0x12), and preferring an unengaged mob.
     let exp_before: i64 = {
         let conn = open_db_ro(&srv.db_path);
         conn.query_row(
@@ -1732,63 +1725,214 @@ maxBots = 48
         )
         .expect("read pre-combat human exp")
     };
-    // Walk/position the human directly beside the mob so melee swings begin
-    // immediately alongside ranged or closer companions (zero SQL seeding).
-    let _ = client.teleport(mx + 30, my, mz);
-    let combat_from = client.logged.len();
-    client.action(mob_oid, mx, my, mz);
-    client.attack_request(mob_oid, mx, my, mz);
-
-    let mut saw_companion_attack = false;
-    let mut saw_human_attack = false;
-    let mut saw_mob_die = false;
-    let mut c_scan = combat_from;
-    let c_deadline = Instant::now() + Duration::from_secs(25);
-    while Instant::now() < c_deadline {
-        client.pump(Duration::from_millis(300));
-        if !saw_mob_die && !saw_human_attack {
-            client.attack_request(mob_oid, mx, my, mz);
-        }
-        while c_scan < client.logged.len() {
-            let pkt = &client.logged[c_scan];
-            c_scan += 1;
+    let scan_world_mobs = |pkts: &[Vec<u8>],
+                           mobs: &mut Vec<(i32, i32, i32, i32)>,
+                           dead_or_deleted: &mut HashSet<i32>,
+                           engaged: &mut HashSet<i32>| {
+        for pkt in pkts {
             match pkt.first().copied() {
-                Some(0x05) if pkt.len() >= 9 => {
-                    let att = i32::from_le_bytes([pkt[1], pkt[2], pkt[3], pkt[4]]);
-                    let tgt = i32::from_le_bytes([pkt[5], pkt[6], pkt[7], pkt[8]]);
-                    if att == bot_id && tgt == mob_oid {
-                        saw_companion_attack = true;
-                    } else if att == client.actor_id && tgt == mob_oid {
-                        saw_human_attack = true;
-                    }
-                }
-                Some(0x76) if pkt.len() >= 21 => {
-                    let att = i32::from_le_bytes([pkt[1], pkt[2], pkt[3], pkt[4]]);
-                    let count = i32::from_le_bytes([pkt[13], pkt[14], pkt[15], pkt[16]]).max(0) as usize;
-                    if att == bot_id {
-                        for i in 0..count {
-                            let off = 17 + i * 4;
-                            if off + 4 > pkt.len() {
-                                break;
-                            }
-                            let tgt = i32::from_le_bytes([pkt[off], pkt[off + 1], pkt[off + 2], pkt[off + 3]]);
-                            if tgt == mob_oid {
-                                saw_companion_attack = true;
-                                break;
+                Some(0x16) => {
+                    if let Some((oid, tmpl, mx, my, mz)) = decode_npc_info_id_and_pos(pkt) {
+                        if ((20_000..30_000).contains(&tmpl) || tmpl < 7_000)
+                            && !dead_or_deleted.contains(&oid)
+                        {
+                            if let Some(existing) = mobs.iter_mut().find(|m| m.0 == oid) {
+                                *existing = (oid, mx, my, mz);
+                            } else {
+                                mobs.push((oid, mx, my, mz));
                             }
                         }
                     }
                 }
                 Some(0x06) if pkt.len() >= 5 => {
                     let oid = i32::from_le_bytes([pkt[1], pkt[2], pkt[3], pkt[4]]);
-                    if oid == mob_oid {
-                        saw_mob_die = true;
+                    dead_or_deleted.insert(oid);
+                    mobs.retain(|m| m.0 != oid);
+                }
+                Some(0x12) if pkt.len() >= 5 => {
+                    let oid = i32::from_le_bytes([pkt[1], pkt[2], pkt[3], pkt[4]]);
+                    mobs.retain(|m| m.0 != oid);
+                }
+                Some(0x05) if pkt.len() >= 9 => {
+                    let tgt = i32::from_le_bytes([pkt[5], pkt[6], pkt[7], pkt[8]]);
+                    engaged.insert(tgt);
+                }
+                Some(0x76) if pkt.len() >= 21 => {
+                    let count =
+                        i32::from_le_bytes([pkt[13], pkt[14], pkt[15], pkt[16]]).max(0) as usize;
+                    for i in 0..count {
+                        let off = 17 + i * 4;
+                        if off + 4 > pkt.len() {
+                            break;
+                        }
+                        let tgt =
+                            i32::from_le_bytes([pkt[off], pkt[off + 1], pkt[off + 2], pkt[off + 3]]);
+                        engaged.insert(tgt);
                     }
                 }
                 _ => {}
             }
         }
-        if saw_human_attack && saw_companion_attack && saw_mob_die {
+    };
+    let mut dead_or_deleted: HashSet<i32> = HashSet::new();
+    let mut engaged_mobs: HashSet<i32> = HashSet::new();
+    let mut world_scan = hunt_from;
+    scan_world_mobs(
+        &client.logged[world_scan..],
+        &mut seen_mobs,
+        &mut dead_or_deleted,
+        &mut engaged_mobs,
+    );
+    world_scan = client.logged.len();
+
+    let mut mob_oid = 0i32;
+    let mut combat_from = client.logged.len();
+    let mut saw_companion_attack = false;
+    let mut saw_human_attack = false;
+    let mut saw_mob_die = false;
+
+    // Collect distinct hunting spots from observer in case nearby solo bots clear the first camp.
+    let alt_spots: Vec<(i32, i32, i32)> = snap
+        .get("bots")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter(|b| b.get("mode").and_then(Value::as_str) == Some("hunting"))
+                .filter_map(|b| {
+                    let loc = b.get("loc")?;
+                    Some((
+                        loc.get("locX").and_then(Value::as_i64)? as i32,
+                        loc.get("locY").and_then(Value::as_i64)? as i32,
+                        loc.get("locZ").and_then(Value::as_i64)? as i32,
+                    ))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut alt_idx = 0usize;
+    for attempt in 0..3 {
+        let pick_deadline = Instant::now() + Duration::from_secs(6);
+        while seen_mobs.is_empty() && Instant::now() < pick_deadline {
+            client.pump(Duration::from_millis(250));
+            scan_world_mobs(
+                &client.logged[world_scan..],
+                &mut seen_mobs,
+                &mut dead_or_deleted,
+                &mut engaged_mobs,
+            );
+            world_scan = client.logged.len();
+        }
+        if seen_mobs.is_empty() && alt_idx < alt_spots.len() {
+            let (ax, ay, az) = alt_spots[alt_idx];
+            alt_idx += 1;
+            let _ = client.teleport(ax, ay, az);
+            scan_world_mobs(
+                &client.logged[world_scan..],
+                &mut seen_mobs,
+                &mut dead_or_deleted,
+                &mut engaged_mobs,
+            );
+            world_scan = client.logged.len();
+        }
+        let Some(&(cand_oid, mx, my, mz)) = seen_mobs.iter().min_by_key(|&&(oid, x, y, _)| {
+            let is_engaged = i64::from(engaged_mobs.contains(&oid));
+            let dx = i64::from(x - hx);
+            let dy = i64::from(y - hy);
+            (is_engaged, dx * dx + dy * dy)
+        }) else {
+            panic!(
+                "real alive mob near hunting bot (attempt={attempt}, dead_or_deleted={}, engaged={})",
+                dead_or_deleted.len(),
+                engaged_mobs.len()
+            );
+        };
+        mob_oid = cand_oid;
+
+        // Walk/position the human directly beside the chosen alive mob so melee swings begin
+        // immediately alongside ranged or closer companions (zero SQL seeding).
+        let _ = client.teleport(mx + 30, my, mz);
+        scan_world_mobs(
+            &client.logged[world_scan..],
+            &mut seen_mobs,
+            &mut dead_or_deleted,
+            &mut engaged_mobs,
+        );
+        world_scan = client.logged.len();
+        if dead_or_deleted.contains(&mob_oid) && attempt < 2 {
+            continue;
+        }
+
+        combat_from = client.logged.len();
+        client.action(mob_oid, mx, my, mz);
+        client.attack_request(mob_oid, mx, my, mz);
+
+        saw_companion_attack = false;
+        saw_human_attack = false;
+        saw_mob_die = false;
+        let mut c_scan = combat_from;
+        let c_deadline = Instant::now() + Duration::from_secs(25);
+        while Instant::now() < c_deadline {
+            client.pump(Duration::from_millis(300));
+            if !saw_mob_die && !saw_human_attack {
+                client.attack_request(mob_oid, mx, my, mz);
+            }
+            while c_scan < client.logged.len() {
+                let pkt = &client.logged[c_scan];
+                c_scan += 1;
+                match pkt.first().copied() {
+                    Some(0x05) if pkt.len() >= 9 => {
+                        let att = i32::from_le_bytes([pkt[1], pkt[2], pkt[3], pkt[4]]);
+                        let tgt = i32::from_le_bytes([pkt[5], pkt[6], pkt[7], pkt[8]]);
+                        if att == bot_id && tgt == mob_oid {
+                            saw_companion_attack = true;
+                        } else if att == client.actor_id && tgt == mob_oid {
+                            saw_human_attack = true;
+                        }
+                    }
+                    Some(0x76) if pkt.len() >= 21 => {
+                        let att = i32::from_le_bytes([pkt[1], pkt[2], pkt[3], pkt[4]]);
+                        let count =
+                            i32::from_le_bytes([pkt[13], pkt[14], pkt[15], pkt[16]]).max(0) as usize;
+                        if att == bot_id {
+                            for i in 0..count {
+                                let off = 17 + i * 4;
+                                if off + 4 > pkt.len() {
+                                    break;
+                                }
+                                let tgt = i32::from_le_bytes([
+                                    pkt[off],
+                                    pkt[off + 1],
+                                    pkt[off + 2],
+                                    pkt[off + 3],
+                                ]);
+                                if tgt == mob_oid {
+                                    saw_companion_attack = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    Some(0x06) if pkt.len() >= 5 => {
+                        let oid = i32::from_le_bytes([pkt[1], pkt[2], pkt[3], pkt[4]]);
+                        dead_or_deleted.insert(oid);
+                        seen_mobs.retain(|m| m.0 != oid);
+                        if oid == mob_oid {
+                            saw_mob_die = true;
+                        }
+                    }
+                    Some(0x12) if pkt.len() >= 5 => {
+                        let oid = i32::from_le_bytes([pkt[1], pkt[2], pkt[3], pkt[4]]);
+                        seen_mobs.retain(|m| m.0 != oid);
+                    }
+                    _ => {}
+                }
+            }
+            if saw_human_attack && saw_companion_attack && saw_mob_die {
+                break;
+            }
+        }
+        world_scan = client.logged.len();
+        if saw_human_attack || attempt == 2 {
             break;
         }
     }
