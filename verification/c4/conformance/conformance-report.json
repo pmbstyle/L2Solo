@@ -11,20 +11,20 @@
         "bytes": 627874
       },
       "adapter-results.json": {
-        "sha256": "4f6fbcfbc026f61231766a375e8400feca50f0a88e46d08ee5492a2375ea8158",
-        "bytes": 82073
+        "sha256": "2c28947b0ed7dbcd1ccb9c110f34a75dc2a8fad7844a2f09e0f639bb039232e7",
+        "bytes": 83098
       },
       "existing-test-results.json": {
         "sha256": "e375d5afbd0b06034ed09f507a99f96e9c4a576566af6c94a265c17cac3466fa",
         "bytes": 6352
       },
       "blocking-rules.json": {
-        "sha256": "520b7c90d74abd2fad7cea67d83e2cd0e750c4d11ccd42eb4748807c868c0bfd",
-        "bytes": 9342
+        "sha256": "3a6b1cc370c644f7d87f7c377fe33e507a8e560f3da2ca8c2123841d9c9cc1bf",
+        "bytes": 9455
       },
       "runtime-wiring.json": {
-        "sha256": "448d28c5a64462d4a536b87113dd457a2bf7fb7d3a039704055234d6712c9cc8",
-        "bytes": 95868
+        "sha256": "11aa36ea67d4ab8e4a317ee8fbae0d67833aff8d022357581dbd2c87190d27d5",
+        "bytes": 96369
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -182,26 +182,26 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 281,
+      "rules": 283,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0,
       "runtimeWiring": {
-        "total": 281,
-        "runtimeWired": 274,
+        "total": 283,
+        "runtimeWired": 275,
         "coreOnly": 0,
-        "dataOnly": 7
+        "dataOnly": 8
       }
     }
   },
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 35
+      "ruleCount": 33
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 281,
+      "ruleCount": 283,
       "rules": [
         "adena.wire_cap",
         "aggro.detection",
@@ -234,6 +234,7 @@
         "clan_war.quartering_input",
         "clan_war.relation_bits",
         "command_channel.membership_invariants",
+        "content.audit_coverage",
         "content.cross_reference_integrity",
         "content.hash_manifest",
         "craft.craft_level_and_learning",
@@ -364,6 +365,7 @@
         "pvp.kill_credit",
         "pvp.relation_state",
         "pvp.zone_suppression",
+        "quest.abort_cleanup",
         "quest.adena_scaling",
         "quest.authored_reward_data",
         "quest.beginner_reward_policy",
@@ -1736,8 +1738,8 @@
         "ruleId": "npc.skill_catalogue_composition",
         "vectors": 2,
         "messages": [
-          "npc.skill_catalogue_composition: load_skill_defs() omits c4_grand_bosses.json#skillTemplates and c4_phantom_summons.json#templates",
-          "npc.skill_catalogue_composition: native Rust has no threatMembership table (prepareThreats/threatFor) and load_npc_combat_skills() accepts SKILL_TARGET_FRIENDLY and lacks notUsedInC4/negative-distance filtering"
+          "npc.skill_catalogue_composition: load_skill_defs() omits c4_grand_bosses.json#skillTemplates and c4_phantom_summons.json#templates overlays (all 19 ids exist in base JSON; 15 differ in distance/reuse/buff/power/per-level fields), vector expects pre-cutover counts 465/513 (current data/Npcs/Skills + grand-boss + quest-npc union has 472/518 distinct ids), and baby pet ids 12780-12782 are not in Npcs/Skills/skills.json",
+          "npc.skill_catalogue_composition: native Rust has no threatMembership table (prepareThreats/threatFor) and load_npc_combat_skills() accepts SKILL_TARGET_FRIENDLY and lacks explicit notUsedInC4/negative-distance checks"
         ],
         "matchingDivergenceIds": [],
         "divergences": [],
@@ -1790,7 +1792,7 @@
         "ruleId": "spawn.grand_boss_respawn",
         "vectors": 2,
         "messages": [
-          "spawn.grand_boss_respawn: prose nativeBehavior / RaidBossState schema audit"
+          "spawn.grand_boss_respawn: audit vector asserts stale nativeBehavior prose (grand_boss_respawn_hours and raid_boss_state are now wired) and pre-cutover JS RaidBossState schema (npcId/respawnTime/hp/mp/updatedAt + prose transitions; native uses boss_id/respawn_at_ms/updated_at)"
         ],
         "matchingDivergenceIds": [
           "spawn.grand_boss_respawn#1"
@@ -2020,7 +2022,7 @@
         "ruleId": "npc.ai_type_assignment",
         "vectors": 1,
         "messages": [
-          "npc.ai_type_assignment: canonicalDecision is unresolved and LoadedWorldData::npc_ai_type has zero production runtime callers"
+          "npc.ai_type_assignment: vector asserts canonicalDecision='unresolved' + doNotClaimBoth/crossLink policy metadata (LoadedWorldData::npc_ai_type is now wired at combat.rs try_cast_npc_combat_skill as explicit-first with ai_type_for fallback)"
         ],
         "matchingDivergenceIds": [],
         "divergences": [],
@@ -2311,7 +2313,7 @@
         "ruleId": "spawn.managed_spawns",
         "vectors": 1,
         "messages": [
-          "spawn.managed_spawns: prose questExclusiveHandling audit"
+          "spawn.managed_spawns: audit vector asserts stale questExclusiveHandling prose (spawn_initial_npcs_for_period now skips seal-managed and suppressed bosses in addition to 12053) and groupLeaderMinionTemplates=76 (c4_group_leaders.json has 118 rows / 115 unique minionIds)"
         ],
         "matchingDivergenceIds": [
           "spawn.managed_spawns#1"
@@ -2538,19 +2540,19 @@
         "ruleId": "npc.ai_type_assignment",
         "vectorId": "explicit-vs-derived",
         "file": "npc-content-audit.json",
-        "message": "npc.ai_type_assignment: canonicalDecision is unresolved and LoadedWorldData::npc_ai_type has zero production runtime callers"
+        "message": "npc.ai_type_assignment: vector asserts canonicalDecision='unresolved' + doNotClaimBoth/crossLink policy metadata (LoadedWorldData::npc_ai_type is now wired at combat.rs try_cast_npc_combat_skill as explicit-first with ai_type_for fallback)"
       },
       {
         "ruleId": "npc.skill_catalogue_composition",
         "vectorId": "source-composition",
         "file": "npc-content-audit.json",
-        "message": "npc.skill_catalogue_composition: load_skill_defs() omits c4_grand_bosses.json#skillTemplates and c4_phantom_summons.json#templates"
+        "message": "npc.skill_catalogue_composition: load_skill_defs() omits c4_grand_bosses.json#skillTemplates and c4_phantom_summons.json#templates overlays (all 19 ids exist in base JSON; 15 differ in distance/reuse/buff/power/per-level fields), vector expects pre-cutover counts 465/513 (current data/Npcs/Skills + grand-boss + quest-npc union has 472/518 distinct ids), and baby pet ids 12780-12782 are not in Npcs/Skills/skills.json"
       },
       {
         "ruleId": "npc.skill_catalogue_composition",
         "vectorId": "threat-and-combat-filter",
         "file": "npc-content-audit.json",
-        "message": "npc.skill_catalogue_composition: native Rust has no threatMembership table (prepareThreats/threatFor) and load_npc_combat_skills() accepts SKILL_TARGET_FRIENDLY and lacks notUsedInC4/negative-distance filtering"
+        "message": "npc.skill_catalogue_composition: native Rust has no threatMembership table (prepareThreats/threatFor) and load_npc_combat_skills() accepts SKILL_TARGET_FRIENDLY and lacks explicit notUsedInC4/negative-distance checks"
       },
       {
         "ruleId": "olympiad.competition",
@@ -2724,19 +2726,19 @@
         "ruleId": "spawn.grand_boss_respawn",
         "vectorId": "grand-boss-respawn-audit",
         "file": "spawn-respawn.json",
-        "message": "spawn.grand_boss_respawn: prose nativeBehavior / RaidBossState schema audit"
+        "message": "spawn.grand_boss_respawn: audit vector asserts stale nativeBehavior prose (grand_boss_respawn_hours and raid_boss_state are now wired) and pre-cutover JS RaidBossState schema (npcId/respawnTime/hp/mp/updatedAt + prose transitions; native uses boss_id/respawn_at_ms/updated_at)"
       },
       {
         "ruleId": "spawn.grand_boss_respawn",
         "vectorId": "raid-boss-state-schema",
         "file": "spawn-respawn.json",
-        "message": "spawn.grand_boss_respawn: prose nativeBehavior / RaidBossState schema audit"
+        "message": "spawn.grand_boss_respawn: audit vector asserts stale nativeBehavior prose (grand_boss_respawn_hours and raid_boss_state are now wired) and pre-cutover JS RaidBossState schema (npcId/respawnTime/hp/mp/updatedAt + prose transitions; native uses boss_id/respawn_at_ms/updated_at)"
       },
       {
         "ruleId": "spawn.managed_spawns",
         "vectorId": "special-groups-audit",
         "file": "spawn-respawn.json",
-        "message": "spawn.managed_spawns: prose questExclusiveHandling audit"
+        "message": "spawn.managed_spawns: audit vector asserts stale questExclusiveHandling prose (spawn_initial_npcs_for_period now skips seal-managed and suppressed bosses in addition to 12053) and groupLeaderMinionTemplates=76 (c4_group_leaders.json has 118 rows / 115 unique minionIds)"
       },
       {
         "ruleId": "summon.servitor_lifecycle",
@@ -3034,6 +3036,7 @@
       "clan_war.quartering_input",
       "clan_war.relation_bits",
       "command_channel.membership_invariants",
+      "content.audit_coverage",
       "content.cross_reference_integrity",
       "content.hash_manifest",
       "craft.craft_level_and_learning",
@@ -3164,6 +3167,7 @@
       "pvp.kill_credit",
       "pvp.relation_state",
       "pvp.zone_suppression",
+      "quest.abort_cleanup",
       "quest.adena_scaling",
       "quest.authored_reward_data",
       "quest.beginner_reward_policy",
@@ -3470,6 +3474,12 @@
         "ruleId": "command_channel.membership_invariants",
         "status": "pass",
         "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
+        "ruleId": "content.audit_coverage",
+        "status": "pass",
+        "wiring": "data-only",
         "reasons": []
       },
       {
@@ -4253,6 +4263,12 @@
         "reasons": []
       },
       {
+        "ruleId": "quest.abort_cleanup",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
         "ruleId": "quest.adena_scaling",
         "status": "pass",
         "wiring": "runtime-wired",
@@ -4974,10 +4990,10 @@
       }
     ],
     "runtimeWiring": {
-      "total": 281,
-      "runtimeWired": 274,
+      "total": 283,
+      "runtimeWired": 275,
       "coreOnly": 0,
-      "dataOnly": 7
+      "dataOnly": 8
     },
     "existingTestsPass": true,
     "existingTests": {
@@ -26529,7 +26545,7 @@
         "pureCore": [],
         "runtime": []
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -27478,7 +27494,7 @@
           "crates/l2-server/src/game_server/quests.rs::on_quest_abort"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
