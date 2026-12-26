@@ -1924,7 +1924,7 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
     C4Contract {
         id: "d6.world_active_quest_npcs_live_sweep",
         domain: DomainId::Domain6,
-        title: "World active quest NPCs sweep & live E2E completion (Q153 & Q1011)",
+        title: "World active quest NPCs sweep & live E2E (Q153 completion & Q1011 lifecycle)",
         status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["town_npcs::world_active_quest_npcs_live_sweep"],
         gap_reason: "",

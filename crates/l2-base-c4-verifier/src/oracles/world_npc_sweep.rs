@@ -2390,33 +2390,61 @@ fn talk_and_click_quest_npc(
     Ok((obj_id, final_html))
 }
 
-fn send_quest_bypass(
+/// Sends a positive quest bypass and strictly drains the full `[NpcHtmlMessage 0x0f, ActionFailed 0x25]`
+/// reply barrier (skipping any preceding `QuestList 0x80` emitted by `handle_bypass_quest`).
+fn send_quest_bypass_expect_html(
     client: &mut C4WireClient,
     expected_obj_id: i32,
     cmd: &str,
     timeout: Duration,
-) -> Result<Option<String>, String> {
+) -> Result<String, String> {
     let seq = client.next_seq();
     client.bypass(cmd)?;
-    let pkt = client.wait_packet(seq, timeout, |p| matches!(p.opcode, Some(0x0f | 0x25 | 0x80)));
-    match pkt {
-        Ok(p) if p.opcode == Some(0x0f) => {
-            let _ = client.wait_packet(p.seq.saturating_add(1), Duration::from_millis(300), |x| {
-                x.opcode == Some(0x25)
-            });
-            let h = decode_npc_html_message(&p.body)
-                .map_err(|e| format!("bypass({cmd}) decode 0x0f: {e:?}"))?;
-            if h.npc_object_id != expected_obj_id && h.npc_object_id != 0 {
-                return Err(format!(
-                    "bypass({cmd}) wrong obj_id: {} != {expected_obj_id}",
-                    h.npc_object_id
-                ));
-            }
-            Ok(Some(h.html))
-        }
-        Ok(_) => Ok(None),
-        Err(_) => Ok(None),
+    let pkt = client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x0f))
+        .map_err(|e| format!("bypass({cmd}) wait 0x0f: {e}"))?;
+    let _ = client
+        .wait_packet(pkt.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| format!("bypass({cmd}) wait trailing 0x25: {e}"))?;
+    let h = decode_npc_html_message(&pkt.body)
+        .map_err(|e| format!("bypass({cmd}) decode 0x0f: {e:?}"))?;
+    if h.npc_object_id != expected_obj_id {
+        return Err(format!(
+            "bypass({cmd}) wrong obj_id: {} != {expected_obj_id}",
+            h.npc_object_id
+        ));
     }
+    Ok(h.html)
+}
+
+/// Sends a negative-control quest bypass expected to be silently rejected (`html_opt == None`),
+/// then synchronizes deterministically with an ordered `QuestList (0x63 -> 0x80)` round-trip barrier
+/// instead of waiting out the full timeout or swallowing socket errors.
+fn send_rejected_quest_bypass(
+    client: &mut C4WireClient,
+    cmd: &str,
+    timeout: Duration,
+) -> Result<Vec<i32>, String> {
+    let seq = client.next_seq();
+    client.bypass(cmd)?;
+    let seq_ql = client.next_seq();
+    client.quest_list()?;
+    let ql_pkt = client
+        .wait_packet(seq_ql, timeout, |p| p.opcode == Some(0x80))
+        .map_err(|e| format!("rejected bypass({cmd}) sync QuestList (0x80): {e}"))?;
+    if let Some(bad) = client
+        .packets_from(seq)
+        .take_while(|p| p.seq < ql_pkt.seq)
+        .find(|p| p.opcode == Some(0x0f))
+    {
+        return Err(format!(
+            "rejected bypass({cmd}) unexpectedly emitted NpcHtmlMessage (0x0f, len={})",
+            bad.body.len()
+        ));
+    }
+    let entries = decode_quest_list(&ql_pkt.body)
+        .map_err(|e| format!("rejected bypass({cmd}) decode 0x80: {e:?}"))?;
+    Ok(entries.into_iter().map(|e| e.quest_id).collect())
 }
 
 fn run_world_active_quest_e2e(
@@ -2452,10 +2480,9 @@ fn run_world_active_quest_e2e(
         if lv1_html.contains("bypass -h quest 153 start") {
             return Err("q153_lv1_offered_start_link".to_string());
         }
-        let _ = send_quest_bypass(&mut client, arnold_lv1_obj, "quest 153 start", timeout)?;
-        if quest_list_ids(&mut client, timeout)?.contains(&153)
-            || db_quest_row(db_path, ch, 153)?.is_some()
-        {
+        let lv1_ids = send_rejected_quest_bypass(&mut client, "quest 153 start", timeout)?;
+        let _ = arnold_lv1_obj;
+        if lv1_ids.contains(&153) || db_quest_row(db_path, ch, 153)?.is_some() {
             return Err("q153_lv1_accepted_illegally".to_string());
         }
 
@@ -2466,7 +2493,7 @@ fn run_world_active_quest_e2e(
         if !offer_html.contains("quest 153 start") {
             return Err(format!("q153_lv2_missing_start_link: {offer_html:.160}"));
         }
-        let _ = send_quest_bypass(&mut client, arnold_obj, "quest 153 start", timeout)?;
+        let _ = send_quest_bypass_expect_html(&mut client, arnold_obj, "quest 153 start", timeout)?;
         if !quest_list_ids(&mut client, timeout)?.contains(&153) {
             return Err("q153_not_in_quest_list_after_start".to_string());
         }
@@ -2548,7 +2575,8 @@ fn run_world_active_quest_e2e(
         if re_html.contains("quest 153 start") {
             return Err("q153_completed_offered_restart".to_string());
         }
-        let _ = send_quest_bypass(&mut client, arnold_re_obj, "quest 153 start", timeout)?;
+        let _ = send_rejected_quest_bypass(&mut client, "quest 153 start", timeout)?;
+        let _ = arnold_re_obj;
         let (_, _, rings_re) = db_char_adena_and_item(db_path, ch, 875)?;
         if rings_re != rings_post || db_char_exp(db_path, ch)? != exp_post {
             return Err("q153_completed_replay_mutated_rewards".to_string());
@@ -2560,8 +2588,9 @@ fn run_world_active_quest_e2e(
         if l_lv2_html.contains("quest 1011 start") {
             return Err("q1011_lv2_offered_start_link".to_string());
         }
-        let _ = send_quest_bypass(&mut client, liesel_lv2_obj, "quest 1011 start", timeout)?;
-        if db_quest_row(db_path, ch, 1011)?.is_some() {
+        let l_lv2_ids = send_rejected_quest_bypass(&mut client, "quest 1011 start", timeout)?;
+        let _ = liesel_lv2_obj;
+        if l_lv2_ids.contains(&1011) || db_quest_row(db_path, ch, 1011)?.is_some() {
             return Err("q1011_lv2_accepted_illegally".to_string());
         }
 
@@ -2571,21 +2600,27 @@ fn run_world_active_quest_e2e(
         if !l_offer.contains("quest 1011 start") {
             return Err(format!("q1011_lv74_missing_start_link: {l_offer:.160}"));
         }
-        let _ = send_quest_bypass(&mut client, liesel_obj, "quest 1011 start", timeout)?;
+        let _ = send_quest_bypass_expect_html(&mut client, liesel_obj, "quest 1011 start", timeout)?;
+        if !quest_list_ids(&mut client, timeout)?.contains(&1011) {
+            return Err("q1011_not_in_quest_list_after_start".to_string());
+        }
         let (l_st, _) = db_quest_row(db_path, ch, 1011)?
             .ok_or_else(|| "q1011_missing_db_row_after_start".to_string())?;
         if !l_st.eq_ignore_ascii_case("started") {
             return Err(format!("q1011_bad_start_state: {l_st}"));
         }
         // Negative control: premature claim without kills must keep contract started.
-        let _ = send_quest_bypass(&mut client, liesel_obj, "quest 1011 claim", timeout)?;
+        let l_prem_ids = send_rejected_quest_bypass(&mut client, "quest 1011 claim", timeout)?;
         let (l_st2, _) = db_quest_row(db_path, ch, 1011)?
             .ok_or_else(|| "q1011_missing_row_after_premature_claim".to_string())?;
-        if !l_st2.eq_ignore_ascii_case("started") {
+        if !l_prem_ids.contains(&1011) || !l_st2.eq_ignore_ascii_case("started") {
             return Err(format!("q1011_premature_claim_changed_state: {l_st2}"));
         }
         // Clean abandon.
-        let _ = send_quest_bypass(&mut client, liesel_obj, "quest 1011 abandon", timeout)?;
+        let _ = send_quest_bypass_expect_html(&mut client, liesel_obj, "quest 1011 abandon", timeout)?;
+        if quest_list_ids(&mut client, timeout)?.contains(&1011) {
+            return Err("q1011_still_in_quest_list_after_abandon".to_string());
+        }
         if let Some((st_ab, _)) = db_quest_row(db_path, ch, 1011)? {
             if !st_ab.eq_ignore_ascii_case("created") {
                 return Err(format!("q1011_abandon_left_state: {st_ab}"));

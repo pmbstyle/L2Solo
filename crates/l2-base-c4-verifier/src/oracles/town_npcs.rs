@@ -3925,31 +3925,61 @@ fn probe_talk_quest_npc(
     Ok((npc.object_id, final_html))
 }
 
-fn probe_send_quest_bypass(
+/// Sends a positive quest bypass and strictly drains the full `[NpcHtmlMessage 0x0f, ActionFailed 0x25]`
+/// reply barrier (skipping any preceding `QuestList 0x80` emitted by `handle_bypass_quest`).
+fn probe_send_quest_bypass_expect_html(
     client: &mut C4WireClient,
     expected_obj_id: i32,
     cmd: &str,
     timeout: Duration,
-) -> Result<Option<String>, String> {
+) -> Result<String, String> {
     let seq = client.next_seq();
     client.bypass(cmd)?;
-    match client.wait_packet(seq, timeout, |p| matches!(p.opcode, Some(0x0f | 0x25 | 0x80))) {
-        Ok(p) if p.opcode == Some(0x0f) => {
-            let _ = client.wait_packet(p.seq.saturating_add(1), Duration::from_millis(400), |x| {
-                x.opcode == Some(0x25)
-            });
-            let h = decode_npc_html_message(&p.body)
-                .map_err(|e| format!("bypass({cmd}) decode 0x0f: {e:?}"))?;
-            if h.npc_object_id != expected_obj_id && h.npc_object_id != 0 {
-                return Err(format!(
-                    "bypass({cmd}) wrong obj_id: {} != {expected_obj_id}",
-                    h.npc_object_id
-                ));
-            }
-            Ok(Some(h.html))
-        }
-        Ok(_) | Err(_) => Ok(None),
+    let pkt = client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x0f))
+        .map_err(|e| format!("bypass({cmd}) wait 0x0f: {e}"))?;
+    let _ = client
+        .wait_packet(pkt.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| format!("bypass({cmd}) wait trailing 0x25: {e}"))?;
+    let h = decode_npc_html_message(&pkt.body)
+        .map_err(|e| format!("bypass({cmd}) decode 0x0f: {e:?}"))?;
+    if h.npc_object_id != expected_obj_id {
+        return Err(format!(
+            "bypass({cmd}) wrong obj_id: {} != {expected_obj_id}",
+            h.npc_object_id
+        ));
     }
+    Ok(h.html)
+}
+
+/// Sends a negative-control quest bypass expected to be silently rejected (`html_opt == None`),
+/// then synchronizes deterministically with an ordered `QuestList (0x63 -> 0x80)` round-trip barrier
+/// instead of waiting out the full timeout or swallowing socket errors.
+fn probe_send_rejected_quest_bypass(
+    client: &mut C4WireClient,
+    cmd: &str,
+    timeout: Duration,
+) -> Result<Vec<i32>, String> {
+    let seq = client.next_seq();
+    client.bypass(cmd)?;
+    let seq_ql = client.next_seq();
+    client.quest_list()?;
+    let ql_pkt = client
+        .wait_packet(seq_ql, timeout, |p| p.opcode == Some(0x80))
+        .map_err(|e| format!("rejected bypass({cmd}) sync QuestList (0x80): {e}"))?;
+    if let Some(bad) = client
+        .packets_from(seq)
+        .take_while(|p| p.seq < ql_pkt.seq)
+        .find(|p| p.opcode == Some(0x0f))
+    {
+        return Err(format!(
+            "rejected bypass({cmd}) unexpectedly emitted NpcHtmlMessage (0x0f, len={})",
+            bad.body.len()
+        ));
+    }
+    let entries = decode_quest_list(&ql_pkt.body)
+        .map_err(|e| format!("rejected bypass({cmd}) decode 0x80: {e:?}"))?;
+    Ok(entries.into_iter().map(|e| e.quest_id).collect())
 }
 
 fn run_q325_live_probe(db_path: &Path, game_port: u16, timeout: Duration) -> Result<String, String> {
@@ -3977,10 +4007,9 @@ fn run_q325_live_probe(db_path: &Path, game_port: u16, timeout: Duration) -> Res
         if lv1_html.contains("quest 325 start") {
             return Err("q325_lv1_offered_start".to_string());
         }
-        let _ = probe_send_quest_bypass(&mut c, curtis_lv1_obj, "quest 325 start", timeout)?;
-        if probe_quest_list_ids(&mut c, timeout)?.contains(&325)
-            || db_quest_state_ro(db_path, CH, 325)?.is_some()
-        {
+        let lv1_ids = probe_send_rejected_quest_bypass(&mut c, "quest 325 start", timeout)?;
+        let _ = curtis_lv1_obj;
+        if lv1_ids.contains(&325) || db_quest_state_ro(db_path, CH, 325)?.is_some() {
             return Err("q325_lv1_accepted_illegally".to_string());
         }
 
@@ -4001,7 +4030,7 @@ fn run_q325_live_probe(db_path: &Path, game_port: u16, timeout: Duration) -> Res
         if !offer_html.contains("quest 325 start") {
             return Err(format!("q325_missing_start_link:{offer_html:.160}"));
         }
-        let _ = probe_send_quest_bypass(&mut c, curtis_obj, "quest 325 start", timeout)?;
+        let _ = probe_send_quest_bypass_expect_html(&mut c, curtis_obj, "quest 325 start", timeout)?;
         if !probe_quest_list_ids(&mut c, timeout)?.contains(&325) {
             return Err("q325_not_in_quest_list_after_start".to_string());
         }
@@ -4013,8 +4042,8 @@ fn run_q325_live_probe(db_path: &Path, game_port: u16, timeout: Duration) -> Res
 
         // Negative control 2: invalid event & wrong-NPC sell_parts at Curtis (7336).
         let adena_neg = read_db_adena(db_path, CH)?;
-        let _ = probe_send_quest_bypass(&mut c, curtis_obj, "quest 325 bogus_event", timeout)?;
-        let _ = probe_send_quest_bypass(&mut c, curtis_obj, "quest 325 sell_parts", timeout)?;
+        let _ = probe_send_rejected_quest_bypass(&mut c, "quest 325 bogus_event", timeout)?;
+        let _ = probe_send_rejected_quest_bypass(&mut c, "quest 325 sell_parts", timeout)?;
         let (_, vars_neg) = db_quest_state_ro(db_path, CH, 325)?
             .ok_or_else(|| "q325_row_missing_after_neg".to_string())?;
         if quest_cond_from_vars(&vars_neg) != 1 || read_db_adena(db_path, CH)? != adena_neg {
@@ -4113,7 +4142,7 @@ fn run_q325_live_probe(db_path: &Path, game_port: u16, timeout: Duration) -> Res
             timeout,
         )?;
         let adena_pre = read_db_adena(db_path, CH)?;
-        let _ = probe_send_quest_bypass(&mut c, varsak_obj, "quest 325 sell_parts", timeout)?;
+        let _ = probe_send_quest_bypass_expect_html(&mut c, varsak_obj, "quest 325 sell_parts", timeout)?;
         let adena_post = read_db_adena(db_path, CH)?;
         if adena_post - adena_pre != expected_payout {
             return Err(format!(
@@ -4128,7 +4157,7 @@ fn run_q325_live_probe(db_path: &Path, game_port: u16, timeout: Duration) -> Res
         }
 
         // Quit Q325 at Varsak (7434) -> reclaim 1349 and remove from QuestList & DB.
-        let _ = probe_send_quest_bypass(&mut c, varsak_obj, "quest 325 quit", timeout)?;
+        let _ = probe_send_quest_bypass_expect_html(&mut c, varsak_obj, "quest 325 quit", timeout)?;
         if db_char_item_qty_ro(db_path, CH, 1349)? != 0 {
             return Err("q325_quit_did_not_reclaim_1349".to_string());
         }
@@ -4171,10 +4200,9 @@ fn run_q212_live_probe(db_path: &Path, game_port: u16, timeout: Duration) -> Res
         if neg_html.contains("quest 212 start") {
             return Err("q212_lv1_fighter_offered_start".to_string());
         }
-        let _ = probe_send_quest_bypass(&mut c, han_neg_obj, "quest 212 start", timeout)?;
-        if probe_quest_list_ids(&mut c, timeout)?.contains(&212)
-            || db_quest_state_ro(db_path, CH, 212)?.is_some()
-        {
+        let neg_ids = probe_send_rejected_quest_bypass(&mut c, "quest 212 start", timeout)?;
+        let _ = han_neg_obj;
+        if neg_ids.contains(&212) || db_quest_state_ro(db_path, CH, 212)?.is_some() {
             return Err("q212_lv1_fighter_accepted_illegally".to_string());
         }
 
@@ -4205,7 +4233,7 @@ fn run_q212_live_probe(db_path: &Path, game_port: u16, timeout: Duration) -> Res
         if !offer_html.contains("quest 212 start") {
             return Err(format!("q212_missing_start_link:{offer_html:.160}"));
         }
-        let _ = probe_send_quest_bypass(&mut c, han_obj, "quest 212 start", timeout)?;
+        let _ = probe_send_quest_bypass_expect_html(&mut c, han_obj, "quest 212 start", timeout)?;
         if !probe_quest_list_ids(&mut c, timeout)?.contains(&212) {
             return Err("q212_not_in_quest_list_after_start".to_string());
         }
@@ -4228,7 +4256,7 @@ fn run_q212_live_probe(db_path: &Path, game_port: u16, timeout: Duration) -> Res
         if !tan_html.contains("quest 212 handin") {
             return Err(format!("q212_tanford_missing_handin:{tan_html:.160}"));
         }
-        let _ = probe_send_quest_bypass(&mut c, tan_obj, "quest 212 handin", timeout)?;
+        let _ = probe_send_quest_bypass_expect_html(&mut c, tan_obj, "quest 212 handin", timeout)?;
         let (_, vars1) = db_quest_state_ro(db_path, CH, 212)?
             .ok_or_else(|| "q212_missing_row_after_tanford".to_string())?;
         if quest_cond_from_vars(&vars1) != 2 || db_char_item_qty_ro(db_path, CH, 3027)? != 1 {
@@ -4239,7 +4267,7 @@ fn run_q212_live_probe(db_path: &Path, game_port: u16, timeout: Duration) -> Res
         }
 
         // Negative control 2: premature handin at Tanford without report piece (2635).
-        let _ = probe_send_quest_bypass(&mut c, tan_obj, "quest 212 handin", timeout)?;
+        let _ = probe_send_rejected_quest_bypass(&mut c, "quest 212 handin", timeout)?;
         let (_, vars_neg) = db_quest_state_ro(db_path, CH, 212)?
             .ok_or_else(|| "q212_row_lost_after_premature_handin".to_string())?;
         if quest_cond_from_vars(&vars_neg) != 2 || db_char_item_qty_ro(db_path, CH, 3027)? != 1 {
