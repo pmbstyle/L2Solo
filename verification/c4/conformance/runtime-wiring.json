@@ -180,6 +180,20 @@
         }
       ]
     },
+    "arena.giran_zone": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/arena.rs",
+          "symbol": "is_in_giran_arena"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/arena.rs",
+          "symbol": "GIRAN_ARENA_MANAGER_SELF_ID",
+          "kind": "const"
+        }
+      ]
+    },
     "clan.creation_requirements": {
       "status": "runtime-wired",
       "calls": [
@@ -973,8 +987,7 @@
       "calls": [
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
-          "symbol": "PARTY_REWARD_RADIUS",
-          "kind": "const"
+          "symbol": "is_within_party_reward_radius"
         },
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
@@ -1564,6 +1577,19 @@
         }
       ]
     },
+    "party.membership_invariants": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/mod.rs",
+          "symbol": "on_request_dismiss_party"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/party.rs",
+          "symbol": "dismiss"
+        }
+      ]
+    },
     "party.non_hostility": {
       "status": "runtime-wired",
       "calls": [
@@ -1574,6 +1600,19 @@
         {
           "file": "crates/l2-server/src/game_server/combat.rs",
           "symbol": "handle_skill_use_request"
+        }
+      ]
+    },
+    "party.reward_scope": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/party_rewards.rs",
+          "symbol": "is_within_party_reward_radius"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/kill_rewards.rs",
+          "symbol": "party_quest_recipients"
         }
       ]
     },
@@ -1957,8 +1996,7 @@
       "calls": [
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
-          "symbol": "PARTY_REWARD_RADIUS",
-          "kind": "const"
+          "symbol": "is_within_party_reward_radius"
         },
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
@@ -2428,6 +2466,19 @@
         {
           "file": "crates/l2-server/src/game_server/shop.rs",
           "symbol": "is_nearby_npc_talk"
+        }
+      ]
+    },
+    "shop.price_resolution": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/shop.rs",
+          "symbol": "scale_npc_price"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/shop.rs",
+          "symbol": "purchase_from_npc_with_castle_finance"
         }
       ]
     },
@@ -2977,6 +3028,19 @@
         {
           "file": "crates/l2-server/src/game_server/private_store.rs",
           "symbol": "buy_items_from_live_private_store"
+        }
+      ]
+    },
+    "summon.pet_cubic": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/summon.rs",
+          "symbol": "cubic_action_spec"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "place_cubic"
         }
       ]
     },

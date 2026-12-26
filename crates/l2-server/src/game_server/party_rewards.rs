@@ -26,7 +26,7 @@ use l2_hot_combat_core::distance_2d;
 use l2_hot_world_core::FLAG_ALIVE;
 use l2_party_core::{
     shares_for_levels_with_rate_and_rng, PARTY_QUEST_MAX_HEIGHT_DIFFERENCE, PARTY_QUEST_RADIUS,
-    PARTY_REWARD_RADIUS,
+    is_within_party_reward_radius,
 };
 use l2_progression_verified::resolve_exp_progression;
 
@@ -108,8 +108,7 @@ fn reward_participants(
         let dx = f64::from(snap.x) - f64::from(npc_snap.x);
         let dy = f64::from(snap.y) - f64::from(npc_snap.y);
         let dz = f64::from(snap.z) - f64::from(npc_snap.z);
-        let dist_sq = dx * dx + dy * dy + dz * dz;
-        if !dist_sq.is_finite() || dist_sq >= PARTY_REWARD_RADIUS * PARTY_REWARD_RADIUS {
+        if !is_within_party_reward_radius(dx, dy, dz) {
             continue;
         }
         out.push((conn_id, member, actor.level.max(1)));

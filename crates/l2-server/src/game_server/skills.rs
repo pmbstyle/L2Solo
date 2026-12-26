@@ -3274,9 +3274,9 @@ pub(super) fn tick_player_skill_cast(
                     // offensive weapon SA bonus damage or debuff procs back onto the caster, and
                     // dead targets (e.g. Resurrection 1016 corpses) never receive any SA proc.
                     if target_alive {
-                        if wid == 5606 && offensive && cast.target_id != player_id {
+                        if wid == l2_hot_combat_core::SA_5606_WEAPON_ID && offensive && cast.target_id != player_id {
                         let roll = state.npc_world.rng.next_f64();
-                        if l2_hot_combat_core::sa_proc_triggered(30.0, roll) == Some(true) {
+                        if l2_hot_combat_core::sa_proc_triggered(l2_hot_combat_core::SA_5606_PROC_CHANCE_PCT, roll) == Some(true) {
                             if let (Some(combat_stats), Some((_, target_m_def, _, _))) = (
                                 state
                                     .sessions
@@ -3293,7 +3293,7 @@ pub(super) fn tick_player_skill_cast(
                                 let extra = f64_to_i32(
                                     l2_hot_combat_core::sa_proc_extra_damage(
                                         combat_stats.m_atk,
-                                        8.0,
+                                        l2_hot_combat_core::SA_5606_POWER,
                                         target_m_def,
                                     ) * pvp_mul,
                                 )

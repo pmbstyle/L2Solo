@@ -4877,3 +4877,22 @@ fn event_seven_signs_festival_kill(vector: &Value) -> Outcome {
     cmp_opt_i("scoreAfter", out.score_after, &mut diffs);
     finish(diffs)
 }
+
+#[cfg(test)]
+mod w6_d1_closure_tests {
+    use super::*;
+
+    #[test]
+    fn pvp_kill_tally_flag_duration_reports_honest_unsupported_and_catches_mismatch() {
+        let pos = json!({
+            "inputs": {},
+            "expected": { "flagMs": 15000, "lisvusPvpVsNormalMs": 40000, "lisvusPvpVsPvpMs": 20000 }
+        });
+        assert!(matches!(pvp_kill_tally(&pos), Outcome::Unsupported(_)));
+        let neg = json!({
+            "inputs": {},
+            "expected": { "flagMs": 15000, "lisvusPvpVsNormalMs": 40000, "lisvusPvpVsPvpMs": 19999 }
+        });
+        assert!(matches!(pvp_kill_tally(&neg), Outcome::Fail(_)));
+    }
+}

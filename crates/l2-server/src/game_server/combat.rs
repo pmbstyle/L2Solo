@@ -207,7 +207,7 @@ fn parse_sa_proc_def(raw: &crate::json::JsonValue) -> Option<WeaponSaProcDef> {
         semantic.effect_type = Some("debuff".to_string());
         semantic.target = "enemy".to_string();
         semantic.trait_name = "paralyze".to_string();
-        semantic.duration_ms = Some(15_000.0);
+        semantic.duration_ms = Some(l2_hot_combat_core::SA_MAGIC_PARALYZE_COMPAT_DURATION_MS);
         semantic.stack_family = Some("paralyze".to_string());
         semantic.stack_order = Some(1.0);
     }

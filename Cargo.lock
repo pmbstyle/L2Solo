@@ -629,6 +629,7 @@ version = "0.1.0"
 name = "l2-c4-conformance"
 version = "0.1.0"
 dependencies = [
+ "l2-base-c4-verifier",
  "l2-bot-economy-core",
  "l2-bot-travel-core",
  "l2-c4-rules-core",
