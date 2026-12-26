@@ -5428,7 +5428,7 @@ fn setup_class_char(
     Ok((c, cid))
 }
 
-fn buy_and_equip_item(
+fn buy_and_equip_active_skill_item(
     c: &mut C4WireClient,
     shop: &str,
     item_id: i32,
@@ -5607,7 +5607,7 @@ fn verify_live_skill_mastery_330_334(
                         timeout,
                     )?;
                     for armor_id in [6373, 6374, 6375, 6376, 6378] {
-                        buy_and_equip_item(&mut tgt, "armor-s", armor_id, timeout)?;
+                        buy_and_equip_active_skill_item(&mut tgt, "armor-s", armor_id, timeout)?;
                     }
                     let (bishop, _) = setup_class_char(
                         game_port,
@@ -5702,14 +5702,14 @@ fn verify_live_skill_mastery_330_334(
                                 return (0, 0, lg);
                             }
                         };
-                        if let Err(e) = buy_and_equip_item(&mut c, "weapon-none", 10, timeout) {
+                        if let Err(e) = buy_and_equip_active_skill_item(&mut c, "weapon-none", 10, timeout) {
                             lg.push(format!("{acc}_dagger:{e}"));
                             c.logout_graceful(Duration::from_secs(1));
                             return (0, 0, lg);
                         }
                         // Plated Leather set (398/418/2431): STR +4 (40 -> 44) lifts mastery rates to 2.76% vs 5.52%.
                         for arm_id in [398, 418, 2431] {
-                            if let Err(e) = buy_and_equip_item(&mut c, "armor-c", arm_id, timeout) {
+                            if let Err(e) = buy_and_equip_active_skill_item(&mut c, "armor-c", arm_id, timeout) {
                                 lg.push(format!("{acc}_plated_{arm_id}:{e}"));
                                 c.logout_graceful(Duration::from_secs(1));
                                 return (0, 0, lg);
@@ -6274,7 +6274,7 @@ fn verify_live_focus_chance_356_rates(
                     500_000, spot, true, timeout,
                 )?;
                 for armor_id in [6373, 6374, 6375, 6376, 6378] {
-                    buy_and_equip_item(&mut tgt, "armor-s", armor_id, timeout)?;
+                    buy_and_equip_active_skill_item(&mut tgt, "armor-s", armor_id, timeout)?;
                 }
                 set_actor_heading(&mut tgt, spot, 0, timeout)?;
                 Ok((tgt, tid))
@@ -6317,7 +6317,7 @@ fn verify_live_focus_chance_356_rates(
                                 &[(20, 22), (40, 23), (78, 101)],
                                 500_000, (atk_x, spot.1, spot.2), false, timeout,
                             )?;
-                            buy_and_equip_item(&mut wr, "weapon-none", 10, timeout)?;
+                            buy_and_equip_active_skill_item(&mut wr, "weapon-none", 10, timeout)?;
                             if with_356 {
                                 let sq = wr.next_seq();
                                 wr.skill_use(356, false, false)?;
@@ -6380,7 +6380,7 @@ fn verify_live_focus_chance_356_rates(
             for (idx, (w, wid)) in attackers.iter_mut().enumerate() {
                 w.pump(Duration::from_millis(4));
                 for pkt in w.packets_from(seen_seqs[idx]) {
-                    if let Some(a) = decode_attack_packet(&pkt.body)
+                    if let Some(a) = decode_attack_packet_local(&pkt.body)
                         && a.src_id == *wid
                         && a.dest_id == tid
                         && (a.flags & 0x80) == 0
