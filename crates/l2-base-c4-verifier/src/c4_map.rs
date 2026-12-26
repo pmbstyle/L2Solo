@@ -1,7 +1,7 @@
 //! Unified Honest C4 (Protocol 656) Completeness Map for Layer 1 (0 bots).
 //!
-//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 206
-//! normal-path oracle checks across the 8 verifier modules (202 domain checks
+//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 208
+//! normal-path oracle checks across the 8 verifier modules (204 domain checks
 //! plus 4 harness infrastructure checks), explicitly enumerates every `Blind`
 //! subsystem and remaining JS/MJS tooling debt, and enforces strict check
 //! bijection against the oracle source files on disk.
@@ -247,7 +247,7 @@ pub struct CompletenessMapReport {
 }
 
 /// The 4 harness-infrastructure checks excluded from gameplay contract counts
-/// but explicitly accounted for in the 206/206 check bijection.
+/// but explicitly accounted for in the 208/208 check bijection.
 pub const HARNESS_INFRA_CHECK_IDS: &[&str] = &[
     "lobby_relog::clean_shutdown",
     "lobby_relog::admin_buff_persisted",
@@ -293,7 +293,7 @@ pub const FAIL_ONLY_HARNESS_GUARD_IDS: &[&str] = &[
     "town_npcs::world_sweep_char_setup",
 ];
 
-/// Canonical list of all 206 normal-path check IDs across all 8 oracle modules.
+/// Canonical list of all 208 normal-path check IDs across all 8 oracle modules.
 pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     // lobby_relog (17)
     "lobby_relog::login_server_auth",
@@ -484,7 +484,7 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_party_pets_ai::swimming_drowning_breath",
     "c4_party_pets_ai::fall_damage_live",
     "c4_party_pets_ai::day_night_cycle",
-    // c4_endgame_systems (24)
+    // c4_endgame_systems (26)
     "c4_endgame_systems::fishing_wire_packets_ex_13_to_16",
     "c4_endgame_systems::fishing_full_catch_loop",
     "c4_endgame_systems::crystallize_live",
@@ -509,6 +509,8 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_endgame_systems::olympiad_live_1v1_match",
     "c4_endgame_systems::castle_siege_full_loop",
     "c4_endgame_systems::manor_full_loop",
+    "c4_endgame_systems::clan_lv3_to_5_skills_notices",
+    "c4_endgame_systems::alliance_full_lifecycle",
 ];
 
 /// Complete honest registry of all C4 (656) contracts across Domains 0..=10.
@@ -1591,9 +1593,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d4.mob_social_assist_clan_attacked",
         domain: DomainId::Domain4,
         title: "Mob social assist (CLAN_ATTACKED) 7s spawn delay",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_party_pets_ai::mob_social_assist_clan_attacked"],
-        gap_reason: "Checks 1 constant only; zero live social-assist behavior tested.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1609,9 +1611,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d4.geodata_los_diagonal_slope_and_closed_doors",
         domain: DomainId::Domain4,
         title: "Geodata LOS diagonal walls, slope threshold & closed doors",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_party_pets_ai::geodata_los_diagonal_slope_and_closed_doors"],
-        gap_reason: "Omits diagonal walls, slope threshold, and closed doors (uses empty DynamicBarriers).",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1954,18 +1956,18 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d7.clan_lv3_to_5_skills_notices",
         domain: DomainId::Domain7,
         title: "Clan Lv3/4/5 progression, clan skills & notices",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for Clan Lv3->5 upgrades (items, proof of blood, member counts), notices, and clan skills.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_endgame_systems::clan_lv3_to_5_skills_notices"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d7.alliance_full_lifecycle",
         domain: DomainId::Domain7,
         title: "Alliance full live lifecycle (Lv5 create, invite, oust, crest, ally chat, dissolve)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for complete alliance creation, invite, oust, crest upload, ally chat, and dissolution.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_endgame_systems::alliance_full_lifecycle"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2656,13 +2658,13 @@ fn extract_module_check_literals(src: &str) -> BTreeSet<String> {
     ids
 }
 
-/// Validates structural invariants, exact 206/206 check bijection, and (when
+/// Validates structural invariants, exact 208/208 check bijection, and (when
 /// `repo_root` contains `crates/l2-base-c4-verifier/src/oracles/`) exact
 /// correspondence with all oracle source literals on disk.
 pub fn validate_c4_map(repo_root: Option<&Path>) -> Result<(), String> {
-    if ALL_ORACLE_CHECK_IDS.len() != 206 {
+    if ALL_ORACLE_CHECK_IDS.len() != 208 {
         return Err(format!(
-            "ALL_ORACLE_CHECK_IDS must have 206 entries, found {}",
+            "ALL_ORACLE_CHECK_IDS must have 208 entries, found {}",
             ALL_ORACLE_CHECK_IDS.len()
         ));
     }

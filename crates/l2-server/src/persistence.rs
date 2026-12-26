@@ -3267,6 +3267,22 @@ impl WorldStore {
                 .map_err(sql_err)?;
             rows.filter_map(Result::ok).collect()
         };
+        let old_crest: i32 = tx
+            .query_row(
+                "SELECT crestId FROM alliances WHERE id = ?1",
+                params![ally_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?
+            .unwrap_or(0);
+        if old_crest != 0 {
+            tx.execute(
+                "DELETE FROM clan_crests WHERE id = ?1 AND kind = 'ally'",
+                params![old_crest],
+            )
+            .map_err(sql_err)?;
+        }
         tx.execute(
             "UPDATE clans SET allyId = 0, allyName = '', allyCrestId = 0, allyDissolveAt = ?1, allyOustAt = ?1 WHERE allyId = ?2",
             params![now_ms, ally_id],

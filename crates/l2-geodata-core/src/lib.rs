@@ -1745,12 +1745,12 @@ impl GeodataWorld {
                     if !clear(cur_geo_z) {
                         return LosOutcome::Result(false);
                     }
-                    let ns_geo_z = if slots[prev_idx].opens_toward(prev_geo_z, ew) {
+                    let ns_geo_z = if slots[prev_idx].opens_toward(prev_geo_z, ns) {
                         slots[2].nearest_z(prev_geo_z)
                     } else {
                         slots[2].next_higher_z(prev_geo_z)
                     };
-                    let ew_geo_z = if slots[prev_idx].opens_toward(prev_geo_z, ns) {
+                    let ew_geo_z = if slots[prev_idx].opens_toward(prev_geo_z, ew) {
                         slots[3].nearest_z(prev_geo_z)
                     } else {
                         slots[3].next_higher_z(prev_geo_z)
@@ -2858,5 +2858,108 @@ mod tests {
         world.register_region(19, 17, nidx, nbytes).unwrap();
         assert!(world.has_loaded_region(-1, -1));
         assert_eq!(world.floor_z(-1, -1, 100), Some(150));
+    }
+
+    fn multilayer_cell_bytes(layers: &[(i16, u8)]) -> Vec<u8> {
+        let mut out = vec![layers.len() as u8];
+        for &(z, nswe) in layers {
+            let shifted = ((z / 8) as i16) << 4;
+            let raw = (shifted as u16 & 0xFFF0) | u16::from(nswe & 0x0F);
+            out.extend_from_slice(&raw.to_le_bytes());
+        }
+        out
+    }
+
+    #[test]
+    fn diagonal_los_checks_matching_ns_and_ew_edges_and_slope_64_threshold() {
+        let mut index = vec![0i32; 65_536];
+        let mut bytes = vec![0u8, 0x00, 0x00]; // flat z=0
+
+        // Multilayer block at (0, 0) covering world x/y 0..127.
+        let multi_off = bytes.len() as i32;
+        bytes.push(2u8);
+        for cx in 0..8 {
+            for cy in 0..8 {
+                let layers: &[(i16, u8)] = match (cx, cy) {
+                    // Start cell (0,0): SOUTH open (4), EAST closed (not 1) -> nswe = 6 (W|S).
+                    // Moving SE into (1,1): ns neighbor (0,1) is reached via SOUTH (open),
+                    // ew neighbor (1,0) is reached via EAST (closed).
+                    (0, 0) => &[(-3584, 6), (-3192, 6)],
+                    (0, 1) => &[(-3584, 15), (-3208, 6)],
+                    (1, 0) => &[(-3176, 6)],
+                    (1, 1) => &[(-3584, 6), (-3192, 6)],
+                    _ => &[(-3584, 15), (-3192, 15)],
+                };
+                bytes.extend_from_slice(&multilayer_cell_bytes(layers));
+            }
+        }
+        index[0] = multi_off;
+        // Slope threshold 64 vs 72 on block (1, 0) -> world x=128..255, y=0..127.
+        let slope_off = bytes.len() as i32;
+        bytes.push(1u8);
+        for cx in 0..8 {
+            for cy in 0..8 {
+                let z: i16 = if cx == 2 && cy == 0 {
+                    64
+                } else if cx == 2 && cy == 3 {
+                    72
+                } else {
+                    0
+                };
+                let shifted = ((z / 8) as i16) << 4;
+                let raw = (shifted as u16 & 0xFFF0) | 15u16;
+                bytes.extend_from_slice(&raw.to_le_bytes());
+            }
+        }
+        index[256] = slope_off;
+
+        let mut world = GeodataWorld::new();
+        world.register_region(20, 18, index, bytes).unwrap();
+        let barriers = DynamicBarriers {
+            garden_closed: false,
+            siege_masks: &[],
+        };
+        let mut slots = [CellSlot::new(), CellSlot::new(), CellSlot::new(), CellSlot::new()];
+        assert_eq!(
+            world.has_line_of_sight_with(136.0, 8.0, 0.0, 216.0, 8.0, 0.0, barriers, &mut slots),
+            LosOutcome::Result(true),
+            "crest at +64 must remain clear"
+        );
+        assert_eq!(
+            world.has_line_of_sight_with(136.0, 56.0, 0.0, 216.0, 56.0, 0.0, barriers, &mut slots),
+            LosOutcome::Result(false),
+            "crest at +72 (>64) must block LOS"
+        );
+        assert_eq!(
+            world.has_line_of_sight_with(8.0, 8.0, -3192.0, 72.0, 72.0, -3192.0, barriers, &mut slots),
+            LosOutcome::Result(true),
+            "open SOUTH edge in multilayer diagonal step must not be rejected by closed EAST edge"
+        );
+
+        let mut idx2 = vec![0i32; 65_536];
+        let mut bytes2 = vec![0u8, 0x00, 0x00];
+        let m2_off = bytes2.len() as i32;
+        bytes2.push(2u8);
+        for cx in 0..8 {
+            for cy in 0..8 {
+                let layers: &[(i16, u8)] = match (cx, cy) {
+                    // SOUTH closed (not 4), EAST open (1) -> nswe = 1.
+                    // NS neighbor (0,1) has a raised wall layer at -3000 (> -3192 + 64).
+                    // Previously ns_geo_z checked EAST (open) and returned false-clear.
+                    (0, 0) => &[(-3584, 1), (-3192, 1)],
+                    (0, 1) => &[(-3200, 15), (-3000, 15)],
+                    _ => &[(-3192, 15)],
+                };
+                bytes2.extend_from_slice(&multilayer_cell_bytes(layers));
+            }
+        }
+        idx2[0] = m2_off;
+        let mut world2 = GeodataWorld::new();
+        world2.register_region(20, 18, idx2, bytes2).unwrap();
+        assert_eq!(
+            world2.has_line_of_sight_with(8.0, 8.0, -3192.0, 72.0, 72.0, -3192.0, barriers, &mut slots),
+            LosOutcome::Result(false),
+            "closed SOUTH edge with raised NS wall layer must block diagonal LOS"
+        );
     }
 }

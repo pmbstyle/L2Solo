@@ -1444,14 +1444,22 @@ fn render_bbs_clan(
             };
             let current_text = notice.as_ref().map(|n| n.notice.as_str()).unwrap_or("");
             let enabled = notice.as_ref().is_some_and(|n| n.enabled);
+            let edit_controls = if clan.leader_id == char_id {
+                "<br><edit var=\"notice\" width=240 height=16 length=512><br>\
+                 <a action=\"bypass _bbsclan setnotice 1 $notice\">Save &amp; Enable</a> | \
+                 <a action=\"bypass _bbsclan setnotice 0 $notice\">Save &amp; Disable</a><br>"
+            } else {
+                ""
+            };
             let html = format!(
                 "<html><body><center><font color=\"LEVEL\">Clan Notice - {}</font></center><br>\
-                 Status: {}<br>Notice: {}<br>\
+                 Status: {}<br>Notice: {}<br>{}\
                  <a action=\"bypass _bbsclan view {}\">View Clan Page</a><br>\
                  <a action=\"bypass _bbsclan\">Back to Clan List</a></body></html>",
                 html_esc(&clan.name),
                 if enabled { "enabled" } else { "disabled" },
                 html_esc(current_text),
+                edit_controls,
                 clan.id
             );
             send_show_board(state, conn_id, &html, outbound);

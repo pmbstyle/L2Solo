@@ -615,6 +615,14 @@ pub enum GameRequest {
     PetitionSubmit { content: String, kind: i32 },
     PetitionCancel,
     GmList,
+    RequestJoinAlly { target_id: i32 },
+    RequestAnswerJoinAlly { answer: i32 },
+    RequestWithdrawalAlly,
+    RequestOustAlly { name: String },
+    RequestDismissAlly,
+    RequestSetAllyCrest(SetPledgeCrestOutcome),
+    RequestAllyCrest { crest_id: i32 },
+    RequestAllyInfo,
     PetRename { name: String },
     PetUseItem { object_id: i32 },
     PetDepositItem { object_id: i32, amount: i32 },
@@ -742,6 +750,14 @@ impl GameRequest {
             Self::PetitionSubmit { .. } => "PetitionSubmit",
             Self::PetitionCancel => "PetitionCancel",
             Self::GmList => "GmList",
+            Self::RequestJoinAlly { .. } => "RequestJoinAlly",
+            Self::RequestAnswerJoinAlly { .. } => "RequestAnswerJoinAlly",
+            Self::RequestWithdrawalAlly => "RequestWithdrawalAlly",
+            Self::RequestOustAlly { .. } => "RequestOustAlly",
+            Self::RequestDismissAlly => "RequestDismissAlly",
+            Self::RequestSetAllyCrest(_) => "RequestSetAllyCrest",
+            Self::RequestAllyCrest { .. } => "RequestAllyCrest",
+            Self::RequestAllyInfo => "RequestAllyInfo",
             Self::PetRename { .. } => "PetRename",
             Self::PetUseItem { .. } => "PetUseItem",
             Self::PetDepositItem { .. } => "PetDepositItem",
@@ -1063,6 +1079,23 @@ pub fn decode_game_request(buf: &[u8]) -> Result<GameRequest, RequestDecodeError
         }),
         0x80 => Ok(GameRequest::PetitionCancel),
         0x81 => Ok(GameRequest::GmList),
+        0x82 => Ok(GameRequest::RequestJoinAlly {
+            target_id: r.read_d()?,
+        }),
+        0x83 => Ok(GameRequest::RequestAnswerJoinAlly {
+            answer: r.read_d()?,
+        }),
+        0x84 => Ok(GameRequest::RequestWithdrawalAlly),
+        0x85 => Ok(GameRequest::RequestOustAlly { name: r.read_s()? }),
+        0x86 => Ok(GameRequest::RequestDismissAlly),
+        0x87 => Ok(GameRequest::RequestSetAllyCrest(decode_set_pledge_crest(
+            buf,
+            MAX_SET_PLEDGE_CREST_BYTES,
+        ))),
+        0x88 => Ok(GameRequest::RequestAllyCrest {
+            crest_id: r.read_d()?,
+        }),
+        0x8e => Ok(GameRequest::RequestAllyInfo),
         0x89 => Ok(GameRequest::PetRename { name: r.read_s()? }),
         0x8a => Ok(GameRequest::PetUseItem { object_id: r.read_d()? }),
         0x8b => Ok(GameRequest::PetDepositItem {
@@ -1667,6 +1700,79 @@ mod tests {
         for op in [0x58u8, 0xac, 0xae, 0xaf] {
             assert!(decode_game_request(&[op, 1, 0]).is_err());
         }
+    }
+
+    #[test]
+    fn alliance_requests_decode_with_c4_opcodes() {
+        let mut w = PacketWriter::new(0x82);
+        w.write_d(4242);
+        assert_eq!(
+            decode_game_request(&w.finish(false)).unwrap(),
+            GameRequest::RequestJoinAlly { target_id: 4242 }
+        );
+
+        let mut w = PacketWriter::new(0x83);
+        w.write_d(1);
+        assert_eq!(
+            decode_game_request(&w.finish(false)).unwrap(),
+            GameRequest::RequestAnswerJoinAlly { answer: 1 }
+        );
+
+        assert_eq!(
+            decode_game_request(&[0x84]).unwrap(),
+            GameRequest::RequestWithdrawalAlly
+        );
+
+        let mut w = PacketWriter::new(0x85);
+        w.write_s("TargetClan");
+        assert_eq!(
+            decode_game_request(&w.finish(false)).unwrap(),
+            GameRequest::RequestOustAlly {
+                name: "TargetClan".to_string()
+            }
+        );
+
+        assert_eq!(
+            decode_game_request(&[0x86]).unwrap(),
+            GameRequest::RequestDismissAlly
+        );
+
+        let mut w = PacketWriter::new(0x87);
+        let crest = [7u8, 8, 9, 10];
+        w.write_d(4).write_b(&crest);
+        assert_eq!(
+            decode_game_request(&w.finish(false)).unwrap(),
+            GameRequest::RequestSetAllyCrest(SetPledgeCrestOutcome::Valid {
+                length: 4,
+                data: crest.to_vec()
+            })
+        );
+
+        let mut w = PacketWriter::new(0x87);
+        w.write_d(3073);
+        assert_eq!(
+            decode_game_request(&w.finish(false)).unwrap(),
+            GameRequest::RequestSetAllyCrest(SetPledgeCrestOutcome::InvalidSize(3073))
+        );
+
+        let mut w = PacketWriter::new(0x88);
+        w.write_d(0x1000_0007);
+        assert_eq!(
+            decode_game_request(&w.finish(false)).unwrap(),
+            GameRequest::RequestAllyCrest {
+                crest_id: 0x1000_0007
+            }
+        );
+
+        assert_eq!(
+            decode_game_request(&[0x8e]).unwrap(),
+            GameRequest::RequestAllyInfo
+        );
+
+        for op in [0x82u8, 0x83, 0x88] {
+            assert!(decode_game_request(&[op, 1, 0]).is_err());
+        }
+        assert!(decode_game_request(&[0x85, 0]).is_err());
     }
 
     #[test]
