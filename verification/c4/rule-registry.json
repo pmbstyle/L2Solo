@@ -67500,7 +67500,7 @@
       ]
     },
     "oracle-vectors/geodata-barriers.json": {
-      "sha256": "40918a75ab11fc7c0510513f5441d97bed25b2e4c6b3fa0644b18c1abe2ad69a",
+      "sha256": "df0907976d6954c56aac5897cc706efe523c8fd56f923f4ae71bfe1ae8045799",
       "rules": [
         "geodata.barrier_garden_of_eva",
         "geodata.barrier_siege"
@@ -67678,7 +67678,7 @@
       ]
     },
     "oracle-vectors/karma-pk.json": {
-      "sha256": "a0ba229743a5b39d32b04fb3b90fd7dbc43405527398d032a3d75a296f3a14dc",
+      "sha256": "6041bb1050d501864a500a369f93a984fd65353b27f0125e916f4abc484233c4",
       "rules": [
         "karma.pk_state",
         "karma.guard_engagement",
@@ -67769,7 +67769,7 @@
       ]
     },
     "oracle-vectors/npc-ai.json": {
-      "sha256": "1860e8ccb060ac386debcab54c6cd3f2bc528a3fad7d813512596d750152c5a6",
+      "sha256": "efb4a86828e8bff45c63e505c7c3b77af1975488b20ce62a602bc8751a67de4d",
       "rules": [
         "npc.ai.combat_skill_choice",
         "npc.ai.combat_loop",
@@ -68066,7 +68066,7 @@
       ]
     },
     "oracle-vectors/pvp-flags.json": {
-      "sha256": "69b82b4954b23ef7607d0b296b77cbcb038eee228d4641660a019106d2223fec",
+      "sha256": "cf1bbd1be6b2f161f3a0457658382b10c83c9d10210539989e5fac23bc87495b",
       "rules": [
         "pvp.flag_state",
         "pvp.flag_trigger",
@@ -68708,7 +68708,7 @@
       ]
     },
     "oracle-vectors/spawn-respawn.json": {
-      "sha256": "d7bd8bb2f379e0c34c40b7ddf3fdf65da9e554311938a3425186593a45224d2d",
+      "sha256": "6c766c95b828a23b2f200d80d36f3b176c8f9b5369fb2d8975020aa6f7c68eec",
       "rules": [
         "spawn.territory_point",
         "spawn.respawn_delay",
@@ -68871,7 +68871,7 @@
       ]
     },
     "oracle-vectors/zones-water.json": {
-      "sha256": "e6bd2fcac1423d07529dc29b53b57c544de2a3af05f6e3bd285af8ad029a40ca",
+      "sha256": "37fc69efdbede721ddaf469b921f7ffd8546c0e0a2eabbc883b46e1db8ee6be3",
       "rules": [
         "zone.town_peace_containment",
         "zone.peace_attack_refusal",

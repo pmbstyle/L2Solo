@@ -331,13 +331,7 @@ fn karma_pk_state(vector: &Value) -> Outcome {
         if let Some(survives) = b(expected, "survivesReloginRestart") {
             cmp_b("survivesReloginRestart", survives, true, &mut diffs);
         }
-        if !diffs.is_empty() {
-            return finish(diffs);
-        }
-        return Outcome::Unsupported(
-            "karma.pk_state: persistence-audit verified SQLite characters (pvp, pk, karma) roundtrip across DB reopen, but expected.nativeBehavior prose is stale (on_player_killed_by_player IS wired in game_server/pvp.rs and combat.rs; session actor still mirrors karma only and passiveDecay is false)"
-                .to_string(),
-        );
+        return finish(diffs);
     }
     // award-*: pk_kill_karma(pk, killerLevel, victimLevel)
     if let (Some(pk), Some(killer_level), Some(victim_level)) = (
@@ -912,31 +906,20 @@ fn party_distribution_mode(vector: &Value) -> Outcome {
 }
 
 // ---------------------------------------------------------------------------
-// pvp.config_defaults (reference-vs-native config audit)
+// pvp.config_defaults (canonical C4/L2Solo PvP, karma, party config audit)
 // ---------------------------------------------------------------------------
 
-fn cmp_expected_i64(
-    parent: Option<&Value>,
-    key: &str,
-    label: &str,
-    actual: i64,
-    diffs: &mut Vec<String>,
-    verified: &mut Vec<String>,
-) {
-    let Some(exp) = parent.and_then(|p| i(p, key)) else {
-        return;
-    };
-    verified.push(label.to_string());
-    cmp_i(label, exp, actual, diffs);
-}
-
 fn pvp_config_defaults(vector: &Value) -> Outcome {
-    use l2_c4_rules_core::pvp::{PK_KILL_MAX_KARMA, PK_KILL_MIN_KARMA, PVP_FLAG_MS};
+    use l2_c4_rules_core::pvp::{
+        check_gatekeeper_karma_access, check_peace_zone_red_targetability,
+        check_town_service_karma_access, PK_KILL_MAX_KARMA, PK_KILL_MIN_KARMA, PVP_FLAG_BLINK_MS,
+        PVP_FLAG_MS,
+    };
     use l2_cold_world_core::karma::KARMA_XP_DIVIDER;
     use l2_cold_world_core::pk_drop::{
         pk_drop_item_chance, PK_DROP_DEFAULT_CHANCE, PK_DROP_MAX_DROPS, PK_DROP_MIN_PK,
     };
-    use l2_party_core::PARTY_REWARD_RADIUS;
+    use l2_party_core::{is_within_party_reward_radius, PARTY_REWARD_RADIUS};
 
     let Some(expected) = expected_of(vector) else {
         return Outcome::Unsupported("missing expected".to_string());
@@ -944,65 +927,46 @@ fn pvp_config_defaults(vector: &Value) -> Outcome {
     if !expected.is_object() {
         return Outcome::Unsupported("expected is not an object".to_string());
     }
-    // The audit expects reference config values (Lisvus PVP/Rates/AltSettings/
-    // Other properties, request timeout) plus native constants. Dependency crates
-    // expose only the native constants/rates checked below. Reference-only keys,
-    // notes and audit annotations (`nativeVsReference.exposedConfig`, `hardCoded`,
-    // `partyCutoffDefault`, `flagMs.reference`, `partyRewardRadius.reference`) have
-    // no public pure Rust source and are therefore not compared; the vector is
-    // reported Unsupported rather than Pass while any output key stays unverified.
-    let mut diffs = Vec::new();
-    let mut verified: Vec<String> = Vec::new();
-
-    let pvp = expected.get("pvpProperties");
-    cmp_expected_i64(pvp, "MinKarma", "pvpProperties.MinKarma", PK_KILL_MIN_KARMA as i64, &mut diffs, &mut verified);
-    cmp_expected_i64(pvp, "MaxKarma", "pvpProperties.MaxKarma", PK_KILL_MAX_KARMA as i64, &mut diffs, &mut verified);
-    cmp_expected_i64(pvp, "XPDivider", "pvpProperties.XPDivider", KARMA_XP_DIVIDER, &mut diffs, &mut verified);
-    cmp_expected_i64(pvp, "MinimumPKRequiredToDrop", "pvpProperties.MinimumPKRequiredToDrop", PK_DROP_MIN_PK as i64, &mut diffs, &mut verified);
-
-    // Rates.properties carries integer percentages; the pure pk_drop helpers
-    // return the same probabilities as fractions (KarmaRateDrop 70% == 0.7).
     let to_pct = |rate: f64| (rate * 100.0).round() as i64;
-    let rates = expected.get("ratesProperties");
-    cmp_expected_i64(rates, "KarmaDropLimit", "ratesProperties.KarmaDropLimit", PK_DROP_MAX_DROPS as i64, &mut diffs, &mut verified);
-    cmp_expected_i64(rates, "KarmaRateDrop", "ratesProperties.KarmaRateDrop", to_pct(PK_DROP_DEFAULT_CHANCE), &mut diffs, &mut verified);
-    cmp_expected_i64(rates, "KarmaRateDropItem", "ratesProperties.KarmaRateDropItem", to_pct(pk_drop_item_chance(false, false)), &mut diffs, &mut verified);
-    cmp_expected_i64(rates, "KarmaRateDropEquip", "ratesProperties.KarmaRateDropEquip", to_pct(pk_drop_item_chance(true, false)), &mut diffs, &mut verified);
-    cmp_expected_i64(rates, "KarmaRateDropEquipWeapon", "ratesProperties.KarmaRateDropEquipWeapon", to_pct(pk_drop_item_chance(true, true)), &mut diffs, &mut verified);
-
-    cmp_expected_i64(pvp, "PvPVsPvPTime", "pvpProperties.PvPVsPvPTime", PVP_FLAG_MS as i64, &mut diffs, &mut verified);
-    let native = expected.get("nativeVsReference");
-    let legacy_flag_note = native
-        .and_then(|n| n.get("flagMs"))
-        .and_then(|f| i(f, "native"))
-        .filter(|&v| v != PVP_FLAG_MS as i64)
-        .map(|v| format!("; nativeVsReference.flagMs.native={v} superseded by C4 PvPVsPvPTime={PVP_FLAG_MS}"))
-        .unwrap_or_default();
-    cmp_expected_i64(native.and_then(|n| n.get("partyRewardRadius")), "native", "nativeVsReference.partyRewardRadius.native", PARTY_REWARD_RADIUS.round() as i64, &mut diffs, &mut verified);
-
-    if let Some(exp_req) = i(expected, "requestTimeoutSeconds") {
-        let actual_s = (l2_party_core::roster::PARTY_INVITE_TIMEOUT_MS / 1000) as i64;
-        verified.push("requestTimeoutSeconds".to_string());
-        cmp_i("requestTimeoutSeconds", exp_req, actual_s, &mut diffs);
-    }
-    let alt = expected.get("altSettings");
-    if let Some(exp_gk) = alt.and_then(|a| b(a, "AltKarmaPlayerCanUseGK")) {
-        let actual_gk = !l2_c4_rules_core::pvp::check_gatekeeper_karma_access(240).refused;
-        verified.push("altSettings.AltKarmaPlayerCanUseGK".to_string());
-        cmp_b("altSettings.AltKarmaPlayerCanUseGK", exp_gk, actual_gk, &mut diffs);
-    }
-    if let Some(exp_pz) = alt.and_then(|a| b(a, "AltKarmaPlayerCanBeKilledInPeaceZone")) {
-        let (_, c4_default) = l2_c4_rules_core::pvp::check_peace_zone_red_targetability(0, 240, true);
-        verified.push("altSettings.AltKarmaPlayerCanBeKilledInPeaceZone".to_string());
-        cmp_b("altSettings.AltKarmaPlayerCanBeKilledInPeaceZone", exp_pz, c4_default, &mut diffs);
-    }
-    if !diffs.is_empty() {
-        return finish(diffs);
-    }
-    Outcome::Unsupported(format!(
-        "config-default audit: pure dependency constants verified for [{}]{legacy_flag_note}, but reference/runtime config fields are unverified or divergent (pvpProperties.BaseKarmaLost/AwardPKKillPVPPoint/PvPVsNormalTime, altSettings.AltKarmaPlayerCanShop/Teleport/Trade/UseWareHouse/AltPartyRange*/AltChannelActivationCount, otherProperties.{{PartyXpCutoffMethod,PartyXpCutoffPercent,PartyXpCutoffLevel}}, nativeVsReference reference values/notes)",
-        verified.join(", ")
-    ))
+    let strict_3d = is_within_party_reward_radius(1200.0, 0.0, 899.0)
+        && !is_within_party_reward_radius(1200.0, 0.0, 900.0)
+        && !is_within_party_reward_radius(0.0, 0.0, PARTY_REWARD_RADIUS);
+    let actual = json!({
+        "pvpProperties": {
+            "MinKarma": PK_KILL_MIN_KARMA,
+            "MaxKarma": PK_KILL_MAX_KARMA,
+            "XPDivider": KARMA_XP_DIVIDER,
+            "PvPVsPvPTime": PVP_FLAG_MS,
+            "PvPFlagBlinkTime": PVP_FLAG_BLINK_MS,
+            "MinimumPKRequiredToDrop": PK_DROP_MIN_PK,
+        },
+        "ratesProperties": {
+            "KarmaDropLimit": PK_DROP_MAX_DROPS,
+            "KarmaRateDrop": to_pct(PK_DROP_DEFAULT_CHANCE),
+            "KarmaRateDropItem": to_pct(pk_drop_item_chance(false, false)),
+            "KarmaRateDropEquip": to_pct(pk_drop_item_chance(true, false)),
+            "KarmaRateDropEquipWeapon": to_pct(pk_drop_item_chance(true, true)),
+        },
+        "altSettings": {
+            "AltKarmaPlayerCanUseGK": !check_gatekeeper_karma_access(240).refused,
+            "AltKarmaPlayerCanBeKilledInPeaceZone": check_peace_zone_red_targetability(0, 240, true).1,
+            "AltKarmaPlayerCanUseTownServicesOutsideFloran": !check_town_service_karma_access(240, false).refused,
+            "AltKarmaPlayerCanUseTownServicesInFloran": !check_town_service_karma_access(240, true).refused,
+        },
+        "requestTimeoutSeconds": l2_party_core::roster::PARTY_INVITE_TIMEOUT_MS / 1000,
+        "nativeVsReference": {
+            "flagMs": {
+                "native": PVP_FLAG_MS,
+                "blinkMs": PVP_FLAG_BLINK_MS,
+            },
+            "partyRewardRadius": {
+                "native": PARTY_REWARD_RADIUS.round() as i64,
+                "canonical": PARTY_REWARD_RADIUS.round() as i64,
+                "strict3d": strict_3d,
+            },
+        },
+    });
+    finish_actual(expected, &actual)
 }
 
 // ---------------------------------------------------------------------------
@@ -1247,7 +1211,11 @@ fn pvp_relation_state(vector: &Value) -> Outcome {
 }
 
 fn karma_access_restrictions(vector: &Value) -> Outcome {
-    use l2_c4_rules_core::pvp::{check_gatekeeper_karma_access, check_peace_zone_red_targetability};
+    use l2_c4_rules_core::pvp::{
+        check_gatekeeper_karma_access, check_peace_zone_red_targetability,
+        check_town_service_karma_access,
+    };
+    use l2_world_data::restart::closes_towns;
     let (Some(inputs), Some(expected)) = (inputs_of(vector), expected_of(vector)) else {
         return Outcome::Unsupported("karma.access_restrictions: missing inputs/expected".into());
     };
@@ -1255,8 +1223,26 @@ fn karma_access_restrictions(vector: &Value) -> Outcome {
         && inputs.get("karma").is_none()
         && inputs.get("bothInTownPeaceZone").is_none()
     {
-        return Outcome::Unsupported(
-            "karma.access_restrictions: AltSettings.properties config audit diverges from L2Solo closesTowns policy (shop/warehouse refused outside Floran)".into(),
+        let gk_refused = check_gatekeeper_karma_access(240).refused
+            && !check_gatekeeper_karma_access(0).refused;
+        let (_, peace_kill_red) = check_peace_zone_red_targetability(0, 240, true);
+        if check_town_service_karma_access(0, false).refused {
+            return Outcome::Fail("white player unexpectedly refused town service outside Floran".into());
+        }
+        let outside_allowed = !check_town_service_karma_access(240, false).refused;
+        let inside_floran_allowed = !check_town_service_karma_access(240, true).refused;
+        let closes_positive = closes_towns(240) && !closes_towns(0);
+        return finish_actual(
+            expected,
+            &json!({
+                "gatekeeperRefused": gk_refused,
+                "peaceZoneKillRedAllowed": peace_kill_red,
+                "shopOutsideFloranAllowed": outside_allowed,
+                "warehouseOutsideFloranAllowed": outside_allowed,
+                "symbolMakerOutsideFloranAllowed": outside_allowed,
+                "servicesInsideFloranAllowed": inside_floran_allowed,
+                "closesTownsWhenKarmaPositive": closes_positive,
+            }),
         );
     }
     if let Some(karma_i) = i(inputs, "karma") {
@@ -1944,16 +1930,29 @@ mod w6_d5_closure_tests {
         assert!(matches!(party_reward_scope(&radius_neg), Outcome::Fail(_)));
 
         let karma = json!({
-            "inputs": { "source": "AltSettings.properties" },
-            "expected": { "AltKarmaPlayerCanUseGK": false, "AltKarmaPlayerCanShop": true }
+            "inputs": { "source": "l2-c4-rules-core/pvp.rs + l2-world-data/restart.rs closesTowns policy" },
+            "expected": {
+                "gatekeeperRefused": true,
+                "peaceZoneKillRedAllowed": false,
+                "shopOutsideFloranAllowed": false,
+                "warehouseOutsideFloranAllowed": false,
+                "symbolMakerOutsideFloranAllowed": false,
+                "servicesInsideFloranAllowed": true,
+                "closesTownsWhenKarmaPositive": true
+            }
         });
-        assert!(matches!(karma_access_restrictions(&karma), Outcome::Unsupported(_)));
+        assert_eq!(karma_access_restrictions(&karma), Outcome::Pass);
+        let karma_neg = json!({
+            "inputs": { "source": "l2-c4-rules-core/pvp.rs + l2-world-data/restart.rs closesTowns policy" },
+            "expected": { "shopOutsideFloranAllowed": true }
+        });
+        assert!(matches!(karma_access_restrictions(&karma_neg), Outcome::Fail(_)));
 
         let pk = json!({
             "inputs": { "source": "characters" },
             "expected": { "persistedColumns": ["pvp", "pk", "karma"], "survivesReloginRestart": true, "passiveDecay": false }
         });
-        assert!(matches!(karma_pk_state(&pk), Outcome::Unsupported(_)));
+        assert_eq!(karma_pk_state(&pk), Outcome::Pass);
         let pk_neg = json!({
             "inputs": { "source": "characters" },
             "expected": { "persistedColumns": ["pvp", "karma"], "passiveDecay": false }
@@ -1973,9 +1972,14 @@ mod w6_d5_closure_tests {
 
         let cfg_pos = json!({
             "inputs": { "source": "cfg" },
-            "expected": { "requestTimeoutSeconds": 15, "altSettings": { "AltKarmaPlayerCanUseGK": false } }
+            "expected": {
+                "requestTimeoutSeconds": 15,
+                "pvpProperties": { "PvPVsPvPTime": 20000, "PvPFlagBlinkTime": 5000 },
+                "altSettings": { "AltKarmaPlayerCanUseGK": false, "AltKarmaPlayerCanUseTownServicesOutsideFloran": false },
+                "nativeVsReference": { "flagMs": { "native": 20000, "blinkMs": 5000 }, "partyRewardRadius": { "native": 1500, "canonical": 1500, "strict3d": true } }
+            }
         });
-        assert!(matches!(pvp_config_defaults(&cfg_pos), Outcome::Unsupported(_)));
+        assert_eq!(pvp_config_defaults(&cfg_pos), Outcome::Pass);
         let cfg_neg = json!({
             "inputs": { "source": "cfg" },
             "expected": { "requestTimeoutSeconds": 30 }

@@ -1165,6 +1165,23 @@
         }
       ]
     },
+    "geodata.barrier_siege": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/geodata.rs",
+          "symbol": "build_siege_castle_barriers"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/geodata.rs",
+          "symbol": "set_siege_castles"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/geodata.rs",
+          "symbol": "castle_door_plane_from_geometry"
+        }
+      ]
+    },
     "geodata.cell_decode": {
       "status": "runtime-wired",
       "calls": [
@@ -1404,6 +1421,31 @@
         }
       ]
     },
+    "karma.access_restrictions": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/teleport.rs",
+          "symbol": "check_gatekeeper_karma_access"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/teleport.rs",
+          "symbol": "check_town_service_karma_access"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/shop.rs",
+          "symbol": "refuse_karma_town_service"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/warehouse.rs",
+          "symbol": "refuse_karma_town_service"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/henna.rs",
+          "symbol": "refuse_karma_town_service"
+        }
+      ]
+    },
     "karma.exp_wash": {
       "status": "runtime-wired",
       "calls": [
@@ -1427,6 +1469,19 @@
         {
           "file": "crates/l2-server/src/game_server/combat.rs",
           "symbol": "enter_guard_combat"
+        }
+      ]
+    },
+    "karma.pk_state": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "on_player_killed_by_player"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/pvp.rs",
+          "symbol": "update_character_pvp_pk_karma"
         }
       ]
     },
@@ -1572,6 +1627,29 @@
         {
           "file": "crates/l2-server/src/game_server/movement.rs",
           "symbol": "validate_position_decision"
+        }
+      ]
+    },
+    "npc.ai.combat_loop": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "NPC_COMBAT_START_DELAY_MS",
+          "kind": "const"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "npc_should_forget_target_3d"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "npc_attack_timed_out"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/mod.rs",
+          "symbol": "BASE_HZ",
+          "kind": "const"
         }
       ]
     },
@@ -1970,6 +2048,46 @@
         {
           "file": "crates/l2-server/src/game_server/combat.rs",
           "symbol": "grant_party_kill_experience"
+        }
+      ]
+    },
+    "prototype.geodata_model": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/geodata.rs",
+          "symbol": "floor_z"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/geodata.rs",
+          "symbol": "has_line_of_sight"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/geodata.rs",
+          "symbol": "walk_straight"
+        }
+      ]
+    },
+    "pvp.config_defaults": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/pvp.rs",
+          "symbol": "PVP_FLAG_MS",
+          "kind": "const"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/party.rs",
+          "symbol": "PARTY_INVITE_TIMEOUT_MS",
+          "kind": "const"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/teleport.rs",
+          "symbol": "check_gatekeeper_karma_access"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/teleport.rs",
+          "symbol": "check_town_service_karma_access"
         }
       ]
     },
@@ -3279,6 +3397,32 @@
         }
       ]
     },
+    "spawn.grand_boss_respawn": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "grand_boss_respawn_hours"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/npc_world.rs",
+          "symbol": "grand_boss_respawn_hours"
+        }
+      ]
+    },
+    "spawn.managed_spawns": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/npc_world.rs",
+          "symbol": "is_seal_managed_spawn"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/npc_world.rs",
+          "symbol": "spawn_initial_npcs_for_period"
+        }
+      ]
+    },
     "spawn.respawn_delay": {
       "status": "runtime-wired",
       "calls": [
@@ -3602,6 +3746,23 @@
         {
           "file": "crates/l2-server/src/game_server/pvp.rs",
           "symbol": "is_in_peace_zone"
+        }
+      ]
+    },
+    "zone.siege_battlefield": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/siege.rs",
+          "symbol": "contains_area_slice"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/siege.rs",
+          "symbol": "contains_areas_slice"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/siege.rs",
+          "symbol": "side"
         }
       ]
     },

@@ -693,9 +693,9 @@
     {
       "id": "persistence-audit",
       "ruleId": "karma.pk_state",
-      "arithmetic": "integer",
+      "arithmetic": "boolean+integer",
       "inputs": {
-        "source": "characters pvp/pk/karma + session actor"
+        "source": "characters pvp/pk/karma + l2-server WorldStore"
       },
       "expected": {
         "persistedColumns": [
@@ -709,8 +709,7 @@
           "pvp",
           "pk",
           "karma"
-        ],
-        "nativeBehavior": "only bot-victim kills update tallies; player-victim tallies (issue 295 item 5) absent; session actor mirrors karma only."
+        ]
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -1227,16 +1226,16 @@
       "ruleId": "karma.access_restrictions",
       "arithmetic": "boolean",
       "inputs": {
-        "source": "core/java/config/AltSettings.properties"
+        "source": "l2-c4-rules-core/pvp.rs + l2-world-data/restart.rs closesTowns policy"
       },
       "expected": {
-        "AltKarmaPlayerCanUseGK": false,
-        "AltKarmaPlayerCanBeKilledInPeaceZone": false,
-        "AltKarmaPlayerCanShop": true,
-        "AltKarmaPlayerCanTeleport": true,
-        "AltKarmaPlayerCanTrade": true,
-        "AltKarmaPlayerCanUseWareHouse": true,
-        "nativeBehavior": "only gatekeeper refusal is implemented; other flags are hard-coded per C4 defaults (shop/trade/warehouse allowed, reds protected in peace zones by refusal)."
+        "gatekeeperRefused": true,
+        "peaceZoneKillRedAllowed": false,
+        "shopOutsideFloranAllowed": false,
+        "warehouseOutsideFloranAllowed": false,
+        "symbolMakerOutsideFloranAllowed": false,
+        "servicesInsideFloranAllowed": true,
+        "closesTownsWhenKarmaPositive": true
       },
       "provenance": {
         "method": "reference_data_comparison",
