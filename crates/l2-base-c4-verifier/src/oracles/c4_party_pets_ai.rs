@@ -4675,10 +4675,11 @@ fn check_new_2_13_cubics_limit_3(
         tk.pump(Duration::from_millis(300));
         sk.pump(Duration::from_millis(300));
         let max_hp = latest_actor_hp(&tk, tk_id, 0).unwrap_or(2000).max(1);
-        let target_hp = (max_hp * 32) / 100;
+        // Enter the 53% Life Cubic tier (<30% HP) cleanly above death so 4051 procs reliably before HP regens past 60%.
+        let target_hp = (max_hp * 22) / 100;
         let _ = select_target(&mut sk, tk_id, spot.0, spot.1, spot.2, timeout);
         let _ = sk.attack(tk_id, spot.0, spot.1, spot.2, true);
-        let hurt_deadline = Instant::now() + Duration::from_secs(45);
+        let hurt_deadline = Instant::now() + Duration::from_secs(60);
         let mut hp_before_wait = max_hp;
         while Instant::now() < hurt_deadline {
             let _ = tk.poll_packet(Duration::from_millis(200));
@@ -4703,7 +4704,8 @@ fn check_new_2_13_cubics_limit_3(
             return Err(format!("tk_not_damaged_for_life_cubic(hp={hp_before_wait}/{max_hp})"));
         }
         let seq_heal = tk.next_seq();
-        let heal_deadline = Instant::now() + Duration::from_secs(105);
+        // 180s (~13-14 ticks at 13s activation) across 53% (<30%) and 33% (<60%) keeps miss prob <0.1%.
+        let heal_deadline = Instant::now() + Duration::from_secs(180);
         let mut heal_msu_count = 0usize;
         let mut hp_before_4051 = hp_before_wait;
         let mut healed_hp = hp_before_wait;
@@ -4781,7 +4783,7 @@ fn check_new_2_13_cubics_limit_3(
                 .filter_map(|p| decode_user_info(&p.body).ok())
                 .map(|u| u.cubics)
                 .collect();
-            return Err(format!("life_cubic_4051_did_not_fire_within_105s(hp={hp_before_wait}->{hp_end:?}/{max_hp}, tk_id={tk_id}, h48_after={h48s:?}, h48_all={h48s_all:?}, last_cubics={:?})", ui_cubics.last()));
+            return Err(format!("life_cubic_4051_did_not_fire_within_180s(hp={hp_before_wait}->{hp_end:?}/{max_hp}, tk_id={tk_id}, h48_after={h48s:?}, h48_all={h48s_all:?}, last_cubics={:?})", ui_cubics.last()));
         }
         if heal_msu_count != 1 {
             return Err(format!("life_cubic_4051_emitted_duplicate_0x48(count={heal_msu_count})"));
