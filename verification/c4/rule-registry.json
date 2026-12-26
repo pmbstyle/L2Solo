@@ -67093,7 +67093,7 @@
       ]
     },
     "oracle-vectors/content-audit.json": {
-      "sha256": "5a132841ce522185649fe62363385790ce2b05359c86c5798802c0d634da0661",
+      "sha256": "9140849869ab7729e553bda024fd80128ab99bf6e3b565b773225f60cacd4f38",
       "rules": [
         "content.cross_reference_integrity",
         "content.hash_manifest",
@@ -67808,7 +67808,7 @@
       ]
     },
     "oracle-vectors/npc-content-audit.json": {
-      "sha256": "09d9872b2df6d6d5d63388ff2a769e618eed5798ea2d1ca0466d4721ab735c29",
+      "sha256": "0ffd2dd93c6e3d84e759a197bef24454c473eaa06fb7964bc53044742a14ee0a",
       "rules": [
         "npc.template_precedence",
         "npc.raid_entity_balance",
@@ -68197,7 +68197,7 @@
       ]
     },
     "oracle-vectors/quest-declarative.json": {
-      "sha256": "68bf68788f3c5c44bc6fee9f632b429293e79c04222c419a863272bb902981b8",
+      "sha256": "36a8c811d9b922ba15aaa97baf39c01ad8cd9201cd357aa218526dbbccdef90b",
       "rules": [
         "quest.declarative_requirements",
         "quest.declarative_drop_rules",
@@ -68245,7 +68245,7 @@
       ]
     },
     "oracle-vectors/quest-runtime-state.json": {
-      "sha256": "3e38f6bf5f13c80a49925559096af940a7e47daea5860fccc8a144de4bfe4d23",
+      "sha256": "ca2e8ac36fafa0c73c2f604b4c7a609338fe2c804e0979dd2f51f18dc13d0fdd",
       "rules": [
         "quest.registry_activation",
         "quest.family_runtime_adapters",

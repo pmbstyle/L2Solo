@@ -160,14 +160,12 @@
         "source": "data/Npcs/*.json raidBoss flags and Minions/*.json + grand-boss minions"
       },
       "expected": {
-        "raidBossRows": 183,
-        "minionIds": 408,
-        "minionIdsResolvedToTemplates": 407,
-        "unresolvedMinionIds": [
-          1437
-        ],
-        "affectedUnion": 590,
-        "discoveryExpected": 586,
+        "raidBossRows": 186,
+        "minionIds": 293,
+        "minionIdsResolvedToTemplates": 293,
+        "unresolvedMinionIds": [],
+        "affectedUnion": 479,
+        "discoveryExpected": 479,
         "scale": 0.75,
         "sample10001": {
           "selfId": 10001,
@@ -527,7 +525,7 @@
           12781,
           12782
         ],
-        "nativeFullCatalogueLoaded": false,
+        "nativeFullCatalogueLoaded": true,
         "nativeStrongTypeSubsetLoaded": true
       },
       "provenance": {
@@ -558,7 +556,7 @@
       },
       "expected": {
         "threatMembershipPrepared": true,
-        "nativeNpcActiveSkillExecution": false,
+        "nativeNpcActiveSkillExecution": true,
         "crossLink": [
           "skill.npc_skill_execution",
           "npc.ai.combat_skill_choice"
@@ -589,9 +587,9 @@
           "CORPSE": 1
         },
         "loadedRowsWithTemplateAi": 0,
-        "coveredRows": 3421,
-        "uniqueRows": 3742,
-        "uncovered": 321,
+        "coveredRows": 3467,
+        "uniqueRows": 3790,
+        "uncovered": 323,
         "nativeReadsAiJson": true
       },
       "provenance": {
@@ -672,68 +670,25 @@
       },
       "expected": {
         "staleDisabled": [
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          31,
+          32,
+          33,
           35,
+          37,
           38,
           39
         ],
-        "partlyStale": [
-          32
-        ],
-        "stillMissing": {
-          "11": [
-            8371
-          ],
-          "12": [
-            8378
-          ],
-          "13": [
-            8539
-          ],
-          "14": [
-            8538
-          ],
-          "15": [
-            8517,
-            8518
-          ],
-          "16": [
-            8517,
-            8512,
-            8513,
-            8514,
-            8515,
-            8516
-          ],
-          "17": [
-            8517,
-            8508,
-            8509,
-            8510,
-            8511
-          ],
-          "18": [
-            8555
-          ],
-          "19": [
-            8537
-          ],
-          "31": [
-            8555,
-            8661,
-            8662,
-            8663,
-            8664,
-            8665
-          ],
-          "33": [
-            8520
-          ],
-          "37": [
-            8520,
-            8521,
-            8627
-          ]
-        },
+        "partlyStale": [],
+        "stillMissing": {},
         "questExclusive": [
           7989
         ]
@@ -755,16 +710,16 @@
         "source": "data/Npcs/Spawns/*.json"
       },
       "expected": {
-        "files": 11,
+        "files": 10,
         "areas": 3341,
         "definitions": 10347,
         "instances": 22334,
         "missingTemplates": 0,
         "discoveryExpected": {
           "files": 10,
-          "areas": 3337,
-          "definitions": 10310,
-          "instances": 22293,
+          "areas": 3341,
+          "definitions": 10347,
+          "instances": 22334,
           "missingTemplates": 0,
           "noRespawnDefinitions": 3,
           "day": 21,
@@ -787,13 +742,13 @@
       "arithmetic": "data_census",
       "inputs": {
         "syntheticGatekeepers": 31,
-        "questContentArea": 27
+        "questContentArea": 52
       },
       "expected": {
         "syntheticGatekeepers": 31,
         "lateTown": 3,
         "ziggurat": 28,
-        "questContentDefinitions": 27,
+        "questContentDefinitions": 52,
         "noMissingTemplates": true
       },
       "provenance": {
