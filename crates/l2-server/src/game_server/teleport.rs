@@ -793,7 +793,7 @@ pub(super) fn teleport_to_with_deps(
     }) else {
         return false;
     };
-    if !is_alive && !allow_dead {
+    if (!is_alive && !allow_dead) || super::olympiad::is_spectating(state, char_id) {
         return false;
     }
 
@@ -1514,6 +1514,20 @@ pub(super) fn handle_bypass_cruma_tower_teleport(
         return;
     };
 
+    if state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.actor.as_ref())
+        .is_some_and(|a| {
+            super::olympiad::is_in_active_olympiad_match(state, a.char_id)
+                || super::olympiad::is_spectating(state, a.char_id)
+        })
+    {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+
     if refuse_karma_teleport(state, conn_id, outbound) {
         return;
     }
@@ -1616,6 +1630,20 @@ pub(super) fn handle_bypass_seven_signs_dungeon_teleport(
             );
             return;
         }
+    }
+
+    if state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.actor.as_ref())
+        .is_some_and(|a| {
+            super::olympiad::is_in_active_olympiad_match(state, a.char_id)
+                || super::olympiad::is_spectating(state, a.char_id)
+        })
+    {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
     }
 
     if refuse_karma_teleport(state, conn_id, outbound) {

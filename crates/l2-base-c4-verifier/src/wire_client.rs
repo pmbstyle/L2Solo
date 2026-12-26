@@ -4179,6 +4179,126 @@ pub fn decode_pet_item_list(buf: &[u8]) -> Result<Vec<PetItemEntry>, DecodeError
     Ok(items)
 }
 
+/// Decoded `ExOlympiadUserInfo` (`0xfe 0x29`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExOlympiadUserInfoDecoded {
+    pub side: u8,
+    pub object_id: i32,
+    pub name: String,
+    pub class_id: i32,
+    pub cur_hp: i32,
+    pub max_hp: i32,
+    pub cur_cp: i32,
+    pub max_cp: i32,
+}
+
+/// Decodes `ExOlympiadUserInfo` (`0xfe 0x29`).
+pub fn decode_ex_olympiad_user_info(buf: &[u8]) -> Result<ExOlympiadUserInfoDecoded, DecodeError> {
+    let mut r = begin_decode(buf, 0xfe)?;
+    let sub = r.read_h()?;
+    if sub != 0x29 {
+        return Err(DecodeError::InvalidCount {
+            field: "ex_olympiad_user_info.sub",
+            count: i64::from(sub),
+        });
+    }
+    let side = r.read_c()?;
+    let object_id = r.read_d()?;
+    let name = r.read_s()?;
+    let class_id = r.read_d()?;
+    let cur_hp = r.read_d()?;
+    let max_hp = r.read_d()?;
+    let cur_cp = r.read_d()?;
+    let max_cp = r.read_d()?;
+    if r.remaining() > 11 {
+        return Err(DecodeError::InvalidCount {
+            field: "ex_olympiad_user_info.trailing",
+            count: i64::try_from(r.remaining()).unwrap_or(i64::MAX),
+        });
+    }
+    Ok(ExOlympiadUserInfoDecoded {
+        side,
+        object_id,
+        name,
+        class_id,
+        cur_hp,
+        max_hp,
+        cur_cp,
+        max_cp,
+    })
+}
+
+/// Decoded `ExOlympiadSpelledInfo` (`0xfe 0x2a`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExOlympiadSpelledInfoDecoded {
+    pub object_id: i32,
+    pub effects: Vec<(i32, u16, i32)>,
+}
+
+/// Decodes `ExOlympiadSpelledInfo` (`0xfe 0x2a`).
+pub fn decode_ex_olympiad_spelled_info(buf: &[u8]) -> Result<ExOlympiadSpelledInfoDecoded, DecodeError> {
+    let mut r = begin_decode(buf, 0xfe)?;
+    let sub = r.read_h()?;
+    if sub != 0x2a {
+        return Err(DecodeError::InvalidCount {
+            field: "ex_olympiad_spelled_info.sub",
+            count: i64::from(sub),
+        });
+    }
+    let object_id = r.read_d()?;
+    let count = checked_count(r.read_d()?, "ex_olympiad_spelled_info.effects", r.remaining(), 10)?;
+    let mut effects = Vec::with_capacity(count);
+    for _ in 0..count {
+        effects.push((r.read_d()?, u16::from_le_bytes(r.read_h()?.to_le_bytes()), r.read_d()?));
+    }
+    if r.remaining() > 11 {
+        return Err(DecodeError::InvalidCount {
+            field: "ex_olympiad_spelled_info.trailing",
+            count: i64::try_from(r.remaining()).unwrap_or(i64::MAX),
+        });
+    }
+    Ok(ExOlympiadSpelledInfoDecoded { object_id, effects })
+}
+
+/// Decodes `ExOlympiadMode` (`0xfe 0x2b`) -> mode (`0`/`1`/`2`/`3`).
+pub fn decode_ex_olympiad_mode(buf: &[u8]) -> Result<u8, DecodeError> {
+    let mut r = begin_decode(buf, 0xfe)?;
+    let sub = r.read_h()?;
+    if sub != 0x2b {
+        return Err(DecodeError::InvalidCount {
+            field: "ex_olympiad_mode.sub",
+            count: i64::from(sub),
+        });
+    }
+    let mode = r.read_c()?;
+    if r.remaining() > 11 {
+        return Err(DecodeError::InvalidCount {
+            field: "ex_olympiad_mode.trailing",
+            count: i64::try_from(r.remaining()).unwrap_or(i64::MAX),
+        });
+    }
+    Ok(mode)
+}
+
+/// Decodes `ExOlympiadMatchEnd` (`0xfe 0x2c`).
+pub fn decode_ex_olympiad_match_end(buf: &[u8]) -> Result<(), DecodeError> {
+    let mut r = begin_decode(buf, 0xfe)?;
+    let sub = r.read_h()?;
+    if sub != 0x2c {
+        return Err(DecodeError::InvalidCount {
+            field: "ex_olympiad_match_end.sub",
+            count: i64::from(sub),
+        });
+    }
+    if r.remaining() > 11 {
+        return Err(DecodeError::InvalidCount {
+            field: "ex_olympiad_match_end.trailing",
+            count: i64::try_from(r.remaining()).unwrap_or(i64::MAX),
+        });
+    }
+    Ok(())
+}
+
 /// Decoded `SSQStatus` (`0xf5`) page 1 / page 3 header summary.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SsqStatusDecoded {
@@ -4195,6 +4315,10 @@ pub enum SsqStatusDecoded {
         dawn_festival_score: i32,
         dawn_total_score: i32,
         dawn_percent: u8,
+    },
+    Page2 {
+        period: u8,
+        brackets: Vec<(u8, i32, i32, i32)>,
     },
     Page3 {
         period: u8,
@@ -4242,6 +4366,27 @@ pub fn decode_ssq_status(buf: &[u8]) -> Result<SsqStatusDecoded, DecodeError> {
                 dawn_total_score,
                 dawn_percent,
             })
+        }
+        2 => {
+            let _flag = r.read_h()?;
+            let raw_count = r.read_c()?;
+            let mut brackets = Vec::with_capacity(usize::from(raw_count));
+            for _ in 0..raw_count {
+                let id = r.read_c()?;
+                let pts = r.read_d()?;
+                let dusk_score = r.read_d()?;
+                let dusk_names = r.read_c()?;
+                for _ in 0..dusk_names {
+                    let _ = r.read_s()?;
+                }
+                let dawn_score = r.read_d()?;
+                let dawn_names = r.read_c()?;
+                for _ in 0..dawn_names {
+                    let _ = r.read_s()?;
+                }
+                brackets.push((id, pts, dusk_score, dawn_score));
+            }
+            Ok(SsqStatusDecoded::Page2 { period, brackets })
         }
         3 => {
             let _hold_pct = r.read_c()?;

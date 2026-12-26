@@ -1580,7 +1580,10 @@ impl GameRuntime {
             if dist_sq > 0.0 {
                 any_moved = true;
             }
-            if (just_arrived && prev != Some((ix, iy, iz))) || dist_sq >= DURABLE_MOVE_STEP_SQ {
+            if !olympiad::is_spectating(&state, char_id)
+                && !olympiad::is_in_active_olympiad_match(&state, char_id)
+                && ((just_arrived && prev != Some((ix, iy, iz))) || dist_sq >= DURABLE_MOVE_STEP_SQ)
+            {
                 to_commit.push((char_id, ix, iy, iz, head));
             }
         }

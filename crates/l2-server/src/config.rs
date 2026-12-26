@@ -489,14 +489,18 @@ impl Default for SevenSignsConfig {
     }
 }
 
-/// Complete typed server configuration.
-/// Optional `[Olympiad]` settings with C4 defaults.
+/// Grand Olympiad settings (`[Olympiad]`, canonical C4 defaults).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OlympiadConfig {
     pub window_start_hour: i64,
     pub window_end_hour: i64,
+    pub pre_notice_seconds: i64,
     pub prep_seconds: i64,
     pub match_seconds: i64,
+    pub min_participants: usize,
+    /// When `0` (default), weekly `+3` bonus fires every `7` calendar days.
+    /// When `> 0`, accelerates each weekly bonus step for isolated tests.
+    pub week_seconds: i64,
 }
 
 impl Default for OlympiadConfig {
@@ -504,13 +508,16 @@ impl Default for OlympiadConfig {
         Self {
             window_start_hour: 20,
             window_end_hour: 24,
+            pre_notice_seconds: l2_siege_core::olympiad::OLYMPIAD_PRE_NOTICE_SECONDS,
             prep_seconds: l2_siege_core::olympiad::OLYMPIAD_PREP_SECONDS,
             match_seconds: l2_siege_core::olympiad::OLYMPIAD_MATCH_SECONDS,
+            min_participants: l2_siege_core::olympiad::OLYMPIAD_MIN_PARTICIPANTS,
+            week_seconds: 0,
         }
     }
 }
 
-/// Optional `[Rift]` settings with C4 defaults.
+/// Complete typed server configuration./// Optional `[Rift]` settings with C4 defaults.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RiftConfig {
     pub room_duration_seconds: i64,
@@ -1305,12 +1312,12 @@ fn build_server_config(
     }
     if let Some(v) = get_opt(ini, "Olympiad", "windowEndHour") {
         let h = parse_i64_nonneg("Olympiad", "windowEndHour", v)?;
-        if h > 24 {
+        if !(1..=24).contains(&h) {
             return Err(ConfigError::InvalidValue {
                 section: "Olympiad".to_string(),
                 key: "windowEndHour".to_string(),
                 value: v.to_string(),
-                reason: "must be in 0..=24".to_string(),
+                reason: "must be in 1..=24".to_string(),
             });
         }
         cfg.olympiad.window_end_hour = h;
@@ -1325,6 +1332,9 @@ fn build_server_config(
                 cfg.olympiad.window_start_hour
             ),
         });
+    }
+    if let Some(v) = get_opt(ini, "Olympiad", "preNoticeSeconds") {
+        cfg.olympiad.pre_notice_seconds = parse_i64_nonneg("Olympiad", "preNoticeSeconds", v)?;
     }
     if let Some(v) = get_opt(ini, "Olympiad", "prepSeconds") {
         let s = parse_i64_nonneg("Olympiad", "prepSeconds", v)?;
@@ -1349,6 +1359,21 @@ fn build_server_config(
             });
         }
         cfg.olympiad.match_seconds = s;
+    }
+    if let Some(v) = get_opt(ini, "Olympiad", "minParticipants") {
+        let m = parse_u32("Olympiad", "minParticipants", v)? as usize;
+        if m < 2 {
+            return Err(ConfigError::InvalidValue {
+                section: "Olympiad".to_string(),
+                key: "minParticipants".to_string(),
+                value: v.to_string(),
+                reason: "must be >= 2".to_string(),
+            });
+        }
+        cfg.olympiad.min_participants = m;
+    }
+    if let Some(v) = get_opt(ini, "Olympiad", "weekSeconds") {
+        cfg.olympiad.week_seconds = parse_i64_nonneg("Olympiad", "weekSeconds", v)?;
     }
 
     // [Rift]

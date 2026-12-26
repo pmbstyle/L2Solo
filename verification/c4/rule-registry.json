@@ -67911,7 +67911,7 @@
       ]
     },
     "oracle-vectors/olympiad-noblesse.json": {
-      "sha256": "a3ac33eb2d50784750f193f18e63fd2640dd3a2fc1517071eef2ddf7717e4106",
+      "sha256": "ae3e5ad06cec06d2983d32f727cb7b94b2237cdb7aadafa82994789ae25f6b10",
       "rules": [
         "olympiad.competition",
         "olympiad.hero_selection_and_status",
@@ -68494,7 +68494,7 @@
       ]
     },
     "oracle-vectors/seven-signs.json": {
-      "sha256": "c037f4672698597ffdbffc452e5c92321dd63a19bcf3e9b791602d5d44380ed9",
+      "sha256": "e885be6fac0169d9fea3c4a46299c3eba349f220379f748795db545c58af75cf",
       "rules": [
         "seven_signs.cycle_periods",
         "seven_signs.standings_and_seals",

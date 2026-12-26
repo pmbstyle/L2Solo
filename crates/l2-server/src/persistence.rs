@@ -9080,6 +9080,48 @@ impl WorldStore {
         Ok(())
     }
 
+    /// Atomically persists a full cross-bracket festival pool payout batch
+    /// (winning bracket prize shares and all updated/zeroed bracket pots) in a
+    /// single `IMMEDIATE` transaction.
+    pub fn upsert_festival_prizes_batch_atomic(
+        &mut self,
+        cycle: i32,
+        payouts: &[(u8, Vec<(i64, i64)>)],
+        residual_pots: &[(u8, i64)],
+    ) -> io::Result<()> {
+        if payouts.is_empty() && residual_pots.is_empty() {
+            return Ok(());
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        for (bracket, shares) in payouts {
+            for &(char_id, amount) in shares {
+                if amount <= 0 {
+                    continue;
+                }
+                tx.execute(
+                    "INSERT INTO seven_signs_festival_prizes (cycle, bracket, characterId, amount, claimed) \
+                     VALUES (?1, ?2, ?3, ?4, 0) \
+                     ON CONFLICT(cycle, bracket, characterId) DO NOTHING",
+                    params![i64::from(cycle), i64::from(*bracket), char_id, amount],
+                )
+                .map_err(sql_err)?;
+            }
+        }
+        for &(bracket, pot) in residual_pots {
+            tx.execute(
+                "INSERT INTO seven_signs_festival_pots (cycle, bracket, pot) VALUES (?1, ?2, ?3) \
+                 ON CONFLICT(cycle, bracket) DO UPDATE SET pot = excluded.pot",
+                params![i64::from(cycle), i64::from(bracket), pot.max(0)],
+            )
+            .map_err(sql_err)?;
+        }
+        tx.commit().map_err(sql_err)?;
+        Ok(())
+    }
+
     /// Returns total unclaimed festival prize Ancient Adena across all cycles for `character_id`.
     pub fn pending_festival_prize_total(&self, character_id: i64) -> io::Result<i64> {
         let total: Option<i64> = self
@@ -9160,6 +9202,142 @@ impl WorldStore {
         tx.commit().map_err(sql_err)?;
         self.pending.remove(&character_id);
         Ok(total)
+    }
+
+    /// Reads or initializes persisted Olympiad calendar bounds and weekly bonus step.
+    /// Returns `(cycle_start_ms, cycle_end_ms, weekly_bonus_step)`.
+    pub fn ensure_olympiad_cycle_window_ms(
+        &mut self,
+        default_start_ms: i64,
+        default_end_ms: i64,
+    ) -> io::Result<(i64, i64, i64)> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let read_meta = |key: &str| -> io::Result<Option<i64>> {
+            tx.query_row(
+                "SELECT value FROM olympiad_meta WHERE key = ?1",
+                params![key],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)
+        };
+        let start_ms = match read_meta("cycle_start_ms")? {
+            Some(v) => v,
+            None => {
+                tx.execute(
+                    "INSERT INTO olympiad_meta (key, value) VALUES ('cycle_start_ms', ?1) \
+                     ON CONFLICT(key) DO NOTHING",
+                    params![default_start_ms],
+                )
+                .map_err(sql_err)?;
+                default_start_ms
+            }
+        };
+        let end_ms = match read_meta("cycle_end_ms")? {
+            Some(v) => v,
+            None => {
+                tx.execute(
+                    "INSERT INTO olympiad_meta (key, value) VALUES ('cycle_end_ms', ?1) \
+                     ON CONFLICT(key) DO NOTHING",
+                    params![default_end_ms],
+                )
+                .map_err(sql_err)?;
+                default_end_ms
+            }
+        };
+        let bonus_step = match read_meta("weekly_bonus_step")? {
+            Some(v) => v.max(0),
+            None => {
+                tx.execute(
+                    "INSERT INTO olympiad_meta (key, value) VALUES ('weekly_bonus_step', 0) \
+                     ON CONFLICT(key) DO NOTHING",
+                    [],
+                )
+                .map_err(sql_err)?;
+                0
+            }
+        };
+        tx.commit().map_err(sql_err)?;
+        Ok((start_ms, end_ms, bonus_step))
+    }
+
+    /// Atomically applies overdue weekly Olympiad bonus points (`+3` per week up to 4)
+    /// to every Noblesse character, advancing `olympiad_meta(weekly_bonus_step)` in the
+    /// same `IMMEDIATE` transaction so restarts never double-award.
+    pub fn apply_olympiad_weekly_bonus_atomic(
+        &mut self,
+        target_step: i64,
+        bonus_per_step: i64,
+        now_ms: i64,
+    ) -> io::Result<i64> {
+        if target_step <= 0 || bonus_per_step <= 0 {
+            return Ok(0);
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let current_step: i64 = tx
+            .query_row(
+                "SELECT value FROM olympiad_meta WHERE key = 'weekly_bonus_step'",
+                [],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?
+            .unwrap_or(0)
+            .max(0);
+        let capped_target = target_step.min(4);
+        if capped_target <= current_step {
+            tx.commit().map_err(sql_err)?;
+            return Ok(current_step);
+        }
+        let steps = capped_target - current_step;
+        let delta = steps.saturating_mul(bonus_per_step);
+        tx.execute(
+            "UPDATE olympiad_nobles \
+             SET olympiad_points = MIN(?1, olympiad_points + ?2), updated_at = ?3 \
+             WHERE is_noblesse = 1",
+            params![i64::from(i32::MAX), delta, now_ms],
+        )
+        .map_err(sql_err)?;
+        tx.execute(
+            "INSERT INTO olympiad_meta (key, value) VALUES ('weekly_bonus_step', ?1) \
+             ON CONFLICT(key) DO UPDATE SET value = ?1",
+            params![capped_target],
+        )
+        .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        Ok(capped_target)
+    }
+
+    /// Unequips any currently equipped C4 Hero weapons (`6611..=6621`) for `char_id`
+    /// inside an `IMMEDIATE` transaction without deleting them. Returns `true` if changed.
+    pub fn unequip_hero_weapons_atomic(&mut self, char_id: i64) -> io::Result<bool> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[char_id])?;
+        let changed = tx
+            .execute(
+                "UPDATE items SET equipped = 0 \
+                 WHERE characterId = ?1 AND equipped != 0 AND selfId BETWEEN ?2 AND ?3",
+                params![
+                    char_id,
+                    l2_siege_core::olympiad::HERO_WEAPON_ID_MIN,
+                    l2_siege_core::olympiad::HERO_WEAPON_ID_MAX,
+                ],
+            )
+            .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        if changed > 0 {
+            self.pending.remove(&char_id);
+        }
+        Ok(changed > 0)
     }
 
     /// Reads or initializes the persisted monthly Olympiad cycle end epoch (ms).
@@ -9969,12 +10147,24 @@ impl WorldStore {
             params![new_cycle],
         )
         .map_err(sql_err)?;
-        const OLYMPIAD_CYCLE_DURATION_MS: i64 = 30 * 86_400 * 1_000;
-        let next_end_ms = now_ms.saturating_add(OLYMPIAD_CYCLE_DURATION_MS);
+        let (next_start_ms, next_end_ms) =
+            l2_siege_core::olympiad::olympiad_month_bounds_utc(now_ms);
+        tx.execute(
+            "INSERT INTO olympiad_meta (key, value) VALUES ('cycle_start_ms', ?1) \
+             ON CONFLICT(key) DO UPDATE SET value = ?1",
+            params![next_start_ms],
+        )
+        .map_err(sql_err)?;
         tx.execute(
             "INSERT INTO olympiad_meta (key, value) VALUES ('cycle_end_ms', ?1) \
              ON CONFLICT(key) DO UPDATE SET value = ?1",
             params![next_end_ms],
+        )
+        .map_err(sql_err)?;
+        tx.execute(
+            "INSERT INTO olympiad_meta (key, value) VALUES ('weekly_bonus_step', 0) \
+             ON CONFLICT(key) DO UPDATE SET value = 0",
+            [],
         )
         .map_err(sql_err)?;
 

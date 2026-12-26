@@ -1193,26 +1193,31 @@ pub(super) fn handle_bypass_admin_grant_noblesse(
     parts: &[&str],
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let Some(admin_char_id) = state.sessions.get(&conn_id).and_then(|s| {
+    let Some((admin_char_id, self_level, self_name)) = state.sessions.get(&conn_id).and_then(|s| {
         if s.phase != ConnPhase::InWorld || !s.active_admin_panel {
             return None;
         }
-        Some(s.actor.as_ref()?.char_id)
+        let a = s.actor.as_ref()?;
+        Some((a.char_id, a.level, a.name.clone()))
     }) else {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
     };
     let target_name = parts.get(1).map(|s| s.trim()).unwrap_or("");
-    let online_target = state.sessions.iter().find_map(|(&cid, s)| {
-        if s.phase == ConnPhase::InWorld {
-            let a = s.actor.as_ref()?;
-            if a.name.eq_ignore_ascii_case(target_name) {
-                return Some((cid, a.level, a.name.clone()));
+    let online_target = if target_name.is_empty() {
+        Some((conn_id, self_level, self_name))
+    } else {
+        state.sessions.iter().find_map(|(&cid, s)| {
+            if s.phase == ConnPhase::InWorld {
+                let a = s.actor.as_ref()?;
+                if a.name.eq_ignore_ascii_case(target_name) {
+                    return Some((cid, a.level, a.name.clone()));
+                }
             }
-        }
-        None
-    });
+            None
+        })
+    };
     let Some((target_conn, target_level, target_real_name)) = online_target else {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);

@@ -57,7 +57,7 @@ const SYSMSG_EXPELLED_FROM_PARTY: i32 = 201;
 const SYSMSG_BECAME_PARTY_LEADER: i32 = 1384;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum PartyRemovalReason {
+pub(super) enum PartyRemovalReason {
     Left,
     Expelled,
 }
@@ -787,7 +787,7 @@ fn disband_party_members(
 /// Removes `member_char` from `group_id`, emits the C4 removal/leader-change
 /// packets and system messages (`108` left, `201` expelled, `1384` new leader),
 /// and drops the group when the party ends. Returns `true` when the group was removed.
-fn remove_member_from_party(
+pub(super) fn remove_member_from_party(
     state: &mut WorldState,
     group_id: u64,
     member_char: i64,

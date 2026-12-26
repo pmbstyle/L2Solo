@@ -104,7 +104,7 @@ pub(super) struct SevenSignsState {
     pub festival_pots: HashMap<u8, i64>,
     pub festival_rounds: HashMap<String, ActiveFestivalRound>,
     pub festival_mob_tags: HashMap<u32, ssq_core::FestivalTag>,
-    pub pending_prize_splits: Vec<(i32, u8, Vec<(i64, i64)>, i64)>,
+    pub pending_prize_batches: Vec<(i32, Vec<(u8, Vec<(i64, i64)>)>, Vec<(u8, i64)>)>,
     pub pending_cleanup_npcs: Vec<u32>,
     pub pending_cleanup_members: Vec<i64>,
     pub last_festival_tick_ms: i64,
@@ -181,31 +181,28 @@ impl SevenSignsState {
                 self.winner = outcome.winner;
                 self.previous_owners = Some(self.owners);
                 self.owners = outcome.owners;
-                // Winning-side festival prize pots are paid exclusively through
-                // `seven_signs_festival_prizes` (claimed at the Festival Guide)
+                // Winning-side festival prize pots (including pooled losing/tied
+                // bracket fees weighted by `FESTIVAL_POINTS`) are paid exclusively
+                // through `seven_signs_festival_prizes` (claimed at the Festival Guide)
                 // and must not also be credited into `SsqPlayer::bonus`.
                 if self.winner != 0 {
-                    for (&bracket, rec) in &fest_records {
-                        let pot = self.festival_pots.get(&bracket).copied().unwrap_or(0);
-                        let split = ssq_core::compute_festival_prize_split(
-                            pot,
-                            rec.members.len() as i64,
-                            self.winner,
-                            rec.side,
-                        );
-                        if split.eligible && split.share > 0 {
-                            let shares: Vec<(i64, i64)> =
-                                rec.members.iter().map(|&m| (m, split.share)).collect();
-                            self.pending_prize_splits.push((
-                                self.cycle,
-                                bracket,
-                                shares,
-                                split.pot_residual,
-                            ));
-                            if let Some(p) = self.festival_pots.get_mut(&bracket) {
-                                *p = split.pot_residual;
-                            }
-                        }
+                    let by_side = self.core_festival_records_by_side();
+                    let pool_out = ssq_core::compute_festival_pool_payouts(
+                        self.winner,
+                        &self.festival_pots.iter().map(|(&k, &v)| (k, v)).collect(),
+                        &by_side,
+                    );
+                    let mut payouts: Vec<(u8, Vec<(i64, i64)>)> = Vec::new();
+                    for (bracket, (shares, _res)) in pool_out.winning_payouts {
+                        payouts.push((bracket, shares));
+                    }
+                    let mut residuals: Vec<(u8, i64)> = Vec::new();
+                    for (bracket, res) in pool_out.residual_pots {
+                        self.festival_pots.insert(bracket, res);
+                        residuals.push((bracket, res));
+                    }
+                    if !payouts.is_empty() || !residuals.is_empty() {
+                        self.pending_prize_batches.push((self.cycle, payouts, residuals));
                     }
                 }
             } else {
@@ -252,25 +249,43 @@ impl SevenSignsState {
         self.festival_mob_tags.clear();
     }
 
-    fn core_festival_records(&self) -> std::collections::BTreeMap<u8, FestivalRecord> {
-        let mut best: std::collections::BTreeMap<u8, FestivalRecord> =
-            std::collections::BTreeMap::new();
-        for (&(bracket, side), entry) in &self.festival_scores {
-            if entry.score <= 0 || !matches!(side, SIDE_DUSK | SIDE_DAWN) {
-                continue;
-            }
-            let replace = best
-                .get(&bracket)
-                .is_none_or(|prev| entry.score > prev.score);
-            if replace {
-                best.insert(
-                    bracket,
+    fn core_festival_records_by_side(&self) -> std::collections::BTreeMap<(u8, u8), FestivalRecord> {
+        self.festival_scores
+            .iter()
+            .filter(|((_, side), entry)| entry.score > 0 && matches!(*side, SIDE_DUSK | SIDE_DAWN))
+            .map(|(&(bracket, side), entry)| {
+                (
+                    (bracket, side),
                     FestivalRecord {
                         side,
                         members: entry.members.clone(),
                         score: entry.score,
                     },
-                );
+                )
+            })
+            .collect()
+    }
+
+    fn core_festival_records(&self) -> std::collections::BTreeMap<u8, FestivalRecord> {
+        let mut best: std::collections::BTreeMap<u8, FestivalRecord> =
+            std::collections::BTreeMap::new();
+        let by_side = self.core_festival_records_by_side();
+        for idx in 0..FESTIVAL_POINTS.len() {
+            let Ok(bracket) = u8::try_from(idx) else {
+                break;
+            };
+            let dusk = by_side.get(&(bracket, SIDE_DUSK));
+            let dawn = by_side.get(&(bracket, SIDE_DAWN));
+            let ds = dusk.map_or(0, |r| r.score);
+            let dw = dawn.map_or(0, |r| r.score);
+            if ds > dw {
+                if let Some(r) = dusk {
+                    best.insert(bracket, r.clone());
+                }
+            } else if dw > ds {
+                if let Some(r) = dawn {
+                    best.insert(bracket, r.clone());
+                }
             }
         }
         best
@@ -302,19 +317,19 @@ impl SevenSignsState {
     }
 
     pub(super) fn flush_pending_prizes(&mut self, store: &Arc<Mutex<WorldStore>>) {
-        if self.pending_prize_splits.is_empty() {
+        if self.pending_prize_batches.is_empty() {
             return;
         }
-        let pending = std::mem::take(&mut self.pending_prize_splits);
+        let pending = std::mem::take(&mut self.pending_prize_batches);
         let Ok(mut st) = store.lock() else {
-            self.pending_prize_splits = pending;
+            self.pending_prize_batches = pending;
             return;
         };
-        for (cycle, bracket, shares, residual_pot) in pending {
-            if let Err(err) = st.upsert_festival_prizes(cycle, bracket, &shares, Some(residual_pot)) {
-                eprintln!("[seven-signs] failed to persist festival prizes cycle={cycle} bracket={bracket}: {err}");
-                self.pending_prize_splits
-                    .push((cycle, bracket, shares, residual_pot));
+        for (cycle, payouts, residuals) in pending {
+            if let Err(err) = st.upsert_festival_prizes_batch_atomic(cycle, &payouts, &residuals) {
+                eprintln!("[seven-signs] failed to persist festival prize batch cycle={cycle}: {err}");
+                self.pending_prize_batches
+                    .push((cycle, payouts, residuals));
             }
         }
     }
@@ -356,11 +371,14 @@ impl SevenSignsState {
         let dawn_fest = dawn_team.festival.clamp(0, i64::from(i32::MAX)) as i32;
         let dusk_total = dusk_team.total.clamp(0, i64::from(i32::MAX)) as i32;
         let dawn_total = dawn_team.total.clamp(0, i64::from(i32::MAX)) as i32;
-        let total = dusk_total + dawn_total;
-        let dusk_percent = if total > 0 {
-            (100.0 * dusk_total as f64 / total as f64).round() as u8
+        let total = i64::from(dusk_total) + i64::from(dawn_total);
+        let (dusk_percent, dawn_percent) = if total > 0 {
+            (
+                u8::try_from(((i64::from(dusk_total) * 100) / total).clamp(0, 100)).unwrap_or(0),
+                u8::try_from(((i64::from(dawn_total) * 100) / total).clamp(0, 100)).unwrap_or(0),
+            )
         } else {
-            50
+            (0, 0)
         };
         let remaining = if timefmt::utc_day(self.next_ms) == timefmt::utc_day(now_ms) {
             1287
@@ -385,7 +403,7 @@ impl SevenSignsState {
             dawn_stone_score: dawn_stones,
             dawn_festival_score: dawn_fest,
             dawn_total_score: dawn_total,
-            dawn_percent: 100u8.saturating_sub(dusk_percent),
+            dawn_percent,
         };
         encode_ssq_status(&params)
     }
@@ -405,8 +423,19 @@ impl SevenSignsState {
     }
 
     fn status_page3(&self) -> Vec<u8> {
+        let (dusk_team, dawn_team) = self.team_standings();
         let owners = [self.owners[1], self.owners[2], self.owners[3]];
-        encode_ssq_status_page3(self.period, owners, [0; 3], [0; 3])
+        let dusk_pct = [
+            u8::try_from(dusk_team.percent[1].clamp(0, 100)).unwrap_or(0),
+            u8::try_from(dusk_team.percent[2].clamp(0, 100)).unwrap_or(0),
+            u8::try_from(dusk_team.percent[3].clamp(0, 100)).unwrap_or(0),
+        ];
+        let dawn_pct = [
+            u8::try_from(dawn_team.percent[1].clamp(0, 100)).unwrap_or(0),
+            u8::try_from(dawn_team.percent[2].clamp(0, 100)).unwrap_or(0),
+            u8::try_from(dawn_team.percent[3].clamp(0, 100)).unwrap_or(0),
+        ];
+        encode_ssq_status_page3(self.period, owners, dusk_pct, dawn_pct)
     }
 
     fn status_page4(&self, page: u8) -> Vec<u8> {
@@ -3830,7 +3859,7 @@ mod tests {
             *b = 0xee;
         }
         let mut expected = from_hex(
-            "f501010100000098040000eeeeeeee0000000000000000000000000000000000000000000032000000000000000000000000320000000000",
+            "f501010100000098040000eeeeeeee0000000000000000000000000000000000000000000000000000000000000000000000000000000000",
         );
         for b in expected.iter_mut().take(15).skip(11) {
             *b = 0xee;
