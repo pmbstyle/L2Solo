@@ -2229,7 +2229,7 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
     C4Contract {
         id: "d8.hero_full_live_flow",
         domain: DomainId::Domain8,
-        title: "Hero full live flow (election, aura, Hero skills 395/396/1374..1376, Hero Voice, Infinity weapon)",
+        title: "Hero full live flow (election, aura, C4 skill exclusion, Hero Voice, Infinity weapon)",
         status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_endgame_systems::hero_full_live_flow"],
         gap_reason: "",

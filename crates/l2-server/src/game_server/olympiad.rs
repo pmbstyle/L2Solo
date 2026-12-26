@@ -25,7 +25,7 @@ use l2_siege_core::olympiad::{
     hero_weapon_item_flags, is_noblesse_tiara_id, noblesse_available_on_class, olympiad_eligible,
     olympiad_month_bounds_utc, olympiad_point_exchange, olympiad_points_at_day,
     olympiad_queue_can_start, olympiad_window_open, NoblesseParams, OlympiadEntry, OlympiadParams,
-    HERO_SKILL_IDS, NOBLESSE_SKILL_IDS, OLYMPIAD_ARENA_COUNT, OLYMPIAD_CLASSED_PRIORITY_CAP,
+    NOBLESSE_SKILL_IDS, OLYMPIAD_ARENA_COUNT, OLYMPIAD_CLASSED_PRIORITY_CAP,
     OLYMPIAD_INITIAL_POINTS, OLYMPIAD_NON_CLASSED_PRIORITY_CAP,
 };
 
@@ -707,25 +707,6 @@ fn build_noblesse_skill_specs(world_data: &LoadedWorldData) -> Vec<NewSkillSpec>
         .collect()
 }
 
-fn build_hero_skill_specs(world_data: &LoadedWorldData) -> Vec<NewSkillSpec> {
-    HERO_SKILL_IDS
-        .iter()
-        .filter_map(|&id| {
-            let uid = u32::try_from(id).ok()?;
-            let (name, passive) = world_data
-                .skill_def(uid)
-                .map(|d| (d.name.clone(), d.passive))
-                .unwrap_or_else(|| (format!("Hero Skill {id}"), false));
-            Some(NewSkillSpec {
-                self_id: uid,
-                name,
-                passive,
-                level: 1,
-            })
-        })
-        .collect()
-}
-
 fn sync_player_skills_from_store(
     store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
@@ -1235,10 +1216,11 @@ pub(super) fn handle_bypass_olympiad(
             }
         }
         "activate" => {
-            let hero_skills = build_hero_skill_specs(&runtime.world_data);
+            // Canonical C4 (olympiad-noblesse.json hero-skill-exclusion-audit):
+            // post-C4 active Hero skills [395, 396, 1374, 1375, 1376] are NOT granted in C4.
             let res = runtime.store.lock().map_err(|_| "Store lock failed.".to_string()).and_then(
                 |mut st| {
-                    st.activate_hero_at_monument_atomic(char_id, &hero_skills, now_ms)
+                    st.activate_hero_at_monument_atomic(char_id, &[], now_ms)
                         .map_err(|err| {
                             eprintln!("[olympiad] activate hero failed for char_id={char_id}: {err}");
                             err.to_string()

@@ -358,6 +358,7 @@ fn apply_active_class_refresh(
             session.known_skills.insert(sid, (lv, passive));
         }
     }
+    let _ = super::summon::clear_cubics_for_char(Some(store), state, char_id, false, now_ms);
     let Some(mut ch) = load_actor_record_for_refresh(store, state, conn_id, char_id) else {
         return false;
     };
@@ -1253,5 +1254,101 @@ mod tests {
             !out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(1, f) if f.len() >= 3 && f[2] == 0xee)),
             "PartySpelled must not echo back to switcher p1"
         );
+    }
+
+    #[test]
+    fn apply_active_class_refresh_clears_cubics_and_saved_cubics() {
+        let (_dir, runtime) = super::super::clan::tests::setup_clan_runtime("subclass-cubics");
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = super::super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 1, "headless-account-1", "HeadlessSubCub", 75,
+        );
+        let now_ms = state.wall_clock.now_ms();
+        {
+            let session = state.sessions.get_mut(&1).unwrap();
+            session.cubics.push(super::super::summon::ActiveCubic {
+                cubic_id: 1,
+                skill_id: 67,
+                skill_level: 1,
+                power: 50.0,
+                m_atk: 100.0,
+                activation_time_ms: 10_000,
+                activation_chance: 50,
+                save_on_exit: true,
+                expires_at_ms: now_ms + 60_000,
+                next_action_ms: now_ms + 10_000,
+                seq: 1,
+            });
+            if let Some(actor) = session.actor.as_mut() {
+                actor.cubics.push(1);
+            }
+        }
+        state.npc_world.saved_cubics.insert(
+            p1,
+            vec![super::super::summon::PersistedCubic {
+                cubic_id: 1,
+                skill_id: 67,
+                skill_level: 1,
+                power: 50.0,
+                m_atk: 100.0,
+                activation_time_ms: 10_000,
+                activation_chance: 50,
+                save_on_exit: true,
+                remaining_ms: 60_000,
+            }],
+        );
+        runtime
+            .store
+            .lock()
+            .unwrap()
+            .save_character_saved_cubics(p1, r#"[{"cubic_id":1}]"#)
+            .unwrap();
+
+        let mut out = Vec::new();
+        assert!(apply_active_class_refresh(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            p1,
+            false,
+            false,
+            &mut out,
+        ));
+        let session = state.sessions.get(&1).unwrap();
+        assert!(session.cubics.is_empty(), "session.cubics must be cleared on class refresh");
+        assert!(
+            session.actor.as_ref().is_none_or(|a| a.cubics.is_empty()),
+            "actor.cubics must be cleared on class refresh"
+        );
+        assert!(
+            !state.npc_world.saved_cubics.contains_key(&p1),
+            "in-memory saved_cubics must be cleared on class refresh"
+        );
+        assert_eq!(
+            runtime.store.lock().unwrap().take_character_saved_cubics(p1).unwrap(),
+            None,
+            "SQLite character_saved_cubics must be cleared on class refresh"
+        );
+        let ui_pkt = out
+            .iter()
+            .find_map(|cmd| match cmd {
+                OutboundCmd::Send(1, f) if f.len() > 2 && f[2] == 0x04 => Some(&f[2..]),
+                _ => None,
+            })
+            .expect("UserInfo(0x04) must be emitted after class refresh");
+        let mut r = l2_c4_protocol::wire::PacketReader::new(ui_pkt);
+        assert_eq!(r.opcode(), Some(0x04));
+        for _ in 0..5 { let _ = r.read_d().unwrap(); } // x, y, z, boat_id, actor_id
+        let _ = r.read_s().unwrap(); // name
+        for _ in 0..71 { let _ = r.read_d().unwrap(); } // race..flying_walk
+        for _ in 0..4 { let _ = r.read_f().unwrap(); } // move_mult..size
+        for _ in 0..4 { let _ = r.read_d().unwrap(); } // hair..is_gm
+        let _ = r.read_s().unwrap(); // title
+        for _ in 0..5 { let _ = r.read_d().unwrap(); } // clan_id..relation
+        for _ in 0..3 { let _ = r.read_c().unwrap(); } // mount_type, private_store_type, is_crafter
+        for _ in 0..2 { let _ = r.read_d().unwrap(); } // pk, pvp
+        let cubic_count = r.read_h().unwrap();
+        assert_eq!(cubic_count, 0, "UserInfo must report zero cubics after class refresh");
     }
 }
