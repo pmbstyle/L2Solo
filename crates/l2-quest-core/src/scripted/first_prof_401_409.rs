@@ -724,20 +724,7 @@ fn q401_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
             ));
         }
         let mut out = ScriptedOutcome::none();
-        out.award_first_prof(
-            1,
-            Some(page(
-                "Auron",
-                "Reach level {level} to become a Warrior.",
-                "",
-            )),
-            page(
-                "Auron",
-                "Your profession could not be granted. Keep your quest items and try again.",
-                "",
-            ),
-        )
-        .reward_exp_sp(3200, 1500)
+        out.reward_exp_sp(3200, 1500)
         .take_all(Q401_POISON_SPIDER_LEG)
         .take(Q401_RUSTED_SWORD_3)
         .give(Q401_MEDALLION_OF_WARRIOR, 1)
@@ -745,7 +732,7 @@ fn q401_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         .exit(false);
         return out.with_html(page(
             "Auron",
-            "You have completed the Path to Warrior and become a Warrior.",
+            "You have completed the Path to Warrior. Bring your proof item to a Grand Master at level 20 to become a Warrior.",
             "",
         ));
     }
@@ -811,19 +798,6 @@ fn q402_reward_sp(coins: i64) -> i64 {
 fn q402_complete_outcome(coins: i64) -> ScriptedOutcome {
     let sp = q402_reward_sp(coins);
     let mut out = ScriptedOutcome::none();
-    out.award_first_prof(
-        4,
-        Some(page(
-            "Sir Klaus Vasper",
-            "Reach level {level} to become a Human Knight.",
-            "",
-        )),
-        page(
-            "Sir Klaus Vasper",
-            "Your profession could not be granted. Keep your quest items and try again.",
-            "",
-        ),
-    );
     out.take_all(Q402_MARK_OF_ESQUIRE);
     for &coin in Q402_COINS {
         out.take_all(coin);
@@ -837,7 +811,7 @@ fn q402_complete_outcome(coins: i64) -> ScriptedOutcome {
         .exit(false);
     out.with_html(page(
         "Sir Klaus Vasper",
-        "You have completed the Path to Knight and become a Human Knight.",
+        "You have completed the Path to Knight. Bring your proof item to a Grand Master at level 20 to become a Human Knight.",
         "",
     ))
 }
@@ -1124,19 +1098,6 @@ fn q403_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
 
     if Q403_STOLEN_ITEMS.iter().all(|&item| ctx.has(item)) && !ctx.has(Q403_HORSESHOE_OF_LIGHT) {
         let mut out = ScriptedOutcome::none();
-        out.award_first_prof(
-            7,
-            Some(page(
-                "Bezique",
-                "Reach level {level} to become a Rogue.",
-                "",
-            )),
-            page(
-                "Bezique",
-                "Your profession could not be granted. Keep your quest items and try again.",
-                "",
-            ),
-        );
         out.reward_exp_sp(3200, 1130);
         for item in [
             Q403_NETIS_BOW,
@@ -1154,7 +1115,7 @@ fn q403_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
             .exit(false);
         return out.with_html(page(
             "Bezique",
-            "You have completed the Path to Rogue and become a Rogue.",
+            "You have completed the Path to Rogue. Bring your proof item to a Grand Master at level 20 to become a Rogue.",
             "",
         ));
     }
@@ -1449,19 +1410,6 @@ fn q404_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         ];
         if signs.iter().all(|&item| ctx.has(item)) {
             let mut out = ScriptedOutcome::none();
-            out.award_first_prof(
-                11,
-                Some(page(
-                    "Parina",
-                    "Reach level {level} to become a Wizard.",
-                    "",
-                )),
-                page(
-                    "Parina",
-                    "Your profession could not be granted. Keep your elemental signs and try again.",
-                    "",
-                ),
-            );
             out.reward_exp_sp(3200, 2020);
             for item in signs {
                 out.take(item);
@@ -1472,7 +1420,7 @@ fn q404_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
             out.sound(SOUND_FINISH).exit(false);
             return out.with_html(page(
                 "Parina",
-                "You have completed the Path to Wizard and become a Wizard.",
+                "You have completed the Path to Wizard. Bring your proof item to a Grand Master at level 20 to become a Wizard.",
                 "",
             ));
         }
@@ -1606,20 +1554,7 @@ fn q405_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         }
         if ctx.has(Q405_LETTER_OF_ORDER_2) && ctx.has(Q405_LIONEL_COVENANT) {
             let mut out = ScriptedOutcome::none();
-            out.award_first_prof(
-                15,
-                Some(page(
-                    "Zigaunt",
-                    "Reach level {level} to become a Cleric.",
-                    "",
-                )),
-                page(
-                    "Zigaunt",
-                    "Your profession could not be granted. Keep Lionel's Covenant and try again.",
-                    "",
-                ),
-            )
-            .reward_exp_sp(3200, 5610)
+            out.reward_exp_sp(3200, 5610)
             .take(Q405_LETTER_OF_ORDER_2)
             .take(Q405_LIONEL_COVENANT)
             .give(Q405_MARK_OF_FAITH, 1)
@@ -1627,7 +1562,7 @@ fn q405_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
             .exit(false);
             return out.with_html(page(
                 "Zigaunt",
-                "You have completed the Path to Cleric and become a Cleric.",
+                "You have completed the Path to Cleric. Bring your proof item to a Grand Master at level 20 to become a Cleric.",
                 "",
             ));
         }
@@ -1848,20 +1783,7 @@ fn q406_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         }
         if cond == 6 && ctx.has(Q406_KLUTO_BOX) {
             let mut out = ScriptedOutcome::none();
-            out.award_first_prof(
-                19,
-                Some(page(
-                    "Sorius",
-                    "Reach level {level} to become an Elven Knight.",
-                    "",
-                )),
-                page(
-                    "Sorius",
-                    "Your profession could not be granted. Keep Kluto's Box and try again.",
-                    "",
-                ),
-            )
-            .reward_exp_sp(3200, 2280)
+            out.reward_exp_sp(3200, 2280)
             .take_all(Q406_KLUTO_BOX);
             if !ctx.has(Q406_ELVEN_KNIGHT_BROOCH) {
                 out.give(Q406_ELVEN_KNIGHT_BROOCH, 1);
@@ -1869,7 +1791,7 @@ fn q406_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
             out.sound(SOUND_FINISH).exit(false);
             return out.with_html(page(
                 "Sorius",
-                "You have completed the Path to Elven Knight and become an Elven Knight.",
+                "You have completed the Path to Elven Knight. Bring your proof item to a Grand Master at level 20 to become an Elven Knight.",
                 "",
             ));
         }
@@ -2026,27 +1948,14 @@ fn q407_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         }
         if ctx.has(Q407_HONORARY_GUARD) {
             let mut out = ScriptedOutcome::none();
-            out.award_first_prof(
-                22,
-                Some(page(
-                    "Reisa",
-                    "Reach level {level} to become an Elven Scout.",
-                    "",
-                )),
-                page(
-                    "Reisa",
-                    "Your profession could not be granted. Keep the Honorary Guard and try again.",
-                    "",
-                ),
-            )
-            .reward_exp_sp(3200, 1000)
+            out.reward_exp_sp(3200, 1000)
             .take(Q407_HONORARY_GUARD)
             .give(Q407_REISAS_RECOMMENDATION, 1)
             .sound(SOUND_FINISH)
             .exit(false);
             return out.with_html(page(
                 "Reisa",
-                "You have completed the Path to Elven Scout and become an Elven Scout.",
+                "You have completed the Path to Elven Scout. Bring your proof item to a Grand Master at level 20 to become an Elven Scout.",
                 "",
             ));
         }
@@ -2283,20 +2192,7 @@ fn q408_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
             && ctx.has(Q408_FERTILITY_PERIDOT)
         {
             let mut out = ScriptedOutcome::none();
-            out.award_first_prof(
-                26,
-                Some(page(
-                    "Rosella",
-                    "Reach level {level} to become an Elven Wizard.",
-                    "",
-                )),
-                page(
-                    "Rosella",
-                    "Your profession could not be granted. Keep your gems and try again.",
-                    "",
-                ),
-            )
-            .reward_exp_sp(3200, 1890)
+            out.reward_exp_sp(3200, 1890)
             .take_all(Q408_MAGICAL_POWERS_RUBY)
             .take_all(Q408_PURE_AQUAMARINE)
             .take_all(Q408_NOBILITY_AMETHYST)
@@ -2307,7 +2203,7 @@ fn q408_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
             out.sound(SOUND_FINISH).exit(false);
             return out.with_html(page(
                 "Rosella",
-                "You have completed the Path to Elven Wizard and become an Elven Wizard.",
+                "You have completed the Path to Elven Wizard. Bring your proof item to a Grand Master at level 20 to become an Elven Wizard.",
                 "",
             ));
         }
@@ -2598,20 +2494,7 @@ fn q409_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
             && !ctx.has(Q409_HALF_OF_DIARY)
         {
             let mut out = ScriptedOutcome::none();
-            out.award_first_prof(
-                29,
-                Some(page(
-                    "Manuel",
-                    "Reach level {level} to become an Elven Oracle.",
-                    "",
-                )),
-                page(
-                    "Manuel",
-                    "Your profession could not be granted. Keep the evidence and try again.",
-                    "",
-                ),
-            )
-            .reward_exp_sp(3200, 1130)
+            out.reward_exp_sp(3200, 1130)
             .take(Q409_MONEY_OF_SWINDLER)
             .take(Q409_DIARY_OF_ALLANA)
             .take(Q409_LIZARD_CAPTAIN_ORDER)
@@ -2621,7 +2504,7 @@ fn q409_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
             .exit(false);
             return out.with_html(page(
                 "Manuel",
-                "You have completed the Path to Elven Oracle and become an Elven Oracle.",
+                "You have completed the Path to Elven Oracle. Bring your proof item to a Grand Master at level 20 to become an Elven Oracle.",
                 "",
             ));
         }

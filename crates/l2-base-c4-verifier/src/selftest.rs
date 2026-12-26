@@ -2383,16 +2383,16 @@ exit 127\n",
         if full.summary.c4_parity_complete {
             return Err("c4ParityComplete must be false while non-green contracts or JS debt remain".to_string());
         }
-        if full.summary.verified_e2e_green != 216 {
+        if full.summary.verified_e2e_green != 217 {
             return Err(format!(
-                "expected exactly 216 VerifiedE2eGreen checks, got {}",
+                "expected exactly 217 VerifiedE2eGreen checks, got {}",
                 full.summary.verified_e2e_green
             ));
         }
         let d6 = build_completeness_map_report(repo_root, Some(DomainId::Domain6));
         for (cid, expected_status, needle) in [
             ("d6.skill_trainer_learning", crate::c4_map::ContractStatus::VerifiedE2eGreen, "autoLearnSkills"),
-            ("d6.class_transfers_1_2_3", crate::c4_map::ContractStatus::SmokeOnly, "autoClassMaster"),
+            ("d6.class_transfers_1_2_3", crate::c4_map::ContractStatus::VerifiedE2eGreen, "autoClassMaster"),
         ] {
             let c = d6
                 .contracts

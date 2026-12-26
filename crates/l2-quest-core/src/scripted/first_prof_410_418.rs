@@ -695,23 +695,14 @@ fn q410_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         }
         if ctx.has(Q410_COFFIN_ETERNAL_REST) {
             let mut out = ScriptedOutcome::none();
-            out.award_first_prof(
-                32,
-                None,
-                page(
-                    "Virgil",
-                    "Your profession could not be granted. Keep the coffin and try again.",
-                    "",
-                ),
-            )
-            .reward_exp_sp(3200, 3050)
+            out.reward_exp_sp(3200, 3050)
             .take(Q410_COFFIN_ETERNAL_REST)
             .give(Q410_GAZE_OF_ABYSS, 1)
             .sound(SOUND_FINISH)
             .exit(false);
             return out.with_html(page(
                 "Virgil",
-                "You have completed the Path to Palus Knight and become a Palus Knight.",
+                "You have completed the Path to Palus Knight. Bring your proof item to a Grand Master at level 20 to become a Palus Knight.",
                 "",
             ));
         }
@@ -847,23 +838,14 @@ fn q411_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
     if npc_id == Q411_TRISKEL {
         if ctx.has(Q411_ARKENIA_RECOMMEND) {
             let mut out = ScriptedOutcome::none();
-            out.award_first_prof(
-                35,
-                None,
-                page(
-                    "Triskel",
-                    "Your profession could not be granted. Keep the recommendation and try again.",
-                    "",
-                ),
-            )
-            .reward_exp_sp(3200, 3930)
+            out.reward_exp_sp(3200, 3930)
             .take(Q411_ARKENIA_RECOMMEND)
             .give(Q411_IRON_HEART, 1)
             .sound(SOUND_FINISH)
             .exit(false);
             return out.with_html(page(
                 "Triskel",
-                "You have completed the Path to Assassin and become an Assassin.",
+                "You have completed the Path to Assassin. Bring your proof item to a Grand Master at level 20 to become an Assassin.",
                 "",
             ));
         }
@@ -1041,16 +1023,7 @@ fn q412_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
             && ctx.has(Q412_SEED_OF_LUNACY)
         {
             let mut out = ScriptedOutcome::none();
-            out.award_first_prof(
-                39,
-                None,
-                page(
-                    "Varika",
-                    "Your profession could not be granted. Keep the Seeds and try again.",
-                    "",
-                ),
-            )
-            .reward_exp_sp(3200, 1650)
+            out.reward_exp_sp(3200, 1650)
             .take(Q412_SEED_OF_DESPAIR)
             .take(Q412_SEED_OF_ANGER)
             .take(Q412_SEED_OF_HORROR)
@@ -1060,7 +1033,7 @@ fn q412_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
             .exit(false);
             return out.with_html(page(
                 "Varika",
-                "You have completed the Path to Dark Wizard and become a Dark Wizard.",
+                "You have completed the Path to Dark Wizard. Bring your proof item to a Grand Master at level 20 to become a Dark Wizard.",
                 "",
             ));
         }
@@ -1222,16 +1195,7 @@ fn q413_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
     if npc_id == Q413_SIDRA {
         if ctx.has(Q413_ANDARIEL_BOOK) && ctx.has(Q413_GARMIEL_BOOK) {
             let mut out = ScriptedOutcome::none();
-            out.award_first_prof(
-                42,
-                None,
-                page(
-                    "Sidra",
-                    "Your profession could not be granted. Keep the books and try again.",
-                    "",
-                ),
-            )
-            .reward_exp_sp(3200, 3120)
+            out.reward_exp_sp(3200, 3120)
             .take(Q413_ANDARIEL_BOOK)
             .take(Q413_GARMIEL_BOOK)
             .give(Q413_ORB_OF_ABYSS, 1)
@@ -1239,7 +1203,7 @@ fn q413_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
             .exit(false);
             return out.with_html(page(
                 "Sidra",
-                "You have completed the Path to Shillien Oracle and become a Shillien Oracle.",
+                "You have completed the Path to Shillien Oracle. Bring your proof item to a Grand Master at level 20 to become a Shillien Oracle.",
                 "",
             ));
         }
@@ -1397,16 +1361,7 @@ fn q414_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         && ctx.count(Q414_HEAD_OF_BETRAYER) >= 2
     {
         let mut out = ScriptedOutcome::none();
-        out.award_first_prof(
-            45,
-            None,
-            page(
-                "Kasman",
-                "Your profession could not be granted. Keep the heads and try again.",
-                "",
-            ),
-        )
-        .reward_exp_sp(3200, 2360)
+        out.reward_exp_sp(3200, 2360)
         .take_all(Q414_HEAD_OF_BETRAYER)
         .take(Q414_BETRAYER_UMBAR_REPORT)
         .remove_radar(Q414_UMBAR_LOC.0, Q414_UMBAR_LOC.1, Q414_UMBAR_LOC.2)
@@ -1415,7 +1370,7 @@ fn q414_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         .exit(false);
         return out.with_html(page(
             "Kasman",
-            "You have completed the Path to Orc Raider and become an Orc Raider.",
+            "You have completed the Path to Orc Raider. Bring your proof item to a Grand Master at level 20 to become an Orc Raider.",
             "",
         ));
     }
@@ -1596,16 +1551,7 @@ fn q415_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         }
         if ctx.has(Q415_IRON) && ctx.has(Q415_FIERY) && ctx.has(Q415_TORUKU_LETTER) {
             let mut out = ScriptedOutcome::none();
-            out.award_first_prof(
-                47,
-                None,
-                page(
-                    "Kasman",
-                    "Your profession could not be granted. Keep the scrolls and try again.",
-                    "",
-                ),
-            )
-            .reward_exp_sp(3200, 3380)
+            out.reward_exp_sp(3200, 3380)
             .take(Q415_IRON)
             .take(Q415_FIERY)
             .take(Q415_TORUKU_LETTER)
@@ -1614,7 +1560,7 @@ fn q415_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
             .exit(false);
             return out.with_html(page(
                 "Kasman",
-                "You have completed the Path to Monk and become a Monk.",
+                "You have completed the Path to Monk. Bring your proof item to a Grand Master at level 20 to become a Monk.",
                 "",
             ));
         }
@@ -1801,23 +1747,14 @@ fn q416_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         }
         if ctx.has(Q416_TOTEM_BLOOD) {
             let mut out = ScriptedOutcome::none();
-            out.award_first_prof(
-                50,
-                None,
-                page(
-                    "Umos",
-                    "Your profession could not be granted. Keep the Totem Spirit Blood and try again.",
-                    "",
-                ),
-            )
-            .reward_exp_sp(3200, 2600)
+            out.reward_exp_sp(3200, 2600)
             .take_all(Q416_TOTEM_BLOOD)
             .give(Q416_MEDIUM, 1)
             .sound(SOUND_FINISH)
             .exit(false);
             return out.with_html(page(
                 "Umos",
-                "You have completed the Path to Orc Shaman and become an Orc Shaman.",
+                "You have completed the Path to Orc Shaman. Bring your proof item to a Grand Master at level 20 to become an Orc Shaman.",
                 "",
             ));
         }
@@ -2059,23 +1996,14 @@ fn q417_on_talk(
     }
     if npc_id == Q417_RAUT && ctx.has(Q417_UNDIES) {
         let mut out = ScriptedOutcome::none();
-        out.award_first_prof(
-            54,
-            None,
-            page(
-                "Raut",
-                "Your profession could not be granted. Keep the Undies and try again.",
-                "",
-            ),
-        )
-        .reward_exp_sp(3200, 7080)
+        out.reward_exp_sp(3200, 7080)
         .take(Q417_UNDIES)
         .give(Q417_RING, 1)
         .sound(SOUND_FINISH)
         .exit(false);
         return out.with_html(page(
             "Raut",
-            "You have completed the Path to Scavenger and become a Scavenger.",
+            "You have completed the Path to Scavenger. Bring your proof item to a Grand Master at level 20 to become a Scavenger.",
             "",
         ));
     }
@@ -2220,16 +2148,7 @@ fn q418_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
     if npc_id == Q418_KLUTO {
         if ctx.has(Q418_PASS1) && ctx.has(Q418_PASS2) && ctx.has(Q418_BOX2) {
             let mut out = ScriptedOutcome::none();
-            out.award_first_prof(
-                56,
-                None,
-                page(
-                    "Kluto",
-                    "Your profession could not be granted. Keep the passes and try again.",
-                    "",
-                ),
-            )
-            .reward_exp_sp(3200, 2790)
+            out.reward_exp_sp(3200, 2790)
             .take(Q418_PASS1)
             .take(Q418_PASS2)
             .take(Q418_BOX2)
@@ -2238,7 +2157,7 @@ fn q418_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
             .exit(false);
             return out.with_html(page(
                 "Kluto",
-                "You have completed the Path to Artisan and become an Artisan.",
+                "You have completed the Path to Artisan. Bring your proof item to a Grand Master at level 20 to become an Artisan.",
                 "",
             ));
         }

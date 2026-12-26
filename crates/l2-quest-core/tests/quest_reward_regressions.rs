@@ -2,11 +2,13 @@
 //! Covers TON14/L2Solo issues 218 (first/second profession quest rewards, Q003, Q011).
 
 use l2_quest_core::declarative::QuestStatus;
+use l2_quest_core::class_transfer_marks;
 use l2_quest_core::scripted::{self, QuestAction, ScriptedContext};
 use l2_quest_core::second_prof::{self, HStepSpec, SecondProfAction, SecondProfContext};
 
 struct FirstProfCase {
     quest: i32,
+    target_class: i32,
     final_npc: i32,
     class_id: i32,
     cond: i32,
@@ -49,31 +51,38 @@ fn has_first_prof_award(actions: &[QuestAction]) -> bool {
 fn first_profession_quests_award_c4_exp_and_sp() {
     // C4 first-profession completion rewards: 3200 EXP plus class-path SP.
     let cases: &[FirstProfCase] = &[
-        FirstProfCase { quest: 401, final_npc: 7010, class_id: 0, cond: 5, items: &[(1142, 1), (1144, 20)], sp: 1500 },
-        FirstProfCase { quest: 403, final_npc: 7379, class_id: 0, cond: 4, items: &[(1186, 1), (1187, 1), (1188, 1), (1189, 1)], sp: 1130 },
-        FirstProfCase { quest: 404, final_npc: 7391, class_id: 10, cond: 12, items: &[(1282, 1), (1285, 1), (1288, 1), (1291, 1)], sp: 2020 },
-        FirstProfCase { quest: 405, final_npc: 7022, class_id: 10, cond: 5, items: &[(1192, 1), (1200, 1)], sp: 5610 },
-        FirstProfCase { quest: 406, final_npc: 7327, class_id: 18, cond: 6, items: &[(1203, 1)], sp: 2280 },
-        FirstProfCase { quest: 407, final_npc: 7328, class_id: 18, cond: 5, items: &[(1216, 1)], sp: 1000 },
-        FirstProfCase { quest: 408, final_npc: 7414, class_id: 25, cond: 8, items: &[(1220, 1), (1221, 1), (1226, 1), (1229, 1)], sp: 1890 },
-        FirstProfCase { quest: 409, final_npc: 7293, class_id: 25, cond: 8, items: &[(1232, 1), (1233, 1), (1234, 1)], sp: 1130 },
-        FirstProfCase { quest: 410, final_npc: 7329, class_id: 31, cond: 7, items: &[(1243, 1)], sp: 3050 },
-        FirstProfCase { quest: 411, final_npc: 7416, class_id: 31, cond: 6, items: &[(1251, 1)], sp: 3930 },
-        FirstProfCase { quest: 412, final_npc: 7421, class_id: 38, cond: 8, items: &[(1253, 1), (1254, 1), (1255, 1), (1256, 1)], sp: 1650 },
-        FirstProfCase { quest: 413, final_npc: 7330, class_id: 38, cond: 6, items: &[(1265, 1), (1269, 1)], sp: 3120 },
-        FirstProfCase { quest: 414, final_npc: 7501, class_id: 44, cond: 7, items: &[(1589, 1), (1591, 2)], sp: 2360 },
-        FirstProfCase { quest: 415, final_npc: 7501, class_id: 44, cond: 8, items: &[(1603, 1), (1613, 1), (1614, 1)], sp: 3380 },
-        FirstProfCase { quest: 416, final_npc: 7502, class_id: 49, cond: 8, items: &[(1630, 1)], sp: 2600 },
-        FirstProfCase { quest: 417, final_npc: 7316, class_id: 53, cond: 6, items: &[(1645, 1)], sp: 7080 },
-        FirstProfCase { quest: 418, final_npc: 7317, class_id: 53, cond: 8, items: &[(1633, 1), (1634, 1), (1641, 1)], sp: 2790 },
+        FirstProfCase { quest: 401, target_class: 1, final_npc: 7010, class_id: 0, cond: 5, items: &[(1142, 1), (1144, 20)], sp: 1500 },
+        FirstProfCase { quest: 403, target_class: 7, final_npc: 7379, class_id: 0, cond: 4, items: &[(1186, 1), (1187, 1), (1188, 1), (1189, 1)], sp: 1130 },
+        FirstProfCase { quest: 404, target_class: 11, final_npc: 7391, class_id: 10, cond: 12, items: &[(1282, 1), (1285, 1), (1288, 1), (1291, 1)], sp: 2020 },
+        FirstProfCase { quest: 405, target_class: 15, final_npc: 7022, class_id: 10, cond: 5, items: &[(1192, 1), (1200, 1)], sp: 5610 },
+        FirstProfCase { quest: 406, target_class: 19, final_npc: 7327, class_id: 18, cond: 6, items: &[(1203, 1)], sp: 2280 },
+        FirstProfCase { quest: 407, target_class: 22, final_npc: 7328, class_id: 18, cond: 5, items: &[(1216, 1)], sp: 1000 },
+        FirstProfCase { quest: 408, target_class: 26, final_npc: 7414, class_id: 25, cond: 8, items: &[(1220, 1), (1221, 1), (1226, 1), (1229, 1)], sp: 1890 },
+        FirstProfCase { quest: 409, target_class: 29, final_npc: 7293, class_id: 25, cond: 8, items: &[(1232, 1), (1233, 1), (1234, 1)], sp: 1130 },
+        FirstProfCase { quest: 410, target_class: 32, final_npc: 7329, class_id: 31, cond: 7, items: &[(1243, 1)], sp: 3050 },
+        FirstProfCase { quest: 411, target_class: 35, final_npc: 7416, class_id: 31, cond: 6, items: &[(1251, 1)], sp: 3930 },
+        FirstProfCase { quest: 412, target_class: 39, final_npc: 7421, class_id: 38, cond: 8, items: &[(1253, 1), (1254, 1), (1255, 1), (1256, 1)], sp: 1650 },
+        FirstProfCase { quest: 413, target_class: 42, final_npc: 7330, class_id: 38, cond: 6, items: &[(1265, 1), (1269, 1)], sp: 3120 },
+        FirstProfCase { quest: 414, target_class: 45, final_npc: 7501, class_id: 44, cond: 7, items: &[(1589, 1), (1591, 2)], sp: 2360 },
+        FirstProfCase { quest: 415, target_class: 47, final_npc: 7501, class_id: 44, cond: 8, items: &[(1603, 1), (1613, 1), (1614, 1)], sp: 3380 },
+        FirstProfCase { quest: 416, target_class: 50, final_npc: 7502, class_id: 49, cond: 8, items: &[(1630, 1)], sp: 2600 },
+        FirstProfCase { quest: 417, target_class: 54, final_npc: 7316, class_id: 53, cond: 6, items: &[(1645, 1)], sp: 7080 },
+        FirstProfCase { quest: 418, target_class: 56, final_npc: 7317, class_id: 53, cond: 8, items: &[(1633, 1), (1634, 1), (1641, 1)], sp: 2790 },
     ];
     assert_eq!(cases.len(), 17, "all first-profession quests except Q402");
     for case in cases {
         let ctx = scripted_context(case.cond, case.class_id, case.items);
         let actions = run_scripted_talk(case.quest, &ctx, case.final_npc);
+        let expected_proof = class_transfer_marks::first_prof_proof_item(case.target_class)
+            .expect("canonical 1st-profession proof item");
         assert!(
-            has_first_prof_award(&actions),
-            "quest {} did not reach profession award: {actions:?}",
+            !has_first_prof_award(&actions),
+            "quest {} must grant proof item {expected_proof} without auto-promoting: {actions:?}",
+            case.quest
+        );
+        assert!(
+            actions.iter().any(|a| matches!(a, QuestAction::GiveItem { item_id, amount: 1 } if *item_id == expected_proof)),
+            "quest {} did not grant expected proof item {expected_proof}: {actions:?}",
             case.quest
         );
         assert!(
@@ -110,7 +119,7 @@ fn q402_path_to_knight_awards_c4_exp_sp_scaling_for_three_to_six_coins() {
             "Q402 with {count} coins must render finish link"
         );
         let finished = scripted::on_event(402, &ctx, "finish", &mut rng).actions;
-        assert!(has_first_prof_award(&finished), "Q402 ({count} coins) must grant Knight");
+        assert!(!has_first_prof_award(&finished), "Q402 ({count} coins) must grant Sword of Ritual without auto-promoting");
         assert!(
             has_reward(&finished, 3200, expected_sp),
             "Q402 ({count} coins) expected 3200 EXP / {expected_sp} SP, got {finished:?}"
@@ -127,7 +136,7 @@ fn q402_path_to_knight_awards_c4_exp_sp_scaling_for_three_to_six_coins() {
     }
     let ctx6 = scripted_context(1, 0, &six_items);
     let actions6 = run_scripted_talk(402, &ctx6, 7417);
-    assert!(has_first_prof_award(&actions6), "Q402 (6 coins) must grant Knight");
+    assert!(!has_first_prof_award(&actions6), "Q402 (6 coins) must grant Sword of Ritual without auto-promoting");
     assert!(
         has_reward(&actions6, 3200, 7260),
         "Q402 (6 coins) expected 3200 EXP / 7260 SP, got {actions6:?}"

@@ -1902,13 +1902,57 @@ pub(super) fn promote_character_class_with_skill_policy(
     auto_learn_skills: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) -> Result<(), &'static str> {
+    promote_character_class_inner(
+        world_data,
+        store,
+        state,
+        conn_id,
+        char_id,
+        None,
+        target_class_id,
+        current_level,
+        &[],
+        auto_learn_skills,
+        outbound,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn promote_character_class_inner(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    char_id: i64,
+    expected_class_id: Option<i32>,
+    target_class_id: i32,
+    current_level: i32,
+    consume_items: &[u32],
+    auto_learn_skills: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> Result<(), &'static str> {
     let (base_max_hp, base_max_mp, _) =
         world_data.vitals_for(target_class_id.max(0) as u32, current_level.max(1) as u32);
     let skills = {
         let Ok(mut st) = store.lock() else {
             return Err("store_unavailable");
         };
-        if st
+        if let Some(exp_cls) = expected_class_id.filter(|_| !consume_items.is_empty()) {
+            match st.transfer_class_consuming_items(
+                char_id,
+                exp_cls,
+                target_class_id,
+                consume_items,
+                base_max_hp,
+                base_max_hp,
+                base_max_mp,
+                base_max_mp,
+            ) {
+                Ok(Ok(())) => {}
+                Ok(Err(code)) => return Err(code),
+                Err(_) => return Err("persist_failed"),
+            }
+        } else if st
             .update_class_and_vitals(
                 char_id,
                 target_class_id,
@@ -1938,6 +1982,18 @@ pub(super) fn promote_character_class_with_skill_policy(
         for &(sid, lv, passive) in &skills {
             session.known_skills.insert(sid, (lv, passive));
         }
+    }
+    if !consume_items.is_empty() {
+        refresh_actor_equipment_and_stats(
+            world_data,
+            store,
+            state,
+            conn_id,
+            false,
+            false,
+            true,
+            outbound,
+        );
     }
     let Some(ch) = load_actor_record_for_refresh(store, state, conn_id, char_id) else {
         return Err("reload_failed");
@@ -2157,16 +2213,6 @@ pub(super) fn handle_bypass_change_class(
     let can_direct_transfer = using_admin
         || is_temple_priest_host
         || (priest.is_some() && state.sim.config.general.auto_class_master);
-    if !can_direct_transfer {
-        send_npc_html(
-            &mut state.sessions,
-            conn_id,
-            host_obj_id,
-            "<html><body>Class Transfer:<br>Class transfer at this master requires completing your profession quest (or enabling General.autoClassMaster).</body></html>",
-            outbound,
-        );
-        return;
-    }
 
     let Ok(target_class_id) = sub.parse::<i32>() else {
         return;
@@ -2199,6 +2245,7 @@ pub(super) fn handle_bypass_change_class(
         return;
     }
 
+    let mut consume_items: Vec<u32> = Vec::new();
     let is_first_prof = is_first_profession_target(current_class_id, target_class_id);
     if is_first_prof {
         let outcome = l2_quest_core::runtime_rules::evaluate_first_profession_transfer(
@@ -2245,15 +2292,69 @@ pub(super) fn handle_bypass_change_class(
         }
     }
 
+    if !can_direct_transfer {
+        let Some(req) =
+            l2_quest_core::class_transfer_marks::requirement_for(current_class_id, target_class_id)
+        else {
+            send_npc_html(
+                &mut state.sessions,
+                conn_id,
+                host_obj_id,
+                "<html><body>Class Transfer:<br>Class transfer to this profession at this master requires completing the Third Profession Field Trial (Q1001) at a Temple Priest (or enabling General.autoClassMaster).</body></html>",
+                outbound,
+            );
+            return;
+        };
+        let held_ids: HashSet<i32> = runtime
+            .store
+            .lock()
+            .ok()
+            .and_then(|st| st.character_by_id(char_id))
+            .map(|ch| {
+                ch.items
+                    .iter()
+                    .filter(|it| !it.equipped && it.amount > 0)
+                    .map(|it| it.self_id as i32)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let missing = l2_quest_core::class_transfer_marks::missing_items(
+            req.required_items,
+            |iid| held_ids.contains(&iid),
+        );
+        if !missing.is_empty() {
+            let names: Vec<String> = missing
+                .iter()
+                .map(|&iid| {
+                    runtime
+                        .world_data
+                        .item_wire
+                        .get(&(iid as u32))
+                        .map(|w| html_esc(&w.name))
+                        .unwrap_or_else(|| format!("item #{iid}"))
+                })
+                .collect();
+            let html = format!(
+                r#"<html><body>Class Transfer:<br>Class transfer at this master requires completing your profession quest. Missing proof item(s): <font color="LEVEL">{}</font>. (Or enable General.autoClassMaster.)</body></html>"#,
+                names.join(", ")
+            );
+            send_npc_html(&mut state.sessions, conn_id, host_obj_id, &html, outbound);
+            return;
+        }
+        consume_items = req.required_items.iter().map(|&id| id as u32).collect();
+    }
+
     let auto_learn_on_transfer = using_admin || state.sim.config.general.auto_learn_skills;
-    if promote_character_class_with_skill_policy(
+    if promote_character_class_inner(
         &runtime.world_data,
         &runtime.store,
         state,
         conn_id,
         char_id,
+        Some(current_class_id),
         target_class_id,
         current_level,
+        &consume_items,
         auto_learn_on_transfer,
         outbound,
     )
@@ -4991,6 +5092,121 @@ pub(super) mod tests {
             skills_after, skills_before,
             "Temple Priest transfer must not auto-grant skills when autoLearnSkills=false"
         );
+    }
+
+    #[test]
+    fn grand_master_mark_gated_first_and_second_transfers_consume_items_atomically() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        state.sim.config.general.auto_class_master = false;
+        state.sim.config.general.auto_learn_skills = false;
+
+        let gm_obj = super::super::teleport::tests::spawn_npc_in_world(
+            &runtime.world_data,
+            &mut state,
+            7109,
+            85_655,
+            146_471,
+            -3_399,
+        );
+        let (gx, gy, gz) = {
+            let s = state.hot_world.get_entity(gm_obj).expect("7109 entity");
+            (s.x, s.y, s.z)
+        };
+
+        // 1st-class Mystic: Elven Mystic (25) -> Elven Oracle (29) requires Leaf of Oracle (1235).
+        let p1 = spawn_player(&runtime, &mut state, 1, "headless_gm1", "GmOracle", 25, 19, gx as i32, gy as i32, gz as i32);
+        let _ = state.hot_world.set_position(p1 as u32, gx, gy, gz);
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: 7109,
+            object_id: gm_obj,
+            name: "Hannavalt".to_string(),
+            title: "Grand Master".to_string(),
+        });
+        {
+            let mut db = runtime.store.lock().unwrap();
+            let w = runtime.world_data.item_wire.get(&1235).unwrap().clone();
+            db.add_item(p1, AddItemSpec { self_id: 1235, name: w.name, amount: 1, enchant: 0, slot: w.slot as i32, stackable: w.stackable }).unwrap();
+        }
+        let mut out = Vec::new();
+        // Lv19 negative control: refused and proof item retained.
+        handle_bypass_change_class(&runtime, &mut state, 1, &["change-class", "29"], &mut out);
+        {
+            let ch = runtime.store.lock().unwrap().character_by_id(p1).unwrap();
+            assert_eq!(ch.class_id, 25);
+            assert!(ch.items.iter().any(|it| it.self_id == 1235 && it.amount == 1));
+        }
+        // Lv20 wrong branch (26 needs 1230): refused and 1235 retained.
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().level = 20;
+        runtime.store.lock().unwrap().conn_execute_for_test(&format!("UPDATE characters SET level = 20 WHERE id = {p1}"));
+        out.clear();
+        handle_bypass_change_class(&runtime, &mut state, 1, &["change-class", "26"], &mut out);
+        {
+            let ch = runtime.store.lock().unwrap().character_by_id(p1).unwrap();
+            assert_eq!(ch.class_id, 25);
+            assert!(ch.items.iter().any(|it| it.self_id == 1235 && it.amount == 1));
+        }
+        // Lv20 positive control: promotes 25 -> 29 and consumes 1235.
+        out.clear();
+        handle_bypass_change_class(&runtime, &mut state, 1, &["change-class", "29"], &mut out);
+        assert!(
+            packets_for(&out, 1).iter().any(|pkt| pkt[0] == 0x1b),
+            "GM 1st-class transfer must emit ItemList (0x1b) after consuming proof item"
+        );
+        {
+            let ch = runtime.store.lock().unwrap().character_by_id(p1).unwrap();
+            assert_eq!(ch.class_id, 29);
+            assert!(!ch.items.iter().any(|it| it.self_id == 1235));
+        }
+
+        // 2nd-class Mystic: Cleric (15) -> Bishop (16) requires 2721, 2734, 2820.
+        let p2 = spawn_player(&runtime, &mut state, 2, "headless_gm2", "GmBishop", 15, 40, gx as i32, gy as i32, gz as i32);
+        let _ = state.hot_world.set_position(p2 as u32, gx, gy, gz);
+        state.sessions.get_mut(&2).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: 7109,
+            object_id: gm_obj,
+            name: "Hannavalt".to_string(),
+            title: "Grand Master".to_string(),
+        });
+        {
+            let mut db = runtime.store.lock().unwrap();
+            for iid in [2721u32, 2820] {
+                let w = runtime.world_data.item_wire.get(&iid).unwrap().clone();
+                db.add_item(p2, AddItemSpec { self_id: iid, name: w.name, amount: 1, enchant: 0, slot: w.slot as i32, stackable: w.stackable }).unwrap();
+            }
+        }
+        // Missing 2734 -> refused, 2721 and 2820 retained.
+        out.clear();
+        handle_bypass_change_class(&runtime, &mut state, 2, &["change-class", "16"], &mut out);
+        {
+            let ch = runtime.store.lock().unwrap().character_by_id(p2).unwrap();
+            assert_eq!(ch.class_id, 15);
+            assert!(ch.items.iter().any(|it| it.self_id == 2721));
+            assert!(ch.items.iter().any(|it| it.self_id == 2820));
+        }
+        // Add 2734 -> promotes 15 -> 16 and consumes all 3 marks atomically.
+        {
+            let mut db = runtime.store.lock().unwrap();
+            let w = runtime.world_data.item_wire.get(&2734).unwrap().clone();
+            db.add_item(p2, AddItemSpec { self_id: 2734, name: w.name, amount: 1, enchant: 0, slot: w.slot as i32, stackable: w.stackable }).unwrap();
+        }
+        out.clear();
+        handle_bypass_change_class(&runtime, &mut state, 2, &["change-class", "16"], &mut out);
+        assert!(
+            packets_for(&out, 2).iter().any(|pkt| pkt[0] == 0x1b),
+            "GM 2nd-class transfer must emit ItemList (0x1b) after consuming marks"
+        );
+        {
+            let ch = runtime.store.lock().unwrap().character_by_id(p2).unwrap();
+            assert_eq!(ch.class_id, 16);
+            assert!(!ch.items.iter().any(|it| matches!(it.self_id, 2721 | 2734 | 2820)));
+        }
+        // 3rd-class transfer at GM without autoClassMaster stays refused.
+        state.sessions.get_mut(&2).unwrap().actor.as_mut().unwrap().level = 76;
+        runtime.store.lock().unwrap().conn_execute_for_test(&format!("UPDATE characters SET level = 76 WHERE id = {p2}"));
+        out.clear();
+        handle_bypass_change_class(&runtime, &mut state, 2, &["change-class", "97"], &mut out);
+        assert_eq!(runtime.store.lock().unwrap().character_by_id(p2).unwrap().class_id, 16);
     }
 
 }
