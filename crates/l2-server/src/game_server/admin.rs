@@ -1535,7 +1535,7 @@ fn full_buff_profile_for_class(class_id: i32) -> (&'static str, &'static [(u32, 
     }
 }
 
-fn build_admin_buff_effect(
+pub(super) fn build_admin_buff_effect(
     world_data: &LoadedWorldData,
     skill_id: u32,
     level: i32,
