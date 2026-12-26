@@ -21,6 +21,9 @@ use l2_base_c4_verifier::c4_checks::runtime_target_matrix::{
     run_write as run_rtm_write,
 };
 use l2_base_c4_verifier::c4_checks::runtime_target_selftest::run_runtime_target_selftest;
+use l2_base_c4_verifier::c4_checks::true_c4_audit::{
+    format_true_c4_audit_human, run_true_c4_audit,
+};
 use l2_base_c4_verifier::c4_map::{
     build_completeness_map_report, build_completeness_map_summary, format_completeness_map_human,
     validate_c4_map,
@@ -293,6 +296,40 @@ fn main() -> ExitCode {
             eprintln!("  - {e}");
         }
         return ExitCode::FAILURE;
+    }
+
+    if opts.c4_true_audit {
+        let root = opts.root_dir.unwrap_or_else(|| repo_root.clone());
+        let data_dir = opts.data_dir.unwrap_or_else(|| root.join("data"));
+        let report = match run_true_c4_audit(&root, &data_dir) {
+            Ok(r) => r,
+            Err(err) => {
+                eprintln!("FAIL: --c4-true-audit error: {err}");
+                return ExitCode::FAILURE;
+            }
+        };
+        let serialized = match serde_json::to_string_pretty(&report) {
+            Ok(s) => s,
+            Err(err) => {
+                eprintln!("Failed to serialize --c4-true-audit output: {err}");
+                return ExitCode::FAILURE;
+            }
+        };
+        if let Some(out_path) = &opts.out {
+            if let Err(err) = write_json_file(out_path, &serialized) {
+                eprintln!("Error: {err}");
+                return ExitCode::FAILURE;
+            }
+        }
+        if opts.json {
+            println!("{serialized}");
+        } else {
+            print!("{}", format_true_c4_audit_human(&report));
+        }
+        if opts.c4_check && !report.ok {
+            return ExitCode::FAILURE;
+        }
+        return ExitCode::SUCCESS;
     }
 
     if opts.check_tables {
