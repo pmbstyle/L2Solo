@@ -39,7 +39,11 @@ use l2_geodata_core::{
     region_x_of, region_y_of, CellSlot, DynamicBarriers, GeodataWorld, LosOutcome,
 };
 use l2_hot_combat_core::effects::{cubic_slots, cubic_slots_capped, life_cubic_heal_chance_pct};
-use l2_hot_world_core::npc_ai::{is_npc_wander_eligible, WanderEligibilityInput, NPC_CHASE_GIVEUP_RANGE};
+use l2_hot_world_core::aggro_rules::{social_assist_spawn_ready, SOCIAL_ASSIST_SPAWN_DELAY_MS};
+use l2_hot_world_core::npc_ai::{
+    is_npc_wander_eligible, WanderEligibilityInput, NPC_CHASE_GIVEUP_RANGE,
+    NPC_COMBAT_START_DELAY_MS,
+};
 use l2_party_core::roster::{allocate_party_loot, split_party_adena};
 use l2_party_core::shares::{
     party_kill_rewards, shares_for_levels_with_rate_and_rng, shares_for_levels_with_rate_and_rolls,
@@ -54,7 +58,8 @@ use crate::oracles::c4_skills_buffs_ext::latest_actor_mp;
 use crate::oracles::parity_helpers::{
     admin_change_class, admin_full_buff, admin_give_adena, admin_set_level, admin_shop_buy,
     admin_spawn_npc, admin_teleport_and_appear, fail_ev, fail_msg, finalize_harness, form_party,
-    latest_actor_hp, login_or_create_char, read_char_adena_ro, read_char_ro, read_pet_fed_ro,
+    latest_actor_hp, login_or_create_char, open_admin_panel, read_char_adena_ro, read_char_ro,
+    read_pet_fed_ro,
     read_pet_row_ro, record_check, spawn_parity_harness, spawn_parity_harness_with_extra_ini,
     stop_auto_attack, talk_to_npc_at, ATTR_CUR_HP,
 };
@@ -64,8 +69,9 @@ use crate::oracles::{
 use crate::server_harness::{HarnessOptions, ServerHarness};
 use crate::smokes::{dist_2d, select_target, wait_for_mob};
 use crate::wire_client::{
-    decode_abnormal_status_entries, decode_delete_object_id, decode_drop_item, decode_items_list,
-    decode_magic_skill_launched, decode_magic_skill_use, decode_npc_info_header,
+    decode_abnormal_status_entries, decode_delete_object_id, decode_die, decode_door_info,
+    decode_door_status_update, decode_drop_item, decode_items_list, decode_magic_skill_launched,
+    decode_magic_skill_use, decode_npc_html_message, decode_npc_info_header,
     decode_party_member_position, decode_pet_info_summary, decode_pet_item_list,
     decode_purchase_list, decode_ride, decode_skills_list, decode_spawn_item,
     decode_status_update, decode_system_message, decode_teleport_to_location, decode_user_info,
@@ -5618,15 +5624,259 @@ fn check_new_4_5_aggro_delay_and_chase() -> Result<String, (String, Option<Strin
     Ok(format!("aggro delay={delay}ms, chase range={NPC_CHASE_GIVEUP_RANGE}"))
 }
 
-fn check_new_4_6_social_assist_7s() -> Result<String, (String, Option<String>)> {
-    let delay = l2_hot_world_core::npc_ai::NPC_COMBAT_START_DELAY_MS;
-    if delay < 7_000 {
-        return Err(fail_ev(
-            "social assist spawn delay below C4 7s threshold",
-            format!("NPC_COMBAT_START_DELAY_MS={delay}ms (expected >= 7000ms)"),
+fn decode_auto_attack_start_id(body: &[u8]) -> Option<i32> {
+    if body.len() >= 5 && body[0] == 0x2b {
+        Some(i32::from_le_bytes([body[1], body[2], body[3], body[4]]))
+    } else {
+        None
+    }
+}
+
+fn decode_stop_move_obj_id(body: &[u8]) -> Option<i32> {
+    if body.len() >= 5 && body[0] == 0x47 {
+        Some(i32::from_le_bytes([body[1], body[2], body[3], body[4]]))
+    } else {
+        None
+    }
+}
+
+fn check_new_4_6_social_assist_7s(
+    game_port: u16,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    // 1. Verify C4 constants are not conflated: CLAN_ATTACKED grace is 7000ms while
+    //    post-engage NPC swing delay remains 1000ms.
+    let mut gaps = Vec::new();
+    if SOCIAL_ASSIST_SPAWN_DELAY_MS != 7_000 {
+        gaps.push(format!(
+            "SOCIAL_ASSIST_SPAWN_DELAY_MS={SOCIAL_ASSIST_SPAWN_DELAY_MS} (expected 7000)"
         ));
     }
-    Ok(format!("social assist spawn delay={delay}ms"))
+    if NPC_COMBAT_START_DELAY_MS != 1_000 {
+        gaps.push(format!(
+            "NPC_COMBAT_START_DELAY_MS={NPC_COMBAT_START_DELAY_MS} (expected 1000)"
+        ));
+    }
+    if social_assist_spawn_ready(6_999, 0) || !social_assist_spawn_ready(7_000, 0) {
+        gaps.push("social_assist_spawn_ready boundary mismatch around 7000ms".to_string());
+    }
+    // Guard against vacuous wall-LOS negative control even at worst-case post-chase X (-28_756).
+    let worst_case_wall_dist = dist_2d(SA_PLAYER_POS.0 - 60, SA_PLAYER_POS.1, SA_HELPER_WALL_POS.0, SA_HELPER_WALL_POS.1);
+    if worst_case_wall_dist >= 300.0 {
+        gaps.push(format!("wall_helper_exceeds_help_radius_after_chase({worst_case_wall_dist:.1})"));
+    }
+
+    const GOBLIN_TEMPLATE_ID: i32 = 3; // clan Goblin, helpRadius 300, passive, ~82.7 HP
+    const IMP_TEMPLATE_ID: i32 = 4; // clan Demonic, helpRadius 300, passive, ~96.6 HP
+    const SA_PLAYER_POS: (i32, i32, i32) = (-28_696, 109_960, -3_696);
+    const SA_ATTACKED_POS: (i32, i32, i32) = (-28_664, 109_960, -3_696);
+    const SA_HELPER_NEAR_POS: (i32, i32, i32) = (-28_664, 110_140, -3_696); // 180u <= 300u, open LOS
+    const SA_HELPER_DIFF_POS: (i32, i32, i32) = (-28_720, 110_120, -3_680); // 169u <= 300u, Demonic clan
+    const SA_HELPER_FAR_POS: (i32, i32, i32) = (-28_664, 110_380, -3_688); // 420u > 300u, Goblin clan
+    // Placed immediately behind the +288u cliff plateau (-28_616..-28_504) on flat walkable cell
+    // (-28_472, 109_960, -3_704) so even after stop_auto_attack walks `sa` 60u west to -28_756
+    // (and `attacked` chases to ~-28_716), horizontal distance stays 244u..=284u < 300u helpRadius.
+    const SA_HELPER_WALL_POS: (i32, i32, i32) = (-28_472, 109_960, -3_704);
+
+    let (mut sa, ui) = login_or_create_char(game_port, "headless_sa1", "HeadlessSa1", 0, timeout)
+        .map_err(|e| fail_ev("social assist login failed", e))?;
+    let res = (|| -> Result<String, (String, Option<String>)> {
+        let sa_id = ui.actor_id;
+        admin_set_level(&mut sa, 10, timeout).map_err(fail_msg)?;
+        // Unequip any starter weapon so bare-fist strikes on Goblin stay non-lethal.
+        if let Some(inv_pkt) = sa.packets_from(0).filter(|p| p.opcode == Some(0x1b)).last()
+            && let Ok(items) = decode_items_list(&inv_pkt.body)
+        {
+            let equipped_oids: Vec<i32> = items
+                .items
+                .into_iter()
+                .filter(|item| item.equipped)
+                .map(|item| item.object_id)
+                .collect();
+            for oid in equipped_oids {
+                let _ = sa.use_item(oid);
+            }
+            sa.pump(Duration::from_millis(200));
+        }
+
+        admin_teleport_and_appear(&mut sa, SA_PLAYER_POS.0, SA_PLAYER_POS.1, SA_PLAYER_POS.2, timeout)
+            .map_err(fail_msg)?;
+
+        // Spawn all 5 live NPC templates via .admin panel (zero SQL writes).
+        let attacked = admin_spawn_npc(
+            &mut sa,
+            GOBLIN_TEMPLATE_ID,
+            SA_ATTACKED_POS.0,
+            SA_ATTACKED_POS.1,
+            SA_ATTACKED_POS.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        let helper_near = admin_spawn_npc(
+            &mut sa,
+            GOBLIN_TEMPLATE_ID,
+            SA_HELPER_NEAR_POS.0,
+            SA_HELPER_NEAR_POS.1,
+            SA_HELPER_NEAR_POS.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        let helper_near_spawned = Instant::now();
+        let helper_diff = admin_spawn_npc(
+            &mut sa,
+            IMP_TEMPLATE_ID,
+            SA_HELPER_DIFF_POS.0,
+            SA_HELPER_DIFF_POS.1,
+            SA_HELPER_DIFF_POS.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        let helper_far = admin_spawn_npc(
+            &mut sa,
+            GOBLIN_TEMPLATE_ID,
+            SA_HELPER_FAR_POS.0,
+            SA_HELPER_FAR_POS.1,
+            SA_HELPER_FAR_POS.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        let helper_wall = admin_spawn_npc(
+            &mut sa,
+            GOBLIN_TEMPLATE_ID,
+            SA_HELPER_WALL_POS.0,
+            SA_HELPER_WALL_POS.1,
+            SA_HELPER_WALL_POS.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+
+        let attacked_id = attacked.object_id;
+        let near_id = helper_near.object_id;
+        let diff_id = helper_diff.object_id;
+        let far_id = helper_far.object_id;
+        let wall_id = helper_wall.object_id;
+
+        let mob_engaged = |c: &C4WireClient, seq: u64, oid: i32| -> bool {
+            c.packets_from(seq).any(|p| {
+                decode_auto_attack_start_id(&p.body) == Some(oid)
+                    || attack_src_dest(&p.body).is_some_and(|(src, _)| src == oid)
+            })
+        };
+
+        // 2. Negative control (< 7s after spawn): non-lethal hit engages `attacked`
+        //    but `helper_near` MUST remain idle during the 7s CLAN_ATTACKED delay.
+        select_target(
+            &mut sa,
+            attacked_id,
+            SA_ATTACKED_POS.0,
+            SA_ATTACKED_POS.1,
+            SA_ATTACKED_POS.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        let seq_early = sa.next_seq();
+        sa.attack(
+            attacked_id,
+            SA_ATTACKED_POS.0,
+            SA_ATTACKED_POS.1,
+            SA_ATTACKED_POS.2,
+            true,
+        )
+        .map_err(fail_msg)?;
+        let early_hit_ok = sa
+            .wait_packet(seq_early, Duration::from_secs(3), |p| {
+                attack_src_dest(&p.body) == Some((sa_id, attacked_id))
+            })
+            .is_ok();
+        let _ = stop_auto_attack(&mut sa, SA_PLAYER_POS);
+        sa.pump(Duration::from_millis(1_500));
+        let early_elapsed = helper_near_spawned.elapsed();
+        let attacked_died_early = sa
+            .packets_from(seq_early)
+            .any(|p| decode_die(&p.body).is_ok_and(|d| d.object_id == attacked_id));
+        let attacked_engaged_early = mob_engaged(&sa, seq_early, attacked_id);
+        let near_engaged_early = mob_engaged(&sa, seq_early, near_id);
+        let diff_engaged_early = mob_engaged(&sa, seq_early, diff_id);
+        let far_engaged_early = mob_engaged(&sa, seq_early, far_id);
+        let wall_engaged_early = mob_engaged(&sa, seq_early, wall_id);
+        if early_elapsed >= Duration::from_secs(6) {
+            gaps.push(format!("early_window_exceeded_6s({early_elapsed:?})"));
+        }
+        if !early_hit_ok || !attacked_engaged_early || attacked_died_early {
+            gaps.push(format!(
+                "early_hit_invalid(hit={early_hit_ok},engaged={attacked_engaged_early},died={attacked_died_early})"
+            ));
+        }
+        if near_engaged_early || diff_engaged_early || far_engaged_early || wall_engaged_early {
+            gaps.push(format!(
+                "early_social_assist_fired_before_7s(near={near_engaged_early},diff={diff_engaged_early},far={far_engaged_early},wall={wall_engaged_early})"
+            ));
+        }
+
+        // 3. Wait past the 7s CLAN_ATTACKED delay, then strike `attacked` again (non-lethal).
+        let target_wait = Duration::from_millis(7_600);
+        let remaining = target_wait.saturating_sub(helper_near_spawned.elapsed());
+        if !remaining.is_zero() {
+            sa.pump(remaining);
+        }
+        select_target(
+            &mut sa,
+            attacked_id,
+            SA_ATTACKED_POS.0,
+            SA_ATTACKED_POS.1,
+            SA_ATTACKED_POS.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        let seq_late = sa.next_seq();
+        sa.attack(
+            attacked_id,
+            SA_ATTACKED_POS.0,
+            SA_ATTACKED_POS.1,
+            SA_ATTACKED_POS.2,
+            true,
+        )
+        .map_err(fail_msg)?;
+        let late_hit_ok = sa
+            .wait_packet(seq_late, Duration::from_secs(3), |p| {
+                attack_src_dest(&p.body) == Some((sa_id, attacked_id))
+            })
+            .is_ok();
+        let _ = stop_auto_attack(&mut sa, SA_PLAYER_POS);
+        sa.pump(Duration::from_millis(2_500));
+        let attacked_died_late = sa
+            .packets_from(seq_late)
+            .any(|p| decode_die(&p.body).is_ok_and(|d| d.object_id == attacked_id));
+        let near_engaged_late = mob_engaged(&sa, seq_late, near_id);
+        let diff_engaged_late = mob_engaged(&sa, seq_late, diff_id);
+        let far_engaged_late = mob_engaged(&sa, seq_late, far_id);
+        let wall_engaged_late = mob_engaged(&sa, seq_late, wall_id);
+        if !late_hit_ok || attacked_died_late {
+            gaps.push(format!(
+                "late_hit_invalid(hit={late_hit_ok},died={attacked_died_late})"
+            ));
+        }
+        if !near_engaged_late {
+            gaps.push("same_clan_helper_within_radius_did_not_assist_after_7s".to_string());
+        }
+        if diff_engaged_late || far_engaged_late || wall_engaged_late {
+            gaps.push(format!(
+                "negative_control_helper_assisted_after_7s(diff={diff_engaged_late},far={far_engaged_late},wall={wall_engaged_late})"
+            ));
+        }
+
+        if !gaps.is_empty() {
+            return Err(fail_ev(
+                "live mob social assist (CLAN_ATTACKED) 7s delay check failed",
+                gaps.join("; "),
+            ));
+        }
+        Ok(format!(
+            "live CLAN_ATTACKED 7s verified: delay={SOCIAL_ASSIST_SPAWN_DELAY_MS}ms (combat_start={NPC_COMBAT_START_DELAY_MS}ms), <7s idle ({early_elapsed:?}), >=7s same-clan Goblin assisted, diff-clan Imp/far Goblin(420u)/wall-blocked Goblin stayed idle"
+        ))
+    })();
+    sa.logout_graceful(Duration::from_secs(2));
+    res
 }
 
 fn check_new_4_7_leash_and_peace_reset(
@@ -6416,8 +6666,10 @@ fn check_live_geodata_movement_los(
             ));
         }
 
-        // 7) Out-of-range melee auto-approach across cliff MUST NOT MoveToPawn or cross GEO_WALL_MIN_X,
-        //    and MUST emit either a clamped MoveToLocation (< GEO_WALL_MIN_X) or SysMsg 181 + ActionFailed.
+        // 7) Out-of-range melee auto-approach across cliff MUST NOT MoveToPawn, attack through
+        //    the cliff, or step onto/through the cliff ridge (y=109952..109967 for x>=GEO_WALL_MIN_X);
+        //    it MUST emit a clamped MoveToLocation (< GEO_WALL_MIN_X), a legal same-elevation A*
+        //    detour strictly off the cliff row, or SysMsg 181 + ActionFailed.
         // Unequip Short Bow and confirm via ItemsList (0x1b) so attack_range is truly melee (40u < 256u).
         let seq_unequip = geo_a.next_seq();
         geo_a.use_item(bow_oid).map_err(fail_msg)?;
@@ -6474,14 +6726,37 @@ fn check_live_geodata_movement_los(
                 && p.body.len() >= 5
                 && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == a_id
         });
-        let appr_crossed = geo_a.packets_from(seq_appr).any(|p| {
-            decode_move_to_location(&p.body)
-                .is_some_and(|(oid, to, _)| oid == a_id && to.0 >= GEO_WALL_MIN_X)
-        });
-        let appr_clamped = geo_a.packets_from(seq_appr).any(|p| {
-            decode_move_to_location(&p.body).is_some_and(|(oid, to, _)| {
-                oid == a_id && to.0 > GEO_START.0 && to.0 < GEO_WALL_MIN_X
+        let appr_moves: Vec<((i32, i32, i32), (i32, i32, i32))> = geo_a
+            .packets_from(seq_appr)
+            .filter_map(|p| {
+                let (oid, to, from) = decode_move_to_location(&p.body)?;
+                (oid == a_id).then_some((from, to))
             })
+            .collect();
+        // The 19_21.l2j cliff ridge spans gy=6872 (y=109952..109967) across x=-28616..-28504,
+        // while y>=109976 (gy>=6873) is open flat ground (-3696..-3712) that A* can legally detour around.
+        let appr_crossed = appr_moves.iter().any(|&(from, to)| {
+            if to.0 < GEO_WALL_MIN_X {
+                return false;
+            }
+            let on_cliff_row = (109_952..=109_967).contains(&to.1);
+            let bad_elev = (to.2 - GEO_START.2).abs() > 64;
+            let clips_cliff_entry = if from.0 < GEO_WALL_MIN_X && to.0 > from.0 {
+                let t = f64::from(GEO_WALL_MIN_X - from.0) / f64::from(to.0 - from.0);
+                let y_at_wall = f64::from(from.1) + f64::from(to.1 - from.1) * t;
+                (109_952.0..=109_967.0).contains(&y_at_wall)
+            } else {
+                false
+            };
+            on_cliff_row || bad_elev || clips_cliff_entry
+        });
+        let appr_clamped = appr_moves
+            .iter()
+            .any(|&(_, to)| to.0 > GEO_START.0 && to.0 < GEO_WALL_MIN_X);
+        let appr_detoured = appr_moves.iter().any(|&(_, to)| {
+            to.0 >= GEO_WALL_MIN_X
+                && to.1 >= 109_976
+                && (to.2 - GEO_START.2).abs() <= 64
         });
         let appr_saw_181 = geo_a.packets_from(seq_appr).any(|p| {
             p.opcode == Some(0x64)
@@ -6497,10 +6772,10 @@ fn check_live_geodata_movement_los(
         if appr_pawn
             || appr_crossed
             || appr_attacked
-            || (!appr_clamped && !(appr_saw_181 && appr_saw_fail))
+            || (!appr_clamped && !appr_detoured && !(appr_saw_181 && appr_saw_fail))
         {
             gaps.push(format!(
-                "melee_approach_wall_bypass(move_to_pawn={appr_pawn},crossed={appr_crossed},attacked={appr_attacked},clamped={appr_clamped},msg181={appr_saw_181},fail={appr_saw_fail})"
+                "melee_approach_wall_bypass(move_to_pawn={appr_pawn},crossed={appr_crossed},attacked={appr_attacked},clamped={appr_clamped},detoured={appr_detoured},moves={appr_moves:?},msg181={appr_saw_181},fail={appr_saw_fail})"
             ));
         }
 
@@ -6511,7 +6786,7 @@ fn check_live_geodata_movement_los(
             ));
         }
         Ok(format!(
-            "live geodata 19_21: cliff Z rejected, wall move blocked (clamped={wall_clamped}, rejected={wall_rejected}), long move clamped, melee approach verified (clamped={appr_clamped}, msg181={appr_saw_181}, fail={appr_saw_fail}), bow+skill LOS blocked with SysMsg 181 & non-vacuous HP/MP checks, open-LOS controls passed"
+            "live geodata 19_21: cliff Z rejected, wall move blocked (clamped={wall_clamped}, rejected={wall_rejected}), long move clamped, melee approach verified (clamped={appr_clamped}, detoured={appr_detoured}, msg181={appr_saw_181}, fail={appr_saw_fail}), bow+skill LOS blocked with SysMsg 181 & non-vacuous HP/MP checks, open-LOS controls passed"
         ))
     })();
     geo_a.logout_graceful(Duration::from_secs(2));
@@ -6519,14 +6794,183 @@ fn check_live_geodata_movement_los(
     res
 }
 
-fn check_new_4_8_geodata_los_and_doors() -> Result<String, (String, Option<String>)> {
+fn wait_wind_strike_ready(a: &mut C4WireClient, last_ws: Option<Instant>) {
+    if let Some(ts) = last_ws {
+        let rem = Duration::from_millis(6_300).saturating_sub(ts.elapsed());
+        if !rem.is_zero() {
+            a.pump(rem);
+        }
+    }
+}
+
+fn assert_live_los_blocked(
+    label: &str,
+    a: &mut C4WireClient,
+    b: &mut C4WireClient,
+    a_id: i32,
+    b_id: i32,
+    from: (i32, i32, i32),
+    to: (i32, i32, i32),
+    last_ws: &mut Option<Instant>,
+    timeout: Duration,
+    gaps: &mut Vec<String>,
+) {
+    if let Err(e) = admin_teleport_and_appear(a, from.0, from.1, from.2, timeout) {
+        gaps.push(format!("{label}_tp_a_failed({e})"));
+        return;
+    }
+    if let Err(e) = admin_teleport_and_appear(b, to.0, to.1, to.2, timeout) {
+        gaps.push(format!("{label}_tp_b_failed({e})"));
+        return;
+    }
+    a.pump(Duration::from_millis(250));
+    b.pump(Duration::from_millis(250));
+    let b_hp_before = latest_actor_hp(b, b_id, 0);
+    if let Err(e) = select_target(a, b_id, to.0, to.1, to.2, timeout) {
+        gaps.push(format!("{label}_select_failed({e})"));
+        return;
+    }
+    let seq_bow = a.next_seq();
+    if let Err(e) = a.attack(b_id, to.0, to.1, to.2, true) {
+        gaps.push(format!("{label}_bow_send_failed({e})"));
+        return;
+    }
+    a.pump(Duration::from_millis(800));
+    b.pump(Duration::from_millis(250));
+    let bow_181 = a.packets_from(seq_bow).any(|p| {
+        p.opcode == Some(0x64)
+            && decode_system_message(&p.body)
+                .is_ok_and(|sm| sm.message_id == SYSMSG_CANT_SEE_TARGET)
+    });
+    let bow_fail = a.packets_from(seq_bow).any(|p| p.opcode == Some(0x25));
+    let bow_atk = a
+        .packets_from(seq_bow)
+        .any(|p| attack_src_dest(&p.body).is_some_and(|(src, _)| src == a_id));
+    let b_hp_after = latest_actor_hp(b, b_id, 0);
+    let hp_dropped = match (b_hp_before, b_hp_after) {
+        (Some(before), Some(after)) => after < before,
+        _ => true,
+    };
+    if !bow_181 || !bow_fail || bow_atk || hp_dropped {
+        gaps.push(format!(
+            "{label}_bow_block_failed(msg181={bow_181},fail={bow_fail},atk={bow_atk},hp={b_hp_before:?}->{b_hp_after:?})"
+        ));
+    }
+
+    wait_wind_strike_ready(a, *last_ws);
+    let mp_before = latest_actor_mp(a, a_id, 0);
+    if let Err(e) = select_target(a, b_id, to.0, to.1, to.2, timeout) {
+        gaps.push(format!("{label}_skill_select_failed({e})"));
+        return;
+    }
+    let seq_sk = a.next_seq();
+    if let Err(e) = a.skill_use(WIND_STRIKE_SKILL_ID, true, false) {
+        gaps.push(format!("{label}_skill_send_failed({e})"));
+        return;
+    }
+    a.pump(Duration::from_millis(800));
+    let sk_181 = a.packets_from(seq_sk).any(|p| {
+        p.opcode == Some(0x64)
+            && decode_system_message(&p.body)
+                .is_ok_and(|sm| sm.message_id == SYSMSG_CANT_SEE_TARGET)
+    });
+    let sk_fail = a.packets_from(seq_sk).any(|p| p.opcode == Some(0x25));
+    let sk_cast = a.packets_from(seq_sk).any(|p| {
+        p.opcode == Some(0x48)
+            && decode_magic_skill_use(&p.body).is_ok_and(|m| m.actor_id == a_id)
+    });
+    let mp_after = latest_actor_mp(a, a_id, 0);
+    let mp_dropped = match (mp_before, mp_after) {
+        (Some(before), Some(after)) => after < before,
+        _ => true,
+    };
+    if sk_cast {
+        *last_ws = Some(Instant::now());
+    }
+    if !sk_181 || !sk_fail || sk_cast || mp_dropped {
+        gaps.push(format!(
+            "{label}_skill_block_failed(msg181={sk_181},fail={sk_fail},cast={sk_cast},mp={mp_before:?}->{mp_after:?})"
+        ));
+    }
+}
+
+fn assert_live_los_clear(
+    label: &str,
+    a: &mut C4WireClient,
+    b: &mut C4WireClient,
+    a_id: i32,
+    b_id: i32,
+    from: (i32, i32, i32),
+    to: (i32, i32, i32),
+    last_ws: &mut Option<Instant>,
+    timeout: Duration,
+    gaps: &mut Vec<String>,
+) {
+    if let Err(e) = admin_teleport_and_appear(a, from.0, from.1, from.2, timeout) {
+        gaps.push(format!("{label}_tp_a_failed({e})"));
+        return;
+    }
+    if let Err(e) = admin_teleport_and_appear(b, to.0, to.1, to.2, timeout) {
+        gaps.push(format!("{label}_tp_b_failed({e})"));
+        return;
+    }
+    a.pump(Duration::from_millis(250));
+    b.pump(Duration::from_millis(250));
+    if let Err(e) = select_target(a, b_id, to.0, to.1, to.2, timeout) {
+        gaps.push(format!("{label}_select_failed({e})"));
+        return;
+    }
+    let seq_bow = a.next_seq();
+    if let Err(e) = a.attack(b_id, to.0, to.1, to.2, true) {
+        gaps.push(format!("{label}_bow_send_failed({e})"));
+        return;
+    }
+    let bow_hit = a
+        .wait_packet(seq_bow, Duration::from_secs(3), |p| {
+            attack_src_dest(&p.body) == Some((a_id, b_id))
+        })
+        .is_ok();
+    if !bow_hit {
+        gaps.push(format!("{label}_bow_open_missing_Attack"));
+    }
+    let _ = stop_auto_attack(a, from);
+    a.pump(Duration::from_millis(400));
+
+    wait_wind_strike_ready(a, *last_ws);
+    if let Err(e) = select_target(a, b_id, to.0, to.1, to.2, timeout) {
+        gaps.push(format!("{label}_skill_select_failed({e})"));
+        return;
+    }
+    let seq_sk = a.next_seq();
+    if let Err(e) = a.skill_use(WIND_STRIKE_SKILL_ID, true, false) {
+        gaps.push(format!("{label}_skill_send_failed({e})"));
+        return;
+    }
+    let sk_ok = a
+        .wait_packet(seq_sk, Duration::from_secs(4), |p| {
+            p.opcode == Some(0x48)
+                && decode_magic_skill_use(&p.body).is_ok_and(|m| {
+                    m.actor_id == a_id && m.target_id == b_id && m.skill_id == WIND_STRIKE_SKILL_ID
+                })
+        })
+        .is_ok();
+    if sk_ok {
+        *last_ws = Some(Instant::now());
+    } else {
+        gaps.push(format!("{label}_skill_open_missing_MagicSkillUse"));
+    }
+    a.pump(Duration::from_millis(500));
+}
+
+fn check_new_4_8_geodata_los_and_doors(
+    game_port: u16,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
     let dyn_barriers = DynamicBarriers {
         garden_closed: false,
         siege_masks: &[],
     };
     let mut scratch = [CellSlot::new(), CellSlot::new(), CellSlot::new(), CellSlot::new()];
-
-    // Positive control: flat open region (20, 18) at z=-3000 MUST return clear LOS (true).
     let mut clear_geo = GeodataWorld::new();
     let index = vec![0i32; 65_536];
     let zb = (-3000i16).to_le_bytes();
@@ -6543,31 +6987,231 @@ fn check_new_4_8_geodata_los_and_doors() -> Result<String, (String, Option<Strin
             format!("clear_los={clear_los:?}"),
         ));
     }
-
-    // Negative control: missing region MUST fail closed (not report clear sight).
-    let mut geo = GeodataWorld::new();
+    let mut geo_missing = GeodataWorld::new();
     let rx = region_x_of(83_400);
     let ry = region_y_of(147_943);
-    if geo.register_missing_region(rx, ry).is_err() {
+    if geo_missing.register_missing_region(rx, ry).is_err() {
         return Err(fail_ev("register_missing_region failed", format!("({rx},{ry})")));
     }
-    let missing_los = geo.has_line_of_sight_with(
-        83_400.0,
-        147_943.0,
-        -3_400.0,
-        83_600.0,
-        147_943.0,
-        -3_400.0,
-        dyn_barriers,
-        &mut scratch,
+    let missing_los = geo_missing.has_line_of_sight_with(
+        83_400.0, 147_943.0, -3_400.0, 83_600.0, 147_943.0, -3_400.0, dyn_barriers, &mut scratch,
     );
-    if matches!(missing_los, LosOutcome::Result(true)) {
+    // Matches canonical `geodata.los` vector `missing-region-treated-clear`:
+    // missing regions return Result(true) so servers without geodata files stay playable.
+    if !matches!(missing_los, LosOutcome::Result(true)) {
         return Err(fail_ev(
-            "missing geodata region returned Clear LOS (true) instead of fail-closed Blocked",
-            format!("missing_los={missing_los:?}, clear_los={clear_los:?}"),
+            "missing geodata region did not match missing-region-treated-clear",
+            format!("missing_los={missing_los:?}"),
         ));
     }
-    Ok(format!("geodata LOS positive ({clear_los:?}) and fail-closed missing ({missing_los:?}) verified"))
+    if !l2_geodata_core::los_near_2d_clear(0.0, 64, 0) || l2_geodata_core::los_near_2d_clear(0.0, 65, 0) {
+        return Err(fail_ev(
+            "slope threshold boundary see_over_clear(64/65) mismatch",
+            "expected 64=true, 65=false".to_string(),
+        ));
+    }
+
+    const DIAG_BLK_A: (i32, i32, i32) = (-26_184, 111_160, -3_680);
+    const DIAG_BLK_B: (i32, i32, i32) = (-26_104, 111_240, -3_664);
+    const DIAG_OPEN_A: (i32, i32, i32) = (-26_184, 111_224, -3_680);
+    const DIAG_OPEN_B: (i32, i32, i32) = (-26_104, 111_304, -3_680);
+    const MULTI_DIAG_A: (i32, i32, i32) = (-27_640, 103_880, -3_192);
+    const MULTI_DIAG_B: (i32, i32, i32) = (-27_576, 103_944, -3_184);
+    const SLOPE_OK_A: (i32, i32, i32) = (-27_192, 119_608, -3_728);
+    const SLOPE_OK_B: (i32, i32, i32) = (-27_144, 119_608, -3_672);
+    const SLOPE_BLK_A: (i32, i32, i32) = (-25_256, 124_872, -3_448);
+    const SLOPE_BLK_B: (i32, i32, i32) = (-25_208, 124_872, -3_376);
+    const RIDGE_BLK_A: (i32, i32, i32) = (-24_744, 101_640, -3_664);
+    const RIDGE_BLK_B: (i32, i32, i32) = (-24_664, 101_640, -3_672);
+    const GLUDIO_DOOR_ID: i32 = 19_210_001;
+    const GLUDIO_DOOR_MAX_Y: i32 = 113_071;
+    const GLUDIO_SOUTH: (i32, i32, i32) = (-18_416, 112_980, -2_768);
+    const GLUDIO_NORTH: (i32, i32, i32) = (-18_416, 113_180, -2_768);
+    const BITZ_ID: i32 = 7_026;
+    const BITZ_SPOT: (i32, i32, i32) = (-83_326, 242_964, -3_718);
+    const CHAMBERLAIN_ID: i32 = 12_252;
+    const CHAMBERLAIN_SPOT: (i32, i32, i32) = (-18_184, 108_816, -2_480);
+
+    let (mut geo_a, ui_a) = login_or_create_char(
+        game_port,
+        "headless_gd1",
+        "HeadlessGdA",
+        HUMAN_MYSTIC_CLASS_ID,
+        timeout,
+    )
+    .map_err(|e| fail_ev("geodata LOS attacker login failed", e))?;
+    let (mut geo_b, ui_b) = login_or_create_char(
+        game_port,
+        "headless_gd2",
+        "HeadlessGdB",
+        0,
+        timeout,
+    )
+    .map_err(|e| {
+        geo_a.logout_graceful(Duration::from_secs(2));
+        fail_ev("geodata LOS target login failed", e)
+    })?;
+
+    let mut opened_gates = false;
+    let res = (|| -> Result<String, (String, Option<String>)> {
+        let a_id = ui_a.actor_id;
+        let b_id = ui_b.actor_id;
+        let mut gaps = Vec::new();
+
+        admin_set_level(&mut geo_a, 20, timeout).map_err(fail_msg)?;
+        admin_set_level(&mut geo_b, 40, timeout).map_err(fail_msg)?;
+        admin_give_adena(&mut geo_a, "HeadlessGdA", 50_000, timeout).map_err(fail_msg)?;
+        let bow_oid = admin_shop_buy(&mut geo_a, "weapon-none", SHORT_BOW_ID, 1, timeout)
+            .map_err(fail_msg)?
+            .into_iter()
+            .find(|i| i.item_id == SHORT_BOW_ID)
+            .map(|i| i.object_id)
+            .ok_or_else(|| fail_msg("Short Bow (13) missing"))?;
+        let arrow_oid = admin_shop_buy(&mut geo_a, "supply-arrows", WOODEN_ARROW_ID, 80, timeout)
+            .map_err(fail_msg)?
+            .into_iter()
+            .find(|i| i.item_id == WOODEN_ARROW_ID)
+            .map(|i| i.object_id)
+            .ok_or_else(|| fail_msg("Wooden Arrow (17) missing"))?;
+        geo_a.use_item(bow_oid).map_err(fail_msg)?;
+        geo_a.use_item(arrow_oid).map_err(fail_msg)?;
+        geo_a.pump(Duration::from_millis(200));
+
+        let mut last_ws: Option<Instant> = None;
+        assert_live_los_blocked("diag_wall", &mut geo_a, &mut geo_b, a_id, b_id, DIAG_BLK_A, DIAG_BLK_B, &mut last_ws, timeout, &mut gaps);
+        assert_live_los_clear("diag_open", &mut geo_a, &mut geo_b, a_id, b_id, DIAG_OPEN_A, DIAG_OPEN_B, &mut last_ws, timeout, &mut gaps);
+        assert_live_los_clear("multi_diag_open_south", &mut geo_a, &mut geo_b, a_id, b_id, MULTI_DIAG_A, MULTI_DIAG_B, &mut last_ws, timeout, &mut gaps);
+
+        assert_live_los_clear("slope_56_ok", &mut geo_a, &mut geo_b, a_id, b_id, SLOPE_OK_A, SLOPE_OK_B, &mut last_ws, timeout, &mut gaps);
+        assert_live_los_blocked("slope_72_blk", &mut geo_a, &mut geo_b, a_id, b_id, SLOPE_BLK_A, SLOPE_BLK_B, &mut last_ws, timeout, &mut gaps);
+        assert_live_los_blocked("ridge_88_blk", &mut geo_a, &mut geo_b, a_id, b_id, RIDGE_BLK_A, RIDGE_BLK_B, &mut last_ws, timeout, &mut gaps);
+
+        let _ = talk_to_npc_at(&mut geo_a, BITZ_ID, BITZ_SPOT, timeout).map_err(fail_msg)?;
+        let sq_cl = geo_a.next_seq();
+        geo_a.bypass("clan create GeoDoorClan").map_err(fail_msg)?;
+        let cl_pkt = geo_a
+            .wait_packet(sq_cl, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| fail_ev("clan create GeoDoorClan missing 0x0f", e))?;
+        let cl_html = decode_npc_html_message(&cl_pkt.body)
+            .map_err(|e| fail_ev("decode clan html", e.to_string()))?;
+        if !cl_html.html.contains("GeoDoorClan") || !cl_html.html.contains("has been created") {
+            return Err(fail_ev("GeoDoorClan creation failed", cl_html.html));
+        }
+        open_admin_panel(&mut geo_a, timeout).map_err(fail_msg)?;
+        let sq_own = geo_a.next_seq();
+        geo_a.bypass("admin-castle-owner 1 15").map_err(fail_msg)?;
+        geo_a
+            .wait_packet(sq_own, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| fail_ev("admin-castle-owner 1 15 failed", e))?;
+
+        let seq_tp_s = admin_teleport_and_appear(&mut geo_a, GLUDIO_SOUTH.0, GLUDIO_SOUTH.1, GLUDIO_SOUTH.2, timeout)
+            .map_err(fail_msg)?;
+        let _ = admin_teleport_and_appear(&mut geo_b, GLUDIO_NORTH.0, GLUDIO_NORTH.1, GLUDIO_NORTH.2, timeout)
+            .map_err(fail_msg)?;
+        geo_a.pump(Duration::from_millis(350));
+        let closed_info = geo_a
+            .packets_from(seq_tp_s)
+            .filter_map(|p| decode_door_info(&p.body).ok())
+            .find(|d| d.door_id == GLUDIO_DOOR_ID);
+        if closed_info.as_ref().and_then(|d| d.is_open) != Some(false) {
+            gaps.push(format!("gludio_door_expected_closed_0x4c(got={closed_info:?})"));
+        }
+
+        let seq_w_closed = geo_a.next_seq();
+        geo_a
+            .walk(GLUDIO_NORTH.0, GLUDIO_NORTH.1, GLUDIO_NORTH.2, GLUDIO_SOUTH.0, GLUDIO_SOUTH.1, GLUDIO_SOUTH.2)
+            .map_err(fail_msg)?;
+        geo_a.pump(Duration::from_millis(900));
+        let w_closed_crossed = geo_a.packets_from(seq_w_closed).any(|p| {
+            decode_move_to_location(&p.body)
+                .is_some_and(|(oid, to, _)| oid == a_id && to.1 > GLUDIO_DOOR_MAX_Y)
+        });
+        let w_closed_clamped = geo_a.packets_from(seq_w_closed).any(|p| {
+            decode_move_to_location(&p.body)
+                .is_some_and(|(oid, to, _)| oid == a_id && to.1 > GLUDIO_SOUTH.1 && to.1 <= GLUDIO_DOOR_MAX_Y)
+        });
+        let w_closed_stopped = geo_a
+            .packets_from(seq_w_closed)
+            .any(|p| decode_stop_move_obj_id(&p.body) == Some(a_id));
+        let w_closed_rejected = geo_a
+            .packets_from(seq_w_closed)
+            .any(|p| p.opcode == Some(0x25));
+        if w_closed_crossed || (!w_closed_clamped && !w_closed_stopped && !w_closed_rejected) {
+            gaps.push(format!(
+                "closed_door_walk_failed(crossed={w_closed_crossed},clamped={w_closed_clamped},stopped={w_closed_stopped},rejected={w_closed_rejected})"
+            ));
+        }
+        assert_live_los_blocked("closed_door", &mut geo_a, &mut geo_b, a_id, b_id, GLUDIO_SOUTH, GLUDIO_NORTH, &mut last_ws, timeout, &mut gaps);
+
+        let seq_b_open = geo_b.next_seq();
+        let _ = talk_to_npc_at(&mut geo_a, CHAMBERLAIN_ID, CHAMBERLAIN_SPOT, timeout).map_err(fail_msg)?;
+        let sq_open = geo_a.next_seq();
+        geo_a.bypass("castle-chamberlain door open all").map_err(fail_msg)?;
+        let open_reply = geo_a
+            .wait_packet(sq_open, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| fail_ev("chamberlain door open all missing 0x0f", e))?;
+        let open_html = decode_npc_html_message(&open_reply.body)
+            .map_err(|e| fail_ev("decode door open html", e.to_string()))?;
+        if !open_html.html.to_ascii_lowercase().contains("updated") {
+            gaps.push(format!("chamberlain_door_open_unexpected_html({})", open_html.html));
+        }
+        opened_gates = true;
+        let b_saw_open = geo_b
+            .wait_packet(seq_b_open, Duration::from_secs(3), |p| {
+                decode_door_status_update(&p.body)
+                    .is_ok_and(|u| u.door_id == GLUDIO_DOOR_ID && u.is_open)
+            })
+            .is_ok();
+        if !b_saw_open {
+            gaps.push("open_door_missing_DoorStatusUpdate_0x4d_open_true".to_string());
+        }
+
+        let seq_tp_open = admin_teleport_and_appear(&mut geo_a, GLUDIO_SOUTH.0, GLUDIO_SOUTH.1, GLUDIO_SOUTH.2, timeout)
+            .map_err(fail_msg)?;
+        geo_a.pump(Duration::from_millis(200));
+        let open_info = geo_a
+            .packets_from(seq_tp_open)
+            .filter_map(|p| decode_door_info(&p.body).ok())
+            .find(|d| d.door_id == GLUDIO_DOOR_ID);
+        if open_info.as_ref().and_then(|d| d.is_open) != Some(true) {
+            gaps.push(format!("gludio_door_expected_open_0x4c(got={open_info:?})"));
+        }
+        let seq_w_open = geo_a.next_seq();
+        geo_a
+            .walk(GLUDIO_NORTH.0, GLUDIO_NORTH.1, GLUDIO_NORTH.2, GLUDIO_SOUTH.0, GLUDIO_SOUTH.1, GLUDIO_SOUTH.2)
+            .map_err(fail_msg)?;
+        let w_open_crossed = geo_a
+            .wait_packet(seq_w_open, Duration::from_secs(3), |p| {
+                decode_move_to_location(&p.body)
+                    .is_some_and(|(oid, to, _)| oid == a_id && to.1 > GLUDIO_DOOR_MAX_Y)
+            })
+            .is_ok();
+        if !w_open_crossed {
+            gaps.push("open_door_walk_did_not_cross_gate".to_string());
+        }
+        assert_live_los_clear("open_door", &mut geo_a, &mut geo_b, a_id, b_id, GLUDIO_SOUTH, GLUDIO_NORTH, &mut last_ws, timeout, &mut gaps);
+
+        if !gaps.is_empty() {
+            return Err(fail_ev(
+                "live geodata LOS diagonal/slope/closed-door check failed",
+                gaps.join("; "),
+            ));
+        }
+        Ok(format!(
+            "live 19_21 geodata LOS verified: diag wall blocked/open+multilayer-south cleared, slope 56 cleared/72+ridge88 blocked, Gludio door {GLUDIO_DOOR_ID} closed blocked walk+bow+skill / open (0x4d) unblocked all; missing-region={missing_los:?}"
+        ))
+    })();
+
+    if opened_gates {
+        if talk_to_npc_at(&mut geo_a, CHAMBERLAIN_ID, CHAMBERLAIN_SPOT, timeout).is_ok() {
+            let sq_close = geo_a.next_seq();
+            let _ = geo_a.bypass("castle-chamberlain door close all");
+            let _ = geo_a.wait_packet(sq_close, timeout, |p| p.opcode == Some(0x0f));
+        }
+    }
+    geo_a.logout_graceful(Duration::from_secs(2));
+    geo_b.logout_graceful(Duration::from_secs(2));
+    res
 }
 
 const ATTR_CUR_CP: i32 = 33;
@@ -7336,12 +7980,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     if config.matches_check("c4_party_pets_ai::mob_aggro_delay_territory_and_chase_range") {
         record_check(&mut ctx, "c4_party_pets_ai::mob_aggro_delay_territory_and_chase_range", GROUP, check_new_4_5_aggro_delay_and_chase());
     }
-    if config.matches_check("c4_party_pets_ai::mob_social_assist_clan_attacked") {
-        record_check(&mut ctx, "c4_party_pets_ai::mob_social_assist_clan_attacked", GROUP, check_new_4_6_social_assist_7s());
-    }
-    if config.matches_check("c4_party_pets_ai::geodata_los_diagonal_slope_and_closed_doors") {
-        record_check(&mut ctx, "c4_party_pets_ai::geodata_los_diagonal_slope_and_closed_doors", GROUP, check_new_4_8_geodata_los_and_doors());
-    }
+    // mob_social_assist_clan_attacked and geodata_los_diagonal_slope_and_closed_doors
+    // run live TCP E2E inside the isolated raid_ids shard below.
 
     // 6 balanced parallel live shards (Pets / Party / Cubics+Aggro+Raids / Swim / Fall / DayNight),
     // each gated by `config.server_slots`.
@@ -7370,6 +8010,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         "c4_party_pets_ai::raid_leash_teleport_and_peace_zone_reset",
         "c4_party_pets_ai::raid_healer_and_fighter_skills",
         "c4_party_pets_ai::raid_boss_minion_lifecycle",
+        "c4_party_pets_ai::mob_social_assist_clan_attacked",
+        "c4_party_pets_ai::geodata_los_diagonal_slope_and_closed_doors",
     ];
     let swim_ids = ["c4_party_pets_ai::swimming_drowning_breath"];
     let fall_ids = ["c4_party_pets_ai::fall_damage_live"];
@@ -7700,6 +8342,22 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     "c4_party_pets_ai::raid_boss_minion_lifecycle",
                     GROUP,
                     check_new_4_2_raid_minion_lifecycle(config, timeout),
+                );
+            }
+            if config.matches_check("c4_party_pets_ai::mob_social_assist_clan_attacked") {
+                record_check(
+                    &mut sub,
+                    "c4_party_pets_ai::mob_social_assist_clan_attacked",
+                    GROUP,
+                    check_new_4_6_social_assist_7s(game_port, timeout),
+                );
+            }
+            if config.matches_check("c4_party_pets_ai::geodata_los_diagonal_slope_and_closed_doors") {
+                record_check(
+                    &mut sub,
+                    "c4_party_pets_ai::geodata_los_diagonal_slope_and_closed_doors",
+                    GROUP,
+                    check_new_4_8_geodata_los_and_doors(game_port, timeout),
                 );
             }
             c1.logout_graceful(Duration::from_secs(3));

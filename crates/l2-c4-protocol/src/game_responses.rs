@@ -134,6 +134,11 @@ pub fn encode_ask_join_pledge(requestor_id: i32, clan_name: &str) -> Vec<u8> {
     encode_d_string(0x32, requestor_id, clan_name)
 }
 
+/// C4 Protocol 656 `AskJoinAlly` (`0xa8`): requestor object id + requestor name.
+pub fn encode_ask_join_ally(requestor_id: i32, requestor_name: &str) -> Vec<u8> {
+    encode_d_string(0xa8, requestor_id, requestor_name)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn encode_attack(
     src_id: i32,
@@ -499,6 +504,15 @@ pub fn encode_pledge_crest(crest_id: i32, bytes: &[u8]) -> Vec<u8> {
     let mut w = PacketWriter::with_capacity(0x6c, 24 + bytes.len());
     w.write_d(crest_id)
         .write_d(bytes.len() as i32)
+        .write_b(bytes);
+    w.finish(true)
+}
+
+/// C4 Protocol 656 `AllyCrest` (`0xae`): crest id, byte length, and raw crest payload.
+pub fn encode_ally_crest(crest_id: i32, bytes: &[u8]) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0xae, 24 + bytes.len());
+    w.write_d(crest_id)
+        .write_d(i32::try_from(bytes.len()).unwrap_or(i32::MAX))
         .write_b(bytes);
     w.finish(true)
 }
@@ -1071,5 +1085,24 @@ mod tests {
         assert_eq!(rr.read_c().unwrap(), 1);
         assert_eq!(rr.read_d().unwrap(), 14);
         assert_eq!(rr.read_c().unwrap(), 1);
+    }
+
+    #[test]
+    fn alliance_response_packets_encode_c4_layout() {
+        let ask = encode_ask_join_ally(777, "LeaderOne");
+        let mut ar = PacketReader::new(&ask);
+        assert_eq!(ar.opcode(), Some(0xa8));
+        assert_eq!(ar.read_d().unwrap(), 777);
+        assert_eq!(ar.read_s().unwrap(), "LeaderOne");
+        assert_eq!(ar.remaining(), 7); assert!(ar.read_b(7).unwrap().iter().all(|&b| b == 0));
+
+        let payload = [0x12u8, 0x34, 0x56, 0x78, 0x9a];
+        let crest = encode_ally_crest(0x1000_0042, &payload);
+        let mut cr = PacketReader::new(&crest);
+        assert_eq!(cr.opcode(), Some(0xae));
+        assert_eq!(cr.read_d().unwrap(), 0x1000_0042);
+        assert_eq!(cr.read_d().unwrap(), 5);
+        assert_eq!(cr.read_b(5).unwrap(), &payload);
+        assert_eq!(cr.remaining(), 10); assert!(cr.read_b(10).unwrap().iter().all(|&b| b == 0));
     }
 }

@@ -258,6 +258,10 @@ pub(super) struct NpcWorld {
     pub npc_skill_cooldowns: HashMap<u32, HashMap<u32, u64>>,
     /// Timestamp of last debuff/control skill cast by each NPC (`DEBUFF_GAP_MS`).
     pub npc_last_debuff_at_ms: HashMap<u32, u64>,
+    /// Per-NPC spawn/respawn timestamp enforcing the C4 7s `CLAN_ATTACKED`
+    /// social-assist delay (`social_assist_spawn_ready`). Entries are pruned
+    /// once elapsed and on NPC removal.
+    pub social_assist_spawn_at_ms: HashMap<u32, u64>,
     /// Live castle siege structures (doors, towers, HQ flags, holy artifacts, guards).
     pub siege_runtime: super::siege::SiegeRuntimeState,
     /// Live clan hall doors keyed by runtime object ID (`600_000..=699_999`).
@@ -319,6 +323,7 @@ impl NpcWorld {
             npc_hate: HashMap::new(),
             npc_skill_cooldowns: HashMap::new(),
             npc_last_debuff_at_ms: HashMap::new(),
+            social_assist_spawn_at_ms: HashMap::new(),
             siege_runtime: super::siege::SiegeRuntimeState::default(),
             clan_hall_doors: HashMap::new(),
             last_is_night: None,
@@ -344,6 +349,7 @@ impl NpcWorld {
         self.npc_hate.clear();
         self.npc_skill_cooldowns.clear();
         self.npc_last_debuff_at_ms.clear();
+        self.social_assist_spawn_at_ms.clear();
         self.siege_runtime.clear();
         self.last_is_night = None;
         self.suppressed_boss_spawns.clear();
@@ -384,6 +390,7 @@ impl NpcWorld {
         self.npc_damage_contrib.remove(&npc_id);
         self.npc_skill_cooldowns.remove(&npc_id);
         self.npc_last_debuff_at_ms.remove(&npc_id);
+        self.social_assist_spawn_at_ms.remove(&npc_id);
         self.quest_spawns.remove(&npc_id);
         if let Some(leader_id) = self.minion_leader_by_npc.remove(&npc_id) {
             if let Some(list) = self.minions_by_leader.get_mut(&leader_id) {
@@ -1068,6 +1075,7 @@ pub(super) fn sync_day_night_spawns(
         state.aoi_grid.remove(npc_id);
     }
 
+    let spawn_now_ms = state.wall_clock.now_ms();
     let target_period = if is_night {
         SpawnPeriod::Night
     } else {
@@ -1201,6 +1209,10 @@ pub(super) fn sync_day_night_spawns(
             }
             let mut spawned_minions = Vec::new();
             for (npc_id, x, y) in spawned_ids {
+                state
+                    .npc_world
+                    .social_assist_spawn_at_ms
+                    .insert(npc_id, spawn_now_ms);
                 notify_npc_spawned_to_nearby(
                     state,
                     npc_id,
@@ -1231,6 +1243,10 @@ pub(super) fn sync_day_night_spawns(
                 }
             }
             for (mid, mx, my) in spawned_minions {
+                state
+                    .npc_world
+                    .social_assist_spawn_at_ms
+                    .insert(mid, spawn_now_ms);
                 notify_npc_spawned_to_nearby(
                     state,
                     mid,
@@ -1718,6 +1734,12 @@ pub(super) fn tick_npc_lifecycle_with_store(
     show_monster_level: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) {
+    if !state.npc_world.social_assist_spawn_at_ms.is_empty() {
+        state
+            .npc_world
+            .social_assist_spawn_at_ms
+            .retain(|_, &mut spawned| !l2_hot_world_core::social_assist_spawn_ready(now_ms, spawned));
+    }
     while let Some(Reverse(top)) = state.npc_world.pending_decays.peek() {
         if top.at_ms > now_ms {
             break;
@@ -1873,6 +1895,7 @@ pub(super) fn tick_npc_lifecycle_with_store(
             Some(&mut state.geodata),
         );
         if let Some((npc_id, x, y, z)) = spawn_result {
+            state.npc_world.social_assist_spawn_at_ms.insert(npc_id, now_ms);
             if let Some(leader_id) = minion_leader_opt {
                 state.npc_world.minion_leader_by_npc.insert(npc_id, leader_id);
                 state
@@ -1907,6 +1930,7 @@ pub(super) fn tick_npc_lifecycle_with_store(
                 &mut state.aoi_grid,
             );
             for (mid, mx, my) in minions {
+                state.npc_world.social_assist_spawn_at_ms.insert(mid, now_ms);
                 notify_npc_spawned_to_nearby(
                     state,
                     mid,
@@ -2332,6 +2356,11 @@ pub(super) fn spawn_admin_npc(
         &mut state.aoi_grid,
         &bp,
     )?;
+    let spawn_now_ms = state.wall_clock.now_ms();
+    state
+        .npc_world
+        .social_assist_spawn_at_ms
+        .insert(npc_id, spawn_now_ms);
     let aoi_radius = state.npc_world.aoi_radius;
     let show_monster_level = state.npc_world.show_monster_level;
     notify_npc_spawned_to_nearby(
@@ -2355,6 +2384,10 @@ pub(super) fn spawn_admin_npc(
         &mut state.aoi_grid,
     );
     for (mid, mx, my) in minions {
+        state
+            .npc_world
+            .social_assist_spawn_at_ms
+            .insert(mid, spawn_now_ms);
         notify_npc_spawned_to_nearby(
             state,
             mid,
@@ -3602,11 +3635,27 @@ mod tests {
                 && n.blueprint.as_ref().is_some_and(|bp| bp.period == SpawnPeriod::Night))
             .count();
         st.npc_world.last_is_night = Some(false);
+        let before_ids: HashSet<u32> = st.npc_world.npcs.keys().copied().collect();
         sync_day_night_spawns(&wd, &mut st, true, 3200.0, true, &mut out);
         assert!(
             !st.npc_world.npcs.values().any(|n| n.template.self_id == 8126),
             "synthetic 8126 must not spawn via sync_day_night_spawns"
         );
+        // Every NPC newly spawned during a day/night transition must record social_assist_spawn_at_ms.
+        let spawned_night_ids: Vec<u32> = st
+            .npc_world
+            .npcs
+            .keys()
+            .copied()
+            .filter(|id| !before_ids.contains(id))
+            .collect();
+        assert!(!spawned_night_ids.is_empty(), "expected at least one night NPC spawned");
+        for nid in spawned_night_ids {
+            assert!(
+                st.npc_world.social_assist_spawn_at_ms.contains_key(&nid),
+                "day/night spawned npc {nid} missing from social_assist_spawn_at_ms"
+            );
+        }
 
         // Extra Seven Signs areas must skip seal-managed Mammon NPCs (8092, 8113, 8126)
         // while still spawning regular priests (positive control: 8692).

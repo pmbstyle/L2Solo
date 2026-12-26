@@ -693,10 +693,87 @@ fn check_4_1_karma_npc_refusal(
 }
 
 fn check_4_2_multisell_list_tax_enchant(
-    c1: &mut C4WireClient,
-    db_path: &Path,
+    config: &OracleConfig,
+    ctx: &mut OracleCtx,
     timeout: Duration,
 ) -> Result<String, (String, Option<String>)> {
+    let (mut harness, game_port) = spawn_parity_harness(config, "l2-oracle-c4-ms-tax-", false)
+        .map_err(|e| fail_ev("multisell_list_tax_enchant spawn harness failed", e))?;
+    let db_path = harness.db_path().to_path_buf();
+
+    const MS_ACC_1: &str = "headless_ms1";
+    const MS_CHAR_1: &str = "HeadlessMs1";
+    const MS_ACC_2: &str = "headless_ms2";
+    const MS_CHAR_2: &str = "HeadlessMs2";
+    const GRAND_MASTER_BITZ_ID: i32 = 7026;
+    const GRAND_MASTER_BITZ_SPOT: (i32, i32, i32) = (-83_326, 242_964, -3_718);
+    const GIRAN_CHAMBERLAIN_ID: i32 = 12_152;
+    const GIRAN_CHAMBERLAIN_SPOT: (i32, i32, i32) = (117_110, 144_970, -2_544);
+    const GIRAN_CASTLE_ID: i64 = 3;
+    const ADEN_CASTLE_ID: i64 = 5;
+
+    let res: Result<String, (String, Option<String>)> = (|| {
+        let (mut c1, _) = login_or_create_char(game_port, MS_ACC_1, MS_CHAR_1, 0, timeout)
+            .map_err(|e| fail_ev("multisell login MS_CHAR_1 failed", e))?;
+        let (mut c2, _) = match login_or_create_char(game_port, MS_ACC_2, MS_CHAR_2, 0, timeout) {
+            Ok(pair) => pair,
+            Err(e) => {
+                c1.close_now();
+                return Err(fail_ev("multisell login MS_CHAR_2 failed", e));
+            }
+        };
+
+        let inner = check_4_2_multisell_list_tax_enchant_inner(
+            &mut c1,
+            &mut c2,
+            &db_path,
+            MS_CHAR_1,
+            MS_CHAR_2,
+            GRAND_MASTER_BITZ_ID,
+            GRAND_MASTER_BITZ_SPOT,
+            GIRAN_CHAMBERLAIN_ID,
+            GIRAN_CHAMBERLAIN_SPOT,
+            GIRAN_CASTLE_ID,
+            ADEN_CASTLE_ID,
+            timeout,
+        );
+        c1.logout_graceful(Duration::from_secs(2));
+        c2.logout_graceful(Duration::from_secs(2));
+        inner
+    })();
+
+    let ms_status = harness.stop_keep_db();
+    if !ms_status.clean {
+        let merged = match ctx.server_log_tail.take() {
+            Some(prev) => format!("{prev}\n--- multisell_list_tax_enchant harness ---\n{}", ms_status.log_full),
+            None => ms_status.log_full.clone(),
+        };
+        ctx.server_log_tail = Some(merged);
+        return Err(fail_ev(
+            "multisell_list_tax_enchant harness did not shut down cleanly",
+            ms_status.log_full,
+        ));
+    }
+    res
+}
+
+#[allow(clippy::too_many_arguments)]
+fn check_4_2_multisell_list_tax_enchant_inner(
+    c1: &mut C4WireClient,
+    c2: &mut C4WireClient,
+    db_path: &Path,
+    char_1: &str,
+    char_2: &str,
+    bitz_id: i32,
+    bitz_spot: (i32, i32, i32),
+    giran_chamberlain_id: i32,
+    giran_chamberlain_spot: (i32, i32, i32),
+    giran_castle_id: i64,
+    aden_castle_id: i64,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    admin_give_adena(c1, char_1, 500_000, timeout).map_err(fail_msg)?;
+    admin_give_adena(c2, char_2, 500_000, timeout).map_err(fail_msg)?;
     let mut gaps = Vec::new();
 
     // 1. Positive control: talk to Galladucci (7097), open his own multisell list (7097), decode 0xd0.
@@ -737,7 +814,7 @@ fn check_4_2_multisell_list_tax_enchant(
         .wait_packet(seq_re7097, timeout, |p| p.opcode == Some(0xd0))
         .map_err(|e| fail_ev("Galladucci 7097 reopen failed", e))?;
     drain_trailing_action_failed(c1, p_re7097.seq);
-    let adena_before = read_char_adena_ro(db_path, CHAR_1).map_err(fail_msg)?;
+    let adena_before = read_char_adena_ro(db_path, char_1).map_err(fail_msg)?;
     let seq_mismatch = c1.next_seq();
     c1.multisell_choose(ALEXANDRIA_ID, 100_000, 1).map_err(fail_msg)?;
     if c1.wait_packet(seq_mismatch, timeout, |p| p.opcode == Some(0x25)).is_err() {
@@ -748,7 +825,7 @@ fn check_4_2_multisell_list_tax_enchant(
     if c1.wait_packet(seq_short, timeout, |p| p.opcode == Some(0x25)).is_err() {
         gaps.push("insufficient_ingredients_choose_not_rejected_0x25".to_string());
     }
-    let adena_after = read_char_adena_ro(db_path, CHAR_1).map_err(fail_msg)?;
+    let adena_after = read_char_adena_ro(db_path, char_1).map_err(fail_msg)?;
     if adena_after != adena_before {
         gaps.push(format!(
             "multisell_choose_without_ingredients_changed_adena({adena_before}->{adena_after})"
@@ -795,8 +872,8 @@ fn check_4_2_multisell_list_tax_enchant(
     if !inv71.items.iter().any(|it| it.item_id == 71) {
         gaps.push("galladucci_7097_exchange_missing_flamberge_71".to_string());
     }
-    let db_c = read_item_counts_and_enchants_ro(db_path, CHAR_1, CRYSTAL_C_ID).map_err(fail_msg)?;
-    let db_d = read_item_counts_and_enchants_ro(db_path, CHAR_1, CRYSTAL_D_ID).map_err(fail_msg)?;
+    let db_c = read_item_counts_and_enchants_ro(db_path, char_1, CRYSTAL_C_ID).map_err(fail_msg)?;
+    let db_d = read_item_counts_and_enchants_ro(db_path, char_1, CRYSTAL_D_ID).map_err(fail_msg)?;
     if !db_c.is_empty() || !db_d.is_empty() {
         gaps.push(format!("galladucci_7097_did_not_consume_crystals(c={db_c:?},d={db_d:?})"));
     }
@@ -827,7 +904,7 @@ fn check_4_2_multisell_list_tax_enchant(
         enchant_item_live(c1, scr_obj_id, saber_obj_id, timeout)
             .map_err(|e| fail_ev(format!("live enchant Saber to +{step} failed"), e))?;
     }
-    let db_saber = read_item_counts_and_enchants_ro(db_path, CHAR_1, 123).map_err(fail_msg)?;
+    let db_saber = read_item_counts_and_enchants_ro(db_path, char_1, 123).map_err(fail_msg)?;
     if db_saber.first().map(|r| r.2) != Some(2) {
         return Err(fail_ev(
             "pre-exchange Saber DB enchant != 2",
@@ -881,7 +958,7 @@ fn check_4_2_multisell_list_tax_enchant(
     }
 
     // Negative: wrong enchant (+5) must be rejected without mutation.
-    let adena_pre_exch = read_char_adena_ro(db_path, CHAR_1).map_err(fail_msg)?;
+    let adena_pre_exch = read_char_adena_ro(db_path, char_1).map_err(fail_msg)?;
     let seq_bad_ench = c1.next_seq();
     c1.multisell_choose(BLACKSMITH_D_EXCHANGE_LIST_ID, 100_005, 1).map_err(fail_msg)?;
     if c1.wait_packet(seq_bad_ench, timeout, |p| p.opcode == Some(0x25)).is_err() {
@@ -899,9 +976,9 @@ fn check_4_2_multisell_list_tax_enchant(
     if !exch_inv.items.iter().any(|it| it.item_id == 156 && it.enchant == 2) {
         gaps.push("multisell_1001_hand_axe_did_not_preserve_plus_2".to_string());
     }
-    let db_axe = read_item_counts_and_enchants_ro(db_path, CHAR_1, 156).map_err(fail_msg)?;
-    let db_saber_after = read_item_counts_and_enchants_ro(db_path, CHAR_1, 123).map_err(fail_msg)?;
-    let adena_post_exch = read_char_adena_ro(db_path, CHAR_1).map_err(fail_msg)?;
+    let db_axe = read_item_counts_and_enchants_ro(db_path, char_1, 156).map_err(fail_msg)?;
+    let db_saber_after = read_item_counts_and_enchants_ro(db_path, char_1, 123).map_err(fail_msg)?;
+    let adena_post_exch = read_char_adena_ro(db_path, char_1).map_err(fail_msg)?;
     if db_axe.first().map(|r| r.2) != Some(2) || !db_saber_after.is_empty() {
         gaps.push(format!("multisell_1001_db_mismatch(axe={db_axe:?},saber={db_saber_after:?})"));
     }
@@ -933,7 +1010,7 @@ fn check_4_2_multisell_list_tax_enchant(
             .map_err(|e| fail_ev(format!("enchant Saber {idx}/2 to +1 failed"), e))?;
         enchanted_saber_ids.push(obj_id);
     }
-    let db_sabers_pre7300 = read_item_counts_and_enchants_ro(db_path, CHAR_1, 123).map_err(fail_msg)?;
+    let db_sabers_pre7300 = read_item_counts_and_enchants_ro(db_path, char_1, 123).map_err(fail_msg)?;
     if db_sabers_pre7300.len() != 2 || !db_sabers_pre7300.iter().all(|r| r.2 == 1) {
         return Err(fail_ev(
             "7300 negative control precondition failed: expected 2x Saber +1",
@@ -955,11 +1032,310 @@ fn check_4_2_multisell_list_tax_enchant(
             gaps.push(format!("dual_sword_7300_did_not_reject_entry_{eid}_with_plus1_sabers"));
         }
     }
-    let db_sabers_post7300 = read_item_counts_and_enchants_ro(db_path, CHAR_1, 123).map_err(fail_msg)?;
-    let db_dual_post7300 = read_item_counts_and_enchants_ro(db_path, CHAR_1, 2516).map_err(fail_msg)?;
+    let db_sabers_post7300 = read_item_counts_and_enchants_ro(db_path, char_1, 123).map_err(fail_msg)?;
+    let db_dual_post7300 = read_item_counts_and_enchants_ro(db_path, char_1, 2516).map_err(fail_msg)?;
     if db_sabers_post7300.len() != 2 || !db_dual_post7300.is_empty() {
         gaps.push(format!(
             "dual_sword_7300_mutated_plus1_sabers(sabers={db_sabers_post7300:?},dual={db_dual_post7300:?})"
+        ));
+    }
+
+    // Verify ownerless Giran (3) finance remained untouched after the 0%-tax exchange.
+    let (own0, _, tr0, inc0) = read_castle_finance_ro(db_path, giran_castle_id).map_err(fail_msg)?;
+    if own0.is_some() || tr0 != 0 || inc0 != 0 {
+        gaps.push(format!("giran_ownerless_finance_dirty(own={own0:?},tr={tr0},inc={inc0})"));
+    }
+
+    // 5. Non-admin guard: active_admin_panel was cleared by NPC talk; admin-castle-owner MUST fail.
+    let seq_guard = c1.next_seq();
+    c1.bypass(&format!("admin-castle-owner {giran_castle_id} 15")).map_err(fail_msg)?;
+    if c1.wait_packet(seq_guard, timeout, |p| p.opcode == Some(0x25)).is_err() {
+        gaps.push("admin_castle_owner_without_panel_not_rejected_0x25".to_string());
+    }
+
+    // 6. Positive (>0%) castle tax, None->15% & 15%->10% stale-quote rejection, treasury credit,
+    // duty-free immunity, and Aden tribute split live over TCP on isolated characters.
+    let inv_c2_saber = admin_shop_buy(c2, "weapon-d", 123, 1, timeout)
+        .map_err(|e| fail_ev("c2 admin-shop buy Saber (123) failed", e))?;
+    let c2_saber_obj = inv_c2_saber
+        .iter()
+        .find(|it| it.item_id == 123 && it.enchant == 0)
+        .map(|it| it.object_id)
+        .ok_or_else(|| fail_msg("missing c2 Saber (123) for taxed multisell"))?;
+    let inv_c2_scr = admin_shop_buy(c2, "enchant-weapon-normal", 955, 1, timeout)
+        .map_err(|e| fail_ev("c2 admin-shop buy scroll 955 failed", e))?;
+    let c2_scr_obj = inv_c2_scr
+        .iter()
+        .find(|it| it.item_id == 955)
+        .map(|it| it.object_id)
+        .ok_or_else(|| fail_msg("missing c2 scroll 955 for taxed multisell"))?;
+    enchant_item_live(c2, c2_scr_obj, c2_saber_obj, timeout)
+        .map_err(|e| fail_ev("c2 enchant Saber to +1 failed", e))?;
+
+    // Open list 1001 while Giran is still ownerless (0%), then capture Giran at 15% before choose.
+    let (_, _) = talk_to_npc_at(c2, PUSHKIN_ID, PUSHKIN_SPOT, timeout).map_err(fail_msg)?;
+    let seq_open0 = c2.next_seq();
+    c2.bypass(&format!("multisell {BLACKSMITH_D_EXCHANGE_LIST_ID}")).map_err(fail_msg)?;
+    let p_open0 = c2
+        .wait_packet(seq_open0, timeout, |p| p.opcode == Some(0xd0))
+        .map_err(|e| fail_ev("c2 ownerless 1001 open failed", e))?;
+    drain_trailing_action_failed(c2, p_open0.seq);
+
+    admin_set_level(c1, 20, timeout).map_err(fail_msg)?;
+    let (_, _) = talk_to_npc_at(c1, bitz_id, bitz_spot, timeout).map_err(fail_msg)?;
+    let seq_clan_a = c1.next_seq();
+    c1.bypass("clan create MsTaxClanA").map_err(fail_msg)?;
+    let p_clan_a = c1
+        .wait_packet(seq_clan_a, timeout, |p| p.opcode == Some(0x0f))
+        .map_err(|e| fail_ev("clan create MsTaxClanA missing 0x0f", e))?;
+    let h_clan_a = decode_npc_html_message(&p_clan_a.body)
+        .map_err(|e| fail_ev("decode MsTaxClanA html", e.to_string()))?;
+    if !h_clan_a.html.contains("MsTaxClanA") || !h_clan_a.html.contains("has been created") {
+        return Err(fail_ev("MsTaxClanA creation HTML unexpected", h_clan_a.html));
+    }
+    let clan_a_id = read_clan_id_ro(db_path, "MsTaxClanA").map_err(fail_msg)?;
+    open_admin_panel(c1, timeout).map_err(fail_msg)?;
+    let seq_own3 = c1.next_seq();
+    c1.bypass(&format!("admin-castle-owner {giran_castle_id} 15")).map_err(fail_msg)?;
+    let _ = c1
+        .wait_packet(seq_own3, timeout, |p| p.opcode == Some(0x0f))
+        .map_err(|e| fail_ev("admin-castle-owner Giran 15% failed", e))?;
+    let (own3, tax3, tr3, inc3) = read_castle_finance_ro(db_path, giran_castle_id).map_err(fail_msg)?;
+    if own3 != Some(clan_a_id) || tax3 != Some(15) || tr3 != 0 || inc3 != 0 {
+        return Err(fail_msg(format!(
+            "Giran assignment mismatch: own={own3:?} tax={tax3:?} tr={tr3} inc={inc3}"
+        )));
+    }
+
+    // Stale-quote negative control (ownerless 0% -> 15%).
+    let c2_ad_pre_stale0 = read_char_adena_ro(db_path, char_2).map_err(fail_msg)?;
+    let seq_stale0 = c2.next_seq();
+    c2.multisell_choose(BLACKSMITH_D_EXCHANGE_LIST_ID, 100_001, 1).map_err(fail_msg)?;
+    let p_stale0 = c2
+        .wait_packet(seq_stale0, timeout, |p| {
+            p.opcode == Some(0x4a)
+                && decode_speak(&p.body).is_ok_and(|sp| sp.text.contains("shop quote has changed"))
+        })
+        .map_err(|e| fail_ev("multisell ownerless->15% stale quote missing 0x4a", e))?;
+    wait_trailing_action_failed(c2, p_stale0.seq, timeout, "multisell ownerless->15% stale quote")?;
+    let (_, _, tr_s0, inc_s0) = read_castle_finance_ro(db_path, giran_castle_id).map_err(fail_msg)?;
+    if read_char_adena_ro(db_path, char_2).map_err(fail_msg)? != c2_ad_pre_stale0 || tr_s0 != 0 || inc_s0 != 0 {
+        gaps.push("multisell_stale_ownerless_to_15_mutated_state".to_string());
+    }
+
+    // Reopen list 1001 under 15% Giran tax and verify wire display fee = 1150.
+    let seq_open15 = c2.next_seq();
+    c2.bypass(&format!("multisell {BLACKSMITH_D_EXCHANGE_LIST_ID}")).map_err(fail_msg)?;
+    let p_open15 = c2
+        .wait_packet(seq_open15, timeout, |p| p.opcode == Some(0xd0))
+        .map_err(|e| fail_ev("c2 15%-taxed 1001 open failed", e))?;
+    drain_trailing_action_failed(c2, p_open15.seq);
+    let ms15 = decode_multi_sell_list(&p_open15.body)
+        .map_err(|e| fail_ev("decode 15%-taxed multisell 1001 failed", e.to_string()))?;
+    let e15 = ms15
+        .entries
+        .iter()
+        .find(|e| e.entry_id == 100_001)
+        .ok_or_else(|| fail_ev("15%-taxed 1001 missing entry 100_001", format!("{:?}", ms15.entries.first())))?;
+    if e15.product_id != 156
+        || e15.product_enchant != 1
+        || e15.ingredient_enchants.first().copied() != Some(1)
+        || e15.ingredients.get(1).copied() != Some((57, 1_150))
+    {
+        gaps.push(format!("multisell_1001_15pct_entry_mismatch({e15:?})"));
+    }
+
+    // Stale-quote negative control (15% -> 10% via Giran Chamberlain Saul 12152).
+    let (_, ch_html) = talk_to_npc_at(c1, giran_chamberlain_id, giran_chamberlain_spot, timeout)
+        .map_err(fail_msg)?;
+    if !ch_html.contains("Tax rate: 15%") {
+        return Err(fail_ev("Giran Chamberlain HTML missing Tax rate: 15%", ch_html));
+    }
+    let seq_tax10 = c1.next_seq();
+    c1.bypass("castle-chamberlain tax 10").map_err(fail_msg)?;
+    let p_tax10 = c1
+        .wait_packet(seq_tax10, timeout, |p| p.opcode == Some(0x0f))
+        .map_err(|e| fail_ev("Giran chamberlain tax 10 failed", e))?;
+    let h_tax10 = decode_npc_html_message(&p_tax10.body)
+        .map_err(|e| fail_ev("decode Giran chamberlain tax 10 html", e.to_string()))?;
+    if !h_tax10.html.contains("Tax rate: 10%") {
+        return Err(fail_ev("Giran chamberlain did not switch to 10%", h_tax10.html));
+    }
+    let seq_stale15 = c2.next_seq();
+    c2.multisell_choose(BLACKSMITH_D_EXCHANGE_LIST_ID, 100_001, 1).map_err(fail_msg)?;
+    let p_stale15 = c2
+        .wait_packet(seq_stale15, timeout, |p| {
+            p.opcode == Some(0x4a)
+                && decode_speak(&p.body).is_ok_and(|sp| sp.text.contains("shop quote has changed"))
+        })
+        .map_err(|e| fail_ev("multisell 15%->10% stale quote missing 0x4a", e))?;
+    wait_trailing_action_failed(c2, p_stale15.seq, timeout, "multisell 15%->10% stale quote")?;
+    let (_, _, tr_s15, inc_s15) = read_castle_finance_ro(db_path, giran_castle_id).map_err(fail_msg)?;
+    let c2_sabers_stale = read_item_counts_and_enchants_ro(db_path, char_2, 123).map_err(fail_msg)?;
+    if read_char_adena_ro(db_path, char_2).map_err(fail_msg)? != c2_ad_pre_stale0
+        || tr_s15 != 0
+        || inc_s15 != 0
+        || c2_sabers_stale.first().map(|r| r.2) != Some(1)
+    {
+        gaps.push("multisell_stale_15_to_10_mutated_state".to_string());
+    }
+
+    // Reopen list 1001 under 10% tax, verify 1100 display, reject amount=2 & wrong enchant (+4), then exchange.
+    let seq_open10 = c2.next_seq();
+    c2.bypass(&format!("multisell {BLACKSMITH_D_EXCHANGE_LIST_ID}")).map_err(fail_msg)?;
+    let p_open10 = c2
+        .wait_packet(seq_open10, timeout, |p| p.opcode == Some(0xd0))
+        .map_err(|e| fail_ev("c2 10%-taxed 1001 open failed", e))?;
+    drain_trailing_action_failed(c2, p_open10.seq);
+    let ms10 = decode_multi_sell_list(&p_open10.body)
+        .map_err(|e| fail_ev("decode 10%-taxed multisell 1001 failed", e.to_string()))?;
+    let e10 = ms10
+        .entries
+        .iter()
+        .find(|e| e.entry_id == 100_001)
+        .ok_or_else(|| fail_ev("10%-taxed 1001 missing entry 100_001", format!("{:?}", ms10.entries.first())))?;
+    if e10.ingredients.get(1).copied() != Some((57, 1_100)) {
+        gaps.push(format!("multisell_1001_10pct_entry_mismatch({e10:?})"));
+    }
+    let seq_amt2 = c2.next_seq();
+    c2.multisell_choose(BLACKSMITH_D_EXCHANGE_LIST_ID, 100_001, 2).map_err(fail_msg)?;
+    if c2.wait_packet(seq_amt2, timeout, |p| p.opcode == Some(0x25)).is_err() {
+        gaps.push("taxed_keep_enchanted_amount_2_not_rejected".to_string());
+    }
+    let seq_bad_e4 = c2.next_seq();
+    c2.multisell_choose(BLACKSMITH_D_EXCHANGE_LIST_ID, 100_004, 1).map_err(fail_msg)?;
+    if c2.wait_packet(seq_bad_e4, timeout, |p| p.opcode == Some(0x25)).is_err() {
+        gaps.push("taxed_keep_enchanted_wrong_enchant_not_rejected".to_string());
+    }
+    let (_, _, tr_pre10, inc_pre10) = read_castle_finance_ro(db_path, giran_castle_id).map_err(fail_msg)?;
+    if tr_pre10 != 0 || inc_pre10 != 0 {
+        gaps.push(format!("rejected_taxed_multisell_credited_treasury(tr={tr_pre10},inc={inc_pre10})"));
+    }
+
+    let c2_ad_pre10 = read_char_adena_ro(db_path, char_2).map_err(fail_msg)?;
+    let seq_exch10 = c2.next_seq();
+    c2.multisell_choose(BLACKSMITH_D_EXCHANGE_LIST_ID, 100_001, 1).map_err(fail_msg)?;
+    let p_inv10 = c2
+        .wait_packet(seq_exch10, timeout, |p| p.opcode == Some(0x1b))
+        .map_err(|e| fail_ev("10%-taxed multisell 1001 exchange failed", e))?;
+    let inv10 = decode_items_list(&p_inv10.body)
+        .map_err(|e| fail_ev("decode ItemsList after 10%-taxed 1001 exchange", e.to_string()))?;
+    if !inv10.items.iter().any(|it| it.item_id == 156 && it.enchant == 1) {
+        gaps.push("taxed_multisell_1001_hand_axe_did_not_preserve_plus_1".to_string());
+    }
+    let c2_ad_post10 = read_char_adena_ro(db_path, char_2).map_err(fail_msg)?;
+    let c2_axe10 = read_item_counts_and_enchants_ro(db_path, char_2, 156).map_err(fail_msg)?;
+    let c2_saber10 = read_item_counts_and_enchants_ro(db_path, char_2, 123).map_err(fail_msg)?;
+    let (_, _, tr10, inc10) = read_castle_finance_ro(db_path, giran_castle_id).map_err(fail_msg)?;
+    if c2_ad_pre10 - c2_ad_post10 != 1_100
+        || c2_axe10.len() != 1
+        || c2_axe10[0].2 != 1
+        || !c2_saber10.is_empty()
+        || tr10 != 100
+        || inc10 != 100
+    {
+        gaps.push(format!(
+            "taxed_multisell_1001_mismatch(delta={},axe={c2_axe10:?},saber={c2_saber10:?},tr={tr10},inc={inc10})",
+            c2_ad_pre10 - c2_ad_post10
+        ));
+    }
+
+    // 7. Duty-free immunity: under active 10% Giran tax, Galladucci 7097 still emits zero Adena fee.
+    let (_, _) = talk_to_npc_at(c2, GALLADUCCI_ID, GALLADUCCI_SPOT, timeout).map_err(fail_msg)?;
+    let seq_df = c2.next_seq();
+    c2.bypass(&format!("multisell {GALLADUCCI_ID}")).map_err(fail_msg)?;
+    let p_df = c2
+        .wait_packet(seq_df, timeout, |p| p.opcode == Some(0xd0))
+        .map_err(|e| fail_ev("duty-free Galladucci 7097 under 10% tax failed", e))?;
+    drain_trailing_action_failed(c2, p_df.seq);
+    let ms_df = decode_multi_sell_list(&p_df.body)
+        .map_err(|e| fail_ev("decode duty-free 7097 under 10% tax", e.to_string()))?;
+    let df_has_adena = ms_df
+        .entries
+        .iter()
+        .any(|e| e.ingredients.iter().any(|&(iid, _)| iid == 57));
+    let df_first_ok = ms_df
+        .entries
+        .iter()
+        .find(|e| e.entry_id == 100_000)
+        .is_some_and(|e| {
+            e.ingredients.len() == 2
+                && i32::from(e.ingredients[0].0) == CRYSTAL_C_ID
+                && e.ingredients[0].1 == 573
+                && i32::from(e.ingredients[1].0) == CRYSTAL_D_ID
+                && e.ingredients[1].1 == 2865
+        });
+    if df_has_adena || !df_first_ok {
+        gaps.push(format!("duty_free_7097_affected_by_tax(has_adena={df_has_adena},first_ok={df_first_ok})"));
+    }
+
+    // 8. Live Aden tribute split on taxed multisell: assign Aden (5) at 15% to MsTaxClanB,
+    // exchange Saber+1 -> Hand Axe+1 at Pushkin (Giran 3, 10%): 100 tax -> 15 Aden + 85 Giran.
+    let inv_c2_saber2 = admin_shop_buy(c2, "weapon-d", 123, 1, timeout)
+        .map_err(|e| fail_ev("c2 admin-shop buy second Saber (123) failed", e))?;
+    let c2_saber2_obj = inv_c2_saber2
+        .iter()
+        .find(|it| it.item_id == 123 && it.enchant == 0)
+        .map(|it| it.object_id)
+        .ok_or_else(|| fail_msg("missing second c2 Saber (123)"))?;
+    let inv_c2_scr2 = admin_shop_buy(c2, "enchant-weapon-normal", 955, 1, timeout)
+        .map_err(|e| fail_ev("c2 admin-shop buy second scroll 955 failed", e))?;
+    let c2_scr2_obj = inv_c2_scr2
+        .iter()
+        .find(|it| it.item_id == 955)
+        .map(|it| it.object_id)
+        .ok_or_else(|| fail_msg("missing second c2 scroll 955"))?;
+    enchant_item_live(c2, c2_scr2_obj, c2_saber2_obj, timeout)
+        .map_err(|e| fail_ev("c2 enchant second Saber to +1 failed", e))?;
+
+    admin_set_level(c2, 20, timeout).map_err(fail_msg)?;
+    let (_, _) = talk_to_npc_at(c2, bitz_id, bitz_spot, timeout).map_err(fail_msg)?;
+    let seq_clan_b = c2.next_seq();
+    c2.bypass("clan create MsTaxClanB").map_err(fail_msg)?;
+    let p_clan_b = c2
+        .wait_packet(seq_clan_b, timeout, |p| p.opcode == Some(0x0f))
+        .map_err(|e| fail_ev("clan create MsTaxClanB missing 0x0f", e))?;
+    let h_clan_b = decode_npc_html_message(&p_clan_b.body)
+        .map_err(|e| fail_ev("decode MsTaxClanB html", e.to_string()))?;
+    if !h_clan_b.html.contains("MsTaxClanB") || !h_clan_b.html.contains("has been created") {
+        return Err(fail_ev("MsTaxClanB creation HTML unexpected", h_clan_b.html));
+    }
+    let _ = read_clan_id_ro(db_path, "MsTaxClanB").map_err(fail_msg)?;
+    open_admin_panel(c2, timeout).map_err(fail_msg)?;
+    let seq_own5 = c2.next_seq();
+    c2.bypass(&format!("admin-castle-owner {aden_castle_id} 15")).map_err(fail_msg)?;
+    let _ = c2
+        .wait_packet(seq_own5, timeout, |p| p.opcode == Some(0x0f))
+        .map_err(|e| fail_ev("admin-castle-owner Aden 15% failed", e))?;
+
+    let c2_ad_pre_trib = read_char_adena_ro(db_path, char_2).map_err(fail_msg)?;
+    let (_, _) = talk_to_npc_at(c2, PUSHKIN_ID, PUSHKIN_SPOT, timeout).map_err(fail_msg)?;
+    let seq_open_trib = c2.next_seq();
+    c2.bypass(&format!("multisell {BLACKSMITH_D_EXCHANGE_LIST_ID}")).map_err(fail_msg)?;
+    let p_open_trib = c2
+        .wait_packet(seq_open_trib, timeout, |p| p.opcode == Some(0xd0))
+        .map_err(|e| fail_ev("tribute 1001 open failed", e))?;
+    drain_trailing_action_failed(c2, p_open_trib.seq);
+    let seq_exch_trib = c2.next_seq();
+    c2.multisell_choose(BLACKSMITH_D_EXCHANGE_LIST_ID, 100_001, 1).map_err(fail_msg)?;
+    let _ = c2
+        .wait_packet(seq_exch_trib, timeout, |p| p.opcode == Some(0x1b))
+        .map_err(|e| fail_ev("tribute multisell 1001 exchange failed", e))?;
+    let c2_ad_post_trib = read_char_adena_ro(db_path, char_2).map_err(fail_msg)?;
+    let c2_axes_trib = read_item_counts_and_enchants_ro(db_path, char_2, 156).map_err(fail_msg)?;
+    let (_, _, g_tr, g_inc) = read_castle_finance_ro(db_path, giran_castle_id).map_err(fail_msg)?;
+    let (_, _, a_tr, a_inc) = read_castle_finance_ro(db_path, aden_castle_id).map_err(fail_msg)?;
+    if c2_ad_pre_trib - c2_ad_post_trib != 1_100
+        || c2_axes_trib.len() != 2
+        || !c2_axes_trib.iter().all(|r| r.2 == 1)
+        || g_tr != 185
+        || g_inc != 185
+        || a_tr != 15
+        || a_inc != 15
+    {
+        gaps.push(format!(
+            "multisell_tribute_mismatch(delta={},axes={c2_axes_trib:?},g_tr={g_tr},g_inc={g_inc},a_tr={a_tr},a_inc={a_inc})",
+            c2_ad_pre_trib - c2_ad_post_trib
         ));
     }
 
@@ -969,7 +1345,7 @@ fn check_4_2_multisell_list_tax_enchant(
             gaps.join("; "),
         ));
     }
-    Ok("multisell per-NPC allowlist, list-id independence (7300->1001, dialog-linked), duty-free luxury exchange (71), live keep_enchanted +2 exchange (Saber+2->HandAxe+2, ownerless 0% fee=1000), and non-vacuous 2x Saber+1 dual-sword rejection verified; positive >0% castle tax remains unit-tested only".to_string())
+    Ok("multisell per-NPC allowlist, list-id independence (7300->1001, dialog-linked), duty-free luxury exchange (71) immune to 10% tax, live keep_enchanted +2 (ownerless 0% fee=1000) and +1 (15% display=1150 -> stale 0%->15% & 15%->10% refused -> 10% exchange fee=1100, Giran treasury=+100, Aden 15% tribute split +85 Giran/+15 Aden), and non-vacuous 2x Saber+1 dual-sword rejection verified live".to_string())
 }
 
 fn check_4_3_quest_limit_16(
@@ -3886,11 +4262,15 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         return ctx.into_result(&[GROUP], elapsed);
     }
 
+    let need_ms_tax = config.matches_check("c4_services_world::multisell_list_tax_enchant");
     let need_tax_live = config.matches_check("c4_services_world::castle_shop_tax_live");
     let need_main_harness = all_ids
         .iter()
         .copied()
-        .filter(|&id| id != "c4_services_world::castle_shop_tax_live")
+        .filter(|&id| {
+            id != "c4_services_world::castle_shop_tax_live"
+                && id != "c4_services_world::multisell_list_tax_enchant"
+        })
         .any(|id| config.matches_check(id));
 
     let _slot = config.acquire_server_slot();
@@ -3905,7 +4285,6 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     };
 
     let need_shared_pair = [
-        "c4_services_world::multisell_list_tax_enchant",
         "c4_services_world::quest_limit_16",
         "c4_services_world::quest_registry_completeness",
         "c4_services_world::consumable_skill_integrity",
@@ -3948,10 +4327,6 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         }
 
         // Run non-PK checks first while c1 has karma == 0.
-        if config.matches_check("c4_services_world::multisell_list_tax_enchant") {
-            let r_4_2 = check_4_2_multisell_list_tax_enchant(&mut c1, &db_path, timeout);
-            record_check(&mut ctx, "c4_services_world::multisell_list_tax_enchant", GROUP, r_4_2);
-        }
         if config.matches_check("c4_services_world::quest_limit_16") {
             let r_4_3 = check_4_3_quest_limit_16(&mut c1, timeout);
             record_check(&mut ctx, "c4_services_world::quest_limit_16", GROUP, r_4_3);
@@ -4100,6 +4475,10 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     }
 
     finalize_harness(&mut ctx, harness);
+    }
+    if need_ms_tax {
+        let r = check_4_2_multisell_list_tax_enchant(config, &mut ctx, timeout);
+        record_check(&mut ctx, "c4_services_world::multisell_list_tax_enchant", GROUP, r);
     }
     if need_tax_live {
         let r = check_d1_castle_shop_tax_live(config, &mut ctx, timeout);

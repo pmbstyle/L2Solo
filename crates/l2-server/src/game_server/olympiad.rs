@@ -1523,7 +1523,7 @@ fn teleport_olympiad_actor(
         .upsert(entity_id, f64::from(dest.0), f64::from(dest.1));
     if let Some(&conn_id) = state.char_to_conn.get(&char_id) {
         let _ = super::vehicles::on_player_teleported(state, conn_id, outbound);
-        let old_ch_doors: Vec<u32> = state
+        let (old_doors, old_ch_doors): (Vec<u32>, Vec<u32>) = state
             .sessions
             .get_mut(&conn_id)
             .map(|session| {
@@ -1535,12 +1535,15 @@ fn teleport_olympiad_actor(
                 session.skill_approach = None;
                 session.pickup_approach = None;
                 session.combat.reset();
-                session.known_ch_doors.drain().collect()
+                (
+                    session.known_doors.drain().collect(),
+                    session.known_ch_doors.drain().collect(),
+                )
             })
             .unwrap_or_default();
         let pkt = encode_teleport_to_location(entity_id as i32, dest.0, dest.1, dest.2, dest.3);
         broadcast_to_player_and_viewers(state, conn_id, &pkt, outbound);
-        for door_id in old_ch_doors {
+        for door_id in old_doors.into_iter().chain(old_ch_doors) {
             let del_door = super::encode_delete_ob(door_id as i32);
             queue_send(&mut state.sessions, conn_id, &del_door, outbound);
         }
@@ -4452,6 +4455,8 @@ mod tests {
             &runtime, &mut state, 1, "headless_1", "OlyEnvA", 76, 88, 147_472.0, -55_232.0, -2_728.0,
         );
         let door_oid = 600_044u32;
+        let castle_door_oid = 500_001u32;
+        state.sessions.get_mut(&1).unwrap().known_doors.insert(castle_door_oid);
         state.sessions.get_mut(&1).unwrap().known_ch_doors.insert(door_oid);
         let now_ms = l2_sim_clock::SimClock::now_ms(&state.wall_clock);
         let mut out = Vec::new();
@@ -4465,7 +4470,12 @@ mod tests {
         out.clear();
         let (ax, ay, az, _, _, _, _, _, _) = OLYMPIAD_STADIUMS[0];
         teleport_olympiad_actor(&wd, &runtime.store, &mut state, a, (ax, ay, az, 0), &mut out);
+        assert!(state.sessions[&1].known_doors.is_empty(), "known_doors must drain on Olympiad teleport");
         assert!(state.sessions[&1].known_ch_doors.is_empty(), "known_ch_doors must drain on Olympiad teleport");
+        assert!(
+            out.iter().any(|c| matches!(c, OutboundCmd::Send(1, f) if l2_c4_protocol::unframe_body(f).ok().is_some_and(|b| b.len() >= 5 && b[0] == 0x12 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == castle_door_oid as i32))),
+            "expected DeleteObject (0x12) for drained castle door"
+        );
         assert!(state.sessions[&1].env_mother_tree.is_none(), "env_mother_tree must clear entering stadium");
         assert_eq!(state.sessions[&1].env_swamp_move_mul, 1.0, "env_swamp_move_mul must clear entering stadium");
         assert!(
