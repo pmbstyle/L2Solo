@@ -236,6 +236,7 @@ pub(super) enum BypassCommand {
     AdminFullBuff,
     AdminGiveItem,
     AdminGrantNoblesse,
+    AdminSettleOlympiad,
     AdminCastleOwner,
     ChangeClass,
     Clan,
@@ -293,6 +294,7 @@ impl BypassCommand {
         Self::AdminFullBuff,
         Self::AdminGiveItem,
         Self::AdminGrantNoblesse,
+        Self::AdminSettleOlympiad,
         Self::AdminCastleOwner,
         Self::ChangeClass,
         Self::Clan,
@@ -351,6 +353,7 @@ impl BypassCommand {
             "admin-full-buff" => Some(Self::AdminFullBuff),
             "admin-give-item" => Some(Self::AdminGiveItem),
             "admin-grant-noblesse" => Some(Self::AdminGrantNoblesse),
+            "admin-settle-olympiad" => Some(Self::AdminSettleOlympiad),
             "admin-castle-owner" => Some(Self::AdminCastleOwner),
             "change-class" => Some(Self::ChangeClass),
             "clan" => Some(Self::Clan),
@@ -412,6 +415,7 @@ impl BypassCommand {
             Self::AdminFullBuff => "admin-full-buff",
             Self::AdminGiveItem => "admin-give-item",
             Self::AdminGrantNoblesse => "admin-grant-noblesse",
+            Self::AdminSettleOlympiad => "admin-settle-olympiad",
             Self::AdminCastleOwner => "admin-castle-owner",
             Self::ChangeClass => "change-class",
             Self::Clan => "clan",
@@ -473,6 +477,7 @@ impl BypassCommand {
             Self::AdminFullBuff => super::admin::handle_bypass_admin_full_buff,
             Self::AdminGiveItem => super::admin::handle_bypass_admin_give_item,
             Self::AdminGrantNoblesse => super::admin::handle_bypass_admin_grant_noblesse,
+            Self::AdminSettleOlympiad => super::admin::handle_bypass_admin_settle_olympiad,
             Self::AdminCastleOwner => super::admin::handle_bypass_admin_castle_owner,
             Self::ChangeClass => super::admin::handle_bypass_change_class,
             Self::Clan => super::clan::handle_bypass_clan,
@@ -1600,7 +1605,7 @@ mod tests {
                 "lookup_bypass handler mismatch for {name}"
             );
         }
-        assert_eq!(BypassCommand::ALL.len(), 53);
+        assert_eq!(BypassCommand::ALL.len(), 54);
         for bad in ["", "unknown", "HTML", "html ", "buy_shop"] {
             assert_eq!(BypassCommand::parse(bad), None, "unexpected match for {bad:?}");
             assert!(lookup_bypass(bad).is_none(), "unexpected handler for {bad:?}");

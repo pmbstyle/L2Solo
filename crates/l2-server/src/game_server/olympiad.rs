@@ -2155,7 +2155,8 @@ pub(super) fn tick_olympiad(
                 outbound,
             ) {
                 Ok(settlement) => {
-                    let (next_start, next_end) = olympiad_month_bounds_utc(epoch_now);
+                    let (month_start, next_end) = olympiad_month_bounds_utc(epoch_now);
+                    let next_start = epoch_now.max(month_start);
                     state.sim.olympiad.cycle_start_ms = Some(next_start);
                     state.sim.olympiad.cycle_end_ms = Some(next_end);
                     state.sim.olympiad.weekly_bonus_step = 0;
@@ -4531,5 +4532,42 @@ mod tests {
         // Verify refreshed UserInfo (0x04) sent to both combatants.
         assert!(!find_opcode_payloads(&out, 1, 0x04).is_empty());
         assert!(!find_opcode_payloads(&out, 2, 0x04).is_empty());
+    }
+
+    #[test]
+    fn mid_month_settlement_anchors_cycle_start_without_retroactive_bonus() {
+        let (_tmp, runtime, _, _) = test_runtime("mid_month_settle");
+        let mut state = runtime.state.lock().unwrap();
+        let a = seed_player(
+            &runtime, &mut state, 1, "headless_1", "HeadlessChar1", 76, 88, 147_472.0, -55_232.0, -2_728.0,
+        );
+        let mut out = Vec::new();
+        grant_noblesse_if_eligible(&runtime.world_data, &runtime.store, &mut state, 1, 75, true, &mut out).unwrap();
+        let settlement = settle_olympiad_cycle(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            runtime.opts.aoi_radius,
+            runtime.opts.show_monster_level,
+            &mut out,
+        )
+        .unwrap();
+        assert_eq!(settlement.completed_cycle, 1);
+        assert_eq!(settlement.new_cycle, 2);
+        // Re-hydrate from SQLite (simulating a restart right after settlement).
+        state.sim.olympiad.caches_hydrated = false;
+        let now_ms = state.wall_clock.now_ms();
+        tick_olympiad(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            now_ms,
+            runtime.opts.aoi_radius,
+            runtime.opts.show_monster_level,
+            &mut out,
+        );
+        let row = runtime.store.lock().unwrap().olympiad_noble(a).unwrap().unwrap();
+        assert_eq!(row.olympiad_points, 0, "freshly reset season must not receive retroactive weekly +3 bonuses");
+        assert_eq!(state.sim.olympiad.weekly_bonus_step, 0);
     }
 }
