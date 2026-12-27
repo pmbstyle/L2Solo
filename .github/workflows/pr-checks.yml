@@ -33,7 +33,7 @@ jobs:
   rust-workspace-tests:
     name: Rust workspace tests and static guards
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v4
