@@ -7890,7 +7890,7 @@ mod tests {
         // Negative control: dead NON-pet servitor target is rejected by 2179.
         give_item(&store2, real_char_id, 6387, 1);
         let servitor_id = state.npc_world.allocate_id();
-        let serv_tmpl = state.npc_world.npcs.get(&wolf_id2).unwrap().template.clone();
+        let serv_tmpl = Arc::clone(&state.npc_world.npcs.get(&wolf_id2).unwrap().template);
         state.npc_world.npcs.insert(
             servitor_id,
             NpcInstance {
@@ -8474,7 +8474,7 @@ mod tests {
             mp: 100.0, max_mp: 1500.0, cp: 0.0, max_cp: 0.0, hp_regen: 1.0, mp_regen: 1.0, cp_regen: 0.0,
             x: 10_000.0, y: 10_000.0, z: -3000.0, move_speed: 120.0, aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
         });
-        let kat_tmpl = wd.npc_templates.get(&12419).unwrap().clone();
+        let kat_tmpl = Arc::clone(wd.npc_templates.get(&12419).unwrap());
         state.npc_world.npcs.insert(kat_oid, NpcInstance {
             id: kat_oid, template: kat_tmpl, blueprint: None, head: 0, dead: false,
             state_run: false, state_attack: false, show_summon_animation: false, combat: None,
@@ -8538,7 +8538,7 @@ mod tests {
         // Use fixed monster template ID 1 (Gremlin) for determinism.
         let mob_oid = 900_050u32;
         state.sessions.get_mut(&1).unwrap().target_id = Some(mob_oid as i32);
-        let mob_tmpl = wd.npc_templates.get(&1).expect("Gremlin template 1").clone();
+        let mob_tmpl = Arc::clone(wd.npc_templates.get(&1).expect("Gremlin template 1"));
         assert!(mob_tmpl.is_attackable(), "template 1 must be attackable");
         state.npc_world.npcs.insert(mob_oid, NpcInstance {
             id: mob_oid, template: mob_tmpl, blueprint: None, head: 0, dead: false,
@@ -8558,7 +8558,7 @@ mod tests {
         // 2. Cursed Man (13179) executes 1016 (Cursed Blow 4709): fatal power scales with CASTER missing HP.
         let cm_oid = 900_002u32;
         state.npc_world.npcs.insert(cm_oid, NpcInstance {
-            id: cm_oid, template: cursed.clone(), blueprint: None, head: 0, dead: false,
+            id: cm_oid, template: Arc::clone(&cursed), blueprint: None, head: 0, dead: false,
             state_run: false, state_attack: false, show_summon_animation: false, combat: None,
             spoil: None, sown: None, home_x: 10_040, home_y: 10_000, home_z: -3000,
         });
@@ -8683,7 +8683,7 @@ mod tests {
         // Test both outsider mob and outsider-owned summon are blocked during owner's arena duel.
         let outsider_summon_oid = 900_070u32;
         state.npc_world.npcs.insert(outsider_summon_oid, NpcInstance {
-            id: outsider_summon_oid, template: cursed.clone(), blueprint: None, head: 0, dead: false,
+            id: outsider_summon_oid, template: Arc::clone(&cursed), blueprint: None, head: 0, dead: false,
             state_run: false, state_attack: false, show_summon_animation: false, combat: None,
             spoil: None, sown: None, home_x: 10_060, home_y: 10_000, home_z: -3000,
         });
@@ -8745,7 +8745,7 @@ mod tests {
         // Positive control for summon-owner target resolution in arena: a summon owned by opponent_id.
         let opp_summon_oid = 900_071u32;
         state.npc_world.npcs.insert(opp_summon_oid, NpcInstance {
-            id: opp_summon_oid, template: cursed.clone(), blueprint: None, head: 0, dead: false,
+            id: opp_summon_oid, template: Arc::clone(&cursed), blueprint: None, head: 0, dead: false,
             state_run: false, state_attack: false, show_summon_animation: false, combat: None,
             spoil: None, sown: None, home_x: 10_060, home_y: 10_000, home_z: -3000,
         });

@@ -211,7 +211,7 @@ fn data_audit_vectors_are_consistent_with_loaded_data() {
     assert_eq!(handled_existing.get("weaponSa").and_then(Value::as_u64), Some(0));
     assert_eq!(handled_existing.get("equipmentSkills").and_then(Value::as_u64), Some(3));
     assert_eq!(handled_existing.get("armorSets").and_then(Value::as_u64), Some(1));
-    assert_eq!(handled_existing.get("skillRules").and_then(Value::as_u64), Some(14));
+    assert_eq!(handled_existing.get("skillRules").and_then(Value::as_u64), Some(16));
     assert_eq!(
         expected
             .get("armorSetOccurrences")
