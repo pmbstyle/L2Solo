@@ -85,7 +85,7 @@ use l2_hot_combat_core::{
 };
 use l2_items_core::enchant_rules::{
     break_crystal_yield, crystal_count, crystal_id_for_grade, enchant_category, enchant_chance,
-    is_safe_enchant, resolve_enchant_scroll, EnchantConfig, EnchantScrollType,
+    is_safe_enchant, resolve_enchant_scroll, EnchantCategory, EnchantConfig, EnchantScrollType,
 };
 use l2_items_core::multisell::{is_taxable_ingredient, ADENA_ITEM_ID};
 use l2_party_core::shares::{
@@ -252,9 +252,6 @@ fn default_7_u32() -> u32 {
 }
 fn default_100_u32() -> u32 {
     100
-}
-fn default_weapon_sword() -> String {
-    "Weapon.Sword".to_string()
 }
 fn default_grade_c() -> String {
     "C".to_string()
@@ -957,8 +954,8 @@ pub enum FormulaQuery {
         is_weapon: bool,
         #[serde(default)]
         item_id: u32,
-        #[serde(default = "default_weapon_sword")]
-        item_kind: String,
+        #[serde(default)]
+        item_kind: Option<String>,
         #[serde(default = "default_7_u32")]
         slot: u32,
         #[serde(default = "default_grade_c")]
@@ -1283,28 +1280,33 @@ fn parse_grade_id(raw: &str) -> Result<u8, String> {
 
 fn parse_weapon_kind_id(kind: &str) -> u8 {
     let lower = kind.trim().to_ascii_lowercase();
-    if lower.contains("bow") {
-        WEAPON_KIND_BOW
-    } else if lower.contains("greatsword") || lower.contains("bigsword") || lower.contains("twohand") {
-        WEAPON_KIND_GREAT_SWORD
-    } else if lower.contains("dualfist") {
-        WEAPON_KIND_DUAL_FIST
-    } else if lower.contains("dual") {
-        WEAPON_KIND_DUAL
-    } else if lower.contains("fist") {
-        WEAPON_KIND_FIST
-    } else if lower.contains("pole") {
-        WEAPON_KIND_POLE
-    } else if lower.contains("knife") || lower.contains("dagger") {
-        WEAPON_KIND_KNIFE
-    } else if lower.contains("blunt") || lower.contains("staff") {
-        WEAPON_KIND_BLUNT
-    } else if lower.contains("sword") {
-        WEAPON_KIND_SWORD
-    } else if lower.contains("etc") {
-        WEAPON_KIND_ETC
-    } else {
-        WEAPON_KIND_OTHER
+    match lower.as_str() {
+        "weapon.sword" => WEAPON_KIND_SWORD,
+        "weapon.blunt" => WEAPON_KIND_BLUNT,
+        "weapon.knife" => WEAPON_KIND_KNIFE,
+        "weapon.bow" => WEAPON_KIND_BOW,
+        "weapon.greatsword" | "weapon.bigsword" => WEAPON_KIND_GREAT_SWORD,
+        "weapon.dual" => WEAPON_KIND_DUAL,
+        "weapon.fist" => WEAPON_KIND_FIST,
+        "weapon.dualfist" => WEAPON_KIND_DUAL_FIST,
+        "weapon.pole" => WEAPON_KIND_POLE,
+        "weapon.etc" => WEAPON_KIND_ETC,
+        _ if lower.contains("bow") => WEAPON_KIND_BOW,
+        _ if lower.contains("blunt") || lower.contains("staff") => WEAPON_KIND_BLUNT,
+        _ if lower.contains("greatsword")
+            || lower.contains("bigsword")
+            || lower.contains("twohandsword") =>
+        {
+            WEAPON_KIND_GREAT_SWORD
+        }
+        _ if lower.contains("dualfist") => WEAPON_KIND_DUAL_FIST,
+        _ if lower.contains("dual") => WEAPON_KIND_DUAL,
+        _ if lower.contains("fist") => WEAPON_KIND_FIST,
+        _ if lower.contains("pole") => WEAPON_KIND_POLE,
+        _ if lower.contains("knife") || lower.contains("dagger") => WEAPON_KIND_KNIFE,
+        _ if lower.contains("sword") => WEAPON_KIND_SWORD,
+        _ if lower.contains("etc") => WEAPON_KIND_ETC,
+        _ => WEAPON_KIND_OTHER,
     }
 }
 
@@ -2433,8 +2435,10 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
             }
             let dex_factor = base_stat_mod(STAT_DEX, (*target_dex).clamp(1, 99));
             let shield_block_rate_pct = shield_block_rate(*shield_rate, *target_dex, *facing, *is_bow);
-            let (shield_perfect_chance_pct, shield_normal_chance_pct) =
+            let (shield_perfect_frac, shield_normal_frac) =
                 c4_shield_chances(*shield_rate, dex_factor, *facing, *is_bow);
+            let shield_perfect_chance_pct = shield_perfect_frac * 100.0;
+            let shield_normal_chance_pct = shield_normal_frac * 100.0;
             let shield_code = match (*roll_block, *roll_perfect) {
                 (Some(rb), Some(rp)) => {
                     roll_shield_use(*shield_rate, *target_dex, *facing, *is_bow, rp, rb)
@@ -2656,8 +2660,10 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
             let cold_chance = cold_hit_chance(*accuracy, *evasion);
             let dex_factor = base_stat_mod(STAT_DEX, (*target_dex).clamp(1, 99));
             let shield_block_rate_pct = shield_block_rate(*shield_rate, *target_dex, *facing, *is_bow);
-            let (shield_perfect_chance_pct, shield_normal_chance_pct) =
+            let (shield_perfect_frac, shield_normal_frac) =
                 c4_shield_chances(*shield_rate, dex_factor, *facing, *is_bow);
+            let shield_perfect_chance_pct = shield_perfect_frac * 100.0;
+            let shield_normal_chance_pct = shield_normal_frac * 100.0;
             let shield_code = match (*roll_block, *roll_perfect) {
                 (Some(rb), Some(rp)) => {
                     Some(roll_shield_use(*shield_rate, *target_dex, *facing, *is_bow, rp, rb))
@@ -2779,6 +2785,23 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
                 *crit_damage_add,
                 *spread_roll,
             );
+            let c4_blow_raw_dmg = c4_blow_raw_damage(
+                *p_atk,
+                *power,
+                melee_p_atk_multiplier(*soulshot),
+                1.0 + (2.0 * spread_roll.clamp(0.0, 1.0) - 1.0) * (p_atk_rnd.max(0.0) / 100.0),
+                *crit_damage_mul,
+                1.0,
+                0.0,
+                *crit_damage_add,
+                1.0,
+                1.0,
+                1.0,
+                0.0,
+                *p_def,
+                false,
+                false,
+            );
             let blow_crit_chance_pct = c4_blow_crit_chance_pct(dex_factor, *base_crit_rate);
             let oh_input = capture_overhit(
                 *overhit_enabled,
@@ -2795,6 +2818,7 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
                 ("dex_weapon_crit", dex_weapon_crit),
                 ("blow_land_chance_pct", blow_land_chance_pct),
                 ("blow_raw_damage", blow_raw_damage),
+                ("c4_blow_raw_damage", c4_blow_raw_dmg),
                 ("blow_crit_chance_pct", blow_crit_chance_pct),
                 ("overhit_bonus_exp", oh.bonus_exp),
                 ("c4_overhit_bonus_exp", c4_oh.bonus_exp),
@@ -2810,6 +2834,7 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
                 "dex_weapon_crit": dex_weapon_crit,
                 "blow_land_chance_pct": blow_land_chance_pct,
                 "blow_raw_damage": blow_raw_damage,
+                "c4_blow_raw_damage": c4_blow_raw_dmg,
                 "blow_crit_chance_pct": blow_crit_chance_pct,
                 "overhit_eligible": oh.eligible,
                 "overhit_bonus_ratio": oh.bonus_ratio,
@@ -2965,7 +2990,13 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
             let (_, castle_mp_mul, _) = evaluate_castle_regen("mp", *castle_mp_level);
             let weight_regen_pct = match (*weight_load, *weight_max_load) {
                 (Some(l), Some(m)) => canonical_weight_penalty_effects(l, m).2,
-                _ => 100,
+                (None, None) => 100,
+                _ => {
+                    return Err(
+                        "regen_hp_mp_cp requires both weight_load and weight_max_load together"
+                            .to_string(),
+                    );
+                }
             };
             let weight_mul = f64::from(weight_regen_pct) / 100.0;
             let eff_hp_mul = *reg_hp_mul * ch_hp_mul * castle_hp_mul * weight_mul;
@@ -3197,10 +3228,27 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
             require_finite("base_p_atk", *base_p_atk)?;
             require_finite("base_m_atk", *base_m_atk)?;
             let grade_id = parse_grade_id(grade)?;
-            let kind_id = parse_weapon_kind_id(item_kind);
+            let eff_item_kind = item_kind
+                .as_deref()
+                .unwrap_or(if *is_weapon { "Weapon.Sword" } else { "Armor.Heavy" });
+            let kind_id = parse_weapon_kind_id(eff_item_kind);
             let parsed_scroll_type = parse_scroll_type(scroll_type)?;
             let cfg = EnchantConfig::default();
-            let category = enchant_category(item_kind);
+            let category = enchant_category(eff_item_kind);
+            match (*is_weapon, category) {
+                (true, Some(EnchantCategory::Weapon)) => {}
+                (true, _) => {
+                    return Err(format!(
+                        "contradictory enchant_weapon_armor input: is_weapon=true but item_kind '{eff_item_kind}' is not a weapon"
+                    ));
+                }
+                (false, Some(EnchantCategory::Armor | EnchantCategory::Accessory)) => {}
+                (false, _) => {
+                    return Err(format!(
+                        "contradictory enchant_weapon_armor input: is_weapon=false but item_kind '{eff_item_kind}' is not armor/accessory"
+                    ));
+                }
+            }
             let cat_str = category.map(|c| c.as_str());
             let magic_wpn = *is_weapon && is_magic_weapon(*item_id, kind_id, *base_p_atk, *base_m_atk);
             let ench_class = weapon_enchant_class(*item_id, kind_id, *slot, *base_p_atk, *base_m_atk);
@@ -3309,6 +3357,7 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
         } => {
             require_finite("load", *load)?;
             require_finite("max_load", *max_load)?;
+            let _ = parse_grade_id(equipped_grade)?;
             let legacy_grade = weight_penalty_grade_f64(*load, *max_load);
             let legacy_grade_u8 = u8::try_from(legacy_grade).unwrap_or(4);
             let canonical_grade = canonical_weight_penalty_grade_f64(*load, *max_load);
@@ -4143,13 +4192,20 @@ mod tests {
         assert_eq!(r0["capped_run_spd"], 250);
         assert!(r0["p_atk"].as_f64().unwrap() > 150.0);
 
-        // 2. physical_damage (soulshot 2x + crit 2x vs perfect block = 1)
+        // 2. physical_damage (soulshot 2x + crit 2x vs perfect block = 1, and shield % sum == block rate)
         let r1 = &resp.results[1].output;
         assert_eq!(r1["soulshot_mul"], 2.0);
         assert!((r1["c4_raw_damage"].as_f64().unwrap() - 560.0).abs() < 1e-6);
         let r2 = &resp.results[2].output;
         assert_eq!(r2["shield_outcome"], "perfect_block");
         assert_eq!(r2["final_damage"], 1.0);
+        let r2_sum = r2["shield_normal_chance_pct"].as_f64().unwrap()
+            + r2["shield_perfect_chance_pct"].as_f64().unwrap();
+        let r2_rate = r2["shield_block_rate_pct"].as_f64().unwrap().min(100.0);
+        assert!(
+            (r2_sum - r2_rate).abs() < 1e-9,
+            "physical_damage shield pct sum {r2_sum} != clamped block rate {r2_rate}"
+        );
 
         // 3. magic_damage (BSS 4x -> sqrt(1600)=40, 91*40*100/200 = 1820)
         let r3 = &resp.results[3].output;
@@ -4158,16 +4214,25 @@ mod tests {
         assert_eq!(r3["crit_roll_triggered"], true);
         assert!((r3["crit_and_damage"].as_f64().unwrap() - 7280.0).abs() < 1e-6);
 
-        // 4. hit_miss_evasion (behind + high ground > neutral 0.80, bow shield *1.3)
+        // 4. hit_miss_evasion (behind + high ground > neutral 0.80, bow shield *1.3, shield % sum == block rate)
         let r4 = &resp.results[4].output;
         assert!(r4["hit_chance"].as_f64().unwrap() > 0.85);
         assert_eq!(r4["hit_landed"], true);
-        assert!(r4["shield_block_rate_pct"].as_f64().unwrap() > 20.0);
+        let r4_rate = r4["shield_block_rate_pct"].as_f64().unwrap();
+        assert!(r4_rate > 20.0);
+        let r4_sum = r4["shield_normal_chance_pct"].as_f64().unwrap()
+            + r4["shield_perfect_chance_pct"].as_f64().unwrap();
+        assert!(
+            (r4_sum - r4_rate.min(100.0)).abs() < 1e-9,
+            "hit_miss_evasion shield pct sum {r4_sum} != clamped block rate {}",
+            r4_rate.min(100.0)
+        );
 
         // 5. blow_and_phys_skill
         let r5 = &resp.results[5].output;
         assert!(r5["phys_skill_crit_rate_permille"].as_f64().unwrap() > 0.0);
         assert_eq!(r5["phys_skill_crit_rolled"], true);
+        assert!(r5["c4_blow_raw_damage"].as_f64().unwrap() > 0.0);
         assert_eq!(r5["overhit_eligible"], true);
         assert!(r5["c4_overhit_bonus_exp"].as_f64().unwrap() > 0.0);
 
@@ -4237,6 +4302,78 @@ mod tests {
             "queries": [{ "kind": "dispel_cancel", "mode": "unknown_op" }]
         });
         assert!(eval_formulas_json(&bad_dispel.to_string(), Path::new("/nonexistent")).is_err());
+
+        // Additional regression checks: armor enchant default + full-body slot 15 + 2H magic/fighter blunt,
+        // contradictory enchant kind, invalid equipped_grade, and one-sided regen weight inputs.
+        let extra_ok = serde_json::json!({
+            "queries": [
+                {
+                    "id": "armor_full_body_safe3",
+                    "kind": "enchant_weapon_armor",
+                    "is_weapon": false,
+                    "slot": 15,
+                    "grade": "A",
+                    "enchant_level": 3
+                },
+                {
+                    "id": "armor_chest_unsafe3",
+                    "kind": "enchant_weapon_armor",
+                    "is_weapon": false,
+                    "slot": 10,
+                    "grade": "A",
+                    "enchant_level": 3
+                },
+                {
+                    "id": "twohand_magic_blunt",
+                    "kind": "enchant_weapon_armor",
+                    "is_weapon": true,
+                    "item_id": 6366,
+                    "item_kind": "Weapon.TwoHandBlunt",
+                    "slot": 14,
+                    "grade": "S",
+                    "enchant_level": 4,
+                    "base_p_atk": 274.0,
+                    "base_m_atk": 175.0
+                },
+                {
+                    "id": "twohand_fighter_blunt",
+                    "kind": "enchant_weapon_armor",
+                    "is_weapon": true,
+                    "item_id": 6369,
+                    "item_kind": "Weapon.TwoHandBlunt",
+                    "slot": 14,
+                    "grade": "S",
+                    "enchant_level": 4,
+                    "base_p_atk": 342.0,
+                    "base_m_atk": 132.0
+                }
+            ]
+        });
+        let extra_resp = eval_formulas_json(&extra_ok.to_string(), Path::new("/nonexistent"))
+            .expect("evaluate armor + 2H blunt regressions");
+        assert_eq!(extra_resp.results[0].output["category"], "armor");
+        assert_eq!(extra_resp.results[0].output["is_safe_next_step"], true);
+        assert_eq!(extra_resp.results[0].output["p_def_bonus"], 3);
+        assert_eq!(extra_resp.results[1].output["is_safe_next_step"], false);
+        assert_eq!(extra_resp.results[2].output["is_magic_weapon"], true);
+        assert_eq!(extra_resp.results[2].output["enchant_class"], l2_c4_rules_core::ENCHANT_CLASS_ONE_HAND_OR_STAFF);
+        assert_eq!(extra_resp.results[3].output["is_magic_weapon"], false);
+        assert_eq!(extra_resp.results[3].output["enchant_class"], l2_c4_rules_core::ENCHANT_CLASS_TWO_HAND_DUAL_FIST_POLE);
+
+        let bad_enchant_mismatch = serde_json::json!({
+            "queries": [{ "kind": "enchant_weapon_armor", "is_weapon": false, "item_kind": "Weapon.Sword" }]
+        });
+        assert!(eval_formulas_json(&bad_enchant_mismatch.to_string(), Path::new("/nonexistent")).is_err());
+
+        let bad_equipped_grade = serde_json::json!({
+            "queries": [{ "kind": "weight_and_grade_penalty", "equipped_grade": "Z" }]
+        });
+        assert!(eval_formulas_json(&bad_equipped_grade.to_string(), Path::new("/nonexistent")).is_err());
+
+        let one_sided_weight = serde_json::json!({
+            "queries": [{ "kind": "regen_hp_mp_cp", "weight_load": 50000.0 }]
+        });
+        assert!(eval_formulas_json(&one_sided_weight.to_string(), Path::new("/nonexistent")).is_err());
 
         // Extreme non-finite input guard check on direct EvalFormulasRequest.
         let nan_phys = EvalFormulasRequest {

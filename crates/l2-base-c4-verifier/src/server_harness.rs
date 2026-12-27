@@ -37,7 +37,13 @@ pub fn parse_host_port(raw: &str, flag_name: &str) -> Result<(String, u16), Stri
                 "Invalid IPv6 endpoint '{trimmed}' for {flag_name} (expected [host]:port)"
             ));
         };
-        (h.trim(), after.trim())
+        let h_trimmed = h.trim();
+        if h_trimmed.parse::<std::net::Ipv6Addr>().is_err() {
+            return Err(format!(
+                "Invalid IPv6 address '[{h_trimmed}]' for {flag_name}"
+            ));
+        }
+        (h_trimmed, after.trim())
     } else {
         let Some((h, p)) = trimmed.rsplit_once(':') else {
             return Err(format!(
@@ -906,8 +912,13 @@ mod tests {
         assert!(sink.lock().unwrap().saw_bots_disabled_ready);
     }
 
+    static EXTERNAL_OVERRIDE_TEST_LOCK: Mutex<()> = Mutex::new(());
+
     #[test]
     fn external_endpoints_attach_without_spawning_and_validate_host_port() {
+        let _lock = EXTERNAL_OVERRIDE_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let ep = ExternalEndpoints::parse("127.0.0.1:2106", "[::1]:7777").unwrap();
         assert_eq!(ep.auth_host, "127.0.0.1");
         assert_eq!(ep.auth_port, 2106);
@@ -916,11 +927,12 @@ mod tests {
         assert_eq!(ep.auth_addr_string(), "127.0.0.1:2106");
         assert_eq!(ep.game_addr_string(), "[::1]:7777");
 
-        // Negative controls on malformed endpoints.
+        // Negative controls on malformed endpoints (including non-IPv6 bracketed host).
         assert!(ExternalEndpoints::parse("127.0.0.1:0", "127.0.0.1:7777").is_err());
         assert!(ExternalEndpoints::parse("127.0.0.1", "127.0.0.1:7777").is_err());
         assert!(ExternalEndpoints::parse(":2106", "127.0.0.1:7777").is_err());
         assert!(ExternalEndpoints::parse("::1:2106", "127.0.0.1:7777").is_err());
+        assert!(ExternalEndpoints::parse("[not-ipv6]:2106", "127.0.0.1:7777").is_err());
 
         // Scoped override makes spawn_custom attach without requiring a binary on disk.
         {

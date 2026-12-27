@@ -418,7 +418,13 @@ fn blowfish_recv(stream: &mut TcpStream, cipher: &BlowfishCipher) -> Result<Vec<
     Ok(body)
 }
 
-fn resolve_wire_socket_addr(host: &str, port: u16, is_auth: bool) -> Result<SocketAddr, String> {
+fn connect_wire_tcp(
+    host: &str,
+    port: u16,
+    is_auth: bool,
+    label: &str,
+    timeout: Duration,
+) -> Result<TcpStream, String> {
     let (eff_host, eff_port) = if host == "127.0.0.1" {
         if let Some(ep) = crate::server_harness::active_external_endpoints() {
             if is_auth {
@@ -432,13 +438,34 @@ fn resolve_wire_socket_addr(host: &str, port: u16, is_auth: bool) -> Result<Sock
     } else {
         (host.to_string(), port)
     };
-    if let Ok(ip) = eff_host.parse::<std::net::IpAddr>() {
-        return Ok(SocketAddr::new(ip, eff_port));
+    let addrs: Vec<SocketAddr> = if let Ok(ip) = eff_host.parse::<std::net::IpAddr>() {
+        vec![SocketAddr::new(ip, eff_port)]
+    } else {
+        std::net::ToSocketAddrs::to_socket_addrs(&(eff_host.as_str(), eff_port))
+            .map_err(|e| format!("Failed resolving {label} address {eff_host}:{eff_port}: {e}"))?
+            .collect()
+    };
+    if addrs.is_empty() {
+        return Err(format!(
+            "Address {eff_host}:{eff_port} for {label} resolved to no socket addresses"
+        ));
     }
-    std::net::ToSocketAddrs::to_socket_addrs(&(eff_host.as_str(), eff_port))
-        .map_err(|e| format!("Failed resolving address {eff_host}:{eff_port}: {e}"))?
-        .next()
-        .ok_or_else(|| format!("Address {eff_host}:{eff_port} resolved to no socket addresses"))
+    let mut last_err = None;
+    for addr in &addrs {
+        match TcpStream::connect_timeout(addr, timeout) {
+            Ok(stream) => return Ok(stream),
+            Err(e) => last_err = Some((*addr, e)),
+        }
+    }
+    match last_err {
+        Some((addr, err)) => Err(format!(
+            "Failed connecting to {label} {eff_host}:{eff_port} (tried {} addr(s), last {addr}): {err}",
+            addrs.len()
+        )),
+        None => Err(format!(
+            "Address {eff_host}:{eff_port} for {label} resolved to no socket addresses"
+        )),
+    }
 }
 
 /// Performs the full L2 C4 LoginServer handshake (`InitLS -> AuthGG -> AuthLogin -> ServerList -> GameLogin`).
@@ -450,9 +477,7 @@ pub fn authenticate_login_server(
     blowfish_key: &str,
     timeout: Duration,
 ) -> Result<LoginTicket, String> {
-    let addr = resolve_wire_socket_addr(host, auth_port, true)?;
-    let mut stream = TcpStream::connect_timeout(&addr, timeout)
-        .map_err(|e| format!("Failed connecting to AuthServer {addr}: {e}"))?;
+    let mut stream = connect_wire_tcp(host, auth_port, true, "AuthServer", timeout)?;
     stream
         .set_nodelay(true)
         .map_err(|e| format!("Failed setting TCP_NODELAY on AuthServer socket: {e}"))?;
@@ -643,9 +668,7 @@ impl C4WireClient {
         game_port: u16,
         timeout: Duration,
     ) -> Result<Self, String> {
-        let addr = resolve_wire_socket_addr(host, game_port, false)?;
-        let mut stream = TcpStream::connect_timeout(&addr, timeout)
-            .map_err(|e| format!("Failed connecting to GameServer {addr}: {e}"))?;
+        let mut stream = connect_wire_tcp(host, game_port, false, "GameServer", timeout)?;
         stream
             .set_nodelay(true)
             .map_err(|e| format!("Failed setting TCP_NODELAY on GameServer socket: {e}"))?;
@@ -5649,5 +5672,30 @@ mod tests {
         let mut huge_cnt = msl;
         huge_cnt[13..17].copy_from_slice(&999i32.to_le_bytes());
         assert!(decode_magic_skill_launched(&huge_cnt).is_err());
+    }
+
+    #[test]
+    fn connect_wire_tcp_resolves_all_localhost_addrs_and_reports_failure() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind ipv4 loopback");
+        let port = listener.local_addr().expect("local_addr").port();
+        let stream = connect_wire_tcp(
+            "localhost",
+            port,
+            false,
+            "TestServer",
+            Duration::from_secs(2),
+        )
+        .expect("localhost must fall back to ipv4 loopback listener");
+        drop(stream);
+        drop(listener);
+        let err = connect_wire_tcp(
+            "127.0.0.1",
+            port,
+            false,
+            "TestServer",
+            Duration::from_millis(500),
+        )
+        .unwrap_err();
+        assert!(err.contains("Failed connecting to TestServer"));
     }
 }
