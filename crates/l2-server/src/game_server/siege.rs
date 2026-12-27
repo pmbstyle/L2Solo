@@ -1312,11 +1312,10 @@ const fn castle_function_lease_ms(func_type: i32) -> i64 {
 }
 const SIEGE_STRUCTURE_TICK_INTERVAL_MS: u64 = 1_000;
 
-pub(super) const CASTLE_FUNC_TELEPORT: i32 = 1;
-pub(super) const CASTLE_FUNC_SUPPORT: i32 = 2;
-pub(super) const CASTLE_FUNC_HP_REGEN: i32 = 3;
-pub(super) const CASTLE_FUNC_MP_REGEN: i32 = 4;
-const CASTLE_FUNC_EXP_RESTORE: i32 = 5;
+pub(super) use l2_siege_core::rules::{
+    CASTLE_FUNC_HP_REGEN, CASTLE_FUNC_MP_REGEN, CASTLE_FUNC_SUPPORT, CASTLE_FUNC_TELEPORT,
+};
+use l2_siege_core::rules::CASTLE_FUNC_EXP_RESTORE;
 
 /// Runtime state for a single attackable castle door.
 #[derive(Clone, Debug)]
@@ -3532,30 +3531,7 @@ pub(super) fn tick_siege_structures(
 
 /// `(cost_adena, rate)` for a castle function `(func_type, level)`.
 pub(super) fn castle_function_spec(func_type: i32, level: i32) -> Option<(i64, i64)> {
-    match (func_type, level) {
-        (CASTLE_FUNC_TELEPORT, 1) => Some((7_000, 1)),
-        (CASTLE_FUNC_TELEPORT, 2) => Some((14_000, 2)),
-        (CASTLE_FUNC_SUPPORT, 1) => Some((7_000, 1)),
-        (CASTLE_FUNC_SUPPORT, 2) => Some((21_000, 2)),
-        (CASTLE_FUNC_SUPPORT, 3) => Some((37_000, 3)),
-        (CASTLE_FUNC_SUPPORT, 4) => Some((52_000, 4)),
-        (CASTLE_FUNC_HP_REGEN, 1) => Some((1_000, 80)),
-        (CASTLE_FUNC_HP_REGEN, 2) => Some((1_500, 120)),
-        (CASTLE_FUNC_HP_REGEN, 3) => Some((2_250, 180)),
-        (CASTLE_FUNC_HP_REGEN, 4) => Some((3_270, 240)),
-        (CASTLE_FUNC_HP_REGEN, 5) => Some((5_166, 300)),
-        (CASTLE_FUNC_MP_REGEN, 1) => Some((2_000, 5)),
-        (CASTLE_FUNC_MP_REGEN, 2) => Some((6_500, 15)),
-        (CASTLE_FUNC_MP_REGEN, 3) => Some((13_750, 30)),
-        (CASTLE_FUNC_MP_REGEN, 4) => Some((20_000, 40)),
-        (CASTLE_FUNC_MP_REGEN, 5) => Some((24_000, 50)),
-        (CASTLE_FUNC_EXP_RESTORE, 1) => Some((9_000, 15)),
-        (CASTLE_FUNC_EXP_RESTORE, 2) => Some((15_000, 25)),
-        (CASTLE_FUNC_EXP_RESTORE, 3) => Some((21_000, 35)),
-        (CASTLE_FUNC_EXP_RESTORE, 4) => Some((30_000, 50)),
-        (CASTLE_FUNC_EXP_RESTORE, 5) => Some((30_000, 65)),
-        _ => None,
-    }
+    l2_siege_core::rules::castle_function_spec(func_type, level)
 }
 
 /// Computes the C4 residence tax reporter split for `castle_id` using Aden's live ownership state.

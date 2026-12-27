@@ -683,6 +683,57 @@ pub fn evaluate_siege_guard_respawn(
     (outer_breached, allowed, blocked)
 }
 
+/// Castle function type IDs persisted in `castle_functions`.
+pub const CASTLE_FUNC_TELEPORT: i32 = 1;
+pub const CASTLE_FUNC_SUPPORT: i32 = 2;
+pub const CASTLE_FUNC_HP_REGEN: i32 = 3;
+pub const CASTLE_FUNC_MP_REGEN: i32 = 4;
+pub const CASTLE_FUNC_EXP_RESTORE: i32 = 5;
+
+/// `(cost_adena, rate)` for a canonical C4 castle function `(func_type, level)`.
+#[inline]
+pub const fn castle_function_spec(func_type: i32, level: i32) -> Option<(i64, i64)> {
+    match (func_type, level) {
+        (CASTLE_FUNC_TELEPORT, 1) => Some((7_000, 1)),
+        (CASTLE_FUNC_TELEPORT, 2) => Some((14_000, 2)),
+        (CASTLE_FUNC_SUPPORT, 1) => Some((7_000, 1)),
+        (CASTLE_FUNC_SUPPORT, 2) => Some((21_000, 2)),
+        (CASTLE_FUNC_SUPPORT, 3) => Some((37_000, 3)),
+        (CASTLE_FUNC_SUPPORT, 4) => Some((52_000, 4)),
+        (CASTLE_FUNC_HP_REGEN, 1) => Some((1_000, 80)),
+        (CASTLE_FUNC_HP_REGEN, 2) => Some((1_500, 120)),
+        (CASTLE_FUNC_HP_REGEN, 3) => Some((2_250, 180)),
+        (CASTLE_FUNC_HP_REGEN, 4) => Some((3_270, 240)),
+        (CASTLE_FUNC_HP_REGEN, 5) => Some((5_166, 300)),
+        (CASTLE_FUNC_MP_REGEN, 1) => Some((2_000, 5)),
+        (CASTLE_FUNC_MP_REGEN, 2) => Some((6_500, 15)),
+        (CASTLE_FUNC_MP_REGEN, 3) => Some((13_750, 30)),
+        (CASTLE_FUNC_MP_REGEN, 4) => Some((20_000, 40)),
+        (CASTLE_FUNC_MP_REGEN, 5) => Some((24_000, 50)),
+        (CASTLE_FUNC_EXP_RESTORE, 1) => Some((9_000, 15)),
+        (CASTLE_FUNC_EXP_RESTORE, 2) => Some((15_000, 25)),
+        (CASTLE_FUNC_EXP_RESTORE, 3) => Some((21_000, 35)),
+        (CASTLE_FUNC_EXP_RESTORE, 4) => Some((30_000, 50)),
+        (CASTLE_FUNC_EXP_RESTORE, 5) => Some((30_000, 65)),
+        _ => None,
+    }
+}
+
+/// Evaluates `(cost_adena, regen_multiplier, bonus_pct)` for a castle HP/MP regen
+/// function level (`1..=5`), returning `(None, 1.0, 0)` for inactive/unknown levels.
+#[inline]
+pub fn evaluate_castle_regen(kind: &str, level: i32) -> (Option<i64>, f64, i64) {
+    let func_type = match kind {
+        "hp" => CASTLE_FUNC_HP_REGEN,
+        "mp" => CASTLE_FUNC_MP_REGEN,
+        _ => return (None, 1.0, 0),
+    };
+    match castle_function_spec(func_type, level) {
+        Some((cost, pct)) => (Some(cost), 1.0 + (pct as f64) / 100.0, pct),
+        None => (None, 1.0, 0),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -807,5 +858,12 @@ mod tests {
         assert_eq!(scale_siege_door_hp(633_000, f64::NAN), 633_000);
         assert_eq!(scale_siege_door_hp(10, 0.0001), 1);
         assert_eq!(scale_siege_door_hp(0, 0.5), 0);
+
+        assert_eq!(castle_function_spec(CASTLE_FUNC_HP_REGEN, 5), Some((5_166, 300)));
+        assert_eq!(castle_function_spec(CASTLE_FUNC_MP_REGEN, 3), Some((13_750, 30)));
+        assert_eq!(castle_function_spec(CASTLE_FUNC_HP_REGEN, 99), None);
+        assert_eq!(evaluate_castle_regen("hp", 5), (Some(5_166), 4.0, 300));
+        assert_eq!(evaluate_castle_regen("mp", 3), (Some(13_750), 1.3, 30));
+        assert_eq!(evaluate_castle_regen("hp", 0), (None, 1.0, 0));
     }
 }

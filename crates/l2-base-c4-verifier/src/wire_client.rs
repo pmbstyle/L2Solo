@@ -418,6 +418,29 @@ fn blowfish_recv(stream: &mut TcpStream, cipher: &BlowfishCipher) -> Result<Vec<
     Ok(body)
 }
 
+fn resolve_wire_socket_addr(host: &str, port: u16, is_auth: bool) -> Result<SocketAddr, String> {
+    let (eff_host, eff_port) = if host == "127.0.0.1" {
+        if let Some(ep) = crate::server_harness::active_external_endpoints() {
+            if is_auth {
+                (ep.auth_host, ep.auth_port)
+            } else {
+                (ep.game_host, ep.game_port)
+            }
+        } else {
+            (host.to_string(), port)
+        }
+    } else {
+        (host.to_string(), port)
+    };
+    if let Ok(ip) = eff_host.parse::<std::net::IpAddr>() {
+        return Ok(SocketAddr::new(ip, eff_port));
+    }
+    std::net::ToSocketAddrs::to_socket_addrs(&(eff_host.as_str(), eff_port))
+        .map_err(|e| format!("Failed resolving address {eff_host}:{eff_port}: {e}"))?
+        .next()
+        .ok_or_else(|| format!("Address {eff_host}:{eff_port} resolved to no socket addresses"))
+}
+
 /// Performs the full L2 C4 LoginServer handshake (`InitLS -> AuthGG -> AuthLogin -> ServerList -> GameLogin`).
 pub fn authenticate_login_server(
     host: &str,
@@ -427,9 +450,7 @@ pub fn authenticate_login_server(
     blowfish_key: &str,
     timeout: Duration,
 ) -> Result<LoginTicket, String> {
-    let addr: SocketAddr = format!("{host}:{auth_port}")
-        .parse()
-        .map_err(|e| format!("Invalid auth address {host}:{auth_port}: {e}"))?;
+    let addr = resolve_wire_socket_addr(host, auth_port, true)?;
     let mut stream = TcpStream::connect_timeout(&addr, timeout)
         .map_err(|e| format!("Failed connecting to AuthServer {addr}: {e}"))?;
     stream
@@ -622,9 +643,7 @@ impl C4WireClient {
         game_port: u16,
         timeout: Duration,
     ) -> Result<Self, String> {
-        let addr: SocketAddr = format!("{host}:{game_port}")
-            .parse()
-            .map_err(|e| format!("Invalid game address {host}:{game_port}: {e}"))?;
+        let addr = resolve_wire_socket_addr(host, game_port, false)?;
         let mut stream = TcpStream::connect_timeout(&addr, timeout)
             .map_err(|e| format!("Failed connecting to GameServer {addr}: {e}"))?;
         stream

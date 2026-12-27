@@ -7175,6 +7175,7 @@ mod tests {
             check_filter: None,
             progress: false,
             server_slots: OracleConfig::default_server_slots(),
+            external_endpoints: None,
         };
         let lobby = crate::oracles::lobby_relog::run(&cfg);
         println!("LOBBY: pass={} fail={}", lobby.pass_count, lobby.fail_count);

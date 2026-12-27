@@ -29,8 +29,7 @@ use crate::persistence::{CharacterRecord, ItemRecord};
 use super::effects::{ActiveEffect, EffectConditionalRequires};
 use super::f64_to_i32;
 
-const EXPERTISE_SKILL_ID: u32 = 239;
-const GRADE_PENALTY_RATE: f64 = 0.22;
+use l2_c4_rules_core::{grade_rank_index as rank_index, EXPERTISE_SKILL_ID, GRADE_PENALTY_RATE};
 
 /// What a passive/armor-set/item-skill rule may inspect about the actor
 /// (`SkillRequirements.js` gear + situation).
@@ -1266,17 +1265,6 @@ fn apply_grade_penalty(
         ] {
             mods.apply_stat(key, GRADE_PENALTY_RATE);
         }
-    }
-}
-
-fn rank_index(rank: &str) -> i32 {
-    match rank.trim().to_ascii_lowercase().as_str() {
-        "d" => 1,
-        "c" => 2,
-        "b" => 3,
-        "a" => 4,
-        "s" => 5,
-        _ => 0,
     }
 }
 

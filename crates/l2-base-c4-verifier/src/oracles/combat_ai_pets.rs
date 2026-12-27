@@ -5626,6 +5626,7 @@ SkillData { key: "reflectSkillMagic" },
             check_filter: None,
             progress: false,
             server_slots: OracleConfig::default_server_slots(),
+            external_endpoints: None,
         };
         assert_eq!(audit_corpse_decay_vectors(&vectors_dir).unwrap(), 11);
         assert!(audit_damage_modifier_vectors(&vectors_dir).unwrap() >= 50);
@@ -5658,6 +5659,7 @@ SkillData { key: "reflectSkillMagic" },
             check_filter: None,
             progress: false,
             server_slots: OracleConfig::default_server_slots(),
+            external_endpoints: None,
         };
         let res = run(&cfg);
         println!("COMBAT_AI_PETS: pass={} fail={}", res.pass_count, res.fail_count);

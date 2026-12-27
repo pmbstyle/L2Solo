@@ -158,6 +158,45 @@ pub fn canonical_weight_penalty_effects(load: f64, max_load: f64) -> (u8, u32, u
     (grade, run_spd_pct, regen_pct, false, blocks_move)
 }
 
+/// Passive Expertise skill ID (`239`) gating equipment grade usage.
+pub const EXPERTISE_SKILL_ID: u32 = 239;
+
+/// Grade Penalty (Skill `4267`) stat multiplier applied when wearing equipment
+/// above the learned Expertise level.
+pub const GRADE_PENALTY_RATE: f64 = 0.22;
+
+/// Maps an item grade string (`"D"|"C"|"B"|"A"|"S"`, case-insensitive) to its
+/// numeric rank `1..=5` (`0` for No-Grade / unknown).
+#[inline]
+pub fn grade_rank_index(rank: &str) -> i32 {
+    match rank.trim().to_ascii_lowercase().as_str() {
+        "d" => 1,
+        "c" => 2,
+        "b" => 3,
+        "a" => 4,
+        "s" => 5,
+        _ => 0,
+    }
+}
+
+/// Computes the C4 Grade Penalty (Expertise) level from the highest equipped
+/// item grade and learned Expertise skill level (`0` = no penalty, `1..=5` = penalty).
+#[inline]
+pub fn expertise_penalty_level(equipped_grade: &str, expertise_level: i32) -> i32 {
+    let equipped_rank = grade_rank_index(equipped_grade);
+    (equipped_rank - expertise_level.max(0)).max(0)
+}
+
+/// Returns the Grade Penalty stat multiplier (`0.22` when `penalty_level > 0`, else `1.0`).
+#[inline]
+pub fn grade_penalty_multiplier(penalty_level: i32) -> f64 {
+    if penalty_level > 0 {
+        GRADE_PENALTY_RATE
+    } else {
+        1.0
+    }
+}
+
 /// Sentinel `resist_stat` indicating no base-stat debuff resistance applies.
 pub const STAT_NONE: u8 = 255;
 
@@ -1251,5 +1290,17 @@ mod tests {
         assert_eq!(canonical_weight_penalty_effects(666.0, 1000.0), (2, 50, 50, false, false));
         assert_eq!(canonical_weight_penalty_effects(80.0, 100.0), (3, 50, 50, false, false));
         assert_eq!(canonical_weight_penalty_effects(100.0, 100.0), (4, 0, 10, false, true));
+    }
+
+    #[test]
+    fn grade_expertise_penalty_matches_c4() {
+        assert_eq!(grade_rank_index("none"), 0);
+        assert_eq!(grade_rank_index("D"), 1);
+        assert_eq!(grade_rank_index("s"), 5);
+        assert_eq!(expertise_penalty_level("S", 5), 0);
+        assert_eq!(expertise_penalty_level("A", 2), 2);
+        assert_eq!(expertise_penalty_level("D", -3), 1);
+        assert_eq!(grade_penalty_multiplier(0), 1.0);
+        assert_eq!(grade_penalty_multiplier(1), GRADE_PENALTY_RATE);
     }
 }

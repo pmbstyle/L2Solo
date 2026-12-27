@@ -18798,6 +18798,7 @@ mod tests {
             check_filter: None,
             progress: false,
             server_slots: OracleConfig::default_server_slots(),
+            external_endpoints: None,
         };
         assert_eq!(audit_drop_instance_vectors(&vectors_dir).unwrap(), 15);
         assert_eq!(audit_shop_tax_vectors(&vectors_dir).unwrap(), 54);
@@ -18872,6 +18873,7 @@ mod tests {
             check_filter: Some(filter.to_string()),
             progress: false,
             server_slots: OracleConfig::default_server_slots(),
+            external_endpoints: None,
         };
         let mut ctx_mixed_login = OracleCtx::new("clans_economy_endgame");
         ctx_mixed_login.pass("clans_economy_endgame::recipe_catalog_present", GROUP_ECON, "ok");
@@ -18930,6 +18932,7 @@ mod tests {
             check_filter: None,
             progress: false,
             server_slots: OracleConfig::default_server_slots(),
+            external_endpoints: None,
         };
         let res = run(&cfg);
         println!(

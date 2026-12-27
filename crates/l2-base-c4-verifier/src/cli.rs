@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::c4_map::DomainId;
+use crate::server_harness::{parse_host_port, ExternalEndpoints};
 
 /// Selectable live TCP smoke suite for `--ci-smoke`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -168,6 +169,8 @@ pub struct CliOptions {
     pub jobs: usize,
     pub binary: Option<PathBuf>,
     pub data_dir: Option<PathBuf>,
+    pub external_auth_addr: Option<String>,
+    pub external_game_addr: Option<String>,
     pub timeout_ms: u64,
     pub suite: SmokeSuite,
     pub skip_live: bool,
@@ -223,6 +226,8 @@ impl Default for CliOptions {
             jobs: DEFAULT_ORACLE_JOBS,
             binary: None,
             data_dir: None,
+            external_auth_addr: None,
+            external_game_addr: None,
             timeout_ms: 6000,
             suite: SmokeSuite::All,
             skip_live: false,
@@ -234,6 +239,14 @@ impl Default for CliOptions {
 }
 
 impl CliOptions {
+    pub fn external_endpoints(&self) -> Result<Option<ExternalEndpoints>, String> {
+        match (&self.external_auth_addr, &self.external_game_addr) {
+            (Some(auth), Some(game)) => Ok(Some(ExternalEndpoints::parse(auth, game)?)),
+            (None, None) => Ok(None),
+            _ => Err("--external-auth-addr and --external-game-addr must be specified together".to_string()),
+        }
+    }
+
     pub fn is_c4_mode(&self) -> bool {
         self.c4_depth_matrix
             || self.c4_economy_no_arbitrage
@@ -485,6 +498,20 @@ where
             "--data-dir" => {
                 opts.data_dir = Some(take_non_empty_path(&mut iter, "--data-dir", cwd)?);
             }
+            "--external-auth-addr" => {
+                let raw = iter
+                    .next()
+                    .ok_or_else(|| "Missing <host:port> for --external-auth-addr".to_string())?;
+                let _ = parse_host_port(raw.as_ref(), "--external-auth-addr")?;
+                opts.external_auth_addr = Some(raw.as_ref().trim().to_string());
+            }
+            "--external-game-addr" => {
+                let raw = iter
+                    .next()
+                    .ok_or_else(|| "Missing <host:port> for --external-game-addr".to_string())?;
+                let _ = parse_host_port(raw.as_ref(), "--external-game-addr")?;
+                opts.external_game_addr = Some(raw.as_ref().trim().to_string());
+            }
             "--timeout-ms" => {
                 let raw = iter
                     .next()
@@ -645,8 +672,25 @@ where
         if saw_base && !opts.clippy_diff {
             return Err("--base requires --clippy-diff".to_string());
         }
-        if opts.ci_smoke && opts.binary.is_none() {
-            return Err("--ci-smoke requires --binary <path>".to_string());
+        if opts.external_auth_addr.is_some() != opts.external_game_addr.is_some() {
+            return Err(
+                "--external-auth-addr and --external-game-addr must be specified together"
+                    .to_string(),
+            );
+        }
+        let has_external_endpoints =
+            opts.external_auth_addr.is_some() && opts.external_game_addr.is_some();
+        if has_external_endpoints && !(opts.ci_smoke || opts.module.is_some()) {
+            return Err(
+                "--external-auth-addr and --external-game-addr require --ci-smoke or --module <name>"
+                    .to_string(),
+            );
+        }
+        if opts.ci_smoke && opts.binary.is_none() && !has_external_endpoints {
+            return Err(
+                "--ci-smoke requires --binary <path> (or --external-auth-addr + --external-game-addr)"
+                    .to_string(),
+            );
         }
         if opts.strict && opts.binary.is_some() {
             return Err(
@@ -717,6 +761,8 @@ pub fn help_text() -> &'static str {
      \x20 --jobs <1..12>               Max concurrent live l2-server processes (default: 6)\n\
      \x20 --binary <path>              Path to native l2-server binary\n\
      \x20 --data-dir <path>            Static C4 data directory (default: <repo>/data)\n\
+     \x20 --external-auth-addr <h:p>   Connect TCP clients to an external AuthServer (requires --external-game-addr)\n\
+     \x20 --external-game-addr <h:p>   Connect TCP clients to an external GameServer (requires --external-auth-addr)\n\
      \x20 --timeout-ms <ms>            Client packet timeout in ms (default: 6000, range: 500..=300000)\n\
      \x20 --suite <name>               Smoke suite: all|exp|party-trade|no-bots|death-quest|echelon2|e2e|npc-dialog\n\
      \x20 --skip-live                  Skip isolated --no-default-features live /observer/api/perf probe\n\
@@ -771,5 +817,50 @@ mod tests {
         assert_eq!(ef.data_dir, Some(PathBuf::from("/tmp/data")));
         assert!(parse_args(["--in", "q.json"], cwd).is_err());
         assert!(parse_args(["--eval-formulas", "--ci-guard"], cwd).is_err());
+
+        // External endpoint proxy flags: both required together, valid for --ci-smoke and --module.
+        let ext_mod = parse_args(
+            [
+                "--module",
+                "lobby_relog",
+                "--external-auth-addr",
+                "127.0.0.1:12106",
+                "--external-game-addr",
+                "127.0.0.1:17777",
+            ],
+            cwd,
+        )
+        .unwrap();
+        let ep = ext_mod.external_endpoints().unwrap().expect("external endpoints");
+        assert_eq!(ep.auth_host, "127.0.0.1");
+        assert_eq!(ep.auth_port, 12106);
+        assert_eq!(ep.game_host, "127.0.0.1");
+        assert_eq!(ep.game_port, 17777);
+
+        let ext_smoke = parse_args(
+            [
+                "--ci-smoke",
+                "--suite",
+                "exp",
+                "--external-auth-addr",
+                "localhost:2106",
+                "--external-game-addr",
+                "[::1]:7777",
+            ],
+            cwd,
+        )
+        .unwrap();
+        assert!(ext_smoke.ci_smoke);
+        assert!(ext_smoke.binary.is_none());
+        assert!(ext_smoke.external_endpoints().unwrap().is_some());
+
+        // Reject setting only one of the two external flags.
+        assert!(parse_args(["--module", "lobby_relog", "--external-auth-addr", "127.0.0.1:2106"], cwd).is_err());
+        assert!(parse_args(["--module", "lobby_relog", "--external-game-addr", "127.0.0.1:7777"], cwd).is_err());
+        assert!(parse_args(["--ci-smoke", "--binary", "/tmp/l2", "--external-auth-addr", "127.0.0.1:2106"], cwd).is_err());
+        // Reject malformed host:port or unsupported mode.
+        assert!(parse_args(["--module", "lobby_relog", "--external-auth-addr", "127.0.0.1:0", "--external-game-addr", "127.0.0.1:7777"], cwd).is_err());
+        assert!(parse_args(["--module", "lobby_relog", "--external-auth-addr", "badaddr", "--external-game-addr", "127.0.0.1:7777"], cwd).is_err());
+        assert!(parse_args(["--report", "--external-auth-addr", "127.0.0.1:2106", "--external-game-addr", "127.0.0.1:7777"], cwd).is_err());
     }
 }

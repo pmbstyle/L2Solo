@@ -177,7 +177,7 @@ fn main() -> ExitCode {
         } else {
             let c = &res.counts;
             println!(
-                "OK: dumped C4 catalog to {} ({} bytes: {} items, {} skills [{} active / {} passive / {} switch / {} npc], {} NPCs, {} shops, {} multisell lists, {} recipes, {} registered / {} disabled quests, {} C->S + {} S->C opcodes)",
+                "OK: dumped C4 catalog to {} ({} bytes: {} items, {} skills [{} active / {} passive / {} switch / {} npc], {} NPCs, {} shops, {} multisell lists, {} recipes, {} registered / {} disabled quests, {} teleports, {} C->S + {} S->C opcodes)",
                 res.out_path,
                 res.bytes_written,
                 c.items,
@@ -192,6 +192,7 @@ fn main() -> ExitCode {
                 c.recipes,
                 c.registered_quests,
                 c.disabled_quests,
+                c.teleports,
                 c.opcodes_c2s,
                 c.opcodes_s2c,
             );
@@ -762,15 +763,31 @@ fn main() -> ExitCode {
     }
 
     if opts.ci_smoke {
-        let Some(binary_path) = opts.binary else {
-            eprintln!("Error: --ci-smoke requires --binary <path>");
-            return ExitCode::from(2);
+        let external_endpoints = match opts.external_endpoints() {
+            Ok(ep) => ep,
+            Err(err) => {
+                eprintln!("Error: {err}");
+                return ExitCode::from(2);
+            }
+        };
+        let binary_path = match (opts.binary, &external_endpoints) {
+            (Some(b), _) => b,
+            (None, Some(ep)) => PathBuf::from(format!(
+                "external://{}/{}",
+                ep.auth_addr_string(),
+                ep.game_addr_string()
+            )),
+            (None, None) => {
+                eprintln!("Error: --ci-smoke requires --binary <path>");
+                return ExitCode::from(2);
+            }
         };
         let smoke_cfg = SmokeConfig {
             repo_root: repo_root.clone(),
             binary_path,
             data_dir: opts.data_dir,
             timeout: Duration::from_millis(opts.timeout_ms),
+            external_endpoints,
         };
         let report = run_smokes(&smoke_cfg, opts.suite, opts.json);
         let serialized = match serde_json::to_string_pretty(&report) {
@@ -807,8 +824,21 @@ fn main() -> ExitCode {
                 return ExitCode::from(2);
             }
         }
+        let external_endpoints = match opts.external_endpoints() {
+            Ok(ep) => ep,
+            Err(err) => {
+                eprintln!("Error: {err}");
+                return ExitCode::from(2);
+            }
+        };
         let binary_path = if let Some(explicit_bin) = opts.binary {
             explicit_bin
+        } else if let Some(ep) = &external_endpoints {
+            PathBuf::from(format!(
+                "external://{}/{}",
+                ep.auth_addr_string(),
+                ep.game_addr_string()
+            ))
         } else {
             let build = run_build_and_tree(&repo_root, true);
             if build.status != "PASS" {
@@ -822,6 +852,11 @@ fn main() -> ExitCode {
             PathBuf::from(build.binary_path)
         };
         let data_dir = opts.data_dir.unwrap_or_else(|| repo_root.join("data"));
+        let effective_jobs = if external_endpoints.is_some() {
+            1
+        } else {
+            opts.jobs
+        };
         let config = OracleConfig {
             repo_root,
             binary_path,
@@ -829,7 +864,8 @@ fn main() -> ExitCode {
             timeout: Duration::from_millis(opts.timeout_ms),
             check_filter: opts.check_filter,
             progress: !opts.json,
-            server_slots: ServerSlotGate::new(opts.jobs),
+            server_slots: ServerSlotGate::new(effective_jobs),
+            external_endpoints,
         };
         let result = run_oracle_module(module, &config);
         let serialized = match serde_json::to_string_pretty(&result) {

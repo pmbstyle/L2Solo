@@ -35,6 +35,7 @@ use serde::Serialize;
 
 use crate::checker::ConformanceReportResult;
 use crate::cli::{OracleModuleName, DEFAULT_ORACLE_JOBS};
+use crate::server_harness::{ExternalEndpoints, ScopedExternalEndpointsGuard};
 
 /// Verdict status for one oracle check.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -173,6 +174,8 @@ pub struct OracleConfig {
     pub progress: bool,
     /// Shared concurrency gate limiting simultaneous live `l2-server` child processes.
     pub server_slots: Arc<ServerSlotGate>,
+    /// Optional external Auth/Game endpoint pair (bypasses spawning `l2-server`).
+    pub external_endpoints: Option<ExternalEndpoints>,
 }
 
 impl OracleConfig {
@@ -403,6 +406,10 @@ pub fn run_exhaustive_sweeps(config: &OracleConfig) -> OracleModuleResult {
 
 /// Runs one diagnostic live TCP & catalog oracle module without short-circuiting.
 pub fn run_oracle_module(module: OracleModuleName, config: &OracleConfig) -> OracleModuleResult {
+    let _external_guard = config
+        .external_endpoints
+        .clone()
+        .map(ScopedExternalEndpointsGuard::enter);
     match module {
         OracleModuleName::LobbyRelog => lobby_relog::run(config),
         OracleModuleName::TownNpcs => town_npcs::run(config),

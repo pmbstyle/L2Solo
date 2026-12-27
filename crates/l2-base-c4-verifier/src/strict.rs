@@ -591,6 +591,7 @@ pub fn run_strict(
             check_filter: None,
             progress: false,
             server_slots: ServerSlotGate::new(jobs),
+            external_endpoints: None,
         };
         let oracle_suite = run_all_oracles(&cfg);
         let perf_env = oracle_env();

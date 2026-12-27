@@ -17,6 +17,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
 use crate::cli::SmokeSuite;
+use crate::server_harness::{ExternalEndpoints, ScopedExternalEndpointsGuard};
 use crate::wire_client::{
     decode_npc_info_header, decode_system_message, decode_user_info_header, C4WireClient,
     LoggedPacket, NpcInfoHeader, SysMsgParam, SystemMessagePacket, UserInfoHeader,
@@ -29,6 +30,7 @@ pub struct SmokeConfig {
     pub binary_path: PathBuf,
     pub data_dir: Option<PathBuf>,
     pub timeout: Duration,
+    pub external_endpoints: Option<ExternalEndpoints>,
 }
 
 impl SmokeConfig {
@@ -106,6 +108,10 @@ impl SuiteCtx {
 
 /// Runs the selected smoke suite(s) and returns the aggregate report.
 pub fn run_smokes(config: &SmokeConfig, suite: SmokeSuite, json_mode: bool) -> SmokeRunReport {
+    let _external_guard = config
+        .external_endpoints
+        .clone()
+        .map(ScopedExternalEndpointsGuard::enter);
     let list: Vec<SmokeSuite> = match suite {
         SmokeSuite::All => vec![
             SmokeSuite::Exp,

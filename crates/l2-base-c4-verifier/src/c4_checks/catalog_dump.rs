@@ -15,6 +15,12 @@ use serde::Serialize;
 use serde_json::Value;
 
 use l2_c4_protocol::game_requests::{decode_game_request, GameRequest, RequestDecodeError};
+use l2_c4_rules_core::{
+    condition_flags_hold, COND_HP_PCT_AT_MOST, COND_MOVING, COND_NIGHT, COND_NOT_SEATED,
+    COND_SEATED, COND_WALKING,
+};
+use l2_clan_core::clan_hall::clan_hall_teleport_destinations;
+use l2_hot_combat_core::effects::{EffectImpairments, EffectStatModifiers};
 use l2_items_core::dual_swords;
 use l2_items_core::eligibility::{is_destroyable_item, is_droppable_item, is_tradeable_item};
 use l2_items_core::fishing::{
@@ -36,7 +42,16 @@ use l2_quest_core::second_prof;
 use l2_quest_core::third_profession;
 use l2_siege_core::catalog_data::{CASTLE_DEFS, GLUDIO_DEF, SIEGE_NPC_TEMPLATES};
 use l2_siege_core::manor_data::MANOR_SEEDS;
+use l2_siege_core::olympiad::GRAND_OLYMPIAD_MANAGER_NPC_ID;
+use l2_siege_core::rift::RIFT_OUTPOST;
+use l2_skills_core::lifecycle::{
+    evaluate_active_skill_requirements, is_cleanse_skill_type, should_consume_skill_items,
+    SkillRequirementInput, SkillRequirementState,
+};
 use l2_skills_core::skill_rules::resolve_rule;
+use l2_stat_core::{
+    requirements_bitmask_holds, REQ_FLAG_ARMOR_ANY, REQ_FLAG_SET, REQ_FLAG_SHIELD, REQ_FLAG_WEAPON,
+};
 
 const ITEM_SUBDIRS: [&str; 3] = ["Armors", "Weapons", "Others"];
 
@@ -179,6 +194,7 @@ pub struct CatalogCounts {
     pub opcodes_c2s_ext: usize,
     pub opcodes_s2c: usize,
     pub opcodes_s2c_ext: usize,
+    pub teleports: usize,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -566,6 +582,28 @@ pub struct OpcodesDump {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct SkillEngineCapabilitiesDump {
+    pub implemented_effect_ops: Vec<String>,
+    pub implemented_operate_conds: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TeleportDump {
+    pub source: String,
+    pub npc_id: Option<i32>,
+    pub list_name: Option<String>,
+    pub dest_name: String,
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+    pub price: i64,
+    pub noblesse: bool,
+    pub item_id: Option<u32>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CatalogDump {
     pub schema_version: u32,
     pub counts: CatalogCounts,
@@ -586,6 +624,8 @@ pub struct CatalogDump {
     pub fishing: FishingDump,
     pub pets: PetsDump,
     pub opcodes: OpcodesDump,
+    pub skill_engine_capabilities: SkillEngineCapabilitiesDump,
+    pub teleports: Vec<TeleportDump>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -2790,6 +2830,1088 @@ fn load_opcodes(repo_root: &Path) -> OpcodesDump {
     }
 }
 
+fn unwrap_syn_expr(mut expr: &syn::Expr) -> &syn::Expr {
+    loop {
+        match expr {
+            syn::Expr::Reference(r) => expr = &r.expr,
+            syn::Expr::Group(g) => expr = &g.expr,
+            syn::Expr::Paren(p) => expr = &p.expr,
+            _ => return expr,
+        }
+    }
+}
+
+fn syn_expr_i64(expr: &syn::Expr) -> Option<i64> {
+    match unwrap_syn_expr(expr) {
+        syn::Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Int(li),
+            ..
+        }) => li.base10_parse::<i64>().ok(),
+        syn::Expr::Unary(syn::ExprUnary {
+            op: syn::UnOp::Neg(_),
+            expr: inner,
+            ..
+        }) => syn_expr_i64(inner).and_then(i64::checked_neg),
+        _ => None,
+    }
+}
+
+fn syn_expr_u32(expr: &syn::Expr) -> Option<u32> {
+    syn_expr_i64(expr).and_then(|v| u32::try_from(v).ok())
+}
+
+fn syn_expr_i32(expr: &syn::Expr) -> Option<i32> {
+    syn_expr_i64(expr).and_then(|v| i32::try_from(v).ok())
+}
+
+fn syn_expr_bool(expr: &syn::Expr) -> Option<bool> {
+    match unwrap_syn_expr(expr) {
+        syn::Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Bool(lb),
+            ..
+        }) => Some(lb.value),
+        _ => None,
+    }
+}
+
+fn syn_expr_str(expr: &syn::Expr) -> Option<String> {
+    match unwrap_syn_expr(expr) {
+        syn::Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Str(ls),
+            ..
+        }) => Some(ls.value()),
+        _ => None,
+    }
+}
+
+fn find_const_expr<'a>(file: &'a syn::File, name: &str) -> Option<&'a syn::Expr> {
+    file.items.iter().find_map(|item| match item {
+        syn::Item::Const(c) if c.ident == name => Some(c.expr.as_ref()),
+        _ => None,
+    })
+}
+
+fn collect_str_lits_from_pat(pat: &syn::Pat, out: &mut BTreeSet<String>) {
+    match pat {
+        syn::Pat::Lit(pl) => {
+            if let syn::Lit::Str(ls) = &pl.lit {
+                out.insert(ls.value());
+            }
+        }
+        syn::Pat::Or(po) => {
+            for case in &po.cases {
+                collect_str_lits_from_pat(case, out);
+            }
+        }
+        syn::Pat::Tuple(pt) => {
+            for elem in &pt.elems {
+                collect_str_lits_from_pat(elem, out);
+            }
+        }
+        syn::Pat::TupleStruct(pat_tuple) => {
+            for elem in &pat_tuple.elems {
+                collect_str_lits_from_pat(elem, out);
+            }
+        }
+        syn::Pat::Reference(pr) => collect_str_lits_from_pat(&pr.pat, out),
+        syn::Pat::Paren(pp) => collect_str_lits_from_pat(&pp.pat, out),
+        _ => {}
+    }
+}
+
+/// Extracts string literals matched in `match <expr>` arms and `matches!(..., "...")`
+/// / `== "..."` checks from the non-test portion of a Rust source file.
+fn extract_matched_string_literals(src: &str) -> BTreeSet<String> {
+    let prod = src.split("#[cfg(test)]").next().unwrap_or(src);
+    let mut out = BTreeSet::new();
+    if let Ok(parsed) = syn::parse_file(prod) {
+        struct LitCollector<'a>(&'a mut BTreeSet<String>);
+        impl<'ast> syn::visit::Visit<'ast> for LitCollector<'_> {
+            fn visit_arm(&mut self, arm: &'ast syn::Arm) {
+                collect_str_lits_from_pat(&arm.pat, self.0);
+                syn::visit::visit_arm(self, arm);
+            }
+            fn visit_expr_binary(&mut self, node: &'ast syn::ExprBinary) {
+                if matches!(node.op, syn::BinOp::Eq(_) | syn::BinOp::Ne(_)) {
+                    if let Some(s) = syn_expr_str(&node.right) {
+                        self.0.insert(s);
+                    }
+                    if let Some(s) = syn_expr_str(&node.left) {
+                        self.0.insert(s);
+                    }
+                }
+                syn::visit::visit_expr_binary(self, node);
+            }
+            fn visit_macro(&mut self, mac: &'ast syn::Macro) {
+                if mac.path.is_ident("matches") {
+                    let tokens = mac.tokens.to_string();
+                    let mut rest = tokens.as_str();
+                    while let Some(start) = rest.find('"') {
+                        let tail = &rest[start + 1..];
+                        if let Some(end) = tail.find('"') {
+                            let val = &tail[..end];
+                            if !val.is_empty() && !val.contains('\\') {
+                                self.0.insert(val.to_string());
+                            }
+                            rest = &tail[end + 1..];
+                        } else {
+                            break;
+                        }
+                    }
+                }
+                syn::visit::visit_macro(self, mac);
+            }
+        }
+        let mut collector = LitCollector(&mut out);
+        syn::visit::visit_file(&mut collector, &parsed);
+    }
+    out
+}
+
+/// Probes whether `EffectStatModifiers::apply_stat(key, val)` mutates compiled state.
+fn stat_key_mutates_modifiers(key: &str) -> bool {
+    let baseline = EffectStatModifiers::default();
+    let mut probed = EffectStatModifiers::default();
+    probed.apply_stat(key, 2.0);
+    if probed != baseline {
+        return true;
+    }
+    let mut probed2 = EffectStatModifiers::default();
+    probed2.apply_stat(key, 15.0);
+    probed2 != baseline
+}
+
+/// Probes whether `EffectImpairments::absorb_control` / `absorb_bool_stat` mutates compiled state.
+fn control_key_mutates_impairments(key: &str) -> bool {
+    let baseline = EffectImpairments::default();
+    let mut c = EffectImpairments::default();
+    c.absorb_control(key, key);
+    if c != baseline {
+        return true;
+    }
+    let mut b = EffectImpairments::default();
+    b.absorb_bool_stat(key, true);
+    b != baseline
+}
+
+/// Dynamically extracts implemented C4 skill effect operations and operate conditions
+/// from the compiled core crates (`l2-skills-core`, `l2-hot-combat-core`,
+/// `l2-c4-rules-core`, `l2-stat-core`) and `l2-server` dispatchers.
+fn load_skill_engine_capabilities(repo_root: &Path) -> SkillEngineCapabilitiesDump {
+    let mut effect_ops: BTreeSet<String> = BTreeSet::new();
+    let mut operate_conds: BTreeSet<String> = BTreeSet::new();
+
+    // 1. Inspect `l2-server` active skill & effect dispatchers (non-test code).
+    let server_gs = repo_root
+        .join("crates")
+        .join("l2-server")
+        .join("src")
+        .join("game_server");
+    let mut server_lits: BTreeSet<String> = BTreeSet::new();
+    let mut server_prod_src = String::new();
+    for file_name in [
+        "skills.rs",
+        "effects.rs",
+        "blow_skills.rs",
+        "toggle_skills.rs",
+        "skill_requirements.rs",
+        "spoil_sweep.rs",
+        "summon.rs",
+        "siege.rs",
+    ] {
+        if let Ok(src) = fs::read_to_string(server_gs.join(file_name)) {
+            let prod = src.split("#[cfg(test)]").next().unwrap_or(&src);
+            server_prod_src.push_str(prod);
+            server_prod_src.push('\n');
+            server_lits.extend(extract_matched_string_literals(prod));
+        }
+    }
+
+    // Active / instant skill_type handlers actually dispatched in l2-server.
+    let skill_type_to_ops: &[(&str, &[&str])] = &[
+        ("damage", &["i_p_attack", "i_m_attack"]),
+        ("damageEffect", &["i_p_attack", "i_m_attack"]),
+        ("blow", &["i_fatal_blow", "i_backstab"]),
+        ("deathLink", &["i_death_link"]),
+        ("fatal", &["i_p_attack"]),
+        ("drain", &["i_hp_drain"]),
+        ("charge", &["i_energy_attack", "i_focus_energy"]),
+        ("heal", &["i_heal"]),
+        ("healStatic", &["i_heal"]),
+        ("healHot", &["i_heal", "t_hp"]),
+        ("healCleanse", &["i_heal", "i_dispel_by_category"]),
+        ("healPercent", &["i_hp_per_max"]),
+        ("manaHeal", &["i_mp_by_level"]),
+        ("manaRecharge", &["i_mp_by_level"]),
+        ("manaHealPercent", &["i_mp_per_max"]),
+        ("combatPointHeal", &["i_cp"]),
+        ("combatPointDamage", &["i_cp_per_max"]),
+        ("balanceLife", &["i_balance_life"]),
+        ("resurrect", &["i_resurrection"]),
+        ("recall", &["i_escape"]),
+        ("cancel", &["i_dispel_by_category", "i_dispel_by_slot_probability"]),
+        ("bane", &["i_dispel_by_slot"]),
+        ("negate", &["i_dispel_by_category"]),
+        ("cleanse", &["i_dispel_by_category"]),
+        ("aggro", &["i_add_hate", "i_target_me"]),
+        ("aggroHate", &["i_add_hate"]),
+        ("aggroDamage", &["i_add_hate"]),
+        ("aggroReduce", &["i_delete_hate"]),
+        ("aggroReduceChar", &["i_delete_hate"]),
+        ("aggroRemove", &["i_delete_hate_of_me"]),
+        ("unlock", &["i_unlock"]),
+        ("spoil", &["i_spoil"]),
+        ("sweep", &["i_sweeper"]),
+        ("sow", &["i_sowing"]),
+        ("harvest", &["i_harvesting"]),
+        ("createItem", &["i_create_item"]),
+        ("summon", &["i_summon"]),
+        ("giveSp", &["i_give_sp"]),
+        ("hot", &["t_hp"]),
+        ("manaHot", &["t_mp"]),
+        ("seed", &["i_seed"]),
+    ];
+    for &(st, ops) in skill_type_to_ops {
+        if server_lits.contains(st)
+            || is_cleanse_skill_type(st)
+            || should_consume_skill_items(st)
+        {
+            for &op in ops {
+                effect_ops.insert(op.to_string());
+            }
+        }
+    }
+
+    // Verified special active/toggle handlers wired in l2-server.
+    if server_prod_src.contains("turn_back") {
+        effect_ops.insert("i_bluff".to_string());
+    }
+    if server_prod_src.contains("remove_target") {
+        effect_ops.insert("i_target_cancel".to_string());
+    }
+    if server_prod_src.contains("lethal_strike") {
+        effect_ops.insert("i_lethal".to_string());
+    }
+    if server_prod_src.contains("fake_death") {
+        effect_ops.insert("i_fake_death".to_string());
+        effect_ops.insert("p_passive".to_string());
+    }
+    if server_prod_src.contains("silent_move") {
+        effect_ops.insert("p_avoid_agro".to_string());
+    }
+    if server_prod_src.contains("relaxing") {
+        effect_ops.insert("i_rest".to_string());
+    }
+    if server_prod_src.contains("mana_dot") || server_prod_src.contains("mana_hot") {
+        effect_ops.insert("t_mp".to_string());
+    }
+    if server_prod_src.contains("dot") || server_prod_src.contains("hot") {
+        effect_ops.insert("t_hp".to_string());
+    }
+
+    // 2. Dynamically verify passive/buff stat modifiers handled by compiled `EffectStatModifiers::apply_stat`.
+    let stat_key_to_ops: &[(&str, &[&str])] = &[
+        ("pAtkMul", &["p_physical_attack"]),
+        ("pAtkAdd", &["p_physical_attack"]),
+        ("mAtkMul", &["p_magical_attack"]),
+        ("mAtkAdd", &["p_magical_attack"]),
+        ("pDefMul", &["p_physical_defence"]),
+        ("pDefAdd", &["p_physical_defence"]),
+        ("mDefMul", &["p_magical_defence"]),
+        ("mDefAdd", &["p_magical_defence"]),
+        ("maxHpMul", &["p_max_hp"]),
+        ("maxHpAdd", &["p_max_hp"]),
+        ("maxMpMul", &["p_max_mp"]),
+        ("maxMpAdd", &["p_max_mp"]),
+        ("maxCpMul", &["p_max_cp"]),
+        ("maxCpAdd", &["p_max_cp"]),
+        ("pAtkSpdMul", &["p_attack_speed"]),
+        ("castSpdMul", &["p_magic_speed"]),
+        ("pAccuracyCombatAdd", &["p_hit"]),
+        ("pEvasionRateAdd", &["p_avoid"]),
+        ("pEvasionMul", &["p_avoid"]),
+        ("pCritRateMul", &["p_critical_rate"]),
+        ("pCritRateAdd", &["p_critical_rate"]),
+        ("pCritDamageMul", &["p_critical_damage"]),
+        ("pCritDamageAdd", &["p_critical_damage"]),
+        ("mCritRateMul", &["p_magic_critical_rate"]),
+        ("mCritRateAdd", &["p_magic_critical_rate"]),
+        ("runSpdAdd", &["p_speed"]),
+        ("runSpdMul", &["p_speed"]),
+        ("regHp", &["p_hp_regen"]),
+        ("regHpAdd", &["p_hp_regen"]),
+        ("regMp", &["p_mp_regen"]),
+        ("regMpAdd", &["p_mp_regen"]),
+        ("regCp", &["p_cp_regen"]),
+        ("maxLoadMul", &["p_weight_limit"]),
+        ("maxLoad", &["p_weight_limit"]),
+        ("sDefMul", &["p_shield_defence"]),
+        ("sDefAdd", &["p_shield_defence"]),
+        ("rShldMul", &["p_shield_defence_rate"]),
+        ("reflectDam", &["p_damage_shield"]),
+        ("reflectSkillMagic", &["p_reflect_skill"]),
+        ("reflectSkillPhysic", &["p_reflect_skill"]),
+        ("absorbDam", &["p_vampiric_attack"]),
+        ("mReuseMul", &["p_reuse_delay"]),
+        ("pReuseMul", &["p_reuse_delay"]),
+        ("magicalMpConsumeMul", &["p_magic_mp_cost"]),
+        ("physicalMpConsumeMul", &["p_magic_mp_cost"]),
+        ("danceMpConsumeMul", &["p_magic_mp_cost"]),
+        ("songMpConsumeMul", &["p_magic_mp_cost"]),
+        ("atkCountMaxAdd", &["p_hit_number"]),
+        ("pAtkRangeAdd", &["p_attack_range"]),
+        ("atkReuseMul", &["p_attack_speed_by_weapon"]),
+        ("gainHpMul", &["p_heal_effect"]),
+        ("gainMp", &["p_mana_charge"]),
+        ("transDam", &["p_transfer_damage_summon"]),
+        ("shieldDefAngle", &["p_360_shield_defence"]),
+        ("blowRateMul", &["p_fatal_blow_rate"]),
+        ("cancelAdd", &["p_reduce_cancel"]),
+        ("breathAdd", &["p_breath"]),
+        ("fallAdd", &["p_safe_fall_height"]),
+        ("bleedResist", &["p_defence_trait"]),
+        ("poisonResist", &["p_defence_trait"]),
+        ("rootResist", &["p_defence_trait"]),
+        ("sleepResist", &["p_defence_trait"]),
+        ("mentalResist", &["p_defence_trait"]),
+        ("stunResist", &["p_defence_trait"]),
+        ("cancelResist", &["p_defence_trait"]),
+        ("fireResist", &["p_defence_attribute"]),
+        ("waterResist", &["p_defence_attribute"]),
+        ("windResist", &["p_defence_attribute"]),
+        ("earthResist", &["p_defence_attribute"]),
+        ("holyResist", &["p_defence_attribute"]),
+        ("darkResist", &["p_defence_attribute"]),
+        ("bowWpnVuln", &["p_defence_trait"]),
+        ("pAtkUndeadMul", &["p_attack_trait"]),
+        ("pAtk-dragons", &["p_attack_trait"]),
+        ("pvpPhysDmg", &["p_pvp_physical_attack_dmg_bonus"]),
+        ("pvpPhysSkillsDmg", &["p_pvp_physical_skill_dmg_bonus"]),
+        ("pvpMagicalDmg", &["p_pvp_magical_skill_dmg_bonus"]),
+        ("skillMastery", &["p_skill_mastery"]),
+        ("STR", &["p_stat_up"]),
+        ("DEX", &["p_stat_up"]),
+        ("CON", &["p_stat_up"]),
+        ("INT", &["p_stat_up"]),
+        ("WIT", &["p_stat_up"]),
+        ("MEN", &["p_stat_up"]),
+        ("expMul", &["p_exp_modify"]),
+    ];
+    for &(stat_key, ops) in stat_key_to_ops {
+        if stat_key_mutates_modifiers(stat_key) {
+            for &op in ops {
+                effect_ops.insert(op.to_string());
+            }
+        }
+    }
+
+    // 3. Dynamically verify control/impairment ops handled by compiled `EffectImpairments`.
+    let control_key_to_ops: &[(&str, &[&str])] = &[
+        ("stun", &["p_block_act"]),
+        ("sleep", &["p_block_act"]),
+        ("paralyze", &["p_block_act"]),
+        ("petrification", &["p_petrification", "p_block_act"]),
+        ("fear", &["p_fear"]),
+        ("confusion", &["p_confusion"]),
+        ("root", &["p_block_move"]),
+        ("immobile", &["p_block_move"]),
+        ("silence", &["p_block_spell"]),
+        ("magicMute", &["p_block_spell"]),
+        ("physicalMute", &["p_block_skill_physical"]),
+    ];
+    for &(ctrl, ops) in control_key_to_ops {
+        if control_key_mutates_impairments(ctrl) {
+            for &op in ops {
+                effect_ops.insert(op.to_string());
+            }
+        }
+    }
+
+    // 4. Dynamically verify operate conditions by probing compiled requirement evaluators.
+    let base_state = SkillRequirementState {
+        hp: 100.0,
+        max_hp: 100.0,
+        ..SkillRequirementState::default()
+    };
+    let req_probes: &[(&str, SkillRequirementState, SkillRequirementInput)] = &[
+        (
+            "equip_weapon",
+            SkillRequirementState { weapon_mask: 0, ..base_state },
+            SkillRequirementInput { weapons_allowed: Some(1), ..SkillRequirementInput::default() },
+        ),
+        (
+            "equip_shield",
+            SkillRequirementState { has_shield: false, ..base_state },
+            SkillRequirementInput { shield: true, ..SkillRequirementInput::default() },
+        ),
+        (
+            "remain_hp_per",
+            SkillRequirementState { hp: 90.0, max_hp: 100.0, ..base_state },
+            SkillRequirementInput { hp_percent_at_most: Some(30.0), ..SkillRequirementInput::default() },
+        ),
+        (
+            "op_stand",
+            SkillRequirementState { seated: true, ..base_state },
+            SkillRequirementInput { standing: true, ..SkillRequirementInput::default() },
+        ),
+        (
+            "op_charge",
+            SkillRequirementState { charges: 0, ..base_state },
+            SkillRequirementInput { charges: 1, ..SkillRequirementInput::default() },
+        ),
+        (
+            "op_consume_item",
+            SkillRequirementState { item_count: 0, ..base_state },
+            SkillRequirementInput { generic_reagent: true, item_count: 1, ..SkillRequirementInput::default() },
+        ),
+        (
+            "op_clan_leader",
+            SkillRequirementState { clan_leader: false, ..base_state },
+            SkillRequirementInput { clan_leader: true, ..SkillRequirementInput::default() },
+        ),
+        (
+            "op_siege_attacker",
+            SkillRequirementState { siege_attacker: false, ..base_state },
+            SkillRequirementInput { siege_attacker: true, ..SkillRequirementInput::default() },
+        ),
+        (
+            "op_elemental_seed",
+            SkillRequirementState { elemental_seeds: false, ..base_state },
+            SkillRequirementInput { elemental_seeds: true, ..SkillRequirementInput::default() },
+        ),
+        (
+            "op_night",
+            SkillRequirementState { is_night: false, ..base_state },
+            SkillRequirementInput { night: true, ..SkillRequirementInput::default() },
+        ),
+        (
+            "op_not_mounted",
+            SkillRequirementState { mounted: true, ..base_state },
+            SkillRequirementInput { spell: false, ..SkillRequirementInput::default() },
+        ),
+        (
+            "op_can_summon",
+            SkillRequirementState { summon_valid: false, ..base_state },
+            SkillRequirementInput { summon: true, ..SkillRequirementInput::default() },
+        ),
+        (
+            "op_hp_cost",
+            SkillRequirementState { is_summon: true, hp: 10.0, max_hp: 100.0, ..base_state },
+            SkillRequirementInput { hp_cost: Some(20.0), ..SkillRequirementInput::default() },
+        ),
+    ];
+    for (cond_name, state, req) in req_probes {
+        if evaluate_active_skill_requirements(state, req).is_some() {
+            operate_conds.insert((*cond_name).to_string());
+        }
+    }
+
+    // Condition flags evaluated by `l2_c4_rules_core::condition_flags_hold`.
+    if !condition_flags_hold(COND_SEATED, false, false, false, false, 100.0, 100.0, None) {
+        operate_conds.insert("op_sit".to_string());
+    }
+    if !condition_flags_hold(COND_NOT_SEATED, true, false, false, false, 100.0, 100.0, None) {
+        operate_conds.insert("op_stand".to_string());
+    }
+    if !condition_flags_hold(COND_NIGHT, false, false, false, false, 100.0, 100.0, None) {
+        operate_conds.insert("op_night".to_string());
+    }
+    if !condition_flags_hold(COND_MOVING, false, false, false, false, 100.0, 100.0, None) {
+        operate_conds.insert("op_moving".to_string());
+    }
+    if !condition_flags_hold(COND_WALKING, false, false, false, false, 100.0, 100.0, None) {
+        operate_conds.insert("op_walking".to_string());
+    }
+    if !condition_flags_hold(COND_HP_PCT_AT_MOST, false, false, false, false, 80.0, 100.0, Some(30.0)) {
+        operate_conds.insert("remain_hp_per".to_string());
+    }
+
+    // Equipment bitmask conditions evaluated by `l2_stat_core::requirements_bitmask_holds`.
+    if !requirements_bitmask_holds(REQ_FLAG_ARMOR_ANY, 0, 0, 1, 0, 0, 0, 0, 0, 0, false)
+        || !requirements_bitmask_holds(REQ_FLAG_SET, 0, 0, 0, 0, 1, 0, 0, 0, 0, false)
+    {
+        operate_conds.insert("equip_armor".to_string());
+    }
+    if !requirements_bitmask_holds(REQ_FLAG_WEAPON, 1, 0, 0, 0, 0, 0, 0, 0, 0, false) {
+        operate_conds.insert("equip_weapon".to_string());
+    }
+    if !requirements_bitmask_holds(REQ_FLAG_SHIELD, 0, 0, 0, 0, 0, 0, 0, 0, 0, false) {
+        operate_conds.insert("equip_shield".to_string());
+    }
+
+    // Server-wired runtime operate conditions in `skills.rs` / `skill_requirements.rs`.
+    if server_prod_src.contains("weight_penalty_blocks_combat_for") {
+        operate_conds.insert("op_encumbered".to_string());
+    }
+    if server_prod_src.contains("max_charges") {
+        operate_conds.insert("op_energy_max".to_string());
+    }
+    if server_prod_src.contains("bow_skill_arrow_item") {
+        operate_conds.insert("op_arrow_consume".to_string());
+    }
+    if server_prod_src.contains("is_corpse_target_kind") {
+        operate_conds.insert("op_target_corpse".to_string());
+    }
+
+    SkillEngineCapabilitiesDump {
+        implemented_effect_ops: effect_ops.into_iter().collect(),
+        implemented_operate_conds: operate_conds.into_iter().collect(),
+    }
+}
+
+/// Collects all server teleport definitions across gatekeepers, castles, clan halls,
+/// Seven Signs (priest travel, ziggurats, festival), and special teleports (Cruma Tower,
+/// Grand Boss lairs, Dimensional Rift, Olympiad stadiums) into one sorted catalog.
+fn load_teleports(repo_root: &Path, data_dir: &Path) -> Result<Vec<TeleportDump>, String> {
+    const ADENA_ID: u32 = 57;
+    const ANCIENT_ADENA_ID: u32 = 5575;
+    const NOBLESSE_GATE_PASS_ID: u32 = 6651;
+
+    let mut out: Vec<TeleportDump> = Vec::new();
+    let server_gs = repo_root
+        .join("crates")
+        .join("l2-server")
+        .join("src")
+        .join("game_server");
+
+    // 1. Parse `teleport.rs` constants via `syn` (gatekeepers, noblesse, Cruma, Ziggurats, Grand Bosses).
+    let teleport_rs_path = server_gs.join("teleport.rs");
+    if let Ok(raw_src) = fs::read_to_string(&teleport_rs_path) {
+        let prod = raw_src.split("#[cfg(test)]").next().unwrap_or(&raw_src);
+        if let Ok(file) = syn::parse_file(prod) {
+            // DESTINATIONS: &[(u32, i32, i32, i32, i64)]
+            let mut gk_dests: HashMap<u32, (i32, i32, i32, i64)> = HashMap::new();
+            if let Some(expr) = find_const_expr(&file, "DESTINATIONS") {
+                if let syn::Expr::Array(arr) = unwrap_syn_expr(expr) {
+                    for elem in &arr.elems {
+                        if let syn::Expr::Tuple(t) = unwrap_syn_expr(elem) {
+                            if t.elems.len() == 5 {
+                                if let (Some(id), Some(x), Some(y), Some(z), Some(price)) = (
+                                    syn_expr_u32(&t.elems[0]),
+                                    syn_expr_i32(&t.elems[1]),
+                                    syn_expr_i32(&t.elems[2]),
+                                    syn_expr_i32(&t.elems[3]),
+                                    syn_expr_i64(&t.elems[4]),
+                                ) {
+                                    gk_dests.insert(id, (x, y, z, price));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // GATEKEEPER_LISTS: &[(u32, &[(u32, &str)])]
+            if let Some(expr) = find_const_expr(&file, "GATEKEEPER_LISTS") {
+                if let syn::Expr::Array(arr) = unwrap_syn_expr(expr) {
+                    for elem in &arr.elems {
+                        if let syn::Expr::Tuple(t) = unwrap_syn_expr(elem) {
+                            if t.elems.len() == 2 {
+                                if let (Some(npc_id), syn::Expr::Array(rows)) = (
+                                    syn_expr_i32(&t.elems[0]),
+                                    unwrap_syn_expr(&t.elems[1]),
+                                ) {
+                                    for row in &rows.elems {
+                                        if let syn::Expr::Tuple(rt) = unwrap_syn_expr(row) {
+                                            if rt.elems.len() == 2 {
+                                                if let (Some(dest_id), Some(label)) = (
+                                                    syn_expr_u32(&rt.elems[0]),
+                                                    syn_expr_str(&rt.elems[1]),
+                                                ) {
+                                                    if let Some(&(x, y, z, price)) = gk_dests.get(&dest_id) {
+                                                        out.push(TeleportDump {
+                                                            source: "gatekeeper".to_string(),
+                                                            npc_id: Some(npc_id),
+                                                            list_name: Some(format!("gatekeeper_{npc_id}")),
+                                                            dest_name: label,
+                                                            x,
+                                                            y,
+                                                            z,
+                                                            price,
+                                                            noblesse: false,
+                                                            item_id: (price > 0).then_some(ADENA_ID),
+                                                        });
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // NOBLESSE_DESTINATIONS: &[(u32, &str, i32, i32, i32, i64)]
+            if let Some(expr) = find_const_expr(&file, "NOBLESSE_DESTINATIONS") {
+                if let syn::Expr::Array(arr) = unwrap_syn_expr(expr) {
+                    for elem in &arr.elems {
+                        if let syn::Expr::Tuple(t) = unwrap_syn_expr(elem) {
+                            if t.elems.len() == 6 {
+                                if let (Some(label), Some(x), Some(y), Some(z), Some(cost)) = (
+                                    syn_expr_str(&t.elems[1]),
+                                    syn_expr_i32(&t.elems[2]),
+                                    syn_expr_i32(&t.elems[3]),
+                                    syn_expr_i32(&t.elems[4]),
+                                    syn_expr_i64(&t.elems[5]),
+                                ) {
+                                    out.push(TeleportDump {
+                                        source: "gatekeeper".to_string(),
+                                        npc_id: None,
+                                        list_name: Some("noblesse".to_string()),
+                                        dest_name: label,
+                                        x,
+                                        y,
+                                        z,
+                                        price: cost,
+                                        noblesse: true,
+                                        item_id: Some(NOBLESSE_GATE_PASS_ID),
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // CRUMA_DESTINATIONS + CRUMA_ROUTES
+            let mut cruma_dests: HashMap<u32, (i32, i32, i32)> = HashMap::new();
+            if let Some(expr) = find_const_expr(&file, "CRUMA_DESTINATIONS") {
+                if let syn::Expr::Array(arr) = unwrap_syn_expr(expr) {
+                    for elem in &arr.elems {
+                        if let syn::Expr::Tuple(t) = unwrap_syn_expr(elem) {
+                            if t.elems.len() == 4 {
+                                if let (Some(id), Some(x), Some(y), Some(z)) = (
+                                    syn_expr_u32(&t.elems[0]),
+                                    syn_expr_i32(&t.elems[1]),
+                                    syn_expr_i32(&t.elems[2]),
+                                    syn_expr_i32(&t.elems[3]),
+                                ) {
+                                    cruma_dests.insert(id, (x, y, z));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some(expr) = find_const_expr(&file, "CRUMA_ROUTES") {
+                if let syn::Expr::Array(arr) = unwrap_syn_expr(expr) {
+                    for elem in &arr.elems {
+                        if let syn::Expr::Tuple(t) = unwrap_syn_expr(elem) {
+                            if t.elems.len() == 3 {
+                                if let (Some(npc_id), syn::Expr::Array(routes)) = (
+                                    syn_expr_i32(&t.elems[0]),
+                                    unwrap_syn_expr(&t.elems[2]),
+                                ) {
+                                    for route in &routes.elems {
+                                        if let syn::Expr::Tuple(rt) = unwrap_syn_expr(route) {
+                                            if rt.elems.len() == 2 {
+                                                if let (Some(tp_id), Some(label)) = (
+                                                    syn_expr_u32(&rt.elems[0]),
+                                                    syn_expr_str(&rt.elems[1]),
+                                                ) {
+                                                    if let Some(&(x, y, z)) = cruma_dests.get(&tp_id) {
+                                                        out.push(TeleportDump {
+                                                            source: "special".to_string(),
+                                                            npc_id: Some(npc_id),
+                                                            list_name: Some("cruma_tower".to_string()),
+                                                            dest_name: label,
+                                                            x,
+                                                            y,
+                                                            z,
+                                                            price: 0,
+                                                            noblesse: false,
+                                                            item_id: None,
+                                                        });
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ZIGGURAT_ENDPOINTS: &[ZigguratEndpoint]
+            if let Some(expr) = find_const_expr(&file, "ZIGGURAT_ENDPOINTS") {
+                if let syn::Expr::Array(arr) = unwrap_syn_expr(expr) {
+                    for elem in &arr.elems {
+                        if let syn::Expr::Struct(st) = unwrap_syn_expr(elem) {
+                            let mut npc_id = None;
+                            let mut dungeon_name = None;
+                            let mut outside = None;
+                            let mut loc_x = None;
+                            let mut loc_y = None;
+                            let mut loc_z = None;
+                            for field in &st.fields {
+                                if let syn::Member::Named(ident) = &field.member {
+                                    match ident.to_string().as_str() {
+                                        "npc_id" => npc_id = syn_expr_i32(&field.expr),
+                                        "dungeon_name" => dungeon_name = syn_expr_str(&field.expr),
+                                        "outside" => outside = syn_expr_bool(&field.expr),
+                                        "loc_x" => loc_x = syn_expr_i32(&field.expr),
+                                        "loc_y" => loc_y = syn_expr_i32(&field.expr),
+                                        "loc_z" => loc_z = syn_expr_i32(&field.expr),
+                                        _ => {}
+                                    }
+                                }
+                            }
+                            if let (
+                                Some(npc_id),
+                                Some(name),
+                                Some(outside),
+                                Some(x),
+                                Some(y),
+                                Some(z),
+                            ) = (npc_id, dungeon_name, outside, loc_x, loc_y, loc_z)
+                            {
+                                let (list_name, dir) = if outside {
+                                    ("ziggurat_enter", "Enter")
+                                } else {
+                                    ("ziggurat_exit", "Exit")
+                                };
+                                out.push(TeleportDump {
+                                    source: "seven_signs".to_string(),
+                                    npc_id: Some(npc_id),
+                                    list_name: Some(list_name.to_string()),
+                                    dest_name: format!("{name} ({dir})"),
+                                    x,
+                                    y,
+                                    z,
+                                    price: 0,
+                                    noblesse: false,
+                                    item_id: None,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+
+            // grand_boss_lair_entry match arms
+            for item in &file.items {
+                if let syn::Item::Fn(func) = item {
+                    if func.sig.ident == "grand_boss_lair_entry" {
+                        for stmt in &func.block.stmts {
+                            if let syn::Stmt::Expr(syn::Expr::Match(m), _) = stmt {
+                                for arm in &m.arms {
+                                    let npc_opt = match &arm.pat {
+                                        syn::Pat::Tuple(pt) if pt.elems.len() == 2 => {
+                                            if let syn::Pat::Lit(pl) = &pt.elems[0] {
+                                                if let syn::Lit::Int(li) = &pl.lit {
+                                                    li.base10_parse::<i32>().ok()
+                                                } else {
+                                                    None
+                                                }
+                                            } else {
+                                                None
+                                            }
+                                        }
+                                        _ => None,
+                                    };
+                                    let Some(npc_id) = npc_opt else {
+                                        continue;
+                                    };
+                                    if let syn::Expr::Call(call) = unwrap_syn_expr(&arm.body) {
+                                        if let Some(arg) = call.args.first() {
+                                            if let syn::Expr::Struct(st) = unwrap_syn_expr(arg) {
+                                                let mut stone_id = None;
+                                                let mut lair_name = None;
+                                                let mut dest = None;
+                                                for field in &st.fields {
+                                                    if let syn::Member::Named(ident) = &field.member {
+                                                        match ident.to_string().as_str() {
+                                                            "stone_id" => stone_id = syn_expr_u32(&field.expr),
+                                                            "lair_name" => lair_name = syn_expr_str(&field.expr),
+                                                            "dest" => {
+                                                                if let syn::Expr::Tuple(dt) = unwrap_syn_expr(&field.expr) {
+                                                                    if dt.elems.len() == 3 {
+                                                                        if let (Some(x), Some(y), Some(z)) = (
+                                                                            syn_expr_i32(&dt.elems[0]),
+                                                                            syn_expr_i32(&dt.elems[1]),
+                                                                            syn_expr_i32(&dt.elems[2]),
+                                                                        ) {
+                                                                            dest = Some((x, y, z));
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                            _ => {}
+                                                        }
+                                                    }
+                                                }
+                                                if let (Some(lair_name), Some((x, y, z))) = (lair_name, dest) {
+                                                    out.push(TeleportDump {
+                                                        source: "special".to_string(),
+                                                        npc_id: Some(npc_id),
+                                                        list_name: Some("grand_boss_lair".to_string()),
+                                                        dest_name: lair_name,
+                                                        x,
+                                                        y,
+                                                        z,
+                                                        price: if stone_id.is_some() { 1 } else { 0 },
+                                                        noblesse: false,
+                                                        item_id: stone_id,
+                                                    });
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Castle teleports from `data/World/c4_castle_services.json`
+    // (chamberlain travel tiers, inner castle teleporters, and mass teleporter arrivals).
+    if let Some(cs) = read_json_value_optional(&data_dir.join("World").join("c4_castle_services.json"))? {
+        if let Some(castles) = cs.get("castles").and_then(Value::as_array) {
+            for castle in castles {
+                let castle_id = val_i32(castle.get("id"), 0);
+                let mut chamberlain_npc_id: Option<i32> = None;
+                let mut mass_npc_id: Option<i32> = None;
+                if let Some(npcs) = castle.get("npcs").and_then(Value::as_array) {
+                    for npc_row in npcs {
+                        let Some(arr) = npc_row.as_array() else {
+                            continue;
+                        };
+                        let role = arr.first().and_then(Value::as_str).unwrap_or("");
+                        let npc_id = arr.get(1).and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok());
+                        match role {
+                            "chamberlain" => chamberlain_npc_id = npc_id,
+                            "mass" => mass_npc_id = npc_id,
+                            "teleporter" => {
+                                if let Some(tp_rows) = arr.get(6).and_then(Value::as_array) {
+                                    for tp in tp_rows {
+                                        if let Some(t) = tp.as_array() {
+                                            if t.len() >= 6 {
+                                                let dest_name = t[1].as_str().unwrap_or("").to_string();
+                                                let x = val_i32(Some(&t[2]), 0);
+                                                let y = val_i32(Some(&t[3]), 0);
+                                                let z = val_i32(Some(&t[4]), 0);
+                                                let price = t[5].as_i64().unwrap_or(0);
+                                                out.push(TeleportDump {
+                                                    source: "castle".to_string(),
+                                                    npc_id,
+                                                    list_name: Some(format!("castle_{castle_id}_inner")),
+                                                    dest_name,
+                                                    x,
+                                                    y,
+                                                    z,
+                                                    price,
+                                                    noblesse: false,
+                                                    item_id: (price > 0).then_some(ADENA_ID),
+                                                });
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                if let Some(travel_obj) = castle.get("travel").and_then(Value::as_object) {
+                    let sorted_tiers: BTreeMap<&String, &Value> = travel_obj.iter().collect();
+                    for (tier, rows_val) in sorted_tiers {
+                        if let Some(rows) = rows_val.as_array() {
+                            for row in rows {
+                                if let Some(r) = row.as_array() {
+                                    if r.len() >= 6 {
+                                        let dest_name = r[1].as_str().unwrap_or("").to_string();
+                                        let x = val_i32(Some(&r[2]), 0);
+                                        let y = val_i32(Some(&r[3]), 0);
+                                        let z = val_i32(Some(&r[4]), 0);
+                                        let price = r[5].as_i64().unwrap_or(0);
+                                        out.push(TeleportDump {
+                                            source: "castle".to_string(),
+                                            npc_id: chamberlain_npc_id,
+                                            list_name: Some(format!("castle_{castle_id}_tier_{tier}")),
+                                            dest_name,
+                                            x,
+                                            y,
+                                            z,
+                                            price,
+                                            noblesse: false,
+                                            item_id: (price > 0).then_some(ADENA_ID),
+                                        });
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if let Some(arrival) = castle
+                    .get("mass")
+                    .and_then(|m| m.get("arrival"))
+                    .and_then(Value::as_array)
+                {
+                    if arrival.len() >= 5 {
+                        let x1 = val_i32(Some(&arrival[0]), 0);
+                        let y1 = val_i32(Some(&arrival[1]), 0);
+                        let x2 = val_i32(Some(&arrival[2]), 0);
+                        let y2 = val_i32(Some(&arrival[3]), 0);
+                        let z = val_i32(Some(&arrival[4]), 0);
+                        out.push(TeleportDump {
+                            source: "castle".to_string(),
+                            npc_id: mass_npc_id,
+                            list_name: Some(format!("castle_{castle_id}_mass")),
+                            dest_name: format!("Castle {castle_id} Mass Teleport"),
+                            x: x1.midpoint(x2),
+                            y: y1.midpoint(y2),
+                            z,
+                            price: 0,
+                            noblesse: false,
+                            item_id: None,
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. Clan Hall teleports directly from compiled `l2_clan_core::clan_hall`.
+    for town in ["Gludio", "Gludin", "Dion", "Giran", "Aden", "Goddard"] {
+        for dest in clan_hall_teleport_destinations(town, 2) {
+            out.push(TeleportDump {
+                source: "clan_hall".to_string(),
+                npc_id: None,
+                list_name: Some(format!(
+                    "clan_hall_{}_lv{}",
+                    town.to_ascii_lowercase(),
+                    dest.min_level
+                )),
+                dest_name: dest.name.to_string(),
+                x: dest.x,
+                y: dest.y,
+                z: dest.z,
+                price: dest.fee,
+                noblesse: false,
+                item_id: (dest.fee > 0).then_some(ADENA_ID),
+            });
+        }
+    }
+
+    // 4. Seven Signs priest travel & Festival of Darkness teleports from `data/World/c4_seven_signs.json`.
+    if let Some(ss) = read_json_value_optional(&data_dir.join("World").join("c4_seven_signs.json"))? {
+        if let Some(travel) = ss.get("travel").and_then(Value::as_array) {
+            for row in travel {
+                if let Some(r) = row.as_array() {
+                    if r.len() >= 5 {
+                        let dest_name = r[0].as_str().unwrap_or("").to_string();
+                        let x = val_i32(Some(&r[1]), 0);
+                        let y = val_i32(Some(&r[2]), 0);
+                        let z = val_i32(Some(&r[3]), 0);
+                        let price = r[4].as_i64().unwrap_or(0);
+                        out.push(TeleportDump {
+                            source: "seven_signs".to_string(),
+                            npc_id: None,
+                            list_name: Some("seven_signs_priest_travel".to_string()),
+                            dest_name,
+                            x,
+                            y,
+                            z,
+                            price,
+                            noblesse: false,
+                            item_id: (price > 0).then_some(ANCIENT_ADENA_ID),
+                        });
+                    }
+                }
+            }
+        }
+        if let Some(festival) = ss.get("festival").and_then(Value::as_object) {
+            for (key, list_name, side_label) in [
+                ("DawnPlayer", "festival_dawn", "Dawn"),
+                ("DuskPlayer", "festival_dusk", "Dusk"),
+            ] {
+                if let Some(coords) = festival.get(key).and_then(Value::as_array) {
+                    for (idx, pt) in coords.iter().enumerate() {
+                        if let Some(p) = pt.as_array() {
+                            if p.len() >= 3 {
+                                out.push(TeleportDump {
+                                    source: "seven_signs".to_string(),
+                                    npc_id: None,
+                                    list_name: Some(list_name.to_string()),
+                                    dest_name: format!(
+                                        "Festival of Darkness {side_label} Bracket {}",
+                                        idx + 1
+                                    ),
+                                    x: val_i32(Some(&p[0]), 0),
+                                    y: val_i32(Some(&p[1]), 0),
+                                    z: val_i32(Some(&p[2]), 0),
+                                    price: 0,
+                                    noblesse: false,
+                                    item_id: None,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 5. Dimensional Rift Outpost (compiled `l2_siege_core::rift`) & Olympiad Stadiums (`olympiad.rs`).
+    out.push(TeleportDump {
+        source: "special".to_string(),
+        npc_id: None,
+        list_name: Some("dimensional_rift".to_string()),
+        dest_name: "Dimensional Rift Outpost".to_string(),
+        x: RIFT_OUTPOST.0,
+        y: RIFT_OUTPOST.1,
+        z: RIFT_OUTPOST.2,
+        price: 0,
+        noblesse: false,
+        item_id: None,
+    });
+
+    if let Ok(raw_oly) = fs::read_to_string(server_gs.join("olympiad.rs")) {
+        let prod = raw_oly.split("#[cfg(test)]").next().unwrap_or(&raw_oly);
+        if let Ok(file) = syn::parse_file(prod) {
+            if let Some(expr) = find_const_expr(&file, "OLYMPIAD_STADIUMS") {
+                if let syn::Expr::Array(arr) = unwrap_syn_expr(expr) {
+                    for (idx, elem) in arr.elems.iter().enumerate() {
+                        if let syn::Expr::Tuple(t) = unwrap_syn_expr(elem) {
+                            if t.elems.len() == 9 {
+                                if let (Some(sx), Some(sy), Some(sz)) = (
+                                    syn_expr_i32(&t.elems[6]),
+                                    syn_expr_i32(&t.elems[7]),
+                                    syn_expr_i32(&t.elems[8]),
+                                ) {
+                                    out.push(TeleportDump {
+                                        source: "special".to_string(),
+                                        npc_id: Some(GRAND_OLYMPIAD_MANAGER_NPC_ID as i32),
+                                        list_name: Some("olympiad_stadium".to_string()),
+                                        dest_name: format!("Olympiad Stadium {}", idx + 1),
+                                        x: sx,
+                                        y: sy,
+                                        z: sz,
+                                        price: 0,
+                                        noblesse: true,
+                                        item_id: None,
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    out.sort();
+    out.dedup();
+    Ok(out)
+}
+
 /// Builds the full deterministic runtime catalog snapshot in memory.
 pub fn build_catalog_dump(repo_root: &Path, data_dir: &Path) -> Result<CatalogDump, String> {
     if !data_dir.is_dir() {
@@ -2815,6 +3937,8 @@ pub fn build_catalog_dump(repo_root: &Path, data_dir: &Path) -> Result<CatalogDu
     let fishing = load_fishing(&items);
     let pets = load_pets(data_dir)?;
     let opcodes = load_opcodes(repo_root);
+    let skill_engine_capabilities = load_skill_engine_capabilities(repo_root);
+    let teleports = load_teleports(repo_root, data_dir)?;
 
     let skills_active = skills.iter().filter(|s| s.category == "active").count();
     let skills_passive = skills.iter().filter(|s| s.category == "passive").count();
@@ -2864,6 +3988,7 @@ pub fn build_catalog_dump(repo_root: &Path, data_dir: &Path) -> Result<CatalogDu
         opcodes_c2s_ext: opcodes.client_to_server_extended.len(),
         opcodes_s2c: opcodes.server_to_client.len(),
         opcodes_s2c_ext: opcodes.server_to_client_extended.len(),
+        teleports: teleports.len(),
     };
 
     Ok(CatalogDump {
@@ -2886,6 +4011,8 @@ pub fn build_catalog_dump(repo_root: &Path, data_dir: &Path) -> Result<CatalogDu
         fishing,
         pets,
         opcodes,
+        skill_engine_capabilities,
+        teleports,
     })
 }
 
@@ -2998,9 +4125,56 @@ mod tests {
             "fishing",
             "pets",
             "opcodes",
+            "skillEngineCapabilities",
+            "teleports",
         ] {
             assert!(parsed.get(key).is_some(), "missing top-level key `{key}`");
         }
+
+        // Verify schemaVersion stays 1, skillEngineCapabilities is non-empty sorted/deduped,
+        // and teleports covers all 5 unified server teleport sources.
+        assert_eq!(parsed["schemaVersion"], Value::from(1));
+        let eff_ops: Vec<&str> = parsed["skillEngineCapabilities"]["implementedEffectOps"]
+            .as_array()
+            .expect("implementedEffectOps array")
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        let op_conds: Vec<&str> = parsed["skillEngineCapabilities"]["implementedOperateConds"]
+            .as_array()
+            .expect("implementedOperateConds array")
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        assert!(eff_ops.len() >= 40, "expected >= 40 implementedEffectOps, got {}", eff_ops.len());
+        assert!(op_conds.len() >= 12, "expected >= 12 implementedOperateConds, got {}", op_conds.len());
+        assert!(eff_ops.windows(2).all(|w| w[0] < w[1]), "implementedEffectOps must be strictly sorted & deduplicated");
+        assert!(op_conds.windows(2).all(|w| w[0] < w[1]), "implementedOperateConds must be strictly sorted & deduplicated");
+        for want_op in ["i_p_attack", "i_m_attack", "i_fatal_blow", "p_physical_attack", "p_magical_defence", "p_block_act"] {
+            assert!(eff_ops.contains(&want_op), "missing expected effect op `{want_op}`");
+        }
+        for want_cond in ["equip_weapon", "equip_shield", "op_encumbered", "remain_hp_per"] {
+            assert!(op_conds.contains(&want_cond), "missing expected operate cond `{want_cond}`");
+        }
+
+        let teleports_arr = parsed["teleports"].as_array().expect("teleports array");
+        assert_eq!(teleports_arr.len(), res.counts.teleports);
+        assert!(teleports_arr.len() >= 250, "expected >= 250 unified teleports, got {}", teleports_arr.len());
+        let tp_sources: BTreeSet<&str> = teleports_arr
+            .iter()
+            .filter_map(|t| t["source"].as_str())
+            .collect();
+        for src in ["gatekeeper", "castle", "clan_hall", "seven_signs", "special"] {
+            assert!(tp_sources.contains(src), "missing teleport source `{src}`");
+        }
+        assert!(
+            teleports_arr.iter().any(|t| t["source"] == "gatekeeper" && t["noblesse"] == Value::Bool(true) && t["itemId"] == Value::from(6651)),
+            "expected noblesse gatekeeper teleport entries"
+        );
+        assert!(
+            teleports_arr.iter().any(|t| t["source"] == "special" && t["destName"] == "Antharas' Lair" && t["itemId"] == Value::from(3865)),
+            "expected Antharas' Lair grand boss teleport"
+        );
         let first_item = parsed["items"][0].as_object().expect("item object");
         for field in [
             "selfId",
