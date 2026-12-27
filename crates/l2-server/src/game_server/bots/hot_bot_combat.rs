@@ -2773,98 +2773,132 @@ mod tests {
         assert_eq!(after.move_started_ms, 2_000);
         assert_eq!(after.move_ends_ms, 2_000);
 
-        // Negative control: blocked straight line against real 17_25.l2j geodata +
-        // Talking Island obelisk virtual obstacle never clips through and resets
-        // stale leader target to current position.
-        let geo_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        // Negative control: blocked straight line against Talking Island obelisk virtual
+        // obstacle never clips through and resets stale leader target to current position.
+        // Always exercise a synthetic flat 17_25 region (geodata-free CI parity), and also
+        // run against real 17_25.l2j when present on disk.
+        let real_geo_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .and_then(std::path::Path::parent)
             .expect("repo root")
             .join("data")
             .join("Geodata");
-        state.geodata = crate::game_server::geodata::NativeGeodata::new(geo_dir);
-        {
-            let bot = &mut state.sim.living.bots[idx];
-            bot.loc_x = -84_250;
-            bot.loc_y = 242_700;
-            bot.loc_z = -3_720;
-            bot.target_x = -84_250;
-            bot.target_y = 243_300;
-            bot.target_z = -3_720;
-            bot.route.clear();
+        let mut geo_cases = vec![("synthetic", None)];
+        if real_geo_dir.join("17_25.l2j").is_file() {
+            geo_cases.push(("real-17_25", Some(real_geo_dir)));
         }
-        assert!(
-            !state.geodata.can_walk_straight((-84_250, 242_700, -3_720), (-84_250, 242_900, -3_720)),
-            "obelisk virtual obstacle must block straight step"
-        );
-        let ws: &mut WorldState = &mut state;
-        let blocked = super::super::tick_party_companion_follow(
-            &mut ws.sim.living,
-            &mut ws.geodata,
-            bot_id,
-            2_200,
-            100,
-            -84_250.0,
-            243_300.0,
-            -3_720.0,
-            200.0,
-        )
-        .expect("blocked outcome");
-        // Positive control: A* fallback routes around the obelisk along a walkable segment.
-        let (wx, wy, wz) = blocked
-            .moved_to
-            .expect("companion must fall back to geodata A* detour around obelisk");
-        assert!(
-            state
-                .geodata
-                .can_walk_straight((-84_250, 242_700, -3_720), (wx, wy, wz.round() as i32)),
-            "detour step must remain strictly walkable"
-        );
-        assert!(
-            state.sim.living.bots[idx].target_x != -84_250
-                || state.sim.living.bots[idx].target_y != 243_300,
-            "detour must target the A* waypoint, not the stale leader coordinate behind the obstacle"
-        );
+        for (label, maybe_dir) in geo_cases {
+            state.geodata = match maybe_dir {
+                Some(dir) => crate::game_server::geodata::NativeGeodata::new(dir),
+                None => {
+                    let mut geo = crate::game_server::geodata::NativeGeodata::new(
+                        std::path::PathBuf::from("/nonexistent-geodata-dir"),
+                    );
+                    let zb = (-3_720i16).to_le_bytes();
+                    geo.register_test_region(
+                        17,
+                        25,
+                        vec![0i32; l2_geodata_core::L2J_REGION_BLOCKS],
+                        vec![0u8, zb[0], zb[1]],
+                    )
+                    .expect("register synthetic 17_25 region");
+                    geo
+                }
+            };
+            {
+                let bot = &mut state.sim.living.bots[idx];
+                bot.loc_x = -84_250;
+                bot.loc_y = 242_700;
+                bot.loc_z = -3_720;
+                bot.target_x = -84_250;
+                bot.target_y = 243_300;
+                bot.target_z = -3_720;
+                bot.route.clear();
+                state
+                    .sim
+                    .living
+                    .bot_visibility
+                    .companion_next_path_ms
+                    .remove(&bot_id);
+            }
+            assert!(
+                !state
+                    .geodata
+                    .can_walk_straight((-84_250, 242_700, -3_720), (-84_250, 242_900, -3_720)),
+                "{label}: obelisk virtual obstacle must block straight step"
+            );
+            let ws: &mut WorldState = &mut state;
+            let blocked = super::super::tick_party_companion_follow(
+                &mut ws.sim.living,
+                &mut ws.geodata,
+                bot_id,
+                2_200,
+                100,
+                -84_250.0,
+                243_300.0,
+                -3_720.0,
+                200.0,
+            )
+            .expect("blocked outcome");
+            // Positive control: A* fallback routes around the obelisk along a walkable segment.
+            let (wx, wy, wz) = blocked
+                .moved_to
+                .unwrap_or_else(|| panic!("{label}: companion must fall back to geodata A* detour around obelisk"));
+            assert!(
+                state
+                    .geodata
+                    .can_walk_straight((-84_250, 242_700, -3_720), (wx, wy, wz.round() as i32)),
+                "{label}: detour step must remain strictly walkable"
+            );
+            assert!(
+                state.sim.living.bots[idx].target_x != -84_250
+                    || state.sim.living.bots[idx].target_y != 243_300,
+                "{label}: detour must target the A* waypoint, not the stale leader coordinate behind the obstacle"
+            );
 
-        // Negative control: when blocked with no route available (e.g. pathfinding throttled),
-        // companion holds position and resets stale target to current loc so StopMove is emitted.
-        {
-            let bot = &mut state.sim.living.bots[idx];
-            bot.loc_x = -84_250;
-            bot.loc_y = 242_700;
-            bot.loc_z = -3_720;
-            bot.target_x = -84_250;
-            bot.target_y = 243_300;
-            bot.target_z = -3_720;
-            bot.route.clear();
-            state
-                .sim
-                .living
-                .bot_visibility
-                .companion_next_path_ms
-                .insert(bot_id, 10_000);
+            // Negative control: when blocked with no route available (e.g. pathfinding throttled),
+            // companion holds position and resets stale target to current loc so StopMove is emitted.
+            {
+                let bot = &mut state.sim.living.bots[idx];
+                bot.loc_x = -84_250;
+                bot.loc_y = 242_700;
+                bot.loc_z = -3_720;
+                bot.target_x = -84_250;
+                bot.target_y = 243_300;
+                bot.target_z = -3_720;
+                bot.route.clear();
+                state
+                    .sim
+                    .living
+                    .bot_visibility
+                    .companion_next_path_ms
+                    .insert(bot_id, 10_000);
+            }
+            let ws: &mut WorldState = &mut state;
+            let held = super::super::tick_party_companion_follow(
+                &mut ws.sim.living,
+                &mut ws.geodata,
+                bot_id,
+                2_300,
+                100,
+                -84_250.0,
+                243_300.0,
+                -3_720.0,
+                200.0,
+            )
+            .expect("held outcome");
+            assert!(
+                held.moved_to.is_none(),
+                "{label}: blocked companion without route must hold position"
+            );
+            let after_blk = &state.sim.living.bots[idx];
+            assert_eq!(
+                (after_blk.target_x, after_blk.target_y, after_blk.target_z),
+                (after_blk.loc_x, after_blk.loc_y, after_blk.loc_z),
+                "{label}: blocked companion must reset stale target to current location so StopMove is emitted"
+            );
+            assert_eq!(after_blk.move_started_ms, 2_300);
+            assert_eq!(after_blk.move_ends_ms, 2_300);
         }
-        let ws: &mut WorldState = &mut state;
-        let held = super::super::tick_party_companion_follow(
-            &mut ws.sim.living,
-            &mut ws.geodata,
-            bot_id,
-            2_300,
-            100,
-            -84_250.0,
-            243_300.0,
-            -3_720.0,
-            200.0,
-        )
-        .expect("held outcome");
-        assert!(held.moved_to.is_none(), "blocked companion without route must hold position");
-        let after_blk = &state.sim.living.bots[idx];
-        assert_eq!(
-            (after_blk.target_x, after_blk.target_y, after_blk.target_z),
-            (after_blk.loc_x, after_blk.loc_y, after_blk.loc_z),
-            "blocked companion must reset stale target to current location so StopMove is emitted"
-        );
-        assert_eq!(after_blk.move_started_ms, 2_300);
-        assert_eq!(after_blk.move_ends_ms, 2_300);
     }
 }
