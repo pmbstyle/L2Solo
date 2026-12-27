@@ -43,7 +43,7 @@ fn send_enchant_failure(state: &mut WorldState, conn_id: u64, outbound: &mut Vec
     queue_send(&mut state.sessions, conn_id, &pkt, outbound);
 }
 
-fn validate_enchant_plan<'a>(
+pub(super) fn validate_enchant_plan<'a>(
     world_data: &LoadedWorldData,
     config: &EnchantConfig,
     items: &'a [ItemRecord],
@@ -56,7 +56,10 @@ fn validate_enchant_plan<'a>(
     let target = items
         .iter()
         .find(|it| it.id == target_object_id && it.amount > 0)?;
-    if super::olympiad::is_hero_weapon_unenchantable(target.self_id) {
+    if super::olympiad::is_hero_weapon_unenchantable(target.self_id)
+        || super::olympiad::is_hero_circlet(target.self_id)
+        || super::olympiad::is_noblesse_tiara(target.self_id)
+    {
         return None;
     }
     let scroll_rule = resolve_enchant_scroll(scroll.self_id)?;
@@ -87,9 +90,12 @@ fn validate_enchant_plan<'a>(
         return None;
     }
 
+    // Use the item's canonical paperdoll slot so unequipped full-body armor (DB slot 0)
+    // still receives the C4 safe_max_full (+4) threshold.
+    let canonical_slot = super::items::item_canonical_slot(world_data, target);
     let is_safe = is_safe_enchant(
         Some(category.as_str()),
-        target.slot,
+        canonical_slot,
         old_level,
         config.safe_max,
         config.safe_max_full,
@@ -1277,5 +1283,90 @@ mod tests {
             1,
             "on_enchant_item must honor state.sim.config.enchant.max_weapon"
         );
+    }
+
+    #[test]
+    fn validate_enchant_plan_treats_unequipped_full_body_armor_as_safe_plus_four() {
+        let (_dir, runtime) = super::super::teleport::tests::setup_runtime();
+        let (char_id, armor_id, scroll_id) = {
+            let mut st = runtime.store.lock().unwrap();
+            let _ = st.ensure_account("headless_safe4", "");
+            let ch = st
+                .create_character(crate::persistence::NewCharacterSpec {
+                    username: "headless_safe4".to_string(),
+                    name: "HeadlessSafe4".to_string(),
+                    race: 0,
+                    class_id: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 1,
+                    loc_x: 0,
+                    loc_y: 0,
+                    loc_z: 0,
+                    hp: 100.0,
+                    max_hp: 100.0,
+                    mp: 100.0,
+                    max_mp: 100.0,
+                    cp: 50.0,
+                    max_cp: 50.0,
+                    starter_items: Vec::new(),
+                    starter_skills: Vec::new(),
+                    starter_shortcuts: Vec::new(),
+                })
+                .unwrap();
+            let a = st
+                .add_item(
+                    ch.id,
+                    crate::persistence::AddItemSpec {
+                        self_id: 396, // Salamander Skin Mail (D, full-body slot=15)
+                        name: "Salamander Skin Mail".to_string(),
+                        amount: 1,
+                        enchant: 3,
+                        slot: 0, // unequipped in DB
+                        stackable: false,
+                    },
+                )
+                .unwrap()
+                .into_iter()
+                .find(|it| it.self_id == 396)
+                .unwrap()
+                .id;
+            let s = st
+                .add_item(
+                    ch.id,
+                    crate::persistence::AddItemSpec {
+                        self_id: 956, // Scroll: Enchant Armor (D)
+                        name: "Scroll: Enchant Armor (Grade D)".to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: false,
+                    },
+                )
+                .unwrap()
+                .into_iter()
+                .find(|it| it.self_id == 956)
+                .unwrap()
+                .id;
+            (ch.id, a, s)
+        };
+        let ch = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
+        let mut cfg = EnchantConfig::default();
+        cfg.armor_chance = 0.0;
+        let plan = validate_enchant_plan(
+            &runtime.world_data,
+            &cfg,
+            &ch.items,
+            ActiveEnchantItem {
+                item_id: scroll_id,
+                self_id: 956,
+            },
+            armor_id,
+        )
+        .expect("full-body armor +3 -> +4 plan");
+        assert!(plan.4, "unequipped full-body armor (slot 0, canonical 15) must stay safe at +3 -> +4");
+        assert_eq!(plan.5, 100.0, "safe enchant chance must be 100% even when armor_chance=0");
     }
 }

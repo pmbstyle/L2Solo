@@ -17,6 +17,24 @@ use super::summon::{begin_summon_travel, finish_summon_travel};
 use super::*;
 
 const NEARBY_TALK_RANGE: f64 = 250.0;
+const NOBLESSE_GATE_PASS_ID: u32 = 6651;
+const NOBLESSE_DESTINATIONS: &[(u32, &str, i32, i32, i32, i64)] = &[
+    (1, "Giran Castle Town", 83_400, 147_943, -3_404, 1),
+    (2, "Aden Castle Town", 146_783, 25_808, -2_008, 1),
+    (3, "Goddard Castle Town", 147_725, -56_517, -2_780, 1),
+    (4, "Antharas' Lair Entrance", 131_116, 114_333, -3_704, 1),
+    (5, "Coliseum", 146_440, 46_723, -3_432, 1),
+];
+
+fn noblesse_teleport_html() -> String {
+    let mut links = String::new();
+    for &(id, label, _, _, _, cost) in NOBLESSE_DESTINATIONS {
+        links.push_str(&format!(
+            r#"<a action="bypass -h gatekeeper-teleport noble-{id}" msg="811;{label}">{label} - {cost} Noblesse Gate Pass</a><br1>"#
+        ));
+    }
+    format!("<html><body>Noblesse Exclusive Teleport:<br>{links}<br></body></html>")
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct GatekeeperDestination {
@@ -249,6 +267,58 @@ const GATEKEEPER_LISTS: &[(u32, &[(u32, &str)])] = &[
             (33, "1st Floor Human Wizard Guild"),
             (34, "2nd Floor Elven Wizard Guild"),
             (35, "3rd Floor Dark Wizard Guild"),
+        ],
+    ),
+    (
+        7727,
+        &[
+            (33, "1st Floor Human Wizard Guild"),
+            (34, "2nd Floor Elven Wizard Guild"),
+            (35, "3rd Floor Dark Wizard Guild"),
+            (43, "Oren Castle Town"),
+        ],
+    ),
+    (
+        7716,
+        &[
+            (32, "Ground Floor Lobby"),
+            (34, "2nd Floor Elven Wizard Guild"),
+            (35, "3rd Floor Dark Wizard Guild"),
+        ],
+    ),
+    (
+        7719,
+        &[
+            (32, "Ground Floor Lobby"),
+            (33, "1st Floor Human Wizard Guild"),
+            (35, "3rd Floor Dark Wizard Guild"),
+        ],
+    ),
+    (
+        7722,
+        &[
+            (32, "Ground Floor Lobby"),
+            (33, "1st Floor Human Wizard Guild"),
+            (34, "2nd Floor Elven Wizard Guild"),
+        ],
+    ),
+    (
+        7836,
+        &[
+            (47, "The Town of Giran"),
+            (43, "Oren Castle Town"),
+            (49, "Hunter's Village"),
+            (46, "Aden Castle Town"),
+            (25, "The Town of Dion"),
+        ],
+    ),
+    (
+        7878,
+        &[
+            (59, "The Town of Giran"),
+            (65, "The Town of Dion"),
+            (70, "Heine"),
+            (9, "Talking Island Village"),
         ],
     ),
     (
@@ -489,10 +559,15 @@ pub(super) fn gatekeeper_html(npc_id: u32) -> Option<String> {
     ))
 }
 
-pub(super) fn gatekeeper_menu(npc_id: u32, has_quest: bool) -> Option<String> {
+pub(super) fn gatekeeper_menu(npc_id: u32, has_quest: bool, is_noble: bool) -> Option<String> {
     if !GATEKEEPER_LISTS.iter().any(|&(id, _)| id == npc_id) {
         return None;
     }
+    let noblesse = if is_noble {
+        r#"<a action="bypass -h gatekeeper-teleport noblesse-list">Noblesse Only Teleport</a><br1>"#
+    } else {
+        ""
+    };
     let diamonds = if DIAMOND_EXCHANGE_NPCS.contains(&npc_id) {
         r#"<a action="bypass -h diamond-exchange">Exchange Dimensional Diamonds</a><br1>"#
     } else {
@@ -504,7 +579,7 @@ pub(super) fn gatekeeper_menu(npc_id: u32, has_quest: bool) -> Option<String> {
         ""
     };
     Some(format!(
-        r#"<html><body>How can I help you?<br><br><a action="bypass -h gatekeeper-teleport">Teleport</a><br1>{diamonds}{quest}</body></html>"#
+        r#"<html><body>How can I help you?<br><br><a action="bypass -h gatekeeper-teleport">Teleport</a><br1>{noblesse}{diamonds}{quest}</body></html>"#
     ))
 }
 
@@ -535,7 +610,73 @@ pub(super) fn cruma_tower_destination(npc_id: u32, teleport_id: u32) -> Option<G
         })
 }
 
+#[inline]
+fn is_grand_boss_alive(state: &WorldState, boss_id: u32) -> bool {
+    if state.npc_world.suppressed_boss_spawns.contains(&boss_id) {
+        return false;
+    }
+    state
+        .npc_world
+        .npcs
+        .values()
+        .any(|n| n.template.self_id == boss_id && !n.dead)
+}
+
+#[derive(Clone, Copy)]
+struct GrandBossLairEntry {
+    boss_id: u32,
+    stone_id: u32,
+    stone_name: &'static str,
+    npc_title: &'static str,
+    boss_name: &'static str,
+    lair_name: &'static str,
+    dest: (i32, i32, i32),
+}
+
+fn grand_boss_lair_entry(npc_self_id: u32, raw_dest: &str) -> Option<GrandBossLairEntry> {
+    match (npc_self_id, raw_dest) {
+        (12_250, "antharas") => Some(GrandBossLairEntry {
+            boss_id: l2_world_data::spawn::ANTHARAS_SELF_ID,
+            stone_id: 3865,
+            stone_name: "Portal Stone",
+            npc_title: "Heart of Warding",
+            boss_name: "Antharas",
+            lair_name: "Antharas' Lair",
+            dest: (173_826, 115_333, -7_708),
+        }),
+        (8_540, "valakas") => Some(GrandBossLairEntry {
+            boss_id: l2_world_data::spawn::VALAKAS_SELF_ID,
+            stone_id: 7267,
+            stone_name: "Floating Stone",
+            npc_title: "Watcher of Valakas Klein",
+            boss_name: "Valakas",
+            lair_name: "Valakas' Lair",
+            dest: (212_552, -114_842, -1_632),
+        }),
+        _ => None,
+    }
+}
+
 pub(super) fn seven_signs_dungeon_html(npc_id: u32) -> Option<String> {
+    if npc_id == 12_250 {
+        return Some(
+            "<html><body>Heart of Warding:<br>\
+             A faint glow pulses from the stone guarding the entrance to Antharas' Lair.<br><br>\
+             <a action=\"bypass -h gatekeeper-teleport antharas\">Enter Antharas' Lair</a>\
+             </body></html>"
+                .to_string(),
+        );
+    }
+    if npc_id == 8_540 {
+        return Some(
+            "<html><body>Watcher of Valakas Klein:<br>\
+             The flames beyond this passage belong to Valakas, the Fire Dragon.<br><br>\
+             <a action=\"bypass -h gatekeeper-teleport valakas\">Enter Valakas' Lair</a><br>\
+             <a action=\"bypass -h html 8540-quest\">Quest</a>\
+             </body></html>"
+                .to_string(),
+        );
+    }
     let ep = ZIGGURAT_ENDPOINTS.iter().find(|e| e.npc_id == npc_id)?;
     let action = if ep.outside {
         "Enter the Forbidden Sanctum"
@@ -552,18 +693,6 @@ pub(super) fn seven_signs_dungeon_html(npc_id: u32) -> Option<String> {
          </body></html>",
         ep.dungeon_name
     ))
-}
-
-pub(super) fn seven_signs_dungeon_destination(npc_id: u32) -> Option<GatekeeperDestination> {
-    ZIGGURAT_ENDPOINTS
-        .iter()
-        .find(|e| e.npc_id == npc_id)
-        .map(|ep| GatekeeperDestination {
-            loc_x: ep.loc_x,
-            loc_y: ep.loc_y,
-            loc_z: ep.loc_z,
-            price: 0,
-        })
 }
 
 /// Checks `NpcIndex.nearbyTalkNpc`: alive player, alive matching NPC within 250 units (2D and Z).
@@ -595,7 +724,63 @@ pub(super) fn has_nearby_talk_npc(state: &WorldState, conn_id: u64) -> Option<(u
     }
 }
 
-/// Mirrors `TeleporterKarmaRefusal.js`: refuses karma > 0 before taking Adena.
+/// Returns `true` when `npc_object_id` stands inside Floran Village
+/// (the chaotic/PK sanctuary town zone modeled in `C4Spec/PvpParty.lean`).
+#[inline]
+pub(super) fn is_floran_sanctuary_npc(
+    world_data: &LoadedWorldData,
+    state: &WorldState,
+    npc_object_id: u32,
+) -> bool {
+    if npc_object_id == 0 {
+        return false;
+    }
+    let Some(snap) = state.hot_world.get_entity(npc_object_id) else {
+        return false;
+    };
+    world_data
+        .zones
+        .town_zone_at(f64::from(snap.x), f64::from(snap.y), Some(snap.z.round() as i32))
+        .is_some_and(|z| z.name == "Floran Village")
+}
+
+/// Refuses regular non-Floran town NPC services (merchant, warehouse, fisherman,
+/// multisell) when actor karma > 0 under L2Solo's `closesTowns` policy, exempting
+/// Floran Village sanctuary NPCs. Emits Speak + ActionFailed before any transfer.
+pub(super) fn refuse_karma_town_service(
+    world_data: &LoadedWorldData,
+    state: &mut WorldState,
+    conn_id: u64,
+    npc_object_id: u32,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Some((char_id, name, karma)) = state.sessions.get(&conn_id).and_then(|s| {
+        let actor = s.actor.as_ref()?;
+        Some((actor.char_id as i32, actor.name.clone(), actor.karma))
+    }) else {
+        return false;
+    };
+    let in_floran = is_floran_sanctuary_npc(world_data, state, npc_object_id);
+    let check = l2_c4_rules_core::pvp::check_town_service_karma_access(karma, in_floran);
+    if !check.refused {
+        return false;
+    }
+    let speak = encode_speak(
+        char_id,
+        0,
+        &name,
+        check
+            .text
+            .unwrap_or(l2_c4_rules_core::pvp::GATEKEEPER_KARMA_REFUSAL_TEXT),
+    );
+    let fail = encode_action_failed();
+    queue_send(&mut state.sessions, conn_id, &speak, outbound);
+    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+    true
+}
+
+/// Mirrors `TeleporterKarmaRefusal.js`: gatekeepers always refuse karma > 0
+/// before taking Adena (including teleport and Dimensional Diamond exchange).
 fn refuse_karma_teleport(
     state: &mut WorldState,
     conn_id: u64,
@@ -688,7 +873,7 @@ pub(super) fn teleport_to_with_deps(
     }) else {
         return false;
     };
-    if !is_alive && !allow_dead {
+    if (!is_alive && !allow_dead) || super::olympiad::is_spectating(state, char_id) {
         return false;
     }
 
@@ -717,6 +902,8 @@ pub(super) fn teleport_to_with_deps(
             actor.seated = false;
         }
     }
+    let _ = super::vehicles::on_player_teleported(state, conn_id, outbound);
+    super::trade::cancel_active_trade_for_char(state, char_id, outbound);
 
     let tp_pkt = encode_teleport_to_location(char_id as i32, loc_x, loc_y, loc_z, head);
     broadcast_to_player_and_viewers(state, conn_id, &tp_pkt, outbound);
@@ -724,20 +911,32 @@ pub(super) fn teleport_to_with_deps(
     let moved_summon = begin_summon_travel(state, char_id, outbound);
 
     // Clear all origin visibility sets before relocating so both departing viewers and
-    // short-range teleports (e.g. Cruma floors / Ziggurats) reload cleanly at the destination.
-    let (old_actors, old_bots, old_npcs, old_ground): (Vec<i64>, Vec<i64>, Vec<u32>, Vec<u32>) =
-        state
-            .sessions
-            .get_mut(&conn_id)
-            .map(|s| {
-                (
-                    s.known_actors.drain().collect(),
-                    s.known_bots.drain().collect(),
-                    s.known_npcs.drain().collect(),
-                    s.known_ground_items.drain().collect(),
-                )
-            })
-            .unwrap_or_default();
+    // short-range teleports (e.g. Cruma floors / Ziggurats / CH doors) reload cleanly at the destination.
+    let (old_actors, old_bots, old_npcs, old_ground, old_doors, old_ch_doors): (
+        Vec<i64>,
+        Vec<i64>,
+        Vec<u32>,
+        Vec<u32>,
+        Vec<u32>,
+        Vec<u32>,
+    ) = state
+        .sessions
+        .get_mut(&conn_id)
+        .map(|s| {
+            (
+                s.known_actors.drain().collect(),
+                s.known_bots.drain().collect(),
+                s.known_npcs.drain().collect(),
+                s.known_ground_items.drain().collect(),
+                s.known_doors.drain().collect(),
+                {
+                    let mut ch: Vec<u32> = s.known_ch_doors.drain().collect();
+                    ch.extend(s.known_goe_doors.drain());
+                    ch
+                },
+            )
+        })
+        .unwrap_or_default();
 
     let del_self = encode_delete_ob(char_id as i32);
     for other_id in old_actors {
@@ -764,6 +963,14 @@ pub(super) fn teleport_to_with_deps(
     for ground_id in old_ground {
         let del_ground = encode_delete_ob(ground_id as i32);
         queue_send(&mut state.sessions, conn_id, &del_ground, outbound);
+    }
+    for door_id in old_doors {
+        let del_door = encode_delete_ob(door_id as i32);
+        queue_send(&mut state.sessions, conn_id, &del_door, outbound);
+    }
+    for door_id in old_ch_doors {
+        let del_door = encode_delete_ob(door_id as i32);
+        queue_send(&mut state.sessions, conn_id, &del_door, outbound);
     }
 
     let _ = state
@@ -817,6 +1024,17 @@ pub(super) fn teleport_to_with_deps(
         now_ms,
         outbound,
     );
+    super::movement::sync_environmental_zones(
+        world_data,
+        store,
+        state,
+        conn_id,
+        loc_x,
+        loc_y,
+        loc_z,
+        now_ms,
+        outbound,
+    );
 
     true
 }
@@ -841,7 +1059,12 @@ pub(super) fn on_npc_talk_teleport(
     }
     if gatekeeper_html(npc_self_id).is_some() {
         let has_quest = super::quests::handles_npc(npc_self_id);
-        if let Some(menu) = gatekeeper_menu(npc_self_id, has_quest) {
+        let is_noble = state
+            .sessions
+            .get(&conn_id)
+            .and_then(|s| s.actor.as_ref())
+            .is_some_and(|a| super::olympiad::is_noblesse(state, a.char_id));
+        if let Some(menu) = gatekeeper_menu(npc_self_id, has_quest, is_noble) {
             send_npc_html(&mut state.sessions, conn_id, npc_object_id, &menu, outbound);
             return true;
         }
@@ -885,15 +1108,65 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
         return;
     };
 
-    let Some(dest) = raw_dest
-        .parse::<u32>()
-        .ok()
-        .and_then(|id| gatekeeper_destination(talk.self_id, id))
-    else {
+    if raw_dest == "noblesse-list" {
+        if !GATEKEEPER_LISTS.iter().any(|&(id, _)| id == talk.self_id)
+            || has_nearby_talk_npc(state, conn_id) != Some((talk.object_id, talk.self_id))
+        {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        if !super::olympiad::is_noblesse(state, char_id) {
+            send_npc_html(
+                &mut state.sessions,
+                conn_id,
+                talk.object_id,
+                "<html><body>Only Noblesse characters may use this teleport service.</body></html>",
+                outbound,
+            );
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        let html = noblesse_teleport_html();
+        send_npc_html(&mut state.sessions, conn_id, talk.object_id, &html, outbound);
+        return;
+    }
+
+    let noble_dest = raw_dest.strip_prefix("noble-").and_then(|s| {
+        if !GATEKEEPER_LISTS.iter().any(|&(id, _)| id == talk.self_id) {
+            return None;
+        }
+        let id = s.parse::<u32>().ok()?;
+        NOBLESSE_DESTINATIONS.iter().copied().find(|&(did, _, _, _, _, _)| did == id)
+    });
+    if raw_dest.starts_with("noble-") && noble_dest.is_none() {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
+    }
+
+    let lair_entry = grand_boss_lair_entry(talk.self_id, raw_dest);
+    let opt_dest = if lair_entry.is_some() || noble_dest.is_some() {
+        None
+    } else {
+        let Some(dest) = raw_dest
+            .parse::<u32>()
+            .ok()
+            .and_then(|id| gatekeeper_destination(talk.self_id, id))
+        else {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        };
+        Some(dest)
     };
+
+    if has_nearby_talk_npc(state, conn_id) != Some((talk.object_id, talk.self_id)) {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
 
     if refuse_karma_teleport(state, conn_id, outbound) {
         return;
@@ -903,7 +1176,173 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
         .hot_world
         .get_entity(char_id as u32)
         .is_some_and(|s| (s.flags & FLAG_ALIVE) != 0);
-    if !is_alive || super::olympiad::is_in_active_olympiad_match(state, char_id) {
+    if !is_alive || super::olympiad::is_olympiad_locked(state, char_id) {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+
+    if let Some((_, _label, nx, ny, nz, pass_cost)) = noble_dest {
+        if !super::olympiad::is_noblesse(state, char_id) {
+            send_npc_html(
+                &mut state.sessions,
+                conn_id,
+                talk.object_id,
+                "<html><body>Only Noblesse characters may use this teleport service.</body></html>",
+                outbound,
+            );
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        if !coords_within_world_bounds(nx, ny, nz) {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        let charged = runtime
+            .store
+            .lock()
+            .ok()
+            .is_some_and(|mut st| st.consume_item_atomic(char_id, NOBLESSE_GATE_PASS_ID, pass_cost).is_ok());
+        if !charged {
+            send_npc_html(
+                &mut state.sessions,
+                conn_id,
+                talk.object_id,
+                "<html><body>You do not have enough Noblesse Gate Passes.</body></html>",
+                outbound,
+            );
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        refresh_actor_equipment_and_stats(
+            &runtime.world_data,
+            &runtime.store,
+            state,
+            conn_id,
+            false,
+            false,
+            true,
+            outbound,
+        );
+        if !teleport_to(runtime, state, conn_id, nx, ny, nz, head, false, outbound) {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        }
+        return;
+    }
+
+    if let Some(entry) = lair_entry {
+        if !coords_within_world_bounds(entry.dest.0, entry.dest.1, entry.dest.2)
+            || super::olympiad::is_spectating(state, char_id)
+        {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        let has_stone = runtime
+            .store
+            .lock()
+            .ok()
+            .and_then(|st| st.character_by_id(char_id))
+            .is_some_and(|ch| ch.items.iter().any(|it| it.self_id == entry.stone_id && it.amount > 0));
+        if !has_stone {
+            let html = format!(
+                "<html><body>{}:<br>You need a {} to enter {}.</body></html>",
+                entry.npc_title, entry.stone_name, entry.lair_name
+            );
+            send_npc_html(&mut state.sessions, conn_id, talk.object_id, &html, outbound);
+            return;
+        }
+        if !is_grand_boss_alive(state, entry.boss_id) {
+            let html = format!(
+                "<html><body>{}:<br>{} is currently slumbering after defeat. You cannot enter {} right now.</body></html>",
+                entry.npc_title, entry.boss_name, entry.lair_name
+            );
+            send_npc_html(&mut state.sessions, conn_id, talk.object_id, &html, outbound);
+            return;
+        }
+        let consumed = runtime
+            .store
+            .lock()
+            .ok()
+            .is_some_and(|mut st| st.consume_item_atomic(char_id, entry.stone_id, 1).is_ok());
+        if !consumed {
+            let html = format!(
+                "<html><body>{}:<br>You need a {} to enter {}.</body></html>",
+                entry.npc_title, entry.stone_name, entry.lair_name
+            );
+            send_npc_html(&mut state.sessions, conn_id, talk.object_id, &html, outbound);
+            return;
+        }
+        refresh_actor_equipment_and_stats(
+            &runtime.world_data,
+            &runtime.store,
+            state,
+            conn_id,
+            false,
+            false,
+            true,
+            outbound,
+        );
+        if !teleport_to(
+            runtime,
+            state,
+            conn_id,
+            entry.dest.0,
+            entry.dest.1,
+            entry.dest.2,
+            head,
+            false,
+            outbound,
+        ) {
+            match runtime.store.lock() {
+                Ok(mut st) => {
+                    let refund = crate::persistence::AddItemSpec {
+                        self_id: entry.stone_id,
+                        name: entry.stone_name.to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    };
+                    if let Err(err) = st.add_item(char_id, refund) {
+                        eprintln!(
+                            "grand boss lair teleport refund failed for char {char_id} ({}): {err}",
+                            entry.stone_name
+                        );
+                    }
+                }
+                Err(err) => {
+                    eprintln!(
+                        "grand boss lair teleport refund lock poisoned for char {char_id} ({}): {err}",
+                        entry.stone_name
+                    );
+                }
+            }
+            refresh_actor_equipment_and_stats(
+                &runtime.world_data,
+                &runtime.store,
+                state,
+                conn_id,
+                false,
+                false,
+                true,
+                outbound,
+            );
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        }
+        return;
+    }
+
+    let Some(dest) = opt_dest else {
+        return;
+    };
+
+    if !coords_within_world_bounds(dest.loc_x, dest.loc_y, dest.loc_z) {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
@@ -959,6 +1398,36 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
         false,
         outbound,
     ) {
+        if dest.price > 0 {
+            match runtime.store.lock() {
+                Ok(mut st) => {
+                    let refund = crate::persistence::AddItemSpec {
+                        self_id: ADENA_ITEM_ID,
+                        name: "Adena".to_string(),
+                        amount: dest.price,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    };
+                    if let Err(err) = st.add_item(char_id, refund) {
+                        eprintln!("gatekeeper teleport refund failed for char {char_id} ({} adena): {err}", dest.price);
+                    }
+                }
+                Err(err) => {
+                    eprintln!("gatekeeper teleport refund lock poisoned for char {char_id} ({} adena): {err}", dest.price);
+                }
+            }
+            refresh_actor_equipment_and_stats(
+                &runtime.world_data,
+                &runtime.store,
+                state,
+                conn_id,
+                false,
+                false,
+                true,
+                outbound,
+            );
+        }
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
     }
@@ -1081,6 +1550,9 @@ pub(super) fn handle_bypass_diamond_exchange(
     if !near_npc {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    if refuse_karma_teleport(state, conn_id, outbound) {
         return;
     }
 
@@ -1296,6 +1768,20 @@ pub(super) fn handle_bypass_cruma_tower_teleport(
         return;
     };
 
+    if state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.actor.as_ref())
+        .is_some_and(|a| {
+            super::olympiad::is_in_active_olympiad_match(state, a.char_id)
+                || super::olympiad::is_spectating(state, a.char_id)
+        })
+    {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+
     if refuse_karma_teleport(state, conn_id, outbound) {
         return;
     }
@@ -1331,22 +1817,84 @@ pub(super) fn handle_bypass_seven_signs_dungeon_teleport(
         let actor = s.actor.as_ref()?;
         let busy = actor.private_store_type != 0
             || s.active_merchant_trade.is_some()
-            || s.active_enchant_item.is_some();
+            || s.active_enchant_item.is_some()
+            || super::olympiad::is_olympiad_locked(state, actor.char_id);
         Some((actor.head, busy, s.active_npc_talk.clone()))
     }) else {
         return;
     };
 
-    let Some(dest) = talk
+    let Some(ep) = talk
         .as_ref()
-        .and_then(|t| seven_signs_dungeon_destination(t.self_id))
+        .and_then(|t| ZIGGURAT_ENDPOINTS.iter().find(|e| e.npc_id == t.self_id))
     else {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
     };
+    let dest = GatekeeperDestination {
+        loc_x: ep.loc_x,
+        loc_y: ep.loc_y,
+        loc_z: ep.loc_z,
+        price: 0,
+    };
 
     if busy || has_nearby_talk_npc(state, conn_id).is_none() {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+
+    // Canonical C4 Seven Signs dungeon gating (`SevenSignsDungeonTeleport.js` +
+    // `l2_siege_core::seven_signs::check_dungeon_access`): outside Ziggurat entries
+    // require matching registration & seal ownership when `restrict_dungeons` is enabled.
+    // Inside exit Ziggurats (`ep.outside == false`) always allow leaving.
+    let ssq_cfg = state.sim.config.seven_signs.clone();
+    if ep.outside && ssq_cfg.enabled && ssq_cfg.restrict_dungeons {
+        let now = state.epoch_now_ms();
+        state.sim.seven_signs.initialize(&ssq_cfg, now);
+        state.sim.seven_signs.hydrate_from_store(&runtime.store);
+        let actor_id = state
+            .sessions
+            .get(&conn_id)
+            .and_then(|s| s.actor.as_ref())
+            .map_or(0, |a| a.char_id);
+        let player_side = state
+            .sim
+            .seven_signs
+            .players
+            .get(&actor_id)
+            .map_or(0, |p| p.side);
+        let seal = if ep.npc_id < 8114 { 1 } else { 2 };
+        let (accessible, _) = l2_siege_core::seven_signs::check_dungeon_access(
+            state.sim.seven_signs.period,
+            state.sim.seven_signs.winner,
+            state.sim.seven_signs.owners,
+            player_side,
+            seal,
+        );
+        if !accessible {
+            let talk_obj_id = talk.as_ref().map_or(0, |t| t.object_id);
+            send_npc_html(
+                &mut state.sessions,
+                conn_id,
+                talk_obj_id,
+                "<html><body>Gatekeeper Ziggurat:<br>You cannot use this gate. Check your Seven Signs registration and seal ownership.</body></html>",
+                outbound,
+            );
+            return;
+        }
+    }
+
+    if state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.actor.as_ref())
+        .is_some_and(|a| {
+            super::olympiad::is_in_active_olympiad_match(state, a.char_id)
+                || super::olympiad::is_spectating(state, a.char_id)
+        })
+    {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
@@ -1373,7 +1921,7 @@ pub(super) fn handle_bypass_seven_signs_dungeon_teleport(
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -1400,7 +1948,7 @@ mod tests {
         assert!(gatekeeper_destination(7429, 30).is_none());
     }
 
-    struct LocalTempDir {
+    pub(in crate::game_server) struct LocalTempDir {
         path: PathBuf,
     }
 
@@ -1424,7 +1972,7 @@ mod tests {
         }
     }
 
-    fn spawn_npc_in_world(
+    pub(in crate::game_server) fn spawn_npc_in_world(
         world_data: &LoadedWorldData,
         state: &mut WorldState,
         self_id: u32,
@@ -1574,7 +2122,7 @@ mod tests {
         char_id
     }
 
-    fn setup_runtime() -> (LocalTempDir, GameRuntime) {
+    pub(in crate::game_server) fn setup_runtime() -> (LocalTempDir, GameRuntime) {
         let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load data"));
         let temp = LocalTempDir::new("tp");
@@ -1770,7 +2318,10 @@ mod tests {
         let snap = state.hot_world.get_entity(p1 as u32).unwrap();
         assert_eq!((snap.x as i32, snap.y as i32, snap.z as i32), (17724, 114004, -11672));
 
-        // Move beside Ziggurat 8095 -> enter Forbidden Sanctum.
+        // Move beside Ziggurat 8095 with Seven Signs dungeon restriction enabled ->
+        // unregistered player is refused (negative control).
+        state.sim.config.seven_signs.enabled = true;
+        state.sim.config.seven_signs.restrict_dungeons = true;
         let _ = state.hot_world.set_position(p1 as u32, -41564.0, 209356.0, -5088.0);
         let mut z_talk = Vec::new();
         super::super::npc_dialog::on_npc_talk(&runtime.world_data, &runtime.store, &mut state, 1, ziggurat, &mut z_talk);
@@ -1778,6 +2329,27 @@ mod tests {
         assert!(z_html.contains("Necropolis of Sacrifice"));
         assert!(z_html.contains("bypass -h seven-signs-dungeon-teleport"));
 
+        let mut z_tp_denied = Vec::new();
+        runtime.on_html_link(&mut state, 1, "seven-signs-dungeon-teleport", &mut z_tp_denied);
+        assert!(
+            !packets_for(&z_tp_denied, 1).iter().any(|p| p[0] == 0x28),
+            "unregistered player must not teleport past outside Ziggurat 8095"
+        );
+        let (_, denied_html) = decode_npc_html(&packets_for(&z_tp_denied, 1)[0]);
+        assert!(denied_html.contains("Seven Signs registration"));
+
+        // Positive control: registered player during competition enters Forbidden Sanctum.
+        let now = state.epoch_now_ms();
+        state.sim.seven_signs.period = l2_siege_core::seven_signs::SSQ_COMPETE;
+        state.sim.seven_signs.players.insert(
+            p1,
+            super::super::seven_signs::SsqPlayer {
+                side: l2_siege_core::seven_signs::SIDE_DAWN,
+                seal: 1,
+                ..Default::default()
+            },
+        );
+        let _ = now;
         let mut z_tp = Vec::new();
         runtime.on_html_link(&mut state, 1, "seven-signs-dungeon-teleport", &mut z_tp);
         assert!(packets_for(&z_tp, 1).iter().any(|p| p[0] == 0x28));
@@ -2255,5 +2827,327 @@ mod tests {
         runtime.on_html_link(&mut state, 1, "diamond-exchange 7117", &mut out);
         assert!(html_of(&packets_for(&out, 1)).contains("cannot complete that exchange"));
         assert_eq!(item_amount(char_id, 7117), 1);
+    }
+
+    #[test]
+    fn heart_of_warding_enforces_portal_stone_proximity_karma_and_alive_guards() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let (hx, hy, hz) = (154_662, 121_129, -3_812);
+        let how_obj = state
+            .npc_world
+            .npcs
+            .values()
+            .find(|n| n.template.self_id == 12_250)
+            .map(|n| n.id)
+            .unwrap_or_else(|| spawn_npc_in_world(&runtime.world_data, &mut state, 12_250, hx, hy, hz));
+        let (hx, hy, hz) = {
+            let s = state.hot_world.get_entity(how_obj).expect("12250 entity");
+            (s.x.round() as i32, s.y.round() as i32, s.z.round() as i32)
+        };
+        let char_id = add_player_in_world(&runtime, &mut state, 1, "headless_1", "AntharasHero", hx, hy, hz, 0);
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: 12_250,
+            object_id: how_obj,
+            name: "Heart of Warding".to_string(),
+            title: String::new(),
+        });
+        let html_of = |pkts: &[Vec<u8>]| -> String {
+            pkts.iter().find_map(|p| {
+                if p.first() == Some(&0x0f) {
+                    let mut r = PacketReader::new(p);
+                    let _ = r.read_d();
+                    r.read_s().ok()
+                } else {
+                    None
+                }
+            }).unwrap_or_default()
+        };
+        let has_action_failed = |pkts: &[Vec<u8>]| pkts.iter().any(|p| p.first() == Some(&0x25));
+
+        // 1. Negative: missing Portal Stone (3865).
+        let mut out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport antharas", &mut out);
+        let pkts = packets_for(&out, 1);
+        assert!(html_of(&pkts).contains("Portal Stone"), "expected Portal Stone refusal");
+        assert!(pkts.iter().all(|p| p[0] != 0x28));
+
+        // Grant Portal Stone (3865) for subsequent checks.
+        runtime
+            .store
+            .lock()
+            .unwrap()
+            .add_item(
+                char_id,
+                crate::persistence::AddItemSpec {
+                    self_id: 3865,
+                    name: "Portal Stone".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+
+        // 2. Negative: too far away (> 250 units).
+        let _ = state.hot_world.set_position(char_id as u32, (hx + 1000) as f32, hy as f32, hz as f32);
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport antharas", &mut out);
+        assert!(has_action_failed(&packets_for(&out, 1)));
+        assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28));
+        let _ = state.hot_world.set_position(char_id as u32, hx as f32, hy as f32, hz as f32);
+
+        // 3. Negative: karma > 0.
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().karma = 100;
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport antharas", &mut out);
+        assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28), "karma must block Antharas teleport");
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().karma = 0;
+
+        // 4. Negative: dead player.
+        let prev_flags = state.hot_world.get_entity(char_id as u32).unwrap().flags;
+        let _ = state.hot_world.set_flags(char_id as u32, prev_flags & !FLAG_ALIVE);
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport antharas", &mut out);
+        assert!(has_action_failed(&packets_for(&out, 1)));
+        assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28));
+        let _ = state.hot_world.set_flags(char_id as u32, prev_flags | FLAG_ALIVE);
+
+        let stone_count = |runtime: &GameRuntime, cid: i64, sid: u32| -> i64 {
+            runtime
+                .store
+                .lock()
+                .unwrap()
+                .character_by_id(cid)
+                .map(|ch| ch.items.iter().filter(|it| it.self_id == sid).map(|it| it.amount).sum())
+                .unwrap_or(0)
+        };
+
+        // 5. Negative: Antharas absent / suppressed / corpse (dead == true) blocks lair entry and preserves Portal Stone.
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport antharas", &mut out);
+        let locked_pkts = packets_for(&out, 1);
+        assert!(html_of(&locked_pkts).contains("slumbering"), "expected slumbering refusal when Antharas absent/dead");
+        assert!(locked_pkts.iter().all(|p| p[0] != 0x28), "absent Antharas must block teleport");
+        assert_eq!(stone_count(&runtime, char_id, 3865), 1, "Portal Stone must remain when Antharas absent");
+
+        let antharas_obj = spawn_npc_in_world(&runtime.world_data, &mut state, l2_world_data::spawn::ANTHARAS_SELF_ID, 185_708, 114_298, -8_221);
+        state.npc_world.npcs.get_mut(&antharas_obj).unwrap().dead = true;
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport antharas", &mut out);
+        let corpse_pkts = packets_for(&out, 1);
+        assert!(html_of(&corpse_pkts).contains("slumbering"), "corpse-window Antharas must refuse lair entry");
+        assert!(corpse_pkts.iter().all(|p| p[0] != 0x28), "corpse-window Antharas must block teleport");
+        assert_eq!(stone_count(&runtime, char_id, 3865), 1, "Portal Stone must remain during corpse window");
+        state.npc_world.npcs.get_mut(&antharas_obj).unwrap().dead = false;
+
+        state.npc_world.suppressed_boss_spawns.insert(l2_world_data::spawn::ANTHARAS_SELF_ID);
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport antharas", &mut out);
+        let supp_pkts = packets_for(&out, 1);
+        assert!(html_of(&supp_pkts).contains("slumbering"), "suppressed Antharas must refuse lair entry");
+        assert!(supp_pkts.iter().all(|p| p[0] != 0x28));
+        assert_eq!(stone_count(&runtime, char_id, 3865), 1, "Portal Stone must remain when Antharas suppressed");
+        state.npc_world.suppressed_boss_spawns.remove(&l2_world_data::spawn::ANTHARAS_SELF_ID);
+        assert!(state.npc_world.npcs.contains_key(&antharas_obj));
+
+        // 6. Positive control: alive Antharas, alive player, 0 karma, nearby 12250, holding Portal Stone -> consumes 1 stone & teleports.
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport antharas", &mut out);
+        let pos_pkts = packets_for(&out, 1);
+        assert!(pos_pkts.iter().any(|p| p[0] == 0x1b), "expected ItemsList (0x1b) refresh after Portal Stone consumption");
+        let tp = pos_pkts
+            .into_iter()
+            .find(|p| p[0] == 0x28)
+            .expect("expected TeleportToLocation (0x28) into Antharas' Lair");
+        let mut r = PacketReader::new(&tp);
+        let _oid = r.read_d().unwrap();
+        assert_eq!((r.read_d().unwrap(), r.read_d().unwrap(), r.read_d().unwrap()), (173_826, 115_333, -7_708));
+        assert_eq!(stone_count(&runtime, char_id, 3865), 0, "Portal Stone must be consumed (1 -> 0) on entry");
+    }
+
+    #[test]
+    fn klein_valakas_lair_entry_guards_stone_and_boss_state() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let (kx, ky, kz) = (183_664, -114_944, -3_336);
+        let klein_obj = spawn_npc_in_world(&runtime.world_data, &mut state, 8_540, kx, ky, kz);
+        let char_id = add_player_in_world(&runtime, &mut state, 1, "headless_1", "ValakasHero", kx, ky, kz, 0);
+        let talk_html = seven_signs_dungeon_html(8_540).expect("Klein 8540 dialog");
+        assert!(talk_html.contains("gatekeeper-teleport valakas"));
+        assert!(talk_html.contains("html 8540-quest"));
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: 8_540,
+            object_id: klein_obj,
+            name: "Klein".to_string(),
+            title: String::new(),
+        });
+        let html_of = |pkts: &[Vec<u8>]| -> String {
+            pkts.iter().find_map(|p| {
+                if p.first() == Some(&0x0f) {
+                    let mut r = PacketReader::new(p);
+                    let _ = r.read_d();
+                    r.read_s().ok()
+                } else {
+                    None
+                }
+            }).unwrap_or_default()
+        };
+
+        // 1. Negative: missing Floating Stone (7267).
+        let mut out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport valakas", &mut out);
+        let pkts = packets_for(&out, 1);
+        assert!(html_of(&pkts).contains("Floating Stone"), "expected Floating Stone refusal");
+        assert!(pkts.iter().all(|p| p[0] != 0x28));
+
+        // Grant Floating Stone (7267).
+        runtime
+            .store
+            .lock()
+            .unwrap()
+            .add_item(
+                char_id,
+                crate::persistence::AddItemSpec {
+                    self_id: 7267,
+                    name: "Floating Stone".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+
+        let stone_count = |runtime: &GameRuntime, cid: i64, sid: u32| -> i64 {
+            runtime
+                .store
+                .lock()
+                .unwrap()
+                .character_by_id(cid)
+                .map(|ch| ch.items.iter().filter(|it| it.self_id == sid).map(|it| it.amount).sum())
+                .unwrap_or(0)
+        };
+
+        // 2. Negative: Valakas absent / corpse (dead == true) / suppressed blocks entry and preserves Floating Stone.
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport valakas", &mut out);
+        let locked_pkts = packets_for(&out, 1);
+        assert!(html_of(&locked_pkts).contains("slumbering"));
+        assert!(locked_pkts.iter().all(|p| p[0] != 0x28));
+        assert_eq!(stone_count(&runtime, char_id, 7267), 1, "Floating Stone must remain when Valakas absent");
+
+        let val_obj = spawn_npc_in_world(&runtime.world_data, &mut state, l2_world_data::spawn::VALAKAS_SELF_ID, 212_852, -114_842, -1_632);
+        state.npc_world.npcs.get_mut(&val_obj).unwrap().dead = true;
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport valakas", &mut out);
+        let corpse_pkts = packets_for(&out, 1);
+        assert!(html_of(&corpse_pkts).contains("slumbering"), "corpse-window Valakas must refuse lair entry");
+        assert!(corpse_pkts.iter().all(|p| p[0] != 0x28), "corpse-window Valakas must block teleport");
+        assert_eq!(stone_count(&runtime, char_id, 7267), 1, "Floating Stone must remain during corpse window");
+        state.npc_world.npcs.get_mut(&val_obj).unwrap().dead = false;
+
+        state.npc_world.suppressed_boss_spawns.insert(l2_world_data::spawn::VALAKAS_SELF_ID);
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport valakas", &mut out);
+        let supp_pkts = packets_for(&out, 1);
+        assert!(html_of(&supp_pkts).contains("slumbering"));
+        assert!(supp_pkts.iter().all(|p| p[0] != 0x28));
+        assert_eq!(stone_count(&runtime, char_id, 7267), 1, "Floating Stone must remain when Valakas suppressed");
+        state.npc_world.suppressed_boss_spawns.remove(&l2_world_data::spawn::VALAKAS_SELF_ID);
+        assert!(state.npc_world.npcs.contains_key(&val_obj));
+
+        // 3. Negative: karma > 0 preserves Floating Stone.
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().karma = 50;
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport valakas", &mut out);
+        assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28));
+        assert_eq!(stone_count(&runtime, char_id, 7267), 1, "Floating Stone must remain when karma blocks entry");
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().karma = 0;
+
+        // 4. Positive control: alive Valakas + Floating Stone + 0 karma + nearby Klein -> consumes 1 stone & teleports.
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport valakas", &mut out);
+        let pos_pkts = packets_for(&out, 1);
+        assert!(pos_pkts.iter().any(|p| p[0] == 0x1b), "expected ItemsList (0x1b) refresh after Floating Stone consumption");
+        let tp = pos_pkts
+            .into_iter()
+            .find(|p| p[0] == 0x28)
+            .expect("expected TeleportToLocation (0x28) into Valakas' Lair");
+        let mut r = PacketReader::new(&tp);
+        let _oid = r.read_d().unwrap();
+        assert_eq!((r.read_d().unwrap(), r.read_d().unwrap(), r.read_d().unwrap()), (212_552, -114_842, -1_632));
+        assert_eq!(stone_count(&runtime, char_id, 7267), 0, "Floating Stone must be consumed (1 -> 0) on entry");
+    }
+
+    #[test]
+    fn teleport_drains_known_ch_doors_and_cancels_active_trade() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = add_player_in_world(&runtime, &mut state, 1, "headless_1", "DoorTp1", 83_500, 145_400, -3_360, 0);
+        let p2 = add_player_in_world(&runtime, &mut state, 2, "headless_2", "DoorTp2", 83_520, 145_400, -3_360, 0);
+        let door_oid = 600_044u32;
+        state.npc_world.clan_hall_doors.insert(
+            door_oid,
+            super::super::clan_hall::ClanHallDoorState {
+                object_id: door_oid,
+                door_id: 22_220_012,
+                hall_id: Some(44),
+                x: 83_618.0,
+                y: 145_382.0,
+                z: -3_360.0,
+                max_hp: 126_600,
+                open: false,
+            },
+        );
+        let mut init_out = Vec::new();
+        refresh_all_aoi(&mut state, runtime.opts.aoi_radius, runtime.opts.show_monster_level, &mut init_out);
+        assert!(state.sessions[&1].known_ch_doors.contains(&door_oid));
+        state.sessions.get_mut(&1).unwrap().active_trade = Some(super::super::trade::ActiveTrade {
+            partner_char_id: p2,
+            items: Vec::new(),
+            confirmed: false,
+        });
+        state.sessions.get_mut(&2).unwrap().active_trade = Some(super::super::trade::ActiveTrade {
+            partner_char_id: p1,
+            items: Vec::new(),
+            confirmed: false,
+        });
+
+        // Short-range teleport staying well within AOI of Giran CH door 22220012.
+        let mut out = Vec::new();
+        let ok = teleport_to_with_deps(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            83_600,
+            145_400,
+            -3_360,
+            0,
+            false,
+            runtime.opts.aoi_radius,
+            runtime.opts.show_monster_level,
+            &mut out,
+        );
+        assert!(ok);
+        assert!(state.sessions[&1].active_trade.is_none(), "teleported player trade must clear");
+        assert!(state.sessions[&2].active_trade.is_none(), "partner trade must clear on teleport");
+        assert!(state.sessions[&1].known_ch_doors.contains(&door_oid), "CH door must be re-added after AOI refresh");
+        let p1_pkts = packets_for(&out, 1);
+        let p2_pkts = packets_for(&out, 2);
+        assert!(
+            p1_pkts.iter().any(|b| b.len() >= 5 && b[0] == 0x12 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == door_oid as i32),
+            "short-range teleport must emit DeleteObject (0x12) for previously known CH door"
+        );
+        assert!(
+            p1_pkts.iter().any(|b| b.len() >= 9 && b[0] == 0x4c && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == door_oid as i32),
+            "short-range teleport must re-emit DoorInfo (0x4c) for CH door at destination"
+        );
+        assert!(
+            p2_pkts.iter().any(|b| b.len() >= 5 && b[0] == 0x22 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == 0),
+            "trade partner must receive TradeDone(false) (0x22)"
+        );
     }
 }

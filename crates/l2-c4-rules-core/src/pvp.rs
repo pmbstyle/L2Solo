@@ -3,8 +3,8 @@
 //! Pure-safe integer parity with the pre-cutover `PvpRules.js` and `Karma.js`.
 //! The live server calls these for player-vs-bot attacks and kills.
 
-/// `PvpRules.FLAG_MS`: the C4 PvP flag lasts 15 seconds.
-pub const PVP_FLAG_MS: u64 = 15_000;
+/// C4 PvP-vs-PvP flag duration: 20 seconds total (15 s active + 5 s blink).
+pub const PVP_FLAG_MS: u64 = 20_000;
 /// C4 PvP flag blink window before expiry (last 5 seconds).
 pub const PVP_FLAG_BLINK_MS: u64 = 5_000;
 /// `Karma.MIN_KARMA`: base karma awarded for a PK kill.
@@ -374,6 +374,33 @@ pub fn check_gatekeeper_karma_access(karma: i32) -> GatekeeperKarmaOutcome {
     }
 }
 
+/// L2Solo's town-service karma policy (`d1.karma_npc_refusal` / `Karma.closesTowns`):
+/// chaotic characters (`karma > 0`) are refused by regular town service NPCs
+/// (merchant, warehouse, fisherman, multisell) and served inside Floran Village.
+///
+/// Note: This models the `closesTowns` / `townFor -> "Floran Village"` rule in
+/// `C4Spec/PvpParty.lean`, distinct from the configurable Lisvus `AltSettings.properties`
+/// defaults (`altKarmaCanShop = true`, `altKarmaCanUseWareHouse = true`) tracked for
+/// reference comparison. Gatekeeper access remains governed by [`check_gatekeeper_karma_access`].
+#[inline]
+pub const fn check_town_service_karma_access(
+    karma: i32,
+    in_floran_sanctuary: bool,
+) -> GatekeeperKarmaOutcome {
+    let refused = karma > 0 && !in_floran_sanctuary;
+    GatekeeperKarmaOutcome {
+        refused,
+        text: if refused {
+            Some(GATEKEEPER_KARMA_REFUSAL_TEXT)
+        } else {
+            None
+        },
+        action_failed: refused,
+        adena_unchanged: refused,
+        order: "speak then ActionFailed before Adena",
+    }
+}
+
 /// C4 peace-zone red-player targetability check (`karma.access_restrictions`).
 /// In C4 (`AltKarmaPlayerCanBeKilledInPeaceZone = false`), peace zones block
 /// player attacks even against red (`karma > 0`) targets.
@@ -394,9 +421,13 @@ mod tests {
 
     #[test]
     fn pvp_flag_phase_matches_active_blink_and_expiry() {
-        assert_eq!(pvp_flag_phase(1000, 1000, PVP_FLAG_MS, false), ("active", 16000, true));
-        assert_eq!(pvp_flag_phase(15999, 1000, PVP_FLAG_MS, false), ("active", 16000, true));
-        assert_eq!(pvp_flag_phase(16000, 1000, PVP_FLAG_MS, false), ("inactive", 16000, false));
+        assert_eq!(PVP_FLAG_MS, 20_000);
+        assert_eq!(pvp_flag_phase(1000, 1000, PVP_FLAG_MS, false), ("active", 21000, true));
+        assert_eq!(pvp_flag_phase(20999, 1000, PVP_FLAG_MS, false), ("active", 21000, true));
+        assert_eq!(pvp_flag_phase(21000, 1000, PVP_FLAG_MS, false), ("inactive", 21000, false));
+        assert_eq!(pvp_flag_phase(15999, 1000, PVP_FLAG_MS, true), ("active", 21000, true));
+        assert_eq!(pvp_flag_phase(16000, 1000, PVP_FLAG_MS, true), ("blink", 21000, true));
+        assert_eq!(pvp_flag_phase(21000, 1000, PVP_FLAG_MS, true), ("inactive", 21000, false));
         assert_eq!(pvp_flag_phase(34999, 0, 40000, true), ("active", 40000, true));
         assert_eq!(pvp_flag_phase(35000, 0, 40000, true), ("blink", 40000, true));
         assert_eq!(pvp_flag_phase(40000, 0, 40000, true), ("inactive", 40000, false));
@@ -533,5 +564,119 @@ mod tests {
             karma: 240,
             ..Default::default()
         }));
+    }
+
+    #[test]
+    fn relation_mask_covers_all_bits_and_boundaries() {
+        let empty = compute_relation_mask(RelationMaskInput::default());
+        assert_eq!(empty.mask, 0);
+        assert_eq!(empty.bits, RelationBits::default());
+
+        let flagged = compute_relation_mask(RelationMaskInput {
+            pvp_flag: true,
+            ..Default::default()
+        });
+        assert_eq!(flagged.mask, RELATION_PVP_FLAG);
+        assert!(flagged.bits.pvp_flag && !flagged.bits.has_karma);
+
+        let red = compute_relation_mask(RelationMaskInput {
+            karma: 1,
+            ..Default::default()
+        });
+        assert_eq!(red.mask, RELATION_HAS_KARMA);
+        assert!(red.bits.has_karma && !red.bits.pvp_flag);
+        assert!(!compute_relation_mask(RelationMaskInput {
+            karma: -1,
+            ..Default::default()
+        })
+        .bits
+        .has_karma);
+
+        let party_lead = compute_relation_mask(RelationMaskInput {
+            same_party: true,
+            party_index: 0,
+            ..Default::default()
+        });
+        assert_eq!(party_lead.mask, RELATION_HAS_PARTY | RELATION_PARTY_LEADER);
+        assert!(party_lead.bits.has_party && party_lead.bits.party_leader);
+
+        let siege_ally = compute_relation_mask(RelationMaskInput {
+            siege_state: 2,
+            target_siege_state: 2,
+            ..Default::default()
+        });
+        assert_eq!(siege_ally.mask, RELATION_INSIEGE | RELATION_ALLY);
+        assert!(siege_ally.bits.in_siege && siege_ally.bits.ally && !siege_ally.bits.enemy && !siege_ally.bits.attacker);
+
+        let war_in_only = compute_relation_mask(RelationMaskInput {
+            target_at_war_with_my_clan: true,
+            my_clan_at_war_with_target: false,
+            ..Default::default()
+        });
+        assert_eq!(war_in_only.mask, RELATION_1SIDED_WAR);
+        assert!(war_in_only.bits.one_sided_war && !war_in_only.bits.mutual_war);
+
+        let war_out_only = compute_relation_mask(RelationMaskInput {
+            target_at_war_with_my_clan: false,
+            my_clan_at_war_with_target: true,
+            ..Default::default()
+        });
+        assert_eq!(war_out_only.mask, 0);
+        assert!(!war_out_only.bits.one_sided_war && !war_out_only.bits.mutual_war);
+    }
+
+    #[test]
+    fn auto_attackable_and_flag_helpers_cover_every_guard() {
+        // Every individual non-attackable guard blocks even with karma/pvp_flag set.
+        let base_hostile = AutoAttackableInput {
+            karma: 1,
+            pvp_flag: 1,
+            ..Default::default()
+        };
+        assert!(is_auto_attackable(base_hostile));
+        assert!(!is_auto_attackable(AutoAttackableInput { attacker_null: true, ..base_hostile }));
+        assert!(!is_auto_attackable(AutoAttackableInput { attacker_self: true, ..base_hostile }));
+        assert!(!is_auto_attackable(AutoAttackableInput { attacker_own_pet: true, ..base_hostile }));
+        assert!(is_auto_attackable(AutoAttackableInput { attacker_monster: true, ..Default::default() }));
+        assert!(!is_auto_attackable(AutoAttackableInput { same_party: true, ..base_hostile }));
+        assert!(!is_auto_attackable(AutoAttackableInput { same_command_channel: true, ..base_hostile }));
+        assert!(!is_auto_attackable(AutoAttackableInput { same_siege_side: true, ..base_hostile }));
+        assert!(is_auto_attackable(AutoAttackableInput { both_pvp_zone: true, ..Default::default() }));
+        assert!(!is_auto_attackable(AutoAttackableInput { same_ally: true, ..base_hostile }));
+
+        // Individual hostility triggers and exact zero/negative boundaries.
+        assert!(!is_auto_attackable(AutoAttackableInput::default()));
+        assert!(is_auto_attackable(AutoAttackableInput { mutual_war: true, ..Default::default() }));
+        assert!(is_auto_attackable(AutoAttackableInput { karma: 1, ..Default::default() }));
+        assert!(!is_auto_attackable(AutoAttackableInput { karma: 0, ..Default::default() }));
+        assert!(!is_auto_attackable(AutoAttackableInput { karma: -1, ..Default::default() }));
+        assert!(is_auto_attackable(AutoAttackableInput { pvp_flag: 1, ..Default::default() }));
+        assert!(!is_auto_attackable(AutoAttackableInput { pvp_flag: 0, ..Default::default() }));
+        assert!(!is_auto_attackable(AutoAttackableInput { pvp_flag: -1, ..Default::default() }));
+
+        // Flag death/restore boundaries.
+        assert!(should_clear_pvp_flag_on_death(true));
+        assert!(!should_clear_pvp_flag_on_death(false));
+        assert_eq!(restore_pvp_flag(1000, 1000), (false, 0));
+        assert_eq!(restore_pvp_flag(999, 1000), (false, 0));
+        assert_eq!(restore_pvp_flag(1001, 1000), (true, 1001));
+
+        // Gatekeeper karma access boundaries.
+        let gk_neg = check_gatekeeper_karma_access(-1);
+        assert!(!gk_neg.refused && gk_neg.text.is_none() && !gk_neg.action_failed && !gk_neg.adena_unchanged);
+        let gk_zero = check_gatekeeper_karma_access(0);
+        assert!(!gk_zero.refused && gk_zero.text.is_none());
+        let gk_pos = check_gatekeeper_karma_access(1);
+        assert!(gk_pos.refused && gk_pos.text == Some(GATEKEEPER_KARMA_REFUSAL_TEXT) && gk_pos.action_failed && gk_pos.adena_unchanged);
+
+        // Town-service karma policy (`closesTowns`) refuses outside Floran and exempts Floran sanctuary.
+        assert!(!check_town_service_karma_access(0, false).refused);
+        assert!(!check_town_service_karma_access(0, true).refused);
+        assert!(check_town_service_karma_access(240, false).refused);
+        assert!(!check_town_service_karma_access(240, true).refused);
+
+        // Peace-zone red-targetability check (both true and false).
+        assert_eq!(check_peace_zone_red_targetability(0, 240, true), (true, false));
+        assert_eq!(check_peace_zone_red_targetability(0, 240, false), (false, false));
     }
 }

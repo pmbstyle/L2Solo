@@ -5,8 +5,9 @@
 use l2_c4_protocol::game_responses::{encode_action_failed, encode_console_text, ConsoleParam};
 use l2_c4_rules_core::{base_stat_mod, STAT_DEX};
 use l2_hot_combat_core::{
-    blow_lands, c4_blow_raw_damage, c4_calc_melee_damage, c4_roll_shield, is_behind_target,
-    is_facing, js_round, physical_skill_crit_rate, shield_block_rate, PvpDamageKind,
+    c4_blow_crit_rolls, c4_blow_land_chance_with_mode, c4_blow_raw_damage, c4_blow_roll_shield,
+    c4_blow_shield_chances, c4_calc_melee_damage, is_facing, js_round,
+    physical_skill_crit_rate, position_context, PvpDamageKind, BLOW_COND_BEHIND,
     DEFAULT_SHIELD_DEFENCE_ANGLE, SHIELD_DEFENSE_PERFECT_BLOCK, SHIELD_DEFENSE_SUCCEED,
 };
 use l2_skills_core::skill_rules::{resolve_rule, SkillSemantic};
@@ -15,6 +16,10 @@ use super::*;
 
 const CONSOLE_ACTOR_HIT: i32 = 35;
 const CONSOLE_MISSED_HIT: i32 = 43;
+/// Canonical C4 blow DEX-crit parameter (`damage.blow_formula`: `(dex_factor * 45) / 100`%).
+/// Kept separate from `SkillSemantic::base_crit_rate` so `crit.physical_skill` data audits
+/// continue reporting `blowSkillCountWithBaseCritRate == 0`.
+const DEFAULT_BLOW_CRIT_PARAM: f64 = 45.0;
 
 /// Result of the cast-damage dispatch hook (`try_handle_cast_damage`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,6 +40,7 @@ struct BlowTarget {
     shield_p_def: f64,
     shield_rate: f64,
     shield_dex: i32,
+    shield_def_angle: f64,
     head: i32,
     npc_attackable: bool,
     /// Target weakness/race/undead/PvP terms from the shared resolver.
@@ -52,6 +58,7 @@ fn resolve_blow_target(state: &WorldState, target_id: u32, now_ms: u64) -> Optio
             shield_p_def: 0.0,
             shield_rate: 0.0,
             shield_dex: 0,
+            shield_def_angle: DEFAULT_SHIELD_DEFENCE_ANGLE,
             head: npc.head,
             npc_attackable: npc.template.is_attackable(),
             terms,
@@ -64,6 +71,7 @@ fn resolve_blow_target(state: &WorldState, target_id: u32, now_ms: u64) -> Optio
             shield_p_def: target.combat.shield_p_def,
             shield_rate: target.combat.shield_rate,
             shield_dex: target.combat.dex,
+            shield_def_angle: target.combat.shield_def_angle,
             head: target.head,
             npc_attackable: false,
             terms,
@@ -78,6 +86,7 @@ fn resolve_blow_target(state: &WorldState, target_id: u32, now_ms: u64) -> Optio
             shield_p_def: 0.0,
             shield_rate: 0.0,
             shield_dex: dex as i32,
+            shield_def_angle: DEFAULT_SHIELD_DEFENCE_ANGLE,
             head,
             npc_attackable: false,
             terms,
@@ -92,6 +101,7 @@ fn resolve_blow_target(state: &WorldState, target_id: u32, now_ms: u64) -> Optio
         shield_p_def: bot.shield_p_def,
         shield_rate: bot.shield_rate,
         shield_dex: bot.dex,
+        shield_def_angle: DEFAULT_SHIELD_DEFENCE_ANGLE,
         head: bot.head,
         npc_attackable: false,
         terms,
@@ -122,7 +132,7 @@ fn apply_cast_hit(
             }],
         );
         queue_send(&mut state.sessions, conn_id, &hit_msg, outbound);
-        super::combat::apply_damage_with_stats(
+        super::combat::apply_damage_with_stats_overhit_flags(
             world_data,
             store,
             state,
@@ -130,6 +140,9 @@ fn apply_cast_hit(
             cast.target_id,
             damage,
             now_ms,
+            cast.over_hit,
+            false,
+            false,
             outbound,
         );
     } else if cast.is_enemy_target && npc_attackable {
@@ -261,23 +274,58 @@ fn apply_blow_damage(
     let py = f64::from(psnap.y);
     let tx = f64::from(tsnap.x);
     let ty = f64::from(tsnap.y);
-    let behind = is_behind_target(px, py, tx, ty, target.head);
-    let front = !behind && is_facing(tx, ty, target.head, px, py, 120.0);
+    let pos = position_context(px, py, tx, ty, target.head, false);
+    let (behind, front) = (pos.behind, pos.front);
+    let sit_pos = if behind {
+        "behind"
+    } else if front {
+        "front"
+    } else {
+        "side"
+    };
+    let sit_mods = state
+        .sessions
+        .get(&conn_id)
+        .map(|s| {
+            super::effects::compute_situational_modifiers(
+                world_data,
+                &s.effects,
+                now_ms,
+                sit_pos,
+                combat_stats.weapon_kind,
+            )
+        })
+        .unwrap_or_default();
     let condition = semantic
         .requires
         .as_ref()
         .and_then(|r| r.condition)
         .unwrap_or(0)
         .max(0) as u32;
+    let attacker_dex_factor = base_stat_mod(STAT_DEX, combat_stats.dex.clamp(1, 99));
     let land_roll = state.npc_world.rng.next_f64();
-    let landed = blow_lands(
-        condition,
-        f64::from(combat_stats.dex),
-        mods.blow_rate_mul,
-        behind,
-        front,
-        land_roll,
-    );
+    let landed = if condition == 0 {
+        true
+    } else {
+        let require_behind = (condition & BLOW_COND_BEHIND) != 0;
+        let base_blow_chance = semantic.blow_chance.unwrap_or(50.0);
+        let z_diff = f64::from(psnap.z) - f64::from(tsnap.z);
+        // On flat ground (`z_diff == 0`) `height_bonus` is `1.1`, so dividing the
+        // skill's base blow chance by `1.1` keeps flat-ground rates anchored to the
+        // skill data while preserving full C4 elevation, positional, DEX, buff and
+        // cap (`80%` general / `3%` Backstab front+side) scaling.
+        let land_chance = c4_blow_land_chance_with_mode(
+            attacker_dex_factor,
+            base_blow_chance / 1.1,
+            0.0,
+            mods.blow_rate_mul * sit_mods.blow_rate_mul,
+            z_diff,
+            behind,
+            front,
+            require_behind,
+        );
+        land_chance > 0.0 && land_roll.is_finite() && land_roll * 100.0 < land_chance
+    };
     if !landed {
         let miss_msg = encode_console_text(CONSOLE_MISSED_HIT, &[]);
         queue_send(&mut state.sessions, conn_id, &miss_msg, outbound);
@@ -290,21 +338,11 @@ fn apply_blow_damage(
         return;
     }
     let bow = combat_stats.weapon_kind.is_bow();
-    let facing = is_facing(
-        tx,
-        ty,
-        target.head,
-        px,
-        py,
-        DEFAULT_SHIELD_DEFENCE_ANGLE,
-    );
-    let (roll_block, roll_perfect) = if shield_block_rate(
-        target.shield_rate,
-        target.shield_dex,
-        facing,
-        bow,
-    ) > 0.0
-    {
+    let facing = is_facing(tx, ty, target.head, px, py, target.shield_def_angle);
+    let dex_factor = base_stat_mod(STAT_DEX, target.shield_dex.clamp(1, 99));
+    let (perfect_chance, succeed_chance) =
+        c4_blow_shield_chances(target.shield_rate, dex_factor, facing, bow);
+    let (roll_block, roll_perfect) = if perfect_chance + succeed_chance > 0.0 {
         (
             state.npc_world.rng.next_f64(),
             state.npc_world.rng.next_f64(),
@@ -312,8 +350,7 @@ fn apply_blow_damage(
     } else {
         (0.0, 0.0)
     };
-    let dex_factor = base_stat_mod(STAT_DEX, target.shield_dex.clamp(1, 99));
-    let shield = c4_roll_shield(
+    let shield = c4_blow_roll_shield(
         target.shield_rate,
         dex_factor,
         facing,
@@ -363,10 +400,10 @@ fn apply_blow_damage(
         cast.power,
         if soulshot { 2.0 } else { 1.0 },
         spread,
-        combat_stats.crit_damage_mul,
+        combat_stats.crit_damage_mul * sit_mods.p_crit_damage_mul,
         1.0,
         0.0,
-        combat_stats.crit_damage_add,
+        combat_stats.crit_damage_add + sit_mods.p_crit_damage_add,
         1.0,
         1.0,
         1.0,
@@ -375,9 +412,16 @@ fn apply_blow_damage(
         false,
         false,
     );
-    let skill_crit_rate =
-        physical_skill_crit_rate(cast.base_crit_rate, f64::from(combat_stats.str));
-    let critical = skill_crit_rate > 0.0 && state.npc_world.rng.next_f64() * 1000.0 < skill_crit_rate;
+    let crit_param = if cast.base_crit_rate > 0.0 {
+        cast.base_crit_rate
+    } else {
+        DEFAULT_BLOW_CRIT_PARAM
+    };
+    let critical = c4_blow_crit_rolls(
+        attacker_dex_factor,
+        crit_param,
+        state.npc_world.rng.next_f64(),
+    );
     let damage = f64_to_i32((raw * eff_modifier * if critical { 2.0 } else { 1.0 }).trunc()).max(0);
     apply_cast_hit(
         world_data, store, state, conn_id, player_id, cast, damage, target.npc_attackable,
@@ -468,7 +512,8 @@ fn apply_charge_spender_damage(
     );
     let skill_crit_rate =
         physical_skill_crit_rate(cast.base_crit_rate, f64::from(combat_stats.str));
-    let critical = skill_crit_rate > 0.0 && state.npc_world.rng.next_f64() * 1000.0 < skill_crit_rate;
+    let critical =
+        skill_crit_rate > 0.0 && state.npc_world.rng.next_f64() * 1000.0 < skill_crit_rate;
     let base = f64_to_i32((raw * eff_modifier * if critical { 2.0 } else { 1.0 }).trunc()).max(0);
     let damage = f64_to_i32(js_round(
         f64::from(base) * super::skill_requirements::charge_damage_multiplier(charge_count),

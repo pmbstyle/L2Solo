@@ -1,2 +1,4 @@
 # The catalog generator and manifest hashes compare exact serialized bytes.
 /data/KnowledgeBase/*.json text eol=lf
+# NPC HTML dialogs are sent as exact UTF-16LE packets and matched against golden fixtures.
+/data/Html/** text eol=lf

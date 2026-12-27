@@ -4256,7 +4256,7 @@
         "targetBaseStat": 20
       },
       "expected": {
-        "chance": 99
+        "chance": 95
       },
       "provenance": {
         "method": "reference_formula",
@@ -4313,7 +4313,7 @@
         "targetBaseStat": 20
       },
       "expected": {
-        "chance": 76.6530480906725
+        "chance": 80.48570049520613
       },
       "provenance": {
         "method": "reference_formula",
@@ -4343,7 +4343,7 @@
         "targetBaseStat": 20
       },
       "expected": {
-        "chance": 86.23467910200657
+        "chance": 89.1091684054068
       },
       "provenance": {
         "method": "reference_formula",
@@ -4455,7 +4455,7 @@
         "targetBaseStat": 20
       },
       "expected": {
-        "chance": 4.422291236000337
+        "chance": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -4564,7 +4564,7 @@
         "targetBaseStat": 20
       },
       "expected": {
-        "chance": 99
+        "chance": 95
       },
       "provenance": {
         "method": "reference_formula",
@@ -5461,16 +5461,20 @@
       }
     },
     {
-      "id": "cast-break-d0-men20",
+      "id": "cast-break-d0-m1000",
       "ruleId": "hit.cast_break",
       "arithmetic": "f64",
       "inputs": {
         "damage": 0,
-        "men": 20,
+        "maxHp": 1000,
+        "targetLevel": 40,
+        "attackerLevel": 40,
+        "isCrit": false,
+        "isMagic": false,
         "cancelAdd": 0
       },
       "expected": {
-        "chancePct": 1
+        "chancePct": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -5486,16 +5490,20 @@
       }
     },
     {
-      "id": "cast-break-d1-men20",
+      "id": "cast-break-d1-m1000",
       "ruleId": "hit.cast_break",
       "arithmetic": "f64",
       "inputs": {
         "damage": 1,
-        "men": 20,
+        "maxHp": 1000,
+        "targetLevel": 40,
+        "attackerLevel": 40,
+        "isCrit": false,
+        "isMagic": false,
         "cancelAdd": 0
       },
       "expected": {
-        "chancePct": 1
+        "chancePct": 0.18
       },
       "provenance": {
         "method": "reference_formula",
@@ -5511,16 +5519,20 @@
       }
     },
     {
-      "id": "cast-break-d100-men20",
+      "id": "cast-break-d100-m1000",
       "ruleId": "hit.cast_break",
       "arithmetic": "f64",
       "inputs": {
         "damage": 100,
-        "men": 20,
+        "maxHp": 1000,
+        "targetLevel": 40,
+        "attackerLevel": 40,
+        "isCrit": false,
+        "isMagic": false,
         "cancelAdd": 0
       },
       "expected": {
-        "chancePct": 29.055512754639892
+        "chancePct": 18
       },
       "provenance": {
         "method": "reference_formula",
@@ -5536,16 +5548,20 @@
       }
     },
     {
-      "id": "cast-break-d1000-men20",
+      "id": "cast-break-d500-heavy",
       "ruleId": "hit.cast_break",
       "arithmetic": "f64",
       "inputs": {
-        "damage": 1000,
-        "men": 20,
+        "damage": 500,
+        "maxHp": 1000,
+        "targetLevel": 40,
+        "attackerLevel": 40,
+        "isCrit": false,
+        "isMagic": false,
         "cancelAdd": 0
       },
       "expected": {
-        "chancePct": 99
+        "chancePct": 95
       },
       "provenance": {
         "method": "reference_formula",
@@ -5561,16 +5577,20 @@
       }
     },
     {
-      "id": "cast-break-d1-men10",
+      "id": "cast-break-d100-low-att",
       "ruleId": "hit.cast_break",
       "arithmetic": "f64",
       "inputs": {
-        "damage": 1,
-        "men": 10,
+        "damage": 100,
+        "maxHp": 1000,
+        "targetLevel": 60,
+        "attackerLevel": 1,
+        "isCrit": false,
+        "isMagic": false,
         "cancelAdd": 0
       },
       "expected": {
-        "chancePct": 7.605551275463974
+        "chancePct": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -5586,16 +5606,78 @@
       }
     },
     {
-      "id": "cast-break-d1-men30",
+      "id": "cast-break-d100-high-att",
       "ruleId": "hit.cast_break",
       "arithmetic": "f64",
       "inputs": {
-        "damage": 1,
-        "men": 30,
+        "damage": 100,
+        "maxHp": 1000,
+        "targetLevel": 20,
+        "attackerLevel": 60,
+        "isCrit": false,
+        "isMagic": false,
         "cancelAdd": 0
       },
       "expected": {
-        "chancePct": 1
+        "chancePct": 78
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cast-break-d100-crit",
+      "ruleId": "hit.cast_break",
+      "arithmetic": "f64",
+      "inputs": {
+        "damage": 100,
+        "maxHp": 1000,
+        "targetLevel": 40,
+        "attackerLevel": 40,
+        "isCrit": true,
+        "isMagic": false,
+        "cancelAdd": 0
+      },
+      "expected": {
+        "chancePct": 33
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cast-break-d100-magic",
+      "ruleId": "hit.cast_break",
+      "arithmetic": "f64",
+      "inputs": {
+        "damage": 100,
+        "maxHp": 1000,
+        "targetLevel": 40,
+        "attackerLevel": 40,
+        "isCrit": false,
+        "isMagic": true,
+        "cancelAdd": 0
+      },
+      "expected": {
+        "chancePct": 23
       },
       "provenance": {
         "method": "reference_formula",
@@ -5616,11 +5698,15 @@
       "arithmetic": "f64",
       "inputs": {
         "damage": 100,
-        "men": 20,
+        "maxHp": 1000,
+        "targetLevel": 40,
+        "attackerLevel": 40,
+        "isCrit": false,
+        "isMagic": false,
         "cancelAdd": -20
       },
       "expected": {
-        "chancePct": 9.055512754639892
+        "chancePct": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -5636,63 +5722,17 @@
       }
     },
     {
-      "id": "cast-break-cancel-5",
+      "id": "cast-break-clamp-high",
       "ruleId": "hit.cast_break",
       "arithmetic": "f64",
       "inputs": {
-        "damage": 100,
-        "men": 20,
-        "cancelAdd": 5
-      },
-      "expected": {
-        "chancePct": 34.05551275463989
-      },
-      "provenance": {
-        "method": "reference_formula",
-        "citationIds": [
-          "l2solo-js-hit-rules",
-          "l2solo-js-attack",
-          "l2solo-js-formulas",
-          "l2solo-js-game-time",
-          "l2solo-js-c4-skill-effects",
-          "l2solo-js-cold-combat-profile",
-          "lisvus-formulas-combat"
-        ]
-      }
-    },
-    {
-      "id": "cast-break-men99-clamp1",
-      "ruleId": "hit.cast_break",
-      "arithmetic": "f64",
-      "inputs": {
-        "damage": 0,
-        "men": 99,
-        "cancelAdd": -100
-      },
-      "expected": {
-        "chancePct": 1
-      },
-      "provenance": {
-        "method": "reference_formula",
-        "citationIds": [
-          "l2solo-js-hit-rules",
-          "l2solo-js-attack",
-          "l2solo-js-formulas",
-          "l2solo-js-game-time",
-          "l2solo-js-c4-skill-effects",
-          "l2solo-js-cold-combat-profile",
-          "lisvus-formulas-combat"
-        ]
-      }
-    },
-    {
-      "id": "cast-break-men1-high",
-      "ruleId": "hit.cast_break",
-      "arithmetic": "f64",
-      "inputs": {
-        "damage": 10000,
-        "men": 1,
-        "cancelAdd": 100
+        "damage": 600,
+        "maxHp": 1000,
+        "targetLevel": 40,
+        "attackerLevel": 40,
+        "isCrit": true,
+        "isMagic": true,
+        "cancelAdd": 10
       },
       "expected": {
         "chancePct": 99
@@ -5716,12 +5756,16 @@
       "arithmetic": "f64+boolean",
       "inputs": {
         "damage": 100,
-        "men": 20,
+        "maxHp": 1000,
+        "targetLevel": 40,
+        "attackerLevel": 40,
+        "isCrit": false,
+        "isMagic": false,
         "cancelAdd": 0,
-        "roll": 0.1
+        "roll": 10
       },
       "expected": {
-        "chancePct": 29.055512754639892,
+        "chancePct": 18,
         "breaks": true
       },
       "provenance": {
@@ -5743,12 +5787,16 @@
       "arithmetic": "f64+boolean",
       "inputs": {
         "damage": 100,
-        "men": 20,
+        "maxHp": 1000,
+        "targetLevel": 40,
+        "attackerLevel": 40,
+        "isCrit": false,
+        "isMagic": false,
         "cancelAdd": 0,
-        "roll": 0.99
+        "roll": 99
       },
       "expected": {
-        "chancePct": 29.055512754639892,
+        "chancePct": 18,
         "breaks": false
       },
       "provenance": {

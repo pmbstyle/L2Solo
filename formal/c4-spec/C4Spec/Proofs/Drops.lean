@@ -1263,15 +1263,15 @@ theorem rollsRewards_killer_independent (attackable alreadyRolled : Bool) :
 -- ## Karma PK-death item drop (`death.karma_item_drop`)
 
 theorem pkDropEnabled_iff (karma pk : Int) :
-    pkDropEnabled karma pk = true ↔ 0 < karma ∧ 5 ≤ pk := by
+    pkDropEnabled karma pk = true ↔ 0 < karma ∧ 6 ≤ pk := by
   unfold pkDropEnabled
   simp [Bool.and_eq_true, decide_eq_true_eq]
 
 theorem pkDropEnabled_known_values :
-    pkDropEnabled 0 5 = false ∧ pkDropEnabled 1 4 = false ∧
-    pkDropEnabled 1 5 = true ∧ pkDropEnabled 240 5 = true ∧
-    pkDropEnabled 240 4 = false ∧ pkDropEnabled (-5) 5 = false ∧
-    pkDropEnabled 240 6 = true := by
+    pkDropEnabled 0 6 = false ∧ pkDropEnabled 1 5 = false ∧
+    pkDropEnabled 1 6 = true ∧ pkDropEnabled 240 6 = true ∧
+    pkDropEnabled 240 5 = false ∧ pkDropEnabled (-5) 6 = false ∧
+    pkDropEnabled 240 7 = true := by
   decide
 
 /-- Full enablement guard: siege/arena and PvP-zone-with-playable-killer
@@ -1281,21 +1281,21 @@ theorem pkDeathDropAllowed_iff (karma pk : Int) (guards : PkDeathDropGuards) :
     pkDeathDropAllowed karma pk guards = true ↔
       guards.siegeOrArena = false ∧ guards.pvpZoneWithPlayableKiller = false ∧
       ¬(guards.clanWarEitherDirection = true ∧ karma ≤ 0) ∧
-      0 < karma ∧ 5 ≤ pk := by
+      0 < karma ∧ 6 ≤ pk := by
   unfold pkDeathDropAllowed pkDropEnabled
   cases guards.siegeOrArena <;> cases guards.pvpZoneWithPlayableKiller <;>
     cases guards.clanWarEitherDirection <;>
     simp [Bool.and_eq_true, decide_eq_true_eq] <;> grind
 
 theorem pkDeathDropAllowed_known_values :
-    pkDeathDropAllowed 240 5 {} = true ∧
-    pkDeathDropAllowed 240 5 { siegeOrArena := true } = false ∧
-    pkDeathDropAllowed 240 5 { pvpZoneWithPlayableKiller := true } = false ∧
-    pkDeathDropAllowed 240 5 { clanWarEitherDirection := true } = true ∧
-    pkDeathDropAllowed 0 5 { clanWarEitherDirection := true } = false ∧
-    pkDeathDropAllowed 240 4 {} = false ∧
-    pkDeathDropAllowed 0 5 {} = false ∧
-    pkDeathDropAllowed 240 5 ({ siegeOrArena := true, pvpZoneWithPlayableKiller := true, clanWarEitherDirection := true } : PkDeathDropGuards) = false := by
+    pkDeathDropAllowed 240 6 {} = true ∧
+    pkDeathDropAllowed 240 6 { siegeOrArena := true } = false ∧
+    pkDeathDropAllowed 240 6 { pvpZoneWithPlayableKiller := true } = false ∧
+    pkDeathDropAllowed 240 6 { clanWarEitherDirection := true } = true ∧
+    pkDeathDropAllowed 0 6 { clanWarEitherDirection := true } = false ∧
+    pkDeathDropAllowed 240 5 {} = false ∧
+    pkDeathDropAllowed 0 6 {} = false ∧
+    pkDeathDropAllowed 240 6 ({ siegeOrArena := true, pvpZoneWithPlayableKiller := true, clanWarEitherDirection := true } : PkDeathDropGuards) = false := by
   decide
 
 theorem pkDropConfiguredChance_none : pkDropConfiguredChance none = 7 / 10 := by
@@ -1455,24 +1455,26 @@ macro "npc_eval" : tactic => `(tactic| (
 
 theorem rollNpcKillDrop_known_values :
     rollNpcKillDrop .npc 20 {} [{ itemId := 100, eligible := true, equipped := false, isWeapon := false }]
-      [1 / 100, 1 / 10] = { branch := .npcNonKarma, dropRollHit := true, dropped := [100], rngDraws := 2 } ∧
+      [1 / 200, 1 / 10] = { branch := .npcNonKarma, dropRollHit := true, dropped := [100], rngDraws := 2 } ∧
     rollNpcKillDrop .npc 20 {} [{ itemId := 100, eligible := true, equipped := false, isWeapon := false }]
-      [1 / 100, 7 / 10] = { branch := .npcNonKarma, dropRollHit := true, dropped := [], rngDraws := 2 } ∧
+      [1 / 200, 7 / 10] = { branch := .npcNonKarma, dropRollHit := true, dropped := [], rngDraws := 2 } ∧
     rollNpcKillDrop .npc 20 {} [{ itemId := 101, eligible := true, equipped := true, isWeapon := false }]
-      [1 / 100, 2 / 10] = { branch := .npcNonKarma, dropRollHit := true, dropped := [101], rngDraws := 2 } ∧
+      [1 / 200, 2 / 10] = { branch := .npcNonKarma, dropRollHit := true, dropped := [101], rngDraws := 2 } ∧
     rollNpcKillDrop .npc 20 {} [{ itemId := 102, eligible := true, equipped := true, isWeapon := true }]
-      [1 / 100, 4 / 100] = { branch := .npcNonKarma, dropRollHit := true, dropped := [102], rngDraws := 2 } ∧
+      [1 / 200, 4 / 100] = { branch := .npcNonKarma, dropRollHit := true, dropped := [102], rngDraws := 2 } ∧
     rollNpcKillDrop .npc 20 {} [{ itemId := 102, eligible := true, equipped := true, isWeapon := true }]
-      [1 / 100, 5 / 100] = { branch := .npcNonKarma, dropRollHit := true, dropped := [], rngDraws := 2 } ∧
+      [1 / 200, 5 / 100] = { branch := .npcNonKarma, dropRollHit := true, dropped := [], rngDraws := 2 } ∧
     rollNpcKillDrop .npc 20 {} [{ itemId := 100, eligible := true }] [7 / 10] =
       { branch := .npcNonKarma, dropRollHit := false, dropped := [], rngDraws := 1 } ∧
     rollNpcKillDrop .npc 20 {}
       [{ itemId := 201, eligible := true }, { itemId := 202, eligible := true },
        { itemId := 203, eligible := true }, { itemId := 204, eligible := true },
-       { itemId := 205, eligible := true }] [1 / 100, 1 / 10, 1 / 10, 1 / 10, 1 / 10, 1 / 10] =
-      { branch := .npcNonKarma, dropRollHit := true, dropped := [201, 202, 203], rngDraws := 4 } ∧
+       { itemId := 205, eligible := true }, { itemId := 206, eligible := true },
+       { itemId := 207, eligible := true }]
+      [1 / 200, 1 / 10, 1 / 10, 1 / 10, 1 / 10, 1 / 10, 1 / 10, 1 / 10] =
+      { branch := .npcNonKarma, dropRollHit := true, dropped := [201, 202, 203, 204, 205], rngDraws := 6 } ∧
     rollNpcKillDrop .npc 20 {} [{ itemId := 57, eligible := false }, { itemId := 100, eligible := true }]
-      [1 / 100, 1 / 10] = { branch := .npcNonKarma, dropRollHit := true, dropped := [100], rngDraws := 2 } ∧
+      [1 / 200, 1 / 10] = { branch := .npcNonKarma, dropRollHit := true, dropped := [100], rngDraws := 2 } ∧
     rollNpcKillDrop .npc 4 {} [] [] = { branch := .none, dropRollHit := false, dropped := [], rngDraws := 0 } ∧
     rollNpcKillDrop .player 20 {} [] [] =
       { branch := .karma, dropRollHit := false, dropped := [], rngDraws := 0 } ∧

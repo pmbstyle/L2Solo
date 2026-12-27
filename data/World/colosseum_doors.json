@@ -1,0 +1,74 @@
+{
+  "source": "https://gitlab.com/TheDnR/l2j-lisvus/-/raw/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/doors.xml",
+  "revision": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+  "doors": [
+    {
+      "id": 24190001,
+      "name": "aden_colosseum_outer_001",
+      "locX": 147086,
+      "locY": 46721,
+      "locZ": -3289,
+      "maxHp": 687500,
+      "openByDefault": true,
+      "bounds": {
+        "maxX": 147099,
+        "maxY": 46800,
+        "maxZ": -3178,
+        "minX": 147075,
+        "minY": 46641,
+        "minZ": -3434
+      }
+    },
+    {
+      "id": 24190002,
+      "name": "aden_colosseum_inner_001",
+      "locX": 148045,
+      "locY": 46721,
+      "locZ": -3289,
+      "maxHp": 687500,
+      "openByDefault": true,
+      "bounds": {
+        "maxX": 148057,
+        "maxY": 46800,
+        "maxZ": -3179,
+        "minX": 148034,
+        "minY": 46642,
+        "minZ": -3435
+      }
+    },
+    {
+      "id": 24190003,
+      "name": "aden_colosseum_inner_002",
+      "locX": 150951,
+      "locY": 46721,
+      "locZ": -3289,
+      "maxHp": 687500,
+      "openByDefault": true,
+      "bounds": {
+        "maxX": 150961,
+        "maxY": 46797,
+        "maxZ": -3179,
+        "minX": 150939,
+        "minY": 46640,
+        "minZ": -3435
+      }
+    },
+    {
+      "id": 24190004,
+      "name": "aden_colosseum_outer_002",
+      "locX": 151911,
+      "locY": 46721,
+      "locZ": -3289,
+      "maxHp": 687500,
+      "openByDefault": true,
+      "bounds": {
+        "maxX": 151918,
+        "maxY": 46798,
+        "maxZ": -3179,
+        "minX": 151903,
+        "minY": 46644,
+        "minZ": -3435
+      }
+    }
+  ]
+}

@@ -3,7 +3,7 @@
 use l2_c4_protocol::game_responses::{
     encode_console_text, encode_party_small_window_delete_all, encode_sunrise, encode_sunset,
 };
-use l2_c4_protocol::social_responses::{encode_etc_status_update, encode_henna_info};
+use l2_c4_protocol::social_responses::{encode_etc_status_update, encode_npc_html};
 
 use super::clan::{broadcast_relation_changed_for, build_clan_login_packets};
 use super::*;
@@ -82,16 +82,29 @@ impl GameRuntime {
             _ => return,
         };
 
+        let epoch_login_ms = state.epoch_now_ms();
         let ch_opt = {
-            let Ok(st) = self.store.lock() else {
+            let Ok(mut st) = self.store.lock() else {
                 return;
             };
-            st.character_by_id(char_id)
+            let Some(mut ch) = st
+                .character_by_id(char_id)
                 .filter(|c| c.username.eq_ignore_ascii_case(&username))
+            else {
+                drop(st);
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            };
+            if let Ok(rows) = st.refresh_recommendations(&[ch.id], epoch_login_ms)
+                && let Some(&(_, eval_score, rec_remain)) = rows.first()
+            {
+                ch.eval_score = eval_score;
+                ch.rec_remain = rec_remain;
+            }
+            Some(ch)
         };
         let Some(ch) = ch_opt else {
-            let fail = encode_action_failed();
-            queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         };
 
@@ -101,6 +114,8 @@ impl GameRuntime {
             }
         }
 
+        let auto_learn_skills = state.sim.config.general.auto_learn_skills;
+        let auto_class_master = state.sim.config.general.auto_class_master;
         let (
             skills,
             recipes,
@@ -110,16 +125,76 @@ impl GameRuntime {
             effects_json,
             skill_cooldowns_json,
             macros,
+            henna_symbols,
+            friend_ids,
+            blocked_ids,
+            all_block,
         ) = {
             let Ok(mut st) = self.store.lock() else {
                 return;
             };
-            let skills = reconcile_automatic_skills(&mut st, &self.world_data, ch.id, ch.level);
+            let mut skills = if auto_learn_skills {
+                super::progression::award_skills_for_class_and_level(
+                    &mut st,
+                    &self.world_data,
+                    ch.id,
+                    ch.class_id,
+                    ch.level,
+                )
+            } else {
+                reconcile_automatic_skills(&mut st, &self.world_data, ch.id, ch.level)
+            };
+            let is_lv4_leader = ch.clan_id > 0
+                && st
+                    .clan_by_id(ch.clan_id)
+                    .is_some_and(|c| c.leader_id == ch.id && c.level >= l2_siege_core::rules::MIN_CLAN_LEVEL);
+            if is_lv4_leader {
+                let specs: Vec<crate::persistence::NewSkillSpec> =
+                    super::clan::CLAN_SIEGE_LEADER_SKILLS
+                        .iter()
+                        .map(|&(self_id, name)| crate::persistence::NewSkillSpec {
+                            self_id: self_id as u32,
+                            name: name.to_string(),
+                            passive: false,
+                            level: 1,
+                        })
+                        .collect();
+                if st.upsert_skills(ch.id, &specs).is_ok() {
+                    skills = st.skills_for_character(ch.id);
+                }
+            } else if skills.iter().any(|s| {
+                super::clan::CLAN_SIEGE_LEADER_SKILLS
+                    .iter()
+                    .any(|&(id, _)| s.0 == id)
+            }) {
+                let ids: [i32; 2] = [
+                    super::clan::CLAN_SIEGE_LEADER_SKILLS[0].0,
+                    super::clan::CLAN_SIEGE_LEADER_SKILLS[1].0,
+                ];
+                if st.delete_skills(ch.id, &ids).is_ok() {
+                    skills = st.skills_for_character(ch.id);
+                }
+            }
             let recipes = st.fetch_character_recipes(ch.id);
             let shortcuts = st.shortcuts_for_character(ch.id);
             let macros = st.fetch_macros(ch.id);
             let effects_json = st.fetch_character_effects(ch.id);
             let skill_cooldowns_json = st.fetch_character_skill_cooldowns(ch.id);
+            let Ok(henna_rows) = st.list_character_hennas(ch.id) else {
+                drop(st);
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            };
+            let henna_symbols: Vec<i32> = henna_rows.into_iter().map(|(_, sym)| sym).collect();
+            let friend_ids: HashSet<i64> = st
+                .list_friends(ch.id)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(fid, _)| fid)
+                .collect();
+            let (blocked_rows, all_block) = st.load_blocks(ch.id).unwrap_or_default();
+            let blocked_ids: HashSet<i64> = blocked_rows.into_iter().map(|(bid, _)| bid).collect();
             let expand_inv = skills
                 .iter()
                 .find(|&&(id, _, _)| id == EXPAND_INVENTORY_SKILL_ID)
@@ -136,13 +211,22 @@ impl GameRuntime {
                 effects_json,
                 skill_cooldowns_json,
                 macros,
+                henna_symbols,
+                friend_ids,
+                blocked_ids,
+                all_block,
             )
         };
 
         let now_ms = state.wall_clock.now_ms();
         let mut next_seq = state.npc_world.next_effect_seq;
-        let restored_effects =
+        let mut restored_effects =
             super::effects::restore_effects_from_json(&effects_json, now_ms, &mut next_seq);
+        super::henna::sync_henna_passive_effect(
+            &self.world_data,
+            &mut restored_effects,
+            &henna_symbols,
+        );
         state.npc_world.next_effect_seq = next_seq;
         let mods = super::effects::compute_modifiers(&restored_effects, now_ms);
         let abnormal_mask = super::effects::compute_abnormal_mask(&restored_effects, now_ms);
@@ -170,6 +254,14 @@ impl GameRuntime {
             build_user_info_and_view_with_stats(&ch, &self.world_data, expand_inv_level, false);
         super::olympiad::sync_char_caches_from_store(&self.store, state, ch.id);
         let (is_noble, is_hero) = super::olympiad::actor_noble_hero_flags(state, ch.id);
+        let is_night = super::world_time::is_game_night(state.epoch_now_ms());
+        let restored_cubics = super::summon::restore_saved_cubics_for_char(
+            &self.store,
+            state,
+            ch.id,
+            now_ms,
+        );
+        let restored_cubic_ids: Vec<i16> = restored_cubics.iter().map(|c| c.cubic_id).collect();
         let stat_ctx = PlayerStatContext {
             expand_inventory_level: expand_inv_level,
             use_computed_stats: true,
@@ -192,6 +284,9 @@ impl GameRuntime {
             ),
             is_noble,
             is_hero,
+            is_night: Some(is_night),
+            mount_npc_id: 0,
+            cubics: &restored_cubic_ids,
         };
         let (user_info_post_pkt, view, calc_max_hp, calc_max_mp, eff_max_cp) =
             build_user_info_and_view_with_context(&ch, &self.world_data, &stat_ctx);
@@ -207,6 +302,25 @@ impl GameRuntime {
             FLAG_ALIVE | FLAG_REAL_PLAYER
         };
         let clamped_hp = if is_dead { 0.0 } else { ch.hp.min(calc_max_hp) };
+        let (login_hp_mul, login_mp_mul) = if ch.clan_id > 0 {
+            self.store
+                .lock()
+                .ok()
+                .map(|st| {
+                    super::clan_hall::clan_hall_regen_multipliers_for_actor(
+                        &self.world_data,
+                        &st,
+                        ch.clan_id,
+                        ch.loc_x,
+                        ch.loc_y,
+                        ch.loc_z,
+                        state.epoch_now_ms() / 1000,
+                    )
+                })
+                .unwrap_or((1.0, 1.0))
+        } else {
+            (1.0, 1.0)
+        };
         let _ = state.hot_world.upsert_entity(EntitySpec {
             entity_id,
             flags,
@@ -216,8 +330,8 @@ impl GameRuntime {
             max_mp: calc_max_mp as f32,
             cp: ch.cp.min(eff_max_cp) as f32,
             max_cp: eff_max_cp as f32,
-            hp_regen: view.hp_regen_per_s as f32,
-            mp_regen: view.mp_regen_per_s as f32,
+            hp_regen: (view.hp_regen_per_s * login_hp_mul) as f32,
+            mp_regen: (view.mp_regen_per_s * login_mp_mul) as f32,
             cp_regen: view.cp_regen_per_s as f32,
             x: ch.loc_x as f32,
             y: ch.loc_y as f32,
@@ -287,9 +401,22 @@ impl GameRuntime {
             session.pickup_approach = None;
             session.next_effect_expiry_ms = super::effects::next_expiry_ms(&restored_effects);
             session.effects = restored_effects;
+            session.henna_symbols = henna_symbols.clone();
+            session.friend_ids = friend_ids.clone();
+            session.blocked_ids = blocked_ids;
+            session.all_block = all_block;
+            session.pending_friend_invite = None;
+            session.recent_chat_ms.clear();
+            session.hero_voice_next_ms = 0;
+            super::toggle_skills::rebuild_toggle_states_from_effects(
+                &self.world_data,
+                session,
+                now_ms,
+            );
             session.expertise_penalty = expertise_penalty;
             session.weight_penalty = weight_penalty;
             session.pending_death_effect_recompute = false;
+            session.cubics = restored_cubics;
             session.combat.reset();
             session.actor = Some(view);
         }
@@ -303,33 +430,54 @@ impl GameRuntime {
             })
             .unwrap_or_else(|| encode_skill_cool_time(&[]));
 
-        // Clan login window and relation mask for the final self broadcast.
-        let (clan_window, entering_clan_leader): (ClanLoginPackets, Option<i64>) =
-            if ch.clan_id == 0 {
-                (None, None)
-            } else {
-                let Ok(store) = self.store.lock() else {
-                    return;
-                };
-                let leader = store.clan_by_id(ch.clan_id).map(|clan| clan.leader_id);
-                let window = build_clan_login_packets(
-                    &store,
-                    state,
-                    ch.clan_id,
-                    ch.id,
-                    ch.level,
-                    state.epoch_now_ms().max(0) as u64,
-                );
-                (window, leader)
+        // Clan login window, enabled clan notice popup, and relation mask for the final self broadcast.
+        let (clan_window, entering_clan_leader, clan_notice_pkt): (
+            ClanLoginPackets,
+            Option<i64>,
+            Option<Vec<u8>>,
+        ) = if ch.clan_id == 0 {
+            (None, None, None)
+        } else {
+            let Ok(store) = self.store.lock() else {
+                return;
             };
+            let clan = store.clan_by_id(ch.clan_id);
+            let leader = clan.as_ref().map(|c| c.leader_id);
+            let window = build_clan_login_packets(
+                &store,
+                state,
+                ch.clan_id,
+                ch.id,
+                ch.level,
+                u64::try_from(state.epoch_now_ms()).unwrap_or(0),
+            );
+            let notice_pkt = store
+                .get_clan_notice(ch.clan_id)
+                .ok()
+                .flatten()
+                .filter(|n| n.enabled && !n.notice.trim().is_empty())
+                .map(|n| {
+                    let clan_name = clan.as_ref().map(|c| c.name.as_str()).unwrap_or("");
+                    let html = format!(
+                        "<html><body><center><font color=\"LEVEL\">Clan Notice - {}</font></center><br>{}<br></body></html>",
+                        super::npc_dialog::html_esc(clan_name),
+                        super::npc_dialog::html_esc(n.notice.trim()),
+                    );
+                    encode_npc_html(0, &html)
+                });
+            (window, leader, notice_pkt)
+        };
 
-        let game_now_ms = state.epoch_now_ms();
-        let day_night_pkt = if super::world_time::is_game_night(game_now_ms) {
+        let day_night_pkt = if is_night {
             encode_sunset()
         } else {
             encode_sunrise()
         };
-        let henna_pkt = encode_henna_info([0; 6], &[]);
+        let henna_pkt = super::henna::build_henna_info_packet(
+            &self.world_data,
+            ch.class_id,
+            &henna_symbols,
+        );
         // Emit the observed login EtcStatusUpdate position with the Expertise
         // grade-penalty flag that matches the stats computed above. Residual
         // (Low, documented): the reference only sends EtcStatusUpdate at login
@@ -338,7 +486,7 @@ impl GameRuntime {
         let etc_status_pkt = encode_etc_status_update(
             0,
             weight_penalty,
-            0,
+            i32::from(all_block),
             0,
             i32::from(expertise_penalty > 0),
         );
@@ -386,6 +534,9 @@ impl GameRuntime {
         if let Some((info_pkt, member_list_pkt)) = clan_window {
             queue_send(&mut state.sessions, conn_id, &info_pkt, outbound);
             queue_send(&mut state.sessions, conn_id, &member_list_pkt, outbound);
+        }
+        if let Some(notice_pkt) = clan_notice_pkt {
+            queue_send(&mut state.sessions, conn_id, &notice_pkt, outbound);
         }
         // Final refresh block after AoI/clan updates (EnterWorld.js:62-65).
         queue_send(&mut state.sessions, conn_id, &user_info_post_pkt, outbound);
@@ -444,10 +595,44 @@ impl GameRuntime {
                 now_ms,
                 outbound,
             );
+            super::movement::sync_environmental_zones(
+                &self.world_data,
+                &self.store,
+                state,
+                conn_id,
+                ch.loc_x,
+                ch.loc_y,
+                ch.loc_z,
+                now_ms,
+                outbound,
+            );
         }
+        super::vehicles::send_nearby_vehicles_on_enter(
+            state,
+            conn_id,
+            ch.loc_x,
+            ch.loc_y,
+            outbound,
+        );
         queue_send(&mut state.sessions, conn_id, &welcome_pkt, outbound);
+        // Notify online friends that this character entered the world.
+        super::interaction::notify_online_friends_presence(
+            &self.store,
+            state,
+            conn_id,
+            &ch.name,
+            true,
+            friend_ids,
+            outbound,
+        );
         if let Some(sky_pkt) = super::seven_signs::welcome_packet(state) {
             queue_send(&mut state.sessions, conn_id, &sky_pkt, outbound);
+        }
+        if auto_class_master
+            && !super::admin::eligible_auto_class_targets(&self.world_data, ch.class_id, ch.level)
+                .is_empty()
+        {
+            super::admin::send_auto_class_master_dialog(&self.world_data, state, conn_id, outbound);
         }
     }
 }

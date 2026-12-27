@@ -316,16 +316,21 @@ impl GameRuntime {
             _ => return,
         };
 
-        let select_pkt = {
+        let (deleted, select_pkt) = {
             let Ok(mut st) = self.store.lock() else {
                 return;
             };
-            if st.delete_character(&username, slot as usize).is_err() {
-                return;
-            }
-            build_char_select_packet(&username, &st)
+            let deleted = match st.delete_character(&username, slot as usize) {
+                Ok(deleted) => deleted,
+                Err(_) => return,
+            };
+            (deleted, build_char_select_packet(&username, &st))
         };
 
+        if deleted {
+            let ok_pkt = l2_c4_protocol::game_responses::encode_char_delete_ok();
+            queue_send(&mut state.sessions, conn_id, &ok_pkt, outbound);
+        }
         queue_send(&mut state.sessions, conn_id, &select_pkt, outbound);
     }
 

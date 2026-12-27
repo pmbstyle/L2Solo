@@ -1955,7 +1955,15 @@
           "6534": "s",
           "7560": "none"
         },
-        "itemTemplatesPresent": []
+        "itemTemplatesPresent": [
+          6529,
+          6530,
+          6531,
+          6532,
+          6533,
+          6534,
+          7560
+        ]
       },
       "expected": {
         "grades": {
@@ -1967,15 +1975,7 @@
           "6534": "s",
           "7560": "none"
         },
-        "missingRodItemTemplates": [
-          6529,
-          6530,
-          6531,
-          6532,
-          6533,
-          6534,
-          7560
-        ]
+        "missingRodItemTemplates": []
       },
       "provenance": {
         "method": "reference_formula",
@@ -2612,20 +2612,368 @@
       }
     },
     {
-      "id": "fishing-gap-audit",
+      "id": "activity-skills-and-rods",
       "ruleId": "fishing.activity",
-      "arithmetic": "data_census",
+      "arithmetic": "data_census+boolean",
       "inputs": {
-        "fishingSkillTypes": 0,
-        "catchTableRows": 0,
-        "zoneRows": 0,
-        "rodItemTemplates": []
+        "skillIds": [
+          1312,
+          1313,
+          1314,
+          1315
+        ],
+        "rodIds": [
+          6529,
+          6530,
+          6531,
+          6532,
+          6533,
+          6534,
+          7560
+        ],
+        "fishermanNpcIds": [
+          8562,
+          8579,
+          8580
+        ],
+        "lureIds": [
+          6519,
+          6528,
+          7610,
+          7807,
+          1
+        ]
       },
       "expected": {
-        "implemented": false,
-        "catchTableRows": 0,
-        "fishingSkillTypePresent": false,
-        "authority": "unresolved"
+        "activeSkillIds": [
+          1312,
+          1313,
+          1314
+        ],
+        "expertiseSkillId": 1315,
+        "activeSkillsInData": true,
+        "rodItemTemplatesPresent": 7,
+        "missingRodItemTemplates": [],
+        "fishermanMatch": [
+          true,
+          true,
+          false
+        ],
+        "lureMatch": [
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "implemented": true
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-data-npcs-tree",
+          "l2solo-js-backpack",
+          "l2solo-js-active-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "activity-start-ok-d-rod",
+      "ruleId": "fishing.activity",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "isAlive": true,
+        "isBusy": false,
+        "alreadyFishing": false,
+        "inWater": true,
+        "rodItemId": 6530,
+        "lureItemId": 6519
+      },
+      "expected": {
+        "ok": true,
+        "grade": "d",
+        "error": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-npcs-tree",
+          "l2solo-js-backpack",
+          "l2solo-js-active-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "activity-start-dead",
+      "ruleId": "fishing.activity",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "isAlive": false,
+        "isBusy": false,
+        "alreadyFishing": false,
+        "inWater": true,
+        "rodItemId": 6530,
+        "lureItemId": 6519
+      },
+      "expected": {
+        "ok": false,
+        "grade": null,
+        "error": "dead"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-npcs-tree",
+          "l2solo-js-backpack",
+          "l2solo-js-active-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "activity-start-already-fishing",
+      "ruleId": "fishing.activity",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "isAlive": true,
+        "isBusy": false,
+        "alreadyFishing": true,
+        "inWater": true,
+        "rodItemId": 6530,
+        "lureItemId": 6519
+      },
+      "expected": {
+        "ok": false,
+        "grade": null,
+        "error": "already_fishing"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-npcs-tree",
+          "l2solo-js-backpack",
+          "l2solo-js-active-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "activity-start-busy",
+      "ruleId": "fishing.activity",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "isAlive": true,
+        "isBusy": true,
+        "alreadyFishing": false,
+        "inWater": true,
+        "rodItemId": 6530,
+        "lureItemId": 6519
+      },
+      "expected": {
+        "ok": false,
+        "grade": null,
+        "error": "busy"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-npcs-tree",
+          "l2solo-js-backpack",
+          "l2solo-js-active-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "activity-start-not-near-water",
+      "ruleId": "fishing.activity",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "isAlive": true,
+        "isBusy": false,
+        "alreadyFishing": false,
+        "inWater": false,
+        "rodItemId": 6530,
+        "lureItemId": 6519
+      },
+      "expected": {
+        "ok": false,
+        "grade": null,
+        "error": "not_near_water"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-npcs-tree",
+          "l2solo-js-backpack",
+          "l2solo-js-active-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "activity-start-no-rod",
+      "ruleId": "fishing.activity",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "isAlive": true,
+        "isBusy": false,
+        "alreadyFishing": false,
+        "inWater": true,
+        "rodItemId": 1,
+        "lureItemId": 6519
+      },
+      "expected": {
+        "ok": false,
+        "grade": null,
+        "error": "no_rod"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-npcs-tree",
+          "l2solo-js-backpack",
+          "l2solo-js-active-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "activity-start-no-lure",
+      "ruleId": "fishing.activity",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "isAlive": true,
+        "isBusy": false,
+        "alreadyFishing": false,
+        "inWater": true,
+        "rodItemId": 6530,
+        "lureItemId": 1
+      },
+      "expected": {
+        "ok": false,
+        "grade": null,
+        "error": "no_lure"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-npcs-tree",
+          "l2solo-js-backpack",
+          "l2solo-js-active-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "activity-pump-reel-fight",
+      "ruleId": "fishing.activity",
+      "arithmetic": "integer+boolean+state",
+      "inputs": {
+        "fishLevel": 10,
+        "shotCharged": true,
+        "skillLevel": 1,
+        "rodGrade": "d",
+        "catchRng": 0
+      },
+      "expected": {
+        "maxHp": 180,
+        "pumpRestingDamage": 76,
+        "pumpRestingShotUsed": true,
+        "reelRestingPenalty": 1,
+        "reelRestingRegen": 12,
+        "reelPullingDamage": 38,
+        "catchItemId": 6411,
+        "catchIsExtractable": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-npcs-tree",
+          "l2solo-js-backpack",
+          "l2solo-js-active-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "activity-catch-and-capacity",
+      "ruleId": "fishing.activity",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "levelProbes": [
+          1,
+          30,
+          50,
+          70,
+          80
+        ],
+        "capacityProbes": [
+          {
+            "id": "free-slot-ok",
+            "usedSlots": 5,
+            "slotLimit": 80,
+            "hasExistingStack": false,
+            "currentLoad": 100,
+            "itemMass": 50,
+            "maxLoad": 1000
+          },
+          {
+            "id": "existing-stack-full-slots",
+            "usedSlots": 80,
+            "slotLimit": 80,
+            "hasExistingStack": true,
+            "currentLoad": 100,
+            "itemMass": 50,
+            "maxLoad": 1000
+          },
+          {
+            "id": "full-slots-no-stack",
+            "usedSlots": 80,
+            "slotLimit": 80,
+            "hasExistingStack": false,
+            "currentLoad": 100,
+            "itemMass": 50,
+            "maxLoad": 1000
+          },
+          {
+            "id": "overweight",
+            "usedSlots": 5,
+            "slotLimit": 80,
+            "hasExistingStack": false,
+            "currentLoad": 960,
+            "itemMass": 50,
+            "maxLoad": 1000
+          }
+        ]
+      },
+      "expected": {
+        "maxHps": [
+          72,
+          420,
+          660,
+          900,
+          1020
+        ],
+        "catchItems": [
+          6411,
+          6414,
+          6420,
+          6426,
+          6480
+        ],
+        "allExtractable": true,
+        "capacityResults": [
+          {
+            "id": "free-slot-ok",
+            "allowed": true
+          },
+          {
+            "id": "existing-stack-full-slots",
+            "allowed": true
+          },
+          {
+            "id": "full-slots-no-stack",
+            "allowed": false
+          },
+          {
+            "id": "overweight",
+            "allowed": false
+          }
+        ]
       },
       "provenance": {
         "method": "reference_formula",
@@ -3049,19 +3397,403 @@
       }
     },
     {
-      "id": "rift-gap-audit",
+      "id": "rift-brackets-and-npcs",
       "ruleId": "rift.passage_access",
-      "arithmetic": "data_census",
+      "arithmetic": "data_census+integer+boolean",
       "inputs": {
-        "q635PureEngine": true,
-        "q635Registered": false,
-        "riftRoomState": false
+        "postNpcIds": [
+          8488,
+          8489,
+          8490,
+          8491,
+          8492,
+          8493
+        ],
+        "keeperIds": [
+          8494,
+          8507,
+          8508
+        ]
       },
       "expected": {
-        "implemented": false,
-        "questRegistered": false,
-        "riftRoomState": false,
-        "authority": "unresolved"
+        "implemented": true,
+        "dimensionFragmentId": 7079,
+        "minPartySize": 2,
+        "passageMinLevel": 20,
+        "standardRooms": 8,
+        "bossRoomIndex": 8,
+        "brackets": [
+          {
+            "slug": "recruit",
+            "postNpcId": 8488,
+            "minLevel": 20,
+            "maxLevel": 39,
+            "fragmentCost": 18,
+            "bossNpcId": 10333
+          },
+          {
+            "slug": "soldier",
+            "postNpcId": 8489,
+            "minLevel": 30,
+            "maxLevel": 49,
+            "fragmentCost": 21,
+            "bossNpcId": 10334
+          },
+          {
+            "slug": "officer",
+            "postNpcId": 8490,
+            "minLevel": 40,
+            "maxLevel": 59,
+            "fragmentCost": 24,
+            "bossNpcId": 10335
+          },
+          {
+            "slug": "captain",
+            "postNpcId": 8491,
+            "minLevel": 50,
+            "maxLevel": 69,
+            "fragmentCost": 27,
+            "bossNpcId": 10336
+          },
+          {
+            "slug": "commander",
+            "postNpcId": 8492,
+            "minLevel": 60,
+            "maxLevel": 79,
+            "fragmentCost": 30,
+            "bossNpcId": 10337
+          },
+          {
+            "slug": "hero",
+            "postNpcId": 8493,
+            "minLevel": 70,
+            "maxLevel": 80,
+            "fragmentCost": 33,
+            "bossNpcId": 10338
+          }
+        ],
+        "keeperMatch": [
+          true,
+          true,
+          false
+        ],
+        "q635Registered": true
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-rust-quest-second-prof",
+          "l2solo-js-datacache"
+        ]
+      }
+    },
+    {
+      "id": "passage-ok",
+      "ruleId": "rift.passage_access",
+      "arithmetic": "boolean",
+      "inputs": {
+        "level": 20,
+        "fragmentsHeld": 1
+      },
+      "expected": {
+        "ok": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-rust-quest-second-prof",
+          "l2solo-js-datacache"
+        ]
+      }
+    },
+    {
+      "id": "passage-level-19",
+      "ruleId": "rift.passage_access",
+      "arithmetic": "boolean",
+      "inputs": {
+        "level": 19,
+        "fragmentsHeld": 10
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-rust-quest-second-prof",
+          "l2solo-js-datacache"
+        ]
+      }
+    },
+    {
+      "id": "passage-no-fragments",
+      "ruleId": "rift.passage_access",
+      "arithmetic": "boolean",
+      "inputs": {
+        "level": 40,
+        "fragmentsHeld": 0
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-rust-quest-second-prof",
+          "l2solo-js-datacache"
+        ]
+      }
+    },
+    {
+      "id": "entry-ok-recruit",
+      "ruleId": "rift.passage_access",
+      "arithmetic": "boolean+integer+state",
+      "inputs": {
+        "bracket": "recruit",
+        "isInParty": true,
+        "isLeader": true,
+        "alreadyInRift": false,
+        "memberLevels": [
+          25,
+          30
+        ],
+        "allAlive": true,
+        "fragmentsHeld": 18
+      },
+      "expected": {
+        "ok": true,
+        "cost": 18,
+        "error": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-rust-quest-second-prof",
+          "l2solo-js-datacache"
+        ]
+      }
+    },
+    {
+      "id": "entry-not-in-party",
+      "ruleId": "rift.passage_access",
+      "arithmetic": "boolean+integer+state",
+      "inputs": {
+        "bracket": "recruit",
+        "isInParty": false,
+        "isLeader": true,
+        "alreadyInRift": false,
+        "memberLevels": [
+          25,
+          30
+        ],
+        "allAlive": true,
+        "fragmentsHeld": 18
+      },
+      "expected": {
+        "ok": false,
+        "cost": null,
+        "error": "not_in_party"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-rust-quest-second-prof",
+          "l2solo-js-datacache"
+        ]
+      }
+    },
+    {
+      "id": "entry-too-small",
+      "ruleId": "rift.passage_access",
+      "arithmetic": "boolean+integer+state",
+      "inputs": {
+        "bracket": "recruit",
+        "isInParty": true,
+        "isLeader": true,
+        "alreadyInRift": false,
+        "memberLevels": [
+          25
+        ],
+        "allAlive": true,
+        "fragmentsHeld": 18
+      },
+      "expected": {
+        "ok": false,
+        "cost": null,
+        "error": "party_too_small"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-rust-quest-second-prof",
+          "l2solo-js-datacache"
+        ]
+      }
+    },
+    {
+      "id": "entry-not-leader",
+      "ruleId": "rift.passage_access",
+      "arithmetic": "boolean+integer+state",
+      "inputs": {
+        "bracket": "recruit",
+        "isInParty": true,
+        "isLeader": false,
+        "alreadyInRift": false,
+        "memberLevels": [
+          25,
+          30
+        ],
+        "allAlive": true,
+        "fragmentsHeld": 18
+      },
+      "expected": {
+        "ok": false,
+        "cost": null,
+        "error": "not_party_leader"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-rust-quest-second-prof",
+          "l2solo-js-datacache"
+        ]
+      }
+    },
+    {
+      "id": "entry-already-in-rift",
+      "ruleId": "rift.passage_access",
+      "arithmetic": "boolean+integer+state",
+      "inputs": {
+        "bracket": "recruit",
+        "isInParty": true,
+        "isLeader": true,
+        "alreadyInRift": true,
+        "memberLevels": [
+          25,
+          30
+        ],
+        "allAlive": true,
+        "fragmentsHeld": 18
+      },
+      "expected": {
+        "ok": false,
+        "cost": null,
+        "error": "already_in_rift"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-rust-quest-second-prof",
+          "l2solo-js-datacache"
+        ]
+      }
+    },
+    {
+      "id": "entry-member-dead",
+      "ruleId": "rift.passage_access",
+      "arithmetic": "boolean+integer+state",
+      "inputs": {
+        "bracket": "recruit",
+        "isInParty": true,
+        "isLeader": true,
+        "alreadyInRift": false,
+        "memberLevels": [
+          25,
+          30
+        ],
+        "allAlive": false,
+        "fragmentsHeld": 18
+      },
+      "expected": {
+        "ok": false,
+        "cost": null,
+        "error": "member_dead"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-rust-quest-second-prof",
+          "l2solo-js-datacache"
+        ]
+      }
+    },
+    {
+      "id": "entry-level-out",
+      "ruleId": "rift.passage_access",
+      "arithmetic": "boolean+integer+state",
+      "inputs": {
+        "bracket": "recruit",
+        "isInParty": true,
+        "isLeader": true,
+        "alreadyInRift": false,
+        "memberLevels": [
+          25,
+          45
+        ],
+        "allAlive": true,
+        "fragmentsHeld": 18
+      },
+      "expected": {
+        "ok": false,
+        "cost": null,
+        "error": "level_out_of_range"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-rust-quest-second-prof",
+          "l2solo-js-datacache"
+        ]
+      }
+    },
+    {
+      "id": "entry-low-fragments",
+      "ruleId": "rift.passage_access",
+      "arithmetic": "boolean+integer+state",
+      "inputs": {
+        "bracket": "hero",
+        "isInParty": true,
+        "isLeader": true,
+        "alreadyInRift": false,
+        "memberLevels": [
+          75,
+          78
+        ],
+        "allAlive": true,
+        "fragmentsHeld": 32
+      },
+      "expected": {
+        "ok": false,
+        "cost": null,
+        "error": "insufficient_fragments"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-rust-quest-second-prof",
+          "l2solo-js-datacache"
+        ]
+      }
+    },
+    {
+      "id": "room-jump-and-rotation",
+      "ruleId": "rift.passage_access",
+      "arithmetic": "integer+boolean+state",
+      "inputs": {
+        "bracket": "commander",
+        "partyId": 7,
+        "nowMs": 1000,
+        "initialRng": 0,
+        "bossRng": 0.1,
+        "normalRng": 0.9
+      },
+      "expected": {
+        "initialRoom": 0,
+        "firstChangeIsBoss": true,
+        "firstChangeRoom": 8,
+        "secondChangeRejected": true,
+        "rotationsBeforeExpiry": 4,
+        "expiredOnFifthTick": true
       },
       "provenance": {
         "method": "reference_formula",

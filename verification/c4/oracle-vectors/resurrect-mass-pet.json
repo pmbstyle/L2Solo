@@ -588,7 +588,7 @@
         "basePower": 65,
         "witScoped": true,
         "casterWit": 19,
-        "recoveryPercent": 65
+        "recoveryPercent": 61.75
       },
       "provenance": {
         "method": "reference_formula",
@@ -599,10 +599,6 @@
           "lisvus-formulas-resurrect",
           "l2solo-js-c4-rules-native"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "recoveryPercent": 61.75,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {

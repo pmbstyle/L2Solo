@@ -1,18 +1,18 @@
 #![forbid(unsafe_code)]
 
-//! C4 PK death-drop policy matching `PkDropPolicy.js`: a chaotic character
-//! (karma > 0) with at least 5 PKs rolls a configured drop chance, then each
-//! eligible inventory item drops on its own chance (50% in the bag, 10% for a
-//! worn weapon, 40% for other worn gear) until 10 items have dropped.
+//! C4 PK death-drop policy: a chaotic character (karma > 0) with at least
+//! 6 PKs rolls a configured drop chance, then each eligible inventory item
+//! drops on its own chance (50% in the bag, 10% for a worn weapon, 40% for
+//! other worn gear) until 5 items have dropped.
 
 use crate::rng::ColdRng;
 
-/// `PkDropPolicy.MIN_PK`: minimum PK count before a death can drop items.
-pub const PK_DROP_MIN_PK: i32 = 5;
+/// Minimum PK count before a chaotic death can drop items (canonical C4: 6).
+pub const PK_DROP_MIN_PK: i32 = 6;
 /// `PkDropPolicy.DROP_CHANCE`: default `KarmaRateDrop` roll (70%).
 pub const PK_DROP_DEFAULT_CHANCE: f64 = 0.7;
-/// `PkDropPolicy.MAX_DROPS`: maximum items dropped by one death.
-pub const PK_DROP_MAX_DROPS: usize = 10;
+/// Maximum items dropped by one chaotic death (canonical C4: 5).
+pub const PK_DROP_MAX_DROPS: usize = 5;
 /// C4 item ids excluded from PK drops in the policy (`57` Adena, `5575`).
 pub const PK_DROP_EXCLUDED_IDS: [u32; 2] = [57, 5575];
 /// C4 beginner shot ids restricted from dropping (`C4BeginnerShots`).
@@ -20,7 +20,7 @@ pub const PK_DROP_BEGINNER_SHOT_IDS: [u32; 2] = [5789, 5790];
 /// C4 hero jewelry ids (6611..=6621) excluded from PK drops.
 pub const PK_DROP_HERO_ID_RANGE: std::ops::RangeInclusive<u32> = 6611..=6621;
 
-/// `PkDropPolicy.enabled`: karma > 0 and at least 5 PKs.
+/// Canonical C4 PK drop gate: karma > 0 and at least 6 PKs.
 #[inline]
 pub fn pk_drop_enabled(karma: i32, pk: i32) -> bool {
     karma > 0 && pk >= PK_DROP_MIN_PK
@@ -223,10 +223,10 @@ mod tests {
 
     #[test]
     fn drop_chance_and_item_chances_match_policy() {
-        assert!(pk_drop_enabled(1, 5));
-        assert!(pk_drop_enabled(240, 5));
-        assert!(!pk_drop_enabled(0, 5));
-        assert!(!pk_drop_enabled(240, 4));
+        assert!(pk_drop_enabled(1, 6));
+        assert!(pk_drop_enabled(240, 6));
+        assert!(!pk_drop_enabled(0, 6));
+        assert!(!pk_drop_enabled(240, 5));
         assert_eq!(pk_drop_configured_chance(0.7), 0.7);
         assert_eq!(pk_drop_configured_chance(0.0), 0.0);
         assert_eq!(pk_drop_configured_chance(1.0), 1.0);
@@ -241,29 +241,29 @@ mod tests {
 
     #[test]
     fn death_drop_guards_follow_js_and_available_c4_guards() {
-        assert!(pk_death_drop_allowed(240, 5, PkDeathDropContext::default()));
-        assert!(!pk_death_drop_allowed(240, 4, PkDeathDropContext::default()));
-        assert!(!pk_death_drop_allowed(0, 5, PkDeathDropContext::default()));
+        assert!(pk_death_drop_allowed(240, 6, PkDeathDropContext::default()));
+        assert!(!pk_death_drop_allowed(240, 5, PkDeathDropContext::default()));
+        assert!(!pk_death_drop_allowed(0, 6, PkDeathDropContext::default()));
         // Pre-cutover Die.js: active siege / arena-duel skips the drop.
         let siege = PkDeathDropContext {
             siege_or_arena: true,
             ..Default::default()
         };
-        assert!(!pk_death_drop_allowed(240, 5, siege));
+        assert!(!pk_death_drop_allowed(240, 6, siege));
         // C4 PvP-zone guard: a playable killer in a PvP zone skips the drop.
         let pvp = PkDeathDropContext {
             pvp_zone_with_playable_killer: true,
             ..Default::default()
         };
-        assert!(!pk_death_drop_allowed(240, 5, pvp));
+        assert!(!pk_death_drop_allowed(240, 6, pvp));
         // C4 either-direction clan-war guard only applies with no karma; the karma
         // branch still rolls.
         let war = PkDeathDropContext {
             clan_war_either_direction: true,
             ..Default::default()
         };
-        assert!(pk_death_drop_allowed(240, 5, war));
-        assert!(!pk_death_drop_allowed(0, 5, war));
+        assert!(pk_death_drop_allowed(240, 6, war));
+        assert!(!pk_death_drop_allowed(0, 6, war));
     }
 
     #[test]
@@ -289,13 +289,13 @@ mod tests {
         assert!(roll_pk_drop_plan(&[], 0.7, &mut rng).is_empty());
         assert_eq!(rng.used(), 0);
 
-        // At most 10 items drop even when every chance succeeds.
+        // At most 5 items drop even when every chance succeeds.
         let many = vec![PkDropCandidate { equipped: false, is_weapon: false }; 15];
         let rolls = vec![0.0; 16];
         let mut rng = SliceRng::new(&rolls, 0.0);
         let picked = roll_pk_drop_plan(&many, 1.0, &mut rng);
-        assert_eq!(picked, (0..10).collect::<Vec<_>>());
-        // The loop stops at 10 drops and does not draw for later candidates.
-        assert_eq!(rng.used(), 11);
+        assert_eq!(picked, (0..5).collect::<Vec<_>>());
+        // The loop stops at 5 drops and does not draw for later candidates.
+        assert_eq!(rng.used(), 6);
     }
 }

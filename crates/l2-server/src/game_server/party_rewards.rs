@@ -1,30 +1,32 @@
 //! Party-aware monster-kill EXP/SP distribution and party quest-credit helpers.
 //!
-//! Mirrors the pre-cutover `NpcDied` reward chain for parties:
-//! `rewardParticipants` (living online party members within
-//! `PARTY_REWARD_RADIUS` of the corpse) -> `kill_base_rewards` with
-//! `rewardLevel = max(participant levels, killer level)` (`MobExperience.rewards`
-//! gap factor + `OverhitReward.consume` overhit bonus, consuming the recorded
-//! overhit context once at the killer) -> `PartyRewardMath.sharesForLevels`
-//! (squared-level weights, party bonus, level cutoff) -> per-member
-//! `c4_scale_kill_reward` (round(share * expRate * expMul), round(share * spRate * expMul))
-//! -> progression cap, persistence, karma wash on accepted EXP and packets.
+//! Aligns party kill rewards with `C4Spec.Party` (v2.1):
+//! `reward_participants` (living online party members strictly within 3-D
+//! `PARTY_REWARD_RADIUS` of the corpse) -> Strong Type `maxHpMul` ->
+//! pet damage shares -> `shares_for_levels_with_rate_and_rng` (squared-level
+//! weights, 10-entry bonus table, >=20-level exclusion from bonus index only,
+//! truncation + random one-unit remainder distribution from `trunc(pool)` for
+//! EXP and SP independently) -> per-member post-share level-gap divisor
+//! `1.2^(clamp(memberLevel - npcLevel, 0, 78) - 5)` -> EXP-only overhit bonus
+//! -> owner pet share / servitor penalty -> nested-truncation rate & `expMul`
+//! scaling (`c4_scale_kill_reward_trunc`) -> progression cap, persistence,
+//! karma wash on accepted EXP and packets.
 //!
-//! The shared progression helpers (`take_overhit_input`, `actor_exp_mul`,
-//! `apply_karma_wash_after_exp_gain`, `apply_level_up_sequence` and
-//! `send_exp_change_actor_refresh`) keep party rewards step-for-step with the
-//! solo pipeline; `SystemMessage 361` is sent once to the killer when the
-//! overhit bonus is eligible. A killer without eligible party companions
-//! delegates to `progression::grant_kill_experience`.
+//! `SystemMessage 361` is sent once to the killer when the overhit bonus is
+//! active. A killer without eligible party companions delegates to
+//! `progression::grant_kill_experience`. Party quest kill credit remains on
+//! its separate 2-D 2500 radius / 400 height policy gate.
 
 use l2_c4_protocol::game_responses::{encode_console_text, ConsoleParam};
 use l2_cold_world_core::rewards::{
-    c4_scale_kill_reward, calc_acquired_exp, kill_base_rewards, progression_preset_multiplier,
+    c4_scale_kill_reward_trunc, calc_strong_type_kill_rewards, mob_experience_rewards,
+    progression_preset_multiplier, OVERHIT_MAX_BONUS_RATIO,
 };
 use l2_hot_combat_core::distance_2d;
 use l2_hot_world_core::FLAG_ALIVE;
 use l2_party_core::{
-    shares_for_levels, PARTY_QUEST_MAX_HEIGHT_DIFFERENCE, PARTY_QUEST_RADIUS, PARTY_REWARD_RADIUS,
+    shares_for_levels_with_rate_and_rng, PARTY_QUEST_MAX_HEIGHT_DIFFERENCE, PARTY_QUEST_RADIUS,
+    is_within_party_reward_radius,
 };
 use l2_progression_verified::resolve_exp_progression;
 
@@ -103,13 +105,10 @@ fn reward_participants(
         if (snap.flags & FLAG_ALIVE) == 0 {
             continue;
         }
-        let distance = distance_2d(
-            f64::from(snap.x),
-            f64::from(snap.y),
-            f64::from(npc_snap.x),
-            f64::from(npc_snap.y),
-        );
-        if distance > PARTY_REWARD_RADIUS {
+        let dx = f64::from(snap.x) - f64::from(npc_snap.x);
+        let dy = f64::from(snap.y) - f64::from(npc_snap.y);
+        let dz = f64::from(snap.z) - f64::from(npc_snap.z);
+        if !is_within_party_reward_radius(dx, dy, dz) {
             continue;
         }
         out.push((conn_id, member, actor.level.max(1)));
@@ -236,64 +235,76 @@ pub(super) fn grant_party_kill_experience(
         );
         return;
     }
-    let killer_level = f64::from(
-        state
-            .sessions
-            .get(&killer_conn)
-            .and_then(|session| session.actor.as_ref().map(|actor| actor.level.max(1)))
-            .unwrap_or(1),
-    );
-    // Consume the overhit context once for the whole party kill; the bonus is
-    // applied to the gap-adjusted base EXP before party shares (C4 order).
+    // Consume the overhit context once for the whole party kill; per `C4Spec.Party`
+    // (v2.1), the EXP-only multiplier is applied per member after the individual
+    // post-share level-gap divisor.
     let overhit = super::progression::take_overhit_input(state, attacker_id, npc_id);
     let levels: Vec<f64> = participants
         .iter()
         .map(|(_, _, level)| f64::from(*level))
         .collect();
-    let reward_level = levels
-        .iter()
-        .copied()
-        .fold(killer_level, f64::max);
-    // Strong Type `maxHpMul` scales both template EXP and SP before the gap
-    // factor and party shares (`Npc.js` fetchAcquiredExp/fetchRewardSp).
-    let base_exp = calc_acquired_exp(npc_level, npc_exp) * strong_type_max_hp_mul;
-    let base_sp = npc_sp as f64 * strong_type_max_hp_mul;
-    let (adjusted_exp, gap_sp, overhit_outcome) = kill_base_rewards(
-        base_exp,
-        base_sp,
-        reward_level,
-        f64::from(npc_level),
-        overhit,
+    // Strong Type `maxHpMul` scales both template EXP and SP before pet damage
+    // shares and party shares (`Npc.js` fetchAcquiredExp/fetchRewardSp).
+    let (base_exp, base_sp) = calc_strong_type_kill_rewards(
+        npc_level,
+        npc_exp,
+        npc_sp,
+        strong_type_max_hp_mul,
     );
+    let raw_overhit_ratio = overhit.overhit_damage / overhit.target_max_hp;
+    let overhit_active = overhit.eligible
+        && overhit.overhit_damage > 0.0
+        && overhit.target_max_hp > 0.0
+        && !raw_overhit_ratio.is_nan();
+    let overhit_bonus_ratio = if overhit_active {
+        OVERHIT_MAX_BONUS_RATIO.min(raw_overhit_ratio)
+    } else {
+        0.0
+    };
+    let overhit_mul = 1.0 + overhit_bonus_ratio;
     let general = &state.sim.config.general;
     let preset = progression_preset_multiplier(&general.progression_preset);
     let exp_rate = preset * general.exp_rate;
     let sp_rate = preset * general.sp_rate;
-    let npc_max_hp = state
-        .hot_world
-        .get_entity(npc_id)
-        .map(|s| f64::from(s.max_hp))
+    // C4 party -> pet order: compute party member shares FIRST across the full
+    // kill pool, then apply each member's owner/pet split using the real pet
+    // damage contribution and party average member damage (`C4Spec.Pet.partyOwnerShare`).
+    let pet_dmg_map = state.npc_world.npc_pet_damage.remove(&npc_id).unwrap_or_default();
+    let total_party_dmg: f64 = state
+        .npc_world
+        .npc_damage_contrib
+        .get(&npc_id)
+        .map(|contrib| {
+            participants
+                .iter()
+                .map(|(_, member_char, _)| {
+                    u32::try_from(*member_char)
+                        .ok()
+                        .and_then(|eid| contrib.get(&eid))
+                        .map(|&(dmg, _)| dmg.max(0.0))
+                        .unwrap_or(0.0)
+                })
+                .sum()
+        })
         .unwrap_or(0.0);
-    let (rem_exp, rem_sp) = super::progression::award_pet_damage_shares(
-        world_data,
-        store,
-        state,
-        npc_id,
-        npc_max_hp,
-        npc_level,
-        adjusted_exp,
-        gap_sp,
-        exp_rate,
-        sp_rate,
-        now_ms,
-        outbound,
-    );
-    let shares = shares_for_levels(&levels, rem_exp, rem_sp);
+    let avg_member_damage = if !participants.is_empty() && total_party_dmg > 0.0 {
+        total_party_dmg / (participants.len() as f64)
+    } else {
+        0.0
+    };
+    let shares = shares_for_levels_with_rate_and_rng(&levels, base_exp, base_sp, 1.0, |n| {
+        if n <= 1 {
+            0
+        } else {
+            let raw = state.npc_world.rng.next_f64();
+            (raw.clamp(0.0, 1.0 - f64::EPSILON) * (n as f64)).floor() as usize
+        }
+    });
     if shares.is_empty() {
         return;
     }
     // `SystemMessage 361` (overhit bonus) is sent once to the killer only.
-    if overhit_outcome.eligible {
+    if overhit_active {
         let overhit_pkt = encode_console_text(super::death::SYSTEM_MESSAGE_OVERHIT, &[]);
         queue_send(&mut state.sessions, killer_conn, &overhit_pkt, outbound);
     }
@@ -301,7 +312,7 @@ pub(super) fn grant_party_kill_experience(
     let thresholds = &world_data.static_world.experience().levels;
 
     for share in shares {
-        let Some(&(member_conn, member_char, _member_level)) = participants.get(share.index) else {
+        let Some(&(member_conn, member_char, member_level)) = participants.get(share.index) else {
             continue;
         };
         let Some(ch_before) =
@@ -309,16 +320,37 @@ pub(super) fn grant_party_kill_experience(
         else {
             continue;
         };
+        // Per-member post-share level-gap divisor (`1.2^(clamp(member - npc, 0, 78) - 5)`),
+        // then EXP-only overhit bonus, with nested truncations (`C4Spec.Party` v2.1).
+        let eff_member_level = f64::from(member_level.max(1)).min(f64::from(npc_level) + 78.0);
+        let (member_gap_exp, member_gap_sp) = mob_experience_rewards(
+            share.exp as f64,
+            share.sp as f64,
+            eff_member_level,
+            f64::from(npc_level),
+        );
+        let gapped_exp = member_gap_exp.trunc().max(0.0);
+        let gapped_sp = member_gap_sp.trunc().max(0.0);
+        let overhit_exp = (gapped_exp * overhit_mul).trunc().max(0.0);
         let exp_mul =
             super::progression::actor_exp_mul(world_data, state, member_conn, &ch_before, now_ms);
+        let member_pet_damage = state
+            .npc_world
+            .active_summon_for_owner(member_char)
+            .and_then(|sid| pet_dmg_map.get(&sid).copied())
+            .unwrap_or(0.0)
+            .max(0.0);
         let (share_exp, share_sp) = super::progression::apply_owner_pet_share_for_member(
             world_data,
             store,
             state,
             member_char,
+            npc_id,
             npc_level,
-            share.exp as f64,
-            share.sp as f64,
+            overhit_exp,
+            gapped_sp,
+            member_pet_damage,
+            avg_member_damage,
             exp_rate,
             sp_rate,
             exp_mul,
@@ -326,7 +358,7 @@ pub(super) fn grant_party_kill_experience(
             outbound,
         );
         let (granted_exp, granted_sp) =
-            c4_scale_kill_reward(share_exp, share_sp, exp_rate, sp_rate, exp_mul);
+            c4_scale_kill_reward_trunc(share_exp, share_sp, exp_rate, sp_rate, exp_mul);
         let progression = resolve_exp_progression(
             ch_before.exp.max(0) as u64,
             granted_exp.max(0) as u64,
@@ -813,16 +845,19 @@ mod tests {
         );
         // C4 v2.1: 29 EXP / 2 SP with 3 equal level-1 members (bonus 1.39):
         // floor(29*1.39/3)=13 EXP each; floor(2*1.39/3)=0 SP with remainder 2
-        // assigned to index 0 (default roll 0).
-        let expected = [(1, 13, 2), (1, 13, 0), (1, 13, 0)];
-        for (&char_id, &exp) in f.chars.iter().zip(expected.iter()) {
-            assert_eq!(exp_state(&f.store, char_id), exp, "char {char_id}");
+        // distributed via `state.npc_world.rng` (exact conservation = 2 SP).
+        let sp_got: Vec<i64> = f.chars.iter().map(|&cid| exp_state(&f.store, cid).2).collect();
+        let sp_sum: i64 = sp_got.iter().sum();
+        assert_eq!(sp_sum, 2, "total SP remainder must be conserved: {sp_got:?}");
+        for (&char_id, &sp) in f.chars.iter().zip(sp_got.iter()) {
+            assert_eq!(exp_state(&f.store, char_id), (1, 13, sp), "char {char_id}");
         }
         let earned = earned_messages(&out);
         assert_eq!(earned.len(), 3, "one ConsoleText 95 per member: {earned:?}");
-        assert!(earned.contains(&(1, 95, vec![(1, 13), (1, 2)])));
-        assert!(earned.contains(&(2, 95, vec![(1, 13), (1, 0)])));
-        assert!(earned.contains(&(3, 95, vec![(1, 13), (1, 0)])));
+        for (idx, &sp) in sp_got.iter().enumerate() {
+            let conn = (idx as u64) + 1;
+            assert!(earned.contains(&(conn, 95, vec![(1, 13), (1, sp as i32)])));
+        }
         for conn in [1u64, 2, 3] {
             let ops = opcodes_for(&out, conn);
             assert!(ops.contains(&0x04), "conn {conn} UserInfo: {ops:?}");
@@ -910,7 +945,7 @@ mod tests {
 
     #[test]
     fn party_kill_applies_member_exp_mul_and_level_cap() {
-        // expMul 1.5 on member B: share 13 -> round(13*1.5)=20; others keep 13.
+        // expMul 1.5 on member B: share 13 -> trunc(13*1.5)=19 (`C4Spec.Party` v2.1); others keep 13.
         let mut f = fixture(&[1, 1, 1], &[0, 0, 0], crate::config::C4_MAX_LEVEL);
         let now = f.state.wall_clock.now_ms();
         add_exp_mul_effect(&mut f.state, 2, 1.5);
@@ -924,12 +959,14 @@ mod tests {
             now,
             &mut out,
         );
-        assert_eq!(exp_state(&f.store, f.chars[0]), (1, 13, 2));
-        assert_eq!(exp_state(&f.store, f.chars[1]), (1, 20, 0), "expMul 1.5: round(13*1.5)=20");
-        assert_eq!(exp_state(&f.store, f.chars[2]), (1, 13, 0));
+        let sp_got: Vec<i64> = f.chars.iter().map(|&cid| exp_state(&f.store, cid).2).collect();
+        assert_eq!(sp_got.iter().sum::<i64>(), 2);
+        assert_eq!(exp_state(&f.store, f.chars[0]), (1, 13, sp_got[0]));
+        assert_eq!(exp_state(&f.store, f.chars[1]), (1, 19, sp_got[1]), "expMul 1.5: trunc(13*1.5)=19");
+        assert_eq!(exp_state(&f.store, f.chars[2]), (1, 13, sp_got[2]));
         let earned = earned_messages(&out);
-        assert!(earned.contains(&(2, 95, vec![(1, 20), (1, 0)])), "{earned:?}");
-        assert!(earned.contains(&(1, 95, vec![(1, 13), (1, 2)])), "{earned:?}");
+        assert!(earned.contains(&(2, 95, vec![(1, 19), (1, sp_got[1] as i32)])), "{earned:?}");
+        assert!(earned.contains(&(1, 95, vec![(1, 13), (1, sp_got[0] as i32)])), "{earned:?}");
 
         // Cap 1: max allowed EXP for level 1 is thresholds[1]-1 = 67. A starts at
         // 60 EXP and can accept only 7 of its 13 share (still level 1); the
@@ -946,15 +983,17 @@ mod tests {
             now2,
             &mut out2,
         );
-        assert_eq!(exp_state(&f2.store, f2.chars[0]), (1, 67, 2), "accepted EXP clamps to 67");
-        assert_eq!(exp_state(&f2.store, f2.chars[1]), (1, 13, 0));
-        assert_eq!(exp_state(&f2.store, f2.chars[2]), (1, 13, 0));
+        let sp_got2: Vec<i64> = f2.chars.iter().map(|&cid| exp_state(&f2.store, cid).2).collect();
+        assert_eq!(sp_got2.iter().sum::<i64>(), 2);
+        assert_eq!(exp_state(&f2.store, f2.chars[0]), (1, 67, sp_got2[0]), "accepted EXP clamps to 67");
+        assert_eq!(exp_state(&f2.store, f2.chars[1]), (1, 13, sp_got2[1]));
+        assert_eq!(exp_state(&f2.store, f2.chars[2]), (1, 13, sp_got2[2]));
         let earned2 = earned_messages(&out2);
         assert!(
-            earned2.contains(&(1, 95, vec![(1, 7), (1, 2)])),
+            earned2.contains(&(1, 95, vec![(1, 7), (1, sp_got2[0] as i32)])),
             "capped member reports accepted EXP 7: {earned2:?}"
         );
-        assert!(earned2.contains(&(2, 95, vec![(1, 13), (1, 0)])), "{earned2:?}");
+        assert!(earned2.contains(&(2, 95, vec![(1, 13), (1, sp_got2[1] as i32)])), "{earned2:?}");
     }
 
     #[test]
@@ -1020,9 +1059,10 @@ mod tests {
             now,
             &mut out,
         );
-        let expected_oh = [(1, 16, 2), (1, 16, 0), (1, 16, 0)];
-        for (&char_id, &exp) in f.chars.iter().zip(expected_oh.iter()) {
-            assert_eq!(exp_state(&f.store, char_id), exp, "char {char_id}");
+        let sp_oh: Vec<i64> = f.chars.iter().map(|&cid| exp_state(&f.store, cid).2).collect();
+        assert_eq!(sp_oh.iter().sum::<i64>(), 2);
+        for (idx, &char_id) in f.chars.iter().enumerate() {
+            assert_eq!(exp_state(&f.store, char_id), (1, 16, sp_oh[idx]), "char {char_id}");
         }
         assert!(f.state.npc_world.overhit_context.is_empty(), "overhit context consumed");
         let killer_texts = console_texts_for(&out, 2);
@@ -1039,11 +1079,11 @@ mod tests {
         }
         let earned = earned_messages(&out);
         assert_eq!(earned.len(), 3, "{earned:?}");
-        assert!(earned.contains(&(1, 95, vec![(1, 16), (1, 2)])), "{earned:?}");
-        assert!(earned.contains(&(2, 95, vec![(1, 16), (1, 0)])), "{earned:?}");
-        assert!(earned.contains(&(3, 95, vec![(1, 16), (1, 0)])), "{earned:?}");
+        for (idx, &sp) in sp_oh.iter().enumerate() {
+            assert!(earned.contains(&((idx as u64) + 1, 95, vec![(1, 16), (1, sp as i32)])), "{earned:?}");
+        }
 
-        // Ineligible overhit context: no bonus and no 361 (normal 13/2,0,0 shares).
+        // Ineligible overhit context: no bonus and no 361 (normal 13 EXP, 2 SP remainder conserved).
         let mut f2 = fixture(&[1, 1, 1], &[0, 0, 0], crate::config::C4_MAX_LEVEL);
         let now2 = f2.state.wall_clock.now_ms();
         f2.state.npc_world.overhit_context.insert(
@@ -1067,9 +1107,10 @@ mod tests {
             now2,
             &mut out2,
         );
-        let expected_in = [(1, 13, 2), (1, 13, 0), (1, 13, 0)];
-        for (&char_id, &exp) in f2.chars.iter().zip(expected_in.iter()) {
-            assert_eq!(exp_state(&f2.store, char_id), exp, "char {char_id}");
+        let sp_in: Vec<i64> = f2.chars.iter().map(|&cid| exp_state(&f2.store, cid).2).collect();
+        assert_eq!(sp_in.iter().sum::<i64>(), 2);
+        for (idx, &char_id) in f2.chars.iter().enumerate() {
+            assert_eq!(exp_state(&f2.store, char_id), (1, 13, sp_in[idx]), "char {char_id}");
         }
         assert!(!console_texts_for(&out2, 2).iter().any(|(id, _)| *id == 361));
     }
@@ -1102,25 +1143,25 @@ mod tests {
             let b = st.character_by_id(f.chars[1]).unwrap();
             assert_eq!(a.level, 20);
             assert_eq!(a.exp, 260, "A accepted its full 260 share");
-            assert_eq!(a.sp, 1);
             assert_eq!(a.karma, 4, "A washed 1 karma from 260 accepted EXP");
             assert_eq!(b.level, 20);
             assert_eq!(b.exp, 260, "B accepted its full 260 share");
-            assert_eq!(b.sp, 0);
             assert_eq!(b.karma, 2, "B washed 1 karma from 260 accepted EXP");
+            assert_eq!(a.sp + b.sp, 1, "1 SP remainder conserved between A and B");
+            let earned = earned_messages(&out);
+            assert_eq!(earned.len(), 2, "{earned:?}");
+            assert!(earned.contains(&(1, 95, vec![(1, 260), (1, a.sp as i32)])), "{earned:?}");
+            assert!(earned.contains(&(2, 95, vec![(1, 260), (1, b.sp as i32)])), "{earned:?}");
         }
-        let earned = earned_messages(&out);
-        assert_eq!(earned.len(), 2, "{earned:?}");
-        assert!(earned.contains(&(1, 95, vec![(1, 260), (1, 1)])), "{earned:?}");
-        assert!(earned.contains(&(2, 95, vec![(1, 260), (1, 0)])), "{earned:?}");
     }
 
     #[test]
     fn party_kill_applies_strong_type_max_hp_mul_before_gap_and_shares() {
-        // Level-7 members vs level-1 PartyTestMob (29 EXP / 2 SP): gap factor
-        // (5/6)^(7-1-5) = 5/6. Strong Type 2.0 doubles the template base first:
-        // EXP 58 * 5/6 = 48.333... -> bonus 1.3 / 2 shares -> round(31.416) = 31
-        // SP   4 * 5/6 = 3.333... -> bonus 1.3 / 2 shares -> round(2.166) = 2
+        // Level-7 members vs level-1 PartyTestMob (29 EXP / 2 SP): `C4Spec.Party` v2.1
+        // shares FIRST (bonus 1.3), THEN applies per-member gap (5/6)^(7-1-5) = 5/6
+        // with truncation:
+        // - Strong Type 2.0: base 58/4 -> share 37/2 -> gapped trunc 30/1.
+        // - Normal 1.0:      base 29/2 -> share 18/1 -> gapped trunc 15/0.
         let mut f = fixture(&[7, 7], &[0, 0], crate::config::C4_MAX_LEVEL);
         set_mob_strong_type_max_hp_mul(&mut f, 2.0);
         let now = f.state.wall_clock.now_ms();
@@ -1135,19 +1176,17 @@ mod tests {
             &mut out,
         );
         for &char_id in &f.chars {
-            assert_eq!(exp_state(&f.store, char_id), (7, 31, 2), "strong char {char_id}");
+            assert_eq!(exp_state(&f.store, char_id), (7, 30, 1), "strong char {char_id}");
         }
         let earned = earned_messages(&out);
         assert_eq!(earned.len(), 2, "{earned:?}");
         assert!(
             earned
                 .iter()
-                .all(|(_, text, params)| *text == 95 && params.as_slice() == [(1, 31), (1, 2)]),
+                .all(|(_, text, params)| *text == 95 && params.as_slice() == [(1, 30), (1, 1)]),
             "{earned:?}"
         );
 
-        // Negative control: identical party/mob without Strong Type keeps the
-        // unscaled base: EXP 29 * 5/6 -> round(15.708) = 16, SP 2 * 5/6 -> 1.
         let mut f2 = fixture(&[7, 7], &[0, 0], crate::config::C4_MAX_LEVEL);
         let now2 = f2.state.wall_clock.now_ms();
         let mut out2 = Vec::new();
@@ -1161,13 +1200,13 @@ mod tests {
             &mut out2,
         );
         for &char_id in &f2.chars {
-            assert_eq!(exp_state(&f2.store, char_id), (7, 15, 1), "normal char {char_id}");
+            assert_eq!(exp_state(&f2.store, char_id), (7, 15, 0), "normal char {char_id}");
         }
         let earned2 = earned_messages(&out2);
         assert!(
             earned2
                 .iter()
-                .all(|(_, text, params)| *text == 95 && params.as_slice() == [(1, 15), (1, 1)]),
+                .all(|(_, text, params)| *text == 95 && params.as_slice() == [(1, 15), (1, 0)]),
             "{earned2:?}"
         );
     }
@@ -1327,9 +1366,11 @@ mod tests {
             now,
             &mut out,
         );
-        assert_eq!(exp_state(&fp.store, fp.chars[0]), (1, 13, 2));
-        assert_eq!(exp_state(&fp.store, fp.chars[1]), (1, 9, 0));
-        assert_eq!(exp_state(&fp.store, fp.chars[2]), (1, 1, 0));
+        let sp_sv: Vec<i64> = fp.chars.iter().map(|&cid| exp_state(&fp.store, cid).2).collect();
+        assert_eq!(sp_sv.iter().sum::<i64>(), 2);
+        assert_eq!(exp_state(&fp.store, fp.chars[0]), (1, 13, sp_sv[0]));
+        assert_eq!(exp_state(&fp.store, fp.chars[1]), (1, 9, sp_sv[1]));
+        assert_eq!(exp_state(&fp.store, fp.chars[2]), (1, 1, sp_sv[2]));
     }
 
     #[test]
@@ -1429,5 +1470,193 @@ mod tests {
         );
         assert!(f_ok.state.npc_world.overhit_context.is_empty());
         assert!(exp_state(&f_ok.store, f_ok.chars[0]).1 > 0);
+    }
+
+    #[test]
+    fn party_kill_enforces_strict_3d_radius_1500() {
+        // Member 1 at exact same X/Y with dZ = 1500 (boundary) is excluded;
+        // member 2 at dZ = 1499 is included.
+        let mut f = fixture(&[1, 1, 1], &[0, 0, 0], crate::config::C4_MAX_LEVEL);
+        let now = f.state.wall_clock.now_ms();
+        let _ = f.state.hot_world.set_position(
+            f.chars[1] as u32,
+            MOB_X as f32,
+            MOB_Y as f32,
+            (MOB_Z + 1500) as f32,
+        );
+        let _ = f.state.hot_world.set_position(
+            f.chars[2] as u32,
+            MOB_X as f32,
+            MOB_Y as f32,
+            (MOB_Z + 1499) as f32,
+        );
+        let mut out = Vec::new();
+        grant_party_kill_experience(
+            &f.world_data,
+            &f.store,
+            &mut f.state,
+            f.chars[0] as u32,
+            f.mob_id,
+            now,
+            &mut out,
+        );
+        assert_eq!(exp_state(&f.store, f.chars[0]).1, 18);
+        assert_eq!(exp_state(&f.store, f.chars[1]), (1, 0, 0), "dZ=1500 boundary excluded");
+        assert_eq!(exp_state(&f.store, f.chars[2]).1, 18, "dZ=1499 inside strict 3D radius");
+    }
+
+    #[test]
+    fn party_kill_applies_per_member_post_share_level_gap() {
+        // Lv13 + Lv28 vs Lv13 Stone Giant (`c4_legacy_monsters.json`: exp coeff
+        // 3.224852071006 => 545.0 base EXP, 21 SP): bonus = 1.3 (28 - 13 = 15 < 20),
+        // w13 = 169/953, w28 = 784/953.
+        // Shares before gap: Lv13=125/4, Lv28=582/22.
+        // Individual gaps: Lv13 (gap 0) => 125/4; Lv28 (gap 15, (5/6)^10) => 93/3.
+        let mut f = fixture_with_mob(
+            &[13, 28],
+            &[0, 0],
+            crate::config::C4_MAX_LEVEL,
+            13,
+            3.224_852_071_006,
+            21,
+        );
+        let now = f.state.wall_clock.now_ms();
+        let mut out = Vec::new();
+        grant_party_kill_experience(
+            &f.world_data,
+            &f.store,
+            &mut f.state,
+            f.chars[0] as u32,
+            f.mob_id,
+            now,
+            &mut out,
+        );
+        assert_eq!(exp_state(&f.store, f.chars[0]), (13, 125, 4));
+        assert_eq!(exp_state(&f.store, f.chars[1]), (28, 93, 3));
+    }
+
+    #[test]
+    fn party_kill_randomizes_sp_remainder_across_multiple_kills() {
+        // Across 15 kills of a 3-member Lv1 party (2 SP remainder per kill),
+        // exact conservation holds (sum = 30 SP) and remainder is not stuck at index 0.
+        let mut f = fixture(&[1, 1, 1], &[0, 0, 0], crate::config::C4_MAX_LEVEL);
+        let mut out = Vec::new();
+        for i in 0..15_u64 {
+            let now = f.state.wall_clock.now_ms().saturating_add(i);
+            out.clear();
+            grant_party_kill_experience(
+                &f.world_data,
+                &f.store,
+                &mut f.state,
+                f.chars[0] as u32,
+                f.mob_id,
+                now,
+                &mut out,
+            );
+        }
+        let sp_got: Vec<i64> = f.chars.iter().map(|&cid| exp_state(&f.store, cid).2).collect();
+        assert_eq!(sp_got.iter().sum::<i64>(), 30);
+        let nonzero = sp_got.iter().filter(|&&sp| sp > 0).count();
+        assert!(nonzero >= 2, "SP remainder must spread across members: {sp_got:?}");
+    }
+
+    #[test]
+    fn party_kill_damage_share_pet_uses_party_then_pet_order_and_avg_member_damage() {
+        let mut f = fixture(&[20, 20], &[0, 0], crate::config::C4_MAX_LEVEL);
+        let p1 = f.chars[0];
+        let p2 = f.chars[1];
+        // Attach a living Wolf (12077, exp_type_pct = None -> damage-share pet) to p1.
+        let wolf_id = f.state.npc_world.allocate_id();
+        let mut wolf_tmpl = test_mob(20, 0.0, 0);
+        wolf_tmpl.self_id = 12077;
+        f.state.npc_world.npcs.insert(
+            wolf_id,
+            NpcInstance {
+                id: wolf_id,
+                template: Arc::new(wolf_tmpl),
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                state_attack: false,
+                show_summon_animation: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: 0,
+                home_y: 0,
+                home_z: 0,
+            },
+        );
+        let mut wolf_state = super::super::summon::SummonState::new_servitor(
+            p1,
+            0,
+            super::super::summon::SummonControlMode::Follow,
+            true,
+            60_000,
+            60_000,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+        );
+        wolf_state.is_pet = true;
+        wolf_state.pet_level = 20;
+        f.world_data = Arc::new(crate::data_loader::LoadedWorldData::load_from_dir(&std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data")).expect("load world_data"));
+        wolf_state.pet_exp = f.world_data.pet_catalog.stats_for(12077, 20).unwrap().exp;
+        f.state.npc_world.summons.insert(wolf_id, wolf_state);
+        f.state.npc_world.owner_to_summon.insert(p1, wolf_id);
+        f.state.hot_world.upsert_entity(EntitySpec {
+            entity_id: wolf_id,
+            flags: FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
+            hp: 100.0,
+            max_hp: 100.0,
+            mp: 0.0,
+            max_mp: 0.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 0.0,
+            mp_regen: 0.0,
+            cp_regen: 0.0,
+            x: -71300.0,
+            y: 258271.0,
+            z: -3104.0,
+            move_speed: 0.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        }).unwrap();
+        // Give mob ample EXP and record damage: p1=100 (incl. wolf=40), p2=100 -> avg=100, wolf_share=0.4, owner_share=0.6.
+        let mut mob_t = (*f.state.npc_world.npcs.get(&f.mob_id).unwrap().template).clone();
+        mob_t.level = 20;
+        mob_t.exp = 1000.0;
+        mob_t.sp = 100;
+        f.state.npc_world.npcs.get_mut(&f.mob_id).unwrap().template = Arc::new(mob_t);
+        f.state.npc_world.record_npc_damage_contrib(f.mob_id, p1 as u32, 20.0, 100.0);
+        f.state.npc_world.record_npc_damage_contrib(f.mob_id, p2 as u32, 20.0, 100.0);
+        f.state.npc_world.npc_pet_damage.entry(f.mob_id).or_default().insert(wolf_id, 40.0);
+        let wolf_exp_before = f.state.npc_world.summons.get(&wolf_id).unwrap().pet_exp;
+        let now_ms = f.state.wall_clock.now_ms();
+        let mut out = Vec::new();
+        grant_party_kill_experience(
+            &f.world_data,
+            &f.store,
+            &mut f.state,
+            p1 as u32,
+            f.mob_id,
+            now_ms,
+            &mut out,
+        );
+        let (_, p1_exp, _) = exp_state(&f.store, p1);
+        let (_, p2_exp, _) = exp_state(&f.store, p2);
+        let wolf_gain = f.state.npc_world.summons.get(&wolf_id).unwrap().pet_exp - wolf_exp_before;
+        assert!(wolf_gain > 0, "damage-share Wolf must earn EXP (p1={p1_exp}, p2={p2_exp}, wolf={wolf_gain})");
+        assert!(p1_exp > 0 && p2_exp > 0 && p1_exp < p2_exp, "party->pet order: p1 ({p1_exp}) pays Wolf ({wolf_gain}), p2 ({p2_exp}) keeps full party share");
+        let ratio = wolf_gain as f64 / (p2_exp as f64);
+        assert!((ratio - 0.4).abs() < 0.05, "expected Wolf share ~40% of equal party share, got ratio={ratio:.3}");
     }
 }

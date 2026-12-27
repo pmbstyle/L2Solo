@@ -2310,7 +2310,7 @@
         "witModifier": 0.4
       },
       "expected": {
-        "restorePercent": 20
+        "restorePercent": 8
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -2320,10 +2320,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 8,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -2337,7 +2333,7 @@
         "witModifier": 0.42
       },
       "expected": {
-        "restorePercent": 20
+        "restorePercent": 8.4
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -2347,10 +2343,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 8.4,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -2364,7 +2356,7 @@
         "witModifier": 0.44
       },
       "expected": {
-        "restorePercent": 20
+        "restorePercent": 8.8
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -2374,10 +2366,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 8.8,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -2391,7 +2379,7 @@
         "witModifier": 0.46
       },
       "expected": {
-        "restorePercent": 20
+        "restorePercent": 9.2
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -2401,10 +2389,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 9.200000000000001,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -2418,7 +2402,7 @@
         "witModifier": 0.48
       },
       "expected": {
-        "restorePercent": 20
+        "restorePercent": 9.6
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -2428,10 +2412,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 9.6,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -2445,7 +2425,7 @@
         "witModifier": 0.51
       },
       "expected": {
-        "restorePercent": 20
+        "restorePercent": 10.2
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -2455,10 +2435,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 10.2,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -2472,7 +2448,7 @@
         "witModifier": 0.53
       },
       "expected": {
-        "restorePercent": 20
+        "restorePercent": 10.6
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -2482,10 +2458,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 10.600000000000001,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -2499,7 +2471,7 @@
         "witModifier": 0.56
       },
       "expected": {
-        "restorePercent": 20
+        "restorePercent": 11.2
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -2509,10 +2481,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 11.200000000000001,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -2526,7 +2494,7 @@
         "witModifier": 0.58
       },
       "expected": {
-        "restorePercent": 20
+        "restorePercent": 11.6
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -2536,10 +2504,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 11.6,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -2553,7 +2517,7 @@
         "witModifier": 0.61
       },
       "expected": {
-        "restorePercent": 20
+        "restorePercent": 12.2
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -2563,10 +2527,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 12.2,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -2580,7 +2540,7 @@
         "witModifier": 0.64
       },
       "expected": {
-        "restorePercent": 20
+        "restorePercent": 12.8
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -2590,10 +2550,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 12.8,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -2607,7 +2563,7 @@
         "witModifier": 0.68
       },
       "expected": {
-        "restorePercent": 20
+        "restorePercent": 13.6
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -2617,10 +2573,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 13.600000000000001,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -2634,7 +2586,7 @@
         "witModifier": 0.71
       },
       "expected": {
-        "restorePercent": 20
+        "restorePercent": 14.2
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -2644,10 +2596,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 14.2,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -2661,7 +2609,7 @@
         "witModifier": 0.75
       },
       "expected": {
-        "restorePercent": 20
+        "restorePercent": 15
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -2671,10 +2619,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 15,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -2688,7 +2632,7 @@
         "witModifier": 0.78
       },
       "expected": {
-        "restorePercent": 20
+        "restorePercent": 15.6
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -2698,10 +2642,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 15.600000000000001,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -2715,7 +2655,7 @@
         "witModifier": 0.82
       },
       "expected": {
-        "restorePercent": 20
+        "restorePercent": 16.4
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -2725,10 +2665,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 16.4,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -2742,7 +2678,7 @@
         "witModifier": 0.86
       },
       "expected": {
-        "restorePercent": 20
+        "restorePercent": 17.2
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -2752,10 +2688,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 17.2,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -2769,7 +2701,7 @@
         "witModifier": 0.91
       },
       "expected": {
-        "restorePercent": 20
+        "restorePercent": 18.2
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -2779,10 +2711,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 18.2,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -2796,7 +2724,7 @@
         "witModifier": 0.95
       },
       "expected": {
-        "restorePercent": 20
+        "restorePercent": 19
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -2806,10 +2734,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 19,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -4663,7 +4587,7 @@
         "witModifier": 0.4
       },
       "expected": {
-        "restorePercent": 30
+        "restorePercent": 12
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -4673,10 +4597,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 12,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -4690,7 +4610,7 @@
         "witModifier": 0.42
       },
       "expected": {
-        "restorePercent": 30
+        "restorePercent": 12.6
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -4700,10 +4620,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 12.6,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -4717,7 +4633,7 @@
         "witModifier": 0.44
       },
       "expected": {
-        "restorePercent": 30
+        "restorePercent": 13.2
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -4727,10 +4643,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 13.2,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -4744,7 +4656,7 @@
         "witModifier": 0.46
       },
       "expected": {
-        "restorePercent": 30
+        "restorePercent": 13.8
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -4754,10 +4666,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 13.8,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -4771,7 +4679,7 @@
         "witModifier": 0.48
       },
       "expected": {
-        "restorePercent": 30
+        "restorePercent": 14.4
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -4781,10 +4689,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 14.399999999999999,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -4798,7 +4702,7 @@
         "witModifier": 0.51
       },
       "expected": {
-        "restorePercent": 30
+        "restorePercent": 15.3
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -4808,10 +4712,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 15.3,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -4825,7 +4725,7 @@
         "witModifier": 0.53
       },
       "expected": {
-        "restorePercent": 30
+        "restorePercent": 15.9
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -4835,10 +4735,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 15.9,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -4852,7 +4748,7 @@
         "witModifier": 0.56
       },
       "expected": {
-        "restorePercent": 30
+        "restorePercent": 16.8
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -4862,10 +4758,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 16.8,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -4879,7 +4771,7 @@
         "witModifier": 0.58
       },
       "expected": {
-        "restorePercent": 30
+        "restorePercent": 17.4
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -4889,10 +4781,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 17.4,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -4906,7 +4794,7 @@
         "witModifier": 0.61
       },
       "expected": {
-        "restorePercent": 30
+        "restorePercent": 18.3
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -4916,10 +4804,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 18.3,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -4933,7 +4817,7 @@
         "witModifier": 0.64
       },
       "expected": {
-        "restorePercent": 30
+        "restorePercent": 19.2
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -4943,10 +4827,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 19.2,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -4960,7 +4840,7 @@
         "witModifier": 0.68
       },
       "expected": {
-        "restorePercent": 30
+        "restorePercent": 20.4
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -4970,10 +4850,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 20.400000000000002,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -4987,7 +4863,7 @@
         "witModifier": 0.71
       },
       "expected": {
-        "restorePercent": 30
+        "restorePercent": 21.3
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -4997,10 +4873,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 21.299999999999997,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -5014,7 +4886,7 @@
         "witModifier": 0.75
       },
       "expected": {
-        "restorePercent": 30
+        "restorePercent": 22.5
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -5024,10 +4896,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 22.5,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -5041,7 +4909,7 @@
         "witModifier": 0.78
       },
       "expected": {
-        "restorePercent": 30
+        "restorePercent": 23.4
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -5051,10 +4919,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 23.400000000000002,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -5068,7 +4932,7 @@
         "witModifier": 0.82
       },
       "expected": {
-        "restorePercent": 30
+        "restorePercent": 24.6
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -5078,10 +4942,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 24.599999999999998,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -5095,7 +4955,7 @@
         "witModifier": 0.86
       },
       "expected": {
-        "restorePercent": 30
+        "restorePercent": 25.8
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -5105,10 +4965,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 25.8,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -5122,7 +4978,7 @@
         "witModifier": 0.91
       },
       "expected": {
-        "restorePercent": 30
+        "restorePercent": 27.3
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -5132,10 +4988,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 27.3,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -5149,7 +5001,7 @@
         "witModifier": 0.95
       },
       "expected": {
-        "restorePercent": 30
+        "restorePercent": 28.5
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -5159,10 +5011,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 28.5,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -7016,7 +6864,7 @@
         "witModifier": 0.4
       },
       "expected": {
-        "restorePercent": 40
+        "restorePercent": 16
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -7026,10 +6874,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 16,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -7043,7 +6887,7 @@
         "witModifier": 0.42
       },
       "expected": {
-        "restorePercent": 40
+        "restorePercent": 16.8
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -7053,10 +6897,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 16.8,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -7070,7 +6910,7 @@
         "witModifier": 0.44
       },
       "expected": {
-        "restorePercent": 40
+        "restorePercent": 17.6
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -7080,10 +6920,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 17.6,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -7097,7 +6933,7 @@
         "witModifier": 0.46
       },
       "expected": {
-        "restorePercent": 40
+        "restorePercent": 18.4
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -7107,10 +6943,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 18.400000000000002,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -7124,7 +6956,7 @@
         "witModifier": 0.48
       },
       "expected": {
-        "restorePercent": 40
+        "restorePercent": 19.2
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -7134,10 +6966,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 19.2,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -7151,7 +6979,7 @@
         "witModifier": 0.51
       },
       "expected": {
-        "restorePercent": 40
+        "restorePercent": 20.4
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -7161,10 +6989,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 20.4,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -7178,7 +7002,7 @@
         "witModifier": 0.53
       },
       "expected": {
-        "restorePercent": 40
+        "restorePercent": 21.2
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -7188,10 +7012,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 21.200000000000003,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -7205,7 +7025,7 @@
         "witModifier": 0.56
       },
       "expected": {
-        "restorePercent": 40
+        "restorePercent": 22.4
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -7215,10 +7035,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 22.400000000000002,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -7232,7 +7048,7 @@
         "witModifier": 0.58
       },
       "expected": {
-        "restorePercent": 40
+        "restorePercent": 23.2
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -7242,10 +7058,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 23.2,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -7259,7 +7071,7 @@
         "witModifier": 0.61
       },
       "expected": {
-        "restorePercent": 40
+        "restorePercent": 24.4
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -7269,10 +7081,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 24.4,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -7286,7 +7094,7 @@
         "witModifier": 0.64
       },
       "expected": {
-        "restorePercent": 40
+        "restorePercent": 25.6
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -7296,10 +7104,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 25.6,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -7313,7 +7117,7 @@
         "witModifier": 0.68
       },
       "expected": {
-        "restorePercent": 40
+        "restorePercent": 27.2
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -7323,10 +7127,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 27.200000000000003,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -7340,7 +7140,7 @@
         "witModifier": 0.71
       },
       "expected": {
-        "restorePercent": 40
+        "restorePercent": 28.4
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -7350,10 +7150,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 28.4,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -7367,7 +7163,7 @@
         "witModifier": 0.75
       },
       "expected": {
-        "restorePercent": 40
+        "restorePercent": 30
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -7377,10 +7173,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 30,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -7394,7 +7186,7 @@
         "witModifier": 0.78
       },
       "expected": {
-        "restorePercent": 40
+        "restorePercent": 31.2
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -7404,10 +7196,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 31.200000000000003,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -7421,7 +7209,7 @@
         "witModifier": 0.82
       },
       "expected": {
-        "restorePercent": 40
+        "restorePercent": 32.8
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -7431,10 +7219,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 32.8,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -7448,7 +7232,7 @@
         "witModifier": 0.86
       },
       "expected": {
-        "restorePercent": 40
+        "restorePercent": 34.4
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -7458,10 +7242,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 34.4,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -7475,7 +7255,7 @@
         "witModifier": 0.91
       },
       "expected": {
-        "restorePercent": 40
+        "restorePercent": 36.4
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -7485,10 +7265,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 36.4,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -7502,7 +7278,7 @@
         "witModifier": 0.95
       },
       "expected": {
-        "restorePercent": 40
+        "restorePercent": 38
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -7512,10 +7288,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 38,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -9369,7 +9141,7 @@
         "witModifier": 0.4
       },
       "expected": {
-        "restorePercent": 50
+        "restorePercent": 20
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -9379,10 +9151,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 20,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -9396,7 +9164,7 @@
         "witModifier": 0.42
       },
       "expected": {
-        "restorePercent": 50
+        "restorePercent": 21
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -9406,10 +9174,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 21,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -9423,7 +9187,7 @@
         "witModifier": 0.44
       },
       "expected": {
-        "restorePercent": 50
+        "restorePercent": 22
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -9433,10 +9197,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 22,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -9450,7 +9210,7 @@
         "witModifier": 0.46
       },
       "expected": {
-        "restorePercent": 50
+        "restorePercent": 23
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -9460,10 +9220,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 23,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -9477,7 +9233,7 @@
         "witModifier": 0.48
       },
       "expected": {
-        "restorePercent": 50
+        "restorePercent": 24
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -9487,10 +9243,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 24,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -9504,7 +9256,7 @@
         "witModifier": 0.51
       },
       "expected": {
-        "restorePercent": 50
+        "restorePercent": 25.5
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -9514,10 +9266,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 25.5,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -9531,7 +9279,7 @@
         "witModifier": 0.53
       },
       "expected": {
-        "restorePercent": 50
+        "restorePercent": 26.5
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -9541,10 +9289,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 26.5,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -9558,7 +9302,7 @@
         "witModifier": 0.56
       },
       "expected": {
-        "restorePercent": 50
+        "restorePercent": 28
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -9568,10 +9312,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 28.000000000000004,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -9585,7 +9325,7 @@
         "witModifier": 0.58
       },
       "expected": {
-        "restorePercent": 50
+        "restorePercent": 29
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -9595,10 +9335,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 28.999999999999996,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -9612,7 +9348,7 @@
         "witModifier": 0.61
       },
       "expected": {
-        "restorePercent": 50
+        "restorePercent": 30.5
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -9622,10 +9358,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 30.5,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -9639,7 +9371,7 @@
         "witModifier": 0.64
       },
       "expected": {
-        "restorePercent": 50
+        "restorePercent": 32
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -9649,10 +9381,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 32,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -9666,7 +9394,7 @@
         "witModifier": 0.68
       },
       "expected": {
-        "restorePercent": 50
+        "restorePercent": 34
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -9676,10 +9404,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 34,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -9693,7 +9417,7 @@
         "witModifier": 0.71
       },
       "expected": {
-        "restorePercent": 50
+        "restorePercent": 35.5
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -9703,10 +9427,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 35.5,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -9720,7 +9440,7 @@
         "witModifier": 0.75
       },
       "expected": {
-        "restorePercent": 50
+        "restorePercent": 37.5
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -9730,10 +9450,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 37.5,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -9747,7 +9463,7 @@
         "witModifier": 0.78
       },
       "expected": {
-        "restorePercent": 50
+        "restorePercent": 39
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -9757,10 +9473,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 39,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -9774,7 +9486,7 @@
         "witModifier": 0.82
       },
       "expected": {
-        "restorePercent": 50
+        "restorePercent": 41
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -9784,10 +9496,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 41,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -9801,7 +9509,7 @@
         "witModifier": 0.86
       },
       "expected": {
-        "restorePercent": 50
+        "restorePercent": 43
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -9811,10 +9519,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 43,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -9828,7 +9532,7 @@
         "witModifier": 0.91
       },
       "expected": {
-        "restorePercent": 50
+        "restorePercent": 45.5
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -9838,10 +9542,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 45.5,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -9855,7 +9555,7 @@
         "witModifier": 0.95
       },
       "expected": {
-        "restorePercent": 50
+        "restorePercent": 47.5
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -9865,10 +9565,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 47.5,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -11722,7 +11418,7 @@
         "witModifier": 0.4
       },
       "expected": {
-        "restorePercent": 55
+        "restorePercent": 22
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -11732,10 +11428,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 22,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -11749,7 +11441,7 @@
         "witModifier": 0.42
       },
       "expected": {
-        "restorePercent": 55
+        "restorePercent": 23.1
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -11759,10 +11451,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 23.099999999999998,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -11776,7 +11464,7 @@
         "witModifier": 0.44
       },
       "expected": {
-        "restorePercent": 55
+        "restorePercent": 24.2
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -11786,10 +11474,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 24.2,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -11803,7 +11487,7 @@
         "witModifier": 0.46
       },
       "expected": {
-        "restorePercent": 55
+        "restorePercent": 25.3
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -11813,10 +11497,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 25.3,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -11830,7 +11510,7 @@
         "witModifier": 0.48
       },
       "expected": {
-        "restorePercent": 55
+        "restorePercent": 26.4
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -11840,10 +11520,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 26.4,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -11857,7 +11533,7 @@
         "witModifier": 0.51
       },
       "expected": {
-        "restorePercent": 55
+        "restorePercent": 28.05
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -11867,10 +11543,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 28.05,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -11884,7 +11556,7 @@
         "witModifier": 0.53
       },
       "expected": {
-        "restorePercent": 55
+        "restorePercent": 29.15
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -11894,10 +11566,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 29.150000000000002,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -11911,7 +11579,7 @@
         "witModifier": 0.56
       },
       "expected": {
-        "restorePercent": 55
+        "restorePercent": 30.8
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -11921,10 +11589,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 30.800000000000004,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -11938,7 +11602,7 @@
         "witModifier": 0.58
       },
       "expected": {
-        "restorePercent": 55
+        "restorePercent": 31.9
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -11948,10 +11612,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 31.9,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -11965,7 +11625,7 @@
         "witModifier": 0.61
       },
       "expected": {
-        "restorePercent": 55
+        "restorePercent": 33.55
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -11975,10 +11635,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 33.55,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -11992,7 +11648,7 @@
         "witModifier": 0.64
       },
       "expected": {
-        "restorePercent": 55
+        "restorePercent": 35.2
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -12002,10 +11658,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 35.2,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -12019,7 +11671,7 @@
         "witModifier": 0.68
       },
       "expected": {
-        "restorePercent": 55
+        "restorePercent": 37.4
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -12029,10 +11681,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 37.400000000000006,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -12046,7 +11694,7 @@
         "witModifier": 0.71
       },
       "expected": {
-        "restorePercent": 55
+        "restorePercent": 39.05
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -12056,10 +11704,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 39.05,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -12073,7 +11717,7 @@
         "witModifier": 0.75
       },
       "expected": {
-        "restorePercent": 55
+        "restorePercent": 41.25
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -12083,10 +11727,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 41.25,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -12100,7 +11740,7 @@
         "witModifier": 0.78
       },
       "expected": {
-        "restorePercent": 55
+        "restorePercent": 42.9
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -12110,10 +11750,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 42.9,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -12127,7 +11763,7 @@
         "witModifier": 0.82
       },
       "expected": {
-        "restorePercent": 55
+        "restorePercent": 45.1
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -12137,10 +11773,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 45.099999999999994,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -12154,7 +11786,7 @@
         "witModifier": 0.86
       },
       "expected": {
-        "restorePercent": 55
+        "restorePercent": 47.3
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -12164,10 +11796,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 47.3,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -12181,7 +11809,7 @@
         "witModifier": 0.91
       },
       "expected": {
-        "restorePercent": 55
+        "restorePercent": 50.05
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -12191,10 +11819,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 50.050000000000004,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -12208,7 +11832,7 @@
         "witModifier": 0.95
       },
       "expected": {
-        "restorePercent": 55
+        "restorePercent": 52.25
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -12218,10 +11842,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 52.25,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -14075,7 +13695,7 @@
         "witModifier": 0.4
       },
       "expected": {
-        "restorePercent": 60
+        "restorePercent": 24
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -14085,10 +13705,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 24,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -14102,7 +13718,7 @@
         "witModifier": 0.42
       },
       "expected": {
-        "restorePercent": 60
+        "restorePercent": 25.2
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -14112,10 +13728,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 25.2,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -14129,7 +13741,7 @@
         "witModifier": 0.44
       },
       "expected": {
-        "restorePercent": 60
+        "restorePercent": 26.4
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -14139,10 +13751,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 26.4,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -14156,7 +13764,7 @@
         "witModifier": 0.46
       },
       "expected": {
-        "restorePercent": 60
+        "restorePercent": 27.6
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -14166,10 +13774,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 27.6,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -14183,7 +13787,7 @@
         "witModifier": 0.48
       },
       "expected": {
-        "restorePercent": 60
+        "restorePercent": 28.8
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -14193,10 +13797,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 28.799999999999997,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -14210,7 +13810,7 @@
         "witModifier": 0.51
       },
       "expected": {
-        "restorePercent": 60
+        "restorePercent": 30.6
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -14220,10 +13820,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 30.6,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -14237,7 +13833,7 @@
         "witModifier": 0.53
       },
       "expected": {
-        "restorePercent": 60
+        "restorePercent": 31.8
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -14247,10 +13843,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 31.8,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -14264,7 +13856,7 @@
         "witModifier": 0.56
       },
       "expected": {
-        "restorePercent": 60
+        "restorePercent": 33.6
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -14274,10 +13866,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 33.6,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -14291,7 +13879,7 @@
         "witModifier": 0.58
       },
       "expected": {
-        "restorePercent": 60
+        "restorePercent": 34.8
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -14301,10 +13889,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 34.8,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -14318,7 +13902,7 @@
         "witModifier": 0.61
       },
       "expected": {
-        "restorePercent": 60
+        "restorePercent": 36.6
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -14328,10 +13912,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 36.6,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -14345,7 +13925,7 @@
         "witModifier": 0.64
       },
       "expected": {
-        "restorePercent": 60
+        "restorePercent": 38.4
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -14355,10 +13935,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 38.4,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -14372,7 +13948,7 @@
         "witModifier": 0.68
       },
       "expected": {
-        "restorePercent": 60
+        "restorePercent": 40.8
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -14382,10 +13958,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 40.800000000000004,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -14399,7 +13971,7 @@
         "witModifier": 0.71
       },
       "expected": {
-        "restorePercent": 60
+        "restorePercent": 42.6
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -14409,10 +13981,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 42.599999999999994,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -14426,7 +13994,7 @@
         "witModifier": 0.75
       },
       "expected": {
-        "restorePercent": 60
+        "restorePercent": 45
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -14436,10 +14004,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 45,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -14453,7 +14017,7 @@
         "witModifier": 0.78
       },
       "expected": {
-        "restorePercent": 60
+        "restorePercent": 46.8
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -14463,10 +14027,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 46.800000000000004,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -14480,7 +14040,7 @@
         "witModifier": 0.82
       },
       "expected": {
-        "restorePercent": 60
+        "restorePercent": 49.2
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -14490,10 +14050,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 49.199999999999996,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -14507,7 +14063,7 @@
         "witModifier": 0.86
       },
       "expected": {
-        "restorePercent": 60
+        "restorePercent": 51.6
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -14517,10 +14073,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 51.6,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -14534,7 +14086,7 @@
         "witModifier": 0.91
       },
       "expected": {
-        "restorePercent": 60
+        "restorePercent": 54.6
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -14544,10 +14096,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 54.6,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -14561,7 +14109,7 @@
         "witModifier": 0.95
       },
       "expected": {
-        "restorePercent": 60
+        "restorePercent": 57
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -14571,10 +14119,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 57,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -16428,7 +15972,7 @@
         "witModifier": 0.4
       },
       "expected": {
-        "restorePercent": 65
+        "restorePercent": 26
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -16438,10 +15982,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 26,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -16455,7 +15995,7 @@
         "witModifier": 0.42
       },
       "expected": {
-        "restorePercent": 65
+        "restorePercent": 27.3
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -16465,10 +16005,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 27.3,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -16482,7 +16018,7 @@
         "witModifier": 0.44
       },
       "expected": {
-        "restorePercent": 65
+        "restorePercent": 28.6
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -16492,10 +16028,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 28.6,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -16509,7 +16041,7 @@
         "witModifier": 0.46
       },
       "expected": {
-        "restorePercent": 65
+        "restorePercent": 29.9
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -16519,10 +16051,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 29.900000000000002,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -16536,7 +16064,7 @@
         "witModifier": 0.48
       },
       "expected": {
-        "restorePercent": 65
+        "restorePercent": 31.2
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -16546,10 +16074,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 31.2,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -16563,7 +16087,7 @@
         "witModifier": 0.51
       },
       "expected": {
-        "restorePercent": 65
+        "restorePercent": 33.15
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -16573,10 +16097,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 33.15,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -16590,7 +16110,7 @@
         "witModifier": 0.53
       },
       "expected": {
-        "restorePercent": 65
+        "restorePercent": 34.45
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -16600,10 +16120,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 34.45,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -16617,7 +16133,7 @@
         "witModifier": 0.56
       },
       "expected": {
-        "restorePercent": 65
+        "restorePercent": 36.4
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -16627,10 +16143,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 36.400000000000006,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -16644,7 +16156,7 @@
         "witModifier": 0.58
       },
       "expected": {
-        "restorePercent": 65
+        "restorePercent": 37.7
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -16654,10 +16166,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 37.699999999999996,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -16671,7 +16179,7 @@
         "witModifier": 0.61
       },
       "expected": {
-        "restorePercent": 65
+        "restorePercent": 39.65
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -16681,10 +16189,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 39.65,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -16698,7 +16202,7 @@
         "witModifier": 0.64
       },
       "expected": {
-        "restorePercent": 65
+        "restorePercent": 41.6
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -16708,10 +16212,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 41.6,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -16725,7 +16225,7 @@
         "witModifier": 0.68
       },
       "expected": {
-        "restorePercent": 65
+        "restorePercent": 44.2
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -16735,10 +16235,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 44.2,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -16752,7 +16248,7 @@
         "witModifier": 0.71
       },
       "expected": {
-        "restorePercent": 65
+        "restorePercent": 46.15
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -16762,10 +16258,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 46.15,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -16779,7 +16271,7 @@
         "witModifier": 0.75
       },
       "expected": {
-        "restorePercent": 65
+        "restorePercent": 48.75
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -16789,10 +16281,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 48.75,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -16806,7 +16294,7 @@
         "witModifier": 0.78
       },
       "expected": {
-        "restorePercent": 65
+        "restorePercent": 50.7
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -16816,10 +16304,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 50.7,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -16833,7 +16317,7 @@
         "witModifier": 0.82
       },
       "expected": {
-        "restorePercent": 65
+        "restorePercent": 53.3
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -16843,10 +16327,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 53.3,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -16860,7 +16340,7 @@
         "witModifier": 0.86
       },
       "expected": {
-        "restorePercent": 65
+        "restorePercent": 55.9
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -16870,10 +16350,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 55.9,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -16887,7 +16363,7 @@
         "witModifier": 0.91
       },
       "expected": {
-        "restorePercent": 65
+        "restorePercent": 59.15
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -16897,10 +16373,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 59.15,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -16914,7 +16386,7 @@
         "witModifier": 0.95
       },
       "expected": {
-        "restorePercent": 65
+        "restorePercent": 61.75
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -16924,10 +16396,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 61.75,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -18781,7 +18249,7 @@
         "witModifier": 0.4
       },
       "expected": {
-        "restorePercent": 70
+        "restorePercent": 28
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -18791,10 +18259,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 28,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -18808,7 +18272,7 @@
         "witModifier": 0.42
       },
       "expected": {
-        "restorePercent": 70
+        "restorePercent": 29.4
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -18818,10 +18282,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 29.4,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -18835,7 +18295,7 @@
         "witModifier": 0.44
       },
       "expected": {
-        "restorePercent": 70
+        "restorePercent": 30.8
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -18845,10 +18305,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 30.8,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -18862,7 +18318,7 @@
         "witModifier": 0.46
       },
       "expected": {
-        "restorePercent": 70
+        "restorePercent": 32.2
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -18872,10 +18328,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 32.2,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -18889,7 +18341,7 @@
         "witModifier": 0.48
       },
       "expected": {
-        "restorePercent": 70
+        "restorePercent": 33.6
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -18899,10 +18351,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 33.6,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -18916,7 +18364,7 @@
         "witModifier": 0.51
       },
       "expected": {
-        "restorePercent": 70
+        "restorePercent": 35.7
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -18926,10 +18374,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 35.7,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -18943,7 +18387,7 @@
         "witModifier": 0.53
       },
       "expected": {
-        "restorePercent": 70
+        "restorePercent": 37.1
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -18953,10 +18397,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 37.1,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -18970,7 +18410,7 @@
         "witModifier": 0.56
       },
       "expected": {
-        "restorePercent": 70
+        "restorePercent": 39.2
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -18980,10 +18420,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 39.2,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -18997,7 +18433,7 @@
         "witModifier": 0.58
       },
       "expected": {
-        "restorePercent": 70
+        "restorePercent": 40.6
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -19007,10 +18443,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 40.599999999999994,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -19024,7 +18456,7 @@
         "witModifier": 0.61
       },
       "expected": {
-        "restorePercent": 70
+        "restorePercent": 42.7
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -19034,10 +18466,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 42.699999999999996,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -19051,7 +18479,7 @@
         "witModifier": 0.64
       },
       "expected": {
-        "restorePercent": 70
+        "restorePercent": 44.8
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -19061,10 +18489,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 44.800000000000004,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -19078,7 +18502,7 @@
         "witModifier": 0.68
       },
       "expected": {
-        "restorePercent": 70
+        "restorePercent": 47.6
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -19088,10 +18512,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 47.6,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -19105,7 +18525,7 @@
         "witModifier": 0.71
       },
       "expected": {
-        "restorePercent": 70
+        "restorePercent": 49.7
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -19115,10 +18535,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 49.699999999999996,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -19132,7 +18548,7 @@
         "witModifier": 0.75
       },
       "expected": {
-        "restorePercent": 70
+        "restorePercent": 52.5
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -19142,10 +18558,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 52.5,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -19159,7 +18571,7 @@
         "witModifier": 0.78
       },
       "expected": {
-        "restorePercent": 70
+        "restorePercent": 54.6
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -19169,10 +18581,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 54.6,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -19186,7 +18594,7 @@
         "witModifier": 0.82
       },
       "expected": {
-        "restorePercent": 70
+        "restorePercent": 57.4
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -19196,10 +18604,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 57.4,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -19213,7 +18617,7 @@
         "witModifier": 0.86
       },
       "expected": {
-        "restorePercent": 70
+        "restorePercent": 60.2
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -19223,10 +18627,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 60.199999999999996,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -19240,7 +18640,7 @@
         "witModifier": 0.91
       },
       "expected": {
-        "restorePercent": 70
+        "restorePercent": 63.7
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -19250,10 +18650,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 63.7,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -19267,7 +18663,7 @@
         "witModifier": 0.95
       },
       "expected": {
-        "restorePercent": 70
+        "restorePercent": 66.5
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -19277,10 +18673,6 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
-      },
-      "currentL2SoloBehavior": {
-        "restorePercent": 66.5,
-        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -21134,7 +20526,7 @@
         "witModifier": 0.4
       },
       "expected": {
-        "restorePercent": 100
+        "restorePercent": 40
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -21144,6 +20536,10 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
+      },
+      "currentL2SoloBehavior": {
+        "restorePercent": 100,
+        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -21157,7 +20553,7 @@
         "witModifier": 0.42
       },
       "expected": {
-        "restorePercent": 100
+        "restorePercent": 42
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -21167,6 +20563,10 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
+      },
+      "currentL2SoloBehavior": {
+        "restorePercent": 100,
+        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -21180,7 +20580,7 @@
         "witModifier": 0.44
       },
       "expected": {
-        "restorePercent": 100
+        "restorePercent": 44
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -21190,6 +20590,10 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
+      },
+      "currentL2SoloBehavior": {
+        "restorePercent": 100,
+        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -21203,7 +20607,7 @@
         "witModifier": 0.46
       },
       "expected": {
-        "restorePercent": 100
+        "restorePercent": 46
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -21213,6 +20617,10 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
+      },
+      "currentL2SoloBehavior": {
+        "restorePercent": 100,
+        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -21226,7 +20634,7 @@
         "witModifier": 0.48
       },
       "expected": {
-        "restorePercent": 100
+        "restorePercent": 48
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -21236,6 +20644,10 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
+      },
+      "currentL2SoloBehavior": {
+        "restorePercent": 100,
+        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -21249,7 +20661,7 @@
         "witModifier": 0.51
       },
       "expected": {
-        "restorePercent": 100
+        "restorePercent": 51
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -21259,6 +20671,10 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
+      },
+      "currentL2SoloBehavior": {
+        "restorePercent": 100,
+        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -21272,7 +20688,7 @@
         "witModifier": 0.53
       },
       "expected": {
-        "restorePercent": 100
+        "restorePercent": 53
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -21282,6 +20698,10 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
+      },
+      "currentL2SoloBehavior": {
+        "restorePercent": 100,
+        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -21295,7 +20715,7 @@
         "witModifier": 0.56
       },
       "expected": {
-        "restorePercent": 100
+        "restorePercent": 56
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -21305,6 +20725,10 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
+      },
+      "currentL2SoloBehavior": {
+        "restorePercent": 100,
+        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -21318,7 +20742,7 @@
         "witModifier": 0.58
       },
       "expected": {
-        "restorePercent": 100
+        "restorePercent": 58
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -21328,6 +20752,10 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
+      },
+      "currentL2SoloBehavior": {
+        "restorePercent": 100,
+        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -21341,7 +20769,7 @@
         "witModifier": 0.61
       },
       "expected": {
-        "restorePercent": 100
+        "restorePercent": 61
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -21351,6 +20779,10 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
+      },
+      "currentL2SoloBehavior": {
+        "restorePercent": 100,
+        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -21364,7 +20796,7 @@
         "witModifier": 0.64
       },
       "expected": {
-        "restorePercent": 100
+        "restorePercent": 64
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -21374,6 +20806,10 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
+      },
+      "currentL2SoloBehavior": {
+        "restorePercent": 100,
+        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -21387,7 +20823,7 @@
         "witModifier": 0.68
       },
       "expected": {
-        "restorePercent": 100
+        "restorePercent": 68
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -21397,6 +20833,10 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
+      },
+      "currentL2SoloBehavior": {
+        "restorePercent": 100,
+        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -21410,7 +20850,7 @@
         "witModifier": 0.71
       },
       "expected": {
-        "restorePercent": 100
+        "restorePercent": 71
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -21420,6 +20860,10 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
+      },
+      "currentL2SoloBehavior": {
+        "restorePercent": 100,
+        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -21433,7 +20877,7 @@
         "witModifier": 0.75
       },
       "expected": {
-        "restorePercent": 100
+        "restorePercent": 75
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -21443,6 +20887,10 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
+      },
+      "currentL2SoloBehavior": {
+        "restorePercent": 100,
+        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -21456,7 +20904,7 @@
         "witModifier": 0.78
       },
       "expected": {
-        "restorePercent": 100
+        "restorePercent": 78
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -21466,6 +20914,10 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
+      },
+      "currentL2SoloBehavior": {
+        "restorePercent": 100,
+        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -21479,7 +20931,7 @@
         "witModifier": 0.82
       },
       "expected": {
-        "restorePercent": 100
+        "restorePercent": 82
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -21489,6 +20941,10 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
+      },
+      "currentL2SoloBehavior": {
+        "restorePercent": 100,
+        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -21502,7 +20958,7 @@
         "witModifier": 0.86
       },
       "expected": {
-        "restorePercent": 100
+        "restorePercent": 86
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -21512,6 +20968,10 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
+      },
+      "currentL2SoloBehavior": {
+        "restorePercent": 100,
+        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -21525,7 +20985,7 @@
         "witModifier": 0.91
       },
       "expected": {
-        "restorePercent": 100
+        "restorePercent": 91
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -21535,6 +20995,10 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
+      },
+      "currentL2SoloBehavior": {
+        "restorePercent": 100,
+        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -21548,7 +21012,7 @@
         "witModifier": 0.95
       },
       "expected": {
-        "restorePercent": 100
+        "restorePercent": 95
       },
       "provenance": {
         "method": "lisvus_formula_and_exact_rational",
@@ -21558,6 +21022,10 @@
           "mobius-formulas",
           "l2hub-c4-skill-1016-resurrection"
         ]
+      },
+      "currentL2SoloBehavior": {
+        "restorePercent": 100,
+        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {

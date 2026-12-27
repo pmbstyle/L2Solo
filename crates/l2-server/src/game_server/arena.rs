@@ -319,11 +319,30 @@ pub(super) fn handle_opponent_click(
 
 /// Applies damage to the ephemeral arena opponent and handles `BotDeath`
 /// (`Fighting -> Ready`, immediate revive) via `evaluate_arena_duel_death`.
+#[cfg(test)]
 pub(super) fn apply_damage_to_opponent(
     state: &mut WorldState,
     attacker_id: u32,
     opponent_id: u32,
     damage: i32,
+    outbound: &mut Vec<OutboundCmd>,
+) -> i32 {
+    apply_damage_to_opponent_with_pre_attack(
+        state,
+        attacker_id,
+        opponent_id,
+        damage,
+        None,
+        outbound,
+    )
+}
+
+pub(super) fn apply_damage_to_opponent_with_pre_attack(
+    state: &mut WorldState,
+    attacker_id: u32,
+    opponent_id: u32,
+    damage: i32,
+    pre_attack: Option<(u32, u32, &[u8])>,
     outbound: &mut Vec<OutboundCmd>,
 ) -> i32 {
     if damage <= 0 {
@@ -375,6 +394,9 @@ pub(super) fn apply_damage_to_opponent(
         new_cp,
         max_cp,
     );
+    if hp_lost > 0 || cp_absorbed > 0.0 {
+        super::combat::emit_pre_attack(state, pre_attack, outbound);
+    }
     if let Some(conn_id) = player_conn {
         queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
     }
@@ -1089,6 +1111,7 @@ fn build_opponent_view(duel: &ActiveArenaDuel) -> PlayerActorView {
         sex: duel.opponent_sex,
         level: duel.opponent_level,
         karma: 0,
+        eval_score: 0,
         pvp_flag: 0,
         hair: 0,
         hair_color: 0,
@@ -1127,8 +1150,11 @@ fn build_opponent_view(duel: &ActiveArenaDuel) -> PlayerActorView {
         cp_regen_per_s: 0.0,
         has_movement_conditioned_stats: false,
         weight_penalty: 0,
+        gear_stats: super::stat_sources::GearCombatMultipliers::default(),
         is_noble: false,
         is_hero: false,
+        mount_npc_id: 0,
+        cubics: Vec::new(),
     }
 }
 
@@ -1165,6 +1191,8 @@ fn default_opponent_combat_stats() -> l2_hot_combat_core::PlayerCombatStats {
         damage_modifiers: l2_hot_combat_core::DamageModifierStats::default(),
         absorb_dam: 0.0,
         reflect_dam: 0.0,
+        gear_reflect_skill_magic: 0.0,
+        gear_reflect_skill_physic: 0.0,
         men: 25,
         cancel_add: 0.0,
         dex: ARENA_OPPONENT_DEFAULT_DEX as i32,
@@ -1173,6 +1201,14 @@ fn default_opponent_combat_stats() -> l2_hot_combat_core::PlayerCombatStats {
         breath_mul: 1.0,
         fall_add: 0.0,
         fall_mul: 1.0,
+        trans_dam_pct: 0.0,
+        shield_def_angle: l2_hot_combat_core::DEFAULT_SHIELD_DEFENCE_ANGLE,
+        hit_main_target: false,
+        skill_mastery: 0.0,
+        skill_mastery_mul: 1.0,
+        debuff_vuln_mul: 1.0,
+        cancel_vuln_mul: 1.0,
+        atk_reuse_mul: 1.0,
     }
 }
 
@@ -1528,6 +1564,7 @@ mod tests {
             sex: 0,
             level: 40,
             karma: 0,
+            eval_score: 0,
             pvp_flag: 0,
             hair: 0,
             hair_color: 0,
@@ -1566,8 +1603,11 @@ mod tests {
             cp_regen_per_s: 0.0,
             has_movement_conditioned_stats: false,
             weight_penalty: 0,
+            gear_stats: crate::game_server::stat_sources::GearCombatMultipliers::default(),
             is_noble: false,
             is_hero: false,
+            mount_npc_id: 0,
+            cubics: Vec::new(),
         });
         state.sessions.insert(conn_id, session);
         state.char_to_conn.insert(char_id, conn_id);

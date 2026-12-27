@@ -571,6 +571,14 @@
       "label": "Afficher le niveau des monstres",
       "description": "Ajoute le niveau des monstres aux informations affichées par le client de jeu."
     },
+    "General.autoLearnSkills": {
+      "label": "Apprentissage automatique des compétences",
+      "description": "Accorde automatiquement les compétences débloquées lors d’un gain de niveau ou d’un changement de classe sans consulter de maître. Laissez désactivé pour la progression C4 fidèle."
+    },
+    "General.autoClassMaster": {
+      "label": "Changement de classe automatique",
+      "description": "Propose automatiquement le changement de classe dès que le niveau requis est atteint, sans effectuer les quêtes de classe. Laissez désactivé pour la progression C4 fidèle."
+    },
     "General.questRewardRate": {
       "label": "Multiplicateur de récompenses de quête",
       "description": "Multiplie la monnaie, l’expérience et les points de compétence avant le profil de progression. Les quantités d’objets de quête restent identiques."

@@ -40,6 +40,8 @@ const help = {
         spoilRate: 'Base multiplier for spoil rewards before the progression preset. When this key is absent, it follows the ordinary drop multiplier.',
         pkDeathDropChance: 'Chance that a death of a red character with at least 5 PKs drops items (C4). Enter a fraction from 0 to 1: 0.7 means 70%.',
         showMonsterLevel: 'Adds monster levels to the information shown to the game client.',
+        autoLearnSkills: 'Automatically grants unlocked class skills on level-up and class transfer without visiting a skill master. Keep false for canonical C4 progression.',
+        autoClassMaster: 'Automatically offers class transfers upon reaching the required level without completing class quests. Keep false for canonical C4 progression.',
         newbieRewardPolicy: 'Beginner-shot eligibility: strict requires recorded beginner status; grant also accepts old characters with unknown status; always treats every character as eligible. Reward receipt limits still apply.',
         questRewardRate: 'Base multiplier for quest currency, experience and skill-point rewards before the progression preset. Quest objective-item quantities stay unchanged.',
         questAdenaRate: 'Quest adena multiplier before the progression preset. If omitted, follows the common quest reward multiplier.',

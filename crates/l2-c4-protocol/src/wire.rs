@@ -146,6 +146,12 @@ impl PacketWriter {
     }
 
     #[inline]
+    pub fn write_q(&mut self, value: i64) -> &mut Self {
+        self.buf.extend_from_slice(&value.to_le_bytes());
+        self
+    }
+
+    #[inline]
     pub fn write_f(&mut self, value: f64) -> &mut Self {
         self.buf.extend_from_slice(&value.to_le_bytes());
         self
@@ -157,11 +163,14 @@ impl PacketWriter {
         self
     }
 
-    /// Writes a UTF-16LE (UCS-2) NUL-terminated string matching `SendPacket::writeS`.
+    /// Writes a UTF-16LE (UCS-2) NUL-terminated string matching `SendPacket::writeS`,
+    /// omitting embedded NUL code units so receivers cannot truncate early and desync fields.
     #[inline]
     pub fn write_s(&mut self, text: &str) -> &mut Self {
         for code_unit in text.encode_utf16() {
-            self.buf.extend_from_slice(&code_unit.to_le_bytes());
+            if code_unit != 0 {
+                self.buf.extend_from_slice(&code_unit.to_le_bytes());
+            }
         }
         self.buf.extend_from_slice(&[0u8, 0u8]);
         self
@@ -259,6 +268,11 @@ impl<'a> PacketReader<'a> {
     #[inline]
     pub fn read_d(&mut self) -> Result<i32, WireError> {
         Ok(i32::from_le_bytes(self.take::<4>()?))
+    }
+
+    #[inline]
+    pub fn read_q(&mut self) -> Result<i64, WireError> {
+        Ok(i64::from_le_bytes(self.take::<8>()?))
     }
 
     #[inline]

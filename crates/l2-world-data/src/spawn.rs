@@ -13,9 +13,13 @@ pub const MAX_DECAY_FAILURES: i64 = 3;
 pub const QUEEN_ANT_SELF_ID: u32 = 12001;
 pub const CORE_SELF_ID: u32 = 12052;
 pub const ORFEN_SELF_ID: u32 = 12169;
+pub const ANTHARAS_SELF_ID: u32 = 12211;
+pub const BAIUM_SELF_ID: u32 = 12372;
+pub const ZAKEN_SELF_ID: u32 = 12374;
+pub const VALAKAS_SELF_ID: u32 = 12899;
 
 /// Seven Signs seal-managed spawn ids skipped from static live spawn.
-pub const SEAL_MANAGED_SPAWN_IDS: [u32; 4] = [10283, 10286, 8092, 8126];
+pub const SEAL_MANAGED_SPAWN_IDS: [u32; 7] = [10283, 10286, 8092, 8093, 8094, 8113, 8126];
 
 /// Maps an Orfen (12169) roll in `[0, 1)` to its three-coordinate spawn bucket
 /// (`40% / 30% / 30%`).
@@ -85,6 +89,10 @@ pub fn grand_boss_respawn_hours(npc_id: u32) -> Option<(u32, u32)> {
         QUEEN_ANT_SELF_ID => Some((36, 17)),
         CORE_SELF_ID => Some((60, 23)),
         ORFEN_SELF_ID => Some((48, 20)),
+        ANTHARAS_SELF_ID => Some((264, 72)),
+        BAIUM_SELF_ID => Some((168, 48)),
+        ZAKEN_SELF_ID => Some((60, 20)),
+        VALAKAS_SELF_ID => Some((264, 72)),
         _ => None,
     }
 }
@@ -145,6 +153,13 @@ pub fn advance_period_revision(old_revision: i64, changed: bool) -> (i64, bool) 
     }
 }
 
+/// Independent corpse-decay and respawn deadlines anchored at the same death timestamp.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DeathSchedule {
+    pub decay_at_ms: u64,
+    pub respawn_at_ms: u64,
+}
+
 /// Computes effective corpse decay delay (ms), enforcing the 30s floor when `sweepable`.
 #[inline]
 pub fn effective_corpse_time_ms(template_ms: u64, sweepable: bool) -> u64 {
@@ -152,6 +167,21 @@ pub fn effective_corpse_time_ms(template_ms: u64, sweepable: bool) -> u64 {
         template_ms.max(SPOILED_CORPSE_TIME_MS)
     } else {
         template_ms
+    }
+}
+
+/// Computes corpse decay and respawn deadlines independently from `death_at_ms`
+/// (`spawn.corpse_decay`: respawn timing never waits on corpse decay or retries).
+#[inline]
+pub fn compute_npc_death_deadlines(
+    death_at_ms: u64,
+    corpse_time_ms: u64,
+    sweepable: bool,
+    respawn_delay_ms: u64,
+) -> DeathSchedule {
+    DeathSchedule {
+        decay_at_ms: death_at_ms.saturating_add(effective_corpse_time_ms(corpse_time_ms, sweepable)),
+        respawn_at_ms: death_at_ms.saturating_add(respawn_delay_ms),
     }
 }
 
@@ -211,6 +241,12 @@ mod tests {
         assert_eq!(effective_corpse_time_ms(500, true), 30_000);
         assert_eq!(effective_corpse_time_ms(60_000, true), 60_000);
         assert_eq!(effective_corpse_time_ms(500, false), 500);
+        let short = compute_npc_death_deadlines(10_000, 500, false, 60_000);
+        let long = compute_npc_death_deadlines(10_000, 60_000, true, 60_000);
+        assert_eq!(short, DeathSchedule { decay_at_ms: 10_500, respawn_at_ms: 70_000 });
+        assert_eq!(long, DeathSchedule { decay_at_ms: 70_000, respawn_at_ms: 70_000 });
+        assert_ne!(short.decay_at_ms, long.decay_at_ms);
+        assert_eq!(short.respawn_at_ms, long.respawn_at_ms);
         assert_eq!(decay_failure_policy(1), ("retry", 1_000));
         assert_eq!(decay_failure_policy(3), ("discard", 0));
         assert_eq!(compute_respawn_delay_ms(60.0, 10.0, 0.0), (50_000, true));
@@ -251,6 +287,10 @@ mod tests {
         assert_eq!(grand_boss_respawn_hours(QUEEN_ANT_SELF_ID), Some((36, 17)));
         assert_eq!(grand_boss_respawn_hours(CORE_SELF_ID), Some((60, 23)));
         assert_eq!(grand_boss_respawn_hours(ORFEN_SELF_ID), Some((48, 20)));
+        assert_eq!(grand_boss_respawn_hours(ANTHARAS_SELF_ID), Some((264, 72)));
+        assert_eq!(grand_boss_respawn_hours(BAIUM_SELF_ID), Some((168, 48)));
+        assert_eq!(grand_boss_respawn_hours(ZAKEN_SELF_ID), Some((60, 20)));
+        assert_eq!(grand_boss_respawn_hours(VALAKAS_SELF_ID), Some((264, 72)));
         assert_eq!(grand_boss_respawn_hours(12002), None);
         assert_eq!(grand_boss_respawn_hours(20001), None);
         assert_eq!(compute_grand_boss_respawn_delay_ms(QUEEN_ANT_SELF_ID, 0.0), Some(68_400_000));
@@ -262,6 +302,18 @@ mod tests {
         assert_eq!(compute_grand_boss_respawn_delay_ms(ORFEN_SELF_ID, 0.0), Some(100_800_000));
         assert_eq!(compute_grand_boss_respawn_delay_ms(ORFEN_SELF_ID, 0.5), Some(172_800_000));
         assert_eq!(compute_grand_boss_respawn_delay_ms(ORFEN_SELF_ID, 0.999999), Some(244_800_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(ANTHARAS_SELF_ID, 0.0), Some(691_200_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(ANTHARAS_SELF_ID, 0.5), Some(950_400_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(ANTHARAS_SELF_ID, 0.999999), Some(1_209_600_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(BAIUM_SELF_ID, 0.0), Some(432_000_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(BAIUM_SELF_ID, 0.5), Some(604_800_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(BAIUM_SELF_ID, 0.999999), Some(777_600_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(ZAKEN_SELF_ID, 0.0), Some(144_000_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(ZAKEN_SELF_ID, 0.5), Some(216_000_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(ZAKEN_SELF_ID, 0.999999), Some(288_000_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(VALAKAS_SELF_ID, 0.0), Some(691_200_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(VALAKAS_SELF_ID, 0.5), Some(950_400_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(VALAKAS_SELF_ID, 0.999999), Some(1_209_600_000));
         assert_eq!(compute_grand_boss_respawn_delay_ms(12002, 0.5), None);
 
         for id in SEAL_MANAGED_SPAWN_IDS {

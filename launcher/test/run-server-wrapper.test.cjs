@@ -20,8 +20,8 @@ function webpackFixture() {
     };
     put('package.json', '{"version":"0.3.3"}');
     put('config/default.ini', '[Database]\npath = tmp/world.sqlite\n[AuthServer]\nhostname=127.0.0.1\nport=2107\n[GameServer]\nhostname=127.0.0.1\nport=7777\n');
-    put('scripts/database-access.js', fs.readFileSync(path.resolve(__dirname, '../../scripts/database-access.js')));
-    put('scripts/run-server.js', fs.readFileSync(path.resolve(__dirname, '../../scripts/run-server.js')));
+    put('scripts/database-access.js', fs.readFileSync(path.resolve(__dirname, '../server-scripts/database-access.js')));
+    put('scripts/run-server.js', fs.readFileSync(path.resolve(__dirname, '../server-scripts/run-server.js')));
     put('scripts/geodata-release.json', '{}');
     put('scripts/geodata-bootstrap.js', `'use strict';
         const fs = require('node:fs');

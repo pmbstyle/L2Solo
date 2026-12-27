@@ -21,19 +21,22 @@ function prepareWorld(root, nodePath, { legacy = false } = {}) {
             'scripts/lib/DatabaseRestore.js', 'scripts/lib/DatabaseStatements.js');
     }
     for (const name of files) {
+        const srcRel = name.startsWith('scripts/')
+            ? 'launcher/server-scripts/' + name.slice('scripts/'.length)
+            : name;
         let targetName = name;
         let contents = null;
         if (legacy && (name === 'scripts/saved-games.js' || name === 'scripts/world-wipe.js')) {
-            contents = fs.readFileSync(path.join(source, name), 'utf8')
+            contents = fs.readFileSync(path.join(source, srcRel), 'utf8')
                 .replaceAll("require('./lib/HistoryStore')", "require('../src/HistoryStore')")
                 .replaceAll("require('./lib/DatabaseRestore')", "require('../src/DatabaseRestore')");
         } else if (legacy && name.startsWith('scripts/lib/')) {
             targetName = name.replace('scripts/lib/', 'src/');
-            contents = fs.readFileSync(path.join(source, name), 'utf8');
+            contents = fs.readFileSync(path.join(source, srcRel), 'utf8');
         }
         const target = path.join(root, targetName);
         fs.mkdirSync(path.dirname(target), { recursive: true });
-        if (contents === null) fs.copyFileSync(path.join(source, name), target);
+        if (contents === null) fs.copyFileSync(path.join(source, srcRel), target);
         else fs.writeFileSync(target, contents);
     }
     fs.appendFileSync(path.join(root, 'config/local.ini'), '\n[Database]\npath = tmp/world-data.sqlite\nhistoryPath = tmp/world-history.sqlite\n');

@@ -7,22 +7,35 @@
 //! - Paired positive + negative controls on the same fixture
 //! - Collects every `PASS` and `FAIL` verdict without short-circuiting
 
+mod ast_wiring;
+pub mod c4_combat_skills;
+pub(crate) mod c4_skills_buffs_ext;
+pub mod c4_endgame_systems;
+pub mod c4_party_pets_ai;
+pub mod c4_services_world;
 pub mod clans_economy_endgame;
 pub mod combat_ai_pets;
 pub mod lobby_relog;
+pub(crate) mod parity_helpers;
+pub mod sweep_all_items_quests;
+pub mod sweep_all_skills;
+pub mod sweep_doors_areas;
 pub mod town_npcs;
+pub mod true_c4_tcp_audit;
 pub mod world_npc_sweep;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
 
 use crate::checker::ConformanceReportResult;
-use crate::cli::OracleModuleName;
+use crate::cli::{OracleModuleName, DEFAULT_ORACLE_JOBS};
+use crate::server_harness::{ExternalEndpoints, ScopedExternalEndpointsGuard};
 
 /// Verdict status for one oracle check.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -89,7 +102,7 @@ pub struct RedBugEntry {
     pub evidence: Option<String>,
 }
 
-/// Aggregate result across all 4 live TCP & catalog oracle modules.
+/// Aggregate result across all 8 live TCP & catalog oracle modules.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OracleSuiteResult {
@@ -100,6 +113,54 @@ pub struct OracleSuiteResult {
     pub modules: Vec<OracleModuleResult>,
 }
 
+/// Bounded concurrency gate limiting simultaneous live `l2-server` child processes across
+/// parallel oracle modules (`--strict`) and parallel shards (`c4_combat_skills`, `c4_party_pets_ai`).
+#[derive(Debug)]
+pub struct ServerSlotGate {
+    max: usize,
+    active: Mutex<usize>,
+    cv: Condvar,
+}
+
+/// RAII permit acquired from [`ServerSlotGate`]; automatically releases on drop or unwind.
+#[derive(Debug)]
+pub struct ServerSlotGuard {
+    gate: Arc<ServerSlotGate>,
+}
+
+impl ServerSlotGate {
+    pub fn new(max: usize) -> Arc<Self> {
+        Arc::new(Self {
+            max: max.max(1),
+            active: Mutex::new(0),
+            cv: Condvar::new(),
+        })
+    }
+
+    pub fn max_slots(&self) -> usize {
+        self.max
+    }
+
+    pub fn acquire(self: &Arc<Self>) -> ServerSlotGuard {
+        let mut active = self.active.lock().unwrap_or_else(|e| e.into_inner());
+        while *active >= self.max {
+            active = self.cv.wait(active).unwrap_or_else(|e| e.into_inner());
+        }
+        *active += 1;
+        ServerSlotGuard {
+            gate: Arc::clone(self),
+        }
+    }
+}
+
+impl Drop for ServerSlotGuard {
+    fn drop(&mut self) {
+        let mut active = self.gate.active.lock().unwrap_or_else(|e| e.into_inner());
+        *active = active.saturating_sub(1);
+        self.gate.cv.notify_one();
+    }
+}
+
 /// Shared configuration passed into every oracle module.
 #[derive(Clone, Debug)]
 pub struct OracleConfig {
@@ -107,6 +168,64 @@ pub struct OracleConfig {
     pub binary_path: PathBuf,
     pub data_dir: PathBuf,
     pub timeout: Duration,
+    /// Optional diagnostic check-ID substring filter (supported on modular `c4_*` suites).
+    pub check_filter: Option<String>,
+    /// Emit per-check PASS/FAIL progress lines on stderr (used by interactive `--module` runs).
+    pub progress: bool,
+    /// Shared concurrency gate limiting simultaneous live `l2-server` child processes.
+    pub server_slots: Arc<ServerSlotGate>,
+    /// Optional external Auth/Game endpoint pair (bypasses spawning `l2-server`).
+    pub external_endpoints: Option<ExternalEndpoints>,
+}
+
+impl OracleConfig {
+    /// Returns a default concurrency gate sized to [`DEFAULT_ORACLE_JOBS`].
+    pub fn default_server_slots() -> Arc<ServerSlotGate> {
+        ServerSlotGate::new(DEFAULT_ORACLE_JOBS)
+    }
+
+    /// Acquires one concurrency slot before spawning a live `l2-server` subprocess.
+    pub fn acquire_server_slot(&self) -> ServerSlotGuard {
+        self.server_slots.acquire()
+    }
+
+    /// Returns `true` when `check_id` should run under the active `--check` filter.
+    pub fn matches_check(&self, check_id: &str) -> bool {
+        self.check_filter
+            .as_deref()
+            .is_none_or(|needle| check_id.contains(needle))
+    }
+}
+
+/// Canonical check IDs for the standalone `--module exhaustive_sweeps` live-TCP suite.
+pub const EXHAUSTIVE_SWEEP_CHECK_IDS: &[&str] = &[
+    sweep_all_skills::CHECK_ID,
+    sweep_all_items_quests::CHECK_ID,
+    sweep_doors_areas::CHECK_ID,
+];
+
+/// Returns all canonical check IDs belonging to `module` whose ID contains `needle`.
+pub fn matching_checks_in_module(module: OracleModuleName, needle: &str) -> Vec<&'static str> {
+    if module == OracleModuleName::TrueC4Tcp {
+        return true_c4_tcp_audit::TRUE_C4_TCP_CHECK_IDS
+            .iter()
+            .copied()
+            .filter(|id| id.contains(needle))
+            .collect();
+    }
+    if module == OracleModuleName::ExhaustiveSweeps {
+        return EXHAUSTIVE_SWEEP_CHECK_IDS
+            .iter()
+            .copied()
+            .filter(|id| id.contains(needle))
+            .collect();
+    }
+    let prefix = format!("{}::", module.as_str());
+    crate::c4_map::ALL_ORACLE_CHECK_IDS
+        .iter()
+        .copied()
+        .filter(|id| id.starts_with(&prefix) && id.contains(needle))
+        .collect()
 }
 
 /// Accumulates verdicts inside one oracle module without short-circuiting.
@@ -114,6 +233,7 @@ pub struct OracleCtx {
     pub module: &'static str,
     pub checks: Vec<OracleCheck>,
     pub server_log_tail: Option<String>,
+    pub progress: bool,
 }
 
 impl OracleCtx {
@@ -122,12 +242,21 @@ impl OracleCtx {
             module,
             checks: Vec::new(),
             server_log_tail: None,
+            progress: false,
         }
     }
 
+    pub fn set_progress(&mut self, enabled: bool) {
+        self.progress = enabled;
+    }
+
     pub fn pass(&mut self, id: impl Into<String>, group: &str, message: impl Into<String>) {
+        let id = id.into();
+        if self.progress {
+            eprintln!("  [PASS] {id}");
+        }
         self.checks.push(OracleCheck {
-            id: id.into(),
+            id,
             group: group.to_string(),
             status: OracleStatus::Pass,
             issue_ref: None,
@@ -144,8 +273,12 @@ impl OracleCtx {
         rule_id: &str,
         message: impl Into<String>,
     ) {
+        let id = id.into();
+        if self.progress {
+            eprintln!("  [PASS] {id}");
+        }
         self.checks.push(OracleCheck {
-            id: id.into(),
+            id,
             group: group.to_string(),
             status: OracleStatus::Pass,
             issue_ref: None,
@@ -165,8 +298,12 @@ impl OracleCtx {
         message: impl Into<String>,
         evidence: Option<String>,
     ) {
+        let id = id.into();
+        if self.progress {
+            eprintln!("  [FAIL] {id}");
+        }
         self.checks.push(OracleCheck {
-            id: id.into(),
+            id,
             group: group.to_string(),
             status: OracleStatus::Fail,
             issue_ref: issue_ref.map(ToString::to_string),
@@ -212,13 +349,78 @@ pub fn open_db_readonly(db_path: &Path) -> Result<Connection, String> {
     Ok(conn)
 }
 
+/// Runs all 3 standalone live-TCP exhaustive sweep modules concurrently (gated by `server_slots`).
+pub fn run_exhaustive_sweeps(config: &OracleConfig) -> OracleModuleResult {
+    let start = Instant::now();
+    let shard_results = std::thread::scope(|s| {
+        let h_skills = s.spawn(|| {
+            let mut ctx = OracleCtx::new("exhaustive_sweeps");
+            ctx.set_progress(config.progress);
+            sweep_all_skills::run_into(config, &mut ctx);
+            ctx
+        });
+        let h_items = s.spawn(|| {
+            let mut ctx = OracleCtx::new("exhaustive_sweeps");
+            ctx.set_progress(config.progress);
+            sweep_all_items_quests::run_into(config, &mut ctx);
+            ctx
+        });
+        let h_doors = s.spawn(|| {
+            let mut ctx = OracleCtx::new("exhaustive_sweeps");
+            ctx.set_progress(config.progress);
+            sweep_doors_areas::run_into(config, &mut ctx);
+            ctx
+        });
+        [
+            ("sweep_all_skills", h_skills.join()),
+            ("sweep_all_items_quests", h_items.join()),
+            ("sweep_doors_areas", h_doors.join()),
+        ]
+    });
+
+    let mut combined = OracleCtx::new("exhaustive_sweeps");
+    combined.set_progress(config.progress);
+    for (label, joined) in shard_results {
+        match joined {
+            Ok(shard) => {
+                combined.checks.extend(shard.checks);
+                if combined.server_log_tail.is_none() {
+                    combined.server_log_tail = shard.server_log_tail;
+                }
+            }
+            Err(_) => {
+                combined.fail(
+                    format!("exhaustive_sweeps::{label}_panicked"),
+                    "exhaustive_sweeps",
+                    None,
+                    None,
+                    format!("Exhaustive sweep worker thread `{label}` panicked unexpectedly"),
+                    None,
+                );
+            }
+        }
+    }
+    let elapsed_ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
+    combined.into_result(&["exhaustive_sweeps"], elapsed_ms)
+}
+
 /// Runs one diagnostic live TCP & catalog oracle module without short-circuiting.
 pub fn run_oracle_module(module: OracleModuleName, config: &OracleConfig) -> OracleModuleResult {
+    let _external_guard = config
+        .external_endpoints
+        .clone()
+        .map(ScopedExternalEndpointsGuard::enter);
     match module {
         OracleModuleName::LobbyRelog => lobby_relog::run(config),
         OracleModuleName::TownNpcs => town_npcs::run(config),
         OracleModuleName::CombatAiPets => combat_ai_pets::run(config),
         OracleModuleName::ClansEconomyEndgame => clans_economy_endgame::run(config),
+        OracleModuleName::C4ServicesWorld => c4_services_world::run(config),
+        OracleModuleName::C4CombatSkills => c4_combat_skills::run(config),
+        OracleModuleName::C4PartyPetsAi => c4_party_pets_ai::run(config),
+        OracleModuleName::C4EndgameSystems => c4_endgame_systems::run(config),
+        OracleModuleName::TrueC4Tcp => true_c4_tcp_audit::run(config),
+        OracleModuleName::ExhaustiveSweeps => run_exhaustive_sweeps(config),
     }
 }
 
@@ -235,7 +437,7 @@ fn panicked_module_result(module: &'static str, elapsed_ms: u64) -> OracleModule
     ctx.into_result(&[module], elapsed_ms)
 }
 
-/// Runs all 4 isolated ephemeral-port live TCP & catalog oracle modules concurrently
+/// Runs all 8 isolated ephemeral-port live TCP & catalog oracle modules concurrently
 /// via `std::thread::scope`, preserving deterministic module ordering in the result.
 pub fn run_all_oracles(config: &OracleConfig) -> OracleSuiteResult {
     let start = Instant::now();
@@ -244,6 +446,10 @@ pub fn run_all_oracles(config: &OracleConfig) -> OracleSuiteResult {
         let h_towns = s.spawn(|| town_npcs::run(config));
         let h_combat = s.spawn(|| combat_ai_pets::run(config));
         let h_endgame = s.spawn(|| clans_economy_endgame::run(config));
+        let h_p_services = s.spawn(|| c4_services_world::run(config));
+        let h_p_combat = s.spawn(|| c4_combat_skills::run(config));
+        let h_p_party = s.spawn(|| c4_party_pets_ai::run(config));
+        let h_p_endgame = s.spawn(|| c4_endgame_systems::run(config));
 
         let elapsed = || u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
         vec![
@@ -259,6 +465,18 @@ pub fn run_all_oracles(config: &OracleConfig) -> OracleSuiteResult {
             h_endgame
                 .join()
                 .unwrap_or_else(|_| panicked_module_result("clans_economy_endgame", elapsed())),
+            h_p_services
+                .join()
+                .unwrap_or_else(|_| panicked_module_result("c4_services_world", elapsed())),
+            h_p_combat
+                .join()
+                .unwrap_or_else(|_| panicked_module_result("c4_combat_skills", elapsed())),
+            h_p_party
+                .join()
+                .unwrap_or_else(|_| panicked_module_result("c4_party_pets_ai", elapsed())),
+            h_p_endgame
+                .join()
+                .unwrap_or_else(|_| panicked_module_result("c4_endgame_systems", elapsed())),
         ]
     });
 
@@ -526,7 +744,7 @@ pub const RULE_COVERAGE_MATRIX: &[RuleCoverageEntry] = &[
     RuleCoverageEntry {
         rule_id: "npc.raid_entity_balance",
         group: "arena_olympiad_ssq_rift_fishing_epics",
-        target: RuleCoverageTarget::DataAudit("clans_economy_endgame::raid_entity_balance_audit"),
+        target: RuleCoverageTarget::LiveOracle("clans_economy_endgame::raid_entity_balance_audit"),
         issue_ref: None,
     },
     RuleCoverageEntry {
@@ -646,7 +864,7 @@ pub const RULE_COVERAGE_MATRIX: &[RuleCoverageEntry] = &[
     RuleCoverageEntry {
         rule_id: "shop.price_resolution",
         group: "economy_shops_wh_trade_craft_manor",
-        target: RuleCoverageTarget::DataAudit("clans_economy_endgame::item_shop_numeric_audit"),
+        target: RuleCoverageTarget::LiveOracle("clans_economy_endgame::item_shop_numeric_audit"),
         issue_ref: Some("TON14/L2Solo#359"),
     },
     RuleCoverageEntry {
@@ -956,29 +1174,30 @@ pub fn check_rule_coverage_with_root(
 }
 
 // ---------------------------------------------------------------------------
-// Static scan: unwired `pub fn` items in `crates/l2-c4-rules-core/src/`
+// Static scan: unwired `pub fn` items & oracle refs (backed by `syn` AST)
 // ---------------------------------------------------------------------------
 
-/// One `pub fn` declared in `crates/l2-c4-rules-core/src/` without a non-test reference in `crates/l2-server/src/`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct UnwiredRuleFn {
-    pub name: String,
-    pub file: String,
-    pub line: usize,
-    pub called_internally: bool,
-}
+pub use ast_wiring::{
+    layer1_server_uses_crate_symbols, scan_unwired_rules_core, UnwiredRuleFn,
+    UnwiredRulesScanResult, STATIC_WIRING_NOTE,
+};
 
-/// Result of scanning `crates/l2-c4-rules-core/src/` for `pub fn` runtime wiring.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct UnwiredRulesScanResult {
-    pub ok: bool,
-    pub total_pub_fns: usize,
-    pub wired_count: usize,
-    pub unwired: Vec<UnwiredRuleFn>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
+fn blank_line_ranges(scrubbed: &str, ranges: &[(usize, usize)]) -> String {
+    if ranges.is_empty() {
+        return scrubbed.to_string();
+    }
+    let mut out = String::with_capacity(scrubbed.len());
+    for (idx, line) in scrubbed.lines().enumerate() {
+        let line_no = idx + 1;
+        let in_range = ranges
+            .iter()
+            .any(|&(start, end)| line_no >= start && line_no <= end);
+        if !in_range {
+            out.push_str(line);
+        }
+        out.push('\n');
+    }
+    out
 }
 
 /// Strips Rust line/block comments, string/char literals, and strictly non-production
@@ -988,1137 +1207,13 @@ pub struct UnwiredRulesScanResult {
 pub fn strip_rust_comments_strings_and_tests(src: &str) -> String {
     let lexed = crate::ci_guard::lex_rust_source(src);
     let non_prod_ranges = crate::ci_guard::find_non_prod_line_ranges(&lexed.scrubbed);
-    if non_prod_ranges.is_empty() {
-        return lexed.scrubbed;
-    }
-    let mut out = String::with_capacity(lexed.scrubbed.len());
-    for (idx, line) in lexed.scrubbed.lines().enumerate() {
-        let line_no = idx + 1;
-        let in_non_prod = non_prod_ranges
-            .iter()
-            .any(|&(start, end)| line_no >= start && line_no <= end);
-        if !in_non_prod {
-            out.push_str(line);
-        }
-        out.push('\n');
-    }
-    out
+    blank_line_ranges(&lexed.scrubbed, &non_prod_ranges)
 }
 
-fn is_ident_byte(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_'
-}
-
-fn count_ident_occurrences(haystack: &str, ident: &str) -> usize {
-    let h = haystack.as_bytes();
-    let n = ident.as_bytes();
-    if n.is_empty() || n.len() > h.len() {
-        return 0;
-    }
-    let mut count = 0usize;
-    let mut start = 0usize;
-    while let Some(rel) = haystack[start..].find(ident) {
-        let idx = start + rel;
-        let end = idx + n.len();
-        let before_ok = idx == 0 || !is_ident_byte(h[idx - 1]);
-        let after_ok = end == h.len() || !is_ident_byte(h[end]);
-        if before_ok && after_ok {
-            count += 1;
-        }
-        start = end;
-    }
-    count
-}
-
-fn extract_pub_fns(cleaned: &str) -> Vec<(String, usize)> {
-    // Only extract free top-level/module-level `pub fn` items, excluding inherent/trait `impl` methods
-    // (whose generic names like `as_str`/`parse`/`is_eligible` cause false-positive matches in l2-server).
-    let mut out = Vec::new();
-    let mut brace_depth = 0usize;
-    let mut impl_depths: Vec<usize> = Vec::new();
-    let mut pending_impl = false;
-
-    for (idx, line) in cleaned.lines().enumerate() {
-        let trimmed = line.trim_start();
-        let in_impl = !impl_depths.is_empty();
-
-        if !in_impl && (trimmed.starts_with("impl ") || trimmed.starts_with("impl<")) {
-            pending_impl = true;
-        }
-
-        if !in_impl {
-            let after_pub = if let Some(rest) = trimmed.strip_prefix("pub const fn ") {
-                Some(rest)
-            } else if let Some(rest) = trimmed.strip_prefix("pub async fn ") {
-                Some(rest)
-            } else {
-                trimmed.strip_prefix("pub fn ")
-            };
-            if let Some(rest) = after_pub {
-                let name: String = rest
-                    .chars()
-                    .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
-                    .collect();
-                if !name.is_empty() {
-                    out.push((name, idx + 1));
-                }
-            }
-        }
-
-        for ch in line.chars() {
-            match ch {
-                '{' => {
-                    brace_depth += 1;
-                    if pending_impl {
-                        impl_depths.push(brace_depth);
-                        pending_impl = false;
-                    }
-                }
-                '}' => {
-                    if impl_depths.last() == Some(&brace_depth) {
-                        impl_depths.pop();
-                    }
-                    brace_depth = brace_depth.saturating_sub(1);
-                }
-                ';' if pending_impl => pending_impl = false,
-                _ => {}
-            }
-        }
-    }
-    out
-}
-
-fn collect_rs_files(dir: &Path, skip_test_files: bool, out: &mut Vec<PathBuf>) -> Result<(), String> {
-    if !dir.is_dir() {
-        return Err(format!("Directory not found: {}", dir.display()));
-    }
-    let entries = fs::read_dir(dir)
-        .map_err(|e| format!("Failed reading {}: {e}", dir.display()))?;
-    let mut paths: Vec<PathBuf> = Vec::new();
-    for entry in entries {
-        let entry = entry.map_err(|e| format!("Failed reading dir entry in {}: {e}", dir.display()))?;
-        paths.push(entry.path());
-    }
-    paths.sort();
-    for path in paths {
-        if path.is_dir() {
-            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            if skip_test_files && (name == "tests" || name == "bots") {
-                continue;
-            }
-            collect_rs_files(&path, skip_test_files, out)?;
-        } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
-            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            if skip_test_files
-                && (name.ends_with("_tests.rs")
-                    || name.ends_with("_test.rs")
-                    || name == "tests.rs")
-            {
-                continue;
-            }
-            out.push(path);
-        }
-    }
-    Ok(())
-}
-
-fn scan_use_stmt_end(bytes: &[u8], start: usize) -> usize {
-    let mut depth = 0usize;
-    let mut end = start;
-    while end < bytes.len() {
-        match bytes[end] {
-            b'{' => depth += 1,
-            b'}' if depth == 0 => break,
-            b'}' => {
-                depth -= 1;
-                if depth == 0 {
-                    let mut look = end + 1;
-                    while look < bytes.len() && bytes[look].is_ascii_whitespace() {
-                        look += 1;
-                    }
-                    if look >= bytes.len() || bytes[look] != b';' {
-                        return end;
-                    }
-                    return look;
-                }
-            }
-            b';' => break,
-            _ => {}
-        }
-        end += 1;
-    }
-    end
-}
-
-fn parse_use_tree_items(tree: &str, out: &mut Vec<(String, String, bool)>) {
-    let mut depth = 0usize;
-    let mut start = 0usize;
-    let mut parts = Vec::new();
-    for (idx, ch) in tree.char_indices() {
-        match ch {
-            '{' => depth += 1,
-            '}' => depth = depth.saturating_sub(1),
-            ',' if depth == 0 => {
-                parts.push(tree[start..idx].trim());
-                start = idx + 1;
-            }
-            _ => {}
-        }
-    }
-    let tail = tree[start..].trim();
-    if !tail.is_empty() {
-        parts.push(tail);
-    }
-    for part in parts {
-        if part.is_empty() {
-            continue;
-        }
-        if let Some(brace_open) = part.find('{') {
-            let mut sub_depth = 0usize;
-            let mut matching_close = None;
-            for (rel, ch) in part[brace_open..].char_indices() {
-                match ch {
-                    '{' => sub_depth += 1,
-                    '}' => {
-                        sub_depth -= 1;
-                        if sub_depth == 0 {
-                            matching_close = Some(brace_open + rel);
-                            break;
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            if let Some(brace_close) = matching_close {
-                parse_use_tree_items(&part[brace_open + 1..brace_close], out);
-            }
-            continue;
-        }
-        if let Some((orig, alias)) = part.split_once(" as ") {
-            let orig_trimmed = orig.trim();
-            let orig_leaf = orig_trimmed.rsplit("::").next().unwrap_or("").trim();
-            let alias_ident = alias.trim();
-            if !orig_leaf.is_empty() && !alias_ident.is_empty() {
-                // Only record `self as alias` or lowercase snake_case module aliases (excluding `_`) for `<alias>::item` resolution.
-                let is_mod_alias = alias_ident != "_"
-                    && (orig_leaf == "self"
-                        || (orig_leaf.starts_with(|c: char| c.is_ascii_lowercase() || c == '_')
-                            && !orig_leaf.chars().any(|c| c.is_ascii_uppercase())));
-                out.push((orig_leaf.to_string(), alias_ident.to_string(), is_mod_alias));
-            }
-        } else {
-            let leaf = part.rsplit("::").next().unwrap_or("").trim();
-            if !leaf.is_empty() && leaf != "self" && leaf != "*" {
-                out.push((leaf.to_string(), leaf.to_string(), false));
-            }
-        }
-    }
-}
-
-/// Extracts all `crate_name` item names actually referenced in one `ci_guard`-stripped
-/// source file (either via a direct `<crate_name>::...::<name>` path or via a
-/// `use <crate_name>::...;` import whose local identifier appears in non-`use` code),
-/// returning `(referenced_names, non_use_code)`.
-fn extract_crate_refs_with_code(cleaned: &str, crate_name: &str) -> (HashSet<String>, String) {
-    let prefix = format!("{crate_name}::");
-    let mut non_use_code = String::with_capacity(cleaned.len());
-    let mut imported_pairs: Vec<(String, String, bool)> = Vec::new();
-    let mut has_glob_import = false;
-
-    let bytes = cleaned.as_bytes();
-    let len = bytes.len();
-    let mut i = 0usize;
-    while i < len {
-        let at_word_start = i == 0 || !is_ident_byte(bytes[i - 1]);
-        if at_word_start && cleaned[i..].starts_with("use") {
-            let after_use = i + 3;
-            if after_use < len && bytes[after_use].is_ascii_whitespace() {
-                // Scan forward to the terminating `;` (or unmatched `}`) of the `use` statement.
-                let end = scan_use_stmt_end(bytes, after_use);
-                let stmt_raw = &cleaned[after_use..end];
-                let stmt: String = stmt_raw.split_whitespace().collect::<Vec<_>>().join(" ");
-                let stmt = stmt.replace(" :: ", "::").replace(":: ", "::").replace(" ::", "::");
-                if let Some(rest) = stmt.strip_prefix(&prefix) {
-                    if rest.contains('*') {
-                        has_glob_import = true;
-                    }
-                    parse_use_tree_items(rest, &mut imported_pairs);
-                }
-                // Preserve newlines so code offsets stay clean.
-                for b in &bytes[i..end.min(len)] {
-                    if *b == b'\n' {
-                        non_use_code.push('\n');
-                    } else {
-                        non_use_code.push(' ');
-                    }
-                }
-                i = (end + 1).min(len);
-                continue;
-            }
-        }
-        let ch = cleaned[i..].chars().next().unwrap_or(' ');
-        non_use_code.push(ch);
-        i += ch.len_utf8();
-    }
-
-    let mut refs = HashSet::new();
-    // Track ONLY genuine module aliases (`use crate_name::submod as alias;` / `{self as alias}`) so `alias::item` resolves
-    // without treating type/enum aliases (`Bar as B`) as module namespaces or inserting literal `"self"` into `refs`.
-    let mut module_aliases: Vec<String> = Vec::new();
-    for (orig, local, is_mod_alias) in &imported_pairs {
-        if local == "_" {
-            continue;
-        }
-        if count_ident_occurrences(&non_use_code, local) > 0 {
-            if orig != "self" {
-                refs.insert(orig.clone());
-            }
-            if *is_mod_alias {
-                module_aliases.push(local.clone());
-            }
-        }
-    }
-
-    // Walk direct `<crate_name>::...::<ident>` and `<alias>::...::<ident>` qualified paths in non-`use` code.
-    let mut prefixes = vec![prefix.clone()];
-    for alias in module_aliases {
-        prefixes.push(format!("{alias}::"));
-    }
-    let nc_bytes = non_use_code.as_bytes();
-    for pfx in &prefixes {
-        let mut search_from = 0usize;
-        while let Some(rel) = non_use_code[search_from..].find(pfx.as_str()) {
-            let idx = search_from + rel;
-            let before_ok = idx == 0 || (!is_ident_byte(nc_bytes[idx - 1]) && nc_bytes[idx - 1] != b':');
-            search_from = idx + pfx.len();
-            if !before_ok {
-                continue;
-            }
-            let mut cur = idx + pfx.len();
-            let mut last_ident: Option<&str> = None;
-            loop {
-                let ident_start = cur;
-                while cur < nc_bytes.len() && is_ident_byte(nc_bytes[cur]) {
-                    cur += 1;
-                }
-                if cur == ident_start {
-                    break;
-                }
-                last_ident = Some(&non_use_code[ident_start..cur]);
-                if non_use_code[cur..].starts_with("::") {
-                    cur += 2;
-                } else {
-                    break;
-                }
-            }
-            if let Some(leaf) = last_ident {
-                refs.insert(leaf.to_string());
-            }
-            search_from = cur.max(idx + pfx.len());
-        }
-    }
-
-    if has_glob_import {
-        // Record sentinel so caller knows this file uses `use <crate_name>::...::*;`.
-        refs.insert("*".to_string());
-    }
-    (refs, non_use_code)
-}
-
-/// Returns the subset of `symbols` from `crate_name` that are actually used in non-`use`,
-/// non-test Layer 1 `crates/l2-server/src/` code (excluding `game_server/bots/`).
-pub fn layer1_server_uses_crate_symbols(
-    repo_root: &Path,
-    crate_name: &str,
-    symbols: &[&str],
-) -> Result<HashSet<String>, String> {
-    let server_dir = repo_root.join("crates").join("l2-server").join("src");
-    let mut server_files = Vec::new();
-    collect_rs_files(&server_dir, true, &mut server_files)?;
-    let mut used = HashSet::new();
-    for path in &server_files {
-        let raw = fs::read_to_string(path)
-            .map_err(|e| format!("Failed reading {}: {e}", path.display()))?;
-        let cleaned = strip_rust_comments_strings_and_tests(&raw);
-        let (file_refs, non_use_code) = extract_crate_refs_with_code(&cleaned, crate_name);
-        let has_glob = file_refs.contains("*");
-        for &sym in symbols {
-            if !used.contains(sym)
-                && (file_refs.contains(sym)
-                    || (has_glob && count_ident_occurrences(&non_use_code, sym) > 0))
-            {
-                used.insert(sym.to_string());
-            }
-        }
-        if used.len() == symbols.len() {
-            break;
-        }
-    }
-    Ok(used)
-}
-
-/// Discovers Layer-1 workspace crates under `<repo_root>/crates/*`, excluding
-/// `l2-server`, `l2-c4-conformance`, `l2-base-c4-verifier`, and all 13 `BOT_CRATES`.
-fn discover_layer1_core_crates(repo_root: &Path) -> Result<Vec<(String, PathBuf)>, String> {
-    let crates_dir = repo_root.join("crates");
-    let entries = fs::read_dir(&crates_dir)
-        .map_err(|e| format!("Failed reading {}: {e}", crates_dir.display()))?;
-    let mut out = Vec::new();
-    for entry in entries {
-        let entry = entry.map_err(|e| format!("Failed reading dir entry in {}: {e}", crates_dir.display()))?;
-        let path = entry.path();
-        if !path.is_dir() {
-            continue;
-        }
-        let Some(dir_name) = path.file_name().and_then(|n| n.to_str()) else {
-            continue;
-        };
-        if matches!(dir_name, "l2-server" | "l2-c4-conformance" | "l2-base-c4-verifier")
-            || crate::checker::BOT_CRATES.contains(&dir_name)
-        {
-            continue;
-        }
-        let src_dir = path.join("src");
-        if src_dir.is_dir() {
-            out.push((dir_name.replace('-', "_"), src_dir));
-        }
-    }
-    out.sort_by(|a, b| a.0.cmp(&b.0));
-    Ok(out)
-}
-
-/// Extracts `pub use <dep_crate>::...;` re-exports from a stripped Rust source file,
-/// returning `Vec<(dep_crate, orig_name, exported_name)>` where `"*"` marks a glob re-export.
-fn extract_pub_use_reexports(
-    cleaned: &str,
-    known_crates: &HashSet<String>,
-) -> Vec<(String, String, String)> {
-    let mut out = Vec::new();
-    let bytes = cleaned.as_bytes();
-    let len = bytes.len();
-    let mut i = 0usize;
-    while i < len {
-        let at_word_start = i == 0 || !is_ident_byte(bytes[i - 1]);
-        if at_word_start && cleaned[i..].starts_with("pub") {
-            let mut cur = i + 3;
-            while cur < len && bytes[cur].is_ascii_whitespace() {
-                cur += 1;
-            }
-            if cleaned[cur..].starts_with("use")
-                && cur + 3 < len
-                && bytes[cur + 3].is_ascii_whitespace()
-            {
-                let after_use = cur + 3;
-                let end = scan_use_stmt_end(bytes, after_use);
-                let stmt_raw = &cleaned[after_use..end];
-                let stmt: String = stmt_raw.split_whitespace().collect::<Vec<_>>().join(" ");
-                let stmt = stmt.replace(" :: ", "::").replace(":: ", "::").replace(" ::", "::");
-                if let Some((dep, rest)) = stmt.split_once("::") {
-                    let dep_ident = dep.trim();
-                    if known_crates.contains(dep_ident) {
-                        if rest.contains('*') {
-                            out.push((dep_ident.to_string(), "*".to_string(), "*".to_string()));
-                        } else {
-                            let mut items = Vec::new();
-                            parse_use_tree_items(rest, &mut items);
-                            for (orig, local, _) in items {
-                                if orig != "self" && local != "_" {
-                                    out.push((dep_ident.to_string(), orig, local));
-                                }
-                            }
-                        }
-                    }
-                }
-                i = (end + 1).min(len);
-                continue;
-            }
-        }
-        let ch = cleaned[i..].chars().next().unwrap_or(' ');
-        i += ch.len_utf8();
-    }
-    out
-}
-
-/// Extracts `(fn_name, body_text, impl_type_opt)` definitions from a stripped Rust source file.
-fn extract_fn_defs_with_bodies(cleaned: &str) -> Vec<(String, String, Option<String>)> {
-    let mut out = Vec::new();
-    let lines: Vec<&str> = cleaned.lines().collect();
-    let mut brace_depth = 0usize;
-    let mut impl_stack: Vec<(usize, Option<String>)> = Vec::new();
-    let mut pending_impl: Option<Option<String>> = None;
-    let mut pending_fn: Option<(String, Option<String>, usize, String, bool)> = None;
-    // (fn_name, impl_type_opt, open_depth, body_acc, body_started)
-
-    fn strip_fn_prefix(trimmed: &str) -> Option<&str> {
-        let mut s = trimmed;
-        if let Some(rest) = s.strip_prefix("pub") {
-            let after_pub = rest.trim_start();
-            if after_pub.starts_with('(') {
-                if let Some(close) = after_pub.find(')') {
-                    s = after_pub[close + 1..].trim_start();
-                } else {
-                    return None;
-                }
-            } else if after_pub.len() < rest.len() {
-                s = after_pub;
-            }
-        }
-        for kw in ["const ", "async ", "unsafe ", "extern \"C\" "] {
-            if let Some(rest) = s.strip_prefix(kw) {
-                s = rest.trim_start();
-            }
-        }
-        s.strip_prefix("fn ")
-    }
-
-    fn parse_impl_type(trimmed: &str) -> Option<String> {
-        let rest = if let Some(r) = trimmed.strip_prefix("impl<") {
-            // Skip balanced generic parameters `<...>`.
-            let mut d = 1usize;
-            let mut pos = None;
-            for (idx, ch) in r.char_indices() {
-                match ch {
-                    '<' => d += 1,
-                    '>' => {
-                        d -= 1;
-                        if d == 0 {
-                            pos = Some(idx + 1);
-                            break;
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            r.get(pos?..)?
-        } else {
-            trimmed.strip_prefix("impl ")?
-        };
-        let rest = rest.trim_start();
-        let target = if let Some((_, after_for)) = rest.split_once(" for ") {
-            after_for.trim_start()
-        } else {
-            rest
-        };
-        let ty: String = target
-            .split(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != ':')
-            .next()
-            .unwrap_or("")
-            .rsplit("::")
-            .next()
-            .unwrap_or("")
-            .to_string();
-        (!ty.is_empty()).then_some(ty)
-    }
-
-    for line in lines {
-        let trimmed = line.trim_start();
-        let in_fn_body = pending_fn.as_ref().is_some_and(|p| p.4);
-
-        if !in_fn_body && impl_stack.is_empty() && (trimmed.starts_with("impl ") || trimmed.starts_with("impl<")) {
-            pending_impl = Some(parse_impl_type(trimmed));
-        }
-        if pending_fn.is_none() {
-            let impl_ty = impl_stack.last().and_then(|(_, t)| t.clone());
-            // Only parse top-level or impl-level functions (not nested helper fns inside fn bodies).
-            let at_item_depth = impl_stack.is_empty() && brace_depth == 0
-                || impl_stack.last().is_some_and(|(d, _)| *d == brace_depth);
-            if at_item_depth {
-                if let Some(rest) = strip_fn_prefix(trimmed) {
-                    let name: String = rest
-                        .chars()
-                        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
-                        .collect();
-                    if !name.is_empty() {
-                        pending_fn = Some((name, impl_ty, brace_depth, String::new(), false));
-                    }
-                }
-            }
-        }
-
-        for ch in line.chars() {
-            match ch {
-                '{' => {
-                    brace_depth += 1;
-                    if let Some(ty) = pending_impl.take() {
-                        impl_stack.push((brace_depth, ty));
-                    } else if let Some(ref mut pf) = pending_fn {
-                        if !pf.4 {
-                            pf.2 = brace_depth;
-                            pf.4 = true;
-                        } else {
-                            pf.3.push(ch);
-                        }
-                    }
-                }
-                '}' => {
-                    if impl_stack.last().is_some_and(|(d, _)| *d == brace_depth) {
-                        impl_stack.pop();
-                    }
-                    if let Some(ref mut pf) = pending_fn {
-                        if pf.4 && brace_depth == pf.2 {
-                            if let Some((name, impl_ty, _, body, _)) = pending_fn.take() {
-                                out.push((name, body, impl_ty));
-                            }
-                        } else if pf.4 {
-                            pf.3.push(ch);
-                        }
-                    }
-                    brace_depth = brace_depth.saturating_sub(1);
-                }
-                ';' => {
-                    if pending_impl.is_some() {
-                        pending_impl = None;
-                    }
-                    if pending_fn.as_ref().is_some_and(|p| !p.4) {
-                        pending_fn = None;
-                    } else if let Some(ref mut pf) = pending_fn {
-                        pf.3.push(ch);
-                    }
-                }
-                _ => {
-                    if let Some(ref mut pf) = pending_fn {
-                        if pf.4 {
-                            pf.3.push(ch);
-                        }
-                    }
-                }
-            }
-        }
-        if let Some(ref mut pf) = pending_fn {
-            if pf.4 {
-                pf.3.push('\n');
-            }
-        }
-    }
-    out
-}
-
-/// Returns `true` if `ident` appears as a free-function call (`ident(` or `ident::<`) in `code`,
-/// ignoring member accesses (`.ident(`), local variables, fields, and parameter names.
-fn has_free_call(code: &str, ident: &str) -> bool {
-    let b = code.as_bytes();
-    let n = ident.as_bytes();
-    if n.is_empty() || n.len() > b.len() {
-        return false;
-    }
-    let mut start = 0usize;
-    while let Some(rel) = code[start..].find(ident) {
-        let idx = start + rel;
-        let end = idx + n.len();
-        let before_ok = idx == 0 || (!is_ident_byte(b[idx - 1]) && b[idx - 1] != b'.');
-        let after_ok = end == b.len() || !is_ident_byte(b[end]);
-        if before_ok && after_ok {
-            let tail = code[end..].trim_start();
-            if tail.starts_with('(') || tail.starts_with("::<") {
-                return true;
-            }
-        }
-        start = end;
-    }
-    false
-}
-
-/// Extracts all full `use <dep>::...;` statements (including multi-line brace trees) from `cleaned`.
-fn extract_dep_use_stmts(cleaned: &str, dep: &str) -> String {
-    let prefix = format!("{dep}::");
-    let bytes = cleaned.as_bytes();
-    let len = bytes.len();
-    let mut out = String::new();
-    let mut i = 0usize;
-    while i < len {
-        let at_word_start = i == 0 || !is_ident_byte(bytes[i - 1]);
-        if at_word_start && cleaned[i..].starts_with("use") {
-            let after_use = i + 3;
-            if after_use < len && bytes[after_use].is_ascii_whitespace() {
-                let end = scan_use_stmt_end(bytes, after_use);
-                let stmt_raw = &cleaned[after_use..end];
-                let norm = stmt_raw
-                    .split_whitespace()
-                    .collect::<Vec<_>>()
-                    .join(" ")
-                    .replace(" :: ", "::")
-                    .replace(":: ", "::")
-                    .replace(" ::", "::");
-                if norm.starts_with(&prefix) {
-                    out.push_str("use ");
-                    out.push_str(stmt_raw);
-                    out.push_str(";\n");
-                }
-                i = (end + 1).min(len);
-                continue;
-            }
-        }
-        let ch = cleaned[i..].chars().next().unwrap_or(' ');
-        i += ch.len_utf8();
-    }
-    out
-}
-
-fn fn_node_key(fn_name: &str, impl_ty: Option<&str>) -> String {
-    match impl_ty {
-        Some(ty) => format!("{ty}::{fn_name}"),
-        None => fn_name.to_string(),
-    }
-}
-
-/// Returns `true` if `ident` appears as a method/associated call (`.ident(` or `::ident(`) in `code`.
-fn has_method_or_assoc_call(code: &str, ident: &str) -> bool {
-    let b = code.as_bytes();
-    let n = ident.as_bytes();
-    if n.is_empty() || n.len() > b.len() {
-        return false;
-    }
-    let mut start = 0usize;
-    while let Some(rel) = code[start..].find(ident) {
-        let idx = start + rel;
-        let end = idx + n.len();
-        let after_ok = end == b.len() || !is_ident_byte(b[end]);
-        let before_dot = idx > 0 && b[idx - 1] == b'.';
-        let before_colons = idx >= 2 && b[idx - 1] == b':' && b[idx - 2] == b':';
-        if after_ok && (before_dot || before_colons) {
-            let tail = code[end..].trim_start();
-            if tail.starts_with('(') || tail.starts_with("::<") {
-                return true;
-            }
-        }
-        start = end;
-    }
-    false
-}
-
-/// Scans `crates/l2-c4-rules-core/src/` for `pub fn` items and verifies each is transitively
-/// reachable from Layer-1 non-test `crates/l2-server/src/` code (excluding `game_server/bots/`)
-/// through Layer-1 core crates and `pub use` re-exports (excluding bot crates,
-/// `l2-c4-conformance`, and `l2-base-c4-verifier`).
-pub fn scan_unwired_rules_core(repo_root: &Path) -> UnwiredRulesScanResult {
-    let rules_crate = "l2_c4_rules_core";
-    let rules_dir = repo_root.join("crates").join("l2-c4-rules-core").join("src");
-    let server_dir = repo_root.join("crates").join("l2-server").join("src");
-    let mut rule_files = Vec::new();
-    let mut server_files = Vec::new();
-
-    if let Err(err) = collect_rs_files(&rules_dir, true, &mut rule_files)
-        .and_then(|()| collect_rs_files(&server_dir, true, &mut server_files))
-    {
-        return UnwiredRulesScanResult {
-            ok: false,
-            total_pub_fns: 0,
-            wired_count: 0,
-            unwired: Vec::new(),
-            error: Some(err),
-        };
-    }
-
-    let core_crates = match discover_layer1_core_crates(repo_root) {
-        Ok(c) => c,
-        Err(err) => {
-            return UnwiredRulesScanResult {
-                ok: false,
-                total_pub_fns: 0,
-                wired_count: 0,
-                unwired: Vec::new(),
-                error: Some(err),
-            };
-        }
-    };
-    let known_crates: HashSet<String> = core_crates.iter().map(|(c, _)| c.clone()).collect();
-
-    // 1. Collect declared `pub fn` items in `l2-c4-rules-core/src/` and build corpus for `called_internally`.
-    let mut rules_corpus = String::new();
-    let mut declared: Vec<(String, String, usize)> = Vec::new();
-    for path in &rule_files {
-        let raw = match fs::read_to_string(path) {
-            Ok(s) => s,
-            Err(e) => {
-                return UnwiredRulesScanResult {
-                    ok: false,
-                    total_pub_fns: 0,
-                    wired_count: 0,
-                    unwired: Vec::new(),
-                    error: Some(format!("Failed reading {}: {e}", path.display())),
-                };
-            }
-        };
-        let cleaned = strip_rust_comments_strings_and_tests(&raw);
-        let rel = path
-            .strip_prefix(repo_root)
-            .unwrap_or(path)
-            .to_string_lossy()
-            .replace('\\', "/");
-        for (name, line) in extract_pub_fns(&cleaned) {
-            declared.push((name, rel.clone(), line));
-        }
-        rules_corpus.push_str(&cleaned);
-        rules_corpus.push('\n');
-    }
-
-    // 2. Index every Layer-1 core crate: definitions, `impl` methods by type, `pub use` re-exports, and file texts.
-    struct CoreFileData {
-        cleaned: String,
-        fns: Vec<(String, String, Option<String>)>,
-    }
-    let mut crate_files_data: HashMap<String, Vec<CoreFileData>> = HashMap::new();
-    let mut crate_defined_free_fns: HashMap<String, HashSet<String>> = HashMap::new();
-    let mut crate_type_methods: HashMap<String, HashMap<String, HashSet<String>>> = HashMap::new();
-    let mut reexport_edges: HashMap<(String, String), Vec<(String, String)>> = HashMap::new();
-    let mut glob_reexports: HashMap<String, Vec<String>> = HashMap::new();
-
-    for (crate_ident, src_dir) in &core_crates {
-        let mut files = Vec::new();
-        if let Err(err) = collect_rs_files(src_dir, true, &mut files) {
-            return UnwiredRulesScanResult {
-                ok: false,
-                total_pub_fns: 0,
-                wired_count: 0,
-                unwired: Vec::new(),
-                error: Some(err),
-            };
-        }
-        let mut fdatas = Vec::with_capacity(files.len());
-        let free_set = crate_defined_free_fns.entry(crate_ident.clone()).or_default();
-        let tm_map = crate_type_methods.entry(crate_ident.clone()).or_default();
-        for path in &files {
-            let raw = match fs::read_to_string(path) {
-                Ok(s) => s,
-                Err(e) => {
-                    return UnwiredRulesScanResult {
-                        ok: false,
-                        total_pub_fns: 0,
-                        wired_count: 0,
-                        unwired: Vec::new(),
-                        error: Some(format!("Failed reading {}: {e}", path.display())),
-                    };
-                }
-            };
-            let cleaned = strip_rust_comments_strings_and_tests(&raw);
-            let fns = extract_fn_defs_with_bodies(&cleaned);
-            for (name, _, impl_ty) in &fns {
-                if let Some(ty) = impl_ty {
-                    tm_map.entry(ty.clone()).or_default().insert(name.clone());
-                } else {
-                    free_set.insert(name.clone());
-                }
-            }
-            let reexports = extract_pub_use_reexports(&cleaned, &known_crates);
-            for (dep, orig, exported) in &reexports {
-                if dep == crate_ident {
-                    continue;
-                }
-                if orig == "*" && exported == "*" {
-                    let list = glob_reexports.entry(crate_ident.clone()).or_default();
-                    if !list.contains(dep) {
-                        list.push(dep.clone());
-                    }
-                } else {
-                    reexport_edges
-                        .entry((crate_ident.clone(), exported.clone()))
-                        .or_default()
-                        .push((dep.clone(), orig.clone()));
-                }
-            }
-            fdatas.push(CoreFileData {
-                cleaned,
-                fns,
-            });
-        }
-        crate_files_data.insert(crate_ident.clone(), fdatas);
-    }
-
-    // 3. Build call graph edges `(caller_crate, caller_key) -> (callee_crate, callee_key)`.
-    // Free functions use `fn_name`; `impl` methods use `Type::method` so distinct types never collide.
-    let mut call_edges: HashMap<(String, String), Vec<(String, String)>> = HashMap::new();
-    for (crate_ident, fdatas) in &crate_files_data {
-        let local_free_fns = crate_defined_free_fns.get(crate_ident);
-        let local_type_methods = crate_type_methods.get(crate_ident);
-        for fd in fdatas {
-            let mut dep_refs_cache: Vec<(String, HashSet<String>, String)> = Vec::new();
-            for dep in &known_crates {
-                if dep == crate_ident {
-                    continue;
-                }
-                let dep_pfx = format!("{dep}::");
-                if !fd.cleaned.contains(&dep_pfx) {
-                    continue;
-                }
-                let (refs, _non_use) = extract_crate_refs_with_code(&fd.cleaned, dep);
-                if !refs.is_empty() {
-                    let dep_use_stmts = extract_dep_use_stmts(&fd.cleaned, dep);
-                    dep_refs_cache.push((dep.clone(), refs, dep_use_stmts));
-                }
-            }
-
-            for (fn_name, body, caller_impl_ty) in &fd.fns {
-                if body.is_empty() {
-                    continue;
-                }
-                let caller = (
-                    crate_ident.clone(),
-                    fn_node_key(fn_name, caller_impl_ty.as_deref()),
-                );
-                let edges = call_edges.entry(caller).or_default();
-
-                // Intra-crate calls: free-fn call syntax only for free functions; receiver-qualified
-                // or same-`impl` method call syntax for `impl` methods.
-                if let Some(defs) = local_free_fns {
-                    for callee_name in defs {
-                        if (caller_impl_ty.is_some() || callee_name != fn_name)
-                            && has_free_call(body, callee_name)
-                        {
-                            edges.push((crate_ident.clone(), callee_name.clone()));
-                        }
-                    }
-                }
-                if let Some(tm_map) = local_type_methods {
-                    for (ty, methods) in tm_map {
-                        let same_impl = caller_impl_ty.as_deref() == Some(ty.as_str());
-                        let ty_mentioned = same_impl || count_ident_occurrences(body, ty) > 0;
-                        if !ty_mentioned {
-                            continue;
-                        }
-                        for m in methods {
-                            if same_impl && m == fn_name {
-                                continue;
-                            }
-                            if has_method_or_assoc_call(body, m) {
-                                edges.push((crate_ident.clone(), fn_node_key(m, Some(ty))));
-                            }
-                        }
-                    }
-                }
-
-                // Cross-crate calls (free functions, multi-line aliased imports, glob imports, and impl methods).
-                for (dep, refs, dep_use_stmts) in &dep_refs_cache {
-                    let has_glob = refs.contains("*");
-                    let dep_free = crate_defined_free_fns.get(dep);
-                    for sym in refs {
-                        if sym == "*" {
-                            continue;
-                        }
-                        let direct_call = has_free_call(body, sym)
-                            || has_method_or_assoc_call(body, sym)
-                            || (dep_free.is_none_or(|d| !d.contains(sym))
-                                && count_ident_occurrences(body, sym) > 0);
-                        if direct_call {
-                            edges.push((dep.clone(), sym.clone()));
-                        } else if !dep_use_stmts.is_empty() {
-                            let (body_refs, _) = extract_crate_refs_with_code(
-                                &format!("{dep_use_stmts}\n{body}"),
-                                dep,
-                            );
-                            if body_refs.contains(sym) {
-                                edges.push((dep.clone(), sym.clone()));
-                            }
-                        }
-                    }
-                    if has_glob {
-                        if let Some(defs) = dep_free {
-                            for callee_name in defs {
-                                if has_free_call(body, callee_name) {
-                                    edges.push((dep.clone(), callee_name.clone()));
-                                }
-                            }
-                        }
-                    }
-                    // Method/associated calls on types imported from `dep`.
-                    if let Some(tm_map) = crate_type_methods.get(dep) {
-                        for sym in refs {
-                            if let Some(methods) = tm_map.get(sym) {
-                                for m in methods {
-                                    if has_method_or_assoc_call(body, m) {
-                                        edges.push((dep.clone(), fn_node_key(m, Some(sym))));
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // 4. Seed BFS strictly from Layer-1 non-test `crates/l2-server/src/` (excluding `game_server/bots/`).
-    let mut queue: std::collections::VecDeque<(String, String)> = std::collections::VecDeque::new();
-    let mut visited: HashSet<(String, String)> = HashSet::new();
-    let push_node = |node: (String, String),
-                         q: &mut std::collections::VecDeque<(String, String)>,
-                         v: &mut HashSet<(String, String)>| {
-        if v.insert(node.clone()) {
-            q.push_back(node);
-        }
-    };
-
-    for path in &server_files {
-        let raw = match fs::read_to_string(path) {
-            Ok(s) => s,
-            Err(e) => {
-                return UnwiredRulesScanResult {
-                    ok: false,
-                    total_pub_fns: 0,
-                    wired_count: 0,
-                    unwired: Vec::new(),
-                    error: Some(format!("Failed reading {}: {e}", path.display())),
-                };
-            }
-        };
-        let cleaned = strip_rust_comments_strings_and_tests(&raw);
-        for (crate_ident, _) in &core_crates {
-            let pfx = format!("{crate_ident}::");
-            if !cleaned.contains(&pfx) {
-                continue;
-            }
-            let (file_refs, non_use_code) = extract_crate_refs_with_code(&cleaned, crate_ident);
-            let has_glob = file_refs.contains("*");
-            for sym in &file_refs {
-                if sym != "*" {
-                    push_node((crate_ident.clone(), sym.clone()), &mut queue, &mut visited);
-                }
-            }
-            if has_glob {
-                if let Some(defs) = crate_defined_free_fns.get(crate_ident) {
-                    for d in defs {
-                        if has_free_call(&non_use_code, d) {
-                            push_node((crate_ident.clone(), d.clone()), &mut queue, &mut visited);
-                        }
-                    }
-                }
-                if let Some(gdeps) = glob_reexports.get(crate_ident) {
-                    for gdep in gdeps {
-                        if let Some(defs) = crate_defined_free_fns.get(gdep) {
-                            for d in defs {
-                                if has_free_call(&non_use_code, d) {
-                                    push_node((gdep.clone(), d.clone()), &mut queue, &mut visited);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            // Method / associated calls on types imported from `crate_ident`.
-            if let Some(tm_map) = crate_type_methods.get(crate_ident) {
-                for sym in &file_refs {
-                    if let Some(methods) = tm_map.get(sym) {
-                        for m in methods {
-                            if has_method_or_assoc_call(&non_use_code, m) {
-                                push_node(
-                                    (crate_ident.clone(), fn_node_key(m, Some(sym))),
-                                    &mut queue,
-                                    &mut visited,
-                                );
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // 5. BFS closure over re-exports (including transitive glob re-exports) and call edges.
-    while let Some(node) = queue.pop_front() {
-        if let Some(targets) = reexport_edges.get(&node) {
-            for target in targets {
-                push_node(target.clone(), &mut queue, &mut visited);
-            }
-        }
-        if let Some(gdeps) = glob_reexports.get(&node.0) {
-            for gdep in gdeps {
-                let target = (gdep.clone(), node.1.clone());
-                if crate_defined_free_fns
-                    .get(gdep)
-                    .is_some_and(|s| s.contains(&node.1))
-                    || reexport_edges.contains_key(&target)
-                    || glob_reexports.contains_key(gdep)
-                {
-                    push_node(target, &mut queue, &mut visited);
-                }
-            }
-        }
-        if let Some(callees) = call_edges.get(&node) {
-            for callee in callees {
-                push_node(callee.clone(), &mut queue, &mut visited);
-            }
-        }
-    }
-
-    let mut wired_count = 0usize;
-    let mut unwired = Vec::new();
-    for (name, file, line) in declared {
-        let is_wired = visited.contains(&(rules_crate.to_string(), name.clone()));
-        if is_wired {
-            wired_count += 1;
-        } else {
-            let called_internally = count_ident_occurrences(&rules_corpus, &name) > 1;
-            unwired.push(UnwiredRuleFn {
-                name,
-                file,
-                line,
-                called_internally,
-            });
-        }
-    }
-    unwired.sort_by(|a, b| a.file.cmp(&b.file).then_with(|| a.line.cmp(&b.line)).then_with(|| a.name.cmp(&b.name)));
-    let total_pub_fns = wired_count + unwired.len();
-    UnwiredRulesScanResult {
-        ok: unwired.is_empty(),
-        total_pub_fns,
-        wired_count,
-        unwired,
-        error: None,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn extract_crate_refs_distinguishes_used_and_unused_imports() {
-        let src = r#"
-            use l2_clan_core::lifecycle::{used_fn, unused_fn};
-            use l2_clan_core::MyEnum as E;
-            use l2_siege_core::seven_signs::{self as ssq_core};
-            use l2_siege_core::tax::*;
-            pub fn run() {
-                let _ = used_fn();
-                let _ = glob_called();
-                let _ = E::Variant;
-                let _ = ssq_core::aliased_fn();
-                let _ = l2_clan_core::clan_hall::qualified_fn();
-            }
-        "#;
-        let cleaned = strip_rust_comments_strings_and_tests(src);
-        let (clan_refs, _) = extract_crate_refs_with_code(&cleaned, "l2_clan_core");
-        assert!(clan_refs.contains("used_fn"));
-        assert!(clan_refs.contains("qualified_fn"));
-        assert!(!clan_refs.contains("unused_fn"));
-        assert!(!clan_refs.contains("Variant"));
-
-        let (siege_refs, non_use) = extract_crate_refs_with_code(&cleaned, "l2_siege_core");
-        assert!(siege_refs.contains("*"));
-        assert!(siege_refs.contains("aliased_fn"));
-        assert!(!siege_refs.contains("self"));
-        assert!(count_ident_occurrences(&non_use, "glob_called") > 0);
-        assert_eq!(count_ident_occurrences(&non_use, "unused_fn"), 0);
-    }
-
-    #[test]
-    fn parse_use_tree_handles_unmatched_braces_without_panicking() {
-        let mut out = Vec::new();
-        parse_use_tree_items("foo} bar::{alpha, beta}", &mut out);
-        assert_eq!(out.len(), 2);
-        assert_eq!(out[0].0, "alpha");
-        assert_eq!(out[1].0, "beta");
-
-        let mut malformed = Vec::new();
-        parse_use_tree_items("foo} {bar", &mut malformed);
-        assert!(malformed.is_empty());
-
-        let src = r#"
-            fn helper() { let _ = l2_clan_core::use_hint(); }
-            use l2_clan_core::{a}
-            pub fn after() { let _ = l2_clan_core::live_fn(); }
-        "#;
-        let (refs, _) = extract_crate_refs_with_code(src, "l2_clan_core");
-        assert!(refs.contains("use_hint"));
-        assert!(refs.contains("live_fn"));
-    }
+/// Strips comments, string/char literals, test/kani items, `#[cfg(feature = "bots")]`,
+/// and `#[cfg_attr(not(feature = "bots"), allow(dead_code))]` items from Layer-1 `l2-server` files.
+pub fn strip_rust_comments_strings_tests_and_bots(src: &str) -> String {
+    let lexed = crate::ci_guard::lex_rust_source(src);
+    let non_layer1 = crate::ci_guard::find_non_layer1_line_ranges(src, &lexed.scrubbed);
+    blank_line_ranges(&lexed.scrubbed, &non_layer1)
 }

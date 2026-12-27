@@ -13,6 +13,7 @@
 
 pub mod beginner_defs;
 pub mod beginner_reward;
+pub mod class_transfer_marks;
 pub mod declarative;
 pub mod forest_watch;
 pub mod json;

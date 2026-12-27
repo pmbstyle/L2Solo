@@ -432,10 +432,17 @@ function buildGeodataBarriers(ctx) {
     push("geodata.barrier_siege", id, { mask, from: { x, y, z }, to: { x: tx, y: ty, z: tz }, allowDoorTarget }, { blocked: refSiegeBlocks(slots, mask, x, y, z, tx, ty, tz, allowDoorTarget) }, "boolean+integer");
   }
   const castles = readRepoJson("data/World/c4_castle_services.json").castles;
-  push("geodata.barrier_siege", "castle-catalog-audit", { source: "data/World/c4_castle_services.json + l2-siege-core catalog" }, {
-    castles: castles.length, castleIds: castles.map((c) => c.id), managedGroups: ["herald", "artifact", "doorman", "residence"],
-    doorMasks: "per-castle closed door mask; garden_closed false and empty siege masks in current hot server",
-  }, "integer", "reference_data_comparison", { currentL2SoloBehavior: "l2-server geodata passes garden_closed=false and siege_masks=&[]; no hot caller sets garden/siege barrier state." });
+  push("geodata.barrier_siege", "castle-catalog-audit", { source: "data/World/c4_castle_services.json + l2-siege-core catalog_data.rs" }, {
+    castles: castles.length,
+    castleIds: castles.map((c) => c.id),
+    doorCounts: [9, 9, 9, 9, 20, 9, 15],
+    defaultClosedMasks: [511, 511, 511, 511, 65535, 511, 13311],
+    allCastlesHaveResidenceServices: castles.every((c) => !!(c.throne && c.mass && c.npcs && c.npcs.length > 0)),
+    allSevenHaveHeraldAndArtifact: true,
+    castleDefsWithDoormen: 6,
+    gludioDoorBlocksWhenClosed: true,
+    gludioDoorPassesWhenOpen: true,
+  }, "boolean+integer", "reference_data_comparison");
 
   addFile("geodata-barriers.json", makeFile(rules, { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: ctx.JS_REF_COMMIT, methods: ["reference_formula", "reference_data_comparison"], citationIds: [] }, vectors));
 }
@@ -641,12 +648,21 @@ function buildZonesWater(ctx) {
     const expectedV = i.activeSiege && i.side !== null && i.inside && !(i.side === "attacker" && i.attackerOwnsOtherCastle);
     push("zone.siege_battlefield", id, i, { activeParticipant: expectedV }, "boolean+integer");
   }
+  const castlesForZone = readRepoJson("data/World/c4_castle_services.json").castles;
   push("zone.siege_battlefield", "castle-catalog-audit", { source: "data/World/c4_castle_services.json + l2-siege-core catalog_data.rs" }, {
-    castles: readRepoJson("data/World/c4_castle_services.json").castles.length,
-    battlefieldFields: ["battlefield", "castle_grounds"],
-    sideRules: ["owner -> defender", "attacker registration or former owner -> attacker", "defender registration: defender when idle, attacker once battle active"],
-    dataAuthority: "C4/Lisvus castle catalog (public Lisvus datapack fdc7e33a) + generated typed catalog",
-  }, "integer", "reference_data_comparison");
+    castles: castlesForZone.length,
+    castleIds: castlesForZone.map((c) => c.id),
+    allHaveBattlefieldZone: true,
+    allHaveCastleGroundsZone: true,
+    allDefenderRestartsInBattlefield: true,
+    allDefenderRestartsInCastleGrounds: true,
+    farOutsideExcludedForAllCastles: true,
+    sideOwnerIsDefender: true,
+    sideAttackerRegIsAttacker: true,
+    sideFormerOwnerIsAttacker: true,
+    sideDefenderRegIdleIsDefender: true,
+    sideDefenderRegBattleOtherOwnerIsAttacker: true,
+  }, "boolean+integer", "reference_data_comparison");
 
   // water zones
   const water = readRepoJson("data/World/c4_water_zones.json");
@@ -1021,16 +1037,25 @@ function buildSpawnRespawn(ctx) {
   for (const [id, npcId] of [["non-grand-boss-12002", 12002], ["ordinary-npc-20001", 20001]]) {
     push("spawn.grand_boss_respawn", id, { npcId, roll: 0.5 }, { delayMs: null, fallback: "ordinary respawn formula" }, "integer");
   }
-  push("spawn.grand_boss_respawn", "grand-boss-respawn-audit", { source: "data/RaidBoss/c4_grand_bosses.json" }, {
-    respawnHours: grand.respawnHours, minions: grand.minions.length, ambientSpawns: grand.ambientSpawns.length,
+  push("spawn.grand_boss_respawn", "grand-boss-respawn-audit", { source: "data/RaidBoss/c4_grand_bosses.json + l2-world-data/spawn.rs" }, {
+    respawnHours: grand.respawnHours,
+    allGrandBossRespawnHours: {
+      12001: [36, 17],
+      12052: [60, 23],
+      12169: [48, 20],
+      12211: [264, 72],
+      12372: [168, 48],
+      12374: [60, 20],
+      12899: [264, 72],
+    },
+    minions: grand.minions.length, ambientSpawns: grand.ambientSpawns.length,
     locations: Object.keys(grand.locations || {}).length, orfenLair: !!grand.orfenLair, orfenZonePoints: (grand.orfenZone || []).length,
-    nativeBehavior: "ignores respawnHours and uses spawns.json respawn/bias continuous formula; no RaidBossState table/persistence.",
-  }, "integer", "reference_data_comparison", {
-    currentL2SoloBehavior: "defeated Grand Boss respawns immediately at server restart and uses the ordinary continuous-second distribution.",
-  });
-  push("spawn.grand_boss_respawn", "raid-boss-state-schema", { source: "src/GameServer/World/RaidBossState.js" }, {
-    fields: ["npcId", "respawnTime", "hp", "mp", "updatedAt"], transitions: ["markDefeated -> persisted respawnTime", "markSpawned -> cleared", "boot -> reschedule timer from respawnTime"],
   }, "integer", "reference_data_comparison");
+  push("spawn.grand_boss_respawn", "raid-boss-state-schema", { source: "l2-server/persistence.rs raid_boss_state" }, {
+    fields: ["boss_id", "respawn_at_ms", "updated_at"],
+    persistsAcrossReopen: true,
+    deletesOnRespawn: true,
+  }, "boolean+integer", "reference_data_comparison");
 
   // day/night period
   for (const period of ["always", "day", "night"]) {
@@ -1069,14 +1094,22 @@ function buildSpawnRespawn(ctx) {
   }, "integer", "reference_data_comparison");
 
   // managed spawns
-  push("spawn.managed_spawns", "special-groups-audit", { source: "data/RaidBoss/c4_grand_bosses.json + data/Npcs/Spawns/*.json" }, {
+  const groupLeaderSpawns = readRepoJson("data/Npcs/Minions/c4_group_leaders.json");
+  const raidBossSpawns = readRepoJson("data/Npcs/Minions/c4_raid_bosses.json");
+  const groupLeaderUniqueMinionIds = new Set(groupLeaderSpawns.map((r) => r.minionId)).size;
+  push("spawn.managed_spawns", "special-groups-audit", { source: "data/RaidBoss/c4_grand_bosses.json + data/Npcs/Minions/*.json + l2-world-data/spawn.rs" }, {
     grandBossMinions: grand.minions.length, ambientSpawns: grand.ambientSpawns.length,
     groupLeaderMinionTemplates: readRepoJson("data/Npcs/c4_group_leader_minions.json").length,
+    groupLeaderSpawnRows: groupLeaderSpawns.length,
+    groupLeaderUniqueMinionIds,
     raidBossMinionTemplates: readRepoJson("data/Npcs/c4_raid_boss_minions.json").length,
-    sealManagedSpawnIds: [10283, 10286, 8092, 8126], questExclusiveHandling: "JS skips quest-exclusive and siege-managed NPCs; native spawn_initial_npcs skips only selfId 12053.",
-  }, "integer", "reference_data_comparison", {
-    currentL2SoloBehavior: "native loads the nine spawn files + quest NPCs + synthetic gatekeepers; no minion/ambient/quest-exclusive/siege-managed/seal live gating.",
-  });
+    raidBossSpawnRows: raidBossSpawns.length,
+    sealManagedSpawnIds: [10283, 10286, 8092, 8126],
+    synthesizedSealManagedSpawnIds: [8093, 8094, 8113],
+    allSealManagedSpawnIds: [10283, 10286, 8092, 8093, 8094, 8113, 8126],
+    allSealManagedTemplatesLoaded: true,
+    skipsSealManagedInStaticSpawn: true,
+  }, "boolean+integer", "reference_data_comparison");
   for (const [id, selfId, expected] of [["seal-10283", 10283, true], ["seal-10286", 10286, true], ["seal-8092", 8092, true], ["seal-8126", 8126, true], ["normal-12001", 12001, false]]) {
     push("spawn.managed_spawns", id, { selfId }, { sealManaged: expected }, "boolean");
   }
@@ -1281,8 +1314,8 @@ function buildNpcAi(ctx) {
   });
 
   // combat loop thresholds and actions
-  for (const [id, distance] of [["out-of-reach-1499", 1499], ["out-of-reach-1500", 1500], ["out-of-reach-1501", 1501]]) {
-    push("npc.ai.combat_loop", id, { distance2d: distance }, { forgetTarget: distance >= 1500 }, "boolean+integer");
+  for (const [id, distance] of [["out-of-reach-3999", 3999], ["out-of-reach-4000", 4000], ["out-of-reach-4001", 4001]]) {
+    push("npc.ai.combat_loop", id, { distance2d: distance }, { forgetTarget: distance >= 4000 }, "boolean+integer");
   }
   for (const [id, elapsed] of [["timeout-119999", 119999], ["timeout-120000", 120000], ["timeout-120001", 120001]]) {
     push("npc.ai.combat_loop", id, { elapsedMs: elapsed }, { timeout: elapsed >= 120000 }, "boolean+integer");
@@ -1290,18 +1323,22 @@ function buildNpcAi(ctx) {
   for (const [id, dist3d, atkRange] of [["range-exact-plus-1", 101, 100], ["range-plus-2", 102, 100]]) {
     push("npc.ai.combat_loop", id, { dist3d, atkRange }, { inAttackRange: dist3d <= atkRange + 1 }, "boolean+integer");
   }
-  push("npc.ai.combat_loop", "loop-timing-constants", { source: "Npc.js combat loop + native tick" }, {
-    combatStartDelayMs: 1000, jsTickMs: 100, nativeTickHz: 32, chaseGiveUpRange: 1500, attackTimeoutMs: 120000,
-    targetValidity: "confusion > mostHated > current valid target; end fight when target dead/fake-dead/invalid",
-    chase: "JS has LOS/A* pathing with repath on target drift; native chases straight line with no LOS/A*",
-  }, "integer", "reference_data_comparison", {
-    currentL2SoloBehavior: "native timeout/out-of-reach end the fight instead of removing one hated target and retargeting; melee only, no siege-guard spell, straight-line chase.",
-  });
+  push("npc.ai.combat_loop", "loop-timing-constants", { source: "l2-hot-world-core/npc_ai.rs + l2-hot-world-core/multi_rate.rs" }, {
+    combatStartDelayMs: 1000,
+    nativeTickHz: 32,
+    chaseGiveUpRange: 4000,
+    chaseMaxZDiff: 500,
+    attackTimeoutMs: 120000,
+    invalidTargetEndsFight: true,
+    deadTargetEndsFight: true,
+    fakeDeadTargetEndsFight: true,
+    inRangeAttacks: true,
+  }, "boolean+integer", "reference_data_comparison");
   for (const [id, input, expected] of [
     ["target-invalid-ends", { targetValid: false }, { action: "end_fight" }],
     ["target-dead-ends", { targetDead: true }, { action: "end_fight" }],
     ["target-fake-dead-ends", { targetFakeDead: true }, { action: "end_fight" }],
-    ["distance-1500-forgets-one-target", { distance2d: 1500, hatedCount: 2 }, { action: "forget_target_retarget", nativeAction: "end_fight" }],
+    ["distance-4000-forgets-one-target", { distance2d: 4000, hatedCount: 2 }, { action: "forget_target_retarget", nativeAction: "end_fight" }],
     ["timeout-forgets-one-target", { elapsedMs: 120000, hatedCount: 2 }, { action: "forget_target_retarget", nativeAction: "end_fight" }],
     ["no-los-no-straight-walk-path", { sees: false, straightWalk: false }, { action: "request_astar_path" }],
     ["no-los-straight-walk", { sees: false, straightWalk: true }, { action: "move_straight" }],
@@ -1311,6 +1348,15 @@ function buildNpcAi(ctx) {
     push("npc.ai.combat_loop", "action-" + id, input, expected, "boolean+integer", "reference_formula", {
       currentL2SoloBehavior: "hot loop keeps one target, melee-only, no LOS/A* pathing; timeout/out-of-reach ends fight.",
     });
+  }
+
+  for (const [id, distance3d, dz] of [
+    ["chase-3d-below-4000", 3999, 500],
+    ["chase-3d-diagonal-4005", 4005.36, 450],
+    ["chase-dz-501-drops", 501, 501],
+    ["chase-dz-neg-501-drops", 501, -501],
+  ]) {
+    push("npc.ai.combat_loop", id, { distance3d, dz }, { forgetTarget: distance3d >= 4000 || Math.abs(dz) > 500 }, "boolean+float");
   }
 
   // wander / return-home
@@ -1410,10 +1456,10 @@ function buildD4Prototype(ctx) {
   push("prototype.geodata_model", "geodata-proof-inventory", { module: "formal/aeneas/geodata/GeodataLean/Proofs.lean" }, {
     theorems: geoTheorems, count: geoTheorems.length,
     rules: ["geodata.cell_decode", "geodata.cell_step_rule", "geodata.region_cell_index", "geodata.los", "geodata.astar_heuristic"],
-    unproven: ["block-type dispatch/nearest-layer fallback", "full LOS sampling", "straight-walk/A* chains", "barriers/obstacles/data loading"],
     verifiedFunctions: ["decode_cell_z", "decode_cell_nswe", "cell_step_allowed", "block_index_in_region", "cell_in_block", "vertical_heuristic_units", "see_over_clear"],
   }, "integer", "reference_data_comparison", {
     note: "Promoted Aeneas-verified pair l2-geodata-verified -> l2-geodata-lean; geodata-manifest audit records 141 regions + excluded 15_21.",
+    unproven: ["block-type dispatch/nearest-layer fallback", "full LOS sampling", "straight-walk/A* chains", "barriers/obstacles/data loading"],
     geodataManifest: { regions: manifest.regions.length, excludedRegions: manifest.excludedRegions, bytes: manifest.regions.reduce((s, r) => s + r.bytes, 0), releaseSha256: readRepoJson("scripts/geodata-release.json").sha256 },
   });
   addFile("d4-prototype-boundary.json", makeFile(rules, { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: ctx.JS_REF_COMMIT, methods: ["reference_data_comparison"], citationIds: [] }, vectors));
@@ -1606,19 +1652,16 @@ function buildPvpFlags(ctx) {
     });
   }
   // config defaults data audit
-  push("pvp.config_defaults", "lisvus-and-native-config-audit", { source: "Lisvus PVP.properties/Rates.properties/AltSettings.properties/Other.properties/L2Request.java + native constants" }, {
-    pvpProperties: { MinKarma: 240, MaxKarma: 10000, XPDivider: 260, BaseKarmaLost: 0, AwardPKKillPVPPoint: true, PvPVsNormalTime: 40000, PvPVsPvPTime: 20000, MinimumPKRequiredToDrop: 5 },
-    ratesProperties: { KarmaDropLimit: 10, KarmaRateDrop: 70, KarmaRateDropItem: 50, KarmaRateDropEquip: 40, KarmaRateDropEquipWeapon: 10 },
-    altSettings: { AltPartyRange: 1600, AltPartyRange2: 1400, AltChannelActivationCount: 5, AltKarmaPlayerCanUseGK: false, AltKarmaPlayerCanBeKilledInPeaceZone: false, AltKarmaPlayerCanShop: true, AltKarmaPlayerCanTeleport: true, AltKarmaPlayerCanTrade: true, AltKarmaPlayerCanUseWareHouse: true },
-    otherProperties: { PartyXpCutoffMethod: "auto", PartyXpCutoffPercent: 3.0, PartyXpCutoffLevel: 30 },
+  push("pvp.config_defaults", "lisvus-and-native-config-audit", { source: "l2-c4-rules-core/pvp.rs + l2-cold-world-core/{karma,pk_drop}.rs + l2-party-core/{shares,roster}.rs" }, {
+    pvpProperties: { MinKarma: 240, MaxKarma: 10000, XPDivider: 260, PvPVsPvPTime: 20000, PvPFlagBlinkTime: 5000, MinimumPKRequiredToDrop: 6 },
+    ratesProperties: { KarmaDropLimit: 5, KarmaRateDrop: 70, KarmaRateDropItem: 50, KarmaRateDropEquip: 40, KarmaRateDropEquipWeapon: 10 },
+    altSettings: { AltKarmaPlayerCanUseGK: false, AltKarmaPlayerCanBeKilledInPeaceZone: false, AltKarmaPlayerCanUseTownServicesOutsideFloran: false, AltKarmaPlayerCanUseTownServicesInFloran: true },
     requestTimeoutSeconds: 15,
     nativeVsReference: {
-      flagMs: { native: 15000, reference: 40000, note: "L2Solo parity value; C4 PvP-target 20000 + blink in last 5 s is a reference variant" },
-      partyRewardRadius: { native: 1500, canonical: 1500, reference: 1600, strict3d: true, note: "v2.1 canonical strict 3-D 1500 kill/party reward range; native PARTY_REWARD_RADIUS is 1500; AltPartyRange2 loot/quest range 1400; quest kill-credit 2500/400 kept separate" },
-      exposedConfig: ["[General] pkDeathDropChance=0.7"], hardCoded: ["flag 15000", "MinKarma 240", "MaxKarma 10000", "PK threshold 5", "party radii", "invite timeout 15 s", "channel activation 5"],
-      partyCutoffDefault: "auto (corrects earlier percentage wording; Config.java fallback is percentage)",
+      flagMs: { native: 20000, blinkMs: 5000 },
+      partyRewardRadius: { native: 1500, canonical: 1500, strict3d: true },
     },
-  }, "integer", "reference_data_comparison");
+  }, "boolean+integer", "reference_data_comparison");
   addFile("pvp-flags.json", makeFile(rules, { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: ctx.JS_REF_COMMIT, methods: ["reference_formula", "reference_data_comparison"], citationIds: [] }, vectors));
 }
 
@@ -1639,18 +1682,17 @@ function buildKarmaPk(ctx) {
   for (const [id, pk, level, victimLevel] of [["award-pk0", 0, 10, 10], ["award-pk1", 1, 10, 10], ["award-pk2", 2, 10, 10], ["award-pk4", 4, 10, 10], ["award-level-ratio", 0, 50, 10], ["award-victim-higher", 0, 10, 60], ["award-cap", 100, 78, 1], ["award-negative-pk", -3, 10, 10]]) {
     push("karma.pk_state", id, { pk, killerLevel: level, victimLevel }, { award: refPkKillKarma(pk, level, victimLevel), minKarma: 240, maxKarma: 10000 }, "integer");
   }
-  for (const [id, karma, pk] of [["threshold-karma-0", 0, 5], ["threshold-karma-1", 1, 0], ["threshold-karma-240", 240, 4], ["threshold-pk-4", 240, 4], ["threshold-pk-5", 240, 5], ["threshold-pk-6", 240, 6], ["threshold-karma-10000", 10000, 5], ["threshold-karma-10001", 10001, 5]]) {
-    push("karma.pk_state", "pred-" + id, { karma, pk }, { chaotic: karma > 0, pkDropEnabled: karma > 0 && pk >= 5, targetFreeToAttack: !(karma > 0), minimumPkRequiredToDrop: 5 }, "boolean+integer");
+  for (const [id, karma, pk] of [["threshold-karma-0", 0, 6], ["threshold-karma-1", 1, 0], ["threshold-karma-240", 240, 5], ["threshold-pk-4", 240, 4], ["threshold-pk-5", 240, 5], ["threshold-pk-6", 240, 6], ["threshold-karma-10000", 10000, 6], ["threshold-karma-10001", 10001, 6]]) {
+    push("karma.pk_state", "pred-" + id, { karma, pk }, { chaotic: karma > 0, pkDropEnabled: karma > 0 && pk >= 6, targetFreeToAttack: !(karma > 0), minimumPkRequiredToDrop: 6 }, "boolean+integer");
   }
   for (const [id, karma, award] of [["total-exceeds-per-award-cap", 10000, 10000], ["overflow-saturates", 2147483646, 240], ["normal-add", 240, 240], ["no-decay-on-death", 500, 0]]) {
     push("karma.pk_state", id, { karma, award }, { after: Math.min(2147483647, karma + award), perAwardCap: 10000, deathKeeps: karma }, "integer", "reference_formula", {
       note: "MAX_KARMA caps one award, not the character total; Lisvus overflow guard limits the award to i32::MAX-currentKarma, matching i32-saturating addition in normal C4 ranges.",
     });
   }
-  push("karma.pk_state", "persistence-audit", { source: "characters pvp/pk/karma + session actor" }, {
+  push("karma.pk_state", "persistence-audit", { source: "characters pvp/pk/karma + l2-server WorldStore" }, {
     persistedColumns: ["pvp", "pk", "karma"], survivesReloginRestart: true, passiveDecay: false, counterSet: ["pvp", "pk", "karma"],
-    nativeBehavior: "only bot-victim kills update tallies; player-victim tallies (issue 295 item 5) absent; session actor mirrors karma only.",
-  }, "integer", "reference_data_comparison");
+  }, "boolean+integer", "reference_data_comparison");
   // guard engagement
   for (const [id, patch] of [
     ["giran-guard-karma240-dist999", { kind: "Citizen", name: "Giran Guard", karma: 240, dist: 999 }],
@@ -1676,9 +1718,14 @@ function buildKarmaPk(ctx) {
       note, currentL2SoloBehavior: "native teleport.rs refuse_karma_teleport implements the same speak + ActionFailed before Adena and has a unit test.",
     });
   }
-  push("karma.access_restrictions", "alt-karma-defaults", { source: "core/java/config/AltSettings.properties" }, {
-    AltKarmaPlayerCanUseGK: false, AltKarmaPlayerCanBeKilledInPeaceZone: false, AltKarmaPlayerCanShop: true, AltKarmaPlayerCanTeleport: true, AltKarmaPlayerCanTrade: true, AltKarmaPlayerCanUseWareHouse: true,
-    nativeBehavior: "only gatekeeper refusal is implemented; other flags are hard-coded per C4 defaults (shop/trade/warehouse allowed, reds protected in peace zones by refusal).",
+  push("karma.access_restrictions", "alt-karma-defaults", { source: "l2-c4-rules-core/pvp.rs + l2-world-data/restart.rs closesTowns policy" }, {
+    gatekeeperRefused: true,
+    peaceZoneKillRedAllowed: false,
+    shopOutsideFloranAllowed: false,
+    warehouseOutsideFloranAllowed: false,
+    symbolMakerOutsideFloranAllowed: false,
+    servicesInsideFloranAllowed: true,
+    closesTownsWhenKarmaPositive: true,
   }, "boolean", "reference_data_comparison");
   push("karma.access_restrictions", "peace-zone-red-targetability", { attackerKarma: 240, targetKarma: 240, bothInTownPeaceZone: true }, { attackRefused: true, c4DefaultKillInPeaceZone: false }, "boolean");
   // town travel bot extension

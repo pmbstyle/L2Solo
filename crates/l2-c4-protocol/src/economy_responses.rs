@@ -130,10 +130,10 @@ fn encode_warehouse_list(opcode: u8, wh_type: i16, adena: i32, rows: &[f64]) -> 
         w.write_h(js_num_to_wire_i16(row[0]))
             .write_d(id)
             .write_d(js_num_to_wire_i32(row[2]))
-            .write_d(js_num_to_wire_i32(row[3]))
+            .write_d_u32(wire_d_bounded(row[3]))
             .write_h(js_num_to_wire_i16(row[4]))
             .write_h(0)
-            .write_d(js_num_to_wire_i32(row[5]))
+            .write_d_u32(wire_d_bounded(row[5]))
             .write_h(wire_h_bounded(row[6]))
             .write_h(0)
             .write_h(0)
@@ -148,6 +148,43 @@ pub fn encode_ware_house_deposit_list(wh_type: i16, adena: i32, rows: &[f64]) ->
 
 pub fn encode_ware_house_withdrawal_list(wh_type: i16, adena: i32, rows: &[f64]) -> Vec<u8> {
     encode_warehouse_list(0x42, wh_type, adena, rows)
+}
+
+/// Encodes C4 `PackageToList` (opcode `0xc2`): eligible same-account freight recipients.
+pub fn encode_package_to_list(recipients: &[(i32, &str)]) -> Vec<u8> {
+    let cap = 8 + recipients.iter().map(|(_, n)| 6 + n.len() * 2).sum::<usize>();
+    let mut w = PacketWriter::with_capacity(0xc2, cap);
+    w.write_d(recipients.len().min(i32::MAX as usize) as i32);
+    for &(char_id, name) in recipients {
+        w.write_d(char_id).write_s(name);
+    }
+    w.finish(true)
+}
+
+/// Encodes C4 `PackageSendableList` (opcode `0xc3`): inventory items eligible to send via freight.
+/// Uses the same 7-element row stride as `WareHouseDepositList` (`WAREHOUSE_ITEM_F64_STRIDE`).
+pub fn encode_package_sendable_list(target_char_id: i32, adena: i32, rows: &[f64]) -> Vec<u8> {
+    let chunks = rows.as_chunks::<WAREHOUSE_ITEM_F64_STRIDE>().0;
+    let count = chunks.len().min(i32::MAX as usize);
+    let mut w = PacketWriter::with_capacity(0xc3, 16 + count * 32);
+    w.write_d(target_char_id)
+        .write_d(adena)
+        .write_d(count as i32);
+    for row in &chunks[..count] {
+        let id = js_num_to_wire_i32(row[1]);
+        w.write_h(js_num_to_wire_i16(row[0]))
+            .write_d(id)
+            .write_d(js_num_to_wire_i32(row[2]))
+            .write_d_u32(wire_d_bounded(row[3]))
+            .write_h(js_num_to_wire_i16(row[4]))
+            .write_h(0)
+            .write_d_u32(wire_d_bounded(row[5]))
+            .write_h(wire_h_bounded(row[6]))
+            .write_h(0)
+            .write_h(0)
+            .write_d(id);
+    }
+    w.finish(true)
 }
 
 /// Row stride for `SellList` (`SELL_LIST_F64_STRIDE = 7`):
@@ -218,6 +255,22 @@ pub fn encode_multi_sell_list(
     entries: &[i32],
     ingredients: &[i32],
 ) -> Vec<u8> {
+    encode_multi_sell_list_with_enchants(list_id, page, finished, page_size, entries, &[], ingredients, &[])
+}
+
+/// Encodes `MultiSellList` (`0xd0`) preserving per-product and per-ingredient enchant levels
+/// for `maintainEnchantment` (`keep_enchanted`) lists. Missing trailing enchant entries default to `0`.
+#[allow(clippy::too_many_arguments)]
+pub fn encode_multi_sell_list_with_enchants(
+    list_id: i32,
+    page: i32,
+    finished: bool,
+    page_size: i32,
+    entries: &[i32],
+    product_enchants: &[i16],
+    ingredients: &[i32],
+    ingredient_enchants: &[i16],
+) -> Vec<u8> {
     let entry_count = entries.len() / MULTISELL_ENTRY_I32_STRIDE;
     let ing_count = ingredients.len() / MULTISELL_ING_I32_STRIDE;
     let mut w = PacketWriter::with_capacity(0xd0, 32 + entry_count * 24 + ing_count * 10);
@@ -229,24 +282,34 @@ pub fn encode_multi_sell_list(
 
     let ing_chunks = ingredients.as_chunks::<MULTISELL_ING_I32_STRIDE>().0;
     let mut ing_pos = 0usize;
-    for entry in entries.as_chunks::<MULTISELL_ENTRY_I32_STRIDE>().0 {
+    for (entry_idx, entry) in entries
+        .as_chunks::<MULTISELL_ENTRY_I32_STRIDE>()
+        .0
+        .iter()
+        .enumerate()
+    {
         let req_len = (entry[5].max(0) as usize)
             .min(i16::MAX as usize)
             .min(ing_chunks.len().saturating_sub(ing_pos));
+        let prod_enchant = product_enchants.get(entry_idx).copied().unwrap_or(0);
         w.write_d(entry[0])
             .write_c(1)
             .write_h(1)
             .write_h(req_len as i16)
-            .write_h(entry[1] as i16)
+            .write_h_u16(u16::try_from(entry[1].clamp(0, i32::from(u16::MAX))).unwrap_or(0))
             .write_d(entry[2])
             .write_h(entry[3] as i16)
             .write_d(entry[4])
-            .write_h(0);
-        for ing in &ing_chunks[ing_pos..ing_pos + req_len] {
-            w.write_h(ing[0] as i16)
+            .write_h(prod_enchant);
+        for (offset, ing) in ing_chunks[ing_pos..ing_pos + req_len].iter().enumerate() {
+            let ing_enchant = ingredient_enchants
+                .get(ing_pos + offset)
+                .copied()
+                .unwrap_or(0);
+            w.write_h_u16(u16::try_from(ing[0].clamp(0, i32::from(u16::MAX))).unwrap_or(0))
                 .write_h(ing[1] as i16)
                 .write_d(ing[2])
-                .write_h(0);
+                .write_h(ing_enchant);
         }
         ing_pos += req_len;
     }
@@ -264,17 +327,17 @@ pub fn encode_private_store_list_buy(merchant_id: f64, adena: f64, rows: &[f64])
         .write_d_u32(wire_d_bounded(adena))
         .write_d(count as i32);
     for row in rows.as_chunks::<PS_LIST_BUY_F64_STRIDE>().0 {
-        let amount = js_num_to_wire_i32(row[3]);
+        let amount = wire_d_bounded(row[3]);
         w.write_d(js_num_to_wire_i32(row[0]))
             .write_d(js_num_to_wire_i32(row[1]))
             .write_h(wire_h_bounded(row[2]))
-            .write_d(amount)
-            .write_d(js_num_to_wire_i32(row[4]))
+            .write_d_u32(amount)
+            .write_d_u32(wire_d_bounded(row[4]))
             .write_h(0)
             .write_d_u32(wire_d_bounded(row[5]))
             .write_h(js_num_to_wire_i16(row[6]))
-            .write_d(js_num_to_wire_i32(row[7]))
-            .write_d(amount);
+            .write_d_u32(wire_d_bounded(row[7]))
+            .write_d_u32(amount);
     }
     w.finish(true)
 }
@@ -380,8 +443,8 @@ pub fn encode_private_store_manage_list_sell(
             .write_d(js_num_to_wire_i32(a[1]))
             .write_d(js_num_to_wire_i32(a[2]))
             .write_d_u32(wire_d_bounded(a[3]))
-            .write_h(wire_h_bounded(a[4]))
             .write_h(0)
+            .write_h(wire_h_bounded(a[4]))
             .write_h(0)
             .write_d_u32(wire_d_bounded(a[5]))
             .write_d_u32(wire_d_bounded(a[6]));
@@ -392,8 +455,8 @@ pub fn encode_private_store_manage_list_sell(
             .write_d(js_num_to_wire_i32(c[1]))
             .write_d(js_num_to_wire_i32(c[2]))
             .write_d_u32(wire_d_bounded(c[3]))
-            .write_h(wire_h_bounded(c[4]))
             .write_h(0)
+            .write_h(wire_h_bounded(c[4]))
             .write_h(0)
             .write_d_u32(wire_d_bounded(c[5]))
             .write_d_u32(wire_d_bounded(c[6]))
@@ -541,6 +604,41 @@ mod tests {
         assert_eq!(mr.read_d().unwrap(), 1);
         assert_eq!(mr.read_d().unwrap(), 40);
         assert_eq!(mr.read_d().unwrap(), 1);
+
+        let ms_ench = encode_multi_sell_list_with_enchants(
+            1001,
+            1,
+            true,
+            40,
+            &[100_003, 156, 128, 0, 1, 2],
+            &[3],
+            &[123, 0, 1, 57, 5, 1150],
+            &[3, 0],
+        );
+        let mut er = PacketReader::new(&ms_ench);
+        assert_eq!(er.opcode(), Some(0xd0));
+        assert_eq!(er.read_d().unwrap(), 1001);
+        assert_eq!(er.read_d().unwrap(), 1);
+        assert_eq!(er.read_d().unwrap(), 1);
+        assert_eq!(er.read_d().unwrap(), 40);
+        assert_eq!(er.read_d().unwrap(), 1);
+        assert_eq!(er.read_d().unwrap(), 100_003);
+        assert_eq!(er.read_c().unwrap(), 1);
+        assert_eq!(er.read_h().unwrap(), 1);
+        assert_eq!(er.read_h().unwrap(), 2);
+        assert_eq!(er.read_h().unwrap(), 156);
+        let _ = er.read_d().unwrap();
+        let _ = er.read_h().unwrap();
+        assert_eq!(er.read_d().unwrap(), 1);
+        assert_eq!(er.read_h().unwrap(), 3);
+        assert_eq!(er.read_h().unwrap(), 123);
+        let _ = er.read_h().unwrap();
+        assert_eq!(er.read_d().unwrap(), 1);
+        assert_eq!(er.read_h().unwrap(), 3);
+        assert_eq!(er.read_h().unwrap(), 57);
+        let _ = er.read_h().unwrap();
+        assert_eq!(er.read_d().unwrap(), 1150);
+        assert_eq!(er.read_h().unwrap(), 0);
     }
 
     #[test]
@@ -575,5 +673,36 @@ mod tests {
         assert_eq!(r.read_h().unwrap(), 0);
         assert_eq!(r.read_h().unwrap(), 0);
         assert_eq!(r.read_h().unwrap(), 0);
+    }
+
+    #[test]
+    fn freight_package_to_and_sendable_lists_encode_c4_wire_layout() {
+        let to_pkt = encode_package_to_list(&[(42, "AltOne"), (99, "AltTwo")]);
+        let mut r = PacketReader::new(&to_pkt);
+        assert_eq!(r.opcode(), Some(0xc2));
+        assert_eq!(r.read_d().unwrap(), 2);
+        assert_eq!(r.read_d().unwrap(), 42);
+        assert_eq!(r.read_s().unwrap(), "AltOne");
+        assert_eq!(r.read_d().unwrap(), 99);
+        assert_eq!(r.read_s().unwrap(), "AltTwo");
+
+        let rows = [4.0, 501.0, 1060.0, 5.0, 5.0, 0.0, 0.0];
+        let send_pkt = encode_package_sendable_list(42, 12_345, &rows);
+        let mut sr = PacketReader::new(&send_pkt);
+        assert_eq!(sr.opcode(), Some(0xc3));
+        assert_eq!(sr.read_d().unwrap(), 42);
+        assert_eq!(sr.read_d().unwrap(), 12_345);
+        assert_eq!(sr.read_d().unwrap(), 1);
+        assert_eq!(sr.read_h().unwrap(), 4);
+        assert_eq!(sr.read_d().unwrap(), 501);
+        assert_eq!(sr.read_d().unwrap(), 1060);
+        assert_eq!(sr.read_d().unwrap(), 5);
+        assert_eq!(sr.read_h().unwrap(), 5);
+        assert_eq!(sr.read_h().unwrap(), 0);
+        assert_eq!(sr.read_d().unwrap(), 0);
+        assert_eq!(sr.read_h().unwrap(), 0);
+        assert_eq!(sr.read_h().unwrap(), 0);
+        assert_eq!(sr.read_h().unwrap(), 0);
+        assert_eq!(sr.read_d().unwrap(), 501);
     }
 }

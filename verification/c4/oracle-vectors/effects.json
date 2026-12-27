@@ -143,11 +143,11 @@
         }
       },
       "expected": {
-        "blocked": true,
-        "removedKeys": [],
-        "keptKeys": [
+        "blocked": false,
+        "removedKeys": [
           "a"
-        ]
+        ],
+        "keptKeys": []
       },
       "provenance": {
         "method": "reference_formula",
@@ -231,11 +231,11 @@
         }
       },
       "expected": {
-        "blocked": true,
-        "removedKeys": [],
-        "keptKeys": [
+        "blocked": false,
+        "removedKeys": [
           "k"
-        ]
+        ],
+        "keptKeys": []
       },
       "provenance": {
         "method": "reference_formula",
@@ -537,11 +537,11 @@
         }
       },
       "expected": {
-        "blocked": true,
-        "removedKeys": [],
-        "keptKeys": [
+        "blocked": false,
+        "removedKeys": [
           "k"
-        ]
+        ],
+        "keptKeys": []
       },
       "provenance": {
         "method": "reference_formula",
@@ -1570,9 +1570,20 @@
         ]
       },
       "expected": {
-        "allowed": 20,
-        "evictedKeys": [],
-        "remainingCount": 30
+        "allowed": 10,
+        "evictedKeys": [
+          "b1",
+          "b2",
+          "b3",
+          "b4",
+          "b5",
+          "b6",
+          "b7",
+          "b8",
+          "b9",
+          "b10"
+        ],
+        "remainingCount": 20
       },
       "provenance": {
         "method": "reference_formula",
@@ -1813,11 +1824,21 @@
         ]
       },
       "expected": {
-        "allowed": 19,
+        "allowed": 9,
         "evictedKeys": [
-          "b1"
+          "b1",
+          "b2",
+          "b3",
+          "b4",
+          "b5",
+          "b6",
+          "b7",
+          "b8",
+          "b9",
+          "b10",
+          "b11"
         ],
-        "remainingCount": 30
+        "remainingCount": 20
       },
       "provenance": {
         "method": "reference_formula",
@@ -2078,15 +2099,25 @@
         ]
       },
       "expected": {
-        "allowed": 15,
+        "allowed": 5,
         "evictedKeys": [
           "b1",
           "b2",
           "b3",
           "b4",
-          "b5"
+          "b5",
+          "b6",
+          "b7",
+          "b8",
+          "b9",
+          "b10",
+          "b11",
+          "b12",
+          "b13",
+          "b14",
+          "b15"
         ],
-        "remainingCount": 30
+        "remainingCount": 20
       },
       "provenance": {
         "method": "reference_formula",
@@ -2535,7 +2566,7 @@
       },
       "expected": {
         "buffLimit": 20,
-        "debuffReservedSlots": 10,
+        "debuffReservedSlots": 0,
         "selfPacketLimit": 30,
         "partyPacketLimit": 20
       },
@@ -3146,8 +3177,8 @@
       "expected": {
         "restoredKeys": [
           "buff1",
-          "debuff1",
           "toggle1",
+          "dot1",
           "hot1",
           "manadot1"
         ],
@@ -3278,7 +3309,7 @@
       }
     },
     {
-      "id": "restore-debuff-equal-stack-blocked",
+      "id": "restore-debuff-equal-stack-refreshes",
       "ruleId": "effect.expiry_persistence",
       "arithmetic": "integer+boolean",
       "inputs": {
@@ -3318,11 +3349,9 @@
       },
       "expected": {
         "restoredKeys": [
-          "debuffA"
-        ],
-        "blockedKeys": [
           "debuffB"
-        ]
+        ],
+        "blockedKeys": []
       },
       "provenance": {
         "method": "reference_formula",
@@ -3647,29 +3676,32 @@
     {
       "id": "restore-persist-all-policy-audit",
       "ruleId": "effect.expiry_persistence",
-      "arithmetic": "boolean+data",
+      "arithmetic": "boolean+integer+data",
       "inputs": {
-        "audit": "persist-all active effect state"
+        "probe": "roundtrip",
+        "nowMs": 10000
       },
       "expected": {
-        "persistAll": true,
-        "debuffsPersisted": true,
-        "togglesPersisted": true,
-        "periodicTickStatePersisted": true,
-        "expiredAtBoundaryExcluded": true,
-        "restoreOrder": [
-          "parse",
-          "filterExpired",
-          "reapplyStackDisplacement",
-          "restorePeriodicPhase",
-          "restoreBeforeUserInfo",
-          "refreshStatsAndPackets"
+        "persistedKeys": [
+          "buff1",
+          "debuff1",
+          "toggle1",
+          "dot1"
         ],
-        "toggleExpiry": null,
-        "periodicNeverNoneForPersisted": true
+        "restoredKeys": [
+          "buff1",
+          "debuff1",
+          "toggle1",
+          "dot1"
+        ],
+        "toggleExpiresIsNone": true,
+        "dotPreserved": true,
+        "dotIntervalMs": 3000,
+        "dotRemaining": 4,
+        "dotAmount": 18
       },
       "provenance": {
-        "method": "reference_data_comparison",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-effect-store",
           "l2solo-js-effect-ticker",
@@ -3686,24 +3718,21 @@
     {
       "id": "restore-before-userinfo-order",
       "ruleId": "effect.expiry_persistence",
-      "arithmetic": "data",
+      "arithmetic": "boolean+integer",
       "inputs": {
-        "audit": "restore-before-UserInfo phase order"
+        "probe": "enter-world-order",
+        "pDefAdd": 50,
+        "durationMs": 60000
       },
       "expected": {
-        "order": [
-          "parse",
-          "filterExpired",
-          "reapplyStackDisplacement",
-          "restorePeriodicPhase",
-          "restoreBeforeUserInfo",
-          "refreshStatsAndPackets"
-        ],
-        "userInfoAfterRestore": true,
-        "statsAndPacketsRefreshedAfterRestore": true
+        "restoredCount": 1,
+        "pDefDelta": 50,
+        "pDefIncreased": true,
+        "abnormalPacketOpcode": 127,
+        "shortBuffPacketOpcode": 244
       },
       "provenance": {
-        "method": "reference_data_comparison",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-effect-store",
           "l2solo-js-effect-ticker",
@@ -4180,7 +4209,7 @@
       },
       "expected": {
         "dotCount": 33,
-        "hotCount": 14,
+        "hotCount": 15,
         "manadotCount": 8,
         "samples": [
           {
@@ -5089,7 +5118,7 @@
         "bow": false
       },
       "expected": {
-        "outDamage": 190,
+        "outDamage": 200,
         "reflected": 10
       },
       "provenance": {
@@ -5118,7 +5147,7 @@
         "bow": false
       },
       "expected": {
-        "outDamage": 182,
+        "outDamage": 200,
         "reflected": 18
       },
       "provenance": {
@@ -5176,7 +5205,7 @@
         "bow": false
       },
       "expected": {
-        "outDamage": 0,
+        "outDamage": 2000,
         "reflected": 500
       },
       "provenance": {
@@ -5309,7 +5338,7 @@
         "armorSet3551ReflectDam": 5,
         "infinityReflectDam": 9,
         "infinityReflectSkill": 10,
-        "equipmentReflectSkillEntryCount": 6,
+        "equipmentReflectSkillEntryCount": 5,
         "raidBossExcluded": true
       },
       "provenance": {

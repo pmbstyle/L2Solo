@@ -20,14 +20,17 @@ use l2_c4_protocol::wire::PacketWriter;
 use l2_items_core::{multisell, npc_shop_buy_lists};
 use l2_quest_core::registry::disabled_reason;
 use l2_quest_core::{
-    beginner_defs, declarative, forest_watch, low_level_defs, mid_quest, scripted, second_prof,
+    beginner_defs, declarative, forest_watch, low_level_defs, mid_quest, recipe_contract, scripted,
+    second_prof,
 };
 use serde_json::Value;
 
-use crate::oracles::{OracleCtx, OracleStatus};
+use crate::oracles::{open_db_readonly, OracleCtx, OracleStatus};
 use crate::smokes::{dist_2d, ensure_char, login_and_read, select_target};
 use crate::wire_client::{
-    decode_npc_html_message, decode_npc_info_header, decode_teleport_to_location, C4WireClient,
+    decode_items_list, decode_multi_sell_list, decode_npc_html_message, decode_npc_info_header,
+    decode_purchase_list, decode_quest_list, decode_teleport_to_location,
+    decode_warehouse_withdrawal_header, C4WireClient,
 };
 
 use super::town_npcs::GROUP;
@@ -70,10 +73,7 @@ const DYNAMIC_RUNTIME_SPAWNS: &[(i32, &str, &str, &str, i32, i32, i32)] = &[
 ];
 
 /// Seal-gated NPCs that legitimately do NOT spawn outside Seal Validation.
-const SEAL_MANAGED_NPC_IDS: &[i32] = &[8092, 8111, 8112, 8113, 8126];
-
-/// Temporary quest-spawned NPCs (not expected in static boot spawns).
-const DYNAMIC_QUEST_SPAWN_IDS: &[i32] = &[7989];
+const SEAL_MANAGED_NPC_IDS: &[i32] = &[8092, 8093, 8094, 8111, 8112, 8113, 8126];
 
 /// Temple priests registered for Q1001 Third Profession Field Trial (`admin.rs::TEMPLE_PRIEST_IDS`).
 const TEMPLE_PRIEST_IDS: &[i32] = &[
@@ -104,6 +104,7 @@ const SERVICE_BYPASS_PREFIXES: &[&str] = &[
     "clan-hall",
     "newbie_buff",
     "henna",
+    "adventurer",
     "second-profession",
     "pet-exchange",
     "mammon-unseal",
@@ -144,6 +145,7 @@ const QUEST_REFUSAL_MARKERS: &[&str] = &[
 #[derive(Clone, Debug)]
 pub struct WorldNpcTemplate {
     pub self_id: i32,
+    pub display_id: Option<i32>,
     pub name: String,
     pub title: String,
     pub kind: String,
@@ -186,12 +188,14 @@ impl WorldNpcRoles {
 #[derive(Clone, Debug)]
 pub struct WorldNpcTarget {
     pub self_id: i32,
+    pub wire_template_id: i32,
     pub name: String,
     pub title: String,
     pub kind: String,
     pub x: i32,
     pub y: i32,
     pub z: i32,
+    pub territory_spots: Vec<(i32, i32, i32)>,
     pub roles: WorldNpcRoles,
 }
 
@@ -287,34 +291,9 @@ pub fn collect_active_quest_npc_ids(data_dir: &Path) -> Result<BTreeSet<i32>, St
         ids.extend(TEMPLE_PRIEST_IDS.iter().copied());
     }
 
-    // Recipe contract quests (`data/Recipes/c4_high_grade_recipe_quests.json`)
-    let rq_path = data_dir
-        .join("Recipes")
-        .join("c4_high_grade_recipe_quests.json");
-    if rq_path.is_file() {
-        let raw = fs::read_to_string(&rq_path)
-            .map_err(|e| format!("read {}: {e}", rq_path.display()))?;
-        let val: Value = serde_json::from_str(&raw)
-            .map_err(|e| format!("parse {}: {e}", rq_path.display()))?;
-        if let Some(arr) = val.as_array() {
-            for entry in arr {
-                let qid = entry
-                    .get("quest")
-                    .and_then(Value::as_i64)
-                    .and_then(|n| i32::try_from(n).ok());
-                if qid.is_some_and(|id| disabled_reason(id).is_some()) {
-                    continue;
-                }
-                if let Some(npc) = entry
-                    .get("startNpc")
-                    .and_then(Value::as_i64)
-                    .and_then(|n| i32::try_from(n).ok())
-                {
-                    ids.insert(npc);
-                }
-            }
-        }
-    }
+    // Active High-Grade Recipe Field Contracts (`Q1007`–`Q1013`), matching `l2-server` registry.
+    let _ = data_dir;
+    ids.extend(recipe_contract::ACTIVE_CONTRACT_NPC_IDS.iter().copied());
 
     Ok(ids)
 }
@@ -363,6 +342,11 @@ fn load_full_npc_templates(data_dir: &Path) -> Result<BTreeMap<i32, WorldNpcTemp
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_string();
+        let display_id = tmpl
+            .and_then(|t| t.get("displayId"))
+            .and_then(Value::as_i64)
+            .and_then(|v| i32::try_from(v).ok())
+            .filter(|&v| v > 0);
         let hostile = tmpl
             .and_then(|t| t.get("hostile"))
             .and_then(Value::as_bool)
@@ -371,6 +355,7 @@ fn load_full_npc_templates(data_dir: &Path) -> Result<BTreeMap<i32, WorldNpcTemp
             self_id,
             WorldNpcTemplate {
                 self_id,
+                display_id,
                 name,
                 title,
                 kind,
@@ -404,6 +389,7 @@ fn load_full_npc_templates(data_dir: &Path) -> Result<BTreeMap<i32, WorldNpcTemp
     for &(sid, name, title, kind, _, _, _) in DYNAMIC_RUNTIME_SPAWNS {
         out.entry(sid).or_insert_with(|| WorldNpcTemplate {
             self_id: sid,
+            display_id: None,
             name: name.to_string(),
             title: title.to_string(),
             kind: kind.to_string(),
@@ -413,8 +399,97 @@ fn load_full_npc_templates(data_dir: &Path) -> Result<BTreeMap<i32, WorldNpcTemp
     Ok(out)
 }
 
-fn load_first_spawn_coords(data_dir: &Path) -> Result<BTreeMap<i32, (i32, i32, i32)>, String> {
+fn collect_dynamic_quest_spawn_ids() -> (BTreeSet<i32>, BTreeSet<i32>) {
+    let mut quest_spawns = BTreeSet::new();
+    let mut personal_npcs = BTreeSet::new();
+    for qid in scripted::all_ids() {
+        if disabled_reason(qid).is_some() {
+            continue;
+        }
+        if let Some(meta) = scripted::meta(qid) {
+            quest_spawns.extend(meta.quest_spawns.iter().copied());
+        }
+    }
+    for qid in mid_quest::all_ids() {
+        if disabled_reason(qid).is_some() {
+            continue;
+        }
+        if let Some(meta) = mid_quest::meta(qid) {
+            quest_spawns.extend(meta.quest_spawns.iter().copied());
+        }
+    }
+    for qid in second_prof::all_ids() {
+        if disabled_reason(qid).is_some() {
+            continue;
+        }
+        if let Some(meta) = second_prof::meta(qid) {
+            quest_spawns.extend(meta.quest_spawns.iter().copied());
+            personal_npcs.extend(meta.personal_npcs.iter().copied());
+        }
+    }
+    quest_spawns.extend(personal_npcs.iter().copied());
+    (quest_spawns, personal_npcs)
+}
+
+fn area_bounds_centroid(area: &Value) -> Option<(i32, i32, i32)> {
+    let bounds = area.get("bounds").and_then(Value::as_array)?;
+    if bounds.is_empty() {
+        return None;
+    }
+    let mut sx = 0i64;
+    let mut sy = 0i64;
+    let mut sz = 0i64;
+    let mut n = 0i64;
+    for pt in bounds {
+        let (Some(x), Some(y), Some(min_z), Some(max_z)) = (
+            pt.get("locX").and_then(Value::as_i64),
+            pt.get("locY").and_then(Value::as_i64),
+            pt.get("minZ").and_then(Value::as_i64),
+            pt.get("maxZ").and_then(Value::as_i64),
+        ) else {
+            return None;
+        };
+        sx = sx.checked_add(x)?;
+        sy = sy.checked_add(y)?;
+        sz = sz.checked_add(min_z.checked_add(max_z)? / 2)?;
+        n = n.checked_add(1)?;
+    }
+    Some((
+        i32::try_from(sx / n).ok()?,
+        i32::try_from(sy / n).ok()?,
+        i32::try_from(sz / n).ok()?,
+    ))
+}
+
+fn area_bounds_area_and_center(area: &Value) -> Option<(i64, (i32, i32, i32))> {
+    let bounds = area.get("bounds").and_then(Value::as_array)?;
+    if bounds.is_empty() {
+        return None;
+    }
+    let center = area_bounds_centroid(area)?;
+    let (mut min_x, mut max_x, mut min_y, mut max_y) = (i64::MAX, i64::MIN, i64::MAX, i64::MIN);
+    for pt in bounds {
+        let (Some(x), Some(y)) = (
+            pt.get("locX").and_then(Value::as_i64),
+            pt.get("locY").and_then(Value::as_i64),
+        ) else {
+            return None;
+        };
+        min_x = min_x.min(x);
+        max_x = max_x.max(x);
+        min_y = min_y.min(y);
+        max_y = max_y.max(y);
+    }
+    let w = (max_x - min_x).max(1);
+    let h = (max_y - min_y).max(1);
+    Some((w.saturating_mul(h), center))
+}
+
+fn load_first_spawn_coords(
+    data_dir: &Path,
+) -> Result<(BTreeMap<i32, (i32, i32, i32)>, BTreeMap<i32, Vec<(i32, i32, i32)>>), String> {
     let mut spawns: BTreeMap<i32, (i32, i32, i32)> = BTreeMap::new();
+    let mut territory_ranked: BTreeMap<i32, Vec<(f64, (i32, i32, i32))>> = BTreeMap::new();
     let spawns_dir = data_dir.join("Npcs").join("Spawns");
     let mut paths = Vec::new();
     for entry in fs::read_dir(&spawns_dir).map_err(|e| format!("read {}: {e}", spawns_dir.display()))? {
@@ -450,30 +525,53 @@ fn load_first_spawn_coords(data_dir: &Path) -> Result<BTreeMap<i32, (i32, i32, i
                 else {
                     continue;
                 };
-                if spawns.contains_key(&sid) {
-                    continue;
-                }
-                if let Some(c) = sp
+                let has_point = sp
                     .get("coords")
                     .and_then(Value::as_array)
-                    .and_then(|a| a.first())
-                {
-                    let (Some(x), Some(y), Some(z)) = (
-                        c.get("locX").and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok()),
-                        c.get("locY").and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok()),
-                        c.get("locZ").and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok()),
-                    ) else {
+                    .is_some_and(|a| !a.is_empty());
+                if has_point {
+                    if spawns.contains_key(&sid) {
                         continue;
-                    };
-                    spawns.insert(sid, (x, y, z));
+                    }
+                    if let Some(c) = sp
+                        .get("coords")
+                        .and_then(Value::as_array)
+                        .and_then(|a| a.first())
+                    {
+                        let (Some(x), Some(y), Some(z)) = (
+                            c.get("locX").and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok()),
+                            c.get("locY").and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok()),
+                            c.get("locZ").and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok()),
+                        ) else {
+                            continue;
+                        };
+                        spawns.insert(sid, (x, y, z));
+                        territory_ranked.remove(&sid);
+                    }
+                } else if let Some((bbox_area, center)) = area_bounds_area_and_center(area) {
+                    let total = sp.get("total").and_then(Value::as_f64).unwrap_or(1.0);
+                    let density = total / (bbox_area as f64).max(1.0);
+                    territory_ranked.entry(sid).or_default().push((density, center));
                 }
             }
+        }
+    }
+    let mut territory_spots: BTreeMap<i32, Vec<(i32, i32, i32)>> = BTreeMap::new();
+    for (sid, mut rows) in territory_ranked {
+        if spawns.contains_key(&sid) {
+            continue;
+        }
+        rows.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let coords: Vec<(i32, i32, i32)> = rows.into_iter().take(12).map(|(_, p)| p).collect();
+        if let Some(&first) = coords.first() {
+            spawns.insert(sid, first);
+            territory_spots.insert(sid, coords);
         }
     }
     for &(sid, _, _, _, x, y, z) in DYNAMIC_RUNTIME_SPAWNS {
         spawns.entry(sid).or_insert((x, y, z));
     }
-    Ok(spawns)
+    Ok((spawns, territory_spots))
 }
 
 fn classify_roles(
@@ -516,7 +614,8 @@ fn classify_roles(
         || tl.contains("seer")
         || tl.contains("tetrarch")
         || tl.contains("abyssal celebrant")
-        || tl.contains("priest of the earth");
+        || tl.contains("priest of the earth")
+        || tl.contains("hierarch");
     let is_ziggurat = matches!(sid, 8095..=8110 | 8114..=8125);
     let is_gatekeeper = kind == "Teleporter" || tl.contains("gatekeeper") || is_ziggurat;
     let is_other_service = matches!(
@@ -530,7 +629,7 @@ fn classify_roles(
             | "OlympiadManager"
             | "SymbolMaker"
             | "Adventurer"
-    ) || matches!(sid, 8126 | 90_001 | 90_002)
+    ) || matches!(sid, 8126 | 90_001)
         || tl.contains("manor")
         || tl.contains("priest of dawn")
         || tl.contains("dusk priestess");
@@ -552,8 +651,9 @@ fn classify_roles(
 
 pub fn build_world_npc_census(data_dir: &Path) -> Result<WorldNpcCensus, String> {
     let templates = load_full_npc_templates(data_dir)?;
-    let spawns = load_first_spawn_coords(data_dir)?;
+    let (spawns, territory_map) = load_first_spawn_coords(data_dir)?;
     let active_quest_npc_ids = collect_active_quest_npc_ids(data_dir)?;
+    let (dynamic_quest_spawn_ids, personal_quest_npc_ids) = collect_dynamic_quest_spawn_ids();
 
     let mut missing_quest_templates = Vec::new();
     let mut unspawned_quest_npcs = Vec::new();
@@ -561,7 +661,7 @@ pub fn build_world_npc_census(data_dir: &Path) -> Result<WorldNpcCensus, String>
         if !templates.contains_key(&qid) {
             missing_quest_templates.push(qid);
         } else if !spawns.contains_key(&qid)
-            && !DYNAMIC_QUEST_SPAWN_IDS.contains(&qid)
+            && !dynamic_quest_spawn_ids.contains(&qid)
             && !SEAL_MANAGED_NPC_IDS.contains(&qid)
         {
             unspawned_quest_npcs.push(qid);
@@ -580,7 +680,7 @@ pub fn build_world_npc_census(data_dir: &Path) -> Result<WorldNpcCensus, String>
     let mut other_service_count = 0usize;
 
     for (&sid, &(x, y, z)) in &spawns {
-        if SEAL_MANAGED_NPC_IDS.contains(&sid) || DYNAMIC_QUEST_SPAWN_IDS.contains(&sid) {
+        if SEAL_MANAGED_NPC_IDS.contains(&sid) || personal_quest_npc_ids.contains(&sid) {
             continue;
         }
         let Some(tmpl) = templates.get(&sid) else {
@@ -627,12 +727,14 @@ pub fn build_world_npc_census(data_dir: &Path) -> Result<WorldNpcCensus, String>
         }
         targets.push(WorldNpcTarget {
             self_id: sid,
+            wire_template_id: tmpl.display_id.unwrap_or(sid),
             name: tmpl.name.clone(),
             title: tmpl.title.clone(),
             kind: tmpl.kind.clone(),
             x,
             y,
             z,
+            territory_spots: territory_map.get(&sid).cloned().unwrap_or_default(),
             roles,
         });
     }
@@ -846,12 +948,25 @@ fn fast_teleport_and_sync(
 fn open_npc_dialog(
     client: &mut C4WireClient,
     target: &WorldNpcTarget,
-    known_npcs: &mut HashMap<i32, (i32, i32, i32, i32)>,
-    last_tp: &mut Option<(i32, i32)>,
+    known_npcs: &mut HashMap<i32, Vec<(i32, i32, i32, i32)>>,
+    last_tp: &mut Option<(i32, i32, i32)>,
     timeout: Duration,
 ) -> Result<(i32, String), String> {
-    let need_tp = match (known_npcs.get(&target.self_id), *last_tp) {
-        (Some(&(_, nx, ny, _)), Some((px, py))) => dist_2d(nx, ny, px, py) > 30.0,
+    let pick_closest = |map: &HashMap<i32, Vec<(i32, i32, i32, i32)>>, t: &WorldNpcTarget| {
+        map.get(&t.wire_template_id).and_then(|rows| {
+            rows.iter()
+                .copied()
+                .min_by(|a, b| {
+                    let da = dist_2d(a.1, a.2, t.x, t.y).powi(2) + f64::from(a.3 - t.z).powi(2);
+                    let db = dist_2d(b.1, b.2, t.x, t.y).powi(2) + f64::from(b.3 - t.z).powi(2);
+                    da.total_cmp(&db)
+                })
+        })
+    };
+    let need_tp = match (pick_closest(known_npcs, target), *last_tp) {
+        (Some((_, nx, ny, nz)), Some((px, py, pz))) => {
+            dist_2d(nx, ny, px, py) > 30.0 || (nz - pz).abs() > 150
+        }
         _ => true,
     };
     if need_tp {
@@ -860,27 +975,81 @@ fn open_npc_dialog(
         for p in client.packets_from(seq_tp) {
             if p.opcode == Some(0x16) {
                 if let Ok(n) = decode_npc_info_header(&p.body) {
-                    let prev = known_npcs.get(&n.template_id);
-                    let replace = match prev {
-                        None => true,
-                        Some(&(_, ox, oy, _)) => {
-                            dist_2d(n.x, n.y, target.x, target.y)
-                                < dist_2d(ox, oy, target.x, target.y)
-                        }
-                    };
-                    if replace {
-                        known_npcs.insert(n.template_id, (n.object_id, n.x, n.y, n.z));
+                    let entries = known_npcs.entry(n.template_id).or_default();
+                    if let Some(existing) = entries.iter_mut().find(|e| e.0 == n.object_id) {
+                        *existing = (n.object_id, n.x, n.y, n.z);
+                    } else {
+                        entries.push((n.object_id, n.x, n.y, n.z));
                     }
                 }
             }
         }
-        *last_tp = Some((target.x, target.y));
+        *last_tp = Some((target.x, target.y, target.z));
     }
 
-    let (obj_id, nx, ny, nz) = known_npcs
-        .get(&target.self_id)
-        .copied()
-        .ok_or_else(|| "not_in_aoi".to_string())?;
+    let found = if target.territory_spots.is_empty() {
+        pick_closest(known_npcs, target).filter(|&(_, nx, ny, nz)| {
+            dist_2d(nx, ny, target.x, target.y) <= 600.0 && (nz - target.z).abs() <= 400
+        })
+    } else {
+        let mut hit = pick_closest(known_npcs, target);
+        if hit.is_none() {
+            for &(tx, ty, tz) in target.territory_spots.iter().skip(1) {
+                let seq_tp = fast_teleport_and_sync(client, tx, ty, tz, timeout)?;
+                known_npcs.clear();
+                for p in client.packets_from(seq_tp) {
+                    if p.opcode == Some(0x16) {
+                        if let Ok(n) = decode_npc_info_header(&p.body) {
+                            let entries = known_npcs.entry(n.template_id).or_default();
+                            if let Some(existing) = entries.iter_mut().find(|e| e.0 == n.object_id) {
+                                *existing = (n.object_id, n.x, n.y, n.z);
+                            } else {
+                                entries.push((n.object_id, n.x, n.y, n.z));
+                            }
+                        }
+                    }
+                }
+                *last_tp = Some((tx, ty, tz));
+                if let Some(cand) = known_npcs.get(&target.wire_template_id).and_then(|rows| {
+                    rows.iter().copied().min_by(|a, b| {
+                        dist_2d(a.1, a.2, tx, ty).total_cmp(&dist_2d(b.1, b.2, tx, ty))
+                    })
+                }) {
+                    hit = Some(cand);
+                    break;
+                }
+            }
+        }
+        hit
+    };
+    let (obj_id, mut nx, mut ny, mut nz) = found.ok_or_else(|| "not_in_aoi".to_string())?;
+    if !target.territory_spots.is_empty()
+        && last_tp.is_none_or(|(px, py, pz)| dist_2d(nx, ny, px, py) > 150.0 || (nz - pz).abs() > 150)
+    {
+        let seq_close = fast_teleport_and_sync(client, nx, ny, nz, timeout)?;
+        known_npcs.clear();
+        for p in client.packets_from(seq_close) {
+            if p.opcode == Some(0x16) {
+                if let Ok(n) = decode_npc_info_header(&p.body) {
+                    let entries = known_npcs.entry(n.template_id).or_default();
+                    if let Some(existing) = entries.iter_mut().find(|e| e.0 == n.object_id) {
+                        *existing = (n.object_id, n.x, n.y, n.z);
+                    } else {
+                        entries.push((n.object_id, n.x, n.y, n.z));
+                    }
+                }
+            }
+        }
+        *last_tp = Some((nx, ny, nz));
+        if let Some(&(_, ux, uy, uz)) = known_npcs
+            .get(&target.wire_template_id)
+            .and_then(|rows| rows.iter().find(|r| r.0 == obj_id))
+        {
+            nx = ux;
+            ny = uy;
+            nz = uz;
+        }
+    }
 
     let seq_talk = client.next_seq();
     select_target(client, obj_id, nx, ny, nz, timeout)
@@ -926,8 +1095,8 @@ fn npc_label(t: &WorldNpcTarget) -> String {
 fn check_single_target(
     client: &mut C4WireClient,
     target: &WorldNpcTarget,
-    known_npcs: &mut HashMap<i32, (i32, i32, i32, i32)>,
-    last_tp: &mut Option<(i32, i32)>,
+    known_npcs: &mut HashMap<i32, Vec<(i32, i32, i32, i32)>>,
+    last_tp: &mut Option<(i32, i32, i32)>,
     timeout: Duration,
     bucket: &mut SweepBucket,
 ) {
@@ -978,6 +1147,12 @@ fn check_single_target(
                 let pkt = client
                     .wait_packet(seq_bp, timeout, |p| p.opcode == Some(0x11))
                     .map_err(|_| format!("trade_bypass({cmd})_no_0x11"))?;
+                // Consume trailing ActionFailed (0x25) barrier so subsequent steps never read it stale.
+                let _ = client.wait_packet(
+                    pkt.seq.saturating_add(1),
+                    Duration::from_millis(500),
+                    |p| p.opcode == Some(0x25),
+                );
                 let count = decode_purchase_list_count(&pkt.body)?;
                 if count == 0 {
                     return Err(format!("buy_list_empty({cmd})"));
@@ -986,6 +1161,11 @@ fn check_single_target(
                 let pkt = client
                     .wait_packet(seq_bp, timeout, |p| p.opcode == Some(0xd0))
                     .map_err(|_| format!("trade_bypass({cmd})_no_0xd0"))?;
+                let _ = client.wait_packet(
+                    pkt.seq.saturating_add(1),
+                    Duration::from_millis(500),
+                    |p| p.opcode == Some(0x25),
+                );
                 let count = decode_multisell_list_count(&pkt.body)?;
                 if count == 0 {
                     return Err(format!("multisell_list_empty({cmd})"));
@@ -1051,7 +1231,7 @@ fn check_single_target(
             let actor_id = client.actor_id();
             let ack_teleport_if_moved =
                 |client: &mut C4WireClient,
-                 last_tp: &mut Option<(i32, i32)>,
+                 last_tp: &mut Option<(i32, i32, i32)>,
                  tp_seq: u64|
                  -> Result<(), String> {
                     *last_tp = None;
@@ -1119,12 +1299,16 @@ fn check_single_target(
                         matches!(p.opcode, Some(0x25 | 0x0f)) || is_self_teleport_pkt(p, actor_id)
                     })
                     .map_err(|_| format!("ziggurat_no_reply({z_cmd})"))?;
+                let is_outside_ziggurat = matches!(target.self_id, 8095..=8102 | 8114..=8119);
                 if pkt.opcode == Some(0x28) {
-                    // Best-effort barrier sync before returning the Ziggurat violation error.
-                    let _ = ack_teleport_if_moved(client, last_tp, pkt.seq);
-                    return Err("ziggurat_allowed_unregistered_teleport_0x28".to_string());
-                }
-                if pkt.opcode == Some(0x0f) {
+                    // Best-effort barrier sync before returning any violation error.
+                    ack_teleport_if_moved(client, last_tp, pkt.seq)?;
+                    if is_outside_ziggurat {
+                        return Err("ziggurat_allowed_unregistered_teleport_0x28".to_string());
+                    }
+                } else if !is_outside_ziggurat {
+                    return Err(format!("exit_ziggurat_refused_exit(op={:?})", pkt.opcode));
+                } else if pkt.opcode == Some(0x0f) {
                     check_html_reply(client, &pkt, &z_cmd)?;
                 }
             } else if target.roles.is_gatekeeper {
@@ -1183,8 +1367,19 @@ fn check_single_target(
                     match pkt.opcode {
                         Some(0x28) => ack_teleport_if_moved(client, last_tp, pkt.seq)?,
                         Some(0x0f) => check_html_reply(client, &pkt, &bs_cmd)?,
+                        Some(0x11) => {
+                            let _ = decode_purchase_list_count(&pkt.body)?;
+                        }
+                        Some(0x10) => {
+                            let _ = decode_sell_list_entries(&pkt.body)?;
+                        }
+                        Some(0xd0) => {
+                            if decode_multisell_list_count(&pkt.body)? == 0 {
+                                return Err(format!("blacksmith_multisell_empty({bs_cmd})"));
+                            }
+                        }
                         Some(0x25) => return Err(format!("blacksmith_refused_0x25({bs_cmd})")),
-                        _ => {}
+                        other => return Err(format!("blacksmith_unexpected_op({bs_cmd}):{other:?}")),
                     }
                 }
             } else if target.roles.is_guild_master {
@@ -1205,11 +1400,45 @@ fn check_single_target(
                 match pkt.opcode {
                     Some(0x28) => ack_teleport_if_moved(client, last_tp, pkt.seq)?,
                     Some(0x0f) => check_html_reply(client, &pkt, &gm_cmd)?,
+                    Some(0x11) => {
+                        let _ = decode_purchase_list_count(&pkt.body)?;
+                    }
+                    Some(0x10) => {
+                        let _ = decode_sell_list_entries(&pkt.body)?;
+                    }
+                    Some(0xd0) => {
+                        if decode_multisell_list_count(&pkt.body)? == 0 {
+                            return Err(format!("guild_master_multisell_empty({gm_cmd})"));
+                        }
+                    }
                     Some(0x25) => return Err(format!("guild_master_refused_0x25({gm_cmd})")),
-                    _ => {}
+                    other => return Err(format!("guild_master_unexpected_op({gm_cmd}):{other:?}")),
                 }
             } else {
-                let Some(svc_cmd) = find_first_prefix(SERVICE_BYPASS_PREFIXES) else {
+                // Keep the sweep character unregistered for Seven Signs so outside Ziggurat
+                // access-denial checks stay honest across the entire spatial tour.
+                let Some(svc_cmd) = all_bypasses
+                    .iter()
+                    .find(|c| {
+                        let l = c.to_ascii_lowercase();
+                        l.starts_with("seven-signs ")
+                            && (l.contains("record") || l.contains("status") || l.contains("info"))
+                    })
+                    .cloned()
+                    .or_else(|| {
+                        all_bypasses
+                            .iter()
+                            .find(|c| {
+                                let l = c.to_ascii_lowercase();
+                                let head = l.split_whitespace().next().unwrap_or("");
+                                !l.starts_with("seven-signs join")
+                                    && SERVICE_BYPASS_PREFIXES.iter().any(|p| head.starts_with(p))
+                            })
+                            .cloned()
+                    })
+                    .or_else(|| find_first_prefix(SERVICE_BYPASS_PREFIXES))
+                    .or_else(|| (target.self_id == 90_002).then(|| quest_link.clone()).flatten())
+                else {
                     return Err(format!("service_missing_bypass(kind={})", target.kind));
                 };
                 let seq_bp = client.next_seq();
@@ -1225,8 +1454,31 @@ fn check_single_target(
                 match pkt.opcode {
                     Some(0x28) => ack_teleport_if_moved(client, last_tp, pkt.seq)?,
                     Some(0x0f) => check_html_reply(client, &pkt, &svc_cmd)?,
+                    Some(0x11) => {
+                        let _ = decode_purchase_list_count(&pkt.body)?;
+                    }
+                    Some(0x10) => {
+                        let _ = decode_sell_list_entries(&pkt.body)?;
+                    }
+                    Some(0xd0) => {
+                        if decode_multisell_list_count(&pkt.body)? == 0 {
+                            return Err(format!("service_multisell_empty({svc_cmd})"));
+                        }
+                    }
+                    Some(0x41 | 0x42) => {
+                        let (_, _, count) = decode_wh_header_any(&pkt.body)
+                            .map_err(|e| format!("service_wh_decode({svc_cmd}):{e}"))?;
+                        if count < 0 {
+                            return Err(format!("service_wh_negative_count({svc_cmd}):{count}"));
+                        }
+                    }
                     Some(0x25) => return Err(format!("service_refused_0x25({svc_cmd})")),
-                    _ => {}
+                    Some(0x8a | 0xe2 | 0xe5 | 0xf5) => {
+                        if pkt.body.len() < 5 {
+                            return Err(format!("service_short_pkt({svc_cmd}):len={}", pkt.body.len()));
+                        }
+                    }
+                    other => return Err(format!("service_unexpected_op({svc_cmd}):{other:?}")),
                 }
             }
             Ok(())
@@ -1291,11 +1543,1101 @@ fn click_quest_link(
     Ok(())
 }
 
+/// Decodes the first `(object_id, self_id, amount, price)` row from `SellList (0x10)`.
+fn decode_sell_list_entries(body: &[u8]) -> Result<Vec<(i32, i32, u32, u32)>, String> {
+    if body.len() < 11 || body[0] != 0x10 {
+        return Err(format!("short or wrong SellList (0x10) len={}", body.len()));
+    }
+    let count = i16::from_le_bytes([body[9], body[10]]);
+    if count < 0 {
+        return Err(format!("negative SellList count {count}"));
+    }
+    let mut off = 11usize;
+    let mut out = Vec::with_capacity(count as usize);
+    for _ in 0..count {
+        if off + 32 > body.len() {
+            return Err("truncated SellList (0x10) entry".to_string());
+        }
+        let obj_id = i32::from_le_bytes([body[off + 2], body[off + 3], body[off + 4], body[off + 5]]);
+        let self_id = i32::from_le_bytes([body[off + 6], body[off + 7], body[off + 8], body[off + 9]]);
+        let amount = u32::from_le_bytes([body[off + 10], body[off + 11], body[off + 12], body[off + 13]]);
+        let price = u32::from_le_bytes([body[off + 28], body[off + 29], body[off + 30], body[off + 31]]);
+        out.push((obj_id, self_id, amount, price));
+        off += 32;
+    }
+    Ok(out)
+}
+
+fn send_buy_one(client: &mut C4WireClient, list_id: i32, self_id: i32, amount: i32) -> Result<(), String> {
+    let mut buf = Vec::with_capacity(17);
+    buf.push(0x1f);
+    buf.extend_from_slice(&list_id.to_le_bytes());
+    buf.extend_from_slice(&1i32.to_le_bytes());
+    buf.extend_from_slice(&self_id.to_le_bytes());
+    buf.extend_from_slice(&amount.to_le_bytes());
+    client.send_raw(&buf)
+}
+
+fn send_sell_one(client: &mut C4WireClient, list_id: i32, obj_id: i32, self_id: i32, amount: i32) -> Result<(), String> {
+    let mut buf = Vec::with_capacity(21);
+    buf.push(0x1e);
+    buf.extend_from_slice(&list_id.to_le_bytes());
+    buf.extend_from_slice(&1i32.to_le_bytes());
+    buf.extend_from_slice(&obj_id.to_le_bytes());
+    buf.extend_from_slice(&self_id.to_le_bytes());
+    buf.extend_from_slice(&amount.to_le_bytes());
+    client.send_raw(&buf)
+}
+
+fn send_wh_transfer(client: &mut C4WireClient, opcode: u8, obj_id: i32, amount: i32) -> Result<(), String> {
+    let mut buf = Vec::with_capacity(13);
+    buf.push(opcode);
+    buf.extend_from_slice(&1i32.to_le_bytes());
+    buf.extend_from_slice(&obj_id.to_le_bytes());
+    buf.extend_from_slice(&amount.to_le_bytes());
+    client.send_raw(&buf)
+}
+
+fn send_multisell_choose(client: &mut C4WireClient, list_id: i32, entry_id: i32, amount: i32) -> Result<(), String> {
+    let mut buf = Vec::with_capacity(13);
+    buf.push(0xa7);
+    buf.extend_from_slice(&list_id.to_le_bytes());
+    buf.extend_from_slice(&entry_id.to_le_bytes());
+    buf.extend_from_slice(&amount.to_le_bytes());
+    client.send_raw(&buf)
+}
+
+pub(super) fn decode_wh_header_any(body: &[u8]) -> Result<(i16, i32, i16), String> {
+    if !matches!(body.first().copied(), Some(0x41 | 0x42)) {
+        return Err(format!("unexpected warehouse list opcode {:?}", body.first()));
+    }
+    let mut normalized = body.to_vec();
+    normalized[0] = 0x42;
+    decode_warehouse_withdrawal_header(&normalized).map_err(|e| format!("decode wh header: {e:?}"))
+}
+
+fn lookup_item_base_price(data_dir: &Path, target_self_id: i32) -> Result<i64, String> {
+    fn walk(dir: &Path, target_self_id: i32) -> Result<Option<i64>, String> {
+        let entries = fs::read_dir(dir).map_err(|e| format!("read_dir {}: {e}", dir.display()))?;
+        for entry in entries {
+            let entry = entry.map_err(|e| format!("dir entry: {e}"))?;
+            let path = entry.path();
+            if path.is_dir() {
+                if let Some(p) = walk(&path, target_self_id)? {
+                    return Ok(Some(p));
+                }
+            } else if path.extension().and_then(|e| e.to_str()) == Some("json") {
+                let raw = fs::read_to_string(&path)
+                    .map_err(|e| format!("read {}: {e}", path.display()))?;
+                let Ok(val) = serde_json::from_str::<Value>(&raw) else {
+                    continue;
+                };
+                if let Some(arr) = val.as_array() {
+                    for item in arr {
+                        let sid = item.get("selfId").and_then(Value::as_i64).unwrap_or(-1);
+                        if sid == i64::from(target_self_id) {
+                            let price = item
+                                .get("template")
+                                .and_then(|t| t.get("price"))
+                                .and_then(Value::as_f64)
+                                .unwrap_or(0.0);
+                            return Ok(Some(price.round() as i64));
+                        }
+                    }
+                }
+            }
+        }
+        Ok(None)
+    }
+    walk(&data_dir.join("Items"), target_self_id)?
+        .ok_or_else(|| format!("base price not found in data/Items for selfId={target_self_id}"))
+}
+
+fn db_char_adena_and_item(db_path: &Path, char_name: &str, self_id: i32) -> Result<(i64, i64, i64), String> {
+    let conn = open_db_readonly(db_path)?;
+    let char_id: i64 = conn
+        .query_row(
+            "SELECT id FROM characters WHERE name = ?1",
+            [char_name],
+            |r| r.get(0),
+        )
+        .map_err(|e| format!("db lookup char {char_name}: {e}"))?;
+    let adena: i64 = conn
+        .query_row(
+            "SELECT COALESCE(SUM(amount), 0) FROM items WHERE characterId = ?1 AND selfId = 57 AND amount > 0",
+            [char_id],
+            |r| r.get(0),
+        )
+        .map_err(|e| format!("db adena {char_name}: {e}"))?;
+    let qty: i64 = conn
+        .query_row(
+            "SELECT COALESCE(SUM(amount), 0) FROM items WHERE characterId = ?1 AND selfId = ?2 AND amount > 0",
+            rusqlite::params![char_id, self_id],
+            |r| r.get(0),
+        )
+        .map_err(|e| format!("db qty item {self_id}: {e}"))?;
+    Ok((char_id, adena, qty))
+}
+
+fn db_account_wh_qty(db_path: &Path, account: &str, self_id: i32) -> Result<i64, String> {
+    let conn = open_db_readonly(db_path)?;
+    conn.query_row(
+        "SELECT COALESCE(SUM(amount), 0) FROM account_warehouse_items WHERE accountName = ?1 COLLATE NOCASE AND selfId = ?2 AND amount > 0",
+        rusqlite::params![account, self_id],
+        |r| r.get(0),
+    )
+    .map_err(|e| format!("db wh qty {self_id}: {e}"))
+}
+
+fn talk_known_world_npc(
+    client: &mut C4WireClient,
+    self_id: i32,
+    x: i32,
+    y: i32,
+    z: i32,
+    timeout: Duration,
+) -> Result<(i32, String), String> {
+    let seq_tp = fast_teleport_and_sync(client, x, y, z, timeout)?;
+    let mut best: Option<(f64, i32, i32, i32, i32)> = None;
+    for p in client.packets_from(seq_tp) {
+        if p.opcode == Some(0x16) {
+            if let Ok(n) = decode_npc_info_header(&p.body) {
+                if n.template_id == self_id {
+                    let d = dist_2d(n.x, n.y, x, y) + f64::from((n.z - z).abs());
+                    if best.is_none_or(|b| d < b.0) {
+                        best = Some((d, n.object_id, n.x, n.y, n.z));
+                    }
+                }
+            }
+        }
+    }
+    let (_, obj_id, nx, ny, nz) = best.ok_or_else(|| format!("npc {self_id} not_in_aoi"))?;
+    let seq_talk = client.next_seq();
+    select_target(client, obj_id, nx, ny, nz, timeout)
+        .and_then(|()| client.action(obj_id, nx, ny, nz, false))?;
+    let pkt = client
+        .wait_packet(seq_talk, timeout, |p| p.opcode == Some(0x0f))
+        .map_err(|e| format!("npc {self_id} no_html: {e}"))?;
+    let html = decode_npc_html_message(&pkt.body).map_err(|e| format!("html_decode: {e:?}"))?;
+    let _ = client.wait_packet(pkt.seq.saturating_add(1), Duration::from_millis(500), |p| {
+        p.opcode == Some(0x25)
+    });
+    if html.npc_object_id != obj_id {
+        return Err(format!(
+            "npc {self_id} talk wrong obj_id: {} != {obj_id}",
+            html.npc_object_id
+        ));
+    }
+    Ok((obj_id, html.html))
+}
+
+struct DoubleLockSummary {
+    merchant_err: Option<String>,
+    combined_err: Option<String>,
+    service_err: Option<String>,
+}
+
+fn run_double_lock_transactions(
+    data_dir: &Path,
+    db_path: &Path,
+    game_port: u16,
+    timeout: Duration,
+) -> DoubleLockSummary {
+    let acc = "headless_dl";
+    let ch = "HeadlessCharDl";
+    let mut client = match ensure_char(game_port, acc, ch, timeout)
+        .and_then(|()| login_and_read(game_port, acc, true, 150, timeout))
+    {
+        Ok((c, _)) => c,
+        Err(e) => {
+            let msg = format!("double_lock setup failed: {e}");
+            return DoubleLockSummary {
+                merchant_err: Some(msg.clone()),
+                combined_err: Some(msg.clone()),
+                service_err: Some(msg),
+            };
+        }
+    };
+    let seq_adm = client.next_seq();
+    if let Err(e) = client
+        .say(".admin", 0, None)
+        .and_then(|()| client.wait_packet(seq_adm, timeout, |p| p.opcode == Some(0x0f)))
+        .and_then(|html_pkt| {
+            client.wait_packet(
+                html_pkt.seq.saturating_add(1),
+                timeout,
+                |p| p.opcode == Some(0x25),
+            )
+        })
+    {
+        let _ = client.logout_and_close_ack(timeout);
+        let msg = format!("double_lock .admin failed: {e}");
+        return DoubleLockSummary {
+            merchant_err: Some(msg.clone()),
+            combined_err: Some(msg.clone()),
+            service_err: Some(msg),
+        };
+    }
+
+    // 1. Merchant Double-Lock: insufficient-Adena refusal + real Buy (0x1f) + Sell (0x1e) + canonical C4 sell price + SQLite DB check.
+    let merchant_err = (|| -> Result<(), String> {
+        let (_, giran_html) = talk_known_world_npc(&mut client, 7082, 80_518, 147_873, -3_506, timeout)?;
+        let (buy_cmd, _) = find_trade_bypass(&giran_html)
+            .ok_or_else(|| "giran merchant 7082 missing buy-shop".to_string())?;
+        let seq_list = client.next_seq();
+        client.bypass(&buy_cmd)?;
+        let pl_pkt = client
+            .wait_packet(seq_list, timeout, |p| p.opcode == Some(0x11))
+            .map_err(|e| format!("7082 no 0x11: {e}"))?;
+        let _ = client.wait_packet(pl_pkt.seq.saturating_add(1), Duration::from_millis(500), |p| {
+            p.opcode == Some(0x25)
+        });
+        let pl = decode_purchase_list(&pl_pkt.body).map_err(|e| format!("decode 0x11: {e}"))?;
+        let &(item_self_id, unit_price) = pl
+            .entries
+            .iter()
+            .filter(|&&(_, p)| p > 0)
+            .min_by_key(|&&(_, p)| p)
+            .ok_or_else(|| "7082 purchase list has no positive-price item".to_string())?;
+
+        // Negative control: 0 Adena must emit an explicit refusal (0x25/0x4a/0x64) with no DB mutation.
+        let (_, adena_zero, qty_zero) = db_char_adena_and_item(db_path, ch, item_self_id)?;
+        if adena_zero >= unit_price {
+            return Err(format!("fresh char unexpectedly had {adena_zero} adena >= {unit_price}"));
+        }
+        let seq_neg = client.next_seq();
+        send_buy_one(&mut client, pl.list_id, item_self_id, 1)?;
+        client
+            .wait_packet(seq_neg, timeout, |p| matches!(p.opcode, Some(0x25 | 0x4a | 0x64)))
+            .map_err(|e| format!("7082 0-adena buy did not emit refusal: {e}"))?;
+        let (_, adena_after_neg, qty_after_neg) = db_char_adena_and_item(db_path, ch, item_self_id)?;
+        if adena_after_neg != adena_zero || qty_after_neg != qty_zero {
+            return Err(format!(
+                "insufficient-adena buy mutated DB: adena {adena_zero}->{adena_after_neg}, qty {qty_zero}->{qty_after_neg}"
+            ));
+        }
+
+        // Grant Adena via admin bypass (zero SQL seeding), then buy live and verify exact delta + DB.
+        let grant = (unit_price.saturating_mul(4)).max(50_000);
+        let seq_g = client.next_seq();
+        client.bypass(&format!("admin-give-adena {ch} {grant}"))?;
+        let _ = client.wait_packet(seq_g, timeout, |p| p.opcode == Some(0x1b))?;
+        let (_, adena_before, qty_before) = db_char_adena_and_item(db_path, ch, item_self_id)?;
+        let seq_buy = client.next_seq();
+        send_buy_one(&mut client, pl.list_id, item_self_id, 1)?;
+        let inv_pkt = client
+            .wait_packet(seq_buy, timeout, |p| p.opcode == Some(0x1b))
+            .map_err(|e| format!("7082 buy no 0x1b: {e}"))?;
+        let inv = decode_items_list(&inv_pkt.body).map_err(|e| format!("decode 0x1b: {e}"))?;
+        if !inv.items.iter().any(|it| it.item_id == item_self_id && it.amount >= 1) {
+            return Err(format!("7082 buy missing item {item_self_id} in ItemsList"));
+        }
+        let (_, adena_after_buy, qty_after_buy) = db_char_adena_and_item(db_path, ch, item_self_id)?;
+        if adena_before - adena_after_buy != unit_price {
+            return Err(format!(
+                "7082 buy adena delta mismatch: {adena_before} - {adena_after_buy} != {unit_price}"
+            ));
+        }
+        if qty_after_buy != qty_before + 1 {
+            return Err(format!("7082 buy DB qty mismatch: {qty_before} -> {qty_after_buy}"));
+        }
+
+        // Live Sell (0x1e) back to 7082: verify canonical C4 sell price (floor(base_price / 2)) independently from data/Items.
+        let base_price = lookup_item_base_price(data_dir, item_self_id)?;
+        let expected_sell_price = base_price / 2;
+        let seq_sl = client.next_seq();
+        client.bypass("sell-shop")?;
+        let sl_pkt = client
+            .wait_packet(seq_sl, timeout, |p| p.opcode == Some(0x10))
+            .map_err(|e| format!("7082 sell-shop no 0x10: {e}"))?;
+        let sell_rows = decode_sell_list_entries(&sl_pkt.body)?;
+        let &(obj_id, s_self_id, _, sell_price) = sell_rows
+            .iter()
+            .find(|r| r.1 == item_self_id && r.2 >= 1)
+            .ok_or_else(|| format!("7082 SellList missing bought item {item_self_id}"))?;
+        if i64::from(sell_price) != expected_sell_price {
+            return Err(format!(
+                "7082 sell price diverged from C4 base/2: got {sell_price}, expected {expected_sell_price} (base={base_price})"
+            ));
+        }
+        let seq_sell = client.next_seq();
+        send_sell_one(&mut client, 0, obj_id, s_self_id, 1)?;
+        let sell_inv_pkt = client
+            .wait_packet(seq_sell, timeout, |p| p.opcode == Some(0x1b))
+            .map_err(|e| format!("7082 sell no 0x1b: {e}"))?;
+        let sell_inv = decode_items_list(&sell_inv_pkt.body).map_err(|e| format!("7082 sell decode 0x1b: {e}"))?;
+        let wire_qty_after_sell: i64 = sell_inv
+            .items
+            .iter()
+            .filter(|it| it.item_id == item_self_id)
+            .map(|it| i64::from(it.amount))
+            .sum();
+        if wire_qty_after_sell != qty_before {
+            return Err(format!("7082 sell ItemsList qty mismatch: {wire_qty_after_sell} != {qty_before}"));
+        }
+        let (_, adena_after_sell, qty_after_sell) = db_char_adena_and_item(db_path, ch, item_self_id)?;
+        if adena_after_sell - adena_after_buy != expected_sell_price {
+            return Err(format!(
+                "7082 sell adena delta mismatch: {adena_after_buy} -> {adena_after_sell} expected +{expected_sell_price}"
+            ));
+        }
+        if qty_after_sell != qty_before {
+            return Err(format!("7082 sell DB qty mismatch: {qty_after_sell} != {qty_before}"));
+        }
+
+        // Also buy 1 item at starter-town merchant 7001 (Lector) for cross-town coverage.
+        let (_, ti_html) = talk_known_world_npc(&mut client, 7001, -86_385, 243_267, -3_717, timeout)?;
+        let (ti_buy, _) = find_trade_bypass(&ti_html)
+            .ok_or_else(|| "talking island merchant 7001 missing buy-shop".to_string())?;
+        let seq_ti_pl = client.next_seq();
+        client.bypass(&ti_buy)?;
+        let ti_pl_pkt = client
+            .wait_packet(seq_ti_pl, timeout, |p| p.opcode == Some(0x11))
+            .map_err(|e| format!("7001 no 0x11: {e}"))?;
+        let _ = client.wait_packet(ti_pl_pkt.seq.saturating_add(1), Duration::from_millis(500), |p| {
+            p.opcode == Some(0x25)
+        });
+        let ti_pl = decode_purchase_list(&ti_pl_pkt.body).map_err(|e| format!("7001 decode 0x11: {e}"))?;
+        let &(ti_item, ti_price) = ti_pl
+            .entries
+            .iter()
+            .filter(|&&(_, p)| p > 0)
+            .min_by_key(|&&(_, p)| p)
+            .ok_or_else(|| "7001 purchase list empty".to_string())?;
+        let (_, ti_ad_b, ti_q_b) = db_char_adena_and_item(db_path, ch, ti_item)?;
+        let seq_ti_buy = client.next_seq();
+        send_buy_one(&mut client, ti_pl.list_id, ti_item, 1)?;
+        let ti_inv_pkt = client
+            .wait_packet(seq_ti_buy, timeout, |p| p.opcode == Some(0x1b))
+            .map_err(|e| format!("7001 buy no 0x1b: {e}"))?;
+        let ti_inv = decode_items_list(&ti_inv_pkt.body).map_err(|e| format!("7001 decode 0x1b: {e}"))?;
+        if !ti_inv.items.iter().any(|it| it.item_id == ti_item && it.amount >= 1) {
+            return Err(format!("7001 buy missing item {ti_item} in ItemsList"));
+        }
+        let (_, ti_ad_a, ti_q_a) = db_char_adena_and_item(db_path, ch, ti_item)?;
+        if ti_ad_b - ti_ad_a != ti_price || ti_q_a != ti_q_b + 1 {
+            return Err(format!(
+                "7001 buy DB mismatch: adena {ti_ad_b}->{ti_ad_a} (price {ti_price}), qty {ti_q_b}->{ti_q_a}"
+            ));
+        }
+        Ok(())
+    })()
+    .err();
+
+    // 2. Combined Service+Quest Double-Lock: execute real Buy (0x1f) on BOTH 7001 & 7003 plus real Q258 quest accept in DB at 7001.
+    let combined_err = (|| -> Result<(), String> {
+        let seq_lv3 = client.next_seq();
+        client.bypass("admin-set-level 3")?;
+        let _ = client.wait_packet(seq_lv3, timeout, |p| p.opcode == Some(0x04))?;
+        for &(sid, x, y, z) in &[(7001, -86_385, 243_267, -3_717), (7003, -83_789, 240_799, -3_717)] {
+            let (obj_id, html) = talk_known_world_npc(&mut client, sid, x, y, z, timeout)?;
+            let (svc_cmd, _) = find_trade_bypass(&html)
+                .ok_or_else(|| format!("combined {sid} missing service bypass"))?;
+            let seq_s = client.next_seq();
+            client.bypass(&svc_cmd)?;
+            let s_pkt = client
+                .wait_packet(seq_s, timeout, |p| p.opcode == Some(0x11))
+                .map_err(|e| format!("combined {sid} service 0x11 failed: {e}"))?;
+            let _ = client.wait_packet(s_pkt.seq.saturating_add(1), Duration::from_millis(500), |p| {
+                p.opcode == Some(0x25)
+            });
+            let pl = decode_purchase_list(&s_pkt.body).map_err(|e| format!("combined {sid} decode 0x11: {e}"))?;
+            let &(c_item, c_price) = pl
+                .entries
+                .iter()
+                .filter(|&&(_, p)| p > 0)
+                .min_by_key(|&&(_, p)| p)
+                .ok_or_else(|| format!("combined {sid} returned empty buy list"))?;
+            let (_, ad_b, _) = db_char_adena_and_item(db_path, ch, c_item)?;
+            if ad_b < c_price {
+                let seq_gr = client.next_seq();
+                client.bypass(&format!("admin-give-adena {ch} {}", c_price.saturating_mul(2).max(10_000)))?;
+                let _ = client.wait_packet(seq_gr, timeout, |p| p.opcode == Some(0x1b))?;
+            }
+            let (_, ad_b, q_b) = db_char_adena_and_item(db_path, ch, c_item)?;
+            let seq_cb = client.next_seq();
+            send_buy_one(&mut client, pl.list_id, c_item, 1)?;
+            let cb_pkt = client
+                .wait_packet(seq_cb, timeout, |p| p.opcode == Some(0x1b))
+                .map_err(|e| format!("combined {sid} buy no 0x1b: {e}"))?;
+            let cb_inv = decode_items_list(&cb_pkt.body).map_err(|e| format!("combined {sid} decode 0x1b: {e}"))?;
+            if !cb_inv.items.iter().any(|it| it.item_id == c_item && it.amount >= 1) {
+                return Err(format!("combined {sid} buy missing item {c_item} in ItemsList"));
+            }
+            let (_, ad_a, q_a) = db_char_adena_and_item(db_path, ch, c_item)?;
+            if ad_b - ad_a != c_price || q_a != q_b + 1 {
+                return Err(format!(
+                    "combined {sid} buy DB mismatch: adena {ad_b}->{ad_a} (price {c_price}), qty {q_b}->{q_a}"
+                ));
+            }
+            let q_cmd = find_quest_link_bypass(&html, sid)
+                .ok_or_else(|| format!("combined {sid} missing quest link"))?;
+            click_quest_link(&mut client, obj_id, &q_cmd, timeout)?;
+            if sid == 7001 {
+                let seq_qs = client.next_seq();
+                client.bypass("quest 258 start")?;
+                let qs_pkt = client
+                    .wait_packet(seq_qs, timeout, |p| p.opcode == Some(0x0f))
+                    .map_err(|e| format!("7001 Q258 start no 0x0f: {e}"))?;
+                let _ = client.wait_packet(qs_pkt.seq.saturating_add(1), Duration::from_millis(500), |p| {
+                    p.opcode == Some(0x25)
+                });
+                let conn = open_db_readonly(db_path)?;
+                let q_state: String = conn
+                    .query_row(
+                        "SELECT cq.state FROM character_quests cq JOIN characters c ON c.id = cq.characterId WHERE c.name = ?1 AND cq.questId = 258",
+                        [ch],
+                        |r| r.get(0),
+                    )
+                    .map_err(|e| format!("7001 Q258 not persisted in character_quests: {e}"))?;
+                if q_state != "started" {
+                    return Err(format!("7001 Q258 unexpected state: {q_state}"));
+                }
+            }
+        }
+        Ok(())
+    })()
+    .err();
+
+    // 3. Service Categories Double-Lock: Warehouse deposit+withdraw+neg, Blacksmith 7300 dual-sword 0xa7,
+    //    Grand Master 7109 menu+neg, Doorman 12323 non-owner refusal, Gatekeeper 7080 Lv45 paid TP + DB coords.
+    let service_err = (|| -> Result<(), String> {
+        // Warehouse 7086 (Taurin, Giran): decode 0x41/0x42, deposit/withdraw Adena=100 + fee=30 + negative over-withdraw.
+        let (_, wh_html) = talk_known_world_npc(&mut client, 7086, 80_752, 146_400, -3_533, timeout)?;
+        if !wh_html.to_ascii_lowercase().contains("warehouse deposit") {
+            return Err("7086 missing warehouse deposit link".to_string());
+        }
+        let (_, ad_pre_wh, _) = db_char_adena_and_item(db_path, ch, 57)?;
+        let wh_pre = db_account_wh_qty(db_path, acc, 57)?;
+        let seq_dep_open = client.next_seq();
+        client.bypass("warehouse deposit")?;
+        let dep_list = client
+            .wait_packet(seq_dep_open, timeout, |p| p.opcode == Some(0x41))
+            .map_err(|e| format!("7086 deposit open 0x41 failed: {e}"))?;
+        let _ = client.wait_packet(dep_list.seq.saturating_add(1), Duration::from_millis(500), |p| {
+            p.opcode == Some(0x25)
+        });
+        let (wh_t_dep, _, wh_cnt_dep) = decode_wh_header_any(&dep_list.body)?;
+        if wh_t_dep != 1 || wh_cnt_dep < 1 {
+            return Err(format!("7086 unexpected 0x41 header: type={wh_t_dep} count={wh_cnt_dep}"));
+        }
+        let conn = open_db_readonly(db_path)?;
+        let adena_obj_id: i32 = conn
+            .query_row(
+                "SELECT i.id FROM items i JOIN characters c ON c.id = i.characterId WHERE c.name = ?1 AND i.selfId = 57 AND i.amount > 0 LIMIT 1",
+                [ch],
+                |r| r.get(0),
+            )
+            .map_err(|e| format!("lookup adena obj_id: {e}"))?;
+        drop(conn);
+        let seq_dep = client.next_seq();
+        send_wh_transfer(&mut client, 0x31, adena_obj_id, 100)?;
+        let _ = client
+            .wait_packet(seq_dep, timeout, |p| p.opcode == Some(0x1b))
+            .map_err(|e| format!("7086 deposit 0x31 no 0x1b: {e}"))?;
+        let wh_mid = db_account_wh_qty(db_path, acc, 57)?;
+        let (_, ad_mid_wh, _) = db_char_adena_and_item(db_path, ch, 57)?;
+        const WH_DEPOSIT_FEE: i64 = 30;
+        if wh_mid != wh_pre + 100 || ad_mid_wh != ad_pre_wh - 100 - WH_DEPOSIT_FEE {
+            return Err(format!(
+                "7086 deposit DB mismatch: wh {wh_pre}->{wh_mid}, bag adena {ad_pre_wh}->{ad_mid_wh} (expected fee={WH_DEPOSIT_FEE})"
+            ));
+        }
+
+        let seq_wd_open = client.next_seq();
+        client.bypass("warehouse withdraw")?;
+        let wd_list = client
+            .wait_packet(seq_wd_open, timeout, |p| p.opcode == Some(0x42))
+            .map_err(|e| format!("7086 withdraw open 0x42 failed: {e}"))?;
+        let _ = client.wait_packet(wd_list.seq.saturating_add(1), Duration::from_millis(500), |p| {
+            p.opcode == Some(0x25)
+        });
+        let (wh_t_wd, _, wh_cnt_wd) = decode_wh_header_any(&wd_list.body)?;
+        if wh_t_wd != 1 || wh_cnt_wd < 1 {
+            return Err(format!("7086 unexpected 0x42 header: type={wh_t_wd} count={wh_cnt_wd}"));
+        }
+        let conn = open_db_readonly(db_path)?;
+        let wh_obj_id: i32 = conn
+            .query_row(
+                "SELECT id FROM account_warehouse_items WHERE accountName = ?1 COLLATE NOCASE AND selfId = 57 AND amount > 0 LIMIT 1",
+                [acc],
+                |r| r.get(0),
+            )
+            .map_err(|e| format!("lookup wh adena obj_id: {e}"))?;
+        drop(conn);
+        // Negative control: over-withdraw 999_999 must be refused with DB unchanged.
+        let seq_wd_neg = client.next_seq();
+        send_wh_transfer(&mut client, 0x32, wh_obj_id, 999_999)?;
+        client
+            .wait_packet(seq_wd_neg, timeout, |p| matches!(p.opcode, Some(0x25 | 0x64)))
+            .map_err(|e| format!("7086 over-withdraw not refused: {e}"))?;
+        if db_account_wh_qty(db_path, acc, 57)? != wh_mid {
+            return Err("7086 over-withdraw mutated account_warehouse_items".to_string());
+        }
+        let seq_wd = client.next_seq();
+        send_wh_transfer(&mut client, 0x32, wh_obj_id, 100)?;
+        let _ = client
+            .wait_packet(seq_wd, timeout, |p| p.opcode == Some(0x1b))
+            .map_err(|e| format!("7086 withdraw 0x32 no 0x1b: {e}"))?;
+        let wh_post = db_account_wh_qty(db_path, acc, 57)?;
+        let (_, ad_post_wh, _) = db_char_adena_and_item(db_path, ch, 57)?;
+        if wh_post != wh_pre || ad_post_wh != ad_pre_wh - WH_DEPOSIT_FEE {
+            return Err(format!(
+                "7086 withdraw DB mismatch: wh {wh_post}!={wh_pre}, bag adena {ad_post_wh}!={}",
+                ad_pre_wh - WH_DEPOSIT_FEE
+            ));
+        }
+
+        // Blacksmith 7300 (Pushkin, Giran): negative 0xa7 refusal, then buy 2x Saber (123) at 7084 and forge Saber*Saber (2516).
+        let (_, _) = talk_known_world_npc(&mut client, 7300, 77_458, 148_169, -3_595, timeout)?;
+        let seq_ms_neg = client.next_seq();
+        client.bypass("multisell 7300")?;
+        let ms_neg_pkt = client
+            .wait_packet(seq_ms_neg, timeout, |p| p.opcode == Some(0xd0))
+            .map_err(|e| format!("7300 multisell no 0xd0: {e}"))?;
+        // Drain trailing ActionFailed (0x25) emitted after MultiSellList (0xd0)
+        // so the invalid-0xa7 negative control below cannot match a stale 0x25.
+        let _ = client.wait_packet(
+            ms_neg_pkt.seq.saturating_add(1),
+            Duration::from_millis(400),
+            |p| p.opcode == Some(0x25),
+        );
+        let ms_neg = decode_multi_sell_list(&ms_neg_pkt.body).map_err(|e| format!("7300 decode 0xd0: {e:?}"))?;
+        if ms_neg.entries.is_empty() {
+            return Err("7300 multisell returned 0 entries".to_string());
+        }
+        let seq_ms_fail = client.next_seq();
+        send_multisell_choose(&mut client, 7300, 100_000, 1)?;
+        client
+            .wait_packet(seq_ms_fail, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("7300 missing-ingredient 0xa7 not refused with 0x25: {e}"))?;
+        let (_, _, dual_pre) = db_char_adena_and_item(db_path, ch, 2516)?;
+        if dual_pre != 0 {
+            return Err(format!("7300 missing-ingredient 0xa7 created 2516: {dual_pre}"));
+        }
+
+        // Buy 2x Saber (123) live from Weapon Trader Graham (7084), zero SQL seeding.
+        let seq_gr_saber = client.next_seq();
+        client.bypass(&format!("admin-give-adena {ch} 2000000"))?;
+        let _ = client.wait_packet(seq_gr_saber, timeout, |p| p.opcode == Some(0x1b))?;
+        let (_, w_html) = talk_known_world_npc(&mut client, 7084, 79_747, 146_492, -3_518, timeout)?;
+        let (w_buy_cmd, _) = find_trade_bypass(&w_html)
+            .ok_or_else(|| "7084 missing buy-shop bypass".to_string())?;
+        let seq_wpl = client.next_seq();
+        client.bypass(&w_buy_cmd)?;
+        let wpl_pkt = client
+            .wait_packet(seq_wpl, timeout, |p| p.opcode == Some(0x11))
+            .map_err(|e| format!("7084 no 0x11: {e}"))?;
+        let _ = client.wait_packet(wpl_pkt.seq.saturating_add(1), Duration::from_millis(400), |p| {
+            p.opcode == Some(0x25)
+        });
+        let wpl = decode_purchase_list(&wpl_pkt.body).map_err(|e| format!("7084 decode 0x11: {e}"))?;
+        if !wpl.entries.iter().any(|&(id, _)| id == 123) {
+            return Err("7084 purchase list missing Saber (123)".to_string());
+        }
+        let (_, _, saber_pre) = db_char_adena_and_item(db_path, ch, 123)?;
+        for _ in 0..2 {
+            let seq_sb = client.next_seq();
+            send_buy_one(&mut client, wpl.list_id, 123, 1)?;
+            let _ = client.wait_packet(seq_sb, timeout, |p| p.opcode == Some(0x1b))
+                .map_err(|e| format!("7084 Saber buy no 0x1b: {e}"))?;
+        }
+        let (_, _, saber_mid) = db_char_adena_and_item(db_path, ch, 123)?;
+        if saber_mid != saber_pre + 2 {
+            return Err(format!("7084 Saber DB qty mismatch: {saber_pre} -> {saber_mid}"));
+        }
+
+        let (_, _) = talk_known_world_npc(&mut client, 7300, 77_458, 148_169, -3_595, timeout)?;
+        let seq_ms = client.next_seq();
+        client.bypass("multisell 7300")?;
+        let _ = client.wait_packet(seq_ms, timeout, |p| p.opcode == Some(0xd0))
+            .map_err(|e| format!("7300 reopen multisell no 0xd0: {e}"))?;
+        let seq_choose = client.next_seq();
+        send_multisell_choose(&mut client, 7300, 100_000, 1)?;
+        let ch_inv_pkt = client
+            .wait_packet(seq_choose, timeout, |p| p.opcode == Some(0x1b))
+            .map_err(|e| format!("7300 dual-sword 0xa7 no 0x1b: {e}"))?;
+        let ch_inv = decode_items_list(&ch_inv_pkt.body).map_err(|e| format!("7300 decode 0x1b: {e}"))?;
+        if !ch_inv.items.iter().any(|it| it.item_id == 2516 && it.amount >= 1) {
+            return Err("7300 dual-sword 0xa7 missing Saber*Saber (2516) in ItemsList".to_string());
+        }
+        let (_, _, dual_post) = db_char_adena_and_item(db_path, ch, 2516)?;
+        let (_, _, saber_post) = db_char_adena_and_item(db_path, ch, 123)?;
+        if dual_post != dual_pre + 1 || saber_post != saber_pre {
+            return Err(format!(
+                "7300 0xa7 DB mismatch: 2516 {dual_pre}->{dual_post}, 123 {saber_pre}->{saber_post}"
+            ));
+        }
+
+        // Grand Master 7109 (Hannavalt, Giran): view-only menu + refuse direct questless transfer (autoClassMaster=false).
+        let (gm_obj, _) = talk_known_world_npc(&mut client, 7109, 85_655, 146_471, -3_399, timeout)?;
+        let seq_gm = client.next_seq();
+        client.bypass("change-class menu")?;
+        let gm_pkt = client
+            .wait_packet(seq_gm, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| format!("7109 change-class menu no 0x0f: {e}"))?;
+        let gm_html = decode_npc_html_message(&gm_pkt.body).map_err(|e| format!("7109 decode: {e:?}"))?;
+        if gm_html.npc_object_id != gm_obj || !gm_html.html.to_ascii_lowercase().contains("change-class") {
+            return Err("7109 change-class menu missing class transfer links".to_string());
+        }
+        // Raise to Lv 20 so the FIRST_PROFESSION_MIN_LEVEL gate does not shadow the
+        // quest / autoClassMaster=false refusal at Hannavalt (7109).
+        let seq_lv20 = client.next_seq();
+        client.bypass("admin-set-level 20")?;
+        let _ = client
+            .wait_packet(seq_lv20, timeout, |p| p.opcode == Some(0x04))
+            .map_err(|e| format!("7109 set level 20 no 0x04: {e}"))?;
+        let seq_gm_neg = client.next_seq();
+        client.bypass("change-class 1")?;
+        let gm_ref_pkt = client
+            .wait_packet(seq_gm_neg, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| format!("7109 questless change-class 1 no 0x0f refusal: {e}"))?;
+        let gm_ref_html = decode_npc_html_message(&gm_ref_pkt.body)
+            .map_err(|e| format!("7109 refusal decode: {e:?}"))?;
+        let gm_rl = gm_ref_html.html.to_ascii_lowercase();
+        if gm_ref_html.npc_object_id != gm_obj
+            || gm_rl.contains("at least level")
+            || (!gm_rl.contains("profession quest") && !gm_rl.contains("autoclassmaster"))
+        {
+            return Err(format!(
+                "7109 questless change-class 1 returned wrong refusal: obj={} html={}",
+                gm_ref_html.npc_object_id,
+                gm_ref_html.html.chars().take(160).collect::<String>()
+            ));
+        }
+        let conn = open_db_readonly(db_path)?;
+        let gm_cls: i32 = conn
+            .query_row("SELECT classId FROM characters WHERE name = ?1", [ch], |r| r.get(0))
+            .map_err(|e| format!("7109 db classId: {e}"))?;
+        drop(conn);
+        if gm_cls != 0 {
+            return Err(format!("7109 mutated classId to {gm_cls} with autoClassMaster=false"));
+        }
+
+        // Doorman 12323 (Aden Inner Doorman): click door control -> verify explicit non-owner clan refusal.
+        let (dm_obj, dm_html) = talk_known_world_npc(&mut client, 12323, 149_208, 4_339, -440, timeout)?;
+        if !dm_html.to_ascii_lowercase().contains("castle-chamberlain door") {
+            return Err("12323 doorman missing castle door controls".to_string());
+        }
+        let seq_dm = client.next_seq();
+        client.bypass("castle-chamberlain door open all")?;
+        let dm_rep = client
+            .wait_packet(seq_dm, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| format!("12323 door click no 0x0f non-owner refusal: {e}"))?;
+        let dm_txt = decode_npc_html_message(&dm_rep.body)
+            .map_err(|e| format!("12323 decode refusal: {e:?}"))?;
+        let dl = dm_txt.html.to_ascii_lowercase();
+        if dm_txt.npc_object_id != dm_obj
+            || dl.contains("opened")
+            || dl.contains("doors are now open")
+            || !dl.contains("only the castle owner clan")
+        {
+            return Err(format!(
+                "12323 unexpected non-owner reply: obj={} (expected {dm_obj}) html={}",
+                dm_txt.npc_object_id, dm_txt.html
+            ));
+        }
+
+        // Gatekeeper 7080 (Clarissa, Giran): raise to Lv 45 (> Lv 40 newbie free-TP cap) and verify paid teleport fee + coords.
+        let seq_lv45 = client.next_seq();
+        client.bypass("admin-set-level 45")?;
+        let _ = client.wait_packet(seq_lv45, timeout, |p| p.opcode == Some(0x04))?;
+        let (_, ad_pre_tp, _) = db_char_adena_and_item(db_path, ch, 57)?;
+        let actor_id = client.actor_id();
+        let (_, _) = talk_known_world_npc(&mut client, 7080, 83_396, 147_904, -3_404, timeout)?;
+        let seq_gk = client.next_seq();
+        client.bypass("gatekeeper-teleport 25")?;
+        let tp_pkt = client
+            .wait_packet(seq_gk, timeout, |p| is_self_teleport_pkt(p, actor_id))
+            .map_err(|e| format!("7080 teleport to Dion no 0x28: {e}"))?;
+        let tp = decode_teleport_to_location(&tp_pkt.body).map_err(|e| format!("decode 0x28: {e:?}"))?;
+        complete_teleport_barrier(&mut client, tp_pkt.seq, timeout)?;
+        if dist_2d(tp.x, tp.y, 15_670, 142_983) > 500.0 {
+            return Err(format!("7080 teleport coord mismatch: got ({},{},{})", tp.x, tp.y, tp.z));
+        }
+        let (_, ad_post_tp, _) = db_char_adena_and_item(db_path, ch, 57)?;
+        if ad_pre_tp <= ad_post_tp {
+            return Err(format!(
+                "7080 Lv45 paid teleport did not deduct Adena: {ad_pre_tp} -> {ad_post_tp}"
+            ));
+        }
+
+        Ok(())
+    })()
+    .err();
+
+    let _ = client.logout_and_close_ack(timeout);
+    let service_err = service_err.or_else(|| {
+        let conn = match open_db_readonly(db_path) {
+            Ok(c) => c,
+            Err(e) => return Some(format!("7080 post-logout DB open failed: {e}")),
+        };
+        let (lx, ly): (i32, i32) = match conn.query_row(
+            "SELECT locX, locY FROM characters WHERE name = ?1",
+            [ch],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        ) {
+            Ok(p) => p,
+            Err(e) => return Some(format!("7080 post-logout DB loc lookup failed: {e}")),
+        };
+        if dist_2d(lx, ly, 15_670, 142_983) > 600.0 {
+            return Some(format!("7080 post-logout DB loc ({lx},{ly}) not persisted near Dion"));
+        }
+        None
+    });
+    DoubleLockSummary {
+        merchant_err,
+        combined_err,
+        service_err,
+    }
+}
+
 /// Runs the 4-worker live TCP sweep across all spawned peaceful merchant, service, combined, and
-/// active-quest NPCs on the already-running isolated `town_npcs` server.
+/// active-quest NPCs on the already-running isolated `town_npcs` server, plus Double-Lock E2E
+/// transactions (Buy/Sell, Warehouse deposit/withdraw, Multisell, Class dialog, Gatekeeper TP,
+/// Doorman, and combined service+quest transitions) verified against read-only SQLite.
+fn db_char_exp(db_path: &Path, char_name: &str) -> Result<i64, String> {
+    let conn = open_db_readonly(db_path)?;
+    conn.query_row(
+        "SELECT COALESCE(exp, 0) FROM characters WHERE name = ?1",
+        [char_name],
+        |r| r.get(0),
+    )
+    .map_err(|e| format!("db_char_exp({char_name}): {e}"))
+}
+
+fn db_quest_row(
+    db_path: &Path,
+    char_name: &str,
+    quest_id: i32,
+) -> Result<Option<(String, String)>, String> {
+    let conn = open_db_readonly(db_path)?;
+    match conn.query_row(
+        "SELECT q.state, q.variables FROM character_quests q          JOIN characters c ON c.id = q.characterId          WHERE c.name = ?1 AND q.questId = ?2",
+        rusqlite::params![char_name, quest_id],
+        |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+    ) {
+        Ok(row) => Ok(Some(row)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(format!("db_quest_row({char_name}, q{quest_id}): {e}")),
+    }
+}
+
+fn quest_list_ids(client: &mut C4WireClient, timeout: Duration) -> Result<Vec<i32>, String> {
+    let seq = client.next_seq();
+    client.quest_list()?;
+    let pkt = client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x80))
+        .map_err(|e| format!("wait QuestList (0x80): {e}"))?;
+    let entries = decode_quest_list(&pkt.body).map_err(|e| format!("decode 0x80: {e:?}"))?;
+    Ok(entries.into_iter().map(|e| e.quest_id).collect())
+}
+
+fn quest_var_cond(vars_json: &str) -> i32 {
+    serde_json::from_str::<Value>(vars_json)
+        .ok()
+        .and_then(|v| {
+            let c = v.get("cond")?;
+            c.as_i64()
+                .or_else(|| c.as_str().and_then(|s| s.parse::<i64>().ok()))
+        })
+        .and_then(|n| i32::try_from(n).ok())
+        .unwrap_or(0)
+}
+
+fn talk_and_click_quest_npc(
+    client: &mut C4WireClient,
+    npc_id: i32,
+    x: i32,
+    y: i32,
+    z: i32,
+    timeout: Duration,
+) -> Result<(i32, String), String> {
+    let (obj_id, html) = talk_known_world_npc(client, npc_id, x, y, z, timeout)?;
+    let sub_link = extract_all_bypasses(&html).into_iter().find(|cmd| {
+        let lower = cmd.to_ascii_lowercase();
+        lower == format!("html {npc_id}-quest") || lower.starts_with("gatekeeper-quest")
+    });
+    let final_html = if let Some(q_cmd) = sub_link {
+        let seq_q = client.next_seq();
+        client.bypass(&q_cmd)?;
+        let pkt = client
+            .wait_packet(seq_q, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| format!("npc {npc_id} quest link no 0x0f({q_cmd}): {e}"))?;
+        let _ = client.wait_packet(pkt.seq.saturating_add(1), Duration::from_millis(400), |p| {
+            p.opcode == Some(0x25)
+        });
+        let q_html = decode_npc_html_message(&pkt.body)
+            .map_err(|e| format!("npc {npc_id} quest decode 0x0f: {e:?}"))?;
+        if q_html.npc_object_id != obj_id {
+            return Err(format!(
+                "npc {npc_id} quest reply wrong obj_id: {} != {obj_id}",
+                q_html.npc_object_id
+            ));
+        }
+        q_html.html
+    } else {
+        let lower = html.to_ascii_lowercase();
+        if !lower.contains("<html")
+            || lower.contains("greetings, traveler")
+            || lower.contains("what brings you here today")
+        {
+            let snip: String = html.chars().take(160).collect();
+            return Err(format!("npc {npc_id} missing quest link in html={snip:?}"));
+        }
+        html
+    };
+    Ok((obj_id, final_html))
+}
+
+/// Sends a positive quest bypass and strictly drains the full `[NpcHtmlMessage 0x0f, ActionFailed 0x25]`
+/// reply barrier (skipping any preceding `QuestList 0x80` emitted by `handle_bypass_quest`).
+fn send_quest_bypass_expect_html(
+    client: &mut C4WireClient,
+    expected_obj_id: i32,
+    cmd: &str,
+    timeout: Duration,
+) -> Result<String, String> {
+    let seq = client.next_seq();
+    client.bypass(cmd)?;
+    let pkt = client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x0f))
+        .map_err(|e| format!("bypass({cmd}) wait 0x0f: {e}"))?;
+    let _ = client
+        .wait_packet(pkt.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| format!("bypass({cmd}) wait trailing 0x25: {e}"))?;
+    let h = decode_npc_html_message(&pkt.body)
+        .map_err(|e| format!("bypass({cmd}) decode 0x0f: {e:?}"))?;
+    if h.npc_object_id != expected_obj_id {
+        return Err(format!(
+            "bypass({cmd}) wrong obj_id: {} != {expected_obj_id}",
+            h.npc_object_id
+        ));
+    }
+    Ok(h.html)
+}
+
+/// Sends a negative-control quest bypass expected to be silently rejected (`html_opt == None`),
+/// then synchronizes deterministically with an ordered `QuestList (0x63 -> 0x80)` round-trip barrier
+/// instead of waiting out the full timeout or swallowing socket errors.
+fn send_rejected_quest_bypass(
+    client: &mut C4WireClient,
+    cmd: &str,
+    timeout: Duration,
+) -> Result<Vec<i32>, String> {
+    let seq = client.next_seq();
+    client.bypass(cmd)?;
+    let seq_ql = client.next_seq();
+    client.quest_list()?;
+    let ql_pkt = client
+        .wait_packet(seq_ql, timeout, |p| p.opcode == Some(0x80))
+        .map_err(|e| format!("rejected bypass({cmd}) sync QuestList (0x80): {e}"))?;
+    if let Some(bad) = client
+        .packets_from(seq)
+        .take_while(|p| p.seq < ql_pkt.seq)
+        .find(|p| p.opcode == Some(0x0f))
+    {
+        return Err(format!(
+            "rejected bypass({cmd}) unexpectedly emitted NpcHtmlMessage (0x0f, len={})",
+            bad.body.len()
+        ));
+    }
+    let entries = decode_quest_list(&ql_pkt.body)
+        .map_err(|e| format!("rejected bypass({cmd}) decode 0x80: {e:?}"))?;
+    Ok(entries.into_iter().map(|e| e.quest_id).collect())
+}
+
+fn run_world_active_quest_e2e(
+    db_path: &Path,
+    game_port: u16,
+    timeout: Duration,
+) -> Result<String, String> {
+    let acc = "headless_wqdl";
+    let ch = "HeadlessWqDl1";
+    let (mut client, _) = ensure_char(game_port, acc, ch, timeout)
+        .and_then(|()| login_and_read(game_port, acc, true, 150, timeout))?;
+
+    let res = (|| -> Result<String, String> {
+        let seq_adm = client.next_seq();
+        client.say(".admin", 0, None)?;
+        let adm_pkt = client.wait_packet(seq_adm, timeout, |p| p.opcode == Some(0x0f))?;
+        let _ = client.wait_packet(adm_pkt.seq.saturating_add(1), timeout, |p| {
+            p.opcode == Some(0x25)
+        });
+
+        let set_level = |c: &mut C4WireClient, lvl: i32| -> Result<(), String> {
+            let seq = c.next_seq();
+            c.bypass(&format!("admin-set-level {lvl}"))?;
+            let _ = c.wait_packet(seq, timeout, |p| p.opcode == Some(0x04))?;
+            let _ = c.wait_packet(seq, Duration::from_millis(300), |p| p.opcode == Some(0x25));
+            Ok(())
+        };
+
+        // --- Q153 (Deliver Goods — scripted multi-NPC quest, 100% deterministic) ---
+        // Negative control 1: Lv1 refused at Arnold (7041).
+        let (arnold_lv1_obj, lv1_html) =
+            talk_and_click_quest_npc(&mut client, 7041, -82_319, 244_709, -3_727, timeout)?;
+        if lv1_html.contains("bypass -h quest 153 start") {
+            return Err("q153_lv1_offered_start_link".to_string());
+        }
+        let lv1_ids = send_rejected_quest_bypass(&mut client, "quest 153 start", timeout)?;
+        let _ = arnold_lv1_obj;
+        if lv1_ids.contains(&153) || db_quest_row(db_path, ch, 153)?.is_some() {
+            return Err("q153_lv1_accepted_illegally".to_string());
+        }
+
+        // Accept Q153 at Lv2.
+        set_level(&mut client, 2)?;
+        let (arnold_obj, offer_html) =
+            talk_and_click_quest_npc(&mut client, 7041, -82_319, 244_709, -3_727, timeout)?;
+        if !offer_html.contains("quest 153 start") {
+            return Err(format!("q153_lv2_missing_start_link: {offer_html:.160}"));
+        }
+        let _ = send_quest_bypass_expect_html(&mut client, arnold_obj, "quest 153 start", timeout)?;
+        if !quest_list_ids(&mut client, timeout)?.contains(&153) {
+            return Err("q153_not_in_quest_list_after_start".to_string());
+        }
+        let (st0, vars0) = db_quest_row(db_path, ch, 153)?
+            .ok_or_else(|| "q153_missing_db_row_after_start".to_string())?;
+        if !st0.eq_ignore_ascii_case("started") || quest_var_cond(&vars0) != 1 {
+            return Err(format!("q153_bad_start_db_state: state={st0} vars={vars0}"));
+        }
+        for parcel in [1012, 1013, 1014, 1015] {
+            let (_, _, q) = db_char_adena_and_item(db_path, ch, parcel)?;
+            if q != 1 {
+                return Err(format!("q153_missing_start_parcel_{parcel}: qty={q}"));
+            }
+        }
+
+        // Negative control 2: premature turn-in at Arnold (7041) before deliveries.
+        let exp_pre = db_char_exp(db_path, ch)?;
+        let _ = talk_and_click_quest_npc(&mut client, 7041, -82_319, 244_709, -3_727, timeout)?;
+        let (st_prem, vars_prem) = db_quest_row(db_path, ch, 153)?
+            .ok_or_else(|| "q153_row_lost_on_premature_talk".to_string())?;
+        let (_, _, rings_prem) = db_char_adena_and_item(db_path, ch, 875)?;
+        if !st_prem.eq_ignore_ascii_case("started")
+            || quest_var_cond(&vars_prem) != 1
+            || rings_prem != 0
+            || db_char_exp(db_path, ch)? != exp_pre
+        {
+            return Err("q153_premature_turnin_mutated_state".to_string());
+        }
+
+        // Complete all 3 deliveries: Jackson (7002), Silvia (7003), Rant (7054).
+        let (_, _, ss_pre) = db_char_adena_and_item(db_path, ch, 1835)?;
+        let _ = talk_and_click_quest_npc(&mut client, 7002, -86_733, 242_918, -3_717, timeout)?;
+        let _ = talk_and_click_quest_npc(&mut client, 7003, -83_789, 240_799, -3_717, timeout)?;
+        let _ = talk_and_click_quest_npc(&mut client, 7054, -81_895, 243_917, -3_721, timeout)?;
+        for receipt in [1016, 1017, 1018] {
+            let (_, _, q) = db_char_adena_and_item(db_path, ch, receipt)?;
+            if q != 1 {
+                return Err(format!("q153_missing_receipt_{receipt}: qty={q}"));
+            }
+        }
+        let (_, _, ss_post) = db_char_adena_and_item(db_path, ch, 1835)?;
+        if ss_post - ss_pre != 3 {
+            return Err(format!("q153_silvia_soulshot_delta: {ss_pre} -> {ss_post}"));
+        }
+        let (_, vars_d) = db_quest_row(db_path, ch, 153)?
+            .ok_or_else(|| "q153_missing_db_row_after_deliveries".to_string())?;
+        if quest_var_cond(&vars_d) != 2 {
+            return Err(format!("q153_cond_not_2_after_deliveries: vars={vars_d}"));
+        }
+
+        // Final turn-in at Arnold (7041): consume parcels/receipts, grant 2x 875 + 600 EXP, COMPLETED.
+        let (_, _, rings_pre) = db_char_adena_and_item(db_path, ch, 875)?;
+        let _ = talk_and_click_quest_npc(&mut client, 7041, -82_319, 244_709, -3_727, timeout)?;
+        let (st_done, _) = db_quest_row(db_path, ch, 153)?
+            .ok_or_else(|| "q153_missing_db_row_after_turnin".to_string())?;
+        if !st_done.eq_ignore_ascii_case("completed") {
+            return Err(format!("q153_not_completed_after_turnin: state={st_done}"));
+        }
+        if quest_list_ids(&mut client, timeout)?.contains(&153) {
+            return Err("q153_still_in_quest_list_after_completion".to_string());
+        }
+        for spent in [1012, 1013, 1014, 1015, 1016, 1017, 1018] {
+            let (_, _, q) = db_char_adena_and_item(db_path, ch, spent)?;
+            if q != 0 {
+                return Err(format!("q153_item_not_consumed_{spent}: qty={q}"));
+            }
+        }
+        let (_, _, rings_post) = db_char_adena_and_item(db_path, ch, 875)?;
+        let exp_post = db_char_exp(db_path, ch)?;
+        if rings_post - rings_pre != 2 || exp_post - exp_pre != 600 {
+            return Err(format!(
+                "q153_reward_mismatch: rings={rings_pre}->{rings_post} exp={exp_pre}->{exp_post}"
+            ));
+        }
+
+        // Negative control 3: already-completed refusal.
+        let (arnold_re_obj, re_html) =
+            talk_and_click_quest_npc(&mut client, 7041, -82_319, 244_709, -3_727, timeout)?;
+        if re_html.contains("quest 153 start") {
+            return Err("q153_completed_offered_restart".to_string());
+        }
+        let _ = send_rejected_quest_bypass(&mut client, "quest 153 start", timeout)?;
+        let _ = arnold_re_obj;
+        let (_, _, rings_re) = db_char_adena_and_item(db_path, ch, 875)?;
+        if rings_re != rings_post || db_char_exp(db_path, ch)? != exp_post {
+            return Err("q153_completed_replay_mutated_rewards".to_string());
+        }
+
+        // --- Q1011 (active recipe contract on newly included NPC 8263 Trader Liesel) ---
+        let (liesel_lv2_obj, l_lv2_html) =
+            talk_and_click_quest_npc(&mut client, 8263, 149_240, -57_400, -2_968, timeout)?;
+        if l_lv2_html.contains("quest 1011 start") {
+            return Err("q1011_lv2_offered_start_link".to_string());
+        }
+        let l_lv2_ids = send_rejected_quest_bypass(&mut client, "quest 1011 start", timeout)?;
+        let _ = liesel_lv2_obj;
+        if l_lv2_ids.contains(&1011) || db_quest_row(db_path, ch, 1011)?.is_some() {
+            return Err("q1011_lv2_accepted_illegally".to_string());
+        }
+
+        set_level(&mut client, 74)?;
+        let (liesel_obj, l_offer) =
+            talk_and_click_quest_npc(&mut client, 8263, 149_240, -57_400, -2_968, timeout)?;
+        if !l_offer.contains("quest 1011 start") {
+            return Err(format!("q1011_lv74_missing_start_link: {l_offer:.160}"));
+        }
+        let _ = send_quest_bypass_expect_html(&mut client, liesel_obj, "quest 1011 start", timeout)?;
+        if !quest_list_ids(&mut client, timeout)?.contains(&1011) {
+            return Err("q1011_not_in_quest_list_after_start".to_string());
+        }
+        let (l_st, _) = db_quest_row(db_path, ch, 1011)?
+            .ok_or_else(|| "q1011_missing_db_row_after_start".to_string())?;
+        if !l_st.eq_ignore_ascii_case("started") {
+            return Err(format!("q1011_bad_start_state: {l_st}"));
+        }
+        // Negative control: premature claim without kills must keep contract started.
+        let l_prem_ids = send_rejected_quest_bypass(&mut client, "quest 1011 claim", timeout)?;
+        let (l_st2, _) = db_quest_row(db_path, ch, 1011)?
+            .ok_or_else(|| "q1011_missing_row_after_premature_claim".to_string())?;
+        if !l_prem_ids.contains(&1011) || !l_st2.eq_ignore_ascii_case("started") {
+            return Err(format!("q1011_premature_claim_changed_state: {l_st2}"));
+        }
+        // Clean abandon.
+        let _ = send_quest_bypass_expect_html(&mut client, liesel_obj, "quest 1011 abandon", timeout)?;
+        if quest_list_ids(&mut client, timeout)?.contains(&1011) {
+            return Err("q1011_still_in_quest_list_after_abandon".to_string());
+        }
+        if let Some((st_ab, _)) = db_quest_row(db_path, ch, 1011)? {
+            if !st_ab.eq_ignore_ascii_case("created") {
+                return Err(format!("q1011_abandon_left_state: {st_ab}"));
+            }
+        }
+
+        Ok("e2e=Q153(completed,rings=0->2,exp+600,ss+3,3_neg_ctrl)+Q1011(8263_accept,neg_ctrl,abandon)".to_string())
+    })();
+
+    let _ = client.logout_and_close_ack(timeout);
+    res
+}
+
 pub fn run_world_npc_sweep(
     ctx: &mut OracleCtx,
     data_dir: &Path,
+    db_path: &Path,
     game_port: u16,
     timeout: Duration,
 ) {
@@ -1386,8 +2728,8 @@ pub fn run_world_npc_sweep(
                     return;
                 }
 
-                let mut known_npcs: HashMap<i32, (i32, i32, i32, i32)> = HashMap::new();
-                let mut last_tp: Option<(i32, i32)> = None;
+                let mut known_npcs: HashMap<i32, Vec<(i32, i32, i32, i32)>> = HashMap::new();
+                let mut last_tp: Option<(i32, i32, i32)> = None;
                 for target in chunk {
                     check_single_target(
                         &mut client,
@@ -1473,11 +2815,22 @@ pub fn run_world_npc_sweep(
         }
     };
 
+    let dl = run_double_lock_transactions(data_dir, db_path, game_port, timeout);
+    if let Some(err) = dl.merchant_err {
+        bucket.merchant_failed.push(format!("double_lock_buy_sell: {err}"));
+    }
+    if let Some(err) = dl.combined_err {
+        bucket.combined_failed.push(format!("double_lock_service_and_quest: {err}"));
+    }
+    if let Some(err) = dl.service_err {
+        bucket.service_failed.push(format!("double_lock_service_actions: {err}"));
+    }
+
     emit(
         ctx,
         "town_npcs::world_merchants_live_sweep",
         "npc.dynamic_service_npcs",
-        "merchants (BuyList 0x11 / MultiSell 0xd0)",
+        "merchants (BuyList 0x11 / MultiSell 0xd0 + Double-Lock Buy/Sell/DB)",
         bucket.merchant_passed,
         census.merchant_count,
         &bucket.merchant_failed,
@@ -1486,7 +2839,7 @@ pub fn run_world_npc_sweep(
         ctx,
         "town_npcs::world_combined_service_quest_live_sweep",
         "npc.dynamic_service_npcs",
-        "combined service+quest NPCs (service + Quest link)",
+        "combined service+quest NPCs (service + Quest link + Double-Lock)",
         bucket.combined_passed,
         census.combined_count,
         &bucket.combined_failed,
@@ -1496,7 +2849,7 @@ pub fn run_world_npc_sweep(
         "town_npcs::world_service_npcs_live_sweep",
         "npc.dynamic_service_npcs",
         &format!(
-            "service NPCs (wh={}, bs={}, gm={}, gk={}, other={})",
+            "service NPCs (wh={}, bs={}, gm={}, gk={}, other={} + Double-Lock)",
             census.warehouse_count,
             census.blacksmith_count,
             census.guild_master_count,
@@ -1521,11 +2874,18 @@ pub fn run_world_npc_sweep(
             census.unspawned_quest_npcs
         ));
     }
+    let e2e_summary = match run_world_active_quest_e2e(db_path, game_port, timeout) {
+        Ok(s) => s,
+        Err(err) => {
+            q_failed.push(format!("world_active_quest_e2e_failed: {err}"));
+            format!("e2e_failed({err})")
+        }
+    };
     emit(
         ctx,
         "town_npcs::world_active_quest_npcs_live_sweep",
         "quest.family_runtime_adapters",
-        "active quest NPCs",
+        &format!("active quest NPCs + {e2e_summary}"),
         bucket.quest_passed,
         census.quest_count,
         &q_failed,
@@ -1611,5 +2971,27 @@ mod tests {
         assert!(census.gatekeeper_count >= 40, "gatekeepers={}", census.gatekeeper_count);
         assert!(census.quest_count >= 100, "quest_npcs={}", census.quest_count);
         assert!(census.combined_count >= 30, "combined={}", census.combined_count);
+        assert!(
+            census.missing_quest_templates.is_empty(),
+            "missing_quest_templates={:?}",
+            census.missing_quest_templates
+        );
+        assert!(
+            census.unspawned_quest_npcs.is_empty(),
+            "unspawned_quest_npcs={:?}",
+            census.unspawned_quest_npcs
+        );
+        for active_id in [8263, 8274, 8538, 90_002, 7862, 7844, 7515, 12_084, 12_089] {
+            assert!(
+                census.active_quest_npc_ids.contains(&active_id),
+                "expected active quest npc {active_id}"
+            );
+        }
+        for inactive_id in [8147, 8453] {
+            assert!(
+                !census.active_quest_npc_ids.contains(&inactive_id),
+                "unexpected inactive recipe-catalog npc {inactive_id}"
+            );
+        }
     }
 }

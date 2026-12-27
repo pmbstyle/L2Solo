@@ -693,10 +693,11 @@ mod tests {
             50.0, true, 100.0, 100.0, false, false, false, 40.0, 40.0, 40.0, 2.0, 1.0,
             RESIST_STAT_NONE, Some(43.0),
         );
-        assert!((con_ch - 38.6370135).abs() < 1e-5, "CON resist mismatch: {}", con_ch);
-        assert!((men_ch - 39.6795522).abs() < 1e-5, "MEN resist mismatch: {}", men_ch);
-        assert!((wit_ch - 12.8886396).abs() < 1e-5, "WIT resist mismatch: {}", wit_ch);
-        assert!((none_ch - 52.0).abs() < 1e-9, "NONE resist mismatch: {}", none_ch);
+        // Magic formula uses sqrt(mAtk)/mDef * 11 = (10/100)*11 = 1.1 on top of base 50 * (1 + 3/75) = 52 -> 57.2.
+        assert!((con_ch - 57.2 * 0.743019486).abs() < 1e-4, "CON resist mismatch: {}", con_ch);
+        assert!((men_ch - 57.2 * 0.763068312).abs() < 1e-4, "MEN resist mismatch: {}", men_ch);
+        assert!((wit_ch - 57.2 * 0.247858454).abs() < 1e-4, "WIT resist mismatch: {}", wit_ch);
+        assert!((none_ch - 57.2).abs() < 1e-9, "NONE resist mismatch: {}", none_ch);
 
         // levelDepend: explicit 0 disables the level penalty; missing/non-finite
         // still resolves to the C4 default 2; explicit 2 applies the penalty.

@@ -214,9 +214,9 @@ def cleanseRemoved (es : List CleanEffect) (entry : CleanseEntry) : List CleanEf
 def cleanseKept (es : List CleanEffect) (entry : CleanseEntry) : List CleanEffect :=
   es.filter (fun e => !cleanseMatches e entry)
 
-/-- Cancel rate clamp(150 / (1 + level), 25, 75). -/
+/-- Cancel rate clamp(100 - 5 * level, 25, 75). -/
 def cancelRate (level : Nat) : Rat :=
-  max 25 (min 75 (150 / (1 + (level : Rat))))
+  max 25 (min 75 (100 - 5 * (level : Rat)))
 
 /-- Bane rate clamp(180 / (1 + level), 40, 95). -/
 def baneRate (level : Nat) : Rat :=
@@ -247,7 +247,7 @@ def inferNegateType (e : CleanEffect) : String :=
   else if e.debuff then "DEBUFF" else "BUFF"
 
 /-- Negate match: dispellable, type/category membership with STUN<->SHOCK and
-MUTE<->PHYSICAL_MUTE/MAGIC_MUTE aliases, and the magic-level power gate. -/
+MUTE<->PHYSICAL_MUTE/MAGIC_MUTE aliases, and the slot-level power gate. -/
 def negateMatches (e : CleanEffect) (negateStats : List String) (negatePower : Nat) : Bool :=
   -- Callers pass upper-cased category/negateStat strings (as JS upper-cases them).
   let upper := negateStats
@@ -256,7 +256,7 @@ def negateMatches (e : CleanEffect) (negateStats : List String) (negatePower : N
   let typeMatch := upper.contains ntype || upper.contains category ||
     (upper.contains "STUN" && category = "SHOCK") ||
     (upper.contains "MUTE" && (category = "PHYSICAL_MUTE" || category = "MAGIC_MUTE"))
-  let powerOk := negatePower = 0 || e.magicLevel = 0 || decide (e.magicLevel ≤ negatePower * 10)
+  let powerOk := negatePower = 0 || decide (e.level ≤ negatePower)
   e.dispellable && typeMatch && powerOk
 
 /-! ## Toggles -/

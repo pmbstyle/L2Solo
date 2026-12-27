@@ -21,6 +21,7 @@ pub const SLOT_HAIR: i32 = 16;
 const BEGINNER_SOULSHOT_ID: u32 = 5789;
 const BEGINNER_SPIRITSHOT_ID: u32 = 5790;
 const CLAN_AMBITION_SEAL_ID: u32 = 3870;
+const NOBLESSE_TIARA_ID: u32 = 7694;
 
 /// Returns `true` for C4 wearable categories (`Weapon.*` and `Armor.*`, including jewelry).
 #[inline]
@@ -49,6 +50,7 @@ pub fn is_drop_restricted(self_id: u32) -> bool {
     self_id == BEGINNER_SOULSHOT_ID
         || self_id == BEGINNER_SPIRITSHOT_ID
         || self_id == CLAN_AMBITION_SEAL_ID
+        || self_id == NOBLESSE_TIARA_ID
         || is_castle_regalia(self_id)
 }
 
@@ -84,6 +86,19 @@ pub fn plan_equip(
     item_id: i64,
     canonical_slot: i32,
 ) -> Option<EquipPlan> {
+    plan_equip_with_last_slot(equipped, item_id, canonical_slot, None)
+}
+
+/// Same as [`plan_equip`], except when both paired accessory slots (ears `1`/`2`
+/// or rings `4`/`5`) are already occupied, it replaces the slot other than
+/// `last_paired_slot` so equipping a 3rd ring/earring alternates instead of
+/// overwriting the same slot forever.
+pub fn plan_equip_with_last_slot(
+    equipped: &[EquippedSlotItem],
+    item_id: i64,
+    canonical_slot: i32,
+    last_paired_slot: Option<i32>,
+) -> Option<EquipPlan> {
     if !(0..=31).contains(&canonical_slot) {
         return None;
     }
@@ -106,6 +121,11 @@ pub fn plan_equip(
             };
             if slot_occupied_by_other(canonical_slot) && !slot_occupied_by_any(other) {
                 other
+            } else if slot_occupied_by_other(canonical_slot)
+                && slot_occupied_by_other(other)
+                && last_paired_slot == Some(canonical_slot)
+            {
+                other
             } else {
                 canonical_slot
             }
@@ -117,6 +137,11 @@ pub fn plan_equip(
                 SLOT_FINGER_R
             };
             if slot_occupied_by_other(canonical_slot) && !slot_occupied_by_any(other) {
+                other
+            } else if slot_occupied_by_other(canonical_slot)
+                && slot_occupied_by_other(other)
+                && last_paired_slot == Some(canonical_slot)
+            {
                 other
             } else {
                 canonical_slot
@@ -369,5 +394,96 @@ mod tests {
             pickup_capacity_refusal(10, 990.0, 80, 1000.0, true, true, 5.0, 3),
             Some(PickupRefusal::Weight)
         );
+    }
+
+    #[test]
+    fn paired_accessory_swap_alternates_slots_when_both_occupied() {
+        // Equip R1 -> SLOT_FINGER_R, R2 -> SLOT_FINGER_L, R3 -> alternates back to SLOT_FINGER_R,
+        // R1 re-equip -> alternates to SLOT_FINGER_L (displacing R2, keeping R3!).
+        let mut eq: Vec<EquippedSlotItem> = Vec::new();
+        let p1 = plan_equip_with_last_slot(&eq, 101, SLOT_FINGER_R, None).unwrap();
+        assert_eq!(p1.target_slot, SLOT_FINGER_R);
+        assert!(p1.unequip_ids.is_empty());
+        eq.push(EquippedSlotItem { item_id: 101, self_id: 116, slot: p1.target_slot, is_wearable: true });
+
+        let p2 = plan_equip_with_last_slot(&eq, 102, SLOT_FINGER_R, Some(p1.target_slot)).unwrap();
+        assert_eq!(p2.target_slot, SLOT_FINGER_L);
+        assert!(p2.unequip_ids.is_empty());
+        eq.push(EquippedSlotItem { item_id: 102, self_id: 875, slot: p2.target_slot, is_wearable: true });
+
+        // Both occupied, last = L -> replaces R (101).
+        let p3 = plan_equip_with_last_slot(&eq, 103, SLOT_FINGER_R, Some(p2.target_slot)).unwrap();
+        assert_eq!(p3.target_slot, SLOT_FINGER_R);
+        assert_eq!(p3.unequip_ids, vec![101]);
+        eq.retain(|it| !p3.unequip_ids.contains(&it.item_id));
+        eq.push(EquippedSlotItem { item_id: 103, self_id: 876, slot: p3.target_slot, is_wearable: true });
+
+        // Both occupied, last = R -> replaces L (102), keeping R3 (103)!
+        let p4 = plan_equip_with_last_slot(&eq, 101, SLOT_FINGER_R, Some(p3.target_slot)).unwrap();
+        assert_eq!(p4.target_slot, SLOT_FINGER_L);
+        assert_eq!(p4.unequip_ids, vec![102]);
+
+        // Also test canonical SLOT_FINGER_L with last = SLOT_FINGER_L -> replaces R.
+        let p4_alt = plan_equip_with_last_slot(&eq, 101, SLOT_FINGER_L, Some(SLOT_FINGER_L)).unwrap();
+        assert_eq!(p4_alt.target_slot, SLOT_FINGER_R);
+        assert_eq!(p4_alt.unequip_ids, vec![103]);
+
+        // Earrings behave identically for canonical SLOT_EAR_R and SLOT_EAR_L.
+        let ears = vec![
+            EquippedSlotItem { item_id: 201, self_id: 112, slot: SLOT_EAR_R, is_wearable: true },
+            EquippedSlotItem { item_id: 202, self_id: 113, slot: SLOT_EAR_L, is_wearable: true },
+        ];
+        let e_last_r = plan_equip_with_last_slot(&ears, 203, SLOT_EAR_R, Some(SLOT_EAR_R)).unwrap();
+        assert_eq!(e_last_r.target_slot, SLOT_EAR_L);
+        assert_eq!(e_last_r.unequip_ids, vec![202]);
+        let e_last_l = plan_equip_with_last_slot(&ears, 203, SLOT_EAR_R, Some(SLOT_EAR_L)).unwrap();
+        assert_eq!(e_last_l.target_slot, SLOT_EAR_R);
+        assert_eq!(e_last_l.unequip_ids, vec![201]);
+        let e_none = plan_equip_with_last_slot(&ears, 203, SLOT_EAR_R, None).unwrap();
+        assert_eq!(e_none.target_slot, SLOT_EAR_R);
+        assert_eq!(e_none.unequip_ids, vec![201]);
+        let e_canon_l = plan_equip_with_last_slot(&ears, 203, SLOT_EAR_L, Some(SLOT_EAR_L)).unwrap();
+        assert_eq!(e_canon_l.target_slot, SLOT_EAR_R);
+        assert_eq!(e_canon_l.unequip_ids, vec![201]);
+
+        // Out-of-range canonical slot stays rejected.
+        assert!(plan_equip_with_last_slot(&ears, 203, 32, Some(SLOT_EAR_R)).is_none());
+        assert!(plan_equip_with_last_slot(&ears, 203, -1, Some(SLOT_EAR_R)).is_none());
+        // Single-slot armor ignores last_paired_slot.
+        let chest = plan_equip_with_last_slot(&ears, 300, SLOT_CHEST, Some(SLOT_EAR_R)).unwrap();
+        assert_eq!(chest.target_slot, SLOT_CHEST);
+        assert!(chest.unequip_ids.is_empty());
+
+        // Kill slot-occupancy & conflict-branch mutants:
+        // 1) canonical free while `other` occupied -> must stay on canonical (not flip).
+        let only_l_ear = vec![EquippedSlotItem { item_id: 202, self_id: 113, slot: SLOT_EAR_L, is_wearable: true }];
+        assert_eq!(plan_equip_with_last_slot(&only_l_ear, 203, SLOT_EAR_R, Some(SLOT_EAR_R)).unwrap().target_slot, SLOT_EAR_R);
+        let only_l_ring = vec![EquippedSlotItem { item_id: 102, self_id: 875, slot: SLOT_FINGER_L, is_wearable: true }];
+        assert_eq!(plan_equip_with_last_slot(&only_l_ring, 103, SLOT_FINGER_R, Some(SLOT_FINGER_R)).unwrap().target_slot, SLOT_FINGER_R);
+        // 2) non-wearable in canonical slot must not count as occupying it; re-equipping self in slot must not unequip self.
+        let non_wearable = vec![EquippedSlotItem { item_id: 900, self_id: 57, slot: SLOT_FINGER_R, is_wearable: false }];
+        let p_nw = plan_equip_with_last_slot(&non_wearable, 901, SLOT_FINGER_R, Some(SLOT_FINGER_R)).unwrap();
+        assert_eq!(p_nw.target_slot, SLOT_FINGER_R);
+        assert!(p_nw.unequip_ids.is_empty());
+        let self_in_slot = vec![EquippedSlotItem { item_id: 901, self_id: 116, slot: SLOT_FINGER_R, is_wearable: true }];
+        let p_self = plan_equip_with_last_slot(&self_in_slot, 901, SLOT_FINGER_R, Some(SLOT_FINGER_R)).unwrap();
+        assert_eq!(p_self.target_slot, SLOT_FINGER_R);
+        assert!(p_self.unequip_ids.is_empty());
+        // 3) Equipping 1H weapon/shield unequips dual weapon; equipping chest/pants unequips full-body armor (ignoring non-weapon/non-full items).
+        let dual_and_full = vec![
+            EquippedSlotItem { item_id: 401, self_id: 2368, slot: SLOT_DUAL, is_wearable: true },
+            EquippedSlotItem { item_id: 402, self_id: 396, slot: SLOT_FULL_ARMOR, is_wearable: true },
+            EquippedSlotItem { item_id: 403, self_id: 116, slot: SLOT_FINGER_R, is_wearable: true },
+        ];
+        assert_eq!(plan_equip_with_last_slot(&dual_and_full, 500, SLOT_WEAPON, None).unwrap().unequip_ids, vec![401]);
+        assert_eq!(plan_equip_with_last_slot(&dual_and_full, 501, SLOT_SHIELD, None).unwrap().unequip_ids, vec![401]);
+        assert_eq!(plan_equip_with_last_slot(&dual_and_full, 502, SLOT_CHEST, None).unwrap().unequip_ids, vec![402]);
+        assert_eq!(plan_equip_with_last_slot(&dual_and_full, 503, SLOT_PANTS, None).unwrap().unequip_ids, vec![402]);
+    }
+
+    #[test]
+    fn noblesse_tiara_is_drop_restricted() {
+        assert!(is_drop_restricted(NOBLESSE_TIARA_ID));
+        assert!(!is_drop_restricted(6842));
     }
 }

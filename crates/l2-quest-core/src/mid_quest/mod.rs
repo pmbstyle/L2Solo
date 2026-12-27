@@ -419,18 +419,21 @@ mod batch_267_327;
 mod batch_330_334;
 mod batch_340_378;
 mod batch_385_635;
+mod batch_601_633;
 
 pub fn all_ids() -> Vec<i32> {
     let mut ids = Vec::with_capacity(
         batch_267_327::IDS.len()
             + batch_330_334::IDS.len()
             + batch_340_378::IDS.len()
-            + batch_385_635::IDS.len(),
+            + batch_385_635::IDS.len()
+            + batch_601_633::IDS.len(),
     );
     ids.extend_from_slice(batch_267_327::IDS);
     ids.extend_from_slice(batch_330_334::IDS);
     ids.extend_from_slice(batch_340_378::IDS);
     ids.extend_from_slice(batch_385_635::IDS);
+    ids.extend_from_slice(batch_601_633::IDS);
     ids
 }
 
@@ -439,6 +442,7 @@ pub fn meta(id: i32) -> Option<MidQuestMeta> {
         .or_else(|| batch_330_334::meta(id))
         .or_else(|| batch_340_378::meta(id))
         .or_else(|| batch_385_635::meta(id))
+        .or_else(|| batch_601_633::meta(id))
 }
 
 pub fn event_npcs(id: i32, event: &str) -> MidEventNpcs {
@@ -450,6 +454,8 @@ pub fn event_npcs(id: i32, event: &str) -> MidEventNpcs {
         batch_340_378::event_npcs(id, event)
     } else if batch_385_635::IDS.contains(&id) {
         batch_385_635::event_npcs(id, event)
+    } else if batch_601_633::IDS.contains(&id) {
+        batch_601_633::event_npcs(id, event)
     } else {
         MidEventNpcs::None
     }
@@ -464,6 +470,8 @@ pub fn can_talk(id: i32, ctx: &MidQuestContext) -> bool {
         batch_340_378::can_talk(id, ctx)
     } else if batch_385_635::IDS.contains(&id) {
         batch_385_635::can_talk(id, ctx)
+    } else if batch_601_633::IDS.contains(&id) {
+        batch_601_633::can_talk(id, ctx)
     } else {
         false
     }
@@ -483,6 +491,8 @@ pub fn on_event(
         batch_340_378::on_event(id, ctx, event, rng)
     } else if batch_385_635::IDS.contains(&id) {
         batch_385_635::on_event(id, ctx, event, rng)
+    } else if batch_601_633::IDS.contains(&id) {
+        batch_601_633::on_event(id, ctx, event, rng)
     } else {
         MidQuestOutcome::none()
     }
@@ -502,6 +512,8 @@ pub fn on_talk(
         batch_340_378::on_talk(id, ctx, npc_id, rng)
     } else if batch_385_635::IDS.contains(&id) {
         batch_385_635::on_talk(id, ctx, npc_id, rng)
+    } else if batch_601_633::IDS.contains(&id) {
+        batch_601_633::on_talk(id, ctx, npc_id, rng)
     } else {
         MidQuestOutcome::none()
     }
@@ -521,6 +533,8 @@ pub fn on_kill(
         batch_340_378::on_kill(id, ctx, npc_id, rng)
     } else if batch_385_635::IDS.contains(&id) {
         batch_385_635::on_kill(id, ctx, npc_id, rng)
+    } else if batch_601_633::IDS.contains(&id) {
+        batch_601_633::on_kill(id, ctx, npc_id, rng)
     } else {
         MidQuestOutcome::none()
     }
@@ -535,6 +549,8 @@ pub fn on_abort(id: i32, ctx: &MidQuestContext) -> MidQuestOutcome {
         batch_340_378::on_abort(id, ctx)
     } else if batch_385_635::IDS.contains(&id) {
         batch_385_635::on_abort(id, ctx)
+    } else if batch_601_633::IDS.contains(&id) {
+        batch_601_633::on_abort(id, ctx)
     } else {
         MidQuestOutcome::none()
     }
@@ -549,13 +565,13 @@ mod tests {
     }
 
     #[test]
-    fn all_17_mid_quests_have_unique_ids_and_valid_meta() {
+    fn all_27_mid_quests_have_unique_ids_and_valid_meta() {
         let ids = all_ids();
-        assert_eq!(ids.len(), 17);
+        assert_eq!(ids.len(), 27);
         let mut sorted = ids.clone();
         sorted.sort_unstable();
         sorted.dedup();
-        assert_eq!(sorted.len(), 17);
+        assert_eq!(sorted.len(), 27);
         for id in ids {
             let m = meta(id).expect("meta must exist for listed mid quest");
             assert_eq!(m.id, id);
@@ -744,5 +760,96 @@ mod tests {
                 z: -6781
             }
         )));
+    }
+
+    #[test]
+    fn series_600_quests_enforce_level_gates_drops_and_rewards() {
+        let cases: &[(i32, i32, i32, i32, i32, i64, &str)] = &[
+            (601, 8683, 1306, 71, 7188, 100, "reward"),
+            (602, 8683, 1304, 68, 7189, 100, "reward"),
+            (617, 8539, 1381, 74, 7264, 1000, "reward"),
+            (626, 8517, 1520, 60, 7169, 300, "reward_adena"),
+            (632, 8522, 1568, 63, 7542, 200, "reward"),
+            (633, 8388, 1557, 65, 7544, 200, "reward"),
+        ];
+        for &(qid, npc, mob, min_lv, qitem, cap, rew_ev) in cases {
+            let low = MidQuestContext { status: QuestStatus::Created, level: min_lv - 1, quest_adena_rate: 1.0, ..Default::default() };
+            assert!(on_event(qid, &low, "start", &mut fixed_rng(0.0)).actions.is_empty(), "Q{qid} below level must reject");
+            let ok = MidQuestContext { status: QuestStatus::Created, level: min_lv, quest_adena_rate: 1.0, ..Default::default() };
+            assert!(on_talk(qid, &ok, npc, &mut fixed_rng(0.0)).html.is_some_and(|h| h.contains(&format!("quest {qid} start"))), "Q{qid} eligible talk must offer start link");
+            let start = on_event(qid, &ok, "start", &mut fixed_rng(0.0));
+            assert!(!start.actions.is_empty(), "Q{qid} eligible must start");
+            let mut farming = MidQuestContext { status: QuestStatus::Started, level: min_lv, quest_adena_rate: 1.0, ..Default::default() };
+            farming.variables.insert("cond".to_owned(), "1".to_owned());
+            farming.item_counts.insert(qitem, cap - 1);
+            let kill = on_kill(qid, &farming, mob, &mut fixed_rng(0.0));
+            assert!(!kill.actions.is_empty(), "Q{qid} kill must drop {qitem}");
+            let mut ready = farming.clone();
+            ready.variables.insert("cond".to_owned(), "2".to_owned());
+            ready.item_counts.insert(qitem, cap);
+            let rew = on_event(qid, &ready, rew_ev, &mut fixed_rng(0.9));
+            let step = rew.actions.iter().find_map(|a| match a { MidQuestAction::ApplyStep(s) => Some(s), _ => None }).expect("reward step");
+            assert!(step.takes.contains(&(qitem, cap)), "Q{qid} reward must consume {qitem}");
+            assert!(!step.gives.is_empty(), "Q{qid} reward must grant items/adena");
+            assert_eq!(on_talk(qid, &ready, 99999, &mut fixed_rng(0.0)).html, None, "Q{qid} wrong NPC ignored");
+        }
+        // Q618 multi-NPC flow: Klein -> Hilda -> kill -> refine -> Klein
+        let mut q618 = MidQuestContext { status: QuestStatus::Created, level: 60, ..Default::default() };
+        assert!(!on_event(618, &q618, "start", &mut fixed_rng(0.0)).actions.is_empty());
+        q618.status = QuestStatus::Started;
+        q618.variables.insert("cond".to_owned(), "1".to_owned());
+        assert!(!on_event(618, &q618, "hilda_accept", &mut fixed_rng(0.0)).actions.is_empty());
+        q618.variables.insert("cond".to_owned(), "2".to_owned());
+        q618.item_counts.insert(7265, 49);
+        assert!(!on_kill(618, &q618, 1274, &mut fixed_rng(0.0)).actions.is_empty());
+        q618.variables.insert("cond".to_owned(), "3".to_owned());
+        q618.item_counts.insert(7265, 50);
+        assert!(!on_event(618, &q618, "refine", &mut fixed_rng(0.0)).actions.is_empty());
+        q618.variables.insert("cond".to_owned(), "4".to_owned());
+        q618.item_counts.insert(7266, 1);
+        let fin618 = on_event(618, &q618, "finish", &mut fixed_rng(0.0));
+        assert!(fin618.actions.iter().any(|a| matches!(a, MidQuestAction::ApplyStep(s) if s.gives.contains(&(7267, 1)))));
+        // Q623 & Q624 triple-item turn-ins
+        let mut q623 = MidQuestContext { status: QuestStatus::Started, level: 71, quest_adena_rate: 1.0, ..Default::default() };
+        q623.variables.insert("cond".to_owned(), "2".to_owned());
+        for iid in [7199, 7200, 7201] { q623.item_counts.insert(iid, 100); }
+        let r623 = on_event(623, &q623, "reward", &mut fixed_rng(0.9));
+        assert!(r623.actions.iter().any(|a| matches!(a, MidQuestAction::ApplyStep(s) if s.exp == 230_000 && s.sp == 18_250)));
+        let mut q624 = MidQuestContext { status: QuestStatus::Started, level: 73, ..Default::default() };
+        q624.variables.insert("cond".to_owned(), "3".to_owned());
+        for iid in [7202, 7203, 7204] { q624.item_counts.insert(iid, 50); }
+        let r624 = on_event(624, &q624, "reward", &mut fixed_rng(0.0));
+        assert!(r624.actions.iter().any(|a| matches!(a, MidQuestAction::ApplyStep(s) if s.gives.contains(&(7205, 1)) && s.gives.contains(&(7080, 1)))));
+        // Q627 Necromancer -> Enfeux -> Necromancer
+        let mut q627 = MidQuestContext { status: QuestStatus::Started, level: 60, quest_adena_rate: 1.0, ..Default::default() };
+        q627.variables.insert("cond".to_owned(), "2".to_owned());
+        q627.item_counts.insert(7171, 300);
+        assert!(on_event(627, &q627, "seal", &mut fixed_rng(0.0)).actions.iter().any(|a| matches!(a, MidQuestAction::ApplyStep(s) if s.gives.contains(&(7170, 1)))));
+        q627.item_counts.insert(7170, 1);
+        assert!(on_event(627, &q627, "enfeux", &mut fixed_rng(0.0)).actions.iter().any(|a| matches!(a, MidQuestAction::ApplyStep(s) if s.gives.contains(&(7172, 1)))));
+        q627.item_counts.insert(7172, 1);
+        assert!(on_event(627, &q627, "reward_enria", &mut fixed_rng(0.0)).actions.iter().any(|a| matches!(a, MidQuestAction::ApplyStep(s) if s.gives.contains(&(4042, 6)))));
+        // Q626 consumes all collected Blood of Saint (>300) on completion.
+        let mut q626_over = MidQuestContext { status: QuestStatus::Started, level: 60, quest_adena_rate: 1.0, ..Default::default() };
+        q626_over.variables.insert("cond".to_owned(), "2".to_owned());
+        q626_over.item_counts.insert(7169, 305);
+        assert!(on_event(626, &q626_over, "reward_exp", &mut fixed_rng(0.0)).actions.iter().any(|a| matches!(a, MidQuestAction::ApplyStep(s) if s.takes == vec![(7169, 305)])));
+        assert!(on_event(626, &q626_over, "reward_adena", &mut fixed_rng(0.0)).actions.iter().any(|a| matches!(a, MidQuestAction::ApplyStep(s) if s.takes == vec![(7169, 305)])));
+        // Q632 quit clears both quest items (preventing re-accept soft-lock) and cond=1 with 200 hearts can still turn in.
+        let mut q632_full = MidQuestContext { status: QuestStatus::Started, level: 63, quest_adena_rate: 1.0, ..Default::default() };
+        q632_full.variables.insert("cond".to_owned(), "1".to_owned());
+        q632_full.item_counts.insert(7542, 200);
+        q632_full.item_counts.insert(7543, 7);
+        assert!(on_talk(632, &q632_full, 8522, &mut fixed_rng(0.0)).html.is_some_and(|h| h.contains("quest 632 reward")));
+        assert!(on_event(632, &q632_full, "reward", &mut fixed_rng(0.0)).actions.iter().any(|a| matches!(a, MidQuestAction::ApplyStep(s) if s.takes == vec![(7542, 200)])));
+        assert!(on_event(632, &q632_full, "quit", &mut fixed_rng(0.0)).actions.iter().any(|a| matches!(a, MidQuestAction::ApplyStep(s) if s.takes == vec![(7542, 200), (7543, 7)] && s.status == QuestStatus::Created)));
+        // Q633 quit clears both quest items and cond=1 with 200 rib bones can still turn in.
+        let mut q633_full = MidQuestContext { status: QuestStatus::Started, level: 65, quest_adena_rate: 1.0, ..Default::default() };
+        q633_full.variables.insert("cond".to_owned(), "1".to_owned());
+        q633_full.item_counts.insert(7544, 200);
+        q633_full.item_counts.insert(7545, 5);
+        assert!(on_talk(633, &q633_full, 8388, &mut fixed_rng(0.0)).html.is_some_and(|h| h.contains("quest 633 reward")));
+        assert!(on_event(633, &q633_full, "reward", &mut fixed_rng(0.0)).actions.iter().any(|a| matches!(a, MidQuestAction::ApplyStep(s) if s.takes == vec![(7544, 200)])));
+        assert!(on_event(633, &q633_full, "quit", &mut fixed_rng(0.0)).actions.iter().any(|a| matches!(a, MidQuestAction::ApplyStep(s) if s.takes == vec![(7544, 200), (7545, 5)] && s.status == QuestStatus::Created)));
     }
 }

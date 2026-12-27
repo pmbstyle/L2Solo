@@ -571,6 +571,14 @@
       "label": "Mostrar nível dos monstros",
       "description": "Inclui os níveis dos monstros nas informações exibidas pelo cliente do jogo."
     },
+    "General.autoLearnSkills": {
+      "label": "Aprender habilidades automaticamente",
+      "description": "Concede automaticamente as habilidades liberadas ao subir de nível ou mudar de classe, sem visitar um mestre. Mantenha desativado para a progressão C4 original."
+    },
+    "General.autoClassMaster": {
+      "label": "Mudança automática de classe",
+      "description": "Oferece automaticamente a mudança de classe ao atingir o nível necessário, sem concluir as missões de profissão. Mantenha desativado para a progressão C4 original."
+    },
     "General.questRewardRate": {
       "label": "Multiplicador de recompensas de missões",
       "description": "Multiplica moeda, experiência e pontos de habilidade antes do perfil de progressão. A quantidade de itens de objetivo permanece igual."

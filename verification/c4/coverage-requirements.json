@@ -1834,7 +1834,7 @@
       ],
       "artifacts": [
         "verification/c4/reference-divergences.json",
-        "verification/c4/gen-crosscutting-catalog.mjs"
+        "crates/l2-base-c4-verifier/src/c4_checks/crosscutting_catalog.rs"
       ]
     },
     {
@@ -1906,7 +1906,7 @@
         "data.c4_table_schema"
       ],
       "artifacts": [
-        "verification/c4/data-audit/check_item_inventory_integrity.mjs",
+        "crates/l2-base-c4-verifier/src/c4_checks/item_inventory.rs",
         "verification/c4/data-audit/d2-baseline.json",
         "verification/c4/data-audit/grand-boss-lisvus-reference.json",
         "verification/c4/data-audit/README.md"

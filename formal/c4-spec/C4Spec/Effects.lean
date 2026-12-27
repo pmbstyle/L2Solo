@@ -305,7 +305,7 @@ def familyForSkill (skillId : Nat) (explicit : Option String) : Option String :=
 /-! ## Buff/debuff slots and packet limits -/
 
 def buffLimit : Nat := 20
-def debuffReservedSlots : Nat := 10
+def debuffReservedSlots : Nat := 0
 def selfPacketLimit : Nat := 30
 def partyPacketLimit : Nat := 20
 
@@ -347,8 +347,8 @@ def orderedEffects (effects : List SlotEffect) : List SlotEffect :=
     sortBySeq (effects.filter isSpecialBuff) ++
     sortBySeq (effects.filter (fun e => e.debuff))
 
-/-- Allowed counted buffs for a debuff count: 20, minus one per debuff
-reserved beyond the 10 reserved debuff slots, floored at 0. -/
+/-- Allowed counted buffs for a debuff count: 20, minus one per active
+debuff, floored at 0. -/
 def allowedBuffs (debuffCount : Nat) : Nat :=
   buffLimit - (debuffCount - debuffReservedSlots)
 

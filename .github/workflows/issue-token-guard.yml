@@ -33,11 +33,16 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Setup Node.js
-        uses: ./.github/actions/setup-node
+      - name: Setup Rust toolchain and cache
+        uses: ./.github/actions/setup-rust
+        with:
+          cache-key: issue-token-guard
+
+      - name: Build base C4 verifier
+        run: cargo build --locked -p l2-base-c4-verifier
 
       - name: Guard selftest (positive/negative cases)
-        run: node scripts/check-pr-issue-tokens.js --selftest
+        run: ./target/debug/l2-base-c4-verifier --check-pr-issue-tokens --selftest
 
       # PR title/body come from the pull_request event payload (updated on edited events);
       # PR commits come from the GitHub API so fork PRs with shallow checkouts are covered.
@@ -55,6 +60,6 @@ jobs:
       - name: Validate PR title, body and commit issue tokens
         shell: bash
         run: |
-          node scripts/check-pr-issue-tokens.js \
+          ./target/debug/l2-base-c4-verifier --check-pr-issue-tokens \
             --event-file "$GITHUB_EVENT_PATH" \
             --commits-file "$RUNNER_TEMP/pr-tokens/commits.json"

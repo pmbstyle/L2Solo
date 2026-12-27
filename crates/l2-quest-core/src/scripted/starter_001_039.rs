@@ -1861,7 +1861,7 @@ fn q10_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
 
 fn q11_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
     if event == "start" && !ctx.is_started() && !ctx.is_completed() {
-        if ctx.level >= 74 {
+        if ctx.level < 74 {
             return ScriptedOutcome::none();
         }
         let mut out = ScriptedOutcome::none();
@@ -1897,7 +1897,7 @@ fn q11_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         if npc_id != Q011_CADMON {
             return wrong_npc_html();
         }
-        return ScriptedOutcome::html_only(if ctx.level < 74 {
+        return ScriptedOutcome::html_only(if ctx.level >= 74 {
             page(
                 "Cadmon",
                 "I need a discreet courier.",
@@ -1906,7 +1906,7 @@ fn q11_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         } else {
             page(
                 "Cadmon",
-                "This task is for adventurers below level 74.",
+                "This task is for adventurers of level 74 or higher.",
                 "",
             )
         });
@@ -1941,7 +1941,7 @@ fn q11_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
 
 fn q12_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
     if event == "start" && !ctx.is_started() && !ctx.is_completed() {
-        if ctx.level >= 74 {
+        if ctx.level < 74 {
             return ScriptedOutcome::none();
         }
         let mut out = ScriptedOutcome::none();
@@ -1976,7 +1976,7 @@ fn q12_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         if npc_id != Q012_CADMON {
             return wrong_npc_html();
         }
-        return ScriptedOutcome::html_only(if ctx.level < 74 {
+        return ScriptedOutcome::html_only(if ctx.level >= 74 {
             page(
                 "Cadmon",
                 "I need a discreet courier.",
@@ -1985,7 +1985,7 @@ fn q12_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         } else {
             page(
                 "Cadmon",
-                "This task is for adventurers below level 74.",
+                "This task is for adventurers of level 74 or higher.",
                 "",
             )
         });
@@ -2020,7 +2020,7 @@ fn q12_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
 
 fn q13_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
     if event == "start" && !ctx.is_started() && !ctx.is_completed() {
-        if ctx.level >= 74 {
+        if ctx.level < 74 {
             return ScriptedOutcome::none();
         }
         let mut out = ScriptedOutcome::none();
@@ -2049,7 +2049,7 @@ fn q13_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         if npc_id != Q013_FUNDIN {
             return wrong_npc_html();
         }
-        return ScriptedOutcome::html_only(if ctx.level < 74 {
+        return ScriptedOutcome::html_only(if ctx.level >= 74 {
             page(
                 "Fundin",
                 "Will you deliver a parcel?",
@@ -2058,7 +2058,7 @@ fn q13_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         } else {
             page(
                 "Fundin",
-                "This task is for adventurers below level 74.",
+                "This task is for adventurers of level 74 or higher.",
                 "",
             )
         });
@@ -2078,7 +2078,7 @@ fn q13_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
 
 fn q14_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
     if event == "start" && !ctx.is_started() && !ctx.is_completed() {
-        if ctx.level >= 74 {
+        if ctx.level < 74 {
             return ScriptedOutcome::none();
         }
         let mut out = ScriptedOutcome::none();
@@ -2115,7 +2115,7 @@ fn q14_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         if npc_id != Q014_LIESEL {
             return wrong_npc_html();
         }
-        return ScriptedOutcome::html_only(if ctx.level < 74 {
+        return ScriptedOutcome::html_only(if ctx.level >= 74 {
             page(
                 "Liesel",
                 "Will you carry a letter?",
@@ -2124,7 +2124,7 @@ fn q14_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         } else {
             page(
                 "Liesel",
-                "This task is for adventurers below level 74.",
+                "This task is for adventurers of level 74 or higher.",
                 "",
             )
         });
@@ -2144,7 +2144,7 @@ fn q14_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
 
 fn q15_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
     if event == "start" && !ctx.is_started() && !ctx.is_completed() {
-        if ctx.level >= 60 {
+        if ctx.level < 60 {
             return ScriptedOutcome::none();
         }
         let mut out = ScriptedOutcome::none();
@@ -2178,7 +2178,7 @@ fn q15_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         if npc_id != Q015_VLADIMIR {
             return wrong_npc_html();
         }
-        return ScriptedOutcome::html_only(if ctx.level < 60 {
+        return ScriptedOutcome::html_only(if ctx.level >= 60 {
             page(
                 "Vladimir",
                 "A message must be delivered.",
@@ -2187,7 +2187,7 @@ fn q15_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         } else {
             page(
                 "Vladimir",
-                "This task is for adventurers below level 60.",
+                "This task is for adventurers of level 60 or higher.",
                 "",
             )
         });
@@ -2230,7 +2230,7 @@ fn q15_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
 
 fn q16_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
     if event == "start" && !ctx.is_started() && !ctx.is_completed() {
-        if ctx.level >= 62 {
+        if ctx.level < 62 {
             return ScriptedOutcome::none();
         }
         let mut out = ScriptedOutcome::none();
@@ -2270,7 +2270,7 @@ fn q16_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         if npc_id != Q016_HIERARCH {
             return wrong_npc_html();
         }
-        return ScriptedOutcome::html_only(if ctx.level < 62 {
+        return ScriptedOutcome::html_only(if ctx.level >= 62 {
             page(
                 "Hierarch",
                 "Will you confront the coming darkness?",
@@ -2279,7 +2279,7 @@ fn q16_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         } else {
             page(
                 "Hierarch",
-                "This task is for adventurers below level 62.",
+                "This task is for adventurers of level 62 or higher.",
                 "",
             )
         });
@@ -2324,7 +2324,7 @@ fn q16_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
 
 fn q17_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
     if event == "start" && !ctx.is_started() && !ctx.is_completed() {
-        if ctx.level >= 61 {
+        if ctx.level < 61 {
             return ScriptedOutcome::none();
         }
         let mut out = ScriptedOutcome::none();
@@ -2363,7 +2363,7 @@ fn q17_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         if npc_id != Q017_HIERARCH {
             return wrong_npc_html();
         }
-        return ScriptedOutcome::html_only(if ctx.level < 61 {
+        return ScriptedOutcome::html_only(if ctx.level >= 61 {
             page(
                 "Hierarch",
                 "Will you bring light to the Saint Altars?",
@@ -2372,7 +2372,7 @@ fn q17_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         } else {
             page(
                 "Hierarch",
-                "This task is for adventurers below level 61.",
+                "This task is for adventurers of level 61 or higher.",
                 "",
             )
         });
@@ -2418,7 +2418,7 @@ fn q17_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
 
 fn q18_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
     if event == "start" && !ctx.is_started() && !ctx.is_completed() {
-        if ctx.level >= 66 {
+        if ctx.level < 66 {
             return ScriptedOutcome::none();
         }
         let mut out = ScriptedOutcome::none();
@@ -2454,7 +2454,7 @@ fn q18_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         if npc_id != Q018_DONAL {
             return wrong_npc_html();
         }
-        return ScriptedOutcome::html_only(if ctx.level < 66 {
+        return ScriptedOutcome::html_only(if ctx.level >= 66 {
             page(
                 "Donal",
                 "Will you meet the Golden Ram?",
@@ -2463,7 +2463,7 @@ fn q18_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         } else {
             page(
                 "Donal",
-                "This task is for adventurers below level 66.",
+                "This task is for adventurers of level 66 or higher.",
                 "",
             )
         });
@@ -2498,7 +2498,7 @@ fn q18_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
 
 fn q19_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
     if event == "start" && !ctx.is_started() && !ctx.is_completed() {
-        if ctx.level >= 63 {
+        if ctx.level < 63 {
             return ScriptedOutcome::none();
         }
         let mut out = ScriptedOutcome::none();
@@ -2531,7 +2531,7 @@ fn q19_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         if npc_id != Q019_VLADIMIR {
             return wrong_npc_html();
         }
-        return ScriptedOutcome::html_only(if ctx.level < 63 {
+        return ScriptedOutcome::html_only(if ctx.level >= 63 {
             page(
                 "Vladimir",
                 "Will you travel to the pastureland?",
@@ -2540,7 +2540,7 @@ fn q19_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         } else {
             page(
                 "Vladimir",
-                "This task is for adventurers below level 63.",
+                "This task is for adventurers of level 63 or higher.",
                 "",
             )
         });
@@ -2560,7 +2560,7 @@ fn q19_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
 
 fn q31_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
     if event == "start" && !ctx.is_started() && !ctx.is_completed() {
-        if ctx.level >= 66 {
+        if ctx.level < 66 {
             return ScriptedOutcome::none();
         }
         let mut out = ScriptedOutcome::none();
@@ -2625,7 +2625,7 @@ fn q31_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         if npc_id != Q031_ABERCROMBIE {
             return wrong_npc_html();
         }
-        return ScriptedOutcome::html_only(if ctx.level < 66 {
+        return ScriptedOutcome::html_only(if ctx.level >= 66 {
             page(
                 "Abercrombie",
                 "There is a secret buried in the swamp.",
@@ -2634,7 +2634,7 @@ fn q31_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         } else {
             page(
                 "Abercrombie",
-                "This task is for adventurers below level 66.",
+                "This task is for adventurers of level 66 or higher.",
                 "",
             )
         });
@@ -2709,7 +2709,7 @@ fn q31_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
 
 fn q32_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
     if event == "start" && !ctx.is_started() && !ctx.is_completed() {
-        if ctx.level >= 45 {
+        if ctx.level < 45 {
             return ScriptedOutcome::none();
         }
         let mut out = ScriptedOutcome::none();
@@ -2800,7 +2800,7 @@ fn q32_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         if npc_id != Q032_MAXIMILIAN {
             return wrong_npc_html();
         }
-        return ScriptedOutcome::html_only(if ctx.level < 45 {
+        return ScriptedOutcome::html_only(if ctx.level >= 45 {
             page(
                 "Maximilian",
                 "Will you investigate an obvious lie?",
@@ -2809,7 +2809,7 @@ fn q32_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         } else {
             page(
                 "Maximilian",
-                "This task is for adventurers below level 45.",
+                "This task is for adventurers of level 45 or higher.",
                 "",
             )
         });
@@ -2914,7 +2914,7 @@ fn q38_on_event(
     rng: &mut impl FnMut() -> f64,
 ) -> ScriptedOutcome {
     if event == "start" && !ctx.is_started() {
-        if ctx.level < 19 {
+        if ctx.is_completed() || ctx.level < 19 {
             return ScriptedOutcome::none();
         }
         let mut out = ScriptedOutcome::none();
@@ -2971,8 +2971,15 @@ fn q38_on_event(
 }
 
 fn q38_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
+    if ctx.is_completed() {
+        return completed_html();
+    }
     if !ctx.is_started() {
-        return ScriptedOutcome::html_only(page("Luis", &link(38, "start", "Accept."), ""));
+        return ScriptedOutcome::html_only(if npc_id == Q038_LUIS && ctx.level >= 19 {
+            page("Luis", "Will you help gather the ornaments?", &link(38, "start", "Accept."))
+        } else {
+            page("Luis", "Come back at level 19.", "")
+        });
     }
     let ev = match (npc_id, ctx.cond()) {
         (Q038_LUIS, 2) => Some("feathers"),
@@ -3018,7 +3025,7 @@ fn q38_on_kill(
 
 fn q39_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
     if event == "start" && !ctx.is_started() {
-        if ctx.level < 20 {
+        if ctx.is_completed() || ctx.level < 20 {
             return ScriptedOutcome::none();
         }
         let mut out = ScriptedOutcome::none();
@@ -3053,8 +3060,15 @@ fn q39_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
 }
 
 fn q39_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
+    if ctx.is_completed() {
+        return completed_html();
+    }
     if !ctx.is_started() {
-        return ScriptedOutcome::html_only(page("Babenco", &link(39, "start", "Accept."), ""));
+        return ScriptedOutcome::html_only(if npc_id == Q039_BABENCO && ctx.level >= 20 {
+            page("Babenco", "Will you help against the invaders?", &link(39, "start", "Accept."))
+        } else {
+            page("Babenco", "Come back at level 20.", "")
+        });
     }
     let ev = match ctx.cond() {
         1 => Some("bathis"),

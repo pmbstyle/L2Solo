@@ -419,6 +419,381 @@
         "total": 1,
         "respawn": 60,
         "bias": 0
+      },
+      {
+        "selfId": 8147,
+        "name": "Sobling",
+        "coords": [
+          {
+            "locX": 174528,
+            "locY": 52683,
+            "locZ": -4371,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8256,
+        "name": "Leon",
+        "coords": [
+          {
+            "locX": 148832,
+            "locY": -58960,
+            "locZ": -2968,
+            "head": 22000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8371,
+        "name": "Wahkan",
+        "coords": [
+          {
+            "locX": 146954,
+            "locY": -67390,
+            "locZ": -3660,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8378,
+        "name": "Naran Ashanuk",
+        "coords": [
+          {
+            "locX": 125543,
+            "locY": -40953,
+            "locZ": -3724,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8453,
+        "name": "Nameless Soul",
+        "coords": [
+          {
+            "locX": 183338,
+            "locY": -80844,
+            "locZ": -5320,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8508,
+        "name": "Altar of Saints",
+        "coords": [
+          {
+            "locX": 79696,
+            "locY": -84196,
+            "locZ": -3468,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8509,
+        "name": "Altar of Saints",
+        "coords": [
+          {
+            "locX": 79084,
+            "locY": -84012,
+            "locZ": -3468,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8510,
+        "name": "Altar of Saints",
+        "coords": [
+          {
+            "locX": 80148,
+            "locY": -84828,
+            "locZ": -3468,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8511,
+        "name": "Altar of Saints",
+        "coords": [
+          {
+            "locX": 79817,
+            "locY": -83878,
+            "locZ": -3592,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8512,
+        "name": "Evil Altar",
+        "coords": [
+          {
+            "locX": 72850,
+            "locY": -72550,
+            "locZ": -4480,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8513,
+        "name": "Evil Altar",
+        "coords": [
+          {
+            "locX": 78520,
+            "locY": -75860,
+            "locZ": -4488,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8514,
+        "name": "Evil Altar",
+        "coords": [
+          {
+            "locX": 70080,
+            "locY": -83980,
+            "locZ": -4320,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8515,
+        "name": "Evil Altar",
+        "coords": [
+          {
+            "locX": 95350,
+            "locY": -87240,
+            "locZ": -3816,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8516,
+        "name": "Evil Altar",
+        "coords": [
+          {
+            "locX": 89120,
+            "locY": -92560,
+            "locZ": -3800,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8520,
+        "name": "Leikar",
+        "coords": [
+          {
+            "locX": 146120,
+            "locY": 27293,
+            "locZ": -2189,
+            "head": 49152
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8537,
+        "name": "Tunatun",
+        "coords": [
+          {
+            "locX": 58414,
+            "locY": -78043,
+            "locZ": -3300,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8538,
+        "name": "Ghost of Adventurer",
+        "coords": [
+          {
+            "locX": 183293,
+            "locY": -80595,
+            "locZ": -5217,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8555,
+        "name": "Abercrombie",
+        "coords": [
+          {
+            "locX": 70006,
+            "locY": -49902,
+            "locZ": -3251,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8627,
+        "name": "Mist",
+        "coords": [
+          {
+            "locX": 150566,
+            "locY": -109550,
+            "locZ": -2672,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8661,
+        "name": "Forgotten Monument",
+        "coords": [
+          {
+            "locX": 71784,
+            "locY": -50659,
+            "locZ": -2989,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8662,
+        "name": "Forgotten Monument",
+        "coords": [
+          {
+            "locX": 71456,
+            "locY": -51543,
+            "locZ": -2989,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8663,
+        "name": "Forgotten Monument",
+        "coords": [
+          {
+            "locX": 71416,
+            "locY": -51586,
+            "locZ": -3147,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8664,
+        "name": "Forgotten Monument",
+        "coords": [
+          {
+            "locX": 81345,
+            "locY": -53085,
+            "locZ": -2608,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8665,
+        "name": "Corpse of Dwarf",
+        "coords": [
+          {
+            "locX": 71200,
+            "locY": -51200,
+            "locZ": -2989,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8706,
+        "name": "Miki the Cat",
+        "coords": [
+          {
+            "locX": 42006,
+            "locY": 208234,
+            "locZ": -3756,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
       }
     ]
   }

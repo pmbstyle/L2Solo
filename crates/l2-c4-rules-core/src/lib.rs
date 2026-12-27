@@ -19,8 +19,10 @@ pub use l2_c4_rules_verified::{
     RAID_CURSE_MAX_LEVEL_DIFF, STAT_CON, STAT_DEX, STAT_INT, STAT_MEN, STAT_STR, STAT_WIT,
 };
 
+pub mod henna;
 pub mod pet_rules;
 pub mod pvp;
+pub mod skills_buffs;
 
 /// Integer weight penalty grade `0..=4` as `u32`.
 #[inline]
@@ -68,6 +70,131 @@ pub fn weight_penalty_grade_f64(load: f64, max_load: f64) -> u32 {
     };
     let scaled_load = (rounded as u64).min(SCALE - 1);
     weight_penalty_grade_u64(scaled_load, SCALE)
+}
+
+/// Canonical C4 v2.1 Weight Penalty (Skill `4270`) grade `0..=4` using exact
+/// cross-multiplied integer arithmetic matching `C4Spec.Stats.weightGrade`:
+/// - `< 50%` -> `0`
+/// - `>= 50%` and `< 66.6%` (`333/500`) -> `1`
+/// - `>= 66.6%` and `< 80%` -> `2`
+/// - `>= 80%` and `< 100%` -> `3`
+/// - `>= 100%` -> `4`
+#[inline]
+pub fn canonical_weight_penalty_grade_u64(load: u64, max_load: u64) -> u8 {
+    if max_load == 0 || load == 0 {
+        return 0;
+    }
+    let l = u128::from(load);
+    let m = u128::from(max_load);
+    if l >= m {
+        4
+    } else if l * 5 >= m * 4 {
+        3
+    } else if l * 500 >= m * 333 {
+        2
+    } else if l * 2 >= m {
+        1
+    } else {
+        0
+    }
+}
+
+/// Floating-point canonical C4 v2.1 Weight Penalty grade `0..=4` matching
+/// `C4Spec.Stats.weightGrade` (`50% / 66.6% / 80% / 100%`, with exact integer
+/// cross-multiplication for integer inputs and `333/500` ratio semantics).
+pub fn canonical_weight_penalty_grade_f64(load: f64, max_load: f64) -> u8 {
+    if load.is_nan() || max_load.is_nan() || load <= 0.0 || max_load <= 0.0 {
+        return 0;
+    }
+    if max_load.is_infinite() {
+        return 0;
+    }
+    if load.is_infinite() {
+        return 4;
+    }
+    const MAX_EXACT_INT: f64 = 9_007_199_254_740_991.0;
+    if load.fract() == 0.0
+        && max_load.fract() == 0.0
+        && load <= MAX_EXACT_INT
+        && max_load <= MAX_EXACT_INT
+    {
+        return canonical_weight_penalty_grade_u64(load as u64, max_load as u64);
+    }
+    let ratio = load / max_load;
+    if !ratio.is_finite() || ratio >= 1.0 {
+        return 4;
+    }
+    let l5 = load * 5.0;
+    let m4 = max_load * 4.0;
+    let l500 = load * 500.0;
+    let m333 = max_load * 333.0;
+    let l2 = load * 2.0;
+    if (l5.is_finite() && m4.is_finite() && l5 >= m4) || (!(l5.is_finite() && m4.is_finite()) && ratio >= 0.8) {
+        3
+    } else if (l500.is_finite() && m333.is_finite() && l500 >= m333)
+        || (!(l500.is_finite() && m333.is_finite()) && ratio >= 0.666)
+    {
+        2
+    } else if (l2.is_finite() && l2 >= max_load) || (!l2.is_finite() && ratio >= 0.5) {
+        1
+    } else {
+        0
+    }
+}
+
+/// Canonical C4 v2.1 Weight Penalty effects matching `C4Spec.Stats`:
+/// `(grade, run_spd_pct, regen_pct, blocks_combat, blocks_move)`.
+/// Run speed: `(100, 100, 50, 50, 0)`, regen: `(100, 50, 50, 50, 10)`,
+/// combat never blocked, Lv4 blocks movement.
+#[inline]
+pub fn canonical_weight_penalty_effects(load: f64, max_load: f64) -> (u8, u32, u32, bool, bool) {
+    let grade = canonical_weight_penalty_grade_f64(load, max_load);
+    let (run_spd_pct, regen_pct, blocks_move) = match grade {
+        0 => (100, 100, false),
+        1 => (100, 50, false),
+        2 | 3 => (50, 50, false),
+        _ => (0, 10, true),
+    };
+    (grade, run_spd_pct, regen_pct, false, blocks_move)
+}
+
+/// Passive Expertise skill ID (`239`) gating equipment grade usage.
+pub const EXPERTISE_SKILL_ID: u32 = 239;
+
+/// Grade Penalty (Skill `4267`) stat multiplier applied when wearing equipment
+/// above the learned Expertise level.
+pub const GRADE_PENALTY_RATE: f64 = 0.22;
+
+/// Maps an item grade string (`"D"|"C"|"B"|"A"|"S"`, case-insensitive) to its
+/// numeric rank `1..=5` (`0` for No-Grade / unknown).
+#[inline]
+pub fn grade_rank_index(rank: &str) -> i32 {
+    match rank.trim().to_ascii_lowercase().as_str() {
+        "d" => 1,
+        "c" => 2,
+        "b" => 3,
+        "a" => 4,
+        "s" => 5,
+        _ => 0,
+    }
+}
+
+/// Computes the C4 Grade Penalty (Expertise) level from the highest equipped
+/// item grade and learned Expertise skill level (`0` = no penalty, `1..=5` = penalty).
+#[inline]
+pub fn expertise_penalty_level(equipped_grade: &str, expertise_level: i32) -> i32 {
+    let equipped_rank = grade_rank_index(equipped_grade);
+    (equipped_rank - expertise_level.max(0)).max(0)
+}
+
+/// Returns the Grade Penalty stat multiplier (`0.22` when `penalty_level > 0`, else `1.0`).
+#[inline]
+pub fn grade_penalty_multiplier(penalty_level: i32) -> f64 {
+    if penalty_level > 0 {
+        GRADE_PENALTY_RATE
+    } else {
+        1.0
+    }
 }
 
 /// Sentinel `resist_stat` indicating no base-stat debuff resistance applies.
@@ -204,21 +331,25 @@ pub fn enchant_stat_bonus(
 }
 
 /// Chronicle 4 skill resurrection EXP recovery percent with caster WIT scaling.
-/// `Resurrection` (1016) and `Mass Resurrection` (1254) (L2J Lisvus
-/// `Formulas.calculateSkillResurrectRestorePercent`): the WIT-scaled base is
-/// capped at `base + 20` and at `100`, and floored at the base power so a
-/// caster below WIT 20 never restores less than the skill's base percent.
+///
+/// Scales `base_power` by `base_stat_mod(STAT_WIT, caster_wit)` for both high and
+/// low WIT: when `WIT < 20`, restoration drops below `base_power` (including for
+/// `100%` scrolls/skills). When `WIT >= 20`, caps at `min(base_power + 20, 100)`.
 #[inline]
 pub fn calc_resurrect_restore_pct(base_power: f64, caster_wit: i32) -> f64 {
     if !base_power.is_finite() || base_power <= 0.0 {
         return 0.0;
     }
-    if base_power >= 100.0 {
+    if base_power >= 100.0 && caster_wit >= 20 {
         return 100.0;
     }
     let scaled = base_power * base_stat_mod(STAT_WIT, caster_wit);
-    let cap = (base_power + 20.0).min(100.0);
-    scaled.clamp(base_power, cap)
+    if caster_wit < 20 {
+        scaled.clamp(0.0, 100.0)
+    } else {
+        let cap = (base_power + 20.0).min(100.0);
+        scaled.clamp(base_power, cap)
+    }
 }
 
 /// Chronicle 4 debuff target base-stat resistance multiplier: `max(0, 2 - sqrt(statBonus))`.
@@ -334,16 +465,16 @@ pub fn calc_skill_effect_success_rate(
 
     if magic {
         let atk = if m_atk.is_finite() {
-            m_atk.max(0.0)
+            m_atk.max(1.0)
         } else {
-            0.0
+            1.0
         };
         let def = if m_def.is_finite() {
             m_def.max(1.0)
         } else {
             1.0
         };
-        rate *= (atk / def).powf(0.2);
+        rate *= (atk.sqrt() / def) * 11.0;
     }
 
     let shot_modifier: f64 = if blessed_spiritshot {
@@ -390,11 +521,10 @@ pub fn calc_skill_effect_success_rate(
             ((resolved_magic_lv + atk_lv) / 2.0) - tgt_lv
         };
         let level_modifier = if (delta + 3.0) < 0.0 {
-            let mut m = if delta <= -20.0 {
-                0.05
-            } else {
-                1.0 + (delta / 20.0)
-            };
+            if delta <= -20.0 {
+                return 0.0;
+            }
+            let mut m = 1.0 + (delta / 20.0);
             if m >= 1.0 {
                 m = 0.05;
             }
@@ -405,14 +535,14 @@ pub fn calc_skill_effect_success_rate(
         rate *= level_modifier.abs();
     }
 
-    // Apply C4 CON/MEN/WIT target base-stat resistance and trait resist BEFORE clamping to [1, 99].
+    // Apply C4 CON/MEN/WIT target base-stat resistance and trait resist BEFORE clamping to [0, 95].
     let stat_mult = debuff_stat_resist_multiplier(resist_stat, target_base_stat);
     rate *= stat_mult * resist;
 
     if !rate.is_finite() {
-        return 1.0;
+        return 0.0;
     }
-    rate.clamp(1.0, 99.0)
+    rate.clamp(0.0, 95.0)
 }
 
 /// Chronicle 4 magic level success rate in percent (`1.0..=99.0`).
@@ -654,6 +784,15 @@ pub fn evaluate_kill_reward_eligibility(
     (true, true, idxs, Some(reward_level))
 }
 
+/// Default unequipped item drop chance percent when an NPC-kill drop triggers.
+pub const NPC_DEATH_DROP_ITEM_PCT: i64 = 70;
+/// Default equipped non-weapon drop chance percent when an NPC-kill drop triggers.
+pub const NPC_DEATH_DROP_EQUIP_PCT: i64 = 25;
+/// Default equipped weapon drop chance percent when an NPC-kill drop triggers.
+pub const NPC_DEATH_DROP_EQUIP_WEAPON_PCT: i64 = 5;
+/// Maximum protected player level (`level <= 4` is exempt from non-karma NPC-kill drop).
+pub const NPC_DEATH_DROP_MIN_LEVEL_EXCLUSIVE: i64 = 4;
+
 /// Candidate item for non-karma NPC-killer death drop (`death.npc_kill_item_drop`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NpcDeathDropCandidate {
@@ -689,9 +828,15 @@ pub struct NpcDeathDropOutcome {
     pub player_drop_limit: usize,
 }
 
+/// Canonical C4 default chance (%) for non-karma NPC-killer item drops (`PlayerRateDrop`).
+pub const DEFAULT_PLAYER_RATE_DROP_PCT: f64 = 1.0;
+
+/// Canonical C4 default max items dropped on a non-karma NPC death (`PlayerDropLimit`).
+pub const DEFAULT_PLAYER_DROP_LIMIT: usize = 5;
+
 /// Pure planner for non-karma NPC-killer death drops (`death.npc_kill_item_drop`).
-/// Defaults: 5% overall drop chance, 70% unequipped, 25% equipped armor, 5% equipped weapon,
-/// max 3 items, level `<= 4` exempt.
+/// Defaults: 1% overall drop chance, 70% unequipped, 25% equipped armor, 5% equipped weapon,
+/// max 5 items, level `<= 4` exempt.
 pub fn plan_npc_death_drop(input: &NpcDeathDropInput<'_>) -> NpcDeathDropOutcome {
     let base = NpcDeathDropOutcome {
         branch: "none",
@@ -715,7 +860,10 @@ pub fn plan_npc_death_drop(input: &NpcDeathDropInput<'_>) -> NpcDeathDropOutcome
     if input.killer_kind != "npc" {
         return base;
     }
-    if input.level <= 4 || input.festival || input.lucky_vs_raid {
+    if i64::from(input.level) <= NPC_DEATH_DROP_MIN_LEVEL_EXCLUSIVE
+        || input.festival
+        || input.lucky_vs_raid
+    {
         return base;
     }
     if !input.player_rate_drop_pct.is_finite()
@@ -749,12 +897,12 @@ pub fn plan_npc_death_drop(input: &NpcDeathDropInput<'_>) -> NpcDeathDropOutcome
         }
         let chance_pct = if cand.equipped {
             if cand.is_weapon {
-                5.0
+                NPC_DEATH_DROP_EQUIP_WEAPON_PCT as f64
             } else {
-                25.0
+                NPC_DEATH_DROP_EQUIP_PCT as f64
             }
         } else {
-            70.0
+            NPC_DEATH_DROP_ITEM_PCT as f64
         };
         let roll = draw();
         rng_draws += 1;
@@ -844,16 +992,16 @@ mod tests {
         // Scroll of Resurrection (0%) stays 0%, Blessed (100%) stays 100%
         assert_eq!(calc_resurrect_restore_pct(0.0, 30), 0.0);
         assert_eq!(calc_resurrect_restore_pct(100.0, 20), 100.0);
-        // C4 floors the WIT-scaled result at the base power
-        // (`Math.max(restorePercent, baseRestorePercent)`): WIT 10 (0.61x)
-        // would otherwise drop base 70 to 42.7%. WIT 19 (0.95x) must stay 70%
-        // for Shillien Oracle, whose base WIT is 19.
-        assert!((calc_resurrect_restore_pct(70.0, 10) - 70.0).abs() < 1e-9);
-        assert!((calc_resurrect_restore_pct(70.0, 11) - 70.0).abs() < 1e-9);
-        assert!((calc_resurrect_restore_pct(70.0, 12) - 70.0).abs() < 1e-9);
-        assert!((calc_resurrect_restore_pct(70.0, 19) - 70.0).abs() < 1e-9);
-        assert!((calc_resurrect_restore_pct(60.0, 12) - 60.0).abs() < 1e-9);
-        assert!((calc_resurrect_restore_pct(20.0, 10) - 20.0).abs() < 1e-9);
+        // WIT < 20 scales below base power (including 100% skills/scrolls).
+        // WIT 10 -> 0.61x, WIT 11 -> 0.65x, WIT 12 -> 0.69x, WIT 19 -> 0.95x.
+        assert!((calc_resurrect_restore_pct(70.0, 10) - 70.0 * base_stat_mod(STAT_WIT, 10)).abs() < 1e-9);
+        assert!((calc_resurrect_restore_pct(70.0, 11) - 70.0 * base_stat_mod(STAT_WIT, 11)).abs() < 1e-9);
+        assert!(calc_resurrect_restore_pct(70.0, 11) < 70.0);
+        assert!((calc_resurrect_restore_pct(100.0, 11) - 100.0 * base_stat_mod(STAT_WIT, 11)).abs() < 1e-9);
+        assert!(calc_resurrect_restore_pct(100.0, 11) < 100.0);
+        assert!((calc_resurrect_restore_pct(70.0, 19) - 70.0 * base_stat_mod(STAT_WIT, 19)).abs() < 1e-9);
+        assert!((calc_resurrect_restore_pct(60.0, 12) - 60.0 * base_stat_mod(STAT_WIT, 12)).abs() < 1e-9);
+        assert!((calc_resurrect_restore_pct(20.0, 10) - 20.0 * base_stat_mod(STAT_WIT, 10)).abs() < 1e-9);
         // Positive control: above WIT 20 the WIT gain still applies
         // (WIT 21 = 1.05x -> base 60 becomes 63, inside the base+20 cap).
         assert!((calc_resurrect_restore_pct(60.0, 21) - 63.0).abs() < 1e-9);
@@ -872,17 +1020,107 @@ mod tests {
         // 50 * (1 + 3/75) * 0.743019 = 52 * 0.743019 ~= 38.637%
         assert!((rate - 38.637013).abs() < 1e-4, "got {rate}");
 
-        // Vulnerability 1.2x on high base chance must still clamp to 99.0 (not 118.8%)
+        // Vulnerability 1.2x on high base chance must still clamp to 95.0 (C4 [0%, 95%] range).
         let clamped = calc_skill_effect_success_rate(
             95.0, false, 0.0, 1.0, false, false, false, 60.0, 40.0, 60.0, 2.0, 1.2, STAT_NONE, 20,
         );
-        assert_eq!(clamped, 99.0);
+        assert_eq!(clamped, 95.0);
 
-        // Full immunity (resist = 0.0) stays 0.0
+        // Extreme level gap (delta <= -20) returns 0.0 (no artificial 1% floor).
+        let too_low = calc_skill_effect_success_rate(
+            80.0, true, 100.0, 100.0, false, false, false, 10.0, 80.0, 10.0, 2.0, 1.0, STAT_MEN, 20,
+        );
+        assert_eq!(too_low, 0.0);
+
+        // Magic mAtk/mDef curve: sqrt(mAtk) / mDef * 11.0 (with MEN 20 -> stat_mult).
+        let m_base = calc_skill_effect_success_rate(
+            50.0, true, 400.0, 400.0, false, false, false, 40.0, 40.0, 40.0, 2.0, 1.0, STAT_MEN, 20,
+        );
+        let m_expected = 28.6 * debuff_stat_resist_multiplier(STAT_MEN, 20);
+        assert!((m_base - m_expected).abs() < 1e-9, "m_base={m_base} expected={m_expected}");
+        let m_double = calc_skill_effect_success_rate(
+            50.0, true, 400.0, 800.0, false, false, false, 40.0, 40.0, 40.0, 2.0, 1.0, STAT_MEN, 20,
+        );
+        assert!((m_double / m_base - 0.5).abs() < 1e-9);
+
+        // Full immunity (resist = 0.0) stays 0.0; partial resist (0.5) halves rate.
         let immune = calc_skill_effect_success_rate(
             80.0, false, 0.0, 1.0, false, false, false, 60.0, 40.0, 60.0, 2.0, 0.0, STAT_CON, 20,
         );
         assert_eq!(immune, 0.0);
+        let half_resist = calc_skill_effect_success_rate(
+            50.0, false, 0.0, 1.0, false, false, false, 40.0, 40.0, 40.0, 2.0, 0.5, STAT_NONE, 20,
+        );
+        assert!((half_resist - 26.0).abs() < 1e-9, "half_resist={half_resist}");
+
+        // Non-finite base_power in resurrect_restore_pct returns 0.0.
+        assert_eq!(calc_resurrect_restore_pct(f64::NAN, 20), 0.0);
+        // Low WIT (< 20) drops below base_power; WIT == 20 stays exact; high WIT caps at +20.
+        assert!(calc_resurrect_restore_pct(70.0, 19) < 70.0);
+        assert_eq!(calc_resurrect_restore_pct(70.0, 20), 70.0);
+        assert!(calc_resurrect_restore_pct(70.0, 25) > 70.0);
+
+        // Exact shot scaling below and above threshold (10000 / (100 + shot_mod)).
+        let bss_low = calc_skill_effect_success_rate(
+            20.0, false, 0.0, 1.0, false, false, true, 40.0, 40.0, 40.0, 2.0, 1.0, STAT_NONE, 20,
+        );
+        assert!((bss_low - 41.6).abs() < 1e-9, "bss_low={bss_low}");
+        let ss_low = calc_skill_effect_success_rate(
+            20.0, false, 0.0, 1.0, false, true, false, 40.0, 40.0, 40.0, 2.0, 1.0, STAT_NONE, 20,
+        );
+        assert!((ss_low - 31.2).abs() < 1e-9, "ss_low={ss_low}");
+        let bss_high = calc_skill_effect_success_rate(
+            60.0, false, 0.0, 1.0, false, false, true, 40.0, 40.0, 40.0, 2.0, 1.0, STAT_NONE, 20,
+        );
+        assert!((bss_high - 83.2).abs() < 1e-9, "bss_high={bss_high}");
+        let ss_high = calc_skill_effect_success_rate(
+            60.0, false, 0.0, 1.0, false, true, false, 40.0, 40.0, 40.0, 2.0, 1.0, STAT_NONE, 20,
+        );
+        assert!((ss_high - (100.0 - 4000.0 / 150.0) * 1.04).abs() < 1e-9, "ss_high={ss_high}");
+        let bss_mid = calc_skill_effect_success_rate(
+            35.0, false, 0.0, 1.0, false, false, true, 40.0, 40.0, 40.0, 2.0, 1.0, STAT_NONE, 20,
+        );
+        assert!((bss_mid - 70.2).abs() < 1e-9, "bss_mid={bss_mid}");
+
+        // Exact level >= 70 scaling, zero-level fallback, and negative delta boundaries.
+        let lv_zero = calc_skill_effect_success_rate(
+            50.0, false, 0.0, 1.0, false, false, false, 0.0, 0.0, 0.0, 2.0, 1.0, STAT_NONE, 20,
+        );
+        assert!((lv_zero - 52.0).abs() < 1e-9, "lv_zero={lv_zero}");
+        let lv_72_70 = calc_skill_effect_success_rate(
+            50.0, false, 0.0, 1.0, false, false, false, 72.0, 70.0, 0.0, 2.0, 1.0, STAT_NONE, 20,
+        );
+        assert!((lv_72_70 - 50.0 * (82.0 / 75.0)).abs() < 1e-9, "lv_72_70={lv_72_70}");
+        let lv_72_69 = calc_skill_effect_success_rate(
+            50.0, false, 0.0, 1.0, false, false, false, 72.0, 69.0, 0.0, 2.0, 1.0, STAT_NONE, 20,
+        );
+        assert!((lv_72_69 - 50.0 * (85.0 / 75.0)).abs() < 1e-9, "lv_72_69={lv_72_69}");
+        let lv_70_70 = calc_skill_effect_success_rate(
+            50.0, false, 0.0, 1.0, false, false, false, 70.0, 70.0, 0.0, 2.0, 1.0, STAT_NONE, 20,
+        );
+        assert!((lv_70_70 - 52.0).abs() < 1e-9, "lv_70_70={lv_70_70}");
+        let neg_m19 = calc_skill_effect_success_rate(
+            50.0, false, 0.0, 1.0, false, false, false, 1.0, 20.0, 0.0, 2.0, 1.0, STAT_NONE, 20,
+        );
+        assert!((neg_m19 - 2.5).abs() < 1e-9, "neg_m19={neg_m19}");
+        let neg_m20 = calc_skill_effect_success_rate(
+            50.0, false, 0.0, 1.0, false, false, false, 1.0, 21.0, 0.0, 2.0, 1.0, STAT_NONE, 20,
+        );
+        assert_eq!(neg_m20, 0.0);
+        let neg_m4 = calc_skill_effect_success_rate(
+            50.0, false, 0.0, 1.0, false, false, false, 36.0, 40.0, 0.0, 2.0, 1.0, STAT_NONE, 20,
+        );
+        assert!((neg_m4 - 40.0).abs() < 1e-9, "neg_m4={neg_m4}");
+        let neg_m3 = calc_skill_effect_success_rate(
+            50.0, false, 0.0, 1.0, false, false, false, 37.0, 40.0, 0.0, 2.0, 1.0, STAT_NONE, 20,
+        );
+        assert!((neg_m3 - 50.0).abs() < 1e-9, "neg_m3={neg_m3}");
+        assert_eq!(
+            calc_skill_effect_success_rate(
+                f64::NAN, false, 0.0, 1.0, false, false, false, 40.0, 40.0, 40.0, 2.0, 1.0, STAT_NONE, 20,
+            ),
+            0.0
+        );
     }
 
     #[test]
@@ -1028,5 +1266,41 @@ mod tests {
         assert_eq!(weight_penalty_grade_f64(0.666_667, 1.0), 2);
         // Very tiny positive max_load producing non-finite ratio -> grade 4
         assert_eq!(weight_penalty_grade_f64(1e300, 1e-300), 4);
+    }
+
+    #[test]
+    fn canonical_weight_penalty_matches_c4_333_500_thresholds_and_effects() {
+        assert_eq!(canonical_weight_penalty_grade_u64(0, 1000), 0);
+        assert_eq!(canonical_weight_penalty_grade_u64(499, 1000), 0);
+        assert_eq!(canonical_weight_penalty_grade_u64(500, 1000), 1);
+        assert_eq!(canonical_weight_penalty_grade_u64(665, 1000), 1);
+        assert_eq!(canonical_weight_penalty_grade_u64(666, 1000), 2);
+        assert_eq!(canonical_weight_penalty_grade_u64(799, 1000), 2);
+        assert_eq!(canonical_weight_penalty_grade_u64(800, 1000), 3);
+        assert_eq!(canonical_weight_penalty_grade_u64(999, 1000), 3);
+        assert_eq!(canonical_weight_penalty_grade_u64(1000, 1000), 4);
+        assert_eq!(canonical_weight_penalty_grade_u64(7505 * 6, 67620), 1);
+        assert_eq!(canonical_weight_penalty_grade_u64(7506 * 6, 67620), 2);
+        assert_eq!(canonical_weight_penalty_grade_f64(665.9, 1000.0), 1);
+        assert_eq!(canonical_weight_penalty_grade_f64(666.0, 1000.0), 2);
+        assert_eq!(canonical_weight_penalty_grade_f64(f64::NAN, 100.0), 0);
+        assert_eq!(canonical_weight_penalty_grade_f64(f64::INFINITY, 100.0), 4);
+        assert_eq!(canonical_weight_penalty_effects(10.0, 100.0), (0, 100, 100, false, false));
+        assert_eq!(canonical_weight_penalty_effects(50.0, 100.0), (1, 100, 50, false, false));
+        assert_eq!(canonical_weight_penalty_effects(666.0, 1000.0), (2, 50, 50, false, false));
+        assert_eq!(canonical_weight_penalty_effects(80.0, 100.0), (3, 50, 50, false, false));
+        assert_eq!(canonical_weight_penalty_effects(100.0, 100.0), (4, 0, 10, false, true));
+    }
+
+    #[test]
+    fn grade_expertise_penalty_matches_c4() {
+        assert_eq!(grade_rank_index("none"), 0);
+        assert_eq!(grade_rank_index("D"), 1);
+        assert_eq!(grade_rank_index("s"), 5);
+        assert_eq!(expertise_penalty_level("S", 5), 0);
+        assert_eq!(expertise_penalty_level("A", 2), 2);
+        assert_eq!(expertise_penalty_level("D", -3), 1);
+        assert_eq!(grade_penalty_multiplier(0), 1.0);
+        assert_eq!(grade_penalty_multiplier(1), GRADE_PENALTY_RATE);
     }
 }

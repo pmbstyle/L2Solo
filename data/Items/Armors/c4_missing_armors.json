@@ -1,0 +1,1926 @@
+[
+  {
+    "selfId": 1308,
+    "template": {
+      "kind": "Armor.Chain",
+      "name": "Compound Scale Mail",
+      "class1": 1,
+      "class2": 1,
+      "mass": 1400,
+      "price": 247000
+    },
+    "stats": {
+      "pDef": 95,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 10,
+      "rank": "d",
+      "cristals": 332,
+      "stackable": false,
+      "trade": false,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 1309,
+    "template": {
+      "kind": "Armor.Chain",
+      "name": "Mithril Breastplate",
+      "class1": 1,
+      "class2": 1,
+      "mass": 1000,
+      "price": 247000
+    },
+    "stats": {
+      "pDef": 95,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 10,
+      "rank": "d",
+      "cristals": 332,
+      "stackable": false,
+      "trade": false,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 1310,
+    "template": {
+      "kind": "Armor.Fabric",
+      "name": "Tunic of Magic",
+      "class1": 1,
+      "class2": 1,
+      "mass": 150,
+      "price": 48500
+    },
+    "stats": {
+      "pDef": 34,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 86
+    },
+    "etc": {
+      "slot": 10,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 1311,
+    "template": {
+      "kind": "Armor.Leather",
+      "name": "Puma Skin Shirt",
+      "class1": 1,
+      "class2": 1,
+      "mass": 300,
+      "price": 99900
+    },
+    "stats": {
+      "pDef": 58,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 10,
+      "rank": "d",
+      "cristals": 113,
+      "stackable": false,
+      "trade": false,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 1312,
+    "template": {
+      "kind": "Armor.Fabric",
+      "name": "White Tunic",
+      "class1": 1,
+      "class2": 1,
+      "mass": 150,
+      "price": 138000
+    },
+    "stats": {
+      "pDef": 43,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 126
+    },
+    "etc": {
+      "slot": 10,
+      "rank": "d",
+      "cristals": 181,
+      "stackable": false,
+      "trade": false,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 1313,
+    "template": {
+      "kind": "Armor.Chain",
+      "name": "Compound Scale Gaiters",
+      "class1": 1,
+      "class2": 1,
+      "mass": 1000,
+      "price": 170000
+    },
+    "stats": {
+      "pDef": 61,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 11,
+      "rank": "d",
+      "cristals": 230,
+      "stackable": false,
+      "trade": false,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 1314,
+    "template": {
+      "kind": "Armor.Chain",
+      "name": "Mithril Gaiters",
+      "class1": 1,
+      "class2": 1,
+      "mass": 600,
+      "price": 170000
+    },
+    "stats": {
+      "pDef": 61,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 11,
+      "rank": "d",
+      "cristals": 230,
+      "stackable": false,
+      "trade": false,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 1315,
+    "template": {
+      "kind": "Armor.Fabric",
+      "name": "Stockings of Magic",
+      "class1": 1,
+      "class2": 1,
+      "mass": 150,
+      "price": 30300
+    },
+    "stats": {
+      "pDef": 21,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 54
+    },
+    "etc": {
+      "slot": 11,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 1316,
+    "template": {
+      "kind": "Armor.Leather",
+      "name": "Puma Skin Gaiters",
+      "class1": 1,
+      "class2": 1,
+      "mass": 400,
+      "price": 55800
+    },
+    "stats": {
+      "pDef": 36,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 11,
+      "rank": "d",
+      "cristals": 71,
+      "stackable": false,
+      "trade": false,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 1317,
+    "template": {
+      "kind": "Armor.Fabric",
+      "name": "Dark Stockings",
+      "class1": 1,
+      "class2": 1,
+      "mass": 150,
+      "price": 62500
+    },
+    "stats": {
+      "pDef": 27,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 79
+    },
+    "etc": {
+      "slot": 11,
+      "rank": "d",
+      "cristals": 113,
+      "stackable": false,
+      "trade": false,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 1318,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Gloves",
+      "class1": 1,
+      "class2": 1,
+      "mass": 80,
+      "price": 3270
+    },
+    "stats": {
+      "pDef": 13,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 9,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 1319,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Leather Gloves",
+      "class1": 1,
+      "class2": 1,
+      "mass": 100,
+      "price": 7950
+    },
+    "stats": {
+      "pDef": 15,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 9,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 1320,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Crafted Leather Gloves",
+      "class1": 1,
+      "class2": 1,
+      "mass": 100,
+      "price": 29800
+    },
+    "stats": {
+      "pDef": 19,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 9,
+      "rank": "d",
+      "cristals": 38,
+      "stackable": false,
+      "trade": false,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 1321,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Rip Gauntlets",
+      "class1": 1,
+      "class2": 1,
+      "mass": 150,
+      "price": 97800
+    },
+    "stats": {
+      "pDef": 27,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 9,
+      "rank": "d",
+      "cristals": 135,
+      "stackable": false,
+      "trade": false,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 1322,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Bracer",
+      "class1": 1,
+      "class2": 1,
+      "mass": 80,
+      "price": 16200
+    },
+    "stats": {
+      "pDef": 17,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 9,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 1323,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Leather Shoes",
+      "class1": 1,
+      "class2": 1,
+      "mass": 120,
+      "price": 3270
+    },
+    "stats": {
+      "pDef": 13,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 12,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 1324,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Low Boots",
+      "class1": 1,
+      "class2": 1,
+      "mass": 150,
+      "price": 7950
+    },
+    "stats": {
+      "pDef": 15,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 12,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 1325,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Leather Boots",
+      "class1": 1,
+      "class2": 1,
+      "mass": 250,
+      "price": 29800
+    },
+    "stats": {
+      "pDef": 19,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 12,
+      "rank": "d",
+      "cristals": 38,
+      "stackable": false,
+      "trade": false,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 1326,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Iron Boots",
+      "class1": 1,
+      "class2": 1,
+      "mass": 300,
+      "price": 74700
+    },
+    "stats": {
+      "pDef": 24,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 12,
+      "rank": "d",
+      "cristals": 92,
+      "stackable": false,
+      "trade": false,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 1327,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Boots",
+      "class1": 1,
+      "class2": 1,
+      "mass": 200,
+      "price": 16200
+    },
+    "stats": {
+      "pDef": 17,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 12,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 1328,
+    "template": {
+      "kind": "Armor.Shield",
+      "name": "Shield of Grace",
+      "class1": 1,
+      "class2": 1,
+      "mass": 300,
+      "price": 1090000
+    },
+    "stats": {
+      "pDef": 216,
+      "mDef": 0,
+      "evasion": -8,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 8,
+      "rank": "b",
+      "cristals": 72,
+      "stackable": false,
+      "trade": false,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 1329,
+    "template": {
+      "kind": "Armor.Shield",
+      "name": "Shield of Victory",
+      "class1": 1,
+      "class2": 1,
+      "mass": 350,
+      "price": 1430000
+    },
+    "stats": {
+      "pDef": 216,
+      "mDef": 0,
+      "evasion": -8,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 8,
+      "rank": "b",
+      "cristals": 72,
+      "stackable": false,
+      "trade": false,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 1330,
+    "template": {
+      "kind": "Armor.Shield",
+      "name": "Zubei's Shield",
+      "class1": 1,
+      "class2": 1,
+      "mass": 500,
+      "price": 1850000
+    },
+    "stats": {
+      "pDef": 216,
+      "mDef": 0,
+      "evasion": -8,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 8,
+      "rank": "b",
+      "cristals": 72,
+      "stackable": false,
+      "trade": false,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 1331,
+    "template": {
+      "kind": "Armor.Shield",
+      "name": "Otherworldly Shield",
+      "class1": 1,
+      "class2": 1,
+      "mass": 350,
+      "price": 1430000
+    },
+    "stats": {
+      "pDef": 230,
+      "mDef": 0,
+      "evasion": -8,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 8,
+      "rank": "b",
+      "cristals": 112,
+      "stackable": false,
+      "trade": false,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 1332,
+    "template": {
+      "kind": "Armor.Shield",
+      "name": "Knight's Shield",
+      "class1": 1,
+      "class2": 1,
+      "mass": 500,
+      "price": 321000
+    },
+    "stats": {
+      "pDef": 178,
+      "mDef": 0,
+      "evasion": -8,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 8,
+      "rank": "c",
+      "cristals": 67,
+      "stackable": false,
+      "trade": false,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 4234,
+    "template": {
+      "kind": "Armor.Pet",
+      "name": "Hatchling's Level 65 Armor",
+      "class1": 1,
+      "class2": 1,
+      "mass": 160,
+      "price": 5628000
+    },
+    "stats": {
+      "pDef": 50,
+      "mDef": 35,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 10,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 4235,
+    "template": {
+      "kind": "Armor.Pet",
+      "name": "Hatchling's Level 75 Armor",
+      "class1": 1,
+      "class2": 1,
+      "mass": 160,
+      "price": 19073000
+    },
+    "stats": {
+      "pDef": 50,
+      "mDef": 35,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 10,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 4236,
+    "template": {
+      "kind": "Armor.Pet",
+      "name": "Gara Item",
+      "class1": 1,
+      "class2": 1,
+      "mass": 160,
+      "price": 19073000
+    },
+    "stats": {
+      "pDef": 50,
+      "mDef": 35,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 10,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5216,
+    "template": {
+      "kind": "Armor.Pet",
+      "name": "Wolf Level 75 Armor",
+      "class1": 1,
+      "class2": 1,
+      "mass": 160,
+      "price": 938705
+    },
+    "stats": {
+      "pDef": 50,
+      "mDef": 35,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 10,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5299,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Sealed Gloves of The Underworld",
+      "class1": 1,
+      "class2": 1,
+      "mass": 580,
+      "price": 1070000
+    },
+    "stats": {
+      "pDef": 46,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 9,
+      "rank": "a",
+      "cristals": 86,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5300,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Sealed Boots of The Underworld",
+      "class1": 1,
+      "class2": 1,
+      "mass": 1110,
+      "price": 1070000
+    },
+    "stats": {
+      "pDef": 46,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 12,
+      "rank": "a",
+      "cristals": 86,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5302,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Sealed Gust Bracer",
+      "class1": 1,
+      "class2": 1,
+      "mass": 580,
+      "price": 1070000
+    },
+    "stats": {
+      "pDef": 46,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 9,
+      "rank": "a",
+      "cristals": 86,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5303,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Sealed Gust Boots",
+      "class1": 1,
+      "class2": 1,
+      "mass": 1120,
+      "price": 1070000
+    },
+    "stats": {
+      "pDef": 46,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 12,
+      "rank": "a",
+      "cristals": 86,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5306,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Sealed Gloves of Black Ore",
+      "class1": 1,
+      "class2": 1,
+      "mass": 570,
+      "price": 1070000
+    },
+    "stats": {
+      "pDef": 46,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 9,
+      "rank": "a",
+      "cristals": 86,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5307,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Sealed Red Flame Boots",
+      "class1": 1,
+      "class2": 1,
+      "mass": 1120,
+      "price": 1070000
+    },
+    "stats": {
+      "pDef": 46,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 12,
+      "rank": "a",
+      "cristals": 86,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5309,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Sealed Phoenix Gloves",
+      "class1": 1,
+      "class2": 1,
+      "mass": 570,
+      "price": 1070000
+    },
+    "stats": {
+      "pDef": 46,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 9,
+      "rank": "a",
+      "cristals": 86,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5310,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Sealed Phoenix Boots",
+      "class1": 1,
+      "class2": 1,
+      "mass": 1120,
+      "price": 1070000
+    },
+    "stats": {
+      "pDef": 46,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 12,
+      "rank": "a",
+      "cristals": 86,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5321,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Sealed Dark Legion Gloves",
+      "class1": 1,
+      "class2": 1,
+      "mass": 560,
+      "price": 1630000
+    },
+    "stats": {
+      "pDef": 51,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 9,
+      "rank": "a",
+      "cristals": 130,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5322,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Sealed Dark Legion Boots",
+      "class1": 1,
+      "class2": 1,
+      "mass": 1120,
+      "price": 1630000
+    },
+    "stats": {
+      "pDef": 51,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 12,
+      "rank": "a",
+      "cristals": 130,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5324,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Sealed Gloves of Phantom",
+      "class1": 1,
+      "class2": 1,
+      "mass": 560,
+      "price": 1630000
+    },
+    "stats": {
+      "pDef": 51,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 9,
+      "rank": "a",
+      "cristals": 130,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5325,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Sealed Boots of Phantom",
+      "class1": 1,
+      "class2": 1,
+      "mass": 1120,
+      "price": 1630000
+    },
+    "stats": {
+      "pDef": 51,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 12,
+      "rank": "a",
+      "cristals": 130,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5327,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Sealed Cerberus Gloves",
+      "class1": 1,
+      "class2": 1,
+      "mass": 540,
+      "price": 1630000
+    },
+    "stats": {
+      "pDef": 51,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 9,
+      "rank": "a",
+      "cristals": 130,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5328,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Sealed Cerberus Boots",
+      "class1": 1,
+      "class2": 1,
+      "mass": 1120,
+      "price": 1630000
+    },
+    "stats": {
+      "pDef": 51,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 12,
+      "rank": "a",
+      "cristals": 130,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5330,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Sealed Dasparion's Gloves",
+      "class1": 1,
+      "class2": 1,
+      "mass": 550,
+      "price": 1630000
+    },
+    "stats": {
+      "pDef": 51,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 9,
+      "rank": "a",
+      "cristals": 130,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5331,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Sealed Dasparion's Boots",
+      "class1": 1,
+      "class2": 1,
+      "mass": 1100,
+      "price": 1630000
+    },
+    "stats": {
+      "pDef": 51,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 12,
+      "rank": "a",
+      "cristals": 130,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5576,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Sound Test Boots",
+      "class1": 1,
+      "class2": 1,
+      "mass": 50,
+      "price": 0
+    },
+    "stats": {
+      "pDef": 0,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 12,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5590,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Squeaking Shoes",
+      "class1": 1,
+      "class2": 1,
+      "mass": 50,
+      "price": 350000
+    },
+    "stats": {
+      "pDef": 0,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 12,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5709,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Sealed Zubei's Gauntlets",
+      "class1": 1,
+      "class2": 1,
+      "mass": 590,
+      "price": 519000
+    },
+    "stats": {
+      "pDef": 41,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 9,
+      "rank": "b",
+      "cristals": 69,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5713,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Sealed Avadon Gloves",
+      "class1": 1,
+      "class2": 1,
+      "mass": 590,
+      "price": 519000
+    },
+    "stats": {
+      "pDef": 41,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 9,
+      "rank": "b",
+      "cristals": 69,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5717,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Sealed Blue Wolf Gloves",
+      "class1": 1,
+      "class2": 1,
+      "mass": 590,
+      "price": 804000
+    },
+    "stats": {
+      "pDef": 44,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 9,
+      "rank": "b",
+      "cristals": 107,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5721,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Sealed Doom Gloves",
+      "class1": 1,
+      "class2": 1,
+      "mass": 580,
+      "price": 804000
+    },
+    "stats": {
+      "pDef": 44,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 9,
+      "rank": "b",
+      "cristals": 107,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5725,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Sealed Zubei's Boots",
+      "class1": 1,
+      "class2": 1,
+      "mass": 1180,
+      "price": 519000
+    },
+    "stats": {
+      "pDef": 41,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 12,
+      "rank": "b",
+      "cristals": 69,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5729,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Sealed Avadon Boots",
+      "class1": 1,
+      "class2": 1,
+      "mass": 1180,
+      "price": 519000
+    },
+    "stats": {
+      "pDef": 41,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 12,
+      "rank": "b",
+      "cristals": 69,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5733,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Sealed Blue Wolf Boots",
+      "class1": 1,
+      "class2": 1,
+      "mass": 1130,
+      "price": 804000
+    },
+    "stats": {
+      "pDef": 44,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 12,
+      "rank": "b",
+      "cristals": 107,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5737,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Sealed Boots of Doom",
+      "class1": 1,
+      "class2": 1,
+      "mass": 1130,
+      "price": 804000
+    },
+    "stats": {
+      "pDef": 44,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 12,
+      "rank": "b",
+      "cristals": 107,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5799,
+    "template": {
+      "kind": "Armor.Shield",
+      "name": "Nephilim Lord",
+      "class1": 1,
+      "class2": 1,
+      "mass": 1320,
+      "price": 78400
+    },
+    "stats": {
+      "pDef": 143,
+      "mDef": 0,
+      "evasion": -8,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 8,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 6394,
+    "template": {
+      "kind": "Armor.None",
+      "name": "Red Party Mask",
+      "class1": 1,
+      "class2": 1,
+      "mass": 10,
+      "price": 500000
+    },
+    "stats": {
+      "pDef": 0,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 16,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 6408,
+    "template": {
+      "kind": "Armor.Wear",
+      "name": "Formal Wear",
+      "class1": 1,
+      "class2": 1,
+      "mass": 1000,
+      "price": 5000000
+    },
+    "stats": {
+      "pDef": 0,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 15,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 6902,
+    "template": {
+      "kind": "Armor.Shield",
+      "name": "Pledge Shield",
+      "class1": 1,
+      "class2": 1,
+      "mass": 1380,
+      "price": 12900
+    },
+    "stats": {
+      "pDef": 90,
+      "mDef": 0,
+      "evasion": -8,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 8,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7014,
+    "template": {
+      "kind": "Armor.Shield",
+      "name": "Monster Only (Shield of Dark Dragon)",
+      "class1": 1,
+      "class2": 1,
+      "mass": 4800,
+      "price": 845000
+    },
+    "stats": {
+      "pDef": 200,
+      "mDef": 0,
+      "evasion": -8,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 8,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7059,
+    "template": {
+      "kind": "Armor.None",
+      "name": "Hair Accessory for Events",
+      "class1": 1,
+      "class2": 1,
+      "mass": 10,
+      "price": 0
+    },
+    "stats": {
+      "pDef": 0,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 16,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7060,
+    "template": {
+      "kind": "Armor.None",
+      "name": "Tateossian Hairband",
+      "class1": 1,
+      "class2": 1,
+      "mass": 10,
+      "price": 0
+    },
+    "stats": {
+      "pDef": 0,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 16,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7837,
+    "template": {
+      "kind": "Armor.None",
+      "name": "Sayha's White Mask",
+      "class1": 1,
+      "class2": 1,
+      "mass": 10,
+      "price": 0
+    },
+    "stats": {
+      "pDef": 0,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 16,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7839,
+    "template": {
+      "kind": "Armor.None",
+      "name": "guide mask goldline black",
+      "class1": 1,
+      "class2": 1,
+      "mass": 10,
+      "price": 0
+    },
+    "stats": {
+      "pDef": 0,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 16,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7840,
+    "template": {
+      "kind": "Armor.None",
+      "name": "pccafe rabbit ear",
+      "class1": 1,
+      "class2": 1,
+      "mass": 10,
+      "price": 0
+    },
+    "stats": {
+      "pDef": 0,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 16,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7841,
+    "template": {
+      "kind": "Armor.None",
+      "name": "pccafe racoon ear",
+      "class1": 1,
+      "class2": 1,
+      "mass": 10,
+      "price": 0
+    },
+    "stats": {
+      "pDef": 0,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 16,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7842,
+    "template": {
+      "kind": "Armor.None",
+      "name": "pccafe cat ear",
+      "class1": 1,
+      "class2": 1,
+      "mass": 10,
+      "price": 0
+    },
+    "stats": {
+      "pDef": 0,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 16,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7843,
+    "template": {
+      "kind": "Armor.None",
+      "name": "pccafe eye bandage of pirate",
+      "class1": 1,
+      "class2": 1,
+      "mass": 10,
+      "price": 0
+    },
+    "stats": {
+      "pDef": 0,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 16,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7844,
+    "template": {
+      "kind": "Armor.None",
+      "name": "pccafe monocle",
+      "class1": 1,
+      "class2": 1,
+      "mass": 10,
+      "price": 0
+    },
+    "stats": {
+      "pDef": 0,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 16,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7845,
+    "template": {
+      "kind": "Armor.None",
+      "name": "pccafe outlaw eyepatch",
+      "class1": 1,
+      "class2": 1,
+      "mass": 10,
+      "price": 0
+    },
+    "stats": {
+      "pDef": 0,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 16,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7846,
+    "template": {
+      "kind": "Armor.None",
+      "name": "pccafe maidens hairpin",
+      "class1": 1,
+      "class2": 1,
+      "mass": 10,
+      "price": 0
+    },
+    "stats": {
+      "pDef": 0,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 16,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7847,
+    "template": {
+      "kind": "Armor.None",
+      "name": "pccafe hair pin of lady",
+      "class1": 1,
+      "class2": 1,
+      "mass": 10,
+      "price": 0
+    },
+    "stats": {
+      "pDef": 0,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 16,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7848,
+    "template": {
+      "kind": "Armor.None",
+      "name": "pccafe forget me not hairpin",
+      "class1": 1,
+      "class2": 1,
+      "mass": 10,
+      "price": 0
+    },
+    "stats": {
+      "pDef": 0,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 16,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7849,
+    "template": {
+      "kind": "Armor.None",
+      "name": "pccafe daisy hairpin",
+      "class1": 1,
+      "class2": 1,
+      "mass": 10,
+      "price": 0
+    },
+    "stats": {
+      "pDef": 0,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 16,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": true
+    }
+  }
+]

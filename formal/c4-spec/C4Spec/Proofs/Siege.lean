@@ -998,6 +998,8 @@ theorem hallAutoSellTriggered_known :
 /-! ## Clan-hall functions data, gating and reserve -/
 
 theorem hallFunctionTablesValid_true : hallFunctionTablesValid = true := by decide
+
+theorem hallExtraFunctionTablesValid_true : hallExtraFunctionTablesValid = true := by decide
 theorem hallHpFees_length : hallHpFees.length = 13 := by decide
 theorem hallMpFees_length : hallMpFees.length = 6 := by decide
 theorem hallExpFees_length : hallExpFees.length = 8 := by decide
@@ -1082,8 +1084,8 @@ theorem applyHallFunction_keeps_other (kind other : HallFunctionKind) (level : N
     exact Or.inl ⟨hmem, by simp [h]⟩
 
 theorem hallRegenPermille_known :
-    hallRegenPermille 2250 = 23500 ∧ hallRegenPermille 13750 = 138500 ∧
-    hallRegenPermille 30000 = 301000 ∧ hallRegenPermille 52000 = 521000 := by decide
+    hallRegenPermille .hp 180 = 2800 ∧ hallRegenPermille .mp 30 = 1300 ∧
+    hallRegenPermille .exp 50 = 1000 ∧ hallRegenPermille .support 8 = 1000 := by decide
 theorem hallExpRestore_known :
     hallExpRestore HallFunctionKind.exp 50 = 50 ∧
     hallExpRestore HallFunctionKind.hp 180 = 0 ∧

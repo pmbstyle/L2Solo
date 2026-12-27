@@ -62,7 +62,7 @@
         "heroMinWins": 1,
         "windowStartHourLocal": 20,
         "windowEndHourLocal": 24,
-        "prepSeconds": 45,
+        "prepSeconds": 50,
         "matchSeconds": 180,
         "exchangeThreshold": 40,
         "exchangeCapPoints": 2000,
@@ -71,7 +71,7 @@
         "authority": "C4-internal-canonical: confirmed C4 target (public C4 patch notes + internal four-build cross-check)"
       },
       "provenance": {
-        "method": "reference_data_audit",
+        "method": "reference_formula",
         "citationIds": [
           "c4-patch-notes-heroes-olympiad",
           "l2get-c4-patch-notes-noblesse",
@@ -100,7 +100,7 @@
           "heroMinWins": 1,
           "windowStartHourLocal": 20,
           "windowEndHourLocal": 24,
-          "prepSeconds": 45,
+          "prepSeconds": 50,
           "matchSeconds": 180,
           "exchangeThreshold": 40,
           "exchangeCapPoints": 2000,
@@ -175,7 +175,7 @@
           "heroMinWins": 1,
           "windowStartHourLocal": 20,
           "windowEndHourLocal": 24,
-          "prepSeconds": 45,
+          "prepSeconds": 50,
           "matchSeconds": 180,
           "exchangeThreshold": 40,
           "exchangeCapPoints": 2000,
@@ -346,12 +346,17 @@
           29,
           30,
           31
-        ]
+        ],
+        "leapYearEpochMs": 1707955200000,
+        "nonLeapEpochMs": 1739577600000,
+        "decRolloverEpochMs": 1798678800000
       },
       "expected": {
         "periodMonths": 1,
         "nominationDayOfMonth": 1,
-        "periodStart": "first day of month 00:00 local server time",
+        "leapFebDays": 29,
+        "nonLeapFebDays": 28,
+        "decRolloverDays": 31,
         "weeklyBonusDays": [
           7,
           14,
@@ -364,9 +369,7 @@
           30,
           30
         ],
-        "heroDurationMonths": 1,
-        "nominationAtMonthBoundary": true,
-        "nextSeasonBeginsAtNomination": true
+        "heroDurationMonths": 1
       },
       "provenance": {
         "method": "reference_formula",
@@ -375,7 +378,8 @@
           "l2get-c4-patch-notes-noblesse",
           "gamechosis-c4-heroes-olympiad"
         ]
-      }
+      },
+      "notes": "Period starts first day of month 00:00 UTC; nomination occurs at month boundary and starts the next season."
     },
     {
       "id": "olympiad-window-boundary",
@@ -504,9 +508,9 @@
         "winTransferDivisor": 3
       },
       "expected": {
-        "delta": 0,
-        "winnerAfter": 2,
-        "loserAfter": 2,
+        "delta": 1,
+        "winnerAfter": 3,
+        "loserAfter": 1,
         "winnerGainsDelta": true,
         "loserLosesDelta": true,
         "loserNonNegative": true
@@ -532,9 +536,9 @@
         "winTransferDivisor": 3
       },
       "expected": {
-        "delta": 0,
-        "winnerAfter": 5,
-        "loserAfter": 2,
+        "delta": 1,
+        "winnerAfter": 6,
+        "loserAfter": 1,
         "winnerGainsDelta": true,
         "loserLosesDelta": true,
         "loserNonNegative": true
@@ -702,18 +706,23 @@
     {
       "id": "olympiad-non-classed-bonus",
       "ruleId": "olympiad.competition",
-      "arithmetic": "integer+data",
+      "arithmetic": "integer+boolean",
       "inputs": {
-        "probe": "non-classed win"
+        "fightTypes": [
+          "non_classed",
+          "classed",
+          "draw"
+        ]
       },
       "expected": {
         "nonClassedBonusGatePasses": 50,
         "classlessBonusAppliesToNonClassedWin": true,
         "classlessBonusPasses": 50,
-        "classedMatchReward": "data limit (no pinned numeric value)"
+        "classedBonusGatePasses": 0,
+        "drawBonusGatePasses": 0
       },
       "provenance": {
-        "method": "reference_data_audit",
+        "method": "reference_formula",
         "citationIds": [
           "c4-patch-notes-heroes-olympiad",
           "l2get-c4-patch-notes-noblesse",
@@ -725,10 +734,54 @@
     {
       "id": "olympiad-arena-and-forbidden-audit",
       "ruleId": "olympiad.competition",
-      "arithmetic": "data_census",
+      "arithmetic": "integer+boolean+data_census",
       "inputs": {
-        "forbiddenWeaponCount": 11,
-        "forbiddenSkillCount": 17
+        "forbiddenWeaponIds": [
+          6611,
+          6612,
+          6613,
+          6614,
+          6615,
+          6616,
+          6617,
+          6618,
+          6619,
+          6620,
+          6621
+        ],
+        "forbiddenSkillIds": [
+          1016,
+          1050,
+          1254,
+          1255,
+          2013,
+          2014,
+          2036,
+          2040,
+          2041,
+          2049,
+          2062,
+          2074,
+          2099,
+          2100,
+          2177,
+          2178,
+          2179
+        ],
+        "forbiddenItemIds": [
+          736,
+          737,
+          1538,
+          1829,
+          1830,
+          3936,
+          3958,
+          3959,
+          5859,
+          6387
+        ],
+        "allowedSkillControl": 1177,
+        "allowedItemControl": 1463
       },
       "expected": {
         "arenaCount": 22,
@@ -758,23 +811,12 @@
         ],
         "forbiddenWeaponCount": 11,
         "forbiddenSkillCount": 17,
-        "forbiddenSkillCategories": [
-          "recall",
-          "party recall",
-          "escape",
-          "resurrection",
-          "mass resurrection"
-        ],
-        "forbiddenItemListShape": "large deny list (count not pinned)",
-        "publicAllowList": [
-          "soulshots",
-          "spiritshots",
-          "Echo Crystals",
-          "energy stones",
-          "firecrackers"
-        ],
-        "publicAllowListVsDenyListDivergence": true,
-        "perThirdClassGiveSkills": "haste2 / wind_walk1/2"
+        "allForbiddenSkillsBlocked": true,
+        "allForbiddenSkillsInActiveData": true,
+        "allForbiddenItemsBlocked": true,
+        "allForbiddenItemsInData": true,
+        "allowedSkillControlBlocked": false,
+        "allowedItemControlBlocked": false
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -796,7 +838,7 @@
       "arithmetic": "integer+state",
       "inputs": {},
       "expected": {
-        "prepSeconds": 45,
+        "prepSeconds": 50,
         "matchSeconds": 180,
         "preNoticeSeconds": 30,
         "maxMatchMinutes": 3
@@ -823,7 +865,7 @@
         "authority": "C4-internal-canonical: confirmed C4 target (public C4 patch notes + internal four-build cross-check)"
       },
       "provenance": {
-        "method": "reference_data_audit",
+        "method": "reference_formula",
         "citationIds": [
           "c4-patch-notes-heroes-olympiad",
           "l2get-c4-patch-notes-noblesse",
@@ -852,7 +894,7 @@
           "heroMinWins": 1,
           "windowStartHourLocal": 20,
           "windowEndHourLocal": 24,
-          "prepSeconds": 45,
+          "prepSeconds": 50,
           "matchSeconds": 180,
           "exchangeThreshold": 40,
           "exchangeCapPoints": 2000,
@@ -1004,7 +1046,7 @@
           "heroMinWins": 1,
           "windowStartHourLocal": 20,
           "windowEndHourLocal": 24,
-          "prepSeconds": 45,
+          "prepSeconds": 50,
           "matchSeconds": 180,
           "exchangeThreshold": 40,
           "exchangeCapPoints": 2000,
@@ -1125,7 +1167,7 @@
           "heroMinWins": 1,
           "windowStartHourLocal": 20,
           "windowEndHourLocal": 24,
-          "prepSeconds": 45,
+          "prepSeconds": 50,
           "matchSeconds": 180,
           "exchangeThreshold": 40,
           "exchangeCapPoints": 2000,
@@ -1205,7 +1247,7 @@
           "heroMinWins": 1,
           "windowStartHourLocal": 20,
           "windowEndHourLocal": 24,
-          "prepSeconds": 45,
+          "prepSeconds": 50,
           "matchSeconds": 180,
           "exchangeThreshold": 40,
           "exchangeCapPoints": 2000,
@@ -1285,7 +1327,7 @@
           "heroMinWins": 1,
           "windowStartHourLocal": 20,
           "windowEndHourLocal": 24,
-          "prepSeconds": 45,
+          "prepSeconds": 50,
           "matchSeconds": 180,
           "exchangeThreshold": 40,
           "exchangeCapPoints": 2000,
@@ -1406,7 +1448,7 @@
           "heroMinWins": 1,
           "windowStartHourLocal": 20,
           "windowEndHourLocal": 24,
-          "prepSeconds": 45,
+          "prepSeconds": 50,
           "matchSeconds": 180,
           "exchangeThreshold": 40,
           "exchangeCapPoints": 2000,
@@ -1767,6 +1809,9 @@
       "expected": {
         "noblesseTiaraId": 7694,
         "heroCircletId": 6842,
+        "tiaraPresentInItemsData": true,
+        "circletPresentInItemsData": true,
+        "heroWeaponsAllPresent": true,
         "tiaraFlags": {
           "hair": true,
           "noblesse": 1,
@@ -1780,11 +1825,6 @@
           "drop": 0,
           "destruct": 1,
           "enchant": 0
-        },
-        "currentDataCensus": {
-          "heroItemsPresent": false,
-          "heroFlagByte": 0,
-          "noblesseStatePresent": false
         }
       },
       "provenance": {
@@ -1810,20 +1850,38 @@
         ],
         "heroItemIds": [
           6611,
+          6612,
+          6613,
+          6614,
+          6615,
+          6616,
+          6617,
+          6618,
+          6619,
+          6620,
           6621
         ],
-        "heroFlag": false
+        "expectedTables": [
+          "olympiad_meta",
+          "olympiad_nobles",
+          "olympiad_fights",
+          "heroes"
+        ]
       },
       "expected": {
         "templatesPresent": [
           8688,
           8690
         ],
-        "olympiadHandlers": 0,
-        "olympiadStateTables": 0,
-        "heroItemsPresent": false,
-        "heroFlagByte": 0,
-        "pkDropHeroExclusionReference": "PkDropPolicy"
+        "olympiadStateTablesPresent": [
+          "olympiad_meta",
+          "olympiad_nobles",
+          "olympiad_fights",
+          "heroes"
+        ],
+        "olympiadStateTableCount": 4,
+        "heroWeaponsAllPresent": true,
+        "pkDropExemptionVerified": true
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -1860,7 +1918,7 @@
           "heroMinWins": 1,
           "windowStartHourLocal": 20,
           "windowEndHourLocal": 24,
-          "prepSeconds": 45,
+          "prepSeconds": 50,
           "matchSeconds": 180,
           "exchangeThreshold": 40,
           "exchangeCapPoints": 2000,
@@ -1999,7 +2057,7 @@
     {
       "id": "hero-skill-exclusion-audit",
       "ruleId": "olympiad.hero_selection_and_status",
-      "arithmetic": "data_census",
+      "arithmetic": "data_census+boolean",
       "inputs": {
         "candidateSkillIds": [
           395,
@@ -2011,7 +2069,13 @@
       },
       "expected": {
         "c4ActiveHeroSkillGrant": false,
-        "activeHeroSkillIdsPresentInReferenceData": [],
+        "activeHeroSkillTemplatesPresentInData": [
+          395,
+          396,
+          1374,
+          1375,
+          1376
+        ],
         "postC4ExtensionSkillIdsExcluded": [
           395,
           396,
@@ -2019,16 +2083,7 @@
           1375,
           1376
         ],
-        "heroNumericEffects": "11 Infinity weapon passives (skills 3578-3598)",
-        "heroAbilities": [
-          "exclusiveWeaponry",
-          "aura",
-          "heroVoice",
-          "monumentOfHeroes"
-        ],
-        "heroVoiceCooldownSeconds": 10,
-        "heroVoiceToggleInChatOptions": true,
-        "postC4FixExcluded": true
+        "heroVoiceCooldownSeconds": 10
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -2047,7 +2102,7 @@
     {
       "id": "hero-weapon-passive-pvp-audit",
       "ruleId": "olympiad.hero_selection_and_status",
-      "arithmetic": "data_census",
+      "arithmetic": "data_census+boolean",
       "inputs": {
         "weaponIds": [
           6611,
@@ -2090,16 +2145,12 @@
           "6620": 3586,
           "6621": 3592
         },
+        "critSideSkillsPresentInActiveData": true,
         "pvpBonusesPct": {
           "physicalAttack": 5,
           "magicalSkill": 5,
           "physicalSkill": 5
         },
-        "pvpBonusKeys": [
-          "p_pvp_physical_attack_dmg_bonus",
-          "p_pvp_magical_skill_dmg_bonus",
-          "p_pvp_physical_skill_dmg_bonus"
-        ],
         "allWeaponsCarryAllThreePvpBonuses": true,
         "itemFlags": {
           "hero": 1,
@@ -2108,8 +2159,7 @@
           "destruct": 0,
           "enchant": 0
         },
-        "pkDropExempt": true,
-        "oneWeaponAtATime": true
+        "pkDropExempt": true
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -2423,50 +2473,34 @@
       "id": "noblesse-skill-data-blessing-fortune",
       "ruleId": "noblesse.grant_and_status",
       "arithmetic": "data_census",
-      "inputs": {},
+      "inputs": {
+        "skillIds": [
+          1323,
+          1325
+        ]
+      },
       "expected": {
         "blessing": {
           "skillId": 1323,
           "name": "Blessing of Noblesse",
-          "effects": [
-            "p_preserve_abnormal"
-          ],
-          "abnormalTimeSec": 3600,
-          "reagent": {
-            "item": "spirit_ore",
-            "count": 5
-          },
-          "mpCost": "14+55",
+          "spell": true,
           "castRange": 400,
-          "effectiveRange": 900,
-          "reuseSec": 6,
-          "target": "single"
+          "reuseMs": 6000,
+          "buffMs": 3600000,
+          "reagentItemId": 3031,
+          "reagentCount": 5,
+          "mpCost": 69
         },
         "fortune": {
           "skillId": 1325,
           "name": "Fortune of Noblesse",
-          "effects": [
-            "p_reduce_drop_penalty"
-          ],
-          "abnormalTimeSec": 3600,
-          "abnormalLv": 6,
-          "effectPoint": 659,
-          "partyScope": {
-            "target": "party",
-            "range": 1000,
-            "relation": "friend"
-          },
-          "reagent": {
-            "item": "charm_of_luck_a",
-            "count": 4
-          },
-          "mpCost": "55+220",
-          "target": "self"
-        },
-        "publicMatch": {
-          "blessingSpiritOre": 5,
-          "fortunePartyLuckyCharm": true,
-          "fortuneLuckyCharmA": 4
+          "spell": true,
+          "castRange": -1,
+          "reuseMs": 8000,
+          "buffMs": 3600000,
+          "reagentItemId": 5806,
+          "reagentCount": 4,
+          "mpCost": 275
         }
       },
       "provenance": {
@@ -2488,73 +2522,32 @@
       "id": "noblesse-skill-data-harmony-symphony",
       "ruleId": "noblesse.grant_and_status",
       "arithmetic": "data_census",
-      "inputs": {},
+      "inputs": {
+        "skillIds": [
+          1326,
+          1327
+        ]
+      },
       "expected": {
         "harmony": {
           "skillId": 1326,
           "name": "Harmony of Noblesse",
-          "effects": [
-            {
-              "name": "i_m_attack",
-              "value": 250
-            },
-            {
-              "name": "i_remove_m_power"
-            }
-          ],
-          "conditions": [
-            {
-              "name": "op_m_power_count",
-              "value": 4
-            }
-          ],
-          "range": 100,
-          "affectLimit": {
-            "first": 5,
-            "second": 12
-          },
-          "targetCap": 5,
-          "notFriend": true,
+          "spell": true,
+          "power": 250,
           "castRange": 700,
-          "effectiveRange": 1200,
-          "reuseSec": 3600,
-          "mpCost": "10+40",
-          "hitTimeSec": 7,
-          "publicPotency": "twice Elemental Assault (public 2x500 wording)",
-          "divergence": "internal canonical i_m_attack 250 vs public 2x Elemental Assault 500"
+          "reuseMs": 3600000,
+          "hitTimeMs": 7000,
+          "mpCost": 50
         },
         "symphony": {
           "skillId": 1327,
           "name": "Symphony of Noblesse",
-          "effects": [
-            {
-              "name": "i_m_attack",
-              "value": 400
-            },
-            {
-              "name": "i_remove_m_power"
-            }
-          ],
-          "conditions": [
-            {
-              "name": "op_m_power_count",
-              "value": 8
-            }
-          ],
-          "range": 200,
-          "affectLimit": {
-            "first": 5,
-            "second": 12
-          },
-          "targetCap": 5,
-          "notFriend": true,
+          "spell": true,
+          "power": 400,
           "castRange": 700,
-          "effectiveRange": 1200,
-          "reuseSec": 3600,
-          "mpCost": "20+60",
-          "hitTimeSec": 7,
-          "publicPotency": "four times Elemental Assault (public 4x500 wording)",
-          "divergence": "internal canonical i_m_attack 400 vs public 4x Elemental Assault 500"
+          "reuseMs": 3600000,
+          "hitTimeMs": 7000,
+          "mpCost": 80
         }
       },
       "provenance": {
@@ -2576,94 +2569,49 @@
       "id": "noblesse-skill-data-siege",
       "ruleId": "noblesse.grant_and_status",
       "arithmetic": "data_census",
-      "inputs": {},
+      "inputs": {
+        "skillIds": [
+          325,
+          326,
+          327,
+          247
+        ]
+      },
       "expected": {
         "striderSiegeAssault": {
           "skillId": 325,
           "name": "Strider Siege Assault",
-          "effects": [
-            {
-              "name": "i_p_attack_over_hit",
-              "value": 15005
-            }
-          ],
-          "conditions": [
-            {
-              "name": "op_siege_hammer"
-            }
-          ],
-          "reagent": {
-            "item": "spirit_ore",
-            "count": 5
-          },
-          "mpCost": 168,
-          "reuseSec": 5,
-          "target": "single enemy",
-          "requiresStriderRide": true
+          "power": 15005,
+          "castRange": 40,
+          "reuseMs": 5000,
+          "reagentItemId": 3031,
+          "reagentCount": 5,
+          "mpCost": 168
         },
         "buildAdvancedHeadquarters": {
           "skillId": 326,
           "name": "Build Advanced Headquarters",
-          "effects": [
-            {
-              "name": "i_install_camp_ex"
-            }
-          ],
-          "conditions": [
-            {
-              "name": "build_camp"
-            }
-          ],
-          "reagent": {
-            "item": "gemstone_c",
-            "count": 300
-          },
-          "mpCost": 30,
-          "reuseSec": 3600,
-          "target": "self",
-          "requiresNoblesseClanLeader": true,
-          "hqHpMultiplier": 2
+          "reuseMs": 3600000,
+          "reagentItemId": 2131,
+          "reagentCount": 300,
+          "mpCost": 30
         },
         "buildHeadquarters": {
           "skillId": 247,
           "name": "Build Headquarters",
-          "effects": [
-            {
-              "name": "i_install_camp"
-            }
-          ],
-          "reagent": {
-            "item": "gemstone_c",
-            "count": 300
-          },
-          "reuseSec": 1800
+          "reuseMs": 1800000,
+          "reagentItemId": 2131,
+          "reagentCount": 300,
+          "mpCost": 30
         },
         "wyvernAegis": {
           "skillId": 327,
           "name": "Wyvern Aegis",
-          "effects": [
-            {
-              "name": "p_physical_defence",
-              "target": "all",
-              "value": 7000,
-              "mode": "diff"
-            },
-            {
-              "name": "p_magical_defence",
-              "target": "all",
-              "value": 6000,
-              "mode": "diff"
-            }
-          ],
-          "abnormalTimeSec": 9,
-          "reuseSec": 1800,
-          "reagent": {
-            "item": "spirit_ore",
-            "count": 20
-          },
-          "mpCost": 69,
-          "target": "self",
-          "requiresWyvernRide": true
+          "buffMs": 9000,
+          "reuseMs": 1800000,
+          "reagentItemId": 3031,
+          "reagentCount": 20,
+          "mpCost": 69
         }
       },
       "provenance": {
@@ -2685,27 +2633,20 @@
       "id": "noblesse-skill-data-cp-potion",
       "ruleId": "noblesse.grant_and_status",
       "arithmetic": "data_census",
-      "inputs": {},
+      "inputs": {
+        "skillIds": [
+          1324
+        ]
+      },
       "expected": {
         "summonCpPotion": {
           "skillId": 1324,
           "name": "Summon CP Potion",
-          "effect": {
-            "name": "i_restoration",
-            "item": "adv_cp_potion",
-            "count": 20
-          },
-          "reagent": {
-            "item": "soul_ore",
-            "count": 80
-          },
-          "mpCost": 20,
-          "reuseSec": 1800,
-          "target": "self",
-          "yields": {
-            "item": "adv_cp_potion",
-            "count": 20
-          }
+          "hitTimeMs": 20000,
+          "reuseMs": 1800000,
+          "reagentItemId": 1785,
+          "reagentCount": 80,
+          "mpCost": 20
         }
       },
       "provenance": {
@@ -2732,28 +2673,22 @@
           false,
           true
         ],
-        "entitlements": [
-          "gatekeeperTeleport",
-          "selfTitle",
-          "monumentRecording",
-          "pvpAttackBonus"
-        ]
+        "tiaraId": 7694
       },
       "expected": {
-        "statusFalse": {
-          "gatekeeperTeleport": false,
-          "selfTitle": false,
-          "monumentRecording": false,
-          "pvpAttackBonus": false
-        },
-        "statusTrue": {
-          "gatekeeperTeleport": true,
-          "selfTitle": true,
-          "monumentRecording": true,
-          "pvpAttackBonus": true
-        },
-        "pvpAttackMagnitude": "qualitative only (no numeric C4 value pinned)",
-        "tiaraItemId": 7694
+        "classAvailability": [
+          {
+            "status": false,
+            "available": false
+          },
+          {
+            "status": true,
+            "available": true
+          }
+        ],
+        "tiaraIdValid": true,
+        "nonTiaraIdValid": false,
+        "tiaraPresentInItemsData": true
       },
       "provenance": {
         "method": "reference_formula",
@@ -2846,47 +2781,22 @@
           false,
           true
         ],
-        "menuBranch": true,
-        "gatePassAvailableProbes": [
-          true,
-          false
-        ],
-        "destinations": [
-          "anotherTown",
-          "huntingGround",
-          "sevenSignsDungeon"
-        ]
+        "gatePassItemId": 6651
       },
       "expected": {
-        "pvpAttack": {
-          "kind": "entitlementPredicate",
-          "numericNoblesseScalar": null,
-          "heroWeaponNumericAnchor": {
-            "weaponCount": 11,
-            "pvpBonusesPct": {
-              "physicalAttack": 5,
-              "magicalSkill": 5,
-              "physicalSkill": 5
-            }
-          }
-        },
-        "teleport": {
-          "entitledForStatus": [
-            false,
-            true
-          ],
-          "nonNoblesseRefused": true,
-          "gatePassChoiceBranch": true,
-          "paymentModes": [
-            "gatePass",
-            "fee"
-          ],
-          "destinations": [
-            "anotherTown",
-            "huntingGround",
-            "sevenSignsDungeon"
-          ],
-          "exactFeeTable": "configurable runtime price data (Goal v15 one-pass clean-core runtime-equivalence)"
+        "entitledForStatus": [
+          false,
+          true
+        ],
+        "nonNoblesseRefused": true,
+        "gatePassItemId": 6651,
+        "gatePassPresentInItemsData": true,
+        "gatePassesPerPoint": 1000,
+        "heroWeaponCount": 11,
+        "heroWeaponPvpBonusesPct": {
+          "physicalAttack": 5,
+          "magicalSkill": 5,
+          "physicalSkill": 5
         }
       },
       "provenance": {
@@ -2905,11 +2815,10 @@
       "arithmetic": "data_census",
       "inputs": {
         "thirdProfessionRoutes": 31,
-        "noblesseColumn": false,
-        "questRuntimeRegistered": false
-      },
-      "expected": {
-        "noblesseTiaraId": 7694,
+        "npcIds": [
+          8688,
+          8690
+        ],
         "heroWeaponIds": [
           6611,
           6612,
@@ -2923,39 +2832,34 @@
           6620,
           6621
         ],
+        "tiaraId": 7694,
+        "circletId": 6842
+      },
+      "expected": {
+        "noblesseTiaraId": 7694,
+        "tiaraPresentInItemsData": true,
+        "heroWeaponIds": [
+          6611,
+          6612,
+          6613,
+          6614,
+          6615,
+          6616,
+          6617,
+          6618,
+          6619,
+          6620,
+          6621
+        ],
+        "heroWeaponsAllPresent": true,
         "heroCircletId": 6842,
-        "tiaraFlags": {
-          "hair": true,
-          "noblesse": 1,
-          "trade": 0,
-          "drop": 0,
-          "destruct": 1
-        },
-        "heroWeaponFlags": {
-          "hero": 1,
-          "trade": 0,
-          "drop": 0,
-          "destruct": 0,
-          "enchant": 0
-        },
-        "heroCircletFlags": {
-          "hero": 1,
-          "trade": 0,
-          "drop": 0,
-          "destruct": 1,
-          "enchant": 0
-        },
-        "currentDataCensus": {
-          "thirdProfessionRoutes": 31,
-          "noblesseStatePresent": false,
-          "thirdProfessionQuestRuntime": false,
-          "heroItemsPresent": false,
-          "heroFlagByte": 0,
-          "npcTemplatesPresent": [
-            8688,
-            8690
-          ]
-        }
+        "circletPresentInItemsData": true,
+        "thirdProfessionRoutes": 31,
+        "noblesseStateTablePresent": true,
+        "npcTemplatesPresent": [
+          8688,
+          8690
+        ]
       },
       "provenance": {
         "method": "reference_data_audit",

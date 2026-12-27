@@ -21,8 +21,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use l2_c4_protocol::framing::TcpStreamFramer;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::tcp::OwnedWriteHalf;
+use tokio::io::{AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::{mpsc, watch};
@@ -34,6 +33,10 @@ pub const OUTBOUND_CHANNEL_CAPACITY: usize = 4096;
 pub const MAX_QUEUED_BYTES: usize = 16 * 1024 * 1024;
 /// Read buffer size per TCP socket read syscall.
 const READ_BUF_SIZE: usize = 16 * 1024;
+/// Maximum slice per single socket write syscall (matches max L2 frame size and prevents
+/// Windows AFD from absorbing an entire multi-MiB buffer into non-paged kernel memory on
+/// the first send, bypassing bounded graceful-drain timeouts).
+const WRITE_CHUNK_SIZE: usize = 64 * 1024;
 /// Upper bound on graceful write-half drain once `end_connection` is requested.
 pub const GRACEFUL_DRAIN_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -69,8 +72,8 @@ enum WriteOutcome {
 
 /// Cancel-safe write loop that preserves exact written byte offsets if graceful drain becomes
 /// armed mid-flight, and enforces a single shared `drain_deadline` across all pending writes.
-async fn write_all_cancellable(
-    write_half: &mut OwnedWriteHalf,
+async fn write_all_cancellable<W: AsyncWrite + Unpin>(
+    write_half: &mut W,
     buf: &[u8],
     force_cancel_rx: &mut watch::Receiver<bool>,
     shutdown_rx: &mut watch::Receiver<bool>,
@@ -94,7 +97,7 @@ async fn write_all_cancellable(
                     *drain_deadline = Some(Instant::now() + drain_timeout);
                 }
             }
-            res = write_half.write(&buf[written..]) => match res {
+            res = write_half.write(&buf[written..(written + WRITE_CHUNK_SIZE).min(buf.len())]) => match res {
                 Ok(0) => {
                     return WriteOutcome::IoErr(io::Error::new(
                         io::ErrorKind::WriteZero,
@@ -255,6 +258,27 @@ impl TcpServerHandle {
         sink: EventSink,
         drain_timeout: Duration,
     ) -> io::Result<Self> {
+        Self::bind_inner(hostname, port, sink, drain_timeout, None)
+    }
+
+    #[cfg(test)]
+    fn bind_with_drain_timeout_and_send_buf(
+        hostname: &str,
+        port: u16,
+        sink: EventSink,
+        drain_timeout: Duration,
+        send_buf_size: u32,
+    ) -> io::Result<Self> {
+        Self::bind_inner(hostname, port, sink, drain_timeout, Some(send_buf_size))
+    }
+
+    fn bind_inner(
+        hostname: &str,
+        port: u16,
+        sink: EventSink,
+        drain_timeout: Duration,
+        send_buf_size: Option<u32>,
+    ) -> io::Result<Self> {
         let runtime = Builder::new_multi_thread()
             .worker_threads(2)
             .thread_name("l2-tokio-net")
@@ -267,7 +291,23 @@ impl TcpServerHandle {
             hostname.trim()
         };
 
-        let listener = runtime.block_on(TcpListener::bind((bind_host, port)))?;
+        let listener = runtime.block_on(async {
+            if let Some(buf_size) = send_buf_size {
+                let ip: std::net::IpAddr = bind_host
+                    .parse()
+                    .map_err(|err| io::Error::new(io::ErrorKind::InvalidInput, err))?;
+                let addr = std::net::SocketAddr::new(ip, port);
+                let sock = match addr {
+                    std::net::SocketAddr::V4(_) => tokio::net::TcpSocket::new_v4()?,
+                    std::net::SocketAddr::V6(_) => tokio::net::TcpSocket::new_v6()?,
+                };
+                sock.set_send_buffer_size(buf_size)?;
+                sock.bind(addr)?;
+                sock.listen(128)
+            } else {
+                TcpListener::bind((bind_host, port)).await
+            }
+        })?;
         let local_port = listener.local_addr()?.port();
 
         let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
@@ -866,26 +906,41 @@ mod tests {
         let sid = Arc::clone(&stalled_id);
         let sc = Arc::clone(&stalled_closed);
         let se = Arc::clone(&stalled_err);
-        let mut drain_server = TcpServerHandle::bind_with_drain_timeout(
+        let mut drain_server = TcpServerHandle::bind_with_drain_timeout_and_send_buf(
             "127.0.0.1",
             0,
             Arc::new(move |ev| match ev {
                 NetEvent::Open { conn_id, .. } => sid.store(conn_id, Ordering::Release),
-                NetEvent::Error { .. } => se.store(true, Ordering::Release),
+                NetEvent::Error { message, .. } if message.contains("graceful drain timed out") => {
+                    se.store(true, Ordering::Release);
+                }
                 NetEvent::Close { .. } => sc.store(true, Ordering::Release),
                 _ => {}
             }),
             Duration::from_millis(200),
+            4096,
         )
         .unwrap();
-        let _stalled_client = TcpStream::connect(("127.0.0.1", drain_server.local_port())).unwrap();
+        let drain_addr: std::net::SocketAddr =
+            format!("127.0.0.1:{}", drain_server.local_port()).parse().unwrap();
+        let _stalled_client = drain_server
+            .runtime
+            .as_ref()
+            .unwrap()
+            .block_on(async {
+                let sock = tokio::net::TcpSocket::new_v4()?;
+                sock.set_recv_buffer_size(4096)?;
+                sock.connect(drain_addr).await
+            })
+            .unwrap();
         let deadline_open = std::time::Instant::now() + Duration::from_secs(3);
         while stalled_id.load(Ordering::Acquire) == 0 {
             assert!(std::time::Instant::now() < deadline_open);
             std::thread::sleep(Duration::from_millis(5));
         }
         let cid = stalled_id.load(Ordering::Acquire);
-        // Queue 8 MiB (< 16 MiB MAX_QUEUED_BYTES), exceeding kernel loopback TCP send/recv buffers.
+        // Queue 8 MiB (< 16 MiB MAX_QUEUED_BYTES), exceeding bounded loopback TCP send/recv buffers
+        // on both Linux and Windows so the stalled peer deterministically hits drain_timeout.
         assert!(drain_server.send(cid, vec![0x5Au8; 8 * 1024 * 1024]));
         assert!(drain_server.end_connection(cid, Some(b"tail".to_vec())));
         let deadline_drain = std::time::Instant::now() + Duration::from_secs(3);
@@ -898,6 +953,7 @@ mod tests {
         }
         assert!(stalled_err.load(Ordering::Acquire));
         assert_eq!(drain_server.connection_count(), 0);
+        drop(_stalled_client);
 
         // Stalled client exceeding MAX_QUEUED_BYTES triggers immediate backpressure disconnect.
         let bp_id = Arc::new(AtomicU64::new(0));
@@ -935,5 +991,90 @@ mod tests {
         bp_server.close();
         drain_server.close();
         server.close();
+    }
+
+    #[test]
+    fn write_all_cancellable_enforces_drain_timeout_and_completes_on_ready_writer() {
+        use std::pin::Pin;
+        use std::task::{Context, Poll};
+
+        struct StalledWriter {
+            accept_first: usize,
+            written: Vec<u8>,
+        }
+
+        impl AsyncWrite for StalledWriter {
+            fn poll_write(
+                mut self: Pin<&mut Self>,
+                _cx: &mut Context<'_>,
+                buf: &[u8],
+            ) -> Poll<io::Result<usize>> {
+                if self.accept_first > 0 && !buf.is_empty() {
+                    let take = self.accept_first.min(buf.len());
+                    self.accept_first -= take;
+                    self.written.extend_from_slice(&buf[..take]);
+                    return Poll::Ready(Ok(take));
+                }
+                Poll::Pending
+            }
+
+            fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+                Poll::Ready(Ok(()))
+            }
+
+            fn poll_shutdown(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+                Poll::Ready(Ok(()))
+            }
+        }
+
+        let rt = Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            let (_fc_tx, mut fc_rx) = watch::channel(false);
+            let (_sd_tx, mut sd_rx) = watch::channel(false);
+            let (end_tx, mut end_rx) = watch::channel(false);
+
+            // Stalled peer after partial progress: arming ending_rx enforces drain_timeout.
+            let mut stalled = StalledWriter {
+                accept_first: 4,
+                written: Vec::new(),
+            };
+            let mut deadline = None;
+            let end_tx_arm = end_tx.clone();
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                let _ = end_tx_arm.send(true);
+            });
+            let outcome = write_all_cancellable(
+                &mut stalled,
+                b"abcdefgh",
+                &mut fc_rx,
+                &mut sd_rx,
+                &mut end_rx,
+                &mut deadline,
+                Duration::from_millis(60),
+            )
+            .await;
+            assert!(matches!(outcome, WriteOutcome::TimedOut));
+            assert_eq!(stalled.written, b"abcd");
+
+            // Positive control: a writer that drains all bytes completes cleanly with Done.
+            let mut ready = Vec::new();
+            let (_fc2_tx, mut fc2_rx) = watch::channel(false);
+            let (_sd2_tx, mut sd2_rx) = watch::channel(false);
+            let (_end2_tx, mut end2_rx) = watch::channel(true);
+            let mut deadline2 = None;
+            let ok = write_all_cancellable(
+                &mut ready,
+                b"abcdefgh",
+                &mut fc2_rx,
+                &mut sd2_rx,
+                &mut end2_rx,
+                &mut deadline2,
+                Duration::from_millis(200),
+            )
+            .await;
+            assert!(matches!(ok, WriteOutcome::Done));
+            assert_eq!(ready, b"abcdefgh");
+        });
     }
 }

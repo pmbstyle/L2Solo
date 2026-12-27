@@ -1,0 +1,17 @@
+[
+  {
+    "selfId": 5707,
+    "template": {
+      "kind": "Other.None",
+      "name": "Record of Seven Signs",
+      "class1": 4,
+      "class2": 0,
+      "mass": 0,
+      "price": 500
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  }
+]

@@ -573,6 +573,7 @@ dependencies = [
  "l2-c4-rules-core",
  "l2-clan-core",
  "l2-cold-world-core",
+ "l2-combat-verified",
  "l2-geodata-core",
  "l2-hot-combat-core",
  "l2-hot-world-core",
@@ -580,11 +581,13 @@ dependencies = [
  "l2-party-core",
  "l2-quest-core",
  "l2-siege-core",
+ "l2-skills-core",
  "l2-stat-core",
  "l2-world-data",
  "rusqlite",
  "serde",
  "serde_json",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -627,8 +630,8 @@ version = "0.1.0"
 name = "l2-c4-conformance"
 version = "0.1.0"
 dependencies = [
+ "l2-base-c4-verifier",
  "l2-bot-economy-core",
- "l2-bot-party-core",
  "l2-bot-travel-core",
  "l2-c4-rules-core",
  "l2-c4-rules-verified",
@@ -645,6 +648,7 @@ dependencies = [
  "l2-party-core",
  "l2-progression-verified",
  "l2-quest-core",
+ "l2-server",
  "l2-siege-core",
  "l2-skills-core",
  "l2-spatial-core",
@@ -875,6 +879,9 @@ version = "0.1.0"
 [[package]]
 name = "l2-trade-core"
 version = "0.1.0"
+dependencies = [
+ "proptest",
+]
 
 [[package]]
 name = "l2-wish-core"

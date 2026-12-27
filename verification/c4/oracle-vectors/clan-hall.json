@@ -1476,7 +1476,7 @@
       },
       "expected": {
         "fee": 2250,
-        "regenMultiplier": 23.5,
+        "regenMultiplier": 2.8,
         "expRestore": 0
       },
       "provenance": {
@@ -1497,7 +1497,7 @@
       },
       "expected": {
         "fee": 13750,
-        "regenMultiplier": 138.5,
+        "regenMultiplier": 1.3,
         "expRestore": 0
       },
       "provenance": {
@@ -1518,7 +1518,7 @@
       },
       "expected": {
         "fee": 30000,
-        "regenMultiplier": 301,
+        "regenMultiplier": 1,
         "expRestore": 50
       },
       "provenance": {
@@ -1539,7 +1539,7 @@
       },
       "expected": {
         "fee": 52000,
-        "regenMultiplier": 521,
+        "regenMultiplier": 1,
         "expRestore": 0
       },
       "provenance": {
@@ -1551,23 +1551,205 @@
       }
     },
     {
-      "id": "door-and-leave",
+      "id": "door-banish-and-teleport",
       "ruleId": "clan_hall.functions",
-      "arithmetic": "boolean+state",
+      "arithmetic": "boolean+integer+state",
       "inputs": {
-        "doorsOpen": [
-          true,
-          false,
-          false
+        "doors": {
+          "owner": true,
+          "nonOwner": false
+        },
+        "banishAuth": {
+          "ownerLeader": true,
+          "ownerMember": false,
+          "outsiderLeader": false
+        },
+        "banishTargets": [
+          {
+            "id": "unowned-inside",
+            "ownerClanId": 0,
+            "playerClanId": 5,
+            "x": -14393,
+            "y": 123671,
+            "z": -3112
+          },
+          {
+            "id": "owner-inside",
+            "ownerClanId": 10,
+            "playerClanId": 10,
+            "x": -14393,
+            "y": 123671,
+            "z": -3112
+          },
+          {
+            "id": "outsider-inside",
+            "ownerClanId": 10,
+            "playerClanId": 11,
+            "x": -14393,
+            "y": 123671,
+            "z": -3112
+          },
+          {
+            "id": "outsider-outside",
+            "ownerClanId": 10,
+            "playerClanId": 11,
+            "x": -12000,
+            "y": 123671,
+            "z": -3112
+          }
         ],
-        "ownerCanManage": true,
-        "nonOwnerCanManage": false,
-        "leaveDestination": "town"
+        "spawn": [
+          -14393,
+          123671,
+          -3112
+        ],
+        "teleports": [
+          {
+            "id": "gludio-town-ok",
+            "ownerClan": true,
+            "serviceActive": true,
+            "level": 1,
+            "town": "Gludio",
+            "destId": 1
+          },
+          {
+            "id": "gludio-hunt-ok",
+            "ownerClan": true,
+            "serviceActive": true,
+            "level": 2,
+            "town": "Gludio",
+            "destId": 3
+          },
+          {
+            "id": "gludio-hunt-low-level",
+            "ownerClan": true,
+            "serviceActive": true,
+            "level": 1,
+            "town": "Gludio",
+            "destId": 3
+          },
+          {
+            "id": "non-owner-denied",
+            "ownerClan": false,
+            "serviceActive": true,
+            "level": 2,
+            "town": "Gludio",
+            "destId": 1
+          },
+          {
+            "id": "inactive-denied",
+            "ownerClan": true,
+            "serviceActive": false,
+            "level": 2,
+            "town": "Gludio",
+            "destId": 1
+          }
+        ],
+        "itemPurchases": [
+          {
+            "id": "stage1-ok",
+            "ownerClan": true,
+            "serviceActive": true,
+            "level": 1,
+            "itemId": 736,
+            "qty": 2
+          },
+          {
+            "id": "stage3-denied-at-l1",
+            "ownerClan": true,
+            "serviceActive": true,
+            "level": 1,
+            "itemId": 1538,
+            "qty": 1
+          },
+          {
+            "id": "zero-qty-denied",
+            "ownerClan": true,
+            "serviceActive": true,
+            "level": 2,
+            "itemId": 737,
+            "qty": 0
+          }
+        ]
       },
       "expected": {
         "ownerToggle": true,
         "nonOwnerToggle": false,
-        "leaveDestination": "town"
+        "banishAuth": {
+          "ownerLeader": true,
+          "ownerMember": false,
+          "outsiderLeader": false
+        },
+        "banishResults": [
+          {
+            "id": "unowned-inside",
+            "banish": false
+          },
+          {
+            "id": "owner-inside",
+            "banish": false
+          },
+          {
+            "id": "outsider-inside",
+            "banish": true
+          },
+          {
+            "id": "outsider-outside",
+            "banish": false
+          }
+        ],
+        "teleportResults": [
+          {
+            "id": "gludio-town-ok",
+            "ok": true,
+            "fee": 0,
+            "error": null
+          },
+          {
+            "id": "gludio-hunt-ok",
+            "ok": true,
+            "fee": 500,
+            "error": null
+          },
+          {
+            "id": "gludio-hunt-low-level",
+            "ok": false,
+            "fee": null,
+            "error": "invalid_destination"
+          },
+          {
+            "id": "non-owner-denied",
+            "ok": false,
+            "fee": null,
+            "error": "not_authorized"
+          },
+          {
+            "id": "inactive-denied",
+            "ok": false,
+            "fee": null,
+            "error": "service_not_due"
+          }
+        ],
+        "itemResults": [
+          {
+            "id": "stage1-ok",
+            "ok": true,
+            "totalCost": 800,
+            "error": null
+          },
+          {
+            "id": "stage3-denied-at-l1",
+            "ok": false,
+            "totalCost": null,
+            "error": "invalid_item"
+          },
+          {
+            "id": "zero-qty-denied",
+            "ok": false,
+            "totalCost": null,
+            "error": "invalid_quantity"
+          }
+        ]
       },
       "provenance": {
         "method": "reference_formula",

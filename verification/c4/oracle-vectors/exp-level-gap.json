@@ -203,9 +203,9 @@
       },
       "expected": {
         "gap": 18,
-        "factor": 0.09346387898717928,
-        "gapExp": 2.710452490628199,
-        "gapSp": 0.18692775797435857
+        "factor": 0.0934638789871793,
+        "gapExp": 2.7104524906281995,
+        "gapSp": 0.1869277579743586
       },
       "provenance": {
         "method": "reference_formula",

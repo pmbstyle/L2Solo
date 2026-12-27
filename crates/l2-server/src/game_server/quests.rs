@@ -1155,6 +1155,116 @@ fn check_clan_quest_eligibility(
     Ok(())
 }
 
+/// Read-only snapshot of quests registered in the production `QuestRegistry`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RegisteredQuestSummary {
+    pub quest_ids: Vec<i32>,
+    pub contract_ids: Vec<i32>,
+}
+
+/// Returns the sorted quest ids and recipe-contract ids (`1007..=1013`)
+/// registered in the production `QuestRegistry`.
+pub fn registered_quest_summary() -> RegisteredQuestSummary {
+    let reg = QuestRegistry::global();
+    let mut quest_ids: Vec<i32> = reg.by_id.keys().copied().collect();
+    quest_ids.sort_unstable();
+    let contract_ids: Vec<i32> = quest_ids
+        .iter()
+        .copied()
+        .filter(|id| (1007..=1013).contains(id))
+        .collect();
+    RegisteredQuestSummary {
+        quest_ids,
+        contract_ids,
+    }
+}
+
+/// Returns `true` when the production `QuestRegistry` has a live handler
+/// registered for `quest_id`.
+pub fn registered_has_quest(quest_id: i32) -> bool {
+    QuestRegistry::global().by_id.contains_key(&quest_id)
+}
+
+/// Returns `true` when `QuestRegistry::global().by_npc[npc_id]` routes to the
+/// handler for `quest_id` (real NPC talk-link dispatch, not just `by_id`).
+pub fn registered_handles_npc_for_quest(quest_id: i32, npc_id: i32) -> bool {
+    let reg = QuestRegistry::global();
+    reg.by_npc.get(&npc_id).is_some_and(|indices| {
+        indices
+            .iter()
+            .any(|&idx| reg.handlers[idx].id() == quest_id)
+    })
+}
+
+/// Probes the real `ForestWatchHandler::forest_context` builder with non-default inputs.
+pub(super) fn probe_forest_watch_context() -> Result<Vec<&'static str>, String> {
+    let handler = ForestWatchHandler::new(1003)
+        .ok_or_else(|| "ForestWatchHandler(1003) missing".to_string())?;
+    let mut vars = BTreeMap::new();
+    vars.insert("cond".to_string(), "2".to_string());
+    vars.insert("kills_json".to_string(), "[5]".to_string());
+    let mut unequipped = HashMap::new();
+    unequipped.insert(57, 42);
+    let actor = ActorContext {
+        status: QuestStatus::Started,
+        level: 70,
+        race: 0,
+        class_id: 0,
+        variables: vars,
+        item_counts: HashMap::new(),
+        unequipped_item_counts: unequipped,
+        quest_adena_rate: 1.0,
+        newbie_flag: 0,
+        newbie_shots_received: 0,
+        newbie_policy: l2_quest_core::beginner_reward::NewbiePolicy::parse(""),
+    };
+    let states = vec![
+        CharacterQuestRecord {
+            quest_id: 1002,
+            state: "completed".to_string(),
+            variables: BTreeMap::new(),
+        },
+        CharacterQuestRecord {
+            quest_id: 1004,
+            state: "started".to_string(),
+            variables: BTreeMap::new(),
+        },
+    ];
+    let fctx = handler.forest_context(&actor, &states);
+    let mut out = Vec::new();
+    if fctx.kills == vec![5] {
+        out.push("kills");
+    }
+    if fctx.prev_completed {
+        out.push("prev_completed");
+    }
+    if fctx.next_started_or_completed {
+        out.push("next_started_or_completed");
+    }
+    if fctx.unequipped_counts.get(&57).copied() == Some(42) {
+        out.push("unequipped_counts");
+    }
+    Ok(out)
+}
+
+/// Returns sorted NPC template ids mapped to `quest_id` in
+/// `QuestRegistry::global().by_npc`.
+pub fn registered_npc_ids_for_quest(quest_id: i32) -> Vec<i32> {
+    let reg = QuestRegistry::global();
+    let mut npcs: Vec<i32> = reg
+        .by_npc
+        .iter()
+        .filter(|(_, indices)| {
+            indices
+                .iter()
+                .any(|&idx| reg.handlers[idx].id() == quest_id)
+        })
+        .map(|(&npc_id, _)| npc_id)
+        .collect();
+    npcs.sort_unstable();
+    npcs
+}
+
 struct QuestRegistry {
     handlers: Vec<Box<dyn QuestHandler>>,
     by_id: HashMap<i32, usize>,
@@ -1192,6 +1302,23 @@ impl QuestRegistry {
             quest_id: ClanQuestHandler::Q503_ID,
         }));
         handlers.extend(super::quest_adapters::build_family_handlers());
+        {
+            let mut contract_npcs: Vec<i32> = handlers
+                .iter()
+                .filter(|h| (1007..=1013).contains(&h.id()))
+                .flat_map(|h| h.npcs().iter().copied())
+                .collect();
+            contract_npcs.sort_unstable();
+            contract_npcs.dedup();
+            let mut expected: Vec<i32> =
+                l2_quest_core::recipe_contract::ACTIVE_CONTRACT_NPC_IDS.to_vec();
+            expected.sort_unstable();
+            expected.dedup();
+            assert_eq!(
+                contract_npcs, expected,
+                "recipe contract NPC set drifted from l2_quest_core::recipe_contract::ACTIVE_CONTRACT_NPC_IDS"
+            );
+        }
         #[cfg(test)]
         handlers.push(Box::new(test_hooks::TestHookHandler));
 
@@ -1251,6 +1378,7 @@ impl QuestRegistry {
     fn get(&self, id: i32) -> Option<&dyn QuestHandler> {
         self.by_id.get(&id).map(|&idx| self.handlers[idx].as_ref())
     }
+
 
     fn for_npc(&self, npc_id: i32) -> impl Iterator<Item = &dyn QuestHandler> {
         self.by_npc
@@ -1725,7 +1853,34 @@ pub(super) fn apply_step_with_extras_and_notify(
             max_level,
             extras,
         )
-        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+    };
+    let outcome = match outcome {
+        Ok(ok) => ok,
+        Err(err) => {
+            if err == "quest limit reached" {
+                let msg = format!(
+                    "You may only undertake up to {} quests at a time.",
+                    l2_quest_core::runtime_rules::MAX_ACTIVE_QUESTS
+                );
+                let name = state
+                    .sessions
+                    .get(&conn_id)
+                    .and_then(|s| s.actor.as_ref())
+                    .map(|a| a.name.clone())
+                    .unwrap_or_default();
+                let speak = l2_c4_protocol::game_responses::encode_speak(
+                    char_id as i32,
+                    CHAT_ALL,
+                    &name,
+                    &msg,
+                );
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &speak, outbound);
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            }
+            return Err(err);
+        }
     };
 
     if let Some(session) = state.sessions.get_mut(&conn_id) {
@@ -3420,6 +3575,8 @@ mod tests {
             db.record_experience(char_id, 14, 253_500, 0, true).unwrap();
         }
         let mut state = runtime.state.lock().unwrap();
+        // This test verifies autoLearnSkills=true skill grants on quest level-up.
+        state.sim.config.general.auto_learn_skills = true;
         let step = QuestStepSpec {
             takes: Vec::new(),
             gives: Vec::new(),
@@ -3541,6 +3698,8 @@ mod tests {
             .self_id = 7029;
         state.sim.config.general.progression_preset = "x10".to_string();
         state.sim.config.general.quest_reward_rate = 3.0;
+        // This test verifies autoLearnSkills=true skill grants on quest level-up.
+        state.sim.config.general.auto_learn_skills = true;
         let mut start_out = Vec::new();
         runtime.on_html_link(&mut state, conn_id, "quest 303 start", &mut start_out);
         assert!(
@@ -4141,7 +4300,7 @@ mod tests {
     }
 
     #[test]
-    fn registry_activates_all_164_c4_quests_and_excludes_disabled() {
+    fn registry_activates_all_190_c4_quests_with_zero_disabled() {
         let reg = QuestRegistry::global();
         let active_ids: std::collections::BTreeSet<i32> = reg
             .by_id
@@ -4149,10 +4308,15 @@ mod tests {
             .copied()
             .filter(|&id| id != test_hooks::TEST_QUEST_ID)
             .collect();
+        assert!(
+            l2_quest_core::registry::DISABLED_QUEST_REASONS.is_empty(),
+            "expected zero disabled C4 quests, got {:?}",
+            l2_quest_core::registry::DISABLED_QUEST_REASONS
+        );
         assert_eq!(
             active_ids.len(),
-            164,
-            "expected all 164 active quests registered in QuestRegistry, got {}",
+            190,
+            "expected all 190 active quests registered in QuestRegistry, got {}",
             active_ids.len()
         );
 
@@ -4165,7 +4329,7 @@ mod tests {
         }
 
         // Exact per-family reachability counts:
-        // 5 beginner + 36 low-level + 66 scripted + 17 mid + 25 second-prof + 5 forest + 7 recipe + 1 third-prof + 2 clan = 164
+        // 5 beginner + 36 low-level + 82 scripted + 27 mid + 25 second-prof + 5 forest + 7 recipe + 1 third-prof + 2 clan = 190
         let beginner: usize = l2_quest_core::beginner_defs::definitions()
             .iter()
             .filter(|d| active_ids.contains(&d.id))
@@ -4195,7 +4359,7 @@ mod tests {
         let clan = usize::from(active_ids.contains(&501)) + usize::from(active_ids.contains(&503));
         assert_eq!(
             (beginner, low_level, scripted, mid, second_prof, forest, recipe, third_prof, clan),
-            (5, 36, 66, 17, 25, 5, 7, 1, 2),
+            (5, 36, 82, 27, 25, 5, 7, 1, 2),
             "per-family active quest counts mismatch"
         );
 
@@ -4270,19 +4434,15 @@ mod tests {
             st.sim.config.general.quest_exp_rate = None;
             st.sim.config.general.quest_sp_rate = None;
             let mut out = Vec::new();
-            // Lv19 negative control: must NOT promote and must KEEP quest items.
-            assert!(on_talk(&rt1.world_data, &rt1.store, &mut st, conn1, 7010, obj1, &mut out));
+            // C4: Q401 awards Medallion of Warrior (1145) + 3200 EXP / 1500 SP at Lv19 without auto-promoting.
             let ch_before = rt1.store.lock().unwrap().character_by_id(char1).unwrap();
-            assert_eq!(ch_before.class_id, 0, "Lv19 must not promote to Warrior");
-            assert!(ch_before.items.iter().any(|it| it.self_id == 1144 && it.amount == 20));
-            // Raise to Lv20 and re-talk: promotes to Warrior (1) + awards 3200 EXP / 1500 SP!
             let exp_before = ch_before.exp;
             let sp_before = ch_before.sp;
-            rt1.store.lock().unwrap().conn_execute_for_test(&format!("UPDATE characters SET level = 20 WHERE id = {char1}"));
-            out.clear();
             assert!(on_talk(&rt1.world_data, &rt1.store, &mut st, conn1, 7010, obj1, &mut out));
             let ch_after = rt1.store.lock().unwrap().character_by_id(char1).unwrap();
-            assert_eq!(ch_after.class_id, 1, "Lv20 Q401 turn-in must promote to Warrior");
+            assert_eq!(ch_after.class_id, 0, "Q401 turn-in must leave class promotion to a Grand Master");
+            assert!(ch_after.items.iter().any(|it| it.self_id == 1145 && it.amount == 1));
+            assert!(!ch_after.items.iter().any(|it| it.self_id == 1144));
             assert_eq!(ch_after.exp - exp_before, 3200);
             assert_eq!(ch_after.sp - sp_before, 1500);
         }
@@ -4322,7 +4482,7 @@ mod tests {
             handle_bypass_quest(&rt2, &mut st, conn2, &["quest", "402", "finish"], &mut out);
             let db = rt2.store.lock().unwrap();
             let ch = db.character_by_id(char2).unwrap();
-            assert_eq!(ch.class_id, 4, "Q402 finish must promote to Knight");
+            assert_eq!(ch.class_id, 0, "Q402 finish must leave class promotion to a Grand Master");
             assert_eq!(ch.exp - exp0, 3200);
             assert_eq!(ch.sp - sp0, 1500);
             assert!(ch.items.iter().any(|it| it.self_id == 1161));
@@ -4374,7 +4534,7 @@ mod tests {
             let manacles_id = db.character_by_id(charm).unwrap().items.iter().find(|it| it.self_id == 4425).unwrap().id;
             db.save_pet_data(&crate::persistence::PetDataRecord {
                 object_id: manacles_id,
-                npc_id: 12564, level: 42, exp: 0, sp: 0, hp: 500.0, mp: 100.0, fed: 100, dead: false, lost_exp: 0, name: "Sin Eater".to_string(),
+                npc_id: 12564, level: 42, exp: 0, sp: 0, hp: 500.0, mp: 100.0, fed: 100, dead: false, lost_exp: 0, name: "Sin Eater".to_string(), inventory: Vec::new(),
             }).unwrap();
         }
         {
@@ -4402,7 +4562,7 @@ mod tests {
             }).unwrap();
             let manacles_id = db.character_by_id(charm2).unwrap().items.iter().find(|it| it.self_id == 4425).unwrap().id;
             db.save_pet_data(&crate::persistence::PetDataRecord {
-                object_id: manacles_id, npc_id: 12564, level: 42, exp: 0, sp: 0, hp: 500.0, mp: 100.0, fed: 100, dead: false, lost_exp: 0, name: "Sin Eater".to_string(),
+                object_id: manacles_id, npc_id: 12564, level: 42, exp: 0, sp: 0, hp: 500.0, mp: 100.0, fed: 100, dead: false, lost_exp: 0, name: "Sin Eater".to_string(), inventory: Vec::new(),
             }).unwrap();
         }
         {
@@ -4595,6 +4755,62 @@ mod tests {
             assert!(st.npc_world.has_living_quest_spawn(charp, 275, 5043));
             assert!(st.npc_world.is_quest_spawn_owned_by(spawned, charp, 275));
             assert!(!st.npc_world.is_quest_spawn_owned_by(spawned, charp + 1, 275));
+            let now_ms = st.wall_clock.now_ms();
+            assert!(st.npc_world.is_quest_spawn_visible_to(spawned, charp, now_ms));
+            assert!(!st.npc_world.is_quest_spawn_visible_to(spawned, charp + 1, now_ms));
+            assert!(!st.npc_world.is_quest_spawn_visible_to(spawned, charp, now_ms + 60_000));
+            // Owner at (100, 200, 0) receives spawn packet; non-owner at same coords does not.
+            let bystander_id = charp + 1;
+            let bystander_conn = _connp + 1;
+            let mut bystander_session = ConnSession::new([0u8; 8]);
+            bystander_session.phase = ConnPhase::InWorld;
+            st.sessions.insert(bystander_conn, bystander_session);
+            st.char_to_conn.insert(charp, _connp);
+            st.char_to_conn.insert(bystander_id, bystander_conn);
+            let _ = st.hot_world.upsert_entity(l2_hot_world_core::EntitySpec {
+                entity_id: charp as u32,
+                flags: l2_hot_world_core::FLAG_ALIVE,
+                hp: 100.0, max_hp: 100.0, mp: 100.0, max_mp: 100.0,
+                cp: 0.0, max_cp: 0.0, hp_regen: 0.0, mp_regen: 0.0, cp_regen: 0.0,
+                x: 100.0, y: 200.0, z: 0.0, move_speed: 120.0,
+                aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
+            });
+            st.aoi_grid.upsert(charp as u32, 100.0, 200.0);
+            let _ = st.hot_world.upsert_entity(l2_hot_world_core::EntitySpec {
+                entity_id: bystander_id as u32,
+                flags: l2_hot_world_core::FLAG_ALIVE,
+                hp: 100.0, max_hp: 100.0, mp: 100.0, max_mp: 100.0,
+                cp: 0.0, max_cp: 0.0, hp_regen: 0.0, mp_regen: 0.0, cp_regen: 0.0,
+                x: 100.0, y: 200.0, z: 0.0, move_speed: 120.0,
+                aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
+            });
+            st.aoi_grid.upsert(bystander_id as u32, 100.0, 200.0);
+            let mut vis_out = Vec::new();
+            super::aoi::refresh_all_aoi(&mut st, 2500.0, false, &mut vis_out);
+            assert!(
+                st.sessions[&_connp].known_npcs.contains(&spawned),
+                "owner must see personal quest spawn via AOI"
+            );
+            assert!(
+                !st.sessions[&bystander_conn].known_npcs.contains(&spawned),
+                "non-owner must not see personal quest spawn via AOI"
+            );
+            if let Some(os) = st.sessions.get_mut(&_connp) {
+                os.known_npcs.remove(&spawned);
+            }
+            super::aoi::notify_npc_spawned_to_nearby(&mut st, spawned, 100.0, 200.0, 2500.0, false, &mut vis_out);
+            assert!(
+                st.sessions[&_connp].known_npcs.contains(&spawned),
+                "owner must receive personal quest spawn broadcast"
+            );
+            assert!(
+                !st.sessions[&bystander_conn].known_npcs.contains(&spawned),
+                "non-owner must not receive personal quest spawn broadcast"
+            );
+            st.char_to_conn.remove(&bystander_id);
+            st.sessions.remove(&bystander_conn);
+            let _ = st.hot_world.remove_entity(bystander_id as u32);
+            st.aoi_grid.remove(bystander_id as u32);
             on_session_removed(&mut st, charp, &mut out);
             assert!(!st.npc_world.has_living_quest_spawn(charp, 275, 5043));
             assert!(st.npc_world.quest_spawns.is_empty());
@@ -4677,17 +4893,18 @@ mod tests {
         let (_de, rte, conne, chare, obje) = setup_quest_runtime(55);
         let hatch_item_id = {
             let mut db = rte.store.lock().unwrap();
-            let mut vars = BTreeMap::new();
-            vars.insert("cond".to_string(), "3".to_string());
-            vars.insert("trees".to_string(), "15".to_string());
-            db.apply_quest_step(chare, 421, "created", &BTreeMap::new(), "started", &vars, &[], &[], 0, 0, None, 78).unwrap();
             let wire = rte.world_data.item_wire.get(&3500).unwrap().clone();
             db.add_item(chare, AddItemSpec {
                 self_id: 3500, name: wire.name, amount: 1, enchant: 0, slot: wire.slot as i32, stackable: false,
             }).unwrap();
             let hid = db.character_by_id(chare).unwrap().items.iter().find(|it| it.self_id == 3500).unwrap().id;
+            let mut vars = BTreeMap::new();
+            vars.insert("cond".to_string(), "3".to_string());
+            vars.insert("trees".to_string(), "15".to_string());
+            vars.insert("controlId".to_string(), hid.to_string());
+            db.apply_quest_step(chare, 421, "created", &BTreeMap::new(), "started", &vars, &[], &[], 0, 0, None, 78).unwrap();
             db.save_pet_data(&crate::persistence::PetDataRecord {
-                object_id: hid, npc_id: 12311, level: 55, exp: 1234, sp: 55, hp: 900.0, mp: 200.0, fed: 100, dead: false, lost_exp: 0, name: "Draco".to_string(),
+                object_id: hid, npc_id: 12311, level: 55, exp: 1234, sp: 55, hp: 900.0, mp: 200.0, fed: 100, dead: false, lost_exp: 0, name: "Draco".to_string(), inventory: vec![crate::persistence::PetInventoryItemRecord { id: 901, self_id: 3913, name: "Hatchling's Scale Mail".to_string(), amount: 1, enchant: 0, equipped: true }],
             }).unwrap();
             hid
         };
@@ -4733,6 +4950,10 @@ mod tests {
             pet_state.pet_fed = 100;
             pet_state.pet_max_fed = 100;
             pet_state.pet_name = "Draco".to_string();
+            pet_state.pet_inventory = vec![crate::persistence::PetInventoryItemRecord {
+                id: 901, self_id: 3913, name: "Hatchling's Scale Mail".to_string(),
+                amount: 1, enchant: 0, equipped: true,
+            }];
             st.npc_world.summons.insert(pet_oid, pet_state);
             st.npc_world.owner_to_summon.insert(chare, pet_oid);
             st.sessions.get_mut(&conne).unwrap().active_npc_talk = Some(ActiveNpcTalk {
@@ -4747,23 +4968,33 @@ mod tests {
             let pd = db.load_pet_data(bugle.id).unwrap().expect("strider bugle must carry pet_data");
             assert_eq!(pd.npc_id, 12526);
             assert_eq!(pd.name, "Draco");
+            let expected_fed = rte
+                .world_data
+                .pet_catalog
+                .stats_for(12526, 55)
+                .map(|s| s.max_feed)
+                .unwrap_or(100);
+            assert_eq!(pd.fed, expected_fed, "Q421 evolved strider must start at full max_feed");
+            assert_eq!(pd.inventory.len(), 1);
+            assert!(!pd.inventory[0].equipped, "Q421 evolution must unequip Hatchling gear so it is never stranded");
             assert!(st.npc_world.active_summon_for_owner(chare).is_none());
         }
-        // Negative control: Q421 CAS failure must preserve hatchling flute 3500 and pet_data intact.
+        // Negative control 1: Q421 CAS failure must preserve hatchling flute 3500 and pet_data intact.
         let (_de2, rte2, conne2, chare2, obje2) = setup_quest_runtime(55);
         let hatch_item_id2 = {
             let mut db = rte2.store.lock().unwrap();
-            let mut vars = BTreeMap::new();
-            vars.insert("cond".to_string(), "3".to_string());
-            vars.insert("trees".to_string(), "15".to_string());
-            db.apply_quest_step(chare2, 421, "created", &BTreeMap::new(), "started", &vars, &[], &[], 0, 0, None, 78).unwrap();
             let wire = rte2.world_data.item_wire.get(&3500).unwrap().clone();
             db.add_item(chare2, AddItemSpec {
                 self_id: 3500, name: wire.name, amount: 1, enchant: 0, slot: wire.slot as i32, stackable: false,
             }).unwrap();
             let hid = db.character_by_id(chare2).unwrap().items.iter().find(|it| it.self_id == 3500).unwrap().id;
+            let mut vars = BTreeMap::new();
+            vars.insert("cond".to_string(), "3".to_string());
+            vars.insert("trees".to_string(), "15".to_string());
+            vars.insert("controlId".to_string(), hid.to_string());
+            db.apply_quest_step(chare2, 421, "created", &BTreeMap::new(), "started", &vars, &[], &[], 0, 0, None, 78).unwrap();
             db.save_pet_data(&crate::persistence::PetDataRecord {
-                object_id: hid, npc_id: 12311, level: 55, exp: 1234, sp: 55, hp: 900.0, mp: 200.0, fed: 100, dead: false, lost_exp: 0, name: "KeepMe".to_string(),
+                object_id: hid, npc_id: 12311, level: 55, exp: 1234, sp: 55, hp: 900.0, mp: 200.0, fed: 100, dead: false, lost_exp: 0, name: "KeepMe".to_string(), inventory: Vec::new(),
             }).unwrap();
             hid
         };
@@ -4814,5 +5045,360 @@ mod tests {
             assert_eq!(db.load_pet_data(hatch_item_id2).unwrap().expect("hatchling pet_data must survive").name, "KeepMe");
             assert_eq!(st.npc_world.active_summon_for_owner(chare2), Some(pet_oid));
         }
+        // Negative control 2: wrong controlId and level < 55 must be refused.
+        let (_de3, rte3, conne3, chare3, obje3) = setup_quest_runtime(55);
+        let hatch_item_id3 = {
+            let mut db = rte3.store.lock().unwrap();
+            let wire = rte3.world_data.item_wire.get(&3500).unwrap().clone();
+            db.add_item(chare3, AddItemSpec {
+                self_id: 3500, name: wire.name, amount: 1, enchant: 0, slot: wire.slot as i32, stackable: false,
+            }).unwrap();
+            let hid = db.character_by_id(chare3).unwrap().items.iter().find(|it| it.self_id == 3500).unwrap().id;
+            let mut vars = BTreeMap::new();
+            vars.insert("cond".to_string(), "3".to_string());
+            vars.insert("trees".to_string(), "15".to_string());
+            vars.insert("controlId".to_string(), (hid + 999).to_string());
+            db.apply_quest_step(chare3, 421, "created", &BTreeMap::new(), "started", &vars, &[], &[], 0, 0, None, 78).unwrap();
+            db.save_pet_data(&crate::persistence::PetDataRecord {
+                object_id: hid, npc_id: 12311, level: 54, exp: 1234, sp: 55, hp: 900.0, mp: 200.0, fed: 100, dead: false, lost_exp: 0, name: "TooYoung".to_string(), inventory: Vec::new(),
+            }).unwrap();
+            hid
+        };
+        {
+            let mut st = rte3.state.lock().unwrap();
+            let pet_oid = 991_004u32;
+            let tmpl = rte3.world_data.npc_templates.get(&12311).cloned().unwrap_or_else(|| {
+                let mut t = rte3.world_data.npc_templates.values().next().unwrap().as_ref().clone();
+                t.self_id = 12311;
+                Arc::new(t)
+            });
+            st.npc_world.npcs.insert(pet_oid, NpcInstance {
+                id: pet_oid, template: tmpl, blueprint: None, head: 0, dead: false,
+                state_run: false, state_attack: false, show_summon_animation: false, combat: None,
+                spoil: None, sown: None, home_x: 0, home_y: 0, home_z: 0,
+            });
+            let _ = st.hot_world.upsert_entity(EntitySpec {
+                entity_id: pet_oid, flags: FLAG_ALIVE, hp: 900.0, max_hp: 900.0, mp: 200.0, max_mp: 200.0,
+                cp: 0.0, max_cp: 0.0, hp_regen: 1.0, mp_regen: 1.0, cp_regen: 0.0,
+                x: 0.0, y: 0.0, z: 0.0, move_speed: 120.0, aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
+            });
+            let mut pet_state = crate::game_server::summon::SummonState::new_servitor(
+                chare3, 0, crate::game_server::summon::SummonControlMode::Follow, true,
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            );
+            pet_state.is_pet = true;
+            pet_state.control_item_id = Some(hatch_item_id3);
+            pet_state.pet_level = 54;
+            pet_state.pet_name = "TooYoung".to_string();
+            st.npc_world.summons.insert(pet_oid, pet_state);
+            st.npc_world.owner_to_summon.insert(chare3, pet_oid);
+            st.sessions.get_mut(&conne3).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+                object_id: obje3, self_id: 7747, name: "Cronos".to_string(), title: String::new(),
+            });
+            let mut out = Vec::new();
+            handle_bypass_quest(&rte3, &mut st, conne3, &["quest", "421", "evolve"], &mut out);
+            let db = rte3.store.lock().unwrap();
+            assert!(!db.character_by_id(chare3).unwrap().items.iter().any(|it| it.self_id == 4422), "lv54 hatchling must not evolve");
+            // Bump pet level to 55 while leaving controlId mismatched: must still refuse!
+            st.npc_world.summons.get_mut(&pet_oid).unwrap().pet_level = 55;
+            drop(db);
+            {
+                let mut db = rte3.store.lock().unwrap();
+                db.save_pet_data(&crate::persistence::PetDataRecord {
+                    object_id: hatch_item_id3, npc_id: 12311, level: 55, exp: 1234, sp: 55, hp: 900.0, mp: 200.0, fed: 100, dead: false, lost_exp: 0, name: "WrongId".to_string(), inventory: Vec::new(),
+                }).unwrap();
+            }
+            handle_bypass_quest(&rte3, &mut st, conne3, &["quest", "421", "evolve"], &mut out);
+            let db = rte3.store.lock().unwrap();
+            assert!(!db.character_by_id(chare3).unwrap().items.iter().any(|it| it.self_id == 4422), "mismatched controlId must not evolve");
+        }
+    }
+
+    #[test]
+    fn all_16_reenabled_quests_have_live_npcs_spawns_and_progress_end_to_end() {
+        const REENABLED_QUESTS: &[i32] = &[
+            11, 12, 13, 14, 15, 16, 17, 18, 19, 31, 32, 33, 35, 37, 38, 39,
+        ];
+        assert!(
+            l2_quest_core::registry::DISABLED_QUEST_REASONS.is_empty(),
+            "DISABLED_QUEST_REASONS must be empty"
+        );
+
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load world data");
+        let reg = QuestRegistry::global();
+
+        let mut spawned_live: HashSet<u32> = HashSet::new();
+        for area in &world.npc_spawns {
+            let has_bounds = area.bounds.len() >= 3;
+            for sp in &area.spawns {
+                if sp.total > 0 && (!sp.coords.is_empty() || has_bounds) {
+                    spawned_live.insert(sp.self_id);
+                }
+            }
+        }
+
+        for &qid in REENABLED_QUESTS {
+            assert!(
+                l2_quest_core::registry::disabled_reason(qid).is_none(),
+                "Q{qid} must not be disabled"
+            );
+            assert!(
+                reg.by_id.contains_key(&qid),
+                "Q{qid} must be registered in QuestRegistry"
+            );
+            let meta = l2_quest_core::scripted::meta(qid)
+                .unwrap_or_else(|| panic!("missing scripted meta for Q{qid}"));
+            assert!(!meta.npcs.is_empty(), "Q{qid} must declare NPCs");
+            for &nid in meta.npcs.iter().chain(meta.kill_npcs.iter()) {
+                let uid = u32::try_from(nid).expect("positive npc id");
+                assert!(
+                    world.npc_templates.contains_key(&uid),
+                    "Q{qid} references missing NPC template {uid}"
+                );
+                assert!(
+                    spawned_live.contains(&uid),
+                    "Q{qid} references unspawned NPC/mob {uid}"
+                );
+            }
+        }
+
+        // Negative control: Lv 73 cannot start Q11 (min_level 74) at Cadmon (8296),
+        // and Lv 59 cannot start Q15 (min_level 60) at Vladimir (8302).
+        {
+            let (_tmp, rt, conn_id, char_id, obj_id) = setup_quest_runtime(73);
+            let mut st = rt.state.lock().unwrap();
+            st.sessions.get_mut(&conn_id).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+                object_id: obj_id,
+                self_id: 8296,
+                name: "Cadmon".to_string(),
+                title: "Guard".to_string(),
+            });
+            let mut out = Vec::new();
+            rt.on_html_link(&mut st, conn_id, "quest 11 start", &mut out);
+            let db = rt.store.lock().unwrap();
+            assert!(
+                db.quests_for_character(char_id).unwrap().is_empty(),
+                "Lv 73 must not accept Lv 74+ Q11"
+            );
+        }
+        {
+            let (_tmp, rt, conn_id, char_id, obj_id) = setup_quest_runtime(59);
+            let mut st = rt.state.lock().unwrap();
+            st.sessions.get_mut(&conn_id).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+                object_id: obj_id,
+                self_id: 8302,
+                name: "Vladimir".to_string(),
+                title: "Trader".to_string(),
+            });
+            let mut out = Vec::new();
+            rt.on_html_link(&mut st, conn_id, "quest 15 start", &mut out);
+            let db = rt.store.lock().unwrap();
+            assert!(
+                db.quests_for_character(char_id).unwrap().is_empty(),
+                "Lv 59 must not accept Lv 60+ Q15"
+            );
+        }
+
+        // End-to-end playthrough 1: full completion of Q15 (Sweet Whispers)
+        // Vladimir (8302) -> Mysterious Necromancer (8518) -> Hierarch (8517) -> +60,217 EXP.
+        {
+            let (_tmp, rt, conn_id, char_id, obj_id) = setup_quest_runtime(60);
+            let exp_before = rt.store.lock().unwrap().character_by_id(char_id).unwrap().exp;
+            let mut st = rt.state.lock().unwrap();
+            let mut out = Vec::new();
+            for &(npc_id, name, cmd) in &[
+                (8302u32, "Vladimir", "quest 15 start"),
+                (8518, "Mysterious Necromancer", "quest 15 message"),
+                (8517, "Hierarch", "quest 15 reward"),
+            ] {
+                st.sessions.get_mut(&conn_id).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+                    object_id: obj_id,
+                    self_id: npc_id,
+                    name: name.to_string(),
+                    title: String::new(),
+                });
+                out.clear();
+                rt.on_html_link(&mut st, conn_id, cmd, &mut out);
+            }
+            let db = rt.store.lock().unwrap();
+            let ch = db.character_by_id(char_id).unwrap();
+            assert!(
+                db.quests_for_character(char_id)
+                    .unwrap()
+                    .iter()
+                    .any(|r| r.quest_id == 15 && r.state == "completed"),
+                "Q15 did not complete at Hierarch (8517)"
+            );
+            assert_eq!(
+                ch.exp - exp_before,
+                60_217,
+                "Q15 must award exact C4 60,217 EXP"
+            );
+        }
+
+        // End-to-end playthrough 2: Q11 (Cadmon 8296), Q32 (Maximilian 7120), Q37 (Alexis 7842) start cleanly.
+        for &(qid, level, npc_id, name) in &[
+            (11, 74, 8296u32, "Cadmon"),
+            (32, 45, 7120u32, "Maximilian"),
+            (37, 60, 7842u32, "Alexis"),
+        ] {
+            let (_tmp, rt, conn_id, char_id, obj_id) = setup_quest_runtime(level);
+            let mut st = rt.state.lock().unwrap();
+            st.sessions.get_mut(&conn_id).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+                object_id: obj_id,
+                self_id: npc_id,
+                name: name.to_string(),
+                title: String::new(),
+            });
+            let mut out = Vec::new();
+            let cmd = format!("quest {qid} start");
+            rt.on_html_link(&mut st, conn_id, &cmd, &mut out);
+            assert!(
+                rt.store
+                    .lock()
+                    .unwrap()
+                    .quests_for_character(char_id)
+                    .unwrap()
+                    .iter()
+                    .any(|r| r.quest_id == qid
+                        && r.state == "started"
+                        && r.variables.get("cond").map(String::as_str) == Some("1")),
+                "Q{qid} did not start at {name} ({npc_id})"
+            );
+        }
+
+        // End-to-end playthrough 3: Q39 (Red-Eyed Invaders: Babenco 7334 -> Bathis 7332 -> cond 2).
+        {
+            let (_tmp, rt, conn_id, char_id, obj_id) = setup_quest_runtime(20);
+            let mut st = rt.state.lock().unwrap();
+            let mut out = Vec::new();
+            for &(npc_id, name, cmd) in &[
+                (7334u32, "Babenco", "quest 39 start"),
+                (7332, "Bathis", "quest 39 bathis"),
+            ] {
+                st.sessions.get_mut(&conn_id).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+                    object_id: obj_id,
+                    self_id: npc_id,
+                    name: name.to_string(),
+                    title: String::new(),
+                });
+                out.clear();
+                rt.on_html_link(&mut st, conn_id, cmd, &mut out);
+            }
+            assert!(
+                rt.store
+                    .lock()
+                    .unwrap()
+                    .quests_for_character(char_id)
+                    .unwrap()
+                    .iter()
+                    .any(|r| r.quest_id == 39 && r.variables.get("cond").map(String::as_str) == Some("2")),
+                "Q39 did not progress through Babenco/Bathis to cond 2"
+            );
+        }
+    }
+
+    #[test]
+    fn all_html_files_have_valid_bypasses_and_resolvable_html_targets() {
+        fn collect_all_html_files(dir: &Path, out: &mut Vec<PathBuf>) {
+            for entry in std::fs::read_dir(dir).expect("read html dir") {
+                let path = entry.expect("dir entry").path();
+                if path.is_dir() {
+                    collect_all_html_files(&path, out);
+                } else if path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm"))
+                {
+                    out.push(path);
+                }
+            }
+        }
+
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let html_root = data_dir.join("Html");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load world data");
+
+        let mut files = Vec::new();
+        collect_all_html_files(&html_root, &mut files);
+        files.sort();
+        assert!(
+            files.len() >= 322,
+            "expected at least 322 HTML files under data/Html, found {}",
+            files.len()
+        );
+
+        let mut unknown_verbs: Vec<String> = Vec::new();
+        let mut broken_html_targets: Vec<String> = Vec::new();
+        let mut total_bypasses = 0usize;
+
+        for file in &files {
+            let rel = file
+                .strip_prefix(&html_root)
+                .unwrap_or(file)
+                .to_string_lossy()
+                .replace('\\', "/");
+            let content = std::fs::read_to_string(file)
+                .unwrap_or_else(|e| panic!("failed reading {rel}: {e}"));
+            let lower = content.to_ascii_lowercase();
+            let mut pos = 0usize;
+            while let Some(found) = lower[pos..].find("action=\"bypass ") {
+                let val_start = pos + found + "action=\"bypass ".len();
+                let Some(end_rel) = content[val_start..].find('"') else {
+                    break;
+                };
+                let raw_bypass = content[val_start..val_start + end_rel].trim();
+                pos = val_start + end_rel + 1;
+                total_bypasses += 1;
+
+                let cmd_str = raw_bypass
+                    .strip_prefix("-h ")
+                    .or_else(|| raw_bypass.strip_prefix("-H "))
+                    .unwrap_or(raw_bypass)
+                    .trim();
+                let mut parts = cmd_str.split_whitespace();
+                let verb = parts.next().unwrap_or("");
+                if super::super::npc_dialog::BypassCommand::parse(verb).is_none() {
+                    unknown_verbs.push(format!("{rel}: `{raw_bypass}` (unknown verb `{verb}`)"));
+                    continue;
+                }
+                if verb == "html" {
+                    let Some(target) = parts.next() else {
+                        broken_html_targets.push(format!("{rel}: `{raw_bypass}` (missing html target)"));
+                        continue;
+                    };
+                    let is_dynamic_quest = target
+                        .strip_suffix("-quest")
+                        .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()));
+                    if !is_dynamic_quest {
+                        if !super::super::npc_dialog::is_safe_html_target(target)
+                            || !world.html_pages.contains_key(target)
+                        {
+                            broken_html_targets.push(format!(
+                                "{rel}: `{raw_bypass}` (unresolved html target `{target}`)"
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+
+        assert!(
+            total_bypasses > 500,
+            "expected > 500 bypass links across data/Html, parsed {total_bypasses}"
+        );
+        assert!(
+            unknown_verbs.is_empty(),
+            "unknown/unhandled bypass verbs in data/Html ({}):\n{}",
+            unknown_verbs.len(),
+            unknown_verbs.join("\n")
+        );
+        assert!(
+            broken_html_targets.is_empty(),
+            "broken `html <path>` bypass targets in data/Html ({}):\n{}",
+            broken_html_targets.len(),
+            broken_html_targets.join("\n")
+        );
     }
 }

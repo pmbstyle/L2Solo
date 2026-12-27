@@ -58,7 +58,82 @@ pub(super) fn is_temple_priest(npc_self_id: u32) -> bool {
     TEMPLE_PRIEST_IDS.contains(&npc_self_id)
 }
 
-const FIRST_PROF_MAP: &[(i32, &[i32])] = &[
+#[inline]
+pub(super) fn is_skill_trainer_npc(kind: &str, title: &str) -> bool {
+    is_guild_master_npc(kind, title)
+}
+
+#[inline]
+pub(super) fn is_subclass_master_npc(npc_self_id: u32, kind: &str, title: &str) -> bool {
+    if is_temple_priest(npc_self_id) {
+        return true;
+    }
+    let tl = title.to_ascii_lowercase();
+    matches!(kind, "Guild Master" | "VillageMaster")
+        || tl.contains("grand master")
+        || tl.contains("grand magister")
+        || tl.contains("high priest")
+        || tl.contains("high prefect")
+        || tl.contains("head blacksmith")
+        || tl.contains("warehouse chief")
+}
+
+/// Returns the Layer-1 C4 class lineage from starter class to `class_id` (root-to-leaf).
+pub(super) fn class_lineage(class_id: i32) -> Vec<i32> {
+    let mut chain = vec![class_id];
+    let mut cur = class_id;
+    for _ in 0..4 {
+        let parent = if let Some(r) = l2_quest_core::third_profession::by_third_class(cur) {
+            Some(r.parent_class_id)
+        } else if let Some(&(p, _)) = SECOND_PROF_MAP
+            .iter()
+            .find(|&&(_, children)| children.contains(&cur))
+        {
+            Some(p)
+        } else if let Some(&(p, _)) = FIRST_PROF_MAP
+            .iter()
+            .find(|&&(_, children)| children.contains(&cur))
+        {
+            Some(p)
+        } else {
+            None
+        };
+        let Some(parent) = parent else {
+            break;
+        };
+        if chain.contains(&parent) {
+            break;
+        }
+        chain.push(parent);
+        cur = parent;
+    }
+    chain.reverse();
+    chain
+}
+
+#[inline]
+pub(super) fn is_guild_master_npc(kind: &str, title: &str) -> bool {
+    let tl = title.to_ascii_lowercase();
+    matches!(
+        kind,
+        "Guild Master" | "Guild Coach" | "Trainer" | "VillageMaster"
+    ) || tl.contains("grand master")
+        || tl.contains("grand magister")
+        || tl.contains("high priest")
+        || tl.contains("high prefect")
+        || tl.contains("head blacksmith")
+        || tl.contains("warehouse chief")
+        || tl.contains("master")
+        || tl.contains("magister")
+        || tl.contains("prefect")
+        || tl.contains("seer")
+        || tl.contains("tetrarch")
+        || tl.contains("abyssal celebrant")
+        || tl.contains("priest of the earth")
+        || tl.contains("hierarch")
+}
+
+pub(super) const FIRST_PROF_MAP: &[(i32, &[i32])] = &[
     (0, &[1, 4, 7]),
     (10, &[11, 15]),
     (18, &[19, 22]),
@@ -70,7 +145,7 @@ const FIRST_PROF_MAP: &[(i32, &[i32])] = &[
     (53, &[54, 56]),
 ];
 
-const SECOND_PROF_MAP: &[(i32, &[i32])] = &[
+pub(super) const SECOND_PROF_MAP: &[(i32, &[i32])] = &[
     (1, &[2, 3]),
     (4, &[5, 6]),
     (7, &[8, 9]),
@@ -172,7 +247,7 @@ pub(super) fn open_admin_panel(
     send_npc_html(&mut state.sessions, conn_id, char_id as u32, html, outbound);
 }
 
-fn broadcast_char_info_to_viewers(
+pub(super) fn broadcast_char_info_to_viewers(
     state: &mut WorldState,
     conn_id: u64,
     outbound: &mut Vec<OutboundCmd>,
@@ -232,6 +307,9 @@ pub(super) fn handle_bypass_admin_set_level(
 
     let exp = exp_table.exp_for_level(level as u32).unwrap_or(0) as i64;
 
+    let skip_auto_learn = parts
+        .get(2)
+        .is_some_and(|s| s.trim().eq_ignore_ascii_case("nolearn"));
     let skills = {
         let Ok(mut st) = runtime.store.lock() else {
             return;
@@ -244,13 +322,17 @@ pub(super) fn handle_bypass_admin_set_level(
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
-        award_skills_for_class_and_level(
-            &mut st,
-            &runtime.world_data,
-            char_id,
-            class_id,
-            level,
-        )
+        if skip_auto_learn {
+            st.skills_for_character(char_id)
+        } else {
+            award_skills_for_class_and_level(
+                &mut st,
+                &runtime.world_data,
+                char_id,
+                class_id,
+                level,
+            )
+        }
     };
 
     if let Some(session) = state.sessions.get_mut(&conn_id) {
@@ -325,6 +407,84 @@ fn parse_positive_int32(raw: Option<&str>) -> Option<i64> {
     } else {
         None
     }
+}
+
+/// Handles `bypass -h admin-give-sp <targetName> <amount>`.
+pub(super) fn handle_bypass_admin_give_sp(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(admin_name) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
+        Some(s.actor.as_ref()?.name.clone())
+    }) else {
+        return;
+    };
+    let target_name = parts.get(1).map(|s| s.trim()).unwrap_or("");
+    let Some(amount) = parse_positive_int32(parts.get(2).copied()) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    if target_name.is_empty() {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    let online_target = state.sessions.iter().find_map(|(&cid, s)| {
+        if s.phase == ConnPhase::InWorld {
+            let a = s.actor.as_ref()?;
+            if a.name.eq_ignore_ascii_case(target_name) {
+                return Some((cid, a.char_id, a.name.clone()));
+            }
+        }
+        None
+    });
+    let Some((target_conn, target_char_id, target_real_name)) = online_target else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let updated_ok = {
+        let Ok(mut st) = runtime.store.lock() else {
+            return;
+        };
+        let Some(ch) = st.character_by_id(target_char_id) else {
+            return;
+        };
+        let next_sp = ch.sp.saturating_add(amount).min(i64::from(i32::MAX));
+        st.record_experience(target_char_id, ch.level, ch.exp, next_sp, true)
+            .is_ok()
+    };
+    if !updated_ok {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    if let Some(ch) = load_actor_record_for_refresh(&runtime.store, state, target_conn, target_char_id)
+        && let Some((_, _, ui_pkt, _, _, _)) = refresh_actor_after_progression_change(
+            &runtime.world_data,
+            &runtime.store,
+            state,
+            target_conn,
+            ch,
+            outbound,
+        )
+    {
+        queue_send(&mut state.sessions, target_conn, &ui_pkt, outbound);
+    }
+    let speak = encode_speak(
+        i32::try_from(target_char_id).unwrap_or(0),
+        CHAT_ALL,
+        &admin_name,
+        &format!("Gave {amount} SP to {target_real_name}."),
+    );
+    queue_send(&mut state.sessions, conn_id, &speak, outbound);
 }
 
 /// Handles `bypass -h admin-give-adena <targetName> <amount>` (`AdminGiveAdena.js`).
@@ -562,6 +722,75 @@ fn point_in_polygon(px: f64, py: f64, poly: &[(i32, i32)]) -> bool {
 }
 
 /// Handles `bypass admin-teleport-random` (`AdminTeleportRandom.js`).
+pub(super) fn handle_bypass_admin_spawn(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((px, py, pz, head)) = state
+        .sessions
+        .get(&conn_id)
+        .filter(|s| s.phase == ConnPhase::InWorld && s.active_admin_panel)
+        .and_then(|s| {
+            let a = s.actor.as_ref()?;
+            let snap = state.hot_world.get_entity(a.char_id as u32)?;
+            Some((
+                f64_to_i32(f64::from(snap.x)),
+                f64_to_i32(f64::from(snap.y)),
+                f64_to_i32(f64::from(snap.z)),
+                a.head,
+            ))
+        })
+    else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let Some(npc_id) = parts
+        .get(1)
+        .and_then(|v| v.trim().parse::<u32>().ok())
+        .filter(|&id| id > 0)
+    else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let parse_coord = |idx: usize, fallback: i32| -> Option<i32> {
+        match parts.get(idx) {
+            None => Some(fallback),
+            Some(v) => v.trim().parse::<i32>().ok(),
+        }
+    };
+    let (Some(x), Some(y), Some(z)) = (parse_coord(2, px), parse_coord(3, py), parse_coord(4, pz))
+    else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    if !super::coords_within_world_bounds(x, y, z) {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    if super::npc_world::spawn_admin_npc(
+        &runtime.world_data,
+        state,
+        npc_id,
+        x,
+        y,
+        z,
+        head,
+        outbound,
+    )
+    .is_none()
+    {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+    }
+}
+
 pub(super) fn handle_bypass_admin_teleport_random(
     runtime: &GameRuntime,
     state: &mut WorldState,
@@ -935,6 +1164,235 @@ fn resolve_admin_shop_items(world_data: &LoadedWorldData, category: &str) -> Opt
     }
 }
 
+/// Handles `bypass -h admin-give-item <targetName> <selfId> <amount>` (requires open `.admin` panel).
+pub(super) fn handle_bypass_admin_give_item(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(admin_char_id) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld || !s.active_admin_panel {
+            return None;
+        }
+        Some(s.actor.as_ref()?.char_id)
+    }) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let target_name = parts.get(1).map(|s| s.trim()).unwrap_or("");
+    let Some(self_id) = parts.get(2).and_then(|s| s.parse::<u32>().ok()).filter(|&id| id > 0) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let Some(amount) = parse_positive_int32(parts.get(3).copied()) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let Some(wire) = runtime.world_data.item_wire.get(&self_id) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let item_name = wire.name.clone();
+    let stackable = wire.stackable;
+    let online_target = state.sessions.iter().find_map(|(&cid, s)| {
+        if s.phase == ConnPhase::InWorld {
+            let a = s.actor.as_ref()?;
+            if a.name.eq_ignore_ascii_case(target_name) {
+                return Some((cid, a.char_id, a.name.clone()));
+            }
+        }
+        None
+    });
+    let Some((target_conn, target_char_id, target_real_name)) = online_target else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let granted = {
+        let Ok(mut st) = runtime.store.lock() else {
+            return;
+        };
+        let Some(ch) = st.character_by_id(target_char_id) else {
+            return;
+        };
+        let held: i64 = ch
+            .items
+            .iter()
+            .filter(|i| i.self_id == self_id)
+            .fold(0i64, |acc, i| acc.saturating_add(i.amount.max(0)));
+        if stackable && held.checked_add(amount).is_none_or(|sum| sum > i64::from(i32::MAX)) {
+            false
+        } else if !stackable && amount != 1 {
+            false
+        } else {
+            st.add_item(
+                target_char_id,
+                AddItemSpec {
+                    self_id,
+                    name: item_name.clone(),
+                    amount,
+                    enchant: 0,
+                    slot: 0,
+                    stackable,
+                },
+            )
+            .is_ok()
+        }
+    };
+    if !granted {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    refresh_actor_equipment_and_stats(
+        &runtime.world_data,
+        &runtime.store,
+        state,
+        target_conn,
+        true,
+        false,
+        true,
+        outbound,
+    );
+    let msg = encode_speak(
+        admin_char_id as i32,
+        10,
+        "Admin",
+        &format!("Granted {amount}x {item_name} (#{self_id}) to {target_real_name}."),
+    );
+    queue_send(&mut state.sessions, conn_id, &msg, outbound);
+}
+
+/// Handles `bypass -h admin-grant-noblesse <targetName>` (requires open `.admin` panel).
+/// Delegates to `olympiad::grant_noblesse_if_eligible` with GM path-quest override.
+pub(super) fn handle_bypass_admin_grant_noblesse(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((admin_char_id, self_level, self_name)) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld || !s.active_admin_panel {
+            return None;
+        }
+        let a = s.actor.as_ref()?;
+        Some((a.char_id, a.level, a.name.clone()))
+    }) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let target_name = parts.get(1).map(|s| s.trim()).unwrap_or("");
+    let online_target = if target_name.is_empty() {
+        Some((conn_id, self_level, self_name))
+    } else {
+        state.sessions.iter().find_map(|(&cid, s)| {
+            if s.phase == ConnPhase::InWorld {
+                let a = s.actor.as_ref()?;
+                if a.name.eq_ignore_ascii_case(target_name) {
+                    return Some((cid, a.level, a.name.clone()));
+                }
+            }
+            None
+        })
+    };
+    let Some((target_conn, target_level, target_real_name)) = online_target else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    match super::olympiad::grant_noblesse_if_eligible(
+        &runtime.world_data,
+        &runtime.store,
+        state,
+        target_conn,
+        i64::from(target_level),
+        true,
+        outbound,
+    ) {
+        Ok((true, true)) => {
+            let msg = encode_speak(
+                admin_char_id as i32,
+                10,
+                "Admin",
+                &format!("Granted Noblesse status to {target_real_name}."),
+            );
+            queue_send(&mut state.sessions, conn_id, &msg, outbound);
+        }
+        _ => {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        }
+    }
+}
+
+/// Handles `bypass -h admin-pet-level <level>` (requires zero-auth sandbox + open `.admin` panel).
+pub(super) fn handle_bypass_admin_pet_level(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if !runtime.opts.allow_direct_zero_auth {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
+    let Some((admin_char_id, pet_oid, pet_self_id, pet_sp)) = state
+        .sessions
+        .get(&conn_id)
+        .filter(|s| s.phase == ConnPhase::InWorld && s.active_admin_panel)
+        .and_then(|s| s.actor.as_ref())
+        .and_then(|a| {
+            let pet_oid = state.npc_world.owner_to_summon.get(&a.char_id).copied()?;
+            let summon = state.npc_world.summons.get(&pet_oid).filter(|p| p.is_pet)?;
+            let npc = state.npc_world.npcs.get(&pet_oid)?;
+            Some((a.char_id, pet_oid, npc.template.self_id, summon.pet_sp))
+        })
+    else {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    };
+    let Some(target_level) = parts
+        .get(1)
+        .and_then(|s| s.parse::<i32>().ok())
+        .filter(|&lvl| (1..=81).contains(&lvl))
+    else {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    };
+    let Some(stats) = runtime.world_data.pet_catalog.stats_for(pet_self_id, target_level) else {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    };
+    let now_ms = state.wall_clock.now_ms();
+    super::summon::refresh_pet_after_exp_change(
+        &runtime.world_data,
+        &runtime.store,
+        state,
+        pet_oid,
+        stats.level,
+        stats.exp,
+        pet_sp,
+        now_ms,
+        outbound,
+    );
+    let msg = encode_speak(
+        i32::try_from(admin_char_id).unwrap_or(0),
+        10,
+        "Admin",
+        &format!("Set pet level to {}.", stats.level),
+    );
+    queue_send(&mut state.sessions, conn_id, &msg, outbound);
+}
+
 /// Handles `bypass -h admin-shop <category>` (`AdminShop.js`).
 pub(super) fn handle_bypass_admin_shop(
     runtime: &GameRuntime,
@@ -1077,7 +1535,7 @@ fn full_buff_profile_for_class(class_id: i32) -> (&'static str, &'static [(u32, 
     }
 }
 
-fn build_admin_buff_effect(
+pub(super) fn build_admin_buff_effect(
     world_data: &LoadedWorldData,
     skill_id: u32,
     level: i32,
@@ -1102,6 +1560,177 @@ fn build_admin_buff_effect(
         &semantic,
         now_ms,
     )
+}
+
+/// Handles `bypass -h admin-settle-olympiad`.
+/// Restricted to zero-auth sandbox sessions with `.admin` panel open.
+pub(super) fn handle_bypass_admin_settle_olympiad(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    _parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if !runtime.opts.allow_direct_zero_auth {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    let Some(admin_char_id) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld || !s.active_admin_panel {
+            return None;
+        }
+        s.actor.as_ref().map(|a| a.char_id)
+    }) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    match super::olympiad::settle_olympiad_cycle(
+        &runtime.world_data,
+        &runtime.store,
+        state,
+        runtime.opts.aoi_radius,
+        runtime.opts.show_monster_level,
+        outbound,
+    ) {
+        Ok(settlement) => {
+            let epoch_now = state.epoch_now_ms();
+            let (month_start, next_end) =
+                l2_siege_core::olympiad::olympiad_month_bounds_utc(epoch_now);
+            let next_start = epoch_now.max(month_start);
+            state.sim.olympiad.cycle_start_ms = Some(next_start);
+            state.sim.olympiad.cycle_end_ms = Some(next_end);
+            state.sim.olympiad.weekly_bonus_step = 0;
+            if state.sim.config.olympiad.week_seconds > 0 {
+                state.sim.olympiad.bonus_origin_ms = Some(epoch_now);
+            }
+            let speaker_id = i32::try_from(admin_char_id).unwrap_or(0);
+            let msg = encode_speak(
+                speaker_id,
+                10,
+                "Admin",
+                &format!(
+                    "Settled Olympiad cycle {} -> {} (new_heroes={}, cleared={}, impounded={}).",
+                    settlement.completed_cycle,
+                    settlement.new_cycle,
+                    settlement.new_hero_ids.len(),
+                    settlement.cleared_hero_ids.len(),
+                    settlement.impounded_weapon_chars.len(),
+                ),
+            );
+            queue_send(&mut state.sessions, conn_id, &msg, outbound);
+        }
+        Err(err) => {
+            eprintln!("l2-server: admin-settle-olympiad failed: {err}");
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        }
+    }
+}
+
+/// Handles `bypass -h admin-castle-owner <castle_id> [tax_pct]`.
+/// Restricted to zero-auth sandbox sessions with `.admin` panel open.
+pub(super) fn handle_bypass_admin_castle_owner(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if !runtime.opts.allow_direct_zero_auth {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    let Some((char_id, clan_id)) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld || !s.active_admin_panel {
+            return None;
+        }
+        let actor = s.actor.as_ref()?;
+        Some((actor.char_id, actor.clan_id))
+    }) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let Some(castle_id) = parts.get(1).and_then(|s| s.parse::<u32>().ok()) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let tax_limit = l2_siege_core::tax::tax_limit_pct(state.sim.seven_signs.strife());
+    let tax_pct = match parts.get(2) {
+        Some(raw) => match raw.parse::<i64>() {
+            Ok(v) if (0..=tax_limit).contains(&v) => v,
+            _ => {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+        },
+        None => l2_siege_core::tax::STARTING_TAX_PCT.min(tax_limit),
+    };
+    let Some((prev_owner, treasury)) = state
+        .sim
+        .sieges
+        .iter()
+        .find(|c| c.id == castle_id)
+        .map(|c| (c.owner_clan_id, c.treasury))
+    else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    if clan_id <= 0 {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    let mut former = state
+        .npc_world
+        .siege_runtime
+        .former_owners
+        .get(&castle_id)
+        .cloned()
+        .unwrap_or_default();
+    if let Some(prev) = prev_owner.filter(|&id| id > 0 && id != clan_id) {
+        if !former.contains(&prev) {
+            former.push(prev);
+        }
+    }
+    let persist_res = runtime
+        .store
+        .lock()
+        .map_err(|_| std::io::Error::new(std::io::ErrorKind::Other, "store lock poisoned"))
+        .and_then(|mut st| {
+            st.set_castle_owner_and_finance_atomic(
+                i64::from(castle_id),
+                clan_id,
+                &former,
+                tax_pct,
+                treasury,
+            )
+        });
+    if let Err(err) = persist_res {
+        eprintln!("l2-server: admin-castle-owner failed for castle {castle_id}: {err}");
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    state
+        .npc_world
+        .siege_runtime
+        .former_owners
+        .insert(castle_id, former);
+    if let Some(castle) = state.sim.sieges.iter_mut().find(|c| c.id == castle_id) {
+        castle.owner_clan_id = Some(clan_id);
+        castle.tax_percent = tax_pct;
+    }
+    let html = format!(
+        "<html><body>Castle {castle_id} assigned to clan {clan_id} (tax {tax_pct}%).</body></html>"
+    );
+    send_npc_html(&mut state.sessions, conn_id, char_id as u32, &html, outbound);
 }
 
 /// Handles `bypass admin-full-buff` (`AdminFullBuff.js`).
@@ -1262,7 +1891,7 @@ fn is_first_profession_target(current_class_id: i32, target_class_id: i32) -> bo
 /// the actor snapshot, vitals, shortcuts, `SkillsList`, `UserInfo`, `CharInfo`,
 /// and broadcasts the promotion `SocialAction(15)`.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn promote_character_class(
+pub(super) fn promote_character_class_with_skill_policy(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
@@ -1270,6 +1899,36 @@ pub(super) fn promote_character_class(
     char_id: i64,
     target_class_id: i32,
     current_level: i32,
+    auto_learn_skills: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> Result<(), &'static str> {
+    promote_character_class_inner(
+        world_data,
+        store,
+        state,
+        conn_id,
+        char_id,
+        None,
+        target_class_id,
+        current_level,
+        &[],
+        auto_learn_skills,
+        outbound,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn promote_character_class_inner(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    char_id: i64,
+    expected_class_id: Option<i32>,
+    target_class_id: i32,
+    current_level: i32,
+    consume_items: &[u32],
+    auto_learn_skills: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) -> Result<(), &'static str> {
     let (base_max_hp, base_max_mp, _) =
@@ -1278,7 +1937,22 @@ pub(super) fn promote_character_class(
         let Ok(mut st) = store.lock() else {
             return Err("store_unavailable");
         };
-        if st
+        if let Some(exp_cls) = expected_class_id.filter(|_| !consume_items.is_empty()) {
+            match st.transfer_class_consuming_items(
+                char_id,
+                exp_cls,
+                target_class_id,
+                consume_items,
+                base_max_hp,
+                base_max_hp,
+                base_max_mp,
+                base_max_mp,
+            ) {
+                Ok(Ok(())) => {}
+                Ok(Err(code)) => return Err(code),
+                Err(_) => return Err("persist_failed"),
+            }
+        } else if st
             .update_class_and_vitals(
                 char_id,
                 target_class_id,
@@ -1291,19 +1965,35 @@ pub(super) fn promote_character_class(
         {
             return Err("persist_failed");
         }
-        award_skills_for_class_and_level(
-            &mut st,
-            world_data,
-            char_id,
-            target_class_id,
-            current_level,
-        )
+        if auto_learn_skills {
+            award_skills_for_class_and_level(
+                &mut st,
+                world_data,
+                char_id,
+                target_class_id,
+                current_level,
+            )
+        } else {
+            st.skills_for_character(char_id)
+        }
     };
     if let Some(session) = state.sessions.get_mut(&conn_id) {
         session.known_skills.clear();
         for &(sid, lv, passive) in &skills {
             session.known_skills.insert(sid, (lv, passive));
         }
+    }
+    if !consume_items.is_empty() {
+        refresh_actor_equipment_and_stats(
+            world_data,
+            store,
+            state,
+            conn_id,
+            false,
+            false,
+            true,
+            outbound,
+        );
     }
     let Some(ch) = load_actor_record_for_refresh(store, state, conn_id, char_id) else {
         return Err("reload_failed");
@@ -1425,8 +2115,15 @@ pub(super) fn handle_bypass_change_class(
     parts: &[&str],
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let priest = has_nearby_talk_npc(state, conn_id)
-        .filter(|&(_, self_id)| TEMPLE_PRIEST_IDS.contains(&self_id));
+    let priest = has_nearby_talk_npc(state, conn_id).filter(|&(_, self_id)| {
+        if TEMPLE_PRIEST_IDS.contains(&self_id) {
+            return true;
+        }
+        state.npc_world.npcs.values().any(|n| {
+            n.template.self_id == self_id
+                && is_guild_master_npc(&n.template.kind, &n.template.title)
+        })
+    });
 
     let Some((char_id, current_class_id, current_level, busy, using_admin)) =
         state.sessions.get(&conn_id).and_then(|s| {
@@ -1473,20 +2170,33 @@ pub(super) fn handle_bypass_change_class(
 
     let sub = parts.get(1).copied().unwrap_or("");
     if sub == "menu" {
-        let race = parts.get(2).copied().unwrap_or("");
-        if matches!(race, "human" | "elven" | "darkelven" | "orcdwarf") {
-            let key = format!("Gatekeeper/class-transfer-{race}");
-            if let Some(page) = runtime.world_data.html_pages.get(&key) {
-                let html = if priest.is_some() {
-                    let link = format!(
-                        "<br><a action=\"bypass -h quest {THIRD_PROFESSION_QUEST_ID} offer\">Third Profession Field Trial</a><br></body>"
-                    );
-                    inject_before_body_end(page, &link)
-                } else {
-                    page.clone()
-                };
-                send_npc_html(&mut state.sessions, conn_id, host_obj_id, &html, outbound);
+        let race_arg = parts.get(2).copied().unwrap_or("");
+        let race = if matches!(race_arg, "human" | "elven" | "darkelven" | "orcdwarf") {
+            race_arg
+        } else {
+            let actor_race = state
+                .sessions
+                .get(&conn_id)
+                .and_then(|s| s.actor.as_ref())
+                .map_or(0, |a| a.race);
+            match actor_race {
+                1 => "elven",
+                2 => "darkelven",
+                3 | 4 => "orcdwarf",
+                _ => "human",
             }
+        };
+        let key = format!("Gatekeeper/class-transfer-{race}");
+        if let Some(page) = runtime.world_data.html_pages.get(&key) {
+            let html = if priest.is_some_and(|(_, sid)| TEMPLE_PRIEST_IDS.contains(&sid)) {
+                let link = format!(
+                    "<br><a action=\"bypass -h quest {THIRD_PROFESSION_QUEST_ID} offer\">Third Profession Field Trial</a><br></body>"
+                );
+                inject_before_body_end(page, &link)
+            } else {
+                page.clone()
+            };
+            send_npc_html(&mut state.sessions, conn_id, host_obj_id, &html, outbound);
         }
         return;
     }
@@ -1498,6 +2208,11 @@ pub(super) fn handle_bypass_change_class(
         }
         return;
     }
+
+    let is_temple_priest_host = priest.is_some_and(|(_, sid)| TEMPLE_PRIEST_IDS.contains(&sid));
+    let can_direct_transfer = using_admin
+        || is_temple_priest_host
+        || (priest.is_some() && state.sim.config.general.auto_class_master);
 
     let Ok(target_class_id) = sub.parse::<i32>() else {
         return;
@@ -1514,6 +2229,23 @@ pub(super) fn handle_bypass_change_class(
         return;
     }
 
+    if runtime
+        .store
+        .lock()
+        .ok()
+        .is_some_and(|st| st.active_subclass_index(char_id) != 0)
+    {
+        send_npc_html(
+            &mut state.sessions,
+            conn_id,
+            host_obj_id,
+            "<html><body>Class Transfer:<br>Subclasses cannot perform class transfers.</body></html>",
+            outbound,
+        );
+        return;
+    }
+
+    let mut consume_items: Vec<u32> = Vec::new();
     let is_first_prof = is_first_profession_target(current_class_id, target_class_id);
     if is_first_prof {
         let outcome = l2_quest_core::runtime_rules::evaluate_first_profession_transfer(
@@ -1560,14 +2292,70 @@ pub(super) fn handle_bypass_change_class(
         }
     }
 
-    if promote_character_class(
+    if !can_direct_transfer {
+        let Some(req) =
+            l2_quest_core::class_transfer_marks::requirement_for(current_class_id, target_class_id)
+        else {
+            send_npc_html(
+                &mut state.sessions,
+                conn_id,
+                host_obj_id,
+                "<html><body>Class Transfer:<br>Class transfer to this profession at this master requires completing the Third Profession Field Trial (Q1001) at a Temple Priest (or enabling General.autoClassMaster).</body></html>",
+                outbound,
+            );
+            return;
+        };
+        let held_ids: HashSet<i32> = runtime
+            .store
+            .lock()
+            .ok()
+            .and_then(|st| st.character_by_id(char_id))
+            .map(|ch| {
+                ch.items
+                    .iter()
+                    .filter(|it| !it.equipped && it.amount > 0)
+                    .map(|it| it.self_id as i32)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let missing = l2_quest_core::class_transfer_marks::missing_items(
+            req.required_items,
+            |iid| held_ids.contains(&iid),
+        );
+        if !missing.is_empty() {
+            let names: Vec<String> = missing
+                .iter()
+                .map(|&iid| {
+                    runtime
+                        .world_data
+                        .item_wire
+                        .get(&(iid as u32))
+                        .map(|w| html_esc(&w.name))
+                        .unwrap_or_else(|| format!("item #{iid}"))
+                })
+                .collect();
+            let html = format!(
+                r#"<html><body>Class Transfer:<br>Class transfer at this master requires completing your profession quest. Missing proof item(s): <font color="LEVEL">{}</font>. (Or enable General.autoClassMaster.)</body></html>"#,
+                names.join(", ")
+            );
+            send_npc_html(&mut state.sessions, conn_id, host_obj_id, &html, outbound);
+            return;
+        }
+        consume_items = req.required_items.iter().map(|&id| id as u32).collect();
+    }
+
+    let auto_learn_on_transfer = using_admin || state.sim.config.general.auto_learn_skills;
+    if promote_character_class_inner(
         &runtime.world_data,
         &runtime.store,
         state,
         conn_id,
         char_id,
+        Some(current_class_id),
         target_class_id,
         current_level,
+        &consume_items,
+        auto_learn_on_transfer,
         outbound,
     )
     .is_err()
@@ -1595,8 +2383,193 @@ pub(super) fn handle_bypass_change_class(
     send_npc_html(&mut state.sessions, conn_id, host_obj_id, &html, outbound);
 }
 
+/// Returns direct child classes eligible at `(current_class_id, level)` using the
+/// canonical `FIRST_PROF_MAP` / `SECOND_PROF_MAP` / `third_profession` tables.
+pub(super) fn eligible_auto_class_targets(
+    world_data: &LoadedWorldData,
+    current_class_id: i32,
+    level: i32,
+) -> Vec<(i32, String)> {
+    let mut out = Vec::new();
+    let label = |cid: i32| -> String {
+        super::observer_bridge::class_name(world_data, cid)
+    };
+    if level >= l2_quest_core::runtime_rules::FIRST_PROFESSION_MIN_LEVEL {
+        if let Some((_, children)) = FIRST_PROF_MAP.iter().find(|&&(p, _)| p == current_class_id) {
+            for &cid in *children {
+                out.push((cid, label(cid)));
+            }
+        }
+    }
+    if level >= 40 {
+        if let Some((_, children)) = SECOND_PROF_MAP.iter().find(|&&(p, _)| p == current_class_id) {
+            for &cid in *children {
+                out.push((cid, label(cid)));
+            }
+        }
+    }
+    if level >= 76 {
+        if let Some(route) = l2_quest_core::third_profession::for_parent_class(current_class_id) {
+            out.push((route.class_id, label(route.class_id)));
+        }
+    }
+    out
+}
+
+/// Opens the opt-in `[General] autoClassMaster` branch-selection dialog when enabled.
+pub(super) fn send_auto_class_master_dialog(
+    world_data: &LoadedWorldData,
+    state: &mut WorldState,
+    conn_id: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if !state.sim.config.general.auto_class_master {
+        return;
+    }
+    let Some((char_id, class_id, level)) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
+        let a = s.actor.as_ref()?;
+        Some((a.char_id as u32, a.class_id, a.level))
+    }) else {
+        return;
+    };
+    let choices = eligible_auto_class_targets(world_data, class_id, level);
+    let mut html = String::from("<html><body><font color=\"LEVEL\">Class Master</font><br>");
+    if choices.is_empty() {
+        html.push_str(
+            "No class transfer is currently available at your level and profession.<br></body></html>",
+        );
+    } else {
+        html.push_str("Choose your next profession:<br><br>");
+        for (cid, name) in choices {
+            html.push_str(&format!(
+                r#"<a action="bypass -h auto-class-master {cid}">{}</a><br>"#,
+                html_esc(&name)
+            ));
+        }
+        html.push_str("</body></html>");
+    }
+    send_npc_html(&mut state.sessions, conn_id, char_id, &html, outbound);
+}
+
+/// Handles `bypass -h auto-class-master [class_id]` when `[General] autoClassMaster = true`.
+pub(super) fn handle_bypass_auto_class_master(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if !state.sim.config.general.auto_class_master {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    let Some(arg) = parts.get(1).copied().filter(|s| !s.is_empty() && *s != "menu") else {
+        send_auto_class_master_dialog(&runtime.world_data, state, conn_id, outbound);
+        return;
+    };
+    let Ok(target_class_id) = arg.parse::<i32>() else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let Some((char_id, current_class_id, current_level, busy)) =
+        state.sessions.get(&conn_id).and_then(|s| {
+            if s.phase != ConnPhase::InWorld {
+                return None;
+            }
+            let actor = s.actor.as_ref()?;
+            let now_ms = state.wall_clock.now_ms();
+            let snap = state.hot_world.get_entity(actor.char_id as u32)?;
+            let dead = (snap.flags & FLAG_ALIVE) == 0;
+            let in_combat = (snap.flags & FLAG_COMBAT) != 0;
+            let busy = dead
+                || actor.private_store_type != 0
+                || in_combat
+                || s.combat.active_cast.is_some()
+                || s.combat.pending_hit.is_some()
+                || s.combat.swing_end_ms > now_ms
+                || s.active_merchant_trade.is_some()
+                || s.active_enchant_item.is_some();
+            Some((actor.char_id, actor.class_id, actor.level, busy))
+        })
+    else {
+        return;
+    };
+    if busy {
+        send_npc_html(
+            &mut state.sessions,
+            conn_id,
+            char_id as u32,
+            "<html><body>Class Master:<br>You cannot change your class while in combat, trading, or busy.</body></html>",
+            outbound,
+        );
+        return;
+    }
+    if runtime
+        .store
+        .lock()
+        .ok()
+        .is_some_and(|st| st.active_subclass_index(char_id) != 0)
+    {
+        send_npc_html(
+            &mut state.sessions,
+            conn_id,
+            char_id as u32,
+            "<html><body>Class Master:<br>Subclasses cannot perform class transfers.</body></html>",
+            outbound,
+        );
+        return;
+    }
+    let Some(required_level) = check_class_transfer_eligibility(current_class_id, target_class_id)
+    else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    if current_level < required_level {
+        let html = format!(
+            r#"<html><body>Class Master:<br>You must be at least level <font color="LEVEL">{required_level}</font> for this class transfer.</body></html>"#
+        );
+        send_npc_html(&mut state.sessions, conn_id, char_id as u32, &html, outbound);
+        return;
+    }
+    let auto_learn = state.sim.config.general.auto_learn_skills;
+    if promote_character_class_with_skill_policy(
+        &runtime.world_data,
+        &runtime.store,
+        state,
+        conn_id,
+        char_id,
+        target_class_id,
+        current_level,
+        auto_learn,
+        outbound,
+    )
+    .is_err()
+    {
+        send_npc_html(
+            &mut state.sessions,
+            conn_id,
+            char_id as u32,
+            "<html><body>Class Master:<br>The class transfer could not be completed.</body></html>",
+            outbound,
+        );
+        return;
+    }
+    let class_name = super::observer_bridge::class_name(&runtime.world_data, target_class_id);
+    let html = format!(
+        r#"<html><body>Class Master:<br>You have advanced to <font color="LEVEL">{}</font>!</body></html>"#,
+        html_esc(&class_name)
+    );
+    send_npc_html(&mut state.sessions, conn_id, char_id as u32, &html, outbound);
+}
+
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::persistence::WorldStore;
     use std::path::{Path, PathBuf};
@@ -1605,7 +2578,7 @@ mod tests {
 
     static TEST_TEMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
-    struct LocalTempDir {
+    pub(in crate::game_server) struct LocalTempDir {
         path: PathBuf,
     }
 
@@ -1629,7 +2602,7 @@ mod tests {
         }
     }
 
-    fn setup_runtime() -> (LocalTempDir, GameRuntime) {
+    pub(in crate::game_server) fn setup_runtime() -> (LocalTempDir, GameRuntime) {
         let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load data"));
         let temp = LocalTempDir::new("admin");
@@ -1680,7 +2653,7 @@ mod tests {
         (temp, runtime)
     }
 
-    fn spawn_player(
+    pub(in crate::game_server) fn spawn_player(
         runtime: &GameRuntime,
         state: &mut WorldState,
         conn_id: u64,
@@ -4041,6 +5014,199 @@ mod tests {
         handle_bypass_change_class(&runtime, &mut state, 1, &["change-class", "1", "Warrior"], &mut out);
         assert_eq!(runtime.store.lock().unwrap().character_by_id(p1).unwrap().class_id, 1);
         assert!(packets_for(&out, 1).iter().any(|p| p[0] == 0x04), "UserInfo refreshed");
+    }
+
+    #[test]
+    fn change_class_blocks_guild_master_without_auto_class_master_and_respects_auto_learn() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        state.sim.config.general.auto_class_master = false;
+        state.sim.config.general.auto_learn_skills = false;
+        let p1 = spawn_player(&runtime, &mut state, 1, "headless_1", "CanonHero", 0, 20, 85_655, 146_471, -3_399);
+
+        // Talk to Grand Master Hannavalt (7109) without admin panel.
+        let gm_obj = super::super::teleport::tests::spawn_npc_in_world(
+            &runtime.world_data,
+            &mut state,
+            7109,
+            85_655,
+            146_471,
+            -3_399,
+        );
+        let (gx, gy, gz) = {
+            let s = state.hot_world.get_entity(gm_obj).expect("7109 entity");
+            (s.x, s.y, s.z)
+        };
+        let _ = state.hot_world.set_position(p1 as u32, gx, gy, gz);
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: 7109,
+            object_id: gm_obj,
+            name: "Hannavalt".to_string(),
+            title: "Grand Master".to_string(),
+        });
+
+        // Menu viewing remains available at Guild/Grand Masters.
+        let mut menu_out = Vec::new();
+        handle_bypass_change_class(&runtime, &mut state, 1, &["change-class", "menu"], &mut menu_out);
+        assert!(
+            packets_for(&menu_out, 1).iter().any(|p| p[0] == 0x0f),
+            "Grand Master 7109 should serve view-only change-class menu"
+        );
+
+        // Direct transfer at 7109 must be REFUSED when autoClassMaster=false.
+        let mut gm_out = Vec::new();
+        handle_bypass_change_class(&runtime, &mut state, 1, &["change-class", "1"], &mut gm_out);
+        assert_eq!(
+            runtime.store.lock().unwrap().character_by_id(p1).unwrap().class_id,
+            0,
+            "Grand Master 7109 must refuse questless change-class when autoClassMaster=false"
+        );
+
+        // At a Temple Priest with autoLearnSkills=false, transfer succeeds WITHOUT granting skills.
+        let tp_id = TEMPLE_PRIEST_IDS[0];
+        let tp_obj = super::super::teleport::tests::spawn_npc_in_world(
+            &runtime.world_data,
+            &mut state,
+            tp_id,
+            85_655,
+            146_471,
+            -3_399,
+        );
+        let (tx, ty, tz) = {
+            let s = state.hot_world.get_entity(tp_obj).expect("temple priest entity");
+            (s.x, s.y, s.z)
+        };
+        let _ = state.hot_world.set_position(p1 as u32, tx, ty, tz);
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: tp_id,
+            object_id: tp_obj,
+            name: "Priest".to_string(),
+            title: String::new(),
+        });
+        let skills_before = runtime.store.lock().unwrap().skills_for_character(p1).len();
+        let mut tp_out = Vec::new();
+        handle_bypass_change_class(&runtime, &mut state, 1, &["change-class", "1"], &mut tp_out);
+        assert_eq!(runtime.store.lock().unwrap().character_by_id(p1).unwrap().class_id, 1);
+        let skills_after = runtime.store.lock().unwrap().skills_for_character(p1).len();
+        assert_eq!(
+            skills_after, skills_before,
+            "Temple Priest transfer must not auto-grant skills when autoLearnSkills=false"
+        );
+    }
+
+    #[test]
+    fn grand_master_mark_gated_first_and_second_transfers_consume_items_atomically() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        state.sim.config.general.auto_class_master = false;
+        state.sim.config.general.auto_learn_skills = false;
+
+        let gm_obj = super::super::teleport::tests::spawn_npc_in_world(
+            &runtime.world_data,
+            &mut state,
+            7109,
+            85_655,
+            146_471,
+            -3_399,
+        );
+        let (gx, gy, gz) = {
+            let s = state.hot_world.get_entity(gm_obj).expect("7109 entity");
+            (s.x, s.y, s.z)
+        };
+
+        // 1st-class Mystic: Elven Mystic (25) -> Elven Oracle (29) requires Leaf of Oracle (1235).
+        let p1 = spawn_player(&runtime, &mut state, 1, "headless_gm1", "GmOracle", 25, 19, gx as i32, gy as i32, gz as i32);
+        let _ = state.hot_world.set_position(p1 as u32, gx, gy, gz);
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: 7109,
+            object_id: gm_obj,
+            name: "Hannavalt".to_string(),
+            title: "Grand Master".to_string(),
+        });
+        {
+            let mut db = runtime.store.lock().unwrap();
+            let w = runtime.world_data.item_wire.get(&1235).unwrap().clone();
+            db.add_item(p1, AddItemSpec { self_id: 1235, name: w.name, amount: 1, enchant: 0, slot: w.slot as i32, stackable: w.stackable }).unwrap();
+        }
+        let mut out = Vec::new();
+        // Lv19 negative control: refused and proof item retained.
+        handle_bypass_change_class(&runtime, &mut state, 1, &["change-class", "29"], &mut out);
+        {
+            let ch = runtime.store.lock().unwrap().character_by_id(p1).unwrap();
+            assert_eq!(ch.class_id, 25);
+            assert!(ch.items.iter().any(|it| it.self_id == 1235 && it.amount == 1));
+        }
+        // Lv20 wrong branch (26 needs 1230): refused and 1235 retained.
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().level = 20;
+        runtime.store.lock().unwrap().conn_execute_for_test(&format!("UPDATE characters SET level = 20 WHERE id = {p1}"));
+        out.clear();
+        handle_bypass_change_class(&runtime, &mut state, 1, &["change-class", "26"], &mut out);
+        {
+            let ch = runtime.store.lock().unwrap().character_by_id(p1).unwrap();
+            assert_eq!(ch.class_id, 25);
+            assert!(ch.items.iter().any(|it| it.self_id == 1235 && it.amount == 1));
+        }
+        // Lv20 positive control: promotes 25 -> 29 and consumes 1235.
+        out.clear();
+        handle_bypass_change_class(&runtime, &mut state, 1, &["change-class", "29"], &mut out);
+        assert!(
+            packets_for(&out, 1).iter().any(|pkt| pkt[0] == 0x1b),
+            "GM 1st-class transfer must emit ItemList (0x1b) after consuming proof item"
+        );
+        {
+            let ch = runtime.store.lock().unwrap().character_by_id(p1).unwrap();
+            assert_eq!(ch.class_id, 29);
+            assert!(!ch.items.iter().any(|it| it.self_id == 1235));
+        }
+
+        // 2nd-class Mystic: Cleric (15) -> Bishop (16) requires 2721, 2734, 2820.
+        let p2 = spawn_player(&runtime, &mut state, 2, "headless_gm2", "GmBishop", 15, 40, gx as i32, gy as i32, gz as i32);
+        let _ = state.hot_world.set_position(p2 as u32, gx, gy, gz);
+        state.sessions.get_mut(&2).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: 7109,
+            object_id: gm_obj,
+            name: "Hannavalt".to_string(),
+            title: "Grand Master".to_string(),
+        });
+        {
+            let mut db = runtime.store.lock().unwrap();
+            for iid in [2721u32, 2820] {
+                let w = runtime.world_data.item_wire.get(&iid).unwrap().clone();
+                db.add_item(p2, AddItemSpec { self_id: iid, name: w.name, amount: 1, enchant: 0, slot: w.slot as i32, stackable: w.stackable }).unwrap();
+            }
+        }
+        // Missing 2734 -> refused, 2721 and 2820 retained.
+        out.clear();
+        handle_bypass_change_class(&runtime, &mut state, 2, &["change-class", "16"], &mut out);
+        {
+            let ch = runtime.store.lock().unwrap().character_by_id(p2).unwrap();
+            assert_eq!(ch.class_id, 15);
+            assert!(ch.items.iter().any(|it| it.self_id == 2721));
+            assert!(ch.items.iter().any(|it| it.self_id == 2820));
+        }
+        // Add 2734 -> promotes 15 -> 16 and consumes all 3 marks atomically.
+        {
+            let mut db = runtime.store.lock().unwrap();
+            let w = runtime.world_data.item_wire.get(&2734).unwrap().clone();
+            db.add_item(p2, AddItemSpec { self_id: 2734, name: w.name, amount: 1, enchant: 0, slot: w.slot as i32, stackable: w.stackable }).unwrap();
+        }
+        out.clear();
+        handle_bypass_change_class(&runtime, &mut state, 2, &["change-class", "16"], &mut out);
+        assert!(
+            packets_for(&out, 2).iter().any(|pkt| pkt[0] == 0x1b),
+            "GM 2nd-class transfer must emit ItemList (0x1b) after consuming marks"
+        );
+        {
+            let ch = runtime.store.lock().unwrap().character_by_id(p2).unwrap();
+            assert_eq!(ch.class_id, 16);
+            assert!(!ch.items.iter().any(|it| matches!(it.self_id, 2721 | 2734 | 2820)));
+        }
+        // 3rd-class transfer at GM without autoClassMaster stays refused.
+        state.sessions.get_mut(&2).unwrap().actor.as_mut().unwrap().level = 76;
+        runtime.store.lock().unwrap().conn_execute_for_test(&format!("UPDATE characters SET level = 76 WHERE id = {p2}"));
+        out.clear();
+        handle_bypass_change_class(&runtime, &mut state, 2, &["change-class", "97"], &mut out);
+        assert_eq!(runtime.store.lock().unwrap().character_by_id(p2).unwrap().class_id, 16);
     }
 
 }

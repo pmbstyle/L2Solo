@@ -47,7 +47,7 @@ const groups = {
         ['Progression', ['maxLevel', 'progressionPreset']],
         ['Experience & skills', ['expRate', 'spRate', 'questExpRate', 'questSpRate']],
         ['Economy & drops', ['adenaRate', 'dropChanceRate', 'epicDropChanceRate', 'spoilRate', 'questRewardRate', 'questAdenaRate']],
-        ['Character rules & display', ['newbieRewardPolicy', 'pkDeathDropChance', 'showMonsterLevel']]
+        ['Character rules & display', ['newbieRewardPolicy', 'pkDeathDropChance', 'showMonsterLevel', 'autoLearnSkills', 'autoClassMaster']]
     ],
     Enchant: [
         ['Weapons', ['weaponChance', 'blessedWeaponChance', 'mageWeaponChance', 'blessedMageWeaponChance', 'maxWeapon']],

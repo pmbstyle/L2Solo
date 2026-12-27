@@ -9,7 +9,6 @@
 //! them against the actor's worn gear and current situation.
 
 use std::collections::{BTreeMap, HashSet};
-use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use l2_hot_combat_core::{apply_base_stat_mod, EffectStatModifiers};
@@ -30,11 +29,7 @@ use crate::persistence::{CharacterRecord, ItemRecord};
 use super::effects::{ActiveEffect, EffectConditionalRequires};
 use super::f64_to_i32;
 
-const EXPERTISE_SKILL_ID: u32 = 239;
-const GRADE_PENALTY_RATE: f64 = 0.22;
-const GAME_MINUTE_MS: i64 = 10_000;
-const GAME_CYCLE_MS: i64 = 4 * 60 * 60 * 1000;
-const GAME_DAY_MS: i64 = 24 * 60 * 60 * 1000;
+use l2_c4_rules_core::{grade_rank_index as rank_index, EXPERTISE_SKILL_ID, GRADE_PENALTY_RATE};
 
 /// What a passive/armor-set/item-skill rule may inspect about the actor
 /// (`SkillRequirements.js` gear + situation).
@@ -69,6 +64,47 @@ impl StatSituation {
     }
 }
 
+/// Non-effect combat multipliers sourced strictly from equipped gear, armor
+/// sets, weapon SAs, and passive skills (excludes active `session.effects` so
+/// consumers reading `session.effects` never double-count).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct GearCombatMultipliers {
+    pub gain_hp_mul: f64,
+    pub magic_mp_consume_mul: f64,
+    pub trait_mods: EffectStatModifiers,
+}
+
+impl Default for GearCombatMultipliers {
+    fn default() -> Self {
+        Self {
+            gain_hp_mul: 1.0,
+            magic_mp_consume_mul: 1.0,
+            trait_mods: EffectStatModifiers::default(),
+        }
+    }
+}
+
+/// Evaluates only non-effect stat sources (equipment item skills, weapon SAs,
+/// armor sets, and passive skills) for `gainHpMul`, `magicalMpConsumeRateMul`,
+/// and trait `*Vuln` multipliers without touching active `session.effects`.
+pub(super) fn compute_non_effect_multipliers(
+    world_data: &LoadedWorldData,
+    ch: &CharacterRecord,
+    situation: &StatSituation,
+) -> GearCombatMultipliers {
+    let gear = build_gear_context(world_data, ch);
+    let mut mods = EffectStatModifiers::default();
+    apply_equipment_item_skills(&mut mods, world_data, ch, situation);
+    apply_armor_sets(&mut mods, &gear);
+    apply_passive_skills(&mut mods, world_data, ch, &gear, situation);
+    let pos_mul = |v: f64| if v.is_finite() && v > 0.0 { v } else { 1.0 };
+    GearCombatMultipliers {
+        gain_hp_mul: pos_mul(mods.gain_hp_mul),
+        magic_mp_consume_mul: pos_mul(mods.magic_mp_consume_mul),
+        trait_mods: mods,
+    }
+}
+
 /// Merged non-effect stats plus the armor Max MP bonus that is added before
 /// `maxMpMul` (`Backpack.fetchTotalArmorBonusMp`).
 #[derive(Clone, Copy, Debug)]
@@ -78,6 +114,9 @@ pub(super) struct StatSourceAdditions {
     /// C4 Weight Penalty (skill 4270) grade 0..4 derived from carried load vs
     /// effective max load; reported through `EtcStatusUpdate`.
     pub weight_penalty: i32,
+    /// Gear/passive-only skill reflection values isolated from active timed effects.
+    pub gear_reflect_skill_magic: f64,
+    pub gear_reflect_skill_physic: f64,
 }
 
 /// Gear view derived from worn items (`EffectStats.GearContext`).
@@ -103,10 +142,20 @@ pub(super) fn compute_stat_additions(
     let gear = build_gear_context(world_data, ch);
     let armor_bonus_mp = armor_bonus_mp(world_data, ch);
     let mut mods = *base_mods;
+    let effect_reflect_magic = base_mods.reflect_skill_magic.max(0.0);
+    let effect_reflect_physic = base_mods.reflect_skill_physic.max(0.0);
+    mods.reflect_skill_magic = 0.0;
+    mods.reflect_skill_physic = 0.0;
 
     apply_equipment_item_skills(&mut mods, world_data, ch, situation);
     apply_armor_sets(&mut mods, &gear);
     apply_passive_skills(&mut mods, world_data, ch, &gear, situation);
+    let gear_reflect_skill_magic = mods.reflect_skill_magic.max(0.0);
+    let gear_reflect_skill_physic = mods.reflect_skill_physic.max(0.0);
+    // Keep active-effect skill reflection buffs (e.g. Riposte 340, Mirror 350/351)
+    // from being overwritten downward by Infinity weapons (10%).
+    mods.reflect_skill_magic = effect_reflect_magic.max(gear_reflect_skill_magic);
+    mods.reflect_skill_physic = effect_reflect_physic.max(gear_reflect_skill_physic);
     apply_effect_conditional_stats(&mut mods, effects, now_ms, &gear, situation);
     apply_grade_penalty(&mut mods, world_data, ch);
     let weight_penalty = apply_weight_penalty(&mut mods, world_data, ch);
@@ -115,6 +164,8 @@ pub(super) fn compute_stat_additions(
         mods,
         armor_bonus_mp,
         weight_penalty,
+        gear_reflect_skill_magic,
+        gear_reflect_skill_physic,
     }
 }
 
@@ -180,8 +231,9 @@ pub(super) fn total_item_load(world_data: &LoadedWorldData, ch: &CharacterRecord
 
 /// C4 v2.1 Weight Penalty (skill 4270) grade 0..4 for `load / max_load` at the
 /// 50% / 66.6% / 80% / 100% thresholds.
+#[cfg(test)]
 pub(super) fn weight_penalty_grade_for(load: f64, max_load: f64) -> i32 {
-    l2_c4_rules_core::weight_penalty_grade_f64(load, max_load) as i32
+    i32::from(l2_c4_rules_core::canonical_weight_penalty_grade_f64(load, max_load))
 }
 
 /// C4 v2.1 Weight Penalty does not block combat (attacks/skills remain usable).
@@ -223,19 +275,14 @@ fn apply_weight_penalty(
     let (eff_con, _) = effective_con_men(world_data, ch, mods);
     let max_load = (world_data.max_load_for_con(eff_con) * mods.max_load_mul) + mods.max_load_add;
     let load = total_item_load(world_data, ch);
-    let grade = weight_penalty_grade_for(load, max_load);
-    if grade <= 0 {
+    // Canonical C4 v2.1 (skill 4270) thresholds and multipliers shared with
+    // l2-c4-conformance (`C4Spec.Stats.weightGrade`, 333/500 = 66.6%):
+    // grades 1-3 use 50% regen, grade 4 uses 10%; grades 2-3 use 50% speed, grade 4 uses 0%.
+    let (grade, run_spd_pct, regen_pct, _, _) =
+        l2_c4_rules_core::canonical_weight_penalty_effects(load, max_load);
+    if grade == 0 {
         return 0;
     }
-    // Canonical C4 v2.1 (skill 4270) multipliers derived from the single
-    // resolved grade (documented in C4Spec/Proofs/Stats.lean
-    // `weight_canonical_parity_divergence`): grades 1-3 use 50% regen, grade 4
-    // uses 10% regen; grades 2-3 use 50% run speed, grade 4 uses 0%.
-    let (run_spd_pct, regen_pct) = match grade {
-        1 => (100u32, 50u32),
-        2 | 3 => (50, 50),
-        _ => (0, 10),
-    };
     let regen = f64::from(regen_pct) / 100.0;
     mods.apply_stat("regHp", regen);
     mods.apply_stat("regMp", regen);
@@ -243,7 +290,7 @@ fn apply_weight_penalty(
     if run_spd_pct < 100 {
         mods.apply_stat("runSpdMul", f64::from(run_spd_pct) / 100.0);
     }
-    grade
+    i32::from(grade)
 }
 
 /// Resolves stat sources without active effects (tests only; runtime callers use
@@ -286,7 +333,37 @@ pub(super) fn resolve_stat_additions_with_effects(
     walking: bool,
     moving: bool,
 ) -> ResolvedStatSources {
+    resolve_stat_additions_with_effects_and_night(
+        world_data,
+        ch,
+        base_mods,
+        effects,
+        now_ms,
+        seated,
+        walking,
+        moving,
+        None,
+    )
+}
+
+/// Resolves stat sources with an optional explicit game-night flag (`None`
+/// falls back to `is_game_night_now()` for callers without `WorldState`).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn resolve_stat_additions_with_effects_and_night(
+    world_data: &LoadedWorldData,
+    ch: &CharacterRecord,
+    base_mods: &EffectStatModifiers,
+    effects: &[ActiveEffect],
+    now_ms: u64,
+    seated: bool,
+    walking: bool,
+    moving: bool,
+    night: Option<bool>,
+) -> ResolvedStatSources {
     let mut situation = StatSituation::for_character(ch, seated, walking, moving);
+    if let Some(is_night) = night {
+        situation.night = is_night;
+    }
     let mut additions =
         compute_stat_additions(world_data, ch, base_mods, effects, now_ms, &situation);
     let mut effective = effective_max_hp(world_data, ch, &additions.mods);
@@ -609,8 +686,8 @@ fn apply_equipment_item_skills(
             continue;
         };
         // C4 grants an epic's skill once, even with two identical rings/earrings
-        // (C4EquipmentItemSkills.effectForItem shares one key for 6660-6662).
-        if (6660..=6662).contains(&self_id)
+        // (covers all 7 C4 epic jewels 6656-6662 keyed by (skill_id, level)).
+        if (6656..=6662).contains(&self_id)
             && !seen_epic.insert((item_skill.skill_id, item_skill.level))
         {
             continue;
@@ -1036,10 +1113,12 @@ pub(super) fn has_movement_conditioned_stats(
 
 fn apply_semantic_stats(mods: &mut EffectStatModifiers, stats: &[(String, StatValue)]) {
     for (key, value) in stats {
-        if let StatValue::Num(number) = value {
-            if number.is_finite() {
-                mods.apply_stat(key, *number);
+        match value {
+            StatValue::Num(number) if number.is_finite() => mods.apply_stat(key, *number),
+            StatValue::Bool(b) if key == "hitMainTarget" => {
+                mods.apply_stat(key, if *b { 1.0 } else { 0.0 });
             }
+            _ => {}
         }
     }
 }
@@ -1189,20 +1268,21 @@ fn apply_grade_penalty(
     }
 }
 
-fn rank_index(rank: &str) -> i32 {
-    match rank.trim().to_ascii_lowercase().as_str() {
-        "d" => 1,
-        "c" => 2,
-        "b" => 3,
-        "a" => 4,
-        "s" => 5,
-        _ => 0,
-    }
-}
-
 // ---------------------------------------------------------------------------
 // JS GameTime day/night parity (EffectStats.SituationContext.night).
 // ---------------------------------------------------------------------------
+
+/// Returns the authoritative game-clock night flag from `WorldState` (so
+/// `worldTimeScale` stays consistent across `SunRise`/`SunSet`, `Shadow Sense`,
+/// night spawns, and combat hit-chance), falling back to wall-clock
+/// `is_game_night_now()` when `None`.
+pub(super) fn is_game_night_for(last_is_night: Option<bool>) -> bool {
+    #[cfg(test)]
+    if let Some(value) = NIGHT_OVERRIDE.with(|cell| cell.get()) {
+        return value;
+    }
+    last_is_night.unwrap_or_else(is_game_night_now)
+}
 
 /// JS `GameTime.isNight()` at the current wall clock. Shared by the stat
 /// condition sources and the hot combat hit-chance context.
@@ -1213,9 +1293,10 @@ pub(super) fn is_game_night_now() -> bool {
     }
     let unix_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_millis() as u64)
+        .ok()
+        .and_then(|elapsed| i64::try_from(elapsed.as_millis()).ok())
         .unwrap_or(0);
-    is_game_night_at(unix_ms)
+    super::world_time::is_game_night(unix_ms)
 }
 
 // Test-only thread-local night override so hot combat tests can pin day/night
@@ -1243,215 +1324,21 @@ pub(super) fn force_game_night_for_test(value: bool) -> TestNightOverride {
     TestNightOverride(previous)
 }
 
-fn is_game_night_at(unix_ms: u64) -> bool {
-    let offset_secs = local_utc_offset_seconds((unix_ms / 1000) as i64);
-    game_is_night(unix_ms as i64, offset_secs)
-}
-
-/// `GameTime.elapsedInGameDay` = time since local midnight modulo the 4-hour
-/// real day; night is the first 60 game minutes (00:00-01:00 local of each
-/// 4-hour cycle).
-fn game_is_night(unix_ms: i64, offset_secs: i32) -> bool {
-    let local_ms = unix_ms.saturating_add(i64::from(offset_secs) * 1000);
-    let since_midnight = local_ms.rem_euclid(GAME_DAY_MS);
-    let in_cycle = since_midnight.rem_euclid(GAME_CYCLE_MS);
-    let game_minute = (in_cycle / GAME_MINUTE_MS) % 1440;
-    l2_world_data::spawn::is_night_game_minute(game_minute)
-}
-
-#[derive(Clone, Debug, Default)]
-struct LocalTimezone {
-    transitions: Vec<i64>,
-    offsets: Vec<i32>,
-    default_offset: i32,
-}
-
-static LOCAL_TIMEZONE: OnceLock<LocalTimezone> = OnceLock::new();
-
-fn local_utc_offset_seconds(epoch_secs: i64) -> i32 {
-    let tz = LOCAL_TIMEZONE.get_or_init(load_local_timezone);
-    let index = tz.transitions.partition_point(|&at| at <= epoch_secs);
-    if index == 0 {
-        tz.default_offset
-    } else {
-        tz.offsets
-            .get(index - 1)
-            .copied()
-            .unwrap_or(tz.default_offset)
-    }
-}
-
-fn load_local_timezone() -> LocalTimezone {
-    let bytes = std::fs::read("/etc/localtime").ok().or_else(|| {
-        let tz = std::env::var("TZ").ok()?;
-        let raw = tz.trim().trim_start_matches(':');
-        if raw.is_empty() {
-            return None;
-        }
-        if raw.starts_with('/') {
-            std::fs::read(raw).ok()
-        } else {
-            std::fs::read(format!("/usr/share/zoneinfo/{raw}")).ok()
-        }
-    });
-    bytes
-        .as_deref()
-        .and_then(parse_tzif)
-        .unwrap_or_default()
-}
-
-/// Pure-safe TZif (v1/v2/v3/v4) parser for the current UTC offset. Returns the
-/// transition list + default offset; UTC is the fallback when unavailable.
-fn parse_tzif(bytes: &[u8]) -> Option<LocalTimezone> {
-    if bytes.len() < 44 || &bytes[0..4] != b"TZif" {
-        return None;
-    }
-    let read_u32 = |at: usize| -> Option<usize> {
-        let raw = bytes.get(at..at + 4)?;
-        Some(u32::from_be_bytes([raw[0], raw[1], raw[2], raw[3]]) as usize)
-    };
-    let (header_at, time_size) = if matches!(bytes[4], b'2' | b'3' | b'4') {
-        let isutcnt = read_u32(20)?;
-        let isstdcnt = read_u32(24)?;
-        let leapcnt = read_u32(28)?;
-        let timecnt = read_u32(32)?;
-        let typecnt = read_u32(36)?;
-        let charcnt = read_u32(40)?;
-        let v1_size = timecnt
-            .checked_mul(5)?
-            .checked_add(typecnt.checked_mul(6)?)?
-            .checked_add(charcnt)?
-            .checked_add(leapcnt.checked_mul(8)?)?
-            .checked_add(isstdcnt)?
-            .checked_add(isutcnt)?;
-        let second = 44usize.checked_add(v1_size)?;
-        if bytes.get(second..second + 4) != Some(b"TZif") {
-            return None;
-        }
-        (second, 8usize)
-    } else {
-        (0usize, 4usize)
-    };
-
-    let isutcnt = read_u32(header_at + 20)?;
-    let isstdcnt = read_u32(header_at + 24)?;
-    let leapcnt = read_u32(header_at + 28)?;
-    let timecnt = read_u32(header_at + 32)?;
-    let typecnt = read_u32(header_at + 36)?;
-    let charcnt = read_u32(header_at + 40)?;
-    let transitions_at = header_at.checked_add(44)?;
-    let indices_at = transitions_at.checked_add(timecnt.checked_mul(time_size)?)?;
-    let types_at = indices_at.checked_add(timecnt)?;
-    let block_end = types_at
-        .checked_add(typecnt.checked_mul(6)?)?
-        .checked_add(charcnt)?
-        .checked_add(leapcnt.checked_mul(12)?)?
-        .checked_add(isstdcnt)?
-        .checked_add(isutcnt)?;
-    if block_end > bytes.len() || typecnt == 0 {
-        return None;
-    }
-
-    let mut type_offsets = Vec::with_capacity(typecnt);
-    let mut type_is_dst = Vec::with_capacity(typecnt);
-    for i in 0..typecnt {
-        let at = types_at + i * 6;
-        let raw = bytes.get(at..at + 4)?;
-        type_offsets.push(i32::from_be_bytes([raw[0], raw[1], raw[2], raw[3]]));
-        type_is_dst.push(*bytes.get(at + 4)? != 0);
-    }
-    let mut transitions = Vec::with_capacity(timecnt);
-    let mut offsets = Vec::with_capacity(timecnt);
-    for i in 0..timecnt {
-        let at = transitions_at + i * time_size;
-        let when = if time_size == 8 {
-            let raw = bytes.get(at..at + 8)?;
-            i64::from_be_bytes([raw[0], raw[1], raw[2], raw[3], raw[4], raw[5], raw[6], raw[7]])
-        } else {
-            let raw = bytes.get(at..at + 4)?;
-            i64::from(i32::from_be_bytes([raw[0], raw[1], raw[2], raw[3]]))
-        };
-        let type_index = usize::from(*bytes.get(indices_at + i)?);
-        transitions.push(when);
-        offsets.push(type_offsets.get(type_index).copied().unwrap_or(0));
-    }
-    let default_offset = type_offsets
-        .iter()
-        .enumerate()
-        .find_map(|(idx, offset)| (!type_is_dst[idx]).then_some(*offset))
-        .or_else(|| type_offsets.first().copied())
-        .unwrap_or(0);
-    Some(LocalTimezone {
-        transitions,
-        offsets,
-        default_offset,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn game_clock_night_windows_match_js_game_time() {
-        // 2026-12-15 23:50 local at UTC+2 => day (game minute 1380).
+        // Delegate directly to world_time::game_is_night (single shared TZ loader).
         let day_ms = 1_797_371_400_000i64;
-        assert!(!game_is_night(day_ms, 2 * 3600));
-        // 00:10 local => game minute 60 => night.
+        assert!(!super::super::world_time::game_is_night(day_ms, 2 * 3600));
         let midnight = 1_797_372_000_000i64; // 2026-12-16 00:00 +02:00
-        assert!(game_is_night(midnight + 10 * 60_000, 2 * 3600));
-        // 01:00 local => game minute 360 => day.
-        assert!(!game_is_night(midnight + 60 * 60_000, 2 * 3600));
-        // 04:30 local => second 4-hour cycle night window.
-        assert!(game_is_night(midnight + 4 * 3_600_000 + 30 * 60_000, 2 * 3600));
-        // 05:00 local => day again.
-        assert!(!game_is_night(midnight + 5 * 3_600_000, 2 * 3600));
-        // UTC fallback (offset 0): 23:50 UTC is day.
-        assert!(!game_is_night(day_ms, 0));
-    }
-
-    fn synthetic_tzif_v2(offset_secs: i32) -> Vec<u8> {
-        fn push_header(out: &mut Vec<u8>) {
-            out.extend_from_slice(b"TZif");
-            out.push(b'2');
-            out.extend_from_slice(&[0u8; 15]);
-            for count in [0u32, 0, 0, 1, 1, 1] {
-                out.extend_from_slice(&count.to_be_bytes());
-            }
-        }
-        let mut out = Vec::new();
-        push_header(&mut out);
-        // v1 block: one 32-bit transition at 0 -> type 0.
-        out.extend_from_slice(&0i32.to_be_bytes());
-        out.push(0);
-        out.extend_from_slice(&offset_secs.to_be_bytes());
-        out.push(0); // isdst
-        out.push(0); // abbreviation index
-        out.push(b'X');
-        push_header(&mut out);
-        // v2 block: one 64-bit transition at 0 -> type 0.
-        out.extend_from_slice(&0i64.to_be_bytes());
-        out.push(0);
-        out.extend_from_slice(&offset_secs.to_be_bytes());
-        out.push(0);
-        out.push(0);
-        out.push(b'X');
-        out
-    }
-
-    #[test]
-    fn tzif_parser_reads_v2_transitions_and_offsets() {
-        let tz = parse_tzif(&synthetic_tzif_v2(7200)).expect("parse synthetic TZif");
-        assert_eq!(tz.transitions, vec![0]);
-        assert_eq!(tz.offsets, vec![7200]);
-        assert_eq!(tz.default_offset, 7200);
-        assert!(parse_tzif(b"not tzif").is_none());
-        // System zoneinfo parses too when present.
-        if let Ok(bytes) = std::fs::read("/etc/localtime") {
-            if let Some(real) = parse_tzif(&bytes) {
-                assert!(real.transitions.is_empty() || !real.offsets.is_empty());
-            }
-        }
+        assert!(super::super::world_time::game_is_night(midnight + 10 * 60_000, 2 * 3600));
+        assert!(!super::super::world_time::game_is_night(midnight + 60 * 60_000, 2 * 3600));
+        assert!(super::super::world_time::game_is_night(midnight + 4 * 3_600_000 + 30 * 60_000, 2 * 3600));
+        assert!(!super::super::world_time::game_is_night(midnight + 5 * 3_600_000, 2 * 3600));
+        assert!(!super::super::world_time::game_is_night(day_ms, 0));
     }
 
     #[test]
@@ -1538,6 +1425,8 @@ mod source_tests {
             pvp: 0,
             pk: 0,
             karma: 0,
+            eval_score: 0,
+            rec_remain: 0,
             clan_id: 0,
             clan_privileges: 0,
             clan_crest_id: 0,
@@ -1711,6 +1600,34 @@ mod source_tests {
         // Negative controls: sword does not trigger the bow block; partial set is inactive.
         close(sword.p_atk_mul, 1.0);
         close(add(&character(partial_bow, vec![])).mods.p_atk_mul, 1.0);
+
+        // Non-effect multipliers for armor-set gainHpMul/vulns and SA economy stats.
+        let dc_heavy = character(
+            vec![gear(1, 365, 10, 0), gear(2, 388, 11, 0), gear(3, 512, 6, 0), gear(4, 5765, 9, 0), gear(5, 5777, 12, 0)],
+            vec![],
+        );
+        let sit = situation(100.0, 100.0);
+        let dc_mul = compute_non_effect_multipliers(real_world(), &dc_heavy, &sit);
+        close(dc_mul.gain_hp_mul, 1.04);
+        close(dc_mul.trait_mods.trait_vuln_mul("paralyzevuln"), 0.5);
+        let dc_partial = character(vec![gear(1, 365, 10, 0), gear(2, 388, 11, 0)], vec![]);
+        close(compute_non_effect_multipliers(real_world(), &dc_partial, &sit).gain_hp_mul, 1.0);
+
+        let ic_shielded = character(
+            vec![gear(1, 6373, 10, 0), gear(2, 6374, 11, 0), gear(3, 6378, 6, 0), gear(4, 6375, 9, 0), gear(5, 6376, 12, 0), gear(6, 6377, 8, 0)],
+            vec![],
+        );
+        let ic_mul = compute_non_effect_multipliers(real_world(), &ic_shielded, &sit);
+        close(ic_mul.trait_mods.trait_vuln_mul("sleepvuln"), 0.3);
+        close(ic_mul.trait_mods.trait_vuln_mul("rootvuln"), 0.3);
+        close(ic_mul.trait_mods.trait_vuln_mul("poisonvuln"), 0.2);
+        close(ic_mul.trait_mods.trait_vuln_mul("bleedvuln"), 0.2);
+
+        let nirvana = character(vec![gear(1, 7707, 7, 0)], vec![]);
+        close(compute_non_effect_multipliers(real_world(), &nirvana, &sit).magic_mp_consume_mul, 1.15);
+        close(add(&nirvana).mods.m_atk_add, 99.0);
+        let quick_bow = character(vec![gear(1, 4815, 14, 0)], vec![]);
+        close(add(&quick_bow).mods.atk_reuse_mul, 0.8);
     }
 
     #[test]
@@ -1829,18 +1746,50 @@ mod source_tests {
 
     #[test]
     fn non_sa_item_skill_and_epic_jewelry_dedupe() {
-        // 6658 Ring of Baium (no weapon_sa entry; item skill 3561):
-        // pAtkSpdMul 1.04, castSpdMul 1.04, pAccuracyCombatAdd 2.
-        let ring = add(&character(vec![gear(1, 6658, 4, 0)], vec![])).mods;
+        // 6658 Ring of Baium (S-grade, item skill 3561):
+        // with Expertise S (239:5) grants pAtkSpdMul 1.04, castSpdMul 1.04, pAccuracyCombatAdd 2.
+        let ring = add(&character(vec![gear(1, 6658, 4, 0)], vec![(239, 5)])).mods;
         close(ring.p_atk_spd_mul, 1.04);
         close(ring.cast_spd_mul, 1.04);
         close(ring.p_accuracy_combat_add, 2.0);
+        // Without Expertise S, the real S-grade penalty (0.22x) multiplies Ring of Baium stats.
+        let ring_pen = add(&character(vec![gear(1, 6658, 4, 0)], vec![])).mods;
+        close(ring_pen.p_atk_spd_mul, 1.04 * 0.22);
 
-        // 6660-6662 share one epic key: two Rings of Queen Ant grant one 2 accuracy bonus.
-        let two_rings = character(vec![gear(1, 6660, 4, 0), gear(2, 6660, 5, 0)], vec![]);
-        let m = add(&two_rings).mods;
+        // Identical epic jewels across dual slots (6656-6662) grant their passive skill only once.
+        let two_qa = character(vec![gear(1, 6660, 4, 0), gear(2, 6660, 5, 0)], vec![]);
+        let m = add(&two_qa).mods;
         close(m.p_accuracy_combat_add, 2.0);
         close(m.p_crit_damage_mul, 1.15);
+
+        let two_baium = character(vec![gear(1, 6658, 4, 0), gear(2, 6658, 5, 0)], vec![(239, 5)]);
+        let mb = add(&two_baium).mods;
+        close(mb.p_accuracy_combat_add, 2.0);
+        close(mb.p_crit_damage_mul, 1.15);
+        close(mb.p_atk_spd_mul, 1.04);
+        close(mb.cast_spd_mul, 1.04);
+
+        let two_antharas = character(vec![gear(1, 6656, 1, 0), gear(2, 6656, 2, 0)], vec![(239, 5)]);
+        let ma = add(&two_antharas).mods;
+        close(ma.earth_vuln_mul, 0.85);
+        close(ma.absorb_dam, 4.0);
+
+        let two_zaken = character(vec![gear(1, 6659, 1, 0), gear(2, 6659, 2, 0)], vec![(239, 5)]);
+        let mz = add(&two_zaken).mods;
+        close(mz.absorb_dam, 4.0);
+
+        // Positive controls: two DISTINCT epic jewels both apply their skills (dedupe is by (skill_id, level)).
+        let qa_and_baium = character(vec![gear(1, 6660, 4, 0), gear(2, 6658, 5, 0)], vec![(239, 5)]);
+        let mqb = add(&qa_and_baium).mods;
+        close(mqb.p_accuracy_combat_add, 4.0);
+        close(mqb.p_crit_damage_mul, 1.3225);
+        close(mqb.p_atk_spd_mul, 1.04);
+        close(mqb.cast_spd_mul, 1.04);
+
+        let antharas_and_zaken = character(vec![gear(1, 6656, 1, 0), gear(2, 6659, 2, 0)], vec![(239, 5)]);
+        let maz = add(&antharas_and_zaken).mods;
+        close(maz.absorb_dam, 8.0);
+        close(maz.earth_vuln_mul, 0.85);
 
         // Non-epic item skills use distinct instance keys, so two Health weapons stack.
         let two_health = character(vec![gear(1, 4700, 7, 0), gear(2, 4700, 7, 0)], vec![]);
@@ -1984,11 +1933,12 @@ mod source_tests {
 
     #[test]
     fn weight_penalty_grades_and_block_helpers_match_c4_thresholds() {
-        // C4 Weight Penalty 4270 thresholds: 50% / 66.67% / 80% / 100%.
+        // C4 v2.1 Weight Penalty 4270 thresholds: 50% / 66.6% (333/500) / 80% / 100%.
         assert_eq!(weight_penalty_grade_for(0.0, 100.0), 0);
         assert_eq!(weight_penalty_grade_for(49.0, 100.0), 0);
         assert_eq!(weight_penalty_grade_for(50.0, 100.0), 1);
         assert_eq!(weight_penalty_grade_for(66.0, 100.0), 1);
+        assert_eq!(weight_penalty_grade_for(66.6, 100.0), 2);
         assert_eq!(weight_penalty_grade_for(66.7, 100.0), 2);
         assert_eq!(weight_penalty_grade_for(79.0, 100.0), 2);
         assert_eq!(weight_penalty_grade_for(80.0, 100.0), 3);
@@ -1998,9 +1948,12 @@ mod source_tests {
         // No max load (or no load) never penalizes.
         assert_eq!(weight_penalty_grade_for(500.0, 0.0), 0);
         assert_eq!(weight_penalty_grade_for(0.0, 0.0), 0);
-        // Fractional boundaries match c4_weight_penalty_effects consistently.
+        // Exact 333/500 boundary matches canonical C4Spec.Stats.weightGrade.
         assert_eq!(weight_penalty_grade_for(49.6, 100.0), 0);
-        assert_eq!(weight_penalty_grade_for(666.0, 1000.0), 1);
+        assert_eq!(weight_penalty_grade_for(665.9, 1000.0), 1);
+        assert_eq!(weight_penalty_grade_for(666.0, 1000.0), 2);
+        assert_eq!(weight_penalty_grade_for(7505.0 * 6.0, 67620.0), 1);
+        assert_eq!(weight_penalty_grade_for(7506.0 * 6.0, 67620.0), 2);
         assert_eq!(weight_penalty_grade_for(99.6, 100.0), 3);
 
         // C4 v2.1 Weight Penalty does not block combat; Lv4 blocks movement.

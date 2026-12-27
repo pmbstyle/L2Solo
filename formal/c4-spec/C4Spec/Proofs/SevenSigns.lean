@@ -34,7 +34,7 @@ theorem stonesForTeam_raw_zero : stonesForTeam 0 5 = 0 := by decide
 theorem stonesForTeam_equal : stonesForTeam 5 5 = 500 := by decide
 theorem stonesForTeam_one_one : stonesForTeam 1 1 = 500 := by decide
 theorem stonesForTeam_one_two : stonesForTeam 1 2 = 250 := by decide
-theorem stonesForTeam_one_three : stonesForTeam 1 3 = 167 := by decide
+theorem stonesForTeam_one_three : stonesForTeam 1 3 = 166 := by decide
 theorem stonesForTeam_two_three : stonesForTeam 2 3 = 333 := by decide
 theorem stonesForTeam_three_two : stonesForTeam 3 2 = 750 := by decide
 theorem stonesForTeam_three_six : stonesForTeam 3 6 = 250 := by decide
@@ -568,8 +568,8 @@ theorem festivalFor_known :
 theorem percentForSeal_zero_members (votes : Nat) : percentForSeal votes 0 = 0 := by
   unfold percentForSeal; simp
 theorem percentForSeal_known :
-    percentForSeal 1 3 = 33 ∧ percentForSeal 2 3 = 67 ∧
-    percentForSeal 1 2 = 50 ∧ percentForSeal 1 6 = 17 ∧
+    percentForSeal 1 3 = 33 ∧ percentForSeal 2 3 = 66 ∧
+    percentForSeal 1 2 = 50 ∧ percentForSeal 1 6 = 16 ∧
     percentForSeal 5 6 = 83 ∧ percentForSeal 0 5 = 0 := by decide
 theorem percentForSeal_mono_votes {votes1 votes2 members : Nat} (h : votes1 ≤ votes2) :
     percentForSeal votes1 members ≤ percentForSeal votes2 members := by

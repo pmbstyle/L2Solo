@@ -10,7 +10,7 @@
     {
       "path": "verification/c4/data-audit/d2-baseline.json",
       "scope": "item/recipe/reward/shop/NPC data manifest and full C4 reference closure",
-      "sourceFiles": 198,
+      "sourceFiles": 212,
       "sections": 9
     },
     {
@@ -52,7 +52,7 @@
   ],
   "counts": {
     "tables": 14,
-    "totalBytes": 8339372,
+    "totalBytes": 9170869,
     "ruleConsumers": 28
   },
   "tables": [
@@ -86,9 +86,9 @@
     },
     {
       "path": "data/Skills/Active/active.json",
-      "sha256": "2b66f1c39b1739248d89212636af927fe9a0864ec491f93e6f83320c88c503f6",
-      "bytes": 1108531,
-      "rows": 648,
+      "sha256": "8947139d6e6f498a3557a1d030da3785bbabdd84e638a8ee7b0b2cdba3b7c359",
+      "bytes": 1663012,
+      "rows": 1275,
       "consumers": [
         "resurrect.skill_recovery",
         "resurrect.mass",
@@ -97,7 +97,7 @@
         "progression.level_up_skills"
       ],
       "invariants": [
-        "648 rows with unique selfId",
+        "1275 rows with unique selfId",
         "skill 1016 powers 0/20/30/40/50/55/60/65/70",
         "skill 1254 powers 0/20/30/40/50/55",
         "skill 2014/2049/2062/2179 powers 0/100/100/100",
@@ -114,9 +114,9 @@
     },
     {
       "path": "data/Skills/Passive/passive.json",
-      "sha256": "20b219d11cdc5e37961ba8db83a264ca78ee9d804007bca7d7565b37b3605662",
-      "bytes": 76225,
-      "rows": 87,
+      "sha256": "aa686a91218717a6b8e9cfa34885ec3ff063f92de998fb481ce4ac741b292ace",
+      "bytes": 339517,
+      "rows": 564,
       "consumers": [
         "progression.level_up_skills",
         "resurrect.pet"
@@ -203,9 +203,9 @@
     },
     {
       "path": "data/Npcs/npcs.json",
-      "sha256": "0fa8fc815edc0f6bd6eb9c8e5edfe40a926672cc57edbe8744c8d9893de2e91b",
-      "bytes": 1753115,
-      "rows": 2244,
+      "sha256": "6ee3832cac4495cbd42abf826c4151a7cc9f05b454013fc4ef3a414cba978595",
+      "bytes": 1756518,
+      "rows": 2247,
       "consumers": [
         "exp.strong_type_reward",
         "exp.kill_reward_eligibility",
@@ -269,9 +269,9 @@
     },
     {
       "path": "data/Npcs/Rewards/rewards.json",
-      "sha256": "e40ed8e8833bdfa8800a3ef7c6ed1c48eef09c3f044d014332f028ffc01be641",
-      "bytes": 988985,
-      "rows": 2223,
+      "sha256": "693d183b57039aa938b5fb96a0ede94fdcf882a476b24e24ed59a20f7e8eb1f6",
+      "bytes": 995528,
+      "rows": 2226,
       "consumers": [
         "drop.deep_blue",
         "drop.group_rate",
@@ -320,8 +320,8 @@
     },
     {
       "path": "data/Items/weapon_sa.json",
-      "sha256": "d1dac55b78b08490ee41e117be58d6b4e11691b8baafbc5d954e4b883eb2df18",
-      "bytes": 108100,
+      "sha256": "124985ffbe5e9151814da8885f790776e85feefbc45f407288a42db1e455e251",
+      "bytes": 111878,
       "rows": 4,
       "consumers": [
         "crit.physical",

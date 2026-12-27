@@ -94,11 +94,13 @@ theorem resurrectRestorePct_of_nonpos {base witMod : Rat} (h : base ≤ 0) :
   unfold resurrectRestorePct
   simp [h]
 
-theorem resurrectRestorePct_of_ge_hundred {base witMod : Rat} (h : 100 ≤ base) :
+theorem resurrectRestorePct_of_ge_hundred {base witMod : Rat} (h : 100 ≤ base)
+    (hw : 1 ≤ witMod) :
     resurrectRestorePct base witMod = 100 := by
   unfold resurrectRestorePct
   have h0 : ¬ base ≤ 0 := by grind
-  simp [h0, h]
+  have hwl : ¬ witMod < 1 := by grind
+  simp [h0, hwl, h]
 
 theorem resurrectRestorePct_bounds {base witMod : Rat} (hb : 0 ≤ base) :
     0 ≤ resurrectRestorePct base witMod ∧
@@ -106,44 +108,48 @@ theorem resurrectRestorePct_bounds {base witMod : Rat} (hb : 0 ≤ base) :
   unfold resurrectRestorePct
   by_cases h0 : base ≤ 0
   · simp [h0]; grind
-  · by_cases h100 : 100 ≤ base
-    · simp [h0, h100]; grind
-    · have hble : base ≤ 100 := by grind
-      have hcap : base ≤ resurrectCap base := resurrectCap_ge_base_of_le_hundred hble
-      simp only [h0, h100, if_false]
-      constructor
-      · have hge := clampBetween_ge_lo (x := base * witMod) hcap
-        grind
-      · exact Rat.le_trans (clampBetween_le_hi hcap) (resurrectCap_le_hundred base)
+  · by_cases hw : witMod < 1
+    · simp only [h0, hw, if_false, if_true]
+      have h0100 : (0 : Rat) ≤ 100 := by decide
+      exact ⟨clampBetween_ge_lo h0100, clampBetween_le_hi h0100⟩
+    · by_cases h100 : 100 ≤ base
+      · simp [h0, hw, h100]; grind
+      · have hble : base ≤ 100 := by grind
+        have hcap : base ≤ resurrectCap base := resurrectCap_ge_base_of_le_hundred hble
+        simp only [h0, hw, h100, if_false]
+        constructor
+        · have hge := clampBetween_ge_lo (x := base * witMod) hcap
+          grind
+        · exact Rat.le_trans (clampBetween_le_hi hcap) (resurrectCap_le_hundred base)
 
 theorem resurrectRestorePct_zero_base (witMod : Rat) :
     resurrectRestorePct 0 witMod = 0 := by
   apply resurrectRestorePct_of_nonpos
   exact Rat.le_refl
 
-theorem resurrectRestorePct_hundred_base (witMod : Rat) :
+theorem resurrectRestorePct_hundred_base {witMod : Rat} (hw : 1 ≤ witMod) :
     resurrectRestorePct 100 witMod = 100 := by
-  apply resurrectRestorePct_of_ge_hundred
-  exact Rat.le_refl
+  apply resurrectRestorePct_of_ge_hundred Rat.le_refl hw
 
 theorem resurrectRestorePct_between {base witMod : Rat} (hpos : 0 < base)
-    (hlt : base < 100) :
+    (hlt : base < 100) (hw : 1 ≤ witMod) :
     base ≤ resurrectRestorePct base witMod ∧
       resurrectRestorePct base witMod ≤ resurrectCap base := by
   have h0 : ¬ base ≤ 0 := by grind
+  have hwl : ¬ witMod < 1 := by grind
   have h100 : ¬ 100 ≤ base := by grind
   have hble : base ≤ 100 := by grind
   have hcap : base ≤ resurrectCap base := resurrectCap_ge_base_of_le_hundred hble
   unfold resurrectRestorePct
-  simp [h0, h100]
+  simp [h0, hwl, h100]
   constructor
   · exact clampBetween_ge_lo (x := base * witMod) hcap
   · exact clampBetween_le_hi hcap
 
 theorem resurrectRestorePct_le_base_add_twenty {base witMod : Rat}
-    (hpos : 0 < base) (hlt : base < 100) :
+    (hpos : 0 < base) (hlt : base < 100) (hw : 1 ≤ witMod) :
     resurrectRestorePct base witMod ≤ base + 20 := by
-  have h := (resurrectRestorePct_between (witMod := witMod) hpos hlt).2
+  have h := (resurrectRestorePct_between (witMod := witMod) hpos hlt hw).2
   exact Rat.le_trans h (resurrectCap_le_base_add_twenty base)
 
 theorem resurrectRestorePct_mono_wit {base w₁ w₂ : Rat} (h : w₁ ≤ w₂) :
@@ -151,14 +157,38 @@ theorem resurrectRestorePct_mono_wit {base w₁ w₂ : Rat} (h : w₁ ≤ w₂) 
   unfold resurrectRestorePct
   by_cases h0 : base ≤ 0
   · simp [h0]
-  · by_cases h100 : 100 ≤ base
-    · simp [h0, h100]
-    · have hble : base ≤ 100 := by grind
-      have hcap : base ≤ resurrectCap base := resurrectCap_ge_base_of_le_hundred hble
-      have hb0 : 0 ≤ base := by grind
-      have hx : base * w₁ ≤ base * w₂ := Rat.mul_le_mul_of_nonneg_left h hb0
-      simp only [h0, h100, if_false]
-      exact clampBetween_mono hcap hx
+  · have hb0 : 0 ≤ base := by grind
+    have hx : base * w₁ ≤ base * w₂ := Rat.mul_le_mul_of_nonneg_left h hb0
+    have h0100 : (0 : Rat) ≤ 100 := by decide
+    by_cases hw1 : w₁ < 1
+    · by_cases hw2 : w₂ < 1
+      · simp only [h0, hw1, hw2, if_false, if_true]
+        exact clampBetween_mono h0100 hx
+      · by_cases h100 : 100 ≤ base
+        · simp only [h0, hw1, hw2, h100, if_false, if_true]
+          exact clampBetween_le_hi h0100
+        · have hble : base ≤ 100 := by grind
+          have hcap : base ≤ resurrectCap base := resurrectCap_ge_base_of_le_hundred hble
+          simp only [h0, hw1, hw2, h100, if_false, if_true]
+          have h1 : clampBetween (base * w₁) 0 100 ≤ base := by
+            have hlt1 : base * w₁ ≤ base := by
+              have := Rat.mul_le_mul_of_nonneg_left (show w₁ ≤ 1 by grind) hb0
+              have : base * 1 = base := by grind
+              grind
+            unfold clampBetween
+            by_cases ha : base * w₁ < 0
+            · simp [ha, hb0]
+            · by_cases hb' : 100 < base * w₁
+              · simp [ha, hb']; grind
+              · simp [ha, hb', hlt1]
+          exact Rat.le_trans h1 (clampBetween_ge_lo hcap)
+    · have hw2 : ¬ w₂ < 1 := by grind
+      by_cases h100 : 100 ≤ base
+      · simp [h0, hw1, hw2, h100]
+      · have hble : base ≤ 100 := by grind
+        have hcap : base ≤ resurrectCap base := resurrectCap_ge_base_of_le_hundred hble
+        simp only [h0, hw1, hw2, h100, if_false]
+        exact clampBetween_mono hcap hx
 
 theorem resurrectRestorePct_wit_one {base : Rat} (hb0 : 0 ≤ base)
     (hb100 : base ≤ 100) :
@@ -170,10 +200,11 @@ theorem resurrectRestorePct_wit_one {base : Rat} (hb0 : 0 ≤ base)
   · by_cases h100 : 100 ≤ base
     · have hbase : base = 100 := by grind
       subst hbase
-      rw [resurrectRestorePct_hundred_base]
-    · have hcap : base ≤ resurrectCap base := resurrectCap_ge_base_of_le_hundred hb100
+      rw [resurrectRestorePct_hundred_base Rat.le_refl]
+    · have hwl : ¬ ((1 : Rat) < 1) := by decide
+      have hcap : base ≤ resurrectCap base := resurrectCap_ge_base_of_le_hundred hb100
       unfold resurrectRestorePct
-      simp only [h0, h100, if_false]
+      simp only [h0, hwl, h100, if_false]
       have hprod : base * 1 = base := by grind
       rw [hprod]
       exact clampBetween_eq_of_between Rat.le_refl hcap

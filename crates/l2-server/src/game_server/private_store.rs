@@ -28,12 +28,14 @@ use super::items::refresh_actor_equipment_and_stats;
 use super::*;
 
 pub(super) const PRIVATE_STORE_NONE: u8 = 0;
-pub(super) const PRIVATE_STORE_SELL: u8 = 1;
+pub(super) const PRIVATE_STORE_SELL: u8 = l2_trade_core::conservation::PRIVATE_STORE_TYPE_SELL;
 pub(super) const PRIVATE_STORE_SELL_MANAGE: u8 = 2;
 pub(super) const PRIVATE_STORE_BUY: u8 = 3;
 pub(super) const PRIVATE_STORE_BUY_MANAGE: u8 = 4;
 pub(super) const PRIVATE_STORE_MANUFACTURE: u8 = 5;
 pub(super) const PRIVATE_STORE_MANUFACTURE_MANAGE: u8 = 6;
+pub(super) const PRIVATE_STORE_PACKAGE_SELL: u8 =
+    l2_trade_core::conservation::PRIVATE_STORE_TYPE_PACKAGE_SELL;
 
 const EXPAND_TRADE_SKILL_ID: i32 = 1370;
 const EXPAND_WAREHOUSE_SKILL_ID: i32 = 1371;
@@ -239,6 +241,7 @@ pub(super) fn can_manage_store(state: &WorldState, conn_id: u64) -> bool {
     if session.phase != ConnPhase::InWorld
         || session.active_enchant_item.is_some()
         || session.active_trade.is_some()
+        || session.fishing.is_some()
     {
         return false;
     }
@@ -293,12 +296,13 @@ fn quit_sell_store(
             return None;
         }
         let actor = s.actor.as_mut()?;
-        if actor.private_store_type != PRIVATE_STORE_SELL
+        if !l2_trade_core::conservation::is_sell_store_wire_type(actor.private_store_type)
             && actor.private_store_type != PRIVATE_STORE_SELL_MANAGE
         {
             return None;
         }
         actor.private_store_type = PRIVATE_STORE_NONE;
+        s.private_store = None;
         Some(actor.char_id)
     }) else {
         return false;
@@ -583,6 +587,7 @@ impl GameRuntime {
                     pet_locked,
                 ) || qty > item.amount
                     || super::olympiad::is_hero_weapon_untradeable(item.self_id)
+                    || super::olympiad::is_hero_circlet(item.self_id)
                 {
                     break;
                 }
@@ -624,7 +629,8 @@ impl GameRuntime {
             st.package_sale = package_sale;
             st.revision = st.revision.saturating_add(1).max(1);
             if let Some(actor) = session.actor.as_mut() {
-                actor.private_store_type = PRIVATE_STORE_SELL;
+                actor.private_store_type =
+                    l2_trade_core::conservation::sell_store_wire_type(package_sale);
             }
             st.title.clone()
         };
@@ -716,8 +722,9 @@ impl GameRuntime {
 
         let Some(store) = store_opt.filter(|st| {
             (ssnap.flags & FLAG_ALIVE) != 0
-                && ((seller_store_type == PRIVATE_STORE_SELL
+                && ((l2_trade_core::conservation::is_sell_store_wire_type(seller_store_type)
                     && st.store_type == PRIVATE_STORE_SELL
+                    && st.package_sale == (seller_store_type == PRIVATE_STORE_PACKAGE_SELL)
                     && !st.items.is_empty())
                     || (seller_store_type == PRIVATE_STORE_BUY
                         && st.store_type == PRIVATE_STORE_BUY
@@ -1059,20 +1066,20 @@ impl GameRuntime {
                     false,
                 )
                 || super::olympiad::is_hero_weapon_untradeable(self_id as u32)
+                || u32::try_from(self_id).is_ok_and(super::olympiad::is_hero_circlet)
             {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             }
-            let Some(line_cost) = qty.checked_mul(price).filter(|&v| v <= i64::from(i32::MAX))
+            let Some(line_cost) = l2_trade_core::conservation::checked_line_total(qty, price)
             else {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             };
-            let Some(next_total) = total_budget
-                .checked_add(line_cost)
-                .filter(|&v| v <= i64::from(i32::MAX))
+            let Some(next_total) =
+                l2_trade_core::conservation::checked_adena_sum(total_budget, line_cost)
             else {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -1150,6 +1157,7 @@ impl GameRuntime {
                 return None;
             }
             actor.private_store_type = PRIVATE_STORE_NONE;
+            s.private_store = None;
             Some(actor.char_id)
         }) else {
             let fail = encode_action_failed();
@@ -1328,6 +1336,7 @@ impl GameRuntime {
                     locked_ids.contains(&object_id),
                 )
                 || super::olympiad::is_hero_weapon_untradeable(item.self_id)
+                || super::olympiad::is_hero_circlet(item.self_id)
             {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -1388,6 +1397,7 @@ impl GameRuntime {
                 close_store = st.buy_items.is_empty();
             }
             if close_store {
+                buyer_sess.private_store = None;
                 if let Some(actor) = buyer_sess.actor.as_mut() {
                     actor.private_store_type = PRIVATE_STORE_NONE;
                 }
@@ -1531,8 +1541,9 @@ impl GameRuntime {
             return;
         };
         if (ssnap.flags & FLAG_ALIVE) == 0
-            || seller_store_type != PRIVATE_STORE_SELL
+            || !l2_trade_core::conservation::is_sell_store_wire_type(seller_store_type)
             || store.store_type != PRIVATE_STORE_SELL
+            || store.package_sale != (seller_store_type == PRIVATE_STORE_PACKAGE_SELL)
             || store.revision != trade.revision
             || store.package_sale != trade.package_sale
             || store.items.is_empty()
@@ -1570,25 +1581,26 @@ impl GameRuntime {
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             };
-            if amount > line.count
-                || (package_sale && amount != line.count)
-                || price != line.price
+            if !l2_trade_core::conservation::package_sell_request_valid(
+                package_sale,
+                store.items.len(),
+                req_count,
+                line.count,
+                amount,
+            ) || price != line.price
             {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             }
-            let Some(line_total) = amount
-                .checked_mul(price)
-                .filter(|&v| v <= i64::from(i32::MAX))
+            let Some(line_total) = l2_trade_core::conservation::checked_line_total(amount, price)
             else {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             };
-            let Some(next_total) = grand_total
-                .checked_add(line_total)
-                .filter(|&v| v <= i64::from(i32::MAX))
+            let Some(next_total) =
+                l2_trade_core::conservation::checked_adena_sum(grand_total, line_total)
             else {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -2057,12 +2069,107 @@ mod tests {
             assert_eq!(b_adena, 9_223);
         }
 
-        // 9. Quit sell store -> private_store_type == 0, seated == false
+        // 9. Quit sell store -> private_store_type == 0, private_store == None, seated == false
         let mut out_q = Vec::new();
         runtime.on_private_store_quit_sell(&mut state, seller_conn, &mut out_q);
-        let actor = state.sessions.get(&seller_conn).unwrap().actor.as_ref().unwrap();
+        let sess = state.sessions.get(&seller_conn).unwrap();
+        let actor = sess.actor.as_ref().unwrap();
         assert_eq!(actor.private_store_type, PRIVATE_STORE_NONE);
+        assert!(sess.private_store.is_none());
         assert!(!actor.seated);
+    }
+
+    #[test]
+    fn package_sell_sets_store_type_8_rejects_partial_and_clears_on_quit() {
+        let (_temp, runtime, seller_conn, buyer_conn, _far_conn, seller_id, buyer_id) =
+            setup_store_runtime();
+        let (potion_id, dagger_id) = {
+            let mut st = runtime.store.lock().unwrap();
+            let ch = st.character_by_id(seller_id).unwrap();
+            let potion_id = ch.items.iter().find(|i| i.self_id == 1060).unwrap().id;
+            let items = st
+                .add_item(
+                    seller_id,
+                    AddItemSpec {
+                        self_id: 1,
+                        name: "Short Sword".to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: false,
+                    },
+                )
+                .unwrap();
+            let dagger_id = items
+                .iter()
+                .rev()
+                .find(|i| i.self_id == 1 && !i.equipped)
+                .unwrap()
+                .id;
+            (potion_id, dagger_id)
+        };
+        let mut state = runtime.state.lock().unwrap();
+        let mut out = Vec::new();
+
+        runtime.on_private_store_manage_sell(&mut state, seller_conn, &mut out);
+        out.clear();
+        runtime.on_private_store_list_sell(
+            &mut state,
+            seller_conn,
+            Some((true, vec![potion_id as i32, 2, 100, dagger_id as i32, 1, 300])),
+            &mut out,
+        );
+        assert_eq!(
+            state.sessions[&seller_conn]
+                .actor
+                .as_ref()
+                .unwrap()
+                .private_store_type,
+            PRIVATE_STORE_PACKAGE_SELL
+        );
+
+        out.clear();
+        runtime.on_interact_with_private_store(&mut state, buyer_conn, seller_conn, &mut out);
+        assert!(extract_packets(&out).iter().any(|(c, p)| *c == buyer_conn && p[0] == 0x9b));
+
+        // Partial item subset and partial qty both fail with ActionFailed (0x25).
+        out.clear();
+        runtime.on_private_store_buy(
+            &mut state,
+            buyer_conn,
+            Some((seller_id as i32, vec![potion_id as i32, 2, 100])),
+            &mut out,
+        );
+        assert!(extract_packets(&out).iter().any(|(c, p)| *c == buyer_conn && p[0] == 0x25));
+        out.clear();
+        runtime.on_private_store_buy(
+            &mut state,
+            buyer_conn,
+            Some((seller_id as i32, vec![potion_id as i32, 1, 100, dagger_id as i32, 1, 300])),
+            &mut out,
+        );
+        assert!(extract_packets(&out).iter().any(|(c, p)| *c == buyer_conn && p[0] == 0x25));
+
+        // Full atomic bundle buy settles and clears private_store + private_store_type.
+        out.clear();
+        runtime.on_private_store_buy(
+            &mut state,
+            buyer_conn,
+            Some((seller_id as i32, vec![potion_id as i32, 2, 100, dagger_id as i32, 1, 300])),
+            &mut out,
+        );
+        assert_eq!(
+            state.sessions[&seller_conn]
+                .actor
+                .as_ref()
+                .unwrap()
+                .private_store_type,
+            PRIVATE_STORE_NONE
+        );
+        assert!(state.sessions[&seller_conn].private_store.is_none());
+        let st = runtime.store.lock().unwrap();
+        assert_eq!(total_adena_of(&st.character_by_id(seller_id).unwrap().items), 10_500);
+        assert_eq!(total_adena_of(&st.character_by_id(buyer_id).unwrap().items), 9_500);
     }
 
     const GOLDEN_STORE_AND_WAREHOUSE_JSON: &str =
@@ -2858,6 +2965,9 @@ mod tests {
             list_id: 7097,
             npc_object_id: 1,
             char_id: buyer_char_id,
+            duty_free: true,
+            keep_enchanted: false,
+            castle_tax: None,
         });
         st.sessions.get_mut(&2).unwrap().viewed_manufacture_crafter = Some(buyer_char_id);
         out.clear();
@@ -2923,6 +3033,18 @@ mod tests {
             assert_eq!(db.character_by_id(seller.id).unwrap().items.iter().find(|i| i.self_id == 1060).unwrap().amount, 2);
         }
         assert_eq!(st.sessions[&1].actor.as_ref().unwrap().private_store_type, PRIVATE_STORE_NONE);
+        assert!(st.sessions[&1].private_store.is_none());
+
+        // Explicit quit-buy (0x93) must also clear private_store = None so trade unlocks.
+        out.clear();
+        rt.on_private_store_manage_buy(&mut st, 1, &mut out);
+        out.clear();
+        rt.on_private_store_list_buy(&mut st, 1, Some(vec![1060, 0, 1, 50]), &mut out);
+        assert!(st.sessions[&1].private_store.is_some());
+        out.clear();
+        rt.on_private_store_quit_buy(&mut st, 1, &mut out);
+        assert_eq!(st.sessions[&1].actor.as_ref().unwrap().private_store_type, PRIVATE_STORE_NONE);
+        assert!(st.sessions[&1].private_store.is_none());
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }

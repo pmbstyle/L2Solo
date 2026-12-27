@@ -88,6 +88,32 @@ pub fn encode_action_failed() -> Vec<u8> {
     encode_empty(0x25)
 }
 
+/// Encodes `ConfirmDlg` (`0xed`) matching C4 client and verifier decoder layout.
+pub fn encode_confirm_dlg(
+    message_id: i32,
+    params: &[ConsoleParam<'_>],
+    time_ms: i32,
+    requester_id: i32,
+) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0xed, 32 + params.len() * 16);
+    w.write_d(message_id).write_d(params.len() as i32);
+    for p in params {
+        match *p {
+            ConsoleParam::Text(s) => {
+                w.write_d(0).write_s(s);
+            }
+            ConsoleParam::Int { kind, value } => {
+                w.write_d(kind).write_d(value);
+            }
+            ConsoleParam::Skill { id, level } => {
+                w.write_d(4).write_d(id).write_d(level);
+            }
+        }
+    }
+    w.write_d(time_ms).write_d(requester_id);
+    w.finish(true)
+}
+
 pub fn encode_add_shortcut(kind: i32, slot: i32, id: i32, level: i32, unknown: i32) -> Vec<u8> {
     let mut w = PacketWriter::with_capacity(0x44, 32);
     w.write_d(kind).write_d(slot).write_d(id);
@@ -106,6 +132,11 @@ pub fn encode_ask_for_team_up(name: &str, distribution: i32) -> Vec<u8> {
 
 pub fn encode_ask_join_pledge(requestor_id: i32, clan_name: &str) -> Vec<u8> {
     encode_d_string(0x32, requestor_id, clan_name)
+}
+
+/// C4 Protocol 656 `AskJoinAlly` (`0xa8`): requestor object id + requestor name.
+pub fn encode_ask_join_ally(requestor_id: i32, requestor_name: &str) -> Vec<u8> {
+    encode_d_string(0xa8, requestor_id, requestor_name)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -249,6 +280,76 @@ pub fn encode_enchant_result(result: i32) -> Vec<u8> {
     encode_single_d(0x81, result)
 }
 
+pub fn encode_ex_fishing_start(
+    char_obj_id: i32,
+    fish_type: i32,
+    x: i32,
+    y: i32,
+    z: i32,
+    is_night_lure: bool,
+) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0xfe, 32);
+    w.write_h(0x13)
+        .write_d(char_obj_id)
+        .write_d(fish_type)
+        .write_d(x)
+        .write_d(y)
+        .write_d(z)
+        .write_c(u8::from(is_night_lure));
+    w.finish(true)
+}
+
+pub fn encode_ex_fishing_end(char_obj_id: i32, is_win: bool) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0xfe, 16);
+    w.write_h(0x14)
+        .write_d(char_obj_id)
+        .write_c(u8::from(is_win));
+    w.finish(true)
+}
+
+pub fn encode_ex_fishing_start_combat(
+    char_obj_id: i32,
+    time_sec: i32,
+    hp: i32,
+    mode: u8,
+    lure_type: u8,
+    is_deceptive: bool,
+) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0xfe, 24);
+    w.write_h(0x15)
+        .write_d(char_obj_id)
+        .write_d(time_sec)
+        .write_d(hp)
+        .write_c(mode)
+        .write_c(lure_type)
+        .write_c(u8::from(is_deceptive));
+    w.finish(true)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn encode_ex_fishing_hp_regen(
+    char_obj_id: i32,
+    time_sec: i32,
+    fish_hp: i32,
+    hp_mode: u8,
+    good_use: u8,
+    anim: u8,
+    penalty: i32,
+    hp_bar_color: u8,
+) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0xfe, 32);
+    w.write_h(0x16)
+        .write_d(char_obj_id)
+        .write_d(time_sec)
+        .write_d(fish_hp)
+        .write_c(hp_mode)
+        .write_c(good_use)
+        .write_c(anim)
+        .write_d(penalty)
+        .write_c(hp_bar_color);
+    w.finish(true)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn encode_ex_storage_max_count(
     inventory: i32,
@@ -268,6 +369,69 @@ pub fn encode_ex_storage_max_count(
         .write_d(private_buy)
         .write_d(dwarf_recipe)
         .write_d(common_recipe);
+    w.finish(true)
+}
+
+/// One entry in C4 `ExEnchantSkillList` (`0xfe:0x17`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EnchantSkillListEntry {
+    pub skill_id: i32,
+    pub skill_level: i32,
+    pub sp_cost: i32,
+    pub exp_cost: i64,
+}
+
+/// One item requirement row in C4 `ExEnchantSkillInfo` (`0xfe:0x18`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EnchantSkillRequirement {
+    pub req_type: i32,
+    pub item_id: i32,
+    pub count: i32,
+    pub unk: i32,
+}
+
+/// Encodes C4 `ExEnchantSkillList` (`0xfe`, sub-opcode `0x17`).
+pub fn encode_ex_enchant_skill_list(entries: &[EnchantSkillListEntry]) -> Vec<u8> {
+    let count_i32 = i32::try_from(entries.len()).unwrap_or(i32::MAX);
+    let count = usize::try_from(count_i32).unwrap_or(0);
+    let mut w = PacketWriter::with_capacity(0xfe, 12 + count * 20);
+    w.write_h(0x17).write_d(count_i32);
+    for e in &entries[..count] {
+        w.write_d(e.skill_id)
+            .write_d(e.skill_level)
+            .write_d(e.sp_cost)
+        .write_d(i32::from_le_bytes(e.exp_cost.to_le_bytes()[0..4].try_into().unwrap_or([0; 4])))
+        .write_d(i32::from_le_bytes(e.exp_cost.to_le_bytes()[4..8].try_into().unwrap_or([0; 4])));
+    }
+    w.finish(true)
+}
+
+/// Encodes C4 `ExEnchantSkillInfo` (`0xfe`, sub-opcode `0x18`).
+pub fn encode_ex_enchant_skill_info(
+    skill_id: i32,
+    skill_level: i32,
+    sp_cost: i32,
+    exp_cost: i64,
+    rate_pct: i32,
+    reqs: &[EnchantSkillRequirement],
+) -> Vec<u8> {
+    let count_i32 = i32::try_from(reqs.len()).unwrap_or(i32::MAX);
+    let count = usize::try_from(count_i32).unwrap_or(0);
+    let mut w = PacketWriter::with_capacity(0xfe, 32 + count * 16);
+    w.write_h(0x18)
+        .write_d(skill_id)
+        .write_d(skill_level)
+        .write_d(sp_cost)
+        .write_d(i32::from_le_bytes(exp_cost.to_le_bytes()[0..4].try_into().unwrap_or([0; 4])))
+        .write_d(i32::from_le_bytes(exp_cost.to_le_bytes()[4..8].try_into().unwrap_or([0; 4])))
+        .write_d(rate_pct)
+        .write_d(count_i32);
+    for req in &reqs[..count] {
+        w.write_d(req.req_type)
+            .write_d(req.item_id)
+            .write_d(req.count)
+            .write_d(req.unk);
+    }
     w.finish(true)
 }
 
@@ -297,7 +461,7 @@ pub fn encode_magic_skill_launched(
     w.write_d(actor_id)
         .write_d(skill_id)
         .write_d(level)
-        .write_d(target_ids.len() as i32);
+        .write_d(i32::try_from(target_ids.len()).unwrap_or(i32::MAX));
     for &tid in target_ids {
         w.write_d(tid);
     }
@@ -407,6 +571,15 @@ pub fn encode_pledge_crest(crest_id: i32, bytes: &[u8]) -> Vec<u8> {
     w.finish(true)
 }
 
+/// C4 Protocol 656 `AllyCrest` (`0xae`): crest id, byte length, and raw crest payload.
+pub fn encode_ally_crest(crest_id: i32, bytes: &[u8]) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0xae, 24 + bytes.len());
+    w.write_d(crest_id)
+        .write_d(i32::try_from(bytes.len()).unwrap_or(i32::MAX))
+        .write_b(bytes);
+    w.finish(true)
+}
+
 pub fn encode_pledge_info(clan_id: i32, clan_name: &str, ally_name: &str) -> Vec<u8> {
     let mut w = PacketWriter::with_capacity(0x83, 24 + (clan_name.len() + ally_name.len()) * 2);
     w.write_d(clan_id).write_s(clan_name).write_s(ally_name);
@@ -437,6 +610,10 @@ pub fn encode_radar_control(show_radar: i32, kind: i32, x: i32, y: i32, z: i32) 
 
 pub fn encode_recipe_shop_msg(actor_id: i32, title: &str) -> Vec<u8> {
     encode_d_string(0xdb, actor_id, title)
+}
+
+pub fn encode_char_delete_ok() -> Vec<u8> {
+    encode_empty(0x23)
 }
 
 pub fn encode_restart() -> Vec<u8> {
@@ -651,10 +828,136 @@ pub fn encode_walk_and_run(creature_id: i32, movement: i32) -> Vec<u8> {
     encode_three_d(0x2e, creature_id, movement, 0)
 }
 
+/// C4 `ExOlympiadUserInfo` (`0xfe:0x29`).
+#[allow(clippy::too_many_arguments)]
+pub fn encode_ex_olympiad_user_info(
+    side: u8,
+    object_id: i32,
+    name: &str,
+    class_id: i32,
+    cur_hp: i32,
+    max_hp: i32,
+    cur_cp: i32,
+    max_cp: i32,
+) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0xfe, 48 + name.len() * 2);
+    w.write_h(0x29)
+        .write_c(side)
+        .write_d(object_id)
+        .write_s(name)
+        .write_d(class_id)
+        .write_d(cur_hp)
+        .write_d(max_hp)
+        .write_d(cur_cp)
+        .write_d(max_cp);
+    w.finish(true)
+}
+
+/// C4 `ExOlympiadSpelledInfo` (`0xfe:0x2a`).
+/// Each effect tuple is `(skill_id, level, duration_seconds)`.
+pub fn encode_ex_olympiad_spelled_info(object_id: i32, effects: &[(i32, i16, i32)]) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0xfe, 16 + effects.len() * 10);
+    w.write_h(0x2a)
+        .write_d(object_id)
+        .write_d(i32::try_from(effects.len()).unwrap_or(i32::MAX));
+    for &(skill_id, level, duration_secs) in effects {
+        w.write_d(skill_id)
+            .write_h(level)
+            .write_d(duration_secs);
+    }
+    w.finish(true)
+}
+
+/// C4 `ExOlympiadMode` (`0xfe:0x2b`): `0` exit, `1` fighter, `2` non-classed, `3` observer.
+pub fn encode_ex_olympiad_mode(mode: u8) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0xfe, 8);
+    w.write_h(0x2b).write_c(mode);
+    w.finish(true)
+}
+
+/// C4 `ExOlympiadMatchEnd` (`0xfe:0x2c`).
+pub fn encode_ex_olympiad_match_end() -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0xfe, 8);
+    w.write_h(0x2c);
+    w.finish(true)
+}
+
+/// C4 `ObservationMode` (`0xdf`).
+pub fn encode_observation_mode(x: i32, y: i32, z: i32) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0xdf, 40);
+    w.write_d(x)
+        .write_d(y)
+        .write_d(z)
+        .write_c(0x00)
+        .write_d(0xc0)
+        .write_d(0xc0)
+        .write_d(0x00)
+        .write_d(0x00)
+        .write_d(0x00)
+        .write_d(0x00);
+    w.finish(true)
+}
+
+/// C4 `ObservationReturn` (`0xe0`).
+pub fn encode_observation_return(x: i32, y: i32, z: i32) -> Vec<u8> {
+    encode_three_d(0xe0, x, y, z)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::wire::PacketReader;
+
+    #[test]
+    fn encode_olympiad_and_observation_exact_layouts() {
+        let info = encode_ex_olympiad_user_info(1, 42, "HeroA", 88, 1500, 2000, 500, 800);
+        let mut r = PacketReader::new(&info);
+        assert_eq!(r.opcode(), Some(0xfe));
+        assert_eq!(r.read_h().unwrap(), 0x29);
+        assert_eq!(r.read_c().unwrap(), 1);
+        assert_eq!(r.read_d().unwrap(), 42);
+        assert_eq!(r.read_s().unwrap(), "HeroA");
+        assert_eq!(r.read_d().unwrap(), 88);
+        assert_eq!(r.read_d().unwrap(), 1500);
+        assert_eq!(r.read_d().unwrap(), 2000);
+        assert_eq!(r.read_d().unwrap(), 500);
+        assert_eq!(r.read_d().unwrap(), 800);
+
+        let spelled = encode_ex_olympiad_spelled_info(42, &[(1204, 2, 120)]);
+        let mut sr = PacketReader::new(&spelled);
+        assert_eq!(sr.opcode(), Some(0xfe));
+        assert_eq!(sr.read_h().unwrap(), 0x2a);
+        assert_eq!(sr.read_d().unwrap(), 42);
+        assert_eq!(sr.read_d().unwrap(), 1);
+        assert_eq!(sr.read_d().unwrap(), 1204);
+        assert_eq!(sr.read_h().unwrap(), 2);
+        assert_eq!(sr.read_d().unwrap(), 120);
+
+        let mode = encode_ex_olympiad_mode(3);
+        let mut mr = PacketReader::new(&mode);
+        assert_eq!(mr.opcode(), Some(0xfe));
+        assert_eq!(mr.read_h().unwrap(), 0x2b);
+        assert_eq!(mr.read_c().unwrap(), 3);
+
+        let end = encode_ex_olympiad_match_end();
+        let mut er = PacketReader::new(&end);
+        assert_eq!(er.opcode(), Some(0xfe));
+        assert_eq!(er.read_h().unwrap(), 0x2c);
+
+        let obs = encode_observation_mode(-20814, -21439, -2990);
+        let mut or_ = PacketReader::new(&obs);
+        assert_eq!(or_.opcode(), Some(0xdf));
+        assert_eq!(or_.read_d().unwrap(), -20814);
+        assert_eq!(or_.read_d().unwrap(), -21439);
+        assert_eq!(or_.read_d().unwrap(), -2990);
+
+        let ret = encode_observation_return(147472, -55232, -2728);
+        let mut rr = PacketReader::new(&ret);
+        assert_eq!(rr.opcode(), Some(0xe0));
+        assert_eq!(rr.read_d().unwrap(), 147472);
+        assert_eq!(rr.read_d().unwrap(), -55232);
+        assert_eq!(rr.read_d().unwrap(), -2728);
+    }
 
     #[test]
     fn encode_attack_and_status_update_exact_layouts() {
@@ -798,6 +1101,120 @@ mod tests {
         assert_eq!(done[0], 0x22);
         assert_eq!(PacketReader::new(&done).read_d().unwrap(), 0);
         let done_ok = encode_trade_done(true);
+        assert_eq!(done_ok[0], 0x22);
         assert_eq!(PacketReader::new(&done_ok).read_d().unwrap(), 1);
+    }
+
+    #[test]
+    fn encode_ex_enchant_skill_packets_match_c4_layouts() {
+        let list = encode_ex_enchant_skill_list(&[EnchantSkillListEntry {
+            skill_id: 1230,
+            skill_level: 101,
+            sp_cost: 250_000,
+            exp_cost: 3_060_000,
+        }]);
+        let mut r = PacketReader::new(&list);
+        assert_eq!(r.opcode(), Some(0xfe));
+        assert_eq!(r.read_h().unwrap(), 0x17);
+        assert_eq!(r.read_d().unwrap(), 1);
+        assert_eq!(r.read_d().unwrap(), 1230);
+        assert_eq!(r.read_d().unwrap(), 101);
+        assert_eq!(r.read_d().unwrap(), 250_000);
+        let lo = r.read_d().unwrap() as u32;
+        let hi = r.read_d().unwrap() as u32;
+        assert_eq!((i64::from(hi) << 32) | i64::from(lo), 3_060_000);
+
+        let info = encode_ex_enchant_skill_info(
+            1230,
+            101,
+            250_000,
+            3_060_000,
+            92,
+            &[EnchantSkillRequirement {
+                req_type: 4,
+                item_id: 6622,
+                count: 1,
+                unk: 0,
+            }],
+        );
+        let mut ir = PacketReader::new(&info);
+        assert_eq!(ir.opcode(), Some(0xfe));
+        assert_eq!(ir.read_h().unwrap(), 0x18);
+        assert_eq!(ir.read_d().unwrap(), 1230);
+        assert_eq!(ir.read_d().unwrap(), 101);
+        assert_eq!(ir.read_d().unwrap(), 250_000);
+        let ilo = ir.read_d().unwrap() as u32;
+        let ihi = ir.read_d().unwrap() as u32;
+        assert_eq!((i64::from(ihi) << 32) | i64::from(ilo), 3_060_000);
+        assert_eq!(ir.read_d().unwrap(), 92);
+        assert_eq!(ir.read_d().unwrap(), 1);
+        assert_eq!(ir.read_d().unwrap(), 4);
+        assert_eq!(ir.read_d().unwrap(), 6622);
+        assert_eq!(ir.read_d().unwrap(), 1);
+        assert_eq!(ir.read_d().unwrap(), 0);
+    }
+
+    #[test]
+    fn ex_fishing_packets_match_c4_extended_layouts() {
+        let start = encode_ex_fishing_start(101, 0, -82_000, 248_000, -3_850, true);
+        let mut r = PacketReader::new(&start);
+        assert_eq!(r.opcode(), Some(0xfe));
+        assert_eq!(r.read_h().unwrap(), 0x13);
+        assert_eq!(r.read_d().unwrap(), 101);
+        assert_eq!(r.read_d().unwrap(), 0);
+        assert_eq!(r.read_d().unwrap(), -82_000);
+        assert_eq!(r.read_d().unwrap(), 248_000);
+        assert_eq!(r.read_d().unwrap(), -3_850);
+        assert_eq!(r.read_c().unwrap(), 1);
+
+        let end = encode_ex_fishing_end(101, true);
+        let mut er = PacketReader::new(&end);
+        assert_eq!(er.opcode(), Some(0xfe));
+        assert_eq!(er.read_h().unwrap(), 0x14);
+        assert_eq!(er.read_d().unwrap(), 101);
+        assert_eq!(er.read_c().unwrap(), 1);
+
+        let combat = encode_ex_fishing_start_combat(101, 60, 300, 1, 0, false);
+        let mut cr = PacketReader::new(&combat);
+        assert_eq!(cr.opcode(), Some(0xfe));
+        assert_eq!(cr.read_h().unwrap(), 0x15);
+        assert_eq!(cr.read_d().unwrap(), 101);
+        assert_eq!(cr.read_d().unwrap(), 60);
+        assert_eq!(cr.read_d().unwrap(), 300);
+        assert_eq!(cr.read_c().unwrap(), 1);
+        assert_eq!(cr.read_c().unwrap(), 0);
+        assert_eq!(cr.read_c().unwrap(), 0);
+
+        let regen = encode_ex_fishing_hp_regen(101, 58, 220, 1, 2, 1, 14, 1);
+        let mut rr = PacketReader::new(&regen);
+        assert_eq!(rr.opcode(), Some(0xfe));
+        assert_eq!(rr.read_h().unwrap(), 0x16);
+        assert_eq!(rr.read_d().unwrap(), 101);
+        assert_eq!(rr.read_d().unwrap(), 58);
+        assert_eq!(rr.read_d().unwrap(), 220);
+        assert_eq!(rr.read_c().unwrap(), 1);
+        assert_eq!(rr.read_c().unwrap(), 2);
+        assert_eq!(rr.read_c().unwrap(), 1);
+        assert_eq!(rr.read_d().unwrap(), 14);
+        assert_eq!(rr.read_c().unwrap(), 1);
+    }
+
+    #[test]
+    fn alliance_response_packets_encode_c4_layout() {
+        let ask = encode_ask_join_ally(777, "LeaderOne");
+        let mut ar = PacketReader::new(&ask);
+        assert_eq!(ar.opcode(), Some(0xa8));
+        assert_eq!(ar.read_d().unwrap(), 777);
+        assert_eq!(ar.read_s().unwrap(), "LeaderOne");
+        assert_eq!(ar.remaining(), 7); assert!(ar.read_b(7).unwrap().iter().all(|&b| b == 0));
+
+        let payload = [0x12u8, 0x34, 0x56, 0x78, 0x9a];
+        let crest = encode_ally_crest(0x1000_0042, &payload);
+        let mut cr = PacketReader::new(&crest);
+        assert_eq!(cr.opcode(), Some(0xae));
+        assert_eq!(cr.read_d().unwrap(), 0x1000_0042);
+        assert_eq!(cr.read_d().unwrap(), 5);
+        assert_eq!(cr.read_b(5).unwrap(), &payload);
+        assert_eq!(cr.remaining(), 10); assert!(cr.read_b(10).unwrap().iter().all(|&b| b == 0));
     }
 }

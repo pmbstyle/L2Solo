@@ -794,13 +794,32 @@ pub fn calc_heal_amount(power: f64, spiritshot: bool, blessed_spiritshot: bool) 
     crate::rng::js_round(amount.max(0.0))
 }
 
-/// C4 Blow land chance in percent (`HitRules.blowLandChance`).
+/// Canonical C4 blow land-chance cap (`80%`) for general and rear blows.
+pub const BLOW_MAX_LAND_CHANCE_PCT: f64 = 80.0;
+/// Canonical C4 Backstab front/side land-chance cap (`3%`).
+pub const BLOW_BACKSTAB_FRONT_SIDE_CAP_PCT: f64 = 3.0;
+
+/// C4 Blow land chance in percent (`HitRules.blowLandChance`) with positional caps:
+/// - Rear-required blows (`COND_BEHIND`, e.g., Backstab 30) from front/side cap at `3%`.
+/// - Other conditional blows (`COND_CRIT` or rear-required from behind) scale `70%`/`60%`/`50%`
+///   by DEX and `rate_mul`, capped at `80%`.
+/// - Unconditional blows (`(cond & (COND_CRIT | COND_BEHIND)) == 0`) land at `100%`.
 #[inline]
 pub fn blow_land_chance(cond: u32, dex: f64, rate_mul: f64, behind: bool, front: bool) -> f64 {
+    let d = if dex.is_finite() { dex } else { 20.0 };
+    let rate = if rate_mul.is_finite() { rate_mul } else { 1.0 };
     if (cond & COND_BEHIND) != 0 && !behind {
-        return 0.0;
+        if rate <= 0.0 {
+            return 0.0;
+        }
+        let raw = BLOW_BACKSTAB_FRONT_SIDE_CAP_PCT * (1.0 + (d - 20.0) / 100.0) * rate;
+        return if raw.is_finite() {
+            raw.clamp(0.0, BLOW_BACKSTAB_FRONT_SIDE_CAP_PCT)
+        } else {
+            0.0
+        };
     }
-    if (cond & COND_CRIT) == 0 {
+    if (cond & (COND_CRIT | COND_BEHIND)) == 0 {
         return 100.0;
     }
     let base = if behind {
@@ -810,11 +829,15 @@ pub fn blow_land_chance(cond: u32, dex: f64, rate_mul: f64, behind: bool, front:
     } else {
         60.0
     };
-    let d = num_or(dex, 20.0);
-    (base * (1.0 + (d - 20.0) / 100.0) * rate_mul).max(0.0)
+    let raw = base * (1.0 + (d - 20.0) / 100.0) * rate;
+    if raw.is_finite() {
+        raw.clamp(0.0, BLOW_MAX_LAND_CHANCE_PCT)
+    } else {
+        0.0
+    }
 }
 
-/// C4 Blow land roll (`HitRules.blowLands`).
+/// C4 Blow land roll (`HitRules.blowLands`): strict `roll * 100.0 < chance` (matching hot combat).
 #[inline]
 pub fn blow_lands<R: ColdRng>(
     cond: u32,
@@ -828,7 +851,11 @@ pub fn blow_lands<R: ColdRng>(
     if chance <= 0.0 {
         return false;
     }
-    (cond & COND_CRIT) == 0 || chance >= rng.next_f64() * 100.0
+    if (cond & (COND_CRIT | COND_BEHIND)) == 0 {
+        return true;
+    }
+    let roll = rng.next_f64();
+    roll.is_finite() && roll * 100.0 < chance
 }
 
 /// Full C4 lethal strike outcome including CP (`skill.lethal_strike`).
@@ -968,5 +995,40 @@ mod lethal_tests {
         let mut r_half = FixedRng(0.01);
         let half = lethal_strike_with_cp(false, 0.0, 0.0, 50.0, 40.0, 40.0, 800.0, 1000.0, f64::NAN, false, &mut r_half).unwrap();
         assert_eq!((half.hp_after, half.cp_after, half.kind), (500.0, 0.0, "half"));
+    }
+
+    #[test]
+    fn cold_blow_land_enforces_80_and_3_percent_caps_and_strict_roll() {
+        let close = |actual: f64, expected: f64, label: &str| {
+            assert!((actual - expected).abs() < 1e-9, "{label}: got {actual}, want {expected}");
+        };
+        close(blow_land_chance(COND_CRIT, 30.0, 1.0, true, false), 77.0, "behind DEX30");
+        close(blow_land_chance(COND_CRIT, 30.0, 1.0, false, false), 66.0, "side DEX30");
+        close(blow_land_chance(COND_CRIT, 30.0, 1.0, false, true), 55.0, "front DEX30");
+        close(blow_land_chance(COND_CRIT, 20.0, 1.6, true, false), 80.0, "capped 80%");
+        close(blow_land_chance(COND_CRIT, 30.0, 0.0, true, false), 0.0, "rateMul 0");
+        close(blow_land_chance(COND_BEHIND, 30.0, 1.0, true, false), 77.0, "backstab behind");
+        close(blow_land_chance(COND_BEHIND, 40.0, 1.0, true, false), 80.0, "backstab behind cap 80%");
+        close(blow_land_chance(COND_BEHIND, 30.0, 1.0, false, true), 3.0, "backstab front cap 3%");
+        close(blow_land_chance(COND_BEHIND, 10.0, 1.0, false, true), 2.7, "backstab front low dex");
+        close(blow_land_chance(COND_BEHIND | COND_CRIT, 30.0, 1.0, false, false), 3.0, "backstab side cap 3%");
+        close(blow_land_chance(COND_BEHIND, 30.0, 0.0, false, true), 0.0, "backstab rateMul 0");
+        close(blow_land_chance(0, 20.0, 1.0, false, true), 100.0, "unconditional blow");
+        let inf_zero = blow_land_chance(COND_CRIT, 1e300, 0.0, true, false);
+        assert!(inf_zero.is_finite() && inf_zero == 0.0, "overflow*0 guarded");
+
+        // Strict `<` roll boundary (matching hot combat): roll == chance/100 misses.
+        let mut r_hit = FixedRng(0.7699);
+        assert!(blow_lands(COND_CRIT, 30.0, 1.0, true, false, &mut r_hit));
+        let mut r_eq = FixedRng(0.77);
+        assert!(!blow_lands(COND_CRIT, 30.0, 1.0, true, false, &mut r_eq));
+        let mut r_bs_hit = FixedRng(0.0299);
+        assert!(blow_lands(COND_BEHIND, 30.0, 1.0, false, true, &mut r_bs_hit));
+        let mut r_bs_eq = FixedRng(0.03);
+        assert!(!blow_lands(COND_BEHIND, 30.0, 1.0, false, true, &mut r_bs_eq));
+        let mut r_unc = FixedRng(0.9999);
+        assert!(blow_lands(0, 20.0, 1.0, false, true, &mut r_unc));
+        let mut r_nan = FixedRng(f64::NAN);
+        assert!(!blow_lands(COND_CRIT, 30.0, 1.0, true, false, &mut r_nan));
     }
 }

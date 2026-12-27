@@ -393,17 +393,18 @@
           "pvpMagicalDmg": 1,
           "bleedResist": 1,
           "poisonResist": 1,
-          "rootResist": 1,
-          "sleepResist": 1,
-          "mentalResist": 1,
-          "stunResist": 1
+          "rootResist": 2,
+          "sleepResist": 2,
+          "mentalResist": 3,
+          "stunResist": 2,
+          "cancelResist": 4
         },
         "handledExistingModifierKeyOccurrences": {
           "reflectDam": {
             "weaponSa": 0,
             "equipmentSkills": 3,
             "armorSets": 1,
-            "skillRules": 14
+            "skillRules": 16
           }
         },
         "resistKeysWithDataSource": [
@@ -412,10 +413,10 @@
           "rootResist",
           "sleepResist",
           "mentalResist",
-          "stunResist"
+          "stunResist",
+          "cancelResist"
         ],
         "resistKeysWithoutDataSource": [
-          "cancelResist",
           "fireResist",
           "waterResist",
           "windResist",
@@ -1995,41 +1996,42 @@
       "arithmetic": "integer+data_census",
       "inputs": {
         "audit": "loaded_npc_traits",
-        "scope": "data/Npcs/**, data/Pets/c4-quest-npcs.json and data/RaidBoss/c4_grand_bosses.json (npcs overlay replacing the 12 placeholders; skillRows appended after regular rows); loader adds 32 synthetic gatekeeper and 26 Seven Signs templates without race/undead/passive stats",
+        "scope": "data/Npcs/**, data/Pets/c4-quest-npcs.json and data/RaidBoss/c4_grand_bosses.json (npcs overlay replacing the 12 placeholders; skillRows appended after regular rows); synthetic gatekeeper templates and Seven Signs monster/location NPCs are counted dynamically from data/ without race/undead/passive stats",
         "undeadRule": "NpcTraits.isUndead: traits.undead === true || race === undead",
         "raceBonusRule": "only animal, beast, construct, dragon, giant, insect and plant map to an attacker race-bonus stat"
       },
       "expected": {
-        "loadedTemplates": 3811,
-        "baseTemplates": 3753,
-        "syntheticGatekeeperTemplates": 32,
-        "sevenSignsStaticTemplates": 26,
-        "racePresent": 2365,
-        "raceMapped": 796,
+        "loadedTemplates": 3912,
+        "baseTemplates": 3790,
+        "syntheticGatekeeperTemplates": 31,
+        "sevenSignsStaticTemplates": 91,
+        "racePresent": 2402,
+        "raceMapped": 799,
         "raceMappedByRace": {
           "plant": 38,
           "insect": 164,
           "beast": 194,
-          "construct": 196,
-          "dragon": 29,
-          "animal": 151,
+          "construct": 197,
+          "dragon": 30,
+          "animal": 152,
           "giant": 24
         },
         "raceUnmappedByRace": {
-          "humanoid": 631,
-          "undead": 365,
+          "humanoid": 633,
+          "undead": 368,
           "fairy": 41,
           "demonic": 209,
           "castle_guard": 141,
-          "etc": 6,
-          "human": 8,
+          "etc": 19,
+          "human": 20,
           "spirit": 58,
           "divine": 100,
-          "mercenary": 10
+          "mercenary": 10,
+          "dwarf": 4
         },
         "undeadFlag": 348,
-        "undeadJs": 365,
-        "raceOnlyUndead": 17,
+        "undeadJs": 368,
+        "raceOnlyUndead": 20,
         "examples": [
           {
             "selfId": 409,

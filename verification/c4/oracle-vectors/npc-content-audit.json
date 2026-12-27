@@ -63,10 +63,10 @@
         "source": "data/Npcs top-level templates and c4-quest-npcs overlay"
       },
       "expected": {
-        "dataUniqueIds": 3753,
-        "nativeSynthetic": 32,
-        "nativeTotal": 3785,
-        "preCutoverTotal": 3785,
+        "dataUniqueIds": 3790,
+        "nativeSynthetic": 31,
+        "nativeTotal": 3821,
+        "preCutoverTotal": 3821,
         "winnerDiffs": 0,
         "missingIds": [],
         "serviceNpcs": [
@@ -140,7 +140,7 @@
       },
       "expected": {
         "missingFromNative": [],
-        "syntheticGatekeepersPresent": 32
+        "syntheticGatekeepersPresent": 31
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -160,14 +160,12 @@
         "source": "data/Npcs/*.json raidBoss flags and Minions/*.json + grand-boss minions"
       },
       "expected": {
-        "raidBossRows": 179,
-        "minionIds": 408,
-        "minionIdsResolvedToTemplates": 407,
-        "unresolvedMinionIds": [
-          1437
-        ],
-        "affectedUnion": 586,
-        "discoveryExpected": 586,
+        "raidBossRows": 186,
+        "minionIds": 293,
+        "minionIdsResolvedToTemplates": 293,
+        "unresolvedMinionIds": [],
+        "affectedUnion": 479,
+        "discoveryExpected": 479,
         "scale": 0.75,
         "sample10001": {
           "selfId": 10001,
@@ -505,20 +503,15 @@
           "c4_phantom_summons.json templates",
           "c4_grand_bosses.json skillTemplates"
         ],
-        "bindingsFrom": [
-          "guardSkills",
-          "quest-NPC skills",
-          "skills.json",
-          "phantom rows",
-          "legacy rows",
-          "zone files",
-          "epic skillRows"
-        ]
-      },
-      "expected": {
-        "preCutoverSelectedSkillTemplates": 465,
-        "preCutoverSelectedSkillIds": 513,
-        "specialPetSkillRows": [
+        "petCatalogSkillIds": [
+          4710,
+          4711,
+          4712,
+          4713,
+          4717,
+          4718
+        ],
+        "probePetNpcIds": [
           12311,
           12526,
           12312,
@@ -526,9 +519,36 @@
           12780,
           12781,
           12782
+        ]
+      },
+      "expected": {
+        "distinctSkillTemplates": 472,
+        "distinctSkillIds": 518,
+        "grandBossSkillTemplates": 11,
+        "grandBossTemplatesLoaded": 11,
+        "phantomSkillTemplates": 8,
+        "phantomTemplatesLoaded": 8,
+        "allOverlayTemplatesInSkillDefs": true,
+        "petCatalogSkillsLoaded": [
+          4710,
+          4711,
+          4712,
+          4713,
+          4717,
+          4718
         ],
-        "nativeFullCatalogueLoaded": false,
-        "nativeStrongTypeSubsetLoaded": true
+        "petSkillBindingsPresent": [
+          12311,
+          12312,
+          12526,
+          12527
+        ],
+        "babyPetBindingsAbsentFromSkillsJson": [
+          12780,
+          12781,
+          12782
+        ],
+        "nativeFullCatalogueLoaded": true
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -544,25 +564,18 @@
     {
       "id": "threat-and-combat-filter",
       "ruleId": "npc.skill_catalogue_composition",
-      "arithmetic": "data",
+      "arithmetic": "boolean+data",
       "inputs": {
-        "filter": [
-          "passive",
-          "notUsedInC4",
-          "skillType",
-          "target",
-          "distance",
-          "auraException"
-        ],
-        "summary": "threat membership prepared for every loaded NPC; combat skills filter passive/notUsedInC4/type/target/distance"
+        "excludedNotDoneSkillId": 4125,
+        "friendlyHealProbe": true
       },
       "expected": {
-        "threatMembershipPrepared": true,
-        "nativeNpcActiveSkillExecution": false,
-        "crossLink": [
-          "skill.npc_skill_execution",
-          "npc.ai.combat_skill_choice"
-        ]
+        "notDoneFiltered": true,
+        "notUsedInC4FlagVerified": true,
+        "passiveFiltered": true,
+        "activeCombatSkillRetained": true,
+        "friendlyTargetAllowedForNpcHeals": true,
+        "nativeNpcCombatSkillsLoaded": true
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -589,9 +602,9 @@
           "CORPSE": 1
         },
         "loadedRowsWithTemplateAi": 0,
-        "coveredRows": 3421,
-        "uniqueRows": 3742,
-        "uncovered": 321,
+        "coveredRows": 3467,
+        "uniqueRows": 3790,
+        "uncovered": 323,
         "nativeReadsAiJson": true
       },
       "provenance": {
@@ -606,7 +619,7 @@
     {
       "id": "explicit-vs-derived",
       "ruleId": "npc.ai_type_assignment",
-      "arithmetic": "data",
+      "arithmetic": "data+state",
       "inputs": {
         "explicitTypes": [
           "FIGHTER",
@@ -615,13 +628,74 @@
           "ARCHER",
           "CORPSE"
         ],
-        "coldDerivation": "npc_choice::ai_type_for falls back to skills/attack radius"
+        "probes": [
+          {
+            "npcId": 1,
+            "atkRadius": 500
+          },
+          {
+            "npcId": 44,
+            "atkRadius": 40
+          },
+          {
+            "npcId": 66,
+            "atkRadius": 40
+          },
+          {
+            "npcId": 301,
+            "atkRadius": 40
+          },
+          {
+            "npcId": 576,
+            "atkRadius": 40
+          },
+          {
+            "npcId": 12789,
+            "atkRadius": 40
+          },
+          {
+            "npcId": 999999,
+            "atkRadius": 500
+          }
+        ]
       },
       "expected": {
-        "canonicalDecision": "unresolved",
-        "doNotClaimBoth": true,
-        "crossLink": [
-          "npc.ai.combat_skill_choice"
+        "probeResults": [
+          {
+            "npcId": 1,
+            "explicitLabel": "FIGHTER",
+            "resolvedAi": "FIGHTER"
+          },
+          {
+            "npcId": 44,
+            "explicitLabel": "BALANCED",
+            "resolvedAi": "BALANCED"
+          },
+          {
+            "npcId": 66,
+            "explicitLabel": "FIGHTER",
+            "resolvedAi": "FIGHTER"
+          },
+          {
+            "npcId": 301,
+            "explicitLabel": "ARCHER",
+            "resolvedAi": "ARCHER"
+          },
+          {
+            "npcId": 576,
+            "explicitLabel": "MAGE",
+            "resolvedAi": "MAGE"
+          },
+          {
+            "npcId": 12789,
+            "explicitLabel": "CORPSE",
+            "resolvedAi": "BALANCED"
+          },
+          {
+            "npcId": 999999,
+            "explicitLabel": null,
+            "resolvedAi": "ARCHER"
+          }
         ]
       },
       "provenance": {
@@ -630,7 +704,8 @@
           "l2solo-js-ai-data",
           "l2solo-js-datacache"
         ]
-      }
+      },
+      "notes": "Canonical decision: explicit_first_with_derived_fallback (LoadedWorldData::npc_ai_type via parse_npc_ai_type, falling back to npc_choice::ai_type_for)."
     },
     {
       "id": "live-quest-npc-closure",
@@ -638,13 +713,13 @@
       "arithmetic": "data_census",
       "inputs": {
         "liveDeclarativeQuests": 41,
-        "distinctReferencedNpcs": 153
+        "distinctReferencedNpcs": 182
       },
       "expected": {
         "templatesMissing": 0,
         "spawnsMissing": 0,
         "checkedQuests": 41,
-        "expectedRefs": 153
+        "expectedRefs": 182
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -661,79 +736,19 @@
       "ruleId": "npc.quest_npc_availability",
       "arithmetic": "data_census",
       "inputs": {
-        "disabled": 16,
+        "disabled": 0,
         "presentNow": {
           "135": true,
           "925": true,
           "1100": true,
           "1101": true,
-          "8706": false
+          "8706": true
         }
       },
       "expected": {
-        "staleDisabled": [
-          35,
-          38,
-          39
-        ],
-        "partlyStale": [
-          32
-        ],
-        "stillMissing": {
-          "11": [
-            8371
-          ],
-          "12": [
-            8378
-          ],
-          "13": [
-            8539
-          ],
-          "14": [
-            8538
-          ],
-          "15": [
-            8517,
-            8518
-          ],
-          "16": [
-            8517,
-            8512,
-            8513,
-            8514,
-            8515,
-            8516
-          ],
-          "17": [
-            8517,
-            8508,
-            8509,
-            8510,
-            8511
-          ],
-          "18": [
-            8555
-          ],
-          "19": [
-            8537
-          ],
-          "31": [
-            8555,
-            8661,
-            8662,
-            8663,
-            8664,
-            8665
-          ],
-          "33": [
-            8520
-          ],
-          "37": [
-            8520,
-            8521,
-            8627
-          ]
-        },
+        "staleDisabled": [],
+        "partlyStale": [],
+        "stillMissing": {},
         "questExclusive": [
           7989
         ]
@@ -756,15 +771,15 @@
       },
       "expected": {
         "files": 10,
-        "areas": 3337,
-        "definitions": 10310,
-        "instances": 22293,
+        "areas": 3341,
+        "definitions": 10347,
+        "instances": 22334,
         "missingTemplates": 0,
         "discoveryExpected": {
           "files": 10,
-          "areas": 3337,
-          "definitions": 10310,
-          "instances": 22293,
+          "areas": 3341,
+          "definitions": 10347,
+          "instances": 22334,
           "missingTemplates": 0,
           "noRespawnDefinitions": 3,
           "day": 21,
@@ -786,14 +801,14 @@
       "ruleId": "npc.spawn_catalogue_integrity",
       "arithmetic": "data_census",
       "inputs": {
-        "syntheticGatekeepers": 32,
-        "questContentArea": 27
+        "syntheticGatekeepers": 31,
+        "questContentArea": 52
       },
       "expected": {
-        "syntheticGatekeepers": 32,
-        "lateTown": 4,
+        "syntheticGatekeepers": 31,
+        "lateTown": 3,
         "ziggurat": 28,
-        "questContentDefinitions": 27,
+        "questContentDefinitions": 52,
         "noMissingTemplates": true
       },
       "provenance": {
@@ -819,8 +834,8 @@
         ]
       },
       "expected": {
-        "questContentNpcs": 28,
-        "questContentSpawns": 27,
+        "questContentNpcs": 53,
+        "questContentSpawns": 52,
         "chest7989StaticSpawn": false,
         "questNpcTemplates": 8,
         "questNpcSkillRows": 20,
@@ -830,7 +845,7 @@
         "wolfQuizTutorials": 3,
         "recipeSourceQuests": 11,
         "recipeSourceRefs": 123,
-        "recipeMissingRefs": 62
+        "recipeMissingRefs": 0
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -895,8 +910,8 @@
         "crystal90001Present": true,
         "mara90002Present": true,
         "missing": [],
-        "nativeTotal": 3785,
-        "preCutoverTotal": 3785
+        "nativeTotal": 3821,
+        "preCutoverTotal": 3821
       },
       "provenance": {
         "method": "reference_data_audit",

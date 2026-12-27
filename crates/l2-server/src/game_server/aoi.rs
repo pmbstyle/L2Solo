@@ -19,15 +19,17 @@ pub(super) fn live_char_info_for_session(
     let y = f64_to_i32(f64::from(snap.y));
     let z = f64_to_i32(f64::from(snap.z));
     let is_dead = (snap.flags & FLAG_ALIVE) == 0;
-    Some((
-        actor.char_id,
-        build_char_info_packet(actor, x, y, z, is_dead),
-    ))
+    let mut pkt = build_char_info_packet(actor, x, y, z, is_dead);
+    let boat_id = state.sim.vehicles.boat_id_for_char(actor.char_id);
+    if boat_id != 0 {
+        super::vehicles::patch_entity_boat_id(&mut pkt, boat_id);
+    }
+    Some((actor.char_id, pkt))
 }
 
 /// Vertical window for NPC visibility. Multi-level catacombs sit ~1,700u
 /// below the surface while normal hills/walls stay inside this window.
-const NPC_VISIBILITY_MAX_Z_DELTA: f64 = 1200.0;
+pub(super) const NPC_VISIBILITY_MAX_Z_DELTA: f64 = 1200.0;
 
 pub(super) fn refresh_all_aoi(
     state: &mut WorldState,
@@ -48,6 +50,7 @@ pub(super) fn refresh_all_aoi(
         }
     }
 
+    let now_ms = state.wall_clock.now_ms();
     let online_len = state.aoi_online_scratch.len();
     for idx in 0..online_len {
         let (conn_id, char_id, x, y, z) = state.aoi_online_scratch[idx];
@@ -66,7 +69,9 @@ pub(super) fn refresh_all_aoi(
                 state.aoi_desired_actors.insert(id_i64);
             } else if is_tracked(&state.sim.living, id_i64) {
                 insert_desired_bot(&mut state.sim.living, id_i64);
-            } else if state.npc_world.npcs.contains_key(&eid) {
+            } else if state.npc_world.npcs.contains_key(&eid)
+                && state.npc_world.is_quest_spawn_visible_to(eid, char_id, now_ms)
+            {
                 let dz = state
                     .hot_world
                     .get_entity(eid)
@@ -271,6 +276,8 @@ pub(super) fn refresh_all_aoi(
         }
 
         super::siege::sync_door_aoi(state, conn_id, x, y, z, aoi_radius, outbound);
+        super::clan_hall::sync_clan_hall_door_aoi(state, conn_id, x, y, z, aoi_radius, outbound);
+        super::geodata::sync_garden_of_eva_door_aoi(state, conn_id, x, y, z, aoi_radius, outbound);
     }
 }
 
@@ -316,6 +323,9 @@ pub(super) fn notify_npc_spawned_to_nearby(
 
     for i in 0..state.aoi_scratch_ids.len() {
         let cid = i64::from(state.aoi_scratch_ids[i]);
+        if !state.npc_world.is_quest_spawn_visible_to(npc_id, cid, now_ms) {
+            continue;
+        }
         let Some(&conn_id) = state.char_to_conn.get(&cid) else {
             continue;
         };

@@ -129,6 +129,23 @@
         }
       ]
     },
+    "alliance.management": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "evaluate_alliance_formation"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "evaluate_alliance_cooldowns"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "create_alliance"
+        }
+      ]
+    },
     "arena.buff_eligibility": {
       "status": "runtime-wired",
       "calls": [
@@ -177,6 +194,20 @@
         {
           "file": "crates/l2-server/src/game_server/arena.rs",
           "symbol": "evaluate_arena_duel_death"
+        }
+      ]
+    },
+    "arena.giran_zone": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/arena.rs",
+          "symbol": "is_in_giran_arena"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/arena.rs",
+          "symbol": "GIRAN_ARENA_MANAGER_SELF_ID",
+          "kind": "const"
         }
       ]
     },
@@ -251,6 +282,19 @@
         {
           "file": "crates/l2-server/src/game_server/clan.rs",
           "symbol": "check_clan_level_up"
+        }
+      ]
+    },
+    "clan.level_up_cost": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "check_clan_level_up"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "level_up_clan_atomic"
         }
       ]
     },
@@ -360,6 +404,43 @@
         }
       ]
     },
+    "clan_hall.functions": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "evaluate_clan_hall_function_set"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "evaluate_clan_hall_reserve"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "evaluate_clan_hall_regen"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "clan_hall_can_toggle_door"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "clan_hall_can_banish"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "clan_hall_should_banish"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "evaluate_clan_hall_teleport"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "evaluate_clan_hall_item_purchase"
+        }
+      ]
+    },
     "clan_war.declaration_requirements": {
       "status": "runtime-wired",
       "calls": [
@@ -379,6 +460,19 @@
         {
           "file": "crates/l2-server/src/game_server/clan.rs",
           "symbol": "stop_clan_war"
+        }
+      ]
+    },
+    "clan_war.period_and_cooldown": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "clan_war_expired"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "tick_clan_wars"
         }
       ]
     },
@@ -438,6 +532,27 @@
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
           "symbol": "cc_reward_scope"
+        }
+      ]
+    },
+    "content.audit_coverage": {
+      "status": "data-only",
+      "reason": "static C4 quest/NPC/content coverage census across data/ and QuestRegistry"
+    },
+    "content.cross_reference_integrity": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/server.rs",
+          "symbol": "load_from_dir"
+        },
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "load_npc_templates"
+        },
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "load_npc_spawns"
         }
       ]
     },
@@ -536,7 +651,11 @@
       "calls": [
         {
           "file": "crates/l2-server/src/game_server/blow_skills.rs",
-          "symbol": "blow_lands"
+          "symbol": "c4_blow_raw_damage"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/blow_skills.rs",
+          "symbol": "c4_blow_crit_rolls"
         }
       ]
     },
@@ -611,6 +730,19 @@
         }
       ]
     },
+    "damage.target_modifiers": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/damage_modifiers.rs",
+          "symbol": "race_stat"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/damage_modifiers.rs",
+          "symbol": "combined_damage_modifier"
+        }
+      ]
+    },
     "data.c4_table_schema": {
       "status": "data-only",
       "reason": "static C4 data table / manifest / schema check"
@@ -669,6 +801,25 @@
         }
       ]
     },
+    "death.npc_kill_item_drop": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/death.rs",
+          "symbol": "plan_npc_death_drop"
+        },
+        {
+          "file": "crates/l2-server/src/config.rs",
+          "symbol": "DEFAULT_PLAYER_RATE_DROP_PCT",
+          "kind": "const"
+        },
+        {
+          "file": "crates/l2-server/src/config.rs",
+          "symbol": "DEFAULT_PLAYER_DROP_LIMIT",
+          "kind": "const"
+        }
+      ]
+    },
     "death.penalty_context_derivation": {
       "status": "runtime-wired",
       "calls": [
@@ -718,6 +869,19 @@
         }
       ]
     },
+    "drop.ground_scatter_and_instances": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/kill_rewards.rs",
+          "symbol": "scatter_drop_point"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/kill_rewards.rs",
+          "symbol": "drop_instance_plan"
+        }
+      ]
+    },
     "drop.group_rate": {
       "status": "runtime-wired",
       "calls": [
@@ -750,6 +914,36 @@
         {
           "file": "crates/l2-server/src/game_server/effects.rs",
           "symbol": "select_slot_evictions"
+        }
+      ]
+    },
+    "effect.damage_reflection": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "reflect_dam_for_entity"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "skill_reflect_allowed"
+        }
+      ]
+    },
+    "effect.expiry_persistence": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/effects.rs",
+          "symbol": "is_effect_active"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/effects.rs",
+          "symbol": "check_effect_displacement"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/effects.rs",
+          "symbol": "restore_effects_from_json"
         }
       ]
     },
@@ -872,7 +1066,20 @@
       "calls": [
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
-          "symbol": "calc_acquired_exp"
+          "symbol": "calc_strong_type_kill_rewards"
+        }
+      ]
+    },
+    "exp.exp_mul_application": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/party_rewards.rs",
+          "symbol": "actor_exp_mul"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/quests.rs",
+          "symbol": "actor_exp_mul"
         }
       ]
     },
@@ -898,7 +1105,11 @@
       "calls": [
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
-          "symbol": "kill_base_rewards"
+          "symbol": "mob_experience_rewards"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/party_rewards.rs",
+          "symbol": "c4_scale_kill_reward_trunc"
         }
       ]
     },
@@ -907,8 +1118,7 @@
       "calls": [
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
-          "symbol": "PARTY_REWARD_RADIUS",
-          "kind": "const"
+          "symbol": "is_within_party_reward_radius"
         },
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
@@ -931,7 +1141,8 @@
       "calls": [
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
-          "symbol": "kill_base_rewards"
+          "symbol": "OVERHIT_MAX_BONUS_RATIO",
+          "kind": "const"
         },
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
@@ -944,7 +1155,7 @@
       "calls": [
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
-          "symbol": "shares_for_levels"
+          "symbol": "shares_for_levels_with_rate_and_rng"
         },
         {
           "file": "crates/l2-server/src/game_server/combat.rs",
@@ -957,7 +1168,7 @@
       "calls": [
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
-          "symbol": "shares_for_levels"
+          "symbol": "shares_for_levels_with_rate_and_rng"
         }
       ]
     },
@@ -966,7 +1177,7 @@
       "calls": [
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
-          "symbol": "shares_for_levels"
+          "symbol": "shares_for_levels_with_rate_and_rng"
         },
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
@@ -979,15 +1190,32 @@
       "calls": [
         {
           "file": "crates/l2-server/src/game_server/progression.rs",
-          "symbol": "calc_acquired_exp"
+          "symbol": "calc_strong_type_kill_rewards"
         },
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
-          "symbol": "calc_acquired_exp"
+          "symbol": "calc_strong_type_kill_rewards"
         },
         {
           "file": "crates/l2-server/src/data_loader.rs",
           "symbol": "apply_npc_strong_type_max_hp_muls"
+        }
+      ]
+    },
+    "fishing.activity": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/fishing.rs",
+          "symbol": "validate_fishing_start"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/fishing.rs",
+          "symbol": "new_waiting"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/fishing.rs",
+          "symbol": "can_award_fish_catch"
         }
       ]
     },
@@ -1034,6 +1262,40 @@
         }
       ]
     },
+    "geodata.barrier_garden_of_eva": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/geodata.rs",
+          "symbol": "set_garden_of_eva_doors"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/mod.rs",
+          "symbol": "hydrate_garden_of_eva_doors"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/mod.rs",
+          "symbol": "tick_garden_of_eva_doors"
+        }
+      ]
+    },
+    "geodata.barrier_siege": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/geodata.rs",
+          "symbol": "build_siege_castle_barriers"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/geodata.rs",
+          "symbol": "set_siege_castles"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/geodata.rs",
+          "symbol": "castle_door_plane_from_geometry"
+        }
+      ]
+    },
     "geodata.cell_decode": {
       "status": "runtime-wired",
       "calls": [
@@ -1053,6 +1315,19 @@
         {
           "file": "crates/l2-server/src/game_server/geodata.rs",
           "symbol": "find_path"
+        }
+      ]
+    },
+    "geodata.los": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/geodata.rs",
+          "symbol": "has_line_of_sight"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/geodata.rs",
+          "symbol": "set_garden_of_eva_doors"
         }
       ]
     },
@@ -1083,7 +1358,7 @@
       "calls": [
         {
           "file": "crates/l2-server/src/game_server/blow_skills.rs",
-          "symbol": "blow_lands"
+          "symbol": "c4_blow_land_chance_with_mode"
         }
       ]
     },
@@ -1091,8 +1366,8 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/game_server/combat.rs",
-          "symbol": "cast_break_rolls"
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "c4_cast_break_rolls"
         }
       ]
     },
@@ -1145,7 +1420,7 @@
       "calls": [
         {
           "file": "crates/l2-server/src/game_server/blow_skills.rs",
-          "symbol": "shield_block_rate"
+          "symbol": "c4_blow_roll_shield"
         },
         {
           "file": "crates/l2-server/src/game_server/bots/bot_visibility.rs",
@@ -1260,6 +1535,31 @@
         }
       ]
     },
+    "karma.access_restrictions": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/teleport.rs",
+          "symbol": "check_gatekeeper_karma_access"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/teleport.rs",
+          "symbol": "check_town_service_karma_access"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/shop.rs",
+          "symbol": "refuse_karma_town_service"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/warehouse.rs",
+          "symbol": "refuse_karma_town_service"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/henna.rs",
+          "symbol": "refuse_karma_town_service"
+        }
+      ]
+    },
     "karma.exp_wash": {
       "status": "runtime-wired",
       "calls": [
@@ -1283,6 +1583,19 @@
         {
           "file": "crates/l2-server/src/game_server/combat.rs",
           "symbol": "enter_guard_combat"
+        }
+      ]
+    },
+    "karma.pk_state": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "on_player_killed_by_player"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/pvp.rs",
+          "symbol": "update_character_pvp_pk_karma"
         }
       ]
     },
@@ -1323,6 +1636,31 @@
         {
           "file": "crates/l2-server/src/game_server/manor.rs",
           "symbol": "harvest_items"
+        }
+      ]
+    },
+    "manor.order_and_trade": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/persistence.rs",
+          "symbol": "evaluate_manor_trade"
+        },
+        {
+          "file": "crates/l2-server/src/persistence.rs",
+          "symbol": "manor_configure_allowed_at"
+        },
+        {
+          "file": "crates/l2-server/src/persistence.rs",
+          "symbol": "evaluate_manor_reserve"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/manor.rs",
+          "symbol": "is_manor_config_window_open"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/manor.rs",
+          "symbol": "evaluate_manor_tick"
         }
       ]
     },
@@ -1406,6 +1744,46 @@
         }
       ]
     },
+    "noblesse.grant_and_status": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/olympiad.rs",
+          "symbol": "grant_noblesse_if_eligible"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/olympiad.rs",
+          "symbol": "noblesse_available_on_class"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/olympiad.rs",
+          "symbol": "is_noblesse_tiara_id"
+        }
+      ]
+    },
+    "npc.ai.combat_loop": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "NPC_COMBAT_START_DELAY_MS",
+          "kind": "const"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "npc_should_forget_target_3d"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "npc_attack_timed_out"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/mod.rs",
+          "symbol": "BASE_HZ",
+          "kind": "const"
+        }
+      ]
+    },
     "npc.ai.combat_skill_choice": {
       "status": "runtime-wired",
       "calls": [
@@ -1457,12 +1835,226 @@
         }
       ]
     },
+    "npc.ai_type_assignment": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "load_npc_ai_types"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "npc_ai_type"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "ai_type_for"
+        }
+      ]
+    },
+    "npc.dynamic_service_npcs": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "append_synthetic_gatekeeper_templates"
+        },
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "append_synthetic_gatekeeper_spawns"
+        },
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "load_seven_signs_npcs"
+        }
+      ]
+    },
+    "npc.grand_boss_overlay": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "apply_grand_boss_npc_overlay"
+        },
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "load_npc_templates"
+        }
+      ]
+    },
+    "npc.quest_content_bindings": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "load_npc_templates"
+        },
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "load_npc_spawns"
+        }
+      ]
+    },
+    "npc.quest_npc_availability": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "load_npc_templates"
+        },
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "load_npc_spawns"
+        }
+      ]
+    },
+    "npc.raid_entity_balance": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "apply_raid_boss_balance_to_templates"
+        },
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "load_raid_minion_ids"
+        }
+      ]
+    },
+    "npc.skill_binding_integrity": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "collect_npc_skill_bindings"
+        },
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "load_npc_strong_type_data"
+        }
+      ]
+    },
+    "npc.skill_catalogue_composition": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "load_npc_combat_skills"
+        },
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "collect_npc_skill_bindings"
+        }
+      ]
+    },
+    "npc.spawn_catalogue_integrity": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "load_npc_spawns"
+        },
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "append_synthetic_gatekeeper_spawns"
+        }
+      ]
+    },
     "npc.strong_type_max_hp": {
       "status": "runtime-wired",
       "calls": [
         {
           "file": "crates/l2-server/src/data_loader.rs",
           "symbol": "apply_npc_strong_type_max_hp_muls"
+        }
+      ]
+    },
+    "npc.strong_type_max_hp_mul": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "apply_npc_strong_type_max_hp_muls"
+        },
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "load_npc_strong_type_data"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/progression.rs",
+          "symbol": "calc_strong_type_kill_rewards"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/party_rewards.rs",
+          "symbol": "calc_strong_type_kill_rewards"
+        }
+      ]
+    },
+    "npc.template_precedence": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "load_npc_templates"
+        },
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "append_synthetic_gatekeeper_templates"
+        },
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "apply_grand_boss_npc_overlay"
+        }
+      ]
+    },
+    "olympiad.competition": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/olympiad.rs",
+          "symbol": "olympiad_eligible"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/olympiad.rs",
+          "symbol": "olympiad_window_open"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/olympiad.rs",
+          "symbol": "olympiad_match_win_gate_passes"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "is_olympiad_forbidden_skill"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/items.rs",
+          "symbol": "is_olympiad_forbidden_item"
+        }
+      ]
+    },
+    "olympiad.hero_selection_and_status": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/olympiad.rs",
+          "symbol": "hero_weapon_item_flags"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/olympiad.rs",
+          "symbol": "is_hero_circlet_id"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/olympiad.rs",
+          "symbol": "settle_olympiad_cycle_atomic"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/olympiad.rs",
+          "symbol": "activate_hero_at_monument_atomic"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/interaction.rs",
+          "symbol": "HERO_VOICE_COOLDOWN_MS",
+          "kind": "const"
         }
       ]
     },
@@ -1480,7 +2072,7 @@
       "calls": [
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
-          "symbol": "shares_for_levels"
+          "symbol": "shares_for_levels_with_rate_and_rng"
         }
       ]
     },
@@ -1497,6 +2089,19 @@
         }
       ]
     },
+    "party.membership_invariants": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/mod.rs",
+          "symbol": "on_request_dismiss_party"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/party.rs",
+          "symbol": "dismiss"
+        }
+      ]
+    },
     "party.non_hostility": {
       "status": "runtime-wired",
       "calls": [
@@ -1507,6 +2112,19 @@
         {
           "file": "crates/l2-server/src/game_server/combat.rs",
           "symbol": "handle_skill_use_request"
+        }
+      ]
+    },
+    "party.reward_scope": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/party_rewards.rs",
+          "symbol": "is_within_party_reward_radius"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/kill_rewards.rs",
+          "symbol": "party_quest_recipients"
         }
       ]
     },
@@ -1645,6 +2263,46 @@
         }
       ]
     },
+    "prototype.geodata_model": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/geodata.rs",
+          "symbol": "floor_z"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/geodata.rs",
+          "symbol": "has_line_of_sight"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/geodata.rs",
+          "symbol": "walk_straight"
+        }
+      ]
+    },
+    "pvp.config_defaults": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/pvp.rs",
+          "symbol": "PVP_FLAG_MS",
+          "kind": "const"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/party.rs",
+          "symbol": "PARTY_INVITE_TIMEOUT_MS",
+          "kind": "const"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/teleport.rs",
+          "symbol": "check_gatekeeper_karma_access"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/teleport.rs",
+          "symbol": "check_town_service_karma_access"
+        }
+      ]
+    },
     "pvp.damage_multiplier": {
       "status": "runtime-wired",
       "calls": [
@@ -1693,6 +2351,36 @@
         }
       ]
     },
+    "pvp.kill_tally": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/pvp.rs",
+          "symbol": "PVP_FLAG_MS",
+          "kind": "const"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/pvp.rs",
+          "symbol": "pvp_flag_expiry"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/pvp.rs",
+          "symbol": "pvp_flag_phase"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/pvp.rs",
+          "symbol": "flags_attacker"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/pvp.rs",
+          "symbol": "kill_outcome"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/pvp.rs",
+          "symbol": "tally_after_kill"
+        }
+      ]
+    },
     "pvp.relation_state": {
       "status": "runtime-wired",
       "calls": [
@@ -1715,12 +2403,34 @@
         }
       ]
     },
+    "quest.abort_cleanup": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/quests.rs",
+          "symbol": "abort_dispatch_decision"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/quests.rs",
+          "symbol": "on_abort"
+        }
+      ]
+    },
     "quest.adena_scaling": {
       "status": "runtime-wired",
       "calls": [
         {
           "file": "crates/l2-server/src/game_server/quests.rs",
           "symbol": "quest_adena_rate"
+        }
+      ]
+    },
+    "quest.authored_reward_data": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/quest_adapters.rs",
+          "symbol": "resolve_quest_action_item_give"
         }
       ]
     },
@@ -1751,6 +2461,15 @@
         }
       ]
     },
+    "quest.client_journal_condition": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/quests.rs",
+          "symbol": "evaluate_journal_entry"
+        }
+      ]
+    },
     "quest.declarative_cashout_bonus": {
       "status": "runtime-wired",
       "calls": [
@@ -1774,6 +2493,15 @@
         {
           "file": "crates/l2-server/src/game_server/quests.rs",
           "symbol": "on_event"
+        }
+      ]
+    },
+    "quest.declarative_drop_rules": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/quests.rs",
+          "symbol": "on_kill"
         }
       ]
     },
@@ -1815,6 +2543,15 @@
     "quest.definition_integrity": {
       "status": "data-only",
       "reason": "static C4 data table / manifest / schema check"
+    },
+    "quest.family_runtime_adapters": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/quests.rs",
+          "symbol": "build_family_handlers"
+        }
+      ]
     },
     "quest.first_profession_transfer": {
       "status": "runtime-wired",
@@ -1881,13 +2618,47 @@
       "calls": [
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
-          "symbol": "PARTY_REWARD_RADIUS",
-          "kind": "const"
+          "symbol": "is_within_party_reward_radius"
         },
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
           "symbol": "PARTY_QUEST_MAX_HEIGHT_DIFFERENCE",
           "kind": "const"
+        }
+      ]
+    },
+    "quest.quest_spawn_ownership": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/npc_world.rs",
+          "symbol": "evaluate_quest_spawn_ownership"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/aoi.rs",
+          "symbol": "is_quest_spawn_visible_to"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/quest_adapters.rs",
+          "symbol": "spawn_quest_npc"
+        }
+      ]
+    },
+    "quest.recipe_field_contract": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/quests.rs",
+          "symbol": "build_family_handlers"
+        }
+      ]
+    },
+    "quest.registry_activation": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/quests.rs",
+          "symbol": "build_family_handlers"
         }
       ]
     },
@@ -1930,6 +2701,19 @@
         }
       ]
     },
+    "quest.third_profession_routes": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/quest_adapters.rs",
+          "symbol": "can_talk"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/quest_adapters.rs",
+          "symbol": "on_event"
+        }
+      ]
+    },
     "rates.preset_normalization": {
       "status": "runtime-wired",
       "calls": [
@@ -1961,6 +2745,23 @@
         {
           "file": "crates/l2-server/src/game_server/progression.rs",
           "symbol": "progression_preset_multiplier"
+        }
+      ]
+    },
+    "regen.posture_residence": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "scaled_regen_with_clan_hall"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "evaluate_clan_hall_regen"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/npc_world.rs",
+          "symbol": "spawn_quest_npc"
         }
       ]
     },
@@ -2001,6 +2802,23 @@
         {
           "file": "crates/l2-server/src/game_server/skill_requirements.rs",
           "symbol": "compute_weapon_mask"
+        }
+      ]
+    },
+    "restart.arena_death": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "on_player_death"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/death.rs",
+          "symbol": "is_arena_death"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/interaction.rs",
+          "symbol": "is_arena_death"
         }
       ]
     },
@@ -2150,6 +2968,23 @@
         }
       ]
     },
+    "rift.passage_access": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/rift.rs",
+          "symbol": "validate_rift_passage"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/rift.rs",
+          "symbol": "validate_rift_entry"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/rift.rs",
+          "symbol": "new_entry"
+        }
+      ]
+    },
     "rng.roll_semantics": {
       "status": "runtime-wired",
       "calls": [
@@ -2188,6 +3023,36 @@
         {
           "file": "crates/l2-server/src/game_server/stat_sources.rs",
           "symbol": "apply_weapon_sa"
+        }
+      ]
+    },
+    "sa.weapon_procs": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "sa_critical_drain_heal"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "sa_proc_triggered"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "critical_anger_proc"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "load_weapon_sa_proc_catalog"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "SA_MAGIC_PARALYZE_DURATION_MS",
+          "kind": "const"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "sa_proc_extra_damage"
         }
       ]
     },
@@ -2252,6 +3117,48 @@
         }
       ]
     },
+    "seven_signs.cycle_periods": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/seven_signs.rs",
+          "symbol": "monday_start_utc"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/seven_signs.rs",
+          "symbol": "pause_ms"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/seven_signs.rs",
+          "symbol": "next_week_ms"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/seven_signs.rs",
+          "symbol": "compute_standings"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/seven_signs.rs",
+          "symbol": "carry_over_unclaimed_players"
+        }
+      ]
+    },
+    "seven_signs.dungeon_access": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/teleport.rs",
+          "symbol": "check_dungeon_access"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/seven_signs.rs",
+          "symbol": "mammon_npc_usable"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/seven_signs.rs",
+          "symbol": "evaluate_ssq_priest_blessing"
+        }
+      ]
+    },
     "seven_signs.faction_join": {
       "status": "runtime-wired",
       "calls": [
@@ -2282,7 +3189,7 @@
         },
         {
           "file": "crates/l2-server/src/game_server/seven_signs.rs",
-          "symbol": "compute_festival_prize_split"
+          "symbol": "compute_festival_pool_payouts"
         },
         {
           "file": "crates/l2-server/src/game_server/mod.rs",
@@ -2300,6 +3207,32 @@
         {
           "file": "crates/l2-server/src/game_server/seven_signs.rs",
           "symbol": "evaluate_mammon_forge"
+        }
+      ]
+    },
+    "seven_signs.priest_blessing": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/seven_signs.rs",
+          "symbol": "evaluate_ssq_priest_blessing"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/seven_signs.rs",
+          "symbol": "ssq_priest_blessing_spec"
+        }
+      ]
+    },
+    "seven_signs.record_item": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/seven_signs.rs",
+          "symbol": "check_record_buy"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/seven_signs.rs",
+          "symbol": "check_record_use"
         }
       ]
     },
@@ -2335,6 +3268,52 @@
         {
           "file": "crates/l2-server/src/game_server/shop.rs",
           "symbol": "is_nearby_npc_talk"
+        }
+      ]
+    },
+    "shop.castle_tax": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/siege.rs",
+          "symbol": "compute_castle_tax_report"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/siege.rs",
+          "symbol": "tax_limit_pct"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/shop.rs",
+          "symbol": "distribute_tax"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/shop.rs",
+          "symbol": "purchase_charge"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/shop.rs",
+          "symbol": "display_price_at_rate"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/shop.rs",
+          "symbol": "shop_tax_quote"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/shop.rs",
+          "symbol": "quote_changed"
+        }
+      ]
+    },
+    "shop.price_resolution": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/shop.rs",
+          "symbol": "scale_npc_price"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/shop.rs",
+          "symbol": "purchase_from_npc_with_castle_finance"
         }
       ]
     },
@@ -2395,6 +3374,23 @@
         }
       ]
     },
+    "siege.artifacts_and_capture": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/siege.rs",
+          "symbol": "check_seal_of_ruler"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/siege.rs",
+          "symbol": "evaluate_artifact_capture"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/siege.rs",
+          "symbol": "save_castle_ownership_with_reg_atomic"
+        }
+      ]
+    },
     "siege.castle_services_and_recovery": {
       "status": "runtime-wired",
       "calls": [
@@ -2426,6 +3422,23 @@
         {
           "file": "crates/l2-server/src/game_server/combat.rs",
           "symbol": "can_restart_at_castle"
+        }
+      ]
+    },
+    "siege.headquarters_and_siege_skills": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/siege.rs",
+          "symbol": "check_hq_placement"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/siege.rs",
+          "symbol": "siege_hq_max_hp"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/siege.rs",
+          "symbol": "classify_siege_skill"
         }
       ]
     },
@@ -2546,7 +3559,7 @@
         },
         {
           "file": "crates/l2-server/src/game_server/skills.rs",
-          "symbol": "select_cancel_effects"
+          "symbol": "select_cancel_effects_with_vuln"
         },
         {
           "file": "crates/l2-server/src/game_server/skills.rs",
@@ -2710,6 +3723,19 @@
         }
       ]
     },
+    "spawn.corpse_decay": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "compute_npc_death_deadlines"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/npc_world.rs",
+          "symbol": "decay_failure_policy"
+        }
+      ]
+    },
     "spawn.day_night_period": {
       "status": "runtime-wired",
       "calls": [
@@ -2718,8 +3744,34 @@
           "symbol": "is_game_night"
         },
         {
-          "file": "crates/l2-server/src/game_server/stat_sources.rs",
+          "file": "crates/l2-server/src/game_server/world_time.rs",
           "symbol": "game_is_night"
+        }
+      ]
+    },
+    "spawn.grand_boss_respawn": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "grand_boss_respawn_hours"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/npc_world.rs",
+          "symbol": "grand_boss_respawn_hours"
+        }
+      ]
+    },
+    "spawn.managed_spawns": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/npc_world.rs",
+          "symbol": "is_seal_managed_spawn"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/npc_world.rs",
+          "symbol": "spawn_initial_npcs_for_period"
         }
       ]
     },
@@ -2732,7 +3784,7 @@
         },
         {
           "file": "crates/l2-server/src/game_server/combat.rs",
-          "symbol": "schedule_respawn_for_npc"
+          "symbol": "compute_respawn_delay_for_npc"
         }
       ]
     },
@@ -2887,6 +3939,40 @@
         }
       ]
     },
+    "summon.pet_cubic": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/summon.rs",
+          "symbol": "cubic_action_spec"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "place_cubic"
+        }
+      ]
+    },
+    "summon.servitor_lifecycle": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/summon.rs",
+          "symbol": "on_action_use_with_store"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/summon.rs",
+          "symbol": "unsummon_by_id_with_store"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/summon.rs",
+          "symbol": "stop_summon"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/summon.rs",
+          "symbol": "start_follow_owner"
+        }
+      ]
+    },
     "targeting.player_select_attack": {
       "status": "runtime-wired",
       "calls": [
@@ -3033,6 +4119,23 @@
         {
           "file": "crates/l2-server/src/game_server/pvp.rs",
           "symbol": "is_in_peace_zone"
+        }
+      ]
+    },
+    "zone.siege_battlefield": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/siege.rs",
+          "symbol": "contains_area_slice"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/siege.rs",
+          "symbol": "contains_areas_slice"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/siege.rs",
+          "symbol": "side"
         }
       ]
     },

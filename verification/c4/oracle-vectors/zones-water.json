@@ -3747,22 +3747,31 @@
     {
       "id": "castle-catalog-audit",
       "ruleId": "zone.siege_battlefield",
-      "arithmetic": "integer",
+      "arithmetic": "boolean+integer",
       "inputs": {
         "source": "data/World/c4_castle_services.json + l2-siege-core catalog_data.rs"
       },
       "expected": {
         "castles": 7,
-        "battlefieldFields": [
-          "battlefield",
-          "castle_grounds"
+        "castleIds": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
         ],
-        "sideRules": [
-          "owner -> defender",
-          "attacker registration or former owner -> attacker",
-          "defender registration: defender when idle, attacker once battle active"
-        ],
-        "dataAuthority": "C4/Lisvus castle catalog (public Lisvus datapack fdc7e33a) + generated typed catalog"
+        "allHaveBattlefieldZone": true,
+        "allHaveCastleGroundsZone": true,
+        "allDefenderRestartsInBattlefield": true,
+        "allDefenderRestartsInCastleGrounds": true,
+        "farOutsideExcludedForAllCastles": true,
+        "sideOwnerIsDefender": true,
+        "sideAttackerRegIsAttacker": true,
+        "sideFormerOwnerIsAttacker": true,
+        "sideDefenderRegIdleIsDefender": true,
+        "sideDefenderRegBattleOtherOwnerIsAttacker": true
       },
       "provenance": {
         "method": "reference_data_comparison",

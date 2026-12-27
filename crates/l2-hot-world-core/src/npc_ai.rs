@@ -6,8 +6,26 @@
 /// Delay before a newly engaged NPC starts ticking combat actions (ms).
 pub const NPC_COMBAT_START_DELAY_MS: u64 = 1_000;
 
-/// 2D chase distance beyond which an NPC gives up on its current target.
-pub const NPC_CHASE_GIVEUP_RANGE: f64 = 1_500.0;
+/// 3D chase distance beyond which an NPC gives up on its current target.
+pub const NPC_CHASE_GIVEUP_RANGE: f64 = 4_000.0;
+
+/// Maximum vertical elevation gap (`|dZ|`) while an NPC chases a target.
+pub const NPC_CHASE_MAX_Z_DIFF: f64 = 500.0;
+
+/// 2D leash radius between a raid-boss minion and its living leader.
+pub const RAID_MINION_LEASH_RANGE: f64 = 500.0;
+
+/// 2D leash radius from spawn home for an engaged raid boss.
+pub const RAID_BOSS_LEASH_RANGE: f64 = 1_500.0;
+
+/// Boss HP ratio strictly below which raid healer minions cast heals (`< 50%`).
+pub const RAID_HEALER_HP_THRESHOLD: f64 = 0.50;
+
+/// Elevation gap above which a target without line of sight is treated as unreachable.
+pub const RAID_UNREACHABLE_MAX_DZ: f64 = 250.0;
+
+/// Duration (ms) a raid boss tolerates an unreachable target before teleporting home.
+pub const RAID_UNREACHABLE_RESET_MS: u64 = 5_000;
 
 /// Elapsed combat duration without completion after which an NPC times out (ms).
 pub const NPC_ATTACK_TIMEOUT_MS: u64 = 120_000;
@@ -46,11 +64,41 @@ fn js_round(x: f64) -> f64 {
     }
 }
 
-/// Whether an NPC should drop its target due to chase distance (`>= 1500`).
+/// Whether an NPC should drop its target due to chase distance (`>= 4000`).
 /// Non-finite distances return `true` (safe target drop).
 #[inline]
 pub fn npc_should_forget_target(distance_2d: f64) -> bool {
     !distance_2d.is_finite() || distance_2d >= NPC_CHASE_GIVEUP_RANGE
+}
+
+/// Whether an NPC should drop its target due to 3D chase distance (`>= 4000`)
+/// or vertical gap (`|dz| > 500`). Non-finite inputs return `true`.
+#[inline]
+pub fn npc_should_forget_target_3d(distance_3d: f64, dz: f64) -> bool {
+    !distance_3d.is_finite()
+        || !dz.is_finite()
+        || distance_3d >= NPC_CHASE_GIVEUP_RANGE
+        || dz.abs() > NPC_CHASE_MAX_Z_DIFF
+}
+
+/// Whether a raid-boss minion has exceeded its `500u` leash to its living leader.
+#[inline]
+pub fn raid_minion_exceeds_leash(distance_from_leader_2d: f64) -> bool {
+    !distance_from_leader_2d.is_finite() || distance_from_leader_2d > RAID_MINION_LEASH_RANGE
+}
+
+/// Whether an engaged raid boss has exceeded its spawn-home leash radius (`1500u`).
+#[inline]
+pub fn raid_boss_exceeds_leash(distance_from_home_2d: f64) -> bool {
+    !distance_from_home_2d.is_finite() || distance_from_home_2d > RAID_BOSS_LEASH_RANGE
+}
+
+/// Whether a raid boss target is unreachable (no LOS or excessive elevation gap
+/// sustained for at least `RAID_UNREACHABLE_RESET_MS`).
+#[inline]
+pub fn raid_target_unreachable(has_los: bool, dz: f64, elapsed_unreachable_ms: u64) -> bool {
+    let blocked = !has_los || !dz.is_finite() || dz.abs() > RAID_UNREACHABLE_MAX_DZ;
+    blocked && elapsed_unreachable_ms >= RAID_UNREACHABLE_RESET_MS
 }
 
 /// Whether an NPC combat engagement has exceeded `NPC_ATTACK_TIMEOUT_MS`.
@@ -251,9 +299,21 @@ mod tests {
 
     #[test]
     fn combat_loop_boundaries_and_decisions() {
-        assert!(!npc_should_forget_target(1_499.0));
-        assert!(npc_should_forget_target(1_500.0));
+        assert!(!npc_should_forget_target(1_500.0));
+        assert!(!npc_should_forget_target(3_999.0));
+        assert!(npc_should_forget_target(4_000.0));
         assert!(npc_should_forget_target(f64::NAN));
+        assert!(!npc_should_forget_target_3d(3_999.0, 500.0));
+        assert!(!npc_should_forget_target_3d(3_999.0, -500.0));
+        assert!(npc_should_forget_target_3d(4_000.0, 0.0));
+        assert!(npc_should_forget_target_3d(100.0, 501.0));
+        assert!(npc_should_forget_target_3d(100.0, -501.0));
+        assert!(npc_should_forget_target_3d(f64::INFINITY, 0.0));
+        assert!(npc_should_forget_target_3d(100.0, f64::NAN));
+        // True 3D diagonal: horiz=3980, dz=450 -> d3=4005.36 >= 4000 (drop).
+        assert!(npc_should_forget_target_3d(3_980.0_f64.hypot(450.0), 450.0));
+        // True 3D diagonal: horiz=3900, dz=499 -> d3=3931.79 < 4000 (keep).
+        assert!(!npc_should_forget_target_3d(3_900.0_f64.hypot(499.0), 499.0));
         assert!(!npc_attack_timed_out(119_999));
         assert!(npc_attack_timed_out(120_000));
         assert!(npc_in_attack_range(101.0, 100.0));
@@ -270,7 +330,7 @@ mod tests {
         assert_eq!(
             decide_npc_combat_action(&NpcCombatLoopInput {
                 target_valid: true,
-                distance_2d: Some(1_500.0),
+                distance_2d: Some(4_000.0),
                 ..Default::default()
             }),
             ("forget_target_retarget", Some("end_fight"))
@@ -365,5 +425,23 @@ mod tests {
         assert_eq!(weaken_raid_stat(f64::MAX, 1.0), None);
         assert_eq!(weaken_raid_stat(f64::NAN, 0.75), None);
         assert_eq!(weaken_raid_stat(100.0, 0.0), None);
+    }
+
+    #[test]
+    fn raid_leash_and_unreachable_boundaries() {
+        assert!(!raid_minion_exceeds_leash(500.0));
+        assert!(raid_minion_exceeds_leash(500.1));
+        assert!(raid_minion_exceeds_leash(f64::NAN));
+
+        assert!(!raid_boss_exceeds_leash(1500.0));
+        assert!(raid_boss_exceeds_leash(1500.1));
+        assert!(raid_boss_exceeds_leash(f64::INFINITY));
+
+        assert!(!raid_target_unreachable(true, 250.0, 5_000));
+        assert!(!raid_target_unreachable(true, 250.1, 4_999));
+        assert!(raid_target_unreachable(true, 250.1, 5_000));
+        assert!(raid_target_unreachable(false, 0.0, 5_000));
+        assert!(!raid_target_unreachable(false, 0.0, 4_999));
+        assert!(raid_target_unreachable(true, f64::NAN, 5_000));
     }
 }

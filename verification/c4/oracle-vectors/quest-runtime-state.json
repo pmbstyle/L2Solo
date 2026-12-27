@@ -50,28 +50,28 @@
       "ruleId": "quest.registry_activation",
       "arithmetic": "data_census",
       "inputs": {
-        "source": "l2-quest-core definitions and QuestRegistry::build at develop ecc75441a"
+        "source": "l2-quest-core definitions and QuestRegistry::build"
       },
       "expected": {
-        "defined": 180,
+        "defined": 190,
         "families": {
           "beginner": 5,
           "lowLevel": 36,
           "scripted": 82,
-          "mid": 17,
+          "mid": 27,
           "secondProf": 25,
           "forest": 5,
           "recipe": 7,
           "thirdProf": 1,
           "clan": 2
         },
-        "disabled": 16,
-        "active": 164,
-        "registered": 41,
-        "unregistered": 123,
+        "disabled": 0,
+        "active": 190,
+        "registered": 190,
+        "unregistered": 0,
         "familyActive": {
-          "scripted": 66,
-          "mid": 17,
+          "scripted": 82,
+          "mid": 27,
           "secondProf": 25,
           "forest": 5,
           "lowLevel": 36,
@@ -99,85 +99,9 @@
         "source": "crates/l2-quest-core/src/registry.rs DISABLED_QUEST_REASONS and template/spawn audit"
       },
       "expected": {
-        "disabledIds": [
-          11,
-          12,
-          13,
-          14,
-          15,
-          16,
-          17,
-          18,
-          19,
-          31,
-          32,
-          33,
-          35,
-          37,
-          38,
-          39
-        ],
-        "staleReasons": {
-          "32": "135 part stale; only 8706 still missing",
-          "35": "135 template now present with 8 spawn areas",
-          "38": "1100/1101 present and spawned",
-          "39": "925 present and spawned"
-        },
-        "stillMissing": {
-          "11": [
-            8371
-          ],
-          "12": [
-            8378
-          ],
-          "13": [
-            8539
-          ],
-          "14": [
-            8538
-          ],
-          "15": [
-            8517,
-            8518
-          ],
-          "16": [
-            8517,
-            8512,
-            8513,
-            8514,
-            8515,
-            8516
-          ],
-          "17": [
-            8517,
-            8508,
-            8509,
-            8510,
-            8511
-          ],
-          "18": [
-            8555
-          ],
-          "19": [
-            8537
-          ],
-          "31": [
-            8555,
-            8661,
-            8662,
-            8663,
-            8664,
-            8665
-          ],
-          "33": [
-            8520
-          ],
-          "37": [
-            8520,
-            8521,
-            8627
-          ]
-        }
+        "disabledIds": [],
+        "staleReasons": {},
+        "stillMissing": {}
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -193,14 +117,14 @@
       "inputs": {
         "handlesNpc": {
           "325": true,
-          "501": false,
-          "1002": false
+          "501": true,
+          "1002": true
         },
-        "registryHandlers": 41
+        "registryHandlers": 190
       },
       "expected": {
-        "handlesNpcForNonDeclarative": false,
-        "hiddenQuestLinks": true
+        "handlesNpcForNonDeclarative": true,
+        "hiddenQuestLinks": false
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -231,8 +155,8 @@
           "npc_is_spoil",
           "int_vars"
         ],
-        "hostAdapterPresent": false,
-        "registered": false
+        "hostAdapterPresent": true,
+        "registered": true
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -268,8 +192,8 @@
           "owned_spawns",
           "quest_adena_rate"
         ],
-        "hostAdapterPresent": false,
-        "registered": false
+        "hostAdapterPresent": true,
+        "registered": true
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -311,8 +235,8 @@
           "pet_fields",
           "quest_adena_rate"
         ],
-        "hostAdapterPresent": false,
-        "registered": false
+        "hostAdapterPresent": true,
+        "registered": true
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -342,8 +266,8 @@
           "next_started_or_completed",
           "unequipped_counts"
         ],
-        "hostAdapterPresent": false,
-        "registered": false
+        "hostAdapterPresent": true,
+        "registered": true
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -373,8 +297,8 @@
           "kills",
           "target_class"
         ],
-        "hostAdapterPresent": false,
-        "registered": false
+        "hostAdapterPresent": true,
+        "registered": true
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -404,8 +328,8 @@
           "completed_once",
           "required_contract"
         ],
-        "hostAdapterPresent": false,
-        "registered": false
+        "hostAdapterPresent": true,
+        "registered": true
       },
       "provenance": {
         "method": "reference_data_audit",

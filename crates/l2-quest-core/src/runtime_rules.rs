@@ -15,6 +15,16 @@ pub const PARTY_QUEST_MAX_DIST: i64 = 2_500;
 pub const PARTY_QUEST_MAX_Z_DIFF: i64 = 400;
 /// Minimum level required for first-profession class transfer.
 pub const FIRST_PROFESSION_MIN_LEVEL: i32 = 20;
+/// Maximum number of concurrently active (`"started"`) quests per character
+/// enforced by L2Solo's `d6.quest_limit_16` contract.
+pub const MAX_ACTIVE_QUESTS: usize = 16;
+
+/// Returns `true` when a quest step targeting `"started"` is allowed under the
+/// active-quest cap (already-started quests may always progress).
+#[inline]
+pub const fn can_start_new_quest(active_started_count: usize, already_started: bool) -> bool {
+    already_started || active_started_count < MAX_ACTIVE_QUESTS
+}
 
 /// Strict parser for canonical quest statuses (`"created" | "started" | "completed"`).
 #[inline]
@@ -907,5 +917,15 @@ mod tests {
             }),
             NpcDialogRoute::NoQuestRefusal
         );
+    }
+
+    #[test]
+    fn active_quest_cap_enforces_limit_16_and_allows_progress() {
+        assert!(can_start_new_quest(0, false));
+        assert!(can_start_new_quest(15, false));
+        assert!(!can_start_new_quest(16, false));
+        assert!(!can_start_new_quest(17, false));
+        assert!(can_start_new_quest(16, true));
+        assert!(can_start_new_quest(20, true));
     }
 }

@@ -10311,7 +10311,7 @@
 }, {
     "selfId": 12211,
     "template": { "name": "Antharas" },
-    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 14000000, "max": 18000000, "chance": 100 }], "overall": 100 }, { "items": [{ "selfId": 57, "name": "Adena", "min": 14000000, "max": 18000000, "chance": 100 }], "overall": 100 }, { "items": [{ "selfId": 57, "name": "Adena", "min": 14000000, "max": 18000000, "chance": 100 }], "overall": 100 }, { "items": [{ "selfId": 57, "name": "Adena", "min": 14000000, "max": 18000000, "chance": 100 }], "overall": 100 }, { "items": [{ "selfId": 57, "name": "Adena", "min": 14000000, "max": 18000000, "chance": 100 }], "overall": 100 }, { "items": [{ "selfId": 57, "name": "Adena", "min": 14000000, "max": 18000000, "chance": 100 }], "overall": 100 }, { "items": [{ "selfId": 57, "name": "Adena", "min": 9000000, "max": 13000000, "chance": 100 }], "overall": 100 }, { "items": [{ "selfId": 80, "name": "Tallum Blade", "min": 1, "max": 2, "chance": 20 }, { "selfId": 98, "name": "Halberd", "min": 1, "max": 2, "chance": 20 }, { "selfId": 212, "name": "Dasparion's Staff", "min": 1, "max": 2, "chance": 20 }, { "selfId": 269, "name": "Blood Tornado", "min": 1, "max": 2, "chance": 20 }, { "selfId": 2504, "name": "Meteor Shower", "min": 1, "max": 2, "chance": 20 }], "overall": 125 }, { "items": [{ "selfId": 81, "name": "Dragon Slayer", "min": 1, "max": 2, "chance": 26.315789 }, { "selfId": 151, "name": "Sword of Miracles", "min": 1, "max": 2, "chance": 26.315789 }, { "selfId": 164, "name": "Elysian", "min": 1, "max": 2, "chance": 26.315789 }, { "selfId": 213, "name": "Branch of The Mother Tree", "min": 1, "max": 2, "chance": 21.052632 }], "overall": 95 }, { "items": [{ "selfId": 150, "name": "Elemental Sword", "min": 1, "max": 2, "chance": 25 }, { "selfId": 235, "name": "Bloody Orchid", "min": 1, "max": 2, "chance": 25 }, { "selfId": 288, "name": "Carnage Bow", "min": 1, "max": 2, "chance": 25 }, { "selfId": 2500, "name": "Dark Legion's Edge", "min": 1, "max": 2, "chance": 25 }], "overall": 100 }, { "items": [{ "selfId": 236, "name": "Soul Separator", "min": 1, "max": 2, "chance": 20.833333 }, { "selfId": 270, "name": "Dragon Grinder", "min": 1, "max": 2, "chance": 20.833333 }, { "selfId": 289, "name": "Soul Bow", "min": 1, "max": 2, "chance": 20.833333 }, { "selfId": 305, "name": "Tallum Glaive", "min": 1, "max": 2, "chance": 20.833333 }, { "selfId": 6580, "name": "Tallum Blade*Dark Legion's Edge", "min": 1, "max": 1, "chance": 16.666667 }], "overall": 96 }, { "items": [{ "selfId": 729, "name": "Scroll: Enchant Weapon (Grade A)", "min": 1, "max": 19, "chance": 100 }], "overall": 100 }, { "items": [{ "selfId": 1538, "name": "Blessed Scroll of Escape", "min": 1, "max": 59, "chance": 100 }], "overall": 100 }, { "items": [{ "selfId": 3936, "name": "Blessed Scroll of Resurrection", "min": 1, "max": 39, "chance": 100 }], "overall": 100 }, { "items": [{ "selfId": 5287, "name": "Sealed Dark Crystal breastplate", "min": 1, "max": 3, "chance": 50 }, { "selfId": 5297, "name": "Sealed Dark Crystal Leather Armor", "min": 1, "max": 3, "chance": 25 }, { "selfId": 5304, "name": "Sealed Tallum Tunic", "min": 1, "max": 3, "chance": 25 }], "overall": 100 }, { "items": [{ "selfId": 5288, "name": "Sealed Dark Crystal Gaiters", "min": 1, "max": 3, "chance": 35 }, { "selfId": 5298, "name": "Sealed Dark Crystal Leggings", "min": 1, "max": 3, "chance": 35 }, { "selfId": 5305, "name": "Sealed Tallum Stockings", "min": 1, "max": 3, "chance": 30 }], "overall": 100 }, { "items": [{ "selfId": 5289, "name": "Sealed Dark Crystal Helmet", "min": 1, "max": 3, "chance": 25 }, { "selfId": 5294, "name": "Sealed Tallum Helmet", "min": 1, "max": 3, "chance": 25 }, { "selfId": 5312, "name": "Sealed Helm of Nightmare", "min": 1, "max": 3, "chance": 25 }, { "selfId": 5317, "name": "Sealed Majestic Circlet", "min": 1, "max": 3, "chance": 25 }], "overall": 100 }, { "items": [{ "selfId": 5290, "name": "Sealed Dark Crystal Gloves", "min": 1, "max": 3, "chance": 25 }, { "selfId": 5295, "name": "Sealed Tallum Gloves", "min": 1, "max": 3, "chance": 25 }, { "selfId": 5313, "name": "Sealed Gauntlets of Nightmare", "min": 1, "max": 3, "chance": 25 }, { "selfId": 5318, "name": "Sealed Majestic Gauntlets", "min": 1, "max": 3, "chance": 25 }], "overall": 100 }, { "items": [{ "selfId": 5291, "name": "Sealed Dark Crystal Boots", "min": 1, "max": 3, "chance": 25 }, { "selfId": 5296, "name": "Sealed Tallum Boots", "min": 1, "max": 3, "chance": 25 }, { "selfId": 5314, "name": "Sealed Boots of Nightmare", "min": 1, "max": 3, "chance": 25 }, { "selfId": 5319, "name": "Sealed Majestic Boots", "min": 1, "max": 3, "chance": 25 }], "overall": 100 }, { "items": [{ "selfId": 5292, "name": "Sealed Dark Crystal Shield", "min": 1, "max": 3, "chance": 40 }, { "selfId": 5315, "name": "Sealed Shield of Nightmare", "min": 1, "max": 3, "chance": 40 }, { "selfId": 6678, "name": "Sealed Imperial Crusader Shield", "min": 1, "max": 1, "chance": 20 }], "overall": 100 }, { "items": [{ "selfId": 5293, "name": "Sealed Tallum Plate Armor", "min": 1, "max": 3, "chance": 25 }, { "selfId": 5301, "name": "Sealed Tallum Leather Armor", "min": 1, "max": 3, "chance": 25 }, { "selfId": 5308, "name": "Sealed Dark Crystal Robe", "min": 1, "max": 3, "chance": 25 }, { "selfId": 5316, "name": "Sealed Majestic Plate Armor", "min": 1, "max": 3, "chance": 8 }, { "selfId": 5323, "name": "Sealed Majestic Leather Armor", "min": 1, "max": 3, "chance": 8 }, { "selfId": 5329, "name": "Sealed Majestic Robe", "min": 1, "max": 3, "chance": 9 }], "overall": 100 }, { "items": [{ "selfId": 5311, "name": "Sealed Armor of Nightmare", "min": 1, "max": 3, "chance": 35 }, { "selfId": 5320, "name": "Sealed Leather Armor of Nightmare", "min": 1, "max": 3, "chance": 35 }, { "selfId": 5326, "name": "Sealed Nightmare Robe", "min": 1, "max": 3, "chance": 30 }], "overall": 100 }, { "items": [{ "selfId": 6323, "name": "Sealed Phoenix Necklace", "min": 1, "max": 5, "chance": 15 }, { "selfId": 6324, "name": "Sealed Phoenix Earring", "min": 1, "max": 5, "chance": 17.5 }, { "selfId": 6325, "name": "Sealed Phoenix Ring", "min": 1, "max": 5, "chance": 17.5 }, { "selfId": 6326, "name": "Sealed Majestic Necklace", "min": 1, "max": 5, "chance": 15 }, { "selfId": 6327, "name": "Sealed Majestic Earring", "min": 1, "max": 5, "chance": 17.5 }, { "selfId": 6328, "name": "Sealed Majestic Ring", "min": 1, "max": 5, "chance": 17.5 }], "overall": 200 }, { "items": [{ "selfId": 6364, "name": "Forgotten Blade", "min": 1, "max": 1, "chance": 20.238095 }, { "selfId": 6365, "name": "Basalt Battlehammer", "min": 1, "max": 1, "chance": 20.238095 }, { "selfId": 6369, "name": "Dragon Hunter Axe", "min": 1, "max": 1, "chance": 20.238095 }, { "selfId": 6370, "name": "Saint Spear", "min": 1, "max": 1, "chance": 20.238095 }, { "selfId": 6372, "name": "Heaven's Divider", "min": 1, "max": 1, "chance": 19.047619 }], "overall": 84 }, { "items": [{ "selfId": 6366, "name": "Imperial Staff", "min": 1, "max": 1, "chance": 20 }, { "selfId": 6367, "name": "Angel Slayer", "min": 1, "max": 1, "chance": 20 }, { "selfId": 6371, "name": "Demon Splinter", "min": 1, "max": 1, "chance": 20 }, { "selfId": 6579, "name": "Arcana Mace", "min": 1, "max": 1, "chance": 20 }, { "selfId": 7575, "name": "Draconic Bow", "min": 1, "max": 1, "chance": 20 }], "overall": 100 }, { "items": [{ "selfId": 6674, "name": "Sealed Imperial Crusader Breastplate", "min": 1, "max": 1, "chance": 15 }, { "selfId": 6675, "name": "Sealed Imperial Crusader Gaiters", "min": 1, "max": 1, "chance": 15 }, { "selfId": 6680, "name": "Sealed Draconic Leather Armor", "min": 1, "max": 1, "chance": 35 }, { "selfId": 6684, "name": "Sealed Major Arcana Robe", "min": 1, "max": 1, "chance": 35 }], "overall": 100 }, { "items": [{ "selfId": 6676, "name": "Sealed Imperial Crusader Gauntlet", "min": 1, "max": 1, "chance": 34 }, { "selfId": 6681, "name": "Sealed Draconic Leather Glove", "min": 1, "max": 1, "chance": 33 }, { "selfId": 6685, "name": "Sealed Major Arcana Glove", "min": 1, "max": 1, "chance": 33 }], "overall": 100 }, { "items": [{ "selfId": 6677, "name": "Sealed Imperial Crusader Boots", "min": 1, "max": 1, "chance": 34 }, { "selfId": 6682, "name": "Sealed Draconic Leather Boots", "min": 1, "max": 1, "chance": 33 }, { "selfId": 6686, "name": "Sealed Major Arcana Boots", "min": 1, "max": 1, "chance": 33 }], "overall": 100 }, { "items": [{ "selfId": 6679, "name": "Sealed Imperial Crusader Helmet", "min": 1, "max": 1, "chance": 34 }, { "selfId": 6683, "name": "Sealed Draconic Leather Helmet", "min": 1, "max": 1, "chance": 33 }, { "selfId": 6687, "name": "Sealed Major Arcana Circlet", "min": 1, "max": 1, "chance": 33 }], "overall": 100 }, { "items": [{ "selfId": 6724, "name": "Sealed Tateossian Earring", "min": 1, "max": 1, "chance": 100 }], "overall": 35 }, { "items": [{ "selfId": 6725, "name": "Sealed Tateossian Ring", "min": 1, "max": 1, "chance": 53.846154 }, { "selfId": 6726, "name": "Sealed Tateossian Necklace", "min": 1, "max": 1, "chance": 46.153846 }], "overall": 65 }],
+    "rewards": [{ "items": [{ "selfId": 57, "name": "Adena", "min": 14000000, "max": 18000000, "chance": 100 }], "overall": 100 }, { "items": [{ "selfId": 57, "name": "Adena", "min": 14000000, "max": 18000000, "chance": 100 }], "overall": 100 }, { "items": [{ "selfId": 57, "name": "Adena", "min": 14000000, "max": 18000000, "chance": 100 }], "overall": 100 }, { "items": [{ "selfId": 57, "name": "Adena", "min": 14000000, "max": 18000000, "chance": 100 }], "overall": 100 }, { "items": [{ "selfId": 57, "name": "Adena", "min": 14000000, "max": 18000000, "chance": 100 }], "overall": 100 }, { "items": [{ "selfId": 57, "name": "Adena", "min": 14000000, "max": 18000000, "chance": 100 }], "overall": 100 }, { "items": [{ "selfId": 57, "name": "Adena", "min": 9000000, "max": 13000000, "chance": 100 }], "overall": 100 }, { "items": [{ "selfId": 80, "name": "Tallum Blade", "min": 1, "max": 2, "chance": 20 }, { "selfId": 98, "name": "Halberd", "min": 1, "max": 2, "chance": 20 }, { "selfId": 212, "name": "Dasparion's Staff", "min": 1, "max": 2, "chance": 20 }, { "selfId": 269, "name": "Blood Tornado", "min": 1, "max": 2, "chance": 20 }, { "selfId": 2504, "name": "Meteor Shower", "min": 1, "max": 2, "chance": 20 }], "overall": 125 }, { "items": [{ "selfId": 81, "name": "Dragon Slayer", "min": 1, "max": 2, "chance": 26.315789 }, { "selfId": 151, "name": "Sword of Miracles", "min": 1, "max": 2, "chance": 26.315789 }, { "selfId": 164, "name": "Elysian", "min": 1, "max": 2, "chance": 26.315789 }, { "selfId": 213, "name": "Branch of The Mother Tree", "min": 1, "max": 2, "chance": 21.052632 }], "overall": 95 }, { "items": [{ "selfId": 150, "name": "Elemental Sword", "min": 1, "max": 2, "chance": 25 }, { "selfId": 235, "name": "Bloody Orchid", "min": 1, "max": 2, "chance": 25 }, { "selfId": 288, "name": "Carnage Bow", "min": 1, "max": 2, "chance": 25 }, { "selfId": 2500, "name": "Dark Legion's Edge", "min": 1, "max": 2, "chance": 25 }], "overall": 100 }, { "items": [{ "selfId": 236, "name": "Soul Separator", "min": 1, "max": 2, "chance": 20.833333 }, { "selfId": 270, "name": "Dragon Grinder", "min": 1, "max": 2, "chance": 20.833333 }, { "selfId": 289, "name": "Soul Bow", "min": 1, "max": 2, "chance": 20.833333 }, { "selfId": 305, "name": "Tallum Glaive", "min": 1, "max": 2, "chance": 20.833333 }, { "selfId": 6580, "name": "Tallum Blade*Dark Legion's Edge", "min": 1, "max": 1, "chance": 16.666667 }], "overall": 96 }, { "items": [{ "selfId": 729, "name": "Scroll: Enchant Weapon (Grade A)", "min": 1, "max": 19, "chance": 100 }], "overall": 100 }, { "items": [{ "selfId": 1538, "name": "Blessed Scroll of Escape", "min": 1, "max": 59, "chance": 100 }], "overall": 100 }, { "items": [{ "selfId": 3936, "name": "Blessed Scroll of Resurrection", "min": 1, "max": 39, "chance": 100 }], "overall": 100 }, { "items": [{ "selfId": 5287, "name": "Sealed Dark Crystal breastplate", "min": 1, "max": 3, "chance": 50 }, { "selfId": 5297, "name": "Sealed Dark Crystal Leather Armor", "min": 1, "max": 3, "chance": 25 }, { "selfId": 5304, "name": "Sealed Tallum Tunic", "min": 1, "max": 3, "chance": 25 }], "overall": 100 }, { "items": [{ "selfId": 5288, "name": "Sealed Dark Crystal Gaiters", "min": 1, "max": 3, "chance": 35 }, { "selfId": 5298, "name": "Sealed Dark Crystal Leggings", "min": 1, "max": 3, "chance": 35 }, { "selfId": 5305, "name": "Sealed Tallum Stockings", "min": 1, "max": 3, "chance": 30 }], "overall": 100 }, { "items": [{ "selfId": 5289, "name": "Sealed Dark Crystal Helmet", "min": 1, "max": 3, "chance": 25 }, { "selfId": 5294, "name": "Sealed Tallum Helmet", "min": 1, "max": 3, "chance": 25 }, { "selfId": 5312, "name": "Sealed Helm of Nightmare", "min": 1, "max": 3, "chance": 25 }, { "selfId": 5317, "name": "Sealed Majestic Circlet", "min": 1, "max": 3, "chance": 25 }], "overall": 100 }, { "items": [{ "selfId": 5290, "name": "Sealed Dark Crystal Gloves", "min": 1, "max": 3, "chance": 25 }, { "selfId": 5295, "name": "Sealed Tallum Gloves", "min": 1, "max": 3, "chance": 25 }, { "selfId": 5313, "name": "Sealed Gauntlets of Nightmare", "min": 1, "max": 3, "chance": 25 }, { "selfId": 5318, "name": "Sealed Majestic Gauntlets", "min": 1, "max": 3, "chance": 25 }], "overall": 100 }, { "items": [{ "selfId": 5291, "name": "Sealed Dark Crystal Boots", "min": 1, "max": 3, "chance": 25 }, { "selfId": 5296, "name": "Sealed Tallum Boots", "min": 1, "max": 3, "chance": 25 }, { "selfId": 5314, "name": "Sealed Boots of Nightmare", "min": 1, "max": 3, "chance": 25 }, { "selfId": 5319, "name": "Sealed Majestic Boots", "min": 1, "max": 3, "chance": 25 }], "overall": 100 }, { "items": [{ "selfId": 5292, "name": "Sealed Dark Crystal Shield", "min": 1, "max": 3, "chance": 40 }, { "selfId": 5315, "name": "Sealed Shield of Nightmare", "min": 1, "max": 3, "chance": 40 }, { "selfId": 6678, "name": "Sealed Imperial Crusader Shield", "min": 1, "max": 1, "chance": 20 }], "overall": 100 }, { "items": [{ "selfId": 5293, "name": "Sealed Tallum Plate Armor", "min": 1, "max": 3, "chance": 25 }, { "selfId": 5301, "name": "Sealed Tallum Leather Armor", "min": 1, "max": 3, "chance": 25 }, { "selfId": 5308, "name": "Sealed Dark Crystal Robe", "min": 1, "max": 3, "chance": 25 }, { "selfId": 5316, "name": "Sealed Majestic Plate Armor", "min": 1, "max": 3, "chance": 8 }, { "selfId": 5323, "name": "Sealed Majestic Leather Armor", "min": 1, "max": 3, "chance": 8 }, { "selfId": 5329, "name": "Sealed Majestic Robe", "min": 1, "max": 3, "chance": 9 }], "overall": 100 }, { "items": [{ "selfId": 5311, "name": "Sealed Armor of Nightmare", "min": 1, "max": 3, "chance": 35 }, { "selfId": 5320, "name": "Sealed Leather Armor of Nightmare", "min": 1, "max": 3, "chance": 35 }, { "selfId": 5326, "name": "Sealed Nightmare Robe", "min": 1, "max": 3, "chance": 30 }], "overall": 100 }, { "items": [{ "selfId": 6323, "name": "Sealed Phoenix Necklace", "min": 1, "max": 5, "chance": 15 }, { "selfId": 6324, "name": "Sealed Phoenix Earring", "min": 1, "max": 5, "chance": 17.5 }, { "selfId": 6325, "name": "Sealed Phoenix Ring", "min": 1, "max": 5, "chance": 17.5 }, { "selfId": 6326, "name": "Sealed Majestic Necklace", "min": 1, "max": 5, "chance": 15 }, { "selfId": 6327, "name": "Sealed Majestic Earring", "min": 1, "max": 5, "chance": 17.5 }, { "selfId": 6328, "name": "Sealed Majestic Ring", "min": 1, "max": 5, "chance": 17.5 }], "overall": 200 }, { "items": [{ "selfId": 6364, "name": "Forgotten Blade", "min": 1, "max": 1, "chance": 20.238095 }, { "selfId": 6365, "name": "Basalt Battlehammer", "min": 1, "max": 1, "chance": 20.238095 }, { "selfId": 6369, "name": "Dragon Hunter Axe", "min": 1, "max": 1, "chance": 20.238095 }, { "selfId": 6370, "name": "Saint Spear", "min": 1, "max": 1, "chance": 20.238095 }, { "selfId": 6372, "name": "Heaven's Divider", "min": 1, "max": 1, "chance": 19.047619 }], "overall": 84 }, { "items": [{ "selfId": 6366, "name": "Imperial Staff", "min": 1, "max": 1, "chance": 20 }, { "selfId": 6367, "name": "Angel Slayer", "min": 1, "max": 1, "chance": 20 }, { "selfId": 6371, "name": "Demon Splinter", "min": 1, "max": 1, "chance": 20 }, { "selfId": 6579, "name": "Arcana Mace", "min": 1, "max": 1, "chance": 20 }, { "selfId": 7575, "name": "Draconic Bow", "min": 1, "max": 1, "chance": 20 }], "overall": 100 }, { "items": [{ "selfId": 6674, "name": "Sealed Imperial Crusader Breastplate", "min": 1, "max": 1, "chance": 15 }, { "selfId": 6675, "name": "Sealed Imperial Crusader Gaiters", "min": 1, "max": 1, "chance": 15 }, { "selfId": 6680, "name": "Sealed Draconic Leather Armor", "min": 1, "max": 1, "chance": 35 }, { "selfId": 6684, "name": "Sealed Major Arcana Robe", "min": 1, "max": 1, "chance": 35 }], "overall": 100 }, { "items": [{ "selfId": 6676, "name": "Sealed Imperial Crusader Gauntlet", "min": 1, "max": 1, "chance": 34 }, { "selfId": 6681, "name": "Sealed Draconic Leather Glove", "min": 1, "max": 1, "chance": 33 }, { "selfId": 6685, "name": "Sealed Major Arcana Glove", "min": 1, "max": 1, "chance": 33 }], "overall": 100 }, { "items": [{ "selfId": 6677, "name": "Sealed Imperial Crusader Boots", "min": 1, "max": 1, "chance": 34 }, { "selfId": 6682, "name": "Sealed Draconic Leather Boots", "min": 1, "max": 1, "chance": 33 }, { "selfId": 6686, "name": "Sealed Major Arcana Boots", "min": 1, "max": 1, "chance": 33 }], "overall": 100 }, { "items": [{ "selfId": 6679, "name": "Sealed Imperial Crusader Helmet", "min": 1, "max": 1, "chance": 34 }, { "selfId": 6683, "name": "Sealed Draconic Leather Helmet", "min": 1, "max": 1, "chance": 33 }, { "selfId": 6687, "name": "Sealed Major Arcana Circlet", "min": 1, "max": 1, "chance": 33 }], "overall": 100 }, { "items": [{ "selfId": 6724, "name": "Sealed Tateossian Earring", "min": 1, "max": 1, "chance": 100 }], "overall": 35 }, { "items": [{ "selfId": 6725, "name": "Sealed Tateossian Ring", "min": 1, "max": 1, "chance": 53.846154 }, { "selfId": 6726, "name": "Sealed Tateossian Necklace", "min": 1, "max": 1, "chance": 46.153846 }], "overall": 65 }, { "items": [{ "selfId": 6656, "name": "Earring of Antharas", "min": 1, "max": 1, "chance": 100 }], "overall": 100, "epic": true }],
     "spoils": []
 }, {
     "selfId": 12212,
@@ -11113,4 +11113,275 @@
     "template": { "name": "Event Heart" },
     "rewards": [],
     "spoils": []
-}]
+},
+{
+    "selfId": 12372,
+    "template": {
+        "name": "Baium"
+    },
+    "rewards": [
+        {
+            "items": [
+                {
+                    "selfId": 6658,
+                    "name": "Ring of Baium",
+                    "min": 1,
+                    "max": 1,
+                    "chance": 100
+                }
+            ],
+            "overall": 100,
+            "epic": true
+        }
+    ],
+    "spoils": []
+},
+{
+    "selfId": 12374,
+    "template": {
+        "name": "Zaken"
+    },
+    "rewards": [
+        {
+            "items": [
+                {
+                    "selfId": 57,
+                    "name": "Adena",
+                    "min": 180000,
+                    "max": 220000,
+                    "chance": 100
+                }
+            ],
+            "overall": 100
+        },
+        {
+            "items": [
+                {
+                    "selfId": 57,
+                    "name": "Adena",
+                    "min": 180000,
+                    "max": 220000,
+                    "chance": 100
+                }
+            ],
+            "overall": 100
+        },
+        {
+            "items": [
+                {
+                    "selfId": 57,
+                    "name": "Adena",
+                    "min": 180000,
+                    "max": 220000,
+                    "chance": 100
+                }
+            ],
+            "overall": 100
+        },
+        {
+            "items": [
+                {
+                    "selfId": 57,
+                    "name": "Adena",
+                    "min": 180000,
+                    "max": 220000,
+                    "chance": 100
+                }
+            ],
+            "overall": 100
+        },
+        {
+            "items": [
+                {
+                    "selfId": 57,
+                    "name": "Adena",
+                    "min": 180000,
+                    "max": 220000,
+                    "chance": 100
+                }
+            ],
+            "overall": 100
+        },
+        {
+            "items": [
+                {
+                    "selfId": 57,
+                    "name": "Adena",
+                    "min": 180000,
+                    "max": 220000,
+                    "chance": 100
+                }
+            ],
+            "overall": 100
+        },
+        {
+            "items": [
+                {
+                    "selfId": 57,
+                    "name": "Adena",
+                    "min": 180000,
+                    "max": 220000,
+                    "chance": 100
+                }
+            ],
+            "overall": 100
+        },
+        {
+            "items": [
+                {
+                    "selfId": 6659,
+                    "name": "Zaken's Earring",
+                    "min": 1,
+                    "max": 1,
+                    "chance": 100
+                }
+            ],
+            "overall": 100,
+            "epic": true
+        }
+    ],
+    "spoils": []
+},
+{
+    "selfId": 12899,
+    "template": {
+        "name": "Valakas"
+    },
+    "rewards": [
+        {
+            "items": [
+                {
+                    "selfId": 57,
+                    "name": "Adena",
+                    "min": 14000000,
+                    "max": 18000000,
+                    "chance": 100
+                }
+            ],
+            "overall": 100
+        },
+        {
+            "items": [
+                {
+                    "selfId": 57,
+                    "name": "Adena",
+                    "min": 14000000,
+                    "max": 18000000,
+                    "chance": 100
+                }
+            ],
+            "overall": 100
+        },
+        {
+            "items": [
+                {
+                    "selfId": 57,
+                    "name": "Adena",
+                    "min": 14000000,
+                    "max": 18000000,
+                    "chance": 100
+                }
+            ],
+            "overall": 100
+        },
+        {
+            "items": [
+                {
+                    "selfId": 57,
+                    "name": "Adena",
+                    "min": 14000000,
+                    "max": 18000000,
+                    "chance": 100
+                }
+            ],
+            "overall": 100
+        },
+        {
+            "items": [
+                {
+                    "selfId": 57,
+                    "name": "Adena",
+                    "min": 14000000,
+                    "max": 18000000,
+                    "chance": 100
+                }
+            ],
+            "overall": 100
+        },
+        {
+            "items": [
+                {
+                    "selfId": 57,
+                    "name": "Adena",
+                    "min": 14000000,
+                    "max": 18000000,
+                    "chance": 100
+                }
+            ],
+            "overall": 100
+        },
+        {
+            "items": [
+                {
+                    "selfId": 57,
+                    "name": "Adena",
+                    "min": 14000000,
+                    "max": 18000000,
+                    "chance": 100
+                }
+            ],
+            "overall": 100
+        },
+        {
+            "items": [
+                {
+                    "selfId": 57,
+                    "name": "Adena",
+                    "min": 14000000,
+                    "max": 18000000,
+                    "chance": 100
+                }
+            ],
+            "overall": 100
+        },
+        {
+            "items": [
+                {
+                    "selfId": 57,
+                    "name": "Adena",
+                    "min": 14000000,
+                    "max": 18000000,
+                    "chance": 100
+                }
+            ],
+            "overall": 100
+        },
+        {
+            "items": [
+                {
+                    "selfId": 57,
+                    "name": "Adena",
+                    "min": 2000000,
+                    "max": 6000000,
+                    "chance": 100
+                }
+            ],
+            "overall": 100
+        },
+        {
+            "items": [
+                {
+                    "selfId": 6657,
+                    "name": "Necklace of Valakas",
+                    "min": 1,
+                    "max": 1,
+                    "chance": 100
+                }
+            ],
+            "overall": 100,
+            "epic": true
+        }
+    ],
+    "spoils": []
+}
+]

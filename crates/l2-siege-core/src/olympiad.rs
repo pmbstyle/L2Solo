@@ -6,20 +6,135 @@
 
 pub const NOBLESSE_DEFAULT_MIN_LEVEL: i64 = 75;
 pub const NOBLESSE_TIARA_ITEM_ID: i64 = 7694;
+pub const NOBLESSE_GATE_PASS_ITEM_ID: u32 = 6651;
+pub const GRAND_OLYMPIAD_MANAGER_NPC_ID: u32 = 8688;
+pub const MONUMENT_OF_HEROES_NPC_ID: u32 = 8690;
 pub const NOBLESSE_SKILL_IDS: &[i32] = &[325, 326, 327, 1323, 1324, 1325, 1326, 1327];
+pub const HERO_SKILL_IDS: &[i32] = &[395, 396, 1374, 1375, 1376];
 
 pub const OLYMPIAD_INITIAL_POINTS: i64 = 18;
+pub const OLYMPIAD_WEEKLY_POINTS: i64 = 3;
+pub const OLYMPIAD_WEEKLY_BONUS_COUNT: i64 = 4;
+pub const OLYMPIAD_WIN_TRANSFER_DIVISOR: i64 = 3;
+pub const OLYMPIAD_WINDOW_START_HOUR: i64 = 20;
+pub const OLYMPIAD_WINDOW_END_HOUR: i64 = 24;
 pub const OLYMPIAD_EXCHANGE_THRESHOLD: i64 = 40;
 pub const OLYMPIAD_EXCHANGE_CAP_POINTS: i64 = 2000;
 pub const OLYMPIAD_GATE_PASSES_PER_POINT: i64 = 1000;
 pub const OLYMPIAD_HERO_STANDBY_BONUS_POINTS: i64 = 100;
-pub const OLYMPIAD_PREP_SECONDS: i64 = 45;
+pub const OLYMPIAD_PREP_SECONDS: i64 = 50;
 pub const OLYMPIAD_MATCH_SECONDS: i64 = 180;
 pub const OLYMPIAD_PRE_NOTICE_SECONDS: i64 = 30;
 pub const OLYMPIAD_MAX_MATCH_MINUTES: i64 = 3;
+pub const OLYMPIAD_MIN_PARTICIPANTS: usize = 5;
+pub const OLYMPIAD_ARENA_COUNT: usize = 22;
+pub const OLYMPIAD_NON_CLASSED_PRIORITY_CAP: usize = 8;
+pub const OLYMPIAD_CLASSED_PRIORITY_CAP: usize = 6;
+pub const OLYMPIAD_PERIOD_MONTHS: i64 = 1;
+pub const OLYMPIAD_NOMINATION_DAY_OF_MONTH: i64 = 1;
+pub const OLYMPIAD_NON_CLASSED_WIN_GATE_PASSES: i64 = 50;
 
 pub const HERO_WEAPON_ID_MIN: i64 = 6611;
 pub const HERO_WEAPON_ID_MAX: i64 = 6621;
+pub const HERO_CIRCLET_ITEM_ID: i64 = 6842;
+pub const HERO_COUNT_PER_CLASS: i64 = 1;
+pub const HERO_DURATION_MONTHS: i64 = 1;
+pub const HERO_VOICE_COOLDOWN_MS: u64 = 10_000;
+/// In C4 Scions of Destiny, active Hero skills (`395/396/1374/1375/1376`) are NOT granted;
+/// Hero numeric effects come from the 11 Infinity weapon passives (`3578..=3597`).
+pub const C4_ACTIVE_HERO_SKILL_GRANT: bool = false;
+
+/// C4 Olympiad forbidden skill IDs (17 recall, party recall, escape, resurrection,
+/// mass resurrection, and escape/resurrection scroll skills present in `active.json`).
+pub const OLYMPIAD_FORBIDDEN_SKILL_IDS: &[i32] = &[
+    1016, 1050, 1254, 1255, 2013, 2014, 2036, 2040, 2041, 2049, 2062, 2074, 2099, 2100, 2177, 2178,
+    2179,
+];
+
+/// C4 Olympiad forbidden consumable scroll IDs present in `data/Items/`.
+pub const OLYMPIAD_FORBIDDEN_ITEM_IDS: &[u32] = &[
+    736, 737, 1538, 1829, 1830, 3936, 3958, 3959, 5859, 6387,
+];
+
+/// Canonical C4 Hero Infinity weapon (`6611..=6621`) to passive PvP/stat skill ID mapping.
+pub const HERO_WEAPON_PASSIVE_SKILLS: &[(i64, i32)] = &[
+    (6611, 3578),
+    (6612, 3582),
+    (6613, 3580),
+    (6614, 3597),
+    (6615, 3583),
+    (6616, 3595),
+    (6617, 3589),
+    (6618, 3587),
+    (6619, 3593),
+    (6620, 3585),
+    (6621, 3591),
+];
+
+/// Canonical C4 Hero Infinity weapon to on-crit side-effect skill ID mapping (`3579..=3598`).
+/// Infinity Cleaver (`6612`) has no crit-side skill in C4.
+pub const HERO_WEAPON_CRIT_SIDE_SKILLS: &[(i64, i32)] = &[
+    (6611, 3579),
+    (6613, 3581),
+    (6614, 3598),
+    (6615, 3584),
+    (6616, 3596),
+    (6617, 3590),
+    (6618, 3588),
+    (6619, 3594),
+    (6620, 3586),
+    (6621, 3592),
+];
+
+/// Returns the Noblesse Gate Pass (`6651`) bonus awarded directly on a match win.
+/// Canonical C4 awards `50` Gate Passes for a non-classed match win; classed match
+/// direct reward is unpinned and returns `0`.
+#[inline]
+pub fn olympiad_match_win_gate_passes(fight_type: &str) -> i64 {
+    if fight_type == "non_classed" {
+        OLYMPIAD_NON_CLASSED_WIN_GATE_PASSES
+    } else {
+        0
+    }
+}
+
+/// Returns `true` when `item_id` is a Hero weapon (`6611..=6621`) forbidden in Olympiad matches.
+#[inline]
+pub fn is_olympiad_forbidden_weapon(item_id: i64) -> bool {
+    is_hero_weapon_id(item_id)
+}
+
+/// Returns `true` when `skill_id` is forbidden during an active Olympiad match.
+#[inline]
+pub fn is_olympiad_forbidden_skill(skill_id: i32) -> bool {
+    OLYMPIAD_FORBIDDEN_SKILL_IDS.contains(&skill_id)
+}
+
+/// Returns `true` when `item_id` (weapon or restricted scroll) cannot be used/equipped
+/// during an active Olympiad match.
+#[inline]
+pub fn is_olympiad_forbidden_item(item_id: u32) -> bool {
+    OLYMPIAD_FORBIDDEN_ITEM_IDS.contains(&item_id)
+        || is_olympiad_forbidden_weapon(i64::from(item_id))
+}
+
+/// Returns the passive skill ID attached to a C4 Hero weapon (`6611..=6621`).
+#[inline]
+pub fn hero_weapon_passive_skill_id(item_id: i64) -> Option<i32> {
+    HERO_WEAPON_PASSIVE_SKILLS
+        .iter()
+        .find(|&&(wid, _)| wid == item_id)
+        .map(|&(_, sid)| sid)
+}
+
+/// Returns the on-crit side-effect skill ID attached to a C4 Hero weapon (`3579..=3598`).
+#[inline]
+pub fn hero_weapon_crit_side_skill_id(item_id: i64) -> Option<i32> {
+    HERO_WEAPON_CRIT_SIDE_SKILLS
+        .iter()
+        .find(|&&(wid, _)| wid == item_id)
+        .map(|&(_, sid)| sid)
+}
 
 /// Parameterized Noblesse eligibility gate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -152,8 +267,67 @@ pub fn olympiad_window_open(minute_of_day: i64, start_hour: i64, end_hour: i64) 
     minute_of_day >= start_min && minute_of_day < end_min
 }
 
+/// Returns whether an Olympiad queue may start/continue pairing matches.
+/// Requires `min_participants` (`5` in C4) to open matching, then drains to `< 2`.
+#[inline]
+pub fn olympiad_queue_can_start(queue_len: usize, active: bool, min_participants: usize) -> bool {
+    let gate = min_participants.max(2);
+    if active {
+        queue_len >= 2
+    } else {
+        queue_len >= gate
+    }
+}
+
+/// Converts civil date `(year, month 1..=12, day 1..=31)` to days since `1970-01-01` (UTC).
+#[inline]
+fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let m = i64::from(month);
+    let d = i64::from(day);
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// Converts days since `1970-01-01` (UTC) to civil `(year, month 1..=12, day 1..=31)`.
+#[inline]
+fn civil_from_days(days: i64) -> (i64, u32, u32) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if m <= 2 { y + 1 } else { y };
+    (year, u32::try_from(m).unwrap_or(1), u32::try_from(d).unwrap_or(1))
+}
+
+/// Returns `(month_start_ms, next_month_start_ms)` anchored at `00:00:00 UTC`
+/// on the 1st of the calendar month containing `epoch_ms` (leap-year aware).
+#[inline]
+pub fn olympiad_month_bounds_utc(epoch_ms: i64) -> (i64, i64) {
+    const DAY_MS: i64 = 86_400_000;
+    let days = epoch_ms.div_euclid(DAY_MS);
+    let (year, month, _day) = civil_from_days(days);
+    let start_day = days_from_civil(year, month, 1);
+    let (next_year, next_month) = if month == 12 {
+        (year + 1, 1)
+    } else {
+        (year, month + 1)
+    };
+    let end_day = days_from_civil(next_year, next_month, 1);
+    (start_day.saturating_mul(DAY_MS), end_day.saturating_mul(DAY_MS))
+}
+
 /// Computes point transfer `(delta, winner_after, loser_after)` for a match result.
-/// Caps `delta` so winner/loser point conservation holds even near `i64::MAX`.
+/// Uses canonical C4 ceiling division `ceil(min(winner_points, loser_points) / divisor)`
+/// and caps `delta` so winner/loser point conservation holds even near `i64::MAX`.
 #[inline]
 pub fn olympiad_point_transfer(
     winner_points: i64,
@@ -163,7 +337,12 @@ pub fn olympiad_point_transfer(
     if divisor <= 0 || winner_points < 0 || loser_points < 0 {
         return (0, winner_points.max(0), loser_points.max(0));
     }
-    let raw_delta = winner_points.min(loser_points) / divisor;
+    let min_pts = winner_points.min(loser_points);
+    let raw_delta = if min_pts == 0 {
+        0
+    } else {
+        (min_pts - 1) / divisor + 1
+    };
     let delta = raw_delta.min(i64::MAX - winner_points);
     (delta, winner_points + delta, loser_points - delta)
 }
@@ -327,6 +506,66 @@ pub fn hero_weapon_item_flags(item_id: i64) -> Option<HeroWeaponItemFlags> {
     }
 }
 
+/// Whether `item_id` is the C4 Noblesse Tiara (`7694`, exempt from trade/drop/destroy/enchant).
+#[inline]
+pub fn is_noblesse_tiara_id(item_id: i64) -> bool {
+    item_id == NOBLESSE_TIARA_ITEM_ID
+}
+
+/// Whether `item_id` is the C4 Wings of Destiny Circlet (`6842`, Hero-only).
+#[inline]
+pub fn is_hero_circlet_id(item_id: i64) -> bool {
+    item_id == HERO_CIRCLET_ITEM_ID
+}
+
+/// C4 item policy flags for the Noblesse Tiara (`7694`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NoblesseTiaraItemFlags {
+    pub hair: bool,
+    pub noblesse: i64,
+    pub trade: i64,
+    pub drop: i64,
+    pub destruct: i64,
+}
+
+pub const NOBLESSE_TIARA_ITEM_FLAGS: NoblesseTiaraItemFlags = NoblesseTiaraItemFlags {
+    hair: true,
+    noblesse: 1,
+    trade: 0,
+    drop: 0,
+    destruct: 1,
+};
+
+/// Returns the C4 Noblesse Tiara flags if `item_id` is `7694`.
+#[inline]
+pub fn noblesse_tiara_item_flags(item_id: i64) -> Option<NoblesseTiaraItemFlags> {
+    is_noblesse_tiara_id(item_id).then_some(NOBLESSE_TIARA_ITEM_FLAGS)
+}
+
+/// C4 item policy flags for the Wings of Destiny Circlet (`6842`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeroCircletItemFlags {
+    pub hero: i64,
+    pub trade: i64,
+    pub drop: i64,
+    pub destruct: i64,
+    pub enchant: i64,
+}
+
+pub const HERO_CIRCLET_ITEM_FLAGS: HeroCircletItemFlags = HeroCircletItemFlags {
+    hero: 1,
+    trade: 0,
+    drop: 0,
+    destruct: 1,
+    enchant: 0,
+};
+
+/// Returns the C4 Wings of Destiny Circlet flags if `item_id` is `6842`.
+#[inline]
+pub fn hero_circlet_item_flags(item_id: i64) -> Option<HeroCircletItemFlags> {
+    is_hero_circlet_id(item_id).then_some(HERO_CIRCLET_ITEM_FLAGS)
+}
+
 /// Season-reset outcome for one Olympiad participant row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OlympiadResetRowOutcome {
@@ -387,8 +626,27 @@ mod tests {
 
         assert_eq!(olympiad_point_transfer(180, 90, 3), (30, 210, 60));
         assert_eq!(olympiad_point_transfer(90, 180, 3), (30, 120, 150));
-        assert_eq!(olympiad_point_transfer(5, 2, 3), (0, 5, 2));
+        assert_eq!(olympiad_point_transfer(1, 1, 3), (1, 2, 0));
+        assert_eq!(olympiad_point_transfer(2, 2, 3), (1, 3, 1));
+        assert_eq!(olympiad_point_transfer(5, 2, 3), (1, 6, 1));
+        assert_eq!(olympiad_point_transfer(3, 3, 3), (1, 4, 2));
+        assert_eq!(olympiad_point_transfer(4, 4, 3), (2, 6, 2));
+        assert_eq!(olympiad_point_transfer(0, 10, 3), (0, 0, 10));
         assert_eq!(olympiad_point_transfer(100, -5, 3), (0, 100, 0));
+        assert!(!olympiad_queue_can_start(4, false, OLYMPIAD_MIN_PARTICIPANTS));
+        assert!(olympiad_queue_can_start(5, false, OLYMPIAD_MIN_PARTICIPANTS));
+        assert!(olympiad_queue_can_start(2, true, OLYMPIAD_MIN_PARTICIPANTS));
+        assert!(!olympiad_queue_can_start(1, true, OLYMPIAD_MIN_PARTICIPANTS));
+        // Feb 2024 (leap year, 29 days)
+        let (feb24_s, feb24_e) = olympiad_month_bounds_utc(days_from_civil(2024, 2, 15) * 86_400_000);
+        assert_eq!((feb24_e - feb24_s) / 86_400_000, 29);
+        // Feb 2025 (non-leap year, 28 days)
+        let (feb25_s, feb25_e) = olympiad_month_bounds_utc(days_from_civil(2025, 2, 15) * 86_400_000);
+        assert_eq!((feb25_e - feb25_s) / 86_400_000, 28);
+        // Dec 2026 -> Jan 2027 rollover (31 days)
+        let (dec_s, dec_e) = olympiad_month_bounds_utc(days_from_civil(2026, 12, 31) * 86_400_000 + 3_600_000);
+        assert_eq!((dec_e - dec_s) / 86_400_000, 31);
+        assert_eq!(dec_e, days_from_civil(2027, 1, 1) * 86_400_000);
 
         assert_eq!(olympiad_point_exchange(40), (false, 40, 40_000));
         assert_eq!(olympiad_point_exchange(41), (true, 41, 41_000));
@@ -519,5 +777,37 @@ mod tests {
                 olympiad_lose_count: 0,
             }
         );
+
+        // Non-classed win bonus and forbidden item/skill/weapon guards.
+        assert_eq!(olympiad_match_win_gate_passes("non_classed"), 50);
+        assert_eq!(olympiad_match_win_gate_passes("classed"), 0);
+        assert_eq!(olympiad_match_win_gate_passes("draw"), 0);
+        assert_eq!(OLYMPIAD_FORBIDDEN_SKILL_IDS.len(), 17);
+        assert!(is_olympiad_forbidden_skill(1016));
+        assert!(is_olympiad_forbidden_skill(1050));
+        assert!(is_olympiad_forbidden_skill(1254));
+        assert!(is_olympiad_forbidden_skill(1255));
+        assert!(!is_olympiad_forbidden_skill(1177));
+        assert!(is_olympiad_forbidden_weapon(6611));
+        assert!(is_olympiad_forbidden_weapon(6621));
+        assert!(!is_olympiad_forbidden_weapon(6610));
+        assert!(is_olympiad_forbidden_item(736));
+        assert!(is_olympiad_forbidden_item(737));
+        assert!(is_olympiad_forbidden_item(6611));
+        assert!(!is_olympiad_forbidden_item(1463));
+
+        // Hero Infinity weapon passive & crit-side skill mappings.
+        assert_eq!(HERO_WEAPON_PASSIVE_SKILLS.len(), 11);
+        assert_eq!(HERO_WEAPON_CRIT_SIDE_SKILLS.len(), 10);
+        assert_eq!(hero_weapon_passive_skill_id(6611), Some(3578));
+        assert_eq!(hero_weapon_passive_skill_id(6612), Some(3582));
+        assert_eq!(hero_weapon_passive_skill_id(6621), Some(3591));
+        assert_eq!(hero_weapon_passive_skill_id(6610), None);
+        assert_eq!(hero_weapon_crit_side_skill_id(6611), Some(3579));
+        assert_eq!(hero_weapon_crit_side_skill_id(6612), None);
+        assert_eq!(hero_weapon_crit_side_skill_id(6614), Some(3598));
+        assert_eq!(hero_weapon_crit_side_skill_id(6621), Some(3592));
+        assert!(!C4_ACTIVE_HERO_SKILL_GRANT);
+        assert_eq!(HERO_CIRCLET_ITEM_ID, 6842);
     }
 }

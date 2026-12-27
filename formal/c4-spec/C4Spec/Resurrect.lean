@@ -7,8 +7,10 @@ Clean-room exact-rational model of the C4 resurrection family (Goal v13 final
 reference model; clean-core runtime adoption is tracked separately):
 
 * Resurrection (1016) and Mass Resurrection (1254) EXP recovery percent:
-  `restore = clamp(base * witMod, base, min(base + 20, 100))` for `0 < base < 100`,
-  with `base >= 100` returning `100` and `base <= 0` returning `0`;
+  `restore = clamp(base * witMod, 0, 100)` when `witMod < 1` (`WIT < 20`), and
+  `restore = clamp(base * witMod, base, min(base + 20, 100))` when `1 ≤ witMod`
+  (`WIT ≥ 20`), for `0 < base < 100`, with `base >= 100` returning `100` (when
+  `1 ≤ witMod`) and `base <= 0` returning `0`;
 * the WIT-scaling scope: only 1016/1254 are WIT-scaled, while scrolls
   2014/2049/2062 and pet 2179 use raw base power;
 * C4 WIT factor table `1 + wit_bonus/100` (WIT 1 = 0.40, WIT 20 = 1.00,
@@ -21,10 +23,11 @@ reference model; clean-core runtime adoption is tracked separately):
 * pet revive lost-EXP restore `round(lostExp * clamp(recovery, 0, 100) / 100)`
   and its WIT-factor form `petReviveRestoredExpWit`.
 
-The lower clamp is `base` as fixed by the spec rule: the caster's WIT scaling
-never reduces recovery below the spell's base percentage. The exact rational
-formulas and the selection/lifecycle contracts are modelled here; the skill
-base-power lookup is data and is pinned by oracle vectors. -/
+When `WIT < 20` (`witMod < 1`), recovery scales below `base` clamped to `[0, 100]`;
+when `WIT ≥ 20` (`1 ≤ witMod`), recovery is floored at `base` and capped at
+`min(base + 20, 100)`. The exact rational formulas and the selection/lifecycle
+contracts are modelled here; the skill base-power lookup is data and is pinned
+by oracle vectors. -/
 
 namespace C4Spec.Resurrect
 
@@ -43,9 +46,12 @@ def clampBetween (x lo hi : Rat) : Rat :=
 def resurrectCap (base : Rat) : Rat :=
   if base + 20 ≤ 100 then base + 20 else 100
 
-/-- Resurrection EXP recovery percent with caster WIT modifier scaling. -/
+/-- Resurrection EXP recovery percent with caster WIT modifier scaling.
+When `witMod < 1` (`WIT < 20`), scales below `base` clamped to `[0, 100]`.
+When `1 ≤ witMod` (`WIT >= 20`), floors at `base` and caps at `min(base + 20, 100)`. -/
 def resurrectRestorePct (base witMod : Rat) : Rat :=
   if base ≤ 0 then 0
+  else if witMod < 1 then clampBetween (base * witMod) 0 100
   else if 100 ≤ base then 100
   else clampBetween (base * witMod) base (resurrectCap base)
 

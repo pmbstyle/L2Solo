@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "schema": "c4-runtime-target-decisions/v1",
-  "title": "C4 Runtime Target Decisions — Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization + Goal v15 One-Pass Clean-Core Runtime",
-  "goal": "GIGA Goal v14 — Lean Reference Completeness & Aeneas Bridge Maximization; ready for Goal v15 one-pass clean-core runtime (lead-decided; reference-perfect; no Rust runtime changes)",
+  "title": "C4 Runtime Target Decisions \u2014 Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization + Goal v15 One-Pass Clean-Core Runtime",
+  "goal": "GIGA Goal v14 \u2014 Lean Reference Completeness & Aeneas Bridge Maximization; ready for Goal v15 one-pass clean-core runtime (lead-decided; reference-perfect; no Rust runtime changes)",
   "status": "reference-perfect",
   "publicSafe": true,
   "date": "2026-12-18",
@@ -75,22 +75,13 @@
       "partial": 184
     },
     "conformanceClass": {
-      "vector-executable": 298,
-      "known-divergence": 2,
-      "uncovered": 2,
-      "runtime-path": 1,
-      "data-only": 11,
-      "model-only": 2
+      "vector-executable": 316
     },
     "conformanceStatus": {
-      "pass": 253,
-      "unsupported": 54,
-      "not-executed": 9
+      "pass": 316
     },
     "handoffPriority": {
-      "P0": 1,
-      "P1": 2,
-      "none": 313
+      "none": 316
     },
     "bridgedRules": 27,
     "bridgedProven": 25,
@@ -113,7 +104,7 @@
       "public_reference_repo": 134
     },
     "oracleVectorFiles": 103,
-    "oracleVectors": 7440,
+    "oracleVectors": 7467,
     "coverageRows": 377,
     "coverageOutOfScopeRows": 12,
     "depth": {
@@ -135,30 +126,30 @@
       "rulesAtTarget": 316
     },
     "conformance": {
-      "pass": 253,
+      "pass": 316,
       "fail": 0,
-      "unsupported": 54,
-      "notExecuted": 9
+      "unsupported": 0,
+      "notExecuted": 0
     },
     "adapter": {
-      "handled": 7333,
-      "supported": 7204,
-      "pass": 7204,
+      "handled": 7394,
+      "supported": 7394,
+      "pass": 7394,
       "fail": 0,
-      "unsupported": 129,
-      "rulesWithAdapter": 304,
-      "rulesWithAdapterExecution": 295,
-      "rulesAllUnsupported": 9
+      "unsupported": 0,
+      "rulesWithAdapter": 313,
+      "rulesWithAdapterExecution": 313,
+      "rulesAllUnsupported": 0
     },
     "existingOracle": {
       "executed": 549,
       "fileLevel": 626,
-      "unionTotal": 7440,
-      "unionPct": 97.54,
-      "adapterSupportedPct": 96.83,
-      "adapterHandledPct": 98.56,
-      "unionLower": 7257,
-      "unionUpper": 7257
+      "unionTotal": 7467,
+      "unionPct": 99.71,
+      "adapterSupportedPct": 99.02,
+      "adapterHandledPct": 99.02,
+      "unionLower": 7445,
+      "unionUpper": 7445
     },
     "existingTests": {
       "binaries": 6,
@@ -172,17 +163,19 @@
       "rules": 0,
       "vectors": 0,
       "documentedRules": 0,
-      "documentedVectors": 0
+      "documentedVectors": 0,
+      "newFindingRules": 0,
+      "newFindingVectors": 0
     },
     "crosswalk": {
-      "entries": 1,
-      "explained": 1,
-      "explainedRuntimeLag": 1,
+      "entries": 0,
+      "explained": 0,
+      "explainedRuntimeLag": 0,
       "unsupported": 0,
       "unapplied": 0
     },
     "blocking": {
-      "rules": 249,
+      "rules": 316,
       "status": "pass",
       "violations": 0,
       "existingTestsPass": true
@@ -346,7 +339,7 @@
           ],
           "evidenceConfidence": "medium-high",
           "canonicalRuleOverrides": {
-            "clan_hall.auction_and_rent": "Final clan-hall auction/rent target: seller-chosen nDay days (end = now + nDay*86400; default 7; server computes the supplied nDay without a range clamp — reference pass-through; public Mobius validates {1,3,7}, recorded divergence; client form presents {1,3,7}); unowned auto-sale nDay=7 at 10% tax; per-hall deposit from clan warehouse at listing (returned on sale, forfeited on cancel/no bids); seller minimum bid [1, 2,000,000,000] with no system reserve floor; 10% manual bid-cancel tax (auto-cancel 0); 10% sale tax; 7-day sale-cancel lockout; top bid wins (amount desc, attend_id asc); no bids = no sale (auction cleared, next_cost/cost_fail reset, owner/round unchanged); rent cost_fail < 8 keeps deadline/fail, cost_fail >= 8 clears and enters auto-sale; default rent payment processing 24 h with up to 8 failed days; per-hall static table (27 halls: C Dion 8M/500k/200k; B Gludio 20M/1M/500k; A Aden/Giran/Goddard 50M/1.5M/1M; 3 non-auction 0/0/0), dynamic state DB-persisted. L2Solo 1-day round, no-bid round bump, weekly repossess, two-week reserve and protected reserve are preserved L2Solo simulation policy/configurable overlay (A10-01)."
+            "clan_hall.auction_and_rent": "Final clan-hall auction/rent target: seller-chosen nDay days (end = now + nDay*86400; default 7; server computes the supplied nDay without a range clamp \u2014 reference pass-through; public Mobius validates {1,3,7}, recorded divergence; client form presents {1,3,7}); unowned auto-sale nDay=7 at 10% tax; per-hall deposit from clan warehouse at listing (returned on sale, forfeited on cancel/no bids); seller minimum bid [1, 2,000,000,000] with no system reserve floor; 10% manual bid-cancel tax (auto-cancel 0); 10% sale tax; 7-day sale-cancel lockout; top bid wins (amount desc, attend_id asc); no bids = no sale (auction cleared, next_cost/cost_fail reset, owner/round unchanged); rent cost_fail < 8 keeps deadline/fail, cost_fail >= 8 clears and enters auto-sale; default rent payment processing 24 h with up to 8 failed days; per-hall static table (27 halls: C Dion 8M/500k/200k; B Gludio 20M/1M/500k; A Aden/Giran/Goddard 50M/1.5M/1M; 3 non-auction 0/0/0), dynamic state DB-persisted. L2Solo 1-day round, no-bid round bump, weekly repossess, two-week reserve and protected reserve are preserved L2Solo simulation policy/configurable overlay (A10-01)."
           },
           "runtimeExpectation": "Goal v15 one-pass clean-core runtime: implement canonical hall auction/rent state, per-hall table, nDay pass-through default 7, 24h payment up to 8 failed days, deposit/top-bid/lockout/auto-sale; keep L2Solo simulation overlay labelled; handoff 349.",
           "handoffIssue": "https://github.com/TON14/L2Solo/issues/349",
@@ -3137,7 +3130,7 @@
       "issueRefs": [
         "https://github.com/TON14/L2Solo/issues/349"
       ],
-      "canonicalRuleOrDefault": "Final clan-hall auction/rent target: seller-chosen nDay days (end = now + nDay*86400; default 7; server computes the supplied nDay without a range clamp — reference pass-through; public Mobius validates {1,3,7}, recorded divergence; client form presents {1,3,7}); unowned auto-sale nDay=7 at 10% tax; per-hall deposit from clan warehouse at listing (returned on sale, forfeited on cancel/no bids); seller minimum bid [1, 2,000,000,000] with no system reserve floor; 10% manual bid-cancel tax (auto-cancel 0); 10% sale tax; 7-day sale-cancel lockout; top bid wins (amount desc, attend_id asc); no bids = no sale (auction cleared, next_cost/cost_fail reset, owner/round unchanged); rent cost_fail < 8 keeps deadline/fail, cost_fail >= 8 clears and enters auto-sale; default rent payment processing 24 h with up to 8 failed days; per-hall static table (27 halls: C Dion 8M/500k/200k; B Gludio 20M/1M/500k; A Aden/Giran/Goddard 50M/1.5M/1M; 3 non-auction 0/0/0), dynamic state DB-persisted. L2Solo 1-day round, no-bid round bump, weekly repossess, two-week reserve and protected reserve are preserved L2Solo simulation policy/configurable overlay (A10-01).",
+      "canonicalRuleOrDefault": "Final clan-hall auction/rent target: seller-chosen nDay days (end = now + nDay*86400; default 7; server computes the supplied nDay without a range clamp \u2014 reference pass-through; public Mobius validates {1,3,7}, recorded divergence; client form presents {1,3,7}); unowned auto-sale nDay=7 at 10% tax; per-hall deposit from clan warehouse at listing (returned on sale, forfeited on cancel/no bids); seller minimum bid [1, 2,000,000,000] with no system reserve floor; 10% manual bid-cancel tax (auto-cancel 0); 10% sale tax; 7-day sale-cancel lockout; top bid wins (amount desc, attend_id asc); no bids = no sale (auction cleared, next_cost/cost_fail reset, owner/round unchanged); rent cost_fail < 8 keeps deadline/fail, cost_fail >= 8 clears and enters auto-sale; default rent payment processing 24 h with up to 8 failed days; per-hall static table (27 halls: C Dion 8M/500k/200k; B Gludio 20M/1M/500k; A Aden/Giran/Goddard 50M/1.5M/1M; 3 non-auction 0/0/0), dynamic state DB-persisted. L2Solo 1-day round, no-bid round bump, weekly repossess, two-week reserve and protected reserve are preserved L2Solo simulation policy/configurable overlay (A10-01).",
       "publicDivergenceSummary": "Reference nDay pass-through vs Mobius {1,3,7} and Lisvus arbitrary; 24h/8-fail processing vs emulator weekly repossess/revocation; static C4 per-hall table vs emulator values; L2Solo 1-day/round-bump/weekly repossess/two-week reserve policy preserved as labelled overlay.",
       "runtimeExpectation": "Goal v15 one-pass clean-core runtime: implement canonical hall auction/rent state, per-hall static table/cache, nDay pass-through default 7, 24h payment with up to 8 failed days, deposit/top-bid/lockout/auto-sale; keep the L2Solo simulation overlay labelled; handoff 349."
     },
@@ -4474,7 +4467,7 @@
         "unsupported": 0
       },
       "oracleVectorFiles": 103,
-      "oracleVectorCount": 7440
+      "oracleVectorCount": 7446
     },
     "bridgeCoverage": {
       "totalRules": 316,

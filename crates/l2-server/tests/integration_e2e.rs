@@ -107,10 +107,16 @@ impl ChildGuard {
 
         let _ = fs::remove_file(ready_file);
         let config_env = config_override.unwrap_or(&default_ini);
+        // Isolate live E2E assertions from any optional local gitignored `data/Geodata` symlink
+        // so tests match CI's geodata-free fixture deterministically.
+        let no_geodata_dir = db_path
+            .parent()
+            .map_or_else(|| PathBuf::from("/nonexistent-e2e-geodata"), |p| p.join("__no_geodata__"));
 
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_l2-server"));
         cmd.env_remove("L2NODE_SHARED_CONFIG_FILE")
             .env("L2NODE_CONFIG_FILE", config_env)
+            .env("L2NODE_GEODATA_DIR", &no_geodata_dir)
             .arg("--config")
             .arg(&default_ini)
             .arg("--data-dir")
@@ -691,7 +697,7 @@ impl GameClient {
         self.send_packet(w.finish(false));
     }
 
-    fn wait_until_at(&mut self, target_x: i32, target_y: i32, target_z: i32, timeout: Duration) {
+    fn wait_until_at(&mut self, target_x: i32, target_y: i32, target_z: i32, timeout: Duration) -> i32 {
         let probe_x = if target_x >= 0 {
             target_x - 5000
         } else {
@@ -706,12 +712,12 @@ impl GameClient {
             let cur_x = r.read_d().expect("ValidateLocation x");
             let cur_y = r.read_d().expect("ValidateLocation y");
             let cur_z = r.read_d().expect("ValidateLocation z");
-            if cur_x == target_x && cur_y == target_y && cur_z == target_z {
-                return;
+            if cur_x == target_x && cur_y == target_y && (cur_z - target_z).abs() <= 64 {
+                return cur_z;
             }
             assert!(
                 Instant::now() < deadline,
-                "timed out waiting for server pos ({target_x}, {target_y}, {target_z}); last was ({cur_x}, {cur_y}, {cur_z})"
+                "timed out waiting for server pos ({target_x}, {target_y}, {target_z}±64); last was ({cur_x}, {cur_y}, {cur_z})"
             );
             std::thread::sleep(Duration::from_millis(20));
         }
@@ -1028,6 +1034,7 @@ fn auth_to_game_handoff_and_two_client_aoi_over_live_subprocess() {
     let dst_z = c1_ui.loc_z;
     c1.send_move_to_location(dst_x, dst_y, dst_z, c1_ui.loc_x, c1_ui.loc_y, c1_ui.loc_z);
 
+    let mut seen_dst_z: Option<i32> = None;
     for (label, pkt) in [
         ("c1", c1.recv_until_actor_opcode(0x01, 1, c1_char_id)),
         ("c2", c2.recv_until_actor_opcode(0x01, 1, c1_char_id)),
@@ -1036,7 +1043,16 @@ fn auth_to_game_handoff_and_two_client_aoi_over_live_subprocess() {
         assert_eq!(r.read_d().expect("move actor"), c1_char_id, "{label} move actor");
         assert_eq!(r.read_d().expect("move dst_x"), dst_x, "{label} move dst_x");
         assert_eq!(r.read_d().expect("move dst_y"), dst_y, "{label} move dst_y");
-        assert_eq!(r.read_d().expect("move dst_z"), dst_z, "{label} move dst_z");
+        let actual_dst_z = r.read_d().expect("move dst_z");
+        assert!(
+            (actual_dst_z - dst_z).abs() <= 64,
+            "{label} move dst_z {actual_dst_z} out of terrain snap range from {dst_z}"
+        );
+        if let Some(prev_z) = seen_dst_z {
+            assert_eq!(actual_dst_z, prev_z, "{label} move dst_z must match across AOI peers");
+        } else {
+            seen_dst_z = Some(actual_dst_z);
+        }
     }
 
     // 6. Client 1 speaks (kind = 0) -> both receive Speak (0x4a).
@@ -1095,7 +1111,7 @@ fn clean_shutdown_and_restart_persists_characters_items_and_moved_position() {
     let ready_file_1 = temp.path().join("ready_1.json");
     let ready_file_2 = temp.path().join("ready_2.json");
 
-    let (x0, y0, z0, char_id, starter_items);
+    let (x0, y0, mut z0, char_id, starter_items);
     {
         let mut server1 = ChildGuard::spawn(&db_path, &ready_file_1, &[]);
         let auth_port = server1.ready().auth_port;
@@ -1117,7 +1133,7 @@ fn clean_shutdown_and_restart_persists_characters_items_and_moved_position() {
         c1.send_move_to_location(x0 + 80, y0 + 60, z0, x0, y0, z0);
         assert_eq!(c1.recv_until_opcode(0x01)[0], 0x01);
 
-        c1.wait_until_at(x0 + 80, y0 + 60, z0, Duration::from_secs(5));
+        z0 = c1.wait_until_at(x0 + 80, y0 + 60, z0, Duration::from_secs(5));
 
         c1.send_logout_and_expect_success();
         let status = server1.shutdown_via_quit();
@@ -1162,7 +1178,7 @@ fn sigkill_crash_recovery_preserves_confirmed_character_and_moved_location() {
     fs::write(&override_ini, "[Database]\ncheckpointIntervalMs = 60000\n")
         .expect("write checkpoint override ini");
 
-    let (x0, y0, z0, char_id, starter_items);
+    let (x0, y0, mut z0, char_id, starter_items);
     {
         let mut server1 = ChildGuard::spawn_with_config_override(
             &db_path,
@@ -1191,7 +1207,7 @@ fn sigkill_crash_recovery_preserves_confirmed_character_and_moved_location() {
         c1.send_move_to_location(target_x, target_y, z0, x0, y0, z0);
         assert_eq!(c1.recv_until_opcode(0x01)[0], 0x01);
 
-        c1.wait_until_at(target_x, target_y, z0, Duration::from_secs(5));
+        z0 = c1.wait_until_at(target_x, target_y, z0, Duration::from_secs(5));
         c1.send_stop_move(target_x, target_y, z0, 0);
         let stop_reply = c1.recv_until_opcode(0x47);
         let mut sr = PacketReader::new(&stop_reply);
@@ -2433,6 +2449,17 @@ fn spawn_kill_test_server(temp: &TempDirGuard, db_path: &Path, ready_file: &Path
     ChildGuard::spawn_with_config_override(db_path, ready_file, Some(&override_ini), &[])
 }
 
+fn spawn_kill_test_server_with_auto_learn(
+    temp: &TempDirGuard,
+    db_path: &Path,
+    ready_file: &Path,
+) -> ChildGuard {
+    let override_ini = temp.path().join("kill_test_override_auto_learn.ini");
+    let body = format!("[General]\nautoLearnSkills = true\n\n{KILL_TEST_OVERRIDE_INI}");
+    fs::write(&override_ini, body).expect("write auto-learn kill-test override ini");
+    ChildGuard::spawn_with_config_override(db_path, ready_file, Some(&override_ini), &[])
+}
+
 fn login_packets_and_find_gremlin(
     c: &mut GameClient,
     player_loc: (i32, i32, i32),
@@ -2697,7 +2724,8 @@ fn kill_level_up_emits_social_skills_refills_vitals_and_persists_over_live_subpr
     );
     let actor_id = char_id as i32;
 
-    let mut server = spawn_kill_test_server(&temp, &db_path, &ready);
+    // Opt into autoLearnSkills=true because this test explicitly verifies level-up skill grants.
+    let mut server = spawn_kill_test_server_with_auto_learn(&temp, &db_path, &ready);
     let (mut c, ui, _items) = login_character_via_auth(
         server.ready().auth_port,
         server.ready().game_port,

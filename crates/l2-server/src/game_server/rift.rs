@@ -12,10 +12,12 @@ use std::sync::{Arc, Mutex};
 use l2_c4_protocol::game_responses::{
     encode_action_failed, encode_speak, encode_teleport_to_location,
 };
-use l2_hot_world_core::FLAG_ALIVE;
+use l2_hot_world_core::{FLAG_ALIVE, FLAG_HOSTILE, FLAG_NPC};
+use crate::data_loader::{LoadedWorldData, NpcTemplate};
 use l2_siege_core::rift::{
     is_dimension_keeper_npc, is_rift_npc, is_rift_post_npc, validate_rift_entry,
-    validate_rift_passage, RiftBracket, RiftChangeRoomError, RiftEntryInput, RiftRoomMove,
+    validate_rift_passage, RiftBracket, RiftChangeRoomError, RiftEntryError, RiftEntryInput,
+    RiftRoomMove,
     RiftRoomState, RiftTickOutcome, DIMENSION_FRAGMENT_ID, RIFT_MIN_PARTY_SIZE, RIFT_OUTPOST,
 };
 
@@ -31,9 +33,17 @@ const RIFT_TICK_INTERVAL_MS: i64 = 1_000;
 const NPC_INTERACT_RANGE_3D: f64 = 250.0;
 
 /// Runtime Dimensional Rift state stored on `WorldSim`.
+/// Dynamic NPC handles spawned inside one active Dimensional Rift room.
+#[derive(Default)]
+pub(super) struct RiftRoomNpcs {
+    pub post_npc_id: Option<u32>,
+    pub mob_ids: Vec<u32>,
+}
+
 #[derive(Default)]
 pub(super) struct RiftState {
     pub rooms: BTreeMap<u64, RiftRoomState>,
+    pub room_npcs: BTreeMap<u64, RiftRoomNpcs>,
     /// Parties flagged for deferred exit after a full wipe during `death::on_player_died`.
     pub pending_wipe_exits: Vec<u64>,
     pub show_monster_level: bool,
@@ -156,6 +166,11 @@ fn move_member_entity(
         session.skill_approach = None;
         session.pickup_approach = None;
         session.combat.reset();
+        session.active_npc_talk = None;
+        session.active_npc_shop = None;
+        session.active_npc_sell_shop = None;
+        session.active_warehouse = None;
+        session.active_multisell = None;
         session.in_rift = in_rift;
     }
     let tp_pkt = encode_teleport_to_location(player_id as i32, dest.0, dest.1, dest.2, head);
@@ -197,6 +212,314 @@ fn teleport_party_to(
     }
 }
 
+fn despawn_rift_npc_ids(
+    state: &mut WorldState,
+    npc_ids: &[u32],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    for &npc_id in npc_ids {
+        state.npc_world.remove_npc_runtime_state(npc_id);
+        state.hot_world.remove_entity(npc_id);
+        state.aoi_grid.remove(npc_id);
+        let del_pkt = l2_c4_protocol::game_responses::encode_delete_ob(npc_id as i32);
+        let npc_i32 = npc_id as i32;
+        for (&cid, session) in state.sessions.iter_mut() {
+            if session.target_id == Some(npc_i32) {
+                session.target_id = None;
+            }
+            if session.known_npcs.remove(&npc_id) {
+                if let Some(framed) = session.frame_outbound(&del_pkt) {
+                    outbound.push(OutboundCmd::Send(cid, framed));
+                }
+            }
+        }
+    }
+}
+
+fn despawn_room_npcs(
+    state: &mut WorldState,
+    party_id: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(npcs) = state.sim.rift.room_npcs.remove(&party_id) else {
+        return;
+    };
+    let mut ids = npcs.mob_ids;
+    if let Some(pid) = npcs.post_npc_id {
+        ids.push(pid);
+    }
+    if !ids.is_empty() {
+        despawn_rift_npc_ids(state, &ids, outbound);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn spawn_dynamic_rift_npc(
+    state: &mut WorldState,
+    tmpl: Arc<NpcTemplate>,
+    x: i32,
+    y: i32,
+    z: i32,
+    head: i32,
+    hostile: bool,
+    aoi_radius: f64,
+    show_monster_level: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> Option<u32> {
+    let npc_id = state.npc_world.allocate_id();
+    let max_hp = tmpl.effective_max_hp() as f32;
+    let flags = if hostile {
+        FLAG_ALIVE | FLAG_NPC | FLAG_HOSTILE
+    } else {
+        FLAG_ALIVE | FLAG_NPC
+    };
+    let now_u64 = state.wall_clock.now_ms();
+    let spec = EntitySpec {
+        entity_id: npc_id,
+        flags,
+        hp: max_hp,
+        max_hp,
+        mp: tmpl.max_mp as f32,
+        max_mp: tmpl.max_mp as f32,
+        cp: 0.0,
+        max_cp: 0.0,
+        hp_regen: (tmpl.rev_hp / 3.0) as f32,
+        mp_regen: (tmpl.rev_mp / 3.0) as f32,
+        cp_regen: 0.0,
+        x: x as f32,
+        y: y as f32,
+        z: z as f32,
+        move_speed: tmpl.run_spd as f32,
+        aggro_radius: if hostile { if tmpl.raid_boss { 220.0 } else { 120.0 } } else { 0.0 },
+        aggro_eligible_at_ms: now_u64,
+        lod_tier: 0,
+    };
+    if state.hot_world.upsert_entity(spec).is_err() {
+        return None;
+    }
+    state.aoi_grid.upsert(npc_id, f64::from(x), f64::from(y));
+    state.npc_world.npcs.insert(
+        npc_id,
+        NpcInstance {
+            id: npc_id,
+            template: tmpl,
+            blueprint: None,
+            head,
+            dead: false,
+            state_run: false,
+            show_summon_animation: false,
+            state_attack: false,
+            combat: None,
+            spoil: None,
+            sown: None,
+            home_x: x,
+            home_y: y,
+            home_z: z,
+        },
+    );
+    super::aoi::notify_npc_spawned_to_nearby(
+        state,
+        npc_id,
+        f64::from(x),
+        f64::from(y),
+        aoi_radius,
+        show_monster_level,
+        outbound,
+    );
+    Some(npc_id)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn synthetic_npc_template(
+    self_id: u32,
+    name: &str,
+    title: &str,
+    kind: &str,
+) -> NpcTemplate {
+    NpcTemplate {
+        self_id,
+        display_id: None,
+        kind: kind.to_string(),
+        name: name.to_string(),
+        title: title.to_string(),
+        level: 70,
+        hostile: false,
+        raid_boss: false,
+        base_str: 40,
+        base_dex: 30,
+        base_con: 43,
+        base_int: 21,
+        base_wit: 20,
+        base_men: 10,
+        p_atk: 688.863725587608,
+        p_atk_rnd: 30.0,
+        p_def: 295.91597408024,
+        m_atk: 470.404627426724,
+        m_def: 216.538467292763,
+        accur: 4.75,
+        evasion: 0.0,
+        crit: 0.0,
+        atk_spd: 253,
+        cast_spd: 333,
+        atk_radius: 40,
+        walk_spd: 80,
+        run_spd: 120,
+        max_hp: 2444.46818899627,
+        max_mp: 1345.8,
+        rev_hp: 7.5,
+        rev_mp: 2.7,
+        corpse_time_ms: 7000,
+        radius: 8.0,
+        size: 25.0,
+        weapon: 0,
+        shield: 0,
+        armor: 0,
+        reuse_time: 0,
+        exp: 0.1,
+        sp: 10,
+        strong_type_max_hp_mul: 1.0,
+        strong_type_skill_ids: Vec::new(),
+        race: String::new(),
+        undead: false,
+        passive_damage_modifiers: Default::default(),
+    }
+}
+
+fn spawn_rift_room_contents(
+    world_data: &LoadedWorldData,
+    state: &mut WorldState,
+    party_id: u64,
+    bracket: RiftBracket,
+    dest: (i32, i32, i32),
+    in_boss_room: bool,
+    aoi_radius: f64,
+    show_monster_level: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    despawn_room_npcs(state, party_id, outbound);
+
+    let post_id = bracket.post_npc_id();
+    let post_tmpl = world_data
+        .npc_templates
+        .get(&post_id)
+        .cloned()
+        .unwrap_or_else(|| {
+            Arc::new(synthetic_npc_template(
+                post_id,
+                &format!("Rift Post {}", bracket.label()),
+                "",
+                "Npc",
+            ))
+        });
+    let post_npc_id = spawn_dynamic_rift_npc(
+        state,
+        post_tmpl,
+        dest.0 + 60,
+        dest.1,
+        dest.2,
+        0,
+        false,
+        aoi_radius,
+        show_monster_level,
+        outbound,
+    );
+
+    let (min_lvl, max_lvl) = bracket.level_range();
+    let mut mob_ids = Vec::new();
+    if in_boss_room {
+        let boss_id = bracket.boss_npc_id();
+        let boss_tmpl = world_data
+            .npc_templates
+            .get(&boss_id)
+            .cloned()
+            .unwrap_or_else(|| {
+                let mut t = synthetic_npc_template(
+                    boss_id,
+                    "Anakazel",
+                    "Rift Boss",
+                    "RaidBoss",
+                );
+                t.level = max_lvl;
+                t.hostile = true;
+                t.raid_boss = true;
+                t.max_hp = 12_000.0 + f64::from(bracket.index()) * 8_000.0;
+                t.p_atk = 180.0 + f64::from(bracket.index()) * 140.0;
+                t.p_def = 140.0 + f64::from(bracket.index()) * 70.0;
+                t.m_def = 120.0 + f64::from(bracket.index()) * 60.0;
+                t.corpse_time_ms = 5_000;
+                Arc::new(t)
+            });
+        if let Some(id) = spawn_dynamic_rift_npc(
+            state,
+            boss_tmpl,
+            dest.0 - 120,
+            dest.1 + 80,
+            dest.2,
+            0,
+            true,
+            aoi_radius,
+            show_monster_level,
+            outbound,
+        ) {
+            mob_ids.push(id);
+        }
+    } else {
+        let wave_offsets = [(-90, 0), (140, 210), (-140, 220), (0, -240)];
+        // Real C4 Catacomb/Purgatory monster templates so wire display IDs exist in client npcgrp.dat.
+        let wave_id = match bracket {
+            RiftBracket::Recruit => 1141,   // Catacomb Serpent (Lv 28)
+            RiftBracket::Soldier => 1148,   // Catacomb Liviona (Lv 44)
+            RiftBracket::Officer => 1152,   // Purgatory Wisp (Lv 53)
+            RiftBracket::Captain => 1156,   // Purgatory Shadow (Lv 61)
+            RiftBracket::Commander => 1159, // Purgatory Gargoyle (Lv 68)
+            RiftBracket::Hero => 1160,      // Purgatory Liviona (Lv 71)
+        };
+        let mob_tmpl = world_data
+            .npc_templates
+            .get(&wave_id)
+            .cloned()
+            .unwrap_or_else(|| {
+                let mut t = synthetic_npc_template(
+                    wave_id,
+                    &format!("Rift Invader {}", bracket.label()),
+                    "",
+                    "Monster",
+                );
+                t.display_id = Some(wave_id);
+                t.level = min_lvl;
+                t.hostile = true;
+                t.max_hp = 260.0 + f64::from(bracket.index()) * 350.0;
+                t.p_atk = 28.0 + f64::from(bracket.index()) * 32.0;
+                t.p_def = 85.0 + f64::from(bracket.index()) * 45.0;
+                t.m_def = 75.0 + f64::from(bracket.index()) * 40.0;
+                t.corpse_time_ms = 3_000;
+                Arc::new(t)
+            });
+        for (dx, dy) in wave_offsets {
+            if let Some(id) = spawn_dynamic_rift_npc(
+                state,
+                Arc::clone(&mob_tmpl),
+                dest.0 + dx,
+                dest.1 + dy,
+                dest.2,
+                0,
+                true,
+                aoi_radius,
+                show_monster_level,
+                outbound,
+            ) {
+                mob_ids.push(id);
+            }
+        }
+    }
+
+    state
+        .sim
+        .rift
+        .room_npcs
+        .insert(party_id, RiftRoomNpcs { post_npc_id, mob_ids });
+}
+
 /// Custom greeting for Rift Post (`8488..=8493`) and Dimension Keeper (`8494..=8507`) NPCs.
 pub(super) fn on_npc_talk_rift(
     state: &mut WorldState,
@@ -223,6 +546,30 @@ pub(super) fn on_npc_talk_rift(
     true
 }
 
+/// Returns `false` when the character's party is inside an active Rift room and
+/// `talk` does not refer to that room's spawned bracket Rift Post NPC.
+fn active_room_matches_talk_npc(state: &WorldState, char_id: i64, talk: &ActiveNpcTalk) -> bool {
+    let Some((party_id, _)) = state.sim.parties.group_for_char(char_id) else {
+        return true;
+    };
+    let Some(room) = state.sim.rift.room_for_party(party_id) else {
+        return true;
+    };
+    if room.bracket.post_npc_id() != talk.self_id {
+        return false;
+    }
+    if let Some(post_oid) = state
+        .sim
+        .rift
+        .room_npcs
+        .get(&party_id)
+        .and_then(|n| n.post_npc_id)
+    {
+        return talk.object_id == post_oid;
+    }
+    true
+}
+
 /// Bypass handler for `"rift"` (`rift enter [bracket] | change-room | exit | status | passage`).
 pub(super) fn handle_bypass_rift(
     runtime: &GameRuntime,
@@ -238,16 +585,20 @@ pub(super) fn handle_bypass_rift(
                 return None;
             }
             let actor = s.actor.as_ref()?;
-            let talk = s.active_npc_talk.clone()?;
             let pid = actor.char_id as u32;
             let alive = state
                 .hot_world
                 .get_entity(pid)
                 .is_some_and(|snap| (snap.flags & FLAG_ALIVE) != 0);
             let busy = session_is_busy(s, actor, now_wall_ms);
-            Some((pid, actor.char_id, talk, alive, busy))
+            Some((pid, actor.char_id, s.active_npc_talk.clone(), alive, busy))
         })
     else {
+        return;
+    };
+    let Some(talk) = talk else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
     };
 
@@ -323,6 +674,7 @@ pub(super) fn handle_bypass_rift(
                 }
             }
             match try_enter_rift(
+                &runtime.world_data,
                 &runtime.store,
                 state,
                 conn_id,
@@ -346,29 +698,46 @@ pub(super) fn handle_bypass_rift(
                 }
             }
         }
-        "change-room" => match try_change_rift_room(
-            state,
-            conn_id,
-            char_id,
-            now_ms,
-            aoi_radius,
-            show_monster_level,
-            outbound,
-        ) {
-            Ok(mv) => {
-                if mv.is_boss_room {
-                    Some("Moved to the Anakazel boss chamber!".to_string())
-                } else {
-                    Some(format!("Moved to Room {}.", mv.room_index + 1))
-                }
-            }
-            Err(msg) => {
+        "change-room" => {
+            if !is_rift_post_npc(talk.self_id)
+                || !active_room_matches_talk_npc(state, char_id, &talk)
+            {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
-                Some(msg.to_string())
+                return;
             }
-        },
+            match try_change_rift_room(
+                &runtime.world_data,
+                state,
+                conn_id,
+                char_id,
+                now_ms,
+                aoi_radius,
+                show_monster_level,
+                outbound,
+            ) {
+                Ok(mv) => {
+                    if mv.is_boss_room {
+                        Some("Moved to the Anakazel boss chamber!".to_string())
+                    } else {
+                        Some(format!("Moved to Room {}.", mv.room_index + 1))
+                    }
+                }
+                Err(msg) => {
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                    Some(msg.to_string())
+                }
+            }
+        }
         "exit" => {
+            if !is_rift_post_npc(talk.self_id)
+                || !active_room_matches_talk_npc(state, char_id, &talk)
+            {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
             if let Some((party_id, leader)) = state
                 .sim
                 .parties
@@ -389,6 +758,8 @@ pub(super) fn handle_bypass_rift(
                 ) {
                     Some("Exited the Dimensional Rift.".to_string())
                 } else {
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
                     Some("Your party is not inside the Dimensional Rift.".to_string())
                 }
             } else {
@@ -403,8 +774,12 @@ pub(super) fn handle_bypass_rift(
                         false,
                         outbound,
                     );
+                    Some("Returned to the Dimensional Rift outpost.".to_string())
+                } else {
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                    Some("You are not inside the Dimensional Rift.".to_string())
                 }
-                Some("Returned to the Dimensional Rift outpost.".to_string())
             }
         }
         "status" => None,
@@ -433,6 +808,7 @@ fn load_level_and_fragments(store: &Arc<Mutex<WorldStore>>, char_id: i64) -> (i3
 
 #[allow(clippy::too_many_arguments)]
 fn try_enter_rift(
+    world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     conn_id: u64,
@@ -455,6 +831,20 @@ fn try_enter_rift(
         None => (false, 0, false, Vec::new()),
     };
     let already_in_rift = is_in_party && state.sim.rift.is_party_in_rift(party_id);
+
+    // Report core party/leader/re-entry preconditions before per-member gathering checks.
+    if !is_in_party {
+        return Err(RiftEntryError::NotInParty.message().to_string());
+    }
+    if members.len() < RIFT_MIN_PARTY_SIZE {
+        return Err(RiftEntryError::PartyTooSmall.message().to_string());
+    }
+    if !is_leader {
+        return Err(RiftEntryError::NotPartyLeader.message().to_string());
+    }
+    if already_in_rift {
+        return Err(RiftEntryError::AlreadyInRift.message().to_string());
+    }
 
     let mut member_levels = Vec::with_capacity(members.len());
     let mut all_alive = true;
@@ -515,13 +905,38 @@ fn try_enter_rift(
     if debit_result.is_err() {
         return Err("Insufficient Fragments of Dimension.".to_string());
     }
+    super::items::refresh_actor_equipment_and_stats(
+        world_data,
+        store,
+        state,
+        conn_id,
+        false,
+        false,
+        true,
+        outbound,
+    );
 
     let room_rng = state.npc_world.rng.next_f64();
-    let room = RiftRoomState::new_entry(bracket, party_id, now_ms, room_rng);
+    let mut room = RiftRoomState::new_entry(bracket, party_id, now_ms, room_rng);
+    let dur_ms = state.sim.config.rift.room_duration_seconds.max(1).saturating_mul(1_000);
+    room.room_duration_ms = dur_ms;
+    room.next_rotate_ms = now_ms.saturating_add(dur_ms);
+    room.max_rotations = state.sim.config.rift.max_rotations.max(1);
     let dest = room.current_coords();
     state.sim.rift.rooms.insert(party_id, room.clone());
 
     teleport_party_to(state, aoi_radius, show_monster_level, &members, dest, true, outbound);
+    spawn_rift_room_contents(
+        world_data,
+        state,
+        party_id,
+        bracket,
+        dest,
+        room.in_boss_room,
+        aoi_radius,
+        show_monster_level,
+        outbound,
+    );
     broadcast_party_rift_msg(
         state,
         &members,
@@ -532,12 +947,12 @@ fn try_enter_rift(
         ),
         outbound,
     );
-    let _ = conn_id;
     Ok(room)
 }
 
 #[allow(clippy::too_many_arguments)]
 fn try_change_rift_room(
+    world_data: &LoadedWorldData,
     state: &mut WorldState,
     _conn_id: u64,
     char_id: i64,
@@ -559,12 +974,14 @@ fn try_change_rift_room(
     }
     let room_rng = state.npc_world.rng.next_f64();
     let boss_rng = state.npc_world.rng.next_f64();
-    let mv = {
+    let (bracket, mv) = {
         let Some(room) = state.sim.rift.rooms.get_mut(&party_id) else {
             return Err(RiftChangeRoomError::NotInRift.message());
         };
-        room.try_change_room(now_ms, room_rng, boss_rng)
-            .map_err(|err| err.message())?
+        let mv = room
+            .try_change_room(now_ms, room_rng, boss_rng)
+            .map_err(|err| err.message())?;
+        (room.bracket, mv)
     };
 
     teleport_party_to(
@@ -574,6 +991,17 @@ fn try_change_rift_room(
         &members,
         mv.coords,
         true,
+        outbound,
+    );
+    spawn_rift_room_contents(
+        world_data,
+        state,
+        party_id,
+        bracket,
+        mv.coords,
+        mv.is_boss_room,
+        aoi_radius,
+        show_monster_level,
         outbound,
     );
     let msg = if mv.is_boss_room {
@@ -597,6 +1025,7 @@ pub(super) fn exit_party_from_rift(
     if state.sim.rift.rooms.remove(&party_id).is_none() {
         return false;
     }
+    despawn_room_npcs(state, party_id, outbound);
     let members: Vec<i64> = state
         .sim
         .parties
@@ -638,6 +1067,7 @@ pub(super) fn on_party_member_removed(
         let mut all_to_exit = remaining_members.to_vec();
         all_to_exit.push(removed_char_id);
         state.sim.rift.rooms.remove(&party_id);
+        despawn_room_npcs(state, party_id, outbound);
         teleport_party_to(
             state,
             aoi_radius,
@@ -702,6 +1132,7 @@ pub(super) fn on_session_removed(state: &mut WorldState, conn_id: u64) {
 /// Throttled 1 Hz timer sweep rotating/expiring active rooms and draining deferred wipe exits.
 /// Zero cost when no parties are inside the Rift.
 pub(super) fn tick_rift(
+    world_data: &LoadedWorldData,
     state: &mut WorldState,
     now_ms: i64,
     aoi_radius: f64,
@@ -753,8 +1184,8 @@ pub(super) fn tick_rift(
     for party_id in party_ids {
         let room_rng = state.npc_world.rng.next_f64();
         let boss_rng = state.npc_world.rng.next_f64();
-        let outcome = match state.sim.rift.rooms.get_mut(&party_id) {
-            Some(room) => room.tick_timer(now_ms, room_rng, boss_rng),
+        let (bracket, outcome) = match state.sim.rift.rooms.get_mut(&party_id) {
+            Some(room) => (room.bracket, room.tick_timer(now_ms, room_rng, boss_rng)),
             None => continue,
         };
         match outcome {
@@ -773,6 +1204,17 @@ pub(super) fn tick_rift(
                     &members,
                     mv.coords,
                     true,
+                    outbound,
+                );
+                spawn_rift_room_contents(
+                    world_data,
+                    state,
+                    party_id,
+                    bracket,
+                    mv.coords,
+                    mv.is_boss_room,
+                    aoi_radius,
+                    show_monster_level,
                     outbound,
                 );
                 let msg = if mv.is_boss_room {
@@ -1148,12 +1590,41 @@ mod tests {
             handle_bypass_rift(&runtime, &mut state, c1, &["rift", "enter", "recruit"], &mut out);
             assert!(!state.sim.rift.is_party_in_rift(party_id));
             let _ = state.hot_world.set_position(88_001, npc_pos.0, npc_pos.1, npc_pos.2);
+
+            // Exit while party is NOT inside Rift emits ActionFailed(0x25).
+            out.clear();
+            handle_bypass_rift(&runtime, &mut state, c1, &["rift", "exit"], &mut out);
+            assert!(
+                out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(cid, f) if *cid == c1 && l2_c4_protocol::framing::unframe_body(f).ok().and_then(|b| b.first().copied()) == Some(0x25))),
+                "exit outside Rift must emit ActionFailed(0x25)"
+            );
+
+            // Dimension Keeper refuses change-room and exit with ActionFailed(0x25) and no HTML.
+            spawn_rift_npc(&runtime.world_data, &mut state, 88_003, 8495, npc_pos.0, npc_pos.1, npc_pos.2);
+            state.sessions.get_mut(&c1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+                self_id: 8495,
+                object_id: 88_003,
+                name: "Dimension Keeper".to_string(),
+                title: String::new(),
+            });
+            for sub in ["change-room", "exit"] {
+                out.clear();
+                handle_bypass_rift(&runtime, &mut state, c1, &["rift", sub], &mut out);
+                let ops: Vec<u8> = out.iter().filter_map(|cmd| match cmd {
+                    OutboundCmd::Send(cid, f) if *cid == c1 => {
+                        l2_c4_protocol::framing::unframe_body(f).ok().and_then(|b| b.first().copied())
+                    }
+                    _ => None,
+                }).collect();
+                assert_eq!(ops, vec![0x25], "Dimension Keeper must refuse rift {sub} with only 0x25");
+            }
         }
 
         // 2. Runtime negative controls: missing fragments, non-leader entry, wrong bracket level, member too far.
         {
             let mut state = runtime.state.lock().unwrap();
             assert!(try_enter_rift(
+                &runtime.world_data,
                 &runtime.store,
                 &mut state,
                 c1,
@@ -1174,7 +1645,10 @@ mod tests {
         give_fragments(&runtime, member_id, 20);
         {
             let mut state = runtime.state.lock().unwrap();
-            assert!(try_enter_rift(
+            // Non-leader gets NotPartyLeader even when another member is far away.
+            let _ = state.hot_world.set_position(leader_id as u32, npc_pos.0 + 500.0, npc_pos.1, npc_pos.2);
+            let nl_err = try_enter_rift(
+                &runtime.world_data,
                 &runtime.store,
                 &mut state,
                 c2,
@@ -1186,10 +1660,13 @@ mod tests {
                 false,
                 &mut out,
             )
-            .is_err(), "non-leader entry must be rejected");
+            .expect_err("non-leader entry must be rejected");
+            assert_eq!(nl_err, RiftEntryError::NotPartyLeader.message());
+            let _ = state.hot_world.set_position(leader_id as u32, npc_pos.0, npc_pos.1, npc_pos.2);
             assert_eq!(fragment_count(&runtime, member_id), 20);
 
             assert!(try_enter_rift(
+                &runtime.world_data,
                 &runtime.store,
                 &mut state,
                 c1,
@@ -1206,6 +1683,7 @@ mod tests {
 
             let _ = state.hot_world.set_position(member_id as u32, npc_pos.0 + 500.0, npc_pos.1, npc_pos.2);
             let res = try_enter_rift(
+                &runtime.world_data,
                 &runtime.store,
                 &mut state,
                 c1,
@@ -1240,7 +1718,15 @@ mod tests {
         }
         {
             let mut state = runtime.state.lock().unwrap();
+            state.sessions.get_mut(&c1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+                self_id: 8488,
+                object_id: 88_001,
+                name: "Rift Post Recruit".to_string(),
+                title: String::new(),
+            });
+            out.clear();
             let room = try_enter_rift(
+                &runtime.world_data,
                 &runtime.store,
                 &mut state,
                 c1,
@@ -1256,20 +1742,78 @@ mod tests {
             assert_eq!(room.bracket, RiftBracket::Recruit);
             assert!(state.sessions[&c1].in_rift);
             assert!(state.sessions[&c2].in_rift);
+            assert!(
+                state.sessions[&c1].active_npc_talk.is_none(),
+                "Rift entry teleport must clear stale active_npc_talk"
+            );
+            assert!(
+                out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(cid, f) if *cid == c1 && l2_c4_protocol::framing::unframe_body(f).ok().and_then(|b| b.first().copied()) == Some(0x1b))),
+                "Rift entry debit must emit ItemsList(0x1b) to party leader"
+            );
+            // Following bypass with cleared active_npc_talk must emit ActionFailed(0x25).
+            out.clear();
+            handle_bypass_rift(&runtime, &mut state, c1, &["rift", "exit"], &mut out);
+            let ops: Vec<u8> = out.iter().filter_map(|cmd| match cmd {
+                OutboundCmd::Send(cid, f) if *cid == c1 => {
+                    l2_c4_protocol::framing::unframe_body(f).ok().and_then(|b| b.first().copied())
+                }
+                _ => None,
+            }).collect();
+            assert_eq!(ops, vec![0x25], "missing active_npc_talk must emit ActionFailed(0x25)");
         }
         assert_eq!(fragment_count(&runtime, leader_id), 2, "split-stack debit leaves exactly 2");
 
-        // 4. Non-leader cannot exit the whole party via bypass.
+        // 4. Wrong post object_id (outpost 8488) & wrong bracket (Hero 8493) reject change-room/exit;
+        //    real in-room Rift Post rejects non-leader exit.
         {
             let mut state = runtime.state.lock().unwrap();
+            let room_post_oid = state.sim.rift.room_npcs[&party_id].post_npc_id.expect("in-room post spawned");
+            let room_post_snap = state.hot_world.get_entity(room_post_oid).expect("in-room post entity");
+            spawn_rift_npc(&runtime.world_data, &mut state, 88_004, 8493, npc_pos.0, npc_pos.1, npc_pos.2);
+            let _ = state.hot_world.set_position(leader_id as u32, npc_pos.0, npc_pos.1, npc_pos.2);
+            for (oid, sid, label) in [
+                (88_001, 8488, "outpost Recruit post (wrong object_id)"),
+                (88_004, 8493, "Hero post (wrong bracket)"),
+            ] {
+                state.sessions.get_mut(&c1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+                    self_id: sid,
+                    object_id: oid,
+                    name: label.to_string(),
+                    title: String::new(),
+                });
+                for sub in ["change-room", "exit"] {
+                    out.clear();
+                    handle_bypass_rift(&runtime, &mut state, c1, &["rift", sub], &mut out);
+                    let ops: Vec<u8> = out.iter().filter_map(|cmd| match cmd {
+                        OutboundCmd::Send(cid, f) if *cid == c1 => {
+                            l2_c4_protocol::framing::unframe_body(f).ok().and_then(|b| b.first().copied())
+                        }
+                        _ => None,
+                    }).collect();
+                    assert_eq!(ops, vec![0x25], "{label} must reject rift {sub} with only 0x25");
+                    assert!(
+                        state.sim.rift.is_party_in_rift(party_id),
+                        "{label} must leave party inside Rift after rift {sub}"
+                    );
+                }
+            }
+            let _ = state.hot_world.set_position(leader_id as u32, room_post_snap.x, room_post_snap.y, room_post_snap.z);
+            let _ = state.hot_world.set_position(member_id as u32, room_post_snap.x, room_post_snap.y, room_post_snap.z);
             state.sessions.get_mut(&c2).unwrap().active_npc_talk = Some(ActiveNpcTalk {
                 self_id: 8488,
-                object_id: 88_001,
+                object_id: room_post_oid,
                 name: "Rift Post Recruit".to_string(),
                 title: String::new(),
             });
-            let _ = state.hot_world.set_position(member_id as u32, npc_pos.0, npc_pos.1, npc_pos.2);
+            out.clear();
             handle_bypass_rift(&runtime, &mut state, c2, &["rift", "exit"], &mut out);
+            let nl_ops: Vec<u8> = out.iter().filter_map(|cmd| match cmd {
+                OutboundCmd::Send(cid, f) if *cid == c2 => {
+                    l2_c4_protocol::framing::unframe_body(f).ok().and_then(|b| b.first().copied())
+                }
+                _ => None,
+            }).collect();
+            assert!(nl_ops.contains(&0x25) && nl_ops.contains(&0x0f), "non-leader exit must emit 0x25 and HTML, got {nl_ops:?}");
             assert!(
                 state.sim.rift.is_party_in_rift(party_id),
                 "non-leader must not exit the entire party"
@@ -1279,8 +1823,8 @@ mod tests {
         // 5. change-room succeeds once then is rejected.
         {
             let mut state = runtime.state.lock().unwrap();
-            assert!(try_change_rift_room(&mut state, c1, leader_id, 2_000, DEFAULT_AOI_RADIUS, false, &mut out).is_ok());
-            assert!(try_change_rift_room(&mut state, c1, leader_id, 3_000, DEFAULT_AOI_RADIUS, false, &mut out).is_err());
+            assert!(try_change_rift_room(&runtime.world_data, &mut state, c1, leader_id, 2_000, DEFAULT_AOI_RADIUS, false, &mut out).is_ok());
+            assert!(try_change_rift_room(&runtime.world_data, &mut state, c1, leader_id, 3_000, DEFAULT_AOI_RADIUS, false, &mut out).is_err());
         }
 
         // 6. Timer rotates rooms and expires cleanly back to outpost.
@@ -1290,7 +1834,7 @@ mod tests {
             for _ in 0..=l2_siege_core::rift::RIFT_MAX_ROTATIONS {
                 now += RIFT_ROOM_DURATION_MS + 1;
                 state.sim.rift.next_tick_ms = 0;
-                tick_rift(&mut state, now, DEFAULT_AOI_RADIUS, false, &mut out);
+                tick_rift(&runtime.world_data, &mut state, now, DEFAULT_AOI_RADIUS, false, &mut out);
             }
             assert!(!state.sim.rift.is_party_in_rift(party_id));
             assert!(!state.sessions[&c1].in_rift);
@@ -1304,6 +1848,7 @@ mod tests {
             let _ = state.hot_world.set_position(leader_id as u32, npc_pos.0, npc_pos.1, npc_pos.2);
             let _ = state.hot_world.set_position(member_id as u32, npc_pos.0, npc_pos.1, npc_pos.2);
             try_enter_rift(
+                &runtime.world_data,
                 &runtime.store,
                 &mut state,
                 c1,
@@ -1328,7 +1873,7 @@ mod tests {
             // If a member revives before tick_rift runs, the deferred wipe exit must be skipped.
             let lsnap_rev = state.hot_world.get_entity(leader_id as u32).unwrap();
             state.hot_world.set_flags(leader_id as u32, lsnap_rev.flags | FLAG_ALIVE);
-            tick_rift(&mut state, 100_001, DEFAULT_AOI_RADIUS, false, &mut out);
+            tick_rift(&runtime.world_data, &mut state, 100_001, DEFAULT_AOI_RADIUS, false, &mut out);
             assert!(
                 state.sim.rift.is_party_in_rift(party_id),
                 "revived member must cancel deferred wipe exit"
@@ -1336,7 +1881,7 @@ mod tests {
             // Kill again and drain -> exits cleanly.
             state.hot_world.set_flags(leader_id as u32, lsnap_rev.flags & !FLAG_ALIVE);
             on_player_died(&mut state, member_id);
-            tick_rift(&mut state, 100_002, DEFAULT_AOI_RADIUS, false, &mut out);
+            tick_rift(&runtime.world_data, &mut state, 100_002, DEFAULT_AOI_RADIUS, false, &mut out);
             assert!(!state.sim.rift.is_party_in_rift(party_id));
             assert!(!state.sessions[&c1].in_rift);
             assert!(!state.sessions[&c2].in_rift);
@@ -1353,6 +1898,7 @@ mod tests {
             let _ = state.hot_world.set_position(leader_id as u32, npc_pos.0, npc_pos.1, npc_pos.2);
             let _ = state.hot_world.set_position(member_id as u32, npc_pos.0, npc_pos.1, npc_pos.2);
             try_enter_rift(
+                &runtime.world_data,
                 &runtime.store,
                 &mut state,
                 c1,
@@ -1371,6 +1917,51 @@ mod tests {
             assert!(!state.sessions[&c2].in_rift);
         }
 
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rift_wave_spawns_use_real_c4_npc_templates() {
+        let (dir, runtime, _, _, _) = setup_rift_runtime("wave_tmpl");
+        let expected = [
+            (RiftBracket::Recruit, 1141u32),
+            (RiftBracket::Soldier, 1148u32),
+            (RiftBracket::Officer, 1152u32),
+            (RiftBracket::Captain, 1156u32),
+            (RiftBracket::Commander, 1159u32),
+            (RiftBracket::Hero, 1160u32),
+        ];
+        let mut state = runtime.state.lock().unwrap();
+        let mut out = Vec::new();
+        for (idx, (bracket, tid)) in expected.into_iter().enumerate() {
+            let tmpl = runtime
+                .world_data
+                .npc_templates
+                .get(&tid)
+                .unwrap_or_else(|| panic!("missing real C4 template {tid} for {bracket:?}"));
+            assert_eq!(tmpl.disp_self_id(), 1_000_000 + tid as i32);
+            let pid = 500 + idx as u64;
+            spawn_rift_room_contents(
+                &runtime.world_data,
+                &mut state,
+                pid,
+                bracket,
+                (-114_000, -181_000, -6_750),
+                false,
+                DEFAULT_AOI_RADIUS,
+                false,
+                &mut out,
+            );
+            let mobs = &state.sim.rift.room_npcs[&pid].mob_ids;
+            assert_eq!(mobs.len(), 4);
+            for &oid in mobs {
+                let npc = &state.npc_world.npcs[&oid];
+                assert_eq!(npc.template.self_id, tid);
+                assert_eq!(npc.template.disp_self_id(), 1_000_000 + tid as i32);
+            }
+            despawn_room_npcs(&mut state, pid, &mut out);
+        }
+        drop(state);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

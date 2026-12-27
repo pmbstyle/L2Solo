@@ -70,7 +70,7 @@ async function prepareRuntime(destination, { version, platform = process.platfor
         await probe(nodePath, version);
         await writeJson(path.join(destination, 'runtime.json'), { ...target, sha256: checksum, executableSha256: await sha256(nodePath) });
         return nodePath;
-    } finally { await fs.promises.rm(temporary, { recursive: true, force: true }); }
+    } finally { await fs.promises.rm(temporary, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 }
 
 class RuntimeManager {
@@ -119,11 +119,24 @@ class RuntimeManager {
                 await prepareRuntime(stage, { version, fetcher: this.fetcher, progress: (bytes, total) =>
                     progress({ label: `Downloading Node.js ${version}`, percent: total ? bytes / total * 3 : 2, bytes, total }) });
             }
-            await fs.promises.rm(directory, { recursive: true, force: true });
-            await fs.promises.rename(stage, directory);
+            await fs.promises.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+            await renameWithRetry(stage, directory);
             return nodePath;
-        } finally { await fs.promises.rm(stage, { recursive: true, force: true }); }
+        } finally { await fs.promises.rm(stage, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
     }
 }
 
-module.exports = { RuntimeManager, prepareRuntime, probe, targetFor };
+const TRANSIENT_RENAME_ERRORS = new Set(['EPERM', 'EBUSY', 'EACCES']);
+
+async function renameWithRetry(from, to, { rename = fs.promises.rename, attempts = 10, delayMs = 40 } = {}) {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            return await rename(from, to);
+        } catch (error) {
+            if (!TRANSIENT_RENAME_ERRORS.has(error?.code) || attempt >= attempts) throw error;
+            await new Promise(resolve => setTimeout(resolve, delayMs * attempt));
+        }
+    }
+}
+
+module.exports = { RuntimeManager, prepareRuntime, probe, renameWithRetry, targetFor };

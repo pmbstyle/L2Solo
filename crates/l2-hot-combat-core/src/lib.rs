@@ -12,7 +12,7 @@ use l2_c4_rules_core::{
     MAGIC_OUTCOME_HALF, MAGIC_OUTCOME_RESISTED, MAX_CRIT_RATE, MAX_MAGIC_CRIT_PERMILLE,
     MAX_RUN_SPD, STAT_DEX, STAT_MEN, STAT_STR, STAT_WIT,
 };
-use l2_combat_verified::{clamp_hit_chance_permille, melee_reflection_split};
+use l2_combat_verified::clamp_hit_chance_permille;
 
 pub mod effects;
 pub mod shots;
@@ -20,11 +20,15 @@ pub mod damage_modifiers;
 pub use effects::{
     abnormal_mask_for_key, apply_base_stat_mod, can_attack, can_cast, can_move,
     control_suspend_transition, ControlSuspendOutcome,
-    can_use_basic_action, check_effect_displacement, cubic_slots, included_in_buff_count,
+    CUBIC_HEAL_SKILL_ID, CubicActionSpec, MAX_CUBIC_SLOTS, can_take_damage,
+    can_use_basic_action, check_effect_displacement, cubic_action_spec, cubic_slots,
+    cubic_slots_capped, fear_flee_destination, included_in_buff_count,
+    life_cubic_heal_chance_pct,
     HP_REGEN_UP_SKILL_IDS, STACK_FAMILY_ORDER_STATS,
     is_effect_active,
     limit_packet_effects, npc_effect_adjusted, ordered_effect_indices, resolve_effect_stack_order,
-    select_slot_evictions, should_persist_effect_all, skill_reflects, residence_regen_rate,
+    select_slot_evictions, should_persist_effect_all, skill_reflect_allowed, skill_reflects,
+    residence_regen_rate,
     EffectImpairments, EffectKind,
     EffectStackMeta, EffectStatModifiers, ABNORMAL_MASK_BLEED, ABNORMAL_MASK_PARALYZE,
     ABNORMAL_MASK_PETRIFICATION, ABNORMAL_MASK_POISON, ABNORMAL_MASK_ROOT, ABNORMAL_MASK_SILENCE,
@@ -39,10 +43,12 @@ pub use damage_modifiers::{
     PVP_DAMAGE_STAT_KEYS, TRAIT_RESIST_STAT_KEYS,
 };
 
-pub const BOW_ATTACK_RANGE: f64 = 700.0;
+pub const BOW_ATTACK_RANGE: f64 = 500.0;
 pub const MELEE_ATTACK_RANGE: f64 = 40.0;
 pub const POLEARM_ATTACK_RANGE: f64 = 66.0;
-pub const TALK_RANGE: f64 = 36.0;
+/// Canonical C4 NPC interaction distance (`Npc.INTERACTION_DISTANCE = 150`),
+/// required to talk across town shop/warehouse/blacksmith counters.
+pub const TALK_RANGE: f64 = 150.0;
 
 pub const SHIELD_DEFENSE_FAILED: u8 = 0;
 pub const SHIELD_DEFENSE_SUCCEED: u8 = 1;
@@ -66,6 +72,18 @@ pub const BLOW_COND_CRIT: u32 = 0x0010;
 pub const CRITICAL_ANGER_WEAPON_SELF_ID: u32 = 4681;
 pub const CRITICAL_ANGER_ADD: f64 = 248.0;
 pub const CRITICAL_ANGER_MIN_HP: f64 = 12.0;
+/// Weapon selfId for Branch of The Mother Tree - Magic Damage (`sa.weapon_procs`).
+pub const SA_5606_WEAPON_ID: u32 = 5606;
+/// Active magic proc chance (%) for weapon 5606 (`skills.rs`, `sa.weapon_procs`).
+pub const SA_5606_PROC_CHANCE_PCT: f64 = 30.0;
+/// Active magic proc power for weapon 5606 (`skills.rs`, `sa.weapon_procs`).
+pub const SA_5606_POWER: f64 = 8.0;
+/// Canonical C4 duration (ms) for Magic Paralyze SA procs 3075/3079.
+pub const SA_MAGIC_PARALYZE_DURATION_MS: f64 = 120_000.0;
+/// Canonical C4 base land rate (`activate_rate`) for Magic Paralyze SA procs 3075/3079.
+pub const SA_MAGIC_PARALYZE_BASE_LAND_RATE: f64 = 20.0;
+/// Canonical C4 level-difference bonus rate (`lv_bonus_rate`) for Magic Paralyze SA procs 3075/3079.
+pub const SA_MAGIC_PARALYZE_LV_BONUS_RATE: f64 = 1.0;
 
 /// Weapon category parsed from C4 item template `kind` strings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -121,6 +139,11 @@ impl WeaponKind {
     pub fn is_polearm(self) -> bool {
         matches!(self, Self::Pole)
     }
+
+    #[inline]
+    pub fn is_dual_hit(self) -> bool {
+        matches!(self, Self::Dual | Self::DualFist)
+    }
 }
 
 /// Normal attack range for a weapon kind (`AttackRange.kindRange`).
@@ -138,10 +161,15 @@ pub fn weapon_kind_range(kind: WeaponKind, bow_range_add: f64) -> f64 {
 /// (`AttackRange.fetchNormalAttackRange`).
 #[inline]
 pub fn normal_attack_range(explicit_weapon_range: f64, kind: WeaponKind, bow_range_add: f64) -> f64 {
-    if explicit_weapon_range.is_finite() && explicit_weapon_range > 0.0 {
+    let base = if explicit_weapon_range.is_finite() && explicit_weapon_range > 0.0 {
         explicit_weapon_range
     } else {
-        weapon_kind_range(kind, bow_range_add)
+        weapon_kind_range(kind, 0.0)
+    };
+    if kind == WeaponKind::Bow {
+        (base + finite_or_zero(bow_range_add)).max(0.0)
+    } else {
+        base
     }
 }
 
@@ -242,7 +270,14 @@ pub fn is_facing(
     attack_angle_facing(degrees, facing_deg - target_deg)
 }
 
-/// Returns `true` when `attacker` is behind `target` (`Attack.isBehindTarget`).
+/// Canonical C4 blow land-chance cap (`80%`) for general and rear blows.
+pub const BLOW_MAX_LAND_CHANCE_PCT: f64 = 80.0;
+/// Canonical C4 Backstab front/side land-chance cap (`3%`).
+pub const BLOW_BACKSTAB_FRONT_SIDE_CAP_PCT: f64 = 3.0;
+/// Canonical C4 shield block rate multiplier against dagger blow skills (`3x`).
+pub const BLOW_SHIELD_RATE_MULT: f64 = 3.0;
+
+/// Returns `true` when `attacker` is behind `target` (`90°` rear sector: `±45°` around `180°`).
 #[inline]
 pub fn is_behind_target(
     attacker_x: f64,
@@ -251,8 +286,7 @@ pub fn is_behind_target(
     target_y: f64,
     target_head: i32,
 ) -> bool {
-    !is_facing(target_x, target_y, target_head, attacker_x, attacker_y, 60.0)
-        && !is_facing(target_x, target_y, target_head, attacker_x, attacker_y, 240.0)
+    !is_facing(target_x, target_y, target_head, attacker_x, attacker_y, 270.0)
 }
 
 /// Positional and day/night context for hit chance (`Attack.positionContext`).
@@ -263,7 +297,8 @@ pub struct PositionContext {
     pub night: bool,
 }
 
-/// Computes `PositionContext` from attacker and target positions/heading.
+/// Computes `PositionContext` from attacker and target positions/heading
+/// using C4 90-degree sectors (front `±45°`, behind `±45°` around `180°`, two `90°` sides).
 #[inline]
 pub fn position_context(
     attacker_x: f64,
@@ -274,7 +309,7 @@ pub fn position_context(
     night: bool,
 ) -> PositionContext {
     let behind = is_behind_target(attacker_x, attacker_y, target_x, target_y, target_head);
-    let front = is_facing(target_x, target_y, target_head, attacker_x, attacker_y, 120.0);
+    let front = is_facing(target_x, target_y, target_head, attacker_x, attacker_y, 90.0);
     PositionContext {
         behind,
         front,
@@ -495,6 +530,12 @@ pub struct PlayerCombatStats {
     pub absorb_dam: f64,
     /// Effective melee damage-reflection percent (`reflectDam`).
     pub reflect_dam: f64,
+    /// Gear/passive-only magical skill-reflection percent (`reflectSkillMagic`, e.g. Infinity weapons),
+    /// kept strictly separate from active timed effects so expiry takes effect immediately.
+    pub gear_reflect_skill_magic: f64,
+    /// Gear/passive-only physical skill-reflection percent (`reflectSkillPhysic`, e.g. Infinity weapons),
+    /// kept strictly separate from active timed effects so expiry takes effect immediately.
+    pub gear_reflect_skill_physic: f64,
     /// Effective MEN (`EffectStats.baseStat(actor, 'MEN', 1)`), read by
     /// cast-break resistance (`hit.cast_break`).
     pub men: i32,
@@ -511,6 +552,22 @@ pub struct PlayerCombatStats {
     /// Fall-damage modifiers (`fallAdd` / `fallMul`).
     pub fall_add: f64,
     pub fall_mul: f64,
+    /// Percent of incoming HP damage transferred to active servitor (`transDam`, clamped 0..=100).
+    pub trans_dam_pct: f64,
+    /// Effective shield defense cone angle in degrees (defaults to `DEFAULT_SHIELD_DEFENCE_ANGLE`).
+    pub shield_def_angle: f64,
+    /// Focus Attack (317): polearm swings strike only the main target when true.
+    pub hit_main_target: bool,
+    /// Additive Skill Mastery chance factor (`skillMastery`).
+    pub skill_mastery: f64,
+    /// Multiplicative Skill Mastery chance factor (`skillMasteryMul`).
+    pub skill_mastery_mul: f64,
+    /// Multiplicative debuff land-rate vulnerability (`debuffVuln`).
+    pub debuff_vuln_mul: f64,
+    /// Multiplicative cancel/dispel vulnerability (`cancelVuln`).
+    pub cancel_vuln_mul: f64,
+    /// Bow attack-reuse multiplier (`atkReuseMul`, Quick Recovery SA).
+    pub atk_reuse_mul: f64,
 }
 
 /// Computes collective player combat stats mirroring `CalculateStats.js` + `Backpack.js`
@@ -628,7 +685,7 @@ pub fn compute_player_combat_stats_with_effects(
             0.0
         },
         input.weapon_kind,
-        0.0,
+        mods.p_atk_range_add,
     );
 
     PlayerCombatStats {
@@ -678,6 +735,8 @@ pub fn compute_player_combat_stats_with_effects(
         damage_modifiers: DamageModifierStats::from_modifiers(mods),
         absorb_dam: mods.effective_absorb_dam(),
         reflect_dam: mods.reflect_dam.max(0.0),
+        gear_reflect_skill_magic: 0.0,
+        gear_reflect_skill_physic: 0.0,
         men: eff_men,
         cancel_add: mods.cancel_add,
         atk_count_max_add: mods.atk_count_max_add,
@@ -687,6 +746,22 @@ pub fn compute_player_combat_stats_with_effects(
         breath_mul: mods.breath_mul,
         fall_add: mods.fall_add,
         fall_mul: mods.fall_mul,
+        trans_dam_pct: mods.trans_dam.clamp(0.0, 100.0),
+        shield_def_angle: if mods.shield_def_angle > 0.0 {
+            mods.shield_def_angle.clamp(0.0, 360.0)
+        } else {
+            DEFAULT_SHIELD_DEFENCE_ANGLE
+        },
+        hit_main_target: mods.hit_main_target,
+        skill_mastery: mods.skill_mastery.max(0.0),
+        skill_mastery_mul: mods.skill_mastery_mul.max(0.0),
+        debuff_vuln_mul: mods.debuff_vuln_mul.max(0.0),
+        cancel_vuln_mul: mods.cancel_vuln_mul.max(0.0),
+        atk_reuse_mul: if mods.atk_reuse_mul.is_finite() && mods.atk_reuse_mul > 0.0 {
+            mods.atk_reuse_mul
+        } else {
+            1.0
+        },
     }
 }
 
@@ -868,6 +943,21 @@ pub fn sa_hp_drain_3pct(hp_damage: f64) -> Option<f64> {
     Some((3.0 / 100.0 * hp_damage.max(0.0)).floor())
 }
 
+/// C4 Critical Drain SA per-crit HP recovery cap (`C4WeaponSA.CRITICAL_DRAIN`).
+#[inline]
+pub fn sa_critical_drain_cap(weapon_self_id: u32) -> Option<f64> {
+    match weapon_self_id {
+        4694 | 6308 => Some(9.0),
+        4789 => Some(6.0),
+        4795 => Some(10.0),
+        4804 => Some(14.0),
+        4807 => Some(16.0),
+        5604 => Some(19.0),
+        5646 => Some(11.0),
+        _ => None,
+    }
+}
+
 /// Shield block percentage (`Formulas.shieldBlockRate`).
 #[inline]
 pub fn shield_block_rate(shield_rate: f64, dex: i32, facing: bool, bow: bool) -> f64 {
@@ -883,7 +973,9 @@ pub fn shield_block_rate(shield_rate: f64, dex: i32, facing: bool, bow: bool) ->
     }
 }
 
-/// Rolls shield defense outcome (`Formulas.rollShieldUse`).
+/// Rolls shield defense outcome using canonical C4 block-first order
+/// (`C4Spec.Combat.rollShield`: normal block succeeds first, then conditional
+/// perfect block at `2% * dex_factor`).
 #[inline]
 pub fn roll_shield_use(
     shield_rate: f64,
@@ -893,18 +985,8 @@ pub fn roll_shield_use(
     roll_perfect: f64,
     roll_block: f64,
 ) -> u8 {
-    let rate = shield_block_rate(shield_rate, dex, facing, bow);
-    if rate <= 0.0 {
-        return SHIELD_DEFENSE_FAILED;
-    }
-    if 100.0 - DEFAULT_PERFECT_SHIELD_BLOCK_RATE < finite_or_zero(roll_perfect) * 100.0 {
-        return SHIELD_DEFENSE_PERFECT_BLOCK;
-    }
-    if rate > finite_or_zero(roll_block) * 100.0 {
-        SHIELD_DEFENSE_SUCCEED
-    } else {
-        SHIELD_DEFENSE_FAILED
-    }
+    let dex_factor = base_stat_mod(STAT_DEX, dex.clamp(0, 99));
+    c4_roll_shield(shield_rate, dex_factor, facing, bow, roll_block, roll_perfect)
 }
 
 /// Raw melee damage formula (`Formulas.calcMeleeDamage`), before rounding.
@@ -944,49 +1026,6 @@ pub fn calc_melee_damage(
         damage = 70.0 * damage / safe_pdef;
     }
     damage * p_atk_rnd_mul
-}
-
-/// C4 blow land chance in percent (`HitRules.blowLandChance`, latest pre-cutover JS).
-///
-/// A blow whose condition includes `BLOW_COND_BEHIND` lands only from behind; one
-/// that includes `BLOW_COND_CRIT` lands 70% from behind, 60% from the side and 50%
-/// from the front, scaled by DEX and `rate_mul` (the attacker's blow-rate
-/// multipliers); any other blow lands unconditionally.
-#[inline]
-pub fn blow_land_chance(cond: u32, dex: f64, rate_mul: f64, behind: bool, front: bool) -> f64 {
-    if (cond & BLOW_COND_BEHIND) != 0 && !behind {
-        return 0.0;
-    }
-    if (cond & BLOW_COND_CRIT) == 0 {
-        return 100.0;
-    }
-    let base = if behind {
-        70.0
-    } else if front {
-        50.0
-    } else {
-        60.0
-    };
-    let dex = if dex.is_finite() { dex } else { 20.0 };
-    let rate = if rate_mul.is_finite() { rate_mul } else { 1.0 };
-    (base * (1.0 + (dex - 20.0) / 100.0) * rate).max(0.0)
-}
-
-/// C4 blow land roll (`HitRules.blowLands`). `roll` is a uniform `[0, 1)` sample.
-#[inline]
-pub fn blow_lands(
-    cond: u32,
-    dex: f64,
-    rate_mul: f64,
-    behind: bool,
-    front: bool,
-    roll: f64,
-) -> bool {
-    let chance = blow_land_chance(cond, dex, rate_mul, behind, front);
-    if chance <= 0.0 {
-        return false;
-    }
-    (cond & BLOW_COND_CRIT) == 0 || chance >= roll * 100.0
 }
 
 /// Raw blow damage formula (`Formulas.calcBlowDamage`, latest pre-cutover JS),
@@ -1112,8 +1151,8 @@ pub fn resolve_melee_hit(
         };
     }
 
-    let r_perfect = rng.next_f64();
     let r_block = rng.next_f64();
+    let r_perfect = rng.next_f64();
     let shield = roll_shield_use(
         defender.shield_rate,
         defender.dex,
@@ -1153,20 +1192,8 @@ pub fn resolve_melee_hit(
         js_round_i32(raw).max(0)
     };
 
-    let (damage, reflected) = if !attacker.bow && raw_damage > 0 && defender.reflect_pct > 0.0 {
-        let split = melee_reflection_split(
-            raw_damage as u64,
-            js_round_i32(defender.reflect_pct).max(0) as u64,
-            js_round_i32(defender.max_hp).max(0) as u64,
-            false,
-        );
-        (
-            split.out_damage.min(i32::MAX as u64) as i32,
-            split.reflected.min(i32::MAX as u64) as i32,
-        )
-    } else {
-        (raw_damage, 0)
-    };
+    let (damage, reflected) =
+        c4_additive_melee_reflection(raw_damage, defender.reflect_pct, attacker.bow);
 
     let mut flags = if attacker.soulshot {
         HITFLAG_USESS | attacker.soulshot_grade_flag
@@ -1188,6 +1215,18 @@ pub fn resolve_melee_hit(
         shield,
         flags,
     }
+}
+
+/// Chronicle 4 additive melee Damage Shield reflection (bow attacks never reflect).
+/// Returns `(target_damage, reflected_damage)` where `target_damage == raw_damage`.
+#[inline]
+pub fn c4_additive_melee_reflection(raw_damage: i32, reflect_pct: f64, is_bow: bool) -> (i32, i32) {
+    if is_bow || raw_damage <= 0 || !reflect_pct.is_finite() || reflect_pct <= 0.0 {
+        return (raw_damage, 0);
+    }
+    let pct = reflect_pct.clamp(0.0, 100.0);
+    let reflected = ((f64::from(raw_damage) * (pct / 100.0)).floor()).clamp(0.0, f64::from(i32::MAX)) as i32;
+    (raw_damage, reflected)
 }
 
 /// Raw skill cast time scaling (`Formulas.calcRemoteAtkTime`).
@@ -1343,9 +1382,49 @@ pub fn c4_roll_shield(
     }
 }
 
-/// Canonical C4 blow land chance in percent (`C4Spec.Combat.blowLandChance`).
+/// Canonical C4 shield block probabilities `(perfect, succeed)` against dagger
+/// blow skills (`BLOW_SHIELD_RATE_MULT = 3.0` when facing; `0.0` from behind).
 #[inline]
-pub fn c4_blow_land_chance(
+pub fn c4_blow_shield_chances(
+    shield_rate: f64,
+    dex_factor: f64,
+    facing: bool,
+    bow: bool,
+) -> (f64, f64) {
+    c4_shield_chances(
+        finite_or_zero(shield_rate) * BLOW_SHIELD_RATE_MULT,
+        dex_factor,
+        facing,
+        bow,
+    )
+}
+
+/// Canonical C4 block-first shield roll against dagger blow skills (`3x` shield rate).
+#[inline]
+pub fn c4_blow_roll_shield(
+    shield_rate: f64,
+    dex_factor: f64,
+    facing: bool,
+    bow: bool,
+    roll_block: f64,
+    roll_perfect: f64,
+) -> u8 {
+    c4_roll_shield(
+        finite_or_zero(shield_rate) * BLOW_SHIELD_RATE_MULT,
+        dex_factor,
+        facing,
+        bow,
+        roll_block,
+        roll_perfect,
+    )
+}
+
+/// Canonical C4 blow land chance in percent with optional Backstab rear-requirement mode:
+/// caps at `BLOW_BACKSTAB_FRONT_SIDE_CAP_PCT` (`3%`) when `require_behind && !behind`,
+/// and at `BLOW_MAX_LAND_CHANCE_PCT` (`80%`) otherwise.
+#[inline]
+#[allow(clippy::too_many_arguments)]
+pub fn c4_blow_land_chance_with_mode(
     dex_factor: f64,
     blow_rate_factor: f64,
     blow_chance_param: f64,
@@ -1353,6 +1432,7 @@ pub fn c4_blow_land_chance(
     z_diff: f64,
     behind: bool,
     front: bool,
+    require_behind: bool,
 ) -> f64 {
     let loc_bonus = if behind {
         1.3
@@ -1367,7 +1447,36 @@ pub fn c4_blow_land_chance(
     let brf = if blow_rate_factor.is_finite() { blow_rate_factor } else { 1.0 };
     let bcp = finite_or_zero(blow_chance_param);
     let cbm = if caster_blow_mult.is_finite() { caster_blow_mult } else { 1.0 };
-    (loc_bonus * height_bonus * df * brf * ((bcp + 100.0) / 100.0) * cbm).min(80.0)
+    let cap = if require_behind && !behind {
+        BLOW_BACKSTAB_FRONT_SIDE_CAP_PCT
+    } else {
+        BLOW_MAX_LAND_CHANCE_PCT
+    };
+    finite_or_zero(loc_bonus * height_bonus * df * brf * ((bcp + 100.0) / 100.0) * cbm)
+        .clamp(0.0, cap)
+}
+
+/// Canonical C4 blow land chance in percent (`C4Spec.Combat.blowLandChance`).
+#[inline]
+pub fn c4_blow_land_chance(
+    dex_factor: f64,
+    blow_rate_factor: f64,
+    blow_chance_param: f64,
+    caster_blow_mult: f64,
+    z_diff: f64,
+    behind: bool,
+    front: bool,
+) -> f64 {
+    c4_blow_land_chance_with_mode(
+        dex_factor,
+        blow_rate_factor,
+        blow_chance_param,
+        caster_blow_mult,
+        z_diff,
+        behind,
+        front,
+        false,
+    )
 }
 
 /// Canonical C4 blow land roll (`C4Spec.Combat.blowLands`).
@@ -1392,7 +1501,7 @@ pub fn c4_blow_lands(
         behind,
         front,
     );
-    finite_or_zero(roll) * 100.0 < chance
+    roll.is_finite() && chance > 0.0 && roll * 100.0 < chance
 }
 
 /// Canonical C4 blow raw damage (`C4Spec.Combat.blowRawDamage`), before rounding.
@@ -2084,10 +2193,21 @@ mod tests {
 
     #[test]
     fn facing_behind_and_approach_coords_behave_accurately() {
-        // Target at (0,0) facing +X (head = 0)
+        // Target at (0,0) facing +X (head = 0): 90-degree front/behind/side sectors.
         assert!(is_facing(0.0, 0.0, 0, 100.0, 0.0, 120.0));
         assert!(!is_behind_target(100.0, 0.0, 0.0, 0.0, 0));
         assert!(is_behind_target(-100.0, 0.0, 0.0, 0.0, 0));
+
+        let r40 = 40.0_f64.to_radians();
+        let r50 = 50.0_f64.to_radians();
+        let p_back_40 = position_context(-100.0 * r40.cos(), 100.0 * r40.sin(), 0.0, 0.0, 0, false);
+        assert!(p_back_40.behind && !p_back_40.front);
+        let p_back_50 = position_context(-100.0 * r50.cos(), 100.0 * r50.sin(), 0.0, 0.0, 0, false);
+        assert!(!p_back_50.behind && !p_back_50.front);
+        let p_front_40 = position_context(100.0 * r40.cos(), 100.0 * r40.sin(), 0.0, 0.0, 0, false);
+        assert!(p_front_40.front && !p_front_40.behind);
+        let p_front_50 = position_context(100.0 * r50.cos(), 100.0 * r50.sin(), 0.0, 0.0, 0, false);
+        assert!(!p_front_50.front && !p_front_50.behind);
 
         let stop = action_stop_coords(0.0, 0.0, -3104.0, 100.0, 0.0, -2948.0, 49.0, true);
         assert_eq!(stop, (51, 0, -3104));
@@ -2371,42 +2491,61 @@ mod blow_tests {
 
     #[test]
     fn blow_land_chance_matches_c4_formula() {
-        // Critical blow (Mortal Blow 16 / Deadly Blow 263 / Blinding Blow 321):
-        // 70% behind, 60% side, 50% front, +1% per DEX above 20, x blowRateMul.
-        close(blow_land_chance(BLOW_COND_CRIT, 30.0, 1.0, true, false), 77.0, "behind DEX30");
-        close(blow_land_chance(BLOW_COND_CRIT, 30.0, 1.0, false, false), 66.0, "side DEX30");
-        close(blow_land_chance(BLOW_COND_CRIT, 30.0, 1.0, false, true), 55.0, "front DEX30");
-        close(blow_land_chance(BLOW_COND_CRIT, 20.0, 1.0, true, false), 70.0, "behind DEX20");
-        close(blow_land_chance(BLOW_COND_CRIT, 20.0, 1.6, true, false), 112.0, "Dagger Focus x1.6");
-        close(blow_land_chance(BLOW_COND_CRIT, 30.0, 0.0, true, false), 0.0, "rateMul 0");
-        // Backstab 30 requires the rear (condition 0x08).
-        close(blow_land_chance(BLOW_COND_BEHIND, 30.0, 1.0, true, false), 100.0, "behind only");
-        close(blow_land_chance(BLOW_COND_BEHIND, 30.0, 1.0, false, true), 0.0, "front rejected");
+        // C4 positional ordering (behind 1.3 > side 1.1 > front 1.0) on flat ground (height_bonus 1.1).
+        let behind = c4_blow_land_chance_with_mode(1.10, 50.0 / 1.1, 0.0, 1.0, 0.0, true, false, false);
+        let side = c4_blow_land_chance_with_mode(1.10, 50.0 / 1.1, 0.0, 1.0, 0.0, false, false, false);
+        let front = c4_blow_land_chance_with_mode(1.10, 50.0 / 1.1, 0.0, 1.0, 0.0, false, true, false);
+        close(behind, 71.5, "behind DEX30");
+        close(side, 60.5, "side DEX30");
+        close(front, 55.0, "front DEX30");
         close(
-            blow_land_chance(BLOW_COND_BEHIND | BLOW_COND_CRIT, 30.0, 1.0, true, false),
-            77.0,
-            "behind+crit behind",
-        );
-        close(
-            blow_land_chance(BLOW_COND_BEHIND | BLOW_COND_CRIT, 30.0, 1.0, false, false),
+            c4_blow_land_chance_with_mode(1.10, 50.0 / 1.1, 0.0, 0.0, 0.0, true, false, false),
             0.0,
-            "behind+crit not behind",
+            "casterBlowMult 0",
         );
-        // 344 Lethal Blow / 4732-4733 have no land condition: always 100%.
-        close(blow_land_chance(0, 20.0, 1.0, false, true), 100.0, "unconditional blow");
+        // C4 backstab mode caps front/side at 3% while leaving rear/non-backstab at 80%.
+        close(
+            c4_blow_land_chance_with_mode(1.25, 1.5, 40.0, 1.5, 0.0, false, true, true),
+            3.0,
+            "c4 backstab front capped 3%",
+        );
+        close(
+            c4_blow_land_chance_with_mode(1.25, 1.5, 40.0, 1.5, 0.0, false, false, true),
+            3.0,
+            "c4 backstab side capped 3%",
+        );
+        close(
+            c4_blow_land_chance_with_mode(1.25, 1.0, 7300.0, 1.5, 25.0, true, false, true),
+            80.0,
+            "c4 backstab behind capped 80%",
+        );
+        close(
+            c4_blow_land_chance_with_mode(1.25, 1.0, 7300.0, 1.5, 25.0, true, false, false),
+            80.0,
+            "c4 general behind capped 80%",
+        );
+        assert!(
+            c4_blow_land_chance_with_mode(1.25, 1.5, 40.0, 1.5, 0.0, false, true, false) > 3.0,
+            "non-backstab blow keeps standard cap"
+        );
+        // Overflow product * 0.0 must never yield NaN.
+        let inf_zero = c4_blow_land_chance_with_mode(1e200, 1e200, 0.0, 0.0, 0.0, true, false, false);
+        assert!(inf_zero.is_finite() && inf_zero == 0.0, "Infinity * 0.0 guarded to 0.0, got {inf_zero}");
+        // 3x shield block on blow skills (facing) and 0% from behind.
+        let (p1, s1) = c4_shield_chances(20.0, 1.01, true, false);
+        let (pb, sb) = c4_blow_shield_chances(20.0, 1.01, true, false);
+        close(pb + sb, (p1 + s1) * 3.0, "blow shield 3x block rate");
+        assert_eq!(c4_blow_roll_shield(20.0, 1.01, true, false, 0.50, 0.50), SHIELD_DEFENSE_SUCCEED);
+        assert_eq!(c4_roll_shield(20.0, 1.01, true, false, 0.50, 0.50), SHIELD_DEFENSE_FAILED);
+        assert_eq!(c4_blow_roll_shield(20.0, 1.01, false, false, 0.01, 0.50), SHIELD_DEFENSE_FAILED);
     }
 
     #[test]
-    fn blow_lands_rolls_only_for_critical_blows() {
-        assert!(blow_lands(BLOW_COND_CRIT, 30.0, 1.0, true, false, 0.769));
-        assert!(!blow_lands(BLOW_COND_CRIT, 30.0, 1.0, true, false, 0.771));
-        // Backstab/lunge land by position alone: any roll.
-        assert!(blow_lands(BLOW_COND_BEHIND, 30.0, 1.0, true, false, 0.999));
-        assert!(!blow_lands(BLOW_COND_BEHIND, 30.0, 1.0, false, true, 0.0));
-        // No land condition: lands without rolling.
-        assert!(blow_lands(0, 20.0, 1.0, false, true, 0.999));
-        // A zero chance from the position never falls through to the roll.
-        assert!(!blow_lands(BLOW_COND_BEHIND | BLOW_COND_CRIT, 30.0, 1.0, false, false, 0.0));
+    fn blow_lands_uses_strict_less_than_and_rejects_nan_rolls() {
+        assert!(c4_blow_lands(1.01, 1.0, 7300.0, 1.0, 0.0, true, false, 0.7999));
+        assert!(!c4_blow_lands(1.01, 1.0, 7300.0, 1.0, 0.0, true, false, 0.80));
+        assert!(!c4_blow_lands(1.01, 1.0, 7300.0, 1.0, 0.0, true, false, f64::NAN));
+        assert!(!c4_blow_lands(1.01, 1.0, 7300.0, 0.0, 0.0, true, false, 0.0));
     }
 
     #[test]
@@ -2640,8 +2779,8 @@ mod blow_tests {
             if out.shield == SHIELD_DEFENSE_SUCCEED && !found_succeed {
                 let mut r = CombatRng::new(seed);
                 let _hit = r.next_f64();
-                let _perfect = r.next_f64();
                 let _block = r.next_f64();
+                let _perfect = r.next_f64();
                 let _crit = r.next_f64();
                 let spread = r.next_f64();
                 let guarded_p_def = defender.p_def + defender.shield_p_def;
@@ -2705,6 +2844,26 @@ mod blow_tests {
         }
         assert!(found_succeed, "expected a shield-succeed crit seed");
         assert!(found_perfect, "expected a perfect-block crit seed");
+    }
+
+    #[test]
+    fn roll_shield_use_enforces_block_first_order_and_bow_range_adds_long_shot() {
+        // Block miss must fail even when roll_perfect = 0.0 (or 0.99).
+        assert_eq!(roll_shield_use(20.0, 30, true, false, 0.0, 0.50), SHIELD_DEFENSE_FAILED);
+        assert_eq!(roll_shield_use(20.0, 30, true, false, 0.99, 0.99), SHIELD_DEFENSE_FAILED);
+        // Block hit + low roll_perfect yields perfect block (2% * dex_mod(30) = 2.2%).
+        assert_eq!(
+            roll_shield_use(20.0, 30, true, false, 0.01, 0.05),
+            SHIELD_DEFENSE_PERFECT_BLOCK
+        );
+        // Block hit + higher roll_perfect yields ordinary succeed.
+        assert_eq!(
+            roll_shield_use(20.0, 30, true, false, 0.10, 0.05),
+            SHIELD_DEFENSE_SUCCEED
+        );
+        // Long Shot (pAtkRangeAdd) extends explicit bow range (500 + 400 = 900) without affecting melee.
+        assert_eq!(normal_attack_range(500.0, WeaponKind::Bow, 400.0), 900.0);
+        assert_eq!(normal_attack_range(40.0, WeaponKind::Sword, 400.0), 40.0);
     }
 
     #[test]
@@ -2780,5 +2939,19 @@ mod blow_tests {
         );
         close(calc_critical_with_mods(30, f64::NAN, 1.0, 0.0), 0.0, "NaN returns 0");
         close(calc_critical_with_mods(30, 80.0, f64::INFINITY, 0.0), 0.0, "Inf returns 0");
+    }
+
+    #[test]
+    fn c4_additive_melee_reflection_guards_and_math() {
+        assert_eq!(c4_additive_melee_reflection(100, 20.0, true), (100, 0));
+        assert_eq!(c4_additive_melee_reflection(0, 20.0, false), (0, 0));
+        assert_eq!(c4_additive_melee_reflection(-15, 20.0, false), (-15, 0));
+        assert_eq!(c4_additive_melee_reflection(100, 0.0, false), (100, 0));
+        assert_eq!(c4_additive_melee_reflection(100, -10.0, false), (100, 0));
+        assert_eq!(c4_additive_melee_reflection(100, f64::NAN, false), (100, 0));
+        assert_eq!(c4_additive_melee_reflection(100, f64::INFINITY, false), (100, 0));
+        assert_eq!(c4_additive_melee_reflection(105, 20.0, false), (105, 21));
+        assert_eq!(c4_additive_melee_reflection(99, 10.0, false), (99, 9));
+        assert_eq!(c4_additive_melee_reflection(100, 150.0, false), (100, 100));
     }
 }

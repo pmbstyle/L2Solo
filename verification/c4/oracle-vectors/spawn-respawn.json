@@ -975,13 +975,13 @@
         "source": "data/Npcs/Spawns/*.json"
       },
       "expected": {
-        "files": 9,
-        "areas": 3337,
-        "definitions": 10310,
-        "instances": 22293,
+        "files": 10,
+        "areas": 3341,
+        "definitions": 10347,
+        "instances": 22334,
         "nightDefinitions": 35,
         "dayDefinitions": 21,
-        "alwaysDefinitions": 10254,
+        "alwaysDefinitions": 10291,
         "nightInstances": 35,
         "dayInstances": 21
       },
@@ -1389,7 +1389,7 @@
       "ruleId": "spawn.grand_boss_respawn",
       "arithmetic": "integer",
       "inputs": {
-        "source": "data/RaidBoss/c4_grand_bosses.json"
+        "source": "data/RaidBoss/c4_grand_bosses.json + l2-world-data/spawn.rs"
       },
       "expected": {
         "respawnHours": {
@@ -1406,12 +1406,41 @@
             20
           ]
         },
+        "allGrandBossRespawnHours": {
+          "12001": [
+            36,
+            17
+          ],
+          "12052": [
+            60,
+            23
+          ],
+          "12169": [
+            48,
+            20
+          ],
+          "12211": [
+            264,
+            72
+          ],
+          "12372": [
+            168,
+            48
+          ],
+          "12374": [
+            60,
+            20
+          ],
+          "12899": [
+            264,
+            72
+          ]
+        },
         "minions": 9,
         "ambientSpawns": 27,
         "locations": 3,
         "orfenLair": true,
-        "orfenZonePoints": 14,
-        "nativeBehavior": "ignores respawnHours and uses spawns.json respawn/bias continuous formula; no RaidBossState table/persistence."
+        "orfenZonePoints": 14
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -1431,29 +1460,23 @@
           "l2solo-rust-server-combat",
           "l2solo-rust-world-time"
         ]
-      },
-      "currentL2SoloBehavior": "defeated Grand Boss respawns immediately at server restart and uses the ordinary continuous-second distribution."
+      }
     },
     {
       "id": "raid-boss-state-schema",
       "ruleId": "spawn.grand_boss_respawn",
-      "arithmetic": "integer",
+      "arithmetic": "boolean+integer",
       "inputs": {
-        "source": "src/GameServer/World/RaidBossState.js"
+        "source": "l2-server/persistence.rs raid_boss_state"
       },
       "expected": {
         "fields": [
-          "npcId",
-          "respawnTime",
-          "hp",
-          "mp",
-          "updatedAt"
+          "boss_id",
+          "respawn_at_ms",
+          "updated_at"
         ],
-        "transitions": [
-          "markDefeated -> persisted respawnTime",
-          "markSpawned -> cleared",
-          "boot -> reschedule timer from respawnTime"
-        ]
+        "persistsAcrossReopen": true,
+        "deletesOnRespawn": true
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -1829,7 +1852,7 @@
       "expected": {
         "nightDefinitions": 35,
         "dayDefinitions": 21,
-        "alwaysDefinitions": 10254,
+        "alwaysDefinitions": 10291,
         "nightInstances": 35,
         "dayInstances": 21
       },
@@ -2201,22 +2224,40 @@
     {
       "id": "special-groups-audit",
       "ruleId": "spawn.managed_spawns",
-      "arithmetic": "integer",
+      "arithmetic": "boolean+integer",
       "inputs": {
-        "source": "data/RaidBoss/c4_grand_bosses.json + data/Npcs/Spawns/*.json"
+        "source": "data/RaidBoss/c4_grand_bosses.json + data/Npcs/Minions/*.json + l2-world-data/spawn.rs"
       },
       "expected": {
         "grandBossMinions": 9,
         "ambientSpawns": 27,
         "groupLeaderMinionTemplates": 76,
+        "groupLeaderSpawnRows": 118,
+        "groupLeaderUniqueMinionIds": 115,
         "raidBossMinionTemplates": 284,
+        "raidBossSpawnRows": 284,
         "sealManagedSpawnIds": [
           10283,
           10286,
           8092,
           8126
         ],
-        "questExclusiveHandling": "JS skips quest-exclusive and siege-managed NPCs; native spawn_initial_npcs skips only selfId 12053."
+        "synthesizedSealManagedSpawnIds": [
+          8093,
+          8094,
+          8113
+        ],
+        "allSealManagedSpawnIds": [
+          10283,
+          10286,
+          8092,
+          8093,
+          8094,
+          8113,
+          8126
+        ],
+        "allSealManagedTemplatesLoaded": true,
+        "skipsSealManagedInStaticSpawn": true
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -2236,8 +2277,7 @@
           "l2solo-rust-server-combat",
           "l2solo-rust-world-time"
         ]
-      },
-      "currentL2SoloBehavior": "native loads the nine spawn files + quest NPCs + synthetic gatekeepers; no minion/ambient/quest-exclusive/siege-managed/seal live gating."
+      }
     },
     {
       "id": "seal-10283",

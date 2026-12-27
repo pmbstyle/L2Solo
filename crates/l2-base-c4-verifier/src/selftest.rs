@@ -7,12 +7,18 @@ use std::path::Path;
 use serde::Serialize;
 use serde_json::{json, Value};
 
+use crate::c4_map::{
+    build_completeness_map_report, build_completeness_map_summary, scan_remaining_js_debt,
+    validate_c4_map, DomainId,
+};
 use crate::checker::{
-    check_bot_crate_exclusion, evaluate_formal_status, parse_conformance_report,
+    check_bot_crate_exclusion, evaluate_formal_status, evaluate_lean_prereqs, lean_probe_dir,
+    parse_conformance_report, probe_lean_toolchain_in_dir, resolve_aeneas_lean_dir_from,
     resolve_default_tmp_base_from, resolve_formal_skill_dir_from, resolve_lake_bin_from,
+    resolve_lake_shared_packages_dir_from, resolve_lean_bin_from, run_pillar1,
     BuildCheckResult, CommandOutcome, ConformanceReportResult, FormalCheckResult,
-    FormalChecksResult, FormalDiscovered, FormalStatusInput, Pillar1Result, RuntimeWiring,
-    BOT_CRATES,
+    FormalChecksResult, FormalDiscovered, FormalStatusInput, LeanPrereqInput, Pillar1Result,
+    RuntimeWiring, AENEAS_PROMOTED_KEYS, BOT_CRATES,
 };
 use crate::ci_guard::{
     check_crate_unused_dependencies, classify_clippy_diagnostic, classify_clippy_diagnostic_span,
@@ -22,8 +28,9 @@ use crate::ci_guard::{
 use crate::cli::{parse_args, OracleModuleName, SmokeSuite, MAX_TIMEOUT_MS};
 use crate::oracles::{
     check_rule_coverage_with_root, scan_unwired_rules_core, strip_rust_comments_strings_and_tests,
-    OracleCheck, OracleModuleResult, OracleStatus, OracleSuiteResult, RuleCoverageAuditResult,
-    UnwiredRulesScanResult, RULE_COVERAGE_MATRIX,
+    strip_rust_comments_strings_tests_and_bots, OracleCheck, OracleModuleResult, OracleStatus,
+    OracleSuiteResult, RuleCoverageAuditResult, UnwiredRulesScanResult, RULE_COVERAGE_MATRIX,
+    STATIC_WIRING_NOTE,
 };
 use crate::perf::{validate_perf_snapshot, LivePerfResult, PerfMetrics};
 use crate::registry::{base_c4_subsystems, validate_subsystem_registry, RegistryCounts, RegistryValidation};
@@ -89,7 +96,7 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
             return Err(format!("expected no leaks, got {:?}", res.leaked_crates));
         }
         if res.checked_crates.len() != 13 {
-            return Err(format!("expected 13 checked crates, got {}", res.checked_crates.len()));
+            return Err(format!("expected 13 checked crates, got {}",res.checked_crates.len()));
         }
         Ok(())
     })?;
@@ -296,6 +303,244 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
         env_lake.insert("LAKE_BIN".to_string(), "bin/lake".to_string());
         if resolve_lake_bin_from(&env_lake, &cwd) != cwd.join("bin/lake").to_string_lossy() {
             return Err("relative LAKE_BIN mismatch".to_string());
+        }
+        if resolve_lean_bin_from(&empty, &cwd) != "lean" {
+            return Err("default LEAN_BIN must be 'lean'".to_string());
+        }
+        let mut env_lean = HashMap::new();
+        env_lean.insert("LEAN_BIN".to_string(), "bin/lean".to_string());
+        if resolve_lean_bin_from(&env_lean, &cwd) != cwd.join("bin/lean").to_string_lossy() {
+            return Err("relative LEAN_BIN mismatch".to_string());
+        }
+        let mut env_home = HashMap::new();
+        env_home.insert("HOME".to_string(), "/opt/test-home".to_string());
+        let expected_default_aeneas = Path::new("/opt/test-home")
+            .join(".local/opt/aeneas-toolchain/aeneas/backends/lean");
+        if resolve_aeneas_lean_dir_from(&env_home, &cwd) != expected_default_aeneas {
+            return Err("default AENEAS_LEAN_DIR mismatch".to_string());
+        }
+        env_home.insert("AENEAS_TOOLCHAIN_DIR".to_string(), "rel/aeneas".to_string());
+        if resolve_aeneas_lean_dir_from(&env_home, &cwd) != cwd.join("rel/aeneas/backends/lean") {
+            return Err("AENEAS_TOOLCHAIN_DIR fallback mismatch".to_string());
+        }
+        env_home.insert("AENEAS_LEAN_DIR".to_string(), "override/lean".to_string());
+        if resolve_aeneas_lean_dir_from(&env_home, &cwd) != cwd.join("override/lean") {
+            return Err("AENEAS_LEAN_DIR override mismatch".to_string());
+        }
+
+        // LAKE_SHARED_PACKAGES_DIR resolution: default reuses c4-refinement/.lake/packages;
+        // explicit relative values resolve against cwd (not repo_root).
+        let default_shared = repo_root
+            .join("formal")
+            .join("c4-refinement")
+            .join(".lake")
+            .join("packages");
+        if resolve_lake_shared_packages_dir_from(&empty, &cwd, repo_root) != default_shared {
+            return Err("default LAKE_SHARED_PACKAGES_DIR mismatch".to_string());
+        }
+        let mut env_shared = HashMap::new();
+        env_shared.insert("LAKE_SHARED_PACKAGES_DIR".to_string(), "   ".to_string());
+        if resolve_lake_shared_packages_dir_from(&env_shared, &cwd, repo_root) != default_shared {
+            return Err("blank LAKE_SHARED_PACKAGES_DIR must fall back to default".to_string());
+        }
+        let alt_cwd = repo_root.join("__alt_cwd__");
+        env_shared.insert("LAKE_SHARED_PACKAGES_DIR".to_string(), "rel/pkgs".to_string());
+        if resolve_lake_shared_packages_dir_from(&env_shared, &alt_cwd, repo_root)
+            != alt_cwd.join("rel/pkgs")
+        {
+            return Err("relative LAKE_SHARED_PACKAGES_DIR must resolve against cwd".to_string());
+        }
+        let abs_shared = std::env::temp_dir().join("l2-abs-lake-pkgs");
+        env_shared.insert(
+            "LAKE_SHARED_PACKAGES_DIR".to_string(),
+            abs_shared.to_string_lossy().into_owned(),
+        );
+        if resolve_lake_shared_packages_dir_from(&env_shared, &alt_cwd, repo_root) != abs_shared {
+            return Err("absolute LAKE_SHARED_PACKAGES_DIR mismatch".to_string());
+        }
+
+        // lean_probe_dir selects formal/c4-spec when present and falls back to repo_root.
+        let expected_spec_dir = repo_root.join("formal").join("c4-spec");
+        if expected_spec_dir.is_dir() && lean_probe_dir(repo_root) != expected_spec_dir {
+            return Err("lean_probe_dir must select formal/c4-spec when present".to_string());
+        }
+        let bare_root = std::env::temp_dir().join(format!(
+            "l2-verifier-bare-root-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&bare_root);
+        fs::create_dir_all(&bare_root).map_err(|e| e.to_string())?;
+        let bare_probe = lean_probe_dir(&bare_root);
+        let _ = fs::remove_dir_all(&bare_root);
+        if bare_probe != bare_root {
+            return Err("lean_probe_dir must fall back to repo_root when formal/c4-spec is absent".to_string());
+        }
+
+        // probe_lean_toolchain_in_dir: LAKE_BIN outside PATH must still detect lean via `lake env`
+        // inside probe_dir (positive + negative controls).
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let probe_tmp = std::env::temp_dir().join(format!(
+                "l2-verifier-lake-probe-{}",
+                std::process::id()
+            ));
+            let _ = fs::remove_dir_all(&probe_tmp);
+            let spec_probe = probe_tmp.join("formal").join("c4-spec");
+            fs::create_dir_all(&spec_probe).map_err(|e| e.to_string())?;
+            fs::write(spec_probe.join("lean-toolchain"), "leanprover/lean4:v4.36.0\n")
+                .map_err(|e| e.to_string())?;
+            let fake_lake = probe_tmp.join("lake");
+            fs::write(
+                &fake_lake,
+                "#!/bin/sh\n\
+if [ \"$1\" = \"--version\" ]; then echo \"Lake version 5.0.0\"; exit 0; fi\n\
+if [ \"$1\" = \"env\" ] && [ \"$2\" = \"lean\" ] && [ \"$3\" = \"--version\" ]; then\n\
+  test -f ./lean-toolchain && echo \"Lean 4.36.0\" && exit 0\n\
+  exit 1\n\
+fi\n\
+exit 127\n",
+            )
+            .map_err(|e| e.to_string())?;
+            let mut perms = fs::metadata(&fake_lake)
+                .map_err(|e| e.to_string())?
+                .permissions();
+            perms.set_mode(0o755);
+            fs::set_permissions(&fake_lake, perms).map_err(|e| e.to_string())?;
+            let mut stripped_env = HashMap::new();
+            stripped_env.insert("PATH".to_string(), "/usr/bin:/bin".to_string());
+            let fake_lake_str = fake_lake.to_string_lossy();
+            let pos = probe_lean_toolchain_in_dir(&fake_lake_str, "lean", &spec_probe, &stripped_env);
+            let neg_cwd = probe_lean_toolchain_in_dir(&fake_lake_str, "lean", &probe_tmp, &stripped_env);
+            let neg_lean = probe_lean_toolchain_in_dir(&fake_lake_str, "missing-lean", &spec_probe, &stripped_env);
+            let missing_lake = probe_tmp.join("no-such-lake");
+            let neg_lake = probe_lean_toolchain_in_dir(
+                &missing_lake.to_string_lossy(),
+                "lean",
+                &spec_probe,
+                &stripped_env,
+            );
+            let _ = fs::remove_dir_all(&probe_tmp);
+            if pos != (true, true) {
+                return Err(format!("LAKE_BIN outside PATH must probe lean via lake env: got {pos:?}"));
+            }
+            if neg_cwd != (true, false) {
+                return Err(format!("probe_lean_toolchain_in_dir must run inside probe_dir: got {neg_cwd:?}"));
+            }
+            if neg_lean != (true, false) {
+                return Err(format!("missing lean inside lake env must return (true, false): got {neg_lean:?}"));
+            }
+            if neg_lake != (false, false) {
+                return Err(format!("missing lake must return (false, false): got {neg_lake:?}"));
+            }
+        }
+
+        // Lean/Aeneas prereq matrix (positive + negative controls, no subprocesses).
+        let missing_aeneas_dir = cwd.join("__nonexistent_aeneas_lean_dir__");
+        if let Some(res) = evaluate_lean_prereqs(&LeanPrereqInput {
+            repo_root,
+            name: "lean-c4-spec",
+            requires_aeneas: false,
+            lake_bin: "lake",
+            has_lake: false,
+            lean_bin: "lean",
+            has_lean: true,
+            aeneas_lean_dir: &missing_aeneas_dir,
+        }) {
+            if res.status != "SKIPPED/UNAVAILABLE" || !res.reason.contains("lake") {
+                return Err(format!("missing lake prereq mismatch: {res:?}"));
+            }
+        } else {
+            return Err("missing lake must return SKIPPED/UNAVAILABLE".to_string());
+        }
+        if let Some(res) = evaluate_lean_prereqs(&LeanPrereqInput {
+            repo_root,
+            name: "lean-c4-spec",
+            requires_aeneas: false,
+            lake_bin: "lake",
+            has_lake: true,
+            lean_bin: "lean",
+            has_lean: false,
+            aeneas_lean_dir: &missing_aeneas_dir,
+        }) {
+            if res.status != "SKIPPED/UNAVAILABLE" || !res.reason.contains("lean") {
+                return Err(format!("missing lean prereq mismatch: {res:?}"));
+            }
+        } else {
+            return Err("missing lean must return SKIPPED/UNAVAILABLE".to_string());
+        }
+        if evaluate_lean_prereqs(&LeanPrereqInput {
+            repo_root,
+            name: "lean-c4-spec",
+            requires_aeneas: false,
+            lake_bin: "lake",
+            has_lake: true,
+            lean_bin: "lean",
+            has_lean: true,
+            aeneas_lean_dir: &missing_aeneas_dir,
+        })
+        .is_some()
+        {
+            return Err("c4-spec must not require Aeneas Lean backend".to_string());
+        }
+        if let Some(res) = evaluate_lean_prereqs(&LeanPrereqInput {
+            repo_root,
+            name: "lean-c4-refinement",
+            requires_aeneas: true,
+            lake_bin: "lake",
+            has_lake: true,
+            lean_bin: "lean",
+            has_lean: true,
+            aeneas_lean_dir: &missing_aeneas_dir,
+        }) {
+            if res.status != "SKIPPED/UNAVAILABLE" || !res.reason.contains("Aeneas") {
+                return Err(format!("missing Aeneas prereq mismatch: {res:?}"));
+            }
+        } else {
+            return Err("c4-refinement must return SKIPPED/UNAVAILABLE when Aeneas/ is missing".to_string());
+        }
+        let tmp_aeneas = std::env::temp_dir().join(format!(
+            "l2-verifier-aeneas-prereq-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&tmp_aeneas);
+        fs::create_dir_all(tmp_aeneas.join("Aeneas")).map_err(|e| e.to_string())?;
+        let prereq_ok = evaluate_lean_prereqs(&LeanPrereqInput {
+            repo_root,
+            name: "lean-c4-refinement",
+            requires_aeneas: true,
+            lake_bin: "lake",
+            has_lake: true,
+            lean_bin: "lean",
+            has_lean: true,
+            aeneas_lean_dir: &tmp_aeneas,
+        });
+        let missing_script_root = tmp_aeneas.join("empty-repo");
+        fs::create_dir_all(&missing_script_root).map_err(|e| e.to_string())?;
+        let prereq_no_script = evaluate_lean_prereqs(&LeanPrereqInput {
+            repo_root: &missing_script_root,
+            name: "lean-c4-refinement",
+            requires_aeneas: true,
+            lake_bin: "lake",
+            has_lake: true,
+            lean_bin: "lean",
+            has_lean: true,
+            aeneas_lean_dir: &tmp_aeneas,
+        });
+        let _ = fs::remove_dir_all(&tmp_aeneas);
+        if prereq_ok.is_some() {
+            return Err(format!("expected None when lake/lean/Aeneas/script exist, got {prereq_ok:?}"));
+        }
+        if !matches!(prereq_no_script, Some(ref r) if r.status == "SKIPPED/UNAVAILABLE" && r.reason.contains("check-proofs.sh")) {
+            return Err(format!("missing check-proofs.sh prereq mismatch: {prereq_no_script:?}"));
+        }
+        let skipped_p1 = run_pillar1(repo_root, true);
+        if skipped_p1.lean.status != "SKIPPED/UNAVAILABLE"
+            || skipped_p1.refinement.status != "SKIPPED/UNAVAILABLE"
+            || skipped_p1.aeneas.len() != AENEAS_PROMOTED_KEYS.len()
+            || !skipped_p1.aeneas.iter().all(|c| c.status == "SKIPPED/UNAVAILABLE")
+        {
+            return Err(format!("run_pillar1(skip_formal=true) must skip c4-spec, c4-refinement, and all 8 Aeneas cores: {skipped_p1:?}"));
         }
 
         let missing = evaluate_formal_status(&FormalStatusInput {
@@ -550,6 +795,23 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
                         summary: None,
                         exit_code: None,
                     },
+                    refinement: FormalCheckResult {
+                        name: "lean-c4-refinement".to_string(),
+                        status: "SKIPPED/UNAVAILABLE".to_string(),
+                        reason: "Skipped via --skip-formal".to_string(),
+                        summary: None,
+                        exit_code: None,
+                    },
+                    aeneas: AENEAS_PROMOTED_KEYS
+                        .iter()
+                        .map(|key| FormalCheckResult {
+                            name: format!("lean-aeneas-{key}"),
+                            status: "SKIPPED/UNAVAILABLE".to_string(),
+                            reason: "Skipped via --skip-formal".to_string(),
+                            summary: None,
+                            exit_code: None,
+                        })
+                        .collect(),
                 },
                 formal: FormalChecksResult {
                     status: "SKIPPED/UNAVAILABLE".to_string(),
@@ -603,6 +865,7 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
                     },
                 },
             },
+            completeness_map: build_completeness_map_summary(repo_root),
         };
         let text = format_human_report(&fake_report);
         for needle in [
@@ -687,6 +950,20 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
         let ok_oracle = "pub fn run(ctx: &mut OracleCtx, ok: bool, r: Result<(), &str>, chk: Option<OracleCheck>, foo: &Foo, st: OracleStatus, opt: Option<bool>) {\n    foo.ctx.fail(\"not-oracle\");\n    if st == OracleStatus::Fail { ctx.fail(\"enum\", \"g\", None, None, \"bad\", None); }\n    if Foo { a: 1 } == y { ctx.fail(\"lit\", \"g\", None, None, \"bad\", None); }\n    if ok { ctx.pass(\"a\", \"g\", \"ok\"); } else if let Some(OracleCheck { status: _, .. }) = chk { ctx.fail(\"s\", \"g\", None, None, \"bad\", None); } else { ctx.fail(\"a\", \"g\", None, None, \"bad\", None); }\n    if let OracleCheck { status: _, .. } = c { ctx.fail(\"s2\", \"g\", None, None, \"bad\", None); }\n    if let Some(_x) = opt.map(|v| if v { 1 } else { 2 }) { ctx.fail(\"nested\", \"g\", None, None, \"bad\", None); }\n    if let Some(_v) = match opt { Some(x) => Some(x), None => None } { ctx.fail(\"unparen_match\", \"g\", None, None, \"bad\", None); }\n    if let Some(_v) = if ok { Some(1) } else { None } { ctx.fail(\"unparen_if\", \"g\", None, None, \"bad\", None); }\n    let _ = Some(match r { Ok(()) => (), Err(e) => { ctx.fail(\"expr\", \"g\", None, None, e, None); } });\n    let _ = if ok { true } else { ctx.fail(\"expr2\", \"g\", None, None, \"bad\", None); false }.then(|| ());\n    match r.map_err(|e| { e }) {\n        Ok(()) => ctx.pass(\"b\", \"g\", \"ok\"),\n        Err(e) => { ctx.fail(\"b\", \"g\", None, None, e, None); },\n    }\n}\n";
         if !lint_rust_file_source("crates/l2-base-c4-verifier/src/oracles/sample.rs", ok_oracle).is_empty() {
             return Err("conditional if/else, unparenthesized/nested header if/match, expression-position match/else, enum/struct headers, foo.ctx.fail, and match-arm ctx.fail() must pass no-unconditional-oracle-fail".to_string());
+        }
+
+        // Rule 7: `no-rw-sqlite-in-oracles` (paired positive + negative controls incl. multiline/spaced, VFS, conflict/schema SQL clauses, and smokes:: RW bypass)
+        let bad_sql_oracle = "pub fn seed(p: &std::path::Path) {\n    let conn = rusqlite::Connection::\n        open (p).unwrap();\n    let _ = rusqlite::Connection::open_with_flags_and_vfs(p, rusqlite::OpenFlags::default(), \"unix\");\n    let _ = crate::smokes::open_db(p);\n    let _ = conn.execute(\"INSERT OR IGNORE INTO items (id) VALUES (1)\", []);\n    let _ = conn.execute(\"UPDATE OR REPLACE main.characters SET level = 74 WHERE id = 1\", []);\n    let _ = conn.execute(\"UPDATE main.characters SET level = 74 WHERE id = 1\", []);\n    let _ = conn.execute(\"DELETE FROM items WHERE id = 1\", []);\n}\n#[cfg(test)]\nmod tests { fn t(p: &std::path::Path) { let _ = rusqlite::Connection::open(p); let _ = \"INSERT OR IGNORE INTO items VALUES (1)\"; } }\n";
+        let v7 = lint_rust_file_source("crates/l2-base-c4-verifier/src/oracles/sample.rs", bad_sql_oracle);
+        if v7.len() != 7 || v7.iter().any(|v| v.rule != "no-rw-sqlite-in-oracles") {
+            return Err(format!("expected 7 no-rw-sqlite-in-oracles violations, got {v7:?}"));
+        }
+        if !lint_rust_file_source("crates/l2-base-c4-verifier/src/oracles/mod.rs", bad_sql_oracle).is_empty() {
+            return Err("oracles/mod.rs must be excluded from no-rw-sqlite-in-oracles".to_string());
+        }
+        let ok_sql_oracle = "pub fn inspect(p: &std::path::Path) -> Result<i64, String> {\n    let conn = crate::oracles::open_db_readonly(p)?;\n    conn.query_row(\"SELECT COUNT(*) FROM items WHERE amount > 0\", [], |r| r.get(0)).map_err(|e| e.to_string())\n}\n";
+        if !lint_rust_file_source("crates/l2-base-c4-verifier/src/oracles/sample.rs", ok_sql_oracle).is_empty() {
+            return Err("open_db_readonly + SELECT query must pass no-rw-sqlite-in-oracles".to_string());
         }
 
         let sample_toml = "[package] # inline comment\nname = \"l2-sample\"\n[dependencies]\nl2-used-core = {\n  path = \"../l2-used-core\",\n  default-features = false\n}\nl2-dead-core = { path = \"../l2-dead-core\" }\nl2-ignored-core = { path = \"../l2-ignored-core\" }\n[[bin]]\nname = \"l2-sample-bin\"\npath = \"src/main.rs\"\n[dev-dependencies]\nbolero = \"0.13\"\nproptest = \"1\"\n[[test]]\nname = \"integ\"\npath = \"tests/integ.rs\"\n[package.metadata.cargo-shear]\nignored = [\"l2-ignored-core\"]\n";
@@ -907,10 +1184,19 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
             vec!["--strict", "--binary", "/tmp/l2-server"],
             vec!["--strict", "--suite", "exp"],
             vec!["--strict", "--module", "town_npcs"],
+            vec!["--strict", "--module", "c4_services_world"],
             vec!["--module", "town_npcs", "--suite", "exp"],
             vec!["--module", "town_npcs", "--selftest"],
             vec!["--module", "nonexistent_module"],
             vec!["--module"],
+            vec!["--check", "damage_shield"],
+            vec!["--strict", "--check", "damage_shield"],
+            vec!["--module", "c4_combat_skills", "--check"],
+            vec!["--module", "c4_combat_skills", "--check", "--json"],
+            vec!["--jobs"],
+            vec!["--jobs", "0"],
+            vec!["--jobs", "13"],
+            vec!["--jobs", "abc"],
         ] {
             if parse_args(bad, cwd).is_ok() {
                 return Err("expected conflicting/disallowed flags to be rejected".to_string());
@@ -921,6 +1207,11 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
             ("town-npcs", OracleModuleName::TownNpcs),
             ("combat_ai_pets", OracleModuleName::CombatAiPets),
             ("clans-economy-endgame", OracleModuleName::ClansEconomyEndgame),
+            ("c4_services_world", OracleModuleName::C4ServicesWorld),
+            ("c4-combat-skills", OracleModuleName::C4CombatSkills),
+            ("c4_party_pets_ai", OracleModuleName::C4PartyPetsAi),
+            ("c4-endgame-systems", OracleModuleName::C4EndgameSystems),
+            ("exhaustive-sweeps", OracleModuleName::ExhaustiveSweeps),
         ] {
             let parsed = parse_args(["--module", raw, "--json"], cwd)?;
             if parsed.module != Some(expected) || parsed.mode != "module" || !parsed.json {
@@ -929,6 +1220,399 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
             if OracleModuleName::parse(expected.as_str())? != expected {
                 return Err(format!("round-trip mismatch for {}", expected.as_str()));
             }
+        }
+        // Exhaustively verify --check acceptance/rejection across all 8 OracleModuleName variants.
+        for (raw, module_name) in [
+            ("lobby_relog", OracleModuleName::LobbyRelog),
+            ("town_npcs", OracleModuleName::TownNpcs),
+            ("combat_ai_pets", OracleModuleName::CombatAiPets),
+            ("clans_economy_endgame", OracleModuleName::ClansEconomyEndgame),
+            ("c4_services_world", OracleModuleName::C4ServicesWorld),
+            ("c4_combat_skills", OracleModuleName::C4CombatSkills),
+            ("c4_party_pets_ai", OracleModuleName::C4PartyPetsAi),
+            ("c4_endgame_systems", OracleModuleName::C4EndgameSystems),
+            ("exhaustive_sweeps", OracleModuleName::ExhaustiveSweeps),
+        ] {
+            let res = parse_args(["--module", raw, "--check", "probe"], cwd);
+            if module_name.supports_check_filter() {
+                let parsed = res?;
+                if parsed.check_filter.as_deref() != Some("probe") {
+                    return Err(format!("expected --check probe for supported module {raw}"));
+                }
+            } else if res.is_ok() {
+                return Err(format!("expected --check rejection for unsupported module {raw}"));
+            }
+        }
+        for valid_jobs in [1usize, 6, 12] {
+            let raw_j = valid_jobs.to_string();
+            let parsed = parse_args(["--module", "c4_combat_skills", "--jobs", &raw_j], cwd)?;
+            if parsed.jobs != valid_jobs {
+                return Err(format!("expected jobs={valid_jobs}, got {}",parsed.jobs));
+            }
+        }
+        let matched = crate::oracles::matching_checks_in_module(
+            OracleModuleName::C4CombatSkills,
+            "damage_shield",
+        );
+        if matched != vec!["c4_combat_skills::damage_shield_additive_no_bow"] {
+            return Err(format!("unexpected --check match set: {matched:?}"));
+        }
+        let zero_match = crate::oracles::matching_checks_in_module(
+            OracleModuleName::C4CombatSkills,
+            "damage-shield-typo",
+        );
+        if !zero_match.is_empty() {
+            return Err(format!("expected 0 matches for typo filter, got {zero_match:?}"));
+        }
+        let sweep_matched = crate::oracles::matching_checks_in_module(
+            OracleModuleName::ExhaustiveSweeps,
+            "sweep_all_skills",
+        );
+        if sweep_matched != vec!["exhaustive_sweeps::sweep_all_skills"] {
+            return Err(format!(
+                "unexpected exhaustive_sweeps --check match set: {sweep_matched:?}"
+            ));
+        }
+        let sweep_all = crate::oracles::matching_checks_in_module(
+            OracleModuleName::ExhaustiveSweeps,
+            "exhaustive_sweeps::",
+        );
+        if sweep_all.len() != 3 {
+            return Err(format!(
+                "expected 3 exhaustive_sweeps checks, got {}",
+                sweep_all.len()
+            ));
+        }
+        let sweep_zero = crate::oracles::matching_checks_in_module(
+            OracleModuleName::ExhaustiveSweeps,
+            "nonexistent-sweep-check",
+        );
+        if !sweep_zero.is_empty() {
+            return Err(format!(
+                "expected 0 exhaustive_sweeps typo matches, got {sweep_zero:?}"
+            ));
+        }
+        // Verify ServerSlotGate clamps 0 -> 1, truly allows 2 concurrent holders (positive control via Barrier),
+        // never exceeds cap=2 (negative control), and completes all 6 workers cleanly.
+        {
+            use std::sync::atomic::{AtomicUsize, Ordering};
+            if crate::oracles::ServerSlotGate::new(0).max_slots() != 1 {
+                return Err("ServerSlotGate::new(0) must clamp max_slots to 1".to_string());
+            }
+            let gate = crate::oracles::ServerSlotGate::new(2);
+            if gate.max_slots() != 2 {
+                return Err(format!("expected max_slots=2, got {}",gate.max_slots()));
+            }
+            let current = AtomicUsize::new(0);
+            let peak = AtomicUsize::new(0);
+            let completed = AtomicUsize::new(0);
+            let barrier = std::sync::Barrier::new(2);
+            std::thread::scope(|s| {
+                for idx in 0..6usize {
+                    let g = std::sync::Arc::clone(&gate);
+                    let cur = &current;
+                    let pk = &peak;
+                    let done = &completed;
+                    let bar = &barrier;
+                    s.spawn(move || {
+                        let _guard = g.acquire();
+                        let now = cur.fetch_add(1, Ordering::SeqCst) + 1;
+                        pk.fetch_max(now, Ordering::SeqCst);
+                        if idx < 2 {
+                            // Proves 2 holders truly execute concurrently (would deadlock if serialized to 1).
+                            bar.wait();
+                        } else {
+                            std::thread::sleep(std::time::Duration::from_millis(10));
+                        }
+                        cur.fetch_sub(1, Ordering::SeqCst);
+                        done.fetch_add(1, Ordering::SeqCst);
+                    });
+                }
+            });
+            if peak.load(Ordering::SeqCst) != 2
+                || current.load(Ordering::SeqCst) != 0
+                || completed.load(Ordering::SeqCst) != 6
+            {
+                return Err(format!(
+                    "ServerSlotGate check failed (peak={}, final_active={}, completed={})",
+                    peak.load(Ordering::SeqCst),
+                    current.load(Ordering::SeqCst),
+                    completed.load(Ordering::SeqCst)
+                ));
+            }
+        }
+        Ok(())
+    })?;
+
+    check("wire.parity_decoders_controls", &mut checks, || {
+        use crate::wire_client::{
+            decode_confirm_dlg, decode_door_info, decode_door_status_update, decode_drop_item,
+            decode_ex_fishing_start, decode_magic_skill_canceld, decode_magic_skill_use,
+            decode_multi_sell_list, decode_pet_info_summary, decode_pet_item_list,
+            decode_purchase_list, decode_ssq_status, ex_sub_opcode, SsqStatusDecoded,
+        };
+        use l2_c4_protocol::wire::PacketWriter;
+
+        // MultiSellList (0xd0) positive + negative
+        let mut ms = PacketWriter::new(0xd0);
+        ms.write_d(42).write_d(1).write_d(1).write_d(40).write_d(1)
+            .write_d(7).write_c(1).write_h(1).write_h(1)
+            .write_h(100).write_d(16).write_h(0).write_d(1).write_h(0)
+            .write_h(57).write_h(0).write_d(500).write_h(0);
+        let ms_bytes = ms.finish(false);
+        let ms_dec = decode_multi_sell_list(&ms_bytes).map_err(|e| format!("multisell: {e}"))?;
+        if ms_dec.list_id != 42 || ms_dec.entries.len() != 1 || ms_dec.entries[0].ingredients != vec![(57, 500)] {
+            return Err(format!("multisell mismatch: {ms_dec:?}"));
+        }
+        if decode_multi_sell_list(&ms_bytes[..10]).is_ok() {
+            return Err("truncated multisell must fail".to_string());
+        }
+
+        // DoorInfo (0x4c) & DoorStatusUpdate (0x4d) positive + negative
+        let mut di = PacketWriter::new(0x4c);
+        di.write_d(5001).write_d(19210001).write_d(1).write_d(1).write_d(0).write_d(1000).write_d(800).write_d(0).write_d(0);
+        let di_b = di.finish(false);
+        let di_d = decode_door_info(&di_b).map_err(|e| format!("door_info: {e}"))?;
+        if di_d.is_open != Some(true) || di_d.hp != Some(800) {
+            return Err(format!("door_info mismatch: {di_d:?}"));
+        }
+        if decode_door_info(&[0x4c, 1, 2]).is_ok() {
+            return Err("truncated door_info must fail".to_string());
+        }
+        let mut ds = PacketWriter::new(0x4d);
+        ds.write_d(5001).write_d(1).write_d(0).write_d(1).write_d(19210001).write_d(1000).write_d(700);
+        let ds_b = ds.finish(false);
+        let ds_d = decode_door_status_update(&ds_b).map_err(|e| format!("door_status: {e}"))?;
+        if ds_d.is_open || !ds_d.attackable || ds_d.hp != 700 {
+            return Err(format!("door_status mismatch: {ds_d:?}"));
+        }
+        if decode_door_status_update(&ds_b[..12]).is_ok() {
+            return Err("truncated door_status must fail".to_string());
+        }
+
+        // MagicSkillUse (0x48), MagicSkillCanceld (0x49), DropItem (0x0c)
+        let mut msu = PacketWriter::new(0x48);
+        msu.write_d(1).write_d(2).write_d(1016).write_d(3).write_d(6000).write_d(15000).write_d(10).write_d(20).write_d(30);
+        let msu_b = msu.finish(false);
+        let msu_d = decode_magic_skill_use(&msu_b).map_err(|e| format!("msu: {e}"))?;
+        if msu_d.skill_id != 1016 || msu_d.target_id != 2 || msu_d.hit_time_ms != 6000 {
+            return Err(format!("msu mismatch: {msu_d:?}"));
+        }
+        if decode_magic_skill_use(&msu_b[..12]).is_ok() {
+            return Err("truncated msu must fail".to_string());
+        }
+        let mut msc = PacketWriter::new(0x49);
+        msc.write_d(99);
+        let msc_b = msc.finish(false);
+        if decode_magic_skill_canceld(&msc_b).map_err(|e| format!("msc: {e}"))? != 99 {
+            return Err("msc actor id mismatch".to_string());
+        }
+        if decode_magic_skill_canceld(&[0x49, 1]).is_ok() {
+            return Err("truncated msc must fail".to_string());
+        }
+        let mut dr = PacketWriter::new(0x0c);
+        dr.write_d(10).write_d(20).write_d(57).write_d(1).write_d(2).write_d(3).write_d(1).write_d(500);
+        let dr_b = dr.finish(false);
+        let dr_d = decode_drop_item(&dr_b).map_err(|e| format!("drop: {e}"))?;
+        if dr_d.dropper_id != 10 || dr_d.item_id != 57 || !dr_d.stackable || dr_d.amount != 500 {
+            return Err(format!("drop mismatch: {dr_d:?}"));
+        }
+        if decode_drop_item(&dr_b[..10]).is_ok() {
+            return Err("truncated drop must fail".to_string());
+        }
+
+        // ConfirmDlg (0xed)
+        let mut cd = PacketWriter::new(0xed);
+        cd.write_d(1510).write_d(1).write_d(0).write_s("HeadlessChar1").write_d(30000).write_d(77);
+        let cd_b = cd.finish(false);
+        let cd_d = decode_confirm_dlg(&cd_b).map_err(|e| format!("confirm_dlg: {e}"))?;
+        if cd_d.message_id != 1510 || cd_d.requester_id != Some(77) {
+            return Err(format!("confirm_dlg mismatch: {cd_d:?}"));
+        }
+        if decode_confirm_dlg(&cd_b[..5]).is_ok() {
+            return Err("truncated confirm_dlg must fail".to_string());
+        }
+
+        // HennaEquipList (0xe2), HennaItemInfo (0xe3), HennaInfo (0xe4),
+        // HennaUnequipList (0xe5), HennaItemRemoveInfo (0xe6)
+        {
+            use crate::wire_client::{
+                decode_henna_equip_list, decode_henna_info, decode_henna_item_info,
+                decode_henna_item_remove_info, decode_henna_unequip_list,
+            };
+            let mut he = PacketWriter::new(0xe2);
+            he.write_d(500_000).write_d(3).write_d(1)
+                .write_d(169).write_d(4613).write_d(10).write_d(628_000).write_d(1);
+            let he_b = he.finish(false);
+            let he_d = decode_henna_equip_list(&he_b).map_err(|e| format!("henna_equip_list: {e}"))?;
+            if he_d.adena != 500_000 || he_d.slots != 3 || he_d.rows.len() != 1 || he_d.rows[0].symbol_id != 169 {
+                return Err(format!("henna_equip_list mismatch: {he_d:?}"));
+            }
+            if decode_henna_equip_list(&he_b[..10]).is_ok() {
+                return Err("truncated henna_equip_list must fail".to_string());
+            }
+            let mut hi = PacketWriter::new(0xe3);
+            hi.write_d(169).write_d(4613).write_d(10).write_d(628_000).write_d(1).write_d(900_000);
+            for (cur, proj) in [(21, 21i8), (40, 44), (43, 39), (25, 25), (30, 30), (11, 11)] {
+                hi.write_d(cur).write_c(proj as u8);
+            }
+            let hi_b = hi.finish(false);
+            let hi_d = decode_henna_item_info(&hi_b).map_err(|e| format!("henna_item_info: {e}"))?;
+            if hi_d.symbol_id != 169 || hi_d.projected_stats[1] != 44 || hi_d.projected_stats[2] != 39 {
+                return Err(format!("henna_item_info mismatch: {hi_d:?}"));
+            }
+            if decode_henna_item_info(&hi_b[..20]).is_ok() {
+                return Err("truncated henna_item_info must fail".to_string());
+            }
+            let mut hinfo = PacketWriter::new(0xe4);
+            for d in [0i8, 5, -4, 0, -4, 0] {
+                hinfo.write_c(d as u8);
+            }
+            hinfo.write_d(3).write_d(2).write_d(169).write_d(169).write_d(170).write_d(170);
+            let hinfo_b = hinfo.finish(false);
+            let hinfo_d = decode_henna_info(&hinfo_b).map_err(|e| format!("henna_info: {e}"))?;
+            if hinfo_d.stat_deltas != [0, 5, -4, 0, -4, 0] || hinfo_d.drawn_symbol_ids != vec![169, 170] {
+                return Err(format!("henna_info mismatch: {hinfo_d:?}"));
+            }
+            if decode_henna_info(&hinfo_b[..10]).is_ok() {
+                return Err("truncated henna_info must fail".to_string());
+            }
+            let mut hu = PacketWriter::new(0xe5);
+            hu.write_d(500_000).write_d(3).write_d(1)
+                .write_d(169).write_d(4613).write_d(5).write_d(125_600).write_d(1);
+            let hu_b = hu.finish(false);
+            let hu_d = decode_henna_unequip_list(&hu_b).map_err(|e| format!("henna_unequip_list: {e}"))?;
+            if hu_d.rows.len() != 1 || hu_d.rows[0].amount != 5 {
+                return Err(format!("henna_unequip_list mismatch: {hu_d:?}"));
+            }
+            let mut hri = PacketWriter::new(0xe6);
+            hri.write_d(169).write_d(4613).write_d(5).write_d(125_600).write_d(1).write_d(500_000);
+            for (cur, proj) in [(21, 21i8), (44, 40), (39, 43), (25, 25), (30, 30), (11, 11)] {
+                hri.write_d(cur).write_c(proj as u8);
+            }
+            let hri_b = hri.finish(false);
+            let hri_d = decode_henna_item_remove_info(&hri_b).map_err(|e| format!("henna_item_remove_info: {e}"))?;
+            if hri_d.amount != 5 || hri_d.projected_stats[1] != 40 {
+                return Err(format!("henna_item_remove_info mismatch: {hri_d:?}"));
+            }
+        }
+
+        // ExFishingStart (0xfe 0x13, 24 bytes (ch)dddddc) & ex_sub_opcode
+        let mut fs_pkt = PacketWriter::new(0xfe);
+        fs_pkt.write_h(0x13).write_d(5).write_d(1).write_d(100).write_d(200).write_d(-3000).write_c(1);
+        let fs_b = fs_pkt.finish(false);
+        if ex_sub_opcode(&fs_b) != Some(0x13) {
+            return Err("ex_sub_opcode mismatch".to_string());
+        }
+        let fs_d = decode_ex_fishing_start(&fs_b).map_err(|e| format!("fishing_start: {e}"))?;
+        if fs_d.object_id != 5 || fs_d.x != 100 || !fs_d.is_night_lure {
+            return Err(format!("fishing_start mismatch: {fs_d:?}"));
+        }
+        if decode_ex_fishing_start(&fs_b[..23]).is_ok() {
+            return Err("truncated 23-byte ex_fishing_start must fail".to_string());
+        }
+        if decode_ex_fishing_start(&[0xfe, 0x14, 0x00, 0, 0, 0, 0]).is_ok() {
+            return Err("wrong ex fishing subopcode must fail".to_string());
+        }
+
+        // PetItemList (0xb2)
+        let mut pil = PacketWriter::new(0xb2);
+        pil.write_h(1).write_h(0).write_d(301).write_d(2515).write_d(5).write_h(0).write_h(0xff).write_h(0).write_d(0).write_h(0).write_h(0);
+        let pil_b = pil.finish(false);
+        let pil_d = decode_pet_item_list(&pil_b).map_err(|e| format!("pet_item_list: {e}"))?;
+        if pil_d.len() != 1 || pil_d[0].item_id != 2515 || pil_d[0].amount != 5 {
+            return Err(format!("pet_item_list mismatch: {pil_d:?}"));
+        }
+        if decode_pet_item_list(&pil_b[..10]).is_ok() {
+            return Err("truncated pet_item_list must fail".to_string());
+        }
+
+        // SSQStatus (0xf5) page 3 & PurchaseList (0x11)
+        let mut ssq = PacketWriter::new(0xf5);
+        ssq.write_c(3).write_c(1).write_c(10).write_c(35).write_c(3)
+            .write_c(1).write_c(2).write_c(40).write_c(60)
+            .write_c(2).write_c(1).write_c(55).write_c(45)
+            .write_c(3).write_c(0).write_c(10).write_c(10);
+        let ssq_b = ssq.finish(false);
+        match decode_ssq_status(&ssq_b).map_err(|e| format!("ssq_status: {e}"))? {
+            SsqStatusDecoded::Page3 { period: 1, seals } if seals.len() == 3 && seals[0] == (1, 2, 40, 60) => {}
+            other => return Err(format!("ssq_status mismatch: {other:?}")),
+        }
+        if decode_ssq_status(&[0xf5, 3]).is_ok() {
+            return Err("truncated ssq_status must fail".to_string());
+        }
+
+        let mut pl = PacketWriter::new(0x11);
+        pl.write_d(1000).write_d(77).write_h(1)
+            .write_h(0).write_d(1).write_d(1060).write_d(0).write_h(0).write_h(0).write_d(0).write_h(0).write_h(0).write_h(0).write_d(50);
+        let pl_b = pl.finish(false);
+        let pl_d = decode_purchase_list(&pl_b).map_err(|e| format!("purchase_list: {e}"))?;
+        if pl_d.list_id != 77 || pl_d.entries != vec![(1060, 50)] {
+            return Err(format!("purchase_list mismatch: {pl_d:?}"));
+        }
+        if decode_purchase_list(&pl_b[..10]).is_ok() {
+            return Err("truncated purchase_list must fail".to_string());
+        }
+
+        // PetInfo (0xb1) positive (including 1_000_000 template offset strip) + negative
+        let mut pi = PacketWriter::new(0xb1);
+        pi.write_d(2).write_d(9001).write_d(1_012_077).write_d(0)
+            .write_d(10).write_d(20).write_d(-3000).write_d(0).write_d(0)
+            .write_d(200).write_d(280).write_d(140).write_d(80);
+        for _ in 0..6 {
+            pi.write_d(0);
+        }
+        for _ in 0..4 {
+            pi.write_f(1.0);
+        }
+        for _ in 0..3 {
+            pi.write_d(0);
+        }
+        for _ in 0..5 {
+            pi.write_c(0);
+        }
+        pi.write_s("HeadlessWolf").write_s("").write_d(0)
+            .write_d(0).write_d(0) // owner_pvp, owner_karma
+            .write_d(100).write_d(1000) // fed, max_fed
+            .write_d(100).write_d(200).write_d(50).write_d(100) // hp, max_hp, mp, max_mp
+            .write_d(0).write_d(15).write_d(0) // sp, level, exp
+            .write_d(0).write_d(0) // exp_this, exp_next
+            .write_d(120).write_d(5000); // load, max_load
+        let pi_b = pi.finish(false);
+        let pi_d = decode_pet_info_summary(&pi_b).map_err(|e| format!("pet_info: {e}"))?;
+        if pi_d.template_id != 12_077
+            || pi_d.name != "HeadlessWolf"
+            || pi_d.max_fed != 1000
+            || pi_d.load != 120
+            || pi_d.max_load != 5000
+        {
+            return Err(format!("pet_info mismatch: {pi_d:?}"));
+        }
+        if decode_pet_info_summary(&pi_b[..16]).is_ok() {
+            return Err("truncated pet_info must fail".to_string());
+        }
+
+        // SSQStatus (0xf5) page 1 positive + negative
+        let mut ssq1 = PacketWriter::new(0xf5);
+        ssq1.write_c(1).write_c(2)
+            .write_d(5).write_d(1260).write_d(1261) // cycle, period_msg, rem_msg
+            .write_c(1).write_c(1) // player_cabal, player_seal
+            .write_d(100).write_d(200) // player_stone_contrib, player_adena_collect
+            .write_d(300).write_d(400).write_d(700).write_c(45) // dusk scores + pct
+            .write_d(500).write_d(600).write_d(1100).write_c(55); // dawn scores + pct
+        let ssq1_b = ssq1.finish(false);
+        match decode_ssq_status(&ssq1_b).map_err(|e| format!("ssq_status_p1: {e}"))? {
+            SsqStatusDecoded::Page1 {
+                period: 2,
+                cycle: 5,
+                dusk_total_score: 700,
+                dawn_percent: 55,
+                ..
+            } => {}
+            other => return Err(format!("ssq_status_p1 mismatch: {other:?}")),
+        }
+        if decode_ssq_status(&[0xf5, 1, 2]).is_ok() {
+            return Err("truncated ssq_status_p1 must fail".to_string());
         }
         Ok(())
     })?;
@@ -1306,6 +1990,10 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
             summary: None,
             exit_code: None,
         };
+        let green_aeneas: Vec<FormalCheckResult> = AENEAS_PROMOTED_KEYS
+            .iter()
+            .map(|key| green_formal(&format!("lean-aeneas-{key}")))
+            .collect();
         let green_p1 = Pillar1Result {
             status: "PASS".to_string(),
             conformance: ConformanceReportResult {
@@ -1313,6 +2001,8 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
                 ..ConformanceReportResult::default()
             },
             lean: green_formal("lean-c4-spec"),
+            refinement: green_formal("lean-c4-refinement"),
+            aeneas: green_aeneas,
         };
         let green_cov = RuleCoverageAuditResult {
             ok: true,
@@ -1330,7 +2020,10 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
             ok: true,
             total_pub_fns: 1,
             wired_count: 1,
+            oracle_refs_checked: 0,
+            oracle_refs_wired: 0,
             unwired: vec![],
+            verification_note: STATIC_WIRING_NOTE.to_string(),
             error: None,
         };
         let green_formal_suite = FormalChecksResult {
@@ -1400,9 +2093,11 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
             return Err(format!("expected strict PASS/0/0, got {st}/{rc}/{}", bugs.len()));
         }
 
-        // Negative control: SKIPPED Lean/Kani/TLA+ + p95 > 25ms + 1 oracle gap all reported together.
+        // Negative control: SKIPPED Lean (c4-spec/c4-refinement/Aeneas)/Kani/TLA+ + p95 > 25ms + 1 oracle gap all reported together.
         let mut red_p1 = green_p1.clone();
         red_p1.lean = skipped_formal("lean-c4-spec");
+        red_p1.refinement = skipped_formal("lean-c4-refinement");
+        red_p1.aeneas[0] = skipped_formal(&format!("lean-aeneas-{}", AENEAS_PROMOTED_KEYS[0]));
         let red_formal = FormalChecksResult {
             status: "SKIPPED/UNAVAILABLE".to_string(),
             runner_configured: false,
@@ -1438,11 +2133,45 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
             &red_perf,
             &green_reg,
         );
-        if st2 != "FAIL" || rc2 != 1 || bugs2.len() != 5 {
+        if st2 != "FAIL" || rc2 != 1 || bugs2.len() != 7 {
             return Err(format!(
-                "expected strict FAIL/1/5 red bugs (no short-circuit), got {st2}/{rc2}/{} ({bugs2:?})",
+                "expected strict FAIL/1/7 red bugs (no short-circuit), got {st2}/{rc2}/{} ({bugs2:?})",
                 bugs2.len()
             ));
+        }
+        if !bugs2.iter().any(|b| b.id == "formal::lean-c4-refinement")
+            || !bugs2.iter().any(|b| b.id == format!("formal::lean-aeneas-{}", AENEAS_PROMOTED_KEYS[0]))
+        {
+            return Err(format!("missing refinement/aeneas red bugs in {bugs2:?}"));
+        }
+
+        // Negative control: empty or partial Aeneas list and FAIL refinement/Aeneas core must fail --strict.
+        let mut empty_aeneas_p1 = green_p1.clone();
+        empty_aeneas_p1.aeneas.clear();
+        let (_, rc_ea, bugs_ea) = evaluate_strict_outcome(
+            &clean_build, &empty_aeneas_p1, &green_cov, &green_wiring, &green_formal_suite, Some(&green_oracles), &green_perf, &green_reg,
+        );
+        if rc_ea != 1 || !bugs_ea.iter().any(|b| b.id == "formal::aeneas_empty") {
+            return Err(format!("expected formal::aeneas_empty failure, got {bugs_ea:?}"));
+        }
+        let mut partial_aeneas_p1 = green_p1.clone();
+        partial_aeneas_p1.aeneas.truncate(1);
+        partial_aeneas_p1.refinement = FormalCheckResult {
+            name: "lean-c4-refinement".to_string(),
+            status: "FAIL".to_string(),
+            reason: "axiom audit failed".to_string(),
+            summary: None,
+            exit_code: Some(1),
+        };
+        let (_, rc_pa, bugs_pa) = evaluate_strict_outcome(
+            &clean_build, &partial_aeneas_p1, &green_cov, &green_wiring, &green_formal_suite, Some(&green_oracles), &green_perf, &green_reg,
+        );
+        if rc_pa != 1
+            || !bugs_pa.iter().any(|b| b.id == "formal::lean-c4-refinement")
+            || !bugs_pa.iter().any(|b| b.id == format!("formal::lean-aeneas-{}_missing", AENEAS_PROMOTED_KEYS[1]))
+            || bugs_pa.iter().filter(|b| b.id.ends_with("_missing")).count() != AENEAS_PROMOTED_KEYS.len() - 1
+        {
+            return Err(format!("expected refinement FAIL + 7 missing Aeneas cores, got {bugs_pa:?}"));
         }
 
         // Negative control: live_perf PASS with metrics == None must fail.
@@ -1507,6 +2236,481 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
         Ok(())
     })?;
 
+    // 9b. scan_unwired_rules_core oracle-ref reachability: catches dead core fns/consts/methods
+    // across ALL Layer-1 `l2-*-core` crates referenced by verifier oracles.
+    check("oracles.scan_unwired_oracle_core_refs_controls", &mut checks, || {
+        struct TempDirGuard(std::path::PathBuf);
+        impl Drop for TempDirGuard {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let base = std::env::temp_dir().join(format!(
+            "l2-verifier-oracle-wiring-{}-{nonce}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&base);
+        let _guard = TempDirGuard(base.clone());
+
+        let rules_dir = base.join("crates/l2-c4-rules-core/src");
+        let siege_dir = base.join("crates/l2-siege-core/src");
+        let clan_dir = base.join("crates/l2-clan-core/src");
+        let server_dir = base.join("crates/l2-server/src");
+        let bots_dir = server_dir.join("game_server/bots");
+        let oracle_dir = base.join("crates/l2-base-c4-verifier/src/oracles");
+        for d in [&rules_dir, &siege_dir, &clan_dir, &bots_dir, &oracle_dir] {
+            fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        }
+
+        fs::write(rules_dir.join("lib.rs"), "pub fn base_rule() -> i32 { 1 }\n")
+            .map_err(|e| e.to_string())?;
+        fs::write(
+            siege_dir.join("lib.rs"),
+            "pub mod submod;\n\
+             pub mod submod2;\n\
+             pub const WIRED_CONST: i32 = 10;\n\
+             pub const DEAD_CONST: i32 = 20;\n\
+             pub fn wired_siege_fn() -> i32 { WIRED_CONST }\n\
+             pub fn dead_siege_fn() -> i32 { 99 }\n\
+             pub struct SiegeCalc;\n\
+             impl SiegeCalc {\n\
+               pub fn wired_method(&self) -> i32 { 1 }\n\
+               pub fn dead_method(&self) -> i32 { 2 }\n\
+             }\n",
+        )
+        .map_err(|e| e.to_string())?;
+        fs::write(
+            siege_dir.join("submod.rs"),
+            "pub fn wired_mod_fn() -> i32 { 7 }\n",
+        )
+        .map_err(|e| e.to_string())?;
+        fs::write(
+            siege_dir.join("submod2.rs"),
+            "pub const WIRED_MOD_CONST: i32 = 11;\npub struct Helper;\n",
+        )
+        .map_err(|e| e.to_string())?;
+        fs::write(
+            clan_dir.join("lib.rs"),
+            "pub fn bot_only_clan_fn() -> i32 { 3 }\n\
+             pub use l2_siege_core::wired_siege_fn;\n",
+        )
+        .map_err(|e| e.to_string())?;
+        fs::write(
+            server_dir.join("main.rs"),
+            "use l2_siege_core::SiegeCalc;\n\
+             use l2_siege_core::submod;\n\
+             use l2_siege_core::submod2::{self, Helper};\n\
+             pub fn run() -> i32 {\n\
+               let c = SiegeCalc;\n\
+               let _h = Helper;\n\
+               l2_c4_rules_core::base_rule() + l2_siege_core::wired_siege_fn() + c.wired_method() + submod::wired_mod_fn() + submod2::WIRED_MOD_CONST\n\
+             }\n",
+        )
+        .map_err(|e| e.to_string())?;
+        fs::write(
+            bots_dir.join("bot.rs"),
+            "pub fn bot_run() -> i32 { l2_clan_core::bot_only_clan_fn() }\n",
+        )
+        .map_err(|e| e.to_string())?;
+        fs::write(
+            oracle_dir.join("sample_oracle.rs"),
+            "use l2_siege_core::{wired_siege_fn, dead_siege_fn, WIRED_CONST, DEAD_CONST, SiegeCalc};\n\
+             use l2_siege_core::submod;\n\
+             use l2_siege_core::submod2::{self, Helper};\n\
+             use l2_clan_core::{bot_only_clan_fn};\n\
+             pub fn check() {\n\
+               let c = SiegeCalc;\n\
+               let _h = Helper;\n\
+               let _ = wired_siege_fn() + dead_siege_fn() + WIRED_CONST + DEAD_CONST + c.wired_method() + c.dead_method() + bot_only_clan_fn();\n\
+               let _ = submod::wired_mod_fn() + submod2::WIRED_MOD_CONST;\n\
+               let _ = l2_clan_core::wired_siege_fn();\n\
+             }\n",
+        )
+        .map_err(|e| e.to_string())?;
+
+        let res = scan_unwired_rules_core(&base);
+        if res.error.is_some() || res.ok {
+            return Err(format!("expected ok=false with no error, got {res:?}"));
+        }
+        let unwired: Vec<(&str, &str)> = res
+            .unwired
+            .iter()
+            .map(|u| (u.crate_name.as_str(), u.name.as_str()))
+            .collect();
+        for expected in [
+            ("l2-siege-core", "dead_siege_fn"),
+            ("l2-siege-core", "DEAD_CONST"),
+            ("l2-siege-core", "SiegeCalc::dead_method"),
+            ("l2-clan-core", "bot_only_clan_fn"),
+        ] {
+            if !unwired.contains(&expected) {
+                return Err(format!("missing expected unwired oracle ref {expected:?} in {unwired:?}"));
+            }
+        }
+        for forbidden in [
+            ("l2-c4-rules-core", "base_rule"),
+            ("l2-siege-core", "wired_siege_fn"),
+            ("l2-siege-core", "WIRED_CONST"),
+            ("l2-siege-core", "SiegeCalc::wired_method"),
+            ("l2-siege-core", "submod::wired_mod_fn"),
+            ("l2-siege-core", "submod2::WIRED_MOD_CONST"),
+            ("l2-clan-core", "wired_siege_fn"),
+        ] {
+            if unwired.contains(&forbidden) {
+                return Err(format!("unexpected wired symbol flagged as unwired {forbidden:?}: {unwired:?}"));
+            }
+        }
+        let has_ref_by = res
+            .unwired
+            .iter()
+            .all(|u| u.referenced_by.iter().any(|r| r == "sample_oracle.rs"));
+        if !has_ref_by {
+            return Err(format!("expected referenced_by sample_oracle.rs on all unwired items: {:?}", res.unwired));
+        }
+        Ok(())
+    })?;
+
+    // 11. C4 completeness map CLI flags, 158/158 check bijection, and status invariants.
+    check("c4_map.bijection_and_status_invariants", &mut checks, || {
+        let cwd = Path::new("/work");
+        let map_opts = parse_args(["--map"], cwd)?;
+        if !map_opts.map || map_opts.domain.is_some() {
+            return Err(format!("unexpected --map parse: {map_opts:?}"));
+        }
+        let map_d0 = parse_args(["--map", "--domain", "0", "--json"], cwd)?;
+        if !map_d0.map || map_d0.domain != Some(DomainId::Domain0) || !map_d0.json {
+            return Err(format!("unexpected --map --domain 0 --json parse: {map_d0:?}"));
+        }
+        // --map must accept --data-dir (auto-appended by l2dev.sh verify).
+        let _map_dd = parse_args(["--map", "--data-dir", "/tmp/data"], cwd)?;
+        for bad in [
+            vec!["--domain", "0"],
+            vec!["--map", "--domain", "11"],
+            vec!["--map", "--domain", "abc"],
+            vec!["--map", "--strict"],
+            vec!["--map", "--selftest"],
+        ] {
+            if parse_args(bad.clone(), cwd).is_ok() {
+                return Err(format!("expected CLI rejection for {bad:?}"));
+            }
+        }
+
+        validate_c4_map(Some(repo_root))?;
+        let full = build_completeness_map_report(repo_root, None);
+        if full.summary.domains.len() != 11 {
+            return Err(format!("expected 11 domains, got {}",full.summary.domains.len()));
+        }
+        if full.summary.mapped_oracle_checks != 222 {
+            return Err(format!(
+                "expected 222 mapped oracle checks (incl. 4 harness infra), got {}",
+                full.summary.mapped_oracle_checks
+            ));
+        }
+        if !full.summary.c4_parity_complete {
+            return Err("c4ParityComplete must be true once all 221 contracts are green and JS debt is 0".to_string());
+        }
+        if full.summary.verified_e2e_green != 221 {
+            return Err(format!(
+                "expected exactly 221 VerifiedE2eGreen checks, got {}",
+                full.summary.verified_e2e_green
+            ));
+        }
+        let d6 = build_completeness_map_report(repo_root, Some(DomainId::Domain6));
+        for (cid, expected_status, needle) in [
+            ("d6.skill_trainer_learning", crate::c4_map::ContractStatus::VerifiedE2eGreen, "autoLearnSkills"),
+            ("d6.class_transfers_1_2_3", crate::c4_map::ContractStatus::VerifiedE2eGreen, "autoClassMaster"),
+        ] {
+            let c = d6
+                .contracts
+                .iter()
+                .find(|c| c.id == cid)
+                .ok_or_else(|| format!("missing {cid} in D6 map"))?;
+            if c.status != expected_status {
+                return Err(format!("{cid} expected {expected_status:?}, got {:?}", c.status));
+            }
+            if !c.temporary_shortcut.as_deref().is_some_and(|s| s.contains(needle)) {
+                return Err(format!("{cid} missing temporary_shortcut mentioning {needle}"));
+            }
+        }
+        let d0 = build_completeness_map_report(repo_root, Some(DomainId::Domain0));
+        if d0.domain_filter != Some(0)
+            || d0.summary.domains.len() != 1
+            || d0.summary.domains[0].domain != 0
+            || d0.contracts.is_empty()
+            || d0.contracts.iter().any(|c| c.domain != 0)
+        {
+            return Err(format!("--domain 0 filter leaked other domains: {:?}", d0.summary.domains));
+        }
+        Ok(())
+    })?;
+
+    // 12. Domain 10 JS/MJS debt scanner positive & negative controls.
+    check("c4_map.scan_remaining_js_debt_controls", &mut checks, || {
+        struct TempDirGuard(std::path::PathBuf);
+        impl Drop for TempDirGuard {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let base = std::env::temp_dir().join(format!(
+            "l2-verifier-js-debt-{}-{nonce}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&base);
+        let _guard = TempDirGuard(base.clone());
+
+        let missing = base.join("does-not-exist");
+        if scan_remaining_js_debt(&missing).is_ok() {
+            return Err("missing directory must error in scan_remaining_js_debt".to_string());
+        }
+
+        for rel in [
+            "scripts/legacy.js",
+            "scripts/lib/helper.cjs",
+            "verification/c4/check-x.mjs",
+            "launcher/main/index.cjs",
+            "src/WorldObserver/public/app.js",
+            "verification/c4/gen-oracle-vectors.mjs",
+            "verification/aeneas/gen-js-vectors.mjs",
+            "node_modules/pkg/index.js",
+            "target/debug/out.js",
+            "formal/c4-refinement/.lake/packages/proofwidgets/widget/js/index.js",
+        ] {
+            let p = base.join(rel);
+            if let Some(parent) = p.parent() {
+                fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            fs::write(&p, "// fixture\n").map_err(|e| e.to_string())?;
+        }
+
+        let got = scan_remaining_js_debt(&base)?;
+        let expected = vec![
+            "scripts/legacy.js".to_string(),
+            "scripts/lib/helper.cjs".to_string(),
+            "verification/c4/check-x.mjs".to_string(),
+        ];
+        if got != expected {
+            return Err(format!("JS debt mismatch: got={got:?}, expected={expected:?}"));
+        }
+
+        let real = scan_remaining_js_debt(repo_root)?;
+        if !real.is_empty() {
+            return Err(format!(
+                "expected 0 remaining JS/MJS debt files under repo_root, found {}: {real:?}",
+                real.len()
+            ));
+        }
+        Ok(())
+    })?;
+
+    // 13. Wiring scanner hardening regressions: bots cfg stripping, intra-crate collisions,
+    // qualified Type::assoc_fn(), dead non-call refs (`let _ = (fn1, fn2);`), inline mod & same-line attrs.
+    check("oracles.scan_unwired_hardening_regressions", &mut checks, || {
+        struct TempDirGuard(std::path::PathBuf);
+        impl Drop for TempDirGuard {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let base = std::env::temp_dir().join(format!(
+            "l2-verifier-wiring-hardening-{}-{nonce}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&base);
+        let _guard = TempDirGuard(base.clone());
+
+        let rules_dir = base.join("crates/l2-c4-rules-core/src");
+        let items_dir = base.join("crates/l2-items-core/src");
+        let hot_dir = base.join("crates/l2-hot-combat-core/src");
+        let server_dir = base.join("crates/l2-server/src");
+        let oracle_dir = base.join("crates/l2-base-c4-verifier/src/oracles");
+        for d in [&rules_dir, &items_dir, &hot_dir, &server_dir, &oracle_dir] {
+            fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        }
+
+        // Core rules: dead tuple ref, bare ref, bots-cfg-only, cfg_attr allow(dead_code),
+        // not(bots)-kept, wired const, inline mod + same-line #[inline].
+        fs::write(
+            rules_dir.join("lib.rs"),
+            "pub const WIRED_CONST: i32 = 42;\n\
+             pub const UNWIRED_CONST: i32 = 99;\n\
+             pub fn real_called() -> i32 { 1 }\n\
+             pub fn bot_cfg_only() -> i32 { 2 }\n\
+             pub fn dead_code_helper_only() -> i32 { 3 }\n\
+             pub fn not_bots_kept() -> i32 { 4 }\n\
+             pub fn dead_ref_a() -> i32 { 5 }\n\
+             pub fn dead_ref_b() -> i32 { 6 }\n\
+             pub fn dead_ref_c() -> i32 { 7 }\n\
+             pub mod inner {\n\
+               #[inline] pub fn inline_wired() -> i32 { 8 }\n\
+               #[inline] pub fn inline_dead() -> i32 { 9 }\n\
+             }\n",
+        )
+        .map_err(|e| e.to_string())?;
+
+        // Intra-crate collision: sub_a::fetch_for_npc (wired) vs sub_b::fetch_for_npc (unwired).
+        fs::write(
+            items_dir.join("lib.rs"),
+            "pub mod sub_a;\npub mod sub_b;\n",
+        )
+        .map_err(|e| e.to_string())?;
+        fs::write(items_dir.join("sub_a.rs"), "pub fn fetch_for_npc() -> i32 { 1 }\n")
+            .map_err(|e| e.to_string())?;
+        fs::write(items_dir.join("sub_b.rs"), "pub fn fetch_for_npc() -> i32 { 2 }\n")
+            .map_err(|e| e.to_string())?;
+
+        // Qualified path Type::assoc_fn() + method call + signature-typed receiver method call.
+        fs::write(
+            hot_dir.join("lib.rs"),
+            "pub mod effects;\n\
+             pub fn use_sig_receiver(m: &effects::EffectStatModifiers, _arr: [u8; 4]) -> f64 {\n\
+               m.sig_method()\n\
+             }\n",
+        )
+        .map_err(|e| e.to_string())?;
+        fs::write(
+            hot_dir.join("effects.rs"),
+            "#[derive(Default)]\n\
+             pub struct EffectStatModifiers;\n\
+             impl EffectStatModifiers {\n\
+               pub fn apply_stat(&mut self, _k: &str, _v: f64) {}\n\
+               pub fn sig_method(&self) -> f64 { 1.0 }\n\
+               pub fn unused_sig_method(&self) -> f64 { 2.0 }\n\
+               pub fn dead_method(&self) -> f64 { 0.0 }\n\
+             }\n",
+        )
+        .map_err(|e| e.to_string())?;
+
+        // Layer-1 server exercises positive controls AND bot-only / dead-ref traps.
+        fs::write(
+            server_dir.join("main.rs"),
+            "#[cfg(feature = \"bots\")]\n\
+             fn only_with_bots() { let _ = l2_c4_rules_core::bot_cfg_only(); }\n\
+             #[cfg_attr(not(feature = \"bots\"), allow(dead_code))]\n\
+             fn on_bot_killed() { let _ = l2_c4_rules_core::dead_code_helper_only(); }\n\
+             #[cfg(not(feature = \"bots\"))]\n\
+             fn base_only() { let _ = l2_c4_rules_core::not_bots_kept(); }\n\
+             pub fn _fake_wire() {\n\
+               let _ = (l2_c4_rules_core::dead_ref_a, l2_c4_rules_core::dead_ref_b);\n\
+               let _ = l2_c4_rules_core::dead_ref_c;\n\
+             }\n\
+             pub fn real_entry() -> i32 {\n\
+               let _ = l2_c4_rules_core::WIRED_CONST;\n\
+               let mut m = l2_hot_combat_core::effects::EffectStatModifiers::default();\n\
+               m.apply_stat(\"k\", 1.0);\n\
+               let _ = l2_hot_combat_core::use_sig_receiver(&m, [0; 4]);\n\
+               l2_c4_rules_core::real_called()\n\
+                 + l2_c4_rules_core::inner::inline_wired()\n\
+                 + l2_items_core::sub_a::fetch_for_npc()\n\
+             }\n",
+        )
+        .map_err(|e| e.to_string())?;
+
+        fs::write(
+            oracle_dir.join("probe.rs"),
+            "pub fn check() {\n\
+               let _ = l2_items_core::sub_a::fetch_for_npc();\n\
+               let _ = l2_items_core::sub_b::fetch_for_npc();\n\
+               let mut m = l2_hot_combat_core::effects::EffectStatModifiers::default();\n\
+               m.apply_stat(\"k\", 1.0);\n\
+               let _ = m.sig_method();\n\
+               let _ = m.unused_sig_method();\n\
+               let _ = m.dead_method();\n\
+             }\n",
+        )
+        .map_err(|e| e.to_string())?;
+
+        let stripped = strip_rust_comments_strings_tests_and_bots(
+            "#[cfg(feature = \"bots\")]\nfn b() { secret_bot(); }\n\
+             #[cfg_attr(not(feature = \"bots\"), allow(dead_code))]\nfn d() { secret_dead(); }\n\
+             #[cfg(not(feature = \"bots\"))]\nfn k() { keep_layer1(); }\n",
+        );
+        if stripped.contains("secret_bot") || stripped.contains("secret_dead") {
+            return Err(format!("bots stripping leaked code: {stripped}"));
+        }
+        if !stripped.contains("keep_layer1") {
+            return Err(format!("bots stripping dropped #[cfg(not(feature = \"bots\"))]: {stripped}"));
+        }
+
+        let res = scan_unwired_rules_core(&base);
+        if res.error.is_some() || res.ok {
+            return Err(format!("expected ok=false with no scan error, got {res:?}"));
+        }
+        let unwired: Vec<(&str, &str)> = res
+            .unwired
+            .iter()
+            .map(|u| (u.crate_name.as_str(), u.name.as_str()))
+            .collect();
+        for expected in [
+            ("l2-c4-rules-core", "bot_cfg_only"),
+            ("l2-c4-rules-core", "dead_code_helper_only"),
+            ("l2-c4-rules-core", "dead_ref_a"),
+            ("l2-c4-rules-core", "dead_ref_b"),
+            ("l2-c4-rules-core", "dead_ref_c"),
+            ("l2-c4-rules-core", "inner::inline_dead"),
+            ("l2-items-core", "sub_b::fetch_for_npc"),
+            ("l2-hot-combat-core", "effects::EffectStatModifiers::unused_sig_method"),
+            ("l2-hot-combat-core", "effects::EffectStatModifiers::dead_method"),
+        ] {
+            if !unwired.contains(&expected) {
+                return Err(format!("missing expected unwired {expected:?} in {unwired:?}"));
+            }
+        }
+        for forbidden in [
+            ("l2-c4-rules-core", "real_called"),
+            ("l2-c4-rules-core", "not_bots_kept"),
+            ("l2-c4-rules-core", "inner::inline_wired"),
+            ("l2-items-core", "sub_a::fetch_for_npc"),
+            ("l2-hot-combat-core", "effects::EffectStatModifiers::apply_stat"),
+            ("l2-hot-combat-core", "effects::EffectStatModifiers::sig_method"),
+        ] {
+            if unwired.contains(&forbidden) {
+                return Err(format!("wired symbol wrongly flagged {forbidden:?} in {unwired:?}"));
+            }
+        }
+        if res.verification_note.is_empty() {
+            return Err("UnwiredRulesScanResult.verification_note must not be empty".to_string());
+        }
+        let used_syms = crate::oracles::layer1_server_uses_crate_symbols(
+            &base,
+            "l2_c4_rules_core",
+            &[
+                "WIRED_CONST",
+                "UNWIRED_CONST",
+                "real_called",
+                "dead_ref_c",
+                "bot_cfg_only",
+            ],
+        )?;
+        for expected in ["WIRED_CONST", "real_called"] {
+            if !used_syms.contains(expected) {
+                return Err(format!(
+                    "layer1_server_uses_crate_symbols missed wired symbol '{expected}': {used_syms:?}"
+                ));
+            }
+        }
+        for forbidden in ["UNWIRED_CONST", "dead_ref_c", "bot_cfg_only"] {
+            if used_syms.contains(forbidden) {
+                return Err(format!(
+                    "layer1_server_uses_crate_symbols wrongly accepted '{forbidden}': {used_syms:?}"
+                ));
+            }
+        }
+        Ok(())
+    })?;
+
     Ok(SelfTestResult {
         ok: true,
         passed: checks.len(),
@@ -1556,7 +2760,7 @@ mod tests {
             .expect("workspace root");
         let res = run_selftest(root).expect("selftest must pass");
         assert!(res.ok);
-        assert_eq!(res.passed, 14);
+        assert_eq!(res.passed, 19);
     }
 
     #[test]
@@ -2140,7 +3344,7 @@ mod tests {
 
         let res = run_command_sync_with_options(
             "sh",
-            &["-c".to_string(), "printf partial_err >&2; sleep 10".to_string()],
+            &["-c".to_string(), "printf partial_err >&2; exec sleep 10".to_string()],
             &cwd,
             &env,
             Duration::from_millis(1200),

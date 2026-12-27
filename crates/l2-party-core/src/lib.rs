@@ -23,15 +23,17 @@ pub use command_channel::{
     CC_MIN_CLAN_LEVEL,
 };
 pub use roster::{
-    allocate_party_loot, evaluate_non_hostility, DismissOutcome, LeaveOutcome,
-    NonHostilityContext, OustOutcome, PartyError, PartyRoster,
+    allocate_party_loot, evaluate_non_hostility, evaluate_party_decline, split_party_adena,
+    DismissOutcome, LeaveOutcome, NonHostilityContext, OustOutcome, PartyDeclineOutcome,
+    PartyError, PartyRoster,
 };
 pub use shares::{
-    bonus_index, comp_shares_experience, low_level_count, max_level_in, normalized_level,
+    bonus_index, comp_shares_experience, is_within_party_reward_radius, low_level_count, max_level_in, normalized_level,
     party_bonus, party_bonus_for_levels, party_bonus_with_rate, party_kill_rewards, scale_share,
-    shares_for_levels, shares_for_levels_with_rate_and_rolls, valid_member_indexes,
-    PartyKillReward, PartyShare, PARTY_EXP_SP_BONUS, PARTY_LOW_LEVEL_GAP, MAX_PARTY_MEMBERS,
-    PARTY_QUEST_MAX_HEIGHT_DIFFERENCE, PARTY_QUEST_RADIUS, PARTY_REWARD_RADIUS,
+    shares_for_levels, shares_for_levels_with_rate_and_rng,
+    shares_for_levels_with_rate_and_rolls, valid_member_indexes, PartyKillReward, PartyShare,
+    MAX_PARTY_MEMBERS, PARTY_EXP_SP_BONUS, PARTY_LOW_LEVEL_GAP, PARTY_QUEST_MAX_HEIGHT_DIFFERENCE,
+    PARTY_QUEST_RADIUS, PARTY_REWARD_RADIUS,
 };
 
 /// Exact JavaScript `Math.round(x)` semantics: rounds half towards +infinity,

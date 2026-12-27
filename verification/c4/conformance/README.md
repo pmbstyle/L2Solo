@@ -43,7 +43,7 @@ The conformance bridge stays read-only. Goal v12 finalizes every reference targe
   - If an adapter fails a vector, that is a **handoff finding** for the reference registry / the owning implementation, not permission to change the expected value. Confirmed mismatches are listed in `handoff.md`; adjudication belongs to the reference ledger and the relevant Rust owner.
 - **No runtime or data changes.** Adapters call existing pure Rust functions from dependency crates; they do not add behavior, SQLite queries, world state or new domain logic.
 - **No edits to existing workflows.** CI lives in a new path-filtered `.github/workflows/c4-conformance.yml`; `c4-verification.yml`, `lean-verification.yml` and `pr-checks.yml` are untouched.
-- **Mapping is curated separately** in `existing-test-coverage.json` + `gen-conformance-mapping.mjs`; this bridge consumes `mapping.json` rather than re-deriving rule classification.
+- **Mapping is curated separately** in `existing-test-coverage.json` + `l2-c4-conformance mapping`; this bridge consumes `mapping.json` rather than re-deriving rule classification.
 
 ## Architecture
 
@@ -51,7 +51,7 @@ The conformance bridge stays read-only. Goal v12 finalizes every reference targe
 verification/c4/rule-registry.json  (316 rules)        verification/c4/oracle-vectors/*.json (103 files, 7,428 vectors)
         |                                                          |
         v                                                          v
-gen-conformance-mapping.mjs                              crates/l2-c4-conformance (Rust adapters)
+l2-c4-conformance mapping                              crates/l2-c4-conformance (Rust adapters)
   + existing-test-coverage.json                            cargo run -q -p l2-c4-conformance -- --out adapter-results.json
   + adapter list / adapter-results.json                        |
         |                                                      v
@@ -63,7 +63,7 @@ gen-conformance-mapping.mjs                              crates/l2-c4-conformanc
         |                      |                               |
         +----------------------+-------------------------------+
                                v
-                  gen-conformance-report.mjs
+                  l2-c4-conformance report
                     inputs: mapping.json + adapter-results.json + existing-test-results.json
                             + blocking-rules.json + handoff-notes.md
                             + reference-divergences.json (read-only) + divergence-crosswalk.json
@@ -71,7 +71,7 @@ gen-conformance-mapping.mjs                              crates/l2-c4-conformanc
                     outputs: conformance-report.json, conformance-report.md, handoff.md
                                |
                                v
-                  run-conformance.mjs (orchestrator)
+                  l2-c4-conformance run (orchestrator)
                     --advisory (default) / --write / --check / --blocking
                     --skip-tests / --skip-adapters / --target-dir
 ```
@@ -80,11 +80,11 @@ gen-conformance-mapping.mjs                              crates/l2-c4-conformanc
 
 | File | Role |
 | --- | --- |
-| `gen-conformance-mapping.mjs` | Builds `mapping.json`/`mapping.md` from the rule registry, oracle vectors, curated existing-test coverage and the adapter list. `--write` / `--check`; deterministic. |
+| `l2-c4-conformance mapping` | Builds `mapping.json`/`mapping.md` from the rule registry, oracle vectors, curated existing-test coverage and the adapter list. `--write` / `--check`; deterministic. |
 | `existing-test-coverage.json` | Curated map of the six existing C4 Rust test binaries and their 40 tests to rule ids / corpus / fixtures / oracle files; oracle tests record `vectorsByRule` (actually executed vectors per rule, summing to `vectors`). |
 | `crates/l2-c4-conformance/` | Rust harness: `--list-supported` and oracle-vector runner. Each adapter is `fn(&Value) -> Outcome` over one oracle vector. |
-| `run-conformance.mjs` | Orchestrator: runs the existing C4 Rust tests, runs the adapter runner, invokes the mapping generator, invokes the report generator and enforces the blocking gate. |
-| `gen-conformance-report.mjs` | Deterministic report/dashboard/handoff generator; `--write` / `--check`. |
+| `l2-c4-conformance run` | Orchestrator: runs the existing C4 Rust tests, runs the adapter runner, invokes the mapping generator, invokes the report generator and enforces the blocking gate. |
+| `l2-c4-conformance report` | Deterministic report/dashboard/handoff generator; `--write` / `--check`. |
 | `blocking-rules.json` | Hand-maintained stable pass-group list (`rules` array) for the blocking gate. Ships with the 75-rule stable pass group (Goal v14 retains the Goal v13 75-rule list derived from the Goal v12 79-rule list: the Goal v12 79-rule list minus `hit.blow_land`, `resurrect.mass` and `resurrect.pet` demoted with crosswalk entries, and `magic.success_rate` demoted per blocking note for a vacuous legacy-adapter pass; data reconciliation vectors are split to `d2-reconciliation.json` under non-blocking `shop.price_resolution`; see policy below); promote only via the documented policy. |
 | `divergence-crosswalk.json` | Hand-maintained triage crosswalk: maps a rule to `explained` (documented divergence explains current mismatches), `new-finding` (divergence does not explain them / not in reference-divergences) or `unsupported` (adapter limitation), with divergence ids, optional tracking `issue` URL and a note. Triage only; never edits reference entries. |
 | `model-corrections.json` | Lead decisions D-01..D-11 status table + `ruleIndex` (pending model correction / follow-up / open state). Reports mark pending rules **pending model correction — do not treat current model as final** and block their promotion; in the current baseline no pending/follow-up/open decisions remain (D-01..D-10 final/resolved/no-change; D-11 resolved). Hashed in provenance. |
@@ -169,18 +169,18 @@ From the repository root:
 
 ```bash
 # Full pipeline: run existing C4 Rust tests, run adapters, regenerate mapping + report + handoff
-node verification/c4/conformance/run-conformance.mjs --advisory
+cargo run --locked -p l2-c4-conformance -- run --advisory
 
 # Enforce blocking group after writing artifacts (exit 1 on blocking violation)
-node verification/c4/conformance/run-conformance.mjs --blocking
+cargo run --locked -p l2-c4-conformance -- run --blocking
 
 # Verify mapping/report/handoff are byte-exact with tracked inputs (no cargo, no writes)
-node verification/c4/conformance/run-conformance.mjs --check
-node verification/c4/conformance/run-conformance.mjs --check --blocking
+cargo run --locked -p l2-c4-conformance -- run --check
+cargo run --locked -p l2-c4-conformance -- run --check --blocking
 
 # Fast local report refresh: reuse tracked test results (and optionally adapter results)
-node verification/c4/conformance/run-conformance.mjs --skip-tests --advisory
-node verification/c4/conformance/run-conformance.mjs --skip-tests --skip-adapters --advisory
+cargo run --locked -p l2-c4-conformance -- run --skip-tests --advisory
+cargo run --locked -p l2-c4-conformance -- run --skip-tests --skip-adapters --advisory
 ```
 
 Useful options:
@@ -200,35 +200,35 @@ Exit codes: `0` success/advisory, `1` drift or blocking violation, `2` infrastru
 Direct generator invocations (useful for debugging):
 
 ```bash
-node verification/c4/conformance/gen-conformance-mapping.mjs --write
-node verification/c4/conformance/gen-conformance-mapping.mjs --check
-node verification/c4/conformance/gen-conformance-report.mjs --write
-node verification/c4/conformance/gen-conformance-report.mjs --check
+cargo run --locked -p l2-c4-conformance -- mapping --write
+cargo run --locked -p l2-c4-conformance -- mapping --check
+cargo run --locked -p l2-c4-conformance -- report --write
+cargo run --locked -p l2-c4-conformance -- report --check
 ```
 
-`gen-conformance-mapping.mjs` accepts `--adapters-file <json>` (either the `--list-supported` shape or `adapter-results.json`); otherwise it uses `verification/c4/conformance/adapter-results.json` when present and falls back to `cargo run -q --locked -p l2-c4-conformance -- --list-supported` (inheriting `CARGO_TARGET_DIR`).
+`l2-c4-conformance mapping` accepts `--adapters-file <json>` (either the `--list-supported` shape or `adapter-results.json`); otherwise it uses `verification/c4/conformance/adapter-results.json` when present and falls back to `cargo run -q --locked -p l2-c4-conformance -- --list-supported` (inheriting `CARGO_TARGET_DIR`).
 
-`gen-conformance-report.mjs` accepts `--mapping`, `--adapter-results`, `--existing-test-results`, `--blocking-rules`, `--out-json`, `--out-md`, `--handoff`, `--handoff-notes`, `--reference-divergences`, `--divergence-crosswalk` and `--model-corrections` overrides for isolated experiments.
+`l2-c4-conformance report` accepts `--mapping`, `--adapter-results`, `--existing-test-results`, `--blocking-rules`, `--out-json`, `--out-md`, `--handoff`, `--handoff-notes`, `--reference-divergences`, `--divergence-crosswalk` and `--model-corrections` overrides for isolated experiments.
 
 ## Tracked artifacts and exact `--check` semantics
 
-Tracked generated artifacts (deterministic; do not hand-edit; regenerate with `run-conformance.mjs --write` and commit):
+Tracked generated artifacts (deterministic; do not hand-edit; regenerate with `l2-c4-conformance run --write` and commit):
 
 | Artifact | Generated by | Notes |
 | --- | --- | --- |
-| `mapping.json`, `mapping.md` | `gen-conformance-mapping.mjs --write` | 316-rule mapping, classes, executors, vectors/files, handoff priorities, class/domain totals |
+| `mapping.json`, `mapping.md` | `l2-c4-conformance mapping --write` | 316-rule mapping, classes, executors, vectors/files, handoff priorities, class/domain totals |
 | `adapter-results.json` | Rust `l2-c4-conformance` runner | Per-rule adapter outcomes (executed/supported/pass/fail/unsupported), failures[], unsupported[], totals; sorted/deterministic |
-| `existing-test-results.json` | `run-conformance.mjs` (cargo test parse) | Six C4 Rust test binaries, sorted tests/statuses, totals, cargoExitCode |
-| `conformance-report.json`, `conformance-report.md` | `gen-conformance-report.mjs --write` | Dashboard, mismatch analysis, failures, unsupported, coverage, handoff data, blocking gate, provenance |
-| `handoff.md` | `gen-conformance-report.mjs --write` | Clean-core handoff draft + Lead notes embedded from `handoff-notes.md` |
+| `existing-test-results.json` | `l2-c4-conformance run` (cargo test parse) | Six C4 Rust test binaries, sorted tests/statuses, totals, cargoExitCode |
+| `conformance-report.json`, `conformance-report.md` | `l2-c4-conformance report --write` | Dashboard, mismatch analysis, failures, unsupported, coverage, handoff data, blocking gate, provenance |
+| `handoff.md` | `l2-c4-conformance report --write` | Clean-core handoff draft + Lead notes embedded from `handoff-notes.md` |
 
 Tracked hand-maintained inputs: `existing-test-coverage.json`, `blocking-rules.json`, `divergence-crosswalk.json`, `model-corrections.json`, `handoff-notes.md`, and the scripts/README in this directory. Read-only reference inputs owned by the reference registry: `verification/c4/rule-registry.json`, `verification/c4/oracle-vectors/**`, `verification/c4/reference-divergences.json`, `verification/c4/citations.json`.
 
-Exact `--check` semantics (`run-conformance.mjs --check` and `gen-conformance-report.mjs --check`):
+Exact `--check` semantics (`l2-c4-conformance run --check` and `l2-c4-conformance report --check`):
 
-- **Cargo-free, read-only**: no cargo/test/adapter execution and no file writes. `run-conformance.mjs --check` runs `gen-conformance-mapping.mjs --check` then `gen-conformance-report.mjs --check`.
-- `gen-conformance-mapping.mjs --check` validates 316 rules/class vocabulary/non-empty reasons/oracle counts against disk, resolves the adapter list from `adapter-results.json` (cargo-free when present) and verifies that tracked `mapping.json` and `mapping.md` are byte-identical to the regenerated output.
-- `gen-conformance-report.mjs --check` requires `mapping.json`, `adapter-results.json`, `existing-test-results.json` (missing input -> exit 2), reads `blocking-rules.json`, `verification/c4/reference-divergences.json`, `divergence-crosswalk.json`, `model-corrections.json` and `handoff-notes.md` when present, recomputes `conformance-report.json`, `conformance-report.md` and `handoff.md` in memory and compares each with the tracked file byte-for-byte. Any missing or out-of-sync output -> DRIFT message and exit 1.
+- **Cargo-free, read-only**: no cargo/test/adapter execution and no file writes. `l2-c4-conformance run --check` runs `l2-c4-conformance mapping --check` then `l2-c4-conformance report --check`.
+- `l2-c4-conformance mapping --check` validates 316 rules/class vocabulary/non-empty reasons/oracle counts against disk, resolves the adapter list from `adapter-results.json` (cargo-free when present) and verifies that tracked `mapping.json` and `mapping.md` are byte-identical to the regenerated output.
+- `l2-c4-conformance report --check` requires `mapping.json`, `adapter-results.json`, `existing-test-results.json` (missing input -> exit 2), reads `blocking-rules.json`, `verification/c4/reference-divergences.json`, `divergence-crosswalk.json`, `model-corrections.json` and `handoff-notes.md` when present, recomputes `conformance-report.json`, `conformance-report.md` and `handoff.md` in memory and compares each with the tracked file byte-for-byte. Any missing or out-of-sync output -> DRIFT message and exit 1.
 - **Input / cross-file validation**: report generation also fails with exit 2 on oracle file/vector count drift between `mapping.json` and `adapter-results.json`, missing/extra rule rows, or inconsistent totals in `adapter-results.json` / `existing-test-results.json`.
 - **Does not require a clean git tree** and does not inspect git state; only the listed inputs and the three report outputs are compared. (The CI freshness step separately checks that artifacts regenerated by the advisory run match the committed files.)
 - **`--check --blocking`** performs the drift check above and then enforces the blocking gate from the verified `conformance-report.json`: exit 1 if any existing C4 Rust test failed or the existing-test run is incomplete, or if any rule in `blocking-rules.json` has a failing/unsupported vector or no passing executor result. It never reruns cargo.
@@ -236,7 +236,7 @@ Exact `--check` semantics (`run-conformance.mjs --check` and `gen-conformance-re
 
 ## How results, dashboard and handoff are produced
 
-1. **Existing C4 Rust tests (blocking group).** `run-conformance.mjs` runs:
+1. **Existing C4 Rust tests (blocking group).** `l2-c4-conformance run` runs:
 
    ```bash
    cargo test --locked -p l2-server --test c4_parity_vectors --test c4_reference_vectors --test c4_death_oracle_vectors --test c4_damage_modifier_oracle_vectors --test c4_world_oracle_vectors
@@ -244,15 +244,15 @@ Exact `--check` semantics (`run-conformance.mjs --check` and `gen-conformance-re
 
    It parses the cargo `Running tests/<binary>.rs (...)` headers and the plain `test <name> ... ok|FAILED|ignored` lines, sorts binaries/tests deterministically and writes `existing-test-results.json` (`binaries[]`, `totals`, `cargoExitCode`). A failing test is recorded as data, not an infra error; missing/unparseable output is an infra error (exit 2).
 2. **Adapters.** `cargo run -q --locked -p l2-c4-conformance -- --out verification/c4/conformance/adapter-results.json` executes every vector whose rule has a registered adapter and writes `{schemaVersion, tool, vectorsDir, files, totals, rules[], failures[], unsupported[]}`. Per-rule rows carry `executed` (adapter-handled, **including unsupported**), `supported` (= `pass + fail`, vectors with a verdict), `pass`, `fail`, `unsupported`, `hasAdapter`; `totals` carry `executed`, `supported`, `rulesWithAdapterExecution`, `rulesWithAdapter` and verdict sums. The runner exits 0 even with vector failures/unsupported (only `--strict` turns failures into exit 1); the orchestrator enforces the blocking gate separately.
-3. **Mapping.** `gen-conformance-mapping.mjs --write` consumes the registry, oracle vectors, existing-test coverage and the supported adapter list (from `adapter-results.json`, validated against the runner), validates 316 rules and writes `mapping.json` + `mapping.md`.
-4. **Report + dashboard + handoff.** `gen-conformance-report.mjs --write` joins `mapping.json`, `adapter-results.json`, `existing-test-results.json`, `blocking-rules.json` and optional `handoff-notes.md`:
+3. **Mapping.** `l2-c4-conformance mapping --write` consumes the registry, oracle vectors, existing-test coverage and the supported adapter list (from `adapter-results.json`, validated against the runner), validates 316 rules and writes `mapping.json` + `mapping.md`.
+4. **Report + dashboard + handoff.** `l2-c4-conformance report --write` joins `mapping.json`, `adapter-results.json`, `existing-test-results.json`, `blocking-rules.json` and optional `handoff-notes.md`:
    - `conformance-report.json`: provenance hashes (including `reference-divergences.json`, `divergence-crosswalk.json`, `model-corrections.json`, `handoff-notes.md`), summary, advisory/blocking groups, model-corrections decisions/pending rules, mismatch analysis (documented divergences vs new findings, per-vector assessment, divergence ids and tracking issues), by-class and by-domain tables, oracle coverage (adapter-handled vs adapter-supported vs existing-oracle vs union bounds), existing-test results, adapter results, sorted mismatch candidates, unsupported summary with related divergence ids and all-unsupported visibility, uncovered/handoff data, blocking gate, warnings and per-rule results.
    - `conformance-report.md`: human-readable dashboard tables (provenance, overall summary, advisory vs blocking, model correction status with D-01..D-11 and pending/follow-up/open flags, by class, by domain, mismatch candidates and divergence cross-reference, oracle coverage, existing tests, adapter results, failure lists with assessment/tracking issue/model flag, unsupported summary, uncovered/handoff, blocking gate, limitations).
    - `handoff.md`: clean-core handoff draft with (0) snapshot + model correction status (D-01..D-11, pending/follow-up/open flags; no pending rules in the current baseline — D-01/D-08 final in conformance), (1) state at final regeneration and mismatch candidates split into documented divergences (confirm; not new), new conformance findings (new handoff/issue candidates with tracking issues), all per-vector mismatch details with divergence ids and model flags, existing test failures and unsupported adapter limitations, (2) rules without executor/test grouped by handoff priority and class with model flags, (3) known-divergence list by reference to `reference-divergences.json` without duplicating entries, (4) runtime-path rules and what the harness would need, (5) prioritized clean-core handoff list, and (6) Lead notes embedded from `handoff-notes.md`.
 
 ### Lead notes and handoff finalization
 
-`handoff.md` is generated and covered by `--check`. To add manual analysis or finalize priorities without breaking drift checks, create `verification/c4/conformance/handoff-notes.md` (optional, tracked, hand-editable). Its contents are embedded verbatim under `## Lead notes`; the file is absent by default and `--write` never creates it. Regenerate with `run-conformance.mjs --write` (or `gen-conformance-report.mjs --write`) after editing notes. `handoff-notes.md` is hashed as a report input.
+`handoff.md` is generated and covered by `--check`. To add manual analysis or finalize priorities without breaking drift checks, create `verification/c4/conformance/handoff-notes.md` (optional, tracked, hand-editable). Its contents are embedded verbatim under `## Lead notes`; the file is absent by default and `--write` never creates it. Regenerate with `l2-c4-conformance run --write` (or `l2-c4-conformance report --write`) after editing notes. `handoff-notes.md` is hashed as a report input.
 
 ## How to add an adapter
 
@@ -270,7 +270,7 @@ Adapters live in `crates/l2-c4-conformance/src/adapters/d1.rs` ... `d8.rs`; `ada
    cargo run -q -p l2-c4-conformance -- --out verification/c4/conformance/adapter-results.json
    ```
 
-4. Regenerate all tracked artifacts with `node verification/c4/conformance/run-conformance.mjs --write` (or `cargo test` first, then `--skip-tests --advisory`). The mapping generator picks the rule up automatically from `adapter-results.json`; the report/handoff update.
+4. Regenerate all tracked artifacts with `cargo run --locked -p l2-c4-conformance -- run --write` (or `cargo test` first, then `--skip-tests --advisory`). The mapping generator picks the rule up automatically from `adapter-results.json`; the report/handoff update.
 5. Add/adjust regression coverage in the existing C4 Rust tests if a pure kernel is already covered there; do not weaken or delete assertions to make a rule pass.
 6. If the adapter reveals a mismatch or unsupported vectors, check `handoff.md` section 1: the report already cross-references `reference-divergences.json`; record triage (explained vs new finding) in `divergence-crosswalk.json` if the rule has a recorded divergence that does not fit, and let the lead file any new issue. Do not edit `reference-divergences.json` or oracle vectors from this bridge.
 7. Commit the adapter change together with regenerated `adapter-results.json`, `existing-test-results.json` (if test list changed), `mapping.json/md`, `conformance-report.json/md` and `handoff.md`.
@@ -293,7 +293,7 @@ Policy:
 
 1. **Advisory first.** Every rule starts advisory; adapter mismatches, unsupported vectors and uncovered/runtime-path/model-only/data-only/known-divergence rules are always advisory.
 2. **Promote stable pass groups.** Conservative candidate filter: `hasAdapter && supported > 0 && fail == 0 && unsupported == 0`, excluding pending-model-correction rules (none; pending count 0), follow-up/open lead-decision rules (none remaining in the current baseline: D-01..D-11 are final/resolved/no-change; D-10 Strong Type is publicly resolved and its rules stay advisory only because their adapters still report unsupported vectors), and all-unsupported adapter rules (`supported == 0`). Pending/follow-up/open rules may pass now but their model/vectors or policy status can change; promote only after the lead closes those decisions. Add a rule id (or a cohesive sorted group) to `blocking-rules.json` only after it has passed consistently across conformance runs; the lead approves the final list.
-3. **Regenerate.** After editing `blocking-rules.json`, run `node verification/c4/conformance/run-conformance.mjs --blocking` (or `--advisory` then `--check --blocking`) so `conformance-report.json/md` and `handoff.md` record the new blocking group and provenance hash. `--check` will fail until the report reflects the new list.
+3. **Regenerate.** After editing `blocking-rules.json`, run `cargo run --locked -p l2-c4-conformance -- run --blocking` (or `--advisory` then `--check --blocking`) so `conformance-report.json/md` and `handoff.md` record the new blocking group and provenance hash. `--check` will fail until the report reflects the new list.
 4. **Enforcement.** `--blocking` fails when any listed rule has a failing vector, an unsupported vector, or no passing executor result; or when any existing C4 Rust conformance test failed or the test run is incomplete; or when a listed rule is marked pending model correction. Unknown rule ids fail as configuration errors.
 5. **Demotion.** If a blocking rule regresses or an adapter/vector is withdrawn, remove it from `blocking-rules.json` (or fix the implementation) and regenerate; keep the list minimal and auditable.
 
@@ -307,8 +307,8 @@ Steps:
 
 1. **Setup** — checkout, Node 22, Rust stable, cargo cache.
 2. **Build conformance harness** — `cargo build --locked -p l2-c4-conformance`.
-3. **Run conformance report (advisory)** — `node verification/c4/conformance/run-conformance.mjs --advisory` with `continue-on-error: true`. This single pipeline runs the six existing C4 Rust test binaries once (`cargo test --locked -p l2-server --test c4_*`), runs the adapter runner, regenerates `existing-test-results.json`, `adapter-results.json`, `mapping.json/md`, `conformance-report.{json,md}` and `handoff.md`. Advisory mode exits 0 on vector mismatches/unsupported; an infrastructure/parse failure or cargo-test failure still fails the job via the next steps.
-4. **Enforce stable pass groups (blocking)** — `node verification/c4/conformance/run-conformance.mjs --check --blocking`. Cargo-free: verifies the artifacts written by the advisory step are byte-exact with the tracked inputs and enforces the blocking gate from the verified report (79 rules + existing C4 test results).
+3. **Run conformance report (advisory)** — `cargo run --locked -p l2-c4-conformance -- run --advisory` with `continue-on-error: true`. This single pipeline runs the six existing C4 Rust test binaries once (`cargo test --locked -p l2-server --test c4_*`), runs the adapter runner, regenerates `existing-test-results.json`, `adapter-results.json`, `mapping.json/md`, `conformance-report.{json,md}` and `handoff.md`. Advisory mode exits 0 on vector mismatches/unsupported; an infrastructure/parse failure or cargo-test failure still fails the job via the next steps.
+4. **Enforce stable pass groups (blocking)** — `cargo run --locked -p l2-c4-conformance -- run --check --blocking`. Cargo-free: verifies the artifacts written by the advisory step are byte-exact with the tracked inputs and enforces the blocking gate from the verified report (79 rules + existing C4 test results).
 5. **Verify advisory run and tracked conformance artifacts (blocking)** — fails if the advisory step outcome is not `success` (infrastructure/parse error, not mismatches), then checks `git status --porcelain -- verification/c4/conformance/`: fails if the freshly generated tracked artifacts differ from the committed ones (stale report/mapping/adapter/test results); the error prints the regenerate command.
 6. **Write conformance report summary** (`if: always()`) — appends `conformance-report.md` to `$GITHUB_STEP_SUMMARY`.
 7. **Upload conformance report artifact** (`if: always()`) — uploads `conformance-report.json`, `conformance-report.md`, `handoff.md`, `mapping.json/md`, `adapter-results.json`, `existing-test-results.json`, `divergence-crosswalk.json`, `model-corrections.json`, `blocking-rules.json`, `handoff-notes.md` as `c4-conformance-report`.
@@ -321,7 +321,7 @@ Existing C4 Rust tests run **once** inside the advisory pipeline; the blocking s
 - Provenance is content-addressed: `conformance-report.json.provenance.inputs` records the SHA-256 and byte size of `mapping.json`, `adapter-results.json`, `existing-test-results.json`, `blocking-rules.json` (or `null` when absent), `handoff-notes.md`, `verification/c4/reference-divergences.json`, `divergence-crosswalk.json` and `model-corrections.json` (or `null` when absent). The same hashes appear in the report dashboard and `handoff.md`.
 - Deterministic ordering: mapping rules by domain+ruleId; report arrays sorted (binaries, tests, failures, unsupported, handoff groups preserve mapping order, classes/domains fixed order); JSON is 2-space indented with a trailing newline; percentages rounded to 2 decimals without locale formatting.
 - `existing-test-results.json` sorts binaries by target name and tests by name, so cargo's parallel test execution order and timings never leak in.
-- Do not hand-edit generated artifacts (`adapter-results.json`, `existing-test-results.json`, `mapping.json/md`, `conformance-report.json/md`, `handoff.md`). Edit inputs/code, run `run-conformance.mjs --write`, and commit the result. Hand-editable inputs are `blocking-rules.json`, `divergence-crosswalk.json`, `model-corrections.json`, `handoff-notes.md` and `existing-test-coverage.json`.
+- Do not hand-edit generated artifacts (`adapter-results.json`, `existing-test-results.json`, `mapping.json/md`, `conformance-report.json/md`, `handoff.md`). Edit inputs/code, run `l2-c4-conformance run --write`, and commit the result. Hand-editable inputs are `blocking-rules.json`, `divergence-crosswalk.json`, `model-corrections.json`, `handoff-notes.md` and `existing-test-coverage.json`.
 
 ## Limitations
 
@@ -347,18 +347,18 @@ This runbook was executed by the conformance refresh after the v2.1 model correc
 
 1. **Branch** from updated develop after the v2.1 model correction; this refresh PR must not edit reference files (only `verification/c4/conformance/**`; reference truth is owned by the v2.1 model update/the reference registry).
 2. **Flip model-correction data** in `model-corrections.json`: for D-01 and D-08 set `status` to a final label that contains none of `pending model correction`, `follow-up`, `parity`, `verify` or `open` (e.g. `model correction applied - final`; note `wording` alone no longer triggers follow-up since D-02 was reworded to `no model change (reference note only)`), set `doNotTreatAsFinal: false` on the decision **and** on every matching `ruleIndex` entry, and update `baselineNote`/summaries. The mapping validator enforces status ↔ flag consistency and pending-state coverage with no hardcoded decision ids; partial flags fail `--check`. Mapping and report use the same follow-up predicate (`follow-up|parity|verify`).
-3. **Regenerate** with `node verification/c4/conformance/run-conformance.mjs --write` (re-runs existing tests/adapters if vectors changed and rewrites mapping/report/handoff); verify `--check --blocking` and `warnings: []`. If only model/vector refs changed, adapter `Unsupported` reasons or failure sets may change — inspect the diff rather than assuming.
+3. **Regenerate** with `cargo run --locked -p l2-c4-conformance -- run --write` (re-runs existing tests/adapters if vectors changed and rewrites mapping/report/handoff); verify `--check --blocking` and `warnings: []`. If only model/vector refs changed, adapter `Unsupported` reasons or failure sets may change — inspect the diff rather than assuming.
 4. **Re-triage mismatches**: compare new failures against `reference-divergences.json` / `divergence-crosswalk.json`; update crosswalk notes, divergence ids and issue links; file a new public issue for any mismatch not explained by a recorded divergence (with vector ids and expected/actual). Keep findings open unless the reference/model change actually resolves them (comment with evidence, do not silently close); the #365-#371 findings were resolved in Round 10 as reference/model/vector corrections.
 5. **Re-evaluate blocking**: rules that were excluded only because they were pending (D-01/D-08) become eligible once clean (`hasAdapter && supported > 0 && fail == 0 && unsupported == 0`, no follow-up/open decision); promote per policy or leave advisory with rationale. Demote any blocking rule that now fails/unsupported.
 6. **Docs + refresh**: update any current-pending wording in README (limitations and model-corrections bullets), `baselineNote`, and add a post-refresh note to `handoff-notes.md` (do not rewrite round history; the generated mapping/report/handoff sections update automatically, while embedded historical notes and README prose need this explicit step). Regenerate, run full deterministic `--write` + `--check --blocking`, independent review, PR/CI, land + audit. Then update the clean-core follow-up issue (#375) if any rule moved out of provisional status.
 
 ## Troubleshooting
 
-- `ERROR: missing input ...` — run `node verification/c4/conformance/run-conformance.mjs --write` first (or check you are at the repository root).
+- `ERROR: missing input ...` — run `cargo run --locked -p l2-c4-conformance -- run --write` first (or check you are at the repository root).
 - `DRIFT: ... out of sync` — regenerate tracked artifacts with `--write` and commit them; do not edit generated files by hand.
 - `cargo test exited with status ... but no failed test was parsed` — compile/infrastructure error; inspect the printed stderr tail.
 - `--blocking requires blocking-rules.json` — the blocking mode expects the tracked blocking list file to exist.
-- `adapter-results.json` lacks a rule row or oracle vector count drift — regenerate `adapter-results.json` and `mapping.json` together (`run-conformance.mjs --write`).
+- `adapter-results.json` lacks a rule row or oracle vector count drift — regenerate `adapter-results.json` and `mapping.json` together (`l2-c4-conformance run --write`).
 - `divergence-crosswalk.json entry ... has no current adapter mismatch or unsupported vectors` — the mismatch was fixed or the crosswalk entry is stale; remove or update the triage entry and regenerate.
 - `cannot align N cargo test binary header(s) with M test output block(s)` — cargo output was partial/truncated or mixed with another command; rerun the pipeline and inspect the stderr tail.
 

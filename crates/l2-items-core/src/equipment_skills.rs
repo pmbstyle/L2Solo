@@ -236,6 +236,13 @@ pub fn weapon_sa_hp_drain_correction(self_id: u32) -> Option<f64> {
     }
 }
 
+/// Returns `true` for continuous 3% melee HP Drain SA weapons (`WEAPON_SA.md`),
+/// which replace the broken XML critical-drain link and must never fire `oncrit`.
+#[inline]
+pub fn is_weapon_sa_hp_drain(self_id: u32) -> bool {
+    matches!(self_id, 6584 | 6591 | 6598)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -245,6 +252,14 @@ mod tests {
         assert_eq!(weapon_sa_hp_drain_correction(6584), Some(3.0));
         assert_eq!(weapon_sa_hp_drain_correction(6585), None);
         assert_eq!(weapon_sa_hp_drain_correction(0), None);
+    }
+
+    #[test]
+    fn weapon_sa_drain_tables_match_c4_catalog() {
+        assert!(is_weapon_sa_hp_drain(6584));
+        assert!(is_weapon_sa_hp_drain(6591));
+        assert!(is_weapon_sa_hp_drain(6598));
+        assert!(!is_weapon_sa_hp_drain(5604));
     }
 
     #[test]

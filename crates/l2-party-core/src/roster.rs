@@ -251,6 +251,23 @@ impl PartyRoster {
     }
 }
 
+/// Outcome of declining a pending party invitation (`party.membership_invariants`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PartyDeclineOutcome {
+    pub roster_changed: bool,
+    pub response_to_requester: i32,
+}
+
+/// Evaluates the non-accept branch of `RequestAnswerJoinParty` (`0x2a`):
+/// preserves the roster unchanged and maps `-1` (busy/auto-refuse) or `0` (decline).
+#[inline]
+pub const fn evaluate_party_decline(answer: i32) -> PartyDeclineOutcome {
+    PartyDeclineOutcome {
+        roster_changed: false,
+        response_to_requester: if answer == -1 { -1 } else { 0 },
+    }
+}
+
 /// Pending party-invite TTL in milliseconds (`party.membership_invariants`).
 pub const PARTY_INVITE_TIMEOUT_MS: u64 = 15_000;
 
@@ -431,6 +448,14 @@ mod tests {
         assert!(roster.is_empty());
         let mut solo = party(&[5]);
         assert_eq!(solo.dismiss(5), DismissOutcome::Disbanded { members: vec![5] });
+        assert_eq!(
+            evaluate_party_decline(0),
+            PartyDeclineOutcome { roster_changed: false, response_to_requester: 0 }
+        );
+        assert_eq!(
+            evaluate_party_decline(-1),
+            PartyDeclineOutcome { roster_changed: false, response_to_requester: -1 }
+        );
     }
 
     #[test]
@@ -474,6 +499,17 @@ mod tests {
     }
 
     #[test]
+    fn split_party_adena_conserves_total_and_handles_remainder_and_empty() {
+        assert_eq!(split_party_adena(100, &[10, 20], 10), vec![(10, 50), (20, 50)]);
+        assert_eq!(split_party_adena(101, &[10, 20], 20), vec![(10, 50), (20, 51)]);
+        assert_eq!(split_party_adena(101, &[10, 20], 99), vec![(10, 51), (20, 50)]);
+        assert_eq!(split_party_adena(1, &[10, 20, 30], 20), vec![(20, 1)]);
+        assert_eq!(split_party_adena(100, &[], 10), vec![(10, 100)]);
+        assert!(split_party_adena(0, &[10, 20], 10).is_empty());
+        assert!(split_party_adena(-5, &[10, 20], 10).is_empty());
+    }
+
+    #[test]
     fn loot_allocation_and_non_hostility_match_c4() {
         let elig = [10, 20, 30];
         assert_eq!(allocate_party_loot(0, false, &elig, 0, 0, 99), (99, 0));
@@ -503,6 +539,42 @@ mod tests {
             (true, false)
         );
     }
+}
+
+/// Splits a picked-up Adena stack evenly across all eligible party members
+/// within strict 3D reward range, independent of the party item loot mode.
+///
+/// Any remainder (`amount % eligible.len()`) goes to `picker` when eligible
+/// (otherwise to `eligible[0]`) so total Adena is always strictly conserved.
+/// Entries whose computed share is zero are omitted.
+pub fn split_party_adena(amount: i64, eligible: &[i64], picker: i64) -> Vec<(i64, i64)> {
+    if amount <= 0 {
+        return Vec::new();
+    }
+    if eligible.is_empty() {
+        return vec![(picker, amount)];
+    }
+    let count = eligible.len() as i64;
+    let base = amount / count;
+    let rem = amount % count;
+    let rem_recipient = if eligible.contains(&picker) {
+        picker
+    } else {
+        eligible[0]
+    };
+    let mut out = Vec::with_capacity(eligible.len());
+    let mut rem_assigned = false;
+    for &char_id in eligible {
+        let mut share = base;
+        if !rem_assigned && char_id == rem_recipient {
+            share = share.saturating_add(rem);
+            rem_assigned = true;
+        }
+        if share > 0 {
+            out.push((char_id, share));
+        }
+    }
+    out
 }
 
 /// Allocates a single dropped item among eligible party members (`party.loot_allocation`).

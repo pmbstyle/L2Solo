@@ -5,5 +5,6 @@
 pub mod board_index;
 pub mod board_rules;
 pub mod buy_interest;
+pub mod conservation;
 pub mod fnv1a;
 pub mod meeting_anchor;

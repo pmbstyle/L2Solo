@@ -37,10 +37,36 @@ pub const BLESSED_SPIRITSHOT_BY_RANK: [(&str, i32); 6] = [
     ("a", 3951),
     ("s", 3952),
 ];
+/// Arrow item id by C4 bow rank (`none/d/c/b/a/s`).
+pub const ARROW_BY_RANK: [(&str, u32); 6] = [
+    ("none", 17),
+    ("d", 1341),
+    ("c", 1342),
+    ("b", 1343),
+    ("a", 1344),
+    ("s", 1345),
+];
+
+/// Returns the grade-matched C4 arrow item id for a bow weapon rank.
+#[inline]
+pub fn expected_arrow_item_id(rank: &str) -> u32 {
+    let norm = normalize_rank(rank);
+    ARROW_BY_RANK
+        .iter()
+        .find(|&&(name, _)| name == norm)
+        .map(|&(_, id)| id)
+        .unwrap_or(17)
+}
 /// Quest beginner soulshot (no-grade weapons only).
 pub const BEGINNER_SOULSHOT_ID: i32 = 5789;
 /// Quest beginner spiritshot (no-grade weapons only).
 pub const BEGINNER_SPIRITSHOT_ID: i32 = 5790;
+/// Pet/servitor Beast Soulshot (C4 item 6645, skill 2033).
+pub const BEAST_SOULSHOT_ID: i32 = 6645;
+/// Pet/servitor Beast Spiritshot (C4 item 6646, skill 2008).
+pub const BEAST_SPIRITSHOT_ID: i32 = 6646;
+/// Pet/servitor Blessed Beast Spiritshot (C4 item 6647, skill 2009).
+pub const BLESSED_BEAST_SPIRITSHOT_ID: i32 = 6647;
 
 /// Shot families carried by the C4 stock and auto-shot sets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -89,6 +115,26 @@ impl ShotKind {
             return Some(ShotKind::BlessedSpiritshot);
         }
         None
+    }
+
+    /// Resolves pet/servitor beast shots (`6645`/`6646`/`6647`), kept distinct
+    /// from player weapon shots so beasts never charge player grades and vice versa.
+    pub fn from_beast_item_id(self_id: i32) -> Option<Self> {
+        match self_id {
+            BEAST_SOULSHOT_ID => Some(ShotKind::Soulshot),
+            BEAST_SPIRITSHOT_ID => Some(ShotKind::Spiritshot),
+            BLESSED_BEAST_SPIRITSHOT_ID => Some(ShotKind::BlessedSpiritshot),
+            _ => None,
+        }
+    }
+
+    /// C4 charge animation skill ID for beast shots (`2033`/`2008`/`2009`).
+    pub const fn beast_skill_id(self) -> i32 {
+        match self {
+            ShotKind::Soulshot => 2033,
+            ShotKind::Spiritshot => 2008,
+            ShotKind::BlessedSpiritshot => 2009,
+        }
     }
 
     /// The grade-matched shop shot for a weapon rank; unknown ranks fall back to `none`.
@@ -660,5 +706,40 @@ mod tests {
         assert_eq!(2, roll_miser_shots(2, 5, 20.0, 0.1));
         assert!((expected_cheap_shot_mp(10, 1, 34.0) - 6.94).abs() < 1e-12);
         assert!((expected_cheap_shot_mp(10, 20, 50.0) - 10.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn arrow_grade_helpers_match_c4_bow_ranks() {
+        let expected = [
+            ("none", 17u32),
+            ("d", 1341),
+            ("c", 1342),
+            ("b", 1343),
+            ("a", 1344),
+            ("s", 1345),
+        ];
+        for (rank, arrow_id) in expected {
+            assert_eq!(expected_arrow_item_id(rank), arrow_id);
+            let upper = rank.to_ascii_uppercase();
+            assert_eq!(expected_arrow_item_id(&upper), arrow_id);
+        }
+        assert_eq!(expected_arrow_item_id("unknown"), 17);
+    }
+
+    #[test]
+    fn beast_shot_ids_are_isolated_from_player_shots() {
+        assert_eq!(ShotKind::from_beast_item_id(BEAST_SOULSHOT_ID), Some(ShotKind::Soulshot));
+        assert_eq!(ShotKind::from_beast_item_id(BEAST_SPIRITSHOT_ID), Some(ShotKind::Spiritshot));
+        assert_eq!(
+            ShotKind::from_beast_item_id(BLESSED_BEAST_SPIRITSHOT_ID),
+            Some(ShotKind::BlessedSpiritshot)
+        );
+        assert_eq!(ShotKind::from_beast_item_id(1835), None);
+        assert_eq!(ShotKind::from_item_id(BEAST_SOULSHOT_ID), None);
+        assert_eq!(ShotKind::from_item_id(BEAST_SPIRITSHOT_ID), None);
+        assert_eq!(ShotKind::from_item_id(BLESSED_BEAST_SPIRITSHOT_ID), None);
+        assert_eq!(ShotKind::Soulshot.beast_skill_id(), 2033);
+        assert_eq!(ShotKind::Spiritshot.beast_skill_id(), 2008);
+        assert_eq!(ShotKind::BlessedSpiritshot.beast_skill_id(), 2009);
     }
 }

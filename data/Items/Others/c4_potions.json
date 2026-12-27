@@ -1,0 +1,32 @@
+[
+    {
+        "selfId": 5591,
+        "template": {
+            "kind": "Other.Potion",
+            "name": "CP Potion",
+            "class1": 4,
+            "class2": 5,
+            "mass": 110,
+            "price": 200
+        },
+        "etc": {
+            "stackable": true,
+            "consumable": true
+        }
+    },
+    {
+        "selfId": 5592,
+        "template": {
+            "kind": "Other.Potion",
+            "name": "Greater CP Potion",
+            "class1": 4,
+            "class2": 5,
+            "mass": 500,
+            "price": 500
+        },
+        "etc": {
+            "stackable": true,
+            "consumable": true
+        }
+    }
+]

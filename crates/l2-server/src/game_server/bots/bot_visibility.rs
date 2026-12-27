@@ -71,10 +71,16 @@ pub(in crate::game_server) struct BotVisibility {
     views: HashMap<i64, BotActorView>,
     /// Bots that recently took player damage and are retaliating.
     retaliation: HashMap<i64, BotRetaliation>,
+    /// Active hot PvE combat state for AoI-visible hunting bots.
+    pub(super) pve: HashMap<i64, super::hot_bot_combat::BotPveState>,
+    /// Next epoch-ms timestamp when a party companion may run geodata A* fallback.
+    pub(super) companion_next_path_ms: HashMap<i64, i64>,
     /// Scratch set reused by `refresh_all_aoi` to avoid per-refresh allocs.
     pub(super) scratch_desired_bots: std::collections::HashSet<i64>,
     pub(super) scratch_arrived_bots: Vec<i64>,
     pub(super) scratch_departed_bots: Vec<i64>,
+    pub(super) scratch_pve_ids: Vec<i64>,
+    pub(super) pve_cursor: usize,
 }
 
 impl BotVisibility {
@@ -82,10 +88,146 @@ impl BotVisibility {
         self.tracked.contains_key(&bot_id)
     }
 
+    pub(super) fn tracked_is_empty(&self) -> bool {
+        self.tracked.is_empty()
+    }
+
+    pub(super) fn tracked_len(&self) -> usize {
+        self.tracked.len()
+    }
+
+    #[cfg(test)]
+    pub(super) fn tracked_bot_ids(&self) -> Vec<i64> {
+        let mut ids: Vec<i64> = self.tracked.keys().copied().collect();
+        // Deterministic ordering so RNG draws and mob target selection never depend on HashMap hash seed.
+        ids.sort_unstable();
+        ids
+    }
+
+    pub(super) fn take_sorted_tracked_ids_buf(&mut self) -> Vec<i64> {
+        let mut ids = std::mem::take(&mut self.scratch_pve_ids);
+        ids.clear();
+        ids.extend(self.tracked.keys().copied());
+        // Deterministic ordering so RNG draws and mob target selection never depend on HashMap hash seed.
+        ids.sort_unstable();
+        ids
+    }
+
+    pub(super) fn restore_sorted_tracked_ids_buf(&mut self, buf: Vec<i64>) {
+        self.scratch_pve_ids = buf;
+    }
+
+    pub(super) fn is_retaliating(&self, bot_id: i64) -> bool {
+        self.retaliation.contains_key(&bot_id)
+    }
+
+    pub(super) fn is_pve_active(&self, bot_id: i64) -> bool {
+        self.pve.get(&bot_id).is_some_and(|p| p.is_controlling())
+    }
+
+    pub(super) fn invalidate_view(&mut self, bot_id: i64) {
+        self.views.remove(&bot_id);
+    }
+
+    pub(super) fn view_pve_snapshot(&self, bot_id: i64) -> Option<BotPveActorSnap> {
+        let v = self.views.get(&bot_id)?;
+        Some(BotPveActorSnap {
+            level: v.view.level,
+            radius: v.view.radius,
+            run_speed: v.view.run_speed,
+            cast_spd: v.view.cast_spd,
+            p_atk: v.view.combat.p_atk,
+            p_atk_rnd: v.view.combat.p_atk_rnd,
+            m_atk: v.view.combat.m_atk,
+            p_def: v.view.combat.p_def,
+            accur: v.view.combat.accur,
+            crit_rate: v.view.combat.crit_rate,
+            crit_damage_mul: v.view.combat.crit_damage_mul,
+            crit_damage_add: v.view.combat.crit_damage_add,
+            m_crit_rate_mul: v.view.combat.m_crit_rate_mul,
+            m_crit_rate_add: v.view.combat.m_crit_rate_add,
+            wit: v.view.combat.wit,
+            atk_spd: v.view.combat.atk_spd,
+            reuse_delay: v.view.combat.reuse_delay,
+            attack_range: v.view.combat.attack_range,
+            weapon_kind: v.view.combat.weapon_kind,
+            weapon_grade_flag: v.weapon_grade_flag,
+            skill: v.skill,
+        })
+    }
+
+    pub(super) fn view_damage_modifiers(
+        &self,
+        bot_id: i64,
+    ) -> Option<&l2_hot_combat_core::DamageModifierStats> {
+        self.views.get(&bot_id).map(|v| &v.view.combat.damage_modifiers)
+    }
+
+    pub(super) fn set_tracked_pos_and_target(
+        &mut self,
+        bot_id: i64,
+        pos: (i32, i32, i32),
+        target: Option<(i32, i32, i32)>,
+        head: i32,
+    ) {
+        if let Some(track) = self.tracked.get_mut(&bot_id) {
+            track.last_pos = Some(pos);
+            track.last_target = target;
+            track.head = head;
+        }
+    }
+
+    pub(super) fn set_tracked_head(&mut self, bot_id: i64, head: i32) {
+        if let Some(track) = self.tracked.get_mut(&bot_id) {
+            track.head = head;
+        }
+    }
+
+    pub(super) fn take_tracked_target(&mut self, bot_id: i64) -> bool {
+        self.tracked
+            .get_mut(&bot_id)
+            .is_some_and(|t| t.last_target.take().is_some())
+    }
+
+    pub(super) fn set_tracked_cp(&mut self, bot_id: i64, cp: f64, max_cp: f64) {
+        if let Some(track) = self.tracked.get_mut(&bot_id) {
+            track.cp = cp;
+            track.max_cp = max_cp;
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn tracked_cp(&self, bot_id: i64) -> Option<(f64, f64)> {
+        self.tracked.get(&bot_id).map(|t| (t.cp, t.max_cp))
+    }
+
+    #[cfg(test)]
+    pub(super) fn insert_test_tracked(&mut self, bot_id: i64) {
+        self.tracked.insert(
+            bot_id,
+            BotTrack {
+                last_target: None,
+                last_pos: None,
+                last_store: None,
+                was_dead: false,
+                head: 0,
+                cp: 0.0,
+                max_cp: 0.0,
+            },
+        );
+    }
+
+    #[cfg(test)]
+    pub(super) fn insert_test_view(&mut self, bot_id: i64, view: BotActorView) {
+        self.views.insert(bot_id, view);
+    }
+
     pub(super) fn clear(&mut self) {
         self.tracked.clear();
         self.views.clear();
         self.retaliation.clear();
+        self.pve.clear();
+        self.companion_next_path_ms.clear();
         self.scratch_desired_bots.clear();
         self.scratch_arrived_bots.clear();
         self.scratch_departed_bots.clear();
@@ -127,29 +269,55 @@ struct BotViewSource {
 }
 
 #[derive(Clone)]
-struct BotActorView {
-    view: PlayerActorView,
-    skill: Option<BotCombatSkill>,
+pub(super) struct BotActorView {
+    pub view: PlayerActorView,
+    pub weapon_grade_flag: u8,
+    pub skill: Option<BotCombatSkill>,
 }
 
-#[derive(Clone)]
-struct BotCombatSkill {
-    skill_id: u32,
-    level: i32,
-    magic: bool,
+#[derive(Clone, Copy)]
+pub(super) struct BotPveActorSnap {
+    pub level: i32,
+    pub radius: f64,
+    pub run_speed: i32,
+    pub cast_spd: i32,
+    pub p_atk: f64,
+    pub p_atk_rnd: f64,
+    pub m_atk: f64,
+    pub p_def: f64,
+    pub accur: f64,
+    pub crit_rate: f64,
+    pub crit_damage_mul: f64,
+    pub crit_damage_add: f64,
+    pub m_crit_rate_mul: f64,
+    pub m_crit_rate_add: f64,
+    pub wit: i32,
+    pub atk_spd: i32,
+    pub reuse_delay: f64,
+    pub attack_range: f64,
+    pub weapon_kind: l2_hot_combat_core::WeaponKind,
+    pub weapon_grade_flag: u8,
+    pub skill: Option<BotCombatSkill>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct BotCombatSkill {
+    pub skill_id: u32,
+    pub level: i32,
+    pub magic: bool,
     /// Semantic trait used by `HitRules.targetModifier` (elemental weakness
     /// for magic skills, bow/dagger trait for physical ones).
-    trait_kind: DamageTrait,
-    power: f64,
-    magic_level: f64,
-    level_depend: f64,
-    rolls_magic: bool,
-    base_hit_time: f64,
-    static_hit_time: bool,
-    base_reuse: f64,
-    static_reuse: bool,
-    mp_cost: f64,
-    range: f64,
+    pub trait_kind: DamageTrait,
+    pub power: f64,
+    pub magic_level: f64,
+    pub level_depend: f64,
+    pub rolls_magic: bool,
+    pub base_hit_time: f64,
+    pub static_hit_time: bool,
+    pub base_reuse: f64,
+    pub static_reuse: bool,
+    pub mp_cost: f64,
+    pub range: f64,
 }
 
 #[derive(Clone)]
@@ -202,7 +370,7 @@ fn store_type_for_bot(bot: &BotState) -> u8 {
     bot_store_state(bot).map_or(0, |(t, _)| t)
 }
 
-fn bot_store_state(bot: &BotState) -> Option<(u8, String)> {
+pub(super) fn bot_store_state(bot: &BotState) -> Option<(u8, String)> {
     if let Some(shop) = &bot.afk_shop {
         if shop.lines.iter().any(|l| l.count > 0) {
             return Some((shop.store_type, shop.title.clone()));
@@ -285,8 +453,159 @@ fn rolls_magic_level(semantic: &SkillSemantic, magic: bool) -> bool {
         )
 }
 
-fn starter_fallback_items(world: &LoadedWorldData, class_id: u32) -> Vec<ItemRecord> {
-    let specs = world.starter_items_for_class(class_id);
+/// Threshold (ms) separating core spammable attack skills from long-cooldown
+/// finishers (`Shadow Spark`/`Solar Spark` 30s, `Vortex` 60s, elemental combos 3600s).
+const BOT_CORE_SKILL_MAX_REUSE_MS: f64 = 20_000.0;
+
+/// Epic raid-boss jewels that must never be seeded onto newly generated bots.
+const EPIC_BOSS_JEWEL_IDS: &[u32] = &[6656, 6657, 6658, 6659, 6660, 6661, 6662];
+
+const BOT_HUNT_GEAR_JSON: &str = include_str!("../../../../../data/Bots/hunt/gear.json");
+
+#[derive(serde::Deserialize)]
+struct BotHuntGearFile {
+    classes: Vec<BotHuntGearClassRow>,
+}
+
+#[derive(serde::Deserialize)]
+struct BotHuntGearClassRow {
+    #[serde(rename = "classId")]
+    class_id: u32,
+    #[serde(rename = "weaponTiers")]
+    weapon_tiers: Vec<(String, Vec<u32>)>,
+    #[serde(rename = "armourTiers")]
+    armour_tiers: Vec<(String, Vec<u32>)>,
+}
+
+struct BotHuntGearTiers {
+    weapons: HashMap<String, Vec<u32>>,
+    armour: HashMap<String, Vec<u32>>,
+}
+
+fn bot_hunt_gear_table() -> &'static HashMap<u32, BotHuntGearTiers> {
+    static TABLE: std::sync::OnceLock<HashMap<u32, BotHuntGearTiers>> = std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        let parsed: BotHuntGearFile =
+            serde_json::from_str(BOT_HUNT_GEAR_JSON).expect("valid data/Bots/hunt/gear.json");
+        let mut by_class: HashMap<u32, BotHuntGearTiers> = HashMap::new();
+        for row in parsed.classes {
+            by_class
+                .entry(row.class_id)
+                .or_insert_with(|| BotHuntGearTiers {
+                    weapons: row.weapon_tiers.into_iter().collect(),
+                    armour: row.armour_tiers.into_iter().collect(),
+                });
+        }
+        by_class
+    })
+}
+
+/// Selects canonical C4 weapon + armor tier keys from `data/Bots/hunt/gear.json`
+/// for a seeded bot at `level >= 20`. Returns `None` for Lv 1–19 starters.
+fn grade_tier_keys_for_level(level: i32) -> Option<(&'static [&'static str], &'static [&'static str])> {
+    match level {
+        ..=19 => None,
+        20..=29 => Some((&["d-low", "d-top"], &["d-full", "d-body"])),
+        30..=39 => Some((&["d-top", "d-low"], &["d-full", "d-body"])),
+        40..=45 => Some((&["c-low", "c-top"], &["c-full", "c-body"])),
+        46..=51 => Some((&["c-top", "c-low"], &["c-full", "c-body"])),
+        52..=56 => Some((&["b-low", "b-top"], &["b-full", "b-body"])),
+        57..=60 => Some((&["b-top", "b-low"], &["b-full", "b-body"])),
+        61..=67 => Some((&["a-low", "a-top"], &["a-full", "a-body"])),
+        68..=75 => Some((&["a-top", "a-low"], &["a-full", "a-body"])),
+        76.. => Some((&["s-top", "s-low"], &["s-full", "s-body"])),
+    }
+}
+
+/// Returns canonical C4 starter or grade-appropriate equipment specs for a bot
+/// of `(class_id, level)`, validated against `world.item_wire` and `static_world`.
+/// Lv 1–19 bots keep starter items; Lv 20+ bots receive D/C/B/A/S-grade gear
+/// matching their class, falling back to starter items if the loaded dataset
+/// lacks full item definitions (e.g. minimal unit-test fixtures).
+pub(super) fn bot_grade_gear_specs(
+    world: &LoadedWorldData,
+    class_id: u32,
+    level: i32,
+) -> Vec<crate::data_loader::StarterItemSpec> {
+    let Some((weapon_keys, armour_keys)) = grade_tier_keys_for_level(level) else {
+        return world.starter_items_for_class(class_id).to_vec();
+    };
+    let table = bot_hunt_gear_table();
+    let tier = super::living_world::class_lineage(class_id)
+        .into_iter()
+        .rev()
+        .find_map(|cid| table.get(&cid));
+    let Some(tier) = tier else {
+        return world.starter_items_for_class(class_id).to_vec();
+    };
+
+    let pick_first_valid = |map: &HashMap<String, Vec<u32>>, keys: &[&str]| -> Vec<u32> {
+        for &key in keys {
+            if let Some(ids) = map.get(key) {
+                let valid: Vec<u32> = ids
+                    .iter()
+                    .copied()
+                    .filter(|id| {
+                        !EPIC_BOSS_JEWEL_IDS.contains(id)
+                            && world.item_wire.contains_key(id)
+                            && world.static_world.get_item_meta(*id).is_some()
+                    })
+                    .collect();
+                if !valid.is_empty() {
+                    return valid;
+                }
+            }
+        }
+        Vec::new()
+    };
+
+    let weapon_ids = pick_first_valid(&tier.weapons, weapon_keys);
+    let armour_ids = pick_first_valid(&tier.armour, armour_keys);
+    let has_body = armour_ids.iter().any(|id| {
+        world
+            .item_wire
+            .get(id)
+            .is_some_and(|w| w.slot == 10 || w.slot == 15)
+    });
+    if weapon_ids.is_empty() || !has_body {
+        return world.starter_items_for_class(class_id).to_vec();
+    }
+
+    let has_two_handed = weapon_ids.iter().any(|id| {
+        world.item_wire.get(id).is_some_and(|w| w.slot == 14)
+            && world
+                .static_world
+                .get_item_meta(*id)
+                .is_some_and(|m| m.kind.starts_with("Weapon."))
+    });
+    let mut used_slots = std::collections::HashSet::new();
+    let mut specs = Vec::with_capacity(weapon_ids.len() + armour_ids.len());
+    for id in weapon_ids.into_iter().chain(armour_ids) {
+        let Some(wire) = world.item_wire.get(&id) else {
+            continue;
+        };
+        if has_two_handed && wire.slot == 8 {
+            continue;
+        }
+        if wire.slot != 0 && !used_slots.insert(wire.slot) {
+            continue;
+        }
+        specs.push(crate::data_loader::StarterItemSpec {
+            self_id: id,
+            name: wire.name.clone(),
+            amount: 1,
+            equipped: true,
+        });
+    }
+    if specs.is_empty() {
+        world.starter_items_for_class(class_id).to_vec()
+    } else {
+        specs
+    }
+}
+
+fn starter_fallback_items(world: &LoadedWorldData, class_id: u32, level: i32) -> Vec<ItemRecord> {
+    let specs = bot_grade_gear_specs(world, class_id, level);
     if specs.is_empty() {
         return Vec::new();
     }
@@ -326,13 +645,54 @@ fn starter_fallback_items(world: &LoadedWorldData, class_id: u32) -> Vec<ItemRec
     items
 }
 
+/// Collects all eligible passive skills across the bot's full C4 class lineage
+/// up to `level`, keeping the highest rank per skill id.
+fn class_passive_skills(world: &LoadedWorldData, class_id: u32, level: i32) -> Vec<(u32, i32)> {
+    let cap_level = level.max(1);
+    let mut best_by_id: HashMap<u32, i32> = HashMap::new();
+    for cid in super::living_world::class_lineage(class_id) {
+        for skill in world.base_skills_for_class(cid) {
+            if skill.passive {
+                best_by_id
+                    .entry(skill.self_id)
+                    .and_modify(|cur| *cur = (*cur).max(skill.level))
+                    .or_insert(skill.level);
+            }
+        }
+        let Some(entries) = world.skill_trees.get(&cid) else {
+            continue;
+        };
+        for entry in entries {
+            let Some(def) = world.skill_def(entry.self_id) else {
+                continue;
+            };
+            if !def.passive {
+                continue;
+            }
+            let Some(tree_level) = entry
+                .levels
+                .iter()
+                .filter(|lv| lv.p_level <= cap_level)
+                .max_by_key(|lv| lv.level)
+            else {
+                continue;
+            };
+            let Some(resolved) = def.resolve_level(tree_level.level) else {
+                continue;
+            };
+            best_by_id
+                .entry(entry.self_id)
+                .and_modify(|cur| *cur = (*cur).max(resolved))
+                .or_insert(resolved);
+        }
+    }
+    let mut out: Vec<(u32, i32)> = best_by_id.into_iter().collect();
+    out.sort_unstable_by_key(|&(id, _)| id);
+    out
+}
+
 fn fallback_character(bot: &BotState, world: &LoadedWorldData) -> CharacterRecord {
-    let passive_skills = world
-        .base_skills_for_class(bot.class_id)
-        .into_iter()
-        .filter(|skill| skill.passive)
-        .map(|skill| (skill.self_id, skill.level))
-        .collect();
+    let passive_skills = class_passive_skills(world, bot.class_id, bot.level);
     CharacterRecord {
         id: bot.id,
         username: bot.account.clone(),
@@ -360,6 +720,8 @@ fn fallback_character(bot: &BotState, world: &LoadedWorldData) -> CharacterRecor
         pvp: 0,
         pk: 0,
         karma: 0,
+        eval_score: 0,
+        rec_remain: 0,
         clan_id: bot.clan_id,
         clan_privileges: 0,
         clan_crest_id: 0,
@@ -369,17 +731,60 @@ fn fallback_character(bot: &BotState, world: &LoadedWorldData) -> CharacterRecor
         clan_leader_id: 0,
         clan_join_expiry_time: 0,
         clan_create_expiry_time: 0,
-        items: starter_fallback_items(world, bot.class_id),
+        items: starter_fallback_items(world, bot.class_id, bot.level),
         passive_skills,
     }
 }
 
-/// Builds a bot combat skill from one known/eligible skill id and level.
+#[derive(Clone, Copy)]
+struct BotCombatSkillCandidate {
+    skill: BotCombatSkill,
+    single_target: bool,
+}
+
+fn is_mystic_class(class_id: u32) -> bool {
+    matches!(
+        super::living_world::class_lineage(class_id).first().copied(),
+        Some(10 | 25 | 38 | 49)
+    )
+}
+
+fn bot_skill_rank(
+    cand: BotCombatSkillCandidate,
+    is_mystic: bool,
+    p_level: i32,
+) -> (bool, bool, bool, bool, i64, i64, i32, i32) {
+    let skill = cand.skill;
+    let core_cd = skill.base_reuse < BOT_CORE_SKILL_MAX_REUSE_MS;
+    let role_match = skill.magic == is_mystic;
+    let ranged_core = !skill.magic || skill.range >= 400.0;
+    let cycle_s = skill.base_reuse.max(skill.base_hit_time).max(1_000.0) / 1_000.0;
+    let dps_milli = ((skill.power / cycle_s) * 1_000.0).round() as i64;
+    // Within core spammable skills (<20s reuse), rank by power first so higher-tier
+    // class nukes (e.g. Necromancer Vampiric Claw pwr 72..108, magic_level 52..74)
+    // beat outdated 1st-prof nukes (Blaze pwr 44, magic_level 35), while equal-power
+    // nukes (Hurricane 6s vs Vampiric Claw 12s) break ties by sustainable DPS.
+    (
+        core_cd,
+        role_match,
+        ranged_core,
+        cand.single_target,
+        skill.power.round() as i64,
+        dps_milli,
+        p_level,
+        skill.level,
+    )
+}
+
+/// Builds an unconditional primary PvE bot combat skill from one known/eligible
+/// skill id and level, enforcing C4 target-race, seed, reagent, charge, and
+/// weapon/shield compatibility gates.
 fn offensive_skill_from(
     world: &LoadedWorldData,
     self_id: i32,
     level: i32,
-) -> Option<BotCombatSkill> {
+    gear: Option<&super::super::skill_requirements::GearRequirementContext>,
+) -> Option<BotCombatSkillCandidate> {
     let skill_id = u32::try_from(self_id).ok()?;
     let def = world.skill_def(skill_id)?;
     if def.passive {
@@ -395,95 +800,175 @@ fn offensive_skill_from(
         def.spell,
         f64::from(def.distance),
     );
-    if semantic.target != "enemy"
+    if semantic.not_used_in_c4
+        || semantic.target != "enemy"
         || !matches!(
             semantic.skill_type.as_str(),
-            "damage" | "damageEffect" | "deathLink" | "fatal"
+            "damage" | "damageEffect" | "drain" | "fatal"
         )
     {
         return None;
     }
+    // Exclude target-race-restricted skills (e.g. Disrupt Undead 1031, Might of
+    // Heaven 1028, Holy Strike 49) from unconditional PvE primary attack.
+    if semantic.undead_only {
+        return None;
+    }
+    // Exclude elemental-seed combos (1288..=1294) and special conditional skills
+    // (HP%-gated, siege/clan-leader/night-gated).
+    if semantic.condition.is_some_and(|c| {
+        !c.elemental_seeds.is_empty()
+            || c.actor_hp_percent_at_most.is_some()
+            || c.clan_leader == Some(true)
+            || c.siege_attacker == Some(true)
+            || c.night == Some(true)
+    }) {
+        return None;
+    }
+    // Exclude reagent/item-consuming skills (e.g. Death Spike 1148 requiring
+    // Cursed Bone 2508) when bots do not carry/consume reagents in hot PvE.
+    if level_def.item_id > 0 || semantic.item_consume_id.is_some_and(|id| id > 0.0) {
+        return None;
+    }
+    // Exclude charge-spending skills that require pre-built sonic/force charges.
+    if semantic
+        .requires
+        .is_some_and(|r| r.charges.is_some_and(|c| c > 0))
+    {
+        return None;
+    }
     let magic = semantic.is_magic.unwrap_or(def.spell);
+    let range = semantic
+        .cast_range
+        .unwrap_or(f64::from(def.distance))
+        .max(0.0);
+    if matches!(semantic.source_target.as_deref(), Some("aura")) || range <= 0.0 {
+        return None;
+    }
+    if !magic
+        && let (Some(req), Some(gear)) = (semantic.requires.as_ref(), gear)
+    {
+        if let Some(mask) = req.weapons_allowed
+            && mask != 0
+            && (mask & gear.weapon_mask) == 0
+        {
+            return None;
+        }
+        if !req.weapon_kinds.is_empty()
+            && !req
+                .weapon_kinds
+                .iter()
+                .any(|wk| wk.eq_ignore_ascii_case(&gear.weapon_kind))
+        {
+            return None;
+        }
+        if (req.shield == Some(true) || req.item_kind == Some("shield")) && !gear.has_shield {
+            return None;
+        }
+    }
     let base_hit_time = semantic.hit_time.unwrap_or(f64::from(def.hit_time));
     let base_reuse = semantic
         .reuse_time
         .or_else(|| level_def.reuse.map(f64::from))
         .unwrap_or(f64::from(def.reuse));
     let mp_cost = calc_skill_mp_cost(semantic.mp_consume.unwrap_or(level_def.mp), 1.0, 1.0);
-    let range = semantic
-        .cast_range
-        .unwrap_or(f64::from(def.distance))
-        .max(0.0);
-    Some(BotCombatSkill {
-        skill_id,
-        level: level_def.level,
-        magic,
-        trait_kind: DamageTrait::from_trait_name(&semantic.trait_name),
-        power: semantic.power.unwrap_or(level_def.power),
-        magic_level: semantic.magic_level.unwrap_or(0.0),
-        level_depend: semantic.level_depend.unwrap_or(0.0),
-        rolls_magic: rolls_magic_level(&semantic, magic),
-        base_hit_time,
-        static_hit_time: semantic.static_hit_time,
-        base_reuse,
-        static_reuse: semantic.static_reuse,
-        mp_cost,
-        range,
+    let single_target = !matches!(
+        semantic.source_target.as_deref(),
+        Some("area" | "aura" | "fan" | "front_area")
+    );
+    Some(BotCombatSkillCandidate {
+        skill: BotCombatSkill {
+            skill_id,
+            level: level_def.level,
+            magic,
+            trait_kind: DamageTrait::from_trait_name(&semantic.trait_name),
+            power: semantic.power.unwrap_or(level_def.power),
+            magic_level: semantic.magic_level.unwrap_or(0.0),
+            level_depend: semantic.level_depend.unwrap_or(0.0),
+            rolls_magic: rolls_magic_level(&semantic, magic),
+            base_hit_time,
+            static_hit_time: semantic.static_hit_time,
+            base_reuse,
+            static_reuse: semantic.static_reuse,
+            mp_cost,
+            range,
+        },
+        single_target,
     })
 }
 
-/// Derives the best class-tree offensive skill up to the bot's level. Native
-/// bot characters have no persisted `skills` rows, so this keeps mage bots
-/// able to cast MagicSkillUse instead of only swinging melee.
+/// Derives the best unconditional PvE class-tree offensive skill across the
+/// bot's full C4 class lineage up to `level`, preferring spammable core nukes
+/// (`base_reuse < 20_000 ms`) ranked by sustainable DPS over long-cooldown finishers.
 fn class_offensive_skill(
     world: &LoadedWorldData,
     class_id: u32,
     level: i32,
-) -> Option<BotCombatSkill> {
-    let entries = world.skill_trees.get(&class_id)?;
-    let mut best: Option<BotCombatSkill> = None;
-    for entry in entries {
-        let Some(tree_level) = entry
-            .levels
-            .iter()
-            .filter(|lv| lv.p_level <= level.max(1))
-            .max_by_key(|lv| lv.level)
-        else {
+    gear: Option<&super::super::skill_requirements::GearRequirementContext>,
+) -> Option<BotCombatSkillCandidate> {
+    let cap_level = level.max(1);
+    let is_mystic = is_mystic_class(class_id);
+    let mut best: Option<(i32, BotCombatSkillCandidate)> = None;
+    for cid in super::living_world::class_lineage(class_id) {
+        let Some(entries) = world.skill_trees.get(&cid) else {
             continue;
         };
-        let Some(skill) = offensive_skill_from(world, entry.self_id as i32, tree_level.level)
-        else {
-            continue;
-        };
-        let is_magic = skill.magic;
-        let better = best.as_ref().is_none_or(|current| {
-            is_magic && !current.magic || (is_magic == current.magic && skill.level > current.level)
-        });
-        if better {
-            best = Some(skill);
-        }
-        if is_magic {
-            // Prefer the first class-tree magic attack (e.g. Wind Strike).
-            return best;
+        for entry in entries {
+            let Some(tree_level) = entry
+                .levels
+                .iter()
+                .filter(|lv| lv.p_level <= cap_level)
+                .max_by_key(|lv| lv.level)
+            else {
+                continue;
+            };
+            let Some(cand) =
+                offensive_skill_from(world, entry.self_id as i32, tree_level.level, gear)
+            else {
+                continue;
+            };
+            if !is_mystic && cand.skill.magic {
+                continue;
+            }
+            let rank = bot_skill_rank(cand, is_mystic, tree_level.p_level);
+            let better = best.as_ref().is_none_or(|&(cur_p, current)| {
+                rank > bot_skill_rank(current, is_mystic, cur_p)
+            });
+            if better {
+                best = Some((tree_level.p_level, cand));
+            }
         }
     }
-    best
+    best.map(|(_, cand)| cand)
 }
 
 fn pick_bot_combat_skill(
     world: &LoadedWorldData,
     skills: &[(i32, i32, bool)],
     bot: &BotState,
+    gear: Option<&super::super::skill_requirements::GearRequirementContext>,
 ) -> Option<BotCombatSkill> {
+    let is_mystic = is_mystic_class(bot.class_id);
+    let mut best = class_offensive_skill(world, bot.class_id, bot.level, gear);
     for &(self_id, level, passive) in skills {
         if passive {
             continue;
         }
-        if let Some(skill) = offensive_skill_from(world, self_id, level) {
-            return Some(skill);
+        let Some(cand) = offensive_skill_from(world, self_id, level, gear) else {
+            continue;
+        };
+        if !is_mystic && cand.skill.magic {
+            continue;
+        }
+        let rank = bot_skill_rank(cand, is_mystic, bot.level);
+        let better = best
+            .as_ref()
+            .is_none_or(|&current| rank > bot_skill_rank(current, is_mystic, bot.level));
+        if better {
+            best = Some(cand);
         }
     }
-    class_offensive_skill(world, bot.class_id, bot.level)
+    best.map(|cand| cand.skill)
 }
 
 fn build_bot_view_from(
@@ -495,6 +980,19 @@ fn build_bot_view_from(
     let mut ch = db_char.unwrap_or_else(|| fallback_character(bot, world));
     ch.level = bot.level.max(1);
     ch.class_id = i32::try_from(bot.class_id).unwrap_or(ch.class_id);
+    // Merge all eligible class-lineage passives up to the bot's current level
+    // (keeping max level per skill id) so promoted/leveled bots gain passives
+    // even without persisted `skills` rows.
+    let mut passive_map: HashMap<u32, i32> = ch.passive_skills.into_iter().collect();
+    for (sid, lv) in class_passive_skills(world, bot.class_id, bot.level) {
+        passive_map
+            .entry(sid)
+            .and_modify(|cur| *cur = (*cur).max(lv))
+            .or_insert(lv);
+    }
+    let mut merged_passives: Vec<(u32, i32)> = passive_map.into_iter().collect();
+    merged_passives.sort_unstable_by_key(|&(id, _)| id);
+    ch.passive_skills = merged_passives;
     if ch.clan_id != bot.clan_id {
         // The persisted clan display fields belong to the old clan; never leak
         // its crest/ally ids after the hot bot moves to a different clan.
@@ -505,17 +1003,23 @@ fn build_bot_view_from(
         ch.clan_ally_crest_id = 0;
         ch.clan_leader_id = 0;
     }
-    // Native-created bots without persisted equipment fall back to the class
-    // starter display gear so the client still renders a real C4 character.
+    // Native-created bots without persisted equipment fall back to starter gear
+    // (Lv 1–19) or canonical C4 grade gear (Lv 20+) so the client renders a real character.
     if !ch.items.iter().any(|it| it.equipped) {
-        ch.items = starter_fallback_items(world, bot.class_id);
+        ch.items = starter_fallback_items(world, bot.class_id, bot.level);
     }
     let (_, mut view) = build_user_info_and_view_with_stats(&ch, world, 0, true);
     view.private_store_type = 0;
     view.seated = false;
     view.abnormal_mask = 0;
-    let skill = pick_bot_combat_skill(world, skills, bot);
-    BotActorView { view, skill }
+    let weapon_grade_flag = super::super::shots::actor_weapon_grade_flag(world, &view);
+    let gear = super::super::skill_requirements::GearRequirementContext::from_actor(world, &view);
+    let skill = pick_bot_combat_skill(world, skills, bot, Some(&gear));
+    BotActorView {
+        view,
+        weapon_grade_flag,
+        skill,
+    }
 }
 
 #[cfg(test)]
@@ -525,7 +1029,7 @@ fn build_bot_view(bot: &BotState, world: &LoadedWorldData, store: &WorldStore) -
     build_bot_view_from(bot, world, db_char, &skills)
 }
 
-fn build_bot_view_no_store(bot: &BotState, world: &LoadedWorldData) -> BotActorView {
+pub(super) fn build_bot_view_no_store(bot: &BotState, world: &LoadedWorldData) -> BotActorView {
     build_bot_view_from(bot, world, None, &[])
 }
 
@@ -665,7 +1169,7 @@ pub(super) fn set_bot_vitals_and_broadcast(
     broadcast_bot_packet_in_state(state, bot_id, status_pkt, outbound);
 }
 
-fn broadcast_bot_packet_in_state(
+pub(super) fn broadcast_bot_packet_in_state(
     state: &mut WorldState,
     bot_id: i64,
     payload: &[u8],
@@ -1206,6 +1710,7 @@ pub(super) fn apply_damage_to_bot(
     _now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
     refresh: Option<(&LoadedWorldData, &Arc<Mutex<WorldStore>>)>,
+    pre_attack: Option<(u32, u32, &[u8])>,
 ) -> i32 {
     let bot_i64 = i64::from(bot_id);
     if state.char_to_conn.contains_key(&bot_i64) {
@@ -1269,6 +1774,9 @@ pub(super) fn apply_damage_to_bot(
         new_cp,
         max_cp,
     );
+    if hp_lost > 0 || cp_absorbed > 0.0 {
+        crate::game_server::combat::emit_pre_attack(state, pre_attack, outbound);
+    }
     broadcast_bot_packet_in_state(state, bot_i64, &status_pkt, outbound);
     if new_hp <= 0.0 {
         let respawn_at = epoch_now.saturating_add(BOT_REVIVE_MS);
@@ -1299,6 +1807,7 @@ pub(super) fn apply_damage_to_bot(
             track.last_target = None;
         }
         state.sim.living.bot_visibility.retaliation.remove(&bot_i64);
+        state.sim.living.bot_visibility.pve.remove(&bot_i64);
         for session in state.sessions.values_mut() {
             clear_bot_target_refs(session, bot_i64);
         }
@@ -1385,6 +1894,11 @@ pub(super) fn tick_bot_combat_with_stats(
     outbound: &mut Vec<OutboundCmd>,
 ) {
     tick_bot_combat_inner(Some((world_data, store)), state, outbound);
+    let epoch_now = state.epoch_now_ms().max(0) as u64;
+    let wall_now = state.now_ms();
+    super::hot_bot_combat::tick_bot_pve_combat(
+        world_data, store, state, epoch_now, wall_now, outbound,
+    );
 }
 
 fn tick_bot_combat_inner(
@@ -1396,7 +1910,7 @@ fn tick_bot_combat_inner(
         return;
     }
     let epoch_now = state.epoch_now_ms().max(0) as u64;
-    let wall_now = state.wall_clock.now_ms();
+    let wall_now = state.now_ms();
     let bot_ids: Vec<i64> = state
         .sim
         .living
@@ -1617,6 +2131,7 @@ fn tick_single_bot_retaliation(
             actor.combat.evasion,
             actor.combat.shield_p_def,
             actor.combat.shield_rate,
+            actor.combat.shield_def_angle,
             actor.combat.dex,
             actor.combat.m_def,
             f64::from(snap.max_hp),
@@ -1635,6 +2150,7 @@ fn tick_single_bot_retaliation(
         attacker_evasion,
         attacker_shield_p_def,
         attacker_shield_rate,
+        attacker_shield_def_angle,
         attacker_dex,
         attacker_m_def,
         attacker_max_hp,
@@ -1764,7 +2280,7 @@ fn tick_single_bot_retaliation(
         attacker_head,
         bx,
         by,
-        l2_hot_combat_core::DEFAULT_SHIELD_DEFENCE_ANGLE,
+        attacker_shield_def_angle,
     );
     // Attack.prepareMeleeHit(bot, player): hitModifier(weapon/undead/race) *
     // pvpPhysDmg, since both the bot and the hot player are playable actors.
@@ -1993,11 +2509,11 @@ pub(super) fn sync_visible_bots(
     }
     // Bots already known to viewers whose view is rebuilt (clan/level/class change)
     // get a fresh CharInfo + RelationChanged after the rebuild.
-    let mut updated_views: Vec<i64> = Vec::new();
+    let mut updated_views: std::collections::HashSet<i64> = std::collections::HashSet::new();
     for &idx in &rebuild {
         let bot = &bots[idx];
         if bot_visibility.tracked.contains_key(&bot.id) {
-            updated_views.push(bot.id);
+            updated_views.insert(bot.id);
         }
     }
     if !rebuild.is_empty() {
@@ -2044,6 +2560,8 @@ pub(super) fn sync_visible_bots(
         if !should {
             if bot_visibility.tracked.remove(&bot_id).is_some() {
                 bot_visibility.retaliation.remove(&bot_id);
+                bot_visibility.pve.remove(&bot_id);
+                bot_visibility.companion_next_path_ms.remove(&bot_id);
                 // A live player (bot account logged in) owns the hot entity and
                 // AoI entry; only remove entities that this layer created.
                 if !char_to_conn.contains_key(&bot_id) {
@@ -2107,12 +2625,11 @@ pub(super) fn sync_visible_bots(
             continue;
         }
         // Existing tracked bot: refresh position, vitals, flags and events.
-        let (last_target, last_pos, last_store, was_dead, mut head, mut cp, mut max_cp_tracked) = {
+        let (last_target, last_pos, was_dead, mut head, mut cp, mut max_cp_tracked) = {
             let track = &bot_visibility.tracked[&bot_id];
             (
                 track.last_target,
                 track.last_pos,
-                track.last_store.clone(),
                 track.was_dead,
                 track.head,
                 track.cp,
@@ -2246,13 +2763,19 @@ pub(super) fn sync_visible_bots(
                 track.last_target = None;
             }
         }
-        // Private store title/type changes.
+        // Private store title/type changes (borrow cached store state; zero String clone when unchanged).
         let store_state = bot_store_state(bot);
         let mut pending_store_msg: Option<Vec<u8>> = None;
-        if last_store != store_state {
-            let store_type_changed =
+        let (store_changed, had_last_store, store_type_changed) = {
+            let last_store = &bot_visibility.tracked[&bot_id].last_store;
+            let changed = *last_store != store_state;
+            let had = last_store.is_some();
+            let type_changed =
                 last_store.as_ref().map(|(t, _)| *t) != store_state.as_ref().map(|(t, _)| *t);
-            if last_store.is_some() && store_type_changed {
+            (changed, had, type_changed)
+        };
+        if store_changed {
+            if had_last_store && store_type_changed {
                 // Shop closed or switched type (e.g. sell -> buy/craft): close open
                 // buyer windows so stale trade requests are rejected cleanly.
                 for session in sessions.values_mut() {
@@ -2268,11 +2791,9 @@ pub(super) fn sync_visible_bots(
                 // Defer PrivateStoreMsg until after CharInfo (0x03) so the client
                 // updates privateStoreType before applying the store title.
                 pending_store_msg = Some(encode_store_msg(bot_id as i32, *store_type, title));
-                if !updated_views.contains(&bot_id) {
-                    updated_views.push(bot_id);
-                }
-            } else if last_store.is_some() && !updated_views.contains(&bot_id) {
-                updated_views.push(bot_id);
+                updated_views.insert(bot_id);
+            } else if had_last_store {
+                updated_views.insert(bot_id);
             }
             if let Some(track) = bot_visibility.tracked.get_mut(&bot_id) {
                 track.last_store = store_state;
@@ -3702,6 +4223,8 @@ pub(in crate::game_server) mod tests {
             pvp: 0,
             pk: 0,
             karma: 0,
+            eval_score: 0,
+            rec_remain: 0,
             clan_id: 0,
             clan_privileges: 0,
             clan_crest_id: 0,
@@ -5011,6 +5534,8 @@ pub(in crate::game_server) mod tests {
                 is_drain_skill: false,
                 is_cleanse_skill: false,
                 is_create_item_skill: false,
+                is_aura_enemy: false,
+                unlock_door_chance: 0.0,
                 landing_kind: crate::game_server::skills::CastLandingKind::None,
                 area_radius: 0.0,
                 target_is_party: false,
@@ -5019,6 +5544,9 @@ pub(in crate::game_server) mod tests {
                 mana_heal_percent: 0.0,
                 recall_where: crate::game_server::skills::RecallWhere::Town,
                 over_hit: false,
+                turn_back: false,
+                remove_target: false,
+                is_seed_skill: false,
                 is_resurrect_skill: false,
                 resurrect_percent: 0.0,
             effect_range: 0.0,
@@ -5037,6 +5565,10 @@ pub(in crate::game_server) mod tests {
                 land_at_ms: 0,
                 cool_end_ms: 0,
                 landed: false,
+                is_aura: false,
+                force: false,
+                is_item_skill: false,
+                weapon_self_id: 0,
             });
         }
         let now_ms = state.wall_clock.now_ms() + 10;
@@ -5888,11 +6420,21 @@ pub(in crate::game_server) mod tests {
             }),
             "viewer RelationChanged must carry pvp_flag=1/auto=1: {rels:?}"
         );
-        {
+        let t_after_attack = state.wall_clock.now_ms();
+        let pvp_until = {
             let session = state.sessions.get(&2).unwrap();
             assert_eq!(session.actor.as_ref().unwrap().pvp_flag, 1);
-            assert!(session.pvp_flag_until_ms > t0);
-        }
+            assert!(
+                session.pvp_flag_until_ms >= t0 + l2_c4_rules_core::pvp::PVP_FLAG_MS
+                    && session.pvp_flag_until_ms
+                        <= t_after_attack + l2_c4_rules_core::pvp::PVP_FLAG_MS,
+                "pvp_flag_until_ms={} out of [{}, {}]",
+                session.pvp_flag_until_ms,
+                t0 + l2_c4_rules_core::pvp::PVP_FLAG_MS,
+                t_after_attack + l2_c4_rules_core::pvp::PVP_FLAG_MS
+            );
+            session.pvp_flag_until_ms
+        };
 
         // Stop the swing so the expiry tick cannot immediately re-flag.
         {
@@ -5902,18 +6444,35 @@ pub(in crate::game_server) mod tests {
             s.combat.swing_end_ms = 0;
             s.combat.clear_pending_hits();
         }
+        // Negative control: 1 ms before expiry the flag remains active.
         out.clear();
         crate::game_server::combat::tick_combat(
             &rt.world_data,
             &rt.store,
             &mut state,
-            t0 + 20_000,
+            pvp_until - 1,
+            &mut out,
+        );
+        assert_ne!(
+            state.sessions.get(&2).unwrap().actor.as_ref().unwrap().pvp_flag,
+            0,
+            "PvP flag must remain active 1 ms before expiry"
+        );
+        assert_eq!(state.sessions.get(&2).unwrap().pvp_flag_until_ms, pvp_until);
+
+        // Positive control: at exact expiry timestamp the 20 s PvP flag clears.
+        out.clear();
+        crate::game_server::combat::tick_combat(
+            &rt.world_data,
+            &rt.store,
+            &mut state,
+            pvp_until,
             &mut out,
         );
         assert_eq!(
             state.sessions.get(&2).unwrap().actor.as_ref().unwrap().pvp_flag,
             0,
-            "15 s PvP flag must expire"
+            "20 s PvP flag must expire"
         );
         assert_eq!(state.sessions.get(&2).unwrap().pvp_flag_until_ms, 0);
         let self_pkts = packets_for(&out, 2);
@@ -5993,7 +6552,7 @@ pub(in crate::game_server) mod tests {
             char_id as u32,
             BOT_ID as u32,
             100_000,
-            t0 + 20_100,
+            pvp_until + 100,
             &mut out,
         );
         assert!(state.sim.living.bots[0].dead);
@@ -6629,8 +7188,13 @@ pub(in crate::game_server) mod tests {
             attack_packet_fields(&pkts).expect("player melee Attack (0x05)");
         assert_eq!((src, dst), (PLAYER_ID as i32, BOT_ID as i32));
         assert_eq!(flags & l2_hot_combat_core::HITFLAG_CRIT, 0);
+        let per_hit_p_atk = if stats.weapon_kind.is_dual_hit() {
+            stats.p_atk * 0.5
+        } else {
+            stats.p_atk
+        };
         let expected = js_round(calc_melee_damage(
-            stats.p_atk,
+            per_hit_p_atk,
             stats.p_atk_rnd,
             bot.p_def,
             false,
@@ -6640,9 +7204,9 @@ pub(in crate::game_server) mod tests {
             0.0,
             spread,
         ) * 1.05) as i32;
-        assert_eq!(damage, expected, "player melee vs bot applies pvpPhysDmg 1.05");
+        assert_eq!(damage, expected, "player melee vs bot applies pvpPhysDmg 1.05 (per-hit half P.Atk on dual/dualfist)");
         let without_pvp = js_round(calc_melee_damage(
-            stats.p_atk,
+            per_hit_p_atk,
             stats.p_atk_rnd,
             bot.p_def,
             false,
@@ -7608,5 +8172,247 @@ pub(in crate::game_server) mod tests {
             .map(|it| it.amount)
             .sum::<i64>();
         assert_eq!(seller_adena, 49_200, "seller Adena must increase by 600 after type-3 buy-store sale");
+    }
+
+    #[test]
+    fn bot_melee_retaliation_respects_player_shield_def_angle() {
+        let world = LoadedWorldData::minimal_builtin();
+        let run_behind = |shield_def_angle: f64| -> u8 {
+            let mut state = empty_state(&world);
+            // Place player at (-71338, 258271) facing +X (head=0) and bot behind at -20 on X.
+            add_tracked_bot(&mut state, &world, -71338 - 20, 258271, -3104, None);
+            {
+                let cached = state.sim.living.bot_visibility.views.get_mut(&BOT_ID).unwrap();
+                cached.view.combat.p_atk = 500.0;
+                cached.view.combat.p_atk_rnd = 0.0;
+            }
+            {
+                let a = state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap();
+                a.head = 0;
+                a.combat.shield_rate = 100.0;
+                a.combat.shield_p_def = 200.0;
+                a.combat.shield_def_angle = shield_def_angle;
+            }
+            assert!(state.hot_world.set_vitals(PLAYER_ID as u32, 100_000.0, 100_000.0, 200.0, 200.0, 0.0, 0.0));
+            notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32);
+            state.sim.living.bot_visibility.retaliation.get_mut(&BOT_ID).unwrap().next_action_ms = 0;
+            // Find a seed that hits (no miss), does not crit, and succeeds normal shield block (not perfect).
+            let seed = (1u64..100_000)
+                .find(|&s| {
+                    let mut r = CombatRng::new(s);
+                    let _hit = r.next_f64();
+                    let blk = r.next_f64();
+                    let perf = r.next_f64();
+                    blk < 0.99 && perf > 0.5
+                })
+                .expect("block seed");
+            state.npc_world.rng = CombatRng::new(seed);
+            let mut out = Vec::new();
+            tick_bot_combat(&mut state, &mut out);
+            let pkts = packets(&out);
+            let (_, _, _, flags) = attack_packet_fields(&pkts).expect("bot melee Attack (0x05)");
+            flags
+        };
+        let default_flags = run_behind(l2_hot_combat_core::DEFAULT_SHIELD_DEFENCE_ANGLE);
+        assert_eq!(
+            default_flags & l2_hot_combat_core::HITFLAG_SHLD,
+            0,
+            "default 120-degree shield angle must NOT block bot attacking from behind"
+        );
+        let aegis_flags = run_behind(360.0);
+        assert_ne!(
+            aegis_flags & l2_hot_combat_core::HITFLAG_SHLD,
+            0,
+            "Aegis 360-degree shield angle must block bot attacking from behind"
+        );
+    }
+
+    #[test]
+    fn all_89_classes_offensive_skill_selection_obeys_c4_rules() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("data");
+        let world = LoadedWorldData::load_from_dir(&data_dir)
+            .expect("load real C4 world data for 89-class audit");
+
+        let mut all_classes: Vec<u32> = (0..=57).chain(88..=118).collect();
+        all_classes.sort_unstable();
+        assert_eq!(all_classes.len(), 89, "C4 must cover all 89 player classes");
+
+        let levels = [1, 10, 20, 30, 39, 40, 52, 60, 70, 76, 78];
+        let undead_only_ids: &[u32] = &[49, 1028, 1031];
+        let seed_combo_ids: &[u32] = &[1288, 1289, 1290, 1291, 1292, 1293, 1294];
+
+        let mut checked_pairs = 0usize;
+        for &cid in &all_classes {
+            for &level in &levels {
+                let mut bot = make_test_bot(&world, cid, 0, 0, 0);
+                bot.level = level;
+                let view = build_bot_view_no_store(&bot, &world);
+                let gear = super::super::super::skill_requirements::GearRequirementContext::from_actor(
+                    &world,
+                    &view.view,
+                );
+                checked_pairs += 1;
+
+                if let Some(skill) = view.skill {
+                    assert!(
+                        !undead_only_ids.contains(&skill.skill_id),
+                        "class {cid} Lv {level} picked undead-only skill {}",
+                        skill.skill_id
+                    );
+                    assert!(
+                        !seed_combo_ids.contains(&skill.skill_id),
+                        "class {cid} Lv {level} picked elemental-seed combo skill {}",
+                        skill.skill_id
+                    );
+                    assert_ne!(
+                        skill.skill_id, 1148,
+                        "class {cid} Lv {level} picked item-consuming Death Spike (1148)"
+                    );
+                    assert!(
+                        skill.base_reuse < 3_600_000.0,
+                        "class {cid} Lv {level} picked 1-hour-reuse skill {} (reuse={})",
+                        skill.skill_id,
+                        skill.base_reuse
+                    );
+
+                    let def = world.skill_def(skill.skill_id).expect("skill def");
+                    let lv_def = def.resolve_level_def(skill.level).expect("level def");
+                    assert_eq!(
+                        lv_def.item_id, 0,
+                        "class {cid} Lv {level} picked item-consuming skill {} (item_id={})",
+                        skill.skill_id, lv_def.item_id
+                    );
+                    let semantic = resolve_rule(
+                        skill.skill_id as i32,
+                        lv_def.level,
+                        &def.name,
+                        lv_def.power,
+                        f64::from(def.buff),
+                        def.spell,
+                        f64::from(def.distance),
+                    );
+                    assert!(
+                        !semantic.undead_only,
+                        "class {cid} Lv {level} picked undead_only skill {} ({})",
+                        skill.skill_id, def.name
+                    );
+                    assert!(
+                        semantic
+                            .condition
+                            .is_none_or(|c| c.elemental_seeds.is_empty()),
+                        "class {cid} Lv {level} picked seed-requiring skill {} ({})",
+                        skill.skill_id, def.name
+                    );
+                    assert!(
+                        semantic.item_consume_id.is_none_or(|id| id <= 0.0),
+                        "class {cid} Lv {level} picked item_consume skill {} ({})",
+                        skill.skill_id, def.name
+                    );
+                    if !skill.magic
+                        && let Some(req) = semantic.requires.as_ref()
+                    {
+                        if let Some(mask) = req.weapons_allowed
+                            && mask != 0
+                        {
+                            assert_ne!(
+                                mask & gear.weapon_mask,
+                                0,
+                                "class {cid} Lv {level} picked weapon-mismatched skill {} ({}) for weapon_kind={} mask={}",
+                                skill.skill_id,
+                                def.name,
+                                gear.weapon_kind,
+                                gear.weapon_mask
+                            );
+                        }
+                        if !req.weapon_kinds.is_empty() {
+                            assert!(
+                                req.weapon_kinds
+                                    .iter()
+                                    .any(|wk| wk.eq_ignore_ascii_case(&gear.weapon_kind)),
+                                "class {cid} Lv {level} picked weapon_kinds-mismatched skill {} ({}) for weapon_kind={}",
+                                skill.skill_id,
+                                def.name,
+                                gear.weapon_kind
+                            );
+                        }
+                        if req.shield == Some(true) || req.item_kind == Some("shield") {
+                            assert!(
+                                gear.has_shield,
+                                "class {cid} Lv {level} picked shield skill {} ({}) without shield",
+                                skill.skill_id, def.name
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(checked_pairs, 89 * levels.len());
+
+        // Exact C4 core spam nuke checks for key mage & healer classes.
+        let picked_id = |cid: u32, level: i32| -> u32 {
+            let mut bot = make_test_bot(&world, cid, 0, 0, 0);
+            bot.level = level;
+            build_bot_view_no_store(&bot, &world)
+                .skill
+                .unwrap_or_else(|| panic!("expected offensive skill for class {cid} Lv {level}"))
+                .skill_id
+        };
+        assert_eq!(picked_id(39, 39), 1178, "Dark Wizard Lv39 -> Twister (1178)");
+        assert_eq!(picked_id(26, 39), 1175, "Elven Wizard Lv39 -> Aqua Swirl (1175)");
+        assert_eq!(picked_id(11, 39), 1220, "Human Wizard Lv39 -> Blaze (1220)");
+        assert_eq!(picked_id(15, 39), 1177, "Cleric Lv39 -> Wind Strike (1177)");
+        assert_eq!(picked_id(29, 39), 1177, "Elven Oracle Lv39 -> Wind Strike (1177)");
+        assert_eq!(picked_id(42, 39), 1177, "Shillien Oracle Lv39 -> Wind Strike (1177)");
+        for lv in [52, 60, 70, 76, 78] {
+            assert_eq!(picked_id(40, lv), 1239, "Spellhowler Lv{lv} -> Hurricane (1239)");
+            assert_eq!(picked_id(27, lv), 1235, "Spellsinger Lv{lv} -> Hydro Blast (1235)");
+            assert_eq!(picked_id(12, lv), 1230, "Sorcerer Lv{lv} -> Prominence (1230)");
+            assert_eq!(picked_id(13, lv), 1234, "Necromancer Lv{lv} -> Vampiric Claw (1234)");
+            assert_eq!(picked_id(16, lv), 1177, "Bishop Lv{lv} -> Wind Strike (1177)");
+            assert_eq!(picked_id(30, lv), 1177, "Elven Elder Lv{lv} -> Wind Strike (1177)");
+            assert_eq!(picked_id(43, lv), 1177, "Shillien Elder Lv{lv} -> Wind Strike (1177)");
+        }
+        // 3rd-prof archmages/mystic muses/storm screamers must NOT pick 60s Vortex or 1h combos.
+        assert_eq!(picked_id(94, 78), 1230, "Archmage Lv78 -> Prominence (1230)");
+        assert_eq!(picked_id(103, 78), 1235, "Mystic Muse Lv78 -> Hydro Blast (1235)");
+        assert_eq!(picked_id(110, 78), 1239, "Storm Screamer Lv78 -> Hurricane (1239)");
+
+        // Positive control: persisted DB illegal/long-CD skills must be rejected/outranked.
+        let mut dw = make_test_bot(&world, 39, 0, 0, 0);
+        dw.level = 39;
+        let dw_view = build_bot_view_from(
+            &dw,
+            &world,
+            None,
+            &[(1031, 8, false), (1266, 3, false), (1288, 1, false), (1148, 13, false)],
+        );
+        assert_eq!(
+            dw_view.skill.map(|s| s.skill_id),
+            Some(1178),
+            "persisted undead/long-CD/seed/reagent skills must not override Twister"
+        );
+
+        // Positive control: weapon mismatch rejects Stun Attack (100, blunt-only) when holding a Sword.
+        let sword_gear = super::super::super::skill_requirements::GearRequirementContext {
+            weapon_mask: l2_skills_core::weapon_mask::compute_weapon_mask("Weapon.Sword", Some(7), false),
+            weapon_kind: "Weapon.Sword".to_string(),
+            has_shield: false,
+        };
+        let blunt_gear = super::super::super::skill_requirements::GearRequirementContext {
+            weapon_mask: l2_skills_core::weapon_mask::compute_weapon_mask("Weapon.Blunt", Some(7), false),
+            weapon_kind: "Weapon.Blunt".to_string(),
+            has_shield: false,
+        };
+        assert!(
+            offensive_skill_from(&world, 100, 15, Some(&sword_gear)).is_none(),
+            "Stun Attack (100) must be rejected when holding a Sword"
+        );
+        assert!(
+            offensive_skill_from(&world, 100, 15, Some(&blunt_gear)).is_some(),
+            "Stun Attack (100) must be allowed when holding a Blunt"
+        );
     }
 }

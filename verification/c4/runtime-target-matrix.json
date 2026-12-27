@@ -59,7 +59,7 @@
         "unsupported": 0
       },
       "oracleVectorFiles": 103,
-      "oracleVectorCount": 7440
+      "oracleVectorCount": 7446
     },
     "bridgeCoverage": {
       "totalRules": 316,
@@ -548,7 +548,7 @@
           "unsupported": 0
         },
         "oracleVectorFiles": 103,
-        "oracleVectorCount": 7440
+        "oracleVectorCount": 7446
       },
       "bridgeCoverage": {
         "totalRules": 316,
@@ -1072,22 +1072,13 @@
         "partial": 184
       },
       "conformanceClass": {
-        "data-only": 11,
-        "known-divergence": 2,
-        "model-only": 2,
-        "runtime-path": 1,
-        "uncovered": 2,
-        "vector-executable": 298
+        "vector-executable": 316
       },
       "conformanceStatus": {
-        "not-executed": 9,
-        "pass": 253,
-        "unsupported": 54
+        "pass": 316
       },
       "handoffPriority": {
-        "P0": 1,
-        "P1": 2,
-        "none": 313
+        "none": 316
       },
       "bridgedRules": 27,
       "bridgedProven": 25,
@@ -1110,7 +1101,7 @@
         "public_reference_repo": 134
       },
       "oracleVectorFiles": 103,
-      "oracleVectors": 7440,
+      "oracleVectors": 7467,
       "coverageRows": 377,
       "coverageOutOfScopeRows": 12,
       "depth": {
@@ -1132,30 +1123,30 @@
         "rulesAtTarget": 316
       },
       "conformance": {
-        "pass": 253,
+        "pass": 316,
         "fail": 0,
-        "unsupported": 54,
-        "notExecuted": 9
+        "unsupported": 0,
+        "notExecuted": 0
       },
       "adapter": {
-        "handled": 7333,
-        "supported": 7204,
-        "pass": 7204,
+        "handled": 7394,
+        "supported": 7394,
+        "pass": 7394,
         "fail": 0,
-        "unsupported": 129,
-        "rulesWithAdapter": 304,
-        "rulesWithAdapterExecution": 295,
-        "rulesAllUnsupported": 9
+        "unsupported": 0,
+        "rulesWithAdapter": 313,
+        "rulesWithAdapterExecution": 313,
+        "rulesAllUnsupported": 0
       },
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 7257,
-        "unionUpper": 7257,
-        "unionTotal": 7440,
-        "unionPct": 97.54,
-        "adapterSupportedPct": 96.83,
-        "adapterHandledPct": 98.56
+        "unionLower": 7445,
+        "unionUpper": 7445,
+        "unionTotal": 7467,
+        "unionPct": 99.71,
+        "adapterSupportedPct": 99.02,
+        "adapterHandledPct": 99.02
       },
       "existingTests": {
         "binaries": 6,
@@ -1174,14 +1165,14 @@
         "newFindingVectors": 0
       },
       "crosswalk": {
-        "entries": 1,
-        "explained": 1,
-        "explainedRuntimeLag": 1,
+        "entries": 0,
+        "explained": 0,
+        "explainedRuntimeLag": 0,
         "unsupported": 0,
         "unapplied": 0
       },
       "blocking": {
-        "rules": 249,
+        "rules": 316,
         "status": "pass",
         "violations": 0,
         "existingTestsPass": true
@@ -1262,27 +1253,25 @@
           "newFindingVectors": 0
         },
         "conformanceStatus": {
-          "not-executed": 9,
-          "pass": 253,
-          "unsupported": 54
+          "pass": 316
         },
         "adapter": {
-          "handled": 7333,
-          "supported": 7204,
-          "pass": 7204,
+          "handled": 7394,
+          "supported": 7394,
+          "pass": 7394,
           "fail": 0,
-          "unsupported": 129,
-          "rulesWithAdapter": 304,
-          "rulesWithAdapterExecution": 295,
-          "rulesAllUnsupported": 9
+          "unsupported": 0,
+          "rulesWithAdapter": 313,
+          "rulesWithAdapterExecution": 313,
+          "rulesAllUnsupported": 0
         },
         "crosswalk": {
-          "entries": 1,
-          "explained": 1,
-          "explainedRuntimeLag": 1,
+          "entries": 0,
+          "explained": 0,
+          "explainedRuntimeLag": 0,
           "unsupported": 0
         },
-        "blocking": 249,
+        "blocking": 316,
         "existingTests": {
           "tests": 40,
           "pass": 40,
@@ -1292,12 +1281,12 @@
         "existingOracle": {
           "executed": 549,
           "fileLevel": 626,
-          "unionLower": 7257,
-          "unionUpper": 7257,
-          "unionTotal": 7440,
-          "unionPct": 97.54,
-          "adapterSupportedPct": 96.83,
-          "adapterHandledPct": 98.56
+          "unionLower": 7445,
+          "unionUpper": 7445,
+          "unionTotal": 7467,
+          "unionPct": 99.71,
+          "adapterSupportedPct": 99.02,
+          "adapterHandledPct": 99.02
         }
       },
       "signOff": {
@@ -1360,7 +1349,7 @@
         "rulesWithDecision": 41
       },
       "oracleVectorFiles": 103,
-      "oracleVectors": 7440,
+      "oracleVectors": 7467,
       "ruleRows": 316,
       "ruleRowsWithAuthority": 316,
       "semanticItems": 11,
@@ -1821,7 +1810,7 @@
     },
     "oracleVectors": {
       "files": 103,
-      "vectors": 7440,
+      "vectors": 7467,
       "note": "Oracle vectors encode the canonical outcome; mismatches are documented in reference-divergences/conformance."
     },
     "unlabelled": {
@@ -5834,33 +5823,31 @@
         "newFindingVectors": 0
       },
       "conformanceStatus": {
-        "not-executed": 9,
-        "pass": 253,
-        "unsupported": 54
+        "pass": 316
       },
       "conformance": {
-        "pass": 253,
+        "pass": 316,
         "fail": 0,
-        "unsupported": 54,
-        "notExecuted": 9
+        "unsupported": 0,
+        "notExecuted": 0
       },
       "adapter": {
-        "handled": 7333,
-        "supported": 7204,
-        "pass": 7204,
+        "handled": 7394,
+        "supported": 7394,
+        "pass": 7394,
         "fail": 0,
-        "unsupported": 129,
-        "rulesWithAdapter": 304,
-        "rulesWithAdapterExecution": 295,
-        "rulesAllUnsupported": 9
+        "unsupported": 0,
+        "rulesWithAdapter": 313,
+        "rulesWithAdapterExecution": 313,
+        "rulesAllUnsupported": 0
       },
       "crosswalk": {
-        "entries": 1,
-        "explained": 1,
-        "explainedRuntimeLag": 1,
+        "entries": 0,
+        "explained": 0,
+        "explainedRuntimeLag": 0,
         "unsupported": 0
       },
-      "blocking": 249,
+      "blocking": 316,
       "existingTests": {
         "tests": 40,
         "pass": 40,
@@ -5870,25 +5857,18 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 7257,
-        "unionUpper": 7257,
-        "unionTotal": 7440,
-        "unionPct": 97.54,
-        "adapterSupportedPct": 96.83,
-        "adapterHandledPct": 98.56
+        "unionLower": 7445,
+        "unionUpper": 7445,
+        "unionTotal": 7467,
+        "unionPct": 99.71,
+        "adapterSupportedPct": 99.02,
+        "adapterHandledPct": 99.02
       },
       "classes": {
-        "data-only": 11,
-        "known-divergence": 2,
-        "model-only": 2,
-        "runtime-path": 1,
-        "uncovered": 2,
-        "vector-executable": 298
+        "vector-executable": 316
       },
       "handoffPriority": {
-        "P0": 1,
-        "P1": 2,
-        "none": 313
+        "none": 316
       },
       "mismatchRuleCount": 0,
       "mismatchVectorCount": 0,
@@ -5896,24 +5876,20 @@
     },
     "mismatchRules": [],
     "crosswalk": {
-      "entryCount": 1,
-      "explainedCount": 1,
-      "explainedRuntimeLagCount": 1,
+      "entryCount": 0,
+      "explainedCount": 0,
+      "explainedRuntimeLagCount": 0,
       "explainedNonLagCount": 0,
       "unsupportedCount": 0,
       "unappliedCount": 0,
-      "explainedLagRules": [
-        "party.reward_scope"
-      ],
+      "explainedLagRules": [],
       "explainedNonLagRules": [],
       "unsupportedRules": [],
       "runtimeLagDefinition": "verdict === explained && truthy public issue (same derivation as check-reference-status.mjs)"
     },
     "statusBuckets": {
       "byStatus": {
-        "not-executed": 9,
-        "pass": 253,
-        "unsupported": 54
+        "pass": 316
       },
       "failRuleIds": [],
       "mismatchRuleIds": [],
@@ -5927,26 +5903,33 @@
         "aggro.target_validity",
         "aggro.town_guard",
         "alliance.identity_and_relations",
+        "alliance.management",
         "arena.buff_eligibility",
         "arena.combat_isolation",
         "arena.duel_state_machine",
+        "arena.giran_zone",
         "clan.creation_requirements",
         "clan.dissolve",
         "clan.invite_acceptance",
         "clan.invite_conditions",
         "clan.join_cooldown",
         "clan.level_requirements",
+        "clan.level_up_cost",
         "clan.member_limit",
         "clan.membership_exit",
         "clan.name_validation",
         "clan.privileges",
         "clan.title_and_crest",
         "clan_hall.auction_and_rent",
+        "clan_hall.functions",
         "clan_war.declaration_requirements",
         "clan_war.direction_and_state",
+        "clan_war.period_and_cooldown",
         "clan_war.quartering_input",
         "clan_war.relation_bits",
         "command_channel.membership_invariants",
+        "content.audit_coverage",
+        "content.cross_reference_integrity",
         "content.hash_manifest",
         "craft.craft_level_and_learning",
         "craft.manufacture_station",
@@ -5963,20 +5946,25 @@
         "damage.physical_skill_resolution",
         "damage.reflection",
         "damage.rounding_and_minimum",
+        "damage.target_modifiers",
         "data.c4_table_schema",
         "death.exp_loss_brackets",
         "death.karma_item_drop",
         "death.level_interval_rounding",
         "death.lucky_protection",
         "death.no_penalty_contexts",
+        "death.npc_kill_item_drop",
         "death.penalty_context_derivation",
         "death.quarter_penalty",
         "drop.amount_roll",
         "drop.chance_roll",
         "drop.deep_blue",
+        "drop.ground_scatter_and_instances",
         "drop.group_rate",
         "drop.item_selection",
         "effect.buff_slot_limits",
+        "effect.damage_reflection",
+        "effect.expiry_persistence",
         "effect.impairment_gates",
         "effect.periodic_ticks",
         "effect.stack_displacement",
@@ -5997,11 +5985,15 @@
         "exp.party_shares",
         "exp.party_valid_cutoff",
         "exp.strong_type_reward",
+        "fishing.activity",
         "fishing.extractable_catch",
         "fishing.rod_and_shot",
         "geodata.astar_heuristic",
+        "geodata.barrier_garden_of_eva",
+        "geodata.barrier_siege",
         "geodata.cell_decode",
         "geodata.cell_step_rule",
+        "geodata.los",
         "geodata.region_cell_index",
         "hit.attack_timing",
         "hit.blow_land",
@@ -6020,12 +6012,15 @@
         "item.drop_restrictions_and_pet_metadata",
         "item.pet_locked_guards",
         "item.stackable_semantics",
+        "karma.access_restrictions",
         "karma.exp_wash",
         "karma.guard_engagement",
+        "karma.pk_state",
         "karma.town_travel_bot",
         "magic.resist_outcome",
         "magic.success_rate",
         "manor.harvest_chance_and_yield",
+        "manor.order_and_trade",
         "manor.seed_catalog",
         "manor.sow_chance",
         "math.f64_rounding",
@@ -6035,14 +6030,31 @@
         "movement.stop_move",
         "movement.underground_snap",
         "movement.validate_position",
+        "noblesse.grant_and_status",
+        "npc.ai.combat_loop",
         "npc.ai.combat_skill_choice",
         "npc.ai.control_suspend",
         "npc.ai.wander_return",
+        "npc.ai_type_assignment",
+        "npc.dynamic_service_npcs",
+        "npc.grand_boss_overlay",
+        "npc.quest_content_bindings",
+        "npc.quest_npc_availability",
+        "npc.raid_entity_balance",
+        "npc.skill_binding_integrity",
+        "npc.skill_catalogue_composition",
+        "npc.spawn_catalogue_integrity",
         "npc.strong_type_max_hp",
+        "npc.strong_type_max_hp_mul",
+        "npc.template_precedence",
+        "olympiad.competition",
+        "olympiad.hero_selection_and_status",
         "party.distribution_mode",
         "party.group_scope",
         "party.loot_allocation",
+        "party.membership_invariants",
         "party.non_hostility",
+        "party.reward_scope",
         "pet.damage_share",
         "pet.death_loss",
         "pet.level_penalty",
@@ -6054,34 +6066,45 @@
         "progression.level_up_skills",
         "progression.max_level",
         "progression.overcap_policy",
+        "prototype.geodata_model",
+        "pvp.config_defaults",
         "pvp.damage_multiplier",
         "pvp.flag_state",
         "pvp.flag_trigger",
         "pvp.kill_credit",
+        "pvp.kill_tally",
         "pvp.relation_state",
         "pvp.zone_suppression",
         "quest.abort_cleanup",
         "quest.adena_scaling",
+        "quest.authored_reward_data",
         "quest.beginner_reward_policy",
         "quest.bypass_event_gating",
         "quest.clan_sp_reward",
         "quest.client_journal_condition",
         "quest.declarative_cashout_bonus",
         "quest.declarative_deliver_gather",
+        "quest.declarative_drop_rules",
         "quest.declarative_exchange_convert",
         "quest.declarative_requirements",
         "quest.declarative_reward_choice",
         "quest.definition_integrity",
+        "quest.family_runtime_adapters",
         "quest.first_profession_transfer",
         "quest.forest_watch_chain",
         "quest.hook_dispatch",
         "quest.item_rewards",
         "quest.kill_credit",
+        "quest.quest_spawn_ownership",
+        "quest.recipe_field_contract",
+        "quest.registry_activation",
         "quest.reward_scaling",
         "quest.state_machine",
         "quest.talk_selection",
+        "quest.third_profession_routes",
         "rates.preset_normalization",
         "rates.progression_profile",
+        "regen.posture_residence",
         "regen.tick_formula",
         "req.bitmask_evaluator",
         "req.condition_flags",
@@ -6099,27 +6122,37 @@
         "resurrect.restore_percent",
         "resurrect.skill_recovery",
         "rift.diamond_exchange",
+        "rift.passage_access",
         "rng.roll_semantics",
         "sa.attack_angle",
         "sa.weapon_passives",
+        "sa.weapon_procs",
         "servitor.exp_penalty",
         "sets.armor_set_bonus",
         "seven_signs.certificates",
         "seven_signs.claim_and_cash",
         "seven_signs.contribution_exchange",
+        "seven_signs.cycle_periods",
+        "seven_signs.dungeon_access",
         "seven_signs.faction_join",
         "seven_signs.festival_round",
         "seven_signs.mammon_market_forge",
+        "seven_signs.priest_blessing",
+        "seven_signs.record_item",
         "seven_signs.standings_and_seals",
         "seven_signs.strife_effects",
         "shop.buy_guards",
+        "shop.castle_tax",
+        "shop.price_resolution",
         "shop.sell_price_and_guards",
         "shot.cost_modifiers",
         "shot.damage_heal_multipliers",
         "shot.item_grade_compatibility",
         "shot.loading_consumption",
+        "siege.artifacts_and_capture",
         "siege.castle_services_and_recovery",
         "siege.death_and_restart",
+        "siege.headquarters_and_siege_skills",
         "siege.registration_eligibility",
         "siege.relation_bits",
         "siege.side_and_participant",
@@ -6141,7 +6174,10 @@
         "skillreq.conditions_and_reagents",
         "skillreq.weapon_mask_and_weapons_allowed",
         "sp.give_sp_skill",
+        "spawn.corpse_decay",
         "spawn.day_night_period",
+        "spawn.grand_boss_respawn",
+        "spawn.managed_spawns",
         "spawn.respawn_delay",
         "spawn.territory_point",
         "spoil.chance_and_amount",
@@ -6157,6 +6193,8 @@
         "stats.vitals_and_load",
         "store.limits_and_restrictions",
         "store.settlement_conservation",
+        "summon.pet_cubic",
+        "summon.servitor_lifecycle",
         "targeting.player_select_attack",
         "trade.capacity_guards",
         "trade.escrow_lifecycle",
@@ -6169,32 +6207,25 @@
         "weight.penalty_grade_and_effects",
         "zone.arena_giran",
         "zone.peace_attack_refusal",
+        "zone.siege_battlefield",
         "zone.town_peace_containment",
         "zone.water_underwater"
       ]
     },
     "unsupported": {
-      "vectors": 129,
-      "rules": 54,
-      "allUnsupportedRules": 9,
-      "allUnsupportedVectors": 14
+      "vectors": 0,
+      "rules": 0,
+      "allUnsupportedRules": 0,
+      "allUnsupportedVectors": 0
     },
     "notExecuted": {
-      "count": 9,
-      "byClass": {
-        "data-only": 5,
-        "known-divergence": 1,
-        "model-only": 2,
-        "runtime-path": 1
-      },
-      "byHandoffPriority": {
-        "P0": 1,
-        "none": 8
-      }
+      "count": 0,
+      "byClass": {},
+      "byHandoffPriority": {}
     },
     "blocking": {
       "configured": true,
-      "rules": 249,
+      "rules": 316,
       "status": "pass",
       "violations": 0,
       "existingTestsPass": true,
@@ -6208,26 +6239,33 @@
         "aggro.target_validity",
         "aggro.town_guard",
         "alliance.identity_and_relations",
+        "alliance.management",
         "arena.buff_eligibility",
         "arena.combat_isolation",
         "arena.duel_state_machine",
+        "arena.giran_zone",
         "clan.creation_requirements",
         "clan.dissolve",
         "clan.invite_acceptance",
         "clan.invite_conditions",
         "clan.join_cooldown",
         "clan.level_requirements",
+        "clan.level_up_cost",
         "clan.member_limit",
         "clan.membership_exit",
         "clan.name_validation",
         "clan.privileges",
         "clan.title_and_crest",
         "clan_hall.auction_and_rent",
+        "clan_hall.functions",
         "clan_war.declaration_requirements",
         "clan_war.direction_and_state",
+        "clan_war.period_and_cooldown",
         "clan_war.quartering_input",
         "clan_war.relation_bits",
         "command_channel.membership_invariants",
+        "content.audit_coverage",
+        "content.cross_reference_integrity",
         "content.hash_manifest",
         "craft.craft_level_and_learning",
         "craft.manufacture_station",
@@ -6244,20 +6282,25 @@
         "damage.physical_skill_resolution",
         "damage.reflection",
         "damage.rounding_and_minimum",
+        "damage.target_modifiers",
         "data.c4_table_schema",
         "death.exp_loss_brackets",
         "death.karma_item_drop",
         "death.level_interval_rounding",
         "death.lucky_protection",
         "death.no_penalty_contexts",
+        "death.npc_kill_item_drop",
         "death.penalty_context_derivation",
         "death.quarter_penalty",
         "drop.amount_roll",
         "drop.chance_roll",
         "drop.deep_blue",
+        "drop.ground_scatter_and_instances",
         "drop.group_rate",
         "drop.item_selection",
         "effect.buff_slot_limits",
+        "effect.damage_reflection",
+        "effect.expiry_persistence",
         "effect.impairment_gates",
         "effect.periodic_ticks",
         "effect.stack_displacement",
@@ -6268,6 +6311,7 @@
         "enchant.valid_target",
         "event.seven_signs_festival_kill",
         "exp.acquired_exp",
+        "exp.exp_mul_application",
         "exp.experience_table",
         "exp.kill_pipeline_rounding",
         "exp.kill_reward_eligibility",
@@ -6277,11 +6321,15 @@
         "exp.party_shares",
         "exp.party_valid_cutoff",
         "exp.strong_type_reward",
+        "fishing.activity",
         "fishing.extractable_catch",
         "fishing.rod_and_shot",
         "geodata.astar_heuristic",
+        "geodata.barrier_garden_of_eva",
+        "geodata.barrier_siege",
         "geodata.cell_decode",
         "geodata.cell_step_rule",
+        "geodata.los",
         "geodata.region_cell_index",
         "hit.attack_timing",
         "hit.blow_land",
@@ -6300,12 +6348,15 @@
         "item.drop_restrictions_and_pet_metadata",
         "item.pet_locked_guards",
         "item.stackable_semantics",
+        "karma.access_restrictions",
         "karma.exp_wash",
         "karma.guard_engagement",
+        "karma.pk_state",
         "karma.town_travel_bot",
         "magic.resist_outcome",
         "magic.success_rate",
         "manor.harvest_chance_and_yield",
+        "manor.order_and_trade",
         "manor.seed_catalog",
         "manor.sow_chance",
         "math.f64_rounding",
@@ -6315,14 +6366,31 @@
         "movement.stop_move",
         "movement.underground_snap",
         "movement.validate_position",
+        "noblesse.grant_and_status",
+        "npc.ai.combat_loop",
         "npc.ai.combat_skill_choice",
         "npc.ai.control_suspend",
         "npc.ai.wander_return",
+        "npc.ai_type_assignment",
+        "npc.dynamic_service_npcs",
+        "npc.grand_boss_overlay",
+        "npc.quest_content_bindings",
+        "npc.quest_npc_availability",
+        "npc.raid_entity_balance",
+        "npc.skill_binding_integrity",
+        "npc.skill_catalogue_composition",
+        "npc.spawn_catalogue_integrity",
         "npc.strong_type_max_hp",
+        "npc.strong_type_max_hp_mul",
+        "npc.template_precedence",
+        "olympiad.competition",
+        "olympiad.hero_selection_and_status",
         "party.distribution_mode",
         "party.group_scope",
         "party.loot_allocation",
+        "party.membership_invariants",
         "party.non_hostility",
+        "party.reward_scope",
         "pet.damage_share",
         "pet.death_loss",
         "pet.level_penalty",
@@ -6334,36 +6402,50 @@
         "progression.level_up_skills",
         "progression.max_level",
         "progression.overcap_policy",
+        "prototype.geodata_model",
+        "pvp.config_defaults",
         "pvp.damage_multiplier",
         "pvp.flag_state",
         "pvp.flag_trigger",
         "pvp.kill_credit",
+        "pvp.kill_tally",
         "pvp.relation_state",
         "pvp.zone_suppression",
+        "quest.abort_cleanup",
         "quest.adena_scaling",
+        "quest.authored_reward_data",
         "quest.beginner_reward_policy",
         "quest.bypass_event_gating",
         "quest.clan_sp_reward",
+        "quest.client_journal_condition",
         "quest.declarative_cashout_bonus",
         "quest.declarative_deliver_gather",
+        "quest.declarative_drop_rules",
         "quest.declarative_exchange_convert",
         "quest.declarative_requirements",
         "quest.declarative_reward_choice",
         "quest.definition_integrity",
+        "quest.family_runtime_adapters",
         "quest.first_profession_transfer",
         "quest.forest_watch_chain",
         "quest.hook_dispatch",
         "quest.item_rewards",
         "quest.kill_credit",
+        "quest.quest_spawn_ownership",
+        "quest.recipe_field_contract",
+        "quest.registry_activation",
         "quest.reward_scaling",
         "quest.state_machine",
         "quest.talk_selection",
+        "quest.third_profession_routes",
         "rates.preset_normalization",
         "rates.progression_profile",
+        "regen.posture_residence",
         "regen.tick_formula",
         "req.bitmask_evaluator",
         "req.condition_flags",
         "req.gear_requirements",
+        "restart.arena_death",
         "restart.chaotic_point",
         "restart.escape_recall",
         "restart.location_flags",
@@ -6376,27 +6458,37 @@
         "resurrect.restore_percent",
         "resurrect.skill_recovery",
         "rift.diamond_exchange",
+        "rift.passage_access",
         "rng.roll_semantics",
         "sa.attack_angle",
         "sa.weapon_passives",
+        "sa.weapon_procs",
         "servitor.exp_penalty",
         "sets.armor_set_bonus",
         "seven_signs.certificates",
         "seven_signs.claim_and_cash",
         "seven_signs.contribution_exchange",
+        "seven_signs.cycle_periods",
+        "seven_signs.dungeon_access",
         "seven_signs.faction_join",
         "seven_signs.festival_round",
         "seven_signs.mammon_market_forge",
+        "seven_signs.priest_blessing",
+        "seven_signs.record_item",
         "seven_signs.standings_and_seals",
         "seven_signs.strife_effects",
         "shop.buy_guards",
+        "shop.castle_tax",
+        "shop.price_resolution",
         "shop.sell_price_and_guards",
         "shot.cost_modifiers",
         "shot.damage_heal_multipliers",
         "shot.item_grade_compatibility",
         "shot.loading_consumption",
+        "siege.artifacts_and_capture",
         "siege.castle_services_and_recovery",
         "siege.death_and_restart",
+        "siege.headquarters_and_siege_skills",
         "siege.registration_eligibility",
         "siege.relation_bits",
         "siege.side_and_participant",
@@ -6418,7 +6510,10 @@
         "skillreq.conditions_and_reagents",
         "skillreq.weapon_mask_and_weapons_allowed",
         "sp.give_sp_skill",
+        "spawn.corpse_decay",
         "spawn.day_night_period",
+        "spawn.grand_boss_respawn",
+        "spawn.managed_spawns",
         "spawn.respawn_delay",
         "spawn.territory_point",
         "spoil.chance_and_amount",
@@ -6434,6 +6529,8 @@
         "stats.vitals_and_load",
         "store.limits_and_restrictions",
         "store.settlement_conservation",
+        "summon.pet_cubic",
+        "summon.servitor_lifecycle",
         "targeting.player_select_attack",
         "trade.capacity_guards",
         "trade.escrow_lifecycle",
@@ -6446,6 +6543,7 @@
         "weight.penalty_grade_and_effects",
         "zone.arena_giran",
         "zone.peace_attack_refusal",
+        "zone.siege_battlefield",
         "zone.town_peace_containment",
         "zone.water_underwater"
       ]
@@ -7531,7 +7629,7 @@
         ],
         "oracleVectorCount": 19,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -8849,7 +8947,7 @@
         ],
         "oracleVectorCount": 35,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -10103,7 +10201,7 @@
         ],
         "oracleVectorCount": 15,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "closed",
         "handoffPriority": "none"
       },
@@ -10928,7 +11026,7 @@
         ],
         "oracleVectorCount": 56,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -10977,7 +11075,7 @@
         ],
         "oracleVectorCount": 32,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -12202,7 +12300,7 @@
         ],
         "oracleVectorCount": 55,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -12290,7 +12388,7 @@
         ],
         "oracleVectorCount": 9,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -12336,7 +12434,7 @@
         ],
         "oracleVectorCount": 16,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -13133,7 +13231,7 @@
         ],
         "oracleVectorCount": 16,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -13452,7 +13550,7 @@
         ],
         "oracleVectorCount": 15,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -14804,7 +14902,7 @@
         ],
         "oracleVectorCount": 15,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -14850,7 +14948,7 @@
         ],
         "oracleVectorCount": 8,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -15291,7 +15389,7 @@
         ],
         "oracleVectorCount": 8,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -15335,7 +15433,7 @@
         ],
         "oracleVectorCount": 9,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -15465,7 +15563,7 @@
         ],
         "oracleVectorCount": 18,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -15822,9 +15920,9 @@
         "oracleVectors": [
           "oracle-vectors/npc-ai.json"
         ],
-        "oracleVectorCount": 18,
+        "oracleVectorCount": 22,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -16006,10 +16104,10 @@
           "oracle-vectors/d4-prototype-boundary.json"
         ],
         "oracleVectorCount": 1,
-        "conformanceClass": "uncovered",
-        "conformanceStatus": "unsupported",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
-        "handoffPriority": "P1"
+        "handoffPriority": "none"
       },
       "runtimeExpectation": "Goal v15 one-pass clean-core runtime: keep the C4 geodata rules aligned; use the prototype as implementation guidance only; track Goal v15 one-pass clean-core runtime geodata work under issues 296 and 357.",
       "handoffIssue": null,
@@ -16332,7 +16430,7 @@
         ],
         "oracleVectorCount": 11,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -16422,7 +16520,7 @@
         ],
         "oracleVectorCount": 13,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -16468,7 +16566,7 @@
         ],
         "oracleVectorCount": 11,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -16734,7 +16832,7 @@
         ],
         "oracleVectorCount": 20,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -17008,7 +17106,7 @@
         ],
         "oracleVectorCount": 12,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -17100,7 +17198,7 @@
         ],
         "oracleVectorCount": 6,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -17188,7 +17286,7 @@
         ],
         "oracleVectorCount": 21,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -17367,7 +17465,7 @@
         ],
         "oracleVectorCount": 32,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -17459,7 +17557,7 @@
         ],
         "oracleVectorCount": 7,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -17505,10 +17603,10 @@
           "oracle-vectors/pvp-flags.json"
         ],
         "oracleVectorCount": 1,
-        "conformanceClass": "uncovered",
-        "conformanceStatus": "unsupported",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
-        "handoffPriority": "P1"
+        "handoffPriority": "none"
       },
       "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (C4/Lisvus PvP, karma, party and request config defaults audit), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/332.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/332",
@@ -17826,7 +17924,7 @@
         ],
         "oracleVectorCount": 7,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -17905,7 +18003,7 @@
         "oracleVectors": [
           "oracle-vectors/clan-lifecycle.json"
         ],
-        "oracleVectorCount": 4,
+        "oracleVectorCount": 5,
         "conformanceClass": "vector-executable",
         "conformanceStatus": "pass",
         "gapStatus": "partial",
@@ -18004,10 +18102,10 @@
     {
       "ruleId": "clan.join_cooldown",
       "domain": "D6",
-      "title": "24h clan join cooldown on leave/oust",
+      "title": "5-day clan join cooldown on leave/oust",
       "targetClass": "C4-canonical-public",
       "authorityLabel": "C4-public",
-      "canonicalRuleOrDefault": "24h clan join cooldown on leave/oust — Removing a member sets clanJoinExpiryTime = now + 86,400,000 ms; the character cannot join or create a clan while it is active; success clears it; create expiry is reset-only.",
+      "canonicalRuleOrDefault": "5-day clan join cooldown on leave/oust",
       "evidenceConfidence": "medium-high",
       "publicDivergence": {
         "status": "none-recorded",
@@ -18031,7 +18129,7 @@
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
-      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (24h clan join cooldown on leave/oust), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/325.",
+      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (5-day clan join cooldown on leave/oust), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/325.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/325",
       "openIssue": "https://github.com/TON14/L2Solo/issues/325",
       "issueRefs": [
@@ -18111,7 +18209,7 @@
         ],
         "oracleVectorCount": 13,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -18311,7 +18409,7 @@
         "oracleVectors": [
           "oracle-vectors/clan-lifecycle.json"
         ],
-        "oracleVectorCount": 12,
+        "oracleVectorCount": 13,
         "conformanceClass": "vector-executable",
         "conformanceStatus": "pass",
         "gapStatus": "partial",
@@ -18402,7 +18500,7 @@
         ],
         "oracleVectorCount": 16,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -18537,8 +18635,8 @@
           "oracle-vectors/clan-war.json"
         ],
         "oracleVectorCount": 1,
-        "conformanceClass": "known-divergence",
-        "conformanceStatus": "unsupported",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -18664,9 +18762,9 @@
         "oracleVectors": [
           "oracle-vectors/manor-fishing-rift.json"
         ],
-        "oracleVectorCount": 1,
-        "conformanceClass": "model-only",
-        "conformanceStatus": "not-executed",
+        "oracleVectorCount": 10,
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -18854,7 +18952,7 @@
         ],
         "oracleVectorCount": 38,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -18998,7 +19096,7 @@
         ],
         "oracleVectorCount": 16,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -19046,7 +19144,7 @@
         ],
         "oracleVectorCount": 16,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -19094,7 +19192,7 @@
         ],
         "oracleVectorCount": 18,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -19180,9 +19278,9 @@
         "oracleVectors": [
           "oracle-vectors/manor-fishing-rift.json"
         ],
-        "oracleVectorCount": 1,
-        "conformanceClass": "model-only",
-        "conformanceStatus": "not-executed",
+        "oracleVectorCount": 13,
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -19366,7 +19464,7 @@
         ],
         "oracleVectorCount": 12,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -19412,7 +19510,7 @@
         ],
         "oracleVectorCount": 8,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -19596,7 +19694,7 @@
         ],
         "oracleVectorCount": 6,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -19642,7 +19740,7 @@
         ],
         "oracleVectorCount": 5,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -19780,7 +19878,7 @@
         ],
         "oracleVectorCount": 15,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -19915,7 +20013,7 @@
         ],
         "oracleVectorCount": 17,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -20175,8 +20273,8 @@
           "oracle-vectors/content-audit.json"
         ],
         "oracleVectorCount": 1,
-        "conformanceClass": "data-only",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -20218,8 +20316,8 @@
           "oracle-vectors/content-audit.json"
         ],
         "oracleVectorCount": 1,
-        "conformanceClass": "data-only",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -20301,8 +20399,8 @@
           "oracle-vectors/npc-content-audit.json"
         ],
         "oracleVectorCount": 2,
-        "conformanceClass": "data-only",
-        "conformanceStatus": "unsupported",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -20341,8 +20439,8 @@
           "oracle-vectors/npc-content-audit.json"
         ],
         "oracleVectorCount": 1,
-        "conformanceClass": "data-only",
-        "conformanceStatus": "unsupported",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -20394,7 +20492,7 @@
         ],
         "oracleVectorCount": 19,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -20438,8 +20536,8 @@
           "oracle-vectors/npc-content-audit.json"
         ],
         "oracleVectorCount": 2,
-        "conformanceClass": "data-only",
-        "conformanceStatus": "unsupported",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -20484,8 +20582,8 @@
           "oracle-vectors/npc-content-audit.json"
         ],
         "oracleVectorCount": 2,
-        "conformanceClass": "data-only",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -20525,7 +20623,7 @@
         ],
         "oracleVectorCount": 8,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -20565,8 +20663,8 @@
           "oracle-vectors/npc-content-audit.json"
         ],
         "oracleVectorCount": 2,
-        "conformanceClass": "data-only",
-        "conformanceStatus": "unsupported",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -20607,8 +20705,8 @@
           "oracle-vectors/npc-content-audit.json"
         ],
         "oracleVectorCount": 2,
-        "conformanceClass": "data-only",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -20649,8 +20747,8 @@
           "oracle-vectors/npc-content-audit.json"
         ],
         "oracleVectorCount": 2,
-        "conformanceClass": "data-only",
-        "conformanceStatus": "unsupported",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -20694,7 +20792,7 @@
         ],
         "oracleVectorCount": 2,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "closed",
         "handoffPriority": "none"
       },
@@ -20731,8 +20829,8 @@
           "oracle-vectors/npc-content-audit.json"
         ],
         "oracleVectorCount": 2,
-        "conformanceClass": "data-only",
-        "conformanceStatus": "unsupported",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -20817,8 +20915,8 @@
           "oracle-vectors/quest-content.json"
         ],
         "oracleVectorCount": 17,
-        "conformanceClass": "known-divergence",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -21015,7 +21113,7 @@
         ],
         "oracleVectorCount": 20,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "closed",
         "handoffPriority": "none"
       },
@@ -21208,10 +21306,10 @@
           "oracle-vectors/quest-runtime-state.json"
         ],
         "oracleVectorCount": 6,
-        "conformanceClass": "runtime-path",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
-        "handoffPriority": "P0"
+        "handoffPriority": "none"
       },
       "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Host adapters and action executors for non-declarative quest families), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/327.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/327",
@@ -21371,7 +21469,7 @@
         ],
         "oracleVectorCount": 6,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -21411,7 +21509,7 @@
         ],
         "oracleVectorCount": 6,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -21456,8 +21554,8 @@
           "oracle-vectors/quest-runtime-state.json"
         ],
         "oracleVectorCount": 3,
-        "conformanceClass": "data-only",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -21544,7 +21642,7 @@
         ],
         "oracleVectorCount": 8,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },

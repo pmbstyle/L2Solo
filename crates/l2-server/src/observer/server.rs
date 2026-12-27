@@ -183,13 +183,31 @@ fn not_found_json(message: &str) -> Response {
     error_json(StatusCode::NOT_FOUND, message)
 }
 
+fn is_live_api_path(path: &str) -> bool {
+    matches!(
+        path,
+        "/observer/api/world/status"
+            | "/observer/api/world/bootstrap"
+            | "/observer/api/snapshot"
+            | "/observer/api/clans"
+            | "/observer/api/clans/wars"
+            | "/observer/api/clans/social"
+            | "/observer/api/sieges"
+            | "/observer/api/market"
+            | "/observer/api/market/history"
+            | "/observer/api/world/changes"
+            | "/observer/api/characters/search"
+    ) || path.starts_with("/observer/api/actor/")
+}
+
 fn handle_api(shared: &Arc<ObserverShared>, path: &str, query: &HashMap<String, String>, now: u64) -> Response {
-    // Knowledge-base and perf endpoints never read live actors; avoid cloning
-    // the whole live projection (bots/clans/stores) for them.
-    let live = if path.starts_with("/observer/api/knowledge/") || path == "/observer/api/perf" {
-        super::ObserverLive::default()
+    // Only endpoints that project live world state mark the observer active
+    // and wake idle snapshot publishing. Knowledge-base, perf, and unknown 404
+    // routes must never trigger `build_live` or clone the live projection.
+    let live = if is_live_api_path(path) {
+        shared.live_snapshot_for_request()
     } else {
-        shared.live_snapshot()
+        super::ObserverLive::default()
     };
     match path {
         "/observer/api/perf" => json_response(StatusCode::OK, &shared.perf_json(now)),

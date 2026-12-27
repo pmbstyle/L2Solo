@@ -158,14 +158,27 @@ async function main() {
         // Explicit public entry points and the lockfile also support a local
         // pre-commit build; arbitrary untracked files are never included.
         // Platform binaries are collected separately from L2SOLO_BINARY_DIR.
+        // Stage launcher-owned server helper scripts into scripts/ in the release archive
+        // so already-shipped launcher binaries keep their expected installed layout.
+        const serverScripts = execFileSync('git', ['ls-files', '-z', '--', 'launcher/server-scripts'], { cwd: root }).toString().split('\0').filter(Boolean);
+        const stagedScriptNames = new Set(serverScripts.map(rel => 'scripts/' + rel.slice('launcher/server-scripts/'.length)));
         for (const required of [...requiredServerFiles, 'package-lock.json']) {
-            if (!required.startsWith('bin/') && !tracked.includes(required)) tracked.push(required);
+            if (!required.startsWith('bin/') && !stagedScriptNames.has(required) && !tracked.includes(required)) tracked.push(required);
         }
         for (const relative of tracked) {
             if (relative.endsWith('.DS_Store')) continue;
             managedPath(relative);
             if (!(await fs.promises.lstat(path.join(root, relative))).isFile()) throw new Error(`Not a regular release file: ${relative}`);
             const target = path.join(stage, relative);
+            await fs.promises.mkdir(path.dirname(target), { recursive: true });
+            await fs.promises.copyFile(path.join(root, relative), target);
+        }
+        for (const relative of serverScripts) {
+            if (relative.endsWith('.DS_Store')) continue;
+            const releaseRelative = 'scripts/' + relative.slice('launcher/server-scripts/'.length);
+            managedPath(releaseRelative);
+            if (!(await fs.promises.lstat(path.join(root, relative))).isFile()) throw new Error(`Not a regular release file: ${relative}`);
+            const target = path.join(stage, releaseRelative);
             await fs.promises.mkdir(path.dirname(target), { recursive: true });
             await fs.promises.copyFile(path.join(root, relative), target);
         }

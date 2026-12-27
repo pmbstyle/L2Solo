@@ -325,6 +325,9 @@ mod tests {
         assert_eq!(resurrect_base_power(2062, 1), Some(100.0));
         assert_eq!(resurrect_base_power(2179, 1), Some(100.0));
         assert_eq!(resurrect_base_power(2014, 2), None);
+        assert_eq!(resurrect_base_power(2049, 2), None);
+        assert_eq!(resurrect_base_power(2062, 2), None);
+        assert_eq!(resurrect_base_power(2179, 2), None);
         assert_eq!(resurrect_base_power(9999, 1), None);
 
         assert!(resurrect_skill_uses_wit(1016));
@@ -338,18 +341,19 @@ mod tests {
         assert_close(pet_resurrect_recovery_percent(100.0, 1), 40.0);
         assert_close(pet_resurrect_recovery_percent(0.0, 20), 0.0);
 
-        // 1016 power 60 / WIT 23 (Elven Oracle) = 69.6%; WIT 19 floors at 60%.
+        // 1016 power 60 / WIT 23 (Elven Oracle) = 69.6%; WIT 19 scales below 65%.
         assert_close(resurrect_recovery_percent(1016, 7, 23).unwrap(), 69.6);
-        assert_close(resurrect_recovery_percent(1016, 8, 19).unwrap(), 65.0);
-        // 1254 power 40 / WIT 23 = 46.4%; WIT 10 floors at 40%.
+        assert_close(resurrect_recovery_percent(1016, 8, 19).unwrap(), 65.0 * base_stat_mod(STAT_WIT, 19));
+        // 1254 power 40 / WIT 23 = 46.4%; WIT 10 scales below 40%.
         assert_close(resurrect_recovery_percent(1254, 4, 23).unwrap(), 46.4);
-        assert_close(resurrect_recovery_percent(1254, 4, 10).unwrap(), 40.0);
-        // Scrolls and pet 2179 are raw base power even at the highest WIT.
+        assert_close(resurrect_recovery_percent(1254, 4, 10).unwrap(), 40.0 * base_stat_mod(STAT_WIT, 10));
+        // Scrolls and pet 2179 return raw base power regardless of caster WIT.
         assert_close(resurrect_recovery_percent(2014, 1, 99).unwrap(), 0.0);
         for scroll in [2049, 2062, 2179] {
             assert_close(resurrect_recovery_percent(scroll, 1, 99).unwrap(), 100.0);
+            assert_close(resurrect_recovery_percent(scroll, 1, 11).unwrap(), 100.0);
+            assert_close(resurrect_recovery_percent(scroll, 1, 10).unwrap(), 100.0);
         }
-        assert_eq!(resurrect_recovery_percent(2179, 1, 10), Some(100.0));
         assert_eq!(resurrect_recovery_percent(1016, 99, 20), None);
     }
 
@@ -400,6 +404,19 @@ mod tests {
         assert_eq!(
             mass_resurrect_targets(caster, &candidates, 0.0),
             vec![2, 3, 7]
+        );
+        let offset_caster = MassResurrectCaster {
+            x: 100.0,
+            y: 100.0,
+            ..caster
+        };
+        let offset_candidates = vec![
+            candidate(10, 7, 0, 0, true, 150.0, 150.0), // distance ~70.7 <= 200
+            candidate(11, 7, 0, 0, true, 301.0, 100.0), // distance 201 > 200
+        ];
+        assert_eq!(
+            mass_resurrect_targets(offset_caster, &offset_candidates, MASS_RESURRECTION_RADIUS),
+            vec![10]
         );
         let far = vec![candidate(9, 7, 0, 0, true, 5000.0, 0.0)];
         assert!(mass_resurrect_targets(caster, &far, MASS_RESURRECTION_RADIUS).is_empty());
@@ -492,5 +509,22 @@ mod tests {
             ..DeathEntitlement::pending(55_000, 2_297)
         };
         assert!(!already_clear.is_duplicate(52_703));
+    }
+
+    #[test]
+    fn pet_and_scroll_resurrect_recovery_boundaries() {
+        assert_eq!(pet_resurrect_recovery_percent(f64::NAN, 20), 0.0);
+        assert_eq!(pet_resurrect_recovery_percent(f64::INFINITY, 20), 0.0);
+        assert_eq!(pet_resurrect_recovery_percent(0.0, 20), 0.0);
+        assert_eq!(pet_resurrect_recovery_percent(-10.0, 20), 0.0);
+        assert_close(pet_resurrect_recovery_percent(50.0, 20), 50.0);
+        assert!(pet_resurrect_recovery_percent(50.0, 25) > 50.0);
+        assert_close(pet_resurrect_recovery_percent(50.0, 99), 70.0);
+        assert_close(pet_resurrect_recovery_percent(90.0, 99), 100.0);
+
+        // Scroll of Resurrection (2014) has base 0 -> returns 0 even with high WIT.
+        assert_eq!(resurrect_recovery_percent(2014, 1, 20), Some(0.0));
+        assert_eq!(resurrect_recovery_percent(2014, 1, 30), Some(0.0));
+        assert_eq!(resurrect_recovery_percent(2049, 1, 20), Some(100.0));
     }
 }

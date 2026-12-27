@@ -2,7 +2,7 @@
 //!
 //! Enforces zero bot crates, Lean/Kani/TLA+ (treating `SKIPPED`/`UNAVAILABLE` as failure),
 //! conformance report `fail == 0` + exhaustive 63-rule coverage matrix, `l2-c4-rules-core`
-//! runtime wiring scan, all 4 live TCP & catalog oracle modules, and `/observer/api/perf`
+//! runtime wiring scan, all 8 live TCP & catalog oracle modules, and `/observer/api/perf`
 //! (`bots.count == 0`, `botsEnabled == false`, `tick_total.count > 0`, `p95_ms <= 25.0`).
 //! Never short-circuits; emits a clean `redBugs` inventory and exits `1` whenever any check
 //! fails or any bug/gap is red.
@@ -12,13 +12,15 @@ use std::time::Duration;
 
 use serde::Serialize;
 
+use crate::c4_map::{build_completeness_map_summary, CompletenessMapSummary};
 use crate::checker::{
     run_build_and_tree, run_formal_checks, run_pillar1, BuildCheckResult, FormalChecksResult,
-    Pillar1Result, BOT_CRATES,
+    Pillar1Result, AENEAS_PROMOTED_KEYS, BOT_CRATES,
 };
 use crate::oracles::{
     check_rule_coverage_with_root, oracle_env, run_all_oracles, scan_unwired_rules_core,
     OracleConfig, OracleStatus, OracleSuiteResult, RedBugEntry, RuleCoverageAuditResult,
+    ServerSlotGate,
     UnwiredRulesScanResult,
 };
 use crate::perf::{run_isolated_perf_probe_with_options, LivePerfResult};
@@ -60,6 +62,7 @@ pub struct StrictReport {
     pub live_perf: LivePerfResult,
     pub registry_validation: RegistryValidation,
     pub subsystems: Vec<SubsystemEntry>,
+    pub completeness_map: CompletenessMapSummary,
     pub red_bugs: Vec<RedBugEntry>,
 }
 
@@ -246,27 +249,40 @@ pub fn evaluate_strict_outcome(
     }
     for u in &unwired_rules_core.unwired {
         let note = if u.called_internally {
-            " (called internally in l2-c4-rules-core)"
+            format!(" (called internally in {})", u.crate_name)
         } else {
-            " (unreferenced outside tests)"
+            " (unreferenced outside tests)".to_string()
+        };
+        let ref_suffix = if u.referenced_by.is_empty() {
+            String::new()
+        } else {
+            format!("; oracle refs: {}", u.referenced_by.join(", "))
+        };
+        let severity = if !u.referenced_by.is_empty() {
+            "high"
+        } else if u.called_internally {
+            "low"
+        } else {
+            "medium"
         };
         red_bugs.push(RedBugEntry {
-            id: format!("wiring::l2-c4-rules-core::{}", u.name),
+            id: format!("wiring::{}::{}", u.crate_name, u.name),
             group: "rules_core_wiring".to_string(),
             pillar: "pillar1_wiring".to_string(),
-            severity: if u.called_internally { "low" } else { "medium" }.to_string(),
+            severity: severity.to_string(),
             status: "unwired".to_string(),
             issue_ref: None,
             rule_id: None,
             message: format!(
-                "pub fn `{}` at {}:{} is not referenced in non-test crates/l2-server/src/{note}",
-                u.name, u.file, u.line
+                "`{}` ({}) at {}:{} is not transitively reachable from non-test Layer-1 crates/l2-server/src/{note}{ref_suffix}",
+                u.name, u.crate_name, u.file, u.line
             ),
-            evidence: Some(format!("{}:{}", u.file, u.line)),
+            evidence: Some(format!("{}:{}{ref_suffix}", u.file, u.line)),
         });
     }
 
-    // Pillar 1 Lean + Pillar 2 Kani + Pillar 4 TLA+: in --strict, SKIPPED/UNAVAILABLE == FAILURE!
+    // Pillar 1 Lean (c4-spec, c4-refinement, 8 Aeneas cores) + Pillar 2 Kani + Pillar 4 TLA+:
+    // in --strict, SKIPPED/UNAVAILABLE == FAILURE!
     if pillar1.lean.status != "PASS" {
         red_bugs.push(RedBugEntry {
             id: format!("formal::{}", pillar1.lean.name),
@@ -282,6 +298,70 @@ pub fn evaluate_strict_outcome(
             ),
             evidence: Some(pillar1.lean.reason.clone()),
         });
+    }
+    if pillar1.refinement.status != "PASS" {
+        red_bugs.push(RedBugEntry {
+            id: format!("formal::{}", pillar1.refinement.name),
+            group: "formal_lean".to_string(),
+            pillar: "pillar1_lean_refinement".to_string(),
+            severity: "high".to_string(),
+            status: pillar1.refinement.status.to_ascii_lowercase(),
+            issue_ref: None,
+            rule_id: None,
+            message: format!(
+                "Strict mode requires Lean `{}` PASS, got {}",
+                pillar1.refinement.name, pillar1.refinement.status
+            ),
+            evidence: Some(pillar1.refinement.reason.clone()),
+        });
+    }
+    if pillar1.aeneas.is_empty() {
+        red_bugs.push(RedBugEntry {
+            id: "formal::aeneas_empty".to_string(),
+            group: "formal_lean".to_string(),
+            pillar: "pillar1_aeneas".to_string(),
+            severity: "high".to_string(),
+            status: "fail".to_string(),
+            issue_ref: None,
+            rule_id: None,
+            message: "Strict mode requires all 8 promoted Aeneas core proof results".to_string(),
+            evidence: None,
+        });
+    } else {
+        for key in AENEAS_PROMOTED_KEYS {
+            let expected = format!("lean-aeneas-{key}");
+            if !pillar1.aeneas.iter().any(|c| c.name == expected) {
+                red_bugs.push(RedBugEntry {
+                    id: format!("formal::{expected}_missing"),
+                    group: "formal_lean".to_string(),
+                    pillar: "pillar1_aeneas".to_string(),
+                    severity: "high".to_string(),
+                    status: "fail".to_string(),
+                    issue_ref: None,
+                    rule_id: None,
+                    message: format!("Strict mode missing required Aeneas core check `{expected}`"),
+                    evidence: None,
+                });
+            }
+        }
+        for item in &pillar1.aeneas {
+            if item.status != "PASS" {
+                red_bugs.push(RedBugEntry {
+                    id: format!("formal::{}", item.name),
+                    group: "formal_lean".to_string(),
+                    pillar: "pillar1_aeneas".to_string(),
+                    severity: "high".to_string(),
+                    status: item.status.to_ascii_lowercase(),
+                    issue_ref: None,
+                    rule_id: None,
+                    message: format!(
+                        "Strict mode requires Aeneas `{}` PASS, got {}",
+                        item.name, item.status
+                    ),
+                    evidence: Some(item.reason.clone()),
+                });
+            }
+        }
     }
     if formal.kani.is_empty() {
         red_bugs.push(RedBugEntry {
@@ -465,6 +545,7 @@ pub fn run_strict(
     repo_root: &Path,
     data_dir_override: Option<&Path>,
     timeout_ms: u64,
+    jobs: usize,
     skip_formal: bool,
     skip_live: bool,
 ) -> StrictReport {
@@ -472,6 +553,7 @@ pub fn run_strict(
     let pillar1 = run_pillar1(repo_root, skip_formal);
     let rule_coverage = check_rule_coverage_with_root(&pillar1.conformance, repo_root);
     let unwired_rules_core = scan_unwired_rules_core(repo_root);
+    let completeness_map = build_completeness_map_summary(repo_root);
     let formal = run_formal_checks(repo_root, skip_formal);
     let subsystems = base_c4_subsystems();
     let registry_validation = validate_subsystem_registry(&subsystems, repo_root);
@@ -506,6 +588,10 @@ pub fn run_strict(
             binary_path: bin_path.to_path_buf(),
             data_dir: data_dir.clone(),
             timeout: Duration::from_millis(timeout_ms),
+            check_filter: None,
+            progress: false,
+            server_slots: ServerSlotGate::new(jobs),
+            external_endpoints: None,
         };
         let oracle_suite = run_all_oracles(&cfg);
         let perf_env = oracle_env();
@@ -552,6 +638,7 @@ pub fn run_strict(
         live_perf,
         registry_validation,
         subsystems,
+        completeness_map,
         red_bugs,
     }
 }
@@ -590,15 +677,43 @@ pub fn format_strict_human_report(report: &StrictReport) -> String {
             report.rule_coverage.uncovered_rules.len(),
         ),
         format!(
-            "Pillar 1 (Rules Wiring): {} ({}/{} wired, {} unwired)",
+            "Pillar 1 (Rules Wiring): {} (rules-core {}/{}, oracle-refs {}/{}, {} unwired)",
             if report.unwired_rules_core.ok { "PASS" } else { "FAIL" },
             report.unwired_rules_core.wired_count,
             report.unwired_rules_core.total_pub_fns,
+            report.unwired_rules_core.oracle_refs_wired,
+            report.unwired_rules_core.oracle_refs_checked,
             report.unwired_rules_core.unwired.len(),
+        ),
+        format!(
+            "  note: {}",
+            report.unwired_rules_core.verification_note
+        ),
+        format!(
+            "C4 Completeness Map:     c4ParityComplete={}, e2eReadiness={:.1}% ({}/{} green; red={}, stub={}, smoke={}, blind={}, jsDebt={})",
+            report.completeness_map.c4_parity_complete,
+            report.completeness_map.e2e_readiness_pct,
+            report.completeness_map.verified_e2e_green,
+            report.completeness_map.total_contracts,
+            report.completeness_map.oracle_ready_red,
+            report.completeness_map.stub_bypassable,
+            report.completeness_map.smoke_only,
+            report.completeness_map.blind,
+            report.completeness_map.remaining_js_scripts_count,
         ),
         format!(
             "Pillar 1 (Lean c4-spec): {}",
             report.pillar1.lean.status
+        ),
+        format!(
+            "Pillar 1 (Lean c4-ref):  {}",
+            report.pillar1.refinement.status
+        ),
+        format!(
+            "Pillar 1 (Lean Aeneas):  {} ({}/{} pass)",
+            summarize_formal_group(&report.pillar1.aeneas),
+            report.pillar1.aeneas.iter().filter(|c| c.status == "PASS").count(),
+            report.pillar1.aeneas.len()
         ),
         format!(
             "Pillar 2 (Kani):         {}",

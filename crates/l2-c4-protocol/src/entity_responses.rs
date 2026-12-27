@@ -124,10 +124,10 @@ pub fn encode_user_info(
         .write_d(0)
         .write_d(0)
         .write_d(0)
-        .write_h(ints[84] as i16) // rec_remain
-        .write_h(ints[85] as i16) // eval_score
+        .write_h(i16::try_from(ints[84].clamp(0, i32::from(i16::MAX))).unwrap_or(0)) // rec_remain
+        .write_h(i16::try_from(ints[85].clamp(0, i32::from(i16::MAX))).unwrap_or(0)) // eval_score
         .write_d(1_000_000i32.wrapping_add(ints[86])) // mount_npc_id
-        .write_h(ints[87] as i16) // inventory_limit
+        .write_h(i16::try_from(ints[87].clamp(0, i32::from(i16::MAX))).unwrap_or(0)) // inventory_limit
         .write_d(ints[7]) // class_id
         .write_d(0)
         .write_d(ints[88]) // max_cp
@@ -241,7 +241,7 @@ pub fn encode_char_info(
     w.write_c(0x00) // party matching
         .write_d(ints[36]) // abnormal_mask
         .write_c((ints[37] & 0xff) as u8) // swimming
-        .write_h(ints[38] as i16) // eval_score
+        .write_h(i16::try_from(ints[38].clamp(0, i32::from(i16::MAX))).unwrap_or(0)) // eval_score
         .write_d(1_000_000i32.wrapping_add(ints[39])) // mount_npc_id
         .write_d(ints[7]) // class_id
         .write_d(0)
@@ -406,7 +406,7 @@ pub fn encode_pet_info(
         .write_d(atk_spd)
         .write_d(cast_spd)
         .write_d(0)
-        .write_h(ints[38] as i16) // rideable
+        .write_h(i16::try_from(ints[38].clamp(0, i32::from(i16::MAX))).unwrap_or(0)) // rideable
         .write_c(0)
         .write_h(0)
         .write_c(0)

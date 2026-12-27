@@ -9,7 +9,7 @@ const crypto = require('node:crypto');
 const { EventEmitter } = require('node:events');
 const archiver = require('archiver');
 const { Controller } = require('../main/controller.cjs');
-const { RuntimeManager, prepareRuntime, targetFor } = require('../main/runtime.cjs');
+const { RuntimeManager, prepareRuntime, renameWithRetry, targetFor } = require('../main/runtime.cjs');
 const { ReleaseCatalog } = require('../main/release-catalog.cjs');
 const { LauncherUpdates, validateFeed } = require('../main/launcher-updates.cjs');
 const { platforms, requiredServerFiles, assetUrl, listReleases, selectRelease, latestRelease, launcherRelease, validateManifest, validateLauncherManifest, channelOf, newerVersion, ReleaseNotFoundError } = require('../main/releases.cjs');
@@ -21,7 +21,7 @@ const { plan } = require('../scripts/release-plan.cjs');
 const { prepare: preparePreview } = require('../scripts/prepare-preview.cjs');
 const { databaseSchema, validateNativeHeader, collectServerBinaries, serverBinaryName } = require('../scripts/package-server.cjs');
 const { prepareWorld, query } = require('./world-fixture.cjs');
-const { acquireDatabaseAccess, rejectUpdateBeforeMigrations } = require('../../scripts/database-access.js');
+const { acquireDatabaseAccess, rejectUpdateBeforeMigrations } = require('../server-scripts/database-access.js');
 
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'l2solo-updates-'));
 after(() => fs.rmSync(temporary, { recursive: true, force: true, maxRetries: 10 }));
@@ -436,7 +436,11 @@ test('private Node runtime survives application changes, repairs corruption and 
     assert.equal(await sha256(cached), metadata.executableSha256);
     const movedApp = new RuntimeManager({ userData, bundledNode: path.join(temporary, 'old-app-removed'), defaultVersion: process.versions.node });
     assert.equal(await movedApp.ensure(), cached);
-    fs.writeFileSync(cached, 'damaged');
+    // Replace via atomic rename so Linux does not fail with ETXTBSY while the
+    // just-exited probe child finishes releasing its executable inode mapping.
+    const damaged = `${cached}.damaged`;
+    fs.writeFileSync(damaged, 'damaged');
+    fs.renameSync(damaged, cached);
     assert.equal(await runtime.ensure(), cached);
     assert.equal(await sha256(cached), await sha256(process.execPath));
     let requests = 0;
@@ -445,6 +449,53 @@ test('private Node runtime survives application changes, repairs corruption and 
         return new Response(url.endsWith('SHASUMS256.txt') ? `${'0'.repeat(64)}  ${targetFor('22.23.0').archive}\n` : 'corrupt archive');
     } }), /checksum mismatch/);
     assert.equal(requests, 2);
+});
+
+test('renameWithRetry retries transient Windows rename races and fails fast on permanent errors', async () => {
+    let transientCalls = 0;
+    const seenArgs = [];
+    const transientCodes = ['EPERM', 'EBUSY', 'EACCES'];
+    await renameWithRetry('from', 'to', {
+        delayMs: 1,
+        attempts: 5,
+        rename: async (from, to) => {
+            seenArgs.push([from, to]);
+            transientCalls++;
+            if (transientCalls <= transientCodes.length) {
+                const err = new Error('transient lock');
+                err.code = transientCodes[transientCalls - 1];
+                throw err;
+            }
+        }
+    });
+    assert.equal(transientCalls, 4);
+    assert.deepEqual(seenArgs, [['from', 'to'], ['from', 'to'], ['from', 'to'], ['from', 'to']]);
+
+    let permanentCalls = 0;
+    await assert.rejects(renameWithRetry('from', 'to', {
+        delayMs: 1,
+        attempts: 5,
+        rename: async () => {
+            permanentCalls++;
+            const err = new Error('missing source');
+            err.code = 'ENOENT';
+            throw err;
+        }
+    }), { code: 'ENOENT' });
+    assert.equal(permanentCalls, 1);
+
+    let exhaustedCalls = 0;
+    await assert.rejects(renameWithRetry('from', 'to', {
+        delayMs: 1,
+        attempts: 3,
+        rename: async () => {
+            exhaustedCalls++;
+            const err = new Error('still locked');
+            err.code = 'EPERM';
+            throw err;
+        }
+    }), { code: 'EPERM' });
+    assert.equal(exhaustedCalls, 3);
 });
 
 test('launcher downloads in the background and installs only after graceful server shutdown', async () => {
@@ -525,7 +576,7 @@ async function serverFixture(script, tag = 'v0.1.0', schemaVersion = 1, { source
     const contents = { 'package.json': JSON.stringify({ version: tag.replace(/^(server-)?v/, '') }),
         'config/default.ini': '[Database]\npath = tmp/world-data.sqlite\nhistoryPath = tmp/world-history.sqlite\n[General]\nmaxLevel = 78\n',
         'scripts/run-server.js': migrationCheckpoint + script, 'scripts/geodata-release.json': '{}',
-        'scripts/database-access.js': fs.readFileSync(path.resolve(__dirname, '../../scripts/database-access.js'), 'utf8'),
+        'scripts/database-access.js': fs.readFileSync(path.resolve(__dirname, '../server-scripts/database-access.js'), 'utf8'),
         'scripts/geodata-bootstrap.js': 'module.exports={async inspectDirectory(){return {valid:true,fileCount:1}},async ensureGeodata(){return {valid:true,fileCount:1}}};',
         'database/schema-compat.json': fs.readFileSync(path.resolve(__dirname, '../../database/schema-compat.json'), 'utf8'),
         'src/WorldObserver/public/index.html': '<html></html>',

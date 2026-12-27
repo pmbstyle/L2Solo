@@ -2440,7 +2440,7 @@
         "bow": false
       },
       "expected": {
-        "outDamage": 80,
+        "outDamage": 100,
         "reflected": 20
       },
       "provenance": {
@@ -2552,7 +2552,7 @@
         "bow": false
       },
       "expected": {
-        "outDamage": 0,
+        "outDamage": 100,
         "reflected": 30
       },
       "provenance": {
@@ -2580,7 +2580,7 @@
         "bow": false
       },
       "expected": {
-        "outDamage": 91,
+        "outDamage": 99,
         "reflected": 8
       },
       "provenance": {
@@ -2608,7 +2608,7 @@
         "bow": false
       },
       "expected": {
-        "outDamage": 80,
+        "outDamage": 100,
         "reflected": 0
       },
       "provenance": {

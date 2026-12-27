@@ -9,6 +9,9 @@
 //! skills resolve the pending entitlement via the `clear_*` / `restore_*`
 //! helpers in this module.
 
+use l2_c4_rules_core::{
+    plan_npc_death_drop, NpcDeathDropCandidate, NpcDeathDropInput,
+};
 use l2_cold_world_core::death::{
     c4_death_penalty, derive_death_penalty_context, DeathContextInputs, DeathSourceKind,
 };
@@ -114,6 +117,42 @@ pub(super) fn is_playable_death_source(
 /// `(outgoing, incoming)` clan-war declarations between two clans: checks both
 /// the autonomous bot model (`SimClan.at_war_with`) and persisted player clan
 /// wars (`WorldSim.player_clan_wars`).
+/// Returns `(clan_war, active_siege_battlefield)` for a persistent pet death.
+/// Chronicle 4 grants the 1/4 pet death EXP-loss reduction ONLY in an active
+/// clan war or active siege battlefield, never on ordinary PvP flag kills.
+pub(super) fn pet_death_war_and_siege(
+    state: &WorldState,
+    pet_npc_id: u32,
+    owner_char_id: i64,
+    attacker_id: u32,
+    x: f64,
+    y: f64,
+    z: f64,
+) -> (bool, bool) {
+    let owner_clan_id = acting_clan_id(state, owner_char_id);
+    if owner_clan_id <= 0 {
+        return (false, false);
+    }
+    let active_siege =
+        super::siege::active_siege_participant(state, owner_clan_id, x, y, z).is_some();
+    let (source, killer_char_id) = resolve_death_source(state, pet_npc_id, attacker_id);
+    let clan_war = if source.killer_playable()
+        && killer_char_id > 0
+        && killer_char_id != owner_char_id
+    {
+        let killer_clan_id = acting_clan_id(state, killer_char_id);
+        if killer_clan_id > 0 && killer_clan_id != owner_clan_id {
+            let (out_war, in_war) = clan_war_between(state, killer_clan_id, owner_clan_id);
+            out_war || in_war
+        } else {
+            false
+        }
+    } else {
+        false
+    };
+    (clan_war, active_siege)
+}
+
 pub(super) fn clan_war_between(
     state: &WorldState,
     killer_clan_id: i64,
@@ -147,7 +186,7 @@ fn derive_death_context_inputs(
     } else {
         0
     };
-    let (clan_war_outgoing, _) = clan_war_between(state, killer_clan_id, victim_clan_id);
+    let (clan_war_outgoing, clan_war_incoming) = clan_war_between(state, killer_clan_id, victim_clan_id);
     let (x, y, z) = state
         .hot_world
         .get_entity(player_id)
@@ -163,10 +202,12 @@ fn derive_death_context_inputs(
         victim_clan_id,
         killer_clan_id,
         clan_war_outgoing,
+        clan_war_incoming,
         active_siege_participant,
         // Unwired flags: no native duel, event, festival participant,
         // PvP-zone or killer-siege-NPC model; no explicit no-penalty caller.
-        arena: l2_world_data::zones::is_in_giran_arena(x, y, z),
+        arena: l2_world_data::zones::is_in_giran_arena(x, y, z)
+            || l2_world_data::zones::is_in_other_arena(x, y, z),
         explicit_duel: super::arena::check_arena_interaction(state, attacker_id, player_id).1
             || super::arena::is_arena_death(state, player_id)
             || super::olympiad::check_olympiad_interaction(state, attacker_id, player_id)
@@ -190,7 +231,7 @@ fn derive_death_context_inputs(
 /// Runs the player-facing consequences of a lethal hit on a player:
 /// 1. context derivation (`Die.js`) from live state: playable/owner-resolved
 ///    killer, active siege participant, outgoing clan war, Lucky skill;
-/// 2. PK death drop (`PkDeathDrop.drop`) when the character has karma and >= 5 PKs,
+/// 2. PK death drop (`PkDeathDrop.drop`) when the character has karma and >= 6 PKs,
 ///    skipping active siege/arena-duel deaths and C4 guards;
 /// 3. C4 death EXP penalty with `character_death_experience` persistence;
 /// 4. karma wash on the lost EXP (same 1-per-260 rule as EXP gains, suppressed in
@@ -212,7 +253,7 @@ pub(super) fn on_player_died(
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) -> Option<l2_cold_world_core::death::DeathPenaltyOutcome> {
-    let ch_before = super::progression::load_actor_record_for_refresh(
+    let mut ch_before = super::progression::load_actor_record_for_refresh(
         store,
         state,
         conn_id,
@@ -221,7 +262,14 @@ pub(super) fn on_player_died(
     let char_id = ch_before.id;
     let epoch_ms = state.epoch_now_ms();
     super::fishing::on_player_died(state, conn_id, outbound);
+    if let Some((kx, ky, kz)) = super::vehicles::on_player_died(store, state, conn_id, outbound) {
+        ch_before.loc_x = kx;
+        ch_before.loc_y = ky;
+        ch_before.loc_z = kz;
+    }
+    super::siege::on_player_died(state, conn_id, outbound);
     super::rift::on_player_died(state, char_id);
+    super::summon::force_dismount_if_mounted(state, conn_id, outbound);
 
     // 1. Derive the C4/JS death-penalty context from live state (`arena` uses
     // Giran Arena bounds). Duel, event, festival, PvP-zone, killer-siege-NPC
@@ -236,8 +284,7 @@ pub(super) fn on_player_died(
     );
     let derived = derive_death_penalty_context(inputs);
     let ctx = derived.context;
-    let (_, clan_war_incoming) =
-        clan_war_between(state, inputs.killer_clan_id, inputs.victim_clan_id);
+    let clan_war_incoming = inputs.clan_war_incoming;
     let pk_drop_guards = PkDeathDropContext {
         // Die.js: `!siege && !duelForActor(actor)` (plus ephemeral arena sessions).
         siege_or_arena: derived.pk_drop_suppressed,
@@ -263,6 +310,26 @@ pub(super) fn on_player_died(
         pk_drop_guards,
         outbound,
     );
+
+    // 2b. Non-karma NPC-kill item drop (`death.npc_kill_item_drop`, default 1% / max 5 / Lv>4).
+    if ch_before.karma <= 0
+        && !derived.pk_drop_suppressed
+        && attacker_id != 0
+        && attacker_id != player_id
+        && !ctx.killer_playable
+    {
+        apply_npc_death_drop(
+            world_data,
+            store,
+            state,
+            conn_id,
+            attacker_id,
+            &ch_before,
+            &ctx,
+            pk_drop_guards,
+            outbound,
+        );
+    }
 
     // 3. Death EXP penalty (C4 brackets, quartered in clan war/festival).
     let max_level = state.sim.config.general.max_level;
@@ -396,9 +463,9 @@ fn refresh_actor_view_with_hot_vitals(
 }
 
 /// `PkDeathDrop.drop` over the C4 `PkDropPolicy`: a chaotic character with at
-/// least 5 PKs rolls `General.pkDeathDropChance`; each eligible inventory item
+/// least 6 PKs rolls `General.pkDeathDropChance`; each eligible inventory item
 /// then drops on its own chance (bag 50%, worn weapon 10%, other worn gear 40%)
-/// until 10 items, spawning ground items at the corpse and removing the rows.
+/// until 5 items, spawning ground items at the corpse and removing the rows.
 /// `guards` carries the death-context exemptions (active siege / arena-duel from
 /// `Die.js`, plus the available C4 PvP-zone and either-direction clan-war guards).
 fn apply_pk_death_drop(
@@ -420,6 +487,16 @@ fn apply_pk_death_drop(
         .flat_map(|items| items.iter().map(|spec| spec.self_id))
         .collect();
     let mut eligible: Vec<(&crate::persistence::ItemRecord, PkDropCandidate)> = Vec::new();
+    let pet_locked_ids: HashSet<i64> = {
+        let Ok(st) = store.lock() else {
+            return;
+        };
+        ch.items
+            .iter()
+            .filter(|item| super::summon::is_pet_control_item_locked(state, &st, ch.id, item.id))
+            .map(|item| item.id)
+            .collect()
+    };
     for item in &ch.items {
         let meta = world_data.static_world.get_item_meta(item.self_id);
         let template = world_data.static_world.get_item(item.self_id);
@@ -431,16 +508,16 @@ fn apply_pk_death_drop(
             kind,
             amount: item.amount,
             is_quest,
-            // Pre-existing limitation: runtime item metadata has no shadow/hero/
-            // newbie/pet-locked flags here, so those stay false and the exclusions
-            // rely on kind, id range and starter-catalog checks (D2 item-taxonomy
-            // gap; recorded in the registry and gap report).
+            // Runtime item metadata has no shadow/newbie flags yet; hero, starter,
+            // and summoned/dead pet-control locks are enforced live.
             is_shadow: false,
             is_hero: l2_siege_core::olympiad::is_hero_weapon_id(i64::from(item.self_id)),
             is_starter: starter_ids.contains(&item.self_id),
             is_newbie: false,
-            droppable: !super::olympiad::is_hero_weapon_undroppable(item.self_id),
-            pet_locked: false,
+            droppable: !super::olympiad::is_hero_weapon_undroppable(item.self_id)
+                && !super::olympiad::is_hero_circlet(item.self_id)
+                && !super::olympiad::is_noblesse_tiara(item.self_id),
+            pet_locked: pet_locked_ids.contains(&item.id),
         };
         if !info.eligible() {
             continue;
@@ -482,15 +559,6 @@ fn apply_pk_death_drop(
         let Some((item, _)) = eligible.get(index) else {
             continue;
         };
-        // Consume the full row (non-stackable rows hold one item; stackable drops
-        // move the whole stack, matching PkDeathDrop moving the inventory item).
-        let removed = match store.lock() {
-            Ok(mut st) => st.consume_item(ch.id, item.id, item.amount, true),
-            Err(_) => return,
-        };
-        if removed.is_err() {
-            continue;
-        }
         let wire = world_data.item_wire.get(&item.self_id);
         let meta = world_data.static_world.get_item_meta(item.self_id);
         let template = world_data.static_world.get_item(item.self_id);
@@ -501,13 +569,22 @@ fn apply_pk_death_drop(
         let stackable = wire
             .map(|w| w.stackable)
             .or_else(|| template.map(|t| t.is_stackable_strict()))
-            .unwrap_or(false);
+            .unwrap_or(item.amount > 1);
         let mass = wire
             .map(|w| w.mass)
             .or_else(|| template.map(|t| t.mass))
             .unwrap_or(0.0);
         let enchant = if stackable { 0 } else { item.enchant };
-        super::ground_items::spawn_ground_item_and_notify(
+        // Consume the full row atomically while taking any attached `pet_data`
+        // (and its inventory) so dropping an unsummoned pet collar never wipes it.
+        let taken_pet = match store.lock() {
+            Ok(mut st) => match st.consume_item_taking_pet_data(ch.id, item.id, item.amount, stackable) {
+                Ok((_, pet)) => pet,
+                Err(_) => continue,
+            },
+            Err(_) => return,
+        };
+        super::ground_items::spawn_ground_item_and_notify_with_pet(
             state,
             Some(conn_id),
             aoi_radius,
@@ -520,6 +597,7 @@ fn apply_pk_death_drop(
             x,
             y,
             z,
+            taken_pet,
             outbound,
         );
         dropped_any = true;
@@ -527,6 +605,178 @@ fn apply_pk_death_drop(
     if dropped_any {
         // A dropped worn item changes the paperdoll/load: refresh the view, send
         // ItemsList and broadcast CharInfo to viewers.
+        let _ = super::items::refresh_actor_equipment_and_stats(
+            world_data, store, state, conn_id, true, true, true, outbound,
+        );
+    }
+}
+
+/// Non-karma NPC-killer death drop (`death.npc_kill_item_drop`), delegating
+/// branch/limit/eligibility rolls to `l2_c4_rules_core::plan_npc_death_drop`.
+#[allow(clippy::too_many_arguments)]
+fn apply_npc_death_drop(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    attacker_id: u32,
+    ch: &CharacterRecord,
+    ctx: &l2_cold_world_core::death::DeathPenaltyContext,
+    guards: PkDeathDropContext,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let rate_pct = state.sim.config.general.player_rate_drop;
+    let limit = state.sim.config.general.player_drop_limit;
+    if rate_pct <= 0.0 || limit == 0 || ch.items.is_empty() {
+        return;
+    }
+    let starter_ids: HashSet<u32> = world_data
+        .starter_items
+        .values()
+        .flat_map(|items| items.iter().map(|spec| spec.self_id))
+        .collect();
+    let pet_locked_ids: HashSet<i64> = {
+        let Ok(st) = store.lock() else {
+            return;
+        };
+        ch.items
+            .iter()
+            .filter(|item| super::summon::is_pet_control_item_locked(state, &st, ch.id, item.id))
+            .map(|item| item.id)
+            .collect()
+    };
+    let mut rows: Vec<(&crate::persistence::ItemRecord, NpcDeathDropCandidate)> = Vec::new();
+    for item in &ch.items {
+        let meta = world_data.static_world.get_item_meta(item.self_id);
+        let template = world_data.static_world.get_item(item.self_id);
+        let kind = meta.map(|m| m.kind.as_str()).unwrap_or("");
+        let is_quest =
+            template.is_some_and(|t| t.is_quest()) || kind.eq_ignore_ascii_case("Other.Quest");
+        let info = PkDropItemInfo {
+            self_id: item.self_id,
+            kind,
+            amount: item.amount,
+            is_quest,
+            is_shadow: false,
+            is_hero: l2_siege_core::olympiad::is_hero_weapon_id(i64::from(item.self_id)),
+            is_starter: starter_ids.contains(&item.self_id),
+            is_newbie: false,
+            droppable: !super::olympiad::is_hero_weapon_undroppable(item.self_id)
+                && !super::olympiad::is_hero_circlet(item.self_id)
+                && !super::olympiad::is_noblesse_tiara(item.self_id),
+            pet_locked: pet_locked_ids.contains(&item.id),
+        };
+        if !info.eligible() {
+            continue;
+        }
+        rows.push((
+            item,
+            NpcDeathDropCandidate {
+                item_id: item.id,
+                eligible: true,
+                equipped: item.equipped,
+                is_weapon: kind.contains("Weapon"),
+            },
+        ));
+    }
+    if rows.is_empty() {
+        return;
+    }
+    let candidates: Vec<NpcDeathDropCandidate> = rows.iter().map(|(_, c)| *c).collect();
+    let mut rolls = Vec::with_capacity(candidates.len() + 1);
+    for _ in 0..=candidates.len() {
+        rolls.push(state.npc_world.rng.next_f64());
+    }
+    let killer_is_raid = state
+        .npc_world
+        .npcs
+        .get(&attacker_id)
+        .is_some_and(|n| n.template.raid_boss);
+    let has_fortune_of_noblesse = state
+        .sessions
+        .get(&conn_id)
+        .is_some_and(|s| {
+            super::effects::has_active_effect_key(
+                &s.effects,
+                "fortune_of_noblesse",
+                state.wall_clock.now_ms(),
+            )
+        });
+    let outcome = plan_npc_death_drop(&NpcDeathDropInput {
+        killer_kind: "npc",
+        level: i64::from(ch.level),
+        gm: false,
+        mutual_clan_war: guards.clan_war_either_direction,
+        pvp_zone_playable_killer: guards.pvp_zone_with_playable_killer,
+        festival: ctx.festival,
+        lucky_vs_raid: (ctx.lucky_skill || has_fortune_of_noblesse) && killer_is_raid,
+        player_rate_drop_pct: rate_pct,
+        player_drop_limit: limit,
+        candidates: &candidates,
+        rolls: &rolls,
+    });
+    if outcome.dropped.is_empty() {
+        return;
+    }
+    let (x, y, z) = state
+        .hot_world
+        .get_entity(ch.id as u32)
+        .map(|snap| {
+            (
+                f64_to_i32(f64::from(snap.x)),
+                f64_to_i32(f64::from(snap.y)),
+                f64_to_i32(f64::from(snap.z)),
+            )
+        })
+        .unwrap_or((ch.loc_x, ch.loc_y, ch.loc_z));
+    let aoi_radius = state.npc_world.aoi_radius;
+    let mut dropped_any = false;
+    for item_obj_id in outcome.dropped {
+        let Some((item, _)) = rows.iter().find(|(it, _)| it.id == item_obj_id) else {
+            continue;
+        };
+        let wire = world_data.item_wire.get(&item.self_id);
+        let meta = world_data.static_world.get_item_meta(item.self_id);
+        let template = world_data.static_world.get_item(item.self_id);
+        let name = wire
+            .map(|w| w.name.clone())
+            .or_else(|| meta.map(|m| m.name.clone()))
+            .unwrap_or_else(|| item.name.clone());
+        let stackable = wire
+            .map(|w| w.stackable)
+            .or_else(|| template.map(|t| t.is_stackable_strict()))
+            .unwrap_or(item.amount > 1);
+        let mass = wire
+            .map(|w| w.mass)
+            .or_else(|| template.map(|t| t.mass))
+            .unwrap_or(0.0);
+        let enchant = if stackable { 0 } else { item.enchant };
+        let taken_pet = match store.lock() {
+            Ok(mut st) => match st.consume_item_taking_pet_data(ch.id, item.id, item.amount, stackable) {
+                Ok((_, pet)) => pet,
+                Err(_) => continue,
+            },
+            Err(_) => return,
+        };
+        super::ground_items::spawn_ground_item_and_notify_with_pet(
+            state,
+            Some(conn_id),
+            aoi_radius,
+            item.self_id,
+            name,
+            item.amount,
+            enchant,
+            stackable,
+            mass,
+            x,
+            y,
+            z,
+            taken_pet,
+            outbound,
+        );
+        dropped_any = true;
+    }
+    if dropped_any {
         let _ = super::items::refresh_actor_equipment_and_stats(
             world_data, store, state, conn_id, true, true, true, outbound,
         );
@@ -1308,6 +1558,21 @@ mod tests {
             land.saturating_add(10),
             &mut land_out,
         );
+        // Accept the emitted ConfirmDlg (0xed) on the victim session.
+        if let Some(&vconn) = state.char_to_conn.get(&victim_id) {
+            if let Some(offer) = state.sessions.get(&vconn).and_then(|s| s.pending_resurrect) {
+                super::super::skills::on_dlg_answer(
+                    world_data,
+                    store,
+                    state,
+                    vconn,
+                    1510,
+                    1,
+                    offer.requester_id,
+                    &mut land_out,
+                );
+            }
+        }
         land_out
     }
 
@@ -1563,19 +1828,20 @@ mod tests {
             .wit;
         assert_eq!(wit, 19, "Shillien Oracle (class 42) effective WIT");
         let percent = l2_c4_rules_core::calc_resurrect_restore_pct(70.0, wit);
+        let expected_pct = 70.0 * l2_c4_rules_core::base_stat_mod(l2_c4_rules_core::STAT_WIT, wit);
         assert!(
-            (percent - 70.0).abs() < 1e-9,
-            "power 70 / WIT 19 must be floored at the 70% base recovery, got {percent}"
+            (percent - expected_pct).abs() < 1e-9,
+            "power 70 / WIT 19 must scale by WIT below base recovery ({expected_pct}), got {percent}"
         );
         let _ = kill_and_cast_resurrect(&world_data, &store, &mut state, victim_id, caster_conn, 1016);
         drop(state);
 
         let restored = expected_restored_exp(2_038, percent);
-        assert_eq!(restored, 1_427, "2038 * 70% rounds to 1427");
+        assert_eq!(restored, 1_355, "2038 * 66.5% rounds to 1355");
         let expected_total = 55_000i64.min(55_000 - 2_038 + restored);
-        assert_eq!(expected_total, 54_389);
+        assert_eq!(expected_total, 54_317);
         let ch = store.lock().unwrap().character_by_id(victim_id).unwrap();
-        assert_eq!((ch.level, ch.exp), (10, 54_389));
+        assert_eq!((ch.level, ch.exp), (10, 54_317));
         let row = store
             .lock()
             .unwrap()
@@ -1941,7 +2207,7 @@ mod tests {
 
     #[test]
     fn siege_participant_death_is_exempt_and_skips_pk_drop() {
-        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 240, 5, false);
+        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 240, 6, false);
         let world_data = Arc::clone(&runtime.world_data);
         let store = Arc::clone(&runtime.store);
         let mut state = runtime.state.lock().unwrap();
@@ -2001,7 +2267,7 @@ mod tests {
     fn non_siege_pk_death_drop_and_penalty_still_apply() {
         use l2_cold_world_core::pk_drop::{roll_pk_drop_plan, PkDropCandidate};
         use l2_cold_world_core::rng::FnRng;
-        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 240, 5, false);
+        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 240, 6, false);
         let world_data = Arc::clone(&runtime.world_data);
         let store = Arc::clone(&runtime.store);
         let mut state = runtime.state.lock().unwrap();
@@ -2169,7 +2435,7 @@ mod tests {
     }
 
     #[test]
-    fn player_clan_war_outgoing_quarters_death_exp_and_incoming_does_not() {
+    fn player_clan_war_both_directions_quarter_death_exp() {
         let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 0, 0, false);
         let world_data = Arc::clone(&runtime.world_data);
         let store = Arc::clone(&runtime.store);
@@ -2199,7 +2465,7 @@ mod tests {
         assert!(row.death_context.contains("\"clanWar\":true"));
         drop(st);
 
-        // Negative control: incoming-only war does not quarter.
+        // Incoming-only one-sided war also quarters death EXP in C4.
         let (_temp2, runtime2, conn_id2, char_id2) = setup_runtime(10, 55_000, 0, 0, false);
         let wd2 = Arc::clone(&runtime2.world_data);
         let st2 = Arc::clone(&runtime2.store);
@@ -2221,13 +2487,33 @@ mod tests {
             &mut out2,
         )
         .expect("incoming death outcome");
-        assert_eq!(outcome2.exp_lost, 2_038);
+        assert_eq!(outcome2.exp_lost, 509);
         let st2_locked = st2.lock().unwrap();
         let row2 = st2_locked
             .fetch_character_death_experience(char_id2)
             .unwrap()
             .unwrap();
-        assert!(row2.death_context.contains("\"clanWar\":false"));
+        assert!(row2.death_context.contains("\"clanWar\":true"));
+        drop(st2_locked);
+        drop(state2);
+
+        // Negative control: neutral playable killer keeps full death EXP loss.
+        let (_temp3, runtime3, conn_id3, char_id3) = setup_runtime(10, 55_000, 0, 0, false);
+        let wd3 = Arc::clone(&runtime3.world_data);
+        let st3 = Arc::clone(&runtime3.store);
+        let mut state3 = runtime3.state.lock().unwrap();
+        set_actor_clan(&mut state3, conn_id3, 100);
+        let killer_id3 =
+            add_other_player(&runtime3, &mut state3, 2, "headless_2", "NeutralHero", 10, 200);
+        let now3 = state3.wall_clock.now_ms() + 10;
+        let mut out3 = Vec::new();
+        let outcome3 = on_player_died(
+            &wd3, &st3, &mut state3, conn_id3, char_id3 as u32, killer_id3 as u32, now3, &mut out3,
+        )
+        .expect("neutral death outcome");
+        assert_eq!(outcome3.exp_lost, 2_038);
+        let row3 = st3.lock().unwrap().fetch_character_death_experience(char_id3).unwrap().unwrap();
+        assert!(row3.death_context.contains("\"clanWar\":false"));
     }
 
     #[test]
@@ -2330,7 +2616,7 @@ mod tests {
     }
 
     #[test]
-    fn incoming_only_clan_war_does_not_quarter() {
+    fn incoming_only_clan_war_quarters_death_exp() {
         let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 0, 0, false);
         let world_data = Arc::clone(&runtime.world_data);
         let store = Arc::clone(&runtime.store);
@@ -2338,7 +2624,8 @@ mod tests {
         set_actor_clan(&mut state, conn_id, 100);
         let killer_id =
             add_other_player(&runtime, &mut state, 2, "headless_2", "KillerHero", 10, 200);
-        // Only the victim's clan lists the killer's clan: JS `between.outgoing` is false.
+        // One-sided war (victim's clan declared on killer's clan): C4Spec/Proofs/Clan.lean
+        // and death-context-derivation.json ("incoming-only-clan-war") quarter loss either way.
         add_sim_clan(&mut state, 100, char_id, vec![200]);
         let now_ms = state.wall_clock.now_ms() + 10;
         let mut out = Vec::new();
@@ -2354,15 +2641,15 @@ mod tests {
         )
         .expect("death outcome");
         assert!(outcome.eligible);
-        assert_eq!(outcome.exp_lost, 2_038, "incoming-only war does not quarter");
+        assert_eq!(outcome.exp_lost, 509, "incoming-only war quarters death EXP 2038 -> 509");
         let st = store.lock().unwrap();
         let row = st
             .fetch_character_death_experience(char_id)
             .unwrap()
             .expect("pending row");
         assert!(
-            row.death_context.contains("\"clanWar\":false"),
-            "incoming-only war must not set clanWar: {}",
+            row.death_context.contains("\"clanWar\":true"),
+            "incoming-only war must set clanWar: {}",
             row.death_context
         );
         assert!(
@@ -2453,7 +2740,7 @@ mod tests {
 
     #[test]
     fn no_killer_death_in_active_siege_is_penalized_but_pk_drop_is_skipped() {
-        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 240, 5, false);
+        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 240, 6, false);
         let world_data = Arc::clone(&runtime.world_data);
         let store = Arc::clone(&runtime.store);
         let mut state = runtime.state.lock().unwrap();
@@ -3050,5 +3337,724 @@ mod tests {
         let snap_town = state.hot_world.get_entity(char_id as u32).unwrap();
         assert_ne!((snap_town.x as i32, snap_town.y as i32, snap_town.z as i32), gludio_restart);
         assert_ne!(snap_town.flags & FLAG_ALIVE, 0);
+    }
+
+    #[test]
+    fn non_karma_npc_death_drop_respects_level_and_item_eligibility() {
+        let (_dir, runtime, conn_id, char_id) = setup_runtime(4, 1_000, 0, 0, false);
+        let mut state = runtime.state.lock().unwrap();
+        state.sim.config.general.player_rate_drop = 100.0;
+        state.sim.config.general.player_drop_limit = 3;
+        {
+            let mut st = runtime.store.lock().unwrap();
+            // Add Adena (exempt) and an eligible non-starter item (Animal Bone 1872).
+            st.add_item(
+                char_id,
+                crate::persistence::AddItemSpec {
+                    self_id: 57,
+                    name: "Adena".to_string(),
+                    amount: 500,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+            st.add_item(
+                char_id,
+                crate::persistence::AddItemSpec {
+                    self_id: 1872,
+                    name: "Animal Bone".to_string(),
+                    amount: 2,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+        }
+        let npc_id = 9_999_012u32;
+        let mut ch_lv4 = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
+        ch_lv4.level = 4;
+        ch_lv4.karma = 0;
+        let ctx = l2_cold_world_core::death::DeathPenaltyContext::default();
+        let guards = PkDeathDropContext {
+            siege_or_arena: false,
+            pvp_zone_with_playable_killer: false,
+            clan_war_either_direction: false,
+        };
+        let mut out = Vec::new();
+        apply_npc_death_drop(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            conn_id,
+            npc_id,
+            &ch_lv4,
+            &ctx,
+            guards,
+            &mut out,
+        );
+        let after_lv4 = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
+        assert!(
+            after_lv4.items.iter().any(|i| i.self_id == 1872 && i.amount == 2),
+            "Lv4 player must be exempt from non-karma NPC-kill item drop"
+        );
+
+        // Positive control: Lv5 player drops Animal Bone (1872), never Adena (57).
+        let mut ch_lv5 = after_lv4;
+        ch_lv5.level = 5;
+        let mut dropped_bone = false;
+        for seed in 1..64u64 {
+            state.npc_world.rng = l2_hot_combat_core::CombatRng::new(seed);
+            apply_npc_death_drop(
+                &runtime.world_data,
+                &runtime.store,
+                &mut state,
+                conn_id,
+                npc_id,
+                &ch_lv5,
+                &ctx,
+                guards,
+                &mut out,
+            );
+            let now = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
+            assert!(
+                now.items.iter().any(|i| i.self_id == 57 && i.amount == 500),
+                "Adena must never drop on non-karma NPC death"
+            );
+            if !now.items.iter().any(|i| i.self_id == 1872) {
+                dropped_bone = true;
+                break;
+            }
+        }
+        assert!(dropped_bone, "Lv5 non-karma player with playerRateDrop=100 must drop eligible item");
+    }
+
+    #[test]
+    fn request_use_item_resurrection_scrolls_2014_2049_2062_dispatch_and_single_consume() {
+        for (item_id, expected_skill_id, expected_restored) in [
+            (737u32, 2014u32, 0i64),
+            (3936, 2049, 2_038),
+            (3959, 2062, 2_038),
+        ] {
+            let (_temp, runtime, victim_conn, victim_id, caster_conn, caster_id) =
+                setup_real_cast_runtime(29, 7);
+            let world_data = Arc::clone(&runtime.world_data);
+            let store = Arc::clone(&runtime.store);
+            let mut state = runtime.state.lock().unwrap();
+            // Force low WIT (11) fighter without learning any scroll skills:
+            // RequestUseItem must dispatch via item_skills and use raw scroll power.
+            if let Some(actor) = state
+                .sessions
+                .get_mut(&caster_conn)
+                .and_then(|s| s.actor.as_mut())
+            {
+                actor.combat.wit = 11;
+            }
+            add_test_items(&store, caster_id, item_id, 2);
+            let scroll_obj_id = store
+                .lock()
+                .unwrap()
+                .character_by_id(caster_id)
+                .unwrap()
+                .items
+                .into_iter()
+                .find(|it| it.self_id == item_id)
+                .expect("scroll object")
+                .id as i32;
+
+            // Negative control 1: using scroll on living player fails and keeps count at 2.
+            let mut neg_live = Vec::new();
+            runtime.on_use_item(&mut state, caster_conn, scroll_obj_id, &mut neg_live);
+            assert!(
+                bodies(&neg_live).iter().any(|b| b[0] == 0x25),
+                "scroll {item_id} on living target must emit ActionFailed"
+            );
+            assert_eq!(item_count(&store, caster_id, item_id), 2);
+            assert!(state.sessions.get(&caster_conn).unwrap().combat.active_cast.is_none());
+
+            // Kill victim legitimately for positive/range controls.
+            let t0 = state.wall_clock.now_ms() + 10;
+            let mut death_out = Vec::new();
+            let dealt = super::super::combat::apply_damage_with_stats(
+                &world_data,
+                &store,
+                &mut state,
+                1_000_000,
+                victim_id as u32,
+                9999,
+                t0,
+                &mut death_out,
+            );
+            assert!(dealt > 0);
+
+            // Negative control 2: out-of-range (>400u) scroll use fails and keeps count at 2.
+            let caster_snap = state.hot_world.get_entity(caster_id as u32).unwrap();
+            let _ = state.hot_world.set_position(
+                caster_id as u32,
+                caster_snap.x + 1_000.0,
+                caster_snap.y,
+                caster_snap.z,
+            );
+            let mut neg_range = Vec::new();
+            runtime.on_use_item(&mut state, caster_conn, scroll_obj_id, &mut neg_range);
+            assert!(
+                bodies(&neg_range).iter().any(|b| b[0] == 0x25),
+                "out-of-range scroll {item_id} must emit ActionFailed"
+            );
+            assert_eq!(item_count(&store, caster_id, item_id), 2);
+            assert!(state.sessions.get(&caster_conn).unwrap().combat.active_cast.is_none());
+
+            // Move back in range and use scroll via RequestUseItem path.
+            let _ = state
+                .hot_world
+                .set_position(caster_id as u32, caster_snap.x, caster_snap.y, caster_snap.z);
+            let mut start_out = Vec::new();
+            runtime.on_use_item(&mut state, caster_conn, scroll_obj_id, &mut start_out);
+            assert!(
+                bodies(&start_out).iter().any(|b| b[0] == 0x48),
+                "scroll {item_id} must emit MagicSkillUse (0x48)"
+            );
+            assert_eq!(
+                item_count(&store, caster_id, item_id),
+                1,
+                "scroll {item_id} must consume 1 at cast start"
+            );
+            let land_ms = {
+                let cast = state
+                    .sessions
+                    .get(&caster_conn)
+                    .unwrap()
+                    .combat
+                    .active_cast
+                    .as_ref()
+                    .expect("active cast for scroll");
+                assert_eq!(cast.skill_id, expected_skill_id);
+                assert_eq!(
+                    cast.consume_item_id, 0,
+                    "scroll {item_id} cast must not re-consume at landing"
+                );
+                cast.land_at_ms
+            };
+            let mut land_out = Vec::new();
+            super::super::skills::tick_player_skill_cast(
+                &world_data,
+                &store,
+                &mut state,
+                caster_conn,
+                caster_id as u32,
+                true,
+                land_ms + 1,
+                &mut land_out,
+            );
+            assert_eq!(
+                item_count(&store, caster_id, item_id),
+                1,
+                "scroll {item_id} must not double-consume at landing"
+            );
+            assert!(
+                bodies(&land_out).iter().any(|b| b[0] == 0xed),
+                "scroll {item_id} must send ConfirmDlg (0xed)"
+            );
+            let mut accept_out = Vec::new();
+            super::super::skills::on_dlg_answer(
+                &world_data,
+                &store,
+                &mut state,
+                victim_conn,
+                1510,
+                1,
+                caster_id as i32,
+                &mut accept_out,
+            );
+            let snap = state.hot_world.get_entity(victim_id as u32).unwrap();
+            assert_ne!(snap.flags & FLAG_ALIVE, 0, "scroll {item_id} must revive victim");
+            drop(state);
+            let ch = store.lock().unwrap().character_by_id(victim_id).unwrap();
+            assert_eq!(
+                ch.exp,
+                55_000i64 - 2_038 + expected_restored,
+                "scroll {item_id} (skill {expected_skill_id}) raw restore with low WIT=11"
+            );
+            let row = store
+                .lock()
+                .unwrap()
+                .fetch_character_death_experience(victim_id)
+                .unwrap()
+                .expect("death row");
+            assert!(!row.pending_restoration);
+        }
+    }
+
+    #[test]
+    fn fortune_of_noblesse_suppresses_raid_boss_death_item_drop() {
+        let (_dir, runtime, conn_id, char_id) = setup_runtime(40, 1_000, 0, 0, false);
+        let mut state = runtime.state.lock().unwrap();
+        state.sim.config.general.player_rate_drop = 100.0;
+        state.sim.config.general.player_drop_limit = 3;
+        {
+            let mut st = runtime.store.lock().unwrap();
+            st.add_item(
+                char_id,
+                crate::persistence::AddItemSpec {
+                    self_id: 1872,
+                    name: "Animal Bone".to_string(),
+                    amount: 2,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+        }
+        let raid_id = 9_100_001u32;
+        state.npc_world.npcs.insert(
+            raid_id,
+            crate::game_server::npc_world::NpcInstance {
+                id: raid_id,
+                template: Arc::new(crate::data_loader::NpcTemplate {
+                    self_id: 25_001,
+                    display_id: None,
+                    kind: "Monster".to_string(),
+                    name: "Test Raid Boss".to_string(),
+                    title: String::new(),
+                    level: 40,
+                    hostile: true,
+                    raid_boss: true,
+                    base_str: 40,
+                    base_dex: 30,
+                    base_con: 40,
+                    base_int: 20,
+                    base_wit: 20,
+                    base_men: 30,
+                    p_atk: 500.0,
+                    p_atk_rnd: 10.0,
+                    p_def: 300.0,
+                    m_atk: 200.0,
+                    m_def: 200.0,
+                    accur: 50.0,
+                    evasion: 0.0,
+                    crit: 40.0,
+                    atk_spd: 253,
+                    cast_spd: 333,
+                    atk_radius: 40,
+                    walk_spd: 60,
+                    run_spd: 120,
+                    max_hp: 100_000.0,
+                    max_mp: 1_000.0,
+                    rev_hp: 1.0,
+                    rev_mp: 1.0,
+                    corpse_time_ms: 7_000,
+                    radius: 20.0,
+                    size: 50.0,
+                    weapon: 0,
+                    shield: 0,
+                    armor: 0,
+                    reuse_time: 0,
+                    exp: 0.0,
+                    sp: 0,
+                    strong_type_max_hp_mul: 1.0,
+                    strong_type_skill_ids: Vec::new(),
+                    race: "demon".to_string(),
+                    undead: false,
+                    passive_damage_modifiers: l2_hot_combat_core::damage_modifiers::DamageModifierStats::default(),
+                }),
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                state_attack: false,
+                show_summon_animation: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: 0,
+                home_y: 0,
+                home_z: 0,
+            },
+        );
+        let ch = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
+        let ctx = l2_cold_world_core::death::DeathPenaltyContext::default();
+        let guards = PkDeathDropContext {
+            siege_or_arena: false,
+            pvp_zone_with_playable_killer: false,
+            clan_war_either_direction: false,
+        };
+        // Positive control: Fortune of Noblesse (1325) prevents raid-boss death item drop.
+        let now_ms = state.wall_clock.now_ms() + 100;
+        state.sessions.get_mut(&conn_id).unwrap().effects.push(
+            crate::game_server::effects::ActiveEffect {
+                key: "fortune_of_noblesse".to_string(),
+                id: 1325,
+                level: 1,
+                name: "Fortune of Noblesse".to_string(),
+                kind: l2_hot_combat_core::effects::EffectKind::Buff,
+                category: "buff".to_string(),
+                stack_family: None,
+                stack_order: 1.0,
+                dispellable: true,
+                toggle: false,
+                stats: Vec::new(),
+                conditional_stats: Vec::new(),
+                bool_stats: Vec::new(),
+                dot: None,
+                hot: None,
+                mana_dot: None,
+                mana_hot: None,
+                source_id: char_id as u32,
+                expires_at_ms: Some(now_ms + 3_600_000),
+                sequence: 1,
+            },
+        );
+        let mut out = Vec::new();
+        for seed in 1..32u64 {
+            state.npc_world.rng = l2_hot_combat_core::CombatRng::new(seed);
+            apply_npc_death_drop(
+                &runtime.world_data,
+                &runtime.store,
+                &mut state,
+                conn_id,
+                raid_id,
+                &ch,
+                &ctx,
+                guards,
+                &mut out,
+            );
+        }
+        let protected = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
+        assert!(
+            protected.items.iter().any(|i| i.self_id == 1872 && i.amount == 2),
+            "Fortune of Noblesse must protect items from raid-boss death drop"
+        );
+        // Negative control: without Fortune of Noblesse, raid-boss death drops Animal Bone (1872).
+        state.sessions.get_mut(&conn_id).unwrap().effects.clear();
+        let mut dropped = false;
+        for seed in 1..64u64 {
+            state.npc_world.rng = l2_hot_combat_core::CombatRng::new(seed);
+            apply_npc_death_drop(
+                &runtime.world_data,
+                &runtime.store,
+                &mut state,
+                conn_id,
+                raid_id,
+                &ch,
+                &ctx,
+                guards,
+                &mut out,
+            );
+            let now = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
+            if !now.items.iter().any(|i| i.self_id == 1872) {
+                dropped = true;
+                break;
+            }
+        }
+        assert!(dropped, "without Fortune of Noblesse, raid-boss death must drop eligible item");
+    }
+
+    #[test]
+    fn restart_point_drains_known_ch_doors_and_syncs_env_zones() {
+        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 0, 0, false);
+        let mut world_data = LoadedWorldData::minimal_builtin();
+        world_data.env_zones.mother_tree.push(l2_world_data::zones::MotherTreeZoneDef {
+            id: 99,
+            name: "test_ti_mt".to_string(),
+            shape: l2_world_data::zones::PolygonZone::new(
+                -4000,
+                -3500,
+                vec![
+                    l2_world_data::zones::ZonePoint { x: -84200, y: 244500 },
+                    l2_world_data::zones::ZonePoint { x: -83900, y: 244500 },
+                    l2_world_data::zones::ZonePoint { x: -83900, y: 244700 },
+                    l2_world_data::zones::ZonePoint { x: -84200, y: 244700 },
+                ],
+            ),
+            affected_race: Some(0),
+            hp_regen_bonus: 2.0,
+            mp_regen_bonus: 1.0,
+            enter_msg_id: 114,
+            leave_msg_id: 115,
+        });
+        let world_data = Arc::new(world_data);
+        runtime.store.lock().unwrap().set_world_data(Arc::clone(&world_data));
+        let inner_state = runtime.state.into_inner().unwrap();
+        let runtime = GameRuntime {
+            opts: runtime.opts,
+            world_data,
+            store: runtime.store,
+            admissions: runtime.admissions,
+            state: Mutex::new(inner_state),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), Condvar::new()),
+            perf: Default::default(),
+        };
+        let mut state = runtime.state.lock().unwrap();
+        mark_dead(&mut state, char_id as u32);
+        let door_oid = 600_044u32;
+        state.npc_world.clan_hall_doors.insert(
+            door_oid,
+            super::super::clan_hall::ClanHallDoorState {
+                object_id: door_oid,
+                door_id: 22_220_012,
+                hall_id: Some(44),
+                x: -84058.0,
+                y: 244604.0,
+                z: -3728.0,
+                max_hp: 126_600,
+                open: false,
+            },
+        );
+        {
+            let st = &mut *state;
+            super::siege::hydrate_all_castle_doors(
+                1.0,
+                &mut st.npc_world.siege_runtime,
+                &mut st.aoi_grid,
+            );
+        }
+        let castle_door_oid = *state
+            .npc_world
+            .siege_runtime
+            .doors
+            .keys()
+            .next()
+            .expect("peacetime castle doors must be hydrated");
+        state.sessions.get_mut(&conn_id).unwrap().known_doors.insert(castle_door_oid);
+        state.sessions.get_mut(&conn_id).unwrap().known_ch_doors.insert(door_oid);
+        let mut out = Vec::new();
+        runtime.on_restart_point(&mut state, conn_id, 0, &mut out);
+        assert!(
+            !state.sessions[&conn_id].known_doors.contains(&castle_door_oid)
+                || bodies(&out).iter().any(|b| b.len() >= 9 && b[0] == 0x4c && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == castle_door_oid as i32),
+            "restart_point must drain known_doors and only keep doors re-sent via DoorInfo (0x4c)"
+        );
+        assert_eq!(
+            state.sessions[&conn_id].env_mother_tree,
+            Some((99, 2.0, 1.0, 115)),
+            "restart_point must sync Mother Tree zone at destination"
+        );
+        let pkts = bodies(&out);
+        assert!(
+            pkts.iter().any(|b| b.len() >= 5 && b[0] == 0x12 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == castle_door_oid as i32),
+            "restart_point must emit DeleteObject (0x12) for previously known castle door"
+        );
+        assert!(
+            pkts.iter().any(|b| b.len() >= 5 && b[0] == 0x12 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == door_oid as i32),
+            "restart_point must emit DeleteObject (0x12) for previously known CH door"
+        );
+        assert!(
+            pkts.iter().any(|b| b.len() >= 9 && b[0] == 0x4c && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == door_oid as i32),
+            "restart_point must re-emit DoorInfo (0x4c) for CH door in range at destination"
+        );
+        assert!(
+            pkts.iter().any(|b| b.len() >= 5 && b[0] == 0x64 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == 114),
+            "restart_point must emit SystemMessage 114 on entering Mother Tree"
+        );
+    }
+
+    #[test]
+    fn restart_point_after_death_in_healing_zone_restores_baseline_hot_world_regen() {
+        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 0, 0, false);
+        let mut world_data = LoadedWorldData::minimal_builtin();
+        world_data.env_zones.mother_tree.push(l2_world_data::zones::MotherTreeZoneDef {
+            id: 6,
+            name: "test_devil_healing_zone".to_string(),
+            shape: l2_world_data::zones::PolygonZone::new(
+                -4000,
+                -3000,
+                vec![
+                    l2_world_data::zones::ZonePoint { x: -72000, y: 258000 },
+                    l2_world_data::zones::ZonePoint { x: -70000, y: 258000 },
+                    l2_world_data::zones::ZonePoint { x: -70000, y: 259000 },
+                    l2_world_data::zones::ZonePoint { x: -72000, y: 259000 },
+                ],
+            ),
+            affected_race: None,
+            hp_regen_bonus: 2.0,
+            mp_regen_bonus: 1.0,
+            enter_msg_id: 1054,
+            leave_msg_id: 1055,
+        });
+        let world_data = Arc::new(world_data);
+        runtime.store.lock().unwrap().set_world_data(Arc::clone(&world_data));
+        let inner_state = runtime.state.into_inner().unwrap();
+        let runtime = GameRuntime {
+            opts: runtime.opts,
+            world_data,
+            store: runtime.store,
+            admissions: runtime.admissions,
+            state: Mutex::new(inner_state),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), Condvar::new()),
+            perf: Default::default(),
+        };
+        let mut state = runtime.state.lock().unwrap();
+        let now_ms = state.wall_clock.now_ms();
+        // Enter healing zone with zero dispellable effects -> boosted hot_world regen.
+        let mut out = Vec::new();
+        super::super::movement::sync_environmental_zones(
+            &runtime.world_data, &runtime.store, &mut state, conn_id, -71338, 258271, -3500, now_ms, &mut out,
+        );
+        assert_eq!(state.sessions[&conn_id].env_mother_tree, Some((6, 2.0, 1.0, 1055)));
+        let boosted_hp_per_s = state.sessions[&conn_id].actor.as_ref().unwrap().hp_regen_per_s;
+        // Simulate lethal env death clearing env_mother_tree with zero effects.
+        state.sessions.get_mut(&conn_id).unwrap().effects.clear();
+        state.sessions.get_mut(&conn_id).unwrap().env_mother_tree = None;
+        mark_dead(&mut state, char_id as u32);
+        // Restart to non-healing TI village (-84058, 244604, -3728).
+        out.clear();
+        runtime.on_restart_point(&mut state, conn_id, 0, &mut out);
+        assert!(state.sessions[&conn_id].env_mother_tree.is_none());
+        let baseline_hp_per_s = state.sessions[&conn_id].actor.as_ref().unwrap().hp_regen_per_s;
+        assert!(
+            boosted_hp_per_s - baseline_hp_per_s > 0.6,
+            "expected boosted ({boosted_hp_per_s}) > baseline ({baseline_hp_per_s}) + 0.6"
+        );
+        let snap = state.hot_world.get_entity(char_id as u32).unwrap();
+        let _ = state.hot_world.set_vitals(char_id as u32, 10.0, snap.max_hp, 10.0, snap.max_mp, 0.0, snap.max_cp);
+        let _ = state.hot_world.step_vitals(3.0, false);
+        let after = state.hot_world.get_entity(char_id as u32).unwrap();
+        let gained = f64::from(after.hp) - 10.0;
+        let expected_base = baseline_hp_per_s * 3.0 * 1.1;
+        assert!(
+            (gained - expected_base).abs() < 0.05,
+            "hot_world leaked boosted regen after restart: gained={gained:.3}, expected_base={expected_base:.3}"
+        );
+    }
+
+    #[test]
+    fn pk_and_npc_death_drops_lock_summoned_and_dead_collars_and_preserve_unsummoned_pet_data() {
+        let (_dir, runtime, conn_id, char_id) = setup_runtime(20, 50_000, 1_500, 6, false);
+        let mut state = runtime.state.lock().unwrap();
+        state.sim.config.general.pk_death_drop_chance = 1.0;
+        state.sim.config.general.player_rate_drop = 100.0;
+        state.sim.config.general.player_drop_limit = 3;
+        let sample_inv = vec![crate::persistence::PetInventoryItemRecord {
+            id: 777,
+            self_id: 2515,
+            name: "Food For Wolves".to_string(),
+            amount: 3,
+            enchant: 0,
+            equipped: false,
+        }];
+        let (summoned_collar, dead_collar, unsummoned_collar) = {
+            let mut st = runtime.store.lock().unwrap();
+            let add_collar = |s: &mut WorldStore| {
+                let items = s.add_item(
+                    char_id,
+                    crate::persistence::AddItemSpec {
+                        self_id: 2375,
+                        name: "Wolf Collar".to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: false,
+                    },
+                ).unwrap();
+                items.into_iter().rev().find(|i| i.self_id == 2375).unwrap().id
+            };
+            let sc = add_collar(&mut st);
+            let dc = add_collar(&mut st);
+            let uc = add_collar(&mut st);
+            st.save_pet_data(&crate::persistence::PetDataRecord {
+                object_id: sc, npc_id: 12077, level: 15, exp: 0, sp: 0,
+                hp: 195.0, mp: 95.0, fed: 100, dead: false, lost_exp: 0,
+                name: "LiveWolf".to_string(), inventory: Vec::new(),
+            }).unwrap();
+            st.save_pet_data(&crate::persistence::PetDataRecord {
+                object_id: dc, npc_id: 12077, level: 15, exp: 0, sp: 0,
+                hp: 0.0, mp: 95.0, fed: 100, dead: true, lost_exp: 100,
+                name: "DeadWolf".to_string(), inventory: Vec::new(),
+            }).unwrap();
+            st.save_pet_data(&crate::persistence::PetDataRecord {
+                object_id: uc, npc_id: 12077, level: 15, exp: 0, sp: 0,
+                hp: 195.0, mp: 95.0, fed: 100, dead: false, lost_exp: 0,
+                name: "BagWolf".to_string(), inventory: sample_inv.clone(),
+            }).unwrap();
+            (sc, dc, uc)
+        };
+        // Mark `summoned_collar` as actively summoned.
+        let wolf_oid = 9_999_201u32;
+        state.npc_world.owner_to_summon.insert(char_id, wolf_oid);
+        state.npc_world.summons.insert(
+            wolf_oid,
+            super::super::summon::SummonState::new_servitor(
+                char_id,
+                2046,
+                super::super::summon::SummonControlMode::Idle,
+                false,
+                0, 0, 0, 0, 0, 0, 0, -1, 0, 0,
+            ),
+        );
+        if let Some(s) = state.npc_world.summons.get_mut(&wolf_oid) {
+            s.is_pet = true;
+            s.control_item_id = Some(summoned_collar);
+        }
+        let guards = PkDeathDropContext {
+            siege_or_arena: false,
+            pvp_zone_with_playable_killer: false,
+            clan_war_either_direction: false,
+        };
+        let mut out = Vec::new();
+        let mut unsummoned_dropped_with_inv = false;
+        for seed in 1..64u64 {
+            state.npc_world.rng = l2_hot_combat_core::CombatRng::new(seed);
+            let ch = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
+            apply_pk_death_drop(&runtime.world_data, &runtime.store, &mut state, conn_id, &ch, guards, &mut out);
+            let after = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
+            assert!(after.items.iter().any(|i| i.id == summoned_collar), "PK>=6 must never drop summoned collar (seed {seed})");
+            assert!(after.items.iter().any(|i| i.id == dead_collar), "PK>=6 must never drop dead collar (seed {seed})");
+            if !after.items.iter().any(|i| i.id == unsummoned_collar) {
+                unsummoned_dropped_with_inv = state.ground_items.values().any(|g| {
+                    g.self_id == 2375
+                        && g.pet_data.as_ref().is_some_and(|p| p.name == "BagWolf" && p.inventory == sample_inv)
+                });
+                break;
+            }
+        }
+        assert!(unsummoned_dropped_with_inv, "PK>=6 must drop unsummoned alive collar preserving pet_data.inventory");
+
+        // Same deterministic check for non-karma NPC death drop!
+        let unsummoned_collar2 = {
+            let mut st = runtime.store.lock().unwrap();
+            let items = st.add_item(
+                char_id,
+                crate::persistence::AddItemSpec {
+                    self_id: 2375, name: "Wolf Collar".to_string(),
+                    amount: 1, enchant: 0, slot: 0, stackable: false,
+                },
+            ).unwrap();
+            let uc2 = items.into_iter().rev().find(|i| i.self_id == 2375).unwrap().id;
+            st.save_pet_data(&crate::persistence::PetDataRecord {
+                object_id: uc2, npc_id: 12077, level: 15, exp: 0, sp: 0,
+                hp: 195.0, mp: 95.0, fed: 100, dead: false, lost_exp: 0,
+                name: "NpcDropWolf".to_string(), inventory: sample_inv.clone(),
+            }).unwrap();
+            uc2
+        };
+        state.ground_items.clear();
+        let ctx = l2_cold_world_core::death::DeathPenaltyContext {
+            killer_playable: false,
+            ..Default::default()
+        };
+        let mut npc_dropped_with_inv = false;
+        for seed in 1..64u64 {
+            state.npc_world.rng = l2_hot_combat_core::CombatRng::new(seed);
+            let mut ch = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
+            ch.karma = 0;
+            ch.pk = 0;
+            apply_npc_death_drop(&runtime.world_data, &runtime.store, &mut state, conn_id, 9_999_099, &ch, &ctx, guards, &mut out);
+            let after = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
+            assert!(after.items.iter().any(|i| i.id == summoned_collar), "NPC drop must never drop summoned collar (seed {seed})");
+            assert!(after.items.iter().any(|i| i.id == dead_collar), "NPC drop must never drop dead collar (seed {seed})");
+            if !after.items.iter().any(|i| i.id == unsummoned_collar2) {
+                npc_dropped_with_inv = state.ground_items.values().any(|g| {
+                    g.self_id == 2375
+                        && g.pet_data.as_ref().is_some_and(|p| p.name == "NpcDropWolf" && p.inventory == sample_inv)
+                });
+                break;
+            }
+        }
+        assert!(npc_dropped_with_inv, "NPC drop must preserve pet_data.inventory on unsummoned collar");
     }
 }

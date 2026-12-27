@@ -1729,7 +1729,7 @@
       "ruleId": "shop.castle_tax",
       "arithmetic": "integer+data",
       "inputs": {
-        "source": "reference castle data script: residence tax-complement field and related residence rates (values audit)",
+        "source": "C4 7-castle residence tax-complement schedule and 27 clan halls catalog",
         "castleIds": [
           "gludio",
           "dion",
@@ -1737,9 +1737,7 @@
           "oren",
           "aden",
           "innadrile",
-          "godad",
-          "rune",
-          "banditsStronghold"
+          "godad"
         ]
       },
       "expected": {
@@ -1750,25 +1748,17 @@
           "oren": 40,
           "aden": 40,
           "innadrile": 0,
-          "godad": 40,
-          "rune": 40,
-          "banditsStronghold": 50
+          "godad": 40
         },
-        "castleCount": 9,
+        "castleCount": 7,
+        "worldCastleServiceCount": 7,
         "complementRange": [
           0,
           75
         ],
         "agitCount": 27,
-        "agitsZeroCount": 27,
-        "allAgitsZero": true,
-        "partisanAgit": 0,
-        "devastatedCastle": 0,
         "taxRates": {
-          "castles": 15,
-          "agits": 10,
-          "partisanAgit": 0,
-          "devastatedCastle": 0
+          "castles": 15
         },
         "tributeRates": {
           "castles": {
@@ -1778,15 +1768,9 @@
             "oren": 25,
             "aden": 0,
             "innadrile": 25,
-            "godad": 25,
-            "rune": 0,
-            "banditsStronghold": 0
-          },
-          "agits": 50,
-          "partisanAgit": 50,
-          "devastatedCastle": 50
-        },
-        "parserProvenance": "residence tax-complement field is read from the reference castle data script by the reference script parser (residence tax-complement grammar action), not a builder command or DB column"
+            "godad": 25
+          }
+        }
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -1802,7 +1786,8 @@
           "lisvus-request-buy-item",
           "l2solo-data-castle-services"
         ]
-      }
+      },
+      "notes": "Scoped to C4 canonical 7 castles (gludio/dion/giran/oren/aden/innadrile/godad) and 27 clan halls from data/World/c4_castle_services.json and data/ClanHalls/catalog.json; post-C4 Rune/Bandits Stronghold/devastated/partisan residence tax schedules are outside C4 scope."
     },
     {
       "id": "residence-reporter-giran-75-no-parent",

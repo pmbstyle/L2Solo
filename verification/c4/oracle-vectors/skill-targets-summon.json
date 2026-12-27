@@ -1557,7 +1557,7 @@
         "targetBaseStat": 43
       },
       "expected": {
-        "chance": 66.20208353606105
+        "chance": 75.07599518371539
       },
       "provenance": {
         "method": "reference_formula",
@@ -1836,11 +1836,11 @@
         "actions": [
           "follow",
           "stop",
-          "move",
           "unsummon",
-          "attack",
+          "move-to-pawn",
           "summon-skill"
-        ]
+        ],
+        "unknownAction": 9999
       },
       "expected": {
         "follow": [
@@ -1851,18 +1851,21 @@
           17,
           23
         ],
-        "move": 52,
         "unsummon": [
+          52
+        ],
+        "moveToPawn": [
           53,
           54
         ],
-        "attackMode": "not-portable",
-        "summonSkillActionRange": [
-          32,
-          48,
-          1000,
+        "servitorSkillActions": [
+          45,
+          46,
+          1005,
+          1016,
           1017
-        ]
+        ],
+        "unknownActionPackets": 0
       },
       "provenance": {
         "method": "reference_data_comparison",

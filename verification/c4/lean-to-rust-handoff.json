@@ -58201,7 +58201,7 @@
           "restore-filter-expired",
           "restore-expired-boundary",
           "restore-order-stack-displacement",
-          "restore-debuff-equal-stack-blocked",
+          "restore-debuff-equal-stack-refreshes",
           "restore-periodic-dot-phase",
           "restore-periodic-hot-phase",
           "restore-periodic-mana-dot",

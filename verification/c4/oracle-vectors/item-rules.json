@@ -251,10 +251,10 @@
         "file": "data/Items/Armors/armors.json"
       },
       "expected": {
-        "dataStackable": "missing",
+        "dataStackable": false,
         "hot": false,
         "cold": false,
-        "permissive": true
+        "permissive": false
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -277,10 +277,10 @@
         "file": "data/Items/Others/c4_castle_services.json"
       },
       "expected": {
-        "dataStackable": "missing",
+        "dataStackable": false,
         "hot": false,
         "cold": false,
-        "permissive": true
+        "permissive": false
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -303,10 +303,10 @@
         "file": "data/Items/Others/c4_castle_services.json"
       },
       "expected": {
-        "dataStackable": "missing",
+        "dataStackable": false,
         "hot": false,
         "cold": false,
-        "permissive": true
+        "permissive": false
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -631,9 +631,9 @@
         "badPrices": 0,
         "badMasses": 0,
         "maxPrice": {
-          "value": 48800000,
-          "selfId": 6365,
-          "file": "data/Items/Weapons/c4_raid_bosses.json"
+          "value": 57000000,
+          "selfId": 6611,
+          "file": "data/Items/Weapons/c4_hero_weapons.json"
         },
         "maxMass": {
           "value": 10980,
@@ -661,9 +661,9 @@
         "audit": "item_stackable_flag_census"
       },
       "expected": {
-        "explicitTrue": 3901,
-        "explicitFalse": 681,
-        "missingInDataItems": 1681,
+        "explicitTrue": 5277,
+        "explicitFalse": 2569,
+        "missingInDataItems": 0,
         "badFlagValues": 0,
         "grandBossMissing": 3,
         "grandBossBadFlags": 0

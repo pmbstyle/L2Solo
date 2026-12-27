@@ -26,11 +26,11 @@
         "source": "Lisvus Rates.properties"
       },
       "expected": {
-        "playerRateDropPct": 5,
+        "playerRateDropPct": 1,
         "playerRateDropItemPct": 70,
         "playerRateDropEquipPct": 25,
         "playerRateDropEquipWeaponPct": 5,
-        "playerDropLimit": 3,
+        "playerDropLimit": 5,
         "minLevelExclusive": 4
       },
       "provenance": {
@@ -53,7 +53,7 @@
         "killerKind": "npc",
         "level": 20,
         "rolls": [
-          0.01
+          0.005
         ]
       },
       "expected": {
@@ -61,7 +61,7 @@
         "dropRollHit": true,
         "dropped": [],
         "rngDraws": 1,
-        "playerDropLimit": 3
+        "playerDropLimit": 5
       },
       "provenance": {
         "method": "lisvus_reference_transcribed",
@@ -88,7 +88,7 @@
         "dropRollHit": false,
         "dropped": [],
         "rngDraws": 0,
-        "playerDropLimit": 3
+        "playerDropLimit": 5
       },
       "provenance": {
         "method": "lisvus_reference_transcribed",
@@ -110,7 +110,7 @@
         "killerKind": "npc",
         "level": 5,
         "rolls": [
-          0.01
+          0.005
         ]
       },
       "expected": {
@@ -118,7 +118,7 @@
         "dropRollHit": true,
         "dropped": [],
         "rngDraws": 1,
-        "playerDropLimit": 3
+        "playerDropLimit": 5
       },
       "provenance": {
         "method": "lisvus_reference_transcribed",
@@ -146,7 +146,7 @@
         "dropRollHit": false,
         "dropped": [],
         "rngDraws": 0,
-        "playerDropLimit": 3
+        "playerDropLimit": 5
       },
       "provenance": {
         "method": "lisvus_reference_transcribed",
@@ -174,7 +174,7 @@
         "dropRollHit": false,
         "dropped": [],
         "rngDraws": 0,
-        "playerDropLimit": 3
+        "playerDropLimit": 5
       },
       "provenance": {
         "method": "lisvus_reference_transcribed",
@@ -202,7 +202,7 @@
         "dropRollHit": false,
         "dropped": [],
         "rngDraws": 0,
-        "playerDropLimit": 3
+        "playerDropLimit": 5
       },
       "provenance": {
         "method": "lisvus_reference_transcribed",
@@ -230,7 +230,7 @@
         "dropRollHit": false,
         "dropped": [],
         "rngDraws": 0,
-        "playerDropLimit": 3
+        "playerDropLimit": 5
       },
       "provenance": {
         "method": "lisvus_reference_transcribed",
@@ -258,7 +258,7 @@
         "dropRollHit": false,
         "dropped": [],
         "rngDraws": 0,
-        "playerDropLimit": 3
+        "playerDropLimit": 5
       },
       "provenance": {
         "method": "lisvus_reference_transcribed",
@@ -285,7 +285,7 @@
         "dropRollHit": false,
         "dropped": [],
         "rngDraws": 0,
-        "playerDropLimit": 3
+        "playerDropLimit": 5
       },
       "provenance": {
         "method": "lisvus_reference_transcribed",
@@ -312,7 +312,7 @@
         "dropRollHit": false,
         "dropped": [],
         "rngDraws": 0,
-        "playerDropLimit": 3
+        "playerDropLimit": 5
       },
       "provenance": {
         "method": "lisvus_reference_transcribed",
@@ -348,7 +348,7 @@
         "dropRollHit": false,
         "dropped": [],
         "rngDraws": 1,
-        "playerDropLimit": 3
+        "playerDropLimit": 5
       },
       "provenance": {
         "method": "lisvus_reference_transcribed",
@@ -370,7 +370,7 @@
         "killerKind": "npc",
         "level": 20,
         "rolls": [
-          0.01,
+          0.005,
           0.1
         ],
         "candidates": [
@@ -388,7 +388,7 @@
           100
         ],
         "rngDraws": 2,
-        "playerDropLimit": 3
+        "playerDropLimit": 5
       },
       "provenance": {
         "method": "lisvus_reference_transcribed",
@@ -410,7 +410,7 @@
         "killerKind": "npc",
         "level": 20,
         "rolls": [
-          0.01,
+          0.005,
           0.7
         ],
         "candidates": [
@@ -426,7 +426,7 @@
         "dropRollHit": true,
         "dropped": [],
         "rngDraws": 2,
-        "playerDropLimit": 3
+        "playerDropLimit": 5
       },
       "provenance": {
         "method": "lisvus_reference_transcribed",
@@ -448,7 +448,7 @@
         "killerKind": "npc",
         "level": 20,
         "rolls": [
-          0.01,
+          0.005,
           0.2
         ],
         "candidates": [
@@ -467,7 +467,7 @@
           101
         ],
         "rngDraws": 2,
-        "playerDropLimit": 3
+        "playerDropLimit": 5
       },
       "provenance": {
         "method": "lisvus_reference_transcribed",
@@ -489,7 +489,7 @@
         "killerKind": "npc",
         "level": 20,
         "rolls": [
-          0.01,
+          0.005,
           0.04
         ],
         "candidates": [
@@ -508,7 +508,7 @@
           102
         ],
         "rngDraws": 2,
-        "playerDropLimit": 3
+        "playerDropLimit": 5
       },
       "provenance": {
         "method": "lisvus_reference_transcribed",
@@ -530,7 +530,7 @@
         "killerKind": "npc",
         "level": 20,
         "rolls": [
-          0.01,
+          0.005,
           0.05
         ],
         "candidates": [
@@ -547,7 +547,7 @@
         "dropRollHit": true,
         "dropped": [],
         "rngDraws": 2,
-        "playerDropLimit": 3
+        "playerDropLimit": 5
       },
       "provenance": {
         "method": "lisvus_reference_transcribed",
@@ -561,15 +561,17 @@
       }
     },
     {
-      "id": "limit-3-stops-rolling",
+      "id": "limit-5-stops-rolling",
       "ruleId": "death.npc_kill_item_drop",
       "arithmetic": "boolean+integer",
       "inputs": {
-        "id": "limit-3-stops-rolling",
+        "id": "limit-5-stops-rolling",
         "killerKind": "npc",
         "level": 20,
         "rolls": [
-          0.01,
+          0.005,
+          0.1,
+          0.1,
           0.1,
           0.1,
           0.1,
@@ -596,6 +598,14 @@
           {
             "itemId": 205,
             "eligible": true
+          },
+          {
+            "itemId": 206,
+            "eligible": true
+          },
+          {
+            "itemId": 207,
+            "eligible": true
           }
         ]
       },
@@ -605,10 +615,12 @@
         "dropped": [
           201,
           202,
-          203
+          203,
+          204,
+          205
         ],
-        "rngDraws": 4,
-        "playerDropLimit": 3
+        "rngDraws": 6,
+        "playerDropLimit": 5
       },
       "provenance": {
         "method": "lisvus_reference_transcribed",
@@ -630,7 +642,7 @@
         "killerKind": "npc",
         "level": 20,
         "rolls": [
-          0.01,
+          0.005,
           0.1
         ],
         "candidates": [
@@ -651,7 +663,7 @@
           100
         ],
         "rngDraws": 2,
-        "playerDropLimit": 3
+        "playerDropLimit": 5
       },
       "provenance": {
         "method": "lisvus_reference_transcribed",

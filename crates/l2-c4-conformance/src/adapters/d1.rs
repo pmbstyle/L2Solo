@@ -6,7 +6,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use l2_c4_rules_core::pvp::{
-    flags_attacker, kill_outcome, tally_after_kill, KillOutcome, PVP_FLAG_MS,
+    flags_attacker, kill_outcome, pvp_flag_expiry, pvp_flag_phase, tally_after_kill, KillOutcome,
+    PVP_FLAG_BLINK_MS, PVP_FLAG_MS,
 };
 use l2_c4_rules_core::{calc_resurrect_restore_pct, servitor_exp_penalty_pct};
 use l2_clan_core::clan_rules_ext::{
@@ -1916,9 +1917,22 @@ fn death_npc_kill_item_drop(vector: &Value) -> Outcome {
     };
     let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
     if vid == "lisvus-config-defaults" {
-        return Outcome::Unsupported(
-            "death.npc_kill_item_drop: static config-defaults audit vector".into(),
-        );
+        use l2_c4_rules_core::{
+            DEFAULT_PLAYER_DROP_LIMIT, DEFAULT_PLAYER_RATE_DROP_PCT, NPC_DEATH_DROP_EQUIP_PCT,
+            NPC_DEATH_DROP_EQUIP_WEAPON_PCT, NPC_DEATH_DROP_ITEM_PCT,
+            NPC_DEATH_DROP_MIN_LEVEL_EXCLUSIVE,
+        };
+        let actual = json!({
+            "playerRateDropPct": DEFAULT_PLAYER_RATE_DROP_PCT as i64,
+            "playerRateDropItemPct": NPC_DEATH_DROP_ITEM_PCT,
+            "playerRateDropEquipPct": NPC_DEATH_DROP_EQUIP_PCT,
+            "playerRateDropEquipWeaponPct": NPC_DEATH_DROP_EQUIP_WEAPON_PCT,
+            "playerDropLimit": DEFAULT_PLAYER_DROP_LIMIT,
+            "minLevelExclusive": NPC_DEATH_DROP_MIN_LEVEL_EXCLUSIVE,
+        });
+        let mut diffs = Vec::new();
+        cmp_val("out", expected, &actual, &mut diffs);
+        return finish(diffs);
     }
     let (Some(killer_kind), Some(level)) = (
         inputs.get("killerKind").and_then(Value::as_str),
@@ -1943,14 +1957,14 @@ fn death_npc_kill_item_drop(vector: &Value) -> Outcome {
         return Outcome::Unsupported("death.npc_kill_item_drop: invalid bool flag".into());
     };
     let rate_pct = match inputs.get("playerRateDrop") {
-        None => 5.0,
+        None => l2_c4_rules_core::DEFAULT_PLAYER_RATE_DROP_PCT,
         Some(v) => match as_f64(v) {
             Some(n) if n.is_finite() => n,
             _ => return Outcome::Unsupported("death.npc_kill_item_drop: invalid playerRateDrop".into()),
         },
     };
     let limit = match inputs.get("playerDropLimit") {
-        None => 3usize,
+        None => l2_c4_rules_core::DEFAULT_PLAYER_DROP_LIMIT,
         Some(v) => match as_i64(v).and_then(|n| usize::try_from(n).ok()) {
             Some(n) => n,
             None => return Outcome::Unsupported("death.npc_kill_item_drop: invalid playerDropLimit".into()),
@@ -3853,15 +3867,37 @@ fn pvp_kill_tally(vector: &Value) -> Outcome {
         return Outcome::Unsupported("missing inputs/expected".to_string());
     };
     let mut diffs = Vec::new();
+    if let Some(exp_blink_ms) = ji(expected, "blinkMs") {
+        let Some(exp_flag_ms) = ji(expected, "flagMs") else {
+            return Outcome::Unsupported("flag-duration vector missing expected.flagMs".to_string());
+        };
+        let active_ms = ji(inputs, "activeSampleMs").unwrap_or(14_999).max(0) as u64;
+        let blink_ms = ji(inputs, "blinkSampleMs").unwrap_or(15_000).max(0) as u64;
+        let expired_ms = ji(inputs, "expiredSampleMs").unwrap_or(20_000).max(0) as u64;
+        let refresh_at = ji(inputs, "refreshMarkAtMs").unwrap_or(5_000).max(0) as u64;
+        let blink = jbool(inputs, "blink").unwrap_or(true);
+        let (active_phase, _, _) = pvp_flag_phase(active_ms, 0, PVP_FLAG_MS, blink);
+        let (blink_phase, _, _) = pvp_flag_phase(blink_ms, 0, PVP_FLAG_MS, blink);
+        let (expired_phase, _, _) = pvp_flag_phase(expired_ms, 0, PVP_FLAG_MS, blink);
+        let refreshed = pvp_flag_expiry(refresh_at, PVP_FLAG_MS) as i64;
+        cmp_i("flagMs", exp_flag_ms, PVP_FLAG_MS as i64, &mut diffs);
+        cmp_i("blinkMs", exp_blink_ms, PVP_FLAG_BLINK_MS as i64, &mut diffs);
+        if let Some(aw) = ji(expected, "activeWindowMs") {
+            cmp_i("activeWindowMs", aw, (PVP_FLAG_MS - PVP_FLAG_BLINK_MS) as i64, &mut diffs);
+        }
+        check_opt_str("activeSamplePhase", expected, "activeSamplePhase", Some(active_phase), &mut diffs);
+        check_opt_str("blinkSamplePhase", expected, "blinkSamplePhase", Some(blink_phase), &mut diffs);
+        check_opt_str("expiredSamplePhase", expected, "expiredSamplePhase", Some(expired_phase), &mut diffs);
+        if let Some(re) = ji(expected, "refreshedExpiryMs") {
+            cmp_i("refreshedExpiryMs", re, refreshed, &mut diffs);
+        }
+        return finish(diffs);
+    }
     if let Some(exp_flag_ms) = ji(expected, "flagMs") {
         if exp_flag_ms != PVP_FLAG_MS as i64 {
             cmp_i("flagMs", exp_flag_ms, PVP_FLAG_MS as i64, &mut diffs);
             return finish(diffs);
         }
-        return Outcome::Unsupported(
-            "flag-duration vector also pins Lisvus PvP-vs-normal/PvP timers (40000/20000 ms) not exposed by l2-c4-rules-core; PVP_FLAG_MS matches"
-                .to_string(),
-        );
     }
     if let Some(target_karma) = ji(inputs, "targetKarma") {
         let actual = flags_attacker(target_karma as i32);
@@ -4854,4 +4890,38 @@ fn event_seven_signs_festival_kill(vector: &Value) -> Outcome {
     cmp_opt_i("respawnMs", out.respawn_ms, &mut diffs);
     cmp_opt_i("scoreAfter", out.score_after, &mut diffs);
     finish(diffs)
+}
+
+#[cfg(test)]
+mod w6_d1_closure_tests {
+    use super::*;
+
+    #[test]
+    fn pvp_kill_tally_flag_duration_verifies_canonical_20s_and_catches_mismatch() {
+        let pos = json!({
+            "inputs": {
+                "blink": true,
+                "activeSampleMs": 14999,
+                "blinkSampleMs": 15000,
+                "expiredSampleMs": 20000,
+                "refreshMarkAtMs": 5000
+            },
+            "expected": {
+                "flagMs": 20000,
+                "blinkMs": 5000,
+                "activeWindowMs": 15000,
+                "activeSamplePhase": "active",
+                "blinkSamplePhase": "blink",
+                "expiredSamplePhase": "inactive",
+                "refreshedExpiryMs": 25000
+            }
+        });
+        assert_eq!(pvp_kill_tally(&pos), Outcome::Pass);
+        let mut neg_flag = pos.clone();
+        neg_flag["expected"]["flagMs"] = json!(15000);
+        assert!(matches!(pvp_kill_tally(&neg_flag), Outcome::Fail(_)));
+        let mut neg_phase = pos;
+        neg_phase["expected"]["blinkSamplePhase"] = json!("active");
+        assert!(matches!(pvp_kill_tally(&neg_phase), Outcome::Fail(_)));
+    }
 }

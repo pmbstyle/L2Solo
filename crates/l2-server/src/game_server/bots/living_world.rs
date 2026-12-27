@@ -539,6 +539,7 @@ fn pick_ambient_town_point(
     geo_world: Option<&l2_geodata_core::GeodataWorld>,
     available_regions: &HashSet<(i32, i32)>,
     loaded_regions: &HashSet<(i32, i32)>,
+    barriers: Option<&crate::game_server::geodata::SharedDynamicBarriers>,
 ) -> Option<(i32, i32, i32)> {
     let plaza = find_plaza(&bot.town).or_else(|| find_plaza(&bot.current_region))?;
     let cur = (bot.loc_x, bot.loc_y, bot.loc_z);
@@ -565,7 +566,7 @@ fn pick_ambient_town_point(
             if loaded_regions.contains(&key) {
                 tz = gw.floor_z(tx, ty, bot.loc_z).unwrap_or(tz);
             }
-            if check_bot_segment_with_world(gw, available_regions, loaded_regions, cur, (tx, ty, tz))
+            if check_bot_segment_with_world(gw, available_regions, loaded_regions, barriers, cur, (tx, ty, tz))
                 != SegmentCheck::Clear
             {
                 continue;
@@ -745,11 +746,12 @@ fn handle_non_progressing_segmented_bot(
     gw: Option<&l2_geodata_core::GeodataWorld>,
     avail: &HashSet<(i32, i32)>,
     loaded: &HashSet<(i32, i32)>,
+    barriers: Option<&crate::game_server::geodata::SharedDynamicBarriers>,
     geo_failed_until: &mut HashMap<i64, ((i32, i32, i32), i64)>,
 ) {
     if let Some(next_gate) = next_gate_step_after_snapped(cur, goal) {
         let seg = match gw {
-            Some(w) => check_bot_segment_with_world(w, avail, loaded, cur, next_gate),
+            Some(w) => check_bot_segment_with_world(w, avail, loaded, barriers, cur, next_gate),
             None => SegmentCheck::Clear,
         };
         match seg {
@@ -786,6 +788,7 @@ fn check_bot_segment_with_world(
     geo_world: &l2_geodata_core::GeodataWorld,
     available_regions: &HashSet<(i32, i32)>,
     loaded_regions: &HashSet<(i32, i32)>,
+    barriers: Option<&crate::game_server::geodata::SharedDynamicBarriers>,
     from: (i32, i32, i32),
     to: (i32, i32, i32),
 ) -> SegmentCheck {
@@ -813,9 +816,11 @@ fn check_bot_segment_with_world(
     {
         return SegmentCheck::Blocked;
     }
+    let (garden_closed, siege_masks, clan_hall_closed_mask) = barriers.map_or((false, [0i32; crate::game_server::geodata::SIEGE_CASTLE_COUNT], 0u64), |b| b.snapshot());
     let barriers = l2_geodata_core::DynamicBarriers {
-        garden_closed: false,
-        siege_masks: &[],
+        garden_closed,
+        siege_masks: &siege_masks,
+        clan_hall_closed_mask,
     };
     match geo_world.walk_straight(
         f64::from(from.0),
@@ -891,8 +896,11 @@ pub(in crate::game_server) struct LivingWorld {
     tick_geo_world: Option<l2_geodata_core::GeodataWorld>,
     tick_geo_loaded: HashSet<(i32, i32)>,
     tick_geo_failed: HashSet<(i32, i32)>,
+    tick_geo_ch_barriers_synced: bool,
+    tick_geo_goe_barriers_synced: bool,
     persist_tx: Option<std::sync::mpsc::Sender<PersistCmd>>,
     pub(super) geodata_cache: Option<crate::game_server::geodata::SharedRegionCache>,
+    pub(super) geodata_barriers: Option<crate::game_server::geodata::SharedDynamicBarriersHandle>,
     pub(super) shop_places: ShopPlacesRegistry,
 }
 
@@ -902,7 +910,7 @@ fn hash64(mut x: u64) -> u64 {
     x ^ (x >> 31)
 }
 
-fn preset_multiplier(preset: &str) -> f64 {
+pub(super) fn preset_multiplier(preset: &str) -> f64 {
     let trimmed = preset.trim();
     if let Some(rest) = trimmed.strip_prefix('x') {
         if let Ok(v) = rest.parse::<f64>() {
@@ -1020,18 +1028,7 @@ fn class_is_mage(class_id: u32) -> bool {
     matches!(class_id, 10 | 25 | 38 | 49)
 }
 
-/// Chronicle 4 first-profession branches (ClassProgression.firstProfMap).
-const FIRST_PROFESSION_OPTIONS: &[(u32, &[u32])] = &[
-    (0, &[1, 4, 7]),
-    (10, &[11, 15]),
-    (18, &[19, 22]),
-    (25, &[26, 29]),
-    (31, &[32, 35]),
-    (38, &[39, 42]),
-    (44, &[45, 47]),
-    (49, &[50]),
-    (53, &[54, 56]),
-];
+use crate::data_loader::FIRST_PROFESSION_OPTIONS;
 
 fn first_profession_options(class_id: u32) -> &'static [u32] {
     FIRST_PROFESSION_OPTIONS
@@ -1091,7 +1088,7 @@ fn next_profession_class(class_id: u32, level: i32, seed: i64) -> Option<u32> {
 
 /// Walk every profession threshold already passed (Lv20/Lv40/Lv76), returning
 /// the resolved final C4 class id. Matches BotClassProgression.plan.
-fn resolve_profession_class(class_id: u32, level: i32, seed: i64) -> u32 {
+pub(super) fn resolve_profession_class(class_id: u32, level: i32, seed: i64) -> u32 {
     let mut current = class_id;
     for _ in 0..3 {
         match next_profession_class(current, level, seed) {
@@ -1101,6 +1098,8 @@ fn resolve_profession_class(class_id: u32, level: i32, seed: i64) -> u32 {
     }
     current
 }
+
+pub(super) use crate::data_loader::class_lineage;
 
 fn region_town_for_race(race: i32) -> &'static str {
     match race {
@@ -1155,6 +1154,11 @@ fn select_merchant_market_town(
     if level >= 20 && seed.is_multiple_of(5) {
         let seat_idx = ((seed / 5) as usize) % STATION_TRADER_SEATS.len();
         return (STATION_TRADER_SEATS[seat_idx].town.to_string(), true);
+    }
+    // Route half of starter/non-karma merchants (< Lv 20) to Giran (central world trade hub)
+    // so fresh worlds immediately populate all four Giran plaza quadrants.
+    if level < 20 && seed.is_multiple_of(2) && find_plaza("Giran").is_some() {
+        return ("Giran".to_string(), true);
     }
     (
         target_town_for_bot(
@@ -1288,7 +1292,7 @@ pub(super) fn ensure_town_shop_places(
 
 #[cfg(test)]
 #[allow(clippy::too_many_arguments)]
-fn make_bot(
+pub(super) fn make_bot(
     world: &LoadedWorldData,
     spots: &[BotSpot],
     store: &Arc<Mutex<WorldStore>>,
@@ -1583,21 +1587,23 @@ fn make_bot_with_class(
     if bot.activity == "merchant" {
         bot.merchant_title = Some(market_item_for_bot(id).1.to_string());
     }
-    // Native-created bots get the class starter equipment persisted so their
-    // CharInfo carries real C4 display gear like migrated JS-era bots.
-    provision_bot_starter_gear(world, store, id, bot.class_id);
+    // Native-created bots get starter gear at Lv 1–19 and canonical C4
+    // grade-appropriate equipment at Lv 20+ persisted so their CharInfo
+    // carries real C4 display gear.
+    provision_bot_starter_gear(world, store, id, bot.class_id, bot.level);
     Some(bot)
 }
 
-/// Persists a bot's class starter gear (equipped where the starter set says so),
-/// mirroring the player character creation equipment rules.
+/// Persists a bot's starter or level-appropriate C4 grade gear (equipped where
+/// the loadout says so), mirroring player character equipment rules.
 fn provision_bot_starter_gear(
     world: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
     character_id: i64,
     class_id: u32,
+    level: i32,
 ) {
-    let specs = world.starter_items_for_class(class_id);
+    let specs = super::bot_visibility::bot_grade_gear_specs(world, class_id, level);
     if specs.is_empty() {
         return;
     }
@@ -1857,6 +1863,16 @@ fn bot_life_row(bot: &BotState, now_ms: i64) -> BotLifeRow {
 }
 
 impl LivingWorld {
+    pub(super) fn bench_counts(&self) -> (usize, usize, usize, usize) {
+        let hot = self.bots.iter().filter(|b| b.phase == "hot").count();
+        (
+            self.bots.len(),
+            hot,
+            self.bot_visibility.tracked_len(),
+            self.tick_geo_loaded.len(),
+        )
+    }
+
     pub(in crate::game_server) fn add_bot(&mut self, bot: BotState) {
         self.by_id.insert(bot.id, self.bots.len());
         self.bots.push(bot);
@@ -2131,6 +2147,13 @@ impl LivingWorld {
         }
 
         self.shop_places.reset();
+        if self.geodata_cache.is_none() && config.geodata_dir.is_dir() {
+            let shared = Arc::new(Mutex::new(HashMap::new()));
+            let mut preload = NativeGeodata::new_with_cache(config.geodata_dir.clone(), Arc::clone(&shared));
+            // Best-effort cache warm-up for Giran plaza geodata; missing region falls back cleanly.
+            let _ = preload.has_region_for(81_920, 148_000);
+            self.geodata_cache = Some(shared);
+        }
         let mut active_shops = match store.lock() {
             Ok(st) => match st.load_active_afk_trade_shops() {
                 Ok(shops) => shops,
@@ -2566,13 +2589,23 @@ impl LivingWorld {
                 let (req_tx, req_rx) =
                     std::sync::mpsc::sync_channel::<GeodataRequest>(GEODATA_QUEUE_CAP);
                 let (res_tx, res_rx) = std::sync::mpsc::channel::<GeodataResult>();
+                if self.geodata_barriers.is_none() {
+                    let (_, default_masks) = crate::game_server::geodata::build_siege_castle_barriers();
+                    self.geodata_barriers = Some(Arc::new(
+                        crate::game_server::geodata::SharedDynamicBarriers::from_defaults(default_masks),
+                    ));
+                }
                 let cache = self.geodata_cache.clone();
+                let barriers = self.geodata_barriers.clone();
                 match std::thread::Builder::new()
                     .name("l2-geodata".to_string())
                     .spawn(move || {
-                        let mut geo = match cache {
-                            Some(shared) => NativeGeodata::new_with_cache(geodata_dir, shared),
-                            None => NativeGeodata::new(geodata_dir),
+                        let mut geo = match (cache, barriers) {
+                            (Some(shared), Some(shared_barriers)) => {
+                                NativeGeodata::new_with_shared(geodata_dir, shared, shared_barriers)
+                            }
+                            (Some(shared), None) => NativeGeodata::new_with_cache(geodata_dir, shared),
+                            _ => NativeGeodata::new(geodata_dir),
                         };
                         let mut reported_missing = HashSet::new();
                         while let Ok(request) = req_rx.recv() {
@@ -2625,8 +2658,26 @@ impl LivingWorld {
         let world = self.tick_geo_world.get_or_insert_with(|| {
             let mut w = l2_geodata_core::GeodataWorld::new();
             crate::game_server::geodata::register_default_virtual_obstacles(&mut w);
+            let (castles, _) = crate::game_server::geodata::build_siege_castle_barriers();
+            let _ = w.set_siege_castles(castles);
             w
         });
+        if !self.tick_geo_ch_barriers_synced
+            && let Some(halls) = self.geodata_barriers.as_ref().and_then(|b| b.clan_hall_barriers())
+        {
+            match world.set_clan_hall_barriers(halls.to_vec()) {
+                Ok(()) => self.tick_geo_ch_barriers_synced = true,
+                Err(err) => eprintln!("[living-world] failed to sync clan hall barriers: {err}"),
+            }
+        }
+        if !self.tick_geo_goe_barriers_synced
+            && let Some(doors) = self.geodata_barriers.as_ref().and_then(|b| b.garden_doors())
+        {
+            match world.set_garden_of_eva_doors(doors.to_vec()) {
+                Ok(()) => self.tick_geo_goe_barriers_synced = true,
+                Err(err) => eprintln!("[living-world] failed to sync Garden of Eva barriers: {err}"),
+            }
+        }
         let Some(cache) = &self.geodata_cache else {
             return;
         };
@@ -2674,6 +2725,7 @@ impl LivingWorld {
     ) {
         const MAX_SPAWNS_PER_TICK: usize = 8;
         let take = self.pending_spawns.len().min(MAX_SPAWNS_PER_TICK);
+        let mut new_life_rows = Vec::with_capacity(take);
         for _ in 0..take {
             let pending = self.pending_spawns.remove(0);
             if let Some(bot) = make_bot_with_class(
@@ -2690,7 +2742,30 @@ impl LivingWorld {
                 Some(&mut self.shop_places),
                 self.geodata_cache.as_ref(),
             ) {
+                // Persist initial bot_life_state rows immediately so newly spawned
+                // bots are visible to synchronous SQLite transactions (e.g.
+                // open_bot_afk_trade_shop and cold AFK settlements) before the next
+                // periodic persist flush.
+                new_life_rows.push(bot_life_row(&bot, now_ms));
                 self.add_bot(bot);
+            }
+        }
+        if !new_life_rows.is_empty() {
+            match store.lock() {
+                Ok(mut st) => {
+                    if let Err(err) = st.upsert_bot_life_states(&new_life_rows) {
+                        eprintln!(
+                            "[living-world] failed to persist initial bot_life_state batch ({} bot(s)): {err}",
+                            new_life_rows.len()
+                        );
+                    }
+                }
+                Err(err) => {
+                    eprintln!(
+                        "[living-world] WorldStore lock poisoned while persisting initial bot_life_state batch ({} bot(s)): {err}",
+                        new_life_rows.len()
+                    );
+                }
             }
         }
         if take > 0 {
@@ -2850,11 +2925,11 @@ impl LivingWorld {
             }
             let was_hot = bot.phase == "hot";
             let now_hot = near || bot.activity == "party_companion";
-            bot.phase = if now_hot {
-                "hot".to_string()
-            } else {
-                "cold".to_string()
-            };
+            let want_phase = if now_hot { "hot" } else { "cold" };
+            if bot.phase != want_phase {
+                bot.phase.clear();
+                bot.phase.push_str(want_phase);
+            }
             // On cold->hot promotion, arm a one-time floor/obstacle snap (retried
             // automatically once the bot's `.l2j` region finishes loading into
             // `tick_geo_loaded`) and clear unvalidated cold leg timers.
@@ -2922,6 +2997,7 @@ impl LivingWorld {
             .enumerate()
             .filter_map(|(i, b)| {
                 (!b.dead
+                    && b.phase != "hot"
                     && !is_non_hunting_town_activity(&b.activity)
                     && !is_seated_bot(b)
                     && b.activity != "party_companion"
@@ -2930,13 +3006,13 @@ impl LivingWorld {
             })
             .collect();
         if !due_indices.is_empty() {
-            let snapshots: Vec<BotState> = due_indices.iter().map(|&i| self.bots[i].clone()).collect();
             let max_level = config.effective_max_level();
-            let deltas: Vec<BotDelta> = snapshots
+            let bots_ref = &self.bots;
+            let deltas: Vec<BotDelta> = due_indices
                 .par_iter()
-                .map(|bot| {
+                .map(|&i| {
                     simulate_cold_bot(
-                        bot,
+                        &bots_ref[i],
                         world,
                         now_ms,
                         exp_mult,
@@ -3137,13 +3213,19 @@ impl LivingWorld {
             .collect();
         let mut geo_disconnected = false;
         let geo_world = self.tick_geo_world.as_ref();
+        let geo_barriers = self.geodata_barriers.as_deref();
         let avail_regions = &self.available_geo_regions;
         let loaded_regions = &self.tick_geo_loaded;
         let geo_tx = &self.geodata_tx;
         let pending_geo = &mut self.pending_geo_bots;
         let geo_failed = &mut self.geo_failed_until;
+        let pve_active_ref = &self.bot_visibility;
         for bot in &mut self.bots {
-            if bot.dead || is_seated_bot(bot) || bot.activity == "party_companion" {
+            if bot.dead
+                || is_seated_bot(bot)
+                || bot.activity == "party_companion"
+                || pve_active_ref.is_pve_active(bot.id)
+            {
                 continue;
             }
             if bot.phase != "hot" && bot.activity != "siege" {
@@ -3173,9 +3255,13 @@ impl LivingWorld {
                 );
                 bot.loc_x = pos.loc_x as i32;
                 bot.loc_y = pos.loc_y as i32;
-                bot.loc_z = pos.loc_z as i32;
+                let stepped_z = pos.loc_z as i32;
+                bot.loc_z = geo_world
+                    .and_then(|gw| gw.floor_z(bot.loc_x, bot.loc_y, stepped_z))
+                    .unwrap_or(stepped_z);
                 if sample_move_progress_stalled(bot, now_ms) {
                     stop_bot_movement(bot, now_ms);
+                    bot.route.clear();
                 }
             } else {
                 // Snap finished leg to its validated target so short legs do not
@@ -3252,6 +3338,7 @@ impl LivingWorld {
                         geo_world,
                         avail_regions,
                         loaded_regions,
+                        geo_barriers,
                     ) {
                         let cooldown =
                             6_000 + (hash64(bot.id.unsigned_abs() ^ now_ms.unsigned_abs()) % 6_001) as i64;
@@ -3272,6 +3359,7 @@ impl LivingWorld {
                             gw,
                             avail_regions,
                             loaded_regions,
+                            geo_barriers,
                             cur,
                             next_tgt,
                         ),
@@ -3951,6 +4039,7 @@ impl LivingWorld {
                         let attempts = self.castle_route_attempts.entry(castle_id).or_insert(0);
                         *attempts = attempts.saturating_add(1);
                         let gw = self.tick_geo_world.as_ref();
+                    let geo_barriers = self.geodata_barriers.as_deref();
                         let avail = &self.available_geo_regions;
                         let loaded = &self.tick_geo_loaded;
                         for bot in &mut self.bots {
@@ -3959,7 +4048,7 @@ impl LivingWorld {
                             }
                             let cur = (bot.loc_x, bot.loc_y, bot.loc_z);
                             let clear = gw.is_none_or(|w| {
-                                check_bot_segment_with_world(w, avail, loaded, cur, (hx, hy, hz))
+                                check_bot_segment_with_world(w, avail, loaded, geo_barriers, cur, (hx, hy, hz))
                                     == SegmentCheck::Clear
                             });
                             if !clear {
@@ -3982,6 +4071,7 @@ impl LivingWorld {
                     castle.route = Some(route.clone());
                     let mut pathed = 0usize;
                     let gw = self.tick_geo_world.as_ref();
+                    let geo_barriers = self.geodata_barriers.as_deref();
                     let avail = &self.available_geo_regions;
                     let loaded = &self.tick_geo_loaded;
                     for bot in &mut self.bots {
@@ -4007,7 +4097,7 @@ impl LivingWorld {
                         bot.target_z = first.2;
                         let cur = (bot.loc_x, bot.loc_y, bot.loc_z);
                         let clear = gw.is_none_or(|w| {
-                            check_bot_segment_with_world(w, avail, loaded, cur, first)
+                            check_bot_segment_with_world(w, avail, loaded, geo_barriers, cur, first)
                                 == SegmentCheck::Clear
                         });
                         if clear {
@@ -4054,6 +4144,7 @@ impl LivingWorld {
                     };
                     let cur = (bot.loc_x, bot.loc_y, bot.loc_z);
                     let gw = self.tick_geo_world.as_ref();
+                    let geo_barriers = self.geodata_barriers.as_deref();
                     let avail = &self.available_geo_regions;
                     let loaded = &self.tick_geo_loaded;
                     // Only skip a near leading waypoint when the segment straight to the
@@ -4069,7 +4160,7 @@ impl LivingWorld {
                         ) <= INITIAL_WAYPOINT_SKIP_DISTANCE;
                         let skip_clear = near
                             && gw.is_none_or(|w| {
-                                check_bot_segment_with_world(w, avail, loaded, cur, next_wp)
+                                check_bot_segment_with_world(w, avail, loaded, geo_barriers, cur, next_wp)
                                     == SegmentCheck::Clear
                             });
                         if skip_clear {
@@ -4098,6 +4189,7 @@ impl LivingWorld {
                                 gw,
                                 avail,
                                 loaded,
+                                geo_barriers,
                                 &mut self.geo_failed_until,
                             );
                             continue;
@@ -4107,7 +4199,7 @@ impl LivingWorld {
                         }
                         let first = pts.remove(0);
                         let seg = match gw {
-                            Some(w) => check_bot_segment_with_world(w, avail, loaded, cur, first),
+                            Some(w) => check_bot_segment_with_world(w, avail, loaded, geo_barriers, cur, first),
                             None => SegmentCheck::Clear,
                         };
                         match seg {
@@ -4153,11 +4245,12 @@ impl LivingWorld {
                                 gw,
                                 avail,
                                 loaded,
+                                geo_barriers,
                                 &mut self.geo_failed_until,
                             );
                             continue;
                         }
-                        match check_bot_segment_with_world(w, avail, loaded, cur, leg_target) {
+                        match check_bot_segment_with_world(w, avail, loaded, geo_barriers, cur, leg_target) {
                             SegmentCheck::Clear => {
                                 self.geo_failed_until.remove(&bot_id);
                                 bot.target_x = leg_target.0;
@@ -4699,9 +4792,15 @@ impl LivingWorld {
                 if is_on_square(&bot.town, f64::from(bot.loc_x), f64::from(bot.loc_y)) {
                     legacy_merchants.push(idx);
                 }
-            } else if bot.activity == "hunting" && bot.level >= 40 {
+            } else if bot.activity == "hunting"
+                && !matches!(bot.class_id, 56 | 57)
+                && bot.level >= 40
+            {
                 eligible_c_plus.push(idx);
-            } else if bot.activity == "hunting" && bot.level >= 20 {
+            } else if bot.activity == "hunting"
+                && !matches!(bot.class_id, 56 | 57)
+                && bot.level >= 20
+            {
                 eligible_d.push(idx);
             }
         }
@@ -4728,15 +4827,16 @@ impl LivingWorld {
             .filter(|b| !b.dead && b.activity == "hunting")
             .count();
         // Only promote hunting bots in populated worlds (>= 16 bots) and always
-        // preserve at least 4 active hunters.
+        // preserve at least 4 active hunters. Keep a healthy Giran market (6..=16
+        // active shops spread across all plaza quadrants) rather than capping at 2.
+        let giran_target = target_shops.saturating_sub(2).min(16).max(2);
         if self.bots.len() >= 16 && hunting_count > 4 {
-            // Preserve active Lv 40+ hunters: if Giran already has >= 2 active AFK shops,
-            // promote at most `eligible_c_plus.len().saturating_sub(2)` Lv 40+ hunters;
-            // otherwise promote up to `2 - active_giran` so Giran stays active.
-            let c_plus_promote_cap = if active_giran >= 2 {
+            // Preserve active Lv 40+ hunters: leave at least 2 Lv 40+ hunters if Giran
+            // already meets `giran_target`, otherwise allow filling Giran's market.
+            let c_plus_promote_cap = if active_giran >= giran_target {
                 eligible_c_plus.len().saturating_sub(2)
             } else {
-                2 - active_giran
+                (giran_target - active_giran).min(eligible_c_plus.len())
             };
             let c_plus_allowed: Vec<usize> = eligible_c_plus
                 .into_iter()
@@ -4762,7 +4862,7 @@ impl LivingWorld {
                     candidates.push((pick, false, true));
                 }
             }
-            if active_giran < 2 {
+            if active_giran < giran_target {
                 for &idx in &c_plus_allowed {
                     if !candidates.iter().any(|&(c, _, _)| c == idx) {
                         candidates.push((idx, false, false));
@@ -4786,16 +4886,14 @@ impl LivingWorld {
         let mut opened = 0usize;
         let mut attempts = 0usize;
         let mut flushed_barrier = false;
+        let open_cap = if active_giran < giran_target { 20 } else { 12 };
         for (idx, is_existing_merchant, force_giran_buy) in candidates {
-            if opened >= 12 || attempts >= 12 {
+            if opened >= open_cap || attempts >= open_cap {
                 break;
             }
             if !is_existing_merchant
                 && (hunting_count <= 4
-                    || (!force_giran_buy
-                        && active_total >= target_shops
-                        && active_giran >= 2
-                        && active_dion_gludio >= 2))
+                    || (!force_giran_buy && active_total >= target_shops))
             {
                 break;
             }
@@ -4989,11 +5087,6 @@ impl LivingWorld {
                 active_sell += 1;
             } else {
                 active_buy += 1;
-            }
-            if target_town == "Giran" {
-                active_giran += 1;
-            } else if target_town == "Dion" || target_town == "Gludio" {
-                active_dion_gludio += 1;
             }
             if was_hunting {
                 hunting_count = hunting_count.saturating_sub(1);
@@ -5709,7 +5802,7 @@ fn build_craft_shop_entries(
 
 /// Resolves one bot EXP award through the effective cap without ever lowering
 /// the bot's current level or EXP (legacy rows may carry exp=0 at a high level).
-fn resolve_bot_exp_award(
+pub(super) fn resolve_bot_exp_award(
     world: &LoadedWorldData,
     level: i32,
     exp: i64,
@@ -8441,6 +8534,7 @@ mod tests {
                     gw_ref,
                     &living.available_geo_regions,
                     &living.tick_geo_loaded,
+                    living.geodata_barriers.as_deref(),
                     (81_200, 148_000, -3_450),
                     (b.target_x, b.target_y, b.target_z),
                 ),
@@ -8480,6 +8574,7 @@ mod tests {
                 Some(&boxed_gw),
                 &living.available_geo_regions,
                 &living.tick_geo_loaded,
+                None,
             ),
             None,
             "ambient stroll must reject all candidates blocked by closed walls"
@@ -8496,6 +8591,7 @@ mod tests {
                 Some(&boxed_gw),
                 &living.available_geo_regions,
                 &living.tick_geo_loaded,
+                None,
             )
             .is_some(),
             "positive control: open plaza bot on boxed_gw must still find an ambient stroll"
@@ -9459,6 +9555,174 @@ mod tests {
     }
 
     #[test]
+    fn newly_spawned_bots_open_afk_shops_before_persist_flush_and_missing_owner_rejected() {
+        struct DropDir(std::path::PathBuf);
+        impl Drop for DropDir {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let dir = std::env::temp_dir().join(format!(
+            "l2-afk-spawn-race-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _dir_guard = DropDir(dir.clone());
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("nodel2.sqlite");
+        let (ws, _) = WorldStore::open(&db_path).unwrap();
+        let store = Arc::new(Mutex::new(ws));
+        let world = LoadedWorldData::minimal_builtin();
+        let spots = vec![BotSpot {
+            key: "giran_spot".to_string(),
+            x: 81_920,
+            y: 148_000,
+            z: -3_466,
+            npc_id: 20_040,
+            npc_name: "GiranMob".to_string(),
+            npc_level: 45.0,
+            npc_exp: 100.0,
+            npc_sp: 10.0,
+            npc_max_hp: 200.0,
+        }];
+        let now = 1_700_000_000_000i64;
+        let mut living = LivingWorld::default();
+        living.spots = spots;
+        living.next_persist_ms = i64::MAX;
+
+        // Queue freshly spawned merchants without running the periodic 15s persist flush.
+        for &seq in &[120u64, 132u64] {
+            living.pending_spawns.push(PendingSpawn {
+                seq,
+                region: "human",
+                local_index: seq,
+                level_hint: Some(45),
+                class_id_override: Some(0),
+            });
+        }
+        living.drain_pending_spawns(&world, &store, now, 78);
+        assert_eq!(living.bots.len(), 2);
+        let spawned_ids: Vec<i64> = living.bots.iter().map(|b| b.id).collect();
+        for bot in &living.bots {
+            assert_eq!(bot.activity, "merchant", "seq={} must spawn as merchant", bot.id);
+        }
+
+        // Positive control 1: bot_life_state rows are persisted immediately on spawn,
+        // before next_persist_ms fires.
+        let persisted_life = store.lock().unwrap().load_bot_life_states();
+        for &id in &spawned_ids {
+            assert!(
+                persisted_life.iter().any(|r| r.character_id == id),
+                "newly spawned bot {id} must have a bot_life_state row immediately"
+            );
+        }
+
+        // Positive control 2: ensure_bot_afk_trade_shops opens & persists AFK shops
+        // immediately on those newly spawned merchants with zero backoff errors.
+        let mut cfg = SimulationConfig::default();
+        cfg.bot_population.enabled = true;
+        living.ensure_bot_afk_trade_shops(&world, &cfg, &store, now + 5_000);
+        let active_shops = store.lock().unwrap().load_active_afk_trade_shops().unwrap();
+        for &id in &spawned_ids {
+            let bot = living.bots.iter().find(|b| b.id == id).unwrap();
+            assert!(
+                bot.afk_shop.is_some(),
+                "newly spawned merchant {id} must open AFK shop before periodic persist flush"
+            );
+            assert_eq!(bot.afk_shop_backoff_until_ms, 0);
+            let shop_id = bot.afk_shop.as_ref().unwrap().shop_id;
+            assert!(
+                active_shops
+                    .iter()
+                    .any(|s| s.id == shop_id && s.owner_id == id && !s.lines.is_empty()),
+                "persisted AFK shop {shop_id} for bot {id} must exist with lines"
+            );
+        }
+
+        // Negative control: a genuinely deleted character (and a nonexistent owner id)
+        // must still be rejected cleanly without panic or partial shop rows.
+        living.pending_spawns.push(PendingSpawn {
+            seq: 144,
+            region: "human",
+            local_index: 144,
+            level_hint: Some(45),
+            class_id_override: Some(0),
+        });
+        living.drain_pending_spawns(&world, &store, now + 5_500, 78);
+        let deleted_id = living.bots.last().unwrap().id;
+        assert_eq!(living.bots.last().unwrap().activity, "merchant");
+        {
+            let conn = rusqlite::Connection::open(&db_path).unwrap();
+            conn.execute("PRAGMA foreign_keys = ON", []).unwrap();
+            let deleted = conn
+                .execute("DELETE FROM characters WHERE id = ?1", rusqlite::params![deleted_id])
+                .unwrap();
+            assert_eq!(deleted, 1);
+            let life_left: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM bot_life_state WHERE characterId = ?1",
+                    rusqlite::params![deleted_id],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(life_left, 0, "ON DELETE CASCADE must remove bot_life_state");
+        }
+        living.ensure_bot_afk_trade_shops(&world, &cfg, &store, now + 6_000);
+        let deleted_after = living.bots.iter().find(|b| b.id == deleted_id).unwrap();
+        assert!(deleted_after.afk_shop.is_none());
+        assert!(
+            deleted_after.afk_shop_backoff_until_ms > now + 6_000,
+            "deleted merchant must hit open_bot_afk_trade_shop error path and enter backoff"
+        );
+        for missing_id in [deleted_id, i64::MAX / 2] {
+            let err = store
+                .lock()
+                .unwrap()
+                .open_bot_afk_trade_shop(
+                    &NewAfkTradeShopSpec {
+                        owner_id: missing_id,
+                        store_type: 1,
+                        title: "Ghost Shop".to_string(),
+                        town: "Giran".to_string(),
+                        loc_x: 81_920,
+                        loc_y: 148_000,
+                        loc_z: -3_466,
+                        head: 0,
+                        package_sale: false,
+                        escrow_adena: 0,
+                        owner_adena_snapshot: None,
+                        lines: vec![NewAfkTradeLineSpec {
+                            self_id: 1463,
+                            name: "Soulshot: D-Grade".to_string(),
+                            count: 10,
+                            price: 15,
+                            enchant: 0,
+                            slot: 0,
+                            stackable: true,
+                        }],
+                    },
+                    now + 6_000,
+                )
+                .unwrap_err();
+            assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+            assert!(
+                err.to_string()
+                    .contains("AFK shop owner missing from characters or bot_life_state"),
+                "unexpected error for missing owner {missing_id}: {err}"
+            );
+        }
+        let shops_after = store.lock().unwrap().load_active_afk_trade_shops().unwrap();
+        assert!(
+            !shops_after
+                .iter()
+                .any(|s| s.owner_id == deleted_id || s.owner_id == i64::MAX / 2),
+            "no AFK shop row may exist for deleted or nonexistent owners"
+        );
+    }
+
+    #[test]
     fn tick_market_settles_persisted_afk_sell_shop_and_conserves_adena() {
         struct DropDir(std::path::PathBuf);
         impl Drop for DropDir {
@@ -9735,5 +9999,181 @@ mod tests {
             "hunting",
             "bot attacker must exit siege activity on end"
         );
+    }
+
+    #[test]
+    fn seeded_lv20_plus_bots_equip_grade_gear_while_lv1_keeps_starter() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 world data");
+        let dir = std::env::temp_dir().join(format!(
+            "l2solo_bot_gear_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("test.sqlite");
+        let (store, _) = WorldStore::open(&db_path).expect("open store");
+        let store = Arc::new(Mutex::new(store));
+
+        // Seed a Lv 39 Dark Mystic -> auto-promotes to Dark Wizard (39) and must
+        // persist D-grade mage weapon & robe (NOT Lv 1 Apprentice gear).
+        let lv39 = make_bot_with_class(
+            &world,
+            &[],
+            &store,
+            10_001,
+            "dark_elf",
+            1,
+            Some(39),
+            1_700_000_000_000,
+            80,
+            Some(38),
+            None,
+            None,
+        )
+        .expect("seed Lv39 Dark Mystic");
+        assert_eq!(lv39.level, 39);
+        assert!(
+            matches!(lv39.class_id, 39 | 42),
+            "expected Dark Wizard (39) or Shillien Oracle (42), got {}",
+            lv39.class_id
+        );
+        let starter_ids: std::collections::HashSet<u32> = world
+            .starter_items_for_class(38)
+            .iter()
+            .map(|s| s.self_id)
+            .collect();
+        let lv39_record = store
+            .lock()
+            .unwrap()
+            .character_by_id(lv39.id)
+            .expect("Lv39 bot DB record");
+        let equipped_39: Vec<&crate::persistence::ItemRecord> =
+            lv39_record.items.iter().filter(|it| it.equipped).collect();
+        assert!(
+            !equipped_39.is_empty(),
+            "Lv39 bot must have persisted equipped gear"
+        );
+        let wpn_39 = equipped_39
+            .iter()
+            .find(|it| it.slot == 7 || it.slot == 14)
+            .expect("Lv39 bot must equip a weapon");
+        assert!(
+            !starter_ids.contains(&wpn_39.self_id),
+            "Lv39 bot must NOT equip Lv1 starter weapon ({} / {})",
+            wpn_39.self_id,
+            wpn_39.name
+        );
+        let wpn_meta_39 = world
+            .static_world
+            .get_item_meta(wpn_39.self_id)
+            .expect("Lv39 weapon item meta");
+        assert_eq!(
+            wpn_meta_39.rank, "d",
+            "Lv39 Dark Wizard weapon must be D-grade, got {} ({})",
+            wpn_meta_39.rank, wpn_39.name
+        );
+        let body_39 = equipped_39
+            .iter()
+            .find(|it| it.slot == 10 || it.slot == 15)
+            .expect("Lv39 bot must equip body armor");
+        assert!(
+            !starter_ids.contains(&body_39.self_id),
+            "Lv39 bot must NOT equip Lv1 starter tunic ({} / {})",
+            body_39.self_id,
+            body_39.name
+        );
+        let body_meta_39 = world
+            .static_world
+            .get_item_meta(body_39.self_id)
+            .expect("Lv39 body item meta");
+        assert_eq!(
+            body_meta_39.rank, "d",
+            "Lv39 Dark Wizard robe must be D-grade, got {} ({})",
+            body_meta_39.rank, body_39.name
+        );
+        assert_eq!(
+            body_meta_39.kind, "Armor.Fabric",
+            "Lv39 Dark Wizard body armor must be robe (Armor.Fabric), got {}",
+            body_meta_39.kind
+        );
+
+        // Positive control: Lv 1 Dark Mystic starter must keep exact Lv 1 starter gear.
+        let lv1 = make_bot_with_class(
+            &world,
+            &[],
+            &store,
+            10_002,
+            "dark_elf",
+            2,
+            Some(1),
+            1_700_000_000_000,
+            80,
+            Some(38),
+            None,
+            None,
+        )
+        .expect("seed Lv1 Dark Mystic");
+        assert_eq!(lv1.level, 1);
+        assert_eq!(lv1.class_id, 38);
+        let lv1_record = store
+            .lock()
+            .unwrap()
+            .character_by_id(lv1.id)
+            .expect("Lv1 bot DB record");
+        let lv1_equipped_ids: std::collections::HashSet<u32> = lv1_record
+            .items
+            .iter()
+            .filter(|it| it.equipped)
+            .map(|it| it.self_id)
+            .collect();
+        let expected_lv1_equipped: std::collections::HashSet<u32> = world
+            .starter_items_for_class(38)
+            .iter()
+            .filter(|s| s.equipped)
+            .map(|s| s.self_id)
+            .collect();
+        assert_eq!(
+            lv1_equipped_ids, expected_lv1_equipped,
+            "Lv1 starter bot must keep exact class starter gear"
+        );
+
+        // Verify all grade tiers for Dark Wizard -> Spellhowler -> Storm Screamer lineage
+        // and confirm epic raid-boss jewels (6656..=6662) are never seeded onto bots.
+        for (cid, level, expected_rank) in [
+            (39u32, 25i32, "d"),
+            (39, 39, "d"),
+            (40, 45, "c"),
+            (40, 55, "b"),
+            (40, 68, "a"),
+            (110, 78, "s"),
+        ] {
+            let specs =
+                crate::game_server::bots::bot_visibility::bot_grade_gear_specs(&world, cid, level);
+            assert!(
+                !specs.iter().any(|s| (6656..=6662).contains(&s.self_id)),
+                "class {cid} Lv{level} must never seed epic boss jewels (6656..=6662)"
+            );
+            let wpn = specs
+                .iter()
+                .find(|s| {
+                    world
+                        .item_wire
+                        .get(&s.self_id)
+                        .is_some_and(|w| w.slot == 7 || w.slot == 14)
+                })
+                .unwrap_or_else(|| panic!("expected weapon for class {cid} Lv{level}"));
+            let meta = world.static_world.get_item_meta(wpn.self_id).unwrap();
+            assert_eq!(
+                meta.rank, expected_rank,
+                "class {cid} Lv{level} weapon {} expected {expected_rank}-grade, got {}",
+                wpn.name, meta.rank
+            );
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

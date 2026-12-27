@@ -4,6 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 
+use crate::c4_map::CompletenessMapSummary;
 use crate::checker::{
     BuildCheckResult, FormalCheckResult, FormalChecksResult, Pillar1Result, BOT_CRATES,
 };
@@ -45,6 +46,7 @@ pub struct FullReport {
     pub overall_status: String,
     pub options: ReportOptions,
     pub pillars: Pillars,
+    pub completeness_map: CompletenessMapSummary,
 }
 
 /// Formats an optional latency in milliseconds to 3 decimals, or `"n/a"` if absent/non-finite.
@@ -172,6 +174,14 @@ pub fn format_human_report(report: &FullReport) -> String {
         reg_parts.push(format!("ERRORS: {}", reg_val.errors.join("; ")));
     }
 
+    let aeneas_details = report
+        .pillars
+        .pillar1
+        .aeneas
+        .iter()
+        .map(|c| format!("{}={}", c.name, c.status))
+        .collect::<Vec<_>>()
+        .join(", ");
     let kani_details = report
         .pillars
         .formal
@@ -204,6 +214,16 @@ pub fn format_human_report(report: &FullReport) -> String {
             "Pillar 1 (Lean c4-spec)",
             report.pillars.pillar1.lean.status.as_str(),
             report.pillars.pillar1.lean.reason.clone(),
+        ),
+        (
+            "Pillar 1 (Lean c4-ref)",
+            report.pillars.pillar1.refinement.status.as_str(),
+            report.pillars.pillar1.refinement.reason.clone(),
+        ),
+        (
+            "Pillar 1 (Lean Aeneas)",
+            summarize_formal_group(&report.pillars.pillar1.aeneas),
+            aeneas_details,
         ),
         (
             "Pillar 2 (Kani Protocol)",
@@ -268,6 +288,21 @@ pub fn format_human_report(report: &FullReport) -> String {
         "Remaining not-executed ({}): {}",
         conf.not_executed_count,
         conf.not_executed_rules.join(", ")
+    ));
+
+    lines.push(String::new());
+    let cm = &report.completeness_map;
+    lines.push(format!(
+        "C4 Completeness Map:     c4ParityComplete={}, e2eReadiness={:.1}% ({}/{} green; red={}, stub={}, smoke={}, blind={}, jsDebt={})",
+        cm.c4_parity_complete,
+        cm.e2e_readiness_pct,
+        cm.verified_e2e_green,
+        cm.total_contracts,
+        cm.oracle_ready_red,
+        cm.stub_bypassable,
+        cm.smoke_only,
+        cm.blind,
+        cm.remaining_js_scripts_count,
     ));
 
     lines.push(String::new());

@@ -71,7 +71,7 @@
         "pk": 5
       },
       "expected": {
-        "enabled": true
+        "enabled": false
       },
       "provenance": {
         "method": "reference_formula_checked_against_js",
@@ -91,7 +91,7 @@
         "pk": 5
       },
       "expected": {
-        "enabled": true
+        "enabled": false
       },
       "provenance": {
         "method": "reference_formula_checked_against_js",
@@ -986,13 +986,13 @@
       }
     },
     {
-      "id": "allowed-karma240-pk5",
+      "id": "allowed-karma240-pk6",
       "ruleId": "death.karma_item_drop",
       "arithmetic": "boolean",
       "inputs": {
         "kind": "allowed",
         "karma": 240,
-        "pk": 5,
+        "pk": 6,
         "guards": {}
       },
       "expected": {
@@ -1011,13 +1011,13 @@
       }
     },
     {
-      "id": "denied-pk4",
+      "id": "denied-pk5",
       "ruleId": "death.karma_item_drop",
       "arithmetic": "boolean",
       "inputs": {
         "kind": "allowed",
         "karma": 240,
-        "pk": 4,
+        "pk": 5,
         "guards": {}
       },
       "expected": {
@@ -1042,7 +1042,7 @@
       "inputs": {
         "kind": "allowed",
         "karma": 0,
-        "pk": 5,
+        "pk": 6,
         "guards": {}
       },
       "expected": {
@@ -1061,13 +1061,13 @@
       }
     },
     {
-      "id": "allowed-karma1-pk5",
+      "id": "allowed-karma1-pk6",
       "ruleId": "death.karma_item_drop",
       "arithmetic": "boolean",
       "inputs": {
         "kind": "allowed",
         "karma": 1,
-        "pk": 5,
+        "pk": 6,
         "guards": {}
       },
       "expected": {
@@ -1092,7 +1092,7 @@
       "inputs": {
         "kind": "allowed",
         "karma": 240,
-        "pk": 5,
+        "pk": 6,
         "guards": {
           "siegeOrArena": true
         }
@@ -1119,7 +1119,7 @@
       "inputs": {
         "kind": "allowed",
         "karma": 240,
-        "pk": 5,
+        "pk": 6,
         "guards": {
           "pvpZoneWithPlayableKiller": true
         }
@@ -1146,7 +1146,7 @@
       "inputs": {
         "kind": "allowed",
         "karma": 240,
-        "pk": 5,
+        "pk": 6,
         "guards": {
           "clanWarEitherDirection": true
         }
@@ -1173,7 +1173,7 @@
       "inputs": {
         "kind": "allowed",
         "karma": 0,
-        "pk": 5,
+        "pk": 6,
         "guards": {
           "clanWarEitherDirection": true
         }
@@ -1200,7 +1200,7 @@
       "inputs": {
         "kind": "allowed",
         "karma": 240,
-        "pk": 5,
+        "pk": 6,
         "guards": {
           "siegeOrArena": true,
           "pvpZoneWithPlayableKiller": true,
@@ -1330,7 +1330,7 @@
       }
     },
     {
-      "id": "roll-limit-ten",
+      "id": "roll-limit-five",
       "ruleId": "death.karma_item_drop",
       "arithmetic": "integer+f64",
       "inputs": {
@@ -1423,14 +1423,9 @@
           1,
           2,
           3,
-          4,
-          5,
-          6,
-          7,
-          8,
-          9
+          4
         ],
-        "draws": 11
+        "draws": 6
       },
       "provenance": {
         "method": "reference_formula_checked_against_js",

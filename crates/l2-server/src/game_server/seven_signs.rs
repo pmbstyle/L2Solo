@@ -8,13 +8,16 @@ use l2_c4_protocol::ssq_status::{
     encode_ssq_status_page2, encode_ssq_status_page3, encode_ssq_status_page4,
 };
 
+use l2_hot_combat_core::{is_effect_active, EffectKind};
 use l2_hot_world_core::{
     EntitySpec, FLAG_ALIVE, FLAG_FESTIVAL_MEMBER, FLAG_FESTIVAL_MOB, FLAG_FESTIVAL_SWARM,
     FLAG_HOSTILE, FLAG_NPC,
 };
 use l2_siege_core::seven_signs::{
     self as ssq_core, compute_standings, strife_owner, FestivalRecord, SsqPlayerRecord,
-    FESTIVAL_FEES, FESTIVAL_LEVELS, FESTIVAL_POINTS, SIDE_DAWN, SIDE_DUSK,
+    FESTIVAL_FEES, FESTIVAL_LEVELS, FESTIVAL_POINTS, GNOSIS_NPC_ORATOR, GNOSIS_NPC_PREACHER,
+    MAMMON_NPC_BLACKSMITH, MAMMON_NPC_BLACK_MARKETEER, MAMMON_NPC_CATA_GK, MAMMON_NPC_MERCHANT,
+    MAMMON_NPC_NECRO_GK, SIDE_DAWN, SIDE_DUSK,
 };
 pub(super) use l2_siege_core::seven_signs::{SSQ_COMPETE, SSQ_PREPARE, SSQ_RESULTS, SSQ_VALIDATE};
 
@@ -30,11 +33,8 @@ const FESTIVAL_MOB_RESPAWN_DELAY_MS: i64 = 60_000;
 const FESTIVAL_OFFERING_PER_MOB: i64 = 1;
 const FESTIVAL_REGISTER_RANGE: f64 = 500.0;
 const FESTIVAL_SCORE_RANGE: f64 = 1300.0;
-const MAMMON_NPC_BLACK_MARKETEER: u32 = 8092;
-const MAMMON_NPC_NECRO_GK: u32 = 8111;
-const MAMMON_NPC_CATA_GK: u32 = 8112;
-const MAMMON_NPC_MERCHANT: u32 = 8113;
-const MAMMON_NPC_BLACKSMITH: u32 = 8126;
+const SSQ_BLESSING_EFFECT_KEY: &str = "seven_signs";
+const SSQ_BLESSING_EFFECT_LEVEL: i32 = 2;
 
 const PERIOD_MESSAGES: [i32; 4] = [1183, 1176, 1184, 1177];
 const SEAL_NAMES: [&str; 4] = ["Closed", "Avarice", "Gnosis", "Strife"];
@@ -104,10 +104,11 @@ pub(super) struct SevenSignsState {
     pub festival_pots: HashMap<u8, i64>,
     pub festival_rounds: HashMap<String, ActiveFestivalRound>,
     pub festival_mob_tags: HashMap<u32, ssq_core::FestivalTag>,
-    pub pending_prize_splits: Vec<(i32, u8, Vec<(i64, i64)>, i64)>,
+    pub pending_prize_batches: Vec<(i32, Vec<(u8, Vec<(i64, i64)>)>, Vec<(u8, i64)>)>,
     pub pending_cleanup_npcs: Vec<u32>,
     pub pending_cleanup_members: Vec<i64>,
     pub last_festival_tick_ms: i64,
+    pub mammon_npcs: Vec<(u32, u32)>,
 }
 
 /// `Rules.periods[period]`.
@@ -180,31 +181,28 @@ impl SevenSignsState {
                 self.winner = outcome.winner;
                 self.previous_owners = Some(self.owners);
                 self.owners = outcome.owners;
-                // Winning-side festival prize pots are paid exclusively through
-                // `seven_signs_festival_prizes` (claimed at the Festival Guide)
+                // Winning-side festival prize pots (including pooled losing/tied
+                // bracket fees weighted by `FESTIVAL_POINTS`) are paid exclusively
+                // through `seven_signs_festival_prizes` (claimed at the Festival Guide)
                 // and must not also be credited into `SsqPlayer::bonus`.
                 if self.winner != 0 {
-                    for (&bracket, rec) in &fest_records {
-                        let pot = self.festival_pots.get(&bracket).copied().unwrap_or(0);
-                        let split = ssq_core::compute_festival_prize_split(
-                            pot,
-                            rec.members.len() as i64,
-                            self.winner,
-                            rec.side,
-                        );
-                        if split.eligible && split.share > 0 {
-                            let shares: Vec<(i64, i64)> =
-                                rec.members.iter().map(|&m| (m, split.share)).collect();
-                            self.pending_prize_splits.push((
-                                self.cycle,
-                                bracket,
-                                shares,
-                                split.pot_residual,
-                            ));
-                            if let Some(p) = self.festival_pots.get_mut(&bracket) {
-                                *p = split.pot_residual;
-                            }
-                        }
+                    let by_side = self.core_festival_records_by_side();
+                    let pool_out = ssq_core::compute_festival_pool_payouts(
+                        self.winner,
+                        &self.festival_pots.iter().map(|(&k, &v)| (k, v)).collect(),
+                        &by_side,
+                    );
+                    let mut payouts: Vec<(u8, Vec<(i64, i64)>)> = Vec::new();
+                    for (bracket, (shares, _res)) in pool_out.winning_payouts {
+                        payouts.push((bracket, shares));
+                    }
+                    let mut residuals: Vec<(u8, i64)> = Vec::new();
+                    for (bracket, res) in pool_out.residual_pots {
+                        self.festival_pots.insert(bracket, res);
+                        residuals.push((bracket, res));
+                    }
+                    if !payouts.is_empty() || !residuals.is_empty() {
+                        self.pending_prize_batches.push((self.cycle, payouts, residuals));
                     }
                 }
             } else {
@@ -251,25 +249,43 @@ impl SevenSignsState {
         self.festival_mob_tags.clear();
     }
 
-    fn core_festival_records(&self) -> std::collections::BTreeMap<u8, FestivalRecord> {
-        let mut best: std::collections::BTreeMap<u8, FestivalRecord> =
-            std::collections::BTreeMap::new();
-        for (&(bracket, side), entry) in &self.festival_scores {
-            if entry.score <= 0 || !matches!(side, SIDE_DUSK | SIDE_DAWN) {
-                continue;
-            }
-            let replace = best
-                .get(&bracket)
-                .is_none_or(|prev| entry.score > prev.score);
-            if replace {
-                best.insert(
-                    bracket,
+    fn core_festival_records_by_side(&self) -> std::collections::BTreeMap<(u8, u8), FestivalRecord> {
+        self.festival_scores
+            .iter()
+            .filter(|((_, side), entry)| entry.score > 0 && matches!(*side, SIDE_DUSK | SIDE_DAWN))
+            .map(|(&(bracket, side), entry)| {
+                (
+                    (bracket, side),
                     FestivalRecord {
                         side,
                         members: entry.members.clone(),
                         score: entry.score,
                     },
-                );
+                )
+            })
+            .collect()
+    }
+
+    fn core_festival_records(&self) -> std::collections::BTreeMap<u8, FestivalRecord> {
+        let mut best: std::collections::BTreeMap<u8, FestivalRecord> =
+            std::collections::BTreeMap::new();
+        let by_side = self.core_festival_records_by_side();
+        for idx in 0..FESTIVAL_POINTS.len() {
+            let Ok(bracket) = u8::try_from(idx) else {
+                break;
+            };
+            let dusk = by_side.get(&(bracket, SIDE_DUSK));
+            let dawn = by_side.get(&(bracket, SIDE_DAWN));
+            let ds = dusk.map_or(0, |r| r.score);
+            let dw = dawn.map_or(0, |r| r.score);
+            if ds > dw {
+                if let Some(r) = dusk {
+                    best.insert(bracket, r.clone());
+                }
+            } else if dw > ds {
+                if let Some(r) = dawn {
+                    best.insert(bracket, r.clone());
+                }
             }
         }
         best
@@ -301,19 +317,19 @@ impl SevenSignsState {
     }
 
     pub(super) fn flush_pending_prizes(&mut self, store: &Arc<Mutex<WorldStore>>) {
-        if self.pending_prize_splits.is_empty() {
+        if self.pending_prize_batches.is_empty() {
             return;
         }
-        let pending = std::mem::take(&mut self.pending_prize_splits);
+        let pending = std::mem::take(&mut self.pending_prize_batches);
         let Ok(mut st) = store.lock() else {
-            self.pending_prize_splits = pending;
+            self.pending_prize_batches = pending;
             return;
         };
-        for (cycle, bracket, shares, residual_pot) in pending {
-            if let Err(err) = st.upsert_festival_prizes(cycle, bracket, &shares, Some(residual_pot)) {
-                eprintln!("[seven-signs] failed to persist festival prizes cycle={cycle} bracket={bracket}: {err}");
-                self.pending_prize_splits
-                    .push((cycle, bracket, shares, residual_pot));
+        for (cycle, payouts, residuals) in pending {
+            if let Err(err) = st.upsert_festival_prizes_batch_atomic(cycle, &payouts, &residuals) {
+                eprintln!("[seven-signs] failed to persist festival prize batch cycle={cycle}: {err}");
+                self.pending_prize_batches
+                    .push((cycle, payouts, residuals));
             }
         }
     }
@@ -349,17 +365,20 @@ impl SevenSignsState {
     fn status_page1(&self, actor_id: i64, now_ms: i64) -> Vec<u8> {
         let p = self.players.get(&actor_id).cloned().unwrap_or_default();
         let (dusk_team, dawn_team) = self.team_standings();
-        let dusk_stones = dusk_team.stones as i32;
-        let dawn_stones = dawn_team.stones as i32;
+        let dusk_stones = i32::try_from(dusk_team.stones.clamp(0, i64::from(i32::MAX))).unwrap_or(i32::MAX);
+        let dawn_stones = i32::try_from(dawn_team.stones.clamp(0, i64::from(i32::MAX))).unwrap_or(i32::MAX);
         let dusk_fest = dusk_team.festival.clamp(0, i64::from(i32::MAX)) as i32;
         let dawn_fest = dawn_team.festival.clamp(0, i64::from(i32::MAX)) as i32;
         let dusk_total = dusk_team.total.clamp(0, i64::from(i32::MAX)) as i32;
         let dawn_total = dawn_team.total.clamp(0, i64::from(i32::MAX)) as i32;
-        let total = dusk_total + dawn_total;
-        let dusk_percent = if total > 0 {
-            (100.0 * dusk_total as f64 / total as f64).round() as u8
+        let total = i64::from(dusk_total) + i64::from(dawn_total);
+        let (dusk_percent, dawn_percent) = if total > 0 {
+            (
+                u8::try_from(((i64::from(dusk_total) * 100) / total).clamp(0, 100)).unwrap_or(0),
+                u8::try_from(((i64::from(dawn_total) * 100) / total).clamp(0, 100)).unwrap_or(0),
+            )
         } else {
-            50
+            (0, 0)
         };
         let remaining = if timefmt::utc_day(self.next_ms) == timefmt::utc_day(now_ms) {
             1287
@@ -384,7 +403,7 @@ impl SevenSignsState {
             dawn_stone_score: dawn_stones,
             dawn_festival_score: dawn_fest,
             dawn_total_score: dawn_total,
-            dawn_percent: 100u8.saturating_sub(dusk_percent),
+            dawn_percent,
         };
         encode_ssq_status(&params)
     }
@@ -404,8 +423,19 @@ impl SevenSignsState {
     }
 
     fn status_page3(&self) -> Vec<u8> {
+        let (dusk_team, dawn_team) = self.team_standings();
         let owners = [self.owners[1], self.owners[2], self.owners[3]];
-        encode_ssq_status_page3(self.period, owners, [0; 3], [0; 3])
+        let dusk_pct = [
+            u8::try_from(dusk_team.percent[1].clamp(0, 100)).unwrap_or(0),
+            u8::try_from(dusk_team.percent[2].clamp(0, 100)).unwrap_or(0),
+            u8::try_from(dusk_team.percent[3].clamp(0, 100)).unwrap_or(0),
+        ];
+        let dawn_pct = [
+            u8::try_from(dawn_team.percent[1].clamp(0, 100)).unwrap_or(0),
+            u8::try_from(dawn_team.percent[2].clamp(0, 100)).unwrap_or(0),
+            u8::try_from(dawn_team.percent[3].clamp(0, 100)).unwrap_or(0),
+        ];
+        encode_ssq_status_page3(self.period, owners, dusk_pct, dawn_pct)
     }
 
     fn status_page4(&self, page: u8) -> Vec<u8> {
@@ -490,8 +520,42 @@ fn is_mammon_npc(npc_self_id: u32) -> bool {
     )
 }
 
+fn is_gnosis_priest_npc(npc_self_id: u32) -> bool {
+    matches!(npc_self_id, GNOSIS_NPC_PREACHER | GNOSIS_NPC_ORATOR)
+}
+
 fn controls_seal(state: &SevenSignsState, seal: u8) -> bool {
     state.winner != 0 && state.owners[usize::from(seal)] == state.winner
+}
+
+fn gnosis_priest_html(state: &SevenSignsState, npc_self_id: u32, npc_name: &str) -> String {
+    let message = if npc_self_id == GNOSIS_NPC_ORATOR {
+        "I bless nearby members of the winning faction."
+    } else {
+        "I curse nearby members of the defeated faction."
+    };
+    let seal_owners = (1..=3)
+        .map(|seal| {
+            format!(
+                "{}: {}",
+                SEAL_NAMES[seal],
+                SIDE_NAMES[usize::from(state.owners[seal].min(2))]
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" / ");
+    let winner = SIDE_NAMES[usize::from(state.winner.min(2))];
+    let active_note = if state.period == SSQ_VALIDATE && controls_seal(state, ssq_core::SEAL_GNOSIS)
+    {
+        "The effect is automatic and lasts 20 minutes."
+    } else {
+        "My power awakens only during Seal Validation when the winning side controls the Seal of Gnosis."
+    };
+    format!(
+        "<html><body><font color=\"LEVEL\">{}</font><br>{message}<br>{active_note}<br>Winner: {winner}<br>{seal_owners}<br>{}</body></html>",
+        escape_html(npc_name),
+        link("home", "Refresh"),
+    )
 }
 
 fn escape_html(value: &str) -> String {
@@ -1144,6 +1208,397 @@ pub(super) fn drain_pending_festival_cleanup(
     }
 }
 
+fn mammon_spawn_coords(world_data: &LoadedWorldData, self_id: u32) -> Option<(i32, i32, i32, i32)> {
+    for area in &world_data.seven_signs_npcs {
+        for def in &area.spawns {
+            if def.self_id == self_id {
+                if let Some(pt) = def.coords.first() {
+                    return Some((pt.loc_x, pt.loc_y, pt.loc_z, pt.head));
+                }
+            }
+        }
+    }
+    match self_id {
+        MAMMON_NPC_MERCHANT => Some((-52_172, 78_884, -4_741, 0)),
+        MAMMON_NPC_BLACKSMITH => Some((-19_360, 13_278, -4_901, 0)),
+        _ => None,
+    }
+}
+
+fn gnosis_spawn_coords(world_data: &LoadedWorldData, self_id: u32) -> Vec<(i32, i32, i32, i32)> {
+    let mut coords = Vec::new();
+    for area in &world_data.seven_signs_npcs {
+        for def in &area.spawns {
+            if def.self_id == self_id {
+                for pt in &def.coords {
+                    coords.push((pt.loc_x, pt.loc_y, pt.loc_z, pt.head));
+                }
+            }
+        }
+    }
+    coords
+}
+
+#[allow(clippy::too_many_arguments)]
+fn spawn_dynamic_ssq_npc(
+    world_data: &LoadedWorldData,
+    state: &mut WorldState,
+    self_id: u32,
+    fallback_name: &str,
+    x: i32,
+    y: i32,
+    z: i32,
+    head: i32,
+    now_u64: u64,
+    aoi_radius: f64,
+    show_monster_level: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> Option<u32> {
+    let tmpl = world_data
+        .npc_templates
+        .get(&self_id)
+        .cloned()
+        .unwrap_or_else(|| {
+            std::sync::Arc::new(super::rift::synthetic_npc_template(
+                self_id,
+                fallback_name,
+                "",
+                "Npc",
+            ))
+        });
+    let npc_id = state.npc_world.allocate_id();
+    let max_hp = tmpl.effective_max_hp() as f32;
+    let spec = EntitySpec {
+        entity_id: npc_id,
+        flags: FLAG_ALIVE | FLAG_NPC,
+        hp: max_hp,
+        max_hp,
+        mp: tmpl.max_mp as f32,
+        max_mp: tmpl.max_mp as f32,
+        cp: 0.0,
+        max_cp: 0.0,
+        hp_regen: 0.0,
+        mp_regen: 0.0,
+        cp_regen: 0.0,
+        x: x as f32,
+        y: y as f32,
+        z: z as f32,
+        move_speed: tmpl.walk_spd as f32,
+        aggro_radius: 0.0,
+        aggro_eligible_at_ms: now_u64,
+        lod_tier: 0,
+    };
+    if state.hot_world.upsert_entity(spec).is_err() {
+        return None;
+    }
+    state.aoi_grid.upsert(npc_id, f64::from(x), f64::from(y));
+    state.npc_world.npcs.insert(
+        npc_id,
+        NpcInstance {
+            id: npc_id,
+            template: tmpl,
+            blueprint: None,
+            head,
+            dead: false,
+            state_run: false,
+            show_summon_animation: false,
+            state_attack: false,
+            combat: None,
+            spoil: None,
+            sown: None,
+            home_x: x,
+            home_y: y,
+            home_z: z,
+        },
+    );
+    super::aoi::notify_npc_spawned_to_nearby(
+        state,
+        npc_id,
+        f64::from(x),
+        f64::from(y),
+        aoi_radius,
+        show_monster_level,
+        outbound,
+    );
+    Some(npc_id)
+}
+
+/// Spawns Merchant of Mammon (`8113`, Seal of Avarice), Blacksmith of Mammon
+/// (`8126`, Seal of Gnosis), Preacher of Doom (`8093`, Seal of Gnosis), and
+/// Orator of Revelations (`8094`, Seal of Gnosis) dynamically during Seal
+/// Validation (`SSQ_VALIDATE`), and despawns them once Seal Validation ends or
+/// seal control is lost.
+fn sync_mammon_npcs(
+    world_data: &LoadedWorldData,
+    state: &mut WorldState,
+    aoi_radius: f64,
+    show_monster_level: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let validating = state.sim.seven_signs.period == SSQ_VALIDATE && state.sim.seven_signs.winner != 0;
+    let want_merchant = validating && controls_seal(&state.sim.seven_signs, ssq_core::SEAL_AVARICE);
+    let want_gnosis = validating && controls_seal(&state.sim.seven_signs, ssq_core::SEAL_GNOSIS);
+
+    let mut keep = Vec::new();
+    let mut despawn = Vec::new();
+    for (obj_id, self_id) in std::mem::take(&mut state.sim.seven_signs.mammon_npcs) {
+        let still_wanted = (self_id == MAMMON_NPC_MERCHANT && want_merchant)
+            || (matches!(
+                self_id,
+                MAMMON_NPC_BLACKSMITH | GNOSIS_NPC_PREACHER | GNOSIS_NPC_ORATOR
+            ) && want_gnosis);
+        if still_wanted {
+            keep.push((obj_id, self_id));
+        } else {
+            despawn.push(obj_id);
+        }
+    }
+    if !despawn.is_empty() {
+        despawn_festival_npcs(state, &despawn, outbound);
+    }
+
+    let now_u64 = state.wall_clock.now_ms();
+    for (wanted, self_id, fallback_name) in [
+        (want_merchant, MAMMON_NPC_MERCHANT, "Merchant of Mammon"),
+        (want_gnosis, MAMMON_NPC_BLACKSMITH, "Blacksmith of Mammon"),
+    ] {
+        if !wanted || keep.iter().any(|&(_, sid)| sid == self_id) {
+            continue;
+        }
+        let Some((x, y, z, head)) = mammon_spawn_coords(world_data, self_id) else {
+            continue;
+        };
+        if let Some(npc_id) = spawn_dynamic_ssq_npc(
+            world_data,
+            state,
+            self_id,
+            fallback_name,
+            x,
+            y,
+            z,
+            head,
+            now_u64,
+            aoi_radius,
+            show_monster_level,
+            outbound,
+        ) {
+            keep.push((npc_id, self_id));
+        }
+    }
+    if want_gnosis {
+        for (self_id, fallback_name) in [
+            (GNOSIS_NPC_PREACHER, "Preacher of Doom"),
+            (GNOSIS_NPC_ORATOR, "Orator of Revelations"),
+        ] {
+            if keep.iter().any(|&(_, sid)| sid == self_id) {
+                continue;
+            }
+            for (x, y, z, head) in gnosis_spawn_coords(world_data, self_id) {
+                if let Some(npc_id) = spawn_dynamic_ssq_npc(
+                    world_data,
+                    state,
+                    self_id,
+                    fallback_name,
+                    x,
+                    y,
+                    z,
+                    head,
+                    now_u64,
+                    aoi_radius,
+                    show_monster_level,
+                    outbound,
+                ) {
+                    keep.push((npc_id, self_id));
+                }
+            }
+        }
+    }
+    state.sim.seven_signs.mammon_npcs = keep;
+}
+
+fn priest_blessing_spec(
+    effect_id: i32,
+) -> Option<(&'static str, EffectKind, &'static str, Vec<(String, f64)>)> {
+    let spec = ssq_core::ssq_priest_blessing_spec(effect_id)?;
+    let kind = if spec.is_debuff {
+        EffectKind::Debuff
+    } else {
+        EffectKind::Buff
+    };
+    let stats = spec
+        .stats
+        .iter()
+        .map(|&(k, v)| (k.to_string(), v))
+        .collect();
+    Some((spec.name, kind, spec.category, stats))
+}
+
+/// Applies Seven Signs Orator (`8094`, winner buff) / Preacher (`8093`, loser curse)
+/// proximity effects (`seven_signs.priest_blessing`, skills `4361`/`4362`/`4364`/`4365`)
+/// to in-world registered players during Seal Validation when the winner holds Gnosis.
+fn tick_priest_blessings(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let period = state.sim.seven_signs.period;
+    let winner = state.sim.seven_signs.winner;
+    let controls_gnosis =
+        period == SSQ_VALIDATE && controls_seal(&state.sim.seven_signs, ssq_core::SEAL_GNOSIS);
+    if !controls_gnosis {
+        return;
+    }
+    let mut preacher_pts: Vec<(i32, i32, i32)> = Vec::new();
+    let mut orator_pts: Vec<(i32, i32, i32)> = Vec::new();
+    for &(obj_id, self_id) in &state.sim.seven_signs.mammon_npcs {
+        if !matches!(self_id, GNOSIS_NPC_PREACHER | GNOSIS_NPC_ORATOR) {
+            continue;
+        }
+        let Some(npc) = state.npc_world.npcs.get(&obj_id) else {
+            continue;
+        };
+        if npc.dead {
+            continue;
+        }
+        let pt = (npc.home_x, npc.home_y, npc.home_z);
+        if self_id == GNOSIS_NPC_PREACHER {
+            preacher_pts.push(pt);
+        } else {
+            orator_pts.push(pt);
+        }
+    }
+    if preacher_pts.is_empty() && orator_pts.is_empty() {
+        return;
+    }
+    let now_u64 = state.wall_clock.now_ms();
+    let conn_ids: Vec<u64> = state
+        .sessions
+        .iter()
+        .filter(|(_, s)| s.phase == ConnPhase::InWorld && s.actor.is_some())
+        .map(|(&cid, _)| cid)
+        .collect();
+    for conn_id in conn_ids {
+        let Some((char_id, class_id, already_has)) = state.sessions.get(&conn_id).and_then(|s| {
+            let a = s.actor.as_ref()?;
+            let has = s.effects.iter().any(|e| {
+                is_effect_active(e.expires_at_ms, now_u64)
+                    && (e.key == SSQ_BLESSING_EFFECT_KEY
+                        || matches!(
+                            e.id as i32,
+                            ssq_core::SSQ_BLESSING_LOSER_FIGHTER
+                                | ssq_core::SSQ_BLESSING_LOSER_MAGE
+                                | ssq_core::SSQ_BLESSING_WINNER_FIGHTER
+                                | ssq_core::SSQ_BLESSING_WINNER_MAGE
+                        ))
+            });
+            Some((a.char_id, a.class_id, has))
+        }) else {
+            continue;
+        };
+        let player_side = state
+            .sim
+            .seven_signs
+            .players
+            .get(&char_id)
+            .map_or(0, |p| p.side);
+        if !matches!(player_side, SIDE_DUSK | SIDE_DAWN) {
+            continue;
+        }
+        let Some(snap) = state.hot_world.get_entity(char_id as u32) else {
+            continue;
+        };
+        if (snap.flags & FLAG_ALIVE) == 0 || super::olympiad::is_olympiad_locked(state, char_id) {
+            continue;
+        }
+        let target_pts = if player_side == winner {
+            &orator_pts
+        } else {
+            &preacher_pts
+        };
+        let min_dist = target_pts
+            .iter()
+            .map(|&(nx, ny, nz)| {
+                let dx = f64::from(snap.x) - f64::from(nx);
+                let dy = f64::from(snap.y) - f64::from(ny);
+                let dz = f64::from(snap.z) - f64::from(nz);
+                (dx * dx + dy * dy + dz * dz).sqrt()
+            })
+            .fold(f64::INFINITY, f64::min);
+        let mage = u32::try_from(class_id).ok().is_some_and(|cid| {
+            matches!(crate::data_loader::class_lineage(cid).first(), Some(10 | 25 | 38 | 49))
+        });
+        let (applies, effect_id, duration_ms) = ssq_core::evaluate_ssq_priest_blessing(
+            i64::from(period),
+            controls_gnosis,
+            i64::from(player_side),
+            i64::from(winner),
+            min_dist,
+            already_has,
+            mage,
+        );
+        if !applies {
+            continue;
+        }
+        let Some(eff_id) = effect_id else {
+            continue;
+        };
+        let Some((name, kind, category, stats)) = priest_blessing_spec(eff_id) else {
+            continue;
+        };
+        let incoming = super::effects::ActiveEffect {
+            key: SSQ_BLESSING_EFFECT_KEY.to_string(),
+            id: eff_id as u32,
+            level: SSQ_BLESSING_EFFECT_LEVEL,
+            name: name.to_string(),
+            kind,
+            category: category.to_string(),
+            stack_family: Some(SSQ_BLESSING_EFFECT_KEY.to_string()),
+            stack_order: f64::from(SSQ_BLESSING_EFFECT_LEVEL),
+            dispellable: false,
+            toggle: false,
+            stats,
+            conditional_stats: Vec::new(),
+            bool_stats: Vec::new(),
+            dot: None,
+            hot: None,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: 0,
+            expires_at_ms: Some(now_u64.saturating_add(duration_ms.max(0) as u64)),
+            sequence: 0,
+        };
+        let mut next_seq = state.npc_world.next_effect_seq;
+        let applied_json = state.sessions.get_mut(&conn_id).and_then(|s| {
+            let removed = super::effects::apply_to_store(
+                &mut s.effects,
+                &mut next_seq,
+                incoming,
+                now_u64,
+            )?;
+            let _ = removed;
+            s.next_effect_expiry_ms = super::effects::next_expiry_ms(&s.effects);
+            Some(super::effects::serialize_effects_json(&s.effects, now_u64))
+        });
+        state.npc_world.next_effect_seq = next_seq;
+        let Some(effects_json) = applied_json else {
+            continue;
+        };
+        if let Ok(mut st) = store.lock() {
+            let _ = st.save_character_effects(char_id, &effects_json);
+        }
+        super::effects::refresh_player_after_effect_change(
+            world_data,
+            store,
+            state,
+            conn_id,
+            now_u64,
+            true,
+            outbound,
+        );
+    }
+}
+
 /// Handles a lethal hit on a festival mob via `ssq_core::evaluate_festival_kill`.
 /// Awards Blood Offerings (`5901`) and increments `round.offerings_earned` without
 /// double-counting `round.score` (score is credited strictly on `festival submit-score`).
@@ -1336,6 +1791,8 @@ pub(super) fn tick_festival_rounds(
     state.sim.seven_signs.hydrate_from_store(store);
     state.sim.seven_signs.flush_pending_prizes(store);
     drain_pending_festival_cleanup(state, outbound);
+    sync_mammon_npcs(world_data, state, aoi_radius, show_monster_level, outbound);
+    tick_priest_blessings(world_data, store, state, outbound);
 
     let keys: Vec<String> = state
         .sim
@@ -1544,13 +2001,8 @@ pub(super) fn seven_signs_npc_talk(
         send_npc_html(&mut state.sessions, conn_id, npc_object_id, &html, outbound);
         return true;
     }
-    if let Some(castle_id) = chamberlain_castle_id(npc_self_id) {
-        let issued = store
-            .lock()
-            .ok()
-            .and_then(|st| st.ssq_certificates_issued(castle_id, state.sim.seven_signs.cycle).ok())
-            .unwrap_or(0);
-        let html = chamberlain_cert_html(npc_name, castle_id, issued, "");
+    if is_gnosis_priest_npc(npc_self_id) {
+        let html = gnosis_priest_html(&state.sim.seven_signs, npc_self_id, npc_name);
         send_npc_html(&mut state.sessions, conn_id, npc_object_id, &html, outbound);
         return true;
     }
@@ -1647,7 +2099,25 @@ pub(super) fn seven_signs_bypass(
             if let Some(side) = side {
                 let html = dialog_html(&state.sim.seven_signs, &cfg, &npc_name, side, actor_id);
                 send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
+            } else if is_gnosis_priest_npc(npc_self) {
+                let html = gnosis_priest_html(&state.sim.seven_signs, npc_self, &npc_name);
+                send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
             }
+        }
+        "certificate_menu" => {
+            let Some(castle_id) = chamberlain_castle_id(npc_self) else {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            };
+            let issued = runtime
+                .store
+                .lock()
+                .ok()
+                .and_then(|st| st.ssq_certificates_issued(castle_id, state.sim.seven_signs.cycle).ok())
+                .unwrap_or(0);
+            let html = chamberlain_cert_html(&npc_name, castle_id, issued, "");
+            send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
         }
         "certificate" => {
             let Some(castle_id) = chamberlain_castle_id(npc_self) else {
@@ -2706,7 +3176,7 @@ pub(super) fn seven_signs_bypass(
                         .players
                         .get(&actor_id)
                         .map_or(0, |p| p.side);
-                    if let Ok(out) = ssq_core::check_faction_join(
+                    match ssq_core::check_faction_join(
                         period,
                         side,
                         seal,
@@ -2717,14 +3187,47 @@ pub(super) fn seven_signs_bypass(
                         0,
                         existing_side,
                     ) {
-                        let entry = state
-                            .sim
-                            .seven_signs
-                            .players
-                            .entry(actor_id)
-                            .or_default();
-                        entry.side = out.side;
-                        entry.seal = out.seal;
+                        Ok(out) => {
+                            let entry = state
+                                .sim
+                                .seven_signs
+                                .players
+                                .entry(actor_id)
+                                .or_default();
+                            entry.side = out.side;
+                            entry.seal = out.seal;
+                            let html = dialog_html_with_notice(
+                                &state.sim.seven_signs,
+                                &cfg,
+                                &npc_name,
+                                side,
+                                actor_id,
+                                &format!(
+                                    "Registered with {} for the Seal of {}.",
+                                    SIDE_NAMES.get(usize::from(out.side)).copied().unwrap_or("None"),
+                                    SEAL_NAMES.get(usize::from(out.seal)).copied().unwrap_or("Closed"),
+                                ),
+                            );
+                            send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
+                            return;
+                        }
+                        Err(err) => {
+                            let notice = if err == "invalid_join" && existing_side != 0 {
+                                "You cannot switch cabals during the same cycle."
+                            } else {
+                                ssq_error_text(err)
+                            };
+                            let html = dialog_html_with_notice(
+                                &state.sim.seven_signs,
+                                &cfg,
+                                &npc_name,
+                                side,
+                                actor_id,
+                                notice,
+                            );
+                            send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
+                            return;
+                        }
                     }
                 }
                 let html = dialog_html(&state.sim.seven_signs, &cfg, &npc_name, side, actor_id);
@@ -3287,11 +3790,6 @@ pub(super) fn send_record_status(
     conn_id: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
-    let cfg = state.sim.config.seven_signs.clone();
-    let now = now_ms(state);
-    state.sim.seven_signs.initialize(&cfg, now);
-    state.sim.seven_signs.hydrate_from_store(store);
-    state.sim.seven_signs.flush_pending_prizes(store);
     let Some(actor_id) = state
         .sessions
         .get(&conn_id)
@@ -3299,7 +3797,35 @@ pub(super) fn send_record_status(
     else {
         return false;
     };
-    let pkt = state.sim.seven_signs.status_packet(actor_id, 1, now);
+    let held_item_id = store
+        .lock()
+        .ok()
+        .and_then(|st| st.character_by_id(actor_id))
+        .map(|ch| {
+            if held_unequipped_amount(&ch.items, ssq_core::RECORD_OF_SEVEN_SIGNS) > 0 {
+                ssq_core::RECORD_OF_SEVEN_SIGNS
+            } else {
+                0
+            }
+        })
+        .unwrap_or(0);
+    let check = ssq_core::check_record_use(held_item_id, 1);
+    if !check.ok {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return false;
+    }
+    let Ok(page) = u8::try_from(check.page) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return false;
+    };
+    let cfg = state.sim.config.seven_signs.clone();
+    let now = now_ms(state);
+    state.sim.seven_signs.initialize(&cfg, now);
+    state.sim.seven_signs.hydrate_from_store(store);
+    state.sim.seven_signs.flush_pending_prizes(store);
+    let pkt = state.sim.seven_signs.status_packet(actor_id, page, now);
     queue_send(&mut state.sessions, conn_id, &pkt, outbound);
     true
 }
@@ -3639,7 +4165,7 @@ mod tests {
             *b = 0xee;
         }
         let mut expected = from_hex(
-            "f501010100000098040000eeeeeeee0000000000000000000000000000000000000000000032000000000000000000000000320000000000",
+            "f501010100000098040000eeeeeeee0000000000000000000000000000000000000000000000000000000000000000000000000000000000",
         );
         for b in expected.iter_mut().take(15).skip(11) {
             *b = 0xee;
@@ -3804,12 +4330,38 @@ mod tests {
         assert_eq!(item_count(&rt, char_id, ssq_core::ANCIENT_ADENA), 60);
         assert_eq!(item_count(&rt, char_id, ssq_core::ADENA), 640);
 
+        // Negative: using Record of Seven Signs before owning item 5707 is refused.
+        out.clear();
+        assert!(!send_record_status(&rt.store, &mut state, conn_id, &mut out));
+        assert!(out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(_, frame) => unframe_body(frame).is_ok_and(|b| b.first() == Some(&0x25)),
+            _ => false,
+        }));
+        assert!(!out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(_, frame) => unframe_body(frame).is_ok_and(|b| b.first() == Some(&0xf5)),
+            _ => false,
+        }));
+
         // Positive: buy Record of Seven Signs (500 Adena -> item 5707).
         out.clear();
         seven_signs_bypass(&rt, &mut state, conn_id, &["seven-signs", "record"], &mut out);
         assert!(html_of(&out).contains("Purchased Record of the Seven Signs"));
         assert_eq!(item_count(&rt, char_id, ssq_core::ADENA), 140);
         assert_eq!(item_count(&rt, char_id, ssq_core::RECORD_OF_SEVEN_SIGNS), 1);
+
+        // Positive: using Record of Seven Signs while holding item 5707 emits SsqStatus (0xf5, page 1).
+        out.clear();
+        assert!(send_record_status(&rt.store, &mut state, conn_id, &mut out));
+        assert!(out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(_, frame) => {
+                unframe_body(frame).is_ok_and(|b| b.first() == Some(&0xf5) && b.get(1) == Some(&1))
+            }
+            _ => false,
+        }));
+        assert!(!out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(_, frame) => unframe_body(frame).is_ok_and(|b| b.first() == Some(&0x25)),
+            _ => false,
+        }));
 
         // Negative: buying another Record with only 140 Adena is refused.
         out.clear();
@@ -4772,5 +5324,195 @@ mod tests {
             &mut out,
         );
         assert!(html_of(&out).contains(&format!("Forged item #{} (enchant +0)", upgrade0.1.to_id)));
+    }
+
+    #[test]
+    fn ssq_status_page1_handles_large_contributions_without_overflow() {
+        let mut st = SevenSignsState::default();
+        st.period = SSQ_COMPETE;
+        st.cycle = 1;
+        st.players.insert(
+            1,
+            SsqPlayer {
+                side: SIDE_DUSK,
+                seal: ssq_core::SEAL_AVARICE,
+                contribution: 1_500_000_000,
+                count: 1,
+                credit: 0,
+                bonus: 0,
+            },
+        );
+        st.players.insert(
+            2,
+            SsqPlayer {
+                side: SIDE_DUSK,
+                seal: ssq_core::SEAL_AVARICE,
+                contribution: 1_500_000_000,
+                count: 1,
+                credit: 0,
+                bonus: 0,
+            },
+        );
+        let pkt = st.status_page1(0, 0);
+        let mut r = PacketReader::new(&pkt);
+        assert_eq!(r.opcode(), Some(0xf5));
+        assert_eq!(r.read_c().unwrap(), 1); // page
+        assert_eq!(r.read_c().unwrap(), SSQ_COMPETE);
+        let _cycle = r.read_d().unwrap();
+        let _pm = r.read_d().unwrap();
+        let _rm = r.read_d().unwrap();
+        let _cabal = r.read_c().unwrap();
+        let _seal = r.read_c().unwrap();
+        let _contrib = r.read_d().unwrap();
+        let _collect = r.read_d().unwrap();
+        let dusk_stone_score = r.read_d().unwrap();
+        let _dusk_fest = r.read_d().unwrap();
+        let dusk_total = r.read_d().unwrap();
+        let _dusk_pct = r.read_c().unwrap();
+        let dawn_stone_score = r.read_d().unwrap();
+        assert_eq!(dusk_stone_score, 500);
+        assert_eq!(dusk_total, 500);
+        assert_eq!(dawn_stone_score, 0);
+    }
+
+    #[test]
+    fn gnosis_priests_spawn_gate_and_apply_blessing_or_curse_once() {
+        let (_tmp, rt, conn_id, char_id) = setup_ssq_runtime("gnosis-bless", GNOSIS_NPC_ORATOR, "Orator of Revelations");
+        let world_data = &rt.world_data;
+        let preacher_pt = gnosis_spawn_coords(world_data, GNOSIS_NPC_PREACHER)[0];
+        let orator_pt = gnosis_spawn_coords(world_data, GNOSIS_NPC_ORATOR)[0];
+        assert!(gnosis_spawn_coords(world_data, GNOSIS_NPC_PREACHER).len() >= 40);
+        assert!(gnosis_spawn_coords(world_data, GNOSIS_NPC_ORATOR).len() >= 30);
+        let mut state = rt.state.lock().unwrap();
+        let mut out = Vec::new();
+        // Outside Seal Validation: neither 8093 nor 8094 spawns.
+        state.sim.seven_signs.period = SSQ_COMPETE;
+        state.sim.seven_signs.winner = 0;
+        sync_mammon_npcs(world_data, &mut state, 1000.0, false, &mut out);
+        assert!(state.sim.seven_signs.mammon_npcs.is_empty());
+
+        // Validation without Gnosis control: still must not spawn.
+        state.sim.seven_signs.period = SSQ_VALIDATE;
+        state.sim.seven_signs.winner = SIDE_DAWN;
+        state.sim.seven_signs.owners = [0, SIDE_DAWN, 0, 0];
+        sync_mammon_npcs(world_data, &mut state, 1000.0, false, &mut out);
+        assert!(!state.sim.seven_signs.mammon_npcs.iter().any(|&(_, sid)| is_gnosis_priest_npc(sid)));
+
+        // Validation with Gnosis control: both 8093 and 8094 spawn.
+        state.sim.seven_signs.owners = [0, 0, SIDE_DAWN, 0];
+        sync_mammon_npcs(world_data, &mut state, 1000.0, false, &mut out);
+        assert!(state.sim.seven_signs.mammon_npcs.iter().any(|&(_, sid)| sid == GNOSIS_NPC_PREACHER));
+        assert!(state.sim.seven_signs.mammon_npcs.iter().any(|&(_, sid)| sid == GNOSIS_NPC_ORATOR));
+
+        // Dialog HTML for Orator (8094) and home refresh.
+        let orator_obj_id = state.sim.seven_signs.mammon_npcs.iter().find(|&&(_, sid)| sid == GNOSIS_NPC_ORATOR).unwrap().0;
+        assert!(seven_signs_npc_talk(world_data, &rt.store, &mut state, conn_id, orator_obj_id, GNOSIS_NPC_ORATOR, "Orator of Revelations", &mut out));
+        assert!(html_of(&out).contains("I bless nearby members of the winning faction."));
+        out.clear();
+        let _ = state.hot_world.set_position(char_id as u32, orator_pt.0 as f32, orator_pt.1 as f32, orator_pt.2 as f32);
+        state.sessions.get_mut(&conn_id).unwrap().active_npc_talk = Some(super::npc_dialog::ActiveNpcTalk {
+            self_id: GNOSIS_NPC_ORATOR,
+            object_id: orator_obj_id,
+            name: "Orator of Revelations".to_string(),
+            title: String::new(),
+        });
+        seven_signs_bypass(&rt, &mut state, conn_id, &["seven-signs", "home"], &mut out);
+        assert!(html_of(&out).contains("Orator of Revelations"));
+
+        // Place winner fighter within 500 of Orator (8094) -> receives 4364 once.
+        state.sim.seven_signs.players.insert(
+            char_id,
+            SsqPlayer { side: SIDE_DAWN, seal: ssq_core::SEAL_GNOSIS, ..SsqPlayer::default() },
+        );
+        let _ = state.hot_world.set_position(char_id as u32, (orator_pt.0 + 300) as f32, orator_pt.1 as f32, orator_pt.2 as f32);
+        // Negative control: distance > 500 receives nothing.
+        let _ = state.hot_world.set_position(char_id as u32, (orator_pt.0 + 10000) as f32, (orator_pt.1 + 10000) as f32, orator_pt.2 as f32);
+        tick_priest_blessings(world_data, &rt.store, &mut state, &mut out);
+        assert!(state.sessions.get(&conn_id).unwrap().effects.is_empty());
+
+        // Move inside radius -> 4364 applied with 1,200,000 ms duration and maxLoadMul=1.25.
+        let _ = state.hot_world.set_position(char_id as u32, (orator_pt.0 + 300) as f32, orator_pt.1 as f32, orator_pt.2 as f32);
+        tick_priest_blessings(world_data, &rt.store, &mut state, &mut out);
+        let effs = &state.sessions.get(&conn_id).unwrap().effects;
+        assert_eq!(effs.len(), 1);
+        assert_eq!(effs[0].id, ssq_core::SSQ_BLESSING_WINNER_FIGHTER as u32);
+        assert!(effs[0].stats.iter().any(|(k, v)| k == "maxLoadMul" && (*v - 1.25).abs() < 1e-9));
+        let first_exp = effs[0].expires_at_ms;
+        let first_seq = effs[0].sequence;
+        assert_eq!(state.sessions.get(&conn_id).unwrap().next_effect_expiry_ms, first_exp);
+
+        // Re-ticking must NOT replace or reset expiry.
+        tick_priest_blessings(world_data, &rt.store, &mut state, &mut out);
+        let effs_after = &state.sessions.get(&conn_id).unwrap().effects;
+        assert_eq!(effs_after.len(), 1);
+        assert_eq!(effs_after[0].expires_at_ms, first_exp);
+        assert_eq!(effs_after[0].sequence, first_seq);
+
+        // Loser fighter near Preacher (8093) receives 4361; cross-faction near Orator receives nothing.
+        state.sessions.get_mut(&conn_id).unwrap().effects.clear();
+        state.sim.seven_signs.players.get_mut(&char_id).unwrap().side = SIDE_DUSK;
+        tick_priest_blessings(world_data, &rt.store, &mut state, &mut out);
+        assert!(state.sessions.get(&conn_id).unwrap().effects.is_empty(), "loser near Orator must not receive buff");
+        let _ = state.hot_world.set_position(char_id as u32, (preacher_pt.0 + 100) as f32, preacher_pt.1 as f32, preacher_pt.2 as f32);
+        tick_priest_blessings(world_data, &rt.store, &mut state, &mut out);
+        assert_eq!(state.sessions.get(&conn_id).unwrap().effects[0].id, ssq_core::SSQ_BLESSING_LOSER_FIGHTER as u32);
+
+        // Loser mage near Preacher (8093) receives 4362; winner mage near Orator (8094) receives 4365.
+        state.sessions.get_mut(&conn_id).unwrap().effects.clear();
+        {
+            let conn = rusqlite::Connection::open(_tmp.path.join("world.sqlite")).unwrap();
+            conn.execute("UPDATE characters SET classId = 10 WHERE id = ?1", rusqlite::params![char_id]).unwrap();
+        }
+        state.sessions.get_mut(&conn_id).unwrap().actor.as_mut().unwrap().class_id = 10;
+        tick_priest_blessings(world_data, &rt.store, &mut state, &mut out);
+        assert_eq!(state.sessions.get(&conn_id).unwrap().effects[0].id, ssq_core::SSQ_BLESSING_LOSER_MAGE as u32);
+
+        state.sessions.get_mut(&conn_id).unwrap().effects.clear();
+        state.sim.seven_signs.players.get_mut(&char_id).unwrap().side = SIDE_DAWN;
+        let _ = state.hot_world.set_position(char_id as u32, (orator_pt.0 + 200) as f32, orator_pt.1 as f32, orator_pt.2 as f32);
+        tick_priest_blessings(world_data, &rt.store, &mut state, &mut out);
+        assert_eq!(state.sessions.get(&conn_id).unwrap().effects[0].id, ssq_core::SSQ_BLESSING_WINNER_MAGE as u32);
+
+        // Unregistered player (side=0) receives nothing even beside Orator.
+        state.sessions.get_mut(&conn_id).unwrap().effects.clear();
+        state.sim.seven_signs.players.remove(&char_id);
+        tick_priest_blessings(world_data, &rt.store, &mut state, &mut out);
+        assert!(state.sessions.get(&conn_id).unwrap().effects.is_empty());
+
+        // C4 3rd-profession mages (e.g. Archmage 94, Dominator 115) must classify via starter lineage.
+        state.sim.seven_signs.players.insert(
+            char_id,
+            SsqPlayer { side: SIDE_DAWN, seal: ssq_core::SEAL_GNOSIS, ..SsqPlayer::default() },
+        );
+        for cid_3rd in [94_i32, 95, 96, 97, 98, 103, 104, 105, 110, 111, 112, 116, 115] {
+            state.sessions.get_mut(&conn_id).unwrap().effects.clear();
+            state.sessions.get_mut(&conn_id).unwrap().next_effect_expiry_ms = None;
+            {
+                let conn = rusqlite::Connection::open(_tmp.path.join("world.sqlite")).unwrap();
+                conn.execute("UPDATE characters SET classId = ?1 WHERE id = ?2", rusqlite::params![cid_3rd, char_id]).unwrap();
+            }
+            state.sessions.get_mut(&conn_id).unwrap().actor.as_mut().unwrap().class_id = cid_3rd;
+            state.sim.seven_signs.players.get_mut(&char_id).unwrap().side = SIDE_DAWN;
+            let _ = state.hot_world.set_position(char_id as u32, (orator_pt.0 + 200) as f32, orator_pt.1 as f32, orator_pt.2 as f32);
+            tick_priest_blessings(world_data, &rt.store, &mut state, &mut out);
+            assert_eq!(
+                state.sessions.get(&conn_id).unwrap().effects[0].id,
+                ssq_core::SSQ_BLESSING_WINNER_MAGE as u32,
+                "3rd-prof mage class {cid_3rd} must receive winner mage blessing 4365"
+            );
+            assert!(state.sessions.get(&conn_id).unwrap().next_effect_expiry_ms.is_some());
+        }
+        // Dominator (115) as loser near Preacher (8093) receives 4362.
+        state.sessions.get_mut(&conn_id).unwrap().effects.clear();
+        state.sessions.get_mut(&conn_id).unwrap().next_effect_expiry_ms = None;
+        state.sim.seven_signs.players.get_mut(&char_id).unwrap().side = SIDE_DUSK;
+        let _ = state.hot_world.set_position(char_id as u32, (preacher_pt.0 + 100) as f32, preacher_pt.1 as f32, preacher_pt.2 as f32);
+        tick_priest_blessings(world_data, &rt.store, &mut state, &mut out);
+        assert_eq!(state.sessions.get(&conn_id).unwrap().effects[0].id, ssq_core::SSQ_BLESSING_LOSER_MAGE as u32);
+
+        // Losing Gnosis control despawns both 8093 and 8094.
+        state.sim.seven_signs.owners = [0; 4];
+        sync_mammon_npcs(world_data, &mut state, 1000.0, false, &mut out);
+        assert!(!state.sim.seven_signs.mammon_npcs.iter().any(|&(_, sid)| is_gnosis_priest_npc(sid)));
     }
 }

@@ -8,8 +8,9 @@ use std::sync::Arc;
 
 use l2_c4_protocol::game_responses::encode_speak;
 use l2_c4_rules_core::pvp::{
-    flags_attacker, is_pvp_flag_active, kill_outcome, pvp_flag_expiry, tally_after_kill,
-    KillOutcome, PVP_FLAG_MS,
+    check_peace_zone_red_targetability, flags_attacker, is_auto_attackable, kill_outcome,
+    pvp_flag_expiry, pvp_flag_phase, tally_after_kill, AutoAttackableInput, KillOutcome,
+    PVP_FLAG_MS,
 };
 
 use super::*;
@@ -44,15 +45,21 @@ fn send_peace_zone_refusal(
     queue_send(&mut state.sessions, conn_id, &pkt, outbound);
 }
 
+#[inline]
+fn pos_in_any_arena(x: f64, y: f64, z: f64) -> bool {
+    l2_world_data::zones::is_in_giran_arena(x, y, z)
+        || l2_world_data::zones::is_in_other_arena(x, y, z)
+}
+
 /// Returns `true` when either position stands inside a peace zone unless both
-/// positions are inside the Giran Arena PvP override.
+/// positions are inside one of the 4 C4 combat arenas.
 pub(super) fn is_peace_zone_blocked(
     world_data: &LoadedWorldData,
     attacker_pos: (f64, f64, f64),
     target_pos: (f64, f64, f64),
 ) -> bool {
-    if l2_world_data::zones::is_in_giran_arena(attacker_pos.0, attacker_pos.1, attacker_pos.2)
-        && l2_world_data::zones::is_in_giran_arena(target_pos.0, target_pos.1, target_pos.2)
+    if pos_in_any_arena(attacker_pos.0, attacker_pos.1, attacker_pos.2)
+        && pos_in_any_arena(target_pos.0, target_pos.1, target_pos.2)
     {
         return false;
     }
@@ -60,20 +67,165 @@ pub(super) fn is_peace_zone_blocked(
         || in_peace_zone(world_data, target_pos.0, target_pos.1, target_pos.2)
 }
 
-/// Returns `true` (and sends the C4 refusal) when the attacker or the bot
-/// target stands inside a peace zone; callers must already have passed the
-/// Ctrl/hostile-relation permission gate, matching `AttackExec.handleUser`.
+/// Returns the live C4 wire PvP flag phase for `session`:
+/// `0` = inactive, `1` = active (first 15 s), `2` = blink (last 5 s).
+pub(super) fn session_pvp_flag_wire(session: &ConnSession, now_ms: u64) -> i32 {
+    if session.pvp_flag_until_ms == 0 {
+        return 0;
+    }
+    let (mark_at, duration) = if session.pvp_flag_started_ms != 0
+        && session.pvp_flag_until_ms >= session.pvp_flag_started_ms
+    {
+        (
+            session.pvp_flag_started_ms,
+            session.pvp_flag_until_ms - session.pvp_flag_started_ms,
+        )
+    } else {
+        (0, session.pvp_flag_until_ms)
+    };
+    let (phase, _, _) = pvp_flag_phase(now_ms, mark_at, duration, true);
+    match phase {
+        "active" => 1,
+        "blink" => 2,
+        _ => 0,
+    }
+}
+
+/// Evaluates whether a live player on `attacker_conn` may auto-attack (no Ctrl)
+/// a live player on `target_conn` via `l2_c4_rules_core::pvp::is_auto_attackable`.
+pub(super) fn is_player_auto_attackable(
+    world_data: &LoadedWorldData,
+    state: &WorldState,
+    attacker_conn: u64,
+    target_conn: u64,
+    now_ms: u64,
+) -> bool {
+    is_player_auto_attackable_inner(Some(world_data), state, attacker_conn, target_conn, now_ms)
+}
+
+/// Relation-only variant (for `skills::target_is_valid`, where peace-zone
+/// refusal with a chat message runs immediately after target validation).
+pub(super) fn is_player_auto_attackable_no_peace(
+    state: &WorldState,
+    attacker_conn: u64,
+    target_conn: u64,
+    now_ms: u64,
+) -> bool {
+    is_player_auto_attackable_inner(None, state, attacker_conn, target_conn, now_ms)
+}
+
+fn is_player_auto_attackable_inner(
+    world_data: Option<&LoadedWorldData>,
+    state: &WorldState,
+    attacker_conn: u64,
+    target_conn: u64,
+    now_ms: u64,
+) -> bool {
+    let Some(attacker_session) = state.sessions.get(&attacker_conn) else {
+        return false;
+    };
+    let Some(target_session) = state.sessions.get(&target_conn) else {
+        return false;
+    };
+    let (Some(attacker), Some(target)) = (
+        attacker_session.actor.as_ref(),
+        target_session.actor.as_ref(),
+    ) else {
+        return false;
+    };
+    let attacker_id = attacker.char_id as u32;
+    let target_id = target.char_id as u32;
+    if attacker_id != target_id {
+        if let Some((can_interact, _)) =
+            super::olympiad::check_olympiad_interaction(state, attacker_id, target_id)
+        {
+            return can_interact;
+        }
+    }
+    let attacker_pos = state
+        .hot_world
+        .get_entity(attacker_id)
+        .map(|s| (f64::from(s.x), f64::from(s.y), f64::from(s.z)))
+        .unwrap_or((0.0, 0.0, 0.0));
+    let target_pos = state
+        .hot_world
+        .get_entity(target_id)
+        .map(|s| (f64::from(s.x), f64::from(s.y), f64::from(s.z)))
+        .unwrap_or((0.0, 0.0, 0.0));
+    let same_party = state
+        .sim
+        .parties
+        .group_for_char(attacker.char_id)
+        .zip(state.sim.parties.group_for_char(target.char_id))
+        .is_some_and(|((a, _), (b, _))| a == b);
+    let same_cc = actors_in_same_command_channel(state, attacker.char_id, target.char_id);
+    let both_in_arena = pos_in_any_arena(attacker_pos.0, attacker_pos.1, attacker_pos.2)
+        && pos_in_any_arena(target_pos.0, target_pos.1, target_pos.2);
+    let peace_zone = world_data
+        .is_some_and(|wd| is_peace_zone_blocked(wd, attacker_pos, target_pos));
+    let same_clan = attacker.clan_id != 0 && attacker.clan_id == target.clan_id;
+    let same_ally = attacker.clan_ally_id != 0 && attacker.clan_ally_id == target.clan_ally_id;
+    let (out_war, in_war) =
+        super::death::clan_war_between(state, attacker.clan_id, target.clan_id);
+    let same_siege_side = super::siege::active_siege_participant(
+        state,
+        attacker.clan_id,
+        attacker_pos.0,
+        attacker_pos.1,
+        attacker_pos.2,
+    )
+    .zip(super::siege::active_siege_participant(
+        state,
+        target.clan_id,
+        target_pos.0,
+        target_pos.1,
+        target_pos.2,
+    ))
+    .is_some_and(|((ca, sa), (cb, sb))| ca == cb && sa == sb);
+    let target_pvp_flag = session_pvp_flag_wire(target_session, now_ms);
+    is_auto_attackable(AutoAttackableInput {
+        attacker_null: false,
+        attacker_self: attacker_conn == target_conn,
+        attacker_own_pet: false,
+        attacker_monster: false,
+        same_party,
+        same_command_channel: same_cc,
+        same_event: false,
+        same_event_team: false,
+        peace_zone,
+        same_siege_side,
+        both_pvp_zone: both_in_arena,
+        same_clan,
+        same_ally,
+        mutual_war: out_war && in_war,
+        karma: target.karma,
+        pvp_flag: target_pvp_flag,
+    })
+}
+
+/// Returns `true` (and sends the C4 refusal) when the attacker or playable
+/// target stands inside a peace zone (including red targets under C4 default
+/// `AltKarmaPlayerCanBeKilledInPeaceZone = false`).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn refuse_peace_zone_attack(
     world_data: &LoadedWorldData,
     state: &mut WorldState,
     conn_id: u64,
     player_id: u32,
+    target_karma: i32,
     attacker_pos: (f64, f64, f64),
     target_pos: (f64, f64, f64),
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
-    if is_peace_zone_blocked(world_data, attacker_pos, target_pos) {
+    let attacker_karma = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.actor.as_ref().map(|a| a.karma))
+        .unwrap_or(0);
+    let peace_zone_blocked = is_peace_zone_blocked(world_data, attacker_pos, target_pos);
+    let (blocked, _) =
+        check_peace_zone_red_targetability(attacker_karma, target_karma, peace_zone_blocked);
+    if blocked {
         send_peace_zone_refusal(state, conn_id, player_id, outbound);
         true
     } else {
@@ -81,13 +233,9 @@ pub(super) fn refuse_peace_zone_attack(
     }
 }
 
-fn entity_in_giran_arena(state: &WorldState, entity_id: u32) -> bool {
+fn entity_in_any_arena(state: &WorldState, entity_id: u32) -> bool {
     state.hot_world.get_entity(entity_id).is_some_and(|snap| {
-        l2_world_data::zones::is_in_giran_arena(
-            f64::from(snap.x),
-            f64::from(snap.y),
-            f64::from(snap.z),
-        )
+        pos_in_any_arena(f64::from(snap.x), f64::from(snap.y), f64::from(snap.z))
     })
 }
 
@@ -112,6 +260,65 @@ fn bot_clan_at_war(state: &WorldState, viewer_clan: i64, bot_clan_id: i64) -> bo
     let (out_war, in_war) =
         super::bots::bot_clan_war_directions(state, viewer_clan, bot_clan_id);
     out_war && in_war
+}
+
+/// Shared player/summon-owner hostility gate for hostile AoE skills and polearm cleave.
+/// Checks arena and Olympiad isolation first, enforces peace-zone blocking, unconditionally
+/// protects party members (session `party_id` or `PartyRegistry`) and command-channel mates
+/// outside arena duels and active Olympiad `Fighting` matches (even when `force` targets an
+/// explicit primary), and delegates open Giran Arena, clan/ally, mutual clan war, siege side,
+/// karma, and PvP flag rules to `is_player_auto_attackable_no_peace`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn is_aoe_player_target_hostile(
+    world_data: &LoadedWorldData,
+    state: &WorldState,
+    caster_id: u32,
+    caster_conn: Option<u64>,
+    caster_party_id: Option<u64>,
+    target_owner_id: u32,
+    target_owner_conn: u64,
+    attacker_pos: (f64, f64, f64),
+    target_pos: (f64, f64, f64),
+    force_explicit_primary: bool,
+    now_ms: u64,
+) -> bool {
+    let (arena_ok, arena_suppress) =
+        super::arena::check_arena_interaction(state, caster_id, target_owner_id);
+    let oly_interaction =
+        super::olympiad::check_olympiad_interaction(state, caster_id, target_owner_id);
+    if !arena_ok
+        || oly_interaction.is_some_and(|(can_interact, _)| !can_interact)
+        || is_peace_zone_blocked(world_data, attacker_pos, target_pos)
+    {
+        return false;
+    }
+    let oly_fighting = oly_interaction.is_some_and(|(can_interact, _)| can_interact);
+    let Some(target_sess) = state.sessions.get(&target_owner_conn) else {
+        return false;
+    };
+    let Some(target_actor) = target_sess.actor.as_ref() else {
+        return false;
+    };
+    if !arena_suppress && !oly_fighting {
+        let same_party = (caster_party_id.is_some() && target_sess.party_id == caster_party_id)
+            || state
+                .sim
+                .parties
+                .group_for_char(i64::from(caster_id))
+                .zip(state.sim.parties.group_for_char(target_actor.char_id))
+                .is_some_and(|((cg, _), (tg, _))| cg == tg);
+        let same_cc =
+            actors_in_same_command_channel(state, i64::from(caster_id), target_actor.char_id);
+        if same_party || same_cc {
+            return false;
+        }
+    }
+    let hostile = arena_suppress
+        || oly_fighting
+        || caster_conn.is_some_and(|ac| {
+            is_player_auto_attackable_no_peace(state, ac, target_owner_conn, now_ms)
+        });
+    hostile || force_explicit_primary
 }
 
 /// Returns `true` when both actors share a command channel (non-hostile).
@@ -209,10 +416,10 @@ fn mut_refresh(
     .map(|_| ())
 }
 
-/// Marks the 15 s C4 PvP flag on a player who attacks a playable bot
-/// (`PvpFlag.attack` at a melee swing or offensive-skill landing).
+/// Marks the 20 s C4 PvP flag (15 s active + 5 s blink) on a player who
+/// attacks a live playable character or bot (`PvpFlag.attack`).
 #[allow(clippy::too_many_arguments)]
-pub(super) fn mark_attack_on_bot(
+pub(super) fn mark_attack_on_playable(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
@@ -222,8 +429,13 @@ pub(super) fn mark_attack_on_bot(
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) {
+    if target_id == player_id {
+        return;
+    }
     let target_i64 = i64::from(target_id);
-    if !super::bots::is_bot_id(state, target_id) {
+    let target_player_conn = state.char_to_conn.get(&target_i64).copied();
+    let target_is_bot = target_player_conn.is_none() && super::bots::is_bot_id(state, target_id);
+    if target_player_conn.is_none() && !target_is_bot {
         return;
     }
     let (can_interact, suppress) = super::arena::check_arena_interaction(state, player_id, target_id);
@@ -235,31 +447,46 @@ pub(super) fn mark_attack_on_bot(
     {
         return;
     }
-    if entity_in_giran_arena(state, player_id) && entity_in_giran_arena(state, target_id) {
+    if entity_in_any_arena(state, player_id) && entity_in_any_arena(state, target_id) {
         return;
     }
-    let Some(viewer_clan) = state
-        .sessions
-        .get(&conn_id)
-        .and_then(|session| session.actor.as_ref().map(|actor| actor.clan_id))
-    else {
-        return;
+    let target_flags_attacker = if let Some(tconn) = target_player_conn {
+        let Some(target_karma) = state
+            .sessions
+            .get(&tconn)
+            .and_then(|s| s.actor.as_ref().map(|a| a.karma))
+        else {
+            return;
+        };
+        flags_attacker(target_karma)
+    } else {
+        let Some(viewer_clan) = state
+            .sessions
+            .get(&conn_id)
+            .and_then(|session| session.actor.as_ref().map(|actor| actor.clan_id))
+        else {
+            return;
+        };
+        bot_attack_flags_attacker(state, viewer_clan, target_i64)
     };
-    if !bot_attack_flags_attacker(state, viewer_clan, target_i64) {
+    if !target_flags_attacker {
         return;
     }
     let Some(session) = state.sessions.get_mut(&conn_id) else {
         return;
     };
-    let already_flagged = is_pvp_flag_active(now_ms, session.pvp_flag_until_ms);
+    let prev_wire = session.pvp_flag_wire;
+    session.pvp_flag_started_ms = now_ms;
     session.pvp_flag_until_ms = pvp_flag_expiry(now_ms, PVP_FLAG_MS);
-    if !already_flagged {
+    let new_wire = session_pvp_flag_wire(session, now_ms);
+    session.pvp_flag_wire = new_wire;
+    if prev_wire != new_wire {
         refresh_flag_packets(world_data, store, state, conn_id, outbound);
     }
-    let _ = player_id;
 }
 
-/// Clears expired 15 s PvP flags and sends the C4 flag-off packet set.
+/// Advances PvP flag phase transitions (`1 -> 2` blink at 15 s, `2 -> 0`
+/// clear at 20 s) and broadcasts the updated flag packets.
 pub(super) fn tick_pvp_flag_expiries(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
@@ -267,23 +494,31 @@ pub(super) fn tick_pvp_flag_expiries(
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let expired: Vec<u64> = state
+    let transitions: Vec<(u64, i32)> = state
         .sessions
         .iter()
         .filter_map(|(&conn_id, session)| {
-            if session.phase == ConnPhase::InWorld && session.pvp_flag_until_ms != 0 {
-                let (active, _) =
-                    l2_c4_rules_core::pvp::restore_pvp_flag(session.pvp_flag_until_ms, now_ms);
-                (!active).then_some(conn_id)
+            if session.phase == ConnPhase::InWorld
+                && (session.pvp_flag_until_ms != 0 || session.pvp_flag_wire != 0)
+            {
+                let next_wire = session_pvp_flag_wire(session, now_ms);
+                (next_wire != session.pvp_flag_wire).then_some((conn_id, next_wire))
             } else {
                 None
             }
         })
         .collect();
-    for conn_id in expired {
+    for (conn_id, next_wire) in transitions {
         if let Some(session) = state.sessions.get_mut(&conn_id) {
-            session.pvp_flag_until_ms =
-                l2_c4_rules_core::pvp::restore_pvp_flag(session.pvp_flag_until_ms, now_ms).1;
+            if next_wire == 0 {
+                let (_, restored_until) =
+                    l2_c4_rules_core::pvp::restore_pvp_flag(session.pvp_flag_until_ms, now_ms);
+                session.pvp_flag_until_ms = restored_until;
+                if restored_until == 0 {
+                    session.pvp_flag_started_ms = 0;
+                }
+            }
+            session.pvp_flag_wire = next_wire;
         }
         refresh_flag_packets(world_data, store, state, conn_id, outbound);
     }
@@ -302,17 +537,130 @@ pub(super) fn clear_pvp_flag_on_death(
     if !l2_c4_rules_core::pvp::should_clear_pvp_flag_on_death(credited_playable_kill) {
         return;
     }
-    let active = state
-        .sessions
-        .get(&conn_id)
-        .is_some_and(|session| session.pvp_flag_until_ms != 0);
+    let active = state.sessions.get(&conn_id).is_some_and(|session| {
+        session.pvp_flag_until_ms != 0 || session.pvp_flag_wire != 0
+    });
     if !active {
         return;
     }
     if let Some(session) = state.sessions.get_mut(&conn_id) {
+        session.pvp_flag_started_ms = 0;
         session.pvp_flag_until_ms = 0;
+        session.pvp_flag_wire = 0;
     }
     refresh_flag_packets(world_data, store, state, conn_id, outbound);
+}
+
+/// Applies `PvpRules.killOutcome` / `tallyAfterKill` when a live player kills
+/// another live player. Must be called BEFORE `clear_pvp_flag_on_death` so the
+/// victim's active PvP flag is read accurately.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn on_player_killed_by_player(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    attacker_id: u32,
+    victim_conn: u64,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let effective_attacker_id = state
+        .npc_world
+        .summons
+        .get(&attacker_id)
+        .map(|s| s.owner_char_id as u32)
+        .unwrap_or(attacker_id);
+    let attacker_char_id = i64::from(effective_attacker_id);
+    let Some(&attacker_conn) = state.char_to_conn.get(&attacker_char_id) else {
+        return;
+    };
+    if attacker_conn == victim_conn {
+        return;
+    }
+    let Some((victim_id, victim_level, victim_karma, victim_clan, victim_flagged)) = state
+        .sessions
+        .get(&victim_conn)
+        .and_then(|session| {
+            let actor = session.actor.as_ref()?;
+            let flagged = session_pvp_flag_wire(session, now_ms) > 0;
+            Some((
+                actor.char_id as u32,
+                actor.level,
+                actor.karma,
+                actor.clan_id,
+                flagged,
+            ))
+        })
+    else {
+        return;
+    };
+    let (can_interact, suppress) =
+        super::arena::check_arena_interaction(state, effective_attacker_id, victim_id);
+    if !can_interact || suppress {
+        return;
+    }
+    if super::olympiad::check_olympiad_interaction(state, effective_attacker_id, victim_id)
+        .is_some_and(|(ok, sup)| !ok || sup)
+    {
+        return;
+    }
+    if entity_in_any_arena(state, effective_attacker_id)
+        && entity_in_any_arena(state, victim_id)
+    {
+        return;
+    }
+    let Some((killer_level, killer_karma, killer_clan)) = state
+        .sessions
+        .get(&attacker_conn)
+        .and_then(|session| {
+            session
+                .actor
+                .as_ref()
+                .map(|actor| (actor.level, actor.karma, actor.clan_id))
+        })
+    else {
+        return;
+    };
+    let (out_war, in_war) = super::death::clan_war_between(state, killer_clan, victim_clan);
+    let mutual_war = out_war && in_war;
+    let outcome = kill_outcome(killer_karma, victim_karma, victim_flagged, mutual_war, true);
+    if outcome == KillOutcome::None {
+        return;
+    }
+    let new_karma = {
+        let Ok(mut st) = store.lock() else {
+            return;
+        };
+        let Some(ch) = st.character_by_id(attacker_char_id) else {
+            return;
+        };
+        let tally = tally_after_kill(
+            ch.pvp,
+            ch.pk,
+            ch.karma,
+            killer_level,
+            outcome,
+            victim_level,
+        );
+        if st
+            .update_character_pvp_pk_karma(
+                attacker_char_id,
+                tally.pvp,
+                tally.pk,
+                tally.karma,
+            )
+            .is_err()
+        {
+            return;
+        }
+        tally.karma
+    };
+    if let Some(session) = state.sessions.get_mut(&attacker_conn) {
+        if let Some(actor) = session.actor.as_mut() {
+            actor.karma = new_karma;
+        }
+    }
+    refresh_flag_packets(world_data, store, state, attacker_conn, outbound);
 }
 
 /// Applies `PvpRules.killOutcome` / `tallyAfterKill` when a player kills a
@@ -352,7 +700,7 @@ pub(super) fn on_bot_killed(
     {
         return;
     }
-    if entity_in_giran_arena(state, attacker_id) && entity_in_giran_arena(state, bot_id) {
+    if entity_in_any_arena(state, attacker_id) && entity_in_any_arena(state, bot_id) {
         return;
     }
     let Some((bot_level, bot_clan_id)) =
@@ -471,5 +819,26 @@ mod tests {
         // Positive control: credited playable kill clears pvp_flag_until_ms.
         clear_pvp_flag_on_death(&runtime.world_data, &runtime.store, &mut state, 1, true, &mut out);
         assert_eq!(state.sessions[&1].pvp_flag_until_ms, 0);
+    }
+
+    #[test]
+    fn despawn_clears_pvp_flag_for_restart_reuse() {
+        let (_temp, runtime) = super::clan::tests::setup_clan_runtime("pvp_flag_restart");
+        let mut state = runtime.state.lock().unwrap();
+        let _c1 = super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 1, "headless-account-1", "HeadlessPvp1", 50,
+        );
+        {
+            let sess = state.sessions.get_mut(&1).unwrap();
+            sess.pvp_flag_started_ms = 1_000;
+            sess.pvp_flag_until_ms = 21_000;
+            sess.pvp_flag_wire = 1;
+        }
+        let mut out = Vec::new();
+        despawn_session_actor(&mut state, &runtime.store, 1, &mut out);
+        let sess = &state.sessions[&1];
+        assert_eq!(sess.pvp_flag_started_ms, 0);
+        assert_eq!(sess.pvp_flag_until_ms, 0);
+        assert_eq!(sess.pvp_flag_wire, 0);
     }
 }

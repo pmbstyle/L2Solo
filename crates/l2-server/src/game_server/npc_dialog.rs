@@ -33,7 +33,7 @@ use l2_c4_protocol::game_responses::encode_action_failed;
 use l2_c4_protocol::social_responses::encode_npc_html;
 use l2_items_core::{multisell, npc_shop_buy_lists};
 use l2_quest_core::runtime_rules::{
-    decide_npc_dialog_route, has_primary_service, NpcClickKind, NpcDialogFacts, NpcDialogRoute,
+    decide_npc_dialog_route, NpcClickKind, NpcDialogFacts, NpcDialogRoute,
     PrimaryServiceFlags,
 };
 
@@ -42,8 +42,9 @@ use crate::persistence::WorldStore;
 
 use super::*;
 
-/// Mobius/JS C4 interaction distance for talking to non-attackable NPCs (`AttackRange.TALK_RANGE`).
-pub(super) const TALK_RANGE: f64 = 36.0;
+/// Canonical C4 interaction distance for talking to non-attackable NPCs
+/// (`l2_hot_combat_core::TALK_RANGE = 150.0`, covering shop/warehouse counters).
+pub(super) const TALK_RANGE: f64 = l2_hot_combat_core::TALK_RANGE;
 
 /// Maximum UTF-16 character length accepted for an `NpcHtml` packet (`Response/index.js`).
 pub(super) const MAX_NPC_HTML_CHARS: usize = 8192;
@@ -61,6 +62,8 @@ const SERVICE_BYPASS_PREFIXES: &[&str] = &[
     "warehouse",
     "clan",
     "change-class",
+    "skill-learn",
+    "subclass",
     "gatekeeper-",
     "diamond-exchange",
     "cruma-tower-teleport",
@@ -70,16 +73,19 @@ const SERVICE_BYPASS_PREFIXES: &[&str] = &[
     "seven-signs",
     "arena",
     "fisherman",
+    "boat-buy-ticket",
     "rift",
     "olympiad",
     "castle-",
     "newbie_buff",
     "henna",
+    "adventurer",
     "second-profession",
     "pet-exchange",
     "mammon-unseal",
     "weapon-sa",
     "crystallization-station",
+    "enchant-skill-list",
 ];
 
 /// Returns `true` when `html` contains any primary service bypass link.
@@ -101,16 +107,90 @@ pub(super) fn html_has_service_bypass(html: &str) -> bool {
     false
 }
 
-/// Synthesizes a clean C4-style neutral greeting for peaceful NPCs lacking `data/Html/<id>.html`.
-fn default_greeting_html(npc_name: &str) -> String {
+/// Returns `true` when `npc` represents a merchant/trader service role.
+fn is_merchant_npc(kind: &str, title: &str, is_warehouse: bool, is_blacksmith: bool) -> bool {
+    if kind == "Merchant" {
+        return true;
+    }
+    if is_warehouse || is_blacksmith {
+        return false;
+    }
+    let tl = title.to_ascii_lowercase();
+    tl.contains("trader")
+        || tl.contains("grocer")
+        || tl.contains("seller")
+        || tl.contains("merchant")
+        || tl.contains("peddler")
+        || tl.contains("pet manager")
+}
+
+/// Synthesizes an authentic C4 role-appropriate greeting for NPCs lacking `data/Html/<id>.html`.
+fn default_greeting_html(
+    npc_self_id: u32,
+    npc_name: &str,
+    npc_title: &str,
+    npc_kind: &str,
+    is_merchant: bool,
+    is_blacksmith: bool,
+    is_guild_master: bool,
+) -> String {
     let label = if npc_name.trim().is_empty() {
-        "Traveler"
+        "Adventurer"
     } else {
         npc_name.trim()
     };
+    let esc_label = html_esc(label);
+    let title_prefix = if npc_title.trim().is_empty() {
+        String::new()
+    } else {
+        format!("{} ", html_esc(npc_title.trim()))
+    };
+    if is_merchant {
+        return format!(
+            "<html><body>{title_prefix}{esc_label}:<br>Welcome! Look over my wares and let me know what you wish to buy or sell.<br><br>\
+             <a action=\"bypass -h buy-shop npc\">Buy</a><br>\
+             <a action=\"bypass -h sell-shop\">Sell</a><br></body></html>"
+        );
+    }
+    if is_blacksmith {
+        let exch_list = multisell::BLACKSMITH_D_EXCHANGE_LIST_ID;
+        let mut body = format!(
+            "<html><body>{title_prefix}{esc_label}:<br>Welcome to the forge. Bring me two unequipped +0 swords if you wish to combine them into dual swords.<br><br>\
+             <a action=\"bypass -h multisell {npc_self_id}\">Forge Dual Swords</a><br>\
+             <a action=\"bypass -h multisell {exch_list}\">Exchange D-grade weapons (keep enchant)</a><br>"
+        );
+        if is_guild_master {
+            body.push_str(
+                "<a action=\"bypass -h change-class menu\">Listen to information about class transfer</a><br>\
+                 <a action=\"bypass -h enchant-skill-list\">Enchant skills</a><br>\
+                 <a action=\"bypass -h clan menu\">Clan</a><br>",
+            );
+        }
+        body.push_str("</body></html>");
+        return body;
+    }
+    if is_guild_master {
+        return format!(
+            "<html><body>{title_prefix}{esc_label}:<br>Welcome, seeker of strength. I can instruct you on the paths of your profession or assist with clan affairs.<br><br>\
+             <a action=\"bypass -h change-class menu\">Listen to information about class transfer</a><br>\
+             <a action=\"bypass -h enchant-skill-list\">Enchant Skills</a><br>\
+             <a action=\"bypass -h clan menu\">Clan</a><br></body></html>"
+        );
+    }
+    if npc_self_id == 90_002 {
+        return format!(
+            "<html><body>{title_prefix}{esc_label}:<br>I am surveying the ancient ruins of Giants' Cave. Speak with me if you seek fieldwork.<br><br>\
+             <a action=\"bypass -h html {npc_self_id}-quest\">Quest</a><br></body></html>"
+        );
+    }
+    if npc_kind == "Doormen" {
+        return format!(
+            "<html><body>{title_prefix}{esc_label}:<br>This hall is guarded for its owning clan.<br><br>\
+             <a action=\"bypass -h clan-hall list\">View Clan Hall status</a><br></body></html>"
+        );
+    }
     format!(
-        "<html><body>{}:<br>Greetings, traveler. Is there something I can help you with?<br></body></html>",
-        html_esc(label)
+        "<html><body>{title_prefix}{esc_label}:<br>What brings you here today?<br></body></html>"
     )
 }
 
@@ -151,11 +231,18 @@ pub(super) enum BypassCommand {
     SevenSignsDungeonTeleport,
     AdminSetLevel,
     AdminGiveAdena,
+    AdminGiveSp,
     AdminTeleport,
+    AdminSpawn,
     AdminTeleportRandom,
     AdminSavedLocations,
     AdminShop,
     AdminFullBuff,
+    AdminGiveItem,
+    AdminGrantNoblesse,
+    AdminSettleOlympiad,
+    AdminPetLevel,
+    AdminCastleOwner,
     ChangeClass,
     Clan,
     ClanHall,
@@ -168,6 +255,26 @@ pub(super) enum BypassCommand {
     Fisherman,
     Rift,
     Olympiad,
+    Henna,
+    HennaRemove,
+    Adventurer,
+    AutoClassMaster,
+    EnchantSkillList,
+    BbsHome,
+    BbsFav,
+    BbsAddFav,
+    BbsLoc,
+    BbsClan,
+    BbsMemo,
+    BbsMail,
+    BbsFriends,
+    AdminGmDuty,
+    PetitionGm,
+    BoatBuyTicket,
+    AdminBoat,
+    SkillLearn,
+    Subclass,
+    NewbieBuff,
 }
 
 impl BypassCommand {
@@ -185,11 +292,18 @@ impl BypassCommand {
         Self::SevenSignsDungeonTeleport,
         Self::AdminSetLevel,
         Self::AdminGiveAdena,
+        Self::AdminGiveSp,
         Self::AdminTeleport,
+        Self::AdminSpawn,
         Self::AdminTeleportRandom,
         Self::AdminSavedLocations,
         Self::AdminShop,
         Self::AdminFullBuff,
+        Self::AdminGiveItem,
+        Self::AdminGrantNoblesse,
+        Self::AdminSettleOlympiad,
+        Self::AdminPetLevel,
+        Self::AdminCastleOwner,
         Self::ChangeClass,
         Self::Clan,
         Self::ClanHall,
@@ -202,6 +316,26 @@ impl BypassCommand {
         Self::Fisherman,
         Self::Rift,
         Self::Olympiad,
+        Self::Henna,
+        Self::HennaRemove,
+        Self::Adventurer,
+        Self::AutoClassMaster,
+        Self::EnchantSkillList,
+        Self::BbsHome,
+        Self::BbsFav,
+        Self::BbsAddFav,
+        Self::BbsLoc,
+        Self::BbsClan,
+        Self::BbsMemo,
+        Self::BbsMail,
+        Self::BbsFriends,
+        Self::AdminGmDuty,
+        Self::PetitionGm,
+        Self::BoatBuyTicket,
+        Self::AdminBoat,
+        Self::SkillLearn,
+        Self::Subclass,
+        Self::NewbieBuff,
     ];
 
     #[inline]
@@ -220,11 +354,18 @@ impl BypassCommand {
             "seven-signs-dungeon-teleport" => Some(Self::SevenSignsDungeonTeleport),
             "admin-set-level" => Some(Self::AdminSetLevel),
             "admin-give-adena" => Some(Self::AdminGiveAdena),
+            "admin-give-sp" => Some(Self::AdminGiveSp),
             "admin-teleport" => Some(Self::AdminTeleport),
+            "admin-spawn" => Some(Self::AdminSpawn),
             "admin-teleport-random" => Some(Self::AdminTeleportRandom),
             "admin-saved-locations" => Some(Self::AdminSavedLocations),
             "admin-shop" => Some(Self::AdminShop),
             "admin-full-buff" => Some(Self::AdminFullBuff),
+            "admin-give-item" => Some(Self::AdminGiveItem),
+            "admin-grant-noblesse" => Some(Self::AdminGrantNoblesse),
+            "admin-settle-olympiad" => Some(Self::AdminSettleOlympiad),
+            "admin-pet-level" => Some(Self::AdminPetLevel),
+            "admin-castle-owner" => Some(Self::AdminCastleOwner),
             "change-class" => Some(Self::ChangeClass),
             "clan" => Some(Self::Clan),
             "clan-hall" => Some(Self::ClanHall),
@@ -237,6 +378,26 @@ impl BypassCommand {
             "fisherman" => Some(Self::Fisherman),
             "rift" => Some(Self::Rift),
             "olympiad" => Some(Self::Olympiad),
+            "henna" => Some(Self::Henna),
+            "henna-remove" => Some(Self::HennaRemove),
+            "adventurer" => Some(Self::Adventurer),
+            "auto-class-master" => Some(Self::AutoClassMaster),
+            "enchant-skill-list" => Some(Self::EnchantSkillList),
+            "_bbshome" => Some(Self::BbsHome),
+            "_bbsgetfav" => Some(Self::BbsFav),
+            "_bbsaddfav" => Some(Self::BbsAddFav),
+            "_bbsloc" => Some(Self::BbsLoc),
+            "_bbsclan" => Some(Self::BbsClan),
+            "_bbsmemo" => Some(Self::BbsMemo),
+            "_bbsmail" => Some(Self::BbsMail),
+            "_bbsfriends" => Some(Self::BbsFriends),
+            "admin-gm-duty" => Some(Self::AdminGmDuty),
+            "petition-gm" => Some(Self::PetitionGm),
+            "boat-buy-ticket" => Some(Self::BoatBuyTicket),
+            "admin-boat" => Some(Self::AdminBoat),
+            "skill-learn" => Some(Self::SkillLearn),
+            "subclass" => Some(Self::Subclass),
+            "newbie_buff" => Some(Self::NewbieBuff),
             _ => None,
         }
     }
@@ -258,11 +419,18 @@ impl BypassCommand {
             Self::SevenSignsDungeonTeleport => "seven-signs-dungeon-teleport",
             Self::AdminSetLevel => "admin-set-level",
             Self::AdminGiveAdena => "admin-give-adena",
+            Self::AdminGiveSp => "admin-give-sp",
             Self::AdminTeleport => "admin-teleport",
+            Self::AdminSpawn => "admin-spawn",
             Self::AdminTeleportRandom => "admin-teleport-random",
             Self::AdminSavedLocations => "admin-saved-locations",
             Self::AdminShop => "admin-shop",
             Self::AdminFullBuff => "admin-full-buff",
+            Self::AdminGiveItem => "admin-give-item",
+            Self::AdminGrantNoblesse => "admin-grant-noblesse",
+            Self::AdminSettleOlympiad => "admin-settle-olympiad",
+            Self::AdminPetLevel => "admin-pet-level",
+            Self::AdminCastleOwner => "admin-castle-owner",
             Self::ChangeClass => "change-class",
             Self::Clan => "clan",
             Self::ClanHall => "clan-hall",
@@ -275,6 +443,26 @@ impl BypassCommand {
             Self::Fisherman => "fisherman",
             Self::Rift => "rift",
             Self::Olympiad => "olympiad",
+            Self::Henna => "henna",
+            Self::HennaRemove => "henna-remove",
+            Self::Adventurer => "adventurer",
+            Self::AutoClassMaster => "auto-class-master",
+            Self::EnchantSkillList => "enchant-skill-list",
+            Self::BbsHome => "_bbshome",
+            Self::BbsFav => "_bbsgetfav",
+            Self::BbsAddFav => "_bbsaddfav",
+            Self::BbsLoc => "_bbsloc",
+            Self::BbsClan => "_bbsclan",
+            Self::BbsMemo => "_bbsmemo",
+            Self::BbsMail => "_bbsmail",
+            Self::BbsFriends => "_bbsfriends",
+            Self::AdminGmDuty => "admin-gm-duty",
+            Self::PetitionGm => "petition-gm",
+            Self::BoatBuyTicket => "boat-buy-ticket",
+            Self::AdminBoat => "admin-boat",
+            Self::SkillLearn => "skill-learn",
+            Self::Subclass => "subclass",
+            Self::NewbieBuff => "newbie_buff",
         }
     }
 
@@ -296,11 +484,18 @@ impl BypassCommand {
             }
             Self::AdminSetLevel => super::admin::handle_bypass_admin_set_level,
             Self::AdminGiveAdena => super::admin::handle_bypass_admin_give_adena,
+            Self::AdminGiveSp => super::admin::handle_bypass_admin_give_sp,
             Self::AdminTeleport => super::admin::handle_bypass_admin_teleport,
+            Self::AdminSpawn => super::admin::handle_bypass_admin_spawn,
             Self::AdminTeleportRandom => super::admin::handle_bypass_admin_teleport_random,
             Self::AdminSavedLocations => super::admin::handle_bypass_admin_saved_locations,
             Self::AdminShop => super::admin::handle_bypass_admin_shop,
             Self::AdminFullBuff => super::admin::handle_bypass_admin_full_buff,
+            Self::AdminGiveItem => super::admin::handle_bypass_admin_give_item,
+            Self::AdminGrantNoblesse => super::admin::handle_bypass_admin_grant_noblesse,
+            Self::AdminSettleOlympiad => super::admin::handle_bypass_admin_settle_olympiad,
+            Self::AdminPetLevel => super::admin::handle_bypass_admin_pet_level,
+            Self::AdminCastleOwner => super::admin::handle_bypass_admin_castle_owner,
             Self::ChangeClass => super::admin::handle_bypass_change_class,
             Self::Clan => super::clan::handle_bypass_clan,
             Self::ClanHall => super::clan_hall::handle_bypass_clan_hall,
@@ -313,6 +508,26 @@ impl BypassCommand {
             Self::Fisherman => super::fishing::handle_bypass_fisherman,
             Self::Rift => super::rift::handle_bypass_rift,
             Self::Olympiad => super::olympiad::handle_bypass_olympiad,
+            Self::Henna => handle_bypass_henna_draw,
+            Self::HennaRemove => handle_bypass_henna_remove,
+            Self::Adventurer => handle_bypass_adventurer,
+            Self::AutoClassMaster => super::admin::handle_bypass_auto_class_master,
+            Self::EnchantSkillList => super::skill_enchant::handle_bypass_enchant_skill_list,
+            Self::BbsHome
+            | Self::BbsFav
+            | Self::BbsAddFav
+            | Self::BbsLoc
+            | Self::BbsClan
+            | Self::BbsMemo
+            | Self::BbsMail
+            | Self::BbsFriends => super::client_requests::handle_bypass_bbs,
+            Self::AdminGmDuty => super::client_requests::handle_bypass_admin_gm_duty,
+            Self::PetitionGm => super::client_requests::handle_bypass_petition_gm,
+            Self::BoatBuyTicket => super::vehicles::handle_bypass_boat_buy_ticket,
+            Self::AdminBoat => super::vehicles::handle_bypass_admin_boat,
+            Self::SkillLearn => super::skills_list::handle_bypass_skill_learn,
+            Self::Subclass => super::subclass::handle_bypass_subclass,
+            Self::NewbieBuff => handle_bypass_newbie_buff,
         }
     }
 }
@@ -449,6 +664,212 @@ fn find_authored_quest_link(html: &str) -> Option<(usize, usize)> {
     None
 }
 
+fn handle_bypass_henna_draw(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    _parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    super::henna::dispatch_henna_list(runtime, state, conn_id, outbound);
+}
+
+const NEWBIE_GUIDE_NPC_IDS: &[u32] = &[
+    7009, 7019, 7131, 7400, 7530, 7575, 7598, 7599, 7600, 7601, 7602,
+];
+const NEWBIE_BUFF_MAX_LEVEL: i32 = 25;
+
+fn handle_bypass_newbie_buff(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((char_id, actor_name, level, talk)) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
+        let actor = s.actor.as_ref()?;
+        Some((
+            actor.char_id,
+            actor.name.clone(),
+            actor.level,
+            s.active_npc_talk.clone(),
+        ))
+    }) else {
+        return;
+    };
+    let Some(talk) = talk else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    if !NEWBIE_GUIDE_NPC_IDS.contains(&talk.self_id)
+        || super::teleport::has_nearby_talk_npc(state, conn_id)
+            != Some((talk.object_id, talk.self_id))
+        || super::olympiad::is_olympiad_locked(state, char_id)
+    {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    if super::teleport::refuse_karma_town_service(
+        &runtime.world_data,
+        state,
+        conn_id,
+        talk.object_id,
+        outbound,
+    ) {
+        return;
+    }
+    if level > NEWBIE_BUFF_MAX_LEVEL {
+        let speak = l2_c4_protocol::game_responses::encode_speak(
+            char_id as i32,
+            CHAT_ALL,
+            &actor_name,
+            "Newbie Guide: Your level is too high! I can only help adventurers under level 25.",
+        );
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &speak, outbound);
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    let buff_type = parts.get(1).copied().unwrap_or("");
+    let now_ms = state.wall_clock.now_ms();
+    if buff_type == "heal" {
+        let Some(snap) = state.hot_world.get_entity(char_id as u32) else {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        };
+        let _ = state.hot_world.set_vitals(
+            char_id as u32,
+            snap.max_hp,
+            snap.max_hp,
+            snap.max_mp,
+            snap.max_mp,
+            snap.cp,
+            snap.max_cp,
+        );
+        if let Ok(mut st) = runtime.store.lock()
+            && let Some(ch) = st.character_by_id(char_id)
+        {
+            let _ = st.record_vitals(
+                char_id,
+                f64::from(snap.max_hp),
+                ch.max_hp,
+                f64::from(snap.max_mp),
+                ch.max_mp,
+                f64::from(snap.cp),
+                true,
+            );
+        }
+        super::effects::refresh_player_after_effect_change(
+            &runtime.world_data,
+            &runtime.store,
+            state,
+            conn_id,
+            now_ms,
+            true,
+            outbound,
+        );
+        let speak = l2_c4_protocol::game_responses::encode_speak(
+            char_id as i32,
+            CHAT_ALL,
+            &actor_name,
+            "Newbie Guide: Your HP and MP have been fully restored.",
+        );
+        queue_send(&mut state.sessions, conn_id, &speak, outbound);
+        return;
+    }
+    let (skill_id, skill_level, msg) = match buff_type {
+        "windwalk" => (1204u32, 2i32, "Newbie Guide: Bestowed Wind Walk! May the wind guide your steps."),
+        "shield" => (1040u32, 3i32, "Newbie Guide: Bestowed Shield! May your defenses be unbreakable."),
+        "haste" => (1086u32, 2i32, "Newbie Guide: Bestowed Haste! Strike with the speed of lightning."),
+        _ => {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+    };
+    let Some(effect) =
+        super::admin::build_admin_buff_effect(&runtime.world_data, skill_id, skill_level, now_ms)
+    else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let mut next_seq = state.npc_world.next_effect_seq;
+    let effects_json = if let Some(s) = state.sessions.get_mut(&conn_id) {
+        let _ = super::effects::apply_to_store(&mut s.effects, &mut next_seq, effect, now_ms);
+        s.next_effect_expiry_ms = super::effects::next_expiry_ms(&s.effects);
+        super::effects::serialize_effects_json(&s.effects, now_ms)
+    } else {
+        return;
+    };
+    state.npc_world.next_effect_seq = next_seq;
+    if let Ok(mut st) = runtime.store.lock() {
+        let _ = st.save_character_effects(char_id, &effects_json);
+    }
+    super::effects::refresh_player_after_effect_change(
+        &runtime.world_data,
+        &runtime.store,
+        state,
+        conn_id,
+        now_ms,
+        true,
+        outbound,
+    );
+    let speak = l2_c4_protocol::game_responses::encode_speak(
+        char_id as i32,
+        CHAT_ALL,
+        &actor_name,
+        msg,
+    );
+    queue_send(&mut state.sessions, conn_id, &speak, outbound);
+}
+
+fn handle_bypass_henna_remove(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    _parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    super::henna::dispatch_henna_remove_list(runtime, state, conn_id, outbound);
+}
+
+fn handle_bypass_adventurer(
+    _runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    _parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(talk) = state
+        .sessions
+        .get(&conn_id)
+        .filter(|s| s.phase == ConnPhase::InWorld)
+        .and_then(|s| s.active_npc_talk.clone())
+    else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let mut alive_raids = 0usize;
+    for npc in state.npc_world.npcs.values() {
+        if !npc.dead && npc.template.raid_boss {
+            alive_raids += 1;
+        }
+    }
+    let html = format!(
+        "<html><body>Adventure Guild Member:<br>Welcome, adventurer! Here you can track raid boss activity and find quests suited to your level.<br><br>Active Raid Bosses in the world: <font color=\"LEVEL\">{alive_raids}</font><br><br><a action=\"bypass -h html {}-quest\">Quest Information</a></body></html>",
+        talk.self_id
+    );
+    send_npc_html(&mut state.sessions, conn_id, talk.object_id, &html, outbound);
+}
+
 /// Sends `NpcHtml` (0x0f) followed by `ActionFailed` (0x25) to terminate the C4 client interaction.
 pub(super) fn send_npc_html(
     sessions: &mut HashMap<u64, ConnSession>,
@@ -470,6 +891,7 @@ pub(super) fn send_npc_html(
 }
 
 fn clear_active_windows(session: &mut ConnSession) {
+    session.active_skill_trainer = None;
     session.active_admin_panel = false;
     session.active_npc_shop = None;
     session.active_npc_sell_shop = None;
@@ -487,7 +909,7 @@ pub(super) fn on_npc_talk(
     npc_object_id: u32,
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let Some((npc_self_id, npc_name, npc_title, npc_dead)) = state
+    let Some((npc_self_id, npc_name, npc_title, npc_kind, npc_dead)) = state
         .npc_world
         .npcs
         .get(&npc_object_id)
@@ -496,6 +918,7 @@ pub(super) fn on_npc_talk(
                 npc.template.self_id,
                 npc.template.name.clone(),
                 npc.template.title.clone(),
+                npc.template.kind.clone(),
                 npc.dead,
             )
         })
@@ -522,9 +945,21 @@ pub(super) fn on_npc_talk(
             self_id: npc_self_id,
             object_id: npc_object_id,
             name: npc_name.clone(),
-            title: npc_title,
+            title: npc_title.clone(),
         });
     } else {
+        return;
+    }
+
+    if super::siege::castle_service_npc_talk(
+        world_data,
+        store,
+        state,
+        conn_id,
+        npc_object_id,
+        npc_self_id,
+        outbound,
+    ) {
         return;
     }
 
@@ -549,6 +984,10 @@ pub(super) fn on_npc_talk(
         return;
     }
 
+    if super::vehicles::on_npc_talk_wharf(state, conn_id, npc_object_id, npc_self_id, outbound) {
+        return;
+    }
+
     if super::rift::on_npc_talk_rift(state, conn_id, npc_object_id, npc_self_id, outbound) {
         return;
     }
@@ -565,18 +1004,6 @@ pub(super) fn on_npc_talk(
     }
 
     if super::siege::siege_npc_talk(store, state, conn_id, npc_object_id, npc_self_id, outbound) {
-        return;
-    }
-
-    if super::siege::castle_service_npc_talk(
-        world_data,
-        store,
-        state,
-        conn_id,
-        npc_object_id,
-        npc_self_id,
-        outbound,
-    ) {
         return;
     }
 
@@ -619,28 +1046,38 @@ pub(super) fn on_npc_talk(
         i32::try_from(npc_self_id).is_ok_and(|id| !npc_shop_buy_lists::fetch_for_npc(id).is_empty());
     let has_multisell = !multisell::fetch_for_npc(npc_self_id).is_empty();
     let is_dual_sword = multisell::is_dual_sword_smith(npc_self_id);
+    let is_blacksmith = is_dual_sword || super::multisell::is_blacksmith_npc(&npc_kind, &npc_title);
+    let is_merchant = is_merchant_npc(&npc_kind, &npc_title, is_warehouse, is_blacksmith);
+    let is_guild_master = super::admin::is_guild_master_npc(&npc_kind, &npc_title);
     let is_temple_priest = super::admin::is_temple_priest(npc_self_id);
     let has_service_html_bypass = world_data
         .html_pages
         .get(&npc_self_id.to_string())
         .is_some_and(|h| html_has_service_bypass(h));
-    let service = PrimaryServiceFlags {
-        has_npc_shop,
-        has_multisell,
-        is_temple_priest,
-        is_warehouse,
-        has_service_html_bypass,
-        is_blacksmith_service: is_dual_sword,
-    };
     let has_quest = super::quests::handles_npc(npc_self_id);
-    // Only allow DirectTalk to open a quest directly for non-service NPCs when
-    // the player has an active ("started") quest there; unstarted/ineligible/
+    // Only allow DirectTalk to open a quest directly for non-core-service NPCs
+    // when the player has an active ("started") quest there; unstarted/ineligible/
     // completed quests remain reachable via the explicit Quest link so players
     // never see false quest refusals on a normal NPC click.
-    let has_quest_dialog = if !has_primary_service(service) && has_quest {
+    let has_core_service = has_npc_shop
+        || is_merchant
+        || has_multisell
+        || is_blacksmith
+        || is_warehouse
+        || has_service_html_bypass
+        || is_temple_priest;
+    let has_quest_dialog = if !has_core_service && has_quest {
         super::quests::has_started_quest_at_npc(store, state, conn_id, npc_self_id)
     } else {
         false
+    };
+    let service = PrimaryServiceFlags {
+        has_npc_shop: has_npc_shop || is_merchant,
+        has_multisell: has_multisell || is_blacksmith,
+        is_temple_priest: is_temple_priest || (is_guild_master && !has_quest_dialog),
+        is_warehouse,
+        has_service_html_bypass,
+        is_blacksmith_service: is_blacksmith,
     };
     let route = decide_npc_dialog_route(NpcDialogFacts {
         click: NpcClickKind::DirectTalk,
@@ -656,6 +1093,7 @@ pub(super) fn on_npc_talk(
                 .get(&conn_id)
                 .and_then(|s| s.actor.as_ref())
                 .is_some_and(|a| a.clan_id > 0);
+            let is_freightman = super::warehouse::is_freightman_npc_talk(&npc_title);
             super::warehouse::show_warehouse_talk(
                 &mut state.sessions,
                 conn_id,
@@ -663,6 +1101,7 @@ pub(super) fn on_npc_talk(
                 npc_self_id,
                 quest_link,
                 has_clan,
+                is_freightman,
                 outbound,
             );
         }
@@ -683,9 +1122,12 @@ pub(super) fn on_npc_talk(
                     npc_object_id,
                     npc_self_id,
                     &npc_name,
+                    &npc_title,
+                    &npc_kind,
                     has_quest,
-                    has_npc_shop,
-                    is_dual_sword,
+                    has_npc_shop || is_merchant,
+                    is_blacksmith,
+                    is_guild_master,
                     outbound,
                 );
             }
@@ -698,9 +1140,12 @@ pub(super) fn on_npc_talk(
                 npc_object_id,
                 npc_self_id,
                 &npc_name,
+                &npc_title,
+                &npc_kind,
                 quest_link,
-                has_npc_shop,
-                is_dual_sword,
+                has_npc_shop || is_merchant,
+                is_blacksmith,
+                is_guild_master,
                 outbound,
             );
         }
@@ -713,9 +1158,12 @@ pub(super) fn on_npc_talk(
                 npc_object_id,
                 npc_self_id,
                 &npc_name,
+                &npc_title,
+                &npc_kind,
                 has_quest,
-                has_npc_shop,
-                is_dual_sword,
+                has_npc_shop || is_merchant,
+                is_blacksmith,
+                is_guild_master,
                 outbound,
             );
         }
@@ -730,15 +1178,26 @@ fn show_default_talk(
     npc_object_id: u32,
     npc_self_id: u32,
     npc_name: &str,
+    npc_title: &str,
+    npc_kind: &str,
     quest_link: bool,
     has_npc_shop: bool,
-    is_dual_sword_smith: bool,
+    is_blacksmith: bool,
+    is_guild_master: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) {
     let key = npc_self_id.to_string();
     let mut html = match world_data.html_pages.get(&key) {
         Some(page) => page.clone(),
-        None => default_greeting_html(npc_name),
+        None => default_greeting_html(
+            npc_self_id,
+            npc_name,
+            npc_title,
+            npc_kind,
+            has_npc_shop,
+            is_blacksmith,
+            is_guild_master,
+        ),
     };
 
     if has_npc_shop && !html.to_ascii_lowercase().contains("buy-shop") {
@@ -748,9 +1207,10 @@ fn show_default_talk(
         );
     }
 
-    if is_dual_sword_smith {
-        let link = format!("multisell {npc_self_id}");
-        if !html.to_ascii_lowercase().contains(&link) {
+    if is_blacksmith {
+        let lower_html = html.to_ascii_lowercase();
+        let dual_link = format!("multisell {npc_self_id}");
+        if !lower_html.contains(&dual_link) {
             html = inject_before_body_end(
                 &html,
                 &format!(
@@ -758,6 +1218,47 @@ fn show_default_talk(
                 ),
             );
         }
+        let exch_list = multisell::BLACKSMITH_D_EXCHANGE_LIST_ID;
+        let exch_link = format!("multisell {exch_list}");
+        if !html.to_ascii_lowercase().contains(&exch_link) {
+            html = inject_before_body_end(
+                &html,
+                &format!(
+                    r#"<br><a action="bypass -h multisell {exch_list}">Exchange D-grade weapons (keep enchant)</a><br></body>"#
+                ),
+            );
+        }
+    }
+
+    if is_guild_master && !html.to_ascii_lowercase().contains("change-class") {
+        html = inject_before_body_end(
+            &html,
+            r#"<br><a action="bypass -h change-class menu">Listen to information about class transfer</a><br><a action="bypass -h clan menu">Clan</a><br></body>"#,
+        );
+    }
+
+    let is_trainer = super::admin::is_skill_trainer_npc(npc_kind, npc_title)
+        || super::admin::is_temple_priest(npc_self_id);
+    if is_trainer && !html.to_ascii_lowercase().contains("bypass -h skill-learn") {
+        html = inject_before_body_end(
+            &html,
+            r#"<br><a action="bypass -h skill-learn">Learn skills</a><br></body>"#,
+        );
+    }
+
+    let is_sub_master = super::admin::is_subclass_master_npc(npc_self_id, npc_kind, npc_title);
+    if is_sub_master && !html.to_ascii_lowercase().contains("bypass -h subclass") {
+        html = inject_before_body_end(
+            &html,
+            r#"<br><a action="bypass -h subclass menu">Sub Class</a><br></body>"#,
+        );
+    }
+
+    if npc_kind == "Adventurer" && !html.to_ascii_lowercase().contains("bypass -h adventurer") {
+        html = inject_before_body_end(
+            &html,
+            r#"<br><a action="bypass -h adventurer">Raid Boss &amp; Quest Information</a><br></body>"#,
+        );
     }
 
     if quest_link {
@@ -1147,7 +1648,7 @@ mod tests {
             .as_ref()
             .unwrap()
             .char_id as u32;
-        // Move player 200 units away from Lector (outside TALK_RANGE=36 + radii).
+        // Move player 200 units away from Lector (outside TALK_RANGE=150 + radii).
         let _ = state
             .hot_world
             .set_position(player_id, -86185.0, 243267.0, -3717.0);
@@ -1185,6 +1686,144 @@ mod tests {
             }
         }
         assert!(saw_html, "expected NpcHtml after walking into TALK_RANGE");
+    }
+
+    #[test]
+    fn dion_counter_merchants_sabrin_and_casey_open_dialog_across_counter() {
+        let (_temp, runtime, conn_id, _lector_id) = test_runtime_with_real_data();
+        let mut state = runtime.state.lock().unwrap();
+        let player_id = state
+            .sessions
+            .get(&conn_id)
+            .unwrap()
+            .actor
+            .as_ref()
+            .unwrap()
+            .char_id as u32;
+
+        let spawn_merchant =
+            |state: &mut WorldState, self_id: u32, x: i32, y: i32, z: i32| -> u32 {
+                let tmpl = Arc::clone(
+                    runtime
+                        .world_data
+                        .npc_templates
+                        .get(&self_id)
+                        .unwrap_or_else(|| panic!("expected NPC template {self_id}")),
+                );
+                let oid = state.npc_world.allocate_id();
+                let _ = state.hot_world.upsert_entity(EntitySpec {
+                    entity_id: oid,
+                    flags: l2_hot_world_core::FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
+                    hp: tmpl.max_hp as f32,
+                    max_hp: tmpl.max_hp as f32,
+                    mp: tmpl.max_mp as f32,
+                    max_mp: tmpl.max_mp as f32,
+                    cp: 0.0,
+                    max_cp: 0.0,
+                    hp_regen: 1.0,
+                    mp_regen: 1.0,
+                    cp_regen: 0.0,
+                    x: x as f32,
+                    y: y as f32,
+                    z: z as f32,
+                    move_speed: 80.0,
+                    aggro_radius: 0.0,
+                    aggro_eligible_at_ms: 0,
+                    lod_tier: 0,
+                });
+                state.aoi_grid.upsert(oid, f64::from(x), f64::from(y));
+                state.npc_world.npcs.insert(
+                    oid,
+                    NpcInstance {
+                        id: oid,
+                        template: tmpl,
+                        blueprint: None,
+                        head: 6000,
+                        dead: false,
+                        state_run: false,
+                        show_summon_animation: false,
+                        state_attack: false,
+                        combat: None,
+                        spoil: None,
+                        sown: None,
+                        home_x: x,
+                        home_y: y,
+                        home_z: z,
+                    },
+                );
+                oid
+            };
+        let sabrin_id = spawn_merchant(&mut state, 7060, 17999, 144484, -3046);
+        let casey_id = spawn_merchant(&mut state, 7061, 17948, 144560, -3046);
+        {
+            let sess = state.sessions.get_mut(&conn_id).unwrap();
+            sess.known_npcs.insert(sabrin_id);
+            sess.known_npcs.insert(casey_id);
+        }
+
+        // Exact Dion shop counter-front positions (~68u from Sabrin, ~72u from Casey).
+        for (npc_id, expected_name, pos) in [
+            (sabrin_id, "Sabrin", (18036.0f32, 144427.0f32, -3048.0f32)),
+            (casey_id, "Casey", (18008.0f32, 144600.0f32, -3048.0f32)),
+        ] {
+            let _ = state.hot_world.set_position(player_id, pos.0, pos.1, pos.2);
+            {
+                let sess = state.sessions.get_mut(&conn_id).unwrap();
+                sess.target_id = None;
+                sess.active_npc_talk = None;
+                sess.player_approach = None;
+            }
+            let mut out1 = Vec::new();
+            runtime.on_action(&mut state, conn_id, npc_id as i32, &mut out1);
+            let mut out2 = Vec::new();
+            runtime.on_action(&mut state, conn_id, npc_id as i32, &mut out2);
+            let pkts2 = extract_packets(&out2);
+            assert_eq!(
+                pkts2.iter().map(|p| p[0]).collect::<Vec<_>>(),
+                vec![0x0f, 0x25],
+                "{expected_name} must open NpcHtml immediately across the Dion shop counter"
+            );
+            let (_, html) = decode_npc_html(&pkts2[0]);
+            assert!(
+                html.contains(expected_name),
+                "expected {expected_name} in dialog HTML, got: {html}"
+            );
+        }
+
+        // Positive control: standing 220u away from Sabrin (beyond TALK_RANGE=150 + radii)
+        // must NOT open HTML immediately and must initiate approach instead.
+        let sabrin_snap = state.hot_world.get_entity(sabrin_id).unwrap();
+        let _ = state.hot_world.set_position(
+            player_id,
+            sabrin_snap.x + 220.0,
+            sabrin_snap.y,
+            sabrin_snap.z,
+        );
+        {
+            let sess = state.sessions.get_mut(&conn_id).unwrap();
+            sess.target_id = None;
+            sess.active_npc_talk = None;
+            sess.player_approach = None;
+        }
+        let mut far1 = Vec::new();
+        runtime.on_action(&mut state, conn_id, sabrin_id as i32, &mut far1);
+        let mut far2 = Vec::new();
+        runtime.on_action(&mut state, conn_id, sabrin_id as i32, &mut far2);
+        let far_pkts = extract_packets(&far2);
+        assert!(
+            !far_pkts.iter().any(|p| p[0] == 0x0f),
+            "must not open NpcHtml from 220u away before approaching"
+        );
+        assert!(
+            far_pkts.iter().any(|p| p[0] == 0x60)
+                && state
+                    .sessions
+                    .get(&conn_id)
+                    .unwrap()
+                    .player_approach
+                    .is_some_and(|a| a.talk),
+            "standing 220u away must emit MoveToPawn (0x60) and set talk approach"
+        );
     }
 
     #[test]
@@ -1279,10 +1918,362 @@ mod tests {
                 "lookup_bypass handler mismatch for {name}"
             );
         }
-        assert_eq!(BypassCommand::ALL.len(), 30);
+        assert_eq!(BypassCommand::ALL.len(), 57);
         for bad in ["", "unknown", "HTML", "html ", "buy_shop"] {
             assert_eq!(BypassCommand::parse(bad), None, "unexpected match for {bad:?}");
             assert!(lookup_bypass(bad).is_none(), "unexpected handler for {bad:?}");
         }
+    }
+
+    fn is_town_service_npc_template(tmpl: &crate::data_loader::NpcTemplate) -> bool {
+        if tmpl.is_attackable() || tmpl.raid_boss {
+            return false;
+        }
+        if matches!(
+            tmpl.kind.as_str(),
+            "Monster"
+                | "Boss"
+                | "RaidBoss"
+                | "GrandBoss"
+                | "Minion"
+                | "Guard"
+                | "Pet"
+                | "Summon"
+                | "SiegeSummon"
+                | "TownPet"
+                | "Thing"
+                | "Doormen"
+                | "Chest"
+        ) {
+            return false;
+        }
+        let tl = tmpl.title.to_ascii_lowercase();
+        let kl = tmpl.kind.to_ascii_lowercase();
+        matches!(
+            kl.as_str(),
+            "merchant"
+                | "warehousekeeper"
+                | "warehouse"
+                | "blacksmith"
+                | "teleporter"
+                | "trainer"
+                | "villagemaster"
+                | "symbolmaker"
+                | "manormanager"
+                | "olympiadmanager"
+                | "fisherman"
+                | "petmanager"
+                | "sevensignspriest"
+        ) || tl.contains("trader")
+            || tl.contains("grocer")
+            || tl.contains("merchant")
+            || tl.contains("seller")
+            || tl.contains("peddler")
+            || tl.contains("warehouse")
+            || tl.contains("freightman")
+            || tl.contains("blacksmith")
+            || tl.contains("gatekeeper")
+            || tl.contains("teleporter")
+            || tl.contains("master")
+            || tl.contains("magister")
+            || tl.contains("priest")
+            || tl.contains("prefect")
+            || tl.contains("seer")
+            || tl.contains("head blacksmith")
+            || tl.contains("symbol maker")
+            || tl.contains("manor manager")
+            || tl.contains("olympiad")
+            || tl.contains("pet manager")
+            || tl.contains("fishing")
+            || tl.contains("adventurer")
+            || tl.contains("newbie guide")
+            || tl.contains("auction")
+            || tl.contains("harbor")
+            || tl.contains("wharf")
+            || tl.contains("spellbook")
+            || tl.contains("blueprint")
+            || tl.contains("mineral")
+            || tl.contains("magic")
+            || tl.contains("armor")
+            || tl.contains("weapon")
+            || tl.contains("accessory")
+            || tl.contains("guild")
+    }
+
+    #[test]
+    fn exhaustive_town_service_npc_counter_reachability_in_real_geodata() {
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let geo_dir = data_dir.join("Geodata");
+        // data/Geodata is gitignored and absent in CI checkouts; run the full
+        // 443-NPC real-.l2j sweep whenever local geodata is present.
+        if !geo_dir.join("20_22.l2j").is_file() {
+            return;
+        }
+        let world_data =
+            LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 world data");
+        let mut geo = geodata::NativeGeodata::new(geo_dir);
+
+        let player_radius = 8.0f64;
+        let old_talk_range = 36.0f64;
+        let mut seen = HashSet::new();
+        let mut scanned = 0usize;
+        let mut behind_counter_count = 0usize;
+        let mut failed_old_36_count = 0usize;
+        let mut sabrin_dist = None;
+        let mut casey_dist = None;
+        let mut max_passing_dist = 0.0f64;
+        let mut max_passing_label = String::new();
+        let mut failures: Vec<String> = Vec::new();
+        let mut towns_covered = HashSet::new();
+
+        // Reference coordinates for all 14+ C4 towns & starter villages.
+        const TOWN_CENTERS: &[(&str, f64, f64)] = &[
+            ("Talking Island", -84141.0, 244623.0),
+            ("Elven Village", 46934.0, 51467.0),
+            ("Dark Elven Village", 9745.0, 15606.0),
+            ("Orc Village", -44836.0, -112524.0),
+            ("Dwarven Village", 115113.0, -178212.0),
+            ("Gludin", -80826.0, 149775.0),
+            ("Gludio", -12672.0, 122776.0),
+            ("Dion", 15670.0, 142983.0),
+            ("Giran", 83400.0, 147943.0),
+            ("Heine", 111409.0, 219364.0),
+            ("Oren", 82956.0, 53162.0),
+            ("Hunters Village", 117110.0, 76883.0),
+            ("Aden", 147450.0, 26741.0),
+            ("Goddard", 147928.0, -55273.0),
+            ("Rune", 43799.0, -47727.0),
+        ];
+
+        let all_areas = world_data
+            .npc_spawns
+            .iter()
+            .chain(world_data.seven_signs_npcs.iter())
+            .chain(world_data.manor_npcs.iter());
+
+        for area in all_areas {
+            for sp in &area.spawns {
+                let Some(tmpl) = world_data.npc_templates.get(&sp.self_id) else {
+                    continue;
+                };
+                if !is_town_service_npc_template(tmpl) {
+                    continue;
+                }
+                for coord in &sp.coords {
+                    let nx = coord.loc_x;
+                    let ny = coord.loc_y;
+                    let nz = coord.loc_z;
+                    if !world_data
+                        .zones
+                        .is_in_peace_zone(f64::from(nx), f64::from(ny), Some(nz))
+                    {
+                        continue;
+                    }
+                    if !seen.insert((sp.self_id, nx, ny, nz)) {
+                        continue;
+                    }
+                    if !geo.has_region_for(nx, ny) {
+                        continue;
+                    }
+                    scanned += 1;
+                    for &(tname, tx, ty) in TOWN_CENTERS {
+                        if l2_hot_combat_core::distance_2d(f64::from(nx), f64::from(ny), tx, ty)
+                            <= 8_000.0
+                        {
+                            towns_covered.insert(tname);
+                        }
+                    }
+                    let eff_range = l2_hot_combat_core::effective_range(
+                        player_radius,
+                        tmpl.radius,
+                        TALK_RANGE,
+                    );
+                    let old_eff_range = l2_hot_combat_core::effective_range(
+                        player_radius,
+                        tmpl.radius,
+                        old_talk_range,
+                    );
+
+                    // Find the nearest genuinely player-reachable walkable floor tile by
+                    // walking from exterior walkable ring anchors (160..380u out on open
+                    // floor) toward the NPC — never teleporting behind closed counters.
+                    let mut best_dist = f64::INFINITY;
+                    let mut exterior_anchors: Vec<(i32, i32, i32)> = Vec::new();
+                    'rings: for &ring_r in &[160.0f64, 220.0, 300.0, 380.0] {
+                        for k in 0..24 {
+                            let angle = (k as f64) * (std::f64::consts::TAU / 24.0);
+                            let ex = nx + (ring_r * angle.cos()).round() as i32;
+                            let ey = ny + (ring_r * angle.sin()).round() as i32;
+                            if !geo.is_walkable_stand_point_with_z_diff(ex, ey, nz, 128) {
+                                continue;
+                            }
+                            let Some(ez) = geo.floor_z(ex, ey, nz) else {
+                                continue;
+                            };
+                            if ez.abs_diff(nz) > 128 {
+                                continue;
+                            }
+                            if exterior_anchors.len() < 16 && ring_r >= 220.0 {
+                                exterior_anchors.push((ex, ey, ez));
+                            }
+                            let (reached, stop) =
+                                geo.walk_straight_end((ex, ey, ez), (nx, ny, nz));
+                            let d = if reached {
+                                0.0
+                            } else if stop.2.abs_diff(nz) <= 128 {
+                                l2_hot_combat_core::distance_2d(
+                                    f64::from(stop.0),
+                                    f64::from(stop.1),
+                                    f64::from(nx),
+                                    f64::from(ny),
+                                )
+                            } else {
+                                f64::INFINITY
+                            };
+                            if d < best_dist {
+                                best_dist = d;
+                            }
+                            if best_dist <= 16.0 {
+                                break 'rings;
+                            }
+                        }
+                    }
+
+                    // Fallback for L-shaped rooms / doorways: path around corners from an
+                    // open exterior anchor (>=220u out) to a walkable tile within eff_range.
+                    if best_dist > eff_range {
+                        'corner: for &cand_r in &[48.0f64, 80.0, 112.0, 144.0] {
+                            if cand_r > eff_range {
+                                break;
+                            }
+                            for k in 0..16 {
+                                let angle = (k as f64) * (std::f64::consts::TAU / 16.0);
+                                let tx = nx + (cand_r * angle.cos()).round() as i32;
+                                let ty = ny + (cand_r * angle.sin()).round() as i32;
+                                if !geo.is_walkable_stand_point_with_z_diff(tx, ty, nz, 128) {
+                                    continue;
+                                }
+                                let Some(tz) = geo.floor_z(tx, ty, nz) else {
+                                    continue;
+                                };
+                                if tz.abs_diff(nz) > 128 {
+                                    continue;
+                                }
+                                for &anchor in &exterior_anchors {
+                                    if let Some(path) = geo.find_path_with_options(
+                                        anchor,
+                                        (tx, ty, tz),
+                                        800,
+                                        32.0,
+                                        128.0,
+                                    ) {
+                                        let Some(&(rx, ry, rz)) = path.last() else {
+                                            continue;
+                                        };
+                                        if rz.abs_diff(nz) > 128 {
+                                            continue;
+                                        }
+                                        let d = l2_hot_combat_core::distance_2d(
+                                            f64::from(rx),
+                                            f64::from(ry),
+                                            f64::from(nx),
+                                            f64::from(ny),
+                                        );
+                                        if d < best_dist {
+                                            best_dist = d;
+                                        }
+                                        if best_dist <= eff_range {
+                                            break 'corner;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if sp.self_id == 7060 {
+                        sabrin_dist = Some(best_dist);
+                    }
+                    if sp.self_id == 7061 {
+                        casey_dist = Some(best_dist);
+                    }
+                    if best_dist > old_eff_range {
+                        failed_old_36_count += 1;
+                    }
+                    if best_dist > eff_range {
+                        failures.push(format!(
+                            "selfId={} name={:?} kind={} title={:?} pos=({},{},{}) radius={} nearest_walkable_dist={:.1} eff_range={:.1}",
+                            sp.self_id,
+                            tmpl.name,
+                            tmpl.kind,
+                            tmpl.title,
+                            nx,
+                            ny,
+                            nz,
+                            tmpl.radius,
+                            best_dist,
+                            eff_range
+                        ));
+                    } else {
+                        if best_dist > 24.0 {
+                            behind_counter_count += 1;
+                        }
+                        if best_dist > max_passing_dist {
+                            max_passing_dist = best_dist;
+                            max_passing_label = format!(
+                                "selfId={} name={:?} pos=({},{},{}) eff_range={:.1}",
+                                sp.self_id, tmpl.name, nx, ny, nz, eff_range
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        eprintln!(
+            "town-service-npc-geodata-audit: scanned={} towns={} behind_counter={} would_fail_old_36={} sabrin={:?} casey={:?} max_passing_dist={:.1} ({}) failures={}",
+            scanned,
+            towns_covered.len(),
+            behind_counter_count,
+            failed_old_36_count,
+            sabrin_dist,
+            casey_dist,
+            max_passing_dist,
+            max_passing_label,
+            failures.len()
+        );
+        for f in &failures {
+            eprintln!("  UNREACHABLE: {f}");
+        }
+        assert!(
+            scanned >= 400,
+            "expected exhaustive sweep of >=400 town service NPCs across all 14+ towns, got {scanned}"
+        );
+        assert!(
+            towns_covered.len() >= 14,
+            "expected >=14 C4 towns covered, got {} ({:?})",
+            towns_covered.len(),
+            towns_covered
+        );
+        // Positive control: old TALK_RANGE=36 must fail on real counter NPCs (incl. Casey 7061).
+        assert!(
+            failed_old_36_count >= 30,
+            "expected >=30 real counter NPCs to fail old TALK_RANGE=36 (positive control), got {failed_old_36_count}"
+        );
+        assert!(
+            sabrin_dist.is_some_and(|d| d <= 165.0),
+            "expected Sabrin (7060) reachable within TALK_RANGE=150 + radii, got {sabrin_dist:?}"
+        );
+        assert!(
+            casey_dist.is_some_and(|d| d > 50.0 && d <= 165.0),
+            "expected Casey (7061) behind real counter (50..165u), got {casey_dist:?}"
+        );
+        assert!(
+            failures.is_empty(),
+            "{} town service NPC(s) unreachable within TALK_RANGE={} + radii:\n{}",
+            failures.len(),
+            TALK_RANGE,
+            failures.join("\n")
+        );
     }
 }

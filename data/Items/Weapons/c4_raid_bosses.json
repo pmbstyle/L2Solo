@@ -23,7 +23,8 @@
       "soulshot": 3,
       "spiritshot": 3,
       "rank": "c",
-      "cristals": 2452
+      "cristals": 2452,
+      "stackable": false
     }
   },
   {
@@ -50,7 +51,8 @@
       "soulshot": 1,
       "spiritshot": 1,
       "rank": "s",
-      "cristals": 2440
+      "cristals": 2440,
+      "stackable": false
     }
   },
   {
@@ -77,7 +79,8 @@
       "soulshot": 1,
       "spiritshot": 1,
       "rank": "s",
-      "cristals": 2440
+      "cristals": 2440,
+      "stackable": false
     }
   }
 ]

@@ -12211,7 +12211,7 @@
       "dataEvidence": [
         "verification/c4/oracle-vectors/item-data-invariants.json",
         "verification/c4/data-audit/d2-baseline.json",
-        "verification/c4/data-audit/check_item_inventory_integrity.mjs"
+        "crates/l2-base-c4-verifier/src/c4_checks/item_inventory.rs"
       ],
       "oracleVectorCount": 8,
       "referenceFinal": true,
@@ -12482,7 +12482,7 @@
       "dataEvidence": [
         "verification/c4/oracle-vectors/item-data-invariants.json",
         "verification/c4/data-audit/d2-baseline.json",
-        "verification/c4/data-audit/check_item_inventory_integrity.mjs"
+        "crates/l2-base-c4-verifier/src/c4_checks/item_inventory.rs"
       ],
       "oracleVectorCount": 8,
       "referenceFinal": true,
@@ -17518,7 +17518,7 @@
       "dataEvidence": [
         "verification/c4/oracle-vectors/item-rules.json",
         "verification/c4/data-audit/d2-baseline.json",
-        "verification/c4/data-audit/check_item_inventory_integrity.mjs"
+        "crates/l2-base-c4-verifier/src/c4_checks/item_inventory.rs"
       ],
       "referenceFinal": true,
       "limitations": [],
@@ -23320,9 +23320,9 @@
     },
     {
       "id": "clan.join_cooldown",
-      "title": "24h clan join cooldown on leave/oust",
-      "description": "24h clan join cooldown on leave/oust. Removing a member sets clanJoinExpiryTime = now + 86,400,000 ms; the character cannot join or create a clan while it is active; success clears it; create expiry is reset-only.",
-      "formula": "Removing a member sets clanJoinExpiryTime = now + 86,400,000 ms; the character cannot join or create a clan while it is active; success clears it; create expiry is reset-only.",
+      "title": "5-day clan join cooldown on leave/oust",
+      "description": "5-day clan join cooldown on leave/oust (pre-C5 C4). Removing a member sets clanJoinExpiryTime = now + 432,000,000 ms; leader oust also sets clan charPenaltyExpiryTime = now + 432,000,000 ms; the character cannot join or create a clan while it is active; success clears it; create expiry is reset-only.",
+      "formula": "Removing a member sets clanJoinExpiryTime = now + 432,000,000 ms (5 days, pre-C5 C4); leader oust also sets clan charPenaltyExpiryTime = now + 432,000,000 ms (not voluntary leave); the character cannot join or create a clan while it is active; success clears it; create expiry is reset-only.",
       "authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "referenceSources": [
         {
@@ -23445,7 +23445,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core membership/privilege/war kernels and l2-server clan paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec join-cooldown model: 24h constant, expiry write (now + 86,400,000 ms), strict `now < expiry` active boundary, clamped remaining milliseconds and success/reset clearing; 16 audited theorems.",
+      "model": "Clean-room C4Spec join-cooldown model: 5-day (432,000,000 ms) pre-C5 C4 constant, expiry write (now + 432,000,000 ms), strict `now < expiry` active boundary, clamped remaining milliseconds and success/reset clearing; 16 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -23643,8 +23643,8 @@
     {
       "id": "clan.membership_exit",
       "title": "Voluntary leave and leader oust",
-      "description": "Voluntary leave and leader oust. Any non-leader member may leave; the leader must dissolve. Oust is leader-only by name, cannot target self and may remove offline members. Removal clears clanId/privileges/title, sets 24h join cooldown, and broadcasts list/info/appearance updates.",
-      "formula": "Voluntary leave and leader oust: any non-leader member may leave; the leader must dissolve. Oust is leader-only by name (non-leader returns not_authorized), cannot target self and may remove offline members. Removal clears clanId/privileges/title, sets 24h join cooldown, and broadcasts list/info/appearance updates.",
+      "description": "Voluntary leave and leader oust. Any non-leader member may leave; the leader must dissolve. Oust is leader-only by name, cannot target self and may remove offline members. Removal clears clanId/privileges/title, sets 5-day join cooldown (plus 5-day clan invite penalty on oust), and broadcasts list/info/appearance updates.",
+      "formula": "Voluntary leave and leader oust: any non-leader member may leave; the leader must dissolve. Oust is leader-only by name (non-leader returns not_authorized), cannot target self and may remove offline members. Removal clears clanId/privileges/title, sets 5-day (432,000,000 ms) join cooldown (plus 5-day clan invite penalty on leader oust, none on voluntary leave), and broadcasts list/info/appearance updates.",
       "authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "referenceSources": [
         {
@@ -23807,8 +23807,8 @@
     {
       "id": "clan.dissolve",
       "title": "Clan dissolve releases members and clears titles",
-      "description": "Clan dissolve releases members and clears titles. Only the leader may dissolve; JS refuses while the clan owns or bids on a clan hall; all members (online/offline) get clanId 0, privileges 0, title empty and expiries 0; the clan row is removed, no penalty is applied and the name becomes reusable; no 7-day dissolve timer in JS/native.",
-      "formula": "Only the leader may dissolve; JS refuses while the clan owns or bids on a clan hall; all members (online/offline) get clanId 0, privileges 0, title empty and expiries 0; the clan row is removed, no penalty is applied and the name becomes reusable; no 7-day dissolve timer in JS/native.",
+      "description": "Clan dissolve schedules 7d pending dissolution and 10d leader create cooldown. Only the leader may dissolve; refused while the clan owns or bids on a clan hall or is already pending dissolution; after 7 days tick finalization releases all members (clanId 0, privileges 0, title empty, joinExpiry 0) while preserving the leader's 10-day clanCreateExpiryTime, removes the clan row, and makes the name reusable.",
+      "formula": "Only the leader may dissolve; refused while the clan owns or bids on a clan hall or has dissolvingExpiryTime > 0; schedules 7-day pending dissolution (dissolvingExpiryTime = now + 7d) and 10-day leader create cooldown (clanCreateExpiryTime = now + 10d); tick finalization releases all members (online/offline) with clanId 0, privileges 0, title empty, joinExpiry 0 while preserving leader create expiry, removes the clan row, and makes the name reusable; evaluate_clan_dissolve models the post-finalization eligibility/reset contract.",
       "authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "referenceSources": [
         {
@@ -23897,7 +23897,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core membership/privilege/war kernels and l2-server clan paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec dissolve model: leader-only, hall-owned/bid refusal, member release clearing clan/privileges/title/expiries, clan row removal and name reuse; 9 audited theorems.",
+      "model": "Clean-room C4Spec dissolve model: leader-only, hall-owned/bid and alreadyDissolving refusal, 7-day pending dissolution and 10-day leader create cooldown (dissolveExpiries), member release clearing clan/privileges/title/joinExpiry while preserving createExpiry, clan row removal and name reuse; 9 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -24107,8 +24107,8 @@
     {
       "id": "clan.title_and_crest",
       "title": "Clan member title and crest constraints",
-      "description": "Clan member title and crest constraints. Title requires GIVE_TITLE=2, clan level >= 3, same-clan target, UTF-16 length <= 32; cleared on leave/oust/dissolve. Crest upload requires MANAGE_CREST=8, not dissolving, non-empty bytes <= 256 and level >= 3 (empty clears); stored crest id uses high range 0x10000000..=0x7fffffff; legacy 8x? BMP payloads are transcoded, other payloads pass through.",
-      "formula": "Title requires GIVE_TITLE=2, clan level >= 3, same-clan target, UTF-16 length <= 32; cleared on leave/oust/dissolve. Crest upload requires MANAGE_CREST=8, not dissolving, non-empty bytes <= 256 and level >= 3 (empty clears); stored crest id uses high range 0x10000000..=0x7fffffff; legacy 8x? BMP payloads are transcoded, other payloads pass through.",
+      "description": "Clan member title and crest constraints. Title requires GIVE_TITLE=2, clan level >= 3, same-clan target, UTF-16 length <= 32; cleared on leave/oust/dissolve. Crest upload requires MANAGE_CREST=8, not dissolving, non-empty bytes <= 3072 and level >= 3 (empty clears); stored crest id uses high range 0x10000000..=0x7fffffff; legacy 8x? BMP payloads are transcoded, other payloads pass through.",
+      "formula": "Title requires GIVE_TITLE=2, clan level >= 3, same-clan target, UTF-16 length <= 32; cleared on leave/oust/dissolve. Crest upload requires MANAGE_CREST=8, not dissolving, non-empty bytes <= 3072 and level >= 3 (empty clears); stored crest id uses high range 0x10000000..=0x7fffffff; legacy 8x? BMP payloads are transcoded, other payloads pass through.",
       "authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "referenceSources": [
         {
@@ -24237,7 +24237,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core membership/privilege/war kernels and l2-server clan paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec title/crest model: ordered title gate (GIVE_TITLE, clan level>=3, same-clan target, 32-code-unit limit), title clearing on exit/dissolve, ordered crest gate (MANAGE_CREST, not dissolving, empty clear, <=256 bytes, level>=3), high-range crest id 0x10000000..0x7fffffff and legacy BMP (>=54 bytes, 'BM') transcode dispatch/pass-through; 23 audited theorems.",
+      "model": "Clean-room C4Spec title/crest model: ordered title gate (GIVE_TITLE, clan level>=3, same-clan target, 32-code-unit limit), title clearing on exit/dissolve, ordered crest gate (MANAGE_CREST, not dissolving, empty clear, <=3072 bytes, level>=3), high-range crest id 0x10000000..0x7fffffff and legacy BMP (>=54 bytes, 'BM') transcode dispatch/pass-through; 23 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -27788,7 +27788,7 @@
       "id": "clan_hall.functions",
       "title": "Clan-hall managed functions, support tiers and regen",
       "description": "Clan-hall managed functions, support tiers, regen and doors; invalid/grade-disallowed levels return invalid_function, level 0 disables, and configure never changes serviceDueAt; clan-hall service disable reserves two weeks of rent.",
-      "formula": "Managed functions hp/mp/exp/support with fees and allowed levels by hall grade: HP {20:700,40:800,80:1000,100:1167,120:1500,140:1750,160:2000,180:2250,200:2500,220:3250,240:3750,260:4250,300:5167}, grade 1 levels [40,100,160], grade 2 [80,140,200,260], grade 3 [80,120,180,240,300]; MP fees {5:2000,10:3750,15:6500,25:11250,30:13750,40:20000}, levels grade1 [5,15,25], grade2 [5,15,30], grade3 [5,15,30,40]; EXP fees {5:3000,10:6000,15:9000,25:15000,30:18000,35:21000,40:23334,50:30000}, levels [1:5,15,30; 2:5,15,25,40; 3:15,25,35,50]; support fees {1:2500,2:5000,3:7000,4:11000,5:21000,6:36000,7:37000,8:52000}, levels [1:1,2,4; 2:3,4,5; 3:3,5,7,8]; set/disable requires manager NPC, owner clan, leader, paid service (serviceDueAt > now), a valid function/level for the hall grade and a non-null fee table entry; level 0 is a valid disable (fee 0, removes the function) and level > 0 must be in the grade's allowed list with a fee table entry; an out-of-range or grade-disallowed level returns invalid_function and leaves state unchanged; setting/disabling writes functionsJson only and never changes serviceDueAt (serviceDueAtDeltaMs 0); configure/upgrade error labels follow the JS codes where they exist (not_authorized, invalid_function, budget_reserved), while service_not_due and the manager-present check are coverage taxonomy labels (JS invokes configure from the manager NPC and does not re-check serviceDueAt during configure); support buffs from data/ClanHalls/support.json (8 tiers); regen multiplier 1 + fee/100 for hp/mp/exp; clan-hall service disable uses a 2-week rent reserve (spendable < due + 2*weeklyRent), unlike castle services; doors and leave teleport.",
+      "formula": "Managed functions hp/mp/exp/support with fees and allowed levels by hall grade: HP {20:700,40:800,80:1000,100:1167,120:1500,140:1750,160:2000,180:2250,200:2500,220:3250,240:3750,260:4250,300:5167}, grade 1 levels [40,100,160], grade 2 [80,140,200,260], grade 3 [80,120,180,240,300]; MP fees {5:2000,10:3750,15:6500,25:11250,30:13750,40:20000}, levels grade1 [5,15,25], grade2 [5,15,30], grade3 [5,15,30,40]; EXP fees {5:3000,10:6000,15:9000,25:15000,30:18000,35:21000,40:23334,50:30000}, levels [1:5,15,30; 2:5,15,25,40; 3:15,25,35,50]; support fees {1:2500,2:5000,3:7000,4:11000,5:21000,6:36000,7:37000,8:52000}, levels [1:1,2,4; 2:3,4,5; 3:3,5,7,8]; set/disable requires manager NPC, owner clan, leader, paid service (serviceDueAt > now), a valid function/level for the hall grade and a non-null fee table entry; level 0 is a valid disable (fee 0, removes the function) and level > 0 must be in the grade's allowed list with a fee table entry; an out-of-range or grade-disallowed level returns invalid_function and leaves state unchanged; setting/disabling writes functionsJson only and never changes serviceDueAt (serviceDueAtDeltaMs 0); configure/upgrade error labels follow the JS codes where they exist (not_authorized, invalid_function, budget_reserved), while service_not_due and the manager-present check are coverage taxonomy labels (JS invokes configure from the manager NPC and does not re-check serviceDueAt during configure); support buffs from data/ClanHalls/support.json (8 tiers); regen multiplier 1 + level/100 for hp/mp, 1.0x for exp (level% lost-EXP restore on CH restart) and support; clan-hall service disable uses a 2-week rent reserve (spendable < due + 2*weeklyRent), unlike castle services; doors and leave teleport.",
       "authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "referenceSources": [
         {
@@ -66973,7 +66973,7 @@
       ]
     },
     "oracle-vectors/c4-table-schema.json": {
-      "sha256": "4a829a237dcfa7002f4b0ffc41a6b0d91acc2ec878b4ac3c894739c8ce131cec",
+      "sha256": "7e9622ce6aff90c0bf248e57312660111f3db2662ae2aaf38d4d7cbef51ee8cf",
       "rules": [
         "data.c4_table_schema"
       ],
@@ -66986,7 +66986,7 @@
       ]
     },
     "oracle-vectors/clan-hall.json": {
-      "sha256": "0dee3976590584ab919ced08779aabf234fd18c2927f074c8f6597ceb04f133b",
+      "sha256": "b833cb01f78d10b4e59882232553f7de71ad7de1f8c026f6be854456cbeeab74",
       "rules": [
         "clan_hall.auction_and_rent",
         "clan_hall.functions"
@@ -67026,7 +67026,7 @@
       ]
     },
     "oracle-vectors/clan-lifecycle.json": {
-      "sha256": "06fa57d30894a3abd6412a3bdc83ba1ef6be0b66e2d93bb554b782b5acf880a3",
+      "sha256": "db9f5ab6312effd0f95a8db14e4834d042822d503bc8b5a0a3815134b8bf89ae",
       "rules": [
         "clan.creation_requirements",
         "clan.name_validation",
@@ -67058,7 +67058,7 @@
       ]
     },
     "oracle-vectors/clan-war.json": {
-      "sha256": "b96656c9477ca043803b6ac8f0f14819e95585723be7452b59784aa7ec9a59b4",
+      "sha256": "2bb450a52613bb28edf09e7fb39622b3a5624ee4a7c1ff4d0f8452a97b26ab9a",
       "rules": [
         "clan_war.declaration_requirements",
         "clan_war.direction_and_state",
@@ -67093,7 +67093,7 @@
       ]
     },
     "oracle-vectors/content-audit.json": {
-      "sha256": "f2f0749e15816c9e77c8a317838d971d6e982785d57db0969aedc5d7fe91c434",
+      "sha256": "dcbdc1c16783ec949ccb3aa47f97f056ec77dc1e3aad8e31967c15f57b739a8a",
       "rules": [
         "content.cross_reference_integrity",
         "content.hash_manifest",
@@ -67146,7 +67146,7 @@
       ]
     },
     "oracle-vectors/d2-reconciliation.json": {
-      "sha256": "8db61fedad96d655a3aaf135e26692657b4531b9a58f5e3cf36654a371333681",
+      "sha256": "122fe79de2973bbee7c724bab1634fc4b5b762ec79fdbe6483007d8d9d44006e",
       "rules": [
         "shop.price_resolution"
       ],
@@ -67160,7 +67160,7 @@
       ]
     },
     "oracle-vectors/d4-prototype-boundary.json": {
-      "sha256": "0c2fb7d68a7863b5575c203c67eff5d71e715fe913786d48bfd570c797a60c40",
+      "sha256": "7ce7bd3803431c698b319114a5b4a13e9e6a9c6f0ba70c0e7cd0a00bb108ff86",
       "rules": [
         "prototype.geodata_model"
       ],
@@ -67176,7 +67176,7 @@
       ]
     },
     "oracle-vectors/damage-formulas.json": {
-      "sha256": "cd3c4d06c1ecf06b4ca4ccb3fc0b683132d91638913441fd24363a54ed2d88ef",
+      "sha256": "525278b50e394b9aa5f480d1aa0aab96a36161bdfd7a66fd38d7c4ae2ed547c9",
       "rules": [
         "damage.physical_formula",
         "damage.physical_skill_resolution",
@@ -67199,7 +67199,7 @@
       ]
     },
     "oracle-vectors/damage-modifiers.json": {
-      "sha256": "b9533a01fdebdb891617f406538d4780f6d05c7588d2bbd39666a0e7a7057bb3",
+      "sha256": "8e063b7e1e1c8d44374f6d83826aa480478ba51ae0ff95b05a17d57478d8ee29",
       "rules": [
         "stats.effect_stat_keys",
         "damage.target_modifiers",
@@ -67278,7 +67278,7 @@
       ]
     },
     "oracle-vectors/drop-instances.json": {
-      "sha256": "6ce4b9db3f39205c836719455bcc44f4f60b1a0c66f3f6a38205975a4851f1c8",
+      "sha256": "f101c8fc7c512c7be9f00a6c1b3a4655cd2f7acdee7f9e6814a1f9dbd853c9be",
       "rules": [
         "drop.ground_scatter_and_instances"
       ],
@@ -67329,7 +67329,7 @@
       ]
     },
     "oracle-vectors/effects.json": {
-      "sha256": "cda509c9a89f6b392319a5df84d4b21f661b5d21cdf9e91f8a22ae9b7e179a6a",
+      "sha256": "36034ed4f34b6573859abb0375133e97578338b4bdcd648bfdcbde2a7612b975",
       "rules": [
         "effect.stack_displacement",
         "effect.buff_slot_limits",
@@ -67430,7 +67430,7 @@
       ]
     },
     "oracle-vectors/exp-level-gap.json": {
-      "sha256": "7757963e0ac121e426c8c08a9cea1c7b2d90b694149f3f58077fc31fe786b552",
+      "sha256": "ccffeb882cf3bdc7aa49bd708fea5d52cf2933bbf4dde88ee800f30d42084d0a",
       "rules": [
         "exp.level_gap_factor"
       ],
@@ -67500,7 +67500,7 @@
       ]
     },
     "oracle-vectors/geodata-barriers.json": {
-      "sha256": "40918a75ab11fc7c0510513f5441d97bed25b2e4c6b3fa0644b18c1abe2ad69a",
+      "sha256": "df0907976d6954c56aac5897cc706efe523c8fd56f923f4ae71bfe1ae8045799",
       "rules": [
         "geodata.barrier_garden_of_eva",
         "geodata.barrier_siege"
@@ -67555,7 +67555,7 @@
       ]
     },
     "oracle-vectors/hit-land.json": {
-      "sha256": "d2f03ba50549096a61f806dd30fdf1e50008c86ef629718d847f379fa87ff3e8",
+      "sha256": "81701fe116618d66c86b9b69697ad967d841dc6eba3f9746caad1dc5dfd42fa4",
       "rules": [
         "hit.physical",
         "hit.attack_timing",
@@ -67611,7 +67611,7 @@
       ]
     },
     "oracle-vectors/item-data-invariants.json": {
-      "sha256": "81ab4fbe3d0c0d70ead4d3404ee5a4856d2209c25faf42e159422a71ec4fc826",
+      "sha256": "e993e93e6f169b905c2df6ca99c58cd353c2837efb584f97563c8515b0ab45a7",
       "rules": [
         "item.data_reference_integrity",
         "craft.recipe_data"
@@ -67635,7 +67635,7 @@
       ]
     },
     "oracle-vectors/item-rules.json": {
-      "sha256": "055adbca125799d790e62585c29068947a752569d411d47c88bdf57d8ee357de",
+      "sha256": "68bdff8c327b5c1077192ef0dbc736b3bf02148fb1187dde2dd5a713ca7d4f27",
       "rules": [
         "item.stackable_semantics",
         "item.data_bounds",
@@ -67678,7 +67678,7 @@
       ]
     },
     "oracle-vectors/karma-pk.json": {
-      "sha256": "ae82c9e0228dc0942c77e785f0f8808e573667170128c12c9d54f8c875ca2b1e",
+      "sha256": "6041bb1050d501864a500a369f93a984fd65353b27f0125e916f4abc484233c4",
       "rules": [
         "karma.pk_state",
         "karma.guard_engagement",
@@ -67702,7 +67702,7 @@
       ]
     },
     "oracle-vectors/manor-fishing-rift.json": {
-      "sha256": "ae74046a72186f92789f029bbefb3387e5df95dbaa00103742f62a9ab85609c8",
+      "sha256": "733038920cdcee22b48ad09d04c9e00a740c86a1c914ae4d3a5b911f61d36ac1",
       "rules": [
         "manor.seed_catalog",
         "manor.sow_chance",
@@ -67769,7 +67769,7 @@
       ]
     },
     "oracle-vectors/npc-ai.json": {
-      "sha256": "88f664ecbba8d11126981cc3e7eab2906aff048ff11003aced35792d097a7c86",
+      "sha256": "efb4a86828e8bff45c63e505c7c3b77af1975488b20ce62a602bc8751a67de4d",
       "rules": [
         "npc.ai.combat_skill_choice",
         "npc.ai.combat_loop",
@@ -67808,7 +67808,7 @@
       ]
     },
     "oracle-vectors/npc-content-audit.json": {
-      "sha256": "8934f54e647788f6497bbc5e4744931972009111fe114b2448dd302fdd83cafe",
+      "sha256": "bf5c0090896ec9918cf0daaeade52150e50ad25bc6e39fe0a6652c80d1a4575c",
       "rules": [
         "npc.template_precedence",
         "npc.raid_entity_balance",
@@ -67855,7 +67855,7 @@
       ]
     },
     "oracle-vectors/npc-death-drop.json": {
-      "sha256": "6c91a0c7af330c3ef8469191e1ecd4fecccc8e73130894056808232e6e9be19a",
+      "sha256": "ce51fa6ba3910d1f719694aec67f4fd40182a35a64625e58b7ee4066a7d3f62a",
       "rules": [
         "death.npc_kill_item_drop"
       ],
@@ -67890,7 +67890,7 @@
       ]
     },
     "oracle-vectors/npc-template-content.json": {
-      "sha256": "5520840ee474a578ea42d39db68861aba297b86af921736fde81a8d05cd7778f",
+      "sha256": "f7452ba212b2734e46488a7f32c9ab30e773ac78ca149845729582ee84ff8ed6",
       "rules": [
         "npc.grand_boss_overlay"
       ],
@@ -67911,7 +67911,7 @@
       ]
     },
     "oracle-vectors/olympiad-noblesse.json": {
-      "sha256": "a3ac33eb2d50784750f193f18e63fd2640dd3a2fc1517071eef2ddf7717e4106",
+      "sha256": "ea7422c4266d833f79c4c1addad8f663a00090102b4df2243d727ea24515a723",
       "rules": [
         "olympiad.competition",
         "olympiad.hero_selection_and_status",
@@ -68019,7 +68019,7 @@
       ]
     },
     "oracle-vectors/pk-item-drop.json": {
-      "sha256": "768ae34228e019a6173fcf0eed85e9b84c3c439e940fe5fa6ac0d94ced6413fe",
+      "sha256": "29c2da0c3d8f44a5d3d3265216212810a0faaf8b3a08cc63945c09329a651887",
       "rules": [
         "death.karma_item_drop"
       ],
@@ -68066,7 +68066,7 @@
       ]
     },
     "oracle-vectors/pvp-flags.json": {
-      "sha256": "f546449f6b688a86d940df341bdb03c7a260d976f00b1d98eec30692482c27d8",
+      "sha256": "cf1bbd1be6b2f161f3a0457658382b10c83c9d10210539989e5fac23bc87495b",
       "rules": [
         "pvp.flag_state",
         "pvp.flag_trigger",
@@ -68099,7 +68099,7 @@
       ]
     },
     "oracle-vectors/pvp-kill-tally.json": {
-      "sha256": "de17a84cd9e3684721c62bdf5b687a947e497b22c3500fe202ff712593de4cfd",
+      "sha256": "b587a5738b24e2c3ac947f6af10793db25ac33d158aaade6b15ab465798de529",
       "rules": [
         "pvp.kill_tally"
       ],
@@ -68157,7 +68157,7 @@
       ]
     },
     "oracle-vectors/quest-content.json": {
-      "sha256": "f49b9659941825aa6a387cc0dd4b333cf7db531eb5347cc228f649dabfd3e827",
+      "sha256": "55a090cb5f52791aa6dfe2f6ed6d983a13d05844aff245ba25d6d320bcaaa683",
       "rules": [
         "quest.authored_reward_data",
         "quest.forest_watch_chain",
@@ -68197,7 +68197,7 @@
       ]
     },
     "oracle-vectors/quest-declarative.json": {
-      "sha256": "68bf68788f3c5c44bc6fee9f632b429293e79c04222c419a863272bb902981b8",
+      "sha256": "36a8c811d9b922ba15aaa97baf39c01ad8cd9201cd357aa218526dbbccdef90b",
       "rules": [
         "quest.declarative_requirements",
         "quest.declarative_drop_rules",
@@ -68245,7 +68245,7 @@
       ]
     },
     "oracle-vectors/quest-runtime-state.json": {
-      "sha256": "3e38f6bf5f13c80a49925559096af940a7e47daea5860fccc8a144de4bfe4d23",
+      "sha256": "414246129e93fa1251e30777a554a95b05f6f46fe82eace405d95589abaeb502",
       "rules": [
         "quest.registry_activation",
         "quest.family_runtime_adapters",
@@ -68306,7 +68306,7 @@
       ]
     },
     "oracle-vectors/regen.json": {
-      "sha256": "8e01421161f73f45279ac657422eb9b72db55d90caf8eab95b08e0ef098059de",
+      "sha256": "6b28c2b3f961c834acfead491ee57f2bc08a5015f9f3c5bb8e1e2c2ef5252070",
       "rules": [
         "regen.tick_formula",
         "regen.posture_residence"
@@ -68391,7 +68391,7 @@
       ]
     },
     "oracle-vectors/resurrect-mass-pet.json": {
-      "sha256": "91458ea532a072453624ad34f18fc6b9302c9bfb2d6a0ac0584da9b83a36d959",
+      "sha256": "6387871e6422eee6b144c308d1a8017f6e069c9a5d25dd41adfab953e67b12ae",
       "rules": [
         "resurrect.skill_recovery",
         "resurrect.mass",
@@ -68419,7 +68419,7 @@
       ]
     },
     "oracle-vectors/resurrect-restore.json": {
-      "sha256": "42955401723fa079b44958b9254ac8ddb0765e9ec145f7d738dda8628dab303c",
+      "sha256": "e3d996d1bdfb1d5bdb20a9cbaf4f6a51824c8d208c2b17298db00bca1b2522b6",
       "rules": [
         "resurrect.restore_percent"
       ],
@@ -68446,7 +68446,7 @@
       ]
     },
     "oracle-vectors/sa-sets-enchant.json": {
-      "sha256": "cd1ab1777bacc28b60e838ec33330b5c91530e2b20440a22e553d0d00ad15cf8",
+      "sha256": "59d918ead6bc0f38b86d097776360904e5564742da726e64354875cbf8e9c2d4",
       "rules": [
         "sa.weapon_passives",
         "sa.weapon_procs",
@@ -68494,7 +68494,7 @@
       ]
     },
     "oracle-vectors/seven-signs.json": {
-      "sha256": "c037f4672698597ffdbffc452e5c92321dd63a19bcf3e9b791602d5d44380ed9",
+      "sha256": "cb9ba14ea19fcc069b0097fde2a886ffa6f47554cc319ea54940216d8503e432",
       "rules": [
         "seven_signs.cycle_periods",
         "seven_signs.standings_and_seals",
@@ -68562,7 +68562,7 @@
       ]
     },
     "oracle-vectors/shop-tax.json": {
-      "sha256": "2c4fe7223f50230806bfa57c5a27aef2561e5d711218e254512c0a1840996664",
+      "sha256": "73a841a4e03339a89c719177c3a9937cf9a1aaf442b9ecb106fdf29fe9e1f1e7",
       "rules": [
         "shop.castle_tax"
       ],
@@ -68580,7 +68580,7 @@
       ]
     },
     "oracle-vectors/shots.json": {
-      "sha256": "8a5054dfd8a1604907cbb5f54b4ab1c77a5eda828c1c2cff0f788dc66c76bdbe",
+      "sha256": "053951a93ae7cdb75ef1c65796bb25c7962681e6e168a2c71a9fefaa66a5fe5c",
       "rules": [
         "shot.item_grade_compatibility",
         "shot.loading_consumption",
@@ -68630,7 +68630,7 @@
       ]
     },
     "oracle-vectors/skill-restore.json": {
-      "sha256": "de0dd9f1b599a92a6bd3c6bc667f9c9c90a7500a516a84788babb6639256a07d",
+      "sha256": "20046a5e827c072f4b6270bec089aa8fccdb701a85511f6b3a6347eea6901af8",
       "rules": [
         "skill.cast_timeline",
         "skill.heal",
@@ -68657,7 +68657,7 @@
       ]
     },
     "oracle-vectors/skill-targets-summon.json": {
-      "sha256": "cf83d5d7c4954bba762f41a48797fdc4e5bf62114a78a1c84356bfbf84d6437f",
+      "sha256": "25bc36678c5e561906b55eb1cc74dd2d76d5f601c1f294496701f2c79f731b4b",
       "rules": [
         "skill.area_and_party_targets",
         "skill.aggro_effects",
@@ -68708,7 +68708,7 @@
       ]
     },
     "oracle-vectors/spawn-respawn.json": {
-      "sha256": "491c3f864a34b47d72bad1e7d9b33639878c781f43cbf8b3d1bb9e6c13c8135d",
+      "sha256": "6c766c95b828a23b2f200d80d36f3b176c8f9b5369fb2d8975020aa6f7c68eec",
       "rules": [
         "spawn.territory_point",
         "spawn.respawn_delay",
@@ -68871,7 +68871,7 @@
       ]
     },
     "oracle-vectors/zones-water.json": {
-      "sha256": "e6bd2fcac1423d07529dc29b53b57c544de2a3af05f6e3bd285af8ad029a40ca",
+      "sha256": "37fc69efdbede721ddaf469b921f7ffd8546c0e0a2eabbc883b46e1db8ee6be3",
       "rules": [
         "zone.town_peace_containment",
         "zone.peace_attack_refusal",

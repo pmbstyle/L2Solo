@@ -12,6 +12,8 @@
 //!    - `no-todo-dbg-in-prod`: bans `todo!(`, `unimplemented!(`, and `dbg!(` in non-test production code.
 //!    - `no-blocking-sleep-in-async`: bans `thread::sleep(` inside `async fn` bodies.
 //!    - `no-unconditional-oracle-fail`: bans `ctx.fail(` outside `if`/`else`/`match` branches in `crates/l2-base-c4-verifier/src/oracles/*.rs` (excluding `mod.rs` and `#[cfg(test)]`).
+//!    - `no-rw-sqlite-in-oracles`: bans direct `Connection::open*`, `SQLITE_OPEN_READ_WRITE`/`SQLITE_OPEN_CREATE`, and SQL write statements (`INSERT INTO`, `UPDATE ... SET`, `DELETE FROM`, `REPLACE INTO`) in `crates/l2-base-c4-verifier/src/oracles/*.rs` (excluding `mod.rs` and `#[cfg(test)]`) to deterministically enforce zero manual SQL outcome seeding.
+//!    - `no-confidential-reference-token`: bans confidential reference archive/binary/path tokens in Rust, JSON, and Markdown files across `crates/` and `verification/`.
 //! 2. Diff-scoped Clippy regression guard (`--clippy-diff --base <git-ref>`):
 //!    - Runs `cargo clippy --locked --message-format=json` (`-D clippy::correctness` + hard lints) only on
 //!      workspace crates with modified `.rs` lines and fails on hard lints (`await_holding_lock`,
@@ -481,6 +483,155 @@ fn is_strictly_non_prod_cfg_expr(expr: &str) -> bool {
     false
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TriBool {
+    True,
+    False,
+    Unknown,
+}
+
+/// Strips `//` and nested `/* ... */` comments inside a single attribute body while preserving string literals.
+fn strip_comments_preserving_strings(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let len = bytes.len();
+    let mut out = String::with_capacity(len);
+    let mut i = 0usize;
+    while i < len {
+        if bytes[i] == b'/' && bytes.get(i + 1).copied() == Some(b'/') {
+            while i < len && bytes[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if bytes[i] == b'/' && bytes.get(i + 1).copied() == Some(b'*') {
+            let mut depth = 1usize;
+            i += 2;
+            while i < len && depth > 0 {
+                if bytes[i] == b'/' && bytes.get(i + 1).copied() == Some(b'*') {
+                    depth += 1;
+                    i += 2;
+                } else if bytes[i] == b'*' && bytes.get(i + 1).copied() == Some(b'/') {
+                    depth -= 1;
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+            }
+            continue;
+        }
+        if bytes[i] == b'"' {
+            out.push('"');
+            i += 1;
+            while i < len {
+                let ch = raw.get(i..).and_then(|s| s.chars().next()).unwrap_or(' ');
+                out.push(ch);
+                i += ch.len_utf8();
+                if ch == '\\' && i < len {
+                    let esc = raw.get(i..).and_then(|s| s.chars().next()).unwrap_or(' ');
+                    out.push(esc);
+                    i += esc.len_utf8();
+                } else if ch == '"' {
+                    break;
+                }
+            }
+            continue;
+        }
+        let ch = raw.get(i..).and_then(|s| s.chars().next()).unwrap_or(' ');
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+/// Evaluates a compact (whitespace-free) `cfg(...)` predicate in Layer-1 (0-bot, non-test, non-kani) mode.
+fn eval_layer1_cfg_expr(expr: &str) -> TriBool {
+    let e = expr.trim();
+    if e == "test" || e == "kani" || e == "feature=\"bots\"" {
+        return TriBool::False;
+    }
+    if let Some(inner) = e.strip_prefix("not(").and_then(|s| s.strip_suffix(')')) {
+        return match eval_layer1_cfg_expr(inner) {
+            TriBool::True => TriBool::False,
+            TriBool::False => TriBool::True,
+            TriBool::Unknown => TriBool::Unknown,
+        };
+    }
+    if let Some(inner) = e.strip_prefix("all(").and_then(|s| s.strip_suffix(')')) {
+        let args = split_top_level_cfg_args(inner);
+        if args.is_empty() {
+            return TriBool::Unknown;
+        }
+        let mut saw_unknown = false;
+        for arg in args {
+            match eval_layer1_cfg_expr(arg) {
+                TriBool::False => return TriBool::False,
+                TriBool::Unknown => saw_unknown = true,
+                TriBool::True => {}
+            }
+        }
+        return if saw_unknown {
+            TriBool::Unknown
+        } else {
+            TriBool::True
+        };
+    }
+    if let Some(inner) = e.strip_prefix("any(").and_then(|s| s.strip_suffix(')')) {
+        let args = split_top_level_cfg_args(inner);
+        if args.is_empty() {
+            return TriBool::Unknown;
+        }
+        let mut saw_unknown = false;
+        for arg in args {
+            match eval_layer1_cfg_expr(arg) {
+                TriBool::True => return TriBool::True,
+                TriBool::Unknown => saw_unknown = true,
+                TriBool::False => {}
+            }
+        }
+        return if saw_unknown {
+            TriBool::Unknown
+        } else {
+            TriBool::False
+        };
+    }
+    TriBool::Unknown
+}
+
+fn is_non_layer1_attr(raw_attr_inner: &str) -> bool {
+    let no_comments = strip_comments_preserving_strings(raw_attr_inner);
+    let compact: String = no_comments.chars().filter(|c| !c.is_whitespace()).collect();
+    if let Some(inner) = compact.strip_prefix("cfg(").and_then(|s| s.strip_suffix(')')) {
+        return eval_layer1_cfg_expr(inner) == TriBool::False;
+    }
+    if let Some(inner) = compact
+        .strip_prefix("cfg_attr(")
+        .and_then(|s| s.strip_suffix(')'))
+    {
+        let args = split_top_level_cfg_args(inner);
+        if args.len() >= 2 && eval_layer1_cfg_expr(args[0]) == TriBool::True {
+            let allows_dead_code = args[1..].iter().any(|a| {
+                a.strip_prefix("allow(")
+                    .and_then(|s| s.strip_suffix(')'))
+                    .is_some_and(|list| {
+                        split_top_level_cfg_args(list)
+                            .iter()
+                            .any(|lint| *lint == "dead_code")
+                    })
+            });
+            if allows_dead_code {
+                return true;
+            }
+        }
+    }
+    compact == "test"
+        || compact.starts_with("test(")
+        || compact.ends_with("::test")
+        || compact.contains("::test(")
+        || compact == "kani::proof"
+        || compact.starts_with("kani::proof(")
+        || compact.starts_with("kani::unwind(")
+}
+
 fn is_test_or_kani_attr(attr_inner: &str) -> bool {
     let compact: String = attr_inner.chars().filter(|c| !c.is_whitespace()).collect();
     if let Some(inner) = compact.strip_prefix("cfg(").and_then(|s| s.strip_suffix(')')) {
@@ -519,6 +670,27 @@ fn contains_ident_word(haystack: &str, needle: &str) -> bool {
 /// Tracks `paren_depth` and `bracket_depth` so array types like `[u8; 4]` before `{` never
 /// prematurely terminate the range on `;`.
 pub fn find_non_prod_line_ranges(scrubbed: &str) -> Vec<(usize, usize)> {
+    find_attr_line_ranges(scrubbed, |start, end| {
+        let inner = std::str::from_utf8(&scrubbed.as_bytes()[start..end]).unwrap_or("");
+        is_test_or_kani_attr(inner)
+    })
+}
+
+/// Finds 1-based `(start_line, end_line)` ranges of non-Layer-1 items in `l2-server`:
+/// strips `#[cfg(test)]`, `#[cfg(kani)]`, `#[test]`, `#[kani::proof]`, `#[cfg(feature = "bots")]`,
+/// and `#[cfg_attr(not(feature = "bots"), allow(dead_code))]` (while keeping `#[cfg(not(feature = "bots"))]`).
+/// Inspects `raw_src` for attribute bodies so string literals like `"bots"` remain visible.
+pub fn find_non_layer1_line_ranges(raw_src: &str, scrubbed: &str) -> Vec<(usize, usize)> {
+    find_attr_line_ranges(scrubbed, |start, end| {
+        let inner = raw_src.get(start..end).unwrap_or("");
+        is_non_layer1_attr(inner)
+    })
+}
+
+fn find_attr_line_ranges(
+    scrubbed: &str,
+    mut matches_attr: impl FnMut(usize, usize) -> bool,
+) -> Vec<(usize, usize)> {
     let bytes = scrubbed.as_bytes();
     let len = bytes.len();
     let line_offsets = build_line_offsets(scrubbed);
@@ -546,8 +718,7 @@ pub fn find_non_prod_line_ranges(scrubbed: &str) -> Vec<(usize, usize)> {
             let Some(inner_end) = closed_at else {
                 break;
             };
-            let inner = std::str::from_utf8(&bytes[inner_start..inner_end]).unwrap_or("");
-            if is_test_or_kani_attr(inner) {
+            if matches_attr(inner_start, inner_end) {
                 let start_line = byte_to_line(&line_offsets, attr_start);
                 let mut cur = i;
                 loop {
@@ -1159,7 +1330,7 @@ fn lint_lexed_rust_file(
         }
     }
 
-    // Rule 6: `no-unconditional-oracle-fail` (oracle anti-stub guard)
+    // Rule 6 & Rule 7: oracle anti-stub & zero-SQL-seeding guards
     if norm_rel_path.starts_with("crates/l2-base-c4-verifier/src/oracles/")
         && norm_rel_path.ends_with(".rs")
         && !norm_rel_path.ends_with("/mod.rs")
@@ -1170,8 +1341,157 @@ fn lint_lexed_rust_file(
             &raw_lines,
             &non_prod_ranges,
         ));
+        violations.extend(find_rw_sqlite_in_oracle(
+            norm_rel_path,
+            lexed,
+            &raw_lines,
+            &non_prod_ranges,
+        ));
     }
 
+    violations
+}
+
+fn is_sqlite_conflict_action(tok: &str) -> bool {
+    matches!(tok, "ABORT" | "FAIL" | "IGNORE" | "REPLACE" | "ROLLBACK")
+}
+
+fn looks_like_sql_mutation(raw: &str) -> bool {
+    let tokens: Vec<String> = raw
+        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_ascii_uppercase())
+        .collect();
+    for i in 0..tokens.len() {
+        let t = tokens[i].as_str();
+        if t == "INSERT" || t == "REPLACE" {
+            let mut j = i + 1;
+            if t == "INSERT"
+                && tokens.get(j).is_some_and(|n| n == "OR")
+                && tokens.get(j + 1).is_some_and(|n| is_sqlite_conflict_action(n))
+            {
+                j += 2;
+            }
+            if tokens.get(j).is_some_and(|n| n == "INTO") && tokens.get(j + 1).is_some() {
+                return true;
+            }
+        }
+        if t == "DELETE"
+            && tokens.get(i + 1).is_some_and(|n| n == "FROM")
+            && tokens.get(i + 2).is_some()
+        {
+            return true;
+        }
+        if t == "UPDATE" {
+            let mut j = i + 1;
+            if tokens.get(j).is_some_and(|n| n == "OR")
+                && tokens.get(j + 1).is_some_and(|n| is_sqlite_conflict_action(n))
+            {
+                j += 2;
+            }
+            // Match `UPDATE tbl SET` OR schema-qualified `UPDATE main.tbl SET` (1 or 2 ident tokens before SET).
+            if tokens.get(j).is_some()
+                && (tokens.get(j + 1).is_some_and(|n| n == "SET")
+                    || (tokens.get(j + 1).is_some()
+                        && tokens.get(j + 2).is_some_and(|n| n == "SET")))
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn find_rw_sqlite_in_oracle(
+    norm_rel_path: &str,
+    lexed: &LexedRustSource,
+    raw_lines: &[&str],
+    non_prod_ranges: &[(usize, usize)],
+) -> Vec<StaticLintViolation> {
+    let mut violations = Vec::new();
+    // Build a whitespace-free token stream mapped back to 1-based line numbers so multiline/spaced
+    // `Connection::\nopen (p)` and `Connection::open_with_flags_and_vfs(...)` cannot bypass Rule 7.
+    let mut compact = String::with_capacity(lexed.scrubbed.len());
+    let mut byte_lines: Vec<usize> = Vec::with_capacity(lexed.scrubbed.len());
+    let mut cur_line = 1usize;
+    for ch in lexed.scrubbed.chars() {
+        if ch == '\n' {
+            cur_line += 1;
+            continue;
+        }
+        if ch.is_ascii_whitespace() {
+            continue;
+        }
+        if !line_in_ranges(cur_line, non_prod_ranges) {
+            let start_len = compact.len();
+            compact.push(ch);
+            for _ in start_len..compact.len() {
+                byte_lines.push(cur_line);
+            }
+        }
+    }
+    let mut seen_lines = BTreeSet::new();
+    for needle in [
+        "Connection::open(",
+        "Connection::open_with_flags(",
+        "Connection::open_with_flags_and_vfs(",
+        "Connection::open_in_memory(",
+        "SQLITE_OPEN_READ_WRITE",
+        "SQLITE_OPEN_CREATE",
+        "smokes::open_db(",
+        "smokes::ensure_account(",
+        "smokes::set_char_state(",
+        "smokes::set_char_location(",
+        "smokes::insert_item(",
+    ] {
+        let mut search_from = 0usize;
+        while let Some(rel) = compact[search_from..].find(needle) {
+            let pos = search_from + rel;
+            let line_no = byte_lines.get(pos).copied().unwrap_or(1);
+            if seen_lines.insert(line_no) {
+                let snippet = raw_lines
+                    .get(line_no.saturating_sub(1))
+                    .copied()
+                    .unwrap_or("")
+                    .trim()
+                    .chars()
+                    .take(160)
+                    .collect::<String>();
+                violations.push(StaticLintViolation {
+                    rule: "no-rw-sqlite-in-oracles".to_string(),
+                    file: norm_rel_path.to_string(),
+                    line: line_no,
+                    message: format!(
+                        "Oracle file uses `{needle}`; use `crate::oracles::open_db_readonly` to uphold zero manual SQL outcome seeding."
+                    ),
+                    snippet,
+                });
+            }
+            search_from = pos + needle.len();
+        }
+    }
+    for lit in &lexed.strings {
+        if line_in_ranges(lit.line, non_prod_ranges) {
+            continue;
+        }
+        if looks_like_sql_mutation(&lit.value) {
+            let snippet = raw_lines
+                .get(lit.line.saturating_sub(1))
+                .copied()
+                .unwrap_or("")
+                .trim()
+                .chars()
+                .take(160)
+                .collect::<String>();
+            violations.push(StaticLintViolation {
+                rule: "no-rw-sqlite-in-oracles".to_string(),
+                file: norm_rel_path.to_string(),
+                line: lit.line,
+                message: "Oracle string literal contains SQL mutation (`INSERT [OR ...] INTO`/`UPDATE [OR ...] ... SET`/`DELETE FROM`/`REPLACE INTO`); oracles must never SQL-seed runtime outcomes.".to_string(),
+                snippet,
+            });
+        }
+    }
     violations
 }
 
@@ -1743,7 +2063,224 @@ fn mask_non_prod_lines(scrubbed: &str, non_prod_ranges: &[(usize, usize)]) -> St
     out
 }
 
-/// Scans all `crates/*/src/**/*.rs` files and `crates/*/Cargo.toml` manifests across the workspace.
+struct LeakTokenRule {
+    needle: String,
+    case_sensitive: bool,
+    word_bounded: bool,
+    right_word_only: bool,
+    verification_only: bool,
+    label: &'static str,
+}
+
+fn build_confidential_token_rules() -> Vec<LeakTokenRule> {
+    let j = |parts: &[&str]| parts.concat();
+    let ci_sub = |parts: &[&str], label: &'static str| LeakTokenRule {
+        needle: j(parts),
+        case_sensitive: false,
+        word_bounded: false,
+        right_word_only: false,
+        verification_only: false,
+        label,
+    };
+    let ver_ci_sub = |parts: &[&str], label: &'static str| LeakTokenRule {
+        needle: j(parts),
+        case_sensitive: false,
+        word_bounded: false,
+        right_word_only: false,
+        verification_only: true,
+        label,
+    };
+    vec![
+        ci_sub(&["_", "va", "ult"], "private archive path token"),
+        ci_sub(&["/", "ho", "me", "/"], "local absolute home path"),
+        ci_sub(&["l2", "of", "f"], "private client build token"),
+        LeakTokenRule {
+            needle: j(&["P", "TS"]),
+            case_sensitive: true,
+            word_bounded: true,
+            right_word_only: false,
+            verification_only: false,
+            label: "private client edition token",
+        },
+        LeakTokenRule {
+            needle: j(&["p", "ts"]),
+            case_sensitive: false,
+            word_bounded: true,
+            right_word_only: false,
+            verification_only: true,
+            label: "private client edition token",
+        },
+        ci_sub(&["c4_", "p", "ts"], "private archive token"),
+        ci_sub(&["pre", "m_c4"], "private archive prefix token"),
+        ci_sub(&["post", "pacific"], "private archive token"),
+        ci_sub(&["script", ".7z"], "private archive filename"),
+        ci_sub(&["item", "data", ".txt"], "private script filename"),
+        ci_sub(&["skill", "data", ".txt"], "private script filename"),
+        ci_sub(&["pc_", "para", "meter", ".txt"], "private script filename"),
+        ci_sub(&["setting", ".txt"], "private script filename"),
+        ci_sub(&["manor", "data.txt"], "private script filename"),
+        LeakTokenRule {
+            needle: j(&["ai", ".obj"]),
+            case_sensitive: false,
+            word_bounded: true,
+            right_word_only: false,
+            verification_only: false,
+            label: "private compiled script filename",
+        },
+        ci_sub(&["l2", "server", "656"], "private binary token"),
+        ci_sub(&["l2", "npc", ".exe"], "private binary filename"),
+        ci_sub(&["cach", "ed", ".exe"], "private binary filename"),
+        ci_sub(&["l2", "auth", "d"], "private binary token"),
+        ci_sub(&["rea", "-", "p", "ts"], "private analysis directory token"),
+        ci_sub(&["tax_", "sysget_rate"], "private reference script key"),
+        ver_ci_sub(&["tribute_", "rate"], "private reference script key"),
+        LeakTokenRule {
+            needle: j(&["+0x", "87c"]),
+            case_sensitive: false,
+            word_bounded: false,
+            right_word_only: true,
+            verification_only: false,
+            label: "private reference struct offset",
+        },
+        ci_sub(&["hu", "zaro"], "forbidden reference token"),
+        // Verification-tree filename tokens (kept verification-only so Rust crate identifiers like `multisell` stay valid).
+        ver_ci_sub(&["item", "data"], "private script filename"),
+        ver_ci_sub(&["skill", "data"], "private script filename"),
+        ver_ci_sub(&["pc_", "para", "meter"], "private script filename"),
+        ver_ci_sub(&["npc", "data"], "private script filename"),
+        ver_ci_sub(&["dye", "data"], "private script filename"),
+        ver_ci_sub(&["pet", "data"], "private script filename"),
+        ver_ci_sub(&["multi", "sell"], "private script filename"),
+        ver_ci_sub(&["skill", "acquire"], "private script filename"),
+        ver_ci_sub(&["castle", "data"], "private script filename"),
+        ver_ci_sub(&["door", "data"], "private script filename"),
+        ver_ci_sub(&["deco", "data"], "private script filename"),
+        ver_ci_sub(&["npc", "pos"], "private script filename"),
+    ]
+}
+
+fn cached_confidential_token_rules() -> &'static [LeakTokenRule] {
+    static RULES: std::sync::OnceLock<Vec<LeakTokenRule>> = std::sync::OnceLock::new();
+    RULES.get_or_init(build_confidential_token_rules)
+}
+
+fn is_leak_word_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_'
+}
+
+fn find_token_match<'a>(line: &'a str, rule: &LeakTokenRule) -> Option<&'a str> {
+    let hb = line.as_bytes();
+    let nb = rule.needle.as_bytes();
+    if nb.is_empty() || nb.len() > hb.len() {
+        return None;
+    }
+    for i in 0..=(hb.len() - nb.len()) {
+        let eq = if rule.case_sensitive {
+            &hb[i..i + nb.len()] == nb
+        } else {
+            hb[i..i + nb.len()].eq_ignore_ascii_case(nb)
+        };
+        if !eq {
+            continue;
+        }
+        if rule.word_bounded {
+            let left = i == 0 || !is_leak_word_byte(hb[i - 1]);
+            let right = i + nb.len() == hb.len() || !is_leak_word_byte(hb[i + nb.len()]);
+            if !left || !right {
+                continue;
+            }
+        } else if rule.right_word_only {
+            let right = i + nb.len() == hb.len() || !is_leak_word_byte(hb[i + nb.len()]);
+            if !right {
+                continue;
+            }
+        }
+        return line.get(i..i + nb.len());
+    }
+    None
+}
+
+/// Scans raw Rust, JSON, or Markdown source text for forbidden confidential reference tokens.
+pub fn scan_confidential_reference_tokens(rel_path: &str, content: &str) -> Vec<StaticLintViolation> {
+    let norm = rel_path.replace('\\', "/");
+    let in_verification = norm.starts_with("verification/");
+    let rules = cached_confidential_token_rules();
+    let low = content.to_ascii_lowercase();
+
+    let candidate_rules: Vec<&LeakTokenRule> = rules
+        .iter()
+        .filter(|rule| {
+            if rule.verification_only && !in_verification {
+                return false;
+            }
+            if rule.case_sensitive {
+                content.contains(rule.needle.as_str())
+            } else {
+                low.contains(rule.needle.to_ascii_lowercase().as_str())
+            }
+        })
+        .collect();
+    if candidate_rules.is_empty() {
+        return Vec::new();
+    }
+
+    let mut violations = Vec::new();
+    for (idx, line) in content.lines().enumerate() {
+        for rule in &candidate_rules {
+            if let Some(matched) = find_token_match(line, rule) {
+                let snippet = line.trim().chars().take(160).collect::<String>();
+                violations.push(StaticLintViolation {
+                    rule: "no-confidential-reference-token".to_string(),
+                    file: norm.clone(),
+                    line: idx + 1,
+                    message: format!(
+                        "Forbidden {} (`{matched}`) detected; public workspace files must stay clean-room.",
+                        rule.label
+                    ),
+                    snippet,
+                });
+            }
+        }
+    }
+    violations
+}
+
+fn collect_leak_guard_files_under(
+    base: &Path,
+    dir: &Path,
+    include_rs: bool,
+    out: &mut Vec<PathBuf>,
+) -> Result<(), String> {
+    let entries = fs::read_dir(dir)
+        .map_err(|e| format!("Failed to read directory {}: {e}", dir.display()))?;
+    let mut paths: Vec<PathBuf> = Vec::new();
+    for entry in entries {
+        let entry =
+            entry.map_err(|e| format!("Failed to read dir entry in {}: {e}", dir.display()))?;
+        paths.push(entry.path());
+    }
+    paths.sort();
+    for path in paths {
+        if path.is_dir() {
+            let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+            if matches!(name, "target" | ".git" | "__pycache__" | "node_modules") {
+                continue;
+            }
+            collect_leak_guard_files_under(base, &path, include_rs, out)?;
+        } else if let Some(ext) = path.extension().and_then(|s| s.to_str()) {
+            let keep = matches!(ext, "json" | "md") || (include_rs && ext == "rs");
+            if keep {
+                if let Ok(rel) = path.strip_prefix(base) {
+                    out.push(rel.to_path_buf());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Scans all `crates/*/src/**/*.rs` files, `crates/*/Cargo.toml` manifests, and clean-room
+/// Rust/JSON/Markdown files under `crates/` and `verification/` across the workspace.
 pub fn run_domain_static_lint(repo_root: &Path) -> Result<DomainStaticLintResult, String> {
     let crates_dir = repo_root.join("crates");
     if !crates_dir.is_dir() {
@@ -1779,6 +2316,7 @@ pub fn run_domain_static_lint(repo_root: &Path) -> Result<DomainStaticLintResult
             let content = fs::read_to_string(&full)
                 .map_err(|e| format!("Failed to read {}: {e}", full.display()))?;
             let rel_str = rel.to_string_lossy().replace('\\', "/");
+            violations.extend(scan_confidential_reference_tokens(&rel_str, &content));
             let crate_tail = rel_str
                 .strip_prefix("crates/")
                 .and_then(|r| r.split_once('/'))
@@ -1819,6 +2357,33 @@ pub fn run_domain_static_lint(repo_root: &Path) -> Result<DomainStaticLintResult
                 &prod_refs,
                 &all_refs,
             ));
+        }
+
+        // Scan JSON and Markdown files inside each crate for confidential reference leaks.
+        let mut crate_doc_rels = Vec::new();
+        collect_leak_guard_files_under(repo_root, crate_dir, false, &mut crate_doc_rels)?;
+        for rel in &crate_doc_rels {
+            let full = repo_root.join(rel);
+            let content = fs::read_to_string(&full)
+                .map_err(|e| format!("Failed to read {}: {e}", full.display()))?;
+            let rel_str = rel.to_string_lossy().replace('\\', "/");
+            total_scanned_files += 1;
+            violations.extend(scan_confidential_reference_tokens(&rel_str, &content));
+        }
+    }
+
+    // Scan Rust, JSON, and Markdown files across `verification/` for confidential reference leaks.
+    let verification_dir = repo_root.join("verification");
+    if verification_dir.is_dir() {
+        let mut ver_rels = Vec::new();
+        collect_leak_guard_files_under(repo_root, &verification_dir, true, &mut ver_rels)?;
+        for rel in &ver_rels {
+            let full = repo_root.join(rel);
+            let content = fs::read_to_string(&full)
+                .map_err(|e| format!("Failed to read {}: {e}", full.display()))?;
+            let rel_str = rel.to_string_lossy().replace('\\', "/");
+            total_scanned_files += 1;
+            violations.extend(scan_confidential_reference_tokens(&rel_str, &content));
         }
     }
 
@@ -2329,4 +2894,85 @@ pub fn run_clippy_diff(repo_root: &Path, base_ref: &str) -> Result<ClippyDiffRes
         hard_findings,
         advisory_warnings,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn confidential_reference_token_guard_positive_and_negative_controls() {
+        // Positive controls: constructed leak strings must be caught in Rust, JSON, and Markdown.
+        let leak_rs = format!(
+            "// derived from {}{} and {} in {}\nconst X: &str = \"{}{}\";\n",
+            "_",
+            "vault",
+            ["l2", "off"].concat(),
+            ["item", "data", ".txt"].concat(),
+            ["L2", "Server", "656"].concat(),
+            ["/", "home", "/user"].concat(),
+        );
+        let rs_hits = scan_confidential_reference_tokens("crates/l2-server/src/example.rs", &leak_rs);
+        assert!(
+            rs_hits.len() >= 5,
+            "expected >=5 leak violations in Rust sample, got {rs_hits:?}"
+        );
+        assert!(rs_hits
+            .iter()
+            .all(|v| v.rule == "no-confidential-reference-token"));
+
+        let leak_upper_edition = format!("// Reference {} formula\n", ["P", "TS"].concat());
+        let edition_hits =
+            scan_confidential_reference_tokens("crates/l2-stat-core/src/lib.rs", &leak_upper_edition);
+        assert_eq!(edition_hits.len(), 1, "expected uppercase edition token hit");
+
+        let leak_bin = format!(
+            "check {} and {} and {} and {} and {}\n",
+            ["ai", ".obj"].concat(),
+            ["L2", "NPC", ".exe"].concat(),
+            ["Cach", "ed", ".exe"].concat(),
+            ["L2", "Auth", "D"].concat(),
+            ["rea", "-", "p", "ts"].concat(),
+        );
+        let bin_hits = scan_confidential_reference_tokens("verification/c4/notes.md", &leak_bin);
+        assert!(
+            bin_hits.len() >= 5,
+            "expected >=5 binary/script leak violations, got {bin_hits:?}"
+        );
+
+        let leak_json = format!(
+            "{{\"source\":\"{}\",\"archive\":\"{}\"}}\n",
+            ["Post", "pacific"].concat(),
+            ["PRE", "M_C4"].concat(),
+        );
+        let json_hits = scan_confidential_reference_tokens("verification/c4/sample.json", &leak_json);
+        assert_eq!(json_hits.len(), 2, "expected 2 archive leak hits in JSON");
+
+        // Negative controls: benign Rust identifiers (`pts`, `kai.object_id`) and public citations pass.
+        let clean_rs = "\
+            // Verified against https://l2hub.info/c4/items/1\n\
+            pub fn score(pts: i64, kai_obj: usize) -> i64 {\n\
+                let serv_id = kai.object_id;\n\
+                let _ = (serv_id, kai_obj);\n\
+                pts + 10\n\
+            }\n\
+        ";
+        let clean_hits =
+            scan_confidential_reference_tokens("crates/l2-server/src/clean.rs", clean_rs);
+        assert!(
+            clean_hits.is_empty(),
+            "expected 0 hits on clean Rust code, got {clean_hits:?}"
+        );
+
+        // Self-cleanliness control: `ci_guard.rs` itself must have zero hits.
+        let self_src = include_str!("ci_guard.rs");
+        let self_hits = scan_confidential_reference_tokens(
+            "crates/l2-base-c4-verifier/src/ci_guard.rs",
+            self_src,
+        );
+        assert!(
+            self_hits.is_empty(),
+            "ci_guard.rs itself must remain leak-free, got {self_hits:?}"
+        );
+    }
 }

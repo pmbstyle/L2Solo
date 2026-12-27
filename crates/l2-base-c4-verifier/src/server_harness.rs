@@ -6,13 +6,146 @@ use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 
 use crate::checker::{current_env_map, resolve_default_tmp_base_from};
+
+/// Validated external AuthServer + GameServer endpoint pair used to point live TCP
+/// suites at an already-running server or MITM wire proxy without spawning `l2-server`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExternalEndpoints {
+    pub auth_host: String,
+    pub auth_port: u16,
+    pub game_host: String,
+    pub game_port: u16,
+    pub db_path: Option<PathBuf>,
+}
+
+/// Parses and validates a `<host>:<port>` endpoint string (IPv4, bracketed IPv6 `[::1]:2106`,
+/// or hostname like `localhost:2106`) with a non-zero port (`1..=65535`).
+pub fn parse_host_port(raw: &str, flag_name: &str) -> Result<(String, u16), String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(format!("Empty endpoint for {flag_name} (expected <host:port>)"));
+    }
+    let (host, port_str) = if let Some(rest) = trimmed.strip_prefix('[') {
+        let Some((h, after)) = rest.split_once("]:") else {
+            return Err(format!(
+                "Invalid IPv6 endpoint '{trimmed}' for {flag_name} (expected [host]:port)"
+            ));
+        };
+        let h_trimmed = h.trim();
+        if h_trimmed.parse::<std::net::Ipv6Addr>().is_err() {
+            return Err(format!(
+                "Invalid IPv6 address '[{h_trimmed}]' for {flag_name}"
+            ));
+        }
+        (h_trimmed, after.trim())
+    } else {
+        let Some((h, p)) = trimmed.rsplit_once(':') else {
+            return Err(format!(
+                "Invalid endpoint '{trimmed}' for {flag_name} (expected <host:port>)"
+            ));
+        };
+        if h.contains(':') {
+            return Err(format!(
+                "Invalid endpoint '{trimmed}' for {flag_name} (wrap IPv6 addresses in brackets: [addr]:port)"
+            ));
+        }
+        (h.trim(), p.trim())
+    };
+    if host.is_empty() || host.chars().any(char::is_whitespace) {
+        return Err(format!(
+            "Invalid host in '{trimmed}' for {flag_name} (expected <host:port>)"
+        ));
+    }
+    let port = port_str.parse::<u16>().map_err(|_| {
+        format!("Invalid port '{port_str}' for {flag_name} (expected 1..=65535)")
+    })?;
+    if port == 0 {
+        return Err(format!(
+            "Invalid port 0 for {flag_name} (expected 1..=65535)"
+        ));
+    }
+    Ok((host.to_string(), port))
+}
+
+impl ExternalEndpoints {
+    pub fn parse(auth_raw: &str, game_raw: &str) -> Result<Self, String> {
+        let (auth_host, auth_port) = parse_host_port(auth_raw, "--external-auth-addr")?;
+        let (game_host, game_port) = parse_host_port(game_raw, "--external-game-addr")?;
+        Ok(Self {
+            auth_host,
+            auth_port,
+            game_host,
+            game_port,
+            db_path: None,
+        })
+    }
+
+    pub fn with_db_path(mut self, db_path: Option<PathBuf>) -> Self {
+        self.db_path = db_path;
+        self
+    }
+
+    pub fn auth_addr_string(&self) -> String {
+        if self.auth_host.contains(':') {
+            format!("[{}]:{}", self.auth_host, self.auth_port)
+        } else {
+            format!("{}:{}", self.auth_host, self.auth_port)
+        }
+    }
+
+    pub fn game_addr_string(&self) -> String {
+        if self.game_host.contains(':') {
+            format!("[{}]:{}", self.game_host, self.game_port)
+        } else {
+            format!("{}:{}", self.game_host, self.game_port)
+        }
+    }
+}
+
+static EXTERNAL_ENDPOINTS_OVERRIDE: OnceLock<Mutex<Option<ExternalEndpoints>>> = OnceLock::new();
+
+fn external_override_slot() -> &'static Mutex<Option<ExternalEndpoints>> {
+    EXTERNAL_ENDPOINTS_OVERRIDE.get_or_init(|| Mutex::new(None))
+}
+
+/// Returns the active scoped external endpoint override, if any.
+pub fn active_external_endpoints() -> Option<ExternalEndpoints> {
+    external_override_slot()
+        .lock()
+        .ok()
+        .and_then(|g| g.clone())
+}
+
+/// RAII guard installing an external endpoint override for the duration of a smoke/oracle run.
+pub struct ScopedExternalEndpointsGuard {
+    prev: Option<ExternalEndpoints>,
+}
+
+impl ScopedExternalEndpointsGuard {
+    pub fn enter(endpoints: ExternalEndpoints) -> Self {
+        let mut slot = external_override_slot()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let prev = slot.replace(endpoints);
+        Self { prev }
+    }
+}
+
+impl Drop for ScopedExternalEndpointsGuard {
+    fn drop(&mut self) {
+        let mut slot = external_override_slot()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        *slot = self.prev.take();
+    }
+}
 
 const MAX_LOG_TAIL_BYTES: usize = 128 * 1024;
 const LOG_ERROR_TAIL_BYTES: usize = 2000;
@@ -284,6 +417,9 @@ pub struct ServerHarness {
     repo_root: PathBuf,
     require_observer: bool,
     env: HashMap<String, String>,
+    external: bool,
+    auth_host: String,
+    game_host: String,
     auth_port: u16,
     game_port: u16,
     observer_port: u16,
@@ -291,6 +427,34 @@ pub struct ServerHarness {
 }
 
 impl ServerHarness {
+    /// Attaches a non-spawning harness directly to external Auth/Game TCP endpoints
+    /// (for example, a MITM wire proxy sitting in front of an isolated `l2-server`).
+    pub fn connect_external(endpoints: ExternalEndpoints) -> Self {
+        Self {
+            child: None,
+            stdin: None,
+            log_buf: Arc::new(Mutex::new(LogState::default())),
+            stdout_done: None,
+            stderr_done: None,
+            temp_dir: None,
+            db_path: endpoints.db_path.unwrap_or_default(),
+            ini_path: PathBuf::new(),
+            ready_file: PathBuf::new(),
+            data_dir: PathBuf::new(),
+            binary_path: PathBuf::new(),
+            repo_root: PathBuf::new(),
+            require_observer: false,
+            env: HashMap::new(),
+            external: true,
+            auth_host: endpoints.auth_host,
+            game_host: endpoints.game_host,
+            auth_port: endpoints.auth_port,
+            game_port: endpoints.game_port,
+            observer_port: 0,
+            server_pid: None,
+        }
+    }
+
     /// Spawns an isolated zero-bot `l2-server` instance using `repo_root/data` and waits for `ready.json`.
     pub fn spawn(
         repo_root: &Path,
@@ -318,6 +482,9 @@ impl ServerHarness {
     }
 
     /// Spawns an isolated `l2-server` instance with custom INI content, config path, or data dir.
+    ///
+    /// When an external Auth/Game endpoint override is active via [`ScopedExternalEndpointsGuard`],
+    /// attaches directly to those endpoints without spawning a child `l2-server`.
     pub fn spawn_custom(
         repo_root: &Path,
         binary_path: &Path,
@@ -325,6 +492,9 @@ impl ServerHarness {
         startup_timeout: Duration,
         env: &HashMap<String, String>,
     ) -> Result<Self, String> {
+        if let Some(endpoints) = active_external_endpoints() {
+            return Ok(Self::connect_external(endpoints));
+        }
         if !binary_path.is_file() {
             return Err(format!(
                 "l2-server binary not found at {}",
@@ -369,6 +539,9 @@ impl ServerHarness {
             repo_root: repo_root.to_path_buf(),
             require_observer: opts.require_observer,
             env: env.clone(),
+            external: false,
+            auth_host: "127.0.0.1".to_string(),
+            game_host: "127.0.0.1".to_string(),
             auth_port: 0,
             game_port: 0,
             observer_port: 0,
@@ -477,6 +650,15 @@ impl ServerHarness {
     /// Gracefully stops the server process without deleting `temp_dir` or `db_path`.
     /// Returns strict exit status (`clean == true` iff exited via stdin quit/EOF with code 0).
     pub fn stop_keep_db(&mut self) -> ServerExitStatus {
+        if self.external {
+            return ServerExitStatus {
+                exit_code: Some(0),
+                clean: true,
+                log_full: String::new(),
+                saw_bots_disabled_ready: false,
+                first_error_line: None,
+            };
+        }
         if let Some(mut stdin) = self.stdin.take() {
             let _ = stdin.write_all(b"quit\n");
             let _ = stdin.flush();
@@ -539,8 +721,28 @@ impl ServerHarness {
         Ok(status)
     }
 
+    /// Rewrites the managed temp INI file and restarts `l2-server` over the same temp database.
+    pub fn rewrite_ini_and_restart(
+        &mut self,
+        ini_content: &str,
+        startup_timeout: Duration,
+    ) -> Result<(), String> {
+        if self.external {
+            return Err("Cannot rewrite INI or restart an external server endpoint".to_string());
+        }
+        if self.child.is_some() {
+            let _ = self.stop_keep_db();
+        }
+        fs::write(&self.ini_path, ini_content)
+            .map_err(|err| format!("Failed to rewrite temp INI {}: {err}", self.ini_path.display()))?;
+        self.start_process(startup_timeout)
+    }
+
     /// Restarts `l2-server` over the same temp database after `stop_keep_db`/`stop_strict`.
     pub fn restart(&mut self, startup_timeout: Duration) -> Result<(), String> {
+        if self.external {
+            return Err("Cannot restart an external server endpoint".to_string());
+        }
         if self.child.is_some() {
             let _ = self.stop_keep_db();
         }
@@ -575,6 +777,18 @@ impl ServerHarness {
         if let Ok(mut guard) = self.log_buf.lock() {
             *guard = LogState::default();
         }
+    }
+
+    pub fn is_external(&self) -> bool {
+        self.external
+    }
+
+    pub fn auth_host(&self) -> &str {
+        &self.auth_host
+    }
+
+    pub fn game_host(&self) -> &str {
+        &self.game_host
     }
 
     pub fn auth_port(&self) -> u16 {
@@ -703,5 +917,51 @@ mod tests {
         let rx3 = spawn_log_drainer(single, Arc::clone(&sink));
         rx3.recv_timeout(Duration::from_secs(2)).unwrap();
         assert!(sink.lock().unwrap().saw_bots_disabled_ready);
+    }
+
+    static EXTERNAL_OVERRIDE_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn external_endpoints_attach_without_spawning_and_validate_host_port() {
+        let _lock = EXTERNAL_OVERRIDE_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let ep = ExternalEndpoints::parse("127.0.0.1:2106", "[::1]:7777").unwrap();
+        assert_eq!(ep.auth_host, "127.0.0.1");
+        assert_eq!(ep.auth_port, 2106);
+        assert_eq!(ep.game_host, "::1");
+        assert_eq!(ep.game_port, 7777);
+        assert_eq!(ep.auth_addr_string(), "127.0.0.1:2106");
+        assert_eq!(ep.game_addr_string(), "[::1]:7777");
+
+        // Negative controls on malformed endpoints (including non-IPv6 bracketed host).
+        assert!(ExternalEndpoints::parse("127.0.0.1:0", "127.0.0.1:7777").is_err());
+        assert!(ExternalEndpoints::parse("127.0.0.1", "127.0.0.1:7777").is_err());
+        assert!(ExternalEndpoints::parse(":2106", "127.0.0.1:7777").is_err());
+        assert!(ExternalEndpoints::parse("::1:2106", "127.0.0.1:7777").is_err());
+        assert!(ExternalEndpoints::parse("[not-ipv6]:2106", "127.0.0.1:7777").is_err());
+
+        // Scoped override makes spawn_custom attach without requiring a binary on disk.
+        {
+            let _guard = ScopedExternalEndpointsGuard::enter(ep);
+            let mut h = ServerHarness::spawn_custom(
+                Path::new("/nonexistent"),
+                Path::new("/nonexistent/l2-server"),
+                HarnessOptions::default(),
+                Duration::from_secs(1),
+                &HashMap::new(),
+            )
+            .expect("attach external");
+            assert!(h.is_external());
+            assert_eq!(h.auth_host(), "127.0.0.1");
+            assert_eq!(h.auth_port(), 2106);
+            assert_eq!(h.game_host(), "::1");
+            assert_eq!(h.game_port(), 7777);
+            assert!(h.restart(Duration::from_secs(1)).is_err());
+            let st = h.stop_strict("external").expect("clean no-op stop");
+            assert!(st.clean);
+            h.shutdown();
+        }
+        assert!(active_external_endpoints().is_none());
     }
 }
