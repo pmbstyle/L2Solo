@@ -171,6 +171,7 @@ pub struct CliOptions {
     pub data_dir: Option<PathBuf>,
     pub external_auth_addr: Option<String>,
     pub external_game_addr: Option<String>,
+    pub external_db_path: Option<PathBuf>,
     pub timeout_ms: u64,
     pub suite: SmokeSuite,
     pub skip_live: bool,
@@ -228,6 +229,7 @@ impl Default for CliOptions {
             data_dir: None,
             external_auth_addr: None,
             external_game_addr: None,
+            external_db_path: None,
             timeout_ms: 6000,
             suite: SmokeSuite::All,
             skip_live: false,
@@ -241,7 +243,9 @@ impl Default for CliOptions {
 impl CliOptions {
     pub fn external_endpoints(&self) -> Result<Option<ExternalEndpoints>, String> {
         match (&self.external_auth_addr, &self.external_game_addr) {
-            (Some(auth), Some(game)) => Ok(Some(ExternalEndpoints::parse(auth, game)?)),
+            (Some(auth), Some(game)) => Ok(Some(
+                ExternalEndpoints::parse(auth, game)?.with_db_path(self.external_db_path.clone()),
+            )),
             (None, None) => Ok(None),
             _ => Err("--external-auth-addr and --external-game-addr must be specified together".to_string()),
         }
@@ -512,6 +516,9 @@ where
                 let _ = parse_host_port(raw.as_ref(), "--external-game-addr")?;
                 opts.external_game_addr = Some(raw.as_ref().trim().to_string());
             }
+            "--external-db-path" => {
+                opts.external_db_path = Some(take_non_empty_path(&mut iter, "--external-db-path", cwd)?);
+            }
             "--timeout-ms" => {
                 let raw = iter
                     .next()
@@ -680,6 +687,12 @@ where
         }
         let has_external_endpoints =
             opts.external_auth_addr.is_some() && opts.external_game_addr.is_some();
+        if opts.external_db_path.is_some() && !has_external_endpoints {
+            return Err(
+                "--external-db-path requires --external-auth-addr and --external-game-addr"
+                    .to_string(),
+            );
+        }
         if has_external_endpoints && !(opts.ci_smoke || opts.module.is_some()) {
             return Err(
                 "--external-auth-addr and --external-game-addr require --ci-smoke or --module <name>"
@@ -763,6 +776,7 @@ pub fn help_text() -> &'static str {
      \x20 --data-dir <path>            Static C4 data directory (default: <repo>/data)\n\
      \x20 --external-auth-addr <h:p>   Connect TCP clients to an external AuthServer (requires --external-game-addr)\n\
      \x20 --external-game-addr <h:p>   Connect TCP clients to an external GameServer (requires --external-auth-addr)\n\
+     \x20 --external-db-path <path>    SQLite database path for DbProbe checks when using external endpoints\n\
      \x20 --timeout-ms <ms>            Client packet timeout in ms (default: 6000, range: 500..=300000)\n\
      \x20 --suite <name>               Smoke suite: all|exp|party-trade|no-bots|death-quest|echelon2|e2e|npc-dialog\n\
      \x20 --skip-live                  Skip isolated --no-default-features live /observer/api/perf probe\n\
@@ -858,6 +872,26 @@ mod tests {
         assert!(parse_args(["--module", "lobby_relog", "--external-auth-addr", "127.0.0.1:2106"], cwd).is_err());
         assert!(parse_args(["--module", "lobby_relog", "--external-game-addr", "127.0.0.1:7777"], cwd).is_err());
         assert!(parse_args(["--ci-smoke", "--binary", "/tmp/l2", "--external-auth-addr", "127.0.0.1:2106"], cwd).is_err());
+        // Reject --external-db-path without external endpoints, and verify it passes through when set.
+        assert!(parse_args(["--module", "lobby_relog", "--external-db-path", "/tmp/ext.sqlite"], cwd).is_err());
+        let ext_with_db = parse_args(
+            [
+                "--module",
+                "town_npcs",
+                "--external-auth-addr",
+                "127.0.0.1:12106",
+                "--external-game-addr",
+                "127.0.0.1:17777",
+                "--external-db-path",
+                "/tmp/ext.sqlite",
+            ],
+            cwd,
+        )
+        .unwrap();
+        assert_eq!(
+            ext_with_db.external_endpoints().unwrap().unwrap().db_path,
+            Some(PathBuf::from("/tmp/ext.sqlite"))
+        );
         // Reject malformed host:port or unsupported mode.
         assert!(parse_args(["--module", "lobby_relog", "--external-auth-addr", "127.0.0.1:0", "--external-game-addr", "127.0.0.1:7777"], cwd).is_err());
         assert!(parse_args(["--module", "lobby_relog", "--external-auth-addr", "badaddr", "--external-game-addr", "127.0.0.1:7777"], cwd).is_err());

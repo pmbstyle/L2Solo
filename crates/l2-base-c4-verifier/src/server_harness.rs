@@ -22,6 +22,7 @@ pub struct ExternalEndpoints {
     pub auth_port: u16,
     pub game_host: String,
     pub game_port: u16,
+    pub db_path: Option<PathBuf>,
 }
 
 /// Parses and validates a `<host>:<port>` endpoint string (IPv4, bracketed IPv6 `[::1]:2106`,
@@ -82,7 +83,13 @@ impl ExternalEndpoints {
             auth_port,
             game_host,
             game_port,
+            db_path: None,
         })
+    }
+
+    pub fn with_db_path(mut self, db_path: Option<PathBuf>) -> Self {
+        self.db_path = db_path;
+        self
     }
 
     pub fn auth_addr_string(&self) -> String {
@@ -430,7 +437,7 @@ impl ServerHarness {
             stdout_done: None,
             stderr_done: None,
             temp_dir: None,
-            db_path: PathBuf::new(),
+            db_path: endpoints.db_path.unwrap_or_default(),
             ini_path: PathBuf::new(),
             ready_file: PathBuf::new(),
             data_dir: PathBuf::new(),
