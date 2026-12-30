@@ -17,7 +17,8 @@ use l2_c4_protocol::entity_responses::{
 };
 use l2_c4_protocol::game_requests::{decode_game_request, GameRequest, RequestDecodeError};
 use l2_c4_protocol::game_responses::{
-    encode_action_failed, encode_char_create_fail, encode_char_create_success, encode_char_templates,
+    encode_action_failed, encode_char_create_fail, encode_char_create_success,
+    encode_char_templates, encode_char_templates_list, CharTemplateWire,
     encode_cipher_init, encode_delete_ob, encode_dest_deselected, encode_dest_selected,
     encode_die, encode_logout_success, encode_move_to_location, encode_restart, encode_revive,
     encode_skill_cool_time, encode_social_action, encode_speak, encode_status_update, encode_stop_move,
@@ -971,7 +972,37 @@ impl GameRuntime {
             }
             GameRequest::EnterCharCreation => {
                 if phase == ConnPhase::Lobby {
-                    let pkt = encode_char_templates();
+                    const STARTER_ARCHETYPES: [(i32, u32); 9] = [
+                        (0, 0),
+                        (0, 10),
+                        (1, 18),
+                        (1, 25),
+                        (2, 31),
+                        (2, 38),
+                        (3, 44),
+                        (3, 49),
+                        (4, 53),
+                    ];
+                    let rows: Option<Vec<CharTemplateWire>> = STARTER_ARCHETYPES
+                        .iter()
+                        .map(|&(race, class_id)| {
+                            let tpl = self.world_data.static_world.get_class_template(class_id)?;
+                            Some(CharTemplateWire {
+                                race,
+                                class_id: class_id as i32,
+                                base_str: tpl.base_str.round() as i32,
+                                base_dex: tpl.base_dex.round() as i32,
+                                base_con: tpl.base_con.round() as i32,
+                                base_int: tpl.base_int.round() as i32,
+                                base_wit: tpl.base_wit.round() as i32,
+                                base_men: tpl.base_men.round() as i32,
+                            })
+                        })
+                        .collect();
+                    let pkt = match rows {
+                        Some(ref list) => encode_char_templates_list(list),
+                        None => encode_char_templates(),
+                    };
                     queue_send(&mut state.sessions, conn_id, &pkt, outbound);
                 }
             }
@@ -1607,6 +1638,16 @@ impl GameRuntime {
             // respond with ActionFailed while in-world so clients never hang waiting.
             // Note: EquipItem (0x10) must not route to on_use_item (which consumes items/unequips),
             // and RequestLinkHtml (0x20) must not route to 0x21 bypass execution.
+            GameRequest::PetGetItem { object_id } => {
+                summon::on_pet_pickup_item(
+                    &self.world_data,
+                    Some(&self.store),
+                    state,
+                    conn_id,
+                    (object_id > 0).then_some(object_id as u32),
+                    outbound,
+                );
+            }
             GameRequest::EquipItem { .. }
             | GameRequest::RequestLinkHtml { .. }
             | GameRequest::GetItem { .. }
@@ -1614,7 +1655,6 @@ impl GameRuntime {
             | GameRequest::DismissPledge
             | GameRequest::RestoreCharacter { .. }
             | GameRequest::RequestRide { .. }
-            | GameRequest::PetGetItem { .. }
             | GameRequest::TargetUserFromMenu { .. }
             | GameRequest::RequestJoinCastleSiege { .. }
             | GameRequest::RequestConfirmCastleSiegeWaitingList { .. }
@@ -3610,7 +3650,10 @@ mod tests {
         assert_eq!(c1.recv_packet()[0], 0x13);
 
         c1.send_packet(PacketWriter::new(0x0e).finish(false));
-        assert_eq!(c1.recv_packet()[0], 0x17); // CharTemplates
+        let tpl_pkt = c1.recv_packet();
+        assert_eq!(tpl_pkt[0], 0x17); // CharTemplates
+        assert_eq!(tpl_pkt.len(), 736);
+        assert_eq!(PacketReader::new(&tpl_pkt).read_d().unwrap(), 9);
 
         // Invalid starting class (race=0, class=53) -> fail(0).
         send_create_char(&mut c1, "BadClass", 0, 0, 53);

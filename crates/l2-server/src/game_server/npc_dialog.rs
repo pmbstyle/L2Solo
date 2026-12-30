@@ -732,17 +732,12 @@ fn handle_bypass_newbie_buff(
     parts: &[&str],
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let Some((char_id, actor_name, level, talk)) = state.sessions.get(&conn_id).and_then(|s| {
+    let Some((char_id, level, talk)) = state.sessions.get(&conn_id).and_then(|s| {
         if s.phase != ConnPhase::InWorld {
             return None;
         }
         let actor = s.actor.as_ref()?;
-        Some((
-            actor.char_id,
-            actor.name.clone(),
-            actor.level,
-            s.active_npc_talk.clone(),
-        ))
+        Some((actor.char_id, actor.level, s.active_npc_talk.clone()))
     }) else {
         return;
     };
@@ -771,10 +766,10 @@ fn handle_bypass_newbie_buff(
     }
     if level > NEWBIE_BUFF_MAX_LEVEL {
         let speak = l2_c4_protocol::game_responses::encode_speak(
-            char_id as i32,
+            talk.object_id as i32,
             CHAT_ALL,
-            &actor_name,
-            "Newbie Guide: Your level is too high! I can only help adventurers under level 25.",
+            &talk.name,
+            "Your level is too high! I can only help adventurers level 25 or lower.",
         );
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &speak, outbound);
@@ -821,18 +816,18 @@ fn handle_bypass_newbie_buff(
             outbound,
         );
         let speak = l2_c4_protocol::game_responses::encode_speak(
-            char_id as i32,
+            talk.object_id as i32,
             CHAT_ALL,
-            &actor_name,
-            "Newbie Guide: Your HP and MP have been fully restored.",
+            &talk.name,
+            "Your HP and MP have been fully restored.",
         );
         queue_send(&mut state.sessions, conn_id, &speak, outbound);
         return;
     }
     let (skill_id, skill_level, msg) = match buff_type {
-        "windwalk" => (1204u32, 2i32, "Newbie Guide: Bestowed Wind Walk! May the wind guide your steps."),
-        "shield" => (1040u32, 3i32, "Newbie Guide: Bestowed Shield! May your defenses be unbreakable."),
-        "haste" => (1086u32, 2i32, "Newbie Guide: Bestowed Haste! Strike with the speed of lightning."),
+        "windwalk" => (1204u32, 2i32, "Bestowed Wind Walk! May the wind guide your steps."),
+        "shield" => (1040u32, 3i32, "Bestowed Shield! May your defenses be unbreakable."),
+        "haste" => (1086u32, 2i32, "Bestowed Haste! Strike with the speed of lightning."),
         _ => {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -868,9 +863,9 @@ fn handle_bypass_newbie_buff(
         outbound,
     );
     let speak = l2_c4_protocol::game_responses::encode_speak(
-        char_id as i32,
+        talk.object_id as i32,
         CHAT_ALL,
-        &actor_name,
+        &talk.name,
         msg,
     );
     queue_send(&mut state.sessions, conn_id, &speak, outbound);
@@ -893,16 +888,32 @@ fn handle_bypass_adventurer(
     _parts: &[&str],
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let Some(talk) = state
-        .sessions
-        .get(&conn_id)
-        .filter(|s| s.phase == ConnPhase::InWorld)
-        .and_then(|s| s.active_npc_talk.clone())
-    else {
+    let Some((char_id, has_trade, talk)) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
+        let actor = s.actor.as_ref()?;
+        Some((actor.char_id, s.active_trade.is_some(), s.active_npc_talk.clone()?))
+    }) else {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
     };
+    let is_valid_npc = state
+        .npc_world
+        .npcs
+        .get(&talk.object_id)
+        .is_some_and(|npc| !npc.dead && npc.template.kind == "Adventurer");
+    if !is_valid_npc
+        || has_trade
+        || super::teleport::has_nearby_talk_npc(state, conn_id)
+            != Some((talk.object_id, talk.self_id))
+        || super::olympiad::is_olympiad_locked(state, char_id)
+    {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
     let mut alive_raids = 0usize;
     for npc in state.npc_world.npcs.values() {
         if !npc.dead && npc.template.raid_boss {
@@ -910,7 +921,7 @@ fn handle_bypass_adventurer(
         }
     }
     let html = format!(
-        "<html><body>Adventure Guild Member:<br>Welcome, adventurer! Here you can track raid boss activity and find quests suited to your level.<br><br>Active Raid Bosses in the world: <font color=\"LEVEL\">{alive_raids}</font><br><br><a action=\"bypass -h html {}-quest\">Quest Information</a></body></html>",
+        "<html><body>Adventurer Guildsman:<br>Welcome, adventurer! Here you can track raid boss activity and find quests suited to your level.<br><br>Active Raid Bosses in the world: <font color=\"LEVEL\">{alive_raids}</font><br><br><a action=\"bypass -h html {}-quest\">Quest Information</a></body></html>",
         talk.self_id
     );
     send_npc_html(&mut state.sessions, conn_id, talk.object_id, &html, outbound);
@@ -3252,5 +3263,266 @@ mod tests {
             .find(|p| p[0] == 0xd7)
             .expect("recipe 1 must emit RecipeItemMakeInfo (0xd7)");
         assert_eq!(PacketReader::new(&mk_info).read_d().unwrap(), 1, "RecipeItemMakeInfo id must be 1");
+    }
+
+    fn spawn_test_npc(
+        world_data: &LoadedWorldData,
+        state: &mut WorldState,
+        self_id: u32,
+        x: i32,
+        y: i32,
+        z: i32,
+    ) -> (u32, String) {
+        let tmpl = Arc::clone(
+            world_data
+                .npc_templates
+                .get(&self_id)
+                .unwrap_or_else(|| panic!("missing NPC template {self_id}")),
+        );
+        let name = tmpl.name.clone();
+        let oid = state.npc_world.allocate_id();
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: oid,
+            flags: l2_hot_world_core::FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
+            hp: tmpl.max_hp as f32,
+            max_hp: tmpl.max_hp as f32,
+            mp: tmpl.max_mp as f32,
+            max_mp: tmpl.max_mp as f32,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 1.0,
+            mp_regen: 1.0,
+            cp_regen: 0.0,
+            x: x as f32,
+            y: y as f32,
+            z: z as f32,
+            move_speed: 80.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        state.aoi_grid.upsert(oid, f64::from(x), f64::from(y));
+        state.npc_world.npcs.insert(
+            oid,
+            NpcInstance {
+                id: oid,
+                template: tmpl,
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                show_summon_animation: false,
+                state_attack: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: x,
+                home_y: y,
+                home_z: z,
+            },
+        );
+        (oid, name)
+    }
+
+    #[test]
+    fn adventurer_bypass_enforces_guards_and_uses_na_label() {
+        let (_temp, runtime, conn_id, lector_id) = test_runtime_with_real_data();
+        let mut state = runtime.state.lock().unwrap();
+        let player_id = state.sessions[&conn_id].actor.as_ref().unwrap().char_id as u32;
+        let (ax, ay, az) = (144_604_i32, -57_124_i32, -2_976_i32);
+        let (adv_oid, _) = spawn_test_npc(&runtime.world_data, &mut state, 8833, ax, ay, az);
+        let lector_snap = state.hot_world.get_entity(lector_id).unwrap();
+
+        let call_adv = |st: &mut WorldState| -> Vec<Vec<u8>> {
+            let mut out = Vec::new();
+            runtime.on_html_link(st, conn_id, "adventurer", &mut out);
+            extract_packets(&out)
+        };
+        let only_action_failed = |pkts: &[Vec<u8>]| {
+            pkts.len() == 1 && pkts[0][0] == 0x25
+        };
+
+        // Negative 1: no active talk session.
+        assert!(only_action_failed(&call_adv(&mut state)));
+
+        // Negative 2: non-Adventurer NPC (Trader Lector) even when adjacent and talking.
+        let _ = state.hot_world.set_position(player_id, lector_snap.x, lector_snap.y, lector_snap.z);
+        state.sessions.get_mut(&conn_id).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: 7001,
+            object_id: lector_id,
+            name: "Lector".to_string(),
+            title: String::new(),
+        });
+        assert!(only_action_failed(&call_adv(&mut state)), "non-Adventurer NPC must be rejected");
+
+        // Negative 3: Adventurer Guildsman out of talk range.
+        state.sessions.get_mut(&conn_id).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: 8833,
+            object_id: adv_oid,
+            name: "Adventurer Guildsman".to_string(),
+            title: String::new(),
+        });
+        let _ = state.hot_world.set_position(player_id, (ax + 500) as f32, ay as f32, az as f32);
+        assert!(only_action_failed(&call_adv(&mut state)), "remote Adventurer must be rejected");
+
+        // Move adjacent to Adventurer Guildsman 8833.
+        let _ = state.hot_world.set_position(player_id, ax as f32, ay as f32, az as f32);
+
+        // Negative 4: dead Adventurer NPC.
+        state.npc_world.npcs.get_mut(&adv_oid).unwrap().dead = true;
+        assert!(only_action_failed(&call_adv(&mut state)), "dead Adventurer must be rejected");
+        state.npc_world.npcs.get_mut(&adv_oid).unwrap().dead = false;
+
+        // Negative 5: dead player.
+        let prev_flags = state.hot_world.get_entity(player_id).unwrap().flags;
+        let _ = state.hot_world.set_flags(player_id, prev_flags & !l2_hot_world_core::FLAG_ALIVE);
+        assert!(only_action_failed(&call_adv(&mut state)), "dead player must be rejected");
+        let _ = state.hot_world.set_flags(player_id, prev_flags | l2_hot_world_core::FLAG_ALIVE);
+
+        // Negative 6: active trade open.
+        state.sessions.get_mut(&conn_id).unwrap().active_trade = Some(super::super::trade::ActiveTrade {
+            partner_char_id: 9999,
+            items: Vec::new(),
+            confirmed: false,
+        });
+        assert!(only_action_failed(&call_adv(&mut state)), "player in trade must be rejected");
+        state.sessions.get_mut(&conn_id).unwrap().active_trade = None;
+
+        // Negative 7: Olympiad-locked (spectator).
+        state.sim.olympiad.spectators.insert(
+            i64::from(player_id),
+            super::super::olympiad::OlympiadSpectator {
+                match_id: Some(1),
+                stadium_idx: 0,
+                return_pos: (147_472, -55_232, -2_728, 0),
+                observation_mode: true,
+            },
+        );
+        assert!(only_action_failed(&call_adv(&mut state)), "olympiad-locked player must be rejected");
+        state.sim.olympiad.spectators.remove(&i64::from(player_id));
+
+        // Positive control: alive player adjacent to alive Adventurer Guildsman 8833.
+        let ok_pkts = call_adv(&mut state);
+        assert_eq!(ok_pkts.iter().map(|p| p[0]).collect::<Vec<_>>(), vec![0x0f, 0x25]);
+        let (oid, html) = decode_npc_html(&ok_pkts[0]);
+        assert_eq!(oid, adv_oid as i32);
+        assert!(html.contains("Adventurer Guildsman:"), "expected NA label, got: {html}");
+        assert!(!html.contains("Adventure Guild Member"));
+    }
+
+    #[test]
+    fn newbie_buff_level_25_cutoff_and_npc_speaker_attribution() {
+        let (_temp, runtime, conn_id, _lector_id) = test_runtime_with_real_data();
+        let mut state = runtime.state.lock().unwrap();
+        let player_id = state.sessions[&conn_id].actor.as_ref().unwrap().char_id as u32;
+        let (nx, ny, nz) = (-84_000_i32, 244_000_i32, -3_720_i32);
+        let (npc_oid, npc_name) = spawn_test_npc(&runtime.world_data, &mut state, 7009, nx, ny, nz);
+        let _ = state.hot_world.set_position(player_id, nx as f32, ny as f32, nz as f32);
+        state.sessions.get_mut(&conn_id).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: 7009,
+            object_id: npc_oid,
+            name: npc_name.clone(),
+            title: String::new(),
+        });
+        let read_say2 = |pkt: &[u8]| -> (i32, i32, String, String) {
+            let mut r = PacketReader::new(pkt);
+            (r.read_d().unwrap(), r.read_d().unwrap(), r.read_s().unwrap(), r.read_s().unwrap())
+        };
+
+        // Positive control: level 25 succeeds and speaks as the NPC.
+        state.sessions.get_mut(&conn_id).unwrap().actor.as_mut().unwrap().level = 25;
+        let mut ok_out = Vec::new();
+        runtime.on_html_link(&mut state, conn_id, "newbie_buff windwalk", &mut ok_out);
+        let ok_say = extract_packets(&ok_out)
+            .into_iter()
+            .find(|p| p[0] == 0x4a)
+            .expect("newbie_buff windwalk must emit Say2 (0x4a)");
+        let (speaker_id, channel, speaker_name, text) = read_say2(&ok_say);
+        assert_eq!(speaker_id, npc_oid as i32);
+        assert_eq!(channel, CHAT_ALL);
+        assert_eq!(speaker_name, npc_name);
+        assert!(text.contains("Wind Walk"), "unexpected text: {text}");
+
+        // Negative control: level 26 is rejected with "level 25 or lower" spoken by the NPC.
+        state.sessions.get_mut(&conn_id).unwrap().actor.as_mut().unwrap().level = 26;
+        let mut hi_out = Vec::new();
+        runtime.on_html_link(&mut state, conn_id, "newbie_buff windwalk", &mut hi_out);
+        let hi_pkts = extract_packets(&hi_out);
+        assert_eq!(hi_pkts.iter().map(|p| p[0]).collect::<Vec<_>>(), vec![0x4a, 0x25]);
+        let (speaker_id, channel, speaker_name, text) = read_say2(&hi_pkts[0]);
+        assert_eq!(speaker_id, npc_oid as i32);
+        assert_eq!(channel, CHAT_ALL);
+        assert_eq!(speaker_name, npc_name);
+        assert!(text.contains("level 25 or lower") && !text.contains("under level 25"), "bad cutoff text: {text}");
+    }
+
+    #[test]
+    fn admin_html_pages_fit_utf16le_limit_and_preserve_mainland_routes() {
+        let html_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/Html");
+        let admin_dir = html_root.join("Admin");
+        let mut count = 0usize;
+        for entry in std::fs::read_dir(&admin_dir).expect("read data/Html/Admin") {
+            let path = entry.expect("dir entry").path();
+            if path.extension().and_then(|s| s.to_str()) != Some("html") {
+                continue;
+            }
+            count += 1;
+            let text = std::fs::read_to_string(&path).expect("read admin html");
+            let byte_len = text.encode_utf16().count() * 2;
+            assert!(
+                byte_len <= 8192,
+                "{} exceeds 8192 UTF-16LE bytes ({byte_len})",
+                path.display()
+            );
+            // Every internal `bypass -h html Admin/...` link must resolve to an existing .html page.
+            let mut rest = text.as_str();
+            let needle = "bypass -h html ";
+            while let Some(idx) = rest.find(needle) {
+                rest = &rest[idx + needle.len()..];
+                let end = rest.find('"').unwrap_or(rest.len());
+                let target = &rest[..end];
+                assert!(
+                    html_root.join(format!("{target}.html")).is_file(),
+                    "broken html link {target:?} in {}",
+                    path.display()
+                );
+                rest = &rest[end..];
+            }
+        }
+        assert!(count >= 25, "expected Admin html pages to be checked, got {count}");
+
+        let west = std::fs::read_to_string(admin_dir.join("teleport-mainland-west.html")).unwrap();
+        let east = std::fs::read_to_string(admin_dir.join("teleport-mainland-east.html")).unwrap();
+        let combined = format!("{west}\n{east}");
+        let expected_coords = [
+            "-80826 149775 -3045", "-89199 149962 -3590", "-94841 147430 -2675",
+            "-56742 140569 -2630", "-66931 120296 -3656", "-53838 179285 -4642",
+            "-90562 108182 -3553", "-12672 122776 -3118", "-20043 137688 -3898",
+            "-56235 106668 -3758", "-26111 173692 -4154", "-23403 186599 -4319",
+            "-16730 209417 -3665", "15664 142979 -2707", "15795 142347 -2680",
+            "51055 141959 -2870", "17192 114178 -3441", "17736 114808 -11696",
+            "17692 112284 -6585", "17835 170271 -3509", "46897 111567 -2070",
+            "83400 147943 -3406", "47114 187152 -3487", "70000 126636 -3805",
+            "86275 131264 -3658", "122551 137994 -3235", "122881 110792 -3727",
+            "131355 114451 -3719", "154623 121134 -3809", "173826 115333 -7709",
+            "42006 208234 -3756", "117110 76883 -2697", "105846 109762 -3170",
+            "104413 33734 -3795", "124113 59232 -4583", "150477 85907 -2755",
+            "165584 85997 -2340", "82960 53177 -1497", "87448 61460 -3664",
+            "87252 85514 -3056", "85343 16267 -3640", "62425 30856 -3788",
+            "54216 23826 -5380", "70833 6426 -3643", "121685 15749 -4982",
+            "146785 25813 -2008", "172136 20325 -3326", "185395 20359 -3270",
+            "150086 46733 -3412", "174528 52683 -4371", "146828 -12859 -4455",
+            "114172 -18034 -1875", "109699 -7908 -2902", "111455 219400 -3546",
+            "82192 226128 -3656", "87691 162835 -3520", "101712 174198 -2457",
+        ];
+        for coords in expected_coords {
+            assert!(
+                combined.contains(&format!("bypass admin-teleport {coords}")),
+                "missing mainland teleport route {coords}"
+            );
+        }
+        let idx = std::fs::read_to_string(admin_dir.join("teleport-mainland.html")).unwrap();
+        assert!(idx.contains("Admin/teleport-mainland-west"));
+        assert!(idx.contains("Admin/teleport-mainland-east"));
     }
 }

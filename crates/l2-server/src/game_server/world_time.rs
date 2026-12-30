@@ -19,11 +19,25 @@ pub(super) fn is_game_night(unix_ms: i64) -> bool {
 
 /// `GameTime.isNight` for an explicit UTC offset in seconds.
 pub(super) fn game_is_night(unix_ms: i64, offset_secs: i32) -> bool {
+    let (_, _, is_night) = game_clock_hm_and_night_with_offset(unix_ms, offset_secs);
+    is_night
+}
+
+/// Returns `(hour, minute, is_night)` in the local game clock cycle matching `is_game_night`.
+pub(super) fn game_clock_hm_and_night(unix_ms: i64) -> (i64, i64, bool) {
+    game_clock_hm_and_night_with_offset(unix_ms, local_utc_offset_seconds(unix_ms / 1000))
+}
+
+fn game_clock_hm_and_night_with_offset(unix_ms: i64, offset_secs: i32) -> (i64, i64, bool) {
     let local_ms = unix_ms.saturating_add(i64::from(offset_secs) * 1000);
     let since_midnight = local_ms.rem_euclid(GAME_DAY_MS);
     let in_cycle = since_midnight.rem_euclid(GAME_CYCLE_MS);
     let game_minute = (in_cycle / GAME_MINUTE_MS) % 1440;
-    l2_world_data::spawn::is_night_game_minute(game_minute)
+    (
+        game_minute / 60,
+        game_minute % 60,
+        l2_world_data::spawn::is_night_game_minute(game_minute),
+    )
 }
 
 #[derive(Clone, Debug, Default)]

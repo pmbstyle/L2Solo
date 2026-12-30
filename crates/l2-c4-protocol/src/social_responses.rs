@@ -512,6 +512,7 @@ pub fn encode_pledge_show_member_list_all(
     w.finish(true)
 }
 
+/// Encodes `QuestList` (`0x80`, C4 protocol 656 `chbhb`: quest rows `dd`, trailing quest-item count `h`).
 /// `entries`: flat `[quest_id, condition, ...]`.
 pub fn encode_quest_list(entries: &[i32]) -> Vec<u8> {
     let chunks = entries.as_chunks::<2>().0;
@@ -521,6 +522,7 @@ pub fn encode_quest_list(entries: &[i32]) -> Vec<u8> {
     for pair in &chunks[..count] {
         w.write_d(pair[0]).write_d(pair[1]);
     }
+    w.write_h_u16(0);
     w.finish(true)
 }
 

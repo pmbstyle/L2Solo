@@ -235,7 +235,7 @@
       "accur": 0
     },
     "etc": {
-      "slot": 7,
+      "slot": 14,
       "mp": 0,
       "soulshot": 2,
       "spiritshot": 2,
@@ -297,7 +297,7 @@
       "accur": -3.75
     },
     "etc": {
-      "slot": 14,
+      "slot": 7,
       "mp": 0,
       "soulshot": 2,
       "spiritshot": 2,
@@ -328,7 +328,7 @@
       "accur": -3.75
     },
     "etc": {
-      "slot": 14,
+      "slot": 7,
       "mp": 0,
       "soulshot": 2,
       "spiritshot": 2,
@@ -359,7 +359,7 @@
       "accur": 4.75
     },
     "etc": {
-      "slot": 7,
+      "slot": 14,
       "mp": 0,
       "soulshot": 0,
       "spiritshot": 0,
@@ -669,7 +669,7 @@
       "accur": -3.75
     },
     "etc": {
-      "slot": 7,
+      "slot": 14,
       "mp": 0,
       "soulshot": 0,
       "spiritshot": 0,
@@ -886,7 +886,7 @@
       "accur": 4.75
     },
     "etc": {
-      "slot": 7,
+      "slot": 14,
       "mp": 0,
       "soulshot": 3,
       "spiritshot": 3,
@@ -917,7 +917,7 @@
       "accur": -3.75
     },
     "etc": {
-      "slot": 7,
+      "slot": 14,
       "mp": 1,
       "soulshot": 1,
       "spiritshot": 1,
@@ -979,7 +979,7 @@
       "accur": 0
     },
     "etc": {
-      "slot": 7,
+      "slot": 14,
       "mp": 0,
       "soulshot": 1,
       "spiritshot": 1,
@@ -1010,7 +1010,7 @@
       "accur": 0
     },
     "etc": {
-      "slot": 7,
+      "slot": 14,
       "mp": 0,
       "soulshot": 3,
       "spiritshot": 3,
@@ -1134,7 +1134,7 @@
       "accur": 4.75
     },
     "etc": {
-      "slot": 7,
+      "slot": 14,
       "mp": 0,
       "soulshot": 0,
       "spiritshot": 0,

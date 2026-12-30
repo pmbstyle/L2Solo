@@ -1668,7 +1668,10 @@ impl GameRuntime {
             "giveSp" => {
                 if let Some((gained, after)) = pre_persisted_sp {
                     let text = format!("Your SP has increased by {gained}. (SP: {after})");
-                    let msg = encode_console_text(614, &[ConsoleParam::Text(&text)]);
+                    let msg = encode_console_text(
+                        614,
+                        &[ConsoleParam::Text(&text), ConsoleParam::Text("")],
+                    );
                     queue_send(&mut state.sessions, conn_id, &msg, outbound);
                     refresh_actor_equipment_and_stats(
                         &self.world_data,

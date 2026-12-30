@@ -41961,8 +41961,8 @@
     "selfId": 8760,
     "template": {
       "kind": "Citizen",
-      "name": "Adventure Helper 01",
-      "title": "",
+      "name": "Miss Queen",
+      "title": "Adventurers' Guide",
       "level": 70,
       "hostile": false
     },
@@ -42527,8 +42527,9 @@
   {
     "selfId": 8775,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 01",
+      "displayId": 8734,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -42590,8 +42591,9 @@
   {
     "selfId": 8776,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 02",
+      "displayId": 8729,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -42653,8 +42655,9 @@
   {
     "selfId": 8777,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 03",
+      "displayId": 8731,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -42716,8 +42719,9 @@
   {
     "selfId": 8778,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 04",
+      "displayId": 8736,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -42779,8 +42783,9 @@
   {
     "selfId": 8779,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 05",
+      "displayId": 8736,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -42842,8 +42847,9 @@
   {
     "selfId": 8780,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 06",
+      "displayId": 8730,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -42905,8 +42911,9 @@
   {
     "selfId": 8781,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 07",
+      "displayId": 8735,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -42968,8 +42975,9 @@
   {
     "selfId": 8782,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 08",
+      "displayId": 8729,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -43031,8 +43039,9 @@
   {
     "selfId": 8783,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 09",
+      "displayId": 8738,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -43094,8 +43103,9 @@
   {
     "selfId": 8784,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 10",
+      "displayId": 8732,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -43157,8 +43167,9 @@
   {
     "selfId": 8785,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 11",
+      "displayId": 8737,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -43220,8 +43231,9 @@
   {
     "selfId": 8786,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 12",
+      "displayId": 8737,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -43283,8 +43295,9 @@
   {
     "selfId": 8787,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 13",
+      "displayId": 8734,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -43346,8 +43359,9 @@
   {
     "selfId": 8788,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 14",
+      "displayId": 8732,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -43409,8 +43423,9 @@
   {
     "selfId": 8789,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 15",
+      "displayId": 8738,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -43472,8 +43487,9 @@
   {
     "selfId": 8790,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 16",
+      "displayId": 8735,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -43535,8 +43551,9 @@
   {
     "selfId": 8791,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 17",
+      "displayId": 8736,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -43598,8 +43615,9 @@
   {
     "selfId": 8792,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 18",
+      "displayId": 8730,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -43661,8 +43679,9 @@
   {
     "selfId": 8793,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 19",
+      "displayId": 8731,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -43724,8 +43743,9 @@
   {
     "selfId": 8794,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 20",
+      "displayId": 8735,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -43787,8 +43807,9 @@
   {
     "selfId": 8795,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 21",
+      "displayId": 8732,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -43850,8 +43871,9 @@
   {
     "selfId": 8796,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 22",
+      "displayId": 8733,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -43913,8 +43935,9 @@
   {
     "selfId": 8797,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 23",
+      "displayId": 8738,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -43976,8 +43999,9 @@
   {
     "selfId": 8798,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 24",
+      "displayId": 8734,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -44039,8 +44063,9 @@
   {
     "selfId": 8799,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 25",
+      "displayId": 8732,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -44102,8 +44127,9 @@
   {
     "selfId": 8800,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 26",
+      "displayId": 8729,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -44165,8 +44191,9 @@
   {
     "selfId": 8801,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 27",
+      "displayId": 8729,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -44228,8 +44255,9 @@
   {
     "selfId": 8802,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 28",
+      "displayId": 8734,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -44291,8 +44319,9 @@
   {
     "selfId": 8803,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 29",
+      "displayId": 8732,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -44354,8 +44383,9 @@
   {
     "selfId": 8804,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 30",
+      "displayId": 8731,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -44417,8 +44447,9 @@
   {
     "selfId": 8805,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 31",
+      "displayId": 8735,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -44480,8 +44511,9 @@
   {
     "selfId": 8806,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 32",
+      "displayId": 8730,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -44543,8 +44575,9 @@
   {
     "selfId": 8807,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 33",
+      "displayId": 8738,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -44606,8 +44639,9 @@
   {
     "selfId": 8808,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 34",
+      "displayId": 8734,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -44669,8 +44703,9 @@
   {
     "selfId": 8809,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 35",
+      "displayId": 8732,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -44732,8 +44767,9 @@
   {
     "selfId": 8810,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 36",
+      "displayId": 8731,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -44795,8 +44831,9 @@
   {
     "selfId": 8811,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 37",
+      "displayId": 8730,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -44858,8 +44895,9 @@
   {
     "selfId": 8812,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 38",
+      "displayId": 8731,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -44921,8 +44959,9 @@
   {
     "selfId": 8813,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 39",
+      "displayId": 8735,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -44984,8 +45023,9 @@
   {
     "selfId": 8814,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 40",
+      "displayId": 8733,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -45047,8 +45087,9 @@
   {
     "selfId": 8815,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 41",
+      "displayId": 8732,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -45110,8 +45151,9 @@
   {
     "selfId": 8816,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 42",
+      "displayId": 8731,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -45173,8 +45215,9 @@
   {
     "selfId": 8817,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 43",
+      "displayId": 8730,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -45236,8 +45279,9 @@
   {
     "selfId": 8818,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 44",
+      "displayId": 8734,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -45299,8 +45343,9 @@
   {
     "selfId": 8819,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 45",
+      "displayId": 8733,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -45362,8 +45407,9 @@
   {
     "selfId": 8820,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 46",
+      "displayId": 8735,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -45425,8 +45471,9 @@
   {
     "selfId": 8821,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 47",
+      "displayId": 8731,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -45488,8 +45535,9 @@
   {
     "selfId": 8822,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 48",
+      "displayId": 8734,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -45551,8 +45599,9 @@
   {
     "selfId": 8823,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 49",
+      "displayId": 8730,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -45614,8 +45663,9 @@
   {
     "selfId": 8824,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 50",
+      "displayId": 8733,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -45677,8 +45727,9 @@
   {
     "selfId": 8825,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 51",
+      "displayId": 8731,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -45740,8 +45791,9 @@
   {
     "selfId": 8826,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 52",
+      "displayId": 8735,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -45803,8 +45855,9 @@
   {
     "selfId": 8827,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 53",
+      "displayId": 8735,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -45866,8 +45919,9 @@
   {
     "selfId": 8828,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 54",
+      "displayId": 8730,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -45929,8 +45983,9 @@
   {
     "selfId": 8829,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 55",
+      "displayId": 8736,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -45992,8 +46047,9 @@
   {
     "selfId": 8830,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 56",
+      "displayId": 8731,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -46055,8 +46111,9 @@
   {
     "selfId": 8831,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 57",
+      "displayId": 8734,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -46118,8 +46175,9 @@
   {
     "selfId": 8832,
     "template": {
-      "kind": "Citizen",
-      "name": "Adventurer Agent Town 58",
+      "displayId": 8732,
+      "kind": "Adventurer",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false

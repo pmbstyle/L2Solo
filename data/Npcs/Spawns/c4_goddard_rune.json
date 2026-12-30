@@ -5,7 +5,7 @@
     "spawns": [
       {
         "selfId": 8837,
-        "name": "Adventure Guild Member",
+        "name": "Adventurer Guildsman",
         "coords": [
           {
             "locX": 144604,
@@ -20,7 +20,7 @@
       },
       {
         "selfId": 8838,
-        "name": "Adventure Guild Member",
+        "name": "Adventurer Guildsman",
         "coords": [
           {
             "locX": 146856,
@@ -35,7 +35,7 @@
       },
       {
         "selfId": 8839,
-        "name": "Adventure Guild Member",
+        "name": "Adventurer Guildsman",
         "coords": [
           {
             "locX": 148548,
@@ -50,7 +50,7 @@
       },
       {
         "selfId": 8840,
-        "name": "Adventure Guild Member",
+        "name": "Adventurer Guildsman",
         "coords": [
           {
             "locX": 147556,
@@ -65,7 +65,7 @@
       },
       {
         "selfId": 8841,
-        "name": "Adventure Guild Member",
+        "name": "Adventurer Guildsman",
         "coords": [
           {
             "locX": 150748,
@@ -1466,7 +1466,7 @@
     "spawns": [
       {
         "selfId": 8833,
-        "name": "Adventure Guild Member",
+        "name": "Adventurer Guildsman",
         "coords": [
           {
             "locX": 42912,
@@ -1481,7 +1481,7 @@
       },
       {
         "selfId": 8834,
-        "name": "Adventure Guild Member",
+        "name": "Adventurer Guildsman",
         "coords": [
           {
             "locX": 40528,
@@ -1496,7 +1496,7 @@
       },
       {
         "selfId": 8835,
-        "name": "Adventure Guild Member",
+        "name": "Adventurer Guildsman",
         "coords": [
           {
             "locX": 45552,
@@ -1511,7 +1511,7 @@
       },
       {
         "selfId": 8836,
-        "name": "Adventure Guild Member",
+        "name": "Adventurer Guildsman",
         "coords": [
           {
             "locX": 37552,

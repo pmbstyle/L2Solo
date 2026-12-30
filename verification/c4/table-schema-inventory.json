@@ -52,7 +52,7 @@
   ],
   "counts": {
     "tables": 14,
-    "totalBytes": 9308161,
+    "totalBytes": 9299652,
     "ruleConsumers": 28
   },
   "tables": [
@@ -86,8 +86,8 @@
     },
     {
       "path": "data/Skills/Active/active.json",
-      "sha256": "8f1da2e09f4c4d34f94770ed1737ae8e6f7b997e3daa8f9beabbf2c37b001422",
-      "bytes": 1687169,
+      "sha256": "e91c8b8c278a338425f39fc8bcab9e6a744caed0476c39adadc9b45dc0131e9d",
+      "bytes": 1681036,
       "rows": 1270,
       "consumers": [
         "resurrect.skill_recovery",
@@ -114,8 +114,8 @@
     },
     {
       "path": "data/Skills/Passive/passive.json",
-      "sha256": "c39b5fc414f25b129bd17cc858461b6f86dd20e4fab7ef2e7393097a6041d79a",
-      "bytes": 402017,
+      "sha256": "09918114cb2d465c760633cc785a09df69f23d0f5439835e5ba891673e30523c",
+      "bytes": 399857,
       "rows": 564,
       "consumers": [
         "progression.level_up_skills",
@@ -320,8 +320,8 @@
     },
     {
       "path": "data/Items/weapon_sa.json",
-      "sha256": "eecbb2205c972c4a7ac7edef89c10b486a41f121e8e3673b4c9051c8b1884d31",
-      "bytes": 133651,
+      "sha256": "88ecbb274c71aaaae5bcdb0c1d426a6a365f4edcec01163a0a6dd86d1f4a6573",
+      "bytes": 133435,
       "rows": 4,
       "consumers": [
         "crit.physical",

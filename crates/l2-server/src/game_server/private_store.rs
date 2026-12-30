@@ -282,7 +282,7 @@ fn send_system_text(
     text: &str,
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let params = [ConsoleParam::Text(text)];
+    let params = [ConsoleParam::Text(text), ConsoleParam::Text("")];
     let pkt = encode_console_text(SYSMSG_S1_S2, &params);
     queue_send(sessions, conn_id, &pkt, outbound);
 }

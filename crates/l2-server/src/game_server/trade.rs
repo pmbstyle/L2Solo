@@ -104,7 +104,10 @@ fn send_system_text(
     let Some(&conn_id) = state.char_to_conn.get(&char_id) else {
         return;
     };
-    let pkt = encode_console_text(SYSMSG_S1_S2, &[ConsoleParam::Text(text)]);
+    let pkt = encode_console_text(
+        SYSMSG_S1_S2,
+        &[ConsoleParam::Text(text), ConsoleParam::Text("")],
+    );
     queue_send(&mut state.sessions, conn_id, &pkt, outbound);
 }
 

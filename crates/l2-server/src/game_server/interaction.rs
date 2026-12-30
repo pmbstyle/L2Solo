@@ -462,7 +462,10 @@ impl GameRuntime {
         let header = encode_console_text(SYSMSG_IGNORE_LIST_HEADER, &[]);
         queue_send(&mut state.sessions, conn_id, &header, outbound);
         for (_, name) in &rows {
-            let line = encode_console_text(SYSMSG_S1_S2, &[ConsoleParam::Text(name)]);
+            let line = encode_console_text(
+                SYSMSG_S1_S2,
+                &[ConsoleParam::Text(name), ConsoleParam::Text("")],
+            );
             queue_send(&mut state.sessions, conn_id, &line, outbound);
         }
         let footer = encode_console_text(SYSMSG_LIST_FOOTER, &[]);

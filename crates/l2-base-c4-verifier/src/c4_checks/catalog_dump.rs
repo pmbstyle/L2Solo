@@ -2441,7 +2441,7 @@ pub(crate) fn load_quests(data_dir: &Path) -> Result<QuestsDump, String> {
                         Vec::new()
                     },
                     awards_exp_sp: Some(ch.reward.exp > 0 || ch.reward.sp > 0),
-                    client_journal: true,
+                    client_journal: false,
                 },
             );
         }
@@ -2556,7 +2556,7 @@ pub(crate) fn load_quests(data_dir: &Path) -> Result<QuestsDump, String> {
                         ),
                         reward_items: mid_quest::reward_items(id),
                         awards_exp_sp: mid_quest::awards_exp_sp(id),
-                        client_journal: !matches!(id, 201..=208 | 255),
+                        client_journal: !matches!(id, 201..=208 | 255 | 507),
                     },
                 );
             }
@@ -2599,7 +2599,7 @@ pub(crate) fn load_quests(data_dir: &Path) -> Result<QuestsDump, String> {
                 incoming_skill_npcs: Vec::new(),
                 reward_items: Vec::new(),
                 awards_exp_sp: None,
-                client_journal: true,
+                client_journal: false,
             });
         }
     }
@@ -10166,9 +10166,8 @@ const BOAT_DEFS: &[BoatDef] = &[
         assert!(by_id[&257].reward_items.contains(&5789) && by_id[&257].reward_items.contains(&5790));
         assert_eq!(by_id[&501].awards_exp_sp, Some(true));
         assert_eq!(by_id[&503].awards_exp_sp, Some(true));
-        assert!(!by_id[&1001].client_journal);
-        for tid in [201, 202, 203, 204, 205, 206, 207, 208, 255] {
-            assert!(!by_id[&tid].client_journal, "tutorial Q{tid} must stay hidden");
+        for tid in (201..=208).chain([255, 507]).chain(1001..=1013) {
+            assert!(!by_id[&tid].client_journal, "non-NA/hidden Q{tid} must stay hidden");
         }
 
         let (npcs, _, _) = load_npcs(&data_dir).expect("load_npcs");

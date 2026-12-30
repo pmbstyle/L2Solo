@@ -5442,4 +5442,50 @@ pub(super) mod tests {
         }
     }
 
+    #[test]
+    fn admin_set_level_remains_open_to_regular_players() {
+        let (_tmp, runtime) = setup_runtime();
+        let ch_id = {
+            let mut state = runtime.state.lock().unwrap();
+            let ch_id = spawn_player(
+                &runtime,
+                &mut state,
+                1,
+                "regular_user",
+                "RegularLvl",
+                0,
+                1,
+                100,
+                100,
+                0,
+            );
+            {
+                let sess = state.sessions.get_mut(&1).unwrap();
+                sess.active_admin_panel = false;
+                sess.gm_duty = false;
+            }
+            let mut out = Vec::new();
+            runtime.on_html_link(&mut state, 1, "admin-set-level 20", &mut out);
+            let pkts = packets_for(&out, 1);
+            assert!(pkts.iter().any(|p| p[0] == 0x04), "expected UserInfo 0x04");
+            assert!(pkts.iter().any(|p| p[0] == 0x0e), "expected StatusUpdate 0x0e");
+            assert!(pkts.iter().any(|p| p[0] == 0x58), "expected SkillList 0x58");
+            // `.admin` also stays open to non-GM players.
+            out.clear();
+            runtime.on_speak(&mut state, 1, CHAT_ALL, ".admin".to_string(), None, &mut out);
+            let (_, main_html) = decode_npc_html(
+                packets_for(&out, 1)
+                    .iter()
+                    .find(|p| p[0] == 0x0f)
+                    .expect(".admin must return NpcHtmlMessage 0x0f"),
+            );
+            assert!(main_html.contains("L2Solo Admin - Main"));
+            ch_id
+        };
+        assert_eq!(
+            runtime.store.lock().unwrap().character_by_id(ch_id).unwrap().level,
+            20
+        );
+    }
+
 }

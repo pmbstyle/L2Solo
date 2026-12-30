@@ -2161,20 +2161,24 @@ fn q228_eligible(ctx: &SecondProfContext) -> bool {
 
 fn q228_client_condition(ctx: &SecondProfContext) -> i32 {
     let cond = ctx.cond();
-    if cond == 3 {
-        if ctx.has_all(&[(2844, 1), (2845, 1), (2846, 1)]) {
-            5
-        } else {
-            3
+    match cond {
+        1 => 1,
+        2 => 2,
+        3 => {
+            if ctx.has_all(&[(2844, 1), (2845, 1), (2846, 1)]) {
+                4
+            } else {
+                3
+            }
         }
-    } else if cond == 4 {
-        if ctx.get_int("elements") != 0 {
-            7
-        } else {
-            6
+        4 => {
+            if ctx.has_all(&[(2856, 1), (2857, 1), (2858, 1), (2859, 1)]) {
+                6
+            } else {
+                5
+            }
         }
-    } else {
-        cond
+        _ => 1,
     }
 }
 
@@ -2502,5 +2506,50 @@ pub fn on_kill(
         223 => q223_on_kill(ctx, rng),
         228 => q228_on_kill(ctx, rng),
         _ => SecondProfOutcome::none(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::declarative::QuestStatus;
+    use std::collections::BTreeSet;
+
+    fn q228_ctx(cond: i32, elements: i32, items: &[(i32, i64)]) -> SecondProfContext {
+        let mut ctx = SecondProfContext {
+            status: QuestStatus::Started,
+            ..Default::default()
+        };
+        ctx.variables.insert("cond".to_owned(), cond.to_string());
+        ctx.variables
+            .insert("elements".to_owned(), elements.to_string());
+        for &(id, qty) in items {
+            ctx.item_counts.insert(id, qty);
+        }
+        ctx
+    }
+
+    #[test]
+    fn q228_client_condition_maps_strictly_to_valid_na_progress_ids() {
+        let seeds = [(2844, 1), (2845, 1), (2846, 1)];
+        let tones = [(2856, 1), (2857, 1), (2858, 1), (2859, 1)];
+        let cases = [
+            (q228_ctx(1, 0, &[]), 1),
+            (q228_ctx(2, 0, &[]), 2),
+            (q228_ctx(3, 0, &[]), 3),
+            (q228_ctx(3, 0, &seeds), 4),
+            (q228_ctx(4, 0, &[]), 5),
+            (q228_ctx(4, 1, &[]), 5),
+            (q228_ctx(4, 1, &tones), 6),
+            (q228_ctx(9, 1, &[]), 1),
+        ];
+        let mut seen = BTreeSet::new();
+        for (ctx, expected) in cases {
+            let got = client_condition(228, &ctx);
+            assert_eq!(got, expected);
+            assert!((1..=6).contains(&got));
+            seen.insert(got);
+        }
+        assert_eq!(seen, (1..=6).collect::<BTreeSet<_>>());
     }
 }

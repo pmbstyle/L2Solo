@@ -3435,7 +3435,10 @@ pub(super) fn on_bot_private_store_buy(
                 bot.name
             )
         };
-        let msg = encode_console_text(SYSMSG_S1_S2, &[ConsoleParam::Text(&summary)]);
+        let msg = encode_console_text(
+            SYSMSG_S1_S2,
+            &[ConsoleParam::Text(&summary), ConsoleParam::Text("")],
+        );
         queue_send(&mut state.sessions, conn_id, &msg, outbound);
         if all_empty {
             crate::game_server::private_store::clear_viewer_windows(state, seller_id);
@@ -3644,7 +3647,10 @@ pub(super) fn on_bot_private_store_buy(
         "Bought {}x {} from {} for {} Adena.",
         amount, listing.name, bot.name, total
     );
-    let msg = encode_console_text(SYSMSG_S1_S2, &[ConsoleParam::Text(&text)]);
+    let msg = encode_console_text(
+        SYSMSG_S1_S2,
+        &[ConsoleParam::Text(&text), ConsoleParam::Text("")],
+    );
     queue_send(&mut state.sessions, conn_id, &msg, outbound);
     if sold_out {
         // Release the synthetic merchant's plaza slot, clear every viewer's stale
@@ -3919,7 +3925,10 @@ pub(super) fn on_bot_private_store_sell(
             total
         )
     };
-    let msg = encode_console_text(SYSMSG_S1_S2, &[ConsoleParam::Text(&summary)]);
+    let msg = encode_console_text(
+        SYSMSG_S1_S2,
+        &[ConsoleParam::Text(&summary), ConsoleParam::Text("")],
+    );
     queue_send(&mut state.sessions, conn_id, &msg, outbound);
     if all_empty {
         crate::game_server::private_store::clear_viewer_windows(state, buyer_id);

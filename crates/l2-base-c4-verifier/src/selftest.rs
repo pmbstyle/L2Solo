@@ -1422,12 +1422,12 @@ exit 127\n",
             return Err("truncated drop must fail".to_string());
         }
 
-        // ConfirmDlg (0xed)
+        // ConfirmDlg (0xed): C4 656 has no trailing duration/requester dwords.
         let mut cd = PacketWriter::new(0xed);
-        cd.write_d(1510).write_d(1).write_d(0).write_s("HeadlessChar1").write_d(30000).write_d(77);
+        cd.write_d(1510).write_d(1).write_d(0).write_s("HeadlessChar1");
         let cd_b = cd.finish(false);
         let cd_d = decode_confirm_dlg(&cd_b).map_err(|e| format!("confirm_dlg: {e}"))?;
-        if cd_d.message_id != 1510 || cd_d.requester_id != Some(77) {
+        if cd_d.message_id != 1510 || cd_d.requester_id.is_some() || cd_d.params.len() != 1 {
             return Err(format!("confirm_dlg mismatch: {cd_d:?}"));
         }
         if decode_confirm_dlg(&cd_b[..5]).is_ok() {

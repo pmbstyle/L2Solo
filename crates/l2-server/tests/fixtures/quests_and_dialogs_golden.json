@@ -24,14 +24,14 @@
     "label": "quest.QuestList.active258",
     "name": "QuestList",
     "opcode": 128,
-    "byteLen": 16,
-    "canonicalHex": "80010002010000010000000000000000"
+    "byteLen": 24,
+    "canonicalHex": "800100020100000100000000000000000000000000000000"
   },
   {
     "label": "quest.QuestList.afterAbort",
     "name": "QuestList",
     "opcode": 128,
-    "byteLen": 8,
-    "canonicalHex": "8000000000000000"
+    "byteLen": 16,
+    "canonicalHex": "80000000000000000000000000000000"
   }
 ]

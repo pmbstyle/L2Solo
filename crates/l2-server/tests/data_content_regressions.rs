@@ -721,7 +721,7 @@ fn full_c4_7849_item_catalog_loads_cleanly_with_explicit_stackable() {
         (6364, 7),      // Forgotten Blade (backfilled in c4_s_grade.json)
         (6841, 16),     // The Lord's Crown (backfilled in c4_castle_services.json)
         (4903, 14),     // Dasparion's Staff (imported in c4_missing_weapons.json)
-        (6408, 15),     // Formal Wear (imported in c4_missing_armors.json)
+        (6408, 17),     // Formal Wear (alldress in c4_missing_armors.json)
         (7849, 16),     // pccafe daisy hairpin (imported four-build-only in c4_missing_armors.json)
     ] {
         let tmpl = world.static_world.get_item(id).unwrap();

@@ -9163,7 +9163,7 @@ mod tests {
             assert!(world.npc_templates.contains_key(&id), "service NPC {id} must exist");
         }
         assert_eq!(world.npc_templates.get(&90001).unwrap().display_id, Some(8126));
-        assert_eq!(world.npc_templates.get(&90002).unwrap().display_id, Some(8833));
+        assert_eq!(world.npc_templates.get(&90002).unwrap().display_id, Some(8735));
         assert!(
             world.npc_spawns.iter().any(|a| a.spawns.iter().any(|s| s.self_id == 90002)),
             "Surveyor Mara (90002) spawn must be present for Q1012/Q1013"
@@ -9794,5 +9794,303 @@ mod tests {
         assert_eq!(world.npc_aggro_ranges.get(&12899).copied(), Some(2048.0));
         assert_eq!(world.npc_aggro_ranges.get(&12372).copied(), Some(500.0));
         assert_eq!(world.npc_aggro_ranges.get(&12012).copied(), Some(500.0));
+    }
+
+    #[test]
+    fn na_en_c4_656_npc_display_ids_and_pc_cafe_item_isolation() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&dir).expect("load world data");
+
+        // Every loaded NPC template (spawned or unspawned) must resolve to an effective
+        // NA/EN C4 656 client template ID (non-zero, present in npc_templates, never
+        // CN/KR-only 8775..=8842 or custom >= 90000), preventing fallback giant white
+        // rabbits in clean NA/EN C4 656 clients.
+        let mut bad_display: Vec<(u32, u32)> = Vec::new();
+        for (&self_id, tmpl) in &world.npc_templates {
+            let eff = tmpl.display_id.unwrap_or(self_id);
+            if eff == 0
+                || !world.npc_templates.contains_key(&eff)
+                || (8775..=8842).contains(&eff)
+                || eff >= 90_000
+            {
+                bad_display.push((self_id, eff));
+            }
+        }
+        assert!(
+            bad_display.is_empty(),
+            "NPC templates must resolve to NA/EN C4 656 client IDs (no fallback rabbits): {bad_display:?}"
+        );
+
+        // All 67 town Adventurer Guildsmen (8775..=8841) must use NA/EN models 8729..=8738
+        // and kind="Adventurer" so talking opens Raid Boss & Quest info (not PC-Cafe teleports).
+        for id in 8775u32..=8841 {
+            let tmpl = world
+                .npc_templates
+                .get(&id)
+                .unwrap_or_else(|| panic!("missing Adventurer Guildsman template {id}"));
+            let disp = tmpl
+                .display_id
+                .unwrap_or_else(|| panic!("Adventurer Guildsman {id} missing displayId"));
+            assert!(
+                (8729..=8738).contains(&disp),
+                "Adventurer Guildsman {id} displayId {disp} must be in NA/EN C4 8729..=8738"
+            );
+            assert_eq!(
+                tmpl.kind, "Adventurer",
+                "Adventurer Guildsman {id} must have kind=Adventurer"
+            );
+            assert_eq!(
+                tmpl.name, "Adventurer Guildsman",
+                "Adventurer Guildsman {id} must use canonical NA name"
+            );
+        }
+        for id in 8833u32..=8841 {
+            let html = world
+                .html_pages
+                .get(&id.to_string())
+                .unwrap_or_else(|| panic!("missing Adventurer Guildsman HTML {id}"));
+            assert!(
+                html.contains("Adventurer Guildsman:") && !html.contains("Adventure Guild Member"),
+                "HTML {id} must use Adventurer Guildsman header"
+            );
+        }
+        let miss_queen = world.npc_templates.get(&8760).expect("missing 8760");
+        assert_eq!(miss_queen.name, "Miss Queen");
+        assert_eq!(miss_queen.title, "Adventurers' Guide");
+
+        // CN/KR PC-Cafe accessories (7839..=7849) absent from NA/EN C4 itemname-e.dat must
+        // stay loaded for catalog parity while never being obtainable via mob drops, spoils,
+        // starter gear, NPC shops, multisell, extractables, recipes, or admin shop.
+        let is_pc_cafe_item = |id: i64| (7839..=7849).contains(&id);
+        for id in 7839u32..=7849 {
+            assert!(world.item_wire.contains_key(&id), "item {id} must remain loaded");
+        }
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let admin_shop_raw = fs::read_to_string(data_dir.join("Admin/Shop/shop.json"))
+            .expect("read Admin/Shop/shop.json");
+        let admin_shop_json: serde_json::Value =
+            serde_json::from_str(&admin_shop_raw).expect("parse Admin/Shop/shop.json");
+        fn collect_shop_ids(val: &serde_json::Value, out: &mut Vec<i64>) {
+            match val {
+                serde_json::Value::Object(map) => {
+                    for v in map.values() {
+                        collect_shop_ids(v, out);
+                    }
+                }
+                serde_json::Value::Array(arr) => {
+                    for v in arr {
+                        if let Some(n) = v.as_i64() {
+                            out.push(n);
+                        } else {
+                            collect_shop_ids(v, out);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut admin_shop_ids = Vec::new();
+        collect_shop_ids(&admin_shop_json, &mut admin_shop_ids);
+        for id in admin_shop_ids {
+            assert!(!is_pc_cafe_item(id), "Admin shop exposes CN/KR item {id}");
+        }
+        for ord in 0..world.static_world.reward_rows_len() {
+            let rew = world.static_world.get_reward_by_ordinal(ord).unwrap();
+            for g in &rew.rewards {
+                for it in &g.items {
+                    assert!(
+                        !is_pc_cafe_item(i64::from(it.item_id)),
+                        "NPC {} drops CN/KR item {}",
+                        rew.npc_id,
+                        it.item_id
+                    );
+                }
+            }
+            for g in &rew.spoils {
+                for it in &g.items {
+                    assert!(
+                        !is_pc_cafe_item(i64::from(it.item_id)),
+                        "NPC {} spoils CN/KR item {}",
+                        rew.npc_id,
+                        it.item_id
+                    );
+                }
+            }
+        }
+        for (&class_id, items) in &world.starter_items {
+            for it in items {
+                assert!(
+                    !is_pc_cafe_item(i64::from(it.self_id)),
+                    "Class {class_id} starter gear includes CN/KR item {}",
+                    it.self_id
+                );
+            }
+        }
+        for entry in l2_items_core::npc_shop_buy_lists::all_entries() {
+            assert!(
+                !is_pc_cafe_item(i64::from(entry.self_id)),
+                "NPC shop sells CN/KR item {}",
+                entry.self_id
+            );
+        }
+        for fb in l2_items_core::npc_shop_buy_lists_data::FALLBACK_SHOPS {
+            for entry in l2_items_core::npc_shop_buy_lists::fetch_fallback(fb.key) {
+                assert!(
+                    !is_pc_cafe_item(i64::from(entry.self_id)),
+                    "Fallback shop {} sells CN/KR item {}",
+                    fb.key,
+                    entry.self_id
+                );
+            }
+        }
+        for &list_id in l2_items_core::multisell::CATALOG_LIST_IDS {
+            if let Some(list) = l2_items_core::multisell::fetch_list(list_id) {
+                for entry in &list.entries {
+                    assert!(
+                        !is_pc_cafe_item(i64::from(entry.result.self_id)),
+                        "Multisell {list_id} produces CN/KR item {}",
+                        entry.result.self_id
+                    );
+                    for it in entry.extra_results.iter().chain(entry.required.iter()) {
+                        assert!(
+                            !is_pc_cafe_item(i64::from(it.self_id)),
+                            "Multisell {list_id} references CN/KR item {}",
+                            it.self_id
+                        );
+                    }
+                }
+            }
+        }
+        for entry in l2_items_core::multisell::town_blacksmith_dual_swords() {
+            assert!(!is_pc_cafe_item(i64::from(entry.result.self_id)));
+            for it in entry.extra_results.iter().chain(entry.required.iter()) {
+                assert!(!is_pc_cafe_item(i64::from(it.self_id)));
+            }
+        }
+        for (&rid, rec) in &world.recipes_by_id {
+            assert!(
+                !is_pc_cafe_item(i64::from(rec.recipe_item_id)),
+                "Recipe {rid} uses CN/KR item {}",
+                rec.recipe_item_id
+            );
+            assert!(
+                !is_pc_cafe_item(i64::from(rec.product_id)),
+                "Recipe {rid} crafts CN/KR item {}",
+                rec.product_id
+            );
+            for mat in rec.materials.iter().chain(rec.npc_fee.iter()) {
+                assert!(
+                    !is_pc_cafe_item(i64::from(mat.self_id)),
+                    "Recipe {rid} material/fee uses CN/KR item {}",
+                    mat.self_id
+                );
+            }
+        }
+        for (&ext_id, ext) in &world.extractable_items {
+            assert!(!is_pc_cafe_item(i64::from(ext_id)), "Extractable item {ext_id} is CN/KR");
+            for grp in &ext.products {
+                if let Some(s) = &grp.single {
+                    assert!(
+                        !is_pc_cafe_item(i64::from(s.self_id)),
+                        "Extractable {ext_id} yields CN/KR item {}",
+                        s.self_id
+                    );
+                }
+                for it in &grp.items {
+                    assert!(
+                        !is_pc_cafe_item(i64::from(it.self_id)),
+                        "Extractable {ext_id} yields CN/KR item {}",
+                        it.self_id
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn na_c4_equipment_slots_weapon_sa_and_skill_params_match_baseline() {
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load C4 world data");
+
+        // All 6 shop-sold fishing rods plus 2H weapons/Chrono instruments use slot 14 (lrhand).
+        for id in [
+            6529_u32, 6530, 6531, 6532, 6533, 6534, 7560,
+            5129, 5133, 5817, 7058, 6719, 6720, 6722, 6723,
+            187, 191, 748,
+        ] {
+            let wire = world.item_wire.get(&id).unwrap_or_else(|| panic!("missing weapon {id}"));
+            assert_eq!(wire.slot, 14, "weapon {id} must use lrhand slot 14");
+        }
+        // One-handed weapons use slot 7 (rhand).
+        for id in [5131_u32, 5132, 5802] {
+            let wire = world.item_wire.get(&id).unwrap_or_else(|| panic!("missing weapon {id}"));
+            assert_eq!(wire.slot, 7, "weapon {id} must use rhand slot 7");
+        }
+        // Formal Wear uses alldress (slot 17); Sayha's White Mask keeps canonical mass 10.
+        assert_eq!(world.item_wire.get(&6408).expect("missing 6408").slot, 17);
+        assert_eq!(world.static_world.get_item(7837).expect("missing 7837").mass, 10.0);
+
+        // S-grade HP Drain weapon SAs must reference valid skill 3022 lv <= 6 and include absorbDam = 3.
+        let wsa_raw = fs::read_to_string(data_dir.join("Items/weapon_sa.json"))
+            .expect("read weapon_sa.json");
+        let wsa: serde_json::Value = serde_json::from_str(&wsa_raw).expect("parse weapon_sa.json");
+        for id in ["6584", "6591", "6598"] {
+            let entry = &wsa["weapons"][id];
+            let oncrit = &entry["oncrit"];
+            assert_eq!(oncrit["skillId"].as_i64(), Some(3022), "weapon {id} oncrit skillId");
+            let lv = oncrit["level"].as_i64().expect("oncrit level");
+            assert!((1..=6).contains(&lv), "weapon {id} 3022 level {lv} must be in 1..=6");
+            assert_eq!(entry["stats"]["absorbDam"].as_f64(), Some(3.0), "weapon {id} absorbDam");
+        }
+        assert!(wsa["procs"].get("3022-7").is_none(), "3022-7 must not remain in weapon_sa.json");
+        assert!(wsa["procs"].get("3022-6").is_some(), "3022-6 must remain in weapon_sa.json");
+
+        // Skill 4210 (Life Chant) MP in active.json and loaded definitions.
+        let active_raw = fs::read_to_string(data_dir.join("Skills/Active/active.json"))
+            .expect("read active.json");
+        let active: serde_json::Value =
+            serde_json::from_str(&active_raw).expect("parse active.json");
+        let active_arr = active.as_array().expect("active.json array");
+        let find_mp = |sid: i64, lv: i64| -> Option<f64> {
+            active_arr
+                .iter()
+                .find(|r| r.get("selfId").and_then(serde_json::Value::as_i64) == Some(sid))?
+                .get("levels")?
+                .as_array()?
+                .iter()
+                .find(|l| l.get("level").and_then(serde_json::Value::as_i64) == Some(lv))?
+                .get("mp")?
+                .as_f64()
+        };
+        assert_eq!(find_mp(4210, 2), Some(69.0));
+        assert_eq!(find_mp(4210, 7), Some(239.0));
+        let s4210 = world.skill_defs.get(&4210).expect("missing skill 4210");
+        assert_eq!(s4210.level_defs.iter().find(|l| l.level == 2).unwrap().mp, 69.0);
+        assert_eq!(s4210.level_defs.iter().find(|l| l.level == 7).unwrap().mp, 239.0);
+
+        // Verified-absent extra skill levels stay pruned while canonical 4391..=4406 stay loaded.
+        let passive_raw = fs::read_to_string(data_dir.join("Skills/Passive/passive.json"))
+            .expect("read passive.json");
+        let passive: serde_json::Value =
+            serde_json::from_str(&passive_raw).expect("parse passive.json");
+        let has_level = |arr: &[serde_json::Value], sid: i64, lv: i64| -> bool {
+            arr.iter()
+                .find(|r| r.get("selfId").and_then(serde_json::Value::as_i64) == Some(sid))
+                .and_then(|r| r.get("levels")?.as_array())
+                .is_some_and(|lvs| {
+                    lvs.iter()
+                        .any(|l| l.get("level").and_then(serde_json::Value::as_i64) == Some(lv))
+                })
+        };
+        let passive_arr = passive.as_array().expect("passive.json array");
+        assert!(!has_level(active_arr, 3, 10));
+        assert!(!has_level(active_arr, 2214, 6));
+        assert!(!has_level(active_arr, 3022, 7));
+        assert!(!has_level(active_arr, 7006, 1));
+        assert!(!has_level(passive_arr, 4267, 2));
+        assert!(!has_level(passive_arr, 7004, 1));
+        for sid in 4391u32..=4406 {
+            assert!(world.skill_defs.contains_key(&sid), "canonical buff skill {sid} must stay loaded");
+        }
     }
 }

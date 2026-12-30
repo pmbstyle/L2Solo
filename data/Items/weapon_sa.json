@@ -4065,6 +4065,7 @@
     "6584": {
       "name": "Basalt Battlehammer - HP Drain",
       "stats": {
+        "absorbDam": 3,
         "pvpPhysDmg": 1.05,
         "pvpPhysSkillsDmg": 1.05,
         "pvpMagicalDmg": 1.05
@@ -4072,7 +4073,7 @@
       "conditionalStats": [],
       "oncrit": {
         "skillId": 3022,
-        "level": 7,
+        "level": 6,
         "chance": 20
       },
       "passive": {
@@ -4174,7 +4175,7 @@
       "conditionalStats": [],
       "oncrit": {
         "skillId": 3022,
-        "level": 7,
+        "level": 6,
         "chance": 20
       },
       "passive": {
@@ -4266,7 +4267,7 @@
       "conditionalStats": [],
       "oncrit": {
         "skillId": 3022,
-        "level": 7,
+        "level": 6,
         "chance": 20
       },
       "passive": {
@@ -5558,17 +5559,6 @@
         "trait": "paralyze",
         "stackFamily": "paralyze",
         "stackOrder": 1
-      }
-    },
-    "3022-7": {
-      "selfId": 3022,
-      "level": 7,
-      "name": "Special Ability: Critical Drain",
-      "spell": true,
-      "semantic": {
-        "isMagic": true,
-        "baseLandRate": 100,
-        "levelDepend": 1
       }
     },
     "3574-1": {

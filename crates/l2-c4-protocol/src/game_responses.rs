@@ -88,14 +88,14 @@ pub fn encode_action_failed() -> Vec<u8> {
     encode_empty(0x25)
 }
 
-/// Encodes `ConfirmDlg` (`0xed`) matching C4 client and verifier decoder layout.
+/// Encodes `ConfirmDlg` (`0xed`) using the C4 656 wire layout (`cdd` + params, no trailing fields).
 pub fn encode_confirm_dlg(
     message_id: i32,
     params: &[ConsoleParam<'_>],
-    time_ms: i32,
-    requester_id: i32,
+    _time_ms: i32,
+    _requester_id: i32,
 ) -> Vec<u8> {
-    let mut w = PacketWriter::with_capacity(0xed, 32 + params.len() * 16);
+    let mut w = PacketWriter::with_capacity(0xed, 24 + params.len() * 16);
     w.write_d(message_id).write_d(params.len() as i32);
     for p in params {
         match *p {
@@ -110,7 +110,6 @@ pub fn encode_confirm_dlg(
             }
         }
     }
-    w.write_d(time_ms).write_d(requester_id);
     w.finish(true)
 }
 
@@ -213,8 +212,66 @@ pub fn encode_char_create_success() -> Vec<u8> {
     encode_single_d(0x19, 1)
 }
 
+/// One starting class entry for `CharTemplates` / `NewCharacterSuccess` (`0x17`, 20 dwords).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CharTemplateWire {
+    pub race: i32,
+    pub class_id: i32,
+    pub base_str: i32,
+    pub base_dex: i32,
+    pub base_con: i32,
+    pub base_int: i32,
+    pub base_wit: i32,
+    pub base_men: i32,
+}
+
+pub const CHAR_TEMPLATE_MAX_STAT: i32 = 70;
+pub const CHAR_TEMPLATE_MIN_STAT: i32 = 10;
+
+/// Canonical C4 starting class archetypes sent on `EnterCharCreation` (`0x0e` -> `0x17`).
+pub const DEFAULT_CHAR_TEMPLATES: [CharTemplateWire; 9] = [
+    CharTemplateWire { race: 0, class_id: 0, base_str: 40, base_dex: 30, base_con: 43, base_int: 21, base_wit: 11, base_men: 25 },
+    CharTemplateWire { race: 0, class_id: 10, base_str: 22, base_dex: 21, base_con: 27, base_int: 41, base_wit: 20, base_men: 39 },
+    CharTemplateWire { race: 1, class_id: 18, base_str: 36, base_dex: 35, base_con: 36, base_int: 23, base_wit: 14, base_men: 26 },
+    CharTemplateWire { race: 1, class_id: 25, base_str: 21, base_dex: 24, base_con: 25, base_int: 37, base_wit: 23, base_men: 40 },
+    CharTemplateWire { race: 2, class_id: 31, base_str: 41, base_dex: 34, base_con: 32, base_int: 25, base_wit: 12, base_men: 26 },
+    CharTemplateWire { race: 2, class_id: 38, base_str: 23, base_dex: 23, base_con: 24, base_int: 44, base_wit: 19, base_men: 37 },
+    CharTemplateWire { race: 3, class_id: 44, base_str: 40, base_dex: 26, base_con: 47, base_int: 18, base_wit: 12, base_men: 27 },
+    CharTemplateWire { race: 3, class_id: 49, base_str: 27, base_dex: 24, base_con: 31, base_int: 31, base_wit: 15, base_men: 42 },
+    CharTemplateWire { race: 4, class_id: 53, base_str: 39, base_dex: 29, base_con: 45, base_int: 20, base_wit: 10, base_men: 27 },
+];
+
+/// Encodes `CharTemplates` / `NewCharacterSuccess` (`0x17`) with `count` entries of 20 dwords each.
+pub fn encode_char_templates_list(templates: &[CharTemplateWire]) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0x17, 16 + templates.len() * 80);
+    w.write_d(templates.len() as i32);
+    for t in templates {
+        w.write_d(t.race)
+            .write_d(t.class_id)
+            .write_d(CHAR_TEMPLATE_MAX_STAT)
+            .write_d(t.base_str)
+            .write_d(CHAR_TEMPLATE_MIN_STAT)
+            .write_d(CHAR_TEMPLATE_MAX_STAT)
+            .write_d(t.base_dex)
+            .write_d(CHAR_TEMPLATE_MIN_STAT)
+            .write_d(CHAR_TEMPLATE_MAX_STAT)
+            .write_d(t.base_con)
+            .write_d(CHAR_TEMPLATE_MIN_STAT)
+            .write_d(CHAR_TEMPLATE_MAX_STAT)
+            .write_d(t.base_int)
+            .write_d(CHAR_TEMPLATE_MIN_STAT)
+            .write_d(CHAR_TEMPLATE_MAX_STAT)
+            .write_d(t.base_wit)
+            .write_d(CHAR_TEMPLATE_MIN_STAT)
+            .write_d(CHAR_TEMPLATE_MAX_STAT)
+            .write_d(t.base_men)
+            .write_d(CHAR_TEMPLATE_MIN_STAT);
+    }
+    w.finish(true)
+}
+
 pub fn encode_char_templates() -> Vec<u8> {
-    encode_single_d(0x17, 0)
+    encode_char_templates_list(&DEFAULT_CHAR_TEMPLATES)
 }
 
 pub fn encode_choose_inventory_item(item_id: i32) -> Vec<u8> {
@@ -1017,6 +1074,64 @@ mod tests {
         assert_eq!(rr.read_d().unwrap(), 147472);
         assert_eq!(rr.read_d().unwrap(), -55232);
         assert_eq!(rr.read_d().unwrap(), -2728);
+
+        // ConfirmDlg (0xed): C4 656 writes cdd + params without trailing duration/requester dwords.
+        let dlg_empty = encode_confirm_dlg(614, &[], 30_000, 99);
+        assert_eq!(dlg_empty.len(), 16);
+        let mut der = PacketReader::new(&dlg_empty);
+        assert_eq!(der.opcode(), Some(0xed));
+        assert_eq!(der.read_d().unwrap(), 614);
+        assert_eq!(der.read_d().unwrap(), 0);
+        assert!(dlg_empty[9..].iter().all(|&b| b == 0));
+
+        let dlg_res = encode_confirm_dlg(
+            1510,
+            &[
+                ConsoleParam::Text("Caster"),
+                ConsoleParam::Int { kind: 1, value: 50 },
+            ],
+            30_000,
+            99,
+        );
+        // 1 (op) + 4 (msg) + 4 (count) + 4 (kind=0) + 14 ("Caster\0") + 4 (kind=1) + 4 (50) = 35 -> 40B padded.
+        assert_eq!(dlg_res.len(), 40);
+        let mut drr = PacketReader::new(&dlg_res);
+        assert_eq!(drr.opcode(), Some(0xed));
+        assert_eq!(drr.read_d().unwrap(), 1510);
+        assert_eq!(drr.read_d().unwrap(), 2);
+        assert_eq!(drr.read_d().unwrap(), 0);
+        assert_eq!(drr.read_s().unwrap(), "Caster");
+        assert_eq!(drr.read_d().unwrap(), 1);
+        assert_eq!(drr.read_d().unwrap(), 50);
+        assert!(dlg_res[35..].iter().all(|&b| b == 0));
+
+        // CharTemplates (0x17): count=9, each entry = 20 dwords (725B + 4B checksum -> 736B padded).
+        let tmpls = encode_char_templates();
+        assert_eq!(tmpls.len(), 736);
+        let mut tr = PacketReader::new(&tmpls);
+        assert_eq!(tr.opcode(), Some(0x17));
+        assert_eq!(tr.read_d().unwrap(), 9);
+        let expected_pairs = [
+            (0, 0, [40, 30, 43, 21, 11, 25]),
+            (0, 10, [22, 21, 27, 41, 20, 39]),
+            (1, 18, [36, 35, 36, 23, 14, 26]),
+            (1, 25, [21, 24, 25, 37, 23, 40]),
+            (2, 31, [41, 34, 32, 25, 12, 26]),
+            (2, 38, [23, 23, 24, 44, 19, 37]),
+            (3, 44, [40, 26, 47, 18, 12, 27]),
+            (3, 49, [27, 24, 31, 31, 15, 42]),
+            (4, 53, [39, 29, 45, 20, 10, 27]),
+        ];
+        for (race, class_id, stats) in expected_pairs {
+            assert_eq!(tr.read_d().unwrap(), race);
+            assert_eq!(tr.read_d().unwrap(), class_id);
+            for stat in stats {
+                assert_eq!(tr.read_d().unwrap(), CHAR_TEMPLATE_MAX_STAT);
+                assert_eq!(tr.read_d().unwrap(), stat);
+                assert_eq!(tr.read_d().unwrap(), CHAR_TEMPLATE_MIN_STAT);
+            }
+        }
+        assert!(tmpls[725..].iter().all(|&b| b == 0));
     }
 
     #[test]

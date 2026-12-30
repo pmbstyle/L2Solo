@@ -10419,7 +10419,10 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
     fn weapon_sa_proc_catalog_and_helpers_cover_all_categories() {
         let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let cat = load_weapon_sa_proc_catalog(&data_dir);
-        assert_eq!(cat.procs.len(), 78);
+        // 3022-7 does not exist in C4 656; S-grade HP Drain weapons use 3022-6 (77 procs total).
+        assert_eq!(cat.procs.len(), 77);
+        assert!(cat.procs.contains_key(&(3022, 6)));
+        assert!(!cat.procs.contains_key(&(3022, 7)));
         // 5602 (Elysian - Health) has no Critical Bleed proc in C4 656; canonical count is 59 incl. 1660/4681/5604/Hero Infinity.
         assert_eq!(cat.oncrit.len(), 59);
         // Includes canonical 5606 -> 3049 lv1 (30%, power 8.39), 4904/4905, and 6614/6616 Hero magic_skill bindings.

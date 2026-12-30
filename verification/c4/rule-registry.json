@@ -68451,7 +68451,7 @@
       ]
     },
     "oracle-vectors/sa-sets-enchant.json": {
-      "sha256": "854c0d0dde25e39e6c7beb8fff9e48a403d1ad8f9c6bafc2ad05fb5f76fe6dcc",
+      "sha256": "8df087aec5b0120c37df613dd9b87de09e5c2a5ecf7486a19eb5f051517e9129",
       "rules": [
         "sa.weapon_passives",
         "sa.weapon_procs",

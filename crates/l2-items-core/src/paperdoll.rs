@@ -17,6 +17,7 @@ pub const SLOT_CLOAK: i32 = 13;
 pub const SLOT_DUAL: i32 = 14;
 pub const SLOT_FULL_ARMOR: i32 = 15;
 pub const SLOT_HAIR: i32 = 16;
+pub const SLOT_ALLDRESS: i32 = 17;
 
 const BEGINNER_SOULSHOT_ID: u32 = 5789;
 const BEGINNER_SPIRITSHOT_ID: u32 = 5790;
@@ -157,10 +158,12 @@ pub fn plan_equip_with_last_slot(
         }
         let conflicts = it.slot == target_slot
             || match target_slot {
-                SLOT_WEAPON | SLOT_SHIELD => it.slot == SLOT_DUAL,
-                SLOT_DUAL => it.slot == SLOT_WEAPON || it.slot == SLOT_SHIELD,
-                SLOT_CHEST | SLOT_PANTS => it.slot == SLOT_FULL_ARMOR,
-                SLOT_FULL_ARMOR => it.slot == SLOT_CHEST || it.slot == SLOT_PANTS,
+                SLOT_WEAPON | SLOT_SHIELD => matches!(it.slot, SLOT_DUAL | SLOT_ALLDRESS),
+                SLOT_DUAL => matches!(it.slot, SLOT_WEAPON | SLOT_SHIELD | SLOT_ALLDRESS),
+                SLOT_HEAD | SLOT_HANDS | SLOT_FEET | SLOT_CLOAK => it.slot == SLOT_ALLDRESS,
+                SLOT_CHEST | SLOT_PANTS => matches!(it.slot, SLOT_FULL_ARMOR | SLOT_ALLDRESS),
+                SLOT_FULL_ARMOR => matches!(it.slot, SLOT_CHEST | SLOT_PANTS | SLOT_ALLDRESS),
+                SLOT_ALLDRESS => (SLOT_HEAD..=SLOT_FULL_ARMOR).contains(&it.slot),
                 _ => false,
             };
         if conflicts && !unequip_ids.contains(&it.item_id) {
@@ -485,5 +488,47 @@ mod tests {
     fn noblesse_tiara_is_drop_restricted() {
         assert!(is_drop_restricted(NOBLESSE_TIARA_ID));
         assert!(!is_drop_restricted(6842));
+    }
+
+    #[test]
+    fn alldress_conflicts_symmetrically_with_slots_6_through_15() {
+        let eq = [
+            EquippedSlotItem { item_id: 100, self_id: 21, slot: SLOT_UNDERWEAR, is_wearable: true },
+            EquippedSlotItem { item_id: 101, self_id: 112, slot: SLOT_EAR_R, is_wearable: true },
+            EquippedSlotItem { item_id: 102, self_id: 113, slot: SLOT_EAR_L, is_wearable: true },
+            EquippedSlotItem { item_id: 103, self_id: 906, slot: SLOT_NECK, is_wearable: true },
+            EquippedSlotItem { item_id: 104, self_id: 116, slot: SLOT_FINGER_R, is_wearable: true },
+            EquippedSlotItem { item_id: 105, self_id: 875, slot: SLOT_FINGER_L, is_wearable: true },
+            EquippedSlotItem { item_id: 6, self_id: 44, slot: SLOT_HEAD, is_wearable: true },
+            EquippedSlotItem { item_id: 7, self_id: 2369, slot: SLOT_WEAPON, is_wearable: true },
+            EquippedSlotItem { item_id: 8, self_id: 20, slot: SLOT_SHIELD, is_wearable: true },
+            EquippedSlotItem { item_id: 9, self_id: 63, slot: SLOT_HANDS, is_wearable: true },
+            EquippedSlotItem { item_id: 10, self_id: 1146, slot: SLOT_CHEST, is_wearable: true },
+            EquippedSlotItem { item_id: 11, self_id: 1147, slot: SLOT_PANTS, is_wearable: true },
+            EquippedSlotItem { item_id: 12, self_id: 64, slot: SLOT_FEET, is_wearable: true },
+            EquippedSlotItem { item_id: 13, self_id: 50, slot: SLOT_CLOAK, is_wearable: true },
+            EquippedSlotItem { item_id: 14, self_id: 2368, slot: SLOT_DUAL, is_wearable: true },
+            EquippedSlotItem { item_id: 15, self_id: 396, slot: SLOT_FULL_ARMOR, is_wearable: true },
+            EquippedSlotItem { item_id: 16, self_id: 5808, slot: SLOT_HAIR, is_wearable: true },
+        ];
+        // Positive control: equipping Formal Wear (slot 17) unequips all slots 6..=15 and keeps 0..=5 and 16.
+        let dress_plan = plan_equip(&eq, 99, SLOT_ALLDRESS).unwrap();
+        assert_eq!(dress_plan.target_slot, SLOT_ALLDRESS);
+        assert_eq!(dress_plan.unequip_ids, vec![6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+
+        // Symmetric check: equipping any slot in 6..=15 unequips Formal Wear (99).
+        let wearing_dress = [
+            EquippedSlotItem { item_id: 99, self_id: 6408, slot: SLOT_ALLDRESS, is_wearable: true },
+            EquippedSlotItem { item_id: 100, self_id: 21, slot: SLOT_UNDERWEAR, is_wearable: true },
+        ];
+        for slot in SLOT_HEAD..=SLOT_FULL_ARMOR {
+            let p = plan_equip(&wearing_dress, 200 + i64::from(slot), slot).unwrap();
+            assert_eq!(p.unequip_ids, vec![99], "slot {slot} must unequip SLOT_ALLDRESS");
+        }
+        // Negative controls: underwear, jewelry (0..=5), and hair accessory (16) stay equipped.
+        for slot in [SLOT_UNDERWEAR, SLOT_EAR_R, SLOT_EAR_L, SLOT_NECK, SLOT_FINGER_R, SLOT_FINGER_L, SLOT_HAIR] {
+            let p = plan_equip(&wearing_dress, 300 + i64::from(slot), slot).unwrap();
+            assert!(!p.unequip_ids.contains(&99), "slot {slot} must not unequip SLOT_ALLDRESS");
+        }
     }
 }

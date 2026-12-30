@@ -749,6 +749,20 @@ impl QuestHandler for ScriptedQuestHandler {
     fn kill_npcs(&self) -> &[i32] {
         self.meta.kill_npcs
     }
+    fn client_condition_override(
+        &self,
+        _ctx: &ActorContext,
+        row: &CharacterQuestRecord,
+    ) -> Option<i32> {
+        let cond = quest_cond(row);
+        match self.id {
+            408 => Some(1),
+            _ => {
+                let _ = cond;
+                None
+            }
+        }
+    }
     fn can_talk(&self, ctx: &ActorContext, _npc_id: i32) -> bool {
         let sctx = ScriptedContext {
             status: ctx.status,
@@ -1631,9 +1645,46 @@ impl QuestHandler for MidQuestHandler {
         self.meta.kill_npcs
     }
     fn client_journal(&self) -> bool {
-        // Keep internal tutorial quest state in runtime/DB while omitting
-        // client-absent tutorial IDs from QuestList (0x80).
-        !matches!(self.id, 201..=208 | 255)
+        // Keep internal tutorial and Seven Signs oracle-return quest state in
+        // runtime/DB while omitting NA/EN C4 656 client-absent IDs from QuestList (0x80).
+        !matches!(self.id, 201..=208 | 255 | 507)
+    }
+    fn client_condition_override(
+        &self,
+        _ctx: &ActorContext,
+        row: &CharacterQuestRecord,
+    ) -> Option<i32> {
+        let cond = quest_cond(row);
+        match self.id {
+            // Map internal quest step numbers onto valid NA C4 656 quest journal progress IDs.
+            171 => Some(match cond {
+                12 => 10,
+                13 => 11,
+                c => c.clamp(1, 11),
+            }),
+            344 => Some(if cond <= 1 { 1 } else { 2 }),
+            345 => {
+                let spirit = row
+                    .variables
+                    .get("spirit")
+                    .and_then(|s| s.trim().parse::<i32>().ok())
+                    .unwrap_or(0);
+                Some(match cond {
+                    1..=3 | 6 | 7 => cond,
+                    4 | 5 => 3,
+                    8 => {
+                        if spirit == 3 {
+                            7
+                        } else {
+                            6
+                        }
+                    }
+                    _ => 1,
+                })
+            }
+            504 => Some(1),
+            _ => None,
+        }
     }
     fn attack_npcs(&self) -> &[i32] {
         mid_quest::attack_npcs(self.id)
@@ -3093,6 +3144,9 @@ impl QuestHandler for RecipeContractHandler {
     }
     fn kill_npcs(&self) -> &[i32] {
         &self.kill_npcs
+    }
+    fn client_journal(&self) -> bool {
+        false
     }
     fn can_talk(&self, ctx: &ActorContext, _npc_id: i32) -> bool {
         let cctx = self.build_context(None, ctx.level, &[]);

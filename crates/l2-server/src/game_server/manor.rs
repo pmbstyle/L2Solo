@@ -1391,7 +1391,7 @@ fn render_seed_info_html(
             }
             let sname = item_name_for(world_data, row.seed_id);
             html.push_str(&format!(
-                "{} — {} Adena (left {}/{}) <a action=\"bypass -h manor buy_seed {} 1\">Buy 1</a><br>",
+                "{} - {} Adena (left {}/{}) <a action=\"bypass -h manor buy_seed {} 1\">Buy 1</a><br>",
                 super::npc_dialog::html_esc(&sname),
                 row.seed_price,
                 row.can_produce,
@@ -1437,7 +1437,7 @@ fn render_crop_info_html(
             }
             let cname = item_name_for(world_data, row.crop_id);
             html.push_str(&format!(
-                "{} — {} Adena, Reward {} (left {}/{}) <a action=\"bypass -h manor sell_crop {} 1\">Sell 1</a><br>",
+                "{} - {} Adena, Reward {} (left {}/{}) <a action=\"bypass -h manor sell_crop {} 1\">Sell 1</a><br>",
                 super::npc_dialog::html_esc(&cname),
                 row.price,
                 row.reward_type,

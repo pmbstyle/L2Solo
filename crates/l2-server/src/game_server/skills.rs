@@ -1816,9 +1816,12 @@ pub(super) fn handle_skill_use_request(
     {
         let pkt = encode_console_text(
             SYSMSG_S1_S2,
-            &[ConsoleParam::Text(
-                "This skill cannot be used during a Grand Olympiad match.",
-            )],
+            &[
+                ConsoleParam::Text(
+                    "This skill cannot be used during a Grand Olympiad match.",
+                ),
+                ConsoleParam::Text(""),
+            ],
         );
         queue_send(&mut state.sessions, conn_id, &pkt, outbound);
         let fail = encode_action_failed();
@@ -2021,7 +2024,10 @@ pub(super) fn handle_skill_use_request(
         ) {
             Ok(coords) => coords,
             Err(msg) => {
-                let text_pkt = encode_console_text(SYSMSG_S1_S2, &[ConsoleParam::Text(msg)]);
+                let text_pkt = encode_console_text(
+                    SYSMSG_S1_S2,
+                    &[ConsoleParam::Text(msg), ConsoleParam::Text("")],
+                );
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &text_pkt, outbound);
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -3009,7 +3015,10 @@ pub(super) fn tick_player_skill_cast(
                     if let Some(s) = state.sessions.get_mut(&conn_id) {
                         s.combat.active_cast = None;
                     }
-                    let text_pkt = encode_console_text(SYSMSG_S1_S2, &[ConsoleParam::Text(msg)]);
+                    let text_pkt = encode_console_text(
+                        SYSMSG_S1_S2,
+                        &[ConsoleParam::Text(msg), ConsoleParam::Text("")],
+                    );
                     let fail = encode_action_failed();
                     queue_send(&mut state.sessions, conn_id, &text_pkt, outbound);
                     queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -3306,7 +3315,10 @@ pub(super) fn tick_player_skill_cast(
                     outbound,
                 ) {
                     landing_rejected = true;
-                    let text_pkt = encode_console_text(SYSMSG_S1_S2, &[ConsoleParam::Text(msg)]);
+                    let text_pkt = encode_console_text(
+                        SYSMSG_S1_S2,
+                        &[ConsoleParam::Text(msg), ConsoleParam::Text("")],
+                    );
                     let fail = encode_action_failed();
                     queue_send(&mut state.sessions, conn_id, &text_pkt, outbound);
                     queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -3338,7 +3350,10 @@ pub(super) fn tick_player_skill_cast(
                     outbound,
                 ) {
                     landing_rejected = true;
-                    let text_pkt = encode_console_text(SYSMSG_S1_S2, &[ConsoleParam::Text(msg)]);
+                    let text_pkt = encode_console_text(
+                        SYSMSG_S1_S2,
+                        &[ConsoleParam::Text(msg), ConsoleParam::Text("")],
+                    );
                     let fail = encode_action_failed();
                     queue_send(&mut state.sessions, conn_id, &text_pkt, outbound);
                     queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -3435,7 +3450,10 @@ pub(super) fn tick_player_skill_cast(
                             }
                             None => "The target cannot be unlocked.",
                         };
-                        let pkt = encode_console_text(SYSMSG_S1_S2, &[ConsoleParam::Text(msg)]);
+                        let pkt = encode_console_text(
+                            SYSMSG_S1_S2,
+                            &[ConsoleParam::Text(msg), ConsoleParam::Text("")],
+                        );
                         queue_send(&mut state.sessions, conn_id, &pkt, outbound);
                     }
                     CastLandingKind::None if cast.is_cleanse_skill => {
@@ -7544,7 +7562,10 @@ fn apply_give_sp_skill(
         (gained, after)
     };
     let text = format!("Your SP has increased by {gained_sp}. (SP: {sp_after})");
-    let msg = encode_console_text(SYSMSG_S1_S2, &[ConsoleParam::Text(&text)]);
+    let msg = encode_console_text(
+        SYSMSG_S1_S2,
+        &[ConsoleParam::Text(&text), ConsoleParam::Text("")],
+    );
     queue_send(&mut state.sessions, conn_id, &msg, outbound);
     let Some(mut ch_after) =
         super::progression::load_actor_record_for_refresh(store, state, conn_id, char_id)
@@ -7633,7 +7654,10 @@ fn apply_skill_recall(
         if !outcome.allowed {
             let msg = encode_console_text(
                 SYSMSG_S1_S2,
-                &[ConsoleParam::Text("You cannot teleport right now.")],
+                &[
+                    ConsoleParam::Text("You cannot teleport right now."),
+                    ConsoleParam::Text(""),
+                ],
             );
             queue_send(&mut state.sessions, tconn, &msg, outbound);
             continue;
@@ -7646,7 +7670,10 @@ fn apply_skill_recall(
         {
             let msg = encode_console_text(
                 SYSMSG_S1_S2,
-                &[ConsoleParam::Text("You cannot teleport right now.")],
+                &[
+                    ConsoleParam::Text("You cannot teleport right now."),
+                    ConsoleParam::Text(""),
+                ],
             );
             queue_send(&mut state.sessions, tconn, &msg, outbound);
             continue;
@@ -7684,7 +7711,10 @@ fn apply_skill_recall(
             _ => {
                 let msg = encode_console_text(
                     SYSMSG_S1_S2,
-                    &[ConsoleParam::Text("You cannot teleport right now.")],
+                    &[
+                        ConsoleParam::Text("You cannot teleport right now."),
+                        ConsoleParam::Text(""),
+                    ],
                 );
                 queue_send(&mut state.sessions, tconn, &msg, outbound);
                 continue;
@@ -8122,10 +8152,16 @@ fn offer_resurrection_confirm_dlg(
         }
         return;
     }
-    let pct_str = format!("{}%", restore_percent.round() as i32);
+    let pct = restore_percent.round() as i32;
     let dlg = encode_confirm_dlg(
         CONFIRM_DLG_RESURRECT_MSG_ID,
-        &[ConsoleParam::Text(&caster_name), ConsoleParam::Text(&pct_str)],
+        &[
+            ConsoleParam::Text(&caster_name),
+            ConsoleParam::Int {
+                kind: 1,
+                value: pct,
+            },
+        ],
         CONFIRM_DLG_RESURRECT_TTL_MS as i32,
         caster_id as i32,
     );
@@ -8218,10 +8254,16 @@ fn offer_pet_resurrection_confirm_dlg(
         }
         return;
     }
-    let pct_str = format!("{}%", clamped_recovery.round() as i32);
+    let pct = clamped_recovery.round() as i32;
     let dlg = encode_confirm_dlg(
         CONFIRM_DLG_RESURRECT_MSG_ID,
-        &[ConsoleParam::Text(&caster_name), ConsoleParam::Text(&pct_str)],
+        &[
+            ConsoleParam::Text(&caster_name),
+            ConsoleParam::Int {
+                kind: 1,
+                value: pct,
+            },
+        ],
         CONFIRM_DLG_RESURRECT_TTL_MS as i32,
         caster_id as i32,
     );
@@ -15182,6 +15224,20 @@ mod tests {
         let mut out = Vec::new();
         offer_pet_resurrection_confirm_dlg(&mut state, caster_id, pet_id, 50.0, now, &mut out);
         assert!(has_dlg(&out, 1), "pet resurrect must emit ConfirmDlg (0xed) to owner");
+        let pet_dlg = out.iter().find_map(|c| match c {
+            OutboundCmd::Send(1, frame) => {
+                let pkt = l2_c4_protocol::unframe_body(frame).ok()?;
+                (pkt.first() == Some(&0xed)).then_some(pkt)
+            }
+            _ => None,
+        }).unwrap();
+        let mut dr = l2_c4_protocol::wire::PacketReader::new(&pet_dlg);
+        assert_eq!(dr.read_d().unwrap(), CONFIRM_DLG_RESURRECT_MSG_ID);
+        assert_eq!(dr.read_d().unwrap(), 2);
+        assert_eq!(dr.read_d().unwrap(), 0);
+        let _caster_name = dr.read_s().unwrap();
+        assert_eq!(dr.read_d().unwrap(), 1, "resurrect restore pct must use Int kind=1");
+        assert_eq!(dr.read_d().unwrap(), 50);
         assert!(state.npc_world.summons[&pet_id].pending_resurrect.is_some());
 
         // Kill player_id and attempt player resurrection -> SysMsg 1514 to caster_conn (2), no ConfirmDlg.
@@ -15940,5 +15996,310 @@ mod tests {
         let (sx, sy, sz) = (snapped.x.round() as i32, snapped.y.round() as i32, snapped.z.round() as i32);
         assert_ne!((sx, sy), (dest.loc_x, dest.loc_y), "blocked recall cell must snap off wall");
         assert!(state.geodata.is_walkable_stand_point(sx, sy, sz), "snapped recall cell must be walkable");
+    }
+
+    #[test]
+    fn sysmsg_614_always_binds_both_s1_and_s2() {
+        fn strip_non_code_and_cfg_tests(src: &str) -> String {
+            let bytes = src.as_bytes();
+            let len = bytes.len();
+            let mut out = String::with_capacity(len);
+            let mut i = 0;
+            let mut skip_cfg_test_item = false;
+            while i < len {
+                if bytes[i] == b'/' && i + 1 < len && bytes[i + 1] == b'/' {
+                    i += 2;
+                    while i < len && bytes[i] != b'\n' {
+                        i += 1;
+                    }
+                    out.push('\n');
+                    continue;
+                }
+                if bytes[i] == b'/' && i + 1 < len && bytes[i + 1] == b'*' {
+                    i += 2;
+                    let mut depth = 1usize;
+                    while i + 1 < len && depth > 0 {
+                        if bytes[i] == b'/' && bytes[i + 1] == b'*' {
+                            depth += 1;
+                            i += 2;
+                        } else if bytes[i] == b'*' && bytes[i + 1] == b'/' {
+                            depth -= 1;
+                            i += 2;
+                        } else {
+                            i += 1;
+                        }
+                    }
+                    out.push(' ');
+                    continue;
+                }
+                if bytes[i] == b'"' {
+                    let start = i;
+                    i += 1;
+                    while i < len {
+                        if bytes[i] == b'\\' {
+                            i = (i + 2).min(len);
+                        } else if bytes[i] == b'"' {
+                            i += 1;
+                            break;
+                        } else {
+                            i += 1;
+                        }
+                    }
+                    if !skip_cfg_test_item {
+                        out.push_str(&src[start..i]);
+                    }
+                    continue;
+                }
+                if bytes[i] == b'r' && i + 1 < len && (bytes[i + 1] == b'"' || bytes[i + 1] == b'#') {
+                    let start = i;
+                    let mut j = i + 1;
+                    let mut hashes = 0usize;
+                    while j < len && bytes[j] == b'#' {
+                        hashes += 1;
+                        j += 1;
+                    }
+                    if j < len && bytes[j] == b'"' {
+                        j += 1;
+                        while j < len {
+                            if bytes[j] == b'"'
+                                && bytes[j + 1..].len() >= hashes
+                                && bytes[j + 1..j + 1 + hashes].iter().all(|&b| b == b'#')
+                            {
+                                j += 1 + hashes;
+                                break;
+                            }
+                            j += 1;
+                        }
+                        i = j;
+                        if !skip_cfg_test_item {
+                            out.push_str(&src[start..i]);
+                        }
+                        continue;
+                    }
+                }
+                if bytes[i] == b'\'' {
+                    let start = i;
+                    let mut j = i + 1;
+                    if j < len && bytes[j] == b'\\' {
+                        j += 1;
+                        while j < len && bytes[j] != b'\'' && j - start <= 10 {
+                            j += 1;
+                        }
+                        if j < len && bytes[j] == b'\'' {
+                            i = j + 1;
+                            if !skip_cfg_test_item {
+                                out.push_str(&src[start..i]);
+                            }
+                            continue;
+                        }
+                    } else if j + 1 < len && bytes[j + 1] == b'\'' {
+                        i = j + 2;
+                        if !skip_cfg_test_item {
+                            out.push_str(&src[start..i]);
+                        }
+                        continue;
+                    }
+                }
+                if !skip_cfg_test_item && src[i..].starts_with("#[cfg(test)]") {
+                    i += "#[cfg(test)]".len();
+                    skip_cfg_test_item = true;
+                    continue;
+                }
+                if skip_cfg_test_item {
+                    if bytes[i] == b';' {
+                        i += 1;
+                        skip_cfg_test_item = false;
+                        continue;
+                    }
+                    if bytes[i] == b'{' {
+                        let mut depth = 1usize;
+                        i += 1;
+                        while i < len && depth > 0 {
+                            if bytes[i] == b'/' && i + 1 < len && bytes[i + 1] == b'/' {
+                                i += 2;
+                                while i < len && bytes[i] != b'\n' {
+                                    i += 1;
+                                }
+                            } else if bytes[i] == b'/' && i + 1 < len && bytes[i + 1] == b'*' {
+                                i += 2;
+                                let mut bd = 1usize;
+                                while i + 1 < len && bd > 0 {
+                                    if bytes[i] == b'/' && bytes[i + 1] == b'*' {
+                                        bd += 1;
+                                        i += 2;
+                                    } else if bytes[i] == b'*' && bytes[i + 1] == b'/' {
+                                        bd -= 1;
+                                        i += 2;
+                                    } else {
+                                        i += 1;
+                                    }
+                                }
+                            } else if bytes[i] == b'"' {
+                                i += 1;
+                                while i < len {
+                                    if bytes[i] == b'\\' {
+                                        i = (i + 2).min(len);
+                                    } else if bytes[i] == b'"' {
+                                        i += 1;
+                                        break;
+                                    } else {
+                                        i += 1;
+                                    }
+                                }
+                            } else if bytes[i] == b'\'' {
+                                if i + 2 < len && bytes[i + 1] != b'\\' && bytes[i + 2] == b'\'' {
+                                    i += 3;
+                                } else if i + 3 < len && bytes[i + 1] == b'\\' && bytes[i + 3] == b'\'' {
+                                    i += 4;
+                                } else {
+                                    i += 1;
+                                }
+                            } else if bytes[i] == b'{' {
+                                depth += 1;
+                                i += 1;
+                            } else if bytes[i] == b'}' {
+                                depth -= 1;
+                                i += 1;
+                            } else {
+                                i += 1;
+                            }
+                        }
+                        skip_cfg_test_item = false;
+                        continue;
+                    }
+                    i += 1;
+                    continue;
+                }
+                let ch = src[i..].chars().next().unwrap();
+                out.push(ch);
+                i += ch.len_utf8();
+            }
+            out
+        }
+
+        fn split_call_args(code: &str, open_paren: usize) -> Option<(Vec<&str>, usize)> {
+            let bytes = code.as_bytes();
+            let mut depth = 1usize;
+            let mut i = open_paren + 1;
+            let mut arg_start = i;
+            let mut args = Vec::new();
+            while i < bytes.len() && depth > 0 {
+                match bytes[i] {
+                    b'"' => {
+                        i += 1;
+                        while i < bytes.len() {
+                            if bytes[i] == b'\\' {
+                                i = (i + 2).min(bytes.len());
+                            } else if bytes[i] == b'"' {
+                                i += 1;
+                                break;
+                            } else {
+                                i += 1;
+                            }
+                        }
+                    }
+                    b'\'' if i + 2 < bytes.len() && bytes[i + 1] != b'\\' && bytes[i + 2] == b'\'' => i += 3,
+                    b'\'' if i + 3 < bytes.len() && bytes[i + 1] == b'\\' && bytes[i + 3] == b'\'' => i += 4,
+                    b'(' | b'[' | b'{' => {
+                        depth += 1;
+                        i += 1;
+                    }
+                    b')' | b']' | b'}' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            args.push(&code[arg_start..i]);
+                            return Some((args, i + 1));
+                        }
+                        i += 1;
+                    }
+                    b',' if depth == 1 => {
+                        args.push(&code[arg_start..i]);
+                        arg_start = i + 1;
+                        i += 1;
+                    }
+                    _ => i += 1,
+                }
+            }
+            None
+        }
+
+        fn collect_rs_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    collect_rs_files(&path, out);
+                } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+                    out.push(path);
+                }
+            }
+        }
+
+        let pkt = encode_console_text(
+            SYSMSG_S1_S2,
+            &[ConsoleParam::Text("hello"), ConsoleParam::Text("")],
+        );
+        let mut r = l2_c4_protocol::wire::PacketReader::new(&pkt);
+        assert_eq!(r.read_d().unwrap(), 614);
+        assert_eq!(r.read_d().unwrap(), 2);
+        assert_eq!(r.read_d().unwrap(), 0);
+        assert_eq!(r.read_s().unwrap(), "hello");
+        assert_eq!(r.read_d().unwrap(), 0);
+        assert_eq!(r.read_s().unwrap(), "");
+
+        // Guard every production SYSMSG_S1_S2 / 614 call site across game_server against leaving $s2 unbound.
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/game_server");
+        let mut rs_files = Vec::new();
+        collect_rs_files(&root, &mut rs_files);
+        rs_files.sort();
+        let mut checked = 0usize;
+        let marker = "encode_console_text(";
+        for path in rs_files {
+            let src = std::fs::read_to_string(&path).unwrap();
+            let code = strip_non_code_and_cfg_tests(&src);
+            let mut offset = 0usize;
+            while let Some(rel_pos) = code[offset..].find(marker) {
+                let abs_pos = offset + rel_pos;
+                let open_paren = abs_pos + marker.len() - 1;
+                offset = open_paren + 1;
+                let Some((args, _end)) = split_call_args(&code, open_paren) else {
+                    continue;
+                };
+                if args.len() < 2 {
+                    continue;
+                }
+                let id_arg: String = args[0].chars().filter(|c| !c.is_whitespace()).collect();
+                if id_arg != "SYSMSG_S1_S2" && id_arg != "614" {
+                    continue;
+                }
+                checked += 1;
+                let params_arg: String = args[1].chars().filter(|c| !c.is_whitespace()).collect();
+                if params_arg == "&params" {
+                    let prefix_start = abs_pos.saturating_sub(256);
+                    let window = &code[prefix_start..abs_pos];
+                    let def_pos = window
+                        .rfind("let params = [")
+                        .unwrap_or_else(|| panic!("{}: unresolved &params before {id_arg}", path.display()));
+                    let def = &window[def_pos..];
+                    let def_end = def.find(';').unwrap_or(def.len());
+                    assert!(
+                        def[..def_end].matches("ConsoleParam::").count() >= 2,
+                        "{}: &params leaves $s2 unbound in {}",
+                        path.display(),
+                        &def[..def_end]
+                    );
+                } else {
+                    assert!(
+                        args[1].matches("ConsoleParam::").count() >= 2,
+                        "{}: leaves $s2 unbound in {}",
+                        path.display(),
+                        args[1].trim()
+                    );
+                }
+            }
+        }
+        assert!(
+            checked >= 18,
+            "expected all 18 production SYSMSG_S1_S2/614 call sites to be checked, got {checked}"
+        );
     }
 }

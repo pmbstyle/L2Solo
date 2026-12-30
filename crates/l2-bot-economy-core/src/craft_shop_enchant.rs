@@ -241,7 +241,7 @@ pub const STATION_LAYOUT: [CraftStationSpec; CRAFT_STATION_COUNT] = [
         id: "b_robe",
         grade: "b",
         category: "robe",
-        title: "B Robes: Avadon, Blue Wolf & Doom",
+        title: "B Robes: Avadon/BW/Doom",
         recipe_ids: Some(&[372, 374, 376, 426, 398, 402, 400, 404]),
     },
     CraftStationSpec {
@@ -269,21 +269,21 @@ pub const STATION_LAYOUT: [CraftStationSpec; CRAFT_STATION_COUNT] = [
         id: "a_heavy",
         grade: "a",
         category: "heavy",
-        title: "A Heavy: Dark Crystal & Tallum",
+        title: "A Heavy: DC & Tallum",
         recipe_ids: Some(&[554, 562, 564, 546, 538, 534, 556, 566, 548, 540]),
     },
     CraftStationSpec {
         id: "a_robe",
         grade: "a",
         category: "robe",
-        title: "A Robes: DC, Tallum, Nightmare, Majestic",
+        title: "A Robes: DC/Tallum/NM/Maj",
         recipe_ids: Some(&[526, 524, 528, 530]),
     },
     CraftStationSpec {
         id: "a_light",
         grade: "a",
         category: "light",
-        title: "A Light: DC, Tallum, Nightmare, Majestic",
+        title: "A Light: DC/Tallum/NM/Maj",
         recipe_ids: Some(&[514, 516, 518, 520]),
     },
     CraftStationSpec {
@@ -3020,5 +3020,18 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn all_craft_station_titles_fit_private_store_limit() {
+        for station in STATION_LAYOUT {
+            let len = station.title.chars().count();
+            assert!(
+                len <= 29,
+                "craft station {} title {:?} exceeds 29 chars ({len})",
+                station.id,
+                station.title
+            );
+        }
     }
 }

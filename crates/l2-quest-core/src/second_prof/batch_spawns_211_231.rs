@@ -1929,6 +1929,7 @@ const Q231_META: SecondProfMeta = SecondProfMeta {
     start_npcs: Q231_START_NPCS,
     kill_npcs: Q231_KILL_NPCS,
     quest_items: Q231_QUEST_ITEMS,
+    has_client_condition: true,
     has_on_kill: true,
     needs_names: true,
     ..base_meta(231, Q231_NAME)
@@ -2109,9 +2110,91 @@ pub fn event_npcs(id: i32, event: &str) -> MidEventNpcs {
     }
 }
 
-pub fn client_condition(id: i32, _ctx: &SecondProfContext) -> i32 {
+fn q218_client_condition(ctx: &SecondProfContext) -> i32 {
+    match ctx.cond() {
+        1 => 1,
+        2 => 2,
+        3 => 3,
+        4 => {
+            if ctx.has_all(&[(3161, 10), (3162, 20), (3163, 20)]) {
+                5
+            } else {
+                4
+            }
+        }
+        5 => 6,
+        6 => 7,
+        7 => 8,
+        8 => {
+            if ctx.has_all(&[(3164, 20), (3165, 20)]) {
+                10
+            } else {
+                9
+            }
+        }
+        9 => 11,
+        10 => 12,
+        11 => 13,
+        12 => 14,
+        13 => {
+            if Q218_PARTS.iter().all(|&p| ctx.has_one(p)) {
+                16
+            } else {
+                15
+            }
+        }
+        14 => 17,
+        15 => 18,
+        16 => 19,
+        17 => 20,
+        18 => 21,
+        _ => 1,
+    }
+}
+
+fn q224_client_condition(ctx: &SecondProfContext) -> i32 {
+    match ctx.cond() {
+        1 => 1,
+        2 => 2,
+        3 => {
+            if ctx.count(3298) >= 10 {
+                4
+            } else {
+                3
+            }
+        }
+        4 => 5,
+        5 => 6,
+        6 => 7,
+        7 => 8,
+        8 => 9,
+        9 => {
+            if ctx.has_all(&[(3302, 1), (3303, 1), (3304, 1), (3305, 1)]) {
+                11
+            } else {
+                10
+            }
+        }
+        10 => 12,
+        11 => 13,
+        12 => 14,
+        _ => 1,
+    }
+}
+
+fn q231_client_condition(ctx: &SecondProfContext) -> i32 {
+    if ctx.cond() >= 17 {
+        2
+    } else {
+        1
+    }
+}
+
+pub fn client_condition(id: i32, ctx: &SecondProfContext) -> i32 {
     match id {
-        218 | 224 => 1,
+        218 => q218_client_condition(ctx),
+        224 => q224_client_condition(ctx),
+        231 => q231_client_condition(ctx),
         _ => 0,
     }
 }
@@ -2178,5 +2261,75 @@ pub fn on_skill_see(id: i32, ctx: &SecondProfContext) -> SecondProfOutcome {
     match id {
         216 => q216_on_skill_see(ctx),
         _ => SecondProfOutcome::none(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::declarative::QuestStatus;
+    use std::collections::BTreeSet;
+
+    fn ctx_with_cond(cond: i32, items: &[(i32, i64)]) -> SecondProfContext {
+        let mut ctx = SecondProfContext {
+            status: QuestStatus::Started,
+            ..Default::default()
+        };
+        ctx.variables.insert("cond".to_owned(), cond.to_string());
+        for &(id, qty) in items {
+            ctx.item_counts.insert(id, qty);
+        }
+        ctx
+    }
+
+    #[test]
+    fn q218_q224_q231_client_conditions_map_to_valid_na_progress_ids() {
+        assert!(Q231_META.has_client_condition);
+
+        let mut q231_seen = BTreeSet::new();
+        for cond in 1..=17 {
+            let v = client_condition(231, &ctx_with_cond(cond, &[]));
+            assert!(matches!(v, 1 | 2), "Q231 cond {cond} -> {v}");
+            q231_seen.insert(v);
+        }
+        assert_eq!(q231_seen, BTreeSet::from([1, 2]));
+        assert_eq!(client_condition(231, &ctx_with_cond(3, &[])), 1);
+        assert_eq!(client_condition(231, &ctx_with_cond(17, &[])), 2);
+
+        let mut q218_seen = BTreeSet::new();
+        for cond in 1..=18 {
+            let v = client_condition(218, &ctx_with_cond(cond, &[]));
+            assert!((1..=21).contains(&v), "Q218 cond {cond} -> {v}");
+            q218_seen.insert(v);
+        }
+        q218_seen.insert(client_condition(
+            218,
+            &ctx_with_cond(4, &[(3161, 10), (3162, 20), (3163, 20)]),
+        ));
+        q218_seen.insert(client_condition(
+            218,
+            &ctx_with_cond(8, &[(3164, 20), (3165, 20)]),
+        ));
+        q218_seen.insert(client_condition(
+            218,
+            &ctx_with_cond(
+                13,
+                &[(3166, 1), (3167, 1), (3168, 1), (3169, 1), (3170, 1), (3171, 1)],
+            ),
+        ));
+        assert_eq!(q218_seen, (1..=21).collect::<BTreeSet<_>>());
+
+        let mut q224_seen = BTreeSet::new();
+        for cond in 1..=12 {
+            let v = client_condition(224, &ctx_with_cond(cond, &[]));
+            assert!((1..=14).contains(&v), "Q224 cond {cond} -> {v}");
+            q224_seen.insert(v);
+        }
+        q224_seen.insert(client_condition(224, &ctx_with_cond(3, &[(3298, 10)])));
+        q224_seen.insert(client_condition(
+            224,
+            &ctx_with_cond(9, &[(3302, 1), (3303, 1), (3304, 1), (3305, 1)]),
+        ));
+        assert_eq!(q224_seen, (1..=14).collect::<BTreeSet<_>>());
     }
 }

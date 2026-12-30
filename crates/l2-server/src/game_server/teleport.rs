@@ -248,10 +248,12 @@ fn special_teleporter_list_html(
     teleports: &crate::data_loader::TeleportCatalog,
     npc_id: u32,
     list: &str,
-    include_adventurer_link: bool,
     has_quest: bool,
 ) -> Option<String> {
     let def = teleports.special_teleporter(npc_id, list)?;
+    if def.category == "adventurer_agent" {
+        return None;
+    }
     let mut links = String::new();
     for route in &def.routes {
         let label = super::npc_dialog::html_esc(&route.name);
@@ -271,11 +273,6 @@ fn special_teleporter_list_html(
                 route.id
             ));
         }
-    }
-    if include_adventurer_link && def.category == "adventurer_agent" {
-        links.push_str(
-            r#"<br><a action="bypass -h adventurer">Raid Boss &amp; Adventure Info</a><br1>"#,
-        );
     }
     if has_quest {
         links.push_str(&format!(
@@ -831,14 +828,13 @@ pub(super) fn on_npc_talk_teleport(
     if let Some(lists) = world_data
         .teleports
         .special_teleporters_for_npc(npc_self_id)
-        && let Some(first) = lists.first()
+        && let Some(first) = lists.iter().find(|l| l.category != "adventurer_agent")
     {
         let has_quest = super::quests::handles_npc(npc_self_id);
         if let Some(html) = special_teleporter_list_html(
             &world_data.teleports,
             npc_self_id,
             &first.list,
-            true,
             has_quest,
         ) {
             send_npc_html(&mut state.sessions, conn_id, npc_object_id, &html, outbound);
@@ -990,7 +986,7 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
             return;
         }
         let Some(html) =
-            special_teleporter_list_html(teleports, talk.self_id, "PositionForFriend", false, false)
+            special_teleporter_list_html(teleports, talk.self_id, "PositionForFriend", false)
         else {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -1028,12 +1024,19 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         };
-        let Some((_def, route)) = teleports.special_route(talk.self_id, list_name, route_id)
+        let Some((def, route)) = teleports.special_route(talk.self_id, list_name, route_id)
         else {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         };
+        // NA/EN C4 656 Adventurer Guildsmen expose Raid Boss & Quest info only,
+        // never PC-Cafe point hunting-zone teleports.
+        if def.category == "adventurer_agent" {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
         if list_name == "PositionForFriend"
             && !has_friend_alliance_mark(&runtime.store, char_id, talk.self_id)
         {
@@ -3696,6 +3699,56 @@ pub(super) mod tests {
         assert_eq!(
             teranu_routes.iter().map(|r| r.price).collect::<Vec<_>>(),
             vec![8000, 12000, 17000, 11000, 14000]
+        );
+
+        // 4. NA/EN C4 656 Adventurer Guildsmen (8775..=8841): must NOT open PC-Cafe
+        //    teleports on talk and must fail-closed reject special-Position bypasses.
+        for adv_id in [8775u32, 8805, 8833] {
+            move_back(&mut state);
+            let adv_oid = talk_as(&runtime, &mut state, adv_id);
+            let adena_before = adena_of(&runtime, char_id);
+            out.clear();
+            assert!(
+                !on_npc_talk_teleport(&runtime.world_data, &runtime.store, &mut state, 1, adv_oid, adv_id, &mut out),
+                "Adventurer Guildsman {adv_id} must not be hijacked as a teleporter"
+            );
+            assert!(out.is_empty());
+            runtime.on_html_link(&mut state, 1, "gatekeeper-teleport special-Position-1", &mut out);
+            assert!(
+                packets_for(&out, 1).iter().all(|p| p[0] != 0x28),
+                "Adventurer Guildsman {adv_id} must block PC-Cafe special-Position bypass"
+            );
+            assert!(
+                packets_for(&out, 1).iter().any(|p| p[0] == 0x25),
+                "Adventurer Guildsman {adv_id} must return ActionFailed on blocked bypass"
+            );
+            assert_eq!(adena_of(&runtime, char_id), adena_before);
+            assert_eq!(pos_of(&state, char_id), (x, y, z));
+        }
+        // Full talk + bypass -h adventurer E2E on 8775 (served via default_greeting_html).
+        move_back(&mut state);
+        let adv_oid = talk_as(&runtime, &mut state, 8775);
+        out.clear();
+        super::npc_dialog::on_npc_talk(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            adv_oid,
+            &mut out,
+        );
+        let adv_html = first_html(&out);
+        assert!(
+            adv_html.contains("bypass -h adventurer")
+                && !adv_html.contains("gatekeeper-teleport"),
+            "Adventurer Guildsman 8775 talk must open Raid Boss & Quest dialog without teleports: {adv_html}"
+        );
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "adventurer", &mut out);
+        let rb_html = first_html(&out);
+        assert!(
+            rb_html.contains("Active Raid Bosses in the world"),
+            "bypass -h adventurer on 8775 must render raid boss info: {rb_html}"
         );
     }
 }

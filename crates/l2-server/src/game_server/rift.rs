@@ -1641,7 +1641,7 @@ fn render_rift_html(
     } else if let Some(bracket) = RiftBracket::from_post_npc(npc_self_id) {
         let (min, max) = bracket.level_range();
         html.push_str(&format!(
-            "{} Rift (Lv {min}-{max}) — Cost: {} Fragments of Dimension per member.<br>",
+            "{} Rift (Lv {min}-{max}) - Cost: {} Fragments of Dimension per member.<br>",
             bracket.label(),
             bracket.fragment_cost()
         ));

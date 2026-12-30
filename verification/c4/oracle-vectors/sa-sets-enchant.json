@@ -47,6 +47,7 @@
       "expected": {
         "name": "Basalt Battlehammer - HP Drain",
         "stats": {
+          "absorbDam": 3,
           "pvpPhysDmg": 1.05,
           "pvpPhysSkillsDmg": 1.05,
           "pvpMagicalDmg": 1.05
@@ -57,7 +58,7 @@
           "level": 1
         },
         "expectedAbsorbDam": 3,
-        "hpDrainCorrectionApplied": true
+        "hpDrainCorrectionApplied": false
       },
       "provenance": {
         "method": "data_scan",
@@ -355,7 +356,7 @@
         "oncastCount": 60,
         "cheapShotCount": 6,
         "miserCount": 5,
-        "procCount": 78,
+        "procCount": 77,
         "attackAngleCount": 7
       },
       "provenance": {
@@ -380,7 +381,7 @@
         "audit": "weapon_sa proc fields"
       },
       "expected": {
-        "procCount": 78,
+        "procCount": 77,
         "oncritCount": 59,
         "oncastCount": 60,
         "cheapShotCount": 6,

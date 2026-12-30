@@ -12,9 +12,8 @@ pub const SKILL_DRAIN_SOUL: i32 = 2096;
 pub const SYSMSG_SOUL_CRYSTAL_ABSORBED: i32 = 974;
 pub const SYSMSG_SOUL_CRYSTAL_UNABLE: i32 = 975;
 pub const SYSMSG_SOUL_CRYSTAL_BROKEN: i32 = 976;
-pub const SYSMSG_SOUL_CRYSTAL_REFUSED: i32 = 977;
-pub const SYSMSG_SOUL_CRYSTAL_RESONATED: i32 = 978;
-pub const SYSMSG_SOUL_CRYSTAL_MULTIPLE: i32 = 979;
+pub const SYSMSG_SOUL_CRYSTAL_RESONATED: i32 = 977;
+pub const SYSMSG_SOUL_CRYSTAL_REFUSED: i32 = 978;
 
 /// Red Soul Crystal item IDs indexed by stage (`0..=13`).
 pub const RED_CRYSTALS: [i32; 14] = [
@@ -369,6 +368,13 @@ mod tests {
                 sysmsg_id: SYSMSG_SOUL_CRYSTAL_UNABLE,
             }
         );
+        // Confirm NA C4 656 system message IDs match each outcome semantics.
+        assert_eq!(SYSMSG_SOUL_CRYSTAL_ABSORBED, 974);
+        assert_eq!(SYSMSG_SOUL_CRYSTAL_UNABLE, 975);
+        assert_eq!(SYSMSG_SOUL_CRYSTAL_BROKEN, 976);
+        assert_eq!(SYSMSG_SOUL_CRYSTAL_RESONATED, 977);
+        assert_eq!(SYSMSG_SOUL_CRYSTAL_REFUSED, 978);
+
         // Priming HP threshold (<= 50% and alive).
         assert!(is_soul_crystal_priming_hp(500.0, 1000.0));
         assert!(!is_soul_crystal_priming_hp(501.0, 1000.0));

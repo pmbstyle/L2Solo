@@ -3593,6 +3593,14 @@ pub fn decode_quest_list(buf: &[u8]) -> Result<Vec<QuestListEntry>, DecodeError>
             state: r.read_d()?,
         });
     }
+    // C4 protocol 656 `chbhb`: consume trailing quest-item array (`h` count + `dddd` rows).
+    let item_count = checked_count(i32::from(r.read_h()?), "quest_list.items", r.remaining(), 16)?;
+    for _ in 0..item_count {
+        let _item_id = r.read_d()?;
+        let _unk1 = r.read_d()?;
+        let _count = r.read_d()?;
+        let _unk2 = r.read_d()?;
+    }
     Ok(entries)
 }
 
@@ -4064,19 +4072,9 @@ pub fn decode_confirm_dlg(buf: &[u8]) -> Result<ConfirmDlgPacket, DecodeError> {
         };
         params.push(p);
     }
-    let requester_id = if r.remaining() >= 4 {
-        let _time = r.read_d()?;
-        if r.remaining() >= 4 {
-            Some(r.read_d()?)
-        } else {
-            None
-        }
-    } else {
-        None
-    };
     Ok(ConfirmDlgPacket {
         message_id,
-        requester_id,
+        requester_id: None,
         params,
     })
 }

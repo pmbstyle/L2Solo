@@ -38,8 +38,8 @@ use l2_c4_protocol::social_responses::{
     encode_abnormal_status_update, encode_party_small_window_add, encode_party_small_window_all,
     encode_party_small_window_delete, encode_party_small_window_update, encode_party_spelled,
     encode_pledge_show_info_update, encode_pledge_show_member_list_add,
-    encode_pledge_show_member_list_all, encode_pledge_show_member_list_update, encode_skills_list,
-    PLEDGE_ALL_HEADER_INTS,
+    encode_pledge_show_member_list_all, encode_pledge_show_member_list_update, encode_quest_list,
+    encode_skills_list, PLEDGE_ALL_HEADER_INTS,
 };
 use l2_c4_protocol::wire::{PacketReader, PacketWriter, WireError};
 
@@ -68,6 +68,24 @@ fn read_u16_le(r: &mut PacketReader<'_>) -> u16 {
 
 fn read_u32_le(r: &mut PacketReader<'_>) -> u32 {
     u32::from_le_bytes(r.read_d().unwrap().to_le_bytes())
+}
+
+#[test]
+fn quest_list_0x80_exact_c4_656_chbhb_layout() {
+    for entries in [&[][..], &[258, 1][..], &[258, 1, 231, 2][..]] {
+        let buf = encode_quest_list(entries);
+        let mut r = PacketReader::new(&buf);
+        assert_eq!(buf[0], 0x80);
+        let quest_count = read_u16_le(&mut r);
+        assert_eq!(quest_count as usize, entries.len() / 2);
+        for pair in entries.as_chunks::<2>().0 {
+            assert_eq!(r.read_d().unwrap(), pair[0]);
+            assert_eq!(r.read_d().unwrap(), pair[1]);
+        }
+        // Trailing quest-item count must be encoded inside the payload before finish(true) padding.
+        assert_eq!(read_u16_le(&mut r), 0);
+        assert_checksum_padding(&buf, &r);
+    }
 }
 
 #[test]

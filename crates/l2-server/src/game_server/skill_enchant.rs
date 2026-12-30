@@ -495,7 +495,13 @@ pub(super) fn on_request_ex_enchant_skill(
                 }],
             )
         } else {
-            encode_console_text(CONSOLE_SKILL_ENCHANT_FAIL, &[])
+            encode_console_text(
+                CONSOLE_SKILL_ENCHANT_FAIL,
+                &[ConsoleParam::Skill {
+                    id: skill_id,
+                    level: step.target_level,
+                }],
+            )
         };
         queue_send(&mut state.sessions, conn_id, &msg, outbound);
         if let Some(entries) = maybe_entries {
@@ -884,6 +890,26 @@ mod tests {
                 _ => None,
             })
             .expect("UserInfo (0x04) must be emitted post-commit");
+        let sysmsg_body = out
+            .iter()
+            .find_map(|c| match c {
+                OutboundCmd::Send(1, frame) => {
+                    let b = l2_c4_protocol::unframe_body(frame).ok()?;
+                    (b.first() == Some(&0x64)).then_some(b)
+                }
+                _ => None,
+            })
+            .expect("SystemMessage (0x64) must be emitted post-commit");
+        let mut sr = l2_c4_protocol::wire::PacketReader::new(&sysmsg_body);
+        let msg_id = sr.read_d().unwrap();
+        assert!(
+            msg_id == CONSOLE_SKILL_ENCHANT_SUCCESS || msg_id == CONSOLE_SKILL_ENCHANT_FAIL,
+            "unexpected skill enchant message id {msg_id}"
+        );
+        assert_eq!(sr.read_d().unwrap(), 1, "skill enchant message must bind $s1");
+        assert_eq!(sr.read_d().unwrap(), 4, "skill enchant $s1 must be Skill param (kind=4)");
+        assert_eq!(sr.read_d().unwrap(), 1230);
+        assert_eq!(sr.read_d().unwrap(), 101);
         let view = state.sessions[&1].actor.as_ref().unwrap();
         assert_eq!(view.level, 76);
         assert_eq!(ui_body.first(), Some(&0x04));

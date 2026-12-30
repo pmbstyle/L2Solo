@@ -86,7 +86,7 @@ struct CrossRefLiveSample {
 
 const CROSS_REF_SPAWN_FILE_SAMPLES: &[CrossRefLiveSample] = &[
     CrossRefLiveSample { spawn_file: "spawns.json", npc_id: 7496, wire_id: 7496, name: "Partisan Ordery Brakel", x: 50_343, y: 111_282, z: -1_970, attackable_mob: false },
-    CrossRefLiveSample { spawn_file: "c4_goddard_rune.json", npc_id: 8837, wire_id: 8731, name: "Adventure Guild Member", x: 144_604, y: -57_124, z: -2_976, attackable_mob: false },
+    CrossRefLiveSample { spawn_file: "c4_goddard_rune.json", npc_id: 8837, wire_id: 8731, name: "Adventurer Guildsman", x: 144_604, y: -57_124, z: -2_976, attackable_mob: false },
     CrossRefLiveSample { spawn_file: "c4_heine.json", npc_id: 7917, wire_id: 7917, name: "Dupuis", x: 106_938, y: 218_283, z: -3_672, attackable_mob: false },
     CrossRefLiveSample { spawn_file: "c4_quest_600_spawns.json", npc_id: 8388, wire_id: 8388, name: "Mina", x: 59_626, y: -41_684, z: -3_000, attackable_mob: false },
     CrossRefLiveSample { spawn_file: "c4_quest_content.json", npc_id: 7956, wire_id: 7956, name: "Nanarin", x: 17_025, y: 146_070, z: -3_074, attackable_mob: false },
