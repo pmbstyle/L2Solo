@@ -390,16 +390,25 @@ def drownConsole (maxHp : Rat) : Nat := (Rat.floor (drownDamage maxHp)).toNat
 /-- Drowning tick interval. -/
 def drownTickMs : Nat := 1000
 
-/-! ## Giran Arena cuboid and A* vertical heuristic -/
+/-! ## Giran Arena polygon and A* vertical heuristic -/
 
-/-- Inclusive rational AABB check for the Giran Arena cuboid. -/
+/-- Inclusive rational bounding envelope for the canonical C4 Giran Arena
+polygon (`giran_pvp_battle`). -/
 def giranArenaBox : Box3 :=
-  { minX := 72496, maxX := 73472, minY := 142272, maxY := 143248,
+  { minX := 72493, maxX := 73493, minY := 142263, maxY := 143261,
     minZ := -3850, maxZ := -3350 }
 
-/-- Giran Arena containment: finite coordinates inside the inclusive cuboid. -/
+/-- Canonical C4 Giran Arena 4-vertex polygon edges (`giran_pvp_battle`). -/
+def giranArenaPolyEdges : List Edge :=
+  [ { a := { x := 72495, y := 143258 }, b := { x := 72493, y := 142263 } }
+  , { a := { x := 72493, y := 142263 }, b := { x := 73493, y := 142264 } }
+  , { a := { x := 73493, y := 142264 }, b := { x := 73493, y := 143261 } }
+  , { a := { x := 73493, y := 143261 }, b := { x := 72495, y := 143258 } } ]
+
+/-- Giran Arena containment: finite rational coordinates inside the inclusive
+envelope and the 4-vertex `giran_pvp_battle` polygon. -/
 def giranArenaInside (x y z : Rat) : Bool :=
-  box3Contains giranArenaBox { x := x, y := y, z := z }
+  siegeAreaContains giranArenaBox giranArenaPolyEdges true { x := x, y := y, z := z }
 
 /-- Vertical A* heuristic closed form: `ceil(|endZ - cz| / 64) * 16`. -/
 def astarHeuristic (cz endZ : Int) : Nat := verticalHeuristic cz endZ

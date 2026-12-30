@@ -37,7 +37,7 @@
         "karmaAfter": 0
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-karma",
           "l2solo-js-death-experience",
@@ -65,7 +65,7 @@
         "karmaAfter": 478
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-karma",
           "l2solo-js-death-experience",
@@ -93,7 +93,7 @@
         "karmaAfter": 478
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-karma",
           "l2solo-js-death-experience",
@@ -121,7 +121,7 @@
         "karmaAfter": 456
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-karma",
           "l2solo-js-death-experience",
@@ -149,7 +149,7 @@
         "karmaAfter": 416
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-karma",
           "l2solo-js-death-experience",
@@ -177,7 +177,7 @@
         "karmaAfter": 302
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-karma",
           "l2solo-js-death-experience",
@@ -205,7 +205,7 @@
         "karmaAfter": 478
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-karma",
           "l2solo-js-death-experience",
@@ -233,7 +233,7 @@
         "karmaAfter": 456
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-karma",
           "l2solo-js-death-experience",
@@ -261,7 +261,7 @@
         "karmaAfter": 0
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-karma",
           "l2solo-js-death-experience",
@@ -289,7 +289,7 @@
         "karmaAfter": 0
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-karma",
           "l2solo-js-death-experience",
@@ -317,7 +317,7 @@
         "karmaAfter": 0
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-karma",
           "l2solo-js-death-experience",
@@ -345,7 +345,7 @@
         "karmaAfter": 19802
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-karma",
           "l2solo-js-death-experience",
@@ -373,7 +373,7 @@
         "karmaAfter": 302
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-karma",
           "l2solo-js-death-experience",
@@ -404,7 +404,7 @@
         "karmaAfter": 500
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-karma",
           "l2solo-js-death-experience",
@@ -435,7 +435,7 @@
         "karmaAfter": 302
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-karma",
           "l2solo-js-death-experience",
@@ -463,7 +463,7 @@
         "karmaAfter": 0
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-karma",
           "l2solo-js-death-experience",
@@ -496,7 +496,7 @@
         "karmaAfter": 1137
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-karma",
           "l2solo-js-death-experience",
@@ -525,7 +525,7 @@
         "karmaAfter": 1870
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-karma",
           "l2solo-js-death-experience",
@@ -554,7 +554,7 @@
         "karmaAfter": 1950
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-karma",
           "l2solo-js-death-experience",
@@ -583,7 +583,7 @@
         "karmaAfter": 1970
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-karma",
           "l2solo-js-death-experience",
@@ -612,7 +612,7 @@
         "karmaAfter": 1978
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-karma",
           "l2solo-js-death-experience",
@@ -641,7 +641,7 @@
         "karmaAfter": 1137
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-karma",
           "l2solo-js-death-experience",
@@ -670,7 +670,7 @@
         "karmaAfter": 1978
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-karma",
           "l2solo-js-death-experience",

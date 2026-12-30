@@ -22,6 +22,8 @@ use crate::mid_quest::{
 pub const IDS: &[i32] = &[426];
 
 const Q426_SWEET_FLUID: i32 = 7586;
+/// Conservative base drop probability for Sweet Fluid (`7586`) on eligible hunting monsters.
+const Q426_DROP_CHANCE: f64 = 0.25;
 const Q426_QUEST_ITEMS: &[i32] = &[Q426_SWEET_FLUID];
 const Q426_START_NPCS: &[i32] = &[
     8562, 8563, 8564, 8565, 8566, 8567, 8568, 8569, 8570, 8571, 8572, 8573, 8574, 8575, 8576,
@@ -257,8 +259,12 @@ fn q426_on_event(ctx: &MidQuestContext, event: &str) -> MidQuestOutcome {
     ))
 }
 
-fn q426_on_kill(ctx: &MidQuestContext, npc_id: i32) -> MidQuestOutcome {
-    if !ctx.is_started() || !Q426_KILL_NPCS.contains(&npc_id) {
+fn q426_on_kill(
+    ctx: &MidQuestContext,
+    npc_id: i32,
+    rng: &mut impl FnMut() -> f64,
+) -> MidQuestOutcome {
+    if !ctx.is_started() || !Q426_KILL_NPCS.contains(&npc_id) || rng() >= Q426_DROP_CHANCE {
         return MidQuestOutcome::none();
     }
     let mut out = MidQuestOutcome::none();
@@ -288,9 +294,14 @@ pub fn on_event(id: i32, ctx: &MidQuestContext, event: &str) -> MidQuestOutcome 
     }
 }
 
-pub fn on_kill(id: i32, ctx: &MidQuestContext, npc_id: i32) -> MidQuestOutcome {
+pub fn on_kill(
+    id: i32,
+    ctx: &MidQuestContext,
+    npc_id: i32,
+    rng: &mut impl FnMut() -> f64,
+) -> MidQuestOutcome {
     if id == 426 {
-        q426_on_kill(ctx, npc_id)
+        q426_on_kill(ctx, npc_id, rng)
     } else {
         MidQuestOutcome::none()
     }

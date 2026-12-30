@@ -8307,6 +8307,11 @@ fn tx_finalize_clan_dissolve(
             )
             .map_err(sql_err)?;
         }
+        tx.execute(
+            "DELETE FROM clan_hall_functions WHERE hallId = ?1",
+            params![hall_id],
+        )
+        .map_err(sql_err)?;
     }
     let mut stmt = tx
         .prepare("SELECT id FROM characters WHERE clanId = ?1 ORDER BY id")
@@ -27642,8 +27647,25 @@ mod native_persistence_tests {
                 hall_id: 21,
                 owner_clan_id: clan.id,
                 state: 0,
+                hp_level: 20,
                 ..Default::default()
             })
+            .unwrap();
+        store
+            .apply_clan_hall_function_atomic(
+                leader,
+                0,
+                &store.clan_hall_by_id(21).unwrap(),
+                Some(&ClanHallFunctionRow {
+                    hall_id: 21,
+                    kind: "hp".to_string(),
+                    level: 20,
+                    lease: 1000,
+                    period_days: 3,
+                    end_time: 1_700_000_000,
+                }),
+                None,
+            )
             .unwrap();
         let leader2 = make(&mut store, "headless_c2", "ClanLeadTwo", 12, 40);
         let clan_auc = store.create_clan("HeadlessDissolveAuc", leader2).unwrap();
@@ -27652,16 +27674,37 @@ mod native_persistence_tests {
                 hall_id: 22,
                 owner_clan_id: clan_auc.id,
                 state: 0,
+                mp_level: 5,
                 ..Default::default()
             })
             .unwrap();
+        store
+            .apply_clan_hall_function_atomic(
+                leader2,
+                0,
+                &store.clan_hall_by_id(22).unwrap(),
+                Some(&ClanHallFunctionRow {
+                    hall_id: 22,
+                    kind: "mp".to_string(),
+                    level: 5,
+                    lease: 500,
+                    period_days: 1,
+                    end_time: 1_700_000_000,
+                }),
+                None,
+            )
+            .unwrap();
+        assert_eq!(store.fetch_clan_hall_functions(21).unwrap().len(), 1);
+        assert_eq!(store.fetch_clan_hall_functions(22).unwrap().len(), 1);
         store.dissolve_clan(clan.id, leader).unwrap().expect("clan must dissolve");
         let h21 = store.clan_hall_by_id(21).unwrap();
         assert_eq!((h21.owner_clan_id, h21.state, h21.auction_end_at), (0, 0, 0));
+        assert!(store.fetch_clan_hall_functions(21).unwrap().is_empty());
         store.dissolve_clan(clan_auc.id, leader2).unwrap().expect("auction hall clan must dissolve");
         let h22 = store.clan_hall_by_id(22).unwrap();
         assert_eq!((h22.owner_clan_id, h22.state), (0, 1));
         assert!(h22.auction_end_at > 0);
+        assert!(store.fetch_clan_hall_functions(22).unwrap().is_empty());
         for sid in [
             i64::from(l2_siege_core::rules::SEAL),
             i64::from(l2_siege_core::rules::HEADQUARTERS),

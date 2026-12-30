@@ -106,9 +106,37 @@ def waterContains (cuboid : Bool) (x y z : Int) (b : Aabb) : Bool :=
     (if cuboid then decide (x ≤ b.maxX ∧ y ≤ b.maxY)
       else decide (x < b.maxX ∧ y < b.maxY))
 
-/-- Giran Arena cuboid (C4 `giran_pvp_battle` Z bounds `-3850..-3350`, XY from arenaZones.xml 11010). -/
+/-- Giran Arena bounding envelope (canonical C4 `giran_pvp_battle` polygon
+`[(72493, 142263), (73493, 142264), (73493, 143261), (72495, 143258)]`,
+Z bounds `-3850..-3350`). -/
 def giranArena : Aabb :=
-  { minX := 72496, maxX := 73472, minY := 142272, maxY := 143248, minZ := -3850, maxZ := -3350 }
+  { minX := 72493, maxX := 73493, minY := 142263, maxY := 143261, minZ := -3850, maxZ := -3350 }
+
+/-- Canonical C4 Giran Arena 4-vertex polygon (`giran_pvp_battle`). -/
+def giranArenaPolygon : List (Int × Int) :=
+  [(72493, 142263), (73493, 142264), (73493, 143261), (72495, 143258)]
+
+/-- Exact integer cross-product ray-crossing test for horizontal ray toward `+x`
+against edge `(a, b)`, equivalent over `ℚ` to
+`x < a.1 + (b.1 - a.1) * (y - a.2) / (b.2 - a.2)`. -/
+def edgeCrossesInt (x y : Int) (a b : Int × Int) : Bool :=
+  if (decide (a.2 > y)) == (decide (b.2 > y)) then false
+  else
+    let lhs := (x - a.1) * (b.2 - a.2)
+    let rhs := (b.1 - a.1) * (y - a.2)
+    if b.2 > a.2 then decide (lhs < rhs) else decide (lhs > rhs)
+
+/-- Directed boundary edges of `giranArenaPolygon`. -/
+def giranArenaEdges : List ((Int × Int) × (Int × Int)) :=
+  [ ((72495, 143258), (72493, 142263))
+  , ((72493, 142263), (73493, 142264))
+  , ((73493, 142264), (73493, 143261))
+  , ((73493, 143261), (72495, 143258)) ]
+
+/-- Exact polygon + Z-range containment for canonical C4 Giran Arena (`giran_pvp_battle`). -/
+def giranArenaContains (x y z : Int) : Bool :=
+  inZRange z (-3850) (-3350) &&
+    ((giranArenaEdges.filter (fun e => edgeCrossesInt x y e.1 e.2)).length % 2 == 1)
 
 /-- Giran Arena restart point (`GiranArena.RESTART`). -/
 def giranArenaRestart : Int × Int × Int := (73890, 142656, -3778)

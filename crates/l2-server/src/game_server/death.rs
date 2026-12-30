@@ -285,7 +285,12 @@ pub(super) fn drop_pet_items_on_death(
     if dropped_items.is_empty() {
         return Ok(0);
     }
-    super::summon::persist_pet_state(store, state, pet_npc_id);
+    if let Err(err) = super::summon::persist_pet_state_checked(store, state, pet_npc_id) {
+        if let Some(s) = state.npc_world.summons.get_mut(&pet_npc_id) {
+            s.pet_inventory = inv_snapshot;
+        }
+        return Err(err);
+    }
     let aoi_radius = super::combat::WORLD_CLIENT_VIEW_RADIUS;
     let gx = super::f64_to_i32(x);
     let gy = super::f64_to_i32(y);
@@ -4526,5 +4531,181 @@ mod tests {
             assert!(!drops.contains(&12), "quest item must never drop");
             assert!(!drops.contains(&13), "non-chaotic pet death must not drop equipped armor");
         }
+    }
+
+    #[test]
+    fn drop_pet_items_on_death_rolls_back_and_spawns_nothing_on_persist_failure() {
+        let (_temp, runtime) = super::super::clan::tests::setup_clan_runtime("pet_drop_rollback");
+        let mut state = runtime.state.lock().unwrap();
+        let owner_char_id = super::super::clan::tests::spawn_clan_player(
+            &runtime,
+            &mut state,
+            1,
+            "headless_pdr",
+            "HeadlessPdr1",
+            40,
+        );
+        let collar_id = {
+            let mut st = runtime.store.lock().unwrap();
+            let items = st
+                .add_item(
+                    owner_char_id,
+                    crate::persistence::AddItemSpec {
+                        self_id: 2375,
+                        name: "Wolf Collar".to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: false,
+                    },
+                )
+                .unwrap();
+            let cid = items.into_iter().rev().find(|i| i.self_id == 2375).unwrap().id;
+            st.conn_execute_for_test(&format!(
+                "UPDATE characters SET karma = 5000, pk = 6 WHERE id = {owner_char_id}"
+            ));
+            cid
+        };
+        if let Some(actor) = state.sessions.get_mut(&1).and_then(|s| s.actor.as_mut()) {
+            actor.karma = 5000;
+        }
+        let pet_oid = 9_999_301u32;
+        let orig_inv = vec![
+            crate::persistence::PetInventoryItemRecord {
+                id: 1, self_id: 1060, name: "Healing Potion".to_string(), amount: 1, enchant: 0, equipped: false,
+            },
+            crate::persistence::PetInventoryItemRecord {
+                id: 2, self_id: 1061, name: "Greater Healing Potion".to_string(), amount: 1, enchant: 0, equipped: false,
+            },
+            crate::persistence::PetInventoryItemRecord {
+                id: 3, self_id: 1062, name: "Haste Potion".to_string(), amount: 1, enchant: 0, equipped: false,
+            },
+            crate::persistence::PetInventoryItemRecord {
+                id: 4, self_id: 1063, name: "Alacrity Potion".to_string(), amount: 1, enchant: 0, equipped: false,
+            },
+            crate::persistence::PetInventoryItemRecord {
+                id: 5, self_id: 1064, name: "Antidote".to_string(), amount: 1, enchant: 0, equipped: false,
+            },
+        ];
+        let mut wolf_tmpl = runtime.world_data.npc_templates.get(&12077).unwrap().as_ref().clone();
+        wolf_tmpl.name = "Wolf".to_string();
+        state.npc_world.npcs.insert(
+            pet_oid,
+            super::super::npc_world::NpcInstance {
+                id: pet_oid,
+                template: Arc::new(wolf_tmpl),
+                blueprint: None,
+                head: 0,
+                dead: true,
+                state_run: true,
+                state_attack: false,
+                show_summon_animation: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: 0,
+                home_y: 0,
+                home_z: 0,
+            },
+        );
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: pet_oid,
+                flags: l2_hot_world_core::FLAG_NPC | l2_hot_world_core::FLAG_SUMMON,
+                hp: 0.0,
+                max_hp: 300.0,
+                mp: 50.0,
+                max_mp: 100.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 1.0,
+                mp_regen: 1.0,
+                cp_regen: 0.0,
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+                move_speed: 120.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        let mut ps = super::super::summon::SummonState::new_servitor(
+            owner_char_id,
+            2046,
+            super::super::summon::SummonControlMode::Idle,
+            false,
+            0, 0, 0, 0, 0, 0, 0, -1, 0, 0,
+        );
+        ps.is_pet = true;
+        ps.pet_dead = true;
+        ps.pet_level = 15;
+        ps.control_item_id = Some(collar_id);
+        ps.pet_inventory = orig_inv.clone();
+        state.npc_world.summons.insert(pet_oid, ps);
+        state.npc_world.owner_to_summon.insert(owner_char_id, pet_oid);
+
+        // Pick a seed that produces at least one drop from `orig_inv`.
+        let drop_seed = (1..200u64)
+            .find(|&seed| {
+                let mut rng = l2_hot_combat_core::CombatRng::new(seed);
+                !compute_pet_death_drops(&runtime.world_data, &orig_inv, 5000, 6, 0, false, &mut rng)
+                    .is_empty()
+            })
+            .expect("chaotic pet drop seed");
+
+        // Negative control: inject SQLite save_pet_data failure -> Err, rollback, zero ground items.
+        runtime.store.lock().unwrap().conn_execute_for_test(
+            "CREATE TRIGGER fail_pet_ins BEFORE INSERT ON pet_data BEGIN SELECT RAISE(ABORT, 'injected'); END; \
+             CREATE TRIGGER fail_pet_upd BEFORE UPDATE ON pet_data BEGIN SELECT RAISE(ABORT, 'injected'); END;",
+        );
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(drop_seed);
+        let mut out = Vec::new();
+        let err = drop_pet_items_on_death(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            pet_oid,
+            owner_char_id,
+            false,
+            0.0,
+            0.0,
+            0.0,
+            &mut out,
+        )
+        .expect_err("save_pet_data failure must return Err");
+        assert!(err.contains("failed to save pet_data"), "unexpected error: {err}");
+        assert_eq!(state.ground_items.len(), 0, "persist failure must spawn zero ground items");
+        assert_eq!(
+            state.npc_world.summons[&pet_oid].pet_inventory, orig_inv,
+            "persist failure must roll back pet_inventory"
+        );
+
+        // Positive control: drop triggers -> retry succeeds, persists reduced inventory, spawns ground items.
+        runtime.store.lock().unwrap().conn_execute_for_test(
+            "DROP TRIGGER fail_pet_ins; DROP TRIGGER fail_pet_upd;",
+        );
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(drop_seed);
+        out.clear();
+        let dropped = drop_pet_items_on_death(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            pet_oid,
+            owner_char_id,
+            false,
+            0.0,
+            0.0,
+            0.0,
+            &mut out,
+        )
+        .expect("drop succeeds once persistence works");
+        assert!(dropped > 0);
+        assert_eq!(state.ground_items.len(), dropped);
+        assert_eq!(
+            state.npc_world.summons[&pet_oid].pet_inventory.len(),
+            orig_inv.len() - dropped
+        );
     }
 }

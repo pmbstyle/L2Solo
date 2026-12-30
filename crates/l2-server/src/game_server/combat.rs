@@ -4456,18 +4456,35 @@ fn tick_player_combat(
             let px = f64::from(psnap.x);
             let py = f64::from(psnap.y);
             let pz = f64::from(psnap.z);
-            let (fx, fy) = l2_hot_combat_core::fear_flee_destination(px, py, sx, sy, 350.0);
-            let _ = state.hot_world.set_destination(player_id, fx as f32, fy as f32, pz as f32, run_speed);
-            let mv = l2_c4_protocol::game_responses::encode_move_to_location(
-                player_id as i32,
-                f64_to_i32(fx),
-                f64_to_i32(fy),
-                f64_to_i32(pz),
-                f64_to_i32(px),
-                f64_to_i32(py),
-                f64_to_i32(pz),
+            let (raw_fx, raw_fy) = l2_hot_combat_core::fear_flee_destination(px, py, sx, sy, 350.0);
+            let (start_x, start_y, start_z) = (f64_to_i32(px), f64_to_i32(py), f64_to_i32(pz));
+            let (_, (cx, cy, cz)) = state.geodata.walk_straight_end(
+                (start_x, start_y, start_z),
+                (f64_to_i32(raw_fx), f64_to_i32(raw_fy), start_z),
             );
-            broadcast_to_player_and_viewers(state, conn_id, &mv, outbound);
+            let dx = i64::from(cx) - i64::from(start_x);
+            let dy = i64::from(cy) - i64::from(start_y);
+            if dx * dx + dy * dy >= 16 * 16 && !state.geodata.is_in_virtual_obstacle(cx, cy) {
+                let _ = state.hot_world.set_destination(
+                    player_id,
+                    cx as f32,
+                    cy as f32,
+                    cz as f32,
+                    run_speed,
+                );
+                let mv = l2_c4_protocol::game_responses::encode_move_to_location(
+                    player_id as i32,
+                    cx,
+                    cy,
+                    cz,
+                    start_x,
+                    start_y,
+                    start_z,
+                );
+                broadcast_to_player_and_viewers(state, conn_id, &mv, outbound);
+            } else {
+                let _ = state.hot_world.stop_movement(player_id);
+            }
         }
         return;
     }
@@ -14469,6 +14486,81 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         out.clear();
         tick_combat(&world_data, &store, &mut state, now_ms + 200, &mut out);
         assert_eq!(state.sessions[&1].target_id, None, "confused player must clear non-NPC lock when no NPC nearby");
+    }
+
+    #[test]
+    fn feared_player_flee_clamps_to_geodata_wall_and_skips_blocked_step() {
+        let floor_z = -7_150_i16;
+        let run_case = |px: i32, with_wall: bool| -> Option<i32> {
+            let (world_data, store, mut state, player_id, npc_a, _helper) = test_world_state(5_000.0);
+            let py = -85_594_i32;
+            let pz = i32::from(floor_z);
+            let rx = l2_geodata_core::region_x_of(px);
+            let ry = l2_geodata_core::region_y_of(py);
+            if with_wall {
+                let (idx, bytes) =
+                    super::geodata::NativeGeodata::test_region_with_wall_block(floor_z, -6_000, 181_200, py);
+                state.geodata.register_test_region(rx, ry, idx, bytes).unwrap();
+            } else {
+                let zb = floor_z.to_le_bytes();
+                state
+                    .geodata
+                    .register_test_region(
+                        rx,
+                        ry,
+                        vec![0i32; l2_geodata_core::L2J_REGION_BLOCKS],
+                        vec![0u8, zb[0], zb[1]],
+                    )
+                    .unwrap();
+            }
+            let now_ms = state.wall_clock.now_ms() + 100;
+            let _ = state.hot_world.set_position(player_id, px as f32, py as f32, pz as f32);
+            state.aoi_grid.upsert(player_id, f64::from(px), f64::from(py));
+            let _ = state.hot_world.set_position(npc_a, (px - 50) as f32, py as f32, pz as f32);
+            state.aoi_grid.upsert(npc_a, f64::from(px - 50), f64::from(py));
+            let _ = state.hot_world.stop_movement(player_id);
+            {
+                let s = state.sessions.get_mut(&1).unwrap();
+                s.player_approach = None;
+                s.skill_approach = None;
+                s.combat.auto_target_id = None;
+                s.combat.pending_hit = None;
+                s.combat.active_cast = None;
+                s.effects = vec![super::effects::ActiveEffect {
+                    key: "fear".to_string(), id: 1092, level: 1, name: "Fear".to_string(),
+                    kind: l2_hot_combat_core::effects::EffectKind::Debuff, category: "fear".to_string(),
+                    stack_family: None, stack_order: 1.0, dispellable: true, toggle: false,
+                    stats: Vec::new(), conditional_stats: Vec::new(), bool_stats: Vec::new(),
+                    dot: None, hot: None, mana_dot: None, mana_hot: None,
+                    source_id: npc_a, expires_at_ms: Some(now_ms + 20_000), sequence: 1,
+                }];
+            }
+            let mut out = Vec::new();
+            tick_combat(&world_data, &store, &mut state, now_ms, &mut out);
+            out.iter().find_map(|cmd| {
+                let OutboundCmd::Send(_, frame) = cmd else { return None; };
+                (frame.len() >= 19 && frame[2] == 0x01)
+                    .then(|| i32::from_le_bytes([frame[7], frame[8], frame[9], frame[10]]))
+            })
+        };
+
+        // Positive control: open field flees full 350u east.
+        let open_dest_x = run_case(181_040, false).expect("open-field fear must emit MoveToLocation");
+        assert_eq!(open_dest_x, 181_040 + 350);
+
+        // Wall block starts at x=181_120: flee clamps strictly before the wall.
+        let clamped_dest_x = run_case(181_040, true).expect("mid-distance wall must clamp flee path");
+        assert!(
+            clamped_dest_x > 181_040 && clamped_dest_x < 181_120,
+            "feared flee destination {clamped_dest_x} must stop strictly before wall at 181120"
+        );
+
+        // Immediately adjacent wall (< 16u away): skip MoveToLocation entirely.
+        assert_eq!(
+            run_case(181_110, true),
+            None,
+            "feared player blocked within <16u must not emit MoveToLocation through wall"
+        );
     }
 
     #[test]

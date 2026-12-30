@@ -4262,7 +4262,11 @@ fn alliance_management(vector: &Value) -> Outcome {
 // ---------------------------------------------------------------------------
 
 fn clan_war_period_and_cooldown(vector: &Value) -> Outcome {
-    use l2_clan_core::clan_rules_ext::{clan_war_expired, C4_WAR_TIMEOUT_MS, C4_WAR_TIMEOUT_SEC};
+    use l2_clan_core::clan_rules_ext::{
+        clan_war_expired, C4_WAR_PRE_CUTOVER_JS_AUTO_EXPIRY,
+        C4_WAR_PUBLIC_INTENDED_REDECLARE_COOLDOWN_SEC, C4_WAR_PUBLIC_INTENDED_REDECLARE_DAYS,
+        C4_WAR_SERVER_REDECLARE_COOLDOWN_CHECK, C4_WAR_TIMEOUT_MS, C4_WAR_TIMEOUT_SEC,
+    };
     let Some(inputs) = vector.get("inputs").filter(|v| v.is_object()) else {
         return Outcome::Unsupported("missing inputs".into());
     };
@@ -4289,10 +4293,10 @@ fn clan_war_period_and_cooldown(vector: &Value) -> Outcome {
     let actual = serde_json::json!({
         "c4WarTimeoutSec": C4_WAR_TIMEOUT_SEC,
         "c4WarTimeoutMs": C4_WAR_TIMEOUT_MS,
-        "c4ServerRedeclareCooldownCheck": false,
-        "publicIntendedRedeclareCooldownSec": 5_u64 * 86_400,
-        "publicIntendedRedeclareDays": 5_u32,
-        "preCutoverJsAutoExpiry": false,
+        "c4ServerRedeclareCooldownCheck": C4_WAR_SERVER_REDECLARE_COOLDOWN_CHECK,
+        "publicIntendedRedeclareCooldownSec": C4_WAR_PUBLIC_INTENDED_REDECLARE_COOLDOWN_SEC,
+        "publicIntendedRedeclareDays": C4_WAR_PUBLIC_INTENDED_REDECLARE_DAYS,
+        "preCutoverJsAutoExpiry": C4_WAR_PRE_CUTOVER_JS_AUTO_EXPIRY,
         "redeclareCooldownMs": redeclare_ms,
         "quietWithdrawMs": quiet_ms,
         "operationMs": op_ms,

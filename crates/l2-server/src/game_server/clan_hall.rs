@@ -2505,11 +2505,9 @@ pub(super) fn tick_clan_halls(
                 row.next_rent_retry_at = 0;
                 row.rent_due_at = row.rent_due_at.saturating_add(WEEK_SEC);
                 row.service_due_at = row.service_due_at.max(row.rent_due_at);
-                let (disable_funcs, _reserve) = evaluate_clan_hall_reserve(
-                    spendable.saturating_sub(total_due),
-                    total_due,
-                    def.weekly_rent,
-                );
+                // Pass pre-debit `spendable` because `evaluate_clan_hall_reserve` checks `spendable >= due + 2 * weekly_rent`.
+                let (disable_funcs, _reserve) =
+                    evaluate_clan_hall_reserve(spendable, total_due, def.weekly_rent);
                 if disable_funcs {
                     row.hp_level = 0;
                     row.mp_level = 0;
@@ -4323,6 +4321,78 @@ mod tests {
         {
             let st = runtime.store.lock().unwrap();
             assert_eq!(st.clan_hall_by_id(def.id).unwrap().mp_level, 0);
+            assert!(st.fetch_clan_hall_functions(def.id).unwrap().is_empty());
+        }
+    }
+
+    #[test]
+    fn clan_hall_step3_rent_reserve_uses_pre_debit_spendable_boundary() {
+        let (_temp, runtime) = super::super::clan::tests::setup_clan_runtime("clan_hall_step3_reserve");
+        let def = runtime.world_data.clan_halls[0].clone();
+        let hp_lvl = l2_clan_core::clan_hall::clan_hall_grade_levels(def.grade, "hp")[0];
+        let mut state = runtime.state.lock().unwrap();
+        let now_sec = 1_700_000_000i64;
+        state.sim.epoch_origin_ms = now_sec * 1000 - state.wall_clock.now_ms() as i64;
+        let expired_due = now_sec - 10;
+
+        let setup_case = |label: &str, name: &str, conn_id: u64, adena: i64, state: &mut WorldState| -> (i64, i64) {
+            let leader = super::super::clan::tests::spawn_clan_player(
+                &runtime, state, conn_id, label, name, 50,
+            );
+            let mut st = runtime.store.lock().unwrap();
+            let clan = st.create_clan(name, leader).unwrap();
+            st.set_clan_level(clan.id, 3).unwrap();
+            st.insert_adena_stack_for_test(leader, adena);
+            let mut row = ensure_hall_row(&mut st, &def).unwrap();
+            row.owner_clan_id = clan.id;
+            row.state = 0;
+            row.hp_level = hp_lvl;
+            row.cost_fail = 0;
+            row.next_rent_retry_at = 0;
+            row.rent_due_at = expired_due;
+            row.service_due_at = expired_due;
+            let func = ClanHallFunctionRow {
+                hall_id: def.id,
+                kind: "hp".to_string(),
+                level: hp_lvl,
+                lease: 1000,
+                period_days: 3,
+                end_time: now_sec + 3 * DAY_SEC,
+            };
+            st.apply_clan_hall_function_atomic(leader, 0, &row, Some(&func), None).unwrap();
+            (leader, clan.id)
+        };
+
+        // Positive control: spendable == 3 * weekly_rent retains functions after paying weekly rent.
+        let (leader_ok, _clan_ok) = setup_case(
+            "headless_ch_r1", "HeadlessChResOk", 1, def.weekly_rent.saturating_mul(3), &mut state,
+        );
+        state.sim.next_clan_hall_tick_ms = 0;
+        let eff_now_sec = state.epoch_now_ms() / 1000;
+        assert!(tick_clan_halls(&runtime.world_data, &runtime.store, &mut state, eff_now_sec * 1000));
+        {
+            let st = runtime.store.lock().unwrap();
+            assert_eq!(total_character_adena(&st, leader_ok), def.weekly_rent.saturating_mul(2));
+            let row = st.clan_hall_by_id(def.id).unwrap();
+            assert_eq!(row.hp_level, hp_lvl, "3 * weekly_rent pre-debit must retain hall functions");
+            assert_eq!(st.fetch_clan_hall_functions(def.id).unwrap().len(), 1);
+        }
+
+        // Negative control: spendable == 3 * weekly_rent - 1 pays rent and disables functions.
+        let (leader_short, _clan_short) = setup_case(
+            "headless_ch_r2", "HeadlessChResLo", 2, def.weekly_rent.saturating_mul(3).saturating_sub(1), &mut state,
+        );
+        state.sim.next_clan_hall_tick_ms = 0;
+        let eff_now_sec2 = state.epoch_now_ms() / 1000;
+        assert!(tick_clan_halls(&runtime.world_data, &runtime.store, &mut state, eff_now_sec2 * 1000));
+        {
+            let st = runtime.store.lock().unwrap();
+            assert_eq!(
+                total_character_adena(&st, leader_short),
+                def.weekly_rent.saturating_mul(2).saturating_sub(1)
+            );
+            let row = st.clan_hall_by_id(def.id).unwrap();
+            assert_eq!(row.hp_level, 0, "3 * weekly_rent - 1 pre-debit must disable hall functions");
             assert!(st.fetch_clan_hall_functions(def.id).unwrap().is_empty());
         }
     }

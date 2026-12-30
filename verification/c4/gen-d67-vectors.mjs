@@ -474,7 +474,7 @@ function refManorTrade(i) {
   const debit = cost;
   const configOk = Number.isInteger(quantity) && quantity >= 0 && Number.isInteger(price) && price >= 1 && price <= 1000000 && (!isCrop || i.rewardType === 1 || i.rewardType === 2);
   const amountOk = Number.isInteger(amount) && amount > 0 && amount <= 2147483647 && amount <= quantity;
-  const boundsOk = !isCrop || cost <= 2147483647;
+  const boundsOk = cost <= 2147483647;
   const ok = isCrop
     ? configOk && amountOk && boundsOk && debit <= i.treasury && rewardCount > 0
     : configOk && amountOk && boundsOk && cost <= i.maxAdena;
@@ -1739,10 +1739,10 @@ function auditNpcContent(ctx) {
   for (const id of Object.keys(ssq.monsters || {})) spawnTemplateIds.add(Number(id));
   const spawnFiles = list('data/Npcs/Spawns', '.json').filter((f) => !path.basename(f).startsWith('.'));
   let areas = 0, defs = 0, inst = 0, missingSpawnTemplates = 0; let day = 0, night = 0; let noRespawn = 0; const spawnedNpcIds = new Set();
-  // Dynamic spawn files (c4_four_sepulchers.json; c4_world_town_siege_extras.json where all 15
-  // respawn=0 rows belong to c4_extra:dynamic:bosscuve_26_14) are excluded from static noRespawn.
-  const noRespawnDynamicFiles = new Set(['c4_four_sepulchers.json', 'c4_world_town_siege_extras.json']);
-  for (const f of spawnFiles) { const j = JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')); const arr = Array.isArray(j) ? j : []; for (const a of arr) { areas++; for (const s of a.spawns || []) { defs++; spawnedNpcIds.add(Number(s.selfId)); const total = Number(s.total || 0); inst += total; if (!spawnTemplateIds.has(Number(s.selfId))) missingSpawnTemplates++; if (Number(s.respawn) <= 0 && !noRespawnDynamicFiles.has(path.basename(f))) noRespawn++; if (s.period === 0 || s.period === 'day' || s.day) day++; if (s.period === 1 || s.period === 'night' || s.night) night++; } } }
+  // Exempt dynamic spawn areas per-area when tagged with dynamic=true and spawnTrigger;
+  // c4_four_sepulchers.json areas are dynamic room waves without those fields yet.
+  const noRespawnDynamicFiles = new Set(['c4_four_sepulchers.json']);
+  for (const f of spawnFiles) { const j = JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')); const arr = Array.isArray(j) ? j : []; const fileDynamic = noRespawnDynamicFiles.has(path.basename(f)); for (const a of arr) { areas++; const areaDynamic = fileDynamic || (a.dynamic === true && Boolean(a.spawnTrigger)); for (const s of a.spawns || []) { defs++; spawnedNpcIds.add(Number(s.selfId)); const total = Number(s.total || 0); inst += total; if (!spawnTemplateIds.has(Number(s.selfId))) missingSpawnTemplates++; if (Number(s.respawn) <= 0 && !areaDynamic) noRespawn++; if (s.period === 0 || s.period === 'day' || s.day) day++; if (s.period === 1 || s.period === 'night' || s.night) night++; } } }
   const ai = JSON.parse(fs.readFileSync(path.join(root, 'data/Npcs/ai.json'), 'utf8'));
   const aiDist = {}; for (const v of Object.values(ai)) aiDist[v] = (aiDist[v] || 0) + 1;
   const skillFiles = list('data/Npcs/Skills', '.json');

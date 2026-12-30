@@ -819,7 +819,7 @@ pub fn on_kill(
     } else if batch_385_635::IDS.contains(&id) {
         batch_385_635::on_kill(id, ctx, npc_id, rng)
     } else if batch_426_fishing::IDS.contains(&id) {
-        batch_426_fishing::on_kill(id, ctx, npc_id)
+        batch_426_fishing::on_kill(id, ctx, npc_id, rng)
     } else if batch_504_631::IDS.contains(&id) {
         batch_504_631::on_kill(id, ctx, npc_id, rng)
     } else if batch_601_633::IDS.contains(&id) {
@@ -1347,7 +1347,8 @@ mod tests {
         let mut q426 = MidQuestContext { status: QuestStatus::Started, level: 1, active_npc_talk_id: 8578, ..Default::default() };
         q426.variables.insert("cond".to_owned(), "1".to_owned());
         assert!(on_event(426, &q426, "exchange_d", &mut fixed_rng(0.0)).actions.is_empty(), "must refuse 0 Sweet Fluid");
-        let drop = on_kill(426, &q426, 74, &mut fixed_rng(0.0));
+        assert!(on_kill(426, &q426, 74, &mut fixed_rng(0.25)).actions.is_empty(), "miss roll must not drop Sweet Fluid");
+        let drop = on_kill(426, &q426, 74, &mut fixed_rng(0.24));
         assert!(drop.actions.iter().any(|a| matches!(a, MidQuestAction::ApplyStep(s) if s.gives == vec![(7586, 1)])));
         q426.item_counts.insert(7586, 2);
         let ex_d = on_event(426, &q426, "exchange_d", &mut fixed_rng(0.0));
@@ -1756,6 +1757,10 @@ mod tests {
             assert!(
                 out.actions.iter().any(|a| matches!(a, MidQuestAction::ApplyStep(s) if s.gives == vec![(7586, 1)])),
                 "Q426 should drop Sweet Fluid from mob {mob}"
+            );
+            assert!(
+                on_kill(426, &ctx, mob, &mut fixed_rng(0.99)).actions.is_empty(),
+                "Q426 should skip drop on high roll for mob {mob}"
             );
         }
         assert!(on_kill(426, &ctx, 9999, &mut fixed_rng(0.0)).actions.is_empty());

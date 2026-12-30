@@ -17,7 +17,7 @@ use l2_c4_protocol::game_responses::{
 use l2_cold_world_core::hit_rules::calc_heal_amount;
 use l2_hot_combat_core::{
     action_stop_coords, calc_fatal_power, calc_magic_damage, calc_melee_damage, can_attack,
-    can_cast, can_move, distance_2d, mana_recharge_amount, npc_collective_accur,
+    can_cast, can_change_hp, can_move, distance_2d, mana_recharge_amount, npc_collective_accur,
     npc_collective_evasion, npc_effect_adjusted, HITFLAG_USESS,
 };
 use l2_hot_world_core::{EntitySpec, FLAG_ALIVE, FLAG_MOVING, FLAG_NPC, FLAG_SUMMON};
@@ -538,23 +538,24 @@ fn synthesize_pet_template(
     tmpl
 }
 
-/// Persists a live or dead persistent pet's current runtime state to `pet_data`.
-pub(super) fn persist_pet_state(
+/// Fallible variant of [`persist_pet_state`] that returns an error on lock poisoning
+/// or SQLite write failure so callers can roll back in-memory mutations atomically.
+pub(super) fn persist_pet_state_checked(
     store: &Arc<Mutex<WorldStore>>,
     state: &WorldState,
     npc_id: u32,
-) {
+) -> Result<(), String> {
     let Some(summon) = state.npc_world.summons.get(&npc_id) else {
-        return;
+        return Ok(());
     };
     if !summon.is_pet {
-        return;
+        return Ok(());
     }
     let Some(object_id) = summon.control_item_id else {
-        return;
+        return Ok(());
     };
     let Some(npc) = state.npc_world.npcs.get(&npc_id) else {
-        return;
+        return Ok(());
     };
     let (hp, mp) = state
         .hot_world
@@ -585,19 +586,21 @@ pub(super) fn persist_pet_state(
         },
         inventory: summon.pet_inventory.clone(),
     };
-    match store.lock() {
-        Ok(mut st) => {
-            if let Err(err) = st.save_pet_data(&record) {
-                eprintln!(
-                    "l2-server: warning: failed to save pet_data for item {object_id}: {err}"
-                );
-            }
-        }
-        Err(err) => {
-            eprintln!(
-                "l2-server: warning: store lock poisoned while saving pet_data for item {object_id}: {err}"
-            );
-        }
+    let mut st = store.lock().map_err(|err| {
+        format!("store lock poisoned while saving pet_data for item {object_id}: {err}")
+    })?;
+    st.save_pet_data(&record)
+        .map_err(|err| format!("failed to save pet_data for item {object_id}: {err}"))
+}
+
+/// Persists a live or dead persistent pet's current runtime state to `pet_data`.
+pub(super) fn persist_pet_state(
+    store: &Arc<Mutex<WorldStore>>,
+    state: &WorldState,
+    npc_id: u32,
+) {
+    if let Err(err) = persist_pet_state_checked(store, state, npc_id) {
+        eprintln!("l2-server: warning: {err}");
     }
 }
 
@@ -3774,11 +3777,10 @@ pub(super) fn on_action_use_with_store(
                 .siege_runtime
                 .registered_siege_golems
                 .contains_key(&npc_id)
-                || state
-                    .npc_world
-                    .npcs
-                    .get(&npc_id)
-                    .is_some_and(|n| matches!(n.template.self_id, 12374 | 12774));
+                || state.npc_world.npcs.get(&npc_id).is_some_and(|n| {
+                    n.template.race == "siege_weapon"
+                        || matches!(n.template.self_id, 12251 | 12375 | 13763..=13822)
+                });
             if !is_siege_summon {
                 queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
                 return;
@@ -4212,6 +4214,10 @@ fn handle_servitor_siege_skill(
         queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
         return;
     };
+    if (ssnap.flags & FLAG_ALIVE) == 0 {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
     let Some((def, lv)) = world_data
         .npc_skill_def_and_level(npc_self_id, skill_id)
         .or_else(|| {
@@ -4224,6 +4230,16 @@ fn handle_servitor_siege_skill(
         queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
         return;
     };
+    let imp = super::effects::npc_impairments(state, npc_id, now_ms);
+    if !can_cast(&imp, def.spell) {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
+    let consumed_mp = lv.mp.max(0.0);
+    if f64::from(ssnap.mp) < consumed_mp {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
     let ready_at = state
         .npc_world
         .npc_skill_cooldowns
@@ -4238,6 +4254,19 @@ fn handle_servitor_siege_skill(
     {
         queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
         return;
+    }
+    if consumed_mp > 0.0 {
+        let cur_snap = state.hot_world.get_entity(npc_id).unwrap_or(ssnap);
+        let new_mp = (f64::from(cur_snap.mp) - consumed_mp).max(0.0) as f32;
+        let _ = state.hot_world.set_vitals(
+            npc_id,
+            cur_snap.hp,
+            cur_snap.max_hp,
+            new_mp,
+            cur_snap.max_mp,
+            cur_snap.cp,
+            cur_snap.max_cp,
+        );
     }
     let reuse_ms =
         l2_cold_world_core::fight_loop::npc_skill_reuse_ms(i64::from(lv.reuse.unwrap_or(def.reuse).max(0))).max(0) as u64;
@@ -4365,6 +4394,25 @@ fn handle_servitor_support_skill(
         return;
     }
 
+    if matches!(
+        kind,
+        ServitorSupportKind::SelfHeal | ServitorSupportKind::SacrificeHeal
+    ) {
+        let target_can_change_hp =
+            if let Some(&tconn) = state.char_to_conn.get(&i64::from(cast_target_id)) {
+                state
+                    .sessions
+                    .get(&tconn)
+                    .is_none_or(|s| can_change_hp(&super::effects::player_impairments(s, now_ms)))
+            } else {
+                can_change_hp(&super::effects::npc_impairments(state, cast_target_id, now_ms))
+            };
+        if !target_can_change_hp {
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+            return;
+        }
+    }
+
     let new_shp = (f64::from(ssnap.hp) - consumed_hp).max(1.0) as f32;
     let new_smp = (f64::from(ssnap.mp) - consumed_mp).max(0.0) as f32;
     let _ = state.hot_world.set_vitals(
@@ -4401,7 +4449,8 @@ fn handle_servitor_support_skill(
         ServitorSupportKind::SelfHeal | ServitorSupportKind::SacrificeHeal => {
             let cur_snap = state.hot_world.get_entity(cast_target_id).unwrap_or(tsnap);
             let add_hp = calc_heal_amount(power, false, false).max(power);
-            let next_hp = calc_heal_clamped(f64::from(cur_snap.hp), add_hp, f64::from(cur_snap.max_hp)) as f32;
+            let next_hp = calc_heal_clamped(f64::from(cur_snap.hp), f64::from(cur_snap.max_hp), add_hp) as f32;
+            let hp_changed = (next_hp - cur_snap.hp).abs() > f32::EPSILON;
             let _ = state.hot_world.set_vitals(
                 cast_target_id,
                 next_hp,
@@ -4414,6 +4463,22 @@ fn handle_servitor_support_skill(
             if let Some(&tconn) = state.char_to_conn.get(&i64::from(cast_target_id)) {
                 let su = encode_status_update(cast_target_id as i32, &[9], &[f64::from(next_hp)]);
                 queue_send(&mut state.sessions, tconn, &su, outbound);
+                if hp_changed {
+                    if let Some(st) = store {
+                        super::items::refresh_player_conditional_stats_after_hp_change(
+                            world_data,
+                            st,
+                            state,
+                            tconn,
+                            super::items::HpRefreshChange {
+                                old_hp: f64::from(cur_snap.hp),
+                                new_hp: f64::from(next_hp),
+                                send_status_update: false,
+                            },
+                            outbound,
+                        );
+                    }
+                }
             }
         }
         ServitorSupportKind::SelfBuff => {
@@ -11525,6 +11590,75 @@ mod tests {
             !super::siege::is_registered_siege_golem(&state, golem_oid),
             "switched clan must unregister the siege golem"
         );
+
+        // handle_servitor_siege_skill: dead / stunned / insufficient-MP negative controls + MP deduction positive control.
+        let mut wd_mp = world_data;
+        if let Some(def_4079) = wd_mp.skill_defs.get_mut(&4079) {
+            if let Some(lv1) = def_4079.level_defs.iter_mut().find(|l| l.level == 1) {
+                lv1.mp = 25.0;
+            }
+        }
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = 777;
+        assert!(super::siege::register_siege_golem(&mut state, golem_oid, i64::from(player_id), 13));
+        if let Some(d) = state.npc_world.siege_runtime.doors.get_mut(&door_oid) {
+            d.hp = 50_000;
+        }
+        let ops_1 = |out: &[OutboundCmd]| -> Vec<u8> {
+            out.iter()
+                .filter_map(|cmd| match cmd {
+                    OutboundCmd::Send(1, frame) => l2_c4_protocol::unframe_body(frame).ok().map(|b| b[0]),
+                    _ => None,
+                })
+                .collect()
+        };
+        state.npc_world.npc_skill_cooldowns.remove(&golem_oid);
+        // Dead siege golem rejected.
+        let _ = state.hot_world.set_flags(golem_oid, FLAG_NPC | FLAG_SUMMON);
+        let _ = state.hot_world.set_vitals(golem_oid, 0.0, 2000.0, 100.0, 100.0, 0.0, 0.0);
+        out_sg.clear();
+        handle_servitor_siege_skill(&wd_mp, Some(&store), &mut state, 1, i64::from(player_id), Some(golem_oid), Some(i64::from(door_oid)), 4079, 70_000, &mut out_sg);
+        assert!(ops_1(&out_sg).contains(&0x25), "dead siege summon must fail siege skill");
+        assert_eq!(state.npc_world.siege_runtime.doors[&door_oid].hp, 50_000);
+        assert!(state.npc_world.npc_skill_cooldowns.get(&golem_oid).and_then(|m| m.get(&4079)).is_none());
+
+        // Stunned siege golem rejected.
+        let _ = state.hot_world.set_flags(golem_oid, FLAG_ALIVE | FLAG_NPC | FLAG_SUMMON);
+        let _ = state.hot_world.set_vitals(golem_oid, 2000.0, 2000.0, 100.0, 100.0, 0.0, 0.0);
+        state.npc_world.npc_effects.insert(
+            golem_oid,
+            vec![super::effects::ActiveEffect {
+                key: "stun".to_string(), id: 100, level: 1, name: "Stun".to_string(),
+                kind: l2_hot_combat_core::effects::EffectKind::Debuff, category: "shock".to_string(),
+                stack_family: None, stack_order: 1.0, dispellable: true, toggle: false,
+                stats: Vec::new(), conditional_stats: Vec::new(), bool_stats: Vec::new(),
+                dot: None, hot: None, mana_dot: None, mana_hot: None,
+                source_id: player_id, expires_at_ms: Some(90_000), sequence: 1,
+            }],
+        );
+        out_sg.clear();
+        handle_servitor_siege_skill(&wd_mp, Some(&store), &mut state, 1, i64::from(player_id), Some(golem_oid), Some(i64::from(door_oid)), 4079, 70_000, &mut out_sg);
+        assert!(ops_1(&out_sg).contains(&0x25), "stunned siege summon must fail siege skill");
+        assert_eq!(state.npc_world.siege_runtime.doors[&door_oid].hp, 50_000);
+        state.npc_world.npc_effects.remove(&golem_oid);
+
+        // Insufficient MP rejected.
+        let _ = state.hot_world.set_vitals(golem_oid, 2000.0, 2000.0, 10.0, 100.0, 0.0, 0.0);
+        out_sg.clear();
+        handle_servitor_siege_skill(&wd_mp, Some(&store), &mut state, 1, i64::from(player_id), Some(golem_oid), Some(i64::from(door_oid)), 4079, 70_000, &mut out_sg);
+        assert!(ops_1(&out_sg).contains(&0x25), "siege summon with insufficient MP must fail");
+        assert_eq!(state.npc_world.siege_runtime.doors[&door_oid].hp, 50_000);
+        assert!((state.hot_world.get_entity(golem_oid).unwrap().mp - 10.0).abs() < 0.01);
+
+        // Positive control: living, unstunned, sufficient MP deducts MP, sets cooldown, and emits status.
+        let _ = state.hot_world.set_vitals(golem_oid, 2000.0, 2000.0, 100.0, 100.0, 0.0, 0.0);
+        out_sg.clear();
+        handle_servitor_siege_skill(&wd_mp, Some(&store), &mut state, 1, i64::from(player_id), Some(golem_oid), Some(i64::from(door_oid)), 4079, 70_000, &mut out_sg);
+        let ok_ops = ops_1(&out_sg);
+        assert!(!ok_ops.contains(&0x25), "valid siege skill must succeed: {ok_ops:?}");
+        assert!(state.npc_world.siege_runtime.doors[&door_oid].hp < 50_000);
+        assert!((state.hot_world.get_entity(golem_oid).unwrap().mp - 75.0).abs() < 0.01);
+        assert!(state.npc_world.npc_skill_cooldowns.get(&golem_oid).and_then(|m| m.get(&4079)).is_some());
+        assert!(ok_ops.contains(&0xb5), "siege skill must emit PetStatusUpdate (0xb5): {ok_ops:?}");
     }
 
     #[test]
@@ -12042,7 +12176,8 @@ mod tests {
         assert!(state.ground_items.get(dead_gid).is_some());
         let _ = state.hot_world.set_flags(ch.id as u32, FLAG_ALIVE | FLAG_REAL_PLAYER);
 
-        // Shade Sacrifice (1015 -> 4707): reject self (pet_oid) and hostile/non-party target.
+        // Shade Sacrifice (1015 -> 4707): reject self (pet_oid), hostile/non-party target, and blockHp owner;
+        // positive heal must increase target HP (never clamp to raw add_hp).
         let enemy_oid = 1_000_100u32;
         state
             .hot_world
@@ -12080,20 +12215,106 @@ mod tests {
             assert!(ops(&out).contains(&0x25), "Shade Sacrifice must reject target {bad_target}");
             assert!((state.hot_world.get_entity(pet_oid).unwrap().hp - 1500.0).abs() < 0.01);
         }
-
-        // Siege mode change (32) toggles mode on siege golem (12374), rejects wolf.
+        // Negative control: blockHp on owner blocks Shade Sacrifice BEFORE deducting pet HP or setting cooldown.
+        let _ = state.hot_world.set_vitals(ch.id as u32, 1000.0, 2000.0, 200.0, 200.0, 0.0, 0.0);
+        state.sessions.get_mut(&1).unwrap().target_id = Some(ch.id as i32);
+        state.npc_world.npc_skill_cooldowns.remove(&pet_oid);
+        let now_heal = state.wall_clock.now_ms();
+        state.sessions.get_mut(&1).unwrap().effects = vec![super::effects::ActiveEffect {
+            key: "hp_block".to_string(), id: 9010, level: 1, name: "HP Block".to_string(),
+            kind: l2_hot_combat_core::effects::EffectKind::Buff, category: "buff".to_string(),
+            stack_family: None, stack_order: 1.0, dispellable: true, toggle: false,
+            stats: Vec::new(), conditional_stats: Vec::new(),
+            bool_stats: vec![("blockHp".to_string(), true)],
+            dot: None, hot: None, mana_dot: None, mana_hot: None,
+            source_id: ch.id as u32, expires_at_ms: Some(now_heal + 60_000), sequence: 1,
+        }];
         out.clear();
-        on_action_use_with_store(&wd, &mut state, 1, 32, false, Some(&store), &mut out);
-        assert!(ops(&out).contains(&0x25));
+        on_action_use_with_store(&wd, &mut state, 1, 1015, false, Some(&store), &mut out);
+        assert!(ops(&out).contains(&0x25), "Shade Sacrifice must fail on blockHp target");
+        assert!((state.hot_world.get_entity(ch.id as u32).unwrap().hp - 1000.0).abs() < 0.01);
+        assert!((state.hot_world.get_entity(pet_oid).unwrap().hp - 1500.0).abs() < 0.01);
+        assert!(state.npc_world.npc_skill_cooldowns.get(&pet_oid).and_then(|m| m.get(&4707)).is_none());
+        // Positive control: Shade Sacrifice (1015 -> 4707 lv1 power=541, hp=706) heals owner 1000 -> 1541.
+        state.sessions.get_mut(&1).unwrap().effects.clear();
+        out.clear();
+        on_action_use_with_store(&wd, &mut state, 1, 1015, false, Some(&store), &mut out);
+        assert!(!ops(&out).contains(&0x25), "Shade Sacrifice must heal eligible owner");
+        let owner_after_sac = state.hot_world.get_entity(ch.id as u32).unwrap().hp;
+        assert!(
+            owner_after_sac > 1500.0 && (owner_after_sac - 1541.0).abs() < 1.0,
+            "Shade Sacrifice must increase owner HP to ~1541 (not raw 541), got {owner_after_sac}"
+        );
+        assert!((state.hot_world.get_entity(pet_oid).unwrap().hp - 794.0).abs() < 1.0);
+
+        // Self Heal (1006 -> 4713 lv1 power=33, mp=5) on Hatchling Of Star (12312).
         if let Some(n) = state.npc_world.npcs.get_mut(&pet_oid) {
             let mut t = (*n.template).clone();
-            t.self_id = 12374;
+            t.self_id = 12312;
             n.template = Arc::new(t);
         }
+        state.npc_world.npc_skill_cooldowns.remove(&pet_oid);
+        let _ = state.hot_world.set_vitals(pet_oid, 1500.0, 2000.0, 100.0, 100.0, 0.0, 0.0);
+        // Negative control: blockHp on servitor blocks Self Heal BEFORE deducting MP or cooldown.
+        state.npc_world.npc_effects.insert(
+            pet_oid,
+            vec![super::effects::ActiveEffect {
+                key: "hp_block".to_string(), id: 9011, level: 1, name: "HP Block".to_string(),
+                kind: l2_hot_combat_core::effects::EffectKind::Buff, category: "buff".to_string(),
+                stack_family: None, stack_order: 1.0, dispellable: true, toggle: false,
+                stats: Vec::new(), conditional_stats: Vec::new(),
+                bool_stats: vec![("blockHp".to_string(), true)],
+                dot: None, hot: None, mana_dot: None, mana_hot: None,
+                source_id: pet_oid, expires_at_ms: Some(now_heal + 60_000), sequence: 2,
+            }],
+        );
         out.clear();
-        on_action_use_with_store(&wd, &mut state, 1, 32, false, Some(&store), &mut out);
-        assert!(!ops(&out).contains(&0x25));
-        assert_eq!(state.npc_world.summons[&pet_oid].control_mode, SummonControlMode::Idle);
+        on_action_use_with_store(&wd, &mut state, 1, 1006, false, Some(&store), &mut out);
+        assert!(ops(&out).contains(&0x25), "Self Heal must fail when servitor has blockHp");
+        assert!((state.hot_world.get_entity(pet_oid).unwrap().hp - 1500.0).abs() < 0.01);
+        assert!((state.hot_world.get_entity(pet_oid).unwrap().mp - 100.0).abs() < 0.01);
+        assert!(state.npc_world.npc_skill_cooldowns.get(&pet_oid).and_then(|m| m.get(&4713)).is_none());
+        // Positive control: Self Heal increases HP 1500 -> 1533 (not raw 33) and deducts 5 MP.
+        state.npc_world.npc_effects.remove(&pet_oid);
+        out.clear();
+        on_action_use_with_store(&wd, &mut state, 1, 1006, false, Some(&store), &mut out);
+        assert!(!ops(&out).contains(&0x25), "Self Heal must succeed on damaged servitor");
+        let pet_after_heal = state.hot_world.get_entity(pet_oid).unwrap();
+        assert!(
+            pet_after_heal.hp > 1500.0 && (pet_after_heal.hp - 1533.0).abs() < 1.0,
+            "Self Heal must increase HP to ~1533 (not raw 33), got {}",
+            pet_after_heal.hp
+        );
+        assert!((pet_after_heal.mp - 95.0).abs() < 0.01);
+
+        // Siege mode change (32): reject wolf (12077), Zaken (12374), and Small Baby Gourd (12774);
+        // accept real siege summons (12251, 12375, and 13763 with race="siege_weapon").
+        for bad_id in [12077u32, 12374, 12774] {
+            if let Some(n) = state.npc_world.npcs.get_mut(&pet_oid) {
+                let mut t = (*n.template).clone();
+                t.self_id = bad_id;
+                t.race = String::new();
+                n.template = Arc::new(t);
+            }
+            out.clear();
+            on_action_use_with_store(&wd, &mut state, 1, 32, false, Some(&store), &mut out);
+            assert!(ops(&out).contains(&0x25), "action 32 must reject non-siege template {bad_id}");
+        }
+        for (siege_id, race) in [(12251u32, ""), (12375, ""), (13763, "siege_weapon")] {
+            if let Some(n) = state.npc_world.npcs.get_mut(&pet_oid) {
+                let mut t = (*n.template).clone();
+                t.self_id = siege_id;
+                t.race = race.to_string();
+                n.template = Arc::new(t);
+            }
+            if let Some(s) = state.npc_world.summons.get_mut(&pet_oid) {
+                s.control_mode = SummonControlMode::Follow;
+            }
+            out.clear();
+            on_action_use_with_store(&wd, &mut state, 1, 32, false, Some(&store), &mut out);
+            assert!(!ops(&out).contains(&0x25), "action 32 must accept siege summon {siege_id}");
+            assert_eq!(state.npc_world.summons[&pet_oid].control_mode, SummonControlMode::Idle);
+        }
 
         let _ = std::fs::remove_dir_all(&dir);
     }

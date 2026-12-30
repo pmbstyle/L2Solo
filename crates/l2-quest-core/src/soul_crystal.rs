@@ -156,10 +156,10 @@ pub fn soul_crystal_rule(npc_id: i32) -> Option<SoulCrystalTargetRule> {
             max_stage: 11,
             chance_pct: 100,
         }),
-        // Lilith (10283), Anakim (10286), Baium (12372): 10 -> 12 (up to 13 on Antharas/Valakas)
+        // Lilith (10283), Anakim (10286), Baium (12372): 10 -> 12
         10283 | 10286 | 12372 => Some(SoulCrystalTargetRule::Boss {
             min_stage: 10,
-            max_stage: 12,
+            max_stage: 11,
             chance_pct: 100,
         }),
         // Antharas (12211), Valakas (12899): 10 -> 13
@@ -361,6 +361,34 @@ mod tests {
                 sysmsg_id: SYSMSG_SOUL_CRYSTAL_REFUSED,
             }
         );
+        // Lilith (10283), Anakim (10286), Baium (12372) cap at stage 12: upgrade 11 (5577) -> 12 (5580), refuse 12 (5580).
+        for boss_id in [10283, 10286, 12372] {
+            assert_eq!(
+                resolve_soul_crystal_absorption(boss_id, &[(5577, 1)], 0.0),
+                SoulCrystalOutcome::Upgraded {
+                    old_item_id: 5577,
+                    new_item_id: 5580,
+                    sysmsg_id: SYSMSG_SOUL_CRYSTAL_ABSORBED,
+                }
+            );
+            assert_eq!(
+                resolve_soul_crystal_absorption(boss_id, &[(5580, 1)], 0.0),
+                SoulCrystalOutcome::Refused {
+                    sysmsg_id: SYSMSG_SOUL_CRYSTAL_REFUSED,
+                }
+            );
+        }
+        // Antharas (12211) and Valakas (12899) upgrade stage 12 (5580) -> stage 13 (5908).
+        for boss_id in [12211, 12899] {
+            assert_eq!(
+                resolve_soul_crystal_absorption(boss_id, &[(5580, 1)], 0.0),
+                SoulCrystalOutcome::Upgraded {
+                    old_item_id: 5580,
+                    new_item_id: 5908,
+                    sysmsg_id: SYSMSG_SOUL_CRYSTAL_ABSORBED,
+                }
+            );
+        }
         // Non-eligible mob returns Unable.
         assert_eq!(
             resolve_soul_crystal_absorption(12001, &[(4629, 1)], 0.0),

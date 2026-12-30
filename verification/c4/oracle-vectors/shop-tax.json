@@ -1729,7 +1729,7 @@
       "ruleId": "shop.castle_tax",
       "arithmetic": "integer+data",
       "inputs": {
-        "source": "C4 7-castle residence tax-complement schedule and 27 clan halls catalog",
+        "source": "C4 7-castle residence tax-complement schedule and 30 clan halls catalog (27 auctionable + 3 contestable)",
         "castleIds": [
           "gludio",
           "dion",

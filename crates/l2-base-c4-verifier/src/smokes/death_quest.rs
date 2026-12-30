@@ -219,10 +219,9 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     .map_err(err_msg)?;
     let db_path = harness.db_path().to_path_buf();
     let ids = if harness.is_external() {
-        if !ctx.quiet {
-            println!("[SKIP] death-quest: stop/restart around world seed skipped on external endpoint");
-        }
-        seed_world(&db_path).map_err(err_msg)?
+        return Err(err_msg(
+            "death-quest requires an isolated managed server (cannot seed world against an external endpoint)",
+        ));
     } else {
         harness.stop_strict("schema bootstrap").map_err(err_msg)?;
         let ids = seed_world(&db_path).map_err(err_msg)?;

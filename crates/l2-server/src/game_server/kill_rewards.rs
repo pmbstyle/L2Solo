@@ -223,7 +223,7 @@ pub(super) fn on_npc_killed(
         npc_x,
         npc_y,
         outbound,
-    ) && !super::sepulchers::is_halisha_or_saga_sepulcher_boss(npc_self_id)
+    ) && !super::sepulchers::allows_sepulcher_kill_rewards(npc_self_id)
     {
         return;
     }
@@ -1418,6 +1418,79 @@ mod tests {
         assert!(
             spawn_item_bodies(&out_reg).is_empty(),
             "regular L40 mob must not broadcast SpawnItem under Deep Blue"
+        );
+    }
+
+    #[test]
+    fn sepulcher_treasure_box_13091_drops_rewards_while_wave_mob_skips() {
+        let setup_sepulcher_npc = |self_id: u32| {
+            let mut f = fixture(false, 0);
+            let npc = f.state.npc_world.npcs.get_mut(&f.wolf_id).unwrap();
+            let mut tmpl = (*npc.template).clone();
+            tmpl.self_id = self_id;
+            tmpl.level = 75;
+            tmpl.max_hp = 100.0;
+            npc.template = Arc::new(tmpl);
+            let _ = f.state.hot_world.set_vitals(f.wolf_id, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0);
+            let raw_rewards = vec![(self_id, vec![adena_reward_group()], Vec::new())];
+            f.world_data.static_world = Arc::new(l2_world_data::StaticWorldData::new(
+                1,
+                HashMap::new(),
+                raw_rewards,
+                l2_world_data::ExperienceTable::default(),
+            ));
+            f.state.sim.sepulchers.wings[0] = Some(super::super::sepulchers::SepulcherRun {
+                party_id: 1,
+                members: vec![i64::from(f.player_id)],
+                deadline_ms: i64::MAX,
+                stage: 5,
+                wave_variant: None,
+                wave_substage: 0,
+                trigger_npc_id: None,
+                keybox_npc_id: None,
+                lock_npc_id: None,
+                boss_npc_id: None,
+                boss_self_id: None,
+                boss_killed: true,
+                exit_ghost_npc_id: None,
+                wave_alive: std::collections::HashSet::new(),
+                spawned_npcs: vec![f.wolf_id],
+            });
+            f.state.sim.sepulchers.npc_to_wing.insert(f.wolf_id, 0);
+            f.state.npc_world.rng = l2_hot_combat_core::CombatRng::new(7);
+            f
+        };
+
+        // Positive control: halisha_treasurebox (13091) drops rewards through the sepulcher gate.
+        let mut box_fx = setup_sepulcher_npc(super::super::sepulchers::NPC_HALISHA_TREASUREBOX);
+        let mut out_box = Vec::new();
+        super::super::combat::apply_damage_with_stats(
+            &box_fx.world_data, &box_fx.store, &mut box_fx.state, box_fx.player_id, box_fx.wolf_id, 200, 10_000, &mut out_box,
+        );
+        assert_eq!(
+            box_fx.state.ground_items.len(),
+            1,
+            "halisha_treasurebox (13091) must drop rewards"
+        );
+        assert!(
+            !spawn_item_bodies(&out_box).is_empty(),
+            "halisha_treasurebox (13091) must broadcast SpawnItem"
+        );
+
+        // Negative control: regular wave mob inside sepulcher skips kill rewards.
+        let mut mob_fx = setup_sepulcher_npc(WOLF_SELF_ID);
+        let mut out_mob = Vec::new();
+        super::super::combat::apply_damage_with_stats(
+            &mob_fx.world_data, &mob_fx.store, &mut mob_fx.state, mob_fx.player_id, mob_fx.wolf_id, 200, 10_000, &mut out_mob,
+        );
+        assert_eq!(
+            mob_fx.state.ground_items.len(),
+            0,
+            "regular sepulcher wave mob must skip kill rewards"
+        );
+        assert!(
+            spawn_item_bodies(&out_mob).is_empty(),
+            "regular sepulcher wave mob must not broadcast SpawnItem"
         );
     }
 }

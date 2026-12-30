@@ -659,41 +659,24 @@ fn combat_attack_time_vectors_match_rust() {
 fn combat_hit_and_crit_vectors_match_rust() {
     let root = vectors();
     let combat = obj(&root, "combat");
-    // Aligned with canonical C4 hit chance: cube-root accuracy/evasion curve,
-    // positional multipliers (front 1.0 / side 1.2 / behind 1.3), elevation
-    // bonus on dz = target_z - actor_z = -z_diff, no global night hit penalty,
-    // and [0.30, 0.98] clamps. Pre-cutover JS linear vectors stay archived in
-    // tests/fixtures/c4_parity_vectors.json.
-    let front = hot::PositionContext {
-        behind: false,
-        front: true,
-        night: false,
-    };
-    let side = hot::PositionContext {
-        behind: false,
-        front: false,
-        night: false,
-    };
-    let behind = hot::PositionContext {
-        behind: true,
-        front: false,
-        night: false,
-    };
-    let night_front = hot::PositionContext {
-        behind: false,
-        front: true,
-        night: true,
-    };
-    let base_80_100 = 0.5085375171909481;
-    assert_close(hot::hit_chance(80.0, 100.0, front, 0.0), base_80_100, "hitChance front");
-    assert_close(hot::hit_chance(80.0, 100.0, side, 0.0), base_80_100 * 1.2, "hitChance side");
-    assert_close(hot::hit_chance(80.0, 100.0, behind, 0.0), base_80_100 * 1.3, "hitChance behind");
-    assert_close(hot::hit_chance(80.0, 100.0, night_front, 0.0), base_80_100, "hitChance night");
-    assert_close(hot::hit_chance(20.0, 20.0, front, 0.0), 0.9084615384615383, "hitChance equal");
-    assert_close(hot::hit_chance(20.0, 20.0, front, -300.0), 0.45423076923076915, "hitChance uphill");
-    assert_close(hot::hit_chance(20.0, 20.0, front, 700.0), 0.45423076923076915, "hitChance downhill");
-    assert_close(hot::hit_chance(0.0, 500.0, front, 0.0), 0.30, "hitChance min clamp");
-    assert_close(hot::hit_chance(200.0, 0.0, front, 0.0), 0.98, "hitChance max clamp");
+    for case in arr(combat, "hitChance") {
+        let ctx = hot::PositionContext {
+            behind: b(case, "behind"),
+            front: b(case, "front"),
+            night: b(case, "night"),
+        };
+        assert_close(
+            hot::hit_chance(f(case, "accuracy"), f(case, "evasion"), ctx, f(case, "zDiff")),
+            f(case, "expected"),
+            &format!(
+                "hitChance acc={} eva={} ctx={} zDiff={}",
+                f(case, "accuracy"),
+                f(case, "evasion"),
+                s(case, "context"),
+                f(case, "zDiff")
+            ),
+        );
+    }
     for case in arr(combat, "rollCritical") {
         assert_eq!(
             hot::roll_critical(f(case, "critical"), f(case, "roll")),

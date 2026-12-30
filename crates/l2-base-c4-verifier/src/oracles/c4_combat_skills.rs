@@ -1084,19 +1084,164 @@ fn check_4_7_cast_interrupt_maxhp_and_level(
         // Keep Sword of Revolution equipped on Lv45 Warrior for the low-chance control:
         // Under C4 cast-break rules, ~80 dmg vs Lv60 Mystic (MEN 25, maxHp 1278) satisfies
         // 60 + 25*0.125 - 45 = 18.125 >= 6.26%, yielding the 5% floor interrupt chance per hit.
-        // Fail only if >=2 of the 3 attempts cancel (~2.7% false-positive rate for 2 hits at ~9.75%/attempt).
+        // Run 20 strictly single-hit HP-damaging samples; fail if >=5 cancel:
+        // - At true p=0.05: P(X>=5 | n=20) = 0.26% false-positive rate.
+        // - At buggy p=0.30: P(X>=5 | n=20) = 76.2% detection power (99.4% at p=0.50).
+        const TINY_HIT_TARGET_SAMPLES: usize = 20;
+        const TINY_HIT_MAX_ATTEMPTS: usize = 40;
+        const TINY_HIT_FAIL_CANCELS: usize = 5;
+        let caster_max_hp = latest_user_info_for(&caster, caster_id, 0)
+            .map(|u| u.max_hp.max(1) as u32)
+            .unwrap_or(1278);
+        let hitter_max_hp = latest_user_info_for(&hitter, hitter_id, 0)
+            .map(|u| u.max_hp.max(1) as u32)
+            .unwrap_or(1000);
+        let caster_skills = fetch_known_skill_ids(&mut caster, timeout).unwrap_or_default();
+        let self_heal_skill = if caster_skills.contains(&1216) {
+            Some(1216)
+        } else if caster_skills.contains(&1011) {
+            Some(1011)
+        } else {
+            None
+        };
+        let target_heal_skill = if caster_skills.contains(&1011) {
+            Some(1011)
+        } else if caster_skills.contains(&1015) {
+            Some(1015)
+        } else {
+            None
+        };
         select_target(&mut caster, hitter_id, OPEN_SPOT.0 + 35, OPEN_SPOT.1, OPEN_SPOT.2, timeout)?;
         select_target(&mut hitter, caster_id, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, timeout)?;
-        let mut saw_hp_drop_without_cancel = false;
+        let mut tiny_samples = 0usize;
         let mut tiny_cancels = 0usize;
         let mut last_tiny_diag = String::new();
-        for attempt in 0..3 {
-            if attempt > 0 {
-                std::thread::sleep(Duration::from_millis(6200));
-                // Re-strip CP if regen refilled it between attempts.
-                let hp_pre = latest_actor_hp(&caster, caster_id, 0).unwrap_or(1200);
-                let re_deadline = std::time::Instant::now() + Duration::from_secs(6);
-                while std::time::Instant::now() < re_deadline {
+        let mut next_cast_ready_at = Instant::now();
+        for attempt in 0..TINY_HIT_MAX_ATTEMPTS {
+            if tiny_samples >= TINY_HIT_TARGET_SAMPLES {
+                break;
+            }
+            if let Some(mp_now) = latest_actor_mp(&caster, caster_id, 0)
+                && mp_now < 150
+            {
+                let _ = admin_restore_mp(&mut caster, caster_id, timeout);
+            }
+            if let Some(h_hp) = latest_actor_hp(&hitter, hitter_id, 0)
+                && h_hp.saturating_mul(2) < hitter_max_hp
+                && let Some(heal_id) = target_heal_skill
+            {
+                let _ = select_target(&mut caster, hitter_id, OPEN_SPOT.0 + 35, OPEN_SPOT.1, OPEN_SPOT.2, timeout);
+                let seq_hh = caster.next_seq();
+                if caster.skill_use(heal_id, false, false).is_ok() {
+                    let _ = caster.wait_packet(seq_hh, Duration::from_secs(4), |p| p.opcode == Some(0x76));
+                    caster.pump(Duration::from_millis(200));
+                }
+            }
+            if let Some(c_hp) = latest_actor_hp(&caster, caster_id, 0)
+                && c_hp.saturating_mul(2) < caster_max_hp
+                && let Some(heal_id) = self_heal_skill
+            {
+                if heal_id == 1011 {
+                    let _ = select_target(&mut caster, caster_id, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, timeout);
+                }
+                let seq_ch = caster.next_seq();
+                if caster.skill_use(heal_id, false, false).is_ok() {
+                    let _ = caster.wait_packet(seq_ch, Duration::from_secs(4), |p| p.opcode == Some(0x76));
+                    caster.pump(Duration::from_millis(200));
+                }
+                let _ = select_target(&mut caster, hitter_id, OPEN_SPOT.0 + 35, OPEN_SPOT.1, OPEN_SPOT.2, timeout);
+            }
+            let now = Instant::now();
+            if next_cast_ready_at > now {
+                std::thread::sleep(next_cast_ready_at - now);
+            }
+            caster.pump(Duration::from_millis(100));
+            let hp_before_tiny = latest_actor_hp(&caster, caster_id, 0)
+                .ok_or("missing caster HP before tiny-hit cast")?;
+            let mut cast_started = None;
+            let cast_deadline = Instant::now() + Duration::from_secs(8);
+            while Instant::now() < cast_deadline {
+                let seq_try = caster.next_seq();
+                caster.skill_use(1177, true, false)?;
+                match caster.wait_packet(seq_try, Duration::from_millis(1200), |p| {
+                    p.opcode == Some(0x25)
+                        || (p.opcode == Some(0x48)
+                            && decode_magic_skill_use(&p.body).is_ok_and(|m| m.skill_id == 1177))
+                }) {
+                    Ok(pkt) if pkt.opcode == Some(0x48) => {
+                        cast_started = Some((seq_try, pkt));
+                        break;
+                    }
+                    Ok(_) => {
+                        std::thread::sleep(Duration::from_millis(250));
+                    }
+                    Err(_) => {
+                        std::thread::sleep(Duration::from_millis(150));
+                    }
+                }
+            }
+            let (seq_tiny, cast_pkt) = cast_started
+                .ok_or_else(|| format!("tiny-hit control cast 1177 did not emit 0x48 (attempt={attempt})"))?;
+            let cast_started_at = Instant::now();
+            let (hit_time_ms, reuse_ms) = decode_magic_skill_use(&cast_pkt.body)
+                .map(|m| {
+                    (
+                        u64::try_from(m.hit_time_ms.max(0)).unwrap_or(4000).clamp(500, 8000),
+                        u64::try_from(m.reuse_ms.max(0)).unwrap_or(6000).clamp(500, 6500),
+                    )
+                })
+                .unwrap_or((4000, 6000));
+            next_cast_ready_at = cast_started_at + Duration::from_millis(reuse_ms + 150);
+
+            // Strictly single swing: stop auto-attack as soon as HP drops, 0x49 fires, or cast ends.
+            let _ = select_target(&mut hitter, caster_id, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, timeout);
+            hitter.attack(caster_id, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, true)?;
+            let hit_deadline = Instant::now() + Duration::from_millis(hit_time_ms + 2000);
+            let mut saw_hp_drop = false;
+            let mut tiny_canceled = false;
+            let mut tiny_completed = false;
+            let mut stopped_swing = false;
+            while Instant::now() < hit_deadline {
+                caster.pump(Duration::from_millis(80));
+                hitter.pump(Duration::from_millis(20));
+                if !saw_hp_drop
+                    && latest_actor_hp(&caster, caster_id, seq_tiny).is_some_and(|h| h < hp_before_tiny)
+                {
+                    saw_hp_drop = true;
+                }
+                if !tiny_canceled && caster.packets_from(seq_tiny).any(|p| p.opcode == Some(0x49)) {
+                    tiny_canceled = true;
+                }
+                if !tiny_completed && caster.packets_from(seq_tiny).any(|p| p.opcode == Some(0x76)) {
+                    tiny_completed = true;
+                }
+                if !stopped_swing && (saw_hp_drop || tiny_canceled || tiny_completed) {
+                    let _ = stop_auto_attack(&mut hitter, OPEN_SPOT);
+                    stopped_swing = true;
+                }
+                if tiny_canceled || tiny_completed {
+                    break;
+                }
+            }
+            if !stopped_swing {
+                let _ = stop_auto_attack(&mut hitter, OPEN_SPOT);
+            }
+            caster.pump(Duration::from_millis(200));
+            let hp_after_tiny = latest_actor_hp(&caster, caster_id, seq_tiny).unwrap_or(hp_before_tiny);
+            if !tiny_canceled && caster.packets_from(seq_tiny).any(|p| p.opcode == Some(0x49)) {
+                tiny_canceled = true;
+            }
+            if hp_after_tiny < hp_before_tiny {
+                saw_hp_drop = true;
+            }
+            last_tiny_diag = format!(
+                "attempt={attempt}, samples={tiny_samples}, cancels={tiny_cancels}, hp={hp_before_tiny}->{hp_after_tiny}, completed={tiny_completed}, canceled={tiny_canceled}"
+            );
+            if !saw_hp_drop && !tiny_canceled {
+                // Likely CP regen absorbed the swing or the swing missed; re-strip CP before retrying.
+                let hp_pre = latest_actor_hp(&caster, caster_id, 0).unwrap_or(hp_before_tiny);
+                let re_deadline = Instant::now() + Duration::from_secs(6);
+                while Instant::now() < re_deadline {
                     hitter.attack(caster_id, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, true)?;
                     hitter.pump(Duration::from_millis(200));
                     caster.pump(Duration::from_millis(300));
@@ -1104,45 +1249,24 @@ fn check_4_7_cast_interrupt_maxhp_and_level(
                         break;
                     }
                 }
-            }
-            caster.pump(Duration::from_millis(150));
-            let hp_before_tiny = latest_actor_hp(&caster, caster_id, 0)
-                .ok_or("missing caster HP before tiny-hit cast")?;
-            let seq_tiny = caster.next_seq();
-            caster.skill_use(1177, true, false)?;
-            caster
-                .wait_packet(seq_tiny, Duration::from_secs(6), |p| {
-                    p.opcode == Some(0x48)
-                        && decode_magic_skill_use(&p.body).is_ok_and(|m| m.skill_id == 1177)
-                })
-                .map_err(|e| format!("tiny-hit control cast 1177 did not emit 0x48: {e}"))?;
-            let _ = select_target(&mut hitter, caster_id, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, timeout);
-            hitter.attack(caster_id, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, true)?;
-            caster.pump(Duration::from_millis(1000));
-            hitter.attack(caster_id, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, true)?;
-            let tiny_completed = caster
-                .wait_packet(seq_tiny, Duration::from_secs(6), |p| p.opcode == Some(0x76))
-                .is_ok();
-            caster.pump(Duration::from_millis(500));
-            let hp_after_tiny = latest_actor_hp(&caster, caster_id, seq_tiny).unwrap_or(hp_before_tiny);
-            let tiny_canceled = caster.packets_from(seq_tiny).any(|p| p.opcode == Some(0x49));
-            let _ = stop_auto_attack(&mut hitter, OPEN_SPOT);
-            last_tiny_diag = format!("attempt={attempt}, hp={hp_before_tiny}->{hp_after_tiny}, completed={tiny_completed}, canceled={tiny_canceled}");
-            if tiny_canceled {
-                tiny_cancels += 1;
-                if tiny_cancels >= 2 {
-                    gaps.push(format!("tiny_hit_repeatedly_interrupted_lv60_caster_with_0x49(cancels={tiny_cancels},{last_tiny_diag})"));
-                    break;
-                }
+                let _ = stop_auto_attack(&mut hitter, OPEN_SPOT);
                 continue;
             }
-            if hp_after_tiny < hp_before_tiny && tiny_completed {
-                saw_hp_drop_without_cancel = true;
-                break;
+            tiny_samples += 1;
+            if tiny_canceled {
+                tiny_cancels += 1;
+                if tiny_cancels >= TINY_HIT_FAIL_CANCELS {
+                    gaps.push(format!(
+                        "tiny_hit_repeatedly_interrupted_lv60_caster_with_0x49(cancels={tiny_cancels}/{tiny_samples},{last_tiny_diag})"
+                    ));
+                    break;
+                }
             }
         }
-        if !saw_hp_drop_without_cancel && tiny_cancels < 2 {
-            gaps.push(format!("tiny_hit_control_did_not_verify_hp_drop_and_0x76({last_tiny_diag})"));
+        if tiny_samples < TINY_HIT_TARGET_SAMPLES && tiny_cancels < TINY_HIT_FAIL_CANCELS {
+            gaps.push(format!(
+                "tiny_hit_control_insufficient_samples(samples={tiny_samples}/{TINY_HIT_TARGET_SAMPLES},cancels={tiny_cancels},{last_tiny_diag})"
+            ));
         }
 
         // Heavy non-lethal damage (>50% maxHp) MUST interrupt Lv35 caster (use fresh hitter2 to avoid combat-stance class-change lock).
@@ -11132,6 +11256,122 @@ fn toggle_equip_and_read(
     decode_user_info_extras(&pkt.body)
 }
 
+fn decode_user_info_cur_load(buf: &[u8]) -> Result<i32, String> {
+    if buf.first() != Some(&0x04) {
+        return Err("UserInfo opcode mismatch".to_string());
+    }
+    let mut pos = 1 + 16; // opcode + x,y,z,boat
+    if pos + 4 > buf.len() {
+        return Err("UserInfo truncated before actor_id".to_string());
+    }
+    pos += 4; // actor_id
+    while pos + 2 <= buf.len() {
+        let code = u16::from_le_bytes([buf[pos], buf[pos + 1]]);
+        pos += 2;
+        if code == 0 {
+            break;
+        }
+    }
+    let slice = buf
+        .get(pos + 16 * 4..pos + 17 * 4)
+        .ok_or_else(|| format!("UserInfo truncated at cur_load byte {}", pos + 16 * 4))?;
+    Ok(i32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
+}
+
+fn wait_weight_penalty(
+    c: &mut C4WireClient,
+    seq: u64,
+    expected: i32,
+    label: &str,
+    timeout: Duration,
+) -> Result<(), String> {
+    c.wait_packet(seq, timeout, |p| {
+        p.opcode == Some(0xf3)
+            && decode_etc_status_update(&p.body).is_ok_and(|vals| vals[1] == expected)
+    })
+    .map(|_| ())
+    .map_err(|e| format!("{label}: expected EtcStatusUpdate weight_penalty={expected}: {e}"))
+}
+
+/// Loads `c` via Wooden Arrows (`17`, mass=6) into the overlap window where the partial set
+/// hits Weight Penalty grade 1 (`> 0.5 * max_load_partial`) while the full set's `+5759`
+/// `p_weight_penalty` threshold offset clears it back to grade 0, then verifies removing
+/// `set_piece_oid` restores grade 1 and drops the temporary arrows.
+/// Caller must invoke with `set_piece_oid` currently unequipped (partial set).
+fn verify_weight_penalty_shift(
+    c: &mut C4WireClient,
+    char_name: &str,
+    set_piece_oid: i32,
+    max_load_partial: i32,
+    max_load_full: i32,
+    label: &str,
+    timeout: Duration,
+) -> Result<(), String> {
+    let cur_load = c
+        .packets_from(0)
+        .filter(|p| p.opcode == Some(0x04))
+        .last()
+        .ok_or_else(|| format!("{label}: missing UserInfo before weight penalty check"))
+        .and_then(|p| decode_user_info_cur_load(&p.body))?;
+    let t1_partial = f64::from(max_load_partial) * 0.5;
+    let t1_full = f64::from(max_load_full) * 0.5 + 5759.0;
+    let target_load = t1_partial + 500.0;
+    if target_load + 12.0 >= t1_full {
+        return Err(format!(
+            "{label}: weight penalty window invalid (t1_partial={t1_partial:.1}, t1_full={t1_full:.1})"
+        ));
+    }
+    if f64::from(cur_load) >= target_load {
+        return Err(format!(
+            "{label}: cur_load {cur_load} already exceeds target_load {target_load:.1}"
+        ));
+    }
+    let arrows = (round_i32(target_load) - cur_load + 5) / 6;
+    open_admin_panel(c, timeout)?;
+    let seq_give = c.next_seq();
+    c.bypass(&format!("admin-give-item {char_name} 17 {arrows}"))?;
+    let inv_pkt = c
+        .wait_packet(seq_give, timeout, |p| p.opcode == Some(0x1b))
+        .map_err(|e| format!("{label}: admin-give-item 17 {arrows} wait 0x1b: {e}"))?;
+    let arrows_oid = decode_items_list(&inv_pkt.body)
+        .map_err(|e| format!("{label}: decode ItemsList: {e}"))?
+        .items
+        .iter()
+        .find(|it| it.item_id == 17)
+        .map(|it| it.object_id)
+        .ok_or_else(|| format!("{label}: granted Wooden Arrows (17) missing from ItemsList"))?;
+    let ui_loaded = c
+        .wait_packet(seq_give, timeout, |p| p.opcode == Some(0x04))
+        .map_err(|e| format!("{label}: wait UserInfo after arrow grant: {e}"))?;
+    let loaded = decode_user_info_cur_load(&ui_loaded.body)?;
+    if f64::from(loaded) <= t1_partial || f64::from(loaded) >= t1_full {
+        return Err(format!(
+            "{label}: loaded weight {loaded} outside ({t1_partial:.1}, {t1_full:.1})"
+        ));
+    }
+    wait_weight_penalty(c, seq_give, 1, &format!("{label}_partial_loaded"), timeout)?;
+
+    // Completing the set adds p_weight_penalty (+5759) -> penalty clears (1 -> 0).
+    let seq_eq = c.next_seq();
+    c.use_item(set_piece_oid)?;
+    wait_weight_penalty(c, seq_eq, 0, &format!("{label}_full_clears_penalty"), timeout)?;
+
+    // Breaking the set removes p_weight_penalty (+5759) -> penalty returns (0 -> 1).
+    let seq_un = c.next_seq();
+    c.use_item(set_piece_oid)?;
+    wait_weight_penalty(c, seq_un, 1, &format!("{label}_broken_restores_penalty"), timeout)?;
+
+    // Clean up temporary Wooden Arrows so subsequent sets start unencumbered.
+    let (ax, ay, az) = c.actor_loc();
+    let seq_drop = c.next_seq();
+    c.drop_item(arrows_oid, arrows, ax, ay, az)?;
+    let _ = c
+        .wait_packet(seq_drop, timeout, |p| p.opcode == Some(0x1b))
+        .map_err(|e| format!("{label}: wait ItemsList after dropping arrows: {e}"))?;
+    wait_weight_penalty(c, seq_drop, 0, &format!("{label}_arrows_dropped"), timeout)?;
+    Ok(())
+}
+
 fn assert_set_skills(
     c: &mut C4WireClient,
     expected_present: &[i32],
@@ -11242,6 +11482,16 @@ fn check_armor_set_bonuses_live(
         }
         assert_set_skills(&mut c, &[], &[3512, 3546], "comp_broken", timeout)?;
         unequip_all(&mut c, &[comp[0], comp[2]])?;
+        // Drop bulky retired chest pieces (Mithril 8670 + Composite 10980) so carried load stays
+        // below 50% maxLoad when testing Majestic and Draconic p_weight_penalty (+5759) shifts.
+        let (dx, dy, dz) = c.actor_loc();
+        for oid in [mith[0], comp[0]] {
+            let seq_d = c.next_seq();
+            c.drop_item(oid, 1, dx, dy, dz)?;
+            let _ = c
+                .wait_packet(seq_d, timeout, |p| p.opcode == Some(0x1b))
+                .map_err(|e| format!("drop retired armor {oid}: {e}"))?;
+        }
         verified.push("C:Composite+Shield(3512,3546)");
 
         // 4. B-grade Avadon Robe Set (2406, 2415, 5716, 5732 -> 3523: pDefMul 1.0547, castSpdMul 1.15)
@@ -11298,9 +11548,19 @@ fn check_armor_set_bonuses_live(
         if maj_sw_f.p_atk != maj_sw_p.p_atk {
             return Err(format!("majestic sword erroneously received pAtk bonus: full {} vs partial {}", maj_sw_f.p_atk, maj_sw_p.p_atk));
         }
+        // `maj[3]` is currently unequipped (partial): verify p_weight_penalty (+5759) clears and restores penalty.
+        verify_weight_penalty_shift(
+            &mut c,
+            CHAR_1,
+            maj[3],
+            maj_bow_p_load,
+            maj_bow_f_load,
+            "majestic",
+            timeout,
+        )?;
         unequip_all(&mut c, &[maj[0], maj[1], maj[2], sword])?;
         let _ = toggle_equip_and_read(&mut c, bow, timeout)?;
-        verified.push("A:MajesticLight+BowCond(3539)");
+        verified.push("A:MajesticLight+BowCond+WeightPenalty(3539)");
 
         // 6. S-grade Draconic Leather Set (6379, 6382, 6380, 6381 -> 3555)
         let dra = buy_set(&mut c, "armor-s", &[6379, 6380, 6381, 6382])?;
@@ -11331,8 +11591,18 @@ fn check_armor_set_bonuses_live(
             return Err("draconic_removed did not revert".to_string());
         }
         assert_set_skills(&mut c, &[], &[3555], "draconic_removed", timeout)?;
+        // `dra[3]` is currently unequipped (partial): verify p_weight_penalty (+5759) clears and restores penalty.
+        verify_weight_penalty_shift(
+            &mut c,
+            CHAR_1,
+            dra[3],
+            dra_p_load,
+            dra_f_load,
+            "draconic",
+            timeout,
+        )?;
         unequip_all(&mut c, &dra[..3])?;
-        verified.push("S:Draconic(3555)");
+        verified.push("S:Draconic+WeightPenalty(3555)");
 
         // 7. S-grade Imperial Crusader Heavy + Shield (6373,6374,6378,6375,6376 -> 3553; shield 6377 -> 3554)
         let ic = buy_set(&mut c, "armor-s", &[6373, 6374, 6375, 6376, 6378, 6377])?;

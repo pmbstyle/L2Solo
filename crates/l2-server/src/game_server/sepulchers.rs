@@ -41,7 +41,6 @@ pub(super) const NPC_WIGOTH_GHOST_B: u32 = 8454;
 pub(super) const NPC_EL_LORD_CHAMBER_GHOST: u32 = 13187;
 pub(super) const NPC_EL_CHAMBER_GHOST: u32 = 13188;
 pub(super) const NPC_KEYBOX_BASIC: u32 = 8455;
-#[cfg(test)]
 pub(super) const NPC_HALISHA_TREASUREBOX: u32 = 13091;
 
 pub(super) const SEPULCHER_MIN_PARTY_SIZE: usize = 4;
@@ -203,6 +202,8 @@ pub(super) struct SepulcherState {
     pub wings: [Option<SepulcherRun>; NUM_WINGS],
     pub npc_to_wing: HashMap<u32, usize>,
     pub pending_wipe_exits: Vec<usize>,
+    pub pending_key_confiscations: Vec<i64>,
+    pub pending_keybox_checks: Vec<usize>,
     pub next_tick_ms: i64,
     pub aoi_radius: f64,
     pub show_monster_level: bool,
@@ -282,8 +283,10 @@ fn is_lock_id(npc_self_id: u32) -> bool {
     WINGS.iter().any(|w| w.locks.contains(&npc_self_id))
 }
 
-pub(super) fn is_halisha_or_saga_sepulcher_boss(self_id: u32) -> bool {
-    goblet_for_halisha(self_id).is_some() || (13047..=13054).contains(&self_id)
+pub(super) fn allows_sepulcher_kill_rewards(self_id: u32) -> bool {
+    goblet_for_halisha(self_id).is_some()
+        || (13047..=13054).contains(&self_id)
+        || self_id == NPC_HALISHA_TREASUREBOX
 }
 
 fn goblet_for_halisha(self_id: u32) -> Option<u32> {
@@ -1101,6 +1104,11 @@ pub(super) fn exit_wing(
     let Some(run) = state.sim.sepulchers.wings[wing_idx].take() else {
         return false;
     };
+    state
+        .sim
+        .sepulchers
+        .pending_keybox_checks
+        .retain(|&w| w != wing_idx);
     if !run.spawned_npcs.is_empty() {
         despawn_npc_ids(state, &run.spawned_npcs, outbound);
     }
@@ -1325,7 +1333,12 @@ pub(super) fn on_npc_talk_sepulcher(
         }
         let aoi = state.sim.sepulchers.eff_aoi_radius();
         let show_lvl = state.sim.sepulchers.show_monster_level;
-        spawn_room_lock(world_data, state, wing_idx, stage, aoi, show_lvl, outbound);
+        if state.sim.sepulchers.wings[wing_idx]
+            .as_ref()
+            .is_some_and(|r| r.lock_npc_id.is_none())
+        {
+            spawn_room_lock(world_data, state, wing_idx, stage, aoi, show_lvl, outbound);
+        }
         let members = state.sim.sepulchers.wings[wing_idx]
             .as_ref()
             .map(|r| r.members.clone())
@@ -1370,8 +1383,21 @@ pub(super) fn on_npc_talk_sepulcher(
                         })
                 });
             if let Err(msg) = debit_res {
+                let mut notice = msg.to_string();
+                if msg == "You need a Chapel Key to open this gate." {
+                    drain_pending_chapel_key_recovery(world_data, store, state, outbound);
+                    if ensure_chapel_key_box_after_key_loss(
+                        world_data,
+                        store,
+                        state,
+                        wing_idx,
+                        outbound,
+                    ) {
+                        notice.push_str("<br>A Key Box has reappeared in the chamber.");
+                    }
+                }
                 let html = format!(
-                    "<html><body><font color=\"LEVEL\">Gatekeeper Lock</font><br>{msg}</body></html>"
+                    "<html><body><font color=\"LEVEL\">Gatekeeper Lock</font><br>{notice}</body></html>"
                 );
                 send_npc_html(&mut state.sessions, conn_id, npc_object_id, &html, outbound);
                 return true;
@@ -1408,7 +1434,173 @@ pub(super) fn on_npc_talk_sepulcher(
     false
 }
 
+fn character_item_count(
+    store: &Arc<Mutex<WorldStore>>,
+    char_id: i64,
+    item_self_id: u32,
+) -> Result<i64, String> {
+    let st = store
+        .lock()
+        .map_err(|err| format!("store lock poisoned: {err}"))?;
+    let total = st
+        .character_by_id(char_id)
+        .map(|ch| {
+            ch.items
+                .iter()
+                .filter(|it| it.self_id == item_self_id && it.amount > 0)
+                .map(|it| it.amount)
+                .sum()
+        })
+        .unwrap_or(0);
+    Ok(total)
+}
+
+/// Removes all `ITEM_CHAPEL_KEY` (`7260`) stacks held by `char_id` and refreshes
+/// inventory packets when online. Returns the confiscated key count.
+pub(super) fn confiscate_chapel_keys_from_char(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    char_id: i64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> i64 {
+    let qty = match character_item_count(store, char_id, ITEM_CHAPEL_KEY) {
+        Ok(n) if n > 0 => n,
+        Ok(_) => return 0,
+        Err(err) => {
+            eprintln!("[sepulchers] failed to count Chapel Key for char={char_id}: {err}");
+            return 0;
+        }
+    };
+    let debit_res = store
+        .lock()
+        .map_err(|err| format!("store lock poisoned: {err}"))
+        .and_then(|mut st| {
+            st.debit_items_multi(&[(char_id, ITEM_CHAPEL_KEY, qty)])
+                .map_err(|err| err.to_string())
+        });
+    if let Err(err) = debit_res {
+        eprintln!("[sepulchers] failed to confiscate Chapel Key(s) from char={char_id}: {err}");
+        return 0;
+    }
+    if let Some(&conn_id) = state.char_to_conn.get(&char_id) {
+        refresh_actor_equipment_and_stats(
+            world_data,
+            store,
+            state,
+            conn_id,
+            false,
+            false,
+            true,
+            outbound,
+        );
+    }
+    qty
+}
+
+/// Respawns the current room's Key Box during stages `0..=3` if the Gatekeeper Lock is
+/// already spawned, no Key Box is active, and no remaining wing member holds a Chapel Key.
+pub(super) fn ensure_chapel_key_box_after_key_loss(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    wing_idx: usize,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    if wing_idx >= NUM_WINGS {
+        return false;
+    }
+    let Some((stage, members)) = state.sim.sepulchers.wings[wing_idx].as_ref().and_then(|r| {
+        (r.stage < 4
+            && r.lock_npc_id.is_some()
+            && r.keybox_npc_id.is_none()
+            && !r.members.is_empty())
+        .then(|| (r.stage, r.members.clone()))
+    }) else {
+        return false;
+    };
+    for mid in &members {
+        match character_item_count(store, *mid, ITEM_CHAPEL_KEY) {
+            Ok(n) if n > 0 => return false,
+            Ok(_) => {}
+            Err(err) => {
+                eprintln!(
+                    "[sepulchers] skipping Key Box respawn in wing={wing_idx}; char={mid}: {err}"
+                );
+                return false;
+            }
+        }
+    }
+    let aoi = state.sim.sepulchers.eff_aoi_radius();
+    let show_lvl = state.sim.sepulchers.show_monster_level;
+    spawn_room_keybox_or_dukes_lock(world_data, state, wing_idx, stage, aoi, show_lvl, outbound);
+    true
+}
+
+fn queue_chapel_key_recovery(
+    state: &mut WorldState,
+    wing_idx: usize,
+    departing_char_id: i64,
+    check_keybox: bool,
+) {
+    let should_confiscate = state
+        .sim
+        .sepulchers
+        .wings[wing_idx]
+        .as_ref()
+        .is_some_and(|r| r.stage < 4);
+    let should_check_box = check_keybox
+        && state.sim.sepulchers.wings[wing_idx]
+            .as_ref()
+            .is_some_and(|r| r.stage < 4 && r.lock_npc_id.is_some() && r.keybox_npc_id.is_none());
+    if should_confiscate
+        && !state
+            .sim
+            .sepulchers
+            .pending_key_confiscations
+            .contains(&departing_char_id)
+    {
+        state
+            .sim
+            .sepulchers
+            .pending_key_confiscations
+            .push(departing_char_id);
+    }
+    if should_check_box
+        && !state
+            .sim
+            .sepulchers
+            .pending_keybox_checks
+            .contains(&wing_idx)
+    {
+        state.sim.sepulchers.pending_keybox_checks.push(wing_idx);
+    }
+}
+
+/// Drains deferred Chapel Key confiscations and Key Box checks queued by kick/disconnect paths.
+pub(super) fn drain_pending_chapel_key_recovery(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if !state.sim.sepulchers.pending_key_confiscations.is_empty() {
+        let chars = std::mem::take(&mut state.sim.sepulchers.pending_key_confiscations);
+        for cid in chars {
+            let _ = confiscate_chapel_keys_from_char(world_data, store, state, cid, outbound);
+        }
+    }
+    if !state.sim.sepulchers.pending_keybox_checks.is_empty() {
+        let wings = std::mem::take(&mut state.sim.sepulchers.pending_keybox_checks);
+        for wing_idx in wings {
+            let _ = ensure_chapel_key_box_after_key_loss(world_data, store, state, wing_idx, outbound);
+        }
+    }
+}
+
 fn depart_char_from_wing(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     char_id: i64,
     dest: (i32, i32, i32),
@@ -1417,13 +1609,17 @@ fn depart_char_from_wing(
     outbound: &mut Vec<OutboundCmd>,
 ) {
     if let Some(wing_idx) = state.sim.sepulchers.wing_for_char(char_id) {
-        let remaining = {
+        let (stage, remaining) = {
             let Some(run) = state.sim.sepulchers.wings[wing_idx].as_mut() else {
                 return;
             };
+            let stage = run.stage;
             run.members.retain(|&m| m != char_id);
-            run.members.clone()
+            (stage, run.members.clone())
         };
+        if stage < 4 {
+            let _ = confiscate_chapel_keys_from_char(world_data, store, state, char_id, outbound);
+        }
         let should_close =
             remaining.is_empty() || !wing_has_online_living_member(state, &remaining);
         if move_char_to(state, char_id, dest, outbound) {
@@ -1436,6 +1632,14 @@ fn depart_char_from_wing(
                 aoi,
                 show_lvl,
                 "The Sepulcher party has departed and the chamber is resetting.",
+                outbound,
+            );
+        } else if stage < 4 {
+            let _ = ensure_chapel_key_box_after_key_loss(
+                world_data,
+                store,
+                state,
+                wing_idx,
                 outbound,
             );
         }
@@ -1513,7 +1717,7 @@ pub(super) fn handle_bypass_sepulcher(
                 queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
                 return;
             }
-            depart_char_from_wing(state, char_id, SEPULCHER_HUB_COORDS, aoi, show_lvl, outbound);
+            depart_char_from_wing(&runtime.world_data, &runtime.store, state, char_id, SEPULCHER_HUB_COORDS, aoi, show_lvl, outbound);
         }
         "tp_hub" => {
             if !matches!(
@@ -1523,7 +1727,7 @@ pub(super) fn handle_bypass_sepulcher(
                 queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
                 return;
             }
-            depart_char_from_wing(state, char_id, SEPULCHER_HUB_COORDS, aoi, show_lvl, outbound);
+            depart_char_from_wing(&runtime.world_data, &runtime.store, state, char_id, SEPULCHER_HUB_COORDS, aoi, show_lvl, outbound);
         }
         "tp_outer" => {
             if !matches!(npc_self, NPC_WIGOTH_GHOST_B | NPC_EL_CHAMBER_GHOST) {
@@ -1531,6 +1735,8 @@ pub(super) fn handle_bypass_sepulcher(
                 return;
             }
             depart_char_from_wing(
+                &runtime.world_data,
+                &runtime.store,
                 state,
                 char_id,
                 IMPERIAL_TOMB_OUTER_COORDS,
@@ -1544,7 +1750,7 @@ pub(super) fn handle_bypass_sepulcher(
                 queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
                 return;
             }
-            depart_char_from_wing(state, char_id, WALL_OF_ARGOS_COORDS, aoi, show_lvl, outbound);
+            depart_char_from_wing(&runtime.world_data, &runtime.store, state, char_id, WALL_OF_ARGOS_COORDS, aoi, show_lvl, outbound);
         }
         _ => {
             queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
@@ -1931,6 +2137,7 @@ pub(super) fn on_party_member_removed(
     }
     let empty_or_wiped =
         remaining.is_empty() || !wing_has_online_living_member(state, &remaining);
+    queue_chapel_key_recovery(state, wing_idx, removed_char_id, !empty_or_wiped);
     if empty_or_wiped {
         if move_char_to(state, removed_char_id, SEPULCHER_HUB_COORDS, outbound) {
             refresh_all_aoi(state, aoi, show_lvl, outbound);
@@ -1982,6 +2189,7 @@ pub(super) fn on_session_removed(state: &mut WorldState, conn_id: u64) {
                         .is_some_and(|s| (s.flags & FLAG_ALIVE) != 0)
             })
     };
+    queue_chapel_key_recovery(state, wing_idx, char_id, !should_wipe);
     if should_wipe && !state.sim.sepulchers.pending_wipe_exits.contains(&wing_idx) {
         state.sim.sepulchers.pending_wipe_exits.push(wing_idx);
     }
@@ -3179,6 +3387,104 @@ mod tests {
         assert!(
             !state.geodata.can_walk_straight(west, east),
             "re-closed sepulcher door must restore movement barrier"
+        );
+    }
+
+    #[test]
+    fn chapel_key_loss_on_exit_kick_disconnect_and_lock_talk_respawns_keybox() {
+        let (_tmp, rt, members, pid) = setup_runtime("chapel-key-recovery");
+        let [c1, c2, c3, c4] = members;
+        let mut state = rt.state.lock().unwrap();
+        let mut out = Vec::new();
+        let (rx, ry, rz) = WINGS[0].room_centers[0];
+        for cid in members {
+            let _ = state
+                .hot_world
+                .set_position(cid as u32, rx as f32, ry as f32, rz as f32);
+        }
+        let keeper_obj = state
+            .npc_world
+            .npcs
+            .values()
+            .find(|n| n.template.self_id == WINGS[0].keeper_id)
+            .unwrap()
+            .id;
+        state.sim.sepulchers.wings[0] = Some(SepulcherRun {
+            party_id: pid,
+            members: vec![c1, c2, c3, c4],
+            deadline_ms: i64::MAX,
+            stage: 0,
+            wave_variant: None,
+            wave_substage: 0,
+            trigger_npc_id: None,
+            keybox_npc_id: None,
+            lock_npc_id: None,
+            boss_npc_id: None,
+            boss_self_id: None,
+            boss_killed: false,
+            exit_ghost_npc_id: None,
+            wave_alive: HashSet::new(),
+            spawned_npcs: Vec::new(),
+        });
+        spawn_room_keybox_or_dukes_lock(&rt.world_data, &mut state, 0, 0, 2000.0, false, &mut out);
+        let kb1 = state.sim.sepulchers.wings[0].as_ref().unwrap().keybox_npc_id.unwrap();
+        let kb_sid = WINGS[0].keyboxes[0];
+        let lock_sid = WINGS[0].locks[0];
+        assert!(on_npc_talk_sepulcher(&rt.world_data, &rt.store, &mut state, 1, kb1, kb_sid, &mut out));
+        assert_eq!(item_count(&rt.store, c1, ITEM_CHAPEL_KEY), 1);
+        assert!(state.sim.sepulchers.wings[0].as_ref().unwrap().keybox_npc_id.is_none());
+        let lock_oid = state.sim.sepulchers.wings[0].as_ref().unwrap().lock_npc_id.unwrap();
+
+        // Negative control: departing member without key leaves key holder and lock intact (no Key Box respawn).
+        depart_char_from_wing(
+            &rt.world_data, &rt.store, &mut state, c2, SEPULCHER_HUB_COORDS, 2000.0, false, &mut out,
+        );
+        assert_eq!(item_count(&rt.store, c1, ITEM_CHAPEL_KEY), 1);
+        assert!(state.sim.sepulchers.wings[0].as_ref().unwrap().keybox_npc_id.is_none());
+
+        // Add c2 back to wing for kick/disconnect/destroy checks.
+        state.sim.sepulchers.wings[0].as_mut().unwrap().members.push(c2);
+        let _ = state.hot_world.set_position(c2 as u32, rx as f32, ry as f32, rz as f32);
+
+        // Exit by key holder (c1) confiscates key and respawns Key Box while keeping Lock.
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: WINGS[0].keeper_id,
+            object_id: keeper_obj,
+            name: "Conquerors Keeper".to_string(),
+            title: String::new(),
+        });
+        depart_char_from_wing(
+            &rt.world_data, &rt.store, &mut state, c1, SEPULCHER_HUB_COORDS, 2000.0, false, &mut out,
+        );
+        assert_eq!(item_count(&rt.store, c1, ITEM_CHAPEL_KEY), 0);
+        let kb2 = state.sim.sepulchers.wings[0].as_ref().unwrap().keybox_npc_id.expect("Key Box must respawn after key holder exit");
+        assert_eq!(state.sim.sepulchers.wings[0].as_ref().unwrap().lock_npc_id, Some(lock_oid));
+
+        // Kick of key holder (c2) queues & drains confiscation + Key Box respawn.
+        assert!(on_npc_talk_sepulcher(&rt.world_data, &rt.store, &mut state, 2, kb2, kb_sid, &mut out));
+        assert_eq!(item_count(&rt.store, c2, ITEM_CHAPEL_KEY), 1);
+        on_party_member_removed(&mut state, pid, c2, false, &mut out);
+        drain_pending_chapel_key_recovery(&rt.world_data, &rt.store, &mut state, &mut out);
+        assert_eq!(item_count(&rt.store, c2, ITEM_CHAPEL_KEY), 0);
+        let kb3 = state.sim.sepulchers.wings[0].as_ref().unwrap().keybox_npc_id.expect("Key Box must respawn after key holder kick");
+
+        // Disconnect of key holder (c3) queues & drains confiscation + Key Box respawn.
+        assert!(on_npc_talk_sepulcher(&rt.world_data, &rt.store, &mut state, 3, kb3, kb_sid, &mut out));
+        assert_eq!(item_count(&rt.store, c3, ITEM_CHAPEL_KEY), 1);
+        on_session_removed(&mut state, 3);
+        drain_pending_chapel_key_recovery(&rt.world_data, &rt.store, &mut state, &mut out);
+        assert_eq!(item_count(&rt.store, c3, ITEM_CHAPEL_KEY), 0);
+        let kb4 = state.sim.sepulchers.wings[0].as_ref().unwrap().keybox_npc_id.expect("Key Box must respawn after key holder disconnect");
+
+        // Destroy/external loss by remaining member (c4) recovers on Gatekeeper Lock talk.
+        assert!(on_npc_talk_sepulcher(&rt.world_data, &rt.store, &mut state, 4, kb4, kb_sid, &mut out));
+        assert_eq!(item_count(&rt.store, c4, ITEM_CHAPEL_KEY), 1);
+        rt.store.lock().unwrap().debit_items_multi(&[(c4, ITEM_CHAPEL_KEY, 1)]).unwrap();
+        assert_eq!(item_count(&rt.store, c4, ITEM_CHAPEL_KEY), 0);
+        assert!(on_npc_talk_sepulcher(&rt.world_data, &rt.store, &mut state, 4, lock_oid, lock_sid, &mut out));
+        assert!(
+            state.sim.sepulchers.wings[0].as_ref().unwrap().keybox_npc_id.is_some(),
+            "Lock talk without any party key must respawn Key Box"
         );
     }
 }

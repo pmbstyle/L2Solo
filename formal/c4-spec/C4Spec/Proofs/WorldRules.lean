@@ -155,11 +155,18 @@ theorem zoneContainsZ_non_underground_unknown_z :
 theorem zoneContainsZ_underground_known_z_inside :
     zoneContainsZ true true 2 0 4 = true := by decide
 
-theorem giranArena_corner_inside : aabbContains 72496 142272 (-3850) giranArena = true := by decide
+theorem giranArena_corner_inside :
+    aabbContains 72493 142263 (-3850) giranArena = true ∧
+      giranArenaContains 72494 142264 (-3850) = true := by decide
 
-theorem giranArena_upper_corner_inside : aabbContains 73472 143248 (-3350) giranArena = true := by decide
+theorem giranArena_upper_corner_inside :
+    aabbContains 73493 143261 (-3350) giranArena = true ∧
+      giranArenaContains 73492 143260 (-3350) = true := by decide
 
-theorem giranArena_outside_x : aabbContains 73473 142400 (-3700) giranArena = false := by decide
+theorem giranArena_outside_x :
+    aabbContains 73494 142400 (-3700) giranArena = false ∧
+      giranArenaContains 73494 142400 (-3700) = false ∧
+      giranArenaContains 72493 143261 (-3700) = false := by decide
 
 theorem giranArena_outside_z : aabbContains 73000 142400 (-3349) giranArena = false := by decide
 
@@ -866,7 +873,7 @@ theorem aabbContains_iff (x y z : Int) (b : Aabb) :
 
 theorem aabbContains_giranArena_iff (x y z : Int) :
     aabbContains x y z giranArena = true ↔
-      72496 ≤ x ∧ x ≤ 73472 ∧ 142272 ≤ y ∧ y ≤ 143248 ∧ -3850 ≤ z ∧ z ≤ -3350 := by
+      72493 ≤ x ∧ x ≤ 73493 ∧ 142263 ≤ y ∧ y ≤ 143261 ∧ -3850 ≤ z ∧ z ≤ -3350 := by
   unfold giranArena
   rw [aabbContains_iff]
 

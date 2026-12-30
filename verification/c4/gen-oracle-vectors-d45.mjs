@@ -2236,6 +2236,16 @@ export function crossCheckD45({ loadPreCutover, readRepoJson, assertClose, files
       assertClose(actual, v.expected.outcome, "PvpRules.killOutcome " + v.id);
     }
   }
+  const expectedC4PkAwards = {
+    "award-pk0": 240,
+    "award-pk1": 360,
+    "award-pk2": 480,
+    "award-pk4": 720,
+    "award-level-ratio": 240,
+    "award-victim-higher": 240,
+    "award-cap": 12060,
+    "award-negative-pk": 240,
+  };
   for (const v of byRule("karma-pk.json", "karma.pk_state")) {
     if (v.id.startsWith("award-")) {
       const i = v.inputs;
@@ -2244,7 +2254,9 @@ export function crossCheckD45({ loadPreCutover, readRepoJson, assertClose, files
       const jsExpected = Math.min(10000, 240 * jsPkMul * jsLvMul);
       const actual = realKarma.pkKillKarma({ fetchPk: () => i.pk, fetchLevel: () => i.killerLevel }, { fetchLevel: () => i.victimLevel });
       assertClose(actual, jsExpected, "pre-cutover js Karma.pkKillKarma " + v.id);
-      assertClose(v.expected.award, refPkKillKarma(i.pk, i.killerLevel, i.victimLevel), "c4 canonical pkKillKarma " + v.id);
+      if (!(v.id in expectedC4PkAwards)) throw new Error("missing literal check for c4 pkKillKarma " + v.id);
+      assertClose(v.expected.award, expectedC4PkAwards[v.id], "c4 canonical pkKillKarma " + v.id);
+      if (!(v.expected.award >= 240 && v.expected.award <= 14400)) throw new Error("c4 pkKillKarma out of bounds " + v.id);
     } else if (v.id === "total-exceeds-per-award-cap" || v.id === "overflow-saturates" || v.id === "normal-add") {
       const i = v.inputs;
       assertClose(Math.min(2147483647, i.karma + i.award), v.expected.after, "karma-after-award " + v.id);
@@ -2293,12 +2305,32 @@ export function crossCheckD45({ loadPreCutover, readRepoJson, assertClose, files
     x >= PRE_CUTOVER_ARENA_BOUNDS.minX && x <= PRE_CUTOVER_ARENA_BOUNDS.maxX &&
     y >= PRE_CUTOVER_ARENA_BOUNDS.minY && y <= PRE_CUTOVER_ARENA_BOUNDS.maxY &&
     z >= PRE_CUTOVER_ARENA_BOUNDS.minZ && z <= PRE_CUTOVER_ARENA_BOUNDS.maxZ;
+  // Independent convex-CCW half-plane test for the 4-vertex polygon (distinct from ray-casting).
+  const C4_ARENA_VERTS = [[72493, 142263], [73493, 142264], [73493, 143261], [72495, 143258]];
+  for (let idx = 0; idx < C4_ARENA_VERTS.length; idx++) {
+    const a = C4_ARENA_VERTS[idx];
+    const b = C4_ARENA_VERTS[(idx + 1) % C4_ARENA_VERTS.length];
+    const c = C4_ARENA_VERTS[(idx + 2) % C4_ARENA_VERTS.length];
+    if ((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]) <= 0) {
+      throw new Error("C4 Giran Arena polygon is not strictly convex CCW");
+    }
+  }
+  const inC4ArenaConvex = (x, y, z) => {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return false;
+    if (z < -3850 || z > -3350) return false;
+    for (let idx = 0; idx < C4_ARENA_VERTS.length; idx++) {
+      const a = C4_ARENA_VERTS[idx];
+      const b = C4_ARENA_VERTS[(idx + 1) % C4_ARENA_VERTS.length];
+      if ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) <= 0) return false;
+    }
+    return true;
+  };
   const realArena = need(loadPreCutover("src/GameServer/World/GiranArena.js"), "GiranArena.js");
   for (const v of [...byRule("arena-duel.json", "arena.giran_zone"), ...byRule("zones-water.json", "zone.arena_giran")]) {
     if (v.inputs.x === undefined) continue;
     const preInside = realArena.isInside(v.inputs.x, v.inputs.y, v.inputs.z);
     assertClose(preInside, inPreCutoverArena(v.inputs.x, v.inputs.y, v.inputs.z), "pre-cutover js GiranArena.isInside " + v.id);
-    assertClose(v.expected.inside, refArenaInside(v.inputs.x, v.inputs.y, v.inputs.z), "c4 canonical GiranArena.isInside " + v.id);
+    assertClose(v.expected.inside, inC4ArenaConvex(v.inputs.x, v.inputs.y, v.inputs.z), "c4 canonical GiranArena.isInside " + v.id);
     if (preInside) assertClose(v.expected.inside, true, "pre-cutover arena subset of c4 polygon " + v.id);
   }
   for (const v of byRule("arena-duel.json", "arena.giran_zone")) {

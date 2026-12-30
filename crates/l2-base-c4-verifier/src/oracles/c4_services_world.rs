@@ -13160,9 +13160,10 @@ fn complete_q235_via_live_rpcs(
     db_path: &Path,
     timeout: Duration,
 ) -> Result<(), (String, Option<String>)> {
-    // Prerequisite items from Q234 (5011), Q373 (6019, 6029), and Q235 Chimera Piece drop (6322);
-    // Q373 NPCs/mobs and minion 965 are spawned in world, granted here to skip multi-hour drop grinding.
-    for item_id in [5011, 6019, 6029, 6322] {
+    // Prerequisite items strictly from prior quests Q234 (5011 Star of Destiny) and Q373
+    // (6019 Quicksilver, 6029 Lunargent). Q235's own mob drops (6322 Sage's Stone from Chimera
+    // Piece 965 and 6318 Blood Fire from Bloody Guardian 1090) are obtained live via combat below.
+    for item_id in [5011, 6019, 6029] {
         d9_admin_give_item(cli, char_name, item_id, 1, timeout).map_err(fail_msg)?;
     }
     let ladd_spot = (84_985, 15_991, -1_769);
@@ -13173,11 +13174,9 @@ fn complete_q235_via_live_rpcs(
     let _ = quest_event_at(cli, 7166, wesley_spot, 235, "wesley_tip", timeout).map_err(fail_msg)?;
     let _ = quest_event_at(cli, 8149, jar_spot, 235, "mix_silver", timeout).map_err(fail_msg)?;
     let _ = quest_event_at(cli, 7721, ladd_spot, 235, "show_silver", timeout).map_err(fail_msg)?;
-    let _ = quest_event_at(cli, 7718, joan_spot, 235, "joan_gold", timeout).map_err(fail_msg)?;
-    let _ = quest_event_at(cli, 7721, ladd_spot, 235, "show_gold", timeout).map_err(fail_msg)?;
 
     // Equip real Lv76 S-grade gear + Tateossian jewelry + 2H Heaven's Divider (6372) + shots for
-    // Antharas Lair (Bloody Guardian 1090 hits for ~1720 P.Atk with bloody_clan assist), then
+    // Silent Valley (Chimera Piece 965 minion) and Antharas Lair (Bloody Guardian 1090), then
     // restore Saber (123) and unequip the temporary pieces afterwards so subclass grade-penalty
     // and base-skill snapshots remain unchanged.
     admin_give_adena(cli, char_name, 100_000_000, timeout).map_err(fail_msg)?;
@@ -13204,7 +13203,7 @@ fn complete_q235_via_live_rpcs(
     cli.auto_soulshot(1467, true).map_err(fail_msg)?;
     cli.pump(Duration::from_millis(200));
     admin_full_buff(cli, timeout).map_err(fail_msg)?;
-    // Activate authentic class tools in town before entering Antharas Lair:
+    // Activate authentic class tools in town before hunting Chimera Piece (965) and Bloody Guardian (1090):
     // Holy Blade (196, +30% vs undead 1090), Guard Stance (288, +256.5 P.Def), and
     // Eva's Templar Storm/Life Cubics (10 -> 1, 67 -> 3) using D-grade Crystals (1458).
     let known_skills: HashSet<i32> = request_skills_list(cli, timeout)
@@ -13240,6 +13239,101 @@ fn complete_q235_via_live_rpcs(
             cli.pump(Duration::from_millis(250));
         }
     }
+
+    // Hunt Chimera Piece (965, minion of Black Shadow 966 in Silent Valley) naturally for Sage's
+    // Stone (6322) while Q235 is at cond=3; keep Ultimate Defense (110) unused for Bloody Guardian.
+    let mut excluded_965 = HashSet::new();
+    let mut killed_965 = false;
+    let mut cp_errs = Vec::new();
+    for cp_spot in [
+        (174_410, 55_831, -5_872), // aden23_2519_01 (7 Black Shadow leaders)
+        (186_510, 48_839, -5_856), // aden23_2519_04 (7 Black Shadow leaders)
+    ] {
+        let seq_cp = cli.next_seq();
+        let mob = match locate_spawned_quest_mob(
+            cli,
+            965,
+            cp_spot,
+            seq_cp,
+            &excluded_965,
+            45,
+            timeout,
+        ) {
+            Ok(m) => m,
+            Err(e) => {
+                cp_errs.push(format!("{cp_spot:?}: {e}"));
+                continue;
+            }
+        };
+        let kill_res = kill_spawned_quest_mob(
+            cli,
+            actor_id,
+            965,
+            mob,
+            &mut excluded_965,
+            60,
+            timeout,
+            Some(healer),
+        );
+        if kill_res.is_ok() {
+            admin_teleport_and_appear(cli, joan_spot.0, joan_spot.1, joan_spot.2, timeout)
+                .map_err(fail_msg)?;
+        }
+        let _ = admin_teleport_and_appear(
+            healer,
+            DEVIL_POISON_OUTSIDE_SPOT.0,
+            DEVIL_POISON_OUTSIDE_SPOT.1,
+            DEVIL_POISON_OUTSIDE_SPOT.2,
+            timeout,
+        );
+        match kill_res {
+            Ok(_) => {
+                killed_965 = true;
+                break;
+            }
+            Err(e) => {
+                let died = e.contains("actor died");
+                cp_errs.push(format!("{cp_spot:?}: {e}"));
+                if died {
+                    break;
+                }
+            }
+        }
+    }
+    if !killed_965 {
+        return Err(fail_ev(
+            "Q235 live walkthrough failed to locate/kill Chimera Piece (965) in Silent Valley",
+            cp_errs.join(" | "),
+        ));
+    }
+    let stone_total: i64 = read_item_counts_and_enchants_ro(db_path, char_name, 6322)
+        .map_err(fail_msg)?
+        .into_iter()
+        .map(|(_, amt, _)| amt)
+        .sum();
+    if stone_total < 1 {
+        return Err(fail_ev(
+            "Q235 Chimera Piece (965) kill did not drop Sage's Stone (6322)",
+            format!("stone_total={stone_total}"),
+        ));
+    }
+    if latest_abn_entries(cli).iter().any(|&(sid, _, _)| sid == 4117) {
+        admin_teleport_and_appear(healer, joan_spot.0 + 35, joan_spot.1, joan_spot.2, timeout)
+            .map_err(fail_msg)?;
+        select_target(healer, actor_id, joan_spot.0, joan_spot.1, joan_spot.2, timeout)
+            .map_err(fail_msg)?;
+    }
+    clear_cc_debuffs(cli, actor_id, Some(healer), 0, timeout).map_err(fail_msg)?;
+    let _ = admin_teleport_and_appear(
+        healer,
+        DEVIL_POISON_OUTSIDE_SPOT.0,
+        DEVIL_POISON_OUTSIDE_SPOT.1,
+        DEVIL_POISON_OUTSIDE_SPOT.2,
+        timeout,
+    );
+    let _ = quest_event_at(cli, 7718, joan_spot, 235, "joan_gold", timeout).map_err(fail_msg)?;
+    let _ = quest_event_at(cli, 7721, ladd_spot, 235, "show_gold", timeout).map_err(fail_msg)?;
+
     // Upper floor Bloody Guardian (1090) spots ordered by fewest nearby bloody_clan territories.
     // Locate 1090 first, then cast Ultimate Defense (110, +3600 P.Def / +2700 M.Def, 30s) once
     // immediately before engaging so the entire 30s window covers combat.

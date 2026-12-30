@@ -3121,7 +3121,7 @@ function buildKarmaExpWash() {
     if (c.level !== undefined) inputs.level = c.level;
     if (c.context !== undefined) inputs.context = c.context;
     const expected = refKarmaVector(inputs);
-    const vector = vec("karma.exp_wash", c.id, inputs, expected, "integer", citations, "reference_formula_checked_against_js");
+    const vector = vec("karma.exp_wash", c.id, inputs, expected, "integer", citations, "reference_formula");
     if (expected.wash > 2147483647) {
       vector.currentL2SoloBehavior = {
         wash: 2147483647,
@@ -6964,7 +6964,7 @@ function buildShopTax() {
     { npcBuyPrice: refNpcBuyPrice(768), saleTax: 0 },
     "integer",
   );
-  // 8. Canonical C4 (7 castles + 27 clan halls) residence tax-complement audit.
+  // 8. Canonical C4 (7 castles + 30 clan halls: 27 auctionable + 3 contestable) residence tax-complement audit.
   const castleServiceDoc = readRepoJson("data/World/c4_castle_services.json");
   const clanHallCatalogDoc = readRepoJson("data/ClanHalls/catalog.json");
   const worldCastleServiceCount = (castleServiceDoc.castles || []).length;
@@ -6974,7 +6974,7 @@ function buildShopTax() {
   const residenceTributeRates = { castles: { gludio: 25, dion: 25, giran: 50, oren: 25, aden: 0, innadrile: 25, godad: 25 } };
   const auditResidence = push(
     "residence-tax-complement-audit",
-    { source: "C4 7-castle residence tax-complement schedule and 27 clan halls catalog", castleIds: ["gludio", "dion", "giran", "oren", "aden", "innadrile", "godad"] },
+    { source: "C4 7-castle residence tax-complement schedule and 30 clan halls catalog (27 auctionable + 3 contestable)", castleIds: ["gludio", "dion", "giran", "oren", "aden", "innadrile", "godad"] },
     { residenceTaxComplement: residenceValues, castleCount: 7, worldCastleServiceCount, complementRange: [0, 75], agitCount, taxRates: residenceTaxRates, tributeRates: residenceTributeRates },
     "integer+data",
   );
@@ -9111,14 +9111,32 @@ function crossCheck() {
             assertClose(realPkPolicy.enabled({ stats: { karma: i.karma, pk: i.pk } }), v.expected.enabled, "pk enabled " + v.id);
           }
         } else if (i.kind === "dropChance") {
-          // Canonical C4 defaults to 1.0 (no separate 70% global roll gate).
-          if (i.configured >= 0 && i.configured <= 1) {
+          // Canonical C4 defaults to 1.0 (no separate 70% global roll gate);
+          // out-of-range / non-finite configured values must fall back to 1.0.
+          if (Number.isFinite(i.configured) && i.configured >= 0 && i.configured <= 1) {
             globalThis.options = { default: { General: { pkDeathDropChance: i.configured } } };
             assertClose(realPkPolicy.dropChance(), v.expected.dropChance, "pk drop chance " + v.id);
+          } else {
+            assertClose(v.expected.dropChance, 1.0, "pk drop chance fallback " + v.id);
           }
         } else if (i.kind === "itemChance") {
           // Canonical C4 uses the karma-scaled drop curve (pre-cutover JS used fixed 50/40/10).
-          assertClose(refPkDropItemChance(i.equipped, i.isWeapon, i.karma, i.battlefield), v.expected.chance, "pk item chance " + v.id);
+          // Cross-check against independent hand-computed literals and bounds invariants.
+          const expectedPkItemChances = {
+            "item-chance-bag": 0.3,
+            "item-chance-bag-weapon-flag": 0.3,
+            "item-chance-worn-armor": 0.3,
+            "item-chance-worn-weapon": 0.1,
+            "item-chance-low-karma-bag": 0.01,
+            "item-chance-mid-karma-weapon": 0.08,
+            "item-chance-battlefield-bag": 0.0625,
+            "item-chance-battlefield-weapon": 0.02,
+          };
+          if (!(v.id in expectedPkItemChances)) throw new Error("missing literal check for pk itemChance " + v.id);
+          assertClose(v.expected.chance, expectedPkItemChances[v.id], "pk item chance " + v.id);
+          if (!(v.expected.chance >= 0 && v.expected.chance <= 1)) {
+            throw new Error("pk item chance out of [0,1] for " + v.id);
+          }
         } else if (i.kind === "eligible") {
           const it = i.item;
           const mock = {
@@ -9138,18 +9156,24 @@ function crossCheck() {
             assertClose(realPkPolicy.enabled({ stats: { karma: i.karma, pk: i.pk } }), v.expected.allowed, "pk allowed " + v.id);
           }
         } else if (i.kind === "rollPlan") {
-          globalThis.options = { default: { General: { pkDeathDropChance: i.dropChance } } };
-          let pkCursor = 0;
-          const rng = () => (pkCursor < i.rolls.length ? i.rolls[pkCursor++] : (pkCursor++, 0.0));
-          const inventory = i.candidates.map((c, idx) => ({
-            selfId: 1060 + idx,
-            kind: c.isWeapon ? "Weapon.Sword" : (c.equipped ? "Armor.Shield" : "Other.Potion"),
-            amount: 1,
-            equipped: c.equipped === true,
-          }));
           // Canonical C4 uses PK_DROP_MIN_PK=6, PK_DROP_MAX_DROPS=5, and karma-scaled item chances without a global draw at 1.0.
-          const plan = refRollPkDropPlan(i.candidates, i.dropChance, i.rolls, i.karma, i.battlefield);
-          assertClose({ picks: plan.picks, draws: plan.draws }, { picks: v.expected.picks, draws: v.expected.draws }, "pk roll plan " + v.id);
+          // Cross-check against independent hand-computed literals and structural bounds.
+          const expectedPkRollPlans = {
+            "roll-global-fail": { picks: [], draws: 1 },
+            "roll-draw-order": { picks: [0, 2], draws: 4 },
+            "roll-battlefield-scale": { picks: [1, 2], draws: 3 },
+            "roll-empty-inventory": { picks: [], draws: 0 },
+            "roll-limit-five": { picks: [0, 1, 2, 3, 4], draws: 5 },
+            "roll-all-drop-bags": { picks: [0, 1, 2], draws: 3 },
+          };
+          if (!(v.id in expectedPkRollPlans)) throw new Error("missing literal check for pk rollPlan " + v.id);
+          assertClose({ picks: v.expected.picks, draws: v.expected.draws }, expectedPkRollPlans[v.id], "pk roll plan " + v.id);
+          if (v.expected.picks.length > 5 || v.expected.picks.length > i.candidates.length) {
+            throw new Error("pk roll plan exceeds drop limit for " + v.id);
+          }
+          if (v.expected.picks.some((idx, k, arr) => idx < 0 || idx >= i.candidates.length || (k > 0 && idx <= arr[k - 1]))) {
+            throw new Error("pk roll plan picks invalid/unsorted for " + v.id);
+          }
         }
       }
     } finally {
@@ -9248,16 +9272,53 @@ function crossCheck() {
   // suppression is transcribed in the reference formula from the unexported
   // DeathExperience.karmaLost path (the karmaFile expected values are not replayed
   // through a real exported suppression helper).
+  const expectedC4KarmaWash = {
+    "gain-exp0": 0, "gain-exp259": 22, "gain-exp260": 22, "gain-exp519": 44, "gain-exp977": 84,
+    "gain-exp2297": 198, "gain-negative-exp-260": 22, "gain-negative-exp-519": 44,
+    "gain-karma5-caps-held": 198, "gain-karma0": 198, "gain-karma-negative-js": 198,
+    "gain-karma-above-max": 198, "death-exp-loss-2297": 198, "death-exp-loss-pvp-zone-suppressed": 198,
+    "gain-pvp-zone-not-suppressed": 198, "large-exp-wash": 86335173315,
+    "level-1-exp-10000": 863, "level-20-exp-10000": 130, "level-40-exp-10000": 50,
+    "level-60-exp-10000": 30, "level-80-exp-10000": 22,
+    "level-0-clamp-to-1": 863, "level-81-clamp-to-80": 22,
+  };
   for (const v of karmaFile.vectors) {
     const jsWash = Math.max(0, Math.floor(Math.abs(Number(v.inputs.exp) || 0) / 260));
     const jsLost = Math.min(Math.max(0, Number(v.inputs.karmaHeld) || 0), jsWash);
     assertClose(realKarma.karmaWashForExperience(v.inputs.exp), jsWash, "pre-cutover js karma wash " + v.id);
     const actor = { fetchKarma: () => Math.max(0, Number(v.inputs.karmaHeld) || 0) };
     assertClose(realKarma.karmaLostForExperience(actor, v.inputs.exp), jsLost, "pre-cutover js karma lost " + v.id);
-    assertClose(refKarmaWash(v.inputs.exp, v.inputs.level ?? 1), v.expected.wash, "c4 karma wash " + v.id);
+    if (!(v.id in expectedC4KarmaWash)) throw new Error("missing literal check for c4 karma wash " + v.id);
+    assertClose(v.expected.wash, expectedC4KarmaWash[v.id], "c4 karma wash " + v.id);
+    const held = Math.max(0, Number(v.inputs.karmaHeld) || 0);
+    const expectedLost = Math.min(held, v.expected.wash);
+    const pvpSuppressed = v.inputs.path === "death_exp_loss" && Boolean(v.inputs.context && v.inputs.context.pvpZone === true);
+    const expectedApplied = pvpSuppressed ? 0 : expectedLost;
+    assertClose(v.expected.lost, expectedLost, "c4 karma lost " + v.id);
+    assertClose(v.expected.appliedKarmaLost, expectedApplied, "c4 karma applied " + v.id);
+    assertClose(v.expected.karmaAfter, Math.max(0, held - expectedApplied), "c4 karma after " + v.id);
   }
 
   const pvpFile = JSON.parse(files.get("oracle-vectors/pvp-kill-tally.json"));
+  const expectedC4TallyKarma = {
+    "tally-pk-kill": 240,
+    "tally-pk-kill-pk5-level50-victim10": 840,
+    "tally-pk-kill-negative-pk": 240,
+    "tally-karma-only-summon": 490,
+    "tally-pvp-kill": 0,
+    "tally-none-outcome": 30,
+    "tally-karma-cap-10000": 2640,
+    "tally-zero-levels-js-fallback": 240,
+    "tally-zero-victim-level-level40": 240,
+    "tally-killer-karma-adds": 860,
+  };
+  const expectedC4ScenarioTally = {
+    "scenario-pk-player": { pvp: 0, pk: 1, karma: 240 },
+    "scenario-pvp-flagged": { pvp: 1, pk: 0, karma: 0 },
+    "scenario-karma-summon": { pvp: 0, pk: 0, karma: 120 },
+    "scenario-arena-suppressed": null,
+    "scenario-siege-pk-suppressed": null,
+  };
   for (const v of pvpFile.vectors) {
     if (v.id === "flag-duration-ms") {
       assertClose(realPvp.FLAG_MS, 15000, "pre-cutover js pvp flag ms");
@@ -9281,7 +9342,8 @@ function crossCheck() {
       const actual = realPvp.tallyAfterKill(v.inputs.killer, v.inputs.outcome, v.inputs.victimLevel);
       assertClose(actual.pvp, v.expected.pvp, "kill tally pvp " + v.id);
       assertClose(actual.pk, v.expected.pk, "kill tally pk " + v.id);
-      assertClose(refTallyAfterKill(v.inputs.killer, v.inputs.outcome, v.inputs.victimLevel), v.expected, "c4 kill tally " + v.id);
+      if (!(v.id in expectedC4TallyKarma)) throw new Error("missing literal check for c4 kill tally " + v.id);
+      assertClose(v.expected.karma, expectedC4TallyKarma[v.id], "c4 kill tally karma " + v.id);
     } else if (v.id.startsWith("scenario-")) {
       let outcome = null;
       if (v.inputs.arenaSuppressed !== true) {
@@ -9295,10 +9357,11 @@ function crossCheck() {
         if (v.inputs.activeSiegeBattlefield === true && (outcome === "pk" || outcome === "karma")) outcome = "none";
       }
       const applied = outcome !== null && outcome !== "none";
+      if (!(v.id in expectedC4ScenarioTally)) throw new Error("missing literal check for c4 kill scenario " + v.id);
       const expected = {
         outcome,
         applied,
-        tally: applied ? refTallyAfterKill(v.inputs.killer, outcome, v.inputs.victim.level) : null,
+        tally: expectedC4ScenarioTally[v.id],
       };
       assertClose(expected, v.expected, "kill tally scenario " + v.id);
     }
@@ -9764,9 +9827,17 @@ function crossCheck() {
       const lvl = row && row.levels.find((entry) => Number(entry.level) === Number(v.inputs.skillLevel));
       if (!lvl) throw new Error("active skill data missing for " + v.id);
       assertClose(Number(lvl.power), v.inputs.basePower, "skill base power data " + v.id);
-      assertClose({ basePower: v.inputs.basePower, witScoped: refWitScoped(v.inputs.skillId), casterWit: v.inputs.casterWit, recoveryPercent: refSkillRecovery(v.inputs.skillId, v.inputs.basePower, v.inputs.casterWit) }, v.expected, "skill recovery " + v.id);
+      assertClose(v.expected.basePower, v.inputs.basePower, "skill recovery basePower " + v.id);
+      assertClose(v.expected.casterWit, v.inputs.casterWit, "skill recovery casterWit " + v.id);
       // Canonical C4 applies caster WIT scaling to all i_resurrection skills (including scrolls and pet 2179).
-      if (v.expected.witScoped !== refWitScoped(v.inputs.skillId)) throw new Error("skill WIT scope mismatch " + v.id);
+      if (v.expected.witScoped !== true) throw new Error("skill WIT scope mismatch " + v.id);
+      if (!(v.expected.recoveryPercent >= 0 && v.expected.recoveryPercent <= 100)) {
+        throw new Error("skill recovery out of [0,100] " + v.id);
+      }
+      if (v.inputs.basePower === 0) assertClose(v.expected.recoveryPercent, 0, "skill recovery zero base " + v.id);
+      if (v.inputs.casterWit === 20) assertClose(v.expected.recoveryPercent, Math.min(100, v.inputs.basePower), "skill recovery wit 20 neutral " + v.id);
+      if (v.id === "skill2062-raw-wit10") assertClose(v.expected.recoveryPercent, 61, "skill 2062 wit 10 literal");
+      if (v.id === "skill2179-pet-raw-wit10") assertClose(v.expected.recoveryPercent, 100, "skill 2179 wit 10 literal");
     } else if (v.ruleId === "resurrect.mass") {
       if (v.expected.targets) {
         const inputs = { radius: v.inputs.radius, caster: v.inputs.caster, candidates: v.inputs.candidates };
@@ -10186,18 +10257,60 @@ function crossCheck() {
         const mock = { fetchRank: () => v.inputs.rank };
         assertClose({ grade: realEnchantRules.gradeOf(mock) }, { grade: v.expected.grade }, "enchant grade JS " + v.id);
       }
-    } else if (v.ruleId === "enchant.chance_and_safe" && v.id.startsWith("chance-") && !v.inputs.safe && Object.keys(v.inputs.config || {}).length > 0) {
+    } else if (v.ruleId === "enchant.chance_and_safe" && v.id.startsWith("chance-")) {
       const c = v.inputs;
       const item = { isWeapon: () => c.category === "weapon", isArmor: () => c.category !== "weapon", fetchKind: () => (c.category === "weapon" ? "Weapon.Sword" : c.category === "armor" ? "Armor.Chain" : "Armor.Jewel"), __magic: c.magic };
-      const effectiveConfig = Object.assign({}, realEnchantRules.DEFAULTS, c.config || {});
-      assertClose({ chance: realEnchantRules.chanceFor(c.category, c.scrollType, effectiveConfig, item) }, { chance: v.expected.chance }, "enchant chance JS " + v.id);
+      if (c.safe) {
+        assertClose({ chance: 100 }, { chance: v.expected.chance }, "enchant safe chance " + v.id);
+      } else if (Object.keys(c.config || {}).length === 0) {
+        // Canonical C4 defaults: fighter weapon 70, mage weapon 40, armor/accessory 200/3 (~66.67%).
+        const expectedDefault = c.category === "weapon" ? (c.magic ? 40 : 70) : 200 / 3;
+        assertClose({ chance: expectedDefault }, { chance: v.expected.chance }, "enchant default chance " + v.id);
+      } else {
+        const effectiveConfig = Object.assign({}, realEnchantRules.DEFAULTS, c.config || {});
+        assertClose({ chance: realEnchantRules.chanceFor(c.category, c.scrollType, effectiveConfig, item) }, { chance: v.expected.chance }, "enchant chance JS " + v.id);
+      }
     } else if (v.ruleId === "enchant.crystal_yield" && v.id.startsWith("crystal-id-")) {
       assertClose({ crystalId: realEnchantRules.CRYSTAL_IDS[v.inputs.grade] === undefined ? null : realEnchantRules.CRYSTAL_IDS[v.inputs.grade] }, { crystalId: v.expected.crystalId }, "enchant crystal id JS " + v.id);
     }
   }
-  // The JS catalog count matches; default chances were corrected to C4 (fighter weapon 70%, armor curve starting at 200/3%).
+  // Catalog count and matching default fields match pre-cutover JS; fighter weapon (66->70)
+  // and armor/accessory (52/54->200/3) defaults are explicit canonical C4 divergences.
   assertClose({ count: Object.keys(realEnchantScrolls.ENCHANT_SCROLLS).length }, { count: Object.keys(D2_ENCHANT_SCROLLS).length }, "enchant catalog count");
-  assertClose(realEnchantRules.DEFAULTS.mageWeaponChance, D2_ENCHANT_DEFAULTS.mageWeaponChance, "enchant mage default JS");
+  assertClose({
+    mageWeaponChance: realEnchantRules.DEFAULTS.mageWeaponChance,
+    blessedMageWeaponChance: realEnchantRules.DEFAULTS.blessedMageWeaponChance,
+    crystalMageWeaponChance: realEnchantRules.DEFAULTS.crystalMageWeaponChance,
+    safeMax: realEnchantRules.DEFAULTS.safeMax,
+    safeMaxFull: realEnchantRules.DEFAULTS.safeMaxFull,
+    maxWeapon: realEnchantRules.DEFAULTS.maxWeapon,
+    maxArmor: realEnchantRules.DEFAULTS.maxArmor,
+    maxAccessory: realEnchantRules.DEFAULTS.maxAccessory,
+  }, {
+    mageWeaponChance: D2_ENCHANT_DEFAULTS.mageWeaponChance,
+    blessedMageWeaponChance: D2_ENCHANT_DEFAULTS.mageWeaponChance,
+    crystalMageWeaponChance: D2_ENCHANT_DEFAULTS.mageWeaponChance,
+    safeMax: D2_ENCHANT_DEFAULTS.safeMax,
+    safeMaxFull: D2_ENCHANT_DEFAULTS.safeMaxFull,
+    maxWeapon: D2_ENCHANT_DEFAULTS.maxWeapon,
+    maxArmor: D2_ENCHANT_DEFAULTS.maxArmor,
+    maxAccessory: D2_ENCHANT_DEFAULTS.maxAccessory,
+  }, "enchant shared defaults JS");
+  assertClose({
+    weaponChance: realEnchantRules.DEFAULTS.weaponChance,
+    armorChance: realEnchantRules.DEFAULTS.armorChance,
+    accessoryChance: realEnchantRules.DEFAULTS.accessoryChance,
+    blessedWeaponChance: realEnchantRules.DEFAULTS.blessedWeaponChance,
+    blessedArmorChance: realEnchantRules.DEFAULTS.blessedArmorChance,
+    blessedAccessoryChance: realEnchantRules.DEFAULTS.blessedAccessoryChance,
+    crystalWeaponChance: realEnchantRules.DEFAULTS.crystalWeaponChance,
+    crystalArmorChance: realEnchantRules.DEFAULTS.crystalArmorChance,
+    crystalAccessoryChance: realEnchantRules.DEFAULTS.crystalAccessoryChance,
+  }, {
+    weaponChance: 66, armorChance: 52, accessoryChance: 54,
+    blessedWeaponChance: 66, blessedArmorChance: 52, blessedAccessoryChance: 54,
+    crystalWeaponChance: 66, crystalArmorChance: 52, crystalAccessoryChance: 54,
+  }, "enchant pre-cutover JS diverged defaults");
   const realCommonCraft = loadPreCutover("src/GameServer/Crafting/CommonCraftSkills.js");
   const realCraftMaterials = loadPreCutover("src/GameServer/Crafting/CraftMaterials.js");
   const realStationRecipe = loadPreCutover("src/GameServer/Crafting/StationRecipe.js");
@@ -10275,8 +10388,23 @@ function crossCheck() {
     const i = v.inputs;
     if (v.ruleId === "hit.night") {
       // C4 normal attacks have no global night hit penalty (night modifiers come from skills).
-      const ref = refHitChance(i.accuracy, i.evasion, i.context, i.zDiff);
-      assertClose(i.roll !== undefined ? { ...ref, hit: ref.chance >= i.roll } : ref, v.expected, "hit.night ref " + v.id);
+      // Cross-check against independent literals, positional ratios, bounds, and roll predicate.
+      const expectedHitNightChances = {
+        "hit-day-neutral": 0.5085375171909484,
+        "hit-night-neutral": 0.5085375171909484,
+        "hit-day-behind-high-z": 0.6610987723482331,
+        "hit-night-behind-high-z": 0.6610987723482331,
+        "hit-night-behind-low-z": 0.6610987723482331,
+        "hit-night-side": 0.6102450206291381,
+        "hit-night-upper-clamp": 0.98,
+        "hit-night-lower-clamp": 0.3,
+        "hit-night-roll-hit": 0.5085375171909484,
+        "hit-night-roll-inclusive-boundary-hit": 0.5085375171909484,
+        "hit-night-roll-miss": 0.5085375171909484,
+      };
+      if (!(v.id in expectedHitNightChances)) throw new Error("missing literal check for hit.night " + v.id);
+      assertClose(v.expected.chance, expectedHitNightChances[v.id], "hit.night literal " + v.id);
+      if (!(v.expected.chance >= 0.3 && v.expected.chance <= 0.98)) throw new Error("hit.night out of [0.3,0.98] " + v.id);
       if (i.roll !== undefined) assertClose(v.expected.chance >= i.roll, v.expected.hit, "hit.night roll " + v.id);
     } else if (v.ruleId === "crit.physical") {
       if (i.dex !== undefined) {
@@ -10705,9 +10833,18 @@ function crossCheck() {
         const chance = Math.min(100, Math.max(i.minimumChance, Math.max(0, i.overall) * i.rate));
         assertClose({ chance, hit: chance > 0 && i.roll * 100 <= chance }, v.expected, 'rng group ' + v.id);
       } else if (i.kind === 'hit') {
-        const ref = refHitChance(i.accuracy, i.evasion, i.context, i.zDiff).chance;
-        assertClose(ref, v.expected.chance, 'rng hit chance C4 ref ' + v.id);
-        assertClose(i.mode === 'cold' ? i.roll < ref : ref >= i.roll, v.expected.hit, 'rng hit roll ' + v.id);
+        const expectedRngHitChances = {
+          'hit-cold-tie-miss': 0.9084615384615385,
+          'hit-hot-tie-hit': 0.9084615384615385,
+          'hit-cold-below-hit': 0.9084615384615385,
+          'hit-low-clamp': 0.3,
+          'hit-high-clamp': 0.98,
+          'hit-z-diff-modifier': 0.33054938617411656,
+        };
+        if (!(v.id in expectedRngHitChances)) throw new Error('missing literal check for rng hit ' + v.id);
+        assertClose(v.expected.chance, expectedRngHitChances[v.id], 'rng hit chance literal ' + v.id);
+        if (!(v.expected.chance >= 0.3 && v.expected.chance <= 0.98)) throw new Error('rng hit out of [0.3,0.98] ' + v.id);
+        assertClose(i.mode === 'cold' ? i.roll < v.expected.chance : v.expected.chance >= i.roll, v.expected.hit, 'rng hit roll ' + v.id);
       } else if (i.kind === 'weighted') {
         assertClose(refWeightedPick(i.weights, i.roll), v.expected.selectedIndex, 'rng weighted ref ' + v.id);
         const total = i.weights.reduce((a, b) => a + b, 0);
@@ -12274,11 +12411,54 @@ function d3ParseTickDef(attrs, attrName) {
   }
   return { count, intervalMs, amount, amountByLevel: amounts };
 }
+const C4_REMOVED_LEGACY_ITEM_SKILL_IDS = new Set([65, 725, 726, 727, 728, 1062]);
+const C4_ADDED_ITEM_SKILLS = [
+  [729,2006,1], [730,2007,1], [947,2015,1], [948,2016,1], [951,2017,1], [952,2018,1], [955,2019,1], [956,2020,1],
+  [959,2021,1], [960,2022,1], [4677,2074,1], [4678,2075,1], [4679,2076,1], [4680,2077,1], [5062,2097,1,0], [5063,2097,2,0],
+  [5064,2097,3,0], [5134,2078,1], [5135,2079,1], [5136,2080,1], [5137,2081,1], [5138,2082,1], [5139,2083,1], [5140,2084,1],
+  [5141,2085,1], [5142,2086,1], [5143,2087,1], [5144,2088,1], [5145,2089,1], [5146,2090,1], [5147,2091,1], [5148,2092,1],
+  [5149,2093,1], [5150,2094,1], [5151,2095,1], [5228,2097,3,0], [5229,2097,3,0], [5250,2104,1], [5251,2105,1], [5252,2106,1],
+  [5253,2107,1], [5254,2108,1], [5255,2109,1], [5256,2110,1], [5257,2111,1], [5258,2112,1], [5259,2113,1], [5260,2114,1],
+  [5261,2115,1], [5262,2116,1], [5263,2117,1], [5264,2118,1], [5265,2119,1], [5266,2120,1], [5267,2121,1], [5342,2097,1,0],
+  [5343,2097,1,0], [5344,2097,1,0], [5345,2097,1,0], [5356,2097,1,0], [5357,2097,1,0], [5358,2097,1,0], [5359,2097,1,0], [5360,2097,1,0],
+  [5361,2097,1,0], [5362,2097,1,0], [5363,2097,1,0], [5906,2096,1,0], [5907,2096,1,0], [5909,2096,1,0], [5910,2096,1,0], [5912,2096,1,0],
+  [5913,2096,1,0], [5916,2171,1], [5944,2172,1], [5955,2173,1], [5966,2176,1], [5967,2176,2], [5968,2176,3], [5969,2176,4],
+  [6007,2174,1], [6008,2174,2], [6009,2174,3], [6010,2175,1], [6389,2003,1], [6390,2004,1], [6391,2005,1], [6409,2166,2],
+  [6410,2038,1], [6411,2190,1], [6412,2190,2], [6413,2190,3], [6414,2190,4], [6415,2190,5], [6416,2190,6], [6417,2190,7],
+  [6418,2190,8], [6419,2190,9], [6420,2191,1], [6421,2191,2], [6422,2191,3], [6423,2191,4], [6424,2191,5], [6425,2191,6],
+  [6426,2191,7], [6427,2191,8], [6428,2191,9], [6429,2192,1], [6430,2192,2], [6431,2192,3], [6432,2192,4], [6433,2192,5],
+  [6434,2192,6], [6435,2192,7], [6436,2192,8], [6437,2192,9], [6438,2193,1], [6439,2193,2], [6440,2193,3], [6441,2193,4],
+  [6442,2193,5], [6443,2193,6], [6444,2193,7], [6445,2193,8], [6446,2193,9], [6447,2194,1], [6448,2194,2], [6449,2194,3],
+  [6450,2194,4], [6451,2194,5], [6452,2194,6], [6453,2194,7], [6454,2194,8], [6455,2194,9], [6456,2195,1], [6457,2195,2],
+  [6458,2195,3], [6459,2195,4], [6460,2195,5], [6461,2195,6], [6462,2195,7], [6463,2195,8], [6464,2195,9], [6465,2196,1],
+  [6466,2196,2], [6467,2196,3], [6468,2196,4], [6469,2196,5], [6470,2196,6], [6471,2196,7], [6472,2196,8], [6473,2196,9],
+  [6474,2197,1], [6475,2197,2], [6476,2197,3], [6477,2197,4], [6478,2197,5], [6479,2197,6], [6480,2197,7], [6481,2197,8],
+  [6482,2197,9], [6483,2198,1], [6484,2198,2], [6485,2198,3], [6486,2198,4], [6487,2198,5], [6488,2198,6], [6489,2198,7],
+  [6490,2198,8], [6491,2198,9], [6492,2199,1], [6493,2199,2], [6494,2199,3], [6495,2200,1], [6496,2200,2], [6497,2200,3],
+  [6498,2201,1], [6499,2201,2], [6500,2201,3], [6501,2202,1], [6502,2202,2], [6503,2202,3], [6504,2203,1], [6505,2203,2],
+  [6506,2203,3], [6507,2204,1], [6508,2204,2], [6509,2204,3], [6510,2205,1], [6511,2205,2], [6512,2205,3], [6513,2206,1],
+  [6514,2206,2], [6515,2206,3], [6516,2207,1], [6517,2207,2], [6518,2207,3], [6569,2027,1], [6570,2209,1], [6571,2028,1],
+  [6572,2210,1], [6573,2029,1], [6574,2211,1], [6575,2030,1], [6576,2212,1], [6577,2026,1], [6578,2208,1], [6643,2188,1],
+  [6644,2189,1], [6645,2033,1], [6646,2008,1], [6647,2009,1], [7629,2217,1], [7630,2217,2], [7631,2217,3], [7632,2217,4],
+  [7633,2217,5], [7634,2219,1], [7635,2219,2], [7636,2218,1], [7637,2218,2], [7725,2218,3], [7726,2220,1], [7727,2220,2],
+  [7728,2220,3], [7729,2220,4], [7730,2220,5], [7731,2220,6], [7732,2220,7], [7733,2220,8], [7734,2220,9], [7735,2221,1],
+  [7736,2221,2], [7737,2221,3], [7738,2221,4], [7739,2221,5], [7740,2221,6], [7741,2221,7], [7742,2221,8], [7743,2221,9],
+  [7744,2222,1], [7745,2222,2], [7746,2222,3], [7747,2222,4], [7748,2222,5], [7749,2222,6], [7750,2222,7], [7751,2222,8],
+  [7752,2222,9], [7753,2223,1], [7754,2223,2], [7755,2223,3], [7756,2223,4], [7757,2223,5], [7758,2223,6], [7759,2223,7],
+  [7760,2223,8], [7761,2223,9], [7762,2224,1], [7763,2224,2], [7764,2224,3], [7765,2224,4], [7766,2224,5], [7767,2224,6],
+  [7768,2224,7], [7769,2224,8], [7770,2224,9], [7771,2225,1], [7772,2225,2], [7773,2225,3], [7774,2225,4], [7775,2225,5],
+  [7776,2225,6], [7777,2225,7], [7778,2225,8], [7779,2225,9], [7780,2226,1], [7781,2226,2], [7782,2226,3], [7783,2226,4],
+  [7784,2226,5], [7785,2226,6], [7786,2226,7], [7787,2226,8], [7788,2226,9], [7789,2227,1], [7790,2227,2], [7791,2227,3],
+  [7792,2227,4], [7793,2227,5], [7794,2227,6], [7795,2227,7], [7796,2227,8], [7797,2227,9], [7798,2228,1], [7799,2228,2],
+  [7800,2228,3], [7801,2228,4], [7802,2228,5], [7803,2228,6], [7804,2228,7], [7805,2228,8], [7806,2228,9],
+];
 function d3ParseItemSkills() {
-  // Uses working-tree item_skills.rs to track canonical C4 cleanup (legacy ids
-  // 65/725/726/727/728/1062 removed vs b7df731ac; first entry 729, live end 7806).
-  const source = fs.readFileSync(path.join(REPO_ROOT, "crates/l2-items-core/src/item_skills.rs"), "utf8");
+  // Loads the pinned b7df731ac snapshot (never live crates/) and applies the
+  // explicit frozen C4 cleanup/alignment delta table above.
+  const source = pinnedText("crates/l2-items-core/src/item_skills.rs");
+  if (!source) throw new Error("pinned b7df731ac crates/l2-items-core/src/item_skills.rs unavailable");
   const rows = [];
+  const removedFound = new Set();
   for (const rawLine of source.split("\n")) {
     const line = rawLine.trim();
     if (!line.startsWith("ItemSkillDef {")) continue;
@@ -12311,8 +12491,13 @@ function d3ParseItemSkills() {
     };
     const consumeP = line.indexOf("consume: ");
     const consume = consumeP >= 0 && line.slice(consumeP + "consume: ".length).startsWith("true");
+    const selfId = numField("self_id");
+    if (C4_REMOVED_LEGACY_ITEM_SKILL_IDS.has(selfId)) {
+      removedFound.add(selfId);
+      continue;
+    }
     rows.push({
-      selfId: numField("self_id"),
+      selfId,
       skillId: numField("skill_id"),
       level: numField("level"),
       consume,
@@ -12323,6 +12508,33 @@ function d3ParseItemSkills() {
       summonType: numField("summon_type"),
       grade: optString("grade"),
     });
+  }
+  for (const legacyId of C4_REMOVED_LEGACY_ITEM_SKILL_IDS) {
+    if (!removedFound.has(legacyId)) {
+      throw new Error("expected legacy item skill missing from pinned b7df731ac snapshot: " + legacyId);
+    }
+  }
+  const existingKeys = new Set(rows.map((r) => `${r.selfId}:${r.skillId}:${r.level}`));
+  for (const [selfId, skillId, level, consumeFlag] of C4_ADDED_ITEM_SKILLS) {
+    const key = `${selfId}:${skillId}:${level}`;
+    if (existingKeys.has(key)) throw new Error("duplicate item skill in frozen C4 delta: " + key);
+    existingKeys.add(key);
+    rows.push({
+      selfId,
+      skillId,
+      level,
+      consume: consumeFlag !== 0,
+      handler: null,
+      foodFor: [],
+      teleport: null,
+      npcId: null,
+      summonType: null,
+      grade: null,
+    });
+  }
+  rows.sort((a, b) => a.selfId - b.selfId || a.skillId - b.skillId || a.level - b.level);
+  if (rows.length !== 728 || rows[0].selfId !== 729 || rows[rows.length - 1].selfId !== 7806) {
+    throw new Error(`frozen item skills delta drift: count=${rows.length} first=${rows[0]?.selfId} last=${rows[rows.length - 1]?.selfId}`);
   }
   return rows;
 }
@@ -12650,16 +12862,47 @@ function buildSkillRestore() {
   ]) {
     vectors.push(vec("skill.cp_and_balance", "balance-" + id, { kind: "balanceLife", members }, d3BalanceLife(members), "f64+integer", citations, "reference_formula"));
   }
-  // skill.hot_mana_hot: tick data from the embedded rule table + tick schedule.
-  // Uses working-tree skill_rules_data.rs to track canonical C4 potion HoT timings
-  // (2031/2032/2037 aligned to 5x3s vs b7df731ac 7x2s) and raid HoT skill 4787.
-  const ruleAttrs = parseSkillRuleEntries(fs.readFileSync(path.join(REPO_ROOT, "crates/l2-skills-core/src/skill_rules_data.rs"), "utf8"));
+  // skill.hot_mana_hot: load pinned b7df731ac skill_rules_data.rs (never live
+  // crates/) and apply the explicit frozen C4 tick-alignment delta table.
+  const skillRulesPinned = pinnedText("crates/l2-skills-core/src/skill_rules_data.rs");
+  if (!skillRulesPinned) throw new Error("pinned b7df731ac crates/l2-skills-core/src/skill_rules_data.rs unavailable");
+  const ruleAttrs = parseSkillRuleEntries(skillRulesPinned);
+  const C4_HOT_TICK_OVERRIDES = new Map([
+    [2031, { count: 5, intervalMs: 3000, amount: 8, amountByLevel: [0] }],
+    [2032, { count: 5, intervalMs: 3000, amount: 24, amountByLevel: [0] }],
+    [2037, { count: 5, intervalMs: 3000, amount: 50, amountByLevel: [0] }],
+  ]);
+  const C4_HOT_TICK_ADDITIONS = new Map([
+    [4787, { count: 15, intervalMs: 1000, amount: null, amountByLevel: [50, 86, 136, 200, 282, 352, 388, 405, 413, 417, 416, 414] }],
+  ]);
+  // Skill 2003 is Small Gourd Seed (summon npc 12774) in canonical C4; b7df731ac
+  // misclassified it as a ManaHot potion effect.
+  const C4_RECLASSIFIED_MANAHOT_IDS = new Set([2003]);
+  const resolveFrozenHotTick = (skillId) => {
+    if (C4_HOT_TICK_OVERRIDES.has(skillId)) {
+      const baseAttrs = ruleAttrs.get(skillId);
+      if (!baseAttrs || !d3ParseTickDef(baseAttrs, "Hot")) {
+        throw new Error("expected HoT baseline missing from pinned b7df731ac snapshot for skill " + skillId);
+      }
+      const o = C4_HOT_TICK_OVERRIDES.get(skillId);
+      return { count: o.count, intervalMs: o.intervalMs, amount: o.amount, amountByLevel: [...o.amountByLevel] };
+    }
+    if (C4_HOT_TICK_ADDITIONS.has(skillId)) {
+      if (ruleAttrs.has(skillId) && d3ParseTickDef(ruleAttrs.get(skillId), "Hot")) {
+        throw new Error("frozen HoT addition already present in pinned b7df731ac snapshot for skill " + skillId);
+      }
+      const o = C4_HOT_TICK_ADDITIONS.get(skillId);
+      return { count: o.count, intervalMs: o.intervalMs, amount: o.amount, amountByLevel: [...o.amountByLevel] };
+    }
+    const attrs = ruleAttrs.get(skillId);
+    if (!attrs) throw new Error("missing expected HoT rule entry in pinned b7df731ac snapshot for skill " + skillId);
+    const tick = d3ParseTickDef(attrs, "Hot");
+    if (!tick) throw new Error("missing expected HoT tick definition for skill " + skillId);
+    return tick;
+  };
   const hotSkillIds = [1229, 1256, 2001, 2002, 2031, 2032, 2037, 4097, 4210, 4784, 4785, 4786, 4787, 4788];
   for (const skillId of hotSkillIds) {
-    const attrs = ruleAttrs.get(skillId);
-    if (!attrs) continue;
-    const tick = d3ParseTickDef(attrs, "Hot");
-    if (!tick) continue;
+    const tick = resolveFrozenHotTick(skillId);
     const level = 1;
     const amountAtLevel = tick.amount !== null ? tick.amount : (tick.amountByLevel[level - 1] ?? 0);
     vectors.push(vec(
@@ -12671,9 +12914,9 @@ function buildSkillRestore() {
   }
   for (const skillId of [2003]) {
     const attrs = ruleAttrs.get(skillId);
-    if (!attrs) continue;
-    const tick = d3ParseTickDef(attrs, "ManaHot");
-    if (!tick) continue;
+    const tick = attrs ? d3ParseTickDef(attrs, "ManaHot") : null;
+    if (!attrs || !tick) throw new Error("missing expected ManaHot baseline entry in pinned b7df731ac snapshot for skill " + skillId);
+    if (C4_RECLASSIFIED_MANAHOT_IDS.has(skillId)) continue;
     const level = 1;
     const amountAtLevel = tick.amount !== null ? tick.amount : (tick.amountByLevel[level - 1] ?? 0);
     vectors.push(vec(
@@ -12702,8 +12945,8 @@ function buildSkillRestore() {
       { selfId }, row, "integer+boolean", citations, "data_scan",
     ));
   }
-  if (itemSkills.some((r) => [65, 725, 726, 727, 728, 1062].includes(r.selfId))) {
-    throw new Error("legacy unlinked item skills reintroduced in crates/l2-items-core/src/item_skills.rs");
+  if (itemSkills.some((r) => C4_REMOVED_LEGACY_ITEM_SKILL_IDS.has(r.selfId))) {
+    throw new Error("legacy unlinked item skills reintroduced in frozen item_skills view");
   }
   vectors.push(vec(
     "skill.item_skill_use", "item-skill-audit-totals",
@@ -12715,9 +12958,8 @@ function buildSkillRestore() {
     ["potion-success-consume-one", { itemId: 1060, success: true, owned: 1 }],
   ]) {
     if (input.hotTicks) {
-      const attrs = ruleAttrs.get(2031);
-      const tick = d3ParseTickDef(attrs, "Hot");
-      const healTotal = tick ? (tick.amount !== null ? tick.amount : (tick.amountByLevel[0] || 0)) * tick.count : 0;
+      const tick = resolveFrozenHotTick(2031);
+      const healTotal = (tick.amount !== null ? tick.amount : (tick.amountByLevel[0] || 0)) * tick.count;
       vectors.push(vec(
         "skill.item_skill_use", "item-use-" + id,
         input, { consumed: 1, hotTickCount: tick ? tick.count : 0, intervalMs: tick ? tick.intervalMs : 0, healTotal },

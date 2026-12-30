@@ -740,15 +740,17 @@ theorem siegeAreaContains_iff (b : Box3) (edges : List Edge) (hasPolygon : Bool)
 
 theorem giranArenaInside_iff (x y z : Rat) :
     giranArenaInside x y z = true ↔
-      72496 ≤ x ∧ x ≤ 73472 ∧ 142272 ≤ y ∧ y ≤ 143248 ∧ -3850 ≤ z ∧ z ≤ -3350 := by
+      (72493 ≤ x ∧ x ≤ 73493 ∧ 142263 ≤ y ∧ y ≤ 143261 ∧ -3850 ≤ z ∧ z ≤ -3350) ∧
+        polygonContains giranArenaPolyEdges { x := x, y := y } = true := by
   unfold giranArenaInside giranArenaBox
-  rw [box3Contains_iff]
+  rw [siegeAreaContains_iff, box3Contains_iff]
+  simp only [true_implies]
 
 theorem giranArenaInside_restart_false :
     giranArenaInside 73890 142656 (-3778) = false := by
   by_cases h : giranArenaInside 73890 142656 (-3778) = true
   · rw [giranArenaInside_iff] at h
-    have hx : (73890 : Rat) ≤ 73472 := h.2.1
+    have hx : (73890 : Rat) ≤ 73493 := h.1.2.1
     grind
   · cases hv : giranArenaInside 73890 142656 (-3778) with
     | false => rfl
@@ -758,7 +760,7 @@ theorem giranArenaInside_npc_false :
     giranArenaInside 73579 142709 (-3768) = false := by
   by_cases h : giranArenaInside 73579 142709 (-3768) = true
   · rw [giranArenaInside_iff] at h
-    have hx : (73579 : Rat) ≤ 73472 := h.2.1
+    have hx : (73579 : Rat) ≤ 73493 := h.1.2.1
     grind
   · cases hv : giranArenaInside 73579 142709 (-3768) with
     | false => rfl

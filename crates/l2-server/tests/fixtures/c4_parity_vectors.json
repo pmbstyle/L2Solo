@@ -255,7 +255,7 @@
         "killerLevel": 78,
         "npcLevel": 5,
         "expectedExp": 0.010318469325182753,
-        "expectedSp": 4.127387730073101e-05
+        "expectedSp": 0.00004127387730073101
       },
       {
         "label": "mob10_killer10",
@@ -2438,7 +2438,7 @@
         "front": true,
         "night": false,
         "zDiff": 0,
-        "expected": 0.8
+        "expected": 0.9084615384615385
       },
       {
         "accuracy": 10,
@@ -2448,7 +2448,7 @@
         "front": true,
         "night": false,
         "zDiff": 0,
-        "expected": 0.8
+        "expected": 0.9084615384615385
       },
       {
         "accuracy": 50,
@@ -2468,7 +2468,7 @@
         "front": true,
         "night": false,
         "zDiff": 0,
-        "expected": 0.2
+        "expected": 0.3
       },
       {
         "accuracy": 100,
@@ -2478,7 +2478,7 @@
         "front": true,
         "night": false,
         "zDiff": 0,
-        "expected": 0.8
+        "expected": 0.9084615384615383
       },
       {
         "accuracy": 50,
@@ -2518,7 +2518,7 @@
         "front": true,
         "night": false,
         "zDiff": 0,
-        "expected": 0.6
+        "expected": 0.7643497858549974
       },
       {
         "accuracy": 0,
@@ -2528,7 +2528,7 @@
         "front": false,
         "night": false,
         "zDiff": 0,
-        "expected": 0.88
+        "expected": 0.98
       },
       {
         "accuracy": 10,
@@ -2538,7 +2538,7 @@
         "front": false,
         "night": false,
         "zDiff": 0,
-        "expected": 0.88
+        "expected": 0.98
       },
       {
         "accuracy": 50,
@@ -2558,7 +2558,7 @@
         "front": false,
         "night": false,
         "zDiff": 0,
-        "expected": 0.22
+        "expected": 0.3
       },
       {
         "accuracy": 100,
@@ -2568,7 +2568,7 @@
         "front": false,
         "night": false,
         "zDiff": 0,
-        "expected": 0.88
+        "expected": 0.98
       },
       {
         "accuracy": 50,
@@ -2608,7 +2608,7 @@
         "front": false,
         "night": false,
         "zDiff": 0,
-        "expected": 0.66
+        "expected": 0.98
       },
       {
         "accuracy": 0,
@@ -2618,7 +2618,7 @@
         "front": false,
         "night": false,
         "zDiff": 0,
-        "expected": 0.84
+        "expected": 0.98
       },
       {
         "accuracy": 10,
@@ -2628,7 +2628,7 @@
         "front": false,
         "night": false,
         "zDiff": 0,
-        "expected": 0.84
+        "expected": 0.98
       },
       {
         "accuracy": 50,
@@ -2648,7 +2648,7 @@
         "front": false,
         "night": false,
         "zDiff": 0,
-        "expected": 0.21
+        "expected": 0.3
       },
       {
         "accuracy": 100,
@@ -2658,7 +2658,7 @@
         "front": false,
         "night": false,
         "zDiff": 0,
-        "expected": 0.84
+        "expected": 0.98
       },
       {
         "accuracy": 50,
@@ -2698,7 +2698,7 @@
         "front": false,
         "night": false,
         "zDiff": 0,
-        "expected": 0.63
+        "expected": 0.9172197430259967
       },
       {
         "accuracy": 0,
@@ -2708,7 +2708,7 @@
         "front": true,
         "night": true,
         "zDiff": 0,
-        "expected": 0.72
+        "expected": 0.9084615384615385
       },
       {
         "accuracy": 10,
@@ -2718,7 +2718,7 @@
         "front": true,
         "night": true,
         "zDiff": 0,
-        "expected": 0.72
+        "expected": 0.9084615384615385
       },
       {
         "accuracy": 50,
@@ -2738,7 +2738,7 @@
         "front": true,
         "night": true,
         "zDiff": 0,
-        "expected": 0.2
+        "expected": 0.3
       },
       {
         "accuracy": 100,
@@ -2748,7 +2748,7 @@
         "front": true,
         "night": true,
         "zDiff": 0,
-        "expected": 0.72
+        "expected": 0.9084615384615383
       },
       {
         "accuracy": 50,
@@ -2788,7 +2788,7 @@
         "front": true,
         "night": true,
         "zDiff": 0,
-        "expected": 0.54
+        "expected": 0.7643497858549974
       },
       {
         "accuracy": 0,
@@ -2798,7 +2798,7 @@
         "front": false,
         "night": true,
         "zDiff": 0,
-        "expected": 0.8
+        "expected": 0.98
       },
       {
         "accuracy": 10,
@@ -2808,7 +2808,7 @@
         "front": false,
         "night": true,
         "zDiff": 0,
-        "expected": 0.8
+        "expected": 0.98
       },
       {
         "accuracy": 50,
@@ -2828,7 +2828,7 @@
         "front": false,
         "night": true,
         "zDiff": 0,
-        "expected": 0.2
+        "expected": 0.3
       },
       {
         "accuracy": 100,
@@ -2838,7 +2838,7 @@
         "front": false,
         "night": true,
         "zDiff": 0,
-        "expected": 0.8
+        "expected": 0.98
       },
       {
         "accuracy": 50,
@@ -2878,7 +2878,97 @@
         "front": false,
         "night": true,
         "zDiff": 0,
-        "expected": 0.6
+        "expected": 0.98
+      },
+      {
+        "accuracy": 80,
+        "evasion": 100,
+        "context": "default",
+        "behind": false,
+        "front": true,
+        "night": false,
+        "zDiff": 0,
+        "expected": 0.5085375171909482
+      },
+      {
+        "accuracy": 80,
+        "evasion": 100,
+        "context": "side",
+        "behind": false,
+        "front": false,
+        "night": false,
+        "zDiff": 0,
+        "expected": 0.6102450206291378
+      },
+      {
+        "accuracy": 80,
+        "evasion": 100,
+        "context": "behind",
+        "behind": true,
+        "front": false,
+        "night": false,
+        "zDiff": 0,
+        "expected": 0.6610987723482327
+      },
+      {
+        "accuracy": 80,
+        "evasion": 100,
+        "context": "night",
+        "behind": false,
+        "front": true,
+        "night": true,
+        "zDiff": 0,
+        "expected": 0.5085375171909482
+      },
+      {
+        "accuracy": 20,
+        "evasion": 20,
+        "context": "default",
+        "behind": false,
+        "front": true,
+        "night": false,
+        "zDiff": 0,
+        "expected": 0.9084615384615385
+      },
+      {
+        "accuracy": 20,
+        "evasion": 20,
+        "context": "default",
+        "behind": false,
+        "front": true,
+        "night": false,
+        "zDiff": -300,
+        "expected": 0.45423076923076927
+      },
+      {
+        "accuracy": 20,
+        "evasion": 20,
+        "context": "default",
+        "behind": false,
+        "front": true,
+        "night": false,
+        "zDiff": 700,
+        "expected": 0.45423076923076927
+      },
+      {
+        "accuracy": 0,
+        "evasion": 500,
+        "context": "default",
+        "behind": false,
+        "front": true,
+        "night": false,
+        "zDiff": 0,
+        "expected": 0.3
+      },
+      {
+        "accuracy": 200,
+        "evasion": 0,
+        "context": "default",
+        "behind": false,
+        "front": true,
+        "night": false,
+        "zDiff": 0,
+        "expected": 0.98
       }
     ],
     "rollCritical": [
@@ -3670,7 +3760,7 @@
         }
       }
     ],
-    "notes": "Pure Formula values generated from the JS reference. shieldBlockRate/shieldChances use DEX 20, where the JS base-stat value (1.01) and the current C4 integer stat table agree; base-stat table rounding is documented in the caps/provenance notes."
+    "notes": "Pure formula values generated from the JS reference, except combat.hitChance which uses the canonical C4 cube-root curve (front 1.0 / side 1.2 / behind 1.3, elevation bonus on dz = target_z - actor_z, no global night hit penalty, [0.30, 0.98] clamps). shieldBlockRate/shieldChances use DEX 20, where the JS base-stat value (1.01) and the current C4 integer stat table agree; base-stat table rounding is documented in the caps/provenance notes."
   },
   "karma": {
     "wash": [
@@ -3828,7 +3918,7 @@
       2369,
       2370
     ],
-    "minPk": 6,
+    "minPk": 5,
     "defaultDropChance": 0.7,
     "maxDrops": 5,
     "itemChance": [

@@ -201,7 +201,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target A: full 10 s grace predicate iff + boot boundary proved; the 1 Hz arming sweep is runtime-owned and vector-pinned; no rule-level runtime handoff recorded for the predicate.",
+      "justification": "Target A: discrete 3-to-7 s spawn aggro grace predicate iff + min/max boundary proofs (2999/3000/6999/7000 ms); the 1 Hz arming sweep is runtime-owned and vector-pinned; no rule-level runtime handoff recorded for the predicate.",
       "currentLevel": "A"
     },
     "aggro.social_assist": {

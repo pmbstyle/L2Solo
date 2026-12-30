@@ -588,7 +588,7 @@ impl GameRuntime {
         }
 
         let item_id = i64::from(id);
-        let destroyed = {
+        let destroyed_self_id = {
             let Ok(mut store) = self.store.lock() else {
                 return;
             };
@@ -598,7 +598,7 @@ impl GameRuntime {
                 .character_by_id(char_id)
                 .and_then(|ch| ch.items.into_iter().find(|it| it.id == item_id && it.amount > 0))
             {
-                None => false,
+                None => None,
                 Some(item) => {
                     let hero_indestructible =
                         super::olympiad::is_hero_weapon_indestructible(item.self_id)
@@ -610,13 +610,14 @@ impl GameRuntime {
                         pet_locked,
                         hero_indestructible,
                     ) {
-                        false
+                        None
                     } else {
                         let stackable = self
                             .world_data
                             .item_wire
                             .get(&item.self_id)
                             .is_some_and(|wire| wire.stackable);
+                        let self_id = item.self_id;
                         store
                             .consume_item_taking_pet_data(
                                 char_id,
@@ -624,14 +625,26 @@ impl GameRuntime {
                                 i64::from(count),
                                 stackable,
                             )
-                            .is_ok()
+                            .ok()
+                            .map(|_| self_id)
                     }
                 }
             }
         };
-        if !destroyed {
+        let Some(destroyed_self_id) = destroyed_self_id else {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
+        };
+        if destroyed_self_id == super::sepulchers::ITEM_CHAPEL_KEY
+            && let Some(wing_idx) = state.sim.sepulchers.wing_for_char(char_id)
+        {
+            super::sepulchers::ensure_chapel_key_box_after_key_loss(
+                &self.world_data,
+                &self.store,
+                state,
+                wing_idx,
+                outbound,
+            );
         }
 
         let _ = refresh_actor_equipment_and_stats(

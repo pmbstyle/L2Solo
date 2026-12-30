@@ -3447,10 +3447,11 @@ struct NonTestAstSymbols {
     matched_str_lits: BTreeSet<String>,
     all_str_lits: BTreeSet<String>,
     idents: BTreeSet<String>,
-    field_names: BTreeSet<String>,
     called_fns: BTreeSet<String>,
     called_fn_str_args: BTreeSet<(String, String)>,
     read_members: BTreeSet<String>,
+    field_inits: BTreeSet<String>,
+    const_str_lits: std::collections::BTreeMap<String, BTreeSet<String>>,
     apply_target_disruptions_turns_back: bool,
     has_slot_eq_14: bool,
 }
@@ -3460,13 +3461,27 @@ impl NonTestAstSymbols {
         self.matched_str_lits.extend(other.matched_str_lits);
         self.all_str_lits.extend(other.all_str_lits);
         self.idents.extend(other.idents);
-        self.field_names.extend(other.field_names);
         self.called_fns.extend(other.called_fns);
         self.called_fn_str_args.extend(other.called_fn_str_args);
         self.read_members.extend(other.read_members);
+        self.field_inits.extend(other.field_inits);
+        for (name, lits) in other.const_str_lits {
+            self.const_str_lits.entry(name).or_default().extend(lits);
+        }
         self.apply_target_disruptions_turns_back |= other.apply_target_disruptions_turns_back;
         self.has_slot_eq_14 |= other.has_slot_eq_14;
     }
+}
+
+fn collect_str_lits_in_expr(expr: &syn::Expr, out: &mut BTreeSet<String>) {
+    struct StrLitVisitor<'a>(&'a mut BTreeSet<String>);
+    impl<'ast> syn::visit::Visit<'ast> for StrLitVisitor<'_> {
+        fn visit_lit_str(&mut self, lit: &'ast syn::LitStr) {
+            self.0.insert(lit.value());
+        }
+    }
+    let mut visitor = StrLitVisitor(out);
+    syn::visit::visit_expr(&mut visitor, expr);
 }
 
 fn expr_is_int_lit(expr: &syn::Expr, want: &str) -> bool {
@@ -3508,16 +3523,30 @@ fn block_turns_back_with_heading(block: &syn::Block) -> bool {
     check.calls_heading && check.uses_turn_back
 }
 
-/// Parses a full Rust source file with `syn::parse_file` and collects matched string
-/// literals, identifiers, and field names strictly from non-`#[cfg(test)]` AST nodes.
+/// Parses a full Rust source file with `syn::parse_file` and collects symbols strictly
+/// from non-`#[cfg(test)]` functions reachable via intra-file calls from exported/dispatcher
+/// entry points (`pub`, `pub(super)`, `pub(crate)`, `pub(in ...)`, or `impl Trait for Type`).
+/// Struct definitions, uncalled dead functions, and unreferenced const initializers are excluded.
 fn extract_non_test_ast_symbols(path: &Path) -> Result<NonTestAstSymbols, String> {
     let raw = fs::read_to_string(path)
         .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
     let parsed = syn::parse_file(&raw)
         .map_err(|e| format!("failed to parse {}: {e}", path.display()))?;
-    let mut out = NonTestAstSymbols::default();
-    struct AstCollector<'a>(&'a mut NonTestAstSymbols);
-    impl<'ast> syn::visit::Visit<'ast> for AstCollector<'_> {
+
+    struct CollectedFn {
+        name: String,
+        is_entry: bool,
+        symbols: NonTestAstSymbols,
+        value_path_idents: BTreeSet<String>,
+    }
+
+    struct FnBodyCollector {
+        symbols: NonTestAstSymbols,
+        value_path_idents: BTreeSet<String>,
+        local_const_lits: std::collections::BTreeMap<String, BTreeSet<String>>,
+    }
+
+    impl<'ast> syn::visit::Visit<'ast> for FnBodyCollector {
         fn visit_item(&mut self, item: &'ast syn::Item) {
             let attrs = match item {
                 syn::Item::Const(x) => x.attrs.as_slice(),
@@ -3540,21 +3569,28 @@ fn extract_non_test_ast_symbols(path: &Path) -> Result<NonTestAstSymbols, String
             if has_cfg_test_attr(attrs) {
                 return;
             }
-            syn::visit::visit_item(self, item);
-        }
-
-        fn visit_impl_item(&mut self, item: &'ast syn::ImplItem) {
-            let attrs = match item {
-                syn::ImplItem::Const(x) => x.attrs.as_slice(),
-                syn::ImplItem::Fn(x) => x.attrs.as_slice(),
-                syn::ImplItem::Type(x) => x.attrs.as_slice(),
-                syn::ImplItem::Macro(x) => x.attrs.as_slice(),
-                _ => &[],
-            };
-            if has_cfg_test_attr(attrs) {
-                return;
+            match item {
+                // Keep local const/static initializers isolated until referenced by name.
+                syn::Item::Const(c) => {
+                    let mut lits = BTreeSet::new();
+                    collect_str_lits_in_expr(&c.expr, &mut lits);
+                    self.local_const_lits
+                        .entry(c.ident.to_string())
+                        .or_default()
+                        .extend(lits);
+                }
+                syn::Item::Static(s) => {
+                    let mut lits = BTreeSet::new();
+                    collect_str_lits_in_expr(&s.expr, &mut lits);
+                    self.local_const_lits
+                        .entry(s.ident.to_string())
+                        .or_default()
+                        .extend(lits);
+                }
+                // Do not leak dummy struct/enum field definitions into reachable symbols.
+                syn::Item::Struct(_) | syn::Item::Enum(_) | syn::Item::Union(_) | syn::Item::Type(_) => {}
+                _ => syn::visit::visit_item(self, item),
             }
-            syn::visit::visit_impl_item(self, item);
         }
 
         fn visit_stmt(&mut self, stmt: &'ast syn::Stmt) {
@@ -3569,42 +3605,23 @@ fn extract_non_test_ast_symbols(path: &Path) -> Result<NonTestAstSymbols, String
             syn::visit::visit_stmt(self, stmt);
         }
 
-        fn visit_item_fn(&mut self, f: &'ast syn::ItemFn) {
-            self.0.idents.insert(f.sig.ident.to_string());
-            if f.sig.ident == "apply_target_disruptions"
-                && block_turns_back_with_heading(&f.block)
-            {
-                self.0.apply_target_disruptions_turns_back = true;
+        fn visit_expr_path(&mut self, expr_path: &'ast syn::ExprPath) {
+            if let Some(seg) = expr_path.path.segments.last() {
+                self.value_path_idents.insert(seg.ident.to_string());
             }
-            syn::visit::visit_item_fn(self, f);
-        }
-
-        fn visit_impl_item_fn(&mut self, f: &'ast syn::ImplItemFn) {
-            self.0.idents.insert(f.sig.ident.to_string());
-            syn::visit::visit_impl_item_fn(self, f);
-        }
-
-        fn visit_field(&mut self, field: &'ast syn::Field) {
-            if let Some(ident) = &field.ident {
-                let s = ident.to_string();
-                self.0.field_names.insert(s.clone());
-                self.0.idents.insert(s);
-            }
-            syn::visit::visit_field(self, field);
-        }
-
-        fn visit_member(&mut self, member: &'ast syn::Member) {
-            if let syn::Member::Named(ident) = member {
-                let s = ident.to_string();
-                self.0.field_names.insert(s.clone());
-                self.0.idents.insert(s);
-            }
-            syn::visit::visit_member(self, member);
+            syn::visit::visit_expr_path(self, expr_path);
         }
 
         fn visit_path_segment(&mut self, seg: &'ast syn::PathSegment) {
-            self.0.idents.insert(seg.ident.to_string());
+            self.symbols.idents.insert(seg.ident.to_string());
             syn::visit::visit_path_segment(self, seg);
+        }
+
+        fn visit_field_value(&mut self, fv: &'ast syn::FieldValue) {
+            if let syn::Member::Named(ident) = &fv.member {
+                self.symbols.field_inits.insert(ident.to_string());
+            }
+            syn::visit::visit_field_value(self, fv);
         }
 
         fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
@@ -3614,44 +3631,49 @@ fn extract_non_test_ast_symbols(path: &Path) -> Result<NonTestAstSymbols, String
                 let fn_name = seg.ident.to_string();
                 for arg in &call.args {
                     if let Some(s) = syn_expr_str(arg) {
-                        self.0.called_fn_str_args.insert((fn_name.clone(), s));
+                        self.symbols.called_fn_str_args.insert((fn_name.clone(), s));
                     }
                 }
-                self.0.called_fns.insert(fn_name);
+                self.symbols.called_fns.insert(fn_name);
             }
             syn::visit::visit_expr_call(self, call);
         }
 
         fn visit_expr_field(&mut self, expr_field: &'ast syn::ExprField) {
             if let syn::Member::Named(ident) = &expr_field.member {
-                self.0.read_members.insert(ident.to_string());
+                self.symbols.read_members.insert(ident.to_string());
             }
             syn::visit::visit_expr_field(self, expr_field);
         }
 
         fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
             let method = call.method.to_string();
-            self.0.idents.insert(method.clone());
-            self.0.called_fns.insert(method);
+            self.symbols.idents.insert(method.clone());
+            self.symbols.called_fns.insert(method.clone());
+            for arg in &call.args {
+                if let Some(s) = syn_expr_str(arg) {
+                    self.symbols.called_fn_str_args.insert((method.clone(), s));
+                }
+            }
             syn::visit::visit_expr_method_call(self, call);
         }
 
         fn visit_lit_str(&mut self, lit: &'ast syn::LitStr) {
-            self.0.all_str_lits.insert(lit.value());
+            self.symbols.all_str_lits.insert(lit.value());
         }
 
         fn visit_arm(&mut self, arm: &'ast syn::Arm) {
-            collect_str_lits_from_pat(&arm.pat, &mut self.0.matched_str_lits);
+            collect_str_lits_from_pat(&arm.pat, &mut self.symbols.matched_str_lits);
             syn::visit::visit_arm(self, arm);
         }
 
         fn visit_expr_binary(&mut self, node: &'ast syn::ExprBinary) {
             if matches!(node.op, syn::BinOp::Eq(_) | syn::BinOp::Ne(_)) {
                 if let Some(s) = syn_expr_str(&node.right) {
-                    self.0.matched_str_lits.insert(s);
+                    self.symbols.matched_str_lits.insert(s);
                 }
                 if let Some(s) = syn_expr_str(&node.left) {
-                    self.0.matched_str_lits.insert(s);
+                    self.symbols.matched_str_lits.insert(s);
                 }
             }
             if matches!(node.op, syn::BinOp::Eq(_))
@@ -3659,7 +3681,7 @@ fn extract_non_test_ast_symbols(path: &Path) -> Result<NonTestAstSymbols, String
                     || (expr_is_named_field(&node.right, "slot")
                         && expr_is_int_lit(&node.left, "14")))
             {
-                self.0.has_slot_eq_14 = true;
+                self.symbols.has_slot_eq_14 = true;
             }
             syn::visit::visit_expr_binary(self, node);
         }
@@ -3673,8 +3695,8 @@ fn extract_non_test_ast_symbols(path: &Path) -> Result<NonTestAstSymbols, String
                     if let Some(end) = tail.find('"') {
                         let val = &tail[..end];
                         if !val.is_empty() && !val.contains('\\') {
-                            self.0.matched_str_lits.insert(val.to_string());
-                            self.0.all_str_lits.insert(val.to_string());
+                            self.symbols.matched_str_lits.insert(val.to_string());
+                            self.symbols.all_str_lits.insert(val.to_string());
                         }
                         rest = &tail[end + 1..];
                     } else {
@@ -3685,8 +3707,184 @@ fn extract_non_test_ast_symbols(path: &Path) -> Result<NonTestAstSymbols, String
             syn::visit::visit_macro(self, mac);
         }
     }
-    let mut collector = AstCollector(&mut out);
-    syn::visit::visit_file(&mut collector, &parsed);
+
+    fn collect_fn_node(name: String, is_entry: bool, block: &syn::Block) -> CollectedFn {
+        let mut collector = FnBodyCollector {
+            symbols: NonTestAstSymbols::default(),
+            value_path_idents: BTreeSet::new(),
+            local_const_lits: std::collections::BTreeMap::new(),
+        };
+        collector.symbols.idents.insert(name.clone());
+        if name == "apply_target_disruptions" && block_turns_back_with_heading(block) {
+            collector.symbols.apply_target_disruptions_turns_back = true;
+        }
+        syn::visit::visit_block(&mut collector, block);
+        for (const_name, lits) in collector.local_const_lits {
+            if collector.value_path_idents.contains(&const_name) {
+                collector
+                    .symbols
+                    .const_str_lits
+                    .entry(const_name)
+                    .or_default()
+                    .extend(lits);
+            }
+        }
+        CollectedFn {
+            name,
+            is_entry,
+            symbols: collector.symbols,
+            value_path_idents: collector.value_path_idents,
+        }
+    }
+
+    struct ModuleScanner {
+        fns: Vec<CollectedFn>,
+        top_const_lits: std::collections::BTreeMap<String, BTreeSet<String>>,
+        in_trait_impl: bool,
+    }
+
+    impl<'ast> syn::visit::Visit<'ast> for ModuleScanner {
+        fn visit_item(&mut self, item: &'ast syn::Item) {
+            let attrs = match item {
+                syn::Item::Const(x) => x.attrs.as_slice(),
+                syn::Item::Enum(x) => x.attrs.as_slice(),
+                syn::Item::ExternCrate(x) => x.attrs.as_slice(),
+                syn::Item::Fn(x) => x.attrs.as_slice(),
+                syn::Item::ForeignMod(x) => x.attrs.as_slice(),
+                syn::Item::Impl(x) => x.attrs.as_slice(),
+                syn::Item::Macro(x) => x.attrs.as_slice(),
+                syn::Item::Mod(x) => x.attrs.as_slice(),
+                syn::Item::Static(x) => x.attrs.as_slice(),
+                syn::Item::Struct(x) => x.attrs.as_slice(),
+                syn::Item::Trait(x) => x.attrs.as_slice(),
+                syn::Item::TraitAlias(x) => x.attrs.as_slice(),
+                syn::Item::Type(x) => x.attrs.as_slice(),
+                syn::Item::Union(x) => x.attrs.as_slice(),
+                syn::Item::Use(x) => x.attrs.as_slice(),
+                _ => &[],
+            };
+            if has_cfg_test_attr(attrs) {
+                return;
+            }
+            match item {
+                syn::Item::Fn(f) => {
+                    let is_entry = !matches!(f.vis, syn::Visibility::Inherited);
+                    self.fns
+                        .push(collect_fn_node(f.sig.ident.to_string(), is_entry, &f.block));
+                }
+                syn::Item::Impl(imp) => {
+                    let prev = self.in_trait_impl;
+                    self.in_trait_impl = imp.trait_.is_some();
+                    syn::visit::visit_item_impl(self, imp);
+                    self.in_trait_impl = prev;
+                }
+                syn::Item::Mod(m) => {
+                    syn::visit::visit_item_mod(self, m);
+                }
+                syn::Item::Const(c) => {
+                    let mut lits = BTreeSet::new();
+                    collect_str_lits_in_expr(&c.expr, &mut lits);
+                    self.top_const_lits
+                        .entry(c.ident.to_string())
+                        .or_default()
+                        .extend(lits);
+                }
+                syn::Item::Static(s) => {
+                    let mut lits = BTreeSet::new();
+                    collect_str_lits_in_expr(&s.expr, &mut lits);
+                    self.top_const_lits
+                        .entry(s.ident.to_string())
+                        .or_default()
+                        .extend(lits);
+                }
+                _ => {}
+            }
+        }
+
+        fn visit_impl_item(&mut self, item: &'ast syn::ImplItem) {
+            let attrs = match item {
+                syn::ImplItem::Const(x) => x.attrs.as_slice(),
+                syn::ImplItem::Fn(x) => x.attrs.as_slice(),
+                syn::ImplItem::Type(x) => x.attrs.as_slice(),
+                syn::ImplItem::Macro(x) => x.attrs.as_slice(),
+                _ => &[],
+            };
+            if has_cfg_test_attr(attrs) {
+                return;
+            }
+            match item {
+                syn::ImplItem::Fn(f) => {
+                    let is_entry =
+                        self.in_trait_impl || !matches!(f.vis, syn::Visibility::Inherited);
+                    self.fns
+                        .push(collect_fn_node(f.sig.ident.to_string(), is_entry, &f.block));
+                }
+                syn::ImplItem::Const(c) => {
+                    let mut lits = BTreeSet::new();
+                    collect_str_lits_in_expr(&c.expr, &mut lits);
+                    self.top_const_lits
+                        .entry(c.ident.to_string())
+                        .or_default()
+                        .extend(lits);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    let mut scanner = ModuleScanner {
+        fns: Vec::new(),
+        top_const_lits: std::collections::BTreeMap::new(),
+        in_trait_impl: false,
+    };
+    syn::visit::visit_file(&mut scanner, &parsed);
+
+    let mut fn_indices: std::collections::BTreeMap<String, Vec<usize>> =
+        std::collections::BTreeMap::new();
+    for (idx, f) in scanner.fns.iter().enumerate() {
+        fn_indices.entry(f.name.clone()).or_default().push(idx);
+    }
+
+    let mut visited = vec![false; scanner.fns.len()];
+    let mut queue = std::collections::VecDeque::new();
+    for (idx, f) in scanner.fns.iter().enumerate() {
+        if f.is_entry {
+            visited[idx] = true;
+            queue.push_back(idx);
+        }
+    }
+    while let Some(idx) = queue.pop_front() {
+        let f = &scanner.fns[idx];
+        for callee in f
+            .symbols
+            .called_fns
+            .iter()
+            .chain(f.value_path_idents.iter())
+        {
+            if let Some(targets) = fn_indices.get(callee) {
+                for &t in targets {
+                    if !visited[t] {
+                        visited[t] = true;
+                        queue.push_back(t);
+                    }
+                }
+            }
+        }
+    }
+
+    let mut out = NonTestAstSymbols::default();
+    let mut referenced_consts = BTreeSet::new();
+    for (idx, f) in scanner.fns.into_iter().enumerate() {
+        if visited[idx] {
+            referenced_consts.extend(f.value_path_idents);
+            out.extend_from(f.symbols);
+        }
+    }
+    for (const_name, lits) in scanner.top_const_lits {
+        if referenced_consts.contains(&const_name) {
+            out.const_str_lits.entry(const_name).or_default().extend(lits);
+        }
+    }
     Ok(out)
 }
 
@@ -4185,26 +4383,34 @@ fn load_skill_engine_capabilities(repo_root: &Path) -> Result<SkillEngineCapabil
             {
                 effect_ops.insert("cub_hp".to_string());
             }
-            if summon_ast.idents.contains("CUBIC_P_ATK_DOWN_STATS")
-                && summon_ast.all_str_lits.contains("pAtkMul")
+            if summon_ast
+                .const_str_lits
+                .get("CUBIC_P_ATK_DOWN_STATS")
+                .is_some_and(|lits| lits.contains("pAtkMul"))
                 && stat_key_mutates_modifiers("pAtkMul")
             {
                 effect_ops.insert("cub_physical_attack".to_string());
             }
-            if summon_ast.idents.contains("CUBIC_P_DEF_DOWN_STATS")
-                && summon_ast.all_str_lits.contains("pDefMul")
+            if summon_ast
+                .const_str_lits
+                .get("CUBIC_P_DEF_DOWN_STATS")
+                .is_some_and(|lits| lits.contains("pDefMul"))
                 && stat_key_mutates_modifiers("pDefMul")
             {
                 effect_ops.insert("cub_physical_defence".to_string());
             }
-            if summon_ast.idents.contains("CUBIC_ATK_SPD_DOWN_STATS")
-                && summon_ast.all_str_lits.contains("pAtkSpdMul")
+            if summon_ast
+                .const_str_lits
+                .get("CUBIC_ATK_SPD_DOWN_STATS")
+                .is_some_and(|lits| lits.contains("pAtkSpdMul"))
                 && stat_key_mutates_modifiers("pAtkSpdMul")
             {
                 effect_ops.insert("cub_attack_speed".to_string());
             }
-            if summon_ast.idents.contains("CUBIC_BLOCK_ACT_BOOLS")
-                && summon_ast.all_str_lits.contains("stunned")
+            if summon_ast
+                .const_str_lits
+                .get("CUBIC_BLOCK_ACT_BOOLS")
+                .is_some_and(|lits| lits.contains("stunned"))
                 && control_key_mutates_impairments("stun")
             {
                 effect_ops.insert("cub_block_act".to_string());
@@ -4651,7 +4857,7 @@ fn load_skill_engine_capabilities(repo_root: &Path) -> Result<SkillEngineCapabil
     if ast.called_fns.contains("consume_elemental_seeds") {
         effect_ops.insert("i_remove_m_power".to_string());
     }
-    if ast.field_names.contains("turn_back") {
+    if ast.read_members.contains("turn_back") && ast.apply_target_disruptions_turns_back {
         effect_ops.insert("i_bluff".to_string());
     }
     if ast.called_fns.contains("apply_target_disruptions")
@@ -4659,10 +4865,12 @@ fn load_skill_engine_capabilities(repo_root: &Path) -> Result<SkillEngineCapabil
     {
         effect_ops.insert("i_align_direction".to_string());
     }
-    if ast.field_names.contains("remove_target") {
+    if ast.read_members.contains("remove_target")
+        && ast.called_fns.contains("apply_target_disruptions")
+    {
         effect_ops.insert("i_target_cancel".to_string());
     }
-    if ast.idents.contains("lethal_strike") || ast.idents.contains("lethal_strike_with_cp") {
+    if ast.called_fns.contains("lethal_strike") || ast.called_fns.contains("lethal_strike_with_cp") {
         effect_ops.insert("i_lethal".to_string());
     }
     let rule_343 = resolve_rule(343, 1, "Lethal Shot", 0.0, 0.0, false, 900.0);
@@ -4692,7 +4900,7 @@ fn load_skill_engine_capabilities(repo_root: &Path) -> Result<SkillEngineCapabil
             effect_ops.insert("i_m_attack_over_hit".to_string());
         }
     }
-    if ast.field_names.contains("fake_death") || ast.idents.contains("is_fake_dead") {
+    if ast.read_members.contains("fake_death") || ast.called_fns.contains("is_fake_dead") {
         effect_ops.insert("i_fake_death".to_string());
         effect_ops.insert("p_passive".to_string());
     }
@@ -4702,13 +4910,15 @@ fn load_skill_engine_capabilities(repo_root: &Path) -> Result<SkillEngineCapabil
     {
         effect_ops.insert("c_fake_death".to_string());
     }
-    if ast.idents.contains("is_silent_moving")
-        || ast.field_names.contains("silent_moving")
-        || ast.all_str_lits.contains("silentMoving")
+    if ast.called_fns.contains("is_silent_moving")
+        || ast.read_members.contains("silent_moving")
+        || ast
+            .called_fn_str_args
+            .contains(&("bool_stat".to_string(), "silentMoving".to_string()))
     {
         effect_ops.insert("p_avoid_agro".to_string());
     }
-    if ast.field_names.contains("relaxing") || ast.idents.contains("is_relaxing") {
+    if ast.read_members.contains("relaxing") || ast.called_fns.contains("is_relaxing") {
         effect_ops.insert("i_rest".to_string());
     }
     if ast.called_fns.contains("toggle_mp_drain")
@@ -4747,10 +4957,10 @@ fn load_skill_engine_capabilities(repo_root: &Path) -> Result<SkillEngineCapabil
             effect_ops.insert("c_chameleon_rest".to_string());
         }
     }
-    if ast.field_names.contains("mana_dot") || ast.field_names.contains("mana_hot") {
+    if ast.read_members.contains("mana_dot") || ast.read_members.contains("mana_hot") {
         effect_ops.insert("t_mp".to_string());
     }
-    if ast.field_names.contains("dot") || ast.field_names.contains("hot") {
+    if ast.read_members.contains("dot") || ast.read_members.contains("hot") {
         effect_ops.insert("t_hp".to_string());
     }
 
@@ -4957,7 +5167,8 @@ fn load_skill_engine_capabilities(repo_root: &Path) -> Result<SkillEngineCapabil
         }
     }
     if items_ast.called_fns.contains("on_use_pet_control_item")
-        && ast.field_names.contains("summon_skill_id")
+        && (ast.read_members.contains("summon_skill_id")
+            || ast.field_inits.contains("summon_skill_id"))
     {
         effect_ops.insert("i_summon_pet".to_string());
     }
@@ -5216,16 +5427,16 @@ fn load_skill_engine_capabilities(repo_root: &Path) -> Result<SkillEngineCapabil
     }
 
     // Server-wired runtime operate conditions in `skills.rs` / `skill_requirements.rs` (exact AST symbols).
-    if ast.idents.contains("weight_penalty_blocks_combat_for") {
+    if ast.called_fns.contains("weight_penalty_blocks_combat_for") {
         operate_conds.insert("op_encumbered".to_string());
     }
-    if ast.field_names.contains("max_charges") {
+    if ast.read_members.contains("max_charges") {
         operate_conds.insert("op_energy_max".to_string());
     }
-    if ast.idents.contains("bow_skill_arrow_item") {
+    if ast.called_fns.contains("bow_skill_arrow_item") {
         operate_conds.insert("op_arrow_consume".to_string());
     }
-    if ast.idents.contains("is_corpse_target_kind") {
+    if ast.called_fns.contains("is_corpse_target_kind") {
         operate_conds.insert("op_target_corpse".to_string());
     }
     if operate_conds.contains("op_elemental_seed")
@@ -5277,7 +5488,8 @@ fn load_skill_engine_capabilities(repo_root: &Path) -> Result<SkillEngineCapabil
         operate_conds.insert("can_summon".to_string());
     }
     if items_ast.called_fns.contains("on_use_pet_control_item")
-        && ast.field_names.contains("summon_skill_id")
+        && (ast.read_members.contains("summon_skill_id")
+            || ast.field_inits.contains("summon_skill_id"))
     {
         operate_conds.insert("can_summon_pet".to_string());
     }
@@ -9512,7 +9724,9 @@ mod tests {
 #[allow(dead_code)]
 struct Dummy {
     turn_back: bool,
+    remove_target: bool,
     fake_death: bool,
+    relaxing: bool,
     over_hit: bool,
     hit_main_target: bool,
     shield_def_angle: f64,
@@ -9694,6 +9908,35 @@ const ADVANCED_HEADQUARTERS: i32 = 326;
 const CREATE_ITEM_SKILL_ID: i32 = 172;
 const CREATE_COMMON_ITEM_SKILL_ID: i32 = 1320;
 const EXPAND_STORAGE_SKILL_ID: i32 = 1371;
+fn dead_probe(d: &Dummy) -> bool {
+    let _ = d.turn_back;
+    let _ = d.remove_target;
+    let _ = d.fake_death;
+    let _ = d.relaxing;
+    let _ = d.silent_moving;
+    let _ = d.summon_skill_id;
+    apply_target_disruptions();
+    compute_l2_heading();
+    lethal_strike_with_cp();
+    is_fake_dead();
+    is_silent_moving();
+    is_relaxing();
+    const CUBIC_P_ATK_DOWN_STATS: &[(&str, f64)] = &[("pAtkMul", 0.77)];
+    let _ = CUBIC_P_ATK_DOWN_STATS;
+    let _ = "pAtkMul";
+    let _ = "silentMoving";
+    let _ = "poison";
+    true
+}
+pub fn dummy_entry() -> &'static str {
+    let _ = "pAtkMul";
+    let _ = "pDefMul";
+    let _ = "pAtkSpdMul";
+    let _ = "stunned";
+    let _ = "silentMoving";
+    let _ = "poison";
+    "pAtkMul"
+}
 "#;
         for name in [
             "skills.rs",
@@ -9736,6 +9979,14 @@ const EXPAND_STORAGE_SKILL_ID: i32 = 1371;
         let caps = load_skill_engine_capabilities(&tmp_repo).expect("extract dummy capabilities");
 
         for forbid_op in [
+            "i_bluff",
+            "i_target_cancel",
+            "i_lethal",
+            "i_fake_death",
+            "i_rest",
+            "p_avoid_agro",
+            "t_hp",
+            "t_mp",
             "i_align_direction",
             "c_fake_death",
             "c_mp_by_level",

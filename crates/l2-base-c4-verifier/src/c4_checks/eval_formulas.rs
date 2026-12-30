@@ -1409,7 +1409,7 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
                 *target_level,
                 *attacker_level,
                 *men,
-                1.0,
+                *cancel_mul,
                 *cancel_add,
             );
             require_finite("c4_chance_pct", c4_chance_pct)?;
@@ -1434,7 +1434,7 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
                     *target_level,
                     *attacker_level,
                     *men,
-                    1.0,
+                    *cancel_mul,
                     *cancel_add,
                     r,
                 )
@@ -1674,7 +1674,7 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
             let stat_resist_multiplier = match resist_stat_code {
                 STAT_CON | STAT_MEN | STAT_WIT => {
                     let bonus = base_stat_mod(resist_stat_code, *target_base_stat).max(0.0);
-                    (2.0 - bonus.sqrt()).max(0.0)
+                    l2_c4_rules_core::stat_resist_multiplier(bonus)
                 }
                 _ => 1.0,
             };

@@ -1000,13 +1000,7 @@ fn effect_damage_reflection(vector: &Value) -> Outcome {
         let chance = f_or(inputs, "chance", 0.0);
         let roll = f_or(inputs, "roll", 1.0);
         let mut diffs = Vec::new();
-        let reflects = roll.is_finite()
-            && chance.is_finite()
-            && (if chance <= 100.0 {
-                c4_skill_reflect_applies_bucket(true, 1, 0.0, chance, 0.0, roll * 100.0)
-            } else {
-                roll * 100.0 < chance
-            });
+        let reflects = c4_skill_reflect_applies_bucket(true, 1, 0.0, chance, 0.0, roll * 100.0);
         compare_b(exp, "reflectsSkill", reflects, &mut diffs);
         return finish(diffs);
     }

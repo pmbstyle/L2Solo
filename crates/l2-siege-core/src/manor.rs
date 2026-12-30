@@ -128,6 +128,41 @@ mod tests {
         });
         assert!(seed_ok.ok && seed_ok.cost == 1000 && seed_ok.treasury_after == 1500);
 
+        let seed_over_i32 = evaluate_manor_trade(&ManorTradeInput {
+            is_crop: false,
+            amount: 65_536,
+            quantity: 65_536,
+            price: 32_768,
+            reward_type: 0,
+            max_adena: 2_147_483_648,
+            treasury: 500,
+            cross_territory: false,
+            reward_item_price: 0,
+        });
+        assert!(
+            !seed_over_i32.ok
+                && seed_over_i32.cost == 2_147_483_648
+                && seed_over_i32.treasury_delta == 0
+                && seed_over_i32.treasury_after == 500
+        );
+        let seed_at_i32 = evaluate_manor_trade(&ManorTradeInput {
+            is_crop: false,
+            amount: 2_147_483_647,
+            quantity: 2_147_483_647,
+            price: 1,
+            reward_type: 0,
+            max_adena: 2_147_483_648,
+            treasury: 500,
+            cross_territory: false,
+            reward_item_price: 0,
+        });
+        assert!(
+            seed_at_i32.ok
+                && seed_at_i32.cost == 2_147_483_647
+                && seed_at_i32.treasury_delta == 2_147_483_647
+                && seed_at_i32.treasury_after == 2_147_484_147
+        );
+
         let crop_fee = evaluate_manor_trade(&ManorTradeInput {
             is_crop: true,
             amount: 1,
@@ -320,7 +355,7 @@ pub fn evaluate_manor_trade(input: &ManorTradeInput) -> ManorTradeOutcome {
         && input.price <= MANOR_MAX_PRICE
         && input.amount <= input.quantity;
     if !input.is_crop {
-        let ok = base_ok && cost <= input.max_adena;
+        let ok = base_ok && cost <= i32::MAX as i64 && cost <= input.max_adena;
         let delta = if ok { cost } else { 0 };
         return ManorTradeOutcome {
             ok,

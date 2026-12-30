@@ -45283,8 +45283,8 @@
     {
       "id": "zone.arena_giran",
       "title": "Giran Arena cuboid zone (L2Solo extension; C4/Lisvus arenaZones 11010)",
-      "description": "Giran Arena is Lisvus arenaZones.xml zone 11010: a cuboid X 72496..73472, Y 142272..143248, Z -3850..-3350 (inclusive), restart point (73890,142656,-3778), manager NPC point (73579,142709,-3768), manager selfId 8225 with spawn group giran_arena_manager. The entrance is a separate peace-zone polygon. Pinned C4/Lisvus has no formal duel system; the Giran Arena is an L2Solo extension.",
-      "formula": "isInside(x,y,z): finite x/y/z && 72496<=x<=73472 && 142272<=y<=143248 && -3850<=z<=-3350; restart=(73890,142656,-3778); npc=(73579,142709,-3768)",
+      "description": "Giran Arena is Lisvus arenaZones.xml zone 11010: a 4-vertex polygon [(72493,142263),(73493,142264),(73493,143261),(72495,143258)] (envelope X 72493..73493, Y 142263..143261, Z -3850..-3350 inclusive), restart point (73890,142656,-3778), manager NPC point (73579,142709,-3768), manager selfId 8225 with spawn group giran_arena_manager. The entrance is a separate peace-zone polygon. Pinned C4/Lisvus has no formal duel system; the Giran Arena is an L2Solo extension.",
+      "formula": "isInside(x,y,z): finite x/y/z && polygon[(72493,142263),(73493,142264),(73493,143261),(72495,143258)] (envelope 72493..73493, 142263..143261) && -3850<=z<=-3350; restart=(73890,142656,-3778); npc=(73579,142709,-3768)",
       "authority": "Lisvus arenaZones.xml zone 11010 geometry > pre-cutover GiranArena.js; L2Solo extension (no C4 formal duel)",
       "referenceSources": [
         {
@@ -45406,7 +45406,7 @@
       "inScope": true,
       "semanticOwner": "l2-world-data arena zone data (future) + D5 arena extension",
       "c4Authority": "Lisvus arenaZones.xml zone 11010 geometry > pre-cutover GiranArena.js; L2Solo extension (no C4 formal duel)",
-      "model": "Giran Arena cuboid: exact bounds (72496..73472, 142272..143248, -3850..-3350), corner/outside cases and restart/NPC coordinates proved in C4Spec/WorldRules.lean; the general AABB predicate iff (aabbContains_iff) and arena bound iff (aabbContains_giranArena_iff) are owned by arena.giran_zone (cross-referenced). Runtime arena zone registration/duel interaction is covered by arena.* rules.",
+      "model": "Giran Arena polygon: canonical 4-vertex polygon [(72493,142263),(73493,142264),(73493,143261),(72495,143258)] with envelope (72493..73493, 142263..143261, -3850..-3350), corner/outside cases and restart/NPC coordinates proved in C4Spec/WorldRules.lean and C4Spec/Geodata.lean; the general AABB predicate iff (aabbContains_iff) and arena envelope iff (aabbContains_giranArena_iff) are owned by arena.giran_zone (cross-referenced). Runtime arena zone registration/duel interaction is covered by arena.* rules.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -52338,8 +52338,8 @@
     {
       "id": "arena.giran_zone",
       "title": "Giran Arena zone, restart point and manager data (L2Solo extension)",
-      "description": "Giran Arena is Lisvus arenaZones.xml zone 11010: cuboid X 72496..73472, Y 142272..143248, Z -3850..-3350 inclusive; restart group giran_arena with GiranArena.RESTART=(73890,142656,-3778); manager NPC point (73579,142709,-3768), selfId 8225, spawn group giran_arena_manager. isInside requires finite x/y/z and inclusive bounds; the entrance is a separate peace-zone polygon and not playable ground; manager interaction range is 250 and only outside the arena. Pinned C4/Lisvus has no formal duel; this is an L2Solo extension. Native has no arena zone/restart loader; NPC 8225 spawns as an inert citizen.",
-      "formula": "isInside(x,y,z) = finite && 72496<=x<=73472 && 142272<=y<=143248 && -3850<=z<=-3350; RESTART=(73890,142656,-3778); NPC=(73579,142709,-3768); manager 8225",
+      "description": "Giran Arena is Lisvus arenaZones.xml zone 11010: 4-vertex polygon [(72493,142263),(73493,142264),(73493,143261),(72495,143258)] (envelope X 72493..73493, Y 142263..143261, Z -3850..-3350 inclusive); restart group giran_arena with GiranArena.RESTART=(73890,142656,-3778); manager NPC point (73579,142709,-3768), selfId 8225, spawn group giran_arena_manager. isInside requires finite x/y/z and inclusive bounds; the entrance is a separate peace-zone polygon and not playable ground; manager interaction range is 250 and only outside the arena. Pinned C4/Lisvus has no formal duel; this is an L2Solo extension. Native has no arena zone/restart loader; NPC 8225 spawns as an inert citizen.",
+      "formula": "isInside(x,y,z) = finite && polygon[(72493,142263),(73493,142264),(73493,143261),(72495,143258)] (envelope 72493..73493, 142263..143261) && -3850<=z<=-3350; RESTART=(73890,142656,-3778); NPC=(73579,142709,-3768); manager 8225",
       "authority": "Lisvus arenaZones.xml zone 11010 geometry > pre-cutover GiranArena.js; L2Solo extension (no C4 formal duel)",
       "referenceSources": [
         {
@@ -52461,7 +52461,7 @@
       "inScope": true,
       "semanticOwner": "D4 world-data arena zone data (future) + D5 arena extension",
       "c4Authority": "Lisvus arenaZones.xml zone 11010 geometry > pre-cutover GiranArena.js; L2Solo extension (no C4 formal duel)",
-      "model": "Giran Arena zone: general inclusive AABB containment iff (aabbContains_iff) and the exact arena bound iff (aabbContains_giranArena_iff) proved in C4Spec/WorldRules.lean; the arena bounds/known/restart/NPC values are owned by zone.arena_giran (cross-referenced). Runtime arena zone registration/duel checks are integration-owned (limit).",
+      "model": "Giran Arena zone: general inclusive AABB containment iff (aabbContains_iff) and the arena envelope iff (aabbContains_giranArena_iff, 72493..73493, 142263..143261, -3850..-3350) proved in C4Spec/WorldRules.lean, with 4-vertex polygon [(72493,142263),(73493,142264),(73493,143261),(72495,143258)] containment in C4Spec/WorldRules.lean and C4Spec/Geodata.lean; the arena bounds/known/restart/NPC values are owned by zone.arena_giran (cross-referenced). Runtime arena zone registration/duel checks are integration-owned (limit).",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -61227,7 +61227,7 @@
           "MANA_HOT"
         ]
       },
-      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/skill-restore.json (18 vectors): hot-tick-1229, hot-tick-1256, hot-tick-2001, hot-tick-2002, hot-tick-2031, hot-tick-2032, hot-tick-2037, hot-tick-4097, hot-tick-4210, hot-tick-4784, hot-tick-4785, hot-tick-4786, hot-tick-4788, tick-schedule-hot-schedule, tick-schedule-hot-partial, tick-schedule-manahot-schedule, tick-schedule-hot-cap, tick-schedule-hot-stalled-once-per-tick. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/skill-restore.json (19 vectors): hot-tick-1229, hot-tick-1256, hot-tick-2001, hot-tick-2002, hot-tick-2031, hot-tick-2032, hot-tick-2037, hot-tick-4097, hot-tick-4210, hot-tick-4784, hot-tick-4785, hot-tick-4786, hot-tick-4787, hot-tick-4788, tick-schedule-hot-schedule, tick-schedule-hot-partial, tick-schedule-manahot-schedule, tick-schedule-hot-cap, tick-schedule-hot-stalled-once-per-tick. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "leanSpecModule": "formal/c4-spec/C4Spec/Skills.lean",
       "leanStatus": "proven-component",
       "refinementStatus": "none",
@@ -67669,7 +67669,7 @@
       ]
     },
     "oracle-vectors/karma-exp-wash.json": {
-      "sha256": "3d69fc3a7d742c1347e6a0e0baee5ccecbd9ade09a2a610a669d0349b38abd11",
+      "sha256": "602bb76e030081039fcba999f26066ebe99fe83f9af53353a4c42f3c5bc9f5bf",
       "rules": [
         "karma.exp_wash"
       ],
@@ -68567,7 +68567,7 @@
       ]
     },
     "oracle-vectors/shop-tax.json": {
-      "sha256": "55a5eec8e500d249c1aca66109090257ce6929d75535dcdf4bd9681bd0f94e23",
+      "sha256": "e8b98eeff5305e3f3d09852e4e6edc8b268da9125ad7ca5f554bacbc8c32aed0",
       "rules": [
         "shop.castle_tax"
       ],

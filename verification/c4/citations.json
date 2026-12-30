@@ -8061,7 +8061,7 @@
       ]
     },
     "oracle-vectors/karma-exp-wash.json": {
-      "sha256": "3d69fc3a7d742c1347e6a0e0baee5ccecbd9ade09a2a610a669d0349b38abd11",
+      "sha256": "602bb76e030081039fcba999f26066ebe99fe83f9af53353a4c42f3c5bc9f5bf",
       "rules": [
         "karma.exp_wash"
       ],
@@ -8959,7 +8959,7 @@
       ]
     },
     "oracle-vectors/shop-tax.json": {
-      "sha256": "55a5eec8e500d249c1aca66109090257ce6929d75535dcdf4bd9681bd0f94e23",
+      "sha256": "e8b98eeff5305e3f3d09852e4e6edc8b268da9125ad7ca5f554bacbc8c32aed0",
       "rules": [
         "shop.castle_tax"
       ],

@@ -402,6 +402,13 @@ pub fn resolve_effect_level_depend(
     }
 }
 
+/// Base-stat debuff resistance multiplier derived from `base_stat_mod`:
+/// `(2.0 - bonus.max(0.0).sqrt()).max(0.0)`.
+#[inline]
+pub fn stat_resist_multiplier(bonus: f64) -> f64 {
+    (2.0 - bonus.max(0.0).sqrt()).max(0.0)
+}
+
 /// Canonical Chronicle 4 skill effect activation chance (`[0.0, 95.0]`):
 /// - `lv_diff = min(0, eff_magic_level - target_level + 3)`
 /// - `base = lv_diff * level_depend + base_chance + 30.0 - target_stat`

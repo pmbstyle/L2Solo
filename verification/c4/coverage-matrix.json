@@ -7902,8 +7902,8 @@
       "area": "Zones and region boundaries",
       "title": "Giran Arena cuboid zone (L2Solo extension; C4/Lisvus arenaZones 11010)",
       "inScope": true,
-      "formula": "isInside(x,y,z): finite x/y/z && 72496<=x<=73472 && 142272<=y<=143248 && -3850<=z<=-3350; restart=(73890,142656,-3778); npc=(73579,142709,-3768)",
-      "model": "Giran Arena cuboid: exact bounds (72496..73472, 142272..143248, -3850..-3350), corner/outside cases and restart/NPC coordinates proved in C4Spec/WorldRules.lean; the general AABB predicate iff (aabbContains_iff) and arena bound iff (aabbContains_giranArena_iff) are owned by arena.giran_zone (cross-referenced). Runtime arena zone registration/duel interaction is covered by arena.* rules.",
+      "formula": "isInside(x,y,z): finite x/y/z && polygon[(72493,142263),(73493,142264),(73493,143261),(72495,143258)] (envelope 72493..73493, 142263..143261) && -3850<=z<=-3350; restart=(73890,142656,-3778); npc=(73579,142709,-3768)",
+      "model": "Giran Arena polygon: canonical 4-vertex polygon [(72493,142263),(73493,142264),(73493,143261),(72495,143258)] with envelope (72493..73493, 142263..143261, -3850..-3350), corner/outside cases and restart/NPC coordinates proved in C4Spec/WorldRules.lean and C4Spec/Geodata.lean; the general AABB predicate iff (aabbContains_iff) and arena envelope iff (aabbContains_giranArena_iff) are owned by arena.giran_zone (cross-referenced). Runtime arena zone registration/duel interaction is covered by arena.* rules.",
       "c4Authority": "Lisvus arenaZones.xml zone 11010 geometry > pre-cutover GiranArena.js; L2Solo extension (no C4 formal duel)",
       "semanticOwner": "l2-world-data arena zone data (future) + D5 arena extension",
       "publicCitations": [
@@ -7958,7 +7958,7 @@
         "D5"
       ],
       "plan": "Final L2Solo-policy ruling (A10-06): arena/duel is an L2Solo extension only; not part of the C4 clean-core target or Goal v15 one-pass clean-core runtime; optional separately scoped implementation; keep the arena geometry/data audit and extension boundary recorded and do not claim C4 formal duel authority; handoff TON14/L2Solo#332.",
-      "description": "Giran Arena is Lisvus arenaZones.xml zone 11010: a cuboid X 72496..73472, Y 142272..143248, Z -3800..-3600 (inclusive), restart point (73890,142656,-3778), manager NPC point (73579,142709,-3768), manager selfId 8225 with spawn group giran_arena_manager. The entrance is a separate peace-zone polygon. Pinned C4/Lisvus has no formal duel system; the Giran Arena is an L2Solo extension.",
+      "description": "Giran Arena is Lisvus arenaZones.xml zone 11010: a 4-vertex polygon [(72493,142263),(73493,142264),(73493,143261),(72495,143258)] (envelope X 72493..73493, Y 142263..143261, Z -3850..-3350 inclusive; pre-cutover GiranArena.js used inset cuboid 72496..73472, 142272..143248, -3800..-3600), restart point (73890,142656,-3778), manager NPC point (73579,142709,-3768), manager selfId 8225 with spawn group giran_arena_manager. The entrance is a separate peace-zone polygon. Pinned C4/Lisvus has no formal duel system; the Giran Arena is an L2Solo extension.",
       "leanSpec": {
         "crate": "formal/c4-spec",
         "module": "C4Spec/WorldRules.lean",
@@ -12184,8 +12184,8 @@
       "area": "Duel and arena rules",
       "title": "Giran Arena zone, restart point and manager data (L2Solo extension)",
       "inScope": true,
-      "formula": "isInside(x,y,z) = finite && 72496<=x<=73472 && 142272<=y<=143248 && -3850<=z<=-3350; RESTART=(73890,142656,-3778); NPC=(73579,142709,-3768); manager 8225",
-      "model": "Giran Arena zone: general inclusive AABB containment iff (aabbContains_iff) and the exact arena bound iff (aabbContains_giranArena_iff) proved in C4Spec/WorldRules.lean; the arena bounds/known/restart/NPC values are owned by zone.arena_giran (cross-referenced). Runtime arena zone registration/duel checks are integration-owned (limit).",
+      "formula": "isInside(x,y,z) = finite && polygon[(72493,142263),(73493,142264),(73493,143261),(72495,143258)] (envelope 72493..73493, 142263..143261) && -3850<=z<=-3350; RESTART=(73890,142656,-3778); NPC=(73579,142709,-3768); manager 8225",
+      "model": "Giran Arena zone: general inclusive AABB containment iff (aabbContains_iff) and the arena envelope iff (aabbContains_giranArena_iff, 72493..73493, 142263..143261, -3850..-3350) proved in C4Spec/WorldRules.lean, with 4-vertex polygon [(72493,142263),(73493,142264),(73493,143261),(72495,143258)] containment in C4Spec/WorldRules.lean and C4Spec/Geodata.lean; the arena bounds/known/restart/NPC values are owned by zone.arena_giran (cross-referenced). Runtime arena zone registration/duel checks are integration-owned (limit).",
       "c4Authority": "Lisvus arenaZones.xml zone 11010 geometry > pre-cutover GiranArena.js; L2Solo extension (no C4 formal duel)",
       "semanticOwner": "D4 world-data arena zone data (future) + D5 arena extension",
       "publicCitations": [
@@ -12239,7 +12239,7 @@
         "D4"
       ],
       "plan": "Final L2Solo-policy ruling (A10-06): arena/duel is an L2Solo extension only; not part of the C4 clean-core target or Goal v15 one-pass clean-core runtime; optional separately scoped implementation; keep the geometry/data audit and extension boundary recorded; handoff TON14/L2Solo#332.",
-      "description": "Giran Arena is Lisvus arenaZones.xml zone 11010: cuboid X 72496..73472, Y 142272..143248, Z -3800..-3600 inclusive; restart group giran_arena with GiranArena.RESTART=(73890,142656,-3778); manager NPC point (73579,142709,-3768), selfId 8225, spawn group giran_arena_manager. isInside requires finite x/y/z and inclusive bounds; the entrance is a separate peace-zone polygon and not playable ground; manager interaction range is 250 and only outside the arena. Pinned C4/Lisvus has no formal duel; this is an L2Solo extension. Native has no arena zone/restart loader; NPC 8225 spawns as an inert citizen.",
+      "description": "Giran Arena is Lisvus arenaZones.xml zone 11010: 4-vertex polygon [(72493,142263),(73493,142264),(73493,143261),(72495,143258)] (envelope X 72493..73493, Y 142263..143261, Z -3850..-3350 inclusive; pre-cutover GiranArena.js used inset cuboid 72496..73472, 142272..143248, -3800..-3600); restart group giran_arena with GiranArena.RESTART=(73890,142656,-3778); manager NPC point (73579,142709,-3768), selfId 8225, spawn group giran_arena_manager. isInside requires finite x/y/z and inclusive bounds; the entrance is a separate peace-zone polygon and not playable ground; manager interaction range is 250 and only outside the arena. Pinned C4/Lisvus has no formal duel; this is an L2Solo extension. Native has no arena zone/restart loader; NPC 8225 spawns as an inert citizen.",
       "leanSpec": {
         "crate": "formal/c4-spec",
         "module": "C4Spec/WorldRules.lean",
@@ -36559,7 +36559,7 @@
           "MANA_HOT"
         ]
       },
-      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/skill-restore.json (18 vectors): hot-tick-1229, hot-tick-1256, hot-tick-2001, hot-tick-2002, hot-tick-2031, hot-tick-2032, hot-tick-2037, hot-tick-4097, hot-tick-4210, hot-tick-4784, hot-tick-4785, hot-tick-4786, hot-tick-4788, tick-schedule-hot-schedule, tick-schedule-hot-partial, tick-schedule-manahot-schedule, tick-schedule-hot-cap, tick-schedule-hot-stalled-once-per-tick. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/skill-restore.json (19 vectors): hot-tick-1229, hot-tick-1256, hot-tick-2001, hot-tick-2002, hot-tick-2031, hot-tick-2032, hot-tick-2037, hot-tick-4097, hot-tick-4210, hot-tick-4784, hot-tick-4785, hot-tick-4786, hot-tick-4787, hot-tick-4788, tick-schedule-hot-schedule, tick-schedule-hot-partial, tick-schedule-manahot-schedule, tick-schedule-hot-cap, tick-schedule-hot-stalled-once-per-tick. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "partial",
       "gapNotes": "Fixed/array/power amount resolution, tick-count identity, stalled-once, final-tick and clamp known outcomes are proved on the shared Effects tick engine. Party/ally fanout is collapsed to self (#331), item-skill/potion reachability is missing, tick state is not persisted and healHot immediate part is R-D3b-6 (#293 items 3/4/10).",
       "owner": "cov-d3",

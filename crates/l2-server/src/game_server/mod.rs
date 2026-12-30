@@ -2138,6 +2138,12 @@ impl GameRuntime {
             self.opts.show_monster_level,
             &mut outbound,
         );
+        sepulchers::drain_pending_chapel_key_recovery(
+            &self.world_data,
+            &self.store,
+            &mut state,
+            &mut outbound,
+        );
         olympiad::tick_olympiad(
             &self.world_data,
             &self.store,
