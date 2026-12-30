@@ -6956,11 +6956,19 @@ mod tests {
                 0,
                 "Q426 must not grant fishing shots without Sweet Fluid"
             );
-            on_npc_kill(&rt2.world_data, &rt2.store, &mut st, conn2, 74, QuestHookTarget::none(), &mut out);
+            // Q426 Sweet Fluid (7586) uses a probabilistic drop roll (25%), not 100% per kill.
+            let mut fluid = 0i64;
+            for _ in 0..80 {
+                on_npc_kill(&rt2.world_data, &rt2.store, &mut st, conn2, 74, QuestHookTarget::none(), &mut out);
+                fluid = rt2.store.lock().unwrap().character_by_id(char2).unwrap().items.iter().filter(|it| it.self_id == 7586).map(|it| it.amount).sum::<i64>();
+                if fluid >= 1 {
+                    break;
+                }
+            }
             assert_eq!(
-                rt2.store.lock().unwrap().character_by_id(char2).unwrap().items.iter().filter(|it| it.self_id == 7586).map(|it| it.amount).sum::<i64>(),
+                fluid,
                 1,
-                "Q426 on_npc_kill on Androscorpio (74) must drop 1 Sweet Fluid (7586)"
+                "Q426 on_npc_kill on Androscorpio (74) must drop 1 Sweet Fluid (7586) within 80 kills"
             );
             handle_bypass_quest(&rt2, &mut st, conn2, &["quest", "426", "exchange_d"], &mut out);
             assert_eq!(
