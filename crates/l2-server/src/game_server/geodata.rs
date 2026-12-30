@@ -1722,8 +1722,9 @@ mod tests {
             );
         }
         // Stone wall west of outer gate (-18496, 113065) has nswe=0 on real 19_21.l2j.
+        assert!(geo.is_walkable_stand_point(-18_416, 113_065, -2_761));
         assert!(!geo.is_walkable_stand_point(-18_496, 113_065, -2_768));
-        assert!(!geo.can_walk_straight((-18_560, 113_065, -2_730), (-18_496, 113_065, -2_768)));
+        assert!(!geo.can_walk_straight((-18_416, 113_065, -2_761), (-18_496, 113_065, -2_768)));
     }
 
     #[test]
