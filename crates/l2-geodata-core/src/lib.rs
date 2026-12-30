@@ -241,11 +241,16 @@ type FxHashMap<K, V> = HashMap<K, V, BuildHasherDefault<FxHasher>>;
 type FxHashSet<K> = HashSet<K, BuildHasherDefault<FxHasher>>;
 
 #[inline]
-fn world_coord_to_cell(v: f64) -> i32 {
+fn world_coord_to_i32(v: f64) -> i32 {
     if !v.is_finite() {
         return 0;
     }
-    (v.floor().clamp(i32::MIN as f64, i32::MAX as f64) as i32) >> 4
+    v.floor().clamp(i32::MIN as f64, i32::MAX as f64) as i32
+}
+
+#[inline]
+fn world_coord_to_cell(v: f64) -> i32 {
+    world_coord_to_i32(v) >> 4
 }
 
 #[inline]
@@ -1668,10 +1673,10 @@ impl GeodataWorld {
         slot_buf: &mut CellSlot,
     ) -> WalkStraightOutcome {
         let mut memo = (u64::MAX, usize::MAX);
-        let fx_i = js_to_i32(from_x);
-        let fy_i = js_to_i32(from_y);
-        let tx_i = js_to_i32(to_x);
-        let ty_i = js_to_i32(to_y);
+        let fx_i = world_coord_to_i32(from_x);
+        let fy_i = world_coord_to_i32(from_y);
+        let tx_i = world_coord_to_i32(to_x);
+        let ty_i = world_coord_to_i32(to_y);
 
         if self.garden_blocks(barriers.garden_closed, from_x, from_y, from_z, to_x, to_y, to_z)
             || self.siege_blocks(
@@ -1949,8 +1954,8 @@ impl GeodataWorld {
         {
             return WalkStraightOutcome::Result {
                 reached: false,
-                stop_cx: js_to_i32(from_x) >> 4,
-                stop_cy: js_to_i32(from_y) >> 4,
+                stop_cx: world_coord_to_cell(from_x),
+                stop_cy: world_coord_to_cell(from_y),
                 stop_cz: clamp_surface(from_z),
             };
         }
@@ -1964,14 +1969,14 @@ impl GeodataWorld {
         if !total_dist.is_finite() || (dx * dx + dy * dy) < 1e-6 {
             return WalkStraightOutcome::Result {
                 reached: total_dist.is_finite(),
-                stop_cx: js_to_i32(from_x) >> 4,
-                stop_cy: js_to_i32(from_y) >> 4,
+                stop_cx: world_coord_to_cell(from_x),
+                stop_cy: world_coord_to_cell(from_y),
                 stop_cz: start_z,
             };
         }
 
-        let mut cx = js_to_i32(from_x) >> 4;
-        let mut cy = js_to_i32(from_y) >> 4;
+        let mut cx = world_coord_to_cell(from_x);
+        let mut cy = world_coord_to_cell(from_y);
         let (start_seabed_z, mut c_nswe) = match self.get_cell_data_f64(
             (cx << 4) + 8,
             (cy << 4) + 8,
@@ -4544,10 +4549,10 @@ mod tests {
         };
         // Region 19 (x < 0): flat open at -100.
         let (idx_neg, bytes_neg) = flat_region(-100);
-        // Region 20 (x >= 0): block 0 complex at -100 with cell (0,0) closed (`nswe = 0`).
+        // Region 20 (x >= 0): block 0 complex at -200 (distinct Z from cell -1 at -100) with cell (0,0) closed (`nswe = 0`).
         let mut idx_pos = vec![0i32; 65_536];
-        let z_open = (((-100i16 / 8) << 4) as u16 & 0xFFF0) | 0x0F;
-        let z_closed = (((-100i16 / 8) << 4) as u16) & 0xFFF0;
+        let z_open = (((-200i16 / 8) << 4) as u16 & 0xFFF0) | 0x0F;
+        let z_closed = (((-200i16 / 8) << 4) as u16) & 0xFFF0;
         let mut bytes_pos = vec![1u8];
         for cx in 0..8 {
             for cy in 0..8 {
@@ -4557,7 +4562,7 @@ mod tests {
         }
         let flat_off = bytes_pos.len() as i32;
         bytes_pos.push(0u8);
-        bytes_pos.extend_from_slice(&(-100i16).to_le_bytes());
+        bytes_pos.extend_from_slice(&(-200i16).to_le_bytes());
         for (i, slot) in idx_pos.iter_mut().enumerate() {
             *slot = if i == 0 { 0 } else { flat_off };
         }
@@ -4572,7 +4577,7 @@ mod tests {
             WalkStraightOutcome::Result { reached: true, .. }
         ));
         assert!(matches!(
-            world.walk_straight(8.0, 8.0, -100.0, 12.0, 8.0, -100.0, barriers),
+            world.walk_straight(8.0, 8.0, -200.0, 12.0, 8.0, -200.0, barriers),
             WalkStraightOutcome::Result { reached: true, .. }
         ));
         // Fail-closed rejects same-cell in missing region and closed loaded cell; open loaded cell passes.
@@ -4582,22 +4587,39 @@ mod tests {
             WalkStraightOutcome::Result { reached: false, .. }
         ));
         assert!(matches!(
-            world.walk_straight(8.0, 8.0, -100.0, 12.0, 8.0, -100.0, barriers),
+            world.walk_straight(8.0, 8.0, -200.0, 12.0, 8.0, -200.0, barriers),
             WalkStraightOutcome::Result { reached: false, .. }
         ));
         assert!(matches!(
-            world.walk_straight(24.0, 8.0, -100.0, 28.0, 8.0, -100.0, barriers),
+            world.walk_straight(24.0, 8.0, -200.0, 28.0, 8.0, -200.0, barriers),
             WalkStraightOutcome::Result { reached: true, .. }
         ));
 
-        // Negative-coordinate floor boundary around nx = -0.5 stays in cell -1 without clipping into closed cell 0.
+        // Negative-coordinate floor boundary around nx = -0.5 stays in cell -1 in both directions
+        // without clipping into closed/cliff cell 0 (distinct Z = -200).
         assert!(matches!(
             world.walk_straight(-15.5, 8.0, -100.0, -0.5, 8.0, -100.0, barriers),
             WalkStraightOutcome::Result { reached: true, stop_cx: -1, .. }
         ));
         assert!(matches!(
+            world.walk_straight(-0.5, 8.0, -100.0, -15.5, 8.0, -100.0, barriers),
+            WalkStraightOutcome::Result { reached: true, stop_cx: -1, .. }
+        ));
+        assert!(matches!(
             world.walk_straight_floating(-15.5, 8.0, -100.0, -0.5, 8.0, -100.0, Some(-50.0), barriers),
             WalkStraightOutcome::Result { reached: true, stop_cx: -1, .. }
+        ));
+        assert!(matches!(
+            world.walk_straight_floating(-0.5, 8.0, -100.0, -15.5, 8.0, -100.0, Some(-50.0), barriers),
+            WalkStraightOutcome::Result { reached: true, stop_cx: -1, .. }
+        ));
+        assert!(matches!(
+            world.walk_straight(-16.5, 8.0, -100.0, -17.5, 8.0, -100.0, barriers),
+            WalkStraightOutcome::Result { reached: true, stop_cx: -2, .. }
+        ));
+        assert!(matches!(
+            world.walk_straight_floating(-16.5, 8.0, -100.0, -17.5, 8.0, -100.0, Some(-50.0), barriers),
+            WalkStraightOutcome::Result { reached: true, stop_cx: -2, .. }
         ));
         // Negative control: crossing into x = 0.5 enters closed cell 0 and is blocked.
         assert!(matches!(
