@@ -11,6 +11,7 @@
 //!   the host executes atomic database transactions (`QuestStep.apply`).
 //! - Zero external crates, zero `napi` dependency, `#![forbid(unsafe_code)]`.
 
+pub mod beast_farm;
 pub mod beginner_defs;
 pub mod beginner_reward;
 pub mod class_transfer_marks;
@@ -24,4 +25,5 @@ pub mod registry;
 pub mod runtime_rules;
 pub mod scripted;
 pub mod second_prof;
+pub mod soul_crystal;
 pub mod third_profession;

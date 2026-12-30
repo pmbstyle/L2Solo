@@ -195,10 +195,18 @@ impl GameRuntime {
                 .collect();
             let (blocked_rows, all_block) = st.load_blocks(ch.id).unwrap_or_default();
             let blocked_ids: HashSet<i64> = blocked_rows.into_iter().map(|(bid, _)| bid).collect();
-            let expand_inv = skills
+            let expand_1372 = skills
                 .iter()
                 .find(|&&(id, _, _)| id == EXPAND_INVENTORY_SKILL_ID)
                 .map_or(0, |&(_, lv, _)| lv);
+            let extra_332 = skills
+                .iter()
+                .find(|&&(id, _, _)| id == crate::warehouse_limits::EXTRA_INVENTORY_SKILL_ID)
+                .map_or(0, |&(_, lv, _)| lv);
+            let expand_inv = crate::warehouse_limits::effective_expand_inventory_level(
+                expand_1372,
+                extra_332,
+            );
             let armor_set_ids = armor_set_skill_ids_for_items(&ch.items);
             let skills_pkt = build_skills_list_packet(&skills, &armor_set_ids);
             let sc_pkt = build_shortcut_init_packet(&shortcuts, &skills);
@@ -375,8 +383,10 @@ impl GameRuntime {
             session.skill_reuse_level.clear();
             session.auto_soulshots.clear();
             session.soulshot_loaded = false;
+            session.soulshot_state = 0;
             session.spiritshot_loaded = false;
             session.blessed_spiritshot_loaded = false;
+            session.last_regen_broadcast_ms = Some(now_ms);
             session.walking = false;
             for (self_id, level, passive) in skills {
                 session.known_skills.insert(self_id, (level, passive));

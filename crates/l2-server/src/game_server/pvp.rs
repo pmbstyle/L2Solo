@@ -313,8 +313,15 @@ pub(super) fn is_aoe_player_target_hostile(
             return false;
         }
     }
+    let npc_hostile_caster = caster_conn.is_none()
+        && !state.npc_world.summons.contains_key(&caster_id)
+        && state.npc_world.npcs.get(&caster_id).is_some_and(|n| {
+            n.template.is_attackable()
+                || matches!(n.template.kind.as_str(), "RaidBoss" | "GrandBoss" | "Minion")
+        });
     let hostile = arena_suppress
         || oly_fighting
+        || npc_hostile_caster
         || caster_conn.is_some_and(|ac| {
             is_player_auto_attackable_no_peace(state, ac, target_owner_conn, now_ms)
         });

@@ -187,6 +187,55 @@ fn discover_layer1_core_crates(repo_root: &Path) -> Result<Vec<(String, PathBuf)
     Ok(out)
 }
 
+fn contains_word(haystack: &str, needle: &str) -> bool {
+    let mut start = 0usize;
+    while let Some(rel) = haystack[start..].find(needle) {
+        let pos = start + rel;
+        let end = pos + needle.len();
+        let before_ok = pos == 0
+            || haystack.as_bytes()[pos - 1]
+                .is_ascii()
+                .then(|| haystack.as_bytes()[pos - 1])
+                .is_none_or(|b| !b.is_ascii_alphanumeric() && b != b'_');
+        let after_ok = haystack
+            .as_bytes()
+            .get(end)
+            .is_none_or(|b| !b.is_ascii_alphanumeric() && *b != b'_');
+        if before_ok && after_ok {
+            return true;
+        }
+        start = pos + needle.len().max(1);
+    }
+    false
+}
+
+fn find_impl_start_line(raw: &str, ty_name: &str, after_line: usize) -> usize {
+    for (idx, line) in raw.lines().enumerate() {
+        let line_no = idx + 1;
+        if line_no <= after_line {
+            continue;
+        }
+        let code = line.split("//").next().unwrap_or("");
+        let trimmed = code.trim_start();
+        if !trimmed.starts_with("impl")
+            || trimmed
+                .as_bytes()
+                .get(4)
+                .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_')
+        {
+            continue;
+        }
+        let search = match code.split_once(" for ") {
+            Some((_, rhs)) => rhs,
+            None => trimmed,
+        };
+        if contains_word(search, ty_name) {
+            return line_no;
+        }
+    }
+    after_line
+}
+
 fn find_decl_line(raw: &str, keyword: &str, name: &str, after_line: usize) -> usize {
     let needle_space = format!("{keyword} {name}");
     let mut fallback = None;
@@ -576,6 +625,8 @@ struct RefVisitor<'a> {
     refs: AstRefs,
     /// Local variable/param bindings that shadow same-name module functions/consts.
     locals: Vec<String>,
+    /// Enclosing `impl` target type leaf name for resolving `Self::...` paths.
+    impl_ty: Option<String>,
 }
 
 impl<'a> RefVisitor<'a> {
@@ -598,6 +649,7 @@ impl<'a> RefVisitor<'a> {
             globs: base_globs,
             refs,
             locals: Vec::new(),
+            impl_ty: None,
         }
     }
 
@@ -647,6 +699,16 @@ impl<'a> RefVisitor<'a> {
             return Some((
                 self.current_crate.to_string(),
                 join_mod_path(&prefix, &segs[idx..].join("::")),
+            ));
+        }
+        if first == "Self" {
+            if segs.len() < 2 {
+                return None;
+            }
+            let ty = self.impl_ty.as_deref()?;
+            return Some((
+                self.current_crate.to_string(),
+                join_mod_path(self.current_mod, &format!("{ty}::{}", segs[1..].join("::"))),
             ));
         }
         if self.known_crates.contains(first) {
@@ -851,6 +913,43 @@ impl<'ast> Visit<'ast> for RefVisitor<'_> {
         visit::visit_item(self, node);
     }
 
+    fn visit_item_impl(&mut self, node: &'ast syn::ItemImpl) {
+        if !attrs_keep(&node.attrs, self.strip_bots) {
+            return;
+        }
+        let saved = self.impl_ty.clone();
+        self.impl_ty = impl_self_type_leaf(&node.self_ty);
+        visit::visit_item_impl(self, node);
+        self.impl_ty = saved;
+    }
+
+    fn visit_item_mod(&mut self, node: &'ast syn::ItemMod) {
+        if !attrs_keep(&node.attrs, self.strip_bots) {
+            return;
+        }
+        let saved = self.impl_ty.take();
+        visit::visit_item_mod(self, node);
+        self.impl_ty = saved;
+    }
+
+    fn visit_item_fn(&mut self, node: &'ast syn::ItemFn) {
+        if !attrs_keep(&node.attrs, self.strip_bots) {
+            return;
+        }
+        let saved = self.impl_ty.take();
+        visit::visit_item_fn(self, node);
+        self.impl_ty = saved;
+    }
+
+    fn visit_item_trait(&mut self, node: &'ast syn::ItemTrait) {
+        if !attrs_keep(&node.attrs, self.strip_bots) {
+            return;
+        }
+        let saved = self.impl_ty.take();
+        visit::visit_item_trait(self, node);
+        self.impl_ty = saved;
+    }
+
     fn visit_expr(&mut self, node: &'ast Expr) {
         if !expr_attrs_keep(node, self.strip_bots) {
             return;
@@ -884,7 +983,17 @@ impl<'ast> Visit<'ast> for RefVisitor<'_> {
         if let Some(turbo) = &node.turbofish {
             visit::visit_angle_bracketed_generic_arguments(self, turbo);
         }
-        for arg in &node.args {
+        let is_init_callback = node.method == "get_or_init" || node.method == "get_or_try_init";
+        for (idx, arg) in node.args.iter().enumerate() {
+            if idx == 0 && is_init_callback {
+                let inner = peel_parens(arg);
+                if let Expr::Path(ep) = inner
+                    && ep.qself.is_none()
+                {
+                    self.record_path(&ep.path, true, false);
+                    continue;
+                }
+            }
             self.visit_expr(arg);
         }
     }
@@ -1093,6 +1202,7 @@ struct CrateIndex {
     defined_free_fns: HashMap<String, HashSet<String>>,
     defined_consts: HashMap<String, HashSet<String>>,
     type_methods: HashMap<String, HashMap<String, HashSet<String>>>,
+    type_instance_methods: HashMap<String, HashMap<String, HashSet<String>>>,
     symbol_locs: HashMap<(String, String), (String, usize)>,
     reexport_edges: HashMap<(String, String), Vec<(String, String)>>,
     glob_reexports: HashMap<(String, String), Vec<(String, String)>>,
@@ -1108,6 +1218,7 @@ impl CrateIndex {
             defined_free_fns: HashMap::new(),
             defined_consts: HashMap::new(),
             type_methods: HashMap::new(),
+            type_instance_methods: HashMap::new(),
             symbol_locs: HashMap::new(),
             reexport_edges: HashMap::new(),
             glob_reexports: HashMap::new(),
@@ -1319,6 +1430,7 @@ fn index_core_items(
 
     let mut fn_line_cursor = 0usize;
     let mut const_line_cursor = 0usize;
+    let mut impl_line_cursors: HashMap<String, usize> = HashMap::new();
 
     for item in items {
         if !item_attrs_keep(item, false) {
@@ -1452,6 +1564,15 @@ fn index_core_items(
             Item::Impl(imp) => {
                 let ty_leaf = impl_self_type_leaf(&imp.self_ty);
                 let ty_key = ty_leaf.as_deref().map(|t| join_mod_path(current_mod, t));
+                let mut method_line_cursor = match (ty_leaf.as_deref(), ty_key.as_deref()) {
+                    (Some(tl), Some(tk)) => {
+                        let prev = impl_line_cursors.get(tk).copied().unwrap_or(0);
+                        let start = find_impl_start_line(raw, tl, prev);
+                        impl_line_cursors.insert(tk.to_string(), start);
+                        start
+                    }
+                    _ => 0,
+                };
                 for impl_item in &imp.items {
                     if let ImplItem::Fn(m) = impl_item
                         && attrs_keep(&m.attrs, false)
@@ -1465,7 +1586,17 @@ fn index_core_items(
                                 .entry(tk.clone())
                                 .or_default()
                                 .insert(mname.clone());
-                            let line = find_decl_line(raw, "fn", &mname, 0);
+                            if m.sig.receiver().is_some() {
+                                index
+                                    .type_instance_methods
+                                    .entry(crate_ident.to_string())
+                                    .or_default()
+                                    .entry(tk.clone())
+                                    .or_default()
+                                    .insert(mname.clone());
+                            }
+                            let line = find_decl_line(raw, "fn", &mname, method_line_cursor);
+                            method_line_cursor = line;
                             index
                                 .symbol_locs
                                 .entry((crate_ident.to_string(), fn_node_key(&mname, Some(tk))))
@@ -1479,6 +1610,7 @@ fn index_core_items(
                             bindings.clone(),
                             globs.clone(),
                         );
+                        visitor.impl_ty = ty_leaf.clone();
                         visitor.locals = fn_param_locals(&m.sig);
                         if let Some(tk) = &ty_key {
                             visitor
@@ -1590,6 +1722,223 @@ fn collect_non_core_refs(
     out.method_calls.extend(visitor.refs.method_calls);
     out.bare_calls.extend(visitor.refs.bare_calls);
     out.bare_idents.extend(visitor.refs.bare_idents);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_non_core_item_refs(
+    items: &[Item],
+    current_crate: &str,
+    current_mod: &str,
+    known_crates: &HashSet<String>,
+    strip_bots: bool,
+    parent_bindings: &[UseBinding],
+    parent_globs: &[GlobImport],
+    out: &mut Vec<AstRefs>,
+) {
+    let mut bindings = parent_bindings.to_vec();
+    let mut globs = parent_globs.to_vec();
+    for item in items {
+        if let Item::Use(u) = item
+            && attrs_keep(&u.attrs, strip_bots)
+        {
+            let mut lb = Vec::new();
+            let mut lg = Vec::new();
+            collect_use_item(u, current_crate, current_mod, known_crates, &mut lb, &mut lg);
+            bindings.extend(lb);
+            globs.extend(lg);
+        }
+    }
+    for item in items {
+        if !item_attrs_keep(item, strip_bots) {
+            continue;
+        }
+        match item {
+            Item::Mod(m) => {
+                if let Some((_, content)) = &m.content {
+                    let sub_mod = join_mod_path(current_mod, &m.ident.to_string());
+                    collect_non_core_item_refs(
+                        content,
+                        current_crate,
+                        &sub_mod,
+                        known_crates,
+                        strip_bots,
+                        &bindings,
+                        &globs,
+                        out,
+                    );
+                }
+            }
+            Item::Use(_) => {}
+            other => {
+                let mut visitor = RefVisitor::new(
+                    current_crate,
+                    current_mod,
+                    known_crates,
+                    strip_bots,
+                    bindings.clone(),
+                    globs.clone(),
+                );
+                visitor.visit_item(other);
+                out.push(visitor.refs);
+            }
+        }
+    }
+}
+
+fn collect_server_reexports(
+    items: &[Item],
+    current_mod: &str,
+    known_crates: &HashSet<String>,
+    reexports: &mut HashMap<(String, String), Vec<(String, String)>>,
+    glob_reexports: &mut HashMap<(String, String), Vec<(String, String)>>,
+) {
+    for item in items {
+        if !item_attrs_keep(item, true) {
+            continue;
+        }
+        match item {
+            Item::Mod(m) => {
+                if let Some((_, content)) = &m.content {
+                    let sub_mod = join_mod_path(current_mod, &m.ident.to_string());
+                    collect_server_reexports(
+                        content,
+                        &sub_mod,
+                        known_crates,
+                        reexports,
+                        glob_reexports,
+                    );
+                }
+            }
+            Item::Use(u) if !matches!(u.vis, Visibility::Inherited) => {
+                let mut lb = Vec::new();
+                let mut lg = Vec::new();
+                collect_use_item(u, "l2_server", current_mod, known_crates, &mut lb, &mut lg);
+                for b in lb {
+                    let exported_key = join_mod_path(current_mod, &b.local);
+                    if b.crate_ident == "l2_server" && b.orig_path == exported_key {
+                        continue;
+                    }
+                    reexports
+                        .entry(("l2_server".to_string(), exported_key))
+                        .or_default()
+                        .push((b.crate_ident, b.orig_path));
+                }
+                for g in lg {
+                    let list = glob_reexports
+                        .entry(("l2_server".to_string(), current_mod.to_string()))
+                        .or_default();
+                    let target = (g.crate_ident, g.mod_path);
+                    if !list.contains(&target) {
+                        list.push(target);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn expand_server_node(
+    start: &(String, String),
+    known_crates: &HashSet<String>,
+    reexports: &HashMap<(String, String), Vec<(String, String)>>,
+    glob_reexports: &HashMap<(String, String), Vec<(String, String)>>,
+) -> Vec<(String, String)> {
+    if start.0 != "l2_server" {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    let mut stack = vec![start.clone()];
+    let mut seen = HashSet::new();
+    seen.insert(start.clone());
+    while let Some(cur) = stack.pop() {
+        if known_crates.contains(&cur.0) {
+            out.push(cur);
+            continue;
+        }
+        if cur.0 != "l2_server" {
+            continue;
+        }
+        if let Some(targets) = reexports.get(&cur) {
+            for t in targets {
+                if seen.insert(t.clone()) {
+                    stack.push(t.clone());
+                }
+            }
+        }
+        let (mod_pfx, leaf) = split_mod_and_leaf(&cur.1);
+        if let Some(gtargets) = glob_reexports.get(&("l2_server".to_string(), mod_pfx.to_string())) {
+            for (gcrate, gmod) in gtargets {
+                let target = (gcrate.clone(), join_mod_path(gmod, leaf));
+                if seen.insert(target.clone()) {
+                    stack.push(target);
+                }
+            }
+        }
+    }
+    out
+}
+
+fn expand_server_refs(
+    refs: &AstRefs,
+    known_crates: &HashSet<String>,
+    reexports: &HashMap<(String, String), Vec<(String, String)>>,
+    glob_reexports: &HashMap<(String, String), Vec<(String, String)>>,
+) -> AstRefs {
+    let mut out = AstRefs {
+        called_fns: refs.called_fns.clone(),
+        assoc_calls: refs.assoc_calls.clone(),
+        ident_refs: refs.ident_refs.clone(),
+        type_refs: refs.type_refs.clone(),
+        method_calls: refs.method_calls.clone(),
+        bare_calls: refs.bare_calls.clone(),
+        bare_idents: refs.bare_idents.clone(),
+        globs: refs.globs.clone(),
+    };
+    for node in &refs.called_fns {
+        out.called_fns
+            .extend(expand_server_node(node, known_crates, reexports, glob_reexports));
+    }
+    for node in &refs.ident_refs {
+        out.ident_refs
+            .extend(expand_server_node(node, known_crates, reexports, glob_reexports));
+    }
+    for node in &refs.type_refs {
+        out.type_refs
+            .extend(expand_server_node(node, known_crates, reexports, glob_reexports));
+    }
+    for (c, ty, m) in &refs.assoc_calls {
+        for (tc, tty) in
+            expand_server_node(&(c.clone(), ty.clone()), known_crates, reexports, glob_reexports)
+        {
+            out.assoc_calls.insert((tc.clone(), tty.clone(), m.clone()));
+            out.type_refs.insert((tc, tty));
+        }
+    }
+    let mut extra_globs = Vec::new();
+    for g in &refs.globs {
+        if g.crate_ident == "l2_server" {
+            let mut stack = vec![(g.crate_ident.clone(), g.mod_path.clone())];
+            let mut seen = HashSet::new();
+            seen.insert((g.crate_ident.clone(), g.mod_path.clone()));
+            while let Some(cur) = stack.pop() {
+                if let Some(gtargets) = glob_reexports.get(&cur) {
+                    for (gc, gm) in gtargets {
+                        if known_crates.contains(gc) {
+                            extra_globs.push(GlobImport {
+                                crate_ident: gc.clone(),
+                                mod_path: gm.clone(),
+                            });
+                        } else if gc == "l2_server" && seen.insert((gc.clone(), gm.clone())) {
+                            stack.push((gc.clone(), gm.clone()));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out.globs.extend(extra_globs);
+    out
 }
 
 fn resolve_refs_to_nodes(
@@ -1723,14 +2072,14 @@ fn resolve_refs_to_nodes(
         }
     }
 
-    // 5. Method calls on referenced types (`type_refs` x `method_calls`).
+    // 5. Method calls taking `self` on referenced types (`type_refs` x `method_calls`).
     for (c, tsym) in &refs.type_refs {
         if !crate_allowed(c) {
             continue;
         }
         for (tcrate, tkey) in index.resolve_type_targets(&(c.clone(), tsym.clone())) {
             if let Some(methods) = index
-                .type_methods
+                .type_instance_methods
                 .get(&tcrate)
                 .and_then(|tm| tm.get(&tkey))
             {
@@ -1990,6 +2339,10 @@ pub fn scan_unwired_rules_core(repo_root: &Path) -> UnwiredRulesScanResult {
         }
     };
 
+    let mut server_reexports: HashMap<(String, String), Vec<(String, String)>> = HashMap::new();
+    let mut server_glob_reexports: HashMap<(String, String), Vec<(String, String)>> =
+        HashMap::new();
+    let mut server_refs_list: Vec<AstRefs> = Vec::with_capacity(server_files.len());
     for path in &server_files {
         let raw = match fs::read_to_string(path) {
             Ok(s) => s,
@@ -2004,6 +2357,13 @@ pub fn scan_unwired_rules_core(repo_root: &Path) -> UnwiredRulesScanResult {
             }
         };
         let mod_path = file_mod_path(&server_dir, path);
+        collect_server_reexports(
+            &parsed.items,
+            &mod_path,
+            &known_crates,
+            &mut server_reexports,
+            &mut server_glob_reexports,
+        );
         let mut refs = AstRefs::default();
         collect_non_core_refs(
             &parsed.items,
@@ -2015,7 +2375,17 @@ pub fn scan_unwired_rules_core(repo_root: &Path) -> UnwiredRulesScanResult {
             &[],
             &mut refs,
         );
-        for node in resolve_refs_to_nodes(&refs, &index, None, None, None, Some(&known_crates)) {
+        server_refs_list.push(refs);
+    }
+    for refs in &server_refs_list {
+        let expanded = expand_server_refs(
+            refs,
+            &known_crates,
+            &server_reexports,
+            &server_glob_reexports,
+        );
+        for node in resolve_refs_to_nodes(&expanded, &index, None, None, None, Some(&known_crates))
+        {
             push_node(node, &mut queue, &mut visited);
         }
     }
@@ -2092,8 +2462,8 @@ pub fn scan_unwired_rules_core(repo_root: &Path) -> UnwiredRulesScanResult {
                     return empty_unwired_err(format!("Failed parsing {}: {e}", path.display()));
                 }
             };
-            let mut refs = AstRefs::default();
-            collect_non_core_refs(
+            let mut item_refs = Vec::new();
+            collect_non_core_item_refs(
                 &parsed.items,
                 "l2_base_c4_verifier",
                 "",
@@ -2101,89 +2471,87 @@ pub fn scan_unwired_rules_core(repo_root: &Path) -> UnwiredRulesScanResult {
                 false,
                 &[],
                 &[],
-                &mut refs,
+                &mut item_refs,
             );
-            for (c, sym) in refs.called_fns.iter().chain(refs.ident_refs.iter()) {
-                if !oracle_crates.contains(c) {
-                    continue;
-                }
-                let node = (c.clone(), sym.clone());
-                if index.resolve_symbol_location(&node).is_some() {
-                    let (is_free, is_const) = index.resolves_to_free_fn(&node);
-                    if !is_free || is_const || refs.called_fns.contains(&node) {
-                        oracle_ref_sources
-                            .entry(node)
-                            .or_default()
-                            .insert(fname.to_string());
+            for refs in &item_refs {
+                for (c, sym) in refs.called_fns.iter().chain(refs.ident_refs.iter()) {
+                    if !oracle_crates.contains(c) {
+                        continue;
+                    }
+                    let node = (c.clone(), sym.clone());
+                    if index.resolve_symbol_location(&node).is_some() {
+                        let (is_free, is_const) = index.resolves_to_free_fn(&node);
+                        if !is_free || is_const || refs.called_fns.contains(&node) {
+                            oracle_ref_sources
+                                .entry(node)
+                                .or_default()
+                                .insert(fname.to_string());
+                        }
                     }
                 }
-            }
-            for (c, ty, m) in &refs.assoc_calls {
-                if !oracle_crates.contains(c) {
-                    continue;
-                }
-                for (tcrate, tkey) in index.resolve_type_targets(&(c.clone(), ty.clone())) {
-                    if index
-                        .type_methods
-                        .get(&tcrate)
-                        .and_then(|tm| tm.get(&tkey))
-                        .is_some_and(|ms| ms.contains(m))
-                    {
-                        oracle_ref_sources
-                            .entry((tcrate, fn_node_key(m, Some(&tkey))))
-                            .or_default()
-                            .insert(fname.to_string());
+                for (c, ty, m) in &refs.assoc_calls {
+                    if !oracle_crates.contains(c) {
+                        continue;
+                    }
+                    for (tcrate, tkey) in index.resolve_type_targets(&(c.clone(), ty.clone())) {
+                        if index
+                            .type_methods
+                            .get(&tcrate)
+                            .and_then(|tm| tm.get(&tkey))
+                            .is_some_and(|ms| ms.contains(m))
+                        {
+                            oracle_ref_sources
+                                .entry((tcrate, fn_node_key(m, Some(&tkey))))
+                                .or_default()
+                                .insert(fname.to_string());
+                        }
                     }
                 }
-            }
-            for (c, tsym) in &refs.type_refs {
-                if !oracle_crates.contains(c) {
-                    continue;
+                for (c, tsym) in &refs.type_refs {
+                    if !oracle_crates.contains(c) {
+                        continue;
+                    }
+                    for (tcrate, tkey) in index.resolve_type_targets(&(c.clone(), tsym.clone())) {
+                        if let Some(methods) = index
+                            .type_instance_methods
+                            .get(&tcrate)
+                            .and_then(|tm| tm.get(&tkey))
+                        {
+                            for m in methods {
+                                if refs.method_calls.contains(m) {
+                                    oracle_ref_sources
+                                        .entry((tcrate.clone(), fn_node_key(m, Some(&tkey))))
+                                        .or_default()
+                                        .insert(fname.to_string());
+                                }
+                            }
+                        }
+                    }
                 }
-                for (tcrate, tkey) in index.resolve_type_targets(&(c.clone(), tsym.clone())) {
-                    if let Some(methods) = index
-                        .type_methods
-                        .get(&tcrate)
-                        .and_then(|tm| tm.get(&tkey))
-                    {
-                        for m in methods {
-                            if refs.method_calls.contains(m) {
+                for g in &refs.globs {
+                    if !oracle_crates.contains(&g.crate_ident) {
+                        continue;
+                    }
+                    if let Some(defs) = index.defined_free_fns.get(&g.crate_ident) {
+                        for d in defs {
+                            let (dmod, leaf) = split_mod_and_leaf(d);
+                            if dmod == g.mod_path && refs.bare_calls.contains(leaf) {
                                 oracle_ref_sources
-                                    .entry((tcrate.clone(), fn_node_key(m, Some(&tkey))))
+                                    .entry((g.crate_ident.clone(), d.clone()))
                                     .or_default()
                                     .insert(fname.to_string());
                             }
                         }
                     }
-                }
-            }
-            for g in &refs.globs {
-                if !oracle_crates.contains(&g.crate_ident) {
-                    continue;
-                }
-                if let Some(defs) = index.defined_free_fns.get(&g.crate_ident) {
-                    for d in defs {
-                        let (dmod, leaf) = split_mod_and_leaf(d);
-                        if dmod == g.mod_path
-                            && refs.bare_calls.contains(leaf)
-                        {
-                            oracle_ref_sources
-                                .entry((g.crate_ident.clone(), d.clone()))
-                                .or_default()
-                                .insert(fname.to_string());
-                        }
-                    }
-                }
-                if let Some(cdefs) = index.defined_consts.get(&g.crate_ident) {
-                    for c in cdefs {
-                        let (cmod, leaf) = split_mod_and_leaf(c);
-                        if cmod == g.mod_path
-                            && refs.bare_idents.contains(leaf)
-                        {
-                            oracle_ref_sources
-                                .entry((g.crate_ident.clone(), c.clone()))
-                                .or_default()
-                                .insert(fname.to_string());
+                    if let Some(cdefs) = index.defined_consts.get(&g.crate_ident) {
+                        for c in cdefs {
+                            let (cmod, leaf) = split_mod_and_leaf(c);
+                            if cmod == g.mod_path && refs.bare_idents.contains(leaf) {
+                                oracle_ref_sources
+                                    .entry((g.crate_ident.clone(), c.clone()))
+                                    .or_default()
+                                    .insert(fname.to_string());
+                            }
                         }
                     }
                 }
@@ -2405,5 +2773,207 @@ mod tests {
         assert!(!refs
             .called_fns
             .contains(&("l2_siege_core".to_string(), "MyType::dead_method".to_string())));
+    }
+
+    #[test]
+    fn ast_tracks_once_lock_get_or_init_fn_path_and_rejects_bare_ref() {
+        let src = r#"
+            use std::sync::OnceLock;
+            static CACHE: OnceLock<i32> = OnceLock::new();
+            pub fn init_val() -> i32 { l2_clan_core::via_init() }
+            pub fn run() -> i32 {
+                let _ = l2_clan_core::not_called;
+                *CACHE.get_or_init(init_val)
+            }
+        "#;
+        let refs = extract_for_test(src, "l2_clan_core");
+        assert!(refs.bare_calls.contains("init_val"));
+        assert!(!refs.bare_calls.contains("not_called"));
+        assert!(!refs
+            .called_fns
+            .contains(&("l2_clan_core".to_string(), "not_called".to_string())));
+    }
+
+    #[test]
+    fn ast_tracks_server_pub_super_reexports_and_separates_impl_methods() {
+        struct TempGuard(PathBuf);
+        impl Drop for TempGuard {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let base = std::env::temp_dir().join(format!(
+            "l2-ast-wiring-v5a-{}-{nonce}",
+            std::process::id()
+        ));
+        let _guard = TempGuard(base.clone());
+        let rules_dir = base.join("crates/l2-c4-rules-core/src");
+        let core_dir = base.join("crates/l2-quest-core/src");
+        let server_dir = base.join("crates/l2-server/src/game_server");
+        let oracle_dir = base.join("crates/l2-base-c4-verifier/src/oracles");
+        for d in [&rules_dir, &core_dir, &server_dir, &oracle_dir] {
+            fs::create_dir_all(d).expect("mkdir");
+        }
+        fs::write(rules_dir.join("lib.rs"), "").expect("write rules");
+        fs::write(
+            core_dir.join("lib.rs"),
+            "pub const WIRED_C: u64 = 1;\n\
+             pub const DEAD_C: u64 = 2;\n\
+             pub fn wired_f() -> u64 { 3 }\n\
+             pub fn dead_f() -> u64 { 4 }\n\
+             fn build_defs() -> u64 { wired_via_init() }\n\
+             pub fn wired_via_init() -> u64 { 5 }\n\
+             pub fn defs() -> u64 { static X: std::sync::OnceLock<u64> = std::sync::OnceLock::new(); *X.get_or_init(build_defs) }\n\
+             pub struct QuestStatus;\n\
+             impl QuestStatus {\n\
+               pub fn parse(_s: &str) -> u64 { 1 }\n\
+               pub fn as_str(&self) -> &'static str { \"a\" }\n\
+             }\n\
+             pub enum StageType { A }\n\
+             impl StageType {\n\
+               pub fn parse(_s: &str) -> u64 { 2 }\n\
+               pub fn as_str(&self) -> &'static str { \"b\" }\n\
+             }\n",
+        )
+        .expect("write core");
+        fs::write(
+            base.join("crates/l2-server/src/lib.rs"),
+            "mod game_server;\n",
+        )
+        .expect("write server lib");
+        fs::write(
+            server_dir.join("mod.rs"),
+            "mod helper;\nmod consumer;\npub fn boot() -> u64 { consumer::run() }\n",
+        )
+        .expect("write server mod");
+        fs::write(
+            server_dir.join("helper.rs"),
+            "pub(super) use l2_quest_core::{WIRED_C, DEAD_C, wired_f, dead_f};\n",
+        )
+        .expect("write helper");
+        fs::write(
+            server_dir.join("consumer.rs"),
+            "use super::helper::{WIRED_C, wired_f, dead_f};\n\
+             pub fn run() -> u64 {\n\
+               let _ = dead_f;\n\
+               WIRED_C + wired_f() + l2_quest_core::defs()\n\
+             }\n",
+        )
+        .expect("write consumer");
+        fs::write(
+            oracle_dir.join("sample.rs"),
+            "use l2_quest_core::{WIRED_C, DEAD_C, wired_f, dead_f, wired_via_init, StageType};\n\
+             pub fn check_a() -> u64 {\n\
+               let _ = StageType::A;\n\
+               let _ = \"1\".parse::<u64>();\n\
+               WIRED_C + DEAD_C + wired_f() + dead_f() + wired_via_init()\n\
+             }\n\
+             pub fn check_b(s: String) -> &'static str {\n\
+               let _ = s.as_str();\n\
+               \"ok\"\n\
+             }\n",
+        )
+        .expect("write oracle");
+
+        let res = scan_unwired_rules_core(&base);
+        assert!(res.error.is_none(), "unexpected error: {:?}", res.error);
+        let unwired: Vec<&str> = res.unwired.iter().map(|u| u.name.as_str()).collect();
+        assert!(!unwired.contains(&"WIRED_C"), "WIRED_C falsely unwired: {unwired:?}");
+        assert!(!unwired.contains(&"wired_f"), "wired_f falsely unwired: {unwired:?}");
+        assert!(!unwired.contains(&"wired_via_init"), "wired_via_init falsely unwired: {unwired:?}");
+        assert!(unwired.contains(&"DEAD_C"), "DEAD_C must stay unwired: {unwired:?}");
+        assert!(unwired.contains(&"dead_f"), "dead_f must stay unwired: {unwired:?}");
+        assert!(
+            !unwired.contains(&"StageType::parse"),
+            "static StageType::parse falsely matched str::parse(): {unwired:?}"
+        );
+        assert!(
+            !unwired.contains(&"StageType::as_str"),
+            "StageType::as_str falsely cross-matched check_b's s.as_str(): {unwired:?}"
+        );
+    }
+
+    #[test]
+    fn ast_tracks_self_assoc_calls_in_impl_and_trait_impl_blocks() {
+        struct TempGuard(PathBuf);
+        impl Drop for TempGuard {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let base = std::env::temp_dir().join(format!(
+            "l2-ast-wiring-self-{}-{nonce}",
+            std::process::id()
+        ));
+        let _guard = TempGuard(base.clone());
+        let rules_dir = base.join("crates/l2-c4-rules-core/src");
+        let core_dir = base.join("crates/l2-stat-core/src");
+        let hot_dir = base.join("crates/l2-hot-world-core/src");
+        let server_dir = base.join("crates/l2-server/src");
+        let oracle_dir = base.join("crates/l2-base-c4-verifier/src/oracles");
+        for d in [&rules_dir, &core_dir, &hot_dir, &server_dir, &oracle_dir] {
+            fs::create_dir_all(d).expect("mkdir");
+        }
+        fs::write(rules_dir.join("lib.rs"), "").expect("write rules");
+        fs::write(
+            core_dir.join("lib.rs"),
+            "pub fn via_self() -> f64 { 1.5 }\n\
+             pub fn via_trait_self() -> f64 { 1.1 }\n\
+             pub fn dead_via_self() -> f64 { 0.7 }\n",
+        )
+        .expect("write stat core");
+        fs::write(
+            hot_dir.join("lib.rs"),
+            "pub trait Stepper { fn run(&self) -> f64; }\n\
+             pub struct HotGrid;\n\
+             impl HotGrid {\n\
+               pub fn step(&self) -> f64 {\n\
+                 fn inner() -> f64 { Self::dead_helper() }\n\
+                 let _ = inner;\n\
+                 Self::live_helper()\n\
+               }\n\
+               fn live_helper() -> f64 { l2_stat_core::via_self() }\n\
+               fn dead_helper() -> f64 { l2_stat_core::dead_via_self() }\n\
+               fn trait_helper() -> f64 { l2_stat_core::via_trait_self() }\n\
+             }\n\
+             impl Stepper for HotGrid {\n\
+               fn run(&self) -> f64 { Self::trait_helper() }\n\
+             }\n",
+        )
+        .expect("write hot world core");
+        fs::write(
+            server_dir.join("lib.rs"),
+            "use l2_hot_world_core::{HotGrid, Stepper};\n\
+             pub fn boot(g: &HotGrid) -> f64 { g.step() + g.run() }\n",
+        )
+        .expect("write server");
+        fs::write(
+            oracle_dir.join("sample.rs"),
+            "pub fn check() -> f64 {\n\
+               l2_stat_core::via_self() + l2_stat_core::via_trait_self() + l2_stat_core::dead_via_self()\n\
+             }\n",
+        )
+        .expect("write oracle");
+
+        let res = scan_unwired_rules_core(&base);
+        assert!(res.error.is_none(), "unexpected error: {:?}", res.error);
+        let unwired: Vec<&str> = res.unwired.iter().map(|u| u.name.as_str()).collect();
+        assert!(!unwired.contains(&"via_self"), "via_self falsely unwired: {unwired:?}");
+        assert!(
+            !unwired.contains(&"via_trait_self"),
+            "via_trait_self falsely unwired: {unwired:?}"
+        );
+        assert!(
+            unwired.contains(&"dead_via_self"),
+            "dead_via_self must stay unwired: {unwired:?}"
+        );
     }
 }

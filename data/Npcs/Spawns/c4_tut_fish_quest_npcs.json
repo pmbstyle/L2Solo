@@ -1,0 +1,24 @@
+[
+  {
+    "selfId": "c4_tut_fish_quest_npcs",
+    "bounds": [],
+    "spawns": [
+      {
+        "selfId": 8434,
+        "name": "Shaling",
+        "coords": [{ "locX": 19780, "locY": 143240, "locZ": -3028, "head": 32768 }],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8442,
+        "name": "Kiki",
+        "coords": [{ "locX": 77580, "locY": 148230, "locZ": -3595, "head": 16384 }],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  }
+]

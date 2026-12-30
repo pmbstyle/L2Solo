@@ -48,17 +48,17 @@
       },
       "expected": {
         "liveQuestNpcRefs": {
-          "resolved": 182,
-          "total": 182
+          "resolved": 186,
+          "total": 186
         },
         "spawnDefs": {
-          "resolved": 10347,
-          "total": 10347,
+          "resolved": 28340,
+          "total": 28340,
           "missing": 0
         },
         "strongType": {
-          "resolved": 588,
-          "total": 588
+          "resolved": 953,
+          "total": 953
         },
         "questNpcRewardRefs": {
           "resolved": 35,
@@ -70,11 +70,8 @@
           "missing": 0,
           "missingIds": []
         },
-        "npcSkillIdsWithoutNpcTemplate": 48,
-        "petOnlyNpcBindings": [
-          12526,
-          12527
-        ],
+        "npcSkillIdsWithoutNpcTemplate": 155,
+        "petOnlyNpcBindings": [],
         "disabledReasonMismatches": []
       },
       "provenance": {
@@ -112,15 +109,15 @@
       },
       "expected": {
         "hashes": {
-          "data/World/c4_castle_services.json": "bb49699f65b8ec3c5c83cb32cb7590f6d1c59c9cf2f04a829fa1ce2d87e501ce",
-          "data/World/c4_seven_signs.json": "36050d960eec3473f95023f59bbc18143e99a4c9c410b4de4eac0ff7c4c7864a",
-          "data/ClanHalls/catalog.json": "0b16e25db1a880e6e293e3118726ebb124a0c15c4ed71a5462fd5eda7bb9eb66",
+          "data/World/c4_castle_services.json": "17d4d935507ebd654bc2a1dd69c5b685b4cdeb9cde1331d1a23c600ce48066c6",
+          "data/World/c4_seven_signs.json": "af3586363129db328c54e17570d98d8e92056435d0632756a17fa57f6d6e1d55",
+          "data/ClanHalls/catalog.json": "d5d6636c34d400263da6c64e50864abdbc1080a56efe78701b1b076ff8476361",
           "data/ClanHalls/doors.json": "f4ee2ea02c79c9986902744a7430d1c55c90f2cfb6d5f9be6b090af5613d333e",
           "data/ClanHalls/support.json": "e6037d250ff54e786a2da9a83631ceca73b29ddbd018e259583f24586e578f02",
           "data/Items/dimensional_diamond_exchanges.json": "4c2c05a0a001a1e583785a2c282df57a42323b6be7a8c94d22b8fd5e414dfa3c",
           "data/ExtractableItems/extractable_items.csv": "c2ea3e3d4456e45f98e0787e53ec7235ae12582b69c34def1e6aecc83621bd12",
-          "data/Npcs/c4_quest_content.json": "cd3d41f066bfd5b9a214292ef5f30fd53fc520429fb76cf813a838ed55ffc06d",
-          "data/Npcs/Spawns/c4_quest_content.json": "30f50e0f36877a159784023a7ed007a77068a11c1978eba01d7b818cec6c45ad",
+          "data/Npcs/c4_quest_content.json": "6fa53154bb3d92ae927e070276495320e52409c2657c2785a80ea63ad351e46a",
+          "data/Npcs/Spawns/c4_quest_content.json": "9fb9394c4b35a24b909096b4d506a5a98386f7e82895deb992e38e9f0b0db2cd",
           "data/Pets/c4-wolf-quiz.json": "cbf84dc22e127b5fa4fadb94cc8838dddc909bc4898c3fc5bec63e86dc7e4044",
           "data/Recipes/c4_high_grade_recipe_quests.json": "0858f3ce593c6f8f598536734f8b5e9e0641f5cba5717bf4d6221f8e53d104ad",
           "data/Npcs/ai.json": "ed472450925d9095e65964e8f8d1d173b6c620da077a329d45a1235d852da4c4",
@@ -157,23 +154,23 @@
       },
       "expected": {
         "liveDeclarativeQuestsRuntimeCovered": 41,
-        "activeQuestsTotal": 190,
+        "activeQuestsTotal": 308,
         "activeQuestsUnchecked": 0,
-        "strongTypeBindingsValueAudited": 588,
+        "strongTypeBindingsValueAudited": 953,
         "spawnTemplateRowsCountAudited": 4614,
-        "spawnDefsReferentialAudit": 10347,
-        "skillBindingsCountDuplicateTemplateAudit": 9781,
+        "spawnDefsReferentialAudit": 28340,
+        "skillBindingsCountDuplicateTemplateAudit": 15192,
         "representativeRewardRowsCompared": 7,
         "recipeSourceQuestsItemAudited": 11,
         "disabledReasonsAudited": 0,
         "affectedIdsAudited": {
           "grandBoss": 12,
-          "raidBalance": 479,
+          "raidBalance": 525,
           "missingServiceNpcs": 0
         },
         "perQuestScriptsModeledInLean": 0,
         "uncheckedLedger": [
-          "full per-quest reward values for 190 active quests",
+          "full per-quest reward values for 308 active quests",
           "full 3,787 NPC row audit",
           "full item/recipe catalog audit (D2)",
           "public C4 per-quest script comparison for every quest"

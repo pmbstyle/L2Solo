@@ -23,7 +23,7 @@ namespace l2_combat_verified
 /-- [l2_combat_verified::HIT_CHANCE_MIN_PERMILLE]
     Source: 'crates/l2-combat-verified/src/lib.rs', lines 16:0-16:45
     Visibility: public -/
-@[global_simps, irreducible] def HIT_CHANCE_MIN_PERMILLE : Std.U64 := 200#u64
+@[global_simps, irreducible] def HIT_CHANCE_MIN_PERMILLE : Std.U64 := 300#u64
 
 /-- [l2_combat_verified::HIT_CHANCE_MAX_PERMILLE]
     Source: 'crates/l2-combat-verified/src/lib.rs', lines 17:0-17:45
@@ -172,7 +172,7 @@ def ReflectionSplit.Insts.CoreCmpEq : core.cmp.Eq ReflectionSplit := {
 }
 
 /-- [l2_combat_verified::melee_reflection_split]:
-    Source: 'crates/l2-combat-verified/src/lib.rs', lines 73:0-96:1
+    Source: 'crates/l2-combat-verified/src/lib.rs', lines 74:0-97:1
     Visibility: public -/
 def melee_reflection_split
   (damage : Std.U64) (percent : Std.U64) (max_hp : Std.U64) (bow : Bool) :
@@ -192,15 +192,12 @@ def melee_reflection_split
         let redirected ← if raw < damage
                            then ok raw
                            else ok damage
-        let reflected ←
-          if redirected < max_hp
-          then ok redirected
-          else ok max_hp
-        let i1 ← damage - redirected
-        ok { out_damage := i1, reflected }
+        if redirected < max_hp
+        then ok { out_damage := damage, reflected := redirected }
+        else ok { out_damage := damage, reflected := max_hp }
 
 /-- [l2_combat_verified::owner_hate_cap]:
-    Source: 'crates/l2-combat-verified/src/lib.rs', lines 100:0-105:1
+    Source: 'crates/l2-combat-verified/src/lib.rs', lines 101:0-106:1
     Visibility: public -/
 def owner_hate_cap
   (pet_damage : Std.U64) (owner_hit : Std.U64) : Result Std.U64 := do
@@ -210,7 +207,7 @@ def owner_hate_cap
        i * owner_hit
 
 /-- [l2_combat_verified::pack_factor_2000]:
-    Source: 'crates/l2-combat-verified/src/lib.rs', lines 109:0-117:1
+    Source: 'crates/l2-combat-verified/src/lib.rs', lines 110:0-118:1
     Visibility: public -/
 def pack_factor_2000
   (k : Std.U64) (area_share_milli : Std.U64) : Result Std.U64 := do
@@ -227,7 +224,7 @@ def pack_factor_2000
   i2 + i4
 
 /-- [l2_combat_verified::spot_penalty_score]:
-    Source: 'crates/l2-combat-verified/src/lib.rs', lines 122:0-132:1
+    Source: 'crates/l2-combat-verified/src/lib.rs', lines 123:0-133:1
     Visibility: public -/
 def spot_penalty_score
   (eff_milli : Std.U64) (safe_milli : Std.U64) (solo_safety : Bool) :

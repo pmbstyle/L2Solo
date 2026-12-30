@@ -7902,8 +7902,8 @@
       "area": "Zones and region boundaries",
       "title": "Giran Arena cuboid zone (L2Solo extension; C4/Lisvus arenaZones 11010)",
       "inScope": true,
-      "formula": "isInside(x,y,z): finite x/y/z && 72496<=x<=73472 && 142272<=y<=143248 && -3800<=z<=-3600; restart=(73890,142656,-3778); npc=(73579,142709,-3768)",
-      "model": "Giran Arena cuboid: exact bounds (72496..73472, 142272..143248, -3800..-3600), corner/outside cases and restart/NPC coordinates proved in C4Spec/WorldRules.lean; the general AABB predicate iff (aabbContains_iff) and arena bound iff (aabbContains_giranArena_iff) are owned by arena.giran_zone (cross-referenced). Runtime arena zone registration/duel interaction is covered by arena.* rules.",
+      "formula": "isInside(x,y,z): finite x/y/z && 72496<=x<=73472 && 142272<=y<=143248 && -3850<=z<=-3350; restart=(73890,142656,-3778); npc=(73579,142709,-3768)",
+      "model": "Giran Arena cuboid: exact bounds (72496..73472, 142272..143248, -3850..-3350), corner/outside cases and restart/NPC coordinates proved in C4Spec/WorldRules.lean; the general AABB predicate iff (aabbContains_iff) and arena bound iff (aabbContains_giranArena_iff) are owned by arena.giran_zone (cross-referenced). Runtime arena zone registration/duel interaction is covered by arena.* rules.",
       "c4Authority": "Lisvus arenaZones.xml zone 11010 geometry > pre-cutover GiranArena.js; L2Solo extension (no C4 formal duel)",
       "semanticOwner": "l2-world-data arena zone data (future) + D5 arena extension",
       "publicCitations": [
@@ -8030,8 +8030,8 @@
       "title": "1 Hz auto-aggro detection: range, Z, silent, raid, siege guard, festival and grace",
       "inScope": true,
       "formula": "eligible = hostile && !townGuard && !dead && !inCombat && aggroEligibleAt<=now; range = siegeGuard ? effectiveAtkRange (3-D) : aggroRange (2-D, |dz|<=400); festival member-only, range=1200 if now>=swarmAt; silent skip unless raidBoss || (siegeGuard && horizontalSq<=250^2); geodata LOS when loaded",
-      "model": "Full aggro engagement predicate proved by general iff theorems: aggroEngages_iff decomposes hostility, town-guard exclusion, alive/combat/grace, range pass and LOS; aggroEngagesAt_iff folds the spawn-grace time gate; rangeAllowsNormal_iff/rangeAllowsSiegeGuard_iff/silentAllows_iff give the 2-D |dz|<=400 and 3-D siege-guard branches and the silent/raid-boss/250-unit rule. Festival member-only 1200 range is owned by aggro.festival_swarm and the 10 s spawn-grace predicate/claims are owned by aggro.spawn_grace (both cross-referenced). Numeric distance and candidate-order vectors remain replay-pinned.",
-      "c4Authority": "C4/Lisvus L2AttackableAI aggro (10 s grace, 1 Hz think, silent/raid/siege rules, npc.sql aggro) > pre-cutover NpcAggro/NpcAggroRange/TownGuard",
+      "model": "Full aggro engagement predicate proved by general iff theorems: aggroEngages_iff decomposes hostility, town-guard exclusion, alive/combat/grace, range pass and LOS; aggroEngagesAt_iff folds the spawn-grace time gate; rangeAllowsNormal_iff/rangeAllowsSiegeGuard_iff/silentAllows_iff give the 2-D |dz|<=400 and 3-D siege-guard branches and the silent/raid-boss/250-unit rule. Festival member-only 1200 range is owned by aggro.festival_swarm and the 3..=7 s spawn-grace predicate/claims are owned by aggro.spawn_grace (both cross-referenced). Numeric distance and candidate-order vectors remain replay-pinned.",
+      "c4Authority": "C4/Lisvus L2AttackableAI aggro (3..=7 s grace, 1 Hz think, silent/raid/siege rules, npc.sql aggro) > pre-cutover NpcAggro/NpcAggroRange/TownGuard",
       "semanticOwner": "l2-hot-world-core sweep_aggro + l2-server tick_npc_aggro",
       "publicCitations": [
         "l2solo-js-npc-aggro",
@@ -8101,9 +8101,9 @@
           "tickLiveActors"
         ]
       },
-      "dataAudit": "aggro-detection.json: 22 detection cases (range -1/exact/+1, Z +/-400/401, silent normal/raid/siege guard inside/outside 250, siege guard 3-D, town guard, dead/combat/grace/no-LOS, festival member/nonmember/swarm 1200/1201), replayed against NpcAggro.canEngage; aggro-range table audit (1,140 entries, fallback 500, 400 Z, 1200 scan, 250 silent guard, 1000 guard, 10 s grace).",
+      "dataAudit": "aggro-detection.json: 22 detection cases (range -1/exact/+1, Z +/-400/401, silent normal/raid/siege guard inside/outside 250, siege guard 3-D, town guard, dead/combat/grace/no-LOS, festival member/nonmember/swarm 1200/1201), replayed against NpcAggro.canEngage; aggro-range table audit (1,140 entries, fallback 500, 400 Z, 1200 scan, 250 silent guard, 1000 guard, 3..=7 s grace).",
       "gapStatus": "partial",
-      "gapNotes": "Confirmed gaps (#296): hot sweep resolves only session players (hot bots and player-owned summons skipped); geodata LOS hard-coded clear; FLAG_SIEGE_GUARD never set by runtime so the 3-D siege-guard branch and canGuardAttack are dead; festival membership/swarm range absent. Other constants (scan 1200, Z 400, 250 silent, 1000 guard, 500 fallback, 10 s grace) match reference. Festival member/range claims live in aggro.festival_swarm; this rule claims the core engagement/range/silent/grace predicate evidence. The 10 s spawn-grace predicate and its boot/9999/10000 claims are owned by aggro.spawn_grace; this rule claims the core engagement/range/silent evidence plus the grace-time fold aggroEngagesAt_iff.",
+      "gapNotes": "Confirmed gaps (#296): hot sweep resolves only session players (hot bots and player-owned summons skipped); geodata LOS hard-coded clear; FLAG_SIEGE_GUARD never set by runtime so the 3-D siege-guard branch and canGuardAttack are dead; festival membership/swarm range absent. Other constants (scan 1200, Z 400, 250 silent, 1000 guard, 500 fallback, 3..=7 s grace) match reference. Festival member/range claims live in aggro.festival_swarm; this rule claims the core engagement/range/silent/grace predicate evidence. The 3..=7 s spawn-grace predicate and its boot/2999/3000/6999/7000 claims are owned by aggro.spawn_grace; this rule claims the core engagement/range/silent evidence plus the grace-time fold aggroEngagesAt_iff.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/296",
       "crossDomains": [
@@ -8111,7 +8111,7 @@
         "D5"
       ],
       "provenScope": "full",
-      "description": "1 Hz sweep over live actors. A hostile attackable is eligible when not a town guard, alive, not already in combat and past its 10 s spawn grace. Range: siege guard uses effective physical attack range in 3-D; other NPCs use C4 aggro range from data/Npcs/aggro-ranges.json (fallback 500), 2-D squared distance and |dz| <= 400. Silent Move skips unless raid boss; a siege guard only sees silent actors within 250 units. Seven Signs festival runs only engage members and switch range to 1200 from swarmAt. Town guards are excluded from generic sweeps and use the red-name guard path; geodata LOS gates when loaded.",
+      "description": "1 Hz sweep over live actors. A hostile attackable is eligible when not a town guard, alive, not already in combat and past its 3..=7 s spawn grace. Range: siege guard uses effective physical attack range in 3-D; other NPCs use C4 aggro range from data/Npcs/aggro-ranges.json (fallback 500), 2-D squared distance and |dz| <= 400. Silent Move skips unless raid boss; a siege guard only sees silent actors within 250 units. Seven Signs festival runs only engage members and switch range to 1200 from swarmAt. Town guards are excluded from generic sweeps and use the red-name guard path; geodata LOS gates when loaded.",
       "leanSpec": {
         "crate": "formal/c4-spec",
         "module": "C4Spec/WorldRules.lean",
@@ -8139,11 +8139,11 @@
       "ruleId": "aggro.spawn_grace",
       "domain": "D4",
       "area": "Aggro, hatred and targeting",
-      "title": "10-second spawn aggro grace for attackable NPCs",
+      "title": "Discrete 3-to-7-second spawn aggro grace for attackable NPCs",
       "inScope": true,
-      "formula": "eligible(now) = spawnAt + 10000 <= now; respawn re-arms spawnAt = respawnTime; boot uses spawnAt = 0",
-      "model": "10 s spawn-grace rule proved by general iff (spawnGraceEligible_iff: eligible iff spawnAt+10000 <= now), boot/respawn boundary lemmas and exact 9999/10000 checks; the 1 Hz arming sweep is runtime-owned and vector-pinned.",
-      "c4Authority": "C4/Lisvus L2AttackableAI spawn aggro grace (10 s) > pre-cutover NpcAggro.armSpawnGrace",
+      "formula": "delayMs(roll) = 3000 + (roll % 5) * 1000; eligible(now) = spawnAt + delayMs(roll) <= now; respawn re-arms spawnAt = respawnTime; boot uses spawnAt = 0",
+      "model": "Discrete 3..=7 s spawn-grace rule (spawnAggroDelayMs roll = 3000 + (roll % 5) * 1000) proved by bounds, general iff (spawnGraceEligible_iff), min/max universal bounds (never_before_min, always_after_max), and exact 2999/3000/6999/7000 checks; the 1 Hz arming sweep is runtime-owned and vector-pinned.",
+      "c4Authority": "C4 discrete 3..=7 s spawn aggro grace (overrides pre-cutover 10 s NpcAggro.armSpawnGrace)",
       "semanticOwner": "l2-hot-world-core sweep_aggro + l2-server npc_world spawn/respawn timestamps",
       "publicCitations": [
         "l2solo-js-npc-aggro",
@@ -8153,10 +8153,15 @@
       ],
       "leanSpecModule": "formal/c4-spec/C4Spec/WorldRules.lean",
       "leanTheorems": [
-        "C4Spec.Proofs.WorldRules.spawnGrace_9999",
-        "C4Spec.Proofs.WorldRules.spawnGrace_10000",
+        "C4Spec.Proofs.WorldRules.spawnAggroDelayMs_bounds",
+        "C4Spec.Proofs.WorldRules.spawnGrace_min_2999",
+        "C4Spec.Proofs.WorldRules.spawnGrace_min_3000",
+        "C4Spec.Proofs.WorldRules.spawnGrace_max_6999",
+        "C4Spec.Proofs.WorldRules.spawnGrace_max_7000",
         "C4Spec.Proofs.WorldRules.spawnGraceEligible_iff",
-        "C4Spec.Proofs.WorldRules.spawnGraceEligible_boot"
+        "C4Spec.Proofs.WorldRules.spawnGraceEligible_boot",
+        "C4Spec.Proofs.WorldRules.spawnGraceEligible_never_before_min",
+        "C4Spec.Proofs.WorldRules.spawnGraceEligible_always_after_max"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -8192,27 +8197,32 @@
           "tickLiveActors"
         ]
       },
-      "dataAudit": "aggro-detection.json: grace at now=9999/10000 and respawn at 14999/15000; existing aosoa and combat grace tests (mob 102) cover the same boundary.",
+      "dataAudit": "aggro-detection.json: 14 spawn-grace vectors covering all 5 discrete boot buckets (2999/3000..6999/7000) and respawn min/max boundaries (5000 + 2999/3000/6999/7000); unit tests in l2-hot-world-core and l2-server npc_world cover the same discrete distribution.",
       "gapStatus": "closed",
-      "gapNotes": "No known gap for initial/respawn grace; both boot (spawn_at=0) and respawn semantics match the 10 s reference. Cross-links aggro.detection. The grace-time fold into the engagement predicate (aggroEngagesAt_iff) is claimed by aggro.detection.",
+      "gapNotes": "Updated from fixed 10 s grace to C4 discrete 3..=7 s window across pure core, runtime spawning, conformance vectors/adapter, Lean 4 proofs/CheckAxioms, and verifier boundaries. Cross-links aggro.detection. The grace-time fold into the engagement predicate (aggroEngagesAt_iff) is claimed by aggro.detection.",
       "owner": "m5-coverage",
       "issue": null,
       "crossDomains": [
         "D3"
       ],
       "provenScope": "full",
-      "description": "Every hostile NPC starts with aggroEligibleAt = spawn time + 10000 ms (L2AttackableAI starts global aggro at -10 and decrements once per second; NpcAggro.SPAWN_AGGRO_DELAY_MS=10000); respawns re-arm from the respawn timestamp; non-hostile NPCs have aggro radius 0. Native uses SPAWN_AGGRO_DELAY_MS=10000 and aggro_spawn_at_ms set on respawn (0 at boot) so eligibility is spawn_at + 10000.",
+      "description": "Every attackable NPC samples a discrete spawn aggro grace delay in {3000, 4000, 5000, 6000, 7000} ms (3000 + (roll % 5) * 1000 ms) so aggroEligibleAt = spawnAt + delayMs; respawns re-arm spawnAt from the respawn timestamp; non-attackable NPCs keep aggro_eligible_at_ms = 0 and non-hostile NPCs have aggro radius 0.",
       "leanSpec": {
         "crate": "formal/c4-spec",
         "module": "C4Spec/WorldRules.lean",
         "theorems": [
-          "C4Spec.Proofs.WorldRules.spawnGrace_9999",
-          "C4Spec.Proofs.WorldRules.spawnGrace_10000",
+          "C4Spec.Proofs.WorldRules.spawnAggroDelayMs_bounds",
+          "C4Spec.Proofs.WorldRules.spawnGrace_min_2999",
+          "C4Spec.Proofs.WorldRules.spawnGrace_min_3000",
+          "C4Spec.Proofs.WorldRules.spawnGrace_max_6999",
+          "C4Spec.Proofs.WorldRules.spawnGrace_max_7000",
           "C4Spec.Proofs.WorldRules.spawnGraceEligible_iff",
-          "C4Spec.Proofs.WorldRules.spawnGraceEligible_boot"
+          "C4Spec.Proofs.WorldRules.spawnGraceEligible_boot",
+          "C4Spec.Proofs.WorldRules.spawnGraceEligible_never_before_min",
+          "C4Spec.Proofs.WorldRules.spawnGraceEligible_always_after_max"
         ],
         "status": "proven",
-        "notes": "C4Spec depth-round model in C4Spec/WorldRules.lean: 4 public theorem(s) resolving to namespace C4Spec.Proofs.WorldRules; all proofs audited via CheckAxioms (standard axioms only)."
+        "notes": "C4Spec model in C4Spec/WorldRules.lean: 9 public theorem(s) resolving to namespace C4Spec.Proofs.WorldRules; all proofs audited via CheckAxioms (standard axioms only)."
       }
     },
     {
@@ -12174,7 +12184,7 @@
       "area": "Duel and arena rules",
       "title": "Giran Arena zone, restart point and manager data (L2Solo extension)",
       "inScope": true,
-      "formula": "isInside(x,y,z) = finite && 72496<=x<=73472 && 142272<=y<=143248 && -3800<=z<=-3600; RESTART=(73890,142656,-3778); NPC=(73579,142709,-3768); manager 8225",
+      "formula": "isInside(x,y,z) = finite && 72496<=x<=73472 && 142272<=y<=143248 && -3850<=z<=-3350; RESTART=(73890,142656,-3778); NPC=(73579,142709,-3768); manager 8225",
       "model": "Giran Arena zone: general inclusive AABB containment iff (aabbContains_iff) and the exact arena bound iff (aabbContains_giranArena_iff) proved in C4Spec/WorldRules.lean; the arena bounds/known/restart/NPC values are owned by zone.arena_giran (cross-referenced). Runtime arena zone registration/duel checks are integration-owned (limit).",
       "c4Authority": "Lisvus arenaZones.xml zone 11010 geometry > pre-cutover GiranArena.js; L2Solo extension (no C4 formal duel)",
       "semanticOwner": "D4 world-data arena zone data (future) + D5 arena extension",
@@ -22249,7 +22259,7 @@
       "gapStatus": "partial",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/212",
-      "dataAudit": "Siege catalog census from l2-siege-core catalog_data instances and data_content_regressions tests: 80 doors, 35 towers, 37 NPC templates, 4 distinct guard skill ids (GUARD_SKILLS 82 rows / 37 distinct guard NPCs / skill ids 4026, 4027, 4045, 4290); Gludio service door HP 316500 and outer door HP 633000; all non-Gludio service doors differ from 158250; 7 castles, 8 artifacts, 38 support/mercenary/gate rows in data/World/c4_castle_services.json (verified in oracle-vectors/siege-rules.json); structureDataValid enforces the row schema and counts.",
+      "dataAudit": "Siege catalog census from l2-siege-core catalog_data instances and data_content_regressions tests: 80 doors, 35 towers, 37 NPC templates, 4 distinct guard skill ids (GUARD_SKILLS 82 rows / 37 distinct guard NPCs / skill ids 4026, 4027, 4045, 4290); Gludio service door HP 126600 and outer door HP 253200; all non-Gludio service doors differ from 158250; 7 castles, 8 artifacts, 38 support/mercenary/gate rows in data/World/c4_castle_services.json (verified in oracle-vectors/siege-rules.json); structureDataValid enforces the row schema and counts.",
       "gapNotes": "No runtime door/tower/guard state; data audited partly (door HP and support MP; catalog census 80 doors/35 towers/37 NPC templates/4 distinct guard skill ids from 82 rows/37 NPCs); bot attack plan/readiness is simulation policy (issue 334/212). Final target (A9-07): catalog census and door/support audits final; no runtime door/tower/guard/breach state; remaining door-group data audit and runtime handoff #334/#212.",
       "rowId": "siege.structures_and_guards",
       "ruleId": "siege.structures_and_guards",
@@ -36549,7 +36559,7 @@
           "MANA_HOT"
         ]
       },
-      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/skill-restore.json (19 vectors): hot-tick-1229, hot-tick-1256, hot-tick-2001, hot-tick-2002, hot-tick-2031, hot-tick-2032, hot-tick-2037, hot-tick-4097, hot-tick-4210, hot-tick-4784, hot-tick-4785, hot-tick-4786, hot-tick-4788, manahot-tick-2003, tick-schedule-hot-schedule, tick-schedule-hot-partial, tick-schedule-manahot-schedule, tick-schedule-hot-cap, tick-schedule-hot-stalled-once-per-tick. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/skill-restore.json (18 vectors): hot-tick-1229, hot-tick-1256, hot-tick-2001, hot-tick-2002, hot-tick-2031, hot-tick-2032, hot-tick-2037, hot-tick-4097, hot-tick-4210, hot-tick-4784, hot-tick-4785, hot-tick-4786, hot-tick-4788, tick-schedule-hot-schedule, tick-schedule-hot-partial, tick-schedule-manahot-schedule, tick-schedule-hot-cap, tick-schedule-hot-stalled-once-per-tick. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "partial",
       "gapNotes": "Fixed/array/power amount resolution, tick-count identity, stalled-once, final-tick and clamp known outcomes are proved on the shared Effects tick engine. Party/ally fanout is collapsed to self (#331), item-skill/potion reachability is missing, tick state is not persisted and healHot immediate part is R-D3b-6 (#293 items 3/4/10).",
       "owner": "cov-d3",
@@ -36653,7 +36663,7 @@
           "resolve"
         ]
       },
-      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/skill-restore.json (16 vectors): item-skill-65, item-skill-725, item-skill-726, item-skill-736, item-skill-737, item-skill-1060, item-skill-1061, item-skill-1062, item-skill-1538, item-skill-1539, item-skill-1540, item-skill-5587, item-skill-audit-totals, item-use-potion-hot-2031, item-use-potion-fail-no-consume, item-use-potion-success-consume-one. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/skill-restore.json (13 vectors): item-skill-729, item-skill-736, item-skill-737, item-skill-1060, item-skill-1061, item-skill-1538, item-skill-1539, item-skill-1540, item-skill-5587, item-skill-audit-totals, item-use-potion-hot-2031, item-use-potion-fail-no-consume, item-use-potion-success-consume-one. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "open",
       "gapNotes": "Catalog lookup/ids/consume flags, consume conservation/failure preservation, at-most-one consumption and hot potion 2031 total are proved. Full 431-row catalog, item counts/handlers, dispatch execution order, packets and the absent hot item-skill caller remain vector/runtime-pinned (#331, #293 item 1).",
       "owner": "cov-d3",

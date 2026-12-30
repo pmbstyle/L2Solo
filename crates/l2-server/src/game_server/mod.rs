@@ -21,7 +21,7 @@ use l2_c4_protocol::game_responses::{
     encode_cipher_init, encode_delete_ob, encode_dest_deselected, encode_dest_selected,
     encode_die, encode_logout_success, encode_move_to_location, encode_restart, encode_revive,
     encode_skill_cool_time, encode_social_action, encode_speak, encode_status_update, encode_stop_move,
-    encode_teleport_to_location, encode_validate_location,
+    encode_target_selected, encode_teleport_to_location, encode_validate_location,
 };
 use l2_c4_protocol::social_responses::{
     encode_etc_status_update, encode_relation_changed, encode_shortcut_init,
@@ -29,7 +29,7 @@ use l2_c4_protocol::social_responses::{
 use l2_c4_protocol::{frame_packet, unframe_body, C4XorCipher};
 use l2_hot_world_core::{
     EntitySpec, HotWorldEngine, MultiRateClock, BASE_DT_SEC, BASE_HZ, DEFAULT_SPATIAL_CELL_SIZE,
-    FLAG_ALIVE, FLAG_COMBAT, FLAG_MOVING, FLAG_REAL_PLAYER, FLAG_SEATED,
+    FLAG_ALIVE, FLAG_COMBAT, FLAG_MOVING, FLAG_REAL_PLAYER, FLAG_SEATED, FLAG_SUMMON,
 };
 use l2_net_tokio::{NetEvent, TcpServerHandle};
 use l2_sim_clock::{SimClock, WallClock};
@@ -55,6 +55,7 @@ mod combat;
 mod craft;
 mod damage_modifiers;
 mod death;
+mod dice;
 mod effects;
 mod enchant;
 mod enter_world;
@@ -94,7 +95,9 @@ pub use npc_world::probe_npc_and_quest_regen;
 pub use quest_adapters::{probe_quest_family_context_fields, resolve_quest_action_item_give};
 pub use quests::{registered_handles_npc_for_quest, registered_has_quest, registered_npc_ids_for_quest, registered_quest_summary, RegisteredQuestSummary};
 pub use summon::{probe_summon_action_dispatch, SummonActionDispatchProbe};
+mod monrace;
 mod rift;
+mod sepulchers;
 mod session;
 mod seven_signs;
 mod siege;
@@ -406,6 +409,8 @@ struct ConnSession {
     recent_chat_ms: Vec<u64>,
     /// Earliest wall-clock timestamp (ms) when Hero Voice (`Say2` type 17) may be sent again.
     hero_voice_next_ms: u64,
+    /// Wall-clock timestamp (ms) of the last rolling dice broadcast (`0xd4`, chat or item).
+    last_dice_roll_ms: Option<u64>,
     /// Active party id while the character is in a player party.
     party_id: Option<u64>,
     /// Incoming party invitation (this session is the invite target).
@@ -440,11 +445,13 @@ struct ConnSession {
     /// C4 loaded shot flags (`soulshotLoaded`, `spiritshotLoaded`,
     /// `blessedSpiritshotLoaded`); session state, cleared on relogin.
     soulshot_loaded: bool,
+    /// C4 soulshot sub-state for blow skills (`0` = empty, `1` = charged, `2` = retained post-blow).
+    soulshot_state: u8,
     spiritshot_loaded: bool,
     blessed_spiritshot_loaded: bool,
-    /// Last wall-clock timestamp (ms) when a passive regen `StatusUpdate (0x0e)`
-    /// was sent to this session (C4 3-second regen tick).
-    last_regen_broadcast_ms: u64,
+    /// Last monotonic timestamp (ms) when a discrete C4 3-second player regen
+    /// tick ran for this session (`None` before initialization on enter-world).
+    last_regen_broadcast_ms: Option<u64>,
     /// Last ring/earring paperdoll slot equipped in this session so equipping a 3rd
     /// paired accessory alternates slots instead of always replacing the canonical one.
     last_ring_slot: Option<i32>,
@@ -493,6 +500,8 @@ struct ConnSession {
     env_damage_next_ms: HashMap<u32, u64>,
     /// Next trigger deadline (`now_ms`) per active C4 poison/effect zone ID.
     env_poison_next_ms: HashMap<u32, u64>,
+    /// Next trigger deadline (`now_ms`) per active C4 instant-skill zone ID.
+    env_instant_skill_next_ms: HashMap<u32, u64>,
     effects: Vec<ActiveEffect>,
     next_effect_expiry_ms: Option<u64>,
     pending_death_effect_recompute: bool,
@@ -549,6 +558,7 @@ impl ConnSession {
             all_block: false,
             recent_chat_ms: Vec::new(),
             hero_voice_next_ms: 0,
+            last_dice_roll_ms: None,
             party_id: None,
             pending_party_invite: None,
             outgoing_party_invite: None,
@@ -572,9 +582,10 @@ impl ConnSession {
             macro_revision: 0,
             auto_soulshots: HashSet::new(),
             soulshot_loaded: false,
+            soulshot_state: 0,
             spiritshot_loaded: false,
             blessed_spiritshot_loaded: false,
-            last_regen_broadcast_ms: 0,
+            last_regen_broadcast_ms: None,
             last_ring_slot: None,
             last_earring_slot: None,
             walking: false,
@@ -602,6 +613,7 @@ impl ConnSession {
             env_mother_tree: None,
             env_damage_next_ms: HashMap::new(),
             env_poison_next_ms: HashMap::new(),
+            env_instant_skill_next_ms: HashMap::new(),
             effects: Vec::new(),
             next_effect_expiry_ms: None,
             pending_death_effect_recompute: false,
@@ -950,6 +962,7 @@ impl GameRuntime {
                 username,
                 key2,
                 key1,
+                ..
             } => {
                 self.on_auth_login(state, conn_id, &username, key1, key2, outbound);
             }
@@ -1001,6 +1014,19 @@ impl GameRuntime {
             } => {
                 self.on_move_to_location(state, conn_id, dst_x, dst_y, dst_z, outbound);
             }
+            GameRequest::Say { text } => {
+                if !dice::try_handle_dice_chat(state, conn_id, &text, outbound) {
+                    self.on_speak(state, conn_id, 0, text, None, outbound);
+                }
+            }
+            GameRequest::MoveBackwardToLocation {
+                dst_x,
+                dst_y,
+                dst_z,
+                ..
+            } => {
+                self.on_move_to_location(state, conn_id, dst_x, dst_y, dst_z, outbound);
+            }
             GameRequest::StopMove {
                 loc_x,
                 loc_y,
@@ -1021,7 +1047,20 @@ impl GameRuntime {
                 );
             }
             GameRequest::Speak(speak_req) => {
-                self.on_speak(state, conn_id, speak_req.kind, speak_req.text, speak_req.target, outbound);
+                if speak_req.kind == 0
+                    && dice::try_handle_dice_chat(state, conn_id, &speak_req.text, outbound)
+                {
+                    // Handled by rolling dice broadcast (0xd4).
+                } else {
+                    self.on_speak(
+                        state,
+                        conn_id,
+                        speak_req.kind,
+                        speak_req.text,
+                        speak_req.target,
+                        outbound,
+                    );
+                }
             }
             GameRequest::Action { id, .. } => {
                 self.on_action(state, conn_id, id, outbound);
@@ -1088,8 +1127,10 @@ impl GameRuntime {
             } => {
                 self.on_drop_item(state, conn_id, id, count, loc_x, loc_y, loc_z, outbound);
             }
-            GameRequest::UseItem { id } => {
-                self.on_use_item(state, conn_id, id, outbound);
+            GameRequest::UseItem { id, .. } => {
+                if !dice::try_handle_dice_use_item(&self.store, state, conn_id, id, outbound) {
+                    self.on_use_item(state, conn_id, id, outbound);
+                }
             }
             GameRequest::EnchantItem { object_id } => {
                 self.on_enchant_item(state, conn_id, object_id, outbound);
@@ -1231,7 +1272,7 @@ impl GameRuntime {
             GameRequest::RemoveShortcut { slot } => {
                 self.on_remove_shortcut(state, conn_id, slot, outbound);
             }
-            GameRequest::SkillsList => {
+            GameRequest::SkillsList | GameRequest::MagicList => {
                 self.on_skills_list(state, conn_id, outbound);
             }
             GameRequest::RequestAcquireSkillInfo {
@@ -1319,7 +1360,7 @@ impl GameRuntime {
             GameRequest::AnswerFriendInvite { response } => {
                 self.on_answer_friend_invite(state, conn_id, response, outbound);
             }
-            GameRequest::FriendList => {
+            GameRequest::FriendList | GameRequest::ReplyL2FriendList => {
                 self.on_friend_list(state, conn_id, outbound);
             }
             GameRequest::FriendDel { name } => {
@@ -1346,7 +1387,11 @@ impl GameRuntime {
             GameRequest::PetDepositItem { object_id, amount } => {
                 self.on_pet_deposit_item(state, conn_id, object_id, amount, outbound);
             }
-            GameRequest::PetWithdrawItem { object_id, amount } => {
+            GameRequest::PetWithdrawItem {
+                object_id,
+                amount,
+                ..
+            } => {
                 self.on_pet_withdraw_item(state, conn_id, object_id, amount, outbound);
             }
             GameRequest::PrivateStoreManageBuy => {
@@ -1404,8 +1449,8 @@ impl GameRuntime {
                     state, conn_id, crafter_id, recipe_id, unknown, outbound,
                 );
             }
-            GameRequest::RecipeShopManagePrev => {
-                self.on_recipe_shop_manage_prev(state, conn_id, outbound);
+            GameRequest::RecipeShopManagePrev { crafter_id } => {
+                self.on_recipe_shop_manage_prev(state, conn_id, crafter_id, outbound);
             }
             GameRequest::Recommend { target_id } => {
                 self.on_recommend(state, conn_id, target_id, outbound);
@@ -1431,9 +1476,8 @@ impl GameRuntime {
             GameRequest::DlgAnswer {
                 message_id,
                 answer,
-                requester_id,
             } => {
-                self.on_dlg_answer(state, conn_id, message_id, answer, requester_id, outbound);
+                self.on_dlg_answer(state, conn_id, message_id, answer, 0, outbound);
             }
             GameRequest::RequestPledgePower { parsed } => {
                 self.on_request_pledge_power(state, conn_id, parsed, outbound);
@@ -1472,6 +1516,173 @@ impl GameRuntime {
                     outbound,
                 );
             }
+            GameRequest::ObserverEnd | GameRequest::ExOlympiadObserverEnd => {
+                olympiad::handle_bypass_olympiad(
+                    self,
+                    state,
+                    conn_id,
+                    &["olympiad", "observe-end"],
+                    outbound,
+                );
+            }
+            GameRequest::ListPartyWaiting {
+                page,
+                min_level,
+                max_level,
+            } => {
+                self.on_list_party_waiting(state, conn_id, page, min_level, max_level, outbound);
+            }
+            GameRequest::ManagePartyRoom {
+                room_id,
+                max_members,
+                min_level,
+                max_level,
+                loot_distribution,
+                title,
+            } => {
+                self.on_manage_party_room(
+                    state,
+                    conn_id,
+                    room_id,
+                    max_members,
+                    min_level,
+                    max_level,
+                    loot_distribution,
+                    title,
+                    outbound,
+                );
+            }
+            GameRequest::JoinPartyRoom { room_id, .. } => {
+                self.on_join_party_room(state, conn_id, room_id, outbound);
+            }
+            GameRequest::ExOustFromPartyRoom { member_id } => {
+                self.on_ex_oust_from_party_room(state, conn_id, member_id, outbound);
+            }
+            GameRequest::ExDismissPartyRoom => {
+                self.on_ex_dismiss_party_room(state, conn_id, outbound);
+            }
+            GameRequest::ExWithdrawPartyRoom { room_id } => {
+                self.on_ex_withdraw_party_room(state, conn_id, room_id, outbound);
+            }
+            GameRequest::ExRequestManorList => {
+                self.on_ex_request_manor_list(state, conn_id, outbound);
+            }
+            GameRequest::RequestBuySeed(req) => {
+                self.on_request_buy_seed(state, conn_id, req, outbound);
+            }
+            GameRequest::ExProcureCropList { entries } => {
+                self.on_ex_procure_crop_list(state, conn_id, entries, outbound);
+            }
+            GameRequest::ExSetSeed { manor_id, entries } => {
+                self.on_ex_set_seed(state, conn_id, manor_id, entries, outbound);
+            }
+            GameRequest::ExSetCrop { manor_id, entries } => {
+                self.on_ex_set_crop(state, conn_id, manor_id, entries, outbound);
+            }
+            GameRequest::ExAskJoinMpcc { name } => {
+                self.on_ex_ask_join_mpcc(state, conn_id, name, outbound);
+            }
+            GameRequest::ExAcceptJoinMpcc { answer } => {
+                self.on_ex_accept_join_mpcc(state, conn_id, answer, outbound);
+            }
+            GameRequest::ExOustFromMpcc { name } => {
+                self.on_ex_oust_from_mpcc(state, conn_id, name, outbound);
+            }
+            GameRequest::ExRequestPledgeEmblem { crest_id } => {
+                self.on_request_pledge_emblem(state, conn_id, crest_id, outbound);
+            }
+            GameRequest::ExSetPledgeEmblem(outcome) => {
+                self.on_request_set_pledge_emblem(state, conn_id, outcome, outbound);
+            }
+            GameRequest::RequestCastleSiegeInfo { castle_id } => {
+                self.on_request_castle_siege_info(state, conn_id, castle_id, outbound);
+            }
+            GameRequest::RequestCastleSiegeAttackerList { castle_id } => {
+                self.on_request_castle_siege_attacker_list(state, conn_id, castle_id, outbound);
+            }
+            GameRequest::RequestCastleSiegeDefenderList { castle_id } => {
+                self.on_request_castle_siege_defender_list(state, conn_id, castle_id, outbound);
+            }
+            // Decoded C4 656 interactive requests whose server subsystem is not yet wired:
+            // respond with ActionFailed while in-world so clients never hang waiting.
+            // Note: EquipItem (0x10) must not route to on_use_item (which consumes items/unequips),
+            // and RequestLinkHtml (0x20) must not route to 0x21 bypass execution.
+            GameRequest::EquipItem { .. }
+            | GameRequest::RequestLinkHtml { .. }
+            | GameRequest::GetItem { .. }
+            | GameRequest::CreatePledge { .. }
+            | GameRequest::DismissPledge
+            | GameRequest::RestoreCharacter { .. }
+            | GameRequest::RequestRide { .. }
+            | GameRequest::PetGetItem { .. }
+            | GameRequest::TargetUserFromMenu { .. }
+            | GameRequest::RequestJoinCastleSiege { .. }
+            | GameRequest::RequestConfirmCastleSiegeWaitingList { .. }
+            | GameRequest::RequestSetCastleSiegeTime { .. }
+            | GameRequest::RequestRecipeBookItemDelete { .. }
+            | GameRequest::BuyPreview(_)
+            | GameRequest::RequestPetitionVote(_)
+            | GameRequest::L2FriendSay { .. }
+            | GameRequest::ExWriteHeroWords { .. }
+            | GameRequest::ExOlympiadMatchList => {
+                if state
+                    .sessions
+                    .get(&conn_id)
+                    .is_some_and(|s| s.phase == ConnPhase::InWorld)
+                {
+                    queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+                }
+            }
+            GameRequest::RequestNetPing { ping_id, .. } => {
+                self.on_net_ping(state, conn_id, ping_id, outbound);
+            }
+            // Decoded C4 656 notification / legacy / UI-toggle / GM-only requests with no
+            // active response required on base C4 656.
+            GameRequest::ChangeMoveType { .. }
+            | GameRequest::WriteHtml(_)
+            | GameRequest::MagicSkillList { .. }
+            | GameRequest::ShortCutUse
+            | GameRequest::SetPartyMemberListOpen
+            | GameRequest::SetPartyMemberListClose
+            | GameRequest::ShowPledgeMemberListClose
+            | GameRequest::ShowPledgeInfo
+            | GameRequest::MoveWithDelta { .. }
+            | GameRequest::RequestSiegeInfo
+            | GameRequest::SekCostume
+            | GameRequest::ReplyStartPledgeWar
+            | GameRequest::ReplyStopPledgeWar
+            | GameRequest::SurrenderPledgeWar
+            | GameRequest::ReplySurrenderPledgeWar
+            | GameRequest::TestPledgeCrest
+            | GameRequest::TransferPledgePower
+            | GameRequest::SysCmd2
+            | GameRequest::DestroyQuest
+            | GameRequest::PledgeExtendedInfo { .. }
+            | GameRequest::SurrenderPersonally
+            | GameRequest::RequestGmCommand { .. }
+            | GameRequest::PrivateStoreManageCancel
+            | GameRequest::PrivateStoreListReq
+            | GameRequest::ReviveReply
+            | GameRequest::TutorialLinkHtml { .. }
+            | GameRequest::TutorialPassCmdToServer { .. }
+            | GameRequest::TutorialQuestionMarkPressed { .. }
+            | GameRequest::TutorialClientEvent { .. }
+            | GameRequest::DropItemFromPet
+            | GameRequest::PrivateStoreBuyManageCancel
+            | GameRequest::PrivateStoreBuyListReq
+            | GameRequest::TimeCheck
+            | GameRequest::StartAllianceWar
+            | GameRequest::ReplyStartAllianceWar
+            | GameRequest::StopAllianceWar
+            | GameRequest::ReplyStopAllianceWar
+            | GameRequest::SurrenderAllianceWar
+            | GameRequest::RequestRemainTime
+            | GameRequest::SnoopQuit { .. }
+            | GameRequest::RequestSellProcureDeprecated
+            | GameRequest::RequestPledgeWarInfo
+            | GameRequest::ReplyGameGuardInfo { .. }
+            | GameRequest::MsnChatLog { .. }
+            | GameRequest::Reload => {}
             GameRequest::ExtendedOther { sub_opcode: _ } => {
                 self.on_extended_other();
             }
@@ -1483,6 +1694,75 @@ impl GameRuntime {
 
 
 impl GameRuntime {
+    fn step_discrete_summon_regen(
+        state: &mut WorldState,
+        vitals_now_ms: u64,
+        regen_tick_ms: u64,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let due_summons: Vec<(u32, i64, f32)> = state
+            .npc_world
+            .summons
+            .iter_mut()
+            .filter_map(|(&npc_id, s)| {
+                if s.pet_dead
+                    || state.npc_world.npcs.get(&npc_id).is_none_or(|n| n.dead)
+                    || state
+                        .hot_world
+                        .get_entity(npc_id)
+                        .is_none_or(|snap| (snap.flags & FLAG_SUMMON) == 0)
+                {
+                    return None;
+                }
+                let last_ms = match s.last_regen_broadcast_ms {
+                    Some(ts) => ts,
+                    None => {
+                        s.last_regen_broadcast_ms = Some(vitals_now_ms);
+                        return None;
+                    }
+                };
+                let elapsed_ms = vitals_now_ms.saturating_sub(last_ms);
+                if elapsed_ms < regen_tick_ms {
+                    return None;
+                }
+                s.last_regen_broadcast_ms = Some(vitals_now_ms);
+                let step_sec = if elapsed_ms > regen_tick_ms.saturating_mul(2) {
+                    l2_stat_core::REGEN_TICK_SECONDS as f32
+                } else {
+                    (elapsed_ms as f64 / 1000.0) as f32
+                };
+                Some((npc_id, s.owner_char_id, step_sec))
+            })
+            .collect();
+        let mut summon_vitals_changed = Vec::new();
+        for (npc_id, owner_char_id, step_sec) in due_summons {
+            if state.hot_world.step_entity_vitals(npc_id, step_sec) {
+                summon_vitals_changed.push((npc_id, owner_char_id));
+            }
+        }
+        for (npc_id, owner_char_id) in summon_vitals_changed {
+            if let Some(snap) = state.hot_world.get_entity(npc_id) {
+                let status = build_vitals_status_update(
+                    npc_id as i32,
+                    f64::from(snap.hp),
+                    f64::from(snap.max_hp),
+                    f64::from(snap.mp),
+                    f64::from(snap.max_mp),
+                    0.0,
+                    0.0,
+                );
+                let owner_pid = u32::try_from(owner_char_id).ok();
+                broadcast_to_npc_viewers(state, npc_id, owner_pid, &status, outbound);
+                if let Some(&owner_conn) = state.char_to_conn.get(&owner_char_id)
+                    && let Some(pet_status) =
+                        summon::build_pet_status_update_packet(state, npc_id, vitals_now_ms)
+                {
+                    queue_send(&mut state.sessions, owner_conn, &pet_status, outbound);
+                }
+            }
+        }
+    }
+
     fn tick_step(&self, dt_sec: f32) {
         let _ = self.tick_step_inner(dt_sec, false);
     }
@@ -1579,7 +1859,47 @@ impl GameRuntime {
                 Some((conn_id, actor.char_id, hp))
             })
             .collect();
-        let vitals_changed = state.hot_world.step_vitals(dt_sec, false);
+        // Step non-player vitals continuously while real players and active
+        // player summons/pets (`FLAG_SUMMON`) regenerate on C4's discrete
+        // 3-second interval matching `StatusUpdate (0x0e)` and `PetStatusUpdate (0xb5)`
+        // so passive regen never silently offsets DoT or Transfer Pain deltas between broadcasts.
+        let _ = state.hot_world.step_non_player_vitals(dt_sec, false);
+        let vitals_now_ms = state.now_ms();
+        let regen_tick_ms = (l2_stat_core::REGEN_TICK_SECONDS * 1000.0).round() as u64;
+        let due_players: Vec<(u64, u32, f32)> = state
+            .sessions
+            .iter_mut()
+            .filter_map(|(&conn_id, s)| {
+                if s.phase != ConnPhase::InWorld {
+                    return None;
+                }
+                let actor = s.actor.as_ref()?;
+                let last_ms = match s.last_regen_broadcast_ms {
+                    Some(ts) => ts,
+                    None => {
+                        s.last_regen_broadcast_ms = Some(vitals_now_ms);
+                        return None;
+                    }
+                };
+                let elapsed_ms = vitals_now_ms.saturating_sub(last_ms);
+                if elapsed_ms < regen_tick_ms {
+                    return None;
+                }
+                s.last_regen_broadcast_ms = Some(vitals_now_ms);
+                let step_sec = if elapsed_ms > regen_tick_ms.saturating_mul(2) {
+                    l2_stat_core::REGEN_TICK_SECONDS as f32
+                } else {
+                    (elapsed_ms as f64 / 1000.0) as f32
+                };
+                Some((conn_id, actor.char_id as u32, step_sec))
+            })
+            .collect();
+        let mut vitals_changed = Vec::new();
+        for (conn_id, entity_id, step_sec) in due_players {
+            if state.hot_world.step_entity_vitals(entity_id, step_sec) {
+                vitals_changed.push((conn_id, entity_id));
+            }
+        }
         let _ = items::refresh_players_after_vitals_step(
             &self.world_data,
             &self.store,
@@ -1587,31 +1907,10 @@ impl GameRuntime {
             &regen_tracked,
             &mut outbound,
         );
-        // Broadcast throttled (C4 3-second regen tick) StatusUpdate (0x0e) when
-        // passive HP/MP/CP regen changes a player's vitals (even at full HP when
-        // only CP or MP is regenerating, or when the player has no hp_condition_thresholds).
-        let vitals_now_ms = state.now_ms();
-        for entity_id in vitals_changed {
-            let Some(&conn_id) = state.char_to_conn.get(&i64::from(entity_id)) else {
-                continue;
-            };
-            let should_send = state.sessions.get_mut(&conn_id).is_some_and(|s| {
-                if s.phase != ConnPhase::InWorld {
-                    return false;
-                }
-                if s.last_regen_broadcast_ms == 0 {
-                    s.last_regen_broadcast_ms = vitals_now_ms;
-                    return false;
-                }
-                if vitals_now_ms.saturating_sub(s.last_regen_broadcast_ms) < 3_000 {
-                    return false;
-                }
-                s.last_regen_broadcast_ms = vitals_now_ms;
-                true
-            });
-            if !should_send {
-                continue;
-            }
+        // Broadcast StatusUpdate (0x0e) immediately on every discrete 3-second
+        // regen tick that changed a player's HP/MP/CP (even when only MP or CP
+        // regenerated or the player has no hp_condition_thresholds).
+        for (conn_id, entity_id) in vitals_changed {
             if let Some(snap) = state.hot_world.get_entity(entity_id) {
                 let status = build_vitals_status_update(
                     entity_id as i32,
@@ -1625,6 +1924,7 @@ impl GameRuntime {
                 queue_send(&mut state.sessions, conn_id, &status, &mut outbound);
             }
         }
+        Self::step_discrete_summon_regen(&mut state, vitals_now_ms, regen_tick_ms, &mut outbound);
         for conn_id in movement_changed {
             let _ = items::refresh_actor_equipment_and_stats(
                 &self.world_data,
@@ -1781,9 +2081,17 @@ impl GameRuntime {
         arena::tick_arena_duel(&mut state, now_ms, &mut outbound);
         fishing::tick_fishing(&mut state, now_ms, &mut outbound);
         any_moved |= vehicles::tick_vehicles(&self.world_data, &self.store, &mut state, now_ms, dt_sec, &mut outbound);
+        monrace::tick_monrace(&mut state, now_ms, &mut outbound);
         let rift_now_ms = state.epoch_now_ms();
         rift::tick_rift(
             &self.world_data,
+            &mut state,
+            rift_now_ms,
+            self.opts.aoi_radius,
+            self.opts.show_monster_level,
+            &mut outbound,
+        );
+        sepulchers::tick_sepulchers(
             &mut state,
             rift_now_ms,
             self.opts.aoi_radius,
@@ -2301,6 +2609,14 @@ impl GameServer {
                 &mut aoi_grid,
             );
         }
+        if !world_data.sepulcher_spawns.is_empty() {
+            npc_count += sepulchers::spawn_static_sepulcher_npcs(
+                &world_data,
+                &mut npc_world,
+                &mut hot_world,
+                &mut aoi_grid,
+            );
+        }
         if npc_count > 0 || !world_data.npc_templates.is_empty() {
             eprintln!(
                 "l2-server: spawned {} NPCs ({} shared templates)",
@@ -2340,6 +2656,11 @@ impl GameServer {
             &mut aoi_grid,
             &mut npc_world.siege_runtime,
             &mut geodata,
+        );
+        siege::apply_persisted_door_upgrades(
+            &store,
+            sim.config.sieges.door_hp_scale,
+            &mut npc_world.siege_runtime,
         );
         siege::hydrate_missing_castle_heralds(
             &world_data,
@@ -2766,7 +3087,12 @@ mod tests {
 
     pub(super) fn send_auth_login(client: &mut RawClient, account: &str, key1: i32, key2: i32) {
         let mut w = PacketWriter::new(0x08);
-        w.write_s(account).write_d(key2).write_d(key1);
+        w.write_s(account)
+            .write_d(key2)
+            .write_d(key1)
+            .write_d(key1)
+            .write_d(key2)
+            .write_d(0);
         client.send_packet(w.finish(false));
     }
 
@@ -2814,7 +3140,8 @@ mod tests {
             .write_d(dst_z)
             .write_d(src_x)
             .write_d(src_y)
-            .write_d(src_z);
+            .write_d(src_z)
+            .write_d(1);
         client.send_packet(w.finish(false));
     }
 
@@ -4068,8 +4395,8 @@ mod tests {
         let macro_pkt = c1.recv_packet();
         assert_eq!(macro_pkt[0], 0xe7, "expected MacroList (0xe7) at EnterWorld");
         let mut macro_r = PacketReader::new(&macro_pkt);
-        assert_eq!(macro_r.read_d().unwrap(), 1, "first MacroList revision is 1");
         assert_eq!(macro_r.read_c().unwrap(), 0);
+        assert_eq!(macro_r.read_d().unwrap(), 1, "first MacroList revision is 1");
         assert_eq!(macro_r.read_c().unwrap(), 0, "empty macro count");
         assert_eq!(macro_r.read_c().unwrap(), 0, "empty macro present flag");
         let etc = c1.recv_packet();
@@ -4447,6 +4774,7 @@ mod tests {
             race: String::new(),
             undead: false,
             passive_damage_modifiers: Default::default(),
+            passive_abnormal_mods: Default::default(),
         };
         let cat_npc = NpcInstance {
             id: 1_033_995,
@@ -4567,6 +4895,7 @@ mod tests {
             race: String::new(),
             undead: false,
             passive_damage_modifiers: Default::default(),
+            passive_abnormal_mods: Default::default(),
         };
         let helper_tmpl = NpcTemplate {
             self_id: 7009,
@@ -4966,6 +5295,7 @@ mod tests {
             race: String::new(),
             undead: false,
             passive_damage_modifiers: Default::default(),
+            passive_abnormal_mods: Default::default(),
         };
         world_data.add_test_npc(
             mob_tmpl,
@@ -5499,6 +5829,7 @@ mod tests {
             race: String::new(),
             undead: false,
             passive_damage_modifiers: Default::default(),
+            passive_abnormal_mods: Default::default(),
         };
         let mystic_spawn = world_data.default_spawn_for_class(10);
         world_data.add_test_npc(
@@ -5841,7 +6172,7 @@ mod tests {
         assert_matches_inventory_golden("drop.SpawnItem.arrivingPeer", "SpawnItem", &spawn_self);
 
         let status_load = build_self_vitals_and_load_status_update(
-            2_000_000, 50.0, 126.4, 25.0, 38.4, 50.56, 50.56, 11831.0, 109020.0,
+            2_000_000, 50.0, 126.4, 25.0, 38.4, 50.56, 50.56, 11841.0, 109020.0,
         );
         assert_matches_inventory_golden(
             "drop.StatusUpdate.curLoad",
@@ -6228,13 +6559,14 @@ mod tests {
         let purchase_pkt = encode_purchase_list(55747.0, 1.0, &buy_rows);
         assert_matches_quests_golden("shop.PurchaseList", "PurchaseList", &purchase_pkt);
 
-        // 3. shop.SellList (adena=54864, items 10, 129, 955, 1060x14, 1835x1000, 1)
-        let sell_specs: [(u32, i64, i64); 6] = [
+        // 3. shop.SellList (adena=54864, items 10, 129, 955, 1060x14, 1835x1000, 5588, 1)
+        let sell_specs: [(u32, i64, i64); 7] = [
             (10, 1, 69),
             (129, 1, 700_000),
             (955, 1, 25_000),
             (1060, 14, 45),
             (1835, 1000, 3),
+            (5588, 1, 1),
             (1, 1, 384),
         ];
         let mut sell_rows = Vec::new();
@@ -6440,7 +6772,7 @@ mod tests {
         let _buy_adena = pr.read_d().unwrap();
         let list_id = pr.read_d().unwrap();
         let buy_cnt = pr.read_h().unwrap() as usize;
-        assert_eq!(buy_cnt, 29);
+        assert_eq!(buy_cnt, 30);
         let mut cheap_self_id = 0i32;
         let mut cheap_price = i32::MAX;
         for _ in 0..buy_cnt {
@@ -6525,5 +6857,439 @@ mod tests {
         send_logout(&mut c1);
         let _ = recv_opcode(&mut c1, 0x7e);
         server.close();
+    }
+
+    #[test]
+    fn tick_step_applies_discrete_3s_player_regen_preserving_dot_delta_and_first_broadcast() {
+        let temp = TempDirGuard::new("discrete_regen");
+        let db_path = temp.path.join("world.sqlite");
+        let world_data = Arc::new(LoadedWorldData::minimal_builtin());
+        let (mut store, _) = WorldStore::open(&db_path).expect("open store");
+        let _ = store.ensure_account("headless-account-r", "");
+        let ch = store
+            .create_character(NewCharacterSpec {
+                username: "headless-account-r".to_string(),
+                name: "HeadlessRegen1".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 10,
+                hp: 500.0,
+                max_hp: 1000.0,
+                mp: 200.0,
+                max_mp: 400.0,
+                cp: 100.0,
+                max_cp: 200.0,
+                loc_x: 83_400,
+                loc_y: 147_943,
+                loc_z: -3_404,
+                starter_items: Vec::new(),
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .expect("create char");
+        let (_, view) = build_user_info_and_view_with_stats(&ch, &world_data, 0, true);
+        let player_id = ch.id as u32;
+        let npc_id = 900_001u32;
+
+        let mut hot_world = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: player_id,
+                flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                hp: 500.0,
+                max_hp: 1000.0,
+                mp: 200.0,
+                max_mp: 400.0,
+                cp: 100.0,
+                max_cp: 200.0,
+                hp_regen: 10.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: 83_400.0,
+                y: 147_943.0,
+                z: -3_404.0,
+                move_speed: 120.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: npc_id,
+                flags: FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
+                hp: 500.0,
+                max_hp: 1000.0,
+                mp: 0.0,
+                max_mp: 100.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 10.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: 83_450.0,
+                y: 147_943.0,
+                z: -3_404.0,
+                move_speed: 0.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+
+        let mut sess = ConnSession::new([0u8; 8]);
+        sess.phase = ConnPhase::InWorld;
+        sess.last_regen_broadcast_ms = Some(0);
+        sess.actor = Some(view);
+        let mut sessions = HashMap::new();
+        sessions.insert(1u64, sess);
+        let mut char_to_conn = HashMap::new();
+        char_to_conn.insert(ch.id, 1u64);
+        let mut last_committed_pos = HashMap::new();
+        last_committed_pos.insert(ch.id, (ch.loc_x, ch.loc_y, ch.loc_z));
+
+        let mut sim = WorldSim::default();
+        sim.manual_now_ms = Some(0);
+        let runtime = GameRuntime {
+            opts: GameServerOptions {
+                port: 0,
+                allow_direct_zero_auth: true,
+                ..GameServerOptions::default()
+            },
+            world_data,
+            store: Arc::new(Mutex::new(store)),
+            admissions: SessionAdmissionBook::new(),
+            state: Mutex::new(WorldState {
+                sim,
+                sessions,
+                char_to_conn,
+                hot_world,
+                aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+                npc_world: NpcWorld::new(0),
+                ground_items: GroundItemWorld::new(),
+                geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+                arena_duel: None,
+                clock: MultiRateClock::new(0),
+                wall_clock: WallClock::new(),
+                tick_count: 0,
+                last_committed_pos,
+                last_checkpoint_ms: 0,
+                closing: false,
+                scratch_combat_conns: Vec::new(),
+                aoi_online_scratch: Vec::new(),
+                aoi_scratch_ids: Vec::new(),
+                aoi_desired_actors: HashSet::new(),
+                aoi_desired_npcs: HashSet::new(),
+                aoi_desired_ground_items: HashSet::new(),
+                aoi_arrived_actors: Vec::new(),
+                aoi_departed_actors: Vec::new(),
+                aoi_arrived_npcs: Vec::new(),
+                aoi_departed_npcs: Vec::new(),
+                aoi_arrived_ground_items: Vec::new(),
+                aoi_departed_ground_items: Vec::new(),
+            }),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), Condvar::new()),
+            perf: Default::default(),
+        };
+
+        // Step sub-3s ticks (100..2900 ms): player stays flat, NPC keeps regenerating.
+        for t in (100..=2900).step_by(100) {
+            runtime.state.lock().unwrap().sim.manual_now_ms = Some(t);
+            runtime.tick_step(0.1);
+            if t == 2500 {
+                // Simulate a -31 HP poison DoT tick at 2.5s; HP drop must remain exactly 31.
+                let mut st = runtime.state.lock().unwrap();
+                let before = st.hot_world.get_entity(player_id).unwrap().hp;
+                assert_eq!(before, 500.0, "player must not silently regen before 3s tick");
+                let _ = st.hot_world.set_vitals(player_id, before - 31.0, 1000.0, 200.0, 400.0, 100.0, 200.0);
+                assert_eq!(st.hot_world.get_entity(player_id).unwrap().hp, 469.0);
+            }
+        }
+        {
+            let st = runtime.state.lock().unwrap();
+            assert_eq!(st.hot_world.get_entity(player_id).unwrap().hp, 469.0);
+            assert!(st.hot_world.get_entity(npc_id).unwrap().hp > 528.0);
+        }
+
+        // At t = 3000 ms the very first discrete 3s regen tick fires (469 + 10*3*1.1 = 502)
+        // and updates last_regen_broadcast_ms to Some(3000) without swallowing the tick.
+        runtime.state.lock().unwrap().sim.manual_now_ms = Some(3000);
+        runtime.tick_step(0.1);
+        {
+            let st = runtime.state.lock().unwrap();
+            assert_eq!(st.hot_world.get_entity(player_id).unwrap().hp, 502.0);
+            assert_eq!(st.sessions.get(&1).unwrap().last_regen_broadcast_ms, Some(3000));
+        }
+    }
+
+    #[test]
+    fn active_summon_vitals_step_discretely_at_3s_and_sync_owner() {
+        let temp = TempDirGuard::new("discrete_summon_regen");
+        let db_path = temp.path.join("world.sqlite");
+        let data_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load data"));
+        let (mut store, _) = WorldStore::open(&db_path).expect("open store");
+        let _ = store.ensure_account("headless-account-s", "");
+        let ch = store
+            .create_character(NewCharacterSpec {
+                username: "headless-account-s".to_string(),
+                name: "HeadlessSummon1".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 40,
+                hp: 1000.0,
+                max_hp: 1000.0,
+                mp: 500.0,
+                max_mp: 500.0,
+                cp: 200.0,
+                max_cp: 200.0,
+                loc_x: 83_400,
+                loc_y: 147_943,
+                loc_z: -3_404,
+                starter_items: Vec::new(),
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .expect("create char");
+        let (_, view) = build_user_info_and_view_with_stats(&ch, &world_data, 0, true);
+        let player_id = ch.id as u32;
+        let summon_id = 900_101u32;
+        let npc_id = 900_102u32;
+        let tmpl = world_data.npc_templates.values().next().unwrap().clone();
+
+        let mut hot_world = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: player_id,
+                flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                hp: 1000.0,
+                max_hp: 1000.0,
+                mp: 500.0,
+                max_mp: 500.0,
+                cp: 200.0,
+                max_cp: 200.0,
+                hp_regen: 10.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: 83_400.0,
+                y: 147_943.0,
+                z: -3_404.0,
+                move_speed: 120.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: summon_id,
+                flags: FLAG_ALIVE | l2_hot_world_core::FLAG_NPC | FLAG_SUMMON,
+                hp: 500.0,
+                max_hp: 1000.0,
+                mp: 100.0,
+                max_mp: 200.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 10.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: 83_430.0,
+                y: 147_943.0,
+                z: -3_404.0,
+                move_speed: 120.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: npc_id,
+                flags: FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
+                hp: 500.0,
+                max_hp: 1000.0,
+                mp: 0.0,
+                max_mp: 100.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 10.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: 83_460.0,
+                y: 147_943.0,
+                z: -3_404.0,
+                move_speed: 0.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+
+        let mut sess = ConnSession::new([0u8; 8]);
+        sess.phase = ConnPhase::InWorld;
+        sess.last_regen_broadcast_ms = Some(0);
+        sess.known_npcs.insert(summon_id);
+        sess.actor = Some(view);
+        let mut sessions = HashMap::new();
+        sessions.insert(1u64, sess);
+        let mut char_to_conn = HashMap::new();
+        char_to_conn.insert(ch.id, 1u64);
+        let mut last_committed_pos = HashMap::new();
+        last_committed_pos.insert(ch.id, (ch.loc_x, ch.loc_y, ch.loc_z));
+
+        let mut npc_world = NpcWorld::new(0);
+        npc_world.npcs.insert(
+            summon_id,
+            npc_world::NpcInstance {
+                id: summon_id,
+                template: tmpl,
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                show_summon_animation: false,
+                state_attack: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: 83_430,
+                home_y: 147_943,
+                home_z: -3_404,
+            },
+        );
+        let mut ss = summon::SummonState::new_servitor(
+            ch.id,
+            1334,
+            summon::SummonControlMode::Idle,
+            false,
+            1_000_000,
+            1_000_000,
+            1000,
+            1000,
+            0,
+            0,
+            0,
+            -1,
+            1000,
+            1000,
+        );
+        ss.last_regen_broadcast_ms = Some(0);
+        npc_world.summons.insert(summon_id, ss);
+        npc_world.owner_to_summon.insert(ch.id, summon_id);
+
+        let mut sim = WorldSim::default();
+        sim.manual_now_ms = Some(0);
+        let runtime = GameRuntime {
+            opts: GameServerOptions {
+                port: 0,
+                allow_direct_zero_auth: true,
+                ..GameServerOptions::default()
+            },
+            world_data,
+            store: Arc::new(Mutex::new(store)),
+            admissions: SessionAdmissionBook::new(),
+            state: Mutex::new(WorldState {
+                sim,
+                sessions,
+                char_to_conn,
+                hot_world,
+                aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+                npc_world,
+                ground_items: GroundItemWorld::new(),
+                geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+                arena_duel: None,
+                clock: MultiRateClock::new(0),
+                wall_clock: WallClock::new(),
+                tick_count: 0,
+                last_committed_pos,
+                last_checkpoint_ms: 0,
+                closing: false,
+                scratch_combat_conns: Vec::new(),
+                aoi_online_scratch: Vec::new(),
+                aoi_scratch_ids: Vec::new(),
+                aoi_desired_actors: HashSet::new(),
+                aoi_desired_npcs: HashSet::new(),
+                aoi_desired_ground_items: HashSet::new(),
+                aoi_arrived_actors: Vec::new(),
+                aoi_departed_actors: Vec::new(),
+                aoi_arrived_npcs: Vec::new(),
+                aoi_departed_npcs: Vec::new(),
+                aoi_arrived_ground_items: Vec::new(),
+                aoi_departed_ground_items: Vec::new(),
+            }),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), Condvar::new()),
+            perf: Default::default(),
+        };
+
+        // Sub-3s: summon stays flat while normal NPC keeps regenerating continuously.
+        for t in (100..=2900).step_by(100) {
+            runtime.state.lock().unwrap().sim.manual_now_ms = Some(t);
+            runtime.tick_step(0.1);
+            if t == 2500 {
+                let mut st = runtime.state.lock().unwrap();
+                let before = st.hot_world.get_entity(summon_id).unwrap().hp;
+                assert_eq!(before, 500.0, "summon must not silently regen before 3s tick");
+                let _ = st
+                    .hot_world
+                    .set_vitals(summon_id, before - 31.0, 1000.0, 100.0, 200.0, 0.0, 0.0);
+                assert_eq!(st.hot_world.get_entity(summon_id).unwrap().hp, 469.0);
+            }
+        }
+        {
+            let st = runtime.state.lock().unwrap();
+            assert_eq!(st.hot_world.get_entity(summon_id).unwrap().hp, 469.0);
+            assert!(st.hot_world.get_entity(npc_id).unwrap().hp > 528.0);
+            assert_eq!(
+                st.npc_world.summons.get(&summon_id).unwrap().last_regen_broadcast_ms,
+                Some(0)
+            );
+        }
+
+        // At t = 3000 ms, discrete summon regen fires with NPC x1.0 scaling (469 + 10*3 = 499).
+        runtime.state.lock().unwrap().sim.manual_now_ms = Some(3000);
+        runtime.tick_step(0.1);
+        {
+            let st = runtime.state.lock().unwrap();
+            assert_eq!(st.hot_world.get_entity(summon_id).unwrap().hp, 499.0);
+            assert_eq!(
+                st.npc_world.summons.get(&summon_id).unwrap().last_regen_broadcast_ms,
+                Some(3000)
+            );
+        }
+
+        // Verify the owner receives both StatusUpdate (0x0e) and PetStatusUpdate (0xb5)
+        // when the next discrete 3s tick changes summon vitals, and nothing sub-3s.
+        let mut st = runtime.state.lock().unwrap();
+        let mut sub_out = Vec::new();
+        GameRuntime::step_discrete_summon_regen(&mut st, 5999, 3000, &mut sub_out);
+        assert!(sub_out.is_empty(), "sub-3s call must emit no summon regen packets");
+        assert_eq!(st.hot_world.get_entity(summon_id).unwrap().hp, 499.0);
+
+        let mut due_out = Vec::new();
+        GameRuntime::step_discrete_summon_regen(&mut st, 6000, 3000, &mut due_out);
+        assert_eq!(st.hot_world.get_entity(summon_id).unwrap().hp, 529.0);
+        let opcodes: Vec<u8> = due_out
+            .iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(1, framed) => {
+                    let body = unframe_body(framed).ok()?;
+                    body.first().copied()
+                }
+                _ => None,
+            })
+            .collect();
+        assert!(opcodes.contains(&0x0e), "expected StatusUpdate (0x0e), got {opcodes:?}");
+        assert!(opcodes.contains(&0xb5), "expected PetStatusUpdate (0xb5), got {opcodes:?}");
+        assert!(!opcodes.contains(&0xb1), "vital-only regen must not emit PetInfo (0xb1), got {opcodes:?}");
     }
 }

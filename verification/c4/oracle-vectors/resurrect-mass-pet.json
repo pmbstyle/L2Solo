@@ -35,7 +35,7 @@
       "lisvus-skills-xml-2100-2199"
     ],
     "references": {
-      "skillRecovery": "Lisvus skill XML 1016/1254/+scrolls/2179 and pre-cutover data/Skills/Active/active.json base powers; C4SkillEffects scales 1016/1254 only, Backpack passes raw scroll power.",
+      "skillRecovery": "Canonical C4 resurrection recovery: caster WIT modifier applies to all i_resurrection skills (1016, 1254, scrolls 2014/2049/2062, and pet scroll 2179 using effect power 200).",
       "massSelection": "Final target Mass Resurrection 1254 selection: fixed affect range 200, dead pledge (same non-zero clan) or friend (same non-zero party), self excluded.",
       "massRestore": "Each selected target receives the 1254 WIT-scaled recovery and its own pending death restoration (DeathExperience.calculateRestoration).",
       "petRevive": "Final pet resurrection 2179: recovery% = clamp(min(100, power+20, casterWITfactor*power), 0, 100) with WIT factor = 1 + WIT bonus/100 (WIT 20 = 1.00, WIT 1 = 0.40, WIT 99 = 47.20); restoredExp = round(lostExp * recovery% / 100) and PetRules.levelFor recomputes the pet level from data/Pets/c4-stats.json."
@@ -459,7 +459,7 @@
       },
       "expected": {
         "basePower": 0,
-        "witScoped": false,
+        "witScoped": true,
         "casterWit": 20,
         "recoveryPercent": 0
       },
@@ -484,7 +484,7 @@
       },
       "expected": {
         "basePower": 100,
-        "witScoped": false,
+        "witScoped": true,
         "casterWit": 20,
         "recoveryPercent": 100
       },
@@ -509,7 +509,7 @@
       },
       "expected": {
         "basePower": 100,
-        "witScoped": false,
+        "witScoped": true,
         "casterWit": 20,
         "recoveryPercent": 100
       },
@@ -534,7 +534,7 @@
       },
       "expected": {
         "basePower": 100,
-        "witScoped": false,
+        "witScoped": true,
         "casterWit": 20,
         "recoveryPercent": 100
       },
@@ -694,7 +694,7 @@
       },
       "expected": {
         "basePower": 0,
-        "witScoped": false,
+        "witScoped": true,
         "casterWit": 99,
         "recoveryPercent": 0
       },
@@ -719,7 +719,7 @@
       },
       "expected": {
         "basePower": 100,
-        "witScoped": false,
+        "witScoped": true,
         "casterWit": 99,
         "recoveryPercent": 100
       },
@@ -744,9 +744,9 @@
       },
       "expected": {
         "basePower": 100,
-        "witScoped": false,
+        "witScoped": true,
         "casterWit": 10,
-        "recoveryPercent": 100
+        "recoveryPercent": 61
       },
       "provenance": {
         "method": "reference_formula",
@@ -755,6 +755,10 @@
           "l2solo-js-backpack",
           "lisvus-skills-xml-2000-2099"
         ]
+      },
+      "currentL2SoloBehavior": {
+        "recoveryPercent": 100,
+        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
       }
     },
     {
@@ -769,7 +773,7 @@
       },
       "expected": {
         "basePower": 100,
-        "witScoped": false,
+        "witScoped": true,
         "casterWit": 10,
         "recoveryPercent": 100
       },

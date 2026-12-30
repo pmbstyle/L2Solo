@@ -318,8 +318,8 @@ fn data_audit_vectors_are_consistent_with_loaded_data() {
     let passive = vec(&root, "data-audit-loaded-npc-passive-modifiers").get("expected").unwrap().clone();
     assert_eq!(
         passive.get("passiveModifiedTemplates").and_then(Value::as_u64),
-        Some(960),
-        "grand-boss skillRows bring passive target modifiers to 960 loaded templates"
+        Some(1327),
+        "grand-boss skillRows, Batch-2 NPC skills, NPC 860, and unspawned C4 templates bring passive target modifiers to 1327 loaded templates"
     );
     let p_examples = passive.get("examples").and_then(Value::as_array).unwrap();
     let p_example = |id: u64| {

@@ -470,10 +470,11 @@ function refManorTrade(i) {
   const rewardType = i.rewardType === 2 ? 'secondary' : 'primary';
   const rewardCount = isCrop ? Math.floor(cost / Math.max(1, rewardItemPrice)) : null;
   const commission = isCrop ? refManorCommission(cost, !!i.crossTerritory) : 0;
-  const debit = cost + commission;
+  // Cross-territory commission is paid by the seller in Adena, not the castle treasury.
+  const debit = cost;
   const configOk = Number.isInteger(quantity) && quantity >= 0 && Number.isInteger(price) && price >= 1 && price <= 1000000 && (!isCrop || i.rewardType === 1 || i.rewardType === 2);
-  const amountOk = Number.isInteger(amount) && amount > 0 && amount <= 50000 && amount <= quantity;
-  const boundsOk = cost <= 2147483647 && (!isCrop || debit <= 2147483647);
+  const amountOk = Number.isInteger(amount) && amount > 0 && amount <= 2147483647 && amount <= quantity;
+  const boundsOk = !isCrop || cost <= 2147483647;
   const ok = isCrop
     ? configOk && amountOk && boundsOk && debit <= i.treasury && rewardCount > 0
     : configOk && amountOk && boundsOk && cost <= i.maxAdena;
@@ -575,9 +576,9 @@ function buildD67Siege(ctx) {
     const complete = seals.length > 0 && seals.every((s) => s === clan);
     push('siege.artifacts_and_capture', 'capture-' + id, { seals, clanId: clan, previousOwner: 3, formerOwners: [3] }, { complete, ownershipTransferred: complete, formerOwnersIncludePrevious: complete ? [3] : [3], sealsClearedOnCapture: complete, atMostOneOwner: true }, 'boolean+state', ['l2solo-js-castle-siege', 'l2solo-js-siege-player', 'l2solo-js-castle-services']);
   }
-  const sealPre = { attacker: true, leader: true, level: 4, distance: 100, lineOfSight: true, outerDoorOpen: true, requiredInnerOpen: true, alreadyOwnSeal: false };
-  for (const [id, over] of [['ok', {}], ['not-attacker', { attacker: false }], ['not-leader', { leader: false }], ['level-3', { level: 3 }], ['distance-121', { distance: 121 }], ['no-los', { lineOfSight: false }], ['outer-closed', { outerDoorOpen: false }], ['inner-closed', { requiredInnerOpen: false }], ['already-own-seal', { alreadyOwnSeal: true }]]) {
-    const i = { ...sealPre, ...over }; const ok = i.attacker && i.leader && i.level >= 4 && i.distance <= 120 && i.lineOfSight && i.outerDoorOpen && i.requiredInnerOpen && !i.alreadyOwnSeal; push('siege.artifacts_and_capture', 'seal-' + id, i, { ok }, 'boolean+state', ['l2solo-js-castle-siege', 'l2solo-js-siege-runtime']);
+  const sealPre = { attacker: true, leader: true, level: 4, distance: 80, lineOfSight: true, outerDoorOpen: true, requiredInnerOpen: true, alreadyOwnSeal: false };
+  for (const [id, over] of [['ok', { distance: 85 }], ['not-attacker', { attacker: false }], ['not-leader', { leader: false }], ['level-3', { level: 3 }], ['distance-86', { distance: 86 }], ['distance-121', { distance: 121 }], ['no-los', { lineOfSight: false }], ['outer-closed', { outerDoorOpen: false }], ['inner-closed', { requiredInnerOpen: false }], ['already-own-seal', { alreadyOwnSeal: true }]]) {
+    const i = { ...sealPre, ...over }; const ok = i.attacker && i.leader && i.level >= 4 && i.distance <= 85 && i.lineOfSight && i.outerDoorOpen && i.requiredInnerOpen && !i.alreadyOwnSeal; push('siege.artifacts_and_capture', 'seal-' + id, i, { ok }, 'boolean+state', ['l2solo-js-castle-siege', 'l2solo-js-siege-runtime']);
   }
   // headquarters and siege skills
   const hqPre = { active: true, attacker: true, leader: true, level: 4, inHqField: true, inNoHqArea: false, inCastleGrounds: false, onDryGround: true, existingHq: false, skillId: 247 };
@@ -588,8 +589,8 @@ function buildD67Siege(ctx) {
     const siegeSkill = [246, 247, 13, 299].includes(i.skillId); const weaponSkill = [4079, 4230].includes(i.skillId); const usable = i.active && i.attacker && (siegeSkill ? (i.skillId === 13 || i.skillId === 299 ? true : (i.leader && i.level >= 4)) : weaponSkill); push('siege.headquarters_and_siege_skills', 'skill-' + id, i, { usable, doorOnly: weaponSkill, consumesItem: i.skillId === 247 }, 'boolean+state', ['l2solo-js-siege-rules', 'l2solo-js-castle-siege', 'l2solo-js-siege-runtime']);
   }
   // structures and guards data audit
-  push('siege.structures_and_guards', 'door-hp-and-structure-counts', { samples: { gludioServiceDoor: 316500, gludioOuterDoor: 633000, nonGludioServiceDoorsFrom158250: 0 }, counts: { doors: 80, towers: 35, lifeTowers: 35, npcTemplates: 37, guardSkills: 4, guardSkillRows: 82, guardSkillNpcs: 37 } }, { doorHpMatches: true, countsMatch: true, gludioServiceDoor: 316500, gludioOuterDoor: 633000 }, 'data_census', ['l2solo-data-castle-services', 'l2solo-js-siege-rules', 'l2solo-js-castle-siege'], 'reference_data_comparison');
-  push('siege.structures_and_guards', 'guard-respawn-gating', { doors: [{ group: 'outer', hp: 0, open: true }, { group: 'service', hp: 316500, open: false }], lifeTowerAlive: false, guardDead: true }, { outerBreached: true, guardRespawnAllowed: false, respawnBlockedByAllTowersDead: true }, 'boolean+state', ['l2solo-js-castle-siege', 'l2solo-js-siege-runtime']);
+  push('siege.structures_and_guards', 'door-hp-and-structure-counts', { samples: { gludioServiceDoor: 126600, gludioOuterDoor: 253200, nonGludioServiceDoorsFrom158250: 0 }, counts: { doors: 80, towers: 35, lifeTowers: 35, npcTemplates: 37, guardSkills: 4, guardSkillRows: 82, guardSkillNpcs: 37 } }, { doorHpMatches: true, countsMatch: true, gludioServiceDoor: 126600, gludioOuterDoor: 253200 }, 'data_census', ['l2solo-data-castle-services', 'l2solo-js-siege-rules', 'l2solo-js-castle-siege'], 'reference_data_comparison');
+  push('siege.structures_and_guards', 'guard-respawn-gating', { doors: [{ group: 'outer', hp: 0, open: true }, { group: 'service', hp: 126600, open: false }], lifeTowerAlive: false, guardDead: true }, { outerBreached: true, guardRespawnAllowed: false, respawnBlockedByAllTowersDead: true }, 'boolean+state', ['l2solo-js-castle-siege', 'l2solo-js-siege-runtime']);
   // castle services and recovery
   const support = services.support;
   push('siege.castle_services_and_recovery', 'support-mp-tiers', { blessShield: Object.fromEntries(Object.entries(support).map(([tier, buffs]) => [tier, buffs.find((b) => b.id === 1243) || null])) }, { mpByTier: { 1: null, 2: 200, 3: 400, 4: 400 } }, 'data_census', ['l2solo-data-castle-services', 'l2solo-js-castle-services']);
@@ -620,7 +621,7 @@ function buildD67Siege(ctx) {
   const doors = readRepoJson('data/ClanHalls/doors.json');
   const hallSupport = readRepoJson('data/ClanHalls/support.json');
   const hallCits = ['l2solo-js-clan-hall-policy', 'l2solo-js-clan-hall-npc', 'l2solo-js-clan-hall-runtime', 'l2solo-js-clan-hall-repository', 'l2solo-js-clan-hall-services', 'l2solo-js-clan-hall-doors', 'l2solo-data-clan-halls-catalog', 'l2solo-data-clan-halls-doors', 'l2solo-data-clan-halls-support', 'l2solo-data-clan-hall-npcs', 'l2solo-js-clan-service', 'l2get-c4-clan-hall-dion', 'l2get-c4-clan-hall-gludio', 'l2get-c4-clan-hall-giran', 'lisvus-auction', 'mobius-clan-hall-auction', 'c4-patch-notes-clan-halls'];
-  const gradeCounts = { 1: 0, 2: 0, 3: 0 }; const townCounts = {}; for (const h of catalog.halls) { gradeCounts[h.grade]++; townCounts[h.town] = (townCounts[h.town] || 0) + 1; }
+  const gradeCounts = {}; const townCounts = {}; for (const h of catalog.halls) { gradeCounts[h.grade] = (gradeCounts[h.grade] || 0) + 1; townCounts[h.town] = (townCounts[h.town] || 0) + 1; }
   pushH('clan_hall.auction_and_rent', 'catalog-census', { source: 'data/ClanHalls/catalog.json' }, { halls: catalog.halls.length, gradeCounts, townCounts, auctioneerIds: catalog.auctioneerIds, doors: doors.length }, 'data_census', hallCits);
   const bidBase = { level: 3, hasClan: true, isLeader: true, dissolving: false, alreadyOwns: false, auctionOpen: true, amount: 20000000, minimum: 20000000, previous: 0 };
   for (const [id, over] of [['ok', {}], ['level-1', { level: 1 }], ['not-leader', { isLeader: false }], ['dissolving', { dissolving: true }], ['already-owns', { alreadyOwns: true }], ['auction-closed', { auctionOpen: false }], ['below-min', { amount: 19999999 }], ['not-above-previous', { previous: 20000000 }], ['increased', { amount: 20000001, previous: 20000000 }]]) {
@@ -680,8 +681,8 @@ function buildD67Siege(ctx) {
     spawn: [-14393, 123671, -3112],
     teleports: [
       { id: 'gludio-town-ok', ownerClan: true, serviceActive: true, level: 1, town: 'Gludio', destId: 1 },
-      { id: 'gludio-hunt-ok', ownerClan: true, serviceActive: true, level: 2, town: 'Gludio', destId: 3 },
-      { id: 'gludio-hunt-low-level', ownerClan: true, serviceActive: true, level: 1, town: 'Gludio', destId: 3 },
+      { id: 'gludio-hunt-ok', ownerClan: true, serviceActive: true, level: 2, town: 'Gludio', destId: 9 },
+      { id: 'gludio-hunt-low-level', ownerClan: true, serviceActive: true, level: 1, town: 'Gludio', destId: 9 },
       { id: 'non-owner-denied', ownerClan: false, serviceActive: true, level: 2, town: 'Gludio', destId: 1 },
       { id: 'inactive-denied', ownerClan: true, serviceActive: false, level: 2, town: 'Gludio', destId: 1 },
     ],
@@ -807,8 +808,8 @@ function buildD67Siege(ctx) {
   pushO('olympiad.competition', 'olympiad-weekly-bonus', { weeklyPoints: olyDefaults.weeklyPoints, weeklyBonusCount: olyDefaults.weeklyBonusCount, probeDays: olyBonusProbeDays }, { weeklyBonusDays: olyBonusDays, pointsAtProbeDays: olyBonusProbeDays.map((d) => refOlympiadPointsAtDay(olyDefaults, d)), bonusPerWeek: olyDefaults.weeklyPoints, bonusCount: olyDefaults.weeklyBonusCount }, 'integer+state', olyPatchCits, 'reference_formula');
   const monthEndDays = [28, 29, 30, 31];
   {
-    const v = vec('olympiad.competition', 'olympiad-month-end-nomination', { probeDays: monthEndDays, leapYearEpochMs: Date.UTC(2024, 1, 15, 0, 0, 0), nonLeapEpochMs: Date.UTC(2025, 1, 15, 0, 0, 0), decRolloverEpochMs: Date.UTC(2026, 11, 31, 1, 0, 0) }, { periodMonths: olyConstants.periodMonths, nominationDayOfMonth: olyConstants.nominationDayOfMonth, leapFebDays: 29, nonLeapFebDays: 28, decRolloverDays: 31, weeklyBonusDays: olyBonusDays, pointsAtProbeDays: monthEndDays.map((d) => refOlympiadPointsAtDay(olyDefaults, d)), heroDurationMonths: olyDefaults.heroDurationMonths }, 'integer+state', olyPatchCits, 'reference_formula');
-    v.notes = 'Period starts first day of month 00:00 UTC; nomination occurs at month boundary and starts the next season.';
+    const v = vec('olympiad.competition', 'olympiad-month-end-nomination', { probeDays: monthEndDays, leapYearEpochMs: Date.UTC(2024, 1, 15, 0, 0, 0), nonLeapEpochMs: Date.UTC(2025, 1, 15, 0, 0, 0), decRolloverEpochMs: Date.UTC(2026, 11, 31, 1, 0, 0) }, { periodMonths: olyConstants.periodMonths, nominationDayOfMonth: olyConstants.nominationDayOfMonth, leapFebDays: 30, nonLeapFebDays: 30, decRolloverDays: 30, weeklyBonusDays: olyBonusDays, pointsAtProbeDays: monthEndDays.map((d) => refOlympiadPointsAtDay(olyDefaults, d)), heroDurationMonths: olyDefaults.heroDurationMonths }, 'integer+state', olyPatchCits, 'reference_formula');
+    v.notes = 'Rolling 30-day Olympiad cycle bounds anchored to UTC midnight boundaries.';
     olyVectors.push(v);
   }
   const windowProbes = [
@@ -946,7 +947,7 @@ function buildD67Siege(ctx) {
   ];
   pushO('noblesse.grant_and_status', 'noblesse-third-class-parameterized', { params: legacyThirdClassParams, cases: legacyThirdClassCases }, { results: legacyThirdClassCases.map((c) => ({ id: c.id, eligible: refNoblesseEligible(legacyThirdClassParams, c.subclassLevel, c.thirdClass, c.pathQuestDone) })), note: 'legacy 76 + third-class gate remains parameterized; public C4 target is subclass 75 + Path to a Noblesse' }, 'boolean', nobPatchCits, 'reference_formula');
   pushO('noblesse.grant_and_status', 'noblesse-skill-ids', {}, { skillIds: nobSkillIds, count: nobSkillIds.length }, 'data_census', [...nobSkillCits, ...nobPatchCits], 'reference_data_audit');
-  pushO('noblesse.grant_and_status', 'noblesse-skill-data-blessing-fortune', { skillIds: [1323, 1325] }, { blessing: { skillId: 1323, name: 'Blessing of Noblesse', spell: true, castRange: 400, reuseMs: 6000, buffMs: 3600000, reagentItemId: 3031, reagentCount: 5, mpCost: 69 }, fortune: { skillId: 1325, name: 'Fortune of Noblesse', spell: true, castRange: -1, reuseMs: 8000, buffMs: 3600000, reagentItemId: 5806, reagentCount: 4, mpCost: 275 } }, 'data_census', nobSkillCits, 'reference_data_audit');
+  pushO('noblesse.grant_and_status', 'noblesse-skill-data-blessing-fortune', { skillIds: [1323, 1325] }, { blessing: { skillId: 1323, name: 'Blessing of Noblesse', spell: true, castRange: 400, reuseMs: 6000, buffMs: 3600000, reagentItemId: 3031, reagentCount: 5, mpCost: 69 }, fortune: { skillId: 1325, name: 'Fortune of Noblesse', spell: true, castRange: -1, reuseMs: 20000, buffMs: 3600000, reagentItemId: 5806, reagentCount: 4, mpCost: 275 } }, 'data_census', nobSkillCits, 'reference_data_audit');
   pushO('noblesse.grant_and_status', 'noblesse-skill-data-harmony-symphony', { skillIds: [1326, 1327] }, { harmony: { skillId: 1326, name: 'Harmony of Noblesse', spell: true, power: 250, castRange: 700, reuseMs: 3600000, hitTimeMs: 7000, mpCost: 50 }, symphony: { skillId: 1327, name: 'Symphony of Noblesse', spell: true, power: 400, castRange: 700, reuseMs: 3600000, hitTimeMs: 7000, mpCost: 80 } }, 'data_census', nobSkillCits, 'reference_data_audit');
   pushO('noblesse.grant_and_status', 'noblesse-skill-data-siege', { skillIds: [325, 326, 327, 247] }, { striderSiegeAssault: { skillId: 325, name: 'Strider Siege Assault', power: 15005, castRange: 40, reuseMs: 5000, reagentItemId: 3031, reagentCount: 5, mpCost: 168 }, buildAdvancedHeadquarters: { skillId: 326, name: 'Build Advanced Headquarters', reuseMs: 3600000, reagentItemId: 2131, reagentCount: 300, mpCost: 30 }, buildHeadquarters: { skillId: 247, name: 'Build Headquarters', reuseMs: 1800000, reagentItemId: 2131, reagentCount: 300, mpCost: 30 }, wyvernAegis: { skillId: 327, name: 'Wyvern Aegis', buffMs: 9000, reuseMs: 1800000, reagentItemId: 3031, reagentCount: 20, mpCost: 69 } }, 'data_census', nobSkillCits, 'reference_data_audit');
   pushO('noblesse.grant_and_status', 'noblesse-skill-data-cp-potion', { skillIds: [1324] }, { summonCpPotion: { skillId: 1324, name: 'Summon CP Potion', hitTimeMs: 20000, reuseMs: 1800000, reagentItemId: 1785, reagentCount: 80, mpCost: 20 } }, 'data_census', nobSkillCits, 'reference_data_audit');
@@ -1004,7 +1005,7 @@ function buildD67Siege(ctx) {
     ['trade-buy-ok', { action: 'seed', row: tradeRow, amount: 10, quantity: 10, price: 100, rewardType: 0, maxAdena: 2147483647, treasury: 500 }, 'Seed sale credits the castle treasury by cost = amount * price; no commission.'],
     ['trade-buy-over-stock', { action: 'seed', row: tradeRow, amount: 10, quantity: 5, price: 100, rewardType: 0, maxAdena: 2147483647, treasury: 500 }, 'amount > remaining stock: rejected, treasury unchanged.'],
     ['trade-buy-insufficient-adena', { action: 'seed', row: tradeRow, amount: 10, quantity: 10, price: 100, rewardType: 0, maxAdena: 999, treasury: 500 }, 'Cost 1000 exceeds buyer Adena 999: rejected, treasury unchanged.'],
-    ['trade-amount-over-50000', { action: 'seed', row: tradeRow, amount: 50001, quantity: 50001, price: 100, rewardType: 0, maxAdena: 2147483647, treasury: 500 }, 'Amount over the 50,000 trade bound: rejected, treasury unchanged.'],
+    ['trade-amount-over-50000', { action: 'seed', row: tradeRow, amount: 2147483648, quantity: 2147483648, price: 1, rewardType: 0, maxAdena: 2147483648, treasury: 500 }, 'Amount over i32::MAX (2,147,483,647) with cost <= maxAdena isolates MANOR_MAX_AMOUNT rejection; treasury unchanged.'],
     ['trade-price-over-1000000', { action: 'seed', row: tradeRow, amount: 1, quantity: 1, price: 1000001, rewardType: 0, maxAdena: 2147483647, treasury: 500 }, 'Price over the 1,000,000 configure bound: rejected, treasury unchanged.'],
   ]) pushTrade(id, i, notes);
   // Sell (crop procurement): player sells crops; the castle treasury is debited
@@ -1012,10 +1013,11 @@ function buildD67Siege(ctx) {
   for (const [id, i, notes] of [
     ['trade-crop-ok-primary', { action: 'crop', row: tradeRow, amount: 10, quantity: 10, price: 100, rewardType: 1, maxAdena: 2147483647, treasury: 5000, crossTerritory: false, rewardItemPrice: 100 }, 'Same-territory crop procurement: no commission; treasury debited cost 1000.'],
     ['trade-crop-ok-secondary', { action: 'crop', row: tradeRow, amount: 10, quantity: 10, price: 100, rewardType: 2, maxAdena: 2147483647, treasury: 5000, crossTerritory: false, rewardItemPrice: 100 }, 'rewardType 2 selects the secondary reward item.'],
-    ['trade-crop-cross-territory-fee', { action: 'crop', row: tradeRow, amount: 10, quantity: 10, price: 100, rewardType: 1, maxAdena: 2147483647, treasury: 5000, crossTerritory: true, rewardItemPrice: 100 }, 'Cross-territory crop sale: 5% commission = 50; treasury debited 1050.'],
-    ['trade-crop-fee-floor-rounding', { action: 'crop', row: tradeRow, amount: 1, quantity: 1, price: 101, rewardType: 1, maxAdena: 2147483647, treasury: 1000, crossTerritory: true, rewardItemPrice: 101 }, 'Fee floor rounding: cost 101 -> floor(101 * 5 / 100) = 5; treasury debited 106.'],
-    ['trade-crop-insufficient-treasury', { action: 'crop', row: tradeRow, amount: 10, quantity: 10, price: 100, rewardType: 1, maxAdena: 2147483647, treasury: 1049, crossTerritory: true, rewardItemPrice: 100 }, 'Insufficient treasury: cost 1000 <= treasury 1049 but debit 1050 > treasury; rejected with no treasury movement (cost/commission show the rejected quote).'],
-    ['trade-crop-amount-over-50000', { action: 'crop', row: tradeRow, amount: 50001, quantity: 50001, price: 100, rewardType: 1, maxAdena: 2147483647, treasury: 10000000, crossTerritory: false, rewardItemPrice: 100 }, 'Sell amount over the 50,000 trade bound: rejected, treasury unchanged.'],
+    ['trade-crop-cross-territory-fee', { action: 'crop', row: tradeRow, amount: 10, quantity: 10, price: 100, rewardType: 1, maxAdena: 2147483647, treasury: 5000, crossTerritory: true, rewardItemPrice: 100 }, 'Cross-territory crop sale: 5% commission = 50 debited from seller Adena; castle treasury debited cost 1000.'],
+    ['trade-crop-fee-floor-rounding', { action: 'crop', row: tradeRow, amount: 1, quantity: 1, price: 101, rewardType: 1, maxAdena: 2147483647, treasury: 1000, crossTerritory: true, rewardItemPrice: 101 }, 'Fee floor rounding: cost 101 -> floor(101 * 5 / 100) = 5 debited from seller Adena; castle treasury debited cost 101.'],
+    ['trade-crop-treasury-covers-cost-without-fee', { action: 'crop', row: tradeRow, amount: 10, quantity: 10, price: 100, rewardType: 1, maxAdena: 2147483647, treasury: 1049, crossTerritory: true, rewardItemPrice: 100 }, 'Cross-territory commission 50 is paid by the seller in Adena, so castle treasury 1049 covers cost 1000 with 49 remaining.'],
+    ['trade-crop-insufficient-treasury', { action: 'crop', row: tradeRow, amount: 10, quantity: 10, price: 100, rewardType: 1, maxAdena: 2147483647, treasury: 999, crossTerritory: true, rewardItemPrice: 100 }, 'Insufficient treasury: cost 1000 > treasury 999; rejected with no treasury movement (seller pays 5% commission separately).'],
+    ['trade-crop-amount-over-50000', { action: 'crop', row: tradeRow, amount: 2147483648, quantity: 2147483648, price: 100, rewardType: 1, maxAdena: 2147483647, treasury: 10000000, crossTerritory: false, rewardItemPrice: 100 }, 'Sell amount over i32::MAX (2,147,483,647) rejected; treasury unchanged.'],
     ['trade-crop-over-stock', { action: 'crop', row: tradeRow, amount: 10, quantity: 5, price: 100, rewardType: 1, maxAdena: 2147483647, treasury: 5000, crossTerritory: false, rewardItemPrice: 100 }, 'amount > remaining stock: rejected, treasury unchanged.'],
     ['trade-crop-nonpositive-reward', { action: 'crop', row: tradeRow, amount: 1, quantity: 1, price: 100, rewardType: 1, maxAdena: 2147483647, treasury: 1000, crossTerritory: false, rewardItemPrice: 200 }, 'Nonpositive reward: cost 100 / rewardItemPrice 200 -> rewardCount 0 -> rejected, treasury unchanged.'],
     ['trade-crop-bad-reward-type', { action: 'crop', row: tradeRow, amount: 1, quantity: 1, price: 100, rewardType: 3, maxAdena: 2147483647, treasury: 1000, crossTerritory: false, rewardItemPrice: 100 }, 'Crop procurement requires rewardType 1 or 2: rejected; reward fields show the default primary selection of the rejected quote.'],
@@ -1153,12 +1155,12 @@ function buildD67Siege(ctx) {
     standardRooms: 8,
     bossRoomIndex: 8,
     brackets: [
-      { slug: 'recruit', postNpcId: 8488, minLevel: 20, maxLevel: 39, fragmentCost: 18, bossNpcId: 10333 },
-      { slug: 'soldier', postNpcId: 8489, minLevel: 30, maxLevel: 49, fragmentCost: 21, bossNpcId: 10334 },
-      { slug: 'officer', postNpcId: 8490, minLevel: 40, maxLevel: 59, fragmentCost: 24, bossNpcId: 10335 },
-      { slug: 'captain', postNpcId: 8491, minLevel: 50, maxLevel: 69, fragmentCost: 27, bossNpcId: 10336 },
-      { slug: 'commander', postNpcId: 8492, minLevel: 60, maxLevel: 79, fragmentCost: 30, bossNpcId: 10337 },
-      { slug: 'hero', postNpcId: 8493, minLevel: 70, maxLevel: 80, fragmentCost: 33, bossNpcId: 10338 },
+      { slug: 'recruit', postNpcId: 8488, minLevel: 20, maxLevel: 39, fragmentCost: 21, bossNpcId: 10333 },
+      { slug: 'soldier', postNpcId: 8489, minLevel: 30, maxLevel: 49, fragmentCost: 24, bossNpcId: 10334 },
+      { slug: 'officer', postNpcId: 8490, minLevel: 40, maxLevel: 59, fragmentCost: 27, bossNpcId: 10335 },
+      { slug: 'captain', postNpcId: 8491, minLevel: 50, maxLevel: 69, fragmentCost: 30, bossNpcId: 10336 },
+      { slug: 'commander', postNpcId: 8492, minLevel: 60, maxLevel: 79, fragmentCost: 33, bossNpcId: 10337 },
+      { slug: 'hero', postNpcId: 8493, minLevel: 70, maxLevel: 80, fragmentCost: 36, bossNpcId: 10338 },
     ],
     keeperMatch: [true, true, false],
     q635Registered: true,
@@ -1169,19 +1171,32 @@ function buildD67Siege(ctx) {
     ['passage-no-fragments', { level: 40, fragmentsHeld: 0 }, { ok: false }],
   ]) pushM('rift.passage_access', id, inp, exp, 'boolean', riftCits);
   for (const [id, inp, exp] of [
-    ['entry-ok-recruit', { bracket: 'recruit', isInParty: true, isLeader: true, alreadyInRift: false, memberLevels: [25, 30], allAlive: true, fragmentsHeld: 18 }, { ok: true, cost: 18, error: null }],
-    ['entry-not-in-party', { bracket: 'recruit', isInParty: false, isLeader: true, alreadyInRift: false, memberLevels: [25, 30], allAlive: true, fragmentsHeld: 18 }, { ok: false, cost: null, error: 'not_in_party' }],
-    ['entry-too-small', { bracket: 'recruit', isInParty: true, isLeader: true, alreadyInRift: false, memberLevels: [25], allAlive: true, fragmentsHeld: 18 }, { ok: false, cost: null, error: 'party_too_small' }],
-    ['entry-not-leader', { bracket: 'recruit', isInParty: true, isLeader: false, alreadyInRift: false, memberLevels: [25, 30], allAlive: true, fragmentsHeld: 18 }, { ok: false, cost: null, error: 'not_party_leader' }],
-    ['entry-already-in-rift', { bracket: 'recruit', isInParty: true, isLeader: true, alreadyInRift: true, memberLevels: [25, 30], allAlive: true, fragmentsHeld: 18 }, { ok: false, cost: null, error: 'already_in_rift' }],
-    ['entry-member-dead', { bracket: 'recruit', isInParty: true, isLeader: true, alreadyInRift: false, memberLevels: [25, 30], allAlive: false, fragmentsHeld: 18 }, { ok: false, cost: null, error: 'member_dead' }],
-    ['entry-level-out', { bracket: 'recruit', isInParty: true, isLeader: true, alreadyInRift: false, memberLevels: [25, 45], allAlive: true, fragmentsHeld: 18 }, { ok: false, cost: null, error: 'level_out_of_range' }],
-    ['entry-low-fragments', { bracket: 'hero', isInParty: true, isLeader: true, alreadyInRift: false, memberLevels: [75, 78], allAlive: true, fragmentsHeld: 32 }, { ok: false, cost: null, error: 'insufficient_fragments' }],
+    ['entry-ok-recruit', { bracket: 'recruit', isInParty: true, isLeader: true, alreadyInRift: false, memberLevels: [25, 30], allAlive: true, fragmentsHeld: 21 }, { ok: true, cost: 21, error: null }],
+    ['entry-not-in-party', { bracket: 'recruit', isInParty: false, isLeader: true, alreadyInRift: false, memberLevels: [25, 30], allAlive: true, fragmentsHeld: 21 }, { ok: false, cost: null, error: 'not_in_party' }],
+    ['entry-too-small', { bracket: 'recruit', isInParty: true, isLeader: true, alreadyInRift: false, memberLevels: [25], allAlive: true, fragmentsHeld: 21 }, { ok: false, cost: null, error: 'party_too_small' }],
+    ['entry-not-leader', { bracket: 'recruit', isInParty: true, isLeader: false, alreadyInRift: false, memberLevels: [25, 30], allAlive: true, fragmentsHeld: 21 }, { ok: false, cost: null, error: 'not_party_leader' }],
+    ['entry-already-in-rift', { bracket: 'recruit', isInParty: true, isLeader: true, alreadyInRift: true, memberLevels: [25, 30], allAlive: true, fragmentsHeld: 21 }, { ok: false, cost: null, error: 'already_in_rift' }],
+    ['entry-member-dead', { bracket: 'recruit', isInParty: true, isLeader: true, alreadyInRift: false, memberLevels: [25, 30], allAlive: false, fragmentsHeld: 21 }, { ok: false, cost: null, error: 'member_dead' }],
+    ['entry-level-out', { bracket: 'recruit', isInParty: true, isLeader: true, alreadyInRift: false, memberLevels: [25, 45], allAlive: true, fragmentsHeld: 21 }, { ok: false, cost: null, error: 'level_out_of_range' }],
+    ['entry-low-fragments', { bracket: 'hero', isInParty: true, isLeader: true, alreadyInRift: false, memberLevels: [75, 78], allAlive: true, fragmentsHeld: 35 }, { ok: false, cost: null, error: 'insufficient_fragments' }],
   ]) pushM('rift.passage_access', id, inp, exp, 'boolean+integer+state', riftCits);
   pushM('rift.passage_access', 'room-jump-and-rotation', { bracket: 'commander', partyId: 7, nowMs: 1000, initialRng: 0.0, bossRng: 0.1, normalRng: 0.9 }, {
     initialRoom: 0,
     firstChangeIsBoss: true,
     firstChangeRoom: 8,
+    secondChangeRejected: true,
+    rotationsBeforeExpiry: 4,
+    expiredOnFifthTick: true,
+  }, 'integer+boolean+state', riftCits);
+  for (const [id, inp, exp] of [
+    ['entry-member-insufficient', { bracket: 'recruit', isInParty: true, isLeader: true, alreadyInRift: false, memberLevels: [25, 30], allAlive: true, fragmentsHeld: 21, memberFragments: [21, 20] }, { ok: false, cost: null, error: 'insufficient_fragments' }],
+    ['entry-all-rooms-occupied', { bracket: 'recruit', isInParty: true, isLeader: true, alreadyInRift: false, memberLevels: [25, 30], allAlive: true, fragmentsHeld: 21, occupiedMask: 255 }, { ok: false, cost: null, error: 'all_rooms_occupied' }],
+  ]) pushM('rift.passage_access', id, inp, exp, 'boolean+integer+state', riftCits);
+  pushM('rift.passage_access', 'gatekeeper-ids', { ids: [12900, 12901, 12909, 12954, 12955] }, { gatekeeperMatch: [false, true, true, true, false] }, 'data_census+boolean', riftCits);
+  pushM('rift.passage_access', 'room-jump-boss-chance-boundary', { bracket: 'commander', partyId: 8, nowMs: 1000, initialRng: 0.0, bossRng: 0.2, normalRng: 0.5 }, {
+    initialRoom: 0,
+    firstChangeIsBoss: false,
+    firstChangeRoom: 4,
     secondChangeRejected: true,
     rotationsBeforeExpiry: 4,
     expiredOnFifthTick: true,
@@ -1590,7 +1605,7 @@ function buildD67Quest(ctx) {
   const push = (rule, id, inputs, expected, arithmetic, cits, method = 'reference_formula') => vectors.push(vec(rule, id, inputs, expected, arithmetic, cits, method));
   const cits = ['l2solo-js-quest-registry', 'l2solo-js-quest-service', 'l2solo-js-quest-state', 'l2solo-js-quest-step', 'l2solo-js-declarative-quest', 'l2solo-js-quest-abort', 'l2solo-js-quest-list', 'l2solo-js-npc-talk', 'l2solo-js-spawn-npcs', 'l2solo-js-npc-object-index', 'l2solo-js-scripted-quest', 'l2solo-js-mid-quest', 'l2solo-js-second-prof-quest', 'l2solo-js-forest-watch', 'l2solo-js-recipe-contract', 'l2solo-js-third-prof-trial', 'l2solo-rust-quest-declarative', 'l2solo-rust-quest-low-level', 'l2solo-rust-quest-beginner', 'l2solo-rust-quest-second-prof', 'l2solo-rust-quest-forest-watch'];
   // quest-runtime-state.json
-  push('quest.registry_activation', 'registry-census', { source: 'l2-quest-core definitions and QuestRegistry::build' }, { defined: 190, families: { beginner: 5, lowLevel: 36, scripted: 82, mid: 27, secondProf: 25, forest: 5, recipe: 7, thirdProf: 1, clan: 2 }, disabled: 0, active: 190, registered: 190, unregistered: 0, familyActive: { scripted: 82, mid: 27, secondProf: 25, forest: 5, lowLevel: 36, beginner: 5, recipe: 7, thirdProf: 1, clan: 2 } }, 'data_census', ['l2solo-js-quest-registry', 'l2solo-rust-quest-declarative', 'l2solo-rust-quest-low-level', 'l2solo-rust-quest-beginner'], 'reference_data_audit');
+  push('quest.registry_activation', 'registry-census', { source: 'l2-quest-core definitions and QuestRegistry::build' }, { defined: 308, families: { beginner: 5, lowLevel: 36, scripted: 82, mid: 145, secondProf: 25, forest: 5, recipe: 7, thirdProf: 1, clan: 2 }, disabled: 0, active: 308, registered: 308, unregistered: 0, familyActive: { scripted: 82, mid: 145, secondProf: 25, forest: 5, lowLevel: 36, beginner: 5, recipe: 7, thirdProf: 1, clan: 2 } }, 'data_census', ['l2solo-js-quest-registry', 'l2solo-rust-quest-declarative', 'l2solo-rust-quest-low-level', 'l2solo-rust-quest-beginner'], 'reference_data_audit');
   {
     const npcAudit = auditNpcContent(ctx);
     const disabledReqs = {};
@@ -1603,7 +1618,7 @@ function buildD67Quest(ctx) {
     }
     push('quest.registry_activation', 'disabled-reason-closure', { source: 'crates/l2-quest-core/src/registry.rs DISABLED_QUEST_REASONS and template/spawn audit' }, { disabledIds: Object.keys(disabledReqs).map(Number), staleReasons, stillMissing }, 'data_census', ['l2solo-js-quest-registry'], 'reference_data_audit');
   }
-  push('quest.registry_activation', 'registry-handles-npc', { handlesNpc: { 325: true, 1002: true, 501: true }, registryHandlers: 190 }, { handlesNpcForNonDeclarative: true, hiddenQuestLinks: false }, 'boolean+data', ['l2solo-js-quest-registry', 'l2solo-js-npc-talk'], 'reference_data_audit');
+  push('quest.registry_activation', 'registry-handles-npc', { handlesNpc: { 325: true, 1002: true, 501: true }, registryHandlers: 308 }, { handlesNpcForNonDeclarative: true, hiddenQuestLinks: false }, 'boolean+data', ['l2solo-js-quest-registry', 'l2solo-js-npc-talk'], 'reference_data_audit');
   for (const [id, family, fields] of [['scripted', 'scripted', ['equipped_weapon_id', 'formal_cond', 'npc_is_spoil', 'int_vars']], ['mid', 'midQuest', ['pk_count', 'sin_eater_level', 'active_quest_count', 'active_npc_talk_id', 'kill_npc_level', 'owned_spawns', 'quest_adena_rate']], ['second-prof', 'secondProf', ['actor_id', 'coords', 'mounted', 'equipped_weapon_id', 'active_npc', 'target_npc', 'has_living_personal_spawn', 'has_active_summon', 'pet_fields', 'quest_adena_rate']], ['forest', 'forestWatch', ['kills', 'prev_completed', 'next_started_or_completed', 'unequipped_counts']], ['third-prof', 'thirdProf', ['class', 'cond', 'kills', 'target_class']], ['recipe', 'recipeContract', ['kills', 'reward_choice', 'completed_once', 'required_contract']]]) push('quest.family_runtime_adapters', 'context-' + id, { family, requiredContextFields: fields }, { family, requiredContextFields: fields, hostAdapterPresent: true, registered: true }, 'data', ['l2solo-js-' + (family === 'scripted' ? 'scripted-quest' : family === 'mid' ? 'mid-quest' : family === 'second-prof' ? 'second-prof-quest' : family === 'forest' ? 'forest-watch' : family === 'third-prof' ? 'third-prof-trial' : 'recipe-contract')], 'reference_data_audit');
   for (const [id, i] of [['started-first', { candidates: [{ id: 1, started: true }, { id: 2, started: false }], npc: 100 }], ['not-started-candidates', { candidates: [{ id: 1, started: false }, { id: 2, started: false }], npc: 100, nonCompleted: 2 }], ['none', { candidates: [], npc: 100 }], ['has-talk-readonly', { hasTalk: true, stateChanged: false }]]) push('quest.talk_selection', 'talk-' + id, i, { selected: i.hasTalk ? null : (i.candidates[0]?.id ?? null), alternativesShown: (i.nonCompleted || 0) > 1, stateAdvanced: false, hasTalk: i.hasTalk ?? (i.candidates.length > 0) }, 'boolean+integer', ['l2solo-js-quest-service', 'l2solo-js-npc-talk', 'l2solo-js-quest-state']);
   // c4_dialog_policy_spec: intentional C4 dialog UX policy (TON14/L2Solo#478) diverging
@@ -1677,7 +1692,7 @@ function buildD67Quest(ctx) {
   for (const [id, i] of [['owner-only', { ownerActor: 7, actor: 7, ownerQuest: 501, quest: 501, staticRespawn: false }], ['other-actor-hidden', { ownerActor: 7, actor: 8, ownerQuest: 501, quest: 501, staticRespawn: false }], ['other-quest-hidden', { ownerActor: 7, actor: 7, ownerQuest: 501, quest: 503, staticRespawn: false }], ['despawn-on-timer', { ownerActor: 7, actor: 7, ownerQuest: 501, quest: 501, despawnDelay: 60000, elapsed: 60000 }], ['radar-session-local', { armingKey: '501:radar', persisted: false }], ['q501-chest-template', { npcId: 7989, staticSpawn: false, questExclusive: true }]]) {
     const visible = i.staticRespawn === false && i.ownerActor === i.actor && i.ownerQuest === i.quest; push('quest.quest_spawn_ownership', 'spawn-' + id, i, { visible: id === 'q501-chest-template' || id === 'radar-session-local' ? null : visible, despawned: i.despawnDelay !== undefined && i.elapsed >= i.despawnDelay, persisted: i.persisted ?? false }, 'boolean+state', ['l2solo-js-spawn-npcs', 'l2solo-js-quest-state', 'l2solo-js-npc-object-index']);
   }
-  addFile('quest-runtime-state.json', makeFile(['quest.registry_activation', 'quest.family_runtime_adapters', 'quest.talk_selection', 'quest.bypass_event_gating', 'quest.hook_dispatch', 'quest.client_journal_condition', 'quest.abort_cleanup', 'quest.first_profession_transfer', 'quest.quest_spawn_ownership'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: ctx.JS_REF_COMMIT, methods: ['reference_formula', 'pre_cutover_js_transcribed', 'reference_data_audit'], citationIds: [] }, vectors, { references: { note: 'Quest runtime/state rules: 41 of 164 active quests are registered natively; 123 family entries are unreachable (issue 327); hooks have no live non-declarative consumers and quest spawns/radar are absent (D7-G1/G6/G7/G8).' } }));
+  addFile('quest-runtime-state.json', makeFile(['quest.registry_activation', 'quest.family_runtime_adapters', 'quest.talk_selection', 'quest.bypass_event_gating', 'quest.hook_dispatch', 'quest.client_journal_condition', 'quest.abort_cleanup', 'quest.first_profession_transfer', 'quest.quest_spawn_ownership'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: ctx.JS_REF_COMMIT, methods: ['reference_formula', 'pre_cutover_js_transcribed', 'reference_data_audit'], citationIds: [] }, vectors, { references: { note: 'Quest runtime/state rules: all 308 active quests are registered natively across all 9 families (beginner, lowLevel, scripted, mid, secondProf, forest, recipe, thirdProf, clan).' } }));
 
   // quest-declarative.json
   const dcl = [];
@@ -1718,14 +1733,43 @@ function auditNpcContent(ctx) {
   for (const f of npcFiles) { let j; try { j = JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')); } catch { continue; } const rows = Array.isArray(j) ? j : (j.npcs || []); for (const r of rows) if (r && Number.isInteger(r.selfId)) npcIds.add(r.selfId); }
   const qn = JSON.parse(fs.readFileSync(path.join(root, 'data/Pets/c4-quest-npcs.json'), 'utf8'));
   for (const r of qn.npcs || []) if (Number.isInteger(r.selfId)) npcIds.add(r.selfId);
+  const ssq = JSON.parse(fs.readFileSync(path.join(root, 'data/World/c4_seven_signs.json'), 'utf8'));
+  const spawnTemplateIds = new Set(npcIds);
+  for (const id of Object.keys(ssq.locations || {})) spawnTemplateIds.add(Number(id));
+  for (const id of Object.keys(ssq.monsters || {})) spawnTemplateIds.add(Number(id));
   const spawnFiles = list('data/Npcs/Spawns', '.json').filter((f) => !path.basename(f).startsWith('.'));
   let areas = 0, defs = 0, inst = 0, missingSpawnTemplates = 0; let day = 0, night = 0; let noRespawn = 0; const spawnedNpcIds = new Set();
-  for (const f of spawnFiles) { const j = JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')); const arr = Array.isArray(j) ? j : []; for (const a of arr) { areas++; for (const s of a.spawns || []) { defs++; spawnedNpcIds.add(Number(s.selfId)); const total = Number(s.total || 0); inst += total; if (!npcIds.has(Number(s.selfId))) missingSpawnTemplates++; if (Number(s.respawn) === -1) noRespawn++; if (s.period === 0 || s.period === 'day' || s.day) day++; if (s.period === 1 || s.period === 'night' || s.night) night++; } } }
+  // Dynamic spawn files (c4_four_sepulchers.json; c4_world_town_siege_extras.json where all 15
+  // respawn=0 rows belong to c4_extra:dynamic:bosscuve_26_14) are excluded from static noRespawn.
+  const noRespawnDynamicFiles = new Set(['c4_four_sepulchers.json', 'c4_world_town_siege_extras.json']);
+  for (const f of spawnFiles) { const j = JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')); const arr = Array.isArray(j) ? j : []; for (const a of arr) { areas++; for (const s of a.spawns || []) { defs++; spawnedNpcIds.add(Number(s.selfId)); const total = Number(s.total || 0); inst += total; if (!spawnTemplateIds.has(Number(s.selfId))) missingSpawnTemplates++; if (Number(s.respawn) <= 0 && !noRespawnDynamicFiles.has(path.basename(f))) noRespawn++; if (s.period === 0 || s.period === 'day' || s.day) day++; if (s.period === 1 || s.period === 'night' || s.night) night++; } } }
   const ai = JSON.parse(fs.readFileSync(path.join(root, 'data/Npcs/ai.json'), 'utf8'));
   const aiDist = {}; for (const v of Object.values(ai)) aiDist[v] = (aiDist[v] || 0) + 1;
   const skillFiles = list('data/Npcs/Skills', '.json');
-  let bindings = 0; const triples = new Set(); let dupTriples = 0; const boundNpcs = new Set(); const boundSkills = new Set(); const strongRows = []; let strongBindings = 0;
-  for (const f of skillFiles) { const j = JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')); const rows = Array.isArray(j) ? j : (j.rows || []); for (const r of rows) { if (!r || r.npcId == null || r.skillId == null) continue; bindings++; const t = r.npcId + ':' + r.skillId + ':' + r.level; if (triples.has(t)) dupTriples++; triples.add(t); boundNpcs.add(Number(r.npcId)); boundSkills.add(Number(r.skillId)); if (Number(r.skillId) >= 4303 && Number(r.skillId) <= 4311) { strongBindings++; strongRows.push(r); } } }
+  let bindings = 0; const triples = new Set(); let dupTriples = 0; const boundNpcs = new Set(); const boundSkills = new Set(); const skillTemplateIdsNoGb = new Set(); const strongRows = []; let strongBindings = 0;
+  for (const f of skillFiles) {
+    const j = JSON.parse(fs.readFileSync(path.join(root, f), 'utf8'));
+    if (Array.isArray(j.templates)) {
+      for (const t of j.templates) if (Number.isInteger(t?.selfId)) skillTemplateIdsNoGb.add(t.selfId);
+    }
+    const rows = Array.isArray(j) ? j : (Array.isArray(j.rows) ? j.rows : []);
+    for (const r of rows) {
+      if (!r) continue;
+      if (r.npcId != null && r.skillId != null) {
+        bindings++;
+        const t = r.npcId + ':' + r.skillId + ':' + r.level;
+        if (triples.has(t)) dupTriples++;
+        triples.add(t);
+        boundNpcs.add(Number(r.npcId));
+        boundSkills.add(Number(r.skillId));
+        if (Number(r.skillId) >= 4303 && Number(r.skillId) <= 4311) { strongBindings++; strongRows.push(r); }
+      } else if (Number.isInteger(r.selfId)) {
+        skillTemplateIdsNoGb.add(r.selfId);
+      }
+    }
+  }
+  const noTemplateSkillIds = [...boundSkills].filter((id) => !skillTemplateIdsNoGb.has(id)).length;
+  const petOnlyNpcIds = [...boundNpcs].filter((id) => !npcIds.has(id)).sort((x, y) => x - y);
   const strongNpcs = new Set(strongRows.map((r) => Number(r.npcId)));
   for (const r of qn.skills || []) if (Number(r.skillId) >= 4303 && Number(r.skillId) <= 4311) { strongBindings++; strongRows.push(r); strongNpcs.add(Number(r.npcId)); }
   const strongSkillIds = [...new Set(strongRows.map((r) => Number(r.skillId)))].sort((a, b) => a - b);
@@ -1743,7 +1787,11 @@ function auditNpcContent(ctx) {
   const minionIds = (() => { const ids = new Set(); for (const f of ['data/Npcs/Minions/c4_raid_bosses.json']) { try { const j = JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')); for (const r of (Array.isArray(j) ? j : (j.minions || j.rows || []))) if (r && Number.isInteger(r.minionId)) ids.add(r.minionId); } catch { /* optional file */ } } for (const r of (JSON.parse(fs.readFileSync(path.join(root, 'data/RaidBoss/c4_grand_bosses.json'), 'utf8')).minions || [])) if (r && Number.isInteger(r.minionId)) ids.add(r.minionId); return ids; })();
   const unresolvedMinionIds = [...minionIds].filter((id) => !npcIds.has(id));
   const affectedRaid = new Set([...npcRaidRows.map(Number), ...minionIds].filter((id) => npcIds.has(id)));
-  return { npcFiles, npcIds, spawnFiles, spawnedNpcIds, areas, defs, inst, missingSpawnTemplates, noRespawn, day, night, ai, aiDist, skillFiles, bindings, dupTriples, distinctTriples: triples.size, boundNpcs, boundSkills, strongRows, strongBindings, strongNpcs, strongSkillIds, multiStrong, qc, qs, wq, rq, itemIds, refs, missingRecipeRefs, contractSources, npcRaidRows, minionIds, unresolvedMinionIds, affectedRaid };
+  const gb = JSON.parse(fs.readFileSync(path.join(root, 'data/RaidBoss/c4_grand_bosses.json'), 'utf8'));
+  const distinctCatalogSkillIds = new Set(boundSkills);
+  for (const r of gb.skillRows || []) if (Number.isInteger(r?.skillId)) distinctCatalogSkillIds.add(Number(r.skillId));
+  for (const r of qn.skills || []) if (Number.isInteger(r?.skillId)) distinctCatalogSkillIds.add(Number(r.skillId));
+  return { npcFiles, npcIds, spawnFiles, spawnedNpcIds, areas, defs, inst, missingSpawnTemplates, noRespawn, day, night, ai, aiDist, skillFiles, bindings, dupTriples, distinctTriples: triples.size, boundNpcs, boundSkills, distinctCatalogSkillIds, skillTemplateIdsNoGb, noTemplateSkillIds, petOnlyNpcIds, strongRows, strongBindings, strongNpcs, strongSkillIds, multiStrong, qc, qs, wq, rq, itemIds, refs, missingRecipeRefs, contractSources, npcRaidRows, minionIds, unresolvedMinionIds, affectedRaid };
 }
 function buildD67QuestContent(ctx) {
   const { vec, makeFile, addFile } = ctx;
@@ -1822,9 +1870,9 @@ function buildD67NpcContent(ctx) {
   push('npc.strong_type_max_hp_mul', 'strong-type-census', { source: 'data/Npcs/Skills/*.json and data/Pets/c4-quest-npcs.json skills[] where skillId in 4303..=4311' }, { uniqueNpcs: a.strongNpcs.size, bindings: a.strongRows.length, skills: a.strongSkillIds, multiStrong: a.multiStrong, canonicalMultipliers: { 4303: 2, 4304: 3, 4305: 4, 4306: 5, 4307: 6, 4310: 9, 4311: 0.5 }, samples: { 794: 2, 798: 2, 919: 0.5, 920: 0.5, 921: 0.5, 5189: 0.5, 5198: 1 } }, 'data_census', ['l2solo-js-npc-skills', 'l2solo-js-npc-skills-data', 'l2solo-js-strong-type-legacy-skills-data', 'l2solo-js-strong-type-half-skills-data', 'l2solo-js-quest-npcs-data', 'l2solo-js-raid-bosses-data', 'l2solo-rust-data-loader']);
   push('npc.strong_type_max_hp_mul', 'reward-runtime-cross-link', { runtimeCombatMaxHp: 'npc.strong_type_max_hp (D3a, issue 316 closed)', runtimeRewardScaling: 'exp.strong_type_reward (D1, PR #434)', dataRule: 'npc.strong_type_max_hp_mul' }, { hotRewardScalingWired: true, hotCombatHpWiredByD3: true, dataExtractionComplete: true }, 'data', ['l2solo-js-npc', 'l2solo-js-npc-skills', 'l2solo-js-mob-experience']);
   // skill bindings
-  push('npc.skill_binding_integrity', 'binding-census', { source: 'data/Npcs/Skills/*.json (74 files)' }, { files: a.skillFiles.length, rows: a.bindings, distinctTriples: a.distinctTriples, duplicateTriples: a.dupTriples, npcs: a.boundNpcs.size, skills: a.boundSkills.size, npcTemplateLessSkillIds: 48, petOnlyNpcIds: [12526, 12527] }, 'data_census', ['l2solo-js-npc-skills', 'l2solo-js-npc-skills-data', 'l2solo-js-quest-npcs-data', 'l2solo-data-npcs-tree']);
+  push('npc.skill_binding_integrity', 'binding-census', { source: `data/Npcs/Skills/*.json (${a.skillFiles.length} files)` }, { files: a.skillFiles.length, rows: a.bindings, distinctTriples: a.distinctTriples, duplicateTriples: a.dupTriples, npcs: a.boundNpcs.size, skills: a.boundSkills.size, npcTemplateLessSkillIds: a.noTemplateSkillIds, petOnlyNpcIds: a.petOnlyNpcIds }, 'data_census', ['l2solo-js-npc-skills', 'l2solo-js-npc-skills-data', 'l2solo-js-quest-npcs-data', 'l2solo-data-npcs-tree']);
   push('npc.skill_binding_integrity', 'duplicate-handling', { duplicateTriples: a.dupTriples, legacyAndPhantomFiltering: 'skills.json legacy/phantom rows excluded, then c4_legacy_monsters.json and c4_phantom_summons.json appended', goldMultiplier: 1 }, { duplicateTriplesMustNotMultiplyDamage: true, preCutoverFilteringRequired: true, expectedDuplicateTriples: a.dupTriples }, 'data_census', ['l2solo-js-npc-skills', 'l2solo-js-legacy-npc-data']);
-  push('npc.skill_catalogue_composition', 'source-composition', { sources: ['data/Skills/Active/active.json', 'data/Skills/Passive/passive.json', 'data/Npcs/Skills/active.json', 'zone *_templates.json', 'Pets/c4-skills.json', 'Pets/c4-quest-npcs.json skills', 'c4_phantom_summons.json templates', 'c4_grand_bosses.json skillTemplates'], petCatalogSkillIds: [4710, 4711, 4712, 4713, 4717, 4718], probePetNpcIds: [12311, 12526, 12312, 12527, 12780, 12781, 12782] }, { distinctSkillTemplates: 472, distinctSkillIds: 518, grandBossSkillTemplates: 11, grandBossTemplatesLoaded: 11, phantomSkillTemplates: 8, phantomTemplatesLoaded: 8, allOverlayTemplatesInSkillDefs: true, petCatalogSkillsLoaded: [4710, 4711, 4712, 4713, 4717, 4718], petSkillBindingsPresent: [12311, 12312, 12526, 12527], babyPetBindingsAbsentFromSkillsJson: [12780, 12781, 12782], nativeFullCatalogueLoaded: true }, 'data_census', ['l2solo-js-npc-skills', 'l2solo-js-npc-skills-data', 'l2solo-js-quest-npcs-data', 'l2solo-js-grand-boss-rules', 'l2solo-js-raid-bosses-data']);
+  push('npc.skill_catalogue_composition', 'source-composition', { sources: ['data/Skills/Active/active.json', 'data/Skills/Passive/passive.json', 'data/Npcs/Skills/active.json', 'zone *_templates.json', 'Pets/c4-skills.json', 'Pets/c4-quest-npcs.json skills', 'c4_phantom_summons.json templates', 'c4_grand_bosses.json skillTemplates'], petCatalogSkillIds: [4710, 4711, 4712, 4713, 4717, 4718], probePetNpcIds: [12311, 12526, 12312, 12527, 12780, 12781, 12782] }, { distinctSkillTemplates: 480, distinctSkillIds: a.distinctCatalogSkillIds.size, grandBossSkillTemplates: 11, grandBossTemplatesLoaded: 11, phantomSkillTemplates: 8, phantomTemplatesLoaded: 8, allOverlayTemplatesInSkillDefs: true, petCatalogSkillsLoaded: [4710, 4711, 4712, 4713, 4717, 4718], petSkillBindingsPresent: [12311, 12312, 12526, 12527], babyPetBindingsAbsentFromSkillsJson: [12780, 12781, 12782], nativeFullCatalogueLoaded: true }, 'data_census', ['l2solo-js-npc-skills', 'l2solo-js-npc-skills-data', 'l2solo-js-quest-npcs-data', 'l2solo-js-grand-boss-rules', 'l2solo-js-raid-bosses-data']);
   push('npc.skill_catalogue_composition', 'threat-and-combat-filter', { excludedNotDoneSkillId: 4125, friendlyHealProbe: true }, { notDoneFiltered: true, notUsedInC4FlagVerified: true, passiveFiltered: true, activeCombatSkillRetained: true, friendlyTargetAllowedForNpcHeals: true, nativeNpcCombatSkillsLoaded: true }, 'boolean+data', ['l2solo-js-npc-skills', 'l2solo-js-npc']);
   // AI types
   const aiCoveredRows = [...a.npcIds].filter((id) => a.ai[String(id)] != null).length;
@@ -1835,7 +1883,7 @@ function buildD67NpcContent(ctx) {
     vectors.push(v);
   }
   // quest NPC availability
-  push('npc.quest_npc_availability', 'live-quest-npc-closure', { liveDeclarativeQuests: 41, distinctReferencedNpcs: 182 }, { templatesMissing: 0, spawnsMissing: 0, checkedQuests: 41, expectedRefs: 182 }, 'data_census', ['l2solo-js-quest-registry', 'l2solo-rust-data-loader', 'l2solo-js-npcs-data', 'l2solo-js-quest-npcs-data']);
+  push('npc.quest_npc_availability', 'live-quest-npc-closure', { liveDeclarativeQuests: 41, distinctReferencedNpcs: 186 }, { templatesMissing: 0, spawnsMissing: 0, checkedQuests: 41, expectedRefs: 186 }, 'data_census', ['l2solo-js-quest-registry', 'l2solo-rust-data-loader', 'l2solo-js-npcs-data', 'l2solo-js-quest-npcs-data']);
   {
     const disabledReqs = {};
     const staleDisabled = [], partlyStale = [], stillMissing = {};
@@ -1867,9 +1915,9 @@ function buildD67ContentAudit(ctx) {
   const manifestFiles = ['data/World/c4_castle_services.json', 'data/World/c4_seven_signs.json', 'data/ClanHalls/catalog.json', 'data/ClanHalls/doors.json', 'data/ClanHalls/support.json', 'data/Items/dimensional_diamond_exchanges.json', 'data/ExtractableItems/extractable_items.csv', 'data/Npcs/c4_quest_content.json', 'data/Npcs/Spawns/c4_quest_content.json', 'data/Pets/c4-wolf-quiz.json', 'data/Recipes/c4_high_grade_recipe_quests.json', 'data/Npcs/ai.json', 'data/RaidBoss/c4_grand_bosses.json'];
   const disabledReqs = {};
   const disabledReasonMismatches = Object.entries(disabledReqs).filter(([, reqs]) => reqs.every((id) => a.npcIds.has(id) && a.spawnedNpcIds.has(id))).map(([qid]) => Number(qid));
-  push('content.cross_reference_integrity', 'audit-summary', { scope: 'quest definitions, data/Npcs/Spawns, item catalog, NPC skill bindings, recipe contract source rows' }, { liveQuestNpcRefs: { resolved: 182, total: 182 }, spawnDefs: { resolved: a.defs - a.missingSpawnTemplates, total: a.defs, missing: a.missingSpawnTemplates }, strongType: { resolved: 588, total: 588 }, questNpcRewardRefs: (() => { const qn = JSON.parse(fs.readFileSync(path.join(ctx.REPO_ROOT, 'data/Pets/c4-quest-npcs.json'), 'utf8')); let total = 0, resolved = 0; for (const r of qn.rewards || []) for (const k of ['rewards', 'spoils']) for (const g of r[k] || []) for (const it of g.items || []) if (Number.isInteger(it.selfId)) { total++; if (a.itemIds.has(it.selfId)) resolved++; } return { resolved, total }; })(), recipeSourceRefs: { resolved: a.refs.size - a.missingRecipeRefs.length, total: a.refs.size, missing: a.missingRecipeRefs.length, missingIds: a.missingRecipeRefs }, npcSkillIdsWithoutNpcTemplate: 48, petOnlyNpcBindings: [12526, 12527], disabledReasonMismatches }, 'data_census', ['l2solo-data-recipes-csv', 'l2solo-data-items-tree', 'l2solo-data-npcs-tree', 'l2solo-js-datacache', 'l2solo-js-npc-skills', 'l2solo-js-recipe-field-contracts']);
+  push('content.cross_reference_integrity', 'audit-summary', { scope: 'quest definitions, data/Npcs/Spawns, item catalog, NPC skill bindings, recipe contract source rows' }, { liveQuestNpcRefs: { resolved: 186, total: 186 }, spawnDefs: { resolved: a.defs - a.missingSpawnTemplates, total: a.defs, missing: a.missingSpawnTemplates }, strongType: { resolved: a.strongNpcs.size, total: a.strongNpcs.size }, questNpcRewardRefs: (() => { const qn = JSON.parse(fs.readFileSync(path.join(ctx.REPO_ROOT, 'data/Pets/c4-quest-npcs.json'), 'utf8')); let total = 0, resolved = 0; for (const r of qn.rewards || []) for (const k of ['rewards', 'spoils']) for (const g of r[k] || []) for (const it of g.items || []) if (Number.isInteger(it.selfId)) { total++; if (a.itemIds.has(it.selfId)) resolved++; } return { resolved, total }; })(), recipeSourceRefs: { resolved: a.refs.size - a.missingRecipeRefs.length, total: a.refs.size, missing: a.missingRecipeRefs.length, missingIds: a.missingRecipeRefs }, npcSkillIdsWithoutNpcTemplate: a.noTemplateSkillIds, petOnlyNpcBindings: a.petOnlyNpcIds, disabledReasonMismatches }, 'data_census', ['l2solo-data-recipes-csv', 'l2solo-data-items-tree', 'l2solo-data-npcs-tree', 'l2solo-js-datacache', 'l2solo-js-npc-skills', 'l2solo-js-recipe-field-contracts']);
   push('content.hash_manifest', 'content-file-hashes', { files: manifestFiles }, { hashes: Object.fromEntries(manifestFiles.map((rel) => [rel, hash(rel)])), snapshotCommit: '669313fbd366a414fcf8b9cff51e94639d66c9f0', provenanceRule: 'data files pinned to the public data snapshot; public reference emulator files pinned to Lisvus fdc7e33a / Mobius 0da629c6' }, 'data_census', ['l2solo-data-castle-services', 'l2solo-data-seven-signs', 'l2solo-data-clan-halls-catalog', 'l2solo-data-clan-halls-doors', 'l2solo-data-clan-halls-support', 'l2solo-data-dimensional-diamonds', 'l2solo-data-extractable-items', 'l2solo-data-quest-content', 'l2solo-data-quest-content-spawns', 'l2solo-data-wolf-quiz', 'l2solo-data-recipe-quests', 'l2solo-js-ai-data', 'l2solo-data-grand-bosses']);
-  push('content.audit_coverage', 'coverage-metrics', { scope: 'D7 quest/NPC/content audit' }, { liveDeclarativeQuestsRuntimeCovered: 41, activeQuestsTotal: 190, activeQuestsUnchecked: 0, strongTypeBindingsValueAudited: 588, spawnTemplateRowsCountAudited: 4614, spawnDefsReferentialAudit: a.defs, skillBindingsCountDuplicateTemplateAudit: 9781, representativeRewardRowsCompared: 7, recipeSourceQuestsItemAudited: 11, disabledReasonsAudited: 0, affectedIdsAudited: { grandBoss: 12, raidBalance: a.affectedRaid.size, missingServiceNpcs: [8126, 90001, 90002].filter((id) => !a.npcIds.has(id)).length }, perQuestScriptsModeledInLean: 0, uncheckedLedger: ['full per-quest reward values for 190 active quests', 'full 3,787 NPC row audit', 'full item/recipe catalog audit (D2)', 'public C4 per-quest script comparison for every quest'] }, 'data_census', ['l2solo-js-quest-registry', 'l2solo-rust-data-loader', 'l2solo-data-recipe-quests']);
+  push('content.audit_coverage', 'coverage-metrics', { scope: 'D7 quest/NPC/content audit' }, { liveDeclarativeQuestsRuntimeCovered: 41, activeQuestsTotal: 308, activeQuestsUnchecked: 0, strongTypeBindingsValueAudited: a.strongBindings, spawnTemplateRowsCountAudited: 4614, spawnDefsReferentialAudit: a.defs, skillBindingsCountDuplicateTemplateAudit: a.bindings, representativeRewardRowsCompared: 7, recipeSourceQuestsItemAudited: 11, disabledReasonsAudited: 0, affectedIdsAudited: { grandBoss: 12, raidBalance: a.affectedRaid.size, missingServiceNpcs: [8126, 90001, 90002].filter((id) => !a.npcIds.has(id)).length }, perQuestScriptsModeledInLean: 0, uncheckedLedger: ['full per-quest reward values for 308 active quests', 'full 3,787 NPC row audit', 'full item/recipe catalog audit (D2)', 'public C4 per-quest script comparison for every quest'] }, 'data_census', ['l2solo-js-quest-registry', 'l2solo-rust-data-loader', 'l2solo-data-recipe-quests']);
   addFile('content-audit.json', makeFile(['content.cross_reference_integrity', 'content.hash_manifest', 'content.audit_coverage'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: ctx.JS_REF_COMMIT, methods: ['reference_data_audit'], citationIds: [] }, vectors, { references: { note: 'D7 content audit summary, hash manifest and coverage metrics; full audit details live in the D7 discovery report and the repository data snapshot.' } }));
 }
 

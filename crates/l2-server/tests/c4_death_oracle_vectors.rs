@@ -14,8 +14,9 @@ use l2_cold_world_core::death::{
 };
 use l2_cold_world_core::karma::death_karma_wash;
 use l2_cold_world_core::pk_drop::{
-    pk_death_drop_allowed, pk_drop_configured_chance, pk_drop_enabled, pk_drop_item_chance,
-    roll_pk_drop_plan, PkDeathDropContext, PkDropCandidate, PkDropItemInfo,
+    c4_pk_drop_configured_chance, pk_death_drop_allowed, pk_drop_enabled,
+    pk_drop_karma_item_chance, roll_pk_drop_plan_for_karma, PkDeathDropContext, PkDropCandidate,
+    PkDropItemInfo,
 };
 use l2_cold_world_core::rng::SliceRng;
 use serde_json::Value;
@@ -231,12 +232,19 @@ fn pk_item_drop_vectors_match_rust() {
                 );
             }
             "dropChance" => {
-                let actual = pk_drop_configured_chance(inputs["configured"].as_f64().unwrap());
+                let actual = c4_pk_drop_configured_chance(inputs["configured"].as_f64().unwrap());
                 let wanted = expected["dropChance"].as_f64().unwrap();
                 assert!((actual - wanted).abs() < 1e-12, "{id}: dropChance {actual} != {wanted}");
             }
             "itemChance" => {
-                let actual = pk_drop_item_chance(b(inputs, "equipped"), b(inputs, "isWeapon"));
+                let karma = inputs.get("karma").and_then(Value::as_i64).unwrap_or(3000) as i32;
+                let battlefield = inputs.get("battlefield").and_then(Value::as_bool).unwrap_or(false);
+                let actual = pk_drop_karma_item_chance(
+                    karma,
+                    b(inputs, "equipped"),
+                    b(inputs, "isWeapon"),
+                    battlefield,
+                );
                 let wanted = expected["chance"].as_f64().unwrap();
                 assert!((actual - wanted).abs() < 1e-12, "{id}: itemChance {actual} != {wanted}");
             }
@@ -285,9 +293,13 @@ fn pk_item_drop_vectors_match_rust() {
                     .iter()
                     .map(|r| r.as_f64().unwrap())
                     .collect();
+                let karma = inputs.get("karma").and_then(Value::as_i64).unwrap_or(3000) as i32;
+                let battlefield = inputs.get("battlefield").and_then(Value::as_bool).unwrap_or(false);
                 let mut rng = SliceRng::new(&rolls, 0.0);
-                let picks = roll_pk_drop_plan(
+                let picks = roll_pk_drop_plan_for_karma(
                     &candidates,
+                    karma,
+                    battlefield,
                     inputs["dropChance"].as_f64().unwrap(),
                     &mut rng,
                 );
@@ -322,7 +334,8 @@ fn karma_death_wash_vectors_match_rust() {
             .unwrap_or(false);
         let karma = i(inputs, "karmaHeld") as i32;
         let exp = i(inputs, "exp");
-        let applied = death_karma_wash(karma, exp, pvp_zone);
+        let level = inputs.get("level").and_then(Value::as_i64).unwrap_or(1) as i32;
+        let applied = death_karma_wash(karma, exp, level, pvp_zone);
         assert_eq!(applied, i(expected, "appliedKarmaLost") as i32, "{id}: appliedKarmaLost");
         let after = (i64::from(karma) - i64::from(applied)).max(0);
         assert_eq!(after, i(expected, "karmaAfter"), "{id}: karmaAfter");

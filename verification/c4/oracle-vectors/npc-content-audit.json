@@ -63,10 +63,10 @@
         "source": "data/Npcs top-level templates and c4-quest-npcs overlay"
       },
       "expected": {
-        "dataUniqueIds": 3790,
+        "dataUniqueIds": 6241,
         "nativeSynthetic": 31,
-        "nativeTotal": 3821,
-        "preCutoverTotal": 3821,
+        "nativeTotal": 6272,
+        "preCutoverTotal": 6272,
         "winnerDiffs": 0,
         "missingIds": [],
         "serviceNpcs": [
@@ -160,12 +160,12 @@
         "source": "data/Npcs/*.json raidBoss flags and Minions/*.json + grand-boss minions"
       },
       "expected": {
-        "raidBossRows": 186,
-        "minionIds": 293,
-        "minionIdsResolvedToTemplates": 293,
+        "raidBossRows": 205,
+        "minionIds": 320,
+        "minionIdsResolvedToTemplates": 320,
         "unresolvedMinionIds": [],
-        "affectedUnion": 479,
-        "discoveryExpected": 479,
+        "affectedUnion": 525,
+        "discoveryExpected": 525,
         "scale": 0.75,
         "sample10001": {
           "selfId": 10001,
@@ -369,8 +369,8 @@
         "source": "data/Npcs/Skills/*.json and data/Pets/c4-quest-npcs.json skills[] where skillId in 4303..=4311"
       },
       "expected": {
-        "uniqueNpcs": 588,
-        "bindings": 588,
+        "uniqueNpcs": 953,
+        "bindings": 953,
         "skills": [
           4303,
           4304,
@@ -441,20 +441,17 @@
       "ruleId": "npc.skill_binding_integrity",
       "arithmetic": "data_census",
       "inputs": {
-        "source": "data/Npcs/Skills/*.json (74 files)"
+        "source": "data/Npcs/Skills/*.json (76 files)"
       },
       "expected": {
-        "files": 74,
-        "rows": 9781,
-        "distinctTriples": 9314,
+        "files": 76,
+        "rows": 15192,
+        "distinctTriples": 14725,
         "duplicateTriples": 467,
-        "npcs": 2367,
-        "skills": 513,
-        "npcTemplateLessSkillIds": 48,
-        "petOnlyNpcIds": [
-          12526,
-          12527
-        ]
+        "npcs": 3772,
+        "skills": 623,
+        "npcTemplateLessSkillIds": 155,
+        "petOnlyNpcIds": []
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -522,8 +519,8 @@
         ]
       },
       "expected": {
-        "distinctSkillTemplates": 472,
-        "distinctSkillIds": 518,
+        "distinctSkillTemplates": 480,
+        "distinctSkillIds": 627,
         "grandBossSkillTemplates": 11,
         "grandBossTemplatesLoaded": 11,
         "phantomSkillTemplates": 8,
@@ -602,9 +599,9 @@
           "CORPSE": 1
         },
         "loadedRowsWithTemplateAi": 0,
-        "coveredRows": 3467,
-        "uniqueRows": 3790,
-        "uncovered": 323,
+        "coveredRows": 5765,
+        "uniqueRows": 6241,
+        "uncovered": 476,
         "nativeReadsAiJson": true
       },
       "provenance": {
@@ -713,13 +710,13 @@
       "arithmetic": "data_census",
       "inputs": {
         "liveDeclarativeQuests": 41,
-        "distinctReferencedNpcs": 182
+        "distinctReferencedNpcs": 186
       },
       "expected": {
         "templatesMissing": 0,
         "spawnsMissing": 0,
         "checkedQuests": 41,
-        "expectedRefs": 182
+        "expectedRefs": 186
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -770,20 +767,20 @@
         "source": "data/Npcs/Spawns/*.json"
       },
       "expected": {
-        "files": 10,
-        "areas": 3341,
-        "definitions": 10347,
-        "instances": 22334,
+        "files": 21,
+        "areas": 5646,
+        "definitions": 28340,
+        "instances": 50200,
         "missingTemplates": 0,
         "discoveryExpected": {
-          "files": 10,
-          "areas": 3341,
-          "definitions": 10347,
-          "instances": 22334,
+          "files": 21,
+          "areas": 5646,
+          "definitions": 28340,
+          "instances": 50200,
           "missingTemplates": 0,
-          "noRespawnDefinitions": 3,
-          "day": 21,
-          "night": 35
+          "noRespawnDefinitions": 9,
+          "day": 148,
+          "night": 446
         }
       },
       "provenance": {
@@ -802,13 +799,13 @@
       "arithmetic": "data_census",
       "inputs": {
         "syntheticGatekeepers": 31,
-        "questContentArea": 52
+        "questContentArea": 54
       },
       "expected": {
         "syntheticGatekeepers": 31,
         "lateTown": 3,
         "ziggurat": 28,
-        "questContentDefinitions": 52,
+        "questContentDefinitions": 54,
         "noMissingTemplates": true
       },
       "provenance": {
@@ -835,7 +832,7 @@
       },
       "expected": {
         "questContentNpcs": 53,
-        "questContentSpawns": 52,
+        "questContentSpawns": 54,
         "chest7989StaticSpawn": false,
         "questNpcTemplates": 8,
         "questNpcSkillRows": 20,
@@ -910,8 +907,8 @@
         "crystal90001Present": true,
         "mara90002Present": true,
         "missing": [],
-        "nativeTotal": 3821,
-        "preCutoverTotal": 3821
+        "nativeTotal": 6272,
+        "preCutoverTotal": 6272
       },
       "provenance": {
         "method": "reference_data_audit",

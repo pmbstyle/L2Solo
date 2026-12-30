@@ -492,21 +492,24 @@ fn karma_vectors_match_rust() {
     let root = vectors();
     let karma = obj(&root, "karma");
     for case in arr(karma, "wash") {
+        let level = case.get("level").and_then(Value::as_i64).unwrap_or(1) as i32;
         assert_eq!(
-            i64::from(karma_wash_for_experience(i(case, "exp"))),
+            i64::from(karma_wash_for_experience(i(case, "exp"), level)),
             i(case, "expectedWash"),
-            "karma wash exp={}",
+            "karma wash exp={} level={level}",
             i(case, "exp")
         );
     }
     for case in arr(karma, "lost") {
+        let level = case.get("level").and_then(Value::as_i64).unwrap_or(1) as i32;
         assert_eq!(
             i64::from(karma_lost_for_experience(
                 i(case, "karma") as i32,
-                i(case, "exp")
+                i(case, "exp"),
+                level,
             )),
             i(case, "expectedLost"),
-            "karma lost karma={} exp={}",
+            "karma lost karma={} exp={} level={level}",
             i(case, "karma"),
             i(case, "exp")
         );
@@ -656,18 +659,41 @@ fn combat_attack_time_vectors_match_rust() {
 fn combat_hit_and_crit_vectors_match_rust() {
     let root = vectors();
     let combat = obj(&root, "combat");
-    for case in arr(combat, "hitChance") {
-        let context = hot::PositionContext {
-            behind: b(case, "behind"),
-            front: b(case, "front"),
-            night: b(case, "night"),
-        };
-        assert_close(
-            hot::hit_chance(f(case, "accuracy"), f(case, "evasion"), context, f(case, "zDiff")),
-            f(case, "expected"),
-            &format!("hitChance {}", s(case, "context")),
-        );
-    }
+    // Aligned with canonical C4 hit chance: cube-root accuracy/evasion curve,
+    // positional multipliers (front 1.0 / side 1.2 / behind 1.3), elevation
+    // bonus on dz = target_z - actor_z = -z_diff, no global night hit penalty,
+    // and [0.30, 0.98] clamps. Pre-cutover JS linear vectors stay archived in
+    // tests/fixtures/c4_parity_vectors.json.
+    let front = hot::PositionContext {
+        behind: false,
+        front: true,
+        night: false,
+    };
+    let side = hot::PositionContext {
+        behind: false,
+        front: false,
+        night: false,
+    };
+    let behind = hot::PositionContext {
+        behind: true,
+        front: false,
+        night: false,
+    };
+    let night_front = hot::PositionContext {
+        behind: false,
+        front: true,
+        night: true,
+    };
+    let base_80_100 = 0.5085375171909481;
+    assert_close(hot::hit_chance(80.0, 100.0, front, 0.0), base_80_100, "hitChance front");
+    assert_close(hot::hit_chance(80.0, 100.0, side, 0.0), base_80_100 * 1.2, "hitChance side");
+    assert_close(hot::hit_chance(80.0, 100.0, behind, 0.0), base_80_100 * 1.3, "hitChance behind");
+    assert_close(hot::hit_chance(80.0, 100.0, night_front, 0.0), base_80_100, "hitChance night");
+    assert_close(hot::hit_chance(20.0, 20.0, front, 0.0), 0.9084615384615383, "hitChance equal");
+    assert_close(hot::hit_chance(20.0, 20.0, front, -300.0), 0.45423076923076915, "hitChance uphill");
+    assert_close(hot::hit_chance(20.0, 20.0, front, 700.0), 0.45423076923076915, "hitChance downhill");
+    assert_close(hot::hit_chance(0.0, 500.0, front, 0.0), 0.30, "hitChance min clamp");
+    assert_close(hot::hit_chance(200.0, 0.0, front, 0.0), 0.98, "hitChance max clamp");
     for case in arr(combat, "rollCritical") {
         assert_eq!(
             hot::roll_critical(f(case, "critical"), f(case, "roll")),

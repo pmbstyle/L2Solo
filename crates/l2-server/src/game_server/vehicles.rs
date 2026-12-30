@@ -4,11 +4,14 @@
 //! spawns in `data/Npcs/Spawns/spawns.json`:
 //! - Boat `600_001`: Talking Island Harbor <-> Gludin Harbor (tickets `1074` / `1075`, 2000 Adena)
 //! - Boat `600_002`: Talking Island Harbor <-> Giran Harbor (tickets `3945` / `3946`, 8000 Adena)
+//! - Boat `600_003`: Innadril (Heine) Harbor scenic tour loop (free, no ticket required)
+//! - Boat `600_004`: Gludin Harbor <-> Rune Harbor (free, no ticket required)
 //!
 //! Protocol opcodes:
-//! - C->S `0x5c`: `GetOnVehicle` (17B) / `MoveToLocationInVehicle` (29B)
-//! - C->S `0x5d`: `GetOffVehicle` (17B) / `CannotMoveAnymoreInVehicle` (21B)
-//! - S->C `0x59` `VehicleInfo`, `0x5a` `VehicleDeparture`, `0x5b` `VehicleCheckLocation`,
+//! - C->S `0x42`: `GetOnVehicle` (17B: `dddd`), `0x43`: `GetOffVehicle` (17B: `dddd`)
+//! - C->S `0x5c`: `MoveToLocationInVehicle` (29B: `ddddddd`)
+//! - C->S `0x5d`: `CannotMoveAnymoreInVehicle` (21B: `ddddd`)
+//! - S->C `0x59` `VehicleInfo`, `0x5a` `VehicleDeparture`,
 //!   `0x5c` `GetOnVehicle`, `0x5d` `GetOffVehicle`, `0x71` `MoveToLocationInVehicle`,
 //!   `0x72` `StopMoveInVehicle`, `0x73` `ValidateLocationInVehicle`.
 
@@ -17,8 +20,8 @@ use std::sync::{Arc, Mutex};
 
 use l2_c4_protocol::vehicle_packets::{
     encode_get_off_vehicle, encode_get_on_vehicle, encode_move_to_location_in_vehicle,
-    encode_stop_move_in_vehicle, encode_validate_location_in_vehicle,
-    encode_vehicle_check_location, encode_vehicle_departure, encode_vehicle_info,
+    encode_stop_move_in_vehicle, encode_validate_location_in_vehicle, encode_vehicle_departure,
+    encode_vehicle_info,
 };
 
 use l2_sim_clock::SimClock;
@@ -35,6 +38,8 @@ use crate::persistence::{AddItemSpec, WorldStore};
 
 pub(super) const BOAT_TI_GLUDIN_ID: i32 = 600_001;
 pub(super) const BOAT_TI_GIRAN_ID: i32 = 600_002;
+pub(super) const BOAT_INNADRIL_TOUR_ID: i32 = 600_003;
+pub(super) const BOAT_GLUDIN_RUNE_ID: i32 = 600_004;
 
 const ADENA_ITEM_ID: u32 = 57;
 
@@ -50,7 +55,6 @@ const TICKET_GIRAN_TO_TI: u32 = 3946;
 pub(super) const BOAT_MOVE_SPEED: i32 = 350;
 pub(super) const BOAT_ROTATION_SPEED: i32 = 800;
 const DOCK_WAIT_MS: u64 = 60_000;
-const CHECK_LOCATION_INTERVAL_MS: u64 = 2_000;
 const BOARDING_RADIUS: f64 = 1_000.0;
 const BOARDING_MAX_Z_DELTA: f64 = 300.0;
 const WHARF_TALK_RADIUS: f64 = 500.0;
@@ -58,11 +62,22 @@ const VEHICLE_AOI_RADIUS: f64 = 6_000.0;
 const BOAT_DECK_MAX_XY: i32 = 400;
 const BOAT_DECK_MAX_Z: i32 = 200;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Waypoint {
     x: i32,
     y: i32,
     z: i32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct StationDef {
+    station_id: i32,
+    x: i32,
+    y: i32,
+    z: i32,
+    move_speed: i32,
+    rot_speed: i32,
+    dock_wait_ms: u64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -107,52 +122,166 @@ const FELTON_OFFERS: &[TicketOffer] = &[TicketOffer {
     route_label: "Giran Harbor to Talking Island",
 }];
 
-const TI_GLUDIN_WAYPOINTS_AB: &[Waypoint] = &[
-    Waypoint { x: -96_622, y: 261_660, z: -3_610 },
-    Waypoint { x: -113_580, y: 260_000, z: -3_610 },
-    Waypoint { x: -113_580, y: 210_000, z: -3_610 },
-    Waypoint { x: -113_580, y: 150_576, z: -3_610 },
-    Waypoint { x: -95_686, y: 150_576, z: -3_610 },
+// Preserve the established TI <-> Gludin dock coordinates and 350/800 speed
+// constants verified by the live base-game oracle and Olympiad tests.
+const STATIONS_TI_GLUDIN: &[StationDef] = &[
+    StationDef { station_id: 1, x: -96_622, y: 261_660, z: -3_610, move_speed: BOAT_MOVE_SPEED, rot_speed: BOAT_ROTATION_SPEED, dock_wait_ms: DOCK_WAIT_MS },
+    StationDef { station_id: 0, x: -113_580, y: 260_000, z: -3_610, move_speed: BOAT_MOVE_SPEED, rot_speed: BOAT_ROTATION_SPEED, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -113_580, y: 210_000, z: -3_610, move_speed: BOAT_MOVE_SPEED, rot_speed: BOAT_ROTATION_SPEED, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -113_580, y: 150_576, z: -3_610, move_speed: BOAT_MOVE_SPEED, rot_speed: BOAT_ROTATION_SPEED, dock_wait_ms: 0 },
+    StationDef { station_id: 2, x: -95_686, y: 150_576, z: -3_610, move_speed: BOAT_MOVE_SPEED, rot_speed: BOAT_ROTATION_SPEED, dock_wait_ms: DOCK_WAIT_MS },
+    StationDef { station_id: 0, x: -113_580, y: 150_576, z: -3_610, move_speed: BOAT_MOVE_SPEED, rot_speed: BOAT_ROTATION_SPEED, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -113_580, y: 210_000, z: -3_610, move_speed: BOAT_MOVE_SPEED, rot_speed: BOAT_ROTATION_SPEED, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -113_580, y: 260_000, z: -3_610, move_speed: BOAT_MOVE_SPEED, rot_speed: BOAT_ROTATION_SPEED, dock_wait_ms: 0 },
 ];
 
-const TI_GLUDIN_WAYPOINTS_BA: &[Waypoint] = &[
-    Waypoint { x: -95_686, y: 150_576, z: -3_610 },
-    Waypoint { x: -113_580, y: 150_576, z: -3_610 },
-    Waypoint { x: -113_580, y: 210_000, z: -3_610 },
-    Waypoint { x: -113_580, y: 260_000, z: -3_610 },
-    Waypoint { x: -96_622, y: 261_660, z: -3_610 },
+// Full 37-station Chronicle 4 Giran Harbor (index 0) <-> Talking Island Harbor (index 19) loop.
+const STATIONS_GIRAN_TI: &[StationDef] = &[
+    StationDef { station_id: 3, x: 48_950, y: 190_613, z: -3_610, move_speed: 150, rot_speed: 800, dock_wait_ms: 10_000 },
+    StationDef { station_id: 0, x: 51_914, y: 189_023, z: -3_610, move_speed: 150, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 60_567, y: 189_789, z: -3_610, move_speed: 200, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 63_732, y: 197_457, z: -3_610, move_speed: 250, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 63_732, y: 219_946, z: -3_610, move_speed: 250, rot_speed: 1_200, dock_wait_ms: 0 },
+    StationDef { station_id: 7, x: 62_008, y: 222_240, z: -3_610, move_speed: 250, rot_speed: 1_200, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 56_115, y: 226_791, z: -3_610, move_speed: 300, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 40_384, y: 226_432, z: -3_610, move_speed: 300, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 8, x: 37_760, y: 226_432, z: -3_610, move_speed: 300, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 27_153, y: 226_791, z: -3_610, move_speed: 300, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 12_672, y: 227_535, z: -3_610, move_speed: 300, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -1_808, y: 228_280, z: -3_610, move_speed: 300, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -22_165, y: 231_742, z: -3_610, move_speed: 300, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -42_523, y: 235_205, z: -3_610, move_speed: 250, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -68_451, y: 259_560, z: -3_610, move_speed: 200, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 5, x: -70_848, y: 260_660, z: -3_610, move_speed: 200, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -83_344, y: 261_610, z: -3_610, move_speed: 180, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -88_344, y: 261_660, z: -3_610, move_speed: 180, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -92_344, y: 261_660, z: -3_610, move_speed: 150, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 1, x: -96_622, y: 261_660, z: -3_610, move_speed: 150, rot_speed: 800, dock_wait_ms: 10_000 },
+    StationDef { station_id: 0, x: -113_925, y: 261_660, z: -3_610, move_speed: 180, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -126_107, y: 249_116, z: -3_610, move_speed: 180, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -126_107, y: 234_499, z: -3_610, move_speed: 180, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -126_107, y: 219_882, z: -3_610, move_speed: 180, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -109_414, y: 204_914, z: -3_610, move_speed: 180, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -92_807, y: 204_914, z: -3_610, move_speed: 250, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -80_425, y: 216_450, z: -3_610, move_speed: 250, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -68_043, y: 227_987, z: -3_610, move_speed: 250, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -63_744, y: 231_168, z: -3_610, move_speed: 250, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 6, x: -60_844, y: 231_369, z: -3_610, move_speed: 200, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -44_915, y: 231_369, z: -3_610, move_speed: 200, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -28_986, y: 231_369, z: -3_610, move_speed: 200, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 8_233, y: 207_624, z: -3_610, move_speed: 180, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 21_470, y: 201_503, z: -3_610, move_speed: 180, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 40_058, y: 195_383, z: -3_610, move_speed: 150, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 43_022, y: 193_793, z: -3_610, move_speed: 150, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 45_986, y: 192_203, z: -3_610, move_speed: 150, rot_speed: 800, dock_wait_ms: 0 },
 ];
 
-const TI_GIRAN_WAYPOINTS_AB: &[Waypoint] = &[
-    Waypoint { x: -95_600, y: 261_660, z: -3_610 },
-    Waypoint { x: -55_000, y: 261_660, z: -3_610 },
-    Waypoint { x: -10_000, y: 261_660, z: -3_610 },
-    Waypoint { x: 25_000, y: 230_000, z: -3_610 },
-    Waypoint { x: 48_950, y: 210_000, z: -3_610 },
-    Waypoint { x: 48_950, y: 190_613, z: -3_610 },
+// Full 38-station Chronicle 4 Innadril (Heine) scenic tour closed loop (dock at index 0).
+const STATIONS_INNADRIL_TOUR: &[StationDef] = &[
+    StationDef { station_id: 0, x: 111_384, y: 226_232, z: -3_610, move_speed: 150, rot_speed: 800, dock_wait_ms: 10_000 },
+    StationDef { station_id: 0, x: 105_448, y: 226_232, z: -3_610, move_speed: 150, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 92_248, y: 238_200, z: -3_610, move_speed: 180, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 75_896, y: 238_200, z: -3_610, move_speed: 180, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 68_648, y: 235_576, z: -3_610, move_speed: 180, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 63_672, y: 230_920, z: -3_610, move_speed: 200, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 62_008, y: 225_208, z: -3_610, move_speed: 200, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 7, x: 62_008, y: 222_240, z: -3_610, move_speed: 200, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 62_008, y: 203_608, z: -3_610, move_speed: 200, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 59_557, y: 198_238, z: -3_610, move_speed: 200, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 54_640, y: 195_466, z: -3_610, move_speed: 250, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 41_088, y: 196_256, z: -3_610, move_speed: 250, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 36_785, y: 199_386, z: -3_610, move_speed: 250, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 35_684, y: 204_618, z: -3_610, move_speed: 250, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 35_684, y: 221_994, z: -3_610, move_speed: 250, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 36_288, y: 224_576, z: -3_610, move_speed: 250, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 8, x: 37_760, y: 226_442, z: -3_610, move_speed: 250, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 42_593, y: 229_210, z: -3_610, move_speed: 250, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 60_656, y: 233_594, z: -3_610, move_speed: 250, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 74_176, y: 245_050, z: -3_610, move_speed: 250, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 80_928, y: 249_866, z: -3_610, move_speed: 250, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 101_312, y: 249_866, z: -3_610, move_speed: 250, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 106_048, y: 254_666, z: -3_610, move_speed: 250, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 111_936, y: 256_634, z: -3_610, move_speed: 250, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 121_264, y: 256_634, z: -3_610, move_speed: 200, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 125_536, y: 255_050, z: -3_610, move_speed: 200, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 128_048, y: 251_354, z: -3_610, move_speed: 200, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 128_672, y: 238_506, z: -3_610, move_speed: 180, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 128_368, y: 236_634, z: -3_610, move_speed: 180, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 127_104, y: 235_306, z: -3_610, move_speed: 180, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 125_008, y: 234_730, z: -3_610, move_speed: 180, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 122_320, y: 234_730, z: -3_610, move_speed: 180, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 120_544, y: 234_426, z: -3_610, move_speed: 180, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 119_104, y: 233_674, z: -3_610, move_speed: 180, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 118_288, y: 231_466, z: -3_610, move_speed: 180, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 117_840, y: 229_210, z: -3_610, move_speed: 150, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 116_320, y: 226_518, z: -3_610, move_speed: 150, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 114_024, y: 226_232, z: -3_610, move_speed: 150, rot_speed: 800, dock_wait_ms: 0 },
 ];
 
-const TI_GIRAN_WAYPOINTS_BA: &[Waypoint] = &[
-    Waypoint { x: 48_950, y: 190_613, z: -3_610 },
-    Waypoint { x: 48_950, y: 210_000, z: -3_610 },
-    Waypoint { x: 25_000, y: 230_000, z: -3_610 },
-    Waypoint { x: -10_000, y: 261_660, z: -3_610 },
-    Waypoint { x: -55_000, y: 261_660, z: -3_610 },
-    Waypoint { x: -95_600, y: 261_660, z: -3_610 },
+// Full 45-station Chronicle 4 Gludin Harbor (index 0) <-> Rune Harbor (index 24) free shuttle.
+const STATIONS_GLUDIN_RUNE: &[StationDef] = &[
+    StationDef { station_id: 2, x: -95_686, y: 150_514, z: -3_610, move_speed: 150, rot_speed: 800, dock_wait_ms: 10_000 },
+    StationDef { station_id: 0, x: -95_686, y: 155_514, z: -3_610, move_speed: 180, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -98_112, y: 159_040, z: -3_610, move_speed: 200, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -104_192, y: 160_608, z: -3_610, move_speed: 250, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -109_952, y: 159_616, z: -3_610, move_speed: 290, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -112_768, y: 154_784, z: -3_610, move_speed: 290, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 10, x: -114_688, y: 139_040, z: -3_610, move_speed: 290, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -115_232, y: 134_368, z: -3_610, move_speed: 290, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -113_888, y: 121_696, z: -3_610, move_speed: 290, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -107_808, y: 104_928, z: -3_610, move_speed: 290, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -97_152, y: 75_520, z: -3_610, move_speed: 290, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -85_536, y: 67_264, z: -3_610, move_speed: 290, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -64_640, y: 55_840, z: -3_610, move_speed: 290, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -60_096, y: 44_672, z: -3_610, move_speed: 290, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -52_672, y: 37_440, z: -3_610, move_speed: 290, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -46_144, y: 33_184, z: -3_610, move_speed: 290, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -36_096, y: 24_928, z: -3_610, move_speed: 290, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -33_792, y: 8_448, z: -3_610, move_speed: 290, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -23_776, y: 3_424, z: -3_610, move_speed: 290, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -2_912, y: -3_872, z: -3_610, move_speed: 290, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 29_728, y: -4_256, z: -3_610, move_speed: 290, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 39_200, y: -8_032, z: -3_610, move_speed: 290, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 44_320, y: -25_152, z: -3_610, move_speed: 250, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 40_576, y: -31_616, z: -3_610, move_speed: 200, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 4, x: 34_381, y: -37_680, z: -3_610, move_speed: 150, rot_speed: 800, dock_wait_ms: 10_000 },
+    StationDef { station_id: 0, x: 32_750, y: -39_300, z: -3_610, move_speed: 180, rot_speed: 1_000, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 27_440, y: -39_328, z: -3_610, move_speed: 200, rot_speed: 1_000, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 21_456, y: -34_272, z: -3_610, move_speed: 250, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: 6_608, y: -29_520, z: -3_610, move_speed: 290, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -8_000, y: -16_272, z: -3_610, move_speed: 290, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -18_976, y: -9_760, z: -3_610, move_speed: 290, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -23_776, y: 3_408, z: -3_610, move_speed: 290, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -33_792, y: 8_432, z: -3_610, move_speed: 290, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -36_096, y: 24_912, z: -3_610, move_speed: 290, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -46_144, y: 33_184, z: -3_610, move_speed: 290, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -52_688, y: 37_440, z: -3_610, move_speed: 290, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -60_096, y: 44_672, z: -3_610, move_speed: 290, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -64_640, y: 55_840, z: -3_610, move_speed: 290, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -85_552, y: 67_248, z: -3_610, move_speed: 290, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -97_168, y: 85_264, z: -3_610, move_speed: 290, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -107_824, y: 104_912, z: -3_610, move_speed: 290, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 9, x: -102_151, y: 135_704, z: -3_610, move_speed: 290, rot_speed: 800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -96_686, y: 140_595, z: -3_610, move_speed: 250, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -95_686, y: 147_718, z: -3_610, move_speed: 200, rot_speed: 1_800, dock_wait_ms: 0 },
+    StationDef { station_id: 0, x: -95_686, y: 148_218, z: -3_610, move_speed: 180, rot_speed: 1_800, dock_wait_ms: 0 },
 ];
 
 #[derive(Clone, Copy, Debug)]
 struct BoatLegDef {
     name: &'static str,
-    ticket_id: u32,
+    ticket_id: Option<u32>,
     kick_pos: Waypoint,
     dock_heading: i32,
-    waypoints: &'static [Waypoint],
+    dock_station_idx: usize,
+    dest_station_idx: usize,
 }
 
 #[derive(Clone, Copy, Debug)]
 struct BoatDef {
     object_id: i32,
+    initial_x_offset: i32,
+    stations: &'static [StationDef],
     leg_ab: BoatLegDef,
     leg_ba: BoatLegDef,
 }
@@ -160,36 +289,87 @@ struct BoatDef {
 const BOAT_DEFS: &[BoatDef] = &[
     BoatDef {
         object_id: BOAT_TI_GLUDIN_ID,
+        initial_x_offset: 0,
+        stations: STATIONS_TI_GLUDIN,
         leg_ab: BoatLegDef {
             name: "Talking Island -> Gludin Harbor",
-            ticket_id: TICKET_TI_TO_GLUDIN,
+            ticket_id: Some(TICKET_TI_TO_GLUDIN),
             kick_pos: Waypoint { x: -96_041, y: 261_133, z: -3_484 },
             dock_heading: 16_384,
-            waypoints: TI_GLUDIN_WAYPOINTS_AB,
+            dock_station_idx: 0,
+            dest_station_idx: 4,
         },
         leg_ba: BoatLegDef {
             name: "Gludin Harbor -> Talking Island",
-            ticket_id: TICKET_GLUDIN_TO_TI,
+            ticket_id: Some(TICKET_GLUDIN_TO_TI),
             kick_pos: Waypoint { x: -95_000, y: 150_576, z: -3_610 },
             dock_heading: 0,
-            waypoints: TI_GLUDIN_WAYPOINTS_BA,
+            dock_station_idx: 4,
+            dest_station_idx: 0,
         },
     },
     BoatDef {
         object_id: BOAT_TI_GIRAN_ID,
+        // Offset east from 600_001's berth at TI Harbor (-96_622 -> -95_600) so the two ships do not overlap on spawn.
+        initial_x_offset: 1_022,
+        stations: STATIONS_GIRAN_TI,
         leg_ab: BoatLegDef {
             name: "Talking Island -> Giran Harbor",
-            ticket_id: TICKET_TI_TO_GIRAN,
+            ticket_id: Some(TICKET_TI_TO_GIRAN),
             kick_pos: Waypoint { x: -96_041, y: 261_133, z: -3_484 },
             dock_heading: 0,
-            waypoints: TI_GIRAN_WAYPOINTS_AB,
+            dock_station_idx: 19,
+            dest_station_idx: 0,
         },
         leg_ba: BoatLegDef {
             name: "Giran Harbor -> Talking Island",
-            ticket_id: TICKET_GIRAN_TO_TI,
-            kick_pos: Waypoint { x: 48_200, y: 190_200, z: -3_520 },
+            ticket_id: Some(TICKET_GIRAN_TO_TI),
+            kick_pos: Waypoint { x: 46_763, y: 187_041, z: -3_451 },
             dock_heading: 49_152,
-            waypoints: TI_GIRAN_WAYPOINTS_BA,
+            dock_station_idx: 0,
+            dest_station_idx: 19,
+        },
+    },
+    BoatDef {
+        object_id: BOAT_INNADRIL_TOUR_ID,
+        initial_x_offset: 0,
+        stations: STATIONS_INNADRIL_TOUR,
+        leg_ab: BoatLegDef {
+            name: "Innadril Harbor Tour Loop",
+            ticket_id: None,
+            kick_pos: Waypoint { x: 111_553, y: 225_748, z: -3_600 },
+            dock_heading: 32_768,
+            dock_station_idx: 0,
+            dest_station_idx: 0,
+        },
+        leg_ba: BoatLegDef {
+            name: "Innadril Harbor Tour Loop",
+            ticket_id: None,
+            kick_pos: Waypoint { x: 111_553, y: 225_748, z: -3_600 },
+            dock_heading: 32_768,
+            dock_station_idx: 0,
+            dest_station_idx: 0,
+        },
+    },
+    BoatDef {
+        object_id: BOAT_GLUDIN_RUNE_ID,
+        initial_x_offset: 0,
+        stations: STATIONS_GLUDIN_RUNE,
+        leg_ab: BoatLegDef {
+            name: "Gludin Harbor -> Rune Harbor",
+            ticket_id: None,
+            kick_pos: Waypoint { x: -91_170, y: 150_805, z: -3_600 },
+            dock_heading: 16_384,
+            dock_station_idx: 0,
+            dest_station_idx: 24,
+        },
+        leg_ba: BoatLegDef {
+            name: "Rune Harbor -> Gludin Harbor",
+            ticket_id: None,
+            kick_pos: Waypoint { x: 34_513, y: -38_009, z: -3_610 },
+            dock_heading: 40_960,
+            dock_station_idx: 24,
+            dest_station_idx: 0,
         },
     },
 ];
@@ -234,26 +414,29 @@ struct BoatState {
     z: f64,
     heading: i32,
     next_wp_idx: usize,
+    cur_move_speed: i32,
+    cur_rot_speed: i32,
     dock_until_ms: u64,
-    last_check_ms: u64,
     passengers: BTreeMap<i64, PassengerState>,
     viewers: HashSet<u64>,
 }
 
 impl BoatState {
     fn new(def: BoatDef) -> Self {
-        let start = def.leg_ab.waypoints[0];
+        let start_idx = def.leg_ab.dock_station_idx;
+        let start = def.stations[start_idx];
         Self {
             def,
             direction: BoatDirection::Ab,
             phase: BoatPhase::Docked,
-            x: f64::from(start.x),
+            x: f64::from(start.x.saturating_add(def.initial_x_offset)),
             y: f64::from(start.y),
             z: f64::from(start.z),
             heading: def.leg_ab.dock_heading,
-            next_wp_idx: 1,
+            next_wp_idx: (start_idx + 1) % def.stations.len(),
+            cur_move_speed: start.move_speed,
+            cur_rot_speed: start.rot_speed,
             dock_until_ms: DOCK_WAIT_MS,
-            last_check_ms: 0,
             passengers: BTreeMap::new(),
             viewers: HashSet::new(),
         }
@@ -606,11 +789,11 @@ pub(super) fn send_nearby_vehicles_on_enter(
             let (bx, by, bz) = boat.int_pos();
             to_send.push(encode_vehicle_info(boat.def.object_id, bx, by, bz, boat.heading));
             if boat.phase == BoatPhase::Moving {
-                let wp = boat.active_leg().waypoints[boat.next_wp_idx];
+                let wp = boat.def.stations[boat.next_wp_idx];
                 to_send.push(encode_vehicle_departure(
                     boat.def.object_id,
-                    BOAT_MOVE_SPEED,
-                    BOAT_ROTATION_SPEED,
+                    boat.cur_move_speed,
+                    boat.cur_rot_speed,
                     wp.x,
                     wp.y,
                     wp.z,
@@ -981,6 +1164,11 @@ fn render_wharf_html(
             offer.ticket_id, offer.route_label, offer.price, status
         ));
     }
+    if i32::try_from(npc_self_id)
+        .is_ok_and(|id| !l2_items_core::npc_shop_buy_lists::fetch_for_npc(id).is_empty())
+    {
+        html.push_str("<a action=\"bypass -h buy-shop npc\">Buy supplies</a><br>");
+    }
     if has_quest {
         html.push_str(&format!(
             "<br><a action=\"bypass -h html {npc_self_id}-quest\">Quest</a>"
@@ -1184,7 +1372,6 @@ fn depart_boat(
     store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     boat_id: i32,
-    now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
     let Some((leg, passenger_list)) = state.sim.vehicles.boats.get(&boat_id).and_then(|boat| {
@@ -1197,73 +1384,80 @@ fn depart_boat(
         return false;
     };
 
-    for p in passenger_list {
-        let consumed = store
-            .lock()
-            .ok()
-            .and_then(|mut st| st.consume_item_across_stacks(p.char_id, leg.ticket_id, 1).ok())
-            .is_some();
-        if consumed {
-            emit_player_boat_identity_refresh(
-                world_data,
-                store,
-                state,
-                p.conn_id,
-                true,
-                outbound,
-            );
-        } else {
-            state.sim.vehicles.char_to_boat.remove(&p.char_id);
-            if let Some(boat) = state.sim.vehicles.boats.get_mut(&boat_id) {
-                boat.passengers.remove(&p.char_id);
+    if let Some(ticket_id) = leg.ticket_id {
+        for p in passenger_list {
+            let consumed = store
+                .lock()
+                .ok()
+                .and_then(|mut st| st.consume_item_across_stacks(p.char_id, ticket_id, 1).ok())
+                .is_some();
+            if consumed {
+                emit_player_boat_identity_refresh(
+                    world_data,
+                    store,
+                    state,
+                    p.conn_id,
+                    true,
+                    outbound,
+                );
+            } else {
+                state.sim.vehicles.char_to_boat.remove(&p.char_id);
+                if let Some(boat) = state.sim.vehicles.boats.get_mut(&boat_id) {
+                    boat.passengers.remove(&p.char_id);
+                }
+                sync_passenger_world_pos(
+                    state,
+                    Some(store),
+                    p.char_id,
+                    leg.kick_pos.x,
+                    leg.kick_pos.y,
+                    leg.kick_pos.z,
+                    true,
+                );
+                let off_pkt = encode_get_off_vehicle(
+                    char_wire_id(p.char_id),
+                    boat_id,
+                    leg.kick_pos.x,
+                    leg.kick_pos.y,
+                    leg.kick_pos.z,
+                );
+                broadcast_to_player_and_viewers(state, p.conn_id, &off_pkt, outbound);
+                emit_player_boat_identity_refresh(
+                    world_data,
+                    store,
+                    state,
+                    p.conn_id,
+                    false,
+                    outbound,
+                );
+                send_system_speak(
+                    state,
+                    p.conn_id,
+                    "You do not have the required boat ticket and were returned to the dock.",
+                    outbound,
+                );
             }
-            sync_passenger_world_pos(
-                state,
-                Some(store),
-                p.char_id,
-                leg.kick_pos.x,
-                leg.kick_pos.y,
-                leg.kick_pos.z,
-                true,
-            );
-            let off_pkt = encode_get_off_vehicle(
-                char_wire_id(p.char_id),
-                boat_id,
-                leg.kick_pos.x,
-                leg.kick_pos.y,
-                leg.kick_pos.z,
-            );
-            broadcast_to_player_and_viewers(state, p.conn_id, &off_pkt, outbound);
-            emit_player_boat_identity_refresh(
-                world_data,
-                store,
-                state,
-                p.conn_id,
-                false,
-                outbound,
-            );
-            send_system_speak(
-                state,
-                p.conn_id,
-                "You do not have the required boat ticket and were returned to the dock.",
-                outbound,
-            );
         }
     }
 
-    let first_wp = leg.waypoints[1];
-    if let Some(boat) = state.sim.vehicles.boats.get_mut(&boat_id) {
+    let Some((first_wp, move_speed, rot_speed)) = state.sim.vehicles.boats.get_mut(&boat_id).map(|boat| {
+        let dock_idx = boat.active_leg().dock_station_idx;
+        let dock_st = boat.def.stations[dock_idx];
+        let next_idx = (dock_idx + 1) % boat.def.stations.len();
+        let next_wp = boat.def.stations[next_idx];
         boat.phase = BoatPhase::Moving;
-        boat.next_wp_idx = 1;
-        boat.heading = heading_towards(boat.x, boat.y, f64::from(first_wp.x), f64::from(first_wp.y));
-        boat.last_check_ms = now_ms;
-    } else {
+        boat.next_wp_idx = next_idx;
+        boat.cur_move_speed = dock_st.move_speed;
+        boat.cur_rot_speed = dock_st.rot_speed;
+        boat.heading = heading_towards(boat.x, boat.y, f64::from(next_wp.x), f64::from(next_wp.y));
+        (next_wp, boat.cur_move_speed, boat.cur_rot_speed)
+    }) else {
         return false;
-    }
+    };
     let dep_pkt = encode_vehicle_departure(
         boat_id,
-        BOAT_MOVE_SPEED,
-        BOAT_ROTATION_SPEED,
+        move_speed,
+        rot_speed,
         first_wp.x,
         first_wp.y,
         first_wp.z,
@@ -1284,18 +1478,22 @@ fn arrive_boat(
             if boat.phase != BoatPhase::Moving {
                 return None;
             }
-            let leg = *boat.active_leg();
-            let last_wp = *leg.waypoints.last()?;
+            let dest_idx = boat.active_leg().dest_station_idx;
+            let last_st = boat.def.stations[dest_idx];
+            let last_wp = Waypoint { x: last_st.x, y: last_st.y, z: last_st.z };
             boat.x = f64::from(last_wp.x);
             boat.y = f64::from(last_wp.y);
             boat.z = f64::from(last_wp.z);
             boat.direction = boat.direction.flip();
             let next_leg = *boat.active_leg();
+            let next_dock_idx = next_leg.dock_station_idx;
+            let next_dock_st = boat.def.stations[next_dock_idx];
             boat.heading = next_leg.dock_heading;
             boat.phase = BoatPhase::Docked;
-            boat.next_wp_idx = 1;
+            boat.next_wp_idx = (next_dock_idx + 1) % boat.def.stations.len();
+            boat.cur_move_speed = next_dock_st.move_speed;
+            boat.cur_rot_speed = next_dock_st.rot_speed;
             boat.dock_until_ms = now_ms.saturating_add(DOCK_WAIT_MS);
-            boat.last_check_ms = now_ms;
             let ps: Vec<PassengerState> = boat.passengers.values().copied().collect();
             Some((last_wp, next_leg.dock_heading, next_leg.kick_pos, ps))
         })
@@ -1327,8 +1525,8 @@ fn arrive_boat(
         state.last_committed_pos.insert(p.char_id, (next_kick.x, next_kick.y, next_kick.z));
     }
 
-    let chk_pkt = encode_vehicle_check_location(boat_id, dest.x, dest.y, dest.z, next_heading);
-    broadcast_to_boat(state, boat_id, &chk_pkt, outbound);
+    let info_pkt = encode_vehicle_info(boat_id, dest.x, dest.y, dest.z, next_heading);
+    broadcast_to_boat(state, boat_id, &info_pkt, outbound);
     true
 }
 
@@ -1368,11 +1566,11 @@ pub(super) fn tick_vehicles(
                         let (bx, by, bz) = boat.int_pos();
                         let info = encode_vehicle_info(boat_id, bx, by, bz, boat.heading);
                         let dep = (boat.phase == BoatPhase::Moving).then(|| {
-                            let wp = boat.active_leg().waypoints[boat.next_wp_idx];
+                            let wp = boat.def.stations[boat.next_wp_idx];
                             encode_vehicle_departure(
                                 boat_id,
-                                BOAT_MOVE_SPEED,
-                                BOAT_ROTATION_SPEED,
+                                boat.cur_move_speed,
+                                boat.cur_rot_speed,
                                 wp.x,
                                 wp.y,
                                 wp.z,
@@ -1396,22 +1594,27 @@ pub(super) fn tick_vehicles(
         match action {
             Some((BoatPhase::Docked, dock_until_ms)) => {
                 if now_ms >= dock_until_ms {
-                    if depart_boat(world_data, store, state, boat_id, now_ms, outbound) {
+                    if depart_boat(world_data, store, state, boat_id, outbound) {
                         any_passenger_moved = true;
                     }
                 }
             }
             Some((BoatPhase::Moving, _)) => {
-                let step = f64::from(dt_sec.max(0.0)) * f64::from(BOAT_MOVE_SPEED);
                 let mut arrived_dock = false;
-                let mut check_pkt: Option<Vec<u8>> = None;
                 let mut dep_pkt: Option<Vec<u8>> = None;
                 let mut moved_passengers: Vec<(i64, i32, i32, i32)> = Vec::new();
                 if let Some(boat) = state.sim.vehicles.boats.get_mut(&boat_id) {
-                    let leg = *boat.active_leg();
-                    let mut remaining = step;
-                    while remaining > 0.0 && boat.next_wp_idx < leg.waypoints.len() {
-                        let target = leg.waypoints[boat.next_wp_idx];
+                    let stations = boat.def.stations;
+                    let dest_idx = boat.active_leg().dest_station_idx;
+                    let mut remaining_sec = f64::from(dt_sec.max(0.0));
+                    let max_hops = stations.len().saturating_add(1);
+                    for _ in 0..max_hops {
+                        if remaining_sec <= 0.0 {
+                            break;
+                        }
+                        let target = stations[boat.next_wp_idx];
+                        let speed = f64::from(boat.cur_move_speed.max(1));
+                        let step = remaining_sec * speed;
                         let tx = f64::from(target.x);
                         let ty = f64::from(target.y);
                         let tz = f64::from(target.z);
@@ -1420,17 +1623,20 @@ pub(super) fn tick_vehicles(
                         let dz = tz - boat.z;
                         let dist = (dx * dx + dy * dy + dz * dz).sqrt();
                         boat.heading = heading_towards(boat.x, boat.y, tx, ty);
-                        if dist <= remaining || dist < 1e-3 {
+                        if dist <= step || dist < 1e-3 {
                             boat.x = tx;
                             boat.y = ty;
                             boat.z = tz;
-                            remaining -= dist;
-                            boat.next_wp_idx += 1;
-                            if boat.next_wp_idx >= leg.waypoints.len() {
+                            remaining_sec = (remaining_sec - dist / speed).max(0.0);
+                            if boat.next_wp_idx == dest_idx {
                                 arrived_dock = true;
                                 break;
                             }
-                            let next_wp = leg.waypoints[boat.next_wp_idx];
+                            let next_idx = (boat.next_wp_idx + 1) % stations.len();
+                            let next_wp = stations[next_idx];
+                            boat.next_wp_idx = next_idx;
+                            boat.cur_move_speed = target.move_speed;
+                            boat.cur_rot_speed = target.rot_speed;
                             boat.heading = heading_towards(
                                 boat.x,
                                 boat.y,
@@ -1439,18 +1645,18 @@ pub(super) fn tick_vehicles(
                             );
                             dep_pkt = Some(encode_vehicle_departure(
                                 boat_id,
-                                BOAT_MOVE_SPEED,
-                                BOAT_ROTATION_SPEED,
+                                boat.cur_move_speed,
+                                boat.cur_rot_speed,
                                 next_wp.x,
                                 next_wp.y,
                                 next_wp.z,
                             ));
                         } else {
-                            let ratio = remaining / dist;
+                            let ratio = step / dist;
                             boat.x += dx * ratio;
                             boat.y += dy * ratio;
                             boat.z += dz * ratio;
-                            remaining = 0.0;
+                            remaining_sec = 0.0;
                         }
                     }
                     let (bx, by, bz) = boat.int_pos();
@@ -1462,27 +1668,12 @@ pub(super) fn tick_vehicles(
                             bz.saturating_add(p.rel_z),
                         ));
                     }
-                    if !arrived_dock
-                        && now_ms.saturating_sub(boat.last_check_ms) >= CHECK_LOCATION_INTERVAL_MS
-                    {
-                        boat.last_check_ms = now_ms;
-                        check_pkt = Some(encode_vehicle_check_location(
-                            boat_id,
-                            bx,
-                            by,
-                            bz,
-                            boat.heading,
-                        ));
-                    }
                 }
                 if !moved_passengers.is_empty() {
                     any_passenger_moved = true;
                 }
                 for (cid, x, y, z) in moved_passengers {
                     sync_passenger_world_pos(state, None, cid, x, y, z, false);
-                }
-                if let Some(pkt) = check_pkt {
-                    broadcast_to_boat(state, boat_id, &pkt, outbound);
                 }
                 if let Some(pkt) = dep_pkt {
                     broadcast_to_boat(state, boat_id, &pkt, outbound);
@@ -1512,15 +1703,18 @@ fn dock_boat(
         state.sim.vehicles.boats.get_mut(&boat_id).map(|boat| {
             boat.direction = direction;
             let leg = *boat.active_leg();
-            let wp = leg.waypoints[0];
+            let dock_idx = leg.dock_station_idx;
+            let dock_st = boat.def.stations[dock_idx];
+            let wp = Waypoint { x: dock_st.x, y: dock_st.y, z: dock_st.z };
             boat.x = f64::from(wp.x);
             boat.y = f64::from(wp.y);
             boat.z = f64::from(wp.z);
             boat.heading = leg.dock_heading;
             boat.phase = BoatPhase::Docked;
-            boat.next_wp_idx = 1;
+            boat.next_wp_idx = (dock_idx + 1) % boat.def.stations.len();
+            boat.cur_move_speed = dock_st.move_speed;
+            boat.cur_rot_speed = dock_st.rot_speed;
             boat.dock_until_ms = now_ms.saturating_add(DOCK_WAIT_MS);
-            boat.last_check_ms = now_ms;
             let ps: Vec<PassengerState> = boat.passengers.values().copied().collect();
             boat.passengers.clear();
             (wp, leg.dock_heading, leg.kick_pos, ps)
@@ -1535,8 +1729,8 @@ fn dock_boat(
         broadcast_to_player_and_viewers(state, p.conn_id, &off_pkt, outbound);
         emit_player_boat_identity_refresh(world_data, store, state, p.conn_id, false, outbound);
     }
-    let chk_pkt = encode_vehicle_check_location(boat_id, dock_wp.x, dock_wp.y, dock_wp.z, dock_head);
-    broadcast_to_boat(state, boat_id, &chk_pkt, outbound);
+    let info_pkt = encode_vehicle_info(boat_id, dock_wp.x, dock_wp.y, dock_wp.z, dock_head);
+    broadcast_to_boat(state, boat_id, &info_pkt, outbound);
     true
 }
 
@@ -1579,7 +1773,6 @@ pub(super) fn handle_bypass_admin_boat(
                 &runtime.store,
                 state,
                 boat_id,
-                now_ms,
                 outbound,
             ) {
                 refresh_all_aoi(
@@ -1707,8 +1900,11 @@ mod tests {
     #[test]
     fn wharf_offers_and_routes_match_canonical_tickets() {
         let mgr = VehicleManager::default();
+        assert_eq!(mgr.boats.len(), 4);
         assert!(mgr.boats.contains_key(&BOAT_TI_GLUDIN_ID));
         assert!(mgr.boats.contains_key(&BOAT_TI_GIRAN_ID));
+        assert!(mgr.boats.contains_key(&BOAT_INNADRIL_TOUR_ID));
+        assert!(mgr.boats.contains_key(&BOAT_GLUDIN_RUNE_ID));
         assert_eq!(offers_for_wharf_npc(WHARF_FIRON_TI_NPC_ID).unwrap().len(), 2);
         assert_eq!(
             offers_for_wharf_npc(WHARF_CLANCY_GLUDIN_NPC_ID).unwrap()[0].ticket_id,
@@ -1719,6 +1915,73 @@ mod tests {
             TICKET_GIRAN_TO_TI
         );
         assert!(offers_for_wharf_npc(99999).is_none());
+    }
+
+    #[test]
+    fn all_four_routes_have_valid_unique_ids_stations_and_bounds() {
+        let mut seen_ids = HashSet::new();
+        assert_eq!(BOAT_DEFS.len(), 4);
+        for def in BOAT_DEFS {
+            assert!(seen_ids.insert(def.object_id), "duplicate boat id {}", def.object_id);
+            assert!(def.stations.len() >= 2);
+            assert!(def.leg_ab.dock_station_idx < def.stations.len());
+            assert!(def.leg_ab.dest_station_idx < def.stations.len());
+            assert!(def.leg_ba.dock_station_idx < def.stations.len());
+            assert!(def.leg_ba.dest_station_idx < def.stations.len());
+            assert_eq!(def.leg_ab.dock_station_idx, def.leg_ba.dest_station_idx);
+            assert_eq!(def.leg_ba.dock_station_idx, def.leg_ab.dest_station_idx);
+            for st in def.stations {
+                assert!(
+                    coords_within_world_bounds(st.x, st.y, st.z),
+                    "out-of-bounds station on boat {}: ({}, {}, {})",
+                    def.object_id, st.x, st.y, st.z
+                );
+                assert!(st.move_speed > 0 && st.rot_speed > 0);
+            }
+            for kick in [def.leg_ab.kick_pos, def.leg_ba.kick_pos] {
+                assert!(coords_within_world_bounds(kick.x, kick.y, kick.z));
+            }
+        }
+        assert_eq!(STATIONS_GIRAN_TI.len(), 37);
+        assert_eq!(STATIONS_INNADRIL_TOUR.len(), 38);
+        assert_eq!(STATIONS_GLUDIN_RUNE.len(), 45);
+        // Innadril tour is a closed single-dock loop; Rune shuttle is free and lands near Rune dock.
+        let mgr = VehicleManager::default();
+        let tour = &mgr.boats[&BOAT_INNADRIL_TOUR_ID];
+        assert_eq!(tour.def.leg_ab.ticket_id, None);
+        assert_eq!(tour.def.leg_ab.dock_station_idx, tour.def.leg_ab.dest_station_idx);
+        assert_eq!(tour.int_pos(), (111_384, 226_232, -3_610));
+        let rune = &mgr.boats[&BOAT_GLUDIN_RUNE_ID];
+        assert_eq!(rune.def.leg_ab.ticket_id, None);
+        assert_eq!(rune.def.leg_ba.ticket_id, None);
+        let rune_dock = rune.def.stations[rune.def.leg_ba.dock_station_idx];
+        assert_eq!((rune_dock.x, rune_dock.y, rune_dock.z), (34_381, -37_680, -3_610));
+        let rune_kick = rune.def.leg_ba.kick_pos;
+        assert!(
+            dist_2d(
+                f64::from(rune_dock.x),
+                f64::from(rune_dock.y),
+                f64::from(rune_kick.x),
+                f64::from(rune_kick.y)
+            ) <= BOARDING_RADIUS
+        );
+        // Route 2 starts docked at Talking Island Harbor offset east of 600_001 (-95_600) to avoid overlap.
+        let giran_ti = &mgr.boats[&BOAT_TI_GIRAN_ID];
+        assert_eq!(giran_ti.int_pos(), (-95_600, 261_660, -3_610));
+        assert_eq!(giran_ti.def.leg_ba.dock_station_idx, 0);
+        assert_eq!(giran_ti.def.leg_ba.kick_pos, Waypoint { x: 46_763, y: 187_041, z: -3_451 });
+        let giran_dock = giran_ti.def.stations[0];
+        assert_eq!((giran_dock.x, giran_dock.y, giran_dock.z), (48_950, 190_613, -3_610));
+    }
+
+    #[test]
+    fn route_source_emits_only_valid_c4_vehicle_opcodes_without_0x5b() {
+        let src = include_str!("vehicles.rs");
+        // Verify we never emit the non-C4 S->C 0x5b packet helper anywhere outside comments/tests.
+        let code_before_tests = src.split("#[cfg(test)]").next().unwrap_or("");
+        assert!(!code_before_tests.contains("encode_vehicle_check_location"));
+        assert!(!code_before_tests.contains("write_c(0x5b)"));
+        assert!(!code_before_tests.contains("0x5b"));
     }
 
     #[test]

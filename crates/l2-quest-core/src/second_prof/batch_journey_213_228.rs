@@ -320,7 +320,7 @@ const Q214_START_NPC: i32 = 7461;
 const Q214_NPCS: &[i32] = &[
     7070, 7071, 7103, 7111, 7115, 7230, 7316, 7458, 7461, 7608, 7609, 7610, 7611, 7612,
 ];
-const Q214_KILL_NPCS: &[i32] = &[580, 68, 269, 235, 554, 201, 158, 552, 567];
+const Q214_KILL_NPCS: &[i32] = &[580, 68, 269, 235, 279, 554, 201, 158, 552, 567];
 const Q214_QUEST_ITEMS: &[i32] = &[
     2675, 2676, 2677, 2678, 2679, 2680, 2681, 2682, 2683, 2684, 2685, 2686, 2687, 2688, 2689, 2690,
     2691, 2692, 2693, 2694, 2695, 2696, 2697, 2698, 2699, 2700, 2701, 2702, 2703, 2704, 2705, 2706,
@@ -582,6 +582,15 @@ const Q214_DROPS: &[JourneyDrop] = &[
         item: 2697,
         limit: 2,
         chance: 100,
+        req_items: &[],
+        forbid_item: None,
+    },
+    JourneyDrop {
+        cond: 14,
+        npc: 279,
+        item: 2697,
+        limit: 2,
+        chance: 50,
         req_items: &[],
         forbid_item: None,
     },
@@ -1654,7 +1663,7 @@ fn q222_on_kill(ctx: &SecondProfContext) -> SecondProfOutcome {
 const Q223_NAME: &str = "Test of the Champion";
 const Q223_START_NPCS: &[i32] = &[7624];
 const Q223_NPCS: &[i32] = &[7624, 7625, 7093, 7196];
-const Q223_KILL_NPCS: &[i32] = &[780, 145, 158, 553, 551, 577, 578, 579, 580, 581, 582];
+const Q223_KILL_NPCS: &[i32] = &[780, 145, 5088, 158, 553, 551, 5089, 577, 578, 579, 580, 581, 582];
 const Q223_QUEST_ITEMS: &[i32] = &[
     3277, 3278, 3279, 3280, 3281, 3282, 3283, 3284, 3285, 3286, 3287, 3288, 3289, 3290, 3291, 3292,
 ];
@@ -1767,6 +1776,14 @@ const Q223_DROPS: &[Q223Drop] = &[
         percent: 50,
     },
     Q223Drop {
+        npc: 5088,
+        step: 3,
+        auth_item: 3281,
+        item: 3287,
+        limit: 30,
+        percent: 100,
+    },
+    Q223Drop {
         npc: 158,
         step: 3,
         auth_item: 3281,
@@ -1784,6 +1801,14 @@ const Q223_DROPS: &[Q223Drop] = &[
     },
     Q223Drop {
         npc: 551,
+        step: 4,
+        auth_item: 3284,
+        item: 3291,
+        limit: 100,
+        percent: 100,
+    },
+    Q223Drop {
+        npc: 5089,
         step: 4,
         auth_item: 3284,
         item: 3291,
@@ -2309,6 +2334,13 @@ fn q228_on_kill(ctx: &SecondProfContext, rng: &mut impl FnMut() -> f64) -> Secon
 // =========================================================================
 // Public Batch API
 // =========================================================================
+
+pub fn reward_items(id: i32) -> Vec<i32> {
+    match id {
+        221 => vec![3023, DIMENSIONAL_DIAMOND],
+        _ => Vec::new(),
+    }
+}
 
 pub fn meta(id: i32) -> Option<SecondProfMeta> {
     match id {

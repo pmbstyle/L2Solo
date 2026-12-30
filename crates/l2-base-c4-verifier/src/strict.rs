@@ -14,7 +14,8 @@ use serde::Serialize;
 
 use crate::c4_map::{build_completeness_map_summary, CompletenessMapSummary};
 use crate::checker::{
-    run_build_and_tree, run_formal_checks, run_pillar1, BuildCheckResult, FormalChecksResult,
+    run_build_and_tree, run_formal_checks_with_jobs, run_pillar1, BuildCheckResult,
+    FormalChecksResult, DEFAULT_FORMAL_JOBS,
     Pillar1Result, AENEAS_PROMOTED_KEYS, BOT_CRATES,
 };
 use crate::oracles::{
@@ -541,6 +542,11 @@ pub fn evaluate_strict_outcome(
 ///
 /// Always builds `l2-server --no-default-features --locked` directly from the workspace
 /// so Pillar 0 genuinely proves `0/13` bot crates in the tested binary.
+///
+/// When both formal and live oracle suites are enabled with `jobs > 1`, overlaps the
+/// CPU-bound formal suite (bounded to `<= 4` permits) with the I/O-bound live TCP oracle
+/// suite, then runs `live_perf` exclusively after both finish so tick latency is always
+/// measured on an uncontended host.
 pub fn run_strict(
     repo_root: &Path,
     data_dir_override: Option<&Path>,
@@ -550,39 +556,27 @@ pub fn run_strict(
     skip_live: bool,
 ) -> StrictReport {
     let build = run_build_and_tree(repo_root, true);
-    let pillar1 = run_pillar1(repo_root, skip_formal);
-    let rule_coverage = check_rule_coverage_with_root(&pillar1.conformance, repo_root);
-    let unwired_rules_core = scan_unwired_rules_core(repo_root);
-    let completeness_map = build_completeness_map_summary(repo_root);
-    let formal = run_formal_checks(repo_root, skip_formal);
-    let subsystems = base_c4_subsystems();
-    let registry_validation = validate_subsystem_registry(&subsystems, repo_root);
-
     let data_dir = data_dir_override
         .map(Path::to_path_buf)
         .unwrap_or_else(|| repo_root.join("data"));
     let bin_path = Path::new(&build.binary_path);
+    let can_run_live = !skip_live && build.build_ok && build.status == "PASS" && bin_path.is_file();
+    let formal_jobs = if jobs <= 1 {
+        1
+    } else {
+        jobs.clamp(2, DEFAULT_FORMAL_JOBS)
+    };
 
-    let (oracles, live_perf) =
-        if skip_live || !build.build_ok || build.status != "PASS" || !bin_path.is_file() {
-            let reason = if skip_live {
-                "Skipped via --skip-live"
-            } else if !build.build_ok || build.status != "PASS" {
-                "Skipped because --no-default-features build or bot-crate exclusion failed (refusing stale binary)"
-            } else {
-                "Skipped because built base-game binary was missing on disk"
-            };
-            (
-                None,
-                LivePerfResult {
-                    status: "SKIPPED/UNAVAILABLE".to_string(),
-                    reason: Some(reason.to_string()),
-                    errors: Vec::new(),
-                    metrics: None,
-                    observe_ms: None,
-                },
-            )
-        } else {
+    let (
+        pillar1,
+        rule_coverage,
+        unwired_rules_core,
+        completeness_map,
+        formal,
+        subsystems,
+        registry_validation,
+        oracles,
+    ) = if can_run_live && !skip_formal && jobs > 1 {
         let cfg = OracleConfig {
             repo_root: repo_root.to_path_buf(),
             binary_path: bin_path.to_path_buf(),
@@ -593,16 +587,111 @@ pub fn run_strict(
             server_slots: ServerSlotGate::new(jobs),
             external_endpoints: None,
         };
-        let oracle_suite = run_all_oracles(&cfg);
+        let (formal_bundle, oracle_suite) = std::thread::scope(|s| {
+            let h_formal = s.spawn(|| {
+                let pillar1 = run_pillar1(repo_root, skip_formal);
+                let rule_coverage = check_rule_coverage_with_root(&pillar1.conformance, repo_root);
+                let unwired_rules_core = scan_unwired_rules_core(repo_root);
+                let completeness_map = build_completeness_map_summary(repo_root);
+                let formal = run_formal_checks_with_jobs(repo_root, skip_formal, formal_jobs);
+                let subsystems = base_c4_subsystems();
+                let registry_validation = validate_subsystem_registry(&subsystems, repo_root);
+                (
+                    pillar1,
+                    rule_coverage,
+                    unwired_rules_core,
+                    completeness_map,
+                    formal,
+                    subsystems,
+                    registry_validation,
+                )
+            });
+            let oracle_suite = run_all_oracles(&cfg);
+            let formal_bundle = h_formal
+                .join()
+                .expect("strict formal verification track panicked unexpectedly");
+            (formal_bundle, oracle_suite)
+        });
+        let (
+            pillar1,
+            rule_coverage,
+            unwired_rules_core,
+            completeness_map,
+            formal,
+            subsystems,
+            registry_validation,
+        ) = formal_bundle;
+        (
+            pillar1,
+            rule_coverage,
+            unwired_rules_core,
+            completeness_map,
+            formal,
+            subsystems,
+            registry_validation,
+            Some(oracle_suite),
+        )
+    } else {
+        let pillar1 = run_pillar1(repo_root, skip_formal);
+        let rule_coverage = check_rule_coverage_with_root(&pillar1.conformance, repo_root);
+        let unwired_rules_core = scan_unwired_rules_core(repo_root);
+        let completeness_map = build_completeness_map_summary(repo_root);
+        let formal = run_formal_checks_with_jobs(repo_root, skip_formal, formal_jobs);
+        let subsystems = base_c4_subsystems();
+        let registry_validation = validate_subsystem_registry(&subsystems, repo_root);
+        let oracles = if can_run_live {
+            let cfg = OracleConfig {
+                repo_root: repo_root.to_path_buf(),
+                binary_path: bin_path.to_path_buf(),
+                data_dir: data_dir.clone(),
+                timeout: Duration::from_millis(timeout_ms),
+                check_filter: None,
+                progress: false,
+                server_slots: ServerSlotGate::new(jobs),
+                external_endpoints: None,
+            };
+            Some(run_all_oracles(&cfg))
+        } else {
+            None
+        };
+        (
+            pillar1,
+            rule_coverage,
+            unwired_rules_core,
+            completeness_map,
+            formal,
+            subsystems,
+            registry_validation,
+            oracles,
+        )
+    };
+
+    // Always measure live tick latency after all formal/oracle threads have joined so CPU load
+    // from parallel verification cannot skew the 25ms p95 tick budget check.
+    let live_perf = if !can_run_live {
+        let reason = if skip_live {
+            "Skipped via --skip-live"
+        } else if !build.build_ok || build.status != "PASS" {
+            "Skipped because --no-default-features build or bot-crate exclusion failed (refusing stale binary)"
+        } else {
+            "Skipped because built base-game binary was missing on disk"
+        };
+        LivePerfResult {
+            status: "SKIPPED/UNAVAILABLE".to_string(),
+            reason: Some(reason.to_string()),
+            errors: Vec::new(),
+            metrics: None,
+            observe_ms: None,
+        }
+    } else {
         let perf_env = oracle_env();
-        let perf = run_isolated_perf_probe_with_options(
+        run_isolated_perf_probe_with_options(
             repo_root,
             bin_path,
             Some(&data_dir),
             3500,
             &perf_env,
-        );
-        (Some(oracle_suite), perf)
+        )
     };
 
     let (overall_status, exit_code, red_bugs) = evaluate_strict_outcome(

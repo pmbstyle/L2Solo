@@ -845,7 +845,7 @@ fn cast_and_wait_launch(
 ) -> ((i32, i32, i32, i32, i32, i32), u64) {
     let is_magic = matches!(
         skill_id,
-        1230 | 1339 | 1111 | 1350 | 1068 | 1040 | 1356 | 1015 | 1217 | 1335 | 25
+        1230 | 1339 | 1111 | 1350 | 1068 | 1040 | 1356 | 1015 | 1217 | 1335
     );
     let since = client.next_seq();
     client

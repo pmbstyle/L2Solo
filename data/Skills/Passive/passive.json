@@ -1,78 +1,5 @@
 [
   {
-    "selfId": 1370,
-    "template": {
-      "name": "Expand Trade",
-      "passive": true
-    },
-    "levels": [
-      {
-        "level": 1,
-        "power": 1,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      },
-      {
-        "level": 2,
-        "power": 2,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      },
-      {
-        "level": 3,
-        "power": 3,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      },
-      {
-        "level": 4,
-        "power": 4,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      },
-      {
-        "level": 5,
-        "power": 5,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      },
-      {
-        "level": 6,
-        "power": 6,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      },
-      {
-        "level": 7,
-        "power": 7,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      },
-      {
-        "level": 8,
-        "power": 8,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      }
-    ]
-  },
-  {
     "selfId": 113,
     "template": {
       "name": "Long Shot",
@@ -445,6 +372,134 @@
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
+      },
+      {
+        "level": 22,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 23,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 24,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 25,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 26,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 27,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 28,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 29,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 30,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 31,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 32,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 33,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 34,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 35,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 36,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 37,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
       }
     ]
   },
@@ -665,6 +720,150 @@
       },
       {
         "level": 27,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 28,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 29,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 30,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 31,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 32,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 33,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 34,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 35,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 36,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 37,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 38,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 39,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 40,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 41,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 42,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 43,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 44,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 45,
         "power": 1,
         "mp": 0,
         "hp": 0,
@@ -959,6 +1158,134 @@
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
+      },
+      {
+        "level": 36,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 37,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 38,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 39,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 40,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 41,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 42,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 43,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 44,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 45,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 46,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 47,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 48,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 49,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 50,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 51,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
       }
     ]
   },
@@ -1011,6 +1338,22 @@
       },
       {
         "level": 6,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 7,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 8,
         "power": 1,
         "mp": 0,
         "hp": 0,
@@ -1296,6 +1639,30 @@
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
+      },
+      {
+        "level": 6,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 7,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 8,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
       }
     ]
   },
@@ -1369,6 +1736,14 @@
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
+      },
+      {
+        "level": 9,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
       }
     ]
   },
@@ -1435,6 +1810,22 @@
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
+      },
+      {
+        "level": 5,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 6,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
       }
     ]
   },
@@ -1463,6 +1854,30 @@
       },
       {
         "level": 3,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 4,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 5,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 6,
         "power": 1,
         "mp": 0,
         "hp": 0,
@@ -1784,6 +2199,134 @@
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
+      },
+      {
+        "level": 30,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 31,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 32,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 33,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 34,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 35,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 36,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 37,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 38,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 39,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 40,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 41,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 42,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 43,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 44,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 45,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
       }
     ]
   },
@@ -2081,6 +2624,134 @@
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
+      },
+      {
+        "level": 37,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 38,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 39,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 40,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 41,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 42,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 43,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 44,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 45,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 46,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 47,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 48,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 49,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 50,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 51,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 52,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
       }
     ]
   },
@@ -2317,6 +2988,134 @@
       },
       {
         "level": 29,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 30,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 31,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 32,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 33,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 34,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 35,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 36,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 37,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 38,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 39,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 40,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 41,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 42,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 43,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 44,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 45,
         "power": 1,
         "mp": 0,
         "hp": 0,
@@ -2563,6 +3362,134 @@
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
+      },
+      {
+        "level": 30,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 31,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 32,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 33,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 34,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 35,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 36,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 37,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 38,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 39,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 40,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 41,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 42,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 43,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 44,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 45,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
       }
     ]
   },
@@ -2615,6 +3542,38 @@
       },
       {
         "level": 6,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 7,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 8,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 9,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 10,
         "power": 1,
         "mp": 0,
         "hp": 0,
@@ -2677,6 +3636,22 @@
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
+      },
+      {
+        "level": 7,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 8,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
       }
     ]
   },
@@ -2721,6 +3696,30 @@
       },
       {
         "level": 5,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 6,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 7,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 8,
         "power": 1,
         "mp": 0,
         "hp": 0,
@@ -2984,6 +3983,134 @@
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
+      },
+      {
+        "level": 30,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 31,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 32,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 33,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 34,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 35,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 36,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 37,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 38,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 39,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 40,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 41,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 42,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 43,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 44,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 45,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
       }
     ]
   },
@@ -3220,6 +4347,134 @@
       },
       {
         "level": 29,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 30,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 31,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 32,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 33,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 34,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 35,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 36,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 37,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 38,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 39,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 40,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 41,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 42,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 43,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 44,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 45,
         "power": 1,
         "mp": 0,
         "hp": 0,
@@ -3539,6 +4794,134 @@
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
+      },
+      {
+        "level": 35,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 36,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 37,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 38,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 39,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 40,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 41,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 42,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 43,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 44,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 45,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 46,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 47,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 48,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 49,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 50,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
       }
     ]
   },
@@ -3608,6 +4991,30 @@
       },
       {
         "level": 4,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 5,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 6,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 7,
         "power": 1,
         "mp": 0,
         "hp": 0,
@@ -3889,6 +5296,134 @@
       },
       {
         "level": 34,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 35,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 36,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 37,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 38,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 39,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 40,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 41,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 42,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 43,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 44,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 45,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 46,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 47,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 48,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 49,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 50,
         "power": 1,
         "mp": 0,
         "hp": 0,
@@ -4576,6 +6111,134 @@
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
+      },
+      {
+        "level": 32,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 33,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 34,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 35,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 36,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 37,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 38,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 39,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 40,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 41,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 42,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 43,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 44,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 45,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 46,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 47,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
       }
     ]
   },
@@ -4764,6 +6427,150 @@
       },
       {
         "level": 23,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 24,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 25,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 26,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 27,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 28,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 29,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 30,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 31,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 32,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 33,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 34,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 35,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 36,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 37,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 38,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 39,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 40,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 41,
         "power": 1,
         "mp": 0,
         "hp": 0,
@@ -4962,6 +6769,150 @@
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
+      },
+      {
+        "level": 24,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 25,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 26,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 27,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 28,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 29,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 30,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 31,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 32,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 33,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 34,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 35,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 36,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 37,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 38,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 39,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 40,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 41,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
       }
     ]
   },
@@ -5150,6 +7101,150 @@
       },
       {
         "level": 23,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 24,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 25,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 26,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 27,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 28,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 29,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 30,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 31,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 32,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 33,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 34,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 35,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 36,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 37,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 38,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 39,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 40,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 41,
         "power": 1,
         "mp": 0,
         "hp": 0,
@@ -5487,6 +7582,150 @@
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
+      },
+      {
+        "level": 25,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 26,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 27,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 28,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 29,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 30,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 31,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 32,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 33,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 34,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 35,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 36,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 37,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 38,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 39,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 40,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 41,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 42,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
       }
     ]
   },
@@ -5683,6 +7922,150 @@
       },
       {
         "level": 24,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 25,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 26,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 27,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 28,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 29,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 30,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 31,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 32,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 33,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 34,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 35,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 36,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 37,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 38,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 39,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 40,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 41,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 42,
         "power": 1,
         "mp": 0,
         "hp": 0,
@@ -5913,6 +8296,150 @@
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
+      },
+      {
+        "level": 28,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 29,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 30,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 31,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 32,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 33,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 34,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 35,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 36,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 37,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 38,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 39,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 40,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 41,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 42,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 43,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 44,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 45,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
       }
     ]
   },
@@ -6138,6 +8665,150 @@
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
+      },
+      {
+        "level": 28,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 29,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 30,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 31,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 32,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 33,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 34,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 35,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 36,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 37,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 38,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 39,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 40,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 41,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 42,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 43,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 44,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 45,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
       }
     ]
   },
@@ -6342,6 +9013,150 @@
       },
       {
         "level": 25,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 26,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 27,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 28,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 29,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 30,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 31,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 32,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 33,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 34,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 35,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 36,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 37,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 38,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 39,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 40,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 41,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 42,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 43,
         "power": 1,
         "mp": 0,
         "hp": 0,
@@ -6588,6 +9403,134 @@
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
+      },
+      {
+        "level": 30,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 31,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 32,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 33,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 34,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 35,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 36,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 37,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 38,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 39,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 40,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 41,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 42,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 43,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 44,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 45,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
       }
     ]
   },
@@ -6717,6 +9660,150 @@
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
+      },
+      {
+        "level": 16,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 17,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 18,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 19,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 20,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 21,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 22,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 23,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 24,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 25,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 26,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 27,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 28,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 29,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 30,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 31,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 32,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 33,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
       }
     ]
   },
@@ -6841,6 +9928,150 @@
       },
       {
         "level": 15,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 16,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 17,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 18,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 19,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 20,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 21,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 22,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 23,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 24,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 25,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 26,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 27,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 28,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 29,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 30,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 31,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 32,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 33,
         "power": 1,
         "mp": 0,
         "hp": 0,
@@ -6999,239 +10230,73 @@
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
-      }
-    ]
-  },
-  {
-    "selfId": 3001,
-    "template": {
-      "name": "int_1",
-      "passive": true
-    },
-    "levels": [
+      },
       {
-        "level": 1,
+        "level": 19,
         "power": 1,
         "mp": 0,
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
-      }
-    ]
-  },
-  {
-    "selfId": 3002,
-    "template": {
-      "name": "int_2",
-      "passive": true
-    },
-    "levels": [
+      },
       {
-        "level": 1,
+        "level": 20,
         "power": 1,
         "mp": 0,
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
-      }
-    ]
-  },
-  {
-    "selfId": 3003,
-    "template": {
-      "name": "str_2",
-      "passive": true
-    },
-    "levels": [
+      },
       {
-        "level": 1,
+        "level": 21,
         "power": 1,
         "mp": 0,
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
-      }
-    ]
-  },
-  {
-    "selfId": 3004,
-    "template": {
-      "name": "maxmp_5",
-      "passive": true
-    },
-    "levels": [
+      },
       {
-        "level": 1,
+        "level": 22,
         "power": 1,
         "mp": 0,
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
-      }
-    ]
-  },
-  {
-    "selfId": 3006,
-    "template": {
-      "name": "Equip Set Items",
-      "passive": true
-    },
-    "levels": [
+      },
       {
-        "level": 1,
+        "level": 23,
         "power": 1,
         "mp": 0,
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
-      }
-    ]
-  },
-  {
-    "selfId": 4071,
-    "template": {
-      "name": "Strong On",
-      "passive": true
-    },
-    "levels": [
+      },
       {
-        "level": 1,
+        "level": 24,
         "power": 1,
         "mp": 0,
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
-      }
-    ]
-  },
-  {
-    "selfId": 4084,
-    "template": {
-      "name": "I am strong against physical attack.",
-      "passive": true
-    },
-    "levels": [
+      },
       {
-        "level": 1,
+        "level": 25,
         "power": 1,
         "mp": 0,
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
-      }
-    ]
-  },
-  {
-    "selfId": 4085,
-    "template": {
-      "name": "My critical is really scary.",
-      "passive": true
-    },
-    "levels": [
+      },
       {
-        "level": 1,
+        "level": 26,
         "power": 1,
         "mp": 0,
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
-      }
-    ]
-  },
-  {
-    "selfId": 4086,
-    "template": {
-      "name": "I'm good at using critical.",
-      "passive": true
-    },
-    "levels": [
+      },
       {
-        "level": 1,
-        "power": 1,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      }
-    ]
-  },
-  {
-    "selfId": 4093,
-    "template": {
-      "name": "Can you hit me?",
-      "passive": true
-    },
-    "levels": [
-      {
-        "level": 1,
-        "power": 1,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      }
-    ]
-  },
-  {
-    "selfId": 4095,
-    "template": {
-      "name": "Touch me and you'll get hurt too.",
-      "passive": true
-    },
-    "levels": [
-      {
-        "level": 1,
-        "power": 1,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      }
-    ]
-  },
-  {
-    "selfId": 4116,
-    "template": {
-      "name": "I am strong against magical attacks.",
-      "passive": true
-    },
-    "levels": [
-      {
-        "level": 1,
-        "power": 1,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      }
-    ]
-  },
-  {
-    "selfId": 4121,
-    "template": {
-      "name": "Summoned Monster Magic Protection",
-      "passive": true
-    },
-    "levels": [
-      {
-        "level": 1,
-        "power": 1,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      }
-    ]
-  },
-  {
-    "selfId": 4122,
-    "template": {
-      "name": "Body of Antharas",
-      "passive": true
-    },
-    "levels": [
-      {
-        "level": 1,
+        "level": 27,
         "power": 1,
         "mp": 0,
         "hp": 0,
@@ -7645,87 +10710,6 @@
     ]
   },
   {
-    "selfId": 1320,
-    "template": {
-      "name": "Create Common Item",
-      "passive": true
-    },
-    "levels": [
-      {
-        "level": 1,
-        "power": 1,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      },
-      {
-        "level": 2,
-        "power": 1,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      },
-      {
-        "level": 3,
-        "power": 1,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      },
-      {
-        "level": 4,
-        "power": 1,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      },
-      {
-        "level": 5,
-        "power": 1,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      },
-      {
-        "level": 6,
-        "power": 1,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      },
-      {
-        "level": 7,
-        "power": 1,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      },
-      {
-        "level": 8,
-        "power": 1,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      },
-      {
-        "level": 9,
-        "power": 1,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      }
-    ]
-  },
-  {
     "selfId": 295,
     "template": {
       "name": "Iron Body",
@@ -7776,63 +10760,6 @@
       },
       {
         "level": 2,
-        "power": 1,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      }
-    ]
-  },
-  {
-    "selfId": 1297,
-    "template": {
-      "name": "Clear Mind",
-      "passive": true
-    },
-    "levels": [
-      {
-        "level": 1,
-        "power": 1,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      },
-      {
-        "level": 2,
-        "power": 1,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      },
-      {
-        "level": 3,
-        "power": 1,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      },
-      {
-        "level": 4,
-        "power": 1,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      },
-      {
-        "level": 5,
-        "power": 1,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      },
-      {
-        "level": 6,
         "power": 1,
         "mp": 0,
         "hp": 0,
@@ -7910,64 +10837,6 @@
     ]
   },
   {
-    "selfId": 4332,
-    "template": {
-      "name": "Mental Aegis",
-      "passive": true
-    },
-    "levels": [
-      {
-        "level": 1,
-        "power": 1,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      }
-    ]
-  },
-  {
-    "selfId": 167,
-    "template": {
-      "name": "Focus Summon Magic",
-      "passive": true
-    },
-    "levels": [
-      {
-        "level": 1,
-        "power": 0,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      },
-      {
-        "level": 2,
-        "power": 0,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      },
-      {
-        "level": 3,
-        "power": 0,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      },
-      {
-        "level": 4,
-        "power": 0,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      }
-    ]
-  },
-  {
     "selfId": 332,
     "template": {
       "name": "Extra Inventory",
@@ -7994,6 +10863,63 @@
       {
         "level": 1,
         "power": 0,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
+  },
+  {
+    "selfId": 1297,
+    "template": {
+      "name": "Clear Mind",
+      "passive": true
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 2,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 3,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 4,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 5,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 6,
+        "power": 1,
         "mp": 0,
         "hp": 0,
         "itemId": 0,
@@ -8227,6 +11153,155 @@
     ]
   },
   {
+    "selfId": 1316,
+    "template": {
+      "name": "Fishing Expertise - C-Grade",
+      "passive": true
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 0,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
+  },
+  {
+    "selfId": 1317,
+    "template": {
+      "name": "Fishing Expertise - B-Grade",
+      "passive": true
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 0,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
+  },
+  {
+    "selfId": 1318,
+    "template": {
+      "name": "Fishing Expertise - A-Grade",
+      "passive": true
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 0,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
+  },
+  {
+    "selfId": 1319,
+    "template": {
+      "name": "Fishing Expertise - S-Grade",
+      "passive": true
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 0,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
+  },
+  {
+    "selfId": 1320,
+    "template": {
+      "name": "Create Common Item",
+      "passive": true
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 2,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 3,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 4,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 5,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 6,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 7,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 8,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 9,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
+  },
+  {
     "selfId": 1368,
     "template": {
       "name": "Expand Dwarven Craft",
@@ -8365,6 +11440,79 @@
       {
         "level": 8,
         "power": 0,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
+  },
+  {
+    "selfId": 1370,
+    "template": {
+      "name": "Expand Trade",
+      "passive": true
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 2,
+        "power": 2,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 3,
+        "power": 3,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 4,
+        "power": 4,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 5,
+        "power": 5,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 6,
+        "power": 6,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 7,
+        "power": 7,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 8,
+        "power": 8,
         "mp": 0,
         "hp": 0,
         "itemId": 0,
@@ -8528,6 +11676,91 @@
       {
         "level": 1,
         "power": 0,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
+  },
+  {
+    "selfId": 3001,
+    "template": {
+      "name": "int_1",
+      "passive": true
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
+  },
+  {
+    "selfId": 3002,
+    "template": {
+      "name": "int_2",
+      "passive": true
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
+  },
+  {
+    "selfId": 3003,
+    "template": {
+      "name": "str_2",
+      "passive": true
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
+  },
+  {
+    "selfId": 3004,
+    "template": {
+      "name": "maxmp_5",
+      "passive": true
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
+  },
+  {
+    "selfId": 3006,
+    "template": {
+      "name": "Equip Set Items",
+      "passive": true
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 1,
         "mp": 0,
         "hp": 0,
         "itemId": 0,
@@ -10674,7 +13907,8 @@
     "selfId": 3049,
     "template": {
       "name": "Special Ability: Increase Critical",
-      "passive": true
+      "passive": true,
+      "spell": true
     },
     "levels": [
       {
@@ -13249,6 +16483,46 @@
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
+      },
+      {
+        "level": 2,
+        "power": 0,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 3,
+        "power": 0,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 4,
+        "power": 0,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 5,
+        "power": 0,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 6,
+        "power": 0,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
       }
     ]
   },
@@ -13375,13 +16649,14 @@
     "selfId": 4041,
     "template": {
       "name": "Cruma Blaze",
-      "passive": true
+      "passive": false,
+      "spell": true
     },
     "levels": [
       {
         "level": 1,
         "power": 0,
-        "mp": 0,
+        "mp": 40,
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
@@ -13389,46 +16664,60 @@
       {
         "level": 2,
         "power": 0,
-        "mp": 0,
+        "mp": 45,
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
       }
-    ]
+    ],
+    "time": {
+      "hitTime": 4000,
+      "reuse": 0
+    }
   },
   {
     "selfId": 4043,
     "template": {
       "name": "Partisan Flame",
-      "passive": true
+      "passive": false,
+      "spell": true
     },
     "levels": [
       {
         "level": 1,
         "power": 0,
-        "mp": 0,
+        "mp": 60,
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
       }
-    ]
+    ],
+    "time": {
+      "hitTime": 4000,
+      "reuse": 15000
+    }
   },
   {
     "selfId": 4044,
     "template": {
       "name": "Partisan Heal",
-      "passive": true
+      "passive": false,
+      "spell": true
     },
     "levels": [
       {
         "level": 1,
         "power": 0,
-        "mp": 0,
+        "mp": 70,
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
       }
-    ]
+    ],
+    "time": {
+      "hitTime": 5000,
+      "reuse": 10000
+    }
   },
   {
     "selfId": 4045,
@@ -13567,6 +16856,343 @@
     ]
   },
   {
+    "selfId": 4071,
+    "template": {
+      "name": "Strong On",
+      "passive": true
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 2,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 3,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 4,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 5,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 6,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
+  },
+  {
+    "selfId": 4084,
+    "template": {
+      "name": "I am strong against physical attack.",
+      "passive": true
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 2,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 3,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 4,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 5,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 6,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 7,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 8,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 9,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 10,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
+  },
+  {
+    "selfId": 4085,
+    "template": {
+      "name": "My critical is really scary.",
+      "passive": true
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
+  },
+  {
+    "selfId": 4086,
+    "template": {
+      "name": "I'm good at using critical.",
+      "passive": true
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
+  },
+  {
+    "selfId": 4093,
+    "template": {
+      "name": "Can you hit me?",
+      "passive": true
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
+  },
+  {
+    "selfId": 4095,
+    "template": {
+      "name": "Touch me and you'll get hurt too.",
+      "passive": true
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
+  },
+  {
+    "selfId": 4116,
+    "template": {
+      "name": "I am strong against magical attacks.",
+      "passive": true
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 2,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 3,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 4,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 5,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 6,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 7,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 8,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 9,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 10,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
+  },
+  {
+    "selfId": 4121,
+    "template": {
+      "name": "Summoned Monster Magic Protection",
+      "passive": true
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
+  },
+  {
+    "selfId": 4122,
+    "template": {
+      "name": "Body of Antharas",
+      "passive": true
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 1,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
+  },
+  {
     "selfId": 4126,
     "template": {
       "name": "Reduction in recovery time",
@@ -13587,7 +17213,8 @@
     "selfId": 4133,
     "template": {
       "name": "Angel Heal",
-      "passive": true
+      "passive": false,
+      "spell": false
     },
     "levels": [
       {
@@ -13598,13 +17225,18 @@
         "itemId": 0,
         "itemCount": 0
       }
-    ]
+    ],
+    "time": {
+      "hitTime": 2000,
+      "reuse": 0
+    }
   },
   {
     "selfId": 4134,
     "template": {
       "name": "Seal Skill",
-      "passive": true
+      "passive": false,
+      "spell": false
     },
     "levels": [
       {
@@ -13615,13 +17247,18 @@
         "itemId": 0,
         "itemCount": 0
       }
-    ]
+    ],
+    "time": {
+      "hitTime": 20000,
+      "reuse": 0
+    }
   },
   {
     "selfId": 4143,
     "template": {
       "name": "Treasure Bomb",
-      "passive": true
+      "passive": false,
+      "spell": true
     },
     "levels": [
       {
@@ -13688,13 +17325,18 @@
         "itemId": 0,
         "itemCount": 0
       }
-    ]
+    ],
+    "time": {
+      "hitTime": 500,
+      "reuse": 0
+    }
   },
   {
     "selfId": 4144,
     "template": {
       "name": "Mimic Strong Attack",
-      "passive": true
+      "passive": false,
+      "spell": false
     },
     "levels": [
       {
@@ -14337,13 +17979,18 @@
         "itemId": 0,
         "itemCount": 0
       }
-    ]
+    ],
+    "time": {
+      "hitTime": 1000,
+      "reuse": 0
+    }
   },
   {
     "selfId": 4145,
     "template": {
       "name": "Decrease P. Atk.",
-      "passive": true
+      "passive": false,
+      "spell": false
     },
     "levels": [
       {
@@ -14370,13 +18017,18 @@
         "itemId": 0,
         "itemCount": 0
       }
-    ]
+    ],
+    "time": {
+      "hitTime": 0,
+      "reuse": 0
+    }
   },
   {
     "selfId": 4146,
     "template": {
-      "name": "Decrease M.Def",
-      "passive": true
+      "name": "Decrease P. Def.",
+      "passive": false,
+      "spell": false
     },
     "levels": [
       {
@@ -14403,7 +18055,11 @@
         "itemId": 0,
         "itemCount": 0
       }
-    ]
+    ],
+    "time": {
+      "hitTime": 0,
+      "reuse": 0
+    }
   },
   {
     "selfId": 4147,
@@ -14474,7 +18130,8 @@
     "selfId": 4148,
     "template": {
       "name": "Poison",
-      "passive": true
+      "passive": false,
+      "spell": false
     },
     "levels": [
       {
@@ -14573,13 +18230,18 @@
         "itemId": 0,
         "itemCount": 0
       }
-    ]
+    ],
+    "time": {
+      "hitTime": 0,
+      "reuse": 0
+    }
   },
   {
     "selfId": 4149,
     "template": {
       "name": "Bleed",
-      "passive": true
+      "passive": false,
+      "spell": false
     },
     "levels": [
       {
@@ -14678,13 +18340,18 @@
         "itemId": 0,
         "itemCount": 0
       }
-    ]
+    ],
+    "time": {
+      "hitTime": 0,
+      "reuse": 0
+    }
   },
   {
     "selfId": 4150,
     "template": {
       "name": "Flame",
-      "passive": true
+      "passive": false,
+      "spell": false
     },
     "levels": [
       {
@@ -14783,13 +18450,18 @@
         "itemId": 0,
         "itemCount": 0
       }
-    ]
+    ],
+    "time": {
+      "hitTime": 0,
+      "reuse": 0
+    }
   },
   {
     "selfId": 4162,
     "template": {
       "name": "Decrease P. Atk.",
-      "passive": true
+      "passive": false,
+      "spell": false
     },
     "levels": [
       {
@@ -14816,13 +18488,18 @@
         "itemId": 0,
         "itemCount": 0
       }
-    ]
+    ],
+    "time": {
+      "hitTime": 0,
+      "reuse": 0
+    }
   },
   {
     "selfId": 4167,
     "template": {
       "name": "Curse of Fairy Mymyu",
-      "passive": true
+      "passive": false,
+      "spell": false
     },
     "levels": [
       {
@@ -14833,13 +18510,18 @@
         "itemId": 0,
         "itemCount": 0
       }
-    ]
+    ],
+    "time": {
+      "hitTime": 0,
+      "reuse": 0
+    }
   },
   {
     "selfId": 4223,
     "template": {
       "name": "Face Chance: Night to Day",
-      "passive": true
+      "passive": false,
+      "spell": false
     },
     "levels": [
       {
@@ -14850,13 +18532,18 @@
         "itemId": 0,
         "itemCount": 0
       }
-    ]
+    ],
+    "time": {
+      "hitTime": 1100,
+      "reuse": 0
+    }
   },
   {
     "selfId": 4224,
     "template": {
       "name": "Face Chance: Day to Night",
-      "passive": true
+      "passive": false,
+      "spell": false
     },
     "levels": [
       {
@@ -14867,7 +18554,11 @@
         "itemId": 0,
         "itemCount": 0
       }
-    ]
+    ],
+    "time": {
+      "hitTime": 1100,
+      "reuse": 0
+    }
   },
   {
     "selfId": 4225,
@@ -14964,13 +18655,14 @@
     "selfId": 4234,
     "template": {
       "name": "BOSS Power Throw",
-      "passive": true
+      "passive": false,
+      "spell": false
     },
     "levels": [
       {
         "level": 1,
         "power": 0,
-        "mp": 0,
+        "mp": 36,
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
@@ -14978,7 +18670,7 @@
       {
         "level": 2,
         "power": 0,
-        "mp": 0,
+        "mp": 50,
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
@@ -14986,7 +18678,7 @@
       {
         "level": 3,
         "power": 0,
-        "mp": 0,
+        "mp": 69,
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
@@ -14994,7 +18686,7 @@
       {
         "level": 4,
         "power": 0,
-        "mp": 0,
+        "mp": 93,
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
@@ -15002,7 +18694,7 @@
       {
         "level": 5,
         "power": 0,
-        "mp": 0,
+        "mp": 118,
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
@@ -15010,7 +18702,7 @@
       {
         "level": 6,
         "power": 0,
-        "mp": 0,
+        "mp": 143,
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
@@ -15018,7 +18710,7 @@
       {
         "level": 7,
         "power": 0,
-        "mp": 0,
+        "mp": 166,
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
@@ -15026,7 +18718,7 @@
       {
         "level": 8,
         "power": 0,
-        "mp": 0,
+        "mp": 175,
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
@@ -15034,7 +18726,7 @@
       {
         "level": 9,
         "power": 0,
-        "mp": 0,
+        "mp": 182,
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
@@ -15042,7 +18734,7 @@
       {
         "level": 10,
         "power": 0,
-        "mp": 0,
+        "mp": 186,
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
@@ -15050,7 +18742,7 @@
       {
         "level": 11,
         "power": 0,
-        "mp": 0,
+        "mp": 189,
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
@@ -15058,12 +18750,16 @@
       {
         "level": 12,
         "power": 0,
-        "mp": 0,
+        "mp": 192,
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
       }
-    ]
+    ],
+    "time": {
+      "hitTime": 4500,
+      "reuse": 0
+    }
   },
   {
     "selfId": 4239,
@@ -15168,27 +18864,11 @@
     ]
   },
   {
-    "selfId": 4262,
-    "template": {
-      "name": "Holiday Wind Walk",
-      "passive": true
-    },
-    "levels": [
-      {
-        "level": 1,
-        "power": 0,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      }
-    ]
-  },
-  {
     "selfId": 4263,
     "template": {
       "name": "Holiday Haste",
-      "passive": true
+      "passive": false,
+      "spell": true
     },
     "levels": [
       {
@@ -15199,13 +18879,18 @@
         "itemId": 0,
         "itemCount": 0
       }
-    ]
+    ],
+    "time": {
+      "hitTime": 500,
+      "reuse": 0
+    }
   },
   {
     "selfId": 4264,
     "template": {
       "name": "Holiday Empower",
-      "passive": true
+      "passive": false,
+      "spell": true
     },
     "levels": [
       {
@@ -15216,41 +18901,11 @@
         "itemId": 0,
         "itemCount": 0
       }
-    ]
-  },
-  {
-    "selfId": 4265,
-    "template": {
-      "name": "Holiday Might",
-      "passive": true
-    },
-    "levels": [
-      {
-        "level": 1,
-        "power": 0,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      }
-    ]
-  },
-  {
-    "selfId": 4266,
-    "template": {
-      "name": "Holiday Shield",
-      "passive": true
-    },
-    "levels": [
-      {
-        "level": 1,
-        "power": 0,
-        "mp": 0,
-        "hp": 0,
-        "itemId": 0,
-        "itemCount": 0
-      }
-    ]
+    ],
+    "time": {
+      "hitTime": 500,
+      "reuse": 0
+    }
   },
   {
     "selfId": 4267,
@@ -16555,6 +20210,23 @@
       {
         "level": 1,
         "power": 0,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
+  },
+  {
+    "selfId": 4332,
+    "template": {
+      "name": "Mental Aegis",
+      "passive": true
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 1,
         "mp": 0,
         "hp": 0,
         "itemId": 0,
@@ -20694,7 +24366,8 @@
     "selfId": 7004,
     "template": {
       "name": "Dispel Petrification",
-      "passive": true
+      "passive": false,
+      "spell": true
     },
     "levels": [
       {
@@ -20713,6 +24386,10 @@
         "itemId": 0,
         "itemCount": 0
       }
-    ]
+    ],
+    "time": {
+      "hitTime": 0,
+      "reuse": 10000
+    }
   }
 ]

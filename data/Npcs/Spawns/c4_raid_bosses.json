@@ -143,9 +143,9 @@
         "name": "Atraiban",
         "coords": [
           {
-            "locX": 54941,
-            "locY": 206705,
-            "locZ": -3728,
+            "locX": 55863,
+            "locY": 206185,
+            "locZ": -3600,
             "head": 0
           }
         ],
@@ -368,9 +368,9 @@
         "name": "Enchanted Forest Watcher Ruell",
         "coords": [
           {
-            "locX": 125600,
-            "locY": 50100,
-            "locZ": -3600,
+            "locX": 112496,
+            "locY": 42790,
+            "locZ": -3888,
             "head": 0
           }
         ],
@@ -578,9 +578,9 @@
         "name": "Ghost of the Well Lidia",
         "coords": [
           {
-            "locX": 173880,
-            "locY": -11412,
-            "locZ": -2880,
+            "locX": 127936,
+            "locY": -13366,
+            "locZ": -3536,
             "head": 0
           }
         ],
@@ -593,9 +593,9 @@
         "name": "Antharas Priest Cloe",
         "coords": [
           {
-            "locX": 152660,
-            "locY": 110387,
-            "locZ": -5520,
+            "locX": 152260,
+            "locY": 110394,
+            "locZ": -5552,
             "head": 0
           }
         ],
@@ -668,9 +668,9 @@
         "name": "Refugee Hopeful Leo",
         "coords": [
           {
-            "locX": 86300,
-            "locY": -8200,
-            "locZ": -3000,
+            "locX": 89490,
+            "locY": -5841,
+            "locZ": -2920,
             "head": 0
           }
         ],
@@ -1283,9 +1283,9 @@
         "name": "Spirit of Andras, the Betrayer",
         "coords": [
           {
-            "locX": 185800,
-            "locY": -26500,
-            "locZ": -2000,
+            "locX": 113197,
+            "locY": 17552,
+            "locZ": -2636,
             "head": 0
           }
         ],
@@ -1328,9 +1328,9 @@
         "name": "Nightmare Drake",
         "coords": [
           {
-            "locX": 159841,
-            "locY": 38370,
-            "locZ": -3648,
+            "locX": 157783,
+            "locY": -56919,
+            "locZ": -2940,
             "head": 0
           }
         ],
@@ -1388,9 +1388,9 @@
         "name": "Doom Blade Tanatos",
         "coords": [
           {
-            "locX": 127903,
-            "locY": -13399,
-            "locZ": -3720,
+            "locX": 176858,
+            "locY": -8383,
+            "locZ": -3542,
             "head": 0
           }
         ],
@@ -1463,9 +1463,9 @@
         "name": "Zaken's Butcher Krantz",
         "coords": [
           {
-            "locX": 42050,
-            "locY": 208107,
-            "locZ": -3752,
+            "locX": 42031,
+            "locY": 201891,
+            "locZ": -3380,
             "head": 0
           }
         ],
@@ -1800,8 +1800,9 @@
           }
         ],
         "total": 1,
-        "respawn": 9000,
-        "bias": 1800
+        "respawn": 10800,
+        "bias": 3600,
+        "period": "night"
       },
       {
         "selfId": 10352,
@@ -2063,9 +2064,9 @@
         "name": "Archon Suscepter",
         "coords": [
           {
-            "locX": 15000,
-            "locY": 119000,
-            "locZ": -11900,
+            "locX": 21555,
+            "locY": 109325,
+            "locZ": -8933,
             "head": 0
           }
         ],
@@ -2078,9 +2079,9 @@
         "name": "Eye of Beleth",
         "coords": [
           {
-            "locX": 5000,
-            "locY": 189000,
-            "locZ": -3728,
+            "locX": 9546,
+            "locY": 188914,
+            "locZ": -3568,
             "head": 0
           }
         ],
@@ -2303,9 +2304,9 @@
         "name": "Thief Kelbar",
         "coords": [
           {
-            "locX": 107000,
-            "locY": 92000,
-            "locZ": -2272,
+            "locX": 124062,
+            "locY": 94053,
+            "locZ": -2164,
             "head": 0
           }
         ],
@@ -2573,9 +2574,9 @@
         "name": "Eva's Spirit Niniel",
         "coords": [
           {
-            "locX": 83174,
-            "locY": 254428,
-            "locZ": -10873,
+            "locX": 82227,
+            "locY": 251883,
+            "locZ": -10434,
             "head": 0
           }
         ],
@@ -2588,9 +2589,9 @@
         "name": "Fafurion's Envoy Pingolpin",
         "coords": [
           {
-            "locX": 88300,
-            "locY": 258000,
-            "locZ": -10200,
+            "locX": 82761,
+            "locY": 257707,
+            "locZ": -9278,
             "head": 0
           }
         ],
@@ -2612,6 +2613,81 @@
         "total": 1,
         "respawn": 129600,
         "bias": 43200
+      },
+      {
+        "selfId": 13122,
+        "name": "Fenril Hound Kerinne",
+        "coords": [
+          {
+            "locX": 190064,
+            "locY": -116720,
+            "locZ": -1524,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 604800,
+        "bias": 0
+      },
+      {
+        "selfId": 13125,
+        "name": "Fenril Hound Freki",
+        "coords": [
+          {
+            "locX": 193360,
+            "locY": -114936,
+            "locZ": -1344,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 604800,
+        "bias": 0
+      },
+      {
+        "selfId": 13128,
+        "name": "Fenril Hound Uruz",
+        "coords": [
+          {
+            "locX": 189488,
+            "locY": -109376,
+            "locZ": -964,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 604800,
+        "bias": 0
+      },
+      {
+        "selfId": 13129,
+        "name": "Fenril Hound Kinaz",
+        "coords": [
+          {
+            "locX": 192256,
+            "locY": -108880,
+            "locZ": -960,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 604800,
+        "bias": 0
+      },
+      {
+        "selfId": 13132,
+        "name": "Valakas Sentinel Ixion",
+        "coords": [
+          {
+            "locX": 189904,
+            "locY": -105900,
+            "locZ": -744,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 604800,
+        "bias": 0
       }
     ]
   }

@@ -17,23 +17,81 @@ use super::summon::{begin_summon_travel, finish_summon_travel};
 use super::*;
 
 const NEARBY_TALK_RANGE: f64 = 250.0;
-const NOBLESSE_GATE_PASS_ID: u32 = 6651;
-const NOBLESSE_DESTINATIONS: &[(u32, &str, i32, i32, i32, i64)] = &[
-    (1, "Giran Castle Town", 83_400, 147_943, -3_404, 1),
-    (2, "Aden Castle Town", 146_783, 25_808, -2_008, 1),
-    (3, "Goddard Castle Town", 147_725, -56_517, -2_780, 1),
-    (4, "Antharas' Lair Entrance", 131_116, 114_333, -3_704, 1),
-    (5, "Coliseum", 146_440, 46_723, -3_432, 1),
-];
 
-fn noblesse_teleport_html() -> String {
+fn noblesse_teleport_html(teleports: &crate::data_loader::TeleportCatalog, npc_id: u32) -> String {
     let mut links = String::new();
-    for &(id, label, _, _, _, cost) in NOBLESSE_DESTINATIONS {
+    for dest in &teleports.legacy_noblesse {
+        let label = super::npc_dialog::html_esc(&dest.name);
         links.push_str(&format!(
-            r#"<a action="bypass -h gatekeeper-teleport noble-{id}" msg="811;{label}">{label} - {cost} Noblesse Gate Pass</a><br1>"#
+            r#"<a action="bypass -h gatekeeper-teleport noble-{}" msg="811;{label}">{label} - {} Noblesse Gate Pass</a><br1>"#,
+            dest.id, dest.pass_cost
         ));
     }
+    if teleports
+        .town_gatekeeper(npc_id)
+        .is_some_and(crate::data_loader::TownGatekeeperDef::has_noblesse_lists)
+    {
+        links.push_str("<br>Noblesse Gate Pass Destinations:<br>");
+        links.push_str(
+            r#"<a action="bypass -h gatekeeper-teleport noblesse-town-pass">Villages and Towns (Gate Pass)</a><br1>"#,
+        );
+        links.push_str(
+            r#"<a action="bypass -h gatekeeper-teleport noblesse-field-pass">Hunting Grounds (Gate Pass)</a><br1>"#,
+        );
+        links.push_str(
+            r#"<a action="bypass -h gatekeeper-teleport noblesse-ssq-pass">Seven Signs Dungeons (Gate Pass)</a><br1>"#,
+        );
+        links.push_str("<br>Adena Destinations:<br>");
+        links.push_str(
+            r#"<a action="bypass -h gatekeeper-teleport noblesse-town-adena">Villages and Towns (Adena)</a><br1>"#,
+        );
+        links.push_str(
+            r#"<a action="bypass -h gatekeeper-teleport noblesse-field-adena">Hunting Grounds (Adena)</a><br1>"#,
+        );
+        links.push_str(
+            r#"<a action="bypass -h gatekeeper-teleport noblesse-ssq-adena">Seven Signs Dungeons (Adena)</a><br1>"#,
+        );
+    }
     format!("<html><body>Noblesse Exclusive Teleport:<br>{links}<br></body></html>")
+}
+
+fn noblesse_category_html(
+    teleports: &crate::data_loader::TeleportCatalog,
+    npc_id: u32,
+    category: &str,
+    pay_mode: &str,
+) -> Option<String> {
+    let list = teleports.town_gatekeeper(npc_id)?.noblesse_list(category)?;
+    if list.is_empty() {
+        return None;
+    }
+    let heading = match (category, pay_mode) {
+        ("town", "pass") => "Villages and Towns (Noblesse Gate Pass)",
+        ("field", "pass") => "Hunting Grounds (Noblesse Gate Pass)",
+        ("ssq", "pass") => "Seven Signs Dungeons (Noblesse Gate Pass)",
+        ("town", "adena") => "Villages and Towns (Adena)",
+        ("field", "adena") => "Hunting Grounds (Adena)",
+        ("ssq", "adena") => "Seven Signs Dungeons (Adena)",
+        _ => return None,
+    };
+    let mut links = String::new();
+    for dest in list {
+        let label = super::npc_dialog::html_esc(&dest.name);
+        if pay_mode == "pass" {
+            links.push_str(&format!(
+                r#"<a action="bypass -h gatekeeper-teleport noble-pass-{category}-{}" msg="811;{label}">{label} - {} Noblesse Gate Pass</a><br1>"#,
+                dest.id, dest.pass_cost
+            ));
+        } else {
+            links.push_str(&format!(
+                r#"<a action="bypass -h gatekeeper-teleport noble-adena-{category}-{}" msg="811;{label}">{label} - {} Adena</a><br1>"#,
+                dest.id, dest.adena_price
+            ));
+        }
+    }
+    Some(format!(
+        "<html><body>{heading}:<br>{links}<br><a action=\"bypass -h gatekeeper-teleport noblesse-list\">Back</a></body></html>"
+    ))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,513 +102,39 @@ pub(super) struct GatekeeperDestination {
     pub price: i64,
 }
 
-const DESTINATIONS: &[(u32, i32, i32, i32, i64)] = &[
-    (1, -80826, 149775, -3043, 6400),
-    (2, -12672, 122776, -3116, 3700),
-    (3, 46934, 51467, -2977, 3700),
-    (4, 9745, 15606, -4574, 3700),
-    (5, -80826, 149775, -3043, 2900),
-    (6, 15670, 142983, -2705, 4100),
-    (7, -44836, -112524, -235, 6000),
-    (8, 115113, -178212, -901, 6000),
-    (9, -84318, 244579, -3730, 18000),
-    (10, 46934, 51467, -2977, 6400),
-    (11, 9745, 15606, -4574, 6400),
-    (12, -12672, 122776, -3116, 2900),
-    (13, -16730, 209417, -3664, 2400),
-    (14, -12672, 122776, -3116, 4300),
-    (15, -80826, 149775, -3043, 18000),
-    (16, -80826, 149775, -3043, 3000),
-    (17, 169008, -208272, -3504, 700),
-    (18, -12672, 122776, -3116, 4100),
-    (19, 83400, 147943, -3404, 8100),
-    (20, 47942, 186764, -3485, 6500),
-    (25, 15670, 142983, -2705, 8100),
-    (26, 82956, 53162, -1495, 11000),
-    (27, 117088, 76931, -2696, 9400),
-    (28, 105918, 109759, -3207, 5300),
-    (30, 48736, 248463, -6162, 0),
-    (32, 85399, 16197, -3679, 0),
-    (33, 85399, 16197, -2809, 0),
-    (34, 85399, 16197, -2293, 0),
-    (35, 85399, 16197, -1776, 0),
-    (39, 85348, 16142, -3699, 12000),
-    (40, 82956, 53162, -1495, 13000),
-    (41, 117088, 76931, -2696, 11000),
-    (42, 83400, 147943, -3404, 9400),
-    (43, 82956, 53162, -1495, 4900),
-    (44, 85348, 16142, -3699, 8200),
-    (45, 105918, 109759, -3207, 4100),
-    (46, 146783, 25808, -2008, 11000),
-    (47, 83400, 147943, -3404, 11000),
-    (48, 85348, 16142, -3699, 4400),
-    (49, 117088, 76931, -2696, 4900),
-    (50, 105918, 109759, -3207, 7300),
-    (51, 146783, 25808, -2008, 13000),
-    (59, 83400, 147943, -3404, 9200),
-    (60, 47942, 186764, -3485, 8500),
-    (65, 15670, 142983, -2705, 9800),
-    (66, 94021, 179973, -3019, 2400),
-    (67, 73350, 221370, -3556, 2400),
-    (68, 114481, 193033, -3759, 3500),
-    (69, 122881, 110792, -3722, 6400),
-    (70, 111409, 219364, -3545, 9200),
-    (71, -25472, 77728, -3440, 15500),
-    (72, -55385, 78667, -3012, 18600),
-    (73, 79296, 209584, -3704, 9800),
-    (74, -23165, 13827, -3172, 20400),
-    (76, 146440, 46723, -3432, 4100),
-    (77, -25472, 77728, -3440, 35000),
-    (78, -55385, 78667, -3012, 41000),
-    (79, 79296, 209584, -3704, 39000),
-    (80, -23165, 13827, -3172, 33000),
-    (81, 159455, -12931, -2872, 1400),
-    (82, 185319, 20218, -3264, 1400),
-    (83, 163341, 91374, -3320, 2400),
-    (84, 167285, 37109, -4008, 840),
-    (85, 111409, 219364, -3545, 9800),
-    (86, 46467, 126885, -3720, 1900),
-    (87, 20505, 189036, -3344, 2500),
-    (88, -23789, 169683, -3424, 1000),
-    (89, -16730, 209417, -3664, 2400),
-    (90, -46932, 140883, -2936, 900),
-    (91, -70387, 115501, -3472, 1000),
-    (92, -45210, 202654, -3592, 1700),
-    (93, -8804, -114748, -3088, 410),
-    (94, -4190, -80040, -2696, 620),
-    (96, 7603, -138871, -920, 720),
-    (97, 87252, 85514, -3056, 2700),
-    (98, 64328, 26803, -3768, 2700),
-    (99, 104426, 33746, -3800, 3700),
-    (100, 124904, 61992, -3920, 1400),
-    (101, 142065, 81300, -3000, 2100),
-    (102, 163341, 91374, -3320, 4000),
-    (103, -25472, 77728, -3446, 11900),
-    (104, -56064, 78720, -3011, 14500),
-    (105, 79296, 209584, -3709, 11500),
-    (106, -22480, 13872, -3174, 12800),
-    (108, 43799, -47727, -798, 20000),
-    (109, 125543, -40953, -3724, 950),
-    (110, 146954, -67390, -3660, 420),
-    (111, 169178, -116244, -2421, 2300),
-    (112, 115358, 132811, -3103, 38000),
-    (113, 137480, 79641, -3701, 27000),
-    (114, -55385, 78667, -3012, 48000),
-    (115, 110399, 84041, -4813, 29000),
-    (116, 79296, 209584, -3704, 54000),
-    (117, -23165, 13827, -3172, 36000),
-    (118, 168882, -18057, -3173, 8500),
-    (119, 147928, -55273, -2734, 12000),
-    (120, 83400, 147943, -3404, 23000),
-    (121, 146783, 25808, -2008, 15000),
-    (122, 38320, -48092, -1153, 150),
-    (123, 38275, -48065, 896, 150),
-    (124, 52112, -53939, -3159, 290),
-    (125, 70006, -49902, -3251, 710),
-    (126, 74379, 78887, -3397, 25000),
-    (127, -25472, 77728, -3440, 28000),
-    (128, 115358, 132811, -3103, 38000),
-    (129, 137480, 79641, -3701, 31000),
-    (130, -55385, 78667, -3012, 32000),
-    (131, 43799, -47727, -798, 150),
-    (132, 146783, 25808, -2008, 16000),
-    (134, 43799, -47727, -798, 25000),
-    (135, 147928, -55273, -2734, 16000),
-    (136, 47942, 186764, -3485, 6300),
-    (418, 139714, -177456, -1536, 290),
-    (419, 171946, -173352, 3440, 680),
-    (462, 49315, 248452, -5960, 2500),
-    (464, -22224, 14168, -3232, 380),
-    (465, -61095, 75104, -3383, 1800),
-    (466, -21966, 40544, -3192, 480),
-    (467, -10612, 75881, -3592, 760),
-    (468, 21362, 51122, -3688, 300),
-    (469, -10612, 75881, -3592, 740),
-    (470, 29294, 74968, -3776, 2500),
-    (471, 9340, -112509, -2536, 650),
-    (1001, -99678, 237562, -3567, 200),
-    (1002, -106696, 214691, -3424, 3000),
-    (1003, -113329, 235327, -3653, 0),
-    (1004, -107456, 242669, -3493, 2300),
-];
-
-const GATEKEEPER_LISTS: &[(u32, &[(u32, &str)])] = &[
-    (7427, &[(30, "Teleport into the ruins")]),
-    (7429, &[(1003, "Exit the ruins")]),
-    (
-        8698,
-        &[
-            (131, "Rune Castle Town Store"),
-            (122, "Rune Castle Town Guild"),
-        ],
-    ),
-    (
-        8699,
-        &[
-            (131, "Rune Castle Town Store"),
-            (123, "Rune Castle Town Temple"),
-        ],
-    ),
-    (
-        7899,
-        &[
-            (59, "The Town of Giran"),
-            (60, "Giran Harbor"),
-            (65, "The Town of Dion"),
-            (66, "Field of Silence"),
-            (67, "Field of Whispers"),
-            (68, "Entrance to Alligator Island"),
-        ],
-    ),
-    (
-        7006,
-        &[
-            (15, "The Village of Gludin"),
-            (1001, "Obelisk of Victory"),
-            (1002, "Western Territory of Talking Island"),
-            (462, "Elven Ruins"),
-            (1004, "Singing Waterfall"),
-        ],
-    ),
-    (
-        7059,
-        &[
-            (18, "The Town of Gludio"),
-            (19, "The Town of Giran"),
-            (20, "Giran Harbor"),
-            (85, "Heine"),
-            (86, "Partisan Hideaway"),
-            (87, "Bee Hive"),
-        ],
-    ),
-    (
-        7080,
-        &[
-            (25, "The Town of Dion"),
-            (26, "Oren Castle Town"),
-            (27, "Hunter's Village"),
-            (136, "Giran Harbor"),
-            (69, "Dragon Valley"),
-            (28, "Hardin's Private Academy"),
-            (70, "Heine"),
-            (71, "Patriots Necropolis"),
-            (72, "Ascetics Necropolis"),
-            (73, "Saints Necropolis"),
-            (74, "Catacomb of Dark Omens"),
-        ],
-    ),
-    (
-        7134,
-        &[
-            (1, "The Village of Gludin"),
-            (14, "The Town of Gludio"),
-            (464, "Dark Forest"),
-            (465, "Spider Nest"),
-            (466, "Swampland"),
-            (467, "Neutral Zone"),
-        ],
-    ),
-    (
-        7146,
-        &[
-            (1, "The Village of Gludin"),
-            (2, "The Town of Gludio"),
-            (468, "Elven Forest"),
-            (469, "Neutral Zone"),
-            (470, "Elven Fortress"),
-        ],
-    ),
-    (
-        7162,
-        &[
-            (32, "Ground Floor Lobby"),
-            (33, "1st Floor Human Wizard Guild"),
-            (34, "2nd Floor Elven Wizard Guild"),
-            (35, "3rd Floor Dark Wizard Guild"),
-        ],
-    ),
-    (
-        7727,
-        &[
-            (33, "1st Floor Human Wizard Guild"),
-            (34, "2nd Floor Elven Wizard Guild"),
-            (35, "3rd Floor Dark Wizard Guild"),
-            (43, "Oren Castle Town"),
-        ],
-    ),
-    (
-        7716,
-        &[
-            (32, "Ground Floor Lobby"),
-            (34, "2nd Floor Elven Wizard Guild"),
-            (35, "3rd Floor Dark Wizard Guild"),
-        ],
-    ),
-    (
-        7719,
-        &[
-            (32, "Ground Floor Lobby"),
-            (33, "1st Floor Human Wizard Guild"),
-            (35, "3rd Floor Dark Wizard Guild"),
-        ],
-    ),
-    (
-        7722,
-        &[
-            (32, "Ground Floor Lobby"),
-            (33, "1st Floor Human Wizard Guild"),
-            (34, "2nd Floor Elven Wizard Guild"),
-        ],
-    ),
-    (
-        7836,
-        &[
-            (47, "The Town of Giran"),
-            (43, "Oren Castle Town"),
-            (49, "Hunter's Village"),
-            (46, "Aden Castle Town"),
-            (25, "The Town of Dion"),
-        ],
-    ),
-    (
-        7878,
-        &[
-            (59, "The Town of Giran"),
-            (65, "The Town of Dion"),
-            (70, "Heine"),
-            (9, "Talking Island Village"),
-        ],
-    ),
-    (
-        7177,
-        &[
-            (47, "The Town of Giran"),
-            (48, "Ivory Tower"),
-            (49, "Hunter's Village"),
-            (50, "Hardin's Private Academy"),
-            (51, "Aden Castle Town"),
-            (97, "Plains of the Lizardmen"),
-            (98, "Sea of Spores"),
-        ],
-    ),
-    (
-        7233,
-        &[
-            (42, "The Town of Giran"),
-            (43, "Oren Castle Town"),
-            (44, "Ivory Tower"),
-            (45, "Hardin's Private Academy"),
-            (46, "Aden Castle Town"),
-            (99, "Northern Pathway of the Enchanted Valley"),
-            (100, "Southern Pathway of the Enchanted Valley"),
-            (101, "Entrance to the Forest of Mirrors"),
-            (102, "The Front of Anghel Waterfall"),
-            (103, "Patriots Necropolis"),
-            (104, "Ascetics Necropolis"),
-            (105, "Saints Necropolis"),
-            (106, "Catacomb of Dark Omens"),
-        ],
-    ),
-    (
-        7848,
-        &[
-            (41, "Hunter's Village"),
-            (40, "Oren Castle Town"),
-            (134, "Rune Castle Town"),
-            (135, "Goddard Castle Town"),
-            (39, "Ivory Tower"),
-            (76, "Coliseum"),
-            (84, "Forsaken Plains"),
-            (82, "The Forbidden Gateway"),
-            (81, "Blazing Swamp"),
-            (83, "The Front of Anghell Waterfall"),
-            (77, "Patriots Necropolis"),
-            (78, "Ascetics Necropolis"),
-            (79, "Saints Necropolis"),
-            (80, "Catacomb of Dark Omens"),
-        ],
-    ),
-    (
-        8275,
-        &[
-            (132, "Aden Castle Town"),
-            (108, "Rune Castle Town"),
-            (109, "Varka Silenos Stronghold"),
-            (110, "Ketra Orc Outpost"),
-            (111, "Entrance to the Forge of the Gods"),
-            (112, "Martyrs Necropolis"),
-            (113, "Catacomb of the Witch"),
-            (114, "Ascetics Necropolis"),
-            (115, "Catacomb of the Forbidden Path"),
-            (116, "Saints Necropolis"),
-            (117, "Catacomb of Dark Omens"),
-            (118, "Disciples Necropolis"),
-        ],
-    ),
-    (
-        8320,
-        &[
-            (119, "Goddard Castle Town"),
-            (120, "The Town of Giran"),
-            (121, "Aden Castle Town"),
-            (122, "Rune Castle Town Guild"),
-            (123, "Rune Castle Town Temple"),
-            (124, "Entrance to the Forest of the Dead"),
-            (125, "Western Entrance to the Swamp of Screams"),
-            (126, "Catacomb of the Apostate"),
-            (127, "Patriots Necropolis"),
-            (128, "Martyrs Necropolis"),
-            (129, "Catacomb of the Witch"),
-            (130, "Ascetics Necropolis"),
-        ],
-    ),
-    (
-        7256,
-        &[
-            (3, "The Elven Village"),
-            (4, "The Dark Elven Village"),
-            (5, "The Village of Gludin"),
-            (6, "The Town of Dion"),
-            (7, "Orc Village"),
-            (8, "Dwarven Village"),
-            (88, "Windawood Manor"),
-            (89, "Southern Pathway to the Wasteland"),
-        ],
-    ),
-    (
-        7320,
-        &[
-            (9, "Talking Island Village"),
-            (10, "The Elven Village"),
-            (11, "The Dark Elven Village"),
-            (12, "The Town of Gludio"),
-            (7, "Orc Village"),
-            (8, "Dwarven Village"),
-            (13, "The Southern Entrance of the Wastelands"),
-            (90, "Abandoned Camp"),
-            (91, "Fellmere Harvest Grounds"),
-            (92, "Langk Lizardman Dwelling"),
-        ],
-    ),
-    (
-        7540,
-        &[
-            (16, "The Village of Gludin"),
-            (17, "The Northeast Coast"),
-            (418, "Entrance to the Abandoned Coal Mines"),
-            (419, "Entrance to the Mithril Mines"),
-        ],
-    ),
-    (
-        7576,
-        &[
-            (16, "The Village of Gludin"),
-            (93, "Immortal Plateau, Northern Region"),
-            (94, "Immortal Plateau, Southern Region"),
-            (96, "Frozen Waterfall"),
-            (471, "Entrance to the Cave of Trials"),
-        ],
-    ),
-];
-
 use l2_siege_core::seven_signs::DIAMOND_EXCHANGE_NPCS;
 
-const CRUMA_DESTINATIONS: &[(u32, i32, i32, i32)] = &[
-    (21, 17724, 114004, -11672),
-    (22, 17192, 114178, -3439),
-    (23, 17730, 108301, -9057),
-    (24, 17714, 107923, -11850),
-    (55, 17719, 115590, -6584),
-    (57, 17719, 115590, -6584),
-];
-
-const CRUMA_ROUTES: &[(u32, &str, &[(u32, &str)])] = &[
-    (7483, "Gatekeeper Mozella", &[(21, "Teleport into the tower")]),
-    (7484, "Gatekeeper Ponti", &[(22, "Return to the ground")]),
-    (7485, "Gatekeeper Capella", &[(24, "Return to the 1st floor")]),
-    (7486, "Gatekeeper Hanna", &[(55, "Go to the 3rd floor")]),
-    (7487, "Gatekeeper Penelope", &[(23, "Teleport to the 2nd floor")]),
-    (
-        12053,
-        "Teleport Cube",
-        &[(57, "Return to the 3rd floor"), (22, "Go above ground")],
-    ),
-];
-
-struct ZigguratEndpoint {
+pub(super) fn gatekeeper_destination(
+    teleports: &crate::data_loader::TeleportCatalog,
     npc_id: u32,
-    dungeon_name: &'static str,
-    outside: bool,
-    loc_x: i32,
-    loc_y: i32,
-    loc_z: i32,
-}
-
-const ZIGGURAT_ENDPOINTS: &[ZigguratEndpoint] = &[
-    ZigguratEndpoint { npc_id: 8095, dungeon_name: "Necropolis of Sacrifice", outside: true, loc_x: -41570, loc_y: 209785, loc_z: -5089 },
-    ZigguratEndpoint { npc_id: 8103, dungeon_name: "Necropolis of Sacrifice", outside: false, loc_x: -41567, loc_y: 209292, loc_z: -5091 },
-    ZigguratEndpoint { npc_id: 8096, dungeon_name: "Necropolis of Pilgrims", outside: true, loc_x: 45251, loc_y: 123890, loc_z: -5415 },
-    ZigguratEndpoint { npc_id: 8104, dungeon_name: "Necropolis of Pilgrims", outside: false, loc_x: 45250, loc_y: 124366, loc_z: -5417 },
-    ZigguratEndpoint { npc_id: 8097, dungeon_name: "Necropolis of Worshipers", outside: true, loc_x: 111273, loc_y: 174015, loc_z: -5417 },
-    ZigguratEndpoint { npc_id: 8105, dungeon_name: "Necropolis of Worshipers", outside: false, loc_x: 110818, loc_y: 174010, loc_z: -5443 },
-    ZigguratEndpoint { npc_id: 8098, dungeon_name: "Necropolis of Patriots", outside: true, loc_x: -21726, loc_y: 77385, loc_z: -5177 },
-    ZigguratEndpoint { npc_id: 8106, dungeon_name: "Necropolis of Patriots", outside: false, loc_x: -22197, loc_y: 77369, loc_z: -5177 },
-    ZigguratEndpoint { npc_id: 8099, dungeon_name: "Necropolis of Ascetics", outside: true, loc_x: -52254, loc_y: 79103, loc_z: -4743 },
-    ZigguratEndpoint { npc_id: 8107, dungeon_name: "Necropolis of Ascetics", outside: false, loc_x: -52716, loc_y: 79106, loc_z: -4745 },
-    ZigguratEndpoint { npc_id: 8100, dungeon_name: "Necropolis of Martyrs", outside: true, loc_x: 118308, loc_y: 132800, loc_z: -4833 },
-    ZigguratEndpoint { npc_id: 8108, dungeon_name: "Necropolis of Martyrs", outside: false, loc_x: 117793, loc_y: 132810, loc_z: -4835 },
-    ZigguratEndpoint { npc_id: 8101, dungeon_name: "Necropolis of Saints", outside: true, loc_x: 83000, loc_y: 209213, loc_z: -5443 },
-    ZigguratEndpoint { npc_id: 8109, dungeon_name: "Necropolis of Saints", outside: false, loc_x: 82608, loc_y: 209225, loc_z: -5443 },
-    ZigguratEndpoint { npc_id: 8102, dungeon_name: "Necropolis of the Disciples", outside: true, loc_x: 172251, loc_y: -17605, loc_z: -4903 },
-    ZigguratEndpoint { npc_id: 8110, dungeon_name: "Necropolis of the Disciples", outside: false, loc_x: 171902, loc_y: -17595, loc_z: -4905 },
-    ZigguratEndpoint { npc_id: 8114, dungeon_name: "Catacomb of the Heretics", outside: true, loc_x: 43050, loc_y: 143933, loc_z: -5383 },
-    ZigguratEndpoint { npc_id: 8120, dungeon_name: "Catacomb of the Heretics", outside: false, loc_x: 42514, loc_y: 143917, loc_z: -5385 },
-    ZigguratEndpoint { npc_id: 8115, dungeon_name: "Catacomb of the Branded", outside: true, loc_x: 46217, loc_y: 170290, loc_z: -4983 },
-    ZigguratEndpoint { npc_id: 8121, dungeon_name: "Catacomb of the Branded", outside: false, loc_x: 45770, loc_y: 170299, loc_z: -4985 },
-    ZigguratEndpoint { npc_id: 8116, dungeon_name: "Catacomb of the Apostate", outside: true, loc_x: 78042, loc_y: 78404, loc_z: -5128 },
-    ZigguratEndpoint { npc_id: 8122, dungeon_name: "Catacomb of the Apostate", outside: false, loc_x: 77225, loc_y: 78362, loc_z: -5119 },
-    ZigguratEndpoint { npc_id: 8117, dungeon_name: "Catacomb of the Witch", outside: true, loc_x: 140404, loc_y: 79678, loc_z: -5431 },
-    ZigguratEndpoint { npc_id: 8123, dungeon_name: "Catacomb of the Witch", outside: false, loc_x: 139965, loc_y: 79678, loc_z: -5433 },
-    ZigguratEndpoint { npc_id: 8118, dungeon_name: "Catacomb of Dark Omens", outside: true, loc_x: -19500, loc_y: 13508, loc_z: -4905 },
-    ZigguratEndpoint { npc_id: 8124, dungeon_name: "Catacomb of Dark Omens", outside: false, loc_x: -19931, loc_y: 13502, loc_z: -4905 },
-    ZigguratEndpoint { npc_id: 8119, dungeon_name: "Catacomb of the Forbidden Path", outside: true, loc_x: 113865, loc_y: 84543, loc_z: -6545 },
-    ZigguratEndpoint { npc_id: 8125, dungeon_name: "Catacomb of the Forbidden Path", outside: false, loc_x: 113429, loc_y: 84540, loc_z: -6545 },
-];
-
-#[inline]
-fn gatekeeper_price(dest_id: u32) -> Option<(i32, i32, i32, i64)> {
-    DESTINATIONS
-        .iter()
-        .find(|&&(id, _, _, _, _)| id == dest_id)
-        .map(|&(_, x, y, z, price)| (x, y, z, price))
-}
-
-pub(super) fn gatekeeper_destination(npc_id: u32, dest_id: u32) -> Option<GatekeeperDestination> {
-    let (_, rows) = GATEKEEPER_LISTS.iter().find(|&&(id, _)| id == npc_id)?;
-    if !rows.iter().any(|&(candidate, _)| candidate == dest_id) {
-        return None;
-    }
-    let (loc_x, loc_y, loc_z, price) = gatekeeper_price(dest_id)?;
+    dest_id: u32,
+) -> Option<GatekeeperDestination> {
+    let dest = teleports.town_gatekeeper(npc_id)?.destination(dest_id)?;
     Some(GatekeeperDestination {
-        loc_x,
-        loc_y,
-        loc_z,
-        price,
+        loc_x: dest.loc_x,
+        loc_y: dest.loc_y,
+        loc_z: dest.loc_z,
+        price: dest.price,
     })
 }
 
-pub(super) fn gatekeeper_html(npc_id: u32) -> Option<String> {
-    let (_, rows) = GATEKEEPER_LISTS.iter().find(|&&(id, _)| id == npc_id)?;
+pub(super) fn gatekeeper_html(
+    teleports: &crate::data_loader::TeleportCatalog,
+    npc_id: u32,
+) -> Option<String> {
+    let gk = teleports.town_gatekeeper(npc_id)?;
     let mut links = String::new();
-    for &(id, label) in *rows {
-        let (_, _, _, price) = gatekeeper_price(id)?;
-        if price > 0 {
+    for dest in &gk.destinations {
+        let label = super::npc_dialog::html_esc(&dest.name);
+        if dest.price > 0 {
             links.push_str(&format!(
-                r#"<a action="bypass -h gatekeeper-teleport {id}" msg="811;{label}">{label} - {price} Adena</a><br1>"#
+                r#"<a action="bypass -h gatekeeper-teleport {}" msg="811;{label}">{label} - {} Adena</a><br1>"#,
+                dest.id, dest.price
             ));
         } else {
             links.push_str(&format!(
-                r#"<a action="bypass -h gatekeeper-teleport {id}" msg="811;{label}">{label}</a><br1>"#
+                r#"<a action="bypass -h gatekeeper-teleport {}" msg="811;{label}">{label}</a><br1>"#,
+                dest.id
             ));
         }
     }
@@ -559,11 +143,79 @@ pub(super) fn gatekeeper_html(npc_id: u32) -> Option<String> {
     ))
 }
 
-pub(super) fn gatekeeper_menu(npc_id: u32, has_quest: bool, is_noble: bool) -> Option<String> {
-    if !GATEKEEPER_LISTS.iter().any(|&(id, _)| id == npc_id) {
-        return None;
+const KETRA_NORMAL_ALLIANCE_MARKS: &[u32] = &[7214, 7215];
+const KETRA_SPECIAL_ALLIANCE_MARKS: &[u32] = &[7215];
+const VARKA_NORMAL_ALLIANCE_MARKS: &[u32] = &[7224, 7225];
+const VARKA_SPECIAL_ALLIANCE_MARKS: &[u32] = &[7225];
+
+/// Returns alliance mark item IDs authorizing normal `Position` teleports (Lv4+).
+const fn normal_alliance_marks(npc_id: u32) -> Option<&'static [u32]> {
+    match npc_id {
+        8376 => Some(KETRA_NORMAL_ALLIANCE_MARKS),
+        8383 => Some(VARKA_NORMAL_ALLIANCE_MARKS),
+        _ => None,
     }
-    let noblesse = if is_noble {
+}
+
+/// Returns alliance mark item IDs authorizing `PositionForFriend` teleports (Lv5).
+const fn friend_alliance_marks(npc_id: u32) -> Option<&'static [u32]> {
+    match npc_id {
+        8376 => Some(KETRA_SPECIAL_ALLIANCE_MARKS),
+        8383 => Some(VARKA_SPECIAL_ALLIANCE_MARKS),
+        _ => None,
+    }
+}
+
+fn has_any_mark(
+    store: &Arc<Mutex<WorldStore>>,
+    char_id: i64,
+    npc_id: u32,
+    marks: &[u32],
+) -> bool {
+    let Ok(st) = store.lock() else {
+        eprintln!("l2-server: store lock poisoned while checking alliance mark for npc {npc_id}");
+        return false;
+    };
+    st.character_by_id(char_id).is_some_and(|ch| {
+        ch.items
+            .iter()
+            .any(|it| marks.contains(&it.self_id) && it.amount >= 1)
+    })
+}
+
+fn has_normal_alliance_access(
+    store: &Arc<Mutex<WorldStore>>,
+    char_id: i64,
+    npc_id: u32,
+) -> bool {
+    let Some(marks) = normal_alliance_marks(npc_id) else {
+        return true;
+    };
+    has_any_mark(store, char_id, npc_id, marks)
+}
+
+fn has_friend_alliance_mark(store: &Arc<Mutex<WorldStore>>, char_id: i64, npc_id: u32) -> bool {
+    let Some(marks) = friend_alliance_marks(npc_id) else {
+        return false;
+    };
+    has_any_mark(store, char_id, npc_id, marks)
+}
+
+pub(super) fn gatekeeper_menu(
+    teleports: &crate::data_loader::TeleportCatalog,
+    npc_id: u32,
+    has_quest: bool,
+    is_noble: bool,
+    has_normal_access: bool,
+    has_friend_access: bool,
+) -> Option<String> {
+    teleports.town_gatekeeper(npc_id)?;
+    let normal = if has_normal_access {
+        r#"<a action="bypass -h gatekeeper-teleport">Teleport</a><br1>"#
+    } else {
+        ""
+    };
+    let noblesse = if is_noble && has_normal_access {
         r#"<a action="bypass -h gatekeeper-teleport noblesse-list">Noblesse Only Teleport</a><br1>"#
     } else {
         ""
@@ -578,36 +230,96 @@ pub(super) fn gatekeeper_menu(npc_id: u32, has_quest: bool, is_noble: bool) -> O
     } else {
         ""
     };
+    let friend = if has_friend_access
+        && teleports
+            .special_teleporter(npc_id, "PositionForFriend")
+            .is_some()
+    {
+        r#"<a action="bypass -h gatekeeper-teleport friend-list">Alliance Teleport</a><br1>"#
+    } else {
+        ""
+    };
     Some(format!(
-        r#"<html><body>How can I help you?<br><br><a action="bypass -h gatekeeper-teleport">Teleport</a><br1>{noblesse}{diamonds}{quest}</body></html>"#
+        r#"<html><body>How can I help you?<br><br>{normal}{friend}{noblesse}{diamonds}{quest}</body></html>"#
     ))
 }
 
-pub(super) fn cruma_tower_html(npc_id: u32) -> Option<String> {
-    let (_, name, routes) = CRUMA_ROUTES.iter().find(|&&(id, _, _)| id == npc_id)?;
+fn special_teleporter_list_html(
+    teleports: &crate::data_loader::TeleportCatalog,
+    npc_id: u32,
+    list: &str,
+    include_adventurer_link: bool,
+    has_quest: bool,
+) -> Option<String> {
+    let def = teleports.special_teleporter(npc_id, list)?;
     let mut links = String::new();
-    for &(teleport_id, label) in *routes {
+    for route in &def.routes {
+        let label = super::npc_dialog::html_esc(&route.name);
+        if let Some(_item_id) = route.item_id {
+            links.push_str(&format!(
+                r#"<a action="bypass -h gatekeeper-teleport special-{list}-{}" msg="811;{label}">{label}</a><br1>"#,
+                route.id
+            ));
+        } else if route.price > 0 {
+            links.push_str(&format!(
+                r#"<a action="bypass -h gatekeeper-teleport special-{list}-{}" msg="811;{label}">{label} - {} Adena</a><br1>"#,
+                route.id, route.price
+            ));
+        } else {
+            links.push_str(&format!(
+                r#"<a action="bypass -h gatekeeper-teleport special-{list}-{}" msg="811;{label}">{label}</a><br1>"#,
+                route.id
+            ));
+        }
+    }
+    if include_adventurer_link && def.category == "adventurer_agent" {
+        links.push_str(
+            r#"<br><a action="bypass -h adventurer">Raid Boss &amp; Adventure Info</a><br1>"#,
+        );
+    }
+    if has_quest {
         links.push_str(&format!(
-            r#"<a action="bypass -h cruma-tower-teleport {teleport_id}">{label}</a><br>"#
+            r#"<br><a action="bypass -h html {npc_id}-quest">Quest</a><br1>"#
         ));
     }
-    Some(format!("<html><body>{name}:<br>{links}</body></html>"))
+    Some(format!(
+        "<html><body>Region where teleporting is possible<br>{links}<br></body></html>"
+    ))
 }
 
-pub(super) fn cruma_tower_destination(npc_id: u32, teleport_id: u32) -> Option<GatekeeperDestination> {
-    let (_, _, routes) = CRUMA_ROUTES.iter().find(|&&(id, _, _)| id == npc_id)?;
-    if !routes.iter().any(|&(route_id, _)| route_id == teleport_id) {
-        return None;
+pub(super) fn cruma_tower_html(
+    teleports: &crate::data_loader::TeleportCatalog,
+    npc_id: u32,
+) -> Option<String> {
+    let gk = teleports.cruma_gatekeeper(npc_id)?;
+    let title = super::npc_dialog::html_esc(&gk.title);
+    let mut links = String::new();
+    for route in &gk.routes {
+        let label = super::npc_dialog::html_esc(&route.name);
+        links.push_str(&format!(
+            r#"<a action="bypass -h cruma-tower-teleport {}">{label}</a><br>"#,
+            route.id
+        ));
     }
-    CRUMA_DESTINATIONS
+    Some(format!("<html><body>{title}:<br>{links}</body></html>"))
+}
+
+pub(super) fn cruma_tower_destination(
+    teleports: &crate::data_loader::TeleportCatalog,
+    npc_id: u32,
+    teleport_id: u32,
+) -> Option<GatekeeperDestination> {
+    let route = teleports
+        .cruma_gatekeeper(npc_id)?
+        .routes
         .iter()
-        .find(|&&(id, _, _, _)| id == teleport_id)
-        .map(|&(_, loc_x, loc_y, loc_z)| GatekeeperDestination {
-            loc_x,
-            loc_y,
-            loc_z,
-            price: 0,
-        })
+        .find(|r| r.id == teleport_id)?;
+    Some(GatekeeperDestination {
+        loc_x: route.loc_x,
+        loc_y: route.loc_y,
+        loc_z: route.loc_z,
+        price: route.price,
+    })
 }
 
 #[inline]
@@ -623,61 +335,89 @@ fn is_grand_boss_alive(state: &WorldState, boss_id: u32) -> bool {
 }
 
 #[derive(Clone, Copy)]
-struct GrandBossLairEntry {
-    boss_id: u32,
-    stone_id: u32,
-    stone_name: &'static str,
-    npc_title: &'static str,
-    boss_name: &'static str,
-    lair_name: &'static str,
-    dest: (i32, i32, i32),
+struct NobleCharge {
+    loc_x: i32,
+    loc_y: i32,
+    loc_z: i32,
+    item_id: u32,
+    item_name: &'static str,
+    cost: i64,
+    insufficient_html: &'static str,
 }
 
-fn grand_boss_lair_entry(npc_self_id: u32, raw_dest: &str) -> Option<GrandBossLairEntry> {
-    match (npc_self_id, raw_dest) {
-        (12_250, "antharas") => Some(GrandBossLairEntry {
-            boss_id: l2_world_data::spawn::ANTHARAS_SELF_ID,
-            stone_id: 3865,
-            stone_name: "Portal Stone",
-            npc_title: "Heart of Warding",
-            boss_name: "Antharas",
-            lair_name: "Antharas' Lair",
-            dest: (173_826, 115_333, -7_708),
-        }),
-        (8_540, "valakas") => Some(GrandBossLairEntry {
-            boss_id: l2_world_data::spawn::VALAKAS_SELF_ID,
-            stone_id: 7267,
-            stone_name: "Floating Stone",
-            npc_title: "Watcher of Valakas Klein",
-            boss_name: "Valakas",
-            lair_name: "Valakas' Lair",
-            dest: (212_552, -114_842, -1_632),
-        }),
-        _ => None,
+fn resolve_noble_charge(
+    teleports: &crate::data_loader::TeleportCatalog,
+    npc_id: u32,
+    raw_dest: &str,
+) -> Option<NobleCharge> {
+    let gk = teleports.town_gatekeeper(npc_id)?;
+    let rest = raw_dest.strip_prefix("noble-")?;
+    if let Some(tail) = rest.strip_prefix("pass-") {
+        let (cat, id_str) = tail.split_once('-')?;
+        let id = id_str.parse::<u32>().ok()?;
+        let dest = gk.noblesse_list(cat)?.iter().find(|d| d.id == id)?;
+        return Some(NobleCharge {
+            loc_x: dest.loc_x,
+            loc_y: dest.loc_y,
+            loc_z: dest.loc_z,
+            item_id: dest.pass_item_id,
+            item_name: "Noblesse Gate Pass",
+            cost: dest.pass_cost,
+            insufficient_html: "<html><body>You do not have enough Noblesse Gate Passes.</body></html>",
+        });
     }
+    if let Some(tail) = rest.strip_prefix("adena-") {
+        let (cat, id_str) = tail.split_once('-')?;
+        let id = id_str.parse::<u32>().ok()?;
+        let dest = gk.noblesse_list(cat)?.iter().find(|d| d.id == id)?;
+        return Some(NobleCharge {
+            loc_x: dest.loc_x,
+            loc_y: dest.loc_y,
+            loc_z: dest.loc_z,
+            item_id: ADENA_ITEM_ID,
+            item_name: "Adena",
+            cost: dest.adena_price,
+            insufficient_html: "<html><body>You do not have enough Adena.</body></html>",
+        });
+    }
+    let id = rest.parse::<u32>().ok()?;
+    let dest = teleports.legacy_noblesse_by_id(id)?;
+    Some(NobleCharge {
+        loc_x: dest.loc_x,
+        loc_y: dest.loc_y,
+        loc_z: dest.loc_z,
+        item_id: dest.pass_item_id,
+        item_name: "Noblesse Gate Pass",
+        cost: dest.pass_cost,
+        insufficient_html: "<html><body>You do not have enough Noblesse Gate Passes.</body></html>",
+    })
 }
 
-pub(super) fn seven_signs_dungeon_html(npc_id: u32) -> Option<String> {
-    if npc_id == 12_250 {
-        return Some(
-            "<html><body>Heart of Warding:<br>\
-             A faint glow pulses from the stone guarding the entrance to Antharas' Lair.<br><br>\
-             <a action=\"bypass -h gatekeeper-teleport antharas\">Enter Antharas' Lair</a>\
-             </body></html>"
-                .to_string(),
-        );
+pub(super) fn seven_signs_dungeon_html(
+    teleports: &crate::data_loader::TeleportCatalog,
+    npc_id: u32,
+) -> Option<String> {
+    if let Some(lair) = teleports.grand_boss_lair_by_npc(npc_id) {
+        let quest_link = if npc_id == 8_540 {
+            format!("<br><a action=\"bypass -h html {npc_id}-quest\">Quest</a>")
+        } else {
+            String::new()
+        };
+        let intro = if npc_id == 12_250 {
+            "A faint glow pulses from the stone guarding the entrance to Antharas' Lair."
+        } else {
+            "The flames beyond this passage belong to Valakas, the Fire Dragon."
+        };
+        return Some(format!(
+            "<html><body>{}:<br>{intro}<br><br>\
+             <a action=\"bypass -h gatekeeper-teleport {}\">Enter {}</a>{quest_link}\
+             </body></html>",
+            super::npc_dialog::html_esc(&lair.npc_title),
+            super::npc_dialog::html_esc(&lair.key),
+            super::npc_dialog::html_esc(&lair.lair_name),
+        ));
     }
-    if npc_id == 8_540 {
-        return Some(
-            "<html><body>Watcher of Valakas Klein:<br>\
-             The flames beyond this passage belong to Valakas, the Fire Dragon.<br><br>\
-             <a action=\"bypass -h gatekeeper-teleport valakas\">Enter Valakas' Lair</a><br>\
-             <a action=\"bypass -h html 8540-quest\">Quest</a>\
-             </body></html>"
-                .to_string(),
-        );
-    }
-    let ep = ZIGGURAT_ENDPOINTS.iter().find(|e| e.npc_id == npc_id)?;
+    let ep = teleports.ziggurat(npc_id)?;
     let action = if ep.outside {
         "Enter the Forbidden Sanctum"
     } else {
@@ -691,7 +431,7 @@ pub(super) fn seven_signs_dungeon_html(npc_id: u32) -> Option<String> {
          <a action=\"bypass -h seven-signs-dungeon-teleport\">{action}</a><br>\
          <a action=\"bypass -h html {npc_id}-quest\">Quest</a>\
          </body></html>",
-        ep.dungeon_name
+        super::npc_dialog::html_esc(&ep.dungeon_name)
     ))
 }
 
@@ -905,7 +645,7 @@ pub(super) fn teleport_to_with_deps(
     let _ = super::vehicles::on_player_teleported(state, conn_id, outbound);
     super::trade::cancel_active_trade_for_char(state, char_id, outbound);
 
-    let tp_pkt = encode_teleport_to_location(char_id as i32, loc_x, loc_y, loc_z, head);
+    let tp_pkt = encode_teleport_to_location(char_id as i32, loc_x, loc_y, loc_z, false);
     broadcast_to_player_and_viewers(state, conn_id, &tp_pkt, outbound);
 
     let moved_summon = begin_summon_travel(state, char_id, outbound);
@@ -1042,6 +782,7 @@ pub(super) fn teleport_to_with_deps(
 /// Handles gatekeeper greetings (`NpcTalk.js` lines 53-81 & 112-119).
 /// Returns `true` when `npc_self_id` is handled as a gatekeeper/teleporter.
 pub(super) fn on_npc_talk_teleport(
+    world_data: &LoadedWorldData,
     _store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     conn_id: u64,
@@ -1049,23 +790,58 @@ pub(super) fn on_npc_talk_teleport(
     npc_self_id: u32,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
-    if let Some(html) = cruma_tower_html(npc_self_id) {
+    if let Some(html) = cruma_tower_html(&world_data.teleports, npc_self_id) {
         send_npc_html(&mut state.sessions, conn_id, npc_object_id, &html, outbound);
         return true;
     }
-    if let Some(html) = seven_signs_dungeon_html(npc_self_id) {
+    if let Some(html) = seven_signs_dungeon_html(&world_data.teleports, npc_self_id) {
         send_npc_html(&mut state.sessions, conn_id, npc_object_id, &html, outbound);
         return true;
     }
-    if gatekeeper_html(npc_self_id).is_some() {
+    if gatekeeper_html(&world_data.teleports, npc_self_id).is_some() {
         let has_quest = super::quests::handles_npc(npc_self_id);
-        let is_noble = state
+        let char_id_opt = state
             .sessions
             .get(&conn_id)
-            .and_then(|s| s.actor.as_ref())
-            .is_some_and(|a| super::olympiad::is_noblesse(state, a.char_id));
-        if let Some(menu) = gatekeeper_menu(npc_self_id, has_quest, is_noble) {
+            .and_then(|s| s.actor.as_ref().map(|a| a.char_id));
+        let is_noble = char_id_opt.is_some_and(|cid| super::olympiad::is_noblesse(state, cid));
+        let has_normal_access = if normal_alliance_marks(npc_self_id).is_some() {
+            char_id_opt.is_some_and(|cid| has_normal_alliance_access(_store, cid, npc_self_id))
+        } else {
+            true
+        };
+        let has_friend_access = world_data
+            .teleports
+            .special_teleporter(npc_self_id, "PositionForFriend")
+            .is_some()
+            && char_id_opt
+                .is_some_and(|cid| has_friend_alliance_mark(_store, cid, npc_self_id));
+        if let Some(menu) = gatekeeper_menu(
+            &world_data.teleports,
+            npc_self_id,
+            has_quest,
+            is_noble,
+            has_normal_access,
+            has_friend_access,
+        ) {
             send_npc_html(&mut state.sessions, conn_id, npc_object_id, &menu, outbound);
+            return true;
+        }
+    }
+    if let Some(lists) = world_data
+        .teleports
+        .special_teleporters_for_npc(npc_self_id)
+        && let Some(first) = lists.first()
+    {
+        let has_quest = super::quests::handles_npc(npc_self_id);
+        if let Some(html) = special_teleporter_list_html(
+            &world_data.teleports,
+            npc_self_id,
+            &first.list,
+            true,
+            has_quest,
+        ) {
+            send_npc_html(&mut state.sessions, conn_id, npc_object_id, &html, outbound);
             return true;
         }
     }
@@ -1101,19 +877,41 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
         return;
     };
 
+    let teleports = &runtime.world_data.teleports;
+
     let Some(raw_dest) = parts.get(1).copied().filter(|s| !s.is_empty()) else {
-        if let Some(html) = gatekeeper_html(talk.self_id) {
+        if !has_normal_alliance_access(&runtime.store, char_id, talk.self_id) {
+            send_npc_html(
+                &mut state.sessions,
+                conn_id,
+                talk.object_id,
+                "<html><body>You must hold a valid alliance mark to use this teleport service.</body></html>",
+                outbound,
+            );
+            return;
+        }
+        if let Some(html) = gatekeeper_html(teleports, talk.self_id) {
             send_npc_html(&mut state.sessions, conn_id, talk.object_id, &html, outbound);
         }
         return;
     };
 
     if raw_dest == "noblesse-list" {
-        if !GATEKEEPER_LISTS.iter().any(|&(id, _)| id == talk.self_id)
+        if teleports.town_gatekeeper(talk.self_id).is_none()
             || has_nearby_talk_npc(state, conn_id) != Some((talk.object_id, talk.self_id))
         {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        if !has_normal_alliance_access(&runtime.store, char_id, talk.self_id) {
+            send_npc_html(
+                &mut state.sessions,
+                conn_id,
+                talk.object_id,
+                "<html><body>You must hold a valid alliance mark to use this teleport service.</body></html>",
+                outbound,
+            );
             return;
         }
         if !super::olympiad::is_noblesse(state, char_id) {
@@ -1128,32 +926,247 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
-        let html = noblesse_teleport_html();
+        let html = noblesse_teleport_html(teleports, talk.self_id);
         send_npc_html(&mut state.sessions, conn_id, talk.object_id, &html, outbound);
         return;
     }
 
-    let noble_dest = raw_dest.strip_prefix("noble-").and_then(|s| {
-        if !GATEKEEPER_LISTS.iter().any(|&(id, _)| id == talk.self_id) {
-            return None;
+    if let Some(sub) = raw_dest.strip_prefix("noblesse-") {
+        let Some((cat, pay_mode)) = sub.split_once('-') else {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        };
+        if has_nearby_talk_npc(state, conn_id) != Some((talk.object_id, talk.self_id)) {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
         }
-        let id = s.parse::<u32>().ok()?;
-        NOBLESSE_DESTINATIONS.iter().copied().find(|&(did, _, _, _, _, _)| did == id)
-    });
-    if raw_dest.starts_with("noble-") && noble_dest.is_none() {
+        if !has_normal_alliance_access(&runtime.store, char_id, talk.self_id) {
+            send_npc_html(
+                &mut state.sessions,
+                conn_id,
+                talk.object_id,
+                "<html><body>You must hold a valid alliance mark to use this teleport service.</body></html>",
+                outbound,
+            );
+            return;
+        }
+        if !super::olympiad::is_noblesse(state, char_id) {
+            send_npc_html(
+                &mut state.sessions,
+                conn_id,
+                talk.object_id,
+                "<html><body>Only Noblesse characters may use this teleport service.</body></html>",
+                outbound,
+            );
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        let Some(html) = noblesse_category_html(teleports, talk.self_id, cat, pay_mode) else {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        };
+        send_npc_html(&mut state.sessions, conn_id, talk.object_id, &html, outbound);
+        return;
+    }
+
+    if raw_dest == "friend-list" {
+        if has_nearby_talk_npc(state, conn_id) != Some((talk.object_id, talk.self_id)) {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        if !has_friend_alliance_mark(&runtime.store, char_id, talk.self_id) {
+            send_npc_html(
+                &mut state.sessions,
+                conn_id,
+                talk.object_id,
+                "<html><body>You must hold a valid alliance mark to use this teleport service.</body></html>",
+                outbound,
+            );
+            return;
+        }
+        let Some(html) =
+            special_teleporter_list_html(teleports, talk.self_id, "PositionForFriend", false, false)
+        else {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        };
+        send_npc_html(&mut state.sessions, conn_id, talk.object_id, &html, outbound);
+        return;
+    }
+
+    if let Some(rest) = raw_dest.strip_prefix("special-") {
+        if has_nearby_talk_npc(state, conn_id) != Some((talk.object_id, talk.self_id)) {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        if refuse_karma_teleport(state, conn_id, outbound) {
+            return;
+        }
+        let is_alive = state
+            .hot_world
+            .get_entity(char_id as u32)
+            .is_some_and(|s| (s.flags & FLAG_ALIVE) != 0);
+        if !is_alive || super::olympiad::is_olympiad_locked(state, char_id) {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        let Some((list_name, raw_id)) = rest.rsplit_once('-') else {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        };
+        let Some(route_id) = raw_id.parse::<u32>().ok() else {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        };
+        let Some((_def, route)) = teleports.special_route(talk.self_id, list_name, route_id)
+        else {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        };
+        if list_name == "PositionForFriend"
+            && !has_friend_alliance_mark(&runtime.store, char_id, talk.self_id)
+        {
+            send_npc_html(
+                &mut state.sessions,
+                conn_id,
+                talk.object_id,
+                "<html><body>You must hold a valid alliance mark to use this teleport service.</body></html>",
+                outbound,
+            );
+            return;
+        }
+        let route = route.clone();
+        if !coords_within_world_bounds(route.loc_x, route.loc_y, route.loc_z) {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        let (charge_item_id, charge_cost, charge_name) = if let Some(iid) = route.item_id {
+            let item_name = runtime
+                .world_data
+                .item_wire
+                .get(&iid)
+                .map(|w| w.name.clone())
+                .unwrap_or_else(|| format!("Item {iid}"));
+            (iid, route.item_count, item_name)
+        } else {
+            (ADENA_ITEM_ID, route.price, "Adena".to_string())
+        };
+        if charge_cost > 0 {
+            let consumed = match runtime.store.lock() {
+                Ok(mut st) => st
+                    .consume_item_atomic(char_id, charge_item_id, charge_cost)
+                    .is_ok(),
+                Err(err) => {
+                    eprintln!(
+                        "l2-server: store lock poisoned while charging special teleport for char {char_id} (npc {}, item {charge_item_id} x{charge_cost}): {err}",
+                        talk.self_id
+                    );
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                    return;
+                }
+            };
+            if !consumed {
+                let speak = encode_speak(
+                    char_id as i32,
+                    0,
+                    &actor_name,
+                    &format!("You do not have enough {charge_name}."),
+                );
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &speak, outbound);
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+            refresh_actor_equipment_and_stats(
+                &runtime.world_data,
+                &runtime.store,
+                state,
+                conn_id,
+                false,
+                false,
+                true,
+                outbound,
+            );
+        }
+        if !teleport_to(
+            runtime,
+            state,
+            conn_id,
+            route.loc_x,
+            route.loc_y,
+            route.loc_z,
+            head,
+            false,
+            outbound,
+        ) {
+            if charge_cost > 0 {
+                match runtime.store.lock() {
+                    Ok(mut st) => {
+                        let refund = crate::persistence::AddItemSpec {
+                            self_id: charge_item_id,
+                            name: charge_name,
+                            amount: charge_cost,
+                            enchant: 0,
+                            slot: 0,
+                            stackable: true,
+                        };
+                        if let Err(err) = st.add_item(char_id, refund) {
+                            eprintln!(
+                                "special teleport refund failed for char {char_id} (item {charge_item_id} x{charge_cost}): {err}"
+                            );
+                        }
+                    }
+                    Err(err) => {
+                        eprintln!(
+                            "special teleport refund lock poisoned for char {char_id} (item {charge_item_id} x{charge_cost}): {err}"
+                        );
+                    }
+                }
+                refresh_actor_equipment_and_stats(
+                    &runtime.world_data,
+                    &runtime.store,
+                    state,
+                    conn_id,
+                    false,
+                    false,
+                    true,
+                    outbound,
+                );
+            }
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        }
+        return;
+    }
+
+    let noble_charge = resolve_noble_charge(teleports, talk.self_id, raw_dest);
+    if raw_dest.starts_with("noble-") && noble_charge.is_none() {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
     }
 
-    let lair_entry = grand_boss_lair_entry(talk.self_id, raw_dest);
-    let opt_dest = if lair_entry.is_some() || noble_dest.is_some() {
+    let lair_entry = teleports.grand_boss_lair_by_key(talk.self_id, raw_dest);
+    let opt_dest = if lair_entry.is_some() || noble_charge.is_some() {
         None
     } else {
         let Some(dest) = raw_dest
             .parse::<u32>()
             .ok()
-            .and_then(|id| gatekeeper_destination(talk.self_id, id))
+            .and_then(|id| gatekeeper_destination(teleports, talk.self_id, id))
         else {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -1182,7 +1195,17 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
         return;
     }
 
-    if let Some((_, _label, nx, ny, nz, pass_cost)) = noble_dest {
+    if let Some(charge) = noble_charge {
+        if !has_normal_alliance_access(&runtime.store, char_id, talk.self_id) {
+            send_npc_html(
+                &mut state.sessions,
+                conn_id,
+                talk.object_id,
+                "<html><body>You must hold a valid alliance mark to use this teleport service.</body></html>",
+                outbound,
+            );
+            return;
+        }
         if !super::olympiad::is_noblesse(state, char_id) {
             send_npc_html(
                 &mut state.sessions,
@@ -1195,39 +1218,86 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
-        if !coords_within_world_bounds(nx, ny, nz) {
+        if !coords_within_world_bounds(charge.loc_x, charge.loc_y, charge.loc_z) {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
-        let charged = runtime
-            .store
-            .lock()
-            .ok()
-            .is_some_and(|mut st| st.consume_item_atomic(char_id, NOBLESSE_GATE_PASS_ID, pass_cost).is_ok());
-        if !charged {
-            send_npc_html(
-                &mut state.sessions,
+        if charge.cost > 0 {
+            let charged = runtime.store.lock().ok().is_some_and(|mut st| {
+                st.consume_item_atomic(char_id, charge.item_id, charge.cost)
+                    .is_ok()
+            });
+            if !charged {
+                send_npc_html(
+                    &mut state.sessions,
+                    conn_id,
+                    talk.object_id,
+                    charge.insufficient_html,
+                    outbound,
+                );
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+            refresh_actor_equipment_and_stats(
+                &runtime.world_data,
+                &runtime.store,
+                state,
                 conn_id,
-                talk.object_id,
-                "<html><body>You do not have enough Noblesse Gate Passes.</body></html>",
+                false,
+                false,
+                true,
                 outbound,
             );
-            let fail = encode_action_failed();
-            queue_send(&mut state.sessions, conn_id, &fail, outbound);
-            return;
         }
-        refresh_actor_equipment_and_stats(
-            &runtime.world_data,
-            &runtime.store,
+        if !teleport_to(
+            runtime,
             state,
             conn_id,
+            charge.loc_x,
+            charge.loc_y,
+            charge.loc_z,
+            head,
             false,
-            false,
-            true,
             outbound,
-        );
-        if !teleport_to(runtime, state, conn_id, nx, ny, nz, head, false, outbound) {
+        ) {
+            if charge.cost > 0 {
+                match runtime.store.lock() {
+                    Ok(mut st) => {
+                        let refund = crate::persistence::AddItemSpec {
+                            self_id: charge.item_id,
+                            name: charge.item_name.to_string(),
+                            amount: charge.cost,
+                            enchant: 0,
+                            slot: 0,
+                            stackable: true,
+                        };
+                        if let Err(err) = st.add_item(char_id, refund) {
+                            eprintln!(
+                                "noblesse teleport refund failed for char {char_id} ({} x{}): {err}",
+                                charge.item_name, charge.cost
+                            );
+                        }
+                    }
+                    Err(err) => {
+                        eprintln!(
+                            "noblesse teleport refund lock poisoned for char {char_id} ({} x{}): {err}",
+                            charge.item_name, charge.cost
+                        );
+                    }
+                }
+                refresh_actor_equipment_and_stats(
+                    &runtime.world_data,
+                    &runtime.store,
+                    state,
+                    conn_id,
+                    false,
+                    false,
+                    true,
+                    outbound,
+                );
+            }
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
         }
@@ -1235,7 +1305,7 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
     }
 
     if let Some(entry) = lair_entry {
-        if !coords_within_world_bounds(entry.dest.0, entry.dest.1, entry.dest.2)
+        if !coords_within_world_bounds(entry.loc_x, entry.loc_y, entry.loc_z)
             || super::olympiad::is_spectating(state, char_id)
         {
             let fail = encode_action_failed();
@@ -1247,11 +1317,17 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
             .lock()
             .ok()
             .and_then(|st| st.character_by_id(char_id))
-            .is_some_and(|ch| ch.items.iter().any(|it| it.self_id == entry.stone_id && it.amount > 0));
+            .is_some_and(|ch| {
+                ch.items
+                    .iter()
+                    .any(|it| it.self_id == entry.item_id && it.amount >= entry.item_count)
+            });
         if !has_stone {
             let html = format!(
                 "<html><body>{}:<br>You need a {} to enter {}.</body></html>",
-                entry.npc_title, entry.stone_name, entry.lair_name
+                super::npc_dialog::html_esc(&entry.npc_title),
+                super::npc_dialog::html_esc(&entry.item_name),
+                super::npc_dialog::html_esc(&entry.lair_name),
             );
             send_npc_html(&mut state.sessions, conn_id, talk.object_id, &html, outbound);
             return;
@@ -1259,20 +1335,23 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
         if !is_grand_boss_alive(state, entry.boss_id) {
             let html = format!(
                 "<html><body>{}:<br>{} is currently slumbering after defeat. You cannot enter {} right now.</body></html>",
-                entry.npc_title, entry.boss_name, entry.lair_name
+                super::npc_dialog::html_esc(&entry.npc_title),
+                super::npc_dialog::html_esc(&entry.boss_name),
+                super::npc_dialog::html_esc(&entry.lair_name),
             );
             send_npc_html(&mut state.sessions, conn_id, talk.object_id, &html, outbound);
             return;
         }
-        let consumed = runtime
-            .store
-            .lock()
-            .ok()
-            .is_some_and(|mut st| st.consume_item_atomic(char_id, entry.stone_id, 1).is_ok());
+        let consumed = runtime.store.lock().ok().is_some_and(|mut st| {
+            st.consume_item_atomic(char_id, entry.item_id, entry.item_count)
+                .is_ok()
+        });
         if !consumed {
             let html = format!(
                 "<html><body>{}:<br>You need a {} to enter {}.</body></html>",
-                entry.npc_title, entry.stone_name, entry.lair_name
+                super::npc_dialog::html_esc(&entry.npc_title),
+                super::npc_dialog::html_esc(&entry.item_name),
+                super::npc_dialog::html_esc(&entry.lair_name),
             );
             send_npc_html(&mut state.sessions, conn_id, talk.object_id, &html, outbound);
             return;
@@ -1291,9 +1370,9 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
             runtime,
             state,
             conn_id,
-            entry.dest.0,
-            entry.dest.1,
-            entry.dest.2,
+            entry.loc_x,
+            entry.loc_y,
+            entry.loc_z,
             head,
             false,
             outbound,
@@ -1301,9 +1380,9 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
             match runtime.store.lock() {
                 Ok(mut st) => {
                     let refund = crate::persistence::AddItemSpec {
-                        self_id: entry.stone_id,
-                        name: entry.stone_name.to_string(),
-                        amount: 1,
+                        self_id: entry.item_id,
+                        name: entry.item_name.clone(),
+                        amount: entry.item_count,
                         enchant: 0,
                         slot: 0,
                         stackable: true,
@@ -1311,14 +1390,14 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
                     if let Err(err) = st.add_item(char_id, refund) {
                         eprintln!(
                             "grand boss lair teleport refund failed for char {char_id} ({}): {err}",
-                            entry.stone_name
+                            entry.item_name
                         );
                     }
                 }
                 Err(err) => {
                     eprintln!(
                         "grand boss lair teleport refund lock poisoned for char {char_id} ({}): {err}",
-                        entry.stone_name
+                        entry.item_name
                     );
                 }
             }
@@ -1341,6 +1420,17 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
     let Some(dest) = opt_dest else {
         return;
     };
+
+    if !has_normal_alliance_access(&runtime.store, char_id, talk.self_id) {
+        send_npc_html(
+            &mut state.sessions,
+            conn_id,
+            talk.object_id,
+            "<html><body>You must hold a valid alliance mark to use this teleport service.</body></html>",
+            outbound,
+        );
+        return;
+    }
 
     if !coords_within_world_bounds(dest.loc_x, dest.loc_y, dest.loc_z) {
         let fail = encode_action_failed();
@@ -1752,7 +1842,7 @@ pub(super) fn handle_bypass_cruma_tower_teleport(
     };
 
     let Some(raw_route) = parts.get(1).copied().filter(|s| !s.is_empty()) else {
-        if let Some(html) = cruma_tower_html(talk.self_id) {
+        if let Some(html) = cruma_tower_html(&runtime.world_data.teleports, talk.self_id) {
             send_npc_html(&mut state.sessions, conn_id, talk.object_id, &html, outbound);
         }
         return;
@@ -1761,7 +1851,7 @@ pub(super) fn handle_bypass_cruma_tower_teleport(
     let Some(dest) = raw_route
         .parse::<u32>()
         .ok()
-        .and_then(|id| cruma_tower_destination(talk.self_id, id))
+        .and_then(|id| cruma_tower_destination(&runtime.world_data.teleports, talk.self_id, id))
     else {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -1826,7 +1916,7 @@ pub(super) fn handle_bypass_seven_signs_dungeon_teleport(
 
     let Some(ep) = talk
         .as_ref()
-        .and_then(|t| ZIGGURAT_ENDPOINTS.iter().find(|e| e.npc_id == t.self_id))
+        .and_then(|t| runtime.world_data.teleports.ziggurat(t.self_id))
     else {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -1865,13 +1955,12 @@ pub(super) fn handle_bypass_seven_signs_dungeon_teleport(
             .players
             .get(&actor_id)
             .map_or(0, |p| p.side);
-        let seal = if ep.npc_id < 8114 { 1 } else { 2 };
         let (accessible, _) = l2_siege_core::seven_signs::check_dungeon_access(
             state.sim.seven_signs.period,
             state.sim.seven_signs.winner,
             state.sim.seven_signs.owners,
             player_side,
-            seal,
+            ep.seal,
         );
         if !accessible {
             let talk_obj_id = talk.as_ref().map_or(0, |t| t.object_id);
@@ -1931,21 +2020,170 @@ pub(super) mod tests {
 
     #[test]
     fn tiramisa_elven_ruins_exit_teleport_is_free() {
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = LoadedWorldData::load_from_dir(&data_dir).expect("load data");
+        let tp = &world_data.teleports;
+
         // Positive control: Siff (7427) outside Elven Ruins keeps his free inward route.
-        let inward = gatekeeper_destination(7427, 30).expect("Siff inward teleport");
+        let inward = gatekeeper_destination(tp, 7427, 30).expect("Siff inward teleport");
         assert_eq!(inward.price, 0);
-        assert!(gatekeeper_html(7427).unwrap().contains("Teleport into the ruins"));
+        assert!(gatekeeper_html(tp, 7427).unwrap().contains("Teleport into the ruins"));
 
         // C4: Tiramisa (7429) inside Elven Ruins provides a free exit near Siff.
-        let exit = gatekeeper_destination(7429, 1003).expect("Tiramisa exit teleport");
+        let exit = gatekeeper_destination(tp, 7429, 1003).expect("Tiramisa exit teleport");
         assert_eq!((exit.loc_x, exit.loc_y, exit.loc_z), (-113329, 235327, -3653));
         assert_eq!(exit.price, 0);
-        let html = gatekeeper_html(7429).expect("Tiramisa gatekeeper menu");
+        let html = gatekeeper_html(tp, 7429).expect("Tiramisa gatekeeper menu");
         assert!(html.contains("gatekeeper-teleport 1003"));
         assert!(html.contains("Exit the ruins"));
         assert!(!html.contains("Adena"), "free exit must not show a price");
         // Negative control: Tiramisa has no paid long-distance destination.
-        assert!(gatekeeper_destination(7429, 30).is_none());
+        assert!(gatekeeper_destination(tp, 7429, 30).is_none());
+    }
+
+    #[test]
+    fn data_driven_per_npc_pricing_and_outpost_gatekeepers() {
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = LoadedWorldData::load_from_dir(&data_dir).expect("load data");
+        let tp = &world_data.teleports;
+
+        // Per-NPC pricing diverges cleanly on shared legacy destination ID 43 (Oren).
+        assert_eq!(gatekeeper_destination(tp, 7727, 43).unwrap().price, 4400);
+        assert_eq!(gatekeeper_destination(tp, 7836, 43).unwrap().price, 7300);
+        assert_eq!(gatekeeper_destination(tp, 7836, 47).unwrap().price, 5300);
+        assert_eq!(gatekeeper_destination(tp, 7836, 49).unwrap().price, 4100);
+        assert_eq!(gatekeeper_destination(tp, 7878, 59).unwrap().price, 6300);
+        assert_eq!(gatekeeper_destination(tp, 7878, 65).unwrap().price, 6500);
+        assert_eq!(gatekeeper_destination(tp, 7878, 70).unwrap().price, 8500);
+
+        // Non-C4 extra routes removed cleanly.
+        assert!(gatekeeper_destination(tp, 7836, 46).is_none());
+        assert!(gatekeeper_destination(tp, 7836, 25).is_none());
+        assert!(gatekeeper_destination(tp, 7878, 9).is_none());
+
+        // Ivory Tower gatekeepers include free 1st floor shopping area + Verona leave-tower routes.
+        for tower_npc in [7716, 7719, 7722, 7727] {
+            let html = gatekeeper_html(tp, tower_npc).unwrap();
+            assert!(html.contains("1st Floor Underground Shopping Area"));
+        }
+        assert!(gatekeeper_html(tp, 7727).unwrap().contains("Hunter Village - 8200 Adena"));
+        assert!(gatekeeper_html(tp, 7727).unwrap().contains("Aden Castle Town - 12000 Adena"));
+
+        // Ketra (8376) and Varka (8383) outpost gatekeepers.
+        let kurfa_html = gatekeeper_html(tp, 8376).unwrap();
+        assert!(kurfa_html.contains("Goddard Castle Town - 4900 Adena"));
+        assert!(kurfa_html.contains("Rune Castle Town - 22000 Adena"));
+        let teranu_html = gatekeeper_html(tp, 8383).unwrap();
+        assert!(teranu_html.contains("Goddard Castle Town - 8000 Adena"));
+        assert!(teranu_html.contains("Rune Castle Town - 12000 Adena"));
+    }
+
+    #[test]
+    fn noblesse_category_lists_charge_pass_or_adena_and_guard_access() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let clarissa = spawn_npc_in_world(&runtime.world_data, &mut state, 7080, 83396, 147904, -3404);
+        let char_id = add_player_in_world(&runtime, &mut state, 1, "headless_1", "NobleTp", 83400, 147904, -3404, 1500);
+
+        let mut talk_out = Vec::new();
+        super::super::npc_dialog::on_npc_talk(&runtime.world_data, &runtime.store, &mut state, 1, clarissa, &mut talk_out);
+
+        // Negative control: non-noble refused for noblesse-list, category list, and direct bypass.
+        for bypass in [
+            "gatekeeper-teleport noblesse-list",
+            "gatekeeper-teleport noblesse-town-pass",
+            "gatekeeper-teleport noble-pass-town-1",
+            "gatekeeper-teleport noble-adena-town-1",
+        ] {
+            let mut out = Vec::new();
+            runtime.on_html_link(&mut state, 1, bypass, &mut out);
+            let pkts = packets_for(&out, 1);
+            assert!(pkts.iter().any(|p| p[0] == 0x25), "non-noble must fail on {bypass}");
+            assert!(pkts.iter().all(|p| p[0] != 0x28), "non-noble must not teleport on {bypass}");
+        }
+
+        // Grant Noblesse status.
+        state.sim.olympiad.noblesse_chars.insert(char_id);
+        let mut list_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport noblesse-list", &mut list_out);
+        let (_, list_html) = decode_npc_html(&packets_for(&list_out, 1)[0]);
+        assert!(list_html.contains("noble-1"));
+        assert!(list_html.contains("noble-2"));
+        assert!(list_html.contains("noblesse-town-pass"));
+        assert!(list_html.contains("noblesse-field-adena"));
+        assert!(list_html.contains("noblesse-ssq-pass"));
+
+        // Category HTML renders exact Gate Pass and Adena options.
+        let mut town_pass_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport noblesse-town-pass", &mut town_pass_out);
+        let (_, tp_html) = decode_npc_html(&packets_for(&town_pass_out, 1)[0]);
+        assert!(tp_html.contains("noble-pass-town-1"));
+        assert!(tp_html.contains("1 Noblesse Gate Pass"));
+
+        // Negative control: noble without Gate Pass (6651) cannot use pass route.
+        let mut nopass_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport noble-pass-town-1", &mut nopass_out);
+        assert!(packets_for(&nopass_out, 1).iter().any(|p| p[0] == 0x25));
+        assert!(packets_for(&nopass_out, 1).iter().all(|p| p[0] != 0x28));
+
+        // Positive control: Adena route consumes exactly 1000 Adena (1500 -> 500) and teleports.
+        let mut adena_tp_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport noble-adena-town-1", &mut adena_tp_out);
+        assert!(packets_for(&adena_tp_out, 1).iter().any(|p| p[0] == 0x28));
+        let adena_after = runtime
+            .store
+            .lock()
+            .unwrap()
+            .character_by_id(char_id)
+            .unwrap()
+            .items
+            .iter()
+            .filter(|i| i.self_id == ADENA_ITEM_ID)
+            .map(|i| i.amount)
+            .sum::<i64>();
+        assert_eq!(adena_after, 500);
+
+        // Negative control: 500 Adena remaining cannot afford another 1000-Adena trip.
+        let _ = state.hot_world.set_position(char_id as u32, 83400.0, 147904.0, -3404.0);
+        let mut talk_out2 = Vec::new();
+        super::super::npc_dialog::on_npc_talk(&runtime.world_data, &runtime.store, &mut state, 1, clarissa, &mut talk_out2);
+        let mut poor_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport noble-adena-town-1", &mut poor_out);
+        assert!(packets_for(&poor_out, 1).iter().any(|p| p[0] == 0x25));
+        assert!(packets_for(&poor_out, 1).iter().all(|p| p[0] != 0x28));
+
+        // Positive control: Gate Pass route consumes 1 pass (6651: 2 -> 1) and teleports.
+        runtime
+            .store
+            .lock()
+            .unwrap()
+            .add_item(
+                char_id,
+                crate::persistence::AddItemSpec {
+                    self_id: 6651,
+                    name: "Noblesse Gate Pass".to_string(),
+                    amount: 2,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+        let mut pass_tp_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport noble-pass-town-1", &mut pass_tp_out);
+        assert!(packets_for(&pass_tp_out, 1).iter().any(|p| p[0] == 0x28));
+        let pass_after = runtime
+            .store
+            .lock()
+            .unwrap()
+            .character_by_id(char_id)
+            .unwrap()
+            .items
+            .iter()
+            .filter(|i| i.self_id == 6651)
+            .map(|i| i.amount)
+            .sum::<i64>();
+        assert_eq!(pass_after, 1);
     }
 
     pub(in crate::game_server) struct LocalTempDir {
@@ -2974,7 +3212,7 @@ pub(super) mod tests {
         let (kx, ky, kz) = (183_664, -114_944, -3_336);
         let klein_obj = spawn_npc_in_world(&runtime.world_data, &mut state, 8_540, kx, ky, kz);
         let char_id = add_player_in_world(&runtime, &mut state, 1, "headless_1", "ValakasHero", kx, ky, kz, 0);
-        let talk_html = seven_signs_dungeon_html(8_540).expect("Klein 8540 dialog");
+        let talk_html = seven_signs_dungeon_html(&runtime.world_data.teleports, 8_540).expect("Klein 8540 dialog");
         assert!(talk_html.contains("gatekeeper-teleport valakas"));
         assert!(talk_html.contains("html 8540-quest"));
         state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
@@ -3148,6 +3386,316 @@ pub(super) mod tests {
         assert!(
             p2_pkts.iter().any(|b| b.len() >= 5 && b[0] == 0x22 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == 0),
             "trade partner must receive TradeDone(false) (0x22)"
+        );
+    }
+
+    #[test]
+    fn special_teleporters_dimension_vertex_event_and_friend_lists() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let (x, y, z) = (110_896, 16_000, -4_384);
+        let char_id = add_player_in_world(&runtime, &mut state, 1, "headless_1", "SpecTpHero", x, y, z, 0);
+        let adena_of = |rt: &GameRuntime, cid: i64| -> i64 {
+            rt.store
+                .lock()
+                .unwrap()
+                .character_by_id(cid)
+                .unwrap()
+                .items
+                .iter()
+                .filter(|i| i.self_id == ADENA_ITEM_ID)
+                .map(|i| i.amount)
+                .sum()
+        };
+        let pos_of = |st: &WorldState, cid: i64| -> (i32, i32, i32) {
+            let s = st.hot_world.get_entity(cid as u32).unwrap();
+            (s.x.round() as i32, s.y.round() as i32, s.z.round() as i32)
+        };
+        let first_html = |cmds: &[OutboundCmd]| -> String {
+            packets_for(cmds, 1)
+                .iter()
+                .find_map(|p| {
+                    if p.first() == Some(&0x0f) {
+                        let mut r = PacketReader::new(p);
+                        let _ = r.read_d();
+                        r.read_s().ok()
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or_default()
+        };
+        let add_item = |rt: &GameRuntime, cid: i64, sid: u32, name: &str, amount: i64| {
+            rt.store
+                .lock()
+                .unwrap()
+                .add_item(
+                    cid,
+                    crate::persistence::AddItemSpec {
+                        self_id: sid,
+                        name: name.to_string(),
+                        amount,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    },
+                )
+                .unwrap();
+        };
+        let talk_as = |rt: &GameRuntime, st: &mut WorldState, npc_id: u32| -> u32 {
+            let oid = spawn_npc_in_world(&rt.world_data, st, npc_id, x, y, z);
+            let name = st.npc_world.npcs[&oid].template.name.clone();
+            let title = st.npc_world.npcs[&oid].template.title.clone();
+            st.sessions.get_mut(&1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+                self_id: npc_id,
+                object_id: oid,
+                name,
+                title,
+            });
+            oid
+        };
+        let move_back = |st: &mut WorldState| {
+            let _ = st.hot_world.set_position(char_id as u32, x as f32, y as f32, z as f32);
+        };
+
+        // 1. Dimension Vertex 1 (7952): negative without 4402, positive with 1x 4402 + exact post-TP coords.
+        let dv_oid = talk_as(&runtime, &mut state, 7952);
+        let mut out = Vec::new();
+        assert!(on_npc_talk_teleport(&runtime.world_data, &runtime.store, &mut state, 1, dv_oid, 7952, &mut out));
+        assert!(packets_for(&out, 1).iter().any(|p| p.first() == Some(&0x0f)));
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport special-Position-1", &mut out);
+        assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28), "missing 4402 must block teleport");
+        assert_eq!(pos_of(&state, char_id), (x, y, z));
+        add_item(&runtime, char_id, 4402, "Blue Dimension Stone", 1);
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport special-Position-1", &mut out);
+        assert!(packets_for(&out, 1).iter().any(|p| p[0] == 0x28), "1x 4402 must allow teleport to ToI 5F");
+        assert_eq!(pos_of(&state, char_id), (114_176, 19_920, 935));
+        let left_4402: i64 = runtime.store.lock().unwrap().character_by_id(char_id).unwrap().items.iter().filter(|i| i.self_id == 4402).map(|i| i.amount).sum();
+        assert_eq!(left_4402, 0);
+
+        // 2. Event Teleporter H (8219): insufficient Adena rejected, 1000 Adena succeeds with exact coords; Cruma stays price=0.
+        move_back(&mut state);
+        let _ev_oid = talk_as(&runtime, &mut state, 8219);
+        add_item(&runtime, char_id, ADENA_ITEM_ID, "Adena", 999);
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport special-Position-8", &mut out);
+        assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28), "999 Adena must fail 1000-Adena route");
+        assert_eq!(adena_of(&runtime, char_id), 999);
+        assert_eq!(pos_of(&state, char_id), (x, y, z));
+        add_item(&runtime, char_id, ADENA_ITEM_ID, "Adena", 1);
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport special-Position-8", &mut out);
+        assert!(packets_for(&out, 1).iter().any(|p| p[0] == 0x28));
+        assert_eq!(adena_of(&runtime, char_id), 0);
+        assert_eq!(pos_of(&state, char_id), (17_255, 114_177, -3_440));
+        assert!(runtime.world_data.teleports.cruma_tower.values().all(|c| c.routes.iter().all(|r| r.price == 0)));
+
+        // 3. Gatekeeper Kurfa (8376): no mark, wrong faction, and Lv3 (7213) are blocked;
+        //    Lv4 (7214) unlocks normal Position (2 routes) while keeping PositionForFriend locked;
+        //    Lv5 (7215) unlocks PositionForFriend (5 routes).
+        assert!(!has_friend_alliance_mark(&runtime.store, char_id, 7006), "unknown NPC must fail closed");
+        move_back(&mut state);
+        let kurfa_oid = talk_as(&runtime, &mut state, 8376);
+        add_item(&runtime, char_id, ADENA_ITEM_ID, "Adena", 30_000);
+        out.clear();
+        assert!(on_npc_talk_teleport(&runtime.world_data, &runtime.store, &mut state, 1, kurfa_oid, 8376, &mut out));
+        let h0 = first_html(&out);
+        assert!(!h0.contains("gatekeeper-teleport\"") && !h0.contains("friend-list"), "no mark must hide both menus: {h0}");
+        for blocked in [
+            "gatekeeper-teleport",
+            "gatekeeper-teleport 2001",
+            "gatekeeper-teleport friend-list",
+            "gatekeeper-teleport special-PositionForFriend-3",
+        ] {
+            out.clear();
+            runtime.on_html_link(&mut state, 1, blocked, &mut out);
+            assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28), "no mark must block {blocked}");
+        }
+        assert_eq!(adena_of(&runtime, char_id), 30_000);
+
+        // Noblesse without Lv4+ mark (and with Lv3 mark) must not see or bypass Noblesse teleports on 8376/8383.
+        state.sim.olympiad.noblesse_chars.insert(char_id);
+        add_item(&runtime, char_id, 6651, "Noblesse Gate Pass", 1);
+        out.clear();
+        assert!(on_npc_talk_teleport(&runtime.world_data, &runtime.store, &mut state, 1, kurfa_oid, 8376, &mut out));
+        let h_noble_nomark = first_html(&out);
+        assert!(
+            !h_noble_nomark.contains("noblesse-list") && !h_noble_nomark.contains("Noblesse Only Teleport"),
+            "no mark must hide Noblesse menu on Kurfa: {h_noble_nomark}"
+        );
+        for blocked in [
+            "gatekeeper-teleport noblesse-list",
+            "gatekeeper-teleport noblesse-town-pass",
+            "gatekeeper-teleport noble-1",
+        ] {
+            out.clear();
+            runtime.on_html_link(&mut state, 1, blocked, &mut out);
+            assert!(
+                packets_for(&out, 1).iter().all(|p| p[0] != 0x28),
+                "no mark must block Kurfa {blocked}"
+            );
+            assert!(
+                first_html(&out).contains("alliance mark"),
+                "no mark must fail on alliance guard for Kurfa {blocked}"
+            );
+        }
+
+        // Wrong-faction Lv5 Varka mark (7225) must not unlock Ketra gatekeeper.
+        add_item(&runtime, char_id, 7225, "Mark of Varka's Alliance - Level 5", 1);
+        for blocked in ["gatekeeper-teleport 2001", "gatekeeper-teleport special-PositionForFriend-3"] {
+            out.clear();
+            runtime.on_html_link(&mut state, 1, blocked, &mut out);
+            assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28), "Varka Lv5 must not unlock Kurfa {blocked}");
+            assert!(first_html(&out).contains("alliance mark"), "Varka Lv5 must fail on alliance guard for Kurfa {blocked}");
+        }
+        runtime.store.lock().unwrap().consume_item_atomic(char_id, 7225, 1).unwrap();
+
+        // Ketra Lv3 (7213) must still be refused on normal, special, and Noblesse lists.
+        add_item(&runtime, char_id, 7213, "Mark of Ketra's Alliance - Level 3", 1);
+        out.clear();
+        assert!(on_npc_talk_teleport(&runtime.world_data, &runtime.store, &mut state, 1, kurfa_oid, 8376, &mut out));
+        let h3 = first_html(&out);
+        assert!(
+            !h3.contains("gatekeeper-teleport\"") && !h3.contains("friend-list") && !h3.contains("noblesse-list"),
+            "Ketra Lv3 must hide all menus: {h3}"
+        );
+        for blocked in [
+            "gatekeeper-teleport 2001",
+            "gatekeeper-teleport friend-list",
+            "gatekeeper-teleport special-PositionForFriend-3",
+            "gatekeeper-teleport noblesse-list",
+            "gatekeeper-teleport noblesse-town-pass",
+            "gatekeeper-teleport noble-1",
+        ] {
+            out.clear();
+            runtime.on_html_link(&mut state, 1, blocked, &mut out);
+            assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28), "Ketra Lv3 must block {blocked}");
+            assert!(
+                first_html(&out).contains("alliance mark"),
+                "Ketra Lv3 must fail on alliance guard for {blocked}"
+            );
+        }
+        assert_eq!(adena_of(&runtime, char_id), 30_000);
+        runtime.store.lock().unwrap().consume_item_atomic(char_id, 7213, 1).unwrap();
+
+        // Ketra Lv4 (7214) unlocks normal Position (Goddard 2001, 4900 Adena) and Noblesse Only Teleport
+        // while keeping PositionForFriend locked.
+        add_item(&runtime, char_id, 7214, "Mark of Ketra's Alliance - Level 4", 1);
+        out.clear();
+        assert!(on_npc_talk_teleport(&runtime.world_data, &runtime.store, &mut state, 1, kurfa_oid, 8376, &mut out));
+        let h4 = first_html(&out);
+        assert!(
+            h4.contains("gatekeeper-teleport\"")
+                && h4.contains("Noblesse Only Teleport")
+                && !h4.contains("friend-list"),
+            "Ketra Lv4 must show Teleport + Noblesse only: {h4}"
+        );
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport friend-list", &mut out);
+        assert!(first_html(&out).contains("alliance mark"));
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport special-PositionForFriend-3", &mut out);
+        assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28), "Ketra Lv4 must block PositionForFriend");
+        assert!(first_html(&out).contains("alliance mark"));
+        // Positive Noblesse control with Lv4 mark + 1x Gate Pass (6651).
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport noble-1", &mut out);
+        assert!(packets_for(&out, 1).iter().any(|p| p[0] == 0x28), "Ketra Lv4 Noblesse with Gate Pass must allow noble-1");
+        move_back(&mut state);
+        let _kurfa_oid = talk_as(&runtime, &mut state, 8376);
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport 2001", &mut out);
+        assert!(packets_for(&out, 1).iter().any(|p| p[0] == 0x28), "Ketra Lv4 must allow normal Position 2001");
+        assert_eq!(adena_of(&runtime, char_id), 25_100);
+        assert_eq!(pos_of(&state, char_id), (147_978, -55_408, -2_728));
+        runtime.store.lock().unwrap().consume_item_atomic(char_id, 7214, 1).unwrap();
+
+        // Ketra Lv5 (7215) unlocks PositionForFriend (5 routes).
+        move_back(&mut state);
+        let kurfa_oid = talk_as(&runtime, &mut state, 8376);
+        add_item(&runtime, char_id, 7215, "Mark of Ketra's Alliance - Level 5", 1);
+        out.clear();
+        assert!(on_npc_talk_teleport(&runtime.world_data, &runtime.store, &mut state, 1, kurfa_oid, 8376, &mut out));
+        assert!(first_html(&out).contains("friend-list"), "Ketra Lv5 must expose friend-list");
+        let kurfa_routes = &runtime
+            .world_data
+            .teleports
+            .special_teleporter(8376, "PositionForFriend")
+            .unwrap()
+            .routes;
+        assert_eq!(
+            kurfa_routes.iter().map(|r| r.price).collect::<Vec<_>>(),
+            vec![4900, 22000, 21000, 7000, 6700]
+        );
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport friend-list", &mut out);
+        let html = first_html(&out);
+        assert!(html.contains("Wall of Argos") && html.contains("Hot Springs") && html.contains("Aden Castle Town"));
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport special-PositionForFriend-3", &mut out);
+        assert!(packets_for(&out, 1).iter().any(|p| p[0] == 0x28));
+        assert_eq!(adena_of(&runtime, char_id), 4_100);
+        assert_eq!(pos_of(&state, char_id), (146_705, 25_840, -2_000));
+        runtime.store.lock().unwrap().consume_item_atomic(char_id, 7215, 1).unwrap();
+
+        // 4. Gatekeeper Teranu Mardui (8383): Varka Lv3 (7223) refused, Lv4 (7224) unlocks normal Position,
+        //    Lv5 (7225) unlocks PositionForFriend (5 routes).
+        move_back(&mut state);
+        let teranu_oid = talk_as(&runtime, &mut state, 8383);
+        add_item(&runtime, char_id, ADENA_ITEM_ID, "Adena", 10_000);
+        add_item(&runtime, char_id, 7223, "Mark of Varka's Alliance - Level 3", 1);
+        add_item(&runtime, char_id, 6651, "Noblesse Gate Pass", 1);
+        out.clear();
+        assert!(on_npc_talk_teleport(&runtime.world_data, &runtime.store, &mut state, 1, teranu_oid, 8383, &mut out));
+        assert!(
+            !first_html(&out).contains("noblesse-list"),
+            "Varka Lv3 must hide Noblesse menu on Teranu"
+        );
+        for blocked in [
+            "gatekeeper-teleport 2001",
+            "gatekeeper-teleport noblesse-list",
+            "gatekeeper-teleport noblesse-town-pass",
+            "gatekeeper-teleport noble-1",
+        ] {
+            out.clear();
+            runtime.on_html_link(&mut state, 1, blocked, &mut out);
+            assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28), "Varka Lv3 must block Teranu {blocked}");
+            assert!(
+                first_html(&out).contains("alliance mark"),
+                "Varka Lv3 must fail on alliance guard for Teranu {blocked}"
+            );
+        }
+        state.sim.olympiad.noblesse_chars.remove(&char_id);
+        runtime.store.lock().unwrap().consume_item_atomic(char_id, 7223, 1).unwrap();
+        add_item(&runtime, char_id, 7224, "Mark of Varka's Alliance - Level 4", 1);
+        out.clear();
+        assert!(on_npc_talk_teleport(&runtime.world_data, &runtime.store, &mut state, 1, teranu_oid, 8383, &mut out));
+        let t4 = first_html(&out);
+        assert!(t4.contains("gatekeeper-teleport\"") && !t4.contains("friend-list"), "Varka Lv4 must show Teleport only: {t4}");
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport special-PositionForFriend-3", &mut out);
+        assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28), "Varka Lv4 must block PositionForFriend");
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport 2001", &mut out);
+        assert!(packets_for(&out, 1).iter().any(|p| p[0] == 0x28), "Varka Lv4 must allow Teranu Position 2001");
+        assert_eq!(adena_of(&runtime, char_id), 6_100);
+        assert_eq!(pos_of(&state, char_id), (147_978, -55_408, -2_728));
+        runtime.store.lock().unwrap().consume_item_atomic(char_id, 7224, 1).unwrap();
+        add_item(&runtime, char_id, 7225, "Mark of Varka's Alliance - Level 5", 1);
+        out.clear();
+        assert!(on_npc_talk_teleport(&runtime.world_data, &runtime.store, &mut state, 1, teranu_oid, 8383, &mut out));
+        assert!(first_html(&out).contains("friend-list"), "Varka Lv5 must expose friend-list");
+        let teranu_routes = &runtime
+            .world_data
+            .teleports
+            .special_teleporter(8383, "PositionForFriend")
+            .unwrap()
+            .routes;
+        assert_eq!(
+            teranu_routes.iter().map(|r| r.price).collect::<Vec<_>>(),
+            vec![8000, 12000, 17000, 11000, 14000]
         );
     }
 }

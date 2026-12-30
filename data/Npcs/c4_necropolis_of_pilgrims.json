@@ -231,7 +231,7 @@
       "reuseTime": 0
     },
     "clan": {
-      "clanName": "c_dungeon_lilim",
+      "clanName": "c_dungeon_clan",
       "helpRadius": 400
     },
     "rewards": {
@@ -292,7 +292,7 @@
       "reuseTime": 0
     },
     "clan": {
-      "clanName": "c_dungeon_lilim",
+      "clanName": "c_dungeon_clan",
       "helpRadius": 400
     },
     "rewards": {
@@ -353,7 +353,7 @@
       "reuseTime": 0
     },
     "clan": {
-      "clanName": "c_dungeon_lilim",
+      "clanName": "c_dungeon_clan",
       "helpRadius": 400
     },
     "rewards": {
@@ -414,7 +414,7 @@
       "reuseTime": 0
     },
     "clan": {
-      "clanName": "c_dungeon_nephi",
+      "clanName": "c_dungeon_clan",
       "helpRadius": 400
     },
     "rewards": {
@@ -475,7 +475,7 @@
       "reuseTime": 0
     },
     "clan": {
-      "clanName": "c_dungeon_nephi",
+      "clanName": "c_dungeon_clan",
       "helpRadius": 400
     },
     "rewards": {
@@ -536,7 +536,7 @@
       "reuseTime": 0
     },
     "clan": {
-      "clanName": "c_dungeon_nephi",
+      "clanName": "c_dungeon_clan",
       "helpRadius": 400
     },
     "rewards": {

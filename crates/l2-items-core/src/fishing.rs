@@ -13,12 +13,58 @@ pub const SKILL_REELING: i32 = 1314;
 /// Passive skill: Fishing Expertise (determines fish grade/level tier).
 pub const SKILL_FISHING_EXPERTISE: i32 = 1315;
 
+/// C4 `p_fishing_mastery` bonus power by Fishing Expertise (`1315`) level `1..=27`.
+pub const FISHING_MASTERY_POWER_BY_LEVEL: [f64; 27] = [
+    0.66, 0.9375, 1.26, 1.55, 1.70, 1.85, 2.00, 2.15, 2.30, 2.45, 2.60, 2.75, 2.90, 3.05, 3.20,
+    3.35, 3.50, 3.65, 3.80, 3.95, 4.10, 4.25, 4.40, 4.55, 4.70, 4.85, 5.00,
+];
+
+/// Returns the C4 `p_fishing_mastery` additive power for Fishing Expertise level `1..=27`
+/// (`0.0` when unlearned / `level <= 0`, clamped at level `27`).
+#[inline]
+pub fn fishing_mastery_power(level: i32) -> f64 {
+    if level <= 0 {
+        return 0.0;
+    }
+    let idx = (level as usize).saturating_sub(1).min(FISHING_MASTERY_POWER_BY_LEVEL.len() - 1);
+    FISHING_MASTERY_POWER_BY_LEVEL[idx]
+}
+
 /// All C4 fishing rod item IDs in ascending order.
 pub const FISHING_ROD_IDS: [i32; 7] = [6529, 6530, 6531, 6532, 6533, 6534, 7560];
 /// All C4 fishing shot item IDs in grade order (none..=s).
 pub const FISHING_SHOT_IDS: [i32; 6] = [6535, 6536, 6537, 6538, 6539, 6540];
 /// All C4 fishing shot skill IDs in grade order (none..=s).
 pub const FISHING_SHOT_SKILL_IDS: [i32; 6] = [2181, 2182, 2183, 2184, 2185, 2186];
+/// All C4 fishing monster (`fishing_blocker`) NPC template IDs (`Lv10..=Lv80`).
+pub const FISHING_MONSTER_IDS: [u32; 8] = [13245, 13246, 13247, 13248, 13249, 13250, 13251, 13252];
+/// Probability of hooking a fishing monster ambush upon landing a catch.
+pub const FISHING_MONSTER_SPAWN_CHANCE: f64 = 0.05;
+
+/// Resolves the C4 fishing monster NPC template ID (`13245..=13252`) for a caught fish level.
+#[inline]
+pub const fn fishing_monster_id_for_level(fish_level: i32) -> u32 {
+    match fish_level {
+        ..=15 => 13245,
+        16..=25 => 13246,
+        26..=35 => 13247,
+        36..=45 => 13248,
+        46..=55 => 13249,
+        56..=65 => 13250,
+        66..=75 => 13251,
+        _ => 13252,
+    }
+}
+
+/// Returns `Some(npc_self_id)` when a catch roll triggers a C4 fishing monster spawn.
+#[inline]
+pub fn roll_fishing_monster_spawn(fish_level: i32, rng: f64) -> Option<u32> {
+    if rng.is_finite() && (0.0..FISHING_MONSTER_SPAWN_CHANCE).contains(&rng) {
+        Some(fishing_monster_id_for_level(fish_level))
+    } else {
+        None
+    }
+}
 
 /// Base bite wait duration range in seconds (`WaitingForBite` phase).
 pub const FISHING_WAIT_MIN_SEC: u32 = 5;
@@ -79,14 +125,7 @@ impl FishingGrade {
 
     /// Fishing shot item skill ID corresponding to this grade (`2181..=2186`).
     pub const fn shot_skill_id(self) -> i32 {
-        match self {
-            Self::None => 2181,
-            Self::D => 2182,
-            Self::C => 2183,
-            Self::B => 2184,
-            Self::A => 2185,
-            Self::S => 2186,
-        }
+        FISHING_SHOT_SKILL_IDS[self as usize]
     }
 }
 
@@ -119,7 +158,7 @@ pub const fn fishing_shot_grade(self_id: i32) -> Option<FishingGrade> {
 /// Returns the charge skill ID (`2181..=2186`) for a fishing shot item ID.
 pub const fn fishing_shot_skill_id(self_id: i32) -> Option<i32> {
     match fishing_shot_grade(self_id) {
-        Some(grade) => Some(grade.shot_skill_id()),
+        Some(grade) => Some(FISHING_SHOT_SKILL_IDS[grade as usize]),
         None => None,
     }
 }
@@ -294,6 +333,10 @@ pub struct FishingFightState {
     pub fish_level: i32,
     pub max_hp: i32,
     pub hp: i32,
+    /// Fractional remaining fish HP in millionths (`0..1_000_000`) so
+    /// `p_fishing_mastery` (`1315`) bonuses like Lv1 (`0.66`) and Lv2 (`0.9375`)
+    /// never truncate to zero while keeping `Eq` derived cleanly.
+    hp_frac_micros: u32,
     pub wait_remaining_sec: u32,
     pub time_remaining_sec: u32,
     pub phase: FishingPhase,
@@ -322,6 +365,7 @@ impl FishingFightState {
             fish_level: clamped_level,
             max_hp,
             hp: max_hp,
+            hp_frac_micros: 0,
             wait_remaining_sec,
             time_remaining_sec: FISHING_FIGHT_DURATION_SEC,
             phase: FishingPhase::WaitingForBite,
@@ -375,6 +419,9 @@ impl FishingFightState {
                 // Fish regenerates while pulling, and periodically toggles state.
                 if self.behavior == FishBehavior::Pulling {
                     self.hp = (self.hp + self.regen_per_sec).min(self.max_hp);
+                    if self.hp >= self.max_hp {
+                        self.hp_frac_micros = 0;
+                    }
                 }
                 if r < 0.35 {
                     self.behavior = match self.behavior {
@@ -398,7 +445,24 @@ impl FishingFightState {
         rod_grade: FishingGrade,
         rng: f64,
     ) -> FishingActionOutcome {
-        self.apply_action(FishBehavior::Resting, skill_level, rod_grade, rng)
+        self.apply_action(FishBehavior::Resting, skill_level, rod_grade, 0.0, rng)
+    }
+
+    /// Applies **Pumping** (`1313`) including the actor's `p_fishing_mastery` (`1315`) bonus.
+    pub fn apply_pump_with_mastery(
+        &mut self,
+        skill_level: i32,
+        rod_grade: FishingGrade,
+        expertise_level: i32,
+        rng: f64,
+    ) -> FishingActionOutcome {
+        self.apply_action(
+            FishBehavior::Resting,
+            skill_level,
+            rod_grade,
+            fishing_mastery_power(expertise_level),
+            rng,
+        )
     }
 
     /// Applies **Reeling** (`1314`) — effective while fish is [`FishBehavior::Pulling`].
@@ -408,7 +472,49 @@ impl FishingFightState {
         rod_grade: FishingGrade,
         rng: f64,
     ) -> FishingActionOutcome {
-        self.apply_action(FishBehavior::Pulling, skill_level, rod_grade, rng)
+        self.apply_action(FishBehavior::Pulling, skill_level, rod_grade, 0.0, rng)
+    }
+
+    /// Applies **Reeling** (`1314`) including the actor's `p_fishing_mastery` (`1315`) bonus.
+    pub fn apply_reel_with_mastery(
+        &mut self,
+        skill_level: i32,
+        rod_grade: FishingGrade,
+        expertise_level: i32,
+        rng: f64,
+    ) -> FishingActionOutcome {
+        self.apply_action(
+            FishBehavior::Pulling,
+            skill_level,
+            rod_grade,
+            fishing_mastery_power(expertise_level),
+            rng,
+        )
+    }
+
+    /// Returns the remaining fish HP including fractional `p_fishing_mastery` (`1315`) progress.
+    pub fn exact_hp(&self) -> f64 {
+        (self.hp as f64 + f64::from(self.hp_frac_micros) / 1_000_000.0)
+            .clamp(0.0, self.max_hp as f64)
+    }
+
+    fn set_exact_hp(&mut self, after_exact: f64) {
+        let clamped = after_exact.clamp(0.0, self.max_hp as f64);
+        let mut new_hp = clamped.floor() as i32;
+        if new_hp == 0 || new_hp >= self.max_hp {
+            self.hp = new_hp;
+            self.hp_frac_micros = 0;
+            return;
+        }
+        let micros = ((clamped - f64::from(new_hp)) * 1_000_000.0).round() as u32;
+        if micros >= 1_000_000 {
+            new_hp = (new_hp + 1).min(self.max_hp);
+            self.hp = new_hp;
+            self.hp_frac_micros = 0;
+        } else {
+            self.hp = new_hp;
+            self.hp_frac_micros = micros;
+        }
     }
 
     fn apply_action(
@@ -416,19 +522,28 @@ impl FishingFightState {
         expected_behavior: FishBehavior,
         skill_level: i32,
         rod_grade: FishingGrade,
+        mastery_bonus: f64,
         rng: f64,
     ) -> FishingActionOutcome {
         if self.phase != FishingPhase::Fighting {
             return FishingActionOutcome::NotFighting;
         }
         let lvl = skill_level.max(1);
-        let base_power = rod_grade.rod_power() + lvl * 8;
+        let bonus = if mastery_bonus.is_finite() && mastery_bonus > 0.0 {
+            mastery_bonus
+        } else {
+            0.0
+        };
+        let base_power_f64 = (rod_grade.rod_power() + lvl * 8) as f64 + bonus;
+        let hp_before = self.hp;
+        let hp_exact = self.exact_hp();
         if self.behavior == expected_behavior {
             let shot_used = self.shot_charged;
             self.shot_charged = false;
-            let mult = if shot_used { 2 } else { 1 };
-            let damage = (base_power * mult).max(1);
-            self.hp = (self.hp - damage).max(0);
+            let mult = if shot_used { 2.0 } else { 1.0 };
+            let damage_exact = (base_power_f64 * mult).max(1.0);
+            self.set_exact_hp(hp_exact - damage_exact);
+            let damage = (hp_before - self.hp).max(0);
             self.penalty_count = (self.penalty_count - 1).max(0);
             if self.hp == 0 {
                 self.phase = FishingPhase::Resolved;
@@ -446,8 +561,9 @@ impl FishingFightState {
                 shot_used,
             }
         } else {
-            let regen = (base_power / 3).max(5);
-            self.hp = (self.hp + regen).min(self.max_hp);
+            let regen_exact = (base_power_f64 / 3.0).max(5.0);
+            self.set_exact_hp(hp_exact + regen_exact);
+            let regen = (self.hp - hp_before).max(regen_exact.floor() as i32);
             self.penalty_count = self.penalty_count.saturating_add(1);
             let line_broke = self.penalty_count >= FISHING_MAX_PENALTY;
             if line_broke {
@@ -478,6 +594,18 @@ pub const fn fish_max_hp(fish_level: i32) -> i32 {
 /// Returns `true` for extractable fish item IDs emitted by [`resolve_fish_catch_item`].
 pub const fn is_extractable_fish_item(self_id: u32) -> bool {
     matches!(self_id, 6411..=6431 | 6480..=6482 | 7757)
+}
+
+/// Returns the quest treasure chest item ID caught when reeling in a catch
+/// with a Chronicle 4 special bait lure (`7610..=7613`), or `None` for normal lures.
+pub const fn special_lure_chest_item(lure_item_id: u32) -> Option<u32> {
+    match lure_item_id {
+        7610 => Some(7614), // Wind Fishing Lure -> Chest Caught by Wind Fishing Lure
+        7611 => Some(7615), // Icy Air Fishing Lure -> Chest Caught by Icy Air Fishing Lure
+        7612 => Some(7616), // Earth Fishing Lure -> Chest Caught by Earth Fishing Lure
+        7613 => Some(7617), // Flaming Fishing Lure -> Chest Caught by using a Flaming Fishing Lure
+        _ => None,
+    }
 }
 
 /// Resolves the extractable fish item ID for a caught fish.
@@ -548,6 +676,7 @@ mod tests {
         }
 
         assert!(is_fishing_lure(6519));
+        assert!(is_fishing_lure(6528));
         assert!(is_fishing_lure(7809));
         assert!(!is_fishing_lure(6529));
     }
@@ -695,5 +824,96 @@ mod tests {
         assert!(!can_award_fish_catch(80, 80, false, 100.0, 50.0, 1000.0));
         assert!(can_award_fish_catch(80, 80, true, 100.0, 50.0, 1000.0));
         assert!(!can_award_fish_catch(10, 80, true, 960.0, 50.0, 1000.0));
+        assert_eq!(special_lure_chest_item(7610), Some(7614));
+        assert_eq!(special_lure_chest_item(7611), Some(7615));
+        assert_eq!(special_lure_chest_item(7612), Some(7616));
+        assert_eq!(special_lure_chest_item(7613), Some(7617));
+        assert_eq!(special_lure_chest_item(6519), None);
+    }
+
+    #[test]
+    fn fishing_mastery_power_matches_c4_and_boosts_fight_actions() {
+        assert_eq!(fishing_mastery_power(0), 0.0);
+        assert_eq!(fishing_mastery_power(-1), 0.0);
+        assert!((fishing_mastery_power(1) - 0.66).abs() < 1e-9);
+        assert!((fishing_mastery_power(2) - 0.9375).abs() < 1e-9);
+        assert!((fishing_mastery_power(3) - 1.26).abs() < 1e-9);
+        assert!((fishing_mastery_power(4) - 1.55).abs() < 1e-9);
+        assert!((fishing_mastery_power(27) - 5.0).abs() < 1e-9);
+        assert!((fishing_mastery_power(99) - 5.0).abs() < 1e-9);
+
+        let make = || {
+            let mut f = FishingFightState::new_waiting(20, false, 0.0);
+            f.phase = FishingPhase::Fighting;
+            f.behavior = FishBehavior::Resting;
+            f
+        };
+        let mut f0 = make();
+        let mut f1 = make();
+        let mut f2 = make();
+        let mut f3 = make();
+        let mut f27 = make();
+        let hit_dmg = |f: &mut FishingFightState, exp_lv: i32| -> i32 {
+            let FishingActionOutcome::Hit { damage, .. } =
+                f.apply_pump_with_mastery(1, FishingGrade::None, exp_lv, 0.0)
+            else {
+                panic!("expected Hit");
+            };
+            damage
+        };
+        let d0 = hit_dmg(&mut f0, 0);
+        let d1 = hit_dmg(&mut f1, 1);
+        let d2 = hit_dmg(&mut f2, 2);
+        let d3 = hit_dmg(&mut f3, 3);
+        let d27 = hit_dmg(&mut f27, 27);
+        assert!(d1 > d0, "Lv1 (0.66) must deal strictly more damage than Lv0: {d1} vs {d0}");
+        assert!(d3 > d2, "Lv3 (1.26) must exceed Lv2 (0.9375) on hit 1: {d3} vs {d2}");
+        assert_eq!(d27, d0 + 5);
+        assert!(f2.exact_hp() < f1.exact_hp() && f1.exact_hp() < f0.exact_hp());
+        for _ in 0..2 {
+            let _ = hit_dmg(&mut f0, 0);
+            let _ = hit_dmg(&mut f1, 1);
+            let _ = hit_dmg(&mut f2, 2);
+            let _ = hit_dmg(&mut f3, 3);
+            let _ = hit_dmg(&mut f27, 27);
+        }
+        assert!(
+            f27.hp < f3.hp && f3.hp < f2.hp && f2.hp < f1.hp && f1.hp < f0.hp,
+            "after 3 hits int fish HP must strictly separate Lv0/Lv1/Lv2/Lv3/Lv27: ({}, {}, {}, {}, {})",
+            f0.hp, f1.hp, f2.hp, f3.hp, f27.hp
+        );
+        // Verify reel path preserves fractional mastery too.
+        let mut r0 = make();
+        r0.behavior = FishBehavior::Pulling;
+        let mut r1 = r0;
+        let FishingActionOutcome::Hit { damage: rd0, .. } =
+            r0.apply_reel_with_mastery(1, FishingGrade::None, 0, 0.0)
+        else {
+            panic!("expected Hit");
+        };
+        let FishingActionOutcome::Hit { damage: rd1, .. } =
+            r1.apply_reel_with_mastery(1, FishingGrade::None, 1, 0.0)
+        else {
+            panic!("expected Hit");
+        };
+        assert!(rd1 > rd0, "reeling Lv1 must exceed Lv0: {rd1} vs {rd0}");
+    }
+
+    #[test]
+    fn fishing_monster_id_and_roll_match_c4_bands() {
+        assert_eq!(FISHING_MONSTER_IDS, [13245, 13246, 13247, 13248, 13249, 13250, 13251, 13252]);
+        assert_eq!(fishing_monster_id_for_level(1), 13245);
+        assert_eq!(fishing_monster_id_for_level(15), 13245);
+        assert_eq!(fishing_monster_id_for_level(20), 13246);
+        assert_eq!(fishing_monster_id_for_level(30), 13247);
+        assert_eq!(fishing_monster_id_for_level(40), 13248);
+        assert_eq!(fishing_monster_id_for_level(50), 13249);
+        assert_eq!(fishing_monster_id_for_level(60), 13250);
+        assert_eq!(fishing_monster_id_for_level(70), 13251);
+        assert_eq!(fishing_monster_id_for_level(80), 13252);
+        assert_eq!(roll_fishing_monster_spawn(40, 0.0), Some(13248));
+        assert_eq!(roll_fishing_monster_spawn(40, 0.0499), Some(13248));
+        assert_eq!(roll_fishing_monster_spawn(40, 0.05), None);
+        assert_eq!(roll_fishing_monster_spawn(40, f64::NAN), None);
     }
 }

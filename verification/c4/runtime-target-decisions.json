@@ -104,7 +104,7 @@
       "public_reference_repo": 134
     },
     "oracleVectorFiles": 103,
-    "oracleVectors": 7467,
+    "oracleVectors": 7532,
     "coverageRows": 377,
     "coverageOutOfScopeRows": 12,
     "depth": {
@@ -132,9 +132,9 @@
       "notExecuted": 0
     },
     "adapter": {
-      "handled": 7394,
-      "supported": 7394,
-      "pass": 7394,
+      "handled": 7459,
+      "supported": 7459,
+      "pass": 7459,
       "fail": 0,
       "unsupported": 0,
       "rulesWithAdapter": 313,
@@ -143,13 +143,13 @@
     },
     "existingOracle": {
       "executed": 549,
-      "fileLevel": 626,
-      "unionTotal": 7467,
+      "fileLevel": 638,
+      "unionTotal": 7532,
       "unionPct": 99.71,
-      "adapterSupportedPct": 99.02,
-      "adapterHandledPct": 99.02,
-      "unionLower": 7445,
-      "unionUpper": 7445
+      "adapterSupportedPct": 99.03,
+      "adapterHandledPct": 99.03,
+      "unionLower": 7510,
+      "unionUpper": 7510
     },
     "existingTests": {
       "binaries": 6,
@@ -193,7 +193,7 @@
       "bridgedProven": 25,
       "bridgedRuntimeEquivalence": 2,
       "refinedRules": 9,
-      "ruleTheoremClaims": 5161
+      "ruleTheoremClaims": 5166
     }
   },
   "closedIssues": [
@@ -4459,7 +4459,7 @@
       "c4SpecModules": 61,
       "c4SpecProofModules": 61,
       "c4SpecAudits": 5452,
-      "ruleTheoremClaims": 5161,
+      "ruleTheoremClaims": 5166,
       "leanLayerGaps": 0,
       "leanLayerStatuses": {
         "none": 0,
@@ -4467,7 +4467,7 @@
         "unsupported": 0
       },
       "oracleVectorFiles": 103,
-      "oracleVectorCount": 7446
+      "oracleVectorCount": 7456
     },
     "bridgeCoverage": {
       "totalRules": 316,
@@ -4871,7 +4871,7 @@
     "c4SpecAudits": 5452,
     "c4RefinementAudits": 105,
     "refinementModules": 15,
-    "ruleTheoremClaims": 5161,
+    "ruleTheoremClaims": 5166,
     "pureLeanGapsRemaining": 0,
     "p3Closed": 3,
     "fakeBridges": 0,

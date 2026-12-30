@@ -1108,8 +1108,8 @@
       },
       "expected": {
         "tribute": 0,
-        "sellerCredit": 75,
-        "sellerTreasury": 75,
+        "sellerCredit": 45,
+        "sellerTreasury": 45,
         "adenCredit": 0,
         "adenTreasury": 0
       },
@@ -1150,8 +1150,8 @@
       },
       "expected": {
         "tribute": 0,
-        "sellerCredit": 75,
-        "sellerTreasury": 75,
+        "sellerCredit": 45,
+        "sellerTreasury": 45,
         "adenCredit": 0,
         "adenTreasury": 0
       },
@@ -1191,11 +1191,11 @@
         "tax": 75
       },
       "expected": {
-        "tribute": 3,
-        "sellerCredit": 72,
-        "sellerTreasury": 72,
-        "adenCredit": 3,
-        "adenTreasury": 3
+        "tribute": 11,
+        "sellerCredit": 34,
+        "sellerTreasury": 34,
+        "adenCredit": 11,
+        "adenTreasury": 11
       },
       "provenance": {
         "method": "reference_formula_checked_against_js",
@@ -1234,8 +1234,8 @@
       },
       "expected": {
         "tribute": 11,
-        "sellerCredit": 64,
-        "sellerTreasury": 64,
+        "sellerCredit": 34,
+        "sellerTreasury": 34,
         "adenCredit": 11,
         "adenTreasury": 11
       },
@@ -1275,11 +1275,11 @@
         "tax": 75
       },
       "expected": {
-        "tribute": 3,
+        "tribute": 11,
         "sellerCredit": 5,
         "sellerTreasury": 2147483647,
-        "adenCredit": 3,
-        "adenTreasury": 3
+        "adenCredit": 11,
+        "adenTreasury": 11
       },
       "provenance": {
         "method": "reference_formula_checked_against_js",
@@ -1317,9 +1317,9 @@
         "tax": 75
       },
       "expected": {
-        "tribute": 3,
-        "sellerCredit": 72,
-        "sellerTreasury": 72,
+        "tribute": 11,
+        "sellerCredit": 34,
+        "sellerTreasury": 34,
         "adenCredit": 1,
         "adenTreasury": 2147483647
       },
@@ -1359,7 +1359,7 @@
         "tax": 75
       },
       "expected": {
-        "tribute": 3,
+        "tribute": 11,
         "sellerCredit": 0,
         "sellerTreasury": 2147483647,
         "adenCredit": 0,
@@ -1444,8 +1444,8 @@
       },
       "expected": {
         "tribute": 0,
-        "sellerCredit": 75,
-        "sellerTreasury": 85,
+        "sellerCredit": 45,
+        "sellerTreasury": 55,
         "adenCredit": 0,
         "adenTreasury": 10
       },
@@ -1756,7 +1756,7 @@
           0,
           75
         ],
-        "agitCount": 27,
+        "agitCount": 30,
         "taxRates": {
           "castles": 15
         },
@@ -1787,7 +1787,7 @@
           "l2solo-data-castle-services"
         ]
       },
-      "notes": "Scoped to C4 canonical 7 castles (gludio/dion/giran/oren/aden/innadrile/godad) and 27 clan halls from data/World/c4_castle_services.json and data/ClanHalls/catalog.json; post-C4 Rune/Bandits Stronghold/devastated/partisan residence tax schedules are outside C4 scope."
+      "notes": "Scoped to C4 canonical 7 castles (gludio/dion/giran/oren/aden/innadrile/godad) and 30 clan halls (27 auctionable plus contestable 21 Partisan's Hideaway, 34 Devastated Castle, and 35 Bandits' Stronghold) from data/World/c4_castle_services.json and data/ClanHalls/catalog.json; post-C4 Rune/partisan/devastated/bandits residence tax schedules are outside C4 scope."
     },
     {
       "id": "residence-reporter-giran-75-no-parent",

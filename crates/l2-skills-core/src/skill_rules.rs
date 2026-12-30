@@ -79,6 +79,7 @@ pub enum NumProp {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BoolProp {
     IsMagic,
+    UsesMagicFormula,
     OverHit,
     StaticReuse,
     StaticHitTime,
@@ -95,6 +96,9 @@ pub enum BoolProp {
     MobOnly,
     ConfusionMobOnly,
     UndeadOnly,
+    DispelAll,
+    FatalDot,
+    HpLink,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -213,6 +217,7 @@ pub struct SituationalStatDef {
 pub enum LethalDef {
     Disabled,
     SourceFormula,
+    KillChance(f64),
     HalfKillChance(f64),
 }
 
@@ -294,6 +299,9 @@ pub struct SkillSemantic {
     pub self_effect: Option<SelfEffectDef>,
     pub trait_name: String,
     pub is_magic: Option<bool>,
+    /// Explicit override for magic damage/formula routing when C4 `is_magic = 0`
+    /// (immune to `magicMute`) still scales with `M.Atk` vs `M.Def`.
+    pub uses_magic_formula: Option<bool>,
     pub effect_trait: Option<String>,
     pub ss_boost: Option<f64>,
     pub base_land_rate: Option<f64>,
@@ -368,6 +376,9 @@ pub struct SkillSemantic {
     pub mob_only: bool,
     pub confusion_mob_only: bool,
     pub undead_only: bool,
+    pub dispel_all: bool,
+    pub fatal_dot: bool,
+    pub hp_link: bool,
     pub max_cancelled: Option<f64>,
     pub stack_family: Option<String>,
     pub stack_order: Option<f64>,
@@ -601,13 +612,13 @@ pub fn stack_order_from_stats(
         "possession" => Some(1.0),
         "SpeedUp" => Some(stat_num("runSpdAdd").unwrap_or(lvl)),
         "pAtk" => Some(stat_num("pAtkMul").unwrap_or(lvl)),
-        "pDef" => Some(stat_num("pDefMul").unwrap_or(lvl)),
+        "pDef" => Some(lvl),
         "pAtkSpeedUp" => Some(stat_num("pAtkSpdMul").unwrap_or(lvl)),
         "mAtkSpeedUp" => Some(stat_num("castSpdMul").unwrap_or(lvl)),
         "mAtk" => Some(stat_num("mAtkMul").unwrap_or(lvl)),
-        "MagicDefUp" => Some(stat_num("mDefMul").unwrap_or(lvl)),
+        "MagicDefUp" => Some(lvl),
         "MaxHPUp" => Some(stat_num("maxHpMul").unwrap_or(lvl)),
-        "DmgShield" => Some(stat_num("reflectDam").unwrap_or(lvl)),
+        "DmgShield" => Some(lvl),
         _ => None,
     }
 }
@@ -889,6 +900,7 @@ pub fn resolve_rule(
             .unwrap_or(inf.trait_name)
             .to_string(),
         is_magic: get_bool(BoolProp::IsMagic),
+        uses_magic_formula: get_bool(BoolProp::UsesMagicFormula),
         effect_trait: get_str(StrProp::EffectTrait).map(str::to_string),
         ss_boost: get_num(NumProp::SsBoost).or(inf.ss_boost),
         base_land_rate: get_arr(ArrProp::BaseLandRateByLevel)
@@ -970,6 +982,9 @@ pub fn resolve_rule(
         mob_only: get_bool(BoolProp::MobOnly).unwrap_or(false),
         confusion_mob_only: get_bool(BoolProp::ConfusionMobOnly).unwrap_or(false),
         undead_only: get_bool(BoolProp::UndeadOnly).unwrap_or(false),
+        dispel_all: get_bool(BoolProp::DispelAll).unwrap_or(false),
+        fatal_dot: get_bool(BoolProp::FatalDot).unwrap_or(false),
+        hp_link: get_bool(BoolProp::HpLink).unwrap_or(false),
         max_cancelled: get_num(NumProp::MaxCancelled),
         stack_family,
         stack_order,
@@ -1042,6 +1057,16 @@ mod tests {
         assert_eq!(hot_4787.amount_by_level[0], 50.0);
         assert_eq!(hot_4787.amount_by_level[11], 414.0);
         assert!(periodic_tick_def(100).is_none());
+    }
+}
+
+impl SkillSemantic {
+    /// Whether this skill routes damage/scaling through the magic formula
+    /// (`M.Atk` vs `M.Def`), independently of whether `magicMute` silences it.
+    pub fn uses_magic_formula_effective(&self, fallback_spell: bool) -> bool {
+        self.uses_magic_formula
+            .or(self.is_magic)
+            .unwrap_or(fallback_spell)
     }
 }
 
@@ -1173,7 +1198,7 @@ mod abnormal_slot_level_tests {
             2
         );
         let ref3 = resolve_rule(86, 3, "Reflect Damage", 0.0, 1_200_000.0, false, 0.0);
-        assert_eq!(ref3.stack_order, Some(20.0));
+        assert_eq!(ref3.stack_order, Some(3.0));
         assert_eq!(
             abnormal_slot_level(86, 3, ref3.effect.as_deref(), &ref3.trait_name, 3),
             3
@@ -1288,6 +1313,19 @@ mod abnormal_slot_level_tests {
         assert_eq!(s1326.skill_type, "damage");
         assert_eq!(s1326.source_target.as_deref(), Some("area"));
         assert_eq!(s1326.is_magic, Some(true));
+        assert_eq!(
+            s1326.condition.as_ref().map(|c| c.elemental_seeds),
+            Some(&[("any", 4)][..])
+        );
+
+        let s1327 = resolve_rule(1327, 1, "Symphony of Noblesse", 400.0, 0.0, true, 700.0);
+        assert_eq!(s1327.skill_type, "damage");
+        assert_eq!(s1327.source_target.as_deref(), Some("area"));
+        assert_eq!(s1327.is_magic, Some(true));
+        assert_eq!(
+            s1327.condition.as_ref().map(|c| c.elemental_seeds),
+            Some(&[("any", 8)][..])
+        );
 
         // Bucket 2 (2000..3999): item & weapon SA skills
         let s2100 = resolve_rule(2100, 1, "Escape: 1 second", 0.0, 0.0, false, -1.0);
@@ -1343,12 +1381,10 @@ mod abnormal_slot_level_tests {
             (4348, 1048, 6), // Clan Hall: Bless the Soul vs Bless the Soul
             (4395, 1048, 6), // NPC Bless the Soul vs Bless the Soul
             (4352, 1062, 2), // Clan Hall: Berserker Spirit vs Berserker Spirit
-            (4397, 1062, 2), // NPC Berserker Spirit vs Berserker Spirit
             (4608, 1062, 2), // NPC Clan Buff - Berserk vs Berserker Spirit
             (4353, 1243, 6), // Clan Hall: Bless Shield vs Bless Shield
             (4398, 1243, 6), // NPC Bless Shield vs Bless Shield
             (4354, 1268, 4), // Clan Hall: Vampiric Rage vs Vampiric Rage
-            (4399, 1268, 4), // NPC Vampiric Rage vs Vampiric Rage
             (7005, 1268, 4), // Greater Chant of Vampire vs Vampiric Rage
             (4358, 1240, 3), // Clan Hall: Guidance vs Guidance
             (4403, 1240, 3), // NPC Guidance vs Guidance
@@ -1380,12 +1416,27 @@ mod abnormal_slot_level_tests {
                 );
             }
         }
-        // Single-level Novice buffs match max-level player counterparts.
+        // PC-bang Berserker Spirit (4397) and Vampiric Rage (4399) sit +1 abnormal_lv above base buffs.
+        for lv in 1..=2 {
+            let npc = resolve_rule(4397, lv, "", 0.0, 3_600_000.0, true, 400.0);
+            let player = resolve_rule(1062, lv, "", 0.0, 1_200_000.0, true, 400.0);
+            assert_eq!(npc.stack_family, player.stack_family);
+            assert_eq!(npc.stack_order, Some(f64::from(lv + 1)));
+            assert_eq!(player.stack_order, Some(f64::from(lv)));
+        }
+        for lv in 1..=4 {
+            let npc = resolve_rule(4399, lv, "", 0.0, 3_600_000.0, true, 400.0);
+            let player = resolve_rule(1268, lv, "", 0.0, 1_200_000.0, true, 400.0);
+            assert_eq!(npc.stack_family, player.stack_family);
+            assert_eq!(npc.stack_order, Some(f64::from(lv + 1)));
+            assert_eq!(player.stack_order, Some(f64::from(lv)));
+        }
+        // Single-level Novice buffs match C4 abnormal_lv (4325 ranks above max player Vampiric Rage lv4).
         let s4325 = resolve_rule(4325, 1, "Vampiric Rage For Novice", 0.0, 3_600_000.0, false, 400.0);
         let p1268 = resolve_rule(1268, 4, "Vampiric Rage", 0.0, 1_200_000.0, true, 400.0);
         assert_eq!(s4325.stack_family, p1268.stack_family);
-        assert_eq!(s4325.stack_order, p1268.stack_order);
-        assert_eq!(s4325.stack_order, Some(9.0));
+        assert_eq!(p1268.stack_order, Some(4.0));
+        assert_eq!(s4325.stack_order, Some(5.0));
 
         let s4328 = resolve_rule(4328, 1, "Bless the Soul For Novice", 0.0, 3_600_000.0, true, 400.0);
         let p1048 = resolve_rule(1048, 6, "Bless the Soul", 0.0, 1_200_000.0, true, 400.0);
@@ -1440,5 +1491,225 @@ mod abnormal_slot_level_tests {
         assert_eq!(hot.count, 15);
         assert_eq!(hot.interval_ms, 1000);
         assert_eq!(hot.amount, Some(414.0));
+    }
+
+    #[test]
+    fn npc_4000_plus_repair_round_preserves_combat_semantics() {
+        let has_stat = |sem: &SkillSemantic, key: &str, val: f64| {
+            sem.stats
+                .iter()
+                .any(|(k, v)| k == key && *v == StatValue::Num(val))
+        };
+
+        // 4625 & 4583 RunSpeedDown stack order matches sibling 4187/4203 and 1160 ordinal tiers
+        // (15% slow -> 1.0, 30% slow -> 2.0, 50% slow -> 3.0; higher replaces weaker).
+        let s1160_1 = resolve_rule(1160, 1, "Decrease Speed", 0.0, 120_000.0, true, 600.0);
+        let s1160_2 = resolve_rule(1160, 2, "Decrease Speed", 0.0, 120_000.0, true, 600.0);
+        let s4258 = resolve_rule(4258, 1, "Anti Strider Slow", 0.0, 1_200_000.0, true, 1000.0);
+        assert_eq!(s1160_1.stack_order, Some(2.0));
+        assert_eq!(s1160_2.stack_order, Some(3.0));
+        assert_eq!(s4258.stack_order, Some(99.0));
+        for lv in 1..=12 {
+            let s4187 = resolve_rule(4187, lv, "Decrease Speed", 0.0, 120_000.0, false, -1.0);
+            let s4203 = resolve_rule(4203, lv, "Decrease Speed", 0.0, 120_000.0, false, 750.0);
+            let s4583 = resolve_rule(4583, lv, "Decrease Speed", 0.0, 120_000.0, false, 700.0);
+            let s4625 = resolve_rule(4625, lv, "Decrease Speed", 0.0, 5_000.0, true, -1.0);
+            assert_eq!(s4625.stack_family.as_deref(), Some("RunSpeedDown"));
+            assert_eq!(s4583.stack_family.as_deref(), Some("RunSpeedDown"));
+            assert_eq!(s4625.stack_order, s4187.stack_order, "4625 lv {lv}");
+            assert_eq!(s4583.stack_order, s4203.stack_order, "4583 lv {lv}");
+            let (exp_mul, exp_order) = match lv {
+                1 => (0.85, 1.0),
+                2 | 3 => (0.7, 2.0),
+                _ => (0.5, 3.0),
+            };
+            assert_eq!(s4625.stack_order, Some(exp_order), "4625 lv {lv} order");
+            assert_eq!(s4583.stack_order, Some(exp_order), "4583 lv {lv} order");
+            assert!(has_stat(&s4625, "runSpdMul", exp_mul), "4625 lv {lv}");
+            assert!(has_stat(&s4583, "runSpdMul", exp_mul), "4583 lv {lv}");
+        }
+        // Stronger slows strictly displace weaker slows (50% = 3.0 > 30% = 2.0 > 15% = 1.0).
+        let slow_15 = resolve_rule(4187, 1, "Decrease Speed", 0.0, 120_000.0, false, -1.0);
+        let slow_30 = resolve_rule(4187, 2, "Decrease Speed", 0.0, 120_000.0, false, -1.0);
+        let slow_50 = resolve_rule(4187, 4, "Decrease Speed", 0.0, 120_000.0, false, -1.0);
+        assert!(slow_50.stack_order.unwrap() > slow_30.stack_order.unwrap());
+        assert!(slow_30.stack_order.unwrap() > slow_15.stack_order.unwrap());
+        assert!(s4258.stack_order.unwrap() > slow_50.stack_order.unwrap());
+        for (sid, exp_order) in [
+            (3574, 3.0),
+            (3594, 3.0),
+            (4018, 3.0),
+            (4019, 3.0),
+            (4034, 2.0),
+            (4153, 2.0),
+            (4196, 2.0),
+            (4237, 3.0),
+            (4249, 2.0),
+        ] {
+            let sem = resolve_rule(sid, 1, "Decrease Speed", 0.0, 120_000.0, false, 600.0);
+            assert_eq!(sem.stack_family.as_deref(), Some("RunSpeedDown"), "skill {sid}");
+            assert_eq!(sem.stack_order, Some(exp_order), "skill {sid} stack_order");
+        }
+
+        // 4088 Bleed (20s = 10 * 2000ms) and 4104 Flame (45s = 45 * 1000ms) never truncate DoT ticks.
+        let s4088_1 = resolve_rule(4088, 1, "Bleed", 0.0, 20_000.0, false, 40.0);
+        let s4088_12 = resolve_rule(4088, 12, "Bleed", 0.0, 20_000.0, false, 40.0);
+        let d4088 = s4088_1.dot.expect("4088 dot");
+        assert_eq!(s4088_1.duration_ms, Some(20_000.0));
+        assert_eq!(d4088.count, 10);
+        assert_eq!(d4088.interval_ms, 2000);
+        assert!(i64::from(d4088.count) * i64::from(d4088.interval_ms) <= 20_000);
+        assert_eq!(d4088.amount_by_level[0], 9.0);
+        assert_eq!(s4088_12.dot.expect("4088 lv12 dot").amount_by_level[11], 36.0);
+
+        let s4104 = resolve_rule(4104, 1, "Flame", 0.0, 45_000.0, true, 600.0);
+        let d4104 = s4104.dot.expect("4104 dot");
+        assert_eq!(s4104.duration_ms, Some(45_000.0));
+        assert_eq!(d4104.count, 45);
+        assert_eq!(d4104.interval_ms, 1000);
+        assert!(i64::from(d4104.count) * i64::from(d4104.interval_ms) <= 45_000);
+
+        // 4690 & 4738 match canonical C4 self-centered hostile aura target_type.
+        let s4690 = resolve_rule(4690, 1, "Valakas Meteor Storm", 834.0, 0.0, true, -1.0);
+        assert_eq!(s4690.target, "self");
+        assert_eq!(s4690.source_target.as_deref(), Some("aura"));
+        assert_eq!(s4690.radius, 300.0);
+        assert_eq!(s4690.is_magic, Some(false));
+        assert!(s4690.uses_magic_formula_effective(false));
+
+        let s4738 = resolve_rule(4738, 1, "BOSS Spinning Slasher", 23.0, 0.0, false, -1.0);
+        assert_eq!(s4738.target, "self");
+        assert_eq!(s4738.source_target.as_deref(), Some("aura"));
+        assert_eq!(s4738.radius, 200.0);
+
+        // 4539/4540/4541 carry real C4 debuff penalties rather than zero-stat buff-evicting stubs.
+        let s4539 = resolve_rule(4539, 1, "Curse of Vague", 0.0, 600_000.0, true, 400.0);
+        let s1240_3 = resolve_rule(1240, 3, "Guidance", 0.0, 1_200_000.0, true, 400.0);
+        assert_eq!(s4539.stack_family.as_deref(), Some("accuracyUp"));
+        assert_eq!(s4539.stack_family, s1240_3.stack_family);
+        assert_eq!(s4539.stack_order, Some(3.0));
+        assert_eq!(s1240_3.stack_order, Some(4.0));
+        // Same stack family with 4.0 >= 3.0 satisfies check_effect_displacement (Guidance lv3 displaces 4539).
+        assert!(s1240_3.stack_order.expect("1240 lv3 order") > s4539.stack_order.expect("4539 order"));
+        assert!(has_stat(&s4539, "runSpdMul", 0.5));
+        assert!(has_stat(&s4539, "pAccuracyCombatAdd", -40.0));
+
+        let s4540 = resolve_rule(4540, 1, "Curse of Weakness", 0.0, 600_000.0, true, 400.0);
+        assert_eq!(s4540.stack_family.as_deref(), Some("pDef"));
+        assert_eq!(s4540.stack_order, Some(3.0));
+        assert!(has_stat(&s4540, "pDefMul", 0.5));
+        assert!(has_stat(&s4540, "runSpdMul", 0.5));
+
+        let s4541 = resolve_rule(4541, 1, "Curse of Nihil", 0.0, 600_000.0, true, 400.0);
+        assert_eq!(s4541.stack_family.as_deref(), Some("pAtk"));
+        assert_eq!(s4541.stack_order, Some(3.0));
+        assert!(has_stat(&s4541, "pAtkMul", 0.5));
+        assert!(has_stat(&s4541, "pAtkSpdMul", 0.5));
+        assert!(has_stat(&s4541, "mAtkMul", 0.5));
+
+        // Boss skills carry C4 is_magic=0 (not silenced by magicMute); those that damage/drain/cancel/debuff
+        // keep uses_magic_formula=true for M.Atk/M.Def scaling, while pure heals/teleport omit it.
+        for sid in [
+            4110, 4130, 4139, 4177, 4178, 4182, 4185, 4191, 4192, 4193, 4194, 4195,
+            4201, 4218, 4289, 4314, 4316, 4683, 4684, 4690,
+        ] {
+            let sem = resolve_rule(sid, 1, "Boss Skill", 0.0, 0.0, true, 600.0);
+            assert_eq!(sem.is_magic, Some(false), "skill {sid} must match C4 is_magic=0");
+            assert!(
+                sem.uses_magic_formula_effective(false),
+                "skill {sid} must keep uses_magic_formula=true"
+            );
+        }
+        for sid in [4161, 4209, 4779, 4780, 4781, 4782, 4783] {
+            let sem = resolve_rule(sid, 1, "Boss Skill", 0.0, 0.0, true, 600.0);
+            assert_eq!(sem.is_magic, Some(false), "skill {sid} must match C4 is_magic=0");
+            assert!(
+                !sem.uses_magic_formula_effective(false),
+                "non-scaling boss skill {sid} must not carry dead uses_magic_formula=true"
+            );
+        }
+        let s4607 = resolve_rule(4607, 1, "Magma Attack", 0.0, 0.0, false, 600.0);
+        assert_eq!(s4607.is_magic, Some(false));
+        assert!(!s4607.uses_magic_formula_effective(false));
+
+        // pDef and MagicDefUp share C4 integer abnormal_lv scale so weak NPC barriers cannot overwrite Shield/Magic Barrier.
+        let shield_3 = resolve_rule(1040, 3, "Shield", 0.0, 1_200_000.0, true, 400.0);
+        let npc_pdef_2 = resolve_rule(4626, 2, "NPC Physical Barrier", 0.0, 120_000.0, true, -1.0);
+        assert_eq!(shield_3.stack_order, Some(3.0));
+        assert_eq!(npc_pdef_2.stack_order, Some(2.0));
+        assert!(shield_3.stack_order.unwrap() > npc_pdef_2.stack_order.unwrap());
+        assert_eq!(resolve_rule(4266, 3, "", 0.0, 1_200_000.0, true, 400.0).stack_order, Some(3.0));
+        assert_eq!(resolve_rule(2059, 1, "", 0.0, 1_200_000.0, false, -1.0).stack_order, Some(4.0));
+        assert_eq!(resolve_rule(4323, 1, "", 0.0, 3_600_000.0, true, 400.0).stack_order, Some(4.0));
+        assert_eq!(resolve_rule(4392, 1, "", 0.0, 3_600_000.0, true, 400.0).stack_order, Some(2.0));
+        assert_eq!(resolve_rule(4392, 3, "", 0.0, 3_600_000.0, true, 400.0).stack_order, Some(4.0));
+        let mb_2 = resolve_rule(1036, 2, "Magic Barrier", 0.0, 1_200_000.0, true, 400.0);
+        let npc_mdef_2 = resolve_rule(4627, 2, "NPC Magical Barrier", 0.0, 120_000.0, true, -1.0);
+        assert_eq!(mb_2.stack_order, Some(3.0));
+        assert_eq!(npc_mdef_2.stack_order, Some(2.0));
+        assert!(mb_2.stack_order.unwrap() > npc_mdef_2.stack_order.unwrap());
+        assert_eq!(resolve_rule(4396, 1, "", 0.0, 3_600_000.0, true, 400.0).stack_order, Some(3.0));
+        assert_eq!(resolve_rule(4396, 2, "", 0.0, 3_600_000.0, true, 400.0).stack_order, Some(4.0));
+
+        // Entangle (102) lv1 is -30% speed (0.70x), lv2+ is -50% (0.50x).
+        let s102_1 = resolve_rule(102, 1, "Entangle", 1.0, 120_000.0, true, 600.0);
+        let s102_2 = resolve_rule(102, 2, "Entangle", 1.0, 120_000.0, true, 600.0);
+        assert!(has_stat(&s102_1, "runSpdMul", 0.7));
+        assert!(has_stat(&s102_2, "runSpdMul", 0.5));
+
+        // Summon Blood Sucking (4260) scales effective_range with cast_range (+500).
+        assert_eq!(resolve_rule(4260, 1, "", 18.0, 0.0, true, 600.0).effect_range, Some(1100.0));
+        assert_eq!(resolve_rule(4260, 2, "", 26.0, 0.0, true, 750.0).effect_range, Some(1250.0));
+        assert_eq!(resolve_rule(4260, 3, "", 38.0, 0.0, true, 750.0).effect_range, Some(1250.0));
+        assert_eq!(resolve_rule(4260, 4, "", 52.0, 0.0, true, 900.0).effect_range, Some(1400.0));
+
+        // Weapon SA Magic Damage (3049) targets enemy with magic formula.
+        let s3049_1 = resolve_rule(3049, 1, "", 8.39, 0.0, true, 1000.0);
+        let s3049_2 = resolve_rule(3049, 2, "", 8.39, 0.0, true, 1000.0);
+        assert_eq!(s3049_1.target, "enemy");
+        assert_eq!(s3049_2.target, "enemy");
+        assert_eq!(s3049_1.is_magic, Some(true));
+        assert_eq!(s3049_1.magic_level, Some(64.0));
+        assert_eq!(s3049_2.magic_level, Some(67.0));
+
+        // C4 abnormal_lv alignments for dmg_shield, max_breath_up, and NPC barrier buffs.
+        assert_eq!(resolve_rule(2076, 1, "", 0.0, 0.0, false, -1.0).stack_order, Some(1.0));
+        assert_eq!(resolve_rule(2077, 1, "", 0.0, 0.0, false, -1.0).stack_order, Some(3.0));
+        assert_eq!(resolve_rule(4163, 1, "", 0.0, 60_000.0, false, -1.0).stack_order, Some(2.0));
+        assert_eq!(resolve_rule(4378, 1, "", 0.0, 60_000.0, false, -1.0).stack_order, Some(2.0));
+        for lv in 1..=12 {
+            assert_eq!(resolve_rule(4626, lv, "", 0.0, 120_000.0, true, -1.0).stack_order, Some(f64::from(lv)));
+            assert_eq!(resolve_rule(4627, lv, "", 0.0, 120_000.0, true, -1.0).stack_order, Some(f64::from(lv)));
+        }
+
+        // 7029 Super Haste lv1..4 C4 GM-utility profile and strictly monotonic stack order above Haste (1.33).
+        let s7029_1 = resolve_rule(7029, 1, "Super Haste", 0.0, 0.0, false, -1.0);
+        let s7029_2 = resolve_rule(7029, 2, "Super Haste", 0.0, 0.0, false, -1.0);
+        let s7029_3 = resolve_rule(7029, 3, "Super Haste", 0.0, 0.0, false, -1.0);
+        let s7029_4 = resolve_rule(7029, 4, "Super Haste", 0.0, 0.0, false, -1.0);
+        let s1086_2 = resolve_rule(1086, 2, "Haste", 0.0, 1_200_000.0, true, 400.0);
+        assert_eq!(s7029_1.stack_family, s1086_2.stack_family);
+        assert!(s7029_1.stack_order.expect("7029 lv1") > s1086_2.stack_order.expect("1086 lv2"));
+        assert_eq!(s7029_1.stack_order, Some(2.0));
+        assert_eq!(s7029_2.stack_order, Some(3.0));
+        assert_eq!(s7029_3.stack_order, Some(4.0));
+        assert_eq!(s7029_4.stack_order, Some(5.0));
+        assert!(s7029_4.stack_order.expect("7029 lv4") > s7029_3.stack_order.expect("7029 lv3"));
+        assert!(has_stat(&s7029_4, "runSpdMul", 1.0));
+        assert!(has_stat(&s7029_4, "pAtkSpdMul", 2.0));
+        assert!(has_stat(&s7029_4, "castSpdMul", 2.0));
+
+        // 4258 Anti Strider Slow canonical duration and stack priority.
+        let s4258 = resolve_rule(4258, 1, "Anti Strider Slow", 0.0, 1_200_000.0, false, 1000.0);
+        assert_eq!(s4258.duration_ms, Some(1_200_000.0));
+        assert_eq!(s4258.stack_family.as_deref(), Some("RunSpeedDown"));
+        assert_eq!(s4258.stack_order, Some(99.0));
+        assert!(has_stat(&s4258, "runSpdMul", 0.5));
+
+        // 298 Totem Spirit Rabbit canonical C4 modifiers: +50% speed, +25 evasion, -99% P.Atk.
+        let s298 = resolve_rule(298, 1, "Totem Spirit Rabbit", 1.0, 60_000.0, false, -1.0);
+        assert!(has_stat(&s298, "runSpdMul", 1.5));
+        assert!(has_stat(&s298, "pEvasionRateAdd", 25.0));
+        assert!(has_stat(&s298, "pAtkMul", 0.01));
     }
 }

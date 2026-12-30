@@ -244,6 +244,11 @@ pub fn encode_purchase_list(adena: f64, list_id: f64, rows: &[f64]) -> Vec<u8> {
 /// Entry stride for `MultiSellList` (`MULTISELL_ENTRY_I32_STRIDE = 6`):
 /// `[entry_id, prod_self_id, prod_body_part, prod_class2, prod_amount, ing_count]`.
 pub const MULTISELL_ENTRY_I32_STRIDE: usize = 6;
+/// Header stride for multi-product `MultiSellList` (`MULTISELL_MULTI_ENTRY_I32_STRIDE = 3`):
+/// `[entry_id, prod_count, ing_count]`.
+pub const MULTISELL_MULTI_ENTRY_I32_STRIDE: usize = 3;
+/// Product stride (`MULTISELL_PROD_I32_STRIDE = 4`): `[self_id, body_part, class2, amount]`.
+pub const MULTISELL_PROD_I32_STRIDE: usize = 4;
 /// Ingredient stride (`MULTISELL_ING_I32_STRIDE = 3`): `[self_id, class2, amount]`.
 pub const MULTISELL_ING_I32_STRIDE: usize = 3;
 
@@ -271,36 +276,78 @@ pub fn encode_multi_sell_list_with_enchants(
     ingredients: &[i32],
     ingredient_enchants: &[i16],
 ) -> Vec<u8> {
-    let entry_count = entries.len() / MULTISELL_ENTRY_I32_STRIDE;
-    let ing_count = ingredients.len() / MULTISELL_ING_I32_STRIDE;
-    let mut w = PacketWriter::with_capacity(0xd0, 32 + entry_count * 24 + ing_count * 10);
+    let entry_chunks = entries.as_chunks::<MULTISELL_ENTRY_I32_STRIDE>().0;
+    let mut headers = Vec::with_capacity(entry_chunks.len() * MULTISELL_MULTI_ENTRY_I32_STRIDE);
+    let mut products = Vec::with_capacity(entry_chunks.len() * MULTISELL_PROD_I32_STRIDE);
+    for entry in entry_chunks {
+        headers.extend_from_slice(&[entry[0], 1, entry[5]]);
+        products.extend_from_slice(&[entry[1], entry[2], entry[3], entry[4]]);
+    }
+    encode_multi_sell_list_with_products(
+        list_id,
+        page,
+        finished,
+        page_size,
+        &headers,
+        &products,
+        product_enchants,
+        ingredients,
+        ingredient_enchants,
+    )
+}
+
+/// Encodes `MultiSellList` (`0xd0`) with arbitrary product counts per entry
+/// (`headers`: `[entry_id, prod_count, ing_count]`, `products`: `[self_id, body_part, class2, amount]`,
+/// `ingredients`: `[self_id, class2, amount]`). Missing trailing enchant entries default to `0`.
+#[allow(clippy::too_many_arguments)]
+pub fn encode_multi_sell_list_with_products(
+    list_id: i32,
+    page: i32,
+    finished: bool,
+    page_size: i32,
+    headers: &[i32],
+    products: &[i32],
+    product_enchants: &[i16],
+    ingredients: &[i32],
+    ingredient_enchants: &[i16],
+) -> Vec<u8> {
+    let header_chunks = headers.as_chunks::<MULTISELL_MULTI_ENTRY_I32_STRIDE>().0;
+    let prod_chunks = products.as_chunks::<MULTISELL_PROD_I32_STRIDE>().0;
+    let ing_chunks = ingredients.as_chunks::<MULTISELL_ING_I32_STRIDE>().0;
+    let mut w = PacketWriter::with_capacity(
+        0xd0,
+        32 + header_chunks.len() * 10 + prod_chunks.len() * 14 + ing_chunks.len() * 10,
+    );
     w.write_d(list_id)
         .write_d(page)
         .write_d(i32::from(finished))
         .write_d(page_size)
-        .write_d(entry_count as i32);
+        .write_d(header_chunks.len() as i32);
 
-    let ing_chunks = ingredients.as_chunks::<MULTISELL_ING_I32_STRIDE>().0;
+    let mut prod_pos = 0usize;
     let mut ing_pos = 0usize;
-    for (entry_idx, entry) in entries
-        .as_chunks::<MULTISELL_ENTRY_I32_STRIDE>()
-        .0
-        .iter()
-        .enumerate()
-    {
-        let req_len = (entry[5].max(0) as usize)
+    for header in header_chunks {
+        let prod_len = (header[1].max(0) as usize)
+            .min(i16::MAX as usize)
+            .min(prod_chunks.len().saturating_sub(prod_pos));
+        let req_len = (header[2].max(0) as usize)
             .min(i16::MAX as usize)
             .min(ing_chunks.len().saturating_sub(ing_pos));
-        let prod_enchant = product_enchants.get(entry_idx).copied().unwrap_or(0);
-        w.write_d(entry[0])
+        w.write_d(header[0])
             .write_c(1)
-            .write_h(1)
-            .write_h(req_len as i16)
-            .write_h_u16(u16::try_from(entry[1].clamp(0, i32::from(u16::MAX))).unwrap_or(0))
-            .write_d(entry[2])
-            .write_h(entry[3] as i16)
-            .write_d(entry[4])
-            .write_h(prod_enchant);
+            .write_h(prod_len as i16)
+            .write_h(req_len as i16);
+        for (offset, prod) in prod_chunks[prod_pos..prod_pos + prod_len].iter().enumerate() {
+            let prod_enchant = product_enchants
+                .get(prod_pos + offset)
+                .copied()
+                .unwrap_or(0);
+            w.write_h_u16(u16::try_from(prod[0].clamp(0, i32::from(u16::MAX))).unwrap_or(0))
+                .write_d(prod[1])
+                .write_h(prod[2] as i16)
+                .write_d(prod[3])
+                .write_h(prod_enchant);
+        }
         for (offset, ing) in ing_chunks[ing_pos..ing_pos + req_len].iter().enumerate() {
             let ing_enchant = ingredient_enchants
                 .get(ing_pos + offset)
@@ -311,6 +358,7 @@ pub fn encode_multi_sell_list_with_enchants(
                 .write_d(ing[2])
                 .write_h(ing_enchant);
         }
+        prod_pos += prod_len;
         ing_pos += req_len;
     }
     w.finish(true)
@@ -542,19 +590,22 @@ pub fn encode_recipe_shop_sell_list(
     w.finish(true)
 }
 
+/// C4 `RecipeShopItemInfo` (`0xda`, `cdddddd`).
 pub fn encode_recipe_shop_item_info(
     crafter_id: i32,
     recipe_id: i32,
     mp: i32,
     max_mp: i32,
     status: i32,
+    cost: i32,
 ) -> Vec<u8> {
-    let mut w = PacketWriter::with_capacity(0xda, 32);
+    let mut w = PacketWriter::with_capacity(0xda, 36);
     w.write_d(crafter_id)
         .write_d(recipe_id)
         .write_d(mp)
         .write_d(max_mp)
-        .write_d(status);
+        .write_d(status)
+        .write_d(cost);
     w.finish(true)
 }
 
@@ -574,6 +625,20 @@ mod tests {
         assert_eq!(ir.read_d().unwrap(), 1001);
         assert_eq!(ir.read_d().unwrap(), 57);
         assert_eq!(ir.read_d().unwrap(), -1); // 0xffffffff saturated u32
+
+        let rsi = encode_recipe_shop_item_info(10, 20, 75, 100, 1, 250);
+        let mut rsr = PacketReader::new(&rsi);
+        assert_eq!(rsr.opcode(), Some(0xda));
+        assert_eq!(rsr.read_d().unwrap(), 10);
+        assert_eq!(rsr.read_d().unwrap(), 20);
+        assert_eq!(rsr.read_d().unwrap(), 75);
+        assert_eq!(rsr.read_d().unwrap(), 100);
+        assert_eq!(rsr.read_d().unwrap(), 1);
+        assert_eq!(rsr.read_d().unwrap(), 250);
+        // 1 (op) + 6*4 = 25 bytes; padded with 4-byte checksum slot to 32 bytes.
+        assert_eq!(rsi.len(), 32);
+        assert_eq!(rsr.remaining(), 7);
+        assert!(rsr.read_b(7).unwrap().iter().all(|&b| b == 0));
 
         let pet_items = encode_pet_item_list(&[4.0, 1002.0, 1835.0, 10.0, 5.0, f64::NAN, 0.0, 0.0]);
         let mut pr = PacketReader::new(&pet_items);
@@ -633,6 +698,43 @@ mod tests {
         assert_eq!(er.read_h().unwrap(), 3);
         assert_eq!(er.read_h().unwrap(), 123);
         let _ = er.read_h().unwrap();
+
+        let ms_multi = encode_multi_sell_list_with_products(
+            511,
+            1,
+            true,
+            40,
+            &[1_100_000, 2, 1],
+            &[1894, 0, 5, 1, 57, 0, 5, 210],
+            &[0, 0],
+            &[4407, 5, 6],
+            &[0],
+        );
+        let mut mmr = PacketReader::new(&ms_multi);
+        assert_eq!(mmr.opcode(), Some(0xd0));
+        assert_eq!(mmr.read_d().unwrap(), 511);
+        assert_eq!(mmr.read_d().unwrap(), 1);
+        assert_eq!(mmr.read_d().unwrap(), 1);
+        assert_eq!(mmr.read_d().unwrap(), 40);
+        assert_eq!(mmr.read_d().unwrap(), 1);
+        assert_eq!(mmr.read_d().unwrap(), 1_100_000);
+        assert_eq!(mmr.read_c().unwrap(), 1);
+        assert_eq!(mmr.read_h().unwrap(), 2);
+        assert_eq!(mmr.read_h().unwrap(), 1);
+        assert_eq!(mmr.read_h().unwrap(), 1894);
+        assert_eq!(mmr.read_d().unwrap(), 0);
+        assert_eq!(mmr.read_h().unwrap(), 5);
+        assert_eq!(mmr.read_d().unwrap(), 1);
+        assert_eq!(mmr.read_h().unwrap(), 0);
+        assert_eq!(mmr.read_h().unwrap(), 57);
+        assert_eq!(mmr.read_d().unwrap(), 0);
+        assert_eq!(mmr.read_h().unwrap(), 5);
+        assert_eq!(mmr.read_d().unwrap(), 210);
+        assert_eq!(mmr.read_h().unwrap(), 0);
+        assert_eq!(mmr.read_h().unwrap(), 4407);
+        assert_eq!(mmr.read_h().unwrap(), 5);
+        assert_eq!(mmr.read_d().unwrap(), 6);
+        assert_eq!(mmr.read_h().unwrap(), 0);
         assert_eq!(er.read_d().unwrap(), 1);
         assert_eq!(er.read_h().unwrap(), 3);
         assert_eq!(er.read_h().unwrap(), 57);

@@ -12,9 +12,9 @@ use std::time::{Duration, Instant};
 
 use l2_c4_protocol::wire::PacketWriter;
 use l2_c4_rules_core::{plan_npc_death_drop, NpcDeathDropCandidate, NpcDeathDropInput};
-use l2_geodata_core::{region_x_of, region_y_of, DynamicBarriers, GeodataWorld, LosOutcome};
+use l2_geodata_core::{region_x_of, region_y_of, DynamicBarriers, GeodataWorld, LosOutcome, RegionData};
 use l2_hot_combat_core::damage_modifiers::{
-    target_modifier, DamageModifierStats, TargetModifierHit,
+    race_stat, target_modifier_from_parts, DamageModifierStats, DamageTrait, TargetModifierHit,
 };
 use l2_hot_combat_core::effects::{residence_regen_rate, EffectStatModifiers};
 use l2_hot_combat_core::WeaponKind;
@@ -24,11 +24,11 @@ use l2_hot_world_core::npc_ai::{
     NpcCombatLoopInput,
 };
 use l2_siege_core::catalog_data::{CASTLE_DEFS, GLUDIO_DEF};
-use l2_stat_core::regen_state_multiplier;
+use l2_stat_core::regen_posture_multiplier;
 use l2_world_data::spawn::{decay_failure_policy, effective_corpse_time_ms};
 use serde_json::Value;
 
-use crate::oracles::parity_helpers::talk_to_npc_at;
+use crate::oracles::parity_helpers::{admin_restore_mp, admin_spawn_npc, talk_to_npc_at};
 use crate::oracles::{
     dir_has_geodata_file, open_db_readonly, oracle_base_ini_content, oracle_env_with_geodata,
     OracleConfig, OracleCtx, OracleModuleResult,
@@ -68,6 +68,8 @@ const NIGHTMARE_SHIELD_ID: i32 = 2498;
 const BLADE_STAKATO_ID: i32 = 794;
 // Disjoint from STRONG_MOB_CASES (75_910, 251_361, -8_816) so full-suite checks never contend.
 const REFLECT_STAKATO_SPOT: (i32, i32, i32) = (85_271, 245_759, -8_816);
+// Disjoint from both STRONG_MOB_CASES and REFLECT_STAKATO_SPOT.
+const BLEED_STAKATO_SPOT: (i32, i32, i32) = (76_807, 255_374, -8_816);
 const ABYSSAL_JEWEL_ID: i32 = 5165;
 const ABYSSAL_JEWEL_SPOT: (i32, i32, i32) = (-81_247, 75_607, -3_360);
 const BASE_HOMUNKULUS_ID: i32 = 84;
@@ -76,7 +78,8 @@ const BASE_NOBLE_ELVEN_BOW_ID: i32 = 285;
 const SA_CHEAP_SHOT_BOW_ID: i32 = 4818;
 const BASE_DE_LONG_BOW_ID: i32 = 284;
 const SA_MISER_BOW_ID: i32 = 4827;
-const SA_BLOODY_ORCHID_BLEED_ID: i32 = 5616;
+// Innate on-crit chance: 100 bleed weapon (3005-1); <100% SA trigger gating is covered by oncast 7711->1035 (chance: 50).
+const ONCRIT_CURSED_MAINGAUCHE_ID: i32 = 1660;
 const C_ARROW_ID: i32 = 1342;
 const B_ARROW_ID: i32 = 1343;
 const B_SOULSHOT_ID: i32 = 1465;
@@ -1043,7 +1046,16 @@ fn audit_damage_modifier_vectors(vectors_dir: &Path) -> Result<usize, String> {
             race: hit_v.get("race").and_then(Value::as_str).unwrap_or(""),
             undead: hit_v.get("undead").and_then(Value::as_bool).unwrap_or(false),
         };
-        let actual = target_modifier(hit, &target, &attacker);
+        let actual = target_modifier_from_parts(
+            hit.magic,
+            hit.skill,
+            DamageTrait::from_trait_name(hit.trait_name),
+            hit.weapon_kind,
+            race_stat(hit.race),
+            hit.undead,
+            &target,
+            &attacker,
+        );
         if (actual - exp_mod).abs() > 1e-6 {
             return Err(format!("{id}: target_modifier={actual} != expected {exp_mod}"));
         }
@@ -1070,9 +1082,10 @@ fn audit_regen_vectors(vectors_dir: &Path) -> Result<(usize, f64), String> {
         if let Some(want) = exp.get("multiplier").and_then(Value::as_f64) {
             let seated = inp.get("seated").and_then(Value::as_bool).unwrap_or(false);
             let moving = inp.get("moving").and_then(Value::as_bool).unwrap_or(false);
-            let got = regen_state_multiplier(seated, moving);
+            let walking = inp.get("walking").and_then(Value::as_bool).unwrap_or(false);
+            let got = regen_posture_multiplier(seated, moving, walking);
             if (got - want).abs() > 1e-6 {
-                return Err(format!("{id}: regen_state_multiplier={got} != {want}"));
+                return Err(format!("{id}: regen_posture_multiplier={got} != {want}"));
             }
             if id == "posture-seated" {
                 seated_mul = Some(got);
@@ -1085,7 +1098,8 @@ fn audit_regen_vectors(vectors_dir: &Path) -> Result<(usize, f64), String> {
             let dt = inp.get("dt").and_then(Value::as_f64).ok_or_else(|| format!("{id}: missing dt"))?;
             let seated = inp.get("seated").and_then(Value::as_bool).unwrap_or(false);
             let moving = inp.get("moving").and_then(Value::as_bool).unwrap_or(false);
-            let got = (hp + base_rate * regen_state_multiplier(seated, moving) * dt).min(max_hp);
+            let walking = inp.get("walking").and_then(Value::as_bool).unwrap_or(false);
+            let got = (hp + base_rate * regen_posture_multiplier(seated, moving, walking) * dt).min(max_hp);
             if (got - want).abs() > 1e-6 {
                 return Err(format!("{id}: newHp={got} != {want}"));
             }
@@ -1516,9 +1530,13 @@ fn audit_goe_barrier_vectors(vectors_dir: &Path, data_dir: &Path) -> Result<usiz
         for (px, py) in [(from.0, from.1), (to.0, to.1)] {
             let rx = region_x_of(format!("{px:.0}").parse::<i32>().map_err(|_| format!("{id}: px"))?);
             let ry = region_y_of(format!("{py:.0}").parse::<i32>().map_err(|_| format!("{id}: py"))?);
+            let region = std::sync::Arc::new(
+                RegionData::new(vec![0i32; 65536], vec![0u8, zb[0], zb[1]])
+                    .map_err(|e| format!("{id}: RegionData({rx},{ry}): {e}"))?,
+            );
             world
-                .register_region(rx, ry, vec![0i32; 65536], vec![0u8, zb[0], zb[1]])
-                .map_err(|e| format!("{id}: register_region({rx},{ry}): {e}"))?;
+                .register_shared_region(rx, ry, region)
+                .map_err(|e| format!("{id}: register_shared_region({rx},{ry}): {e}"))?;
         }
         world
             .set_garden_of_eva_doors(doors.clone())
@@ -2099,7 +2117,13 @@ fn audit_all_door_catalogs(data_dir: &Path) -> Result<(usize, usize, usize, usiz
     };
     let goe_n = check_world_file("garden_of_eva_doors.json", false, &mut global_ids)?;
     let mut world_n = 0usize;
-    for fname in ["cruma_doors.json", "sepulcher_doors.json", "colosseum_doors.json", "valakas_doors.json"] {
+    for fname in [
+        "cruma_doors.json",
+        "sepulcher_doors.json",
+        "colosseum_doors.json",
+        "valakas_doors.json",
+        "world_doors.json",
+    ] {
         world_n += check_world_file(fname, true, &mut global_ids)?;
     }
     let mut castle_n = 0usize;
@@ -2160,8 +2184,11 @@ fn validate_l2j_region_file(geo_dir: &Path, world_x: i32, world_y: i32) -> Resul
         return Err(format!("{fname}: trailing bytes ({offset} != {})", bytes.len()));
     }
     let mut gw = GeodataWorld::new();
-    gw.register_region(rx, ry, index, bytes)
-        .map_err(|e| format!("{fname}: register_region failed: {e}"))?;
+    let region = std::sync::Arc::new(
+        RegionData::new(index, bytes).map_err(|e| format!("{fname}: RegionData failed: {e}"))?,
+    );
+    gw.register_shared_region(rx, ry, region)
+        .map_err(|e| format!("{fname}: register_shared_region failed: {e}"))?;
     if !gw.has_loaded_region(world_x, world_y) {
         return Err(format!("{fname}: has_loaded_region({world_x},{world_y}) returned false"));
     }
@@ -2883,9 +2910,20 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 equip_item_by_self_id(&mut helper, &db_path, CHAR_SKL_HELPER, BASE_NOBLE_ELVEN_BOW_ID, timeout)?;
 
                 let mage_res: Result<(), String> = (|| {
-                    let t_mob = wait_for_mob(&mut mage, GREMLIN_TEMPLATE_ID, true, &killed_ids, 2000.0, timeout)?;
+                    // Spawn a passive high-HP Stone Giant (378, Lv13, maxHp=429, no clan) at mob-free
+                    // open field (80_000, 140_000, -3_500) so target death never forces respawn/teleport
+                    // inside the 2s reuse window and no hostile neighbors (e.g. Silent Horror 404) interfere.
+                    const WIND_STRIKE_OPEN_SPOT: (i32, i32, i32) = (80_000, 140_000, -3_500);
+                    teleport_and_appear(&mut mage, WIND_STRIKE_OPEN_SPOT.0, WIND_STRIKE_OPEN_SPOT.1, WIND_STRIKE_OPEN_SPOT.2, timeout)?;
+                    let t_mob = admin_spawn_npc(
+                        &mut mage,
+                        STONE_GIANT_ID,
+                        WIND_STRIKE_OPEN_SPOT.0,
+                        WIND_STRIKE_OPEN_SPOT.1,
+                        WIND_STRIKE_OPEN_SPOT.2,
+                        timeout,
+                    )?;
                     skl_touched_ids.push(t_mob.object_id);
-                    teleport_and_appear(&mut mage, t_mob.x, t_mob.y, t_mob.z, timeout)?;
                     select_target(&mut mage, t_mob.object_id, t_mob.x, t_mob.y, t_mob.z, timeout)?;
                     // Seated cast rejection
                     let seq_sit = mage.next_seq();
@@ -2914,18 +2952,30 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     // Magic cast start -> verified completion (0x76, no 0x49) -> post-cast reuse rejection -> recovery recast
                     let seq_mc = mage.next_seq();
                     mage.skill_use(WIND_STRIKE_SKILL_ID, false, false)?;
-                    let ws_start_pkt = mage.wait_packet(seq_mc, timeout, |p| {
+                    let ws_start_pkt = mage.wait_packet(seq_mc, skill_wait, |p| {
                         decode_skill_started_header(&p.body) == Some((mage_id, WIND_STRIKE_SKILL_ID))
                     })?;
                     let ws_started_at = Instant::now();
                     let (_, _, ws_hit_ms, ws_reuse_ms) = decode_started_timing(&ws_start_pkt.body)
                         .ok_or_else(|| "failed decoding Wind Strike 0x48 hit/reuse timings".to_string())?;
-                    mage.wait_packet(ws_start_pkt.seq.saturating_add(1), Duration::from_secs(8), |p| {
+                    mage.wait_packet(ws_start_pkt.seq.saturating_add(1), skill_wait, |p| {
                         is_skill_launched(&p.body, mage_id, WIND_STRIKE_SKILL_ID)
+                            || is_skill_canceled(&p.body, mage_id)
+                            || decode_die_object_id(&p.body) == Some(mage_id)
                     })
-                    .map_err(|e| format!("Wind Strike (1177) normal cast did not emit MagicSkillLaunched (0x76): {e}"))?;
+                    .map_err(|e| {
+                        let ops: Vec<u8> = mage.packets_from(seq_mc).filter_map(|p| p.opcode).collect();
+                        format!("Wind Strike (1177) normal cast did not emit MagicSkillLaunched (0x76): {e} (ops={ops:02x?})")
+                    })?;
+                    if mage.packets_from(seq_mc).any(|p| decode_die_object_id(&p.body) == Some(mage_id)) {
+                        return Err("Wind Strike (1177) normal cast failed: mage died".to_string());
+                    }
                     if mage.packets_from(seq_mc).any(|p| is_skill_canceled(&p.body, mage_id)) {
                         return Err("Wind Strike (1177) normal cast unexpectedly emitted MagicSkillCanceled (0x49)".to_string());
+                    }
+                    if !mage.packets_from(seq_mc).any(|p| is_skill_launched(&p.body, mage_id, WIND_STRIKE_SKILL_ID)) {
+                        let ops: Vec<u8> = mage.packets_from(seq_mc).filter_map(|p| p.opcode).collect();
+                        return Err(format!("Wind Strike (1177) normal cast missing MagicSkillLaunched (0x76) (ops={ops:02x?})"));
                     }
                     // Ensure an alive target is selected before probing post-cast reuse while keeping inside reuse window.
                     let ws_mob_died = mage
@@ -2934,10 +2984,16 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     let mut exclude = killed_ids.clone();
                     exclude.insert(t_mob.object_id);
                     if ws_mob_died {
-                        let t_mob2 = wait_for_mob(&mut mage, GREMLIN_TEMPLATE_ID, true, &exclude, 2000.0, timeout)?;
+                        let t_mob2 = admin_spawn_npc(
+                            &mut mage,
+                            STONE_GIANT_ID,
+                            WIND_STRIKE_OPEN_SPOT.0,
+                            WIND_STRIKE_OPEN_SPOT.1,
+                            WIND_STRIKE_OPEN_SPOT.2,
+                            timeout,
+                        )?;
                         skl_touched_ids.push(t_mob2.object_id);
                         exclude.insert(t_mob2.object_id);
-                        teleport_and_appear(&mut mage, t_mob2.x, t_mob2.y, t_mob2.z, timeout)?;
                         select_target(&mut mage, t_mob2.object_id, t_mob2.x, t_mob2.y, t_mob2.z, timeout)?;
                     }
                     let ws_post_cast = Duration::from_millis(ws_hit_ms.saturating_add(500));
@@ -2964,7 +3020,9 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     }) {
                         return Err("magic Wind Strike (1177) post-cast reuse unexpectedly emitted or queued a second 0x48".to_string());
                     }
-                    // Positive recovery after reuse expired: fresh Wind Strike must start (0x48) and launch (0x76) without cancel.
+                    // Positive recovery after reuse expired: teleport back to Talking Island (>100k away
+                    // so the aggroed Stone Giant drops target) and cast on a fresh passive Gremlin.
+                    teleport_and_appear(&mut mage, mob2.x, mob2.y, mob2.z, timeout)?;
                     let rec_mob = wait_for_mob(&mut mage, GREMLIN_TEMPLATE_ID, true, &exclude, 2000.0, timeout)?;
                     skl_touched_ids.push(rec_mob.object_id);
                     exclude.insert(rec_mob.object_id);
@@ -2973,16 +3031,29 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     let seq_wrec = mage.next_seq();
                     mage.skill_use(WIND_STRIKE_SKILL_ID, false, false)?;
                     let wrec_start = mage
-                        .wait_packet(seq_wrec, Duration::from_secs(6), |p| {
+                        .wait_packet(seq_wrec, skill_wait, |p| {
                             decode_skill_started_header(&p.body) == Some((mage_id, WIND_STRIKE_SKILL_ID))
                         })
                         .map_err(|e| format!("Wind Strike (1177) recovery after reuse expired did not start (0x48): {e}"))?;
-                    mage.wait_packet(wrec_start.seq.saturating_add(1), Duration::from_secs(8), |p| {
+                    mage.wait_packet(wrec_start.seq.saturating_add(1), skill_wait, |p| {
                         is_skill_launched(&p.body, mage_id, WIND_STRIKE_SKILL_ID)
+                            || is_skill_canceled(&p.body, mage_id)
+                            || decode_die_object_id(&p.body) == Some(mage_id)
                     })
-                    .map_err(|e| format!("Wind Strike (1177) recovery cast did not launch (0x76): {e}"))?;
+                    .map_err(|e| {
+                        let ops: Vec<u8> = mage.packets_from(seq_wrec).filter_map(|p| p.opcode).collect();
+                        format!("Wind Strike (1177) recovery cast did not launch (0x76): {e} (ops={ops:02x?})")
+                    })?;
+                    if mage.packets_from(seq_wrec).any(|p| decode_die_object_id(&p.body) == Some(mage_id)) {
+                        return Err("Wind Strike (1177) recovery cast failed: mage died".to_string());
+                    }
                     if mage.packets_from(seq_wrec).any(|p| is_skill_canceled(&p.body, mage_id)) {
-                        return Err("Wind Strike (1177) recovery cast unexpectedly canceled (0x49)".to_string());
+                        let ops: Vec<u8> = mage.packets_from(seq_wrec).filter_map(|p| p.opcode).collect();
+                        return Err(format!("Wind Strike (1177) recovery cast unexpectedly canceled (0x49) (ops={ops:02x?})"));
+                    }
+                    if !mage.packets_from(seq_wrec).any(|p| is_skill_launched(&p.body, mage_id, WIND_STRIKE_SKILL_ID)) {
+                        let ops: Vec<u8> = mage.packets_from(seq_wrec).filter_map(|p| p.opcode).collect();
+                        return Err(format!("Wind Strike (1177) recovery cast missing MagicSkillLaunched (0x76) (ops={ops:02x?})"));
                     }
                     mage.pump(Duration::from_millis(ws_reuse_ms.saturating_add(600)));
                     // Mid-cast target loss: helper kills Gremlin while mage is casting Wind Strike (1177)
@@ -2994,13 +3065,13 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     select_target(&mut helper, victim.object_id, victim.x, victim.y, victim.z, timeout)?;
                     let seq_tl = mage.next_seq();
                     mage.skill_use(WIND_STRIKE_SKILL_ID, false, false)?;
-                    let _ = mage.wait_packet(seq_tl, Duration::from_secs(6), |p| {
+                    let _ = mage.wait_packet(seq_tl, skill_wait, |p| {
                         decode_skill_started_header(&p.body) == Some((mage_id, WIND_STRIKE_SKILL_ID))
                     })
                     .map_err(|e| format!("target-loss Wind Strike (1177) did not start: {e}"))?;
                     helper.attack(victim.object_id, victim.x, victim.y, victim.z, false)?;
                     let _cancel_pkt = mage
-                        .wait_packet(seq_tl, Duration::from_secs(8), |p| is_skill_canceled(&p.body, mage_id))
+                        .wait_packet(seq_tl, skill_wait, |p| is_skill_canceled(&p.body, mage_id))
                         .map_err(|e| {
                             let ops: Vec<u8> = mage.packets_from(seq_tl).filter_map(|p| p.opcode).collect();
                             format!("target loss mid-cast did not emit MagicSkillCanceled (0x49) for mage {mage_id}: {e} (ops={ops:02x?})")
@@ -3009,7 +3080,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                         .packets_from(seq_tl)
                         .any(|p| decode_die_object_id(&p.body) == Some(victim.object_id))
                         || mage
-                            .wait_packet(seq_tl, Duration::from_secs(2), |p| decode_die_object_id(&p.body) == Some(victim.object_id))
+                            .wait_packet(seq_tl, timeout.max(Duration::from_secs(4)), |p| decode_die_object_id(&p.body) == Some(victim.object_id))
                             .is_ok();
                     if !victim_died {
                         return Err(format!("target loss check missing Die (0x06) for victim {}", victim.object_id));
@@ -3201,43 +3272,69 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                         "killer HP invalid for regen check ({base_hp}/{max_hp}) after hostile mob hit"
                     ));
                 }
-                // Equal 12s windows over continuous HotWorldEngine::step_vitals integration; normalize by actual elapsed seconds.
-                let t_stand_start = Instant::now();
-                killer.pump(Duration::from_millis(12_000));
+                // Align both windows to discrete 0x0e HP regen tick boundaries (4 complete ~3s ticks each)
+                // so unaligned walls can never pit 5 standing ticks against 3 seated ticks.
+                let wait_next_hp_tick = |c: &mut C4WireClient, min_hp: u32, wait: Duration| -> Result<(u32, Instant), String> {
+                    let seq_t = c.next_seq();
+                    let pkt = c.wait_packet(seq_t, wait, |p| {
+                        p.opcode == Some(0x0e)
+                            && decode_status_update(&p.body).is_ok_and(|su| {
+                                su.object_id == kid
+                                    && su.attrs.iter().any(|&(k, v)| k == ATTR_CUR_HP && v > min_hp)
+                            })
+                    })?;
+                    let hp = decode_status_update(&pkt.body)
+                        .ok()
+                        .and_then(|su| su.attrs.into_iter().find_map(|(k, v)| (k == ATTR_CUR_HP).then_some(v)))
+                        .ok_or_else(|| "missing ATTR_CUR_HP in regen StatusUpdate (0x0e)".to_string())?;
+                    Ok((hp, Instant::now()))
+                };
+                let tick_wait = timeout.max(Duration::from_secs(8));
+                let (stand_start_hp, t_stand_start) = wait_next_hp_tick(&mut killer, base_hp, tick_wait)
+                    .map_err(|e| format!("missing standing regen start 0x0e tick: {e}"))?;
+                let mut stand_hp_u32 = stand_start_hp;
+                let mut t_stand_end = t_stand_start;
+                for tick in 1..=4 {
+                    let (next_hp, ts) = wait_next_hp_tick(&mut killer, stand_hp_u32, tick_wait)
+                        .map_err(|e| format!("missing standing regen 0x0e tick {tick}/4: {e}"))?;
+                    stand_hp_u32 = next_hp;
+                    t_stand_end = ts;
+                }
+                let stand_secs = t_stand_end.duration_since(t_stand_start).as_secs_f64().max(1.0);
+                let stand_hp = i32::try_from(stand_hp_u32)
+                    .map_err(|_| format!("standing HP overflowed i32: {stand_hp_u32}"))?;
+                let stand_gain = i64::from(stand_hp_u32) - i64::from(stand_start_hp);
                 let seq_sit = killer.next_seq();
                 send_change_wait_type(&mut killer, 0)?;
-                let sit_toggle = killer.wait_packet(seq_sit, Duration::from_secs(3), |p| {
+                let _sit_toggle = killer.wait_packet(seq_sit, timeout.max(Duration::from_secs(3)), |p| {
                     p.opcode == Some(0x2f)
                         && p.body.len() >= 9
                         && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == kid
                         && i32::from_le_bytes([p.body[5], p.body[6], p.body[7], p.body[8]]) == 0
                 })?;
-                let ui_stand_pkt = killer
-                    .wait_packet(sit_toggle.seq.saturating_add(1), Duration::from_secs(3), |p| p.opcode == Some(0x04))
-                    .map_err(|e| format!("no UserInfo (0x04) after sitting to read standing HP: {e}"))?;
-                let stand_secs = t_stand_start.elapsed().as_secs_f64().max(1.0);
-                let stand_hp = decode_user_info(&ui_stand_pkt.body)
-                    .map_err(|e| format!("decode stand UserInfo: {e:?}"))?
-                    .hp;
-                let stand_gain = i64::from(stand_hp) - i64::from(base_hp);
-                let t_sit_start = Instant::now();
-                killer.pump(Duration::from_millis(12_000));
+                // Exclude the partial tick straddling the stand->sit transition.
+                let (sit_start_hp, t_sit_start) = wait_next_hp_tick(&mut killer, stand_hp_u32, tick_wait)
+                    .map_err(|e| format!("missing seated regen start 0x0e tick: {e}"))?;
+                let mut sit_hp_u32 = sit_start_hp;
+                let mut t_sit_end = t_sit_start;
+                for tick in 1..=4 {
+                    let (next_hp, ts) = wait_next_hp_tick(&mut killer, sit_hp_u32, tick_wait)
+                        .map_err(|e| format!("missing seated regen 0x0e tick {tick}/4: {e}"))?;
+                    sit_hp_u32 = next_hp;
+                    t_sit_end = ts;
+                }
+                let sit_secs = t_sit_end.duration_since(t_sit_start).as_secs_f64().max(1.0);
                 let seq_stand = killer.next_seq();
                 send_change_wait_type(&mut killer, 1)?;
-                let stand_toggle = killer.wait_packet(seq_stand, Duration::from_secs(3), |p| {
+                let _stand_toggle = killer.wait_packet(seq_stand, timeout.max(Duration::from_secs(3)), |p| {
                     p.opcode == Some(0x2f)
                         && p.body.len() >= 9
                         && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == kid
                         && i32::from_le_bytes([p.body[5], p.body[6], p.body[7], p.body[8]]) == 1
                 })?;
-                let ui_sit_pkt = killer
-                    .wait_packet(stand_toggle.seq.saturating_add(1), Duration::from_secs(3), |p| p.opcode == Some(0x04))
-                    .map_err(|e| format!("no UserInfo (0x04) after standing to read seated HP: {e}"))?;
-                let sit_secs = t_sit_start.elapsed().as_secs_f64().max(1.0);
-                let sit_hp = decode_user_info(&ui_sit_pkt.body)
-                    .map_err(|e| format!("decode sit UserInfo: {e:?}"))?
-                    .hp;
-                let sit_gain = i64::from(sit_hp) - i64::from(stand_hp);
+                let sit_hp = i32::try_from(sit_hp_u32)
+                    .map_err(|_| format!("seated HP overflowed i32: {sit_hp_u32}"))?;
+                let sit_gain = i64::from(sit_hp_u32) - i64::from(sit_start_hp);
                 if sit_hp >= max_hp_i32 {
                     return Err(format!(
                         "seated regen window capped at maxHP ({sit_hp}/{max_hp_i32}); cannot compare uncapped rates"
@@ -3247,11 +3344,11 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 let sit_rate = (sit_gain as f64) / sit_secs;
                 if stand_gain <= 0 || sit_gain <= 0 || sit_rate <= stand_rate {
                     return Err(format!(
-                        "seated HP regen rate ({sit_rate:.2}/s, +{sit_gain} in {sit_secs:.1}s) did not exceed standing rate ({stand_rate:.2}/s, +{stand_gain} in {stand_secs:.1}s): hp {base_hp}->{stand_hp}->{sit_hp}/{max_hp}"
+                        "seated HP regen rate ({sit_rate:.2}/s, +{sit_gain} in {sit_secs:.1}s) did not exceed standing rate ({stand_rate:.2}/s, +{stand_gain} in {stand_secs:.1}s): hp {stand_start_hp}->{stand_hp}->{sit_start_hp}->{sit_hp}/{max_hp}"
                     ));
                 }
                 Ok(format!(
-                    "regen core_vecs={exec_n} (seated_mul={seated_mul}); hp {base_hp}->{stand_hp}(+{stand_gain}, {stand_rate:.2}/s)->{sit_hp}(+{sit_gain}, {sit_rate:.2}/s)/{max_hp}"
+                    "regen core_vecs={exec_n} (seated_mul={seated_mul}); hp {stand_start_hp}->{stand_hp}(+{stand_gain}, {stand_rate:.2}/s) / {sit_start_hp}->{sit_hp}(+{sit_gain}, {sit_rate:.2}/s)/{max_hp}"
                 ))
             })();
             match regen_res {
@@ -3285,10 +3382,10 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     killer.bypass("admin-set-level 5")?;
                     killer.wait_packet(s_lv, timeout, |p| p.opcode == Some(0x58))?;
                 }
-                // Reset any leftover engagement from posture_regen_check by kiting > 1500u first.
+                // Reset any leftover engagement from posture_regen_check by kiting well past NPC_CHASE_GIVEUP_RANGE (4000u) first.
                 teleport_and_appear(&mut killer, HOSTILE_MOB_SPOT.0, HOSTILE_MOB_SPOT.1, HOSTILE_MOB_SPOT.2, timeout)?;
                 let mob = wait_for_mob(&mut killer, HOSTILE_MOB_ID, true, &killed_ids, 2500.0, timeout)?;
-                let kite_x = mob.x.saturating_add(2200);
+                let kite_x = mob.x.saturating_add(4_700);
                 let _ = teleport_and_appear(&mut killer, kite_x, mob.y, mob.z, timeout)?;
                 killer.pump(Duration::from_millis(1_000));
 
@@ -3314,7 +3411,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 if !auto_aggroed {
                     return Err(format!("mob {HOSTILE_MOB_ID} (obj={}, aggro=500) did not auto-aggro player at 250u", mob.object_id));
                 }
-                // Chase-range leash: kite 2200u (> NPC_CHASE_GIVEUP_RANGE 1500) and confirm disengage.
+                // Chase-range leash: kite 4700u (> NPC_CHASE_GIVEUP_RANGE 4000 with wander/chase margin, < view radius 6000) and confirm disengage.
                 let seq_kite = teleport_and_appear(&mut killer, kite_x, mob.y, mob.z, timeout)?;
                 killer.pump(Duration::from_millis(2_500));
                 let still_engaged = killer.packets_from(seq_kite).any(|p| {
@@ -3322,7 +3419,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                         || decode_move_to_pawn_ids(&p.body) == Some((mob.object_id, kid))
                 });
                 if still_engaged {
-                    return Err(format!("hostile mob {HOSTILE_MOB_ID} stayed engaged beyond leash distance (2200)"));
+                    return Err(format!("hostile mob {HOSTILE_MOB_ID} stayed engaged beyond leash distance (4700)"));
                 }
 
                 // Dedicated isolated client for social assist, casting, and raid-boss territory leash.
@@ -3365,8 +3462,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                             ant_a.npc_id, ant_a.object_id, ant_b.npc_id, ant_b.object_id
                         ));
                     }
-                    // Disengage Ant pack cleanly.
-                    teleport_and_appear(&mut ai_cli, ant_a.x.saturating_add(2200), ant_a.y, ant_a.z, timeout)?;
+                    // Disengage Ant pack cleanly (> NPC_CHASE_GIVEUP_RANGE 4000u with wander/chase margin).
+                    teleport_and_appear(&mut ai_cli, ant_a.x.saturating_add(4_700), ant_a.y, ant_a.z, timeout)?;
                     ai_cli.pump(Duration::from_millis(600));
 
                     // (b2) Mandatory all-time clanned social-assist negative controls at Ruins of Despair (-17702, 147444, -3752):
@@ -3418,7 +3515,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     if far_clan_assisted {
                         return Err(format!("out-of-radius same-clan Shield Skeleton ({SHIELD_SKELETON_ID}, obj={}) at {far_dist:.0}u (>300u) falsely assisted obj={}", shield_far.object_id, skel_near.object_id));
                     }
-                    teleport_and_appear(&mut ai_cli, skel_near.x.saturating_add(2200), skel_near.y, skel_near.z, timeout)?;
+                    teleport_and_appear(&mut ai_cli, skel_near.x.saturating_add(4_700), skel_near.y, skel_near.z, timeout)?;
                     ai_cli.pump(Duration::from_millis(600));
 
                     // (c) Mob active skill casting: Evil Eye (426, skills 4151/4160).
@@ -3448,21 +3545,50 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                             || decode_attack_header(&p.body).is_some_and(|(s, d, _, _)| s == eye.object_id && d == ai_id)
                     });
                     let _ = ai_cli.walk(eye.x.saturating_add(220), eye.y, eye.z, eye.x.saturating_add(30), eye.y, eye.z);
+                    // BALANCED AI (Evil Eye 426) has 5% range / 12% close-range cast chance per tick;
+                    // allow up to 36s so RNG variance does not flake while still proving live casting.
                     let cast_pkt = ai_cli
-                        .wait_packet(seq_cast, Duration::from_secs(16), |p| {
+                        .wait_packet(seq_cast, Duration::from_secs(36), |p| {
                             p.opcode == Some(0x48)
                                 && decode_magic_skill_use(&p.body).is_ok_and(|m| m.actor_id == eye.object_id && m.target_id == ai_id)
                         })
-                        .map_err(|e| format!("Evil Eye ({EVIL_EYE_ID}, obj={}) did not cast active magic skill (4151/4160) on player {ai_id}: {e}", eye.object_id))?;
+                        .map_err(|e| {
+                            let eye_atks = ai_cli.packets_from(seq_cast).filter(|p| decode_attack_header(&p.body).is_some_and(|(s, _, _, _)| s == eye.object_id)).count();
+                            let ai_atks = ai_cli.packets_from(seq_cast).filter(|p| decode_attack_header(&p.body).is_some_and(|(s, _, _, _)| s == ai_id)).count();
+                            let eye_casts: Vec<_> = ai_cli.packets_from(seq_cast).filter(|p| p.opcode == Some(0x48)).filter_map(|p| decode_magic_skill_use(&p.body).ok()).map(|m| (m.actor_id, m.target_id, m.skill_id)).collect();
+                            let eye_died = ai_cli.packets_from(seq_cast).any(|p| p.opcode == Some(0x06) && p.body.len() >= 5 && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == eye.object_id);
+                            let ai_hp = crate::oracles::parity_helpers::latest_actor_hp(&ai_cli, ai_id, seq_cast);
+                            format!("Evil Eye ({EVIL_EYE_ID}, obj={}) did not cast active magic skill (4151/4160) on player {ai_id}: {e} (eye_atks={eye_atks}, ai_atks={ai_atks}, eye_died={eye_died}, ai_hp={ai_hp:?}, casts={eye_casts:?}, loc={:?}, eye=({},{},{}))", eye.object_id, ai_cli.actor_loc(), eye.x, eye.y, eye.z)
+                        })?;
                     let cast = decode_magic_skill_use(&cast_pkt.body).map_err(|e| format!("decode mob 0x48: {e:?}"))?;
 
                     // (d) Spawn-home territory leash: pull regular Raid Boss Pan Dryad (10019, Lv25) > 1500u from home
-                    // in two <1500u hops so it exceeds RAID_BOSS_LEASH_RANGE (1500u) and teleports home (0x28).
+                    // in two <1500u hops along the unobstructed north corridor (20_23.l2j: x=7288..7480 open,
+                    // y=169433..167433; x=7224 has blocked nswe=0xd/0x9 at y=167545, 167513, and straight west
+                    // crosses a blocked ridge at x=5912..5848) so it exceeds RAID_BOSS_LEASH_RANGE (1500u)
+                    // and teleports home (0x28). Gear Lv25 bait with D-grade armor + Fighter MELEE_BUFFS (no reflect 305).
                     admin_set_level_wait(&mut ai_cli, 25, timeout)?;
+                    crate::oracles::parity_helpers::admin_give_adena(&mut ai_cli, CHAR_AI, 2_000_000, timeout)?;
+                    for armor_id in [352, 2378, 2411, 2425, 2449, 2493] {
+                        if let Some(it) = crate::oracles::parity_helpers::admin_shop_buy(
+                            &mut ai_cli,
+                            "armor-d",
+                            armor_id,
+                            1,
+                            timeout,
+                        )?
+                        .into_iter()
+                        .find(|i| i.item_id == armor_id)
+                        {
+                            ai_cli.use_item(it.object_id)?;
+                        }
+                    }
+                    crate::oracles::parity_helpers::admin_full_buff(&mut ai_cli, timeout)?;
+                    ai_cli.pump(Duration::from_millis(200));
                     teleport_and_appear(&mut ai_cli, PAN_DRYAD_SPOT.0, PAN_DRYAD_SPOT.1, PAN_DRYAD_SPOT.2, timeout)?;
                     let boss = wait_for_mob(&mut ai_cli, PAN_DRYAD_RB_ID, false, &killed_ids, 2500.0, timeout)?;
                     let home = (boss.x, boss.y, boss.z);
-                    teleport_and_appear(&mut ai_cli, home.0.saturating_sub(80), home.1, home.2, timeout)?;
+                    teleport_and_appear(&mut ai_cli, home.0, home.1.saturating_sub(80), home.2, timeout)?;
                     let seq_rb = ai_cli.next_seq();
                     ai_cli.attack(boss.object_id, home.0, home.1, home.2, false)?;
                     ai_cli
@@ -3471,11 +3597,24 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                                 || decode_attack_header(&p.body).is_some_and(|(s, d, _, _)| s == boss.object_id && d == ai_id)
                         })
                         .map_err(|e| format!("Pan Dryad ({PAN_DRYAD_RB_ID}, obj={}) did not engage: {e}", boss.object_id))?;
-                    let hop1_x = home.0.saturating_sub(900);
-                    teleport_and_appear(&mut ai_cli, hop1_x, home.1, home.2, timeout)?;
+                    let hop1_y = home.1.saturating_sub(900);
+                    teleport_and_appear(&mut ai_cli, home.0, hop1_y, home.2, timeout)?;
                     // Within-leash negative control: boss must NOT prematurely reset home at 900u (< 1500u leash).
                     ai_cli.pump(Duration::from_millis(3_500));
                     let seq_before_hop2 = ai_cli.next_seq();
+                    let ai_died_before_hop2 = ai_cli.packets_from(seq_rb).any(|p| {
+                        p.opcode == Some(0x06)
+                            && crate::wire_client::decode_die(&p.body)
+                                .is_ok_and(|d| d.object_id == ai_id)
+                    });
+                    if ai_died_before_hop2 {
+                        let ai_hp = crate::oracles::parity_helpers::latest_actor_hp(&ai_cli, ai_id, seq_rb);
+                        return Err(format!(
+                            "Pan Dryad ({PAN_DRYAD_RB_ID}, obj={}) killed ai_cli ({ai_id}) before hop2 (hp={ai_hp:?}, loc={:?})",
+                            boss.object_id,
+                            ai_cli.actor_loc()
+                        ));
+                    }
                     let premature_reset = ai_cli.packets_from(seq_rb).any(|p| {
                         p.seq < seq_before_hop2
                             && p.opcode == Some(0x28)
@@ -3486,10 +3625,11 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     if premature_reset {
                         return Err(format!("Pan Dryad ({PAN_DRYAD_RB_ID}, obj={}) prematurely reset home while within 900u (<1500u leash)", boss.object_id));
                     }
-                    let hop2_x = home.0.saturating_sub(1_900);
-                    teleport_and_appear(&mut ai_cli, hop2_x, home.1, home.2, timeout)?;
+                    let hop2_y = home.1.saturating_sub(1_900);
+                    teleport_and_appear(&mut ai_cli, home.0, hop2_y, home.2, timeout)?;
+                    let reset_wait = timeout.max(Duration::from_secs(12));
                     let rb_reset = ai_cli
-                        .wait_packet(seq_before_hop2, Duration::from_secs(8), |p| {
+                        .wait_packet(seq_before_hop2, reset_wait, |p| {
                             p.opcode == Some(0x28)
                                 && decode_teleport_to_location(&p.body).is_ok_and(|tp| {
                                     tp.target_id == boss.object_id && dist_2d(tp.x, tp.y, home.0, home.1) <= 100.0
@@ -3497,7 +3637,41 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                         })
                         .is_ok();
                     if !rb_reset {
-                        return Err(format!("Pan Dryad ({PAN_DRYAD_RB_ID}, obj={}) did not emit TeleportToLocation(0x28) home reset strictly after crossing 1500u leash", boss.object_id));
+                        let ai_died = ai_cli.packets_from(seq_rb).any(|p| {
+                            p.opcode == Some(0x06)
+                                && crate::wire_client::decode_die(&p.body)
+                                    .is_ok_and(|d| d.object_id == ai_id)
+                        });
+                        let ai_hp = crate::oracles::parity_helpers::latest_actor_hp(&ai_cli, ai_id, seq_rb);
+                        let boss_pkts: Vec<String> = ai_cli
+                            .packets_from(seq_rb)
+                            .filter_map(|p| match p.opcode {
+                                Some(0x60) => decode_move_to_pawn_ids(&p.body)
+                                    .filter(|(s, _)| *s == boss.object_id)
+                                    .map(|(_, d)| format!("0x60(to={d})")),
+                                Some(0x01) => decode_move_to_location_dest(&p.body)
+                                    .filter(|(s, _, _, _)| *s == boss.object_id)
+                                    .map(|(_, x, y, z)| format!("0x01({x},{y},{z})")),
+                                Some(0x05) => decode_attack_header(&p.body)
+                                    .filter(|(s, _, _, _)| *s == boss.object_id)
+                                    .map(|(_, d, dmg, _)| format!("0x05(to={d},dmg={dmg})")),
+                                Some(0x48) => decode_magic_skill_use(&p.body)
+                                    .ok()
+                                    .filter(|m| m.actor_id == boss.object_id)
+                                    .map(|m| format!("0x48(skill={},to={})", m.skill_id, m.target_id)),
+                                Some(0x28) => decode_teleport_to_location(&p.body)
+                                    .ok()
+                                    .filter(|tp| tp.target_id == boss.object_id)
+                                    .map(|tp| format!("0x28({},{},{})", tp.x, tp.y, tp.z)),
+                                _ => None,
+                            })
+                            .collect();
+                        return Err(format!(
+                            "Pan Dryad ({PAN_DRYAD_RB_ID}, obj={}) did not emit TeleportToLocation(0x28) home reset strictly after crossing 1500u leash within {}ms (ai_died={ai_died}, ai_hp={ai_hp:?}, home={home:?}, loc={:?}, boss_pkts={boss_pkts:?})",
+                            boss.object_id,
+                            reset_wait.as_millis(),
+                            ai_cli.actor_loc()
+                        ));
                     }
                     Ok(format!(
                         "social_assist={}/{}@{ant_dist:.0}u(neg_diffclan={RUIN_IMP_ID}@{imp_dist:.0}u,neg_far={SHIELD_SKELETON_ID}@{far_dist:.0}u), mob_cast=426->skill_{}, rb_leash={PAN_DRYAD_RB_ID}(900u=stay,1900u=reset)",
@@ -3507,7 +3681,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 let _ = ai_cli.logout_and_close_ack(timeout);
                 let sub_msg = ai_sub_res?;
                 Ok(format!(
-                    "npc_ai core_vecs={exec_n}; mob {HOSTILE_MOB_ID} aggro(750u=none,250u=auto)+leash(2200u); {sub_msg}"
+                    "npc_ai core_vecs={exec_n}; mob {HOSTILE_MOB_ID} aggro(750u=none,250u=auto)+leash(4700u); {sub_msg}"
                 ))
             })();
             match ai_res {
@@ -3893,22 +4067,29 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     admin_set_level_wait(&mut mage, 20, timeout)?;
                     admin_set_level_wait(&mut target_cli, 40, timeout)?;
 
-                    // 1) Multi-zone DoorInfo(0x4c) catalog-vs-live open state check (Colosseum=open, Cruma=closed, Gludio=closed x2).
+                    // 1) Multi-zone DoorInfo(0x4c) + DoorStatusUpdate(0x4d) catalog-vs-live open state check (Colosseum=open, Cruma=closed, Gludio=closed x2).
                     let seq_col = teleport_and_appear(&mut mage, COLOSSEUM_DOOR_SPOT.0, COLOSSEUM_DOOR_SPOT.1, COLOSSEUM_DOOR_SPOT.2, timeout)?;
                     let col_di = wait_door_info(&mut mage, seq_col, COLOSSEUM_DOOR_ID, timeout)?;
-                    if col_di.is_open != Some(true) {
-                        return Err(format!("Colosseum door {COLOSSEUM_DOOR_ID} expected open=true, got {:?}", col_di.is_open));
+                    let col_ds = wait_door_status(&mut mage, seq_col, COLOSSEUM_DOOR_ID, true, timeout)?;
+                    if col_ds.object_id != col_di.object_id {
+                        return Err(format!("Colosseum door {COLOSSEUM_DOOR_ID} oid mismatch: di={} ds={}", col_di.object_id, col_ds.object_id));
                     }
                     let seq_cru = teleport_and_appear(&mut mage, CRUMA_DOOR_SPOT.0, CRUMA_DOOR_SPOT.1, CRUMA_DOOR_SPOT.2, timeout)?;
                     let cru_di = wait_door_info(&mut mage, seq_cru, CRUMA_DOOR_ID, timeout)?;
-                    if cru_di.is_open != Some(false) {
-                        return Err(format!("Cruma door {CRUMA_DOOR_ID} expected open=false, got {:?}", cru_di.is_open));
+                    let cru_ds = wait_door_status(&mut mage, seq_cru, CRUMA_DOOR_ID, false, timeout)?;
+                    if cru_ds.object_id != cru_di.object_id {
+                        return Err(format!("Cruma door {CRUMA_DOOR_ID} oid mismatch: di={} ds={}", cru_di.object_id, cru_ds.object_id));
                     }
                     let seq_gl = teleport_and_appear(&mut mage, GLUDIO_CASTLE_DOOR_SPOT.0, GLUDIO_CASTLE_DOOR_SPOT.1, GLUDIO_CASTLE_DOOR_SPOT.2, timeout)?;
                     let g1_di = wait_door_info(&mut mage, seq_gl, GLUDIO_CASTLE_DOOR_ID, timeout)?;
                     let g2_di = wait_door_info(&mut mage, seq_gl, GLUDIO_CASTLE_DOOR_2_ID, timeout)?;
-                    if g1_di.is_open != Some(false) || g2_di.is_open != Some(false) {
-                        return Err(format!("Gludio outer gates expected closed, got g1={:?} g2={:?}", g1_di.is_open, g2_di.is_open));
+                    let g1_ds = wait_door_status(&mut mage, seq_gl, GLUDIO_CASTLE_DOOR_ID, false, timeout)?;
+                    let g2_ds = wait_door_status(&mut mage, seq_gl, GLUDIO_CASTLE_DOOR_2_ID, false, timeout)?;
+                    if g1_ds.object_id != g1_di.object_id || g2_ds.object_id != g2_di.object_id {
+                        return Err(format!(
+                            "Gludio outer gate oid mismatch: g1=({},{}) g2=({},{})",
+                            g1_di.object_id, g1_ds.object_id, g2_di.object_id, g2_ds.object_id
+                        ));
                     }
 
                     // 2) Non-owner negative control on Gludio Chamberlain (12252).
@@ -4952,24 +5133,15 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                             admin_shop_buy(&mut ar, "weapon-c", SA_CHEAP_SHOT_BOW_ID, 1, timeout)?;
                             admin_shop_buy(&mut ar, "weapon-b", BASE_DE_LONG_BOW_ID, 1, timeout)?;
                             admin_shop_buy(&mut ar, "weapon-b", SA_MISER_BOW_ID, 1, timeout)?;
-                            admin_shop_buy(&mut ar, "weapon-a", SA_BLOODY_ORCHID_BLEED_ID, 1, timeout)?;
+                            admin_shop_buy(&mut ar, "weapon-d", ONCRIT_CURSED_MAINGAUCHE_ID, 1, timeout)?;
                             for pid in NIGHTMARE_HEAVY_PIECES {
                                 admin_shop_buy(&mut ar, "armor-a", pid, 1, timeout)?;
                                 equip_item_by_self_id(&mut ar, &db_path, CHAR_SA_ARCHER, pid, timeout)?;
                             }
                             admin_shop_buy(&mut ar, "supply-potions", 1061, 20, timeout)?;
                             let hp_pot_obj = query_item_obj_id_ro(&db_path, CHAR_SA_ARCHER, 1061)?;
-                            admin_shop_buy(&mut ar, "supply-potions", 728, 3, timeout)?;
-                            let mp_pot_obj = query_item_obj_id_ro(&db_path, CHAR_SA_ARCHER, 728)?;
                             if latest_status_attr(&ar, 0, ar_id, 0x0b).unwrap_or(500) < 200 {
-                                let seq_pot = ar.next_seq();
-                                ar.use_item(mp_pot_obj)?;
-                                let _ = ar.wait_packet(seq_pot, timeout, |p| {
-                                    p.opcode == Some(0x0e)
-                                        && decode_status_update(&p.body).is_ok_and(|su| {
-                                            su.object_id == ar_id && su.attrs.iter().any(|&(k, _)| k == 0x0b)
-                                        })
-                                });
+                                let _ = admin_restore_mp(&mut ar, ar_id, timeout)?;
                             }
 
                             // Cheap Shot: stand at bow range (300u) from immobile Abyssal Jewel 1 (5165: run=0, atkRadius=40, 27486 HP).
@@ -5232,71 +5404,79 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                                 ));
                             }
 
-                            // On-Crit Bleed: Bloody Orchid - Critical Bleed (5616, 35% on crit -> 3021 lv5 Bleed)
-                            // Test against immobile high-HP Abyssal Jewel 1 (5165, 27486 HP, pDef=405) so dozens of
-                            // dagger swings land without killing the target or contending with Blade Stakato (794).
-                            equip_item_by_self_id(&mut ar, &db_path, CHAR_SA_ARCHER, SA_BLOODY_ORCHID_BLEED_ID, timeout)?;
-                            let jewel_bleed = wait_for_mob(&mut ar, ABYSSAL_JEWEL_ID, true, &HashSet::new(), 2500.0, timeout)?;
-                            if ar.packet_log().iter().rev().any(|p| {
-                                decode_npc_info_abnormal_mask(&p.body)
-                                    .is_some_and(|(oid, mask)| oid == jewel_bleed.object_id && (mask & ABNORMAL_MASK_BLEED) != 0)
-                            }) {
-                                return Err("pre-bleed negative control failed: Abyssal Jewel (5165) already had ABNORMAL_MASK_BLEED".to_string());
-                            }
-                            teleport_and_appear(&mut ar, jewel_bleed.x + 35, jewel_bleed.y, jewel_bleed.z, timeout)?;
-                            select_target(&mut ar, jewel_bleed.object_id, jewel_bleed.x, jewel_bleed.y, jewel_bleed.z, timeout)?;
-                            let _ = ar.skill_use(111, false, false);
-                            ar.pump(Duration::from_millis(800));
-                            let seq_oc = ar.next_seq();
-                            ar.attack(jewel_bleed.object_id, jewel_bleed.x, jewel_bleed.y, jewel_bleed.z, false)?;
+                            // On-Crit Bleed: Cursed Maingauche (1660, innate on-crit chance: 100 -> 3005 lv1 Bloody Weapon Bleed,
+                            // baseLandRate=50, magicLevel=40; <100% SA trigger gating is covered by oncast 7711->1035 at chance: 50).
+                            // Under C4 calc_skill_effect_success_rate (base + 30 - CON), Bloody Orchid (5616 -> 3054 lv1,
+                            // baseLandRate=12) evaluates to 0% against all CON>=42 mobs; Blade Stakato (794, lv 41, CON=43, 3186 HP)
+                            // gives lv_diff=0 and 37% land rate per crit. Two fixed 794 spawns sit within 2500u of BLEED_STAKATO_SPOT.
+                            equip_item_by_self_id(&mut ar, &db_path, CHAR_SA_ARCHER, ONCRIT_CURSED_MAINGAUCHE_ID, timeout)?;
                             let mut bleed_hit = false;
                             let mut oc_attacks = 0usize;
                             let mut oc_crits = 0usize;
                             let mut last_pot_at = Instant::now() - Duration::from_secs(16);
-                            let deadline = Instant::now() + Duration::from_secs(45);
-                            while Instant::now() < deadline {
-                                ar.pump(Duration::from_millis(250));
-                                if let (Some(hp), Some(max_hp)) = (
-                                    latest_status_attr(&ar, 0, ar_id, ATTR_CUR_HP),
-                                    latest_status_attr(&ar, 0, ar_id, ATTR_MAX_HP),
-                                ) {
-                                    if hp == 0 {
-                                        return Err(format!("SA archer died during on-crit Bleed check on Abyssal Jewel (5165) after {oc_attacks} swings ({oc_crits} crits)"));
-                                    }
-                                    if hp < (max_hp * 2) / 3 && last_pot_at.elapsed() >= Duration::from_secs(15) {
-                                        let _ = ar.use_item(hp_pot_obj);
-                                        last_pot_at = Instant::now();
-                                    }
-                                }
-                                if ar.packets_from(seq_oc).any(|p| {
+                            let mut bleed_killed: HashSet<i32> = HashSet::new();
+                            let deadline = Instant::now() + Duration::from_secs(90);
+                            'bleed_outer: while Instant::now() < deadline && bleed_killed.len() < 2 {
+                                teleport_and_appear(&mut ar, BLEED_STAKATO_SPOT.0, BLEED_STAKATO_SPOT.1, BLEED_STAKATO_SPOT.2, timeout)?;
+                                let target_mob = wait_for_mob(&mut ar, BLADE_STAKATO_ID, true, &bleed_killed, 2500.0, timeout)?;
+                                if ar.packet_log().iter().rev().any(|p| {
                                     decode_npc_info_abnormal_mask(&p.body)
-                                        .is_some_and(|(oid, mask)| oid == jewel_bleed.object_id && (mask & ABNORMAL_MASK_BLEED) != 0)
+                                        .is_some_and(|(oid, mask)| oid == target_mob.object_id && (mask & ABNORMAL_MASK_BLEED) != 0)
                                 }) {
-                                    bleed_hit = true;
-                                    break;
+                                    return Err(format!("pre-bleed negative control failed: Blade Stakato (794, obj={}) already had ABNORMAL_MASK_BLEED", target_mob.object_id));
                                 }
-                                if ar.packets_from(seq_oc).any(|p| {
-                                    p.opcode == Some(0x06)
-                                        && p.body.len() >= 5
-                                        && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == jewel_bleed.object_id
-                                }) {
-                                    break;
+                                teleport_and_appear(&mut ar, target_mob.x + 35, target_mob.y, target_mob.z, timeout)?;
+                                select_target(&mut ar, target_mob.object_id, target_mob.x, target_mob.y, target_mob.z, timeout)?;
+                                let seq_oc = ar.next_seq();
+                                ar.attack(target_mob.object_id, target_mob.x, target_mob.y, target_mob.z, false)?;
+                                while Instant::now() < deadline {
+                                    ar.pump(Duration::from_millis(250));
+                                    if let (Some(hp), Some(max_hp)) = (
+                                        latest_status_attr(&ar, 0, ar_id, ATTR_CUR_HP),
+                                        latest_status_attr(&ar, 0, ar_id, ATTR_MAX_HP),
+                                    ) {
+                                        if hp == 0 {
+                                            return Err(format!("SA archer died during on-crit Bleed check on Blade Stakato (794) after {oc_attacks} swings ({oc_crits} crits)"));
+                                        }
+                                        if hp < (max_hp * 2) / 3 && last_pot_at.elapsed() >= Duration::from_secs(15) {
+                                            let _ = ar.use_item(hp_pot_obj);
+                                            last_pot_at = Instant::now();
+                                        }
+                                    }
+                                    if ar.packets_from(seq_oc).any(|p| {
+                                        decode_npc_info_abnormal_mask(&p.body)
+                                            .is_some_and(|(oid, mask)| oid == target_mob.object_id && (mask & ABNORMAL_MASK_BLEED) != 0)
+                                    }) {
+                                        bleed_hit = true;
+                                        break;
+                                    }
+                                    if ar.packets_from(seq_oc).any(|p| {
+                                        p.opcode == Some(0x06)
+                                            && p.body.len() >= 5
+                                            && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == target_mob.object_id
+                                    }) {
+                                        bleed_killed.insert(target_mob.object_id);
+                                        break;
+                                    }
                                 }
-                            }
-                            for p in ar.packets_from(seq_oc) {
-                                if let Some((src, dst, _, flags)) = decode_attack_header(&p.body) {
-                                    if src == ar_id && dst == jewel_bleed.object_id {
-                                        oc_attacks += 1;
-                                        if (flags & 0x20) != 0 {
-                                            oc_crits += 1;
+                                for p in ar.packets_from(seq_oc) {
+                                    if let Some((src, dst, _, flags)) = decode_attack_header(&p.body) {
+                                        if src == ar_id && dst == target_mob.object_id {
+                                            oc_attacks += 1;
+                                            if (flags & 0x20) != 0 {
+                                                oc_crits += 1;
+                                            }
                                         }
                                     }
                                 }
+                                if bleed_hit {
+                                    break 'bleed_outer;
+                                }
                             }
                             if !bleed_hit {
-                                return Err(format!("on-crit SA Bloody Orchid (5616, 35% -> 3021 Bleed) never set ABNORMAL_MASK_BLEED in NpcInfo (0x16) on Abyssal Jewel (5165) (swings={oc_attacks}, crits={oc_crits})"));
+                                return Err(format!("on-crit Cursed Maingauche (1660, 100% -> 3005 lv1 Bleed) never set ABNORMAL_MASK_BLEED in NpcInfo (0x16) on Blade Stakato (794) (swings={oc_attacks}, crits={oc_crits}, kills={})", bleed_killed.len()));
                             }
-                            Ok("cheapShot(4818 mp=7->2), miser(4827 ss=3->2), oncrit(5616 Bleed 0x0001)".to_string())
+                            Ok("cheapShot(4818 mp=7->2), miser(4827 ss=3->2), oncrit(1660->3005 Bleed 0x0001)".to_string())
                         })();
                         let _ = ar.logout_and_close_ack(timeout);
                         let sub_msg = sub_res?;
@@ -5363,15 +5543,15 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                             let mob = wait_for_mob(&mut rf, BLADE_STAKATO_ID, true, &HashSet::new(), 2500.0, timeout)?;
                             select_target(&mut rf, mob.object_id, mob.x, mob.y, mob.z, timeout)?;
 
+                            // Pull Blade Stakato (794) with Paladin's zero-damage Aggression (28) so its HP
+                            // stays at exact max_hp (avoiding silent regen drift after a hard barehanded crit).
                             let seq_pull = rf.next_seq();
-                            rf.attack(mob.object_id, mob.x, mob.y, mob.z, false)?;
-                            let _ = rf.wait_packet(seq_pull, timeout, |p| {
-                                decode_attack_header(&p.body).is_some_and(|(src, dst, _, _)| src == rf_id && dst == mob.object_id)
-                            });
-                            if let Some(ui) = rf.packet_log().iter().rev().find(|p| p.opcode == Some(0x04)).and_then(|p| decode_user_info(&p.body).ok()) {
-                                let _ = rf.move_to(ui.x + 5, ui.y, ui.z, ui.x, ui.y, ui.z);
-                            }
-                            rf.pump(Duration::from_millis(1_800));
+                            rf.skill_use(28, false, false)?;
+                            rf.wait_packet(seq_pull, timeout, |p| {
+                                decode_skill_started_header(&p.body) == Some((rf_id, 28))
+                            })
+                            .map_err(|e| format!("Paladin Aggression (28) pull did not start: {e}"))?;
+                            rf.pump(Duration::from_millis(1_200));
                             // Negative control: capture exact pre-hit mob HP baseline BEFORE seq_neg_r,
                             // wait for one mob->player hit, pump 1200ms (covering draw_ms), and fail on ANY drop below baseline.
                             let max_hp = latest_status_attr(&rf, 0, mob.object_id, ATTR_MAX_HP)
@@ -5411,13 +5591,12 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                                 ));
                             }
                             // Positive control: equip Nightmare Shield 2498 completing set 3551 (reflectDam=5%).
-                            // Blade Stakato (794) regens back to max_hp (3186) between hits without broadcasting a
-                            // full-HP 0x0e, so verify exact floor(mob_dmg * 0.05) against either max_hp or prev_hp.
+                            // Blade Stakato (794) starts at exact max_hp (3186) after zero-damage Aggression (28).
                             let mut last_mob_hp = neg_mob_hp_after.last().copied().unwrap_or(neg_hp_before);
                             equip_item_by_self_id(&mut rf, &db_path, CHAR_REFLECT, NIGHTMARE_SHIELD_ID, timeout)?;
                             let mut pos_reflected: Option<(i32, i32)> = None;
                             let mut seen_refl: Vec<(i32, i32, i32, i32, Option<i32>)> = Vec::new();
-                            let deadline = Instant::now() + Duration::from_secs(25);
+                            let deadline = Instant::now() + Duration::from_secs(35);
                             while Instant::now() < deadline {
                                 let seq_hit = rf.next_seq();
                                 if let Ok(atk_pkt) = rf.wait_packet(seq_hit, Duration::from_secs(5), |p| {

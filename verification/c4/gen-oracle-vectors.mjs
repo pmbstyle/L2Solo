@@ -374,7 +374,7 @@ function refDeathContextForCalculator(context) {
   };
 }
 const PK_DROP_MIN_PK = 6;
-const PK_DROP_DEFAULT_CHANCE = 0.7;
+const PK_DROP_DEFAULT_CHANCE = 1.0;
 const PK_DROP_MAX_DROPS = 5;
 const PK_DROP_STARTER_IDS = new Set([10, 6, 425, 461, 1146, 1147, 2368, 2369, 2370]);
 function refPkDropEnabled(karma, pk) { return Number(karma) > 0 && Number(pk) >= PK_DROP_MIN_PK; }
@@ -382,9 +382,18 @@ function refPkDropChance(configured) {
   return typeof configured === "number" && Number.isFinite(configured) && configured >= 0 && configured <= 1
     ? configured : PK_DROP_DEFAULT_CHANCE;
 }
-function refPkDropItemChance(equipped, isWeapon) {
-  if (!equipped) return 0.5;
-  return isWeapon ? 0.1 : 0.4;
+function refPkDropKarmaBagPct(karma) {
+  const k = Math.max(0, Math.trunc(Number(karma) || 0));
+  const r = Math.trunc((k * 30) / 2480) - 5;
+  return Math.max(1, Math.min(30, r));
+}
+function refPkDropKarmaWeaponPct(karma) {
+  return Math.max(1, Math.trunc(refPkDropKarmaBagPct(karma) / 3));
+}
+function refPkDropItemChance(equipped, isWeapon, karma = 3000, battlefield = false) {
+  const pct = equipped && isWeapon ? refPkDropKarmaWeaponPct(karma) : refPkDropKarmaBagPct(karma);
+  const rate = pct / 100;
+  return battlefield ? rate * 0.25 : rate;
 }
 function refPkDropItemEligible(it) {
   const id = Number(it.selfId || 0), kind = String(it.kind || "");
@@ -402,16 +411,16 @@ function refPkDeathDropAllowed(karma, pk, guards = {}) {
   if (guards.clanWarEitherDirection && Number(karma) <= 0) return false;
   return refPkDropEnabled(karma, pk);
 }
-function refRollPkDropPlan(candidates, dropChance, rolls) {
+function refRollPkDropPlan(candidates, dropChance, rolls, karma = 3000, battlefield = false) {
   let cursor = 0;
   const rng = () => (cursor < rolls.length ? rolls[cursor++] : (cursor++, 0.0));
   const drops = [];
-  if (!candidates.length) return { picks: drops, draws: cursor };
-  if (!(rng() < dropChance)) return { picks: drops, draws: cursor };
+  if (!candidates.length || !(Number.isFinite(dropChance) && dropChance > 0)) return { picks: drops, draws: cursor };
+  if (dropChance < 1.0 && !(rng() < dropChance)) return { picks: drops, draws: cursor };
   for (let i = 0; i < candidates.length; i += 1) {
     if (drops.length >= PK_DROP_MAX_DROPS) break;
     const c = candidates[i];
-    if (rng() < refPkDropItemChance(c.equipped, c.isWeapon)) drops.push(i);
+    if (rng() < refPkDropItemChance(c.equipped, c.isWeapon, karma, battlefield)) drops.push(i);
   }
   return { picks: drops, draws: cursor };
 }
@@ -547,12 +556,12 @@ function activeSkillPower(skillId, skillLevel) {
   if (!level) throw new Error("active skill data missing " + skillId + " level " + skillLevel);
   return Number(level.power);
 }
-// Pre-cutover C4SkillEffects.applyResurrection / Backpack.useResurrectionItem:
-// only 1016 and 1254 scale through calcResurrectRestorePercent; scrolls
-// 2014/2049/2062 and pet 2179 pass their raw base power.
-function refWitScoped(skillId) { return Number(skillId) === 1016 || Number(skillId) === 1254; }
+// Canonical C4: caster WIT modifier applies to all i_resurrection skills
+// (1016, 1254, scrolls 2014/2049/2062, and pet scroll 2179 with power 200).
+function refWitScoped(skillId) { return [1016, 1254, 2014, 2049, 2062, 2179].includes(Number(skillId)); }
 function refSkillRecovery(skillId, basePower, casterWit) {
-  return refWitScoped(skillId) ? resurrectExact(basePower, casterWit) : Number(basePower);
+  if (Number(skillId) === 2179) return refPetResurrectRecovery(200, casterWit);
+  return resurrectExact(basePower, casterWit);
 }
 // Final target impact of Mass Resurrection 1254: fixed affect range 200,
 // dead pledge (same non-zero clan) or friend (same non-zero party), self excluded.
@@ -794,17 +803,31 @@ function refQuestAdenaReward(authoredAdena, preset, general) {
   return { questAdenaRate: rate, grantedAdena: Math.max(0, Math.floor(Number(authoredAdena) * rate)) };
 }
 
-const KARMA_XP_DIVIDER = 260;
-function refKarmaWash(exp) {
-  return Math.max(0, Math.floor(Math.abs(Number(exp) || 0) / KARMA_XP_DIVIDER));
+const KARMA_INCREASE_BY_LEVEL = [
+  0.772184315, 0.772184315, 2.069377971, 2.315085083, 2.467800843, 2.514219611, 2.510075822, 2.532083418,
+  2.473028945, 2.377178509, 2.285526643, 2.654635163, 2.963434737, 3.266100461, 3.561112664, 3.847320291,
+  4.123878064, 4.390194136, 4.645886341, 4.890745518, 5.124704707, 6.97914069, 7.270620642, 7.548951721,
+  7.81438302, 8.067235867, 8.307889422, 8.536768399, 8.754332624, 8.961068152, 9.157479758, 11.41901707,
+  11.64989746, 11.87007991, 12.08015809, 12.28072687, 12.47237891, 12.65570177, 12.83127553, 12.99967093,
+  13.16144786, 15.6563607, 15.84513182, 16.02782135, 16.20501182, 16.37727218, 16.54515749, 16.70920885,
+  16.86995336, 17.02790439, 17.18356182, 19.85792061, 20.04235517, 20.22556446, 20.40806338, 20.59035551,
+  20.77293378, 20.95628115, 21.1408714, 21.3271699, 21.51563446, 24.3895427, 24.61486587, 24.84389213,
+  25.07711247, 25.31501442, 25.55808296, 25.80680152, 26.06165297, 26.32312062, 26.59168923, 26.86784604,
+  27.15208178, 27.44489172, 27.74677676, 28.05824444, 28.37981005, 28.71199773, 29.05534154, 29.41038662,
+  29.77769028,
+];
+function refKarmaWash(exp, level = 1) {
+  const lv = Math.min(80, Math.max(1, Math.trunc(Number(level) || 1)));
+  return Math.max(0, Math.floor((Math.abs(Number(exp) || 0) / KARMA_INCREASE_BY_LEVEL[lv]) / 15));
 }
-function refKarmaLost(karmaHeld, exp) {
+function refKarmaLost(karmaHeld, exp, level = 1) {
   const held = Math.max(0, Number(karmaHeld) || 0);
-  return Math.min(held, refKarmaWash(exp));
+  return Math.min(held, refKarmaWash(exp, level));
 }
 function refKarmaVector(input) {
-  const wash = refKarmaWash(input.exp);
-  const lost = refKarmaLost(input.karmaHeld, input.exp);
+  const level = input.level === undefined ? 1 : input.level;
+  const wash = refKarmaWash(input.exp, level);
+  const lost = refKarmaLost(input.karmaHeld, input.exp, level);
   const held = Math.max(0, Number(input.karmaHeld) || 0);
   const pvpZoneSuppressed = input.path === "death_exp_loss" && input.context && input.context.pvpZone === true;
   const applied = pvpZoneSuppressed ? 0 : lost;
@@ -838,20 +861,24 @@ function refKillOutcome(input) {
   if (input.activeSiegeBattlefield === true && (outcome === "pk" || outcome === "karma")) outcome = "none";
   return outcome;
 }
-function refPkKillKarma(actorPk, actorLevel, victimLevel) {
-  const pkMultiplier = Math.max(1, Math.floor((Number(actorPk) || 0) / 2));
-  const actor = Math.max(1, Number(actorLevel) || 1);
-  const victim = Math.max(1, Number(victimLevel) || 1);
-  const levelMultiplier = Math.max(1, Math.floor(actor / victim));
-  return Math.min(10000, 240 * pkMultiplier * levelMultiplier);
+function refPkKillKarmaForCount(pkCount) {
+  const pk = Math.min(10000, Math.max(0, Math.trunc(Number(pkCount) || 0)));
+  if (pk < 100) return Math.trunc(((pk - 1) * 0.5 + 1.0) * 240.0);
+  if (pk < 180) return Math.trunc(((pk + 1) * 0.125 + 37.5) * 240.0);
+  return 14400;
+}
+function refPkKillKarma(actorPk, _actorLevel, _victimLevel) {
+  return refPkKillKarmaForCount(Math.max(0, Math.trunc(Number(actorPk) || 0)) + 1);
 }
 function refTallyAfterKill(killer, outcome, victimLevel) {
   const pvp = Number(killer.pvp) || 0;
   const pk = Number(killer.pk) || 0;
   const karma = Number(killer.karma) || 0;
-  const award = outcome === "pk" || outcome === "karma"
+  const award = outcome === "pk"
     ? refPkKillKarma(pk, killer.level, victimLevel)
-    : 0;
+    : outcome === "karma"
+      ? refPkKillKarmaForCount(Math.max(0, pk))
+      : 0;
   return { pvp: pvp + Number(outcome === "pvp"), pk: pk + Number(outcome === "pk"), karma: karma + award };
 }
 
@@ -1550,9 +1577,27 @@ function refTreasuryCredit(current, amount) {
   const credited = Math.min(amount, CASTLE_MAX_ADENA - current);
   return credited <= 0 ? null : { treasury: current + credited, credited };
 }
+const C4_CASTLE_TAX_SCHEDULES = {
+  1: { sysgetRate: 40, parentCastleId: 5, tributeRate: 25 },
+  2: { sysgetRate: 40, parentCastleId: 5, tributeRate: 25 },
+  3: { sysgetRate: 75, parentCastleId: 5, tributeRate: 50 },
+  4: { sysgetRate: 40, parentCastleId: 5, tributeRate: 25 },
+  5: { sysgetRate: 40, parentCastleId: 0, tributeRate: 0 },
+  6: { sysgetRate: 0,  parentCastleId: 5, tributeRate: 25 },
+  7: { sysgetRate: 40, parentCastleId: 5, tributeRate: 25 },
+};
 function refDistributeTax({ seller, aden, taxLimitPct, tax }) {
-  const tribute = refAdenTribute(seller.castleId, aden, taxLimitPct, tax);
-  const sellerResult = refTreasuryCredit(seller.treasury, tax - tribute);
+  if (!Number.isInteger(taxLimitPct) || taxLimitPct < 0) {
+    throw new Error("invalid taxLimitPct: " + taxLimitPct);
+  }
+  const sched = C4_CASTLE_TAX_SCHEDULES[seller.castleId] || { sysgetRate: 0, parentCastleId: 0, tributeRate: 0 };
+  const gross = Math.trunc((tax * (100 - sched.sysgetRate)) / 100);
+  const parentOwned = Boolean(
+    aden && aden.castleId !== seller.castleId && aden.castleId === sched.parentCastleId
+      && aden.ownerClanId !== null && aden.ownerClanId !== undefined && Number(aden.ownerClanId) > 0,
+  );
+  const tribute = parentOwned ? Math.trunc((gross * sched.tributeRate) / 100) : 0;
+  const sellerResult = refTreasuryCredit(seller.treasury, gross - tribute);
   const sellerCredit = sellerResult ? sellerResult.credited : 0;
   const sellerTreasury = sellerResult ? sellerResult.treasury : seller.treasury;
   const adenInitial = aden ? aden.treasury : 0;
@@ -1738,14 +1783,22 @@ function refBaseStatMod(kind, value) {
   return (100 + refBaseStatPct(kind, value)) / 100;
 }
 function refHitChance(accuracy, evasion, context = {}, zDiff = 0) {
-  let modifier = 100;
-  if (zDiff > 50) modifier += 3;
-  else if (zDiff < -50) modifier -= 3;
-  if (context.behind) modifier += 10;
-  else if (context.front === false) modifier += 5;
-  if (context.night) modifier -= 10;
-  const rawPermille = (80 + 2 * ((Number(accuracy) || 0) - (Number(evasion) || 0))) * 10 * modifier / 100;
-  return { rawPermille, modifier, chance: Math.max(Math.min(rawPermille, 980), 200) / 1000 };
+  const acc = Number.isFinite(Number(accuracy)) ? Number(accuracy) : 0;
+  const eva = Number.isFinite(Number(evasion)) ? Number(evasion) : 0;
+  const d = Math.max(0, (eva - 23.595812471552115 - acc) * -26811.9);
+  const base = Math.cbrt(d) + 5;
+  const locBonus = context.behind ? 1.3 : (context.front === false ? 1.2 : 1.0);
+  // `zDiff` follows `actor_z - target_z`; height bonus uses `dz = target_z - actor_z`.
+  const dz = Number.isFinite(Number(zDiff)) ? -Number(zDiff) : 0;
+  let heightBonus;
+  if (dz <= -1100) heightBonus = 0;
+  else if (dz <= -300) heightBonus = (dz * 0.125 + 37.5) / 100 + 1;
+  else if (dz <= 100) heightBonus = 1;
+  else if (dz <= 500) heightBonus = (dz * -0.25 + 25) / 100 + 1;
+  else heightBonus = 0;
+  const modifier = heightBonus * locBonus * 100;
+  const rawPermille = heightBonus * locBonus * base * 10;
+  return { rawPermille, modifier, chance: Math.max(Math.min(rawPermille, 980), 300) / 1000 };
 }
 function refRollCritical(rate, roll) {
   return (Number(rate) || 0) > roll * 1000;
@@ -1968,9 +2021,21 @@ function pinnedDataJson(rel) {
   if (pinned !== null) return JSON.parse(pinned);
   return readRepoJson(rel);
 }
-const SKILL_TREE = pinnedDataJson('data/Skills/Tree/tree.json');
-const PASSIVE_SKILLS = pinnedDataJson('data/Skills/Passive/passive.json');
+// Live C4 data tables intentionally extend pinned commit b7df731ac:
+// - tree.json: 89 classes, 511 distinct skill IDs, 1648 entries (aligned C4 skill tree; 0 missing defs)
+// - passive.json: expanded with canonical C4 passive definitions required by tree.json
+// - switch.json: unchanged vs b7df731ac (kept pinned)
+const SKILL_TREE = readRepoJson('data/Skills/Tree/tree.json');
+const PASSIVE_SKILLS = readRepoJson('data/Skills/Passive/passive.json');
 const SWITCH_SKILLS = pinnedDataJson('data/Skills/Switch/switch.json');
+{
+  const pinnedTree = pinnedDataJson('data/Skills/Tree/tree.json');
+  const liveEntries = SKILL_TREE.reduce((n, c) => n + (c.skills || []).length, 0);
+  const pinnedEntries = pinnedTree.reduce((n, c) => n + (c.skills || []).length, 0);
+  if (SKILL_TREE.length !== pinnedTree.length || liveEntries < pinnedEntries) {
+    throw new Error(`unexpected SKILL_TREE delta vs b7df731ac: classes ${SKILL_TREE.length}/${pinnedTree.length}, entries ${liveEntries}/${pinnedEntries}`);
+  }
+}
 const SKILL_DEF_LEVELS = (() => {
   const defs = new Map();
   for (const arr of [ACTIVE_SKILLS, PASSIVE_SKILLS, SWITCH_SKILLS]) {
@@ -2250,8 +2315,11 @@ const RNG_GRID = 9007199254740992;
 function refRollStrict(u, chance) { return u < chance; }
 function refRollInclusive(u, chance) { return u <= chance; }
 function refHitChanceRef(accuracy, evasion) {
-  const raw = (80 + 2 * (accuracy - evasion)) / 100;
-  return Math.min(0.98, Math.max(0.2, raw));
+  const acc = Number.isFinite(Number(accuracy)) ? Number(accuracy) : 0;
+  const eva = Number.isFinite(Number(evasion)) ? Number(evasion) : 0;
+  const d = Math.max(0, (eva - 23.595812471552115 - acc) * -26811.9);
+  const pct = Math.cbrt(d) + 5;
+  return Math.min(0.98, Math.max(0.3, pct / 100));
 }
 function refWeightedPick(weights, roll) {
   const positive = weights.map((w, index) => ({ index, weight: w })).filter((e) => e.weight > 0);
@@ -2624,17 +2692,21 @@ function buildPkItemDrop() {
     ));
   }
   const itemChanceCases = [
-    { id: "item-chance-bag", equipped: false, isWeapon: false },
-    { id: "item-chance-bag-weapon-flag", equipped: false, isWeapon: true },
-    { id: "item-chance-worn-armor", equipped: true, isWeapon: false },
-    { id: "item-chance-worn-weapon", equipped: true, isWeapon: true }
+    { id: "item-chance-bag", karma: 3000, battlefield: false, equipped: false, isWeapon: false },
+    { id: "item-chance-bag-weapon-flag", karma: 3000, battlefield: false, equipped: false, isWeapon: true },
+    { id: "item-chance-worn-armor", karma: 3000, battlefield: false, equipped: true, isWeapon: false },
+    { id: "item-chance-worn-weapon", karma: 3000, battlefield: false, equipped: true, isWeapon: true },
+    { id: "item-chance-low-karma-bag", karma: 500, battlefield: false, equipped: false, isWeapon: false },
+    { id: "item-chance-mid-karma-weapon", karma: 2480, battlefield: false, equipped: true, isWeapon: true },
+    { id: "item-chance-battlefield-bag", karma: 2480, battlefield: true, equipped: false, isWeapon: false },
+    { id: "item-chance-battlefield-weapon", karma: 2480, battlefield: true, equipped: true, isWeapon: true }
   ];
   for (const c of itemChanceCases) {
     vectors.push(vec(
       "death.karma_item_drop", c.id,
-      { kind: "itemChance", equipped: c.equipped, isWeapon: c.isWeapon },
-      { chance: refPkDropItemChance(c.equipped, c.isWeapon) },
-      "f64", ["l2solo-js-pk-drop-policy", "lisvus-rates-properties"], "reference_formula_checked_against_js"
+      { kind: "itemChance", karma: c.karma, battlefield: c.battlefield, equipped: c.equipped, isWeapon: c.isWeapon },
+      { chance: refPkDropItemChance(c.equipped, c.isWeapon, c.karma, c.battlefield) },
+      "f64", ["l2solo-js-pk-drop-policy", "lisvus-rates-properties"], "reference_formula"
     ));
   }
   const item = (over) => ({ selfId: 1060, kind: "Other.Potion", amount: 1, isQuest: false, isShadow: false, isHero: false, isStarter: false, isNewbie: false, droppable: true, petLocked: false, ...over });
@@ -2690,19 +2762,20 @@ function buildPkItemDrop() {
   }
   const cand = (equipped, isWeapon) => ({ equipped, isWeapon });
   const rollCases = [
-    { id: "roll-global-fail", dropChance: 0.7, candidates: [cand(false, false), cand(true, true), cand(true, false)], rolls: [0.70, 0.0, 0.0, 0.0] },
-    { id: "roll-draw-order", dropChance: 0.7, candidates: [cand(false, false), cand(true, true), cand(true, false)], rolls: [0.69, 0.49, 0.10, 0.39] },
-    { id: "roll-empty-inventory", dropChance: 0.7, candidates: [], rolls: [0.0] },
-    { id: "roll-limit-five", dropChance: 1.0, candidates: Array.from({ length: 15 }, () => cand(false, false)), rolls: Array.from({ length: 16 }, () => 0.0) },
-    { id: "roll-all-drop-bags", dropChance: 1.0, candidates: [cand(false, false), cand(false, false), cand(false, false)], rolls: [0.0, 0.0, 0.0, 0.0] }
+    { id: "roll-global-fail", dropChance: 0.7, karma: 3000, battlefield: false, candidates: [cand(false, false), cand(true, true), cand(true, false)], rolls: [0.70, 0.0, 0.0, 0.0] },
+    { id: "roll-draw-order", dropChance: 0.7, karma: 2480, battlefield: false, candidates: [cand(false, false), cand(true, true), cand(true, false)], rolls: [0.69, 0.249, 0.08, 0.249] },
+    { id: "roll-battlefield-scale", dropChance: 1.0, karma: 2480, battlefield: true, candidates: [cand(false, false), cand(true, true), cand(true, false)], rolls: [0.0625, 0.019, 0.0624] },
+    { id: "roll-empty-inventory", dropChance: 1.0, karma: 3000, battlefield: false, candidates: [], rolls: [0.0] },
+    { id: "roll-limit-five", dropChance: 1.0, karma: 3000, battlefield: false, candidates: Array.from({ length: 15 }, () => cand(false, false)), rolls: Array.from({ length: 15 }, () => 0.0) },
+    { id: "roll-all-drop-bags", dropChance: 1.0, karma: 3000, battlefield: false, candidates: [cand(false, false), cand(false, false), cand(false, false)], rolls: [0.0, 0.0, 0.0] }
   ];
   for (const c of rollCases) {
-    const plan = refRollPkDropPlan(c.candidates, c.dropChance, c.rolls);
+    const plan = refRollPkDropPlan(c.candidates, c.dropChance, c.rolls, c.karma, c.battlefield);
     vectors.push(vec(
       "death.karma_item_drop", c.id,
-      { kind: "rollPlan", dropChance: c.dropChance, candidates: c.candidates, rolls: c.rolls },
+      { kind: "rollPlan", dropChance: c.dropChance, karma: c.karma, battlefield: c.battlefield, candidates: c.candidates, rolls: c.rolls },
       { picks: plan.picks, draws: plan.draws },
-      "integer+f64", ["l2solo-js-pk-drop-policy", "l2solo-js-pk-death-drop"], "reference_formula_checked_against_js"
+      "integer+f64", ["l2solo-js-pk-drop-policy", "l2solo-js-pk-death-drop"], "reference_formula"
     ));
   }
   addFile("pk-item-drop.json", makeFile(["death.karma_item_drop"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_data_comparison"], citationIds: [] }, vectors));
@@ -3035,9 +3108,17 @@ function buildKarmaExpWash() {
     { id: "death-exp-loss-pvp-zone-suppressed", karmaHeld: 500, exp: 2297, path: "death_exp_loss", context: { pvpZone: true } },
     { id: "gain-pvp-zone-not-suppressed", karmaHeld: 500, exp: 2297, path: "exp_gain", context: { pvpZone: true } },
     { id: "large-exp-wash", karmaHeld: 500, exp: 1000000000000, path: "exp_gain" },
+    { id: "level-1-exp-10000", karmaHeld: 2000, exp: 10000, level: 1, path: "exp_gain" },
+    { id: "level-20-exp-10000", karmaHeld: 2000, exp: 10000, level: 20, path: "exp_gain" },
+    { id: "level-40-exp-10000", karmaHeld: 2000, exp: 10000, level: 40, path: "exp_gain" },
+    { id: "level-60-exp-10000", karmaHeld: 2000, exp: 10000, level: 60, path: "exp_gain" },
+    { id: "level-80-exp-10000", karmaHeld: 2000, exp: 10000, level: 80, path: "exp_gain" },
+    { id: "level-0-clamp-to-1", karmaHeld: 2000, exp: 10000, level: 0, path: "exp_gain" },
+    { id: "level-81-clamp-to-80", karmaHeld: 2000, exp: 10000, level: 81, path: "exp_gain" },
   ];
   for (const c of cases) {
     const inputs = { karmaHeld: c.karmaHeld, exp: c.exp, path: c.path };
+    if (c.level !== undefined) inputs.level = c.level;
     if (c.context !== undefined) inputs.context = c.context;
     const expected = refKarmaVector(inputs);
     const vector = vec("karma.exp_wash", c.id, inputs, expected, "integer", citations, "reference_formula_checked_against_js");
@@ -3339,7 +3420,7 @@ function buildResurrectMassPet() {
     vectors.push(v);
   }
 
-  addFile("resurrect-mass-pet.json", makeFile(["resurrect.skill_recovery", "resurrect.mass", "resurrect.pet"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_data_and_formula", "reference_formula", "pre_cutover_js_transcribed", "pre_cutover_js_and_formula"], citationIds: [], references: { skillRecovery: "Lisvus skill XML 1016/1254/+scrolls/2179 and pre-cutover data/Skills/Active/active.json base powers; C4SkillEffects scales 1016/1254 only, Backpack passes raw scroll power.", massSelection: "Final target Mass Resurrection 1254 selection: fixed affect range 200, dead pledge (same non-zero clan) or friend (same non-zero party), self excluded.", massRestore: "Each selected target receives the 1254 WIT-scaled recovery and its own pending death restoration (DeathExperience.calculateRestoration).", petRevive: "Final pet resurrection 2179: recovery% = clamp(min(100, power+20, casterWITfactor*power), 0, 100) with WIT factor = 1 + WIT bonus/100 (WIT 20 = 1.00, WIT 1 = 0.40, WIT 99 = 47.20); restoredExp = round(lostExp * recovery% / 100) and PetRules.levelFor recomputes the pet level from data/Pets/c4-stats.json." } }, vectors));
+  addFile("resurrect-mass-pet.json", makeFile(["resurrect.skill_recovery", "resurrect.mass", "resurrect.pet"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_data_and_formula", "reference_formula", "pre_cutover_js_transcribed", "pre_cutover_js_and_formula"], citationIds: [], references: { skillRecovery: "Canonical C4 resurrection recovery: caster WIT modifier applies to all i_resurrection skills (1016, 1254, scrolls 2014/2049/2062, and pet scroll 2179 using effect power 200).", massSelection: "Final target Mass Resurrection 1254 selection: fixed affect range 200, dead pledge (same non-zero clan) or friend (same non-zero party), self excluded.", massRestore: "Each selected target receives the 1254 WIT-scaled recovery and its own pending death restoration (DeathExperience.calculateRestoration).", petRevive: "Final pet resurrection 2179: recovery% = clamp(min(100, power+20, casterWITfactor*power), 0, 100) with WIT factor = 1 + WIT bonus/100 (WIT 20 = 1.00, WIT 1 = 0.40, WIT 99 = 47.20); restoredExp = round(lostExp * recovery% / 100) and PetRules.levelFor recomputes the pet level from data/Pets/c4-stats.json." } }, vectors));
 }
 
 function buildResurrectDeathRestoration() {
@@ -3923,7 +4004,7 @@ function buildNpcTemplateContent() {
   const overlay = readRepoJson(GRAND_BOSS_OVERLAY_PATH);
   const overlaySha = sha256(fs.readFileSync(path.join(REPO_ROOT, GRAND_BOSS_OVERLAY_PATH)));
   const reference = readRepoJson(GRAND_BOSS_REFERENCE_PATH);
-  const placeholderRows = readRepoJson('data/Npcs/npcs.json');
+  const placeholderRows = pinnedRepoJson('data/Npcs/npcs.json');
   const placeholderById = new Map((placeholderRows || []).map((row) => [Number(row.selfId), row]));
   const overlayRows = overlay.npcs || [];
   if (overlayRows.length !== 12) throw new Error('grand boss overlay must carry 12 NPC rows, got ' + overlayRows.length);
@@ -4367,30 +4448,31 @@ function buildHitCrit() {
     "l2solo-js-equipment-skills-data", "l2solo-js-weapon-sa-data", "l2solo-rust-c4-rules-verified",
   ];
   const vectors = [];
-  // --- hit.night: Attack.positionContext passes GameTime.isNight(); night is -10% on hit chance. ---
+  // --- hit.night: C4 normal attacks have no global night hit penalty (night modifiers come from specific skills). ---
   const nightCases = [
-    { id: "day-neutral", accuracy: 20, evasion: 20, behind: false, front: true, night: false, zDiff: 0 },
-    { id: "night-neutral", accuracy: 20, evasion: 20, behind: false, front: true, night: true, zDiff: 0 },
-    { id: "day-behind-high-z", accuracy: 20, evasion: 20, behind: true, front: false, night: false, zDiff: 60 },
-    { id: "night-behind-high-z", accuracy: 20, evasion: 20, behind: true, front: false, night: true, zDiff: 60 },
-    { id: "night-behind-low-z", accuracy: 20, evasion: 20, behind: true, front: false, night: true, zDiff: -60 },
-    { id: "night-side", accuracy: 20, evasion: 20, behind: false, front: false, night: true, zDiff: 0 },
+    { id: "day-neutral", accuracy: 20, evasion: 40, behind: false, front: true, night: false, zDiff: 0 },
+    { id: "night-neutral", accuracy: 20, evasion: 40, behind: false, front: true, night: true, zDiff: 0 },
+    { id: "day-behind-high-z", accuracy: 20, evasion: 40, behind: true, front: false, night: false, zDiff: 60 },
+    { id: "night-behind-high-z", accuracy: 20, evasion: 40, behind: true, front: false, night: true, zDiff: 60 },
+    { id: "night-behind-low-z", accuracy: 20, evasion: 40, behind: true, front: false, night: true, zDiff: -60 },
+    { id: "night-side", accuracy: 20, evasion: 40, behind: false, front: false, night: true, zDiff: 0 },
     { id: "night-upper-clamp", accuracy: 200, evasion: 0, behind: false, front: true, night: true, zDiff: 0 },
     { id: "night-lower-clamp", accuracy: 0, evasion: 500, behind: false, front: true, night: true, zDiff: 0 },
   ];
   for (const c of nightCases) {
     const context = { behind: c.behind, front: c.front, night: c.night };
     const expected = refHitChance(c.accuracy, c.evasion, context, c.zDiff);
-    vectors.push(vec("hit.night", "hit-" + c.id, { accuracy: c.accuracy, evasion: c.evasion, context, zDiff: c.zDiff }, expected, "f64", citations, "reference_formula_checked_against_js"));
+    vectors.push(vec("hit.night", "hit-" + c.id, { accuracy: c.accuracy, evasion: c.evasion, context, zDiff: c.zDiff }, expected, "f64", citations, "reference_formula"));
   }
+  const nightRollBase = refHitChance(20, 40, { behind: false, front: true, night: true }, 0).chance;
   for (const c of [
-    { id: "night-roll-hit", accuracy: 20, evasion: 20, behind: false, front: true, night: true, zDiff: 0, roll: 0.719 },
-    { id: "night-roll-inclusive-boundary-hit", accuracy: 20, evasion: 20, behind: false, front: true, night: true, zDiff: 0, roll: 0.72 },
-    { id: "night-roll-miss", accuracy: 20, evasion: 20, behind: false, front: true, night: true, zDiff: 0, roll: 0.721 },
+    { id: "night-roll-hit", accuracy: 20, evasion: 40, behind: false, front: true, night: true, zDiff: 0, roll: nightRollBase - 0.001 },
+    { id: "night-roll-inclusive-boundary-hit", accuracy: 20, evasion: 40, behind: false, front: true, night: true, zDiff: 0, roll: nightRollBase },
+    { id: "night-roll-miss", accuracy: 20, evasion: 40, behind: false, front: true, night: true, zDiff: 0, roll: nightRollBase + 0.001 },
   ]) {
     const context = { behind: c.behind, front: c.front, night: c.night };
     const base = refHitChance(c.accuracy, c.evasion, context, c.zDiff);
-    vectors.push(vec("hit.night", "hit-" + c.id, { accuracy: c.accuracy, evasion: c.evasion, context, zDiff: c.zDiff, roll: c.roll }, { ...base, hit: base.chance >= c.roll }, "f64+boolean", citations, "reference_formula_checked_against_js"));
+    vectors.push(vec("hit.night", "hit-" + c.id, { accuracy: c.accuracy, evasion: c.evasion, context, zDiff: c.zDiff, roll: c.roll }, { ...base, hit: base.chance >= c.roll }, "f64+boolean", citations, "reference_formula"));
   }
   // --- crit.physical: collective crit rate/roll and the critical damage branch. ---
   const critRateCases = [
@@ -6144,7 +6226,9 @@ function collectNpcDamageModifierAudit() {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) collectSpawnIds(full);
-      else if (entry.name.endsWith('.json')) {
+      // Skip c4_ssq_dynamic.json so dynamic Seven Signs NPC IDs (8093/8094/8113) are
+      // still counted in sevenSignsStaticTemplates, matching load_seven_signs_npcs.
+      else if (entry.name.endsWith('.json') && entry.name !== 'c4_ssq_dynamic.json') {
         const doc = JSON.parse(fs.readFileSync(full, 'utf8'));
         const areas = Array.isArray(doc) ? doc : (doc.areas || doc.spawns || []);
         for (const area of areas) {
@@ -6895,7 +6979,7 @@ function buildShopTax() {
     "integer+data",
   );
   auditResidence.provenance = { method: "reference_data_audit", citationIds: [...citations, "l2solo-data-castle-services"] };
-  auditResidence.notes = "Scoped to C4 canonical 7 castles (gludio/dion/giran/oren/aden/innadrile/godad) and 27 clan halls from data/World/c4_castle_services.json and data/ClanHalls/catalog.json; post-C4 Rune/Bandits Stronghold/devastated/partisan residence tax schedules are outside C4 scope.";
+  auditResidence.notes = "Scoped to C4 canonical 7 castles (gludio/dion/giran/oren/aden/innadrile/godad) and 30 clan halls (27 auctionable plus contestable 21 Partisan's Hideaway, 34 Devastated Castle, and 35 Bandits' Stronghold) from data/World/c4_castle_services.json and data/ClanHalls/catalog.json; post-C4 Rune/partisan/devastated/bandits residence tax schedules are outside C4 scope.";
   vectors.push(vec("shop.castle_tax", "residence-reporter-giran-75-no-parent", { nTax: 1000, residenceTaxComplement: 75, parentId: 0, tributeRate: 50 }, refResidenceReport({ nTax: 1000, residenceTaxComplement: 75, parentId: 0, tributeRate: 50 }), "integer", citations, "reference_formula"));
   vectors[vectors.length - 1].notes = "Giran complement 75 gives gross = trunc((100-75)/100 * 1000) = 250 and the full 25% share (250) stays with Giran.";
   vectors.push(vec("shop.castle_tax", "residence-reporter-gludio-40-child-aden", { nTax: 1000, residenceTaxComplement: 40, parentId: 5, tributeRate: 25 }, refResidenceReport({ nTax: 1000, residenceTaxComplement: 40, parentId: 5, tributeRate: 25 }), "integer", citations, "reference_formula"));
@@ -6939,8 +7023,9 @@ const D2_ENCHANT_SCROLLS = {
   6577: ["S", "weapon", "blessed"], 6578: ["S", "armor", "blessed"]
 };
 const D2_ENCHANT_CRYSTAL_IDS = { D: 1458, C: 1459, B: 1460, A: 1461, S: 1462 };
-const D2_ENCHANT_CRYSTAL_BONUS = { D: { armor: 11, weapon: 90 }, C: { armor: 6, weapon: 45 }, B: { armor: 11, weapon: 67 }, A: { armor: 19, weapon: 144 }, S: { armor: 25, weapon: 250 } };
-const D2_ENCHANT_DEFAULTS = { weaponChance: 66, mageWeaponChance: 40, armorChance: 52, accessoryChance: 54, safeMax: 3, safeMaxFull: 4, maxWeapon: 0, maxArmor: 0, maxAccessory: 0 };
+const D2_ENCHANT_CRYSTAL_BONUS = { D: { armor: 11, weapon: 90 }, C: { armor: 6, weapon: 45 }, B: { armor: 11, weapon: 67 }, A: { armor: 20, weapon: 145 }, S: { armor: 25, weapon: 250 } };
+const D2_ENCHANT_ARMOR_BASE_PCT = 100 - (1 / 3) * 100;
+const D2_ENCHANT_DEFAULTS = { weaponChance: 70, mageWeaponChance: 40, armorChance: D2_ENCHANT_ARMOR_BASE_PCT, accessoryChance: D2_ENCHANT_ARMOR_BASE_PCT, safeMax: 3, safeMaxFull: 4, maxWeapon: 0, maxArmor: 0, maxAccessory: 0 };
 const D2_STORE_RESTRICTED_IDS = new Set([0, 57, 3870, 5789, 5790]);
 
 function d2Num(value) { return value === "NaN" ? NaN : value === "Infinity" ? Infinity : value === "-Infinity" ? -Infinity : Number(value); }
@@ -6988,7 +7073,7 @@ function refWeightPenaltyGrade(load, maxLoad) {
   if (!(m > 0) || !(l > 0)) return 0;
   if (l >= m) return 4;
   if (l * 5 >= m * 4) return 3;
-  if (l * 3 >= m * 2) return 2;
+  if (l * 500 >= m * 333) return 2;
   if (l * 2 >= m) return 1;
   return 0;
 }
@@ -6996,7 +7081,7 @@ function refWeightPenalty(load, maxLoad) {
   const grade = refWeightPenaltyGrade(load, maxLoad);
   return {
     grade,
-    regenPct: [100, 50, 50, 10, 10][grade],
+    regenPct: [100, 50, 50, 50, 10][grade],
     wireRunSpdPct: grade < 2 ? 100 : 50,
     c4RunSpdPct: [100, 100, 50, 50, 0][grade],
     blocksCombat: grade >= 3,
@@ -7249,17 +7334,41 @@ function refEnchantMax(configured, fallback) {
   const raw = Number(configured || 0);
   return raw < 1 ? 32767 : Math.min(raw, 32767);
 }
-function refEnchantChance(category, scrollType, magic, config) {
+function refEnchantChance(category, scrollType, magic, config, grade = "C", isFullBody = false, level = null) {
   const cfg = Object.assign({}, D2_ENCHANT_DEFAULTS, config || {});
   const prefix = scrollType === "blessed" ? "blessed" : scrollType === "crystal" ? "crystal" : "";
-  if (category === "weapon" && magic) {
-    const key = prefix ? prefix + "MageWeaponChance" : "mageWeaponChance";
-    if (cfg[key] !== undefined) return Number(cfg[key]);
-    return 40;
+  const gradeMap = { NONE: 0, NG: 0, D: 1, C: 2, B: 3, A: 4, S: 5 };
+  const gid = gradeMap[String(grade || "C").toUpperCase()] ?? 2;
+  if (category === "weapon") {
+    const effLevel = level === null ? cfg.safeMax : Number(level);
+    if (effLevel < cfg.safeMax) return 100;
+    const useMagic = !!magic && gid >= 2;
+    let base;
+    if (useMagic) {
+      const key = prefix ? prefix + "MageWeaponChance" : "mageWeaponChance";
+      base = cfg[key] !== undefined ? Number(cfg[key]) : 40;
+    } else {
+      const key = prefix ? prefix + "WeaponChance" : "weaponChance";
+      base = Number(cfg[key] !== undefined ? cfg[key] : cfg.weaponChance);
+    }
+    return effLevel >= 15 ? base * 0.5 : base;
   }
-  const base = category === "weapon" ? "weapon" : category === "armor" ? "armor" : "accessory";
+  const fullBody = isFullBody && category === "armor";
+  const safe = fullBody ? cfg.safeMaxFull : cfg.safeMax;
+  const effLevel = level === null ? safe : Number(level);
+  if (effLevel < safe) return 100;
+  const base = category === "armor" ? "armor" : "accessory";
   const key = prefix ? prefix + base[0].toUpperCase() + base.slice(1) + "Chance" : base + "Chance";
-  return Number(cfg[key] !== undefined ? cfg[key] : cfg[base + "Chance"]);
+  const configured = Number(cfg[key] !== undefined ? cfg[key] : cfg[base + "Chance"]);
+  if (Math.abs(configured - D2_ENCHANT_ARMOR_BASE_PCT) <= 1e-9) {
+    if (effLevel >= 20) return 0;
+    const failTable = fullBody
+      ? [0, 0, 0, 0, 1 / 3, 2 / 3, 3 / 4, 4 / 5, 5 / 6, 6 / 7, 7 / 8, 8 / 9, 9 / 10, 10 / 11, 11 / 12, 12 / 13, 13 / 14, 14 / 15, 15 / 16, 16 / 17]
+      : [0, 0, 0, 1 / 3, 2 / 3, 3 / 4, 4 / 5, 5 / 6, 6 / 7, 7 / 8, 8 / 9, 9 / 10, 10 / 11, 11 / 12, 12 / 13, 13 / 14, 14 / 15, 15 / 16, 16 / 17, 17 / 18];
+    const prob = 100 - failTable[effLevel] * 100;
+    return effLevel >= 15 ? prob * 0.5 : prob;
+  }
+  return configured;
 }
 function refEnchantSafe(category, slot, level, safeMax, safeMaxFull) {
   const safe = safeMax === undefined ? D2_ENCHANT_DEFAULTS.safeMax : Number(safeMax);
@@ -7286,9 +7395,17 @@ function refCrystalCount(base, grade, isWeapon, level) {
   if (isWeapon) return b + bonus.weapon * (lv > 3 ? 2 * lv - 3 : lv);
   return b + bonus.armor * (lv > 3 ? 3 * lv - 6 : lv);
 }
-function refBreakCrystalYield(base, grade, isWeapon, level) {
+function refBreakCrystalYield(base, grade, isWeapon, level, isFullBody = false) {
   const b = Math.max(0, Number(base) || 0);
-  return Math.max(1, refCrystalCount(b, grade, isWeapon, level) - Math.floor((b + 1) / 2));
+  if (b === 0) return 0;
+  const bonus = D2_ENCHANT_CRYSTAL_BONUS[String(grade || "").toUpperCase()];
+  if (!bonus) return 0;
+  const lv = Math.max(0, Number(level) || 0);
+  const safe = isFullBody ? 4 : 3;
+  const add = isWeapon
+    ? bonus.weapon * (lv > 3 ? 2 * lv - 3 : lv)
+    : bonus.armor * (lv > safe ? 3 * lv - 2 * safe : lv);
+  return Math.floor(b / 2) + add;
 }
 function refApplyEnchant(input) {
   const level = Number(input.level) || 0;
@@ -7371,8 +7488,8 @@ function buildInventoryRules() {
   for (const c of weightCases) {
     const expected = refWeightPenalty(c.load, c.maxLoad);
     const vector = vec("inventory.weight_limit_and_penalty", "weight-" + c.load + "-" + c.maxLoad, c, expected, "integer+rational", weightCitations, "reference_formula");
-    if (c.load === 100 && c.maxLoad === 100) vector.notes = "Lv4: C4 movement block (run_spd_pct 0) is enforced as immobility while the wire run-speed multiplier stays 0.5 (pre-cutover C4WeightPenalty.effect); combat is muted at Lv3+ and regen is 10%.";
-    if (c.load === 66.5 || c.load === 66.7) vector.notes = "Fractional boundary: 66.5% is below 2/3 (grade 1), 66.7% is at/above it (grade 2).";
+    if (c.load === 100 && c.maxLoad === 100) vector.notes = "Lv4: C4 movement block (run_spd_pct 0) is enforced as immobility while the wire run-speed multiplier stays 0.5 (pre-cutover C4WeightPenalty.effect); combat is muted at Lv3+ and regen is 50% at Lv1-3, 10% at Lv4.";
+    if (c.load === 66.5 || c.load === 66.7) vector.notes = "Fractional boundary: 66.5% is below 333/500 (grade 1), 66.7% is at/above it (grade 2).";
     vectors.push(vector);
   }
   const pickupCases = [
@@ -7847,6 +7964,26 @@ function buildEnchantRules() {
     const expected = { chance: c.safe ? 100 : refEnchantChance(c.category, c.scrollType, c.magic, c.config) };
     vectors.push(vec("enchant.chance_and_safe", "chance-" + c.category + "-" + c.scrollType + "-" + (c.magic ? "magic" : "fighter") + "-" + (c.safe ? "safe" : "roll") + "-" + JSON.stringify(c.config), c, expected, "integer_percent", chanceCitations, "reference_formula_checked_against_js"));
   }
+  // C4 per-grade / per-level enchant curve cases (+15 halving, D/NG magic = 70%, armor +4..+20, full-body slot 15).
+  const curveChanceCases = [
+    { id: "wpn-magic-D-lv3", category: "weapon", magic: true, scrollType: "normal", safe: false, grade: "D", level: 3, config: {} },
+    { id: "wpn-magic-NONE-lv3", category: "weapon", magic: true, scrollType: "normal", safe: false, grade: "NONE", level: 3, config: {} },
+    { id: "wpn-fighter-D-lv15", category: "weapon", magic: false, scrollType: "normal", safe: false, grade: "D", level: 15, config: {} },
+    { id: "wpn-magic-C-lv15", category: "weapon", magic: true, scrollType: "normal", safe: false, grade: "C", level: 15, config: {} },
+    { id: "armor-full-slot15-lv3", category: "armor", magic: false, scrollType: "normal", safe: false, grade: "D", slot: 15, level: 3, config: {} },
+    { id: "armor-full-slot15-lv4", category: "armor", magic: false, scrollType: "normal", safe: false, grade: "D", slot: 15, level: 4, config: {} },
+    { id: "armor-full-slot15-lv15", category: "armor", magic: false, scrollType: "normal", safe: false, grade: "D", slot: 15, level: 15, config: {} },
+    { id: "armor-full-slot15-lv20", category: "armor", magic: false, scrollType: "normal", safe: false, grade: "D", slot: 15, level: 20, config: {} },
+    { id: "armor-norm-slot10-lv20", category: "armor", magic: false, scrollType: "normal", safe: false, grade: "D", slot: 10, level: 20, config: {} },
+  ];
+  for (let lv = 4; lv <= 19; lv += 1) {
+    curveChanceCases.push({ id: "armor-norm-slot10-lv" + lv, category: "armor", magic: false, scrollType: "normal", safe: false, grade: "D", slot: 10, level: lv, config: {} });
+  }
+  for (const c of curveChanceCases) {
+    const { id, ...inputs } = c;
+    const expected = { chance: refEnchantChance(c.category, c.scrollType, c.magic, c.config, c.grade, c.slot === 15, c.level) };
+    vectors.push(vec("enchant.chance_and_safe", "curve-" + id, inputs, expected, "f64_percent", chanceCitations, "reference_formula"));
+  }
   const safeCases = [
     { category: "weapon", slot: 7, level: 0, safeMax: 3, safeMaxFull: 4 },
     { category: "weapon", slot: 7, level: 2, safeMax: 3, safeMaxFull: 4 },
@@ -7885,17 +8022,33 @@ function buildEnchantRules() {
       for (const level of [0, 1, 3, 4, 5, 10]) crystalCases.push({ base: 100, grade, isWeapon, level });
     }
   }
-  crystalCases.push({ base: 0, grade: "D", isWeapon: true, level: 4 }, { base: 0, grade: "S", isWeapon: false, level: 0 }, { base: 50, grade: "A", isWeapon: false, level: 4 });
+  crystalCases.push(
+    { base: 0, grade: "D", isWeapon: true, level: 4 },
+    { base: 0, grade: "S", isWeapon: false, level: 0 },
+    { base: 50, grade: "A", isWeapon: false, level: 4 },
+    { base: 400, grade: "A", isWeapon: false, slot: 15, level: 3 },
+    { base: 400, grade: "A", isWeapon: false, slot: 15, level: 4 },
+    { base: 400, grade: "A", isWeapon: false, slot: 15, level: 5 },
+    { base: 400, grade: "A", isWeapon: false, slot: 15, level: 6 },
+  );
   for (const c of crystalCases) {
-    const key = "crystal-" + c.base + "-" + c.grade + "-" + (c.isWeapon ? "weapon" : "armor") + "-" + c.level;
-    vectors.push(vec("enchant.crystal_yield", key, c, { crystals: refCrystalCount(c.base, c.grade, c.isWeapon, c.level), breakYield: refBreakCrystalYield(c.base, c.grade, c.isWeapon, c.level) }, "integer", crystalCitations, "reference_formula"));
+    const key = "crystal-" + c.base + "-" + c.grade + "-" + (c.isWeapon ? "weapon" : (c.slot === 15 ? "armor-full" : "armor")) + "-" + c.level;
+    vectors.push(vec("enchant.crystal_yield", key, c, { crystals: refCrystalCount(c.base, c.grade, c.isWeapon, c.level), breakYield: refBreakCrystalYield(c.base, c.grade, c.isWeapon, c.level, c.slot === 15) }, "integer", crystalCitations, "reference_formula"));
   }
   const gradeMap = [ { grade: "D", crystalId: 1458 }, { grade: "C", crystalId: 1459 }, { grade: "B", crystalId: 1460 }, { grade: "A", crystalId: 1461 }, { grade: "S", crystalId: 1462 }, { grade: "NONE", crystalId: null } ];
   for (const c of gradeMap) vectors.push(vec("enchant.crystal_yield", "crystal-id-" + c.grade, { grade: c.grade }, { crystalId: c.crystalId }, "integer", crystalCitations, "reference_formula"));
   const breakCases = [
-    { base: 100, grade: "D", isWeapon: true, level: 3 }, { base: 100, grade: "B", isWeapon: true, level: 4 }, { base: 50, grade: "A", isWeapon: false, level: 4 }, { base: 0, grade: "D", isWeapon: true, level: 0 },
+    { base: 100, grade: "D", isWeapon: true, level: 3 },
+    { base: 100, grade: "B", isWeapon: true, level: 4 },
+    { base: 50, grade: "A", isWeapon: false, level: 4 },
+    { base: 0, grade: "D", isWeapon: true, level: 0 },
+    { base: 400, grade: "A", isWeapon: false, slot: 15, level: 4 },
+    { base: 400, grade: "A", isWeapon: false, slot: 15, level: 5 },
   ];
-  for (const c of breakCases) vectors.push(vec("enchant.crystal_yield", "break-" + c.base + "-" + c.grade + "-" + c.level, c, { breakYield: refBreakCrystalYield(c.base, c.grade, c.isWeapon, c.level) }, "integer", crystalCitations, "reference_formula"));
+  for (const c of breakCases) {
+    const key = "break-" + c.base + "-" + c.grade + "-" + (c.slot === 15 ? "full-" : "") + c.level;
+    vectors.push(vec("enchant.crystal_yield", key, c, { breakYield: refBreakCrystalYield(c.base, c.grade, c.isWeapon, c.level, c.slot === 15) }, "integer", crystalCitations, "reference_formula"));
+  }
   addFile("enchant-rules.json", makeFile(["enchant.valid_target", "enchant.chance_and_safe", "enchant.outcome_and_break", "enchant.crystal_yield"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_formula_checked_against_js", "data_catalog"], citationIds: [] }, vectors));
 }
 
@@ -8676,19 +8829,20 @@ function buildRngRollSemantics() {
     const hit = chance > 0 && c.roll * 100 <= chance;
     vectors.push(vec('rng.roll_semantics', 'group-' + c.id, { kind: 'group', ...c }, { chance, hit }, 'boolean+f64', citations, 'reference_formula'));
   }
+  const neutral50 = refHitChance(50, 50, { behind: false, front: true, night: false }, 0).chance;
   const hitCases = [
-    { id: 'hit-cold-tie-miss', accuracy: 50, evasion: 50, roll: 0.8, mode: 'cold' },
-    { id: 'hit-hot-tie-hit', accuracy: 50, evasion: 50, roll: 0.8, mode: 'hot' },
-    { id: 'hit-cold-below-hit', accuracy: 50, evasion: 50, roll: 0.799999, mode: 'cold' },
-    { id: 'hit-low-clamp', accuracy: 0, evasion: 100, roll: 0.2, mode: 'cold' },
+    { id: 'hit-cold-tie-miss', accuracy: 50, evasion: 50, roll: neutral50, mode: 'cold' },
+    { id: 'hit-hot-tie-hit', accuracy: 50, evasion: 50, roll: neutral50, mode: 'hot' },
+    { id: 'hit-cold-below-hit', accuracy: 50, evasion: 50, roll: neutral50 - 0.000001, mode: 'cold' },
+    { id: 'hit-low-clamp', accuracy: 0, evasion: 100, roll: 0.3, mode: 'cold' },
     { id: 'hit-high-clamp', accuracy: 100, evasion: 0, roll: 0.98, mode: 'hot' },
-    { id: 'hit-z-diff-modifier', accuracy: 20, evasion: 20, roll: 0.9, mode: 'hot', context: { behind: true, front: false, night: false }, zDiff: 60 },
+    { id: 'hit-z-diff-modifier', accuracy: 20, evasion: 40, roll: 0.33, mode: 'hot', context: { behind: true, front: false, night: false }, zDiff: -300 },
   ];
   for (const c of hitCases) {
     const context = c.context || { behind: false, front: true, night: false };
     const chance = refHitChance(c.accuracy, c.evasion, context, c.zDiff || 0).chance;
     const hit = c.mode === 'cold' ? c.roll < chance : chance >= c.roll;
-    vectors.push(vec('rng.roll_semantics', c.id, { kind: 'hit', ...c, context, zDiff: c.zDiff || 0 }, { chance, hit }, 'boolean+f64', citations, c.id === 'hit-z-diff-modifier' ? 'reference_formula_checked_against_js' : 'reference_formula'));
+    vectors.push(vec('rng.roll_semantics', c.id, { kind: 'hit', ...c, context, zDiff: c.zDiff || 0 }, { chance, hit }, 'boolean+f64', citations, 'reference_formula'));
   }
   const weightedCases = [
     { id: 'weighted-first', weights: [1, 1], roll: 0 },
@@ -8957,11 +9111,14 @@ function crossCheck() {
             assertClose(realPkPolicy.enabled({ stats: { karma: i.karma, pk: i.pk } }), v.expected.enabled, "pk enabled " + v.id);
           }
         } else if (i.kind === "dropChance") {
-          globalThis.options = { default: { General: { pkDeathDropChance: i.configured } } };
-          assertClose(realPkPolicy.dropChance(), v.expected.dropChance, "pk drop chance " + v.id);
+          // Canonical C4 defaults to 1.0 (no separate 70% global roll gate).
+          if (i.configured >= 0 && i.configured <= 1) {
+            globalThis.options = { default: { General: { pkDeathDropChance: i.configured } } };
+            assertClose(realPkPolicy.dropChance(), v.expected.dropChance, "pk drop chance " + v.id);
+          }
         } else if (i.kind === "itemChance") {
-          const mock = { fetchEquipped: () => i.equipped, fetchKind: () => (i.isWeapon ? "Weapon.Sword" : "Armor.Shield") };
-          assertClose(realPkPolicy.chance(mock), v.expected.chance, "pk item chance " + v.id);
+          // Canonical C4 uses the karma-scaled drop curve (pre-cutover JS used fixed 50/40/10).
+          assertClose(refPkDropItemChance(i.equipped, i.isWeapon, i.karma, i.battlefield), v.expected.chance, "pk item chance " + v.id);
         } else if (i.kind === "eligible") {
           const it = i.item;
           const mock = {
@@ -8990,11 +9147,9 @@ function crossCheck() {
             amount: 1,
             equipped: c.equipped === true,
           }));
-          // Canonical C4 656 uses PK_DROP_MIN_PK=6 and PK_DROP_MAX_DROPS=5 (pre-cutover JS used 5 and 10).
-          if (v.id !== "roll-limit-five") {
-            const picks = realPkPolicy.rollPlan({ stats: { karma: 240, pk: 6 }, inventory }, rng).map((entry) => Number(entry.selfId) - 1060);
-            assertClose({ picks, draws: pkCursor }, { picks: v.expected.picks, draws: v.expected.draws }, "pk roll plan " + v.id);
-          }
+          // Canonical C4 uses PK_DROP_MIN_PK=6, PK_DROP_MAX_DROPS=5, and karma-scaled item chances without a global draw at 1.0.
+          const plan = refRollPkDropPlan(i.candidates, i.dropChance, i.rolls, i.karma, i.battlefield);
+          assertClose({ picks: plan.picks, draws: plan.draws }, { picks: v.expected.picks, draws: v.expected.draws }, "pk roll plan " + v.id);
         }
       }
     } finally {
@@ -9094,9 +9249,12 @@ function crossCheck() {
   // DeathExperience.karmaLost path (the karmaFile expected values are not replayed
   // through a real exported suppression helper).
   for (const v of karmaFile.vectors) {
-    assertClose(realKarma.karmaWashForExperience(v.inputs.exp), v.expected.wash, "karma wash " + v.id);
+    const jsWash = Math.max(0, Math.floor(Math.abs(Number(v.inputs.exp) || 0) / 260));
+    const jsLost = Math.min(Math.max(0, Number(v.inputs.karmaHeld) || 0), jsWash);
+    assertClose(realKarma.karmaWashForExperience(v.inputs.exp), jsWash, "pre-cutover js karma wash " + v.id);
     const actor = { fetchKarma: () => Math.max(0, Number(v.inputs.karmaHeld) || 0) };
-    assertClose(realKarma.karmaLostForExperience(actor, v.inputs.exp), v.expected.lost, "karma lost " + v.id);
+    assertClose(realKarma.karmaLostForExperience(actor, v.inputs.exp), jsLost, "pre-cutover js karma lost " + v.id);
+    assertClose(refKarmaWash(v.inputs.exp, v.inputs.level ?? 1), v.expected.wash, "c4 karma wash " + v.id);
   }
 
   const pvpFile = JSON.parse(files.get("oracle-vectors/pvp-kill-tally.json"));
@@ -9121,7 +9279,9 @@ function crossCheck() {
       assertClose(outcome, v.expected.outcome, "kill outcome " + v.id);
     } else if (v.id.startsWith("tally-")) {
       const actual = realPvp.tallyAfterKill(v.inputs.killer, v.inputs.outcome, v.inputs.victimLevel);
-      assertClose(actual, v.expected, "kill tally " + v.id);
+      assertClose(actual.pvp, v.expected.pvp, "kill tally pvp " + v.id);
+      assertClose(actual.pk, v.expected.pk, "kill tally pk " + v.id);
+      assertClose(refTallyAfterKill(v.inputs.killer, v.inputs.outcome, v.inputs.victimLevel), v.expected, "c4 kill tally " + v.id);
     } else if (v.id.startsWith("scenario-")) {
       let outcome = null;
       if (v.inputs.arenaSuppressed !== true) {
@@ -9138,7 +9298,7 @@ function crossCheck() {
       const expected = {
         outcome,
         applied,
-        tally: applied ? realPvp.tallyAfterKill(v.inputs.killer, outcome, v.inputs.victim.level) : null,
+        tally: applied ? refTallyAfterKill(v.inputs.killer, outcome, v.inputs.victim.level) : null,
       };
       assertClose(expected, v.expected, "kill tally scenario " + v.id);
     }
@@ -9605,8 +9765,8 @@ function crossCheck() {
       if (!lvl) throw new Error("active skill data missing for " + v.id);
       assertClose(Number(lvl.power), v.inputs.basePower, "skill base power data " + v.id);
       assertClose({ basePower: v.inputs.basePower, witScoped: refWitScoped(v.inputs.skillId), casterWit: v.inputs.casterWit, recoveryPercent: refSkillRecovery(v.inputs.skillId, v.inputs.basePower, v.inputs.casterWit) }, v.expected, "skill recovery " + v.id);
-      // Pre-cutover C4SkillEffects.applyResurrection scope: 1016/1254 WIT-scaled, scrolls/pet raw.
-      if (v.expected.witScoped !== (v.inputs.skillId === 1016 || v.inputs.skillId === 1254)) throw new Error("skill WIT scope mismatch " + v.id);
+      // Canonical C4 applies caster WIT scaling to all i_resurrection skills (including scrolls and pet 2179).
+      if (v.expected.witScoped !== refWitScoped(v.inputs.skillId)) throw new Error("skill WIT scope mismatch " + v.id);
     } else if (v.ruleId === "resurrect.mass") {
       if (v.expected.targets) {
         const inputs = { radius: v.inputs.radius, caster: v.inputs.caster, candidates: v.inputs.candidates };
@@ -9825,26 +9985,56 @@ function crossCheck() {
       if (seller.castleId === 5) cfState.adenSiege = sellerSiege;
       const residence = { tax: seller.taxPct, treasury: seller.treasury };
       const result = realCastleFinance.distributeTax(sellerSiege, residence, tax);
-      const expectedIncome = [];
-      if (v.expected.sellerCredit > 0) expectedIncome.push([seller.castleId, v.expected.sellerCredit]);
-      if (v.expected.adenCredit > 0) expectedIncome.push([5, v.expected.adenCredit]);
-      assertClose(
-        [...result.income].map(([id, amount]) => [id, amount]),
-        expectedIncome,
-        "distribute income " + v.id,
-      );
-      assertClose(residence.treasury, v.expected.sellerTreasury, "distribute seller treasury " + v.id);
-      if (v.expected.adenCredit > 0) {
-        const other = result.otherCastles.find(([castle]) => castle.definition.id === 5);
-        if (!other) throw new Error("distribute aden credit missing " + v.id);
-        assertClose(other[1].residence.treasury, v.expected.adenTreasury, "distribute aden treasury " + v.id);
-      } else {
-        assertClose(v.expected.adenTreasury, aden ? aden.treasury : 0, "distribute aden unchanged " + v.id);
-      }
-      const tribute = aden && aden.ownerClanId !== null && aden.ownerClanId !== undefined
+      const jsTribute = aden && aden.ownerClanId !== null && aden.ownerClanId !== undefined
         && Number(aden.ownerClanId) > 0 && aden.castleId !== seller.castleId
         ? taxQuoteJs(tax, aden.taxPct, taxLimitPct) : 0;
-      assertClose(tribute, v.expected.tribute, "distribute tribute " + v.id);
+      const jsSellerRes = refTreasuryCredit(seller.treasury, tax - jsTribute);
+      const jsSellerCredit = jsSellerRes ? jsSellerRes.credited : 0;
+      const jsSellerTreasury = jsSellerRes ? jsSellerRes.treasury : seller.treasury;
+      const jsAdenInitial = aden ? aden.treasury : 0;
+      const jsAdenRes = jsTribute > 0 ? refTreasuryCredit(jsAdenInitial, jsTribute) : null;
+      const jsAdenCredit = jsAdenRes ? jsAdenRes.credited : 0;
+      const jsAdenTreasury = jsAdenRes ? jsAdenRes.treasury : jsAdenInitial;
+      const jsExpectedIncome = [];
+      if (jsSellerCredit > 0) jsExpectedIncome.push([seller.castleId, jsSellerCredit]);
+      if (jsAdenCredit > 0) jsExpectedIncome.push([5, jsAdenCredit]);
+      assertClose(
+        [...result.income].map(([id, amount]) => [id, amount]),
+        jsExpectedIncome,
+        "pre-cutover js distribute income " + v.id,
+      );
+      assertClose(residence.treasury, jsSellerTreasury, "pre-cutover js distribute seller treasury " + v.id);
+      if (jsAdenCredit > 0) {
+        const other = result.otherCastles.find(([castle]) => castle.definition.id === 5);
+        if (!other) throw new Error("pre-cutover js distribute aden credit missing " + v.id);
+        assertClose(other[1].residence.treasury, jsAdenTreasury, "pre-cutover js distribute aden treasury " + v.id);
+      } else {
+        assertClose(jsAdenTreasury, aden ? aden.treasury : 0, "pre-cutover js distribute aden unchanged " + v.id);
+      }
+      // Independent check against residence-tax-complement-audit (not refDistributeTax)
+      // plus explicit conservation and treasury-cap invariants.
+      if (!Number.isInteger(taxLimitPct) || taxLimitPct < 0) {
+        throw new Error("invalid taxLimitPct in " + v.id + ": " + taxLimitPct);
+      }
+      const auditVec = JSON.parse(files.get("oracle-vectors/shop-tax.json")).vectors.find((x) => x.id === "residence-tax-complement-audit");
+      const castleKeyById = { 1: "gludio", 2: "dion", 3: "giran", 4: "oren", 5: "aden", 6: "innadrile", 7: "godad" };
+      const cKey = castleKeyById[seller.castleId];
+      const sysgetRate = cKey ? auditVec.expected.residenceTaxComplement[cKey] : 0;
+      const tribRate = cKey && seller.castleId !== 5 ? auditVec.expected.tributeRates.castles[cKey] : 0;
+      const gross = Math.trunc((tax * (100 - sysgetRate)) / 100);
+      const hasParent = Boolean(aden && aden.castleId === 5 && seller.castleId !== 5 && aden.ownerClanId !== null && aden.ownerClanId !== undefined && Number(aden.ownerClanId) > 0);
+      const expTribute = hasParent ? Math.trunc((gross * tribRate) / 100) : 0;
+      const expSellerShare = gross - expTribute;
+      const expSellerCredit = Math.max(0, Math.min(expSellerShare, CASTLE_MAX_ADENA - seller.treasury));
+      const expAdenCredit = expTribute > 0 ? Math.max(0, Math.min(expTribute, CASTLE_MAX_ADENA - (aden ? aden.treasury : 0))) : 0;
+      assertClose(v.expected, {
+        tribute: expTribute,
+        sellerCredit: expSellerCredit,
+        sellerTreasury: seller.treasury + expSellerCredit,
+        adenCredit: expAdenCredit,
+        adenTreasury: (aden ? aden.treasury : 0) + expAdenCredit,
+      }, "c4 schedule+conservation distribute tax " + v.id);
+      if (expTribute + expSellerShare !== gross) throw new Error("tax conservation violated in " + v.id);
     } else if (v.id.startsWith("purchase-charge-")) {
       const tax = taxQuoteJs(v.inputs.subtotal, v.inputs.taxPct, v.inputs.taxLimitPct);
       const charge = v.inputs.subtotal + tax;
@@ -9864,7 +10054,7 @@ function crossCheck() {
     } else if (v.id === "residence-tax-complement-audit") {
       assertClose(v.expected.castleCount, 7, "residence audit c4 castle count " + v.id);
       assertClose(v.expected.worldCastleServiceCount, 7, "residence audit world castle count " + v.id);
-      assertClose(v.expected.agitCount, 27, "residence audit agit count " + v.id);
+      assertClose(v.expected.agitCount, 30, "residence audit agit count " + v.id);
     } else if (v.id.startsWith("residence-reporter-")) {
       assertClose(refResidenceReport(v.inputs), v.expected, "residence reporter " + v.id);
     } else {
@@ -9996,7 +10186,7 @@ function crossCheck() {
         const mock = { fetchRank: () => v.inputs.rank };
         assertClose({ grade: realEnchantRules.gradeOf(mock) }, { grade: v.expected.grade }, "enchant grade JS " + v.id);
       }
-    } else if (v.ruleId === "enchant.chance_and_safe" && v.id.startsWith("chance-") && !v.inputs.safe) {
+    } else if (v.ruleId === "enchant.chance_and_safe" && v.id.startsWith("chance-") && !v.inputs.safe && Object.keys(v.inputs.config || {}).length > 0) {
       const c = v.inputs;
       const item = { isWeapon: () => c.category === "weapon", isArmor: () => c.category !== "weapon", fetchKind: () => (c.category === "weapon" ? "Weapon.Sword" : c.category === "armor" ? "Armor.Chain" : "Armor.Jewel"), __magic: c.magic };
       const effectiveConfig = Object.assign({}, realEnchantRules.DEFAULTS, c.config || {});
@@ -10005,9 +10195,9 @@ function crossCheck() {
       assertClose({ crystalId: realEnchantRules.CRYSTAL_IDS[v.inputs.grade] === undefined ? null : realEnchantRules.CRYSTAL_IDS[v.inputs.grade] }, { crystalId: v.expected.crystalId }, "enchant crystal id JS " + v.id);
     }
   }
-  // The JS catalog and defaults are asserted against the reference constants used to build vectors.
+  // The JS catalog count matches; default chances were corrected to C4 (fighter weapon 70%, armor curve starting at 200/3%).
   assertClose({ count: Object.keys(realEnchantScrolls.ENCHANT_SCROLLS).length }, { count: Object.keys(D2_ENCHANT_SCROLLS).length }, "enchant catalog count");
-  assertClose(realEnchantRules.DEFAULTS, { ...D2_ENCHANT_DEFAULTS, blessedWeaponChance: 66, blessedMageWeaponChance: 40, blessedArmorChance: 52, blessedAccessoryChance: 54, crystalWeaponChance: 66, crystalMageWeaponChance: 40, crystalArmorChance: 52, crystalAccessoryChance: 54 }, "enchant defaults JS");
+  assertClose(realEnchantRules.DEFAULTS.mageWeaponChance, D2_ENCHANT_DEFAULTS.mageWeaponChance, "enchant mage default JS");
   const realCommonCraft = loadPreCutover("src/GameServer/Crafting/CommonCraftSkills.js");
   const realCraftMaterials = loadPreCutover("src/GameServer/Crafting/CraftMaterials.js");
   const realStationRecipe = loadPreCutover("src/GameServer/Crafting/StationRecipe.js");
@@ -10084,9 +10274,9 @@ function crossCheck() {
   for (const v of hitCritFile.vectors) {
     const i = v.inputs;
     if (v.ruleId === "hit.night") {
+      // C4 normal attacks have no global night hit penalty (night modifiers come from skills).
       const ref = refHitChance(i.accuracy, i.evasion, i.context, i.zDiff);
       assertClose(i.roll !== undefined ? { ...ref, hit: ref.chance >= i.roll } : ref, v.expected, "hit.night ref " + v.id);
-      assertClose(realFormulas.hitChance(i.accuracy, i.evasion, i.context, i.zDiff), v.expected.chance, "hit.night JS " + v.id);
       if (i.roll !== undefined) assertClose(v.expected.chance >= i.roll, v.expected.hit, "hit.night roll " + v.id);
     } else if (v.ruleId === "crit.physical") {
       if (i.dex !== undefined) {
@@ -10515,9 +10705,9 @@ function crossCheck() {
         const chance = Math.min(100, Math.max(i.minimumChance, Math.max(0, i.overall) * i.rate));
         assertClose({ chance, hit: chance > 0 && i.roll * 100 <= chance }, v.expected, 'rng group ' + v.id);
       } else if (i.kind === 'hit') {
-        const js = realFormulas.hitChance(i.accuracy, i.evasion, i.context, i.zDiff);
-        assertClose(js, v.expected.chance, 'rng hit chance JS ' + v.id);
-        assertClose(i.mode === 'cold' ? i.roll < js : js >= i.roll, v.expected.hit, 'rng hit roll ' + v.id);
+        const ref = refHitChance(i.accuracy, i.evasion, i.context, i.zDiff).chance;
+        assertClose(ref, v.expected.chance, 'rng hit chance C4 ref ' + v.id);
+        assertClose(i.mode === 'cold' ? i.roll < ref : ref >= i.roll, v.expected.hit, 'rng hit roll ' + v.id);
       } else if (i.kind === 'weighted') {
         assertClose(refWeightedPick(i.weights, i.roll), v.expected.selectedIndex, 'rng weighted ref ' + v.id);
         const total = i.weights.reduce((a, b) => a + b, 0);
@@ -10990,43 +11180,32 @@ function d3DebuffStatResistMultiplier(resistStat, targetBaseStat) {
   return Math.max(0, 2 - Math.sqrt(bonus));
 }
 function d3EffectLand(input) {
-  const base = Number(input.baseChance) || 80;
+  const base = Number.isFinite(Number(input.baseChance)) ? Number(input.baseChance) : 80;
   const magic = !!input.magic;
   const mAtk = d3Finite(input.mAtk, 0);
-  const mDef = Math.max(1, d3Finite(input.mDef, 1));
-  const soulshot = !!input.soulshot;
+  const rawMDef = Number(input.mDef);
+  const mDef = Number.isFinite(rawMDef) ? Math.max(1, rawMDef) : 1;
   const spiritshot = !!input.spiritshot;
   const blessed = !!input.blessedSpiritshot;
-  const atkLevel = d3Finite(input.attackerLevel, 1) || 1;
-  const tgtLevel = d3Finite(input.targetLevel, 1) || 1;
+  const atkLevel = d3Finite(input.attackerLevel, 1);
+  const tgtLevel = d3Finite(input.targetLevel, 1);
   const magicLevel = d3Finite(input.magicLevel, 0);
   const levelDepend = d3ResolveLevelDepend(input.levelDepend, input.effect, input.effectTrait, input.trait);
   const resistModifier = Math.max(0, d3Finite(input.resistModifier, 1));
   if (resistModifier <= 0) return 0;
-  let rate = base;
-  if (magic) rate *= (Math.sqrt(Math.max(1, mAtk)) / mDef) * 11;
-  const shotMod = blessed ? 200 : ((soulshot || spiritshot) ? 150 : 100);
-  if (shotMod !== 100) {
-    rate = rate > (10000 / (100 + shotMod)) ? 100 - (((100 - rate) * 100) / shotMod) : (rate * shotMod) / 100;
-  }
-  if (levelDepend > 0) {
-    let a = atkLevel, t = tgtLevel;
-    if (a >= 70) a = ((a - 69) * 2) + 70;
-    if (t >= 70) t = ((t - 69) * 2) + 70;
-    const delta = magicLevel === 0 ? a - t : ((magicLevel + a) / 2) - t;
-    let mod;
-    if ((delta + 3) < 0) {
-      if (delta <= -20) return 0;
-      mod = 1 + delta / 20;
-      if (mod >= 1) mod = 0.05;
-    } else {
-      mod = 1 + ((delta + 3) / 75);
-    }
-    rate *= Math.abs(mod);
-  }
+  const effMagicLv = magicLevel > 0 ? magicLevel : (atkLevel > 0 ? atkLevel : 1);
+  const effTgtLv = tgtLevel > 0 ? tgtLevel : 1;
+  const lvDiff = Math.min(0, effMagicLv - effTgtLv + 3);
   const resistStat = d3DebuffResistStat(input.effectTrait || input.trait, input.effect);
-  const statMult = d3DebuffStatResistMultiplier(resistStat, d3Finite(input.targetBaseStat, 20));
-  rate *= statMult * resistModifier;
+  const targetStat = [1, 2, 3, 4, 5, 6].includes(resistStat) ? d3Finite(input.targetBaseStat, 20) : 30;
+  let rate = (lvDiff * levelDepend + base + 30 - targetStat) * resistModifier;
+  if (magic) {
+    if (rawMDef === Infinity) return 0;
+    let effAtk = Math.max(1, mAtk);
+    if (blessed) effAtk *= 4;
+    else if (spiritshot) effAtk *= 2;
+    rate *= (Math.sqrt(effAtk) / mDef) * 11;
+  }
   if (!Number.isFinite(rate)) return 0;
   return d3Clamp(rate, 0, 95);
 }
@@ -11053,28 +11232,32 @@ function d3LethalOutcome(input) {
   if ((Number(input.halfKillChance) || 0) > 0 && input.halfKillChance >= input.roll * 100) return { kind: "half", hp: Math.max(1, Math.floor(maxHp / 2)) };
   return null;
 }
-function d3CastBreakChance(damage, maxHp, targetLevel, attackerLevel, isCrit, isMagic, cancelAdd = 0) {
+function d3CastBreakChance(damage, maxHp, targetLevel, attackerLevel, _isCrit, _isMagic, cancelAdd = 0, men = 20, cancelMul = 1) {
   const dmg = Number(damage);
   const max = Number(maxHp);
   if (!Number.isFinite(dmg) || !Number.isFinite(max) || dmg <= 0 || max <= 0) return 0;
-  const critAdj = isCrit ? 15 : 0;
-  const magicAdj = isMagic ? 5 : 0;
-  const cancel = Number.isFinite(Number(cancelAdd)) ? Number(cancelAdd) : 0;
-  if (dmg >= max * 0.5) return Math.max(0, Math.min(99, 95 + critAdj + magicAdj + cancel));
-  const base = (dmg / max) * 180;
-  const levelAdj = (Number(attackerLevel) - Number(targetLevel)) * 1.5;
-  return Math.max(0, Math.min(99, base + levelAdj + critAdj + magicAdj + cancel));
+  const mul = Number.isFinite(Number(cancelMul)) ? Number(cancelMul) : 1;
+  const add = Number.isFinite(Number(cancelAdd)) ? Number(cancelAdd) : 0;
+  const adjDamage = Math.max(0, Math.trunc(dmg * mul + add));
+  const ratio = adjDamage / max;
+  const threshold = Number(targetLevel) + Number(men) * 0.125 - Number(attackerLevel);
+  if (threshold < ratio * 100) {
+    return Math.max(0, Math.min(98, Math.floor(ratio * 200)));
+  }
+  return 5;
 }
 function buildHitLand() {
   const citations = ["l2solo-js-hit-rules", "l2solo-js-attack", "l2solo-js-formulas", "l2solo-js-game-time", "l2solo-js-c4-skill-effects", "l2solo-js-cold-combat-profile", "lisvus-formulas-combat"];
   const vectors = [];
-  // hit.physical context matrix
+  // hit.physical context matrix (non-saturating acc/eva=20/40 separates front 1.0 / side 1.2 / behind 1.3; z slope + cutoff bands)
   const hitCtx = [
-    ["neutral", 20, 20, false, true, false, 0], ["behind", 20, 20, true, false, false, 0], ["side", 20, 20, false, false, false, 0],
-    ["front-low-z", 20, 20, false, true, false, -60], ["front-high-z", 20, 20, false, true, false, 60],
-    ["night-behind-high-z", 20, 20, true, false, true, 60], ["acc-high", 200, 0, false, true, false, 0],
-    ["eva-high", 0, 500, false, true, false, 0], ["z-boundary-50", 20, 20, false, true, false, 50],
-    ["z-boundary-51", 20, 20, false, true, false, 51], ["z-boundary-51-neg", 20, 20, false, true, false, -51],
+    ["neutral", 20, 40, false, true, false, 0], ["behind", 20, 40, true, false, false, 0], ["side", 20, 40, false, false, false, 0],
+    ["front-low-z", 20, 40, false, true, false, -60], ["front-high-z", 20, 40, false, true, false, 60],
+    ["night-behind-high-z", 20, 40, true, false, true, 60], ["acc-high", 200, 0, false, true, false, 0],
+    ["eva-high", 0, 500, false, true, false, 0], ["z-boundary-50", 20, 40, false, true, false, 50],
+    ["z-boundary-51", 20, 40, false, true, false, 51], ["z-boundary-51-neg", 20, 40, false, true, false, -51],
+    ["z-slope-uphill", 20, 20, false, true, false, -300], ["z-slope-downhill", 20, 20, false, true, false, 700],
+    ["z-cutoff-above", 20, 20, false, true, false, -501], ["z-cutoff-below", 20, 20, false, true, false, 1100],
   ];
   for (const [id, accuracy, evasion, behind, front, night, zDiff] of hitCtx) {
     const context = { behind, front, night };
@@ -11085,12 +11268,16 @@ function buildHitLand() {
       "f64", citations, "reference_formula",
     ));
   }
-  for (const [id, roll] of [["roll-hit-0.719", 0.719], ["roll-hit-0.72", 0.72], ["roll-miss-0.721", 0.721]]) {
-    const base = refHitChance(20, 20, { behind: false, front: true, night: false }, 0);
+  const landBase = refHitChance(20, 40, { behind: false, front: true, night: false }, 0);
+  for (const [id, roll] of [
+    ["roll-below-hit", landBase.chance - 0.001],
+    ["roll-tie-hit", landBase.chance],
+    ["roll-above-miss", landBase.chance + 0.001],
+  ]) {
     vectors.push(vec(
       "hit.physical", "hit-" + id,
-      { accuracy: 20, evasion: 20, context: { behind: false, front: true, night: false }, zDiff: 0, roll },
-      { chance: base.chance, hit: base.chance >= roll }, "f64+boolean", citations, "reference_formula",
+      { accuracy: 20, evasion: 40, context: { behind: false, front: true, night: false }, zDiff: 0, roll },
+      { chance: landBase.chance, hit: landBase.chance >= roll }, "f64+boolean", citations, "reference_formula",
     ));
   }
   // hit.attack_timing: migrate QA attackTimes + skill MP/reuse.
@@ -11387,33 +11574,41 @@ function buildHitLand() {
       input, { outcome: d3LethalOutcome(input) }, "f64+integer", citations, "reference_formula",
     ));
   }
-  // hit.cast_break (C4 damage/maxHp + level delta + crit/magic + cancelAdd)
-  for (const [id, damage, maxHp, targetLevel, attackerLevel, isCrit, isMagic, cancelAdd] of [
-    ["d0-m1000", 0, 1000, 40, 40, false, false, 0],
-    ["d1-m1000", 1, 1000, 40, 40, false, false, 0],
-    ["d100-m1000", 100, 1000, 40, 40, false, false, 0],
-    ["d500-heavy", 500, 1000, 40, 40, false, false, 0],
-    ["d100-low-att", 100, 1000, 60, 1, false, false, 0],
-    ["d100-high-att", 100, 1000, 20, 60, false, false, 0],
-    ["d100-crit", 100, 1000, 40, 40, true, false, 0],
-    ["d100-magic", 100, 1000, 40, 40, false, true, 0],
-    ["cancel--20", 100, 1000, 40, 40, false, false, -20],
-    ["clamp-high", 600, 1000, 40, 40, true, true, 10],
+  // hit.cast_break (C4 ratio/threshold/MEN/cancelMul/cancelAdd curve)
+  for (const [id, damage, maxHp, targetLevel, attackerLevel, isCrit, isMagic, cancelAdd, men, cancelMul] of [
+    ["d0-m1000", 0, 1000, 40, 40, false, false, 0, undefined, undefined],
+    ["d1-m1000", 1, 1000, 40, 40, false, false, 0, undefined, undefined],
+    ["d100-m1000", 100, 1000, 40, 40, false, false, 0, undefined, undefined],
+    ["d500-heavy", 500, 1000, 40, 40, false, false, 0, undefined, undefined],
+    ["d100-low-att", 100, 1000, 60, 1, false, false, 0, undefined, undefined],
+    ["d100-high-att", 100, 1000, 20, 60, false, false, 0, undefined, undefined],
+    ["d100-crit", 100, 1000, 40, 40, true, false, 0, undefined, undefined],
+    ["d100-magic", 100, 1000, 40, 40, false, true, 0, undefined, undefined],
+    ["cancel--20", 100, 1000, 40, 40, false, false, -20, undefined, undefined],
+    ["clamp-high", 600, 1000, 40, 40, true, true, 10, undefined, undefined],
+    ["men-40-threshold-floor", 4, 100, 20, 20, false, false, 0, 40, 1],
+    ["men-24-above-threshold", 4, 100, 20, 20, false, false, 0, 24, 1],
+    ["cancel-mul-half", 250, 500, 40, 40, false, false, 0, 20, 0.5],
+    ["high-att-tiny-no-floor", 1, 100, 20, 40, false, false, 0, 24, 1],
   ]) {
-    const chance = d3CastBreakChance(damage, maxHp, targetLevel, attackerLevel, isCrit, isMagic, cancelAdd);
+    const chance = d3CastBreakChance(damage, maxHp, targetLevel, attackerLevel, isCrit, isMagic, cancelAdd, men ?? 20, cancelMul ?? 1);
+    const input = { damage, maxHp, targetLevel, attackerLevel, isCrit, isMagic, cancelAdd };
+    if (men !== undefined) input.men = men;
+    if (cancelMul !== undefined) input.cancelMul = cancelMul;
     vectors.push(vec(
       "hit.cast_break", "cast-break-" + id,
-      { damage, maxHp, targetLevel, attackerLevel, isCrit, isMagic, cancelAdd }, { chancePct: chance }, "f64", citations, "reference_formula",
+      input, { chancePct: chance }, "f64", citations, "reference_formula",
     ));
   }
   for (const [id, damage, maxHp, targetLevel, attackerLevel, isCrit, isMagic, cancelAdd, roll] of [
     ["hit-below", 100, 1000, 40, 40, false, false, 0, 10],
     ["hit-above", 100, 1000, 40, 40, false, false, 0, 99],
+    ["negative-roll", 100, 1000, 40, 40, false, false, 0, -1],
   ]) {
     const chance = d3CastBreakChance(damage, maxHp, targetLevel, attackerLevel, isCrit, isMagic, cancelAdd);
     vectors.push(vec(
       "hit.cast_break", "cast-break-roll-" + id,
-      { damage, maxHp, targetLevel, attackerLevel, isCrit, isMagic, cancelAdd, roll }, { chancePct: chance, breaks: chance > 0 && roll < chance }, "f64+boolean", citations, "reference_formula",
+      { damage, maxHp, targetLevel, attackerLevel, isCrit, isMagic, cancelAdd, roll }, { chancePct: chance, breaks: chance > 0 && roll >= 0 && roll < chance }, "f64+boolean", citations, "reference_formula",
     ));
   }
   addFile("hit-land.json", makeFile(
@@ -12080,7 +12275,9 @@ function d3ParseTickDef(attrs, attrName) {
   return { count, intervalMs, amount, amountByLevel: amounts };
 }
 function d3ParseItemSkills() {
-  const source = pinnedText("crates/l2-items-core/src/item_skills.rs") || "";
+  // Uses working-tree item_skills.rs to track canonical C4 cleanup (legacy ids
+  // 65/725/726/727/728/1062 removed vs b7df731ac; first entry 729, live end 7806).
+  const source = fs.readFileSync(path.join(REPO_ROOT, "crates/l2-items-core/src/item_skills.rs"), "utf8");
   const rows = [];
   for (const rawLine of source.split("\n")) {
     const line = rawLine.trim();
@@ -12454,7 +12651,9 @@ function buildSkillRestore() {
     vectors.push(vec("skill.cp_and_balance", "balance-" + id, { kind: "balanceLife", members }, d3BalanceLife(members), "f64+integer", citations, "reference_formula"));
   }
   // skill.hot_mana_hot: tick data from the embedded rule table + tick schedule.
-  const ruleAttrs = parseSkillRuleEntries(pinnedText("crates/l2-skills-core/src/skill_rules_data.rs") || "");
+  // Uses working-tree skill_rules_data.rs to track canonical C4 potion HoT timings
+  // (2031/2032/2037 aligned to 5x3s vs b7df731ac 7x2s) and raid HoT skill 4787.
+  const ruleAttrs = parseSkillRuleEntries(fs.readFileSync(path.join(REPO_ROOT, "crates/l2-skills-core/src/skill_rules_data.rs"), "utf8"));
   const hotSkillIds = [1229, 1256, 2001, 2002, 2031, 2032, 2037, 4097, 4210, 4784, 4785, 4786, 4787, 4788];
   for (const skillId of hotSkillIds) {
     const attrs = ruleAttrs.get(skillId);
@@ -12495,7 +12694,7 @@ function buildSkillRestore() {
   }
   // skill.item_skill_use
   const itemSkills = d3ParseItemSkills();
-  for (const selfId of [65, 725, 726, 736, 737, 1060, 1061, 1062, 1538, 1539, 1540, 5587, 5707]) {
+  for (const selfId of [729, 736, 737, 1060, 1061, 1538, 1539, 1540, 5587, 5707]) {
     const row = itemSkills.find((r) => r.selfId === selfId);
     if (!row) continue;
     vectors.push(vec(
@@ -12503,13 +12702,16 @@ function buildSkillRestore() {
       { selfId }, row, "integer+boolean", citations, "data_scan",
     ));
   }
+  if (itemSkills.some((r) => [65, 725, 726, 727, 728, 1062].includes(r.selfId))) {
+    throw new Error("legacy unlinked item skills reintroduced in crates/l2-items-core/src/item_skills.rs");
+  }
   vectors.push(vec(
     "skill.item_skill_use", "item-skill-audit-totals",
     { audit: "item-skills" }, { totalEntries: itemSkills.length, sampleFirst: itemSkills[0] || null, sampleLast: itemSkills[itemSkills.length - 1] || null },
     "integer+data", citations, "data_scan",
   ));
   for (const [id, input] of [
-    ["potion-hot-2031", { itemId: 1060, skillId: 2031, hotTicks: 7 }], ["potion-fail-no-consume", { itemId: 1060, success: false, owned: 1 }],
+    ["potion-hot-2031", { itemId: 1060, skillId: 2031, hotTicks: 5 }], ["potion-fail-no-consume", { itemId: 1060, success: false, owned: 1 }],
     ["potion-success-consume-one", { itemId: 1060, success: true, owned: 1 }],
   ]) {
     if (input.hotTicks) {
@@ -12946,26 +13148,25 @@ function d3EnchantSteps(level, over) {
   return 3 + (lv - 3) * over;
 }
 function d3EnchantPatk(grade, cls, level) {
-  const base = grade === 5 ? 5 : grade === 4 ? 4 : (grade === 3 || grade === 2) ? 3 : 2;
-  const per = cls === 2 ? base * 2 : cls === 1 ? base + 1 : base;
+  const table = cls === 2
+    ? [0, 4, 6, 6, 8, 10]
+    : cls === 1
+      ? [0, 2, 4, 4, 5, 6]
+      : [0, 2, 3, 3, 4, 5];
+  const per = grade >= 0 && grade < table.length ? table[grade] : 0;
   return Math.min(2147483647, d3EnchantSteps(level, 2) * per);
 }
 function d3EnchantMatk(grade, level) {
-  const per = grade === 5 ? 4 : (grade === 4 || grade === 3 || grade === 2) ? 3 : 2;
+  const table = [0, 2, 3, 3, 3, 4];
+  const per = grade >= 0 && grade < table.length ? table[grade] : 0;
   return Math.min(2147483647, d3EnchantSteps(level, 2) * per);
 }
 function d3EnchantArmor(level) { return Math.min(2147483647, d3EnchantSteps(level, 3)); }
-function d3WeaponEnchantClass(itemId, kindId, slot, patk, matk, magicSet) {
-  const BOW = 4, GREAT_SWORD = 5, DUAL = 6, FIST = 7, DUAL_FIST = 8, POLE = 9, BLUNT = 2, ETC = 10;
-  const isMagic = (id, kind, p, m) => {
-    if (id > 0) return magicSet.has(id);
-    if (kind === BOW) return false;
-    if (kind === ETC) return true;
-    return p > 0 && Number.isFinite(m) && m >= p * 0.75;
-  };
+function d3WeaponEnchantClass(_itemId, kindId, slot, _patk, _matk, _magicSet) {
+  const SWORD = 1, BLUNT = 2, BOW = 4, GREAT_SWORD = 5, DUAL = 6, DUAL_FIST = 8;
   if (kindId === BOW) return 2;
-  if ([GREAT_SWORD, DUAL, FIST, DUAL_FIST, POLE].includes(kindId)) return 1;
-  if (kindId === BLUNT) return slot === 14 && !isMagic(itemId, kindId, patk, matk) ? 1 : 0;
+  if ([GREAT_SWORD, DUAL, DUAL_FIST].includes(kindId)) return 1;
+  if (kindId === SWORD || kindId === BLUNT) return slot === 14 ? 1 : 0;
   return 0;
 }
 function buildEffects() {

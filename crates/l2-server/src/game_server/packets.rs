@@ -1419,14 +1419,16 @@ mod tests {
 
     #[test]
     fn enchanted_weapon_and_armor_increase_computed_stats() {
-        let world = LoadedWorldData::minimal_builtin();
-        let mut sword_plus4 = equipped(1, 2369, 7);
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load world data");
+        // Positive control: graded D-grade Sword of Revolution (129) gets P.Atk/M.Atk enchant bonus.
+        let mut sword_plus4 = equipped(1, 129, 7);
         sword_plus4.enchant = 4;
         let mut shirt_plus4 = equipped(2, 1146, 10);
         shirt_plus4.enchant = 4;
 
         let (_, plain) = build_user_info_and_view(
-            &fighter_with(vec![equipped(1, 2369, 7), equipped(2, 1146, 10)]),
+            &fighter_with(vec![equipped(1, 129, 7), equipped(2, 1146, 10)]),
             &world,
             0,
         );
@@ -1437,6 +1439,14 @@ mod tests {
         assert!(enchanted.combat.m_atk > plain.combat.m_atk);
         assert!(enchanted.combat.p_def > plain.combat.p_def);
         assert_eq!(weapon_enchant_effect(&enchanted.paperdoll), 4);
+
+        // Negative control: No-Grade Squire's Sword (2369) has 0 weapon enchant bonus in C4.
+        let mut ng_plus4 = equipped(1, 2369, 7);
+        ng_plus4.enchant = 4;
+        let (_, ng_plain) = build_user_info_and_view(&fighter_with(vec![equipped(1, 2369, 7)]), &world, 0);
+        let (_, ng_ench) = build_user_info_and_view(&fighter_with(vec![ng_plus4]), &world, 0);
+        assert_eq!(ng_ench.combat.p_atk, ng_plain.combat.p_atk);
+        assert_eq!(ng_ench.combat.m_atk, ng_plain.combat.m_atk);
     }
 
 

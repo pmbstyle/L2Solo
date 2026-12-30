@@ -516,7 +516,7 @@
       "expected": {
         "pvp": 0,
         "pk": 1,
-        "karma": 480
+        "karma": 240
       },
       "provenance": {
         "method": "reference_formula_checked_against_js",
@@ -546,7 +546,7 @@
       "expected": {
         "pvp": 2,
         "pk": 6,
-        "karma": 2400
+        "karma": 840
       },
       "provenance": {
         "method": "reference_formula_checked_against_js",
@@ -576,7 +576,7 @@
       "expected": {
         "pvp": 0,
         "pk": -2,
-        "karma": 480
+        "karma": 240
       },
       "provenance": {
         "method": "reference_formula_checked_against_js",
@@ -696,7 +696,7 @@
       "expected": {
         "pvp": 0,
         "pk": 21,
-        "karma": 10000
+        "karma": 2640
       },
       "provenance": {
         "method": "reference_formula_checked_against_js",
@@ -756,7 +756,7 @@
       "expected": {
         "pvp": 0,
         "pk": 1,
-        "karma": 9600
+        "karma": 240
       },
       "provenance": {
         "method": "reference_formula_checked_against_js",
@@ -786,7 +786,7 @@
       "expected": {
         "pvp": 0,
         "pk": 2,
-        "karma": 980
+        "karma": 860
       },
       "provenance": {
         "method": "reference_formula_checked_against_js",
@@ -824,7 +824,7 @@
         "tally": {
           "pvp": 0,
           "pk": 1,
-          "karma": 480
+          "karma": 240
         }
       },
       "provenance": {
@@ -902,7 +902,7 @@
         "tally": {
           "pvp": 0,
           "pk": 0,
-          "karma": 480
+          "karma": 120
         }
       },
       "provenance": {

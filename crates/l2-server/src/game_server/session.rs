@@ -43,6 +43,9 @@ pub(super) fn despawn_session_actor(
         .get(&conn_id)
         .and_then(|s| s.actor.as_ref().map(|a| a.char_id))
     {
+        if let Ok(entity_id) = u32::try_from(char_id) {
+            state.npc_world.saved_positions.remove(&entity_id);
+        }
         super::seven_signs::on_festival_member_exit(state, char_id, outbound);
         super::quests::on_session_removed(state, char_id, outbound);
         let now_ms = state.wall_clock.now_ms();
@@ -51,6 +54,7 @@ pub(super) fn despawn_session_actor(
     super::fishing::cancel_fishing(state, conn_id, "", outbound);
     super::vehicles::on_session_removed(store, state, conn_id, outbound);
     super::rift::on_session_removed(state, conn_id);
+    super::sepulchers::on_session_removed(state, conn_id);
     super::party::on_session_removed(state, conn_id, outbound);
     super::trade::on_session_removed(state, conn_id, outbound);
     super::arena::on_session_removed(state, conn_id, outbound);
@@ -102,6 +106,7 @@ pub(super) fn despawn_session_actor(
         session.expertise_penalty = 0;
         session.auto_soulshots.clear();
         session.soulshot_loaded = false;
+        session.soulshot_state = 0;
         session.spiritshot_loaded = false;
         session.blessed_spiritshot_loaded = false;
         session.walking = false;
@@ -134,6 +139,7 @@ pub(super) fn despawn_session_actor(
         session.env_mother_tree = None;
         session.env_damage_next_ms.clear();
         session.env_poison_next_ms.clear();
+        session.env_instant_skill_next_ms.clear();
         session.pvp_flag_started_ms = 0;
         session.pvp_flag_until_ms = 0;
         session.pvp_flag_wire = 0;
@@ -181,6 +187,7 @@ pub(super) fn despawn_session_actor(
     session.env_mother_tree = None;
     session.env_damage_next_ms.clear();
     session.env_poison_next_ms.clear();
+    session.env_instant_skill_next_ms.clear();
     session.pvp_flag_started_ms = 0;
     session.pvp_flag_until_ms = 0;
     session.pvp_flag_wire = 0;
@@ -196,6 +203,7 @@ pub(super) fn despawn_session_actor(
     session.expertise_penalty = 0;
     session.auto_soulshots.clear();
     session.soulshot_loaded = false;
+    session.soulshot_state = 0;
     session.spiritshot_loaded = false;
     session.blessed_spiritshot_loaded = false;
     session.walking = false;

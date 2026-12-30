@@ -2077,6 +2077,14 @@ fn q231_on_kill(ctx: &SecondProfContext) -> SecondProfOutcome {
 // Public batch dispatchers
 // =========================================================================
 
+pub fn reward_items(id: i32) -> Vec<i32> {
+    match id {
+        211 => vec![ADENA_ITEM_ID, 1904, 1936, 1940, 1943, 1946, 2030, 2918, 2927, 7562],
+        216 => vec![3024, 3025, 7562],
+        _ => Vec::new(),
+    }
+}
+
 pub fn meta(id: i32) -> Option<SecondProfMeta> {
     match id {
         211 => Some(Q211_META),

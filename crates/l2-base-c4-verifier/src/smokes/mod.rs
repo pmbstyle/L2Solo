@@ -613,11 +613,19 @@ pub fn select_target(
 ) -> Result<(), String> {
     let since = client.next_seq();
     client.action(object_id, x, y, z, false)?;
-    let _ = client.wait_packet(since, timeout, |p| {
-        p.opcode == Some(0xa6)
-            && p.body.len() >= 5
-            && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == object_id
-    })?;
+    let _ = client
+        .wait_packet(since, timeout, |p| {
+            p.opcode == Some(0xa6)
+                && p.body.len() >= 5
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == object_id
+        })
+        .map_err(|e| {
+            let ops: Vec<String> = client
+                .packets_from(since)
+                .filter_map(|p| p.opcode.map(|op| format!("0x{op:02x}")))
+                .collect();
+            format!("{e} (target_id={object_id} pos=({x},{y},{z}) observed_ops={ops:?})")
+        })?;
     Ok(())
 }
 

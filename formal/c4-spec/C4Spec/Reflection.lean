@@ -35,9 +35,10 @@ def meleeRedirected (damage pct : Nat) (bow : Bool) : Nat :=
 def meleeReflected (damage pct maxHp : Nat) (bow : Bool) : Nat :=
   min (meleeRedirected damage pct bow) maxHp
 
-/-- Damage kept by the target after redirecting the reflection share. -/
-def meleeKept (damage pct : Nat) (bow : Bool) : Nat :=
-  damage - meleeRedirected damage pct bow
+/-- Damage kept by the target under C4 additive Damage Shield reflection:
+    the target always takes the full incoming hit. -/
+def meleeKept (damage _pct : Nat) (_bow : Bool) : Nat :=
+  damage
 
 /-- Bow melee hits never reflect. -/
 def bowReflected (bow : Bool) (damage maxHp pct : Nat) : Nat :=

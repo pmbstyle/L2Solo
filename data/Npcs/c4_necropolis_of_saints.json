@@ -40,7 +40,7 @@
     },
     "collision": {
       "radius": 8,
-      "size": 30
+      "size": 23
     },
     "equipment": {
       "weapon": 0,

@@ -10,9 +10,9 @@
       "price": 5628000
     },
     "stats": {
-      "pAtk": 85,
+      "pAtk": 24,
       "pAtkRnd": 10,
-      "mAtk": 60,
+      "mAtk": 32,
       "atkSpd": 277,
       "crit": 80,
       "accur": 0
@@ -20,8 +20,8 @@
     "etc": {
       "slot": 7,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
+      "soulshot": 0,
+      "spiritshot": 0,
       "rank": "none",
       "cristals": 0,
       "stackable": false,
@@ -41,9 +41,9 @@
       "price": 19073000
     },
     "stats": {
-      "pAtk": 115,
+      "pAtk": 31,
       "pAtkRnd": 10,
-      "mAtk": 80,
+      "mAtk": 43,
       "atkSpd": 277,
       "crit": 80,
       "accur": 0
@@ -51,8 +51,8 @@
     "etc": {
       "slot": 7,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
+      "soulshot": 0,
+      "spiritshot": 0,
       "rank": "none",
       "cristals": 0,
       "stackable": false,
@@ -165,9 +165,9 @@
       "price": 409000
     },
     "stats": {
-      "pAtk": 21,
+      "pAtk": 5,
       "pAtkRnd": 5,
-      "mAtk": 15,
+      "mAtk": 5,
       "atkSpd": 433,
       "crit": 120,
       "accur": -3.75
@@ -175,10 +175,10 @@
     "etc": {
       "slot": 7,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
-      "rank": "none",
-      "cristals": 0,
+      "soulshot": 2,
+      "spiritshot": 2,
+      "rank": "d",
+      "cristals": 743,
       "stackable": false,
       "trade": true,
       "drop": true,
@@ -196,20 +196,20 @@
       "price": 409000
     },
     "stats": {
-      "pAtk": 24,
+      "pAtk": 5,
       "pAtkRnd": 10,
-      "mAtk": 17,
-      "atkSpd": 379,
-      "crit": 80,
-      "accur": 0
+      "mAtk": 5,
+      "atkSpd": 433,
+      "crit": 120,
+      "accur": -3.75
     },
     "etc": {
       "slot": 7,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
-      "rank": "none",
-      "cristals": 0,
+      "soulshot": 2,
+      "spiritshot": 2,
+      "rank": "d",
+      "cristals": 743,
       "stackable": false,
       "trade": true,
       "drop": true,
@@ -227,20 +227,20 @@
       "price": 409000
     },
     "stats": {
-      "pAtk": 21,
+      "pAtk": 200,
       "pAtkRnd": 5,
-      "mAtk": 15,
-      "atkSpd": 433,
-      "crit": 120,
-      "accur": -3.75
+      "mAtk": 6,
+      "atkSpd": 325,
+      "crit": 80,
+      "accur": 0
     },
     "etc": {
       "slot": 7,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
-      "rank": "none",
-      "cristals": 0,
+      "soulshot": 2,
+      "spiritshot": 2,
+      "rank": "d",
+      "cristals": 743,
       "stackable": false,
       "trade": true,
       "drop": true,
@@ -258,20 +258,20 @@
       "price": 409000
     },
     "stats": {
-      "pAtk": 24,
+      "pAtk": 5,
       "pAtkRnd": 10,
-      "mAtk": 17,
-      "atkSpd": 379,
-      "crit": 80,
-      "accur": 0
+      "mAtk": 5,
+      "atkSpd": 433,
+      "crit": 120,
+      "accur": -3.75
     },
     "etc": {
       "slot": 7,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
-      "rank": "none",
-      "cristals": 0,
+      "soulshot": 2,
+      "spiritshot": 2,
+      "rank": "d",
+      "cristals": 743,
       "stackable": false,
       "trade": true,
       "drop": true,
@@ -289,20 +289,20 @@
       "price": 409000
     },
     "stats": {
-      "pAtk": 20,
+      "pAtk": 5,
       "pAtkRnd": 20,
-      "mAtk": 21,
-      "atkSpd": 325,
-      "crit": 40,
-      "accur": 4.75
+      "mAtk": 5,
+      "atkSpd": 433,
+      "crit": 120,
+      "accur": -3.75
     },
     "etc": {
       "slot": 14,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
-      "rank": "none",
-      "cristals": 0,
+      "soulshot": 2,
+      "spiritshot": 2,
+      "rank": "d",
+      "cristals": 743,
       "stackable": false,
       "trade": true,
       "drop": true,
@@ -320,20 +320,20 @@
       "price": 409000
     },
     "stats": {
-      "pAtk": 24,
+      "pAtk": 5,
       "pAtkRnd": 10,
-      "mAtk": 17,
-      "atkSpd": 325,
-      "crit": 80,
+      "mAtk": 5,
+      "atkSpd": 433,
+      "crit": 120,
       "accur": -3.75
     },
     "etc": {
       "slot": 14,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
-      "rank": "none",
-      "cristals": 0,
+      "soulshot": 2,
+      "spiritshot": 2,
+      "rank": "d",
+      "cristals": 743,
       "stackable": false,
       "trade": true,
       "drop": true,
@@ -354,15 +354,15 @@
       "pAtk": 1,
       "pAtkRnd": 10,
       "mAtk": 1,
-      "atkSpd": 379,
-      "crit": 80,
-      "accur": 0
+      "atkSpd": 325,
+      "crit": 40,
+      "accur": 4.75
     },
     "etc": {
       "slot": 7,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
+      "soulshot": 0,
+      "spiritshot": 0,
       "rank": "none",
       "cristals": 0,
       "stackable": false,
@@ -382,9 +382,9 @@
       "price": 61084
     },
     "stats": {
-      "pAtk": 95,
+      "pAtk": 194,
       "pAtkRnd": 10,
-      "mAtk": 65,
+      "mAtk": 136,
       "atkSpd": 277,
       "crit": 80,
       "accur": 0
@@ -392,8 +392,8 @@
     "etc": {
       "slot": 7,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
+      "soulshot": 0,
+      "spiritshot": 0,
       "rank": "none",
       "cristals": 0,
       "stackable": false,
@@ -506,9 +506,9 @@
       "price": 6130000
     },
     "stats": {
-      "pAtk": 24,
+      "pAtk": 156,
       "pAtkRnd": 10,
-      "mAtk": 17,
+      "mAtk": 83,
       "atkSpd": 379,
       "crit": 80,
       "accur": 0
@@ -516,9 +516,9 @@
     "etc": {
       "slot": 7,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
-      "rank": "none",
+      "soulshot": 3,
+      "spiritshot": 3,
+      "rank": "c",
       "cristals": 0,
       "stackable": false,
       "trade": true,
@@ -537,9 +537,9 @@
       "price": 6130000
     },
     "stats": {
-      "pAtk": 24,
+      "pAtk": 156,
       "pAtkRnd": 10,
-      "mAtk": 17,
+      "mAtk": 83,
       "atkSpd": 379,
       "crit": 80,
       "accur": 0
@@ -547,9 +547,9 @@
     "etc": {
       "slot": 7,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
-      "rank": "none",
+      "soulshot": 3,
+      "spiritshot": 3,
+      "rank": "c",
       "cristals": 0,
       "stackable": false,
       "trade": true,
@@ -568,9 +568,9 @@
       "price": 6130000
     },
     "stats": {
-      "pAtk": 24,
+      "pAtk": 156,
       "pAtkRnd": 10,
-      "mAtk": 17,
+      "mAtk": 83,
       "atkSpd": 379,
       "crit": 80,
       "accur": 0
@@ -578,9 +578,9 @@
     "etc": {
       "slot": 7,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
-      "rank": "none",
+      "soulshot": 3,
+      "spiritshot": 3,
+      "rank": "c",
       "cristals": 0,
       "stackable": false,
       "trade": true,
@@ -599,9 +599,9 @@
       "price": 6130000
     },
     "stats": {
-      "pAtk": 24,
+      "pAtk": 156,
       "pAtkRnd": 10,
-      "mAtk": 17,
+      "mAtk": 83,
       "atkSpd": 379,
       "crit": 80,
       "accur": 0
@@ -609,9 +609,9 @@
     "etc": {
       "slot": 7,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
-      "rank": "none",
+      "soulshot": 3,
+      "spiritshot": 3,
+      "rank": "c",
       "cristals": 0,
       "stackable": false,
       "trade": true,
@@ -630,9 +630,9 @@
       "price": 6130000
     },
     "stats": {
-      "pAtk": 24,
+      "pAtk": 156,
       "pAtkRnd": 10,
-      "mAtk": 17,
+      "mAtk": 83,
       "atkSpd": 379,
       "crit": 80,
       "accur": 0
@@ -640,9 +640,9 @@
     "etc": {
       "slot": 7,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
-      "rank": "none",
+      "soulshot": 3,
+      "spiritshot": 3,
+      "rank": "c",
       "cristals": 0,
       "stackable": false,
       "trade": true,
@@ -664,15 +664,15 @@
       "pAtk": 1,
       "pAtkRnd": 10,
       "mAtk": 1,
-      "atkSpd": 379,
+      "atkSpd": 325,
       "crit": 80,
-      "accur": 0
+      "accur": -3.75
     },
     "etc": {
       "slot": 7,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
+      "soulshot": 0,
+      "spiritshot": 0,
       "rank": "none",
       "cristals": 0,
       "stackable": false,
@@ -785,9 +785,9 @@
       "price": 12500
     },
     "stats": {
-      "pAtk": 20,
+      "pAtk": 11,
       "pAtkRnd": 20,
-      "mAtk": 21,
+      "mAtk": 12,
       "atkSpd": 325,
       "crit": 40,
       "accur": 4.75
@@ -826,8 +826,8 @@
     "etc": {
       "slot": 7,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
+      "soulshot": 2,
+      "spiritshot": 2,
       "rank": "none",
       "cristals": 0,
       "stackable": false,
@@ -847,9 +847,9 @@
       "price": 136000
     },
     "stats": {
-      "pAtk": 20,
+      "pAtk": 24,
       "pAtkRnd": 20,
-      "mAtk": 21,
+      "mAtk": 17,
       "atkSpd": 325,
       "crit": 40,
       "accur": 4.75
@@ -857,8 +857,8 @@
     "etc": {
       "slot": 14,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
+      "soulshot": 2,
+      "spiritshot": 2,
       "rank": "none",
       "cristals": 0,
       "stackable": false,
@@ -878,20 +878,20 @@
       "price": 4780000
     },
     "stats": {
-      "pAtk": 24,
+      "pAtk": 141,
       "pAtkRnd": 10,
-      "mAtk": 17,
-      "atkSpd": 379,
-      "crit": 80,
-      "accur": 0
+      "mAtk": 104,
+      "atkSpd": 325,
+      "crit": 40,
+      "accur": 4.75
     },
     "etc": {
       "slot": 7,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
-      "rank": "none",
-      "cristals": 0,
+      "soulshot": 3,
+      "spiritshot": 3,
+      "rank": "c",
+      "cristals": 1912,
       "stackable": false,
       "trade": true,
       "drop": true,
@@ -909,16 +909,16 @@
       "price": 768
     },
     "stats": {
-      "pAtk": 24,
+      "pAtk": 16,
       "pAtkRnd": 10,
-      "mAtk": 17,
-      "atkSpd": 379,
-      "crit": 80,
-      "accur": 0
+      "mAtk": 6,
+      "atkSpd": 293,
+      "crit": 120,
+      "accur": -3.75
     },
     "etc": {
       "slot": 7,
-      "mp": 0,
+      "mp": 1,
       "soulshot": 1,
       "spiritshot": 1,
       "rank": "none",
@@ -940,18 +940,18 @@
       "price": 39
     },
     "stats": {
-      "pAtk": 1,
+      "pAtk": 0,
       "pAtkRnd": 10,
-      "mAtk": 1,
-      "atkSpd": 379,
-      "crit": 80,
+      "mAtk": 0,
+      "atkSpd": 0,
+      "crit": 0,
       "accur": 0
     },
     "etc": {
       "slot": 8,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
+      "soulshot": 0,
+      "spiritshot": 0,
       "rank": "none",
       "cristals": 0,
       "stackable": false,
@@ -971,10 +971,10 @@
       "price": 13100000
     },
     "stats": {
-      "pAtk": 24,
+      "pAtk": 236,
       "pAtkRnd": 10,
-      "mAtk": 17,
-      "atkSpd": 379,
+      "mAtk": 99,
+      "atkSpd": 325,
       "crit": 80,
       "accur": 0
     },
@@ -983,8 +983,8 @@
       "mp": 0,
       "soulshot": 1,
       "spiritshot": 1,
-      "rank": "none",
-      "cristals": 0,
+      "rank": "b",
+      "cristals": 1746,
       "stackable": false,
       "trade": true,
       "drop": true,
@@ -1002,20 +1002,20 @@
       "price": 1800000
     },
     "stats": {
-      "pAtk": 24,
+      "pAtk": 112,
       "pAtkRnd": 10,
-      "mAtk": 17,
-      "atkSpd": 379,
+      "mAtk": 54,
+      "atkSpd": 325,
       "crit": 80,
       "accur": 0
     },
     "etc": {
       "slot": 7,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
-      "rank": "none",
-      "cristals": 0,
+      "soulshot": 3,
+      "spiritshot": 3,
+      "rank": "d",
+      "cristals": 3272,
       "stackable": false,
       "trade": true,
       "drop": true,
@@ -1033,18 +1033,18 @@
       "price": 2
     },
     "stats": {
-      "pAtk": 24,
+      "pAtk": 0,
       "pAtkRnd": 10,
-      "mAtk": 17,
-      "atkSpd": 379,
-      "crit": 80,
+      "mAtk": 0,
+      "atkSpd": 0,
+      "crit": 0,
       "accur": 0
     },
     "etc": {
       "slot": 7,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
+      "soulshot": 0,
+      "spiritshot": 0,
       "rank": "none",
       "cristals": 0,
       "stackable": false,
@@ -1064,18 +1064,18 @@
       "price": 12900
     },
     "stats": {
-      "pAtk": 1,
+      "pAtk": 0,
       "pAtkRnd": 10,
-      "mAtk": 1,
-      "atkSpd": 379,
-      "crit": 80,
+      "mAtk": 0,
+      "atkSpd": 0,
+      "crit": 0,
       "accur": 0
     },
     "etc": {
       "slot": 8,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
+      "soulshot": 0,
+      "spiritshot": 0,
       "rank": "none",
       "cristals": 0,
       "stackable": false,
@@ -1095,20 +1095,20 @@
       "price": 78400
     },
     "stats": {
-      "pAtk": 1,
+      "pAtk": 0,
       "pAtkRnd": 10,
-      "mAtk": 1,
-      "atkSpd": 379,
-      "crit": 80,
+      "mAtk": 0,
+      "atkSpd": 0,
+      "crit": 0,
       "accur": 0
     },
     "etc": {
       "slot": 8,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
+      "soulshot": 0,
+      "spiritshot": 0,
       "rank": "none",
-      "cristals": 0,
+      "cristals": 142,
       "stackable": false,
       "trade": true,
       "drop": true,
@@ -1129,15 +1129,15 @@
       "pAtk": 1,
       "pAtkRnd": 10,
       "mAtk": 1,
-      "atkSpd": 379,
-      "crit": 80,
-      "accur": 0
+      "atkSpd": 325,
+      "crit": 40,
+      "accur": 4.75
     },
     "etc": {
       "slot": 7,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
+      "soulshot": 0,
+      "spiritshot": 0,
       "rank": "none",
       "cristals": 0,
       "stackable": false,
@@ -1157,9 +1157,9 @@
       "price": 0
     },
     "stats": {
-      "pAtk": 30,
+      "pAtk": 23,
       "pAtkRnd": 20,
-      "mAtk": 28,
+      "mAtk": 22,
       "atkSpd": 325,
       "crit": 40,
       "accur": 4.75
@@ -1167,8 +1167,8 @@
     "etc": {
       "slot": 14,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
+      "soulshot": 2,
+      "spiritshot": 2,
       "rank": "none",
       "cristals": 0,
       "stackable": false,
@@ -1188,9 +1188,9 @@
       "price": 0
     },
     "stats": {
-      "pAtk": 31,
+      "pAtk": 24,
       "pAtkRnd": 20,
-      "mAtk": 21,
+      "mAtk": 17,
       "atkSpd": 379,
       "crit": 40,
       "accur": 4.75
@@ -1198,8 +1198,8 @@
     "etc": {
       "slot": 7,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
+      "soulshot": 2,
+      "spiritshot": 2,
       "rank": "none",
       "cristals": 0,
       "stackable": false,
@@ -1219,9 +1219,9 @@
       "price": 0
     },
     "stats": {
-      "pAtk": 27,
+      "pAtk": 21,
       "pAtkRnd": 5,
-      "mAtk": 21,
+      "mAtk": 17,
       "atkSpd": 433,
       "crit": 120,
       "accur": -3.75
@@ -1229,8 +1229,8 @@
     "etc": {
       "slot": 7,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
+      "soulshot": 2,
+      "spiritshot": 2,
       "rank": "none",
       "cristals": 0,
       "stackable": false,
@@ -1250,9 +1250,9 @@
       "price": 0
     },
     "stats": {
-      "pAtk": 38,
+      "pAtk": 29,
       "pAtkRnd": 5,
-      "mAtk": 21,
+      "mAtk": 17,
       "atkSpd": 325,
       "crit": 40,
       "accur": 4.75
@@ -1260,8 +1260,8 @@
     "etc": {
       "slot": 14,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
+      "soulshot": 2,
+      "spiritshot": 2,
       "rank": "none",
       "cristals": 0,
       "stackable": false,
@@ -1281,18 +1281,18 @@
       "price": 0
     },
     "stats": {
-      "pAtk": 64,
+      "pAtk": 49,
       "pAtkRnd": 5,
-      "mAtk": 21,
+      "mAtk": 17,
       "atkSpd": 293,
       "crit": 120,
       "accur": -3.75
     },
     "etc": {
       "slot": 14,
-      "mp": 1,
-      "soulshot": 1,
-      "spiritshot": 1,
+      "mp": 3,
+      "soulshot": 7,
+      "spiritshot": 2,
       "rank": "none",
       "cristals": 0,
       "stackable": false,
@@ -1312,9 +1312,9 @@
       "price": 0
     },
     "stats": {
-      "pAtk": 31,
+      "pAtk": 24,
       "pAtkRnd": 10,
-      "mAtk": 21,
+      "mAtk": 17,
       "atkSpd": 379,
       "crit": 80,
       "accur": 0
@@ -1322,8 +1322,8 @@
     "etc": {
       "slot": 7,
       "mp": 0,
-      "soulshot": 1,
-      "spiritshot": 1,
+      "soulshot": 2,
+      "spiritshot": 2,
       "rank": "none",
       "cristals": 0,
       "stackable": false,
@@ -1343,9 +1343,9 @@
       "price": 0
     },
     "stats": {
-      "pAtk": 51,
+      "pAtk": 41,
       "pAtkRnd": 20,
-      "mAtk": 32,
+      "mAtk": 43,
       "atkSpd": 379,
       "crit": 40,
       "accur": 4.75
@@ -1383,8 +1383,8 @@
     },
     "etc": {
       "slot": 14,
-      "mp": 1,
-      "soulshot": 2,
+      "mp": 4,
+      "soulshot": 6,
       "spiritshot": 2,
       "rank": "d",
       "cristals": 0,
@@ -1405,17 +1405,17 @@
       "price": 0
     },
     "stats": {
-      "pAtk": 105,
+      "pAtk": 114,
       "pAtkRnd": 5,
-      "mAtk": 32,
-      "atkSpd": 293,
+      "mAtk": 35,
+      "atkSpd": 227,
       "crit": 120,
       "accur": -3.75
     },
     "etc": {
       "slot": 14,
-      "mp": 1,
-      "soulshot": 2,
+      "mp": 4,
+      "soulshot": 6,
       "spiritshot": 2,
       "rank": "d",
       "cristals": 0,
@@ -1436,7 +1436,7 @@
       "price": 0
     },
     "stats": {
-      "pAtk": 41,
+      "pAtk": 50,
       "pAtkRnd": 20,
       "mAtk": 43,
       "atkSpd": 325,
@@ -1502,8 +1502,8 @@
       "pAtkRnd": 20,
       "mAtk": 43,
       "atkSpd": 379,
-      "crit": 40,
-      "accur": 4.75
+      "crit": 80,
+      "accur": 0
     },
     "etc": {
       "slot": 7,

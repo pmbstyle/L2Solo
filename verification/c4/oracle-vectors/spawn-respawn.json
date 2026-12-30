@@ -975,15 +975,15 @@
         "source": "data/Npcs/Spawns/*.json"
       },
       "expected": {
-        "files": 10,
-        "areas": 3341,
-        "definitions": 10347,
-        "instances": 22334,
-        "nightDefinitions": 35,
-        "dayDefinitions": 21,
-        "alwaysDefinitions": 10291,
-        "nightInstances": 35,
-        "dayInstances": 21
+        "files": 21,
+        "areas": 5646,
+        "definitions": 28340,
+        "instances": 50200,
+        "nightDefinitions": 446,
+        "dayDefinitions": 148,
+        "alwaysDefinitions": 27746,
+        "nightInstances": 599,
+        "dayInstances": 440
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -1850,11 +1850,11 @@
         "source": "data/Npcs/Spawns/*.json"
       },
       "expected": {
-        "nightDefinitions": 35,
-        "dayDefinitions": 21,
-        "alwaysDefinitions": 10291,
-        "nightInstances": 35,
-        "dayInstances": 21
+        "nightDefinitions": 446,
+        "dayDefinitions": 148,
+        "alwaysDefinitions": 27746,
+        "nightInstances": 599,
+        "dayInstances": 440
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -2232,10 +2232,10 @@
         "grandBossMinions": 9,
         "ambientSpawns": 27,
         "groupLeaderMinionTemplates": 76,
-        "groupLeaderSpawnRows": 118,
-        "groupLeaderUniqueMinionIds": 115,
-        "raidBossMinionTemplates": 284,
-        "raidBossSpawnRows": 284,
+        "groupLeaderSpawnRows": 132,
+        "groupLeaderUniqueMinionIds": 127,
+        "raidBossMinionTemplates": 311,
+        "raidBossSpawnRows": 311,
         "sealManagedSpawnIds": [
           10283,
           10286,

@@ -930,6 +930,7 @@ fn build_spots(world: &LoadedWorldData) -> Vec<BotSpot> {
                 continue;
             };
             if !tmpl.is_attackable()
+                || crate::game_server::npc_world::is_castle_default_teleporter(spawn.self_id)
                 || tmpl.raid_boss
                 || tmpl.level <= 0
                 || !tmpl.exp.is_finite()
@@ -9106,6 +9107,7 @@ mod tests {
                 race: String::new(),
                 undead: false,
                 passive_damage_modifiers: Default::default(),
+                passive_abnormal_mods: Default::default(),
             },
             crate::data_loader::NpcSpawnArea {
                 self_id: "dion_restore_test".to_string(),
@@ -10175,5 +10177,23 @@ mod tests {
         }
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn build_spots_excludes_castle_default_teleporters() {
+        let data_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load world data");
+        let spots = build_spots(&world);
+        assert!(
+            !spots
+                .iter()
+                .any(|s| crate::game_server::npc_world::is_castle_default_teleporter(s.npc_id)),
+            "castle default teleporters 12325..=12341 must never be listed as huntable bot spots"
+        );
+        // Positive control: regular level-56 monsters remain present.
+        assert!(
+            spots.iter().any(|s| (s.npc_level - 56.0).abs() < 1e-6),
+            "expected regular level-56 monster spots to remain in build_spots"
+        );
     }
 }

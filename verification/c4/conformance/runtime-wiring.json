@@ -765,7 +765,7 @@
         },
         {
           "file": "crates/l2-server/src/config.rs",
-          "symbol": "pk_drop_configured_chance"
+          "symbol": "c4_pk_drop_configured_chance"
         }
       ]
     },
@@ -1118,7 +1118,7 @@
       "calls": [
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
-          "symbol": "is_within_party_reward_radius"
+          "symbol": "evaluate_kill_reward_eligibility"
         },
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
@@ -1691,7 +1691,7 @@
       "calls": [
         {
           "file": "crates/l2-server/src/game_server/movement.rs",
-          "symbol": "evaluate_fall"
+          "symbol": "evaluate_fall_with_area_damage"
         }
       ]
     },
@@ -1775,7 +1775,7 @@
         },
         {
           "file": "crates/l2-server/src/game_server/combat.rs",
-          "symbol": "npc_attack_timed_out"
+          "symbol": "decide_npc_combat_action"
         },
         {
           "file": "crates/l2-server/src/game_server/mod.rs",
@@ -2080,12 +2080,12 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/game_server/party.rs",
-          "symbol": "allocate_party_loot"
+          "file": "crates/l2-server/src/game_server/ground_items.rs",
+          "symbol": "eligible_party_loot_members"
         },
         {
           "file": "crates/l2-server/src/game_server/ground_items.rs",
-          "symbol": "preview_party_loot"
+          "symbol": "select_party_loot_target"
         }
       ]
     },
@@ -2120,7 +2120,7 @@
       "calls": [
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
-          "symbol": "is_within_party_reward_radius"
+          "symbol": "evaluate_kill_reward_eligibility"
         },
         {
           "file": "crates/l2-server/src/game_server/kill_rewards.rs",
@@ -2618,7 +2618,7 @@
       "calls": [
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
-          "symbol": "is_within_party_reward_radius"
+          "symbol": "evaluate_kill_reward_eligibility"
         },
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
@@ -2942,7 +2942,7 @@
       "calls": [
         {
           "file": "crates/l2-server/src/game_server/skills.rs",
-          "symbol": "resurrect_recovery_percent"
+          "symbol": "c4_resurrect_recovery_percent"
         }
       ]
     },
@@ -2951,7 +2951,7 @@
       "calls": [
         {
           "file": "crates/l2-server/src/game_server/skills.rs",
-          "symbol": "resurrect_recovery_percent"
+          "symbol": "c4_resurrect_recovery_percent"
         }
       ]
     },
@@ -2977,11 +2977,11 @@
         },
         {
           "file": "crates/l2-server/src/game_server/rift.rs",
-          "symbol": "validate_rift_entry"
+          "symbol": "validate_rift_entry_party"
         },
         {
           "file": "crates/l2-server/src/game_server/rift.rs",
-          "symbol": "new_entry"
+          "symbol": "new_entry_available"
         }
       ]
     },
@@ -3122,23 +3122,15 @@
       "calls": [
         {
           "file": "crates/l2-server/src/game_server/seven_signs.rs",
-          "symbol": "monday_start_utc"
+          "symbol": "initial"
         },
         {
           "file": "crates/l2-server/src/game_server/seven_signs.rs",
-          "symbol": "pause_ms"
-        },
-        {
-          "file": "crates/l2-server/src/game_server/seven_signs.rs",
-          "symbol": "next_week_ms"
+          "symbol": "advance_step"
         },
         {
           "file": "crates/l2-server/src/game_server/seven_signs.rs",
           "symbol": "compute_standings"
-        },
-        {
-          "file": "crates/l2-server/src/game_server/seven_signs.rs",
-          "symbol": "carry_over_unclaimed_players"
         }
       ]
     },
@@ -3379,7 +3371,7 @@
       "calls": [
         {
           "file": "crates/l2-server/src/game_server/siege.rs",
-          "symbol": "check_seal_of_ruler"
+          "symbol": "check_seal_of_ruler_within"
         },
         {
           "file": "crates/l2-server/src/game_server/siege.rs",
@@ -3490,7 +3482,7 @@
         },
         {
           "file": "crates/l2-server/src/game_server/siege.rs",
-          "symbol": "check_seal_of_ruler"
+          "symbol": "check_seal_of_ruler_within"
         },
         {
           "file": "crates/l2-server/src/game_server/siege.rs",

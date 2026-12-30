@@ -5515,6 +5515,7 @@ pub(in crate::game_server) mod tests {
                 skill_level: 1,
                 target_id: BOT_ID as u32,
                 magic_skill: true,
+                uses_magic_formula: true,
                 trait_kind: DamageTrait::None,
                 mp_cost: 0.0,
                 hp_cost: 0.0,
@@ -5534,7 +5535,6 @@ pub(in crate::game_server) mod tests {
                 is_drain_skill: false,
                 is_cleanse_skill: false,
                 is_create_item_skill: false,
-                is_aura_enemy: false,
                 unlock_door_chance: 0.0,
                 landing_kind: crate::game_server::skills::CastLandingKind::None,
                 area_radius: 0.0,
@@ -5544,6 +5544,7 @@ pub(in crate::game_server) mod tests {
                 mana_heal_percent: 0.0,
                 recall_where: crate::game_server::skills::RecallWhere::Town,
                 over_hit: false,
+                hp_link: false,
                 turn_back: false,
                 remove_target: false,
                 is_seed_skill: false,
@@ -6905,16 +6906,16 @@ pub(in crate::game_server) mod tests {
             let day_chance = l2_hot_combat_core::hit_chance(bot_stats.accur, player_evasion, day_ctx, 0.0);
             let night_chance = l2_hot_combat_core::hit_chance(bot_stats.accur, player_evasion, night_ctx, 0.0);
             assert!(
-                day_chance > night_chance,
-                "night -10% must lower bot hit chance: day {day_chance} night {night_chance}"
+                (day_chance - night_chance).abs() < 1e-12,
+                "C4 has no global night hit penalty: day {day_chance} night {night_chance}"
             );
             let seed = (1u64..100_000)
                 .find(|&candidate| {
                     let mut rng = l2_hot_combat_core::CombatRng::new(candidate);
                     let roll = rng.next_f64();
-                    roll > night_chance && roll < day_chance
+                    roll > 0.85 && roll < day_chance
                 })
-                .expect("deterministic day-hit/night-miss seed");
+                .expect("deterministic day-and-night hit seed");
             notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32);
             state
                 .sim
@@ -6950,7 +6951,7 @@ pub(in crate::game_server) mod tests {
             run(true)
         };
         assert!(day_landed && day_damage > 0, "day bot melee lands ({day_landed}, {day_damage})");
-        assert!(!night_landed && night_damage == 0, "night -10% turns bot melee into a miss ({night_landed}, {night_damage})");
+        assert!(night_landed && night_damage > 0, "no global night penalty on bot melee ({night_landed}, {night_damage})");
     }
 
     /// Bot magic critical reads mCritRateMul from the cached view; the same

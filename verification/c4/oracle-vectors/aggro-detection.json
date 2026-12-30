@@ -1067,12 +1067,13 @@
         "source": "data/Npcs/aggro-ranges.json"
       },
       "expected": {
-        "entries": 1140,
+        "entries": 1525,
         "fallback": 500,
-        "maxRange": 1050,
+        "maxRange": 2048,
         "zTolerance": 400,
         "scanRadius": 1200,
-        "spawnGraceMs": 10000,
+        "spawnGraceMinMs": 3000,
+        "spawnGraceMaxMs": 7000,
         "silentGuardRadius": 250,
         "townGuardRadius": 1000
       },
@@ -1093,14 +1094,16 @@
       }
     },
     {
-      "id": "grace-9999",
+      "id": "grace-min-2999",
       "ruleId": "aggro.spawn_grace",
       "arithmetic": "boolean+integer",
       "inputs": {
         "spawnAt": 0,
-        "now": 9999
+        "now": 2999,
+        "roll": 0
       },
       "expected": {
+        "delayMs": 3000,
         "eligible": false
       },
       "provenance": {
@@ -1118,17 +1121,19 @@
           "l2solo-rust-server-npc-world"
         ]
       },
-      "note": "native SPAWN_AGGRO_DELAY_MS=10000, aggro_spawn_at_ms re-armed at respawn; boot uses spawn_at=0 so 10 s from boot."
+      "note": "C4 discrete spawn aggro grace (3..=7 s: 3000 + (roll % 5) * 1000 ms), aggro_spawn_at_ms re-armed at respawn; boot uses spawn_at=0."
     },
     {
-      "id": "grace-10000",
+      "id": "grace-min-3000",
       "ruleId": "aggro.spawn_grace",
       "arithmetic": "boolean+integer",
       "inputs": {
         "spawnAt": 0,
-        "now": 10000
+        "now": 3000,
+        "roll": 0
       },
       "expected": {
+        "delayMs": 3000,
         "eligible": true
       },
       "provenance": {
@@ -1146,17 +1151,19 @@
           "l2solo-rust-server-npc-world"
         ]
       },
-      "note": "native SPAWN_AGGRO_DELAY_MS=10000, aggro_spawn_at_ms re-armed at respawn; boot uses spawn_at=0 so 10 s from boot."
+      "note": "C4 discrete spawn aggro grace (3..=7 s: 3000 + (roll % 5) * 1000 ms), aggro_spawn_at_ms re-armed at respawn; boot uses spawn_at=0."
     },
     {
-      "id": "respawn-9s",
+      "id": "grace-roll1-3999",
       "ruleId": "aggro.spawn_grace",
       "arithmetic": "boolean+integer",
       "inputs": {
-        "spawnAt": 5000,
-        "now": 14999
+        "spawnAt": 0,
+        "now": 3999,
+        "roll": 1
       },
       "expected": {
+        "delayMs": 4000,
         "eligible": false
       },
       "provenance": {
@@ -1174,17 +1181,19 @@
           "l2solo-rust-server-npc-world"
         ]
       },
-      "note": "native SPAWN_AGGRO_DELAY_MS=10000, aggro_spawn_at_ms re-armed at respawn; boot uses spawn_at=0 so 10 s from boot."
+      "note": "C4 discrete spawn aggro grace (3..=7 s: 3000 + (roll % 5) * 1000 ms), aggro_spawn_at_ms re-armed at respawn; boot uses spawn_at=0."
     },
     {
-      "id": "respawn-10s",
+      "id": "grace-roll1-4000",
       "ruleId": "aggro.spawn_grace",
       "arithmetic": "boolean+integer",
       "inputs": {
-        "spawnAt": 5000,
-        "now": 15000
+        "spawnAt": 0,
+        "now": 4000,
+        "roll": 1
       },
       "expected": {
+        "delayMs": 4000,
         "eligible": true
       },
       "provenance": {
@@ -1202,7 +1211,307 @@
           "l2solo-rust-server-npc-world"
         ]
       },
-      "note": "native SPAWN_AGGRO_DELAY_MS=10000, aggro_spawn_at_ms re-armed at respawn; boot uses spawn_at=0 so 10 s from boot."
+      "note": "C4 discrete spawn aggro grace (3..=7 s: 3000 + (roll % 5) * 1000 ms), aggro_spawn_at_ms re-armed at respawn; boot uses spawn_at=0."
+    },
+    {
+      "id": "grace-roll2-4999",
+      "ruleId": "aggro.spawn_grace",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "spawnAt": 0,
+        "now": 4999,
+        "roll": 2
+      },
+      "expected": {
+        "delayMs": 5000,
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "note": "C4 discrete spawn aggro grace (3..=7 s: 3000 + (roll % 5) * 1000 ms), aggro_spawn_at_ms re-armed at respawn; boot uses spawn_at=0."
+    },
+    {
+      "id": "grace-roll2-5000",
+      "ruleId": "aggro.spawn_grace",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "spawnAt": 0,
+        "now": 5000,
+        "roll": 2
+      },
+      "expected": {
+        "delayMs": 5000,
+        "eligible": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "note": "C4 discrete spawn aggro grace (3..=7 s: 3000 + (roll % 5) * 1000 ms), aggro_spawn_at_ms re-armed at respawn; boot uses spawn_at=0."
+    },
+    {
+      "id": "grace-roll3-5999",
+      "ruleId": "aggro.spawn_grace",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "spawnAt": 0,
+        "now": 5999,
+        "roll": 3
+      },
+      "expected": {
+        "delayMs": 6000,
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "note": "C4 discrete spawn aggro grace (3..=7 s: 3000 + (roll % 5) * 1000 ms), aggro_spawn_at_ms re-armed at respawn; boot uses spawn_at=0."
+    },
+    {
+      "id": "grace-roll3-6000",
+      "ruleId": "aggro.spawn_grace",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "spawnAt": 0,
+        "now": 6000,
+        "roll": 3
+      },
+      "expected": {
+        "delayMs": 6000,
+        "eligible": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "note": "C4 discrete spawn aggro grace (3..=7 s: 3000 + (roll % 5) * 1000 ms), aggro_spawn_at_ms re-armed at respawn; boot uses spawn_at=0."
+    },
+    {
+      "id": "grace-max-6999",
+      "ruleId": "aggro.spawn_grace",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "spawnAt": 0,
+        "now": 6999,
+        "roll": 4
+      },
+      "expected": {
+        "delayMs": 7000,
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "note": "C4 discrete spawn aggro grace (3..=7 s: 3000 + (roll % 5) * 1000 ms), aggro_spawn_at_ms re-armed at respawn; boot uses spawn_at=0."
+    },
+    {
+      "id": "grace-max-7000",
+      "ruleId": "aggro.spawn_grace",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "spawnAt": 0,
+        "now": 7000,
+        "roll": 4
+      },
+      "expected": {
+        "delayMs": 7000,
+        "eligible": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "note": "C4 discrete spawn aggro grace (3..=7 s: 3000 + (roll % 5) * 1000 ms), aggro_spawn_at_ms re-armed at respawn; boot uses spawn_at=0."
+    },
+    {
+      "id": "respawn-min-2999",
+      "ruleId": "aggro.spawn_grace",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "spawnAt": 5000,
+        "now": 7999,
+        "roll": 0
+      },
+      "expected": {
+        "delayMs": 3000,
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "note": "C4 discrete spawn aggro grace (3..=7 s: 3000 + (roll % 5) * 1000 ms), aggro_spawn_at_ms re-armed at respawn; boot uses spawn_at=0."
+    },
+    {
+      "id": "respawn-min-3000",
+      "ruleId": "aggro.spawn_grace",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "spawnAt": 5000,
+        "now": 8000,
+        "roll": 0
+      },
+      "expected": {
+        "delayMs": 3000,
+        "eligible": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "note": "C4 discrete spawn aggro grace (3..=7 s: 3000 + (roll % 5) * 1000 ms), aggro_spawn_at_ms re-armed at respawn; boot uses spawn_at=0."
+    },
+    {
+      "id": "respawn-max-6999",
+      "ruleId": "aggro.spawn_grace",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "spawnAt": 5000,
+        "now": 11999,
+        "roll": 4
+      },
+      "expected": {
+        "delayMs": 7000,
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "note": "C4 discrete spawn aggro grace (3..=7 s: 3000 + (roll % 5) * 1000 ms), aggro_spawn_at_ms re-armed at respawn; boot uses spawn_at=0."
+    },
+    {
+      "id": "respawn-max-7000",
+      "ruleId": "aggro.spawn_grace",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "spawnAt": 5000,
+        "now": 12000,
+        "roll": 4
+      },
+      "expected": {
+        "delayMs": 7000,
+        "eligible": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "note": "C4 discrete spawn aggro grace (3..=7 s: 3000 + (roll % 5) * 1000 ms), aggro_spawn_at_ms re-armed at respawn; boot uses spawn_at=0."
     },
     {
       "id": "classify-kind-guard",

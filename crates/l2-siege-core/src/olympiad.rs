@@ -23,14 +23,16 @@ pub const OLYMPIAD_EXCHANGE_CAP_POINTS: i64 = 2000;
 pub const OLYMPIAD_GATE_PASSES_PER_POINT: i64 = 1000;
 pub const OLYMPIAD_HERO_STANDBY_BONUS_POINTS: i64 = 100;
 pub const OLYMPIAD_PREP_SECONDS: i64 = 50;
-pub const OLYMPIAD_MATCH_SECONDS: i64 = 180;
-pub const OLYMPIAD_PRE_NOTICE_SECONDS: i64 = 30;
 pub const OLYMPIAD_MAX_MATCH_MINUTES: i64 = 3;
+pub const OLYMPIAD_MATCH_SECONDS: i64 = OLYMPIAD_MAX_MATCH_MINUTES * 60;
+pub const OLYMPIAD_PRE_NOTICE_SECONDS: i64 = 30;
 pub const OLYMPIAD_MIN_PARTICIPANTS: usize = 5;
 pub const OLYMPIAD_ARENA_COUNT: usize = 22;
 pub const OLYMPIAD_NON_CLASSED_PRIORITY_CAP: usize = 8;
 pub const OLYMPIAD_CLASSED_PRIORITY_CAP: usize = 6;
 pub const OLYMPIAD_PERIOD_MONTHS: i64 = 1;
+/// Rolling Olympiad cycle length in days (C4 uses a fixed 30-day rolling cycle).
+pub const OLYMPIAD_CYCLE_DAYS: i64 = 30;
 pub const OLYMPIAD_NOMINATION_DAY_OF_MONTH: i64 = 1;
 pub const OLYMPIAD_NON_CLASSED_WIN_GATE_PASSES: i64 = 50;
 
@@ -280,6 +282,7 @@ pub fn olympiad_queue_can_start(queue_len: usize, active: bool, min_participants
 }
 
 /// Converts civil date `(year, month 1..=12, day 1..=31)` to days since `1970-01-01` (UTC).
+#[cfg(test)]
 #[inline]
 fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     let y = if month <= 2 { year - 1 } else { year };
@@ -292,37 +295,14 @@ fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-/// Converts days since `1970-01-01` (UTC) to civil `(year, month 1..=12, day 1..=31)`.
-#[inline]
-fn civil_from_days(days: i64) -> (i64, u32, u32) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = if m <= 2 { y + 1 } else { y };
-    (year, u32::try_from(m).unwrap_or(1), u32::try_from(d).unwrap_or(1))
-}
-
-/// Returns `(month_start_ms, next_month_start_ms)` anchored at `00:00:00 UTC`
-/// on the 1st of the calendar month containing `epoch_ms` (leap-year aware).
+/// Returns rolling 30-day Olympiad cycle bounds `[cycle_start_ms, cycle_end_ms)`
+/// containing `epoch_ms`, anchored to UTC midnight boundaries.
 #[inline]
 pub fn olympiad_month_bounds_utc(epoch_ms: i64) -> (i64, i64) {
     const DAY_MS: i64 = 86_400_000;
-    let days = epoch_ms.div_euclid(DAY_MS);
-    let (year, month, _day) = civil_from_days(days);
-    let start_day = days_from_civil(year, month, 1);
-    let (next_year, next_month) = if month == 12 {
-        (year + 1, 1)
-    } else {
-        (year, month + 1)
-    };
-    let end_day = days_from_civil(next_year, next_month, 1);
-    (start_day.saturating_mul(DAY_MS), end_day.saturating_mul(DAY_MS))
+    let cycle_ms = OLYMPIAD_CYCLE_DAYS.saturating_mul(DAY_MS);
+    let start = epoch_ms.div_euclid(cycle_ms).saturating_mul(cycle_ms);
+    (start, start.saturating_add(cycle_ms))
 }
 
 /// Computes point transfer `(delta, winner_after, loser_after)` for a match result.
@@ -637,16 +617,21 @@ mod tests {
         assert!(olympiad_queue_can_start(5, false, OLYMPIAD_MIN_PARTICIPANTS));
         assert!(olympiad_queue_can_start(2, true, OLYMPIAD_MIN_PARTICIPANTS));
         assert!(!olympiad_queue_can_start(1, true, OLYMPIAD_MIN_PARTICIPANTS));
-        // Feb 2024 (leap year, 29 days)
-        let (feb24_s, feb24_e) = olympiad_month_bounds_utc(days_from_civil(2024, 2, 15) * 86_400_000);
-        assert_eq!((feb24_e - feb24_s) / 86_400_000, 29);
-        // Feb 2025 (non-leap year, 28 days)
-        let (feb25_s, feb25_e) = olympiad_month_bounds_utc(days_from_civil(2025, 2, 15) * 86_400_000);
-        assert_eq!((feb25_e - feb25_s) / 86_400_000, 28);
-        // Dec 2026 -> Jan 2027 rollover (31 days)
-        let (dec_s, dec_e) = olympiad_month_bounds_utc(days_from_civil(2026, 12, 31) * 86_400_000 + 3_600_000);
-        assert_eq!((dec_e - dec_s) / 86_400_000, 31);
-        assert_eq!(dec_e, days_from_civil(2027, 1, 1) * 86_400_000);
+        // Rolling 30-day Olympiad cycle bounds regardless of calendar month length.
+        let feb24_ts = days_from_civil(2024, 2, 15) * 86_400_000;
+        let (feb24_s, feb24_e) = olympiad_month_bounds_utc(feb24_ts);
+        assert_eq!((feb24_e - feb24_s) / 86_400_000, 30);
+        assert!(feb24_s <= feb24_ts && feb24_ts < feb24_e);
+        let feb25_ts = days_from_civil(2025, 2, 15) * 86_400_000;
+        let (feb25_s, feb25_e) = olympiad_month_bounds_utc(feb25_ts);
+        assert_eq!((feb25_e - feb25_s) / 86_400_000, 30);
+        assert!(feb25_s <= feb25_ts && feb25_ts < feb25_e);
+        // Same cycle across mid-cycle timestamp; rolls cleanly at boundary.
+        let dec_ts = days_from_civil(2026, 12, 31) * 86_400_000 + 3_600_000;
+        let (dec_s, dec_e) = olympiad_month_bounds_utc(dec_ts);
+        assert_eq!((dec_e - dec_s) / 86_400_000, 30);
+        assert_eq!(olympiad_month_bounds_utc(dec_e), (dec_e, dec_e + 30 * 86_400_000));
+        assert_eq!(olympiad_month_bounds_utc(dec_e - 1), (dec_s, dec_e));
 
         assert_eq!(olympiad_point_exchange(40), (false, 40, 40_000));
         assert_eq!(olympiad_point_exchange(41), (true, 41, 41_000));

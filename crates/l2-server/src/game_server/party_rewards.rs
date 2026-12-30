@@ -24,9 +24,11 @@ use l2_cold_world_core::rewards::{
 };
 use l2_hot_combat_core::distance_2d;
 use l2_hot_world_core::FLAG_ALIVE;
+use l2_c4_rules_core::{
+    evaluate_kill_reward_eligibility, KillRewardCandidate, KILL_REWARD_3D_RANGE_SQ,
+};
 use l2_party_core::{
     shares_for_levels_with_rate_and_rng, PARTY_QUEST_MAX_HEIGHT_DIFFERENCE, PARTY_QUEST_RADIUS,
-    is_within_party_reward_radius,
 };
 use l2_progression_verified::resolve_exp_progression;
 
@@ -82,7 +84,9 @@ fn reward_participants(
     let Some(npc_snap) = state.hot_world.get_entity(npc_id) else {
         return Vec::new();
     };
-    let mut out = Vec::with_capacity(candidate_members.len());
+    let mut entries: Vec<(u64, i64, i32, KillRewardCandidate)> =
+        Vec::with_capacity(candidate_members.len());
+    let mut killer_pos: Option<usize> = None;
     for member in candidate_members {
         let Some(&conn_id) = state.char_to_conn.get(&member) else {
             continue;
@@ -102,16 +106,53 @@ fn reward_participants(
         let Some(snap) = state.hot_world.get_entity(member as u32) else {
             continue;
         };
-        if (snap.flags & FLAG_ALIVE) == 0 {
-            continue;
-        }
         let dx = f64::from(snap.x) - f64::from(npc_snap.x);
         let dy = f64::from(snap.y) - f64::from(npc_snap.y);
         let dz = f64::from(snap.z) - f64::from(npc_snap.z);
-        if !is_within_party_reward_radius(dx, dy, dz) {
+        let d2 = dx * dx + dy * dy + dz * dz;
+        if !d2.is_finite() || d2 >= KILL_REWARD_3D_RANGE_SQ {
             continue;
         }
-        out.push((conn_id, member, actor.level.max(1)));
+        let level = actor.level.max(1);
+        let cand = KillRewardCandidate {
+            level: i64::from(level),
+            alive: (snap.flags & FLAG_ALIVE) != 0,
+            in_world: true,
+            dx,
+            dy,
+            dz,
+        };
+        if member == killer_char {
+            killer_pos = Some(entries.len());
+        }
+        entries.push((conn_id, member, level, cand));
+    }
+    let Some(kpos) = killer_pos else {
+        return Vec::new();
+    };
+    let killer_cand = entries[kpos].3;
+    let mut party_entry_indexes = Vec::with_capacity(entries.len().saturating_sub(1));
+    let mut party_cands = Vec::with_capacity(entries.len().saturating_sub(1));
+    for (idx, entry) in entries.iter().enumerate() {
+        if idx != kpos {
+            party_entry_indexes.push(idx);
+            party_cands.push(entry.3);
+        }
+    }
+    let (eligible, _, elig_party, _) =
+        evaluate_kill_reward_eligibility(true, killer_cand, &party_cands);
+    if !eligible {
+        return Vec::new();
+    }
+    let mut out = Vec::with_capacity(1 + elig_party.len());
+    let mut pi = 0usize;
+    for (idx, &(conn_id, member, level, _)) in entries.iter().enumerate() {
+        if idx == kpos {
+            out.push((conn_id, member, level));
+        } else if elig_party.get(pi).is_some_and(|&pidx| party_entry_indexes[pidx] == idx) {
+            out.push((conn_id, member, level));
+            pi += 1;
+        }
     }
     out
 }
@@ -407,6 +448,7 @@ pub(super) fn grant_party_kill_experience(
             state,
             member_conn,
             &ch_before,
+            new_level,
             accepted_exp,
             outbound,
         );
@@ -533,6 +575,7 @@ mod tests {
             race: String::new(),
             undead: false,
             passive_damage_modifiers: Default::default(),
+            passive_abnormal_mods: Default::default(),
         }
     }
 
@@ -1118,8 +1161,8 @@ mod tests {
     #[test]
     fn party_kill_washes_karma_per_member_from_accepted_exp() {
         // Level-20 members vs a level-20 mob with template EXP 1.0: acquired base
-        // = 20^2 * 1.0 = 400; 2-member bonus 1.3 -> 260 EXP / 1 SP each. Karma
-        // wash = floor(260/260) = 1 per member.
+        // = 20^2 * 1.0 = 400; 2-member bonus 1.3 -> 260 EXP / 1 SP each.
+        // Lv 20 karma wash = floor((260 / 5.124704707) / 15.0) = 3 per member.
         let mut f = fixture_with_mob(&[20, 20], &[0, 0], crate::config::C4_MAX_LEVEL, 20, 1.0, 1);
         {
             let mut st = f.store.lock().unwrap();
@@ -1143,10 +1186,10 @@ mod tests {
             let b = st.character_by_id(f.chars[1]).unwrap();
             assert_eq!(a.level, 20);
             assert_eq!(a.exp, 260, "A accepted its full 260 share");
-            assert_eq!(a.karma, 4, "A washed 1 karma from 260 accepted EXP");
+            assert_eq!(a.karma, 2, "A washed 3 karma from 260 accepted EXP at lv 20");
             assert_eq!(b.level, 20);
             assert_eq!(b.exp, 260, "B accepted its full 260 share");
-            assert_eq!(b.karma, 2, "B washed 1 karma from 260 accepted EXP");
+            assert_eq!(b.karma, 0, "B washed 3 karma from 260 accepted EXP at lv 20");
             assert_eq!(a.sp + b.sp, 1, "1 SP remainder conserved between A and B");
             let earned = earned_messages(&out);
             assert_eq!(earned.len(), 2, "{earned:?}");

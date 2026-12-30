@@ -1958,7 +1958,7 @@
       "name": "Vampire Wizard",
       "title": "",
       "level": 73,
-      "hostile": false
+      "hostile": true
     },
     "base": {
       "str": 40,
@@ -2019,7 +2019,7 @@
       "name": "Vampire Wizard",
       "title": "",
       "level": 73,
-      "hostile": false
+      "hostile": true
     },
     "base": {
       "str": 40,

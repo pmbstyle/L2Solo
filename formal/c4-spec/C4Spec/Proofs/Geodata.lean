@@ -740,7 +740,7 @@ theorem siegeAreaContains_iff (b : Box3) (edges : List Edge) (hasPolygon : Bool)
 
 theorem giranArenaInside_iff (x y z : Rat) :
     giranArenaInside x y z = true ↔
-      72496 ≤ x ∧ x ≤ 73472 ∧ 142272 ≤ y ∧ y ≤ 143248 ∧ -3800 ≤ z ∧ z ≤ -3600 := by
+      72496 ≤ x ∧ x ≤ 73472 ∧ 142272 ≤ y ∧ y ≤ 143248 ∧ -3850 ≤ z ∧ z ≤ -3350 := by
   unfold giranArenaInside giranArenaBox
   rw [box3Contains_iff]
 

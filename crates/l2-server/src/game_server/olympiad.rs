@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::io;
 use std::sync::{Arc, Mutex};
 
+use l2_c4_protocol::ex_responses::{encode_ex_hero_list, HeroListEntry};
 use l2_c4_protocol::game_responses::{
     encode_action_failed, encode_console_text, encode_observation_mode, encode_observation_return,
     encode_revive, encode_teleport_to_location, ConsoleParam,
@@ -690,7 +691,7 @@ fn verify_talk_npc_distance(
     Ok(actor.char_id)
 }
 
-fn build_noblesse_skill_specs(world_data: &LoadedWorldData) -> Vec<NewSkillSpec> {
+pub(super) fn build_noblesse_skill_specs(world_data: &LoadedWorldData) -> Vec<NewSkillSpec> {
     NOBLESSE_SKILL_IDS
         .iter()
         .map(|&id| {
@@ -770,24 +771,37 @@ pub(super) fn grant_noblesse_if_eligible(
         )?
     };
     if granted && noblesse_available_on_class(true, true, false) {
-        state.sim.olympiad.noblesse_chars.insert(char_id);
-        let learned: Vec<(i32, i32, bool)> = store
-            .lock()
-            .ok()
-            .map(|st| st.skills_for_character(char_id))
-            .unwrap_or_default();
-        if let Some(session) = state.sessions.get_mut(&conn_id) {
-            for &(sid, lvl, passive) in &learned {
-                session.known_skills.insert(sid, (lvl, passive));
-            }
-        }
-        let skills_pkt = build_skills_list_packet(&learned, &[]);
-        queue_send(&mut state.sessions, conn_id, &skills_pkt, outbound);
-        refresh_actor_equipment_and_stats(
-            world_data, store, state, conn_id, true, true, true, outbound,
-        );
+        notify_noblesse_granted(world_data, store, state, conn_id, char_id, outbound);
     }
     Ok((eligible, granted))
+}
+
+/// Refreshes in-memory noblesse cache, known skills, `SkillsList`, and actor stats
+/// after an atomic `olympiad_nobles.is_noblesse = 1` commit.
+pub(super) fn notify_noblesse_granted(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    char_id: i64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    state.sim.olympiad.noblesse_chars.insert(char_id);
+    let learned: Vec<(i32, i32, bool)> = store
+        .lock()
+        .ok()
+        .map(|st| st.skills_for_character(char_id))
+        .unwrap_or_default();
+    if let Some(session) = state.sessions.get_mut(&conn_id) {
+        for &(sid, lvl, passive) in &learned {
+            session.known_skills.insert(sid, (lvl, passive));
+        }
+    }
+    let skills_pkt = build_skills_list_packet(&learned, &[]);
+    queue_send(&mut state.sessions, conn_id, &skills_pkt, outbound);
+    refresh_actor_equipment_and_stats(
+        world_data, store, state, conn_id, true, true, true, outbound,
+    );
 }
 
 fn render_manager_html(
@@ -921,6 +935,54 @@ fn render_monument_html(
     out
 }
 
+fn build_hero_list_packet(store: &Arc<Mutex<WorldStore>>) -> Result<Vec<u8>, String> {
+    let st = store
+        .lock()
+        .map_err(|_| "store lock poisoned".to_string())?;
+    let heroes = st
+        .list_heroes()
+        .map_err(|e| format!("list heroes failed: {e}"))?;
+    let rows: Vec<(String, i32, String, i32, String, i32, i32)> = heroes
+        .into_iter()
+        .map(|h| {
+            let clan = st
+                .character_by_id(h.char_id)
+                .filter(|c| c.clan_id > 0)
+                .and_then(|c| st.clan_by_id(c.clan_id));
+            let (clan_name, clan_crest_id, ally_name, ally_crest_id) = match clan {
+                Some(c) => (c.name, c.crest_id, c.ally_name, c.ally_crest_id),
+                None => (String::new(), 0, String::new(), 0),
+            };
+            (
+                h.char_name,
+                h.class_id as i32,
+                clan_name,
+                clan_crest_id,
+                ally_name,
+                ally_crest_id,
+                i32::try_from(h.win_count.max(0)).unwrap_or(i32::MAX),
+            )
+        })
+        .collect();
+    let entries: Vec<HeroListEntry<'_>> = rows
+        .iter()
+        .map(
+            |(name, class_id, clan_name, clan_crest_id, ally_name, ally_crest_id, count)| {
+                HeroListEntry {
+                    name,
+                    class_id: *class_id,
+                    clan_name,
+                    clan_crest_id: *clan_crest_id,
+                    ally_name,
+                    ally_crest_id: *ally_crest_id,
+                    count: *count,
+                }
+            },
+        )
+        .collect();
+    Ok(encode_ex_hero_list(&entries))
+}
+
 /// Custom NPC greeting for `8688` (Grand Olympiad Manager) and `8690` (Monument of Heroes).
 pub(super) fn on_npc_talk_olympiad(
     store: &Arc<Mutex<WorldStore>>,
@@ -968,7 +1030,7 @@ pub(super) fn handle_bypass_olympiad(
         };
         if let Some(spec) = state.sim.olympiad.spectators.remove(&char_id) {
             queue_send(&mut state.sessions, conn_id, &encode_ex_olympiad_match_end(), outbound);
-            if spec.observation_mode || action == "observe-end" {
+            if spec.observation_mode {
                 let ret_pkt = encode_observation_return(spec.return_pos.0, spec.return_pos.1, spec.return_pos.2);
                 queue_send(&mut state.sessions, conn_id, &ret_pkt, outbound);
             }
@@ -1079,7 +1141,16 @@ pub(super) fn handle_bypass_olympiad(
             send_olympiad_html(state, conn_id, npc_obj, html, outbound);
             return;
         }
-        "heroes" => Ok(String::new()),
+        "heroes" => {
+            match build_hero_list_packet(&runtime.store) {
+                Ok(pkt) => queue_send(&mut state.sessions, conn_id, &pkt, outbound),
+                Err(err) => {
+                    eprintln!("l2-server: olympiad ExHeroList failed: {err}");
+                    queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+                }
+            }
+            Ok(String::new())
+        }
         "register-classed" | "register-nonclassed" => {
             let classed = action == "register-classed";
             handle_register(
@@ -1576,7 +1647,7 @@ fn teleport_olympiad_actor(
                 )
             })
             .unwrap_or_default();
-        let pkt = encode_teleport_to_location(entity_id as i32, dest.0, dest.1, dest.2, dest.3);
+        let pkt = encode_teleport_to_location(entity_id as i32, dest.0, dest.1, dest.2, false);
         broadcast_to_player_and_viewers(state, conn_id, &pkt, outbound);
         for door_id in old_doors.into_iter().chain(old_ch_doors) {
             let del_door = super::encode_delete_ob(door_id as i32);
@@ -5018,5 +5089,168 @@ mod tests {
                 .any(|i| i.id == circlet_oid),
             "Wings of Destiny Circlet (6842) must remain destroyable"
         );
+    }
+
+    #[test]
+    fn monument_heroes_emits_ex_hero_list_with_clan_and_empty_control() {
+        use l2_c4_protocol::PacketReader;
+
+        let (_dir, runtime) = super::super::clan::tests::setup_clan_runtime("hero_list_2c4b");
+        let mut state = runtime.state.lock().unwrap();
+        let (a, b) = {
+            let mut st = runtime.store.lock().unwrap();
+            let mk = |st: &mut WorldStore, acc: &str, name: &str| {
+                st.ensure_account(acc, "pw").unwrap();
+                st.create_character(crate::persistence::NewCharacterSpec {
+                    username: acc.into(),
+                    name: name.into(),
+                    class_id: 88,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 78,
+                    hp: 3000.0,
+                    max_hp: 3000.0,
+                    mp: 1000.0,
+                    max_mp: 1000.0,
+                    cp: 1000.0,
+                    max_cp: 1000.0,
+                    loc_x: 0,
+                    loc_y: 0,
+                    loc_z: 0,
+                    starter_items: vec![],
+                    starter_skills: vec![],
+                    starter_shortcuts: vec![],
+                })
+                .unwrap()
+            };
+            let ca = mk(&mut st, "headless_hl1", "HeroAlpha");
+            let cb = mk(&mut st, "headless_hl2", "HeroBeta");
+            for (conn, ch) in [(1_u64, &ca), (2_u64, &cb)] {
+                let mut sess = ConnSession::new([0; 8]);
+                sess.phase = ConnPhase::InWorld;
+                sess.actor = Some(
+                    super::super::packets::build_user_info_and_view_with_stats(
+                        ch,
+                        &runtime.world_data,
+                        0,
+                        true,
+                    )
+                    .1,
+                );
+                state.sessions.insert(conn, sess);
+                state.char_to_conn.insert(ch.id, conn);
+                let _ = state.hot_world.upsert_entity(EntitySpec {
+                    entity_id: ch.id as u32,
+                    flags: FLAG_ALIVE | l2_hot_world_core::FLAG_REAL_PLAYER,
+                    hp: 3000.0,
+                    max_hp: 3000.0,
+                    mp: 1000.0,
+                    max_mp: 1000.0,
+                    cp: 1000.0,
+                    max_cp: 1000.0,
+                    x: 0.0,
+                    y: 0.0,
+                    z: 0.0,
+                    move_speed: 120.0,
+                    hp_regen: 1.0,
+                    mp_regen: 1.0,
+                    cp_regen: 1.0,
+                    aggro_radius: 0.0,
+                    aggro_eligible_at_ms: 0,
+                    lod_tier: 0,
+                });
+            }
+            (ca.id, cb.id)
+        };
+        let mon_tpl = Arc::clone(
+            runtime
+                .world_data
+                .npc_templates
+                .get(&MONUMENT_OF_HEROES_NPC_ID)
+                .expect("monument template"),
+        );
+        let mon_obj = spawn_oly_npc(&mut state, mon_tpl, 0.0, 0.0, 0.0);
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(super::super::npc_dialog::ActiveNpcTalk {
+            self_id: MONUMENT_OF_HEROES_NPC_ID,
+            object_id: mon_obj,
+            name: "Monument of Heroes".into(),
+            title: String::new(),
+        });
+
+        let extract_ex_23 = |cmds: &[OutboundCmd], cid: u64| -> Vec<Vec<u8>> {
+            cmds.iter()
+                .filter_map(|c| match c {
+                    OutboundCmd::Send(id, f) if *id == cid => {
+                        l2_c4_protocol::unframe_body(f).ok().filter(|b| {
+                            b.len() >= 3 && b[0] == 0xfe && u16::from_le_bytes([b[1], b[2]]) == 0x0023
+                        }).map(|b| b.to_vec())
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+
+        // Empty control: no heroes yet -> count == 0 and exact 8-byte checksum zero-padding.
+        let assert_checksum_pad = |r: &mut PacketReader<'_>| {
+            let off = r.offset();
+            let aligned4 = (off + 3) & !3;
+            let expected_total = aligned4 + 4 + ((aligned4 + 4) % 8);
+            assert_eq!(expected_total % 8, 0);
+            assert_eq!(off + r.remaining(), expected_total);
+            let rem = r.remaining();
+            assert!(r.read_b(rem).unwrap().iter().all(|&b| b == 0));
+        };
+        let mut out = Vec::new();
+        handle_bypass_olympiad(&runtime, &mut state, 1, &["olympiad", "heroes"], &mut out);
+        let empty = extract_ex_23(&out, 1).into_iter().next().expect("empty 0xfe:0x23");
+        let mut r = PacketReader::new(&empty);
+        assert_eq!(r.read_h().unwrap(), 0x0023);
+        assert_eq!(r.read_d().unwrap(), 0);
+        assert_checksum_pad(&mut r);
+
+        // Positive control: win 5 real Olympiad matches, settle cycle -> ExHeroList carries clan & wins.
+        {
+            let mut st = runtime.store.lock().unwrap();
+            let _c = st.create_clan("HeroClan", a).unwrap();
+            let nb = NoblesseParams::default();
+            let now = 1_700_000_000_000_i64;
+            st.grant_noblesse_atomic(&nb, a, 88, "HeroAlpha", 78, true, true, &[], now).unwrap();
+            st.grant_noblesse_atomic(&nb, b, 88, "HeroBeta", 78, true, true, &[], now).unwrap();
+            for i in 0..5_i64 {
+                st.settle_olympiad_match_atomic(1, "classed", a, b, Some(a), 5, now + i, now + i + 1)
+                    .unwrap();
+            }
+            let _ = st
+                .settle_olympiad_cycle_atomic(&OlympiadParams::default(), now + 1000)
+                .unwrap();
+        }
+        out.clear();
+        handle_bypass_olympiad(&runtime, &mut state, 1, &["olympiad", "heroes"], &mut out);
+        let pkt = extract_ex_23(&out, 1).into_iter().next().expect("populated 0xfe:0x23");
+        let mut r = PacketReader::new(&pkt);
+        assert_eq!(r.read_h().unwrap(), 0x0023);
+        assert_eq!(r.read_d().unwrap(), 1);
+        assert_eq!(r.read_s().unwrap(), "HeroAlpha");
+        assert_eq!(r.read_d().unwrap(), 88);
+        assert_eq!(r.read_s().unwrap(), "HeroClan");
+        let _crest = r.read_d().unwrap();
+        assert_eq!(r.read_s().unwrap(), "");
+        assert_eq!(r.read_d().unwrap(), 0);
+        assert_eq!(r.read_d().unwrap(), 1);
+        assert_eq!(pkt.len() % 8, 0);
+
+        // Negative control: wrong NPC rejects without emitting 0xfe:0x23.
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(super::super::npc_dialog::ActiveNpcTalk {
+            self_id: GRAND_OLYMPIAD_MANAGER_NPC_ID,
+            object_id: mon_obj,
+            name: "Grand Olympiad Manager".into(),
+            title: String::new(),
+        });
+        out.clear();
+        handle_bypass_olympiad(&runtime, &mut state, 1, &["olympiad", "heroes"], &mut out);
+        assert!(extract_ex_23(&out, 1).is_empty());
     }
 }

@@ -1673,7 +1673,7 @@ fn q229_rows(ctx: &SecondProfContext) -> Vec<Q229Row> {
 }
 
 fn q229_eligible(ctx: &SecondProfContext) -> bool {
-    ctx.level >= 39 && matches!(ctx.class_id, 11 | 4 | 32)
+    ctx.level >= 38 && matches!(ctx.class_id, 11 | 4 | 32)
 }
 
 fn q229_client_condition(ctx: &SecondProfContext) -> i32 {

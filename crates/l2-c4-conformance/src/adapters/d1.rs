@@ -23,13 +23,14 @@ use l2_cold_world_core::karma::{
     c4_karma_wash_for_experience, death_karma_wash, karma_lost_for_experience,
 };
 use l2_cold_world_core::pk_drop::{
-    pk_death_drop_allowed, pk_drop_configured_chance, pk_drop_enabled, pk_drop_item_chance,
-    roll_pk_drop_plan, PkDeathDropContext, PkDropCandidate, PkDropItemInfo,
+    c4_pk_drop_configured_chance, pk_death_drop_allowed, pk_drop_enabled,
+    pk_drop_karma_item_chance, roll_pk_drop_plan_for_karma, PkDeathDropContext, PkDropCandidate,
+    PkDropItemInfo,
 };
 use l2_cold_world_core::resurrect::{
-    clamp_pet_recovery_percent, death_restoration, mass_resurrect_targets,
-    pet_resurrect_recovery_percent, pet_revive_restored_exp, resurrect_base_power,
-    resurrect_recovery_percent, resurrect_skill_uses_wit, DeathEntitlement, MassResurrectCandidate,
+    c4_resurrect_recovery_percent, clamp_pet_recovery_percent, death_restoration,
+    mass_resurrect_targets, pet_resurrect_recovery_percent, pet_revive_restored_exp,
+    resurrect_base_power, resurrect_skill_uses_wit, DeathEntitlement, MassResurrectCandidate,
     MassResurrectCaster,
 };
 use l2_cold_world_core::rewards::{
@@ -1814,16 +1815,20 @@ fn death_karma_item_drop(vector: &Value) -> Outcome {
             let Some(configured) = jf(inputs, "configured") else {
                 return Outcome::Unsupported("dropChance needs configured".to_string());
             };
-            let actual = pk_drop_configured_chance(configured);
+            let actual = c4_pk_drop_configured_chance(configured);
             match jf(expected, "dropChance") {
                 Some(exp) => cmp_f("dropChance", exp, actual, &mut diffs),
                 None => return Outcome::Unsupported("expected dropChance missing".to_string()),
             }
         }
         "chance" | "itemChance" => {
-            let actual = pk_drop_item_chance(
+            let karma = ji(inputs, "karma").unwrap_or(3000) as i32;
+            let battlefield = jbool(inputs, "battlefield").unwrap_or(false);
+            let actual = pk_drop_karma_item_chance(
+                karma,
                 jbool(inputs, "equipped").unwrap_or(false),
                 jbool(inputs, "isWeapon").unwrap_or(false),
+                battlefield,
             );
             match jf(expected, "chance") {
                 Some(exp) => cmp_f("chance", exp, actual, &mut diffs),
@@ -1894,8 +1899,10 @@ fn death_karma_item_drop(vector: &Value) -> Outcome {
             let Some(drop_chance) = jf(inputs, "dropChance") else {
                 return Outcome::Unsupported("rollPlan needs dropChance".to_string());
             };
+            let karma = ji(inputs, "karma").unwrap_or(3000) as i32;
+            let battlefield = jbool(inputs, "battlefield").unwrap_or(false);
             let mut rng = SliceRng::new(&rolls, 0.0);
-            let picks = roll_pk_drop_plan(&candidates, drop_chance, &mut rng);
+            let picks = roll_pk_drop_plan_for_karma(&candidates, karma, battlefield, drop_chance, &mut rng);
             match expected.get("picks") {
                 Some(exp) => cmp_val("picks", exp, &json!(picks), &mut diffs),
                 None => return Outcome::Unsupported("expected picks missing".to_string()),
@@ -2754,12 +2761,12 @@ fn resurrect_skill_recovery(vector: &Value) -> Outcome {
             "no resurrection base power for skill {skill_id} level {skill_level}"
         ));
     };
-    let Some(recovery) = resurrect_recovery_percent(
+    let Some(recovery) = c4_resurrect_recovery_percent(
         skill_id as u32,
         skill_level.max(0) as u32,
         caster_wit as i32,
     ) else {
-        return Outcome::Unsupported("resurrect_recovery_percent returned None".to_string());
+        return Outcome::Unsupported("c4_resurrect_recovery_percent returned None".to_string());
     };
     let wit_scoped = resurrect_skill_uses_wit(skill_id as u32);
     let mut diffs = Vec::new();
@@ -2851,7 +2858,7 @@ fn resurrect_mass(vector: &Value) -> Outcome {
     ) else {
         return Outcome::Unsupported("mass restore needs skillId/skillLevel/casterWit".to_string());
     };
-    let Some(recovery) = resurrect_recovery_percent(
+    let Some(recovery) = c4_resurrect_recovery_percent(
         skill_id as u32,
         skill_level.max(0) as u32,
         caster_wit as i32,
@@ -3807,11 +3814,12 @@ fn karma_exp_wash(vector: &Value) -> Outcome {
         return Outcome::Unsupported("exp_wash needs path".to_string());
     };
     let pvp_zone = inputs.get("context").and_then(|c| jbool(c, "pvpZone"));
-    let wash = c4_karma_wash_for_experience(exp);
-    let lost = i64::from(karma_lost_for_experience(karma_held as i32, exp));
+    let level = ji(inputs, "level").unwrap_or(1) as i32;
+    let wash = c4_karma_wash_for_experience(exp, level);
+    let lost = i64::from(karma_lost_for_experience(karma_held as i32, exp, level));
     let applied = match path {
         "death_exp_loss" => match pvp_zone {
-            Some(flag) => i64::from(death_karma_wash(karma_held as i32, exp, flag)),
+            Some(flag) => i64::from(death_karma_wash(karma_held as i32, exp, level, flag)),
             None => lost,
         },
         "exp_gain" => lost,
@@ -4681,12 +4689,15 @@ fn pet_xp_rates_and_caps(vector: &Value) -> Outcome {
     let Some(table) = tables.get(&npc_id) else {
         return Outcome::Unsupported(format!("pet.xp_rates_and_caps: no table for npcId {npc_id}"));
     };
-    let out = l2_c4_rules_core::pet_rules::apply_pet_xp_rates_and_caps(
+    let out = l2_c4_rules_core::pet_rules::apply_pet_xp_gain_f64(
         table,
         exp,
         sp,
+        exp.max(0) as f64,
+        sp.max(0) as f64,
         jf(inputs, "expRate").unwrap_or(1.0),
         jf(inputs, "spRate").unwrap_or(1.0),
+        1.0,
     );
     let mut diffs = Vec::new();
     for (key, actual) in [

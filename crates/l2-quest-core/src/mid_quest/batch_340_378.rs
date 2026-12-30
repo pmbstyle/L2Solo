@@ -28,6 +28,8 @@ fn step_with(
         variables,
         preserve_live_vars: false,
         pk: None,
+        promote_class_to: None,
+        grant_noblesse: false,
     }
 }
 
@@ -37,6 +39,14 @@ fn vars_with(ctx: &MidQuestContext, updates: &[(&str, &str)]) -> BTreeMap<String
         vars.insert((*k).to_owned(), (*v).to_owned());
     }
     vars
+}
+
+pub fn reward_items(id: i32) -> Vec<i32> {
+    match id {
+        364 => vec![ADENA_ITEM_ID, Q364_ECHO],
+        378 => vec![ADENA_ITEM_ID, 846, 847, 848, 879, 890, 909, 910],
+        _ => Vec::new(),
+    }
 }
 
 pub fn meta(id: i32) -> Option<MidQuestMeta> {
@@ -593,7 +603,7 @@ const Q350_META: MidQuestMeta = MidQuestMeta {
     name: "Enhance Your Weapon",
     npcs: &[Q350_JUREK, Q350_GIDEON, Q350_WINONIN],
     start_npcs: &[Q350_JUREK, Q350_GIDEON, Q350_WINONIN],
-    kill_npcs: &[],
+    kill_npcs: crate::soul_crystal::SOUL_CRYSTAL_MOBS,
     quest_items: &[],
     quest_spawns: &[],
     has_on_kill: false,

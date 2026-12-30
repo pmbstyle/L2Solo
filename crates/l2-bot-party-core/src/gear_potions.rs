@@ -1609,32 +1609,25 @@ pub struct PotionSpec {
     pub effect: Option<&'static str>,
 }
 
-pub const POTIONS: [PotionSpec; 5] = [
+pub const POTIONS: [PotionSpec; 4] = [
     PotionSpec {
         self_id: 1060,
         name: "Lesser Healing Potion",
-        heal: 112.0,
+        heal: 40.0,
         hot: true,
         effect: Some("lesser_healing_potion"),
     },
     PotionSpec {
-        self_id: 727,
-        name: "Healing Potion",
-        heal: 336.0,
-        hot: true,
-        effect: Some("healing_potion"),
-    },
-    PotionSpec {
         self_id: 1061,
         name: "Healing Potion",
-        heal: 336.0,
+        heal: 120.0,
         hot: true,
         effect: Some("healing_potion"),
     },
     PotionSpec {
         self_id: 1539,
         name: "Greater Healing Potion",
-        heal: 700.0,
+        heal: 250.0,
         hot: true,
         effect: Some("greater_healing_potion"),
     },
@@ -1647,17 +1640,17 @@ pub const POTIONS: [PotionSpec; 5] = [
     },
 ];
 
-// HoT potions sorted by `heal` descending, preserving JS stable sort order:
-// Greater (1539, 700), Healing (727, 336), Healing (1061, 336), Lesser (1060, 112).
-const HOT_STRONGEST_FIRST: [usize; 4] = [3, 1, 2, 0];
-const QUICK_POTION_INDEX: usize = 4;
+// HoT potions sorted by `heal` descending:
+// Greater (1539, 250), Healing (1061, 120), Lesser (1060, 40).
+const HOT_STRONGEST_FIRST: [usize; 3] = [2, 1, 0];
+const QUICK_POTION_INDEX: usize = 3;
 
 pub const MELEE_USE_HP_RATIO: f64 = 0.35;
 pub const RANGED_USE_HP_RATIO: f64 = 0.25;
 pub const QUICK_USE_HP_RATIO: f64 = 0.12;
 pub const DESIRED_HP_RATIO: f64 = 0.65;
-pub const HOT_TICKS: u32 = 7;
-pub const HOT_TICK_MS: f64 = 2000.0;
+pub const HOT_TICKS: u32 = 5;
+pub const HOT_TICK_MS: f64 = 3000.0;
 pub const HOT_MS: f64 = (HOT_TICKS as f64) * HOT_TICK_MS;
 
 #[inline]
@@ -1692,7 +1685,7 @@ pub fn potion_index_by_self_id(self_id: i32) -> Option<usize> {
 pub fn kept_amounts(
     purchase_self_id: i32,
     target_amount: f64,
-    held_by_potion: [f64; 5],
+    held_by_potion: [f64; 4],
     include_emergency: bool,
 ) -> Vec<(i32, f64)> {
     let minimum_heal = potion_index_by_self_id(purchase_self_id)
@@ -1790,7 +1783,7 @@ pub fn compute_restock_plan(
 }
 
 pub fn select_potion_index(
-    held_by_potion: [f64; 5],
+    held_by_potion: [f64; 4],
     hp: f64,
     max_hp: f64,
     role: &str,
@@ -2224,39 +2217,39 @@ mod tests {
 
         // Above melee threshold -> None
         assert_eq!(
-            select_potion_index([2.0, 0.0, 0.0, 0.0, 0.0], 36.0, 100.0, "dps", false, false, false, false),
+            select_potion_index([2.0, 0.0, 0.0, 0.0], 36.0, 100.0, "dps", false, false, false, false),
             None
         );
         // At melee threshold -> 1060 (idx 0)
         assert_eq!(
-            select_potion_index([2.0, 0.0, 0.0, 0.0, 0.0], 35.0, 100.0, "dps", false, false, false, false),
+            select_potion_index([2.0, 0.0, 0.0, 0.0], 35.0, 100.0, "dps", false, false, false, false),
             Some(0)
         );
-        // Critical HP with Quick Healing Potion (idx 4) -> 1540
+        // Critical HP with Quick Healing Potion (idx 3) -> 1540
         assert_eq!(
-            select_potion_index([0.0, 0.0, 1.0, 0.0, 1.0], 10.0, 100.0, "dps", false, false, false, false),
-            Some(4)
-        );
-        // Large missing HP pool picks smallest sufficient HoT (1539, idx 3)
-        assert_eq!(
-            select_potion_index([1.0, 0.0, 1.0, 1.0, 0.0], 300.0, 2000.0, "tank", false, false, false, false),
+            select_potion_index([0.0, 1.0, 0.0, 1.0], 10.0, 100.0, "dps", false, false, false, false),
             Some(3)
+        );
+        // Large missing HP pool picks smallest sufficient HoT (1539, idx 2)
+        assert_eq!(
+            select_potion_index([1.0, 1.0, 1.0, 0.0], 300.0, 2000.0, "tank", false, false, false, false),
+            Some(2)
         );
 
         // Stock amounts with Infinity target keeps stronger/equal HoT + emergency
-        let kept = kept_amounts(1061, f64::INFINITY, [5.0, 2.0, 3.0, 1.0, 4.0], true);
-        assert_eq!(kept, vec![(1539, 1.0), (727, 2.0), (1061, 3.0), (1540, 4.0)]);
+        let kept = kept_amounts(1061, f64::INFINITY, [5.0, 3.0, 1.0, 4.0], true);
+        assert_eq!(kept, vec![(1539, 1.0), (1061, 3.0), (1540, 4.0)]);
 
-        // Cold effect 7-tick curve
+        // Cold effect 5-tick canonical C4 curve
         let eff = cold_effect_for(0, 1000.0).unwrap();
         assert_eq!(eff.immediate_heal, 0.0);
         assert_eq!(
             eff.hot.unwrap(),
             ColdHotTick {
-                heal: 16.0,
-                remaining: 7,
-                interval_ms: 2000.0,
-                next_at: 3000.0,
+                heal: 8.0,
+                remaining: 5,
+                interval_ms: 3000.0,
+                next_at: 4000.0,
             }
         );
 

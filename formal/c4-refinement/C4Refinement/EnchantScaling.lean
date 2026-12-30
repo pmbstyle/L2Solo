@@ -108,7 +108,7 @@ theorem enchant_bonus_steps_wp (enchant_level : Std.I32) (over_multiplier : Std.
       · rw [h2]; norm_num
       · rw [h3]; norm_num
 
-theorem mul_bounds_lt3 (e : Std.I32) (m : Nat) (hm : 2 ≤ m) (hm10 : m ≤ 10)
+theorem mul_bounds_lt3 (e : Std.I32) (m : Nat) (hm10 : m ≤ 10)
     (hb : -2147483648 ≤ e.val ∧ e.val ≤ 2147483647) (h : e.val.toNat < 3) :
     I64.min ≤ (↑(e.val.toNat) : Int) * (↑m : Int) ∧
       (↑(e.val.toNat) : Int) * (↑m : Int) ≤ I64.max := by
@@ -124,7 +124,7 @@ theorem mul_bounds_lt3 (e : Std.I32) (m : Nat) (hm : 2 ≤ m) (hm10 : m ≤ 10)
   rw [I64.min_eq, I64.max_eq]
   constructor <;> nlinarith
 
-theorem mul_bounds_ge3 (e : Std.I32) (m : Nat) (hm : 2 ≤ m) (hm10 : m ≤ 10)
+theorem mul_bounds_ge3 (e : Std.I32) (m : Nat) (hm10 : m ≤ 10)
     (hb : -2147483648 ≤ e.val ∧ e.val ≤ 2147483647) (h : ¬ e.val.toNat < 3) :
     I64.min ≤ (↑(3 + (e.val.toNat - 3) * 2) : Int) * (↑m : Int) ∧
       (↑(3 + (e.val.toNat - 3) * 2) : Int) * (↑m : Int) ≤ I64.max := by
@@ -142,7 +142,7 @@ theorem mul_bounds_ge3 (e : Std.I32) (m : Nat) (hm : 2 ≤ m) (hm10 : m ≤ 10)
   constructor <;> nlinarith
 
 theorem enchant_bonus_mul_tail (enchant_level : Std.I32) (k : Std.I64) (m : Nat)
-    (hk : k.val = m) (hm : 2 ≤ m) (hm10 : m ≤ 10) :
+    (hk : k.val = m) (hm10 : m ≤ 10) :
     (do let i ← l2_c4_rules_verified.enchant_bonus_steps enchant_level 2#i64
         let i1 ← i * k
         l2_c4_rules_verified.clamp_enchant_bonus_i32 i1) ⦃ r =>
@@ -157,11 +157,11 @@ theorem enchant_bonus_mul_tail (enchant_level : Std.I32) (k : Std.I64) (m : Nat)
     omega
   step as ⟨ i1, hi1 ⟩
   · rw [hi]; unfold C4Spec.Enchant.enchantSteps; rw [hk]; split_ifs with hlt
-    · exact (mul_bounds_lt3 enchant_level m hm hm10 hb hlt).1
-    · exact (mul_bounds_ge3 enchant_level m hm hm10 hb hlt).1
+    · exact (mul_bounds_lt3 enchant_level m hm10 hb hlt).1
+    · exact (mul_bounds_ge3 enchant_level m hm10 hb hlt).1
   · rw [hi]; unfold C4Spec.Enchant.enchantSteps; rw [hk]; split_ifs with hlt
-    · exact (mul_bounds_lt3 enchant_level m hm hm10 hb hlt).2
-    · exact (mul_bounds_ge3 enchant_level m hm hm10 hb hlt).2
+    · exact (mul_bounds_lt3 enchant_level m hm10 hb hlt).2
+    · exact (mul_bounds_ge3 enchant_level m hm10 hb hlt).2
   · have hlo : 0 ≤ i1.val := by
       rw [hi1, hi, hk]
       have h1 : (0:Int) ≤ ((C4Spec.Enchant.enchantSteps enchant_level.val.toNat 2 : Nat) : Int) := by exact_mod_cast Nat.zero_le _
@@ -177,6 +177,7 @@ theorem enchant_bonus_mul_tail (enchant_level : Std.I32) (k : Std.I64) (m : Nat)
     have hval : i1.val.toNat = C4Spec.Enchant.enchantSteps enchant_level.val.toNat 2 * m := by
       omega
     rw [hval]
+
 theorem weapon_enchant_matk_bonus_wp (grade_id : Std.U8) (enchant_level : Std.I32) :
     l2_c4_rules_verified.weapon_enchant_matk_bonus grade_id enchant_level ⦃ r =>
       r.val = (C4Spec.Enchant.weaponEnchantMatkBonus grade_id.val enchant_level.val.toNat : Int) ⦄ := by
@@ -192,51 +193,25 @@ theorem weapon_enchant_matk_bonus_wp (grade_id : Std.U8) (enchant_level : Std.I3
     rw [if_neg h0']
     split
     · simp only [bind_ok]
-      split_ifs with h1 h2
-      · exact enchant_bonus_mul_tail enchant_level 4#i64 4 (by decide) (by decide) (by decide)
-      · exfalso; revert h2; decide
-      · exfalso; revert h1; decide
+      exact enchant_bonus_mul_tail enchant_level 4#i64 4 (by decide) (by decide)
     · simp only [bind_ok]
-      split_ifs with h1 h2
-      · exfalso; revert h1; decide
-      · exact enchant_bonus_mul_tail enchant_level 3#i64 3 (by decide) (by decide) (by decide)
-      · exfalso; revert h2; decide
+      exact enchant_bonus_mul_tail enchant_level 3#i64 3 (by decide) (by decide)
     · simp only [bind_ok]
-      split_ifs with h1 h2
-      · exfalso; revert h1; decide
-      · exact enchant_bonus_mul_tail enchant_level 3#i64 3 (by decide) (by decide) (by decide)
-      · exfalso; revert h2; decide
+      exact enchant_bonus_mul_tail enchant_level 3#i64 3 (by decide) (by decide)
     · simp only [bind_ok]
-      split_ifs with h1 h2
-      · exfalso; revert h1; decide
-      · exact enchant_bonus_mul_tail enchant_level 3#i64 3 (by decide) (by decide) (by decide)
-      · exfalso; revert h2; decide
-    · rename_i h5 h4 h3 h2
+      exact enchant_bonus_mul_tail enchant_level 3#i64 3 (by decide) (by decide)
+    · simp only [bind_ok]
+      exact enchant_bonus_mul_tail enchant_level 2#i64 2 (by decide) (by decide)
+    · rename_i h5 h4 h3 h2 h1
       simp only [bind_ok]
-      have hv5 : ¬ (grade_id.val = 5) := by
-        intro h; apply h5; apply UScalar.eq_of_val_eq
-        have h5n : grade_id.val = 5 := by omega
-        rw [h5n]
-        decide
-      have hv4 : ¬ (grade_id.val = 4) := by
-        intro h; apply h4; apply UScalar.eq_of_val_eq
-        have h4n : grade_id.val = 4 := by omega
-        rw [h4n]
-        decide
-      have hv3 : ¬ (grade_id.val = 3) := by
-        intro h; apply h3; apply UScalar.eq_of_val_eq
-        have h3n : grade_id.val = 3 := by omega
-        rw [h3n]
-        decide
-      have hv2 : ¬ (grade_id.val = 2) := by
-        intro h; apply h2; apply UScalar.eq_of_val_eq
-        have h2n : grade_id.val = 2 := by omega
-        rw [h2n]
-        decide
-      have hv23 : ¬ (grade_id.val = 2 ∨ grade_id.val = 3 ∨ grade_id.val = 4) := by
-        rintro (h | h | h) <;> [exact hv2 h; exact hv3 h; exact hv4 h]
-      simp only [if_neg hv5, if_neg hv23]
-      exact enchant_bonus_mul_tail enchant_level 2#i64 2 (by decide) (by decide) (by decide)
+      have hv5 : grade_id.val ≠ 5 := fun h => h5 (UScalar.eq_of_val_eq (by rw [h]; decide))
+      have hv4 : grade_id.val ≠ 4 := fun h => h4 (UScalar.eq_of_val_eq (by rw [h]; decide))
+      have hv3 : grade_id.val ≠ 3 := fun h => h3 (UScalar.eq_of_val_eq (by rw [h]; decide))
+      have hv2 : grade_id.val ≠ 2 := fun h => h2 (UScalar.eq_of_val_eq (by rw [h]; decide))
+      have hv1 : grade_id.val ≠ 1 := fun h => h1 (UScalar.eq_of_val_eq (by rw [h]; decide))
+      have hv234 : ¬ (grade_id.val = 2 ∨ grade_id.val = 3 ∨ grade_id.val = 4) := by omega
+      simp only [if_neg hv5, if_neg hv234, if_neg hv1]
+      exact enchant_bonus_mul_tail enchant_level 0#i64 0 (by decide) (by decide)
 
 theorem weapon_enchant_matk_bonus_refines (grade_id : Std.U8) (enchant_level : Std.I32) :
     ∀ r, l2_c4_rules_verified.weapon_enchant_matk_bonus grade_id enchant_level = ok r →
@@ -304,12 +279,12 @@ theorem enchant_bonus_cast_mul_tail (enchant_level : Std.I32) (p : Std.I32) (m :
   have hk : i1.val = (m : Int) := by rw [hi1v, hp]
   have hmin : I64.min ≤ i.val * i1.val := by
     rw [hi, hk]; unfold C4Spec.Enchant.enchantSteps; split_ifs with hlt
-    · exact (mul_bounds_lt3 enchant_level m hm hm10 hb hlt).1
-    · exact (mul_bounds_ge3 enchant_level m hm hm10 hb hlt).1
+    · exact (mul_bounds_lt3 enchant_level m hm10 hb hlt).1
+    · exact (mul_bounds_ge3 enchant_level m hm10 hb hlt).1
   have hmax : i.val * i1.val ≤ I64.max := by
     rw [hi, hk]; unfold C4Spec.Enchant.enchantSteps; split_ifs with hlt
-    · exact (mul_bounds_lt3 enchant_level m hm hm10 hb hlt).2
-    · exact (mul_bounds_ge3 enchant_level m hm hm10 hb hlt).2
+    · exact (mul_bounds_lt3 enchant_level m hm10 hb hlt).2
+    · exact (mul_bounds_ge3 enchant_level m hm10 hb hlt).2
   step as ⟨ i2, hi2 ⟩
   have hlo : 0 ≤ i2.val := by
     rw [hi2, hi, hk]
@@ -336,268 +311,63 @@ theorem weapon_enchant_patk_bonus_wp (grade_id weapon_class : Std.U8) (enchant_l
       intro h; apply h0; have := (IScalar.le_equiv _ _).mp h; simpa using this
     rw [if_neg h0']
     split
-    · simp only [bind_ok]
+    · have hc2 : ((2#8#uscalar : Std.U8).val) = 2 := by decide
+      simp only [if_pos hc2]
       split
-      ·
-        have hg5 : ((5#8#uscalar : Std.U8).val) = 5 := by decide
-        simp only [if_pos hg5]
-        have hc2 : ((2#8#uscalar : Std.U8).val) = 2 := by decide
-        simp only [if_pos hc2]
-        have hmul : (5 * 2 : Nat) = 10 := by decide
-        simp only [hmul]
-        step as ⟨ p, hp ⟩
-        exact enchant_bonus_cast_mul_tail enchant_level p 10 (by rw [hp]; norm_num) (by decide) (by decide)
-      ·
-        have hg5 : ((5#8#uscalar : Std.U8).val) = 5 := by decide
-        simp only [if_pos hg5]
-        have hc2 : ¬ ((1#8#uscalar : Std.U8).val = 2) := by decide
-        have hc1 : ((1#8#uscalar : Std.U8).val) = 1 := by decide
-        simp only [if_neg hc2, if_pos hc1]
-        have hmul : (5 + 1 : Nat) = 6 := by decide
-        simp only [hmul]
-        step as ⟨ p, hp ⟩
-        exact enchant_bonus_cast_mul_tail enchant_level p 6 (by rw [hp]; norm_num) (by decide) (by decide)
-      ·
-        rename_i hc2 hc1
+      · simp only [bind_ok]; exact enchant_bonus_mul_tail enchant_level 10#i64 10 (by decide) (by decide)
+      · simp only [bind_ok]; exact enchant_bonus_mul_tail enchant_level 8#i64 8 (by decide) (by decide)
+      · simp only [bind_ok]; exact enchant_bonus_mul_tail enchant_level 6#i64 6 (by decide) (by decide)
+      · simp only [bind_ok]; exact enchant_bonus_mul_tail enchant_level 6#i64 6 (by decide) (by decide)
+      · simp only [bind_ok]; exact enchant_bonus_mul_tail enchant_level 4#i64 4 (by decide) (by decide)
+      · rename_i h5 h4 h3 h2 h1
         simp only [bind_ok]
-        have hg5 : ((5#8#uscalar : Std.U8).val) = 5 := by decide
-        simp only [if_pos hg5]
-        have hc2 : ¬ (weapon_class.val = 2) := by
-          intro h; apply hc2; apply UScalar.eq_of_val_eq
-          have hn : weapon_class.val = 2 := by omega
-          rw [hn]
-          decide
-        have hc1 : ¬ (weapon_class.val = 1) := by
-          intro h; apply hc1; apply UScalar.eq_of_val_eq
-          have hn : weapon_class.val = 1 := by omega
-          rw [hn]
-          decide
-        simp only [if_neg hc2, if_neg hc1]
-        exact enchant_bonus_cast_mul_tail enchant_level (5#i32) 5 (by decide) (by decide) (by decide)
-    · simp only [bind_ok]
+        have hv5 : grade_id.val ≠ 5 := fun h => h5 (UScalar.eq_of_val_eq (by rw [h]; decide))
+        have hv4 : grade_id.val ≠ 4 := fun h => h4 (UScalar.eq_of_val_eq (by rw [h]; decide))
+        have hv3 : grade_id.val ≠ 3 := fun h => h3 (UScalar.eq_of_val_eq (by rw [h]; decide))
+        have hv2 : grade_id.val ≠ 2 := fun h => h2 (UScalar.eq_of_val_eq (by rw [h]; decide))
+        have hv1 : grade_id.val ≠ 1 := fun h => h1 (UScalar.eq_of_val_eq (by rw [h]; decide))
+        have hv23 : ¬ (grade_id.val = 2 ∨ grade_id.val = 3) := by omega
+        simp only [if_neg hv5, if_neg hv4, if_neg hv23, if_neg hv1]
+        exact enchant_bonus_mul_tail enchant_level 0#i64 0 (by decide) (by decide)
+    · have hc2 : ¬ ((1#8#uscalar : Std.U8).val = 2) := by decide
+      have hc1 : ((1#8#uscalar : Std.U8).val) = 1 := by decide
+      simp only [if_neg hc2, if_pos hc1]
       split
-      ·
-        have hg5 : ¬ ((4#8#uscalar : Std.U8).val = 5) := by decide
-        have hg4 : ((4#8#uscalar : Std.U8).val) = 4 := by decide
-        simp only [if_neg hg5, if_pos hg4]
-        have hc2 : ((2#8#uscalar : Std.U8).val) = 2 := by decide
-        simp only [if_pos hc2]
-        have hmul : (4 * 2 : Nat) = 8 := by decide
-        simp only [hmul]
-        step as ⟨ p, hp ⟩
-        exact enchant_bonus_cast_mul_tail enchant_level p 8 (by rw [hp]; norm_num) (by decide) (by decide)
-      ·
-        have hg5 : ¬ ((4#8#uscalar : Std.U8).val = 5) := by decide
-        have hg4 : ((4#8#uscalar : Std.U8).val) = 4 := by decide
-        simp only [if_neg hg5, if_pos hg4]
-        have hc2 : ¬ ((1#8#uscalar : Std.U8).val = 2) := by decide
-        have hc1 : ((1#8#uscalar : Std.U8).val) = 1 := by decide
-        simp only [if_neg hc2, if_pos hc1]
-        have hmul : (4 + 1 : Nat) = 5 := by decide
-        simp only [hmul]
-        step as ⟨ p, hp ⟩
-        exact enchant_bonus_cast_mul_tail enchant_level p 5 (by rw [hp]; norm_num) (by decide) (by decide)
-      ·
-        rename_i hc2 hc1
+      · simp only [bind_ok]; exact enchant_bonus_mul_tail enchant_level 6#i64 6 (by decide) (by decide)
+      · simp only [bind_ok]; exact enchant_bonus_mul_tail enchant_level 5#i64 5 (by decide) (by decide)
+      · simp only [bind_ok]; exact enchant_bonus_mul_tail enchant_level 4#i64 4 (by decide) (by decide)
+      · simp only [bind_ok]; exact enchant_bonus_mul_tail enchant_level 4#i64 4 (by decide) (by decide)
+      · simp only [bind_ok]; exact enchant_bonus_mul_tail enchant_level 2#i64 2 (by decide) (by decide)
+      · rename_i h5 h4 h3 h2 h1
         simp only [bind_ok]
-        have hg5 : ¬ ((4#8#uscalar : Std.U8).val = 5) := by decide
-        have hg4 : ((4#8#uscalar : Std.U8).val) = 4 := by decide
-        simp only [if_neg hg5, if_pos hg4]
-        have hc2 : ¬ (weapon_class.val = 2) := by
-          intro h; apply hc2; apply UScalar.eq_of_val_eq
-          have hn : weapon_class.val = 2 := by omega
-          rw [hn]
-          decide
-        have hc1 : ¬ (weapon_class.val = 1) := by
-          intro h; apply hc1; apply UScalar.eq_of_val_eq
-          have hn : weapon_class.val = 1 := by omega
-          rw [hn]
-          decide
-        simp only [if_neg hc2, if_neg hc1]
-        exact enchant_bonus_cast_mul_tail enchant_level (4#i32) 4 (by decide) (by decide) (by decide)
-    · simp only [bind_ok]
+        have hv5 : grade_id.val ≠ 5 := fun h => h5 (UScalar.eq_of_val_eq (by rw [h]; decide))
+        have hv4 : grade_id.val ≠ 4 := fun h => h4 (UScalar.eq_of_val_eq (by rw [h]; decide))
+        have hv3 : grade_id.val ≠ 3 := fun h => h3 (UScalar.eq_of_val_eq (by rw [h]; decide))
+        have hv2 : grade_id.val ≠ 2 := fun h => h2 (UScalar.eq_of_val_eq (by rw [h]; decide))
+        have hv1 : grade_id.val ≠ 1 := fun h => h1 (UScalar.eq_of_val_eq (by rw [h]; decide))
+        have hv23 : ¬ (grade_id.val = 2 ∨ grade_id.val = 3) := by omega
+        simp only [if_neg hv5, if_neg hv4, if_neg hv23, if_neg hv1]
+        exact enchant_bonus_mul_tail enchant_level 0#i64 0 (by decide) (by decide)
+    · rename_i wc2 wc1
+      have hwc2 : weapon_class.val ≠ 2 := fun h => wc2 (UScalar.eq_of_val_eq (by rw [h]; decide))
+      have hwc1 : weapon_class.val ≠ 1 := fun h => wc1 (UScalar.eq_of_val_eq (by rw [h]; decide))
+      simp only [if_neg hwc2, if_neg hwc1]
       split
-      ·
-        have hg5 : ¬ ((3#8#uscalar : Std.U8).val = 5) := by decide
-        have hg4 : ¬ ((3#8#uscalar : Std.U8).val = 4) := by decide
-        have hg23 : (((3#8#uscalar : Std.U8).val) = 2 ∨ ((3#8#uscalar : Std.U8).val) = 3) := by decide
-        simp only [if_neg hg5, if_neg hg4, if_pos hg23]
-        have hc2 : ((2#8#uscalar : Std.U8).val) = 2 := by decide
-        simp only [if_pos hc2]
-        have hmul : (3 * 2 : Nat) = 6 := by decide
-        simp only [hmul]
-        step as ⟨ p, hp ⟩
-        exact enchant_bonus_cast_mul_tail enchant_level p 6 (by rw [hp]; norm_num) (by decide) (by decide)
-      ·
-        have hg5 : ¬ ((3#8#uscalar : Std.U8).val = 5) := by decide
-        have hg4 : ¬ ((3#8#uscalar : Std.U8).val = 4) := by decide
-        have hg23 : (((3#8#uscalar : Std.U8).val) = 2 ∨ ((3#8#uscalar : Std.U8).val) = 3) := by decide
-        simp only [if_neg hg5, if_neg hg4, if_pos hg23]
-        have hc2 : ¬ ((1#8#uscalar : Std.U8).val = 2) := by decide
-        have hc1 : ((1#8#uscalar : Std.U8).val) = 1 := by decide
-        simp only [if_neg hc2, if_pos hc1]
-        have hmul : (3 + 1 : Nat) = 4 := by decide
-        simp only [hmul]
-        step as ⟨ p, hp ⟩
-        exact enchant_bonus_cast_mul_tail enchant_level p 4 (by rw [hp]; norm_num) (by decide) (by decide)
-      ·
-        rename_i hc2 hc1
+      · simp only [bind_ok]; exact enchant_bonus_mul_tail enchant_level 5#i64 5 (by decide) (by decide)
+      · simp only [bind_ok]; exact enchant_bonus_mul_tail enchant_level 4#i64 4 (by decide) (by decide)
+      · simp only [bind_ok]; exact enchant_bonus_mul_tail enchant_level 3#i64 3 (by decide) (by decide)
+      · simp only [bind_ok]; exact enchant_bonus_mul_tail enchant_level 3#i64 3 (by decide) (by decide)
+      · simp only [bind_ok]; exact enchant_bonus_mul_tail enchant_level 2#i64 2 (by decide) (by decide)
+      · rename_i h5 h4 h3 h2 h1
         simp only [bind_ok]
-        have hg5 : ¬ ((3#8#uscalar : Std.U8).val = 5) := by decide
-        have hg4 : ¬ ((3#8#uscalar : Std.U8).val = 4) := by decide
-        have hg23 : (((3#8#uscalar : Std.U8).val) = 2 ∨ ((3#8#uscalar : Std.U8).val) = 3) := by decide
-        simp only [if_neg hg5, if_neg hg4, if_pos hg23]
-        have hc2 : ¬ (weapon_class.val = 2) := by
-          intro h; apply hc2; apply UScalar.eq_of_val_eq
-          have hn : weapon_class.val = 2 := by omega
-          rw [hn]
-          decide
-        have hc1 : ¬ (weapon_class.val = 1) := by
-          intro h; apply hc1; apply UScalar.eq_of_val_eq
-          have hn : weapon_class.val = 1 := by omega
-          rw [hn]
-          decide
-        simp only [if_neg hc2, if_neg hc1]
-        exact enchant_bonus_cast_mul_tail enchant_level (3#i32) 3 (by decide) (by decide) (by decide)
-    · simp only [bind_ok]
-      split
-      ·
-        have hg5 : ¬ ((2#8#uscalar : Std.U8).val = 5) := by decide
-        have hg4 : ¬ ((2#8#uscalar : Std.U8).val = 4) := by decide
-        have hg23 : (((2#8#uscalar : Std.U8).val) = 2 ∨ ((2#8#uscalar : Std.U8).val) = 3) := by decide
-        simp only [if_neg hg5, if_neg hg4, if_pos hg23]
-        have hc2 : ((2#8#uscalar : Std.U8).val) = 2 := by decide
-        simp only [if_pos hc2]
-        have hmul : (3 * 2 : Nat) = 6 := by decide
-        simp only [hmul]
-        step as ⟨ p, hp ⟩
-        exact enchant_bonus_cast_mul_tail enchant_level p 6 (by rw [hp]; norm_num) (by decide) (by decide)
-      ·
-        have hg5 : ¬ ((2#8#uscalar : Std.U8).val = 5) := by decide
-        have hg4 : ¬ ((2#8#uscalar : Std.U8).val = 4) := by decide
-        have hg23 : (((2#8#uscalar : Std.U8).val) = 2 ∨ ((2#8#uscalar : Std.U8).val) = 3) := by decide
-        simp only [if_neg hg5, if_neg hg4, if_pos hg23]
-        have hc2 : ¬ ((1#8#uscalar : Std.U8).val = 2) := by decide
-        have hc1 : ((1#8#uscalar : Std.U8).val) = 1 := by decide
-        simp only [if_neg hc2, if_pos hc1]
-        have hmul : (3 + 1 : Nat) = 4 := by decide
-        simp only [hmul]
-        step as ⟨ p, hp ⟩
-        exact enchant_bonus_cast_mul_tail enchant_level p 4 (by rw [hp]; norm_num) (by decide) (by decide)
-      ·
-        rename_i hc2 hc1
-        simp only [bind_ok]
-        have hg5 : ¬ ((2#8#uscalar : Std.U8).val = 5) := by decide
-        have hg4 : ¬ ((2#8#uscalar : Std.U8).val = 4) := by decide
-        have hg23 : (((2#8#uscalar : Std.U8).val) = 2 ∨ ((2#8#uscalar : Std.U8).val) = 3) := by decide
-        simp only [if_neg hg5, if_neg hg4, if_pos hg23]
-        have hc2 : ¬ (weapon_class.val = 2) := by
-          intro h; apply hc2; apply UScalar.eq_of_val_eq
-          have hn : weapon_class.val = 2 := by omega
-          rw [hn]
-          decide
-        have hc1 : ¬ (weapon_class.val = 1) := by
-          intro h; apply hc1; apply UScalar.eq_of_val_eq
-          have hn : weapon_class.val = 1 := by omega
-          rw [hn]
-          decide
-        simp only [if_neg hc2, if_neg hc1]
-        exact enchant_bonus_cast_mul_tail enchant_level (3#i32) 3 (by decide) (by decide) (by decide)
-    · rename_i hg5 hg4 hg3 hg2
-      simp only [bind_ok]
-      split
-      ·
-        have hg5 : ¬ (grade_id.val = 5) := by
-          intro h; apply hg5; apply UScalar.eq_of_val_eq
-          have hn : grade_id.val = 5 := by omega
-          rw [hn]
-          decide
-        have hg4 : ¬ (grade_id.val = 4) := by
-          intro h; apply hg4; apply UScalar.eq_of_val_eq
-          have hn : grade_id.val = 4 := by omega
-          rw [hn]
-          decide
-        have hg23 : ¬ (grade_id.val = 2 ∨ grade_id.val = 3) := by
-          rintro (h | h)
-          · apply hg2; apply UScalar.eq_of_val_eq
-            have hn : grade_id.val = 2 := by omega
-            rw [hn]
-            decide
-          · apply hg3; apply UScalar.eq_of_val_eq
-            have hn : grade_id.val = 3 := by omega
-            rw [hn]
-            decide
-        simp only [if_neg hg5, if_neg hg4, if_neg hg23]
-        have hc2 : ((2#8#uscalar : Std.U8).val) = 2 := by decide
-        simp only [if_pos hc2]
-        have hmul : (2 * 2 : Nat) = 4 := by decide
-        simp only [hmul]
-        step as ⟨ p, hp ⟩
-        exact enchant_bonus_cast_mul_tail enchant_level p 4 (by rw [hp]; norm_num) (by decide) (by decide)
-      ·
-        have hg5 : ¬ (grade_id.val = 5) := by
-          intro h; apply hg5; apply UScalar.eq_of_val_eq
-          have hn : grade_id.val = 5 := by omega
-          rw [hn]
-          decide
-        have hg4 : ¬ (grade_id.val = 4) := by
-          intro h; apply hg4; apply UScalar.eq_of_val_eq
-          have hn : grade_id.val = 4 := by omega
-          rw [hn]
-          decide
-        have hg23 : ¬ (grade_id.val = 2 ∨ grade_id.val = 3) := by
-          rintro (h | h)
-          · apply hg2; apply UScalar.eq_of_val_eq
-            have hn : grade_id.val = 2 := by omega
-            rw [hn]
-            decide
-          · apply hg3; apply UScalar.eq_of_val_eq
-            have hn : grade_id.val = 3 := by omega
-            rw [hn]
-            decide
-        simp only [if_neg hg5, if_neg hg4, if_neg hg23]
-        have hc2 : ¬ ((1#8#uscalar : Std.U8).val = 2) := by decide
-        have hc1 : ((1#8#uscalar : Std.U8).val) = 1 := by decide
-        simp only [if_neg hc2, if_pos hc1]
-        have hmul : (2 + 1 : Nat) = 3 := by decide
-        simp only [hmul]
-        step as ⟨ p, hp ⟩
-        exact enchant_bonus_cast_mul_tail enchant_level p 3 (by rw [hp]; norm_num) (by decide) (by decide)
-      · rename_i hc2 hc1
-        simp only [bind_ok]
-        have hg5 : ¬ (grade_id.val = 5) := by
-          intro h; apply hg5; apply UScalar.eq_of_val_eq
-          have hn : grade_id.val = 5 := by omega
-          rw [hn]
-          decide
-        have hg4 : ¬ (grade_id.val = 4) := by
-          intro h; apply hg4; apply UScalar.eq_of_val_eq
-          have hn : grade_id.val = 4 := by omega
-          rw [hn]
-          decide
-        have hg23 : ¬ (grade_id.val = 2 ∨ grade_id.val = 3) := by
-          rintro (h | h)
-          · apply hg2; apply UScalar.eq_of_val_eq
-            have hn : grade_id.val = 2 := by omega
-            rw [hn]
-            decide
-          · apply hg3; apply UScalar.eq_of_val_eq
-            have hn : grade_id.val = 3 := by omega
-            rw [hn]
-            decide
-        simp only [if_neg hg5, if_neg hg4, if_neg hg23]
-        have hc2 : ¬ (weapon_class.val = 2) := by
-          intro h; apply hc2; apply UScalar.eq_of_val_eq
-          have hn : weapon_class.val = 2 := by omega
-          rw [hn]
-          decide
-        have hc1 : ¬ (weapon_class.val = 1) := by
-          intro h; apply hc1; apply UScalar.eq_of_val_eq
-          have hn : weapon_class.val = 1 := by omega
-          rw [hn]
-          decide
-        simp only [if_neg hc2, if_neg hc1]
-        exact enchant_bonus_cast_mul_tail enchant_level (2#i32) 2 (by decide) (by decide) (by decide)
+        have hv5 : grade_id.val ≠ 5 := fun h => h5 (UScalar.eq_of_val_eq (by rw [h]; decide))
+        have hv4 : grade_id.val ≠ 4 := fun h => h4 (UScalar.eq_of_val_eq (by rw [h]; decide))
+        have hv3 : grade_id.val ≠ 3 := fun h => h3 (UScalar.eq_of_val_eq (by rw [h]; decide))
+        have hv2 : grade_id.val ≠ 2 := fun h => h2 (UScalar.eq_of_val_eq (by rw [h]; decide))
+        have hv1 : grade_id.val ≠ 1 := fun h => h1 (UScalar.eq_of_val_eq (by rw [h]; decide))
+        have hv23 : ¬ (grade_id.val = 2 ∨ grade_id.val = 3) := by omega
+        simp only [if_neg hv5, if_neg hv4, if_neg hv23, if_neg hv1]
+        exact enchant_bonus_mul_tail enchant_level 0#i64 0 (by decide) (by decide)
 
 theorem weapon_enchant_patk_bonus_refines (grade_id weapon_class : Std.U8) (enchant_level : Std.I32) :
     ∀ r, l2_c4_rules_verified.weapon_enchant_patk_bonus grade_id weapon_class enchant_level = ok r →

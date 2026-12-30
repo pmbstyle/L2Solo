@@ -562,8 +562,10 @@ mod tests {
         assert_eq!(mix_no_mdef.spell_per_action, 0.0);
         assert_eq!(expected_hit_chance(f64::NAN, 80.0), 1.0);
         assert_eq!(expected_hit_chance(80.0, f64::NAN), 1.0);
-        assert!((expected_hit_chance(80.0, 80.0) - 0.8).abs() < 1e-12);
-        let mut boundary_rng = SliceRng::new(&[0.8, 0.7999999], 0.8);
+        let expected_80_80 = expected_hit_chance(80.0, 80.0);
+        assert!((expected_80_80 - 0.9084615384615383).abs() < 1e-12);
+        let rolls = [expected_80_80, expected_80_80 - 1e-7];
+        let mut boundary_rng = SliceRng::new(&rolls, expected_80_80);
         assert!(!hit_succeeds(80.0, 80.0, &mut boundary_rng), "rng == hitChance must miss");
         assert!(hit_succeeds(80.0, 80.0, &mut boundary_rng), "rng < hitChance must hit");
 
@@ -693,28 +695,29 @@ mod tests {
             50.0, true, 100.0, 100.0, false, false, false, 40.0, 40.0, 40.0, 2.0, 1.0,
             RESIST_STAT_NONE, Some(43.0),
         );
-        // Magic formula uses sqrt(mAtk)/mDef * 11 = (10/100)*11 = 1.1 on top of base 50 * (1 + 3/75) = 52 -> 57.2.
-        assert!((con_ch - 57.2 * 0.743019486).abs() < 1e-4, "CON resist mismatch: {}", con_ch);
-        assert!((men_ch - 57.2 * 0.763068312).abs() < 1e-4, "MEN resist mismatch: {}", men_ch);
-        assert!((wit_ch - 57.2 * 0.247858454).abs() < 1e-4, "WIT resist mismatch: {}", wit_ch);
-        assert!((none_ch - 57.2).abs() < 1e-9, "NONE resist mismatch: {}", none_ch);
+        // Linear target-stat subtraction: (50 + 30 - 43) * sqrt(100)/100 * 11 = 40.7;
+        // STAT_NONE stays neutral (30 - 30 = 0) -> 50 * 1.1 = 55.0.
+        assert!((con_ch - 40.7).abs() < 1e-9, "CON resist mismatch: {}", con_ch);
+        assert!((men_ch - 40.7).abs() < 1e-9, "MEN resist mismatch: {}", men_ch);
+        assert!((wit_ch - 40.7).abs() < 1e-9, "WIT resist mismatch: {}", wit_ch);
+        assert!((none_ch - 55.0).abs() < 1e-9, "NONE resist mismatch: {}", none_ch);
 
         // levelDepend: explicit 0 disables the level penalty; missing/non-finite
         // still resolves to the C4 default 2; explicit 2 applies the penalty.
         let zero_dep = effect_land_chance(
-            80.0, false, 0.0, 1.0, false, false, false, 40.0, 50.0, 0.0, 0.0, 1.0,
+            50.0, false, 0.0, 1.0, false, false, false, 40.0, 50.0, 0.0, 0.0, 1.0,
             RESIST_STAT_NONE, None,
         );
         let two_dep = effect_land_chance(
-            80.0, false, 0.0, 1.0, false, false, false, 40.0, 50.0, 0.0, 2.0, 1.0,
+            50.0, false, 0.0, 1.0, false, false, false, 40.0, 50.0, 0.0, 2.0, 1.0,
             RESIST_STAT_NONE, None,
         );
         let nan_dep = effect_land_chance(
-            80.0, false, 0.0, 1.0, false, false, false, 40.0, 50.0, 0.0, f64::NAN, 1.0,
+            50.0, false, 0.0, 1.0, false, false, false, 40.0, 50.0, 0.0, f64::NAN, 1.0,
             RESIST_STAT_NONE, None,
         );
-        assert!((zero_dep - 80.0).abs() < 1e-9, "explicit levelDepend 0 got {zero_dep}");
-        assert!((two_dep - 40.0).abs() < 1e-9, "levelDepend 2 got {two_dep}");
+        assert!((zero_dep - 50.0).abs() < 1e-9, "explicit levelDepend 0 got {zero_dep}");
+        assert!((two_dep - 36.0).abs() < 1e-9, "levelDepend 2 got {two_dep}");
         assert!((nan_dep - two_dep).abs() < 1e-9, "non-finite levelDepend must default to 2, got {nan_dep}");
 
         let mut fast = FastRng::from_seed(42);

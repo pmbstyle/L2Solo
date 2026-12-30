@@ -535,8 +535,8 @@ struct ParsedMacro {
 fn parse_macro_list_packet(pkt: &[u8]) -> (i32, u8, Option<ParsedMacro>) {
     let mut r = PacketReader::new(pkt);
     assert_eq!(r.opcode(), Some(0xe7), "expected MacroList");
-    let revision = r.read_d().unwrap();
     assert_eq!(r.read_c().unwrap(), 0);
+    let revision = r.read_d().unwrap();
     let count = r.read_c().unwrap();
     let present = r.read_c().unwrap();
     let entry = if present == 1 {
@@ -1281,11 +1281,14 @@ fn live_simple_wired_requests_over_tcp() {
     assert_eq!(ui[0], 0x04, "Appeared -> UserInfo");
     expect_silence_ignoring_ambient_move(&mut c, char_id as i32);
 
-    // ShowMap (0xcd) -> ShowMap (0x9d) with map 1665.
+    // ShowMap (0xcd) -> ShowMiniMap (0x9d, cdc) with map 1665 and exact live Seven Signs period byte.
+    env.server.runtime.state.lock().unwrap().sim.seven_signs.period = 2;
     c.send_packet(packet(0xcd, &[]));
     let map_pkt = recv_ignoring_ambient_move(&mut c, char_id as i32);
     assert_eq!(map_pkt[0], 0x9d);
-    assert_eq!(PacketReader::new(&map_pkt).read_d().unwrap(), 1665);
+    let mut mr = PacketReader::new(&map_pkt);
+    assert_eq!(mr.read_d().unwrap(), 1665);
+    assert_eq!(mr.read_c().unwrap(), 2, "ShowMiniMap must carry live Seven Signs period");
 
     // UserCommand 88 -> clan-war list system Speak (kind 10); command 0 is silent.
     c.send_packet(d_packet(0xaa, 88));
@@ -1298,6 +1301,58 @@ fn live_simple_wired_requests_over_tcp() {
     assert_eq!(sr.read_s().unwrap(), "No clans on this war list.");
     c.send_packet(d_packet(0xaa, 0));
     expect_silence_ignoring_ambient_move(&mut c, char_id as i32);
+
+    // RequestNetPing (0xa8) -> NetPing (0xd3) echoing ping_id with 16B checksum-padded frame.
+    let mut ping_req = Vec::with_capacity(13);
+    ping_req.push(0xa8);
+    ping_req.extend_from_slice(&4242i32.to_le_bytes());
+    ping_req.extend_from_slice(&0i32.to_le_bytes());
+    ping_req.extend_from_slice(&0i32.to_le_bytes());
+    c.send_packet(ping_req);
+    let ping_reply = recv_ignoring_ambient_move(&mut c, char_id as i32);
+    assert_eq!(ping_reply[0], 0xd3, "RequestNetPing -> NetPing");
+    assert_eq!(ping_reply.len(), 16, "NetPing must be 16B finish(true)");
+    let mut npr = PacketReader::new(&ping_reply);
+    assert_eq!(npr.read_d().unwrap(), 4242);
+    assert!(ping_reply[5..].iter().all(|&b| b == 0));
+
+    // /dice chat (0x38, CHAT_ALL=0) -> broadcast Dice (0xd4) with face 1..=6 and 32B checksum-padded frame.
+    let mut dice_req = vec![0x38u8];
+    for ch in "/dice\0".encode_utf16() {
+        dice_req.extend_from_slice(&ch.to_le_bytes());
+    }
+    dice_req.extend_from_slice(&0i32.to_le_bytes());
+    c.send_packet(dice_req);
+    let dice_reply = recv_ignoring_ambient_move(&mut c, char_id as i32);
+    assert_eq!(dice_reply[0], 0xd4, "/dice -> Dice");
+    assert_eq!(dice_reply.len(), 32, "Dice must be 32B finish(true)");
+    let mut dr = PacketReader::new(&dice_reply);
+    assert_eq!(dr.read_d().unwrap(), char_id as i32);
+    assert_eq!(dr.read_d().unwrap(), 4625);
+    assert!((1..=6).contains(&dr.read_d().unwrap()));
+
+    // Immediate second /dice hits cooldown -> ActionFailed (0x25).
+    let mut dice_req_spam = vec![0x38u8];
+    for ch in "/dice\0".encode_utf16() {
+        dice_req_spam.extend_from_slice(&ch.to_le_bytes());
+    }
+    dice_req_spam.extend_from_slice(&0i32.to_le_bytes());
+    c.send_packet(dice_req_spam);
+    assert_eq!(
+        recv_ignoring_ambient_move(&mut c, char_id as i32)[0],
+        0x25,
+        "back-to-back /dice must hit cooldown"
+    );
+
+    // Speak(kind != 0, "/dice") passes through to on_speak (CHAT_SHOUT = 1 -> 0x4a).
+    let mut dice_shout = vec![0x38u8];
+    for ch in "/dice\0".encode_utf16() {
+        dice_shout.extend_from_slice(&ch.to_le_bytes());
+    }
+    dice_shout.extend_from_slice(&1i32.to_le_bytes());
+    c.send_packet(dice_shout);
+    let shout_reply = recv_ignoring_ambient_move(&mut c, char_id as i32);
+    assert_eq!(shout_reply[0], 0x4a, "non-ALL Speak('/dice') must pass through to chat");
 
     // SocialAction (0x1b) -> broadcast SocialAction (0x2d).
     c.send_packet(d_packet(0x1b, 12));
@@ -1435,7 +1490,7 @@ fn live_simple_wired_requests_over_tcp() {
         expect_silence_ignoring_ambient_move(&mut c, char_id as i32);
     }
     let mut other_sub = vec![0xd0];
-    push_h(&mut other_sub, 3);
+    push_h(&mut other_sub, 0x00ff);
     c.send_packet(other_sub);
     expect_silence_ignoring_ambient_move(&mut c, char_id as i32);
 
@@ -1468,7 +1523,7 @@ fn live_simple_wired_requests_over_tcp() {
         assert!(ch.items.iter().any(|i| i.id == chest_id && i.equipped));
     }
     // Unequipping chest 58 via UseItem (0x14) drops the armor-set passives; destroying it then succeeds.
-    c.send_packet(d_packet(0x14, chest_id as i32));
+    c.send_packet(dd_packet(0x14, chest_id as i32, 0));
     let after_unequip_skills = c.recv_until_opcode(0x58);
     assert_eq!(
         parse_skills_list(&after_unequip_skills),
@@ -1696,6 +1751,7 @@ fn live_walk_run_movement_matches_between_userinfo_and_charinfo_over_tcp() {
     push_d(&mut move_pkt, origin_x);
     push_d(&mut move_pkt, origin_y);
     push_d(&mut move_pkt, origin_z);
+    push_d(&mut move_pkt, 1);
     walker.send_packet(move_pkt);
     let own_move = walker.recv_until_opcode(0x01);
     assert_eq!(PacketReader::new(&own_move).read_d().unwrap(), walker_id as i32);
@@ -1873,7 +1929,11 @@ fn live_unimplemented_request_families_return_correct_guards_over_tcp() {
     }
     failed.push(d_packet(0x8a, 5)); // PetUseItem
     failed.push(dd_packet(0x8b, 5, 1)); // PetDepositItem
-    failed.push(dd_packet(0x8c, 5, 1)); // PetWithdrawItem
+    let mut pw = vec![0x8cu8];
+    push_d(&mut pw, 5);
+    push_d(&mut pw, 1);
+    push_d(&mut pw, 0);
+    failed.push(pw); // PetWithdrawItem
     {
         let mut list_buy = vec![0x91];
         push_d(&mut list_buy, 1);
@@ -1912,7 +1972,7 @@ fn live_unimplemented_request_families_return_correct_guards_over_tcp() {
     }
     failed.push(dd_packet(0xb5, 1, 50)); // RecipeShopMakeInfo
     failed.push(ddd_packet(0xb6, 1, 50, 0)); // RecipeShopMakeItem
-    failed.push(packet(0xb7, &[])); // RecipeShopManagePrev (no viewed crafter)
+    failed.push(d_packet(0xb7, 999_999)); // RequestRecipeShopSellList (non-existent crafter)
     // Recommend (0xb9) with invalid target 123 emits ActionFailed (0x25) + SystemMessage(144).
     send_expect_action_failed(&mut c, d_packet(0xb9, 123));
     let rec_msg = c.recv_packet();
@@ -1968,7 +2028,7 @@ fn live_unimplemented_request_families_return_correct_guards_over_tcp() {
     ];
     {
         let mut other = vec![0xd0];
-        push_h(&mut other, 3);
+        push_h(&mut other, 0x00ff);
         silent.push(other);
     }
     // Unknown ActionUse id is an explicit no-op (matches JS default branch).
@@ -2099,6 +2159,7 @@ fn live_clan_info_crest_power_title_and_oust_over_tcp() {
     push_d(&mut select_member, 0);
     push_c(&mut select_member, 0);
     leader.send_packet(select_member);
+    assert_eq!(leader.recv_packet()[0], 0x29, "TargetSelected from member selecting leader");
     assert_eq!(leader.recv_packet()[0], 0xa6);
     assert_eq!(leader.recv_packet()[0], 0x0e);
     let member_rel = leader.recv_packet();
@@ -2106,6 +2167,8 @@ fn live_clan_info_crest_power_title_and_oust_over_tcp() {
     let mut mrr2 = PacketReader::new(&member_rel);
     assert_eq!(mrr2.read_d().unwrap(), member_id as i32);
     assert_eq!(mrr2.read_d().unwrap(), 0x40, "plain clan member relation");
+    // Drain TargetSelected (0x29) delivered to member when leader targeted member.
+    assert_eq!(member.recv_packet()[0], 0x29, "TargetSelected from leader selecting member");
 
     // RequestPledgeInfo (0x66) -> PledgeInfo (0x83); unknown id -> ActionFailed.
     leader.send_packet(d_packet(0x66, clan_id as i32));
@@ -2138,12 +2201,14 @@ fn live_clan_info_crest_power_title_and_oust_over_tcp() {
     member.send_packet(pledge_power_packet(leader_id as i32, 2, None));
     assert_eq!(member.recv_packet()[0], 0x25);
 
-    // Action 3: leader sets member privileges to 8 -> target gets UserInfo + info update.
+    // Action 3: leader sets member privileges to 8 -> leader receives 0x54 member update;
+    // target gets UserInfo + info update + 0x54 member update.
     leader.send_packet(pledge_power_packet(member_id as i32, 3, Some(8)));
-    expect_silence(&mut leader);
+    assert_eq!(leader.recv_packet()[0], 0x54, "leader PledgeShowMemberListUpdate");
     assert_eq!(member.recv_packet()[0], 0x04, "privilege update UserInfo");
     let info_update = member.recv_packet();
     assert_eq!(info_update[0], 0x88, "PledgeShowInfoUpdate");
+    assert_eq!(member.recv_packet()[0], 0x54, "member PledgeShowMemberListUpdate");
     let mut ur = PacketReader::new(&info_update);
     assert_eq!(ur.read_d().unwrap(), clan_id as i32);
     assert_eq!(ur.read_d().unwrap(), 0, "no crest yet");
@@ -2197,13 +2262,14 @@ fn live_clan_info_crest_power_title_and_oust_over_tcp() {
     push_s(&mut too_long, "ClanMate");
     push_s(&mut too_long, &"t".repeat(33));
     leader.send_packet(too_long);
-    assert_eq!(leader.recv_packet()[0], 0x25);
+    assert_eq!(leader.recv_until_opcode(0x25)[0], 0x25);
 
     // RequestSetPledgeCrest (0x53): reset member privileges to 0, then both paths.
     leader.send_packet(pledge_power_packet(member_id as i32, 3, Some(0)));
-    expect_silence(&mut leader);
+    assert_eq!(leader.recv_until_opcode(0x54)[0], 0x54);
     assert_eq!(member.recv_until_opcode(0x04)[0], 0x04);
     assert_eq!(member.recv_until_opcode(0x88)[0], 0x88);
+    assert_eq!(member.recv_until_opcode(0x54)[0], 0x54);
 
     let crest_data = b"DDS wave1-crest".to_vec();
     let mut member_upload = vec![0x53];
@@ -2369,9 +2435,10 @@ fn live_clan_info_crest_power_title_and_oust_over_tcp() {
         assert_eq!(store.character_by_id(leader_id).unwrap().clan_id, clan_id);
     }
 
-    // Once clanless, the member's pledge power query fails.
+    // Ousted member receives PledgeStatusChanged (0xcd); pledge power query then fails.
+    assert_eq!(member.recv_until_opcode(0xcd)[0], 0xcd);
     member.send_packet(pledge_power_packet(0, 1, None));
-    assert_eq!(member.recv_packet()[0], 0x25);
+    assert_eq!(member.recv_until_opcode(0x25)[0], 0x25);
 
     send_logout(&mut leader);
     send_logout(&mut member);
@@ -2695,11 +2762,17 @@ fn live_party_invite_hud_chat_oust_and_leader_flow_over_tcp() {
     c.send_packet(dismiss_party_packet());
     assert_eq!(c.recv_until_opcode(0x25)[0], 0x25, "declined target is not in a party");
 
-    // Non-leader invite and already-in-party target are rejected.
+    // Non-leader invite and already-in-party target are rejected with C4 JoinParty(0) + SystemMessage.
     b.send_packet(ask_team_up_packet("PartyC", 0));
-    assert_eq!(b.recv_until_opcode(0x25)[0], 0x25, "non-leader cannot invite");
+    let b_err_pkts = recv_until(&mut b, 0x64);
+    assert_eq!(parse_join_party_packet(find_opcode(&b_err_pkts, 0x3a)), 0, "non-leader invite JoinParty(0)");
+    let mut r_b = PacketReader::new(find_opcode(&b_err_pkts, 0x64));
+    assert_eq!(r_b.read_d().unwrap(), 154, "SYSMSG_ONLY_LEADER_CAN_INVITE");
     a.send_packet(ask_team_up_packet("PartyB", 0));
-    assert_eq!(a.recv_until_opcode(0x25)[0], 0x25, "already-in-party target rejected");
+    let a_err_pkts = recv_until(&mut a, 0x64);
+    assert_eq!(parse_join_party_packet(find_opcode(&a_err_pkts, 0x3a)), 0, "already-in-party JoinParty(0)");
+    let mut r_a = PacketReader::new(find_opcode(&a_err_pkts, 0x64));
+    assert_eq!(r_a.read_d().unwrap(), 160, "SYSMSG_ALREADY_IN_PARTY");
 
     // Re-invite C and accept: 3-member party.
     a.send_packet(ask_team_up_packet("PartyC", 2));
@@ -2972,7 +3045,7 @@ fn live_shot_loading_manual_use_insufficient_and_relogin_over_tcp() {
     assert_eq!(shot_state(&env, char_id), (false, false, false, vec![]));
 
     // Equip Long Sword via UseItem (0x14) in place of the starter Squire's Sword.
-    c.send_packet(d_packet(0x14, lsword_id as i32));
+    c.send_packet(dd_packet(0x14, lsword_id as i32, 0));
     drain_until_quiet(&mut c);
     {
         let store = env.store.lock().unwrap();
@@ -2984,7 +3057,7 @@ fn live_shot_loading_manual_use_insufficient_and_relogin_over_tcp() {
     // Manual UseItem on 1835: consumes weapon cost 2 (10 -> 8), sets loaded,
     // sends deleteItem ItemsList/load StatusUpdate, shot SkillStarted 2039 and
     // the UseItem wrapper's UserInfo/CharInfo/ItemsList refresh.
-    c.send_packet(d_packet(0x14, soulshot_id as i32));
+    c.send_packet(dd_packet(0x14, soulshot_id as i32, 0));
     assert_eq!(recv_ignoring_ambient_move(&mut c, char_id as i32)[0], 0x1b, "manual shot use -> ItemsList");
     assert_eq!(recv_ignoring_ambient_move(&mut c, char_id as i32)[0], 0x0e, "manual shot use -> load StatusUpdate");
     let charge = recv_ignoring_ambient_move(&mut c, char_id as i32);
@@ -3001,7 +3074,7 @@ fn live_shot_loading_manual_use_insufficient_and_relogin_over_tcp() {
 
     // Manual use while the matching shot is already loaded: no consumption and
     // no charge animation, only the wrapper refresh.
-    c.send_packet(d_packet(0x14, soulshot_id as i32));
+    c.send_packet(dd_packet(0x14, soulshot_id as i32, 0));
     assert_eq!(recv_ignoring_ambient_move(&mut c, char_id as i32)[0], 0x04);
     assert_eq!(recv_ignoring_ambient_move(&mut c, char_id as i32)[0], 0x1b);
     expect_silence_ignoring_ambient_move(&mut c, char_id as i32);

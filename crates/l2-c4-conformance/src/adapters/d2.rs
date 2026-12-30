@@ -47,8 +47,8 @@ use l2_items_core::npc_shop_buy_lists_data::{
     NPC_SHOPS as SHOP_NPC_SHOPS,
 };
 use l2_siege_core::tax::{
-    display_price, distribute_tax, purchase_charge, quote_changed, shop_tax_quote, tax_limit_pct,
-    tax_quote, CastleFinance, ShopTaxQuote,
+    display_price_at_rate, distribute_tax, effective_tax_pct, purchase_charge, quote_changed,
+    shop_tax_quote, tax_limit_pct, tax_quote, CastleFinance, ShopTaxQuote,
 };
 use l2_world_data::{DropGroup, DropItemEntry};
 use serde_json::{json, Value};
@@ -785,7 +785,7 @@ fn inventory_weight_limit_and_penalty(vector: &Value) -> Outcome {
     let full = vector;
     let vector = full.get("inputs").unwrap_or(&Value::Null);
 
-    use l2_c4_rules_core::weight_penalty_grade_f64 as float_grade;
+    use l2_c4_rules_core::canonical_weight_penalty_grade_f64 as float_grade;
     use l2_c4_rules_verified::{
         weight_penalty_blocks_combat, weight_penalty_blocks_move, weight_penalty_regen_pct,
         weight_penalty_run_spd_pct,
@@ -827,7 +827,7 @@ fn inventory_weight_limit_and_penalty(vector: &Value) -> Outcome {
 fn weight_penalty_grade_and_effects(vector: &Value) -> Outcome {
     let inputs = vector.get("inputs").unwrap_or(&Value::Null);
     if s(inputs, "audit") == Some("grade effects") {
-        use l2_c4_rules_core::canonical_weight_penalty_effects;
+        use l2_c4_rules_core::canonical_weight_penalty_effects_with_bonus;
         let Some(expected) = vector.get("expected") else {
             return Outcome::Unsupported("weight.penalty_grade_and_effects: missing expected".into());
         };
@@ -838,7 +838,8 @@ fn weight_penalty_grade_and_effects(vector: &Value) -> Outcome {
         let mut blocks_combat = Vec::with_capacity(5);
         let mut blocks_move = Vec::with_capacity(5);
         for load in sample_loads {
-            let (_g, rspd, reg, bc, bm) = canonical_weight_penalty_effects(load, 100.0);
+            let (_g, rspd, reg, bc, bm) =
+                canonical_weight_penalty_effects_with_bonus(load, 100.0, 0.0);
             run_spd.push(json!(rspd));
             regen.push(json!(reg));
             let mul = f64::from(rspd) / 100.0;
@@ -877,9 +878,9 @@ fn weight_penalty_grade_and_effects(vector: &Value) -> Outcome {
     let Some(expected) = vector.get("expected") else {
         return Outcome::Unsupported("weight.penalty_grade_and_effects: missing expected".into());
     };
-    use l2_c4_rules_core::canonical_weight_penalty_effects;
+    use l2_c4_rules_core::canonical_weight_penalty_effects_with_bonus;
     let (grade, run_spd, regen, blocks_combat, blocks_move) =
-        canonical_weight_penalty_effects(load, max_load);
+        canonical_weight_penalty_effects_with_bonus(load, max_load, 0.0);
     let wire_run = run_spd;
     let mut diffs = Vec::new();
     let mut checked = false;
@@ -1092,7 +1093,7 @@ fn shop_castle_tax(vector: &Value) -> Outcome {
         let tax_pct = i(vector, "taxPct").unwrap_or(0);
         let limit = i(vector, "taxLimitPct").unwrap_or(0);
         let tax = tax_quote(price, tax_pct, limit);
-        let display = display_price(price, tax_pct, limit);
+        let display = display_price_at_rate(price, effective_tax_pct(tax_pct, limit));
         if let Some(x) = expected.get("tax").and_then(as_i64) {
             cmp_i("tax", x, tax, &mut diffs);
         }
@@ -1106,7 +1107,7 @@ fn shop_castle_tax(vector: &Value) -> Outcome {
         let count = i(vector, "count").unwrap_or(0);
         let tax_pct = i(vector, "taxPct").unwrap_or(0);
         let limit = i(vector, "taxLimitPct").unwrap_or(0);
-        let display_unit = display_price(base, tax_pct, limit);
+        let display_unit = display_price_at_rate(base, effective_tax_pct(tax_pct, limit));
         let display_sum = display_unit.saturating_mul(count);
         let subtotal = base.saturating_mul(count);
         let charge = purchase_charge(subtotal, tax_pct, limit);
@@ -1715,7 +1716,7 @@ fn enchant_chance_and_safe(vector: &Value) -> Outcome {
     let Some(expected) = full.get("expected") else {
         return Outcome::Unsupported("enchant.chance_and_safe: missing expected".into());
     };
-    if vector.get("slot").is_some() {
+    if vector.get("slot").is_some() && expected.get("chance").is_none() {
         let cat = s(vector, "category");
         let slot = i(vector, "slot").unwrap_or(0) as i32;
         let level = i(vector, "level").unwrap_or(0) as i32;
@@ -1735,10 +1736,23 @@ fn enchant_chance_and_safe(vector: &Value) -> Outcome {
     let config_v = vector.get("config").cloned().unwrap_or(Value::Null);
     let cfg = parse_enchant_config(&config_v);
     let safe = b(vector, "safe").unwrap_or(false);
+    let grade_id = match s(vector, "grade").unwrap_or("C").to_ascii_uppercase().as_str() {
+        "NONE" | "NG" => 0,
+        "D" => 1,
+        "C" => 2,
+        "B" => 3,
+        "A" => 4,
+        "S" => 5,
+        _ => 2,
+    };
+    let is_full_body = cat == EnchantCategory::Armor && i(vector, "slot").unwrap_or(0) == 15;
+    let level = i(vector, "level")
+        .map(|x| x as i32)
+        .unwrap_or(if safe { 0 } else if is_full_body { cfg.safe_max_full } else { cfg.safe_max });
     let chance = if safe {
         100.0
     } else {
-        enchant_chance(cat, scroll_type, magic, &cfg)
+        enchant_chance(cat, scroll_type, magic, grade_id, is_full_body, level, &cfg)
     };
     if let Some(x) = expected.get("chance").and_then(as_f64) {
         cmp_f("chance", x, chance, &mut diffs);
@@ -1809,9 +1823,16 @@ fn enchant_crystal_yield(vector: &Value) -> Outcome {
     };
     let grade = s(vector, "grade").unwrap_or("NONE");
     let is_weapon = b(vector, "isWeapon").unwrap_or(false);
+    let is_full_body = !is_weapon && i(vector, "slot").unwrap_or(0) == 15;
     let level = i(vector, "level").unwrap_or(0) as i32;
     let crystals = crystal_count(base as i32, grade, is_weapon, level);
-    let break_yield = l2_items_core::enchant_rules::break_crystal_yield(base as u32, grade, is_weapon, level);
+    let break_yield = l2_items_core::enchant_rules::break_crystal_yield(
+        base as u32,
+        grade,
+        is_weapon,
+        is_full_body,
+        level,
+    );
     if let Some(x) = expected.get("crystals").and_then(as_i64) {
         cmp_i("crystals", x, i64::from(crystals), &mut diffs);
     }
@@ -3461,6 +3482,29 @@ fn raw_npc_data_scan() -> Result<(HashSet<i64>, usize), String> {
             }
         }
     }
+    let castle_svc = read_data_json("data/World/c4_castle_services.json")?;
+    if let Some(castles) = castle_svc.get("castles").and_then(Value::as_array) {
+        for castle in castles {
+            if let Some(npcs) = castle.get("npcs").and_then(Value::as_array) {
+                for row in npcs {
+                    if let Some(id) = row
+                        .as_array()
+                        .and_then(|arr| arr.get(1))
+                        .and_then(json_integer_i64)
+                    {
+                        ids.insert(id);
+                    }
+                }
+            }
+            if let Some(manors) = castle.get("manorNpcs").and_then(Value::as_array) {
+                for val in manors {
+                    if let Some(id) = json_integer_i64(val) {
+                        ids.insert(id);
+                    }
+                }
+            }
+        }
+    }
     Ok((ids, files.len()))
 }
 
@@ -4968,7 +5012,7 @@ mod w6_d2_closure_tests {
                 "castleCount": 7,
                 "worldCastleServiceCount": 7,
                 "complementRange": [0, 75],
-                "agitCount": 27,
+                "agitCount": 30,
                 "taxRates": { "castles": 15 },
                 "tributeRates": { "castles": { "gludio": 25, "dion": 25, "giran": 50, "oren": 25, "aden": 0, "innadrile": 25, "godad": 25 } }
             }
@@ -4988,7 +5032,7 @@ mod w6_d2_closure_tests {
             "inputs": { "source": "C4" },
             "expected": {
                 "residenceTaxComplement": { "gludio": 40, "dion": 40, "giran": 75, "oren": 40, "aden": 40, "innadrile": 0, "godad": 40, "rune": 40 },
-                "agitCount": 27
+                "agitCount": 30
             }
         });
         assert!(matches!(shop_castle_tax(&tax_extra_neg), Outcome::Fail(_)));

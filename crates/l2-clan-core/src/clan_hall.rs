@@ -138,6 +138,35 @@ pub fn evaluate_clan_hall_rent(
     }
 }
 
+/// Wire packet emission plan for clan hall door AOI arrival and state transitions
+/// (`DoorInfo` `0x4c` and `DoorStatusUpdate` `0x4d`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClanHallDoorPacketPlan {
+    pub send_door_info_0x4c: bool,
+    pub send_status_update_0x4d: bool,
+}
+
+/// Plans whether `DoorInfo` (`0x4c`) and/or `DoorStatusUpdate` (`0x4d`) must be emitted
+/// for a clan hall door either on player AOI arrival or on a door open/close toggle.
+#[inline]
+pub const fn plan_clan_hall_door_packets(
+    is_aoi_arrival: bool,
+    prev_open: bool,
+    next_open: bool,
+) -> ClanHallDoorPacketPlan {
+    if is_aoi_arrival {
+        ClanHallDoorPacketPlan {
+            send_door_info_0x4c: true,
+            send_status_update_0x4d: true,
+        }
+    } else {
+        ClanHallDoorPacketPlan {
+            send_door_info_0x4c: false,
+            send_status_update_0x4d: prev_open != next_open,
+        }
+    }
+}
+
 /// Returns the weekly fee for a clan hall function `(kind, level)`.
 #[inline]
 pub fn clan_hall_function_fee(kind: &str, level: i64) -> Option<i64> {
@@ -199,13 +228,13 @@ pub fn clan_hall_grade_levels(grade: i64, kind: &str) -> &'static [i64] {
         (2, "mp") => &[5, 15, 30],
         (2, "exp") => &[5, 15, 25, 40],
         (2, "support") => &[3, 4, 5],
-        (3, "hp") => &[80, 120, 180, 240, 300],
-        (3, "mp") => &[5, 15, 30, 40],
-        (3, "exp") => &[15, 25, 35, 50],
-        (3, "support") => &[3, 5, 7, 8],
-        (1 | 2 | 3, "teleport") => &[1, 2],
+        (3, "hp") | (31 | 32 | 33, "hp") => &[80, 120, 180, 240, 300],
+        (3, "mp") | (31 | 32 | 33, "mp") => &[5, 15, 30, 40],
+        (3, "exp") | (31 | 32 | 33, "exp") => &[15, 25, 35, 50],
+        (3, "support") | (31 | 32 | 33, "support") => &[3, 5, 7, 8],
+        (1 | 2 | 3 | 31 | 32 | 33, "teleport") => &[1, 2],
         (1 | 2, "item") => &[1, 2],
-        (3, "item") => &[1, 2, 3],
+        (3 | 31 | 32 | 33, "item") => &[1, 2, 3],
         _ => &[],
     }
 }
@@ -311,6 +340,191 @@ pub fn clan_hall_can_toggle_door(is_owner: bool) -> bool {
     is_owner
 }
 
+/// Canonical C4 residence decoration function family.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ClanHallDecoKind {
+    HpRegen,
+    MpRegen,
+    ExpRestore,
+    Teleport,
+    Support,
+}
+
+/// Canonical C4 residence decoration catalog entry (clan halls and castles).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClanHallDecoDef {
+    pub id: u32,
+    pub name: &'static str,
+    pub kind: ClanHallDecoKind,
+    pub level: i64,
+    pub depth: u8,
+    pub period_days: u8,
+    /// Regeneration/restoration percentage (e.g. `120` = `1.20x` HP regen, `45` = `45%` EXP restore).
+    pub multiplier_pct: i64,
+    pub fee: i64,
+}
+
+pub const CLAN_HALL_DECOS: &[ClanHallDecoDef] = &[
+    ClanHallDecoDef { id: 1, name: "fireplace_12", kind: ClanHallDecoKind::HpRegen, level: 1, depth: 1, period_days: 1, multiplier_pct: 120, fee: 700 },
+    ClanHallDecoDef { id: 2, name: "fireplace_14", kind: ClanHallDecoKind::HpRegen, level: 2, depth: 1, period_days: 1, multiplier_pct: 140, fee: 800 },
+    ClanHallDecoDef { id: 3, name: "fireplace_16", kind: ClanHallDecoKind::HpRegen, level: 3, depth: 1, period_days: 1, multiplier_pct: 160, fee: 900 },
+    ClanHallDecoDef { id: 4, name: "fireplace_18", kind: ClanHallDecoKind::HpRegen, level: 4, depth: 1, period_days: 1, multiplier_pct: 180, fee: 1000 },
+    ClanHallDecoDef { id: 5, name: "fireplace_20", kind: ClanHallDecoKind::HpRegen, level: 5, depth: 1, period_days: 3, multiplier_pct: 200, fee: 3500 },
+    ClanHallDecoDef { id: 6, name: "fireplace_22", kind: ClanHallDecoKind::HpRegen, level: 6, depth: 1, period_days: 1, multiplier_pct: 220, fee: 1500 },
+    ClanHallDecoDef { id: 7, name: "fireplace_24", kind: ClanHallDecoKind::HpRegen, level: 7, depth: 1, period_days: 1, multiplier_pct: 240, fee: 1750 },
+    ClanHallDecoDef { id: 8, name: "fireplace_26", kind: ClanHallDecoKind::HpRegen, level: 8, depth: 2, period_days: 1, multiplier_pct: 260, fee: 2000 },
+    ClanHallDecoDef { id: 9, name: "fireplace_28", kind: ClanHallDecoKind::HpRegen, level: 9, depth: 1, period_days: 1, multiplier_pct: 280, fee: 2250 },
+    ClanHallDecoDef { id: 10, name: "fireplace_30", kind: ClanHallDecoKind::HpRegen, level: 10, depth: 2, period_days: 3, multiplier_pct: 300, fee: 7500 },
+    ClanHallDecoDef { id: 11, name: "fireplace_32", kind: ClanHallDecoKind::HpRegen, level: 11, depth: 1, period_days: 1, multiplier_pct: 320, fee: 3250 },
+    ClanHallDecoDef { id: 12, name: "fireplace_34", kind: ClanHallDecoKind::HpRegen, level: 12, depth: 2, period_days: 1, multiplier_pct: 340, fee: 3750 },
+    ClanHallDecoDef { id: 13, name: "fireplace_36", kind: ClanHallDecoKind::HpRegen, level: 13, depth: 2, period_days: 1, multiplier_pct: 360, fee: 4250 },
+    ClanHallDecoDef { id: 14, name: "fireplace_38", kind: ClanHallDecoKind::HpRegen, level: 14, depth: 1, period_days: 1, multiplier_pct: 380, fee: 4750 },
+    ClanHallDecoDef { id: 15, name: "fireplace_40", kind: ClanHallDecoKind::HpRegen, level: 15, depth: 2, period_days: 3, multiplier_pct: 400, fee: 15500 },
+    ClanHallDecoDef { id: 16, name: "fireplace_42", kind: ClanHallDecoKind::HpRegen, level: 16, depth: 1, period_days: 1, multiplier_pct: 420, fee: 6250 },
+    ClanHallDecoDef { id: 17, name: "fireplace_44", kind: ClanHallDecoKind::HpRegen, level: 17, depth: 1, period_days: 1, multiplier_pct: 440, fee: 7000 },
+    ClanHallDecoDef { id: 18, name: "fireplace_46", kind: ClanHallDecoKind::HpRegen, level: 18, depth: 1, period_days: 1, multiplier_pct: 460, fee: 7750 },
+    ClanHallDecoDef { id: 19, name: "fireplace_48", kind: ClanHallDecoKind::HpRegen, level: 19, depth: 1, period_days: 1, multiplier_pct: 480, fee: 8500 },
+    ClanHallDecoDef { id: 20, name: "fireplace_50", kind: ClanHallDecoKind::HpRegen, level: 20, depth: 2, period_days: 3, multiplier_pct: 500, fee: 26500 },
+    ClanHallDecoDef { id: 21, name: "rug_105", kind: ClanHallDecoKind::MpRegen, level: 1, depth: 1, period_days: 1, multiplier_pct: 105, fee: 2000 },
+    ClanHallDecoDef { id: 22, name: "rug_110", kind: ClanHallDecoKind::MpRegen, level: 2, depth: 1, period_days: 2, multiplier_pct: 110, fee: 7500 },
+    ClanHallDecoDef { id: 23, name: "rug_115", kind: ClanHallDecoKind::MpRegen, level: 3, depth: 1, period_days: 1, multiplier_pct: 115, fee: 6500 },
+    ClanHallDecoDef { id: 24, name: "rug_120", kind: ClanHallDecoKind::MpRegen, level: 4, depth: 2, period_days: 2, multiplier_pct: 120, fee: 17000 },
+    ClanHallDecoDef { id: 25, name: "rug_125", kind: ClanHallDecoKind::MpRegen, level: 5, depth: 2, period_days: 1, multiplier_pct: 125, fee: 12000 },
+    ClanHallDecoDef { id: 26, name: "rug_130", kind: ClanHallDecoKind::MpRegen, level: 6, depth: 2, period_days: 2, multiplier_pct: 130, fee: 27500 },
+    ClanHallDecoDef { id: 27, name: "rug_135", kind: ClanHallDecoKind::MpRegen, level: 7, depth: 1, period_days: 1, multiplier_pct: 135, fee: 18500 },
+    ClanHallDecoDef { id: 28, name: "rug_140", kind: ClanHallDecoKind::MpRegen, level: 8, depth: 2, period_days: 2, multiplier_pct: 140, fee: 40000 },
+    ClanHallDecoDef { id: 29, name: "rug_145", kind: ClanHallDecoKind::MpRegen, level: 9, depth: 1, period_days: 1, multiplier_pct: 145, fee: 26000 },
+    ClanHallDecoDef { id: 30, name: "rug_150", kind: ClanHallDecoKind::MpRegen, level: 10, depth: 2, period_days: 2, multiplier_pct: 150, fee: 55000 },
+    ClanHallDecoDef { id: 33, name: "chandelier_05", kind: ClanHallDecoKind::ExpRestore, level: 1, depth: 1, period_days: 1, multiplier_pct: 5, fee: 3000 },
+    ClanHallDecoDef { id: 34, name: "chandelier_10", kind: ClanHallDecoKind::ExpRestore, level: 2, depth: 1, period_days: 1, multiplier_pct: 10, fee: 6000 },
+    ClanHallDecoDef { id: 35, name: "chandelier_15", kind: ClanHallDecoKind::ExpRestore, level: 3, depth: 1, period_days: 1, multiplier_pct: 15, fee: 9000 },
+    ClanHallDecoDef { id: 36, name: "chandelier_20", kind: ClanHallDecoKind::ExpRestore, level: 4, depth: 1, period_days: 3, multiplier_pct: 20, fee: 35000 },
+    ClanHallDecoDef { id: 37, name: "chandelier_25", kind: ClanHallDecoKind::ExpRestore, level: 5, depth: 2, period_days: 1, multiplier_pct: 25, fee: 15000 },
+    ClanHallDecoDef { id: 38, name: "chandelier_30", kind: ClanHallDecoKind::ExpRestore, level: 6, depth: 2, period_days: 1, multiplier_pct: 30, fee: 18000 },
+    ClanHallDecoDef { id: 39, name: "chandelier_35", kind: ClanHallDecoKind::ExpRestore, level: 7, depth: 2, period_days: 1, multiplier_pct: 35, fee: 21000 },
+    ClanHallDecoDef { id: 40, name: "chandelier_40", kind: ClanHallDecoKind::ExpRestore, level: 8, depth: 2, period_days: 3, multiplier_pct: 40, fee: 70000 },
+    ClanHallDecoDef { id: 41, name: "chandelier_45", kind: ClanHallDecoKind::ExpRestore, level: 9, depth: 1, period_days: 1, multiplier_pct: 45, fee: 27000 },
+    ClanHallDecoDef { id: 42, name: "chandelier_50", kind: ClanHallDecoKind::ExpRestore, level: 10, depth: 2, period_days: 1, multiplier_pct: 50, fee: 30000 },
+    ClanHallDecoDef { id: 43, name: "chandelier_55", kind: ClanHallDecoKind::ExpRestore, level: 11, depth: 1, period_days: 1, multiplier_pct: 55, fee: 33000 },
+    ClanHallDecoDef { id: 44, name: "chandelier_60", kind: ClanHallDecoKind::ExpRestore, level: 12, depth: 2, period_days: 3, multiplier_pct: 60, fee: 105000 },
+    ClanHallDecoDef { id: 45, name: "mirror_1", kind: ClanHallDecoKind::Teleport, level: 1, depth: 1, period_days: 7, multiplier_pct: 0, fee: 7000 },
+    ClanHallDecoDef { id: 46, name: "mirror_2", kind: ClanHallDecoKind::Teleport, level: 2, depth: 2, period_days: 3, multiplier_pct: 0, fee: 6000 },
+    ClanHallDecoDef { id: 47, name: "mirror_3", kind: ClanHallDecoKind::Teleport, level: 3, depth: 2, period_days: 2, multiplier_pct: 0, fee: 6000 },
+    ClanHallDecoDef { id: 48, name: "mirror_4", kind: ClanHallDecoKind::Teleport, level: 4, depth: 2, period_days: 2, multiplier_pct: 0, fee: 8000 },
+    ClanHallDecoDef { id: 55, name: "bunting_1", kind: ClanHallDecoKind::Support, level: 1, depth: 1, period_days: 1, multiplier_pct: 0, fee: 2500 },
+    ClanHallDecoDef { id: 56, name: "bunting_2", kind: ClanHallDecoKind::Support, level: 2, depth: 2, period_days: 1, multiplier_pct: 0, fee: 5000 },
+    ClanHallDecoDef { id: 57, name: "bunting_3", kind: ClanHallDecoKind::Support, level: 3, depth: 1, period_days: 1, multiplier_pct: 0, fee: 5000 },
+    ClanHallDecoDef { id: 58, name: "bunting_4", kind: ClanHallDecoKind::Support, level: 4, depth: 2, period_days: 1, multiplier_pct: 0, fee: 11000 },
+    ClanHallDecoDef { id: 59, name: "bunting_5", kind: ClanHallDecoKind::Support, level: 5, depth: 2, period_days: 1, multiplier_pct: 0, fee: 21000 },
+    ClanHallDecoDef { id: 60, name: "bunting_6", kind: ClanHallDecoKind::Support, level: 6, depth: 2, period_days: 1, multiplier_pct: 0, fee: 36000 },
+    ClanHallDecoDef { id: 61, name: "bunting_7", kind: ClanHallDecoKind::Support, level: 7, depth: 2, period_days: 1, multiplier_pct: 0, fee: 37000 },
+    ClanHallDecoDef { id: 62, name: "bunting_8", kind: ClanHallDecoKind::Support, level: 8, depth: 2, period_days: 1, multiplier_pct: 0, fee: 52000 },
+    ClanHallDecoDef { id: 63, name: "bunting_9", kind: ClanHallDecoKind::Support, level: 9, depth: 2, period_days: 1, multiplier_pct: 0, fee: 67000 },
+    ClanHallDecoDef { id: 74, name: "steward_hpregen_1", kind: ClanHallDecoKind::HpRegen, level: 25, depth: 1, period_days: 7, multiplier_pct: 400, fee: 12000 },
+    ClanHallDecoDef { id: 75, name: "steward_hpregen_2", kind: ClanHallDecoKind::HpRegen, level: 30, depth: 1, period_days: 7, multiplier_pct: 500, fee: 20000 },
+    ClanHallDecoDef { id: 76, name: "steward_mpregen_1", kind: ClanHallDecoKind::MpRegen, level: 18, depth: 1, period_days: 7, multiplier_pct: 140, fee: 45000 },
+    ClanHallDecoDef { id: 77, name: "steward_mpregen_2", kind: ClanHallDecoKind::MpRegen, level: 20, depth: 1, period_days: 7, multiplier_pct: 150, fee: 65000 },
+    ClanHallDecoDef { id: 78, name: "steward_xpregen_1", kind: ClanHallDecoKind::ExpRestore, level: 19, depth: 1, period_days: 7, multiplier_pct: 45, fee: 63000 },
+    ClanHallDecoDef { id: 79, name: "steward_xpregen_2", kind: ClanHallDecoKind::ExpRestore, level: 20, depth: 1, period_days: 7, multiplier_pct: 50, fee: 70000 },
+    ClanHallDecoDef { id: 80, name: "steward_teleport_1", kind: ClanHallDecoKind::Teleport, level: 11, depth: 1, period_days: 7, multiplier_pct: 0, fee: 1000 },
+    ClanHallDecoDef { id: 81, name: "steward_teleport_2", kind: ClanHallDecoKind::Teleport, level: 12, depth: 1, period_days: 7, multiplier_pct: 0, fee: 10000 },
+    ClanHallDecoDef { id: 83, name: "steward_buff_1", kind: ClanHallDecoKind::Support, level: 15, depth: 1, period_days: 7, multiplier_pct: 0, fee: 49000 },
+    ClanHallDecoDef { id: 84, name: "steward_buff_2", kind: ClanHallDecoKind::Support, level: 18, depth: 1, period_days: 7, multiplier_pct: 0, fee: 120000 },
+];
+
+/// Looks up a canonical C4 residence decoration definition by ID.
+#[inline]
+pub fn clan_hall_deco_by_id(id: u32) -> Option<&'static ClanHallDecoDef> {
+    CLAN_HALL_DECOS.iter().find(|d| d.id == id)
+}
+
+/// Looks up a canonical C4 residence decoration definition by internal name.
+#[inline]
+pub fn clan_hall_deco_by_name(name: &str) -> Option<&'static ClanHallDecoDef> {
+    CLAN_HALL_DECOS.iter().find(|d| d.name == name)
+}
+
+/// Maps a clan hall function `(kind, level)` to its matching canonical C4 decoration entry.
+#[inline]
+pub fn clan_hall_deco_for_function(kind: &str, level: i64) -> Option<&'static ClanHallDecoDef> {
+    if level <= 0 {
+        return None;
+    }
+    match kind {
+        "hp" => {
+            let pct = 100_i64.checked_add(level)?;
+            CLAN_HALL_DECOS
+                .iter()
+                .find(|d| d.kind == ClanHallDecoKind::HpRegen && d.multiplier_pct == pct && d.period_days == 1)
+                .or_else(|| {
+                    CLAN_HALL_DECOS
+                        .iter()
+                        .find(|d| d.kind == ClanHallDecoKind::HpRegen && d.multiplier_pct == pct)
+                })
+        }
+        "mp" => {
+            let pct = 100_i64.checked_add(level)?;
+            CLAN_HALL_DECOS
+                .iter()
+                .find(|d| d.kind == ClanHallDecoKind::MpRegen && d.multiplier_pct == pct && d.period_days == 1)
+                .or_else(|| {
+                    CLAN_HALL_DECOS
+                        .iter()
+                        .find(|d| d.kind == ClanHallDecoKind::MpRegen && d.multiplier_pct == pct)
+                })
+        }
+        "exp" => CLAN_HALL_DECOS
+            .iter()
+            .find(|d| d.kind == ClanHallDecoKind::ExpRestore && d.multiplier_pct == level && d.period_days == 1)
+            .or_else(|| {
+                CLAN_HALL_DECOS
+                    .iter()
+                    .find(|d| d.kind == ClanHallDecoKind::ExpRestore && d.multiplier_pct == level)
+            }),
+        "teleport" => match level {
+            1 => clan_hall_deco_by_id(45),
+            2 => clan_hall_deco_by_id(46),
+            _ => None,
+        },
+        "support" => CLAN_HALL_DECOS
+            .iter()
+            .find(|d| d.kind == ClanHallDecoKind::Support && d.level == level && d.period_days == 1),
+        _ => None,
+    }
+}
+
+/// Returns canonical `(advance_fee, period_days)` billing terms for a clan hall
+/// function `(kind, level)` using the 1/2/3/7-day decoration cycle catalog.
+#[inline]
+pub fn clan_hall_function_billing_spec(kind: &str, level: i64) -> Option<(i64, i64)> {
+    if level <= 0 {
+        return None;
+    }
+    if kind == "item" {
+        return clan_hall_function_fee(kind, level).map(|fee| (fee, 1));
+    }
+    clan_hall_deco_for_function(kind, level)
+        .map(|d| (d.fee, i64::from(d.period_days)))
+        .or_else(|| clan_hall_function_fee(kind, level).map(|fee| (fee, 1)))
+}
+
+/// Computes the paid-through epoch timestamp (seconds) after paying one billing cycle.
+#[inline]
+pub fn clan_hall_function_due_sec(now_sec: i64, period_days: i64) -> i64 {
+    now_sec.saturating_add(period_days.max(1).saturating_mul(CLAN_HALL_DAY_SEC))
+}
+
+/// Evaluates whether an advance clan hall function fee can be paid from `spendable`.
+/// Returns `(payable, remaining_adena)`.
+#[inline]
+pub fn evaluate_clan_hall_function_advance_charge(spendable: i64, fee: i64) -> (bool, i64) {
+    if fee < 0 || spendable < fee {
+        (false, spendable)
+    } else {
+        (true, spendable - fee)
+    }
+}
+
 /// Canonical C4 Clan Hall teleport destination entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClanHallTeleportDest {
@@ -324,57 +538,159 @@ pub struct ClanHallTeleportDest {
 }
 
 const GLUDIO_TELEPORTS: &[ClanHallTeleportDest] = &[
-    ClanHallTeleportDest { id: 1, min_level: 1, name: "Gludio Town Square", x: -14393, y: 123671, z: -3112, fee: 0 },
-    ClanHallTeleportDest { id: 2, min_level: 1, name: "Gludin Village", x: -80826, y: 149775, z: -3045, fee: 500 },
-    ClanHallTeleportDest { id: 3, min_level: 2, name: "Ruins of Agony", x: -41248, y: 122848, z: -2904, fee: 500 },
-    ClanHallTeleportDest { id: 4, min_level: 2, name: "Ruins of Despair", x: -19120, y: 136816, z: -3752, fee: 500 },
-    ClanHallTeleportDest { id: 5, min_level: 2, name: "The Ant Nest", x: -9959, y: 176184, z: -4160, fee: 500 },
-    ClanHallTeleportDest { id: 6, min_level: 2, name: "Windawood Manor", x: -28327, y: 155125, z: -3496, fee: 500 },
+    ClanHallTeleportDest { id: 1, min_level: 1, name: "Center of Gludio Castle Town", x: -14393, y: 123671, z: -3144, fee: 0 },
+    ClanHallTeleportDest { id: 2, min_level: 1, name: "North of Gludio Castle Town", x: -11817, y: 123652, z: -3079, fee: 0 },
+    ClanHallTeleportDest { id: 3, min_level: 1, name: "East of Gludio Castle Town", x: -16796, y: 124108, z: -3127, fee: 0 },
+    ClanHallTeleportDest { id: 4, min_level: 1, name: "South of Gludio Castle Town", x: -14207, y: 126547, z: -3151, fee: 0 },
+    ClanHallTeleportDest { id: 5, min_level: 1, name: "West of Gludio Castle Town", x: -14591, y: 121024, z: -2990, fee: 0 },
+    ClanHallTeleportDest { id: 6, min_level: 2, name: "Neutral Zone", x: -10612, y: 75881, z: -3592, fee: 500 },
+    ClanHallTeleportDest { id: 7, min_level: 2, name: "Ruins of Despair", x: -20767, y: 136437, z: -3923, fee: 500 },
+    ClanHallTeleportDest { id: 8, min_level: 2, name: "Fellmere Harvest Grounds", x: -68668, y: 115407, z: -3600, fee: 500 },
+    ClanHallTeleportDest { id: 9, min_level: 2, name: "Ruins of Agony", x: -41055, y: 122647, z: -2889, fee: 500 },
+    ClanHallTeleportDest { id: 10, min_level: 2, name: "Abandoned Camp", x: -49756, y: 146951, z: -2828, fee: 500 },
+    ClanHallTeleportDest { id: 11, min_level: 2, name: "The Ruins Bend", x: -32664, y: 148626, z: -3956, fee: 500 },
+    ClanHallTeleportDest { id: 12, min_level: 2, name: "The Ant Nest", x: -14913, y: 170017, z: -2893, fee: 500 },
+    ClanHallTeleportDest { id: 13, min_level: 2, name: "Western Pathway to the Wasteland", x: -47506, y: 179572, z: -3669, fee: 500 },
+    ClanHallTeleportDest { id: 14, min_level: 2, name: "South Pathway to the Wasteland", x: -17279, y: 208954, z: -3664, fee: 500 },
+    ClanHallTeleportDest { id: 15, min_level: 2, name: "Wasteland", x: -16019, y: 193365, z: -4488, fee: 500 },
+    ClanHallTeleportDest { id: 16, min_level: 2, name: "East Gate of Ant Nest", x: -10875, y: 175962, z: -4152, fee: 500 },
+    ClanHallTeleportDest { id: 17, min_level: 2, name: "West Gate of Ant Nest", x: -25899, y: 172857, z: -4186, fee: 500 },
+    ClanHallTeleportDest { id: 18, min_level: 2, name: "Cruma Marshlands", x: 24520, y: 128856, z: -3624, fee: 500 },
+    ClanHallTeleportDest { id: 19, min_level: 2, name: "Altar of Rites", x: -44311, y: 78617, z: -3744, fee: 500 },
+    ClanHallTeleportDest { id: 20, min_level: 2, name: "Dark Waterfall", x: -10026, y: 57768, z: -3648, fee: 500 },
 ];
 
 const GLUDIN_TELEPORTS: &[ClanHallTeleportDest] = &[
-    ClanHallTeleportDest { id: 1, min_level: 1, name: "Gludin Village", x: -80826, y: 149775, z: -3045, fee: 0 },
-    ClanHallTeleportDest { id: 2, min_level: 1, name: "Gludin Harbor", x: -89199, y: 149962, z: -3590, fee: 500 },
-    ClanHallTeleportDest { id: 3, min_level: 2, name: "Abandoned Camp", x: -56742, y: 140569, z: -2630, fee: 500 },
-    ClanHallTeleportDest { id: 4, min_level: 2, name: "Orc Barracks", x: -90562, y: 108182, z: -3553, fee: 500 },
-    ClanHallTeleportDest { id: 5, min_level: 2, name: "Forgotten Temple", x: -53838, y: 179285, z: -4642, fee: 500 },
-    ClanHallTeleportDest { id: 6, min_level: 2, name: "Fellmere Lake", x: -66931, y: 120296, z: -3656, fee: 500 },
+    ClanHallTeleportDest { id: 1, min_level: 1, name: "Center of Gludin Village", x: -82445, y: 150788, z: -3129, fee: 0 },
+    ClanHallTeleportDest { id: 2, min_level: 1, name: "North of Gludin Village", x: -83331, y: 148563, z: -3148, fee: 0 },
+    ClanHallTeleportDest { id: 3, min_level: 1, name: "East of Gludin Village", x: -78405, y: 152723, z: -3181, fee: 0 },
+    ClanHallTeleportDest { id: 4, min_level: 1, name: "South of Gludin Village", x: -77460, y: 155995, z: -3194, fee: 0 },
+    ClanHallTeleportDest { id: 5, min_level: 1, name: "West of Gludin Village", x: -85138, y: 152749, z: -3160, fee: 0 },
+    ClanHallTeleportDest { id: 6, min_level: 2, name: "Neutral Zone", x: -10612, y: 75881, z: -3592, fee: 500 },
+    ClanHallTeleportDest { id: 7, min_level: 2, name: "Necropolis of Sacrifice", x: -36961, y: 201895, z: -2760, fee: 500 },
+    ClanHallTeleportDest { id: 8, min_level: 2, name: "Oracle of Dusk", x: -93453, y: 89814, z: -3240, fee: 500 },
+    ClanHallTeleportDest { id: 9, min_level: 2, name: "Oracle of Dawn", x: -85329, y: 106369, z: -3603, fee: 500 },
+    ClanHallTeleportDest { id: 10, min_level: 2, name: "Fellmere Harvest Grounds", x: -68668, y: 115407, z: -3600, fee: 500 },
+    ClanHallTeleportDest { id: 11, min_level: 2, name: "Ruins of Agony", x: -41055, y: 122647, z: -2889, fee: 500 },
+    ClanHallTeleportDest { id: 12, min_level: 2, name: "Abandoned Camp", x: -49756, y: 146951, z: -2828, fee: 500 },
+    ClanHallTeleportDest { id: 13, min_level: 2, name: "Forgotten Temple", x: -52369, y: 191259, z: -3610, fee: 500 },
+    ClanHallTeleportDest { id: 14, min_level: 2, name: "The Ant Nest", x: -14913, y: 170017, z: -2893, fee: 500 },
+    ClanHallTeleportDest { id: 15, min_level: 2, name: "Western Pathway to the Wasteland", x: -47506, y: 179572, z: -3669, fee: 500 },
+    ClanHallTeleportDest { id: 16, min_level: 2, name: "South Pathway to the Wasteland", x: -17279, y: 208954, z: -3664, fee: 500 },
+    ClanHallTeleportDest { id: 17, min_level: 2, name: "Wasteland", x: -16019, y: 193365, z: -4488, fee: 500 },
+    ClanHallTeleportDest { id: 18, min_level: 2, name: "East Gate of Ant Nest", x: -10875, y: 175962, z: -4152, fee: 500 },
+    ClanHallTeleportDest { id: 19, min_level: 2, name: "West Gate of Ant Nest", x: -25899, y: 172857, z: -4186, fee: 500 },
+    ClanHallTeleportDest { id: 20, min_level: 2, name: "Altar of Rites", x: -44311, y: 78617, z: -3744, fee: 500 },
 ];
 
 const DION_TELEPORTS: &[ClanHallTeleportDest] = &[
-    ClanHallTeleportDest { id: 1, min_level: 1, name: "Dion Town Square", x: 18643, y: 145420, z: -3152, fee: 0 },
-    ClanHallTeleportDest { id: 2, min_level: 1, name: "Floran Village", x: 17835, y: 170271, z: -3509, fee: 500 },
-    ClanHallTeleportDest { id: 3, min_level: 2, name: "Cruma Tower", x: 17225, y: 114173, z: -3440, fee: 500 },
-    ClanHallTeleportDest { id: 4, min_level: 2, name: "Plains of Dion", x: 630, y: 179184, z: -3720, fee: 500 },
-    ClanHallTeleportDest { id: 5, min_level: 2, name: "Bee Hive", x: 34475, y: 188095, z: -2976, fee: 500 },
-    ClanHallTeleportDest { id: 6, min_level: 2, name: "Execution Ground", x: 51055, y: 141959, z: -2870, fee: 500 },
+    ClanHallTeleportDest { id: 1, min_level: 1, name: "Center of Dion Castle Town", x: 19025, y: 145245, z: -3107, fee: 0 },
+    ClanHallTeleportDest { id: 2, min_level: 1, name: "North of Dion Castle Town", x: 21511, y: 145866, z: -3153, fee: 0 },
+    ClanHallTeleportDest { id: 3, min_level: 1, name: "East of Dion Castle Town", x: 18891, y: 142365, z: -3051, fee: 0 },
+    ClanHallTeleportDest { id: 4, min_level: 1, name: "South of Dion Castle Town", x: 17394, y: 147593, z: -3129, fee: 0 },
+    ClanHallTeleportDest { id: 5, min_level: 1, name: "West of Dion Castle Town", x: 16582, y: 144130, z: -2960, fee: 0 },
+    ClanHallTeleportDest { id: 6, min_level: 2, name: "Cruma Marshlands", x: 24520, y: 128856, z: -3624, fee: 500 },
+    ClanHallTeleportDest { id: 7, min_level: 2, name: "Plains of Dion", x: 9980, y: 173167, z: -3734, fee: 500 },
+    ClanHallTeleportDest { id: 8, min_level: 2, name: "Pirate Tunnel", x: 37051, y: 186918, z: -3056, fee: 500 },
+    ClanHallTeleportDest { id: 9, min_level: 2, name: "Pilgrim's Necropolis", x: 46428, y: 127157, z: -3745, fee: 500 },
+    ClanHallTeleportDest { id: 10, min_level: 2, name: "Execution Ground", x: 41985, y: 147314, z: -3724, fee: 500 },
+    ClanHallTeleportDest { id: 11, min_level: 2, name: "Giran Territory", x: 69373, y: 155208, z: -3746, fee: 500 },
+    ClanHallTeleportDest { id: 12, min_level: 2, name: "Cruma Tower", x: 16688, y: 113242, z: -3576, fee: 500 },
+    ClanHallTeleportDest { id: 13, min_level: 2, name: "East Gate of Ant Nest", x: -10875, y: 175962, z: -4152, fee: 500 },
+    ClanHallTeleportDest { id: 14, min_level: 2, name: "The Ant Nest", x: -14913, y: 170017, z: -2893, fee: 500 },
 ];
 
 const GIRAN_TELEPORTS: &[ClanHallTeleportDest] = &[
-    ClanHallTeleportDest { id: 1, min_level: 1, name: "Giran Town Square", x: 81925, y: 149104, z: -3495, fee: 0 },
-    ClanHallTeleportDest { id: 2, min_level: 1, name: "Giran Harbor", x: 47114, y: 187152, z: -3487, fee: 500 },
-    ClanHallTeleportDest { id: 3, min_level: 2, name: "Dragon Valley", x: 73024, y: 118485, z: -3688, fee: 500 },
-    ClanHallTeleportDest { id: 4, min_level: 2, name: "Antharas' Lair", x: 131557, y: 114509, z: -3712, fee: 500 },
-    ClanHallTeleportDest { id: 5, min_level: 2, name: "Devil's Isle", x: 43408, y: 206881, z: -3752, fee: 500 },
-    ClanHallTeleportDest { id: 6, min_level: 2, name: "Breka's Stronghold", x: 85546, y: 131328, z: -3672, fee: 500 },
+    ClanHallTeleportDest { id: 1, min_level: 1, name: "Center of Giran Castle Town", x: 81749, y: 149171, z: -3464, fee: 0 },
+    ClanHallTeleportDest { id: 2, min_level: 1, name: "North of Giran Castle Town", x: 81525, y: 143821, z: -3528, fee: 0 },
+    ClanHallTeleportDest { id: 3, min_level: 1, name: "East of Giran Castle Town", x: 88342, y: 147329, z: -3400, fee: 0 },
+    ClanHallTeleportDest { id: 4, min_level: 1, name: "South of Giran Castle Town", x: 81548, y: 152633, z: -3528, fee: 0 },
+    ClanHallTeleportDest { id: 5, min_level: 1, name: "West of Giran Castle Town", x: 77305, y: 148636, z: -3592, fee: 0 },
+    ClanHallTeleportDest { id: 6, min_level: 2, name: "Gorgon Flower Garden", x: 113553, y: 134813, z: -3540, fee: 500 },
+    ClanHallTeleportDest { id: 7, min_level: 2, name: "Breka's Stronghold", x: 85546, y: 131328, z: -3672, fee: 500 },
+    ClanHallTeleportDest { id: 8, min_level: 2, name: "Devil's Isle", x: 43408, y: 206881, z: -3752, fee: 500 },
+    ClanHallTeleportDest { id: 9, min_level: 2, name: "Dragon Valley", x: 122824, y: 110836, z: -3720, fee: 500 },
+    ClanHallTeleportDest { id: 10, min_level: 2, name: "Death Pass", x: 73024, y: 118485, z: -3720, fee: 500 },
+    ClanHallTeleportDest { id: 11, min_level: 2, name: "Tanor Canyon", x: 59170, y: 164817, z: -2856, fee: 500 },
 ];
 
 const ADEN_TELEPORTS: &[ClanHallTeleportDest] = &[
-    ClanHallTeleportDest { id: 1, min_level: 1, name: "Aden Town Square", x: 147450, y: 28081, z: -2264, fee: 0 },
-    ClanHallTeleportDest { id: 2, min_level: 1, name: "Coliseum", x: 150086, y: 46733, z: -3412, fee: 500 },
-    ClanHallTeleportDest { id: 3, min_level: 2, name: "Enchanted Valley, Northern Region", x: 104426, y: 33746, z: -3800, fee: 500 },
-    ClanHallTeleportDest { id: 4, min_level: 2, name: "Blazing Swamp", x: 159676, y: -13544, z: -2832, fee: 500 },
-    ClanHallTeleportDest { id: 5, min_level: 2, name: "Forest of Mirrors", x: 142065, y: 81300, z: -3000, fee: 500 },
-    ClanHallTeleportDest { id: 6, min_level: 2, name: "Anghel Waterfall", x: 166182, y: 91560, z: -3160, fee: 500 },
+    ClanHallTeleportDest { id: 1, min_level: 1, name: "Town of Aden", x: 147450, y: 28081, z: -2294, fee: 0 },
+    ClanHallTeleportDest { id: 2, min_level: 1, name: "Aden Castle Town - East Gate", x: 151950, y: 25094, z: -2172, fee: 0 },
+    ClanHallTeleportDest { id: 3, min_level: 1, name: "Aden Castle Town - West Gate", x: 142593, y: 26344, z: -2425, fee: 0 },
+    ClanHallTeleportDest { id: 4, min_level: 1, name: "Aden Castle Town - South Gate", x: 147503, y: 32299, z: -2501, fee: 0 },
+    ClanHallTeleportDest { id: 5, min_level: 1, name: "Aden Castle Town - North Gate", x: 147465, y: 20737, z: -2130, fee: 0 },
+    ClanHallTeleportDest { id: 6, min_level: 2, name: "Ancient Battleground", x: 106517, y: -2871, z: -3454, fee: 500 },
+    ClanHallTeleportDest { id: 7, min_level: 2, name: "Northern Pathway of the Enchanted Valley", x: 104426, y: 33746, z: -3825, fee: 500 },
+    ClanHallTeleportDest { id: 8, min_level: 2, name: "Southern Pathway of the Enchanted Valley", x: 124904, y: 61992, z: -3973, fee: 500 },
+    ClanHallTeleportDest { id: 9, min_level: 2, name: "Hunters Village", x: 123126, y: 79699, z: -2311, fee: 500 },
+    ClanHallTeleportDest { id: 10, min_level: 2, name: "Blazing Swamp - West Entrance", x: 135051, y: -10405, z: -4102, fee: 500 },
+    ClanHallTeleportDest { id: 11, min_level: 2, name: "Blazing Swamp - East Entrance", x: 159676, y: -13544, z: -2832, fee: 500 },
+    ClanHallTeleportDest { id: 12, min_level: 2, name: "Plains of Glory", x: 133164, y: 14036, z: -3888, fee: 500 },
+    ClanHallTeleportDest { id: 13, min_level: 2, name: "Plains of Fierce Battle", x: 153757, y: 8905, z: -4024, fee: 500 },
+    ClanHallTeleportDest { id: 14, min_level: 2, name: "The Forest of Mirrors - Northwest Entrance", x: 134310, y: 71976, z: -3298, fee: 500 },
+    ClanHallTeleportDest { id: 15, min_level: 2, name: "The Front of Anghel Waterfall", x: 163341, y: 91374, z: -3320, fee: 500 },
+    ClanHallTeleportDest { id: 16, min_level: 2, name: "Devastated Castle - South Entrance", x: 181726, y: -7524, z: -3464, fee: 500 },
+    ClanHallTeleportDest { id: 17, min_level: 2, name: "Devastated Castle - West Entrance", x: 168779, y: -18790, z: -3184, fee: 500 },
+    ClanHallTeleportDest { id: 18, min_level: 2, name: "The Cemetery - North Entrance", x: 175191, y: 4082, z: -2863, fee: 500 },
+    ClanHallTeleportDest { id: 19, min_level: 2, name: "The Cemetery - South Entrance", x: 175432, y: 30299, z: -3773, fee: 500 },
+    ClanHallTeleportDest { id: 20, min_level: 2, name: "The Cemetery - West Entrance", x: 166502, y: 20284, z: -3328, fee: 500 },
+    ClanHallTeleportDest { id: 21, min_level: 2, name: "The Cemetery - East Entrance", x: 184816, y: 20901, z: -3168, fee: 500 },
+    ClanHallTeleportDest { id: 22, min_level: 2, name: "Forsaken Plains", x: 165975, y: 37584, z: -3592, fee: 500 },
+    ClanHallTeleportDest { id: 23, min_level: 2, name: "Tower of Insolence", x: 109254, y: 17317, z: -5160, fee: 500 },
+    ClanHallTeleportDest { id: 24, min_level: 2, name: "The Giant's Cave", x: 174475, y: 52803, z: -4360, fee: 500 },
 ];
 
 const GODDARD_TELEPORTS: &[ClanHallTeleportDest] = &[
-    ClanHallTeleportDest { id: 1, min_level: 1, name: "Goddard Town Square", x: 147699, y: -56530, z: -2807, fee: 0 },
-    ClanHallTeleportDest { id: 2, min_level: 1, name: "Garden of Beasts", x: 139706, y: -54712, z: -3280, fee: 500 },
-    ClanHallTeleportDest { id: 3, min_level: 2, name: "Varka Silenos Stronghold", x: 125740, y: -40864, z: -3726, fee: 500 },
-    ClanHallTeleportDest { id: 4, min_level: 2, name: "Ketra Orc Outpost", x: 146990, y: -67128, z: -3640, fee: 500 },
-    ClanHallTeleportDest { id: 5, min_level: 2, name: "Hot Springs", x: 144880, y: -113468, z: -2560, fee: 500 },
-    ClanHallTeleportDest { id: 6, min_level: 2, name: "Wall of Argos", x: 165054, y: -47861, z: -3560, fee: 500 },
+    ClanHallTeleportDest { id: 1, min_level: 1, name: "Goddard Castle Town - Square", x: 147728, y: -56331, z: -2776, fee: 0 },
+    ClanHallTeleportDest { id: 2, min_level: 1, name: "Goddard Castle Town - North Entrance", x: 147731, y: -58930, z: -2976, fee: 0 },
+    ClanHallTeleportDest { id: 3, min_level: 1, name: "Goddard Castle Town - East Entrance", x: 150561, y: -57489, z: -2976, fee: 0 },
+    ClanHallTeleportDest { id: 4, min_level: 1, name: "Goddard Castle Town - West Entrance", x: 144866, y: -57464, z: -2976, fee: 0 },
+    ClanHallTeleportDest { id: 5, min_level: 2, name: "Path to Varka Silenos Outpost", x: 125740, y: -40864, z: -3736, fee: 500 },
+    ClanHallTeleportDest { id: 6, min_level: 2, name: "Forge of the Gods", x: 168902, y: -116703, z: -2417, fee: 500 },
+    ClanHallTeleportDest { id: 7, min_level: 2, name: "Wall of Argos", x: 164564, y: -48145, z: -3536, fee: 500 },
+    ClanHallTeleportDest { id: 8, min_level: 2, name: "Hot Springs", x: 144880, y: -113468, z: -2560, fee: 500 },
+    ClanHallTeleportDest { id: 9, min_level: 2, name: "Ketra Orc Outpost", x: 146990, y: -67128, z: -3640, fee: 500 },
+    ClanHallTeleportDest { id: 10, min_level: 2, name: "Border Outpost", x: 157560, y: -33269, z: -3320, fee: 500 },
+    ClanHallTeleportDest { id: 11, min_level: 2, name: "Border Outpost 2", x: 125381, y: -33536, z: -3848, fee: 500 },
+    ClanHallTeleportDest { id: 12, min_level: 2, name: "Garden of Beasts", x: 129138, y: -60864, z: -3576, fee: 500 },
+    ClanHallTeleportDest { id: 13, min_level: 2, name: "Devil's Pass", x: 106849, y: -62061, z: -2968, fee: 500 },
+];
+
+const BANDITS_TELEPORTS: &[ClanHallTeleportDest] = &[
+    ClanHallTeleportDest { id: 1, min_level: 1, name: "Border Outpost", x: 109721, y: -7394, z: -2800, fee: 500 },
+    ClanHallTeleportDest { id: 2, min_level: 1, name: "Sea of Spores", x: 64531, y: 22947, z: -3792, fee: 500 },
+    ClanHallTeleportDest { id: 3, min_level: 1, name: "Ancient Battleground", x: 118509, y: -4779, z: -4000, fee: 500 },
+    ClanHallTeleportDest { id: 4, min_level: 1, name: "Northern Pathway of the Enchanted Valley", x: 104494, y: 33709, z: -3760, fee: 500 },
+    ClanHallTeleportDest { id: 5, min_level: 1, name: "Ivory Tower", x: 85391, y: 16228, z: -3640, fee: 500 },
+    ClanHallTeleportDest { id: 6, min_level: 1, name: "The Town of Oren", x: 82323, y: 55466, z: -1480, fee: 500 },
+    ClanHallTeleportDest { id: 7, min_level: 2, name: "Tower of Insolence", x: 114649, y: 11115, z: -5100, fee: 500 },
+    ClanHallTeleportDest { id: 8, min_level: 2, name: "The Town of Giran", x: 83336, y: 147972, z: -3404, fee: 500 },
+    ClanHallTeleportDest { id: 9, min_level: 2, name: "The Town of Aden", x: 146038, y: 30519, z: -2420, fee: 500 },
+];
+
+const PARTISAN_TELEPORTS: &[ClanHallTeleportDest] = &[
+    ClanHallTeleportDest { id: 1, min_level: 1, name: "Partisan Hideaway", x: 46467, y: 126885, z: -3720, fee: 500 },
+    ClanHallTeleportDest { id: 2, min_level: 1, name: "Tanor Canyon", x: 43534, y: 164260, z: -2984, fee: 500 },
+    ClanHallTeleportDest { id: 3, min_level: 1, name: "Cruma Marshlands", x: 5941, y: 125455, z: -3400, fee: 500 },
+    ClanHallTeleportDest { id: 4, min_level: 1, name: "Execution Ground", x: 37566, y: 148224, z: -3699, fee: 500 },
+    ClanHallTeleportDest { id: 5, min_level: 1, name: "The Town of Dion", x: 15472, y: 142880, z: -2699, fee: 500 },
+    ClanHallTeleportDest { id: 6, min_level: 1, name: "Floran Village", x: 17430, y: 170103, z: -3506, fee: 500 },
+    ClanHallTeleportDest { id: 7, min_level: 2, name: "Cruma Tower", x: 16050, y: 114176, z: -3576, fee: 500 },
+    ClanHallTeleportDest { id: 8, min_level: 2, name: "Death Pass", x: 69770, y: 126371, z: -3800, fee: 500 },
+    ClanHallTeleportDest { id: 9, min_level: 2, name: "The Town of Gludio", x: -12787, y: 122779, z: -3114, fee: 500 },
+    ClanHallTeleportDest { id: 10, min_level: 2, name: "The Town of Giran", x: 83336, y: 147972, z: -3404, fee: 500 },
+];
+
+const DEVASTATED_TELEPORTS: &[ClanHallTeleportDest] = &[
+    ClanHallTeleportDest { id: 1, min_level: 1, name: "Blazing Swamp", x: 138879, y: -1860, z: -4050, fee: 500 },
+    ClanHallTeleportDest { id: 2, min_level: 1, name: "The Cemetery", x: 166612, y: 20436, z: -3300, fee: 500 },
+    ClanHallTeleportDest { id: 3, min_level: 1, name: "The Giants Cave", x: 181737, y: 46469, z: -4276, fee: 500 },
+    ClanHallTeleportDest { id: 4, min_level: 1, name: "The Forest Of Mirrors", x: 148279, y: 72360, z: -3300, fee: 500 },
+    ClanHallTeleportDest { id: 5, min_level: 1, name: "Town Of Aden", x: 144635, y: 26664, z: -2220, fee: 500 },
+    ClanHallTeleportDest { id: 6, min_level: 2, name: "The Forbidden Gateway", x: 187561, y: 20490, z: -3550, fee: 500 },
+    ClanHallTeleportDest { id: 7, min_level: 2, name: "Tower Of Insolence: 1st Floor", x: 114649, y: 11115, z: -5100, fee: 500 },
+    ClanHallTeleportDest { id: 8, min_level: 2, name: "Hunters Village", x: 117304, y: 76318, z: -2670, fee: 500 },
 ];
 
 /// Returns canonical C4 Clan Hall teleport destinations unlocked at `active_level` for `town`.
@@ -389,6 +705,9 @@ pub fn clan_hall_teleport_destinations(town: &str, active_level: i64) -> Vec<Cla
         "Giran" => GIRAN_TELEPORTS,
         "Aden" => ADEN_TELEPORTS,
         "Goddard" => GODDARD_TELEPORTS,
+        "Bandits' Stronghold" => BANDITS_TELEPORTS,
+        "Partisan's Hideaway" => PARTISAN_TELEPORTS,
+        "Devastated Castle" => DEVASTATED_TELEPORTS,
         _ => return Vec::new(),
     };
     table
@@ -674,8 +993,19 @@ mod tests {
         assert!(evaluate_clan_hall_function_set(true, true, true, true, 2, "teleport", 2).ok);
 
         assert!(clan_hall_teleport_destinations("Gludio", 0).is_empty());
-        assert_eq!(clan_hall_teleport_destinations("Gludio", 1).len(), 2);
-        assert_eq!(clan_hall_teleport_destinations("Gludio", 2).len(), 6);
+        assert_eq!(clan_hall_teleport_destinations("Gludio", 1).len(), 5);
+        assert_eq!(clan_hall_teleport_destinations("Gludio", 2).len(), 20);
+        assert_eq!(clan_hall_teleport_destinations("Gludin", 2).len(), 20);
+        assert_eq!(clan_hall_teleport_destinations("Dion", 2).len(), 14);
+        assert_eq!(clan_hall_teleport_destinations("Giran", 2).len(), 11);
+        assert_eq!(clan_hall_teleport_destinations("Aden", 2).len(), 24);
+        assert_eq!(clan_hall_teleport_destinations("Goddard", 2).len(), 13);
+        assert_eq!(clan_hall_teleport_destinations("Bandits' Stronghold", 1).len(), 6);
+        assert_eq!(clan_hall_teleport_destinations("Bandits' Stronghold", 2).len(), 9);
+        assert_eq!(clan_hall_teleport_destinations("Partisan's Hideaway", 1).len(), 6);
+        assert_eq!(clan_hall_teleport_destinations("Partisan's Hideaway", 2).len(), 10);
+        assert_eq!(clan_hall_teleport_destinations("Devastated Castle", 1).len(), 5);
+        assert_eq!(clan_hall_teleport_destinations("Devastated Castle", 2).len(), 8);
         assert!(clan_hall_teleport_destinations("UnknownTown", 2).is_empty());
         assert_eq!(
             evaluate_clan_hall_teleport(false, true, 2, "Gludio", 1),
@@ -690,11 +1020,88 @@ mod tests {
             Err("invalid_function")
         );
         assert_eq!(
-            evaluate_clan_hall_teleport(true, true, 1, "Gludio", 3),
+            evaluate_clan_hall_teleport(true, true, 1, "Gludio", 9),
             Err("invalid_destination")
         );
-        let dest = evaluate_clan_hall_teleport(true, true, 2, "Gludio", 3).unwrap();
-        assert_eq!((dest.x, dest.y, dest.z, dest.fee), (-41248, 122848, -2904, 500));
+        let dest = evaluate_clan_hall_teleport(true, true, 2, "Gludio", 9).unwrap();
+        assert_eq!((dest.x, dest.y, dest.z, dest.fee), (-41055, 122647, -2889, 500));
+
+        assert_eq!(CLAN_HALL_DECOS.len(), 65);
+        let mut seen_ids = std::collections::HashSet::new();
+        let mut seen_names = std::collections::HashSet::new();
+        for d in CLAN_HALL_DECOS {
+            assert!(seen_ids.insert(d.id), "duplicate deco id {}", d.id);
+            assert!(seen_names.insert(d.name), "duplicate deco name {}", d.name);
+            assert!(d.depth > 0 && d.period_days > 0 && d.fee > 0, "invalid deco {:?}", d);
+        }
+        // Monotonic multiplier and single-day fee across fireplace/rug/chandelier tiers.
+        for (kind, range) in [
+            (ClanHallDecoKind::HpRegen, 1_u32..=20),
+            (ClanHallDecoKind::MpRegen, 21_u32..=30),
+            (ClanHallDecoKind::ExpRestore, 33_u32..=44),
+        ] {
+            let mut prev_mult = 0;
+            let mut prev_daily_fee = 0;
+            for id in range {
+                let d = clan_hall_deco_by_id(id).unwrap();
+                assert_eq!(d.kind, kind);
+                assert!(d.multiplier_pct > prev_mult, "non-monotonic mult on {:?}", d);
+                prev_mult = d.multiplier_pct;
+                if d.period_days == 1 {
+                    assert!(d.fee > prev_daily_fee, "non-monotonic 1d fee on {:?}", d);
+                    prev_daily_fee = d.fee;
+                }
+            }
+        }
+        let fp1 = clan_hall_deco_by_id(1).unwrap();
+        assert_eq!((fp1.name, fp1.kind, fp1.multiplier_pct, fp1.period_days, fp1.fee), ("fireplace_12", ClanHallDecoKind::HpRegen, 120, 1, 700));
+        let rug10 = clan_hall_deco_by_name("rug_150").unwrap();
+        assert_eq!((rug10.id, rug10.kind, rug10.multiplier_pct, rug10.period_days, rug10.fee), (30, ClanHallDecoKind::MpRegen, 150, 2, 55000));
+        let sh2 = clan_hall_deco_by_id(75).unwrap();
+        assert_eq!((sh2.name, sh2.kind, sh2.multiplier_pct, sh2.period_days, sh2.fee), ("steward_hpregen_2", ClanHallDecoKind::HpRegen, 500, 7, 20000));
+        assert_eq!(clan_hall_deco_for_function("hp", 180).unwrap().name, "fireplace_28");
+        assert_eq!(clan_hall_deco_for_function("mp", 30).unwrap().name, "rug_130");
+        assert_eq!(clan_hall_deco_for_function("exp", 50).unwrap().name, "chandelier_50");
+        assert_eq!(clan_hall_deco_for_function("teleport", 1).unwrap().name, "mirror_1");
+        assert_eq!(clan_hall_deco_for_function("teleport", 2).unwrap().name, "mirror_2");
+        assert_eq!(clan_hall_deco_for_function("support", 8).unwrap().name, "bunting_8");
+        assert!(clan_hall_deco_for_function("hp", 0).is_none());
+        assert!(clan_hall_deco_by_id(999).is_none());
+        // Advance billing specs honor canonical 1/2/3/7-day cycles.
+        assert_eq!(clan_hall_function_billing_spec("hp", 20), Some((700, 1)));
+        assert_eq!(clan_hall_function_billing_spec("hp", 100), Some((3500, 3)));
+        assert_eq!(clan_hall_function_billing_spec("hp", 200), Some((7500, 3)));
+        assert_eq!(clan_hall_function_billing_spec("mp", 10), Some((7500, 2)));
+        assert_eq!(clan_hall_function_billing_spec("mp", 30), Some((27500, 2)));
+        assert_eq!(clan_hall_function_billing_spec("exp", 20), Some((35000, 3)));
+        assert_eq!(clan_hall_function_billing_spec("exp", 40), Some((70000, 3)));
+        assert_eq!(clan_hall_function_billing_spec("teleport", 1), Some((7000, 7)));
+        assert_eq!(clan_hall_function_billing_spec("teleport", 2), Some((6000, 3)));
+        assert_eq!(clan_hall_function_billing_spec("item", 1), Some((3000, 1)));
+        assert_eq!(clan_hall_function_billing_spec("hp", 0), None);
+        assert_eq!(clan_hall_function_billing_spec("unknown", 1), None);
+        assert_eq!(clan_hall_function_due_sec(1000, 3), 1000 + 3 * CLAN_HALL_DAY_SEC);
+        assert_eq!(clan_hall_function_due_sec(1000, 0), 1000 + CLAN_HALL_DAY_SEC);
+        assert_eq!(evaluate_clan_hall_function_advance_charge(700, 700), (true, 0));
+        assert_eq!(evaluate_clan_hall_function_advance_charge(699, 700), (false, 699));
+        assert_eq!(evaluate_clan_hall_function_advance_charge(1000, -1), (false, 1000));
+        // Every allowed grade level resolves to a valid billing spec.
+        for g in [1_i64, 2, 3, 31, 32, 33] {
+            for kind in ["hp", "mp", "exp", "support", "teleport", "item"] {
+                for &lvl in clan_hall_grade_levels(g, kind) {
+                    assert!(
+                        clan_hall_function_billing_spec(kind, lvl).is_some(),
+                        "missing billing spec for grade={g} kind={kind} lvl={lvl}"
+                    );
+                }
+            }
+        }
+        // Contestable hall residence grades (31, 32, 33) support tier-3 function levels.
+        for g in [31_i64, 32, 33] {
+            assert_eq!(clan_hall_grade_levels(g, "teleport"), &[1, 2]);
+            assert_eq!(clan_hall_grade_levels(g, "item"), &[1, 2, 3]);
+            assert!(evaluate_clan_hall_function_set(true, true, true, true, g, "hp", 180).ok);
+        }
 
         assert!(clan_hall_products(0).is_empty());
         assert_eq!(clan_hall_products(1).len(), 6);
@@ -739,5 +1146,28 @@ mod tests {
         assert!(!clan_hall_should_banish(10, 11, -14393, 123671, -3112, spawn, bounds));
         assert!(clan_hall_should_banish(10, 11, spawn.0 + 999, spawn.1, spawn.2, spawn, None));
         assert!(!clan_hall_should_banish(10, 11, spawn.0 + 1001, spawn.1, spawn.2, spawn, None));
+
+        // Clan hall door packet emission (`DoorInfo` 0x4c + `DoorStatusUpdate` 0x4d).
+        assert_eq!(
+            plan_clan_hall_door_packets(true, false, false),
+            ClanHallDoorPacketPlan {
+                send_door_info_0x4c: true,
+                send_status_update_0x4d: true,
+            }
+        );
+        assert_eq!(
+            plan_clan_hall_door_packets(false, false, true),
+            ClanHallDoorPacketPlan {
+                send_door_info_0x4c: false,
+                send_status_update_0x4d: true,
+            }
+        );
+        assert_eq!(
+            plan_clan_hall_door_packets(false, true, true),
+            ClanHallDoorPacketPlan {
+                send_door_info_0x4c: false,
+                send_status_update_0x4d: false,
+            }
+        );
     }
 }

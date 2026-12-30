@@ -406,9 +406,8 @@ pub fn encode_pet_info(
         .write_d(atk_spd)
         .write_d(cast_spd)
         .write_d(0)
-        .write_h(i16::try_from(ints[38].clamp(0, i32::from(i16::MAX))).unwrap_or(0)) // rideable
+        .write_d(ints[38]) // rideable
         .write_c(0)
-        .write_h(0)
         .write_c(0)
         .write_d(0)
         .write_d(0);

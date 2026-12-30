@@ -1349,7 +1349,8 @@ exit 127\n",
             decode_confirm_dlg, decode_door_info, decode_door_status_update, decode_drop_item,
             decode_ex_fishing_start, decode_magic_skill_canceld, decode_magic_skill_use,
             decode_multi_sell_list, decode_pet_info_summary, decode_pet_item_list,
-            decode_purchase_list, decode_ssq_status, ex_sub_opcode, SsqStatusDecoded,
+            decode_purchase_list, decode_recipe_shop_item_info, decode_ssq_status, ex_sub_opcode,
+            SsqStatusDecoded,
         };
         use l2_c4_protocol::wire::PacketWriter;
 
@@ -1370,10 +1371,10 @@ exit 127\n",
 
         // DoorInfo (0x4c) & DoorStatusUpdate (0x4d) positive + negative
         let mut di = PacketWriter::new(0x4c);
-        di.write_d(5001).write_d(19210001).write_d(1).write_d(1).write_d(0).write_d(1000).write_d(800).write_d(0).write_d(0);
+        di.write_d(5001).write_d(19210001);
         let di_b = di.finish(false);
         let di_d = decode_door_info(&di_b).map_err(|e| format!("door_info: {e}"))?;
-        if di_d.is_open != Some(true) || di_d.hp != Some(800) {
+        if di_d.object_id != 5001 || di_d.door_id != 19210001 {
             return Err(format!("door_info mismatch: {di_d:?}"));
         }
         if decode_door_info(&[0x4c, 1, 2]).is_ok() {
@@ -1497,22 +1498,46 @@ exit 127\n",
             }
         }
 
-        // ExFishingStart (0xfe 0x13, 24 bytes (ch)dddddc) & ex_sub_opcode
-        let mut fs_pkt = PacketWriter::new(0xfe);
-        fs_pkt.write_h(0x13).write_d(5).write_d(1).write_d(100).write_d(200).write_d(-3000).write_c(1);
-        let fs_b = fs_pkt.finish(false);
+        // ExFishingStart (0xfe 0x13, 23 bytes (ch)ddddd) & ex_sub_opcode
+        let mut fs_b = Vec::with_capacity(23);
+        fs_b.push(0xfe);
+        fs_b.extend_from_slice(&0x13i16.to_le_bytes());
+        for v in [5i32, 1, 100, 200, -3000] {
+            fs_b.extend_from_slice(&v.to_le_bytes());
+        }
         if ex_sub_opcode(&fs_b) != Some(0x13) {
             return Err("ex_sub_opcode mismatch".to_string());
         }
         let fs_d = decode_ex_fishing_start(&fs_b).map_err(|e| format!("fishing_start: {e}"))?;
-        if fs_d.object_id != 5 || fs_d.x != 100 || !fs_d.is_night_lure {
+        if fs_d.object_id != 5 || fs_d.fish_type != 1 || fs_d.x != 100 || fs_d.y != 200 || fs_d.z != -3000 {
             return Err(format!("fishing_start mismatch: {fs_d:?}"));
         }
-        if decode_ex_fishing_start(&fs_b[..23]).is_ok() {
-            return Err("truncated 23-byte ex_fishing_start must fail".to_string());
+        if decode_ex_fishing_start(&fs_b[..22]).is_ok() {
+            return Err("truncated 22-byte ex_fishing_start must fail".to_string());
         }
         if decode_ex_fishing_start(&[0xfe, 0x14, 0x00, 0, 0, 0, 0]).is_ok() {
             return Err("wrong ex fishing subopcode must fail".to_string());
+        }
+
+        // RecipeShopItemInfo (0xda, 25 bytes cdddddd)
+        let mut rsi_b = Vec::with_capacity(25);
+        rsi_b.push(0xda);
+        for v in [10i32, 20, 75, 100, 1, 250] {
+            rsi_b.extend_from_slice(&v.to_le_bytes());
+        }
+        let rsi_d =
+            decode_recipe_shop_item_info(&rsi_b).map_err(|e| format!("recipe_shop_item_info: {e}"))?;
+        if rsi_d.crafter_id != 10
+            || rsi_d.recipe_id != 20
+            || rsi_d.mp != 75
+            || rsi_d.max_mp != 100
+            || rsi_d.status != 1
+            || rsi_d.cost != 250
+        {
+            return Err(format!("recipe_shop_item_info mismatch: {rsi_d:?}"));
+        }
+        if decode_recipe_shop_item_info(&rsi_b[..24]).is_ok() {
+            return Err("truncated 24-byte recipe_shop_item_info must fail".to_string());
         }
 
         // PetItemList (0xb2)
@@ -3068,6 +3093,26 @@ mod tests {
         let me = ml.entry.unwrap();
         assert_eq!(me.id, 1000);
         assert_eq!(me.commands[0].command, "/useskill Heal");
+
+        // TeleportToLocation (0x28) 5-d positive + 4-d truncated negative.
+        let tp_bytes = l2_c4_protocol::game_responses::encode_teleport_to_location(10, 20, 30, 40, true);
+        let tp_dec = crate::wire_client::decode_teleport_to_location(&tp_bytes).unwrap();
+        assert_eq!((tp_dec.target_id, tp_dec.x, tp_dec.y, tp_dec.z, tp_dec.fast_tp), (10, 20, 30, 40, 1));
+        assert!(crate::wire_client::decode_teleport_to_location(&tp_bytes[..17]).is_err());
+
+        // FriendList (0xfa) canonical cdb + dSdd positive + bare/negative-count negatives.
+        let fl_empty = l2_c4_protocol::social_responses::encode_friend_list(&[]);
+        assert!(crate::wire_client::decode_friend_list(&fl_empty).unwrap().is_empty());
+        let fl_pop = l2_c4_protocol::social_responses::encode_friend_list(&[
+            (10, "Alice", true, 10),
+            (20, "Bob", false, 0),
+        ]);
+        assert_eq!(
+            crate::wire_client::decode_friend_list(&fl_pop).unwrap(),
+            vec![(10, "Alice".to_string(), true, 10), (20, "Bob".to_string(), false, 0)]
+        );
+        assert!(crate::wire_client::decode_friend_list(&[0xfa]).is_err());
+        assert!(crate::wire_client::decode_friend_list(&[0xfa, 0xff, 0xff, 0xff, 0xff]).is_err());
 
         // Negative controls: wrong opcode, empty frame, negative count, oversized count, truncated packet.
         assert_eq!(decode_die(&[]), Err(DecodeError::EmptyFrame));

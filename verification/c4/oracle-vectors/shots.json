@@ -44,30 +44,32 @@
         "weapons.json"
       ],
       "rankDistribution": {
-        "none": 176,
-        "d": 133,
-        "c": 305,
-        "b": 148,
+        "none": 162,
+        "d": 140,
+        "c": 311,
+        "b": 149,
         "a": 107,
         "s": 65
       },
       "soulshotCostDistribution": {
-        "1": 420,
-        "2": 263,
-        "3": 217,
-        "6": 6,
-        "7": 4,
+        "0": 59,
+        "1": 340,
+        "2": 274,
+        "3": 224,
+        "6": 8,
+        "7": 5,
         "8": 13,
         "9": 5,
         "10": 6
       },
       "spiritshotCostDistribution": {
-        "1": 439,
-        "2": 275,
-        "3": 220
+        "0": 59,
+        "1": 359,
+        "2": 289,
+        "3": 227
       },
-      "minSoulshotCost": 1,
-      "minSpiritshotCost": 1,
+      "minSoulshotCost": 0,
+      "minSpiritshotCost": 0,
       "examples": [
         {
           "selfId": 2,
@@ -1723,30 +1725,32 @@
       },
       "expected": {
         "totalWeaponRows": 934,
-        "minSoulshotCost": 1,
-        "minSpiritshotCost": 1,
+        "minSoulshotCost": 0,
+        "minSpiritshotCost": 0,
         "rankDistribution": {
-          "none": 176,
-          "d": 133,
-          "c": 305,
-          "b": 148,
+          "none": 162,
+          "d": 140,
+          "c": 311,
+          "b": 149,
           "a": 107,
           "s": 65
         },
         "soulshotCostDistribution": {
-          "1": 420,
-          "2": 263,
-          "3": 217,
-          "6": 6,
-          "7": 4,
+          "0": 59,
+          "1": 340,
+          "2": 274,
+          "3": 224,
+          "6": 8,
+          "7": 5,
           "8": 13,
           "9": 5,
           "10": 6
         },
         "spiritshotCostDistribution": {
-          "1": 439,
-          "2": 275,
-          "3": 220
+          "0": 59,
+          "1": 359,
+          "2": 289,
+          "3": 227
         }
       },
       "provenance": {

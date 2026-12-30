@@ -289,7 +289,7 @@ fn build_dynamic_catalog_plan(data_dir: &Path) -> Result<DynamicItemSweepPlan, S
             && seen_potion_skills.insert(skill_id)
         {
             buff_potions.push(id_i32);
-        } else if (skill_id == 2005 || skill_id == 2037 || skill_id == 2166 || skill_id == 2031 || skill_id == 2032)
+        } else if (skill_id == 2037 || skill_id == 2166 || skill_id == 2031 || skill_id == 2032)
             && consumable_potions.len() < 5
             && seen_potion_skills.insert(skill_id)
         {

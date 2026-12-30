@@ -8,7 +8,7 @@
       [-13953,121454,-2984,33000]
     ],
     "8080": [
-      [16354,142870,-2704,15000]
+      [16354,142870,-2696,15000]
     ],
     "8081": [
       [83369,149273,-3400,32500]
@@ -17,25 +17,25 @@
       [111386,220908,-3544,16000]
     ],
     "8083": [
-      [83106,54015,-1496,32500]
+      [83106,54015,-1488,32500]
     ],
     "8084": [
       [146983,26645,-2200,16500]
     ],
     "8085": [
-      [-82368,151618,-3128,48000]
+      [-82368,151618,-3120,48000]
     ],
     "8086": [
       [-14748,124045,-3112,48500]
     ],
     "8087": [
-      [18482,144626,-3064,7000]
+      [18482,144626,-3056,7000]
     ],
     "8088": [
       [81623,148606,-3464,32500]
     ],
     "8089": [
-      [112486,220173,-3600,33000]
+      [112486,220173,-3592,33000]
     ],
     "8090": [
       [82819,54657,-1520,49000]
@@ -44,22 +44,22 @@
       [147570,28927,-2264,33000]
     ],
     "8092": [
-      [-84792,151732,-3128,50000],
+      [-84745,151732,-3128,50000],
       [-12345,121695,-2984,0],
       [16393,144916,-3016,30000],
       [81360,150016,-3528,16000],
-      [80129,56947,-1560,32500],
+      [80129,56947,-1552,32500],
       [113481,218450,-3624,33000],
       [120493,76520,-2136,35500],
-      [146986,29566,-2264,32500],
-      [42913,-41403,-2184,20000],
-      [144400,-54048,-2976,49000]
+      [146986,29566,-2271,32500],
+      [42924,-41424,-2188,20000],
+      [144400,-54048,-2979,49000]
     ],
     "8093": [
       [-83107,150270,-3155,0],
       [-83070,152740,-3204,0],
       [-80752,152738,-3204,0],
-      [-80690,149996,-3070,0],
+      [-81088,150352,-3039,0],
       [-80037,154344,-3204,0],
       [-15549,124170,-3143,0],
       [-14480,122330,-3126,0],
@@ -107,7 +107,7 @@
     ],
     "8094": [
       [-84356,152742,-3204,0],
-      [-83157,149846,-3155,0],
+      [-83200,149008,-3061,0],
       [-79563,152726,-3204,0],
       [-79123,155098,-3204,0],
       [-16168,124129,-3143,0],
@@ -143,10 +143,10 @@
       [38695,-48308,896,0]
     ],
     "8111": [
-      [183280,-11905,-4904,0]
+      [183225,-11911,-4897,32768]
     ],
     "8112": [
-      [185662,-13093,-5498,0]
+      [184410,-13102,-5488,0]
     ],
     "8113": [
       [-52172,78884,-4741,0],
@@ -167,40 +167,40 @@
       [140519,79464,-5429,0]
     ],
     "8127": [
-      [-79201,111960,-4896,50281]
+      [-79184,111952,-4897,49000]
     ],
     "8128": [
-      [-75906,111395,-4896,19803]
+      [-76176,112560,-4897,49000]
     ],
     "8129": [
-      [-75028,111971,-4896,28060]
+      [-75072,111968,-4897,32500]
     ],
     "8130": [
-      [-76164,112571,-4896,51294]
+      [-75920,111376,-4897,16500]
     ],
     "8131": [
-      [-78939,110799,-4896,17565]
+      [-78928,110768,-4897,16500]
     ],
     "8137": [
-      [-77192,87754,-5152,48380]
+      [-80208,87120,-5153,49000]
     ],
     "8138": [
-      [-76940,86522,-5152,16384]
+      [-77200,87728,-5153,49000]
     ],
     "8139": [
-      [-76061,87148,-5152,34564]
+      [-76096,87136,-5153,32500]
     ],
     "8140": [
-      [-80214,87111,-5152,50744]
+      [-76944,86544,-5153,16500]
     ],
     "8141": [
-      [-79956,85974,-5152,14019]
+      [-79968,85936,-5153,16500]
     ],
     "8168": [
       [115136,74767,-2608,62000]
     ],
     "8169": [
-      [116642,77560,-2696,45000]
+      [116642,77560,-2688,45000]
     ],
     "8692": [
       [148256,-55504,-2776,60000]
@@ -209,10 +209,10 @@
       [149888,-56624,-2976,59000]
     ],
     "8694": [
-      [45664,-50368,-792,29000]
+      [45664,-50368,-800,29000]
     ],
     "8695": [
-      [44528,-48420,-792,17000]
+      [44528,-48420,-800,17000]
     ]
   },
   "festival": {
@@ -4916,104 +4916,77 @@
     [2592,2599,1]
   ],
   "travel": [
-    [
-      "Patriot's Necropolis - 740 Ancient Adena",
-      -22101,
-      77383,
-      -5173,
-      740
-    ],
-    [
-      "Necropolis of Sacrifice - 1100 Ancient Adena",
-      -41567,
-      209463,
-      -5080,
-      1100
-    ],
-    [
-      "Pilgrim's Necropolis - 520 Ancient Adena",
-      45248,
-      124223,
-      -5408,
-      520
-    ],
-    [
-      "Worshipper's Necropolis - 740 Ancient Adena",
-      110911,
-      174013,
-      -5439,
-      740
-    ],
-    [
-      "Ascetics Necropolis - 970 Ancient Adena",
-      -52654,
-      79149,
-      -4741,
-      970
-    ],
-    [
-      "Martyr's Necropolis - 570 Ancient Adena",
-      117884,
-      132796,
-      -4831,
-      570
-    ],
-    [
-      "Saint's Necropolis - 550 Ancient Adena",
-      82750,
-      209250,
-      -5401,
-      550
-    ],
-    [
-      "Disciples Necropolis - 800 Ancient Adena",
-      171897,
-      -17606,
-      -4901,
-      800
-    ],
-    [
-      "Heretics Catacomb - 340 Ancient Adena",
-      42322,
-      143927,
-      -5381,
-      340
-    ],
-    [
-      "Catacomb of the Branded - 590 Ancient Adena",
-      45841,
-      170307,
-      -4981,
-      590
-    ],
-    [
-      "Catacomb of the Apostate - 400 Ancient Adena",
-      77348,
-      78445,
-      -5125,
-      400
-    ],
-    [
-      "Catacomb of the Witch - 330 Ancient Adena",
-      139955,
-      79693,
-      -5429,
-      330
-    ],
-    [
-      "Catacomb of Dark Omens - 1700 Ancient Adena",
-      -19827,
-      13509,
-      -4901,
-      1700
-    ],
-    [
-      "Catacomb of the Forbidden Path - 160 Ancient Adena",
-      113573,
-      84513,
-      -6541,
-      160
-    ]
+    ["Patriot's Necropolis - 740 Ancient Adena", -22101, 77383, -5173, 740],
+    ["Necropolis of Sacrifice - 1100 Ancient Adena", -41567, 209463, -5080, 1100],
+    ["Pilgrim's Necropolis - 520 Ancient Adena", 45248, 124223, -5408, 520],
+    ["Worshipper's Necropolis - 740 Ancient Adena", 110911, 174013, -5439, 740],
+    ["Ascetics Necropolis - 970 Ancient Adena", -52654, 79149, -4741, 970],
+    ["Martyr's Necropolis - 570 Ancient Adena", 117884, 132796, -4831, 570],
+    ["Saint's Necropolis - 550 Ancient Adena", 82750, 209250, -5401, 550],
+    ["Disciples Necropolis - 800 Ancient Adena", 171897, -17606, -4901, 800],
+    ["Heretics Catacomb - 340 Ancient Adena", 42322, 143927, -5381, 340],
+    ["Catacomb of the Branded - 590 Ancient Adena", 45841, 170307, -4981, 590],
+    ["Catacomb of the Apostate - 400 Ancient Adena", 77348, 78445, -5125, 400],
+    ["Catacomb of the Witch - 330 Ancient Adena", 139955, 79693, -5429, 330],
+    ["Catacomb of Dark Omens - 1700 Ancient Adena", -19827, 13509, -4901, 1700],
+    ["Catacomb of the Forbidden Path - 160 Ancient Adena", 113573, 84513, -6541, 160],
+    ["Orc Barracks - 1100 Ancient Adena", -85329, 106369, -3603, 1100],
+    ["Abandoned Camp - 560 Ancient Adena", -79273, 115987, -2379, 560],
+    ["Northern entrance to the Abandoned Camp - 540 Ancient Adena", -51858, 134589, -3017, 540],
+    ["Abandoned Camp - 590 Ancient Adena", -46932, 140883, -2936, 590],
+    ["Southern Pathway to the Wasteland - 1300 Ancient Adena", -16730, 209417, -3691, 1300],
+    ["Entrance to the Ant Nest - 1100 Ancient Adena", -16320, 193136, -4549, 1100],
+    ["Looting Area of Evil Spirits - 290 Ancient Adena", -6536, 106065, -3152, 290],
+    ["Plains of Dion - 630 Ancient Adena", -716, 178965, -3704, 630],
+    ["Cruma Marshlands - 340 Ancient Adena", 5941, 125455, -3400, 340],
+    ["Floran Village - 290 Ancient Adena", 15227, 161866, -3608, 290],
+    ["Entrance to the Cruma Tower - 470 Ancient Adena", 16050, 114176, -3576, 470],
+    ["Monster Derby Track - 720 Ancient Adena", 20505, 189036, -3344, 720],
+    ["Dion Castle - West Entrance - 390 Ancient Adena", 33565, 162393, -3600, 390],
+    ["Execution Ground - 330 Ancient Adena", 37566, 148224, -3699, 330],
+    ["Beast Farm - 610 Ancient Adena", 43805, -88010, -2780, 610],
+    ["Pilgrim's Necropolis - 530 Ancient Adena", 46467, 126885, -3720, 530],
+    ["Entrance to the Forest of the Dead - 130 Ancient Adena", 52107, -54328, -3158, 130],
+    ["Feed seller on Beast Farm - 650 Ancient Adena", 55451, -88653, -2142, 650],
+    ["Path to Beast Farm - 390 Ancient Adena", 55743, -71928, -3516, 390],
+    ["Cursed Village - 230 Ancient Adena", 57670, -41672, -3154, 230],
+    ["Sea of Spores - 580 Ancient Adena", 64531, 22947, -3792, 580],
+    ["Valley of Saints - 470 Ancient Adena", 65013, -71529, -3704, 470],
+    ["Timak Outpost - 340 Ancient Adena", 67097, 68815, -3648, 340],
+    ["Swamp of Screams - 380 Ancient Adena", 69340, -50203, -3314, 380],
+    ["Tanor Canyon - 230 Ancient Adena", 69373, 155208, -3746, 230],
+    ["Field of Silence - 900 Ancient Adena", 72624, 180224, -3052, 900],
+    ["Three-way crossroads at Dragon Valley - 520 Ancient Adena", 73120, 117680, -3703, 520],
+    ["Catacomb of the Apostate - 400 Ancient Adena", 74672, 78032, -3398, 400],
+    ["Entrance to the Garden of Eva - 480 Ancient Adena", 85087, 232473, -3640, 480],
+    ["Breka's Stronghold - 280 Ancient Adena", 85389, 131366, -3707, 280],
+    ["East Swamp of Screams - 640 Ancient Adena", 85479, -48566, -3105, 640],
+    ["Plains of the Lizardmen - 500 Ancient Adena", 87252, 85514, -3103, 500],
+    ["Forest of Outlaws - 1000 Ancient Adena", 91539, -12204, -2440, 1000],
+    ["Forest of Evil Spirit - 610 Ancient Adena", 93218, 16969, -3904, 610],
+    ["Devil's Pass - 810 Ancient Adena", 95004, -58062, -2949, 810],
+    ["Field of Whispers - 240 Ancient Adena", 96528, 222688, -3184, 240],
+    ["Northern Pathway of the Enchanted Valley - 700 Ancient Adena", 104494, 33709, -3760, 700],
+    ["Ancient Battleground - 980 Ancient Adena", 106517, -2871, -3454, 980],
+    ["Alligator Island - 440 Ancient Adena", 108704, 193008, -3696, 440],
+    ["Tower of Insolence: 3rd Floor - 610 Ancient Adena", 110848, 16154, -2120, 610],
+    ["Gorgon's Flower Garden - 540 Ancient Adena", 113553, 134813, -3668, 540],
+    ["Entrance to the Tower of Insolence - 580 Ancient Adena", 114649, 11115, -5100, 580],
+    ["Tower of Insolence: 7th Floor - 570 Ancient Adena", 115064, 12181, 2960, 570],
+    ["Tower of Insolence: 13th Floor - 530 Ancient Adena", 115384, 16820, 9000, 530],
+    ["Tower of Insolence: 5th Floor - 490 Ancient Adena", 118404, 15988, 832, 490],
+    ["Ancient Battleground - 690 Ancient Adena", 118509, -4779, -4000, 690],
+    ["Tower of Insolence: 10th Floor - 490 Ancient Adena", 118525, 16455, 5984, 490],
+    ["Dragon Valley - 880 Ancient Adena", 122824, 110836, -3727, 880],
+    ["Blazing Swamp - 490 Ancient Adena", 138879, -1860, -4050, 490],
+    ["Hot Springs - 920 Ancient Adena", 144880, -113468, -2560, 920],
+    ["The Forest of Mirrors - 520 Ancient Adena", 148279, 72360, -3300, 520],
+    ["Wall of Argos - 270 Ancient Adena", 164564, -48145, -3536, 270],
+    ["The Cemetery - 330 Ancient Adena", 166612, 20436, -3300, 330],
+    ["Forge of the Gods - 1000 Ancient Adena", 168902, -116703, -2417, 1000],
+    ["The Giant's Cave - 620 Ancient Adena", 181737, 46469, -4276, 620],
+    ["Imperial Tomb - 670 Ancient Adena", 186699, -75915, -2826, 670],
+    ["The Forbidden Gateway - 650 Ancient Adena", 187561, 20490, -3550, 650]
   ],
   "mercenaries": {
     "12722": [
@@ -5256,5 +5229,27 @@
       416,
       379
     ]
+  },
+  "priestTravel": {
+    "8078": [["Necropolis Of Sacrifice",-41184,206752,-3357,1100],["Abandoned Camp",-79273,115987,-2379,560],["Northern entrance to the Abandoned Camp",-51858,134589,-3017,540],["Entrance to the Forgotten Temple",-52931,191053,-3546,780],["Southern Pathway to the Wasteland",-16730,209417,-3664,1300],["Northern Pathway to the Wasteland",-14913,170017,-2893,1100],["Western Pathway to the Wasteland",-47506,179572,-3669,710],["Ruins of Agony",-41248,122848,-2912,780],["Ruins of Despair",-19120,136816,-3762,1000],["Windy Hill",-93453,89814,-3240,990],["Maille Lizardman Barracks",-27511,101577,-3320,1100],["Fellmere Harvest Ground",-70387,115501,-3472,590],["Windawood Manor",-28257,156638,-3472,850],["Windmill Hill",-72152,173347,-3576,380],["Red Rock Ridge",-44994,188099,-3256,830],["Langk Lizardman Dwelling",-45210,202654,-3592,1000],["Neutral Zone",-10672,75960,-3595,1600]],
+    "8079": [["Patriots Necropolis",-25472,77728,-3446,740],["Ascetics Necropolis",-56064,78720,-3011,970],["Necropolis Of Sacrifice",-41184,206752,-3357,1400],["Catacomb of Dark Omens",-22480,13872,-3174,1700],["Ruins of Agony",-41248,122848,-2912,430],["Ruins of Despair",-19120,136816,-3762,230],["Entrance to the Ant Nest",-16320,193136,-4549,1100],["Neutral Zone",-10672,75960,-3595,750],["Looting Area of Evil Spirits",-6536,106065,-3152,290],["Maille Lizardman Barracks",-27511,101577,-3320,390],["Abandoned Camp",-46932,140883,-2936,590],["Windy Hill",-93453,89814,-3240,1300],["Orc Barracks",-85329,106369,-3603,1100],["Fellmere Harvest Ground",-70387,115501,-3472,900],["Windawood Manor",-28257,156638,-3472,580],["Windmill Hill",-72152,173347,-3576,1200],["Red Rock Ridge",-44994,188099,-3256,1100],["Northern Pathway to the Wasteland",-14913,170017,-2893,750],["Western Pathway to the Wasteland",-47506,179572,-3669,1000],["Southern Pathway to the Wasteland",-16730,209417,-3691,1300],["Langk Lizardman Dwelling",-45210,202654,-3592,1300],["Entrance to the Forgotten Temple",-52931,191053,-3546,1200]],
+    "8080": [["Pilgrims Necropolis",45600,126944,-3686,520],["Heretics Catacomb",39232,143568,-3651,340],["Catacomb Of The Branded",43200,170688,-3251,590],["Worshipers Necropolis",107514,174329,-3704,1500],["Entrance to the Cruma Tower",16050,114176,-3576,470],["Pilgrims Necropolis",46467,126885,-3720,530],["Execution Ground",37566,148224,-3699,330],["Cruma Marshlands",5941,125455,-3400,340],["Plains Of Dion",-716,178965,-3704,630],["Floran Village",15227,161866,-3608,290],["Monster Derby Track",20505,189036,-3344,720],["Dion Castle - West Entrance",33565,162393,-3600,390]],
+    "8081": [["Martyrs Necropolis",114496,132416,-3101,570],["Three-way crossroads at Dragon Valley",73120,117680,-3703,520],["Dragon Valley",122824,110836,-3727,880],["Breka's Stronghold",85389,131366,-3707,280],["Gorgon's Flower Garden",113553,134813,-3668,540],["Tanor Canyon",69373,155208,-3746,230]],
+    "8082": [["Worshipers Necropolis",107514,174329,-3704,740],["Pilgrims Necropolis",45600,126944,-3686,1800],["Heretics Catacomb",39232,143568,-3651,1600],["Catacomb Of The Branded",43200,170688,-3251,1300],["Saints Necropolis",79296,209584,-3709,550],["Field of Silence",72624,180224,-3052,900],["Field of Whispers",96528,222688,-3184,240],["Alligator Island",108704,193008,-3696,440],["Entrance to the Garden of Eva",85087,232473,-3640,480]],
+    "8083": [["Catacomb Of The Apostate",74672,78032,-3398,400],["Sea of Spores",64531,22947,-3792,580],["Timak Outpost",67097,68815,-3648,340],["Plains Of The Lizardmen",87252,85514,-3103,500],["Forest Of Evil Spirit",93218,16969,-3904,610],["Forest Of Outlaws",91539,-12204,-2440,1000],["Acient Battleground",106517,-2871,-3454,980]],
+    "8084": [["Disciples Necropolis",168560,-17968,-3174,800],["Catacomb Of The Witch",136672,79328,-3702,840],["Catacomb of the Forbidden Path",110912,84912,-4816,1000],["Ancient Battleground",118509,-4779,-4000,690],["Entrance to the Tower of Insolence",114649,11115,-5100,580],["Tower Of Insolence: 3rd Floor",110848,16154,-2120,610],["Tower Of Insolence: 5th Floor",118404,15988,832,490],["Tower Of Insolence: 7th Floor",115064,12181,2960,570],["Tower Of Insolence: 10th Floor",118525,16455,5984,490],["Tower Of Insolence: 13th Floor",115384,16820,9000,530],["Blazing Swamp",138879,-1860,-4050,490],["The Cemetery",166612,20436,-3300,330],["The Forbidden Gateway",187561,20490,-3550,650],["The Giants Cave",181737,46469,-4276,620]],
+    "8085": [["Necropolis Of Sacrifice",-41184,206752,-3357,1100],["Abandoned Camp",-79273,115987,-2379,560],["Northern entrance to the Abandoned Camp",-51858,134589,-3017,540],["Entrance to the Forgotten Temple",-52931,191053,-3546,780],["Southern Pathway to the Wasteland",-16730,209417,-3664,1300],["Northern Pathway to the Wasteland",-14913,170017,-2893,1100],["Western Pathway to the Wasteland",-47506,179572,-3669,710],["Ruins of Agony",-41248,122848,-2912,780],["Ruins of Despair",-19120,136816,-3762,1000],["Windy Hill",-93453,89814,-3240,990],["Maille Lizardman Barracks",-27511,101577,-3320,1100],["Fellmere Harvest Ground",-70387,115501,-3472,590],["Windawood Manor",-28257,156638,-3472,850],["Windmill Hill",-72152,173347,-3576,380],["Red Rock Ridge",-44994,188099,-3256,830],["Langk Lizardman Dwelling",-45210,202654,-3592,1000],["Neutral Zone",-10672,75960,-3595,1600]],
+    "8086": [["Patriots Necropolis",-25472,77728,-3446,740],["Ascetics Necropolis",-56064,78720,-3011,970],["Necropolis Of Sacrifice",-41184,206752,-3357,1400],["Catacomb of Dark Omens",-22480,13872,-3174,1700],["Ruins of Agony",-41248,122848,-2912,430],["Ruins of Despair",-19120,136816,-3762,230],["Entrance to the Ant Nest",-16320,193136,-4549,1100],["Neutral Zone",-10672,75960,-3595,750],["Looting Area of Evil Spirits",-6536,106065,-3152,290],["Maille Lizardman Barracks",-27511,101577,-3320,390],["Abandoned Camp",-46932,140883,-2936,590],["Windy Hill",-93453,89814,-3240,1300],["Orc Barracks",-85329,106369,-3603,1100],["Fellmere Harvest Ground",-70387,115501,-3472,900],["Windawood Manor",-28257,156638,-3472,580],["Windmill Hill",-72152,173347,-3576,1200],["Red Rock Ridge",-44994,188099,-3256,1100],["Northern Pathway to the Wasteland",-14913,170017,-2893,750],["Western Pathway to the Wasteland",-47506,179572,-3669,1000],["Southern Pathway to the Wasteland",-16730,209417,-3691,1300],["Langk Lizardman Dwelling",-45210,202654,-3592,1300],["Entrance to the Forgotten Temple",-52931,191053,-3546,1200]],
+    "8087": [["Pilgrims Necropolis",45600,126944,-3686,520],["Heretics Catacomb",39232,143568,-3651,340],["Catacomb Of The Branded",43200,170688,-3251,590],["Worshipers Necropolis",107514,174329,-3704,1500],["Entrance to the Cruma Tower",16050,114176,-3576,470],["Pilgrims Necropolis",46467,126885,-3720,530],["Execution Ground",37566,148224,-3699,330],["Cruma Marshlands",5941,125455,-3400,340],["Plains Of Dion",-716,178965,-3704,630],["Floran Village",15227,161866,-3608,290],["Monster Derby Track",20505,189036,-3344,720],["Dion Castle - West Entrance",33565,162393,-3600,390]],
+    "8088": [["Martyrs Necropolis",114496,132416,-3101,570],["Three-way crossroads at Dragon Valley",73120,117680,-3703,520],["Dragon Valley",122824,110836,-3727,880],["Breka's Stronghold",85389,131366,-3707,280],["Gorgon's Flower Garden",113553,134813,-3668,540],["Tanor Canyon",69373,155208,-3746,230]],
+    "8089": [["Worshipers Necropolis",107514,174329,-3704,740],["Pilgrims Necropolis",45600,126944,-3686,1800],["Heretics Catacomb",39232,143568,-3651,1600],["Catacomb Of The Branded",43200,170688,-3251,1300],["Saints Necropolis",79296,209584,-3709,550],["Field of Silence",72624,180224,-3052,900],["Field of Whispers",96528,222688,-3184,240],["Alligator Island",108704,193008,-3696,440],["Entrance to the Garden of Eva",85087,232473,-3640,480]],
+    "8090": [["Catacomb Of The Apostate",74672,78032,-3398,400],["Sea of Spores",64531,22947,-3792,580],["Timak Outpost",67097,68815,-3648,340],["Plains Of The Lizardmen",87252,85514,-3103,500],["Forest Of Evil Spirit",93218,16969,-3904,610],["Forest Of Outlaws",91539,-12204,-2440,1000],["Acient Battleground",106517,-2871,-3454,980]],
+    "8091": [["Disciples Necropolis",168560,-17968,-3174,800],["Catacomb Of The Witch",136672,79328,-3702,840],["Catacomb of the Forbidden Path",110912,84912,-4816,1000],["Ancient Battleground",118509,-4779,-4000,690],["Entrance to the Tower of Insolence",114649,11115,-5100,580],["Tower Of Insolence: 3rd Floor",110848,16154,-2120,610],["Tower Of Insolence: 5th Floor",118404,15988,832,490],["Tower Of Insolence: 7th Floor",115064,12181,2960,570],["Tower Of Insolence: 10th Floor",118525,16455,5984,490],["Tower Of Insolence: 13th Floor",115384,16820,9000,530],["Blazing Swamp",138879,-1860,-4050,490],["The Cemetery",166612,20436,-3300,330],["The Forbidden Gateway",187561,20490,-3550,650],["The Giants Cave",181737,46469,-4276,620]],
+    "8168": [["Catacomb Of The Witch",136672,79328,-3702,330],["Catacomb of the Forbidden Path",110912,84912,-4816,160],["Northern Pathway of the Enchanted Valley",104494,33709,-3760,700],["The Forest Of Mirrors",148279,72360,-3300,520]],
+    "8169": [["Catacomb Of The Witch",136672,79328,-3702,330],["Catacomb of the Forbidden Path",110912,84912,-4816,160],["Northern Pathway of the Enchanted Valley",104494,33709,-3760,700],["The Forest Of Mirrors",148279,72360,-3300,520]],
+    "8692": [["Disciples Necropolis",168560,-17968,-3174,8500],["Catacomb of the Forbidden Path",110912,84912,-4816,29000],["Catacomb of Dark Omens",-22480,13872,-3174,37000],["Saints Necropolis",79296,209584,-3709,54000],["Forge Of The Gods",168902,-116703,-2417,1000],["Imperial Tomb",186699,-75915,-2826,670],["Wall Of Argos",164564,-48145,-3536,270],["Hot Springs",144880,-113468,-2560,920]],
+    "8693": [["Disciples Necropolis",168560,-17968,-3174,8500],["Catacomb of the Forbidden Path",110912,84912,-4816,29000],["Catacomb of Dark Omens",-22480,13872,-3174,37000],["Saints Necropolis",79296,209584,-3709,54000],["Forge Of The Gods",168902,-116703,-2417,1000],["Imperial Tomb",186699,-75915,-2826,670],["Wall Of Argos",164564,-48145,-3536,270],["Hot Springs",144880,-113468,-2560,920]],
+    "8694": [["Martyr's Necropolis",114496,132416,-3101,38000],["Catacomb of the Witch",136672,79328,-3702,31000],["Patriots Necropolis",-25472,77728,-3446,29000],["Ascetics Necropolis",-56064,78720,-3011,32000],["Entrance to the Forest of the Dead",52107,-54328,-3158,130],["Path to Beast Farm",55743,-71928,-3516,390],["Feed seller on Beast Farm",55451,-88653,-2142,650],["Beast Farm",43805,-88010,-2780,610],["Devils Pass",95004,-58062,-2949,810],["Swamp of Screams",69340,-50203,-3314,380],["East Swamp of Screams",85479,-48566,-3105,640],["Valley of Saints",65013,-71529,-3704,470],["Cursed Village",57670,-41672,-3154,230]],
+    "8695": [["Martyr's Necropolis",114496,132416,-3101,38000],["Catacomb of the Witch",136672,79328,-3702,31000],["Patriots Necropolis",-25472,77728,-3446,29000],["Ascetics Necropolis",-56064,78720,-3011,32000],["Entrance to the Forest of the Dead",52107,-54328,-3158,130],["Path to Beast Farm",55743,-71928,-3516,390],["Feed seller on Beast Farm",55451,-88653,-2142,650],["Beast Farm",43805,-88010,-2780,610],["Devils Pass",95004,-58062,-2949,810],["Swamp of Screams",69340,-50203,-3314,380],["East Swamp of Screams",85479,-48566,-3105,640],["Valley of Saints",65013,-71529,-3704,470],["Cursed Village",57670,-41672,-3154,230]]
   }
 }

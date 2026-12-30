@@ -42,8 +42,8 @@
       "corpseTime": 7000
     },
     "collision": {
-      "radius": 10,
-      "size": 21
+      "radius": 8,
+      "size": 16.5
     },
     "equipment": {
       "weapon": 0,

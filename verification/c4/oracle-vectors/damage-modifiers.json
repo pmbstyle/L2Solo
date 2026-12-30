@@ -395,9 +395,9 @@
           "poisonResist": 1,
           "rootResist": 2,
           "sleepResist": 2,
-          "mentalResist": 3,
+          "mentalResist": 2,
           "stunResist": 2,
-          "cancelResist": 4
+          "cancelResist": 2
         },
         "handledExistingModifierKeyOccurrences": {
           "reflectDam": {
@@ -2001,36 +2001,41 @@
         "raceBonusRule": "only animal, beast, construct, dragon, giant, insect and plant map to an attacker race-bonus stat"
       },
       "expected": {
-        "loadedTemplates": 3912,
-        "baseTemplates": 3790,
+        "loadedTemplates": 6312,
+        "baseTemplates": 6241,
         "syntheticGatekeeperTemplates": 31,
-        "sevenSignsStaticTemplates": 91,
-        "racePresent": 2402,
-        "raceMapped": 799,
+        "sevenSignsStaticTemplates": 40,
+        "racePresent": 4839,
+        "raceMapped": 1542,
         "raceMappedByRace": {
-          "plant": 38,
-          "insect": 164,
-          "beast": 194,
-          "construct": 197,
-          "dragon": 30,
-          "animal": 152,
-          "giant": 24
+          "plant": 40,
+          "insect": 202,
+          "beast": 216,
+          "construct": 569,
+          "dragon": 44,
+          "animal": 446,
+          "giant": 25
         },
         "raceUnmappedByRace": {
-          "humanoid": 633,
-          "undead": 368,
-          "fairy": 41,
-          "demonic": 209,
-          "castle_guard": 141,
+          "humanoid": 821,
+          "undead": 1083,
+          "fairy": 47,
+          "demonic": 507,
+          "castle_guard": 197,
           "etc": 19,
-          "human": 20,
-          "spirit": 58,
-          "divine": 100,
-          "mercenary": 10,
-          "dwarf": 4
+          "human": 87,
+          "spirit": 79,
+          "divine": 145,
+          "mercenary": 61,
+          "elemental": 135,
+          "siege_weapon": 60,
+          "dwarf": 26,
+          "orc": 7,
+          "elf": 10,
+          "darkelf": 13
         },
-        "undeadFlag": 348,
-        "undeadJs": 368,
+        "undeadFlag": 1063,
+        "undeadJs": 1083,
         "raceOnlyUndead": 20,
         "examples": [
           {
@@ -2181,17 +2186,17 @@
         "formula": "per template: multiply every bound passive target-bonus/vulnerability stat (default 1)"
       },
       "expected": {
-        "passiveModifiedTemplates": 960,
+        "passiveModifiedTemplates": 1327,
         "modifierKeyTemplateCounts": {
-          "bowWpnVuln": 300,
-          "holyVuln": 389,
-          "fireVuln": 139,
-          "darkVuln": 235,
-          "daggerWpnVuln": 136,
-          "bluntWpnVuln": 249,
-          "windVuln": 117,
+          "bowWpnVuln": 384,
+          "holyVuln": 588,
+          "fireVuln": 155,
+          "darkVuln": 346,
+          "daggerWpnVuln": 155,
+          "bluntWpnVuln": 322,
+          "windVuln": 129,
           "earthVuln": 12,
-          "waterVuln": 26
+          "waterVuln": 34
         },
         "contributingSkills": [
           "4009:2",

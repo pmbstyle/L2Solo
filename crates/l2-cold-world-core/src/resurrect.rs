@@ -2,14 +2,15 @@
 
 //! Chronicle 4 resurrection rules (D1 resurrection batch).
 //!
-//! Pure reference rules transcribed from the pinned pre-cutover JS and public
-//! C4/Lisvus data:
+//! Pure reference rules for Chronicle 4 resurrection mechanics:
 //!
-//! * `resurrect_skill_uses_wit`, `resurrect_base_power` and
-//!   `resurrect_recovery_percent` model the skill recovery table (Resurrection
-//!   1016 levels 1..9, Mass Resurrection 1254 levels 1..6, scrolls
-//!   2014/2049/2062 and pet 2179) and the WIT-scaling scope (only 1016/1254 are
-//!   WIT-scaled; scrolls and pet resurrection use raw base power);
+//! * `resurrect_skill_uses_wit`, `resurrect_base_power`,
+//!   `c4_resurrect_recovery_percent`, and legacy `resurrect_recovery_percent`
+//!   model the skill recovery table (Resurrection 1016 levels 1..9, Mass
+//!   Resurrection 1254 levels 1..6, scrolls 2014/2049/2062, and pet scroll
+//!   2179). In canonical C4 (`https://l2hub.info/c4/skills`), caster WIT
+//!   scaling applies to all `i_resurrection` skills including scrolls and pet
+//!   resurrection (`2179` uses effect power `200.0`);
 //! * `mass_resurrect_targets` models Mass Resurrection (1254) corpse-ally target
 //!   selection: dead clan/alliance members inside the caster-centered radius;
 //! * `death_restoration` models `DeathExperience.calculateRestoration` and
@@ -37,18 +38,19 @@ pub const SCROLL_OF_RESURRECTION_POWER: f64 = 0.0;
 pub const BLESSED_SCROLL_POWER: f64 = 100.0;
 /// `L2Day - Blessed Scroll of Resurrection` (2062) raw power: 100.
 pub const L2DAY_SCROLL_POWER: f64 = 100.0;
-/// `Blessed Scroll of Resurrection: For Pets` (2179) raw power: 100.
+/// `Blessed Scroll of Resurrection: For Pets` (2179) catalog base power: 100.
 pub const PET_RESURRECT_SCROLL_POWER: f64 = 100.0;
+/// `Blessed Scroll of Resurrection: For Pets` (2179) canonical C4 effect power: 200.
+pub const PET_RESURRECT_2179_EFFECT_POWER: f64 = 200.0;
 /// Mass Resurrection (1254) fixed caster-centered radius (C4 canonical 200).
 pub const MASS_RESURRECTION_RADIUS: f64 = 200.0;
 
-/// Resurrection skills that apply caster WIT scaling (1016 and 1254).
-/// Scrolls 2014/2049/2062 and pet scroll 2179 use raw base power in
-/// `resurrect_recovery_percent`; use [`pet_resurrect_recovery_percent`] when
-/// evaluating explicit pet `power + casterWit` inputs.
+/// Resurrection skills that apply caster WIT scaling in canonical C4:
+/// all `i_resurrection` skills (1016, 1254, scrolls 2014/2049/2062, and pet
+/// scroll 2179). Note that 2014 has base power 0.0 so its scaled restore is 0.0.
 #[inline]
 pub fn resurrect_skill_uses_wit(skill_id: u32) -> bool {
-    matches!(skill_id, 1016 | 1254)
+    matches!(skill_id, 1016 | 1254 | 2014 | 2049 | 2062 | 2179)
 }
 
 /// Pet resurrection (2179) WIT-scaled recovery percent:
@@ -78,19 +80,38 @@ pub fn resurrect_base_power(skill_id: u32, skill_level: u32) -> Option<f64> {
     }
 }
 
-/// Recovery percent applied when a resurrection skill or scroll lands:
-/// WIT-scaled for 1016/1254, raw base power for scrolls and pet 2179. `None`
-/// for unknown skill ids or levels.
+/// Legacy recovery percent helper retained for compatibility: applies WIT
+/// scaling only to 1016/1254 and returns raw base power for scrolls/pet 2179.
+/// Use [`c4_resurrect_recovery_percent`] for canonical C4 WIT scaling across
+/// all `i_resurrection` skills including scrolls and pet 2179. `None` for
+/// unknown skill ids or levels.
 pub fn resurrect_recovery_percent(
     skill_id: u32,
     skill_level: u32,
     caster_wit: i32,
 ) -> Option<f64> {
     let base = resurrect_base_power(skill_id, skill_level)?;
-    Some(if resurrect_skill_uses_wit(skill_id) {
+    Some(if matches!(skill_id, 1016 | 1254) {
         calc_resurrect_restore_pct(base, caster_wit)
     } else {
         base
+    })
+}
+
+/// Canonical Chronicle 4 resurrection recovery percent: caster WIT modifier
+/// applies to all `i_resurrection` skills including scrolls (2014/2049/2062)
+/// and pet scroll (2179, effect power `200.0`) (`https://l2hub.info/c4/skills`).
+/// Returns `None` for unknown skill ids or levels.
+pub fn c4_resurrect_recovery_percent(
+    skill_id: u32,
+    skill_level: u32,
+    caster_wit: i32,
+) -> Option<f64> {
+    let base = resurrect_base_power(skill_id, skill_level)?;
+    Some(if skill_id == 2179 {
+        pet_resurrect_recovery_percent(PET_RESURRECT_2179_EFFECT_POWER, caster_wit)
+    } else {
+        calc_resurrect_restore_pct(base, caster_wit)
     })
 }
 
@@ -333,8 +354,9 @@ mod tests {
         assert!(resurrect_skill_uses_wit(1016));
         assert!(resurrect_skill_uses_wit(1254));
         for scroll in [2014, 2049, 2062, 2179] {
-            assert!(!resurrect_skill_uses_wit(scroll));
+            assert!(resurrect_skill_uses_wit(scroll));
         }
+        assert!(!resurrect_skill_uses_wit(9999));
         assert_close(pet_resurrect_recovery_percent(200.0, 1), 80.0);
         assert_close(pet_resurrect_recovery_percent(200.0, 2), 84.0);
         assert_close(pet_resurrect_recovery_percent(200.0, 20), 100.0);
@@ -355,6 +377,34 @@ mod tests {
             assert_close(resurrect_recovery_percent(scroll, 1, 10).unwrap(), 100.0);
         }
         assert_eq!(resurrect_recovery_percent(1016, 99, 20), None);
+        assert_eq!(c4_resurrect_recovery_percent(1016, 99, 20), None);
+        // Canonical C4: WIT scales scrolls 2049/2062/2179 below 100% when WIT < 20.
+        assert_close(c4_resurrect_recovery_percent(2014, 1, 10).unwrap(), 0.0);
+        assert_close(c4_resurrect_recovery_percent(2014, 1, 99).unwrap(), 0.0);
+        for scroll in [2049, 2062] {
+            let wit10 = c4_resurrect_recovery_percent(scroll, 1, 10).unwrap();
+            assert_close(wit10, 100.0 * base_stat_mod(STAT_WIT, 10));
+            assert!(wit10 < 100.0, "scroll {scroll} at WIT 10 must scale down");
+            assert_close(c4_resurrect_recovery_percent(scroll, 1, 20).unwrap(), 100.0);
+            assert_close(c4_resurrect_recovery_percent(scroll, 1, 99).unwrap(), 100.0);
+        }
+        assert_close(
+            c4_resurrect_recovery_percent(2179, 1, 4).unwrap(),
+            92.0,
+        );
+        assert_close(
+            c4_resurrect_recovery_percent(2179, 1, 10).unwrap(),
+            100.0,
+        );
+        assert_close(
+            c4_resurrect_recovery_percent(2179, 1, 19).unwrap(),
+            100.0,
+        );
+        assert_close(c4_resurrect_recovery_percent(2179, 1, 20).unwrap(), 100.0);
+        assert_close(
+            c4_resurrect_recovery_percent(1016, 7, 23).unwrap(),
+            69.6,
+        );
     }
 
     #[test]

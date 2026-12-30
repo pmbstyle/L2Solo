@@ -605,6 +605,15 @@ mod imp {
     }
 
     #[inline]
+    pub(in crate::game_server) fn bot_display_name(
+        state: &WorldState,
+        target_id: u32,
+    ) -> Option<String> {
+        let idx = *state.sim.living.by_id.get(&i64::from(target_id))?;
+        state.sim.living.bots.get(idx).map(|b| b.name.clone())
+    }
+
+    #[inline]
     pub(in crate::game_server) fn find_known_bot_by_name(
         state: &WorldState,
         conn_id: u64,
@@ -1123,6 +1132,14 @@ mod imp {
         _lz: f32,
         _max_step: f64,
     ) -> Option<PartyFollowOutcome> {
+        None
+    }
+
+    #[inline]
+    pub(in crate::game_server) fn bot_display_name(
+        _state: &WorldState,
+        _target_id: u32,
+    ) -> Option<String> {
         None
     }
 

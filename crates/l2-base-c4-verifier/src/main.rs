@@ -31,7 +31,9 @@ use l2_base_c4_verifier::c4_map::{
     build_completeness_map_report, build_completeness_map_summary, format_completeness_map_human,
     validate_c4_map,
 };
-use l2_base_c4_verifier::checker::{run_build_and_tree, run_formal_checks, run_pillar1};
+use l2_base_c4_verifier::checker::{
+    run_build_and_tree, run_formal_checks_with_jobs, run_pillar1, DEFAULT_FORMAL_JOBS,
+};
 use l2_base_c4_verifier::ci_guard::{run_clippy_diff, run_domain_static_lint};
 use l2_base_c4_verifier::cli::{help_text, parse_args};
 use l2_base_c4_verifier::oracles::{
@@ -955,7 +957,11 @@ fn main() -> ExitCode {
 
     let build = run_build_and_tree(&repo_root, !opts.skip_live);
     let pillar1 = run_pillar1(&repo_root, opts.skip_formal);
-    let formal = run_formal_checks(&repo_root, opts.skip_formal);
+    let formal = run_formal_checks_with_jobs(
+        &repo_root,
+        opts.skip_formal,
+        opts.jobs.clamp(1, DEFAULT_FORMAL_JOBS),
+    );
     let subsystems = base_c4_subsystems();
     let registry_validation = validate_subsystem_registry(&subsystems, &repo_root);
     let completeness_map = build_completeness_map_summary(&repo_root);

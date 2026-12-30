@@ -106,9 +106,9 @@ def waterContains (cuboid : Bool) (x y z : Int) (b : Aabb) : Bool :=
     (if cuboid then decide (x ≤ b.maxX ∧ y ≤ b.maxY)
       else decide (x < b.maxX ∧ y < b.maxY))
 
-/-- Giran Arena cuboid (Lisvus arenaZones.xml zone 11010). -/
+/-- Giran Arena cuboid (C4 `giran_pvp_battle` Z bounds `-3850..-3350`, XY from arenaZones.xml 11010). -/
 def giranArena : Aabb :=
-  { minX := 72496, maxX := 73472, minY := 142272, maxY := 143248, minZ := -3800, maxZ := -3600 }
+  { minX := 72496, maxX := 73472, minY := 142272, maxY := 143248, minZ := -3850, maxZ := -3350 }
 
 /-- Giran Arena restart point (`GiranArena.RESTART`). -/
 def giranArenaRestart : Int × Int × Int := (73890, 142656, -3778)
@@ -175,9 +175,17 @@ def aggroEngages (hostile townGuard dead inCombat eligible los : Bool)
     aggroRangePass siegeGuard festivalActive festivalMember festivalSwarm silent raidBoss
       baseRange horizontalSq dz && los
 
-/-- `NpcAggro.armSpawnGrace`: a newly spawned attackable is eligible only
-after 10,000 ms. -/
-def spawnGraceEligible (spawnAt now : Nat) : Bool := decide (spawnAt + 10000 ≤ now)
+/-- Discrete C4 spawn aggro grace delay in ms (`3..=7 s`: `3000 + (roll % 5) * 1000`). -/
+def spawnAggroDelayMs (roll : Nat) : Nat := 3000 + (roll % 5) * 1000
+
+/-- Whether a newly spawned attackable with `delayMs` grace is eligible at `now`. -/
+def spawnGraceEligibleWithDelay (spawnAt now delayMs : Nat) : Bool :=
+  decide (spawnAt + delayMs ≤ now)
+
+/-- C4 spawn aggro grace: a newly spawned attackable is eligible only after
+its sampled `3..=7 s` delay (`spawnAggroDelayMs roll`). -/
+def spawnGraceEligible (spawnAt now roll : Nat) : Bool :=
+  spawnGraceEligibleWithDelay spawnAt now (spawnAggroDelayMs roll)
 
 /-- `TownGuard.canEngage`: karmic target, town guard (not a siege guard),
 alive, idle, within 1000 units (2-D) and with LOS. -/

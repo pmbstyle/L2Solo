@@ -1,0 +1,1493 @@
+[
+  {
+    "id": 1,
+    "territory": [
+      {
+        "locX": 141249,
+        "locY": -109636,
+        "minZ": -3634,
+        "maxZ": -3434
+      },
+      {
+        "locX": 141473,
+        "locY": -109798,
+        "minZ": -3634,
+        "maxZ": -3434
+      },
+      {
+        "locX": 141739,
+        "locY": -109821,
+        "minZ": -3634,
+        "maxZ": -3434
+      },
+      {
+        "locX": 141924,
+        "locY": -109669,
+        "minZ": -3634,
+        "maxZ": -3434
+      },
+      {
+        "locX": 142038,
+        "locY": -109397,
+        "minZ": -3634,
+        "maxZ": -3434
+      },
+      {
+        "locX": 141852,
+        "locY": -109130,
+        "minZ": -3634,
+        "maxZ": -3434
+      },
+      {
+        "locX": 141604,
+        "locY": -109051,
+        "minZ": -3634,
+        "maxZ": -3434
+      },
+      {
+        "locX": 141321,
+        "locY": -109091,
+        "minZ": -3634,
+        "maxZ": -3434
+      },
+      {
+        "locX": 141213,
+        "locY": -109266,
+        "minZ": -3634,
+        "maxZ": -3434
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 1,
+    "placeType": "fishing_place_default",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 2,
+    "territory": [
+      {
+        "locX": 141249,
+        "locY": -109636,
+        "minZ": -3634,
+        "maxZ": -3434
+      },
+      {
+        "locX": 141473,
+        "locY": -109798,
+        "minZ": -3634,
+        "maxZ": -3434
+      },
+      {
+        "locX": 141739,
+        "locY": -109821,
+        "minZ": -3634,
+        "maxZ": -3434
+      },
+      {
+        "locX": 141924,
+        "locY": -109669,
+        "minZ": -3634,
+        "maxZ": -3434
+      },
+      {
+        "locX": 142038,
+        "locY": -109397,
+        "minZ": -3634,
+        "maxZ": -3434
+      },
+      {
+        "locX": 141852,
+        "locY": -109130,
+        "minZ": -3634,
+        "maxZ": -3434
+      },
+      {
+        "locX": 141604,
+        "locY": -109051,
+        "minZ": -3634,
+        "maxZ": -3434
+      },
+      {
+        "locX": 141321,
+        "locY": -109091,
+        "minZ": -3634,
+        "maxZ": -3434
+      },
+      {
+        "locX": 141213,
+        "locY": -109266,
+        "minZ": -3634,
+        "maxZ": -3434
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 3,
+    "placeType": "fishing_place_type2",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 3,
+    "territory": [
+      {
+        "locX": 140174,
+        "locY": -105832,
+        "minZ": -3668,
+        "maxZ": -3468
+      },
+      {
+        "locX": 140490,
+        "locY": -105875,
+        "minZ": -3668,
+        "maxZ": -3468
+      },
+      {
+        "locX": 140962,
+        "locY": -105738,
+        "minZ": -3668,
+        "maxZ": -3468
+      },
+      {
+        "locX": 141039,
+        "locY": -105378,
+        "minZ": -3668,
+        "maxZ": -3468
+      },
+      {
+        "locX": 140872,
+        "locY": -105119,
+        "minZ": -3668,
+        "maxZ": -3468
+      },
+      {
+        "locX": 140081,
+        "locY": -105295,
+        "minZ": -3668,
+        "maxZ": -3468
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 3,
+    "placeType": "fishing_place_type2",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 4,
+    "territory": [
+      {
+        "locX": 144927,
+        "locY": -105193,
+        "minZ": -3724,
+        "maxZ": -3524
+      },
+      {
+        "locX": 145226,
+        "locY": -105412,
+        "minZ": -3724,
+        "maxZ": -3524
+      },
+      {
+        "locX": 145576,
+        "locY": -105344,
+        "minZ": -3724,
+        "maxZ": -3524
+      },
+      {
+        "locX": 145819,
+        "locY": -104976,
+        "minZ": -3724,
+        "maxZ": -3524
+      },
+      {
+        "locX": 145575,
+        "locY": -104555,
+        "minZ": -3724,
+        "maxZ": -3524
+      },
+      {
+        "locX": 145217,
+        "locY": -104490,
+        "minZ": -3724,
+        "maxZ": -3524
+      },
+      {
+        "locX": 144935,
+        "locY": -104684,
+        "minZ": -3724,
+        "maxZ": -3524
+      },
+      {
+        "locX": 144832,
+        "locY": -104959,
+        "minZ": -3724,
+        "maxZ": -3524
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 3,
+    "placeType": "fishing_place_type2",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 5,
+    "territory": [
+      {
+        "locX": 152081,
+        "locY": -108262,
+        "minZ": -2871,
+        "maxZ": -2671
+      },
+      {
+        "locX": 152455,
+        "locY": -108588,
+        "minZ": -2871,
+        "maxZ": -2671
+      },
+      {
+        "locX": 152835,
+        "locY": -108448,
+        "minZ": -2871,
+        "maxZ": -2671
+      },
+      {
+        "locX": 152992,
+        "locY": -108120,
+        "minZ": -2871,
+        "maxZ": -2671
+      },
+      {
+        "locX": 152817,
+        "locY": -107670,
+        "minZ": -2871,
+        "maxZ": -2671
+      },
+      {
+        "locX": 152310,
+        "locY": -107632,
+        "minZ": -2871,
+        "maxZ": -2671
+      },
+      {
+        "locX": 152069,
+        "locY": -107905,
+        "minZ": -2871,
+        "maxZ": -2671
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 3,
+    "placeType": "fishing_place_type2",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 6,
+    "territory": [
+      {
+        "locX": 155279,
+        "locY": -105735,
+        "minZ": -2787,
+        "maxZ": -2587
+      },
+      {
+        "locX": 155448,
+        "locY": -105880,
+        "minZ": -2787,
+        "maxZ": -2587
+      },
+      {
+        "locX": 155992,
+        "locY": -105963,
+        "minZ": -2787,
+        "maxZ": -2587
+      },
+      {
+        "locX": 156201,
+        "locY": -105790,
+        "minZ": -2787,
+        "maxZ": -2587
+      },
+      {
+        "locX": 156133,
+        "locY": -105320,
+        "minZ": -2787,
+        "maxZ": -2587
+      },
+      {
+        "locX": 155896,
+        "locY": -105229,
+        "minZ": -2787,
+        "maxZ": -2587
+      },
+      {
+        "locX": 155459,
+        "locY": -105254,
+        "minZ": -2787,
+        "maxZ": -2587
+      },
+      {
+        "locX": 155283,
+        "locY": -105478,
+        "minZ": -2787,
+        "maxZ": -2587
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 3,
+    "placeType": "fishing_place_type2",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 7,
+    "territory": [
+      {
+        "locX": 156838,
+        "locY": -109948,
+        "minZ": -2717,
+        "maxZ": -2517
+      },
+      {
+        "locX": 157133,
+        "locY": -110046,
+        "minZ": -2717,
+        "maxZ": -2517
+      },
+      {
+        "locX": 157436,
+        "locY": -109918,
+        "minZ": -2717,
+        "maxZ": -2517
+      },
+      {
+        "locX": 157491,
+        "locY": -109405,
+        "minZ": -2717,
+        "maxZ": -2517
+      },
+      {
+        "locX": 157197,
+        "locY": -109197,
+        "minZ": -2717,
+        "maxZ": -2517
+      },
+      {
+        "locX": 156843,
+        "locY": -109261,
+        "minZ": -2717,
+        "maxZ": -2517
+      },
+      {
+        "locX": 156683,
+        "locY": -109569,
+        "minZ": -2717,
+        "maxZ": -2517
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 3,
+    "placeType": "fishing_place_type2",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 8,
+    "territory": [
+      {
+        "locX": 152063,
+        "locY": -116732,
+        "minZ": -1609,
+        "maxZ": -1409
+      },
+      {
+        "locX": 152505,
+        "locY": -116982,
+        "minZ": -1609,
+        "maxZ": -1409
+      },
+      {
+        "locX": 152904,
+        "locY": -116927,
+        "minZ": -1609,
+        "maxZ": -1409
+      },
+      {
+        "locX": 153020,
+        "locY": -116469,
+        "minZ": -1609,
+        "maxZ": -1409
+      },
+      {
+        "locX": 152881,
+        "locY": -116221,
+        "minZ": -1609,
+        "maxZ": -1409
+      },
+      {
+        "locX": 152555,
+        "locY": -116100,
+        "minZ": -1609,
+        "maxZ": -1409
+      },
+      {
+        "locX": 152285,
+        "locY": -116160,
+        "minZ": -1609,
+        "maxZ": -1409
+      },
+      {
+        "locX": 152099,
+        "locY": -116415,
+        "minZ": -1609,
+        "maxZ": -1409
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 3,
+    "placeType": "fishing_place_type2",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 9,
+    "territory": [
+      {
+        "locX": 152683,
+        "locY": -112829,
+        "minZ": -1694,
+        "maxZ": -1494
+      },
+      {
+        "locX": 152796,
+        "locY": -113129,
+        "minZ": -1694,
+        "maxZ": -1494
+      },
+      {
+        "locX": 153125,
+        "locY": -113339,
+        "minZ": -1694,
+        "maxZ": -1494
+      },
+      {
+        "locX": 153557,
+        "locY": -113190,
+        "minZ": -1694,
+        "maxZ": -1494
+      },
+      {
+        "locX": 153649,
+        "locY": -112721,
+        "minZ": -1694,
+        "maxZ": -1494
+      },
+      {
+        "locX": 153344,
+        "locY": -112385,
+        "minZ": -1694,
+        "maxZ": -1494
+      },
+      {
+        "locX": 152937,
+        "locY": -112409,
+        "minZ": -1694,
+        "maxZ": -1494
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 3,
+    "placeType": "fishing_place_type2",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 10,
+    "territory": [
+      {
+        "locX": 157444,
+        "locY": -115790,
+        "minZ": -1979,
+        "maxZ": -1779
+      },
+      {
+        "locX": 157774,
+        "locY": -115907,
+        "minZ": -1979,
+        "maxZ": -1779
+      },
+      {
+        "locX": 158174,
+        "locY": -115759,
+        "minZ": -1979,
+        "maxZ": -1779
+      },
+      {
+        "locX": 158017,
+        "locY": -114971,
+        "minZ": -1979,
+        "maxZ": -1779
+      },
+      {
+        "locX": 157625,
+        "locY": -114984,
+        "minZ": -1979,
+        "maxZ": -1779
+      },
+      {
+        "locX": 157439,
+        "locY": -115101,
+        "minZ": -1979,
+        "maxZ": -1779
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 3,
+    "placeType": "fishing_place_type2",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 11,
+    "territory": [
+      {
+        "locX": 147182,
+        "locY": -113255,
+        "minZ": -2152,
+        "maxZ": -1952
+      },
+      {
+        "locX": 147194,
+        "locY": -113430,
+        "minZ": -2152,
+        "maxZ": -1952
+      },
+      {
+        "locX": 147312,
+        "locY": -113584,
+        "minZ": -2152,
+        "maxZ": -1952
+      },
+      {
+        "locX": 147467,
+        "locY": -113630,
+        "minZ": -2152,
+        "maxZ": -1952
+      },
+      {
+        "locX": 147748,
+        "locY": -113523,
+        "minZ": -2152,
+        "maxZ": -1952
+      },
+      {
+        "locX": 147816,
+        "locY": -113273,
+        "minZ": -2152,
+        "maxZ": -1952
+      },
+      {
+        "locX": 147723,
+        "locY": -113074,
+        "minZ": -2152,
+        "maxZ": -1952
+      },
+      {
+        "locX": 147512,
+        "locY": -112956,
+        "minZ": -2152,
+        "maxZ": -1952
+      },
+      {
+        "locX": 147258,
+        "locY": -113048,
+        "minZ": -2152,
+        "maxZ": -1952
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 3,
+    "placeType": "fishing_place_type2",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 12,
+    "territory": [
+      {
+        "locX": 35360,
+        "locY": 70052,
+        "minZ": -4388,
+        "maxZ": -1388
+      },
+      {
+        "locX": 54640,
+        "locY": 70780,
+        "minZ": -4388,
+        "maxZ": -1388
+      },
+      {
+        "locX": 58104,
+        "locY": 89528,
+        "minZ": -4388,
+        "maxZ": -1388
+      },
+      {
+        "locX": 38900,
+        "locY": 91644,
+        "minZ": -4388,
+        "maxZ": -1388
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 2,
+    "placeType": "fishing_place_type1",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 13,
+    "territory": [
+      {
+        "locX": -99139,
+        "locY": 207208,
+        "minZ": -4916,
+        "maxZ": -1916
+      },
+      {
+        "locX": -65905,
+        "locY": 254858,
+        "minZ": -4916,
+        "maxZ": -1916
+      },
+      {
+        "locX": -65905,
+        "locY": 261841,
+        "minZ": -4916,
+        "maxZ": -1916
+      },
+      {
+        "locX": -124577,
+        "locY": 261607,
+        "minZ": -4916,
+        "maxZ": -1916
+      },
+      {
+        "locX": -128220,
+        "locY": 215665,
+        "minZ": -4916,
+        "maxZ": -1916
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 2,
+    "placeType": "fishing_place_type1",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 14,
+    "territory": [
+      {
+        "locX": 134452,
+        "locY": 66180,
+        "minZ": -4640,
+        "maxZ": -1640
+      },
+      {
+        "locX": 170228,
+        "locY": 67184,
+        "minZ": -4640,
+        "maxZ": -1640
+      },
+      {
+        "locX": 172464,
+        "locY": 97052,
+        "minZ": -4640,
+        "maxZ": -1640
+      },
+      {
+        "locX": 136188,
+        "locY": 94940,
+        "minZ": -4640,
+        "maxZ": -1640
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 2,
+    "placeType": "fishing_place_type1",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 15,
+    "territory": [
+      {
+        "locX": 135800,
+        "locY": 35476,
+        "minZ": -4216,
+        "maxZ": -1216
+      },
+      {
+        "locX": 162960,
+        "locY": 35364,
+        "minZ": -4216,
+        "maxZ": -1216
+      },
+      {
+        "locX": 161056,
+        "locY": 64920,
+        "minZ": -4216,
+        "maxZ": -1216
+      },
+      {
+        "locX": 136496,
+        "locY": 65092,
+        "minZ": -4216,
+        "maxZ": -1216
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 2,
+    "placeType": "fishing_place_type1",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 16,
+    "territory": [
+      {
+        "locX": 97311,
+        "locY": -229576,
+        "minZ": -2568,
+        "maxZ": 1432
+      },
+      {
+        "locX": 201955,
+        "locY": -229291,
+        "minZ": -2568,
+        "maxZ": 1432
+      },
+      {
+        "locX": 201926,
+        "locY": -163450,
+        "minZ": -2568,
+        "maxZ": 1432
+      },
+      {
+        "locX": 97636,
+        "locY": -164202,
+        "minZ": -2568,
+        "maxZ": 1432
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 2,
+    "placeType": "fishing_place_type1",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 17,
+    "territory": [
+      {
+        "locX": 89909,
+        "locY": 158343,
+        "minZ": -7356,
+        "maxZ": -1356
+      },
+      {
+        "locX": 130731,
+        "locY": 153447,
+        "minZ": -7356,
+        "maxZ": -1356
+      },
+      {
+        "locX": 130741,
+        "locY": 261840,
+        "minZ": -7356,
+        "maxZ": -1356
+      },
+      {
+        "locX": 65549,
+        "locY": 262183,
+        "minZ": -7356,
+        "maxZ": -1356
+      },
+      {
+        "locX": 65612,
+        "locY": 189166,
+        "minZ": -7356,
+        "maxZ": -1356
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 2,
+    "placeType": "fishing_place_type1",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 18,
+    "territory": [
+      {
+        "locX": 81328,
+        "locY": 136658,
+        "minZ": -3892,
+        "maxZ": -892
+      },
+      {
+        "locX": 139003,
+        "locY": 123356,
+        "minZ": -3892,
+        "maxZ": -892
+      },
+      {
+        "locX": 138584,
+        "locY": 145204,
+        "minZ": -3892,
+        "maxZ": -892
+      },
+      {
+        "locX": 121150,
+        "locY": 155944,
+        "minZ": -3892,
+        "maxZ": -892
+      },
+      {
+        "locX": 80807,
+        "locY": 160436,
+        "minZ": -3892,
+        "maxZ": -892
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 2,
+    "placeType": "fishing_place_type1",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 19,
+    "territory": [
+      {
+        "locX": 67326,
+        "locY": 160359,
+        "minZ": -4684,
+        "maxZ": -1684
+      },
+      {
+        "locX": 86813,
+        "locY": 160109,
+        "minZ": -4684,
+        "maxZ": -1684
+      },
+      {
+        "locX": 64159,
+        "locY": 189723,
+        "minZ": -4684,
+        "maxZ": -1684
+      },
+      {
+        "locX": 42375,
+        "locY": 183029,
+        "minZ": -4684,
+        "maxZ": -1684
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 2,
+    "placeType": "fishing_place_type1",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 20,
+    "territory": [
+      {
+        "locX": 30606,
+        "locY": 184275,
+        "minZ": -4874,
+        "maxZ": -1874
+      },
+      {
+        "locX": 40957,
+        "locY": 182824,
+        "minZ": -4874,
+        "maxZ": -1874
+      },
+      {
+        "locX": 62226,
+        "locY": 189792,
+        "minZ": -4874,
+        "maxZ": -1874
+      },
+      {
+        "locX": 62509,
+        "locY": 228946,
+        "minZ": -4874,
+        "maxZ": -1874
+      },
+      {
+        "locX": 30706,
+        "locY": 228846,
+        "minZ": -4874,
+        "maxZ": -1874
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 2,
+    "placeType": "fishing_place_type1",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 21,
+    "territory": [
+      {
+        "locX": 65472,
+        "locY": 71452,
+        "minZ": -4372,
+        "maxZ": -1372
+      },
+      {
+        "locX": 86420,
+        "locY": 82248,
+        "minZ": -4372,
+        "maxZ": -1372
+      },
+      {
+        "locX": 97656,
+        "locY": 93300,
+        "minZ": -4372,
+        "maxZ": -1372
+      },
+      {
+        "locX": 97692,
+        "locY": 98032,
+        "minZ": -4372,
+        "maxZ": -1372
+      },
+      {
+        "locX": 64528,
+        "locY": 97660,
+        "minZ": -4372,
+        "maxZ": -1372
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 2,
+    "placeType": "fishing_place_type1",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 22,
+    "territory": [
+      {
+        "locX": 66204,
+        "locY": 3448,
+        "minZ": -4328,
+        "maxZ": -1328
+      },
+      {
+        "locX": 121052,
+        "locY": 30384,
+        "minZ": -4328,
+        "maxZ": -1328
+      },
+      {
+        "locX": 87064,
+        "locY": 56664,
+        "minZ": -4328,
+        "maxZ": -1328
+      },
+      {
+        "locX": 69484,
+        "locY": 31724,
+        "minZ": -4328,
+        "maxZ": -1328
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 2,
+    "placeType": "fishing_place_type1",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 23,
+    "territory": [
+      {
+        "locX": 4721,
+        "locY": 99932,
+        "minZ": -4096,
+        "maxZ": -1096
+      },
+      {
+        "locX": 60654,
+        "locY": 99812,
+        "minZ": -4096,
+        "maxZ": -1096
+      },
+      {
+        "locX": 60606,
+        "locY": 158582,
+        "minZ": -4096,
+        "maxZ": -1096
+      },
+      {
+        "locX": 40546,
+        "locY": 154557,
+        "minZ": -4096,
+        "maxZ": -1096
+      },
+      {
+        "locX": 3147,
+        "locY": 123027,
+        "minZ": -4096,
+        "maxZ": -1096
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 2,
+    "placeType": "fishing_place_type1",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 24,
+    "territory": [
+      {
+        "locX": 36902,
+        "locY": -98025,
+        "minZ": -4724,
+        "maxZ": -1724
+      },
+      {
+        "locX": 9543,
+        "locY": -42544,
+        "minZ": -4724,
+        "maxZ": -1724
+      },
+      {
+        "locX": 54988,
+        "locY": -7732,
+        "minZ": -4724,
+        "maxZ": -1724
+      },
+      {
+        "locX": 96957,
+        "locY": -65614,
+        "minZ": -4724,
+        "maxZ": -1724
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 2,
+    "placeType": "fishing_place_type1",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 25,
+    "territory": [
+      {
+        "locX": 436,
+        "locY": 128216,
+        "minZ": -4764,
+        "maxZ": -1764
+      },
+      {
+        "locX": 10168,
+        "locY": 128584,
+        "minZ": -4764,
+        "maxZ": -1764
+      },
+      {
+        "locX": 42184,
+        "locY": 182056,
+        "minZ": -4764,
+        "maxZ": -1764
+      },
+      {
+        "locX": 31996,
+        "locY": 197312,
+        "minZ": -4764,
+        "maxZ": -1764
+      },
+      {
+        "locX": 680,
+        "locY": 197804,
+        "minZ": -4764,
+        "maxZ": -1764
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 2,
+    "placeType": "fishing_place_type1",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 26,
+    "territory": [
+      {
+        "locX": 35960,
+        "locY": 34780,
+        "minZ": -3900,
+        "maxZ": -900
+      },
+      {
+        "locX": 61228,
+        "locY": 52232,
+        "minZ": -3900,
+        "maxZ": -900
+      },
+      {
+        "locX": 61704,
+        "locY": 77128,
+        "minZ": -3900,
+        "maxZ": -900
+      },
+      {
+        "locX": 43360,
+        "locY": 66444,
+        "minZ": -3900,
+        "maxZ": -900
+      },
+      {
+        "locX": 32924,
+        "locY": 37972,
+        "minZ": -3900,
+        "maxZ": -900
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 2,
+    "placeType": "fishing_place_type1",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 27,
+    "territory": [
+      {
+        "locX": 11764,
+        "locY": 36204,
+        "minZ": -4004,
+        "maxZ": -1004
+      },
+      {
+        "locX": 42092,
+        "locY": 63036,
+        "minZ": -4004,
+        "maxZ": -1004
+      },
+      {
+        "locX": 44408,
+        "locY": 69824,
+        "minZ": -4004,
+        "maxZ": -1004
+      },
+      {
+        "locX": 444,
+        "locY": 75320,
+        "minZ": -4004,
+        "maxZ": -1004
+      },
+      {
+        "locX": 2780,
+        "locY": 51824,
+        "minZ": -4004,
+        "maxZ": -1004
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 2,
+    "placeType": "fishing_place_type1",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 28,
+    "territory": [
+      {
+        "locX": 148,
+        "locY": 77464,
+        "minZ": -3856,
+        "maxZ": -856
+      },
+      {
+        "locX": 4116,
+        "locY": 80668,
+        "minZ": -3856,
+        "maxZ": -856
+      },
+      {
+        "locX": 4816,
+        "locY": 95352,
+        "minZ": -3856,
+        "maxZ": -856
+      },
+      {
+        "locX": 460,
+        "locY": 94180,
+        "minZ": -3856,
+        "maxZ": -856
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 2,
+    "placeType": "fishing_place_type1",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 29,
+    "territory": [
+      {
+        "locX": -37560,
+        "locY": 16423,
+        "minZ": -4848,
+        "maxZ": -1848
+      },
+      {
+        "locX": -8388,
+        "locY": 126,
+        "minZ": -4848,
+        "maxZ": -1848
+      },
+      {
+        "locX": 50773,
+        "locY": 98,
+        "minZ": -4848,
+        "maxZ": -1848
+      },
+      {
+        "locX": 35243,
+        "locY": 16780,
+        "minZ": -4848,
+        "maxZ": -1848
+      },
+      {
+        "locX": -76016,
+        "locY": 81087,
+        "minZ": -4848,
+        "maxZ": -1848
+      },
+      {
+        "locX": -75777,
+        "locY": 65779,
+        "minZ": -4848,
+        "maxZ": -1848
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 2,
+    "placeType": "fishing_place_type1",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 30,
+    "territory": [
+      {
+        "locX": -27548,
+        "locY": 90040,
+        "minZ": -4044,
+        "maxZ": -1044
+      },
+      {
+        "locX": 3188,
+        "locY": 95180,
+        "minZ": -4044,
+        "maxZ": -1044
+      },
+      {
+        "locX": 1816,
+        "locY": 117348,
+        "minZ": -4044,
+        "maxZ": -1044
+      },
+      {
+        "locX": -1732,
+        "locY": 130032,
+        "minZ": -4044,
+        "maxZ": -1044
+      },
+      {
+        "locX": -25952,
+        "locY": 130540,
+        "minZ": -4044,
+        "maxZ": -1044
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 2,
+    "placeType": "fishing_place_type1",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 31,
+    "territory": [
+      {
+        "locX": -13628,
+        "locY": 57148,
+        "minZ": -4084,
+        "maxZ": -1084
+      },
+      {
+        "locX": -428,
+        "locY": 57856,
+        "minZ": -4084,
+        "maxZ": -1084
+      },
+      {
+        "locX": 3668,
+        "locY": 90204,
+        "minZ": -4084,
+        "maxZ": -1084
+      },
+      {
+        "locX": -21376,
+        "locY": 89884,
+        "minZ": -4084,
+        "maxZ": -1084
+      },
+      {
+        "locX": -26808,
+        "locY": 87940,
+        "minZ": -4084,
+        "maxZ": -1084
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 2,
+    "placeType": "fishing_place_type1",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 32,
+    "territory": [
+      {
+        "locX": -64990,
+        "locY": -109438,
+        "minZ": -4880,
+        "maxZ": -1880
+      },
+      {
+        "locX": 32369,
+        "locY": -96091,
+        "minZ": -4880,
+        "maxZ": -1880
+      },
+      {
+        "locX": 31964,
+        "locY": -83063,
+        "minZ": -4880,
+        "maxZ": -1880
+      },
+      {
+        "locX": 4840,
+        "locY": -60901,
+        "minZ": -4880,
+        "maxZ": -1880
+      },
+      {
+        "locX": -30730,
+        "locY": -68637,
+        "minZ": -4880,
+        "maxZ": -1880
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 2,
+    "placeType": "fishing_place_type1",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 33,
+    "territory": [
+      {
+        "locX": -65739,
+        "locY": 186145,
+        "minZ": -4828,
+        "maxZ": -1828
+      },
+      {
+        "locX": -188,
+        "locY": 193188,
+        "minZ": -4828,
+        "maxZ": -1828
+      },
+      {
+        "locX": -470,
+        "locY": 213105,
+        "minZ": -4828,
+        "maxZ": -1828
+      },
+      {
+        "locX": -22923,
+        "locY": 225218,
+        "minZ": -4828,
+        "maxZ": -1828
+      },
+      {
+        "locX": -58597,
+        "locY": 224836,
+        "minZ": -4828,
+        "maxZ": -1828
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 2,
+    "placeType": "fishing_place_type1",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 34,
+    "territory": [
+      {
+        "locX": -62980,
+        "locY": 111764,
+        "minZ": -3772,
+        "maxZ": -772
+      },
+      {
+        "locX": -50756,
+        "locY": 126392,
+        "minZ": -3772,
+        "maxZ": -772
+      },
+      {
+        "locX": -63940,
+        "locY": 140572,
+        "minZ": -3772,
+        "maxZ": -772
+      },
+      {
+        "locX": -71220,
+        "locY": 133792,
+        "minZ": -3772,
+        "maxZ": -772
+      },
+      {
+        "locX": -69448,
+        "locY": 120784,
+        "minZ": -3772,
+        "maxZ": -772
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 2,
+    "placeType": "fishing_place_type1",
+    "maintainDistributionTime": 60
+  },
+  {
+    "id": 35,
+    "territory": [
+      {
+        "locX": -111370,
+        "locY": 100078,
+        "minZ": -4892,
+        "maxZ": -1892
+      },
+      {
+        "locX": -77020,
+        "locY": 67100,
+        "minZ": -4892,
+        "maxZ": -1892
+      },
+      {
+        "locX": -65711,
+        "locY": 190964,
+        "minZ": -4892,
+        "maxZ": -1892
+      },
+      {
+        "locX": -99937,
+        "locY": 150239,
+        "minZ": -4892,
+        "maxZ": -1892
+      }
+    ],
+    "limitGrid": 1000,
+    "distributionId": 2,
+    "placeType": "fishing_place_type1",
+    "maintainDistributionTime": 60
+  }
+]

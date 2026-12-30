@@ -181,7 +181,7 @@ pub(super) fn on_npc_killed(
     else {
         return;
     };
-    if !is_attackable {
+    if !l2_cold_world_core::rewards::should_roll_corpse_rewards(is_attackable, false) {
         return;
     }
     let Some((conn_id, killer_char, killer_level, killer_alive)) =
@@ -212,6 +212,42 @@ pub(super) fn on_npc_killed(
         outbound,
     ) {
         return;
+    }
+
+    if super::sepulchers::on_npc_killed(
+        world_data,
+        store,
+        state,
+        npc_id,
+        npc_self_id,
+        npc_x,
+        npc_y,
+        outbound,
+    ) && !super::sepulchers::is_halisha_or_saga_sepulcher_boss(npc_self_id)
+    {
+        return;
+    }
+
+    // Q234 (Fate's Whisper): spawn the matching public quest chest at the raid boss death spot (120s TTL).
+    let q234_chest = match npc_self_id {
+        10035 => Some(8027), // Shilen's Messenger Cabrio -> Coffer of the Dead
+        10054 => Some(8028), // Kernon -> Chest of Kernon
+        10126 => Some(8029), // Longhorn Golkonda -> Chest of Golkonda
+        10220 => Some(8030), // Death Lord Hallate -> Chest of Hallate
+        _ => None,
+    };
+    if let Some(chest_id) = q234_chest {
+        let _ = super::npc_world::spawn_public_temp_npc(
+            world_data,
+            state,
+            234,
+            chest_id,
+            npc_x,
+            npc_y,
+            npc_z,
+            120_000,
+            outbound,
+        );
     }
 
     let rolled = match world_data.static_world.get_reward(npc_self_id) {
@@ -419,6 +455,7 @@ mod tests {
             race: String::new(),
             undead: false,
             passive_damage_modifiers: Default::default(),
+            passive_abnormal_mods: Default::default(),
         }
     }
 

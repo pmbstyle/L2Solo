@@ -11,6 +11,7 @@ pub mod extractable_items;
 pub mod fishing;
 pub mod item_skills;
 pub mod multisell;
+mod multisell_data;
 pub mod npc_shop_buy_lists;
 pub mod npc_shop_buy_lists_data;
 pub mod paperdoll;

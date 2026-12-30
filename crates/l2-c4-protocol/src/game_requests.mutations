@@ -10,16 +10,57 @@ detects game_requests::proofs::decode_fields_primitives_and_invalid_spec
 -             other => return Err(RequestDecodeError::InvalidSpec(other)),
 +             other => return Err(RequestDecodeError::InvalidSpec(other.wrapping_add(1))),
 
+mutation decode_game_request skips extended sub_opcode read
+detects game_requests::proofs::decode_ext_opcode_truncated_header
+-             let sub = r.read_h()?;
++             let sub = 0i16;
+
+mutation decode_game_request corrupts extended other sub_opcode
+detects game_requests::proofs::decode_ext_opcode_sub_only
+-                 _ => Ok(GameRequest::ExtendedOther { sub_opcode: sub }),
++                 _ => Ok(GameRequest::ExtendedOther { sub_opcode: sub.wrapping_add(1) }),
+
+mutation decode_game_request breaks extended change party leader sub_opcode
+detects game_requests::proofs::decode_ext_change_party_leader_terminated
+-                 0x0004 => Ok(GameRequest::ChangePartyLeader { name: r.read_s()? }),
++                 0x0064 => Ok(GameRequest::ChangePartyLeader { name: r.read_s()? }),
+
+mutation decode_manor_procure_crop_list uses wrong stride
+detects game_requests::proofs::decode_manor_procure_crop_list_contract
+-         .checked_mul(16)
+-         .ok_or(RequestDecodeError::InvalidCount(count_raw))?;
++         .checked_mul(12)
++         .ok_or(RequestDecodeError::InvalidCount(count_raw))?;
+
+mutation decode_manor_set_seed uses wrong stride
+detects game_requests::proofs::decode_manor_set_seed_contract
+-         .checked_mul(12)
+-         .ok_or(RequestDecodeError::InvalidCount(count_raw))?;
++         .checked_mul(8)
++         .ok_or(RequestDecodeError::InvalidCount(count_raw))?;
+
+mutation decode_manor_set_crop uses wrong stride
+detects game_requests::proofs::decode_manor_set_crop_contract
+-         .checked_mul(13)
+-         .ok_or(RequestDecodeError::InvalidCount(count_raw))?;
++         .checked_mul(9)
++         .ok_or(RequestDecodeError::InvalidCount(count_raw))?;
+
+mutation decode_set_pledge_emblem rejects exact max_bytes
+detects game_requests::proofs::decode_set_pledge_emblem_contract
+-     if size > max_bytes {
+-         return Ok(SetPledgeEmblemOutcome::TooLarge { size });
+-     }
+-     let bytes = r.read_b(size)?.to_vec();
++     if size >= max_bytes {
++         return Ok(SetPledgeEmblemOutcome::TooLarge { size });
++     }
++     let bytes = r.read_b(size)?.to_vec();
+
 mutation decode_game_request breaks extended autosoulshot sub_opcode
 detects game_requests::proofs::decode_ext_opcode_contract
--         0xd0 => {
--             let sub = r.read_h()?;
--             match sub {
--                 5 => Ok(GameRequest::ExtendedAutoSoulShot {
-+         0xd0 => {
-+             let sub = r.read_h()?;
-+             match sub {
-+                 99 => Ok(GameRequest::ExtendedAutoSoulShot {
+-                 0x0005 => Ok(GameRequest::ExtendedAutoSoulShot {
++                 0x0063 => Ok(GameRequest::ExtendedAutoSoulShot {
 
 mutation decode_purchase accepts zero count
 detects game_requests::proofs::decode_purchase_exact_bounds

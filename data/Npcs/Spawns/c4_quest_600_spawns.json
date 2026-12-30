@@ -15,7 +15,7 @@
           }
         ],
         "total": 1,
-        "respawn": 240,
+        "respawn": 60,
         "bias": 0
       },
       {
@@ -114,7 +114,7 @@
           }
         ],
         "total": 1,
-        "respawn": 240,
+        "respawn": 60,
         "bias": 0
       },
       {

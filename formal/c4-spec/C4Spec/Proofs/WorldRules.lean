@@ -155,13 +155,15 @@ theorem zoneContainsZ_non_underground_unknown_z :
 theorem zoneContainsZ_underground_known_z_inside :
     zoneContainsZ true true 2 0 4 = true := by decide
 
-theorem giranArena_corner_inside : aabbContains 72496 142272 (-3800) giranArena = true := by decide
+theorem giranArena_corner_inside : aabbContains 72496 142272 (-3850) giranArena = true := by decide
 
-theorem giranArena_upper_corner_inside : aabbContains 73472 143248 (-3600) giranArena = true := by decide
+theorem giranArena_upper_corner_inside : aabbContains 73472 143248 (-3350) giranArena = true := by decide
 
 theorem giranArena_outside_x : aabbContains 73473 142400 (-3700) giranArena = false := by decide
 
-theorem giranArena_outside_z : aabbContains 73000 142400 (-3599) giranArena = false := by decide
+theorem giranArena_outside_z : aabbContains 73000 142400 (-3349) giranArena = false := by decide
+
+theorem giranArena_below_z : aabbContains 73000 142400 (-3851) giranArena = false := by decide
 
 theorem giranArena_restart_value : giranArenaRestart = (73890, 142656, -3778) := rfl
 
@@ -247,9 +249,18 @@ theorem aggroEngages_false_of_dead :
 theorem aggroEngages_false_of_combat :
     aggroEngages true false false true true true false false false false false false 500 0 0 = false := by decide
 
-theorem spawnGrace_9999 : spawnGraceEligible 0 9999 = false := by decide
+theorem spawnAggroDelayMs_bounds (roll : Nat) :
+    3000 ≤ spawnAggroDelayMs roll ∧ spawnAggroDelayMs roll ≤ 7000 := by
+  unfold spawnAggroDelayMs
+  omega
 
-theorem spawnGrace_10000 : spawnGraceEligible 0 10000 = true := by decide
+theorem spawnGrace_min_2999 : spawnGraceEligible 0 2999 0 = false := by decide
+
+theorem spawnGrace_min_3000 : spawnGraceEligible 0 3000 0 = true := by decide
+
+theorem spawnGrace_max_6999 : spawnGraceEligible 0 6999 4 = false := by decide
+
+theorem spawnGrace_max_7000 : spawnGraceEligible 0 7000 4 = true := by decide
 
 theorem townGuard_range_boundary :
     townGuardEngages true false true true false true 1000000 = true ∧
@@ -443,14 +454,29 @@ theorem peaceRefusalPacket_known :
   unfold peaceRefusalPacket peaceAttackRefused peaceRefusalText
   decide
 
-theorem spawnGraceEligible_iff (spawnAt now : Nat) :
-    spawnGraceEligible spawnAt now = true ↔ spawnAt + 10000 ≤ now := by
-  unfold spawnGraceEligible
+theorem spawnGraceEligible_iff (spawnAt now roll : Nat) :
+    spawnGraceEligible spawnAt now roll = true ↔ spawnAt + spawnAggroDelayMs roll ≤ now := by
+  unfold spawnGraceEligible spawnGraceEligibleWithDelay
   simp
 
 theorem spawnGraceEligible_boot :
-    spawnGraceEligible 0 9999 = false ∧ spawnGraceEligible 0 10000 = true := by
+    spawnGraceEligible 0 2999 0 = false ∧
+      spawnGraceEligible 0 3000 0 = true ∧
+      spawnGraceEligible 0 6999 4 = false ∧
+      spawnGraceEligible 0 7000 4 = true := by
   decide
+
+theorem spawnGraceEligible_never_before_min (spawnAt now roll : Nat)
+    (h : now < spawnAt + 3000) : spawnGraceEligible spawnAt now roll = false := by
+  unfold spawnGraceEligible spawnGraceEligibleWithDelay spawnAggroDelayMs
+  simp only [decide_eq_false_iff_not]
+  omega
+
+theorem spawnGraceEligible_always_after_max (spawnAt now roll : Nat)
+    (h : spawnAt + 7000 ≤ now) : spawnGraceEligible spawnAt now roll = true := by
+  unfold spawnGraceEligible spawnGraceEligibleWithDelay spawnAggroDelayMs
+  simp only [decide_eq_true_eq]
+  omega
 
 theorem rangeAllowsNormal_iff (h dz range : Int) :
     rangeAllowsNormal h dz range = true ↔ h ≤ range * range ∧ -400 ≤ dz ∧ dz ≤ 400 := by
@@ -840,7 +866,7 @@ theorem aabbContains_iff (x y z : Int) (b : Aabb) :
 
 theorem aabbContains_giranArena_iff (x y z : Int) :
     aabbContains x y z giranArena = true ↔
-      72496 ≤ x ∧ x ≤ 73472 ∧ 142272 ≤ y ∧ y ≤ 143248 ∧ -3800 ≤ z ∧ z ≤ -3600 := by
+      72496 ≤ x ∧ x ≤ 73472 ∧ 142272 ≤ y ∧ y ≤ 143248 ∧ -3850 ≤ z ∧ z ≤ -3350 := by
   unfold giranArena
   rw [aabbContains_iff]
 

@@ -5863,5 +5863,150 @@
     "npcId": 10498,
     "skillId": 4182,
     "level": 5
+  },
+  {
+    "npcId": 10050,
+    "skillId": 4177,
+    "level": 5
+  },
+  {
+    "npcId": 10063,
+    "skillId": 4177,
+    "level": 3
+  },
+  {
+    "npcId": 10088,
+    "skillId": 4177,
+    "level": 5
+  },
+  {
+    "npcId": 10098,
+    "skillId": 4177,
+    "level": 3
+  },
+  {
+    "npcId": 10102,
+    "skillId": 4177,
+    "level": 5
+  },
+  {
+    "npcId": 10118,
+    "skillId": 4177,
+    "level": 4
+  },
+  {
+    "npcId": 10125,
+    "skillId": 4177,
+    "level": 6
+  },
+  {
+    "npcId": 10126,
+    "skillId": 4177,
+    "level": 7
+  },
+  {
+    "npcId": 10158,
+    "skillId": 4177,
+    "level": 5
+  },
+  {
+    "npcId": 10162,
+    "skillId": 4177,
+    "level": 6
+  },
+  {
+    "npcId": 10169,
+    "skillId": 4177,
+    "level": 3
+  },
+  {
+    "npcId": 10188,
+    "skillId": 4177,
+    "level": 3
+  },
+  {
+    "npcId": 10198,
+    "skillId": 4177,
+    "level": 6
+  },
+  {
+    "npcId": 10229,
+    "skillId": 4177,
+    "level": 8
+  },
+  {
+    "npcId": 10233,
+    "skillId": 4177,
+    "level": 6
+  },
+  {
+    "npcId": 10234,
+    "skillId": 4177,
+    "level": 6
+  },
+  {
+    "npcId": 10244,
+    "skillId": 4177,
+    "level": 8
+  },
+  {
+    "npcId": 10248,
+    "skillId": 4177,
+    "level": 7
+  },
+  {
+    "npcId": 10255,
+    "skillId": 4177,
+    "level": 6
+  },
+  {
+    "npcId": 10259,
+    "skillId": 4177,
+    "level": 5
+  },
+  {
+    "npcId": 10276,
+    "skillId": 4177,
+    "level": 8
+  },
+  {
+    "npcId": 10280,
+    "skillId": 4177,
+    "level": 5
+  },
+  {
+    "npcId": 10281,
+    "skillId": 4177,
+    "level": 7
+  },
+  {
+    "npcId": 10282,
+    "skillId": 4177,
+    "level": 8
+  },
+  {
+    "npcId": 10305,
+    "skillId": 4177,
+    "level": 10
+  },
+  {
+    "npcId": 10315,
+    "skillId": 4177,
+    "level": 10
+  },
+  {
+    "npcId": 10391,
+    "skillId": 4177,
+    "level": 3
+  },
+  {
+    "npcId": 10394,
+    "skillId": 4177,
+    "level": 3
+  },
+  {
+    "npcId": 10437,
+    "skillId": 4177,
+    "level": 4
   }
 ]

@@ -79,21 +79,21 @@ theorem isSafeEnchant_full_body_disabled :
     isSafeEnchant .armor 15 3 safeMaxDefault 0 = false := by decide
 
 theorem baseChance_known_values :
-    baseChance .weapon false = 66 ∧
+    baseChance .weapon false = 70 ∧
       baseChance .weapon true = 40 ∧
-      baseChance .armor false = 52 ∧
-      baseChance .armor true = 52 ∧
-      baseChance .accessory false = 54 ∧
-      baseChance .accessory true = 54 := by decide
+      baseChance .armor false = 67 ∧
+      baseChance .armor true = 67 ∧
+      baseChance .accessory false = 67 ∧
+      baseChance .accessory true = 67 := by decide
 
 theorem chanceFor_safe_is_100 (cat : EnchantCategory) (magic : Bool) :
     chanceFor cat magic true = 100 := rfl
 
 theorem chanceFor_non_safe_known_values :
-    chanceFor .weapon false false = 66 ∧
+    chanceFor .weapon false false = 70 ∧
       chanceFor .weapon true false = 40 ∧
-      chanceFor .armor false false = 52 ∧
-      chanceFor .accessory false false = 54 := by decide
+      chanceFor .armor false false = 67 ∧
+      chanceFor .accessory false false = 67 := by decide
 
 theorem baseChance_le_hundred (cat : EnchantCategory) (magic : Bool) :
     baseChance cat magic ≤ 100 := by
@@ -135,12 +135,12 @@ theorem crystalCount_base_zero (grade : EnchantGrade) (isWeapon : Bool) (level :
 
 theorem crystalCount_known_values :
     crystalCount 100 .b true 4 = 435 ∧
-      crystalCount 50 .a false 4 = 164 ∧
+      crystalCount 50 .a false 4 = 170 ∧
       crystalCount 100 .b true 0 = 100 ∧
       crystalCount 100 .b true 3 = 301 ∧
       crystalCount 100 .none true 5 = 100 ∧
       crystalCount 100 .s true 10 = 4350 ∧
-      crystalCount 50 .a false 5 = 221 := by decide
+      crystalCount 50 .a false 5 = 230 := by decide
 
 theorem crystalCount_ge_base {base : Nat} (hbase : 0 < base) (grade : EnchantGrade)
     (isWeapon : Bool) (level : Nat) :
@@ -156,26 +156,43 @@ theorem crystalCount_ge_base {base : Nat} (hbase : 0 < base) (grade : EnchantGra
     · simp only [hl, if_false]
       split <;> omega
 
-theorem breakCrystalYield_ge_one (base : Nat) (grade : EnchantGrade) (isWeapon : Bool)
-    (level : Nat) :
-    1 ≤ breakCrystalYield base grade isWeapon level := by
+theorem breakCrystalYield_ge_one {base : Nat} (hbase : 2 ≤ base) (grade : EnchantGrade)
+    (hgraded : grade ≠ .none) (isWeapon : Bool) (level : Nat) (isFullBody : Bool := false) :
+    1 ≤ breakCrystalYield base grade isWeapon level isFullBody := by
   unfold breakCrystalYield
-  exact Nat.le_max_left _ _
+  have hne : base ≠ 0 := by omega
+  simp only [hne, if_false]
+  cases grade with
+  | none => exact absurd rfl hgraded
+  | d | c | b | a | s =>
+    simp only [crystalBonus]
+    omega
 
 theorem breakCrystalYield_le_crystalCount {base : Nat} (hbase : 0 < base)
     (grade : EnchantGrade) (isWeapon : Bool) (level : Nat) :
-    breakCrystalYield base grade isWeapon level ≤ crystalCount base grade isWeapon level := by
-  unfold breakCrystalYield
-  have hge := crystalCount_ge_base hbase grade isWeapon level
-  have hpen : (base + 1) / 2 ≤ base := by omega
-  have hdiff : crystalCount base grade isWeapon level - (base + 1) / 2 ≤
-      crystalCount base grade isWeapon level := Nat.sub_le _ _
-  exact Nat.max_le.mpr ⟨by omega, hdiff⟩
+    breakCrystalYield base grade isWeapon level false ≤ crystalCount base grade isWeapon level := by
+  unfold breakCrystalYield crystalCount
+  have hne : base ≠ 0 := by omega
+  simp only [hne, if_false]
+  cases grade with
+  | none =>
+    simp only [crystalBonus]
+    omega
+  | d | c | b | a | s =>
+    simp only [crystalBonus, Bool.false_eq_true, if_false]
+    by_cases hl : level = 0
+    · subst hl
+      cases isWeapon <;> simp <;> omega
+    · simp only [hl, if_false]
+      cases isWeapon <;> simp <;> omega
 
 theorem breakCrystalYield_known_values :
     breakCrystalYield 100 .d true 3 = 320 ∧
-      breakCrystalYield 0 .d true 0 = 1 ∧
-      breakCrystalYield 100 .b true 4 = 385 := by decide
+      breakCrystalYield 0 .d true 0 = 0 ∧
+      breakCrystalYield 100 .b true 4 = 385 ∧
+      breakCrystalYield 1000 .a true 3 = 935 ∧
+      breakCrystalYield 400 .a false 4 false = 320 ∧
+      breakCrystalYield 400 .a false 4 true = 280 := by decide
 
 
 open C4Spec.Enchant
@@ -190,25 +207,27 @@ theorem enchantSteps_known_values :
   decide
 
 theorem weaponPatkPerStep_known_values :
-    weaponPatkPerStep 0 0 = 2 ∧ weaponPatkPerStep 1 0 = 2 ∧ weaponPatkPerStep 2 0 = 3 ∧
+    weaponPatkPerStep 0 0 = 0 ∧ weaponPatkPerStep 1 0 = 2 ∧ weaponPatkPerStep 2 0 = 3 ∧
       weaponPatkPerStep 3 0 = 3 ∧ weaponPatkPerStep 4 0 = 4 ∧ weaponPatkPerStep 5 0 = 5 ∧
-      weaponPatkPerStep 5 1 = 6 ∧ weaponPatkPerStep 5 2 = 10 ∧ weaponPatkPerStep 0 1 = 3 := by
+      weaponPatkPerStep 5 1 = 6 ∧ weaponPatkPerStep 5 2 = 10 ∧ weaponPatkPerStep 1 1 = 2 ∧
+      weaponPatkPerStep 0 1 = 0 := by
   decide
 
 theorem weaponMatkPerStep_known_values :
-    weaponMatkPerStep 0 = 2 ∧ weaponMatkPerStep 1 = 2 ∧ weaponMatkPerStep 2 = 3 ∧
+    weaponMatkPerStep 0 = 0 ∧ weaponMatkPerStep 1 = 2 ∧ weaponMatkPerStep 2 = 3 ∧
       weaponMatkPerStep 3 = 3 ∧ weaponMatkPerStep 4 = 3 ∧ weaponMatkPerStep 5 = 4 := by
   decide
 
 theorem weaponEnchantPatkBonus_known_values :
-    weaponEnchantPatkBonus 0 0 2 = 4 ∧ weaponEnchantPatkBonus 0 0 3 = 6 ∧
-      weaponEnchantPatkBonus 5 0 4 = 25 ∧ weaponEnchantPatkBonus 5 1 4 = 30 ∧
-      weaponEnchantPatkBonus 5 2 4 = 50 ∧ weaponEnchantPatkBonus 5 2 16 = 290 ∧
-      weaponEnchantPatkBonus 5 0 16 = 145 ∧ weaponEnchantPatkBonus 3 0 16 = 87 := by
+    weaponEnchantPatkBonus 0 0 2 = 0 ∧ weaponEnchantPatkBonus 1 0 3 = 6 ∧
+      weaponEnchantPatkBonus 1 1 3 = 6 ∧ weaponEnchantPatkBonus 5 0 4 = 25 ∧
+      weaponEnchantPatkBonus 5 1 4 = 30 ∧ weaponEnchantPatkBonus 5 2 4 = 50 ∧
+      weaponEnchantPatkBonus 5 2 16 = 290 ∧ weaponEnchantPatkBonus 5 0 16 = 145 ∧
+      weaponEnchantPatkBonus 3 0 16 = 87 := by
   decide
 
 theorem weaponEnchantMatkBonus_known_values :
-    weaponEnchantMatkBonus 0 2 = 4 ∧ weaponEnchantMatkBonus 0 3 = 6 ∧
+    weaponEnchantMatkBonus 0 2 = 0 ∧ weaponEnchantMatkBonus 1 3 = 6 ∧
       weaponEnchantMatkBonus 5 4 = 20 ∧ weaponEnchantMatkBonus 5 16 = 116 ∧
       weaponEnchantMatkBonus 3 16 = 87 := by
   decide

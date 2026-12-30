@@ -53,14 +53,14 @@
       "vectors": 14
     },
     {
-      "executed": 4,
+      "executed": 14,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 4,
+      "pass": 14,
       "ruleId": "aggro.spawn_grace",
-      "supported": 4,
+      "supported": 14,
       "unsupported": 0,
-      "vectors": 4
+      "vectors": 14
     },
     {
       "executed": 15,
@@ -553,14 +553,14 @@
       "vectors": 12
     },
     {
-      "executed": 52,
+      "executed": 57,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 52,
+      "pass": 57,
       "ruleId": "death.karma_item_drop",
-      "supported": 52,
+      "supported": 57,
       "unsupported": 0,
-      "vectors": 52
+      "vectors": 57
     },
     {
       "executed": 27,
@@ -743,24 +743,24 @@
       "vectors": 16
     },
     {
-      "executed": 19,
+      "executed": 44,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 19,
+      "pass": 44,
       "ruleId": "enchant.chance_and_safe",
-      "supported": 19,
+      "supported": 44,
       "unsupported": 0,
-      "vectors": 19
+      "vectors": 44
     },
     {
-      "executed": 85,
+      "executed": 91,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 85,
+      "pass": 91,
       "ruleId": "enchant.crystal_yield",
-      "supported": 85,
+      "supported": 91,
       "unsupported": 0,
-      "vectors": 85
+      "vectors": 91
     },
     {
       "executed": 9,
@@ -1033,14 +1033,14 @@
       "vectors": 20
     },
     {
-      "executed": 12,
+      "executed": 17,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 12,
+      "pass": 17,
       "ruleId": "hit.cast_break",
-      "supported": 12,
+      "supported": 17,
       "unsupported": 0,
-      "vectors": 12
+      "vectors": 17
     },
     {
       "executed": 28,
@@ -1073,14 +1073,14 @@
       "vectors": 11
     },
     {
-      "executed": 14,
+      "executed": 18,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 14,
+      "pass": 18,
       "ruleId": "hit.physical",
-      "supported": 14,
+      "supported": 18,
       "unsupported": 0,
-      "vectors": 14
+      "vectors": 18
     },
     {
       "executed": 46,
@@ -1193,14 +1193,14 @@
       "vectors": 6
     },
     {
-      "executed": 16,
+      "executed": 23,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 16,
+      "pass": 23,
       "ruleId": "karma.exp_wash",
-      "supported": 16,
+      "supported": 23,
       "unsupported": 0,
-      "vectors": 16
+      "vectors": 23
     },
     {
       "executed": 9,
@@ -1263,14 +1263,14 @@
       "vectors": 18
     },
     {
-      "executed": 38,
+      "executed": 39,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 38,
+      "pass": 39,
       "ruleId": "manor.order_and_trade",
-      "supported": 38,
+      "supported": 39,
       "unsupported": 0,
-      "vectors": 38
+      "vectors": 39
     },
     {
       "executed": 1,
@@ -2283,14 +2283,14 @@
       "vectors": 8
     },
     {
-      "executed": 13,
+      "executed": 17,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 13,
+      "pass": 17,
       "ruleId": "rift.passage_access",
-      "supported": 13,
+      "supported": 17,
       "unsupported": 0,
-      "vectors": 13
+      "vectors": 17
     },
     {
       "executed": 37,
@@ -2553,14 +2553,14 @@
       "vectors": 25
     },
     {
-      "executed": 15,
+      "executed": 16,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 15,
+      "pass": 16,
       "ruleId": "siege.artifacts_and_capture",
-      "supported": 15,
+      "supported": 16,
       "unsupported": 0,
-      "vectors": 15
+      "vectors": 16
     },
     {
       "executed": 0,
@@ -2713,14 +2713,14 @@
       "vectors": 19
     },
     {
-      "executed": 16,
+      "executed": 13,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 16,
+      "pass": 13,
       "ruleId": "skill.item_skill_use",
-      "supported": 16,
+      "supported": 13,
       "unsupported": 0,
-      "vectors": 16
+      "vectors": 13
     },
     {
       "executed": 7,
@@ -3166,15 +3166,15 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 7394,
+    "executed": 7459,
     "fail": 0,
-    "pass": 7394,
+    "pass": 7459,
     "rules": 316,
     "rulesWithAdapter": 313,
     "rulesWithAdapterExecution": 313,
-    "supported": 7394,
+    "supported": 7459,
     "unsupported": 0,
-    "vectors": 7467
+    "vectors": 7532
   },
   "unsupported": [],
   "vectorsDir": "verification/c4/oracle-vectors"

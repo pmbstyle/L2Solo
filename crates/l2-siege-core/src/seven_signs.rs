@@ -105,7 +105,7 @@ pub fn monday_start_utc(now_ms: i64, change_hour: u8) -> i64 {
 /// Next competition/validation end timestamp from `start_ms`.
 pub fn next_week_ms(start_ms: i64, phase_minutes: u32, change_hour: u8) -> i64 {
     if phase_minutes > 0 {
-        return start_ms + i64::from(phase_minutes) * MINUTE_MS;
+        return start_ms + week_ms(phase_minutes);
     }
     let day = utc_day(start_ms);
     let dow = day_of_week(start_ms);
@@ -343,13 +343,11 @@ pub fn compute_standings(
     for (team, stones) in [(&mut dusk, dusk_stones), (&mut dawn, dawn_stones)] {
         team.stones = stones;
         team.total = stones.saturating_add(team.festival);
-        let voted_total = team.votes[1]
-            .saturating_add(team.votes[2])
-            .saturating_add(team.votes[3]);
-        if voted_total > 0 {
+        // C4 seal vote percentage uses total cabal members (including non-voters with seal == 0).
+        if team.members > 0 {
             for seal in 1..=3usize {
                 team.percent[seal] = i64::try_from(
-                    (i128::from(team.votes[seal]) * 100) / i128::from(voted_total),
+                    (i128::from(team.votes[seal]) * 100) / i128::from(team.members),
                 )
                 .unwrap_or(i64::MAX);
             }
@@ -368,13 +366,10 @@ pub fn compute_standings(
     let mut owners = [0u8; 4];
     if winner != SIDE_NONE {
         let win_team = if winner == SIDE_DUSK { &dusk } else { &dawn };
-        let voted_total = win_team.votes[1]
-            .saturating_add(win_team.votes[2])
-            .saturating_add(win_team.votes[3]);
-        if voted_total > 0 {
+        if win_team.members > 0 {
             for seal in 1..=3usize {
                 let threshold: i128 = if prior_owners[seal] == winner { 10 } else { 35 };
-                if i128::from(win_team.votes[seal]) * 100 >= threshold * i128::from(voted_total) {
+                if i128::from(win_team.votes[seal]) * 100 >= threshold * i128::from(win_team.members) {
                     owners[seal] = winner;
                 }
             }
@@ -431,58 +426,63 @@ impl SevenSignsCycleState {
         }
     }
 
+    /// Advances the cycle state by exactly one period transition.
+    pub fn advance_step(&mut self, phase_minutes: u32, change_hour: u8) {
+        if self.period == SSQ_PREPARE || self.period == SSQ_RESULTS {
+            self.period = self.period.saturating_add(1);
+            self.next = next_week_ms(self.start, phase_minutes, change_hour);
+            return;
+        }
+        self.start = self.next;
+        self.next += pause_ms(phase_minutes);
+        if self.period == SSQ_COMPETE {
+            self.period = SSQ_RESULTS;
+            let standings = compute_standings(&self.players, &self.records, self.owners);
+            self.winner = standings.winner;
+            self.previous_owners = Some(self.owners);
+            self.owners = standings.owners;
+            if self.winner != SIDE_NONE {
+                let by_side: BTreeMap<(u8, u8), FestivalRecord> = self
+                    .records
+                    .iter()
+                    .map(|(&b, r)| ((b, r.side), r.clone()))
+                    .collect();
+                let pool_out = compute_festival_pool_payouts(self.winner, &self.pots, &by_side);
+                for (bracket, (shares, _residual)) in pool_out.winning_payouts {
+                    for (member_id, share) in shares {
+                        if share > 0 {
+                            if let Some(p) = self.players.get_mut(&member_id) {
+                                p.bonus = p.bonus.saturating_add(share);
+                            }
+                        }
+                    }
+                    if let Some(res) = pool_out.residual_pots.get(&bracket) {
+                        self.pots.insert(bracket, *res);
+                    }
+                }
+                for (bracket, res) in pool_out.residual_pots {
+                    self.pots.insert(bracket, res);
+                }
+            }
+        } else {
+            self.period = SSQ_PREPARE;
+            self.cycle = self.cycle.saturating_add(1);
+            self.winner = 0;
+            self.previous_owners = None;
+            self.records.clear();
+            self.certificates.clear();
+            self.runs.clear();
+            self.best = Some(BTreeMap::new());
+            self.players = carry_over_unclaimed_players(&self.players);
+        }
+    }
+
     /// Advances the cycle state up to `now_ms`, applying results/payouts and cycle resets.
     pub fn advance(&mut self, now_ms: i64, phase_minutes: u32, change_hour: u8) {
         let mut guard = 0usize;
         while now_ms >= self.next && guard < 10_000 {
             guard += 1;
-            if self.period == SSQ_PREPARE || self.period == SSQ_RESULTS {
-                self.period = self.period.saturating_add(1);
-                self.next = next_week_ms(self.start, phase_minutes, change_hour);
-                continue;
-            }
-            self.start = self.next;
-            self.next += pause_ms(phase_minutes);
-            if self.period == SSQ_COMPETE {
-                self.period = SSQ_RESULTS;
-                let standings = compute_standings(&self.players, &self.records, self.owners);
-                self.winner = standings.winner;
-                self.previous_owners = Some(self.owners);
-                self.owners = standings.owners;
-                if self.winner != SIDE_NONE {
-                    let by_side: BTreeMap<(u8, u8), FestivalRecord> = self
-                        .records
-                        .iter()
-                        .map(|(&b, r)| ((b, r.side), r.clone()))
-                        .collect();
-                    let pool_out = compute_festival_pool_payouts(self.winner, &self.pots, &by_side);
-                    for (bracket, (shares, _residual)) in pool_out.winning_payouts {
-                        for (member_id, share) in shares {
-                            if share > 0 {
-                                if let Some(p) = self.players.get_mut(&member_id) {
-                                    p.bonus = p.bonus.saturating_add(share);
-                                }
-                            }
-                        }
-                        if let Some(res) = pool_out.residual_pots.get(&bracket) {
-                            self.pots.insert(bracket, *res);
-                        }
-                    }
-                    for (bracket, res) in pool_out.residual_pots {
-                        self.pots.insert(bracket, res);
-                    }
-                }
-            } else {
-                self.period = SSQ_PREPARE;
-                self.cycle = self.cycle.saturating_add(1);
-                self.winner = 0;
-                self.previous_owners = None;
-                self.records.clear();
-                self.certificates.clear();
-                self.runs.clear();
-                self.best = Some(BTreeMap::new());
-                self.players = carry_over_unclaimed_players(&self.players);
-            }
+            self.advance_step(phase_minutes, change_hour);
         }
     }
 }
@@ -1032,45 +1032,6 @@ pub fn check_diamond_exchange(
     }
 }
 
-/// Verifies conservation across a non-empty batch of diamond-to-scroll exchanges.
-/// Returns `None` when `cases` is empty.
-pub fn check_diamond_conservation(cases: &[(i64, i64, i64, i64, i64)]) -> Option<(bool, bool, Option<i64>)> {
-    if cases.is_empty() {
-        return None;
-    }
-    let mut all_conserved = true;
-    let mut no_negative = true;
-    let mut common_reward: Option<i64> = None;
-    let mut uniform_reward = true;
-    for &(cost, before_d, after_d, before_s, after_s) in cases {
-        if after_d < 0 {
-            no_negative = false;
-        }
-        let Some(delta_d) = before_d.checked_sub(after_d) else {
-            all_conserved = false;
-            continue;
-        };
-        let Some(delta_s) = after_s.checked_sub(before_s) else {
-            all_conserved = false;
-            uniform_reward = false;
-            continue;
-        };
-        if cost <= 0 || delta_d != cost || delta_s != 1 {
-            all_conserved = false;
-        }
-        match common_reward {
-            None => common_reward = Some(delta_s),
-            Some(prev) if prev != delta_s => uniform_reward = false,
-            Some(_) => {}
-        }
-    }
-    Some((
-        all_conserved,
-        no_negative,
-        if uniform_reward { common_reward } else { None },
-    ))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1080,6 +1041,34 @@ mod tests {
         assert_eq!(pause_ms(0), 900_000);
         assert_eq!(pause_ms(10), 30_000);
         assert_eq!(week_ms(10), 600_000);
+        // Lowering phase_minutes (120 -> 5 or 0 -> 5) must only perform one transition per advance_step call.
+        for (start_period, prev_next, want_period) in [
+            (SSQ_PREPARE, 120 * MINUTE_MS, SSQ_COMPETE),
+            (SSQ_PREPARE, 7 * DAY_MS, SSQ_COMPETE),
+            (SSQ_RESULTS, 120 * MINUTE_MS, SSQ_VALIDATE),
+            (SSQ_RESULTS, 7 * DAY_MS, SSQ_VALIDATE),
+        ] {
+            let mut st = SevenSignsCycleState {
+                cycle: 3,
+                period: start_period,
+                start: 0,
+                next: prev_next,
+                winner: SIDE_DAWN,
+                owners: [0, SIDE_DAWN, 0, 0],
+                previous_owners: Some([0; 4]),
+                players: BTreeMap::new(),
+                records: BTreeMap::new(),
+                pots: BTreeMap::new(),
+                certificates: BTreeMap::new(),
+                runs: BTreeMap::new(),
+                best: None,
+            };
+            st.advance_step(5, 18);
+            assert_eq!(st.period, want_period);
+            assert_eq!(st.cycle, 3);
+            assert_eq!(st.next, 5 * MINUTE_MS);
+            assert_eq!(st.winner, SIDE_DAWN);
+        }
         assert_eq!(monday_start_utc(1_797_422_400_000, 18), 1_797_271_200_000);
         assert_eq!(strife_owner(SSQ_VALIDATE, SIDE_DAWN, [0, 0, 0, SIDE_DAWN]), SIDE_DAWN);
         assert_eq!(strife_owner(SSQ_COMPETE, SIDE_DAWN, [0, 0, 0, SIDE_DAWN]), SIDE_NONE);
@@ -1094,11 +1083,6 @@ mod tests {
         assert!(!check_diamond_exchange(true, true, false, 4, 5, true, true, true, 0, 0, 1000).ok);
         assert!(!check_diamond_exchange(true, true, false, 5, 5, true, true, true, i64::MAX, 1, i64::MAX).ok);
         assert!(!check_diamond_exchange(true, true, false, 5, 5, true, true, true, 10, -1, 1000).ok);
-        assert_eq!(check_diamond_conservation(&[]), None);
-        assert_eq!(
-            check_diamond_conservation(&[(5, 8, 3, 0, 1), (5, 8, 3, 0, 2)]),
-            Some((false, true, None))
-        );
         assert!(!check_record_buy(100, -1, true).ok);
         let conv = evaluate_stone_exchange(
             SSQ_VALIDATE,
@@ -1277,15 +1261,23 @@ mod tests {
         let st_20 = compute_standings(&mk_votes(20, 200), &BTreeMap::new(), [0, SIDE_DAWN, 0, 0]);
         assert_eq!((st_20.dawn.percent[1], st_20.owners[1]), (10, SIDE_DAWN));
 
-        // seal==0 excluded from percentage denominator.
+        // seal==0 non-voters are included in total team.members denominator.
         let p_zero: BTreeMap<i64, SsqPlayerRecord> = (1..=10).map(|id| (id, SsqPlayerRecord {
             side: SIDE_DAWN,
             seal: if id <= 3 { 1 } else { 0 },
             contribution: 10, credit: 0, bonus: 0, count: 1,
         })).collect();
         let st_zero = compute_standings(&p_zero, &BTreeMap::new(), [0; 4]);
-        assert_eq!(st_zero.dawn.percent[1], 100);
-        assert_eq!(st_zero.owners[1], SIDE_DAWN);
+        assert_eq!(st_zero.dawn.percent[1], 30);
+        assert_eq!(st_zero.owners[1], 0);
+        let p_claim: BTreeMap<i64, SsqPlayerRecord> = (1..=3).map(|id| (id, SsqPlayerRecord {
+            side: SIDE_DAWN,
+            seal: if id <= 2 { 1 } else { 0 },
+            contribution: 10, credit: 0, bonus: 0, count: 1,
+        })).collect();
+        let st_claim = compute_standings(&p_claim, &BTreeMap::new(), [0; 4]);
+        assert_eq!(st_claim.dawn.percent[1], 66);
+        assert_eq!(st_claim.owners[1], SIDE_DAWN);
 
         // Festival fee pool redistribution conserves total fees across winning & losing brackets.
         let mut pots = BTreeMap::new();
@@ -1620,5 +1612,14 @@ pub fn evaluate_festival_kill(
         counted: true,
         respawn_ms: Some(respawn_ms),
         score_after: Some(r.score.saturating_add(t.offerings)),
+    }
+}
+
+/// Returns festival monster social clan metadata when defined in C4.
+pub fn festival_monster_clan(npc_id: u32) -> Option<(&'static str, f64)> {
+    if npc_id == 12622 {
+        Some(("door_clan, mercenary_siege_clan", 500.0))
+    } else {
+        None
     }
 }

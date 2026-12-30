@@ -1,28 +1,28 @@
 [{
     "classId": 0,
-    "items": [{ "selfId": 10, "name": "Dagger", "amount": 1, "equipped": false }, { "selfId": 1146, "name": "Squire's Shirt", "amount": 1, "equipped": true }, { "selfId": 1147, "name": "Squire's Pants", "amount": 1, "equipped": true }, { "selfId": 2369, "name": "Squire's Sword", "amount": 1, "equipped": true }]
+    "items": [{ "selfId": 10, "name": "Dagger", "amount": 1, "equipped": false }, { "selfId": 1146, "name": "Squire's Shirt", "amount": 1, "equipped": true }, { "selfId": 1147, "name": "Squire's Pants", "amount": 1, "equipped": true }, { "selfId": 2369, "name": "Squire's Sword", "amount": 1, "equipped": true }, { "selfId": 5588, "name": "Tutorial Guide", "amount": 1, "equipped": false }]
 },{
     "classId": 10,
-    "items": [{ "selfId": 6, "name": "Apprentice's Wand", "amount": 1, "equipped": true }, { "selfId": 425, "name": "Apprentice's Tunic", "amount": 1, "equipped": true }, { "selfId": 461, "name": "Apprentice's Stockings", "amount": 1, "equipped": true }]
+    "items": [{ "selfId": 6, "name": "Apprentice's Wand", "amount": 1, "equipped": true }, { "selfId": 425, "name": "Apprentice's Tunic", "amount": 1, "equipped": true }, { "selfId": 461, "name": "Apprentice's Stockings", "amount": 1, "equipped": true }, { "selfId": 5588, "name": "Tutorial Guide", "amount": 1, "equipped": false }]
 },{
     "classId": 18,
-    "items": [{ "selfId": 10, "name": "Dagger", "amount": 1, "equipped": false }, { "selfId": 1146, "name": "Squire's Shirt", "amount": 1, "equipped": true }, { "selfId": 1147, "name": "Squire's Pants", "amount": 1, "equipped": true }, { "selfId": 2369, "name": "Squire's Sword", "amount": 1, "equipped": true }]
+    "items": [{ "selfId": 10, "name": "Dagger", "amount": 1, "equipped": false }, { "selfId": 1146, "name": "Squire's Shirt", "amount": 1, "equipped": true }, { "selfId": 1147, "name": "Squire's Pants", "amount": 1, "equipped": true }, { "selfId": 2369, "name": "Squire's Sword", "amount": 1, "equipped": true }, { "selfId": 5588, "name": "Tutorial Guide", "amount": 1, "equipped": false }]
 },{
     "classId": 25,
-    "items": [{ "selfId": 6, "name": "Apprentice's Wand", "amount": 1, "equipped": true }, { "selfId": 425, "name": "Apprentice's Tunic", "amount": 1, "equipped": true }, { "selfId": 461, "name": "Apprentice's Stockings", "amount": 1, "equipped": true }]
+    "items": [{ "selfId": 6, "name": "Apprentice's Wand", "amount": 1, "equipped": true }, { "selfId": 425, "name": "Apprentice's Tunic", "amount": 1, "equipped": true }, { "selfId": 461, "name": "Apprentice's Stockings", "amount": 1, "equipped": true }, { "selfId": 5588, "name": "Tutorial Guide", "amount": 1, "equipped": false }]
 },{
     "classId": 31,
-    "items": [{ "selfId": 10, "name": "Dagger", "amount": 1, "equipped": false }, { "selfId": 1146, "name": "Squire's Shirt", "amount": 1, "equipped": true }, { "selfId": 1147, "name": "Squire's Pants", "amount": 1, "equipped": true }, { "selfId": 2369, "name": "Squire's Sword", "amount": 1, "equipped": true }]
+    "items": [{ "selfId": 10, "name": "Dagger", "amount": 1, "equipped": false }, { "selfId": 1146, "name": "Squire's Shirt", "amount": 1, "equipped": true }, { "selfId": 1147, "name": "Squire's Pants", "amount": 1, "equipped": true }, { "selfId": 2369, "name": "Squire's Sword", "amount": 1, "equipped": true }, { "selfId": 5588, "name": "Tutorial Guide", "amount": 1, "equipped": false }]
 },{
     "classId": 38,
-    "items": [{ "selfId": 6, "name": "Apprentice's Wand", "amount": 1, "equipped": true }, { "selfId": 425, "name": "Apprentice's Tunic", "amount": 1, "equipped": true }, { "selfId": 461, "name": "Apprentice's Stockings", "amount": 1, "equipped": true }]
+    "items": [{ "selfId": 6, "name": "Apprentice's Wand", "amount": 1, "equipped": true }, { "selfId": 425, "name": "Apprentice's Tunic", "amount": 1, "equipped": true }, { "selfId": 461, "name": "Apprentice's Stockings", "amount": 1, "equipped": true }, { "selfId": 5588, "name": "Tutorial Guide", "amount": 1, "equipped": false }]
 },{
     "classId": 44,
-    "items": [{ "selfId": 1146, "name": "Squire's Shirt", "amount": 1, "equipped": true }, { "selfId": 1147, "name": "Squire's Pants", "amount": 1, "equipped": true }, { "selfId": 2369, "name": "Squire's Sword", "amount": 1, "equipped": false }, { "selfId": 2368, "name": "Training Gloves", "amount": 1, "equipped": true }]
+    "items": [{ "selfId": 1146, "name": "Squire's Shirt", "amount": 1, "equipped": true }, { "selfId": 1147, "name": "Squire's Pants", "amount": 1, "equipped": true }, { "selfId": 2369, "name": "Squire's Sword", "amount": 1, "equipped": false }, { "selfId": 2368, "name": "Training Gloves", "amount": 1, "equipped": true }, { "selfId": 5588, "name": "Tutorial Guide", "amount": 1, "equipped": false }]
 },{
     "classId": 49,
-    "items": [{ "selfId": 425, "name": "Apprentice's Tunic", "amount": 1, "equipped": true }, { "selfId": 461, "name": "Apprentice's Stockings", "amount": 1, "equipped": true }, { "selfId": 2368, "name": "Training Gloves", "amount": 1, "equipped": true } ]
+    "items": [{ "selfId": 425, "name": "Apprentice's Tunic", "amount": 1, "equipped": true }, { "selfId": 461, "name": "Apprentice's Stockings", "amount": 1, "equipped": true }, { "selfId": 2368, "name": "Training Gloves", "amount": 1, "equipped": true }, { "selfId": 5588, "name": "Tutorial Guide", "amount": 1, "equipped": false } ]
 },{
     "classId": 53,
-    "items": [{ "selfId": 10, "name": "Dagger", "amount": 1, "equipped": false }, { "selfId": 1146, "name": "Squire's Shirt", "amount": 1, "equipped": true }, { "selfId": 1147, "name": "Squire's Pants", "amount": 1, "equipped": true }, { "selfId": 2370, "name": "Guild Member's Club", "amount": 1, "equipped": true }]
+    "items": [{ "selfId": 10, "name": "Dagger", "amount": 1, "equipped": false }, { "selfId": 1146, "name": "Squire's Shirt", "amount": 1, "equipped": true }, { "selfId": 1147, "name": "Squire's Pants", "amount": 1, "equipped": true }, { "selfId": 2370, "name": "Guild Member's Club", "amount": 1, "equipped": true }, { "selfId": 5588, "name": "Tutorial Guide", "amount": 1, "equipped": false }]
 }]

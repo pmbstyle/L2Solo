@@ -1,5 +1,10 @@
 //! Castle siege herald dialog (`Siege/Herald.js`) and schedule helpers.
 
+use l2_c4_protocol::s2c_world_responses::{
+    encode_siege_attacker_list, encode_siege_attacker_list_empty, encode_siege_defender_list,
+    encode_siege_defender_list_empty, encode_siege_info, encode_siege_info_empty,
+    SiegeAttackerEntry, SiegeDefenderEntry, SiegeInfo,
+};
 use l2_siege_core::catalog_data::{CASTLE_DEFS, GLUDIO_DEF, SIEGE_NPC_TEMPLATES};
 use l2_siege_core::rules::{first_window, next_start_at, settings, SiegeSettings, SiegeSettingsInput};
 
@@ -23,8 +28,11 @@ pub(super) struct CastleState {
     pub treasury: i64,
     pub registrations: Vec<(i64, String)>,
     pub score: f64,
+    #[cfg_attr(not(feature = "bots"), allow(dead_code))]
     pub herald_x: i32,
+    #[cfg_attr(not(feature = "bots"), allow(dead_code))]
     pub herald_y: i32,
+    #[cfg_attr(not(feature = "bots"), allow(dead_code))]
     pub herald_z: i32,
     pub interval_ms: i64,
     pub lead_ms: i64,
@@ -538,9 +546,358 @@ pub(super) fn siege_npc_talk(
     };
     let now = state.epoch_now_ms();
     let view = build_view(store, state, castle_id, conn_id);
+    if let Some(info_pkt) = build_siege_info_packet(store, state, castle_id, view.viewer_clan_id, now) {
+        queue_send(&mut state.sessions, conn_id, &info_pkt, outbound);
+    }
     let html = render_herald_html(&cfg, castle_id, now, "", &view);
     send_npc_html(&mut state.sessions, conn_id, npc_object_id, &html, outbound);
     true
+}
+
+fn clan_siege_identity(
+    store: &WorldStore,
+    state: &WorldState,
+    clans: &HashMap<i64, crate::persistence::ClanRecord>,
+    ally_cache: &mut HashMap<i64, Option<crate::persistence::AllianceRecord>>,
+    char_name_cache: &mut HashMap<i64, String>,
+    clan_id: i64,
+) -> (String, String, i32, i32, String, String, i32) {
+    let char_name = |cache: &mut HashMap<i64, String>, char_id: i64| -> String {
+        if let Some(n) = cache.get(&char_id) {
+            return n.clone();
+        }
+        let n = store
+            .character_by_id(char_id)
+            .map(|ch| ch.name)
+            .unwrap_or_default();
+        cache.insert(char_id, n.clone());
+        n
+    };
+    if let Some(c) = clans.get(&clan_id) {
+        let leader_name = char_name(char_name_cache, c.leader_id);
+        let (ally_leader_name, ally_crest_id) = if c.ally_id > 0 {
+            let ally = ally_cache
+                .entry(c.ally_id)
+                .or_insert_with(|| store.alliance_by_id(c.ally_id))
+                .clone();
+            match ally {
+                Some(ally) => {
+                    let aln = clans
+                        .get(&ally.leader_clan_id)
+                        .map(|lc| char_name(char_name_cache, lc.leader_id))
+                        .unwrap_or_default();
+                    (aln, ally.crest_id)
+                }
+                None => (String::new(), c.ally_crest_id),
+            }
+        } else {
+            (String::new(), 0)
+        };
+        (
+            c.name.clone(),
+            leader_name,
+            c.crest_id,
+            c.ally_id as i32,
+            c.ally_name.clone(),
+            ally_leader_name,
+            ally_crest_id,
+        )
+    } else if let Some(bot_name) = super::bots::clan_name(&state.sim.living, clan_id) {
+        (
+            bot_name,
+            String::new(),
+            0,
+            0,
+            String::new(),
+            String::new(),
+            0,
+        )
+    } else {
+        (
+            format!("Clan {clan_id}"),
+            String::new(),
+            0,
+            0,
+            String::new(),
+            String::new(),
+            0,
+        )
+    }
+}
+
+fn snapshot_clans(store: &WorldStore) -> HashMap<i64, crate::persistence::ClanRecord> {
+    store
+        .fetch_clans()
+        .into_iter()
+        .map(|c| (c.id, c))
+        .collect()
+}
+
+fn ms_to_sec_i32(ms: i64) -> i32 {
+    (ms.max(0) / 1000).min(i64::from(i32::MAX)) as i32
+}
+
+pub(super) fn build_siege_info_packet(
+    store: &Arc<Mutex<WorldStore>>,
+    state: &WorldState,
+    castle_id: u32,
+    viewer_clan_id: i64,
+    now_ms: i64,
+) -> Option<Vec<u8>> {
+    let castle = state.sim.sieges.iter().find(|c| c.id == castle_id)?;
+    let now_sec = ms_to_sec_i32(now_ms);
+    let siege_sec = ms_to_sec_i32(castle.starts_at);
+    let Some(owner_id) = castle.owner_clan_id.filter(|&id| id > 0) else {
+        return Some(encode_siege_info_empty(castle_id as i32, now_sec, siege_sec));
+    };
+    let st = store.lock().ok()?;
+    let clans = snapshot_clans(&st);
+    let mut ally_cache = HashMap::new();
+    let mut char_cache = HashMap::new();
+    let (owner_clan_name, owner_leader_name, _crest, ally_id, ally_name, _al, _ac) =
+        clan_siege_identity(&st, state, &clans, &mut ally_cache, &mut char_cache, owner_id);
+    let is_owner = i32::from(viewer_clan_id > 0 && viewer_clan_id == owner_id);
+    Some(encode_siege_info(&SiegeInfo {
+        castle_id: castle_id as i32,
+        is_owner,
+        owner_clan_id: owner_id as i32,
+        owner_clan_name: &owner_clan_name,
+        owner_leader_name: &owner_leader_name,
+        ally_id,
+        ally_name: &ally_name,
+        now_time_sec: now_sec,
+        siege_time_sec: siege_sec,
+        selectable_times_sec: &[],
+    }))
+}
+
+pub(super) fn build_siege_attacker_list_packet(
+    store: &Arc<Mutex<WorldStore>>,
+    state: &WorldState,
+    castle_id: u32,
+) -> Option<Vec<u8>> {
+    let castle = state.sim.sieges.iter().find(|c| c.id == castle_id)?;
+    let reg_state = i32::from(!castle.active);
+    let attacker_ids: Vec<i64> = castle
+        .registrations
+        .iter()
+        .filter(|(_, side)| side == "attacker")
+        .map(|(id, _)| *id)
+        .collect();
+    if attacker_ids.is_empty() {
+        return Some(encode_siege_attacker_list_empty(
+            castle_id as i32,
+            reg_state,
+            0,
+        ));
+    }
+    let st = store.lock().ok()?;
+    let clans = snapshot_clans(&st);
+    let mut ally_cache = HashMap::new();
+    let mut char_cache = HashMap::new();
+    let rows: Vec<(i64, String, String, i32, i32, String, String, i32)> = attacker_ids
+        .into_iter()
+        .map(|id| {
+            let (cname, lname, crest_id, ally_id, ally_name, ally_leader, ally_crest) =
+                clan_siege_identity(&st, state, &clans, &mut ally_cache, &mut char_cache, id);
+            (
+                id,
+                cname,
+                lname,
+                crest_id,
+                ally_id,
+                ally_name,
+                ally_leader,
+                ally_crest,
+            )
+        })
+        .collect();
+    let entries: Vec<SiegeAttackerEntry<'_>> = rows
+        .iter()
+        .map(
+            |(id, cname, lname, crest_id, ally_id, ally_name, ally_leader, ally_crest)| {
+                SiegeAttackerEntry {
+                    clan_id: *id as i32,
+                    clan_name: cname,
+                    leader_name: lname,
+                    crest_id: *crest_id,
+                    registered_time: 0,
+                    ally_id: *ally_id,
+                    ally_name,
+                    ally_leader_name: ally_leader,
+                    ally_crest_id: *ally_crest,
+                }
+            },
+        )
+        .collect();
+    let total = i32::try_from(entries.len()).unwrap_or(i32::MAX);
+    Some(encode_siege_attacker_list(
+        castle_id as i32,
+        reg_state,
+        1,
+        0,
+        total,
+        &entries,
+    ))
+}
+
+pub(super) fn build_siege_defender_list_packet(
+    store: &Arc<Mutex<WorldStore>>,
+    state: &WorldState,
+    castle_id: u32,
+) -> Option<Vec<u8>> {
+    let castle = state.sim.sieges.iter().find(|c| c.id == castle_id)?;
+    let reg_state = i32::from(!castle.active);
+    let mut def_ids: Vec<(i64, i32)> = Vec::new();
+    if let Some(owner_id) = castle.owner_clan_id.filter(|&id| id > 0) {
+        def_ids.push((owner_id, 1));
+    }
+    for (id, side) in &castle.registrations {
+        let dtype = match side.as_str() {
+            "defender" => 2,
+            "defender_pending" => 3,
+            _ => continue,
+        };
+        if !def_ids.iter().any(|(existing, _)| *existing == *id) {
+            def_ids.push((*id, dtype));
+        }
+    }
+    if def_ids.is_empty() {
+        return Some(encode_siege_defender_list_empty(
+            castle_id as i32,
+            reg_state,
+            0,
+        ));
+    }
+    let st = store.lock().ok()?;
+    let clans = snapshot_clans(&st);
+    let mut ally_cache = HashMap::new();
+    let mut char_cache = HashMap::new();
+    let rows: Vec<(i64, String, String, i32, i32, i32, String, String, i32)> = def_ids
+        .into_iter()
+        .map(|(id, dtype)| {
+            let (cname, lname, crest_id, ally_id, ally_name, ally_leader, ally_crest) =
+                clan_siege_identity(&st, state, &clans, &mut ally_cache, &mut char_cache, id);
+            (
+                id,
+                cname,
+                lname,
+                crest_id,
+                dtype,
+                ally_id,
+                ally_name,
+                ally_leader,
+                ally_crest,
+            )
+        })
+        .collect();
+    let entries: Vec<SiegeDefenderEntry<'_>> = rows
+        .iter()
+        .map(
+            |(id, cname, lname, crest_id, dtype, ally_id, ally_name, ally_leader, ally_crest)| {
+                SiegeDefenderEntry {
+                    clan_id: *id as i32,
+                    clan_name: cname,
+                    leader_name: lname,
+                    crest_id: *crest_id,
+                    registered_time: 0,
+                    defender_type: *dtype,
+                    ally_id: *ally_id,
+                    ally_name,
+                    ally_leader_name: ally_leader,
+                    ally_crest_id: *ally_crest,
+                }
+            },
+        )
+        .collect();
+    let total = i32::try_from(entries.len()).unwrap_or(i32::MAX);
+    Some(encode_siege_defender_list(
+        castle_id as i32,
+        reg_state,
+        1,
+        0,
+        total,
+        &entries,
+    ))
+}
+
+impl GameRuntime {
+    /// Handles `RequestCastleSiegeInfo` (`0xa1`): replies `SiegeInfo` (`0xc9`).
+    pub(super) fn on_request_castle_siege_info(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        castle_id: i32,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some(viewer_clan_id) = state
+            .sessions
+            .get(&conn_id)
+            .filter(|s| s.phase == ConnPhase::InWorld)
+            .and_then(|s| s.actor.as_ref().map(|a| a.clan_id))
+        else {
+            return;
+        };
+        let Ok(cid) = u32::try_from(castle_id) else {
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+            return;
+        };
+        match build_siege_info_packet(&self.store, state, cid, viewer_clan_id, state.epoch_now_ms())
+        {
+            Some(pkt) => queue_send(&mut state.sessions, conn_id, &pkt, outbound),
+            None => queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound),
+        }
+    }
+
+    /// Handles `RequestCastleSiegeAttackerList` (`0xa2`): replies `SiegeAttackerList` (`0xca`).
+    pub(super) fn on_request_castle_siege_attacker_list(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        castle_id: i32,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        if !state
+            .sessions
+            .get(&conn_id)
+            .is_some_and(|s| s.phase == ConnPhase::InWorld && s.actor.is_some())
+        {
+            return;
+        }
+        let Ok(cid) = u32::try_from(castle_id) else {
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+            return;
+        };
+        match build_siege_attacker_list_packet(&self.store, state, cid) {
+            Some(pkt) => queue_send(&mut state.sessions, conn_id, &pkt, outbound),
+            None => queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound),
+        }
+    }
+
+    /// Handles `RequestCastleSiegeDefenderList` (`0xa3`): replies `SiegeDefenderList` (`0xcb`).
+    pub(super) fn on_request_castle_siege_defender_list(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        castle_id: i32,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        if !state
+            .sessions
+            .get(&conn_id)
+            .is_some_and(|s| s.phase == ConnPhase::InWorld && s.actor.is_some())
+        {
+            return;
+        }
+        let Ok(cid) = u32::try_from(castle_id) else {
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+            return;
+        };
+        match build_siege_defender_list_packet(&self.store, state, cid) {
+            Some(pkt) => queue_send(&mut state.sessions, conn_id, &pkt, outbound),
+            None => queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound),
+        }
+    }
 }
 
 pub(super) fn siege_bypass(
@@ -837,6 +1194,20 @@ pub(super) fn castle_owner_id_for_clan(state: &WorldState, clan_id: i64) -> i32 
         .find(|c| c.owner_clan_id == Some(clan_id))
         .map(|c| c.id as i32)
         .unwrap_or(0)
+}
+
+/// Nearest town ejection coordinates for `banish_outsiders` at each C4 castle (`1..=7`).
+fn castle_town_eject_coords(castle_id: u32) -> (i32, i32, i32) {
+    match castle_id {
+        1 => (-14_393, 123_671, -3_144),  // Gludio
+        2 => (19_025, 145_245, -3_107),   // Dion
+        3 => (81_749, 149_171, -3_464),   // Giran
+        4 => (82_992, 53_171, -1_496),    // Oren
+        5 => (147_450, 28_081, -2_294),   // Aden
+        6 => (111_386, 219_413, -3_544),  // Innadril (Heine)
+        7 => (147_728, -56_331, -2_776),  // Goddard
+        _ => (81_749, 149_171, -3_464),
+    }
 }
 
 /// Defender restart coordinates inside `castle_id` from the C4 castle catalog.
@@ -1275,14 +1646,18 @@ use std::sync::Arc;
 
 use l2_c4_protocol::door_packets::{encode_door_info, encode_door_status_update};
 use l2_c4_protocol::game_responses::{encode_action_failed, encode_delete_ob, encode_ride};
-use l2_clan_core::lifecycle::{CLAN_PRIV_CS_OPEN_DOOR, CLAN_PRIV_CS_OTHER_RIGHTS};
+use l2_clan_core::lifecycle::{
+    CLAN_PRIV_CS_DISMISS, CLAN_PRIV_CS_OPEN_DOOR, CLAN_PRIV_CS_OTHER_RIGHTS,
+};
 use l2_economy_verified::siege_mass_teleporter_delay_ms;
 use l2_hot_world_core::{EntitySpec, FLAG_ALIVE, FLAG_NPC, FLAG_SIEGE_GUARD};
 use l2_siege_core::catalog_data::{CatalogArtifactDef, CatalogDoorDef, CatalogTowerDef};
 use l2_siege_core::rules::{
-    check_hq_placement, check_seal_of_ruler, check_wyvern_mount, evaluate_artifact_capture,
+    castle_door_repair_cost, castle_door_upgrade_spec, check_hq_placement, check_seal_of_ruler,
+    check_seal_of_ruler_within, check_wyvern_mount, evaluate_artifact_capture,
     evaluate_siege_guard_respawn, scale_siege_door_hp, siege_hq_max_hp, ADVANCED_HEADQUARTERS,
-    HEADQUARTERS, SEAL, SIEGE_HQ_NPC_ID, WYVERN_MOUNT_CRYSTAL_COUNT, WYVERN_MOUNT_CRYSTAL_ID,
+    HEADQUARTERS, SEAL, SEAL_OF_RULER_EFFECTIVE_RANGE, SEAL_OF_RULER_MAX_DISTANCE,
+    SIEGE_HQ_NPC_ID, SIEGE_SUMMONS, WYVERN_MOUNT_CRYSTAL_COUNT, WYVERN_MOUNT_CRYSTAL_ID,
     WYVERN_NPC_ID,
 };
 use l2_siege_core::tax::{
@@ -1409,10 +1784,13 @@ pub(super) struct SiegeRuntimeState {
     pub guard_by_object_id: HashMap<u32, usize>,
     pub former_owners: HashMap<u32, Vec<i64>>,
     pub original_owners: HashMap<u32, i64>,
+    pub owner_ally_ids: HashMap<u32, i64>,
     pub battle_ends_at: HashMap<u32, i64>,
     pub initialized_castles: HashMap<u32, bool>,
     pub active_castles: HashSet<u32>,
     pub pending_mass_teleports: HashMap<u32, PendingMassTeleport>,
+    /// Active siege golems/cannons (`i_register_siege_golem`): `summon_object_id -> (castle_id, clan_id)`.
+    pub registered_siege_golems: HashMap<u32, (u32, i64)>,
     pub next_tick_ms: u64,
 }
 
@@ -1431,10 +1809,12 @@ impl Default for SiegeRuntimeState {
             guard_by_object_id: HashMap::new(),
             former_owners: HashMap::new(),
             original_owners: HashMap::new(),
+            owner_ally_ids: HashMap::new(),
             battle_ends_at: HashMap::new(),
             initialized_castles: HashMap::new(),
             active_castles: HashSet::new(),
             pending_mass_teleports: HashMap::new(),
+            registered_siege_golems: HashMap::new(),
             next_tick_ms: 0,
         }
     }
@@ -1546,7 +1926,7 @@ fn build_structure_template(
             cloned.kind = "Monster".to_string();
         }
         if let Some(hp) = override_hp {
-            if cloned.max_hp < hp {
+            if hp > 0.0 && (npc_id == SIEGE_HQ_NPC_ID || cloned.max_hp < hp) {
                 cloned.max_hp = hp;
             }
         }
@@ -1598,9 +1978,136 @@ fn build_structure_template(
         race: "etc".to_string(),
         undead: false,
         passive_damage_modifiers: Default::default(),
+        passive_abnormal_mods: Default::default(),
     })
 }
 
+/// Returns `true` when siege guard `guard_npc_id` may engage `target_id`.
+/// Fail-closed: castle guards only engage registered attackers (and their
+/// summons) during an active siege on their own castle, never attacking the
+/// castle owner, registered defenders, owner-allied clans, or neutrals.
+pub(super) fn siege_guard_can_attack_target(
+    state: &WorldState,
+    guard_npc_id: u32,
+    target_id: u32,
+) -> bool {
+    let Some(&guard_idx) = state
+        .npc_world
+        .siege_runtime
+        .guard_by_object_id
+        .get(&guard_npc_id)
+    else {
+        return false;
+    };
+    let Some(guard) = state.npc_world.siege_runtime.guards.get(guard_idx) else {
+        return false;
+    };
+    let Some(castle) = state.sim.sieges.iter().find(|c| c.id == guard.castle_id) else {
+        return false;
+    };
+    if !castle.active {
+        return false;
+    }
+    let owner_char_id = state
+        .npc_world
+        .summons
+        .get(&target_id)
+        .map(|s| s.owner_char_id)
+        .unwrap_or_else(|| i64::from(target_id));
+    let Some(&conn_id) = state.char_to_conn.get(&owner_char_id) else {
+        return false;
+    };
+    let Some(actor) = state.sessions.get(&conn_id).and_then(|s| s.actor.as_ref()) else {
+        return false;
+    };
+    let target_clan_id = actor.clan_id;
+    if target_clan_id == 0 {
+        return false;
+    }
+    if let Some(owner_clan_id) = castle.owner_clan_id {
+        if target_clan_id == owner_clan_id {
+            return false;
+        }
+        if actor.clan_ally_id != 0 {
+            let owner_ally_id = state
+                .npc_world
+                .siege_runtime
+                .owner_ally_ids
+                .get(&castle.id)
+                .copied()
+                .filter(|&id| id != 0)
+                .or_else(|| {
+                    state.sessions.values().find_map(|s| {
+                        let a = s.actor.as_ref()?;
+                        (a.clan_id == owner_clan_id && a.clan_ally_id != 0)
+                            .then_some(a.clan_ally_id)
+                    })
+                });
+            if owner_ally_id == Some(actor.clan_ally_id) {
+                return false;
+            }
+        }
+    }
+    siege_side(castle, &state.npc_world.siege_runtime, target_clan_id)
+        == Some(SiegeFaction::Attacker)
+}
+
+fn build_siege_guard_template_and_blueprint(
+    world_data: &LoadedWorldData,
+    npc_id: u32,
+) -> (Arc<NpcTemplate>, Option<Arc<npc_world::SpawnBlueprint>>, f32, u32) {
+    let siege_def = SIEGE_NPC_TEMPLATES.iter().find(|t| t.self_id == npc_id);
+    let tmpl = if world_data.npc_templates.contains_key(&npc_id) {
+        build_structure_template(world_data, npc_id, "Siege Guard", true, None)
+    } else if let Some(def) = siege_def {
+        Arc::new(crate::data_loader::npc_template_from_siege_def(def))
+    } else {
+        build_structure_template(world_data, npc_id, "Siege Guard", true, None)
+    };
+    let aggro_radius = world_data
+        .npc_aggro_ranges
+        .get(&npc_id)
+        .copied()
+        .or_else(|| {
+            siege_def
+                .map(|d| d.aggro_radius)
+                .filter(|r| r.is_finite() && (0.0..=f64::from(f32::MAX)).contains(r))
+                .map(|r| r as f32)
+        })
+        .unwrap_or(0.0);
+    let (clan_name, help_radius) = world_data
+        .npc_clans
+        .get(&npc_id)
+        .filter(|c| !c.clan_name.is_empty())
+        .map(|c| (c.clan_name.as_str(), c.help_radius))
+        .or_else(|| siege_def.map(|d| (d.clan_name, f64::from(d.help_radius))))
+        .unwrap_or(("", 0.0));
+    let blueprint = if siege_def.is_some() || !clan_name.is_empty() || aggro_radius > 0.0 {
+        Some(Arc::new(npc_world::SpawnBlueprint {
+            template: Arc::clone(&tmpl),
+            fixed_coord: None,
+            bounds: Arc::from([]),
+            respawn_sec: 0,
+            bias_sec: 0,
+            period: crate::data_loader::SpawnPeriod::Always,
+            aggro_radius,
+            clan_name: Arc::from(clan_name),
+            help_radius,
+            has_spoils: false,
+        }))
+    } else {
+        None
+    };
+    let extra_flags = FLAG_SIEGE_GUARD
+        | if tmpl.hostile && aggro_radius > 0.0 {
+            l2_hot_world_core::FLAG_HOSTILE
+        } else {
+            0
+        };
+    (tmpl, blueprint, aggro_radius, extra_flags)
+}
+
+#[allow(clippy::too_many_arguments)]
 fn spawn_siege_entity(
     state: &mut WorldState,
     template: Arc<NpcTemplate>,
@@ -1609,6 +2116,8 @@ fn spawn_siege_entity(
     z: f64,
     head: i32,
     extra_flags: u32,
+    aggro_radius: f32,
+    blueprint: Option<Arc<npc_world::SpawnBlueprint>>,
 ) -> u32 {
     let oid = state.npc_world.allocate_id();
     let max_hp = template.max_hp.max(1.0) as f32;
@@ -1628,8 +2137,12 @@ fn spawn_siege_entity(
         x: x as f32,
         y: y as f32,
         z: z as f32,
-        move_speed: 0.0,
-        aggro_radius: 0.0,
+        move_speed: if (extra_flags & FLAG_SIEGE_GUARD) != 0 {
+            template.run_spd as f32
+        } else {
+            0.0
+        },
+        aggro_radius,
         aggro_eligible_at_ms: 0,
         lod_tier: 0,
     });
@@ -1639,7 +2152,7 @@ fn spawn_siege_entity(
         NpcInstance {
             id: oid,
             template,
-            blueprint: None,
+            blueprint,
             head,
             dead: false,
             state_run: false,
@@ -1802,6 +2315,7 @@ pub(super) fn hydrate_missing_castle_heralds(
                 race: "human".to_string(),
                 undead: false,
                 passive_damage_modifiers: Default::default(),
+                passive_abnormal_mods: Default::default(),
             })
         };
         let oid = npc_world.allocate_id();
@@ -1857,6 +2371,7 @@ pub(super) fn hydrate_missing_castle_heralds(
 }
 
 /// Hydrates doors for all 7 castles at server startup (idempotent).
+#[cfg(test)]
 pub(super) fn hydrate_all_castle_doors(
     door_hp_scale: f64,
     siege_runtime: &mut SiegeRuntimeState,
@@ -1919,6 +2434,8 @@ pub(super) fn ensure_castle_structures(
             def.position.loc_z,
             def.position.head,
             0,
+            0.0,
+            None,
         );
         state.npc_world.siege_runtime.towers.insert(
             oid,
@@ -1943,6 +2460,8 @@ pub(super) fn ensure_castle_structures(
             def.position.loc_z,
             def.position.head,
             0,
+            0.0,
+            None,
         );
         state
             .npc_world
@@ -1983,8 +2502,9 @@ pub(super) fn spawn_castle_guards(
         let z = row[4] as f64;
         let head = row[5] as i32;
         let respawn_sec = row[6].max(1) as u64;
-        let tmpl = build_structure_template(world_data, npc_id, "Siege Guard", true, None);
-        let oid = spawn_siege_entity(state, tmpl, x, y, z, head, FLAG_SIEGE_GUARD);
+        let (tmpl, blueprint, aggro_radius, extra_flags) =
+            build_siege_guard_template_and_blueprint(world_data, npc_id);
+        let oid = spawn_siege_entity(state, tmpl, x, y, z, head, extra_flags, aggro_radius, blueprint);
         let idx = state.npc_world.siege_runtime.guards.len();
         state.npc_world.siege_runtime.guards.push(SiegeGuardEntry {
             castle_id,
@@ -2017,10 +2537,19 @@ pub(super) fn is_castle_door_id(state: &WorldState, object_id: u32) -> bool {
 /// Returns world coordinates `(x, y, z, radius)` for a castle door object id.
 pub(super) fn castle_door_target(state: &WorldState, object_id: u32) -> Option<(f64, f64, f64, f64)> {
     let door = state.npc_world.siege_runtime.doors.get(&object_id)?;
-    if door.is_destroyed() || door.open {
+    if !l2_skills_core::lifecycle::validate_unlock_target(true, door.is_destroyed(), door.open) {
         return None;
     }
     Some((door.x, door.y, door.z, 60.0))
+}
+
+/// Returns `(x, y, z, radius, is_destroyed, is_invulnerable)` for any live castle door.
+pub(super) fn castle_door_attack_target(
+    state: &WorldState,
+    object_id: u32,
+) -> Option<(f64, f64, f64, f64, bool, bool)> {
+    let door = state.npc_world.siege_runtime.doors.get(&object_id)?;
+    Some((door.x, door.y, door.z, 60.0, door.is_destroyed(), door.invulnerable))
 }
 
 /// Attempts to open a closed, intact castle door via `Unlock` (skill 27).
@@ -2035,7 +2564,7 @@ pub(super) fn try_unlock_door(
     let roll = state.npc_world.rng.next_f64() * 100.0;
     let updated = {
         let door = state.npc_world.siege_runtime.doors.get_mut(&object_id)?;
-        if door.is_destroyed() || door.open {
+        if !l2_skills_core::lifecycle::validate_unlock_target(true, door.is_destroyed(), door.open) {
             return None;
         }
         if !l2_skills_core::lifecycle::unlock_door_succeeds(chance_pct, roll) {
@@ -2082,6 +2611,45 @@ pub(super) fn hydrate_castle_doors(
         hydrate_castle_doors_for_castle(door_hp_scale, siege_runtime, aoi_grid, castle_id);
         let mask = castle_door_geodata_mask(siege_runtime, castle_id);
         geodata.set_siege_mask(castle_id, mask);
+    }
+}
+
+/// Applies persisted `castle_door_upgrades` HP multipliers onto already-hydrated doors
+/// so server restarts preserve paid gate reinforcements.
+pub(super) fn apply_persisted_door_upgrades(
+    store: &Arc<Mutex<WorldStore>>,
+    door_hp_scale: f64,
+    siege_runtime: &mut SiegeRuntimeState,
+) {
+    let Ok(st) = store.lock() else {
+        return;
+    };
+    let castle_ids = std::iter::once(GLUDIO_DEF.id).chain(CASTLE_DEFS.iter().map(|c| c.id));
+    for castle_id in castle_ids {
+        let upgrades = match st.fetch_castle_door_upgrades(i64::from(castle_id)) {
+            Ok(map) => map,
+            Err(err) => {
+                eprintln!("siege fetch_castle_door_upgrades error (castle {castle_id}): {err}");
+                continue;
+            }
+        };
+        if upgrades.is_empty() {
+            continue;
+        }
+        for def in castle_doors_def(castle_id) {
+            let Some(&mult) = upgrades.get(&def.id) else {
+                continue;
+            };
+            if let Some(&oid) = siege_runtime.door_by_catalog_id.get(&def.id) {
+                if let Some(door) = siege_runtime.doors.get_mut(&oid) {
+                    let upgraded = scale_siege_door_hp(def.hp, door_hp_scale).saturating_mul(mult);
+                    if upgraded > door.max_hp {
+                        door.max_hp = upgraded;
+                        door.hp = upgraded;
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -2428,39 +2996,30 @@ pub(super) fn sync_door_aoi(
     for door in arrived {
         let max_hp = door.max_hp.clamp(0, i32::MAX as i64) as i32;
         let cur_hp = door.hp.clamp(0, i32::MAX as i64) as i32;
-        let pkt = encode_door_info(
-            door.object_id as i32,
-            door.door_id as i32,
-            true,
-            door.open,
-            max_hp,
-            cur_hp,
-        );
+        let pkt = encode_door_info(door.object_id as i32, door.door_id as i32);
         queue_send(&mut state.sessions, conn_id, &pkt, outbound);
         if let Some(s) = state.sessions.get_mut(&conn_id) {
             s.known_doors.insert(door.object_id);
         }
         let siege_active = is_castle_siege_active(state, door.castle_id);
-        if siege_active || door.hp < door.max_hp {
-            let attackable = siege_active && !door.invulnerable && !door.is_destroyed();
-            let damage = if door.is_destroyed() {
-                6
-            } else if door.max_hp > 0 && door.hp < door.max_hp {
-                (((door.max_hp - door.hp) * 6) / door.max_hp).clamp(1, 5) as i32
-            } else {
-                0
-            };
-            let status = encode_door_status_update(
-                door.object_id as i32,
-                door.open,
-                damage,
-                attackable,
-                door.door_id as i32,
-                max_hp,
-                cur_hp,
-            );
-            queue_send(&mut state.sessions, conn_id, &status, outbound);
-        }
+        let attackable = siege_active && !door.invulnerable && !door.is_destroyed();
+        let damage = if door.is_destroyed() {
+            6
+        } else if door.max_hp > 0 && door.hp < door.max_hp {
+            (((door.max_hp - door.hp) * 6) / door.max_hp).clamp(1, 5) as i32
+        } else {
+            0
+        };
+        let status = encode_door_status_update(
+            door.object_id as i32,
+            door.open,
+            damage,
+            attackable,
+            door.door_id as i32,
+            max_hp,
+            cur_hp,
+        );
+        queue_send(&mut state.sessions, conn_id, &status, outbound);
     }
     for oid in departed {
         let del = encode_delete_ob(oid as i32);
@@ -2501,7 +3060,6 @@ pub(super) fn door_attack_target(
 
 /// Applies attack damage to a castle door during an active siege.
 /// Rejects hits during peace or from non-attacking clans (owners/defenders/unregistered).
-#[cfg(test)]
 pub(super) fn apply_damage_to_door(
     state: &mut WorldState,
     attacker_id: u32,
@@ -2542,12 +3100,41 @@ pub(super) fn apply_damage_to_door_with_pre_attack(
     if !is_castle_siege_active(state, castle_id) {
         return 0;
     }
-    let attacker_clan = state
-        .char_to_conn
-        .get(&i64::from(attacker_id))
-        .and_then(|cid| state.sessions.get(cid))
-        .and_then(|s| s.actor.as_ref().map(|a| a.clan_id))
-        .unwrap_or(0);
+    let attacker_clan = if let Some(&(reg_castle, reg_clan)) = state
+        .npc_world
+        .siege_runtime
+        .registered_siege_golems
+        .get(&attacker_id)
+    {
+        if reg_castle != castle_id {
+            return 0;
+        }
+        // Re-verify the summon owner's live clan still matches the registered
+        // attacking clan; reject and unregister if they left or switched clans.
+        let live_clan = state
+            .npc_world
+            .summons
+            .get(&attacker_id)
+            .and_then(|s| state.char_to_conn.get(&s.owner_char_id))
+            .and_then(|conn| state.sessions.get(conn))
+            .and_then(|sess| sess.actor.as_ref().map(|a| a.clan_id));
+        if live_clan != Some(reg_clan) {
+            state
+                .npc_world
+                .siege_runtime
+                .registered_siege_golems
+                .remove(&attacker_id);
+            return 0;
+        }
+        reg_clan
+    } else {
+        state
+            .char_to_conn
+            .get(&i64::from(attacker_id))
+            .and_then(|cid| state.sessions.get(cid))
+            .and_then(|s| s.actor.as_ref().map(|a| a.clan_id))
+            .unwrap_or(0)
+    };
     let attacker_pos = state
         .hot_world
         .get_entity(attacker_id)
@@ -2773,6 +3360,212 @@ fn actor_clan_leader_level(
     res.or(Some((char_id as u32, clan_id, false, 0)))
 }
 
+/// Returns `(has_castle, has_clan_hall)` for the actor on `conn_id` (`op_home`).
+pub(super) fn actor_home_ownership(
+    store: &Arc<Mutex<WorldStore>>,
+    state: &WorldState,
+    conn_id: u64,
+) -> (bool, bool) {
+    let clan_id = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.actor.as_ref())
+        .map(|a| a.clan_id)
+        .unwrap_or(0);
+    if clan_id <= 0 {
+        return (false, false);
+    }
+    let has_castle = state
+        .sim
+        .sieges
+        .iter()
+        .any(|c| c.owner_clan_id == Some(clan_id));
+    let has_clan_hall = match store.lock() {
+        Ok(st) => super::clan_hall::clan_hall_id_for_clan(&st, clan_id) > 0,
+        Err(err) => {
+            eprintln!("l2-server: actor_home_ownership store lock poisoned: {err}");
+            false
+        }
+    };
+    (has_castle, has_clan_hall)
+}
+
+/// Validates `can_summon_siege_golem`: caster belongs to an attacking clan on
+/// an active siege, stands in that castle's battlefield, and is outside the
+/// castle residence interior.
+pub(super) fn can_summon_siege_golem(state: &WorldState, char_id: i64) -> bool {
+    let Some(&conn_id) = state.char_to_conn.get(&char_id) else {
+        return false;
+    };
+    let Some(actor) = state.sessions.get(&conn_id).and_then(|s| s.actor.as_ref()) else {
+        return false;
+    };
+    if actor.clan_id <= 0 {
+        return false;
+    }
+    let Ok(player_id) = u32::try_from(char_id) else {
+        return false;
+    };
+    let Some(psnap) = state.hot_world.get_entity(player_id) else {
+        return false;
+    };
+    let (px, py, pz) = (f64::from(psnap.x), f64::from(psnap.y), f64::from(psnap.z));
+    let Some((castle_id, SiegeFaction::Attacker)) =
+        active_siege_participant(state, actor.clan_id, px, py, pz)
+    else {
+        return false;
+    };
+    let in_battlefield =
+        battlefield_for_castle(castle_id).is_some_and(|z| zone_contains(z, px, py, pz));
+    let in_residence =
+        castle_grounds_zone(castle_id).is_some_and(|z| zone_contains(z, px, py, pz));
+    in_battlefield && !in_residence
+}
+
+/// Registers a summoned siege golem or wild hog cannon (`i_register_siege_golem`,
+/// skills `13`/`299`) with the active castle siege so door-damage checks honor
+/// its attacking clan ownership.
+pub(super) fn register_siege_golem(
+    state: &mut WorldState,
+    summon_object_id: u32,
+    owner_char_id: i64,
+    skill_id: u32,
+) -> bool {
+    if !l2_skills_core::lifecycle::is_siege_golem_summon_skill(skill_id) {
+        return false;
+    }
+    let Some(&conn_id) = state.char_to_conn.get(&owner_char_id) else {
+        return false;
+    };
+    let Some(actor) = state.sessions.get(&conn_id).and_then(|s| s.actor.as_ref()) else {
+        return false;
+    };
+    let clan_id = actor.clan_id;
+    let Ok(owner_u32) = u32::try_from(owner_char_id) else {
+        return false;
+    };
+    let Some(psnap) = state.hot_world.get_entity(owner_u32) else {
+        return false;
+    };
+    let (px, py, pz) = (f64::from(psnap.x), f64::from(psnap.y), f64::from(psnap.z));
+    let Some((castle_id, SiegeFaction::Attacker)) =
+        active_siege_participant(state, clan_id, px, py, pz)
+    else {
+        return false;
+    };
+    state
+        .npc_world
+        .siege_runtime
+        .registered_siege_golems
+        .insert(summon_object_id, (castle_id, clan_id));
+    true
+}
+
+/// Returns the defense (`p_def`) of a live castle door.
+pub(super) fn door_p_def(state: &WorldState, door_object_id: u32) -> Option<i32> {
+    state
+        .npc_world
+        .siege_runtime
+        .doors
+        .get(&door_object_id)
+        .map(|d| d.p_def)
+}
+
+/// Returns `true` when `attacker_clan` may currently attack `door_object_id`
+/// during an active siege (checks active siege, intact non-invulnerable door,
+/// and attacker clan status).
+pub(super) fn is_castle_door_attackable_by_clan(
+    state: &WorldState,
+    door_object_id: u32,
+    attacker_clan: i64,
+    attacker_pos: Option<(f64, f64, f64)>,
+) -> bool {
+    let Some(door) = state.npc_world.siege_runtime.doors.get(&door_object_id) else {
+        return false;
+    };
+    is_castle_siege_active(state, door.castle_id)
+        && !door.is_destroyed()
+        && !door.invulnerable
+        && is_castle_attacker(state, door.castle_id, attacker_clan, attacker_pos)
+}
+
+/// Returns `true` when `summon_object_id`'s siege golem registration itself is
+/// still valid: the castle siege is active and the owner's live clan still
+/// matches the registered attacking clan (independent of any target door's state).
+pub(super) fn siege_golem_registration_valid(
+    state: &WorldState,
+    summon_object_id: u32,
+) -> bool {
+    let Some(&(reg_castle, reg_clan)) = state
+        .npc_world
+        .siege_runtime
+        .registered_siege_golems
+        .get(&summon_object_id)
+    else {
+        return false;
+    };
+    if !is_castle_siege_active(state, reg_castle) {
+        return false;
+    }
+    let live_clan = state
+        .npc_world
+        .summons
+        .get(&summon_object_id)
+        .and_then(|s| state.char_to_conn.get(&s.owner_char_id))
+        .and_then(|conn| state.sessions.get(conn))
+        .and_then(|sess| sess.actor.as_ref().map(|a| a.clan_id));
+    if live_clan != Some(reg_clan) {
+        return false;
+    }
+    let pos = state
+        .hot_world
+        .get_entity(summon_object_id)
+        .map(|s| (f64::from(s.x), f64::from(s.y), f64::from(s.z)));
+    is_castle_attacker(state, reg_castle, reg_clan, pos)
+}
+
+/// Returns `true` when `summon_object_id` is a registered siege golem/cannon
+/// whose owner's live clan is still an active attacker on `door_object_id`'s castle.
+pub(super) fn is_registered_siege_golem_for_door(
+    state: &WorldState,
+    summon_object_id: u32,
+    door_object_id: u32,
+) -> bool {
+    if !siege_golem_registration_valid(state, summon_object_id) {
+        return false;
+    }
+    let Some(&(reg_castle, _)) = state
+        .npc_world
+        .siege_runtime
+        .registered_siege_golems
+        .get(&summon_object_id)
+    else {
+        return false;
+    };
+    let Some(door) = state.npc_world.siege_runtime.doors.get(&door_object_id) else {
+        return false;
+    };
+    door.castle_id == reg_castle && !door.is_destroyed() && !door.invulnerable
+}
+
+/// Removes a siege golem registration on death, unsummon, or despawn.
+pub(super) fn unregister_siege_golem(state: &mut WorldState, summon_object_id: u32) {
+    state
+        .npc_world
+        .siege_runtime
+        .registered_siege_golems
+        .remove(&summon_object_id);
+}
+
+#[cfg(test)]
+pub(super) fn is_registered_siege_golem(state: &WorldState, summon_object_id: u32) -> bool {
+    state
+        .npc_world
+        .siege_runtime
+        .registered_siege_golems
+        .contains_key(&summon_object_id)
+}
+
 /// Validates and places a Siege HQ flag (skill `247` = 1x HP, `326` = 2x HP, NPC `12024`).
 /// Calls `l2_siege_core::rules::check_hq_placement` and `siege_hq_max_hp`.
 #[allow(clippy::too_many_arguments)]
@@ -2841,7 +3634,7 @@ pub(super) fn place_siege_hq(
         true,
         Some(hq_hp as f64),
     );
-    let oid = spawn_siege_entity(state, tmpl, px, py, pz, 0, 0);
+    let oid = spawn_siege_entity(state, tmpl, px, py, pz, 0, 0, 0.0, None);
     state.npc_world.siege_runtime.hq_by_object_id.insert(oid, (castle_id, clan_id));
     state.npc_world.siege_runtime.hqs.insert(
         (castle_id, clan_id),
@@ -2939,11 +3732,12 @@ pub(super) fn cast_seal_of_ruler(
                 .is_none_or(|d| d.open || d.is_destroyed())
         });
 
-    if !check_seal_of_ruler(
+    if !check_seal_of_ruler_within(
         attacker,
         is_leader,
         clan_level,
         distance,
+        SEAL_OF_RULER_EFFECTIVE_RANGE,
         line_of_sight,
         outer_door_open,
         required_inner_open,
@@ -3074,12 +3868,15 @@ pub(super) fn cast_seal_of_ruler(
     Ok(outcome.ownership_transferred)
 }
 
-/// Validates a siege skill cast (`246` Seal of Ruler, `247` Build Headquarters,
-/// or `326` Build Advanced Headquarters) before cast start in `skills.rs`.
+/// Validates whether `skill_id` is a siege-gated skill (`246` Seal of Ruler,
+/// `247`/`326` Headquarters, `13`/`299` siege summons, `4079`/`4230` siege door skills).
 pub(super) fn is_siege_skill(skill_id: u32) -> bool {
-    skill_id == SEAL as u32
-        || skill_id == HEADQUARTERS as u32
-        || skill_id == ADVANCED_HEADQUARTERS as u32
+    let sid = skill_id as i32;
+    sid == SEAL
+        || sid == HEADQUARTERS
+        || sid == ADVANCED_HEADQUARTERS
+        || SIEGE_SUMMONS.contains(&sid)
+        || matches!(skill_id, 4079 | 4230)
 }
 
 
@@ -3091,6 +3888,48 @@ pub(super) fn validate_siege_skill_target(
     skill_id: u32,
     target_id: u32,
 ) -> Result<(f64, f64, f64, f64), &'static str> {
+    validate_siege_skill_target_with_seal_range(
+        world_data,
+        store,
+        state,
+        conn_id,
+        skill_id,
+        target_id,
+        l2_siege_core::rules::SEAL_OF_RULER_MAX_DISTANCE,
+    )
+}
+
+/// Validates a siege skill right before cast landing: headquarters skills keep
+/// full placement checks, while Seal of Ruler (`246`) allows knockback up to
+/// `SEAL_OF_RULER_EFFECTIVE_RANGE` (`400`) after starting within `85`.
+pub(super) fn validate_siege_skill_landing_target(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    skill_id: u32,
+    target_id: u32,
+) -> Result<(f64, f64, f64, f64), &'static str> {
+    validate_siege_skill_target_with_seal_range(
+        world_data,
+        store,
+        state,
+        conn_id,
+        skill_id,
+        target_id,
+        SEAL_OF_RULER_EFFECTIVE_RANGE,
+    )
+}
+
+fn validate_siege_skill_target_with_seal_range(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    skill_id: u32,
+    target_id: u32,
+    max_seal_distance: i64,
+) -> Result<(f64, f64, f64, f64), &'static str> {
     let Some((player_id, clan_id, is_leader, clan_level)) =
         actor_clan_leader_level(store, state, conn_id)
     else {
@@ -3099,6 +3938,9 @@ pub(super) fn validate_siege_skill_target(
     let Some(psnap) = state.hot_world.get_entity(player_id) else {
         return Err("Character not in world.");
     };
+    if (psnap.flags & FLAG_ALIVE) == 0 {
+        return Err("You cannot use this siege skill while dead.");
+    }
     let (px, py, pz) = (f64::from(psnap.x), f64::from(psnap.y), f64::from(psnap.z));
     let Some((castle_id, faction)) = active_siege_participant(state, clan_id, px, py, pz) else {
         return Err("You are not participating in an active siege.");
@@ -3112,6 +3954,26 @@ pub(super) fn validate_siege_skill_target(
     );
     if !usable {
         return Err("You cannot use this siege skill.");
+    }
+    if SIEGE_SUMMONS.contains(&(skill_id as i32)) {
+        return Ok((px, py, pz, 0.0));
+    }
+    if matches!(skill_id, 4079 | 4230) {
+        let Some(door) = state.npc_world.siege_runtime.doors.get(&target_id) else {
+            return Err("Siege hammer and cannon skills may only target castle doors.");
+        };
+        if door.castle_id != castle_id || door.is_destroyed() || door.invulnerable {
+            return Err("Target door is invalid or already destroyed.");
+        }
+        // Enforce geodata line-of-sight explicitly because generic cast checks defer
+        // LoS for `is_siege_skill` ids (`246`/`247`/`326`).
+        if !state.geodata.has_line_of_sight(
+            (px.round() as i32, py.round() as i32, pz.round() as i32),
+            (door.x.round() as i32, door.y.round() as i32, door.z.round() as i32),
+        ) {
+            return Err("Cannot see target door.");
+        }
+        return Ok((door.x, door.y, door.z, 25.0));
     }
     if skill_id == HEADQUARTERS as u32 || skill_id == ADVANCED_HEADQUARTERS as u32 {
         let on_dry_ground = !l2_world_data::zones::point_in_water_zones(
@@ -3208,16 +4070,31 @@ pub(super) fn validate_siege_skill_target(
                 .and_then(|oid| state.npc_world.siege_runtime.doors.get(oid))
                 .is_none_or(|d| d.open || d.is_destroyed())
         });
-    if !check_seal_of_ruler(
-        true,
-        is_leader,
-        clan_level,
-        distance,
-        los,
-        outer_door_open,
-        required_inner_open,
-        already_own_seal,
-    ) {
+    let seal_ok = if max_seal_distance == SEAL_OF_RULER_MAX_DISTANCE {
+        check_seal_of_ruler(
+            true,
+            is_leader,
+            clan_level,
+            distance,
+            los,
+            outer_door_open,
+            required_inner_open,
+            already_own_seal,
+        )
+    } else {
+        check_seal_of_ruler_within(
+            true,
+            is_leader,
+            clan_level,
+            distance,
+            max_seal_distance,
+            los,
+            outer_door_open,
+            required_inner_open,
+            already_own_seal,
+        )
+    };
+    if !seal_ok {
         return Err("Seal of Ruler preconditions not met.");
     }
     Ok((ax, ay, az, 25.0))
@@ -3292,6 +4169,33 @@ pub(super) fn apply_siege_skill_landing(
             outbound,
         )
         .map(|_| ())
+    } else if SIEGE_SUMMONS.contains(&(skill_id as i32)) {
+        Ok(())
+    } else if matches!(skill_id, 4079 | 4230) {
+        let Some(actor_id) = state
+            .sessions
+            .get(&conn_id)
+            .and_then(|s| s.actor.as_ref().map(|a| a.char_id as u32))
+        else {
+            return Err("Character unavailable.");
+        };
+        let Some(summon_oid) = state
+            .npc_world
+            .summons
+            .iter()
+            .find_map(|(&oid, s)| {
+                (s.owner_char_id == i64::from(actor_id)
+                    && is_registered_siege_golem_for_door(state, oid, target_id))
+                .then_some(oid)
+            })
+        else {
+            return Err("Siege hammer and cannon skills require a registered siege golem or cannon.");
+        };
+        let raw_dmg = if skill_id == 4230 { 2_500 } else { 1_500 };
+        if apply_damage_to_door(state, summon_oid, target_id, raw_dmg, outbound) <= 0 {
+            return Err("Target door could not be damaged.");
+        }
+        Ok(())
     } else {
         Err("Unsupported siege skill.")
     }
@@ -3328,6 +4232,12 @@ pub(super) fn tick_siege_structures(
         .copied()
         .collect();
     for cid in ended_ids {
+        state.npc_world.siege_runtime.owner_ally_ids.remove(&cid);
+        state
+            .npc_world
+            .siege_runtime
+            .registered_siege_golems
+            .retain(|_, &mut (castle_id, _)| castle_id != cid);
         cleanup_castle_on_siege_end(store, state, cid, outbound);
     }
     let started_ids: Vec<u32> = active_ids
@@ -3335,6 +4245,25 @@ pub(super) fn tick_siege_structures(
         .copied()
         .collect();
     for &cid in &active_ids {
+        let owner_clan_id = state
+            .sim
+            .sieges
+            .iter()
+            .find(|c| c.id == cid)
+            .and_then(|c| c.owner_clan_id);
+        let owner_ally = owner_clan_id.and_then(|oid| {
+            store
+                .lock()
+                .ok()
+                .and_then(|st| st.clan_by_id(oid))
+                .map(|c| c.ally_id)
+                .filter(|&aid| aid != 0)
+        });
+        if let Some(aid) = owner_ally {
+            state.npc_world.siege_runtime.owner_ally_ids.insert(cid, aid);
+        } else {
+            state.npc_world.siege_runtime.owner_ally_ids.remove(&cid);
+        }
         ensure_castle_structures(world_data, state, cid);
         if !state
             .npc_world
@@ -3509,8 +4438,9 @@ pub(super) fn tick_siege_structures(
             let g = &state.npc_world.siege_runtime.guards[idx];
             (g.castle_id, g.npc_id, g.x, g.y, g.z, g.head)
         };
-        let tmpl = build_structure_template(world_data, npc_id, "Siege Guard", true, None);
-        let oid = spawn_siege_entity(state, tmpl, x, y, z, head, FLAG_SIEGE_GUARD);
+        let (tmpl, blueprint, aggro_radius, extra_flags) =
+            build_siege_guard_template_and_blueprint(world_data, npc_id);
+        let oid = spawn_siege_entity(state, tmpl, x, y, z, head, extra_flags, aggro_radius, blueprint);
         let g = &mut state.npc_world.siege_runtime.guards[idx];
         g.object_id = Some(oid);
         g.dead = false;
@@ -3738,6 +4668,8 @@ fn render_chamberlain_html(
     state: &WorldState,
     store: &WorldStore,
     castle_id: u32,
+    npc_self_id: u32,
+    is_owner: bool,
     svc: Option<&CastleServiceDef>,
     msg: &str,
     now_epoch_ms: i64,
@@ -3831,6 +4763,18 @@ fn render_chamberlain_html(
         html.push_str(
             "<a action=\"bypass -h castle-chamberlain door close all\">Close Castle Gates</a><br>",
         );
+        html.push_str(
+            "<a action=\"bypass -h castle-chamberlain door_repair all\">Repair Damaged Gates</a><br>",
+        );
+        html.push_str(
+            "<a action=\"bypass -h castle-chamberlain door_upgrade all 2\">Reinforce Gates (200% HP)</a><br>",
+        );
+        html.push_str(
+            "<a action=\"bypass -h castle-chamberlain vault\">Inspect Castle Vault</a><br>",
+        );
+        html.push_str(
+            "<a action=\"bypass -h castle-chamberlain banish_outsiders\">Banish Outsiders</a><br>",
+        );
     }
     if sup_lvl > 0 {
         if let Some(buffs) = world_data.castle_services.support.get(&sup_lvl) {
@@ -3851,6 +4795,12 @@ fn render_chamberlain_html(
         html.push_str(&format!(
             "Seven Signs Certificates issued this cycle: {issued} / 300<br>             <a action=\"bypass -h seven-signs certificate\">Issue 10 Certificates of Dawn (10000 Adena)</a><br>"
         ));
+    }
+    if is_owner
+        && i32::try_from(npc_self_id)
+            .is_ok_and(|id| !l2_items_core::npc_shop_buy_lists::fetch_for_npc(id).is_empty())
+    {
+        html.push_str(r#"<a action="bypass -h buy-shop npc">Buy supplies</a><br>"#);
     }
     html.push_str("</body></html>");
     html
@@ -3887,7 +4837,25 @@ pub(super) fn castle_service_npc_talk(
         let now_epoch = state.epoch_now_ms();
         let svc = world_data.castle_services.castle(castle_id);
         let html = if let Ok(st) = store.lock() {
-            render_chamberlain_html(world_data, state, &st, castle_id, svc, "", now_epoch)
+            let clan_id = state
+                .sessions
+                .get(&conn_id)
+                .and_then(|s| s.actor.as_ref())
+                .and_then(|a| st.character_by_id(a.char_id))
+                .map(|ch| ch.clan_id)
+                .unwrap_or(0);
+            let is_owner = is_castle_owner(state, castle_id, clan_id);
+            render_chamberlain_html(
+                world_data,
+                state,
+                &st,
+                castle_id,
+                npc_self_id,
+                is_owner,
+                svc,
+                "",
+                now_epoch,
+            )
         } else {
             eprintln!("l2-server: store lock poisoned during chamberlain talk");
             "<html><body>Castle services unavailable.</body></html>".to_string()
@@ -3943,7 +4911,7 @@ pub(super) fn castle_service_npc_talk(
     false
 }
 
-fn is_castle_owner(state: &WorldState, castle_id: u32, clan_id: i64) -> bool {
+pub(super) fn is_castle_owner(state: &WorldState, castle_id: u32, clan_id: i64) -> bool {
     clan_id > 0
         && state
             .sim
@@ -4030,7 +4998,10 @@ pub(super) fn chamberlain_bypass(
         return;
     }
     if npc_role == CastleServiceRole::Chamberlain
-        && matches!(action, "tax" | "func_buy" | "door" | "teleport" | "support")
+        && matches!(
+            action,
+            "tax" | "func_buy" | "door" | "door_upgrade" | "door_repair" | "vault" | "banish_outsiders" | "teleport" | "support"
+        )
         && is_castle_siege_active(state, castle_id)
     {
         castle_service_fail(
@@ -4280,6 +5251,341 @@ pub(super) fn chamberlain_bypass(
                     return;
                 }
             }
+        }
+        "vault" => {
+            if !is_leader && (clan_privs & CLAN_PRIV_CS_OTHER_RIGHTS) == 0 {
+                castle_service_fail(
+                    state,
+                    conn_id,
+                    npc_obj,
+                    "You lack privilege to manage the castle treasury.",
+                    outbound,
+                );
+                return;
+            }
+            match parts.get(2).copied().unwrap_or("status") {
+                "status" => {
+                    let treasury = state
+                        .sim
+                        .sieges
+                        .iter()
+                        .find(|c| c.id == castle_id)
+                        .map_or(0, |c| c.treasury);
+                    format!("Castle treasury balance: {treasury} Adena.")
+                }
+                mode @ ("deposit" | "withdraw") => {
+                    let Some(amount) = parts
+                        .get(3)
+                        .and_then(|s| s.parse::<i64>().ok())
+                        .filter(|&a| a > 0 && a <= MAX_ADENA)
+                    else {
+                        castle_service_fail(
+                            state,
+                            conn_id,
+                            npc_obj,
+                            "Invalid treasury transfer amount.",
+                            outbound,
+                        );
+                        return;
+                    };
+                    let delta = if mode == "deposit" { amount } else { -amount };
+                    let res = runtime
+                        .store
+                        .lock()
+                        .map_err(|_| {
+                            std::io::Error::new(std::io::ErrorKind::Other, "store lock poisoned")
+                        })
+                        .and_then(|mut st| {
+                            st.castle_treasury_transfer_atomic(
+                                char_id,
+                                i64::from(castle_id),
+                                delta,
+                                MAX_ADENA,
+                            )
+                        });
+                    match res {
+                        Ok(new_treasury) => {
+                            if let Some(c) = state.sim.sieges.iter_mut().find(|c| c.id == castle_id) {
+                                c.treasury = new_treasury;
+                            }
+                            send_inventory_refresh(&runtime.store, state, conn_id, char_id, outbound);
+                            super::items::refresh_actor_equipment_and_stats(
+                                &runtime.world_data,
+                                &runtime.store,
+                                state,
+                                conn_id,
+                                true,
+                                false,
+                                true,
+                                outbound,
+                            );
+                            format!("Castle treasury updated ({mode} {amount} Adena; balance {new_treasury}).")
+                        }
+                        Err(err) => {
+                            castle_service_fail(state, conn_id, npc_obj, &err.to_string(), outbound);
+                            return;
+                        }
+                    }
+                }
+                _ => {
+                    castle_service_fail(state, conn_id, npc_obj, "Invalid vault command.", outbound);
+                    return;
+                }
+            }
+        }
+        "door_upgrade" => {
+            if !is_leader && (clan_privs & CLAN_PRIV_CS_OPEN_DOOR) == 0 {
+                castle_service_fail(
+                    state,
+                    conn_id,
+                    npc_obj,
+                    "You lack privilege to reinforce castle gates.",
+                    outbound,
+                );
+                return;
+            }
+            let Some(tier) = parts.get(3).and_then(|s| s.parse::<i32>().ok()) else {
+                castle_service_fail(state, conn_id, npc_obj, "Missing door upgrade tier.", outbound);
+                return;
+            };
+            let Some((mult, cost_per_door)) = castle_door_upgrade_spec(tier) else {
+                castle_service_fail(state, conn_id, npc_obj, "Invalid door upgrade tier (use 2, 3, or 5).", outbound);
+                return;
+            };
+            ensure_castle_doors(state, castle_id);
+            let catalog_doors = castle_doors_def(castle_id);
+            let targets: Vec<(u32, i64)> = match parts.get(2).copied() {
+                Some("all") => catalog_doors
+                    .iter()
+                    .filter(|d| !d.invulnerable)
+                    .map(|d| (d.id, d.hp))
+                    .collect(),
+                Some(raw_id) => match raw_id.parse::<u32>() {
+                    Ok(did) => match catalog_doors.iter().find(|d| d.id == did && !d.invulnerable) {
+                        Some(d) => vec![(d.id, d.hp)],
+                        None => {
+                            castle_service_fail(state, conn_id, npc_obj, "Invalid castle door id.", outbound);
+                            return;
+                        }
+                    },
+                    Err(_) => {
+                        castle_service_fail(state, conn_id, npc_obj, "Invalid castle door id.", outbound);
+                        return;
+                    }
+                },
+                None => {
+                    castle_service_fail(state, conn_id, npc_obj, "Missing castle door id.", outbound);
+                    return;
+                }
+            };
+            let scale = state.sim.config.sieges.door_hp_scale;
+            let mut valid_upgrades: Vec<(u32, u32, i64, i64)> = Vec::new();
+            for (did, base_hp) in &targets {
+                let Some(&oid) = state.npc_world.siege_runtime.door_by_catalog_id.get(did) else {
+                    castle_service_fail(state, conn_id, npc_obj, "Castle door is not hydrated.", outbound);
+                    return;
+                };
+                let Some(door) = state.npc_world.siege_runtime.doors.get(&oid) else {
+                    castle_service_fail(state, conn_id, npc_obj, "Castle door is unavailable.", outbound);
+                    return;
+                };
+                if door.is_destroyed() {
+                    castle_service_fail(
+                        state,
+                        conn_id,
+                        npc_obj,
+                        "Destroyed doors must be repaired before reinforcing.",
+                        outbound,
+                    );
+                    return;
+                }
+                let new_max = scale_siege_door_hp(*base_hp, scale).saturating_mul(mult);
+                if new_max > door.max_hp {
+                    valid_upgrades.push((*did, oid, mult, new_max));
+                }
+            }
+            if valid_upgrades.is_empty() {
+                castle_service_fail(
+                    state,
+                    conn_id,
+                    npc_obj,
+                    "Selected castle door(s) are already at or above that tier.",
+                    outbound,
+                );
+                return;
+            }
+            let total_cost = cost_per_door.saturating_mul(valid_upgrades.len() as i64);
+            let persist_rows: Vec<(u32, i64)> =
+                valid_upgrades.iter().map(|&(did, _, m, _)| (did, m)).collect();
+            let debit_res = runtime
+                .store
+                .lock()
+                .map_err(|_| std::io::Error::new(std::io::ErrorKind::Other, "store lock poisoned"))
+                .and_then(|mut st| {
+                    st.upgrade_castle_doors_atomic(i64::from(castle_id), total_cost, &persist_rows)
+                });
+            let new_treasury = match debit_res {
+                Ok(t) => t,
+                Err(err) => {
+                    castle_service_fail(state, conn_id, npc_obj, &err.to_string(), outbound);
+                    return;
+                }
+            };
+            if let Some(c) = state.sim.sieges.iter_mut().find(|c| c.id == castle_id) {
+                c.treasury = new_treasury;
+            }
+            let mut upgraded = Vec::with_capacity(valid_upgrades.len());
+            for &(_, oid, _, new_max) in &valid_upgrades {
+                if let Some(door) = state.npc_world.siege_runtime.doors.get_mut(&oid) {
+                    door.max_hp = new_max;
+                    // Preserve current HP on reinforcement (no free repair of damaged doors).
+                    door.hp = door.hp.min(new_max);
+                    upgraded.push(door.clone());
+                }
+            }
+            for door in &upgraded {
+                broadcast_door_status(state, door, Some(char_id as u32), outbound);
+            }
+            format!(
+                "Reinforced {} castle door(s) to {}% HP (cost {total_cost} Adena).",
+                upgraded.len(),
+                mult * 100
+            )
+        }
+        "door_repair" => {
+            if !is_leader && (clan_privs & CLAN_PRIV_CS_OPEN_DOOR) == 0 {
+                castle_service_fail(
+                    state,
+                    conn_id,
+                    npc_obj,
+                    "You lack privilege to repair castle gates.",
+                    outbound,
+                );
+                return;
+            }
+            ensure_castle_doors(state, castle_id);
+            let catalog_doors = castle_doors_def(castle_id);
+            let door_ids: Vec<u32> = match parts.get(2).copied() {
+                Some("all") => catalog_doors.iter().map(|d| d.id).collect(),
+                Some(raw_id) => match raw_id.parse::<u32>() {
+                    Ok(did) if catalog_doors.iter().any(|d| d.id == did) => vec![did],
+                    _ => {
+                        castle_service_fail(state, conn_id, npc_obj, "Invalid castle door id.", outbound);
+                        return;
+                    }
+                },
+                None => {
+                    castle_service_fail(state, conn_id, npc_obj, "Missing castle door id.", outbound);
+                    return;
+                }
+            };
+            let mut to_repair = Vec::new();
+            let mut total_cost = 0i64;
+            for did in door_ids {
+                if let Some(&oid) = state.npc_world.siege_runtime.door_by_catalog_id.get(&did) {
+                    if let Some(door) = state.npc_world.siege_runtime.doors.get(&oid) {
+                        let c = castle_door_repair_cost(door.hp, door.max_hp);
+                        if c > 0 {
+                            to_repair.push(oid);
+                            total_cost = total_cost.saturating_add(c);
+                        }
+                    }
+                }
+            }
+            if to_repair.is_empty() || total_cost <= 0 {
+                "All selected castle doors are already at full HP.".to_string()
+            } else {
+                let debit_res = runtime
+                    .store
+                    .lock()
+                    .map_err(|_| std::io::Error::new(std::io::ErrorKind::Other, "store lock poisoned"))
+                    .and_then(|mut st| st.castle_treasury_debit_atomic(i64::from(castle_id), total_cost));
+                let new_treasury = match debit_res {
+                    Ok(t) => t,
+                    Err(err) => {
+                        castle_service_fail(state, conn_id, npc_obj, &err.to_string(), outbound);
+                        return;
+                    }
+                };
+                if let Some(c) = state.sim.sieges.iter_mut().find(|c| c.id == castle_id) {
+                    c.treasury = new_treasury;
+                }
+                let mut repaired = Vec::new();
+                for oid in to_repair {
+                    if let Some(door) = state.npc_world.siege_runtime.doors.get_mut(&oid) {
+                        door.hp = door.max_hp;
+                        repaired.push(door.clone());
+                    }
+                }
+                for door in &repaired {
+                    broadcast_door_status(state, door, Some(char_id as u32), outbound);
+                }
+                format!(
+                    "Repaired {} castle door(s) (cost {total_cost} Adena).",
+                    repaired.len()
+                )
+            }
+        }
+        "banish_outsiders" => {
+            if !is_leader && (clan_privs & CLAN_PRIV_CS_DISMISS) == 0 {
+                castle_service_fail(
+                    state,
+                    conn_id,
+                    npc_obj,
+                    "You lack privilege to banish outsiders.",
+                    outbound,
+                );
+                return;
+            }
+            let Some(zone) = castle_grounds_zone(castle_id) else {
+                castle_service_fail(state, conn_id, npc_obj, "Castle grounds unavailable.", outbound);
+                return;
+            };
+            let (tx, ty, tz) = castle_town_eject_coords(castle_id);
+            let owner_clan = state
+                .sim
+                .sieges
+                .iter()
+                .find(|c| c.id == castle_id)
+                .and_then(|c| c.owner_clan_id)
+                .unwrap_or(0);
+            let mut targets: Vec<(i64, u64)> = state
+                .sessions
+                .iter()
+                .filter_map(|(&cid, s)| {
+                    if s.phase != ConnPhase::InWorld {
+                        return None;
+                    }
+                    let actor = s.actor.as_ref()?;
+                    if actor.clan_id > 0 && actor.clan_id == owner_clan {
+                        return None;
+                    }
+                    let snap = state.hot_world.get_entity(actor.char_id as u32)?;
+                    zone_contains(zone, f64::from(snap.x), f64::from(snap.y), f64::from(snap.z))
+                        .then_some((actor.char_id, cid))
+                })
+                .collect();
+            targets.sort_by_key(|&(char_id, _)| char_id);
+            let count = targets.len();
+            let aoi_radius = state.npc_world.aoi_radius;
+            let show_lvl = state.npc_world.show_monster_level;
+            for (_, target_conn) in targets {
+                super::teleport::teleport_to_with_deps(
+                    &runtime.world_data,
+                    &runtime.store,
+                    state,
+                    target_conn,
+                    tx,
+                    ty,
+                    tz,
+                    0,
+                    true,
+                    aoi_radius,
+                    show_lvl,
+                    outbound,
+                );
+            }
+            format!("Banished {count} outsider(s) from the castle.")
         }
         "teleport" => {
             if !is_leader && (clan_privs & CLAN_PRIV_CS_OTHER_RIGHTS) == 0 {
@@ -4640,12 +5946,20 @@ pub(super) fn chamberlain_bypass(
         }
     };
     let svc = runtime.world_data.castle_services.castle(castle_id);
+    let talk_self_id = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.active_npc_talk.as_ref().map(|t| t.self_id))
+        .unwrap_or(0);
     let html = if let Ok(st) = runtime.store.lock() {
+        let is_owner = is_castle_owner(state, castle_id, clan_id);
         render_chamberlain_html(
             &runtime.world_data,
             state,
             &st,
             castle_id,
+            talk_self_id,
+            is_owner,
             svc,
             &message,
             now_epoch,
@@ -5090,17 +6404,16 @@ mod tests {
         let _ = state.hot_world.set_position(member_id as u32, hq_x as f32, hq_y as f32, hq_z as f32);
         // Negative control: non-leader rejected.
         assert!(place_siege_hq(&runtime.world_data, &runtime.store, &mut state, 3, 1, HEADQUARTERS as u32, true, &mut out).is_err());
-        // Positive control: leader places HQ (247) -> unlocks location == 3 restart.
-        let expected_hq_hp = runtime
+        // Positive control: leader places HQ (247) -> 50,000 HP override & unlocks location == 3 restart.
+        let _ = runtime
             .world_data
             .npc_templates
             .get(&SIEGE_HQ_NPC_ID)
-            .expect("NPC 12024 template must be loaded")
-            .max_hp;
+            .expect("NPC 12024 template must be loaded");
         let hq_oid = place_siege_hq(&runtime.world_data, &runtime.store, &mut state, 2, 1, HEADQUARTERS as u32, true, &mut out)
             .expect("leader places HQ");
         let spawned_hq = state.hot_world.get_entity(hq_oid).expect("spawned HQ entity");
-        assert_eq!(f64::from(spawned_hq.max_hp), expected_hq_hp, "HQ 247 HP must come from NPC 12024 template");
+        assert_eq!(f64::from(spawned_hq.max_hp), 50_000.0, "HQ 247 HP must use canonical 50,000 override");
         assert!(is_passive_siege_structure(&state, hq_oid), "HQ flag must not retaliate");
         super::combat::enter_npc_combat_for_siege_test(&mut state, hq_oid, attacker_id as u32, 1_500, &mut out);
         assert!(
@@ -5120,16 +6433,16 @@ mod tests {
 
         // Holy Artifact / Seal of Ruler (246).
         let art = state.npc_world.siege_runtime.artifacts.get(&1).unwrap()[0].clone();
-        // Negative control: out of range (>120) rejected.
-        let _ = state.hot_world.set_position(attacker_id as u32, (art.x + 250.0) as f32, art.y as f32, art.z as f32);
+        // Negative control: out of effective range (>400) rejected on completion.
+        let _ = state.hot_world.set_position(attacker_id as u32, (art.x + 401.0) as f32, art.y as f32, art.z as f32);
         assert!(cast_seal_of_ruler(&runtime.store, &mut state, 2, art.object_id, true, &mut out).is_err());
         // Negative control: non-leader in range rejected.
         let _ = state.hot_world.set_position(member_id as u32, art.x as f32, art.y as f32, art.z as f32);
         assert!(cast_seal_of_ruler(&runtime.store, &mut state, 3, art.object_id, true, &mut out).is_err());
-        // Positive control: leader in range with outer door breached captures castle.
-        let _ = state.hot_world.set_position(attacker_id as u32, art.x as f32, art.y as f32, art.z as f32);
+        // Positive control: leader within effective range (250 <= 400) with outer door breached captures castle.
+        let _ = state.hot_world.set_position(attacker_id as u32, (art.x + 250.0) as f32, art.y as f32, art.z as f32);
         let captured = cast_seal_of_ruler(&runtime.store, &mut state, 2, art.object_id, true, &mut out)
-            .expect("seal succeeds");
+            .expect("seal succeeds within effective range");
         assert!(captured);
         assert_eq!(state.sim.sieges[0].owner_clan_id, Some(atk_clan));
         assert_eq!(state.npc_world.siege_runtime.former_owners.get(&1), Some(&vec![owner_clan]));
@@ -5353,7 +6666,7 @@ mod tests {
         let html = {
             let st = runtime.store.lock().unwrap();
             let svc = runtime.world_data.castle_services.castle(1);
-            render_chamberlain_html(&runtime.world_data, &state, &st, 1, svc, "", state.epoch_now_ms())
+            render_chamberlain_html(&runtime.world_data, &state, &st, 1, 12252, true, svc, "", state.epoch_now_ms())
         };
         assert!(html.contains("castle-chamberlain teleport 13020"));
         assert!(html.contains("castle-chamberlain support 1204"));
@@ -5498,7 +6811,12 @@ mod tests {
         // Capture castle via Seal -> clears prior castle_functions row and despawns HQ!
         let _ = apply_damage_to_door(&mut state, atk_id as u32, first_door_oid, door_snap.max_hp as i32, &mut out);
         let art = state.npc_world.siege_runtime.artifacts.get(&1).unwrap()[0].clone();
-        let _ = state.hot_world.set_position(atk_id as u32, art.x as f32, art.y as f32, art.z as f32);
+        // Cast-start enforces cast_range 85: 86 rejected, 85 accepted (requires known_npcs).
+        state.sessions.get_mut(&3).unwrap().known_npcs.insert(art.object_id);
+        let _ = state.hot_world.set_position(atk_id as u32, (art.x + 86.0) as f32, art.y as f32, art.z as f32);
+        assert!(validate_siege_skill_target(&runtime.world_data, &runtime.store, &mut state, 3, SEAL as u32, art.object_id).is_err());
+        let _ = state.hot_world.set_position(atk_id as u32, (art.x + 85.0) as f32, art.y as f32, art.z as f32);
+        assert!(validate_siege_skill_target(&runtime.world_data, &runtime.store, &mut state, 3, SEAL as u32, art.object_id).is_ok());
         assert!(cast_seal_of_ruler(&runtime.store, &mut state, 3, art.object_id, true, &mut out).unwrap());
         assert!(state.npc_world.siege_runtime.hqs.is_empty());
         assert!(runtime.store.lock().unwrap().castle_function(1, CASTLE_FUNC_HP_REGEN).unwrap().is_none());
@@ -5823,7 +7141,7 @@ mod tests {
             "approved defender must persist to SQLite: {persisted_approved:?}"
         );
 
-        // Advanced HQ (326) spawns with double HP (316_000).
+        // Advanced HQ (326) spawns with double HP (100_000).
         state.sim.sieges[0].active = true;
         let (hq_x, hq_y, hq_z) = (-21_500.0, 115_500.0, -2_800.0);
         let _ = state.hot_world.set_position(atk_id as u32, hq_x as f32, hq_y as f32, hq_z as f32);
@@ -5839,7 +7157,7 @@ mod tests {
         )
         .expect("leader places advanced HQ 326");
         let adv_ent = state.hot_world.get_entity(adv_oid).unwrap();
-        assert_eq!(f64::from(adv_ent.max_hp), 316_000.0, "Advanced HQ 326 must have 2x NPC 12024 HP");
+        assert_eq!(f64::from(adv_ent.max_hp), 100_000.0, "Advanced HQ 326 must have 2x base HQ HP (100,000)");
 
         // Skill 326 resolves as siegeFlag (not damage), so live casting reaches apply_siege_skill_landing without soulshot charge.
         let sem326 = l2_skills_core::skill_rules::resolve_rule(
@@ -6809,5 +8127,714 @@ mod tests {
                 .has_line_of_sight((-18_416, 112_965, -2_787), (-18_416, 113_165, -2_787)),
             "siege start must restore closed geodata LOS barrier on gate 19210001"
         );
+    }
+
+    #[test]
+    fn spawn_castle_guards_wires_siege_template_aggro_and_clans() {
+        let (_tmp, runtime) = setup_clan_runtime("siege-guards-5c");
+        let mut state = runtime.state.lock().unwrap();
+        let innadril_id = CASTLE_DEFS
+            .iter()
+            .find(|c| c.name == "Innadril")
+            .expect("Innadril castle def")
+            .id;
+        let spawned = spawn_castle_guards(&runtime.world_data, &mut state, innadril_id, None);
+        assert!(spawned > 0, "expected Innadril guards to spawn");
+
+        let find_guard = |npc_id: u32| {
+            let oid = state
+                .npc_world
+                .siege_runtime
+                .guards
+                .iter()
+                .find(|g| g.castle_id == innadril_id && g.npc_id == npc_id)
+                .and_then(|g| g.object_id)
+                .unwrap_or_else(|| panic!("guard {npc_id} not spawned"));
+            (
+                state.hot_world.get_entity(oid).expect("guard entity"),
+                state.npc_world.npcs[&oid].blueprint.clone().expect("guard blueprint"),
+            )
+        };
+
+        // Aggressive Innadril leader (12572): 500 aggro radius, FLAG_HOSTILE, door_clan + innadrile_siege_clan.
+        let (knight_snap, knight_bp) = find_guard(12572);
+        assert_eq!(knight_snap.aggro_radius, 500.0);
+        assert_ne!(knight_snap.flags & l2_hot_world_core::FLAG_HOSTILE, 0);
+        assert_ne!(knight_snap.flags & FLAG_SIEGE_GUARD, 0);
+        assert_eq!(knight_bp.clan_name.as_ref(), "door_clan, innadrile_siege_clan");
+        assert_eq!(knight_bp.help_radius, 1200.0);
+
+        // Passive Innadril wizard (12575): 0 aggro radius, no FLAG_HOSTILE, still shares door_clan.
+        let (wiz_snap, wiz_bp) = find_guard(12575);
+        assert_eq!(wiz_snap.aggro_radius, 0.0);
+        assert_eq!(wiz_snap.flags & l2_hot_world_core::FLAG_HOSTILE, 0);
+        assert_eq!(wiz_bp.clan_name.as_ref(), "door_clan, innadrile_siege_clan");
+
+        // Non-hostile artifact/doorman helper stays passive with zero aggro and empty clan.
+        let (dm_tmpl, dm_bp, dm_aggro, dm_flags) =
+            build_siege_guard_template_and_blueprint(&runtime.world_data, 12825);
+        assert!(!dm_tmpl.hostile);
+        assert_eq!(dm_aggro, 0.0);
+        assert_eq!(dm_flags & l2_hot_world_core::FLAG_HOSTILE, 0);
+        assert_eq!(dm_bp.expect("doorman 12825 blueprint").clan_name.as_ref(), "");
+        assert!(knight_snap.move_speed > 0.0, "mobile siege guard must carry run_spd move_speed");
+
+        // Goddard siege guards carry canonical godad_siege_clan; doormen have empty clan.
+        let (_, god_bp, _, _) =
+            build_siege_guard_template_and_blueprint(&runtime.world_data, 12793);
+        assert_eq!(
+            god_bp.expect("Goddard guard 12793 blueprint").clan_name.as_ref(),
+            "door_clan, godad_siege_clan"
+        );
+        for dm_id in [12825, 12826, 12827] {
+            let (_, bp, _, _) =
+                build_siege_guard_template_and_blueprint(&runtime.world_data, dm_id);
+            assert_eq!(
+                bp.expect("Goddard doorman blueprint").clan_name.as_ref(),
+                "",
+                "Goddard doorman {dm_id} clan must be empty"
+            );
+        }
+    }
+
+    #[test]
+    fn siege_guard_only_aggros_registered_attackers_during_active_siege() {
+        let (_tmp, runtime) = setup_clan_runtime("siege-guard-hostility");
+        let mut state = runtime.state.lock().unwrap();
+        let innadril_id = CASTLE_DEFS
+            .iter()
+            .find(|c| c.name == "Innadril")
+            .expect("Innadril castle def")
+            .id;
+
+        let owner_id = spawn_clan_player(&runtime, &mut state, 1, "headless-account-1", "HeadlessOwner", 65);
+        let defender_id = spawn_clan_player(&runtime, &mut state, 2, "headless-account-2", "HeadlessDef", 65);
+        let ally_id = spawn_clan_player(&runtime, &mut state, 3, "headless-account-3", "HeadlessAlly", 65);
+        let neutral_id = spawn_clan_player(&runtime, &mut state, 4, "headless-account-4", "HeadlessNeut", 65);
+        let attacker_id = spawn_clan_player(&runtime, &mut state, 5, "headless-account-5", "HeadlessAtk", 65);
+
+        let (owner_clan, def_clan, ally_clan, atk_clan, shared_ally_id) = {
+            let mut st = runtime.store.lock().unwrap();
+            let c_owner = st.create_clan("headless-owner", owner_id).unwrap();
+            let c_def = st.create_clan("headless-def", defender_id).unwrap();
+            let c_ally = st.create_clan("headless-ally", ally_id).unwrap();
+            let c_atk = st.create_clan("headless-atk", attacker_id).unwrap();
+            let ally = st.create_alliance("headless-alliance", c_owner.id, 1_000).unwrap();
+            st.add_clan_to_alliance(ally.id, c_ally.id).unwrap();
+            (c_owner.id, c_def.id, c_ally.id, c_atk.id, ally.id)
+        };
+        for (conn, cid, aid) in [
+            (1, owner_clan, shared_ally_id),
+            (2, def_clan, 0),
+            (3, ally_clan, shared_ally_id),
+            (4, 0, 0),
+            (5, atk_clan, 0),
+        ] {
+            let a = state.sessions.get_mut(&conn).unwrap().actor.as_mut().unwrap();
+            a.clan_id = cid;
+            a.clan_ally_id = aid;
+        }
+
+        // Remove owner session from online map to prove owner_ally_ids protects allies even when owner is offline.
+        state.sessions.remove(&1);
+        state.char_to_conn.remove(&owner_id);
+
+        state.sim.sieges.push(CastleState {
+            id: innadril_id,
+            name: "Innadril".to_string(),
+            starts_at: 0,
+            ends_at: 7_200_000,
+            active: true,
+            owner_clan_id: Some(owner_clan),
+            attacker_clan_id: None,
+            registrations: vec![
+                (def_clan, "defender".to_string()),
+                (atk_clan, "attacker".to_string()),
+            ],
+            lead_ms: 0,
+            interval_ms: 1,
+            duration_ms: 7_200_000,
+            score: 0.0,
+            tax_percent: l2_siege_core::tax::STARTING_TAX_PCT,
+            treasury: 0,
+            herald_x: 0,
+            herald_y: 0,
+            herald_z: 0,
+            route: None,
+            route_requested: false,
+        });
+
+        let mut out = Vec::new();
+        state.npc_world.siege_runtime.next_tick_ms = 0;
+        tick_siege_structures(&runtime.world_data, &runtime.store, &mut state, 1_000, &mut out);
+        let guard_oid = state
+            .npc_world
+            .siege_runtime
+            .guards
+            .iter()
+            .find(|g| g.castle_id == innadril_id && g.npc_id == 12572)
+            .and_then(|g| g.object_id)
+            .expect("Innadril guard 12572 spawned");
+        let gsnap = state.hot_world.get_entity(guard_oid).expect("guard snapshot");
+        let (gx, gy, gz) = (gsnap.x, gsnap.y, gsnap.z);
+
+        // Place each non-attacker directly beside guard 12572 and confirm none are aggroed or engaged.
+        for (label, pid) in [
+            ("defender", defender_id),
+            ("owner-ally (owner offline)", ally_id),
+            ("neutral", neutral_id),
+        ] {
+            let _ = state.hot_world.set_position(pid as u32, gx + 100.0, gy, gz);
+            assert!(
+                !siege_guard_can_attack_target(&state, guard_oid, pid as u32),
+                "guard must not attack {label}"
+            );
+            super::combat::tick_npc_aggro(&mut state, 20_000, &mut out);
+            assert!(
+                state.npc_world.npcs[&guard_oid].combat.is_none(),
+                "guard must not aggro {label}"
+            );
+            // Move far away before testing next candidate.
+            let _ = state.hot_world.set_position(pid as u32, gx + 5_000.0, gy, gz);
+        }
+
+        // Also re-attach owner session briefly to verify castle owner is blocked directly too.
+        let owner_id2 = spawn_clan_player(&runtime, &mut state, 6, "headless-account-6", "HeadlessOwn2", 65);
+        {
+            let a = state.sessions.get_mut(&6).unwrap().actor.as_mut().unwrap();
+            a.clan_id = owner_clan;
+            a.clan_ally_id = shared_ally_id;
+        }
+        let _ = state.hot_world.set_position(owner_id2 as u32, gx + 100.0, gy, gz);
+        assert!(!siege_guard_can_attack_target(&state, guard_oid, owner_id2 as u32));
+        super::combat::tick_npc_aggro(&mut state, 20_000, &mut out);
+        assert!(state.npc_world.npcs[&guard_oid].combat.is_none());
+        let _ = state.hot_world.set_position(owner_id2 as u32, gx + 5_000.0, gy, gz);
+
+        // Positive control: summon checks resolve owner clan (attacker summon allowed, ally summon blocked).
+        let ally_summon_id = 999_001u32;
+        let atk_summon_id = 999_002u32;
+        state.npc_world.summons.insert(
+            ally_summon_id,
+            super::summon::SummonState::new_servitor(
+                ally_id, 1276, super::summon::SummonControlMode::Idle, true, 60_000, 60_000, 1000, 1000, 0, 0, 0, 0, 0, 0,
+            ),
+        );
+        state.npc_world.summons.insert(
+            atk_summon_id,
+            super::summon::SummonState::new_servitor(
+                attacker_id, 1276, super::summon::SummonControlMode::Idle, true, 60_000, 60_000, 1000, 1000, 0, 0, 0, 0, 0, 0,
+            ),
+        );
+        assert!(!siege_guard_can_attack_target(&state, guard_oid, ally_summon_id));
+        assert!(siege_guard_can_attack_target(&state, guard_oid, atk_summon_id));
+
+        // Positive control: registered attacker inside 500 units IS aggroed and engaged!
+        let _ = state.hot_world.set_position(attacker_id as u32, gx + 100.0, gy, gz);
+        assert!(siege_guard_can_attack_target(&state, guard_oid, attacker_id as u32));
+        super::combat::tick_npc_aggro(&mut state, 20_000, &mut out);
+        assert_eq!(
+            state.npc_world.npcs[&guard_oid].combat.map(|c| c.target_id),
+            Some(attacker_id as u32),
+            "guard must aggro and engage registered attacker"
+        );
+    }
+
+    #[test]
+    fn register_siege_golem_enables_door_damage_and_unregisters_cleanly() {
+        let (_tmp, runtime) = setup_clan_runtime("register-siege-golem");
+        let mut state = runtime.state.lock().unwrap();
+        let castle_id = CASTLE_DEFS
+            .iter()
+            .find(|c| c.name == "Innadril")
+            .expect("Innadril castle def")
+            .id;
+        let owner_id = spawn_clan_player(&runtime, &mut state, 1, "headless-account-1", "HeadlessGolemOwn", 65);
+        let attacker_id = spawn_clan_player(&runtime, &mut state, 2, "headless-account-2", "HeadlessGolemAtk", 65);
+        let (owner_clan, atk_clan) = {
+            let mut st = runtime.store.lock().unwrap();
+            let c_owner = st.create_clan("headless-g-owner", owner_id).unwrap();
+            let c_atk = st.create_clan("headless-g-atk", attacker_id).unwrap();
+            (c_owner.id, c_atk.id)
+        };
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = owner_clan;
+        state.sessions.get_mut(&2).unwrap().actor.as_mut().unwrap().clan_id = atk_clan;
+        state.sim.sieges.push(CastleState {
+            id: castle_id,
+            name: "Innadril".to_string(),
+            starts_at: 0,
+            ends_at: 7_200_000,
+            active: true,
+            owner_clan_id: Some(owner_clan),
+            attacker_clan_id: None,
+            registrations: vec![(atk_clan, "attacker".to_string())],
+            lead_ms: 0,
+            interval_ms: 1,
+            duration_ms: 7_200_000,
+            score: 0.0,
+            tax_percent: l2_siege_core::tax::STARTING_TAX_PCT,
+            treasury: 0,
+            herald_x: 0,
+            herald_y: 0,
+            herald_z: 0,
+            route: None,
+            route_requested: false,
+        });
+        state.npc_world.siege_runtime.active_castles.insert(castle_id);
+        let door_oid = 900_888u32;
+        state.npc_world.siege_runtime.doors.insert(
+            door_oid,
+            CastleDoorState {
+                object_id: door_oid,
+                door_id: 19160002,
+                castle_id,
+                group: "outer",
+                x: -18120.0,
+                y: 109450.0,
+                z: -2490.0,
+                hp: 10_000,
+                max_hp: 10_000,
+                open: false,
+                default_open: false,
+                invulnerable: false,
+                p_def: 100,
+            },
+        );
+        let golem_oid = 888_123u32;
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: golem_oid,
+            flags: FLAG_ALIVE,
+            hp: 5000.0, max_hp: 5000.0, mp: 100.0, max_mp: 100.0, cp: 0.0, max_cp: 0.0,
+            hp_regen: 1.0, mp_regen: 1.0, cp_regen: 0.0,
+            x: -18120.0, y: 109450.0, z: -2490.0, move_speed: 100.0,
+            aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
+        });
+        let mut out = Vec::new();
+        assert!(!register_siege_golem(&mut state, golem_oid, attacker_id, 1128));
+        assert!(!register_siege_golem(&mut state, golem_oid, owner_id, 13));
+        assert_eq!(apply_damage_to_door(&mut state, golem_oid, door_oid, 500, &mut out), 0);
+        if let Some(bf) = battlefield_for_castle(castle_id) {
+            let cx = ((bf.bounds[0] + bf.bounds[3]) / 2.0) as f32;
+            let cy = (bf.bounds[1] + 50.0) as f32;
+            let cz = ((bf.bounds[2] + bf.bounds[5]) / 2.0) as f32;
+            let _ = state.hot_world.set_position(attacker_id as u32, cx, cy, cz);
+        }
+        state.npc_world.summons.insert(
+            golem_oid,
+            super::summon::SummonState::new_servitor(
+                attacker_id, 13, super::summon::SummonControlMode::Idle, false, 60_000, 60_000, 1000, 1000, 0, 0, 0, 0, 0, 0,
+            ),
+        );
+        assert!(register_siege_golem(&mut state, golem_oid, attacker_id, 13));
+        assert!(is_registered_siege_golem(&state, golem_oid));
+        assert_eq!(apply_damage_to_door(&mut state, golem_oid, door_oid, 500, &mut out), 500);
+        // Switching the owner's live clan must reject door damage and unregister the golem.
+        state.sessions.get_mut(&2).unwrap().actor.as_mut().unwrap().clan_id = owner_clan;
+        assert_eq!(apply_damage_to_door(&mut state, golem_oid, door_oid, 500, &mut out), 0);
+        assert!(!is_registered_siege_golem(&state, golem_oid));
+        // Positive re-check with matching live clan + explicit unregister.
+        state.sessions.get_mut(&2).unwrap().actor.as_mut().unwrap().clan_id = atk_clan;
+        assert!(register_siege_golem(&mut state, golem_oid, attacker_id, 13));
+        unregister_siege_golem(&mut state, golem_oid);
+        assert!(!is_registered_siege_golem(&state, golem_oid));
+        assert_eq!(apply_damage_to_door(&mut state, golem_oid, door_oid, 500, &mut out), 0);
+    }
+
+    #[test]
+    fn chamberlain_treasury_door_upgrade_repair_banish_and_siege_skill_gates() {
+        // is_siege_skill covers 246/247/326 plus 13/299/4079/4230, and rejects unrelated skills.
+        for sid in [246_u32, 247, 326, 13, 299, 4079, 4230] {
+            assert!(is_siege_skill(sid), "expected siege skill {sid}");
+        }
+        for sid in [1_u32, 100, 1177, 2098, 4078] {
+            assert!(!is_siege_skill(sid), "unexpected siege skill {sid}");
+        }
+
+        let (_tmp, runtime) = setup_clan_runtime("chamberlain_new_3_11");
+        let mut state = runtime.state.lock().unwrap();
+        let owner_id = spawn_clan_player(&runtime, &mut state, 1, "headless-account-1", "HeadlessLord", 75);
+        let member_id = spawn_clan_player(&runtime, &mut state, 2, "headless-account-2", "HeadlessMem", 75);
+        let outsider_id = spawn_clan_player(&runtime, &mut state, 3, "headless-account-3", "HeadlessOut", 75);
+        let (owner_clan, other_clan) = {
+            let mut st = runtime.store.lock().unwrap();
+            let c1 = st.create_clan("headless-clan-1", owner_id).unwrap();
+            st.set_clan_level(c1.id, 4).unwrap();
+            st.add_clan_member(c1.id, member_id, 0).unwrap();
+            let c2 = st.create_clan("headless-clan-2", outsider_id).unwrap();
+            st.insert_adena_stack_for_test(owner_id, 20_000_000);
+            st.save_castle_finance(&[crate::persistence::CastleFinanceUpdate {
+                castle_id: 1,
+                tax_percent: 10,
+                treasury: 10_000_000,
+            }])
+            .unwrap();
+            (c1.id, c2.id)
+        };
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = owner_clan;
+        state.sessions.get_mut(&2).unwrap().actor.as_mut().unwrap().clan_id = owner_clan;
+        state.sessions.get_mut(&3).unwrap().actor.as_mut().unwrap().clan_id = other_clan;
+        state.sim.sieges.push(CastleState {
+            id: 1,
+            name: "Gludio".to_string(),
+            owner_clan_id: Some(owner_clan),
+            attacker_clan_id: None,
+            registrations: vec![(other_clan, "attacker".to_string())],
+            active: false,
+            starts_at: 0,
+            ends_at: 7_200_000,
+            lead_ms: 0,
+            interval_ms: 1,
+            duration_ms: 7_200_000,
+            score: 0.0,
+            tax_percent: 10,
+            treasury: 10_000_000,
+            herald_x: 0,
+            herald_y: 0,
+            herald_z: 0,
+            route: None,
+            route_requested: false,
+        });
+        ensure_castle_structures(&runtime.world_data, &mut state, 1);
+
+        // Position leader & member at Gludio Chamberlain (12252); wire talk session.
+        let chmb_oid = 990_001_u32;
+        let (cx, cy, cz) = (-18_115.0_f64, 109_560.0_f64, -2_488.0_f64);
+        spawn_talk_npc_at(&runtime, &mut state, chmb_oid, 12252, cx, cy, cz);
+        for conn in [1_u64, 2] {
+            let pid = state.sessions[&conn].actor.as_ref().unwrap().char_id as u32;
+            let _ = state.hot_world.set_position(pid, cx as f32, cy as f32, cz as f32);
+            set_active_talk(&mut state, conn, chmb_oid, 12252);
+        }
+        let mut out = Vec::new();
+        // Member without privilege rejected on vault / door_upgrade / banish_outsiders.
+        chamberlain_bypass(&runtime, &mut state, 2, &["castle-chamberlain", "vault", "withdraw", "100"], &mut out);
+        assert_eq!(state.sim.sieges[0].treasury, 10_000_000);
+        chamberlain_bypass(&runtime, &mut state, 2, &["castle-chamberlain", "door_upgrade", "19210001", "2"], &mut out);
+        assert_eq!(state.sim.sieges[0].treasury, 10_000_000);
+        chamberlain_bypass(&runtime, &mut state, 2, &["castle-chamberlain", "banish_outsiders"], &mut out);
+
+        // Vault deposit + withdraw conserve Adena atomically.
+        chamberlain_bypass(&runtime, &mut state, 1, &["castle-chamberlain", "vault", "deposit", "1000000"], &mut out);
+        assert_eq!(state.sim.sieges[0].treasury, 11_000_000);
+        chamberlain_bypass(&runtime, &mut state, 1, &["castle-chamberlain", "vault", "withdraw", "500000"], &mut out);
+        assert_eq!(state.sim.sieges[0].treasury, 10_500_000);
+        // Over-treasury withdraw rejected cleanly.
+        chamberlain_bypass(&runtime, &mut state, 1, &["castle-chamberlain", "vault", "withdraw", "99000000"], &mut out);
+        assert_eq!(state.sim.sieges[0].treasury, 10_500_000);
+
+        // Door upgrade (tier 2 = 200% HP, cost 3,000,000), invalid tier, duplicate tier, and destroyed door rejected with 0 debit.
+        let door_oid = state.npc_world.siege_runtime.door_by_catalog_id[&19_210_001];
+        let base_hp = state.npc_world.siege_runtime.doors[&door_oid].max_hp;
+        chamberlain_bypass(&runtime, &mut state, 1, &["castle-chamberlain", "door_upgrade", "19210001", "4"], &mut out);
+        assert_eq!(state.npc_world.siege_runtime.doors[&door_oid].max_hp, base_hp);
+        // Destroyed door cannot be reinforced without repairing first (0 debit).
+        state.npc_world.siege_runtime.doors.get_mut(&door_oid).unwrap().hp = 0;
+        chamberlain_bypass(&runtime, &mut state, 1, &["castle-chamberlain", "door_upgrade", "19210001", "2"], &mut out);
+        assert_eq!(state.sim.sieges[0].treasury, 10_500_000);
+        assert_eq!(state.npc_world.siege_runtime.doors[&door_oid].max_hp, base_hp);
+        state.npc_world.siege_runtime.doors.get_mut(&door_oid).unwrap().hp = base_hp;
+        // Valid tier 2 upgrade persists to SQLite without free-healing current HP.
+        chamberlain_bypass(&runtime, &mut state, 1, &["castle-chamberlain", "door_upgrade", "19210001", "2"], &mut out);
+        assert_eq!(state.npc_world.siege_runtime.doors[&door_oid].max_hp, base_hp * 2);
+        assert_eq!(state.npc_world.siege_runtime.doors[&door_oid].hp, base_hp);
+        assert_eq!(state.sim.sieges[0].treasury, 7_500_000);
+        // Duplicate tier 2 upgrade rejected with 0 debit.
+        chamberlain_bypass(&runtime, &mut state, 1, &["castle-chamberlain", "door_upgrade", "19210001", "2"], &mut out);
+        assert_eq!(state.sim.sieges[0].treasury, 7_500_000);
+        // Simulate server restart hydration: persisted upgrade restores upgraded max_hp.
+        {
+            let mut restarted_runtime = SiegeRuntimeState::default();
+            let mut grid = super::SpatialGrid2D::new(256.0).unwrap();
+            hydrate_castle_doors_for_castle(1.0, &mut restarted_runtime, &mut grid, 1);
+            apply_persisted_door_upgrades(&runtime.store, 1.0, &mut restarted_runtime);
+            let r_oid = restarted_runtime.door_by_catalog_id[&19_210_001];
+            assert_eq!(restarted_runtime.doors[&r_oid].max_hp, base_hp * 2);
+            assert_eq!(restarted_runtime.doors[&r_oid].hp, base_hp * 2);
+        }
+
+        // Damage door halfway -> repair restores full HP & charges proportional cost (500,000).
+        let upgraded_hp = state.npc_world.siege_runtime.doors[&door_oid].max_hp;
+        state.npc_world.siege_runtime.doors.get_mut(&door_oid).unwrap().hp = upgraded_hp / 2;
+        chamberlain_bypass(&runtime, &mut state, 1, &["castle-chamberlain", "door_repair", "19210001"], &mut out);
+        assert_eq!(state.npc_world.siege_runtime.doors[&door_oid].hp, upgraded_hp);
+        assert_eq!(state.sim.sieges[0].treasury, 7_000_000);
+
+        // Banish outsiders ejects non-owner inside castle grounds, leaves owner clan member inside.
+        let g = castle_grounds_zone(1).expect("Gludio grounds zone");
+        let (gx, gy, gz) = (
+            (g.bounds[0] + g.bounds[3]) * 0.5,
+            (g.bounds[1] + g.bounds[4]) * 0.5,
+            (g.bounds[2] + g.bounds[5]) * 0.5,
+        );
+        let _ = state.hot_world.set_position(outsider_id as u32, gx as f32, gy as f32, gz as f32);
+        let _ = state.hot_world.set_position(member_id as u32, gx as f32, gy as f32, gz as f32);
+        chamberlain_bypass(&runtime, &mut state, 1, &["castle-chamberlain", "banish_outsiders"], &mut out);
+        let out_snap = state.hot_world.get_entity(outsider_id as u32).unwrap();
+        let mem_snap = state.hot_world.get_entity(member_id as u32).unwrap();
+        assert!(!zone_contains(g, f64::from(out_snap.x), f64::from(out_snap.y), f64::from(out_snap.z)), "outsider must be banished");
+        assert!(zone_contains(g, f64::from(mem_snap.x), f64::from(mem_snap.y), f64::from(mem_snap.z)), "owner member must remain");
+
+        // During active siege: chamberlain management rejected and siege door skills validate doors only.
+        state.sim.sieges[0].active = true;
+        chamberlain_bypass(&runtime, &mut state, 1, &["castle-chamberlain", "vault", "withdraw", "100"], &mut out);
+        assert_eq!(state.sim.sieges[0].treasury, 7_000_000);
+        // Move attacker inside Gludio battlefield for siege skill validation.
+        let bf = battlefield_for_castle(1).expect("Gludio battlefield");
+        let (bx, by, bz) = (
+            (bf.bounds[0] + bf.bounds[3]) * 0.5,
+            (bf.bounds[1] + bf.bounds[4]) * 0.5,
+            (bf.bounds[2] + bf.bounds[5]) * 0.5,
+        );
+        runtime.store.lock().unwrap().set_clan_level(other_clan, 4).unwrap();
+        let _ = state.hot_world.set_position(outsider_id as u32, bx as f32, by as f32, bz as f32);
+        assert!(validate_siege_skill_target(&runtime.world_data, &runtime.store, &mut state, 3, 13, outsider_id as u32).is_ok());
+        assert!(validate_siege_skill_target(&runtime.world_data, &runtime.store, &mut state, 3, 299, outsider_id as u32).is_ok());
+        assert!(validate_siege_skill_target(&runtime.world_data, &runtime.store, &mut state, 3, 4079, door_oid).is_ok());
+        assert!(validate_siege_skill_target(&runtime.world_data, &runtime.store, &mut state, 3, 4230, door_oid).is_ok());
+        assert!(validate_siege_skill_target(&runtime.world_data, &runtime.store, &mut state, 3, 4079, chmb_oid).is_err());
+        // Drive the real `tick_player_skill_cast` dispatcher with `is_damage_skill: true` so
+        // `4079`/`4230` cannot be shadowed by generic `apply_skill_damage`.
+        let make_hammer_cast = |land_at_ms: u64| super::skills::PlayerActiveCast {
+            unlock_door_chance: 0.0,
+            skill_id: 4079,
+            skill_level: 1,
+            target_id: door_oid,
+            magic_skill: false,
+            uses_magic_formula: false,
+            trait_kind: l2_hot_combat_core::DamageTrait::None,
+            mp_cost: 0.0,
+            hp_cost: 0.0,
+            power: 500.0,
+            base_crit_rate: 0.0,
+            magic_level: 60.0,
+            level_depend: 0.0,
+            rolls_magic_level: false,
+            is_enemy_target: true,
+            is_damage_skill: true,
+            is_effect_skill: false,
+            is_spoil: false,
+            is_sweep: false,
+            is_sow: false,
+            is_harvest: false,
+            spoil_on_hit: false,
+            is_drain_skill: false,
+            is_cleanse_skill: false,
+            is_create_item_skill: false,
+            landing_kind: super::skills::CastLandingKind::None,
+            area_radius: 0.0,
+            is_aura: false,
+            force: true,
+            target_is_party: false,
+            target_is_ally: false,
+            cp_damage_percent: 0.0,
+            mana_heal_percent: 0.0,
+            recall_where: super::skills::RecallWhere::Town,
+            over_hit: false,
+            hp_link: false,
+            turn_back: false,
+            remove_target: false,
+            is_seed_skill: false,
+            is_resurrect_skill: false,
+            resurrect_percent: 0.0,
+            effect_range: 150.0,
+            lethal: None,
+            is_summon_skill: false,
+            absorb_part: 0.0,
+            absorb_abs: 0.0,
+            consume_item_id: 0,
+            consume_item_count: 0,
+            summon_npc_template_id: 0,
+            summon_item_id: 0,
+            summon_item_count: 0,
+            is_corpse_target: false,
+            launch_at_ms: None,
+            launched: true,
+            land_at_ms,
+            cool_end_ms: land_at_ms,
+            landed: false,
+            is_item_skill: false,
+            weapon_self_id: 0,
+        };
+        let out_contains_text = |cmds: &[OutboundCmd], needle: &str| {
+            let needle_bytes: Vec<u8> = needle.encode_utf16().flat_map(u16::to_le_bytes).collect();
+            cmds.iter().any(|cmd| match cmd {
+                OutboundCmd::Send(_, data) => {
+                    data.windows(needle_bytes.len()).any(|w| w == needle_bytes.as_slice())
+                }
+                _ => false,
+            })
+        };
+        let now_cast = state.wall_clock.now_ms();
+        // Unregistered caster rejected through `tick_player_skill_cast` (0 door damage).
+        let hp_unreg = state.npc_world.siege_runtime.doors[&door_oid].hp;
+        out.clear();
+        state.sessions.get_mut(&3).unwrap().combat.active_cast = Some(make_hammer_cast(now_cast));
+        super::skills::tick_player_skill_cast(&runtime.world_data, &runtime.store, &mut state, 3, outsider_id as u32, true, now_cast + 1, &mut out);
+        assert_eq!(state.npc_world.siege_runtime.doors[&door_oid].hp, hp_unreg);
+        assert!(state.sessions[&3].combat.active_cast.is_none());
+        assert!(out_contains_text(&out, "registered siege golem"), "expected golem rejection message");
+        // Registered siege golem applies real door damage through `tick_player_skill_cast`.
+        let golem_oid = 995_001_u32;
+        state.npc_world.summons.insert(
+            golem_oid,
+            super::summon::SummonState::new_servitor(
+                outsider_id,
+                13,
+                super::summon::SummonControlMode::Idle,
+                false,
+                60_000,
+                60_000,
+                1000,
+                1000,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+            ),
+        );
+        assert!(register_siege_golem(&mut state, golem_oid, outsider_id, 13));
+        let hp_before_hammer = state.npc_world.siege_runtime.doors[&door_oid].hp;
+        out.clear();
+        state.sessions.get_mut(&3).unwrap().combat.active_cast = Some(make_hammer_cast(now_cast + 10));
+        super::skills::tick_player_skill_cast(&runtime.world_data, &runtime.store, &mut state, 3, outsider_id as u32, true, now_cast + 11, &mut out);
+        assert!(state.npc_world.siege_runtime.doors[&door_oid].hp < hp_before_hammer);
+        // LoS-blocked 4079 is rejected at cast start AND landing.
+        let door_pos = state.npc_world.siege_runtime.doors[&door_oid].clone();
+        let (dx, dy, dz) = (door_pos.x.round() as i32, door_pos.y.round() as i32, door_pos.z.round() as i32);
+        let wall_x = dx - 128;
+        let rx = l2_geodata_core::region_x_of(dx);
+        let ry = l2_geodata_core::region_y_of(dy);
+        let (ridx, rbytes) = super::super::geodata::NativeGeodata::test_region_with_wall_block(
+            dz as i16,
+            (dz + 500) as i16,
+            wall_x,
+            dy,
+        );
+        state.geodata.register_test_region(rx, ry, ridx, rbytes).unwrap();
+        let _ = state.hot_world.set_position(outsider_id as u32, (dx - 256) as f32, dy as f32, dz as f32);
+        assert_eq!(
+            validate_siege_skill_target(&runtime.world_data, &runtime.store, &mut state, 3, 4079, door_oid),
+            Err("Cannot see target door.")
+        );
+        let hp_before_los_block = state.npc_world.siege_runtime.doors[&door_oid].hp;
+        out.clear();
+        state.sessions.get_mut(&3).unwrap().combat.active_cast = Some(make_hammer_cast(now_cast + 20));
+        super::skills::tick_player_skill_cast(&runtime.world_data, &runtime.store, &mut state, 3, outsider_id as u32, true, now_cast + 21, &mut out);
+        assert_eq!(state.npc_world.siege_runtime.doors[&door_oid].hp, hp_before_los_block);
+        assert!(out_contains_text(&out, "Cannot see target door."), "expected LoS rejection message");
+    }
+
+    #[test]
+    fn siege_info_attacker_and_defender_lists_emit_c4_wire_and_reject_invalid_castle() {
+        use l2_c4_protocol::PacketReader;
+
+        let (_dir, runtime) = super::clan::tests::setup_clan_runtime("siege_wire_2c4b");
+        let mut state = runtime.state.lock().unwrap();
+        let owner_lead = super::clan::tests::spawn_clan_player(&runtime, &mut state, 1, "headless_sw1", "SiegeOwner", 50);
+        let att_lead = super::clan::tests::spawn_clan_player(&runtime, &mut state, 2, "headless_sw2", "SiegeAtt", 50);
+        let def_lead = super::clan::tests::spawn_clan_player(&runtime, &mut state, 3, "headless_sw3", "SiegeDef", 50);
+        let (owner_clan, att_clan, def_clan) = {
+            let mut st = runtime.store.lock().unwrap();
+            let c1 = st.create_clan("OwnerClan", owner_lead).unwrap();
+            let c2 = st.create_clan("AttClan", att_lead).unwrap();
+            let c3 = st.create_clan("DefClan", def_lead).unwrap();
+            (c1.id, c2.id, c3.id)
+        };
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = owner_clan;
+        let castle_id = 1_u32;
+        if !state.sim.sieges.iter().any(|c| c.id == castle_id) {
+            state.sim.sieges.push(CastleState {
+                id: castle_id,
+                name: "Gludio".to_string(),
+                starts_at: 1_700_000_000_000,
+                ends_at: 1_700_007_200_000,
+                active: false,
+                owner_clan_id: Some(owner_clan),
+                attacker_clan_id: None,
+                tax_percent: 5,
+                treasury: 0,
+                registrations: vec![
+                    (att_clan, "attacker".to_string()),
+                    (def_clan, "defender".to_string()),
+                ],
+                score: 0.0,
+                herald_x: 0,
+                herald_y: 0,
+                herald_z: 0,
+                interval_ms: 0,
+                lead_ms: 0,
+                duration_ms: 7_200_000,
+                route: None,
+                route_requested: false,
+            });
+        } else if let Some(c) = state.sim.sieges.iter_mut().find(|c| c.id == castle_id) {
+            c.owner_clan_id = Some(owner_clan);
+            c.registrations = vec![
+                (att_clan, "attacker".to_string()),
+                (def_clan, "defender".to_string()),
+            ];
+            c.active = false;
+        }
+        let bodies_for = |cmds: &[OutboundCmd], cid: u64| -> Vec<Vec<u8>> {
+            cmds.iter()
+                .filter_map(|cmd| match cmd {
+                    OutboundCmd::Send(id, f) if *id == cid => {
+                        l2_c4_protocol::unframe_body(f).ok().map(|b| b.to_vec())
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+
+        // SiegeInfo (0xc9): owner sees is_owner=1 with real clan/leader names.
+        let mut out = Vec::new();
+        runtime.on_request_castle_siege_info(&mut state, 1, castle_id as i32, &mut out);
+        let c9 = bodies_for(&out, 1).into_iter().find(|b| b.first() == Some(&0xc9)).expect("0xc9");
+        let mut r = PacketReader::new(&c9);
+        assert_eq!((r.read_d().unwrap(), r.read_d().unwrap(), r.read_d().unwrap()), (1, 1, owner_clan as i32));
+        assert_eq!(r.read_s().unwrap(), "OwnerClan");
+        assert_eq!(r.read_s().unwrap(), "SiegeOwner");
+        assert_eq!(c9.len() % 8, 0);
+
+        // SiegeAttackerList (0xca): carries AttClan.
+        out.clear();
+        runtime.on_request_castle_siege_attacker_list(&mut state, 2, castle_id as i32, &mut out);
+        let ca = bodies_for(&out, 2).into_iter().find(|b| b.first() == Some(&0xca)).expect("0xca");
+        let mut r = PacketReader::new(&ca);
+        assert_eq!((r.read_d().unwrap(), r.read_d().unwrap(), r.read_d().unwrap(), r.read_d().unwrap(), r.read_d().unwrap(), r.read_d().unwrap()), (1, 1, 1, 0, 1, 1));
+        assert_eq!(r.read_d().unwrap(), att_clan as i32);
+        assert_eq!(r.read_s().unwrap(), "AttClan");
+        assert_eq!(r.read_s().unwrap(), "SiegeAtt");
+        assert_eq!(ca.len() % 8, 0);
+
+        // SiegeDefenderList (0xcb): owner (type 1) + approved defender (type 2).
+        out.clear();
+        runtime.on_request_castle_siege_defender_list(&mut state, 1, castle_id as i32, &mut out);
+        let cb = bodies_for(&out, 1).into_iter().find(|b| b.first() == Some(&0xcb)).expect("0xcb");
+        let mut r = PacketReader::new(&cb);
+        assert_eq!((r.read_d().unwrap(), r.read_d().unwrap(), r.read_d().unwrap(), r.read_d().unwrap(), r.read_d().unwrap(), r.read_d().unwrap()), (1, 1, 1, 0, 2, 2));
+        assert_eq!(r.read_d().unwrap(), owner_clan as i32);
+        assert_eq!(r.read_s().unwrap(), "OwnerClan");
+        let _ = (r.read_s().unwrap(), r.read_d().unwrap(), r.read_d().unwrap());
+        assert_eq!(r.read_d().unwrap(), 1);
+        let _ = (r.read_d().unwrap(), r.read_s().unwrap(), r.read_s().unwrap(), r.read_d().unwrap());
+        assert_eq!(r.read_d().unwrap(), def_clan as i32);
+        assert_eq!(r.read_s().unwrap(), "DefClan");
+        let _ = (r.read_s().unwrap(), r.read_d().unwrap(), r.read_d().unwrap());
+        assert_eq!(r.read_d().unwrap(), 2);
+        assert_eq!(cb.len() % 8, 0);
+
+        // Negative control: invalid castle id rejected with ActionFailed (0x25).
+        out.clear();
+        runtime.on_request_castle_siege_info(&mut state, 1, 999, &mut out);
+        assert!(bodies_for(&out, 1).iter().any(|b| b.first() == Some(&0x25)));
+        out.clear();
+        runtime.on_request_castle_siege_attacker_list(&mut state, 1, -1, &mut out);
+        assert!(bodies_for(&out, 1).iter().any(|b| b.first() == Some(&0x25)));
+        out.clear();
+        runtime.on_request_castle_siege_defender_list(&mut state, 1, 999, &mut out);
+        assert!(bodies_for(&out, 1).iter().any(|b| b.first() == Some(&0x25)));
     }
 }

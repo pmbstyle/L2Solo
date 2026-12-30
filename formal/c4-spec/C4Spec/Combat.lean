@@ -75,6 +75,28 @@ def hitLands (accuracy evasion : Rat) (zDiff : Rat)
     (behind front night : Bool) (roll : Rat) : Bool :=
   decide (hitChance accuracy evasion zDiff behind front night ≥ roll)
 
+/-- C4 positional hit multiplier: behind `1.3`, front `1.0`, side `1.2`. -/
+def hitLocBonus (behind front : Bool) : Rat :=
+  if behind then 13 / 10 else if front then 1 else 6 / 5
+
+/-- C4 elevation hit multiplier on `dz = target_z - actor_z`. -/
+def hitHeightBonus (dz : Rat) : Rat :=
+  if dz ≤ -1100 then 0
+  else if dz ≤ -300 then (dz * (1 / 8) + 75 / 2) / 100 + 1
+  else if dz ≤ 100 then 1
+  else if dz ≤ 500 then (dz * (-1 / 4) + 25) / 100 + 1
+  else 0
+
+/-- C4 hit-chance cube-root radicand `max(0, (evasion - 23.595812471552115 - accuracy) * -26811.9)`. -/
+def hitCurveArg (accuracy evasion : Rat) : Rat :=
+  max 0 ((evasion - (23595812471552115 / 1000000000000000) - accuracy) * (-268119 / 10))
+
+/-- C4 hit probability parameterized by `cbrtArg = cbrt(hitCurveArg accuracy evasion)`
+(abstract over `Rat`, matching `magicRawDamage`'s `sqrtBoosted`), with positional
+and elevation bonuses, no global night penalty, and `[30%, 98%]` clamps. -/
+def hitChanceC4 (cbrtArg : Rat) (dz : Rat) (behind front : Bool) : Rat :=
+  clampRat (hitHeightBonus dz * hitLocBonus behind front * (cbrtArg + 5)) 30 98 / 100
+
 /-! ## Shield block (`hit.shield_block`) -/
 
 inductive ShieldOutcome where
@@ -333,13 +355,15 @@ def legacyResolvePhysicalSkill (pAtk : Rat) (pAtkRnd : Nat) (pDef shieldPDef : R
 /-- Integer percent conversion for `reflectDam` (runtime `js_round_i32(pct).max(0)`). -/
 def reflectPctInt (pct : Rat) : Nat := (max 0 (jsRound pct)).toNat
 
-/-- Hot `melee_reflection_split(damage, percent, maxHp, bow)` over Nat. -/
+/-- Hot `melee_reflection_split(damage, percent, maxHp, bow)` over Nat:
+additive Damage Shield reflection keeps full `damage` on the target while
+reflecting `min(min(damage, damage * percent / 100), maxHp)` (0 for bow/zero pct/zero damage). -/
 def reflectionSplit (damage percent maxHp : Nat) (bow : Bool) : Nat × Nat :=
   if bow ∨ percent = 0 ∨ damage = 0 then (damage, 0)
   else
     let redirected := reflectionRedirect damage percent
     let reflected := min redirected maxHp
-    (damage - redirected, reflected)
+    (damage, reflected)
 
 /-! ## Overhit capture state machine (`damage.overhit_capture`) -/
 

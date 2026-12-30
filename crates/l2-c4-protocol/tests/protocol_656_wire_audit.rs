@@ -62,21 +62,6 @@ fn assert_checksum_padding(buf: &[u8], r: &PacketReader<'_>) {
     );
 }
 
-fn assert_no_checksum_padding(buf: &[u8], r: &PacketReader<'_>) {
-    assert_eq!(
-        buf.len() % 4,
-        0,
-        "finish(false) length must be 4k, got {}",
-        buf.len()
-    );
-    let rem = r.remaining();
-    assert!(rem <= 3, "expected 0..=3 trailing pad bytes, got {rem}");
-    assert!(
-        buf[buf.len() - rem..].iter().all(|&b| b == 0),
-        "trailing pad bytes must be zero"
-    );
-}
-
 fn read_u16_le(r: &mut PacketReader<'_>) -> u16 {
     u16::from_le_bytes(r.read_h().unwrap().to_le_bytes())
 }
@@ -315,7 +300,7 @@ fn char_info_0x03_npc_info_0x16_and_pet_info_0xb1_exact_c4_656_layouts() {
     }
     pi[0] = 2;
     pi[2] = 12_077;
-    pi[38] = 40_000; // rideable overflow -> clamp to i16::MAX
+    pi[38] = 40_000; // rideable encoded as full i32 (no i16 clamp)
     let pbuf = encode_pet_info(&pi, 10.0, 20.0, "Wolf", "Master");
     let mut pr = PacketReader::new(&pbuf);
     assert_eq!(pr.opcode(), Some(0xb1));
@@ -353,9 +338,8 @@ fn char_info_0x03_npc_info_0x16_and_pet_info_0xb1_exact_c4_656_layouts() {
     assert_eq!(pr.read_d().unwrap(), pi[8]);
     assert_eq!(pr.read_d().unwrap(), pi[7]);
     assert_eq!(pr.read_d().unwrap(), 0);
-    assert_eq!(pr.read_h().unwrap(), i16::MAX, "PetInfo rideable clamped");
+    assert_eq!(pr.read_d().unwrap(), 40_000, "PetInfo rideable");
     assert_eq!(pr.read_c().unwrap(), 0);
-    assert_eq!(pr.read_h().unwrap(), 0);
     assert_eq!(pr.read_c().unwrap(), 0);
     assert_eq!(pr.read_d().unwrap(), 0);
     assert_eq!(pr.read_d().unwrap(), 0);
@@ -428,9 +412,11 @@ fn combat_status_skill_and_effect_packets_exact_c4_656_layouts() {
     let msu = encode_skill_started(10, 20, 1177, 2, 1500, 3000, 100, 200, 300);
     let mut mr = PacketReader::new(&msu);
     assert_eq!(mr.opcode(), Some(0x48));
-    for expected in [10, 20, 1177, 2, 1500, 3000, 100, 200, 300, 0] {
+    for expected in [10, 20, 1177, 2, 1500, 3000, 100, 200, 300] {
         assert_eq!(mr.read_d().unwrap(), expected);
     }
+    assert_eq!(mr.read_h().unwrap(), 0);
+    assert_eq!(mr.read_h().unwrap(), 0);
     assert_checksum_padding(&msu, &mr);
 
     let msl = encode_magic_skill_launched(10, 1177, 2, &[20, 21]);
@@ -640,25 +626,24 @@ fn party_pledge_and_door_packets_exact_c4_656_layouts() {
         assert_eq!(cir.read_d().unwrap(), expected);
     }
     assert_eq!(cir.read_s().unwrap(), "AllyA");
-    assert_eq!((cir.read_d().unwrap(), cir.read_d().unwrap()), (400, 0));
+    assert_eq!(
+        (
+            cir.read_d().unwrap(),
+            cir.read_d().unwrap(),
+            cir.read_d().unwrap(),
+        ),
+        (400, 0, 0)
+    );
     assert_checksum_padding(&cl_info, &cir);
 
-    let door_bare = encode_door_info(7001, 19160001, false, true, 0, 0);
-    let mut dbr = PacketReader::new(&door_bare);
-    assert_eq!(dbr.opcode(), Some(0x4c));
+    let door = encode_door_info(7001, 19160001);
+    let mut dr = PacketReader::new(&door);
+    assert_eq!(dr.opcode(), Some(0x4c));
     assert_eq!(
-        (dbr.read_d().unwrap(), dbr.read_d().unwrap()),
+        (dr.read_d().unwrap(), dr.read_d().unwrap()),
         (7001, 19160001)
     );
-    assert_checksum_padding(&door_bare, &dbr);
-
-    let door_open = encode_door_info(7001, 19160001, true, true, 10000, 9000);
-    let mut dor = PacketReader::new(&door_open);
-    assert_eq!(dor.opcode(), Some(0x4c));
-    for expected in [7001, 19160001, 1, 1, 0, 10000, 9000, 0, 0] {
-        assert_eq!(dor.read_d().unwrap(), expected);
-    }
-    assert_checksum_padding(&door_open, &dor);
+    assert_checksum_padding(&door, &dr);
 
     let door_closed = encode_door_status_update(7001, false, 3, true, 19160001, 10000, 7000);
     let mut dcr = PacketReader::new(&door_closed);
@@ -1019,14 +1004,13 @@ fn ex_0xfe_packets_and_olympiad_module_parity() {
     );
     assert_checksum_padding(&ass, &r);
 
-    let fs = encode_ex_fishing_start(1, 2, 10, 20, 30, true);
+    let fs = encode_ex_fishing_start(1, 2, 10, 20, 30);
     let mut fsr = PacketReader::new(&fs);
     assert_eq!(fsr.opcode(), Some(0xfe));
     assert_eq!(fsr.read_h().unwrap(), 0x13);
     for expected in [1, 2, 10, 20, 30] {
         assert_eq!(fsr.read_d().unwrap(), expected);
     }
-    assert_eq!(fsr.read_c().unwrap(), 1);
     assert_checksum_padding(&fs, &fsr);
 
     let fe = encode_ex_fishing_end(1, false);
@@ -1038,7 +1022,7 @@ fn ex_0xfe_packets_and_olympiad_module_parity() {
     );
     assert_checksum_padding(&fe, &fer);
 
-    let fsc = encode_ex_fishing_start_combat(1, 60, 500, 1, 2, true);
+    let fsc = encode_ex_fishing_start_combat(1, 60, 500, 1, 2);
     let mut fscr = PacketReader::new(&fsc);
     assert_eq!(fscr.opcode(), Some(0xfe));
     assert_eq!(
@@ -1051,12 +1035,12 @@ fn ex_0xfe_packets_and_olympiad_module_parity() {
         (0x15, 1, 60, 500)
     );
     assert_eq!(
-        (fscr.read_c().unwrap(), fscr.read_c().unwrap(), fscr.read_c().unwrap()),
-        (1, 2, 1)
+        (fscr.read_c().unwrap(), fscr.read_c().unwrap()),
+        (1, 2)
     );
     assert_checksum_padding(&fsc, &fscr);
 
-    let fhr = encode_ex_fishing_hp_regen(1, 55, 420, 1, 1, 2, 0, 1);
+    let fhr = encode_ex_fishing_hp_regen(1, 55, 420, 1, 1, 2, 0);
     let mut fhrr = PacketReader::new(&fhr);
     assert_eq!(fhrr.opcode(), Some(0xfe));
     assert_eq!(
@@ -1074,9 +1058,8 @@ fn ex_0xfe_packets_and_olympiad_module_parity() {
             fhrr.read_c().unwrap(),
             fhrr.read_c().unwrap(),
             fhrr.read_d().unwrap(),
-            fhrr.read_c().unwrap()
         ),
-        (1, 1, 2, 0, 1)
+        (1, 1, 2, 0)
     );
     assert_checksum_padding(&fhr, &fhrr);
 
@@ -1089,7 +1072,7 @@ fn ex_0xfe_packets_and_olympiad_module_parity() {
     }
     assert_checksum_padding(&smc, &smcr);
 
-    // Manor ExShowSeedSetting (0xfe:0x1f) & ExShowCropSetting (0xfe:0x20) intentionally use finish(false).
+    // Manor ExShowSeedSetting (0xfe:0x1f) & ExShowCropSetting (0xfe:0x20) use finish(true) checksum padding.
     let seed = encode_ex_show_seed_setting(
         1,
         &[SeedSettingEntry {
@@ -1122,12 +1105,12 @@ fn ex_0xfe_packets_and_olympiad_module_parity() {
             seedr.read_c().unwrap(),
             seedr.read_d().unwrap()
         ),
-        (5016, 10, 1, 1864, 2, 1865)
+        (5016, 10, 1, 1864, 1, 1865)
     );
     for expected in [1000, 100, 60, 1000, 50, 120, 60, 130] {
         assert_eq!(seedr.read_d().unwrap(), expected);
     }
-    assert_no_checksum_padding(&seed, &seedr);
+    assert_checksum_padding(&seed, &seedr);
 
     let crop = encode_ex_show_crop_setting(
         2,
@@ -1163,7 +1146,7 @@ fn ex_0xfe_packets_and_olympiad_module_parity() {
             cropr.read_c().unwrap(),
             cropr.read_d().unwrap()
         ),
-        (5068, 10, 1, 1864, 2, 1865)
+        (5068, 10, 1, 1864, 1, 1865)
     );
     for expected in [500, 200, 120, 2000, 20, 220] {
         assert_eq!(cropr.read_d().unwrap(), expected);
@@ -1173,7 +1156,7 @@ fn ex_0xfe_packets_and_olympiad_module_parity() {
         (cropr.read_d().unwrap(), cropr.read_d().unwrap(), cropr.read_c().unwrap()),
         (30, 230, 2)
     );
-    assert_no_checksum_padding(&crop, &cropr);
+    assert_checksum_padding(&crop, &cropr);
 
     assert_eq!(
         encode_ex_olympiad_user_info(1, 77, "Champ", 88, 1500, 2000, 400, 600),
@@ -1261,7 +1244,21 @@ fn framing_xor_roundtrip_and_key_game_request_decoders() {
     assert_eq!(body, payload);
     assert_eq!(framer.push_chunk(&[0x01, 0x00], &mut extracted), Err(1));
 
-    let mut get_off = vec![0x5d];
+    let mut get_on = vec![0x42];
+    for v in [10i32, 20, 30, 40] {
+        get_on.extend_from_slice(&v.to_le_bytes());
+    }
+    assert!(matches!(
+        decode_game_request(&get_on),
+        Ok(GameRequest::GetOnVehicle {
+            vehicle_id: 10,
+            loc_x: 20,
+            loc_y: 30,
+            loc_z: 40
+        })
+    ));
+
+    let mut get_off = vec![0x43];
     for v in [10i32, 20, 30, 40] {
         get_off.extend_from_slice(&v.to_le_bytes());
     }
@@ -1274,6 +1271,24 @@ fn framing_xor_roundtrip_and_key_game_request_decoders() {
             loc_z: 40
         })
     ));
+
+    let mut mv_v = vec![0x5c];
+    for v in [10i32, 20, 30, 40, 50, 60, 70] {
+        mv_v.extend_from_slice(&v.to_le_bytes());
+    }
+    assert!(matches!(
+        decode_game_request(&mv_v),
+        Ok(GameRequest::MoveToLocationInVehicle {
+            vehicle_id: 10,
+            dst_x: 20,
+            dst_y: 30,
+            dst_z: 40,
+            orig_x: 50,
+            orig_y: 60,
+            orig_z: 70
+        })
+    ));
+    assert!(decode_game_request(&mv_v[..17]).is_err());
 
     let mut stop_v = vec![0x5d];
     for v in [10i32, 20, 30, 40, 50] {
@@ -1289,6 +1304,21 @@ fn framing_xor_roundtrip_and_key_game_request_decoders() {
             head: 50
         })
     ));
+    assert!(decode_game_request(&stop_v[..17]).is_err());
+
+    let mut ex_lead = vec![0xd0];
+    ex_lead.extend_from_slice(&4u16.to_le_bytes());
+    for ch in "Lead".encode_utf16().chain(std::iter::once(0)) {
+        ex_lead.extend_from_slice(&ch.to_le_bytes());
+    }
+    assert!(matches!(
+        decode_game_request(&ex_lead),
+        Ok(GameRequest::ChangePartyLeader { ref name }) if name == "Lead"
+    ));
+    assert_eq!(
+        decode_game_request(&[0xee, b'L', 0, 0, 0]),
+        Err(RequestDecodeError::UnknownOpcode(0xee))
+    );
 
     let mut ex_ass = vec![0xd0];
     ex_ass.extend_from_slice(&5i16.to_le_bytes());

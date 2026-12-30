@@ -184,7 +184,8 @@ pub struct GeneralConfig {
     /// as absent and falls back to `questRewardRate` (pre-cutover JS
     /// `numberOr('')` instead falls back to 1; see the gap report).
     pub quest_adena_rate: Option<f64>,
-    /// `[General] pkDeathDropChance`: C4 `KarmaRateDrop` roll (0..=1, default 0.7).
+    /// `[General] pkDeathDropChance`: C4 global PK death-drop gate (0..=1, default 1.0;
+    /// each eligible item rolls its own karma-scaled C4 rate).
     pub pk_death_drop_chance: f64,
     /// `[General] playerRateDrop`: non-karma NPC-kill item drop chance % (0..=100, default 1).
     pub player_rate_drop: f64,
@@ -233,7 +234,7 @@ impl Default for GeneralConfig {
             quest_exp_rate: None,
             quest_sp_rate: None,
             quest_adena_rate: None,
-            pk_death_drop_chance: 0.7,
+            pk_death_drop_chance: l2_cold_world_core::pk_drop::C4_PK_DROP_DEFAULT_CHANCE,
             player_rate_drop: l2_c4_rules_core::DEFAULT_PLAYER_RATE_DROP_PCT,
             player_drop_limit: l2_c4_rules_core::DEFAULT_PLAYER_DROP_LIMIT,
             newbie_reward_policy: "strict".to_string(),
@@ -243,7 +244,7 @@ impl Default for GeneralConfig {
             auto_learn_skills: false,
             auto_class_master: false,
             pet_feed_interval_ms: 10_000,
-            pet_starvation_grace_ms: 60_000,
+            pet_starvation_grace_ms: 300_000,
             pet_corpse_vanish_ms: l2_c4_rules_core::pet_rules::PET_CORPSE_VANISH_MS,
             epoch_offset_ms: 0,
         }
@@ -443,7 +444,7 @@ impl Default for SiegesConfig {
             registration_lead_minutes: 1440.0,
             duration_minutes: 120.0,
             castle_first_start_at: BTreeMap::new(),
-            door_hp_scale: 1.0,
+            door_hp_scale: l2_siege_core::rules::DEFAULT_SIEGE_DOOR_HP_SCALE,
             seal_cast_ms: 0,
         }
     }
@@ -1055,9 +1056,10 @@ fn build_server_config(
             value: v.to_string(),
             reason: err.to_string(),
         })?;
-        // Mirror `PkDropPolicy.dropChance`: out-of-range/non-finite values fall
-        // back to the C4 default 0.7 instead of disabling the roll.
-        cfg.general.pk_death_drop_chance = l2_cold_world_core::pk_drop::pk_drop_configured_chance(parsed);
+        // Canonical C4: out-of-range/non-finite values fall back to 1.0 so each
+        // eligible item rolls its own karma-scaled C4 rate.
+        cfg.general.pk_death_drop_chance =
+            l2_cold_world_core::pk_drop::c4_pk_drop_configured_chance(parsed);
     }
     if let Some(v) = get_opt(ini, "General", "showMonsterLevel") {
         cfg.general.show_monster_level = parse_bool("General", "showMonsterLevel", v)?;
@@ -1571,7 +1573,7 @@ mod tests {
         assert_eq!(cfg.general.resolved_quest_sp_rate(), 1.0);
         assert_eq!(cfg.general.quest_adena_rate, None);
         assert_eq!(cfg.general.resolved_quest_adena_rate(), 1.0);
-        assert_eq!(cfg.general.pk_death_drop_chance, 0.7);
+        assert_eq!(cfg.general.pk_death_drop_chance, 1.0);
 
         assert_eq!(
             cfg.storage.db_path,
@@ -1659,8 +1661,8 @@ mod tests {
         assert_eq!(cfg.general.resolved_quest_sp_rate(), 4.0);
         assert_eq!(cfg.general.quest_adena_rate, Some(5.0));
         assert_eq!(cfg.general.resolved_quest_adena_rate(), 5.0);
-        // PkDropPolicy.dropChance: out-of-range config falls back to 0.7.
-        assert_eq!(cfg.general.pk_death_drop_chance, 0.7);
+        // Canonical C4: out-of-range config falls back to 1.0.
+        assert_eq!(cfg.general.pk_death_drop_chance, 1.0);
 
         // Blank questAdenaRate is treated as absent by get_opt and falls back
         // to questRewardRate (JS numberOr('') would fall back to 1 instead;
@@ -1682,7 +1684,7 @@ mod tests {
         assert_eq!(default_cfg.resolved_quest_exp_rate(), 1.0);
         assert_eq!(default_cfg.resolved_quest_sp_rate(), 1.0);
         assert_eq!(default_cfg.resolved_quest_adena_rate(), 1.0);
-        assert_eq!(default_cfg.pk_death_drop_chance, 0.7);
+        assert_eq!(default_cfg.pk_death_drop_chance, 1.0);
         let _ = fs::remove_dir_all(&dir);
     }
 

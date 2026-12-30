@@ -11684,7 +11684,7 @@
   {
     "selfId": 6528,
     "template": {
-      "kind": "Other.None",
+      "kind": "Other.Lure",
       "name": "Event bait",
       "class1": 4,
       "class2": 5,

@@ -1289,7 +1289,8 @@ fn aggro_detection(vector: &Value) -> Outcome {
             "maxRange": max_range,
             "zTolerance": NORMAL_AGGRO_MAX_Z as i64,
             "scanRadius": AGGRO_SCAN_RADIUS as i64,
-            "spawnGraceMs": SPAWN_AGGRO_DELAY_MS as i64,
+            "spawnGraceMinMs": SPAWN_AGGRO_DELAY_MIN_MS as i64,
+            "spawnGraceMaxMs": SPAWN_AGGRO_DELAY_MAX_MS as i64,
             "silentGuardRadius": SILENT_SIEGE_GUARD_RADIUS as i64,
             "townGuardRadius": TOWN_GUARD_AGGRO_RADIUS as i64,
         });
@@ -1889,21 +1890,27 @@ fn aggro_hate_table(vector: &Value) -> Outcome {
 
 fn aggro_spawn_grace(vector: &Value) -> Outcome {
     use l2_hot_world_core::*;
-    // Mirrors l2-server::game_server::npc_world::SPAWN_AGGRO_DELAY_MS
-    // (pub(super) there, so not importable from a dependency crate). The pure
-    // sweep_aggro consumes an absolute eligibility timestamp, so the adapter
-    // supplies the C4 10-second spawn-grace parameter to the engine.
-    const SPAWN_AGGRO_DELAY_MS: u64 = 10_000;
     let Some(inputs) = inputs_of(vector) else {
         return Outcome::Unsupported("missing inputs".to_string());
     };
     let Some(expected) = expected_of(vector) else {
         return Outcome::Unsupported("missing expected".to_string());
     };
-    let (Some(spawn_at), Some(now)) = (u(inputs, "spawnAt"), u(inputs, "now")) else {
-        return Outcome::Unsupported("aggro.spawn_grace: missing spawnAt/now".to_string());
+    let (Some(spawn_at), Some(now), Some(roll)) =
+        (u(inputs, "spawnAt"), u(inputs, "now"), u(inputs, "roll"))
+    else {
+        return Outcome::Unsupported("aggro.spawn_grace: missing spawnAt/now/roll".to_string());
     };
-    let eligible_at = spawn_at.saturating_add(SPAWN_AGGRO_DELAY_MS);
+    let roll_u32 = match u32::try_from(roll) {
+        Ok(r) if r < SPAWN_AGGRO_DELAY_BUCKETS => r,
+        _ => {
+            return Outcome::Unsupported(format!(
+                "aggro.spawn_grace: roll out of range 0..{SPAWN_AGGRO_DELAY_BUCKETS}: {roll}"
+            ));
+        }
+    };
+    let delay_ms = sample_spawn_aggro_delay_ms(roll_u32);
+    let eligible_at = spawn_at.saturating_add(delay_ms);
     let mut engine = match HotWorldEngine::new(1024.0) {
         Ok(e) => e,
         Err(e) => return Outcome::Unsupported(format!("HotWorldEngine::new: {e}")),
@@ -1958,7 +1965,7 @@ fn aggro_spawn_grace(vector: &Value) -> Outcome {
     }
     let pairs = engine.sweep_aggro(now, 1200.0, 400.0, 250.0);
     let eligible = pairs.iter().any(|&(a, n)| a == actor_id && n == npc_id);
-    finish_actual(expected, &json!({"eligible": eligible}))
+    finish_actual(expected, &json!({"delayMs": delay_ms, "eligible": eligible}))
 }
 
 // ---------------------------------------------------------------------------
@@ -3504,6 +3511,8 @@ fn spawn_catalogue_audit() -> Result<&'static Value, String> {
 struct WaterZonesDoc {
     source: String,
     revision: String,
+    c4_elevation_adjusted: bool,
+    elevation_revision_note: Option<String>,
     zones: Vec<l2_world_data::zones::WaterZone>,
     n_poly_count: u64,
     cuboid_count: u64,
@@ -3547,6 +3556,11 @@ fn water_zones_doc() -> Result<&'static WaterZonesDoc, String> {
         let revision = s(&doc, "revision")
             .ok_or_else(|| "c4_water_zones.json missing revision".to_string())?
             .to_string();
+        let c4_elevation_adjusted = doc
+            .get("c4ElevationAdjusted")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let elevation_revision_note = s(&doc, "elevationRevisionNote").map(str::to_string);
         let raw_zones = doc
             .get("zones")
             .and_then(Value::as_array)
@@ -3564,6 +3578,8 @@ fn water_zones_doc() -> Result<&'static WaterZonesDoc, String> {
         Ok(WaterZonesDoc {
             source,
             revision,
+            c4_elevation_adjusted,
+            elevation_revision_note,
             zones,
             n_poly_count,
             cuboid_count,
@@ -3696,16 +3712,18 @@ fn zone_water_underwater(vector: &Value) -> Outcome {
             Ok(d) => d,
             Err(err) => return Outcome::Unsupported(format!("zone.water_underwater: {err}")),
         };
-        return finish_actual(
-            expected,
-            &json!({
-                "zones": doc.zones.len(),
-                "nPoly": doc.n_poly_count,
-                "cuboid": doc.cuboid_count,
-                "source": doc.source,
-                "revision": doc.revision,
-            }),
-        );
+        let mut actual = json!({
+            "zones": doc.zones.len(),
+            "nPoly": doc.n_poly_count,
+            "cuboid": doc.cuboid_count,
+            "source": doc.source,
+            "revision": doc.revision,
+            "c4ElevationAdjusted": doc.c4_elevation_adjusted,
+        });
+        if let Some(note) = &doc.elevation_revision_note {
+            actual["elevationRevisionNote"] = json!(note);
+        }
+        return finish_actual(expected, &actual);
     }
     if let Some(zone_val) = inputs.get("zone") {
         let sample = match parse_water_zone(zone_val) {
@@ -4000,6 +4018,79 @@ fn spawn_grand_boss_respawn(vector: &Value) -> Outcome {
 // spawn.managed_spawns
 // ---------------------------------------------------------------------------
 
+fn parse_and_validate_minion_spawn_rows<F>(
+    rel: &str,
+    raw: &str,
+    has_template: F,
+) -> Result<(usize, usize), String>
+where
+    F: Fn(u32) -> bool,
+{
+    let val: Value = serde_json::from_str(raw).map_err(|e| format!("parse {rel}: {e}"))?;
+    let arr = val
+        .as_array()
+        .ok_or_else(|| format!("{rel}: expected JSON array"))?;
+    let mut unique = std::collections::BTreeSet::new();
+    let mut seen_pairs = std::collections::BTreeSet::new();
+    for (idx, row) in arr.iter().enumerate() {
+        let boss_id = row
+            .get("bossId")
+            .and_then(Value::as_u64)
+            .filter(|&id| id > 0)
+            .and_then(|id| u32::try_from(id).ok())
+            .ok_or_else(|| format!("{rel}[{idx}]: bossId must be a positive u32"))?;
+        let minion_id = row
+            .get("minionId")
+            .and_then(Value::as_u64)
+            .filter(|&id| id > 0)
+            .and_then(|id| u32::try_from(id).ok())
+            .ok_or_else(|| {
+                format!("{rel}[{idx}]: minionId must be a positive u32 (bossId={boss_id})")
+            })?;
+        let min = row
+            .get("min")
+            .and_then(Value::as_u64)
+            .filter(|&n| n >= 1)
+            .ok_or_else(|| {
+                format!("{rel}[{idx}]: min must be >= 1 (bossId={boss_id}, minionId={minion_id})")
+            })?;
+        if row.get("max").and_then(Value::as_u64).is_none_or(|n| n < min) {
+            return Err(format!(
+                "{rel}[{idx}]: max must be >= min ({min}) (bossId={boss_id}, minionId={minion_id})"
+            ));
+        }
+        if !seen_pairs.insert((boss_id, minion_id)) {
+            return Err(format!(
+                "{rel}[{idx}]: duplicate (bossId={boss_id}, minionId={minion_id}) pair"
+            ));
+        }
+        if !has_template(boss_id) {
+            return Err(format!(
+                "{rel}[{idx}]: unknown bossId template {boss_id}"
+            ));
+        }
+        if !has_template(minion_id) {
+            return Err(format!(
+                "{rel}[{idx}]: unknown minionId template {minion_id} (bossId={boss_id})"
+            ));
+        }
+        unique.insert(minion_id);
+    }
+    Ok((arr.len(), unique.len()))
+}
+
+fn read_minion_spawn_rows_and_unique_ids<F>(
+    rel: &str,
+    has_template: F,
+) -> Result<(usize, usize), String>
+where
+    F: Fn(u32) -> bool,
+{
+    let path = d4_repo_root().join(rel);
+    let raw = std::fs::read_to_string(&path).map_err(|e| format!("read {rel}: {e}"))?;
+    parse_and_validate_minion_spawn_rows(rel, &raw, has_template)
+}
+
 fn read_json_array_len_and_unique_minion_ids(rel: &str) -> Result<(usize, usize), String> {
     let path = d4_repo_root().join(rel);
     let raw = std::fs::read_to_string(&path).map_err(|e| format!("read {rel}: {e}"))?;
@@ -4043,14 +4134,17 @@ fn spawn_managed_spawns(vector: &Value) -> Outcome {
             Ok(v) => v,
             Err(err) => return Outcome::Unsupported(format!("spawn.managed_spawns: {err}")),
         };
-        let (gl_rows, gl_unique_minions) = match read_json_array_len_and_unique_minion_ids(
+        let has_template = |id: u32| world_data.npc_templates.contains_key(&id);
+        let (gl_rows, gl_unique_minions) = match read_minion_spawn_rows_and_unique_ids(
             "data/Npcs/Minions/c4_group_leaders.json",
+            has_template,
         ) {
             Ok(v) => v,
             Err(err) => return Outcome::Unsupported(format!("spawn.managed_spawns: {err}")),
         };
-        let (rm_rows, _) = match read_json_array_len_and_unique_minion_ids(
+        let (rm_rows, rm_unique_minions) = match read_minion_spawn_rows_and_unique_ids(
             "data/Npcs/Minions/c4_raid_bosses.json",
+            has_template,
         ) {
             Ok(v) => v,
             Err(err) => return Outcome::Unsupported(format!("spawn.managed_spawns: {err}")),
@@ -4078,6 +4172,7 @@ fn spawn_managed_spawns(vector: &Value) -> Outcome {
             "groupLeaderUniqueMinionIds": gl_unique_minions,
             "raidBossMinionTemplates": rm_tpl_len,
             "raidBossSpawnRows": rm_rows,
+            "raidBossUniqueMinionIds": rm_unique_minions,
             "sealManagedSpawnIds": file_backed_seal,
             "synthesizedSealManagedSpawnIds": synth_seal,
             "allSealManagedSpawnIds": SEAL_MANAGED_SPAWN_IDS,
@@ -4916,10 +5011,11 @@ mod barrier_zone_audit_tests {
                 "grandBossMinions": 9,
                 "ambientSpawns": 27,
                 "groupLeaderMinionTemplates": 76,
-                "groupLeaderSpawnRows": 118,
-                "groupLeaderUniqueMinionIds": 115,
-                "raidBossMinionTemplates": 284,
-                "raidBossSpawnRows": 284,
+                "groupLeaderSpawnRows": 132,
+                "groupLeaderUniqueMinionIds": 127,
+                "raidBossMinionTemplates": 311,
+                "raidBossSpawnRows": 311,
+                "raidBossUniqueMinionIds": 311,
                 "sealManagedSpawnIds": [10283, 10286, 8092, 8126],
                 "synthesizedSealManagedSpawnIds": [8093, 8094, 8113],
                 "allSealManagedSpawnIds": [10283, 10286, 8092, 8093, 8094, 8113, 8126],
@@ -4933,6 +5029,34 @@ mod barrier_zone_audit_tests {
             "expected": { "groupLeaderUniqueMinionIds": 76 }
         });
         assert!(matches!(ms(&ms_bad), Outcome::Fail(_)));
+
+        // Positive + negative controls for minion spawn row validation.
+        let known = |id: u32| matches!(id, 100 | 200 | 201);
+        assert_eq!(
+            parse_and_validate_minion_spawn_rows(
+                "test.json",
+                r#"[{"bossId":100,"minionId":200,"min":1,"max":2},{"bossId":100,"minionId":201,"min":1,"max":1}]"#,
+                known,
+            ),
+            Ok((2, 2))
+        );
+        for (label, raw) in [
+            ("bossId_zero", r#"[{"bossId":0,"minionId":200,"min":1,"max":1}]"#),
+            ("minionId_zero", r#"[{"bossId":100,"minionId":0,"min":1,"max":1}]"#),
+            ("min_zero", r#"[{"bossId":100,"minionId":200,"min":0,"max":1}]"#),
+            ("max_lt_min", r#"[{"bossId":100,"minionId":200,"min":2,"max":1}]"#),
+            (
+                "duplicate_pair",
+                r#"[{"bossId":100,"minionId":200,"min":1,"max":1},{"bossId":100,"minionId":200,"min":1,"max":2}]"#,
+            ),
+            ("unknown_boss", r#"[{"bossId":999,"minionId":200,"min":1,"max":1}]"#),
+            ("unknown_minion", r#"[{"bossId":100,"minionId":999,"min":1,"max":1}]"#),
+        ] {
+            assert!(
+                parse_and_validate_minion_spawn_rows("test.json", raw, known).is_err(),
+                "expected error for case {label}"
+            );
+        }
 
         // Positive control: non-source GoE barrier vector executes and passes.
         let goe_runtime = json!({

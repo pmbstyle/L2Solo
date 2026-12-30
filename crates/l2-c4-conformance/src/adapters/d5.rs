@@ -188,8 +188,8 @@ fn pvp_zone_suppression(vector: &Value) -> Outcome {
         || (gm && !gm_can_drop)
         || (!victim_has_karma && killer_playable && both_clans && either_war);
     // death_karma_wash suppresses the wash for a PvP-zone victim unless the
-    // killer/target actor is a GM (exp 260 washes exactly 1 karma when not suppressed).
-    let karma_wash_suppressed = death_karma_wash(100, 260, victim_pvp && !gm) == 0;
+    // killer/target actor is a GM (exp 260 washes > 0 karma when not suppressed).
+    let karma_wash_suppressed = death_karma_wash(100, 260, 1, victim_pvp && !gm) == 0;
     // death_no_penalty_reason encodes the PvP-zone/siege-participant exemption
     // rule (PvP-zone playable killer outside siege, or siege participant killed
     // by a playable/siege-NPC killer).
@@ -661,7 +661,7 @@ fn party_membership_invariants(vector: &Value) -> Outcome {
                 cmp_i("newLeader", enl, new_leader, &mut diffs);
             }
             // Note: oracle `nativeMissing` is a pre-cutover runtime snapshot tag,
-            // omitted here since C->S `0xee` ChangePartyLeader is now wired.
+            // omitted here since C->S `0xd0:0x0004` ChangePartyLeader is now wired.
             finish(diffs)
         }
         "chat" => {
@@ -915,9 +915,9 @@ fn pvp_config_defaults(vector: &Value) -> Outcome {
         check_town_service_karma_access, PK_KILL_MAX_KARMA, PK_KILL_MIN_KARMA, PVP_FLAG_BLINK_MS,
         PVP_FLAG_MS,
     };
-    use l2_cold_world_core::karma::KARMA_XP_DIVIDER;
+    use l2_cold_world_core::karma::KARMA_INCREASE_BY_LEVEL;
     use l2_cold_world_core::pk_drop::{
-        pk_drop_item_chance, PK_DROP_DEFAULT_CHANCE, PK_DROP_MAX_DROPS, PK_DROP_MIN_PK,
+        pk_drop_karma_item_chance, C4_PK_DROP_DEFAULT_CHANCE, PK_DROP_MAX_DROPS, PK_DROP_MIN_PK,
     };
     use l2_party_core::{is_within_party_reward_radius, PARTY_REWARD_RADIUS};
 
@@ -935,17 +935,18 @@ fn pvp_config_defaults(vector: &Value) -> Outcome {
         "pvpProperties": {
             "MinKarma": PK_KILL_MIN_KARMA,
             "MaxKarma": PK_KILL_MAX_KARMA,
-            "XPDivider": KARMA_XP_DIVIDER,
+            "KarmaWashDivisor": 15,
+            "KarmaWashLevelTableSize": KARMA_INCREASE_BY_LEVEL.len() - 1,
             "PvPVsPvPTime": PVP_FLAG_MS,
             "PvPFlagBlinkTime": PVP_FLAG_BLINK_MS,
             "MinimumPKRequiredToDrop": PK_DROP_MIN_PK,
         },
         "ratesProperties": {
             "KarmaDropLimit": PK_DROP_MAX_DROPS,
-            "KarmaRateDrop": to_pct(PK_DROP_DEFAULT_CHANCE),
-            "KarmaRateDropItem": to_pct(pk_drop_item_chance(false, false)),
-            "KarmaRateDropEquip": to_pct(pk_drop_item_chance(true, false)),
-            "KarmaRateDropEquipWeapon": to_pct(pk_drop_item_chance(true, true)),
+            "KarmaRateDrop": to_pct(C4_PK_DROP_DEFAULT_CHANCE),
+            "KarmaRateDropItem": to_pct(pk_drop_karma_item_chance(3000, false, false, false)),
+            "KarmaRateDropEquip": to_pct(pk_drop_karma_item_chance(3000, true, false, false)),
+            "KarmaRateDropEquipWeapon": to_pct(pk_drop_karma_item_chance(3000, true, true, false)),
         },
         "altSettings": {
             "AltKarmaPlayerCanUseGK": !check_gatekeeper_karma_access(240).refused,

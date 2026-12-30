@@ -9,6 +9,7 @@ description = "Pure-safe AoSoA-16 hot-world simulation, Multi-Rate 32 Hz schedul
 [dependencies]
 l2-spatial-core = { path = "../l2-spatial-core" }
 l2-sim-clock = { path = "../l2-sim-clock" }
+l2-stat-core = { path = "../l2-stat-core" }
 
 [lints]
 workspace = true

@@ -18,16 +18,22 @@ pub mod effects;
 pub mod shots;
 pub mod damage_modifiers;
 pub use effects::{
-    abnormal_mask_for_key, apply_base_stat_mod, can_attack, can_cast, can_move,
-    control_suspend_transition, ControlSuspendOutcome,
+    abnormal_mask_for_key, apply_abnormal_rate_limit, apply_area_damage_mod, apply_base_stat_mod,
+    can_apply_effect, AbnormalResistMods, ATTACK_ATTR_DARK, ATTACK_ATTR_EARTH, ATTACK_ATTR_FIRE,
+    ATTACK_ATTR_HOLY, ATTACK_ATTR_NONE, ATTACK_ATTR_WATER, ATTACK_ATTR_WIND,
+    MAX_ABNORMAL_RATE_LIMITED_PCT,
+    can_attack, can_cast, can_change_hp, can_change_mp, can_fear_flee, can_move,
+    can_preserve_abnormal, control_suspend_transition, ControlSuspendOutcome,
     CUBIC_HEAL_SKILL_ID, CubicActionSpec, MAX_CUBIC_SLOTS, can_take_damage,
     can_use_basic_action, check_effect_displacement, cubic_action_spec, cubic_slots,
-    cubic_slots_capped, fear_flee_destination, included_in_buff_count,
-    life_cubic_heal_chance_pct,
+    cubic_slots_capped, cubic_target_hp_eligible, fear_flee_destination, included_in_buff_count,
+    incoming_blocked_by_debuff_cap,
+    life_cubic_heal_chance_pct, life_cubic_pair_heal_chance_pct,
+    skill_mastery_chance_pct, skill_mastery_duration_ms,
     HP_REGEN_UP_SKILL_IDS, STACK_FAMILY_ORDER_STATS,
     is_effect_active,
     limit_packet_effects, npc_effect_adjusted, ordered_effect_indices, resolve_effect_stack_order,
-    select_slot_evictions, should_persist_effect_all, skill_reflect_allowed, skill_reflects,
+    select_slot_evictions, should_persist_effect_all, skill_reflect_allowed,
     residence_regen_rate,
     EffectImpairments, EffectKind,
     EffectStackMeta, EffectStatModifiers, ABNORMAL_MASK_BLEED, ABNORMAL_MASK_PARALYZE,
@@ -270,8 +276,10 @@ pub fn is_facing(
     attack_angle_facing(degrees, facing_deg - target_deg)
 }
 
-/// Canonical C4 blow land-chance cap (`80%`) for general and rear blows.
+/// Canonical C4 blow land-chance cap (`80%`) for general (non-Backstab) blows.
 pub const BLOW_MAX_LAND_CHANCE_PCT: f64 = 80.0;
+/// Canonical C4 Backstab rear land-chance cap (`100%`).
+pub const BLOW_BACKSTAB_REAR_CAP_PCT: f64 = 100.0;
 /// Canonical C4 Backstab front/side land-chance cap (`3%`).
 pub const BLOW_BACKSTAB_FRONT_SIDE_CAP_PCT: f64 = 3.0;
 /// Canonical C4 shield block rate multiplier against dagger blow skills (`3x`).
@@ -378,17 +386,25 @@ pub fn calc_evasion(level: f64, dex_stat: i32, armor_evasion: f64) -> f64 {
     f64::from(dex_stat.max(0)).sqrt() * 6.0 + level + armor_evasion
 }
 
+/// Unmodified DEX-scaled weapon critical rate in per mille, clamped to `[0, MAX_CRIT_RATE]`.
+/// Non-finite inputs return `0.0`.
 #[inline]
 pub fn calc_critical(dex_stat: i32, weapon_crit: f64) -> f64 {
-    base_stat_mod(STAT_DEX, dex_stat) * weapon_crit
+    let raw = base_stat_mod(STAT_DEX, dex_stat) * weapon_crit;
+    if !raw.is_finite() {
+        0.0
+    } else {
+        raw.clamp(0.0, f64::from(MAX_CRIT_RATE))
+    }
 }
 
 /// Physical critical rate with multiplicative and additive stat modifiers,
 /// clamped to `[0, MAX_CRIT_RATE]` (`CalculateStats` collective critical rate).
+/// Modifiers are applied before clamping so debuffs act on the uncapped base product.
 /// Non-finite inputs return `0.0`.
 #[inline]
 pub fn calc_critical_with_mods(dex_stat: i32, weapon_crit: f64, mul: f64, add: f64) -> f64 {
-    let raw = calc_critical(dex_stat, weapon_crit) * mul + add;
+    let raw = base_stat_mod(STAT_DEX, dex_stat) * weapon_crit * mul + add;
     if !raw.is_finite() {
         0.0
     } else {
@@ -562,10 +578,14 @@ pub struct PlayerCombatStats {
     pub skill_mastery: f64,
     /// Multiplicative Skill Mastery chance factor (`skillMasteryMul`).
     pub skill_mastery_mul: f64,
+    /// Multiplicative buff land-rate vulnerability (`buffVuln`).
+    pub buff_vuln_mul: f64,
     /// Multiplicative debuff land-rate vulnerability (`debuffVuln`).
     pub debuff_vuln_mul: f64,
-    /// Multiplicative cancel/dispel vulnerability (`cancelVuln`).
+    /// Multiplicative buff cancel/dispel vulnerability (`cancelVuln`).
     pub cancel_vuln_mul: f64,
+    /// Multiplicative debuff cancel/dispel vulnerability (`cancelDebuffVuln`).
+    pub cancel_debuff_vuln_mul: f64,
     /// Bow attack-reuse multiplier (`atkReuseMul`, Quick Recovery SA).
     pub atk_reuse_mul: f64,
 }
@@ -755,8 +775,10 @@ pub fn compute_player_combat_stats_with_effects(
         hit_main_target: mods.hit_main_target,
         skill_mastery: mods.skill_mastery.max(0.0),
         skill_mastery_mul: mods.skill_mastery_mul.max(0.0),
-        debuff_vuln_mul: mods.debuff_vuln_mul.max(0.0),
-        cancel_vuln_mul: mods.cancel_vuln_mul.max(0.0),
+        buff_vuln_mul: if mods.buff_vuln_mul.is_finite() { mods.buff_vuln_mul.max(0.0) } else { 1.0 },
+        debuff_vuln_mul: if mods.debuff_vuln_mul.is_finite() { mods.debuff_vuln_mul.max(0.0) } else { 1.0 },
+        cancel_vuln_mul: if mods.cancel_vuln_mul.is_finite() { mods.cancel_vuln_mul.max(0.0) } else { 1.0 },
+        cancel_debuff_vuln_mul: if mods.cancel_debuff_vuln_mul.is_finite() { mods.cancel_debuff_vuln_mul.max(0.0) } else { 1.0 },
         atk_reuse_mul: if mods.atk_reuse_mul.is_finite() && mods.atk_reuse_mul > 0.0 {
             mods.atk_reuse_mul
         } else {
@@ -816,27 +838,43 @@ pub fn attack_times(atk_spd: f64, bow: bool, reuse_delay: f64, reuse_mul: f64) -
     }
 }
 
-/// Hit probability in `[0.2, 0.98]` (`Formulas.hitChance`).
+/// Chronicle 4 physical hit probability in `[0.30, 0.98]`
+/// (https://l2hub.info/c4/guides/combat-mechanics).
+///
+/// Uses the cube-root accuracy/evasion curve, positional multipliers
+/// (front `1.0`, side `1.2`, behind `1.3`), and elevation bonus on
+/// `dz = target_z - actor_z` (`z_diff` across callers is `actor_z - target_z`).
+/// Normal attacks have no global night hit penalty (night penalties come only
+/// from specific skills).
 pub fn hit_chance(accuracy: f64, evasion: f64, context: PositionContext, z_diff: f64) -> f64 {
-    let mut modifier: f64 = 100.0;
-    if z_diff > 50.0 {
-        modifier += 3.0;
-    } else if z_diff < -50.0 {
-        modifier -= 3.0;
+    let acc = finite_or_zero(accuracy);
+    let eva = finite_or_zero(evasion);
+    let d = ((eva - 23.595812471552115 - acc) * -26811.9).max(0.0);
+    let base = d.cbrt() + 5.0;
+    let loc_bonus = if context.behind {
+        1.3
+    } else if context.front {
+        1.0
+    } else {
+        1.2
+    };
+    let dz = if z_diff.is_finite() { -z_diff } else { 0.0 };
+    let height_bonus = if dz <= -1100.0 {
+        0.0
+    } else if dz <= -300.0 {
+        (dz * 0.125 + 37.5) / 100.0 + 1.0
+    } else if dz <= 100.0 {
+        1.0
+    } else if dz <= 500.0 {
+        (dz * -0.25 + 25.0) / 100.0 + 1.0
+    } else {
+        0.0
+    };
+    if height_bonus == 0.0 {
+        return f64::from(clamp_hit_chance_permille(0) as u32) / 1000.0;
     }
-    if context.behind {
-        modifier += 10.0;
-    } else if !context.front {
-        modifier += 5.0;
-    }
-    if context.night {
-        modifier -= 10.0;
-    }
-    let raw_permille = (80.0 + 2.0 * (finite_or_zero(accuracy) - finite_or_zero(evasion)))
-        * 10.0
-        * modifier
-        / 100.0;
-    if raw_permille <= 0.0 {
+    let raw_permille = height_bonus * loc_bonus * base * 10.0;
+    if raw_permille <= 0.0 || raw_permille.is_nan() {
         return f64::from(clamp_hit_chance_permille(0) as u32) / 1000.0;
     }
     let whole = raw_permille.floor();
@@ -844,7 +882,7 @@ pub fn hit_chance(accuracy: f64, evasion: f64, context: PositionContext, z_diff:
     if frac == 0.0 && whole <= (u64::MAX as f64) {
         (clamp_hit_chance_permille(whole as u64) as f64) / 1000.0
     } else {
-        raw_permille.clamp(200.0, 980.0) / 1000.0
+        raw_permille.clamp(300.0, 980.0) / 1000.0
     }
 }
 
@@ -1006,7 +1044,7 @@ pub fn calc_melee_damage(
     let r = finite_or_zero(spread_roll).clamp(0.0, 0.999999999999);
     let variation = (r * (2.0 * rnd + 1.0)).floor() - rnd;
     let p_atk_rnd_mul = 1.0 + variation / 100.0;
-    let safe_pdef = if p_def.is_finite() && p_def > 0.0 {
+    let safe_pdef = if p_def.is_finite() && p_def >= 1.0 {
         p_def
     } else {
         1.0
@@ -1229,6 +1267,17 @@ pub fn c4_additive_melee_reflection(raw_damage: i32, reflect_pct: f64, is_bow: b
     (raw_damage, reflected)
 }
 
+/// Distance-attenuated magic attack multiplier (`1.0 - min(1.0, dist / (range + 0.1)) * 0.7`):
+/// full damage at point blank, scaling linearly down to a 0.3 floor at `cast_range`.
+#[inline]
+pub fn magic_distance_damage_factor(distance: f64, cast_range: f64) -> f64 {
+    if !cast_range.is_finite() || cast_range <= 0.0 || !distance.is_finite() || distance <= 0.0 {
+        return 1.0;
+    }
+    let ratio = (distance / (cast_range + 0.1)).clamp(0.0, 1.0);
+    1.0 - ratio * 0.7
+}
+
 /// Raw skill cast time scaling (`Formulas.calcRemoteAtkTime`).
 ///
 /// Preserves JS evaluation order `(time / cast_spd) * 333.0` so wire truncation
@@ -1317,7 +1366,8 @@ pub fn calc_skill_mp_cost(base_mp: f64, mp_consume_mul: f64, mp_consume_rate_mul
     (cost * mul1 * mul2 + 1e-9).floor().max(0.0)
 }
 
-/// Magic critical rate in per mille (`Formulas.magicCriticalRate`, capped at 300).
+/// Magic critical rate in per mille (`0.5% * WIT_mod * mul + add`, capped at 300).
+/// `add` is in per mille (multiply percentage bonuses by `10.0` before passing).
 #[inline]
 pub fn magic_critical_rate(multiplier: f64, add: f64, wit: i32, weapon: bool) -> f64 {
     let wit_bonus = if weapon {
@@ -1330,7 +1380,7 @@ pub fn magic_critical_rate(multiplier: f64, add: f64, wit: i32, weapon: bool) ->
     } else {
         1.0
     };
-    ((8.0 * wit_bonus * mul) + finite_or_zero(add)).clamp(0.0, MAX_MAGIC_CRIT_PERMILLE as f64)
+    ((5.0 * wit_bonus * mul) + finite_or_zero(add)).clamp(0.0, MAX_MAGIC_CRIT_PERMILLE as f64)
 }
 
 /// Canonical C4 shield block probabilities `(perfect, succeed)` using the
@@ -1421,6 +1471,7 @@ pub fn c4_blow_roll_shield(
 
 /// Canonical C4 blow land chance in percent with optional Backstab rear-requirement mode:
 /// caps at `BLOW_BACKSTAB_FRONT_SIDE_CAP_PCT` (`3%`) when `require_behind && !behind`,
+/// at `BLOW_BACKSTAB_REAR_CAP_PCT` (`100%`) when `require_behind && behind`,
 /// and at `BLOW_MAX_LAND_CHANCE_PCT` (`80%`) otherwise.
 #[inline]
 #[allow(clippy::too_many_arguments)]
@@ -1447,8 +1498,12 @@ pub fn c4_blow_land_chance_with_mode(
     let brf = if blow_rate_factor.is_finite() { blow_rate_factor } else { 1.0 };
     let bcp = finite_or_zero(blow_chance_param);
     let cbm = if caster_blow_mult.is_finite() { caster_blow_mult } else { 1.0 };
-    let cap = if require_behind && !behind {
-        BLOW_BACKSTAB_FRONT_SIDE_CAP_PCT
+    let cap = if require_behind {
+        if behind {
+            BLOW_BACKSTAB_REAR_CAP_PCT
+        } else {
+            BLOW_BACKSTAB_FRONT_SIDE_CAP_PCT
+        }
     } else {
         BLOW_MAX_LAND_CHANCE_PCT
     };
@@ -1575,29 +1630,67 @@ pub fn c4_blow_crit_rolls(dex_factor: f64, crit_param: f64, roll: f64) -> bool {
     roll * 100.0 < c4_blow_crit_chance_pct(dex_factor, crit_param)
 }
 
-/// Canonical C4 cast-break chance in percent (`hit.cast_break`, `C4Spec/Timing.lean`):
-/// `clamp(15 + sqrt(13 * max(0, damage)) - (menMod * 100 - 100) + cancelAdd, 1, 99)`.
+/// Canonical C4 cast-break chance in percent:
+/// `ratio = trunc(max(0, damage * cancel_mul + cancel_add)) / target_max_hp`;
+/// when `target_level + max(0, men) * 0.125 - attacker_level < ratio * 100.0`,
+/// returns `clamp(floor(ratio * 200.0), 0.0, 98.0)`, else `5.0`.
 #[inline]
-pub fn cast_break_chance_pct(damage: f64, men: i32, cancel_add: f64) -> f64 {
-    let dmg = finite_or_zero(damage).max(0.0);
-    let cancel = finite_or_zero(cancel_add);
-    let eff_men = men.max(0);
-    let men_mod = base_stat_mod(STAT_MEN, eff_men);
-    let raw = 15.0 + (13.0 * dmg).sqrt() - (men_mod * 100.0 - 100.0) + cancel;
-    if raw.is_finite() {
-        raw.clamp(1.0, 99.0)
+#[allow(clippy::too_many_arguments)]
+pub fn cast_break_chance_pct(
+    damage: f64,
+    target_max_hp: f64,
+    target_level: i32,
+    attacker_level: i32,
+    men: i32,
+    cancel_mul: f64,
+    cancel_add: f64,
+) -> f64 {
+    if !damage.is_finite() || !target_max_hp.is_finite() || damage <= 0.0 || target_max_hp <= 0.0 {
+        return 0.0;
+    }
+    let mul = if cancel_mul.is_finite() {
+        cancel_mul
     } else {
         1.0
+    };
+    let cancel = finite_or_zero(cancel_add);
+    let eff_dmg = (damage * mul + cancel).trunc().max(0.0);
+    let ratio = eff_dmg / target_max_hp;
+    let threshold =
+        f64::from(target_level) + f64::from(men.max(0)) * 0.125 - f64::from(attacker_level);
+    if threshold < ratio * 100.0 {
+        (ratio * 200.0).floor().clamp(0.0, 98.0)
+    } else {
+        5.0
     }
 }
 
 /// Returns `true` when a cast-break roll (`roll * 100 < chancePct`) interrupts casting.
 #[inline]
-pub fn cast_break_rolls(damage: f64, men: i32, cancel_add: f64, roll: f64) -> bool {
-    if !roll.is_finite() {
+#[allow(clippy::too_many_arguments)]
+pub fn cast_break_rolls(
+    damage: f64,
+    target_max_hp: f64,
+    target_level: i32,
+    attacker_level: i32,
+    men: i32,
+    cancel_mul: f64,
+    cancel_add: f64,
+    roll: f64,
+) -> bool {
+    let pct = cast_break_chance_pct(
+        damage,
+        target_max_hp,
+        target_level,
+        attacker_level,
+        men,
+        cancel_mul,
+        cancel_add,
+    );
+    if !roll.is_finite() || roll < 0.0 || pct <= 0.0 {
         return false;
     }
-    roll * 100.0 < cast_break_chance_pct(damage, men, cancel_add)
+    roll * 100.0 < pct
 }
 
 /// Default polearm/melee attack cone angle in degrees (`sa.attack_angle`).
@@ -1813,7 +1906,7 @@ pub fn c4_calc_melee_damage(
     let rnd = finite_or_zero(p_atk_rnd).max(0.0);
     let r = finite_or_zero(spread_roll).clamp(0.0, 1.0);
     let p_atk_rnd_mul = 1.0 + (2.0 * r - 1.0) * (rnd / 100.0);
-    let safe_pdef = if p_def.is_finite() && p_def > 0.0 {
+    let safe_pdef = if p_def.is_finite() && p_def >= 1.0 {
         p_def
     } else {
         1.0
@@ -1878,6 +1971,18 @@ pub fn calc_fatal_power(power: f64, current_hp: f64, max_hp: f64) -> f64 {
         1.0
     };
     finite_or_zero(power) * 3.5 * (1.0 - hp_ratio)
+}
+
+/// C4 `i_physical_attack_hp_link` damage multiplier (Fatal Counter):
+/// scales final hit damage by `max(0, (100 - (hp_pct - 40) * 2) / 100)`.
+/// Yields `0.0` at >= 90% HP, `1.0` at 40% HP, `1.6` at 10% HP, and `1.8` at 0% HP.
+#[inline]
+pub fn physical_attack_hp_link_multiplier(current_hp: f64, max_hp: f64) -> f64 {
+    if !max_hp.is_finite() || max_hp <= 0.0 || !current_hp.is_finite() {
+        return 0.0;
+    }
+    let hp_pct = (current_hp / max_hp).clamp(0.0, 1.0) * 100.0;
+    ((100.0 - (hp_pct - 40.0) * 2.0) / 100.0).max(0.0)
 }
 
 /// Attacker inputs for resolving a single offensive magic skill hit.
@@ -2037,25 +2142,40 @@ mod tests {
             front: true,
             night: false,
         };
-        assert!((hit_chance(20.0, 20.0, neutral, 0.0) - 0.80).abs() < 1e-12);
-        assert!((hit_chance(200.0, 10.0, neutral, 0.0) - 0.98).abs() < 1e-12);
-        assert!((hit_chance(1.0, 200.0, neutral, 0.0) - 0.20).abs() < 1e-12);
-
-        // Positive control: behind + high ground boosts hit chance over neutral
+        let side = PositionContext {
+            behind: false,
+            front: false,
+            night: false,
+        };
         let behind = PositionContext {
             behind: true,
             front: false,
             night: false,
         };
-        assert!((hit_chance(20.0, 20.0, behind, 60.0) - 0.904).abs() < 1e-12);
+        let base_80_100 = 0.5085375171909481;
+        assert!((hit_chance(80.0, 100.0, neutral, 0.0) - base_80_100).abs() < 1e-12);
+        assert!((hit_chance(80.0, 100.0, side, 0.0) - base_80_100 * 1.2).abs() < 1e-12);
+        assert!((hit_chance(80.0, 100.0, behind, 0.0) - base_80_100 * 1.3).abs() < 1e-12);
+        assert!((hit_chance(20.0, 20.0, neutral, 0.0) - 0.9084615384615383).abs() < 1e-12);
+        assert!((hit_chance(200.0, 10.0, neutral, 0.0) - 0.98).abs() < 1e-12);
+        assert!((hit_chance(1.0, 200.0, neutral, 0.0) - 0.30).abs() < 1e-12);
 
-        // Negative control: night lowers hit chance
+        // Height bonus uses dz = target_z - actor_z = -z_diff.
+        assert!((hit_chance(20.0, 20.0, neutral, -100.0) - 0.9084615384615383).abs() < 1e-12);
+        assert!((hit_chance(20.0, 20.0, neutral, 300.0) - 0.9084615384615383).abs() < 1e-12);
+        assert!((hit_chance(20.0, 20.0, neutral, -300.0) - 0.45423076923076915).abs() < 1e-12);
+        assert!((hit_chance(20.0, 20.0, neutral, 700.0) - 0.45423076923076915).abs() < 1e-12);
+        assert!((hit_chance(20.0, 20.0, neutral, -501.0) - 0.30).abs() < 1e-12);
+        assert!((hit_chance(20.0, 20.0, neutral, 1100.0) - 0.30).abs() < 1e-12);
+        assert_eq!(hit_chance(1e308, 0.0, neutral, -501.0), 0.30);
+
+        // C4 has no global night hit penalty in normal attacks.
         let night = PositionContext {
             behind: false,
             front: true,
             night: true,
         };
-        assert!((hit_chance(20.0, 20.0, night, 0.0) - 0.72).abs() < 1e-12);
+        assert!((hit_chance(80.0, 100.0, night, 0.0) - base_80_100).abs() < 1e-12);
     }
 
     #[test]
@@ -2067,6 +2187,14 @@ mod tests {
         // Positive control: crit doubles damage and soulshot doubles pAtk
         let crit_ss = calc_melee_damage(8.0, 10.0, 39.0, true, true, 0.0, 1.0, 0.0, 0.5);
         assert!((crit_ss - (2.0 * 70.0 * 16.0 / 39.0)).abs() < 1e-12);
+
+        // C4 clamps pDef divisor floor to 1.0 in both calc_melee_damage and c4_calc_melee_damage.
+        for pdef in [0.5, 0.0, -5.0, f64::NAN] {
+            let raw = calc_melee_damage(50.0, 0.0, pdef, false, true, 0.0, 1.0, 0.0, 0.5);
+            let c4 = c4_calc_melee_damage(50.0, 0.0, pdef, false, true, 0.0, 1.0, 0.0, 0.5);
+            assert!((raw - 7000.0).abs() < 1e-9, "pdef={pdef} raw={raw}");
+            assert!((c4 - 7000.0).abs() < 1e-9, "pdef={pdef} c4={c4}");
+        }
     }
 
     #[test]
@@ -2303,8 +2431,8 @@ mod tests {
         // 91 * sqrt(64) * 12 / 32 * 4 = 91 * 8 * 12 / 32 * 4 = 1092.0
         assert!((bss_crit - 1092.0).abs() < 1e-12);
 
-        // Magic crit rate: armed WIT 20 -> 8 * 1.0 = 8.0; unarmed -> 8.0; high WIT -> capped <= 300
-        assert!((magic_critical_rate(1.0, 0.0, 20, true) - 8.0).abs() < 1e-12);
+        // Magic crit rate: armed WIT 20 -> 5 * 1.0 = 5.0; unarmed -> 5.0; high WIT/mul -> capped <= 300
+        assert!((magic_critical_rate(1.0, 0.0, 20, true) - 5.0).abs() < 1e-12);
         assert_eq!(magic_critical_rate(100.0, 0.0, 30, true), 300.0);
     }
 
@@ -2503,7 +2631,7 @@ mod blow_tests {
             0.0,
             "casterBlowMult 0",
         );
-        // C4 backstab mode caps front/side at 3% while leaving rear/non-backstab at 80%.
+        // C4 backstab mode caps front/side at 3% and rear at 100%, while non-backstab stays capped at 80%.
         close(
             c4_blow_land_chance_with_mode(1.25, 1.5, 40.0, 1.5, 0.0, false, true, true),
             3.0,
@@ -2516,8 +2644,21 @@ mod blow_tests {
         );
         close(
             c4_blow_land_chance_with_mode(1.25, 1.0, 7300.0, 1.5, 25.0, true, false, true),
-            80.0,
-            "c4 backstab behind capped 80%",
+            100.0,
+            "c4 backstab behind capped 100%",
+        );
+        assert!(
+            c4_blow_land_chance_with_mode(
+                base_stat_mod(STAT_DEX, 45),
+                85.0 / 1.1,
+                0.0,
+                1.3,
+                0.0,
+                true,
+                false,
+                true,
+            ) > 80.0,
+            "backstab behind exceeds 80% before 100% cap"
         );
         close(
             c4_blow_land_chance_with_mode(1.25, 1.0, 7300.0, 1.5, 25.0, true, false, false),
@@ -2629,18 +2770,18 @@ mod blow_tests {
 
     #[test]
     fn magic_critical_rate_applies_multiplier_add_wit_and_cap() {
-        // No weapon: WIT ignored, base 8 * multiplier + add, clamped 0..300.
-        close(magic_critical_rate(1.0, 0.0, 20, false), 8.0, "unarmed base");
-        close(magic_critical_rate(4.0, 0.0, 20, false), 32.0, "Wild Magic x4");
-        close(magic_critical_rate(1.0, 10.0, 20, false), 18.0, "mCritRateAdd");
-        close(magic_critical_rate(0.7, 0.0, 20, true), 5.6, "Curse of Abyss x0.7");
-        // Armed: 8 * WIT_mod * multiplier + add.
-        // WIT 20 -> +0%, 30 -> +63%, 99 -> +4620%.
-        close(magic_critical_rate(1.0, 0.0, 30, true), 13.04, "WIT 30 armed");
-        close(magic_critical_rate(4.0, 0.0, 30, true), 52.16, "WIT 30 Wild Magic");
-        close(magic_critical_rate(4.0, 10.0, 30, true), 62.16, "WIT 30 Wild Magic + add");
-        close(magic_critical_rate(1.0, 0.0, 40, true), 21.2, "WIT 40 armed");
-        close(magic_critical_rate(1.0, 0.0, 99, true), 300.0, "WIT 99 cap 300");
+        // No weapon: WIT ignored, base 5.0 permille (0.5%) * multiplier + add, clamped 0..300.
+        close(magic_critical_rate(1.0, 0.0, 20, false), 5.0, "unarmed base");
+        close(magic_critical_rate(4.0, 0.0, 20, false), 20.0, "Wild Magic x4");
+        close(magic_critical_rate(1.0, 10.0, 20, false), 15.0, "mCritRateAdd permille");
+        close(magic_critical_rate(0.7, 0.0, 20, true), 3.5, "Curse of Abyss x0.7");
+        // Armed: 5.0 * WIT_mod * multiplier + add (WIT 10 -> 0.61 -> 0.305% = 3.05 permille).
+        close(magic_critical_rate(1.0, 0.0, 10, true), 3.05, "WIT 10 armed");
+        close(magic_critical_rate(1.0, 0.0, 30, true), 8.15, "WIT 30 armed");
+        close(magic_critical_rate(4.0, 0.0, 30, true), 32.6, "WIT 30 Wild Magic");
+        close(magic_critical_rate(4.0, 10.0, 30, true), 42.6, "WIT 30 Wild Magic + add");
+        close(magic_critical_rate(1.0, 0.0, 40, true), 13.25, "WIT 40 armed");
+        close(magic_critical_rate(2.0, 0.0, 99, true), 300.0, "WIT 99 x2 cap 300");
         close(magic_critical_rate(100.0, 0.0, 30, true), 300.0, "multiplier cap 300");
         close(magic_critical_rate(1.0, -100.0, 20, true), 0.0, "add clamp 0");
     }
@@ -2873,22 +3014,31 @@ mod blow_tests {
         let night = position_context(200.0, 0.0, 100.0, 0.0, 0, true);
         assert!(!day.night);
         assert!(night.night);
-        close(hit_chance(20.0, 20.0, day, 0.0), 0.80, "day neutral hit");
-        close(hit_chance(20.0, 20.0, night, 0.0), 0.72, "night -10% hit");
+        close(hit_chance(20.0, 20.0, day, 0.0), 0.9084615384615383, "day neutral hit");
+        close(hit_chance(20.0, 20.0, night, 0.0), 0.9084615384615383, "no global night hit penalty");
         close(c4_blow_crit_chance_pct(1.01, 45.0), 0.4545, "blow crit pct");
         assert!(c4_blow_crit_rolls(1.01, 45.0, 0.004));
         assert!(!c4_blow_crit_rolls(1.01, 45.0, 0.005));
         assert!(!c4_blow_crit_rolls(1.01, 45.0, f64::NAN));
 
-        close(cast_break_chance_pct(0.0, 20, 0.0), 1.0, "cast break d0");
-        close(cast_break_chance_pct(100.0, 20, 0.0), 29.055512754639892, "cast break d100");
-        close(cast_break_chance_pct(100.0, 20, -20.0), 9.055512754639892, "cast break cancel -20");
-        close(cast_break_chance_pct(1000.0, 20, 0.0), 99.0, "cast break d1000");
-        close(cast_break_chance_pct(0.0, 99, -100.0), 1.0, "cast break men99 clamp");
-        close(cast_break_chance_pct(10000.0, 1, 100.0), 99.0, "cast break men1 clamp");
-        assert!(cast_break_rolls(100.0, 20, 0.0, 0.1));
-        assert!(!cast_break_rolls(100.0, 20, 0.0, 0.99));
-        assert!(!cast_break_rolls(100.0, 20, 0.0, f64::NAN));
+        close(cast_break_chance_pct(1.0, 100.0, 20, 20, 24, 1.0, 0.0), 5.0, "cast break below threshold");
+        close(cast_break_chance_pct(100.0, 500.0, 40, 40, 20, 1.0, 0.0), 40.0, "cast break 20% hp");
+        close(cast_break_chance_pct(100.0, 500.0, 40, 40, 20, 1.0, -20.0), 32.0, "cast break cancel_add -20");
+        close(cast_break_chance_pct(100.0, 500.0, 40, 40, 20, 0.5, 0.0), 20.0, "cast break cancel_mul 0.5");
+        close(cast_break_chance_pct(500.0, 500.0, 40, 40, 20, 1.0, 0.0), 98.0, "cast break cap 98");
+        close(cast_break_chance_pct(1.0, 100.0, 20, 30, 24, 1.0, 0.0), 2.0, "cast break over threshold low ratio");
+        close(cast_break_chance_pct(100.0, 0.0, 40, 40, 20, 1.0, 0.0), 0.0, "cast break zero max_hp");
+        close(cast_break_chance_pct(0.0, 1000.0, 40, 40, 20, 1.0, 0.0), 0.0, "cast break zero dmg");
+        close(cast_break_chance_pct(-15.0, 1000.0, 40, 40, 20, 1.0, 0.0), 0.0, "cast break negative dmg");
+        close(cast_break_chance_pct(10.0, 500.0, 40, 50, 0, 1.0, -50.0), 0.0, "cast break negative effective dmg clamped");
+        close(cast_break_chance_pct(f64::NAN, 500.0, 40, 40, 20, 1.0, 0.0), 0.0, "cast break nan dmg");
+        assert!(cast_break_rolls(100.0, 500.0, 40, 40, 20, 1.0, 0.0, 0.3999));
+        assert!(cast_break_rolls(100.0, 500.0, 40, 40, 20, 1.0, 0.0, 0.0));
+        assert!(!cast_break_rolls(100.0, 500.0, 40, 40, 20, 1.0, 0.0, 0.40));
+        assert!(!cast_break_rolls(100.0, 500.0, 40, 40, 20, 1.0, 0.0, -0.1));
+        assert!(!cast_break_rolls(100.0, 0.0, 40, 40, 20, 1.0, 0.0, -0.1));
+        assert!(!cast_break_rolls(100.0, 0.0, 40, 40, 20, 1.0, 0.0, 0.0));
+        assert!(!cast_break_rolls(100.0, 500.0, 40, 40, 20, 1.0, 0.0, f64::NAN));
 
         assert!(attack_angle_facing(180.0, 0.0));
         assert!(!attack_angle_facing(180.0, 100.0));
@@ -2927,9 +3077,17 @@ mod blow_tests {
     }
 
     #[test]
-    fn calc_critical_with_mods_applies_mul_add_floor_and_cap() {
+    fn calc_critical_and_with_mods_apply_floor_and_cap() {
         let base = calc_critical(30, 80.0);
         close(calc_critical_with_mods(30, 80.0, 1.0, 0.0), base, "identity");
+        close(calc_critical(80, 400.0), f64::from(MAX_CRIT_RATE), "calc_critical hard cap 500");
+        close(calc_critical(30, -10.0), 0.0, "calc_critical negative floor");
+        close(calc_critical(30, f64::NAN), 0.0, "calc_critical NaN");
+        close(
+            calc_critical_with_mods(80, 400.0, 0.5, 0.0),
+            base_stat_mod(STAT_DEX, 80) * 400.0 * 0.5,
+            "debuff applies before cap",
+        );
         close(calc_critical_with_mods(30, 80.0, 1.5, 50.0), 182.0, "focus mul+add");
         close(calc_critical_with_mods(20, 80.0, 1.0, -500.0), 0.0, "floor at 0");
         close(
@@ -2953,5 +3111,88 @@ mod blow_tests {
         assert_eq!(c4_additive_melee_reflection(105, 20.0, false), (105, 21));
         assert_eq!(c4_additive_melee_reflection(99, 10.0, false), (99, 9));
         assert_eq!(c4_additive_melee_reflection(100, 150.0, false), (100, 100));
+    }
+
+    #[test]
+    fn magic_distance_damage_factor_scales_from_1_to_0_3_floor() {
+        close(magic_distance_damage_factor(0.0, 700.0), 1.0, "point blank");
+        close(magic_distance_damage_factor(-50.0, 700.0), 1.0, "negative dist");
+        close(magic_distance_damage_factor(350.05, 700.0), 0.65, "half range");
+        close(magic_distance_damage_factor(700.1, 700.0), 0.3, "full range");
+        close(magic_distance_damage_factor(2000.0, 700.0), 0.3, "beyond range floor");
+        close(magic_distance_damage_factor(100.0, 0.0), 1.0, "zero range fallback");
+        close(magic_distance_damage_factor(f64::NAN, 700.0), 1.0, "nan dist fallback");
+    }
+
+    #[test]
+    fn area_damage_mods_do_not_mix_into_fall_add_or_fall_mul() {
+        let input = PlayerGearInputs {
+            level: 1,
+            is_spellcaster: false,
+            base_str: 40,
+            base_dex: 30,
+            base_con: 43,
+            base_int: 21,
+            base_wit: 11,
+            base_men: 25,
+            tmpl_p_atk: 4.0,
+            tmpl_m_atk: 6.0,
+            tmpl_p_def: 80.0,
+            tmpl_m_def: 41.0,
+            tmpl_crit: 40.0,
+            tmpl_atk_spd: 300.0,
+            tmpl_walk_spd: 80,
+            tmpl_run_spd: 115,
+            tmpl_swim_spd: 50,
+            weapon_equipped: false,
+            weapon_kind: WeaponKind::Unarmed,
+            weapon_p_atk: 0.0,
+            weapon_p_atk_rnd: 0.0,
+            weapon_m_atk: 0.0,
+            weapon_atk_spd: 300.0,
+            weapon_crit: 0.0,
+            weapon_accur: 0.0,
+            weapon_attack_range: 0.0,
+            weapon_reuse_delay: 0.0,
+            head_p_def: None,
+            chest_p_def: None,
+            pants_p_def: None,
+            full_armor_p_def: None,
+            hands_p_def: None,
+            feet_p_def: None,
+            underwear_p_def: None,
+            cloak_p_def: None,
+            shield_p_def: 0.0,
+            shield_rate: 0.0,
+            neck_m_def: None,
+            ear_r_m_def: None,
+            ear_l_m_def: None,
+            ring_r_m_def: None,
+            ring_l_m_def: None,
+            armor_evasion: 0.0,
+        };
+        let mut mods = EffectStatModifiers::default();
+        mods.apply_stat("fallAdd", -60.0);
+        mods.apply_stat("fallMul", 0.5);
+        mods.apply_stat("areaDamageDiff", -30.0);
+        mods.apply_stat("areaDamageMul", 0.6);
+        let stats = compute_player_combat_stats_with_effects(&input, &mods);
+        close(stats.fall_add, -60.0, "fall_add stays separate from areaDamageDiff");
+        close(stats.fall_mul, 0.5, "fall_mul stays separate from areaDamageMul");
+        close(apply_area_damage_mod(100.0, mods.area_damage_mul, mods.area_damage_diff), 30.0, "mul before diff");
+    }
+
+    #[test]
+    fn physical_attack_hp_link_multiplier_matches_c4_curve() {
+        let close = |actual: f64, expected: f64, label: &str| {
+            assert!((actual - expected).abs() < 1e-12, "{label}: got {actual}, want {expected}");
+        };
+        close(physical_attack_hp_link_multiplier(1000.0, 1000.0), 0.0, "100% HP");
+        close(physical_attack_hp_link_multiplier(900.0, 1000.0), 0.0, "90% HP");
+        close(physical_attack_hp_link_multiplier(400.0, 1000.0), 1.0, "40% HP");
+        close(physical_attack_hp_link_multiplier(100.0, 1000.0), 1.6, "10% HP");
+        close(physical_attack_hp_link_multiplier(0.0, 1000.0), 1.8, "0% HP");
+        close(physical_attack_hp_link_multiplier(500.0, 0.0), 0.0, "zero max HP");
+        close(physical_attack_hp_link_multiplier(f64::NAN, 1000.0), 0.0, "NaN HP");
     }
 }

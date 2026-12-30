@@ -230,7 +230,7 @@ impl PartyRoster {
         DismissOutcome::Disbanded { members }
     }
 
-    /// Transfers leadership to another current member (`ChangePartyLeader` 0xEE).
+    /// Transfers leadership to another current member (`ChangePartyLeader` `0xd0:0x0004`).
     pub fn change_leader(&mut self, actor: i64, target: i64) -> Result<i64, &'static str> {
         if actor != self.leader {
             return Err("not_leader");
@@ -539,6 +539,45 @@ mod tests {
             (true, false)
         );
     }
+
+    #[test]
+    fn party_item_distribution_and_target_selection_skip_full_candidates() {
+        assert!(!party_item_distributes(0, false, false));
+        assert!(!party_item_distributes(2, true, false));
+        assert!(!party_item_distributes(4, true, true));
+        assert!(party_item_distributes(1, false, false));
+        assert!(!party_item_distributes(1, false, true));
+        assert!(party_item_distributes(2, false, true));
+        assert!(party_item_distributes(3, false, false));
+        assert!(!party_item_distributes(3, false, true));
+        assert!(party_item_distributes(4, false, true));
+
+        let elig = [10, 20, 30];
+        // Turn mode skips full candidate 10 and awards 20, advancing cursor past 20.
+        assert_eq!(
+            select_party_loot_target(3, false, &elig, 0, 0, 99, |id| id != 10),
+            Some((20, Some(2)))
+        );
+        // Random mode wraps roll offset when first candidate is overweight.
+        assert_eq!(
+            select_party_loot_target(2, true, &elig, 5, 1, 99, |id| id != 20),
+            Some((30, None))
+        );
+        // All candidates unable to receive yields None.
+        assert_eq!(
+            select_party_loot_target(3, false, &elig, 0, 0, 99, |_| false),
+            None
+        );
+        // Empty eligible list checks fallback directly without advancing cursor.
+        assert_eq!(
+            select_party_loot_target(3, false, &[], 4, 0, 99, |id| id == 99),
+            Some((99, None))
+        );
+        assert_eq!(
+            select_party_loot_target(3, false, &[], 4, 0, 99, |_| false),
+            None
+        );
+    }
 }
 
 /// Splits a picked-up Adena stack evenly across all eligible party members
@@ -611,6 +650,59 @@ pub fn allocate_party_loot(
     }
 }
 
+/// Returns `true` when a picked-up party item should be routed across eligible
+/// party members rather than staying directly with the picker. Quest items
+/// never distribute; spoil drops only distribute in modes `2` and `4`.
+#[inline]
+pub const fn party_item_distributes(mode: i32, is_quest: bool, is_spoil: bool) -> bool {
+    if is_quest {
+        return false;
+    }
+    matches!((mode, is_spoil), (2 | 4, _) | (1 | 3, false))
+}
+
+/// Selects the first eligible party loot recipient accepted by `can_receive`,
+/// skipping offline/full/overweight candidates. Turn-based modes (`3`/`4`)
+/// advance the cursor across attempts and return `Some(next_cursor)` to commit;
+/// random modes (`1`/`2`) wrap the roll offset and return `None` for the cursor.
+pub fn select_party_loot_target<F>(
+    mode: i32,
+    is_spoil: bool,
+    eligible: &[i64],
+    base_cursor: usize,
+    base_roll: usize,
+    fallback: i64,
+    mut can_receive: F,
+) -> Option<(i64, Option<usize>)>
+where
+    F: FnMut(i64) -> bool,
+{
+    if eligible.is_empty() {
+        return can_receive(fallback).then_some((fallback, None));
+    }
+    for attempt in 0..eligible.len() {
+        let cursor_try = if matches!(mode, 3 | 4) {
+            base_cursor
+                .checked_add(attempt)
+                .unwrap_or_else(|| (base_cursor % eligible.len()).saturating_add(attempt))
+        } else {
+            base_cursor
+        };
+        let roll_try = if matches!(mode, 1 | 2) {
+            base_roll.wrapping_add(attempt)
+        } else {
+            0
+        };
+        let (cand_char_id, next_cursor) =
+            allocate_party_loot(mode, is_spoil, eligible, cursor_try, roll_try, fallback);
+        if can_receive(cand_char_id) {
+            let commit = matches!(mode, 3 | 4).then_some(next_cursor);
+            return Some((cand_char_id, commit));
+        }
+    }
+    None
+}
+
 /// Shared affiliation flags evaluated for friendly-fire/non-hostility (`party.non_hostility`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct NonHostilityContext {
@@ -632,4 +724,64 @@ pub fn evaluate_non_hostility(ctx: &NonHostilityContext) -> (bool, bool) {
         || ctx.same_ally
         || ctx.same_siege_side;
     (non_hostile, !non_hostile)
+}
+
+/// C4 `PartyMemberPosition` (`0xa7`) update distance threshold (150 world units).
+pub const PARTY_POSITION_UPDATE_DISTANCE: f64 = 150.0;
+/// C4 `PartyMemberPosition` (`0xa7`) forced periodic cadence (12.5 s).
+pub const PARTY_POSITION_FORCED_INTERVAL_MS: u64 = 12_500;
+/// C4 `PartyDismiss` (`0x3f`) opcode emitted before `PartySmallWindowDeleteAll` (`0x50`).
+pub const PARTY_DISMISS_OPCODE: u8 = 0x3f;
+/// C4 `PartySmallWindowDeleteAll` (`0x50`) opcode emitted after `PartyDismiss` (`0x3f`).
+pub const PARTY_DELETE_ALL_OPCODE: u8 = 0x50;
+
+/// C4 `SystemMessageId` constants for party membership changes.
+pub const SYSMSG_JOINED_PARTY: i32 = 107;
+pub const SYSMSG_LEFT_PARTY: i32 = 108;
+pub const SYSMSG_EXPELLED_FROM_PARTY: i32 = 201;
+pub const SYSMSG_BECAME_PARTY_LEADER: i32 = 1384;
+
+/// C4 `SystemMessageId` constants for party invite failures.
+pub const SYSMSG_INVITED_WRONG_TARGET: i32 = 152;
+pub const SYSMSG_PLAYER_ON_ANOTHER_TASK: i32 = 153;
+pub const SYSMSG_ONLY_LEADER_CAN_INVITE: i32 = 154;
+pub const SYSMSG_PARTY_FULL: i32 = 155;
+pub const SYSMSG_ALREADY_IN_PARTY: i32 = 160;
+pub const SYSMSG_WAITING_FOR_ANOTHER_REPLY: i32 = 164;
+
+/// Returns `true` when `PartyMemberPosition` (`0xa7`) should be broadcast:
+/// either at least `12.5 s` elapsed or any member moved at least `150` units.
+#[inline]
+pub fn should_send_party_position_update(elapsed_ms: u64, max_dist_sq: f64) -> bool {
+    let thresh_sq = PARTY_POSITION_UPDATE_DISTANCE * PARTY_POSITION_UPDATE_DISTANCE;
+    elapsed_ms >= PARTY_POSITION_FORCED_INTERVAL_MS || (max_dist_sq.is_finite() && max_dist_sq >= thresh_sq)
+}
+
+/// Returns the canonical C4 packet sequence emitted when dismissing a party (`[0x3f, 0x50]`).
+#[inline]
+pub const fn party_dismiss_packet_order() -> [u8; 2] {
+    [PARTY_DISMISS_OPCODE, PARTY_DELETE_ALL_OPCODE]
+}
+
+/// Maps a party invite failure reason to its canonical C4 `SystemMessageId`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PartyInviteRejectReason {
+    WrongTarget,
+    OnAnotherTask,
+    OnlyLeaderCanInvite,
+    PartyFull,
+    AlreadyInParty,
+    WaitingForReply,
+}
+
+#[inline]
+pub const fn party_invite_error_sysmsg(reason: PartyInviteRejectReason) -> i32 {
+    match reason {
+        PartyInviteRejectReason::WrongTarget => SYSMSG_INVITED_WRONG_TARGET,
+        PartyInviteRejectReason::OnAnotherTask => SYSMSG_PLAYER_ON_ANOTHER_TASK,
+        PartyInviteRejectReason::OnlyLeaderCanInvite => SYSMSG_ONLY_LEADER_CAN_INVITE,
+        PartyInviteRejectReason::PartyFull => SYSMSG_PARTY_FULL,
+        PartyInviteRejectReason::AlreadyInParty => SYSMSG_ALREADY_IN_PARTY,
+        PartyInviteRejectReason::WaitingForReply => SYSMSG_WAITING_FOR_ANOTHER_REPLY,
+    }
 }

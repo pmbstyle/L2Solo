@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex};
 use l2_bot_ai_core::combat_policy::{rest_below_lines, rest_over};
 use l2_bot_ops_core::bot_roles::{infer_role, ActorRoleInput};
 use l2_bot_party_core::hunt_combat::{target_power_ratio, PowerRatioInput, TargetRole};
-use l2_cold_world_core::rewards::mob_experience_rewards;
+use l2_cold_world_core::rewards::{calc_strong_type_kill_rewards, mob_experience_rewards};
 use l2_party_core::PARTY_REWARD_RADIUS;
 use l2_c4_protocol::game_responses::{
     encode_attack, encode_magic_skill_launched, encode_move_to_location, encode_skill_started,
@@ -32,7 +32,7 @@ use l2_hot_combat_core::{
 use l2_hot_world_core::aggro_rules::is_town_guard;
 use l2_hot_world_core::FLAG_ALIVE;
 
-use crate::data_loader::LoadedWorldData;
+use crate::data_loader::{LoadedWorldData, NpcTemplate};
 use crate::persistence::WorldStore;
 
 use super::bot_visibility::{
@@ -602,7 +602,7 @@ fn select_mob_target(
                 npc_p_atk: npc.template.p_atk.max(1.0),
                 npc_p_def: npc.template.p_def.max(1.0),
                 npc_m_def: npc.template.m_def.max(1.0),
-                npc_max_hp: npc.template.max_hp.max(1.0),
+                npc_max_hp: npc.template.effective_max_hp().max(1.0),
                 bot_offense_ratio: 0.0,
             })
             .unwrap_or(1.0);
@@ -643,6 +643,20 @@ fn select_mob_target(
         }
     }
     None
+}
+
+/// Returns Strong Type scaled `(base_exp, base_sp, effective_max_hp)` for a
+/// hot-bot PvE NPC target, matching `progression.rs` / `party_rewards.rs` and
+/// `npc_world.rs`.
+#[inline]
+fn npc_strong_type_rewards_and_max_hp(tmpl: &NpcTemplate) -> (f64, i64, f64) {
+    let (base_exp, base_sp) = calc_strong_type_kill_rewards(
+        tmpl.level,
+        tmpl.exp,
+        tmpl.sp,
+        tmpl.strong_type_max_hp_mul,
+    );
+    (base_exp, base_sp.round() as i64, tmpl.effective_max_hp())
 }
 
 fn award_bot_mob_kill(
@@ -801,7 +815,8 @@ fn resolve_bot_pve_pending_skill(
         if (s.flags & FLAG_ALIVE) == 0 || s.hp <= 0.0 {
             return None;
         }
-        Some((n.template.self_id, n.template.level, n.template.exp, n.template.sp))
+        let (base_exp, base_sp, _) = npc_strong_type_rewards_and_max_hp(&n.template);
+        Some((n.template.self_id, n.template.level, base_exp, base_sp))
     });
     let Some((mob_self_id, mob_level, mob_exp, mob_sp)) = mob_info else {
         if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
@@ -1360,17 +1375,19 @@ fn tick_single_bot_pve(
     };
     let Some((mob_self_id, mob_level, mob_exp, mob_sp, mob_p_def, mob_m_def, mob_evasion, mob_dex, mob_radius, mob_max_hp, mob_head)) =
         state.npc_world.npcs.get(&target_npc_id).map(|n| {
+            let (base_exp, base_sp, effective_max_hp) =
+                npc_strong_type_rewards_and_max_hp(&n.template);
             (
                 n.template.self_id,
                 n.template.level,
-                n.template.exp,
-                n.template.sp,
+                base_exp,
+                base_sp,
                 n.template.p_def,
                 n.template.m_def,
                 n.template.evasion,
                 n.template.base_dex,
                 n.template.radius,
-                n.template.max_hp,
+                effective_max_hp,
                 n.head,
             )
         })
@@ -2384,6 +2401,76 @@ mod tests {
             bot_character_id: Some(promoted.id),
         });
         assert_eq!(promoted.role, expected_role);
+    }
+
+    #[test]
+    fn strong_type_npc_scales_hot_bot_rewards_and_max_hp() {
+        let (_temp, runtime) = super::super::super::teleport::tests::setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let mut bot = super::super::living_world::make_bot(
+            &runtime.world_data,
+            &[],
+            &runtime.store,
+            293,
+            "Talking Island",
+            0,
+            Some(40),
+            10_000,
+            294,
+        )
+        .expect("make_bot");
+        let bot_id = bot.id;
+        bot.level = 40;
+        let idx = state.sim.living.bots.len();
+        state.sim.living.by_id.insert(bot_id, idx);
+        state.sim.living.bots.push(bot);
+        state.sim.config.general.progression_preset = "x1".to_string();
+        state.sim.config.general.exp_rate = 1.0;
+        state.sim.config.general.sp_rate = 1.0;
+
+        let base_tmpl = runtime
+            .world_data
+            .npc_templates
+            .values()
+            .find(|t| t.is_attackable() && t.strong_type_max_hp_mul == 1.0 && t.exp > 0.0 && t.sp > 0)
+            .expect("1x monster template")
+            .as_ref()
+            .clone();
+        let mut tmpl_1x = base_tmpl;
+        tmpl_1x.level = 40;
+        tmpl_1x.max_hp = 1000.0;
+        tmpl_1x.exp = 1.5;
+        tmpl_1x.sp = 100;
+        tmpl_1x.strong_type_max_hp_mul = 1.0;
+
+        let mut tmpl_6x = tmpl_1x.clone();
+        tmpl_6x.strong_type_max_hp_mul = 6.0;
+
+        let (exp_1x, sp_1x, hp_1x) = npc_strong_type_rewards_and_max_hp(&tmpl_1x);
+        let (exp_6x, sp_6x, hp_6x) = npc_strong_type_rewards_and_max_hp(&tmpl_6x);
+
+        assert_eq!(exp_1x, 40.0 * 40.0 * 1.5);
+        assert_eq!(sp_1x, 100);
+        assert_eq!(hp_1x, 1000.0);
+        assert_eq!(exp_6x, exp_1x * 6.0);
+        assert_eq!(sp_6x, sp_1x * 6);
+        assert_eq!(hp_6x, tmpl_6x.effective_max_hp());
+        assert_eq!(hp_6x, 6000.0);
+
+        let exp_before_1x = state.sim.living.bots[idx].exp;
+        let sp_before_1x = state.sim.living.bots[idx].sp;
+        award_bot_mob_kill(&runtime.world_data, &mut state, bot_id, 0, exp_1x, sp_1x, tmpl_1x.level, 10_000);
+        let gain_exp_1x = state.sim.living.bots[idx].exp - exp_before_1x;
+        let gain_sp_1x = state.sim.living.bots[idx].sp - sp_before_1x;
+
+        let exp_before_6x = state.sim.living.bots[idx].exp;
+        let sp_before_6x = state.sim.living.bots[idx].sp;
+        award_bot_mob_kill(&runtime.world_data, &mut state, bot_id, 0, exp_6x, sp_6x, tmpl_6x.level, 10_500);
+        let gain_exp_6x = state.sim.living.bots[idx].exp - exp_before_6x;
+        let gain_sp_6x = state.sim.living.bots[idx].sp - sp_before_6x;
+
+        assert_eq!(gain_exp_6x, gain_exp_1x * 6, "6x Strong Type mob must award 6x EXP");
+        assert_eq!(gain_sp_6x, gain_sp_1x * 6, "6x Strong Type mob must award 6x SP");
     }
 
     #[test]

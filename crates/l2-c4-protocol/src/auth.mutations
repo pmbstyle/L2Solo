@@ -60,8 +60,8 @@ detects auth::proofs::encode_game_fail_contract
 
 mutation encode_game_success swaps keys
 detects auth::proofs::encode_game_success_contract
--     w.write_d(key1).write_d(key2);
-+     w.write_d(key2).write_d(key1);
+-     w.write_d(key1).write_d(key2).write_c(server_id);
++     w.write_d(key2).write_d(key1).write_c(server_id);
 
 mutation encode_auth_gg uses wrong opcode
 detects auth::proofs::encode_auth_gg_contract

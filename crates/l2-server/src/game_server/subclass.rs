@@ -41,6 +41,23 @@ use super::*;
 pub(super) const SUBCLASS_MIN_LEVEL: i32 = 75;
 pub(super) const SUBCLASS_START_LEVEL: i32 = 40;
 pub(super) const MAX_SUBCLASSES: usize = 3;
+pub(super) const MIMIRS_ELIXIR_QUEST_ID: i32 = 235;
+
+fn has_completed_mimirs_elixir(store: &std::sync::Mutex<WorldStore>, char_id: i64) -> bool {
+    let Ok(st) = store.lock() else {
+        eprintln!("[subclass] warning: store mutex poisoned checking Q235 for char_id={char_id}");
+        return false;
+    };
+    match st.quests_for_character(char_id) {
+        Ok(qs) => qs
+            .iter()
+            .any(|q| q.quest_id == MIMIRS_ELIXIR_QUEST_ID && q.state == "completed"),
+        Err(err) => {
+            eprintln!("[subclass] failed to read quests for char_id={char_id}: {err}");
+            false
+        }
+    }
+}
 
 #[derive(Clone, Copy)]
 struct SubclassCandidate {
@@ -400,11 +417,13 @@ fn apply_active_class_refresh(
         cur_cp as f32,
         max_cp as f32,
     );
-    let _ = state.hot_world.set_regen(
+    super::effects::set_player_regen_gated_at(
+        state,
         char_id as u32,
-        view.hp_regen_per_s as f32,
-        view.mp_regen_per_s as f32,
-        view.cp_regen_per_s as f32,
+        now_ms,
+        view.hp_regen_per_s,
+        view.mp_regen_per_s,
+        view.cp_regen_per_s,
     );
     if let Some(session) = state.sessions.get_mut(&conn_id) {
         session.actor = Some(view.clone());
@@ -518,6 +537,16 @@ pub(super) fn handle_bypass_subclass(
             send_npc_html(&mut state.sessions, conn_id, host_obj_id, html, outbound);
         }
         "add-menu" => {
+            if !has_completed_mimirs_elixir(&runtime.store, char_id) {
+                send_npc_html(
+                    &mut state.sessions,
+                    conn_id,
+                    host_obj_id,
+                    "<html><body>Add Sub Class:<br>You must complete the <font color=\"LEVEL\">Mimir's Elixir</font> quest before adding a sub class.</body></html>",
+                    outbound,
+                );
+                return;
+            }
             let (rows, base_class_id) =
                 current_slots_and_base(&runtime.store, char_id, current_class_id, current_level);
             if !is_second_or_third_class_id(base_class_id) {
@@ -557,6 +586,16 @@ pub(super) fn handle_bypass_subclass(
             send_npc_html(&mut state.sessions, conn_id, host_obj_id, &html, outbound);
         }
         "add" => {
+            if !has_completed_mimirs_elixir(&runtime.store, char_id) {
+                send_npc_html(
+                    &mut state.sessions,
+                    conn_id,
+                    host_obj_id,
+                    "<html><body>Add Sub Class:<br>You must complete the <font color=\"LEVEL\">Mimir's Elixir</font> quest before adding a sub class.</body></html>",
+                    outbound,
+                );
+                return;
+            }
             let Ok(target_class_id) = parts.get(2).copied().unwrap_or("").parse::<i32>() else {
                 send_npc_html(
                     &mut state.sessions,
@@ -1350,5 +1389,118 @@ mod tests {
         for _ in 0..2 { let _ = r.read_d().unwrap(); } // pk, pvp
         let cubic_count = r.read_h().unwrap();
         assert_eq!(cubic_count, 0, "UserInfo must report zero cubics after class refresh");
+    }
+
+    #[test]
+    fn q235_mimirs_elixir_gates_subclass_add_and_menu() {
+        let (_temp, runtime) = super::super::admin::tests::setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = super::super::admin::tests::spawn_player(
+            &runtime,
+            &mut state,
+            1,
+            "headless_q235",
+            "SubQ235Hero",
+            90,
+            76,
+            85_655,
+            146_471,
+            -3_399,
+        );
+        // Spawn a nearby Grand Master (7109 = Hannavalt) and set active_npc_talk so nearby_subclass_master succeeds.
+        let gm_obj = super::super::teleport::tests::spawn_npc_in_world(
+            &runtime.world_data,
+            &mut state,
+            7109,
+            85_655,
+            146_471,
+            -3_399,
+        );
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: 7109,
+            object_id: gm_obj,
+            name: "Hannavalt".to_string(),
+            title: "Grand Master".to_string(),
+        });
+        let extract_html = |cmds: &[OutboundCmd]| -> String {
+            cmds.iter()
+                .find_map(|cmd| match cmd {
+                    OutboundCmd::Send(1, f) if f.len() > 2 && f[2] == 0x0f => {
+                        let mut r = l2_c4_protocol::wire::PacketReader::new(&f[2..]);
+                        let _ = r.read_d().unwrap(); // npc obj id
+                        r.read_s().ok()
+                    }
+                    _ => None,
+                })
+                .unwrap_or_default()
+        };
+
+        // Negative control 1: no Q235 row -> both add-menu and add refused.
+        let mut out_menu_no = Vec::new();
+        handle_bypass_subclass(&runtime, &mut state, 1, &["subclass", "add-menu"], &mut out_menu_no);
+        assert!(extract_html(&out_menu_no).contains("Mimir's Elixir"));
+        let mut out_add_no = Vec::new();
+        handle_bypass_subclass(&runtime, &mut state, 1, &["subclass", "add", "12"], &mut out_add_no);
+        assert!(extract_html(&out_add_no).contains("Mimir's Elixir"));
+        assert!(runtime.store.lock().unwrap().fetch_subclasses(p1).is_empty());
+
+        // Negative control 2: Q235 only started (not completed) -> still refused.
+        let started_outcome = {
+            let mut st = runtime.store.lock().unwrap();
+            let empty_vars = std::collections::BTreeMap::new();
+            let mut started_vars = std::collections::BTreeMap::new();
+            started_vars.insert("cond".to_string(), "1".to_string());
+            st.apply_quest_step(
+                p1,
+                MIMIRS_ELIXIR_QUEST_ID,
+                "created",
+                &empty_vars,
+                "started",
+                &started_vars,
+                &[],
+                &[],
+                0,
+                0,
+                None,
+                78,
+            )
+            .unwrap()
+        };
+        let mut out_menu_started = Vec::new();
+        handle_bypass_subclass(&runtime, &mut state, 1, &["subclass", "add-menu"], &mut out_menu_started);
+        assert!(extract_html(&out_menu_started).contains("Mimir's Elixir"));
+        let mut out_add_started = Vec::new();
+        handle_bypass_subclass(&runtime, &mut state, 1, &["subclass", "add", "12"], &mut out_add_started);
+        assert!(extract_html(&out_add_started).contains("Mimir's Elixir"));
+        assert!(runtime.store.lock().unwrap().fetch_subclasses(p1).is_empty());
+
+        // Positive control: Q235 completed -> add-menu lists candidates and add succeeds.
+        {
+            let mut st = runtime.store.lock().unwrap();
+            let empty_vars = std::collections::BTreeMap::new();
+            st.apply_quest_step(
+                p1,
+                MIMIRS_ELIXIR_QUEST_ID,
+                "started",
+                &started_outcome.variables,
+                "completed",
+                &empty_vars,
+                &[],
+                &[],
+                0,
+                0,
+                None,
+                78,
+            )
+            .unwrap();
+        }
+        let mut out_menu_ok = Vec::new();
+        handle_bypass_subclass(&runtime, &mut state, 1, &["subclass", "add-menu"], &mut out_menu_ok);
+        assert!(extract_html(&out_menu_ok).contains("bypass -h subclass add 12"));
+        let mut out_add_ok = Vec::new();
+        handle_bypass_subclass(&runtime, &mut state, 1, &["subclass", "add", "12"], &mut out_add_ok);
+        let html_ok = extract_html(&out_add_ok);
+        assert!(html_ok.contains("slot 1"), "expected subclass add success, got: {html_ok}");
+        assert_eq!(runtime.store.lock().unwrap().fetch_subclasses(p1).len(), 2);
     }
 }

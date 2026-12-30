@@ -188,5 +188,30 @@
     "npcId": 10372,
     "skillId": 4172,
     "level": 2
+  },
+  {
+    "npcId": 10019,
+    "skillId": 4177,
+    "level": 2
+  },
+  {
+    "npcId": 10127,
+    "skillId": 4177,
+    "level": 3
+  },
+  {
+    "npcId": 10272,
+    "skillId": 4177,
+    "level": 2
+  },
+  {
+    "npcId": 10365,
+    "skillId": 4177,
+    "level": 2
+  },
+  {
+    "npcId": 10372,
+    "skillId": 4177,
+    "level": 2
   }
 ]

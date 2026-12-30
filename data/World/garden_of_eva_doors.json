@@ -8,7 +8,7 @@
       "locX": 86226,
       "locY": 247063,
       "locZ": -8584,
-      "maxHp": 187500,
+      "maxHp": 150000,
       "autoOpenDelay": 420000,
       "autoCloseDelay": 420000,
       "bounds": {
@@ -26,7 +26,7 @@
       "locX": 88491,
       "locY": 253871,
       "locZ": -8584,
-      "maxHp": 187500,
+      "maxHp": 150000,
       "autoOpenDelay": 420000,
       "autoCloseDelay": 420000,
       "bounds": {
@@ -44,7 +44,7 @@
       "locX": 76873,
       "locY": 253954,
       "locZ": -8584,
-      "maxHp": 187500,
+      "maxHp": 150000,
       "autoOpenDelay": 420000,
       "autoCloseDelay": 420000,
       "bounds": {
@@ -62,7 +62,7 @@
       "locX": 79033,
       "locY": 247128,
       "locZ": -8584,
-      "maxHp": 187500,
+      "maxHp": 150000,
       "autoOpenDelay": 420000,
       "autoCloseDelay": 420000,
       "bounds": {
@@ -80,7 +80,7 @@
       "locX": 82738,
       "locY": 246603,
       "locZ": -9093,
-      "maxHp": 187500,
+      "maxHp": 150000,
       "autoOpenDelay": 420000,
       "autoCloseDelay": 420000,
       "bounds": {
@@ -98,7 +98,7 @@
       "locX": 87902,
       "locY": 250378,
       "locZ": -9093,
-      "maxHp": 187500,
+      "maxHp": 150000,
       "autoOpenDelay": 420000,
       "autoCloseDelay": 420000,
       "bounds": {
@@ -116,7 +116,7 @@
       "locX": 85914,
       "locY": 256377,
       "locZ": -9093,
-      "maxHp": 187500,
+      "maxHp": 150000,
       "autoOpenDelay": 420000,
       "autoCloseDelay": 420000,
       "bounds": {
@@ -134,7 +134,7 @@
       "locX": 79561,
       "locY": 256348,
       "locZ": -9093,
-      "maxHp": 187500,
+      "maxHp": 150000,
       "autoOpenDelay": 420000,
       "autoCloseDelay": 420000,
       "bounds": {
@@ -152,7 +152,7 @@
       "locX": 77616,
       "locY": 250361,
       "locZ": -9093,
-      "maxHp": 187500,
+      "maxHp": 150000,
       "autoOpenDelay": 420000,
       "autoCloseDelay": 420000,
       "bounds": {
@@ -170,7 +170,7 @@
       "locX": 80102,
       "locY": 248387,
       "locZ": -9611,
-      "maxHp": 187500,
+      "maxHp": 150000,
       "autoOpenDelay": 420000,
       "autoCloseDelay": 420000,
       "bounds": {
@@ -188,7 +188,7 @@
       "locX": 85343,
       "locY": 248344,
       "locZ": -9611,
-      "maxHp": 187500,
+      "maxHp": 150000,
       "autoOpenDelay": 420000,
       "autoCloseDelay": 420000,
       "bounds": {
@@ -206,7 +206,7 @@
       "locX": 87018,
       "locY": 253389,
       "locZ": -9611,
-      "maxHp": 187500,
+      "maxHp": 150000,
       "autoOpenDelay": 420000,
       "autoCloseDelay": 420000,
       "bounds": {
@@ -224,7 +224,7 @@
       "locX": 82768,
       "locY": 256485,
       "locZ": -9611,
-      "maxHp": 187500,
+      "maxHp": 150000,
       "autoOpenDelay": 420000,
       "autoCloseDelay": 420000,
       "bounds": {
@@ -242,7 +242,7 @@
       "locX": 78490,
       "locY": 253391,
       "locZ": -9611,
-      "maxHp": 187500,
+      "maxHp": 150000,
       "autoOpenDelay": 420000,
       "autoCloseDelay": 420000,
       "bounds": {
@@ -260,7 +260,7 @@
       "locX": 79253,
       "locY": 253097,
       "locZ": -10118,
-      "maxHp": 187500,
+      "maxHp": 150000,
       "autoOpenDelay": 420000,
       "autoCloseDelay": 420000,
       "bounds": {
@@ -278,7 +278,7 @@
       "locX": 79276,
       "locY": 250856,
       "locZ": -10118,
-      "maxHp": 187500,
+      "maxHp": 150000,
       "autoOpenDelay": 420000,
       "autoCloseDelay": 420000,
       "bounds": {
@@ -296,7 +296,7 @@
       "locX": 80601,
       "locY": 249046,
       "locZ": -10118,
-      "maxHp": 187500,
+      "maxHp": 150000,
       "autoOpenDelay": 420000,
       "autoCloseDelay": 420000,
       "bounds": {
@@ -314,7 +314,7 @@
       "locX": 82836,
       "locY": 248341,
       "locZ": -10118,
-      "maxHp": 187500,
+      "maxHp": 150000,
       "autoOpenDelay": 420000,
       "autoCloseDelay": 420000,
       "bounds": {
@@ -332,7 +332,7 @@
       "locX": 84906,
       "locY": 249034,
       "locZ": -10116,
-      "maxHp": 187500,
+      "maxHp": 150000,
       "autoOpenDelay": 420000,
       "autoCloseDelay": 420000,
       "bounds": {
@@ -350,7 +350,7 @@
       "locX": 86247,
       "locY": 250888,
       "locZ": -10118,
-      "maxHp": 187500,
+      "maxHp": 150000,
       "autoOpenDelay": 420000,
       "autoCloseDelay": 420000,
       "bounds": {
@@ -368,7 +368,7 @@
       "locX": 86213,
       "locY": 253197,
       "locZ": -10118,
-      "maxHp": 187500,
+      "maxHp": 150000,
       "autoOpenDelay": 420000,
       "autoCloseDelay": 420000,
       "bounds": {
@@ -386,7 +386,7 @@
       "locX": 84889,
       "locY": 254973,
       "locZ": -10118,
-      "maxHp": 187500,
+      "maxHp": 150000,
       "autoOpenDelay": 420000,
       "autoCloseDelay": 420000,
       "bounds": {
@@ -404,7 +404,7 @@
       "locX": 82726,
       "locY": 255659,
       "locZ": -10118,
-      "maxHp": 187500,
+      "maxHp": 150000,
       "autoOpenDelay": 420000,
       "autoCloseDelay": 420000,
       "bounds": {
@@ -422,7 +422,7 @@
       "locX": 80590,
       "locY": 254950,
       "locZ": -10118,
-      "maxHp": 187500,
+      "maxHp": 150000,
       "autoOpenDelay": 420000,
       "autoCloseDelay": 420000,
       "bounds": {

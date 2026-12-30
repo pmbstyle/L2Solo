@@ -10,7 +10,7 @@
 //! - `town_npcs::world_service_npcs_live_sweep`
 //! - `town_npcs::world_active_quest_npcs_live_sweep`
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -53,10 +53,10 @@ const DYNAMIC_RUNTIME_SPAWNS: &[(i32, &str, &str, &str, i32, i32, i32)] = &[
     (8107, "Gatekeeper Ziggurat", "Gatekeeper", "Teleporter", -51_920, 79_104, -4_736),
     (8100, "Gatekeeper Ziggurat", "Gatekeeper", "Teleporter", 117_872, 132_800, -4_824),
     (8108, "Gatekeeper Ziggurat", "Gatekeeper", "Teleporter", 118_640, 132_800, -4_824),
-    (8101, "Gatekeeper Ziggurat", "Gatekeeper", "Teleporter", 82_688, 209_216, -5_432),
-    (8109, "Gatekeeper Ziggurat", "Gatekeeper", "Teleporter", 83_440, 209_216, -5_432),
-    (8102, "Gatekeeper Ziggurat", "Gatekeeper", "Teleporter", 171_936, -17_600, -4_896),
-    (8110, "Gatekeeper Ziggurat", "Gatekeeper", "Teleporter", 172_649, -17_599, -4_896),
+    (8101, "Gatekeeper Ziggurat", "Gatekeeper", "Teleporter", 171_936, -17_600, -4_899),
+    (8109, "Gatekeeper Ziggurat", "Gatekeeper", "Teleporter", 172_672, -17_600, -4_897),
+    (8102, "Gatekeeper Ziggurat", "Gatekeeper", "Teleporter", 82_688, 209_216, -5_437),
+    (8110, "Gatekeeper Ziggurat", "Gatekeeper", "Teleporter", 83_440, 209_216, -5_440),
     (8114, "Gatekeeper Ziggurat", "Gatekeeper", "Teleporter", 42_590, 143_933, -5_376),
     (8120, "Gatekeeper Ziggurat", "Gatekeeper", "Teleporter", 43_375, 143_937, -5_376),
     (8115, "Gatekeeper Ziggurat", "Gatekeeper", "Teleporter", 45_800, 170_296, -4_976),
@@ -298,6 +298,45 @@ pub fn collect_active_quest_npc_ids(data_dir: &Path) -> Result<BTreeSet<i32>, St
     Ok(ids)
 }
 
+fn load_seven_signs_festival_guide_locations(
+    data_dir: &Path,
+) -> Result<Vec<(i32, (i32, i32, i32))>, String> {
+    let path = data_dir.join("World").join("c4_seven_signs.json");
+    if !path.is_file() {
+        return Ok(Vec::new());
+    }
+    let raw = fs::read_to_string(&path).map_err(|e| format!("read {}: {e}", path.display()))?;
+    let val: Value =
+        serde_json::from_str(&raw).map_err(|e| format!("parse {}: {e}", path.display()))?;
+    let Some(locations) = val.get("locations").and_then(Value::as_object) else {
+        return Ok(Vec::new());
+    };
+    let mut guides = Vec::new();
+    for (key, value) in locations {
+        let Ok(id) = key.parse::<i32>() else {
+            continue;
+        };
+        if !((8127..=8131).contains(&id) || (8137..=8141).contains(&id)) {
+            continue;
+        }
+        let Some(points) = value.as_array() else {
+            continue;
+        };
+        let first_coord = points.iter().find_map(|point| {
+            let parts = point.as_array()?;
+            let x = i32::try_from(parts.first()?.as_i64()?).ok()?;
+            let y = i32::try_from(parts.get(1)?.as_i64()?).ok()?;
+            let z = i32::try_from(parts.get(2)?.as_i64()?).ok()?;
+            Some((x, y, z))
+        });
+        if let Some(coord) = first_coord {
+            guides.push((id, coord));
+        }
+    }
+    guides.sort_by_key(|(id, _)| *id);
+    Ok(guides)
+}
+
 fn load_full_npc_templates(data_dir: &Path) -> Result<BTreeMap<i32, WorldNpcTemplate>, String> {
     let mut out = BTreeMap::new();
     let npcs_dir = data_dir.join("Npcs");
@@ -393,6 +432,17 @@ fn load_full_npc_templates(data_dir: &Path) -> Result<BTreeMap<i32, WorldNpcTemp
             name: name.to_string(),
             title: title.to_string(),
             kind: kind.to_string(),
+            hostile: false,
+        });
+    }
+    // Seven Signs Festival Guides (Q635 acolytes) are synthesized from c4_seven_signs.json#locations.
+    for (sid, _) in load_seven_signs_festival_guide_locations(data_dir)? {
+        out.entry(sid).or_insert_with(|| WorldNpcTemplate {
+            self_id: sid,
+            display_id: None,
+            name: "Festival Guide".to_string(),
+            title: String::new(),
+            kind: "Npc".to_string(),
             hostile: false,
         });
     }
@@ -570,6 +620,9 @@ fn load_first_spawn_coords(
     }
     for &(sid, _, _, _, x, y, z) in DYNAMIC_RUNTIME_SPAWNS {
         spawns.entry(sid).or_insert((x, y, z));
+    }
+    for (sid, coord) in load_seven_signs_festival_guide_locations(data_dir)? {
+        spawns.entry(sid).or_insert(coord);
     }
     Ok((spawns, territory_spots))
 }
@@ -1092,9 +1145,129 @@ fn npc_label(t: &WorldNpcTarget) -> String {
     }
 }
 
+/// Dynamically loaded authorization/item/alliance gates so the sweep verifies gated NPCs
+/// as strict negative controls instead of weakening checks or expecting unauthorized access.
+#[derive(Clone, Debug, Default)]
+struct SweepGateSets {
+    owner_gated_shop_npcs: HashSet<i32>,
+    item_gated_tp_npcs: HashSet<i32>,
+    alliance_gated_tp_npcs: HashSet<i32>,
+}
+
+fn load_sweep_gate_sets(data_dir: &Path) -> Result<SweepGateSets, String> {
+    let mut gates = SweepGateSets::default();
+
+    // Castle chamberlains & mercenary managers (matching shop.rs::restrict_restricted_npc_shop).
+    let castle_path = data_dir.join("World").join("c4_castle_services.json");
+    let castle_raw =
+        fs::read_to_string(&castle_path).map_err(|e| format!("read {}: {e}", castle_path.display()))?;
+    let castle_doc: Value =
+        serde_json::from_str(&castle_raw).map_err(|e| format!("parse {}: {e}", castle_path.display()))?;
+    if let Some(castles) = castle_doc.get("castles").and_then(Value::as_array) {
+        for c in castles {
+            if let Some(npcs) = c.get("npcs").and_then(Value::as_array) {
+                for row in npcs {
+                    if let Some(arr) = row.as_array() {
+                        let kind = arr.first().and_then(Value::as_str).unwrap_or("");
+                        if matches!(kind, "chamberlain" | "mercenary") {
+                            if let Some(id) = arr.get(1).and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok()) {
+                                gates.owner_gated_shop_npcs.insert(id);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    gates.owner_gated_shop_npcs.insert(12_256);
+    gates.owner_gated_shop_npcs.insert(12_321);
+
+    // Clan hall managers & stewards (matching shop.rs clan_halls manager_ids check).
+    let ch_path = data_dir.join("ClanHalls").join("catalog.json");
+    let ch_raw = fs::read_to_string(&ch_path).map_err(|e| format!("read {}: {e}", ch_path.display()))?;
+    let ch_doc: Value =
+        serde_json::from_str(&ch_raw).map_err(|e| format!("parse {}: {e}", ch_path.display()))?;
+    if let Some(halls) = ch_doc
+        .as_array()
+        .or_else(|| ch_doc.get("halls").and_then(Value::as_array))
+        .or_else(|| ch_doc.get("clanHalls").and_then(Value::as_array))
+    {
+        for h in halls {
+            if let Some(mids) = h.get("managerIds").and_then(Value::as_array) {
+                for v in mids {
+                    if let Some(id) = v.as_i64().and_then(|n| i32::try_from(n).ok()) {
+                        gates.owner_gated_shop_npcs.insert(id);
+                    }
+                }
+            }
+        }
+    }
+
+    // Item-gated (e.g. Dimension Vertex stones) and alliance-gated (PositionForFriend) teleporters.
+    let tp_path = data_dir.join("World").join("c4_teleports.json");
+    let tp_raw = fs::read_to_string(&tp_path).map_err(|e| format!("read {}: {e}", tp_path.display()))?;
+    let tp_doc: Value =
+        serde_json::from_str(&tp_raw).map_err(|e| format!("parse {}: {e}", tp_path.display()))?;
+    if let Some(specials) = tp_doc.get("specialTeleporters").and_then(Value::as_array) {
+        for s in specials {
+            let Some(npc_id) = s.get("npcId").and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok()) else {
+                continue;
+            };
+            let list = s.get("list").and_then(Value::as_str).unwrap_or("");
+            if list == "PositionForFriend" {
+                gates.alliance_gated_tp_npcs.insert(npc_id);
+            }
+            if let Some(routes) = s.get("routes").and_then(Value::as_array) {
+                if !routes.is_empty()
+                    && routes
+                        .iter()
+                        .all(|r| r.get("itemId").and_then(Value::as_i64).is_some_and(|id| id > 0))
+                {
+                    gates.item_gated_tp_npcs.insert(npc_id);
+                }
+            }
+        }
+    }
+
+    Ok(gates)
+}
+
+fn send_bypass_assert_absent_opcode(
+    client: &mut C4WireClient,
+    cmd: &str,
+    forbidden_opcode: u8,
+    actor_id: Option<i32>,
+    timeout: Duration,
+) -> Result<(), String> {
+    let seq = client.next_seq();
+    client.bypass(cmd)?;
+    let seq_ql = client.next_seq();
+    client.quest_list()?;
+    let ql_pkt = client
+        .wait_packet(seq_ql, timeout, |p| p.opcode == Some(0x80))
+        .map_err(|e| format!("barrier({cmd}) wait 0x80: {e}"))?;
+    let hit_forbidden = client
+        .packets_from(seq)
+        .take_while(|p| p.seq < ql_pkt.seq)
+        .any(|p| {
+            if forbidden_opcode == 0x28 {
+                is_self_teleport_pkt(p, actor_id)
+            } else {
+                p.opcode == Some(forbidden_opcode)
+            }
+        });
+    if hit_forbidden {
+        return Err(format!(
+            "bypass({cmd}) unexpectedly emitted forbidden opcode 0x{forbidden_opcode:02x}"
+        ));
+    }
+    Ok(())
+}
+
 fn check_single_target(
     client: &mut C4WireClient,
     target: &WorldNpcTarget,
+    gates: &SweepGateSets,
     known_npcs: &mut HashMap<i32, Vec<(i32, i32, i32, i32)>>,
     last_tp: &mut Option<(i32, i32, i32)>,
     timeout: Duration,
@@ -1137,6 +1310,19 @@ fn check_single_target(
             }
             if direct_quest_hijack && !has_service {
                 return Err("quest_hijacked_merchant".to_string());
+            }
+            if gates.owner_gated_shop_npcs.contains(&target.self_id) {
+                if find_trade_bypass(&html).is_some() {
+                    return Err("owner_gated_shop_exposed_to_non_owner".to_string());
+                }
+                send_bypass_assert_absent_opcode(
+                    client,
+                    "buy-shop npc",
+                    0x11,
+                    client.actor_id(),
+                    timeout,
+                )?;
+                return Ok(());
             }
             let Some((cmd, kind)) = find_trade_bypass(&html) else {
                 return Err("missing_buy_or_multisell_link".to_string());
@@ -1312,6 +1498,19 @@ fn check_single_target(
                     check_html_reply(client, &pkt, &z_cmd)?;
                 }
             } else if target.roles.is_gatekeeper {
+                if gates.alliance_gated_tp_npcs.contains(&target.self_id) {
+                    if find_first_prefix(&["gatekeeper-"]).is_some() {
+                        return Err("alliance_gatekeeper_exposed_without_mark".to_string());
+                    }
+                    send_bypass_assert_absent_opcode(
+                        client,
+                        "gatekeeper-teleport special-PositionForFriend-1",
+                        0x28,
+                        actor_id,
+                        timeout,
+                    )?;
+                    return Ok(());
+                }
                 let Some(gk_cmd) = find_first_prefix(&[
                     "gatekeeper-",
                     "cruma-tower-teleport",
@@ -1328,11 +1527,24 @@ fn check_single_target(
                         matches!(p.opcode, Some(0x0f | 0x25)) || is_self_teleport_pkt(p, actor_id)
                     })
                     .map_err(|_| format!("gatekeeper_no_reply({gk_cmd})"))?;
-                match pkt.opcode {
-                    Some(0x28) => ack_teleport_if_moved(client, last_tp, pkt.seq)?,
-                    Some(0x0f) => check_html_reply(client, &pkt, &gk_cmd)?,
-                    Some(0x25) => return Err(format!("gatekeeper_refused_0x25({gk_cmd})")),
-                    other => return Err(format!("gatekeeper_unexpected_op({gk_cmd}):{other:?}")),
+                if gates.item_gated_tp_npcs.contains(&target.self_id) {
+                    match pkt.opcode {
+                        Some(0x25) => {}
+                        Some(0x28) => {
+                            ack_teleport_if_moved(client, last_tp, pkt.seq)?;
+                            return Err(format!("item_gated_gatekeeper_teleported_without_item({gk_cmd})"));
+                        }
+                        other => {
+                            return Err(format!("item_gated_gatekeeper_unexpected_op({gk_cmd}):{other:?}"));
+                        }
+                    }
+                } else {
+                    match pkt.opcode {
+                        Some(0x28) => ack_teleport_if_moved(client, last_tp, pkt.seq)?,
+                        Some(0x0f) => check_html_reply(client, &pkt, &gk_cmd)?,
+                        Some(0x25) => return Err(format!("gatekeeper_refused_0x25({gk_cmd})")),
+                        other => return Err(format!("gatekeeper_unexpected_op({gk_cmd}):{other:?}")),
+                    }
                 }
             } else if target.roles.is_blacksmith {
                 let Some(bs_cmd) = find_first_prefix(&[
@@ -1417,14 +1629,37 @@ fn check_single_target(
             } else {
                 // Keep the sweep character unregistered for Seven Signs so outside Ziggurat
                 // access-denial checks stay honest across the entire spatial tour.
+                if gates.owner_gated_shop_npcs.contains(&target.self_id)
+                    && find_first_prefix(&["castle-", "clan-hall"]).is_none()
+                {
+                    if find_trade_bypass(&html).is_some() {
+                        return Err("owner_gated_service_exposed_to_non_owner".to_string());
+                    }
+                    send_bypass_assert_absent_opcode(
+                        client,
+                        "buy-shop npc",
+                        0x11,
+                        actor_id,
+                        timeout,
+                    )?;
+                    return Ok(());
+                }
                 let Some(svc_cmd) = all_bypasses
                     .iter()
                     .find(|c| {
-                        let l = c.to_ascii_lowercase();
-                        l.starts_with("seven-signs ")
-                            && (l.contains("record") || l.contains("status") || l.contains("info"))
+                        target.kind == "Adventurer" && c.to_ascii_lowercase().starts_with("adventurer")
                     })
                     .cloned()
+                    .or_else(|| {
+                        all_bypasses
+                            .iter()
+                            .find(|c| {
+                                let l = c.to_ascii_lowercase();
+                                l.starts_with("seven-signs ")
+                                    && (l.contains("record") || l.contains("status") || l.contains("info"))
+                            })
+                            .cloned()
+                    })
                     .or_else(|| {
                         all_bypasses
                             .iter()
@@ -2146,6 +2381,22 @@ fn run_double_lock_transactions(
         if saber_mid != saber_pre + 2 {
             return Err(format!("7084 Saber DB qty mismatch: {saber_pre} -> {saber_mid}"));
         }
+        let (_, _, dcry_pre) = db_char_adena_and_item(db_path, ch, 1458)?;
+        let seq_adm_dcry = client.next_seq();
+        client.say(".admin", 0, None)?;
+        let adm_dcry_html = client
+            .wait_packet(seq_adm_dcry, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| format!("7300 reopen .admin before D-crystals no 0x0f: {e}"))?;
+        client
+            .wait_packet(
+                adm_dcry_html.seq.saturating_add(1),
+                timeout,
+                |p| p.opcode == Some(0x25),
+            )
+            .map_err(|e| format!("7300 reopen .admin trailing 0x25: {e}"))?;
+        let seq_dcry = client.next_seq();
+        client.bypass(&format!("admin-give-item {ch} 1458 145"))?;
+        let _ = client.wait_packet(seq_dcry, timeout, |p| p.opcode == Some(0x1b))?;
 
         let (_, _) = talk_known_world_npc(&mut client, 7300, 77_458, 148_169, -3_595, timeout)?;
         let seq_ms = client.next_seq();
@@ -2163,9 +2414,10 @@ fn run_double_lock_transactions(
         }
         let (_, _, dual_post) = db_char_adena_and_item(db_path, ch, 2516)?;
         let (_, _, saber_post) = db_char_adena_and_item(db_path, ch, 123)?;
-        if dual_post != dual_pre + 1 || saber_post != saber_pre {
+        let (_, _, dcry_post) = db_char_adena_and_item(db_path, ch, 1458)?;
+        if dual_post != dual_pre + 1 || saber_post != saber_pre || dcry_post != dcry_pre {
             return Err(format!(
-                "7300 0xa7 DB mismatch: 2516 {dual_pre}->{dual_post}, 123 {saber_pre}->{saber_post}"
+                "7300 0xa7 DB mismatch: 2516 {dual_pre}->{dual_post}, 123 {saber_pre}->{saber_post}, 1458 {dcry_pre}->{dcry_post}"
             ));
         }
 
@@ -2585,7 +2837,7 @@ fn run_world_active_quest_e2e(
         // --- Q1011 (active recipe contract on newly included NPC 8263 Trader Liesel) ---
         let (liesel_lv2_obj, l_lv2_html) =
             talk_and_click_quest_npc(&mut client, 8263, 149_240, -57_400, -2_968, timeout)?;
-        if l_lv2_html.contains("quest 1011 start") {
+        if l_lv2_html.contains("quest 1011 start") || l_lv2_html.contains("quest 1011 show_quest") {
             return Err("q1011_lv2_offered_start_link".to_string());
         }
         let l_lv2_ids = send_rejected_quest_bypass(&mut client, "quest 1011 start", timeout)?;
@@ -2595,8 +2847,13 @@ fn run_world_active_quest_e2e(
         }
 
         set_level(&mut client, 74)?;
-        let (liesel_obj, l_offer) =
+        let (liesel_obj, l_picker_or_offer) =
             talk_and_click_quest_npc(&mut client, 8263, 149_240, -57_400, -2_968, timeout)?;
+        let l_offer = if l_picker_or_offer.contains("quest 1011 show_quest") {
+            send_quest_bypass_expect_html(&mut client, liesel_obj, "quest 1011 show_quest", timeout)?
+        } else {
+            l_picker_or_offer
+        };
         if !l_offer.contains("quest 1011 start") {
             return Err(format!("q1011_lv74_missing_start_link: {l_offer:.160}"));
         }
@@ -2641,6 +2898,27 @@ pub fn run_world_npc_sweep(
     game_port: u16,
     timeout: Duration,
 ) {
+    let gates = match load_sweep_gate_sets(data_dir) {
+        Ok(g) => g,
+        Err(err) => {
+            for id in [
+                "town_npcs::world_merchants_live_sweep",
+                "town_npcs::world_combined_service_quest_live_sweep",
+                "town_npcs::world_service_npcs_live_sweep",
+                "town_npcs::world_active_quest_npcs_live_sweep",
+            ] {
+                ctx.fail(
+                    id,
+                    GROUP,
+                    None,
+                    Some("npc.dynamic_service_npcs"),
+                    "Failed loading world NPC sweep gate sets",
+                    Some(err.clone()),
+                );
+            }
+            return;
+        }
+    };
     let census = match build_world_npc_census(data_dir) {
         Ok(c) => c,
         Err(err) => {
@@ -2693,6 +2971,7 @@ pub fn run_world_npc_sweep(
     let merged_ref = Arc::new(merged);
     let errs_ref = Arc::new(worker_errors);
 
+    let gates_ref = &gates;
     std::thread::scope(|s| {
         for (chunk, (acc, _ch)) in chunks.into_iter().zip(worker_creds.iter()) {
             let merged_w = Arc::clone(&merged_ref);
@@ -2734,6 +3013,7 @@ pub fn run_world_npc_sweep(
                     check_single_target(
                         &mut client,
                         target,
+                        gates_ref,
                         &mut known_npcs,
                         &mut last_tp,
                         timeout,

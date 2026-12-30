@@ -69,19 +69,15 @@ theorem melee_reflection_split_wp (damage percent max_hp : Std.U64) (bow : Bool)
           by_cases hlt2 : raw < max_hp
           · simp only [if_pos hlt2, bind_ok]
             have hltv2 : raw.val < max_hp.val := (UScalar.lt_equiv raw max_hp).mp hlt2
-            step as ⟨ i1, hi1 ⟩
-            constructor
-            · simp only [hi1, C4Spec.Combat.reflectionRedirect, hred_eq]
-            · rw [hred_eq]; exact (min_eq_left (by omega)).symm
+            simp only [WP.spec_ok]
+            exact ⟨trivial, by rw [hred_eq]; exact (min_eq_left (by omega)).symm⟩
           · simp only [if_neg hlt2, bind_ok]
             have hge2 : max_hp.val ≤ raw.val := by
               have h : ¬ raw.val < max_hp.val := by
                 intro h; apply hlt2; exact (UScalar.lt_equiv raw max_hp).mpr h
               omega
-            step as ⟨ i1, hi1 ⟩
-            constructor
-            · simp only [hi1, C4Spec.Combat.reflectionRedirect, hred_eq]
-            · rw [hred_eq]; exact (min_eq_right (by omega)).symm
+            simp only [WP.spec_ok]
+            exact ⟨trivial, by rw [hred_eq]; exact (min_eq_right (by omega)).symm⟩
         · simp only [if_neg hlt, bind_ok]
           have hge : damage.val ≤ raw.val := by
             have h : ¬ raw.val < damage.val := by
@@ -92,19 +88,15 @@ theorem melee_reflection_split_wp (damage percent max_hp : Std.U64) (bow : Bool)
           by_cases hlt2 : damage < max_hp
           · simp only [if_pos hlt2, bind_ok]
             have hltv2 : damage.val < max_hp.val := (UScalar.lt_equiv damage max_hp).mp hlt2
-            step as ⟨ i1, hi1 ⟩
-            constructor
-            · simp only [hi1, C4Spec.Combat.reflectionRedirect, hred_eq]
-            · rw [hred_eq]; exact (min_eq_left (by omega)).symm
+            simp only [WP.spec_ok]
+            exact ⟨trivial, by rw [hred_eq]; exact (min_eq_left (by omega)).symm⟩
           · simp only [if_neg hlt2, bind_ok]
             have hge2 : max_hp.val ≤ damage.val := by
               have h : ¬ damage.val < max_hp.val := by
                 intro h; apply hlt2; exact (UScalar.lt_equiv damage max_hp).mpr h
               omega
-            step as ⟨ i1, hi1 ⟩
-            constructor
-            · simp only [hi1, C4Spec.Combat.reflectionRedirect, hred_eq]
-            · rw [hred_eq]; exact (min_eq_right (by omega)).symm
+            simp only [WP.spec_ok]
+            exact ⟨trivial, by rw [hred_eq]; exact (min_eq_right (by omega)).symm⟩
 
 theorem melee_reflection_split_refines (damage percent max_hp : Std.U64) (bow : Bool)
     (hfit : damage.val * percent.val ≤ Std.U64.max) :

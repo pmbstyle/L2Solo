@@ -225,12 +225,23 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
         Some(format!("auth={} game={game_port} obs={obs_port}", harness.auth_port())),
     );
 
-    wait_for_log_contains(&harness, Duration::from_secs(5))
-        .map_err(|e| with_tail(e, &harness))?;
-    ctx.pass("startup log advertises bots=disabled", None);
+    if harness.is_external() {
+        if !ctx.quiet {
+            println!("[SKIP] no-bots: startup log check skipped on external endpoint");
+        }
+    } else {
+        wait_for_log_contains(&harness, Duration::from_secs(5))
+            .map_err(|e| with_tail(e, &harness))?;
+        ctx.pass("startup log advertises bots=disabled", None);
+    }
 
-    wait_for_live_observer(obs_port, Duration::from_secs(10)).map_err(|e| with_tail(e, &harness))?;
-    thread::sleep(Duration::from_millis(1200));
+    let check_observer = !harness.is_external() || obs_port > 0;
+    if check_observer {
+        wait_for_live_observer(obs_port, Duration::from_secs(10)).map_err(|e| with_tail(e, &harness))?;
+        thread::sleep(Duration::from_millis(1200));
+    } else if !ctx.quiet {
+        println!("[SKIP] no-bots: observer HTTP checks skipped on external endpoint (no observer port)");
+    }
 
     // 1. Fresh DB empty.
     let initial = read_bot_state(&db_path).map_err(|e| with_tail(e, &harness))?;
@@ -253,28 +264,30 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     );
 
     // 2. Observer reports zero bots/merchants/clans.
-    let status = http_json(obs_port, "/observer/api/world/status").map_err(|e| with_tail(e, &harness))?;
-    check_zero_population(&status, "initial status").map_err(|e| with_tail(e, &harness))?;
-    let bootstrap = http_json(obs_port, "/observer/api/world/bootstrap").map_err(|e| with_tail(e, &harness))?;
-    let snapshot = http_json(obs_port, "/observer/api/snapshot").map_err(|e| with_tail(e, &harness))?;
-    let market = http_json(obs_port, "/observer/api/market").map_err(|e| with_tail(e, &harness))?;
-    let clans = http_json(obs_port, "/observer/api/clans").map_err(|e| with_tail(e, &harness))?;
-    let clan_wars = http_json(obs_port, "/observer/api/clans/wars").map_err(|e| with_tail(e, &harness))?;
-    if bootstrap.get("bots").and_then(Value::as_array).is_none_or(|a| !a.is_empty())
-        || bootstrap.get("players").and_then(Value::as_array).is_none_or(|a| !a.is_empty())
-        || snapshot.get("bots").and_then(Value::as_array).is_none_or(|a| !a.is_empty())
-        || snapshot.get("players").and_then(Value::as_array).is_none_or(|a| !a.is_empty())
-        || !is_json_zero(snapshot.pointer("/population/merchants"))
-        || market.get("stores").and_then(Value::as_array).is_none_or(|a| !a.is_empty())
-        || market.get("items").and_then(Value::as_array).is_none_or(|a| !a.is_empty())
-        || market.pointer("/transactions/recent").and_then(Value::as_array).is_none_or(|a| !a.is_empty())
-        || clans.get("total").and_then(Value::as_i64) != Some(0)
-        || clans.get("clans").and_then(Value::as_array).is_none_or(|a| !a.is_empty())
-        || clan_wars.get("enabled").and_then(Value::as_bool) != Some(false)
-    {
-        return Err(with_tail("Observer initial no-bots state mismatch", &harness));
+    if check_observer {
+        let status = http_json(obs_port, "/observer/api/world/status").map_err(|e| with_tail(e, &harness))?;
+        check_zero_population(&status, "initial status").map_err(|e| with_tail(e, &harness))?;
+        let bootstrap = http_json(obs_port, "/observer/api/world/bootstrap").map_err(|e| with_tail(e, &harness))?;
+        let snapshot = http_json(obs_port, "/observer/api/snapshot").map_err(|e| with_tail(e, &harness))?;
+        let market = http_json(obs_port, "/observer/api/market").map_err(|e| with_tail(e, &harness))?;
+        let clans = http_json(obs_port, "/observer/api/clans").map_err(|e| with_tail(e, &harness))?;
+        let clan_wars = http_json(obs_port, "/observer/api/clans/wars").map_err(|e| with_tail(e, &harness))?;
+        if bootstrap.get("bots").and_then(Value::as_array).is_none_or(|a| !a.is_empty())
+            || bootstrap.get("players").and_then(Value::as_array).is_none_or(|a| !a.is_empty())
+            || snapshot.get("bots").and_then(Value::as_array).is_none_or(|a| !a.is_empty())
+            || snapshot.get("players").and_then(Value::as_array).is_none_or(|a| !a.is_empty())
+            || !is_json_zero(snapshot.pointer("/population/merchants"))
+            || market.get("stores").and_then(Value::as_array).is_none_or(|a| !a.is_empty())
+            || market.get("items").and_then(Value::as_array).is_none_or(|a| !a.is_empty())
+            || market.pointer("/transactions/recent").and_then(Value::as_array).is_none_or(|a| !a.is_empty())
+            || clans.get("total").and_then(Value::as_i64) != Some(0)
+            || clans.get("clans").and_then(Value::as_array).is_none_or(|a| !a.is_empty())
+            || clan_wars.get("enabled").and_then(Value::as_bool) != Some(false)
+        {
+            return Err(with_tail("Observer initial no-bots state mismatch", &harness));
+        }
+        ctx.pass("observer reports 0 bot population, 0 merchants, 0 AFK stores, 0 clans", None);
     }
-    ctx.pass("observer reports 0 bot population, 0 merchants, 0 AFK stores, 0 clans", None);
 
     // 3. Create char over TCP + kill Gremlin.
     ensure_account(&db_path, ACCOUNT).map_err(|e| with_tail(e, &harness))?;
@@ -386,19 +399,30 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     if final_db.fixed_counts.get("characters").copied() != Some(1) || final_db.bot_characters != 0 {
         return Err(with_tail("Only the player character may exist", &harness));
     }
-    let f_status = http_json(obs_port, "/observer/api/world/status").map_err(|e| with_tail(e, &harness))?;
-    check_zero_population(&f_status, "final status").map_err(|e| with_tail(e, &harness))?;
-    let f_snap = http_json(obs_port, "/observer/api/snapshot").map_err(|e| with_tail(e, &harness))?;
-    let f_market = http_json(obs_port, "/observer/api/market").map_err(|e| with_tail(e, &harness))?;
-    if f_snap.get("bots").and_then(Value::as_array).is_none_or(|a| !a.is_empty())
-        || f_snap.get("players").and_then(Value::as_array).is_none_or(|a| !a.is_empty())
-        || f_market.get("stores").and_then(Value::as_array).is_none_or(|a| !a.is_empty())
-    {
-        return Err(with_tail("Final observer snapshot/market must have 0 bots, 0 players, and 0 AFK stores", &harness));
+    if check_observer {
+        let f_status = http_json(obs_port, "/observer/api/world/status").map_err(|e| with_tail(e, &harness))?;
+        check_zero_population(&f_status, "final status").map_err(|e| with_tail(e, &harness))?;
+        let f_snap = http_json(obs_port, "/observer/api/snapshot").map_err(|e| with_tail(e, &harness))?;
+        let f_market = http_json(obs_port, "/observer/api/market").map_err(|e| with_tail(e, &harness))?;
+        if f_snap.get("bots").and_then(Value::as_array).is_none_or(|a| !a.is_empty())
+            || f_snap.get("players").and_then(Value::as_array).is_none_or(|a| !a.is_empty())
+            || f_market.get("stores").and_then(Value::as_array).is_none_or(|a| !a.is_empty())
+        {
+            return Err(with_tail("Final observer snapshot/market must have 0 bots, 0 players, and 0 AFK stores", &harness));
+        }
+        ctx.pass("no bot rows, merchants, or observer population appeared after player activity", None);
+    } else {
+        ctx.pass("no bot rows or merchants appeared after player activity", None);
     }
-    ctx.pass("no bot rows, merchants, or observer population appeared after player activity", None);
 
     // 6. Legacy DB fixture: old bot rows preserved but excluded; genuine player clan reported.
+    if harness.is_external() {
+        if !ctx.quiet {
+            println!("[SKIP] no-bots: log-tail and legacy restart checks skipped on external endpoint");
+        }
+        harness.shutdown();
+        return Ok(());
+    }
     let stop1 = harness.stop_strict("first shutdown").map_err(err_msg)?;
     if !stop1.saw_bots_disabled_ready {
         return Err(err_msg("First boot startup log missing 'l2-server ready: ... bots=disabled'"));

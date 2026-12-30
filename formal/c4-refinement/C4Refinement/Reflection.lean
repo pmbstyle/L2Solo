@@ -37,8 +37,8 @@ theorem reflectionSplit_eq_effect (damage percent maxHp : Nat) (bow : Bool) :
       (C4Spec.Combat.reflectionSplit damage percent maxHp bow).2 =
         C4Spec.Reflection.meleeReflected damage percent maxHp bow := by
   unfold C4Spec.Combat.reflectionSplit C4Spec.Combat.reflectionRedirect
-    C4Spec.Reflection.meleeKept C4Spec.Reflection.meleeRedirected
-    C4Spec.Reflection.meleeReflected
+    C4Spec.Reflection.meleeKept C4Spec.Reflection.meleeReflected
+    C4Spec.Reflection.meleeRedirected
   by_cases hb : bow = true
   · simp [hb, C4Spec.Reflection.meleeRedirected]
   · have hbF : bow = false := by cases bow <;> simp_all
@@ -48,9 +48,8 @@ theorem reflectionSplit_eq_effect (damage percent maxHp : Nat) (bow : Bool) :
       · simp [hbF, hp, hd, C4Spec.Reflection.meleeRedirected]
       · have hnot : ¬ (bow = true ∨ percent = 0 ∨ damage = 0) := by simp [hbF, hp, hd]
         simp [hnot, hbF, hp, hd, C4Spec.Reflection.meleeRedirected,
-          C4Spec.Reflection.meleeKept, C4Spec.Reflection.meleeReflected,
-          C4Spec.Combat.reflectionSplit, C4Spec.Combat.reflectionRedirect,
-          min_assoc]
+          C4Spec.Reflection.meleeReflected,
+          C4Spec.Combat.reflectionRedirect, min_assoc]
 
 theorem melee_reflection_split_refines_reflection
     (damage percent max_hp : Std.U64) (bow : Bool)

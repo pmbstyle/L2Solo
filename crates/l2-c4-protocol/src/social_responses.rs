@@ -219,8 +219,8 @@ pub fn encode_macro_list(
     entry: Option<&MacroPacketEntry<'_>>,
 ) -> Vec<u8> {
     let mut w = PacketWriter::with_capacity(0xe7, 64);
-    w.write_d(revision)
-        .write_c(0)
+    w.write_c(0)
+        .write_d(revision)
         .write_c(count)
         .write_c(u8::from(entry.is_some()));
     if let Some(m) = entry {
@@ -425,6 +425,7 @@ pub fn encode_pledge_show_info_update(
         .write_d(ally_id)
         .write_s(ally_name)
         .write_d(ally_crest_id)
+        .write_d(0)
         .write_d(0);
     w.finish(true)
 }
@@ -602,28 +603,24 @@ pub fn encode_acquire_skill_info(
     w.finish(true)
 }
 
-/// C4 Protocol 656 `AskJoinFriend` (0x7d): requestor name (S) + trailing 0 (D).
+/// C4 Protocol 656 `AskJoinFriend` (`0x7d`, `cS`): requestor name.
 pub fn encode_friend_recv_request(requestor_name: &str) -> Vec<u8> {
-    let mut w = PacketWriter::with_capacity(0x7d, 20 + requestor_name.len() * 2);
-    w.write_s(requestor_name).write_d(0);
+    let mut w = PacketWriter::with_capacity(0x7d, 16 + requestor_name.len() * 2);
+    w.write_s(requestor_name);
     w.finish(true)
 }
 
-/// C4 Protocol 656 `FriendList` (0xfa): empty opcode-only frame when `entries` is empty;
-/// otherwise `count (H)` followed by `(0 (H), id (D), name (S), online (D), 0 (H))` rows.
-pub fn encode_friend_list(entries: &[(i32, &str, bool)]) -> Vec<u8> {
-    if entries.is_empty() {
-        return PacketWriter::with_capacity(0xfa, 8).finish(true);
-    }
-    let count = entries.len().min(i16::MAX as usize);
+/// C4 Protocol 656 `FriendList` (0xfa): `count (D)` followed by
+/// `(friend_id (D), name (S), online (D), object_id (D))` rows.
+pub fn encode_friend_list(entries: &[(i32, &str, bool, i32)]) -> Vec<u8> {
+    let count = entries.len().min(i32::MAX as usize);
     let mut w = PacketWriter::with_capacity(0xfa, 16 + count * 32);
-    w.write_h(count as i16);
-    for &(id, name, online) in &entries[..count] {
-        w.write_h(0)
-            .write_d(id)
+    w.write_d(count as i32);
+    for &(id, name, online, object_id) in &entries[..count] {
+        w.write_d(id)
             .write_s(name)
             .write_d(i32::from(online))
-            .write_h(0);
+            .write_d(object_id);
     }
     w.finish(true)
 }
@@ -667,16 +664,19 @@ mod tests {
 
     #[test]
     fn macro_list_and_skills_list_layouts_match_c4_wire() {
-        // Empty macro list: revision, reserved byte, count=0, present=0.
+        // Empty macro list: leading flag=0, revision (d), count=0, present=0 (`ccdcc`).
         let empty = encode_macro_list(1, 0, None);
         let mut er = PacketReader::new(&empty);
         assert_eq!(er.opcode(), Some(0xe7));
+        assert_eq!(er.read_c().unwrap(), 0);
         assert_eq!(er.read_d().unwrap(), 1);
         assert_eq!(er.read_c().unwrap(), 0);
         assert_eq!(er.read_c().unwrap(), 0);
-        assert_eq!(er.read_c().unwrap(), 0);
+        assert_eq!(empty.len(), 16);
+        assert_eq!(er.remaining(), 8);
+        assert!(er.read_b(8).unwrap().iter().all(|&b| b == 0));
 
-        // Populated list: commands are re-indexed from 1 in packet order.
+        // Populated list: commands are re-indexed from 1 in packet order (`ccdccdSSSccb`).
         let commands = [
             MacroCommandEntry { cmd_type: 1, d1: 0, d2: 0, command: "/useskill Self Heal" },
             MacroCommandEntry { cmd_type: 4, d1: 57, d2: 3, command: "/target Bob" },
@@ -692,8 +692,8 @@ mod tests {
         let pkt = encode_macro_list(2, 1, Some(&entry));
         let mut r = PacketReader::new(&pkt);
         assert_eq!(r.opcode(), Some(0xe7));
-        assert_eq!(r.read_d().unwrap(), 2);
         assert_eq!(r.read_c().unwrap(), 0);
+        assert_eq!(r.read_d().unwrap(), 2);
         assert_eq!(r.read_c().unwrap(), 1);
         assert_eq!(r.read_c().unwrap(), 1);
         assert_eq!(r.read_d().unwrap(), 1000);
@@ -715,7 +715,7 @@ mod tests {
 
         // Negative control: a different revision/count changes the leading header.
         let other = encode_macro_list(3, 0, None);
-        assert_ne!(&pkt[1..5], &other[1..5]);
+        assert_ne!(&pkt[1..6], &other[1..6]);
         // Skills list carries [passive, level, self_id] triples.
         let skills = encode_skills_list(&[1, 1, 3500, 0, 3, 1177]);
         let mut sr = PacketReader::new(&skills);
@@ -791,29 +791,35 @@ mod tests {
 
     #[test]
     fn friend_packets_match_c4_protocol_656() {
-        let req = encode_friend_recv_request("Alice");
+        let req = encode_friend_recv_request("Bob");
         let mut rr = PacketReader::new(&req);
         assert_eq!(rr.opcode(), Some(0x7d));
-        assert_eq!(rr.read_s().unwrap(), "Alice");
-        assert_eq!(rr.read_d().unwrap(), 0);
+        assert_eq!(rr.read_s().unwrap(), "Bob");
+        // 1 (op) + 8 ("Bob\0" UTF-16LE) = 9 bytes; padded with 4-byte checksum slot to 16 (cSd would be 24).
+        assert_eq!(req.len(), 16);
+        assert_eq!(rr.remaining(), 7);
+        assert!(rr.read_b(7).unwrap().iter().all(|&b| b == 0));
 
         let empty = encode_friend_list(&[]);
-        assert_eq!(empty, PacketWriter::with_capacity(0xfa, 8).finish(true));
+        let mut er = PacketReader::new(&empty);
+        assert_eq!(er.opcode(), Some(0xfa));
+        assert_eq!(er.read_d().unwrap(), 0);
+        assert_eq!(empty.len(), 16);
+        assert_eq!(er.remaining(), 11);
+        assert!(er.read_b(11).unwrap().iter().all(|&b| b == 0));
 
-        let list = encode_friend_list(&[(10, "Alice", true), (20, "Bob", false)]);
+        let list = encode_friend_list(&[(10, "Alice", true, 10), (20, "Bob", false, 0)]);
         let mut lr = PacketReader::new(&list);
         assert_eq!(lr.opcode(), Some(0xfa));
-        assert_eq!(lr.read_h().unwrap(), 2);
-        assert_eq!(lr.read_h().unwrap(), 0);
+        assert_eq!(lr.read_d().unwrap(), 2);
         assert_eq!(lr.read_d().unwrap(), 10);
         assert_eq!(lr.read_s().unwrap(), "Alice");
         assert_eq!(lr.read_d().unwrap(), 1);
-        assert_eq!(lr.read_h().unwrap(), 0);
-        assert_eq!(lr.read_h().unwrap(), 0);
+        assert_eq!(lr.read_d().unwrap(), 10);
         assert_eq!(lr.read_d().unwrap(), 20);
         assert_eq!(lr.read_s().unwrap(), "Bob");
         assert_eq!(lr.read_d().unwrap(), 0);
-        assert_eq!(lr.read_h().unwrap(), 0);
+        assert_eq!(lr.read_d().unwrap(), 0);
     }
 
     #[test]

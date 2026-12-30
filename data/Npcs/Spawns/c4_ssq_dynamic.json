@@ -1,0 +1,6650 @@
+[
+  {
+    "selfId": "ssq:ssq_seal1_twilight:ssq01_npc1824_tw11",
+    "bounds": [
+      {
+        "locX": -41937,
+        "locY": 209761,
+        "minZ": -5117,
+        "maxZ": -4917
+      },
+      {
+        "locX": -41206,
+        "locY": 209763,
+        "minZ": -5117,
+        "maxZ": -4917
+      },
+      {
+        "locX": -41203,
+        "locY": 210496,
+        "minZ": -5117,
+        "maxZ": -4917
+      },
+      {
+        "locX": -41935,
+        "locY": 210494,
+        "minZ": -5117,
+        "maxZ": -4917
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8113,
+        "name": "Merchant of Mammon",
+        "coords": [
+          {
+            "locX": -41856,
+            "locY": 209904,
+            "locZ": -5088,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal1_dawn:ssq01_npc1824_da11",
+    "bounds": [
+      {
+        "locX": -41937,
+        "locY": 209761,
+        "minZ": -5117,
+        "maxZ": -4917
+      },
+      {
+        "locX": -41206,
+        "locY": 209763,
+        "minZ": -5117,
+        "maxZ": -4917
+      },
+      {
+        "locX": -41203,
+        "locY": 210496,
+        "minZ": -5117,
+        "maxZ": -4917
+      },
+      {
+        "locX": -41935,
+        "locY": 210494,
+        "minZ": -5117,
+        "maxZ": -4917
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8113,
+        "name": "Merchant of Mammon",
+        "coords": [
+          {
+            "locX": -41856,
+            "locY": 209904,
+            "locZ": -5088,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:ssq06_npc2122_tw11",
+    "bounds": [
+      {
+        "locX": 43025,
+        "locY": 143582,
+        "minZ": -5410,
+        "maxZ": -5210
+      },
+      {
+        "locX": 43731,
+        "locY": 143582,
+        "minZ": -5410,
+        "maxZ": -5210
+      },
+      {
+        "locX": 43731,
+        "locY": 144288,
+        "minZ": -5410,
+        "maxZ": -5210
+      },
+      {
+        "locX": 43025,
+        "locY": 144288,
+        "minZ": -5410,
+        "maxZ": -5210
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8126,
+        "name": "Blacksmith of Mammon",
+        "coords": [
+          {
+            "locX": 43088,
+            "locY": 143712,
+            "locZ": -5379,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:ssq06_npc2122_da11",
+    "bounds": [
+      {
+        "locX": 43025,
+        "locY": 143582,
+        "minZ": -5410,
+        "maxZ": -5210
+      },
+      {
+        "locX": 43731,
+        "locY": 143582,
+        "minZ": -5410,
+        "maxZ": -5210
+      },
+      {
+        "locX": 43731,
+        "locY": 144288,
+        "minZ": -5410,
+        "maxZ": -5210
+      },
+      {
+        "locX": 43025,
+        "locY": 144288,
+        "minZ": -5410,
+        "maxZ": -5210
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8126,
+        "name": "Blacksmith of Mammon",
+        "coords": [
+          {
+            "locX": 43088,
+            "locY": 143712,
+            "locZ": -5379,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:ssq13_npc2420_tw11",
+    "bounds": [
+      {
+        "locX": 140444,
+        "locY": 79324,
+        "minZ": -5460,
+        "maxZ": -5260
+      },
+      {
+        "locX": 141131,
+        "locY": 79324,
+        "minZ": -5460,
+        "maxZ": -5260
+      },
+      {
+        "locX": 141131,
+        "locY": 80024,
+        "minZ": -5460,
+        "maxZ": -5260
+      },
+      {
+        "locX": 140444,
+        "locY": 80024,
+        "minZ": -5460,
+        "maxZ": -5260
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8126,
+        "name": "Blacksmith of Mammon",
+        "coords": [
+          {
+            "locX": 140480,
+            "locY": 79472,
+            "locZ": -5427,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:ssq13_npc2420_da11",
+    "bounds": [
+      {
+        "locX": 140444,
+        "locY": 79324,
+        "minZ": -5460,
+        "maxZ": -5260
+      },
+      {
+        "locX": 141131,
+        "locY": 79324,
+        "minZ": -5460,
+        "maxZ": -5260
+      },
+      {
+        "locX": 141131,
+        "locY": 80024,
+        "minZ": -5460,
+        "maxZ": -5260
+      },
+      {
+        "locX": 140444,
+        "locY": 80024,
+        "minZ": -5460,
+        "maxZ": -5260
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8126,
+        "name": "Blacksmith of Mammon",
+        "coords": [
+          {
+            "locX": 140480,
+            "locY": 79472,
+            "locZ": -5427,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal1_twilight:ssq14_npc2517_12",
+    "bounds": [
+      {
+        "locX": 172309,
+        "locY": -17962,
+        "minZ": -4932,
+        "maxZ": -4732
+      },
+      {
+        "locX": 172995,
+        "locY": -17962,
+        "minZ": -4932,
+        "maxZ": -4732
+      },
+      {
+        "locX": 172995,
+        "locY": -17262,
+        "minZ": -4932,
+        "maxZ": -4732
+      },
+      {
+        "locX": 172309,
+        "locY": -17262,
+        "minZ": -4932,
+        "maxZ": -4732
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8113,
+        "name": "Merchant of Mammon",
+        "coords": [
+          {
+            "locX": 172384,
+            "locY": -17823,
+            "locZ": -4897,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal1_dawn:ssq14_npc2517_12",
+    "bounds": [
+      {
+        "locX": 172309,
+        "locY": -17962,
+        "minZ": -4932,
+        "maxZ": -4732
+      },
+      {
+        "locX": 172995,
+        "locY": -17962,
+        "minZ": -4932,
+        "maxZ": -4732
+      },
+      {
+        "locX": 172995,
+        "locY": -17262,
+        "minZ": -4932,
+        "maxZ": -4732
+      },
+      {
+        "locX": 172309,
+        "locY": -17262,
+        "minZ": -4932,
+        "maxZ": -4732
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8113,
+        "name": "Merchant of Mammon",
+        "coords": [
+          {
+            "locX": 172384,
+            "locY": -17823,
+            "locZ": -4897,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:gludio06_npc1722_sp1",
+    "bounds": [
+      {
+        "locX": -81188,
+        "locY": 150252,
+        "minZ": -3139,
+        "maxZ": -2939
+      },
+      {
+        "locX": -80988,
+        "locY": 150252,
+        "minZ": -3139,
+        "maxZ": -2939
+      },
+      {
+        "locX": -80988,
+        "locY": 150452,
+        "minZ": -3139,
+        "maxZ": -2939
+      },
+      {
+        "locX": -81188,
+        "locY": 150452,
+        "minZ": -3139,
+        "maxZ": -2939
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8093,
+        "name": "Preacher of Doom",
+        "coords": [
+          {
+            "locX": -81088,
+            "locY": 150352,
+            "locZ": -3039,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:gludio06_npc1722_sp2",
+    "bounds": [
+      {
+        "locX": -83300,
+        "locY": 148908,
+        "minZ": -3161,
+        "maxZ": -2961
+      },
+      {
+        "locX": -83100,
+        "locY": 148908,
+        "minZ": -3161,
+        "maxZ": -2961
+      },
+      {
+        "locX": -83100,
+        "locY": 149108,
+        "minZ": -3161,
+        "maxZ": -2961
+      },
+      {
+        "locX": -83300,
+        "locY": 149108,
+        "minZ": -3161,
+        "maxZ": -2961
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8094,
+        "name": "Orator of Revelations",
+        "coords": [
+          {
+            "locX": -83200,
+            "locY": 149008,
+            "locZ": -3061,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:gludio06_npc1722_sp3",
+    "bounds": [
+      {
+        "locX": -82052,
+        "locY": 151228,
+        "minZ": -3172,
+        "maxZ": -2972
+      },
+      {
+        "locX": -81852,
+        "locY": 151228,
+        "minZ": -3172,
+        "maxZ": -2972
+      },
+      {
+        "locX": -81852,
+        "locY": 151428,
+        "minZ": -3172,
+        "maxZ": -2972
+      },
+      {
+        "locX": -82052,
+        "locY": 151428,
+        "minZ": -3172,
+        "maxZ": -2972
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8174,
+        "name": "Preacher of Doom 3",
+        "coords": [
+          {
+            "locX": -81952,
+            "locY": 151328,
+            "locZ": -3072,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:gludio06_npc1722_sp4",
+    "bounds": [
+      {
+        "locX": -79940,
+        "locY": 152652,
+        "minZ": -3220,
+        "maxZ": -3020
+      },
+      {
+        "locX": -79740,
+        "locY": 152652,
+        "minZ": -3220,
+        "maxZ": -3020
+      },
+      {
+        "locX": -79740,
+        "locY": 152852,
+        "minZ": -3220,
+        "maxZ": -3020
+      },
+      {
+        "locX": -79940,
+        "locY": 152852,
+        "minZ": -3220,
+        "maxZ": -3020
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8175,
+        "name": "Orator of Revelations 3",
+        "coords": [
+          {
+            "locX": -79840,
+            "locY": 152752,
+            "locZ": -3120,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:gludio06_npc1722_sp5",
+    "bounds": [
+      {
+        "locX": -78260,
+        "locY": 155548,
+        "minZ": -3248,
+        "maxZ": -3048
+      },
+      {
+        "locX": -78060,
+        "locY": 155548,
+        "minZ": -3248,
+        "maxZ": -3048
+      },
+      {
+        "locX": -78060,
+        "locY": 155748,
+        "minZ": -3248,
+        "maxZ": -3048
+      },
+      {
+        "locX": -78260,
+        "locY": 155748,
+        "minZ": -3248,
+        "maxZ": -3048
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8179,
+        "name": "Orator of Revelations 5",
+        "coords": [
+          {
+            "locX": -78160,
+            "locY": 155648,
+            "locZ": -3148,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:gludio06_npc1722_sp6",
+    "bounds": [
+      {
+        "locX": -83012,
+        "locY": 150588,
+        "minZ": -3168,
+        "maxZ": -2968
+      },
+      {
+        "locX": -82812,
+        "locY": 150588,
+        "minZ": -3168,
+        "maxZ": -2968
+      },
+      {
+        "locX": -82812,
+        "locY": 150788,
+        "minZ": -3168,
+        "maxZ": -2968
+      },
+      {
+        "locX": -83012,
+        "locY": 150788,
+        "minZ": -3168,
+        "maxZ": -2968
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8178,
+        "name": "Preacher of Doom 5",
+        "coords": [
+          {
+            "locX": -82912,
+            "locY": 150688,
+            "locZ": -3068,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:gludio06_npc1722_sp7",
+    "bounds": [
+      {
+        "locX": -83156,
+        "locY": 151804,
+        "minZ": -3172,
+        "maxZ": -2972
+      },
+      {
+        "locX": -82956,
+        "locY": 151804,
+        "minZ": -3172,
+        "maxZ": -2972
+      },
+      {
+        "locX": -82956,
+        "locY": 152004,
+        "minZ": -3172,
+        "maxZ": -2972
+      },
+      {
+        "locX": -83156,
+        "locY": 152004,
+        "minZ": -3172,
+        "maxZ": -2972
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8182,
+        "name": "Preacher of Doom 7",
+        "coords": [
+          {
+            "locX": -83056,
+            "locY": 151904,
+            "locZ": -3072,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:gludio06_npc1722_tw1",
+    "bounds": [
+      {
+        "locX": -81188,
+        "locY": 150252,
+        "minZ": -3139,
+        "maxZ": -2939
+      },
+      {
+        "locX": -80988,
+        "locY": 150252,
+        "minZ": -3139,
+        "maxZ": -2939
+      },
+      {
+        "locX": -80988,
+        "locY": 150452,
+        "minZ": -3139,
+        "maxZ": -2939
+      },
+      {
+        "locX": -81188,
+        "locY": 150452,
+        "minZ": -3139,
+        "maxZ": -2939
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8093,
+        "name": "Preacher of Doom",
+        "coords": [
+          {
+            "locX": -81088,
+            "locY": 150352,
+            "locZ": -3039,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:gludio06_npc1722_tw2",
+    "bounds": [
+      {
+        "locX": -83300,
+        "locY": 148908,
+        "minZ": -3161,
+        "maxZ": -2961
+      },
+      {
+        "locX": -83100,
+        "locY": 148908,
+        "minZ": -3161,
+        "maxZ": -2961
+      },
+      {
+        "locX": -83100,
+        "locY": 149108,
+        "minZ": -3161,
+        "maxZ": -2961
+      },
+      {
+        "locX": -83300,
+        "locY": 149108,
+        "minZ": -3161,
+        "maxZ": -2961
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8094,
+        "name": "Orator of Revelations",
+        "coords": [
+          {
+            "locX": -83200,
+            "locY": 149008,
+            "locZ": -3061,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:gludio06_npc1722_tw3",
+    "bounds": [
+      {
+        "locX": -82052,
+        "locY": 151228,
+        "minZ": -3172,
+        "maxZ": -2972
+      },
+      {
+        "locX": -81852,
+        "locY": 151228,
+        "minZ": -3172,
+        "maxZ": -2972
+      },
+      {
+        "locX": -81852,
+        "locY": 151428,
+        "minZ": -3172,
+        "maxZ": -2972
+      },
+      {
+        "locX": -82052,
+        "locY": 151428,
+        "minZ": -3172,
+        "maxZ": -2972
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8174,
+        "name": "Preacher of Doom 3",
+        "coords": [
+          {
+            "locX": -81952,
+            "locY": 151328,
+            "locZ": -3072,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:gludio06_npc1722_tw4",
+    "bounds": [
+      {
+        "locX": -79940,
+        "locY": 152652,
+        "minZ": -3220,
+        "maxZ": -3020
+      },
+      {
+        "locX": -79740,
+        "locY": 152652,
+        "minZ": -3220,
+        "maxZ": -3020
+      },
+      {
+        "locX": -79740,
+        "locY": 152852,
+        "minZ": -3220,
+        "maxZ": -3020
+      },
+      {
+        "locX": -79940,
+        "locY": 152852,
+        "minZ": -3220,
+        "maxZ": -3020
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8175,
+        "name": "Orator of Revelations 3",
+        "coords": [
+          {
+            "locX": -79840,
+            "locY": 152752,
+            "locZ": -3120,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:gludio06_npc1722_tw5",
+    "bounds": [
+      {
+        "locX": -78260,
+        "locY": 155548,
+        "minZ": -3248,
+        "maxZ": -3048
+      },
+      {
+        "locX": -78060,
+        "locY": 155548,
+        "minZ": -3248,
+        "maxZ": -3048
+      },
+      {
+        "locX": -78060,
+        "locY": 155748,
+        "minZ": -3248,
+        "maxZ": -3048
+      },
+      {
+        "locX": -78260,
+        "locY": 155748,
+        "minZ": -3248,
+        "maxZ": -3048
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8179,
+        "name": "Orator of Revelations 5",
+        "coords": [
+          {
+            "locX": -78160,
+            "locY": 155648,
+            "locZ": -3148,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:gludio06_npc1722_tw6",
+    "bounds": [
+      {
+        "locX": -83012,
+        "locY": 150588,
+        "minZ": -3168,
+        "maxZ": -2968
+      },
+      {
+        "locX": -82812,
+        "locY": 150588,
+        "minZ": -3168,
+        "maxZ": -2968
+      },
+      {
+        "locX": -82812,
+        "locY": 150788,
+        "minZ": -3168,
+        "maxZ": -2968
+      },
+      {
+        "locX": -83012,
+        "locY": 150788,
+        "minZ": -3168,
+        "maxZ": -2968
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8178,
+        "name": "Preacher of Doom 5",
+        "coords": [
+          {
+            "locX": -82912,
+            "locY": 150688,
+            "locZ": -3068,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:gludio06_npc1722_tw7",
+    "bounds": [
+      {
+        "locX": -83156,
+        "locY": 151804,
+        "minZ": -3172,
+        "maxZ": -2972
+      },
+      {
+        "locX": -82956,
+        "locY": 151804,
+        "minZ": -3172,
+        "maxZ": -2972
+      },
+      {
+        "locX": -82956,
+        "locY": 152004,
+        "minZ": -3172,
+        "maxZ": -2972
+      },
+      {
+        "locX": -83156,
+        "locY": 152004,
+        "minZ": -3172,
+        "maxZ": -2972
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8182,
+        "name": "Preacher of Doom 7",
+        "coords": [
+          {
+            "locX": -83056,
+            "locY": 151904,
+            "locZ": -3072,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:gludio08_npc1921_sp1",
+    "bounds": [
+      {
+        "locX": -12564,
+        "locY": 122620,
+        "minZ": -3152,
+        "maxZ": -2952
+      },
+      {
+        "locX": -12364,
+        "locY": 122620,
+        "minZ": -3152,
+        "maxZ": -2952
+      },
+      {
+        "locX": -12364,
+        "locY": 122820,
+        "minZ": -3152,
+        "maxZ": -2952
+      },
+      {
+        "locX": -12564,
+        "locY": 122820,
+        "minZ": -3152,
+        "maxZ": -2952
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8172,
+        "name": "Preacher of Doom 2",
+        "coords": [
+          {
+            "locX": -12464,
+            "locY": 122720,
+            "locZ": -3052,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:gludio08_npc1921_sp2",
+    "bounds": [
+      {
+        "locX": -14628,
+        "locY": 122396,
+        "minZ": -3154,
+        "maxZ": -2954
+      },
+      {
+        "locX": -14428,
+        "locY": 122396,
+        "minZ": -3154,
+        "maxZ": -2954
+      },
+      {
+        "locX": -14428,
+        "locY": 122596,
+        "minZ": -3154,
+        "maxZ": -2954
+      },
+      {
+        "locX": -14628,
+        "locY": 122596,
+        "minZ": -3154,
+        "maxZ": -2954
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8173,
+        "name": "Orator of Revelations 2",
+        "coords": [
+          {
+            "locX": -14528,
+            "locY": 122496,
+            "locZ": -3054,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:gludio08_npc1921_sp3",
+    "bounds": [
+      {
+        "locX": -14852,
+        "locY": 123628,
+        "minZ": -3154,
+        "maxZ": -2954
+      },
+      {
+        "locX": -14652,
+        "locY": 123628,
+        "minZ": -3154,
+        "maxZ": -2954
+      },
+      {
+        "locX": -14652,
+        "locY": 123828,
+        "minZ": -3154,
+        "maxZ": -2954
+      },
+      {
+        "locX": -14852,
+        "locY": 123828,
+        "minZ": -3154,
+        "maxZ": -2954
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8176,
+        "name": "Preacher of Doom 4",
+        "coords": [
+          {
+            "locX": -14752,
+            "locY": 123728,
+            "locZ": -3054,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:gludio08_npc1921_sp4",
+    "bounds": [
+      {
+        "locX": -14180,
+        "locY": 123228,
+        "minZ": -3157,
+        "maxZ": -2957
+      },
+      {
+        "locX": -13980,
+        "locY": 123228,
+        "minZ": -3157,
+        "maxZ": -2957
+      },
+      {
+        "locX": -13980,
+        "locY": 123428,
+        "minZ": -3157,
+        "maxZ": -2957
+      },
+      {
+        "locX": -14180,
+        "locY": 123428,
+        "minZ": -3157,
+        "maxZ": -2957
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8177,
+        "name": "Orator of Revelations 4",
+        "coords": [
+          {
+            "locX": -14080,
+            "locY": 123328,
+            "locZ": -3057,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:gludio08_npc1921_sp5",
+    "bounds": [
+      {
+        "locX": -16852,
+        "locY": 124060,
+        "minZ": -3176,
+        "maxZ": -2976
+      },
+      {
+        "locX": -16652,
+        "locY": 124060,
+        "minZ": -3176,
+        "maxZ": -2976
+      },
+      {
+        "locX": -16652,
+        "locY": 124260,
+        "minZ": -3176,
+        "maxZ": -2976
+      },
+      {
+        "locX": -16852,
+        "locY": 124260,
+        "minZ": -3176,
+        "maxZ": -2976
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8181,
+        "name": "Orator of Revelations 6",
+        "coords": [
+          {
+            "locX": -16752,
+            "locY": 124160,
+            "locZ": -3076,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:gludio08_npc1921_sp6",
+    "bounds": [
+      {
+        "locX": -12164,
+        "locY": 123564,
+        "minZ": -3134,
+        "maxZ": -2934
+      },
+      {
+        "locX": -11964,
+        "locY": 123564,
+        "minZ": -3134,
+        "maxZ": -2934
+      },
+      {
+        "locX": -11964,
+        "locY": 123764,
+        "minZ": -3134,
+        "maxZ": -2934
+      },
+      {
+        "locX": -12164,
+        "locY": 123764,
+        "minZ": -3134,
+        "maxZ": -2934
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8180,
+        "name": "Preacher of Doom 6",
+        "coords": [
+          {
+            "locX": -12064,
+            "locY": 123664,
+            "locZ": -3034,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:gludio08_npc1921_sp7",
+    "bounds": [
+      {
+        "locX": -14260,
+        "locY": 126412,
+        "minZ": -3187,
+        "maxZ": -2987
+      },
+      {
+        "locX": -14060,
+        "locY": 126412,
+        "minZ": -3187,
+        "maxZ": -2987
+      },
+      {
+        "locX": -14060,
+        "locY": 126612,
+        "minZ": -3187,
+        "maxZ": -2987
+      },
+      {
+        "locX": -14260,
+        "locY": 126612,
+        "minZ": -3187,
+        "maxZ": -2987
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8184,
+        "name": "Preacher of Doom 8",
+        "coords": [
+          {
+            "locX": -14160,
+            "locY": 126512,
+            "locZ": -3087,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:gludio08_npc1921_tw1",
+    "bounds": [
+      {
+        "locX": -12564,
+        "locY": 122620,
+        "minZ": -3152,
+        "maxZ": -2952
+      },
+      {
+        "locX": -12364,
+        "locY": 122620,
+        "minZ": -3152,
+        "maxZ": -2952
+      },
+      {
+        "locX": -12364,
+        "locY": 122820,
+        "minZ": -3152,
+        "maxZ": -2952
+      },
+      {
+        "locX": -12564,
+        "locY": 122820,
+        "minZ": -3152,
+        "maxZ": -2952
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8172,
+        "name": "Preacher of Doom 2",
+        "coords": [
+          {
+            "locX": -12464,
+            "locY": 122720,
+            "locZ": -3052,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:gludio08_npc1921_tw2",
+    "bounds": [
+      {
+        "locX": -14628,
+        "locY": 122396,
+        "minZ": -3154,
+        "maxZ": -2954
+      },
+      {
+        "locX": -14428,
+        "locY": 122396,
+        "minZ": -3154,
+        "maxZ": -2954
+      },
+      {
+        "locX": -14428,
+        "locY": 122596,
+        "minZ": -3154,
+        "maxZ": -2954
+      },
+      {
+        "locX": -14628,
+        "locY": 122596,
+        "minZ": -3154,
+        "maxZ": -2954
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8173,
+        "name": "Orator of Revelations 2",
+        "coords": [
+          {
+            "locX": -14528,
+            "locY": 122496,
+            "locZ": -3054,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:gludio08_npc1921_tw3",
+    "bounds": [
+      {
+        "locX": -14852,
+        "locY": 123628,
+        "minZ": -3154,
+        "maxZ": -2954
+      },
+      {
+        "locX": -14652,
+        "locY": 123628,
+        "minZ": -3154,
+        "maxZ": -2954
+      },
+      {
+        "locX": -14652,
+        "locY": 123828,
+        "minZ": -3154,
+        "maxZ": -2954
+      },
+      {
+        "locX": -14852,
+        "locY": 123828,
+        "minZ": -3154,
+        "maxZ": -2954
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8176,
+        "name": "Preacher of Doom 4",
+        "coords": [
+          {
+            "locX": -14752,
+            "locY": 123728,
+            "locZ": -3054,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:gludio08_npc1921_tw4",
+    "bounds": [
+      {
+        "locX": -14180,
+        "locY": 123228,
+        "minZ": -3157,
+        "maxZ": -2957
+      },
+      {
+        "locX": -13980,
+        "locY": 123228,
+        "minZ": -3157,
+        "maxZ": -2957
+      },
+      {
+        "locX": -13980,
+        "locY": 123428,
+        "minZ": -3157,
+        "maxZ": -2957
+      },
+      {
+        "locX": -14180,
+        "locY": 123428,
+        "minZ": -3157,
+        "maxZ": -2957
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8177,
+        "name": "Orator of Revelations 4",
+        "coords": [
+          {
+            "locX": -14080,
+            "locY": 123328,
+            "locZ": -3057,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:gludio08_npc1921_tw5",
+    "bounds": [
+      {
+        "locX": -16852,
+        "locY": 124060,
+        "minZ": -3176,
+        "maxZ": -2976
+      },
+      {
+        "locX": -16652,
+        "locY": 124060,
+        "minZ": -3176,
+        "maxZ": -2976
+      },
+      {
+        "locX": -16652,
+        "locY": 124260,
+        "minZ": -3176,
+        "maxZ": -2976
+      },
+      {
+        "locX": -16852,
+        "locY": 124260,
+        "minZ": -3176,
+        "maxZ": -2976
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8181,
+        "name": "Orator of Revelations 6",
+        "coords": [
+          {
+            "locX": -16752,
+            "locY": 124160,
+            "locZ": -3076,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:gludio08_npc1921_tw6",
+    "bounds": [
+      {
+        "locX": -12164,
+        "locY": 123564,
+        "minZ": -3134,
+        "maxZ": -2934
+      },
+      {
+        "locX": -11964,
+        "locY": 123564,
+        "minZ": -3134,
+        "maxZ": -2934
+      },
+      {
+        "locX": -11964,
+        "locY": 123764,
+        "minZ": -3134,
+        "maxZ": -2934
+      },
+      {
+        "locX": -12164,
+        "locY": 123764,
+        "minZ": -3134,
+        "maxZ": -2934
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8180,
+        "name": "Preacher of Doom 6",
+        "coords": [
+          {
+            "locX": -12064,
+            "locY": 123664,
+            "locZ": -3034,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:gludio08_npc1921_tw7",
+    "bounds": [
+      {
+        "locX": -14260,
+        "locY": 126412,
+        "minZ": -3187,
+        "maxZ": -2987
+      },
+      {
+        "locX": -14060,
+        "locY": 126412,
+        "minZ": -3187,
+        "maxZ": -2987
+      },
+      {
+        "locX": -14060,
+        "locY": 126612,
+        "minZ": -3187,
+        "maxZ": -2987
+      },
+      {
+        "locX": -14260,
+        "locY": 126612,
+        "minZ": -3187,
+        "maxZ": -2987
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8184,
+        "name": "Preacher of Doom 8",
+        "coords": [
+          {
+            "locX": -14160,
+            "locY": 126512,
+            "locZ": -3087,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:dion09_npc2022_sp1",
+    "bounds": [
+      {
+        "locX": 15612,
+        "locY": 143020,
+        "minZ": -2770,
+        "maxZ": -2570
+      },
+      {
+        "locX": 15812,
+        "locY": 143020,
+        "minZ": -2770,
+        "maxZ": -2570
+      },
+      {
+        "locX": 15812,
+        "locY": 143220,
+        "minZ": -2770,
+        "maxZ": -2570
+      },
+      {
+        "locX": 15612,
+        "locY": 143220,
+        "minZ": -2770,
+        "maxZ": -2570
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8186,
+        "name": "Preacher of Doom 9",
+        "coords": [
+          {
+            "locX": 15712,
+            "locY": 143120,
+            "locZ": -2670,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:dion09_npc2022_sp2",
+    "bounds": [
+      {
+        "locX": 18988,
+        "locY": 142828,
+        "minZ": -3084,
+        "maxZ": -2884
+      },
+      {
+        "locX": 19188,
+        "locY": 142828,
+        "minZ": -3084,
+        "maxZ": -2884
+      },
+      {
+        "locX": 19188,
+        "locY": 143028,
+        "minZ": -3084,
+        "maxZ": -2884
+      },
+      {
+        "locX": 18988,
+        "locY": 143028,
+        "minZ": -3084,
+        "maxZ": -2884
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8183,
+        "name": "Orator of Revelations 7",
+        "coords": [
+          {
+            "locX": 19088,
+            "locY": 142928,
+            "locZ": -2984,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:dion09_npc2022_sp3",
+    "bounds": [
+      {
+        "locX": 17388,
+        "locY": 147084,
+        "minZ": -3184,
+        "maxZ": -2984
+      },
+      {
+        "locX": 17588,
+        "locY": 147084,
+        "minZ": -3184,
+        "maxZ": -2984
+      },
+      {
+        "locX": 17588,
+        "locY": 147284,
+        "minZ": -3184,
+        "maxZ": -2984
+      },
+      {
+        "locX": 17388,
+        "locY": 147284,
+        "minZ": -3184,
+        "maxZ": -2984
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8187,
+        "name": "Orator of Revelations 9",
+        "coords": [
+          {
+            "locX": 17488,
+            "locY": 147184,
+            "locZ": -3084,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:dion09_npc2022_sp4",
+    "bounds": [
+      {
+        "locX": 16572,
+        "locY": 144188,
+        "minZ": -3052,
+        "maxZ": -2852
+      },
+      {
+        "locX": 16772,
+        "locY": 144188,
+        "minZ": -3052,
+        "maxZ": -2852
+      },
+      {
+        "locX": 16772,
+        "locY": 144388,
+        "minZ": -3052,
+        "maxZ": -2852
+      },
+      {
+        "locX": 16572,
+        "locY": 144388,
+        "minZ": -3052,
+        "maxZ": -2852
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8191,
+        "name": "Orator of Revelations 11",
+        "coords": [
+          {
+            "locX": 16672,
+            "locY": 144288,
+            "locZ": -2952,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:dion09_npc2022_sp5",
+    "bounds": [
+      {
+        "locX": 17804,
+        "locY": 145804,
+        "minZ": -3164,
+        "maxZ": -2964
+      },
+      {
+        "locX": 18004,
+        "locY": 145804,
+        "minZ": -3164,
+        "maxZ": -2964
+      },
+      {
+        "locX": 18004,
+        "locY": 146004,
+        "minZ": -3164,
+        "maxZ": -2964
+      },
+      {
+        "locX": 17804,
+        "locY": 146004,
+        "minZ": -3164,
+        "maxZ": -2964
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8190,
+        "name": "Preacher of Doom 11",
+        "coords": [
+          {
+            "locX": 17904,
+            "locY": 145904,
+            "locZ": -3064,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:dion09_npc2022_sp6",
+    "bounds": [
+      {
+        "locX": 18876,
+        "locY": 145420,
+        "minZ": -3180,
+        "maxZ": -2980
+      },
+      {
+        "locX": 19076,
+        "locY": 145420,
+        "minZ": -3180,
+        "maxZ": -2980
+      },
+      {
+        "locX": 19076,
+        "locY": 145620,
+        "minZ": -3180,
+        "maxZ": -2980
+      },
+      {
+        "locX": 18876,
+        "locY": 145620,
+        "minZ": -3180,
+        "maxZ": -2980
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8194,
+        "name": "Preacher of Doom 13",
+        "coords": [
+          {
+            "locX": 18976,
+            "locY": 145520,
+            "locZ": -3080,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:dion09_npc2022_sp7",
+    "bounds": [
+      {
+        "locX": 18780,
+        "locY": 144588,
+        "minZ": -3180,
+        "maxZ": -2980
+      },
+      {
+        "locX": 18980,
+        "locY": 144588,
+        "minZ": -3180,
+        "maxZ": -2980
+      },
+      {
+        "locX": 18980,
+        "locY": 144788,
+        "minZ": -3180,
+        "maxZ": -2980
+      },
+      {
+        "locX": 18780,
+        "locY": 144788,
+        "minZ": -3180,
+        "maxZ": -2980
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8198,
+        "name": "Preacher of Doom 15",
+        "coords": [
+          {
+            "locX": 18880,
+            "locY": 144688,
+            "locZ": -3080,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:dion09_npc2022_tw01",
+    "bounds": [
+      {
+        "locX": 15612,
+        "locY": 143020,
+        "minZ": -2770,
+        "maxZ": -2570
+      },
+      {
+        "locX": 15812,
+        "locY": 143020,
+        "minZ": -2770,
+        "maxZ": -2570
+      },
+      {
+        "locX": 15812,
+        "locY": 143220,
+        "minZ": -2770,
+        "maxZ": -2570
+      },
+      {
+        "locX": 15612,
+        "locY": 143220,
+        "minZ": -2770,
+        "maxZ": -2570
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8186,
+        "name": "Preacher of Doom 9",
+        "coords": [
+          {
+            "locX": 15712,
+            "locY": 143120,
+            "locZ": -2670,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:dion09_npc2022_tw02",
+    "bounds": [
+      {
+        "locX": 18988,
+        "locY": 142828,
+        "minZ": -3084,
+        "maxZ": -2884
+      },
+      {
+        "locX": 19188,
+        "locY": 142828,
+        "minZ": -3084,
+        "maxZ": -2884
+      },
+      {
+        "locX": 19188,
+        "locY": 143028,
+        "minZ": -3084,
+        "maxZ": -2884
+      },
+      {
+        "locX": 18988,
+        "locY": 143028,
+        "minZ": -3084,
+        "maxZ": -2884
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8183,
+        "name": "Orator of Revelations 7",
+        "coords": [
+          {
+            "locX": 19088,
+            "locY": 142928,
+            "locZ": -2984,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:dion09_npc2022_tw03",
+    "bounds": [
+      {
+        "locX": 17388,
+        "locY": 147084,
+        "minZ": -3184,
+        "maxZ": -2984
+      },
+      {
+        "locX": 17588,
+        "locY": 147084,
+        "minZ": -3184,
+        "maxZ": -2984
+      },
+      {
+        "locX": 17588,
+        "locY": 147284,
+        "minZ": -3184,
+        "maxZ": -2984
+      },
+      {
+        "locX": 17388,
+        "locY": 147284,
+        "minZ": -3184,
+        "maxZ": -2984
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8187,
+        "name": "Orator of Revelations 9",
+        "coords": [
+          {
+            "locX": 17488,
+            "locY": 147184,
+            "locZ": -3084,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:dion09_npc2022_tw04",
+    "bounds": [
+      {
+        "locX": 16572,
+        "locY": 144188,
+        "minZ": -3052,
+        "maxZ": -2852
+      },
+      {
+        "locX": 16772,
+        "locY": 144188,
+        "minZ": -3052,
+        "maxZ": -2852
+      },
+      {
+        "locX": 16772,
+        "locY": 144388,
+        "minZ": -3052,
+        "maxZ": -2852
+      },
+      {
+        "locX": 16572,
+        "locY": 144388,
+        "minZ": -3052,
+        "maxZ": -2852
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8191,
+        "name": "Orator of Revelations 11",
+        "coords": [
+          {
+            "locX": 16672,
+            "locY": 144288,
+            "locZ": -2952,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:dion09_npc2022_tw05",
+    "bounds": [
+      {
+        "locX": 17804,
+        "locY": 145804,
+        "minZ": -3164,
+        "maxZ": -2964
+      },
+      {
+        "locX": 18004,
+        "locY": 145804,
+        "minZ": -3164,
+        "maxZ": -2964
+      },
+      {
+        "locX": 18004,
+        "locY": 146004,
+        "minZ": -3164,
+        "maxZ": -2964
+      },
+      {
+        "locX": 17804,
+        "locY": 146004,
+        "minZ": -3164,
+        "maxZ": -2964
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8190,
+        "name": "Preacher of Doom 11",
+        "coords": [
+          {
+            "locX": 17904,
+            "locY": 145904,
+            "locZ": -3064,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:dion09_npc2022_tw06",
+    "bounds": [
+      {
+        "locX": 18876,
+        "locY": 145420,
+        "minZ": -3180,
+        "maxZ": -2980
+      },
+      {
+        "locX": 19076,
+        "locY": 145420,
+        "minZ": -3180,
+        "maxZ": -2980
+      },
+      {
+        "locX": 19076,
+        "locY": 145620,
+        "minZ": -3180,
+        "maxZ": -2980
+      },
+      {
+        "locX": 18876,
+        "locY": 145620,
+        "minZ": -3180,
+        "maxZ": -2980
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8194,
+        "name": "Preacher of Doom 13",
+        "coords": [
+          {
+            "locX": 18976,
+            "locY": 145520,
+            "locZ": -3080,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:dion09_npc2022_tw07",
+    "bounds": [
+      {
+        "locX": 18780,
+        "locY": 144588,
+        "minZ": -3180,
+        "maxZ": -2980
+      },
+      {
+        "locX": 18980,
+        "locY": 144588,
+        "minZ": -3180,
+        "maxZ": -2980
+      },
+      {
+        "locX": 18980,
+        "locY": 144788,
+        "minZ": -3180,
+        "maxZ": -2980
+      },
+      {
+        "locX": 18780,
+        "locY": 144788,
+        "minZ": -3180,
+        "maxZ": -2980
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8198,
+        "name": "Preacher of Doom 15",
+        "coords": [
+          {
+            "locX": 18880,
+            "locY": 144688,
+            "locZ": -3080,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:oren17_npc2219_sp1",
+    "bounds": [
+      {
+        "locX": 82668,
+        "locY": 53468,
+        "minZ": -1539,
+        "maxZ": -1339
+      },
+      {
+        "locX": 82868,
+        "locY": 53468,
+        "minZ": -1539,
+        "maxZ": -1339
+      },
+      {
+        "locX": 82868,
+        "locY": 53668,
+        "minZ": -1539,
+        "maxZ": -1339
+      },
+      {
+        "locX": 82668,
+        "locY": 53668,
+        "minZ": -1539,
+        "maxZ": -1339
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8188,
+        "name": "Preacher of Doom 10",
+        "coords": [
+          {
+            "locX": 82768,
+            "locY": 53568,
+            "locZ": -1439,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:oren17_npc2219_sp2",
+    "bounds": [
+      {
+        "locX": 80860,
+        "locY": 54876,
+        "minZ": -1564,
+        "maxZ": -1364
+      },
+      {
+        "locX": 81060,
+        "locY": 54876,
+        "minZ": -1564,
+        "maxZ": -1364
+      },
+      {
+        "locX": 81060,
+        "locY": 55076,
+        "minZ": -1564,
+        "maxZ": -1364
+      },
+      {
+        "locX": 80860,
+        "locY": 55076,
+        "minZ": -1564,
+        "maxZ": -1364
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8185,
+        "name": "Orator of Revelations 8",
+        "coords": [
+          {
+            "locX": 80960,
+            "locY": 54976,
+            "locZ": -1464,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:oren17_npc2219_sp3",
+    "bounds": [
+      {
+        "locX": 82172,
+        "locY": 55564,
+        "minZ": -1571,
+        "maxZ": -1371
+      },
+      {
+        "locX": 82372,
+        "locY": 55564,
+        "minZ": -1571,
+        "maxZ": -1371
+      },
+      {
+        "locX": 82372,
+        "locY": 55764,
+        "minZ": -1571,
+        "maxZ": -1371
+      },
+      {
+        "locX": 82172,
+        "locY": 55764,
+        "minZ": -1571,
+        "maxZ": -1371
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8189,
+        "name": "Orator of Revelations 10",
+        "coords": [
+          {
+            "locX": 82272,
+            "locY": 55664,
+            "locZ": -1471,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:oren17_npc2219_sp4",
+    "bounds": [
+      {
+        "locX": 81484,
+        "locY": 53404,
+        "minZ": -1537,
+        "maxZ": -1337
+      },
+      {
+        "locX": 81684,
+        "locY": 53404,
+        "minZ": -1537,
+        "maxZ": -1337
+      },
+      {
+        "locX": 81684,
+        "locY": 53604,
+        "minZ": -1537,
+        "maxZ": -1337
+      },
+      {
+        "locX": 81484,
+        "locY": 53604,
+        "minZ": -1537,
+        "maxZ": -1337
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8193,
+        "name": "Orator of Revelations 12",
+        "coords": [
+          {
+            "locX": 81584,
+            "locY": 53504,
+            "locZ": -1437,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:oren17_npc2219_sp5",
+    "bounds": [
+      {
+        "locX": 79948,
+        "locY": 54204,
+        "minZ": -1609,
+        "maxZ": -1409
+      },
+      {
+        "locX": 80148,
+        "locY": 54204,
+        "minZ": -1609,
+        "maxZ": -1409
+      },
+      {
+        "locX": 80148,
+        "locY": 54404,
+        "minZ": -1609,
+        "maxZ": -1409
+      },
+      {
+        "locX": 79948,
+        "locY": 54404,
+        "minZ": -1609,
+        "maxZ": -1409
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8192,
+        "name": "Preacher of Doom 12",
+        "coords": [
+          {
+            "locX": 80048,
+            "locY": 54304,
+            "locZ": -1509,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:oren17_npc2219_sp6",
+    "bounds": [
+      {
+        "locX": 81436,
+        "locY": 55916,
+        "minZ": -1565,
+        "maxZ": -1365
+      },
+      {
+        "locX": 81636,
+        "locY": 55916,
+        "minZ": -1565,
+        "maxZ": -1365
+      },
+      {
+        "locX": 81636,
+        "locY": 56116,
+        "minZ": -1565,
+        "maxZ": -1365
+      },
+      {
+        "locX": 81436,
+        "locY": 56116,
+        "minZ": -1565,
+        "maxZ": -1365
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8196,
+        "name": "Preacher of Doom 14",
+        "coords": [
+          {
+            "locX": 81536,
+            "locY": 56016,
+            "locZ": -1465,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:oren17_npc2219_sp7",
+    "bounds": [
+      {
+        "locX": 80876,
+        "locY": 53388,
+        "minZ": -1602,
+        "maxZ": -1402
+      },
+      {
+        "locX": 81076,
+        "locY": 53388,
+        "minZ": -1602,
+        "maxZ": -1402
+      },
+      {
+        "locX": 81076,
+        "locY": 53588,
+        "minZ": -1602,
+        "maxZ": -1402
+      },
+      {
+        "locX": 80876,
+        "locY": 53588,
+        "minZ": -1602,
+        "maxZ": -1402
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8200,
+        "name": "Preacher of Doom 16",
+        "coords": [
+          {
+            "locX": 80976,
+            "locY": 53488,
+            "locZ": -1502,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:oren17_npc2219_tw01",
+    "bounds": [
+      {
+        "locX": 82668,
+        "locY": 53468,
+        "minZ": -1539,
+        "maxZ": -1339
+      },
+      {
+        "locX": 82868,
+        "locY": 53468,
+        "minZ": -1539,
+        "maxZ": -1339
+      },
+      {
+        "locX": 82868,
+        "locY": 53668,
+        "minZ": -1539,
+        "maxZ": -1339
+      },
+      {
+        "locX": 82668,
+        "locY": 53668,
+        "minZ": -1539,
+        "maxZ": -1339
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8188,
+        "name": "Preacher of Doom 10",
+        "coords": [
+          {
+            "locX": 82768,
+            "locY": 53568,
+            "locZ": -1439,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:oren17_npc2219_tw02",
+    "bounds": [
+      {
+        "locX": 80860,
+        "locY": 54876,
+        "minZ": -1564,
+        "maxZ": -1364
+      },
+      {
+        "locX": 81060,
+        "locY": 54876,
+        "minZ": -1564,
+        "maxZ": -1364
+      },
+      {
+        "locX": 81060,
+        "locY": 55076,
+        "minZ": -1564,
+        "maxZ": -1364
+      },
+      {
+        "locX": 80860,
+        "locY": 55076,
+        "minZ": -1564,
+        "maxZ": -1364
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8185,
+        "name": "Orator of Revelations 8",
+        "coords": [
+          {
+            "locX": 80960,
+            "locY": 54976,
+            "locZ": -1464,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:oren17_npc2219_tw03",
+    "bounds": [
+      {
+        "locX": 82172,
+        "locY": 55564,
+        "minZ": -1571,
+        "maxZ": -1371
+      },
+      {
+        "locX": 82372,
+        "locY": 55564,
+        "minZ": -1571,
+        "maxZ": -1371
+      },
+      {
+        "locX": 82372,
+        "locY": 55764,
+        "minZ": -1571,
+        "maxZ": -1371
+      },
+      {
+        "locX": 82172,
+        "locY": 55764,
+        "minZ": -1571,
+        "maxZ": -1371
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8189,
+        "name": "Orator of Revelations 10",
+        "coords": [
+          {
+            "locX": 82272,
+            "locY": 55664,
+            "locZ": -1471,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:oren17_npc2219_tw04",
+    "bounds": [
+      {
+        "locX": 81484,
+        "locY": 53404,
+        "minZ": -1537,
+        "maxZ": -1337
+      },
+      {
+        "locX": 81684,
+        "locY": 53404,
+        "minZ": -1537,
+        "maxZ": -1337
+      },
+      {
+        "locX": 81684,
+        "locY": 53604,
+        "minZ": -1537,
+        "maxZ": -1337
+      },
+      {
+        "locX": 81484,
+        "locY": 53604,
+        "minZ": -1537,
+        "maxZ": -1337
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8193,
+        "name": "Orator of Revelations 12",
+        "coords": [
+          {
+            "locX": 81584,
+            "locY": 53504,
+            "locZ": -1437,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:oren17_npc2219_tw05",
+    "bounds": [
+      {
+        "locX": 79948,
+        "locY": 54204,
+        "minZ": -1609,
+        "maxZ": -1409
+      },
+      {
+        "locX": 80148,
+        "locY": 54204,
+        "minZ": -1609,
+        "maxZ": -1409
+      },
+      {
+        "locX": 80148,
+        "locY": 54404,
+        "minZ": -1609,
+        "maxZ": -1409
+      },
+      {
+        "locX": 79948,
+        "locY": 54404,
+        "minZ": -1609,
+        "maxZ": -1409
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8192,
+        "name": "Preacher of Doom 12",
+        "coords": [
+          {
+            "locX": 80048,
+            "locY": 54304,
+            "locZ": -1509,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:oren17_npc2219_tw06",
+    "bounds": [
+      {
+        "locX": 81436,
+        "locY": 55916,
+        "minZ": -1565,
+        "maxZ": -1365
+      },
+      {
+        "locX": 81636,
+        "locY": 55916,
+        "minZ": -1565,
+        "maxZ": -1365
+      },
+      {
+        "locX": 81636,
+        "locY": 56116,
+        "minZ": -1565,
+        "maxZ": -1365
+      },
+      {
+        "locX": 81436,
+        "locY": 56116,
+        "minZ": -1565,
+        "maxZ": -1365
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8196,
+        "name": "Preacher of Doom 14",
+        "coords": [
+          {
+            "locX": 81536,
+            "locY": 56016,
+            "locZ": -1465,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:oren17_npc2219_tw07",
+    "bounds": [
+      {
+        "locX": 80876,
+        "locY": 53388,
+        "minZ": -1602,
+        "maxZ": -1402
+      },
+      {
+        "locX": 81076,
+        "locY": 53388,
+        "minZ": -1602,
+        "maxZ": -1402
+      },
+      {
+        "locX": 81076,
+        "locY": 53588,
+        "minZ": -1602,
+        "maxZ": -1402
+      },
+      {
+        "locX": 80876,
+        "locY": 53588,
+        "minZ": -1602,
+        "maxZ": -1402
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8200,
+        "name": "Preacher of Doom 16",
+        "coords": [
+          {
+            "locX": 80976,
+            "locY": 53488,
+            "locZ": -1502,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:giran11_npc2222_sp1",
+    "bounds": [
+      {
+        "locX": 81788,
+        "locY": 148012,
+        "minZ": -3520,
+        "maxZ": -3320
+      },
+      {
+        "locX": 81988,
+        "locY": 148012,
+        "minZ": -3520,
+        "maxZ": -3320
+      },
+      {
+        "locX": 81988,
+        "locY": 148212,
+        "minZ": -3520,
+        "maxZ": -3320
+      },
+      {
+        "locX": 81788,
+        "locY": 148212,
+        "minZ": -3520,
+        "maxZ": -3320
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8231,
+        "name": "Preacher of Doom 17",
+        "coords": [
+          {
+            "locX": 81888,
+            "locY": 148112,
+            "locZ": -3420,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:giran11_npc2222_sp2",
+    "bounds": [
+      {
+        "locX": 81452,
+        "locY": 146620,
+        "minZ": -3624,
+        "maxZ": -3424
+      },
+      {
+        "locX": 81652,
+        "locY": 146620,
+        "minZ": -3624,
+        "maxZ": -3424
+      },
+      {
+        "locX": 81652,
+        "locY": 146820,
+        "minZ": -3624,
+        "maxZ": -3424
+      },
+      {
+        "locX": 81452,
+        "locY": 146820,
+        "minZ": -3624,
+        "maxZ": -3424
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8195,
+        "name": "Orator of Revelations 13",
+        "coords": [
+          {
+            "locX": 81552,
+            "locY": 146720,
+            "locZ": -3524,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:giran11_npc2222_sp3",
+    "bounds": [
+      {
+        "locX": 77244,
+        "locY": 148530,
+        "minZ": -3680,
+        "maxZ": -3480
+      },
+      {
+        "locX": 77444,
+        "locY": 148525,
+        "minZ": -3680,
+        "maxZ": -3480
+      },
+      {
+        "locX": 77444,
+        "locY": 148725,
+        "minZ": -3680,
+        "maxZ": -3480
+      },
+      {
+        "locX": 77244,
+        "locY": 148730,
+        "minZ": -3680,
+        "maxZ": -3480
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8199,
+        "name": "Orator of Revelations 15",
+        "coords": [
+          {
+            "locX": 77344,
+            "locY": 148627,
+            "locZ": -3580,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:giran11_npc2222_sp4",
+    "bounds": [
+      {
+        "locX": 81420,
+        "locY": 152604,
+        "minZ": -3624,
+        "maxZ": -3424
+      },
+      {
+        "locX": 81620,
+        "locY": 152604,
+        "minZ": -3624,
+        "maxZ": -3424
+      },
+      {
+        "locX": 81620,
+        "locY": 152804,
+        "minZ": -3624,
+        "maxZ": -3424
+      },
+      {
+        "locX": 81420,
+        "locY": 152804,
+        "minZ": -3624,
+        "maxZ": -3424
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8247,
+        "name": "Orator of Revelations 17",
+        "coords": [
+          {
+            "locX": 81520,
+            "locY": 152704,
+            "locZ": -3524,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:giran11_npc2222_sp5",
+    "bounds": [
+      {
+        "locX": 82524,
+        "locY": 147676,
+        "minZ": -3532,
+        "maxZ": -3332
+      },
+      {
+        "locX": 82724,
+        "locY": 147676,
+        "minZ": -3532,
+        "maxZ": -3332
+      },
+      {
+        "locX": 82724,
+        "locY": 147876,
+        "minZ": -3532,
+        "maxZ": -3332
+      },
+      {
+        "locX": 82524,
+        "locY": 147876,
+        "minZ": -3532,
+        "maxZ": -3332
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8233,
+        "name": "Preacher of Doom 19",
+        "coords": [
+          {
+            "locX": 82624,
+            "locY": 147776,
+            "locZ": -3432,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:giran11_npc2222_sp6",
+    "bounds": [
+      {
+        "locX": 81788,
+        "locY": 148012,
+        "minZ": -3520,
+        "maxZ": -3320
+      },
+      {
+        "locX": 81988,
+        "locY": 148012,
+        "minZ": -3520,
+        "maxZ": -3320
+      },
+      {
+        "locX": 81988,
+        "locY": 148212,
+        "minZ": -3520,
+        "maxZ": -3320
+      },
+      {
+        "locX": 81788,
+        "locY": 148212,
+        "minZ": -3520,
+        "maxZ": -3320
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8235,
+        "name": "Preacher of Doom 21",
+        "coords": [
+          {
+            "locX": 81888,
+            "locY": 148112,
+            "locZ": -3420,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:giran11_npc2222_sp7",
+    "bounds": [
+      {
+        "locX": 81452,
+        "locY": 146620,
+        "minZ": -3624,
+        "maxZ": -3424
+      },
+      {
+        "locX": 81652,
+        "locY": 146620,
+        "minZ": -3624,
+        "maxZ": -3424
+      },
+      {
+        "locX": 81652,
+        "locY": 146820,
+        "minZ": -3624,
+        "maxZ": -3424
+      },
+      {
+        "locX": 81452,
+        "locY": 146820,
+        "minZ": -3624,
+        "maxZ": -3424
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8237,
+        "name": "Preacher of Doom 23",
+        "coords": [
+          {
+            "locX": 81552,
+            "locY": 146720,
+            "locZ": -3524,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:giran11_npc2222_tw01",
+    "bounds": [
+      {
+        "locX": 81788,
+        "locY": 148012,
+        "minZ": -3520,
+        "maxZ": -3320
+      },
+      {
+        "locX": 81988,
+        "locY": 148012,
+        "minZ": -3520,
+        "maxZ": -3320
+      },
+      {
+        "locX": 81988,
+        "locY": 148212,
+        "minZ": -3520,
+        "maxZ": -3320
+      },
+      {
+        "locX": 81788,
+        "locY": 148212,
+        "minZ": -3520,
+        "maxZ": -3320
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8231,
+        "name": "Preacher of Doom 17",
+        "coords": [
+          {
+            "locX": 81888,
+            "locY": 148112,
+            "locZ": -3420,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:giran11_npc2222_tw02",
+    "bounds": [
+      {
+        "locX": 81452,
+        "locY": 146620,
+        "minZ": -3624,
+        "maxZ": -3424
+      },
+      {
+        "locX": 81652,
+        "locY": 146620,
+        "minZ": -3624,
+        "maxZ": -3424
+      },
+      {
+        "locX": 81652,
+        "locY": 146820,
+        "minZ": -3624,
+        "maxZ": -3424
+      },
+      {
+        "locX": 81452,
+        "locY": 146820,
+        "minZ": -3624,
+        "maxZ": -3424
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8195,
+        "name": "Orator of Revelations 13",
+        "coords": [
+          {
+            "locX": 81552,
+            "locY": 146720,
+            "locZ": -3524,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:giran11_npc2222_tw03",
+    "bounds": [
+      {
+        "locX": 77244,
+        "locY": 148530,
+        "minZ": -3680,
+        "maxZ": -3480
+      },
+      {
+        "locX": 77444,
+        "locY": 148525,
+        "minZ": -3680,
+        "maxZ": -3480
+      },
+      {
+        "locX": 77444,
+        "locY": 148725,
+        "minZ": -3680,
+        "maxZ": -3480
+      },
+      {
+        "locX": 77244,
+        "locY": 148730,
+        "minZ": -3680,
+        "maxZ": -3480
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8199,
+        "name": "Orator of Revelations 15",
+        "coords": [
+          {
+            "locX": 77344,
+            "locY": 148627,
+            "locZ": -3580,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:giran11_npc2222_tw04",
+    "bounds": [
+      {
+        "locX": 81420,
+        "locY": 152604,
+        "minZ": -3624,
+        "maxZ": -3424
+      },
+      {
+        "locX": 81620,
+        "locY": 152604,
+        "minZ": -3624,
+        "maxZ": -3424
+      },
+      {
+        "locX": 81620,
+        "locY": 152804,
+        "minZ": -3624,
+        "maxZ": -3424
+      },
+      {
+        "locX": 81420,
+        "locY": 152804,
+        "minZ": -3624,
+        "maxZ": -3424
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8247,
+        "name": "Orator of Revelations 17",
+        "coords": [
+          {
+            "locX": 81520,
+            "locY": 152704,
+            "locZ": -3524,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:giran11_npc2222_tw05",
+    "bounds": [
+      {
+        "locX": 82524,
+        "locY": 147676,
+        "minZ": -3532,
+        "maxZ": -3332
+      },
+      {
+        "locX": 82724,
+        "locY": 147676,
+        "minZ": -3532,
+        "maxZ": -3332
+      },
+      {
+        "locX": 82724,
+        "locY": 147876,
+        "minZ": -3532,
+        "maxZ": -3332
+      },
+      {
+        "locX": 82524,
+        "locY": 147876,
+        "minZ": -3532,
+        "maxZ": -3332
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8233,
+        "name": "Preacher of Doom 19",
+        "coords": [
+          {
+            "locX": 82624,
+            "locY": 147776,
+            "locZ": -3432,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:giran11_npc2222_tw06",
+    "bounds": [
+      {
+        "locX": 81788,
+        "locY": 148012,
+        "minZ": -3520,
+        "maxZ": -3320
+      },
+      {
+        "locX": 81988,
+        "locY": 148012,
+        "minZ": -3520,
+        "maxZ": -3320
+      },
+      {
+        "locX": 81988,
+        "locY": 148212,
+        "minZ": -3520,
+        "maxZ": -3320
+      },
+      {
+        "locX": 81788,
+        "locY": 148212,
+        "minZ": -3520,
+        "maxZ": -3320
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8235,
+        "name": "Preacher of Doom 21",
+        "coords": [
+          {
+            "locX": 81888,
+            "locY": 148112,
+            "locZ": -3420,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:giran11_npc2222_tw07",
+    "bounds": [
+      {
+        "locX": 81452,
+        "locY": 146620,
+        "minZ": -3624,
+        "maxZ": -3424
+      },
+      {
+        "locX": 81652,
+        "locY": 146620,
+        "minZ": -3624,
+        "maxZ": -3424
+      },
+      {
+        "locX": 81652,
+        "locY": 146820,
+        "minZ": -3624,
+        "maxZ": -3424
+      },
+      {
+        "locX": 81452,
+        "locY": 146820,
+        "minZ": -3624,
+        "maxZ": -3424
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8237,
+        "name": "Preacher of Doom 23",
+        "coords": [
+          {
+            "locX": 81552,
+            "locY": 146720,
+            "locZ": -3524,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:innadril09_npc2324_sp1",
+    "bounds": [
+      {
+        "locX": 111308,
+        "locY": 219020,
+        "minZ": -3585,
+        "maxZ": -3385
+      },
+      {
+        "locX": 111508,
+        "locY": 219020,
+        "minZ": -3585,
+        "maxZ": -3385
+      },
+      {
+        "locX": 111508,
+        "locY": 219220,
+        "minZ": -3585,
+        "maxZ": -3385
+      },
+      {
+        "locX": 111308,
+        "locY": 219220,
+        "minZ": -3585,
+        "maxZ": -3385
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8232,
+        "name": "Preacher of Doom 18",
+        "coords": [
+          {
+            "locX": 111408,
+            "locY": 219120,
+            "locZ": -3485,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:innadril09_npc2324_sp2",
+    "bounds": [
+      {
+        "locX": 111292,
+        "locY": 221388,
+        "minZ": -3650,
+        "maxZ": -3450
+      },
+      {
+        "locX": 111492,
+        "locY": 221388,
+        "minZ": -3650,
+        "maxZ": -3450
+      },
+      {
+        "locX": 111492,
+        "locY": 221588,
+        "minZ": -3650,
+        "maxZ": -3450
+      },
+      {
+        "locX": 111292,
+        "locY": 221588,
+        "minZ": -3650,
+        "maxZ": -3450
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8197,
+        "name": "Orator of Revelations 14",
+        "coords": [
+          {
+            "locX": 111392,
+            "locY": 221488,
+            "locZ": -3550,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:innadril09_npc2324_sp3",
+    "bounds": [
+      {
+        "locX": 111998,
+        "locY": 220062,
+        "minZ": -3724,
+        "maxZ": -3524
+      },
+      {
+        "locX": 112198,
+        "locY": 220062,
+        "minZ": -3724,
+        "maxZ": -3524
+      },
+      {
+        "locX": 112198,
+        "locY": 220262,
+        "minZ": -3724,
+        "maxZ": -3524
+      },
+      {
+        "locX": 111998,
+        "locY": 220262,
+        "minZ": -3724,
+        "maxZ": -3524
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8201,
+        "name": "Orator of Revelations 16",
+        "coords": [
+          {
+            "locX": 112098,
+            "locY": 220162,
+            "locZ": -3624,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:innadril09_npc2324_sp4",
+    "bounds": [
+      {
+        "locX": 110613,
+        "locY": 220043,
+        "minZ": -3715,
+        "maxZ": -3515
+      },
+      {
+        "locX": 110813,
+        "locY": 220043,
+        "minZ": -3715,
+        "maxZ": -3515
+      },
+      {
+        "locX": 110813,
+        "locY": 220243,
+        "minZ": -3715,
+        "maxZ": -3515
+      },
+      {
+        "locX": 110613,
+        "locY": 220243,
+        "minZ": -3715,
+        "maxZ": -3515
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8248,
+        "name": "Orator of Revelations 18",
+        "coords": [
+          {
+            "locX": 110713,
+            "locY": 220143,
+            "locZ": -3615,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:innadril09_npc2324_sp5",
+    "bounds": [
+      {
+        "locX": 115564,
+        "locY": 219196,
+        "minZ": -3702,
+        "maxZ": -3502
+      },
+      {
+        "locX": 115764,
+        "locY": 219196,
+        "minZ": -3702,
+        "maxZ": -3502
+      },
+      {
+        "locX": 115764,
+        "locY": 219396,
+        "minZ": -3702,
+        "maxZ": -3502
+      },
+      {
+        "locX": 115564,
+        "locY": 219396,
+        "minZ": -3702,
+        "maxZ": -3502
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8234,
+        "name": "Preacher of Doom 20",
+        "coords": [
+          {
+            "locX": 115664,
+            "locY": 219296,
+            "locZ": -3602,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:innadril09_npc2324_sp6",
+    "bounds": [
+      {
+        "locX": 107004,
+        "locY": 218124,
+        "minZ": -3713,
+        "maxZ": -3513
+      },
+      {
+        "locX": 107204,
+        "locY": 218124,
+        "minZ": -3713,
+        "maxZ": -3513
+      },
+      {
+        "locX": 107204,
+        "locY": 218324,
+        "minZ": -3713,
+        "maxZ": -3513
+      },
+      {
+        "locX": 107004,
+        "locY": 218324,
+        "minZ": -3713,
+        "maxZ": -3513
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8236,
+        "name": "Preacher of Doom 22",
+        "coords": [
+          {
+            "locX": 107104,
+            "locY": 218224,
+            "locZ": -3613,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:innadril09_npc2324_sp7",
+    "bounds": [
+      {
+        "locX": 111276,
+        "locY": 221308,
+        "minZ": -3647,
+        "maxZ": -3447
+      },
+      {
+        "locX": 111476,
+        "locY": 221308,
+        "minZ": -3647,
+        "maxZ": -3447
+      },
+      {
+        "locX": 111476,
+        "locY": 221508,
+        "minZ": -3647,
+        "maxZ": -3447
+      },
+      {
+        "locX": 111276,
+        "locY": 221508,
+        "minZ": -3647,
+        "maxZ": -3447
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8238,
+        "name": "Preacher of Doom 24",
+        "coords": [
+          {
+            "locX": 111376,
+            "locY": 221408,
+            "locZ": -3547,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:innadril09_npc2324_tw01",
+    "bounds": [
+      {
+        "locX": 111308,
+        "locY": 219020,
+        "minZ": -3585,
+        "maxZ": -3385
+      },
+      {
+        "locX": 111508,
+        "locY": 219020,
+        "minZ": -3585,
+        "maxZ": -3385
+      },
+      {
+        "locX": 111508,
+        "locY": 219220,
+        "minZ": -3585,
+        "maxZ": -3385
+      },
+      {
+        "locX": 111308,
+        "locY": 219220,
+        "minZ": -3585,
+        "maxZ": -3385
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8232,
+        "name": "Preacher of Doom 18",
+        "coords": [
+          {
+            "locX": 111408,
+            "locY": 219120,
+            "locZ": -3485,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:innadril09_npc2324_tw02",
+    "bounds": [
+      {
+        "locX": 111292,
+        "locY": 221388,
+        "minZ": -3650,
+        "maxZ": -3450
+      },
+      {
+        "locX": 111492,
+        "locY": 221388,
+        "minZ": -3650,
+        "maxZ": -3450
+      },
+      {
+        "locX": 111492,
+        "locY": 221588,
+        "minZ": -3650,
+        "maxZ": -3450
+      },
+      {
+        "locX": 111292,
+        "locY": 221588,
+        "minZ": -3650,
+        "maxZ": -3450
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8197,
+        "name": "Orator of Revelations 14",
+        "coords": [
+          {
+            "locX": 111392,
+            "locY": 221488,
+            "locZ": -3550,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:innadril09_npc2324_tw03",
+    "bounds": [
+      {
+        "locX": 111998,
+        "locY": 220062,
+        "minZ": -3724,
+        "maxZ": -3524
+      },
+      {
+        "locX": 112198,
+        "locY": 220062,
+        "minZ": -3724,
+        "maxZ": -3524
+      },
+      {
+        "locX": 112198,
+        "locY": 220262,
+        "minZ": -3724,
+        "maxZ": -3524
+      },
+      {
+        "locX": 111998,
+        "locY": 220262,
+        "minZ": -3724,
+        "maxZ": -3524
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8201,
+        "name": "Orator of Revelations 16",
+        "coords": [
+          {
+            "locX": 112098,
+            "locY": 220162,
+            "locZ": -3624,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:innadril09_npc2324_tw04",
+    "bounds": [
+      {
+        "locX": 110613,
+        "locY": 220043,
+        "minZ": -3715,
+        "maxZ": -3515
+      },
+      {
+        "locX": 110813,
+        "locY": 220043,
+        "minZ": -3715,
+        "maxZ": -3515
+      },
+      {
+        "locX": 110813,
+        "locY": 220243,
+        "minZ": -3715,
+        "maxZ": -3515
+      },
+      {
+        "locX": 110613,
+        "locY": 220243,
+        "minZ": -3715,
+        "maxZ": -3515
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8248,
+        "name": "Orator of Revelations 18",
+        "coords": [
+          {
+            "locX": 110713,
+            "locY": 220143,
+            "locZ": -3615,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:innadril09_npc2324_tw05",
+    "bounds": [
+      {
+        "locX": 115564,
+        "locY": 219196,
+        "minZ": -3702,
+        "maxZ": -3502
+      },
+      {
+        "locX": 115764,
+        "locY": 219196,
+        "minZ": -3702,
+        "maxZ": -3502
+      },
+      {
+        "locX": 115764,
+        "locY": 219396,
+        "minZ": -3702,
+        "maxZ": -3502
+      },
+      {
+        "locX": 115564,
+        "locY": 219396,
+        "minZ": -3702,
+        "maxZ": -3502
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8234,
+        "name": "Preacher of Doom 20",
+        "coords": [
+          {
+            "locX": 115664,
+            "locY": 219296,
+            "locZ": -3602,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:innadril09_npc2324_tw06",
+    "bounds": [
+      {
+        "locX": 107004,
+        "locY": 218124,
+        "minZ": -3713,
+        "maxZ": -3513
+      },
+      {
+        "locX": 107204,
+        "locY": 218124,
+        "minZ": -3713,
+        "maxZ": -3513
+      },
+      {
+        "locX": 107204,
+        "locY": 218324,
+        "minZ": -3713,
+        "maxZ": -3513
+      },
+      {
+        "locX": 107004,
+        "locY": 218324,
+        "minZ": -3713,
+        "maxZ": -3513
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8236,
+        "name": "Preacher of Doom 22",
+        "coords": [
+          {
+            "locX": 107104,
+            "locY": 218224,
+            "locZ": -3613,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:innadril09_npc2324_tw07",
+    "bounds": [
+      {
+        "locX": 111276,
+        "locY": 221308,
+        "minZ": -3647,
+        "maxZ": -3447
+      },
+      {
+        "locX": 111476,
+        "locY": 221308,
+        "minZ": -3647,
+        "maxZ": -3447
+      },
+      {
+        "locX": 111476,
+        "locY": 221508,
+        "minZ": -3647,
+        "maxZ": -3447
+      },
+      {
+        "locX": 111276,
+        "locY": 221508,
+        "minZ": -3647,
+        "maxZ": -3447
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8238,
+        "name": "Preacher of Doom 24",
+        "coords": [
+          {
+            "locX": 111376,
+            "locY": 221408,
+            "locZ": -3547,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:aden13_npc2418_sp1",
+    "bounds": [
+      {
+        "locX": 147388,
+        "locY": 25708,
+        "minZ": -2048,
+        "maxZ": -1848
+      },
+      {
+        "locX": 147588,
+        "locY": 25708,
+        "minZ": -2048,
+        "maxZ": -1848
+      },
+      {
+        "locX": 147588,
+        "locY": 25908,
+        "minZ": -2048,
+        "maxZ": -1848
+      },
+      {
+        "locX": 147388,
+        "locY": 25908,
+        "minZ": -2048,
+        "maxZ": -1848
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8239,
+        "name": "Preacher of Doom 25",
+        "coords": [
+          {
+            "locX": 147488,
+            "locY": 25808,
+            "locZ": -1948,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:aden14_npc2320_sp1",
+    "bounds": [
+      {
+        "locX": 116444,
+        "locY": 76540,
+        "minZ": -2779,
+        "maxZ": -2579
+      },
+      {
+        "locX": 116644,
+        "locY": 76540,
+        "minZ": -2779,
+        "maxZ": -2579
+      },
+      {
+        "locX": 116644,
+        "locY": 76740,
+        "minZ": -2779,
+        "maxZ": -2579
+      },
+      {
+        "locX": 116444,
+        "locY": 76740,
+        "minZ": -2779,
+        "maxZ": -2579
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8240,
+        "name": "Preacher of Doom 26",
+        "coords": [
+          {
+            "locX": 116544,
+            "locY": 76640,
+            "locZ": -2679,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:aden13_npc2418_sp2",
+    "bounds": [
+      {
+        "locX": 147372,
+        "locY": 23900,
+        "minZ": -2031,
+        "maxZ": -1831
+      },
+      {
+        "locX": 147572,
+        "locY": 23900,
+        "minZ": -2031,
+        "maxZ": -1831
+      },
+      {
+        "locX": 147572,
+        "locY": 24100,
+        "minZ": -2031,
+        "maxZ": -1831
+      },
+      {
+        "locX": 147372,
+        "locY": 24100,
+        "minZ": -2031,
+        "maxZ": -1831
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8249,
+        "name": "Orator of Revelations 19",
+        "coords": [
+          {
+            "locX": 147472,
+            "locY": 24000,
+            "locZ": -1931,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:aden14_npc2320_sp2",
+    "bounds": [
+      {
+        "locX": 116140,
+        "locY": 75596,
+        "minZ": -2758,
+        "maxZ": -2558
+      },
+      {
+        "locX": 116340,
+        "locY": 75596,
+        "minZ": -2758,
+        "maxZ": -2558
+      },
+      {
+        "locX": 116340,
+        "locY": 75796,
+        "minZ": -2758,
+        "maxZ": -2558
+      },
+      {
+        "locX": 116140,
+        "locY": 75796,
+        "minZ": -2758,
+        "maxZ": -2558
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8250,
+        "name": "Orator of Revelations 20",
+        "coords": [
+          {
+            "locX": 116240,
+            "locY": 75696,
+            "locZ": -2658,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:aden13_npc2418_sp3",
+    "bounds": [
+      {
+        "locX": 147948,
+        "locY": 26892,
+        "minZ": -2256,
+        "maxZ": -2056
+      },
+      {
+        "locX": 148148,
+        "locY": 26892,
+        "minZ": -2256,
+        "maxZ": -2056
+      },
+      {
+        "locX": 148148,
+        "locY": 27092,
+        "minZ": -2256,
+        "maxZ": -2056
+      },
+      {
+        "locX": 147948,
+        "locY": 27092,
+        "minZ": -2256,
+        "maxZ": -2056
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8241,
+        "name": "Preacher of Doom 27",
+        "coords": [
+          {
+            "locX": 148048,
+            "locY": 26992,
+            "locZ": -2156,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:aden13_npc2418_sp4",
+    "bounds": [
+      {
+        "locX": 148012,
+        "locY": 23916,
+        "minZ": -2028,
+        "maxZ": -1828
+      },
+      {
+        "locX": 148212,
+        "locY": 23916,
+        "minZ": -2028,
+        "maxZ": -1828
+      },
+      {
+        "locX": 148212,
+        "locY": 24116,
+        "minZ": -2028,
+        "maxZ": -1828
+      },
+      {
+        "locX": 148012,
+        "locY": 24116,
+        "minZ": -2028,
+        "maxZ": -1828
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8243,
+        "name": "Preacher of Doom 29",
+        "coords": [
+          {
+            "locX": 148112,
+            "locY": 24016,
+            "locZ": -1928,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:aden13_npc2418_sp5",
+    "bounds": [
+      {
+        "locX": 146636,
+        "locY": 26972,
+        "minZ": -2240,
+        "maxZ": -2040
+      },
+      {
+        "locX": 146836,
+        "locY": 26972,
+        "minZ": -2240,
+        "maxZ": -2040
+      },
+      {
+        "locX": 146836,
+        "locY": 27172,
+        "minZ": -2240,
+        "maxZ": -2040
+      },
+      {
+        "locX": 146636,
+        "locY": 27172,
+        "minZ": -2240,
+        "maxZ": -2040
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8245,
+        "name": "Preacher of Doom 31",
+        "coords": [
+          {
+            "locX": 146736,
+            "locY": 27072,
+            "locZ": -2140,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:aden13_npc2418_sp6",
+    "bounds": [
+      {
+        "locX": 151084,
+        "locY": 25020,
+        "minZ": -2196,
+        "maxZ": -1996
+      },
+      {
+        "locX": 151284,
+        "locY": 25020,
+        "minZ": -2196,
+        "maxZ": -1996
+      },
+      {
+        "locX": 151284,
+        "locY": 25220,
+        "minZ": -2196,
+        "maxZ": -1996
+      },
+      {
+        "locX": 151084,
+        "locY": 25220,
+        "minZ": -2196,
+        "maxZ": -1996
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8251,
+        "name": "Orator of Revelations 21",
+        "coords": [
+          {
+            "locX": 151184,
+            "locY": 25120,
+            "locZ": -2096,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:aden13_npc2418_sp7",
+    "bounds": [
+      {
+        "locX": 143692,
+        "locY": 26268,
+        "minZ": -2380,
+        "maxZ": -2180
+      },
+      {
+        "locX": 143892,
+        "locY": 26268,
+        "minZ": -2380,
+        "maxZ": -2180
+      },
+      {
+        "locX": 143892,
+        "locY": 26468,
+        "minZ": -2380,
+        "maxZ": -2180
+      },
+      {
+        "locX": 143692,
+        "locY": 26468,
+        "minZ": -2380,
+        "maxZ": -2180
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8253,
+        "name": "Orator of Revelations 23",
+        "coords": [
+          {
+            "locX": 143792,
+            "locY": 26368,
+            "locZ": -2280,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:aden13_npc2418_tw01",
+    "bounds": [
+      {
+        "locX": 147388,
+        "locY": 25708,
+        "minZ": -2048,
+        "maxZ": -1848
+      },
+      {
+        "locX": 147588,
+        "locY": 25708,
+        "minZ": -2048,
+        "maxZ": -1848
+      },
+      {
+        "locX": 147588,
+        "locY": 25908,
+        "minZ": -2048,
+        "maxZ": -1848
+      },
+      {
+        "locX": 147388,
+        "locY": 25908,
+        "minZ": -2048,
+        "maxZ": -1848
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8239,
+        "name": "Preacher of Doom 25",
+        "coords": [
+          {
+            "locX": 147488,
+            "locY": 25808,
+            "locZ": -1948,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:aden13_npc2418_tw02",
+    "bounds": [
+      {
+        "locX": 147372,
+        "locY": 23900,
+        "minZ": -2031,
+        "maxZ": -1831
+      },
+      {
+        "locX": 147572,
+        "locY": 23900,
+        "minZ": -2031,
+        "maxZ": -1831
+      },
+      {
+        "locX": 147572,
+        "locY": 24100,
+        "minZ": -2031,
+        "maxZ": -1831
+      },
+      {
+        "locX": 147372,
+        "locY": 24100,
+        "minZ": -2031,
+        "maxZ": -1831
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8249,
+        "name": "Orator of Revelations 19",
+        "coords": [
+          {
+            "locX": 147472,
+            "locY": 24000,
+            "locZ": -1931,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:aden13_npc2418_tw03",
+    "bounds": [
+      {
+        "locX": 147948,
+        "locY": 26892,
+        "minZ": -2256,
+        "maxZ": -2056
+      },
+      {
+        "locX": 148148,
+        "locY": 26892,
+        "minZ": -2256,
+        "maxZ": -2056
+      },
+      {
+        "locX": 148148,
+        "locY": 27092,
+        "minZ": -2256,
+        "maxZ": -2056
+      },
+      {
+        "locX": 147948,
+        "locY": 27092,
+        "minZ": -2256,
+        "maxZ": -2056
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8241,
+        "name": "Preacher of Doom 27",
+        "coords": [
+          {
+            "locX": 148048,
+            "locY": 26992,
+            "locZ": -2156,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:aden13_npc2418_tw04",
+    "bounds": [
+      {
+        "locX": 148012,
+        "locY": 23916,
+        "minZ": -2028,
+        "maxZ": -1828
+      },
+      {
+        "locX": 148212,
+        "locY": 23916,
+        "minZ": -2028,
+        "maxZ": -1828
+      },
+      {
+        "locX": 148212,
+        "locY": 24116,
+        "minZ": -2028,
+        "maxZ": -1828
+      },
+      {
+        "locX": 148012,
+        "locY": 24116,
+        "minZ": -2028,
+        "maxZ": -1828
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8243,
+        "name": "Preacher of Doom 29",
+        "coords": [
+          {
+            "locX": 148112,
+            "locY": 24016,
+            "locZ": -1928,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:aden13_npc2418_tw05",
+    "bounds": [
+      {
+        "locX": 146636,
+        "locY": 26972,
+        "minZ": -2240,
+        "maxZ": -2040
+      },
+      {
+        "locX": 146836,
+        "locY": 26972,
+        "minZ": -2240,
+        "maxZ": -2040
+      },
+      {
+        "locX": 146836,
+        "locY": 27172,
+        "minZ": -2240,
+        "maxZ": -2040
+      },
+      {
+        "locX": 146636,
+        "locY": 27172,
+        "minZ": -2240,
+        "maxZ": -2040
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8245,
+        "name": "Preacher of Doom 31",
+        "coords": [
+          {
+            "locX": 146736,
+            "locY": 27072,
+            "locZ": -2140,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:aden13_npc2418_tw06",
+    "bounds": [
+      {
+        "locX": 151084,
+        "locY": 25020,
+        "minZ": -2196,
+        "maxZ": -1996
+      },
+      {
+        "locX": 151284,
+        "locY": 25020,
+        "minZ": -2196,
+        "maxZ": -1996
+      },
+      {
+        "locX": 151284,
+        "locY": 25220,
+        "minZ": -2196,
+        "maxZ": -1996
+      },
+      {
+        "locX": 151084,
+        "locY": 25220,
+        "minZ": -2196,
+        "maxZ": -1996
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8251,
+        "name": "Orator of Revelations 21",
+        "coords": [
+          {
+            "locX": 151184,
+            "locY": 25120,
+            "locZ": -2096,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:aden13_npc2418_tw07",
+    "bounds": [
+      {
+        "locX": 143692,
+        "locY": 26268,
+        "minZ": -2380,
+        "maxZ": -2180
+      },
+      {
+        "locX": 143892,
+        "locY": 26268,
+        "minZ": -2380,
+        "maxZ": -2180
+      },
+      {
+        "locX": 143892,
+        "locY": 26468,
+        "minZ": -2380,
+        "maxZ": -2180
+      },
+      {
+        "locX": 143692,
+        "locY": 26468,
+        "minZ": -2380,
+        "maxZ": -2180
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8253,
+        "name": "Orator of Revelations 23",
+        "coords": [
+          {
+            "locX": 143792,
+            "locY": 26368,
+            "locZ": -2280,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:aden14_npc2320_sp3",
+    "bounds": [
+      {
+        "locX": 117836,
+        "locY": 75916,
+        "minZ": -2741,
+        "maxZ": -2541
+      },
+      {
+        "locX": 118036,
+        "locY": 75916,
+        "minZ": -2741,
+        "maxZ": -2541
+      },
+      {
+        "locX": 118036,
+        "locY": 76116,
+        "minZ": -2741,
+        "maxZ": -2541
+      },
+      {
+        "locX": 117836,
+        "locY": 76116,
+        "minZ": -2741,
+        "maxZ": -2541
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8242,
+        "name": "Preacher of Doom 28",
+        "coords": [
+          {
+            "locX": 117936,
+            "locY": 76016,
+            "locZ": -2641,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:aden14_npc2320_sp4",
+    "bounds": [
+      {
+        "locX": 116108,
+        "locY": 77372,
+        "minZ": -2751,
+        "maxZ": -2551
+      },
+      {
+        "locX": 116308,
+        "locY": 77372,
+        "minZ": -2751,
+        "maxZ": -2551
+      },
+      {
+        "locX": 116308,
+        "locY": 77572,
+        "minZ": -2751,
+        "maxZ": -2551
+      },
+      {
+        "locX": 116108,
+        "locY": 77572,
+        "minZ": -2751,
+        "maxZ": -2551
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8244,
+        "name": "Preacher of Doom 30",
+        "coords": [
+          {
+            "locX": 116208,
+            "locY": 77472,
+            "locZ": -2651,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:aden14_npc2320_sp5",
+    "bounds": [
+      {
+        "locX": 114668,
+        "locY": 77852,
+        "minZ": -2678,
+        "maxZ": -2478
+      },
+      {
+        "locX": 114868,
+        "locY": 77852,
+        "minZ": -2678,
+        "maxZ": -2478
+      },
+      {
+        "locX": 114868,
+        "locY": 78052,
+        "minZ": -2678,
+        "maxZ": -2478
+      },
+      {
+        "locX": 114668,
+        "locY": 78052,
+        "minZ": -2678,
+        "maxZ": -2478
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8246,
+        "name": "Preacher of Doom 32",
+        "coords": [
+          {
+            "locX": 114768,
+            "locY": 77952,
+            "locZ": -2578,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:aden14_npc2320_sp6",
+    "bounds": [
+      {
+        "locX": 115548,
+        "locY": 74876,
+        "minZ": -2650,
+        "maxZ": -2450
+      },
+      {
+        "locX": 115748,
+        "locY": 74876,
+        "minZ": -2650,
+        "maxZ": -2450
+      },
+      {
+        "locX": 115748,
+        "locY": 75076,
+        "minZ": -2650,
+        "maxZ": -2450
+      },
+      {
+        "locX": 115548,
+        "locY": 75076,
+        "minZ": -2650,
+        "maxZ": -2450
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8252,
+        "name": "Orator of Revelations 22",
+        "coords": [
+          {
+            "locX": 115648,
+            "locY": 74976,
+            "locZ": -2550,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:aden14_npc2320_sp7",
+    "bounds": [
+      {
+        "locX": 118252,
+        "locY": 74108,
+        "minZ": -2487,
+        "maxZ": -2287
+      },
+      {
+        "locX": 118452,
+        "locY": 74108,
+        "minZ": -2487,
+        "maxZ": -2287
+      },
+      {
+        "locX": 118452,
+        "locY": 74308,
+        "minZ": -2487,
+        "maxZ": -2287
+      },
+      {
+        "locX": 118252,
+        "locY": 74308,
+        "minZ": -2487,
+        "maxZ": -2287
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8254,
+        "name": "Orator of Revelations 24",
+        "coords": [
+          {
+            "locX": 118352,
+            "locY": 74208,
+            "locZ": -2387,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:aden14_npc2320_tw01",
+    "bounds": [
+      {
+        "locX": 116444,
+        "locY": 76540,
+        "minZ": -2779,
+        "maxZ": -2579
+      },
+      {
+        "locX": 116644,
+        "locY": 76540,
+        "minZ": -2779,
+        "maxZ": -2579
+      },
+      {
+        "locX": 116644,
+        "locY": 76740,
+        "minZ": -2779,
+        "maxZ": -2579
+      },
+      {
+        "locX": 116444,
+        "locY": 76740,
+        "minZ": -2779,
+        "maxZ": -2579
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8240,
+        "name": "Preacher of Doom 26",
+        "coords": [
+          {
+            "locX": 116544,
+            "locY": 76640,
+            "locZ": -2679,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:aden14_npc2320_tw02",
+    "bounds": [
+      {
+        "locX": 116140,
+        "locY": 75596,
+        "minZ": -2758,
+        "maxZ": -2558
+      },
+      {
+        "locX": 116340,
+        "locY": 75596,
+        "minZ": -2758,
+        "maxZ": -2558
+      },
+      {
+        "locX": 116340,
+        "locY": 75796,
+        "minZ": -2758,
+        "maxZ": -2558
+      },
+      {
+        "locX": 116140,
+        "locY": 75796,
+        "minZ": -2758,
+        "maxZ": -2558
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8250,
+        "name": "Orator of Revelations 20",
+        "coords": [
+          {
+            "locX": 116240,
+            "locY": 75696,
+            "locZ": -2658,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:aden14_npc2320_tw03",
+    "bounds": [
+      {
+        "locX": 117836,
+        "locY": 75916,
+        "minZ": -2741,
+        "maxZ": -2541
+      },
+      {
+        "locX": 118036,
+        "locY": 75916,
+        "minZ": -2741,
+        "maxZ": -2541
+      },
+      {
+        "locX": 118036,
+        "locY": 76116,
+        "minZ": -2741,
+        "maxZ": -2541
+      },
+      {
+        "locX": 117836,
+        "locY": 76116,
+        "minZ": -2741,
+        "maxZ": -2541
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8242,
+        "name": "Preacher of Doom 28",
+        "coords": [
+          {
+            "locX": 117936,
+            "locY": 76016,
+            "locZ": -2641,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:aden14_npc2320_tw04",
+    "bounds": [
+      {
+        "locX": 116108,
+        "locY": 77372,
+        "minZ": -2751,
+        "maxZ": -2551
+      },
+      {
+        "locX": 116308,
+        "locY": 77372,
+        "minZ": -2751,
+        "maxZ": -2551
+      },
+      {
+        "locX": 116308,
+        "locY": 77572,
+        "minZ": -2751,
+        "maxZ": -2551
+      },
+      {
+        "locX": 116108,
+        "locY": 77572,
+        "minZ": -2751,
+        "maxZ": -2551
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8244,
+        "name": "Preacher of Doom 30",
+        "coords": [
+          {
+            "locX": 116208,
+            "locY": 77472,
+            "locZ": -2651,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:aden14_npc2320_tw05",
+    "bounds": [
+      {
+        "locX": 114668,
+        "locY": 77852,
+        "minZ": -2678,
+        "maxZ": -2478
+      },
+      {
+        "locX": 114868,
+        "locY": 77852,
+        "minZ": -2678,
+        "maxZ": -2478
+      },
+      {
+        "locX": 114868,
+        "locY": 78052,
+        "minZ": -2678,
+        "maxZ": -2478
+      },
+      {
+        "locX": 114668,
+        "locY": 78052,
+        "minZ": -2678,
+        "maxZ": -2478
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8246,
+        "name": "Preacher of Doom 32",
+        "coords": [
+          {
+            "locX": 114768,
+            "locY": 77952,
+            "locZ": -2578,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:aden14_npc2320_tw06",
+    "bounds": [
+      {
+        "locX": 115548,
+        "locY": 74876,
+        "minZ": -2650,
+        "maxZ": -2450
+      },
+      {
+        "locX": 115748,
+        "locY": 74876,
+        "minZ": -2650,
+        "maxZ": -2450
+      },
+      {
+        "locX": 115748,
+        "locY": 75076,
+        "minZ": -2650,
+        "maxZ": -2450
+      },
+      {
+        "locX": 115548,
+        "locY": 75076,
+        "minZ": -2650,
+        "maxZ": -2450
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8252,
+        "name": "Orator of Revelations 22",
+        "coords": [
+          {
+            "locX": 115648,
+            "locY": 74976,
+            "locZ": -2550,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:aden14_npc2320_tw07",
+    "bounds": [
+      {
+        "locX": 118252,
+        "locY": 74108,
+        "minZ": -2487,
+        "maxZ": -2287
+      },
+      {
+        "locX": 118452,
+        "locY": 74108,
+        "minZ": -2487,
+        "maxZ": -2287
+      },
+      {
+        "locX": 118452,
+        "locY": 74308,
+        "minZ": -2487,
+        "maxZ": -2287
+      },
+      {
+        "locX": 118252,
+        "locY": 74308,
+        "minZ": -2487,
+        "maxZ": -2287
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8254,
+        "name": "Orator of Revelations 24",
+        "coords": [
+          {
+            "locX": 118352,
+            "locY": 74208,
+            "locZ": -2387,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:godard02_npc2416_sp1",
+    "bounds": [
+      {
+        "locX": 147748,
+        "locY": -56312,
+        "minZ": -2820,
+        "maxZ": -2620
+      },
+      {
+        "locX": 148192,
+        "locY": -56112,
+        "minZ": -2820,
+        "maxZ": -2620
+      },
+      {
+        "locX": 148168,
+        "locY": -55924,
+        "minZ": -2820,
+        "maxZ": -2620
+      },
+      {
+        "locX": 147748,
+        "locY": -56112,
+        "minZ": -2820,
+        "maxZ": -2620
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8713,
+        "name": "Preacher of Doom 33",
+        "coords": [
+          {
+            "locX": 147964,
+            "locY": -56115,
+            "locZ": -2720,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      },
+      {
+        "selfId": 8721,
+        "name": "Orator of Revelations 25",
+        "coords": [
+          {
+            "locX": 147964,
+            "locY": -56115,
+            "locZ": -2720,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:godard02_npc2416_sp2",
+    "bounds": [
+      {
+        "locX": 150132,
+        "locY": -57444,
+        "minZ": -3028,
+        "maxZ": -2828
+      },
+      {
+        "locX": 150404,
+        "locY": -57608,
+        "minZ": -3028,
+        "maxZ": -2828
+      },
+      {
+        "locX": 150612,
+        "locY": -57244,
+        "minZ": -3028,
+        "maxZ": -2828
+      },
+      {
+        "locX": 150356,
+        "locY": -57084,
+        "minZ": -3028,
+        "maxZ": -2828
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8714,
+        "name": "Preacher of Doom 34",
+        "coords": [
+          {
+            "locX": 150376,
+            "locY": -57345,
+            "locZ": -2928,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      },
+      {
+        "selfId": 8722,
+        "name": "Orator of Revelations 26",
+        "coords": [
+          {
+            "locX": 150376,
+            "locY": -57345,
+            "locZ": -2928,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:godard02_npc2416_sp3",
+    "bounds": [
+      {
+        "locX": 147480,
+        "locY": -58808,
+        "minZ": -3020,
+        "maxZ": -2820
+      },
+      {
+        "locX": 147940,
+        "locY": -58812,
+        "minZ": -3020,
+        "maxZ": -2820
+      },
+      {
+        "locX": 147924,
+        "locY": -58540,
+        "minZ": -3020,
+        "maxZ": -2820
+      },
+      {
+        "locX": 147468,
+        "locY": -58540,
+        "minZ": -3020,
+        "maxZ": -2820
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8715,
+        "name": "Preacher of Doom 35",
+        "coords": [
+          {
+            "locX": 147703,
+            "locY": -58675,
+            "locZ": -2920,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      },
+      {
+        "selfId": 8723,
+        "name": "Orator of Revelations 27",
+        "coords": [
+          {
+            "locX": 147703,
+            "locY": -58675,
+            "locZ": -2920,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:godard02_npc2416_sp4",
+    "bounds": [
+      {
+        "locX": 144864,
+        "locY": -57256,
+        "minZ": -3028,
+        "maxZ": -2828
+      },
+      {
+        "locX": 145084,
+        "locY": -57628,
+        "minZ": -3028,
+        "maxZ": -2828
+      },
+      {
+        "locX": 145320,
+        "locY": -57476,
+        "minZ": -3028,
+        "maxZ": -2828
+      },
+      {
+        "locX": 145072,
+        "locY": -57116,
+        "minZ": -3028,
+        "maxZ": -2828
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8716,
+        "name": "Preacher of Doom 36",
+        "coords": [
+          {
+            "locX": 145085,
+            "locY": -57369,
+            "locZ": -2928,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      },
+      {
+        "selfId": 8724,
+        "name": "Orator of Revelations 28",
+        "coords": [
+          {
+            "locX": 145085,
+            "locY": -57369,
+            "locZ": -2928,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:godard02_npc2416_tw01",
+    "bounds": [
+      {
+        "locX": 147748,
+        "locY": -56312,
+        "minZ": -2820,
+        "maxZ": -2620
+      },
+      {
+        "locX": 148192,
+        "locY": -56112,
+        "minZ": -2820,
+        "maxZ": -2620
+      },
+      {
+        "locX": 148168,
+        "locY": -55924,
+        "minZ": -2820,
+        "maxZ": -2620
+      },
+      {
+        "locX": 147748,
+        "locY": -56112,
+        "minZ": -2820,
+        "maxZ": -2620
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8713,
+        "name": "Preacher of Doom 33",
+        "coords": [
+          {
+            "locX": 147964,
+            "locY": -56115,
+            "locZ": -2720,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      },
+      {
+        "selfId": 8721,
+        "name": "Orator of Revelations 25",
+        "coords": [
+          {
+            "locX": 147964,
+            "locY": -56115,
+            "locZ": -2720,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:godard02_npc2416_tw02",
+    "bounds": [
+      {
+        "locX": 150132,
+        "locY": -57444,
+        "minZ": -3028,
+        "maxZ": -2828
+      },
+      {
+        "locX": 150404,
+        "locY": -57608,
+        "minZ": -3028,
+        "maxZ": -2828
+      },
+      {
+        "locX": 150612,
+        "locY": -57244,
+        "minZ": -3028,
+        "maxZ": -2828
+      },
+      {
+        "locX": 150356,
+        "locY": -57084,
+        "minZ": -3028,
+        "maxZ": -2828
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8714,
+        "name": "Preacher of Doom 34",
+        "coords": [
+          {
+            "locX": 150376,
+            "locY": -57345,
+            "locZ": -2928,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      },
+      {
+        "selfId": 8722,
+        "name": "Orator of Revelations 26",
+        "coords": [
+          {
+            "locX": 150376,
+            "locY": -57345,
+            "locZ": -2928,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:godard02_npc2416_tw03",
+    "bounds": [
+      {
+        "locX": 147480,
+        "locY": -58808,
+        "minZ": -3020,
+        "maxZ": -2820
+      },
+      {
+        "locX": 147940,
+        "locY": -58812,
+        "minZ": -3020,
+        "maxZ": -2820
+      },
+      {
+        "locX": 147924,
+        "locY": -58540,
+        "minZ": -3020,
+        "maxZ": -2820
+      },
+      {
+        "locX": 147468,
+        "locY": -58540,
+        "minZ": -3020,
+        "maxZ": -2820
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8715,
+        "name": "Preacher of Doom 35",
+        "coords": [
+          {
+            "locX": 147703,
+            "locY": -58675,
+            "locZ": -2920,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      },
+      {
+        "selfId": 8723,
+        "name": "Orator of Revelations 27",
+        "coords": [
+          {
+            "locX": 147703,
+            "locY": -58675,
+            "locZ": -2920,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:godard02_npc2416_tw04",
+    "bounds": [
+      {
+        "locX": 144864,
+        "locY": -57256,
+        "minZ": -3028,
+        "maxZ": -2828
+      },
+      {
+        "locX": 145084,
+        "locY": -57628,
+        "minZ": -3028,
+        "maxZ": -2828
+      },
+      {
+        "locX": 145320,
+        "locY": -57476,
+        "minZ": -3028,
+        "maxZ": -2828
+      },
+      {
+        "locX": 145072,
+        "locY": -57116,
+        "minZ": -3028,
+        "maxZ": -2828
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8716,
+        "name": "Preacher of Doom 36",
+        "coords": [
+          {
+            "locX": 145085,
+            "locY": -57369,
+            "locZ": -2928,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      },
+      {
+        "selfId": 8724,
+        "name": "Orator of Revelations 28",
+        "coords": [
+          {
+            "locX": 145085,
+            "locY": -57369,
+            "locZ": -2928,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:rune02_npc2116_sp1",
+    "bounds": [
+      {
+        "locX": 43344,
+        "locY": -50548,
+        "minZ": -872,
+        "maxZ": -672
+      },
+      {
+        "locX": 43888,
+        "locY": -51140,
+        "minZ": -872,
+        "maxZ": -672
+      },
+      {
+        "locX": 44124,
+        "locY": -50948,
+        "minZ": -872,
+        "maxZ": -672
+      },
+      {
+        "locX": 43568,
+        "locY": -50348,
+        "minZ": -872,
+        "maxZ": -672
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8717,
+        "name": "Preacher of Doom 37",
+        "coords": [
+          {
+            "locX": 43731,
+            "locY": -50746,
+            "locZ": -772,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      },
+      {
+        "selfId": 8725,
+        "name": "Orator of Revelations 29",
+        "coords": [
+          {
+            "locX": 43731,
+            "locY": -50746,
+            "locZ": -772,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:rune02_npc2116_sp2",
+    "bounds": [
+      {
+        "locX": 45052,
+        "locY": -48116,
+        "minZ": -868,
+        "maxZ": -668
+      },
+      {
+        "locX": 45540,
+        "locY": -48116,
+        "minZ": -868,
+        "maxZ": -668
+      },
+      {
+        "locX": 45540,
+        "locY": -47916,
+        "minZ": -868,
+        "maxZ": -668
+      },
+      {
+        "locX": 45036,
+        "locY": -47916,
+        "minZ": -868,
+        "maxZ": -668
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8718,
+        "name": "Preacher of Doom 38",
+        "coords": [
+          {
+            "locX": 45292,
+            "locY": -48016,
+            "locZ": -768,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      },
+      {
+        "selfId": 8726,
+        "name": "Orator of Revelations 30",
+        "coords": [
+          {
+            "locX": 45292,
+            "locY": -48016,
+            "locZ": -768,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:rune02_npc2116_sp3",
+    "bounds": [
+      {
+        "locX": 42688,
+        "locY": -46580,
+        "minZ": -948,
+        "maxZ": -748
+      },
+      {
+        "locX": 43388,
+        "locY": -46580,
+        "minZ": -948,
+        "maxZ": -748
+      },
+      {
+        "locX": 43336,
+        "locY": -46300,
+        "minZ": -948,
+        "maxZ": -748
+      },
+      {
+        "locX": 42664,
+        "locY": -46284,
+        "minZ": -948,
+        "maxZ": -748
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8719,
+        "name": "Preacher of Doom 39",
+        "coords": [
+          {
+            "locX": 43019,
+            "locY": -46436,
+            "locZ": -848,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      },
+      {
+        "selfId": 8727,
+        "name": "Orator of Revelations 31",
+        "coords": [
+          {
+            "locX": 43019,
+            "locY": -46436,
+            "locZ": -848,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_dawn:rune02_npc2116_sp4",
+    "bounds": [
+      {
+        "locX": 38560,
+        "locY": -48500,
+        "minZ": 824,
+        "maxZ": 1024
+      },
+      {
+        "locX": 38756,
+        "locY": -48528,
+        "minZ": 824,
+        "maxZ": 1024
+      },
+      {
+        "locX": 38748,
+        "locY": -47896,
+        "minZ": 824,
+        "maxZ": 1024
+      },
+      {
+        "locX": 38556,
+        "locY": -47884,
+        "minZ": 824,
+        "maxZ": 1024
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8720,
+        "name": "Preacher of Doom 40",
+        "coords": [
+          {
+            "locX": 38655,
+            "locY": -48202,
+            "locZ": 924,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      },
+      {
+        "selfId": 8728,
+        "name": "Orator of Revelations 32",
+        "coords": [
+          {
+            "locX": 38655,
+            "locY": -48202,
+            "locZ": 924,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:rune02_npc2116_tw01",
+    "bounds": [
+      {
+        "locX": 43344,
+        "locY": -50548,
+        "minZ": -872,
+        "maxZ": -672
+      },
+      {
+        "locX": 43888,
+        "locY": -51140,
+        "minZ": -872,
+        "maxZ": -672
+      },
+      {
+        "locX": 44124,
+        "locY": -50948,
+        "minZ": -872,
+        "maxZ": -672
+      },
+      {
+        "locX": 43568,
+        "locY": -50348,
+        "minZ": -872,
+        "maxZ": -672
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8717,
+        "name": "Preacher of Doom 37",
+        "coords": [
+          {
+            "locX": 43731,
+            "locY": -50746,
+            "locZ": -772,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      },
+      {
+        "selfId": 8725,
+        "name": "Orator of Revelations 29",
+        "coords": [
+          {
+            "locX": 43731,
+            "locY": -50746,
+            "locZ": -772,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:rune02_npc2116_tw02",
+    "bounds": [
+      {
+        "locX": 45052,
+        "locY": -48116,
+        "minZ": -868,
+        "maxZ": -668
+      },
+      {
+        "locX": 45540,
+        "locY": -48116,
+        "minZ": -868,
+        "maxZ": -668
+      },
+      {
+        "locX": 45540,
+        "locY": -47916,
+        "minZ": -868,
+        "maxZ": -668
+      },
+      {
+        "locX": 45036,
+        "locY": -47916,
+        "minZ": -868,
+        "maxZ": -668
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8718,
+        "name": "Preacher of Doom 38",
+        "coords": [
+          {
+            "locX": 45292,
+            "locY": -48016,
+            "locZ": -768,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      },
+      {
+        "selfId": 8726,
+        "name": "Orator of Revelations 30",
+        "coords": [
+          {
+            "locX": 45292,
+            "locY": -48016,
+            "locZ": -768,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:rune02_npc2116_tw03",
+    "bounds": [
+      {
+        "locX": 42688,
+        "locY": -46580,
+        "minZ": -948,
+        "maxZ": -748
+      },
+      {
+        "locX": 43388,
+        "locY": -46580,
+        "minZ": -948,
+        "maxZ": -748
+      },
+      {
+        "locX": 43336,
+        "locY": -46300,
+        "minZ": -948,
+        "maxZ": -748
+      },
+      {
+        "locX": 42664,
+        "locY": -46284,
+        "minZ": -948,
+        "maxZ": -748
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8719,
+        "name": "Preacher of Doom 39",
+        "coords": [
+          {
+            "locX": 43019,
+            "locY": -46436,
+            "locZ": -848,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      },
+      {
+        "selfId": 8727,
+        "name": "Orator of Revelations 31",
+        "coords": [
+          {
+            "locX": 43019,
+            "locY": -46436,
+            "locZ": -848,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  },
+  {
+    "selfId": "ssq:ssq_seal2_twilight:rune02_npc2116_tw04",
+    "bounds": [
+      {
+        "locX": 38560,
+        "locY": -48500,
+        "minZ": 824,
+        "maxZ": 1024
+      },
+      {
+        "locX": 38756,
+        "locY": -48528,
+        "minZ": 824,
+        "maxZ": 1024
+      },
+      {
+        "locX": 38748,
+        "locY": -47896,
+        "minZ": 824,
+        "maxZ": 1024
+      },
+      {
+        "locX": 38556,
+        "locY": -47884,
+        "minZ": 824,
+        "maxZ": 1024
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 8720,
+        "name": "Preacher of Doom 40",
+        "coords": [
+          {
+            "locX": 38655,
+            "locY": -48202,
+            "locZ": 924,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      },
+      {
+        "selfId": 8728,
+        "name": "Orator of Revelations 32",
+        "coords": [
+          {
+            "locX": 38655,
+            "locY": -48202,
+            "locZ": 924,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0,
+        "period": "always"
+      }
+    ]
+  }
+]

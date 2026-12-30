@@ -61,12 +61,6 @@ pub fn display_price_at_rate(base_price: i64, rate_pct: i64) -> i64 {
     base_price.saturating_add(tax_quote_at_rate(base_price, rate_pct))
 }
 
-/// Displayed buy-list price: per-item floor tax added to the base price.
-#[inline]
-pub fn display_price(base_price: i64, tax_pct: i64, tax_limit_pct: i64) -> i64 {
-    display_price_at_rate(base_price, effective_tax_pct(tax_pct, tax_limit_pct))
-}
-
 /// Aggregate taxed purchase charge: `subtotal + floor(subtotal * rate / 100)`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PurchaseCharge {
@@ -173,12 +167,16 @@ pub struct TaxDistribution {
     pub aden_treasury: i64,
 }
 
-/// `CastleFinance.distributeTax`: the selling castle receives `tax - tribute`
-/// capped at `MAX_ADENA`; `tribute = taxQuote(aden, tax)` is sent to Aden only
-/// when Aden has an owner and is not the selling castle. Each treasury is
-/// capped independently, and a capped share is simply not credited (it is not
-/// moved back to the other castle), matching the pre-cutover JS helper.
-/// Returns `None` for malformed negative/over-cap treasuries or negative tax.
+/// Distributes `tax` Adena into castle treasuries using the C4 residence
+/// tax-complement (`sysget_rate`) and parent tribute schedule (`tribute_rate`):
+/// `gross = trunc(tax * max(0, 100 - sysget_rate) / 100)`. When the selling
+/// castle has a parent castle in `C4_CASTLE_TAX_SCHEDULES` and the supplied
+/// parent snapshot matches that parent castle and has an owner,
+/// `tribute = trunc(gross * tribute_rate / 100)` is routed to the parent
+/// treasury and the seller keeps `gross - tribute`. Does not use the parent
+/// castle's `tax_pct` or `tax_limit_pct` (the latter is validated non-negative).
+/// Each treasury is capped independently at `MAX_ADENA`; capped excess is not
+/// redirected. Returns `None` for malformed negative/over-cap inputs.
 pub fn distribute_tax(
     seller: CastleFinance,
     aden: Option<CastleFinance>,
@@ -196,14 +194,18 @@ pub fn distribute_tax(
             return None;
         }
     }
-    let aden_owned = aden.filter(|a| {
-        a.castle_id != seller.castle_id && a.owner_clan_id.is_some_and(|owner| owner > 0)
+    let parent_owned = aden.is_some_and(|a| {
+        a.castle_id != seller.castle_id
+            && a.owner_clan_id.is_some_and(|owner| owner > 0)
+            && castle_tax_schedule(seller.castle_id)
+                .is_some_and(|s| s.parent_castle_id == a.castle_id)
     });
-    let tribute = match aden_owned {
-        Some(a) => tax_quote(tax, a.tax_pct, tax_limit_pct),
-        None => 0,
+    let split = match compute_castle_tax_report(seller.castle_id, tax, parent_owned) {
+        Some(s) => s,
+        None => residence_reporter_split(tax, 0, 0, 0),
     };
-    let seller_share = tax.checked_sub(tribute)?;
+    let tribute = split.parent_tribute;
+    let seller_share = split.child_temporary_income;
     let (seller_treasury, seller_credit) = match credit_treasury(seller.treasury, seller_share) {
         Some((treasury, credited)) => (treasury, credited),
         None => (seller.treasury, 0),
@@ -375,8 +377,8 @@ mod tests {
     #[test]
     fn display_tax_is_per_item_while_charge_tax_is_aggregate() {
         // Two 33-Adena items at 15%: displayed 37 + 37 = 74, charged 66 + floor(9.9) = 75.
-        assert_eq!(display_price(33, 15, 15), 37);
-        let display_sum = display_price(33, 15, 15) * 2;
+        assert_eq!(display_price_at_rate(33, effective_tax_pct(15, 15)), 37);
+        let display_sum = display_price_at_rate(33, effective_tax_pct(15, 15)) * 2;
         let charge = purchase_charge(66, 15, 15).unwrap();
         assert_eq!(display_sum, 74);
         assert_eq!(charge, PurchaseCharge { tax: 9, charge: 75 });
@@ -443,30 +445,35 @@ mod tests {
     }
 
     #[test]
-    fn distribute_tax_matches_js_tribute_and_caps() {
-        // No Aden owner: full tax stays with the selling castle.
+    fn distribute_tax_uses_c4_sysget_and_tribute_rates_and_caps() {
+        // Gludio (sysget 40%, tribute 25% -> Aden). No Aden owner: gross = trunc(75 * 60 / 100) = 45.
         assert_eq!(
             distribute_tax(seller(0), Some(aden(None, 15, 0)), 15, 75),
             Some(TaxDistribution {
                 tribute: 0,
-                seller_credit: 75,
-                seller_treasury: 75,
+                seller_credit: 45,
+                seller_treasury: 45,
                 aden_credit: 0,
                 aden_treasury: 0
             })
         );
-        // Aden owned at 5%: tribute = floor(75 * 5 / 100) = 3; seller keeps 72.
+        // Aden owned: tribute = trunc(45 * 25 / 100) = 11 regardless of Aden's tax_pct (5 vs 25).
+        let expected_gludio = Some(TaxDistribution {
+            tribute: 11,
+            seller_credit: 34,
+            seller_treasury: 34,
+            aden_credit: 11,
+            aden_treasury: 11,
+        });
         assert_eq!(
             distribute_tax(seller(0), Some(aden(Some(20), 5, 0)), 15, 75),
-            Some(TaxDistribution {
-                tribute: 3,
-                seller_credit: 72,
-                seller_treasury: 72,
-                aden_credit: 3,
-                aden_treasury: 3
-            })
+            expected_gludio
         );
-        // Aden itself is selling: no tribute.
+        assert_eq!(
+            distribute_tax(seller(0), Some(aden(Some(20), 25, 0)), 25, 75),
+            expected_gludio
+        );
+        // Aden itself selling (sysget 40%, parent 0): gross = 45, no tribute.
         let aden_seller = CastleFinance {
             castle_id: ADEN_CASTLE_ID,
             owner_clan_id: Some(20),
@@ -477,30 +484,64 @@ mod tests {
             distribute_tax(aden_seller, Some(aden_seller), 15, 75),
             Some(TaxDistribution {
                 tribute: 0,
-                seller_credit: 75,
-                seller_treasury: 75,
+                seller_credit: 45,
+                seller_treasury: 45,
                 aden_credit: 0,
                 aden_treasury: 0
+            })
+        );
+        // Giran (sysget 75%, tribute 50% -> Aden): tax 1000 -> gross 250, tribute 125, seller 125.
+        let giran = CastleFinance {
+            castle_id: 3,
+            owner_clan_id: Some(10),
+            tax_pct: 15,
+            treasury: 0,
+        };
+        assert_eq!(
+            distribute_tax(giran, Some(aden(Some(20), 5, 0)), 15, 1000),
+            Some(TaxDistribution {
+                tribute: 125,
+                seller_credit: 125,
+                seller_treasury: 125,
+                aden_credit: 125,
+                aden_treasury: 125
+            })
+        );
+        // Innadril (sysget 0%, tribute 25% -> Aden): tax 900 -> gross 900, tribute 225, seller 675.
+        let innadril = CastleFinance {
+            castle_id: 6,
+            owner_clan_id: Some(10),
+            tax_pct: 15,
+            treasury: 0,
+        };
+        assert_eq!(
+            distribute_tax(innadril, Some(aden(Some(20), 5, 0)), 15, 900),
+            Some(TaxDistribution {
+                tribute: 225,
+                seller_credit: 675,
+                seller_treasury: 675,
+                aden_credit: 225,
+                aden_treasury: 225
             })
         );
         // Selling treasury caps the credit; the excess is not redirected.
         assert_eq!(
             distribute_tax(seller(MAX_ADENA - 5), Some(aden(Some(20), 5, 0)), 15, 75),
             Some(TaxDistribution {
-                tribute: 3,
+                tribute: 11,
                 seller_credit: 5,
                 seller_treasury: MAX_ADENA,
-                aden_credit: 3,
-                aden_treasury: 3
+                aden_credit: 11,
+                aden_treasury: 11
             })
         );
-        // Aden treasury caps only the Aden credit; the seller still keeps 72.
+        // Aden treasury caps only the Aden credit; the seller still keeps 34.
         assert_eq!(
             distribute_tax(seller(0), Some(aden(Some(20), 5, MAX_ADENA - 1)), 15, 75),
             Some(TaxDistribution {
-                tribute: 3,
-                seller_credit: 72,
-                seller_treasury: 72,
+                tribute: 11,
+                seller_credit: 34,
+                seller_treasury: 34,
                 aden_credit: 1,
                 aden_treasury: MAX_ADENA
             })
@@ -514,20 +555,63 @@ mod tests {
                 75
             ),
             Some(TaxDistribution {
-                tribute: 3,
+                tribute: 11,
                 seller_credit: 0,
                 seller_treasury: MAX_ADENA,
                 aden_credit: 0,
                 aden_treasury: MAX_ADENA
             })
         );
-        // Zero tax credits nothing.
+        // Zero tax or sysget-absorbed tiny tax credits nothing.
         assert_eq!(
             distribute_tax(seller(10), Some(aden(Some(20), 5, 0)), 15, 0),
             Some(TaxDistribution {
                 tribute: 0,
                 seller_credit: 0,
                 seller_treasury: 10,
+                aden_credit: 0,
+                aden_treasury: 0
+            })
+        );
+        assert_eq!(
+            distribute_tax(giran, Some(aden(Some(20), 5, 0)), 15, 1),
+            Some(TaxDistribution {
+                tribute: 0,
+                seller_credit: 0,
+                seller_treasury: 0,
+                aden_credit: 0,
+                aden_treasury: 0
+            })
+        );
+        // Every C4 castle's distribution matches compute_castle_tax_report identically.
+        for cid in 1..=7 {
+            let s = CastleFinance { castle_id: cid, owner_clan_id: Some(10), tax_pct: 15, treasury: 0 };
+            let rep_owned = compute_castle_tax_report(cid, 1001, true).unwrap();
+            let dist_owned = distribute_tax(s, Some(aden(Some(20), 3, 0)), 15, 1001).unwrap();
+            assert_eq!(dist_owned.seller_credit, rep_owned.child_temporary_income);
+            assert_eq!(dist_owned.tribute, rep_owned.parent_tribute);
+            let rep_unowned = compute_castle_tax_report(cid, 1001, false).unwrap();
+            let dist_unowned = distribute_tax(s, Some(aden(None, 3, 0)), 15, 1001).unwrap();
+            assert_eq!(dist_unowned.seller_credit, rep_unowned.child_temporary_income);
+            assert_eq!(dist_unowned.tribute, rep_unowned.parent_tribute);
+        }
+        // Negative control: wrong parent castle id does not receive tribute.
+        assert_eq!(
+            distribute_tax(
+                seller(0),
+                Some(CastleFinance {
+                    castle_id: 2,
+                    owner_clan_id: Some(20),
+                    tax_pct: 15,
+                    treasury: 0,
+                }),
+                15,
+                1000
+            ),
+            Some(TaxDistribution {
+                tribute: 0,
+                seller_credit: 600,
+                seller_treasury: 600,
                 aden_credit: 0,
                 aden_treasury: 0
             })

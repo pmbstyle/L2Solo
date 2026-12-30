@@ -1,0 +1,29 @@
+[
+  {
+    "selfId": "c4_monrace_track_managers",
+    "bounds": [],
+    "spawns": [
+      {
+        "selfId": 7995,
+        "name": "Race Manager",
+        "coords": [
+          {
+            "locX": 13691,
+            "locY": 182627,
+            "locZ": -3561,
+            "head": 49152
+          },
+          {
+            "locX": 12661,
+            "locY": 181687,
+            "locZ": -3560,
+            "head": 49152
+          }
+        ],
+        "total": 2,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  }
+]

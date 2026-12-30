@@ -81,6 +81,9 @@ pub const NPC_SKILL_FLAG_HAS_EFFECT: u16 = 1 << 4;
 pub const NPC_SKILL_FLAG_BUFF_EFFECT: u16 = 1 << 5;
 pub const NPC_SKILL_FLAG_HAS_DOT: u16 = 1 << 6;
 pub const NPC_SKILL_FLAG_DAMAGE_EFFECT: u16 = 1 << 7;
+/// Routes damage/scaling through the magic formula (`M.Atk` vs `M.Def`) even when
+/// `NPC_SKILL_FLAG_SPELL` (`is_magic = 1`, silenced by `magicMute`) is clear.
+pub const NPC_SKILL_FLAG_MAGIC_FORMULA: u16 = 1 << 8;
 
 // Canonical debuff resist base stat codes (`HitRules.debuffResistStat`).
 pub const RESIST_STAT_NONE: u8 = 0;

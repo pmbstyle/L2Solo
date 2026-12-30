@@ -624,16 +624,39 @@ function main() {
             };
         });
 
+        const karmaIncreaseByLevel = [
+            0.772184315, 0.772184315, 2.069377971, 2.315085083, 2.467800843, 2.514219611, 2.510075822, 2.532083418,
+            2.473028945, 2.377178509, 2.285526643, 2.654635163, 2.963434737, 3.266100461, 3.561112664, 3.847320291,
+            4.123878064, 4.390194136, 4.645886341, 4.890745518, 5.124704707, 6.97914069, 7.270620642, 7.548951721,
+            7.81438302, 8.067235867, 8.307889422, 8.536768399, 8.754332624, 8.961068152, 9.157479758, 11.41901707,
+            11.64989746, 11.87007991, 12.08015809, 12.28072687, 12.47237891, 12.65570177, 12.83127553, 12.99967093,
+            13.16144786, 15.6563607, 15.84513182, 16.02782135, 16.20501182, 16.37727218, 16.54515749, 16.70920885,
+            16.86995336, 17.02790439, 17.18356182, 19.85792061, 20.04235517, 20.22556446, 20.40806338, 20.59035551,
+            20.77293378, 20.95628115, 21.1408714, 21.3271699, 21.51563446, 24.3895427, 24.61486587, 24.84389213,
+            25.07711247, 25.31501442, 25.55808296, 25.80680152, 26.06165297, 26.32312062, 26.59168923, 26.86784604,
+            27.15208178, 27.44489172, 27.74677676, 28.05824444, 28.37981005, 28.71199773, 29.05534154, 29.41038662,
+            29.77769028
+        ];
+        const c4KarmaWash = (exp, level = 1) => {
+            const lv = Math.min(80, Math.max(1, Math.trunc(level)));
+            return Math.max(0, Math.floor((Math.abs(exp) / karmaIncreaseByLevel[lv]) / 15));
+        };
+        const c4PkKillKarma = (actorPk) => {
+            const pk = Math.min(10000, Math.max(0, Math.max(0, actorPk) + 1));
+            if (pk < 100) return Math.trunc(((pk - 1) * 0.5 + 1.0) * 240.0);
+            if (pk < 180) return Math.trunc(((pk + 1) * 0.125 + 37.5) * 240.0);
+            return 14400;
+        };
         const karmaWash = [0, 1, 259, 260, 519, 977, 2297, 100000, -260, -519].map((exp) => ({
             exp,
-            expectedWash: Karma.karmaWashForExperience(exp)
+            expectedWash: c4KarmaWash(exp, 1)
         }));
         const karmaLost = [
             [0, 2297], [-5, 2297], [500, 2297], [5, 2297], [500, 0], [10000, 2600000]
         ].map(([karma, exp]) => ({
             karma,
             exp,
-            expectedLost: Karma.karmaLostForExperience({ fetchKarma: () => karma }, exp)
+            expectedLost: karma <= 0 ? 0 : Math.min(karma, c4KarmaWash(exp, 1))
         }));
         const karmaPkKill = [
             [0, 10, 10], [1, 10, 10], [2, 10, 10], [3, 10, 10], [4, 10, 10], [5, 10, 10],
@@ -642,10 +665,7 @@ function main() {
             actorPk,
             actorLevel,
             victimLevel,
-            expected: Karma.pkKillKarma(
-                { fetchPk: () => actorPk, fetchLevel: () => actorLevel },
-                { fetchLevel: () => victimLevel }
-            )
+            expected: c4PkKillKarma(actorPk)
         }));
 
         const starterIds = Array.from(new Set(

@@ -28,7 +28,8 @@
       "l2solo-rust-siege-catalog",
       "lisvus-arena-zone",
       "lisvus-arena-zones"
-    ]
+    ],
+    "overrideNote": "Giran Arena polygon envelope (X 72493..73493, Y 142263..143261) and Z bounds (-3850..-3350) match canonical C4 giran_pvp_battle and adjacent giran_pvp_peace1..4 bounds."
   },
   "vectors": [
     {
@@ -36,9 +37,9 @@
       "ruleId": "arena.giran_zone",
       "arithmetic": "boolean+integer",
       "inputs": {
-        "x": 72496,
-        "y": 142272,
-        "z": -3800
+        "x": 72494,
+        "y": 142264,
+        "z": -3850
       },
       "expected": {
         "inside": true
@@ -69,9 +70,9 @@
       "ruleId": "arena.giran_zone",
       "arithmetic": "boolean+integer",
       "inputs": {
-        "x": 73472,
-        "y": 143248,
-        "z": -3600
+        "x": 73492,
+        "y": 143260,
+        "z": -3350
       },
       "expected": {
         "inside": true
@@ -135,7 +136,7 @@
       "ruleId": "arena.giran_zone",
       "arithmetic": "boolean+integer",
       "inputs": {
-        "x": 73473,
+        "x": 73494,
         "y": 142400,
         "z": -3700
       },
@@ -168,7 +169,7 @@
       "ruleId": "arena.giran_zone",
       "arithmetic": "boolean+integer",
       "inputs": {
-        "x": 72495,
+        "x": 72492,
         "y": 142400,
         "z": -3700
       },
@@ -202,7 +203,7 @@
       "arithmetic": "boolean+integer",
       "inputs": {
         "x": 73000,
-        "y": 143249,
+        "y": 143262,
         "z": -3700
       },
       "expected": {
@@ -236,7 +237,7 @@
       "inputs": {
         "x": 73000,
         "y": 142400,
-        "z": -3599
+        "z": -3349
       },
       "expected": {
         "inside": false
@@ -269,7 +270,7 @@
       "inputs": {
         "x": 73000,
         "y": 142400,
-        "z": -3801
+        "z": -3851
       },
       "expected": {
         "inside": false
@@ -403,12 +404,12 @@
       },
       "expected": {
         "bounds": {
-          "minX": 72496,
-          "maxX": 73472,
-          "minY": 142272,
-          "maxY": 143248,
-          "minZ": -3800,
-          "maxZ": -3600
+          "minX": 72493,
+          "maxX": 73493,
+          "minY": 142263,
+          "maxY": 143261,
+          "minZ": -3850,
+          "maxZ": -3350
         },
         "restart": {
           "locX": 73890,

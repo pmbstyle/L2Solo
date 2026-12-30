@@ -1,0 +1,144 @@
+[
+  {
+    "selfId": "c4_epic_rune_quest_npcs",
+    "bounds": [],
+    "spawns": [
+      {
+        "selfId": 7977,
+        "name": "Holy Ark of Secrecy 1",
+        "coords": [{ "locX": -418, "locY": 44174, "locZ": -3568, "head": 0 }],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 7978,
+        "name": "Holy Ark of Secrecy 2",
+        "coords": [{ "locX": 181472, "locY": 7158, "locZ": -2725, "head": 32768 }],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 7979,
+        "name": "Holy Ark of Secrecy 3",
+        "coords": [{ "locX": 50693, "locY": 158674, "locZ": 376, "head": 0 }],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 7980,
+        "name": "Ark Guardian's Corpse",
+        "coords": [{ "locX": 2908, "locY": 44128, "locZ": -2712, "head": 0 }],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8001,
+        "name": "Claudia Athebalt",
+        "coords": [{ "locX": 148700, "locY": 16834, "locZ": -1559, "head": 0 }],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8386,
+        "name": "Day Violet",
+        "coords": [{ "locX": 59612, "locY": -42775, "locZ": -2996, "head": 13152 }],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8389,
+        "name": "Day Dorian",
+        "coords": [{ "locX": 60162, "locY": -42069, "locZ": -3003, "head": -29168 }],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8523,
+        "name": "Q Forest Stone1",
+        "coords": [{ "locX": 51475, "locY": -54596, "locZ": -3155, "head": 11040 }],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8526,
+        "name": "Broken Desk1",
+        "coords": [{ "locX": 51995, "locY": -51265, "locZ": -3104, "head": -2064 }],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8527,
+        "name": "Umul",
+        "coords": [{ "locX": 34767, "locY": -54606, "locZ": -2048, "head": 0 }],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8530,
+        "name": "Rust Box1",
+        "coords": [{ "locX": 56393, "locY": -47191, "locZ": -2993, "head": -10800 }],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8531,
+        "name": "Q Forest Stone2",
+        "coords": [{ "locX": 60162, "locY": -35900, "locZ": -672, "head": 19944 }],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8532,
+        "name": "Maid of Ridia",
+        "coords": [{ "locX": 47108, "locY": -36189, "locZ": -1624, "head": -22192 }],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8533,
+        "name": "Broken Desk2",
+        "coords": [{ "locX": 47059, "locY": -35982, "locZ": -1635, "head": -22192 }],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8534,
+        "name": "Broken Desk3",
+        "coords": [{ "locX": 49952, "locY": -46960, "locZ": -3396, "head": -3704 }],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8535,
+        "name": "Broken Desk4",
+        "coords": [{ "locX": 59753, "locY": -47648, "locZ": -2728, "head": -27032 }],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 12571,
+        "name": "Angelic Vertex",
+        "coords": [{ "locX": 112624, "locY": 14032, "locZ": 10080, "head": 0 }],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  }
+]

@@ -86,8 +86,8 @@ use proptest::prelude::*;
 const REGISTERED_GAME_OPCODES: &[u8] = &[
     0x00, 0x01, 0x03, 0x04, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x11, 0x12, 0x14, 0x15,
     0x16, 0x17, 0x1b, 0x1d, 0x1e, 0x1f, 0x21, 0x24, 0x25, 0x26, 0x27, 0x29, 0x2a, 0x2b, 0x2c, 0x2f,
-    0x30, 0x31, 0x32, 0x33, 0x35, 0x36, 0x37, 0x38, 0x3c, 0x3f, 0x45, 0x46, 0x48, 0x4a, 0x4b, 0x4d,
-    0x4f, 0x53, 0x55, 0x57, 0x58, 0x59, 0x63, 0x64, 0x66, 0x68, 0x6d, 0x72, 0x73, 0x74, 0x76, 0x77,
+    0x30, 0x31, 0x32, 0x33, 0x35, 0x36, 0x37, 0x38, 0x3c, 0x3f, 0x42, 0x43, 0x45, 0x46, 0x48, 0x4a, 0x4b, 0x4d,
+    0x4f, 0x53, 0x55, 0x57, 0x58, 0x59, 0x5c, 0x5d, 0x63, 0x64, 0x66, 0x68, 0x6d, 0x72, 0x73, 0x74, 0x76, 0x77,
     0x79, 0x89, 0x8a, 0x8b, 0x8c, 0x90, 0x91, 0x93, 0x94, 0x96, 0x9d, 0xa7, 0xaa, 0xac, 0xae, 0xaf,
     0xb0, 0xb1, 0xb2, 0xb3, 0xb5, 0xb6, 0xb7, 0xb9, 0xba, 0xbb, 0xbc, 0xc0, 0xc1, 0xc2, 0xc7, 0xcd,
     0xd0,
@@ -152,8 +152,12 @@ fn check_valid_encoded_packet(pkt: &[u8], expected_opcode: u8) -> Result<(), Tes
 }
 
 #[test]
-fn all_97_registered_game_opcodes_are_dispatched_never_unknown() {
-    assert_eq!(REGISTERED_GAME_OPCODES.len(), 97);
+fn all_101_registered_game_opcodes_are_dispatched_never_unknown() {
+    assert_eq!(REGISTERED_GAME_OPCODES.len(), 101);
+    assert_eq!(
+        decode_game_request(&[0xee]),
+        Err(RequestDecodeError::UnknownOpcode(0xee))
+    );
     let mut padded = [0u8; 64];
     for &op in REGISTERED_GAME_OPCODES {
         let single = [op];
@@ -457,6 +461,7 @@ proptest! {
         f in extreme_f64(),
         a in any::<i32>(),
         b in any::<i32>(),
+        server_id in any::<u8>(),
         flag in any::<bool>(),
         text in arb_unicode_string(24),
         title in arb_unicode_string(18),
@@ -482,7 +487,7 @@ proptest! {
         check_valid_encoded_packet(&encode_login_success(a, b), 0x03)?;
         check_valid_encoded_packet(&encode_server_list(1, [127, 0, 0, 1], 7777, 1, 200), 0x04)?;
         check_valid_encoded_packet(&encode_game_fail(a), 0x06)?;
-        check_valid_encoded_packet(&encode_game_success(a, b), 0x07)?;
+        check_valid_encoded_packet(&encode_game_success(a, b, server_id), 0x07)?;
         check_valid_encoded_packet(&encode_auth_gg(a), 0x0b)?;
 
         // Core GameServer, Door, and Seven Signs responses (including unaligned slices).
@@ -525,7 +530,7 @@ proptest! {
             dawn_total_score: 250,
             dawn_percent: 60,
         }), 0xf5)?;
-        check_valid_encoded_packet(&encode_door_info(a, b, flag, !flag, a, b), 0x4c)?;
+        check_valid_encoded_packet(&encode_door_info(a, b), 0x4c)?;
         check_valid_encoded_packet(&encode_door_status_update(a, flag, b, !flag, a, b, a), 0x4d)?;
         let p2_counts: [u8; 10] = [(b as u8), (a as u8), 0, 1, 2, 255, 0, 0, 0, 0];
         check_valid_encoded_packet(
@@ -575,7 +580,7 @@ proptest! {
         check_valid_encoded_packet(&encode_recipe_item_make_info(a, flag, b, a, -1), 0xd7)?;
         check_valid_encoded_packet(&encode_recipe_shop_manage_list(flag, f, f, &small_f64s, &small_f64s), 0xd8)?;
         check_valid_encoded_packet(&encode_recipe_shop_sell_list(f, f, f, f, &small_f64s), 0xd9)?;
-        check_valid_encoded_packet(&encode_recipe_shop_item_info(a, b, a, b, 1), 0xda)?;
+        check_valid_encoded_packet(&encode_recipe_shop_item_info(a, b, a, b, 1, 0), 0xda)?;
 
         // Social responses (unaligned slices + both Some and None macro entries).
         check_valid_encoded_packet(&encode_abnormal_status_update(&small_ints), 0x7f)?;

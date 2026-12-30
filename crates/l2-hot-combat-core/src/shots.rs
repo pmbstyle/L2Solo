@@ -309,6 +309,36 @@ impl LoadedShots {
     }
 }
 
+/// Applies the C4 blow-skill soulshot state transition (`0` = none, `1` = charged,
+/// `2` = single-use carry-over after Fatal/Mortal Blow) and returns whether the blow
+/// receives the soulshot bonus.
+///
+/// - Fatal/Mortal Blow (`is_backstab == false`): `(1, true)` boosts and transitions
+///   `1 -> 2`; `(2, _)` boosts and discharges `2 -> 0`; all else returns `false` (`-> 0`).
+/// - Backstab (`is_backstab == true`): boosts only when `charged` and always discharges
+///   to `0` so neither Backstab nor carry-over state `2` can grant infinite free shots.
+#[inline]
+pub fn apply_blow_soulshot_transition(
+    soulshot_state: &mut u8,
+    charged: bool,
+    is_backstab: bool,
+) -> bool {
+    if is_backstab {
+        let boosted = charged && (*soulshot_state == 1 || *soulshot_state == 2);
+        *soulshot_state = 0;
+        boosted
+    } else if *soulshot_state == 1 && charged {
+        *soulshot_state = 2;
+        true
+    } else if *soulshot_state == 2 {
+        *soulshot_state = 0;
+        true
+    } else {
+        *soulshot_state = 0;
+        false
+    }
+}
+
 /// Result of charging one shot action (auto first charge, manual use, attack/skill reload).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ShotCharge {
@@ -741,5 +771,31 @@ mod tests {
         assert_eq!(ShotKind::Soulshot.beast_skill_id(), 2033);
         assert_eq!(ShotKind::Spiritshot.beast_skill_id(), 2008);
         assert_eq!(ShotKind::BlessedSpiritshot.beast_skill_id(), 2009);
+    }
+
+    #[test]
+    fn blow_soulshot_transition_splits_fatal_blow_and_backstab() {
+        // Fatal Blow: state 1 -> 2 (boosted); state 2 boosts once and discharges to 0.
+        let mut s = 1u8;
+        assert!(apply_blow_soulshot_transition(&mut s, true, false));
+        assert_eq!(s, 2);
+        assert!(apply_blow_soulshot_transition(&mut s, false, false));
+        assert_eq!(s, 0);
+        assert!(!apply_blow_soulshot_transition(&mut s, false, false));
+        assert_eq!(s, 0);
+
+        // Backstab: boosts only when charged and always discharges to 0 (no infinite free shots).
+        let mut b2_un = 2u8;
+        assert!(!apply_blow_soulshot_transition(&mut b2_un, false, true));
+        assert_eq!(b2_un, 0);
+        let mut b2_ch = 2u8;
+        assert!(apply_blow_soulshot_transition(&mut b2_ch, true, true));
+        assert_eq!(b2_ch, 0);
+        let mut b1 = 1u8;
+        assert!(apply_blow_soulshot_transition(&mut b1, true, true));
+        assert_eq!(b1, 0);
+        let mut b0 = 0u8;
+        assert!(!apply_blow_soulshot_transition(&mut b0, true, true));
+        assert_eq!(b0, 0);
     }
 }

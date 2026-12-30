@@ -11,19 +11,22 @@ use l2_skills_core::skill_rules::resolve_rule;
 use l2_clan_core::clan_hall::{
     clan_hall_auction_end, clan_hall_auto_sale_triggered, clan_hall_bid_allowed,
     clan_hall_can_banish, clan_hall_can_toggle_door, clan_hall_cancel_refund,
-    clan_hall_contains_point, clan_hall_deposit_outcome, clan_hall_function_fee,
-    clan_hall_multi_bid_blocked, clan_hall_products, clan_hall_rent_fail_outcome,
-    clan_hall_sale_cancel_locked, clan_hall_should_banish, clan_hall_teleport_destinations,
-    evaluate_clan_hall_function_set, evaluate_clan_hall_item_purchase, evaluate_clan_hall_regen,
-    evaluate_clan_hall_rent, evaluate_clan_hall_reserve, evaluate_clan_hall_teleport,
-    settle_clan_hall_auction, ClanHallBid, ClanHallBidInput,
+    plan_clan_hall_door_packets,
+    clan_hall_contains_point, clan_hall_deco_for_function, clan_hall_deposit_outcome,
+    clan_hall_function_billing_spec, clan_hall_function_due_sec, clan_hall_multi_bid_blocked,
+    clan_hall_products, clan_hall_rent_fail_outcome, clan_hall_sale_cancel_locked,
+    clan_hall_should_banish, clan_hall_teleport_destinations,
+    evaluate_clan_hall_function_advance_charge, evaluate_clan_hall_function_set,
+    evaluate_clan_hall_item_purchase, evaluate_clan_hall_regen, evaluate_clan_hall_rent,
+    evaluate_clan_hall_reserve, evaluate_clan_hall_teleport, settle_clan_hall_auction,
+    ClanHallBid, ClanHallBidInput,
 };
 use l2_clan_core::lifecycle::CLAN_PRIV_CH_OPEN_DOOR;
 use l2_hot_world_core::FLAG_ALIVE;
 use l2_world_data::ADENA_ITEM_ID;
 
 use crate::data_loader::{ClanHallDef, LoadedWorldData};
-use crate::persistence::{ClanHallRow, WorldStore};
+use crate::persistence::{ClanHallFunctionRow, ClanHallRow, WorldStore};
 
 use super::npc_dialog::send_npc_html;
 use super::*;
@@ -117,7 +120,12 @@ pub(super) fn hydrate_clan_hall_doors(
             },
         );
     }
-    geodata.hydrate_clan_hall_barriers(&world_data.clan_hall_doors, &open_by_hall);
+    geodata.hydrate_clan_hall_barriers_with_sepulcher(
+        &world_data.clan_hall_doors,
+        &open_by_hall,
+        &world_data.world_doors,
+    );
+    let _ = geodata.stamp_water_zone_static_fields(&world_data.water_zones);
 }
 
 /// Syncs clan hall doors into/out of a player's AOI via `DoorInfo` (`0x4c`)
@@ -153,16 +161,24 @@ pub(super) fn sync_clan_hall_door_aoi(
         }
     }
     for door in arrived {
+        let plan = plan_clan_hall_door_packets(true, door.open, door.open);
         let max_hp = door.max_hp.clamp(0, i64::from(i32::MAX)) as i32;
-        let pkt = encode_door_info(
-            door.object_id as i32,
-            door.door_id as i32,
-            true,
-            door.open,
-            max_hp,
-            max_hp,
-        );
-        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        if plan.send_door_info_0x4c {
+            let pkt = encode_door_info(door.object_id as i32, door.door_id as i32);
+            queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        }
+        if plan.send_status_update_0x4d {
+            let status = encode_door_status_update(
+                door.object_id as i32,
+                door.open,
+                0,
+                false,
+                door.door_id as i32,
+                max_hp,
+                max_hp,
+            );
+            queue_send(&mut state.sessions, conn_id, &status, outbound);
+        }
         if let Some(s) = state.sessions.get_mut(&conn_id) {
             s.known_ch_doors.insert(door.object_id);
         }
@@ -189,7 +205,12 @@ fn broadcast_clan_hall_door_status(
         if door.hall_id != Some(hall_id) {
             continue;
         }
+        let prev_open = door.open;
         door.open = open;
+        let plan = plan_clan_hall_door_packets(false, prev_open, open);
+        if !plan.send_status_update_0x4d {
+            continue;
+        }
         let max_hp = door.max_hp.clamp(0, i64::from(i32::MAX)) as i32;
         let pkt = encode_door_status_update(
             door.object_id as i32,
@@ -220,6 +241,13 @@ fn hall_def<'a>(world_data: &'a LoadedWorldData, hall_id: i64) -> Option<&'a Cla
     world_data.clan_halls.iter().find(|h| h.id == hall_id)
 }
 
+fn teleport_region_for_hall(def: &ClanHallDef) -> &str {
+    match def.name.as_str() {
+        "Bandits' Stronghold" | "Partisan's Hideaway" | "Devastated Castle" => &def.name,
+        _ => &def.town,
+    }
+}
+
 fn ensure_hall_row(store: &mut WorldStore, def: &ClanHallDef) -> io::Result<ClanHallRow> {
     if let Some(row) = store.clan_hall_by_id(def.id) {
         return Ok(row);
@@ -227,7 +255,7 @@ fn ensure_hall_row(store: &mut WorldStore, def: &ClanHallDef) -> io::Result<Clan
     let row = ClanHallRow {
         hall_id: def.id,
         owner_clan_id: 0,
-        state: 1,
+        state: i64::from(def.auctionable),
         auction_end_at: 0,
         minimum_bid: def.minimum_bid,
         deposit: 0,
@@ -344,25 +372,6 @@ fn total_character_adena(store: &WorldStore, char_id: i64) -> i64 {
         .unwrap_or(0)
 }
 
-fn active_functions_weekly_fee(row: &ClanHallRow) -> i64 {
-    let mut total = 0i64;
-    for (kind, level) in [
-        ("hp", row.hp_level),
-        ("mp", row.mp_level),
-        ("exp", row.exp_level),
-        ("support", row.support_level),
-        ("teleport", row.teleport_level),
-        ("item", row.item_level),
-    ] {
-        if level > 0 {
-            if let Some(fee) = clan_hall_function_fee(kind, level) {
-                total = total.saturating_add(fee);
-            }
-        }
-    }
-    total
-}
-
 /// Returns the clan hall owned by `clan_id`, if any.
 pub(super) fn clan_hall_id_for_clan(store: &WorldStore, clan_id: i64) -> i32 {
     store
@@ -384,7 +393,7 @@ pub(super) fn clan_hall_restart_coords(
 
 /// `service_due_at` stores the paid-through expiry timestamp (`0` = unset / active in fixtures).
 #[inline]
-fn service_is_active(service_due_at: i64, now_sec: i64) -> bool {
+pub(super) fn service_is_active(service_due_at: i64, now_sec: i64) -> bool {
     service_due_at == 0 || now_sec < service_due_at
 }
 
@@ -400,6 +409,16 @@ pub(super) fn clan_hall_exp_restore_pct(store: &WorldStore, clan_id: i64, now_se
     evaluate_clan_hall_regen("exp", row.exp_level).2
 }
 
+fn clan_hall_regen_mul(kind: &str, level: i64) -> f64 {
+    let (fee, _, _) = evaluate_clan_hall_regen(kind, level);
+    let hall_pct = if fee.is_some() && level > 0 {
+        level as f64
+    } else {
+        0.0
+    };
+    l2_hot_combat_core::effects::residence_regen_rate(1.0, hall_pct, 0.0)
+}
+
 /// Builds a cached regen zone descriptor for an owned clan hall row.
 fn regen_zone_from_row(
     world_data: &LoadedWorldData,
@@ -413,8 +432,8 @@ fn regen_zone_from_row(
         hall_id: row.hall_id,
         spawn: def.spawn,
         bounds: def.bounds,
-        hp_mul: evaluate_clan_hall_regen("hp", row.hp_level).1,
-        mp_mul: evaluate_clan_hall_regen("mp", row.mp_level).1,
+        hp_mul: clan_hall_regen_mul("hp", row.hp_level),
+        mp_mul: clan_hall_regen_mul("mp", row.mp_level),
         service_due_at: row.service_due_at,
     })
 }
@@ -448,8 +467,8 @@ pub fn probe_clan_hall_regen_zone(
         hall_id: 22,
         spawn: (0, 0, 0),
         bounds: Some((-100, 100, -100, 100, -100, 100)),
-        hp_mul: evaluate_clan_hall_regen("hp", hp_level).1,
-        mp_mul: evaluate_clan_hall_regen("mp", mp_level).1,
+        hp_mul: clan_hall_regen_mul("hp", hp_level),
+        mp_mul: clan_hall_regen_mul("mp", mp_level),
         service_due_at: 2_000,
     };
     let inside_active = regen_multipliers_for_zone(&zone, 0, 0, 0, 1_000);
@@ -608,9 +627,13 @@ pub(super) fn sync_actor_clan_hall_regen_from_cache(
         || (cur_mp_r - target_mp).abs() > 1e-4
         || (cur_cp_r - target_cp).abs() > 1e-4
     {
-        let _ = state
-            .hot_world
-            .set_regen(char_id as u32, target_hp, target_mp, target_cp);
+        super::effects::set_player_regen_gated(
+            state,
+            char_id as u32,
+            f64::from(target_hp),
+            f64::from(target_mp),
+            f64::from(target_cp),
+        );
     }
 }
 
@@ -667,9 +690,13 @@ fn refresh_clan_hall_owner_regen(
     for (char_id, base_hp, base_mp, cp_regen) in members {
         let (hp_r, mp_r) =
             scaled_regen_with_clan_hall(world_data, store, state, char_id, clan_id, base_hp, base_mp);
-        let _ = state
-            .hot_world
-            .set_regen(char_id as u32, hp_r as f32, mp_r as f32, cp_regen as f32);
+        super::effects::set_player_regen_gated(
+            state,
+            char_id as u32,
+            hp_r,
+            mp_r,
+            cp_regen,
+        );
     }
 }
 
@@ -697,6 +724,12 @@ pub(super) fn on_npc_talk_clan_hall(
     };
     let is_doorman = def.doorman_ids.contains(&npc_self_id);
     let body = if let Ok(st) = store.lock() {
+        let actor_clan_id = state
+            .sessions
+            .get(&conn_id)
+            .and_then(|s| s.actor.as_ref())
+            .and_then(|a| st.character_by_id(a.char_id))
+            .map_or(0, |ch| ch.clan_id);
         let row = st.clan_hall_by_id(def.id).unwrap_or(ClanHallRow {
             hall_id: def.id,
             ..Default::default()
@@ -720,15 +753,29 @@ pub(super) fn on_npc_talk_clan_hall(
                 def.id
             )
         } else {
+            let sell_link = if def.auctionable {
+                format!(
+                    "<br><a action=\"bypass -h clan-hall sell {} {} 7\">List Hall for Sale</a>",
+                    def.id, def.minimum_bid
+                )
+            } else {
+                String::new()
+            };
+            let is_owner = actor_clan_id > 0 && row.owner_clan_id == actor_clan_id;
+            let warehouse_links = if is_owner {
+                "<a action=\"bypass -h warehouse clan-deposit\">Clan Warehouse: Deposit item</a><br>\
+                 <a action=\"bypass -h warehouse clan-withdraw\">Clan Warehouse: Withdraw item</a><br>"
+            } else {
+                ""
+            };
             format!(
                 "{} ({}, Grade {})<br>Owner Clan ID: {}<br>HP Regen x{:.2} (Lv {}){} | MP Regen x{:.2} (Lv {}) | EXP Restore {}% (Lv {}) | Support Lv {} | Teleport Lv {} | Items Lv {}<br>\
                  <a action=\"bypass -h clan-hall support {}\">Support magic</a><br>\
                  <a action=\"bypass -h clan-hall teleport {}\">Teleport destinations</a><br>\
                  <a action=\"bypass -h clan-hall items {}\">Item creation</a><br>\
-                 <a action=\"bypass -h clan-hall banish {}\">Banish outsiders</a><br>\
+                 {}{}<a action=\"bypass -h clan-hall banish {}\">Banish outsiders</a><br>\
                  <a action=\"bypass -h clan-hall leave {}\">Teleport to town</a><br>\
-                 <a action=\"bypass -h clan-hall door {}\">Toggle Door</a><br>\
-                 <a action=\"bypass -h clan-hall sell {} {} 7\">List Hall for Sale</a>",
+                 <a action=\"bypass -h clan-hall door {}\">Toggle Door</a>{}",
                 def.name,
                 def.town,
                 def.grade,
@@ -746,11 +793,22 @@ pub(super) fn on_npc_talk_clan_hall(
                 def.id,
                 def.id,
                 def.id,
+                if is_owner
+                    && row.item_level > 0
+                    && active
+                    && i32::try_from(npc_self_id).is_ok_and(|id| {
+                        !l2_items_core::npc_shop_buy_lists::fetch_for_npc(id).is_empty()
+                    })
+                {
+                    "<a action=\"bypass -h buy-shop npc\">Buy supplies</a><br>"
+                } else {
+                    ""
+                },
+                warehouse_links,
                 def.id,
                 def.id,
                 def.id,
-                def.id,
-                def.minimum_bid
+                sell_link
             )
         }
     } else {
@@ -766,7 +824,12 @@ fn render_auction_list_html(
     store: &Arc<Mutex<WorldStore>>,
     page: usize,
 ) -> String {
-    let total = world_data.clan_halls.len();
+    let auctionable: Vec<&ClanHallDef> = world_data
+        .clan_halls
+        .iter()
+        .filter(|h| h.auctionable)
+        .collect();
+    let total = auctionable.len();
     let max_page = total.saturating_sub(1) / AUCTION_LIST_PAGE_SIZE;
     let current = page.min(max_page);
     let start = current * AUCTION_LIST_PAGE_SIZE;
@@ -777,7 +840,7 @@ fn render_auction_list_html(
         max_page + 1
     );
     let rows = store.lock().map(|s| s.fetch_clan_halls()).unwrap_or_default();
-    for def in &world_data.clan_halls[start..end] {
+    for def in &auctionable[start..end] {
         let row = rows.iter().find(|r| r.hall_id == def.id);
         let status = match row {
             Some(r) if r.owner_clan_id != 0 => format!("Owned (#{})", r.owner_clan_id),
@@ -988,6 +1051,15 @@ fn show_hall_info(
         ch_fail(state, conn_id, "Unknown clan hall.", outbound);
         return;
     };
+    if !def.auctionable {
+        ch_fail(
+            state,
+            conn_id,
+            "This clan hall is contestable and not available for auction.",
+            outbound,
+        );
+        return;
+    }
     let body = {
         let Ok(mut st) = runtime.store.lock() else {
             return;
@@ -1041,6 +1113,15 @@ fn open_auction(
         ch_fail(state, conn_id, "Unknown clan hall.", outbound);
         return;
     };
+    if !def.auctionable {
+        ch_fail(
+            state,
+            conn_id,
+            "This clan hall is contestable and not available for auction.",
+            outbound,
+        );
+        return;
+    }
     let end_at = clan_hall_auction_end(now_sec, days);
     let result = {
         let Ok(mut st) = runtime.store.lock() else {
@@ -1087,6 +1168,15 @@ pub(super) fn place_bid(
         ch_fail(state, conn_id, "Unknown clan hall.", outbound);
         return;
     };
+    if !def.auctionable {
+        ch_fail(
+            state,
+            conn_id,
+            "This clan hall is contestable and not available for auction.",
+            outbound,
+        );
+        return;
+    }
     let result = {
         let Ok(mut st) = runtime.store.lock() else {
             return;
@@ -1225,6 +1315,15 @@ pub(super) fn list_for_sale(
         );
         return;
     }
+    if !def.auctionable {
+        ch_fail(
+            state,
+            conn_id,
+            "This clan hall is contestable and not available for auction.",
+            outbound,
+        );
+        return;
+    }
     let result = {
         let Ok(mut st) = runtime.store.lock() else {
             return;
@@ -1279,6 +1378,15 @@ pub(super) fn cancel_sale(
         ch_fail(state, conn_id, "Unknown clan hall.", outbound);
         return;
     };
+    if !def.auctionable {
+        ch_fail(
+            state,
+            conn_id,
+            "This clan hall is contestable and not available for auction.",
+            outbound,
+        );
+        return;
+    }
     if let Err(msg) = check_actor_ready_for_clan_hall(state, conn_id, |id| {
         id == AUCTIONEER_NPC_ID || def.manager_ids.contains(&id)
     }) {
@@ -1384,6 +1492,31 @@ pub(super) fn toggle_door(
 }
 
 #[allow(clippy::too_many_arguments)]
+fn set_hall_func_level(row: &mut ClanHallRow, kind: &str, level: i64) -> bool {
+    match kind {
+        "hp" => row.hp_level = level,
+        "mp" => row.mp_level = level,
+        "exp" => row.exp_level = level,
+        "support" => row.support_level = level,
+        "teleport" => row.teleport_level = level,
+        "item" => row.item_level = level,
+        _ => return false,
+    }
+    true
+}
+
+fn hall_func_level(row: &ClanHallRow, kind: &str) -> i64 {
+    match kind {
+        "hp" => row.hp_level,
+        "mp" => row.mp_level,
+        "exp" => row.exp_level,
+        "support" => row.support_level,
+        "teleport" => row.teleport_level,
+        "item" => row.item_level,
+        _ => 0,
+    }
+}
+
 pub(super) fn set_function(
     runtime: &GameRuntime,
     state: &mut WorldState,
@@ -1413,6 +1546,7 @@ pub(super) fn set_function(
         else {
             return;
         };
+        let leader_id = st.clan_by_id(clan_id).map(|c| c.leader_id).unwrap_or(0);
         let manager_npc = state
             .sessions
             .get(&conn_id)
@@ -1436,31 +1570,86 @@ pub(super) fn set_function(
         );
         if !out.ok {
             Err(out.error.unwrap_or("function_rejected"))
-        } else {
-            match kind {
-                "hp" => row.hp_level = level,
-                "mp" => row.mp_level = level,
-                "exp" => row.exp_level = level,
-                "support" => row.support_level = level,
-                "teleport" => row.teleport_level = level,
-                "item" => row.item_level = level,
-                _ => return,
+        } else if level == 0 {
+            if !set_hall_func_level(&mut row, kind, 0) {
+                return;
             }
-            st.upsert_clan_hall(&row)
-                .map(|()| (clan_id, row, out.fee.unwrap_or(0)))
+            st.apply_clan_hall_function_atomic(leader_id, 0, &row, None, Some(kind))
+                .map(|_| (clan_id, row, 0_i64, 0_i64))
+                .map_err(|_| "Failed to disable clan hall function.")
+        } else {
+            let Some((advance_fee, period_days)) = clan_hall_function_billing_spec(kind, level)
+            else {
+                return;
+            };
+            let spendable = if leader_id > 0 {
+                total_character_adena(&st, leader_id)
+            } else {
+                0
+            };
+            let (payable, _) =
+                evaluate_clan_hall_function_advance_charge(spendable, advance_fee);
+            if !payable {
+                Err("insufficient_adena")
+            } else {
+                if !set_hall_func_level(&mut row, kind, level) {
+                    return;
+                }
+                let func_row = ClanHallFunctionRow {
+                    hall_id: row.hall_id,
+                    kind: kind.to_string(),
+                    level,
+                    lease: advance_fee,
+                    period_days,
+                    end_time: clan_hall_function_due_sec(now_sec, period_days),
+                };
+                st.apply_clan_hall_function_atomic(
+                    leader_id,
+                    advance_fee,
+                    &row,
+                    Some(&func_row),
+                    None,
+                )
+                .map(|_| (clan_id, row, advance_fee, period_days))
                 .map_err(|_| "Failed to update clan hall function.")
+            }
         }
     };
     match result {
-        Ok((owner_clan_id, updated_row, fee)) => {
+        Ok((owner_clan_id, updated_row, fee, period_days)) => {
+            if fee > 0 {
+                let leader_conn = runtime
+                    .store
+                    .lock()
+                    .ok()
+                    .and_then(|st| st.clan_by_id(owner_clan_id).map(|c| c.leader_id))
+                    .and_then(|lid| state.char_to_conn.get(&lid).copied());
+                if let Some(lconn) = leader_conn {
+                    super::items::refresh_actor_equipment_and_stats(
+                        &runtime.world_data,
+                        &runtime.store,
+                        state,
+                        lconn,
+                        true,
+                        false,
+                        true,
+                        outbound,
+                    );
+                }
+            }
             sync_clan_hall_regen_zone_from_row(&runtime.world_data, state, &updated_row, owner_clan_id);
             refresh_clan_hall_owner_regen(&runtime.world_data, &runtime.store, state, owner_clan_id);
-            ch_html(
-                state,
-                conn_id,
-                &format!("Function {kind} set to level {level} (weekly fee {fee})."),
-                outbound,
-            );
+            let deco_note = clan_hall_deco_for_function(kind, level)
+                .map(|d| format!(" [{}]", d.name))
+                .unwrap_or_default();
+            let msg = if level == 0 {
+                format!("Function {kind} disabled.")
+            } else {
+                format!(
+                    "Function {kind} set to level {level} (advance fee {fee} Adena / {period_days}d).{deco_note}"
+                )
+            };
+            ch_html(state, conn_id, &msg, outbound);
         }
         Err(msg) => ch_fail(state, conn_id, &format!("Function update rejected: {msg}."), outbound),
     }
@@ -1812,7 +2001,7 @@ fn show_teleport_menu(
             Err("Teleport rejected: invalid_function.")
         } else {
             let mut html = format!("{}<br>Teleport (Lv {}):<br>", def.name, row.teleport_level);
-            for d in clan_hall_teleport_destinations(&def.town, row.teleport_level) {
+            for d in clan_hall_teleport_destinations(teleport_region_for_hall(def), row.teleport_level) {
                 html.push_str(&format!(
                     "<a action=\"bypass -h clan-hall tp {} {}\">{} ({} Adena)</a><br>",
                     def.id, d.id, d.name, d.fee
@@ -1866,7 +2055,7 @@ fn execute_clan_hall_teleport(
             owner_clan,
             active,
             row.teleport_level,
-            &def.town,
+            teleport_region_for_hall(def),
             dest_id,
         ) {
             Ok(d) => d,
@@ -2204,6 +2393,9 @@ pub(super) fn tick_clan_halls(
         return true;
     };
     for def in &world_data.clan_halls {
+        if !def.auctionable {
+            continue;
+        }
         let Ok(mut row) = ensure_hall_row(&mut st, def) else {
             continue;
         };
@@ -2286,8 +2478,9 @@ pub(super) fn tick_clan_halls(
             continue;
         }
 
-        // 3. Weekly rent + function fee collection with daily retry during grace week.
+        // 3. Weekly rent collection decoupled from per-function 1/2/3/7-day billing.
         let retry_ready = row.next_rent_retry_at == 0 || now_sec >= row.next_rent_retry_at;
+        let mut repossessed_now = false;
         if row.owner_clan_id > 0 && row.rent_due_at > 0 && now_sec >= row.rent_due_at && retry_ready {
             let leader_id = st
                 .clan_by_id(row.owner_clan_id)
@@ -2298,8 +2491,7 @@ pub(super) fn tick_clan_halls(
             } else {
                 0
             };
-            let func_fee = active_functions_weekly_fee(&row);
-            let total_due = def.weekly_rent.saturating_add(func_fee);
+            let total_due = def.weekly_rent;
             let (payable, repossessed, owner_cleared, round_bump) = evaluate_clan_hall_rent(
                 spendable,
                 total_due,
@@ -2329,9 +2521,14 @@ pub(super) fn tick_clan_halls(
                 if let Err(err) = st.collect_clan_hall_rent_atomic(leader_id, total_due, &row) {
                     eprintln!("clan_hall rent collect tick error (hall {}): {err}", row.hall_id);
                 } else {
+                    if disable_funcs {
+                        if let Err(err) = st.clear_clan_hall_functions(row.hall_id) {
+                            eprintln!("clan_hall clear functions error (hall {}): {err}", row.hall_id);
+                        }
+                    }
                     let owner_clan_id = row.owner_clan_id;
                     regen_refresh_clans.push(owner_clan_id);
-                    cache_updates.push((row, owner_clan_id));
+                    cache_updates.push((row.clone(), owner_clan_id));
                 }
             } else {
                 row.cost_fail = row.cost_fail.saturating_add(1);
@@ -2339,6 +2536,7 @@ pub(super) fn tick_clan_halls(
                 let repossessing = repossessed || owner_cleared || auto_sale || !next_cost_active;
                 let prev_owner = row.owner_clan_id;
                 if repossessing {
+                    repossessed_now = true;
                     row.owner_clan_id = 0;
                     row.state = 1;
                     row.auction_end_at = clan_hall_auction_end(now_sec, 7);
@@ -2357,10 +2555,102 @@ pub(super) fn tick_clan_halls(
                 }
                 if let Err(err) = st.upsert_clan_hall(&row) {
                     eprintln!("clan_hall rent failure tick error (hall {}): {err}", row.hall_id);
-                } else if repossessing || !service_is_active(row.service_due_at, now_sec) {
-                    regen_refresh_clans.push(prev_owner);
-                    cache_updates.push((row, prev_owner));
+                } else {
+                    if repossessing {
+                        if let Err(err) = st.clear_clan_hall_functions(row.hall_id) {
+                            eprintln!("clan_hall clear functions on repossess error (hall {}): {err}", row.hall_id);
+                        }
+                    }
+                    if repossessing || !service_is_active(row.service_due_at, now_sec) {
+                        regen_refresh_clans.push(prev_owner);
+                        cache_updates.push((row.clone(), prev_owner));
+                    }
                 }
+            }
+        }
+
+        // 4. Independent per-function 1/2/3/7-day advance billing renewal.
+        if !repossessed_now && row.owner_clan_id > 0 {
+            let funcs = match st.fetch_clan_hall_functions(row.hall_id) {
+                Ok(rows) => rows,
+                Err(err) => {
+                    eprintln!("clan_hall fetch functions error (hall {}): {err}", row.hall_id);
+                    continue;
+                }
+            };
+            let leader_id = st
+                .clan_by_id(row.owner_clan_id)
+                .map(|c| c.leader_id)
+                .unwrap_or(0);
+            let mut func_changed = false;
+            for func in funcs {
+                if func.end_time == 0 || now_sec < func.end_time {
+                    continue;
+                }
+                if hall_func_level(&row, &func.kind) != func.level || func.level <= 0 {
+                    if let Err(err) = st.apply_clan_hall_function_atomic(
+                        leader_id,
+                        0,
+                        &row,
+                        None,
+                        Some(&func.kind),
+                    ) {
+                        eprintln!("clan_hall prune stale function error (hall {}, kind {}): {err}", row.hall_id, func.kind);
+                    }
+                    continue;
+                }
+                let spendable = if leader_id > 0 {
+                    total_character_adena(&st, leader_id)
+                } else {
+                    0
+                };
+                let (payable, _remaining) =
+                    evaluate_clan_hall_function_advance_charge(spendable, func.lease);
+                // Pass pre-debit `spendable` because `evaluate_clan_hall_reserve` checks `spendable >= due + 2 * weekly_rent`.
+                let (reserve_short, _) =
+                    evaluate_clan_hall_reserve(spendable, func.lease, def.weekly_rent);
+                if payable && !reserve_short {
+                    // Anchor next due date to `now_sec` so downtime cannot drain multiple cycles back-to-back.
+                    let next_func = ClanHallFunctionRow {
+                        end_time: clan_hall_function_due_sec(now_sec, func.period_days),
+                        ..func.clone()
+                    };
+                    match st.apply_clan_hall_function_atomic(
+                        leader_id,
+                        func.lease,
+                        &row,
+                        Some(&next_func),
+                        None,
+                    ) {
+                        Ok(_) => func_changed = true,
+                        Err(err) => {
+                            eprintln!("clan_hall renew function error (hall {}, kind {}): {err}", row.hall_id, func.kind);
+                        }
+                    }
+                } else {
+                    let mut updated_row = row.clone();
+                    let _ = set_hall_func_level(&mut updated_row, &func.kind, 0);
+                    match st.apply_clan_hall_function_atomic(
+                        leader_id,
+                        0,
+                        &updated_row,
+                        None,
+                        Some(&func.kind),
+                    ) {
+                        Ok(_) => {
+                            row = updated_row;
+                            func_changed = true;
+                        }
+                        Err(err) => {
+                            eprintln!("clan_hall deactivate function error (hall {}, kind {}): {err}", row.hall_id, func.kind);
+                        }
+                    }
+                }
+            }
+            if func_changed {
+                let owner_clan_id = row.owner_clan_id;
+                regen_refresh_clans.push(owner_clan_id);
+                cache_updates.push((row, owner_clan_id));
             }
         }
     }
@@ -2516,10 +2806,101 @@ mod tests {
         set_talk(&mut state, 1, auc_obj, AUCTIONEER_NPC_ID);
         set_talk(&mut state, 2, auc_obj, AUCTIONEER_NPC_ID);
 
-        // Auctioneer list paginates across all halls (last page reachable).
-        let last_page = (runtime.world_data.clan_halls.len() - 1) / AUCTION_LIST_PAGE_SIZE;
+        // Auctioneer list paginates across all auctionable halls (all pages reachable, zero contestable halls).
+        let auctionable_halls: Vec<_> = runtime
+            .world_data
+            .clan_halls
+            .iter()
+            .filter(|h| h.auctionable)
+            .collect();
+        let last_page = (auctionable_halls.len() - 1) / AUCTION_LIST_PAGE_SIZE;
+        let all_pages: String = (0..=last_page)
+            .map(|p| render_auction_list_html(&runtime.world_data, &runtime.store, p))
+            .collect();
         let html_last = render_auction_list_html(&runtime.world_data, &runtime.store, last_page);
-        assert!(html_last.contains(&runtime.world_data.clan_halls.last().unwrap().name));
+        assert!(html_last.contains(&auctionable_halls.last().unwrap().name));
+        let any_html_contains = |cmds: &[OutboundCmd], needle: &str| -> bool {
+            cmds.iter().any(|c| match c {
+                OutboundCmd::Send(_, payload)
+                    if payload.get(2) == Some(&0x0f) && payload.len() >= 7 =>
+                {
+                    let s = String::from_utf16_lossy(
+                        &payload[7..]
+                            .chunks_exact(2)
+                            .map(|b| u16::from_le_bytes([b[0], b[1]]))
+                            .collect::<Vec<_>>(),
+                    );
+                    s.contains(needle)
+                }
+                _ => false,
+            })
+        };
+        // Contestable halls (21, 34, 35) are loaded but excluded from auctioneer listing, info, open, bid, sell, cancel-sale, and ticks.
+        for contestable_id in [21_i64, 34, 35] {
+            let contestable = runtime
+                .world_data
+                .clan_halls
+                .iter()
+                .find(|h| h.id == contestable_id)
+                .expect("contestable hall loaded from catalog.json");
+            assert!(!contestable.auctionable);
+            assert!(!all_pages.contains(&contestable.name));
+            let id_s = contestable_id.to_string();
+            for bypass in [
+                vec!["clan-hall", "info", &id_s],
+                vec!["clan-hall", "open", &id_s, "7"],
+                vec!["clan-hall", "bid", &id_s, "1000"],
+                vec!["clan-hall", "sell", &id_s, "1000", "7"],
+                vec!["clan-hall", "cancel-sale", &id_s],
+            ] {
+                out.clear();
+                handle_bypass_clan_hall(&runtime, &mut state, 1, &bypass, &mut out);
+                assert!(
+                    any_html_contains(&out, "contestable"),
+                    "expected contestable rejection for {bypass:?}"
+                );
+                assert!(runtime.store.lock().unwrap().clan_hall_by_id(contestable_id).is_none());
+            }
+        }
+        // Bandits' Stronghold (35) resolves teleports by hall name and hides List Hall for Sale on talk.
+        let bandits = runtime
+            .world_data
+            .clan_halls
+            .iter()
+            .find(|h| h.id == 35)
+            .expect("Bandits' Stronghold loaded")
+            .clone();
+        assert_eq!(teleport_region_for_hall(&bandits), "Bandits' Stronghold");
+        let bandits_mgr_obj = 1256201u32;
+        spawn_talk_npc(&runtime, &mut state, bandits_mgr_obj, bandits.manager_ids[0]);
+        set_talk(&mut state, 1, bandits_mgr_obj, bandits.manager_ids[0]);
+        out.clear();
+        assert!(on_npc_talk_clan_hall(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            bandits_mgr_obj,
+            bandits.manager_ids[0],
+            &mut out,
+        ));
+        assert!(
+            !any_html_contains(&out, "List Hall for Sale"),
+            "contestable hall talk HTML must hide List Hall for Sale"
+        );
+        assert_eq!(clan_hall_teleport_destinations(teleport_region_for_hall(&bandits), 2).len(), 9);
+        assert_eq!(
+            evaluate_clan_hall_teleport(true, true, 1, "Gludio", 1).unwrap().fee,
+            0
+        );
+        assert_eq!(
+            evaluate_clan_hall_teleport(true, true, 1, "Gludio", 9),
+            Err("invalid_destination")
+        );
+        let roa = evaluate_clan_hall_teleport(true, true, 2, "Gludio", 9).unwrap();
+        assert_eq!((roa.x, roa.y, roa.z, roa.fee), (-41055, 122647, -2889, 500));
+        // Restore Auctioneer talk for subsequent auction steps.
+        set_talk(&mut state, 1, auc_obj, AUCTIONEER_NPC_ID);
 
         // Negative control: out-of-range days (0 and 999) rejected.
         handle_bypass_clan_hall(
@@ -2546,6 +2927,14 @@ mod tests {
             &mut out,
         );
         assert_eq!(runtime.store.lock().unwrap().clan_hall_by_id(def.id).unwrap().state, 1);
+        // Tick never puts contestable halls into auction state (while auctionable halls run normally).
+        let prev_next_tick = state.sim.next_clan_hall_tick_ms;
+        state.sim.next_clan_hall_tick_ms = 0;
+        assert!(tick_clan_halls(&runtime.world_data, &runtime.store, &mut state, 1_700_000_000_000));
+        for contestable_id in [21_i64, 34, 35] {
+            assert!(runtime.store.lock().unwrap().clan_hall_by_id(contestable_id).is_none());
+        }
+        state.sim.next_clan_hall_tick_ms = prev_next_tick;
 
         // Negative control: Lv1 clan cannot bid.
         out.clear();
@@ -2605,12 +2994,32 @@ mod tests {
         toggle_door(&runtime, &mut state, 2, def.id, &mut out);
         assert!(runtime.store.lock().unwrap().clan_hall_by_id(def.id).unwrap().door_open);
 
-        // Function set: overdue (now_sec >= service_due_at) rejected, active paid service allowed.
+        // Function set: overdue (now_sec >= service_due_at) rejected, active paid service allowed
+        // with advance 1/2/3/7-day billing recorded in `clan_hall_functions`.
         let valid_hp = l2_clan_core::clan_hall::clan_hall_grade_levels(def.grade, "hp")[0];
+        let (hp_fee, hp_days) =
+            l2_clan_core::clan_hall::clan_hall_function_billing_spec("hp", valid_hp)
+                .expect("hp billing spec");
+        let b_before_func = total_character_adena(&runtime.store.lock().unwrap(), leader_b);
         set_function(&runtime, &mut state, 2, def.id, "hp", valid_hp, now_sec + WEEK_SEC + 10, &mut out);
         assert_eq!(runtime.store.lock().unwrap().clan_hall_by_id(def.id).unwrap().hp_level, 0);
         set_function(&runtime, &mut state, 2, def.id, "hp", valid_hp, now_sec + 10, &mut out);
-        assert_eq!(runtime.store.lock().unwrap().clan_hall_by_id(def.id).unwrap().hp_level, valid_hp);
+        {
+            let st = runtime.store.lock().unwrap();
+            assert_eq!(st.clan_hall_by_id(def.id).unwrap().hp_level, valid_hp);
+            assert_eq!(
+                total_character_adena(&st, leader_b),
+                b_before_func - hp_fee,
+                "set_function must charge advance fee immediately"
+            );
+            let funcs = st.fetch_clan_hall_functions(def.id).unwrap();
+            assert_eq!(funcs.len(), 1);
+            assert_eq!(funcs[0].kind, "hp");
+            assert_eq!(funcs[0].level, valid_hp);
+            assert_eq!(funcs[0].lease, hp_fee);
+            assert_eq!(funcs[0].period_days, hp_days);
+            assert_eq!(funcs[0].end_time, now_sec + 10 + hp_days * DAY_SEC);
+        }
 
         // Player-listed sale -> bidder places bid -> cancel_sale refunds bidder & enforces 7-day lockout.
         let b_before_sell = total_character_adena(&runtime.store.lock().unwrap(), leader_b);
@@ -2922,6 +3331,101 @@ mod tests {
         assert!(html.contains(&format!("HP Regen x{:.2}", 1.0 + hp_lvl as f64 / 100.0)), "html={html}");
         assert!(html.contains(&format!("MP Regen x{:.2}", 1.0 + mp_lvl as f64 / 100.0)), "html={html}");
         assert!(html.contains(&format!("EXP Restore {exp_lvl}%")), "html={html}");
+        // Owner sees Clan Warehouse links only (no personal warehouse links).
+        assert!(html.contains("bypass -h warehouse clan-deposit"), "owner html={html}");
+        assert!(html.contains("bypass -h warehouse clan-withdraw"), "owner html={html}");
+        assert!(!html.contains("bypass -h warehouse deposit"), "CH manager must not show personal deposit: {html}");
+        assert!(!html.contains("bypass -h warehouse withdraw"), "CH manager must not show personal withdraw: {html}");
+
+        // Non-owner does not see Clan Warehouse or personal warehouse links.
+        let other_leader_view = {
+            let mut st = runtime.store.lock().unwrap();
+            st.ensure_account("headless_ch_no", "pw").unwrap();
+            let other_leader = st
+                .create_character(NewCharacterSpec {
+                    username: "headless_ch_no".to_string(),
+                    name: "NonOwnerLead".to_string(),
+                    class_id: 0,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 20,
+                    hp: 100.0,
+                    max_hp: 100.0,
+                    mp: 50.0,
+                    max_mp: 50.0,
+                    cp: 50.0,
+                    max_cp: 50.0,
+                    loc_x: 0,
+                    loc_y: 0,
+                    loc_z: 0,
+                    starter_items: vec![],
+                    starter_skills: vec![],
+                    starter_shortcuts: vec![],
+                })
+                .unwrap();
+            let _ = st.create_clan("OtherNonOwner", other_leader.id).unwrap();
+            let rec = st.character_by_id(other_leader.id).unwrap();
+            build_user_info_and_view(&rec, &runtime.world_data, 0).1
+        };
+        let non_owner_conn = 99u64;
+        let mut s_no = ConnSession::new([0u8; 8]);
+        s_no.phase = ConnPhase::InWorld;
+        s_no.actor = Some(other_leader_view);
+        state.sessions.insert(non_owner_conn, s_no);
+        out.clear();
+        assert!(on_npc_talk_clan_hall(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            non_owner_conn,
+            mgr_obj,
+            def_a.manager_ids[0],
+            &mut out
+        ));
+        let non_owner_html = out
+            .iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(99, framed) => {
+                    let body = l2_c4_protocol::framing::unframe_body(framed).ok()?;
+                    (body.first() == Some(&0x0f))
+                        .then(|| {
+                            let mut r = l2_c4_protocol::wire::PacketReader::new(body);
+                            let _ = r.read_d().ok()?;
+                            r.read_s().ok()
+                        })
+                        .flatten()
+                }
+                _ => None,
+            })
+            .next()
+            .expect("non-owner manager HTML");
+        state.sessions.remove(&non_owner_conn);
+        assert!(!non_owner_html.contains("bypass -h warehouse clan-deposit"), "non-owner must not see clan deposit: {non_owner_html}");
+        assert!(!non_owner_html.contains("bypass -h warehouse clan-withdraw"), "non-owner must not see clan withdraw: {non_owner_html}");
+        assert!(!non_owner_html.contains("bypass -h warehouse deposit"), "non-owner must not see personal deposit: {non_owner_html}");
+        assert!(!non_owner_html.contains("bypass -h warehouse withdraw"), "non-owner must not see personal withdraw: {non_owner_html}");
+
+        // Verify all 30 C4 Clan Hall Manager NPC IDs are loaded and unique.
+        let mut mgr_ids: Vec<u32> = runtime
+            .world_data
+            .clan_halls
+            .iter()
+            .flat_map(|h| h.manager_ids.iter().copied())
+            .collect();
+        mgr_ids.sort_unstable();
+        mgr_ids.dedup();
+        assert_eq!(mgr_ids.len(), 30, "expected 30 unique C4 clan hall managers");
+        assert!(mgr_ids.contains(&12562) && mgr_ids.contains(&12844) && mgr_ids.contains(&12887));
+        for id in (12833..=12837)
+            .chain(12846..=12854)
+            .chain(12861..=12863)
+            .chain(12889..=12898)
+        {
+            assert!(mgr_ids.contains(&id), "missing CH manager {id}");
+        }
     }
 
     #[test]
@@ -3664,5 +4168,162 @@ mod tests {
                 .iter()
                 .all(|it| it.self_id != 1061)
         );
+    }
+
+    #[test]
+    fn clan_hall_advance_billing_renews_by_deco_period_and_deactivates_on_shortfall() {
+        let (_temp, runtime) = super::super::clan::tests::setup_clan_runtime("ch_adv_billing");
+        let def = runtime
+            .world_data
+            .clan_halls
+            .iter()
+            .find(|h| h.grade == 3)
+            .cloned()
+            .expect("grade 3 clan hall");
+        let mut state = runtime.state.lock().unwrap();
+        let leader_b = super::super::clan::tests::spawn_clan_player(
+            &runtime,
+            &mut state,
+            2,
+            "headless-account-b",
+            "HeadlessAdvB",
+            60,
+        );
+        let now_sec = 1_700_000_000_i64;
+        let clan_b = {
+            let mut st = runtime.store.lock().unwrap();
+            let c = st.create_clan("headless-adv-clan", leader_b).unwrap();
+            st.set_clan_level(c.id, 3).unwrap();
+            let mut row = ensure_hall_row(&mut st, &def).unwrap();
+            row.owner_clan_id = c.id;
+            row.state = 2;
+            row.rent_due_at = now_sec + WEEK_SEC;
+            row.service_due_at = now_sec + WEEK_SEC;
+            st.upsert_clan_hall(&row).unwrap();
+            let target = def.weekly_rent * 4;
+            let have = total_character_adena(&st, leader_b);
+            if have < target {
+                st.insert_adena_stack_for_test(leader_b, target - have);
+            }
+            c.id
+        };
+        state.sessions.get_mut(&2).unwrap().actor.as_mut().unwrap().clan_id = clan_b;
+        let mgr_obj = 999_111_u32;
+        spawn_talk_npc(&runtime, &mut state, mgr_obj, def.manager_ids[0]);
+        set_talk(&mut state, 2, mgr_obj, def.manager_ids[0]);
+        let mut out = Vec::new();
+        // mp=30 uses a 2-day decoration cycle (`rug_130`: 27,500 / 2d).
+        set_function(&runtime, &mut state, 2, def.id, "mp", 30, now_sec, &mut out);
+        let (mp_fee, mp_days) =
+            l2_clan_core::clan_hall::clan_hall_function_billing_spec("mp", 30).unwrap();
+        assert_eq!((mp_fee, mp_days), (27_500, 2));
+        let after_set = total_character_adena(&runtime.store.lock().unwrap(), leader_b);
+        // Before 2 days elapse: no renewal charge.
+        state.sim.next_clan_hall_tick_ms = 0;
+        tick_clan_halls(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            (now_sec + 2 * DAY_SEC - 1) * 1000,
+        );
+        assert_eq!(total_character_adena(&runtime.store.lock().unwrap(), leader_b), after_set);
+        // At 2 days: renews for another 2 days, decoupled from the 7-day rent cycle.
+        state.sim.next_clan_hall_tick_ms = 0;
+        tick_clan_halls(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            (now_sec + 2 * DAY_SEC) * 1000,
+        );
+        {
+            let st = runtime.store.lock().unwrap();
+            assert_eq!(total_character_adena(&st, leader_b), after_set - mp_fee);
+            let f = st.fetch_clan_hall_functions(def.id).unwrap();
+            assert_eq!(f.len(), 1);
+            assert_eq!(f[0].end_time, now_sec + 4 * DAY_SEC);
+            assert_eq!(st.clan_hall_by_id(def.id).unwrap().mp_level, 30);
+        }
+        // Multi-day downtime renewal (jump to +10d) charges exactly once and re-anchors to now_sec + period_days.
+        // Push rent_due_at past +10d to isolate function renewal, and set leader Adena to exact reserve boundary
+        // `mp_fee + 2 * weekly_rent` (no double-subtraction!).
+        let downtime_sec = now_sec + 10 * DAY_SEC;
+        {
+            let mut st = runtime.store.lock().unwrap();
+            let mut row = st.clan_hall_by_id(def.id).unwrap();
+            row.rent_due_at = downtime_sec + WEEK_SEC;
+            row.service_due_at = downtime_sec + WEEK_SEC;
+            st.upsert_clan_hall(&row).unwrap();
+            let target = mp_fee + 2 * def.weekly_rent;
+            let have = total_character_adena(&st, leader_b);
+            if have > target {
+                let mut rem = have - target;
+                let stacks: Vec<(i64, i64)> = st
+                    .character_by_id(leader_b)
+                    .unwrap()
+                    .items
+                    .iter()
+                    .filter(|it| it.self_id == ADENA_ITEM_ID && it.amount > 0)
+                    .map(|it| (it.id, it.amount))
+                    .collect();
+                for (row_id, amt) in stacks {
+                    if rem <= 0 {
+                        break;
+                    }
+                    let take = amt.min(rem);
+                    st.consume_item(leader_b, row_id, take, true).unwrap();
+                    rem -= take;
+                }
+            } else if have < target {
+                st.insert_adena_stack_for_test(leader_b, target - have);
+            }
+        }
+        state.sim.next_clan_hall_tick_ms = 0;
+        tick_clan_halls(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            downtime_sec * 1000,
+        );
+        {
+            let st = runtime.store.lock().unwrap();
+            assert_eq!(total_character_adena(&st, leader_b), 2 * def.weekly_rent);
+            let f = st.fetch_clan_hall_functions(def.id).unwrap();
+            assert_eq!(f.len(), 1);
+            assert_eq!(f[0].end_time, downtime_sec + 2 * DAY_SEC);
+            assert_eq!(st.clan_hall_by_id(def.id).unwrap().mp_level, 30);
+        }
+        // Drain leader Adena below 2-week reserve -> next 2-day cycle disables function cleanly.
+        {
+            let mut st = runtime.store.lock().unwrap();
+            let mut remaining = total_character_adena(&st, leader_b) - 100;
+            let stacks: Vec<(i64, i64)> = st
+                .character_by_id(leader_b)
+                .unwrap()
+                .items
+                .iter()
+                .filter(|it| it.self_id == ADENA_ITEM_ID && it.amount > 0)
+                .map(|it| (it.id, it.amount))
+                .collect();
+            for (row_id, amt) in stacks {
+                if remaining <= 0 {
+                    break;
+                }
+                let take = amt.min(remaining);
+                st.consume_item(leader_b, row_id, take, true).unwrap();
+                remaining -= take;
+            }
+        }
+        state.sim.next_clan_hall_tick_ms = 0;
+        tick_clan_halls(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            (downtime_sec + 2 * DAY_SEC) * 1000,
+        );
+        {
+            let st = runtime.store.lock().unwrap();
+            assert_eq!(st.clan_hall_by_id(def.id).unwrap().mp_level, 0);
+            assert!(st.fetch_clan_hall_functions(def.id).unwrap().is_empty());
+        }
     }
 }

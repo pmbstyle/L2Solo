@@ -15,8 +15,9 @@ pub const TOWN_GUARD_AGGRO_RADIUS: f64 = 1000.0;
 pub const SOCIAL_ASSIST_MAX_Z_DIFFERENCE: f64 = 600.0;
 
 /// Post-spawn grace delay (ms) before a newly spawned/respawned NPC responds
-/// to `CLAN_ATTACKED` social assist (distinct from `SPAWN_AGGRO_DELAY_MS` for
-/// auto-aggro and `NPC_COMBAT_START_DELAY_MS` for post-engage swing start).
+/// to `CLAN_ATTACKED` social assist (distinct from the `3..=7 s` auto-aggro
+/// spawn grace in `SPAWN_AGGRO_DELAY_MIN_MS..=SPAWN_AGGRO_DELAY_MAX_MS` and
+/// `NPC_COMBAT_START_DELAY_MS` for post-engage swing start).
 pub const SOCIAL_ASSIST_SPAWN_DELAY_MS: u64 = 7_000;
 
 /// Whether a helper NPC with recorded spawn timestamp `spawned_at_ms` has
@@ -305,6 +306,32 @@ pub struct SocialAssistInput<'a> {
     pub los: bool,
 }
 
+/// Returns `true` when two comma-separated NPC clan lists share at least one
+/// non-empty clan name (whitespace trimmed). Zero heap allocations.
+#[inline]
+fn clans_overlap(helper_clan: &str, attacked_clan: &str) -> bool {
+    let helper_trim = helper_clan.trim();
+    let attacked_trim = attacked_clan.trim();
+    if helper_trim.is_empty() || attacked_trim.is_empty() {
+        return false;
+    }
+    if !helper_trim.contains(',') && !attacked_trim.contains(',') {
+        return helper_trim == attacked_trim;
+    }
+    for h in helper_trim.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+        for a in attacked_trim
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            if h == a {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// Evaluates whether a helper NPC joins a same-clan social assist (`aggro.social_assist`).
 pub fn can_social_assist(input: &SocialAssistInput<'_>) -> bool {
     if input.helper_is_attacked || input.helper_id == input.attacked_id {
@@ -316,7 +343,7 @@ pub fn can_social_assist(input: &SocialAssistInput<'_>) -> bool {
     if !input.script_call && input.helper_in_combat {
         return false;
     }
-    if input.helper_clan.is_empty() || input.helper_clan != input.attacked_clan {
+    if !clans_overlap(input.helper_clan, input.attacked_clan) {
         return false;
     }
     if !input.script_call && input.attacker_id != 0 && input.helper_dest_id == input.attacker_id {
@@ -687,6 +714,42 @@ mod tests {
         assert!(!can_social_assist(&SocialAssistInput { dz: 601.0, ..base }));
         assert!(!can_social_assist(&SocialAssistInput { dz: -601.0, ..base }));
         assert!(!can_social_assist(&SocialAssistInput { helper_clan: "", attacked_clan: "", ..base }));
+        assert!(!can_social_assist(&SocialAssistInput { helper_clan: " , ", attacked_clan: " , ", ..base }));
+        assert!(can_social_assist(&SocialAssistInput {
+            helper_clan: "door_clan, dion_siege_clan",
+            attacked_clan: "door_clan",
+            ..base
+        }));
+        assert!(can_social_assist(&SocialAssistInput {
+            helper_clan: "Door, Dion Siege",
+            attacked_clan: "Door, Gludio Siege",
+            ..base
+        }));
+        assert!(can_social_assist(&SocialAssistInput {
+            helper_clan: "orc_clan, goblin_clan",
+            attacked_clan: "goblin_clan, lizard_clan",
+            ..base
+        }));
+        assert!(can_social_assist(&SocialAssistInput {
+            helper_clan: "Ol Mahum",
+            attacked_clan: "Ol Mahum",
+            ..base
+        }));
+        assert!(!can_social_assist(&SocialAssistInput {
+            helper_clan: "door_clan, dion_siege_clan",
+            attacked_clan: "door",
+            ..base
+        }));
+        assert!(!can_social_assist(&SocialAssistInput {
+            helper_clan: "Ol Mahum",
+            attacked_clan: "Mahum",
+            ..base
+        }));
+        assert!(!can_social_assist(&SocialAssistInput {
+            helper_clan: "door_clan, dion_siege_clan",
+            attacked_clan: "giran_siege_clan",
+            ..base
+        }));
         assert!(!can_social_assist(&SocialAssistInput { radius: f64::NAN, ..base }));
         assert!(!can_social_assist(&SocialAssistInput { radius: 0.0, ..base }));
         assert!(!can_social_assist(&SocialAssistInput { helper_in_combat: true, ..base }));
@@ -855,14 +918,57 @@ mod tests {
             ..base
         }));
     }
+
+    #[test]
+    fn spawn_aggro_delay_matches_c4_3_to_7s() {
+        let delays: Vec<u64> = (0..5).map(sample_spawn_aggro_delay_ms).collect();
+        assert_eq!(delays, vec![3_000, 4_000, 5_000, 6_000, 7_000]);
+        assert_eq!(sample_spawn_aggro_delay_ms(5), SPAWN_AGGRO_DELAY_MIN_MS);
+        assert_eq!(sample_spawn_aggro_delay_ms(9), SPAWN_AGGRO_DELAY_MAX_MS);
+
+        assert!(!spawn_aggro_eligible_with_delay(0, 2_999, 3_000));
+        assert!(spawn_aggro_eligible_with_delay(0, 3_000, 3_000));
+        assert!(!spawn_aggro_eligible_with_delay(0, 6_999, 7_000));
+        assert!(spawn_aggro_eligible_with_delay(0, 7_000, 7_000));
+        assert!(!spawn_aggro_eligible_with_delay(5_000, 7_999, 3_000));
+        assert!(spawn_aggro_eligible_with_delay(5_000, 8_000, 3_000));
+        assert!(!spawn_aggro_eligible_with_delay(5_000, 11_999, 7_000));
+        assert!(spawn_aggro_eligible_with_delay(5_000, 12_000, 7_000));
+        assert!(!spawn_aggro_eligible_with_delay(u64::MAX - 100, u64::MAX - 1, 3_000));
+        assert!(spawn_aggro_eligible_with_delay(u64::MAX - 100, u64::MAX, 3_000));
+    }
 }
 
 /// Default hostile NPC aggro range when no template override is present.
 pub const DEFAULT_HOSTILE_AGGRO_RANGE: f64 = 500.0;
 /// Outer spatial scan radius used by auto-aggro sweeps.
 pub const AGGRO_SCAN_RADIUS: f64 = 1200.0;
-/// Post-spawn grace delay (ms) before a hostile NPC may auto-aggro.
-pub const SPAWN_AGGRO_DELAY_MS: u64 = 10_000;
+/// Minimum post-spawn grace delay (ms) before a hostile NPC may auto-aggro.
+/// Matches the default discrete `3..=7 s` window (`(roll % 5 + 3) * 1000`).
+pub const SPAWN_AGGRO_DELAY_MIN_MS: u64 = 3_000;
+/// Maximum post-spawn grace delay (ms) before a hostile NPC may auto-aggro.
+pub const SPAWN_AGGRO_DELAY_MAX_MS: u64 = 7_000;
+/// Number of discrete 1-second buckets in the default `3..=7 s` spawn aggro grace.
+pub const SPAWN_AGGRO_DELAY_BUCKETS: u32 = 5;
+
+/// Maps an integer RNG roll into the discrete C4 spawn aggro grace window
+/// `{3000, 4000, 5000, 6000, 7000}` ms.
+#[inline]
+pub const fn sample_spawn_aggro_delay_ms(roll: u32) -> u64 {
+    let delay = SPAWN_AGGRO_DELAY_MIN_MS + ((roll % SPAWN_AGGRO_DELAY_BUCKETS) as u64) * 1_000;
+    if delay > SPAWN_AGGRO_DELAY_MAX_MS {
+        SPAWN_AGGRO_DELAY_MAX_MS
+    } else {
+        delay
+    }
+}
+
+/// Whether a newly spawned attackable with `spawn_at_ms` and sampled `delay_ms`
+/// has cleared its spawn aggro grace at `now_ms`.
+#[inline]
+pub const fn spawn_aggro_eligible_with_delay(spawn_at_ms: u64, now_ms: u64, delay_ms: u64) -> bool {
+    spawn_at_ms.saturating_add(delay_ms) <= now_ms
+}
 /// Seven Signs Festival swarm aggro detection range.
 pub const FESTIVAL_SWARM_AGGRO_RANGE: f64 = 1200.0;
 /// Normal NPC vertical aggro tolerance.

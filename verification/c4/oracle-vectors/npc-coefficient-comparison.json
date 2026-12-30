@@ -118,15 +118,15 @@
         "selfId": 5198,
         "name": "Gremlin",
         "level": 1,
-        "l2soloRewardExpCoefficient": 29,
+        "l2soloRewardExpCoefficient": 29.39,
         "l2soloRewardSp": 2,
         "l2soloStrongTypeMultiplier": 1,
         "sourcePath": "data/Npcs/c4_mobius_monsters.json"
       },
       "expected": {
-        "baseExpWithoutStrongType": 29,
+        "baseExpWithoutStrongType": 29.39,
         "baseExpRounded": 29,
-        "l2soloEffectiveExp": 29,
+        "l2soloEffectiveExp": 29.39,
         "l2soloEffectiveExpRounded": 29,
         "l2soloEffectiveSp": 2,
         "lisvusStoredFullExp": 29,

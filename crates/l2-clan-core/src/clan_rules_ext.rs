@@ -187,6 +187,18 @@ pub const ALLIANCE_HERBS: [AllianceHerbDef; 3] = [
     },
 ];
 
+pub const Q501_KILL_NPCS: [u32; 8] = [
+    ALLIANCE_HERBS[0].npc_id,
+    ALLIANCE_HERBS[1].npc_id,
+    ALLIANCE_HERBS[2].npc_id,
+    5173,
+    5174,
+    5175,
+    5176,
+    5177,
+];
+pub const Q501_REWARD_ITEMS: [u32; 2] = [3874, 3889];
+
 pub const ALLIANCE_ITEMS: [(u32, &str); 9] = [
     (3832, "Herb of Harit"),
     (3833, "Herb of Vanor"),
@@ -273,10 +285,6 @@ pub const WAR_MAX_DECLARATIONS: u32 = 30;
 pub const WAR_CLAN_WAR_PRIVILEGE: u32 = 1024;
 pub const C4_WAR_TIMEOUT_SEC: u64 = 86_400;
 pub const C4_WAR_TIMEOUT_MS: u64 = C4_WAR_TIMEOUT_SEC * 1_000;
-pub const C4_WAR_REDECLARE_COOLDOWN_DAYS: u32 = 5;
-pub const C4_WAR_REDECLARE_COOLDOWN_SEC: u64 = (C4_WAR_REDECLARE_COOLDOWN_DAYS as u64) * 86_400;
-pub const C4_SERVER_REDECLARE_COOLDOWN_CHECK: bool = false;
-pub const PRE_CUTOVER_JS_AUTO_EXPIRY: bool = false;
 
 /// Returns whether an active clan war started at `started_at_ms` has expired at
 /// `now_ms` under `timeout_ms` when automatic expiry is enabled (`C4Spec.Clan.warExpired`).
@@ -728,6 +736,20 @@ pub const AMBITION_EGGS: [(u32, f64); 4] =
 pub const AMBITION_GOLEM: [(u32, f64); 2] = [(3846, 10.0), (3844, 10.0)];
 
 pub const AMBITION_KILL_NPCS: [u32; 9] = [137, 243, 5178, 654, 656, 668, 5179, 5180, 5181];
+pub const Q503_KILL_NPCS: [u32; 11] = [
+    AMBITION_KILL_NPCS[0],
+    AMBITION_KILL_NPCS[1],
+    AMBITION_KILL_NPCS[2],
+    AMBITION_KILL_NPCS[3],
+    AMBITION_KILL_NPCS[4],
+    AMBITION_KILL_NPCS[5],
+    AMBITION_KILL_NPCS[6],
+    AMBITION_KILL_NPCS[7],
+    AMBITION_KILL_NPCS[8],
+    282,
+    285,
+];
+pub const Q503_REWARD_ITEMS: [u32; 2] = [3870, 3838];
 pub const AMBITION_DYNAMIC_NPCS: [u32; 4] = [5178, 5179, 5180, 7765];
 
 pub struct AmbitionCorpseDef {

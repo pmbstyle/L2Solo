@@ -206,7 +206,7 @@
         "men": 10
       },
       "stats": {
-        "pAtk": 1,
+        "pAtk": 670.66,
         "pAtkRnd": 30,
         "pDef": 273,
         "mAtk": 360,
@@ -267,7 +267,7 @@
         "men": 10
       },
       "stats": {
-        "pAtk": 1,
+        "pAtk": 554.26,
         "pAtkRnd": 30,
         "pDef": 389,
         "mAtk": 360,
@@ -328,7 +328,7 @@
         "men": 10
       },
       "stats": {
-        "pAtk": 1,
+        "pAtk": 737.72,
         "pAtkRnd": 30,
         "pDef": 292,
         "mAtk": 360,
@@ -389,7 +389,7 @@
         "men": 10
       },
       "stats": {
-        "pAtk": 1,
+        "pAtk": 670.66,
         "pAtkRnd": 30,
         "pDef": 322,
         "mAtk": 360,
@@ -782,37 +782,37 @@
           ]
         },
         {
-          "overall": 14.3823,
+          "overall": 9.608053,
           "items": [
             {
               "selfId": 735,
               "min": 1,
               "max": 1,
-              "chance": 1.244587
+              "chance": 1.863023
             },
             {
               "selfId": 1060,
               "min": 1,
               "max": 1,
-              "chance": 66.390586
+              "chance": 49.690051
             },
             {
               "selfId": 1865,
               "min": 1,
               "max": 1,
-              "chance": 14.937826
+              "chance": 22.36044
             },
             {
               "selfId": 1870,
               "min": 1,
               "max": 1,
-              "chance": 14.937826
+              "chance": 22.36044
             },
             {
               "selfId": 1879,
               "min": 1,
               "max": 1,
-              "chance": 2.489174
+              "chance": 3.726046
             }
           ]
         }

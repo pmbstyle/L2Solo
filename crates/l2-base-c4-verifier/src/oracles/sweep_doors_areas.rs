@@ -603,9 +603,20 @@ fn run_doors_sweep(
                         ch.town, ch.hall_id, ch.door_id
                     )
                 })?;
-            if info.is_open != Some(false) || info.max_hp != Some(ch.max_hp) {
+            let status = viewer
+                .packets_from(seq)
+                .filter(|p| p.opcode == Some(0x4d))
+                .filter_map(|p| decode_door_status_update(&p.body).ok())
+                .find(|d| d.door_id == ch.door_id && d.object_id == info.object_id)
+                .ok_or_else(|| {
+                    format!(
+                        "CH town {} (hall {}) door {} missing DoorStatusUpdate (0x4d)",
+                        ch.town, ch.hall_id, ch.door_id
+                    )
+                })?;
+            if status.is_open || status.max_hp != ch.max_hp {
                 return Err(format!(
-                    "CH town {} door {} unexpected state: {info:?} (expected open=false, max_hp={})",
+                    "CH town {} door {} unexpected state: {status:?} (expected open=false, max_hp={})",
                     ch.town, ch.door_id, ch.max_hp
                 ));
             }
@@ -691,14 +702,25 @@ fn run_doors_sweep(
                         wd.label, wd.door_id
                     )
                 })?;
-            if info.max_hp.unwrap_or(0) <= 0 {
-                return Err(format!("world door {} invalid max_hp: {info:?}", wd.door_id));
+            let status = viewer
+                .packets_from(seq)
+                .filter(|p| p.opcode == Some(0x4d))
+                .filter_map(|p| decode_door_status_update(&p.body).ok())
+                .find(|d| d.door_id == wd.door_id && d.object_id == info.object_id)
+                .ok_or_else(|| {
+                    format!(
+                        "world group {} door {} missing DoorStatusUpdate (0x4d)",
+                        wd.label, wd.door_id
+                    )
+                })?;
+            if status.max_hp <= 0 {
+                return Err(format!("world door {} invalid max_hp: {status:?}", wd.door_id));
             }
             if let Some(expected_open) = wd.expected_open
-                && info.is_open != Some(expected_open)
+                && status.is_open != expected_open
             {
                 return Err(format!(
-                    "world door {} expected open={expected_open}, got {info:?}",
+                    "world door {} expected open={expected_open}, got {status:?}",
                     wd.door_id
                 ));
             }
@@ -731,9 +753,20 @@ fn run_doors_sweep(
                         ct.castle_name, ct.castle_id, ct.door_id
                     )
                 })?;
-            if info.is_open != Some(ct.default_open) || info.max_hp.unwrap_or(0) <= 0 {
+            let status = viewer
+                .packets_from(seq)
+                .filter(|p| p.opcode == Some(0x4d))
+                .filter_map(|p| decode_door_status_update(&p.body).ok())
+                .find(|d| d.door_id == ct.door_id && d.object_id == info.object_id)
+                .ok_or_else(|| {
+                    format!(
+                        "castle {} ({}) door {} missing DoorStatusUpdate (0x4d)",
+                        ct.castle_name, ct.castle_id, ct.door_id
+                    )
+                })?;
+            if status.is_open != ct.default_open || status.max_hp <= 0 {
                 return Err(format!(
-                    "castle {} door {} unexpected state: {info:?}",
+                    "castle {} door {} unexpected state: {status:?}",
                     ct.castle_name, ct.door_id
                 ));
             }
@@ -864,8 +897,14 @@ fn run_doors_sweep(
                     .filter_map(|p| decode_door_info(&p.body).ok())
                     .find(|d| d.door_id == ct.door_id)
                     .ok_or("viewer AOI re-entry missing open DoorInfo (0x4c)")?;
-                if re_open.is_open != Some(true) {
-                    return Err(format!("AOI re-entry expected open=true, got {re_open:?}"));
+                let re_open_status = viewer
+                    .packets_from(seq_re)
+                    .filter(|p| p.opcode == Some(0x4d))
+                    .filter_map(|p| decode_door_status_update(&p.body).ok())
+                    .find(|d| d.door_id == ct.door_id && d.object_id == re_open.object_id)
+                    .ok_or("viewer AOI re-entry missing open DoorStatusUpdate (0x4d)")?;
+                if !re_open_status.is_open {
+                    return Err(format!("AOI re-entry expected open=true, got {re_open_status:?}"));
                 }
             }
 

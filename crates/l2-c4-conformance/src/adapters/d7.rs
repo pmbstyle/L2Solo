@@ -494,7 +494,6 @@ fn quest_declarative_drop_rules(vector: &Value) -> Outcome {
         let mut drop = simple_drop(1.0, 10, None);
         drop.item = None;
         drop.cascade = specs.clone();
-        let def = drop_def(drop_stage(drop));
         let mut ctx = base_ctx(QuestStatus::Started, 10, 0, 0);
         ctx.variables.insert("cond".to_string(), "1".to_string());
         for sp in &specs {

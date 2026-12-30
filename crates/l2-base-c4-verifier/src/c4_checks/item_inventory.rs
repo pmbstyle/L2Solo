@@ -1319,6 +1319,25 @@ fn collect_raw_npc_ids(root: &Path) -> Result<(HashSet<i64>, Vec<String>), Strin
             }
         }
     }
+    let castle_svc = read_rel_json(root, "data/World/c4_castle_services.json")?;
+    if let Some(castles) = castle_svc.get("castles").and_then(OVal::as_arr) {
+        for castle in castles {
+            if let Some(npcs) = castle.get("npcs").and_then(OVal::as_arr) {
+                for row in npcs {
+                    if let Some(id) = row.as_arr().and_then(|a| a.get(1)).and_then(as_js_int) {
+                        ids.insert(id);
+                    }
+                }
+            }
+            if let Some(manors) = castle.get("manorNpcs").and_then(OVal::as_arr) {
+                for val in manors {
+                    if let Some(id) = as_js_int(val) {
+                        ids.insert(id);
+                    }
+                }
+            }
+        }
+    }
     Ok((ids, files))
 }
 

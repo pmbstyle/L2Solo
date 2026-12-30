@@ -1,0 +1,761 @@
+[
+  {
+    "selfId": "c4_high_quest_npcs",
+    "bounds": [],
+    "spawns": [
+      {
+        "selfId": 8002,
+        "name": "Reorin",
+        "coords": [
+          {
+            "locX": 92743,
+            "locY": 55523,
+            "locZ": -3370,
+            "head": 32768
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8042,
+        "name": "Kantabilon",
+        "coords": [
+          {
+            "locX": 106955,
+            "locY": 216987,
+            "locZ": -3600,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8149,
+        "name": "Alchemical Mixing Jar",
+        "coords": [
+          {
+            "locX": 85515,
+            "locY": 16192,
+            "locZ": -4272,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8562,
+        "name": "Fisher Klufe",
+        "coords": [
+          {
+            "locX": -83904,
+            "locY": 240576,
+            "locZ": -3718,
+            "head": 25000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8563,
+        "name": "Fisher Perelin",
+        "coords": [
+          {
+            "locX": 42672,
+            "locY": 50352,
+            "locZ": -2982,
+            "head": 63500
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8564,
+        "name": "Fisher Mishini",
+        "coords": [
+          {
+            "locX": 11648,
+            "locY": 15872,
+            "locZ": -4553,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8565,
+        "name": "Fisher Ogord",
+        "coords": [
+          {
+            "locX": -44112,
+            "locY": -115824,
+            "locZ": -220,
+            "head": 23000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8566,
+        "name": "Fisher Ropfi",
+        "coords": [
+          {
+            "locX": 116272,
+            "locY": -177248,
+            "locZ": -883,
+            "head": 40000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8567,
+        "name": "Fisher Bleaker",
+        "coords": [
+          {
+            "locX": -79369,
+            "locY": 153318,
+            "locZ": -3159,
+            "head": 26000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8568,
+        "name": "Fisher Pamfus",
+        "coords": [
+          {
+            "locX": -14768,
+            "locY": 124704,
+            "locZ": -3112,
+            "head": 49000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8569,
+        "name": "Fisher Cyano",
+        "coords": [
+          {
+            "locX": -91328,
+            "locY": 149392,
+            "locZ": -3625,
+            "head": 16000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8570,
+        "name": "Fisher Lanosco",
+        "coords": [
+          {
+            "locX": 19539,
+            "locY": 145987,
+            "locZ": -3068,
+            "head": 32500
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8571,
+        "name": "Fisher Hufs",
+        "coords": [
+          {
+            "locX": 17232,
+            "locY": 170528,
+            "locZ": -3498,
+            "head": 53000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8572,
+        "name": "Fisher Ofulle",
+        "coords": [
+          {
+            "locX": 80512,
+            "locY": 147712,
+            "locZ": -3502,
+            "head": 32000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8573,
+        "name": "Fisher Monakan",
+        "coords": [
+          {
+            "locX": 48816,
+            "locY": 186240,
+            "locZ": -3484,
+            "head": 40000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8574,
+        "name": "Fisher Willeri",
+        "coords": [
+          {
+            "locX": 79774,
+            "locY": 54746,
+            "locZ": -1545,
+            "head": 16000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8575,
+        "name": "Fisher Litulon",
+        "coords": [
+          {
+            "locX": 107025,
+            "locY": 217312,
+            "locZ": -3600,
+            "head": 49000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8576,
+        "name": "Fisher Berix",
+        "coords": [
+          {
+            "locX": 116048,
+            "locY": 74716,
+            "locZ": -2582,
+            "head": 7000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8577,
+        "name": "Fisher Linneaus",
+        "coords": [
+          {
+            "locX": 149072,
+            "locY": 28736,
+            "locZ": -2253,
+            "head": 32500
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8580,
+        "name": "Galadrid",
+        "coords": [
+          {
+            "locX": 106608,
+            "locY": 113296,
+            "locZ": -3193,
+            "head": 30000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8581,
+        "name": "Anastia",
+        "coords": [
+          {
+            "locX": 106636,
+            "locY": 113392,
+            "locZ": -3193,
+            "head": 30000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8582,
+        "name": "Dark Knight Mordred",
+        "coords": [
+          {
+            "locX": 104840,
+            "locY": 113260,
+            "locZ": -3190,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8603,
+        "name": "Black Kat",
+        "coords": [
+          {
+            "locX": 117536,
+            "locY": 77264,
+            "locZ": -2592,
+            "head": 56000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8605,
+        "name": "Kinsley",
+        "coords": [
+          {
+            "locX": 85728,
+            "locY": 16416,
+            "locZ": -2802,
+            "head": 38000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8624,
+        "name": "Donath",
+        "coords": [
+          {
+            "locX": 149404,
+            "locY": -112468,
+            "locZ": -2065,
+            "head": 24000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8646,
+        "name": "Secret Codex 1",
+        "coords": [
+          {
+            "locX": 120112,
+            "locY": 30912,
+            "locZ": -3616,
+            "head": 49000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8647,
+        "name": "Secret Codex 2a",
+        "coords": [
+          {
+            "locX": 94160,
+            "locY": -88912,
+            "locZ": -3792,
+            "head": 25000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8648,
+        "name": "Secret Codex 2b",
+        "coords": [
+          {
+            "locX": 80240,
+            "locY": -72720,
+            "locZ": -4468,
+            "head": 42000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8649,
+        "name": "Secret Codex 2c",
+        "coords": [
+          {
+            "locX": 71344,
+            "locY": -82704,
+            "locZ": -4272,
+            "head": 57000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8650,
+        "name": "Secret Codex 3a",
+        "coords": [
+          {
+            "locX": 191056,
+            "locY": -40576,
+            "locZ": -3024,
+            "head": 49000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8651,
+        "name": "Secret Codex 3b",
+        "coords": [
+          {
+            "locX": 119472,
+            "locY": -28688,
+            "locZ": -3776,
+            "head": 7000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8652,
+        "name": "Secret Codex 3c",
+        "coords": [
+          {
+            "locX": 161728,
+            "locY": -92880,
+            "locZ": -1840,
+            "head": 16500
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8653,
+        "name": "Secret Codex 3d",
+        "coords": [
+          {
+            "locX": 161040,
+            "locY": -70192,
+            "locZ": -2624,
+            "head": 33000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8654,
+        "name": "Secret Codex 4",
+        "coords": [
+          {
+            "locX": 121280,
+            "locY": -70192,
+            "locZ": -2480,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8655,
+        "name": "Secret Codex 5",
+        "coords": [
+          {
+            "locX": 168528,
+            "locY": -61488,
+            "locZ": -3872,
+            "head": 16000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8656,
+        "name": "Secret Codex 6a",
+        "coords": [
+          {
+            "locX": 47376,
+            "locY": -56880,
+            "locZ": -2340,
+            "head": 58000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8657,
+        "name": "Secret Codex 6b",
+        "coords": [
+          {
+            "locX": 46016,
+            "locY": -36368,
+            "locZ": -1659,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8658,
+        "name": "Secret Codex 6c",
+        "coords": [
+          {
+            "locX": 181264,
+            "locY": 36640,
+            "locZ": -4789,
+            "head": 25000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8659,
+        "name": "Secret Codex 6d",
+        "coords": [
+          {
+            "locX": 124304,
+            "locY": 82128,
+            "locZ": -2795,
+            "head": 5000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8696,
+        "name": "Fisher Platis",
+        "coords": [
+          {
+            "locX": 37600,
+            "locY": -37952,
+            "locZ": -3643,
+            "head": 49000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8697,
+        "name": "Fisher Eindarkner",
+        "coords": [
+          {
+            "locX": 149568,
+            "locY": -112768,
+            "locZ": -2065,
+            "head": 8000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8739,
+        "name": "Talien",
+        "coords": [
+          {
+            "locX": 147792,
+            "locY": 26368,
+            "locZ": -2107,
+            "head": 33000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8742,
+        "name": "Virgil",
+        "coords": [
+          {
+            "locX": 32960,
+            "locY": -48224,
+            "locZ": 1780,
+            "head": 33000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8743,
+        "name": "Kasandra",
+        "coords": [
+          {
+            "locX": 32988,
+            "locY": -48268,
+            "locZ": 1780,
+            "head": 33000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8744,
+        "name": "Ogmar",
+        "coords": [
+          {
+            "locX": 32984,
+            "locY": -48180,
+            "locZ": 1780,
+            "head": 33000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8745,
+        "name": "Lady of the Lake",
+        "coords": [
+          {
+            "locX": 143200,
+            "locY": 44000,
+            "locZ": -3040,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8746,
+        "name": "Fallen Unicorn",
+        "coords": [
+          {
+            "locX": 85884,
+            "locY": -76588,
+            "locZ": -3475,
+            "head": 8000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8751,
+        "name": "Mysterious Knight",
+        "coords": [
+          {
+            "locX": 96192,
+            "locY": -59040,
+            "locZ": -2544,
+            "head": 35000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8752,
+        "name": "Dead Angel",
+        "coords": [
+          {
+            "locX": 96240,
+            "locY": -59088,
+            "locZ": -2544,
+            "head": 0
+          },
+          {
+            "locX": 96096,
+            "locY": -59120,
+            "locZ": -2544,
+            "head": 8000
+          },
+          {
+            "locX": 96112,
+            "locY": -59040,
+            "locZ": -2544,
+            "head": 27000
+          },
+          {
+            "locX": 96160,
+            "locY": -58992,
+            "locZ": -2544,
+            "head": 16000
+          }
+        ],
+        "total": 4,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  }
+]

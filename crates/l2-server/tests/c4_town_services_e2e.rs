@@ -740,7 +740,12 @@ impl LiveClient {
         };
 
         let mut al = PacketWriter::new(0x08);
-        al.write_s(account).write_d(0).write_d(0);
+        al.write_s(account)
+            .write_d(0)
+            .write_d(0)
+            .write_d(0)
+            .write_d(0)
+            .write_d(0);
         client.send(&al.finish(false));
 
         let csi = client.wait_opcode(0x13, IO_TIMEOUT).expect("CharSelectInfo (0x13)");
@@ -1041,9 +1046,10 @@ impl LiveClient {
     }
 
     fn send_use_item(&mut self, obj_id: i32) {
-        let mut raw = Vec::with_capacity(5);
+        let mut raw = Vec::with_capacity(9);
         raw.push(0x14);
         raw.extend_from_slice(&obj_id.to_le_bytes());
+        raw.extend_from_slice(&0i32.to_le_bytes());
         self.send(&raw);
     }
 
@@ -1411,8 +1417,8 @@ const TOWNS: &[TownSpec] = &[
         shops: &[
             (7837, 146787, 26255, -2189),
             (7838, 146046, 27293, -2189),
-            (7841, 146054, 27988, -2250),
-            (7842, 146893, 28982, -2250),
+            (7841, 148860, 27959, -2253),
+            (7842, 148142, 28986, -2253),
         ],
     },
     TownSpec {
@@ -2426,6 +2432,7 @@ fn town_services_wh_freight_blacksmith_henna_relog_e2e() {
     assert_eq!(db_clan_wh_amount(&db_path, clan_id, HAND_AXE_ID), 0);
 
     // 6. Blacksmith Pushkin (7300): dual-sword craft + D-grade keep_enchanted + cross-NPC guard.
+    c2.admin_give_item(1458, 145);
     let _ = c2.talk_npc_at(7300, 77458, 148169, -3595);
     let from_bad_ms = c2.logged.len();
     c2.send_bypass("multisell 7097");

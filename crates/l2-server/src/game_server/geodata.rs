@@ -72,6 +72,7 @@ fn talking_island_obelisk_shape() -> ObstacleShape {
     }
 }
 
+#[cfg_attr(not(feature = "bots"), allow(dead_code))]
 pub(super) fn register_default_virtual_obstacles(world: &mut GeodataWorld) {
     // Static single 13-vertex polygon cannot exceed GeodataWorld's obstacle limits.
     let _ = world.set_region_obstacles(17, 25, vec![talking_island_obelisk_shape()]);
@@ -396,6 +397,7 @@ pub(super) struct NativeGeodata {
     perf: Option<SharedPerfCollector>,
     barriers: SharedDynamicBarriersHandle,
     clan_hall_bit_by_id: HashMap<i64, u8>,
+    sepulcher_bit_by_door_id: HashMap<u32, u8>,
     ch_barriers_synced: bool,
     garden_doors_synced: bool,
 }
@@ -444,6 +446,7 @@ impl NativeGeodata {
             perf: None,
             barriers,
             clan_hall_bit_by_id: HashMap::new(),
+            sepulcher_bit_by_door_id: HashMap::new(),
             ch_barriers_synced: false,
             garden_doors_synced: false,
         };
@@ -464,16 +467,63 @@ impl NativeGeodata {
         self.barriers.set_siege_mask(castle_id, mask);
     }
 
+    #[cfg(test)]
     pub(super) fn hydrate_clan_hall_barriers(
         &mut self,
         defs: &[ClanHallDoorDef],
         open_by_hall: &HashMap<i64, bool>,
     ) {
-        let (groups, bit_by_hall) = build_clan_hall_barriers(defs);
+        self.hydrate_clan_hall_barriers_with_sepulcher(defs, open_by_hall, &[]);
+    }
+
+    pub(super) fn hydrate_clan_hall_barriers_with_sepulcher(
+        &mut self,
+        defs: &[ClanHallDoorDef],
+        open_by_hall: &HashMap<i64, bool>,
+        world_doors: &[crate::data_loader::WorldDoorDef],
+    ) {
+        let (mut groups, bit_by_hall) = build_clan_hall_barriers(defs);
         let mut closed_mask = 0u64;
         for (&hall_id, &bit) in &bit_by_hall {
             let open = open_by_hall.get(&hall_id).copied().unwrap_or(false);
             if !open && bit < 64 {
+                closed_mask |= 1u64 << bit;
+            }
+        }
+        let mut sepulcher_bits = HashMap::new();
+        for def in world_doors {
+            if !(25_150_001..=25_150_036).contains(&def.id) {
+                continue;
+            }
+            let Some(b) = def.bounds else {
+                continue;
+            };
+            let Ok(bit) = u8::try_from(groups.len()) else {
+                break;
+            };
+            if bit >= 64 {
+                eprintln!("geodata: sepulcher barrier mask saturated at door {}", def.id);
+                break;
+            }
+            let dx = (b[3] - b[0]).abs();
+            let dy = (b[4] - b[1]).abs();
+            let (x0, y0, x1, y1) = if dx >= dy {
+                let my = (b[1] + b[4]) * 0.5;
+                (b[0], my, b[3], my)
+            } else {
+                let mx = (b[0] + b[3]) * 0.5;
+                (mx, b[1], mx, b[4])
+            };
+            let Some(plane) = segment_door_plane(x0, y0, x1, y1, b[2], b[5], 1.0) else {
+                continue;
+            };
+            let bounds = [b[0] - 1.0, b[1] - 1.0, b[2], b[3] + 1.0, b[4] + 1.0, b[5]];
+            groups.push(CastleBarriers {
+                bounds,
+                doors: vec![plane],
+            });
+            sepulcher_bits.insert(def.id, bit);
+            if !def.open_by_default {
                 closed_mask |= 1u64 << bit;
             }
         }
@@ -484,7 +534,14 @@ impl NativeGeodata {
         self.barriers.set_clan_hall_barriers(groups);
         self.barriers.set_clan_hall_closed_mask(closed_mask);
         self.clan_hall_bit_by_id = bit_by_hall;
+        self.sepulcher_bit_by_door_id = sepulcher_bits;
         self.ch_barriers_synced = true;
+    }
+
+    pub(super) fn set_sepulcher_door_open(&mut self, door_id: u32, open: bool) {
+        if let Some(&bit) = self.sepulcher_bit_by_door_id.get(&door_id) {
+            self.barriers.set_clan_hall_bit(bit, !open);
+        }
     }
 
     #[inline]
@@ -604,10 +661,12 @@ impl NativeGeodata {
                         false
                     }
                 } else {
+                    let _ = self.world.register_missing_region(rx, ry);
                     self.missing.insert((rx, ry));
                     false
                 }
             } else {
+                let _ = self.world.register_missing_region(rx, ry);
                 self.missing.insert((rx, ry));
                 false
             }
@@ -626,6 +685,7 @@ impl NativeGeodata {
 
     /// Returns any regions marked missing/unreadable since the previous call
     /// (recording them in `reported` so each failed file is sent only once).
+    #[cfg_attr(not(feature = "bots"), allow(dead_code))]
     pub(super) fn drain_new_missing_regions(
         &self,
         reported: &mut HashSet<(i32, i32)>,
@@ -691,6 +751,28 @@ impl NativeGeodata {
         out
     }
 
+    /// Returns `Some(true)` if any geodata layer at `(x, y)` lies strictly
+    /// above `z` within `clearance` units (inclusive), `Some(false)` when
+    /// loaded and open sky, or `None` when the region is unloaded/missing.
+    pub(super) fn has_ceiling_within(
+        &mut self,
+        x: i32,
+        y: i32,
+        z: i32,
+        clearance: i32,
+    ) -> Option<bool> {
+        let t0 = self.perf_start();
+        let rx = l2_geodata_core::region_x_of(x);
+        let ry = l2_geodata_core::region_y_of(y);
+        let out = if !self.ensure_region_inner(rx, ry, false) {
+            None
+        } else {
+            self.world.has_ceiling_within(x, y, z, clearance)
+        };
+        self.record_perf_since(t0);
+        out
+    }
+
     /// Snaps a waypoint to the nearest walkable stand point outside virtual
     /// obstacles (probing cardinal/diagonal rings `32..=128u`). When the origin
     /// region is loaded, probes the origin and ring neighbors at `max_z_diff = 128`
@@ -726,6 +808,7 @@ impl NativeGeodata {
             (-1, 1),
             (-1, -1),
         ];
+        let mut first_walkable: Option<(i32, i32, i32)> = None;
         for radius in [32i32, 64, 96, 128] {
             for (dx, dy) in DIRS {
                 let cx = x.saturating_add(dx.saturating_mul(radius));
@@ -743,8 +826,14 @@ impl NativeGeodata {
                 }
                 if self.world.stand_point_walkable(cx, cy, z, 128) == Some(true) {
                     let fz = self.world.floor_z(cx, cy, z).unwrap_or(z);
-                    return Some((cx, cy, fz));
+                    if self.world.is_flat_cell_16u(cx, cy, fz) == Some(true) {
+                        return Some((cx, cy, fz));
+                    }
+                    first_walkable.get_or_insert((cx, cy, fz));
                 }
+            }
+            if let Some(pos) = first_walkable {
+                return Some(pos);
             }
         }
         // Only fall back to wide Z tolerance when no ground-level neighbor exists
@@ -755,6 +844,29 @@ impl NativeGeodata {
         {
             let fz = self.world.floor_z(x, y, z).unwrap_or(z);
             return Some((x, y, fz));
+        }
+        if origin_loaded && !in_virtual {
+            let rx = (x >> 15) + 20;
+            let ry = (y >> 15) + 18;
+            let mut seed = u32::from_ne_bytes(x.to_ne_bytes()).wrapping_mul(31)
+                ^ u32::from_ne_bytes(y.to_ne_bytes()).wrapping_mul(17)
+                ^ u32::from_ne_bytes(z.to_ne_bytes());
+            if let Some((tx, ty, tz)) = self.world.get_test_pos(rx, ry, z, || {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                seed
+            }) {
+                let dx = i64::from(tx - x);
+                let dy = i64::from(ty - y);
+                if dx * dx + dy * dy <= 256 * 256
+                    && !self.world.is_in_virtual_obstacle(tx, ty)
+                    && self.world.stand_point_walkable(tx, ty, z, 128) == Some(true)
+                    && let Some(fz) = self.world.floor_z(tx, ty, z)
+                    && self.world.is_flat_cell_16u(tx, ty, fz) == Some(true)
+                    && (fz - tz).abs() <= 16
+                {
+                    return Some((tx, ty, fz));
+                }
+            }
         }
         None
     }
@@ -774,7 +886,7 @@ impl NativeGeodata {
         let start_ry = l2_geodata_core::region_y_of(from.1);
         let end_rx = l2_geodata_core::region_x_of(to.0);
         let end_ry = l2_geodata_core::region_y_of(to.1);
-        let mut clear = true;
+        let mut clear = !self.world.fail_closed_missing_regions();
         if self.ensure_region_inner(start_rx, start_ry, false)
             && self.ensure_region_inner(end_rx, end_ry, false)
         {
@@ -831,8 +943,8 @@ impl NativeGeodata {
         let start_ry = l2_geodata_core::region_y_of(from.1);
         let end_rx = l2_geodata_core::region_x_of(to.0);
         let end_ry = l2_geodata_core::region_y_of(to.1);
-        let mut can_walk = true;
-        let mut end_pos = to;
+        let mut can_walk = !self.world.fail_closed_missing_regions();
+        let mut end_pos = if can_walk { to } else { from };
         if self.ensure_region_inner(start_rx, start_ry, false)
             && self.ensure_region_inner(end_rx, end_ry, false)
         {
@@ -907,6 +1019,7 @@ impl NativeGeodata {
     }
 
     /// Finds a walkable path, loading needed regions on demand.
+    #[cfg_attr(not(feature = "bots"), allow(dead_code))]
     pub(super) fn find_path(
         &mut self,
         from: (i32, i32, i32),
@@ -995,6 +1108,221 @@ impl NativeGeodata {
         self.record_perf_since(t0);
         result
     }
+
+    /// Configures whether missing/empty regions fail closed (blocking LOS and straight walk).
+    #[allow(dead_code)]
+    pub(super) fn set_fail_closed_missing_regions(&mut self, fail_closed: bool) {
+        self.world.set_fail_closed_missing_regions(fail_closed);
+    }
+
+    /// Returns whether missing/empty regions currently fail closed.
+    #[allow(dead_code)]
+    pub(super) fn fail_closed_missing_regions(&self) -> bool {
+        self.world.fail_closed_missing_regions()
+    }
+
+    /// Floating / swimming straight-line walk check (`MoveStraightFloating`).
+    pub(super) fn walk_straight_floating_end(
+        &mut self,
+        from: (i32, i32, i32),
+        to: (i32, i32, i32),
+        surface_height: Option<f64>,
+    ) -> (bool, (i32, i32, i32)) {
+        let t0 = self.perf_start();
+        let (garden_closed, siege_masks, clan_hall_closed_mask) = self.barrier_snapshot();
+        let barriers = DynamicBarriers {
+            garden_closed,
+            siege_masks: &siege_masks,
+            clan_hall_closed_mask,
+        };
+        let start_rx = l2_geodata_core::region_x_of(from.0);
+        let start_ry = l2_geodata_core::region_y_of(from.1);
+        let end_rx = l2_geodata_core::region_x_of(to.0);
+        let end_ry = l2_geodata_core::region_y_of(to.1);
+        let mut can_walk = !self.world.fail_closed_missing_regions();
+        let mut end_pos = if can_walk { to } else { from };
+        if self.ensure_region_inner(start_rx, start_ry, false)
+            && self.ensure_region_inner(end_rx, end_ry, false)
+        {
+            for _ in 0..16 {
+                match self.world.walk_straight_floating(
+                    f64::from(from.0),
+                    f64::from(from.1),
+                    f64::from(from.2),
+                    f64::from(to.0),
+                    f64::from(to.1),
+                    f64::from(to.2),
+                    surface_height,
+                    barriers,
+                ) {
+                    l2_geodata_core::WalkStraightOutcome::Result {
+                        reached,
+                        stop_cx,
+                        stop_cy,
+                        stop_cz,
+                    } => {
+                        can_walk = reached;
+                        if !reached {
+                            end_pos = (
+                                stop_cx.saturating_mul(16).saturating_add(8),
+                                stop_cy.saturating_mul(16).saturating_add(8),
+                                super::f64_to_i32(stop_cz),
+                            );
+                        }
+                        break;
+                    }
+                    l2_geodata_core::WalkStraightOutcome::NeedRegion(rx, ry) => {
+                        if !self.ensure_region_inner(rx, ry, false) {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        self.record_perf_since(t0);
+        (can_walk, end_pos)
+    }
+
+    /// Bidirectional straight-walk validation (`MoveStraightTest` both ways).
+    pub(super) fn can_walk_straight_bidirectional(
+        &mut self,
+        a: (i32, i32, i32),
+        b: (i32, i32, i32),
+    ) -> bool {
+        self.can_walk_straight(a, b) && self.can_walk_straight(b, a)
+    }
+
+    /// `GetTestPos`: probes up to 11 random cells inside region `(rx, ry)` for a
+    /// `±16u` flat stand position.
+    #[allow(dead_code)]
+    pub(super) fn get_test_pos<R: FnMut() -> u32>(
+        &mut self,
+        rx: i32,
+        ry: i32,
+        fallback_z: i32,
+        next_roll: R,
+    ) -> Option<(i32, i32, i32)> {
+        if !self.ensure_region(rx, ry) {
+            return None;
+        }
+        self.world.get_test_pos(rx, ry, fallback_z, next_roll)
+    }
+
+    /// Returns whether `(x, y, query_z)` is flat (`|dz| < 16`) across all 8 neighbors.
+    #[allow(dead_code)]
+    pub(super) fn is_flat_cell_16u(&mut self, x: i32, y: i32, query_z: i32) -> Option<bool> {
+        let rx = (x >> 15) + 20;
+        let ry = (y >> 15) + 18;
+        if !self.ensure_region(rx, ry) {
+            return None;
+        }
+        self.world.is_flat_cell_16u(x, y, query_z)
+    }
+
+    /// Stamps `STATIC_FIELD_WATER` metadata across every loaded region intersecting each water
+    /// zone's exact bounding box, ignoring unloaded regions and dry cells outside `[min_z, max_z]`.
+    pub(super) fn stamp_water_zone_static_fields(
+        &mut self,
+        zones: &[l2_world_data::zones::WaterZone],
+    ) -> usize {
+        let mut marked = 0usize;
+        for z in zones {
+            let (min_x, raw_max_x) = (z.min_x.min(z.max_x), z.min_x.max(z.max_x));
+            let (min_y, raw_max_y) = (z.min_y.min(z.max_y), z.min_y.max(z.max_y));
+            let (max_x, max_y) = match z.shape {
+                l2_world_data::zones::WaterZoneShape::Cuboid => (raw_max_x, raw_max_y),
+                l2_world_data::zones::WaterZoneShape::NPoly => {
+                    if raw_max_x == i32::MIN || raw_max_y == i32::MIN {
+                        continue;
+                    }
+                    (raw_max_x - 1, raw_max_y - 1)
+                }
+            };
+            if max_x < min_x || max_y < min_y {
+                continue;
+            }
+            let rx_min = (min_x >> 15) + l2_geodata_core::REGION_OFFSET_X;
+            let rx_max = (max_x >> 15) + l2_geodata_core::REGION_OFFSET_X;
+            let ry_min = (min_y >> 15) + l2_geodata_core::REGION_OFFSET_Y;
+            let ry_max = (max_y >> 15) + l2_geodata_core::REGION_OFFSET_Y;
+            for rx in rx_min..=rx_max {
+                for ry in ry_min..=ry_max {
+                    let r_min_x = (rx - l2_geodata_core::REGION_OFFSET_X) << 15;
+                    let r_max_x = r_min_x + 32_767;
+                    let r_min_y = (ry - l2_geodata_core::REGION_OFFSET_Y) << 15;
+                    let r_max_y = r_min_y + 32_767;
+                    if !self.world.has_loaded_region(r_min_x, r_min_y) {
+                        continue;
+                    }
+                    marked += self.world.set_static_water_box(
+                        min_x.max(r_min_x),
+                        min_y.max(r_min_y),
+                        max_x.min(r_max_x),
+                        max_y.min(r_max_y),
+                        z.min_z,
+                        z.max_z,
+                        true,
+                        0x01,
+                    );
+                }
+            }
+        }
+        marked
+    }
+
+    /// Returns `true` when `(x, y, z)` lies strictly inside a stamped static water box.
+    pub(super) fn is_in_static_water(&self, x: i32, y: i32, z: i32) -> bool {
+        self.world.is_in_static_water(x, y, z)
+    }
+
+    /// Returns static water zone bounds `(min_z, max_z)` stamped at exact `(x, y)`, if any.
+    #[cfg(test)]
+    pub(super) fn static_water_bounds_at(&self, x: i32, y: i32) -> Option<(i16, i16)> {
+        self.world.static_water_bounds_at(x, y)
+    }
+
+    /// `GetPassingPosOnSight`: checks straight-line walk within `4096u`, then
+    /// tests the 10-slot sight history ring for a mutually visible stepping stone,
+    /// and finally falls back to a bounded 1,000-node A* search.
+    pub(super) fn find_passing_pos_on_sight(
+        &mut self,
+        from: (i32, i32, i32),
+        to: (i32, i32, i32),
+        sight_ring: &l2_hot_world_core::npc_ai::SightPosRing,
+    ) -> Option<(i32, i32, i32)> {
+        use l2_hot_world_core::npc_ai::{
+            PASSING_POS_MAX_SIGHT_DIST, PASSING_POS_PATHFIND_MAX_NODES,
+        };
+        let dist_3d = |a: (i32, i32, i32), b: (i32, i32, i32)| -> f64 {
+            let dx = f64::from(b.0 - a.0);
+            let dy = f64::from(b.1 - a.1);
+            let dz = f64::from(b.2 - a.2);
+            (dx * dx + dy * dy + dz * dz).sqrt()
+        };
+        if dist_3d(from, to) <= PASSING_POS_MAX_SIGHT_DIST && self.can_walk_straight(from, to) {
+            return Some(to);
+        }
+        for stone in sight_ring.iter_recent() {
+            if stone == from {
+                continue;
+            }
+            if dist_3d(from, stone) <= PASSING_POS_MAX_SIGHT_DIST
+                && dist_3d(stone, to) <= PASSING_POS_MAX_SIGHT_DIST
+                && self.can_walk_straight(from, stone)
+                && self.can_walk_straight(stone, to)
+            {
+                return Some(stone);
+            }
+        }
+        let path = self.find_path_with_options(
+            from,
+            to,
+            PASSING_POS_PATHFIND_MAX_NODES,
+            48.0,
+            128.0,
+        )?;
+        path.into_iter().find(|&pt| pt != from)
+    }
 }
 
 /// Hydrates all Garden of Eva timed doors (`800_000..=899_999`) from `world_data`
@@ -1079,15 +1407,18 @@ pub(super) fn sync_garden_of_eva_door_aoi(
     }
     for door in arrived {
         let max_hp = i32::try_from(door.max_hp.clamp(0, i64::from(i32::MAX))).unwrap_or(i32::MAX);
-        let pkt = encode_door_info(
+        let pkt = encode_door_info(door.object_id as i32, door.door_id as i32);
+        let status = encode_door_status_update(
             door.object_id as i32,
-            door.door_id as i32,
-            true,
             door.open,
+            0,
+            false,
+            door.door_id as i32,
             max_hp,
             max_hp,
         );
         queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        queue_send(&mut state.sessions, conn_id, &status, outbound);
         if let Some(s) = state.sessions.get_mut(&conn_id) {
             s.known_goe_doors.insert(door.object_id);
         }
@@ -1604,5 +1935,39 @@ mod tests {
             }
             _ => false,
         }));
+    }
+
+    #[test]
+    fn stamp_water_zone_checks_middle_regions_and_excludes_dry_cells_above_max_z() {
+        let mut geo = NativeGeodata::new(std::path::PathBuf::new());
+        // Load ONLY middle region (21, 18) -> world x in [32768, 65535], y in [0, 32767].
+        // Leave corner regions (20, 18) and (22, 18) unloaded.
+        let mut index = vec![0i32; BLOCKS];
+        // Block (0, 0) = flat floor at z=-200 (inside water [-300, -100]).
+        let wet_z = (-200i16).to_le_bytes();
+        // Block (1, 0) = dry raised floor at z=50 (above max_z=-100).
+        let dry_z = (50i16).to_le_bytes();
+        let bytes = vec![0u8, wet_z[0], wet_z[1], 0u8, dry_z[0], dry_z[1]];
+        index[256] = 3; // block (1, 0)
+        geo.register_test_region(21, 18, index, bytes).unwrap();
+
+        let zone = l2_world_data::zones::WaterZone {
+            id: 99,
+            shape: l2_world_data::zones::WaterZoneShape::Cuboid,
+            min_x: 0,      // unloaded region (20, 18)
+            max_x: 70_000, // unloaded region (22, 18)
+            min_y: 0,
+            max_y: 120,
+            min_z: -300,
+            max_z: -100,
+        };
+        let marked = geo.stamp_water_zone_static_fields(&[zone]);
+        assert!(marked > 0, "middle loaded region must be stamped even when corners are unloaded");
+        assert_eq!(geo.static_water_bounds_at(32_776, 8), Some((-300, -100)));
+        assert_eq!(
+            geo.static_water_bounds_at(32_768 + 128 + 8, 8),
+            None,
+            "dry terrain above max_z must not be stamped as water"
+        );
     }
 }

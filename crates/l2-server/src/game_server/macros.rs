@@ -349,8 +349,8 @@ mod tests {
         assert_eq!(empty.len(), 1);
         let mut er = PacketReader::new(&empty[0]);
         assert_eq!(er.opcode(), Some(0xe7));
-        assert_eq!(er.read_d().unwrap(), 1);
         assert_eq!(er.read_c().unwrap(), 0);
+        assert_eq!(er.read_d().unwrap(), 1);
         assert_eq!(er.read_c().unwrap(), 0);
         assert_eq!(er.read_c().unwrap(), 0);
 
@@ -359,14 +359,14 @@ mod tests {
         for (index, pkt) in two.iter().enumerate() {
             let mut r = PacketReader::new(pkt);
             assert_eq!(r.opcode(), Some(0xe7));
-            assert_eq!(r.read_d().unwrap(), 4);
             assert_eq!(r.read_c().unwrap(), 0);
+            assert_eq!(r.read_d().unwrap(), 4);
             assert_eq!(r.read_c().unwrap(), 2);
             assert_eq!(r.read_c().unwrap(), 1);
             assert_eq!(r.read_d().unwrap(), 1000 + index as i32);
         }
         // Negative control: a different revision changes the header bytes.
         let other = build_macro_list_packets(5, &[record(1000), record(1001)]);
-        assert_ne!(two[0][1..5], other[0][1..5]);
+        assert_ne!(two[0][1..6], other[0][1..6]);
     }
 }

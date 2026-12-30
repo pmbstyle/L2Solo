@@ -1455,7 +1455,7 @@
           }
         ],
         "total": 1,
-        "respawn": 5,
+        "respawn": 60,
         "bias": 0
       }
     ]
@@ -2736,7 +2736,22 @@
           }
         ],
         "total": 1,
-        "respawn": 5,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8674,
+        "name": "Patrol",
+        "coords": [
+          {
+            "locX": 39984,
+            "locY": -39408,
+            "locZ": -3607,
+            "head": 33000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
         "bias": 0
       }
     ]

@@ -52,7 +52,10 @@
           "pvpMagicalDmg": 1.05
         },
         "conditionalStats": [],
-        "passive": null,
+        "passive": {
+          "skillId": 3568,
+          "level": 1
+        },
         "expectedAbsorbDam": 3,
         "hpDrainCorrectionApplied": true
       },
@@ -86,7 +89,10 @@
           "pvpMagicalDmg": 1.05
         },
         "conditionalStats": [],
-        "passive": null,
+        "passive": {
+          "skillId": 3568,
+          "level": 1
+        },
         "expectedAbsorbDam": 3,
         "hpDrainCorrectionApplied": false
       },
@@ -120,7 +126,10 @@
           "pvpMagicalDmg": 1.05
         },
         "conditionalStats": [],
-        "passive": null,
+        "passive": {
+          "skillId": 3568,
+          "level": 1
+        },
         "expectedAbsorbDam": 3,
         "hpDrainCorrectionApplied": false
       },
@@ -338,15 +347,15 @@
         "audit": "data/Items/weapon_sa.json"
       },
       "expected": {
-        "weaponCount": 443,
-        "passiveCount": 215,
+        "weaponCount": 456,
+        "passiveCount": 253,
         "inlineStatsCount": 62,
-        "conditionalCount": 77,
-        "oncritCount": 48,
-        "oncastCount": 55,
+        "conditionalCount": 76,
+        "oncritCount": 59,
+        "oncastCount": 60,
         "cheapShotCount": 6,
         "miserCount": 5,
-        "procCount": 42,
+        "procCount": 78,
         "attackAngleCount": 7
       },
       "provenance": {
@@ -371,9 +380,9 @@
         "audit": "weapon_sa proc fields"
       },
       "expected": {
-        "procCount": 42,
-        "oncritCount": 48,
-        "oncastCount": 55,
+        "procCount": 78,
+        "oncritCount": 59,
+        "oncastCount": 60,
         "cheapShotCount": 6,
         "miserCount": 5,
         "criticalDrain": {
@@ -427,18 +436,18 @@
             "power": 100,
             "semantic": {
               "isMagic": true,
-              "baseLandRate": 100,
+              "baseLandRate": 12,
               "levelDepend": 1,
-              "durationMs": 21000,
+              "durationMs": 30000,
               "skillType": "effect",
               "effect": "poison",
               "effectType": "debuff",
               "target": "enemy",
               "trait": "poison",
               "dot": {
-                "count": 7,
-                "intervalMs": 3000,
-                "damage": 31
+                "count": 6,
+                "intervalMs": 5000,
+                "damage": 38
               }
             }
           },
@@ -464,18 +473,18 @@
             "power": 100,
             "semantic": {
               "isMagic": false,
-              "baseLandRate": 100,
+              "baseLandRate": 42,
               "levelDepend": 1,
-              "durationMs": 35000,
+              "durationMs": 20000,
               "skillType": "effect",
               "effect": "bleed",
               "effectType": "debuff",
               "target": "enemy",
               "trait": "bleed",
               "dot": {
-                "count": 7,
+                "count": 4,
                 "intervalMs": 5000,
-                "damage": 22
+                "damage": 27
               }
             }
           },
@@ -488,16 +497,16 @@
             "power": 100,
             "semantic": {
               "isMagic": false,
-              "baseLandRate": 100,
+              "baseLandRate": 42,
               "levelDepend": 1,
-              "durationMs": 35000,
+              "durationMs": 20000,
               "skillType": "effect",
               "effect": "bleed",
               "effectType": "debuff",
               "target": "enemy",
               "trait": "bleed",
               "dot": {
-                "count": 7,
+                "count": 4,
                 "intervalMs": 5000,
                 "damage": 27
               }
@@ -1655,7 +1664,7 @@
         "level": 1
       },
       "expected": {
-        "bonus": 2
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -1682,7 +1691,7 @@
         "level": 2
       },
       "expected": {
-        "bonus": 4
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -1709,7 +1718,7 @@
         "level": 3
       },
       "expected": {
-        "bonus": 6
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -1736,7 +1745,7 @@
         "level": 4
       },
       "expected": {
-        "bonus": 10
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -1763,7 +1772,7 @@
         "level": 5
       },
       "expected": {
-        "bonus": 14
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -1790,7 +1799,7 @@
         "level": 6
       },
       "expected": {
-        "bonus": 18
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -1817,7 +1826,7 @@
         "level": 8
       },
       "expected": {
-        "bonus": 26
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -1844,7 +1853,7 @@
         "level": 10
       },
       "expected": {
-        "bonus": 34
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -1871,7 +1880,7 @@
         "level": 12
       },
       "expected": {
-        "bonus": 42
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -1898,7 +1907,7 @@
         "level": 16
       },
       "expected": {
-        "bonus": 58
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -1979,7 +1988,7 @@
         "level": 1
       },
       "expected": {
-        "bonus": 3
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -2006,7 +2015,7 @@
         "level": 2
       },
       "expected": {
-        "bonus": 6
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -2033,7 +2042,7 @@
         "level": 3
       },
       "expected": {
-        "bonus": 9
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -2060,7 +2069,7 @@
         "level": 4
       },
       "expected": {
-        "bonus": 15
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -2087,7 +2096,7 @@
         "level": 5
       },
       "expected": {
-        "bonus": 21
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -2114,7 +2123,7 @@
         "level": 6
       },
       "expected": {
-        "bonus": 27
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -2141,7 +2150,7 @@
         "level": 8
       },
       "expected": {
-        "bonus": 39
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -2168,7 +2177,7 @@
         "level": 10
       },
       "expected": {
-        "bonus": 51
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -2195,7 +2204,7 @@
         "level": 12
       },
       "expected": {
-        "bonus": 63
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -2222,7 +2231,7 @@
         "level": 16
       },
       "expected": {
-        "bonus": 87
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -2303,7 +2312,7 @@
         "level": 1
       },
       "expected": {
-        "bonus": 4
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -2330,7 +2339,7 @@
         "level": 2
       },
       "expected": {
-        "bonus": 8
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -2357,7 +2366,7 @@
         "level": 3
       },
       "expected": {
-        "bonus": 12
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -2384,7 +2393,7 @@
         "level": 4
       },
       "expected": {
-        "bonus": 20
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -2411,7 +2420,7 @@
         "level": 5
       },
       "expected": {
-        "bonus": 28
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -2438,7 +2447,7 @@
         "level": 6
       },
       "expected": {
-        "bonus": 36
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -2465,7 +2474,7 @@
         "level": 8
       },
       "expected": {
-        "bonus": 52
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -2492,7 +2501,7 @@
         "level": 10
       },
       "expected": {
-        "bonus": 68
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -2519,7 +2528,7 @@
         "level": 12
       },
       "expected": {
-        "bonus": 84
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -2546,7 +2555,7 @@
         "level": 16
       },
       "expected": {
-        "bonus": 116
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -2951,7 +2960,7 @@
         "level": 1
       },
       "expected": {
-        "bonus": 3
+        "bonus": 2
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -2978,7 +2987,7 @@
         "level": 2
       },
       "expected": {
-        "bonus": 6
+        "bonus": 4
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -3005,7 +3014,7 @@
         "level": 3
       },
       "expected": {
-        "bonus": 9
+        "bonus": 6
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -3032,7 +3041,7 @@
         "level": 4
       },
       "expected": {
-        "bonus": 15
+        "bonus": 10
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -3059,7 +3068,7 @@
         "level": 5
       },
       "expected": {
-        "bonus": 21
+        "bonus": 14
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -3086,7 +3095,7 @@
         "level": 6
       },
       "expected": {
-        "bonus": 27
+        "bonus": 18
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -3113,7 +3122,7 @@
         "level": 8
       },
       "expected": {
-        "bonus": 39
+        "bonus": 26
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -3140,7 +3149,7 @@
         "level": 10
       },
       "expected": {
-        "bonus": 51
+        "bonus": 34
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -3167,7 +3176,7 @@
         "level": 12
       },
       "expected": {
-        "bonus": 63
+        "bonus": 42
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -3194,7 +3203,7 @@
         "level": 16
       },
       "expected": {
-        "bonus": 87
+        "bonus": 58
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -7484,7 +7493,7 @@
         "level": 1
       },
       "expected": {
-        "bonus": 2
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -7510,7 +7519,7 @@
         "level": 2
       },
       "expected": {
-        "bonus": 4
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -7536,7 +7545,7 @@
         "level": 3
       },
       "expected": {
-        "bonus": 6
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -7562,7 +7571,7 @@
         "level": 4
       },
       "expected": {
-        "bonus": 10
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -7588,7 +7597,7 @@
         "level": 5
       },
       "expected": {
-        "bonus": 14
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -7614,7 +7623,7 @@
         "level": 6
       },
       "expected": {
-        "bonus": 18
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -7640,7 +7649,7 @@
         "level": 8
       },
       "expected": {
-        "bonus": 26
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -7666,7 +7675,7 @@
         "level": 10
       },
       "expected": {
-        "bonus": 34
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -7692,7 +7701,7 @@
         "level": 12
       },
       "expected": {
-        "bonus": 42
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -7718,7 +7727,7 @@
         "level": 16
       },
       "expected": {
-        "bonus": 58
+        "bonus": 0
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -9720,7 +9729,7 @@
         "matk": 0
       },
       "expected": {
-        "weaponClass": 1,
+        "weaponClass": 0,
         "isMagicWeapon": false
       },
       "provenance": {
@@ -9778,7 +9787,7 @@
         "matk": 100
       },
       "expected": {
-        "weaponClass": 0,
+        "weaponClass": 1,
         "isMagicWeapon": true
       },
       "provenance": {
@@ -9807,7 +9816,7 @@
         "matk": 0
       },
       "expected": {
-        "weaponClass": 0,
+        "weaponClass": 1,
         "isMagicWeapon": true
       },
       "provenance": {

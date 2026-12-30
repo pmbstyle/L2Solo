@@ -74,7 +74,7 @@
       "c4SpecModules": 61,
       "c4SpecProofModules": 61,
       "c4SpecAudits": 5452,
-      "ruleTheoremClaims": 5161,
+      "ruleTheoremClaims": 5166,
       "leanLayerGaps": 0,
       "leanLayerStatuses": {
         "none": 0,
@@ -82,7 +82,7 @@
         "unsupported": 0
       },
       "oracleVectorFiles": 103,
-      "oracleVectorCount": 7446
+      "oracleVectorCount": 7456
     },
     "bridgeCoverage": {
       "totalRules": 316,
@@ -531,9 +531,9 @@
     "c4SpecAudits": 5452,
     "c4RefinementAudits": 105,
     "refinementModules": 15,
-    "c4SpecTheoremClaims": 5093,
+    "c4SpecTheoremClaims": 5098,
     "c4RefinementClaims": 68,
-    "ruleTheoremClaims": 5161,
+    "ruleTheoremClaims": 5166,
     "bridgedRules": 27,
     "bridgedProven": 25,
     "bridgedRuntimeEquivalence": 2,
@@ -572,7 +572,7 @@
     "c4SpecModules": 61,
     "c4SpecProofModules": 61,
     "c4SpecAudits": 5452,
-    "ruleTheoremClaims": 5161,
+    "ruleTheoremClaims": 5166,
     "leanLayerGaps": 0,
     "leanLayerStatuses": {
       "none": 0,
@@ -580,7 +580,7 @@
       "unsupported": 0
     },
     "oracleVectorFiles": 103,
-    "oracleVectorCount": 7446
+    "oracleVectorCount": 7456
   },
   "bridgeCoverage": {
     "totalRules": 316,
@@ -2831,7 +2831,7 @@
   "c4RefinementAudits": 105,
   "refinementModules": 15,
   "refinementFilesInProgress": [],
-  "ruleTheoremClaims": 5161,
+  "ruleTheoremClaims": 5166,
   "audits": {
     "c4Spec": {
       "audits": 5437,
@@ -89187,7 +89187,7 @@
       "title": "1 Hz auto-aggro detection: range, Z, silent, raid, siege guard, festival and grace",
       "targetClass": "C4-canonical-public",
       "authorityLabel": "C4-public",
-      "authority": "C4/Lisvus L2AttackableAI aggro (10 s grace, 1 Hz think, silent/raid/siege rules, npc.sql aggro) > pre-cutover NpcAggro/NpcAggroRange/TownGuard",
+      "authority": "C4/Lisvus L2AttackableAI aggro (3..=7 s grace, 1 Hz think, silent/raid/siege rules, npc.sql aggro) > pre-cutover NpcAggro/NpcAggroRange/TownGuard",
       "referenceStatus": "runtime-handoff",
       "referenceFinal": true,
       "evidenceConfidence": "medium-high",
@@ -89722,10 +89722,10 @@
     {
       "ruleId": "aggro.spawn_grace",
       "domain": "D4",
-      "title": "10-second spawn aggro grace for attackable NPCs",
+      "title": "Discrete 3-to-7-second spawn aggro grace for attackable NPCs",
       "targetClass": "C4-canonical-public",
       "authorityLabel": "C4-public",
-      "authority": "C4/Lisvus L2AttackableAI spawn aggro grace (10 s) > pre-cutover NpcAggro.armSpawnGrace",
+      "authority": "C4 discrete 3..=7 s spawn aggro grace (overrides pre-cutover 10 s NpcAggro.armSpawnGrace)",
       "referenceStatus": "resolved",
       "referenceFinal": true,
       "evidenceConfidence": "high",
@@ -89733,7 +89733,7 @@
       "gapStatus": "closed",
       "classification": "lean-model-complete",
       "secondaryClassifications": [],
-      "reason": "Lean model complete (C4Spec/WorldRules.lean, proven, 4 claimed theorem(s)); no unbridged target-matching existing kernel; not in RTO (resolved, no runtime-equivalence obligation). Unverified pure kernel(s) sweep_aggro (not in Aeneas-verified crates); no runtime-equivalence obligation.",
+      "reason": "Lean model complete (C4Spec/WorldRules.lean, proven, 9 claimed theorem(s)); no unbridged target-matching existing kernel; not in RTO (resolved, no runtime-equivalence obligation). Unverified pure kernel(s) sweep_aggro (not in Aeneas-verified crates); no runtime-equivalence obligation.",
       "rtoId": null,
       "rtoGroup": null,
       "rtoTitle": null,
@@ -89758,12 +89758,17 @@
       "leanStatus": "proven",
       "definitions": [],
       "theorems": [
-        "C4Spec.Proofs.WorldRules.spawnGrace_9999",
-        "C4Spec.Proofs.WorldRules.spawnGrace_10000",
+        "C4Spec.Proofs.WorldRules.spawnAggroDelayMs_bounds",
+        "C4Spec.Proofs.WorldRules.spawnGrace_min_2999",
+        "C4Spec.Proofs.WorldRules.spawnGrace_min_3000",
+        "C4Spec.Proofs.WorldRules.spawnGrace_max_6999",
+        "C4Spec.Proofs.WorldRules.spawnGrace_max_7000",
         "C4Spec.Proofs.WorldRules.spawnGraceEligible_iff",
-        "C4Spec.Proofs.WorldRules.spawnGraceEligible_boot"
+        "C4Spec.Proofs.WorldRules.spawnGraceEligible_boot",
+        "C4Spec.Proofs.WorldRules.spawnGraceEligible_never_before_min",
+        "C4Spec.Proofs.WorldRules.spawnGraceEligible_always_after_max"
       ],
-      "theoremCount": 4,
+      "theoremCount": 9,
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -89773,12 +89778,17 @@
         "status": "proven",
         "definitions": [],
         "theorems": [
-          "C4Spec.Proofs.WorldRules.spawnGrace_9999",
-          "C4Spec.Proofs.WorldRules.spawnGrace_10000",
+          "C4Spec.Proofs.WorldRules.spawnAggroDelayMs_bounds",
+          "C4Spec.Proofs.WorldRules.spawnGrace_min_2999",
+          "C4Spec.Proofs.WorldRules.spawnGrace_min_3000",
+          "C4Spec.Proofs.WorldRules.spawnGrace_max_6999",
+          "C4Spec.Proofs.WorldRules.spawnGrace_max_7000",
           "C4Spec.Proofs.WorldRules.spawnGraceEligible_iff",
-          "C4Spec.Proofs.WorldRules.spawnGraceEligible_boot"
+          "C4Spec.Proofs.WorldRules.spawnGraceEligible_boot",
+          "C4Spec.Proofs.WorldRules.spawnGraceEligible_never_before_min",
+          "C4Spec.Proofs.WorldRules.spawnGraceEligible_always_after_max"
         ],
-        "theoremCount": 4,
+        "theoremCount": 9,
         "refinementStatus": "none",
         "refinementModule": null,
         "refinementTheorems": []
@@ -89797,12 +89807,12 @@
       "oracleVectorFiles": [
         "oracle-vectors/aggro-detection.json"
       ],
-      "oracleVectorCount": 4,
+      "oracleVectorCount": 14,
       "oracleVectors": {
         "files": [
           "oracle-vectors/aggro-detection.json"
         ],
-        "count": 4
+        "count": 14
       },
       "rustPureCore": [
         "crates/l2-hot-world-core/src/aosoa.rs::sweep_aggro"

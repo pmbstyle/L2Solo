@@ -112,15 +112,16 @@ fn verify_gremlin_catalog_and_exp_table(data_dir: &Path) -> Result<(), String> {
                     .max(1);
                 let exp = npc
                     .pointer("/rewards/exp")
-                    .and_then(Value::as_i64)
-                    .unwrap_or(0)
-                    .max(0);
+                    .and_then(Value::as_f64)
+                    .filter(|v| v.is_finite())
+                    .unwrap_or(0.0)
+                    .max(0.0);
                 let sp = npc
                     .pointer("/rewards/sp")
                     .and_then(Value::as_i64)
                     .unwrap_or(0)
                     .max(0);
-                let granted_exp = level * level * exp;
+                let granted_exp = ((level * level) as f64 * exp).round() as i64;
                 if granted_exp != FRESH_EXP || sp != FRESH_SP {
                     return Err(format!(
                         "C4 reference reward sanity failed for Gremlin: expected 29/2, got {granted_exp}/{sp}"
@@ -537,34 +538,87 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     ctx.pass("relogin restored level 2 / exp 79 / sp 2", None);
 
     // Clean shutdown + restart over the same DB.
-    let stop1 = harness.stop_strict("clean restart").map_err(err_msg)?;
-    ctx.pass(
-        "clean shutdown exited with code 0 (no SIGTERM/SIGKILL fallback)",
-        Some(format!("exit={:?}", stop1.exit_code)),
-    );
+    if harness.is_external() {
+        if !ctx.quiet {
+            println!("[SKIP] exp: clean restart-relogin skipped on external endpoint");
+        }
+    } else {
+        let stop1 = harness.stop_strict("clean restart").map_err(err_msg)?;
+        ctx.pass(
+            "clean shutdown exited with code 0 (no SIGTERM/SIGKILL fallback)",
+            Some(format!("exit={:?}", stop1.exit_code)),
+        );
 
-    harness.restart(Duration::from_secs(30)).map_err(err_msg)?;
-    let port2 = harness.game_port();
-    ctx.pass(
-        "clean restart on the same database",
-        Some(format!("auth={} game={}", harness.auth_port(), port2)),
-    );
+        harness.restart(Duration::from_secs(30)).map_err(err_msg)?;
+        let port2 = harness.game_port();
+        ctx.pass(
+            "clean restart on the same database",
+            Some(format!("auth={} game={}", harness.auth_port(), port2)),
+        );
 
-    let (mut after_restart, ar_ui) = login_and_read(port2, KILLER_ACCOUNT, true, 700, config.timeout)
-        .map_err(|e| with_tail(e, &harness))?;
-    if (ar_ui.level, ar_ui.exp, ar_ui.sp) != (Some(2), Some(79), Some(2)) {
-        return Err(with_tail("Restart did not restore level 2 / exp 79 / sp 2", &harness));
+        let (mut after_restart, ar_ui) = login_and_read(port2, KILLER_ACCOUNT, true, 700, config.timeout)
+            .map_err(|e| with_tail(e, &harness))?;
+        if (ar_ui.level, ar_ui.exp, ar_ui.sp) != (Some(2), Some(79), Some(2)) {
+            return Err(with_tail("Restart did not restore level 2 / exp 79 / sp 2", &harness));
+        }
+        let db_restart = get_char_progress_by_name(&db_path, KILLER_NAME)
+            .map_err(|e| with_tail(e, &harness))?
+            .ok_or_else(|| with_tail("DB row missing after restart", &harness))?;
+        if (db_restart.level, db_restart.exp, db_restart.sp) != (2, 79, 2) {
+            return Err(with_tail("SQLite row mismatch after restart", &harness));
+        }
+        after_restart.logout_graceful(Duration::from_millis(1500));
+        ctx.pass("restart restored level 2 / exp 79 / sp 2 and SQLite row", None);
     }
-    let db_restart = get_char_progress_by_name(&db_path, KILLER_NAME)
-        .map_err(|e| with_tail(e, &harness))?
-        .ok_or_else(|| with_tail("DB row missing after restart", &harness))?;
-    if (db_restart.level, db_restart.exp, db_restart.sp) != (2, 79, 2) {
-        return Err(with_tail("SQLite row mismatch after restart", &harness));
-    }
-    after_restart.logout_graceful(Duration::from_millis(1500));
-    ctx.pass("restart restored level 2 / exp 79 / sp 2 and SQLite row", None);
 
     let _ = harness.stop_strict("final shutdown").map_err(err_msg)?;
     harness.shutdown();
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn verify_gremlin_accepts_float_exp_and_rejects_mismatch() {
+        let base = std::env::temp_dir().join(format!(
+            "l2-exp-smoke-test-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let exp_dir = base.join("Templates/Experience");
+        let npcs_dir = base.join("Npcs");
+        fs::create_dir_all(&exp_dir).unwrap();
+        fs::create_dir_all(&npcs_dir).unwrap();
+        fs::write(exp_dir.join("experience.json"), "[0, 68]").unwrap();
+        fs::write(
+            npcs_dir.join("c4_mobius_monsters.json"),
+            r#"[{"selfId": 5198, "template": {"level": 1}, "rewards": {"exp": 29.39, "sp": 2}}]"#,
+        )
+        .unwrap();
+        assert!(verify_gremlin_catalog_and_exp_table(&base).is_ok());
+
+        // Verify level^2 scaling and rounding (2^2 * 7.2 = 28.8 -> 29, not floor 28).
+        fs::write(
+            npcs_dir.join("c4_mobius_monsters.json"),
+            r#"[{"selfId": 5198, "template": {"level": 2}, "rewards": {"exp": 7.2, "sp": 2}}]"#,
+        )
+        .unwrap();
+        assert!(verify_gremlin_catalog_and_exp_table(&base).is_ok());
+
+        // Negative control: wrong reward fails loudly.
+        fs::write(
+            npcs_dir.join("c4_mobius_monsters.json"),
+            r#"[{"selfId": 5198, "template": {"level": 1}, "rewards": {"exp": 20.0, "sp": 2}}]"#,
+        )
+        .unwrap();
+        let err = verify_gremlin_catalog_and_exp_table(&base).unwrap_err();
+        assert!(err.contains("20/2"), "unexpected error: {err}");
+        let _ = fs::remove_dir_all(&base);
+    }
 }

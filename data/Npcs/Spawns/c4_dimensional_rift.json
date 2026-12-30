@@ -1,0 +1,3884 @@
+[
+  {
+    "selfId": "rift:dimension_gap_00",
+    "bounds": [
+      {
+        "locX": -112364,
+        "locY": -182829,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -111569,
+        "locY": -182829,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -111569,
+        "locY": -182040,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -112364,
+        "locY": -182040,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1659,
+        "name": "R00 Invader Soldier a",
+        "coords": [],
+        "total": 2,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 1660,
+        "name": "R00 Invader Soldier B",
+        "coords": [],
+        "total": 2,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 1661,
+        "name": "R00 Invader Archer",
+        "coords": [
+          {
+            "locX": -111736,
+            "locY": -182208,
+            "locZ": -6768,
+            "head": 0
+          },
+          {
+            "locX": -112196,
+            "locY": -182208,
+            "locZ": -6768,
+            "head": 0
+          },
+          {
+            "locX": -112206,
+            "locY": -182672,
+            "locZ": -6768,
+            "head": 0
+          },
+          {
+            "locX": -111732,
+            "locY": -182672,
+            "locZ": -6768,
+            "head": 0
+          }
+        ],
+        "total": 4,
+        "respawn": 80,
+        "bias": 0
+      },
+      {
+        "selfId": 12901,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -111971,
+            "locY": -182437,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_01",
+    "bounds": [
+      {
+        "locX": -111471,
+        "locY": -182833,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -110684,
+        "locY": -182833,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -110692,
+        "locY": -182035,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -111480,
+        "locY": -182035,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1662,
+        "name": "R01 Invader Elite a",
+        "coords": [],
+        "total": 3,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 1663,
+        "name": "R01 Invader Shaman",
+        "coords": [],
+        "total": 2,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 1664,
+        "name": "R01 Invader Priest",
+        "coords": [],
+        "total": 3,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 12902,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -111098,
+            "locY": -182451,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_02",
+    "bounds": [
+      {
+        "locX": -110685,
+        "locY": -180957,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -109899,
+        "locY": -180952,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -109896,
+        "locY": -180164,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -110685,
+        "locY": -180164,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1665,
+        "name": "R02 Invader Mage a",
+        "coords": [],
+        "total": 2,
+        "respawn": 86,
+        "bias": 0
+      },
+      {
+        "selfId": 1666,
+        "name": "R02 Invader Martyr",
+        "coords": [],
+        "total": 2,
+        "respawn": 86,
+        "bias": 0
+      },
+      {
+        "selfId": 1667,
+        "name": "R02 Invader Warrior a",
+        "coords": [],
+        "total": 2,
+        "respawn": 86,
+        "bias": 0
+      },
+      {
+        "selfId": 12903,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -110274,
+            "locY": -180570,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_03",
+    "bounds": [
+      {
+        "locX": -109800,
+        "locY": -180947,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -109015,
+        "locY": -180947,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -109015,
+        "locY": -180165,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -109795,
+        "locY": -180165,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1668,
+        "name": "R03 Invader Soldier C",
+        "coords": [],
+        "total": 2,
+        "respawn": 101,
+        "bias": 0
+      },
+      {
+        "selfId": 1669,
+        "name": "R03 Invader Zealot",
+        "coords": [],
+        "total": 2,
+        "respawn": 101,
+        "bias": 0
+      },
+      {
+        "selfId": 1670,
+        "name": "R03 Invader Beserker",
+        "coords": [],
+        "total": 2,
+        "respawn": 101,
+        "bias": 0
+      },
+      {
+        "selfId": 12904,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -109391,
+            "locY": -180543,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_04",
+    "bounds": [
+      {
+        "locX": -114047,
+        "locY": -181963,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -112480,
+        "locY": -181966,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -112480,
+        "locY": -181083,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -114047,
+        "locY": -181072,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1671,
+        "name": "R04 Invader Mimic",
+        "coords": [],
+        "total": 3,
+        "respawn": 82,
+        "bias": 0
+      },
+      {
+        "selfId": 13213,
+        "name": "R04 Invader Box a",
+        "coords": [],
+        "total": 3,
+        "respawn": 82,
+        "bias": 0
+      },
+      {
+        "selfId": 1672,
+        "name": "R04 Invader Elite B",
+        "coords": [],
+        "total": 3,
+        "respawn": 82,
+        "bias": 0
+      },
+      {
+        "selfId": 1673,
+        "name": "R04 Invader Elite C",
+        "coords": [],
+        "total": 3,
+        "respawn": 82,
+        "bias": 0
+      },
+      {
+        "selfId": 12905,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -113276,
+            "locY": -181523,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_05",
+    "bounds": [
+      {
+        "locX": -112355,
+        "locY": -181013,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -110814,
+        "locY": -181007,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -110822,
+        "locY": -180124,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -112363,
+        "locY": -180130,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1674,
+        "name": "R05 Invader Elite D",
+        "coords": [],
+        "total": 4,
+        "respawn": 52,
+        "bias": 0
+      },
+      {
+        "selfId": 1675,
+        "name": "R05 Invader Elite E",
+        "coords": [],
+        "total": 4,
+        "respawn": 52,
+        "bias": 0
+      },
+      {
+        "selfId": 1676,
+        "name": "R05 Invader Warrior B",
+        "coords": [],
+        "total": 4,
+        "respawn": 52,
+        "bias": 0
+      },
+      {
+        "selfId": 12906,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -111564,
+            "locY": -180548,
+            "locZ": -6753,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_06",
+    "bounds": [
+      {
+        "locX": -110564,
+        "locY": -182885,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -109023,
+        "locY": -182879,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -109015,
+        "locY": -181988,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -110556,
+        "locY": -181994,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1677,
+        "name": "R06 Invader Elite F",
+        "coords": [],
+        "total": 4,
+        "respawn": 100,
+        "bias": 0
+      },
+      {
+        "selfId": 1678,
+        "name": "R06 Invader Elite G",
+        "coords": [],
+        "total": 4,
+        "respawn": 100,
+        "bias": 0
+      },
+      {
+        "selfId": 13214,
+        "name": "R06 Invader Box B",
+        "coords": [],
+        "total": 4,
+        "respawn": 100,
+        "bias": 0
+      },
+      {
+        "selfId": 12907,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -109782,
+            "locY": -182443,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_07",
+    "bounds": [
+      {
+        "locX": -112356,
+        "locY": -181964,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -110807,
+        "locY": -181949,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -110798,
+        "locY": -181058,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -112348,
+        "locY": -181073,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1679,
+        "name": "R07 Invader Elite H",
+        "coords": [],
+        "total": 4,
+        "respawn": 137,
+        "bias": 0
+      },
+      {
+        "selfId": 1680,
+        "name": "R07 Invader Elite I",
+        "coords": [],
+        "total": 4,
+        "respawn": 137,
+        "bias": 0
+      },
+      {
+        "selfId": 1681,
+        "name": "R07 Invader Mage B",
+        "coords": [],
+        "total": 4,
+        "respawn": 137,
+        "bias": 0
+      },
+      {
+        "selfId": 12908,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -111571,
+            "locY": -181523,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_08",
+    "bounds": [
+      {
+        "locX": -110687,
+        "locY": -181946,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -109121,
+        "locY": -181940,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -109121,
+        "locY": -181066,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -110687,
+        "locY": -181072,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 10333,
+        "name": "Anakazel",
+        "coords": [],
+        "total": 1,
+        "respawn": 300,
+        "bias": 0
+      },
+      {
+        "selfId": 12909,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -109884,
+            "locY": -181517,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_10",
+    "bounds": [
+      {
+        "locX": -112360,
+        "locY": -180009,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -111577,
+        "locY": -180009,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -111573,
+        "locY": -179224,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -112356,
+        "locY": -179224,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1682,
+        "name": "R10 Invader Soldier a",
+        "coords": [],
+        "total": 2,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 1683,
+        "name": "R10 Invader Soldier B",
+        "coords": [],
+        "total": 2,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 1684,
+        "name": "R10 Invader Archer",
+        "coords": [
+          {
+            "locX": -111735,
+            "locY": -179394,
+            "locZ": -6768,
+            "head": 0
+          },
+          {
+            "locX": -112195,
+            "locY": -179394,
+            "locZ": -6768,
+            "head": 0
+          },
+          {
+            "locX": -112205,
+            "locY": -179858,
+            "locZ": -6768,
+            "head": 0
+          },
+          {
+            "locX": -111731,
+            "locY": -179858,
+            "locZ": -6768,
+            "head": 0
+          }
+        ],
+        "total": 4,
+        "respawn": 80,
+        "bias": 0
+      },
+      {
+        "selfId": 12910,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -111974,
+            "locY": -179611,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_11",
+    "bounds": [
+      {
+        "locX": -111478,
+        "locY": -180009,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -110691,
+        "locY": -180009,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -110691,
+        "locY": -179223,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -111478,
+        "locY": -179223,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1685,
+        "name": "R11 Invader Elite a",
+        "coords": [],
+        "total": 3,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 1686,
+        "name": "R11 Invader Shaman",
+        "coords": [],
+        "total": 2,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 1687,
+        "name": "R11 Invader Priest",
+        "coords": [],
+        "total": 3,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 12911,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -111102,
+            "locY": -179625,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_12",
+    "bounds": [
+      {
+        "locX": -110691,
+        "locY": -178128,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -109902,
+        "locY": -178128,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -109902,
+        "locY": -177344,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -110691,
+        "locY": -177344,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1688,
+        "name": "R12 Invader Mage a",
+        "coords": [],
+        "total": 2,
+        "respawn": 86,
+        "bias": 0
+      },
+      {
+        "selfId": 1689,
+        "name": "R12 Invader Martyr",
+        "coords": [],
+        "total": 2,
+        "respawn": 86,
+        "bias": 0
+      },
+      {
+        "selfId": 1690,
+        "name": "R12 Invader Warrior a",
+        "coords": [],
+        "total": 2,
+        "respawn": 86,
+        "bias": 0
+      },
+      {
+        "selfId": 12912,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -110277,
+            "locY": -177744,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_13",
+    "bounds": [
+      {
+        "locX": -109800,
+        "locY": -178128,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -109019,
+        "locY": -178128,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -109016,
+        "locY": -177343,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -109796,
+        "locY": -177343,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1691,
+        "name": "R13 Invader Soldier C",
+        "coords": [],
+        "total": 2,
+        "respawn": 101,
+        "bias": 0
+      },
+      {
+        "selfId": 1692,
+        "name": "R13 Invader Zealot",
+        "coords": [],
+        "total": 2,
+        "respawn": 101,
+        "bias": 0
+      },
+      {
+        "selfId": 1693,
+        "name": "R13 Invader Beserker",
+        "coords": [],
+        "total": 2,
+        "respawn": 101,
+        "bias": 0
+      },
+      {
+        "selfId": 12913,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -109395,
+            "locY": -177716,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_14",
+    "bounds": [
+      {
+        "locX": -114035,
+        "locY": -179126,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -112479,
+        "locY": -179125,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -112479,
+        "locY": -178248,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -114035,
+        "locY": -178250,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1694,
+        "name": "R14 Invader Mimic",
+        "coords": [],
+        "total": 3,
+        "respawn": 82,
+        "bias": 0
+      },
+      {
+        "selfId": 13215,
+        "name": "R14 Invader Box a",
+        "coords": [],
+        "total": 3,
+        "respawn": 82,
+        "bias": 0
+      },
+      {
+        "selfId": 1695,
+        "name": "R14 Invader Elite B",
+        "coords": [],
+        "total": 3,
+        "respawn": 82,
+        "bias": 0
+      },
+      {
+        "selfId": 1696,
+        "name": "R14 Invader Elite C",
+        "coords": [],
+        "total": 3,
+        "respawn": 82,
+        "bias": 0
+      },
+      {
+        "selfId": 12914,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -113280,
+            "locY": -178697,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_15",
+    "bounds": [
+      {
+        "locX": -112357,
+        "locY": -178179,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -110809,
+        "locY": -178181,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -110805,
+        "locY": -177285,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -112357,
+        "locY": -177284,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1697,
+        "name": "R15 Invader Elite D",
+        "coords": [],
+        "total": 4,
+        "respawn": 52,
+        "bias": 0
+      },
+      {
+        "selfId": 1698,
+        "name": "R15 Invader Elite E",
+        "coords": [],
+        "total": 4,
+        "respawn": 52,
+        "bias": 0
+      },
+      {
+        "selfId": 1699,
+        "name": "R15 Invader Warrior B",
+        "coords": [],
+        "total": 4,
+        "respawn": 52,
+        "bias": 0
+      },
+      {
+        "selfId": 12915,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -111567,
+            "locY": -177721,
+            "locZ": -6753,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_16",
+    "bounds": [
+      {
+        "locX": -110566,
+        "locY": -180061,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -109020,
+        "locY": -180050,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -109015,
+        "locY": -179163,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -110561,
+        "locY": -179174,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1700,
+        "name": "R16 Invader Elite F",
+        "coords": [],
+        "total": 4,
+        "respawn": 100,
+        "bias": 0
+      },
+      {
+        "selfId": 1701,
+        "name": "R16 Invader Elite G",
+        "coords": [],
+        "total": 4,
+        "respawn": 100,
+        "bias": 0
+      },
+      {
+        "selfId": 13216,
+        "name": "R16 Invader Box B",
+        "coords": [],
+        "total": 4,
+        "respawn": 100,
+        "bias": 0
+      },
+      {
+        "selfId": 12916,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -109785,
+            "locY": -179617,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_17",
+    "bounds": [
+      {
+        "locX": -112362,
+        "locY": -179136,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -110802,
+        "locY": -179130,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -110802,
+        "locY": -178240,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -112362,
+        "locY": -178246,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1702,
+        "name": "R17 Invader Elite H",
+        "coords": [],
+        "total": 4,
+        "respawn": 137,
+        "bias": 0
+      },
+      {
+        "selfId": 1703,
+        "name": "R17 Invader Elite I",
+        "coords": [],
+        "total": 4,
+        "respawn": 137,
+        "bias": 0
+      },
+      {
+        "selfId": 1704,
+        "name": "R17 Invader Mage B",
+        "coords": [],
+        "total": 4,
+        "respawn": 137,
+        "bias": 0
+      },
+      {
+        "selfId": 12917,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -111574,
+            "locY": -178697,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_18",
+    "bounds": [
+      {
+        "locX": -110674,
+        "locY": -179131,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -109123,
+        "locY": -179134,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -109127,
+        "locY": -178253,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -110679,
+        "locY": -178250,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 10334,
+        "name": "Anakazel",
+        "coords": [],
+        "total": 1,
+        "respawn": 300,
+        "bias": 0
+      },
+      {
+        "selfId": 12918,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -109888,
+            "locY": -178691,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_20",
+    "bounds": [
+      {
+        "locX": -114257,
+        "locY": -176213,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -113473,
+        "locY": -176213,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -113473,
+        "locY": -175424,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -114257,
+        "locY": -175424,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1705,
+        "name": "R20 Invader Soldier a",
+        "coords": [],
+        "total": 2,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 1706,
+        "name": "R20 Invader Soldier B",
+        "coords": [],
+        "total": 2,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 1707,
+        "name": "R20 Invader Archer",
+        "coords": [
+          {
+            "locX": -113621,
+            "locY": -175597,
+            "locZ": -6768,
+            "head": 0
+          },
+          {
+            "locX": -114081,
+            "locY": -175597,
+            "locZ": -6768,
+            "head": 0
+          },
+          {
+            "locX": -114092,
+            "locY": -176061,
+            "locZ": -6768,
+            "head": 0
+          },
+          {
+            "locX": -113617,
+            "locY": -176061,
+            "locZ": -6768,
+            "head": 0
+          }
+        ],
+        "total": 4,
+        "respawn": 80,
+        "bias": 0
+      },
+      {
+        "selfId": 12919,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -113797,
+            "locY": -175816,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_21",
+    "bounds": [
+      {
+        "locX": -114270,
+        "locY": -175336,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -113471,
+        "locY": -175329,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -113471,
+        "locY": -174534,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -114256,
+        "locY": -174534,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1708,
+        "name": "R21 Invader Elite a",
+        "coords": [],
+        "total": 3,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 1709,
+        "name": "R21 Invader Shaman",
+        "coords": [],
+        "total": 2,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 1710,
+        "name": "R21 Invader Priest",
+        "coords": [],
+        "total": 3,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 12920,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -114077,
+            "locY": -174938,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_22",
+    "bounds": [
+      {
+        "locX": -116140,
+        "locY": -174540,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -115357,
+        "locY": -174540,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -115352,
+        "locY": -173751,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -116135,
+        "locY": -173751,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1711,
+        "name": "R22 Invader Mage a",
+        "coords": [],
+        "total": 2,
+        "respawn": 86,
+        "bias": 0
+      },
+      {
+        "selfId": 1712,
+        "name": "R22 Invader Martyr",
+        "coords": [],
+        "total": 2,
+        "respawn": 86,
+        "bias": 0
+      },
+      {
+        "selfId": 1713,
+        "name": "R22 Invader Warrior a",
+        "coords": [],
+        "total": 2,
+        "respawn": 86,
+        "bias": 0
+      },
+      {
+        "selfId": 12921,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -115705,
+            "locY": -174147,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_23",
+    "bounds": [
+      {
+        "locX": -116139,
+        "locY": -173641,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -115351,
+        "locY": -173646,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -115346,
+        "locY": -172867,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -116129,
+        "locY": -172862,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1714,
+        "name": "R23 Invader Soldier C",
+        "coords": [],
+        "total": 2,
+        "respawn": 101,
+        "bias": 0
+      },
+      {
+        "selfId": 1715,
+        "name": "R23 Invader Zealot",
+        "coords": [],
+        "total": 2,
+        "respawn": 101,
+        "bias": 0
+      },
+      {
+        "selfId": 1716,
+        "name": "R23 Invader Beserker",
+        "coords": [],
+        "total": 2,
+        "respawn": 101,
+        "bias": 0
+      },
+      {
+        "selfId": 12922,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -115681,
+            "locY": -173229,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_24",
+    "bounds": [
+      {
+        "locX": -115232,
+        "locY": -177888,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -114365,
+        "locY": -177895,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -114357,
+        "locY": -176343,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -115224,
+        "locY": -176336,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1717,
+        "name": "R24 Invader Mimic",
+        "coords": [],
+        "total": 3,
+        "respawn": 82,
+        "bias": 0
+      },
+      {
+        "selfId": 13217,
+        "name": "R24 Invader Box a",
+        "coords": [],
+        "total": 3,
+        "respawn": 82,
+        "bias": 0
+      },
+      {
+        "selfId": 1718,
+        "name": "R24 Invader Elite B",
+        "coords": [],
+        "total": 3,
+        "respawn": 82,
+        "bias": 0
+      },
+      {
+        "selfId": 1719,
+        "name": "R24 Invader Elite C",
+        "coords": [],
+        "total": 3,
+        "respawn": 82,
+        "bias": 0
+      },
+      {
+        "selfId": 12923,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -114751,
+            "locY": -177066,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_25",
+    "bounds": [
+      {
+        "locX": -116199,
+        "locY": -176214,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -115304,
+        "locY": -176214,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -115295,
+        "locY": -174655,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -116189,
+        "locY": -174655,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1720,
+        "name": "R25 Invader Elite D",
+        "coords": [],
+        "total": 4,
+        "respawn": 52,
+        "bias": 0
+      },
+      {
+        "selfId": 1721,
+        "name": "R25 Invader Elite E",
+        "coords": [],
+        "total": 4,
+        "respawn": 52,
+        "bias": 0
+      },
+      {
+        "selfId": 1722,
+        "name": "R25 Invader Warrior B",
+        "coords": [],
+        "total": 4,
+        "respawn": 52,
+        "bias": 0
+      },
+      {
+        "selfId": 12924,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -115690,
+            "locY": -175409,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_26",
+    "bounds": [
+      {
+        "locX": -114301,
+        "locY": -174410,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -113431,
+        "locY": -174416,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -113429,
+        "locY": -172872,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -114298,
+        "locY": -172865,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1723,
+        "name": "R26 Invader Elite F",
+        "coords": [],
+        "total": 4,
+        "respawn": 100,
+        "bias": 0
+      },
+      {
+        "selfId": 1724,
+        "name": "R26 Invader Elite G",
+        "coords": [],
+        "total": 4,
+        "respawn": 100,
+        "bias": 0
+      },
+      {
+        "selfId": 13218,
+        "name": "R26 Invader Box B",
+        "coords": [],
+        "total": 4,
+        "respawn": 100,
+        "bias": 0
+      },
+      {
+        "selfId": 12925,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -113805,
+            "locY": -173604,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_27",
+    "bounds": [
+      {
+        "locX": -115245,
+        "locY": -176211,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -114336,
+        "locY": -176211,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -114334,
+        "locY": -174659,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -115242,
+        "locY": -174659,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1725,
+        "name": "R27 Invader Elite H",
+        "coords": [],
+        "total": 4,
+        "respawn": 137,
+        "bias": 0
+      },
+      {
+        "selfId": 1726,
+        "name": "R27 Invader Elite I",
+        "coords": [],
+        "total": 4,
+        "respawn": 137,
+        "bias": 0
+      },
+      {
+        "selfId": 1727,
+        "name": "R27 Invader Mage B",
+        "coords": [],
+        "total": 4,
+        "respawn": 137,
+        "bias": 0
+      },
+      {
+        "selfId": 12926,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -114724,
+            "locY": -175385,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_28",
+    "bounds": [
+      {
+        "locX": -115249,
+        "locY": -174537,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -114349,
+        "locY": -174544,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -114353,
+        "locY": -172987,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -115247,
+        "locY": -172981,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 10335,
+        "name": "Anakazel",
+        "coords": [],
+        "total": 1,
+        "respawn": 300,
+        "bias": 0
+      },
+      {
+        "selfId": 12927,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -114723,
+            "locY": -173724,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_30",
+    "bounds": [
+      {
+        "locX": -118017,
+        "locY": -178148,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -117229,
+        "locY": -178148,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -117224,
+        "locY": -177360,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -118012,
+        "locY": -177360,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1728,
+        "name": "R30 Invader Soldier a",
+        "coords": [],
+        "total": 2,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 1729,
+        "name": "R30 Invader Soldier B",
+        "coords": [],
+        "total": 2,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 1730,
+        "name": "R30 Invader Archer",
+        "coords": [
+          {
+            "locX": -117387,
+            "locY": -177521,
+            "locZ": -6768,
+            "head": 0
+          },
+          {
+            "locX": -117847,
+            "locY": -177521,
+            "locZ": -6768,
+            "head": 0
+          },
+          {
+            "locX": -117858,
+            "locY": -177985,
+            "locZ": -6768,
+            "head": 0
+          },
+          {
+            "locX": -117383,
+            "locY": -177985,
+            "locZ": -6768,
+            "head": 0
+          }
+        ],
+        "total": 4,
+        "respawn": 80,
+        "bias": 0
+      },
+      {
+        "selfId": 12928,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -117634,
+            "locY": -177784,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_31",
+    "bounds": [
+      {
+        "locX": -118897,
+        "locY": -178146,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -118119,
+        "locY": -178146,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -118114,
+        "locY": -177362,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -118892,
+        "locY": -177362,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1731,
+        "name": "R31 Invader Elite a",
+        "coords": [],
+        "total": 3,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 1732,
+        "name": "R31 Invader Shaman",
+        "coords": [],
+        "total": 2,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 1733,
+        "name": "R31 Invader Priest",
+        "coords": [],
+        "total": 3,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 12929,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -118465,
+            "locY": -177758,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_32",
+    "bounds": [
+      {
+        "locX": -119691,
+        "locY": -180019,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -118904,
+        "locY": -180023,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -118904,
+        "locY": -179245,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -119691,
+        "locY": -179241,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1734,
+        "name": "R32 Invader Mage a",
+        "coords": [],
+        "total": 2,
+        "respawn": 86,
+        "bias": 0
+      },
+      {
+        "selfId": 1735,
+        "name": "R32 Invader Martyr",
+        "coords": [],
+        "total": 2,
+        "respawn": 86,
+        "bias": 0
+      },
+      {
+        "selfId": 1736,
+        "name": "R32 Invader Warrior a",
+        "coords": [],
+        "total": 2,
+        "respawn": 86,
+        "bias": 0
+      },
+      {
+        "selfId": 12930,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -119262,
+            "locY": -179660,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_33",
+    "bounds": [
+      {
+        "locX": -120573,
+        "locY": -180029,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -119786,
+        "locY": -180025,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -119786,
+        "locY": -179239,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -120573,
+        "locY": -179243,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1737,
+        "name": "R33 Invader Soldier C",
+        "coords": [],
+        "total": 2,
+        "respawn": 101,
+        "bias": 0
+      },
+      {
+        "selfId": 1738,
+        "name": "R33 Invader Zealot",
+        "coords": [],
+        "total": 2,
+        "respawn": 101,
+        "bias": 0
+      },
+      {
+        "selfId": 1739,
+        "name": "R33 Invader Beserker",
+        "coords": [],
+        "total": 2,
+        "respawn": 101,
+        "bias": 0
+      },
+      {
+        "selfId": 12931,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -120151,
+            "locY": -179668,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_34",
+    "bounds": [
+      {
+        "locX": -117107,
+        "locY": -179126,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -115553,
+        "locY": -179122,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -115548,
+        "locY": -178250,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -117103,
+        "locY": -178255,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1740,
+        "name": "R34 Invader Mimic",
+        "coords": [],
+        "total": 3,
+        "respawn": 82,
+        "bias": 0
+      },
+      {
+        "selfId": 13219,
+        "name": "R34 Invader Box a",
+        "coords": [],
+        "total": 3,
+        "respawn": 82,
+        "bias": 0
+      },
+      {
+        "selfId": 1741,
+        "name": "R34 Invader Elite B",
+        "coords": [],
+        "total": 3,
+        "respawn": 82,
+        "bias": 0
+      },
+      {
+        "selfId": 1742,
+        "name": "R34 Invader Elite C",
+        "coords": [],
+        "total": 3,
+        "respawn": 82,
+        "bias": 0
+      },
+      {
+        "selfId": 12932,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -116326,
+            "locY": -178729,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_35",
+    "bounds": [
+      {
+        "locX": -118779,
+        "locY": -180077,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -117228,
+        "locY": -180073,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -117228,
+        "locY": -179184,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -118779,
+        "locY": -179188,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1743,
+        "name": "R35 Invader Elite D",
+        "coords": [],
+        "total": 4,
+        "respawn": 52,
+        "bias": 0
+      },
+      {
+        "selfId": 1744,
+        "name": "R35 Invader Elite E",
+        "coords": [],
+        "total": 4,
+        "respawn": 52,
+        "bias": 0
+      },
+      {
+        "selfId": 1745,
+        "name": "R35 Invader Warrior B",
+        "coords": [],
+        "total": 4,
+        "respawn": 52,
+        "bias": 0
+      },
+      {
+        "selfId": 12933,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -117973,
+            "locY": -179667,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_36",
+    "bounds": [
+      {
+        "locX": -120566,
+        "locY": -178186,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -119017,
+        "locY": -178186,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -119022,
+        "locY": -177315,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -120571,
+        "locY": -177315,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1746,
+        "name": "R36 Invader Elite F",
+        "coords": [],
+        "total": 4,
+        "respawn": 100,
+        "bias": 0
+      },
+      {
+        "selfId": 1747,
+        "name": "R36 Invader Elite G",
+        "coords": [],
+        "total": 4,
+        "respawn": 100,
+        "bias": 0
+      },
+      {
+        "selfId": 13220,
+        "name": "R36 Invader Box B",
+        "coords": [],
+        "total": 4,
+        "respawn": 100,
+        "bias": 0
+      },
+      {
+        "selfId": 12934,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -119753,
+            "locY": -177759,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_37",
+    "bounds": [
+      {
+        "locX": -118783,
+        "locY": -179123,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -117234,
+        "locY": -179123,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -117229,
+        "locY": -178241,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -118778,
+        "locY": -178241,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1748,
+        "name": "R37 Invader Elite H",
+        "coords": [],
+        "total": 4,
+        "respawn": 137,
+        "bias": 0
+      },
+      {
+        "selfId": 1749,
+        "name": "R37 Invader Elite I",
+        "coords": [],
+        "total": 4,
+        "respawn": 137,
+        "bias": 0
+      },
+      {
+        "selfId": 1750,
+        "name": "R37 Invader Mage B",
+        "coords": [],
+        "total": 4,
+        "respawn": 137,
+        "bias": 0
+      },
+      {
+        "selfId": 12935,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -117976,
+            "locY": -178724,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_38",
+    "bounds": [
+      {
+        "locX": -120458,
+        "locY": -179128,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -118904,
+        "locY": -179128,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -118914,
+        "locY": -178239,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -120469,
+        "locY": -178239,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 10336,
+        "name": "Anakazel",
+        "coords": [],
+        "total": 1,
+        "respawn": 300,
+        "bias": 0
+      },
+      {
+        "selfId": 12936,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -119679,
+            "locY": -178707,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_40",
+    "bounds": [
+      {
+        "locX": -118016,
+        "locY": -180965,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -117227,
+        "locY": -180969,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -117227,
+        "locY": -180186,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -118016,
+        "locY": -180182,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1751,
+        "name": "R40 Invader Soldier a",
+        "coords": [],
+        "total": 2,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 1752,
+        "name": "R40 Invader Soldier B",
+        "coords": [],
+        "total": 2,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 1753,
+        "name": "R40 Invader Archer",
+        "coords": [
+          {
+            "locX": -117378,
+            "locY": -180352,
+            "locZ": -6768,
+            "head": 0
+          },
+          {
+            "locX": -117838,
+            "locY": -180352,
+            "locZ": -6768,
+            "head": 0
+          },
+          {
+            "locX": -117849,
+            "locY": -180816,
+            "locZ": -6768,
+            "head": 0
+          },
+          {
+            "locX": -117374,
+            "locY": -180816,
+            "locZ": -6768,
+            "head": 0
+          }
+        ],
+        "total": 4,
+        "respawn": 80,
+        "bias": 0
+      },
+      {
+        "selfId": 12937,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -117676,
+            "locY": -180613,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_41",
+    "bounds": [
+      {
+        "locX": -118901,
+        "locY": -180972,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -118117,
+        "locY": -180972,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -118108,
+        "locY": -180180,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -118901,
+        "locY": -180180,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1754,
+        "name": "R41 Invader Elite a",
+        "coords": [],
+        "total": 3,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 1755,
+        "name": "R41 Invader Shaman",
+        "coords": [],
+        "total": 2,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 1756,
+        "name": "R41 Invader Priest",
+        "coords": [],
+        "total": 3,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 12938,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -118506,
+            "locY": -180587,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_42",
+    "bounds": [
+      {
+        "locX": -119686,
+        "locY": -182850,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -118907,
+        "locY": -182850,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -118907,
+        "locY": -182069,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -119686,
+        "locY": -182069,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1757,
+        "name": "R42 Invader Mage a",
+        "coords": [],
+        "total": 2,
+        "respawn": 86,
+        "bias": 0
+      },
+      {
+        "selfId": 1758,
+        "name": "R42 Invader Martyr",
+        "coords": [],
+        "total": 2,
+        "respawn": 86,
+        "bias": 0
+      },
+      {
+        "selfId": 1759,
+        "name": "R42 Invader Warrior a",
+        "coords": [],
+        "total": 2,
+        "respawn": 86,
+        "bias": 0
+      },
+      {
+        "selfId": 12939,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -119304,
+            "locY": -182488,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_43",
+    "bounds": [
+      {
+        "locX": -120571,
+        "locY": -182844,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -119783,
+        "locY": -182848,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -119788,
+        "locY": -182067,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -120576,
+        "locY": -182062,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1760,
+        "name": "R43 Invader Soldier C",
+        "coords": [],
+        "total": 2,
+        "respawn": 101,
+        "bias": 0
+      },
+      {
+        "selfId": 1761,
+        "name": "R43 Invader Zealot",
+        "coords": [],
+        "total": 2,
+        "respawn": 101,
+        "bias": 0
+      },
+      {
+        "selfId": 1762,
+        "name": "R43 Invader Beserker",
+        "coords": [],
+        "total": 2,
+        "respawn": 101,
+        "bias": 0
+      },
+      {
+        "selfId": 12940,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -120193,
+            "locY": -182497,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_44",
+    "bounds": [
+      {
+        "locX": -117116,
+        "locY": -181946,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -115552,
+        "locY": -181946,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -115542,
+        "locY": -181059,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -117106,
+        "locY": -181059,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1763,
+        "name": "R44 Invader Mimic",
+        "coords": [],
+        "total": 3,
+        "respawn": 82,
+        "bias": 0
+      },
+      {
+        "selfId": 13221,
+        "name": "R44 Invader Box a",
+        "coords": [],
+        "total": 3,
+        "respawn": 82,
+        "bias": 0
+      },
+      {
+        "selfId": 1764,
+        "name": "R44 Invader Elite B",
+        "coords": [],
+        "total": 3,
+        "respawn": 82,
+        "bias": 0
+      },
+      {
+        "selfId": 1765,
+        "name": "R44 Invader Elite C",
+        "coords": [],
+        "total": 3,
+        "respawn": 82,
+        "bias": 0
+      },
+      {
+        "selfId": 12941,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -116367,
+            "locY": -181558,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_45",
+    "bounds": [
+      {
+        "locX": -118780,
+        "locY": -182914,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -117231,
+        "locY": -182909,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -117226,
+        "locY": -182013,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -118775,
+        "locY": -182018,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1766,
+        "name": "R45 Invader Elite D",
+        "coords": [],
+        "total": 4,
+        "respawn": 52,
+        "bias": 0
+      },
+      {
+        "selfId": 1767,
+        "name": "R45 Invader Elite E",
+        "coords": [],
+        "total": 4,
+        "respawn": 52,
+        "bias": 0
+      },
+      {
+        "selfId": 1768,
+        "name": "R45 Invader Warrior B",
+        "coords": [],
+        "total": 4,
+        "respawn": 52,
+        "bias": 0
+      },
+      {
+        "selfId": 12942,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -118015,
+            "locY": -182496,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_46",
+    "bounds": [
+      {
+        "locX": -120565,
+        "locY": -181031,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -119021,
+        "locY": -181031,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -119026,
+        "locY": -180134,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -120570,
+        "locY": -180134,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1769,
+        "name": "R46 Invader Elite F",
+        "coords": [],
+        "total": 4,
+        "respawn": 100,
+        "bias": 0
+      },
+      {
+        "selfId": 1770,
+        "name": "R46 Invader Elite G",
+        "coords": [],
+        "total": 4,
+        "respawn": 100,
+        "bias": 0
+      },
+      {
+        "selfId": 13222,
+        "name": "R46 Invader Box B",
+        "coords": [],
+        "total": 4,
+        "respawn": 100,
+        "bias": 0
+      },
+      {
+        "selfId": 12943,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -119795,
+            "locY": -180588,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_47",
+    "bounds": [
+      {
+        "locX": -118782,
+        "locY": -181947,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -117223,
+        "locY": -181947,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -117223,
+        "locY": -181060,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -118782,
+        "locY": -181060,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1771,
+        "name": "R47 Invader Elite H",
+        "coords": [],
+        "total": 4,
+        "respawn": 137,
+        "bias": 0
+      },
+      {
+        "selfId": 1772,
+        "name": "R47 Invader Elite I",
+        "coords": [],
+        "total": 4,
+        "respawn": 137,
+        "bias": 0
+      },
+      {
+        "selfId": 1773,
+        "name": "R47 Invader Mage B",
+        "coords": [],
+        "total": 4,
+        "respawn": 137,
+        "bias": 0
+      },
+      {
+        "selfId": 12944,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -118017,
+            "locY": -181553,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_48",
+    "bounds": [
+      {
+        "locX": -120458,
+        "locY": -181940,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -118899,
+        "locY": -181940,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -118899,
+        "locY": -181063,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -120448,
+        "locY": -181058,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 10337,
+        "name": "Anakazel",
+        "coords": [],
+        "total": 1,
+        "respawn": 300,
+        "bias": 0
+      },
+      {
+        "selfId": 12945,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -119720,
+            "locY": -181536,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_50",
+    "bounds": [
+      {
+        "locX": -116118,
+        "locY": -184769,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -115334,
+        "locY": -184769,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -115328,
+        "locY": -183986,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -116112,
+        "locY": -183986,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1774,
+        "name": "R50 Invader Soldier a",
+        "coords": [],
+        "total": 2,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 1775,
+        "name": "R50 Invader Soldier B",
+        "coords": [],
+        "total": 2,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 1776,
+        "name": "R50 Invader Archer",
+        "coords": [
+          {
+            "locX": -115481,
+            "locY": -184147,
+            "locZ": -6768,
+            "head": 0
+          },
+          {
+            "locX": -115941,
+            "locY": -184147,
+            "locZ": -6768,
+            "head": 0
+          },
+          {
+            "locX": -115952,
+            "locY": -184611,
+            "locZ": -6768,
+            "head": 0
+          },
+          {
+            "locX": -115477,
+            "locY": -184611,
+            "locZ": -6768,
+            "head": 0
+          }
+        ],
+        "total": 4,
+        "respawn": 80,
+        "bias": 0
+      },
+      {
+        "selfId": 12946,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -115720,
+            "locY": -184407,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_51",
+    "bounds": [
+      {
+        "locX": -116121,
+        "locY": -185652,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -115337,
+        "locY": -185658,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -115332,
+        "locY": -184875,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -116115,
+        "locY": -184869,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1777,
+        "name": "R51 Invader Elite a",
+        "coords": [],
+        "total": 3,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 1778,
+        "name": "R51 Invader Shaman",
+        "coords": [],
+        "total": 2,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 1779,
+        "name": "R51 Invader Priest",
+        "coords": [],
+        "total": 3,
+        "respawn": 90,
+        "bias": 0
+      },
+      {
+        "selfId": 12947,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -115714,
+            "locY": -185264,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_52",
+    "bounds": [
+      {
+        "locX": -114239,
+        "locY": -186443,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -113455,
+        "locY": -186443,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -113449,
+        "locY": -185654,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -114239,
+        "locY": -185654,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1780,
+        "name": "R52 Invader Mage a",
+        "coords": [],
+        "total": 2,
+        "respawn": 86,
+        "bias": 0
+      },
+      {
+        "selfId": 1781,
+        "name": "R52 Invader Martyr",
+        "coords": [],
+        "total": 2,
+        "respawn": 86,
+        "bias": 0
+      },
+      {
+        "selfId": 1782,
+        "name": "R52 Invader Warrior a",
+        "coords": [],
+        "total": 2,
+        "respawn": 86,
+        "bias": 0
+      },
+      {
+        "selfId": 12948,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -113830,
+            "locY": -186056,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_53",
+    "bounds": [
+      {
+        "locX": -114239,
+        "locY": -187326,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -113455,
+        "locY": -187326,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -113449,
+        "locY": -186543,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -114233,
+        "locY": -186537,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1783,
+        "name": "R53 Invader Soldier C",
+        "coords": [],
+        "total": 2,
+        "respawn": 101,
+        "bias": 0
+      },
+      {
+        "selfId": 1784,
+        "name": "R53 Invader Zealot",
+        "coords": [],
+        "total": 2,
+        "respawn": 101,
+        "bias": 0
+      },
+      {
+        "selfId": 1785,
+        "name": "R53 Invader Beserker",
+        "coords": [],
+        "total": 2,
+        "respawn": 101,
+        "bias": 0
+      },
+      {
+        "selfId": 12949,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -113828,
+            "locY": -186929,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_54",
+    "bounds": [
+      {
+        "locX": -115253,
+        "locY": -183858,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -114352,
+        "locY": -183858,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -114349,
+        "locY": -182312,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -115250,
+        "locY": -182312,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1786,
+        "name": "R54 Invader Mimic",
+        "coords": [],
+        "total": 3,
+        "respawn": 82,
+        "bias": 0
+      },
+      {
+        "selfId": 13223,
+        "name": "R54 Invader Box a",
+        "coords": [],
+        "total": 3,
+        "respawn": 82,
+        "bias": 0
+      },
+      {
+        "selfId": 1787,
+        "name": "R54 Invader Elite B",
+        "coords": [],
+        "total": 3,
+        "respawn": 82,
+        "bias": 0
+      },
+      {
+        "selfId": 1788,
+        "name": "R54 Invader Elite C",
+        "coords": [],
+        "total": 3,
+        "respawn": 82,
+        "bias": 0
+      },
+      {
+        "selfId": 12950,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -114797,
+            "locY": -183022,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_55",
+    "bounds": [
+      {
+        "locX": -114265,
+        "locY": -185530,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -113405,
+        "locY": -185530,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -113412,
+        "locY": -183994,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -114272,
+        "locY": -183994,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1789,
+        "name": "R55 Invader Elite D",
+        "coords": [],
+        "total": 4,
+        "respawn": 52,
+        "bias": 0
+      },
+      {
+        "selfId": 1790,
+        "name": "R55 Invader Elite E",
+        "coords": [],
+        "total": 4,
+        "respawn": 52,
+        "bias": 0
+      },
+      {
+        "selfId": 1791,
+        "name": "R55 Invader Warrior B",
+        "coords": [],
+        "total": 4,
+        "respawn": 52,
+        "bias": 0
+      },
+      {
+        "selfId": 12951,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -113868,
+            "locY": -184724,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_56",
+    "bounds": [
+      {
+        "locX": -116171,
+        "locY": -187324,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -115287,
+        "locY": -187324,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -115290,
+        "locY": -185781,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -116174,
+        "locY": -185781,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1792,
+        "name": "R56 Invader Elite F",
+        "coords": [],
+        "total": 4,
+        "respawn": 100,
+        "bias": 0
+      },
+      {
+        "selfId": 1793,
+        "name": "R56 Invader Elite G",
+        "coords": [],
+        "total": 4,
+        "respawn": 100,
+        "bias": 0
+      },
+      {
+        "selfId": 13224,
+        "name": "R56 Invader Box B",
+        "coords": [],
+        "total": 4,
+        "respawn": 100,
+        "bias": 0
+      },
+      {
+        "selfId": 12952,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -115704,
+            "locY": -186503,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_57",
+    "bounds": [
+      {
+        "locX": -115245,
+        "locY": -185540,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -114345,
+        "locY": -185540,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -114342,
+        "locY": -183983,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -115243,
+        "locY": -183983,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 1794,
+        "name": "R57 Invader Elite H",
+        "coords": [],
+        "total": 4,
+        "respawn": 137,
+        "bias": 0
+      },
+      {
+        "selfId": 1795,
+        "name": "R57 Invader Elite I",
+        "coords": [],
+        "total": 4,
+        "respawn": 137,
+        "bias": 0
+      },
+      {
+        "selfId": 1796,
+        "name": "R57 Invader Mage B",
+        "coords": [],
+        "total": 4,
+        "respawn": 137,
+        "bias": 0
+      },
+      {
+        "selfId": 12953,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -114815,
+            "locY": -184706,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "rift:dimension_gap_58",
+    "bounds": [
+      {
+        "locX": -115228,
+        "locY": -187212,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -114357,
+        "locY": -187212,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -114360,
+        "locY": -185664,
+        "minZ": -6786,
+        "maxZ": -6586
+      },
+      {
+        "locX": -115232,
+        "locY": -185664,
+        "minZ": -6786,
+        "maxZ": -6586
+      }
+    ],
+    "spawns": [
+      {
+        "selfId": 10338,
+        "name": "Anakazel",
+        "coords": [],
+        "total": 1,
+        "respawn": 300,
+        "bias": 0
+      },
+      {
+        "selfId": 12954,
+        "name": "Dimension Keeper",
+        "coords": [
+          {
+            "locX": -114803,
+            "locY": -186399,
+            "locZ": -6755,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  }
+]

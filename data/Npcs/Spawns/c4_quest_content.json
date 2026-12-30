@@ -263,9 +263,9 @@
         "name": "Dimension Keeper",
         "coords": [
           {
-            "locX": 78042,
-            "locY": 78340,
-            "locZ": -5128,
+            "locX": 77843,
+            "locY": 78105,
+            "locZ": -5120,
             "head": 16000
           }
         ],
@@ -383,9 +383,9 @@
         "name": "Dimension Keeper",
         "coords": [
           {
-            "locX": 113865,
-            "locY": 84479,
-            "locZ": -6545,
+            "locX": 114059,
+            "locY": 84247,
+            "locZ": -6567,
             "head": 16000
           }
         ],
@@ -416,7 +416,7 @@
             "head": 0
           }
         ],
-        "total": 1,
+        "total": 3,
         "respawn": 60,
         "bias": 0
       },
@@ -485,10 +485,10 @@
         "name": "Nameless Soul",
         "coords": [
           {
-            "locX": 183338,
-            "locY": -80844,
-            "locZ": -5320,
-            "head": 0
+            "locX": 178292,
+            "locY": -85577,
+            "locZ": -7200,
+            "head": 16256
           }
         ],
         "total": 1,
@@ -500,10 +500,10 @@
         "name": "Altar of Saints",
         "coords": [
           {
-            "locX": 79696,
-            "locY": -84196,
-            "locZ": -3468,
-            "head": 0
+            "locX": 76656,
+            "locY": -76416,
+            "locZ": -3602,
+            "head": 30000
           }
         ],
         "total": 1,
@@ -515,10 +515,10 @@
         "name": "Altar of Saints",
         "coords": [
           {
-            "locX": 79084,
-            "locY": -84012,
-            "locZ": -3468,
-            "head": 0
+            "locX": 97264,
+            "locY": -90784,
+            "locZ": -2786,
+            "head": 23000
           }
         ],
         "total": 1,
@@ -530,10 +530,10 @@
         "name": "Altar of Saints",
         "coords": [
           {
-            "locX": 80148,
-            "locY": -84828,
-            "locZ": -3468,
-            "head": 0
+            "locX": 73648,
+            "locY": -92368,
+            "locZ": -3228,
+            "head": 9000
           }
         ],
         "total": 1,
@@ -545,10 +545,10 @@
         "name": "Altar of Saints",
         "coords": [
           {
-            "locX": 79817,
-            "locY": -83878,
-            "locZ": -3592,
-            "head": 0
+            "locX": 91744,
+            "locY": -75824,
+            "locZ": -3634,
+            "head": 33000
           }
         ],
         "total": 1,
@@ -575,10 +575,10 @@
         "name": "Evil Altar",
         "coords": [
           {
-            "locX": 78520,
-            "locY": -75860,
-            "locZ": -4488,
-            "head": 0
+            "locX": 95516,
+            "locY": -87328,
+            "locZ": -3813,
+            "head": 12000
           }
         ],
         "total": 1,
@@ -605,9 +605,9 @@
         "name": "Evil Altar",
         "coords": [
           {
-            "locX": 95350,
-            "locY": -87240,
-            "locZ": -3816,
+            "locX": 78416,
+            "locY": -75808,
+            "locZ": -4485,
             "head": 0
           }
         ],
@@ -650,10 +650,10 @@
         "name": "Tunatun",
         "coords": [
           {
-            "locX": 58414,
-            "locY": -78043,
-            "locZ": -3300,
-            "head": 0
+            "locX": 53712,
+            "locY": -83936,
+            "locZ": -2728,
+            "head": 24000
           }
         ],
         "total": 1,
@@ -665,10 +665,10 @@
         "name": "Ghost of Adventurer",
         "coords": [
           {
-            "locX": 183293,
-            "locY": -80595,
-            "locZ": -5217,
-            "head": 0
+            "locX": 181611,
+            "locY": -75293,
+            "locZ": -2728,
+            "head": 39536
           }
         ],
         "total": 1,
@@ -680,10 +680,10 @@
         "name": "Abercrombie",
         "coords": [
           {
-            "locX": 70006,
-            "locY": -49902,
-            "locZ": -3251,
-            "head": 0
+            "locX": 69348,
+            "locY": -50408,
+            "locZ": -3288,
+            "head": 10000
           }
         ],
         "total": 1,
@@ -695,9 +695,9 @@
         "name": "Mist",
         "coords": [
           {
-            "locX": 150566,
-            "locY": -109550,
-            "locZ": -2672,
+            "locX": 145232,
+            "locY": -104736,
+            "locZ": -3681,
             "head": 0
           }
         ],
@@ -710,9 +710,9 @@
         "name": "Forgotten Monument",
         "coords": [
           {
-            "locX": 71784,
-            "locY": -50659,
-            "locZ": -2989,
+            "locX": 72196,
+            "locY": -55720,
+            "locZ": -3144,
             "head": 0
           }
         ],
@@ -725,9 +725,9 @@
         "name": "Forgotten Monument",
         "coords": [
           {
-            "locX": 71456,
-            "locY": -51543,
-            "locZ": -2989,
+            "locX": 77184,
+            "locY": -44064,
+            "locZ": -3264,
             "head": 0
           }
         ],
@@ -740,9 +740,9 @@
         "name": "Forgotten Monument",
         "coords": [
           {
-            "locX": 71416,
-            "locY": -51586,
-            "locZ": -3147,
+            "locX": 78832,
+            "locY": -61536,
+            "locZ": -2308,
             "head": 0
           }
         ],
@@ -755,9 +755,9 @@
         "name": "Forgotten Monument",
         "coords": [
           {
-            "locX": 81345,
-            "locY": -53085,
-            "locZ": -2608,
+            "locX": 91856,
+            "locY": -52340,
+            "locZ": -2636,
             "head": 0
           }
         ],
@@ -770,9 +770,9 @@
         "name": "Corpse of Dwarf",
         "coords": [
           {
-            "locX": 71200,
-            "locY": -51200,
-            "locZ": -2989,
+            "locX": 83168,
+            "locY": -54320,
+            "locZ": -2328,
             "head": 0
           }
         ],
@@ -785,9 +785,39 @@
         "name": "Miki the Cat",
         "coords": [
           {
-            "locX": 42006,
-            "locY": 208234,
-            "locZ": -3756,
+            "locX": 44208,
+            "locY": 206560,
+            "locZ": -3760,
+            "head": 26000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8148,
+        "name": "Pirates T Chest",
+        "coords": [
+          {
+            "locX": 106354,
+            "locY": 197181,
+            "locZ": -4200,
+            "head": 48000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 394,
+        "name": "Crimson Tarantula",
+        "coords": [
+          {
+            "locX": 142732,
+            "locY": -201600,
+            "locZ": -3500,
             "head": 0
           }
         ],

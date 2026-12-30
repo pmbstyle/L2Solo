@@ -4597,17 +4597,18 @@
       "expected": {
         "pvpProperties": {
           "MinKarma": 240,
-          "MaxKarma": 10000,
-          "XPDivider": 260,
+          "MaxKarma": 14400,
+          "KarmaWashDivisor": 15,
+          "KarmaWashLevelTableSize": 80,
           "PvPVsPvPTime": 20000,
           "PvPFlagBlinkTime": 5000,
           "MinimumPKRequiredToDrop": 6
         },
         "ratesProperties": {
           "KarmaDropLimit": 5,
-          "KarmaRateDrop": 70,
-          "KarmaRateDropItem": 50,
-          "KarmaRateDropEquip": 40,
+          "KarmaRateDrop": 100,
+          "KarmaRateDropItem": 30,
+          "KarmaRateDropEquip": 30,
           "KarmaRateDropEquipWeapon": 10
         },
         "altSettings": {

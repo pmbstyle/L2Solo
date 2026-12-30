@@ -4956,7 +4956,7 @@
       "ruleId": "aggro.spawn_grace",
       "domain": "D4",
       "shard": "D4",
-      "title": "10-second spawn aggro grace for attackable NPCs",
+      "title": "Discrete 3-to-7-second spawn aggro grace for attackable NPCs",
       "currentLeanStatus": "proven",
       "currentClassification": "proven",
       "currentRefinementStatus": "none",
@@ -4969,7 +4969,7 @@
       "owner": "spec-d4d5",
       "justification": "Target A: full 10 s grace predicate iff + boot boundary proved; the 1 Hz arming sweep is runtime-owned and vector-pinned; no rule-level runtime handoff recorded for the predicate.",
       "leanSpecModule": "formal/c4-spec/C4Spec/WorldRules.lean",
-      "leanTheoremCount": 4,
+      "leanTheoremCount": 9,
       "refinementModule": null,
       "refinementTheoremCount": 0
     },

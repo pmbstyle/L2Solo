@@ -364,6 +364,28 @@ pub(super) fn broadcast_to_npc_viewers(
     let _ = sent_extra;
 }
 
+/// Broadcasts `payload` to all players in `known_actors` (excluding `conn_id` itself).
+pub(super) fn broadcast_to_viewers(
+    state: &mut WorldState,
+    conn_id: u64,
+    payload: &[u8],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let neighbors_len = if let Some(s) = state.sessions.get(&conn_id) {
+        state.aoi_arrived_actors.clear();
+        state.aoi_arrived_actors.extend(s.known_actors.iter().copied());
+        state.aoi_arrived_actors.len()
+    } else {
+        0
+    };
+    for i in 0..neighbors_len {
+        let other_id = state.aoi_arrived_actors[i];
+        if let Some(&other_conn) = state.char_to_conn.get(&other_id) {
+            queue_send(&mut state.sessions, other_conn, payload, outbound);
+        }
+    }
+}
+
 /// Broadcasts `payload` to the session at `conn_id` and all players in `known_actors`.
 pub(super) fn broadcast_to_player_and_viewers(
     state: &mut WorldState,

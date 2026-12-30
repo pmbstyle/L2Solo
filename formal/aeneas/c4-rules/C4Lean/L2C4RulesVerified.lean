@@ -85,7 +85,7 @@ def DEFAULT_PERFECT_SHIELD_BLOCK_RATE_PCT : Std.U32 := 5#u32
     Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 29:0-29:54
     Visibility: public -/
 @[global_simps, irreducible]
-def FIGHTER_WEAPON_ENCHANT_CHANCE_PCT : Std.U32 := 66#u32
+def FIGHTER_WEAPON_ENCHANT_CHANCE_PCT : Std.U32 := 70#u32
 
 /-- [l2_c4_rules_verified::MAGE_WEAPON_ENCHANT_CHANCE_PCT]
     Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 30:0-30:51
@@ -94,15 +94,15 @@ def FIGHTER_WEAPON_ENCHANT_CHANCE_PCT : Std.U32 := 66#u32
 def MAGE_WEAPON_ENCHANT_CHANCE_PCT : Std.U32 := 40#u32
 
 /-- [l2_c4_rules_verified::ARMOR_ENCHANT_CHANCE_PCT]
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 33:0-33:45
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 34:0-34:45
     Visibility: public -/
-@[global_simps, irreducible] def ARMOR_ENCHANT_CHANCE_PCT : Std.U32 := 52#u32
+@[global_simps, irreducible] def ARMOR_ENCHANT_CHANCE_PCT : Std.U32 := 67#u32
 
 /-- [l2_c4_rules_verified::ACCESSORY_ENCHANT_CHANCE_PCT]
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 34:0-34:49
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 35:0-35:49
     Visibility: public -/
 @[global_simps, irreducible]
-def ACCESSORY_ENCHANT_CHANCE_PCT : Std.U32 := 54#u32
+def ACCESSORY_ENCHANT_CHANCE_PCT : Std.U32 := 67#u32
 
 /-- [l2_c4_rules_verified::RAID_CURSE_MAX_LEVEL_DIFF]
     Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 37:0-37:45
@@ -368,7 +368,7 @@ def clamp_enchant_bonus_i32 (value : Std.I64) : Result Std.I32 := do
   else ok (IScalar.cast .I32 value)
 
 /-- [l2_c4_rules_verified::weapon_enchant_patk_bonus]:
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 188:0-204:1
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 191:0-221:1
     Visibility: public -/
 def weapon_enchant_patk_bonus
   (grade_id : Std.U8) (weapon_class : Std.U8) (enchant_level : Std.I32) :
@@ -377,25 +377,38 @@ def weapon_enchant_patk_bonus
   if enchant_level <= 0#i32
   then ok 0#i32
   else
-    let base_per_step ←
-      match grade_id with
-      | 5#uscalar => ok 5#i32
-      | 4#uscalar => ok 4#i32
-      | 3#uscalar => ok 3#i32
-      | 2#uscalar => ok 3#i32
-      | _ => ok 2#i32
     let per_step ←
       match weapon_class with
-      | 2#uscalar => base_per_step * 2#i32
-      | 1#uscalar => base_per_step + 1#i32
-      | _ => ok base_per_step
+      | 2#uscalar =>
+        match grade_id with
+        | 5#uscalar => ok 10#i64
+        | 4#uscalar => ok 8#i64
+        | 3#uscalar => ok 6#i64
+        | 2#uscalar => ok 6#i64
+        | 1#uscalar => ok 4#i64
+        | _ => ok 0#i64
+      | 1#uscalar =>
+        match grade_id with
+        | 5#uscalar => ok 6#i64
+        | 4#uscalar => ok 5#i64
+        | 3#uscalar => ok 4#i64
+        | 2#uscalar => ok 4#i64
+        | 1#uscalar => ok 2#i64
+        | _ => ok 0#i64
+      | _ =>
+        match grade_id with
+        | 5#uscalar => ok 5#i64
+        | 4#uscalar => ok 4#i64
+        | 3#uscalar => ok 3#i64
+        | 2#uscalar => ok 3#i64
+        | 1#uscalar => ok 2#i64
+        | _ => ok 0#i64
     let i ← enchant_bonus_steps enchant_level 2#i64
-    let i1 ← lift (IScalar.cast .I64 per_step)
-    let i2 ← i * i1
-    clamp_enchant_bonus_i32 i2
+    let i1 ← i * per_step
+    clamp_enchant_bonus_i32 i1
 
 /-- [l2_c4_rules_verified::weapon_enchant_matk_bonus]:
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 208:0-218:1
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 225:0-237:1
     Visibility: public -/
 def weapon_enchant_matk_bonus
   (grade_id : Std.U8) (enchant_level : Std.I32) : Result Std.I32 := do
@@ -408,7 +421,8 @@ def weapon_enchant_matk_bonus
       | 4#uscalar => ok 3#i64
       | 3#uscalar => ok 3#i64
       | 2#uscalar => ok 3#i64
-      | _ => ok 2#i64
+      | 1#uscalar => ok 2#i64
+      | _ => ok 0#i64
     let i ← enchant_bonus_steps enchant_level 2#i64
     let i1 ← i * per_step
     clamp_enchant_bonus_i32 i1
@@ -486,8 +500,8 @@ def weight_penalty_grade
         if i >= i1
         then ok 3#u8
         else
-          let i2 ← l * 3#u128
-          let i3 ← m * 2#u128
+          let i2 ← l * 500#u128
+          let i3 ← m * 333#u128
           if i2 >= i3
           then ok 2#u8
           else let i4 ← l * 2#u128
@@ -514,6 +528,7 @@ def weight_penalty_regen_pct (grade : Std.U8) : Result Std.U32 := do
   | 0#uscalar => ok 100#u32
   | 1#uscalar => ok 50#u32
   | 2#uscalar => ok 50#u32
+  | 3#uscalar => ok 50#u32
   | _ => ok 10#u32
 
 /-- [l2_c4_rules_verified::weight_penalty_blocks_combat]:

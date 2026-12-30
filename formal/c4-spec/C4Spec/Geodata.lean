@@ -395,7 +395,7 @@ def drownTickMs : Nat := 1000
 /-- Inclusive rational AABB check for the Giran Arena cuboid. -/
 def giranArenaBox : Box3 :=
   { minX := 72496, maxX := 73472, minY := 142272, maxY := 143248,
-    minZ := -3800, maxZ := -3600 }
+    minZ := -3850, maxZ := -3350 }
 
 /-- Giran Arena containment: finite coordinates inside the inclusive cuboid. -/
 def giranArenaInside (x y z : Rat) : Bool :=

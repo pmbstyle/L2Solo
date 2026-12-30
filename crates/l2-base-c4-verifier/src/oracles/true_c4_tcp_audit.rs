@@ -1510,7 +1510,7 @@ mod tests {
         let ds = l2_c4_protocol::game_responses::encode_dest_selected(555, -2);
         assert_eq!(decode_dest_selected_id(&ds), Some(555));
         let mtp = l2_c4_protocol::game_responses::encode_move_to_pawn(
-            10, 20, 54, 1, 2, 3, 4, 5, 6,
+            10, 20, 54, 1, 2, 3,
         );
         assert_eq!(decode_move_to_pawn_pair(&mtp), Some((10, 20, 54)));
         let mtl = l2_c4_protocol::game_responses::encode_move_to_location(

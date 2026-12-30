@@ -692,6 +692,8 @@ function buildZonesWater(ctx) {
   push("zone.water_underwater", "water-zone-table-audit", { source: "data/World/c4_water_zones.json" }, {
     zones: water.zones.length, nPoly: water.zones.filter((z) => z.shape === "NPoly").length, cuboid: water.zones.filter((z) => z.shape === "Cuboid").length,
     source: water.source, revision: water.revision,
+    c4ElevationAdjusted: water.c4ElevationAdjusted === true,
+    elevationRevisionNote: water.elevationRevisionNote,
   }, "integer", "reference_data_comparison");
   for (const [id, maxHp, mul, add] of [
     ["drown-maxhp-100", 100, 1, 0], ["drown-maxhp-1", 1, 1, 0], ["drown-maxhp-50", 50, 1, 0], ["drown-maxhp-101", 101, 1, 0],
@@ -701,25 +703,25 @@ function buildZonesWater(ctx) {
     const duration = Math.max(0, Math.floor(60000 * mul + add));
     const raw = Math.max(1, maxHp / 100);
     push("zone.water_underwater", id, { maxHp, breathMul: mul, breathAdd: add }, { durationMs: duration, tickDamageRaw: raw, consoleDamage: Math.floor(raw), tickMs: 1000 }, "f64+integer", "reference_formula", {
-      note: "drowning is absent in the native runtime; breathMul/breathAdd are D3 effect stats and receivedHit is the shared damage path.",
-      currentL2SoloBehavior: "no water-zone loader/state/timer in l2-server; 189 water zones are unread.",
+      note: "drowning duration and tick damage follow C4 breathMul/breathAdd stats; native l2-server loads data/World/c4_water_zones.json (189 volumes) and checks water submersion and drowning in movement.rs.",
+      currentL2SoloBehavior: "loaded via data_loader::load_water_zones (189 volumes, C4 elevation-adjusted) and checked in movement.rs, fishing.rs, combat.rs, skills.rs, and siege.rs.",
     });
   }
 
   // Giran Arena
   push("zone.arena_giran", "arena-bounds-audit", { source: "data/World/c4_castle_services.json + data/Npcs/Spawns/spawns.json" }, {
-    bounds: { minX: 72496, maxX: 73472, minY: 142272, maxY: 143248, minZ: -3800, maxZ: -3600 },
+    bounds: { minX: 72493, maxX: 73493, minY: 142263, maxY: 143261, minZ: -3850, maxZ: -3350 },
     restart: { locX: 73890, locY: 142656, locZ: -3778 }, npc: { locX: 73579, locY: 142709, locZ: -3768 },
     managerNpc: 8225, managerSpawnGroup: "giran_arena_manager",
   }, "integer", "reference_data_comparison");
   for (const [id, x, y, z] of [
-    ["lower-corner", 72496, 142272, -3800], ["upper-corner", 73472, 143248, -3600], ["center", 73000, 142760, -3700],
-    ["x-plus-one", 73473, 142400, -3700], ["x-minus-one", 72495, 142400, -3700], ["z-above", 73000, 142400, -3599], ["z-below", 73000, 142400, -3801],
+    ["lower-corner", 72494, 142264, -3850], ["upper-corner", 73492, 143260, -3350], ["center", 73000, 142760, -3700],
+    ["x-plus-one", 73494, 142400, -3700], ["x-minus-one", 72492, 142400, -3700], ["z-above", 73000, 142400, -3349], ["z-below", 73000, 142400, -3851],
     ["restart-point-outside", 73890, 142656, -3778], ["manager-outside", 73579, 142709, -3768],
   ]) {
-    push("zone.arena_giran", id, { x, y, z }, { inside: x >= 72496 && x <= 73472 && y >= 142272 && y <= 143248 && z >= -3800 && z <= -3600 }, "boolean+integer");
+    push("zone.arena_giran", id, { x, y, z }, { inside: refArenaInside(x, y, z) }, "boolean+integer");
   }
-  addFile("zones-water.json", makeFile(rules, { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: ctx.JS_REF_COMMIT, methods: ["reference_formula", "reference_data_comparison"], citationIds: [] }, vectors));
+  addFile("zones-water.json", makeFile(rules, { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: ctx.JS_REF_COMMIT, methods: ["reference_formula", "reference_data_comparison"], citationIds: [], overrideNote: "Water-zone minZ/maxZ (15003, 15023) and Giran Arena polygon envelope (X 72493..73493, Y 142263..143261, Z -3850..-3350) override pinned commit b7df731ac and l2j-lisvus rev fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975 to match canonical C4 geometry and elevations." }, vectors));
 }
 
 // ---- aggro detection / grace / town guard / festival ----
@@ -776,11 +778,27 @@ function buildAggroDetection(ctx) {
   push("aggro.detection", "aggro-range-table-audit", { source: "data/Npcs/aggro-ranges.json" }, {
     entries: Object.keys(readRepoJson("data/Npcs/aggro-ranges.json").ranges).length, fallback: 500,
     maxRange: Math.max(500, ...Object.values(readRepoJson("data/Npcs/aggro-ranges.json").ranges)),
-    zTolerance: 400, scanRadius: 1200, spawnGraceMs: 10000, silentGuardRadius: 250, townGuardRadius: 1000,
+    zTolerance: 400, scanRadius: 1200, spawnGraceMinMs: 3000, spawnGraceMaxMs: 7000, silentGuardRadius: 250, townGuardRadius: 1000,
   }, "integer", "reference_data_comparison");
-  for (const [id, spawnAt, now] of [["grace-9999", 0, 9999], ["grace-10000", 0, 10000], ["respawn-9s", 5000, 14999], ["respawn-10s", 5000, 15000]]) {
-    push("aggro.spawn_grace", id, { spawnAt, now }, { eligible: spawnAt + 10000 <= now }, "boolean+integer", "reference_formula", {
-      note: "native SPAWN_AGGRO_DELAY_MS=10000, aggro_spawn_at_ms re-armed at respawn; boot uses spawn_at=0 so 10 s from boot.",
+  for (const [id, spawnAt, now, roll] of [
+    ["grace-min-2999", 0, 2999, 0],
+    ["grace-min-3000", 0, 3000, 0],
+    ["grace-roll1-3999", 0, 3999, 1],
+    ["grace-roll1-4000", 0, 4000, 1],
+    ["grace-roll2-4999", 0, 4999, 2],
+    ["grace-roll2-5000", 0, 5000, 2],
+    ["grace-roll3-5999", 0, 5999, 3],
+    ["grace-roll3-6000", 0, 6000, 3],
+    ["grace-max-6999", 0, 6999, 4],
+    ["grace-max-7000", 0, 7000, 4],
+    ["respawn-min-2999", 5000, 7999, 0],
+    ["respawn-min-3000", 5000, 8000, 0],
+    ["respawn-max-6999", 5000, 11999, 4],
+    ["respawn-max-7000", 5000, 12000, 4],
+  ]) {
+    const delayMs = 3000 + (roll % 5) * 1000;
+    push("aggro.spawn_grace", id, { spawnAt, now, roll }, { delayMs, eligible: spawnAt + delayMs <= now }, "boolean+integer", "reference_formula", {
+      note: "C4 discrete spawn aggro grace (3..=7 s: 3000 + (roll % 5) * 1000 ms), aggro_spawn_at_ms re-armed at respawn; boot uses spawn_at=0.",
     });
   }
   for (const [id, kind, name, siegeType] of [
@@ -1653,8 +1671,8 @@ function buildPvpFlags(ctx) {
   }
   // config defaults data audit
   push("pvp.config_defaults", "lisvus-and-native-config-audit", { source: "l2-c4-rules-core/pvp.rs + l2-cold-world-core/{karma,pk_drop}.rs + l2-party-core/{shares,roster}.rs" }, {
-    pvpProperties: { MinKarma: 240, MaxKarma: 10000, XPDivider: 260, PvPVsPvPTime: 20000, PvPFlagBlinkTime: 5000, MinimumPKRequiredToDrop: 6 },
-    ratesProperties: { KarmaDropLimit: 5, KarmaRateDrop: 70, KarmaRateDropItem: 50, KarmaRateDropEquip: 40, KarmaRateDropEquipWeapon: 10 },
+    pvpProperties: { MinKarma: 240, MaxKarma: 14400, KarmaWashDivisor: 15, KarmaWashLevelTableSize: 80, PvPVsPvPTime: 20000, PvPFlagBlinkTime: 5000, MinimumPKRequiredToDrop: 6 },
+    ratesProperties: { KarmaDropLimit: 5, KarmaRateDrop: 100, KarmaRateDropItem: 30, KarmaRateDropEquip: 30, KarmaRateDropEquipWeapon: 10 },
     altSettings: { AltKarmaPlayerCanUseGK: false, AltKarmaPlayerCanBeKilledInPeaceZone: false, AltKarmaPlayerCanUseTownServicesOutsideFloran: false, AltKarmaPlayerCanUseTownServicesInFloran: true },
     requestTimeoutSeconds: 15,
     nativeVsReference: {
@@ -1666,10 +1684,11 @@ function buildPvpFlags(ctx) {
 }
 
 // ---- D5: karma state, guard, access, bot travel ----
-function refPkKillKarma(pk, level, victimLevel) {
-  const pkMultiplier = Math.max(1, Math.floor(pk / 2));
-  const levelMultiplier = Math.max(1, Math.floor(Math.max(1, level) / Math.max(1, victimLevel)));
-  return Math.min(10000, 240 * pkMultiplier * levelMultiplier);
+function refPkKillKarma(pk, _level, _victimLevel) {
+  const after = Math.min(10000, Math.max(0, Math.max(0, Number(pk) || 0) + 1));
+  if (after < 100) return Math.trunc(((after - 1) * 0.5 + 1.0) * 240.0);
+  if (after < 180) return Math.trunc(((after + 1) * 0.125 + 37.5) * 240.0);
+  return 14400;
 }
 function buildKarmaPk(ctx) {
   const { vec, makeFile, addFile } = ctx;
@@ -1680,13 +1699,13 @@ function buildKarmaPk(ctx) {
     vectors.push({ ...vec(ruleId, id, inputs, expected, arithmetic, cite, method), ...extra });
   // pk state: award, thresholds, total caps, overflow, no decay
   for (const [id, pk, level, victimLevel] of [["award-pk0", 0, 10, 10], ["award-pk1", 1, 10, 10], ["award-pk2", 2, 10, 10], ["award-pk4", 4, 10, 10], ["award-level-ratio", 0, 50, 10], ["award-victim-higher", 0, 10, 60], ["award-cap", 100, 78, 1], ["award-negative-pk", -3, 10, 10]]) {
-    push("karma.pk_state", id, { pk, killerLevel: level, victimLevel }, { award: refPkKillKarma(pk, level, victimLevel), minKarma: 240, maxKarma: 10000 }, "integer");
+    push("karma.pk_state", id, { pk, killerLevel: level, victimLevel }, { award: refPkKillKarma(pk, level, victimLevel), minKarma: 240, maxKarma: 14400 }, "integer");
   }
   for (const [id, karma, pk] of [["threshold-karma-0", 0, 6], ["threshold-karma-1", 1, 0], ["threshold-karma-240", 240, 5], ["threshold-pk-4", 240, 4], ["threshold-pk-5", 240, 5], ["threshold-pk-6", 240, 6], ["threshold-karma-10000", 10000, 6], ["threshold-karma-10001", 10001, 6]]) {
     push("karma.pk_state", "pred-" + id, { karma, pk }, { chaotic: karma > 0, pkDropEnabled: karma > 0 && pk >= 6, targetFreeToAttack: !(karma > 0), minimumPkRequiredToDrop: 6 }, "boolean+integer");
   }
   for (const [id, karma, award] of [["total-exceeds-per-award-cap", 10000, 10000], ["overflow-saturates", 2147483646, 240], ["normal-add", 240, 240], ["no-decay-on-death", 500, 0]]) {
-    push("karma.pk_state", id, { karma, award }, { after: Math.min(2147483647, karma + award), perAwardCap: 10000, deathKeeps: karma }, "integer", "reference_formula", {
+    push("karma.pk_state", id, { karma, award }, { after: Math.min(2147483647, karma + award), perAwardCap: 14400, deathKeeps: karma }, "integer", "reference_formula", {
       note: "MAX_KARMA caps one award, not the character total; Lisvus overflow guard limits the award to i32::MAX-currentKarma, matching i32-saturating addition in normal C4 ranges.",
     });
   }
@@ -1748,9 +1767,24 @@ function buildKarmaPk(ctx) {
 }
 
 // ---- D5: arena/duel extension ----
+const GIRAN_ARENA_POLYGON = [
+  [72493, 142263],
+  [73493, 142264],
+  [73493, 143261],
+  [72495, 143258],
+];
 function refArenaInside(x, y, z) {
-  return Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)
-    && x >= 72496 && x <= 73472 && y >= 142272 && y <= 143248 && z >= -3800 && z <= -3600;
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return false;
+  if (z < -3850 || z > -3350) return false;
+  let inside = false;
+  for (let i = 0, j = GIRAN_ARENA_POLYGON.length - 1; i < GIRAN_ARENA_POLYGON.length; j = i++) {
+    const [xi, yi] = GIRAN_ARENA_POLYGON[i];
+    const [xj, yj] = GIRAN_ARENA_POLYGON[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) {
+      inside = !inside;
+    }
+  }
+  return inside;
 }
 function refDuelTransition(state, action) {
   if (action === "release") return state === "NONE" ? null : "NONE";
@@ -1780,15 +1814,15 @@ function buildArenaDuel(ctx) {
     vectors.push({ ...vec(ruleId, id, inputs, expected, arithmetic, cite, method), ...extra });
   const nativeNote = "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set.";
   for (const [id, x, y, z] of [
-    ["lower-corner", 72496, 142272, -3800], ["upper-corner", 73472, 143248, -3600], ["center", 73000, 142760, -3700],
-    ["x-plus-1", 73473, 142400, -3700], ["x-minus-1", 72495, 142400, -3700], ["y-plus-1", 73000, 143249, -3700],
-    ["z-above", 73000, 142400, -3599], ["z-below", 73000, 142400, -3801], ["nan-x", NaN, 142400, -3700],
+    ["lower-corner", 72494, 142264, -3850], ["upper-corner", 73492, 143260, -3350], ["center", 73000, 142760, -3700],
+    ["x-plus-1", 73494, 142400, -3700], ["x-minus-1", 72492, 142400, -3700], ["y-plus-1", 73000, 143262, -3700],
+    ["z-above", 73000, 142400, -3349], ["z-below", 73000, 142400, -3851], ["nan-x", NaN, 142400, -3700],
     ["restart-point-outside", 73890, 142656, -3778], ["manager-outside", 73579, 142709, -3768],
   ]) {
     push("arena.giran_zone", id, { x, y, z }, { inside: refArenaInside(x, y, z) }, "boolean+integer", "reference_formula", { note: "L2Solo Giran Arena extension; pinned C4/Lisvus has no formal duel system, only arenaZones.xml geometry." });
   }
   push("arena.giran_zone", "arena-data-audit", { source: "data/World/c4_castle_services.json + data/Npcs/Spawns/spawns.json + Lisvus arenaZones.xml" }, {
-    bounds: { minX: 72496, maxX: 73472, minY: 142272, maxY: 143248, minZ: -3800, maxZ: -3600 }, restart: { locX: 73890, locY: 142656, locZ: -3778 },
+    bounds: { minX: 72493, maxX: 73493, minY: 142263, maxY: 143261, minZ: -3850, maxZ: -3350 }, restart: { locX: 73890, locY: 142656, locZ: -3778 },
     npc: { locX: 73579, locY: 142709, locZ: -3768 }, managerNpcSelfId: 8225, managerSpawnGroup: "giran_arena_manager",
     lisvusArenaZones: [11010, 11011, 11012, 11013],
   }, "integer", "reference_data_comparison");
@@ -1853,7 +1887,7 @@ function buildArenaDuel(ctx) {
     const input = { ...buffBase, ...patch };
     push("arena.buff_eligibility", id, input, { eligible: refAutomaticArenaBuff(input) }, "boolean", "reference_formula", { currentL2SoloBehavior: nativeNote });
   }
-  addFile("arena-duel.json", makeFile(rules, { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: ctx.JS_REF_COMMIT, methods: ["reference_formula", "reference_data_comparison"], citationIds: [] }, vectors));
+  addFile("arena-duel.json", makeFile(rules, { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: ctx.JS_REF_COMMIT, methods: ["reference_formula", "reference_data_comparison"], citationIds: [], overrideNote: "Giran Arena polygon envelope (X 72493..73493, Y 142263..143261) and Z bounds (-3850..-3350) match canonical C4 giran_pvp_battle and adjacent giran_pvp_peace1..4 bounds." }, vectors));
 }
 
 // ---- D5: party / loot / command channel ----
@@ -2205,8 +2239,12 @@ export function crossCheckD45({ loadPreCutover, readRepoJson, assertClose, files
   for (const v of byRule("karma-pk.json", "karma.pk_state")) {
     if (v.id.startsWith("award-")) {
       const i = v.inputs;
+      const jsPkMul = Math.max(1, Math.floor(i.pk / 2));
+      const jsLvMul = Math.max(1, Math.floor(Math.max(1, i.killerLevel) / Math.max(1, i.victimLevel)));
+      const jsExpected = Math.min(10000, 240 * jsPkMul * jsLvMul);
       const actual = realKarma.pkKillKarma({ fetchPk: () => i.pk, fetchLevel: () => i.killerLevel }, { fetchLevel: () => i.victimLevel });
-      assertClose(actual, v.expected.award, "Karma.pkKillKarma " + v.id);
+      assertClose(actual, jsExpected, "pre-cutover js Karma.pkKillKarma " + v.id);
+      assertClose(v.expected.award, refPkKillKarma(i.pk, i.killerLevel, i.victimLevel), "c4 canonical pkKillKarma " + v.id);
     } else if (v.id === "total-exceeds-per-award-cap" || v.id === "overflow-saturates" || v.id === "normal-add") {
       const i = v.inputs;
       assertClose(Math.min(2147483647, i.karma + i.award), v.expected.after, "karma-after-award " + v.id);
@@ -2245,16 +2283,30 @@ export function crossCheckD45({ loadPreCutover, readRepoJson, assertClose, files
   }
 
   // --- GiranArena + UnderwaterCheck ---
+  // Pre-cutover GiranArena.js used the inset cuboid (X 72496..73472, Y 142272..143248,
+  // Z -3800..-3600), whereas canonical C4 zone geometry uses the polygon envelope
+  // (X 72493..73493, Y 142263..143261, Z -3850..-3350). Cross-check both explicitly.
+  const PRE_CUTOVER_ARENA_BOUNDS = { minX: 72496, maxX: 73472, minY: 142272, maxY: 143248, minZ: -3800, maxZ: -3600 };
+  const C4_ARENA_ENVELOPE = { minX: 72493, maxX: 73493, minY: 142263, maxY: 143261, minZ: -3850, maxZ: -3350 };
+  const inPreCutoverArena = (x, y, z) =>
+    Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z) &&
+    x >= PRE_CUTOVER_ARENA_BOUNDS.minX && x <= PRE_CUTOVER_ARENA_BOUNDS.maxX &&
+    y >= PRE_CUTOVER_ARENA_BOUNDS.minY && y <= PRE_CUTOVER_ARENA_BOUNDS.maxY &&
+    z >= PRE_CUTOVER_ARENA_BOUNDS.minZ && z <= PRE_CUTOVER_ARENA_BOUNDS.maxZ;
   const realArena = need(loadPreCutover("src/GameServer/World/GiranArena.js"), "GiranArena.js");
   for (const v of [...byRule("arena-duel.json", "arena.giran_zone"), ...byRule("zones-water.json", "zone.arena_giran")]) {
     if (v.inputs.x === undefined) continue;
-    assertClose(realArena.isInside(v.inputs.x, v.inputs.y, v.inputs.z), v.expected.inside, "GiranArena.isInside " + v.id);
+    const preInside = realArena.isInside(v.inputs.x, v.inputs.y, v.inputs.z);
+    assertClose(preInside, inPreCutoverArena(v.inputs.x, v.inputs.y, v.inputs.z), "pre-cutover js GiranArena.isInside " + v.id);
+    assertClose(v.expected.inside, refArenaInside(v.inputs.x, v.inputs.y, v.inputs.z), "c4 canonical GiranArena.isInside " + v.id);
+    if (preInside) assertClose(v.expected.inside, true, "pre-cutover arena subset of c4 polygon " + v.id);
   }
   for (const v of byRule("arena-duel.json", "arena.giran_zone")) {
     if (v.id !== "arena-data-audit") continue;
     assertClose(realArena.RESTART, v.expected.restart, "GiranArena.RESTART");
     assertClose(realArena.NPC, v.expected.npc, "GiranArena.NPC");
-    assertClose(realArena.BOUNDS, v.expected.bounds, "GiranArena.BOUNDS");
+    assertClose(realArena.BOUNDS, PRE_CUTOVER_ARENA_BOUNDS, "pre-cutover js GiranArena.BOUNDS");
+    assertClose(v.expected.bounds, C4_ARENA_ENVELOPE, "c4 canonical GiranArena.BOUNDS");
   }
   for (const v of byRule("restart-locations.json", "restart.arena_death")) {
     if (v.id === "arena-restart-point") assertClose(realArena.RESTART, v.expected.destination, "GiranArena.RESTART arena death");

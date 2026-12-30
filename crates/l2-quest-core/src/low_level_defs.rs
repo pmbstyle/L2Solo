@@ -308,7 +308,7 @@ fn build_definitions() -> Vec<DeclarativeQuestDef> {
                 st.prices = vec![(1493, 20)];
                 st.bonus_at = Some(10);
                 st.bonus_adena = 2000;
-                st.drops = [403, 508]
+                st.drops = [394, 403, 508]
                     .into_iter()
                     .map(|npc| DropDef {
                         outcomes: vec![
@@ -359,7 +359,7 @@ fn build_definitions() -> Vec<DeclarativeQuestDef> {
             classes: Vec::new(),
             required_any: Vec::new(),
             start_items: Vec::new(),
-            quest_items: Vec::new(),
+            quest_items: vec![4285],
             beginner_reward: None,
             stages: vec![
                 {
@@ -498,12 +498,12 @@ fn build_definitions() -> Vec<DeclarativeQuestDef> {
                     npc: 7405,
                     event: "potion".to_owned(),
                     cond: 1,
-                    label: "Exchange ten skins for a healing potion".to_owned(),
+                    label: "Exchange ten skins for two healing potions".to_owned(),
                     next: None,
                     takes: vec![(1495, 10)],
                     has_takes_field: true,
                     consume_all: Vec::new(),
-                    gives: vec![(1061, 1)],
+                    gives: vec![(1061, 2)],
                     convert_all: None,
                     reward: None,
                 },
@@ -511,12 +511,38 @@ fn build_definitions() -> Vec<DeclarativeQuestDef> {
                     npc: 7405,
                     event: "arrows".to_owned(),
                     cond: 1,
-                    label: "Exchange ten skins for fifty wooden arrows".to_owned(),
+                    label: "Exchange ten skins for 250 wooden arrows".to_owned(),
                     next: None,
                     takes: vec![(1495, 10)],
                     has_takes_field: true,
                     consume_all: Vec::new(),
-                    gives: vec![(17, 50)],
+                    gives: vec![(17, 250)],
+                    convert_all: None,
+                    reward: None,
+                },
+                ExchangeDef {
+                    npc: 7405,
+                    event: "soulshots".to_owned(),
+                    cond: 1,
+                    label: "Exchange ten skins for 60 soulshots (no-grade)".to_owned(),
+                    next: None,
+                    takes: vec![(1495, 10)],
+                    has_takes_field: true,
+                    consume_all: Vec::new(),
+                    gives: vec![(1835, 60)],
+                    convert_all: None,
+                    reward: None,
+                },
+                ExchangeDef {
+                    npc: 7405,
+                    event: "spiritshots".to_owned(),
+                    cond: 1,
+                    label: "Exchange ten skins for 30 spiritshots (no-grade)".to_owned(),
+                    next: None,
+                    takes: vec![(1495, 10)],
+                    has_takes_field: true,
+                    consume_all: Vec::new(),
+                    gives: vec![(2509, 30)],
                     convert_all: None,
                     reward: None,
                 },
@@ -693,7 +719,16 @@ fn build_definitions() -> Vec<DeclarativeQuestDef> {
             exchanges: Vec::new(),
             reward: Some(RewardDef {
                 adena: 10000,
-                items: vec![(4410, 1)],
+                items: vec![
+                    (4410, 1),
+                    (4411, 1),
+                    (4412, 1),
+                    (4413, 1),
+                    (4414, 1),
+                    (4415, 1),
+                    (4416, 1),
+                    (4417, 1),
+                ],
                 ..RewardDef::default()
             }),
         },
@@ -741,10 +776,38 @@ fn build_definitions() -> Vec<DeclarativeQuestDef> {
             exchanges: Vec::new(),
             reward: Some(RewardDef {
                 choices: vec![
-                    choice_item(10.0, 1337),
-                    choice_item(20.0, 1338),
-                    choice_item(30.0, 1339),
-                    choice_item(40.0, 1336),
+                    RewardChoice {
+                        weight: 2.0,
+                        items: vec![(1337, 1), (3032, 1)],
+                        adena: 0,
+                        per_item_adena: Vec::new(),
+                        exp: 0,
+                        sp: 0,
+                    },
+                    RewardChoice {
+                        weight: 18.0,
+                        items: vec![(1338, 1), (2176, 1)],
+                        adena: 0,
+                        per_item_adena: Vec::new(),
+                        exp: 0,
+                        sp: 0,
+                    },
+                    RewardChoice {
+                        weight: 25.0,
+                        items: vec![(1339, 1), (1061, 1)],
+                        adena: 0,
+                        per_item_adena: Vec::new(),
+                        exp: 0,
+                        sp: 0,
+                    },
+                    RewardChoice {
+                        weight: 55.0,
+                        items: vec![(1336, 1), (1060, 1)],
+                        adena: 0,
+                        per_item_adena: Vec::new(),
+                        exp: 0,
+                        sp: 0,
+                    },
                 ],
                 ..RewardDef::default()
             }),
@@ -993,27 +1056,34 @@ fn build_definitions() -> Vec<DeclarativeQuestDef> {
             ],
             RewardDef {
                 choices: vec![
-                    choice_item(1.0, 43),
+                    choice_item(1.0, 4633),
                     RewardChoice {
                         weight: 1.0,
                         items: Vec::new(),
-                        adena: 1000,
+                        adena: 2000,
                         per_item_adena: Vec::new(),
                         exp: 0,
                         sp: 0,
                     },
-                    choice_item(3.0, 36),
+                    choice_item(3.0, 5140),
                     RewardChoice {
                         weight: 3.0,
-                        items: vec![(462, 1)],
+                        items: vec![(735, 1)],
                         adena: 50,
                         per_item_adena: Vec::new(),
                         exp: 0,
                         sp: 0,
                     },
-                    choice_item(3.0, 1061),
-                    choice_item(3.0, 48),
-                    choice_item(3.0, 35),
+                    choice_item(3.0, 737),
+                    choice_item(3.0, 734),
+                    RewardChoice {
+                        weight: 3.0,
+                        items: vec![(35, 1)],
+                        adena: 50,
+                        per_item_adena: Vec::new(),
+                        exp: 0,
+                        sp: 0,
+                    },
                 ],
                 ..RewardDef::default()
             },
@@ -1029,7 +1099,17 @@ fn build_definitions() -> Vec<DeclarativeQuestDef> {
             50,
             vec![drop_amounts(475, 1.0, &[(2, 0.25), (1, 0.75)])],
             RewardDef {
-                choices: vec![choice_item(1.0, 1507), choice_item(9.0, 1506)],
+                choices: vec![
+                    RewardChoice {
+                        weight: 14.0,
+                        items: vec![(1507, 1), (1061, 10)],
+                        adena: 0,
+                        per_item_adena: Vec::new(),
+                        exp: 0,
+                        sp: 0,
+                    },
+                    choice_item(86.0, 1506),
+                ],
                 ..RewardDef::default()
             },
             Some(3),
@@ -1228,6 +1308,7 @@ fn build_definitions() -> Vec<DeclarativeQuestDef> {
                         DropDef::simple(924, Some(7183), 1.0),
                         DropDef::simple(925, Some(7184), 1.0),
                         DropDef::simple(926, Some(7184), 1.0),
+                        DropDef::simple(927, Some(7184), 0.4),
                     ];
                     st
                 },
@@ -1538,10 +1619,6 @@ pub fn definitions() -> &'static [DeclarativeQuestDef] {
     DEFS.get_or_init(build_definitions).as_slice()
 }
 
-pub fn find(id: i32) -> Option<&'static DeclarativeQuestDef> {
-    definitions().iter().find(|d| d.id == id)
-}
-
 pub fn export_json() -> String {
     JsonValue::Array(definitions().iter().map(definition_to_json).collect()).to_json_string()
 }
@@ -1551,12 +1628,122 @@ mod tests {
     use super::*;
     use crate::declarative::validate;
 
+    fn find(id: i32) -> Option<&'static DeclarativeQuestDef> {
+        definitions().iter().find(|d| d.id == id)
+    }
+
     #[test]
     fn all_36_low_level_definitions_validate() {
         let defs = definitions();
         assert_eq!(defs.len(), 36);
         for d in defs {
             validate(d).unwrap_or_else(|e| panic!("Q{} failed validation: {e}", d.id));
+        }
+    }
+
+    #[test]
+    fn q296_spawned_tarantulas_drop_spinnerette_and_silk() {
+        let q = find(296).expect("Q296 must exist");
+        let drops = &q.stages[0].drops;
+        for mob_id in [394, 403, 508] {
+            let drop = drops
+                .iter()
+                .find(|d| d.npc == mob_id)
+                .unwrap_or_else(|| panic!("Q296 missing drop entry for mob {mob_id}"));
+            assert_eq!(drop.chance, Some(1.0));
+            assert_eq!(drop.outcomes.len(), 2);
+            assert!(drop
+                .outcomes
+                .iter()
+                .any(|o| o.item == 1494 && (o.chance - 0.04).abs() < f64::EPSILON));
+            assert!(drop
+                .outcomes
+                .iter()
+                .any(|o| o.item == 1493 && (o.chance - 0.5).abs() < f64::EPSILON));
+        }
+    }
+
+    fn turn_in_gives(quest_id: i32, npc_id: i32, turn_in_item: i32, qty: i64, roll: f64) -> Vec<(i32, i64)> {
+        use crate::declarative::{on_talk, ActorContext, QuestOutcome, QuestStatus};
+        use std::collections::{BTreeMap, HashMap};
+
+        let def = find(quest_id).unwrap_or_else(|| panic!("missing Q{quest_id}"));
+        let mut item_counts = HashMap::new();
+        item_counts.insert(turn_in_item, qty);
+        let mut variables = BTreeMap::new();
+        variables.insert("cond".to_owned(), "2".to_owned());
+        let ctx = ActorContext {
+            status: QuestStatus::Started,
+            variables,
+            level: 20,
+            race: def.race.unwrap_or(0),
+            class_id: 0,
+            newbie_flag: 0,
+            newbie_shots_received: 0,
+            newbie_policy: crate::beginner_reward::NewbiePolicy::Strict,
+            quest_adena_rate: 1.0,
+            item_counts,
+            unequipped_item_counts: HashMap::new(),
+        };
+        let names = (|id: i32| id.to_string(), |id: i32| id.to_string());
+        match on_talk(def, &ctx, npc_id, &names, &mut || roll) {
+            QuestOutcome::ApplyStep { step, .. } => step.gives,
+            other => panic!("Q{quest_id} roll={roll} expected ApplyStep, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn q264_q266_q271_reward_tiers_match_c4() {
+        // Q264: 17 equal buckets across 7 reward tiers.
+        let q264_cases = [
+            (0.0, vec![(4633, 1)]),
+            (1.0, vec![(57, 2000)]),
+            (2.0, vec![(5140, 1)]),
+            (3.0, vec![(5140, 1)]),
+            (4.0, vec![(5140, 1)]),
+            (5.0, vec![(735, 1), (57, 50)]),
+            (6.0, vec![(735, 1), (57, 50)]),
+            (7.0, vec![(735, 1), (57, 50)]),
+            (8.0, vec![(737, 1)]),
+            (9.0, vec![(737, 1)]),
+            (10.0, vec![(737, 1)]),
+            (11.0, vec![(734, 1)]),
+            (12.0, vec![(734, 1)]),
+            (13.0, vec![(734, 1)]),
+            (14.0, vec![(35, 1), (57, 50)]),
+            (15.0, vec![(35, 1), (57, 50)]),
+            (16.0, vec![(35, 1), (57, 50)]),
+        ];
+        for (bucket, expected) in q264_cases {
+            let roll = (bucket + 0.5) / 17.0;
+            assert_eq!(turn_in_gives(264, 7136, 1367, 50, roll), expected, "Q264 bucket {bucket}");
+        }
+
+        // Q266: <2, <20, <45, >=45 with bonus items on every tier.
+        let q266_cases = [
+            (0.00, vec![(1337, 1), (3032, 1)]),
+            (0.019, vec![(1337, 1), (3032, 1)]),
+            (0.02, vec![(1338, 1), (2176, 1)]),
+            (0.199, vec![(1338, 1), (2176, 1)]),
+            (0.20, vec![(1339, 1), (1061, 1)]),
+            (0.449, vec![(1339, 1), (1061, 1)]),
+            (0.45, vec![(1336, 1), (1060, 1)]),
+            (0.99, vec![(1336, 1), (1060, 1)]),
+        ];
+        for (roll, expected) in q266_cases {
+            assert_eq!(turn_in_gives(266, 12091, 1334, 100, roll), expected, "Q266 roll {roll}");
+        }
+
+        // Q271: 0..=13 (14%) grants (1507, 1) + (1061, 10); 14..=99 (86%) grants (1506, 1).
+        for (roll, expected) in [
+            (0.0, vec![(1507, 1), (1061, 10)]),
+            (0.13, vec![(1507, 1), (1061, 10)]),
+            (0.139, vec![(1507, 1), (1061, 10)]),
+            (0.14, vec![(1506, 1)]),
+            (0.141, vec![(1506, 1)]),
+            (0.99, vec![(1506, 1)]),
+        ] {
+            assert_eq!(turn_in_gives(271, 7577, 1473, 50, roll), expected, "Q271 roll {roll}");
         }
     }
 }

@@ -343,16 +343,21 @@ theorem npcStage_applied_final (next : NpcCastStage) :
 /-! ### Item-skill catalog and consumption -/
 
 theorem itemSkill_lookup_known :
-    (lookupItemSkill 65).map (fun d => d.skillId) = some 2001 ∧
-      (lookupItemSkill 725).map (fun d => d.skillId) = some 2002 ∧
+    (lookupItemSkill 729).map (fun d => d.skillId) = some 2006 ∧
       (lookupItemSkill 1060).map (fun d => d.skillId) = some 2031 ∧
       (lookupItemSkill 5587).map (fun d => d.skillId) = some 2149 ∧
+      lookupItemSkill 65 = none ∧
+      lookupItemSkill 725 = none ∧
+      lookupItemSkill 726 = none ∧
+      lookupItemSkill 727 = none ∧
+      lookupItemSkill 728 = none ∧
+      lookupItemSkill 1062 = none ∧
       lookupItemSkill 9999 = none := by
   decide
 
 theorem itemSkill_catalog_ids_unique :
     itemSkillCatalog.map (fun d => d.selfId) =
-      [65, 725, 726, 736, 737, 1060, 1061, 1062, 1538, 1539, 1540, 5587] := by
+      [729, 736, 737, 1060, 1061, 1538, 1539, 1540, 5587] := by
   decide
 
 theorem itemSkill_catalog_consume_all :
@@ -390,12 +395,12 @@ theorem itemConsume_at_most_one (success : Bool) (owned : Nat) :
     simp [hc]
 
 theorem hotPotion_known :
-    hotPotionTotal 7 = 112 ∧ hotPotionIntervalMs = 2000 ∧ hotPotionTickHeal = 16 ∧
+    hotPotionTotal 5 = 40 ∧ hotPotionIntervalMs = 3000 ∧ hotPotionTickHeal = 8 ∧
       hotPotionTotal 0 = 0 := by
   decide
 
 theorem hotPotionTotal_mono_ticks (t1 t2 : Nat) (h : t1 ≤ t2) :
     hotPotionTotal t1 ≤ hotPotionTotal t2 := by
-  unfold hotPotionTotal; exact Nat.mul_le_mul_left 16 h
+  unfold hotPotionTotal; exact Nat.mul_le_mul_left 8 h
 
 end C4Spec.Proofs.SkillTargets
