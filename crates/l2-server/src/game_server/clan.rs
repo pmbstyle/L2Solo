@@ -1035,6 +1035,7 @@ pub(super) fn tick_clan_wars(
     };
     for (attacker_id, defender_id) in expired {
         state.sim.player_clan_wars.remove(&(attacker_id, defender_id));
+        super::bots::remove_clan_war_edge(&mut state.sim.living, attacker_id, defender_id);
         refresh_clan_war_relations(store, state, attacker_id, defender_id, outbound);
     }
 }
@@ -1074,6 +1075,7 @@ pub(super) fn tick_clans(
             .sim
             .player_clan_wars
             .retain(|&(a, d)| a != clan_id && d != clan_id);
+        super::bots::remove_clan_wars_for_clan(&mut state.sim.living, clan_id);
         let members: HashSet<i64> = member_ids.into_iter().collect();
         let conns: Vec<u64> = state
             .sessions
@@ -2075,6 +2077,7 @@ impl GameRuntime {
         match result {
             Ok((attacker_id, defender_id, target_name)) => {
                 state.sim.player_clan_wars.remove(&(attacker_id, defender_id));
+                super::bots::remove_clan_war_edge(&mut state.sim.living, attacker_id, defender_id);
                 refresh_clan_war_relations(&self.store, state, attacker_id, defender_id, outbound);
                 system_to(
                     state,
@@ -4769,10 +4772,22 @@ pub(super) mod tests {
             state.sim.player_clan_wars.contains(&(clan_a, clan_b)),
             "declaring clan war must not be blocked by member PvP flag"
         );
+        #[cfg(feature = "bots")]
+        state.sim.living.clans.push(super::bots::living_world::SimClan {
+            id: clan_a,
+            name: "GuardClanA".to_string(),
+            level: 3,
+            leader_id: leader_a,
+            members: vec![leader_a],
+            founded_at: now_wall as i64,
+            at_war_with: vec![clan_b],
+        });
         out.clear();
         runtime.on_clan_war_withdraw(&mut state, 1, Some("GuardClanB"), &mut out);
         assert!(pkts_for(&out, 1).iter().any(|p| p.first() == Some(&0x25)));
         assert!(state.sim.player_clan_wars.contains(&(clan_a, clan_b)));
+        #[cfg(feature = "bots")]
+        assert!(state.sim.living.clans[0].at_war_with.contains(&clan_b));
         {
             let s = state.sessions.get_mut(&1).unwrap();
             s.pvp_flag_started_ms = 0;
@@ -4844,6 +4859,11 @@ pub(super) mod tests {
         out.clear();
         runtime.on_clan_war_withdraw(&mut state, 1, Some("GuardClanB"), &mut out);
         assert!(!state.sim.player_clan_wars.contains(&(clan_a, clan_b)));
+        #[cfg(feature = "bots")]
+        assert!(
+            !state.sim.living.clans[0].at_war_with.contains(&clan_b),
+            "withdrawn war must be mirrored out of LivingWorld::clans[*].at_war_with"
+        );
 
         // Dissolving clan cannot create or join an alliance (including after 7d expiry
         // before tick_clans finalizes it, and when ally leader starts dissolving after invite).
@@ -5050,17 +5070,34 @@ pub(super) mod tests {
         state.sessions.get_mut(&2).unwrap().known_actors.insert(lead_a);
         runtime.store.lock().unwrap().declare_clan_war(clan_a, clan_b, t0).unwrap();
         state.sim.player_clan_wars.insert((clan_a, clan_b));
+        #[cfg(feature = "bots")]
+        state.sim.living.clans.push(super::bots::living_world::SimClan {
+            id: clan_a,
+            name: "WarTimeClanA".to_string(),
+            level: 3,
+            leader_id: lead_a,
+            members: vec![lead_a],
+            founded_at: t0,
+            at_war_with: vec![clan_b],
+        });
 
         // 1ms before 24h timeout: war remains active.
         let mut out = Vec::new();
         tick_clan_wars(&runtime.store, &mut state, t0 + C4_WAR_TIMEOUT_MS as i64 - 1, &mut out);
         assert!(state.sim.player_clan_wars.contains(&(clan_a, clan_b)));
+        #[cfg(feature = "bots")]
+        assert!(state.sim.living.clans[0].at_war_with.contains(&clan_b));
         assert!(runtime.store.lock().unwrap().has_clan_war(clan_a, clan_b).unwrap());
 
         // Exactly at 24h timeout: war expires from DB + memory and emits RelationChanged (0xce) clearing 0x10000.
         out.clear();
         tick_clan_wars(&runtime.store, &mut state, t0 + C4_WAR_TIMEOUT_MS as i64, &mut out);
         assert!(!state.sim.player_clan_wars.contains(&(clan_a, clan_b)));
+        #[cfg(feature = "bots")]
+        assert!(
+            !state.sim.living.clans[0].at_war_with.contains(&clan_b),
+            "expired war must be mirrored out of LivingWorld::clans[*].at_war_with"
+        );
         assert!(!runtime.store.lock().unwrap().has_clan_war(clan_a, clan_b).unwrap());
         let rel_pkts: Vec<Vec<u8>> = pkts_for(&out, 1)
             .into_iter()

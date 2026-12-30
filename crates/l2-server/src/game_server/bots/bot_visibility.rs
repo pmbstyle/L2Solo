@@ -36,7 +36,7 @@ use crate::game_server::*;
 /// walking toward a bot receives its CharInfo the moment it enters the view.
 pub(super) const BOT_AOI_MARGIN: f64 = 768.0;
 /// How long a slain bot stays down before reviving in place.
-const BOT_REVIVE_MS: u64 = 8_000;
+pub(super) const BOT_REVIVE_MS: u64 = 8_000;
 /// Delay between taking damage and the bot retaliating swing.
 const BOT_RETALIATE_DELAY_MS: u64 = 250;
 /// Stop retaliating when no damage has landed for this long.
@@ -4427,6 +4427,7 @@ pub(in crate::game_server) mod tests {
             activity_started_ms: 0,
             clan_id: 0,
             karma: 0,
+            pvp: 0,
             party_id: None,
             dead: false,
             respawn_at_ms: 0,

@@ -3493,6 +3493,7 @@ mod command_channel_tests {
                 living,
                 sieges,
                 cleared_siege_registrations,
+                player_clan_wars,
                 ..
             } = &mut state.sim;
             living.tick_with_sieges(
@@ -3504,6 +3505,7 @@ mod command_channel_tests {
                 sieges,
                 cleared_siege_registrations,
                 &[],
+                player_clan_wars,
             );
         }
         assert_eq!(state.sim.living.bots[bidx].phase, "hot");
@@ -3602,6 +3604,14 @@ mod command_channel_tests {
             )
         };
         let bot_adena_before = state.sim.living.bots[bidx].adena;
+        let bot_life_before = {
+            let st = runtime.store.lock().unwrap();
+            st.load_bot_life_states()
+                .into_iter()
+                .find(|r| r.character_id == bot_id)
+                .map(|r| r.adena)
+                .expect("companion bot must have a bot_life_state row")
+        };
         out.clear();
         runtime.on_trade_request(&mut state, 1, bot_id as i32, &mut out);
         assert!(state.sessions[&1].active_trade.is_some());
@@ -3630,12 +3640,21 @@ mod command_channel_tests {
         let st = runtime.store.lock().unwrap();
         let leader_items = st.character_by_id(leader).unwrap().items;
         let bot_items = st.character_by_id(bot_id).unwrap().items;
+        let bot_life_after = st
+            .load_bot_life_states()
+            .into_iter()
+            .find(|r| r.character_id == bot_id)
+            .map(|r| r.adena)
+            .expect("companion bot must retain its bot_life_state row");
         let leader_after: i64 = leader_items.iter().filter(|i| i.self_id == 57).map(|i| i.amount).sum();
         let bot_after: i64 = bot_items.iter().filter(|i| i.self_id == 57).map(|i| i.amount).sum();
         let leader_pots: i64 = leader_items.iter().filter(|i| i.self_id == 1060).map(|i| i.amount).sum();
         let bot_pots: i64 = bot_items.iter().filter(|i| i.self_id == 1060).map(|i| i.amount).sum();
         assert_eq!(leader_after, 300);
-        assert_eq!(bot_after, 200);
+        // Single canonical bot wallet: settled trade Adena moves into bot_life_state.adena
+        // rather than remaining duplicated in items(selfId = 57).
+        assert_eq!(bot_after, 0);
+        assert_eq!(bot_life_after, bot_life_before + 200);
         assert_eq!(leader_pots, 1);
         assert_eq!(bot_pots, 2);
     }

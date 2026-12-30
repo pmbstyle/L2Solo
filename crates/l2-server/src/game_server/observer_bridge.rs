@@ -406,6 +406,7 @@ mod tests {
             character_name: name.to_string(),
             level: 10,
             class_id: 0,
+            pvp: 0,
             exp: 500,
             sp: 0,
             adena: 0,

@@ -3292,6 +3292,7 @@ fn live_bot_peace_zone_refusal_and_pvp_flag_karma_over_tcp() {
                 character_name: "HeadlessBot1".to_string(),
                 level: 1,
                 class_id: 0,
+                pvp: 0,
                 exp: 0,
                 sp: 0,
                 adena: 0,

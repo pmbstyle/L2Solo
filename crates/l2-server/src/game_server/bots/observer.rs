@@ -91,7 +91,7 @@ pub(super) fn collect_observer_overlay(
             "lastSocialEvent": null,
             "roleDecision": null,
             "staticService": false,
-            "isPk": false,
+            "isPk": bot.karma > 0,
             "kills": bot.kills,
             "deaths": bot.deaths,
             "town": bot.town,
@@ -296,5 +296,139 @@ pub(super) fn collect_observer_overlay(
         events,
         events_recorded: living.events.len(),
         bots_enabled: state.sim.config.bot_population.enabled,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game_server::bots::living_world::BotState;
+    use crate::game_server::{
+        geodata, GroundItemWorld, HotWorldEngine, MultiRateClock, NpcWorld, SpatialGrid2D,
+        WallClock, WorldSim, WorldState, DEFAULT_SPATIAL_CELL_SIZE,
+    };
+    use l2_sim_clock::SimClock;
+
+    #[test]
+    fn bot_observer_overlay_sets_is_pk_from_karma() {
+        let world = LoadedWorldData::minimal_builtin();
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        let mut state = WorldState {
+            sim: WorldSim::default(),
+            sessions: HashMap::new(),
+            char_to_conn: HashMap::new(),
+            hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            npc_world: NpcWorld::new(start_ms),
+            ground_items: GroundItemWorld::new(),
+            geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            arena_duel: None,
+            clock: MultiRateClock::new(start_ms),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: start_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        let mut peaceful = BotState {
+            id: 1,
+            account: "bot_1".to_string(),
+            name: "Peaceful".to_string(),
+            class_id: 0,
+            race: 0,
+            sex: 0,
+            level: 10,
+            exp: 0,
+            sp: 0,
+            adena: 0,
+            hp: 100.0,
+            max_hp: 100.0,
+            mp: 50.0,
+            max_mp: 50.0,
+            home_region: "human".to_string(),
+            current_region: "Talking Island".to_string(),
+            spot_id: String::new(),
+            spot_x: 0,
+            spot_y: 0,
+            spot_z: 0,
+            mob_id: 0,
+            mob_name: String::new(),
+            mob_level: 1.0,
+            mob_exp: 0.0,
+            mob_sp: 0.0,
+            mob_max_hp: 1.0,
+            activity: "hunting".to_string(),
+            phase: "cold".to_string(),
+            role: "dps".to_string(),
+            loc_x: 0,
+            loc_y: 0,
+            loc_z: 0,
+            target_x: 0,
+            target_y: 0,
+            target_z: 0,
+            kill_progress: 0.0,
+            next_resolve_ms: 0,
+            last_resolved_ms: 0,
+            activity_started_ms: 0,
+            clan_id: 0,
+            karma: 0,
+            pvp: 0,
+            party_id: None,
+            dead: false,
+            respawn_at_ms: 0,
+            kills: 0,
+            deaths: 0,
+            town: "Talking Island".to_string(),
+            merchant_title: None,
+            market_stock: None,
+            market_revision: 1,
+            move_started_ms: 0,
+            move_ends_ms: 0,
+            move_from: (0, 0, 0),
+            move_progress_sample_ms: 0,
+            move_progress_loc: (0, 0, 0),
+            move_stalled_samples: 0,
+            observing_raid: None,
+            route: Vec::new(),
+            next_ambient_move_ms: 0,
+            needs_geo_snap: false,
+            geo_snap_epoch: 0,
+            extra_stats: serde_json::Map::new(),
+            afk_shop: None,
+            afk_shop_backoff_until_ms: 0,
+        };
+        let mut chaotic = peaceful.clone();
+        chaotic.id = 2;
+        chaotic.name = "Chaotic".to_string();
+        chaotic.karma = 240;
+        peaceful.id = 1;
+        state.sim.living.add_bot(peaceful);
+        state.sim.living.add_bot(chaotic);
+        let overlay = collect_observer_overlay(&state, &world, 1_000);
+        let p_json = overlay
+            .bots
+            .iter()
+            .find(|b| b.get("id").and_then(Value::as_i64) == Some(1))
+            .unwrap();
+        let c_json = overlay
+            .bots
+            .iter()
+            .find(|b| b.get("id").and_then(Value::as_i64) == Some(2))
+            .unwrap();
+        assert_eq!(p_json.get("isPk").and_then(Value::as_bool), Some(false));
+        assert_eq!(c_json.get("isPk").and_then(Value::as_bool), Some(true));
     }
 }

@@ -1536,6 +1536,7 @@ fn seed_bot(
             character_name: name.to_string(),
             level,
             class_id: 0,
+            pvp: 0,
             exp: 0,
             sp: 0,
             adena: 0,

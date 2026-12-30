@@ -886,18 +886,15 @@ impl GameRuntime {
                 return;
             }
             let own_specs = trade_specs(&self.world_data, &active);
-            let adena_delta: i64 = active
-                .items
-                .iter()
-                .filter(|l| l.self_id == 57)
-                .map(|l| l.count)
-                .fold(0i64, i64::saturating_add);
             let own_max_load = state
                 .sessions
                 .get(&conn_id)
                 .and_then(|s| s.actor.as_ref().map(|a| a.max_load))
                 .unwrap_or(0.0);
-            let outcome = {
+            let now_ms = state.epoch_now_ms();
+            super::bots::flush_persist_barrier(&state.sim.living);
+            #[cfg(feature = "bots")]
+            let outcome: Result<Option<(i64, i64)>, PlayerTradeFailure> = {
                 let Ok(mut store) = self.store.lock() else {
                     cancel_trade_pair(state, char_id, partner_char, outbound);
                     return;
@@ -909,19 +906,25 @@ impl GameRuntime {
                     cancel_trade_pair(state, char_id, partner_char, outbound);
                     return;
                 }
-                store.settle_player_trade(
+                store.settle_player_to_bot_trade(
                     char_id,
                     partner_char,
                     &own_specs,
-                    &[],
                     own_max_load,
-                    f64::INFINITY,
+                    now_ms,
                 )
             };
+            #[cfg(not(feature = "bots"))]
+            let outcome: Result<Option<(i64, i64)>, PlayerTradeFailure> = {
+                let _ = (own_specs, own_max_load, now_ms);
+                Err(PlayerTradeFailure::InvalidTrade)
+            };
             match outcome {
-                Ok(()) => {
-                    if adena_delta > 0 {
-                        super::bots::bot_adena_add(&mut state.sim.living, partner_char, adena_delta);
+                Ok(credited) => {
+                    if let Some((_new_db_adena, delta)) = credited
+                        && delta > 0
+                    {
+                        super::bots::bot_adena_add(&mut state.sim.living, partner_char, delta);
                     }
                     clear_active_trade(state, char_id);
                     refresh_after_trade(self, state, char_id, outbound);

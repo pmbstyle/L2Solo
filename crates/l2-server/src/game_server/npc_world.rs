@@ -2731,8 +2731,9 @@ pub(super) fn tick_npc_lifecycle_with_store(
                     .or_default()
                     .push(npc_id);
             }
-            if l2_world_data::spawn::grand_boss_respawn_hours(boss_id).is_some() {
-                state.npc_world.suppressed_boss_spawns.remove(&boss_id);
+            if state.npc_world.suppressed_boss_spawns.remove(&boss_id)
+                || l2_world_data::spawn::grand_boss_respawn_hours(boss_id).is_some()
+            {
                 state.npc_world.respawned_boss_ids.push(boss_id);
             }
             notify_npc_spawned_to_nearby(
