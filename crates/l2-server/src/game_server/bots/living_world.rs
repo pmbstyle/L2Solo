@@ -5355,7 +5355,9 @@ impl LivingWorld {
         let Some(catalog) = self.cold_gear_catalog.as_ref() else {
             return;
         };
-        let unavailable_ids: HashSet<i64> = players.iter().map(|&(pid, _, _)| pid).collect();
+        let mut unavailable_ids =
+            super::cold_olympiad::active_match_participants(&self.cold_olympiad.active_matches);
+        unavailable_ids.extend(players.iter().map(|&(pid, _, _)| pid));
         let rates = crate::game_server::kill_rewards::reward_rate_profile(&config.general);
         let leader_reserves: HashMap<i64, i64> = self
             .clans

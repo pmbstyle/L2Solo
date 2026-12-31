@@ -19,7 +19,10 @@ use l2_items_core::multisell::{
     fetch_for_npc, MultiSellEntry, ALEXANDRIA_NPC_ID, CRYSTAL_C_ID, CRYSTAL_D_ID,
     GALLADUCCI_NPC_ID,
 };
-use l2_items_core::npc_shop_buy_lists::all_entries as all_npc_shop_entries;
+use l2_items_core::npc_shop_buy_lists::{
+    all_entries as all_npc_shop_entries, fetch_for_npc as fetch_npc_shop_for_npc,
+    npc_ids as npc_shop_ids,
+};
 use l2_items_core::paperdoll::{
     is_pet_gear, plan_equip_with_last_slot, EquippedSlotItem, SLOT_ALLDRESS, SLOT_EAR_L,
     SLOT_EAR_R, SLOT_FINGER_L, SLOT_FINGER_R,
@@ -382,40 +385,43 @@ impl ColdGearCatalog {
         }
 
         // Load real NPC-shop prices for craft materials (e.g., Gemstones D/C/B),
-        // keeping the conservative highest listed price and explicitly excluding Crystals.
+        // iterating every NPC shop buy list without pre-deduping by self_id so we
+        // keep the conservative highest listed price and explicitly exclude Crystals.
         let mut npc_material_prices: HashMap<u32, i64> = HashMap::new();
-        for entry in all_npc_shop_entries() {
-            let Ok(self_id) = u32::try_from(entry.self_id) else {
-                continue;
-            };
-            if self_id == ADENA_ITEM_ID
-                || CRYSTAL_IDS.contains(&self_id)
-                || !needed_mats.contains(&self_id)
-                || resolve_gear_item_def(world, self_id).is_some()
-            {
-                continue;
+        for npc_id in npc_shop_ids() {
+            for entry in fetch_npc_shop_for_npc(npc_id) {
+                let Ok(self_id) = u32::try_from(entry.self_id) else {
+                    continue;
+                };
+                if self_id == ADENA_ITEM_ID
+                    || CRYSTAL_IDS.contains(&self_id)
+                    || !needed_mats.contains(&self_id)
+                    || resolve_gear_item_def(world, self_id).is_some()
+                {
+                    continue;
+                }
+                let (_, stackable, _) = dropped_item_meta(world, self_id);
+                if !stackable {
+                    continue;
+                }
+                let raw_price = entry
+                    .base_price
+                    .filter(|p| p.is_finite() && *p >= 1.0)
+                    .or_else(|| {
+                        world
+                            .static_world
+                            .get_item(self_id)
+                            .map(|t| t.price)
+                            .filter(|p| p.is_finite() && *p >= 1.0)
+                    });
+                let Some(price) = raw_price.and_then(round_positive_price) else {
+                    continue;
+                };
+                npc_material_prices
+                    .entry(self_id)
+                    .and_modify(|cur| *cur = (*cur).max(price))
+                    .or_insert(price);
             }
-            let (_, stackable, _) = dropped_item_meta(world, self_id);
-            if !stackable {
-                continue;
-            }
-            let raw_price = entry
-                .base_price
-                .filter(|p| p.is_finite() && *p >= 1.0)
-                .or_else(|| {
-                    world
-                        .static_world
-                        .get_item(self_id)
-                        .map(|t| t.price)
-                        .filter(|p| p.is_finite() && *p >= 1.0)
-                });
-            let Some(price) = raw_price.and_then(round_positive_price) else {
-                continue;
-            };
-            npc_material_prices
-                .entry(self_id)
-                .and_modify(|cur| *cur = (*cur).max(price))
-                .or_insert(price);
         }
 
         for gear in &mut craft_recipes {
@@ -841,32 +847,36 @@ pub fn flush_cold_hunting_loot(
     let start = *cursor % n;
     let mut grants: Vec<(i64, Vec<AddItemSpec>)> = Vec::new();
     let mut drained_ids: Vec<i64> = Vec::new();
+    let mut deferred_bot_id: Option<i64> = None;
     let mut total_specs = 0usize;
     let mut scanned = 0usize;
 
     while scanned < n && grants.len() < max_bots && total_specs < COLD_LOOT_MAX_SPECS_PER_FLUSH {
         let bot_id = bot_ids[(start + scanned) % n];
-        scanned += 1;
         let Some(rec) = pending.get(&bot_id).cloned() else {
+            scanned += 1;
             continue;
         };
         if unavailable_ids.contains(&bot_id) {
             drained_ids.push(bot_id);
             report.skipped_ineligible += 1;
+            scanned += 1;
             continue;
         }
         let Some(&idx) = by_id.get(&bot_id) else {
             drained_ids.push(bot_id);
             report.skipped_ineligible += 1;
+            scanned += 1;
             continue;
         };
         let bot = &bots[idx];
         if !is_bot_cold_economy_eligible(bot) {
             drained_ids.push(bot_id);
             report.skipped_ineligible += 1;
+            scanned += 1;
             continue;
         }
-        let mut specs = roll_cold_hunting_loot(
+        let specs = roll_cold_hunting_loot(
             world,
             bot,
             rec.mob_id,
@@ -875,43 +885,60 @@ pub fn flush_cold_hunting_loot(
             rates,
             rec.now_ms,
         );
+        if !specs.is_empty() {
+            let room = COLD_LOOT_MAX_SPECS_PER_FLUSH.saturating_sub(total_specs);
+            if specs.len() > room && !grants.is_empty() {
+                // Defer this bot intact so higher item ids are never silently truncated.
+                deferred_bot_id = Some(bot_id);
+                break;
+            }
+            // If a single bot alone exceeds the flush cap (grants is empty), flush its
+            // rolled stacks intact to avoid both silent loss and infinite re-rolling.
+            total_specs += specs.len();
+            grants.push((bot_id, specs));
+        }
         drained_ids.push(bot_id);
-        if specs.is_empty() {
-            continue;
-        }
-        let room = COLD_LOOT_MAX_SPECS_PER_FLUSH.saturating_sub(total_specs);
-        if specs.len() > room {
-            specs.truncate(room);
-        }
-        total_specs += specs.len();
-        grants.push((bot_id, specs));
+        scanned += 1;
     }
 
-    for bot_id in drained_ids {
-        pending.remove(&bot_id);
-    }
-    *cursor = if pending.is_empty() {
-        0
+    let next_bot_id =
+        deferred_bot_id.or_else(|| (scanned < n).then(|| bot_ids[(start + scanned) % n]));
+    let granted_ids: HashSet<i64> = grants.iter().map(|(cid, _)| *cid).collect();
+    let mut committed = false;
+    let out = if grants.is_empty() {
+        committed = true;
+        report
+    } else if let Ok(mut st) = store.lock() {
+        match st.grant_cold_loot_batch_atomic(&grants) {
+            Ok(mut batch_report) => {
+                committed = true;
+                batch_report.skipped_ineligible += report.skipped_ineligible;
+                batch_report
+            }
+            Err(err) => {
+                eprintln!("[cold-economy] grant_cold_loot_batch_atomic failed: {err}");
+                report
+            }
+        }
     } else {
-        (start + scanned) % n
+        report
     };
 
-    if grants.is_empty() {
-        return report;
+    for bot_id in &drained_ids {
+        if committed || !granted_ids.contains(bot_id) {
+            pending.remove(bot_id);
+        }
     }
-    let Ok(mut st) = store.lock() else {
-        return report;
+    *cursor = match next_bot_id {
+        _ if pending.is_empty() => 0,
+        Some(next_id) => bot_ids
+            .iter()
+            .filter(|id| pending.contains_key(id))
+            .position(|&id| id == next_id)
+            .unwrap_or(0),
+        None => 0,
     };
-    match st.grant_cold_loot_batch_atomic(&grants) {
-        Ok(mut batch_report) => {
-            batch_report.skipped_ineligible += report.skipped_ineligible;
-            batch_report
-        }
-        Err(err) => {
-            eprintln!("[cold-economy] grant_cold_loot_batch_atomic failed: {err}");
-            report
-        }
-    }
+    out
 }
 
 /// Returns `true` when cold-sim rules exempt a Dwarf bot from crafting a graded shot recipe.
@@ -2092,6 +2119,12 @@ pub fn plan_bot_material_craft(
         if policy.deterministic_recipes_only && offer.success_rate < 100 {
             continue;
         }
+        // Skip gear recipes blocked on missing crystals (never bought/fabricated in cold sim).
+        if offer.materials.iter().any(|&(sid, req)| {
+            CRYSTAL_IDS.contains(&sid) && held.get(&sid).copied().unwrap_or(0) < req
+        }) {
+            continue;
+        }
         if offer.item.slot == 8 && two_handed {
             continue;
         }
@@ -3139,6 +3172,58 @@ mod tests {
         assert!(catalog.craft_recipes_len() > 100, "real C4 gear recipes loaded");
         assert!(catalog.material_recipes_len() > 20, "real C4 refined-material recipes loaded");
         assert!(catalog.npc_material_prices_len() >= 3, "real NPC-shop gemstones loaded");
+        // Gear-craft materials present in npc_material_prices must reflect the
+        // conservative maximum price across every NPC shop buy list (not first shop).
+        for (item_id, expected_max_price) in [(2130, 1500), (2131, 3600), (2132, 12000)] {
+            assert_eq!(
+                catalog.npc_material_prices.get(&item_id).copied(),
+                Some(expected_max_price),
+                "expected conservative max NPC price across all shops for material {item_id}"
+            );
+        }
+        // Shot-only NPC materials (Soul/Spirit Ore, Ropes of Magic) are intentionally
+        // excluded from npc_material_prices because ColdGearCatalog skips shot recipes.
+        for item_id in [1785, 3031, 5192, 5193, 5194, 5195] {
+            assert_eq!(
+                catalog.npc_material_prices.get(&item_id),
+                None,
+                "shot-only material {item_id} must stay absent from gear npc_material_prices"
+            );
+        }
+        // Verify non-deduped npc_ids() -> fetch_for_npc() iteration surfaces the true
+        // max base_price across all 9 multi-shop craft materials.
+        let mut max_shop_prices: HashMap<u32, i64> = HashMap::new();
+        for npc_id in npc_shop_ids() {
+            for entry in fetch_npc_shop_for_npc(npc_id) {
+                let (Ok(self_id), Some(price)) = (
+                    u32::try_from(entry.self_id),
+                    entry.base_price.and_then(round_positive_price),
+                ) else {
+                    continue;
+                };
+                max_shop_prices
+                    .entry(self_id)
+                    .and_modify(|cur| *cur = (*cur).max(price))
+                    .or_insert(price);
+            }
+        }
+        for (item_id, expected_max_price) in [
+            (1785, 375),
+            (2130, 1500),
+            (2131, 3600),
+            (2132, 12000),
+            (3031, 600),
+            (5192, 150),
+            (5193, 225),
+            (5194, 375),
+            (5195, 480),
+        ] {
+            assert_eq!(
+                max_shop_prices.get(&item_id).copied(),
+                Some(expected_max_price),
+                "expected max NPC buy-list price across all shops for material {item_id}"
+            );
+        }
         assert!(catalog.dual_swords_len() > 10, "real dual-sword combos loaded");
         assert!(catalog.shot_recipe_count() >= 5, "real graded shot recipes detected");
         assert_eq!(catalog.crystal_d_price(), Some(650));
@@ -5147,9 +5232,8 @@ mod tests {
             &mut cursor,
             24,
         );
-        if loot_1.accepted_items > 0 {
-            assert_eq!(loot_1.read_queries, 2);
-        }
+        assert!(loot_1.accepted_items > 0, "single Stem mob batch must emit loot");
+        assert_eq!(loot_1.read_queries, 2);
         let loot_24 = flush_cold_hunting_loot(
             &env.world,
             &mut pending_24,
@@ -5348,5 +5432,212 @@ mod tests {
         assert_eq!(item_amount(&env, bots[0].id, 1878), 0);
         assert_eq!(item_amount(&env, bots[0].id, 1870), 0);
         assert_eq!(item_amount(&env, bots[0].id, 1871), 0);
+    }
+
+    #[test]
+    fn flush_cold_hunting_loot_defers_overflow_bot_and_preserves_cursor_order() {
+        let env = test_env("flush_defer_cursor");
+        let now_ms = 1_750_000_000_000i64;
+        let rates = RateProfile::default();
+
+        // Pick a real C4 mob whose deterministic roll yields multiple distinct stacks
+        // so queuing enough bots reliably crosses COLD_LOOT_MAX_SPECS_PER_FLUSH (96).
+        let mut best: Option<(u32, f64, Vec<AddItemSpec>)> = None;
+        let probe_bot = spawn_bot(&env, "ProbeMob", 54, 4, 40, 10_000, "cold", "hunting", now_ms);
+        for (&mob_id, tmpl) in &env.world.npc_templates {
+            if tmpl.raid_boss || mob_id >= 10_000 || !tmpl.is_attackable() || tmpl.level <= 0 {
+                continue;
+            }
+            let Some(rec) = env.world.static_world.get_reward(mob_id) else {
+                continue;
+            };
+            if rec.rewards.len() + rec.spoils.len() < 4 {
+                continue;
+            }
+            let mob_lv = f64::from(tmpl.level.max(1));
+            let specs = roll_cold_hunting_loot(
+                &env.world,
+                &probe_bot,
+                mob_id,
+                mob_lv,
+                COLD_LOOT_MAX_KILLS_PER_RESOLVE,
+                &rates,
+                now_ms,
+            );
+            if specs.len() >= 10
+                && best.as_ref().is_none_or(|(prev_id, _, prev)| {
+                    (specs.len(), std::cmp::Reverse(mob_id))
+                        > (prev.len(), std::cmp::Reverse(*prev_id))
+                })
+            {
+                best = Some((mob_id, mob_lv, specs));
+            }
+        }
+        let (mob_id, mob_lv, probe_specs) =
+            best.expect("real C4 mob yielding >= 10 distinct loot stacks");
+        let per_bot_est = probe_specs.len();
+        let approx_fit = COLD_LOOT_MAX_SPECS_PER_FLUSH / per_bot_est;
+        assert!(approx_fit >= 1, "single mob roll should fit within flush cap");
+        let total_bots = approx_fit + 4;
+
+        let mut bots = Vec::with_capacity(total_bots);
+        let mut by_id = HashMap::new();
+        let mut pending = HashMap::new();
+        let mut per_bot_rolls: Vec<Vec<AddItemSpec>> = Vec::with_capacity(total_bots);
+        for i in 0..total_bots {
+            let mut b = spawn_bot(
+                &env,
+                &format!("Defer{i}"),
+                54,
+                4,
+                (mob_lv.round() as i32).max(40),
+                10_000,
+                "cold",
+                "hunting",
+                now_ms,
+            );
+            b.mob_id = mob_id;
+            b.mob_level = mob_lv;
+            b.mob_exp = 50.0;
+            let specs = roll_cold_hunting_loot(
+                &env.world,
+                &b,
+                mob_id,
+                mob_lv,
+                COLD_LOOT_MAX_KILLS_PER_RESOLVE,
+                &rates,
+                now_ms,
+            );
+            by_id.insert(b.id, i);
+            record_pending_cold_kills(&mut pending, &b, COLD_LOOT_MAX_KILLS_PER_RESOLVE, now_ms);
+            per_bot_rolls.push(specs);
+            bots.push(b);
+        }
+
+        let mut cum_specs = 0usize;
+        let mut defer_idx = None;
+        for (i, specs) in per_bot_rolls.iter().enumerate() {
+            if cum_specs + specs.len() > COLD_LOOT_MAX_SPECS_PER_FLUSH {
+                defer_idx = Some(i);
+                break;
+            }
+            cum_specs += specs.len();
+        }
+        let defer_idx = defer_idx.expect("queued bots must cross COLD_LOOT_MAX_SPECS_PER_FLUSH");
+        assert!(defer_idx >= 1, "at least one bot must fit before deferral");
+        let deferred_specs = &per_bot_rolls[defer_idx];
+        assert!(deferred_specs.len() >= 2, "deferred bot must have multiple stacks");
+        let deferred_highest = deferred_specs.last().expect("non-empty deferred specs");
+
+        // First flush must defer the overflowing bot intact (no truncation, still pending).
+        let mut cursor = 0usize;
+        let empty = HashSet::new();
+        let r1 = flush_cold_hunting_loot(
+            &env.world,
+            &mut pending,
+            &bots,
+            &by_id,
+            &empty,
+            &rates,
+            &env.store,
+            &mut cursor,
+            total_bots,
+        );
+        assert_eq!(
+            pending.len(),
+            total_bots - defer_idx,
+            "overflowing bot and trailing bots must stay pending"
+        );
+        assert!(pending.contains_key(&bots[defer_idx].id));
+        assert_eq!(r1.accepted_items, cum_specs);
+        assert_eq!(item_amount(&env, bots[defer_idx].id, deferred_highest.self_id), 0);
+        assert_eq!(cursor, 0, "remaining sorted ids start at the deferred bot");
+
+        // Second flush must resume on the deferred bot and grant every stack including the highest item id.
+        let r2 = flush_cold_hunting_loot(
+            &env.world,
+            &mut pending,
+            &bots,
+            &by_id,
+            &empty,
+            &rates,
+            &env.store,
+            &mut cursor,
+            total_bots,
+        );
+        assert!(!pending.contains_key(&bots[defer_idx].id));
+        assert!(r2.accepted_items >= deferred_specs.len());
+        for spec in deferred_specs {
+            assert_eq!(
+                item_amount(&env, bots[defer_idx].id, spec.self_id),
+                spec.amount,
+                "deferred bot must receive full un-truncated stack for item {}",
+                spec.self_id
+            );
+        }
+
+        // Cursor wrap regression: 5 pending bots [0,1,2,3,4], start=1, max_bots=2 drains {1,2};
+        // next flush must start at bot 3 (NOT bot 0).
+        let mut cursor_bots = Vec::with_capacity(5);
+        let mut cursor_by_id = HashMap::new();
+        let mut cursor_pending = HashMap::new();
+        for i in 0..5 {
+            let mut b = spawn_bot(
+                &env,
+                &format!("Cur{i}"),
+                54,
+                4,
+                (mob_lv.round() as i32).max(40),
+                10_000,
+                "cold",
+                "hunting",
+                now_ms,
+            );
+            b.mob_id = mob_id;
+            b.mob_level = mob_lv;
+            b.mob_exp = 50.0;
+            cursor_by_id.insert(b.id, i);
+            record_pending_cold_kills(
+                &mut cursor_pending,
+                &b,
+                COLD_LOOT_MAX_KILLS_PER_RESOLVE,
+                now_ms,
+            );
+            cursor_bots.push(b);
+        }
+        let mut cur = 1usize;
+        let _ = flush_cold_hunting_loot(
+            &env.world,
+            &mut cursor_pending,
+            &cursor_bots,
+            &cursor_by_id,
+            &empty,
+            &rates,
+            &env.store,
+            &mut cur,
+            2,
+        );
+        assert!(!cursor_pending.contains_key(&cursor_bots[1].id));
+        assert!(!cursor_pending.contains_key(&cursor_bots[2].id));
+        assert!(cursor_pending.contains_key(&cursor_bots[0].id));
+        assert!(cursor_pending.contains_key(&cursor_bots[3].id));
+        assert!(cursor_pending.contains_key(&cursor_bots[4].id));
+        assert_eq!(cur, 1, "remaining sorted [0,3,4] must point at index 1 (bot 3)");
+
+        let _ = flush_cold_hunting_loot(
+            &env.world,
+            &mut cursor_pending,
+            &cursor_bots,
+            &cursor_by_id,
+            &empty,
+            &rates,
+            &env.store,
+            &mut cur,
+            1,
+        );
+        assert!(!cursor_pending.contains_key(&cursor_bots[3].id), "must flush bot 3 next, not bot 0");
+        assert!(cursor_pending.contains_key(&cursor_bots[0].id));
+        assert!(cursor_pending.contains_key(&cursor_bots[4].id));
+        assert_eq!(cur, 1, "remaining sorted [0,4] must point at index 1 (bot 4)");
     }
 }
