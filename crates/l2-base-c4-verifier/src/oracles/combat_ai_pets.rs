@@ -2281,12 +2281,12 @@ fn assert_walk_blocked_min_y(
     Ok((stopped, clamped, failed))
 }
 
-fn assert_walk_blocked_max_x(
+fn assert_walk_blocked_min_x(
     client: &mut C4WireClient,
     actor_id: i32,
     from: (i32, i32, i32),
     to: (i32, i32, i32),
-    max_x: i32,
+    min_x: i32,
     label: &str,
     timeout: Duration,
 ) -> Result<(bool, bool, bool), String> {
@@ -2294,15 +2294,15 @@ fn assert_walk_blocked_max_x(
     client.walk(to.0, to.1, to.2, from.0, from.1, from.2)?;
     client.pump(Duration::from_millis(900));
     let crossed = client.packets_from(seq).any(|p| {
-        decode_move_to_location_dest(&p.body).is_some_and(|(oid, to_x, _, _)| oid == actor_id && to_x >= max_x)
+        decode_move_to_location_dest(&p.body).is_some_and(|(oid, to_x, _, _)| oid == actor_id && to_x <= min_x)
     });
     let clamped = client.packets_from(seq).any(|p| {
-        decode_move_to_location_dest(&p.body).is_some_and(|(oid, to_x, _, _)| oid == actor_id && to_x > from.0 && to_x < max_x)
+        decode_move_to_location_dest(&p.body).is_some_and(|(oid, to_x, _, _)| oid == actor_id && to_x < from.0 && to_x > min_x)
     });
     let stopped = client.packets_from(seq).any(|p| decode_stop_move_id(&p.body) == Some(actor_id));
     let failed = client.packets_from(seq).any(|p| p.opcode == Some(0x25));
     if crossed {
-        return Err(format!("{label}: allowed MoveToLocation(0x01) into x>={max_x} (stopped={stopped}, clamped={clamped}, failed={failed})"));
+        return Err(format!("{label}: allowed MoveToLocation(0x01) into x<={min_x} (stopped={stopped}, clamped={clamped}, failed={failed})"));
     }
     if !stopped && !clamped && !failed {
         return Err(format!("{label}: received neither ActionFailed(0x25), StopMove(0x47), nor clamped MoveToLocation(0x01)"));
@@ -4018,21 +4018,21 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                         timeout,
                     )?;
 
-                    let seq_wall_pos = teleport_and_appear(&mut killer, -18_560, 113_065, -2_730, timeout)?;
-                    killer.walk(-18_560, 113_020, -2_730, -18_560, 113_065, -2_730)?;
+                    let seq_wall_pos = teleport_and_appear(&mut killer, -18_416, 113_020, -2_768, timeout)?;
+                    killer.walk(-18_416, 112_976, -2_768, -18_416, 113_020, -2_768)?;
                     killer
                         .wait_packet(seq_wall_pos, Duration::from_secs(3), |p| {
                             decode_move_to_location_dest(&p.body)
-                                .is_some_and(|(oid, _, to_y, _)| oid == kid && to_y < 113_065)
+                                .is_some_and(|(oid, _, to_y, _)| oid == kid && to_y < 113_020)
                         })
                         .map_err(|e| format!("Gludio wall local open-ground positive control failed: {e}"))?;
-                    let _ = assert_walk_blocked_max_x(
+                    let _ = assert_walk_blocked_min_x(
                         &mut killer,
                         kid,
-                        (-18_560, 113_065, -2_730),
-                        (-18_496, 113_065, -2_768),
-                        -18_496,
-                        "Gludio 19_21 stone wall cell (-18496,113065)",
+                        (-18_416, 113_020, -2_768),
+                        (-18_496, 113_020, -2_768),
+                        -18_481,
+                        "Gludio 19_21 stone wall west of outer gate (-18496,113020)",
                         timeout,
                     )?;
                     Ok(())
@@ -4133,8 +4133,16 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     if mage.packets_from(seq_sk_blk).any(|p| p.opcode == Some(0x48) && decode_magic_skill_use(&p.body).is_ok_and(|m| m.actor_id == mid)) {
                         return Err("closed-gate Wind Strike emitted MagicSkillUse(0x48)".to_string());
                     }
+                    // Melee attack LOS check directly across the closed gate plane (32u apart, within melee range)
+                    // so we validate the closed-gate LOS denial rather than relying on A* node-budget exhaustion
+                    // when a valid rampart-stairs + one-way parapet-drop detour exists in rebuilt geodata.
+                    let atk_south = (GLUDIO_CASTLE_DOOR_SPOT.0, 113_048, -2_761);
+                    let atk_north = (GLUDIO_CASTLE_DOOR_SPOT.0, 113_080, -2_761);
+                    teleport_and_appear(&mut target_cli, atk_north.0, atk_north.1, atk_north.2, timeout)?;
+                    teleport_and_appear(&mut mage, atk_south.0, atk_south.1, atk_south.2, timeout)?;
+                    select_target(&mut mage, tid, atk_north.0, atk_north.1, atk_north.2, timeout)?;
                     let seq_atk_blk = mage.next_seq();
-                    mage.attack(tid, north.0, north.1, north.2, true)?;
+                    mage.attack(tid, atk_north.0, atk_north.1, atk_north.2, true)?;
                     mage.wait_packet(seq_atk_blk, Duration::from_secs(3), |p| p.opcode == Some(0x25))
                         .map_err(|e| format!("closed-gate attack missing ActionFailed(0x25): {e}"))?;
                     mage.pump(Duration::from_millis(250));
@@ -4144,6 +4152,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     if mage.packets_from(seq_atk_blk).any(|p| decode_attack_header(&p.body).is_some_and(|(s, _, _, _)| s == mid)) {
                         return Err("closed-gate attack emitted Attack(0x05)".to_string());
                     }
+                    teleport_and_appear(&mut target_cli, north.0, north.1, north.2, timeout)?;
 
                     // 5) Legitimately create clan at Grand Master Bitz (7026), assign Gludio owner via .admin,
                     // then open BOTH outer gates via Chamberlain (12252) and prove DoorStatusUpdate(0x4d), walk, & LOS clear.

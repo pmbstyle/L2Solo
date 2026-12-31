@@ -23,7 +23,7 @@ pub(super) use l2_siege_core::seven_signs::{SSQ_COMPETE, SSQ_PREPARE, SSQ_RESULT
 
 use crate::config::SevenSignsConfig;
 use crate::data_loader::{FestivalSpawnPoint, LoadedWorldData};
-use crate::persistence::{AddItemSpec, ItemRecord};
+use crate::persistence::{AddItemSpec, ItemRecord, SevenSignsPlayerRow, SevenSignsStateRow};
 
 use super::items::refresh_actor_equipment_and_stats;
 use super::*;
@@ -92,6 +92,8 @@ pub(super) struct ActiveFestivalRound {
 pub(super) struct SevenSignsState {
     pub initialized: bool,
     pub db_hydrated: bool,
+    pub state_dirty: bool,
+    pub rollover_dirty: bool,
     pub cycle: i32,
     pub period: u8,
     pub start_ms: i64,
@@ -131,8 +133,21 @@ impl SevenSignsState {
         strife_owner(self.period, self.winner, self.owners)
     }
 
-    pub(super) fn initialize(&mut self, cfg: &SevenSignsConfig, now_ms: i64) {
+    pub(super) fn initialize_and_persist(
+        &mut self,
+        cfg: &SevenSignsConfig,
+        now_ms: i64,
+        store: &Arc<Mutex<WorldStore>>,
+    ) {
         if !self.initialized {
+            // Never fabricate Cycle 1 over potentially existing SQLite state
+            // when the preceding `hydrate_from_store` failed transiently.
+            if !self.db_hydrated {
+                eprintln!(
+                    "[seven-signs] skipping initialize_and_persist before successful hydration"
+                );
+                return;
+            }
             let init = ssq_core::SevenSignsCycleState::initial(
                 now_ms,
                 cfg.phase_minutes,
@@ -146,8 +161,197 @@ impl SevenSignsState {
             self.owners = init.owners;
             self.previous_owners = init.previous_owners;
             self.initialized = true;
+            self.advance(cfg, now_ms);
+            let cycle_changed = self.cycle != init.cycle;
+            let persisted = if cycle_changed {
+                self.persist_cycle_rollover(store, now_ms)
+            } else {
+                self.persist_state(store, now_ms)
+            };
+            self.state_dirty = !persisted;
+            self.rollover_dirty = !persisted && cycle_changed;
+            if persisted && cycle_changed {
+                self.db_hydrated = true;
+            }
+            if !self.pending_prize_batches.is_empty() {
+                self.flush_pending_prizes(store);
+            }
+            return;
         }
+        let _ = self.advance_and_persist(cfg, now_ms, store);
+    }
+
+    pub(super) fn advance_and_persist(
+        &mut self,
+        cfg: &SevenSignsConfig,
+        now_ms: i64,
+        store: &Arc<Mutex<WorldStore>>,
+    ) -> bool {
+        let prev_cycle = self.cycle;
+        let prev_period = self.period;
+        let prev_start_ms = self.start_ms;
+        let prev_next_ms = self.next_ms;
+        let prev_winner = self.winner;
+        let prev_owners = self.owners;
+        let prev_previous_owners = self.previous_owners;
         self.advance(cfg, now_ms);
+        let state_changed = self.cycle != prev_cycle
+            || self.period != prev_period
+            || self.start_ms != prev_start_ms
+            || self.next_ms != prev_next_ms
+            || self.winner != prev_winner
+            || self.owners != prev_owners
+            || self.previous_owners != prev_previous_owners;
+        if !state_changed && !self.state_dirty && !self.rollover_dirty {
+            return true;
+        }
+        let cycle_changed = self.cycle != prev_cycle || self.rollover_dirty;
+        let persisted = if cycle_changed {
+            self.persist_cycle_rollover(store, now_ms)
+        } else {
+            self.persist_state(store, now_ms)
+        };
+        self.state_dirty = !persisted;
+        self.rollover_dirty = !persisted && cycle_changed;
+        if persisted && cycle_changed {
+            self.db_hydrated = true;
+        }
+        if !self.pending_prize_batches.is_empty() {
+            self.flush_pending_prizes(store);
+        }
+        persisted
+    }
+
+    fn state_row(&self, updated_at: i64) -> SevenSignsStateRow {
+        SevenSignsStateRow {
+            cycle: self.cycle,
+            period: self.period,
+            start_ms: self.start_ms,
+            next_ms: self.next_ms,
+            winner: self.winner,
+            owners: self.owners,
+            previous_owners: self.previous_owners,
+            updated_at,
+        }
+    }
+
+    fn player_row(
+        &self,
+        character_id: i64,
+        player: &SsqPlayer,
+        updated_at: i64,
+    ) -> SevenSignsPlayerRow {
+        SevenSignsPlayerRow {
+            cycle: self.cycle,
+            character_id,
+            side: player.side,
+            seal: player.seal,
+            contribution: player.contribution,
+            count: player.count,
+            credit: player.credit,
+            bonus: player.bonus,
+            updated_at,
+        }
+    }
+
+    pub(super) fn persist_state(&self, store: &Arc<Mutex<WorldStore>>, now_ms: i64) -> bool {
+        let row = self.state_row(now_ms);
+        let Ok(mut st) = store.lock() else {
+            eprintln!("[seven-signs] store lock poisoned; failed to persist state cycle={}", self.cycle);
+            return false;
+        };
+        if let Err(err) = st.save_seven_signs_state(&row) {
+            eprintln!("[seven-signs] failed to persist seven_signs_state cycle={}: {err}", self.cycle);
+            return false;
+        }
+        true
+    }
+
+    #[cfg(any(feature = "bots", test))]
+    pub(super) fn player_row_for(
+        &self,
+        actor_id: i64,
+        now_ms: i64,
+    ) -> Option<SevenSignsPlayerRow> {
+        self.players
+            .get(&actor_id)
+            .map(|player| self.player_row(actor_id, player, now_ms))
+    }
+
+    #[cfg(any(feature = "bots", test))]
+    pub(super) fn persist_player(
+        &self,
+        store: &Arc<Mutex<WorldStore>>,
+        actor_id: i64,
+        now_ms: i64,
+    ) -> bool {
+        let Some(player) = self.players.get(&actor_id) else {
+            return false;
+        };
+        let row = self.player_row(actor_id, player, now_ms);
+        let Ok(mut st) = store.lock() else {
+            eprintln!("[seven-signs] store lock poisoned; failed to persist player char={actor_id}");
+            return false;
+        };
+        if let Err(err) = st.upsert_seven_signs_player(&row) {
+            eprintln!(
+                "[seven-signs] failed to persist seven_signs_players cycle={} char={actor_id}: {err}",
+                self.cycle
+            );
+            return false;
+        }
+        true
+    }
+
+    pub(super) fn persist_state_and_player(
+        &self,
+        store: &Arc<Mutex<WorldStore>>,
+        actor_id: i64,
+        now_ms: i64,
+    ) -> bool {
+        let Some(player) = self.players.get(&actor_id) else {
+            return false;
+        };
+        let state_row = self.state_row(now_ms);
+        let player_row = self.player_row(actor_id, player, now_ms);
+        let Ok(mut st) = store.lock() else {
+            eprintln!(
+                "[seven-signs] store lock poisoned; failed to persist state+player char={actor_id}"
+            );
+            return false;
+        };
+        if let Err(err) = st.save_seven_signs_state_and_player_atomic(&state_row, &player_row) {
+            eprintln!(
+                "[seven-signs] failed to persist state+player cycle={} char={actor_id}: {err}",
+                self.cycle
+            );
+            return false;
+        }
+        true
+    }
+
+    fn persist_cycle_rollover(&self, store: &Arc<Mutex<WorldStore>>, now_ms: i64) -> bool {
+        let state_row = self.state_row(now_ms);
+        let players: Vec<SevenSignsPlayerRow> = self
+            .players
+            .iter()
+            .map(|(&char_id, player)| self.player_row(char_id, player, now_ms))
+            .collect();
+        let Ok(mut st) = store.lock() else {
+            eprintln!(
+                "[seven-signs] store lock poisoned; failed to persist cycle rollover cycle={}",
+                self.cycle
+            );
+            return false;
+        };
+        if let Err(err) = st.replace_seven_signs_cycle_atomic(&state_row, &players) {
+            eprintln!(
+                "[seven-signs] failed to persist cycle rollover cycle={}: {err}",
+                self.cycle
+            );
+            return false;
+        }
+        true
     }
 
     pub(super) fn advance(&mut self, cfg: &SevenSignsConfig, now_ms: i64) {
@@ -304,15 +508,86 @@ impl SevenSignsState {
         if self.db_hydrated {
             return;
         }
-        let Ok(st) = store.lock() else {
-            return;
+        let (saved_state, saved_players, scores, pots) = {
+            let Ok(st) = store.lock() else {
+                return;
+            };
+            let saved_state = match st.load_seven_signs_state() {
+                Ok(s) => s,
+                Err(err) => {
+                    eprintln!("[seven-signs] failed to load seven_signs_state: {err}");
+                    return;
+                }
+            };
+            let target_cycle = saved_state.as_ref().map_or(self.cycle, |s| s.cycle);
+            let saved_players = match st.load_seven_signs_players(target_cycle) {
+                Ok(p) => p,
+                Err(err) => {
+                    eprintln!(
+                        "[seven-signs] failed to load seven_signs_players cycle={target_cycle}: {err}"
+                    );
+                    return;
+                }
+            };
+            let scores = match st.load_festival_scores(target_cycle) {
+                Ok(s) => s,
+                Err(err) => {
+                    eprintln!(
+                        "[seven-signs] failed to load festival scores cycle={target_cycle}: {err}"
+                    );
+                    return;
+                }
+            };
+            let pots = match st.load_festival_pots(target_cycle) {
+                Ok(p) => p,
+                Err(err) => {
+                    eprintln!(
+                        "[seven-signs] failed to load festival pots cycle={target_cycle}: {err}"
+                    );
+                    return;
+                }
+            };
+            (saved_state, saved_players, scores, pots)
         };
-        let Ok(scores) = st.load_festival_scores(self.cycle) else {
-            return;
-        };
-        let Ok(pots) = st.load_festival_pots(self.cycle) else {
-            return;
-        };
+        if let Some(row) = saved_state {
+            self.cycle = row.cycle;
+            self.period = row.period;
+            self.start_ms = row.start_ms;
+            self.next_ms = row.next_ms;
+            self.winner = row.winner;
+            self.owners = row.owners;
+            self.previous_owners = row.previous_owners;
+            self.initialized = true;
+            self.players.clear();
+            for p in saved_players {
+                self.players.insert(
+                    p.character_id,
+                    SsqPlayer {
+                        side: p.side,
+                        seal: p.seal,
+                        contribution: p.contribution,
+                        count: p.count,
+                        credit: p.credit,
+                        bonus: p.bonus,
+                    },
+                );
+            }
+        } else if !saved_players.is_empty() {
+            self.players.clear();
+            for p in saved_players {
+                self.players.insert(
+                    p.character_id,
+                    SsqPlayer {
+                        side: p.side,
+                        seal: p.seal,
+                        contribution: p.contribution,
+                        count: p.count,
+                        credit: p.credit,
+                        bonus: p.bonus,
+                    },
+                );
+            }
+        }
         self.festival_scores.clear();
         for (bracket, side, score, members) in scores {
             self.festival_scores
@@ -759,12 +1034,204 @@ fn ssq_item_spec(world_data: &LoadedWorldData, self_id: u32, amount: i64) -> Add
     }
 }
 
-fn held_unequipped_amount(items: &[ItemRecord], self_id: u32) -> i64 {
+pub(super) fn held_unequipped_amount(items: &[ItemRecord], self_id: u32) -> i64 {
     items
         .iter()
         .filter(|it| it.self_id == self_id && !it.equipped && it.amount > 0)
         .map(|it| it.amount)
         .fold(0i64, i64::saturating_add)
+}
+
+/// Outcome of [`register_actor_cabal`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct CabalJoinOutcome {
+    pub side: u8,
+    pub seal: u8,
+    pub take: Vec<(u32, i64)>,
+}
+
+/// Outcome of [`contribute_seal_stones`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct ContributeOutcome {
+    pub stone_id: u32,
+    pub count: i64,
+    pub points_added: i64,
+    pub contribution_after: i64,
+}
+
+/// Error returned by [`contribute_seal_stones`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ContributeError {
+    StoreUnavailable,
+    InsufficientStones,
+    Rule(&'static str),
+    CommitFailed,
+}
+
+/// Maps a C4 class id to the transfer rank expected by `ssq_core::check_faction_join`
+/// (`1` = base/1st transfer, `2` = 2nd transfer, `3` = 3rd transfer).
+#[cfg_attr(not(feature = "bots"), allow(dead_code))]
+pub(super) fn ssq_class_rank(class_id: u32) -> i32 {
+    match crate::data_loader::class_lineage(class_id).len() {
+        0..=2 => 1,
+        3 => 2,
+        _ => 3,
+    }
+}
+
+/// Session-free Seven Signs cabal registration reusing `ssq_core::check_faction_join`.
+///
+/// Validates period, mid-cycle switch prevention, castle-owner Dawn-only rules,
+/// and Dawn certificate/fee requirements before mutating `seven_signs.players`.
+/// Callers with non-empty `outcome.take` must atomically debit those items via
+/// `WorldStore::exchange_items` (and roll back `seven_signs.players` on failure),
+/// then persist the registration via `seven_signs.persist_player` (or
+/// `persist_state_and_player`).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn register_actor_cabal(
+    seven_signs: &mut SevenSignsState,
+    cfg: &SevenSignsConfig,
+    actor_id: i64,
+    side: u8,
+    seal: u8,
+    rank: i32,
+    is_castle_owner: bool,
+    has_dawn_cert: bool,
+    has_fee_adena: bool,
+    dawn_fee: i64,
+) -> Result<CabalJoinOutcome, &'static str> {
+    let period = seven_signs.period;
+    let existing_side = seven_signs.players.get(&actor_id).map_or(0, |p| p.side);
+    let out = ssq_core::check_faction_join(
+        period,
+        side,
+        seal,
+        rank,
+        is_castle_owner,
+        has_dawn_cert,
+        cfg.castle_rules,
+        dawn_fee,
+        existing_side,
+    )?;
+    let needs_adena_fee = out
+        .take
+        .iter()
+        .any(|&(item_id, amount)| item_id == ssq_core::ADENA && amount > 0);
+    if needs_adena_fee && !has_fee_adena {
+        return Err("insufficient_adena");
+    }
+    let entry = seven_signs.players.entry(actor_id).or_default();
+    entry.side = out.side;
+    entry.seal = out.seal;
+    Ok(CabalJoinOutcome {
+        side: out.side,
+        seal: out.seal,
+        take: out.take,
+    })
+}
+
+/// Session-free seal stone contribution reusing `ssq_core::seal_stone_value`,
+/// `ssq_core::evaluate_stone_exchange`, and atomic `WorldStore::exchange_items`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn contribute_seal_stones(
+    _world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    seven_signs: &mut SevenSignsState,
+    cfg: &SevenSignsConfig,
+    actor_id: i64,
+    side: u8,
+    stone_id: u32,
+    requested_count: Option<i64>,
+) -> Result<ContributeOutcome, ContributeError> {
+    let period = seven_signs.period;
+    let winner = seven_signs.winner;
+    let cycle = seven_signs.cycle;
+    let p = seven_signs.players.get(&actor_id).cloned().unwrap_or_default();
+
+    let Ok(mut st) = store.lock() else {
+        return Err(ContributeError::StoreUnavailable);
+    };
+    let Some(ch) = st.character_by_id(actor_id) else {
+        return Err(ContributeError::StoreUnavailable);
+    };
+    let held = held_unequipped_amount(&ch.items, stone_id);
+    let count = match requested_count {
+        Some(c) => c,
+        None => {
+            if let Some(val) = ssq_core::seal_stone_value(stone_id) {
+                let budget = cfg.max_contribution.saturating_sub(p.contribution).max(0) / val;
+                if held <= 0 {
+                    0
+                } else if budget <= 0 {
+                    1
+                } else {
+                    held.min(budget)
+                }
+            } else {
+                held.max(1)
+            }
+        }
+    };
+
+    if held < count || (requested_count.is_none() && held <= 0) {
+        return Err(ContributeError::InsufficientStones);
+    }
+
+    let outcome = ssq_core::evaluate_stone_exchange(
+        period,
+        winner,
+        side,
+        p.side,
+        p.seal,
+        i64::from(p.count),
+        "contribute",
+        stone_id,
+        count,
+        p.contribution,
+        i64::from(p.credit),
+        i64::from(p.bonus),
+        cfg.max_contribution,
+    )
+    .map_err(ContributeError::Rule)?;
+
+    let updated_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|d| i64::try_from(d.as_millis()).ok())
+        .unwrap_or(0);
+    let next_player = SevenSignsPlayerRow {
+        cycle,
+        character_id: actor_id,
+        side: outcome.player.side,
+        seal: outcome.player.seal,
+        contribution: outcome.player.contribution,
+        count: outcome.player.count.clamp(0, i64::from(i32::MAX)) as i32,
+        credit: outcome.player.credit.clamp(0, i64::from(i32::MAX)) as i32,
+        bonus: outcome.player.bonus.clamp(0, i64::from(i32::MAX)) as i32,
+        updated_at,
+    };
+    if st
+        .exchange_items_and_upsert_seven_signs_player(actor_id, &outcome.take, &[], &next_player)
+        .is_err()
+    {
+        return Err(ContributeError::CommitFailed);
+    }
+    drop(st);
+
+    let entry = seven_signs.players.entry(actor_id).or_default();
+    entry.side = next_player.side;
+    entry.seal = next_player.seal;
+    entry.contribution = next_player.contribution;
+    entry.credit = next_player.credit;
+    entry.bonus = next_player.bonus;
+    entry.count = next_player.count;
+    let points_added = entry.contribution.saturating_sub(p.contribution);
+    Ok(ContributeOutcome {
+        stone_id,
+        count,
+        points_added,
+        contribution_after: entry.contribution,
+    })
 }
 
 fn can_receive_item(
@@ -844,6 +1311,11 @@ fn ssq_error_text(err: &str) -> &'static str {
         "invalid_amount" => "Invalid item quantity.",
         "credit_overflow" => "Amount exceeds the maximum stack limit.",
         "invalid_award" => "You have no pending Ancient Adena reward to claim.",
+        "castle_must_join_dawn" => {
+            "Members of a castle-owning clan or alliance must join the Lords of Dawn."
+        }
+        "rank_too_low" => "Your class transfer rank is too low to join Seven Signs.",
+        "insufficient_adena" => "You do not have enough Adena to join the Lords of Dawn.",
         _ => "That request cannot be completed right now.",
     }
 }
@@ -1906,8 +2378,8 @@ pub(super) fn tick_festival_rounds(
         return;
     }
     state.sim.seven_signs.last_festival_tick_ms = now;
-    state.sim.seven_signs.initialize(&cfg, now);
     state.sim.seven_signs.hydrate_from_store(store);
+    state.sim.seven_signs.initialize_and_persist(&cfg, now, store);
     state.sim.seven_signs.flush_pending_prizes(store);
     drain_pending_festival_cleanup(state, outbound);
     sync_mammon_npcs(world_data, state, aoi_radius, show_monster_level, outbound);
@@ -2100,8 +2572,11 @@ pub(super) fn submit_festival_offerings_from_quest(
         return false;
     };
     let now = now_ms(state);
-    state.sim.seven_signs.initialize(&cfg, now);
     state.sim.seven_signs.hydrate_from_store(&runtime.store);
+    state
+        .sim
+        .seven_signs
+        .initialize_and_persist(&cfg, now, &runtime.store);
     state.sim.seven_signs.flush_pending_prizes(&runtime.store);
     drain_pending_festival_cleanup(state, outbound);
     let Some((busy, npc_name)) = state.sessions.get(&conn_id).and_then(|s| {
@@ -2294,8 +2769,8 @@ pub(super) fn seven_signs_npc_talk(
         return false;
     }
     let now = now_ms(state);
-    state.sim.seven_signs.initialize(&cfg, now);
     state.sim.seven_signs.hydrate_from_store(store);
+    state.sim.seven_signs.initialize_and_persist(&cfg, now, store);
     let actor_id = match state.sessions.get(&conn_id).and_then(|s| s.actor.as_ref()) {
         Some(a) => a.char_id,
         None => return false,
@@ -2367,8 +2842,11 @@ pub(super) fn seven_signs_bypass(
         return;
     };
     let now = now_ms(state);
-    state.sim.seven_signs.initialize(&cfg, now);
     state.sim.seven_signs.hydrate_from_store(&runtime.store);
+    state
+        .sim
+        .seven_signs
+        .initialize_and_persist(&cfg, now, &runtime.store);
     state.sim.seven_signs.flush_pending_prizes(&runtime.store);
     drain_pending_festival_cleanup(state, outbound);
     let Some((actor_id, expand_inv_level, busy, npc_obj, npc_self, npc_name)) = state
@@ -3390,33 +3868,38 @@ pub(super) fn seven_signs_bypass(
                     .and_then(|v| v.parse::<u8>().ok())
                     .filter(|v| (1..=3).contains(v));
                 if let Some(seal) = seal {
-                    let period = state.sim.seven_signs.period;
-                    let existing_side = state
-                        .sim
-                        .seven_signs
-                        .players
-                        .get(&actor_id)
-                        .map_or(0, |p| p.side);
-                    match ssq_core::check_faction_join(
-                        period,
+                    let prev_entry = state.sim.seven_signs.players.get(&actor_id).cloned();
+                    let existing_side = prev_entry.as_ref().map_or(0, |p| p.side);
+                    match register_actor_cabal(
+                        &mut state.sim.seven_signs,
+                        &cfg,
+                        actor_id,
                         side,
                         seal,
                         1,
                         false,
                         false,
-                        false,
+                        true,
                         0,
-                        existing_side,
                     ) {
                         Ok(out) => {
-                            let entry = state
-                                .sim
-                                .seven_signs
-                                .players
-                                .entry(actor_id)
-                                .or_default();
-                            entry.side = out.side;
-                            entry.seal = out.seal;
+                            if !state.sim.seven_signs.persist_state_and_player(
+                                &runtime.store,
+                                actor_id,
+                                now,
+                            ) {
+                                match prev_entry {
+                                    Some(prev) => {
+                                        state.sim.seven_signs.players.insert(actor_id, prev);
+                                    }
+                                    None => {
+                                        state.sim.seven_signs.players.remove(&actor_id);
+                                    }
+                                }
+                                let fail = encode_action_failed();
+                                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                                return;
+                            }
                             let html = dialog_html_with_notice(
                                 &state.sim.seven_signs,
                                 &cfg,
@@ -3455,7 +3938,93 @@ pub(super) fn seven_signs_bypass(
                 send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
             }
         }
-        "contribute" | "convert" => {
+        "contribute" => {
+            let Some(side) = side else {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            };
+            let Some(item_id) = parts.get(2).and_then(|v| v.parse::<u32>().ok()) else {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            };
+            let explicit_count = match parts.get(3) {
+                Some(raw) => match raw.parse::<i64>() {
+                    Ok(v) => Some(v),
+                    Err(_) => {
+                        let fail = encode_action_failed();
+                        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                        return;
+                    }
+                },
+                None => None,
+            };
+            match contribute_seal_stones(
+                &runtime.world_data,
+                &runtime.store,
+                &mut state.sim.seven_signs,
+                &cfg,
+                actor_id,
+                side,
+                item_id,
+                explicit_count,
+            ) {
+                Ok(res) => {
+                    refresh_actor_equipment_and_stats(
+                        &runtime.world_data,
+                        &runtime.store,
+                        state,
+                        conn_id,
+                        false,
+                        false,
+                        true,
+                        outbound,
+                    );
+                    let notice = format!(
+                        "Contributed {} Seal Stones. Points: {}.",
+                        res.count, res.contribution_after
+                    );
+                    let html = dialog_html_with_notice(
+                        &state.sim.seven_signs,
+                        &cfg,
+                        &npc_name,
+                        side,
+                        actor_id,
+                        &notice,
+                    );
+                    send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
+                }
+                Err(ContributeError::StoreUnavailable) => {}
+                Err(ContributeError::InsufficientStones) => {
+                    let html = dialog_html_with_notice(
+                        &state.sim.seven_signs,
+                        &cfg,
+                        &npc_name,
+                        side,
+                        actor_id,
+                        "You do not have enough Seal Stones.",
+                    );
+                    send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
+                }
+                Err(ContributeError::Rule(err)) => {
+                    let html = dialog_html_with_notice(
+                        &state.sim.seven_signs,
+                        &cfg,
+                        &npc_name,
+                        side,
+                        actor_id,
+                        ssq_error_text(err),
+                    );
+                    send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
+                }
+                Err(ContributeError::CommitFailed) => {
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                }
+            }
+        }
+        "convert" => {
             let Some(side) = side else {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -3503,20 +4072,6 @@ pub(super) fn seven_signs_bypass(
 
             let count = match explicit_count {
                 Some(c) => c,
-                None if cmd == "contribute" => {
-                    if let Some(val) = ssq_core::seal_stone_value(item_id) {
-                        let budget = cfg.max_contribution.saturating_sub(p.contribution).max(0) / val;
-                        if held <= 0 {
-                            0
-                        } else if budget <= 0 {
-                            1
-                        } else {
-                            held.min(budget)
-                        }
-                    } else {
-                        held.max(1)
-                    }
-                }
                 None => {
                     if let Some(val) = ssq_core::seal_stone_value(item_id) {
                         let max_units = (i64::from(i32::MAX) / val).max(0);
@@ -3548,7 +4103,7 @@ pub(super) fn seven_signs_bypass(
                 p.side,
                 p.seal,
                 i64::from(p.count),
-                cmd,
+                "convert",
                 item_id,
                 count,
                 p.contribution,
@@ -3601,11 +4156,30 @@ pub(super) fn seven_signs_bypass(
                 give_specs.push(ssq_item_spec(&runtime.world_data, gid, gcount));
             }
 
+            let next_player = SevenSignsPlayerRow {
+                cycle: state.sim.seven_signs.cycle,
+                character_id: actor_id,
+                side: outcome.player.side,
+                seal: outcome.player.seal,
+                contribution: outcome.player.contribution,
+                count: outcome.player.count.clamp(0, i64::from(i32::MAX)) as i32,
+                credit: outcome.player.credit.clamp(0, i64::from(i32::MAX)) as i32,
+                bonus: outcome.player.bonus.clamp(0, i64::from(i32::MAX)) as i32,
+                updated_at: now,
+            };
             let committed = runtime
                 .store
                 .lock()
                 .ok()
-                .and_then(|mut st| st.exchange_items(actor_id, &outcome.take, &give_specs).ok())
+                .and_then(|mut st| {
+                    st.exchange_items_and_upsert_seven_signs_player(
+                        actor_id,
+                        &outcome.take,
+                        &give_specs,
+                        &next_player,
+                    )
+                    .ok()
+                })
                 .is_some();
             if !committed {
                 let fail = encode_action_failed();
@@ -3613,21 +4187,20 @@ pub(super) fn seven_signs_bypass(
                 return;
             }
 
-            let contrib_after = {
+            {
                 let entry = state
                     .sim
                     .seven_signs
                     .players
                     .entry(actor_id)
                     .or_default();
-                entry.side = outcome.player.side;
-                entry.seal = outcome.player.seal;
-                entry.contribution = outcome.player.contribution;
-                entry.credit = outcome.player.credit.clamp(0, i64::from(i32::MAX)) as i32;
-                entry.bonus = outcome.player.bonus.clamp(0, i64::from(i32::MAX)) as i32;
-                entry.count = outcome.player.count.clamp(0, i64::from(i32::MAX)) as i32;
-                entry.contribution
-            };
+                entry.side = next_player.side;
+                entry.seal = next_player.seal;
+                entry.contribution = next_player.contribution;
+                entry.credit = next_player.credit;
+                entry.bonus = next_player.bonus;
+                entry.count = next_player.count;
+            }
 
             refresh_actor_equipment_and_stats(
                 &runtime.world_data,
@@ -3639,12 +4212,8 @@ pub(super) fn seven_signs_bypass(
                 true,
                 outbound,
             );
-            let notice = if cmd == "contribute" {
-                format!("Contributed {count} Seal Stones. Points: {contrib_after}.")
-            } else {
-                let aa = outcome.give.first().map_or(0, |&(_, a)| a);
-                format!("Exchanged {count} Seal Stones for {aa} Ancient Adena.")
-            };
+            let aa = outcome.give.first().map_or(0, |&(_, a)| a);
+            let notice = format!("Exchanged {count} Seal Stones for {aa} Ancient Adena.");
             let html = dialog_html_with_notice(
                 &state.sim.seven_signs,
                 &cfg,
@@ -3741,11 +4310,30 @@ pub(super) fn seven_signs_bypass(
                 give_specs.push(ssq_item_spec(&runtime.world_data, gid, gcount));
             }
 
+            let next_player = SevenSignsPlayerRow {
+                cycle: state.sim.seven_signs.cycle,
+                character_id: actor_id,
+                side: p.side,
+                seal: p.seal,
+                contribution: p.contribution,
+                count: outcome.player.count.clamp(0, i64::from(i32::MAX)) as i32,
+                credit: outcome.player.credit.clamp(0, i64::from(i32::MAX)) as i32,
+                bonus: outcome.player.bonus.clamp(0, i64::from(i32::MAX)) as i32,
+                updated_at: now,
+            };
             let committed = runtime
                 .store
                 .lock()
                 .ok()
-                .and_then(|mut st| st.exchange_items(actor_id, &outcome.take, &give_specs).ok())
+                .and_then(|mut st| {
+                    st.exchange_items_and_upsert_seven_signs_player(
+                        actor_id,
+                        &outcome.take,
+                        &give_specs,
+                        &next_player,
+                    )
+                    .ok()
+                })
                 .is_some();
             if !committed {
                 let fail = encode_action_failed();
@@ -3759,9 +4347,9 @@ pub(super) fn seven_signs_bypass(
                 .players
                 .entry(actor_id)
                 .or_default();
-            entry.credit = outcome.player.credit.clamp(0, i64::from(i32::MAX)) as i32;
-            entry.bonus = outcome.player.bonus.clamp(0, i64::from(i32::MAX)) as i32;
-            entry.count = outcome.player.count.clamp(0, i64::from(i32::MAX)) as i32;
+            entry.credit = next_player.credit;
+            entry.bonus = next_player.bonus;
+            entry.count = next_player.count;
 
             refresh_actor_equipment_and_stats(
                 &runtime.world_data,
@@ -4154,13 +4742,20 @@ pub(super) fn seven_signs_bypass(
     }
 }
 
-pub(super) fn welcome_packet(state: &mut WorldState) -> Option<Vec<u8>> {
+pub(super) fn welcome_packet(
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+) -> Option<Vec<u8>> {
     let cfg = state.sim.config.seven_signs.clone();
     if !cfg.enabled {
         return None;
     }
     let now = now_ms(state);
-    state.sim.seven_signs.initialize(&cfg, now);
+    state.sim.seven_signs.hydrate_from_store(store);
+    state
+        .sim
+        .seven_signs
+        .initialize_and_persist(&cfg, now, store);
     let winner = if state.sim.seven_signs.period == SSQ_VALIDATE {
         i32::from(state.sim.seven_signs.winner)
     } else {
@@ -4207,8 +4802,8 @@ pub(super) fn send_record_status(
     };
     let cfg = state.sim.config.seven_signs.clone();
     let now = now_ms(state);
-    state.sim.seven_signs.initialize(&cfg, now);
     state.sim.seven_signs.hydrate_from_store(store);
+    state.sim.seven_signs.initialize_and_persist(&cfg, now, store);
     state.sim.seven_signs.flush_pending_prizes(store);
     let pkt = state.sim.seven_signs.status_packet(actor_id, page, now);
     queue_send(&mut state.sessions, conn_id, &pkt, outbound);
@@ -4238,8 +4833,11 @@ impl GameRuntime {
             return;
         };
         let now = now_ms(state);
-        state.sim.seven_signs.initialize(&cfg, now);
         state.sim.seven_signs.hydrate_from_store(&self.store);
+        state
+            .sim
+            .seven_signs
+            .initialize_and_persist(&cfg, now, &self.store);
         state.sim.seven_signs.flush_pending_prizes(&self.store);
         let pkt = state.sim.seven_signs.status_packet(actor_id, page, now);
         queue_send(&mut state.sessions, conn_id, &pkt, outbound);
@@ -6445,5 +7043,233 @@ mod tests {
             assert!(st_res.players.contains_key(&7));
             assert!(!st_res.players.contains_key(&8));
         }
+    }
+
+    #[test]
+    fn ssq_full_reboot_persistence_restores_state_players_and_cycle_rollover() {
+        // Fresh DB negative control: hydrate leaves initialized=false and empty state.
+        let fresh_tmp = LocalTempDir::new("reboot-fresh");
+        let fresh_db = fresh_tmp.path.join("world.sqlite");
+        let (fresh_store, _) = WorldStore::open(&fresh_db).unwrap();
+        let fresh_store = Arc::new(Mutex::new(fresh_store));
+        let mut fresh_ssq = SevenSignsState::default();
+        fresh_ssq.hydrate_from_store(&fresh_store);
+        assert!(!fresh_ssq.initialized);
+        assert!(fresh_ssq.db_hydrated);
+        assert_eq!(fresh_ssq.cycle, 0);
+        assert!(fresh_ssq.players.is_empty());
+        let mut cfg = SevenSignsConfig::default();
+        cfg.enabled = true;
+        cfg.phase_minutes = 60;
+        cfg.change_hour = 18;
+        fresh_ssq.initialize_and_persist(&cfg, 1_700_000_000_000, &fresh_store);
+        assert!(fresh_ssq.initialized);
+        assert_eq!(fresh_ssq.cycle, 1);
+        assert_eq!(fresh_ssq.period, SSQ_PREPARE);
+        let saved_fresh = fresh_store
+            .lock()
+            .unwrap()
+            .load_seven_signs_state()
+            .unwrap()
+            .expect("initial state persisted");
+        assert_eq!(saved_fresh.cycle, 1);
+        assert_eq!(saved_fresh.period, SSQ_PREPARE);
+        assert_eq!(saved_fresh.start_ms, 1_700_000_000_000);
+
+        // Full reboot scenario: join, contribute, advance across Results/Validate/next cycle.
+        let (tmp, rt, conn_id, char_a) = setup_ssq_runtime("reboot", 8078, "Priest of Dawn");
+        let db_path = tmp.path.join("world.sqlite");
+        let char_b = rt
+            .store
+            .lock()
+            .unwrap()
+            .create_character(NewCharacterSpec {
+                username: "headless_1".to_string(),
+                name: "SsqHeroB".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 21,
+                hp: 200.0,
+                max_hp: 200.0,
+                mp: 100.0,
+                max_mp: 100.0,
+                cp: 50.0,
+                max_cp: 50.0,
+                loc_x: 83400,
+                loc_y: 147943,
+                loc_z: -3404,
+                starter_items: Vec::new(),
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap()
+            .id;
+        give_item(&rt, char_a, ssq_core::SEAL_STONE_BLUE, 5);
+        let (expected_cycle, expected_period, expected_start, expected_next) = {
+            let mut state = rt.state.lock().unwrap();
+            state.sim.config.seven_signs.phase_minutes = 60;
+            state.sim.config.seven_signs.change_hour = 18;
+            let mut out = Vec::new();
+            seven_signs_bypass(&rt, &mut state, conn_id, &["seven-signs", "join", "1"], &mut out);
+            assert_eq!(state.sim.seven_signs.players[&char_a].side, SIDE_DAWN);
+            out.clear();
+            seven_signs_bypass(
+                &rt,
+                &mut state,
+                conn_id,
+                &["seven-signs", "contribute", "6360", "5"],
+                &mut out,
+            );
+            assert_eq!(state.sim.seven_signs.players[&char_a].contribution, 15);
+            register_actor_cabal(
+                &mut state.sim.seven_signs,
+                &cfg,
+                char_b,
+                SIDE_DUSK,
+                ssq_core::SEAL_GNOSIS,
+                1,
+                false,
+                false,
+                true,
+                0,
+            )
+            .unwrap();
+            assert!(state
+                .sim
+                .seven_signs
+                .persist_player(&rt.store, char_b, state.epoch_now_ms()));
+            (
+                state.sim.seven_signs.cycle,
+                state.sim.seven_signs.period,
+                state.sim.seven_signs.start_ms,
+                state.sim.seven_signs.next_ms,
+            )
+        };
+        drop(rt);
+
+        // Reboot #1: reopen SQLite and hydrate into a brand-new SevenSignsState.
+        let (store1, _) = WorldStore::open(&db_path).unwrap();
+        let store1 = Arc::new(Mutex::new(store1));
+        let mut ssq1 = SevenSignsState::default();
+        ssq1.hydrate_from_store(&store1);
+        assert!(ssq1.initialized);
+        assert!(ssq1.db_hydrated);
+        assert_eq!(ssq1.cycle, expected_cycle);
+        assert_eq!(ssq1.period, expected_period);
+        assert_eq!(ssq1.start_ms, expected_start);
+        assert_eq!(ssq1.next_ms, expected_next);
+        assert_eq!(
+            ssq1.players.get(&char_a),
+            Some(&SsqPlayer {
+                side: SIDE_DAWN,
+                seal: ssq_core::SEAL_AVARICE,
+                contribution: 15,
+                count: 5,
+                credit: 15,
+                bonus: 0,
+            })
+        );
+        assert_eq!(
+            ssq1.players.get(&char_b),
+            Some(&SsqPlayer {
+                side: SIDE_DUSK,
+                seal: ssq_core::SEAL_GNOSIS,
+                contribution: 0,
+                count: 0,
+                credit: 0,
+                bonus: 0,
+            })
+        );
+
+        // Advance Competition -> Results -> Seal Validation and persist each transition.
+        let results_at = ssq1.next_ms;
+        assert!(ssq1.advance_and_persist(&cfg, results_at, &store1));
+        assert_eq!(ssq1.period, SSQ_RESULTS);
+        assert_eq!(ssq1.winner, SIDE_DAWN);
+        assert_eq!(ssq1.owners, [0, SIDE_DAWN, 0, 0]);
+        assert_eq!(ssq1.previous_owners, Some([0, 0, 0, 0]));
+        let results_next = ssq1.next_ms;
+        assert!(ssq1.advance_and_persist(&cfg, results_next, &store1));
+        assert_eq!(ssq1.period, SSQ_VALIDATE);
+        let expected_validate_next = ssq1.next_ms;
+        drop(store1);
+
+        // Reboot #2: verify Seal Validation state, winner, seal ownership, and players survive.
+        let (store2, _) = WorldStore::open(&db_path).unwrap();
+        let store2 = Arc::new(Mutex::new(store2));
+        let mut ssq2 = SevenSignsState::default();
+        ssq2.hydrate_from_store(&store2);
+        assert_eq!(ssq2.cycle, 1);
+        assert_eq!(ssq2.period, SSQ_VALIDATE);
+        assert_eq!(ssq2.winner, SIDE_DAWN);
+        assert_eq!(ssq2.owners, [0, SIDE_DAWN, 0, 0]);
+        assert_eq!(ssq2.previous_owners, Some([0, 0, 0, 0]));
+        assert_eq!(ssq2.next_ms, expected_validate_next);
+        assert_eq!(ssq2.players.len(), 2);
+
+        // Advance Seal Validation -> Cycle 2 Preparation: old-cycle rows pruned, unclaimed kept.
+        assert!(ssq2.advance_and_persist(&cfg, expected_validate_next, &store2));
+        assert_eq!(ssq2.cycle, 2);
+        assert_eq!(ssq2.period, SSQ_PREPARE);
+        assert_eq!(ssq2.winner, 0);
+        assert_eq!(ssq2.previous_owners, None);
+        assert_eq!(ssq2.owners, [0, SIDE_DAWN, 0, 0]);
+        assert!(ssq2.db_hydrated);
+        assert!(store2.lock().unwrap().load_seven_signs_players(1).unwrap().is_empty());
+        drop(store2);
+
+        // Reboot #3: fresh SevenSignsState matches Cycle 2 with only carried-over char_a.
+        let (store3, _) = WorldStore::open(&db_path).unwrap();
+        let store3 = Arc::new(Mutex::new(store3));
+        let mut ssq3 = SevenSignsState::default();
+        ssq3.hydrate_from_store(&store3);
+        assert_eq!(ssq3.cycle, 2);
+        assert_eq!(ssq3.period, SSQ_PREPARE);
+        assert_eq!(ssq3.winner, 0);
+        assert_eq!(ssq3.owners, [0, SIDE_DAWN, 0, 0]);
+        assert_eq!(ssq3.previous_owners, None);
+        assert_eq!(ssq3.players.len(), 1);
+        assert_eq!(
+            ssq3.players.get(&char_a),
+            Some(&SsqPlayer {
+                side: 0,
+                seal: 0,
+                contribution: 0,
+                count: 5,
+                credit: 15,
+                bonus: 0,
+            })
+        );
+        assert!(!ssq3.players.contains_key(&char_b));
+
+        // Un-hydrated initialize_and_persist must never clobber existing Cycle 2 state.
+        let mut unhydrated = SevenSignsState::default();
+        unhydrated.initialize_and_persist(&cfg, expected_validate_next + 5_000, &store3);
+        assert!(!unhydrated.initialized);
+        let still_c2 = store3
+            .lock()
+            .unwrap()
+            .load_seven_signs_state()
+            .unwrap()
+            .expect("Cycle 2 state preserved");
+        assert_eq!(still_c2.cycle, 2);
+        assert_eq!(still_c2.period, SSQ_PREPARE);
+
+        // state_dirty forces retry persistence even when no period field changed.
+        ssq3.state_dirty = true;
+        let retry_ts = expected_validate_next + 12_345;
+        assert!(ssq3.advance_and_persist(&cfg, retry_ts, &store3));
+        assert!(!ssq3.state_dirty);
+        let retried = store3
+            .lock()
+            .unwrap()
+            .load_seven_signs_state()
+            .unwrap()
+            .expect("retried state row");
+        assert_eq!(retried.updated_at, retry_ts);
     }
 }

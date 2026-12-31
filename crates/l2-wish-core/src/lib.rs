@@ -472,7 +472,12 @@ impl CompiledWishGraph {
     #[inline]
     fn completion_hours(&self, rec: &PlanRecord) -> f64 {
         let wait = if self.adena_to_hours > 0.0 {
-            js_max(0.0, rec.price - self.spendable) * self.adena_to_hours
+            let shortfall = js_max(0.0, rec.price - self.spendable);
+            if shortfall > 0.0 {
+                shortfall * self.adena_to_hours
+            } else {
+                0.0
+            }
         } else if rec.price > self.wallet {
             f64::INFINITY
         } else {
@@ -1608,5 +1613,63 @@ mod tests {
         // Trip 100 is shared between root and leaf 0 -> 39 unique trips total, not 40.
         assert_eq!(root.trip_entries.len(), 39);
         assert_eq!(root.price, 39.0 * 10.0 + 39.0 * 100.0);
+    }
+
+    #[test]
+    fn completion_hours_guards_zero_shortfall_with_infinite_adena_to_hours() {
+        let mut p_unaffordable = simple_path(PathKind::Buy, 900.0);
+        p_unaffordable.unit_hours = 0.5;
+        let mut p_slow = simple_path(PathKind::Buy, 100.0);
+        p_slow.unit_hours = 3.0;
+        let mut p_fast = simple_path(PathKind::Buy, 500.0); // boundary: price == spendable
+        p_fast.unit_hours = 1.0;
+
+        let paths = vec![p_unaffordable, p_slow, p_fast];
+        let nodes = vec![WishNode {
+            is_item: true,
+            exit_or_price: 100.0,
+            path_start: 0,
+            path_len: 3,
+        }];
+        // hour_adena == 0.0 => adena_to_hours == INFINITY; zero shortfall must yield 0.0, not NaN.
+        let mut g_inf = CompiledWishGraph::new(
+            nodes.clone(),
+            paths.clone(),
+            vec![],
+            vec![],
+            0.0,
+            500.0,
+            0.0,
+        )
+        .expect("valid graph");
+        assert!(g_inf.adena_to_hours.is_infinite());
+
+        let tree = g_inf
+            .solve_stockless(0, false, true)
+            .expect("ok")
+            .expect("tree");
+        let chosen = &tree.records[tree.root_plan_id.expect("root")];
+        assert_eq!(chosen.path_idx, 2, "affordable fast path (hours=1.0) must win");
+        let ch = g_inf.completion_hours(chosen);
+        assert!(ch.is_finite());
+        assert_eq!(ch, 1.0);
+
+        // Negative control: shortfall > 0.0 still produces INFINITY when adena_to_hours is INFINITY.
+        let mut rec_over = chosen.clone();
+        rec_over.price = 501.0;
+        rec_over.hours = 0.5;
+        assert_eq!(g_inf.completion_hours(&rec_over), f64::INFINITY);
+
+        // Positive control: normal positive hour_adena computes shortfall * (1 / hour_adena).
+        let g_pos = CompiledWishGraph::new(nodes, paths, vec![], vec![], 100.0, 150.0, 0.0)
+            .expect("valid graph");
+        let mut rec_affordable = chosen.clone();
+        rec_affordable.price = 100.0;
+        rec_affordable.hours = 2.0;
+        assert_eq!(g_pos.completion_hours(&rec_affordable), 2.0);
+        let mut rec_shortfall = chosen.clone();
+        rec_shortfall.price = 250.0;
+        rec_shortfall.hours = 2.0;
+        assert_eq!(g_pos.completion_hours(&rec_shortfall), 3.0);
     }
 }

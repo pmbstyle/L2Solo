@@ -317,7 +317,13 @@ fn finish_wish_eval(
 
     if cand.progression_priority > 0.0 {
         if let Some((_, p)) = root_plan {
-            let floor_effort = p.hours + js_max(0.0, p.price - spendable) * adena_to_hours;
+            let shortfall = js_max(0.0, p.price - spendable);
+            let wait_hours = if shortfall > 0.0 {
+                shortfall * adena_to_hours
+            } else {
+                0.0
+            };
+            let floor_effort = p.hours + wait_hours;
             effort = js_max(effort, floor_effort);
         }
     }
@@ -1720,5 +1726,87 @@ mod tests {
         assert_eq!(outcome.admitted[0].cand_idx, 0);
         assert_eq!(outcome.admitted[0].value_hours, 10.0);
         assert_eq!(outcome.pending, vec![(1, PendingReason::NotReadyInHorizon)]);
+    }
+
+    #[test]
+    fn zero_hour_adena_progression_priority_keeps_effort_finite_for_affordable_candidates() {
+        let descs = vec![
+            ArenaDescriptor {
+                is_item: true,
+                invalid: false,
+                path_start: 0,
+                path_len: 1,
+                exit_or_price: 100.0,
+            },
+            ArenaDescriptor {
+                is_item: true,
+                invalid: false,
+                path_start: 1,
+                path_len: 1,
+                exit_or_price: 100.0,
+            },
+            ArenaDescriptor {
+                is_item: true,
+                invalid: false,
+                path_start: 2,
+                path_len: 1,
+                exit_or_price: 900.0,
+            },
+        ];
+        // Under `hour_adena == 0.0`, `adena_to_hours` is `INFINITY`. Affordable
+        // candidates have `shortfall == 0.0`; previously `0.0 * INFINITY == NaN`
+        // poisoned `effort` and broke value/effort ordering in `before()`.
+        let paths = vec![
+            buy_path(100.0, 1.0, 100.0),
+            buy_path(100.0, 1.0, 100.0),
+            buy_path(900.0, 1.0, 100.0),
+        ];
+        let path_trips = zero_trips(paths.len());
+        let mut c0 = base_cand(1, 0, 0, 1, 0);
+        c0.value_hours = 5.0;
+        c0.progression_priority = 1.0;
+        let mut c1 = base_cand(2, 1, 1, 1, 1);
+        c1.value_hours = 20.0;
+        c1.progression_priority = 1.0;
+        let mut c_unaffordable = base_cand(3, 2, 2, 1, 2);
+        c_unaffordable.value_hours = 50.0;
+        c_unaffordable.progression_priority = 1.0;
+        let keys = vec![0i32, 1i32, 2i32];
+        let outcome = admit_gear(
+            &descs,
+            &paths,
+            &[],
+            &path_trips,
+            0,
+            &[c0, c1, c_unaffordable],
+            &keys,
+            &[],
+            &[],
+            &[],
+            AdmitParams {
+                hour_adena: 0.0,
+                wallet: 500.0,
+                refill_reserve: 0.0,
+                has_stock_for: false,
+                luxury: false,
+                gear_roots_limit: 4,
+                gear_rounds_limit: 4,
+                max_nodes: 40,
+            },
+        )
+        .expect("ok");
+        assert_eq!(outcome.admitted.len(), 3);
+        assert!(outcome.admitted[0].effort.is_finite());
+        assert!(outcome.admitted[1].effort.is_finite());
+        assert_eq!(
+            outcome.admitted[0].cand_idx, 1,
+            "higher value funded candidate must rank first when effort is finite"
+        );
+        assert_eq!(outcome.admitted[1].cand_idx, 0);
+        assert_eq!(outcome.admitted[2].cand_idx, 2);
+        assert!(
+            outcome.admitted[2].price > 500.0 && outcome.admitted[2].effort == f64::INFINITY,
+            "unaffordable candidate must keep infinite effort when hour_adena == 0.0"
+        );
     }
 }

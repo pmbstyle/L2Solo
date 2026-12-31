@@ -233,6 +233,33 @@ pub struct ClanMemberRow {
     pub is_bot: bool,
 }
 
+/// One persisted singleton Seven Signs cycle state (`seven_signs_state`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SevenSignsStateRow {
+    pub cycle: i32,
+    pub period: u8,
+    pub start_ms: i64,
+    pub next_ms: i64,
+    pub winner: u8,
+    pub owners: [u8; 4],
+    pub previous_owners: Option<[u8; 4]>,
+    pub updated_at: i64,
+}
+
+/// One persisted Seven Signs player registration and cycle score (`seven_signs_players`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SevenSignsPlayerRow {
+    pub cycle: i32,
+    pub character_id: i64,
+    pub side: u8,
+    pub seal: u8,
+    pub contribution: i64,
+    pub count: i32,
+    pub credit: i32,
+    pub bonus: i32,
+    pub updated_at: i64,
+}
+
 /// One persisted native bot life row (`bot_life_state`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct BotLifeRow {
@@ -632,6 +659,129 @@ pub struct StoreRecoveryStats {
 
 fn sql_err(err: rusqlite::Error) -> io::Error {
     io::Error::other(format!("sqlite: {err}"))
+}
+
+fn ssq_u8_col(value: i64, max: u8, name: &str) -> io::Result<u8> {
+    u8::try_from(value)
+        .ok()
+        .filter(|&v| v <= max)
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("invalid {name} value: {value}"),
+            )
+        })
+}
+
+fn ssq_i32_col(value: i64, name: &str) -> io::Result<i32> {
+    i32::try_from(value).map_err(|_| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("invalid {name} value: {value}"),
+        )
+    })
+}
+
+fn tx_upsert_seven_signs_state(
+    tx: &Transaction<'_>,
+    row: &SevenSignsStateRow,
+) -> io::Result<()> {
+    if row.period > 3 || row.winner > 2 || row.owners[1..=3].iter().any(|&v| v > 2) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "invalid seven_signs_state field value",
+        ));
+    }
+    if let Some(prev) = row.previous_owners {
+        if prev[1..=3].iter().any(|&v| v > 2) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid seven_signs_state previous owner value",
+            ));
+        }
+    }
+    let (prev_a, prev_g, prev_s) = match row.previous_owners {
+        Some(prev) => (
+            Some(i64::from(prev[1])),
+            Some(i64::from(prev[2])),
+            Some(i64::from(prev[3])),
+        ),
+        None => (None, None, None),
+    };
+    tx.execute(
+        "INSERT INTO seven_signs_state ( \
+             id, cycle, period, startMs, nextMs, winner, \
+             ownerAvarice, ownerGnosis, ownerStrife, \
+             prevOwnerAvarice, prevOwnerGnosis, prevOwnerStrife, updatedAt \
+         ) VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12) \
+         ON CONFLICT(id) DO UPDATE SET \
+             cycle = excluded.cycle, \
+             period = excluded.period, \
+             startMs = excluded.startMs, \
+             nextMs = excluded.nextMs, \
+             winner = excluded.winner, \
+             ownerAvarice = excluded.ownerAvarice, \
+             ownerGnosis = excluded.ownerGnosis, \
+             ownerStrife = excluded.ownerStrife, \
+             prevOwnerAvarice = excluded.prevOwnerAvarice, \
+             prevOwnerGnosis = excluded.prevOwnerGnosis, \
+             prevOwnerStrife = excluded.prevOwnerStrife, \
+             updatedAt = excluded.updatedAt",
+        params![
+            i64::from(row.cycle),
+            i64::from(row.period),
+            row.start_ms,
+            row.next_ms,
+            i64::from(row.winner),
+            i64::from(row.owners[1]),
+            i64::from(row.owners[2]),
+            i64::from(row.owners[3]),
+            prev_a,
+            prev_g,
+            prev_s,
+            row.updated_at,
+        ],
+    )
+    .map_err(sql_err)?;
+    Ok(())
+}
+
+fn tx_upsert_seven_signs_player(
+    tx: &Transaction<'_>,
+    row: &SevenSignsPlayerRow,
+) -> io::Result<()> {
+    if row.side > 2 || row.seal > 3 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "invalid seven_signs_players field value",
+        ));
+    }
+    tx.execute(
+        "INSERT INTO seven_signs_players ( \
+             cycle, characterId, side, seal, contribution, stoneCount, credit, bonus, updatedAt \
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) \
+         ON CONFLICT(cycle, characterId) DO UPDATE SET \
+             side = excluded.side, \
+             seal = excluded.seal, \
+             contribution = excluded.contribution, \
+             stoneCount = excluded.stoneCount, \
+             credit = excluded.credit, \
+             bonus = excluded.bonus, \
+             updatedAt = excluded.updatedAt",
+        params![
+            i64::from(row.cycle),
+            row.character_id,
+            i64::from(row.side),
+            i64::from(row.seal),
+            row.contribution,
+            i64::from(row.count),
+            i64::from(row.credit),
+            i64::from(row.bonus),
+            row.updated_at,
+        ],
+    )
+    .map_err(sql_err)?;
+    Ok(())
 }
 
 fn is_valid_character_name(name: &str) -> bool {
@@ -1323,6 +1473,33 @@ impl WorldStore {
                 cycle INTEGER NOT NULL,
                 issued INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (castleId, cycle)
+            ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS seven_signs_state (
+                id INTEGER PRIMARY KEY CHECK(id = 1),
+                cycle INTEGER NOT NULL,
+                period INTEGER NOT NULL,
+                startMs INTEGER NOT NULL,
+                nextMs INTEGER NOT NULL,
+                winner INTEGER NOT NULL DEFAULT 0,
+                ownerAvarice INTEGER NOT NULL DEFAULT 0,
+                ownerGnosis INTEGER NOT NULL DEFAULT 0,
+                ownerStrife INTEGER NOT NULL DEFAULT 0,
+                prevOwnerAvarice INTEGER,
+                prevOwnerGnosis INTEGER,
+                prevOwnerStrife INTEGER,
+                updatedAt INTEGER NOT NULL DEFAULT 0
+            ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS seven_signs_players (
+                cycle INTEGER NOT NULL,
+                characterId INTEGER NOT NULL,
+                side INTEGER NOT NULL DEFAULT 0,
+                seal INTEGER NOT NULL DEFAULT 0,
+                contribution INTEGER NOT NULL DEFAULT 0,
+                stoneCount INTEGER NOT NULL DEFAULT 0,
+                credit INTEGER NOT NULL DEFAULT 0,
+                bonus INTEGER NOT NULL DEFAULT 0,
+                updatedAt INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (cycle, characterId)
             ) WITHOUT ROWID;
             CREATE TABLE IF NOT EXISTS seven_signs_festival_scores (
                 cycle INTEGER NOT NULL,
@@ -10994,6 +11171,254 @@ impl WorldStore {
             }
         }
         Ok(Some((eff_level, sum)))
+    }
+
+    /// Loads the persisted singleton Seven Signs cycle state (`seven_signs_state`), if present.
+    pub fn load_seven_signs_state(&self) -> io::Result<Option<SevenSignsStateRow>> {
+        let row = self
+            .conn
+            .query_row(
+                "SELECT cycle, period, startMs, nextMs, winner, \
+                 ownerAvarice, ownerGnosis, ownerStrife, \
+                 prevOwnerAvarice, prevOwnerGnosis, prevOwnerStrife, updatedAt \
+                 FROM seven_signs_state WHERE id = 1",
+                [],
+                |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, i64>(2)?,
+                        r.get::<_, i64>(3)?,
+                        r.get::<_, i64>(4)?,
+                        r.get::<_, i64>(5)?,
+                        r.get::<_, i64>(6)?,
+                        r.get::<_, i64>(7)?,
+                        r.get::<_, Option<i64>>(8)?,
+                        r.get::<_, Option<i64>>(9)?,
+                        r.get::<_, Option<i64>>(10)?,
+                        r.get::<_, i64>(11)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let Some((
+            cycle,
+            period,
+            start_ms,
+            next_ms,
+            winner,
+            owner_a,
+            owner_g,
+            owner_s,
+            prev_a,
+            prev_g,
+            prev_s,
+            updated_at,
+        )) = row
+        else {
+            return Ok(None);
+        };
+        let previous_owners = match (prev_a, prev_g, prev_s) {
+            (None, None, None) => None,
+            (Some(a), Some(g), Some(s)) => Some([
+                0,
+                ssq_u8_col(a, 2, "prevOwnerAvarice")?,
+                ssq_u8_col(g, 2, "prevOwnerGnosis")?,
+                ssq_u8_col(s, 2, "prevOwnerStrife")?,
+            ]),
+            _ => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "partial seven_signs_state previous owners",
+                ));
+            }
+        };
+        Ok(Some(SevenSignsStateRow {
+            cycle: ssq_i32_col(cycle, "cycle")?,
+            period: ssq_u8_col(period, 3, "period")?,
+            start_ms,
+            next_ms,
+            winner: ssq_u8_col(winner, 2, "winner")?,
+            owners: [
+                0,
+                ssq_u8_col(owner_a, 2, "ownerAvarice")?,
+                ssq_u8_col(owner_g, 2, "ownerGnosis")?,
+                ssq_u8_col(owner_s, 2, "ownerStrife")?,
+            ],
+            previous_owners,
+            updated_at,
+        }))
+    }
+
+    /// Persists the singleton Seven Signs cycle state inside an `IMMEDIATE` transaction.
+    pub fn save_seven_signs_state(&mut self, row: &SevenSignsStateRow) -> io::Result<()> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        tx_upsert_seven_signs_state(&tx, row)?;
+        tx.commit().map_err(sql_err)?;
+        Ok(())
+    }
+
+    /// Loads all persisted Seven Signs player rows for `cycle` ordered by `characterId`.
+    pub fn load_seven_signs_players(&self, cycle: i32) -> io::Result<Vec<SevenSignsPlayerRow>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT cycle, characterId, side, seal, contribution, stoneCount, credit, bonus, updatedAt \
+                 FROM seven_signs_players WHERE cycle = ?1 ORDER BY characterId",
+            )
+            .map_err(sql_err)?;
+        let rows = stmt
+            .query_map(params![i64::from(cycle)], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, i64>(4)?,
+                    r.get::<_, i64>(5)?,
+                    r.get::<_, i64>(6)?,
+                    r.get::<_, i64>(7)?,
+                    r.get::<_, i64>(8)?,
+                ))
+            })
+            .map_err(sql_err)?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (c, character_id, side, seal, contribution, count, credit, bonus, updated_at) =
+                row.map_err(sql_err)?;
+            out.push(SevenSignsPlayerRow {
+                cycle: ssq_i32_col(c, "cycle")?,
+                character_id,
+                side: ssq_u8_col(side, 2, "side")?,
+                seal: ssq_u8_col(seal, 3, "seal")?,
+                contribution,
+                count: ssq_i32_col(count, "stoneCount")?,
+                credit: ssq_i32_col(credit, "credit")?,
+                bonus: ssq_i32_col(bonus, "bonus")?,
+                updated_at,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Upserts one Seven Signs player row inside an `IMMEDIATE` transaction.
+    pub fn upsert_seven_signs_player(&mut self, row: &SevenSignsPlayerRow) -> io::Result<()> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        tx_upsert_seven_signs_player(&tx, row)?;
+        tx.commit().map_err(sql_err)?;
+        Ok(())
+    }
+
+    /// Atomically persists the singleton Seven Signs state and one player row
+    /// inside a single `IMMEDIATE` transaction.
+    pub fn save_seven_signs_state_and_player_atomic(
+        &mut self,
+        state: &SevenSignsStateRow,
+        player: &SevenSignsPlayerRow,
+    ) -> io::Result<()> {
+        if player.cycle != state.cycle {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "seven_signs_players row cycle does not match state cycle",
+            ));
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        tx_upsert_seven_signs_state(&tx, state)?;
+        tx_upsert_seven_signs_player(&tx, player)?;
+        tx.commit().map_err(sql_err)?;
+        Ok(())
+    }
+
+    /// Deletes all `seven_signs_players` rows outside `cycle` and returns the deleted count.
+    pub fn delete_seven_signs_players_except_cycle(&mut self, cycle: i32) -> io::Result<usize> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let changed = tx
+            .execute(
+                "DELETE FROM seven_signs_players WHERE cycle != ?1",
+                params![i64::from(cycle)],
+            )
+            .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        Ok(changed)
+    }
+
+    /// Atomically persists a Seven Signs cycle transition: upserts `seven_signs_state`,
+    /// clears stale `seven_signs_players` rows, and writes `players` for `state.cycle`
+    /// inside a single `IMMEDIATE` transaction.
+    pub fn replace_seven_signs_cycle_atomic(
+        &mut self,
+        state: &SevenSignsStateRow,
+        players: &[SevenSignsPlayerRow],
+    ) -> io::Result<()> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        tx_upsert_seven_signs_state(&tx, state)?;
+        tx.execute("DELETE FROM seven_signs_players", [])
+            .map_err(sql_err)?;
+        for player in players {
+            if player.cycle != state.cycle {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "seven_signs_players row cycle does not match state cycle",
+                ));
+            }
+            tx_upsert_seven_signs_player(&tx, player)?;
+        }
+        tx.commit().map_err(sql_err)?;
+        Ok(())
+    }
+
+    /// Atomically exchanges unequipped inventory items and upserts `player` in
+    /// `seven_signs_players` inside a single `IMMEDIATE` transaction.
+    pub fn exchange_items_and_upsert_seven_signs_player(
+        &mut self,
+        character_id: i64,
+        take: &[(u32, i64)],
+        give: &[AddItemSpec],
+        player: &SevenSignsPlayerRow,
+    ) -> io::Result<Vec<ItemRecord>> {
+        if player.character_id != character_id {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "seven_signs_players character_id mismatch",
+            ));
+        }
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        tx_require_character(&tx, character_id)?;
+
+        for &(self_id, amount) in take {
+            tx_debit_by_self_id(&tx, character_id, self_id, amount)?;
+        }
+        let mut created = Vec::new();
+        for spec in give {
+            let added = tx_add_item(&tx, world_data.as_deref(), character_id, spec.clone())?;
+            created.extend(added);
+        }
+        tx_upsert_seven_signs_player(&tx, player)?;
+
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        Ok(created)
     }
 
     /// Returns the number of Dawn's Certificates issued by `castle_id` in `cycle`.
@@ -28871,6 +29296,194 @@ mod native_persistence_tests {
             l2_clan_core::lifecycle::CLAN_PRIV_ALL
         );
         assert_eq!(store.character_by_id(leader).unwrap().clan_privileges, 0);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn seven_signs_state_and_players_round_trip_and_prune() {
+        let db = temp_db("seven-signs-persistence");
+        let dir = db.parent().unwrap().to_path_buf();
+        let (mut store, _) = WorldStore::open(&db).unwrap();
+
+        // Negative control: fresh DB has no state row and no player rows.
+        assert_eq!(store.load_seven_signs_state().unwrap(), None);
+        assert!(store.load_seven_signs_players(1).unwrap().is_empty());
+
+        let state_v1 = SevenSignsStateRow {
+            cycle: 3,
+            period: 2,
+            start_ms: 1_700_000_000_000,
+            next_ms: 1_700_000_900_000,
+            winner: 2,
+            owners: [0, 2, 1, 0],
+            previous_owners: Some([0, 1, 1, 2]),
+            updated_at: 1_700_000_010_000,
+        };
+        store.save_seven_signs_state(&state_v1).unwrap();
+        assert_eq!(store.load_seven_signs_state().unwrap(), Some(state_v1.clone()));
+
+        // Validation rejects out-of-range period/winner/seal values.
+        let mut bad_state = state_v1.clone();
+        bad_state.period = 4;
+        assert!(store.save_seven_signs_state(&bad_state).is_err());
+
+        let p_c2 = SevenSignsPlayerRow {
+            cycle: 2,
+            character_id: 101,
+            side: 1,
+            seal: 2,
+            contribution: 400,
+            count: 40,
+            credit: 400,
+            bonus: 0,
+            updated_at: 1_699_000_000_000,
+        };
+        let p_c3_a = SevenSignsPlayerRow {
+            cycle: 3,
+            character_id: 202,
+            side: 2,
+            seal: 1,
+            contribution: 1_500,
+            count: 150,
+            credit: 1_500,
+            bonus: 250,
+            updated_at: 1_700_000_020_000,
+        };
+        let p_c3_b = SevenSignsPlayerRow {
+            cycle: 3,
+            character_id: 101,
+            side: 1,
+            seal: 3,
+            contribution: 90,
+            count: 9,
+            credit: 0,
+            bonus: 0,
+            updated_at: 1_700_000_025_000,
+        };
+        store.upsert_seven_signs_player(&p_c2).unwrap();
+        store.upsert_seven_signs_player(&p_c3_a).unwrap();
+        store.upsert_seven_signs_player(&p_c3_b).unwrap();
+
+        let mut bad_player = p_c3_a.clone();
+        bad_player.seal = 4;
+        assert!(store.upsert_seven_signs_player(&bad_player).is_err());
+
+        assert_eq!(store.load_seven_signs_players(2).unwrap(), vec![p_c2]);
+        assert_eq!(
+            store.load_seven_signs_players(3).unwrap(),
+            vec![p_c3_b.clone(), p_c3_a.clone()]
+        );
+
+        // Update existing player row in place.
+        let mut p_c3_b_upd = p_c3_b.clone();
+        p_c3_b_upd.contribution = 190;
+        p_c3_b_upd.count = 19;
+        p_c3_b_upd.credit = 190;
+        store.upsert_seven_signs_player(&p_c3_b_upd).unwrap();
+        assert_eq!(
+            store.load_seven_signs_players(3).unwrap(),
+            vec![p_c3_b_upd.clone(), p_c3_a.clone()]
+        );
+
+        // Delete rows outside cycle 3 -> prunes only cycle 2.
+        assert_eq!(store.delete_seven_signs_players_except_cycle(3).unwrap(), 1);
+        assert!(store.load_seven_signs_players(2).unwrap().is_empty());
+        assert_eq!(
+            store.load_seven_signs_players(3).unwrap(),
+            vec![p_c3_b_upd.clone(), p_c3_a.clone()]
+        );
+
+        // Atomic cycle rollover rejects mismatched player cycle and leaves DB untouched.
+        let state_v2 = SevenSignsStateRow {
+            cycle: 4,
+            period: 0,
+            start_ms: 1_700_600_000_000,
+            next_ms: 1_700_600_900_000,
+            winner: 0,
+            owners: [0, 2, 1, 0],
+            previous_owners: None,
+            updated_at: 1_700_600_000_000,
+        };
+        assert!(store
+            .replace_seven_signs_cycle_atomic(&state_v2, &[p_c3_a])
+            .is_err());
+        assert_eq!(store.load_seven_signs_state().unwrap(), Some(state_v1));
+        assert_eq!(store.load_seven_signs_players(3).unwrap().len(), 2);
+
+        // Positive atomic cycle rollover replaces state and players in one tx.
+        let carried = SevenSignsPlayerRow {
+            cycle: 4,
+            character_id: 202,
+            side: 0,
+            seal: 0,
+            contribution: 0,
+            count: 150,
+            credit: 1_500,
+            bonus: 250,
+            updated_at: 1_700_600_000_000,
+        };
+        store
+            .replace_seven_signs_cycle_atomic(&state_v2, &[carried.clone()])
+            .unwrap();
+        drop(store);
+
+        // Reopen DB from disk and assert exact persistence.
+        let (mut reopened, _) = WorldStore::open(&db).unwrap();
+        assert_eq!(reopened.load_seven_signs_state().unwrap(), Some(state_v2));
+        assert!(reopened.load_seven_signs_players(3).unwrap().is_empty());
+        assert_eq!(reopened.load_seven_signs_players(4).unwrap(), vec![carried]);
+
+        // Atomic exchange rollback check: insufficient stones rolls back player upsert too.
+        let ch_id = reopened
+            .create_bot_character(
+                "ssq_acct",
+                "SsqRollback",
+                0,
+                0,
+                0,
+                20,
+                (0, 0, 0),
+                200.0,
+                200.0,
+                100.0,
+                100.0,
+            )
+            .unwrap();
+        let bad_exchange_player = SevenSignsPlayerRow {
+            cycle: 4,
+            character_id: ch_id,
+            side: 2,
+            seal: 1,
+            contribution: 30,
+            count: 10,
+            credit: 30,
+            bonus: 0,
+            updated_at: 1_700_600_001_000,
+        };
+        assert!(reopened
+            .exchange_items_and_upsert_seven_signs_player(
+                ch_id,
+                &[(6360, 10)],
+                &[],
+                &bad_exchange_player,
+            )
+            .is_err());
+        assert!(reopened
+            .load_seven_signs_players(4)
+            .unwrap()
+            .iter()
+            .all(|p| p.character_id != ch_id));
+
+        // Character id mismatch guard rejects before mutating DB.
+        assert!(reopened
+            .exchange_items_and_upsert_seven_signs_player(
+                ch_id + 999,
+                &[],
+                &[],
+                &bad_exchange_player,
+            )
+            .is_err());
 
         let _ = fs::remove_dir_all(&dir);
     }

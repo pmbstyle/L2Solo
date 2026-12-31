@@ -2149,13 +2149,27 @@ pub(super) fn tick_party(state: &mut WorldState, now: u64, outbound: &mut Vec<Ou
     let group_ids: Vec<u64> = state.sim.parties.groups.keys().copied().collect();
     for group_id in &group_ids {
         let stale: Vec<i64> = match state.sim.parties.groups.get(group_id) {
-            Some(group) => group
-                .roster
-                .members()
-                .iter()
-                .copied()
-                .filter(|&char_id| in_world_member(state, char_id).is_none())
-                .collect(),
+            Some(group) => {
+                let has_human = group
+                    .roster
+                    .members()
+                    .iter()
+                    .any(|id| state.char_to_conn.contains_key(id));
+                group
+                    .roster
+                    .members()
+                    .iter()
+                    .copied()
+                    .filter(|&char_id| {
+                        if has_human {
+                            in_world_member(state, char_id).is_none()
+                        } else {
+                            // Keep cold bots in bot-only parties while they run town errands.
+                            super::bots::bot_party_member_info(&state.sim.living, char_id).is_none()
+                        }
+                    })
+                    .collect()
+            }
             None => continue,
         };
         for char_id in stale {
@@ -2237,6 +2251,14 @@ pub(super) fn tick_party(state: &mut WorldState, now: u64, outbound: &mut Vec<Ou
         }
         // Keep hot bot companions following their human leader and ask the player
         // in party chat to handle town supply/unload runs (never abandoning the party).
+        // Bot-only parties have no player to prompt: members keep their party slot
+        // and run town errands autonomously.
+        let has_human = members
+            .iter()
+            .any(|id| state.char_to_conn.contains_key(id));
+        if !has_human {
+            continue;
+        }
         let (leader_id, leader_pos, dt_ms) = match state.sim.parties.groups.get_mut(&group_id) {
             Some(group) => {
                 let lid = group.roster.leader();
@@ -3584,6 +3606,41 @@ mod command_channel_tests {
             _ => false,
         });
         assert!(saw_party_prompt, "expected CHAT_PARTY town-errand prompt");
+
+        // Negative/bot-only control: a bot-only party with a shopping member must keep
+        // the bot's party slot and let it run its errand autonomously without switching
+        // to party_companion or emitting a CHAT_PARTY prompt to a nonexistent player.
+        let bot2_id = bot_id + 1;
+        let mut bot2 = state.sim.living.bots[bidx].clone();
+        bot2.id = bot2_id;
+        bot2.name = "HeadlessComp2".to_string();
+        bot2.activity = "shopping".to_string();
+        state.sim.living.add_bot(bot2);
+        let b2idx = state.sim.living.by_id[&bot2_id];
+        state.sim.living.bots[bidx].activity = "hunting".to_string();
+        let saved_human_group = state.sim.parties.groups.remove(&pid).unwrap();
+        let bot_only_pid = state.sim.parties.insert_test_party(
+            bot_id,
+            0,
+            &[(bot_id, "HeadlessComp1"), (bot2_id, "HeadlessComp2")],
+        );
+        out.clear();
+        tick_party(&mut state, ts + 2_000, &mut out);
+        assert_eq!(
+            state.sim.living.bots[b2idx].activity,
+            "shopping",
+            "bot-only party member must remain free to run its shopping errand"
+        );
+        assert!(
+            state.sim.parties.groups[&bot_only_pid].roster.contains(bot2_id),
+            "bot-only party member must keep its party slot during town errand"
+        );
+        assert!(
+            !out.iter().any(|c| matches!(c, OutboundCmd::Send(_, f) if f.len() >= 3 && f[2] == 0x4a)),
+            "bot-only party must not emit CHAT_PARTY prompt without a human member"
+        );
+        state.sim.parties.groups.remove(&bot_only_pid);
+        state.sim.parties.groups.insert(pid, saved_human_group);
 
         // Leader leaves -> human-empty party disbands and restores bot activity.
         out.clear();

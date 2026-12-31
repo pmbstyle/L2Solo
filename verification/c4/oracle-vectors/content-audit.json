@@ -70,7 +70,7 @@
           "missing": 0,
           "missingIds": []
         },
-        "npcSkillIdsWithoutNpcTemplate": 155,
+        "npcSkillIdsWithoutNpcTemplate": 188,
         "petOnlyNpcBindings": [],
         "disabledReasonMismatches": []
       },
@@ -159,7 +159,7 @@
         "strongTypeBindingsValueAudited": 953,
         "spawnTemplateRowsCountAudited": 4614,
         "spawnDefsReferentialAudit": 28340,
-        "skillBindingsCountDuplicateTemplateAudit": 15192,
+        "skillBindingsCountDuplicateTemplateAudit": 15237,
         "representativeRewardRowsCompared": 7,
         "recipeSourceQuestsItemAudited": 11,
         "disabledReasonsAudited": 0,

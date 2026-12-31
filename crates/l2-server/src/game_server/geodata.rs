@@ -388,6 +388,45 @@ pub(super) fn build_clan_hall_barriers(
     (groups, bit_by_hall)
 }
 
+/// Returns whether a `world_doors` catalog entry is registered in the shared
+/// 64-bit dynamic barrier mask: the 24 Four Sepulchers doors plus the 4 extra
+/// world doors (Zaken `Devil_006` `21240006`, Tower of Insolence 11F
+/// `hubris_11F_001` `23180006`, and Hot Springs agit pair `spa_agit_001_001`/
+/// `002` `24140003`/`24140004`). Together with the 27 clan halls this occupies
+/// 55 of the 64 available mask bits.
+fn is_registered_world_door_barrier(door_id: u32) -> bool {
+    (25_150_001..=25_150_036).contains(&door_id)
+        || matches!(door_id, 21_240_006 | 23_180_006 | 24_140_003 | 24_140_004)
+}
+
+/// Builds a blocking plane and padded AABB for a registered world door.
+/// Diagonal doors (`23180006`, `24140003`/`24140004`) use their true jamb-to-jamb
+/// diagonal rather than an axis-aligned midline so closed leaves cannot leak
+/// diagonal segments or leave a center-seam gap.
+fn world_door_plane(def: &crate::data_loader::WorldDoorDef) -> Option<(CastleDoorPlane, [f64; 6])> {
+    let b = def.bounds?;
+    let (x0, y0, x1, y1, pad) = match def.id {
+        // Tower of Insolence 11F diagonal corridor door (`x - y = 97499` in 23_18.l2j).
+        23_180_006 => (b[0], b[1], b[3], b[4], 1.0),
+        // Hot Springs agit diagonal double-leaf doorway (`spa_agit_001_001`/`002` in 24_14.l2j).
+        24_140_003 | 24_140_004 => (b[0], b[4], b[3], b[1], 2.0),
+        _ => {
+            let dx = (b[3] - b[0]).abs();
+            let dy = (b[4] - b[1]).abs();
+            if dx >= dy {
+                let my = (b[1] + b[4]) * 0.5;
+                (b[0], my, b[3], my, 1.0)
+            } else {
+                let mx = (b[0] + b[3]) * 0.5;
+                (mx, b[1], mx, b[4], 1.0)
+            }
+        }
+    };
+    let plane = segment_door_plane(x0, y0, x1, y1, b[2], b[5], pad)?;
+    let bounds = [b[0] - pad, b[1] - pad, b[2], b[3] + pad, b[4] + pad, b[5]];
+    Some((plane, bounds))
+}
+
 pub(super) struct NativeGeodata {
     dir: PathBuf,
     world: GeodataWorld,
@@ -397,7 +436,7 @@ pub(super) struct NativeGeodata {
     perf: Option<SharedPerfCollector>,
     barriers: SharedDynamicBarriersHandle,
     clan_hall_bit_by_id: HashMap<i64, u8>,
-    sepulcher_bit_by_door_id: HashMap<u32, u8>,
+    world_door_bit_by_id: HashMap<u32, u8>,
     ch_barriers_synced: bool,
     garden_doors_synced: bool,
 }
@@ -446,7 +485,7 @@ impl NativeGeodata {
             perf: None,
             barriers,
             clan_hall_bit_by_id: HashMap::new(),
-            sepulcher_bit_by_door_id: HashMap::new(),
+            world_door_bit_by_id: HashMap::new(),
             ch_barriers_synced: false,
             garden_doors_synced: false,
         };
@@ -490,39 +529,26 @@ impl NativeGeodata {
                 closed_mask |= 1u64 << bit;
             }
         }
-        let mut sepulcher_bits = HashMap::new();
+        let mut world_door_bits = HashMap::new();
         for def in world_doors {
-            if !(25_150_001..=25_150_036).contains(&def.id) {
+            if !is_registered_world_door_barrier(def.id) {
                 continue;
             }
-            let Some(b) = def.bounds else {
+            let Some((plane, bounds)) = world_door_plane(def) else {
                 continue;
             };
             let Ok(bit) = u8::try_from(groups.len()) else {
                 break;
             };
             if bit >= 64 {
-                eprintln!("geodata: sepulcher barrier mask saturated at door {}", def.id);
+                eprintln!("geodata: world door barrier mask saturated at door {}", def.id);
                 break;
             }
-            let dx = (b[3] - b[0]).abs();
-            let dy = (b[4] - b[1]).abs();
-            let (x0, y0, x1, y1) = if dx >= dy {
-                let my = (b[1] + b[4]) * 0.5;
-                (b[0], my, b[3], my)
-            } else {
-                let mx = (b[0] + b[3]) * 0.5;
-                (mx, b[1], mx, b[4])
-            };
-            let Some(plane) = segment_door_plane(x0, y0, x1, y1, b[2], b[5], 1.0) else {
-                continue;
-            };
-            let bounds = [b[0] - 1.0, b[1] - 1.0, b[2], b[3] + 1.0, b[4] + 1.0, b[5]];
             groups.push(CastleBarriers {
                 bounds,
                 doors: vec![plane],
             });
-            sepulcher_bits.insert(def.id, bit);
+            world_door_bits.insert(def.id, bit);
             if !def.open_by_default {
                 closed_mask |= 1u64 << bit;
             }
@@ -534,12 +560,16 @@ impl NativeGeodata {
         self.barriers.set_clan_hall_barriers(groups);
         self.barriers.set_clan_hall_closed_mask(closed_mask);
         self.clan_hall_bit_by_id = bit_by_hall;
-        self.sepulcher_bit_by_door_id = sepulcher_bits;
+        self.world_door_bit_by_id = world_door_bits;
         self.ch_barriers_synced = true;
     }
 
     pub(super) fn set_sepulcher_door_open(&mut self, door_id: u32, open: bool) {
-        if let Some(&bit) = self.sepulcher_bit_by_door_id.get(&door_id) {
+        self.set_world_door_open(door_id, open);
+    }
+
+    pub(super) fn set_world_door_open(&mut self, door_id: u32, open: bool) {
+        if let Some(&bit) = self.world_door_bit_by_id.get(&door_id) {
             self.barriers.set_clan_hall_bit(bit, !open);
         }
     }
@@ -1970,5 +2000,128 @@ mod tests {
             None,
             "dry terrain above max_z must not be stamped as water"
         );
+    }
+
+    #[test]
+    fn world_door_barriers_register_and_toggle_zaken_toi_and_spa_agit() {
+        let data_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let geo_dir = data_dir.join("Geodata");
+        if !geo_dir.join("21_24.l2j").exists()
+            || !geo_dir.join("23_18.l2j").exists()
+            || !geo_dir.join("24_14.l2j").exists()
+        {
+            return;
+        }
+        let world_data = LoadedWorldData::load_from_dir(&data_dir).expect("load data dir");
+        let mut geo_main = NativeGeodata::new(geo_dir.clone());
+        let mut geo_worker_pre = NativeGeodata::new_with_shared(
+            geo_dir.clone(),
+            geo_main.shared_cache(),
+            geo_main.shared_barriers(),
+        );
+        geo_main.hydrate_clan_hall_barriers_with_sepulcher(
+            &world_data.clan_hall_doors,
+            &HashMap::new(),
+            &world_data.world_doors,
+        );
+        let mut geo_worker_post = NativeGeodata::new_with_shared(
+            geo_dir,
+            geo_main.shared_cache(),
+            geo_main.shared_barriers(),
+        );
+        assert_eq!(geo_main.clan_hall_bit_by_id.len(), 27);
+        assert_eq!(
+            geo_main.world_door_bit_by_id.len(),
+            28,
+            "expected 24 Sepulcher + 4 extra world doors"
+        );
+        for did in [21_240_006u32, 23_180_006, 24_140_003, 24_140_004] {
+            assert!(
+                geo_main.world_door_bit_by_id.contains_key(&did),
+                "missing barrier bit for world door {did}"
+            );
+        }
+        // Negative control: unregistered world door (Cruma 20210001) is not in the 64-bit mask.
+        assert!(!geo_main.world_door_bit_by_id.contains_key(&20_210_001));
+
+        // 1) Zaken Devil_006 (21240006) on real 21_24.l2j (corridor floor z=-3224).
+        let z_west = (52_360, 219_103, -3_224);
+        let z_east = (52_488, 219_103, -3_224);
+        assert!(!geo_main.can_walk_straight(z_west, z_east));
+        assert!(!geo_main.has_line_of_sight(z_west, z_east));
+        assert!(!geo_worker_pre.has_line_of_sight(z_west, z_east));
+        assert!(!geo_worker_post.can_walk_straight(z_west, z_east));
+
+        // 2) ToI 11F hubris_11F_001 (23180006) diagonal corridor door on real 23_18.l2j.
+        let t_sw = (113_312, 15_856, 6_992);
+        let t_ne = (113_344, 15_824, 6_992);
+        assert!(!geo_main.can_walk_straight(t_sw, t_ne));
+        assert!(!geo_main.has_line_of_sight(t_sw, t_ne));
+
+        // Opening Zaken Devil_006 unblocks Zaken across shared workers without unblocking ToI 11F.
+        geo_main.set_world_door_open(21_240_006, true);
+        assert!(geo_main.can_walk_straight(z_west, z_east));
+        assert!(geo_main.has_line_of_sight(z_west, z_east));
+        assert!(geo_worker_pre.has_line_of_sight(z_west, z_east));
+        assert!(geo_worker_post.can_walk_straight(z_west, z_east));
+        assert!(!geo_main.can_walk_straight(t_sw, t_ne), "independent mask bit must keep 23180006 closed");
+        geo_main.set_world_door_open(21_240_006, false);
+        assert!(!geo_main.can_walk_straight(z_west, z_east));
+        assert!(!geo_main.has_line_of_sight(z_west, z_east));
+
+        // Toggle ToI 11F open -> re-close.
+        geo_main.set_world_door_open(23_180_006, true);
+        assert!(geo_main.can_walk_straight(t_sw, t_ne));
+        assert!(geo_main.has_line_of_sight(t_sw, t_ne));
+        geo_main.set_world_door_open(23_180_006, false);
+        assert!(!geo_main.can_walk_straight(t_sw, t_ne));
+        assert!(!geo_main.has_line_of_sight(t_sw, t_ne));
+
+        // 3) Hot Springs agit diagonal double-leaf pair 24140003 & 24140004 on real 24_14.l2j.
+        let s1_a = (141_168, -124_336, -1_864);
+        let s1_b = (141_168, -124_304, -1_864);
+        let s2_a = (141_184, -124_336, -1_864);
+        let s2_b = (141_216, -124_336, -1_864);
+        let seam_a = (141_176, -124_344, -1_864);
+        let seam_b = (141_196, -124_324, -1_864);
+        assert!(!geo_main.can_walk_straight(s1_a, s1_b));
+        assert!(!geo_main.has_line_of_sight(s1_a, s1_b));
+        assert!(!geo_main.can_walk_straight(s2_a, s2_b));
+        assert!(!geo_main.has_line_of_sight(s2_a, s2_b));
+        assert!(!geo_main.has_line_of_sight(seam_a, seam_b));
+
+        geo_main.set_world_door_open(24_140_003, true);
+        assert!(geo_main.can_walk_straight(s1_a, s1_b));
+        assert!(geo_main.has_line_of_sight(s1_a, s1_b));
+        assert!(!geo_main.can_walk_straight(s2_a, s2_b), "opening 24140003 must keep 24140004 closed");
+        assert!(!geo_main.has_line_of_sight(seam_a, seam_b), "center seam stays sealed by closed leaf 24140004");
+
+        geo_main.set_world_door_open(24_140_004, true);
+        assert!(geo_main.can_walk_straight(s2_a, s2_b));
+        assert!(geo_main.has_line_of_sight(s2_a, s2_b));
+        assert!(geo_main.has_line_of_sight(seam_a, seam_b));
+
+        geo_main.set_world_door_open(24_140_003, false);
+        assert!(!geo_main.has_line_of_sight(seam_a, seam_b), "re-closing 24140003 re-seals center seam");
+        geo_main.set_world_door_open(24_140_004, false);
+        assert!(!geo_main.can_walk_straight(s1_a, s1_b));
+        assert!(!geo_main.can_walk_straight(s2_a, s2_b));
+
+        // Out-of-range / unknown door id toggle is a no-op.
+        geo_main.set_world_door_open(20_210_001, true);
+        assert!(!geo_main.has_line_of_sight(z_west, z_east));
+
+        // Positive control: open_by_default=true leaves the barrier bit clear at hydration.
+        let mut open_door = world_data
+            .world_doors
+            .iter()
+            .find(|d| d.id == 21_240_006)
+            .cloned()
+            .expect("21240006 in world_doors");
+        open_door.open_by_default = true;
+        let mut geo_open_default = NativeGeodata::new(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/Geodata"));
+        geo_open_default.hydrate_clan_hall_barriers_with_sepulcher(&[], &HashMap::new(), &[open_door]);
+        assert!(geo_open_default.can_walk_straight(z_west, z_east));
+        assert!(geo_open_default.has_line_of_sight(z_west, z_east));
     }
 }

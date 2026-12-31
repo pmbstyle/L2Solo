@@ -373,6 +373,20 @@ pub struct BotPopulationConfig {
     pub class_mix: String,
 }
 
+/// Hard ceiling enforced for autonomous bot population (`maxBots` and `maxPlayingPopulation`).
+pub const HARD_MAX_BOT_POPULATION: u32 = 2000;
+
+fn clamp_bot_population(field: &str, raw: u32) -> u32 {
+    if raw > HARD_MAX_BOT_POPULATION {
+        eprintln!(
+            "l2-server: [BotPopulation] {field} ({raw}) exceeds hard cap {HARD_MAX_BOT_POPULATION}; clamping to {HARD_MAX_BOT_POPULATION}"
+        );
+        HARD_MAX_BOT_POPULATION
+    } else {
+        raw
+    }
+}
+
 impl Default for BotPopulationConfig {
     fn default() -> Self {
         Self {
@@ -1163,15 +1177,17 @@ fn build_server_config(
         cfg.bot_population.pvp_aggression = raw.clamp(0.0, 1.0);
     }
     if let Some(v) = get_opt(ini, "BotPopulation", "maxBots") {
-        cfg.bot_population.max_bots = parse_u32("BotPopulation", "maxBots", v)?;
+        let raw = parse_u32("BotPopulation", "maxBots", v)?;
+        cfg.bot_population.max_bots = clamp_bot_population("maxBots", raw);
     }
     if let Some(v) = get_opt(ini, "BotPopulation", "starterBotsPerRace") {
         cfg.bot_population.starter_bots_per_race =
             parse_u32("BotPopulation", "starterBotsPerRace", v)?;
     }
     if let Some(v) = get_opt(ini, "BotPopulation", "maxPlayingPopulation") {
+        let raw = parse_u32("BotPopulation", "maxPlayingPopulation", v)?;
         cfg.bot_population.max_playing_population =
-            parse_u32("BotPopulation", "maxPlayingPopulation", v)?;
+            clamp_bot_population("maxPlayingPopulation", raw);
     }
     if let Some(v) = get_opt(ini, "BotPopulation", "activationRadius") {
         cfg.bot_population.activation_radius =
@@ -1999,6 +2015,26 @@ mod native_section_tests {
         assert!(cfg.seven_signs.enabled);
         assert!(!cfg.seven_signs.bot_participation);
         assert_eq!(cfg.seven_signs.change_hour, 19);
+    }
+
+    #[test]
+    fn bot_population_caps_clamp_at_hard_limit() {
+        let ini = parse_ini(
+            "[BotPopulation]\nmaxBots = 9999\nmaxPlayingPopulation = 5000\n",
+        );
+        let cfg = build_server_config(&ini, &CliOverrides::default()).unwrap();
+        assert_eq!(cfg.bot_population.max_bots, HARD_MAX_BOT_POPULATION);
+        assert_eq!(
+            cfg.bot_population.max_playing_population,
+            HARD_MAX_BOT_POPULATION
+        );
+
+        let ini_exact = parse_ini(
+            "[BotPopulation]\nmaxBots = 2000\nmaxPlayingPopulation = 2000\n",
+        );
+        let cfg_exact = build_server_config(&ini_exact, &CliOverrides::default()).unwrap();
+        assert_eq!(cfg_exact.bot_population.max_bots, 2000);
+        assert_eq!(cfg_exact.bot_population.max_playing_population, 2000);
     }
 
     #[test]

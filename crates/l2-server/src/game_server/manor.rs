@@ -585,7 +585,7 @@ fn castle_owner_clan_id(state: &WorldState, castle_id: u32) -> Option<i64> {
         .and_then(|c| c.owner_clan_id)
 }
 
-fn set_castle_treasury(state: &mut WorldState, castle_id: u32, treasury: i64) {
+pub(crate) fn set_castle_treasury(state: &mut WorldState, castle_id: u32, treasury: i64) {
     if let Some(c) = state.sim.sieges.iter_mut().find(|c| c.id == castle_id) {
         c.treasury = treasury;
     }
@@ -621,7 +621,7 @@ fn item_name_for(world_data: &LoadedWorldData, item_id: i32) -> String {
         .unwrap_or_else(|| format!("Item #{item_id}"))
 }
 
-fn item_price_for(world_data: &LoadedWorldData, item_id: i32) -> i64 {
+pub(crate) fn item_price_for(world_data: &LoadedWorldData, item_id: i32) -> i64 {
     world_data
         .item_wire
         .get(&(item_id as u32))

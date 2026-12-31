@@ -197,6 +197,7 @@ struct LivePublishState {
 pub struct ObserverShared {
     pub(crate) world_data: Arc<LoadedWorldData>,
     pub(crate) store: Arc<Mutex<WorldStore>>,
+    db_path: Option<PathBuf>,
     pub(crate) config: ObserverConfig,
     pub(crate) started_at_ms: u64,
     pub(crate) epoch: String,
@@ -255,9 +256,18 @@ impl ObserverShared {
         let epoch = format!("l2-{}-{:x}", std::process::id(), now_ms());
         let knowledge = kb::KnowledgeBase::new(knowledge_dir(&config.static_dir));
         let icons = icons::IconCache::new(config.static_dir.clone());
+        let db_path = {
+            let st = match store.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            let path = st.db_path().to_path_buf();
+            (!path.as_os_str().is_empty() && path != Path::new(":memory:")).then_some(path)
+        };
         Arc::new(Self {
             world_data,
             store,
+            db_path,
             config,
             started_at_ms: started,
             epoch,
@@ -298,11 +308,28 @@ impl ObserverShared {
             Err(poisoned) => poisoned.into_inner().clone(),
         };
         let tick_hz = tick_hz.max(1);
-        if let Some(perf) = collector {
+        let mut payload = if let Some(perf) = collector {
             perf.snapshot_json(now_ms, bots_enabled, tick_hz)
         } else {
             PerfCollector::new(tick_hz).snapshot_json(now_ms, bots_enabled, tick_hz)
+        };
+        let rss_bytes = crate::game_server::perf::read_process_rss_bytes();
+        let (sqlite_db_bytes, sqlite_wal_bytes) = self
+            .db_path
+            .as_deref()
+            .map(crate::game_server::perf::read_sqlite_file_bytes)
+            .unwrap_or((None, None));
+        if let Some(obj) = payload.as_object_mut() {
+            obj.insert(
+                "process".to_string(),
+                serde_json::json!({
+                    "vmRssBytes": rss_bytes,
+                    "sqliteDbBytes": sqlite_db_bytes,
+                    "sqliteWalBytes": sqlite_wal_bytes,
+                }),
+            );
         }
+        payload
     }
 
     /// Current simulation epoch milliseconds (virtual when world time is scaled).

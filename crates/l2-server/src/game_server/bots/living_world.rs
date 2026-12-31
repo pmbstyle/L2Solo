@@ -7,7 +7,7 @@
 //! (`l2-bot-economy-core` + `l2-trade-core`), and persist life state into the
 //! shared SQLite WAL (`bot_life_state`).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use l2_bot_ai_core::combat_policy::rest_limits;
@@ -42,7 +42,6 @@ use l2_clan_core::rules::{member_limit, validate_clan_name};
 use l2_cold_resolver_core::cold_seeder_gov::base_for_index;
 use l2_population_state_core::party_status_retention::normalize_membership;
 use l2_spot_eval_core::town_ways::flat_dist;
-use l2_wish_core::admit::{admit_gear, AdmitParams};
 use l2_c4_rules_core::is_magic_weapon;
 use l2_cold_world_core::clan_war_pvp::{
     resolve_clan_war_skirmish, ColdWarCombatant, ColdWarSkirmishInput, BASE_POWER_BPS,
@@ -459,6 +458,30 @@ fn plan_bot_enchant_request(
 }
 const CH_RENT_PREFUND_SEC: i64 = 86_400;
 const BOT_LEADER_PERSONAL_RESERVE: i64 = 1_000_000;
+const BASE_OWNED_CASTLE_GARRISON_POWER: f64 = 60.0;
+
+fn cold_siege_score_delta(attacker_power: f64, defender_power: f64, current_score: f64) -> f64 {
+    let att = if attacker_power.is_finite() {
+        attacker_power.max(0.0)
+    } else {
+        0.0
+    };
+    let def = if defender_power.is_finite() {
+        defender_power.max(0.0)
+    } else {
+        0.0
+    };
+    if att <= 0.0 {
+        return if def > 0.0 || current_score > 0.0 {
+            -1.0
+        } else {
+            0.0
+        };
+    }
+    let denom = att.max(def);
+    ((att - def) / denom).clamp(-1.0, 1.0)
+}
+
 const BOT_CWH_MIN_DEPOSIT: i64 = 100_000;
 const BOT_CWH_MAX_DEPOSIT_PER_REVIEW: i64 = 25_000_000;
 const BOT_CWH_ADENA_CAP: i64 = 100_000_000;
@@ -602,16 +625,37 @@ pub(in crate::game_server) struct SimParty {
     pub members: Vec<i64>,
 }
 
+pub(super) const MARKET_SOURCE_AFK_TRADE: &str = "afk_trade";
+pub(super) const MARKET_SOURCE_BOT_MERCHANT_FALLBACK: &str = "bot_merchant_fallback";
+
+#[inline]
+fn is_siege_activity(activity: &str) -> bool {
+    matches!(activity, "siege" | "siege_defend")
+}
+
+#[inline]
+fn is_castle_defender_clan(castle: &CastleState, clan_id: i64) -> bool {
+    clan_id > 0
+        && castle.attacker_clan_id != Some(clan_id)
+        && (castle.owner_clan_id == Some(clan_id)
+            || castle
+                .registrations
+                .iter()
+                .any(|(reg_id, side)| *reg_id == clan_id && side == "defender"))
+}
+
 #[derive(Clone, Debug)]
 pub(in crate::game_server) struct MarketListing {
     pub id: i64,
     pub afk_line_id: Option<i64>,
+    pub source: &'static str,
     pub owner_id: i64,
     pub owner_name: String,
     pub self_id: u32,
     pub name: String,
     pub count: i64,
     pub price: i64,
+    pub enchant: i32,
     pub town: String,
     pub store_type: i32,
     pub loc_x: i32,
@@ -1236,9 +1280,21 @@ pub(in crate::game_server) struct LivingWorld {
     pub next_enchant_review_ms: i64,
     enchant_review_cursor: usize,
     enchant_rng_seq: u64,
+    pub next_cold_economy_review_ms: i64,
+    cold_economy_cursor: usize,
+    cold_gear_catalog: Option<super::cold_economy::ColdGearCatalog>,
+    pub next_cold_manor_review_ms: i64,
+    cold_manor_cursor: usize,
+    cold_manor_rng_seq: u64,
+    pub next_cold_seven_signs_review_ms: i64,
+    pub(super) cold_seven_signs_cursor: usize,
+    pub(super) cold_epics: super::cold_epics::ColdEpicState,
     pub next_siege_tick_ms: i64,
     #[cfg(test)]
     pub cleared_siege_registrations: Vec<u32>,
+    /// Maps rallied defender `bot_id -> castle_id` while `bot.activity == "siege_defend"`.
+    /// Keeps defender power castle-bound so multi-castle sieges never double-count bots.
+    siege_defenders: HashMap<i64, u32>,
     pub next_raid_review_ms: i64,
     pub next_market_ms: i64,
     pub next_party_ms: i64,
@@ -1610,7 +1666,7 @@ fn sync_bot_spot_location(bot: &mut BotState, spot: &BotSpot, relocate_cold: boo
         && !is_non_hunting_town_activity(&bot.activity)
         && !bot.dead
         && bot.activity != "dead"
-        && bot.activity != "siege"
+        && !is_siege_activity(&bot.activity)
         && bot.activity != "party_companion"
         && bot.observing_raid.is_none()
         && !l2_world_data::restart::closes_towns(bot.karma);
@@ -2117,12 +2173,14 @@ pub(super) fn market_listing_for_bot(
         return Some(MarketListing {
             id: bot.id,
             afk_line_id: Some(line.id),
+            source: MARKET_SOURCE_AFK_TRADE,
             owner_id: bot.id,
             owner_name: bot.name.clone(),
             self_id: line.self_id,
             name: line.name.clone(),
             count: line.count,
             price: line.price,
+            enchant: line.enchant.max(0),
             town,
             store_type: 1,
             loc_x: bot.loc_x,
@@ -2152,12 +2210,14 @@ pub(super) fn market_listing_for_bot(
     Some(MarketListing {
         id: bot.id,
         afk_line_id: None,
+        source: MARKET_SOURCE_BOT_MERCHANT_FALLBACK,
         owner_id: bot.id,
         owner_name: bot.name.clone(),
         self_id,
         name: name.to_string(),
         count: stock,
         price,
+        enchant: 0,
         town,
         store_type: 1,
         loc_x: bot.loc_x,
@@ -2240,7 +2300,7 @@ pub(super) fn is_seated_bot(bot: &BotState) -> bool {
 pub(super) fn is_non_hunting_town_activity(activity: &str) -> bool {
     matches!(
         activity,
-        "merchant" | "crafting" | "shopping" | "resting" | "traveling" | "grouped"
+        "merchant" | "crafting" | "shopping" | "town" | "unload" | "supply" | "resting" | "traveling" | "grouped"
     )
 }
 
@@ -2302,7 +2362,7 @@ impl LivingWorld {
         self.bots.push(bot);
     }
 
-    fn push_event(&mut self, kind: &str, summary: String, now_ms: i64, weight: i64) {
+    pub(super) fn push_event(&mut self, kind: &str, summary: String, now_ms: i64, weight: i64) {
         self.events.push(json!({
             "type": kind,
             "summary": summary,
@@ -2328,30 +2388,6 @@ impl LivingWorld {
         self.started_ms = now_ms;
         self.initialized = true;
         self.spots = build_spots(world);
-        // Validate the wish admission kernel is available for bot gear planning.
-        let _wish_ready = admit_gear(
-            &[],
-            &[],
-            &[],
-            &[],
-            0,
-            &[],
-            &[],
-            &[],
-            &[],
-            &[],
-            AdmitParams {
-                hour_adena: 0.0,
-                wallet: 0.0,
-                refill_reserve: 0.0,
-                has_stock_for: false,
-                luxury: false,
-                gear_roots_limit: 0,
-                gear_rounds_limit: 0,
-                max_nodes: 0,
-            },
-        )
-        .is_ok();
         self.raid_bosses = build_raid_bosses(world, now_ms);
         self.hydrate_raid_boss_respawns(store, now_ms);
         self.next_clan_review_ms = now_ms + config.clan_simulation.resolve_interval_ms.max(1_000) as i64;
@@ -2359,6 +2395,14 @@ impl LivingWorld {
         self.next_cwh_review_ms = now_ms + CWH_REVIEW_INTERVAL_MS;
         self.next_ch_review_ms = now_ms + CH_REVIEW_INTERVAL_MS;
         self.next_enchant_review_ms = now_ms + ENCHANT_REVIEW_INTERVAL_MS;
+        self.next_cold_economy_review_ms =
+            now_ms + super::cold_economy::COLD_ECONOMY_REVIEW_INTERVAL_MS;
+        self.next_cold_manor_review_ms =
+            now_ms + super::cold_manor::COLD_MANOR_REVIEW_INTERVAL_MS;
+        self.next_cold_seven_signs_review_ms =
+            now_ms + super::cold_seven_signs::COLD_SEVEN_SIGNS_REVIEW_INTERVAL_MS;
+        self.cold_epics.next_review_ms =
+            now_ms + super::cold_epics::COLD_EPIC_REVIEW_INTERVAL_MS;
         self.next_party_ms = now_ms + 10_000;
         self.next_siege_tick_ms = now_ms + 1_000;
         self.next_raid_review_ms = now_ms + 30_000;
@@ -2370,6 +2414,7 @@ impl LivingWorld {
         if !config.bot_population.enabled {
             return;
         }
+        self.cold_gear_catalog = Some(super::cold_economy::ColdGearCatalog::build(world));
 
         self.crest_pack = super::bot_visuals::BotCrestPack::from_data_dir(&config.data_dir);
         if let Ok(mut st) = store.lock() {
@@ -2445,7 +2490,7 @@ impl LivingWorld {
             let restored_merchant = row.activity == "merchant";
             let converted_from_transient = matches!(
                 row.activity.as_str(),
-                "siege" | "raid" | "party_companion"
+                "siege" | "siege_defend" | "raid" | "party_companion"
             );
             let restored_activity = if converted_from_transient {
                 "hunting".to_string()
@@ -2961,6 +3006,14 @@ impl LivingWorld {
         }
         // Delay the first market tick to match the normal 5s cadence so freshly
         // restored cold bots near towns are not hijacked before players connect.
+        // Still project already-hydrated AFK/merchant shops immediately so the
+        // observer serves real stores (never synthetic fallback rows) on boot.
+        self.market.clear();
+        for bot in &self.bots {
+            if let Some(listing) = market_listing_for_bot(world, bot) {
+                self.market.push(listing);
+            }
+        }
         self.next_market_ms = now_ms.saturating_add(5_000);
         self.start_worker_threads(config, store);
         // Rebuild clan membership from persisted clan rows; player clans stay
@@ -3378,7 +3431,8 @@ impl LivingWorld {
         let pop = &config.bot_population;
         let cap = pop
             .max_bots
-            .min(pop.max_playing_population.max(1)) as usize;
+            .min(pop.max_playing_population.max(1))
+            .min(crate::config::HARD_MAX_BOT_POPULATION) as usize;
         let batch = pop.generated_cold_batch_size.max(1) as usize;
         let mut queued = 0usize;
         let class_mix = &pop.class_mix;
@@ -3417,6 +3471,9 @@ impl LivingWorld {
         }
     }
 
+    /// Test-only convenience wrapper around [`Self::tick_with_sieges`].
+    /// Uses an ephemeral empty `player_clan_wars` set and drops any mutations;
+    /// production code must call [`Self::tick_with_sieges`] with live war state.
     #[cfg(test)]
     pub(super) fn tick(
         &mut self,
@@ -3652,7 +3709,7 @@ impl LivingWorld {
                 bot.next_resolve_ms = delta.next_resolve_ms;
                 if level_changed
                     && !is_non_hunting_town_activity(&bot.activity)
-                    && bot.activity != "siege"
+                    && !is_siege_activity(&bot.activity)
                 {
                     rehunt.push(slot);
                 }
@@ -3691,7 +3748,7 @@ impl LivingWorld {
                 }
                 if bot.dead
                     || is_seated_bot(bot)
-                    || bot.activity == "siege"
+                    || is_siege_activity(&bot.activity)
                     || bot.activity == "party_companion"
                 {
                     continue;
@@ -4069,6 +4126,42 @@ impl LivingWorld {
             self.review_bot_enchanting(world, config, store, now_ms);
             self.next_enchant_review_ms = now_ms + ENCHANT_REVIEW_INTERVAL_MS;
         }
+        if now_ms >= self.next_cold_economy_review_ms {
+            self.review_cold_gear_economy(world, config, store, now_ms);
+            self.next_cold_economy_review_ms =
+                now_ms + super::cold_economy::COLD_ECONOMY_REVIEW_INTERVAL_MS;
+        }
+        if now_ms >= self.next_cold_manor_review_ms {
+            self.flush_persist_barrier();
+            self.cold_manor_rng_seq = self.cold_manor_rng_seq.wrapping_add(1);
+            let rng_seed = hash64(self.cold_manor_rng_seq ^ (now_ms as u64));
+            let summary = super::cold_manor::tick_cold_manor(
+                world,
+                config,
+                store,
+                &mut self.bots,
+                &self.clans,
+                sieges,
+                self.cold_manor_cursor,
+                now_ms,
+                rng_seed,
+                super::cold_manor::ColdManorPolicy::default(),
+            );
+            self.cold_manor_cursor = summary.next_cursor;
+            self.next_cold_manor_review_ms =
+                now_ms + super::cold_manor::COLD_MANOR_REVIEW_INTERVAL_MS;
+            for ev in summary.castles_configured {
+                self.push_event(
+                    "manor",
+                    format!(
+                        "Clan {} configured manor for castle {} ({} seeds, {} crops)",
+                        ev.clan_id, ev.castle_id, ev.seeds_configured, ev.crops_configured
+                    ),
+                    now_ms,
+                    1,
+                );
+            }
+        }
         if now_ms >= self.next_raid_review_ms {
             self.review_raids(world, config, store, now_ms);
             self.next_raid_review_ms = now_ms + 30_000;
@@ -4106,7 +4199,12 @@ impl LivingWorld {
                         self.by_id
                             .get(id)
                             .and_then(|&idx| self.bots.get(idx))
-                            .is_some_and(|b| b.activity == "hunting")
+                            .is_some_and(|b| {
+                                matches!(
+                                    b.activity.as_str(),
+                                    "hunting" | "town" | "unload" | "supply" | "shopping"
+                                )
+                            })
                     })
                     .count();
                 if active >= 2 {
@@ -4134,6 +4232,7 @@ impl LivingWorld {
             .filter(|(_, b)| {
                 b.activity == "hunting"
                     && b.party_id.is_none()
+                    && b.observing_raid.is_none()
                     && b.phase == "cold"
                     && !is_seated_bot(b)
                     && b.merchant_title.is_none()
@@ -4142,6 +4241,58 @@ impl LivingWorld {
             .collect();
         candidates.sort_by_key(|(i, _, _, _)| *i);
         let mut used = vec![false; candidates.len()];
+
+        // Top up existing non-raid parties (< 6 members) from compatible free candidates at
+        // the same spot so staggered spawns do not leave bots fragmented in 2-bot pairs.
+        let party_meta: Vec<(bool, Option<(i64, String)>)> = self
+            .parties
+            .iter()
+            .map(|party| {
+                let in_raid = self.raid_fights.iter().any(|f| f.party_id == party.id)
+                    || party.members.iter().any(|id| {
+                        self.by_id
+                            .get(id)
+                            .and_then(|&idx| self.bots.get(idx))
+                            .is_some_and(|b| b.observing_raid.is_some())
+                    });
+                let leader = party.members.first().and_then(|id| {
+                    let &idx = self.by_id.get(id)?;
+                    let b = self.bots.get(idx)?;
+                    (b.phase == "cold"
+                        && b.activity == "hunting"
+                        && b.observing_raid.is_none()
+                        && !is_seated_bot(b)
+                        && b.merchant_title.is_none())
+                    .then(|| (b.clan_id, b.spot_id.clone()))
+                });
+                (in_raid, leader)
+            })
+            .collect();
+        for (pi, party) in self.parties.iter_mut().enumerate() {
+            let (in_raid, ref leader) = party_meta[pi];
+            if in_raid || party.members.len() >= 6 {
+                continue;
+            }
+            let Some((clan_id, spot_id)) = leader.as_ref() else {
+                continue;
+            };
+            for (j, cand) in candidates.iter().enumerate() {
+                if party.members.len() >= 6 {
+                    break;
+                }
+                if used[j] || party.members.contains(&cand.1) {
+                    continue;
+                }
+                if &cand.3 == spot_id && (*clan_id == 0 || cand.2 == *clan_id) {
+                    used[j] = true;
+                    party.members.push(cand.1);
+                    if let Some(&idx) = self.by_id.get(&cand.1) {
+                        self.bots[idx].party_id = Some(party.id.clone());
+                    }
+                }
+            }
+        }
+
         for i in 0..candidates.len() {
             if used[i] {
                 continue;
@@ -4149,8 +4300,11 @@ impl LivingWorld {
             let (_, leader_id, clan_id, spot_id) = candidates[i].clone();
             let mut members = vec![leader_id];
             for j in (i + 1)..candidates.len() {
-                if used[j] || members.len() >= 6 {
+                if members.len() >= 6 {
                     break;
+                }
+                if used[j] {
+                    continue;
                 }
                 if candidates[j].3 == spot_id && (clan_id == 0 || candidates[j].2 == clan_id) {
                     used[j] = true;
@@ -4179,6 +4333,76 @@ impl LivingWorld {
                 self.parties.push(SimParty { id, members });
             }
         }
+
+        // Consolidate compatible non-raid parties sharing the same spot and clan when their
+        // combined size fits within the 6-member cold-party cap.
+        let merge_meta: Vec<(bool, Option<(i64, String)>)> = self
+            .parties
+            .iter()
+            .map(|party| {
+                let in_raid = self.raid_fights.iter().any(|f| f.party_id == party.id)
+                    || party.members.iter().any(|id| {
+                        self.by_id
+                            .get(id)
+                            .and_then(|&idx| self.bots.get(idx))
+                            .is_some_and(|b| b.observing_raid.is_some())
+                    });
+                let leader = party.members.first().and_then(|id| {
+                    let &idx = self.by_id.get(id)?;
+                    let b = self.bots.get(idx)?;
+                    (b.phase == "cold"
+                        && b.activity == "hunting"
+                        && b.observing_raid.is_none()
+                        && !is_seated_bot(b)
+                        && b.merchant_title.is_none())
+                    .then(|| (b.clan_id, b.spot_id.clone()))
+                });
+                (in_raid, leader)
+            })
+            .collect();
+        let mut absorbed = vec![false; self.parties.len()];
+        for i in 0..self.parties.len() {
+            if absorbed[i] || merge_meta[i].0 || self.parties[i].members.len() >= 6 {
+                continue;
+            }
+            let Some((clan_i, spot_i)) = merge_meta[i].1.clone() else {
+                continue;
+            };
+            for j in (i + 1)..self.parties.len() {
+                if absorbed[j] || merge_meta[j].0 {
+                    continue;
+                }
+                let Some((clan_j, spot_j)) = merge_meta[j].1.as_ref() else {
+                    continue;
+                };
+                if *spot_j != spot_i || *clan_j != clan_i {
+                    continue;
+                }
+                if self.parties[i].members.len() + self.parties[j].members.len() > 6 {
+                    continue;
+                }
+                let target_id = self.parties[i].id.clone();
+                let moved = std::mem::take(&mut self.parties[j].members);
+                for mid in moved {
+                    if !self.parties[i].members.contains(&mid) {
+                        self.parties[i].members.push(mid);
+                    }
+                    if let Some(&idx) = self.by_id.get(&mid) {
+                        self.bots[idx].party_id = Some(target_id.clone());
+                    }
+                }
+                absorbed[j] = true;
+                if self.parties[i].members.len() >= 6 {
+                    break;
+                }
+            }
+        }
+        let mut keep_idx = 0usize;
+        self.parties.retain(|_| {
+            let keep = !absorbed[keep_idx];
+            keep_idx += 1;
+            keep
+        });
     }
 
     fn review_clans(
@@ -4565,7 +4789,7 @@ impl LivingWorld {
                 && bot.phase != "hot"
                 && !bot.dead
                 && bot.activity != "dead"
-                && bot.activity != "siege"
+                && !is_siege_activity(&bot.activity)
                 && bot.activity != "raid"
                 && bot.activity != "party_companion"
                 && bot.observing_raid.is_none()
@@ -5094,6 +5318,68 @@ impl LivingWorld {
         }
         for msg in events {
             self.push_event("enchant", msg, now_ms, 1);
+        }
+    }
+
+    /// Periodic autonomous cold-bot crafting, Luxury Shop, dual-sword forging,
+    /// and NPC-shop gear progression backed by `l2_wish_core::admit::admit_gear`
+    /// and atomic SQLite item/Adena transitions.
+    fn review_cold_gear_economy(
+        &mut self,
+        world: &LoadedWorldData,
+        config: &SimulationConfig,
+        store: &Arc<Mutex<WorldStore>>,
+        now_ms: i64,
+    ) {
+        if !config.bot_population.enabled || self.bots.is_empty() {
+            return;
+        }
+        if self.cold_gear_catalog.is_none() {
+            self.cold_gear_catalog = Some(super::cold_economy::ColdGearCatalog::build(world));
+        }
+        let Some(catalog) = self.cold_gear_catalog.as_ref() else {
+            return;
+        };
+        let leader_reserves: HashMap<i64, i64> = self
+            .clans
+            .iter()
+            .map(|clan| {
+                let level_up_reserve = clan_level_requirement(clan.level)
+                    .map(|req| req.adena)
+                    .unwrap_or(0);
+                (
+                    clan.leader_id,
+                    BOT_LEADER_PERSONAL_RESERVE.max(level_up_reserve),
+                )
+            })
+            .collect();
+        self.flush_persist_barrier();
+        let summary = super::cold_economy::tick_cold_gear_economy(
+            world,
+            catalog,
+            &mut self.bots,
+            store,
+            self.cold_economy_cursor,
+            now_ms,
+            super::cold_economy::ColdEconomyPolicy::default(),
+            super::cold_economy::COLD_ECONOMY_MAX_PER_REVIEW,
+            &leader_reserves,
+        );
+        self.cold_economy_cursor = summary.next_cursor;
+        for tr in summary.transitions {
+            self.push_event(
+                "economy",
+                format!(
+                    "{} acquired {} ({}) via {} for {} Adena",
+                    tr.bot_name,
+                    tr.item_name,
+                    tr.target_grade.as_upper(),
+                    tr.channel.as_str(),
+                    tr.adena_spent
+                ),
+                now_ms,
+                1,
+            );
         }
     }
 
@@ -5653,6 +5939,8 @@ impl LivingWorld {
                         self.by_id.get(id).is_some_and(|&i| {
                             let b = &self.bots[i];
                             (f64::from(b.level) - boss_level).abs() <= 12.0
+                                && !is_non_hunting_town_activity(&b.activity)
+                                && !is_siege_activity(&b.activity)
                                 && b.observing_raid.is_none()
                         })
                     })
@@ -6098,6 +6386,107 @@ impl LivingWorld {
         self.cleared_siege_registrations = cleared;
     }
 
+    fn rally_castle_defenders(&mut self, castle: &CastleState, now_ms: i64) {
+        let stale: Vec<i64> = self
+            .siege_defenders
+            .iter()
+            .filter_map(|(&bot_id, &cid)| {
+                if cid != castle.id {
+                    return None;
+                }
+                let keep = self.by_id.get(&bot_id).is_some_and(|&idx| {
+                    let bot = &self.bots[idx];
+                    is_castle_defender_clan(castle, bot.clan_id)
+                        && !bot.dead
+                        && bot.activity != "dead"
+                        && !is_seated_bot(bot)
+                        && bot.activity != "party_companion"
+                        && bot.activity != "siege"
+                        && bot.activity != "crafting"
+                        && bot.activity != "shopping"
+                        && bot.observing_raid.is_none()
+                });
+                (!keep).then_some(bot_id)
+            })
+            .collect();
+        for bot_id in stale {
+            self.siege_defenders.remove(&bot_id);
+            if let Some(&idx) = self.by_id.get(&bot_id) {
+                let bot = &mut self.bots[idx];
+                if bot.activity == "siege_defend" && !is_seated_bot(bot) {
+                    bot.activity = "hunting".to_string();
+                    bot.activity_started_ms = now_ms;
+                    bot.route.clear();
+                }
+            }
+        }
+        let mut rallied_by_clan: std::collections::BTreeMap<i64, usize> =
+            std::collections::BTreeMap::new();
+        for bot in &mut self.bots {
+            if !is_castle_defender_clan(castle, bot.clan_id)
+                || bot.dead
+                || bot.activity == "dead"
+                || is_seated_bot(bot)
+                || bot.activity == "party_companion"
+                || bot.activity == "siege"
+                || bot.activity == "crafting"
+                || bot.activity == "shopping"
+                || bot.observing_raid.is_some()
+            {
+                continue;
+            }
+            if self
+                .siege_defenders
+                .get(&bot.id)
+                .is_some_and(|&bound_id| bound_id != castle.id)
+            {
+                continue;
+            }
+            let newly_rallied = bot.activity != "siege_defend"
+                || self.siege_defenders.get(&bot.id) != Some(&castle.id);
+            if newly_rallied {
+                if bot.activity != "siege_defend" {
+                    bot.activity = "siege_defend".to_string();
+                    bot.activity_started_ms = now_ms;
+                }
+                self.siege_defenders.insert(bot.id, castle.id);
+                *rallied_by_clan.entry(bot.clan_id).or_insert(0) += 1;
+            }
+        }
+        for (def_clan_id, count) in rallied_by_clan {
+            self.push_event(
+                "siege",
+                format!(
+                    "Clan {} rallied {} defenders for castle {}",
+                    self.clan_name(def_clan_id),
+                    count,
+                    castle.name
+                ),
+                now_ms,
+                4,
+            );
+        }
+    }
+
+    fn release_castle_defenders(&mut self, castle_id: u32, now_ms: i64) {
+        let released: Vec<i64> = self
+            .siege_defenders
+            .iter()
+            .filter_map(|(&bot_id, &cid)| (cid == castle_id).then_some(bot_id))
+            .collect();
+        for bot_id in released {
+            self.siege_defenders.remove(&bot_id);
+            if let Some(&idx) = self.by_id.get(&bot_id) {
+                let bot = &mut self.bots[idx];
+                if bot.activity == "siege_defend" {
+                    bot.activity = "hunting".to_string();
+                    bot.activity_started_ms = now_ms;
+                    bot.route.clear();
+                }
+            }
+        }
+    }
+
     fn tick_sieges_with_castles(
         &mut self,
         config: &SimulationConfig,
@@ -6220,6 +6609,8 @@ impl LivingWorld {
                             if bot.clan_id != clan_id
                                 || is_seated_bot(bot)
                                 || bot.activity == "party_companion"
+                                || bot.activity == "siege_defend"
+                                || self.siege_defenders.contains_key(&bot.id)
                             {
                                 continue;
                             }
@@ -6247,6 +6638,9 @@ impl LivingWorld {
                             5,
                         );
                     }
+                }
+                if now_ms < ends {
+                    self.rally_castle_defenders(&sieges[index], now_ms);
                 }
             } else if active && now_ms < ends {
                 // Retry shared castle route request after queue-full or backoff expiry.
@@ -6281,16 +6675,56 @@ impl LivingWorld {
                         }
                     }
                 }
-                // Each tick attackers press the castle; larger clans score faster.
+                // Rally owning clan and approved defender-allied bots into castle-bound
+                // `siege_defend` state before scoring so defender power reflects real
+                // living defenders (never `defender_pending` or multi-castle double-counts).
+                self.rally_castle_defenders(&sieges[index], now_ms);
+                // Each tick attackers press the castle based on living fighter power vs
+                // living defenders (or owned castle base garrison when defenders are absent).
+                // Zero living attackers never increase siege score.
                 let attacker = sieges[index].attacker_clan_id;
                 if let Some(clan_id) = attacker {
-                    let fighters = self
+                    let owner = sieges[index].owner_clan_id;
+                    let attacker_power: f64 = self
                         .bots
                         .iter()
-                        .filter(|b| b.clan_id == clan_id && b.activity == "siege")
-                        .count();
-                    let _ = fighters;
-                    sieges[index].score += 1.0;
+                        .filter(|b| {
+                            b.clan_id == clan_id
+                                && !b.dead
+                                && !is_seated_bot(b)
+                                && b.activity == "siege"
+                                && !self.siege_defenders.contains_key(&b.id)
+                        })
+                        .map(|b| f64::from(b.level.max(1)))
+                        .sum();
+                    let defender_bot_power: f64 = self
+                        .bots
+                        .iter()
+                        .filter(|b| {
+                            !b.dead
+                                && !is_seated_bot(b)
+                                && b.activity == "siege_defend"
+                                && b.clan_id != clan_id
+                                && self.siege_defenders.get(&b.id) == Some(&id)
+                                && is_castle_defender_clan(&sieges[index], b.clan_id)
+                        })
+                        .map(|b| f64::from(b.level.max(1)))
+                        .sum();
+                    let defender_power = if owner.is_some() {
+                        defender_bot_power.max(BASE_OWNED_CASTLE_GARRISON_POWER)
+                    } else {
+                        defender_bot_power
+                    };
+                    let delta = cold_siege_score_delta(
+                        attacker_power,
+                        defender_power,
+                        sieges[index].score,
+                    );
+                    sieges[index].score = if attacker_power <= 0.0 && defender_power <= 0.0 {
+                        (sieges[index].score + delta).max(0.0)
+                    } else {
+                        sieges[index].score + delta
+                    };
                 }
             } else if active && now_ms >= ends {
                 // Finish siege: attackers capture when they out-score the garrison.
@@ -6335,6 +6769,21 @@ impl LivingWorld {
                                 6,
                             );
                         }
+                    } else if sieges[index].owner_clan_id != Some(clan_id) {
+                        let summary = if let Some(owner_id) = sieges[index].owner_clan_id {
+                            format!(
+                                "Clan {} defended castle {} against {}",
+                                self.clan_name(owner_id),
+                                sieges[index].name,
+                                self.clan_name(clan_id)
+                            )
+                        } else {
+                            format!(
+                                "Siege of castle {} ended without capture",
+                                sieges[index].name
+                            )
+                        };
+                        self.push_event("siege", summary, now_ms, 4);
                     }
                     for bot in &mut self.bots {
                         if bot.clan_id == clan_id && bot.activity == "siege" {
@@ -6346,7 +6795,21 @@ impl LivingWorld {
                         }
                     }
                 }
+                self.release_castle_defenders(id, now_ms);
             }
+        }
+        let stale_castles: BTreeSet<u32> = self
+            .siege_defenders
+            .values()
+            .copied()
+            .filter(|&cid| {
+                !sieges
+                    .iter()
+                    .any(|c| c.id == cid && c.active && now_ms < c.ends_at)
+            })
+            .collect();
+        for cid in stale_castles {
+            self.release_castle_defenders(cid, now_ms);
         }
     }
 
@@ -6545,7 +7008,7 @@ impl LivingWorld {
                 || bot.afk_shop_backoff_until_ms > now_ms
                 || has_open_craft_shop(bot)
                 || bot.activity == "crafting"
-                || bot.activity == "siege"
+                || is_siege_activity(&bot.activity)
                 || bot.activity == "party_companion"
                 || bot.observing_raid.is_some()
                 || l2_world_data::restart::closes_towns(bot.karma)
@@ -6887,7 +7350,7 @@ impl LivingWorld {
                 || bot.afk_shop.is_some()
                 || held_store_town(bot).is_some()
                 || bot.activity == "crafting"
-                || bot.activity == "siege"
+                || is_siege_activity(&bot.activity)
                 || bot.activity == "party_companion"
                 || bot.observing_raid.is_some()
                 || l2_world_data::restart::closes_towns(bot.karma)
@@ -7099,7 +7562,7 @@ impl LivingWorld {
             added += 1;
         }
         for (idx, x, y, z) in picked_visitors {
-            self.detach_bot_from_party(idx);
+            // Bot-only parties retain their party slot during temporary town errands.
             let bot = &mut self.bots[idx];
             bot.activity = "shopping".to_string();
             bot.activity_started_ms = now_ms;
@@ -7153,7 +7616,7 @@ impl LivingWorld {
             town: Some(l.town.clone()),
             bot_owned: true,
             self_id: l.self_id as i32,
-            enchant: 0,
+            enchant: l.enchant,
             count: l.count,
             price: l.price as f64,
             pricing_json: None,
@@ -14138,5 +14601,525 @@ mod tests {
                 assert!(!title.is_empty() && title.is_ascii() && title.len() <= 29);
             }
         }
+    }
+
+    #[test]
+    fn cold_siege_capture_requires_living_attacker_dominance() {
+        let mut cfg = SimulationConfig::default();
+        cfg.sieges.enabled = true;
+        cfg.sieges.bot_sieges = false;
+
+        let make_castle = |owner_clan_id: Option<i64>, regs: Vec<(i64, String)>| CastleState {
+            id: 1,
+            name: "Gludio".to_string(),
+            herald_x: 0,
+            herald_y: 0,
+            herald_z: 0,
+            starts_at: 0,
+            ends_at: 10_000,
+            interval_ms: 100_000,
+            lead_ms: 0,
+            duration_ms: 10_000,
+            active: true,
+            score: 0.0,
+            owner_clan_id,
+            attacker_clan_id: Some(10),
+            registrations: regs,
+            route: None,
+            route_requested: false,
+            tax_percent: 0,
+            treasury: 0,
+        };
+        let make_fighter = |id: i64, clan_id: i64, level: i32, activity: &str, dead: bool| {
+            let mut b = cold_progress_bot(level, 40.0, 100.0, 10.0);
+            b.id = id;
+            b.clan_id = clan_id;
+            b.activity = activity.to_string();
+            b.dead = dead;
+            b
+        };
+
+        // 1. Negative control: uncontested timeout with 0 living attackers (all dead) does NOT flip.
+        let mut uncontested = LivingWorld::default();
+        uncontested.clans.push(SimClan {
+            id: 10,
+            name: "GhostAttackers".to_string(),
+            level: 4,
+            leader_id: 1,
+            members: vec![1],
+            founded_at: 0,
+            at_war_with: Vec::new(),
+        });
+        uncontested.add_bot(make_fighter(1, 10, 50, "siege", true));
+        uncontested.sieges = vec![make_castle(None, Vec::new())];
+        uncontested.tick_sieges(&cfg, 1_000);
+        uncontested.tick_sieges(&cfg, 5_000);
+        assert_eq!(uncontested.sieges[0].score, 0.0);
+        uncontested.tick_sieges(&cfg, 10_000);
+        assert_eq!(uncontested.sieges[0].owner_clan_id, None);
+        assert_eq!(uncontested.bots[0].activity, "hunting");
+
+        // 2. Negative control: stronger defending clan holds castle and prevents flip.
+        let mut defender_hold = LivingWorld::default();
+        defender_hold.clans.push(SimClan {
+            id: 10,
+            name: "WeakAttackers".to_string(),
+            level: 4,
+            leader_id: 1,
+            members: vec![1, 2],
+            founded_at: 0,
+            at_war_with: Vec::new(),
+        });
+        defender_hold.clans.push(SimClan {
+            id: 20,
+            name: "StrongDefenders".to_string(),
+            level: 5,
+            leader_id: 3,
+            members: vec![3, 4, 5],
+            founded_at: 0,
+            at_war_with: Vec::new(),
+        });
+        defender_hold.add_bot(make_fighter(1, 10, 40, "siege", false));
+        defender_hold.add_bot(make_fighter(2, 10, 40, "siege", false));
+        defender_hold.add_bot(make_fighter(3, 20, 50, "hunting", false));
+        defender_hold.add_bot(make_fighter(4, 20, 50, "hunting", false));
+        defender_hold.add_bot(make_fighter(5, 20, 50, "hunting", false));
+        defender_hold.sieges = vec![make_castle(
+            Some(20),
+            vec![(20, "defender".to_string()), (10, "attacker".to_string())],
+        )];
+        defender_hold.tick_sieges(&cfg, 1_000);
+        assert!(defender_hold.sieges[0].score < 0.0);
+        defender_hold.tick_sieges(&cfg, 10_000);
+        assert_eq!(defender_hold.sieges[0].owner_clan_id, Some(20));
+        assert!(
+            defender_hold
+                .events
+                .iter()
+                .any(|e| e["summary"].as_str().is_some_and(|s| s.contains("defended castle"))),
+            "expected defender-hold event"
+        );
+
+        // 3. Negative control: owned castle base garrison holds against a lone weak attacker.
+        let mut garrison_hold = LivingWorld::default();
+        garrison_hold.add_bot(make_fighter(1, 10, 40, "siege", false));
+        garrison_hold.sieges = vec![make_castle(Some(99), Vec::new())];
+        garrison_hold.tick_sieges(&cfg, 1_000);
+        assert!(garrison_hold.sieges[0].score < 0.0);
+        garrison_hold.tick_sieges(&cfg, 10_000);
+        assert_eq!(garrison_hold.sieges[0].owner_clan_id, Some(99));
+
+        // 4. Positive control: stronger attackers overcome defenders and capture castle.
+        let mut attacker_win = LivingWorld::default();
+        attacker_win.clans.push(SimClan {
+            id: 10,
+            name: "StrongAttackers".to_string(),
+            level: 5,
+            leader_id: 1,
+            members: vec![1, 2, 3, 4],
+            founded_at: 0,
+            at_war_with: Vec::new(),
+        });
+        attacker_win.clans.push(SimClan {
+            id: 20,
+            name: "WeakDefenders".to_string(),
+            level: 4,
+            leader_id: 5,
+            members: vec![5],
+            founded_at: 0,
+            at_war_with: Vec::new(),
+        });
+        for id in 1..=4 {
+            attacker_win.add_bot(make_fighter(id, 10, 55, "siege", false));
+        }
+        attacker_win.add_bot(make_fighter(5, 20, 40, "hunting", false));
+        attacker_win.sieges = vec![make_castle(Some(20), Vec::new())];
+        attacker_win.tick_sieges(&cfg, 1_000);
+        assert!(attacker_win.sieges[0].score > 0.0);
+        attacker_win.tick_sieges(&cfg, 10_000);
+        assert_eq!(attacker_win.sieges[0].owner_clan_id, Some(10));
+
+        // 5. Abandoned-siege decay: stale positive score decays to 0 when attackers die.
+        let mut abandoned = LivingWorld::default();
+        abandoned.add_bot(make_fighter(1, 10, 50, "siege", true));
+        let mut c = make_castle(None, Vec::new());
+        c.score = 1.0;
+        abandoned.sieges = vec![c];
+        abandoned.tick_sieges(&cfg, 1_000);
+        assert_eq!(abandoned.sieges[0].score, 0.0);
+        abandoned.tick_sieges(&cfg, 10_000);
+        assert_eq!(abandoned.sieges[0].owner_clan_id, None);
+
+        // 6. Negative control (monotonicity): adding a weak Lv40 owner bot (0 < power < 60)
+        // must NOT weaken an owned castle below BASE_OWNED_CASTLE_GARRISON_POWER (60.0).
+        let mut garrison_floor = LivingWorld::default();
+        garrison_floor.add_bot(make_fighter(1, 10, 50, "siege", false));
+        garrison_floor.add_bot(make_fighter(2, 99, 40, "hunting", false));
+        garrison_floor.sieges = vec![make_castle(Some(99), Vec::new())];
+        garrison_floor.tick_sieges(&cfg, 1_000);
+        assert!(
+            garrison_floor.sieges[0].score < 0.0,
+            "owned castle with one Lv40 bot must still hold against a lone Lv50 attacker"
+        );
+        garrison_floor.tick_sieges(&cfg, 10_000);
+        assert_eq!(garrison_floor.sieges[0].owner_clan_id, Some(99));
+
+        // 7. Negative control: unapproved `defender_pending` clan and defender bots busy
+        // `siege`-ing another castle do NOT add defender power.
+        let mut pending_def = LivingWorld::default();
+        pending_def.add_bot(make_fighter(1, 10, 40, "siege", false));
+        pending_def.add_bot(make_fighter(2, 50, 70, "hunting", false));
+        pending_def.add_bot(make_fighter(3, 60, 70, "siege", false));
+        pending_def.sieges = vec![make_castle(
+            None,
+            vec![
+                (50, "defender_pending".to_string()),
+                (60, "defender".to_string()),
+            ],
+        )];
+        pending_def.tick_sieges(&cfg, 1_000);
+        assert_eq!(
+            pending_def.sieges[0].score, 1.0,
+            "defender_pending and bots sieging elsewhere must not reduce attacker pressure"
+        );
+    }
+
+    #[test]
+    fn cold_siege_defender_rally_and_release_controls() {
+        let mut cfg = SimulationConfig::default();
+        cfg.sieges.enabled = true;
+        cfg.sieges.bot_sieges = false;
+
+        let make_castle = |id: u32,
+                           name: &str,
+                           owner_clan_id: Option<i64>,
+                           attacker_clan_id: Option<i64>,
+                           regs: Vec<(i64, String)>| CastleState {
+            id,
+            name: name.to_string(),
+            herald_x: 0,
+            herald_y: 0,
+            herald_z: 0,
+            starts_at: 0,
+            ends_at: 10_000,
+            interval_ms: 100_000,
+            lead_ms: 0,
+            duration_ms: 10_000,
+            active: true,
+            score: 0.0,
+            owner_clan_id,
+            attacker_clan_id,
+            registrations: regs,
+            route: None,
+            route_requested: false,
+            tax_percent: 0,
+            treasury: 0,
+        };
+        let make_bot = |id: i64, clan_id: i64, level: i32, activity: &str, dead: bool| {
+            let mut b = cold_progress_bot(level, 40.0, 100.0, 10.0);
+            b.id = id;
+            b.clan_id = clan_id;
+            b.activity = activity.to_string();
+            b.dead = dead;
+            b
+        };
+        let add_clan = |lw: &mut LivingWorld, id: i64, name: &str, members: Vec<i64>| {
+            lw.clans.push(SimClan {
+                id,
+                name: name.to_string(),
+                level: 5,
+                leader_id: members[0],
+                members,
+                founded_at: 0,
+                at_war_with: Vec::new(),
+            });
+        };
+
+        // 1. Positive + negative controls on single active siege:
+        //    Owner (clan 20) + approved defender ally (clan 30) rally to `siege_defend`
+        //    and push score strictly harder than the 60.0 base garrison floor.
+        //    Excluded: dead, seated merchant, party_companion, attacker clan 10 (even with
+        //    a stale defender registration), `defender_pending` (clan 40), and a clan 30 bot
+        //    already attacking (`siege`).
+        let mut lw = LivingWorld::default();
+        add_clan(&mut lw, 10, "Attackers", vec![1]);
+        add_clan(&mut lw, 20, "Owners", vec![2, 3, 4, 5]);
+        add_clan(&mut lw, 30, "Allies", vec![6, 7]);
+        add_clan(&mut lw, 40, "Pending", vec![8]);
+        lw.add_bot(make_bot(1, 10, 100, "siege", false));
+        lw.add_bot(make_bot(2, 20, 50, "hunting", false));
+        lw.add_bot(make_bot(3, 20, 50, "hunting", true));
+        lw.add_bot(make_bot(4, 20, 50, "merchant", false));
+        lw.add_bot(make_bot(5, 20, 50, "party_companion", false));
+        lw.add_bot(make_bot(6, 30, 50, "hunting", false));
+        lw.add_bot(make_bot(7, 30, 50, "siege", false));
+        lw.add_bot(make_bot(8, 40, 80, "hunting", false));
+        lw.sieges = vec![make_castle(
+            1,
+            "Gludio",
+            Some(20),
+            Some(10),
+            vec![
+                (10, "defender".to_string()),
+                (30, "defender".to_string()),
+                (40, "defender_pending".to_string()),
+            ],
+        )];
+        lw.tick_sieges(&cfg, 1_000);
+        // Expected living defender power = bot 2 (50) + bot 6 (50) = 100.0 (vs attacker 100.0 -> delta 0.0).
+        // Without rally (or if only 60.0 floor applied), delta would be (100 - 60) / 100 = +0.4.
+        assert_eq!(lw.sieges[0].score, 0.0, "owner + approved ally rally must counter equal attacker");
+        assert_eq!(lw.bots[0].activity, "siege");
+        assert_eq!(lw.bots[1].activity, "siege_defend");
+        assert_eq!(lw.siege_defenders.get(&2), Some(&1));
+        assert_eq!(lw.bots[2].activity, "hunting", "dead bot must not rally");
+        assert_eq!(lw.bots[3].activity, "merchant", "seated merchant must not rally");
+        assert_eq!(lw.bots[4].activity, "party_companion", "party companion must not rally");
+        assert_eq!(lw.bots[5].activity, "siege_defend");
+        assert_eq!(lw.siege_defenders.get(&6), Some(&1));
+        assert_eq!(lw.bots[6].activity, "siege", "active attacker must not rally as defender");
+        assert_eq!(lw.bots[7].activity, "hunting", "defender_pending must not rally");
+        assert!(
+            lw.events
+                .iter()
+                .any(|e| e["summary"].as_str().is_some_and(|s| s.contains("rallied") && s.contains("Gludio"))),
+            "expected defender rally event"
+        );
+
+        // Mid-siege state change: bot 2 becomes seated merchant -> pruned without overwriting activity,
+        // dropping living defender power from 100 to 50 (floored to 60.0 -> delta = +0.4).
+        lw.bots[1].activity = "merchant".to_string();
+        lw.tick_sieges(&cfg, 2_000);
+        assert_eq!(lw.bots[1].activity, "merchant");
+        assert!(!lw.siege_defenders.contains_key(&2));
+        assert!((lw.sieges[0].score - 0.4).abs() < 1e-9);
+
+        // Siege end releases remaining defenders and attackers back to hunting.
+        lw.tick_sieges(&cfg, 10_000);
+        assert_eq!(lw.bots[0].activity, "hunting");
+        assert_eq!(lw.bots[5].activity, "hunting");
+        assert!(lw.siege_defenders.is_empty());
+
+        // 2. Multi-castle positive control: a clan defending castle 1 and castle 2 must NOT
+        //    double-count its bots across both castles; ending castle 1 releases only castle 1's bots.
+        let mut multi = LivingWorld::default();
+        add_clan(&mut multi, 10, "AttA", vec![1]);
+        add_clan(&mut multi, 11, "AttB", vec![2]);
+        add_clan(&mut multi, 20, "SharedDef", vec![3]);
+        multi.add_bot(make_bot(1, 10, 100, "siege", false));
+        multi.add_bot(make_bot(2, 11, 100, "siege", false));
+        multi.add_bot(make_bot(3, 20, 80, "hunting", false));
+        let mut castle_b = make_castle(2, "Dion", Some(20), Some(11), vec![]);
+        castle_b.ends_at = 20_000;
+        multi.sieges = vec![
+            make_castle(1, "Gludio", Some(20), Some(10), vec![]),
+            castle_b,
+        ];
+        multi.tick_sieges(&cfg, 1_000);
+        assert_eq!(multi.siege_defenders.get(&3), Some(&1), "bot 3 binds to castle 1 only");
+        // Castle 1: attacker 100 vs defender 80 -> +0.2; Castle 2: attacker 100 vs floor 60 -> +0.4.
+        assert!((multi.sieges[0].score - 0.2).abs() < 1e-9);
+        assert!((multi.sieges[1].score - 0.4).abs() < 1e-9);
+        // When castle 1 ends at 10_000, bot 3 is released from castle 1 and immediately
+        // re-rallies to still-active castle 2 (delta +0.2 instead of +0.4 -> 0.6 total).
+        multi.tick_sieges(&cfg, 10_000);
+        assert_eq!(multi.siege_defenders.get(&3), Some(&2));
+        assert_eq!(multi.bots[2].activity, "siege_defend");
+        assert!((multi.sieges[1].score - 0.6).abs() < 1e-9);
+        // When castle 2 ends at 20_000, bot 3 returns cleanly to hunting.
+        multi.tick_sieges(&cfg, 20_000);
+        assert_eq!(multi.bots[2].activity, "hunting");
+        assert!(multi.siege_defenders.is_empty());
+
+        // 3. Ending a siege with attacker_clan_id = None still releases defenders cleanly.
+        let mut no_att = LivingWorld::default();
+        add_clan(&mut no_att, 20, "Owners", vec![1]);
+        no_att.add_bot(make_bot(1, 20, 50, "hunting", false));
+        no_att.sieges = vec![make_castle(1, "Gludio", Some(20), None, vec![])];
+        no_att.tick_sieges(&cfg, 1_000);
+        assert_eq!(no_att.bots[0].activity, "siege_defend");
+        assert_eq!(no_att.siege_defenders.get(&1), Some(&1));
+        no_att.tick_sieges(&cfg, 10_000);
+        assert_eq!(no_att.bots[0].activity, "hunting");
+        assert!(no_att.siege_defenders.is_empty());
+    }
+
+    #[test]
+    fn market_listing_for_bot_propagates_nonzero_enchant_and_clamps_negative() {
+        let world = LoadedWorldData::minimal_builtin();
+        let make_shop_bot = |enchant: i32| {
+            let mut b = cold_progress_bot(40, 40.0, 100.0, 10.0);
+            b.id = 777;
+            b.activity = "merchant".to_string();
+            b.town = "Giran".to_string();
+            b.merchant_title = Some("Enchanted".to_string());
+            b.afk_shop = Some(AfkBotShop {
+                shop_id: 1,
+                store_type: 1,
+                title: "Enchanted".to_string(),
+                package_sale: false,
+                escrow_adena: 0,
+                revision: 1,
+                lines: vec![AfkTradeLineRow {
+                    id: 11,
+                    shop_id: 1,
+                    source_object_id: None,
+                    self_id: 75,
+                    name: "Caliburs".to_string(),
+                    count: 1,
+                    initial_count: 1,
+                    price: 1_000_000,
+                    enchant,
+                    slot: 0,
+                    stackable: false,
+                }],
+            });
+            b
+        };
+        let pos = market_listing_for_bot(&world, &make_shop_bot(7)).expect("afk listing");
+        assert_eq!(pos.enchant, 7);
+        assert_eq!(pos.source, MARKET_SOURCE_AFK_TRADE);
+        let clamped = market_listing_for_bot(&world, &make_shop_bot(-3)).expect("afk listing");
+        assert_eq!(clamped.enchant, 0);
+        assert_eq!(clamped.source, MARKET_SOURCE_AFK_TRADE);
+        let mut synthetic = cold_progress_bot(40, 40.0, 100.0, 10.0);
+        synthetic.id = 778;
+        synthetic.town = "Giran".to_string();
+        synthetic.merchant_title = Some("Fallback".to_string());
+        let syn = market_listing_for_bot(&world, &synthetic).expect("synthetic listing");
+        assert_eq!(syn.enchant, 0);
+        assert_eq!(syn.source, MARKET_SOURCE_BOT_MERCHANT_FALLBACK);
+    }
+
+    #[test]
+    fn bot_only_party_keeps_slot_during_errand_and_clamps_population_cap() {
+        let mut living = LivingWorld::default();
+        let mut a = cold_progress_bot(30, 30.0, 100.0, 10.0);
+        a.id = 1;
+        a.activity = "hunting".to_string();
+        a.party_id = Some("native_party_1".to_string());
+        let mut b = a.clone();
+        b.id = 2;
+        b.activity = "shopping".to_string();
+        b.town = "Giran".to_string();
+        living.add_bot(a);
+        living.add_bot(b);
+        living.parties.push(SimParty {
+            id: "native_party_1".to_string(),
+            members: vec![1, 2],
+        });
+        living.form_parties();
+        assert_eq!(living.parties.len(), 1, "shopping errand must preserve bot-only party");
+        assert_eq!(living.bots[0].party_id.as_deref(), Some("native_party_1"));
+        assert_eq!(living.bots[1].party_id.as_deref(), Some("native_party_1"));
+
+        // Permanent merchant departure still dissolves a 2-bot party.
+        living.bots[1].activity = "merchant".to_string();
+        living.form_parties();
+        assert!(living.parties.is_empty());
+        assert_eq!(living.bots[0].party_id, None);
+
+        // Hard bot cap clamps even when config struct fields are manually raised.
+        let mut cfg = SimulationConfig::default();
+        cfg.bot_population.max_bots = 5_000;
+        cfg.bot_population.max_playing_population = 5_000;
+        cfg.bot_population.generated_cold_batch_size = 50;
+        living.bots.clear();
+        living.by_id.clear();
+        living.pending_spawns.clear();
+        for _ in 0..50 {
+            living.schedule_wave(&cfg, 1_000);
+        }
+        assert_eq!(
+            living.pending_spawns.len(),
+            crate::config::HARD_MAX_BOT_POPULATION as usize
+        );
+    }
+
+    #[test]
+    fn form_parties_skips_already_grouped_bot_without_breaking_same_spot_clan() {
+        let mut living = LivingWorld::default();
+        let make_bot = |id: i64, clan_id: i64| {
+            let mut b = cold_progress_bot(40, 40.0, 100.0, 10.0);
+            b.id = id;
+            b.activity = "hunting".to_string();
+            b.spot_id = "shared_spot".to_string();
+            b.clan_id = clan_id;
+            b.party_id = None;
+            b
+        };
+        // Interleaved clans at the same spot: clan 10 takes indices 0 & 2; clan 20 at
+        // index 1 must skip already-used index 2 and still pair with index 3.
+        living.add_bot(make_bot(1, 10));
+        living.add_bot(make_bot(2, 20));
+        living.add_bot(make_bot(3, 10));
+        living.add_bot(make_bot(4, 20));
+        living.form_parties();
+        assert_eq!(living.parties.len(), 2);
+        let mut groups: Vec<Vec<i64>> = living
+            .parties
+            .iter()
+            .map(|p| {
+                let mut m = p.members.clone();
+                m.sort_unstable();
+                m
+            })
+            .collect();
+        groups.sort();
+        assert_eq!(groups, vec![vec![1, 3], vec![2, 4]]);
+    }
+
+    #[test]
+    fn form_parties_tops_up_and_merges_compatible_same_spot_parties() {
+        let mut living = LivingWorld::default();
+        let make_bot = |id: i64, clan_id: i64, spot: &str| {
+            let mut b = cold_progress_bot(40, 40.0, 100.0, 10.0);
+            b.id = id;
+            b.activity = "hunting".to_string();
+            b.spot_id = spot.to_string();
+            b.clan_id = clan_id;
+            b.party_id = None;
+            b
+        };
+        // Two existing 2-member parties at the same spot & clan merge into 4;
+        // a free compatible bot tops it up to 5; a different-clan party and a
+        // raiding party stay separate.
+        for id in [1, 2, 3, 4, 5] {
+            living.add_bot(make_bot(id, 10, "s1"));
+        }
+        for id in [6, 7] {
+            living.add_bot(make_bot(id, 20, "s1"));
+        }
+        for id in [8, 9] {
+            let mut b = make_bot(id, 10, "s1");
+            b.observing_raid = Some(1_000_001);
+            living.add_bot(b);
+        }
+        living.bots[0].party_id = Some("p1".to_string());
+        living.bots[1].party_id = Some("p1".to_string());
+        living.bots[2].party_id = Some("p2".to_string());
+        living.bots[3].party_id = Some("p2".to_string());
+        living.bots[5].party_id = Some("p_other_clan".to_string());
+        living.bots[6].party_id = Some("p_other_clan".to_string());
+        living.bots[7].party_id = Some("p_raid".to_string());
+        living.bots[8].party_id = Some("p_raid".to_string());
+        living.parties = vec![
+            SimParty { id: "p1".to_string(), members: vec![1, 2] },
+            SimParty { id: "p2".to_string(), members: vec![3, 4] },
+            SimParty { id: "p_other_clan".to_string(), members: vec![6, 7] },
+            SimParty { id: "p_raid".to_string(), members: vec![8, 9] },
+        ];
+        living.form_parties();
+        assert_eq!(living.parties.len(), 3);
+        let p1 = living.parties.iter().find(|p| p.id == "p1").expect("p1");
+        let mut p1m = p1.members.clone();
+        p1m.sort_unstable();
+        assert_eq!(p1m, vec![1, 2, 3, 4, 5]);
+        for id in [1, 2, 3, 4, 5] {
+            let idx = living.by_id[&id];
+            assert_eq!(living.bots[idx].party_id.as_deref(), Some("p1"));
+        }
+        assert!(living.parties.iter().any(|p| p.id == "p_other_clan" && p.members == vec![6, 7]));
+        assert!(living.parties.iter().any(|p| p.id == "p_raid" && p.members == vec![8, 9]));
     }
 }

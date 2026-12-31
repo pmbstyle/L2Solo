@@ -650,7 +650,7 @@ impl GameRuntime {
             friend_ids,
             outbound,
         );
-        if let Some(sky_pkt) = super::seven_signs::welcome_packet(state) {
+        if let Some(sky_pkt) = super::seven_signs::welcome_packet(&self.store, state) {
             queue_send(&mut state.sessions, conn_id, &sky_pkt, outbound);
         }
         if auto_class_master

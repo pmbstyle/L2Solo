@@ -250,6 +250,14 @@ impl ServerGuard {
         let stderr = fs::read_to_string(&self.stderr_path).unwrap_or_default();
         (exit_code, timed_out, stderr)
     }
+
+    fn kill_hard(&mut self) -> String {
+        if let Some(mut child) = self.child.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        fs::read_to_string(&self.stderr_path).unwrap_or_default()
+    }
 }
 
 impl Drop for ServerGuard {
@@ -258,22 +266,7 @@ impl Drop for ServerGuard {
     }
 }
 
-fn check_stderr_hygiene(
-    label: &str,
-    exit_code: Option<i32>,
-    timed_out: bool,
-    stderr: &str,
-    failures: &mut Vec<String>,
-) {
-    if timed_out {
-        failures.push(format!(
-            "{label}: server did not exit cleanly within {STOP_TIMEOUT:?} after stdin EOF"
-        ));
-    } else if exit_code != Some(0) {
-        failures.push(format!(
-            "{label}: server exited with non-zero status {exit_code:?}"
-        ));
-    }
+fn check_stderr_lines_only(label: &str, stderr: &str, failures: &mut Vec<String>) {
     let bad_lines: Vec<&str> = stderr
         .lines()
         .filter(|line| {
@@ -296,6 +289,25 @@ fn check_stderr_hygiene(
     }
 }
 
+fn check_stderr_hygiene(
+    label: &str,
+    exit_code: Option<i32>,
+    timed_out: bool,
+    stderr: &str,
+    failures: &mut Vec<String>,
+) {
+    if timed_out {
+        failures.push(format!(
+            "{label}: server did not exit cleanly within {STOP_TIMEOUT:?} after stdin EOF"
+        ));
+    } else if exit_code != Some(0) {
+        failures.push(format!(
+            "{label}: server exited with non-zero status {exit_code:?}"
+        ));
+    }
+    check_stderr_lines_only(label, stderr, failures);
+}
+
 fn open_db_ro_result(db_path: &Path) -> rusqlite::Result<Connection> {
     Connection::open_with_flags(
         db_path,
@@ -305,6 +317,89 @@ fn open_db_ro_result(db_path: &Path) -> rusqlite::Result<Connection> {
 
 fn open_db_ro(db_path: &Path) -> Connection {
     open_db_ro_result(db_path).expect("open SQLite read-only")
+}
+
+fn check_perf_and_market_telemetry(label: &str, observer_port: u16, failures: &mut Vec<String>) {
+    const MAX_VM_RSS_BYTES: u64 = 1_536 * 1024 * 1024;
+    let Some(perf) = http_get_json_opt(observer_port, "/observer/api/perf") else {
+        failures.push(format!("{label}: GET /observer/api/perf failed"));
+        return;
+    };
+    let rss = perf.pointer("/process/vmRssBytes").and_then(Value::as_u64);
+    let db_bytes = perf.pointer("/process/sqliteDbBytes").and_then(Value::as_u64);
+    let wal_bytes = perf.pointer("/process/sqliteWalBytes").and_then(Value::as_u64);
+    #[cfg(target_os = "linux")]
+    match rss {
+        Some(bytes) if bytes > 0 && bytes <= MAX_VM_RSS_BYTES => {}
+        other => failures.push(format!(
+            "{label}: invalid /observer/api/perf process.vmRssBytes={other:?} (expected 1..={MAX_VM_RSS_BYTES})"
+        )),
+    }
+    if !matches!(db_bytes, Some(b) if b > 0) {
+        failures.push(format!(
+            "{label}: invalid /observer/api/perf process.sqliteDbBytes={db_bytes:?} (expected > 0)"
+        ));
+    }
+    if wal_bytes.is_none() {
+        failures.push(format!(
+            "{label}: missing /observer/api/perf process.sqliteWalBytes"
+        ));
+    }
+    let Some(market) = http_get_json_opt(observer_port, "/observer/api/market") else {
+        failures.push(format!("{label}: GET /observer/api/market failed"));
+        return;
+    };
+    let Some(stores) = market.get("stores").and_then(Value::as_array) else {
+        failures.push(format!("{label}: /observer/api/market missing stores array"));
+        return;
+    };
+    if stores.is_empty() {
+        failures.push(format!("{label}: /observer/api/market stores must not be empty"));
+        return;
+    }
+    let mut live_afk_stores = 0usize;
+    for store in stores {
+        if store.get("source").and_then(Value::as_str) != Some("afk_trade") {
+            continue;
+        }
+        live_afk_stores += 1;
+        let Some(items) = store.get("items").and_then(Value::as_array) else {
+            failures.push(format!(
+                "{label}: live afk_trade store missing items array: {store}"
+            ));
+            return;
+        };
+        if items.is_empty() {
+            failures.push(format!(
+                "{label}: live afk_trade store has empty items array: {store}"
+            ));
+            return;
+        }
+        for item in items {
+            if !matches!(item.get("enchant").and_then(Value::as_i64), Some(e) if e >= 0) {
+                failures.push(format!(
+                    "{label}: /observer/api/market afk_trade item missing non-negative integer enchant field: {item}"
+                ));
+                return;
+            }
+        }
+    }
+    if live_afk_stores == 0 {
+        failures.push(format!(
+            "{label}: /observer/api/market has 0 live afk_trade stores (only fixed/fallback stores present)"
+        ));
+    }
+}
+
+fn check_sqlite_integrity_ro(label: &str, db_path: &Path, failures: &mut Vec<String>) {
+    let conn = open_db_ro(db_path);
+    let result: Result<String, _> = conn.query_row("PRAGMA integrity_check", [], |r| r.get(0));
+    match result.as_deref() {
+        Ok("ok") => {}
+        other => failures.push(format!(
+            "{label}: PRAGMA integrity_check returned {other:?} (expected \"ok\")"
+        )),
+    }
 }
 
 fn http_get_body(port: u16, path: &str) -> Result<Vec<u8>, String> {
@@ -486,9 +581,12 @@ fn fetch_live_summary(observer_port: u16) -> Option<LiveSummary> {
     })
 }
 
+const OPEN_WORLD_GRAND_BOSS_IDS: [i64; 3] = [12001, 12052, 12169];
+
 #[derive(Debug, Default)]
 struct DbSnapshot {
     bot_count: i64,
+    bot_ids: BTreeSet<i64>,
     clan_count: i64,
     clan_lv2_plus_count: i64,
     castle_rows: i64,
@@ -496,6 +594,8 @@ struct DbSnapshot {
     castle_sample: String,
     clan_war_pairs: BTreeSet<(i64, i64)>,
     raid_boss_respawns: BTreeMap<i64, i64>,
+    open_world_gb_respawns: BTreeMap<i64, i64>,
+    key_gated_gb_respawns: Vec<i64>,
     cwh_bot_rows: i64,
     cwh_bot_adena: i64,
     cwh_bot_duplicate_adena_stacks: i64,
@@ -510,6 +610,69 @@ struct DbSnapshot {
 
 fn read_db_snapshot(db_path: &Path) -> DbSnapshot {
     let conn = open_db_ro(db_path);
+    read_db_snapshot_conn(&conn)
+}
+
+fn has_live_afk_trade_store(observer_port: u16) -> bool {
+    http_get_json_opt(observer_port, "/observer/api/market")
+        .and_then(|m| m.get("stores").and_then(Value::as_array).cloned())
+        .is_some_and(|stores| {
+            stores
+                .iter()
+                .any(|s| s.get("source").and_then(Value::as_str) == Some("afk_trade"))
+        })
+}
+
+/// Copies a crashed WAL database (plus `-wal`/`-shm` sidecars if present) into a
+/// disposable scratch directory so SQLite can recover WAL strictly on the copy
+/// without touching the original crashed files left for the rebooting server.
+fn snapshot_crashed_db(dir: &TempDirGuard, db_path: &Path) -> DbSnapshot {
+    let copy_dir = dir.path.join("sigkill_pre_reboot_copy");
+    match fs::remove_dir_all(&copy_dir) {
+        Ok(()) => {}
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+        Err(err) => panic!("remove stale crashed-db scratch copy dir: {err}"),
+    }
+    fs::create_dir_all(&copy_dir).expect("create crashed-db scratch copy dir");
+    let copy_db = copy_dir.join("world.sqlite");
+    fs::copy(db_path, &copy_db).expect("copy crashed sqlite main db");
+    for suffix in ["-wal", "-shm"] {
+        let mut src_os = db_path.as_os_str().to_os_string();
+        src_os.push(suffix);
+        let src = PathBuf::from(src_os);
+        let mut dst_os = copy_db.as_os_str().to_os_string();
+        dst_os.push(suffix);
+        let dst = PathBuf::from(dst_os);
+        match fs::copy(&src, &dst) {
+            Ok(_) => {}
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => panic!(
+                "copy crashed sqlite sidecar {} -> {}: {err}",
+                src.display(),
+                dst.display()
+            ),
+        }
+    }
+    let conn = Connection::open(&copy_db).expect("open scratch copy of crashed sqlite db");
+    let snap = read_db_snapshot_conn(&conn);
+    drop(conn);
+    let _ = fs::remove_dir_all(&copy_dir);
+    snap
+}
+
+fn read_db_snapshot_conn(conn: &Connection) -> DbSnapshot {
+    let mut bot_ids = BTreeSet::new();
+    {
+        let mut stmt = conn
+            .prepare("SELECT id FROM characters WHERE username LIKE 'bot\\_%' ESCAPE '\\' ORDER BY id")
+            .expect("prepare bot_ids");
+        let rows = stmt
+            .query_map([], |r| r.get::<_, i64>(0))
+            .expect("query bot_ids");
+        for row in rows {
+            bot_ids.insert(row.expect("bot id row"));
+        }
+    }
     let mut snap = DbSnapshot {
         bot_count: conn
             .query_row(
@@ -518,6 +681,7 @@ fn read_db_snapshot(db_path: &Path) -> DbSnapshot {
                 |r| r.get(0),
             )
             .expect("query bot_count"),
+        bot_ids,
         clan_count: conn
             .query_row("SELECT COUNT(*) FROM clans", [], |r| r.get(0))
             .expect("query clan_count"),
@@ -578,7 +742,17 @@ fn read_db_snapshot(db_path: &Path) -> DbSnapshot {
             .expect("query raid_boss_state");
         for row in rows {
             let (boss_id, respawn_at_ms) = row.expect("raid_boss_state row");
-            snap.raid_boss_respawns.insert(boss_id, respawn_at_ms);
+            let is_grand_boss = u32::try_from(boss_id)
+                .ok()
+                .and_then(grand_boss_respawn_hours)
+                .is_some();
+            if OPEN_WORLD_GRAND_BOSS_IDS.contains(&boss_id) {
+                snap.open_world_gb_respawns.insert(boss_id, respawn_at_ms);
+            } else if is_grand_boss {
+                snap.key_gated_gb_respawns.push(boss_id);
+            } else {
+                snap.raid_boss_respawns.insert(boss_id, respawn_at_ms);
+            }
         }
     }
 
@@ -787,6 +961,7 @@ fn layer2_living_world_persists_and_hydrates_across_reboot() {
     let mut srv1 = ServerGuard::spawn("phase1", &dir, &db_path, FAST_PROGRESS_INI, "100");
     let p1_deadline = Instant::now() + PHASE1_MILESTONE_TIMEOUT;
     let mut milestones_hit = false;
+    let mut last_has_afk_store = false;
     let mut last_live = LiveSummary::default();
     let mut next_log = Instant::now();
 
@@ -795,14 +970,17 @@ fn layer2_living_world_persists_and_hydrates_across_reboot() {
             let ch_bid_ready = live.clans_lv2_plus >= 1
                 && db_path.exists()
                 && matches!(find_earliest_bot_hall_auction(&db_path), Ok(Some(_)));
-            let ready = live.clans_lv2_plus >= 1
+            let base_ready = live.clans_lv2_plus >= 1
                 && (!live.war_pairs.is_empty() || live.war_clans_nonempty >= 1)
                 && !live.castle_owners.is_empty()
                 && live.respawning_rbs >= 1
                 && ch_bid_ready;
+            let has_afk_store = base_ready && has_live_afk_trade_store(srv1.observer_port);
+            let ready = base_ready && has_afk_store;
+            last_has_afk_store = has_afk_store;
             if Instant::now() >= next_log || ready {
                 println!(
-                    "[phase1 {:>5.1}s] bots={} clans={} (lv2+={}) warDecls={} warClans={} castlesOwned={} respRB={}",
+                    "[phase1 {:>5.1}s] bots={} clans={} (lv2+={}) warDecls={} warClans={} castlesOwned={} respRB={} afkStore={}",
                     total_start.elapsed().as_secs_f64(),
                     live.total_bots,
                     live.clans_total,
@@ -810,7 +988,8 @@ fn layer2_living_world_persists_and_hydrates_across_reboot() {
                     live.war_pairs.len(),
                     live.war_clans_nonempty,
                     live.castle_owners.len(),
-                    live.respawning_rbs
+                    live.respawning_rbs,
+                    has_afk_store
                 );
                 next_log = Instant::now() + Duration::from_secs(15);
             }
@@ -826,14 +1005,16 @@ fn layer2_living_world_persists_and_hydrates_across_reboot() {
     if !milestones_hit {
         failures.push(format!(
             "Phase 1 live milestones not reached within {PHASE1_MILESTONE_TIMEOUT:?}: \
-             clans_lv2+={}, war_decls={}, war_clans={}, castles_owned={}, respawning_rbs={}",
+             clans_lv2+={}, war_decls={}, war_clans={}, castles_owned={}, respawning_rbs={}, afk_store={}",
             last_live.clans_lv2_plus,
             last_live.war_pairs.len(),
             last_live.war_clans_nonempty,
             last_live.castle_owners.len(),
-            last_live.respawning_rbs
+            last_live.respawning_rbs,
+            last_has_afk_store
         ));
     } else {
+        check_perf_and_market_telemetry("Phase 1", srv1.observer_port, &mut failures);
         std::thread::sleep(PERSIST_GRACE);
         if let Some(live) = fetch_live_summary(srv1.observer_port) {
             last_live = live;
@@ -899,17 +1080,7 @@ fn layer2_living_world_persists_and_hydrates_across_reboot() {
         .values()
         .filter(|&&ts| ts > p1_stop_epoch_ms.saturating_add(60_000))
         .count();
-    let colliding_grand_bosses: Vec<i64> = p1_db
-        .raid_boss_respawns
-        .keys()
-        .copied()
-        .filter(|&boss_id| {
-            u32::try_from(boss_id)
-                .ok()
-                .and_then(grand_boss_respawn_hours)
-                .is_some()
-        })
-        .collect();
+    let colliding_grand_bosses: Vec<i64> = p1_db.key_gated_gb_respawns.clone();
     if p1_future_rb_count == 0 {
         failures.push(format!(
             "P1-3 raid_boss_state: expected >= 1 row with respawn_at_ms > p1_stop_epoch_ms + 60_000 \
@@ -921,7 +1092,7 @@ fn layer2_living_world_persists_and_hydrates_across_reboot() {
     }
     if !colliding_grand_bosses.is_empty() {
         failures.push(format!(
-            "P1-3 raid_boss_state: live hot Grand Boss ID(s) collided into cold raid_boss_state: {colliding_grand_bosses:?}"
+            "P1-3 raid_boss_state: key-gated Grand Boss ID(s) collided into raid_boss_state: {colliding_grand_bosses:?}"
         ));
     }
 
@@ -1146,6 +1317,22 @@ fn layer2_living_world_persists_and_hydrates_across_reboot() {
                 &settled_live_mismatches[..settled_live_mismatches.len().min(5)]
             ));
         }
+    }
+    for (&boss_id, &expected_ts) in &p1_db.open_world_gb_respawns {
+        if expected_ts > p2_boot_live.generated_at_ms
+            && p2_db.open_world_gb_respawns.get(&boss_id) != Some(&expected_ts)
+        {
+            failures.push(format!(
+                "P2-3 open_world_gb raid_boss_state (db): boss {boss_id} expected respawn_at_ms={expected_ts}, got {:?}",
+                p2_db.open_world_gb_respawns.get(&boss_id).copied()
+            ));
+        }
+    }
+    if !p2_db.key_gated_gb_respawns.is_empty() {
+        failures.push(format!(
+            "P2-3 raid_boss_state: key-gated Grand Boss ID(s) collided after reboot: {:?}",
+            p2_db.key_gated_gb_respawns
+        ));
     }
 
     if p1_db.cwh_bot_by_key.is_empty() {
@@ -1528,4 +1715,235 @@ fn panic_with_failures(elapsed: Duration, failures: &[String]) -> ! {
         msg.push_str(&format!("  [{}] {f}\n", i + 1));
     }
     panic!("{msg}");
+}
+
+#[test]
+fn layer2_sigkill_crash_recovery_preserves_integrity_and_telemetry() {
+    let total_start = Instant::now();
+    let dir = TempDirGuard::new("sigkill_recovery");
+    let db_path = dir.path.join("sigkill_world.sqlite");
+    let mut failures: Vec<String> = Vec::new();
+
+    // Phase 1: Boot fresh unseeded living world at 100x until real multi-domain rows persist.
+    let mut srv1 = ServerGuard::spawn("sigkill_p1", &dir, &db_path, FAST_PROGRESS_INI, "100");
+    let deadline = Instant::now() + PHASE1_MILESTONE_TIMEOUT;
+    let mut reached = false;
+    while Instant::now() < deadline {
+        if let Some(live) = fetch_live_summary(srv1.observer_port)
+            && live.total_bots >= 40
+            && live.clans_total >= 1
+            && (!live.war_pairs.is_empty() || live.war_clans_nonempty >= 1)
+            && live.respawning_rbs >= 1
+            && db_path.exists()
+        {
+            if has_live_afk_trade_store(srv1.observer_port) {
+                reached = true;
+                break;
+            }
+        }
+        std::thread::sleep(POLL_INTERVAL);
+    }
+    if !reached {
+        failures.push(
+            "SIGKILL Phase 1: failed to reach >= 40 bots, >= 1 clan, wars, respawning RB, and live afk_trade store before kill".to_string(),
+        );
+    } else {
+        std::thread::sleep(PERSIST_GRACE);
+    }
+    check_perf_and_market_telemetry("SIGKILL Phase 1", srv1.observer_port, &mut failures);
+
+    // Hard kill (SIGKILL) with zero graceful shutdown.
+    let p1_stderr = srv1.kill_hard();
+    check_stderr_lines_only("SIGKILL Phase 1", &p1_stderr, &mut failures);
+
+    // Capture exact committed pre-reboot state from a disposable copy so the
+    // original crashed DB + `-wal`/`-shm` remain untouched for srv2 recovery.
+    let pre_reboot_db = snapshot_crashed_db(&dir, &db_path);
+    if pre_reboot_db.bot_count < 40 {
+        failures.push(format!(
+            "SIGKILL pre-reboot DB: expected >= 40 bots, got {}",
+            pre_reboot_db.bot_count
+        ));
+    }
+    if pre_reboot_db.clan_count < 1 {
+        failures.push(format!(
+            "SIGKILL pre-reboot DB: expected >= 1 clan, got {}",
+            pre_reboot_db.clan_count
+        ));
+    }
+    if pre_reboot_db.clan_war_pairs.is_empty() {
+        failures.push(
+            "SIGKILL pre-reboot DB: expected >= 1 persisted clan_wars row before kill".to_string(),
+        );
+    }
+    if pre_reboot_db.raid_boss_respawns.is_empty() {
+        failures.push(
+            "SIGKILL pre-reboot DB: expected >= 1 persisted raid_boss_state row before kill"
+                .to_string(),
+        );
+    }
+    if !pre_reboot_db.key_gated_gb_respawns.is_empty() {
+        failures.push(format!(
+            "SIGKILL pre-reboot DB: key-gated Grand Boss ID(s) collided into raid_boss_state: {:?}",
+            pre_reboot_db.key_gated_gb_respawns
+        ));
+    }
+
+    // Phase 2: 1x reboot against the untouched crashed DB (with surviving -wal/-shm sidecars).
+    let mut srv2 = ServerGuard::spawn("sigkill_p2_reboot", &dir, &db_path, FAST_PROGRESS_INI, "1");
+    let boot_deadline = Instant::now() + READY_TIMEOUT;
+    let mut boot_live: Option<LiveSummary> = None;
+    let mut last_boot_live: Option<LiveSummary> = None;
+    while Instant::now() < boot_deadline {
+        if let Some(live) = fetch_live_summary(srv2.observer_port)
+            && live.native_runtime
+        {
+            let hydrated_all = live.total_bots >= pre_reboot_db.bot_count as u64
+                && live.clans_total >= pre_reboot_db.clan_count as usize;
+            last_boot_live = Some(live.clone());
+            if hydrated_all {
+                boot_live = Some(live);
+                break;
+            }
+        }
+        std::thread::sleep(REBOOT_POLL_INTERVAL);
+    }
+    let Some(boot_live) = boot_live else {
+        failures.push(format!(
+            "SIGKILL Phase 2: observer did not hydrate all committed bots/clans after crash reboot \
+             (expected bots>={}, clans>={}, last={last_boot_live:?})",
+            pre_reboot_db.bot_count, pre_reboot_db.clan_count
+        ));
+        let (code, timed_out, stderr) = srv2.stop_clean();
+        check_stderr_hygiene("SIGKILL Phase 2", code, timed_out, &stderr, &mut failures);
+        panic_with_failures(total_start.elapsed(), &failures);
+    };
+    std::thread::sleep(REBOOT_SETTLE);
+    check_perf_and_market_telemetry("SIGKILL Phase 2", srv2.observer_port, &mut failures);
+
+    let (p2_code, p2_timeout, p2_stderr) = srv2.stop_clean();
+    check_stderr_hygiene("SIGKILL Phase 2", p2_code, p2_timeout, &p2_stderr, &mut failures);
+
+    check_sqlite_integrity_ro("SIGKILL Phase 2", &db_path, &mut failures);
+    let post_db = read_db_snapshot(&db_path);
+    if !pre_reboot_db.bot_ids.is_subset(&post_db.bot_ids) {
+        let missing: Vec<i64> = pre_reboot_db
+            .bot_ids
+            .difference(&post_db.bot_ids)
+            .copied()
+            .take(5)
+            .collect();
+        failures.push(format!(
+            "SIGKILL continuity: committed bot IDs missing after reboot (sample={missing:?})"
+        ));
+    }
+    if post_db.clan_count < pre_reboot_db.clan_count {
+        failures.push(format!(
+            "SIGKILL continuity: clan_count shrank ({} -> {})",
+            pre_reboot_db.clan_count, post_db.clan_count
+        ));
+    }
+    for (&cid, &owner) in &pre_reboot_db.castle_owners {
+        if post_db.castle_owners.get(&cid) != Some(&owner) {
+            failures.push(format!(
+                "SIGKILL continuity: castle {cid} owner changed ({owner} -> {:?})",
+                post_db.castle_owners.get(&cid)
+            ));
+        }
+    }
+    if !pre_reboot_db.clan_war_pairs.is_subset(&boot_live.war_pairs) {
+        failures.push(format!(
+            "SIGKILL continuity (live boot): clan_wars missing after reboot ({} -> {})",
+            pre_reboot_db.clan_war_pairs.len(),
+            boot_live.war_pairs.len()
+        ));
+    }
+    if !pre_reboot_db.clan_war_pairs.is_subset(&post_db.clan_war_pairs) {
+        failures.push(format!(
+            "SIGKILL continuity (db): clan_wars regressed ({} -> {})",
+            pre_reboot_db.clan_war_pairs.len(),
+            post_db.clan_war_pairs.len()
+        ));
+    }
+    let mut sigkill_rb_still_dead = 0usize;
+    for (&boss_id, &respawn_at) in &pre_reboot_db.raid_boss_respawns {
+        if respawn_at > boot_live.generated_at_ms {
+            sigkill_rb_still_dead += 1;
+            if boot_live.raid_boss_respawns.get(&boss_id) != Some(&respawn_at) {
+                failures.push(format!(
+                    "SIGKILL continuity (live boot): raid boss {boss_id} missing or respawnAt mismatched ({respawn_at} -> {:?})",
+                    boot_live.raid_boss_respawns.get(&boss_id)
+                ));
+            }
+            if post_db.raid_boss_respawns.get(&boss_id) != Some(&respawn_at) {
+                failures.push(format!(
+                    "SIGKILL continuity (db): raid boss {boss_id} respawn_at changed ({respawn_at} -> {:?})",
+                    post_db.raid_boss_respawns.get(&boss_id)
+                ));
+            }
+        }
+    }
+    if sigkill_rb_still_dead == 0 {
+        failures.push(format!(
+            "SIGKILL continuity: expected >= 1 raid boss still respawning at boot epoch {} (pre_reboot_rows={})",
+            boot_live.generated_at_ms,
+            pre_reboot_db.raid_boss_respawns.len()
+        ));
+    }
+    for (&boss_id, &respawn_at) in &pre_reboot_db.open_world_gb_respawns {
+        if respawn_at > boot_live.generated_at_ms
+            && post_db.open_world_gb_respawns.get(&boss_id) != Some(&respawn_at)
+        {
+            failures.push(format!(
+                "SIGKILL continuity (db): open-world Grand Boss {boss_id} respawn_at changed ({respawn_at} -> {:?})",
+                post_db.open_world_gb_respawns.get(&boss_id)
+            ));
+        }
+    }
+    if !post_db.key_gated_gb_respawns.is_empty() {
+        failures.push(format!(
+            "SIGKILL continuity (db): key-gated Grand Boss ID(s) collided after reboot: {:?}",
+            post_db.key_gated_gb_respawns
+        ));
+    }
+    for (key, &amt) in &pre_reboot_db.cwh_bot_by_key {
+        match post_db.cwh_bot_by_key.get(key).copied() {
+            Some(post_amt) if post_amt >= amt && !(amt > 0 && post_amt == amt.saturating_mul(2)) => {}
+            other => failures.push(format!(
+                "SIGKILL continuity: cwh key {key:?} corrupted ({amt} -> {other:?})"
+            )),
+        }
+    }
+    for (&item_id, &enc) in &pre_reboot_db.bot_enchanted_items {
+        if post_db.bot_enchanted_items.get(&item_id).copied().unwrap_or(0) < enc {
+            failures.push(format!(
+                "SIGKILL continuity: enchanted item {item_id} regressed ({enc} -> {:?})",
+                post_db.bot_enchanted_items.get(&item_id)
+            ));
+        }
+    }
+    for (&char_id, &pvp) in &pre_reboot_db.bot_pvp_chars {
+        if post_db.bot_pvp_chars.get(&char_id).copied().unwrap_or(0) < pvp {
+            failures.push(format!(
+                "SIGKILL continuity: bot {char_id} pvp regressed ({pvp} -> {:?})",
+                post_db.bot_pvp_chars.get(&char_id)
+            ));
+        }
+    }
+    println!(
+        "[sigkill] pre_bots={} post_bots={} live_boot_bots={} clans={}->{}",
+        pre_reboot_db.bot_count,
+        post_db.bot_count,
+        boot_live.total_bots,
+        pre_reboot_db.clan_count,
+        post_db.clan_count
+    );
+
+    if !failures.is_empty() {
+        panic_with_failures(total_start.elapsed(), &failures);
+    }
+    println!(
+        "PASS layer2_sigkill_crash_recovery_preserves_integrity_and_telemetry in {:.2}s",
+        total_start.elapsed().as_secs_f64()
+    );
 }
