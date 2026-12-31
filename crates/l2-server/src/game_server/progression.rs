@@ -271,13 +271,16 @@ pub(super) fn apply_level_up_sequence(
     else {
         return false;
     };
-    let level_up_pkt = encode_console_text(CONSOLE_LEVEL_UP, &[]);
-    queue_send(&mut state.sessions, conn_id, &level_up_pkt, outbound);
-    if is_pending_appear(state, conn_id) {
-        mark_pending_skills_list(state, conn_id);
-    } else {
+    let pending_appear = is_pending_appear(state, conn_id);
+    if !pending_appear {
         let social = encode_social_action(char_id as i32, SOCIAL_ACTION_LEVEL_UP);
         broadcast_to_player_and_viewers(state, conn_id, &social, outbound);
+    }
+    let level_up_pkt = encode_console_text(CONSOLE_LEVEL_UP, &[]);
+    queue_send(&mut state.sessions, conn_id, &level_up_pkt, outbound);
+    if pending_appear {
+        mark_pending_skills_list(state, conn_id);
+    } else {
         queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
         if let Ok(st) = store.lock() {
             send_skills_and_shortcut_refresh(&st, state, conn_id, char_id, &skills, outbound);
