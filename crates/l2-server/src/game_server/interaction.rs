@@ -1103,8 +1103,15 @@ impl GameRuntime {
                         }
                     }
                 } else {
-                    let fail = encode_action_failed();
-                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                    let allowed = state
+                        .npc_world
+                        .clan_hall_doors
+                        .get(&target_u32)
+                        .is_some_and(super::clan_hall::can_actor_attack_non_castle_door);
+                    if !allowed {
+                        let fail = encode_action_failed();
+                        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                    }
                 }
                 return;
             }
@@ -2356,5 +2363,39 @@ mod tests {
         out.clear();
         runtime.on_action(&mut state, 1, door_oid as i32, &mut out);
         assert_eq!(opcodes_for(&out, 1), vec![0x25]);
+
+        // Verify protected ToI 11F, Hot Springs agit, and contestable CH doors also fail closed on attack.
+        for (idx, (did, hall_id, max_hp)) in [
+            (23_180_005u32, None, 150_000i64),
+            (23_180_006, None, 150_000),
+            (24_140_003, None, 126_600),
+            (24_140_004, None, 126_600),
+            (21_210_001, Some(21), 126_600),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let oid = 700_100 + idx as u32;
+            state.npc_world.clan_hall_doors.insert(
+                oid,
+                super::super::clan_hall::ClanHallDoorState {
+                    object_id: oid,
+                    door_id: did,
+                    hall_id,
+                    x: 0.0,
+                    y: 0.0,
+                    z: 0.0,
+                    max_hp,
+                    open: false,
+                },
+            );
+            state.sessions.get_mut(&1).unwrap().known_ch_doors.insert(oid);
+            out.clear();
+            runtime.on_action(&mut state, 1, oid as i32, &mut out);
+            assert_eq!(opcodes_for(&out, 1), vec![0xa6, 0x0e], "door {did} first click selects");
+            out.clear();
+            runtime.on_action(&mut state, 1, oid as i32, &mut out);
+            assert_eq!(opcodes_for(&out, 1), vec![0x25], "door {did} second click denied");
+        }
     }
 }

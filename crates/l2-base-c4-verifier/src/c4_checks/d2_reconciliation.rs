@@ -1455,10 +1455,10 @@ fn build_baseline_doc(rec: &OVal) -> OVal {
             OVal::str("Read-only D2-11 full C4 reference snapshot and local snapshot reconciliation baseline: 7,849 four-build canonical items (7,838 public C4 ids + 11 four-build-only), 782 canonical recipes, closure, stackable/numeric/npcFee audit, duplicate and shop reconciliation. Reference closure is complete; local snapshot import/loading is a Goal v15 one-pass clean-core runtime-equivalence obligation (issue 318/359)."),
         ),
         ("issue", OVal::str("https://github.com/TON14/L2Solo/issues/318")),
-        ("auditedBy", OVal::str("verification/c4/data-audit/check_d2_reconciliation.mjs")),
+        ("auditedBy", OVal::str("crates/l2-base-c4-verifier/src/c4_checks/d2_reconciliation.rs")),
         (
             "updateCommand",
-            OVal::str("node verification/c4/data-audit/check_d2_reconciliation.mjs --emit-baseline > verification/c4/data-audit/d2-reconciliation-baseline.json"),
+            OVal::str("./target/release/l2-base-c4-verifier --c4-d2-reconciliation --emit-baseline > verification/c4/data-audit/d2-reconciliation-baseline.json"),
         ),
         ("referenceFiles", rec.get("referenceFiles").cloned().unwrap_or(OVal::Null)),
         ("expected", rec.get("expected").cloned().unwrap_or(OVal::Null)),
