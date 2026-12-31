@@ -531,23 +531,67 @@ fn mob_engaged_by_party_human(state: &WorldState, npc_id: u32, bot_id: i64) -> b
     })
 }
 
+fn is_external_human_or_party_companion(state: &WorldState, bot_id: i64, pid: i64) -> bool {
+    if pid == bot_id || is_same_party_member(state, bot_id, pid) {
+        return false;
+    }
+    if state.char_to_conn.contains_key(&pid) {
+        return true;
+    }
+    // A bot companion acting for an online human's party shares kill-steal protection.
+    state
+        .sim
+        .parties
+        .group_for_char(pid)
+        .is_some_and(|(_, group)| {
+            group
+                .roster
+                .members()
+                .iter()
+                .any(|&member_id| state.char_to_conn.contains_key(&member_id))
+        })
+}
+
 fn mob_has_human_player_engagement(state: &WorldState, npc_id: u32, bot_entity: u32) -> bool {
+    if state.char_to_conn.is_empty() {
+        return false;
+    }
     let bot_id = i64::from(bot_entity);
-    let blocks_bot = |pid: i64| {
-        pid != bot_id
-            && state.char_to_conn.contains_key(&pid)
-            && !is_same_party_member(state, bot_id, pid)
-    };
-    // Check live human session targets/pending swings/approaches/casts so solo bots
-    // never swarm and kill-steal before a player's first hit or missed swing lands.
+    let blocks_bot = |pid: i64| is_external_human_or_party_companion(state, bot_id, pid);
+    // Check live human session targets/pending swings/approaches/casts (and their
+    // party companions' active PvE targets/casts) so solo bots never swarm and
+    // kill-steal before a player's first hit, missed swing, or companion finish lands.
     for (&pid, &conn_id) in &state.char_to_conn {
-        if blocks_bot(pid)
-            && state
-                .sessions
-                .get(&conn_id)
-                .is_some_and(|s| session_engages_npc(s, npc_id))
+        if is_same_party_member(state, bot_id, pid) {
+            continue;
+        }
+        if state
+            .sessions
+            .get(&conn_id)
+            .is_some_and(|s| session_engages_npc(s, npc_id))
         {
             return true;
+        }
+        if let Some((_, group)) = state.sim.parties.group_for_char(pid) {
+            for &member_id in group.roster.members() {
+                if member_id == pid || member_id == bot_id {
+                    continue;
+                }
+                if state
+                    .sim
+                    .living
+                    .bot_visibility
+                    .pve
+                    .get(&member_id)
+                    .is_some_and(|p| {
+                        p.target_npc_id == Some(npc_id)
+                            || p.pending_skill
+                                .is_some_and(|ps| ps.target_npc_id == npc_id)
+                    })
+                {
+                    return true;
+                }
+            }
         }
     }
     if let Some(npc) = state.npc_world.npcs.get(&npc_id) {
@@ -3332,6 +3376,159 @@ mod tests {
         // Positive control: clearing the target releases the mob back to bots.
         state.sessions.get_mut(&2).unwrap().combat.auto_target_id = None;
         assert!(!mob_has_human_player_engagement(&state, mob_swing, bot_entity));
+    }
+
+    #[test]
+    fn solo_bot_yields_to_external_human_party_companion() {
+        let (_temp, runtime) = super::super::super::teleport::tests::setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let human_id = 601i64;
+        let companion_a = 2_000_601i64;
+        let companion_b = 2_000_602i64;
+        let solo_bot = 2_000_699i64;
+        let bot_only_a = 2_000_701i64;
+        let bot_only_b = 2_000_702i64;
+        let mob_id = 1_000_610u32;
+
+        state.char_to_conn.insert(human_id, 1);
+        state.sim.parties.insert_test_party(
+            human_id,
+            0,
+            &[
+                (human_id, "Human"),
+                (companion_a, "CompA"),
+                (companion_b, "CompB"),
+            ],
+        );
+        state.sim.parties.insert_test_party(
+            bot_only_a,
+            0,
+            &[(bot_only_a, "BotOnlyA"), (bot_only_b, "BotOnlyB")],
+        );
+
+        // 1. Companion's active PvE target blocks external solo bot, not itself or party mate.
+        state
+            .sim
+            .living
+            .bot_visibility
+            .pve
+            .entry(companion_a)
+            .or_default()
+            .target_npc_id = Some(mob_id);
+        assert!(mob_has_human_player_engagement(&state, mob_id, solo_bot as u32));
+        assert!(!mob_has_human_player_engagement(&state, mob_id, companion_a as u32));
+        assert!(!mob_has_human_player_engagement(&state, mob_id, companion_b as u32));
+
+        // 2. Pending magic cast from companion also blocks external solo bot.
+        state
+            .sim
+            .living
+            .bot_visibility
+            .pve
+            .get_mut(&companion_a)
+            .unwrap()
+            .target_npc_id = None;
+        assert!(!mob_has_human_player_engagement(&state, mob_id, solo_bot as u32));
+        state
+            .sim
+            .living
+            .bot_visibility
+            .pve
+            .get_mut(&companion_a)
+            .unwrap()
+            .pending_skill = Some(BotPvePendingSkill {
+            target_npc_id: mob_id,
+            target_level: 10,
+            target_m_def: 50.0,
+            land_at_ms: 2_000,
+            skill_id: 1177,
+            level: 1,
+            trait_kind: DamageTrait::None,
+            power: 10.0,
+            magic_level: 10.0,
+            level_depend: 0.0,
+            rolls_magic: false,
+        });
+        assert!(mob_has_human_player_engagement(&state, mob_id, solo_bot as u32));
+        assert!(!mob_has_human_player_engagement(&state, mob_id, companion_b as u32));
+        state
+            .sim
+            .living
+            .bot_visibility
+            .pve
+            .get_mut(&companion_a)
+            .unwrap()
+            .pending_skill = None;
+        assert!(!mob_has_human_player_engagement(&state, mob_id, solo_bot as u32));
+
+        // 3. Companion's damage contrib, hate, and mob aggro target block external solo bot.
+        state
+            .npc_world
+            .npc_damage_contrib
+            .entry(mob_id)
+            .or_default()
+            .insert(companion_a as u32, (25.0, 100.0));
+        assert!(mob_has_human_player_engagement(&state, mob_id, solo_bot as u32));
+        assert!(!mob_has_human_player_engagement(&state, mob_id, companion_b as u32));
+        // Positive control: once the human goes offline, the companion no longer blocks solo bots.
+        state.char_to_conn.remove(&human_id);
+        assert!(!mob_has_human_player_engagement(&state, mob_id, solo_bot as u32));
+        state.char_to_conn.insert(human_id, 1);
+        state.npc_world.npc_damage_contrib.remove(&mob_id);
+        assert!(!mob_has_human_player_engagement(&state, mob_id, solo_bot as u32));
+
+        state
+            .npc_world
+            .npc_hate
+            .entry(mob_id)
+            .or_default()
+            .push((companion_a.to_string(), 50.0));
+        assert!(mob_has_human_player_engagement(&state, mob_id, solo_bot as u32));
+        state.npc_world.npc_hate.remove(&mob_id);
+        assert!(!mob_has_human_player_engagement(&state, mob_id, solo_bot as u32));
+
+        // 4. Bot-only party member damage contrib does NOT block solo bots.
+        state
+            .npc_world
+            .npc_damage_contrib
+            .entry(mob_id)
+            .or_default()
+            .insert(bot_only_a as u32, (25.0, 100.0));
+        assert!(!mob_has_human_player_engagement(&state, mob_id, solo_bot as u32));
+        state.npc_world.npc_damage_contrib.remove(&mob_id);
+
+        // 5. Mob actively targeting a human's party companion blocks external solo bot.
+        let world_data = &runtime.world_data;
+        let tmpl = Arc::clone(world_data.npc_templates.values().next().expect("npc template"));
+        state.npc_world.npcs.insert(
+            mob_id,
+            crate::game_server::npc_world::NpcInstance {
+                id: mob_id,
+                template: tmpl,
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: true,
+                state_attack: true,
+                show_summon_animation: false,
+                combat: Some(crate::game_server::npc_world::NpcCombatState {
+                    target_id: companion_a as u32,
+                    combat_start_at_ms: 0,
+                    combat_active_at_ms: 0,
+                    swing_end_ms: 0,
+                    pending_hit: None,
+                    unreachable_since_ms: None,
+                }),
+                spoil: None,
+                sown: None,
+                home_x: 0,
+                home_y: 0,
+                home_z: 0,
+            },
+        );
+        assert!(mob_has_human_player_engagement(&state, mob_id, solo_bot as u32));
+        assert!(!mob_has_human_player_engagement(&state, mob_id, companion_b as u32));
+        state.npc_world.npcs.remove(&mob_id);
     }
 
     #[test]
