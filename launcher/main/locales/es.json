@@ -280,6 +280,7 @@
     "Request limits": "Límites de solicitudes",
     "Network": "Red",
     "Player storage": "Almacén de jugadores",
+    "Active effects": "Efectos activos",
     "Accounts": "Cuentas",
     "Connection": "Conexión",
     "World data": "Datos del mundo",
@@ -466,6 +467,7 @@
     "The new server did not finish startup. Previous server files were restored; current world data was kept.": "El nuevo servidor no terminó de iniciarse. Se restauraron los archivos anteriores y se conservaron los datos actuales del mundo.",
     "Server update startup timed out.": "Se agotó el tiempo de inicio de la actualización del servidor.",
     "This world is in use. Stop the server and any database operations before updating.": "El mundo está en uso. Detén el servidor y las operaciones de la base antes de actualizar.",
+    "buffLimit plus debuffReservedSlots must not exceed 30.": "buffLimit más debuffReservedSlots no debe superar 30.",
     "Custom setting supplied by this server installation. Its behavior is defined by that server version; keep the existing value unless you know the intended effect.": "Ajuste personalizado proporcionado por esta instalación. Su comportamiento depende de la versión del servidor. Conserva el valor si desconoces su efecto.",
     "WIPE BOTS": "BORRAR BOTS",
     "WIPE PLAYERS": "BORRAR JUGADORES",
@@ -954,6 +956,14 @@
     "GameServer.playerWarehouseSlots": {
       "label": "Espacios del almacén personal",
       "description": "Espacios del almacén personal compartidos por los personajes de la misma cuenta. Déjalo vacío para usar la fórmula C4 según la raza y Expandir almacén (100, 120 para enanos, +6 por nivel, máx. 148/168). Introduce un número entero de 1 a 1000 para fijar una capacidad plana (el valor predeterminado anterior era 300). Los bots tienen almacenes separados."
+    },
+    "GameServer.buffLimit": {
+      "label": "Límite de buffs",
+      "description": "Máximo de buffs contabilizados en el límite de efectos activos (20 por defecto en Chronicle 4, protocolo 656). Introduce un número entero de 1 a 30; la suma con debuffReservedSlots no puede superar 30 (límite de visualización propia). La ventana de grupo muestra como máximo 20 efectos."
+    },
+    "GameServer.debuffReservedSlots": {
+      "label": "Espacios reservados para debuffs",
+      "description": "Espacios adicionales reservados para debuffs por encima de buffLimit (0 por defecto en Chronicle 4, donde buffs y debuffs comparten 20 espacios). Introduce un número entero de 0 a 29; la suma con buffLimit no puede superar 30 (por ejemplo, 20 y 10 reservan 10 espacios). La ventana de grupo muestra como máximo 20 efectos."
     },
     "AuthServer.hostname": {
       "label": "Dirección de escucha",

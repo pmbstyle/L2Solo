@@ -280,6 +280,7 @@
     "Request limits": "Limites de requêtes",
     "Network": "Réseau",
     "Player storage": "Entrepôt des joueurs",
+    "Active effects": "Effets actifs",
     "Accounts": "Comptes",
     "Connection": "Connexion",
     "World data": "Données du monde",
@@ -466,6 +467,7 @@
     "The new server did not finish startup. Previous server files were restored; current world data was kept.": "Le nouveau serveur n’a pas terminé son démarrage. Les fichiers précédents ont été restaurés et les données actuelles du monde conservées.",
     "Server update startup timed out.": "Délai de démarrage de la mise à jour du serveur dépassé.",
     "This world is in use. Stop the server and any database operations before updating.": "Ce monde est utilisé. Arrêtez le serveur et les opérations sur la base avant la mise à jour.",
+    "buffLimit plus debuffReservedSlots must not exceed 30.": "buffLimit plus debuffReservedSlots ne doit pas dépasser 30.",
     "Custom setting supplied by this server installation. Its behavior is defined by that server version; keep the existing value unless you know the intended effect.": "Paramètre personnalisé fourni par cette installation. Son comportement dépend de la version du serveur. Conservez la valeur si vous ignorez son effet.",
     "WIPE BOTS": "EFFACER LES BOTS",
     "WIPE PLAYERS": "EFFACER LES JOUEURS",
@@ -954,6 +956,14 @@
     "GameServer.playerWarehouseSlots": {
       "label": "Places dans l’entrepôt personnel",
       "description": "Places de l’entrepôt personnel partagées par les personnages d’un même compte. Laissez vide pour appliquer la formule C4 selon la race et l’extension d’entrepôt (100, 120 pour les nains, +6 par niveau, max 148/168). Saisissez un entier de 1 à 1000 pour imposer une capacité fixe (l’ancienne valeur par défaut était 300). Les bots disposent d’entrepôts séparés."
+    },
+    "GameServer.buffLimit": {
+      "label": "Limite de buffs",
+      "description": "Nombre maximal de buffs comptabilisés dans les effets actifs (20 par défaut sur Chronicle 4, protocole 656). Saisissez un entier de 1 à 30 ; la somme avec debuffReservedSlots ne peut pas dépasser 30 (limite d’affichage personnel). La fenêtre de groupe affiche au maximum 20 effets."
+    },
+    "GameServer.debuffReservedSlots": {
+      "label": "Emplacements réservés aux debuffs",
+      "description": "Emplacements supplémentaires réservés aux debuffs au-delà de buffLimit (0 par défaut sur Chronicle 4, où buffs et debuffs partagent 20 places). Saisissez un entier de 0 à 29 ; la somme avec buffLimit ne peut pas dépasser 30 (par exemple, 20 et 10 réservent 10 places). La fenêtre de groupe affiche au maximum 20 effets."
     },
     "AuthServer.hostname": {
       "label": "Adresse d’écoute",
