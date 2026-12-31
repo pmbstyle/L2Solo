@@ -919,6 +919,19 @@ struct PendingHot {
     item_amounts: HashMap<i64, i64>,
 }
 
+/// Aggregated per-character ownership snapshot for a single item `selfId`
+/// across `items`, with unflushed `pending` item amount overrides applied.
+#[cfg(feature = "bots")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ItemOwnershipSnapshot {
+    /// `true` when the character holds any row of this `selfId` with effective
+    /// `amount > 0` (including equipped rows and rows with `petData`).
+    pub has_any: bool,
+    /// Sum of effective `amount > 0` across unequipped non-pet rows
+    /// (`equipped = 0 AND petData IS NULL`), matching `tx_consume_item_across_stacks`.
+    pub unequipped_amount: i64,
+}
+
 pub struct WorldStore {
     conn: Connection,
     db_path: PathBuf,
@@ -6689,6 +6702,55 @@ impl WorldStore {
             }
         }
         out
+    }
+
+    /// Bulk-loads per-character ownership totals for `self_id` across `items`
+    /// in a single query, applying any unflushed `self.pending` item amount overrides.
+    ///
+    /// Note: `items` is indexed by `(characterId)` and `(characterId, selfId)` with
+    /// no standalone `selfId` index, so this executes one table scan per call
+    /// (`O(1)` queries per tick rather than `O(N)` per-bot `character_by_id` loads).
+    #[cfg(feature = "bots")]
+    pub fn item_ownership_by_self_id(
+        &self,
+        self_id: u32,
+    ) -> io::Result<HashMap<i64, ItemOwnershipSnapshot>> {
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT id, characterId, equipped, amount, petData IS NOT NULL \
+                 FROM items WHERE selfId = ?1",
+            )
+            .map_err(sql_err)?;
+        let rows = stmt
+            .query_map(params![i64::from(self_id)], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, i64>(2)? != 0,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, i64>(4)? != 0,
+                ))
+            })
+            .map_err(sql_err)?;
+        let mut out: HashMap<i64, ItemOwnershipSnapshot> = HashMap::new();
+        for row in rows {
+            let (row_id, character_id, equipped, db_amount, has_pet_data) = row.map_err(sql_err)?;
+            let eff_amount = self
+                .pending
+                .get(&character_id)
+                .and_then(|p| p.item_amounts.get(&row_id).copied())
+                .unwrap_or(db_amount);
+            if eff_amount <= 0 {
+                continue;
+            }
+            let entry = out.entry(character_id).or_default();
+            entry.has_any = true;
+            if !equipped && !has_pet_data {
+                entry.unequipped_amount = entry.unequipped_amount.saturating_add(eff_amount);
+            }
+        }
+        Ok(out)
     }
 
     /// Returns all currently equipped, non-pet, single-unit items owned by `character_id`.
@@ -29528,6 +29590,179 @@ mod native_persistence_tests {
                 &bad_exchange_player,
             )
             .is_err());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(feature = "bots")]
+    #[test]
+    fn item_ownership_by_self_id_tracks_equipped_pet_data_and_pending_overrides() {
+        const FABRIC_ID: u32 = 4_295;
+        let db = temp_db("item-ownership-by-self-id");
+        let dir = db.parent().unwrap().to_path_buf();
+        let (mut store, _) = WorldStore::open(&db).unwrap();
+
+        assert!(store.item_ownership_by_self_id(FABRIC_ID).unwrap().is_empty());
+
+        let make_char = |store: &mut WorldStore, name: &str| {
+            store
+                .create_bot_character(
+                    "headless-account-own",
+                    name,
+                    0,
+                    0,
+                    0,
+                    75,
+                    (0, 0, 0),
+                    1000.0,
+                    1000.0,
+                    500.0,
+                    500.0,
+                )
+                .unwrap()
+        };
+        let add_fabric = |store: &mut WorldStore, cid: i64, amount: i64| -> i64 {
+            store
+                .add_item(
+                    cid,
+                    AddItemSpec {
+                        self_id: FABRIC_ID,
+                        name: "Blooded Fabric".to_string(),
+                        amount,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    },
+                )
+                .unwrap()
+                .into_iter()
+                .find(|it| it.self_id == FABRIC_ID)
+                .expect("inserted fabric row")
+                .id
+        };
+
+        let c_unequipped = make_char(&mut store, "HeadlessOwnUnequip");
+        let c_equipped = make_char(&mut store, "HeadlessOwnEquip");
+        let c_pet = make_char(&mut store, "HeadlessOwnPet");
+        let c_other = make_char(&mut store, "HeadlessOwnOther");
+        let c_pending_zero = make_char(&mut store, "HeadlessOwnPendZero");
+        let c_pending_partial = make_char(&mut store, "HeadlessOwnPendPart");
+        let c_pending_positive = make_char(&mut store, "HeadlessOwnPendPos");
+        let c_db_zero = make_char(&mut store, "HeadlessOwnDbZero");
+
+        // Two unequipped non-pet rows sum cleanly.
+        add_fabric(&mut store, c_unequipped, 1);
+        store
+            .conn
+            .execute(
+                "INSERT INTO items (characterId, selfId, name, amount, enchant, equipped, slot) \
+                 VALUES (?1, ?2, 'Blooded Fabric', 2, 0, 0, 0)",
+                params![c_unequipped, i64::from(FABRIC_ID)],
+            )
+            .unwrap();
+
+        let eq_row = add_fabric(&mut store, c_equipped, 1);
+        store
+            .set_item_equip_state(c_equipped, eq_row, true, 0)
+            .unwrap();
+
+        store
+            .conn
+            .execute(
+                "INSERT INTO items (characterId, selfId, name, amount, enchant, equipped, slot, petData) \
+                 VALUES (?1, ?2, 'Blooded Fabric', 1, 0, 0, 0, '{}')",
+                params![c_pet, i64::from(FABRIC_ID)],
+            )
+            .unwrap();
+
+        store
+            .add_item(
+                c_other,
+                AddItemSpec {
+                    self_id: 57,
+                    name: "Adena".to_string(),
+                    amount: 100,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+
+        let p0_row = add_fabric(&mut store, c_pending_zero, 1);
+        store
+            .record_item_amount(c_pending_zero, p0_row, 0, false)
+            .unwrap();
+
+        let pp_row = add_fabric(&mut store, c_pending_partial, 3);
+        store
+            .record_item_amount(c_pending_partial, pp_row, 1, false)
+            .unwrap();
+
+        store
+            .conn
+            .execute(
+                "INSERT INTO items (characterId, selfId, name, amount, enchant, equipped, slot) \
+                 VALUES (?1, ?2, 'Blooded Fabric', 0, 0, 0, 0)",
+                params![c_pending_positive, i64::from(FABRIC_ID)],
+            )
+            .unwrap();
+        let ppos_row = store.conn.last_insert_rowid();
+        store
+            .record_item_amount(c_pending_positive, ppos_row, 2, false)
+            .unwrap();
+
+        store
+            .conn
+            .execute(
+                "INSERT INTO items (characterId, selfId, name, amount, enchant, equipped, slot) \
+                 VALUES (?1, ?2, 'Blooded Fabric', 0, 0, 0, 0)",
+                params![c_db_zero, i64::from(FABRIC_ID)],
+            )
+            .unwrap();
+
+        let ownership = store.item_ownership_by_self_id(FABRIC_ID).unwrap();
+        assert_eq!(
+            ownership.get(&c_unequipped).copied(),
+            Some(ItemOwnershipSnapshot {
+                has_any: true,
+                unequipped_amount: 3,
+            })
+        );
+        assert_eq!(
+            ownership.get(&c_equipped).copied(),
+            Some(ItemOwnershipSnapshot {
+                has_any: true,
+                unequipped_amount: 0,
+            })
+        );
+        assert_eq!(
+            ownership.get(&c_pet).copied(),
+            Some(ItemOwnershipSnapshot {
+                has_any: true,
+                unequipped_amount: 0,
+            })
+        );
+        assert_eq!(ownership.get(&c_other), None);
+        assert_eq!(ownership.get(&c_pending_zero), None);
+        assert_eq!(
+            ownership.get(&c_pending_partial).copied(),
+            Some(ItemOwnershipSnapshot {
+                has_any: true,
+                unequipped_amount: 1,
+            })
+        );
+        assert_eq!(
+            ownership.get(&c_pending_positive).copied(),
+            Some(ItemOwnershipSnapshot {
+                has_any: true,
+                unequipped_amount: 2,
+            })
+        );
+        assert_eq!(ownership.get(&c_db_zero), None);
+        assert_eq!(ownership.len(), 5);
+
+        assert!(store.item_ownership_by_self_id(999_999).unwrap().is_empty());
 
         let _ = fs::remove_dir_all(&dir);
     }

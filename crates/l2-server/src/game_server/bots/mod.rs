@@ -361,12 +361,14 @@ mod imp {
             hot_world,
             aoi_grid,
             sessions,
+            char_to_conn,
             ..
         } = state;
         let snapshots = npc_world.open_world_grand_boss_snapshots(hot_world);
         let living = &mut sim.living;
-        let olympiad_busy_ids =
+        let mut unavailable_ids =
             cold_olympiad::active_match_participants(&living.cold_olympiad.active_matches);
+        unavailable_ids.extend(char_to_conn.keys().copied());
         let summary = cold_epics::tick_cold_epics(
             world_data,
             &sim.config,
@@ -375,7 +377,7 @@ mod imp {
             &mut living.bots,
             &living.by_id,
             &living.parties,
-            &olympiad_busy_ids,
+            &unavailable_ids,
             &snapshots,
             epoch_now_ms,
             |npc_id| {
@@ -412,7 +414,7 @@ mod imp {
             store,
             &mut living.cold_epics,
             &living.bots,
-            &olympiad_busy_ids,
+            &unavailable_ids,
             epoch_now_ms,
         );
         if q348_awarded > 0 {
@@ -432,7 +434,7 @@ mod imp {
             &mut living.bots,
             &living.by_id,
             &living.parties,
-            &olympiad_busy_ids,
+            &unavailable_ids,
             &key_snapshots,
             epoch_now_ms,
             |npc_id| {

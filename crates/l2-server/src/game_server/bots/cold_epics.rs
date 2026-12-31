@@ -30,7 +30,7 @@ use crate::game_server::npc_world::{
     is_open_world_grand_boss, is_raidable_key_gated_grand_boss,
 };
 use l2_world_data::spawn::{BAIUM_SELF_ID, ZAKEN_SELF_ID};
-use crate::persistence::{AddItemSpec, WorldStore};
+use crate::persistence::{AddItemSpec, ItemOwnershipSnapshot, WorldStore};
 use crate::warehouse_limits::inventory_capacity;
 
 use super::living_world::{
@@ -363,37 +363,17 @@ fn is_key_gated_snapshot_available(snap: &KeyGatedGrandBossSnapshot) -> bool {
         && !is_key_gated_snapshot_engaged(snap)
 }
 
-/// Returns `true` when `bot_id` currently owns at least one unequipped
-/// `Blooded Fabric (4295)` in SQLite inventory.
-fn has_blooded_fabric_in_store(st: &WorldStore, bot_id: i64) -> bool {
-    st.character_by_id(bot_id).is_some_and(|ch| {
-        ch.items
-            .iter()
-            .filter(|it| it.self_id == BLOODED_FABRIC_ITEM_ID && !it.equipped && it.amount > 0)
-            .map(|it| it.amount)
-            .fold(0i64, i64::saturating_add)
-            >= 1
-    })
-}
-
-/// Returns `true` when `bot_id` holds any positive stack of `Blooded Fabric (4295)`.
-fn has_any_blooded_fabric_in_store(st: &WorldStore, bot_id: i64) -> bool {
-    st.character_by_id(bot_id).is_some_and(|ch| {
-        ch.items
-            .iter()
-            .any(|it| it.self_id == BLOODED_FABRIC_ITEM_ID && it.amount > 0)
-    })
-}
-
 /// Autonomous cold `Q348` (`An Arrogant Search`) completion step for eligible
 /// Lv60+ hunting bots that hold zero `Blooded Fabric (4295)`.
 ///
 /// Enforces:
 /// - level `>= Q348_MIN_LEVEL` (60; Lv59 and below refused),
-/// - eligible cold hunting activity, not seated, not in a raid or Olympiad match,
+/// - eligible cold hunting activity, not seated, not in a raid, Olympiad match,
+///   or live session (`excluded_ids`),
 /// - healthy HP/MP ratios matching `cold_state.policy`,
 /// - per-bot cooldown `Q348_COOLDOWN_MS` (6 real hours),
-/// - hard cap of `1` fabric held per bot (checked in SQLite before awarding),
+/// - hard cap of `1` fabric held per bot (bulk-prefetched in one SQLite query,
+///   then double-checked on the single `character_by_id` load for award candidates),
 /// - available inventory slot before persisting atomically via `add_items_atomic`,
 /// - bounded batch `Q348_MAX_PER_REVIEW` per tick with rotating cursor.
 pub(super) fn tick_cold_q348_fabrics(
@@ -402,7 +382,7 @@ pub(super) fn tick_cold_q348_fabrics(
     store: &Arc<Mutex<WorldStore>>,
     cold_state: &mut ColdEpicState,
     bots: &[BotState],
-    olympiad_busy_ids: &HashSet<i64>,
+    excluded_ids: &HashSet<i64>,
     epoch_now_ms: i64,
 ) -> usize {
     if !(config.bot_population.enabled && config.bot_population.opportunistic_raids_enabled) {
@@ -416,11 +396,8 @@ pub(super) fn tick_cold_q348_fabrics(
     let start = cold_state.q348_cursor % bot_count;
     let mut scanned = 0usize;
     let mut awarded = 0usize;
-
-    let Ok(mut st) = store.lock() else {
-        eprintln!("[cold-epics] store lock poisoned during cold Q348 fabric tick");
-        return 0;
-    };
+    let mut store_guard = None;
+    let mut ownership: Option<HashMap<i64, ItemOwnershipSnapshot>> = None;
 
     while scanned < bot_count && awarded < Q348_MAX_PER_REVIEW {
         let idx = (start + scanned) % bot_count;
@@ -430,7 +407,7 @@ pub(super) fn tick_cold_q348_fabrics(
             || bot.activity != "hunting"
             || !is_bot_raid_activity_eligible(bot)
             || bot.observing_raid.is_some()
-            || olympiad_busy_ids.contains(&bot.id)
+            || excluded_ids.contains(&bot.id)
         {
             continue;
         }
@@ -454,12 +431,42 @@ pub(super) fn tick_cold_q348_fabrics(
         {
             continue;
         }
-        if has_any_blooded_fabric_in_store(&st, bot.id) {
+        let st = match &mut store_guard {
+            Some(guard) => guard,
+            None => {
+                let Ok(guard) = store.lock() else {
+                    eprintln!("[cold-epics] store lock poisoned during cold Q348 fabric tick");
+                    return 0;
+                };
+                store_guard.insert(guard)
+            }
+        };
+        let map = match &mut ownership {
+            Some(map) => map,
+            None => match st.item_ownership_by_self_id(BLOODED_FABRIC_ITEM_ID) {
+                Ok(map) => ownership.insert(map),
+                Err(err) => {
+                    eprintln!(
+                        "[cold-epics] bulk Blooded Fabric (4295) ownership query failed during cold Q348 tick: {err}"
+                    );
+                    return 0;
+                }
+            },
+        };
+        if map.get(&bot.id).is_some_and(|s| s.has_any) {
             continue;
         }
         let Some(ch) = st.character_by_id(bot.id) else {
             continue;
         };
+        if ch
+            .items
+            .iter()
+            .any(|it| it.self_id == BLOODED_FABRIC_ITEM_ID && it.amount > 0)
+        {
+            map.entry(bot.id).or_default().has_any = true;
+            continue;
+        }
         let expand_level = ch
             .passive_skills
             .iter()
@@ -483,6 +490,9 @@ pub(super) fn tick_cold_q348_fabrics(
         )];
         match st.add_items_atomic(&spec) {
             Ok(()) => {
+                let entry = map.entry(bot.id).or_default();
+                entry.has_any = true;
+                entry.unequipped_amount = entry.unequipped_amount.saturating_add(1);
                 cold_state
                     .q348_cooldown_until_ms
                     .insert(bot.id, epoch_now_ms.saturating_add(Q348_COOLDOWN_MS));
@@ -512,7 +522,18 @@ fn consume_blooded_fabric_for_party(store: &Arc<Mutex<WorldStore>>, members: &[i
         eprintln!("[cold-epics] store lock poisoned while consuming Blooded Fabric (4295)");
         return false;
     };
-    if !members.iter().all(|&id| has_blooded_fabric_in_store(&st, id)) {
+    if !members.iter().all(|&id| {
+        match st.character_level_and_unequipped_item_sum(id, BLOODED_FABRIC_ITEM_ID) {
+            Ok(Some((_, sum))) => sum >= 1,
+            Ok(None) => false,
+            Err(err) => {
+                eprintln!(
+                    "[cold-epics] failed to verify Blooded Fabric (4295) for bot {id}: {err}"
+                );
+                false
+            }
+        }
+    }) {
         return false;
     }
     let mut consumed = Vec::with_capacity(members.len());
@@ -576,11 +597,11 @@ fn is_bot_eligible_to_join(
     bot: &BotState,
     boss_level: i32,
     policy: &ColdEpicPolicy,
-    olympiad_busy_ids: &HashSet<i64>,
+    excluded_ids: &HashSet<i64>,
 ) -> bool {
     if !is_bot_raid_activity_eligible(bot)
         || bot.observing_raid.is_some()
-        || olympiad_busy_ids.contains(&bot.id)
+        || excluded_ids.contains(&bot.id)
     {
         return false;
     }
@@ -603,9 +624,11 @@ fn is_bot_eligible_in_fight(
     boss_npc_id: u32,
     boss_level: i32,
     policy: &ColdEpicPolicy,
+    excluded_ids: &HashSet<i64>,
 ) -> bool {
     is_bot_raid_activity_eligible(bot)
         && bot.observing_raid == Some(boss_npc_id)
+        && !excluded_ids.contains(&bot.id)
         && is_bot_level_eligible(bot.level, boss_level, policy)
         && bot.hp.is_finite()
         && bot.hp > 0.0
@@ -1013,7 +1036,7 @@ pub(super) fn tick_cold_epics<F>(
     bots: &mut [BotState],
     by_id: &HashMap<i64, usize>,
     parties: &[SimParty],
-    olympiad_busy_ids: &HashSet<i64>,
+    excluded_ids: &HashSet<i64>,
     snapshots: &[OpenWorldGrandBossSnapshot],
     epoch_now_ms: i64,
     mut try_kill: F,
@@ -1073,7 +1096,9 @@ where
             let valid = by_id
                 .get(&member_id)
                 .and_then(|&idx| bots.get(idx))
-                .filter(|b| is_bot_eligible_in_fight(b, fight.boss_npc_id, snap.level, &policy));
+                .filter(|b| {
+                    is_bot_eligible_in_fight(b, fight.boss_npc_id, snap.level, &policy, excluded_ids)
+                });
             if let Some(bot) = valid {
                 total_dps += estimated_bot_dps(bot.level, &bot.role);
                 kept_members.push(member_id);
@@ -1227,7 +1252,7 @@ where
                     let Some(bot) = bots.get(idx) else {
                         continue;
                     };
-                    if !is_bot_eligible_to_join(bot, snap.level, &policy, olympiad_busy_ids) {
+                    if !is_bot_eligible_to_join(bot, snap.level, &policy, excluded_ids) {
                         continue;
                     }
                     total_dps += estimated_bot_dps(bot.level, &bot.role);
@@ -1304,7 +1329,7 @@ fn select_key_gated_raid_squad(
     busy_party_ids: &HashSet<String>,
     bots: &[BotState],
     by_id: &HashMap<i64, usize>,
-    olympiad_busy_ids: &HashSet<i64>,
+    excluded_ids: &HashSet<i64>,
     store: &Arc<Mutex<WorldStore>>,
     snap: &KeyGatedGrandBossSnapshot,
     policy: &ColdEpicPolicy,
@@ -1318,19 +1343,7 @@ fn select_key_gated_raid_squad(
 ) -> Option<(String, Vec<String>, Vec<i64>, Option<i64>)> {
     let max_party_size = KEY_GATED_MAX_PARTY_SIZE.max(min_party_size);
     let mut party_cands: Vec<KeyGatedPartyCandidate> = Vec::new();
-    let fabric_guard = if needs_fabric {
-        match store.lock() {
-            Ok(st) => Some(st),
-            Err(_) => {
-                eprintln!(
-                    "[cold-epics] store lock poisoned while checking Blooded Fabric (4295) eligibility"
-                );
-                return None;
-            }
-        }
-    } else {
-        None
-    };
+    let mut fabric_ownership: Option<HashMap<i64, ItemOwnershipSnapshot>> = None;
 
     for party in sorted_parties {
         if busy_party_ids.contains(&party.id) {
@@ -1351,11 +1364,33 @@ fn select_key_gated_raid_squad(
             let Some(bot) = bots.get(idx) else {
                 continue;
             };
-            if !is_bot_eligible_to_join(bot, snap.level, policy, olympiad_busy_ids) {
+            if !is_bot_eligible_to_join(bot, snap.level, policy, excluded_ids) {
                 continue;
             }
-            if let Some(st) = fabric_guard.as_deref() {
-                if !has_blooded_fabric_in_store(st, id) {
+            if needs_fabric {
+                let ownership = match &fabric_ownership {
+                    Some(map) => map,
+                    None => {
+                        let Ok(st) = store.lock() else {
+                            eprintln!(
+                                "[cold-epics] store lock poisoned while checking Blooded Fabric (4295) eligibility"
+                            );
+                            return None;
+                        };
+                        let map = match st.item_ownership_by_self_id(BLOODED_FABRIC_ITEM_ID) {
+                            Ok(map) => map,
+                            Err(err) => {
+                                eprintln!(
+                                    "[cold-epics] bulk Blooded Fabric (4295) ownership query failed: {err}"
+                                );
+                                return None;
+                            }
+                        };
+                        drop(st);
+                        fabric_ownership.insert(map)
+                    }
+                };
+                if ownership.get(&id).is_none_or(|s| s.unequipped_amount < 1) {
                     continue;
                 }
             }
@@ -1373,7 +1408,6 @@ fn select_key_gated_raid_squad(
             eligible,
         });
     }
-    drop(fabric_guard);
 
     let finish_for = |members: &[i64]| -> Option<Option<i64>> {
         if members.len() < min_party_size {
@@ -1479,7 +1513,7 @@ pub(super) fn tick_key_gated_epics<F>(
     bots: &mut [BotState],
     by_id: &HashMap<i64, usize>,
     parties: &[SimParty],
-    olympiad_busy_ids: &HashSet<i64>,
+    excluded_ids: &HashSet<i64>,
     snapshots: &[KeyGatedGrandBossSnapshot],
     epoch_now_ms: i64,
     mut try_kill: F,
@@ -1547,7 +1581,9 @@ where
             let valid = by_id
                 .get(&member_id)
                 .and_then(|&idx| bots.get(idx))
-                .filter(|b| is_bot_eligible_in_fight(b, fight.boss_npc_id, snap.level, &policy));
+                .filter(|b| {
+                    is_bot_eligible_in_fight(b, fight.boss_npc_id, snap.level, &policy, excluded_ids)
+                });
             if let Some(bot) = valid {
                 total_dps += estimated_bot_dps(bot.level, &bot.role);
                 kept_members.push(member_id);
@@ -1752,7 +1788,7 @@ where
                 &busy_party_ids,
                 bots,
                 by_id,
-                olympiad_busy_ids,
+                excluded_ids,
                 store,
                 snap,
                 &policy,
@@ -3454,14 +3490,30 @@ mod tests {
         let olymp = spawn_bot(&env, "q348_olymp", 75, "cold", "hunting", now);
         let town = spawn_bot(&env, "q348_town", 75, "cold", "shopping", now);
         let has_one = spawn_bot(&env, "q348_has1", 75, "cold", "hunting", now);
+        let equipped_one = spawn_bot(&env, "q348_equip1", 75, "cold", "hunting", now);
+        let mut low_hp = spawn_bot(&env, "q348_lowhp", 75, "cold", "hunting", now);
+        low_hp.hp = low_hp.max_hp * 0.50;
+        let mut low_mp = spawn_bot(&env, "q348_lowmp", 75, "cold", "hunting", now);
+        low_mp.mp = low_mp.max_mp * 0.20;
         let full_inv = spawn_bot(&env, "q348_full", 75, "cold", "hunting", now);
         let ok1 = spawn_bot(&env, "q348_ok1", 60, "cold", "hunting", now); // exact min level 60
         let ok2 = spawn_bot(&env, "q348_ok2", 75, "cold", "hunting", now);
         let ok3 = spawn_bot(&env, "q348_ok3", 75, "cold", "hunting", now);
 
         grant_blooded_fabric(&env, has_one.id, 1);
+        grant_blooded_fabric(&env, equipped_one.id, 1);
         {
             let mut st = env.store.lock().unwrap();
+            let eq_row = st
+                .character_by_id(equipped_one.id)
+                .expect("equipped_one char")
+                .items
+                .into_iter()
+                .find(|it| it.self_id == BLOODED_FABRIC_ITEM_ID)
+                .expect("equipped_one fabric")
+                .id;
+            st.set_item_equip_state(equipped_one.id, eq_row, true, 0)
+                .expect("equip fabric");
             let ch = st.character_by_id(full_inv.id).expect("full_inv char");
             let cap = inventory_capacity(ch.race, 0);
             for slot_i in 0..cap {
@@ -3480,7 +3532,19 @@ mod tests {
             }
         }
 
-        let bots = vec![lv59, olymp, town, has_one, full_inv, ok1, ok2, ok3];
+        let bots = vec![
+            lv59,
+            olymp,
+            town,
+            has_one,
+            equipped_one,
+            low_hp,
+            low_mp,
+            full_inv,
+            ok1,
+            ok2,
+            ok3,
+        ];
         let mut olympiad_busy = HashSet::new();
         olympiad_busy.insert(bots[1].id);
 
@@ -3497,7 +3561,7 @@ mod tests {
             tick_cold_q348_fabrics(&env.world, &cfg, &env.store, &mut state, &bots, &olympiad_busy, now),
             Q348_MAX_PER_REVIEW
         );
-        // Tick 2: ok3 acquires 1 fabric; ok1/ok2/has_one stay capped at 1; ineligible bots stay at 0.
+        // Tick 2: ok3 acquires 1 fabric; ok1/ok2/has_one/equipped_one stay capped at 1; ineligible bots stay at 0.
         assert_eq!(
             tick_cold_q348_fabrics(&env.world, &cfg, &env.store, &mut state, &bots, &olympiad_busy, now + 30_000),
             1
@@ -3510,20 +3574,66 @@ mod tests {
         {
             let st = env.store.lock().unwrap();
             assert_eq!(fabric_count(&st, bots[0].id), 0, "Lv59 must be refused");
-            assert_eq!(fabric_count(&st, bots[1].id), 0, "Olympiad bot must be refused");
+            assert_eq!(fabric_count(&st, bots[1].id), 0, "Olympiad/session bot must be refused");
             assert_eq!(fabric_count(&st, bots[2].id), 0, "non-hunting bot must be refused");
             assert_eq!(fabric_count(&st, bots[3].id), 1, "bot already holding 4295 must stay capped at 1");
-            assert_eq!(fabric_count(&st, bots[4].id), 0, "full-inventory bot must be skipped");
-            assert_eq!(fabric_count(&st, bots[5].id), 1, "Lv60 bot must earn 1 fabric");
-            assert_eq!(fabric_count(&st, bots[6].id), 1, "Lv75 bot must earn 1 fabric");
-            assert_eq!(fabric_count(&st, bots[7].id), 1, "third eligible bot earns 1 on next tick");
+            assert_eq!(fabric_count(&st, bots[4].id), 1, "bot with equipped 4295 must stay capped at 1");
+            assert_eq!(fabric_count(&st, bots[5].id), 0, "low-HP bot must be refused");
+            assert_eq!(fabric_count(&st, bots[6].id), 0, "low-MP bot must be refused");
+            assert_eq!(fabric_count(&st, bots[7].id), 0, "full-inventory bot must be skipped");
+            assert_eq!(fabric_count(&st, bots[8].id), 1, "Lv60 bot must earn 1 fabric");
+            assert_eq!(fabric_count(&st, bots[9].id), 1, "Lv75 bot must earn 1 fabric");
+            assert_eq!(fabric_count(&st, bots[10].id), 1, "third eligible bot earns 1 on next tick");
+        }
+
+        // Equipped fabric must count as has_any=true for Q348 cap, yet unequipped_amount=0
+        // so it must NOT satisfy Baium's consumable entry key gate.
+        {
+            let mut bm_bots: Vec<BotState> = (0..6)
+                .map(|i| spawn_bot(&env, &format!("bm_eq_{i}"), 75, "cold", "hunting", now))
+                .collect();
+            for b in &bm_bots {
+                grant_blooded_fabric(&env, b.id, 1);
+            }
+            bm_bots.push(bots[4].clone());
+            let bm_by_id = make_index(&bm_bots);
+            let bm_party = SimParty {
+                id: "bm_equipped_gate".to_string(),
+                members: bm_bots.iter().map(|b| b.id).collect(),
+            };
+            let bm_regen = (env.world.npc_templates.get(&BAIUM_SELF_ID).unwrap().rev_hp / 3.0).max(0.0);
+            let bm_snap = [make_key_snap(&env.world, 1_000_503, BAIUM_SELF_ID, bm_regen, false, false, 5, false)];
+            let mut bm_state = ColdEpicState::default();
+            let empty_busy = HashSet::new();
+            assert_eq!(
+                tick_key_gated_epics(
+                    &env.world,
+                    &cfg,
+                    &env.store,
+                    &mut bm_state,
+                    &mut bm_bots,
+                    &bm_by_id,
+                    &[bm_party],
+                    &empty_busy,
+                    &bm_snap,
+                    now,
+                    |_| panic!("equipped 4295 must not satisfy Baium entry gate"),
+                )
+                .fights_started,
+                0
+            );
+            let st = env.store.lock().unwrap();
+            assert_eq!(fabric_count(&st, bots[4].id), 1);
+            for b in &bm_bots[..6] {
+                assert_eq!(fabric_count(&st, b.id), 1);
+            }
         }
 
         // Consume ok1's fabric and verify cooldown strictly blocks re-earning until +Q348_COOLDOWN_MS.
         env.store
             .lock()
             .unwrap()
-            .consume_item_atomic(bots[5].id, BLOODED_FABRIC_ITEM_ID, 1)
+            .consume_item_atomic(bots[8].id, BLOODED_FABRIC_ITEM_ID, 1)
             .expect("consume ok1 fabric");
         assert_eq!(
             tick_cold_q348_fabrics(
@@ -3551,7 +3661,7 @@ mod tests {
             1,
             "eligible bot may re-earn 1 fabric once Q348 cooldown expires"
         );
-        assert_eq!(fabric_count(&env.store.lock().unwrap(), bots[5].id), 1);
+        assert_eq!(fabric_count(&env.store.lock().unwrap(), bots[8].id), 1);
 
         // Verify Olympiad-busy exclusion also blocks open-world and key-gated raid joins.
         let mut qa_bots: Vec<BotState> = (0..4)
