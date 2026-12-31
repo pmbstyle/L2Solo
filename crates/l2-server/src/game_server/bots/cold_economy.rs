@@ -1596,8 +1596,8 @@ pub fn compute_equip_changes(
 ///    `adena_cost > 0`), then calls `transfer_bot_adena_to_items_atomic` (which also
 ///    verifies DB `phase != "hot"` and no active `afk_trade_shops` row even when `adena_cost == 0`).
 /// 3. Consumes staged Adena + all non-exempt materials and grants the product (only when
-///    `roll_pct < success_rate`) inside a single `exchange_items` `IMMEDIATE` transaction.
-/// 4. On any `exchange_items` error, immediately reconciles staged `items(57)` straight back
+///    `roll_pct < success_rate`) inside a single `exchange_items_unenchanted_debits` `IMMEDIATE` transaction.
+/// 4. On any `exchange_items_unenchanted_debits` error, immediately reconciles staged `items(57)` straight back
 ///    to `bot_life_state.adena` and resyncs `bot.adena` so zero Adena or items leak.
 /// 5. Equips the new item and unequips displaced slot items atomically via `apply_equip_changes`.
 pub fn execute_bot_cold_gear_atomic(

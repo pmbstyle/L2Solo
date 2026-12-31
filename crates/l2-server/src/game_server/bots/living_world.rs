@@ -6721,7 +6721,11 @@ impl LivingWorld {
                         sieges[index].score,
                     );
                     sieges[index].score = if attacker_power <= 0.0 {
-                        (sieges[index].score + delta).max(0.0)
+                        if sieges[index].score > 0.0 {
+                            (sieges[index].score + delta).max(0.0)
+                        } else {
+                            sieges[index].score
+                        }
                     } else {
                         sieges[index].score + delta
                     };
@@ -14795,6 +14799,12 @@ mod tests {
         owned_idle.sieges[0].score = 0.5;
         owned_idle.tick_sieges(&cfg, 2_000);
         assert_eq!(owned_idle.sieges[0].score, 0.0);
+        owned_idle.sieges[0].score = -5.0;
+        owned_idle.tick_sieges(&cfg, 3_000);
+        assert_eq!(
+            owned_idle.sieges[0].score, -5.0,
+            "already-negative score must stay -5.0 when attackers wipe out"
+        );
     }
 
     #[test]
