@@ -2367,6 +2367,13 @@ impl GameRuntime {
                 epoch_now_i64,
                 &mut outbound,
             );
+            bots::tick_cold_olympiad(
+                &self.world_data,
+                &self.store,
+                &mut state,
+                epoch_now_i64,
+                &mut outbound,
+            );
             if let Some(t0) = t_bots {
                 let dt = perf::elapsed_us(t0);
                 bots_living_world_us = dt;

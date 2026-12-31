@@ -31,8 +31,7 @@ pub(super) use l2_hot_world_core::aggro_rules::{
 pub(super) use l2_hot_world_core::npc_ai::NPC_COMBAT_START_DELAY_MS;
 
 /// Canonical C4 open-world Grand Boss template IDs eligible for autonomous
-/// cold-world raids. Key-gated Grand Bosses (Baium `12372`, Zaken `12374`,
-/// Antharas `12211`, Valakas `12899`) are intentionally excluded and deferred.
+/// cold-world raids.
 #[cfg(any(feature = "bots", test))]
 pub(super) const OPEN_WORLD_GRAND_BOSS_IDS: [u32; 3] = [
     l2_world_data::spawn::QUEEN_ANT_SELF_ID,
@@ -40,11 +39,47 @@ pub(super) const OPEN_WORLD_GRAND_BOSS_IDS: [u32; 3] = [
     l2_world_data::spawn::ORFEN_SELF_ID,
 ];
 
+/// Canonical C4 key-gated Grand Boss template IDs (`Baium 12372`, `Zaken 12374`,
+/// `Antharas 12211`, `Valakas 12899`).
+#[cfg(any(feature = "bots", test))]
+pub(super) const KEY_GATED_GRAND_BOSS_IDS: [u32; 4] = [
+    l2_world_data::spawn::BAIUM_SELF_ID,
+    l2_world_data::spawn::ZAKEN_SELF_ID,
+    l2_world_data::spawn::ANTHARAS_SELF_ID,
+    l2_world_data::spawn::VALAKAS_SELF_ID,
+];
+
+/// Key-gated Grand Bosses eligible for autonomous single-party/raid-group cold
+/// raids once their C4 entry gate passes (`Blooded Fabric 4295` for Baium;
+/// `Devil_006 21240006` midnight door + daytime `1x` regen window for Zaken).
+/// `Antharas (12211, 13.09M HP)` and `Valakas (12899, 16.66M HP)` remain
+/// explicitly gated/skipped for honest multi-party alliance scaling.
+#[cfg(any(feature = "bots", test))]
+pub(super) const RAIDABLE_KEY_GATED_GRAND_BOSS_IDS: [u32; 2] = [
+    l2_world_data::spawn::BAIUM_SELF_ID,
+    l2_world_data::spawn::ZAKEN_SELF_ID,
+];
+
 /// Returns `true` strictly for open-world Grand Bosses (`12001`, `12052`, `12169`).
 #[cfg(any(feature = "bots", test))]
 #[inline]
 pub(super) fn is_open_world_grand_boss(self_id: u32) -> bool {
     OPEN_WORLD_GRAND_BOSS_IDS.contains(&self_id)
+}
+
+/// Returns `true` for all four key-gated Grand Bosses (`12372`, `12374`, `12211`, `12899`).
+#[cfg(any(feature = "bots", test))]
+#[inline]
+pub(super) fn is_key_gated_grand_boss(self_id: u32) -> bool {
+    KEY_GATED_GRAND_BOSS_IDS.contains(&self_id)
+}
+
+/// Returns `true` strictly for key-gated Grand Bosses enabled for autonomous
+/// cold raids (`Baium 12372`, `Zaken 12374`).
+#[cfg(any(feature = "bots", test))]
+#[inline]
+pub(super) fn is_raidable_key_gated_grand_boss(self_id: u32) -> bool {
+    RAIDABLE_KEY_GATED_GRAND_BOSS_IDS.contains(&self_id)
 }
 
 /// Read-only snapshot of an open-world Grand Boss instance present in `NpcWorld`.
@@ -62,6 +97,31 @@ pub(super) struct OpenWorldGrandBossSnapshot {
     pub hp: f64,
     pub max_hp: f64,
     pub engaged: bool,
+}
+
+/// Read-only snapshot of a key-gated Grand Boss instance (`12372`, `12374`,
+/// `12211`, `12899`) present in `NpcWorld`, including real C4 HP regen, Zaken
+/// night/door state, Archangel/minion count, suppression, and pending respawn.
+#[cfg(any(feature = "bots", test))]
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct KeyGatedGrandBossSnapshot {
+    pub npc_id: u32,
+    pub self_id: u32,
+    pub name: String,
+    pub level: i32,
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+    pub alive: bool,
+    pub suppressed: bool,
+    pub hp: f64,
+    pub max_hp: f64,
+    pub hp_regen_per_sec: f64,
+    pub is_night_buffed: bool,
+    pub zaken_door_open: bool,
+    pub live_minion_count: usize,
+    pub engaged: bool,
+    pub pending_respawn: bool,
 }
 
 /// Kill receipt returned by `NpcWorld::kill_open_world_grand_boss` when an
@@ -975,8 +1035,22 @@ impl NpcWorld {
         mono_now_ms: u64,
         epoch_now_ms: i64,
     ) -> Option<OpenWorldGrandBossKill> {
-        let (self_id, level, name, x, y, z, blueprint) =
-            self.validate_open_world_grand_boss_kill(hot_world, npc_id)?;
+        let validated = self.validate_open_world_grand_boss_kill(hot_world, npc_id)?;
+        self.execute_grand_boss_kill(hot_world, aoi_grid, npc_id, validated, false, mono_now_ms, epoch_now_ms)
+    }
+
+    #[cfg(any(feature = "bots", test))]
+    fn execute_grand_boss_kill(
+        &mut self,
+        hot_world: &mut HotWorldEngine,
+        aoi_grid: &mut SpatialGrid2D,
+        npc_id: u32,
+        validated: (u32, i32, String, i32, i32, i32, Arc<SpawnBlueprint>),
+        suppress_spawn: bool,
+        mono_now_ms: u64,
+        epoch_now_ms: i64,
+    ) -> Option<OpenWorldGrandBossKill> {
+        let (self_id, level, name, x, y, z, blueprint) = validated;
         let delay_ms = l2_world_data::spawn::compute_grand_boss_respawn_delay_ms(
             self_id,
             self.rng.next_f64(),
@@ -1002,6 +1076,9 @@ impl NpcWorld {
         hot_world.remove_entity(npc_id);
         aoi_grid.remove(npc_id);
 
+        if suppress_spawn {
+            self.suppressed_boss_spawns.insert(self_id);
+        }
         self.schedule_respawn_at(blueprint, mono_now_ms.saturating_add(delay_ms));
         let respawn_at_ms = epoch_now_ms.saturating_add(delay_ms.min(i64::MAX as u64) as i64);
         Some(OpenWorldGrandBossKill {
@@ -1014,6 +1091,184 @@ impl NpcWorld {
             z,
             respawn_at_ms,
         })
+    }
+
+    /// Returns `true` when Zaken's door (`Devil_006`, ID `21240006`) is inside
+    /// the canonical C4 midnight window, at least one `Devil_006` door entry is
+    /// hydrated in `clan_hall_doors`, AND every hydrated `Devil_006` entry is
+    /// open (failing closed when missing/unhydrated or closed).
+    #[cfg(any(feature = "bots", test))]
+    pub(super) fn is_zaken_door_open_live(&self, epoch_now_ms: i64) -> bool {
+        if !super::world_time::is_zaken_door_open(epoch_now_ms) {
+            return false;
+        }
+        let mut found = false;
+        for door in self.clan_hall_doors.values() {
+            if door.door_id == super::clan_hall::ZAKEN_DOOR_ID {
+                found = true;
+                if !door.open {
+                    return false;
+                }
+            }
+        }
+        found
+    }
+
+    #[cfg(any(feature = "bots", test))]
+    fn live_minion_count(&self, leader_id: u32) -> usize {
+        self.minions_by_leader.get(&leader_id).map_or(0, |mids| {
+            mids.iter()
+                .filter(|&&mid| self.npcs.get(&mid).is_some_and(|m| !m.dead))
+                .count()
+        })
+    }
+
+    /// Returns read-only snapshots for all present key-gated Grand Boss
+    /// instances (`12372`, `12374`, `12211`, `12899`). Open-world bosses and
+    /// minions (including Archangels `12373`) are excluded.
+    #[cfg(any(feature = "bots", test))]
+    pub(super) fn key_gated_grand_boss_snapshots(
+        &self,
+        hot_world: &HotWorldEngine,
+        epoch_now_ms: i64,
+    ) -> Vec<KeyGatedGrandBossSnapshot> {
+        let zaken_door_open = self.is_zaken_door_open_live(epoch_now_ms);
+        let zaken_night_clock = is_zaken_night_at(epoch_now_ms);
+        let mut out = Vec::new();
+        for (&npc_id, npc) in &self.npcs {
+            let self_id = npc.template.self_id;
+            if !is_key_gated_grand_boss(self_id) {
+                continue;
+            }
+            let suppressed = self.suppressed_boss_spawns.contains(&self_id);
+            let snap = hot_world.get_entity(npc_id);
+            let (x, y, z, alive, hp, max_hp) = match snap {
+                Some(s) => {
+                    let is_alive =
+                        !suppressed && !npc.dead && (s.flags & FLAG_ALIVE) != 0 && s.hp > 0.0;
+                    let max_hp = if s.max_hp.is_finite() {
+                        f64::from(s.max_hp.max(0.0))
+                    } else {
+                        f64::from(s.max_hp)
+                    };
+                    (
+                        s.x.round() as i32,
+                        s.y.round() as i32,
+                        s.z.round() as i32,
+                        is_alive,
+                        if is_alive {
+                            f64::from(s.hp.max(0.0))
+                        } else {
+                            0.0
+                        },
+                        max_hp,
+                    )
+                }
+                None => (
+                    npc.home_x,
+                    npc.home_y,
+                    npc.home_z,
+                    false,
+                    0.0,
+                    npc.template.effective_max_hp(),
+                ),
+            };
+            let base_hp_regen = (npc.template.rev_hp / 3.0).max(0.0);
+            let is_night_buffed = self_id == l2_world_data::spawn::ZAKEN_SELF_ID
+                && (zaken_night_clock
+                    || self
+                        .zaken_state
+                        .get(&npc_id)
+                        .is_some_and(|zs| zs.is_night));
+            let hp_regen_per_sec = if is_night_buffed {
+                base_hp_regen * ZAKEN_NIGHT_HP_REGEN_MUL
+            } else {
+                base_hp_regen
+            };
+            let engaged = alive
+                && (Self::is_boss_hp_damaged_or_invalid(hp, max_hp)
+                    || self.is_boss_or_minion_engaged(npc_id, hot_world));
+            out.push(KeyGatedGrandBossSnapshot {
+                npc_id,
+                self_id,
+                name: npc.template.name.clone(),
+                level: npc.template.level,
+                x,
+                y,
+                z,
+                alive,
+                suppressed,
+                hp,
+                max_hp,
+                hp_regen_per_sec,
+                is_night_buffed,
+                zaken_door_open: self_id == l2_world_data::spawn::ZAKEN_SELF_ID && zaken_door_open,
+                live_minion_count: self.live_minion_count(npc_id),
+                engaged,
+                pending_respawn: self.has_pending_boss_respawn(self_id),
+            });
+        }
+        out.sort_unstable_by_key(|s| (s.self_id, s.npc_id));
+        out
+    }
+
+    #[cfg(any(feature = "bots", test))]
+    fn validate_key_gated_grand_boss_kill(
+        &self,
+        hot_world: &HotWorldEngine,
+        npc_id: u32,
+    ) -> Option<(u32, i32, String, i32, i32, i32, Arc<SpawnBlueprint>)> {
+        let npc = self.npcs.get(&npc_id)?;
+        let self_id = npc.template.self_id;
+        if !is_raidable_key_gated_grand_boss(self_id)
+            || npc.dead
+            || self.suppressed_boss_spawns.contains(&self_id)
+        {
+            return None;
+        }
+        let snap = hot_world.get_entity(npc_id)?;
+        if (snap.flags & FLAG_ALIVE) == 0 || snap.hp <= 0.0 {
+            return None;
+        }
+        if Self::is_boss_hp_damaged_or_invalid(f64::from(snap.hp), f64::from(snap.max_hp)) {
+            return None;
+        }
+        if self.is_boss_or_minion_engaged(npc_id, hot_world) {
+            return None;
+        }
+        if self.has_pending_boss_respawn(self_id) {
+            return None;
+        }
+        let blueprint = Arc::clone(npc.blueprint.as_ref()?);
+        Some((
+            self_id,
+            npc.template.level,
+            npc.template.name.clone(),
+            snap.x.round() as i32,
+            snap.y.round() as i32,
+            snap.z.round() as i32,
+            blueprint,
+        ))
+    }
+
+    /// Single-owner kill/despawn/respawn transition for an unengaged,
+    /// non-suppressed raidable key-gated Grand Boss (`Baium 12372` or
+    /// `Zaken 12374`). Strictly rejects `Antharas (12211)`, `Valakas (12899)`,
+    /// open-world bosses, minions (including Archangels `12373`), suppressed or
+    /// already-pending bosses, and engaged bosses. Inserts `self_id` into
+    /// `suppressed_boss_spawns` so portal checks (`Angelic Vortex`) immediately
+    /// reflect the slain state until the integer-hour respawn fires.
+    #[cfg(any(feature = "bots", test))]
+    pub(super) fn kill_key_gated_grand_boss(
+        &mut self,
+        hot_world: &mut HotWorldEngine,
+        aoi_grid: &mut SpatialGrid2D,
+        npc_id: u32,
+        mono_now_ms: u64,
+        epoch_now_ms: i64,
+    ) -> Option<OpenWorldGrandBossKill> {
+        let validated = self.validate_key_gated_grand_boss_kill(hot_world, npc_id)?;
+        self.execute_grand_boss_kill(hot_world, aoi_grid, npc_id, validated, true, mono_now_ms, epoch_now_ms)
     }
 
     pub(super) fn is_owned_summon(&self, npc_id: u32, owner_char_id: i64) -> bool {
@@ -2693,6 +2948,41 @@ pub(super) fn kill_open_world_grand_boss_with_sessions(
         .cloned()
         .unwrap_or_default();
     let kill = npc_world.kill_open_world_grand_boss(
+        hot_world,
+        aoi_grid,
+        npc_id,
+        mono_now_ms,
+        epoch_now_ms,
+    )?;
+    cleanup_sessions_for_despawned_npc(sessions, npc_id, outbound);
+    for mid in minion_ids {
+        cleanup_sessions_for_despawned_npc(sessions, mid, outbound);
+    }
+    Some(kill)
+}
+
+/// Split-borrow single-owner kill bridge used by autonomous key-gated Grand Boss
+/// ticks (`Baium 12372`, `Zaken 12374`) so `WorldState.sim` can stay borrowed
+/// while cleaning up the boss, minions (e.g. Baium's 5 Archangels `12373`),
+/// spatial grids, suppression flag, and viewer sessions with `DeleteObject`.
+#[cfg(any(feature = "bots", test))]
+#[allow(clippy::too_many_arguments)]
+pub(super) fn kill_key_gated_grand_boss_with_sessions(
+    npc_world: &mut NpcWorld,
+    hot_world: &mut HotWorldEngine,
+    aoi_grid: &mut SpatialGrid2D,
+    sessions: &mut HashMap<u64, ConnSession>,
+    npc_id: u32,
+    mono_now_ms: u64,
+    epoch_now_ms: i64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> Option<OpenWorldGrandBossKill> {
+    let minion_ids = npc_world
+        .minions_by_leader
+        .get(&npc_id)
+        .cloned()
+        .unwrap_or_default();
+    let kill = npc_world.kill_key_gated_grand_boss(
         hot_world,
         aoi_grid,
         npc_id,
@@ -7515,5 +7805,192 @@ mod random_spawn_tests {
         assert_eq!(v_after.target_id, None);
         assert_eq!(v_after.combat.auto_target_id, None);
         assert_eq!(outbound.len(), 2, "must emit DeleteObject for boss and known larva");
+    }
+
+    #[test]
+    fn key_gated_grand_boss_bridge_gates_archangels_zaken_door_and_suppresses_respawn() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let wd = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
+        let mut nw = NpcWorld::new(101);
+        hydrate_leader_minion_defs(&wd, &mut nw);
+        let mut hot = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let mut grid = SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+
+        let empty_bounds: Arc<[NpcTerritoryBound]> = Arc::from([]);
+        let spawn_boss = |nw: &mut NpcWorld,
+                          hot: &mut HotWorldEngine,
+                          grid: &mut SpatialGrid2D,
+                          self_id: u32,
+                          x: i32,
+                          y: i32,
+                          z: i32|
+         -> u32 {
+            let tmpl = Arc::clone(wd.npc_templates.get(&self_id).expect("boss template"));
+            let bp = Arc::new(SpawnBlueprint {
+                template: tmpl,
+                fixed_coord: Some(NpcSpawnCoord { loc_x: x, loc_y: y, loc_z: z, head: 0 }),
+                bounds: Arc::clone(&empty_bounds),
+                respawn_sec: 0,
+                bias_sec: 0,
+                period: SpawnPeriod::Always,
+                aggro_radius: 0.0,
+                clan_name: Arc::from(""),
+                help_radius: 0.0,
+                has_spoils: false,
+            });
+            let (oid, _, _, _) = spawn_instance_from_blueprint(nw, hot, grid, &bp).expect("spawn boss");
+            oid
+        };
+
+        let qa_oid = spawn_boss(&mut nw, &mut hot, &mut grid, l2_world_data::spawn::QUEEN_ANT_SELF_ID, -21_610, 181_594, -5_734);
+        let baium_oid = spawn_boss(&mut nw, &mut hot, &mut grid, l2_world_data::spawn::BAIUM_SELF_ID, 115_213, 16_623, 10_080);
+        let archangels = spawn_minions_for_leader(
+            baium_oid,
+            l2_world_data::spawn::BAIUM_SELF_ID,
+            115_213,
+            16_623,
+            10_080,
+            SpawnPeriod::Always,
+            &mut nw,
+            &mut hot,
+            &mut grid,
+        );
+        assert_eq!(archangels.len(), 5, "Baium must spawn 5 Archangels (12373)");
+        let archangel_oid = archangels[0].0;
+        let zaken_oid = spawn_boss(&mut nw, &mut hot, &mut grid, l2_world_data::spawn::ZAKEN_SELF_ID, 55_275, 218_880, -3_217);
+        let antharas_oid = spawn_boss(&mut nw, &mut hot, &mut grid, l2_world_data::spawn::ANTHARAS_SELF_ID, 185_708, 114_298, -8_221);
+        let valakas_oid = spawn_boss(&mut nw, &mut hot, &mut grid, l2_world_data::spawn::VALAKAS_SELF_ID, 212_852, -114_842, -1_632);
+
+        // Locate a midnight epoch timestamp and a daytime epoch timestamp via the real game clock.
+        let base_day_ms = 1_700_000_000_000i64 - (1_700_000_000_000i64 % 86_400_000);
+        let midnight_ms = (0..14_400)
+            .map(|s| base_day_ms + s * 1_000)
+            .find(|&ms| super::world_time::is_zaken_door_open(ms))
+            .expect("find real midnight door-open epoch");
+        let day_ms = (0..14_400)
+            .map(|s| base_day_ms + s * 1_000)
+            .find(|&ms| !super::world_time::is_zaken_door_open(ms) && !is_zaken_night_at(ms))
+            .expect("find real daytime epoch");
+
+        // Unhydrated Devil_006 (21240006) fails closed even at the midnight clock.
+        assert!(!nw.is_zaken_door_open_live(midnight_ms));
+        assert!(
+            !nw.key_gated_grand_boss_snapshots(&hot, midnight_ms)
+                .into_iter()
+                .find(|s| s.npc_id == zaken_oid)
+                .unwrap()
+                .zaken_door_open,
+            "missing/unhydrated Devil_006 must fail closed even at midnight"
+        );
+
+        // Hydrate a closed Devil_006 (21240006) door -> fails closed even at midnight clock.
+        nw.clan_hall_doors.insert(
+            700_001,
+            super::clan_hall::ClanHallDoorState {
+                object_id: 700_001,
+                door_id: super::clan_hall::ZAKEN_DOOR_ID,
+                hall_id: None,
+                x: 52_423.0,
+                y: 219_103.0,
+                z: -3_209.0,
+                max_hp: 150_000,
+                open: false,
+            },
+        );
+        let snaps_closed = nw.key_gated_grand_boss_snapshots(&hot, midnight_ms);
+        let snap_ids: Vec<u32> = snaps_closed.iter().map(|s| s.self_id).collect();
+        assert_eq!(
+            snap_ids,
+            vec![
+                l2_world_data::spawn::ANTHARAS_SELF_ID,
+                l2_world_data::spawn::BAIUM_SELF_ID,
+                l2_world_data::spawn::ZAKEN_SELF_ID,
+                l2_world_data::spawn::VALAKAS_SELF_ID,
+            ]
+        );
+        let baium_snap = snaps_closed.iter().find(|s| s.npc_id == baium_oid).unwrap();
+        assert_eq!(baium_snap.live_minion_count, 5);
+        let zaken_closed = snaps_closed.iter().find(|s| s.npc_id == zaken_oid).unwrap();
+        assert!(!zaken_closed.zaken_door_open, "closed Devil_006 must fail closed even at midnight");
+        assert!(zaken_closed.is_night_buffed);
+        let expected_day_regen = wd.npc_templates[&l2_world_data::spawn::ZAKEN_SELF_ID].rev_hp / 3.0;
+        assert!((zaken_closed.hp_regen_per_sec - expected_day_regen * ZAKEN_NIGHT_HP_REGEN_MUL).abs() < 1e-3);
+
+        // Open Devil_006 at midnight -> zaken_door_open=true; daytime -> zaken_door_open=false & 1x regen.
+        nw.clan_hall_doors.get_mut(&700_001).unwrap().open = true;
+        let zaken_open_midnight = nw
+            .key_gated_grand_boss_snapshots(&hot, midnight_ms)
+            .into_iter()
+            .find(|s| s.npc_id == zaken_oid)
+            .unwrap();
+        assert!(zaken_open_midnight.zaken_door_open);
+        assert!(zaken_open_midnight.is_night_buffed);
+        let zaken_open_day = nw
+            .key_gated_grand_boss_snapshots(&hot, day_ms)
+            .into_iter()
+            .find(|s| s.npc_id == zaken_oid)
+            .unwrap();
+        assert!(!zaken_open_day.zaken_door_open, "door must report closed outside midnight window");
+        assert!(!zaken_open_day.is_night_buffed);
+        assert!((zaken_open_day.hp_regen_per_sec - expected_day_regen).abs() < 1e-3);
+
+        // Rejects non-raidable IDs (Antharas, Valakas, Queen Ant) and Archangel minion.
+        for bad_oid in [antharas_oid, valakas_oid, qa_oid, archangel_oid] {
+            assert!(
+                nw.kill_key_gated_grand_boss(&mut hot, &mut grid, bad_oid, 5_000, midnight_ms)
+                    .is_none(),
+                "oid {bad_oid} must be rejected by key-gated kill bridge"
+            );
+        }
+
+        // Engaged Archangel minion blocks Baium kill until cleared.
+        nw.record_npc_damage_contrib(archangel_oid, 2_000_001, 75.0, 100.0);
+        assert!(
+            nw.key_gated_grand_boss_snapshots(&hot, midnight_ms)
+                .into_iter()
+                .find(|s| s.npc_id == baium_oid)
+                .unwrap()
+                .engaged
+        );
+        assert!(
+            nw.kill_key_gated_grand_boss(&mut hot, &mut grid, baium_oid, 5_000, midnight_ms)
+                .is_none()
+        );
+        nw.npc_damage_contrib.remove(&archangel_oid);
+
+        // Clean kill removes Baium + all 5 Archangels, sets suppressed_boss_spawns, emits DeleteObject,
+        // schedules [120h, 216h] respawn, and prevents double-kill.
+        let mut sessions = HashMap::new();
+        let mut viewer = ConnSession::new([0u8; 8]);
+        viewer.known_npcs.insert(baium_oid);
+        viewer.known_npcs.insert(archangel_oid);
+        sessions.insert(91, viewer);
+        let mut outbound = Vec::new();
+        let kill = kill_key_gated_grand_boss_with_sessions(
+            &mut nw,
+            &mut hot,
+            &mut grid,
+            &mut sessions,
+            baium_oid,
+            10_000,
+            midnight_ms,
+            &mut outbound,
+        )
+        .expect("kill unengaged Baium");
+        assert_eq!(kill.self_id, l2_world_data::spawn::BAIUM_SELF_ID);
+        let delay = kill.respawn_at_ms - midnight_ms;
+        assert_eq!(delay % 3_600_000, 0);
+        assert!((120 * 3_600_000..=216 * 3_600_000).contains(&delay));
+        assert!(nw.suppressed_boss_spawns.contains(&l2_world_data::spawn::BAIUM_SELF_ID));
+        assert!(!nw.npcs.contains_key(&baium_oid));
+        for (mid, _, _) in &archangels {
+            assert!(!nw.npcs.contains_key(mid), "Archangel {mid} must despawn with Baium");
+        }
+        assert_eq!(outbound.len(), 2, "must emit DeleteObject for Baium and known Archangel");
+        assert!(
+            nw.kill_key_gated_grand_boss(&mut hot, &mut grid, baium_oid, 11_000, midnight_ms)
+                .is_none(),
+            "killed Baium must never be double-killed"
+        );
     }
 }

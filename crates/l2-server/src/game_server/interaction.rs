@@ -1066,6 +1066,48 @@ impl GameRuntime {
                 }
                 return;
             }
+            // Non-castle clan hall & world doors (object IDs 600_000..=799_999,
+            // including Zaken Devil_006, Four Sepulchers, ToI 11F, Hot Springs agit):
+            // first click selects and shows HP status; second click fails closed
+            // because these doors are not siege-attackable.
+            if state.npc_world.clan_hall_doors.contains_key(&target_u32) {
+                let knows_ch_door = state
+                    .sessions
+                    .get(&conn_id)
+                    .is_some_and(|s| s.known_ch_doors.contains(&target_u32));
+                if !knows_ch_door {
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                    return;
+                }
+                if prev_target != Some(target_id) {
+                    if let Some(session) = state.sessions.get_mut(&conn_id) {
+                        session.target_id = Some(target_id);
+                    }
+                    if let Some(door) = state.npc_world.clan_hall_doors.get(&target_u32) {
+                        let max_hp = door.max_hp.max(0) as f64;
+                        let sel_pkt = encode_dest_selected(target_id, 0);
+                        let status_pkt =
+                            build_vitals_status_update(target_id, max_hp, max_hp, 0.0, 0.0, 0.0, 0.0);
+                        queue_send(&mut state.sessions, conn_id, &sel_pkt, outbound);
+                        queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
+                        if let Some(psnap) = state.hot_world.get_entity(self_char_id as u32) {
+                            let ts_pkt = encode_target_selected(
+                                self_char_id as i32,
+                                target_id,
+                                f64_to_i32(f64::from(psnap.x)),
+                                f64_to_i32(f64::from(psnap.y)),
+                                f64_to_i32(f64::from(psnap.z)),
+                            );
+                            super::aoi::broadcast_to_viewers(state, conn_id, &ts_pkt, outbound);
+                        }
+                    }
+                } else {
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                }
+                return;
+            }
             if super::arena::is_arena_opponent(state, target_u32) {
                 if !super::arena::handle_opponent_click(
                     state,
@@ -2274,6 +2316,45 @@ mod tests {
         // Self-say / empty message rejected with ActionFailed (0x25).
         out.clear();
         runtime.on_l2_friend_say(&mut state, 1, "self", "Alice", &mut out);
+        assert_eq!(opcodes_for(&out, 1), vec![0x25]);
+    }
+
+    #[test]
+    fn on_action_selects_known_ch_and_world_door_without_attacking() {
+        let (_dir, runtime) = super::super::clan::tests::setup_clan_runtime("ch_door_action");
+        let mut state = runtime.state.lock().unwrap();
+        insert_player(&mut state, &runtime.world_data, 1, 401, "DoorWatcher", 0, 0);
+        let door_oid = 700_006u32;
+        state.npc_world.clan_hall_doors.insert(
+            door_oid,
+            super::super::clan_hall::ClanHallDoorState {
+                object_id: door_oid,
+                door_id: super::super::clan_hall::ZAKEN_DOOR_ID,
+                hall_id: None,
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+                max_hp: 150_000,
+                open: false,
+            },
+        );
+
+        // Negative: unknown door fails closed with ActionFailed (0x25) and leaves target unset.
+        let mut out = Vec::new();
+        runtime.on_action(&mut state, 1, door_oid as i32, &mut out);
+        assert_eq!(opcodes_for(&out, 1), vec![0x25]);
+        assert_eq!(state.sessions[&1].target_id, None);
+
+        // Positive: first click on known world door selects it and sends MyTargetSelected (0xa6) + StatusUpdate (0x0e).
+        state.sessions.get_mut(&1).unwrap().known_ch_doors.insert(door_oid);
+        out.clear();
+        runtime.on_action(&mut state, 1, door_oid as i32, &mut out);
+        assert_eq!(opcodes_for(&out, 1), vec![0xa6, 0x0e]);
+        assert_eq!(state.sessions[&1].target_id, Some(door_oid as i32));
+
+        // Second click fails closed with ActionFailed (0x25) rather than attacking a non-siege door.
+        out.clear();
+        runtime.on_action(&mut state, 1, door_oid as i32, &mut out);
         assert_eq!(opcodes_for(&out, 1), vec![0x25]);
     }
 }
