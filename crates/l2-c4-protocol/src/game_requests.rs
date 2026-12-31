@@ -26,6 +26,11 @@ pub const MAX_SET_PLEDGE_EMBLEM_BYTES: usize = 3072;
 const MIN_MAKE_MACRO_BYTES: usize = 13;
 const MIN_MACRO_COMMAND_BYTES: usize = 9;
 const MAX_CLAN_WAR_NAME_UTF16: usize = 16;
+const WRITE_HTML_RAW_PREFIXES: [&str; 3] = ["_mail", "_friend", "_announce"];
+const WRITE_HTML_MAX_TARGET_UTF16: usize = 99;
+const WRITE_HTML_MAX_SHORT_FIELD_UTF16: usize = 19;
+const WRITE_HTML_MAX_TITLE_UTF16: usize = 127;
+const WRITE_HTML_MAX_BODY_UTF16: usize = 3000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RequestDecodeError {
@@ -511,9 +516,18 @@ pub fn decode_block_request(buf: &[u8]) -> Result<Option<BlockRequest>, RequestD
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WriteHtmlPayload {
+    /// Raw trailing packet bytes forwarded verbatim for `_mail`, `_friend`, or `_announce` targets.
+    RawTail(Vec<u8>),
+    /// Five NUL-terminated UTF-16LE strings (`SSSSS`) parsed for all other targets,
+    /// bounded to C4 wire buffer limits (`19`, `19`, `127`, `3000`, `19` UTF-16 code units).
+    Fields([String; 5]),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WriteHtmlRequest {
     pub target: String,
-    pub mail_fields: Option<[String; 5]>,
+    pub payload: WriteHtmlPayload,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -565,25 +579,37 @@ pub enum SetPledgeEmblemOutcome {
     Valid(Vec<u8>),
 }
 
-/// Decodes `WriteHtml` (`0x22`): `S(target)` plus `SSSSS` when targeting `_mail`.
+fn truncate_utf16_units(s: String, max_units: usize) -> String {
+    if s.encode_utf16().count() <= max_units {
+        return s;
+    }
+    let units: Vec<u16> = s.encode_utf16().take(max_units).collect();
+    String::from_utf16_lossy(&units)
+}
+
+/// Decodes `WriteHtml` (`0x22`): `S(target)` (up to 99 UTF-16 code units), followed by raw
+/// trailing bytes when `target` begins with `_mail`, `_friend`, or `_announce` (case-sensitive
+/// UTF-16 prefix match), or `SSSSS` (`19`, `19`, `127`, `3000`, `19` UTF-16 code-unit caps,
+/// clamping field 3 to 3000 rather than rejecting) for all other targets.
 pub fn decode_write_html(buf: &[u8]) -> Result<WriteHtmlRequest, RequestDecodeError> {
     let mut r = PacketReader::new_from_offset(buf, 1);
-    let target = r.read_s()?;
-    let mail_fields = if target == "_mail" {
-        Some([
-            r.read_s()?,
-            r.read_s()?,
-            r.read_s()?,
-            r.read_s()?,
-            r.read_s()?,
-        ])
+    let target = truncate_utf16_units(r.read_s()?, WRITE_HTML_MAX_TARGET_UTF16);
+    let payload = if WRITE_HTML_RAW_PREFIXES
+        .iter()
+        .any(|prefix| target.starts_with(prefix))
+    {
+        WriteHtmlPayload::RawTail(r.read_b(r.remaining())?.to_vec())
     } else {
-        None
+        let fields = [
+            truncate_utf16_units(r.read_s()?, WRITE_HTML_MAX_SHORT_FIELD_UTF16),
+            truncate_utf16_units(r.read_s()?, WRITE_HTML_MAX_SHORT_FIELD_UTF16),
+            truncate_utf16_units(r.read_s()?, WRITE_HTML_MAX_TITLE_UTF16),
+            truncate_utf16_units(r.read_s()?, WRITE_HTML_MAX_BODY_UTF16),
+            truncate_utf16_units(r.read_s()?, WRITE_HTML_MAX_SHORT_FIELD_UTF16),
+        ];
+        WriteHtmlPayload::Fields(fields)
     };
-    Ok(WriteHtmlRequest {
-        target,
-        mail_fields,
-    })
+    Ok(WriteHtmlRequest { target, payload })
 }
 
 /// Decodes `RequestBuySeed` (`0xc4`): `dd(manor_id, count)` + `count * dd(seed_id, amount)`.
@@ -826,7 +852,7 @@ pub enum GameRequest {
     /// C4 client opcode `0x20` (`RequestLinkHtml`: `S`).
     RequestLinkHtml { link: String },
     HtmlLink { link: String },
-    /// C4 client opcode `0x22` (`WriteHtml`: `S` / `SSSSSS`).
+    /// C4 client opcode `0x22` (`WriteHtml`: `S` + raw tail for `_mail`/`_friend`/`_announce`, else `SSSSS`).
     WriteHtml(WriteHtmlRequest),
     /// C4 client opcode `0x23` (`CreatePledge`: `S`).
     CreatePledge { name: String },
@@ -2913,18 +2939,28 @@ mod tests {
 
         // Variable-length C->S helpers: valid + negative controls.
         let mut wh = PacketWriter::new(0x22);
-        wh.write_s("_mail")
-            .write_s("a")
-            .write_s("b")
-            .write_s("c")
-            .write_s("d")
-            .write_s("e");
+        wh.write_s("_mail").write_b(&[0xff, 0x01, 0x00, 0xab, 0xcd]);
         let wh_raw = wh.finish(false);
         assert_eq!(
             decode_game_request(&wh_raw).unwrap(),
             GameRequest::WriteHtml(WriteHtmlRequest {
                 target: "_mail".to_string(),
-                mail_fields: Some([
+                payload: WriteHtmlPayload::RawTail(wh_raw[13..].to_vec()),
+            })
+        );
+        let mut wh_plain = PacketWriter::new(0x22);
+        wh_plain
+            .write_s("bbs_home")
+            .write_s("a")
+            .write_s("b")
+            .write_s("c")
+            .write_s("d")
+            .write_s("e");
+        assert_eq!(
+            decode_game_request(&wh_plain.finish(false)).unwrap(),
+            GameRequest::WriteHtml(WriteHtmlRequest {
+                target: "bbs_home".to_string(),
+                payload: WriteHtmlPayload::Fields([
                     "a".to_string(),
                     "b".to_string(),
                     "c".to_string(),
@@ -2933,18 +2969,9 @@ mod tests {
                 ]),
             })
         );
-        let mut wh_plain = PacketWriter::new(0x22);
-        wh_plain.write_s("bbs_home");
-        assert_eq!(
-            decode_game_request(&wh_plain.finish(false)).unwrap(),
-            GameRequest::WriteHtml(WriteHtmlRequest {
-                target: "bbs_home".to_string(),
-                mail_fields: None,
-            })
-        );
-        // Truncated `_mail` body must fail rather than silently returning mail_fields: None.
+        // Truncated non-prefixed `SSSSS` body must fail rather than returning partial fields.
         let mut wh_trunc = vec![0x22u8];
-        for ch in "_mail\0".encode_utf16() {
+        for ch in "bbs_home\0".encode_utf16() {
             wh_trunc.extend_from_slice(&ch.to_le_bytes());
         }
         assert!(decode_game_request(&wh_trunc).is_err());
@@ -3249,6 +3276,220 @@ mod tests {
             ])
             .is_err()
         );
+    }
+
+    #[test]
+    fn decode_write_html_prefixes_fields_bounds_and_truncation() {
+        let raw_packet = |target: &str, tail: &[u8]| -> Vec<u8> {
+            let mut buf = vec![0x22u8];
+            for cu in target.encode_utf16() {
+                buf.extend_from_slice(&cu.to_le_bytes());
+            }
+            buf.extend_from_slice(&[0u8, 0u8]);
+            buf.extend_from_slice(tail);
+            buf
+        };
+        let fields_packet = |target: &str, fields: [&str; 5], extra: &[u8]| -> Vec<u8> {
+            let mut buf = vec![0x22u8];
+            for cu in target.encode_utf16() {
+                buf.extend_from_slice(&cu.to_le_bytes());
+            }
+            buf.extend_from_slice(&[0u8, 0u8]);
+            for field in fields {
+                for cu in field.encode_utf16() {
+                    buf.extend_from_slice(&cu.to_le_bytes());
+                }
+                buf.extend_from_slice(&[0u8, 0u8]);
+            }
+            buf.extend_from_slice(extra);
+            buf
+        };
+
+        // 1. Raw-tail prefixes: exact and extended forms, arbitrary odd/non-UTF-16 tail bytes, and empty tail.
+        let binary_tail = [0xff, 0x00, 0xab, 0xcd, 0x80];
+        for target in [
+            "_mail",
+            "_mailx",
+            "_mailsearch_0_",
+            "_friend",
+            "_friendblockadd_",
+            "_announce",
+            "_announcepledgewrite_1_0_",
+        ] {
+            let pkt = raw_packet(target, &binary_tail);
+            let decoded = decode_game_request(&pkt).expect("raw-tail WriteHtml must decode");
+            assert_eq!(decoded.perf_label(), "WriteHtml");
+            assert_eq!(
+                decoded,
+                GameRequest::WriteHtml(WriteHtmlRequest {
+                    target: target.to_string(),
+                    payload: WriteHtmlPayload::RawTail(binary_tail.to_vec()),
+                })
+            );
+
+            let empty_pkt = raw_packet(target, &[]);
+            assert_eq!(
+                decode_write_html(&empty_pkt).unwrap(),
+                WriteHtmlRequest {
+                    target: target.to_string(),
+                    payload: WriteHtmlPayload::RawTail(Vec::new()),
+                }
+            );
+        }
+
+        // Long prefixed target (> 99 UTF-16 code units) still matches prefix, clamps target to 99,
+        // and forwards the exact tail immediately after the full wire NUL terminator.
+        let long_mail_target = format!("_mail{}", "z".repeat(120));
+        let long_mail_pkt = raw_packet(&long_mail_target, &binary_tail);
+        assert_eq!(
+            decode_write_html(&long_mail_pkt).unwrap(),
+            WriteHtmlRequest {
+                target: format!("_mail{}", "z".repeat(94)),
+                payload: WriteHtmlPayload::RawTail(binary_tail.to_vec()),
+            }
+        );
+
+        // 2. Non-matching prefixes, shortened prefixes, and case mismatches take the `SSSSS` branch.
+        for target in [
+            "bbs_home", "1", "6", "7", "_mai", "_frien", "_announc", "_Mail", "_MAIL", "_Friend",
+            "_Announce",
+        ] {
+            let pkt = fields_packet(target, ["12", "0", "Title's_1", "Body'_text", "kw"], &[0, 0]);
+            assert_eq!(
+                decode_write_html(&pkt).unwrap(),
+                WriteHtmlRequest {
+                    target: target.to_string(),
+                    payload: WriteHtmlPayload::Fields([
+                        "12".to_string(),
+                        "0".to_string(),
+                        "Title's_1".to_string(),
+                        "Body'_text".to_string(),
+                        "kw".to_string(),
+                    ]),
+                }
+            );
+        }
+
+        // Empty strings for all 5 fields succeed.
+        let empty_fields_pkt = fields_packet("1", ["", "", "", "", ""], &[]);
+        assert_eq!(
+            decode_write_html(&empty_fields_pkt).unwrap(),
+            WriteHtmlRequest {
+                target: "1".to_string(),
+                payload: WriteHtmlPayload::Fields([
+                    String::new(),
+                    String::new(),
+                    String::new(),
+                    String::new(),
+                    String::new(),
+                ]),
+            }
+        );
+
+        // 3. Exact C4 UTF-16 code-unit buffer bounds: target=99, f0/f1/f4=19, f2=127, f3=3000 (clamped, not rejected).
+        let exact_19 = "a".repeat(19);
+        let over_19 = "b".repeat(25);
+        let exact_127 = "c".repeat(127);
+        let over_127 = "d".repeat(140);
+        let exact_3000 = "e".repeat(3000);
+        let over_3000 = "f".repeat(3001);
+        let huge_8200 = "g".repeat(8200);
+
+        let exact_pkt = fields_packet(
+            "6",
+            [&exact_19, &exact_19, &exact_127, &exact_3000, &exact_19],
+            &[],
+        );
+        assert_eq!(
+            decode_write_html(&exact_pkt).unwrap().payload,
+            WriteHtmlPayload::Fields([
+                exact_19.clone(),
+                exact_19.clone(),
+                exact_127.clone(),
+                exact_3000.clone(),
+                exact_19.clone(),
+            ])
+        );
+
+        let clamped_pkt = fields_packet(
+            &"t".repeat(120),
+            [&over_19, &over_19, &over_127, &over_3000, &over_19],
+            &[],
+        );
+        let clamped_req = decode_write_html(&clamped_pkt).unwrap();
+        assert_eq!(clamped_req.target, "t".repeat(99));
+        assert_eq!(
+            clamped_req.payload,
+            WriteHtmlPayload::Fields([
+                "b".repeat(19),
+                "b".repeat(19),
+                "d".repeat(127),
+                "f".repeat(3000),
+                "b".repeat(19),
+            ])
+        );
+
+        let huge_pkt = fields_packet("1", ["0", "0", "t", &huge_8200, ""], &[]);
+        assert_eq!(
+            decode_write_html(&huge_pkt).unwrap().payload,
+            WriteHtmlPayload::Fields([
+                "0".to_string(),
+                "0".to_string(),
+                "t".to_string(),
+                "g".repeat(3000),
+                String::new(),
+            ])
+        );
+
+        // Non-BMP surrogate pair straddling unit 3000 truncates safely without panic.
+        let split_surrogate = format!("{}😀", "h".repeat(2999));
+        let surr_pkt = fields_packet("1", ["0", "0", "t", &split_surrogate, ""], &[]);
+        match decode_write_html(&surr_pkt).unwrap().payload {
+            WriteHtmlPayload::Fields(fields) => {
+                assert_eq!(fields[3].encode_utf16().count(), 3000);
+                assert!(fields[3].starts_with(&"h".repeat(2999)));
+                assert!(fields[3].ends_with('\u{FFFD}'));
+            }
+            other => panic!("expected Fields payload, got {other:?}"),
+        }
+
+        // 4. Truncated frames must fail cleanly.
+        assert!(decode_write_html(&[]).is_err());
+        assert!(decode_write_html(&[0x22]).is_err());
+        for unterminated in ["_mail", "_friend", "_announce", "bbs_home"] {
+            let mut buf = vec![0x22u8];
+            for cu in unterminated.encode_utf16() {
+                buf.extend_from_slice(&cu.to_le_bytes());
+            }
+            assert!(
+                decode_write_html(&buf).is_err(),
+                "unterminated {unterminated} must fail"
+            );
+        }
+        // 0..=4 complete strings after non-prefixed target must all fail.
+        for count in 0..=4 {
+            let mut buf = vec![0x22u8];
+            for cu in "bbs\0".encode_utf16() {
+                buf.extend_from_slice(&cu.to_le_bytes());
+            }
+            for _ in 0..count {
+                buf.extend_from_slice(&[b'x', 0x00, 0x00, 0x00]);
+            }
+            assert!(
+                decode_write_html(&buf).is_err(),
+                "only {count} strings must fail"
+            );
+        }
+        // 5th string missing terminator must fail.
+        let mut partial_fifth = vec![0x22u8];
+        for cu in "bbs\0".encode_utf16() {
+            partial_fifth.extend_from_slice(&cu.to_le_bytes());
+        }
+        for _ in 0..4 {
+            partial_fifth.extend_from_slice(&[b'x', 0x00, 0x00, 0x00]);
+        }
+        partial_fifth.extend_from_slice(&[b'y', 0x00]);
+        assert!(decode_write_html(&partial_fifth).is_err());
     }
 }
 
