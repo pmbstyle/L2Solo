@@ -20,8 +20,8 @@ use l2_hot_combat_core::{
     abnormal_mask_for_key, apply_base_stat_mod, can_apply_effect, can_change_hp, can_change_mp,
     check_effect_displacement, incoming_blocked_by_debuff_cap_with_limits, is_effect_active,
     js_round, limit_packet_effects, ordered_effect_indices, resolve_effect_stack_order,
-    select_slot_evictions_with_limits, skill_mastery_duration_ms, EffectImpairments, EffectKind,
-    EffectSlotLimits, EffectStackMeta, EffectStatModifiers, BUFF_LIMIT, DEBUFF_RESERVED_SLOTS,
+    select_slot_evictions, select_slot_evictions_with_limits, skill_mastery_duration_ms,
+    EffectImpairments, EffectKind, EffectSlotLimits, EffectStackMeta, EffectStatModifiers,
     HP_REGEN_UP_SKILL_IDS as HP_REGEN_SKILL_IDS, SELF_PACKET_LIMIT,
 };
 use l2_quest_core::json::JsonValue as OutJson;
@@ -146,9 +146,10 @@ pub(super) fn prune_expired(effects: &mut Vec<ActiveEffect>, now_ms: u64) -> Vec
 /// call `apply_to_store` without threading `SimulationConfig`; replace with
 /// explicit `EffectSlotLimits` threading in a follow-up once those files are free.
 static CONFIGURED_EFFECT_SLOT_LIMITS: AtomicU16 =
-    AtomicU16::new(((BUFF_LIMIT as u16) << 8) | (DEBUFF_RESERVED_SLOTS as u16));
+    AtomicU16::new(pack_effect_slot_limits(EffectSlotLimits::CANONICAL_C4));
 
 #[inline]
+#[allow(clippy::cast_possible_truncation)]
 pub(super) const fn pack_effect_slot_limits(limits: EffectSlotLimits) -> u16 {
     let clamped = EffectSlotLimits::clamped(limits.buff_limit, limits.debuff_reserved_slots);
     ((clamped.buff_limit as u16) << 8) | (clamped.debuff_reserved_slots as u16)
@@ -304,7 +305,11 @@ fn insert_into_store(
 
     let after_metas: Vec<EffectStackMeta<'_>> =
         effects.iter().map(ActiveEffect::as_stack_meta).collect();
-    let evictions = select_slot_evictions_with_limits(&after_metas, limits);
+    let evictions = if limits == EffectSlotLimits::CANONICAL_C4 {
+        select_slot_evictions(&after_metas)
+    } else {
+        select_slot_evictions_with_limits(&after_metas, limits)
+    };
     if !evictions.is_empty() {
         let mut sorted = evictions;
         sorted.sort_unstable();
