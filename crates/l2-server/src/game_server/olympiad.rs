@@ -753,6 +753,65 @@ pub(super) fn grant_noblesse_if_eligible(
     else {
         return Err(io::Error::new(io::ErrorKind::NotFound, "session unavailable"));
     };
+    grant_noblesse_inner(
+        world_data,
+        store,
+        state,
+        char_id,
+        class_id,
+        &char_name,
+        subclass_level,
+        path_quest_done,
+        Some(conn_id),
+        outbound,
+    )
+}
+
+/// Evaluates and grants Noblesse status for `char_id` without requiring an active
+/// TCP session (used by autonomous cold bots as well as online players).
+/// Updates `state.sim.olympiad.noblesse_chars` on commit and only emits client
+/// refresh packets when `char_id` is currently online in `state.char_to_conn`.
+#[cfg(feature = "bots")]
+#[allow(clippy::too_many_arguments)]
+pub(super) fn grant_noblesse_for_char_if_eligible(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    char_id: i64,
+    class_id: i32,
+    char_name: &str,
+    subclass_level: i64,
+    path_quest_done: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> io::Result<(bool, bool)> {
+    let notify_conn_id = state.char_to_conn.get(&char_id).copied();
+    grant_noblesse_inner(
+        world_data,
+        store,
+        state,
+        char_id,
+        class_id,
+        char_name,
+        subclass_level,
+        path_quest_done,
+        notify_conn_id,
+        outbound,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn grant_noblesse_inner(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    char_id: i64,
+    class_id: i32,
+    char_name: &str,
+    subclass_level: i64,
+    path_quest_done: bool,
+    notify_conn_id: Option<u64>,
+    outbound: &mut Vec<OutboundCmd>,
+) -> io::Result<(bool, bool)> {
     let third_class = by_third_class(class_id).is_some();
     let specs = build_noblesse_skill_specs(world_data);
     let now_ms = state.epoch_now_ms();
@@ -765,7 +824,7 @@ pub(super) fn grant_noblesse_if_eligible(
             &params,
             char_id,
             class_id,
-            &char_name,
+            char_name,
             subclass_level,
             third_class,
             path_quest_done,
@@ -774,7 +833,11 @@ pub(super) fn grant_noblesse_if_eligible(
         )?
     };
     if granted && noblesse_available_on_class(true, true, false) {
-        notify_noblesse_granted(world_data, store, state, conn_id, char_id, outbound);
+        if let Some(conn_id) = notify_conn_id {
+            notify_noblesse_granted(world_data, store, state, conn_id, char_id, outbound);
+        } else {
+            state.sim.olympiad.noblesse_chars.insert(char_id);
+        }
     }
     Ok((eligible, granted))
 }
@@ -1401,20 +1464,8 @@ pub(super) fn handle_bypass_olympiad(
         "activate" => {
             // Canonical C4 (olympiad-noblesse.json hero-skill-exclusion-audit):
             // post-C4 active Hero skills [395, 396, 1374, 1375, 1376] are NOT granted in C4.
-            let res = runtime.store.lock().map_err(|_| "Store lock failed.".to_string()).and_then(
-                |mut st| {
-                    st.activate_hero_at_monument_atomic(char_id, &[], now_ms)
-                        .map_err(|err| {
-                            eprintln!("[olympiad] activate hero failed for char_id={char_id}: {err}");
-                            err.to_string()
-                        })
-                },
-            );
-            match res {
-                Ok(row) => {
-                    if row.abilities_active {
-                        state.sim.olympiad.active_heroes.insert(char_id);
-                    }
+            match activate_hero_for_char(&runtime.store, state, char_id, now_ms) {
+                Ok(_) => {
                     sync_player_skills_from_store(&runtime.store, state, conn_id, char_id, outbound);
                     refresh_actor_equipment_and_stats(
                         &runtime.world_data,
@@ -1610,14 +1661,62 @@ pub(super) fn handle_bypass_olympiad(
     }
 }
 
-fn handle_register(
+/// Activates a standby Hero at the Monument of Heroes via
+/// `WorldStore::activate_hero_at_monument_atomic` (zero post-C4 active Hero
+/// skills) and updates `state.sim.olympiad.active_heroes`. Online callers emit
+/// skill/equipment refresh packets afterward; cold bots skip packet emission.
+pub(super) fn activate_hero_for_char(
     store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     char_id: i64,
+    now_ms: i64,
+) -> Result<crate::persistence::HeroRow, String> {
+    let row = store
+        .lock()
+        .map_err(|_| "Store lock failed.".to_string())?
+        .activate_hero_at_monument_atomic(char_id, &[], now_ms)
+        .map_err(|err| {
+            eprintln!("[olympiad] activate hero failed for char_id={char_id}: {err}");
+            err.to_string()
+        })?;
+    if row.abilities_active {
+        state.sim.olympiad.active_heroes.insert(char_id);
+    }
+    Ok(row)
+}
+
+/// Validates whether an existing `olympiad_nobles` row meets the active C4
+/// Grand Olympiad entry rules (`olympiad_eligible`).
+pub(super) fn is_entry_row_eligible(
+    state: &WorldState,
+    char_id: i64,
     level: i32,
     class_id: i32,
-    classed: bool,
-) -> Result<String, String> {
+    row: &crate::persistence::OlympiadNobleRow,
+) -> bool {
+    let entry = OlympiadEntry {
+        id: char_id.to_string(),
+        noblesse: row.is_noblesse,
+        third_class: by_third_class(class_id).is_some(),
+        main_class: i64::from(class_id) == row.class_id,
+        level: i64::from(level),
+        class_id: row.class_id,
+        points: row.olympiad_points,
+        match_count: row.competitions_done,
+        wins: row.competitions_won,
+    };
+    olympiad_eligible(&state.sim.olympiad.params, &entry)
+}
+
+/// Validates window, queue/match/spectator locks, persisted Noblesse row, and
+/// C4 entry eligibility for `char_id`.
+pub(super) fn check_olympiad_entry_eligible(
+    store: &Arc<Mutex<WorldStore>>,
+    state: &WorldState,
+    char_id: i64,
+    level: i32,
+    class_id: i32,
+) -> Result<(), String> {
     if !is_window_open(state) {
         return Err("The Grand Olympiad competition window is currently closed.".to_string());
     }
@@ -1641,20 +1740,21 @@ fn handle_register(
     let Some(row) = noble else {
         return Err("Only Noblesse characters may enter the Grand Olympiad.".to_string());
     };
-    let entry = OlympiadEntry {
-        id: char_id.to_string(),
-        noblesse: row.is_noblesse,
-        third_class: by_third_class(class_id).is_some(),
-        main_class: i64::from(class_id) == row.class_id,
-        level: i64::from(level),
-        class_id: row.class_id,
-        points: row.olympiad_points,
-        match_count: row.competitions_done,
-        wins: row.competitions_won,
-    };
-    if !olympiad_eligible(&state.sim.olympiad.params, &entry) {
+    if !is_entry_row_eligible(state, char_id, level, class_id, &row) {
         return Err("You do not meet the Grand Olympiad eligibility requirements.".to_string());
     }
+    Ok(())
+}
+
+fn handle_register(
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    char_id: i64,
+    level: i32,
+    class_id: i32,
+    classed: bool,
+) -> Result<String, String> {
+    check_olympiad_entry_eligible(store, state, char_id, level, class_id)?;
     if classed {
         state.sim.olympiad.classed_queue.push((char_id, class_id));
         Ok("Registered for the Grand Olympiad (Classed).".to_string())
@@ -1668,6 +1768,9 @@ fn first_free_stadium(matches: &[OlympiadMatch]) -> Option<usize> {
     (0..OLYMPIAD_STADIUMS.len()).find(|&idx| !matches.iter().any(|m| m.stadium_idx == idx))
 }
 
+// Intentionally restricted to live TCP sessions in `char_to_conn`: cold bot-vs-bot
+// matches run unspectated in `bots::cold_olympiad` so online players are never
+// paired against headless bots lacking stadium combat AI.
 fn player_pos_and_head(state: &WorldState, char_id: i64) -> Option<(i32, i32, i32, i32)> {
     let conn_id = *state.char_to_conn.get(&char_id)?;
     let head = state.sessions.get(&conn_id)?.actor.as_ref()?.head;
@@ -2155,6 +2258,49 @@ fn start_match(
     state.sim.olympiad.matches.push(m);
 }
 
+/// Atomically settles one Olympiad match (`classed` / `non_classed`) using the
+/// canonical C4 point-transfer divisor and `olympiad_match_win_gate_passes` reward,
+/// without touching sessions or hot-world state. Shared by live stadium matches and
+/// unspectated cold bot-vs-bot matches.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn settle_match_record_atomic(
+    store: &Arc<Mutex<WorldStore>>,
+    cycle: i64,
+    fight_type: &str,
+    char_a_id: i64,
+    char_b_id: i64,
+    winner_id: Option<i64>,
+    divisor: i64,
+    started_epoch_ms: i64,
+    ended_epoch_ms: i64,
+) -> (i64, io::Result<(i64, i64, i64)>) {
+    let win_gate_passes = winner_id
+        .map(|_| olympiad_match_win_gate_passes(fight_type))
+        .unwrap_or(0);
+    let reward = (win_gate_passes > 0).then_some((
+        NOBLESSE_GATE_PASS_ITEM_ID,
+        NOBLESSE_GATE_PASS_NAME,
+        win_gate_passes,
+    ));
+    let settle_res = store
+        .lock()
+        .map_err(|_| io::Error::new(io::ErrorKind::Other, "store lock poisoned"))
+        .and_then(|mut st| {
+            st.settle_olympiad_match_with_reward_atomic(
+                cycle,
+                fight_type,
+                char_a_id,
+                char_b_id,
+                winner_id,
+                divisor,
+                started_epoch_ms,
+                ended_epoch_ms,
+                reward,
+            )
+        });
+    (win_gate_passes, settle_res)
+}
+
 fn settle_and_return_matches(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
@@ -2172,30 +2318,17 @@ fn settle_and_return_matches(
     let mut teleported = false;
     for (m, winner, reason) in finished {
         let entered_stadium = m.phase != OlympiadMatchPhase::PreNotice;
-        let win_gate_passes = winner
-            .map(|_| olympiad_match_win_gate_passes(m.fight_type))
-            .unwrap_or(0);
-        let reward = (win_gate_passes > 0).then_some((
-            NOBLESSE_GATE_PASS_ITEM_ID,
-            NOBLESSE_GATE_PASS_NAME,
-            win_gate_passes,
-        ));
-        let settle_res = store
-            .lock()
-            .map_err(|_| io::Error::new(io::ErrorKind::Other, "store lock poisoned"))
-            .and_then(|mut st| {
-                st.settle_olympiad_match_with_reward_atomic(
-                    m.cycle,
-                    m.fight_type,
-                    m.char_a_id,
-                    m.char_b_id,
-                    winner,
-                    divisor,
-                    m.started_epoch_ms,
-                    epoch_now,
-                    reward,
-                )
-            });
+        let (win_gate_passes, settle_res) = settle_match_record_atomic(
+            store,
+            m.cycle,
+            m.fight_type,
+            m.char_a_id,
+            m.char_b_id,
+            winner,
+            divisor,
+            m.started_epoch_ms,
+            epoch_now,
+        );
         let reward_awarded = settle_res.is_ok() && win_gate_passes > 0;
         let summary = match settle_res {
             Ok((delta, _w_after, _l_after)) => match winner {
@@ -2440,7 +2573,9 @@ pub(super) fn tick_olympiad(
         }
     }
 
-    // Drop offline characters from queues before pairing.
+    // Drop offline characters from live queues before pairing (cold bot-vs-bot
+    // matches run unspectated in `bots::cold_olympiad` so live humans are never
+    // paired with headless bots).
     let online: HashSet<i64> = state.char_to_conn.keys().copied().collect();
     state
         .sim
@@ -2785,6 +2920,9 @@ pub(super) fn settle_olympiad_cycle(
             outbound,
         );
     }
+    // Drain any in-flight cold bot-vs-bot matches into the completing cycle and
+    // flush pending bot-life snapshots before evaluating Heroes and resetting points.
+    super::bots::drain_cold_olympiad_before_cycle_settlement(store, state, now_ms);
     let settlement = {
         let mut st = store
             .lock()

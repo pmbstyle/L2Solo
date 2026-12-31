@@ -16,6 +16,8 @@ pub(super) mod cold_epics;
 #[cfg(feature = "bots")]
 pub(super) mod cold_manor;
 #[cfg(feature = "bots")]
+pub(super) mod cold_olympiad;
+#[cfg(feature = "bots")]
 pub(super) mod cold_seven_signs;
 #[cfg(feature = "bots")]
 mod hot_bot_combat;
@@ -342,7 +344,9 @@ mod imp {
         if !state.sim.config.bot_population.enabled
             || !state.sim.config.bot_population.opportunistic_raids_enabled
         {
-            if !state.sim.living.cold_epics.active_fights.is_empty() {
+            if !state.sim.living.cold_epics.active_fights.is_empty()
+                || !state.sim.living.cold_epics.active_key_gated_fights.is_empty()
+            {
                 state.sim.living.flush_persist_barrier();
             } else {
                 return;
@@ -397,6 +401,149 @@ mod imp {
                 ),
                 epoch_now_ms,
                 4,
+            );
+        }
+        let key_snapshots = npc_world.key_gated_grand_boss_snapshots(hot_world, epoch_now_ms);
+        let key_summary = cold_epics::tick_key_gated_epics(
+            world_data,
+            &sim.config,
+            store,
+            &mut living.cold_epics,
+            &mut living.bots,
+            &living.by_id,
+            &living.parties,
+            &key_snapshots,
+            epoch_now_ms,
+            |npc_id| {
+                crate::game_server::npc_world::kill_key_gated_grand_boss_with_sessions(
+                    npc_world,
+                    hot_world,
+                    aoi_grid,
+                    sessions,
+                    npc_id,
+                    mono_now_ms,
+                    epoch_now_ms,
+                    outbound,
+                )
+            },
+        );
+        if key_summary.kills_completed > 0 || key_summary.fights_started > 0 {
+            living.push_event(
+                "epic",
+                format!(
+                    "Key-gated Grand Bosses: started={}, waiting_day={}, killed={}, fabrics={}, items={}, adena={}, race_aborts={}, skipped_alliance={}",
+                    key_summary.fights_started,
+                    key_summary.fights_waiting_day,
+                    key_summary.kills_completed,
+                    key_summary.fabrics_consumed,
+                    key_summary.items_awarded,
+                    key_summary.adena_awarded,
+                    key_summary.race_aborts,
+                    key_summary.skipped_alliance_epics
+                ),
+                epoch_now_ms,
+                4,
+            );
+        }
+    }
+
+    #[inline]
+    pub(in crate::game_server) fn tick_cold_olympiad(
+        world_data: &LoadedWorldData,
+        store: &Arc<Mutex<WorldStore>>,
+        state: &mut WorldState,
+        epoch_now_ms: i64,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        if epoch_now_ms < state.sim.living.cold_olympiad.next_review_ms {
+            return;
+        }
+        state.sim.living.cold_olympiad.next_review_ms =
+            epoch_now_ms.saturating_add(cold_olympiad::COLD_OLYMPIAD_REVIEW_INTERVAL_MS);
+        if !state.sim.config.bot_population.enabled {
+            if !state.sim.living.cold_olympiad.active_matches.is_empty() {
+                state.sim.living.flush_persist_barrier();
+            } else {
+                return;
+            }
+        } else {
+            state.sim.living.flush_persist_barrier();
+        }
+        let summary = cold_olympiad::tick_cold_olympiad(
+            world_data,
+            store,
+            state,
+            epoch_now_ms,
+            outbound,
+        );
+        if summary.noblesse_granted > 0
+            || summary.heroes_activated > 0
+            || summary.matches_started > 0
+            || summary.matches_settled > 0
+        {
+            state.sim.living.push_event(
+                "olympiad",
+                format!(
+                    "Cold Olympiad: noblesse={}, heroes_activated={}, started={}, settled={}, aborted={}, passes={}",
+                    summary.noblesse_granted,
+                    summary.heroes_activated,
+                    summary.matches_started,
+                    summary.matches_settled,
+                    summary.matches_aborted,
+                    summary.gate_passes_awarded,
+                ),
+                epoch_now_ms,
+                2,
+            );
+        }
+    }
+
+    #[inline]
+    pub(in crate::game_server) fn drain_cold_olympiad_before_cycle_settlement(
+        store: &Arc<Mutex<WorldStore>>,
+        state: &mut WorldState,
+        epoch_now_ms: i64,
+    ) {
+        if state.sim.living.initialized {
+            state.sim.living.flush_persist_barrier();
+        }
+        // Flush dirty in-memory level/class updates for offline Lv75+ or Noblesse
+        // bots synchronously so `settle_olympiad_cycle_atomic` never disqualifies a
+        // bot that leveled 75 -> 76 between 15s async persist ticks.
+        let sync_rows: Vec<crate::persistence::BotLifeRow> = state
+            .sim
+            .living
+            .bots
+            .iter()
+            .filter(|b| {
+                !state.char_to_conn.contains_key(&b.id)
+                    && (state.sim.olympiad.noblesse_chars.contains(&b.id) || b.level >= 75)
+            })
+            .map(|b| living_world::bot_life_row(b, epoch_now_ms))
+            .collect();
+        if !sync_rows.is_empty() {
+            match store.lock() {
+                Ok(mut st) => {
+                    if let Err(err) = st.upsert_bot_life_states(&sync_rows) {
+                        eprintln!(
+                            "[cold-olympiad] failed to sync {} bot row(s) before cycle settlement: {err}",
+                            sync_rows.len()
+                        );
+                    }
+                }
+                Err(_) => {
+                    eprintln!("[cold-olympiad] store lock poisoned while syncing bots before cycle settlement");
+                }
+            }
+        }
+        let drained =
+            cold_olympiad::drain_cold_matches_for_cycle_rollover(store, state, epoch_now_ms);
+        if drained > 0 {
+            state.sim.living.push_event(
+                "olympiad",
+                format!("Cold Olympiad cycle drain settled {drained} in-flight match(es) as draws"),
+                epoch_now_ms,
+                2,
             );
         }
     }
@@ -1249,6 +1396,24 @@ mod imp {
         _state: &mut WorldState,
         _epoch_now_ms: i64,
         _outbound: &mut Vec<OutboundCmd>,
+    ) {
+    }
+
+    #[inline]
+    pub(in crate::game_server) fn tick_cold_olympiad(
+        _world_data: &LoadedWorldData,
+        _store: &Arc<Mutex<WorldStore>>,
+        _state: &mut WorldState,
+        _epoch_now_ms: i64,
+        _outbound: &mut Vec<OutboundCmd>,
+    ) {
+    }
+
+    #[inline]
+    pub(in crate::game_server) fn drain_cold_olympiad_before_cycle_settlement(
+        _store: &Arc<Mutex<WorldStore>>,
+        _state: &mut WorldState,
+        _epoch_now_ms: i64,
     ) {
     }
 

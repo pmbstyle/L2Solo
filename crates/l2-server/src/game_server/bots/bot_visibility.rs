@@ -1575,6 +1575,8 @@ fn bot_char_info_from(
     views: &HashMap<i64, BotActorView>,
     hot_world: &l2_hot_world_core::HotWorldEngine,
     bot_id: i64,
+    is_noble: bool,
+    is_hero: bool,
 ) -> Option<Vec<u8>> {
     let &idx = by_id.get(&bot_id)?;
     let bot = &bots[idx];
@@ -1584,6 +1586,8 @@ fn bot_char_info_from(
     view.private_store_type = store_type_for_bot(bot);
     view.seated = bot_store_state(bot).is_some();
     view.abnormal_mask = 0;
+    view.is_noble = is_noble;
+    view.is_hero = is_hero;
     let entity = bot_entity(bot_id)?;
     let snap = hot_world.get_entity(entity);
     let (x, y, z) = snap
@@ -1600,15 +1604,18 @@ fn bot_char_info_from(
 }
 
 /// Builds bot `CharInfo (0x03)` from the cached equipment/title/clan view plus
-/// live position and dead state.
+/// live position, dead state, and persisted/runtime Noblesse & Hero flags.
 pub(super) fn bot_char_info_packet(state: &WorldState, bot_id: i64) -> Option<Vec<u8>> {
     let living = &state.sim.living;
+    let (is_noble, is_hero) = crate::game_server::olympiad::actor_noble_hero_flags(state, bot_id);
     bot_char_info_from(
         &living.bots,
         &living.by_id,
         &living.bot_visibility.views,
         &state.hot_world,
         bot_id,
+        is_noble,
+        is_hero,
     )
 }
 
@@ -2718,6 +2725,7 @@ pub(super) fn sync_visible_bots(
         char_to_conn,
         ..
     } = state;
+    let olympiad = &sim.olympiad;
     let LivingWorld {
         bots,
         by_id,
@@ -2763,12 +2771,28 @@ pub(super) fn sync_visible_bots(
         }
     }
     // Bots already known to viewers whose view is rebuilt (clan/level/class change)
-    // get a fresh CharInfo + RelationChanged after the rebuild.
+    // or whose Noblesse/Hero flags flipped get a fresh CharInfo + RelationChanged.
     let mut updated_views: std::collections::HashSet<i64> = std::collections::HashSet::new();
     for &idx in &rebuild {
         let bot = &bots[idx];
         if bot_visibility.tracked.contains_key(&bot.id) {
             updated_views.insert(bot.id);
+        }
+    }
+    for (idx, bot) in bots.iter().enumerate() {
+        if !decisions[idx] {
+            continue;
+        }
+        let is_noble = olympiad.noblesse_chars.contains(&bot.id);
+        let is_hero = olympiad.active_heroes.contains(&bot.id);
+        if let Some(cached) = bot_visibility.views.get_mut(&bot.id) {
+            if cached.view.is_noble != is_noble || cached.view.is_hero != is_hero {
+                cached.view.is_noble = is_noble;
+                cached.view.is_hero = is_hero;
+                if bot_visibility.tracked.contains_key(&bot.id) {
+                    updated_views.insert(bot.id);
+                }
+            }
         }
     }
     if !rebuild.is_empty() {
@@ -2791,15 +2815,19 @@ pub(super) fn sync_visible_bots(
             Some(rows) => {
                 for source in rows {
                     let bot = &bots[source.idx];
-                    let view =
+                    let mut view =
                         build_bot_view_from(bot, world_data, source.character, &source.skills);
+                    view.view.is_noble = olympiad.noblesse_chars.contains(&bot.id);
+                    view.view.is_hero = olympiad.active_heroes.contains(&bot.id);
                     bot_visibility.views.insert(bot.id, view);
                 }
             }
             None => {
                 for &idx in &rebuild {
                     let bot = &bots[idx];
-                    let view = build_bot_view_no_store(bot, world_data);
+                    let mut view = build_bot_view_no_store(bot, world_data);
+                    view.view.is_noble = olympiad.noblesse_chars.contains(&bot.id);
+                    view.view.is_hero = olympiad.active_heroes.contains(&bot.id);
                     bot_visibility.views.insert(bot.id, view);
                 }
             }
@@ -3057,9 +3085,17 @@ pub(super) fn sync_visible_bots(
             }
         }
         if updated_views.contains(&bot_id) {
-            if let Some(ci) =
-                bot_char_info_from(bots, by_id, &bot_visibility.views, hot_world, bot_id)
-            {
+            let is_noble = olympiad.noblesse_chars.contains(&bot_id);
+            let is_hero = olympiad.active_heroes.contains(&bot_id);
+            if let Some(ci) = bot_char_info_from(
+                bots,
+                by_id,
+                &bot_visibility.views,
+                hot_world,
+                bot_id,
+                is_noble,
+                is_hero,
+            ) {
                 let viewers: Vec<(u64, i64)> = sessions
                     .iter()
                     .filter_map(|(&viewer_conn, session)| {

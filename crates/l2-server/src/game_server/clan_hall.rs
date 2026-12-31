@@ -111,6 +111,14 @@ pub(super) fn hydrate_clan_hall_doors(
         );
     }
     let mut next_world_oid = INITIAL_WORLD_DOOR_OBJECT_ID;
+    // Non-castle world doors share the 700_000..=799_999 object ID pool and
+    // geodata's 64-bit `clan_hall_closed_mask` (55/64 bits occupied across
+    // 27 clan halls, 24 Four Sepulchers doors, `21240006`, `23180006`,
+    // `24140003`, and `24140004`). `21240006` (`Devil_006`) is controlled by
+    // `tick_zaken_door` and Four Sepulchers doors by `sepulchers.rs`;
+    // `23180006` (`hubris_11F_001`) and `24140003`/`24140004`
+    // (`spa_agit_001_001`/`002`) remain hydrated and barrier-closed with no
+    // fabricated L1 trigger pending dedicated ToI/Hot Springs agit controllers.
     for def in &world_data.world_doors {
         if next_world_oid > MAX_WORLD_DOOR_OBJECT_ID {
             eprintln!("world_doors: object ID pool exhausted at {next_world_oid}");

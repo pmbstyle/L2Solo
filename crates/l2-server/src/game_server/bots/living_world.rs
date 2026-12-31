@@ -1289,6 +1289,7 @@ pub(in crate::game_server) struct LivingWorld {
     pub next_cold_seven_signs_review_ms: i64,
     pub(super) cold_seven_signs_cursor: usize,
     pub(super) cold_epics: super::cold_epics::ColdEpicState,
+    pub(super) cold_olympiad: super::cold_olympiad::ColdOlympiadState,
     pub next_siege_tick_ms: i64,
     #[cfg(test)]
     pub cleared_siege_registrations: Vec<u32>,
@@ -2304,7 +2305,7 @@ pub(super) fn is_non_hunting_town_activity(activity: &str) -> bool {
     )
 }
 
-fn bot_life_row(bot: &BotState, now_ms: i64) -> BotLifeRow {
+pub(super) fn bot_life_row(bot: &BotState, now_ms: i64) -> BotLifeRow {
     let mut stats_map = bot.extra_stats.clone();
     stats_map.insert("native".to_string(), json!(true));
     stats_map.insert("role".to_string(), json!(bot.role));
@@ -2403,6 +2404,8 @@ impl LivingWorld {
             now_ms + super::cold_seven_signs::COLD_SEVEN_SIGNS_REVIEW_INTERVAL_MS;
         self.cold_epics.next_review_ms =
             now_ms + super::cold_epics::COLD_EPIC_REVIEW_INTERVAL_MS;
+        self.cold_olympiad.next_review_ms =
+            now_ms + super::cold_olympiad::COLD_OLYMPIAD_REVIEW_INTERVAL_MS;
         self.next_party_ms = now_ms + 10_000;
         self.next_siege_tick_ms = now_ms + 1_000;
         self.next_raid_review_ms = now_ms + 30_000;
