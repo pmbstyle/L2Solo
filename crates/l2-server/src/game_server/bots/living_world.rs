@@ -6720,7 +6720,7 @@ impl LivingWorld {
                         defender_power,
                         sieges[index].score,
                     );
-                    sieges[index].score = if attacker_power <= 0.0 && defender_power <= 0.0 {
+                    sieges[index].score = if attacker_power <= 0.0 {
                         (sieges[index].score + delta).max(0.0)
                     } else {
                         sieges[index].score + delta
@@ -14782,6 +14782,19 @@ mod tests {
             pending_def.sieges[0].score, 1.0,
             "defender_pending and bots sieging elsewhere must not reduce attacker pressure"
         );
+
+        // 8. Negative control: owned castle with 0 living attackers floors score at >= 0.0
+        // instead of accumulating negative debt before attackers arrive.
+        let mut owned_idle = LivingWorld::default();
+        owned_idle.add_bot(make_fighter(1, 10, 50, "siege", true));
+        let mut owned_castle = make_castle(Some(99), Vec::new());
+        owned_castle.score = 0.0;
+        owned_idle.sieges = vec![owned_castle];
+        owned_idle.tick_sieges(&cfg, 1_000);
+        assert_eq!(owned_idle.sieges[0].score, 0.0);
+        owned_idle.sieges[0].score = 0.5;
+        owned_idle.tick_sieges(&cfg, 2_000);
+        assert_eq!(owned_idle.sieges[0].score, 0.0);
     }
 
     #[test]

@@ -9328,11 +9328,12 @@ fn tx_debit_adena(tx: &Transaction<'_>, character_id: i64, amount: i64) -> io::R
 }
 
 #[must_use = "check the returned debit/mutation result; discarding it risks silent C4 economy dupes"]
-fn tx_debit_by_self_id(
+fn tx_debit_by_self_id_filtered(
     tx: &Transaction<'_>,
     character_id: i64,
     self_id: u32,
     amount: i64,
+    require_unenchanted: bool,
 ) -> io::Result<()> {
     if amount <= 0 {
         return Err(io::Error::new(
@@ -9346,13 +9347,18 @@ fn tx_debit_by_self_id(
             "debit amount exceeds Int32 limit",
         ));
     }
-    let mut stmt = tx
-        .prepare(
-            "SELECT id, amount FROM items \
-             WHERE characterId = ?1 AND selfId = ?2 AND equipped = 0 AND petData IS NULL AND amount > 0 \
-             ORDER BY id",
-        )
-        .map_err(sql_err)?;
+    let sql = if require_unenchanted {
+        "SELECT id, amount FROM items \
+         WHERE characterId = ?1 AND selfId = ?2 AND equipped = 0 AND petData IS NULL \
+           AND enchant = 0 AND amount > 0 \
+         ORDER BY id"
+    } else {
+        "SELECT id, amount FROM items \
+         WHERE characterId = ?1 AND selfId = ?2 AND equipped = 0 AND petData IS NULL \
+           AND amount > 0 \
+         ORDER BY id"
+    };
+    let mut stmt = tx.prepare(sql).map_err(sql_err)?;
     let rows: Vec<(i64, i64)> = stmt
         .query_map(params![character_id, i64::from(self_id)], |r| {
             Ok((r.get(0)?, r.get(1)?))
@@ -9409,6 +9415,16 @@ fn tx_debit_by_self_id(
         ));
     }
     Ok(())
+}
+
+#[must_use = "check the returned debit/mutation result; discarding it risks silent C4 economy dupes"]
+fn tx_debit_by_self_id(
+    tx: &Transaction<'_>,
+    character_id: i64,
+    self_id: u32,
+    amount: i64,
+) -> io::Result<()> {
+    tx_debit_by_self_id_filtered(tx, character_id, self_id, amount, false)
 }
 
 /// Updates `castle_sieges.state.residence.tax` / `treasury` for one castle while
@@ -11066,14 +11082,12 @@ impl WorldStore {
         Ok(refunded)
     }
 
-    /// Atomically debits unequipped `take` `(self_id, amount)` entries and grants
-    /// `give` items inside a single `IMMEDIATE` transaction. Rolls back on any
-    /// shortfall, overflow, or SQLite error.
-    pub fn exchange_items(
+    fn exchange_items_inner(
         &mut self,
         character_id: i64,
         take: &[(u32, i64)],
         give: &[AddItemSpec],
+        require_unenchanted_debits: bool,
     ) -> io::Result<Vec<ItemRecord>> {
         let world_data = self.world_data.clone();
         let tx = self
@@ -11084,7 +11098,13 @@ impl WorldStore {
         tx_require_character(&tx, character_id)?;
 
         for &(self_id, amount) in take {
-            tx_debit_by_self_id(&tx, character_id, self_id, amount)?;
+            tx_debit_by_self_id_filtered(
+                &tx,
+                character_id,
+                self_id,
+                amount,
+                require_unenchanted_debits,
+            )?;
         }
         let mut created = Vec::new();
         for spec in give {
@@ -11095,6 +11115,30 @@ impl WorldStore {
         tx.commit().map_err(sql_err)?;
         self.pending.remove(&character_id);
         Ok(created)
+    }
+
+    /// Atomically debits unequipped `take` `(self_id, amount)` entries and grants
+    /// `give` items inside a single `IMMEDIATE` transaction. Rolls back on any
+    /// shortfall, overflow, or SQLite error.
+    pub fn exchange_items(
+        &mut self,
+        character_id: i64,
+        take: &[(u32, i64)],
+        give: &[AddItemSpec],
+    ) -> io::Result<Vec<ItemRecord>> {
+        self.exchange_items_inner(character_id, take, give, false)
+    }
+
+    /// Same atomic semantics as [`Self::exchange_items`], but restricts all
+    /// debited rows to `enchant = 0` so enchanted gear is never consumed as a
+    /// crafting or dual-sword ingredient.
+    pub fn exchange_items_unenchanted_debits(
+        &mut self,
+        character_id: i64,
+        take: &[(u32, i64)],
+        give: &[AddItemSpec],
+    ) -> io::Result<Vec<ItemRecord>> {
+        self.exchange_items_inner(character_id, take, give, true)
     }
 
     /// Atomically debits `(character_id, self_id, amount)` across multiple

@@ -467,6 +467,9 @@ pub(super) fn is_bot_cold_economy_eligible(bot: &BotState) -> bool {
         && !bot.dead
         && !is_seated_bot(bot)
         && bot.activity != "party_companion"
+        && bot.activity != "siege"
+        && bot.activity != "siege_defend"
+        && bot.observing_raid.is_none()
 }
 
 fn round_positive_price(value: f64) -> Option<i64> {
@@ -814,12 +817,13 @@ fn is_strict_upgrade(
     item.stat_score > baseline.stat_score + MIN_SAME_GRADE_STAT_GAIN
 }
 
-/// Sums unequipped inventory stacks per `self_id` using checked arithmetic.
-/// SQLite `tx_debit_by_self_id` additionally enforces `petData IS NULL` atomically.
+/// Sums unequipped, unenchanted (`enchant == 0`) inventory stacks per `self_id`
+/// using checked arithmetic. SQLite `tx_debit_by_self_id_filtered` additionally
+/// enforces `petData IS NULL` and `enchant = 0` atomically for cold gear swaps.
 fn unequipped_item_totals(items: &[ItemRecord]) -> Option<HashMap<u32, i64>> {
     let mut totals: HashMap<u32, i64> = HashMap::new();
     for it in items {
-        if it.equipped || it.amount <= 0 {
+        if it.equipped || it.enchant != 0 || it.amount <= 0 {
             continue;
         }
         let slot = totals.entry(it.self_id).or_insert(0);
@@ -1718,7 +1722,7 @@ pub fn execute_bot_cold_gear_atomic(
         Vec::new()
     };
 
-    let created = match store.exchange_items(bot.id, &take, &give) {
+    let created = match store.exchange_items_unenchanted_debits(bot.id, &take, &give) {
         Ok(items) => items,
         Err(err) => {
             if plan.adena_cost > 0 {
@@ -3369,5 +3373,199 @@ mod tests {
                 .iter()
                 .any(|c| c.item_id == 777_002 && c.equipped && c.slot == SLOT_FINGER_R)
         );
+    }
+
+    #[test]
+    fn enchanted_unequipped_weapon_is_never_counted_or_consumed_as_ingredient() {
+        let env = test_env("enchant_debit_guard");
+        let now_ms = 1_750_000_000_000i64;
+        let policy = ColdEconomyPolicy::default();
+        let dual = env
+            .catalog
+            .dual_swords
+            .iter()
+            .find(|d| {
+                d.required.iter().any(|r| {
+                    r.0 != ADENA_ITEM_ID
+                        && r.0 != DUAL_CRAFT_STAMP_ID
+                        && r.1 == 1
+                        && env
+                            .world
+                            .item_wire
+                            .get(&r.0)
+                            .is_some_and(|w| !w.stackable)
+                })
+            })
+            .expect("real dual sword consuming a non-stackable weapon")
+            .clone();
+        let waived_req = effective_exchange_requirements(
+            AcquisitionChannel::DualSwordCraft,
+            &dual.required,
+            policy,
+        )
+        .expect("waived req");
+        let weapon_id = waived_req
+            .iter()
+            .find(|&&(id, amt)| {
+                id != ADENA_ITEM_ID
+                    && amt == 1
+                    && env.world.item_wire.get(&id).is_some_and(|w| !w.stackable)
+            })
+            .expect("non-stackable weapon ingredient")
+            .0;
+
+        let mut bot = spawn_bot(
+            &env,
+            "EnchGuard",
+            2,
+            0,
+            dual.item.grade.level_for_grade().max(48),
+            500_000,
+            "cold",
+            "hunting",
+            now_ms,
+        );
+
+        // Insert the +7 enchanted copy FIRST so it holds the smaller SQLite row id.
+        let enchanted_row_id = {
+            let wire = env.world.item_wire.get(&weapon_id).expect("weapon wire");
+            let mut st = env.store.lock().expect("lock store");
+            st.add_item(
+                bot.id,
+                AddItemSpec {
+                    self_id: weapon_id,
+                    name: wire.name.clone(),
+                    amount: 1,
+                    enchant: 7,
+                    slot: 0,
+                    stackable: false,
+                },
+            )
+            .expect("add +7 weapon")[0]
+                .id
+        };
+        for &(id, amt) in &waived_req {
+            if id != weapon_id {
+                give_item(&env, bot.id, id, amt, false);
+            }
+        }
+
+        // Only +7 copy exists: unequipped_item_totals must exclude it, planner marks missing,
+        // and both direct DB debit and execute_bot_cold_gear_atomic must refuse consumption.
+        let ch_only_ench = env
+            .store
+            .lock()
+            .expect("lock")
+            .character_by_id(bot.id)
+            .expect("char");
+        let held_only_ench = unequipped_item_totals(&ch_only_ench.items).expect("held");
+        assert_eq!(held_only_ench.get(&weapon_id).copied().unwrap_or(0), 0);
+        let cost_only_ench = resolve_candidate_cost(
+            AcquisitionChannel::DualSwordCraft,
+            &dual.required,
+            None,
+            &held_only_ench,
+            &env.catalog,
+            policy,
+        )
+        .expect("cost");
+        assert!(cost_only_ench.missing_materials);
+
+        let plan = PlannedColdGearAction {
+            character_id: bot.id,
+            channel: AcquisitionChannel::DualSwordCraft,
+            item_self_id: dual.item.self_id,
+            item_name: dual.item.name.clone(),
+            slot: dual.item.slot,
+            target_grade: dual.item.grade,
+            previous_item_self_id: None,
+            adena_cost: cost_only_ench.adena_cost,
+            materials_to_consume: waived_req,
+            refill_reserve: personal_refill_reserve(dual.item.grade),
+            recipe_or_list_id: None,
+            success_rate: 100,
+            roll_pct: 0,
+            equip_on_success: true,
+            wish_evaluations: 1,
+            wish_rounds: 1,
+        };
+        {
+            let mut st = env.store.lock().expect("lock");
+            assert!(
+                st.exchange_items_unenchanted_debits(bot.id, &[(weapon_id, 1)], &[])
+                    .is_err(),
+                "unenchanted debit guard must reject +7 weapon"
+            );
+            assert!(
+                execute_bot_cold_gear_atomic(&env.world, &mut st, &mut bot, &plan, now_ms)
+                    .is_err(),
+                "cold gear executor must reject consuming +7 weapon"
+            );
+        }
+
+        // Now add a +0 copy SECOND (larger SQLite row id). Only the +0 copy may be counted
+        // and consumed while the earlier +7 row remains untouched.
+        let plain_row_id = give_item(&env, bot.id, weapon_id, 1, false);
+        assert!(enchanted_row_id < plain_row_id);
+        let ch_both = env
+            .store
+            .lock()
+            .expect("lock")
+            .character_by_id(bot.id)
+            .expect("char");
+        let held_both = unequipped_item_totals(&ch_both.items).expect("held");
+        assert_eq!(held_both.get(&weapon_id).copied().unwrap_or(0), 1);
+
+        {
+            let mut st = env.store.lock().expect("lock");
+            let res = execute_bot_cold_gear_atomic(&env.world, &mut st, &mut bot, &plan, now_ms)
+                .expect("dual-sword craft consumes +0 copy");
+            assert!(matches!(res, Some(ColdGearExecution::Upgraded(_))));
+        }
+
+        let ch_after = env
+            .store
+            .lock()
+            .expect("lock")
+            .character_by_id(bot.id)
+            .expect("char");
+        let kept_ench = ch_after
+            .items
+            .iter()
+            .find(|it| it.id == enchanted_row_id)
+            .expect("+7 weapon must survive");
+        assert_eq!(kept_ench.enchant, 7);
+        assert!(
+            !ch_after.items.iter().any(|it| it.id == plain_row_id),
+            "+0 weapon copy must be consumed"
+        );
+        assert_eq!(item_amount(&env, bot.id, dual.item.self_id), 1);
+    }
+
+    #[test]
+    fn cold_economy_eligibility_excludes_siege_and_raid_observers() {
+        let env = test_env("eligibility");
+        let mut bot = spawn_bot(&env, "EligBot", 2, 0, 40, 100_000, "cold", "hunting", 1_000);
+        assert!(is_bot_cold_economy_eligible(&bot));
+
+        for excluded_activity in ["siege", "siege_defend", "party_companion", "merchant"] {
+            bot.activity = excluded_activity.to_string();
+            assert!(
+                !is_bot_cold_economy_eligible(&bot),
+                "activity {excluded_activity} must be ineligible"
+            );
+        }
+
+        bot.activity = "hunting".to_string();
+        bot.observing_raid = Some(12_372);
+        assert!(!is_bot_cold_economy_eligible(&bot));
+
+        bot.observing_raid = None;
+        bot.phase = "hot".to_string();
+        assert!(!is_bot_cold_economy_eligible(&bot));
+
+        bot.phase = "cold".to_string();
+        bot.dead = true;
+        assert!(!is_bot_cold_economy_eligible(&bot));
     }
 }

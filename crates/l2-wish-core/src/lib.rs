@@ -231,6 +231,20 @@ pub(crate) fn js_max(a: f64, b: f64) -> f64 {
     }
 }
 
+/// Converts an adena shortfall into waiting hours without turning
+/// `0.0 * INFINITY` into `NaN`, while preserving `0.0` for non-positive
+/// shortfalls and propagating `NaN`.
+#[inline]
+pub(crate) fn shortfall_wait_hours(shortfall: f64, adena_to_hours: f64) -> f64 {
+    if shortfall.is_nan() {
+        f64::NAN
+    } else if shortfall > 0.0 {
+        shortfall * adena_to_hours
+    } else {
+        0.0
+    }
+}
+
 #[inline]
 pub(crate) fn cmp_js_diff(a: f64, b: f64) -> Ordering {
     let d = a - b;
@@ -472,12 +486,7 @@ impl CompiledWishGraph {
     #[inline]
     fn completion_hours(&self, rec: &PlanRecord) -> f64 {
         let wait = if self.adena_to_hours > 0.0 {
-            let shortfall = js_max(0.0, rec.price - self.spendable);
-            if shortfall > 0.0 {
-                shortfall * self.adena_to_hours
-            } else {
-                0.0
-            }
+            shortfall_wait_hours(js_max(0.0, rec.price - self.spendable), self.adena_to_hours)
         } else if rec.price > self.wallet {
             f64::INFINITY
         } else {
@@ -1671,5 +1680,23 @@ mod tests {
         rec_shortfall.price = 250.0;
         rec_shortfall.hours = 2.0;
         assert_eq!(g_pos.completion_hours(&rec_shortfall), 3.0);
+
+        // Negative shortfall (price < spendable) yields 0.0 wait even with INFINITY rate.
+        let mut rec_surplus = chosen.clone();
+        rec_surplus.price = 100.0;
+        rec_surplus.hours = 1.25;
+        assert_eq!(g_inf.completion_hours(&rec_surplus), 1.25);
+
+        // NaN shortfall must propagate NaN rather than collapsing to 0.0.
+        let mut rec_nan = chosen.clone();
+        rec_nan.price = f64::NAN;
+        rec_nan.hours = 1.0;
+        assert!(g_inf.completion_hours(&rec_nan).is_nan());
+        assert!(g_pos.completion_hours(&rec_nan).is_nan());
+        assert_eq!(shortfall_wait_hours(0.0, f64::INFINITY), 0.0);
+        assert_eq!(shortfall_wait_hours(-25.0, f64::INFINITY), 0.0);
+        assert_eq!(shortfall_wait_hours(-25.0, 2.0), 0.0);
+        assert!(shortfall_wait_hours(f64::NAN, 2.0).is_nan());
+        assert!(shortfall_wait_hours(f64::NAN, f64::INFINITY).is_nan());
     }
 }
