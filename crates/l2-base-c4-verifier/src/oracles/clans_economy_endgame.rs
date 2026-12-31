@@ -92,8 +92,8 @@ use crate::oracles::parity_helpers::{
     admin_change_class, admin_full_buff, admin_give_adena as ph_admin_give_adena,
     admin_set_level, admin_shop_buy as ph_admin_shop_buy, admin_teleport_and_appear,
     clear_fishing_ambush_monster, find_non_rod_weapon_oid, form_party, latest_user_info_for,
-    login_or_create_char, open_admin_panel, read_char_ro, stop_auto_attack, talk_to_npc_at,
-    verify_fishing_ambush_since, FISHING_AMBUSH_MAX_ATTEMPTS,
+    login_or_create_char, open_admin_panel, read_char_ro, restart_point_and_appear,
+    stop_auto_attack, talk_to_npc_at, verify_fishing_ambush_since, FISHING_AMBUSH_MAX_ATTEMPTS,
 };
 use crate::oracles::{
     layer1_server_uses_crate_symbols, open_db_readonly, oracle_base_ini_content, oracle_env,
@@ -3136,7 +3136,7 @@ fn prepare_lv31_raid_wizard(
 ) -> Result<C4WireClient, String> {
     let (mut wiz, ui) = login_or_create_char(game_port, account, char_name, HUMAN_MYSTIC_CLASS_ID, timeout)?;
     if ui.hp <= 0 {
-        wiz.restart_point(0)?;
+        restart_point_and_appear(&mut wiz, ui.actor_id, 0, timeout)?;
         wiz.pump(Duration::from_millis(300));
     }
     if ui.class_id != HUMAN_WIZARD_CLASS_ID {
@@ -4752,13 +4752,8 @@ fn run_noblesse_grant_live_probe(
         if !post_die_neg_empty {
             return Err("buffs were NOT wiped on death without Blessing of Noblesse 1323".to_string());
         }
-        let seq_rp_neg = c1.next_seq();
-        c1.restart_point(0)?;
-        c1.wait_packet(seq_rp_neg, timeout, |p| {
-            p.opcode == Some(0x28)
-                && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == c1_id)
-        })
-        .map_err(|e| format!("c1 RestartPoint after neg death failed: {e}"))?;
+        restart_point_and_appear(&mut c1, c1_id, 0, timeout)
+            .map_err(|e| format!("c1 RestartPoint after neg death failed: {e}"))?;
         c1.pump(Duration::from_millis(200));
 
         // Positive control 1: Lv75 grant emits UserInfo+CharInfo is_noble=1, 18 pts, 8/8 skills, Tiara 7694.
@@ -5064,12 +5059,8 @@ fn run_noblesse_grant_live_probe(
             ));
         }
         let seq_rp_pos = c1.next_seq();
-        c1.restart_point(0)?;
-        c1.wait_packet(seq_rp_pos, timeout, |p| {
-            p.opcode == Some(0x28)
-                && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == c1_id)
-        })
-        .map_err(|e| format!("c1 RestartPoint after pos death failed: {e}"))?;
+        restart_point_and_appear(&mut c1, c1_id, 0, timeout)
+            .map_err(|e| format!("c1 RestartPoint after pos death failed: {e}"))?;
         c1.pump(Duration::from_millis(250));
         if let Some(last_abn) = c1
             .packets_from(seq_rp_pos)
@@ -16718,14 +16709,8 @@ fn run_live_siege_hq_and_skills_e2e(
                 return Err("Die(0x06) missing to_headquarters=true while HQ2 standing".to_string());
             }
             let seq_rp = lead.next_seq();
-            lead.restart_point(3)?;
-            let tp_pkt = lead
-                .wait_packet(seq_rp, timeout, |p| {
-                    p.opcode == Some(0x28)
-                        && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == lead_id)
-                })
-                .map_err(|e| format!("RequestRestartPoint(3) to HQ2 missing TeleportToLocation(0x28): {e}"))?;
-            let tp = decode_teleport_to_location(&tp_pkt.body).map_err(|e| e.to_string())?;
+            let (tp, _) = restart_point_and_appear(&mut lead, lead_id, 3, timeout)
+                .map_err(|e| format!("RequestRestartPoint(3) to HQ2 failed: {e}"))?;
             let (rx, ry) = (tp.x, tp.y);
             let dist_hq2 = dist_2d(rx, ry, h2x, h2y);
             let dist_from_death = dist_2d(rx, ry, death_spot.0, death_spot.1);

@@ -62,7 +62,8 @@ use crate::oracles::parity_helpers::{
     admin_spawn_npc, admin_teleport_and_appear, fail_ev, fail_msg, finalize_harness, form_party,
     latest_actor_hp, login_or_create_char, open_admin_panel, read_char_adena_ro, read_char_ro,
     read_clan_ro, read_pet_fed_ro,
-    read_pet_row_ro, record_check, spawn_parity_harness, spawn_parity_harness_with_extra_ini,
+    read_pet_row_ro, record_check, restart_point_and_appear, spawn_parity_harness,
+    spawn_parity_harness_with_extra_ini,
     PetRoRow,
     stop_auto_attack, talk_to_npc_at, ATTR_CUR_HP,
 };
@@ -7362,7 +7363,7 @@ fn prepare_lv28_raid_tank_char(
 ) -> Result<C4WireClient, String> {
     let (mut tank, ui) = login_or_create_char(game_port, account, char_name, 0, timeout)?;
     if ui.hp <= 0 {
-        tank.restart_point(0)?;
+        restart_point_and_appear(&mut tank, ui.actor_id, 0, timeout)?;
         tank.pump(Duration::from_millis(300));
     }
     admin_set_level(&mut tank, 28, timeout)?;
@@ -7409,7 +7410,7 @@ fn prepare_lv28_raid_wizard(
         login_or_create_char(game_port, account, char_name, HUMAN_MYSTIC_CLASS_ID, timeout)?;
     // Revive if depleted/dead from a prior raid probe before restoring vitals.
     if ui.hp <= 0 {
-        wiz.restart_point(0)?;
+        restart_point_and_appear(&mut wiz, ui.actor_id, 0, timeout)?;
         wiz.pump(Duration::from_millis(300));
     }
     if ui.class_id != HUMAN_WIZARD_CLASS_ID {

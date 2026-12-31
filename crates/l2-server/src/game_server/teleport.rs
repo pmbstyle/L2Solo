@@ -652,11 +652,13 @@ pub(super) struct PendingTeleportArrival {
     pub(super) head: i32,
     pub(super) fallback_deadline_ms: u64,
     pub(super) moved_summon: Option<MovedSummonTravel>,
+    pub(super) needs_skills_list: bool,
 }
 
 /// Shared outbound teleport transition:
 /// - arms `teleport_pending_until_ms` and `pending_appear` (preserving any already
-///   detached summon across back-to-back teleports before `0x30`),
+///   detached summon and deferred `SkillsList` flag across back-to-back teleports before `0x30`),
+/// - clears any active arena duel if teleporting outside Giran Arena,
 /// - emits `TeleportToLocation` (`0x28`, `fast_tp=false`) to **self only**,
 /// - optionally detaches the active summon (`begin_summon_travel`),
 /// - drains all origin visibility sets and emits `DeleteObject` (`0x12`) to self
@@ -674,11 +676,18 @@ pub(super) fn begin_outbound_teleport(
     outbound: &mut Vec<OutboundCmd>,
 ) {
     let now_ms = state.wall_clock.now_ms();
-    let Some(session) = state.sessions.get_mut(&conn_id) else {
+    let Some(session) = state
+        .sessions
+        .get_mut(&conn_id)
+        .filter(|s| s.phase == ConnPhase::InWorld)
+    else {
         return;
     };
     session.awaiting_initial_appear = false;
-    let prev_summon = session.pending_appear.take().and_then(|p| p.moved_summon);
+    let (prev_summon, prev_needs_skills_list) = session
+        .pending_appear
+        .take()
+        .map_or((None, false), |p| (p.moved_summon, p.needs_skills_list));
     session.pending_appear = Some(PendingTeleportArrival {
         loc_x,
         loc_y,
@@ -686,8 +695,11 @@ pub(super) fn begin_outbound_teleport(
         head,
         fallback_deadline_ms: now_ms.saturating_add(TELEPORT_APPEAR_FALLBACK_TIMEOUT_MS),
         moved_summon: prev_summon,
+        needs_skills_list: prev_needs_skills_list,
     });
     mark_teleport_pending(state, conn_id, now_ms);
+
+    super::arena::on_player_teleporting(state, char_id, loc_x, loc_y, loc_z, outbound);
 
     let tp_pkt = encode_teleport_to_location(char_id as i32, loc_x, loc_y, loc_z, false);
     queue_send(&mut state.sessions, conn_id, &tp_pkt, outbound);
@@ -823,6 +835,21 @@ pub(super) fn complete_pending_teleport(
         false,
         outbound,
     );
+
+    if pending.needs_skills_list {
+        let skills_pkt = store.lock().ok().and_then(|st| {
+            let ch = st.character_by_id(char_id)?;
+            let armor_set_ids = super::skills_list::armor_set_skill_ids_for_items(&ch.items);
+            let learned = st.skills_for_character(char_id);
+            Some(super::skills_list::build_skills_list_packet(
+                &learned,
+                &armor_set_ids,
+            ))
+        });
+        if let Some(pkt) = skills_pkt {
+            queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        }
+    }
 
     if let Some(moved) = pending.moved_summon {
         let now_ms = state.wall_clock.now_ms();
@@ -4885,5 +4912,312 @@ pub(super) mod tests {
         assert!((saved_pet.mp - 45.0).abs() <= 1.0, "saved pet mp={}", saved_pet.mp);
         assert_eq!(saved_pet.exp, 777);
         assert_eq!(saved_pet.fed, 55);
+    }
+
+    #[test]
+    fn unsummon_and_persist_while_pending_appear_saves_pet_deltas_and_clears_moved_summon() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = add_player_in_world(&runtime, &mut state, 1, "headless_1", "PetPend1", 83_400, 147_943, -3_404, 0);
+        let pet_item_obj_id = {
+            let mut st = runtime.store.lock().unwrap();
+            let items = st
+                .add_item(
+                    p1,
+                    crate::persistence::AddItemSpec {
+                        self_id: 2375,
+                        name: "Wolf Collar".to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: false,
+                    },
+                )
+                .unwrap();
+            items[0].id
+        };
+        let now_ms = state.wall_clock.now_ms();
+        let def = runtime.world_data.skill_def(1111).expect("Summon Kat the Cat");
+        let level_def = def.resolve_level_def(1).expect("lv1");
+        let mut pet_out = Vec::new();
+        let pet_id = super::super::summon::place_summon(
+            &runtime.world_data,
+            &mut state,
+            1,
+            p1,
+            def,
+            level_def,
+            level_def.npc_id as u32,
+            now_ms,
+            runtime.opts.aoi_radius,
+            &mut pet_out,
+        )
+        .expect("place_summon");
+        let _ = state.hot_world.set_vitals(pet_id, 147.0, 400.0, 61.0, 100.0, 0.0, 0.0);
+        if let Some(ps) = state.npc_world.summons.get_mut(&pet_id) {
+            ps.is_pet = true;
+            ps.control_item_id = Some(pet_item_obj_id);
+            ps.pet_level = 19;
+            ps.pet_exp = 9_876;
+            ps.pet_sp = 432;
+            ps.pet_fed = 44;
+            ps.pet_name = "Biscuit".to_string();
+            ps.pet_inventory.push(crate::persistence::PetInventoryItemRecord {
+                id: 900_001,
+                self_id: 2515,
+                name: "Wolf Food".to_string(),
+                amount: 7,
+                enchant: 0,
+                equipped: false,
+            });
+        }
+
+        let mut tp_out = Vec::new();
+        assert!(teleport_to_with_deps(
+            &runtime.world_data, &runtime.store, &mut state, 1, 83_500, 147_943, -3_404, 0, false,
+            runtime.opts.aoi_radius, runtime.opts.show_monster_level, &mut tp_out,
+        ));
+        assert!(state.npc_world.npcs.get(&pet_id).is_none(), "pet must be detached");
+        assert!(state.hot_world.get_entity(pet_id).is_none(), "pet must be absent from hot_world");
+        assert_eq!(
+            state.sessions[&1]
+                .pending_appear
+                .as_ref()
+                .and_then(|p| p.moved_summon.as_ref())
+                .map(|m| m.npc_id()),
+            Some(pet_id)
+        );
+
+        // Direct persist_pet_state_checked while detached must write full pet_data.
+        super::super::summon::persist_pet_state_checked(&runtime.store, &state, pet_id)
+            .expect("persist while detached");
+        let saved_mid = runtime
+            .store
+            .lock()
+            .unwrap()
+            .load_pet_data(pet_item_obj_id)
+            .expect("load_pet_data")
+            .expect("pet_data row while detached");
+        assert!((saved_mid.hp - 147.0).abs() <= 1.0);
+        assert_eq!(saved_mid.exp, 9_876);
+
+        // Mutate EXP/SP/HP-related fields after teleport, then unsummon via owner path (Olympiad / death).
+        if let Some(ps) = state.npc_world.summons.get_mut(&pet_id) {
+            ps.pet_exp = 12_345;
+            ps.pet_sp = 654;
+            ps.pet_fed = 33;
+        }
+        let mut uns_out = Vec::new();
+        super::super::summon::unsummon_for_owner_with_store(
+            &mut state,
+            p1,
+            Some(&runtime.store),
+            &mut uns_out,
+        );
+        assert!(
+            state.sessions[&1].pending_appear.as_ref().unwrap().moved_summon.is_none(),
+            "unsummon must clear pending_appear.moved_summon"
+        );
+        assert!(state.npc_world.owner_to_summon.get(&p1).is_none());
+        assert!(state.npc_world.summons.get(&pet_id).is_none());
+        let saved = runtime
+            .store
+            .lock()
+            .unwrap()
+            .load_pet_data(pet_item_obj_id)
+            .expect("load_pet_data")
+            .expect("pet_data row after unsummon while pending");
+        assert!((saved.hp - 147.0).abs() <= 1.0, "saved hp={}", saved.hp);
+        assert!((saved.mp - 61.0).abs() <= 1.0, "saved mp={}", saved.mp);
+        assert_eq!(saved.exp, 12_345);
+        assert_eq!(saved.sp, 654);
+        assert_eq!(saved.fed, 33);
+        assert_eq!(saved.name, "Biscuit");
+        assert_eq!(saved.inventory.len(), 1);
+        assert_eq!(saved.inventory[0].self_id, 2515);
+        assert_eq!(saved.inventory[0].amount, 7);
+
+        let mut app_out = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app_out);
+        assert!(state.hot_world.get_entity(pet_id).is_none(), "unsummoned pet must not reappear on 0x30");
+    }
+
+    #[test]
+    fn armor_set_change_while_pending_appear_flushes_skills_list_on_appearing() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = add_player_in_world(&runtime, &mut state, 1, "headless_1", "SetPend1", 83_400, 147_943, -3_404, 0);
+        // Wooden Breastplate (23), Wooden Gaiters (2386), Wooden Helmet (43) -> skill 3500.
+        let mut obj_ids = Vec::new();
+        {
+            let mut st = runtime.store.lock().unwrap();
+            for (self_id, name) in [(23, "Wooden Breastplate"), (2386, "Wooden Gaiters"), (43, "Wooden Helmet")] {
+                let added = st
+                    .add_item(
+                        p1,
+                        crate::persistence::AddItemSpec {
+                            self_id,
+                            name: name.to_string(),
+                            amount: 1,
+                            enchant: 0,
+                            slot: 0,
+                            stackable: false,
+                        },
+                    )
+                    .unwrap();
+                obj_ids.push(added[0].id);
+            }
+        }
+        let mut tp_out = Vec::new();
+        assert!(teleport_to_with_deps(
+            &runtime.world_data, &runtime.store, &mut state, 1, 83_500, 147_943, -3_404, 0, false,
+            runtime.opts.aoi_radius, runtime.opts.show_monster_level, &mut tp_out,
+        ));
+        assert!(state.sessions[&1].pending_appear.is_some());
+
+        // Equip full Wooden set while pending_appear is active.
+        let mut eq_out = Vec::new();
+        for oid in &obj_ids {
+            runtime.on_use_item(&mut state, 1, *oid as i32, &mut eq_out);
+        }
+        assert!(
+            !packets_for(&eq_out, 1).iter().any(|p| p[0] == 0x58),
+            "SkillsList (0x58) must be deferred while pending_appear is active"
+        );
+        assert!(
+            state.sessions[&1].pending_appear.as_ref().unwrap().needs_skills_list,
+            "pending_appear.needs_skills_list must be set on armor-set change"
+        );
+
+        let decode_skill_ids = |pkt: &[u8]| -> Vec<i32> {
+            let mut r = l2_c4_protocol::wire::PacketReader::new(pkt);
+            let n = r.read_d().unwrap_or(0);
+            let mut ids = Vec::new();
+            for _ in 0..n {
+                let _passive = r.read_d().unwrap_or(0);
+                let _lvl = r.read_d().unwrap_or(0);
+                ids.push(r.read_d().unwrap_or(0));
+            }
+            ids
+        };
+
+        // On Appearing (0x30), SkillsList (0x58) must arrive including Wooden Set skill 3500.
+        let mut app_out = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app_out);
+        let skills_pkts: Vec<Vec<u8>> = packets_for(&app_out, 1)
+            .into_iter()
+            .filter(|p| p[0] == 0x58)
+            .collect();
+        assert_eq!(skills_pkts.len(), 1, "expected exactly one SkillsList (0x58) on 0x30");
+        assert!(decode_skill_ids(&skills_pkts[0]).contains(&3500), "missing armor-set skill 3500");
+
+        // Now teleport again and unequip Wooden Breastplate (23) while pending -> skill 3500 removed on 0x30.
+        let mut tp2_out = Vec::new();
+        assert!(teleport_to_with_deps(
+            &runtime.world_data, &runtime.store, &mut state, 1, 83_600, 147_943, -3_404, 0, false,
+            runtime.opts.aoi_radius, runtime.opts.show_monster_level, &mut tp2_out,
+        ));
+        let mut uneq_out = Vec::new();
+        runtime.on_use_item(&mut state, 1, obj_ids[0] as i32, &mut uneq_out);
+        assert!(state.sessions[&1].pending_appear.as_ref().unwrap().needs_skills_list);
+        let mut app2_out = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app2_out);
+        let skills_pkts2: Vec<Vec<u8>> = packets_for(&app2_out, 1)
+            .into_iter()
+            .filter(|p| p[0] == 0x58)
+            .collect();
+        assert_eq!(skills_pkts2.len(), 1, "expected one SkillsList (0x58) on 0x30 after unequip");
+        assert!(!decode_skill_ids(&skills_pkts2[0]).contains(&3500), "skill 3500 should be removed");
+    }
+
+    #[test]
+    fn teleporting_out_of_arena_clears_duel_and_suppresses_ghost_opponent_on_appearing() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = add_player_in_world(&runtime, &mut state, 1, "headless_1", "ArenaTp1", 73_579, 142_709, -3_768, 0);
+        let mgr_oid = spawn_npc_in_world(&runtime.world_data, &mut state, 8225, 73_579, 142_709, -3_768);
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: 8225,
+            object_id: mgr_oid,
+            name: "Giran Arena Manager".to_string(),
+            title: String::new(),
+        });
+
+        let mut arena_out = Vec::new();
+        super::super::arena::handle_bypass_arena(&runtime, &mut state, 1, &["arena", "select"], &mut arena_out);
+        let opp_id = state.arena_duel.as_ref().unwrap().opponent_id;
+        super::super::arena::handle_bypass_arena(&runtime, &mut state, 1, &["arena", "enter"], &mut arena_out);
+        let mut app_in = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app_in);
+        let in_pkts = packets_for(&app_in, 1);
+        assert!(in_pkts.iter().any(|p| p[0] == 0x03), "positive control: opponent CharInfo inside arena");
+        assert!(in_pkts.iter().any(|p| p[0] == 0x0e), "positive control: opponent StatusUpdate inside arena");
+
+        // Unrelated teleport outside Giran Arena (Gatekeeper/SoE/admin teleport).
+        let mut tp_out = Vec::new();
+        assert!(teleport_to_with_deps(
+            &runtime.world_data, &runtime.store, &mut state, 1, 83_400, 147_943, -3_404, 0, false,
+            runtime.opts.aoi_radius, runtime.opts.show_monster_level, &mut tp_out,
+        ));
+        assert!(state.arena_duel.is_none(), "leaving arena via teleport must clear active duel");
+        assert!(state.hot_world.get_entity(opp_id).is_none(), "leaving arena must despawn opponent");
+
+        let mut app_out = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app_out);
+        let out_pkts = packets_for(&app_out, 1);
+        assert!(
+            !out_pkts.iter().any(|p| p[0] == 0x03),
+            "no ghost opponent CharInfo (0x03) after teleporting outside arena"
+        );
+        assert!(
+            !out_pkts.iter().any(|p| {
+                p[0] == 0x0e
+                    && p.len() >= 5
+                    && u32::from_le_bytes([p[1], p[2], p[3], p[4]]) == opp_id
+            }),
+            "no ghost opponent StatusUpdate (0x0e) after teleporting outside arena"
+        );
+
+        // Non-InWorld guard on begin_outbound_teleport must be a safe no-op.
+        state.sessions.get_mut(&1).unwrap().phase = ConnPhase::Lobby;
+        let mut lobby_out = Vec::new();
+        begin_outbound_teleport(&mut state, 1, p1, 83_500, 147_943, -3_404, 0, false, &mut lobby_out);
+        assert!(lobby_out.is_empty());
+        assert!(state.sessions[&1].pending_appear.is_none());
+
+        // Defensive flush guard: even if arena_duel stayed set while player position is outside arena,
+        // flush_pending_opponent_char_info emits nothing.
+        state.sessions.get_mut(&1).unwrap().phase = ConnPhase::InWorld;
+        state.arena_duel = Some(super::super::arena::ActiveArenaDuel {
+            state: l2_hot_world_core::arena::ArenaDuelState::Ready,
+            player_id: p1 as u32,
+            char_id: p1,
+            opponent_id: 99_001,
+            opponent_name: "Ghost".to_string(),
+            opponent_level: 10,
+            opponent_class_id: 0,
+            opponent_race: 0,
+            opponent_sex: 0,
+            opponent_max_hp: 1000.0,
+            opponent_max_mp: 500.0,
+            opponent_max_cp: 200.0,
+            opponent_cp: 200.0,
+            entered_arena: true,
+            prepared_at_ms: 0,
+            buff_mode: super::super::arena::ArenaBuffMode::None,
+            arena_death: false,
+            return_pos: None,
+        });
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: 99_001,
+            flags: FLAG_ALIVE,
+            hp: 1000.0, max_hp: 1000.0, mp: 500.0, max_mp: 500.0, cp: 200.0, max_cp: 200.0,
+            hp_regen: 0.0, mp_regen: 0.0, cp_regen: 0.0,
+            x: 73_000.0, y: 142_900.0, z: -3_700.0, move_speed: 120.0,
+            aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
+        });
+        let mut flush_out = Vec::new();
+        super::super::arena::flush_pending_opponent_char_info(&mut state, 1, &mut flush_out);
+        assert!(flush_out.is_empty(), "flush_pending_opponent_char_info must skip player outside arena");
     }
 }

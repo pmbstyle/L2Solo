@@ -19,7 +19,7 @@ use crate::wire_client::{
     decode_die, decode_items_list, decode_npc_html_message, decode_npc_info,
     decode_npc_info_header, decode_purchase_list, decode_speak, decode_status_update,
     decode_teleport_to_location, decode_user_info, C4WireClient, ItemListEntry, NpcInfoHeader,
-    NpcInfoPacket, UserInfoPacket,
+    NpcInfoPacket, TeleportToLocationPacket, UserInfoPacket,
 };
 
 pub(crate) const FISHING_AMBUSH_MSG: &str =
@@ -282,6 +282,46 @@ pub(crate) fn admin_teleport_and_appear(
         .map_err(|e| format!("wait UserInfo (0x04) after Appearing (0x30): {e}"))?;
     client.pump(Duration::from_millis(350));
     Ok(tp_pkt.seq.saturating_add(1))
+}
+
+/// Sends `RestartPoint(point_type)`, waits for `TeleportToLocation(0x28)` for `actor_id`,
+/// sends `Appearing(0x30)`, and waits for the resulting `UserInfo(0x04)` for `actor_id`
+/// so callers never rely on the server's 10s fallback timeout.
+pub(crate) fn restart_point_and_appear(
+    client: &mut C4WireClient,
+    actor_id: i32,
+    point_type: i32,
+    timeout: Duration,
+) -> Result<(TeleportToLocationPacket, UserInfoPacket), String> {
+    let seq = client.next_seq();
+    client.restart_point(point_type)?;
+    let tp_pkt = client
+        .wait_packet(seq, timeout, |p| {
+            p.opcode == Some(0x28)
+                && decode_teleport_to_location(&p.body).is_ok_and(|tp| tp.target_id == actor_id)
+        })
+        .map_err(|e| {
+            format!(
+                "restart_point({point_type}) missing TeleportToLocation(0x28) for {actor_id}: {e}"
+            )
+        })?;
+    let tp = decode_teleport_to_location(&tp_pkt.body)
+        .map_err(|e| format!("decode TeleportToLocation(0x28): {e}"))?;
+    let seq_app = client.next_seq().max(tp_pkt.seq.saturating_add(1));
+    client.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30))?;
+    let ui_pkt = client
+        .wait_packet(seq_app, timeout, |p| {
+            p.opcode == Some(0x04)
+                && decode_user_info(&p.body).is_ok_and(|ui| ui.actor_id == actor_id)
+        })
+        .map_err(|e| {
+            format!(
+                "restart_point({point_type}) missing UserInfo(0x04) after Appearing(0x30) for {actor_id}: {e}"
+            )
+        })?;
+    let ui = decode_user_info(&ui_pkt.body)
+        .map_err(|e| format!("decode UserInfo(0x04): {e}"))?;
+    Ok((tp, ui))
 }
 
 /// Sends exact-length `Purchase (0x1f)` frame (`9 + 1*8 = 17` bytes).

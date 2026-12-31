@@ -74,7 +74,8 @@ use crate::oracles::parity_helpers::{
     admin_change_class, admin_full_buff, admin_give_adena, admin_restore_mp, admin_set_level,
     admin_shop_buy, admin_teleport_and_appear, fail_ev, fail_msg, finalize_harness,
     latest_actor_hp, latest_user_info_for, login_or_create_char, open_admin_panel, record_check,
-    send_purchase_raw, spawn_parity_harness, stop_auto_attack, talk_to_npc_at,
+    restart_point_and_appear, send_purchase_raw, spawn_parity_harness, stop_auto_attack,
+    talk_to_npc_at,
 };
 use crate::oracles::{
     strip_rust_comments_strings_tests_and_bots, OracleConfig, OracleCtx, OracleModuleResult,
@@ -2521,12 +2522,13 @@ fn buy_and_equip_item(
 
 fn revive_to_town_and_reset_lv(
     c: &mut C4WireClient,
+    actor_id: i32,
     level: i32,
     spot: (i32, i32, i32),
     timeout: Duration,
 ) -> Result<(), String> {
     let seq = c.next_seq();
-    c.restart_point(0)?;
+    restart_point_and_appear(c, actor_id, 0, timeout)?;
     c.wait_packet(seq, timeout, |p| p.opcode == Some(0x07))
         .map_err(|e| format!("wait Revive (0x07): {e}"))?;
     c.pump(Duration::from_millis(200));
@@ -2653,7 +2655,7 @@ fn check_4_11_one_sided_clan_war_exp_quarter(
                 before_n - after_n
             ));
         }
-        revive_to_town_and_reset_lv(&mut c1, 25, OPEN_SPOT, timeout)?;
+        revive_to_town_and_reset_lv(&mut c1, c1_id, 25, OPEN_SPOT, timeout)?;
 
         // 2. Create two Lv3 clans live and declare ONE-SIDED war: CwOneA -> CwOneB only.
         raise_clan_to_lv3(&mut c1, "HeadlessCw1", CW_A, timeout)?;
@@ -2710,7 +2712,7 @@ fn check_4_11_one_sided_clan_war_exp_quarter(
                 before_out - after_out
             ));
         }
-        revive_to_town_and_reset_lv(&mut c2, 25, OPEN_SPOT, timeout)?;
+        revive_to_town_and_reset_lv(&mut c2, c2_id, 25, OPEN_SPOT, timeout)?;
 
         // 4. Incoming one-sided war: CwOneB (c2) kills CwOneA (c1) -> 1/4 death EXP loss!
         let before_in = read_char_ro(db_path, "HeadlessCw1")?.exp;
@@ -2725,7 +2727,7 @@ fn check_4_11_one_sided_clan_war_exp_quarter(
                 before_in - after_in
             ));
         }
-        revive_to_town_and_reset_lv(&mut c1, 25, PAST_KNIGHT_SPOT, timeout)?;
+        revive_to_town_and_reset_lv(&mut c1, c1_id, 25, PAST_KNIGHT_SPOT, timeout)?;
 
         // 5. Negative control: hostile NPC (Past Knight 956) kills CwOneA member -> full 7% loss!
         let npc_mob = wait_for_mob(&mut c1, PAST_KNIGHT_ID, true, &std::collections::HashSet::new(), 3500.0, timeout)?;

@@ -1255,6 +1255,27 @@ fn spawn_opponent_entity(state: &mut WorldState, conn_id: u64, outbound: &mut Ve
     queue_send(&mut state.sessions, conn_id, &char_info, outbound);
 }
 
+/// Clears an active arena duel when its owner teleports outside Giran Arena via
+/// any non-arena teleport (Gatekeeper, SoE, admin teleport, RestartPoint, etc.)
+/// so no ghost opponent `CharInfo`/`StatusUpdate` is emitted on `Appearing (0x30)`.
+pub(super) fn on_player_teleporting(
+    state: &mut WorldState,
+    char_id: i64,
+    dest_x: i32,
+    dest_y: i32,
+    dest_z: i32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let should_clear = state.arena_duel.as_ref().is_some_and(|duel| {
+        duel.char_id == char_id
+            && duel.entered_arena
+            && !is_in_giran_arena(f64::from(dest_x), f64::from(dest_y), f64::from(dest_z))
+    });
+    if should_clear {
+        despawn_opponent_and_clear(state, outbound);
+    }
+}
+
 /// Emits the active arena duel opponent's `CharInfo` (and `StatusUpdate`) once
 /// the owner completes `Appearing` (`0x30`) after entering the arena.
 pub(super) fn flush_pending_opponent_char_info(
@@ -1265,7 +1286,13 @@ pub(super) fn flush_pending_opponent_char_info(
     let Some(duel) = state.arena_duel.as_ref().cloned() else {
         return;
     };
-    if !duel.entered_arena || state.char_to_conn.get(&duel.char_id).copied() != Some(conn_id) {
+    let in_arena = state.hot_world.get_entity(duel.player_id).is_some_and(|ps| {
+        is_in_giran_arena(f64::from(ps.x), f64::from(ps.y), f64::from(ps.z))
+    });
+    if !duel.entered_arena
+        || !in_arena
+        || state.char_to_conn.get(&duel.char_id).copied() != Some(conn_id)
+    {
         return;
     }
     let Some(snap) = state.hot_world.get_entity(duel.opponent_id) else {

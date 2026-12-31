@@ -299,7 +299,17 @@ pub(super) fn refresh_actor_equipment_and_stats(
         );
     }
 
-    if !is_pending_appear {
+    if is_pending_appear {
+        if armor_set_skills_pkt.is_some() {
+            if let Some(pending) = state
+                .sessions
+                .get_mut(&conn_id)
+                .and_then(|s| s.pending_appear.as_mut())
+            {
+                pending.needs_skills_list = true;
+            }
+        }
+    } else {
         if let Some(pkt) = armor_set_skills_pkt {
             queue_send(&mut state.sessions, conn_id, &pkt, outbound);
         }

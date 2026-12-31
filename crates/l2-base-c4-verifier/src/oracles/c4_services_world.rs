@@ -36,8 +36,8 @@ use crate::oracles::parity_helpers::{
     admin_change_class, admin_full_buff, admin_give_adena, admin_set_level, admin_shop_buy,
     admin_teleport_and_appear, fail_ev, fail_msg, finalize_harness, latest_actor_hp,
     latest_hp_mp_for, latest_user_info_for, login_or_create_char, open_admin_panel,
-    read_char_adena_ro, read_char_ro, read_clan_ro, record_check, send_purchase_raw,
-    spawn_parity_harness, talk_to_npc_at, ATTR_CUR_HP, ATTR_CUR_MP,
+    read_char_adena_ro, read_char_ro, read_clan_ro, record_check, restart_point_and_appear,
+    send_purchase_raw, spawn_parity_harness, talk_to_npc_at, ATTR_CUR_HP, ATTR_CUR_MP,
 };
 use crate::oracles::{open_db_readonly, oracle_base_ini_content, oracle_env, OracleConfig, OracleCtx, OracleModuleResult};
 use crate::server_harness::{HarnessOptions, ServerHarness};
@@ -4970,7 +4970,7 @@ fn check_4_19_escape_soe_bsoe_unstuck(
         if read_item_amount_ro(db_path, "HeadlessEscV", BLESSED_SOE_ID).map_err(fail_msg)? != 1 {
             issues.push("dead_actor_bsoe_was_consumed".to_string());
         }
-        c_ev.restart_point(0).map_err(fail_msg)?;
+        restart_point_and_appear(&mut c_ev, ev_id, 0, timeout).map_err(fail_msg)?;
         c_ev.pump(Duration::from_millis(250));
 
         // Chaotic killer (karma > 0) using BSoE must recall to PK point, NOT Giran town gatekeeper.

@@ -1675,7 +1675,7 @@ pub(super) fn sample_territory_point(
     }
     let min_z = bounds.iter().map(|b| b.min_z).min().unwrap_or(bounds[0].min_z);
     let max_z = bounds.iter().map(|b| b.max_z).max().unwrap_or(bounds[0].max_z);
-    let z = l2_world_data::spawn::resolve_territory_spawn_z(bounds[0].max_z, None);
+    let z = l2_world_data::spawn::resolve_territory_spawn_z(max_z, None);
     if bounds.len() < 3 {
         let gz = geodata
             .as_deref_mut()

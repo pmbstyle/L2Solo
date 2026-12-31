@@ -75,7 +75,8 @@ use crate::oracles::parity_helpers::{
     admin_shop_buy, admin_teleport_and_appear, clear_fishing_ambush_monster, count_table_rows_ro,
     fail_ev, fail_msg, finalize_harness, find_non_rod_weapon_oid, form_party, login_or_create_char,
     open_admin_panel, read_char_adena_ro, read_char_ro, read_clan_ro, record_check,
-    send_purchase_raw, talk_to_npc_at, verify_fishing_ambush_since, FISHING_AMBUSH_MAX_ATTEMPTS,
+    restart_point_and_appear, send_purchase_raw, talk_to_npc_at, verify_fishing_ambush_since,
+    FISHING_AMBUSH_MAX_ATTEMPTS,
 };
 use crate::oracles::{
     open_db_readonly, oracle_base_ini_content, oracle_env, OracleConfig, OracleCtx,
@@ -9055,13 +9056,8 @@ fn check_d8_noblesse_full_live_flow(
         if !post_die_neg_empty {
             return Err(fail_msg("buffs were NOT wiped on death without Blessing of Noblesse 1323"));
         }
-        let seq_rp_neg = c1.next_seq();
-        c1.restart_point(0).map_err(fail_msg)?;
-        c1.wait_packet(seq_rp_neg, timeout, |p| {
-            p.opcode == Some(0x28)
-                && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == c1_id)
-        })
-        .map_err(|e| fail_ev("c1 RestartPoint after neg death failed", e))?;
+        restart_point_and_appear(&mut c1, c1_id, 0, timeout)
+            .map_err(|e| fail_ev("c1 RestartPoint after neg death failed", e))?;
         c1.pump(Duration::from_millis(200));
 
         // Pos 1: Level 76 -> grant Noblesse -> UserInfo/CharInfo noble=1, 8 skills, Tiara 7694 equip + indestructible.
@@ -9300,12 +9296,8 @@ fn check_d8_noblesse_full_live_flow(
             ));
         }
         let seq_rp_pos = c1.next_seq();
-        c1.restart_point(0).map_err(fail_msg)?;
-        c1.wait_packet(seq_rp_pos, timeout, |p| {
-            p.opcode == Some(0x28)
-                && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == c1_id)
-        })
-        .map_err(|e| fail_ev("c1 RestartPoint after pos death failed", e))?;
+        restart_point_and_appear(&mut c1, c1_id, 0, timeout)
+            .map_err(|e| fail_ev("c1 RestartPoint after pos death failed", e))?;
         c1.pump(Duration::from_millis(250));
         if let Some(last_abn) = c1
             .packets_from(seq_rp_pos)
@@ -11581,12 +11573,16 @@ fn check_d7_castle_siege_full_loop(config: &OracleConfig) -> Result<String, (Str
         harness.shutdown();
         return Err(fail_msg("death while riding Wyvern did not emit Ride(0x86) dismount"));
     }
-    let seq_rev = c2.next_seq();
-    c2.restart_point(0).map_err(fail_msg)?;
-    let ui_rev_pkt = c2
-        .wait_packet(seq_rev, timeout, |p| p.opcode == Some(0x04))
-        .map_err(|e| fail_ev("post-death restart UserInfo(0x04) missing", e))?;
-    let ui_rev = decode_user_info(&ui_rev_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
+    let (_, ui_rev) = match restart_point_and_appear(&mut c2, char_id, 0, timeout) {
+        Ok(res) => res,
+        Err(e) => {
+            killer.logout_graceful(Duration::from_secs(2));
+            viewer.logout_graceful(Duration::from_secs(2));
+            c2.logout_graceful(Duration::from_secs(2));
+            harness.shutdown();
+            return Err(fail_ev("post-death restart UserInfo(0x04) missing", e));
+        }
+    };
     if ui_rev.mount_type != 0 || ui_rev.mount_npc_id != 1_000_000 {
         killer.logout_graceful(Duration::from_secs(2));
         viewer.logout_graceful(Duration::from_secs(2));
