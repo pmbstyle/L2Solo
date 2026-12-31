@@ -8,6 +8,8 @@
 #[cfg(feature = "bots")]
 pub mod bot_visibility;
 #[cfg(feature = "bots")]
+pub mod bot_visuals;
+#[cfg(feature = "bots")]
 mod hot_bot_combat;
 #[cfg(feature = "bots")]
 pub mod living_world;
@@ -431,8 +433,35 @@ mod imp {
     }
 
     #[inline]
+    pub(in crate::game_server) fn party_companion_reward_level(
+        state: &WorldState,
+        char_id: i64,
+    ) -> Option<i32> {
+        let &idx = state.sim.living.by_id.get(&char_id)?;
+        let bot = state.sim.living.bots.get(idx)?;
+        (bot.activity == "party_companion").then_some(bot.level.max(1))
+    }
+
+    #[inline]
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::game_server) fn award_party_companion_share(
+        world_data: &LoadedWorldData,
+        state: &mut WorldState,
+        bot_id: i64,
+        gained_exp: i64,
+        gained_sp: i64,
+    ) {
+        hot_bot_combat::award_bot_party_exp_share(world_data, state, bot_id, gained_exp, gained_sp);
+    }
+
+    #[inline]
     pub(in crate::game_server) fn release_party_companion(living: &mut BotsRuntime, char_id: i64, now_ms: i64) {
         living.bot_visibility.companion_next_path_ms.remove(&char_id);
+        living.bot_visibility.companion_pending_errand.remove(&char_id);
+        living.bot_visibility.companion_buffs.remove(&char_id);
+        if let Some(pve) = living.bot_visibility.pve.get_mut(&char_id) {
+            pve.clear_pending_support();
+        }
         if let Some(&idx) = living.by_id.get(&char_id) {
             let bot = &mut living.bots[idx];
             if bot.activity == "party_companion" {
@@ -452,11 +481,16 @@ mod imp {
 
     #[inline]
     pub(in crate::game_server) fn activate_party_companion(living: &mut BotsRuntime, bot_id: i64, epoch_now: i64) {
-        if let Some(&idx) = living.by_id.get(&bot_id) {
+        let was_errand = if let Some(&idx) = living.by_id.get(&bot_id) {
             let bot = &mut living.bots[idx];
+            let errand = matches!(
+                l2_bot_party_core::hot_party_decision::hot_party_errand_action(true, &bot.activity),
+                l2_bot_party_core::hot_party_decision::HotPartyErrandAction::PromptPlayerAndHold
+            );
             bot.phase = "hot".to_string();
             bot.activity = "party_companion".to_string();
             bot.activity_started_ms = epoch_now;
+            bot.merchant_title = None;
             bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
             bot.move_started_ms = 0;
             bot.move_ends_ms = 0;
@@ -464,6 +498,12 @@ mod imp {
             bot.target_y = bot.loc_y;
             bot.target_z = bot.loc_z;
             bot.route.clear();
+            errand
+        } else {
+            false
+        };
+        if was_errand {
+            living.bot_visibility.companion_pending_errand.insert(bot_id);
         }
     }
 
@@ -493,22 +533,36 @@ mod imp {
         max_step: f64,
     ) -> Option<PartyFollowOutcome> {
         const COMPANION_PATH_THROTTLE_MS: i64 = 600;
+        const COMPANION_PATH_MAX_NODES: u32 = 1_500;
         let in_combat = living.bot_visibility.is_pve_active(char_id);
+        let resting = living
+            .bot_visibility
+            .pve
+            .get(&char_id)
+            .is_some_and(|p| p.resting);
+        let cached_run_speed = living
+            .bot_visibility
+            .view_pve_snapshot(char_id)
+            .map(|v| f64::from(v.run_speed))
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .map(|v| v.clamp(80.0, 260.0));
         let next_path_ms = living
             .bot_visibility
             .companion_next_path_ms
             .get(&char_id)
             .copied()
             .unwrap_or(0);
+        let pending_errand = living.bot_visibility.companion_pending_errand.remove(&char_id);
         let &idx = living.by_id.get(&char_id)?;
         let bot = &mut living.bots[idx];
         if bot.phase != "hot" {
             bot.phase = "hot".to_string();
         }
-        let was_errand = matches!(
-            bot.activity.as_str(),
-            "town" | "unload" | "supply" | "shopping" | "merchant"
-        );
+        let was_errand = pending_errand
+            || matches!(
+                l2_bot_party_core::hot_party_decision::hot_party_errand_action(true, &bot.activity),
+                l2_bot_party_core::hot_party_decision::HotPartyErrandAction::PromptPlayerAndHold
+            );
         if was_errand {
             bot.activity = "party_companion".to_string();
             bot.activity_started_ms = epoch_now;
@@ -518,19 +572,49 @@ mod imp {
         let dx = f64::from(lx) - f64::from(bot.loc_x);
         let dy = f64::from(ly) - f64::from(bot.loc_y);
         let dist = (dx * dx + dy * dy).sqrt();
+        let follow_decision = l2_bot_party_core::hot_party_decision::hot_party_follow_decision(
+            bot.dead,
+            dist,
+            in_combat,
+            resting,
+            l2_bot_party_core::hot_party_decision::HOT_PARTY_FOLLOW_STOP_RADIUS,
+            l2_bot_party_core::hot_party_decision::HOT_PARTY_TETHER_RADIUS,
+        );
         let mut moved_to = None;
-        // Let hot_bot_combat own positioning while fighting within tether range.
-        if in_combat && dist <= 900.0 && !bot.dead {
-            return Some(PartyFollowOutcome {
-                bot_name: bot.name.clone(),
-                prompt_errand: was_errand,
-                moved_to: None,
-            });
+        match follow_decision {
+            l2_bot_party_core::hot_party_decision::HotPartyFollowDecision::HoldDead
+            | l2_bot_party_core::hot_party_decision::HotPartyFollowDecision::HoldWithinStopRadius => {
+                stop_companion_here(bot, epoch_now, true);
+                living.bot_visibility.companion_next_path_ms.remove(&char_id);
+                return Some(PartyFollowOutcome {
+                    bot_name: bot.name.clone(),
+                    prompt_errand: was_errand,
+                    moved_to: None,
+                });
+            }
+            l2_bot_party_core::hot_party_decision::HotPartyFollowDecision::HoldForCombat => {
+                return Some(PartyFollowOutcome {
+                    bot_name: bot.name.clone(),
+                    prompt_errand: was_errand,
+                    moved_to: None,
+                });
+            }
+            l2_bot_party_core::hot_party_decision::HotPartyFollowDecision::FollowLeader {
+                break_rest,
+            } => {
+                if break_rest {
+                    if let Some(pve) = living.bot_visibility.pve.get_mut(&char_id) {
+                        pve.clear_target_and_rest();
+                    }
+                }
+            }
         }
-        // When stopped (dead, inside follow stop-radius, or zero step), reset
-        // target to current position so sync_visible_bots emits StopMove and
-        // clients never drift the companion onto the leader.
-        if bot.dead || dist <= 220.0 || max_step <= 0.0 {
+        let eff_max_step = if let Some(run_speed) = cached_run_speed {
+            run_speed * (dt_ms as f64 / 1_000.0)
+        } else {
+            max_step
+        };
+        if eff_max_step <= 0.0 {
             stop_companion_here(bot, epoch_now, true);
             living.bot_visibility.companion_next_path_ms.remove(&char_id);
             return Some(PartyFollowOutcome {
@@ -541,7 +625,7 @@ mod imp {
         }
         let leader_i32 = (lx.round() as i32, ly.round() as i32, lz.round() as i32);
         let cur = (bot.loc_x, bot.loc_y, bot.loc_z);
-        let step = max_step.min(dist - 100.0);
+        let step = eff_max_step.min(dist - 100.0);
         if step > 0.0 && dist > 0.0 {
             let nx = bot.loc_x.saturating_add((dx / dist * step).round() as i32);
             let ny = bot.loc_y.saturating_add((dy / dist * step).round() as i32);
@@ -562,7 +646,7 @@ mod imp {
                 bot.move_ends_ms = epoch_now.saturating_add(dt_ms.max(100) as i64);
                 moved_to = Some((bot.loc_x, bot.loc_y, bot.loc_z as f32));
             } else {
-                // Direct line blocked: fall back to throttled geodata A* waypoints,
+                // Direct line blocked: fall back to throttled, node-capped geodata A* waypoints,
                 // clearing target to cur whenever no walkable step is available so
                 // clients emit StopMove instead of visually clipping through walls.
                 while let Some(wp) = bot.route.first().copied() {
@@ -579,7 +663,13 @@ mod imp {
                         .bot_visibility
                         .companion_next_path_ms
                         .insert(char_id, epoch_now.saturating_add(COMPANION_PATH_THROTTLE_MS));
-                    if let Some(pts) = geodata.find_path(cur, leader_i32) {
+                    if let Some(pts) = geodata.find_path_with_options(
+                        cur,
+                        leader_i32,
+                        COMPANION_PATH_MAX_NODES,
+                        48.0,
+                        128.0,
+                    ) {
                         bot.route = pts;
                     }
                 }
@@ -588,7 +678,7 @@ mod imp {
                     let wdx = f64::from(wp.0 - bot.loc_x);
                     let wdy = f64::from(wp.1 - bot.loc_y);
                     let wdist = (wdx * wdx + wdy * wdy).sqrt();
-                    let wstep = max_step.min(wdist);
+                    let wstep = eff_max_step.min(wdist);
                     if wstep > 0.0 && wdist > 0.0 {
                         let wx = bot.loc_x.saturating_add((wdx / wdist * wstep).round() as i32);
                         let wy = bot.loc_y.saturating_add((wdy / wdist * wstep).round() as i32);
@@ -1171,6 +1261,25 @@ mod imp {
         _char_id: i64,
     ) -> Option<BotPartyMemberInfo> {
         None
+    }
+
+    #[inline]
+    pub(in crate::game_server) fn party_companion_reward_level(
+        _state: &WorldState,
+        _char_id: i64,
+    ) -> Option<i32> {
+        None
+    }
+
+    #[inline]
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::game_server) fn award_party_companion_share(
+        _world_data: &LoadedWorldData,
+        _state: &mut WorldState,
+        _bot_id: i64,
+        _gained_exp: i64,
+        _gained_sp: i64,
+    ) {
     }
 
     #[inline]

@@ -1268,6 +1268,8 @@ pub(in crate::game_server) struct LivingWorld {
     pub(super) geodata_cache: Option<crate::game_server::geodata::SharedRegionCache>,
     pub(super) geodata_barriers: Option<crate::game_server::geodata::SharedDynamicBarriersHandle>,
     pub(super) shop_places: ShopPlacesRegistry,
+    pub(super) crest_pack: super::bot_visuals::BotCrestPack,
+    pub(super) clan_crest_cache: HashMap<i64, (i32, i64, i32)>,
 }
 
 fn hash64(mut x: u64) -> u64 {
@@ -2369,6 +2371,15 @@ impl LivingWorld {
             return;
         }
 
+        self.crest_pack = super::bot_visuals::BotCrestPack::from_data_dir(&config.data_dir);
+        if let Ok(mut st) = store.lock() {
+            if let Err(err) = st.backfill_legacy_bot_appearances(
+                super::bot_visuals::deterministic_bot_appearance,
+            ) {
+                eprintln!("l2-server: failed to backfill legacy bot appearances: {err}");
+            }
+        }
+
         // Restore persisted bots first; seed a starter wave only on an empty population.
         let rows = store
             .lock()
@@ -2972,6 +2983,8 @@ impl LivingWorld {
                     self.bots[idx].clan_id = clan.id;
                 }
             }
+            self.clan_crest_cache
+                .insert(clan.id, (clan.crest_id, clan.ally_id, clan.ally_crest_id));
             self.clans.push(SimClan {
                 id: clan.id,
                 name: clan.name,
@@ -2982,6 +2995,13 @@ impl LivingWorld {
                 at_war_with: Vec::new(),
             });
         }
+        self.crest_pack.ensure_bot_clan_crests(
+            &self.clans,
+            &mut self.clan_crest_cache,
+            store,
+            now_ms,
+            true,
+        );
         self.hydrate_clan_wars(store);
     }
 
@@ -3074,6 +3094,7 @@ impl LivingWorld {
 
     pub(in crate::game_server) fn remove_clan_wars_for_clan(&mut self, clan_id: i64) {
         self.clans.retain(|c| c.id != clan_id);
+        self.clan_crest_cache.remove(&clan_id);
         for clan in &mut self.clans {
             clan.at_war_with.retain(|&id| id != clan_id);
         }
@@ -4241,6 +4262,13 @@ impl LivingWorld {
         for msg in level_up_events {
             self.push_event("clan", msg, now_ms, 2);
         }
+        self.crest_pack.ensure_bot_clan_crests(
+            &self.clans,
+            &mut self.clan_crest_cache,
+            store,
+            now_ms,
+            false,
+        );
         let quorum = clan_cfg.founder_quorum.max(2) as usize;
         let mut candidates: Vec<usize> = self
             .bots
@@ -14054,5 +14082,61 @@ mod tests {
         assert_eq!(revived.hp, revived.max_hp);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn all_bot_shop_and_craft_title_templates_fit_29_ascii_chars() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load world data");
+
+        for &(_, title) in &MARKET_ITEMS {
+            assert!(!title.is_empty());
+            assert!(title.is_ascii(), "non-ASCII market title: {title:?}");
+            assert!(
+                title.len() <= 29,
+                "market title {title:?} exceeds 29 chars ({})",
+                title.len()
+            );
+            assert_eq!(title, title.trim());
+        }
+
+        for level in [10, 25, 50] {
+            for store_type in [1u8, 3u8] {
+                let (title, _, _) =
+                    build_bot_afk_shop_lines(&world, level, store_type, 7, 500_000);
+                assert!(!title.is_empty());
+                assert!(title.is_ascii(), "non-ASCII AFK shop title: {title:?}");
+                assert!(
+                    title.len() <= 29,
+                    "AFK shop title {title:?} exceeds 29 chars ({})",
+                    title.len()
+                );
+                assert_eq!(title, title.trim());
+            }
+        }
+
+        for idx in 0..CRAFT_STATION_COUNT {
+            let station = craft_station_at(idx);
+            assert!(!station.title.is_empty());
+            assert!(
+                station.title.is_ascii(),
+                "non-ASCII craft station title: {:?}",
+                station.title
+            );
+            assert!(
+                station.title.len() <= 29,
+                "craft station {} title {:?} exceeds 29 chars ({})",
+                station.id,
+                station.title,
+                station.title.len()
+            );
+            assert_eq!(station.title, station.title.trim());
+        }
+
+        for bot_id in 0..CRAFT_STATION_COUNT as i64 {
+            if let Some((title, _)) = build_craft_shop_entries(&world, bot_id, 50) {
+                assert!(!title.is_empty() && title.is_ascii() && title.len() <= 29);
+            }
+        }
     }
 }

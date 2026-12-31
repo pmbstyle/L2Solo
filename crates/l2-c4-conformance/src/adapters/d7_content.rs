@@ -16,7 +16,10 @@ use l2_quest_core::registry::DISABLED_QUEST_REASONS;
 use l2_quest_core::runtime_rules::evaluate_quest_spawn_ownership;
 use l2_quest_core::scripted::{self, QuestAction, ScriptedContext};
 use l2_quest_core::second_prof::{self, SecondProfAction, SecondProfContext};
-use l2_quest_core::{beginner_defs, forest_watch, low_level_defs, mid_quest, third_profession};
+use l2_quest_core::{
+    beginner_defs, forest_watch, low_level_defs, mid_quest, recipe_quests_a, recipe_quests_s,
+    third_profession,
+};
 use l2_server::data_loader::{
     apply_grand_boss_npc_overlay, apply_raid_boss_balance_to_templates,
     collect_npc_skill_bindings, load_dynamic_world_extra_spawns, load_npc_ai_types,
@@ -718,6 +721,8 @@ fn count_quest_families() -> BTreeMap<&'static str, usize> {
     m.insert("secondProf", second_prof::all_ids().len());
     m.insert("forest", forest_watch::CHAPTERS.len());
     m.insert("recipe", 7usize);
+    m.insert("recipeA", recipe_quests_a::IDS.len());
+    m.insert("recipeS", recipe_quests_s::all_ids().len());
     m.insert("thirdProf", 1usize);
     m.insert("clan", 2usize);
     m

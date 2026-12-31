@@ -33,6 +33,8 @@ use l2_quest_core::beginner_defs;
 use l2_quest_core::forest_watch;
 use l2_quest_core::low_level_defs;
 use l2_quest_core::mid_quest;
+use l2_quest_core::recipe_quests_a;
+use l2_quest_core::recipe_quests_s;
 use l2_quest_core::registry::{disabled_reason, DISABLED_QUEST_REASONS};
 use l2_quest_core::scripted;
 use l2_quest_core::second_prof;
@@ -2579,6 +2581,52 @@ pub(crate) fn load_quests(data_dir: &Path) -> Result<QuestsDump, String> {
                         incoming_skill_npcs: Vec::new(),
                         reward_items: second_prof::reward_items(id),
                         awards_exp_sp: second_prof::awards_exp_sp(id),
+                        client_journal: true,
+                    },
+                );
+            }
+        }
+    }
+    for &id in recipe_quests_a::IDS {
+        if disabled_reason(id).is_none() {
+            registered.insert(id);
+            if let Some(m) = recipe_quests_a::meta(id) {
+                entries_map.insert(
+                    id,
+                    QuestCatalogEntry {
+                        quest_id: m.id,
+                        name: m.name.to_string(),
+                        min_level: recipe_quests_a::min_level(id),
+                        start_npcs: sort_dedup_i32(m.start_npcs.to_vec()),
+                        all_npcs: sort_dedup_i32(m.npcs.to_vec()),
+                        kill_npcs: sort_dedup_i32(m.kill_npcs.to_vec()),
+                        attack_npcs: Vec::new(),
+                        incoming_skill_npcs: Vec::new(),
+                        reward_items: recipe_quests_a::reward_items(id),
+                        awards_exp_sp: Some(false),
+                        client_journal: true,
+                    },
+                );
+            }
+        }
+    }
+    for &id in recipe_quests_s::all_ids() {
+        if disabled_reason(id).is_none() {
+            registered.insert(id);
+            if let Some(m) = recipe_quests_s::meta(id) {
+                entries_map.insert(
+                    id,
+                    QuestCatalogEntry {
+                        quest_id: m.id,
+                        name: m.name.to_string(),
+                        min_level: recipe_quests_s::min_level(id),
+                        start_npcs: sort_dedup_i32(m.start_npcs.to_vec()),
+                        all_npcs: sort_dedup_i32(m.npcs.to_vec()),
+                        kill_npcs: sort_dedup_i32(m.kill_npcs.to_vec()),
+                        attack_npcs: Vec::new(),
+                        incoming_skill_npcs: Vec::new(),
+                        reward_items: recipe_quests_s::reward_items(id),
+                        awards_exp_sp: Some(false),
                         client_journal: true,
                     },
                 );

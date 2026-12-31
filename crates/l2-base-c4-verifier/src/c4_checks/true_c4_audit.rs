@@ -20,8 +20,8 @@ use l2_geodata_core::{
 use l2_hot_combat_core::{distance_2d, effective_range, TALK_RANGE};
 use l2_quest_core::registry::DISABLED_QUEST_REASONS;
 use l2_quest_core::{
-    beginner_defs, declarative, forest_watch, low_level_defs, mid_quest, recipe_contract, scripted,
-    second_prof,
+    beginner_defs, declarative, forest_watch, low_level_defs, mid_quest, recipe_contract,
+    recipe_quests_a, recipe_quests_s, scripted, second_prof,
 };
 use l2_skills_core::skill_rules::resolve_rule;
 use l2_skills_core::skill_rules_data::RULES;
@@ -1220,6 +1220,20 @@ fn audit_quests_and_npcs(data_dir: &Path) -> Result<QuestsAndNpcsAudit, String> 
             dynamic_quest_spawns.extend(meta.quest_spawns.iter().copied());
             dynamic_quest_spawns.extend(meta.personal_npcs.iter().copied());
             dynamic_quest_spawns.extend(meta.exclusive_spawns.iter().copied());
+        }
+    }
+
+    for &qid in recipe_quests_a::IDS {
+        if let Some(meta) = recipe_quests_a::meta(qid) {
+            quest_npcs.extend(meta.npcs.iter().copied());
+            quest_mobs.extend(meta.kill_npcs.iter().copied());
+        }
+    }
+
+    for &qid in recipe_quests_s::all_ids() {
+        if let Some(meta) = recipe_quests_s::meta(qid) {
+            quest_npcs.extend(meta.npcs.iter().copied());
+            quest_mobs.extend(meta.kill_npcs.iter().copied());
         }
     }
 

@@ -48,7 +48,7 @@ mod admin;
 mod aoi;
 mod arena;
 mod client_requests;
-mod bots;
+pub(crate) mod bots;
 mod blow_skills;
 mod clan;
 mod clan_hall;

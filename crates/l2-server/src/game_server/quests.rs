@@ -5588,8 +5588,8 @@ mod tests {
         );
         assert_eq!(
             active_ids.len(),
-            308,
-            "expected all 308 active quests registered in QuestRegistry, got {}",
+            317,
+            "expected all 317 active quests registered in QuestRegistry, got {}",
             active_ids.len()
         );
 
@@ -5602,7 +5602,7 @@ mod tests {
         }
 
         // Exact per-family reachability counts:
-        // 5 beginner + 36 low-level + 82 scripted + 145 mid + 25 second-prof + 5 forest + 7 recipe + 1 third-prof + 2 clan = 308
+        // 5 beginner + 36 low-level + 82 scripted + 145 mid + 25 second-prof + 5 forest + 7 recipe + 5 recipe_a + 4 recipe_s + 1 third-prof + 2 clan = 317
         let beginner: usize = l2_quest_core::beginner_defs::definitions()
             .iter()
             .filter(|d| active_ids.contains(&d.id))
@@ -5628,19 +5628,29 @@ mod tests {
             .filter(|c| active_ids.contains(&c.id))
             .count();
         let recipe: usize = (1007..=1013).filter(|id| active_ids.contains(id)).count();
+        let recipe_a: usize = l2_quest_core::recipe_quests_a::IDS
+            .iter()
+            .filter(|id| active_ids.contains(id))
+            .count();
+        let recipe_s: usize = l2_quest_core::recipe_quests_s::all_ids()
+            .iter()
+            .filter(|id| active_ids.contains(id))
+            .count();
         let third_prof = usize::from(active_ids.contains(&1001));
         let clan = usize::from(active_ids.contains(&501)) + usize::from(active_ids.contains(&503));
         assert_eq!(
-            (beginner, low_level, scripted, mid, second_prof, forest, recipe, third_prof, clan),
-            (5, 36, 82, 145, 25, 5, 7, 1, 2),
+            (beginner, low_level, scripted, mid, second_prof, forest, recipe, recipe_a, recipe_s, third_prof, clan),
+            (5, 36, 82, 145, 25, 5, 7, 5, 4, 1, 2),
             "per-family active quest counts mismatch"
         );
 
         // Representative NPCs across every family must be exposed by handles_npc.
         for npc_id in [
-            7029u32, 7141, 7010, 7417, 7115, 7731, 7648, 7103, 8340, 7862, 90002, 7070, 7756,
+            7029u32, 7141, 7010, 7417, 7115, 7731, 7648, 7103, 8340, 7862, 7844, 7515, 8147, 90002,
+            7070, 7756,
             7753, 7864, 8522, 8570, 8434, 8442, 7909, 7629, 7009, 7008, 7598,
             7381, 7620, 8521, 8537, 8554, 8683, 12561,
+            8538, 8453, 8454, 8543, 8544, 8545, 8546, 8547, 8584, 8267,
         ] {
             assert!(handles_npc(npc_id), "handles_npc({npc_id}) must be true");
         }
@@ -9243,5 +9253,378 @@ mod tests {
             .collect();
         assert!(q225_out.iter().all(|v| (1..=19).contains(v)));
         assert_eq!(&q225_out[14..], &[16, 17, 18, 19]);
+    }
+
+    #[test]
+    fn recipe_quests_a_adapter_matrix_and_coexistence() {
+        let give = |rt: &GameRuntime, char_id: i64, self_id: u32, amount: i64| {
+            let mut db = rt.store.lock().unwrap();
+            let wire = rt.world_data.item_wire.get(&self_id).unwrap().clone();
+            db.add_item(
+                char_id,
+                AddItemSpec {
+                    self_id,
+                    name: wire.name,
+                    amount,
+                    enchant: 0,
+                    slot: wire.slot as i32,
+                    stackable: wire.stackable,
+                },
+            )
+            .unwrap();
+        };
+        let count_of = |rt: &GameRuntime, char_id: i64, self_id: u32| -> i64 {
+            rt.store
+                .lock()
+                .unwrap()
+                .character_by_id(char_id)
+                .unwrap()
+                .items
+                .iter()
+                .filter(|it| it.self_id == self_id)
+                .map(|it| it.amount)
+                .sum()
+        };
+        let set_talk = |st: &mut WorldState, conn: u64, obj: u32, npc: u32, name: &str| {
+            st.sessions.get_mut(&conn).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+                object_id: obj,
+                self_id: npc,
+                name: name.to_string(),
+                title: String::new(),
+            });
+        };
+
+        // 1. Coexistence checks: Q358/Q1007 (7862), Q372/Q1008 (7844), Q374/Q375/Q1009 (7515).
+        let (_d, rt, conn, char_id, obj) = setup_quest_runtime(65);
+        give(&rt, char_id, 5887, 1); // Mysterious Stone from Q374
+        give(&rt, char_id, 5892, 1); // Intermediate Dictionary from Q376
+        {
+            let mut st = rt.state.lock().unwrap();
+            for (npc, expected) in [
+                (7862i32, &[358i32, 1007][..]),
+                (7844, &[372, 1008]),
+                (7515, &[374, 375, 1009]),
+                (8147, &[376, 377]),
+            ] {
+                let ids: Vec<i32> = talk_quests_for_npc(
+                    npc,
+                    &rt.store,
+                    char_id,
+                    &st.sessions[&conn].quest_states,
+                    1.0,
+                )
+                .into_iter()
+                .map(|h| h.id())
+                .collect();
+                for &q in expected {
+                    assert!(ids.contains(&q), "NPC {npc} missing Q{q} in {ids:?}");
+                }
+            }
+
+            // 2. Q372 multi-NPC turn-ins (Walderal, Claudia, Desmond, Holly, Patrin) + QuestList cond=2.
+            let mut out = Vec::new();
+            set_talk(&mut st, conn, obj, 7844, "Walderal");
+            handle_bypass_quest(&rt, &mut st, conn, &["quest", "372", "start"], &mut out);
+            assert_eq!(
+                active_quest_entries_with_store(&rt.store, char_id, &st.sessions[&conn].quest_states),
+                vec![372, 1]
+            );
+            for id in 5989..=6001u32 {
+                give(&rt, char_id, id, 1);
+            }
+            // Negative control: wrong NPC cannot execute rev_seals or bp_dc.
+            set_talk(&mut st, conn, obj, 7839, "Holly");
+            handle_bypass_quest(&rt, &mut st, conn, &["quest", "372", "bp_dc"], &mut out);
+            assert_eq!(count_of(&rt, char_id, 5989), 1);
+
+            set_talk(&mut st, conn, obj, 7844, "Walderal");
+            handle_bypass_quest(&rt, &mut st, conn, &["quest", "372", "bp_dc"], &mut out);
+            assert_eq!(count_of(&rt, char_id, 5989), 0);
+            let dc_rewards: i64 = [5496u32, 5508, 5525, 5368, 5392, 5426]
+                .iter()
+                .map(|&id| count_of(&rt, char_id, id))
+                .sum();
+            assert!(dc_rewards >= 1, "expected Dark Crystal reward from Walderal");
+
+            for id in 5972..=5978u32 {
+                give(&rt, char_id, id, 1);
+            }
+            set_talk(&mut st, conn, obj, 8001, "Claudia Athebalt");
+            handle_bypass_quest(&rt, &mut st, conn, &["quest", "372", "rev_seals"], &mut out);
+            assert_eq!(count_of(&rt, char_id, 5972), 0);
+            assert!(count_of(&rt, char_id, 57) >= 4_000);
+
+            for id in 5972..=5978u32 {
+                give(&rt, char_id, id, 1);
+            }
+            set_talk(&mut st, conn, obj, 7855, "Desmond");
+            handle_bypass_quest(&rt, &mut st, conn, &["quest", "372", "rev_seals"], &mut out);
+            assert_eq!(count_of(&rt, char_id, 5972), 0);
+            assert!(count_of(&rt, char_id, 57) >= 8_000);
+
+            for id in 5984..=5988u32 {
+                give(&rt, char_id, id, 1);
+            }
+            set_talk(&mut st, conn, obj, 7839, "Holly");
+            handle_bypass_quest(&rt, &mut st, conn, &["quest", "372", "genealogy"], &mut out);
+            assert_eq!(count_of(&rt, char_id, 5984), 0);
+            assert!(count_of(&rt, char_id, 57) >= 12_000);
+
+            for id in 5979..=5983u32 {
+                give(&rt, char_id, id, 1);
+            }
+            set_talk(&mut st, conn, obj, 7929, "Patrin");
+            handle_bypass_quest(&rt, &mut st, conn, &["quest", "372", "ancient_epic"], &mut out);
+            assert_eq!(count_of(&rt, char_id, 5979), 0);
+            assert!(count_of(&rt, char_id, 57) >= 16_000);
+
+            // 3. Q375 start/turn-in/abort preserving 5887 and emitting cond=1 only.
+            set_talk(&mut st, conn, obj, 7515, "Manakia");
+            handle_bypass_quest(&rt, &mut st, conn, &["quest", "375", "start"], &mut out);
+            give(&rt, char_id, 5888, 100);
+            give(&rt, char_id, 5889, 100);
+            handle_bypass_quest(&rt, &mut st, conn, &["quest", "375", "finish"], &mut out);
+            assert_eq!(count_of(&rt, char_id, 5888), 0);
+            assert_eq!(count_of(&rt, char_id, 5889), 0);
+            assert_eq!(count_of(&rt, char_id, 5887), 1, "Q375 finish must keep Mysterious Stone");
+            let robe_recs: i64 = [5348u32, 5350, 5352].iter().map(|&id| count_of(&rt, char_id, id)).sum();
+            assert_eq!(robe_recs, 1, "Q375 finish must grant 1 A-grade robe recipe");
+            give(&rt, char_id, 5888, 5);
+            handle_bypass_quest(&rt, &mut st, conn, &["quest", "375", "quit"], &mut out);
+            assert_eq!(count_of(&rt, char_id, 5888), 0);
+            assert_eq!(count_of(&rt, char_id, 5887), 1, "Q375 quit must preserve Mysterious Stone");
+
+            // 4. Q376 Cliff translate_book (5890 -> 5892, cond=3) + all 4 book exchanges.
+            set_talk(&mut st, conn, obj, 8147, "Sobling");
+            handle_bypass_quest(&rt, &mut st, conn, &["quest", "376", "start"], &mut out);
+            give(&rt, char_id, 5890, 1);
+            set_talk(&mut st, conn, obj, 7182, "Cliff");
+            handle_bypass_quest(&rt, &mut st, conn, &["quest", "376", "translate_book"], &mut out);
+            assert_eq!(count_of(&rt, char_id, 5890), 0);
+            assert_eq!(count_of(&rt, char_id, 5892), 1);
+            let entries_376 =
+                active_quest_entries_with_store(&rt.store, char_id, &st.sessions[&conn].quest_states);
+            assert!(
+                entries_376.chunks_exact(2).any(|p| p == [376, 3]),
+                "Q376 must emit cond=3 after Cliff translation: {entries_376:?}"
+            );
+            set_talk(&mut st, conn, obj, 8147, "Sobling");
+            for (ev, chs, rews) in [
+                ("book_med", 5937..=5941u32, &[5346u32, 5354][..]),
+                ("book_arch", 5932..=5936, &[5332, 5334]),
+                ("book_golem", 5922..=5926, &[5416, 5418]),
+                ("book_magic", 5927..=5931, &[5424, 5340]),
+            ] {
+                for id in chs {
+                    give(&rt, char_id, id, 1);
+                }
+                handle_bypass_quest(&rt, &mut st, conn, &["quest", "376", ev], &mut out);
+                let got: i64 = rews.iter().map(|&id| count_of(&rt, char_id, id)).sum();
+                assert_eq!(got, 1, "Q376 {ev} must grant 1 recipe");
+            }
+
+            // 5. Q377 start -> both books -> armor recipes -> abort keeps 5892.
+            handle_bypass_quest(&rt, &mut st, conn, &["quest", "377", "start"], &mut out);
+            for (ev, chs, rews) in [
+                ("book_sci", 5945..=5949u32, &[5336u32, 5338][..]),
+                ("book_culture", 5950..=5954, &[5420, 5422]),
+            ] {
+                for id in chs {
+                    give(&rt, char_id, id, 1);
+                }
+                handle_bypass_quest(&rt, &mut st, conn, &["quest", "377", ev], &mut out);
+                let got: i64 = rews.iter().map(|&id| count_of(&rt, char_id, id)).sum();
+                assert_eq!(got, 1, "Q377 {ev} must grant 1 recipe");
+            }
+            handle_bypass_quest(&rt, &mut st, conn, &["quest", "377", "quit"], &mut out);
+            assert_eq!(count_of(&rt, char_id, 5892), 1, "Q377 quit must preserve Intermediate Dict");
+        }
+    }
+
+    #[test]
+    fn recipe_quests_s_live_runtime_flows_and_na_conds() {
+        let (_d, rt, conn, ch, _obj) = setup_quest_runtime(75);
+        let mut st = rt.state.lock().unwrap();
+        let aid = ch as u32;
+        st.sessions.get_mut(&conn).unwrap().actor.as_mut().unwrap().level = 75;
+        let _ = st.hot_world.set_position(aid, 181_611.0, -75_293.0, -2_728.0);
+        // Reuse production template catalog + world spawns for Imperial Tomb / Hot Springs / Sepulcher checks.
+        let mut spawned_mobs: Vec<(u32, u32)> = Vec::new();
+        for sid in [1432u32, 12976, 10339, 10342, 10346, 10349] {
+            let oid = super::npc_world::spawn_admin_npc(
+                &rt.world_data,
+                &mut st,
+                sid,
+                181_611,
+                -75_293,
+                -2_728,
+                0,
+                &mut Vec::new(),
+            )
+            .unwrap_or_else(|| panic!("template {sid} must spawn"));
+            spawned_mobs.push((sid, oid));
+        }
+        let open_q = |st: &mut WorldState, npc_id: u32| -> String {
+            let oid = spawned_mobs.first().map(|&(_, o)| o).unwrap_or(1);
+            let name = rt
+                .world_data
+                .npc_templates
+                .get(&npc_id)
+                .map(|t| t.name.clone())
+                .unwrap_or_default();
+            st.sessions.get_mut(&conn).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+                self_id: npc_id,
+                object_id: oid,
+                name,
+                title: String::new(),
+            });
+            let mut out = Vec::new();
+            on_talk(&rt.world_data, &rt.store, st, conn, npc_id, oid, &mut out);
+            out.iter()
+                .filter_map(|cmd| match cmd {
+                    OutboundCmd::Send(_, frame) => {
+                        let body = unframe_body(frame).ok()?;
+                        if body.first().copied() != Some(0x0f) {
+                            return None;
+                        }
+                        let mut r = PacketReader::new(body);
+                        let _ = r.read_d().ok()?;
+                        r.read_s().ok()
+                    }
+                    _ => None,
+                })
+                .next_back()
+                .unwrap_or_default()
+        };
+        let talk_ev = |st: &mut WorldState, npc_id: u32, qid: i32, ev: &str| {
+            let oid = spawned_mobs.first().map(|&(_, o)| o).unwrap_or(1);
+            let name = rt
+                .world_data
+                .npc_templates
+                .get(&npc_id)
+                .map(|t| t.name.clone())
+                .unwrap_or_default();
+            st.sessions.get_mut(&conn).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+                self_id: npc_id,
+                object_id: oid,
+                name,
+                title: String::new(),
+            });
+            let mut out = Vec::new();
+            let qid_s = qid.to_string();
+            handle_bypass_quest(&rt, st, conn, &["quest", &qid_s, ev], &mut out);
+        };
+        let item_qty = |iid: u32| -> i64 {
+            rt.store
+                .lock()
+                .unwrap()
+                .character_by_id(ch)
+                .unwrap()
+                .items
+                .iter()
+                .filter(|it| it.self_id == iid)
+                .map(|it| it.amount)
+                .sum()
+        };
+        let kill_sid = |st: &mut WorldState, sid: u32| {
+            let oid = super::npc_world::spawn_admin_npc(
+                &rt.world_data,
+                st,
+                sid,
+                181_611,
+                -75_293,
+                -2_728,
+                0,
+                &mut Vec::new(),
+            )
+            .expect("spawn mob");
+            let hook = QuestHookTarget {
+                npc_object_id: Some(oid),
+                source_id: Some(aid),
+                damage: 100,
+                skill_id: 0,
+                is_party_credit: false,
+            };
+            on_npc_kill(&rt.world_data, &rt.store, st, conn, sid, hook, &mut Vec::new());
+        };
+
+        // Q619: full unseeded 1000-relic kill loop via real 1432 kills -> S-grade weapon 60% recipe.
+        assert!(open_q(&mut st, 8538).contains("quest 619 "));
+        talk_ev(&mut st, 8538, 619, "start");
+        for _ in 0..1200 {
+            if item_qty(7254) >= 1_000 {
+                break;
+            }
+            kill_sid(&mut st, 1432);
+        }
+        assert!(item_qty(7254) >= 1_000, "Q619 real 1432 kills must reach 1000 Broken Relic Parts");
+        talk_ev(&mut st, 8538, 619, "reward");
+        let rec_619: i64 = l2_quest_core::recipe_quests_s::S_WEAPON_RECIPES_60
+            .iter()
+            .map(|&(id, _)| item_qty(id as u32))
+            .sum();
+        assert_eq!(rec_619, 1, "Q619 must award 1 S-grade weapon 60% recipe");
+
+        // Q620: accept at 8453, real Halisha boss kills grant 4 goblets once (never double),
+        // real Sepulcher mob 12976 drops Sealed Box, turn-in grants Antique Brooch + cond=2.
+        assert!(open_q(&mut st, 8453).contains("quest 620 "));
+        talk_ev(&mut st, 8453, 620, "start");
+        for boss_sid in [10339u32, 10342, 10346, 10349] {
+            kill_sid(&mut st, boss_sid);
+            kill_sid(&mut st, boss_sid);
+        }
+        for g in 7256u32..=7259 {
+            assert_eq!(item_qty(g), 1, "Q620 must grant goblet {g} exactly once");
+        }
+        for _ in 0..20 {
+            if item_qty(7255) >= 1 {
+                break;
+            }
+            kill_sid(&mut st, 12976);
+        }
+        assert!(item_qty(7255) >= 1, "Q620 must drop Sealed Box (7255) from 12976");
+        talk_ev(&mut st, 8453, 620, "goblets");
+        assert_eq!(item_qty(7262), 1, "Q620 must award Antique Brooch (7262)");
+        let rows = active_quest_entries(&st.sessions[&conn].quest_states);
+        assert!(rows.chunks_exact(2).any(|p| p == [620, 2]), "Q620 must emit cond=2");
+        talk_ev(&mut st, 8454, 620, "open_box");
+        assert_eq!(item_qty(7255), 0);
+
+        // Verify Q620 & Q619 client_condition_override match NA C4 656 progress IDs.
+        for qid in [619, 620, 621, 622] {
+            let h = QuestRegistry::global().get(qid).expect("registered");
+            assert!(h.client_journal(), "Q{qid} must appear in QuestList (0x80)");
+        }
+
+        // Q621 & Q622 coexistence and full chain through Jeremy, customers, Valentine & Lietta.
+        assert!(open_q(&mut st, 8521).contains("quest 621 "));
+        assert!(open_q(&mut st, 8521).contains("quest 622 "));
+        talk_ev(&mut st, 8521, 621, "start");
+        for npc in [8543u32, 8544, 8545, 8546, 8547] {
+            talk_ev(&mut st, npc, 621, "deliver");
+        }
+        talk_ev(&mut st, 8521, 621, "deliver_fees");
+        let after_fees = active_quest_entries(&st.sessions[&conn].quest_states);
+        assert!(
+            after_fees.chunks_exact(2).any(|p| p == [621, 6]),
+            "Q621 internal cond=7 must emit NA C4 cond=6"
+        );
+        talk_ev(&mut st, 8584, 621, "reward");
+        assert!(quest_record(&st.sessions[&conn].quest_states, 621)
+            .is_some_and(|r| r.state == "created"));
+
+        talk_ev(&mut st, 8521, 622, "start");
+        for npc in [8547u32, 8546, 8545, 8544, 8543] {
+            talk_ev(&mut st, npc, 622, "deliver");
+        }
+        talk_ev(&mut st, 8521, 622, "deliver_fees");
+        let after_fees_622 = active_quest_entries(&st.sessions[&conn].quest_states);
+        assert!(
+            after_fees_622.chunks_exact(2).any(|p| p == [622, 6]),
+            "Q622 internal cond=7 must emit NA C4 cond=6"
+        );
+        talk_ev(&mut st, 8267, 622, "reward");
+        assert!(quest_record(&st.sessions[&conn].quest_states, 622)
+            .is_some_and(|r| r.state == "created"));
     }
 }

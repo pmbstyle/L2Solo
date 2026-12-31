@@ -5644,8 +5644,65 @@ impl WorldStore {
         )
         .map_err(sql_err)?;
         let id = tx.last_insert_rowid();
+        #[cfg(feature = "bots")]
+        {
+            let (face, hair, hair_color) =
+                crate::game_server::bots::bot_visuals::deterministic_bot_appearance(id, sex);
+            tx.execute(
+                "UPDATE characters SET face = ?1, hair = ?2, hairColor = ?3 WHERE id = ?4",
+                params![face, hair, hair_color, id],
+            )
+            .map_err(sql_err)?;
+        }
         tx.commit().map_err(sql_err)?;
         Ok(id)
+    }
+
+    /// Backfills legacy bot character rows that still have `(0, 0, 0)` appearance
+    /// using `derive(id, sex)`. Matches strictly rows present in `bot_life_state`,
+    /// so human characters are never overwritten (even if a username starts with `bot_`).
+    #[cfg(feature = "bots")]
+    pub fn backfill_legacy_bot_appearances(
+        &mut self,
+        derive: impl Fn(i64, i32) -> (i32, i32, i32),
+    ) -> io::Result<usize> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let rows: Vec<(i64, i32)> = {
+            let mut stmt = tx
+                .prepare(
+                    "SELECT c.id, c.sex FROM characters c \
+                     WHERE EXISTS (SELECT 1 FROM bot_life_state b WHERE b.characterId = c.id) \
+                       AND c.face = 0 AND c.hair = 0 AND c.hairColor = 0",
+                )
+                .map_err(sql_err)?;
+            let mapped = stmt
+                .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i32>(1)?)))
+                .map_err(sql_err)?;
+            mapped.collect::<rusqlite::Result<Vec<_>>>().map_err(sql_err)?
+        };
+        let mut updated = 0usize;
+        {
+            let mut upd = tx
+                .prepare(
+                    "UPDATE characters SET face = ?1, hair = ?2, hairColor = ?3 \
+                     WHERE id = ?4 AND face = 0 AND hair = 0 AND hairColor = 0",
+                )
+                .map_err(sql_err)?;
+            for (id, sex) in rows {
+                let (face, hair, hair_color) = derive(id, sex);
+                if (face, hair, hair_color) == (0, 0, 0) {
+                    continue;
+                }
+                updated += upd
+                    .execute(params![face, hair, hair_color, id])
+                    .map_err(sql_err)?;
+            }
+        }
+        tx.commit().map_err(sql_err)?;
+        Ok(updated)
     }
 
     /// Player-only name search (excludes bot accounts in SQL), ordered like JS.
@@ -27958,6 +28015,165 @@ mod native_persistence_tests {
         assert_eq!((final_ch.face, final_ch.hair, final_ch.hair_color), (0, 1, 2));
         assert!(final_ch.items.iter().all(|i| i.id != sp_item && i.id != face_item));
 
+        let _ = fs::remove_dir_all(db_path.parent().unwrap());
+    }
+
+    #[cfg(feature = "bots")]
+    #[test]
+    fn bot_appearance_persists_backfills_and_never_touches_humans() {
+        let db_path = temp_db("bot_appearance_backfill");
+        let (mut store, _) = WorldStore::open(&db_path).unwrap();
+
+        let derive = crate::game_server::bots::bot_visuals::deterministic_bot_appearance;
+        let mut seen = HashSet::new();
+        for i in 0..20i64 {
+            let sex = (i % 2) as i32;
+            let bid = store
+                .create_bot_character(
+                    &format!("bot_vis_{i}"),
+                    &format!("VisBot{i}"),
+                    (i % 5) as i32,
+                    sex,
+                    0,
+                    20,
+                    (0, 0, 0),
+                    100.0,
+                    100.0,
+                    50.0,
+                    50.0,
+                )
+                .unwrap();
+            let ch = store.character_by_id(bid).unwrap();
+            assert_eq!((ch.face, ch.hair, ch.hair_color), derive(bid, sex));
+            seen.insert((ch.face, ch.hair, ch.hair_color));
+        }
+        assert!(seen.len() >= 8, "fresh bots must receive diverse appearances");
+
+        // Legacy bot rows forced to (0, 0, 0) with bot_life_state entries.
+        let legacy_bot_id = store
+            .create_bot_character("bot_legacy", "LegacyBot", 1, 1, 18, 25, (0, 0, 0), 100.0, 100.0, 50.0, 50.0)
+            .unwrap();
+        let custom_bot_id = store
+            .create_bot_character("bot_custom", "CustomBot", 0, 0, 0, 25, (0, 0, 0), 100.0, 100.0, 50.0, 50.0)
+            .unwrap();
+        // Human whose account username even mimics `bot_`, not in `bot_life_state`.
+        store.ensure_account("bot_human_lookalike", "").unwrap();
+        let human_id = store
+            .create_character(NewCharacterSpec {
+                username: "bot_human_lookalike".to_string(),
+                name: "RealHuman".to_string(),
+                race: 0,
+                class_id: 0,
+                sex: 0,
+                hair: 0,
+                hair_color: 0,
+                face: 0,
+                level: 1,
+                hp: 100.0,
+                max_hp: 100.0,
+                mp: 50.0,
+                max_mp: 50.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: Vec::new(),
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap()
+            .id;
+
+        // Find a legacy bot id whose derived appearance is guaranteed non-zero.
+        let mut target_legacy = legacy_bot_id;
+        let mut extra_idx = 0;
+        while derive(target_legacy, 1) == (0, 0, 0) {
+            target_legacy = store
+                .create_bot_character(
+                    &format!("bot_legacy_x{extra_idx}"),
+                    &format!("LegacyX{extra_idx}"),
+                    1,
+                    1,
+                    18,
+                    25,
+                    (0, 0, 0),
+                    100.0,
+                    100.0,
+                    50.0,
+                    50.0,
+                )
+                .unwrap();
+            extra_idx += 1;
+        }
+        store
+            .conn
+            .execute(
+                "UPDATE characters SET face = 0, hair = 0, hairColor = 0 WHERE id = ?1",
+                params![target_legacy],
+            )
+            .unwrap();
+        store
+            .conn
+            .execute(
+                "UPDATE characters SET face = 2, hair = 3, hairColor = 1 WHERE id = ?1",
+                params![custom_bot_id],
+            )
+            .unwrap();
+        for (id, acc, name) in [
+            (target_legacy, "bot_legacy", "LegacyBot"),
+            (custom_bot_id, "bot_custom", "CustomBot"),
+        ] {
+            store
+                .upsert_bot_life_states(&[BotLifeRow {
+                    character_id: id,
+                    account_name: acc.to_string(),
+                    character_name: name.to_string(),
+                    level: 25,
+                    class_id: 0,
+                    pvp: 0,
+                    exp: 0,
+                    sp: 0,
+                    adena: 0,
+                    home_region: Some("human".to_string()),
+                    current_region: Some("Giran".to_string()),
+                    spot_id: None,
+                    activity: "hunting".to_string(),
+                    phase: "cold".to_string(),
+                    loc_x: 0,
+                    loc_y: 0,
+                    loc_z: 0,
+                    hp: 100.0,
+                    max_hp: 100.0,
+                    mp: 50.0,
+                    max_mp: 50.0,
+                    party_id: None,
+                    stats_json: "{}".to_string(),
+                    updated_at: 1,
+                    activity_started_at: Some(1),
+                    next_resolve_at: Some(1),
+                    last_resolved_at: Some(1),
+                }])
+                .unwrap();
+        }
+
+        let updated = store.backfill_legacy_bot_appearances(derive).unwrap();
+        assert_eq!(updated, 1);
+        let legacy_after = store.character_by_id(target_legacy).unwrap();
+        assert_eq!(
+            (legacy_after.face, legacy_after.hair, legacy_after.hair_color),
+            derive(target_legacy, 1)
+        );
+        let custom_after = store.character_by_id(custom_bot_id).unwrap();
+        assert_eq!((custom_after.face, custom_after.hair, custom_after.hair_color), (2, 3, 1));
+        let human_after = store.character_by_id(human_id).unwrap();
+        assert_eq!(
+            (human_after.face, human_after.hair, human_after.hair_color),
+            (0, 0, 0),
+            "human character appearance must never be overwritten"
+        );
+        // Second run is strictly idempotent.
+        assert_eq!(store.backfill_legacy_bot_appearances(derive).unwrap(), 0);
         let _ = fs::remove_dir_all(db_path.parent().unwrap());
     }
 }

@@ -9,6 +9,7 @@ use std::cmp::Ordering;
 
 pub mod bot_status_brain;
 pub mod gear_potions;
+pub mod hot_party_decision;
 pub mod hot_tactics_pvp;
 pub mod hunt_combat;
 pub mod party_combat_pull;

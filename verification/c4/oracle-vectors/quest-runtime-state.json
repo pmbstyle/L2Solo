@@ -42,7 +42,7 @@
     ]
   },
   "references": {
-    "note": "Quest runtime/state rules: all 308 active quests are registered natively across all 9 families (beginner, lowLevel, scripted, mid, secondProf, forest, recipe, thirdProf, clan)."
+    "note": "Quest runtime/state rules: all 317 active quests are registered natively across all 11 families (beginner, lowLevel, scripted, mid, secondProf, forest, recipe, recipeA, recipeS, thirdProf, clan)."
   },
   "vectors": [
     {
@@ -53,7 +53,7 @@
         "source": "l2-quest-core definitions and QuestRegistry::build"
       },
       "expected": {
-        "defined": 308,
+        "defined": 317,
         "families": {
           "beginner": 5,
           "lowLevel": 36,
@@ -62,12 +62,14 @@
           "secondProf": 25,
           "forest": 5,
           "recipe": 7,
+          "recipeA": 5,
+          "recipeS": 4,
           "thirdProf": 1,
           "clan": 2
         },
         "disabled": 0,
-        "active": 308,
-        "registered": 308,
+        "active": 317,
+        "registered": 317,
         "unregistered": 0,
         "familyActive": {
           "scripted": 82,
@@ -77,6 +79,8 @@
           "lowLevel": 36,
           "beginner": 5,
           "recipe": 7,
+          "recipeA": 5,
+          "recipeS": 4,
           "thirdProf": 1,
           "clan": 2
         }
@@ -120,7 +124,7 @@
           "501": true,
           "1002": true
         },
-        "registryHandlers": 308
+        "registryHandlers": 317
       },
       "expected": {
         "handlesNpcForNonDeclarative": true,

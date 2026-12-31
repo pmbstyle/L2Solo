@@ -33,7 +33,7 @@ jobs:
   rust-workspace-tests:
     name: Rust workspace tests and static guards
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -79,7 +79,7 @@ jobs:
   rust-base-game:
     name: Base C4 game (no bots) and verifier
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v4

@@ -6,9 +6,17 @@ final-status-level = "fail"
 failure-output = "immediate-final"
 slow-timeout = { period = "30s", terminate-after = 4 }
 
+[[profile.default.overrides]]
+filter = 'binary(c4_recipe_quests_a_e2e) | binary(c4_recipe_quests_s_e2e)'
+slow-timeout = { period = "60s", terminate-after = 5 }
+
 [profile.ci]
 fail-fast = false
 status-level = "fail"
 final-status-level = "fail"
 failure-output = "immediate-final"
 slow-timeout = { period = "45s", terminate-after = 4 }
+
+[[profile.ci.overrides]]
+filter = 'binary(c4_recipe_quests_a_e2e) | binary(c4_recipe_quests_s_e2e)'
+slow-timeout = { period = "60s", terminate-after = 5 }
