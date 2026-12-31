@@ -11,7 +11,8 @@ use l2_c4_protocol::game_responses::{
     encode_action_failed, encode_attack, encode_console_text, encode_die, encode_join_party,
     encode_magic_skill_launched, encode_move_to_location, encode_private_store_buy_msg,
     encode_private_store_msg, encode_recipe_shop_msg, encode_revive, encode_skill_started,
-    encode_social_action, encode_speak, encode_stop_move, ConsoleParam,
+    encode_social_action, encode_speak, encode_stop_move, encode_teleport_to_location,
+    ConsoleParam,
 };
 use l2_c4_protocol::social_responses::encode_relation_changed;
 use l2_c4_protocol::wire::js_num_to_wire_i32;
@@ -174,6 +175,13 @@ impl BotVisibility {
         self.views.get(&bot_id).map(|v| &v.support_skills)
     }
 
+    pub(super) fn view_run_speed(&self, bot_id: i64) -> Option<i32> {
+        self.views
+            .get(&bot_id)
+            .map(|v| v.view.run_speed)
+            .filter(|&spd| spd > 0)
+    }
+
     pub(super) fn set_tracked_pos_and_target(
         &mut self,
         bot_id: i64,
@@ -186,6 +194,22 @@ impl BotVisibility {
             track.last_target = target;
             track.head = head;
         }
+    }
+
+    pub(super) fn set_tracked_pos_and_head(
+        &mut self,
+        bot_id: i64,
+        pos: (i32, i32, i32),
+        head: i32,
+    ) {
+        if let Some(track) = self.tracked.get_mut(&bot_id) {
+            track.last_pos = Some(pos);
+            track.head = head;
+        }
+    }
+
+    pub(super) fn tracked_head(&self, bot_id: i64) -> i32 {
+        self.tracked.get(&bot_id).map_or(0, |t| t.head)
     }
 
     pub(super) fn set_tracked_head(&mut self, bot_id: i64, head: i32) {
@@ -213,6 +237,11 @@ impl BotVisibility {
     }
 
     #[cfg(test)]
+    pub(super) fn tracked_last_target(&self, bot_id: i64) -> Option<(i32, i32, i32)> {
+        self.tracked.get(&bot_id).and_then(|t| t.last_target)
+    }
+
+    #[cfg(test)]
     pub(super) fn insert_test_tracked(&mut self, bot_id: i64) {
         self.tracked.insert(
             bot_id,
@@ -224,6 +253,7 @@ impl BotVisibility {
                 head: 0,
                 cp: 0.0,
                 max_cp: 0.0,
+                last_geo_snap_epoch: 0,
             },
         );
     }
@@ -231,6 +261,25 @@ impl BotVisibility {
     #[cfg(test)]
     pub(super) fn insert_test_view(&mut self, bot_id: i64, view: BotActorView) {
         self.views.insert(bot_id, view);
+    }
+
+    #[cfg(test)]
+    pub(super) fn insert_test_retaliation(
+        &mut self,
+        bot_id: i64,
+        attacker_char_id: i64,
+        next_action_ms: u64,
+        expires_at_ms: u64,
+    ) {
+        self.retaliation.insert(
+            bot_id,
+            BotRetaliation {
+                attacker_char_id,
+                next_action_ms,
+                expires_at_ms,
+                pending: None,
+            },
+        );
     }
 
     pub(super) fn clear(&mut self) {
@@ -272,6 +321,7 @@ struct BotTrack {
     head: i32,
     cp: f64,
     max_cp: f64,
+    last_geo_snap_epoch: u32,
 }
 
 /// One bot's persisted inputs fetched in a single locked batch for view rebuild.
@@ -465,9 +515,12 @@ fn bot_wants_move(bot: &BotState) -> bool {
         && (bot.loc_x, bot.loc_y) != (bot.target_x, bot.target_y)
 }
 
+const BOT_ARRIVAL_STOP_RADIUS: f64 = 16.0;
+const COMPANION_MOVE_RETARGET_MIN_DIST: f64 = 24.0;
+
 /// Leg a bot is actively walking, or `None` when it stands at its target.
-/// `LivingWorld` walks to within 64 units of the target and keeps its leg
-/// timer alive, so treat that stop radius as arrived and close with StopMove.
+/// Treat `BOT_ARRIVAL_STOP_RADIUS` as arrived and close with StopMove without
+/// swallowing legitimate 17..64-unit legs.
 fn bot_move_leg(bot: &BotState) -> Option<(i32, i32, i32)> {
     if !bot_wants_move(bot) {
         return None;
@@ -478,11 +531,98 @@ fn bot_move_leg(bot: &BotState) -> Option<(i32, i32, i32)> {
             f64::from(bot.loc_y),
             f64::from(bot.target_x),
             f64::from(bot.target_y),
-        ) <= 64.0
+        ) <= BOT_ARRIVAL_STOP_RADIUS
     {
         return None;
     }
     Some((bot.target_x, bot.target_y, bot.target_z))
+}
+
+/// Immediately emits `MoveToLocation (0x01)` or `StopMove (0x47)` for a party
+/// companion follow step so viewers never wait for the 1 Hz visibility sync.
+pub(super) fn sync_companion_move_event(
+    state: &mut WorldState,
+    bot_id: i64,
+    event: super::CompanionMoveEvent,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    match event {
+        super::CompanionMoveEvent::None => {}
+        super::CompanionMoveEvent::Move {
+            from,
+            target,
+            pos,
+            head,
+        } => {
+            let (should_emit, orig) = match state
+                .sim
+                .living
+                .bot_visibility
+                .tracked
+                .get(&bot_id)
+            {
+                Some(t) => match t.last_target {
+                    None => (true, from),
+                    Some(prev) => {
+                        let moved_enough = flat_dist(
+                            f64::from(prev.0),
+                            f64::from(prev.1),
+                            f64::from(target.0),
+                            f64::from(target.1),
+                        ) >= COMPANION_MOVE_RETARGET_MIN_DIST
+                            || (i64::from(target.2) - i64::from(prev.2)).abs() >= 32;
+                        let reached_prev = prev != target
+                            && flat_dist(
+                                f64::from(from.0),
+                                f64::from(from.1),
+                                f64::from(prev.0),
+                                f64::from(prev.1),
+                            ) <= 16.0;
+                        // Already running on the client: use post-step `pos` so retargeting
+                        // doesn't jump backward by one tick step; when already at `prev`,
+                        // start the short catch-up leg from `from`.
+                        let orig = if reached_prev { from } else { pos };
+                        (moved_enough || reached_prev, orig)
+                    }
+                },
+                None => (false, from),
+            };
+            if should_emit {
+                let pkt = encode_move_to_location(
+                    bot_id as i32,
+                    target.0,
+                    target.1,
+                    target.2,
+                    orig.0,
+                    orig.1,
+                    orig.2,
+                );
+                broadcast_bot_packet_in_state(state, bot_id, &pkt, outbound);
+                state
+                    .sim
+                    .living
+                    .bot_visibility
+                    .set_tracked_pos_and_target(bot_id, pos, Some(target), head);
+            } else {
+                state
+                    .sim
+                    .living
+                    .bot_visibility
+                    .set_tracked_pos_and_head(bot_id, pos, head);
+            }
+        }
+        super::CompanionMoveEvent::Stop { pos, head } => {
+            if state.sim.living.bot_visibility.take_tracked_target(bot_id) {
+                let pkt = encode_stop_move(bot_id as i32, pos.0, pos.1, pos.2, head);
+                broadcast_bot_packet_in_state(state, bot_id, &pkt, outbound);
+            }
+            state
+                .sim
+                .living
+                .bot_visibility
+                .set_tracked_pos_and_head(bot_id, pos, head);
+        }
+    }
 }
 
 /// Re-implementation of the private `skills` helper: magic level rolls apply
@@ -1372,6 +1512,7 @@ pub(in crate::game_server) fn seed_bot_with_tracked_cp_for_test(
             head: 0,
             cp: tracked_cp,
             max_cp: tracked_cp,
+            last_geo_snap_epoch: 0,
         },
     );
 }
@@ -2077,13 +2218,66 @@ pub(super) fn apply_damage_to_bot(
         return hp_lost;
     }
     if attacker_playable {
-        notify_bot_attacked(state, bot_id, attacker_id);
+        notify_bot_attacked(state, bot_id, attacker_id, outbound);
     }
     hp_lost
 }
 
+/// Clears any in-flight PvE/living-world movement leg and tracked target on
+/// `bot_id`, optionally broadcasting `StopMove (0x47)` when the bot was moving.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn clear_bot_leg_and_stop(
+    state: &mut WorldState,
+    bot_id: i64,
+    x: i32,
+    y: i32,
+    z: i32,
+    head: i32,
+    epoch_now: u64,
+    emit_stop: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let mut had_moving_target = false;
+    if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
+        if pve.clear_last_move_target() {
+            had_moving_target = true;
+        }
+    }
+    if state.sim.living.bot_visibility.take_tracked_target(bot_id) {
+        had_moving_target = true;
+    }
+    // Always snap bot target and move timestamps to current position so
+    // sync_visible_bots never re-broadcasts a stale MoveToLocation (20 Hz oscillation)
+    // and LivingWorld never continues an abandoned PvE leg.
+    if let Some(&idx) = state.sim.living.by_id.get(&bot_id) {
+        if let Some(bot) = state.sim.living.bots.get_mut(idx) {
+            if (bot.target_x, bot.target_y, bot.target_z) != (x, y, z)
+                || bot.move_ends_ms > bot.move_started_ms
+                || !bot.route.is_empty()
+            {
+                bot.target_x = x;
+                bot.target_y = y;
+                bot.target_z = z;
+                bot.move_from = (x, y, z);
+                bot.move_started_ms = epoch_now as i64;
+                bot.move_ends_ms = epoch_now as i64;
+                bot.route.clear();
+            }
+        }
+    }
+    if emit_stop && had_moving_target {
+        let pkt = encode_stop_move(bot_id as i32, x, y, z, head);
+        broadcast_bot_packet_in_state(state, bot_id, &pkt, outbound);
+    }
+}
+
 /// Marks a bot as fighting back against a real player attacker.
-pub(super) fn notify_bot_attacked(state: &mut WorldState, bot_id: u32, attacker_player_id: u32) {
+pub(super) fn notify_bot_attacked(
+    state: &mut WorldState,
+    bot_id: u32,
+    attacker_player_id: u32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
     let bot_i64 = i64::from(bot_id);
     let attacker_i64 = i64::from(attacker_player_id);
     if !crate::game_server::arena::check_arena_interaction(state, attacker_player_id, bot_id).0 {
@@ -2129,6 +2323,23 @@ pub(super) fn notify_bot_attacked(state: &mut WorldState, bot_id: u32, attacker_
         });
     entry.attacker_char_id = attacker_i64;
     entry.expires_at_ms = epoch_now.saturating_add(BOT_RETALIATE_IDLE_MS);
+    let (bx, by, bz) = {
+        let b = &state.sim.living.bots[idx];
+        (b.loc_x, b.loc_y, b.loc_z)
+    };
+    let head = state
+        .sim
+        .living
+        .bot_visibility
+        .tracked
+        .get(&bot_i64)
+        .map_or(0, |t| t.head);
+    let alive = state
+        .hot_world
+        .get_entity(bot_id)
+        .map_or(!bot_dead, |e| (e.flags & FLAG_ALIVE) != 0);
+    clear_bot_leg_and_stop(state, bot_i64, bx, by, bz, head, epoch_now, alive, outbound);
+    state.sim.living.bot_visibility.pve.remove(&bot_i64);
 }
 
 /// Advances bot retaliations every tick. Bounded by the number of bots that
@@ -2905,12 +3116,21 @@ pub(super) fn sync_visible_bots(
                 head,
                 cp: if alive { max_cp } else { 0.0 },
                 max_cp,
+                last_geo_snap_epoch: bot.geo_snap_epoch,
             });
             changed = true;
             continue;
         }
         // Existing tracked bot: refresh position, vitals, flags and events.
-        let (last_target, last_pos, was_dead, mut head, mut cp, mut max_cp_tracked) = {
+        let (
+            last_target,
+            last_pos,
+            was_dead,
+            mut head,
+            mut cp,
+            mut max_cp_tracked,
+            last_geo_snap_epoch,
+        ) = {
             let track = &bot_visibility.tracked[&bot_id];
             (
                 track.last_target,
@@ -2919,6 +3139,7 @@ pub(super) fn sync_visible_bots(
                 track.head,
                 track.cp,
                 track.max_cp,
+                track.last_geo_snap_epoch,
             )
         };
         // Track max CP changes (level-up/class change) so the StatusUpdate and
@@ -3002,50 +3223,83 @@ pub(super) fn sync_visible_bots(
             cp = max_cp_tracked;
             changed = true;
         }
-        // Movement leg changes (MoveToLocation / StopMove).
-        let leg = bot_move_leg(bot);
-        if let Some(target) = leg.filter(|target| last_target != Some(*target)) {
-            let pkt = encode_move_to_location(
+        // Late geodata stand-point snap after the bot was already visible to
+        // viewers: emit TeleportToLocation (0x28) so clients never drift silently.
+        let geo_snapped = bot.geo_snap_epoch != last_geo_snap_epoch;
+        if geo_snapped && alive {
+            let tp_pkt = encode_teleport_to_location(
                 bot_id as i32,
-                target.0,
-                target.1,
-                target.2,
                 bot.loc_x,
                 bot.loc_y,
                 bot.loc_z,
+                false,
             );
-            broadcast_bot_packet(sessions, bot_id, &pkt, outbound);
-            head = compute_l2_heading(
-                f64::from(target.0 - bot.loc_x),
-                f64::from(target.1 - bot.loc_y),
-                head,
-            );
-            if let Some(track) = bot_visibility.tracked.get_mut(&bot_id) {
-                track.last_target = Some(target);
-                track.head = head;
-            }
-        } else if leg.is_none() && last_target.is_some() {
-            if !bot.dead {
-                // Close at the exact target when the bot reached it; otherwise
-                // stop where it stands (e.g. a merchant that never walks).
-                let at_target = bot.activity != "merchant"
-                    && bot.route.is_empty()
-                    && flat_dist(
-                        f64::from(bot.loc_x),
-                        f64::from(bot.loc_y),
-                        f64::from(bot.target_x),
-                        f64::from(bot.target_y),
-                    ) <= 64.0;
-                let (stop_x, stop_y, stop_z) = if at_target {
-                    (bot.target_x, bot.target_y, bot.target_z)
-                } else {
-                    (bot.loc_x, bot.loc_y, bot.loc_z)
-                };
-                let pkt = encode_stop_move(bot_id as i32, stop_x, stop_y, stop_z, head);
-                broadcast_bot_packet(sessions, bot_id, &pkt, outbound);
-            }
+            broadcast_bot_packet(sessions, bot_id, &tp_pkt, outbound);
             if let Some(track) = bot_visibility.tracked.get_mut(&bot_id) {
                 track.last_target = None;
+                track.last_geo_snap_epoch = bot.geo_snap_epoch;
+            }
+            if let Some(pve) = bot_visibility.pve.get_mut(&bot_id) {
+                pve.clear_route_and_move_target();
+            }
+            changed = true;
+        } else if geo_snapped {
+            if let Some(track) = bot_visibility.tracked.get_mut(&bot_id) {
+                track.last_geo_snap_epoch = bot.geo_snap_epoch;
+            }
+        }
+        // Movement leg changes (MoveToLocation / StopMove). Active PvE bots are
+        // driven exclusively by `hot_bot_combat`, and party companions are
+        // driven immediately by `sync_companion_move_event`, so do not override
+        // them with stale 1 Hz StopMove / retarget snaps.
+        let pve_owned = bot_visibility.is_pve_active(bot_id);
+        let companion_owned = bot.activity == "party_companion";
+        let eff_last_target = if geo_snapped { None } else { last_target };
+        let leg = bot_move_leg(bot);
+        if !pve_owned && !companion_owned {
+            if let Some(target) = leg.filter(|target| eff_last_target != Some(*target)) {
+                let pkt = encode_move_to_location(
+                    bot_id as i32,
+                    target.0,
+                    target.1,
+                    target.2,
+                    bot.loc_x,
+                    bot.loc_y,
+                    bot.loc_z,
+                );
+                broadcast_bot_packet(sessions, bot_id, &pkt, outbound);
+                head = compute_l2_heading(
+                    f64::from(target.0 - bot.loc_x),
+                    f64::from(target.1 - bot.loc_y),
+                    head,
+                );
+                if let Some(track) = bot_visibility.tracked.get_mut(&bot_id) {
+                    track.last_target = Some(target);
+                    track.head = head;
+                }
+            } else if leg.is_none() && eff_last_target.is_some() {
+                if !bot.dead {
+                    // Close at the exact target when the bot reached it; otherwise
+                    // stop where it stands (e.g. a merchant that never walks).
+                    let at_target = bot.activity != "merchant"
+                        && bot.route.is_empty()
+                        && flat_dist(
+                            f64::from(bot.loc_x),
+                            f64::from(bot.loc_y),
+                            f64::from(bot.target_x),
+                            f64::from(bot.target_y),
+                        ) <= BOT_ARRIVAL_STOP_RADIUS;
+                    let (stop_x, stop_y, stop_z) = if at_target {
+                        (bot.target_x, bot.target_y, bot.target_z)
+                    } else {
+                        (bot.loc_x, bot.loc_y, bot.loc_z)
+                    };
+                    let pkt = encode_stop_move(bot_id as i32, stop_x, stop_y, stop_z, head);
+                    broadcast_bot_packet(sessions, bot_id, &pkt, outbound);
+                }
+                if let Some(track) = bot_visibility.tracked.get_mut(&bot_id) {
+                    track.last_target = None;
+                }
             }
         }
         // Private store title/type changes (borrow cached store state; zero String clone when unchanged).
@@ -4441,6 +4695,7 @@ pub(super) fn on_bot_ask_for_team_up(
                 head: 0,
                 cp,
                 max_cp,
+                last_geo_snap_epoch: 0,
             },
         );
     }
@@ -4814,6 +5069,7 @@ pub(in crate::game_server) mod tests {
                 head: 0,
                 cp: max_cp,
                 max_cp,
+                last_geo_snap_epoch: 0,
             },
         );
         state
@@ -4839,7 +5095,7 @@ pub(in crate::game_server) mod tests {
         let world = LoadedWorldData::minimal_builtin();
         let mut state = empty_state(&world);
         add_tracked_bot(&mut state, &world, -71338 + 20, 258271, -3104, None);
-        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32);
+        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32, &mut Vec::new());
         // Fast-forward the retaliation delay.
         state
             .sim
@@ -4939,7 +5195,7 @@ pub(in crate::game_server) mod tests {
         };
         add_tracked_bot(&mut state, &world, -71338 + 50, 258271, -3104, Some(skill));
         let initial_mp = state.hot_world.get_entity(BOT_ID as u32).unwrap().mp;
-        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32);
+        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32, &mut Vec::new());
         state
             .sim
             .living
@@ -5223,7 +5479,7 @@ pub(in crate::game_server) mod tests {
                 .is_some_and(|s| s.magic),
             "tracked native mage bot should hold a derived magic skill"
         );
-        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32);
+        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32, &mut Vec::new());
         state
             .sim
             .living
@@ -5259,7 +5515,7 @@ pub(in crate::game_server) mod tests {
             -3104,
             Some(synthetic_magic_skill(100.0, 1000.0, 100.0)),
         );
-        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32);
+        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32, &mut Vec::new());
         state
             .sim
             .living
@@ -5373,7 +5629,7 @@ pub(in crate::game_server) mod tests {
             .insert(BOT_ID);
 
         // Player A starts the cast.
-        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32);
+        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32, &mut Vec::new());
         state
             .sim
             .living
@@ -5406,7 +5662,7 @@ pub(in crate::game_server) mod tests {
         assert!(pending.target_m_def > 0.0, "snapshotted target MDEF");
 
         // Player B steals aggro before the spell lands.
-        notify_bot_attacked(&mut state, BOT_ID as u32, SECOND_PLAYER_ID as u32);
+        notify_bot_attacked(&mut state, BOT_ID as u32, SECOND_PLAYER_ID as u32, &mut Vec::new());
         {
             let entry = state
                 .sim
@@ -6937,7 +7193,7 @@ pub(in crate::game_server) mod tests {
                 hit < 0.2 && crit * 1000.0 < bot_stats.crit_rate
             })
             .expect("deterministic bot melee crit seed");
-        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32);
+        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32, &mut Vec::new());
         state
             .sim
             .living
@@ -7067,7 +7323,7 @@ pub(in crate::game_server) mod tests {
                     hit < 0.2 && crit * 1000.0 < bot_stats.crit_rate
                 })
                 .expect("deterministic bot melee crit seed");
-            notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32);
+            notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32, &mut Vec::new());
             state
                 .sim
                 .living
@@ -7219,7 +7475,7 @@ pub(in crate::game_server) mod tests {
                     roll > 0.85 && roll < day_chance
                 })
                 .expect("deterministic day-and-night hit seed");
-            notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32);
+            notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32, &mut Vec::new());
             state
                 .sim
                 .living
@@ -7329,7 +7585,7 @@ pub(in crate::game_server) mod tests {
                 )
             };
             let rate = l2_hot_combat_core::magic_critical_rate(mult, 0.0, wit, armed);
-            notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32);
+            notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32, &mut Vec::new());
             state
                 .sim
                 .living
@@ -7641,7 +7897,7 @@ pub(in crate::game_server) mod tests {
             .view
             .combat;
         let player_combat = state.sessions.get(&1).unwrap().actor.as_ref().unwrap().combat;
-        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32);
+        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32, &mut Vec::new());
         state
             .sim
             .living
@@ -7718,7 +7974,7 @@ pub(in crate::game_server) mod tests {
             .view
             .combat;
         let player_combat = state.sessions.get(&1).unwrap().actor.as_ref().unwrap().combat;
-        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32);
+        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32, &mut Vec::new());
         state
             .sim
             .living
@@ -8498,7 +8754,7 @@ pub(in crate::game_server) mod tests {
                 a.combat.shield_def_angle = shield_def_angle;
             }
             assert!(state.hot_world.set_vitals(PLAYER_ID as u32, 100_000.0, 100_000.0, 200.0, 200.0, 0.0, 0.0));
-            notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32);
+            notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32, &mut Vec::new());
             state.sim.living.bot_visibility.retaliation.get_mut(&BOT_ID).unwrap().next_action_ms = 0;
             // Find a seed that hits (no miss), does not crit, and succeeds normal shield block (not perfect).
             let seed = (1u64..100_000)
@@ -8835,5 +9091,1652 @@ pub(in crate::game_server) mod tests {
             ),
             (0, 0, 0, 0, 0)
         );
+    }
+
+    fn decode_char_info_wire(pkt: &[u8]) -> (i32, i32, i32, i32, i32, i32, f64, u8, u8) {
+        let mut r = PacketReader::new(pkt);
+        let x = r.read_d().expect("ci x");
+        let y = r.read_d().expect("ci y");
+        let z = r.read_d().expect("ci z");
+        let _boat = r.read_d().expect("ci boat");
+        let actor_id = r.read_d().expect("ci actor_id");
+        let _name = r.read_s().expect("ci name");
+        let _race = r.read_d().expect("ci race");
+        let _sex = r.read_d().expect("ci sex");
+        let _class_id = r.read_d().expect("ci class_id");
+        for _ in 0..17 {
+            let _ = r.read_d().expect("ci paperdoll/stats");
+        }
+        let base_run = r.read_d().expect("ci run");
+        let base_walk = r.read_d().expect("ci walk");
+        for _ in 0..6 {
+            let _ = r.read_d().expect("ci extra speeds");
+        }
+        let move_mult = r.read_f().expect("ci move_mult");
+        for _ in 0..3 {
+            let _ = r.read_f().expect("ci floats");
+        }
+        for _ in 0..3 {
+            let _ = r.read_d().expect("ci appearance");
+        }
+        let _title = r.read_s().expect("ci title");
+        for _ in 0..5 {
+            let _ = r.read_d().expect("ci clan/pad");
+        }
+        let standing = r.read_c().expect("ci standing");
+        let running = r.read_c().expect("ci running");
+        (actor_id, x, y, z, base_run, base_walk, move_mult, standing, running)
+    }
+
+    fn decode_move_wire(pkt: &[u8]) -> (i32, (i32, i32, i32), (i32, i32, i32)) {
+        assert!(pkt.len() >= 29, "MoveToLocation (0x01) must carry at least 29 bytes, got {}", pkt.len());
+        assert_eq!(pkt[0], 0x01);
+        let obj_id = i32::from_le_bytes(pkt[1..5].try_into().unwrap());
+        let dst_x = i32::from_le_bytes(pkt[5..9].try_into().unwrap());
+        let dst_y = i32::from_le_bytes(pkt[9..13].try_into().unwrap());
+        let dst_z = i32::from_le_bytes(pkt[13..17].try_into().unwrap());
+        let orig_x = i32::from_le_bytes(pkt[17..21].try_into().unwrap());
+        let orig_y = i32::from_le_bytes(pkt[21..25].try_into().unwrap());
+        let orig_z = i32::from_le_bytes(pkt[25..29].try_into().unwrap());
+        (obj_id, (dst_x, dst_y, dst_z), (orig_x, orig_y, orig_z))
+    }
+
+    #[derive(Clone, Copy)]
+    struct ClientBotModel {
+        x: f64,
+        y: f64,
+        z: f64,
+        dst: Option<(f64, f64, f64)>,
+        eff_speed: f64,
+        last_ms: u64,
+    }
+
+    impl ClientBotModel {
+        fn advance_to(&mut self, now_ms: u64) {
+            if now_ms <= self.last_ms {
+                return;
+            }
+            let dt = (now_ms - self.last_ms) as f64 / 1_000.0;
+            self.last_ms = now_ms;
+            if let Some((tx, ty, tz)) = self.dst {
+                let dx = tx - self.x;
+                let dy = ty - self.y;
+                let dist = dx.hypot(dy);
+                let step = self.eff_speed * dt;
+                if dist <= step || dist < 1e-6 {
+                    self.x = tx;
+                    self.y = ty;
+                    self.z = tz;
+                    self.dst = None;
+                } else {
+                    let t = step / dist;
+                    self.x += dx * t;
+                    self.y += dy * t;
+                    self.z += (tz - self.z) * t;
+                }
+            }
+        }
+    }
+
+    fn run_bot_movement_trace_common(
+        world: &LoadedWorldData,
+        store: &Arc<Mutex<WorldStore>>,
+        class_id: u32,
+        race: i32,
+        bx: i32,
+        by: i32,
+        bz: i32,
+        activity: &str,
+    ) -> (WorldState, ClientBotModel) {
+        let mut state = empty_state(world);
+        state.sim.manual_now_ms = Some(1_000);
+        state.sim.epoch_origin_ms = 1_000_000;
+        let _ = state
+            .hot_world
+            .set_position(PLAYER_ID as u32, bx as f32, (by + 120) as f32, bz as f32);
+        state.aoi_grid.upsert(PLAYER_ID as u32, f64::from(bx), f64::from(by + 120));
+        let mut bot = make_test_bot(world, class_id, bx, by, bz);
+        bot.race = race;
+        bot.activity = activity.to_string();
+        bot.phase = "hot".to_string();
+        bot.next_resolve_ms = i64::MAX;
+        bot.next_ambient_move_ms = i64::MAX;
+        state.sim.living.initialized = true;
+        state.sim.living.next_wave_ms = i64::MAX;
+        state.sim.living.next_persist_ms = i64::MAX;
+        state.sim.living.next_party_ms = i64::MAX;
+        state.sim.living.next_clan_review_ms = i64::MAX;
+        state.sim.living.next_raid_review_ms = i64::MAX;
+        state.sim.living.next_siege_tick_ms = i64::MAX;
+        state.sim.living.next_market_ms = i64::MAX;
+        state.sim.living.bots.push(bot);
+        state.sim.living.by_id.insert(BOT_ID, 0);
+
+        let mut init_out = Vec::new();
+        let init_epoch = state.epoch_now_ms() as u64;
+        sync_visible_bots(world, store, &mut state, init_epoch, 3200.0, &mut init_out);
+        crate::game_server::aoi::refresh_all_aoi(&mut state, 3200.0, true, &mut init_out);
+        let init_pkts = packets(&init_out);
+        let ci_pkts: Vec<&Vec<u8>> = init_pkts
+            .iter()
+            .filter(|p| p.first().copied() == Some(0x03))
+            .collect();
+        assert_eq!(ci_pkts.len(), 1, "expected exactly 1 CharInfo on arrival");
+        let (actor_id, cx, cy, cz, base_run, base_walk, move_mult, standing, running) =
+            decode_char_info_wire(ci_pkts[0]);
+        assert_eq!(actor_id, BOT_ID as i32);
+        assert_eq!((cx, cy, cz), (bx, by, bz));
+        assert_eq!(standing, 1);
+        assert_eq!(running, 1);
+        let eff_speed = f64::from(base_run) * move_mult;
+        println!(
+            "[DIAG] arrival CharInfo class={class_id} pos=({cx},{cy},{cz}) base_run={base_run} base_walk={base_walk} move_mult={move_mult:.4} eff_speed={eff_speed:.2} running={running}"
+        );
+        let client = ClientBotModel {
+            x: f64::from(cx),
+            y: f64::from(cy),
+            z: f64::from(cz),
+            dst: None,
+            eff_speed,
+            last_ms: state.now_ms(),
+        };
+        (state, client)
+    }
+
+    struct RemoveDirOnDrop(std::path::PathBuf);
+
+    impl Drop for RemoveDirOnDrop {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn bot_movement_snapping_packet_trace_diag() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 data");
+        let (dir, store) = temp_store("wave14_move_diag");
+        let _dir_guard = RemoveDirOnDrop(dir);
+        let mut failures: Vec<String> = Vec::new();
+
+        // Scenario A: Hot PvE bot (Elven Fighter, class 18, base_run=125) approaching a mob
+        // 700u east in a non-peace zone while the mob drifts slightly east (+8u every 200ms after t=1200ms).
+        {
+            let (bx, by, bz) = (120_000, 120_000, -3_000);
+            assert!(
+                !world.zones.is_in_peace_zone(f64::from(bx), f64::from(by), Some(bz)),
+                "Scenario A must be outside peace zone"
+            );
+            let (mut state, mut client) =
+                run_bot_movement_trace_common(&world, &store, 18, 1, bx, by, bz, "hunting");
+            let monster_tmpl = world
+                .npc_templates
+                .values()
+                .find(|t| {
+                    t.kind == "Monster"
+                        && t.level >= 1
+                        && t.level <= 8
+                        && t.is_attackable()
+                        && t.is_killable()
+                        && !t.raid_boss
+                        && !l2_hot_world_core::aggro_rules::is_town_guard(&t.kind, &t.name, None)
+                })
+                .cloned()
+                .expect("real Lv1-8 monster template");
+            println!(
+                "[DIAG][A] spawned mob={} lv={} at ({},{},{})",
+                monster_tmpl.name, monster_tmpl.level, bx + 700, by, bz
+            );
+            let mob_id = 1_000_991u32;
+            let initial_mob_x = (bx + 700) as f32;
+            let mut mob_x = initial_mob_x;
+            state.npc_world.npcs.insert(
+                mob_id,
+                crate::game_server::npc_world::NpcInstance {
+                    id: mob_id,
+                    template: monster_tmpl,
+                    blueprint: None,
+                    head: 0,
+                    dead: false,
+                    state_run: false,
+                    state_attack: false,
+                    show_summon_animation: false,
+                    combat: None,
+                    spoil: None,
+                    sown: None,
+                    home_x: mob_x as i32,
+                    home_y: by,
+                    home_z: bz,
+                },
+            );
+            let _ = state.hot_world.upsert_entity(EntitySpec {
+                entity_id: mob_id,
+                flags: FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
+                hp: 5000.0,
+                max_hp: 5000.0,
+                mp: 50.0,
+                max_mp: 50.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: mob_x,
+                y: by as f32,
+                z: bz as f32,
+                move_speed: 120.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            });
+            state.aoi_grid.upsert(mob_id, f64::from(mob_x), f64::from(by));
+
+            let mut char_info_resends = 0usize;
+            let mut move_count = 0usize;
+            let mut mid_stride_stops = 0usize;
+            let mut max_snap = 0.0f64;
+            let mut last_sync_ms = state.now_ms();
+            // Run Scenario A for 6s so we capture the initial approach, 1 Hz sync StopMove,
+            // and subsequent snap/spam when the mob shifts slightly.
+            for step in 1..=120u64 {
+                let now = 1_000 + step * 50;
+                state.sim.manual_now_ms = Some(now);
+                if now >= 2_200 && now % 200 == 0 {
+                    mob_x += 8.0;
+                    let _ = state.hot_world.set_position(mob_id, mob_x, by as f32, bz as f32);
+                    state.aoi_grid.upsert(mob_id, f64::from(mob_x), f64::from(by));
+                }
+                let mut out = Vec::new();
+                tick_bot_combat_with_stats(&world, &store, &mut state, &mut out);
+                if now - last_sync_ms >= 1_000 {
+                    last_sync_ms = now;
+                    let sync_epoch = state.epoch_now_ms() as u64;
+                    sync_visible_bots(
+                        &world,
+                        &store,
+                        &mut state,
+                        sync_epoch,
+                        3200.0,
+                        &mut out,
+                    );
+                }
+                client.advance_to(now);
+                let srv = (state.sim.living.bots[0].loc_x, state.sim.living.bots[0].loc_y);
+                for pkt in packets(&out) {
+                    match pkt.first().copied() {
+                        Some(0x03) => {
+                            let (id, ..) = decode_char_info_wire(&pkt);
+                            if id == BOT_ID as i32 {
+                                char_info_resends += 1;
+                            }
+                        }
+                        Some(0x01) => {
+                            let (id, dst, orig) = decode_move_wire(&pkt);
+                            if id != BOT_ID as i32 {
+                                continue;
+                            }
+                            move_count += 1;
+                            let snap = (f64::from(orig.0) - client.x).hypot(f64::from(orig.1) - client.y);
+                            max_snap = max_snap.max(snap);
+                            println!(
+                                "[DIAG][A] t={now}ms MoveToLocation orig={orig:?} dst={dst:?} client=({:.1},{:.1}) srv={srv:?} snap={snap:.1}",
+                                client.x, client.y
+                            );
+                            client.x = f64::from(orig.0);
+                            client.y = f64::from(orig.1);
+                            client.z = f64::from(orig.2);
+                            client.dst = Some((f64::from(dst.0), f64::from(dst.1), f64::from(dst.2)));
+                        }
+                        Some(0x47) => {
+                            let mut r = PacketReader::new(&pkt);
+                            let id = r.read_d().unwrap();
+                            if id != BOT_ID as i32 {
+                                continue;
+                            }
+                            let sx = r.read_d().unwrap();
+                            let sy = r.read_d().unwrap();
+                            let sz = r.read_d().unwrap();
+                            let rem_to_mob = (f64::from(mob_x) - f64::from(sx)).hypot(f64::from(by - sy));
+                            let snap = (f64::from(sx) - client.x).hypot(f64::from(sy) - client.y);
+                            max_snap = max_snap.max(snap);
+                            if rem_to_mob > 120.0 {
+                                mid_stride_stops += 1;
+                            }
+                            println!(
+                                "[DIAG][A] t={now}ms StopMove ({sx},{sy},{sz}) rem_to_mob={rem_to_mob:.1} client=({:.1},{:.1}) srv={srv:?} snap={snap:.1}",
+                                client.x, client.y
+                            );
+                            client.x = f64::from(sx);
+                            client.y = f64::from(sy);
+                            client.z = f64::from(sz);
+                            client.dst = None;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            let start_dist = (f64::from(initial_mob_x) - f64::from(bx)).hypot(0.0);
+            let end_bot_x = state.sim.living.bots[0].loc_x;
+            let end_bot_y = state.sim.living.bots[0].loc_y;
+            let end_dist = (f64::from(mob_x) - f64::from(end_bot_x)).hypot(f64::from(by - end_bot_y));
+            println!(
+                "[DIAG][A] SUMMARY char_info_resends={char_info_resends} move_count={move_count} mid_stride_stops={mid_stride_stops} max_snap={max_snap:.1} start_dist={start_dist:.1} end_dist={end_dist:.1} bot_dx={}",
+                end_bot_x - bx
+            );
+            if char_info_resends > 0 {
+                failures.push(format!("A: CharInfo resent {char_info_resends} times"));
+            }
+            if mid_stride_stops > 0 {
+                failures.push(format!("A: {mid_stride_stops} bogus mid-stride StopMove packets"));
+            }
+            if max_snap > 10.0 {
+                failures.push(format!("A: max_snap={max_snap:.1} > 10u"));
+            }
+            // Over 6s the mob shifts +200u east; with a 32u retarget threshold that is
+            // 1 initial MoveToLocation + ~6 retargets (prove both initial movement and
+            // mid-stride retargeting happened while capping spam at <= 8).
+            if !(2..=8).contains(&move_count) {
+                failures.push(format!(
+                    "A: expected 2 <= move_count <= 8 (initial + retargets), got {move_count}"
+                ));
+            }
+            if end_bot_x <= bx + 400 || end_dist >= start_dist - 300.0 {
+                failures.push(format!(
+                    "A: bot did not close distance to drifting mob (bot_dx={}, start_dist={start_dist:.1}, end_dist={end_dist:.1})",
+                    end_bot_x - bx
+                ));
+            }
+        }
+
+        // Scenario B: Party companion (Elven Fighter, class 18, base_run=125) following a moving player.
+        {
+            let (bx, by, bz) = (120_000, 120_000, -3_000);
+            let (mut state, mut client) =
+                run_bot_movement_trace_common(&world, &store, 18, 1, bx, by, bz, "hunting");
+            state.sessions.get_mut(&1).unwrap().known_bots.insert(BOT_ID);
+            let epoch_now = state.epoch_now_ms();
+            crate::game_server::bots::activate_party_companion(&mut state.sim.living, BOT_ID, epoch_now);
+            let pid = state
+                .sim
+                .parties
+                .insert_test_party(PLAYER_ID, 0, &[(PLAYER_ID, "Tester"), (BOT_ID, "TestBot")]);
+            state.sim.living.bots[0].party_id = Some(pid.to_string());
+            let mut px = (bx + 260) as f32;
+            let _ = state.hot_world.set_position(PLAYER_ID as u32, px, by as f32, bz as f32);
+            state.aoi_grid.upsert(PLAYER_ID as u32, f64::from(px), f64::from(by));
+
+            let mut first_move_delay_ms: Option<u64> = None;
+            let mut max_snap = 0.0f64;
+            let mut move_count = 0usize;
+            let mut last_sync_ms = state.now_ms();
+            let t0 = state.now_ms();
+            for step in 1..=50u64 {
+                let now = t0 + step * 50;
+                state.sim.manual_now_ms = Some(now);
+                px += 6.25; // 125 u/s
+                let _ = state.hot_world.set_position(PLAYER_ID as u32, px, by as f32, bz as f32);
+                state.aoi_grid.upsert(PLAYER_ID as u32, f64::from(px), f64::from(by));
+                let mut out = Vec::new();
+                crate::game_server::party::tick_party(&mut state, now, &mut out);
+                if now - last_sync_ms >= 1_000 {
+                    last_sync_ms = now;
+                    let sync_epoch = state.epoch_now_ms() as u64;
+                    sync_visible_bots(
+                        &world,
+                        &store,
+                        &mut state,
+                        sync_epoch,
+                        3200.0,
+                        &mut out,
+                    );
+                }
+                client.advance_to(now);
+                let srv = (state.sim.living.bots[0].loc_x, state.sim.living.bots[0].loc_y);
+                for pkt in packets(&out) {
+                    match pkt.first().copied() {
+                        Some(0x01) => {
+                            let (id, dst, orig) = decode_move_wire(&pkt);
+                            if id != BOT_ID as i32 {
+                                continue;
+                            }
+                            if first_move_delay_ms.is_none() {
+                                first_move_delay_ms = Some(now - t0);
+                            }
+                            move_count += 1;
+                            let snap = (f64::from(orig.0) - client.x).hypot(f64::from(orig.1) - client.y);
+                            max_snap = max_snap.max(snap);
+                            println!(
+                                "[DIAG][B] t={now}ms MoveToLocation orig={orig:?} dst={dst:?} player=({px:.0},{by}) client=({:.1},{:.1}) srv={srv:?} snap={snap:.1}",
+                                client.x, client.y
+                            );
+                            client.x = f64::from(orig.0);
+                            client.y = f64::from(orig.1);
+                            client.z = f64::from(orig.2);
+                            client.dst = Some((f64::from(dst.0), f64::from(dst.1), f64::from(dst.2)));
+                        }
+                        Some(0x47) => {
+                            let mut r = PacketReader::new(&pkt);
+                            if r.read_d().unwrap() != BOT_ID as i32 {
+                                continue;
+                            }
+                            let sx = r.read_d().unwrap();
+                            let sy = r.read_d().unwrap();
+                            let sz = r.read_d().unwrap();
+                            let snap = (f64::from(sx) - client.x).hypot(f64::from(sy) - client.y);
+                            max_snap = max_snap.max(snap);
+                            println!(
+                                "[DIAG][B] t={now}ms StopMove ({sx},{sy},{sz}) client=({:.1},{:.1}) srv={srv:?} snap={snap:.1}",
+                                client.x, client.y
+                            );
+                            client.x = f64::from(sx);
+                            client.y = f64::from(sy);
+                            client.z = f64::from(sz);
+                            client.dst = None;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            println!(
+                "[DIAG][B] SUMMARY first_move_delay_ms={first_move_delay_ms:?} move_count={move_count} max_snap={max_snap:.1}"
+            );
+            if first_move_delay_ms.unwrap_or(u64::MAX) > 150 {
+                failures.push(format!("B: first MoveToLocation delayed {first_move_delay_ms:?}ms > 150ms"));
+            }
+            if max_snap > 10.0 {
+                failures.push(format!("B: max_snap={max_snap:.1} > 10u"));
+            }
+        }
+
+        // Scenario C: Hot living-world road bot speed parity (Elven Fighter run_speed=125,
+        // plus short 80u leg and buffed 160 u/s leg).
+        for (label, class_id, race, dist_x) in [
+            ("ef_600", 18u32, 1i32, 600i32),
+            ("hf_600", 0u32, 0i32, 600i32),
+            ("ef_80_short", 18u32, 1i32, 80i32),
+        ] {
+            let (bx, by, bz) = (120_000, 120_000, -3_000);
+            let (mut state, mut client) =
+                run_bot_movement_trace_common(&world, &store, class_id, race, bx, by, bz, "idle");
+            {
+                let bot = &mut state.sim.living.bots[0];
+                bot.target_x = bx + dist_x;
+                bot.target_y = by;
+                bot.target_z = bz;
+            }
+            let cfg = state.sim.config.clone();
+            let t0 = state.epoch_now_ms();
+            let players = vec![(PLAYER_ID, f64::from(bx), f64::from(by + 120))];
+            let mut empty_sieges = Vec::new();
+            let mut empty_cleared = Vec::new();
+            let mut empty_wars = std::collections::HashSet::new();
+            state.sim.living.tick_with_sieges(
+                &world,
+                &cfg,
+                &store,
+                t0,
+                &players,
+                &mut empty_sieges,
+                &mut empty_cleared,
+                &[],
+                &mut empty_wars,
+            );
+            let leg_ms = state.sim.living.bots[0].move_ends_ms - state.sim.living.bots[0].move_started_ms;
+            let srv_speed = f64::from(dist_x) / (leg_ms.max(1) as f64 / 1_000.0);
+            let ratio = srv_speed / client.eff_speed;
+            let expected_ms = f64::from(dist_x) / client.eff_speed * 1_000.0;
+            let drift_at_end = (client.eff_speed - srv_speed).abs() * (expected_ms / 1_000.0);
+            let mut out = Vec::new();
+            sync_visible_bots(&world, &store, &mut state, t0 as u64, 3200.0, &mut out);
+            client.dst = Some((f64::from(bx + dist_x), f64::from(by), f64::from(bz)));
+            println!(
+                "[DIAG][C:{label}] dist={dist_x} leg_ms={leg_ms} expected_ms={expected_ms:.0} srv_speed={srv_speed:.2} client_eff_speed={:.2} ratio={ratio:.3} end_drift={drift_at_end:.1}u",
+                client.eff_speed
+            );
+            if (ratio - 1.0).abs() > 0.03 {
+                failures.push(format!("C:{label}: speed mismatch srv={srv_speed:.2} client={:.2} ratio={ratio:.3}", client.eff_speed));
+            }
+        }
+
+        // Scenario D: Late needs_geo_snap while bot is already tracked must emit
+        // TeleportToLocation (0x28) and clear any active PvE last_move_target.
+        {
+            let (bx, by, bz) = (120_000, 120_000, -3_000);
+            let (mut state, _) =
+                run_bot_movement_trace_common(&world, &store, 18, 1, bx, by, bz, "hunting");
+            {
+                let mut pve = super::super::hot_bot_combat::BotPveState::default();
+                pve.target_npc_id = Some(1_000_991);
+                pve.set_test_last_move_target(Some((bx + 300, by, bz)));
+                pve.set_test_route(vec![(bx + 150, by, bz), (bx + 300, by, bz)], 1);
+                state.sim.living.bot_visibility.pve.insert(BOT_ID, pve);
+                state.sim.living.bot_visibility.set_tracked_pos_and_target(
+                    BOT_ID,
+                    (bx, by, bz),
+                    Some((bx + 300, by, bz)),
+                    0,
+                );
+                let bot = &mut state.sim.living.bots[0];
+                bot.loc_x = bx + 160;
+                bot.loc_y = by;
+                bot.loc_z = bz + 24;
+                bot.target_x = bx + 160;
+                bot.target_y = by;
+                bot.target_z = bz + 24;
+                bot.geo_snap_epoch = bot.geo_snap_epoch.wrapping_add(1);
+            }
+            let mut out = Vec::new();
+            let snap_epoch = state.epoch_now_ms() as u64;
+            sync_visible_bots(
+                &world,
+                &store,
+                &mut state,
+                snap_epoch,
+                3200.0,
+                &mut out,
+            );
+            let out_pkts = packets(&out);
+            let tp_pkts: Vec<&Vec<u8>> = out_pkts
+                .iter()
+                .filter(|p| p.first().copied() == Some(0x28))
+                .collect();
+            let expected_tp = (BOT_ID as i32, bx + 160, by, bz + 24, 0);
+            let tp_decoded = if tp_pkts.len() == 1 {
+                let mut r = PacketReader::new(tp_pkts[0]);
+                let fields = (
+                    r.read_d().unwrap(),
+                    r.read_d().unwrap(),
+                    r.read_d().unwrap(),
+                    r.read_d().unwrap(),
+                    r.read_d().unwrap(),
+                );
+                let wire_ok = tp_pkts[0].len() == 32
+                    && r.remaining() == 11
+                    && r.read_b(11).unwrap().iter().all(|&b| b == 0);
+                Some((fields, wire_ok))
+            } else {
+                None
+            };
+            let track_target_cleared = state
+                .sim
+                .living
+                .bot_visibility
+                .tracked
+                .get(&BOT_ID)
+                .is_some_and(|t| t.last_target.is_none());
+            let pve_target_cleared = state
+                .sim
+                .living
+                .bot_visibility
+                .pve
+                .get(&BOT_ID)
+                .is_some_and(|p| p.test_last_move_target().is_none());
+            let pve_route_cleared = state
+                .sim
+                .living
+                .bot_visibility
+                .pve
+                .get(&BOT_ID)
+                .is_some_and(|p| p.test_route_empty());
+            println!(
+                "[DIAG][D] late geo_snap_epoch bump tp_count={} decoded={tp_decoded:?} track_target_cleared={track_target_cleared} pve_target_cleared={pve_target_cleared} pve_route_cleared={pve_route_cleared}",
+                tp_pkts.len()
+            );
+            if tp_decoded != Some((expected_tp, true))
+                || !track_target_cleared
+                || !pve_target_cleared
+                || !pve_route_cleared
+            {
+                failures.push(format!(
+                    "D: expected TeleportToLocation(0x28)={expected_tp:?} (32B, zero pad), track_target_cleared=true, pve_target_cleared=true, pve_route_cleared=true; got count={} decoded={tp_decoded:?} track_cleared={track_target_cleared} pve_cleared={pve_target_cleared} pve_route_cleared={pve_route_cleared}",
+                    tp_pkts.len()
+                ));
+            }
+        }
+
+        // Scenario E: Regression — melee bot chasing a mob that shifts +20u (< 32u threshold)
+        // away and stops must retarget on arrival at `prev` and close into engage range
+        // without stalling or blacklisting.
+        {
+            let (bx, by, bz) = (120_000, 120_000, -3_000);
+            let (mut state, _) =
+                run_bot_movement_trace_common(&world, &store, 18, 1, bx, by, bz, "hunting");
+            let monster_tmpl = world
+                .npc_templates
+                .values()
+                .find(|t| {
+                    t.kind == "Monster"
+                        && t.level >= 1
+                        && t.level <= 8
+                        && t.is_attackable()
+                        && t.is_killable()
+                        && !t.raid_boss
+                        && !l2_hot_world_core::aggro_rules::is_town_guard(&t.kind, &t.name, None)
+                })
+                .cloned()
+                .expect("real Lv1-8 monster template");
+            let mob_id = 1_000_992u32;
+            let mut mob_x = (bx + 250) as f32;
+            state.npc_world.npcs.insert(
+                mob_id,
+                crate::game_server::npc_world::NpcInstance {
+                    id: mob_id,
+                    template: monster_tmpl,
+                    blueprint: None,
+                    head: 0,
+                    dead: false,
+                    state_run: false,
+                    state_attack: false,
+                    show_summon_animation: false,
+                    combat: None,
+                    spoil: None,
+                    sown: None,
+                    home_x: mob_x as i32,
+                    home_y: by,
+                    home_z: bz,
+                },
+            );
+            let _ = state.hot_world.upsert_entity(EntitySpec {
+                entity_id: mob_id,
+                flags: FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
+                hp: 5000.0,
+                max_hp: 5000.0,
+                mp: 50.0,
+                max_mp: 50.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: mob_x,
+                y: by as f32,
+                z: bz as f32,
+                move_speed: 120.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            });
+            state.aoi_grid.upsert(mob_id, f64::from(mob_x), f64::from(by));
+            let mut engaged = false;
+            for step in 1..=80u64 {
+                let now = 1_000 + step * 50;
+                state.sim.manual_now_ms = Some(now);
+                // Shift mob +20u (< 32u retarget threshold) once and stop.
+                if step == 6 {
+                    mob_x += 20.0;
+                    let _ = state.hot_world.set_position(mob_id, mob_x, by as f32, bz as f32);
+                    state.aoi_grid.upsert(mob_id, f64::from(mob_x), f64::from(by));
+                }
+                let mut out = Vec::new();
+                tick_bot_combat_with_stats(&world, &store, &mut state, &mut out);
+                if packets(&out)
+                    .iter()
+                    .any(|p| p.first().copied() == Some(0x05))
+                {
+                    engaged = true;
+                    break;
+                }
+            }
+            let bot_x = state.sim.living.bots[0].loc_x;
+            println!(
+                "[DIAG][E] +20u mob shift engaged={engaged} bot_x={bot_x} mob_x={mob_x:.0}"
+            );
+            if !engaged {
+                failures.push(format!(
+                    "E: melee bot stalled on +20u mob shift (bot_x={bot_x}, mob_x={mob_x:.0})"
+                ));
+            }
+        }
+
+        // Scenario F: Dead companion returns None (no StopMove on dead bot), and
+        // companion < 24u leader shift catches up smoothly without a large StopMove snap.
+        {
+            let (bx, by, bz) = (120_000, 120_000, -3_000);
+            let (mut state, _) =
+                run_bot_movement_trace_common(&world, &store, 18, 1, bx, by, bz, "hunting");
+            state.sessions.get_mut(&1).unwrap().known_bots.insert(BOT_ID);
+            let epoch_now = state.epoch_now_ms();
+            crate::game_server::bots::activate_party_companion(&mut state.sim.living, BOT_ID, epoch_now);
+            let pid = state
+                .sim
+                .parties
+                .insert_test_party(PLAYER_ID, 0, &[(PLAYER_ID, "Tester"), (BOT_ID, "TestBot")]);
+            state.sim.living.bots[0].party_id = Some(pid.to_string());
+            state.sim.living.bots[0].dead = true;
+            state
+                .sim
+                .living
+                .bot_visibility
+                .set_tracked_pos_and_target(BOT_ID, (bx, by, bz), Some((bx + 200, by, bz)), 0);
+            let mut out = Vec::new();
+            let f_now = state.now_ms() + 50;
+            crate::game_server::party::tick_party(&mut state, f_now, &mut out);
+            let dead_stop = packets(&out)
+                .iter()
+                .filter(|p| p.first().copied() == Some(0x47))
+                .count();
+            let dead_target_left = state.sim.living.bot_visibility.tracked[&BOT_ID]
+                .last_target
+                .is_some();
+            println!(
+                "[DIAG][F] dead companion StopMove={dead_stop} target_left={dead_target_left}"
+            );
+            if dead_stop != 0 || dead_target_left {
+                failures.push(format!(
+                    "F: dead companion emitted StopMove={dead_stop} target_left={dead_target_left}"
+                ));
+            }
+            // Sub-case F2: when a companion reaches `prev` while the target shifted
+            // < 24u (e.g. short waypoint or tight stop radius), `sync_companion_move_event`
+            // emits the catch-up MoveToLocation starting from `from` instead of waiting
+            // for a large StopMove snap.
+            state.sim.living.bots[0].dead = false;
+            state
+                .sim
+                .living
+                .bot_visibility
+                .set_tracked_pos_and_target(BOT_ID, (bx + 150, by, bz), Some((bx + 150, by, bz)), 0);
+            let mut out2 = Vec::new();
+            sync_companion_move_event(
+                &mut state,
+                BOT_ID,
+                super::super::CompanionMoveEvent::Move {
+                    from: (bx + 150, by, bz),
+                    target: (bx + 168, by, bz),
+                    pos: (bx + 157, by, bz),
+                    head: 0,
+                },
+                &mut out2,
+            );
+            let f2_moves = packets(&out2)
+                .iter()
+                .filter(|p| p.first().copied() == Some(0x01))
+                .map(|p| decode_move_wire(p))
+                .collect::<Vec<_>>();
+            println!("[DIAG][F2] <24u shift catch-up moves={f2_moves:?}");
+            if f2_moves.len() != 1
+                || f2_moves[0].1 != (bx + 168, by, bz)
+                || f2_moves[0].2 != (bx + 150, by, bz)
+            {
+                failures.push(format!(
+                    "F2: expected 1 catch-up MoveToLocation orig=({}, {by}, {bz}) dst=({}, {by}, {bz}), got {f2_moves:?}",
+                    bx + 150,
+                    bx + 168
+                ));
+            }
+        }
+
+        assert!(
+            failures.is_empty(),
+            "bot movement snapping defects detected:\n- {}",
+            failures.join("\n- ")
+        );
+    }
+
+    #[test]
+    fn notify_bot_attacked_stops_pve_leg_and_prevents_living_world_drift() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 data");
+        let (dir, store) = temp_store("wave14_retaliate_stop");
+        let _dir_guard = RemoveDirOnDrop(dir);
+        let (bx, by, bz) = (120_000, 120_000, -3_000);
+        let (mut state, _) =
+            run_bot_movement_trace_common(&world, &store, 18, 1, bx, by, bz, "hunting");
+        let monster_tmpl = world
+            .npc_templates
+            .values()
+            .find(|t| {
+                t.kind == "Monster"
+                    && t.level >= 1
+                    && t.level <= 8
+                    && t.is_attackable()
+                    && t.is_killable()
+                    && !t.raid_boss
+                    && !l2_hot_world_core::aggro_rules::is_town_guard(&t.kind, &t.name, None)
+            })
+            .cloned()
+            .expect("real Lv1-8 monster template");
+        let mob_id = 1_000_993u32;
+        let mob_x = (bx + 700) as f32;
+        state.npc_world.npcs.insert(
+            mob_id,
+            crate::game_server::npc_world::NpcInstance {
+                id: mob_id,
+                template: monster_tmpl,
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                state_attack: false,
+                show_summon_animation: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: mob_x as i32,
+                home_y: by,
+                home_z: bz,
+            },
+        );
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: mob_id,
+            flags: FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
+            hp: 5000.0,
+            max_hp: 5000.0,
+            mp: 50.0,
+            max_mp: 50.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 0.0,
+            mp_regen: 0.0,
+            cp_regen: 0.0,
+            x: mob_x,
+            y: by as f32,
+            z: bz as f32,
+            move_speed: 120.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        state.aoi_grid.upsert(mob_id, f64::from(mob_x), f64::from(by));
+
+        // Let the hot PvE bot start running toward the distant mob (sets multi-second move_ends_ms).
+        let mut pve_out = Vec::new();
+        for step in 1..=3u64 {
+            let now = 1_000 + step * 50;
+            state.sim.manual_now_ms = Some(now);
+            tick_bot_combat_with_stats(&world, &store, &mut state, &mut pve_out);
+        }
+        let pos_before_hit = (
+            state.sim.living.bots[0].loc_x,
+            state.sim.living.bots[0].loc_y,
+            state.sim.living.bots[0].loc_z,
+        );
+        assert!(
+            state.sim.living.bots[0].move_ends_ms > state.sim.living.bots[0].move_started_ms,
+            "precondition: PvE step must arm multi-second move_ends_ms"
+        );
+        assert!(
+            state.sim.living.bot_visibility.tracked[&BOT_ID]
+                .last_target
+                .is_some(),
+            "precondition: tracked bot must have an active MoveToLocation target"
+        );
+
+        // Real player hits the moving bot.
+        let mut hit_out = Vec::new();
+        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32, &mut hit_out);
+        let stop_pkts: Vec<(i32, i32, i32, i32)> = packets(&hit_out)
+            .into_iter()
+            .filter(|p| p.first().copied() == Some(0x47))
+            .map(|p| {
+                let mut r = PacketReader::new(&p);
+                (
+                    r.read_d().unwrap(),
+                    r.read_d().unwrap(),
+                    r.read_d().unwrap(),
+                    r.read_d().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            stop_pkts,
+            vec![(BOT_ID as i32, pos_before_hit.0, pos_before_hit.1, pos_before_hit.2)],
+            "notify_bot_attacked must emit StopMove at current bot position"
+        );
+        {
+            let bot = &state.sim.living.bots[0];
+            assert!(
+                bot.move_ends_ms <= bot.move_started_ms,
+                "move_ends_ms must be cleared (started={}, ends={})",
+                bot.move_started_ms,
+                bot.move_ends_ms
+            );
+            assert_eq!((bot.target_x, bot.target_y, bot.target_z), pos_before_hit);
+            assert!(bot.route.is_empty());
+        }
+        assert!(state.sim.living.bot_visibility.tracked[&BOT_ID]
+            .last_target
+            .is_none());
+        assert!(!state.sim.living.bot_visibility.pve.contains_key(&BOT_ID));
+        assert!(state.sim.living.bot_visibility.is_retaliating(BOT_ID));
+
+        // Even if a stale leg were re-stamped while retaliating, LivingWorld must skip
+        // retaliating bots and must not walk the bot toward the abandoned mob.
+        let t_ret = state.epoch_now_ms();
+        {
+            let bot = &mut state.sim.living.bots[0];
+            bot.target_x = bx + 700;
+            bot.target_y = by;
+            bot.target_z = bz;
+            bot.move_from = pos_before_hit;
+            bot.move_started_ms = t_ret;
+            bot.move_ends_ms = t_ret + 5_000;
+        }
+        let cfg = state.sim.config.clone();
+        let players = vec![(PLAYER_ID, f64::from(bx), f64::from(by + 120))];
+        let mut empty_sieges = Vec::new();
+        let mut empty_cleared = Vec::new();
+        let mut empty_wars = std::collections::HashSet::new();
+        state.sim.living.tick_with_sieges(
+            &world,
+            &cfg,
+            &store,
+            t_ret + 2_000,
+            &players,
+            &mut empty_sieges,
+            &mut empty_cleared,
+            &[],
+            &mut empty_wars,
+        );
+        assert_eq!(
+            (
+                state.sim.living.bots[0].loc_x,
+                state.sim.living.bots[0].loc_y,
+                state.sim.living.bots[0].loc_z
+            ),
+            pos_before_hit,
+            "LivingWorld must not walk a retaliating bot toward an abandoned mob"
+        );
+        // After retaliation clears with the cleared leg, LivingWorld still stays put.
+        drop_retaliation(&mut state, BOT_ID);
+        {
+            let bot = &mut state.sim.living.bots[0];
+            bot.target_x = pos_before_hit.0;
+            bot.target_y = pos_before_hit.1;
+            bot.target_z = pos_before_hit.2;
+            bot.move_from = pos_before_hit;
+            bot.move_started_ms = t_ret;
+            bot.move_ends_ms = t_ret;
+        }
+        state.sim.living.tick_with_sieges(
+            &world,
+            &cfg,
+            &store,
+            t_ret + 4_000,
+            &players,
+            &mut empty_sieges,
+            &mut empty_cleared,
+            &[],
+            &mut empty_wars,
+        );
+        assert_eq!(
+            (
+                state.sim.living.bots[0].loc_x,
+                state.sim.living.bots[0].loc_y,
+                state.sim.living.bots[0].loc_z
+            ),
+            pos_before_hit,
+            "LivingWorld must stay at the interrupted position after retaliation ends"
+        );
+        // Also verify tick_single_bot_pve exits (!is_eligible alive vs FLAG_ALIVE == 0 dead).
+        {
+            let mut pve = super::super::hot_bot_combat::BotPveState::default();
+            pve.target_npc_id = Some(mob_id);
+            pve.set_test_last_move_target(Some((bx + 700, by, bz)));
+            state.sim.living.bot_visibility.pve.insert(BOT_ID, pve);
+            state
+                .sim
+                .living
+                .bot_visibility
+                .set_tracked_pos_and_target(BOT_ID, pos_before_hit, Some((bx + 700, by, bz)), 0);
+            let bot = &mut state.sim.living.bots[0];
+            bot.activity = "idle".to_string();
+            bot.target_x = bx + 700;
+            bot.target_y = by;
+            bot.target_z = bz;
+            bot.move_from = pos_before_hit;
+            bot.move_started_ms = t_ret;
+            bot.move_ends_ms = t_ret + 5_000;
+        }
+        let mut inelig_out = Vec::new();
+        tick_bot_combat_with_stats(&world, &store, &mut state, &mut inelig_out);
+        assert!(
+            packets(&inelig_out)
+                .iter()
+                .any(|p| p.first().copied() == Some(0x47)),
+            "alive !is_eligible pve.remove exit must emit StopMove"
+        );
+        assert!(state.sim.living.bots[0].move_ends_ms <= state.sim.living.bots[0].move_started_ms);
+        assert!(state.sim.living.bot_visibility.tracked[&BOT_ID]
+            .last_target
+            .is_none());
+        assert!(!state.sim.living.bot_visibility.pve.contains_key(&BOT_ID));
+
+        {
+            let mut pve = super::super::hot_bot_combat::BotPveState::default();
+            pve.target_npc_id = Some(mob_id);
+            pve.set_test_last_move_target(Some((bx + 700, by, bz)));
+            state.sim.living.bot_visibility.pve.insert(BOT_ID, pve);
+            state
+                .sim
+                .living
+                .bot_visibility
+                .set_tracked_pos_and_target(BOT_ID, pos_before_hit, Some((bx + 700, by, bz)), 0);
+            let bot = &mut state.sim.living.bots[0];
+            bot.activity = "hunting".to_string();
+            bot.target_x = bx + 700;
+            bot.target_y = by;
+            bot.target_z = bz;
+            bot.move_from = pos_before_hit;
+            bot.move_started_ms = t_ret;
+            bot.move_ends_ms = t_ret + 5_000;
+            let _ = state.hot_world.set_flags(BOT_ID as u32, 0);
+        }
+        let mut dead_out = Vec::new();
+        tick_bot_combat_with_stats(&world, &store, &mut state, &mut dead_out);
+        assert!(
+            !packets(&dead_out)
+                .iter()
+                .any(|p| p.first().copied() == Some(0x47)),
+            "dead FLAG_ALIVE==0 pve.remove exit must not emit StopMove"
+        );
+        assert!(state.sim.living.bots[0].move_ends_ms <= state.sim.living.bots[0].move_started_ms);
+        assert!(state.sim.living.bot_visibility.tracked[&BOT_ID]
+            .last_target
+            .is_none());
+        assert!(!state.sim.living.bot_visibility.pve.contains_key(&BOT_ID));
+    }
+
+    fn run_real_tick_order(
+        world: &LoadedWorldData,
+        store: &Arc<Mutex<WorldStore>>,
+        state: &mut WorldState,
+        now_ms: u64,
+        players: &[(i64, f64, f64)],
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        state.sim.manual_now_ms = Some(now_ms);
+        tick_bot_combat_with_stats(world, store, state, outbound);
+        crate::game_server::party::tick_party(state, now_ms, outbound);
+        let epoch_now = state.epoch_now_ms();
+        crate::game_server::bots::tick_living_world(
+            world,
+            store,
+            &mut state.sim,
+            epoch_now,
+            players,
+            &[],
+        );
+        sync_visible_bots(
+            world,
+            store,
+            state,
+            epoch_now.max(0) as u64,
+            3200.0,
+            outbound,
+        );
+    }
+
+    #[test]
+    fn hot_living_world_non_pve_bot_keeps_leg_across_tick_order() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 data");
+        let (dir, store) = temp_store("wave14_r2_non_pve_leg");
+        let _dir_guard = RemoveDirOnDrop(dir);
+        let (bx, by, bz) = (120_000, 120_000, -3_000);
+        let players = vec![(PLAYER_ID, f64::from(bx), f64::from(by + 120))];
+
+        for activity in ["idle", "siege"] {
+            let (mut state, _) =
+                run_bot_movement_trace_common(&world, &store, 18, 1, bx, by, bz, activity);
+            let target = (bx + 900, by, bz);
+            let route = vec![(bx + 1_500, by, bz)];
+            let t0 = state.epoch_now_ms();
+            {
+                let bot = &mut state.sim.living.bots[0];
+                bot.target_x = target.0;
+                bot.target_y = target.1;
+                bot.target_z = target.2;
+                bot.route = route.clone();
+                bot.move_from = (bx, by, bz);
+                bot.move_started_ms = t0;
+                bot.move_ends_ms = t0.saturating_add(10_000);
+            }
+            state
+                .sim
+                .living
+                .bot_visibility
+                .set_tracked_pos_and_target(BOT_ID, (bx, by, bz), Some(target), 0);
+            assert!(!state.sim.living.bot_visibility.pve.contains_key(&BOT_ID));
+
+            let mut out = Vec::new();
+            for step in 1..=3u64 {
+                run_real_tick_order(
+                    &world,
+                    &store,
+                    &mut state,
+                    1_000 + step * 250,
+                    &players,
+                    &mut out,
+                );
+            }
+            let stop_count = packets(&out)
+                .iter()
+                .filter(|p| p.first().copied() == Some(0x47))
+                .count();
+            let bot = &state.sim.living.bots[0];
+            assert_eq!(
+                stop_count, 0,
+                "activity={activity} with pve==None must not emit spurious StopMove (0x47)"
+            );
+            assert_eq!((bot.target_x, bot.target_y, bot.target_z), target);
+            assert_eq!(bot.route, route);
+            assert!(bot.move_ends_ms > bot.move_started_ms);
+            assert!(
+                bot.loc_x > bx,
+                "activity={activity} must keep walking along its LivingWorld leg (loc_x={}, bx={bx})",
+                bot.loc_x
+            );
+            assert_eq!(
+                state.sim.living.bot_visibility.tracked[&BOT_ID].last_target,
+                Some(target)
+            );
+        }
+    }
+
+    #[test]
+    fn peace_zone_companion_and_temple_hunter_keep_legs_across_tick_order() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 data");
+        let (dir, store) = temp_store("wave14_r2_peace_zone");
+        let _dir_guard = RemoveDirOnDrop(dir);
+        let (bx, by, bz) = (83_400, 147_900, -3_400);
+        assert!(
+            world.zones.is_in_peace_zone(f64::from(bx), f64::from(by), Some(bz)),
+            "precondition: ({bx},{by},{bz}) must lie in a real peace zone"
+        );
+
+        // Sub-case A: party_companion moving inside a peace zone must not ping-pong 0x01/0x47.
+        {
+            let (mut state, _) =
+                run_bot_movement_trace_common(&world, &store, 18, 1, bx, by, bz, "hunting");
+            state.sessions.get_mut(&1).unwrap().known_bots.insert(BOT_ID);
+            let epoch_now = state.epoch_now_ms();
+            crate::game_server::bots::activate_party_companion(
+                &mut state.sim.living,
+                BOT_ID,
+                epoch_now,
+            );
+            let pid = state
+                .sim
+                .parties
+                .insert_test_party(PLAYER_ID, 0, &[(PLAYER_ID, "Tester"), (BOT_ID, "TestBot")]);
+            state.sim.living.bots[0].party_id = Some(pid.to_string());
+            let mut px = (bx + 260) as f32;
+            let mut out = Vec::new();
+            for step in 1..=10u64 {
+                px += 6.25;
+                let _ = state
+                    .hot_world
+                    .set_position(PLAYER_ID as u32, px, by as f32, bz as f32);
+                state
+                    .aoi_grid
+                    .upsert(PLAYER_ID as u32, f64::from(px), f64::from(by));
+                let players = vec![(PLAYER_ID, f64::from(px), f64::from(by))];
+                run_real_tick_order(
+                    &world,
+                    &store,
+                    &mut state,
+                    1_000 + step * 50,
+                    &players,
+                    &mut out,
+                );
+            }
+            assert!(
+                world.zones.is_in_peace_zone(f64::from(px), f64::from(by), Some(bz)),
+                "leader must remain inside peace zone throughout sub-case A"
+            );
+            let pkts = packets(&out);
+            let move_count = pkts.iter().filter(|p| p.first().copied() == Some(0x01)).count();
+            let stop_count = pkts.iter().filter(|p| p.first().copied() == Some(0x47)).count();
+            assert!(
+                move_count >= 1,
+                "precondition: companion must emit at least one MoveToLocation toward moving leader"
+            );
+            assert_eq!(
+                stop_count, 0,
+                "peace-zone companion must not ping-pong StopMove (moves={move_count}, stops={stop_count})"
+            );
+        }
+
+        // Sub-case B: Lv1 temple hunter leaving a peace zone keeps its LivingWorld target/route.
+        {
+            let (mut state, _) =
+                run_bot_movement_trace_common(&world, &store, 0, 0, bx, by, bz, "hunting");
+            let target = (bx + 1_200, by, bz);
+            let route = vec![(bx + 1_800, by, bz)];
+            let t0 = state.epoch_now_ms();
+            {
+                let bot = &mut state.sim.living.bots[0];
+                bot.level = 1;
+                bot.target_x = target.0;
+                bot.target_y = target.1;
+                bot.target_z = target.2;
+                bot.route = route.clone();
+                bot.move_from = (bx, by, bz);
+                bot.move_started_ms = t0;
+                bot.move_ends_ms = t0.saturating_add(12_000);
+            }
+            state
+                .sim
+                .living
+                .bot_visibility
+                .set_tracked_pos_and_target(BOT_ID, (bx, by, bz), Some(target), 0);
+            let players = vec![(PLAYER_ID, f64::from(bx), f64::from(by + 120))];
+            let mut out = Vec::new();
+            for step in 1..=3u64 {
+                run_real_tick_order(
+                    &world,
+                    &store,
+                    &mut state,
+                    1_000 + step * 250,
+                    &players,
+                    &mut out,
+                );
+            }
+            let stop_count = packets(&out)
+                .iter()
+                .filter(|p| p.first().copied() == Some(0x47))
+                .count();
+            let bot = &state.sim.living.bots[0];
+            assert_eq!(stop_count, 0, "Lv1 temple hunter must not receive StopMove in peace zone");
+            assert_eq!((bot.target_x, bot.target_y, bot.target_z), target);
+            assert_eq!(bot.route, route);
+            assert!(bot.move_ends_ms > bot.move_started_ms);
+            assert!(bot.loc_x > bx, "Lv1 temple hunter must keep advancing out of town");
+        }
+    }
+
+    #[test]
+    fn watched_road_hunting_bot_keeps_leg_when_no_mobs_in_scan_range() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 data");
+        let (dir, store) = temp_store("wave14_r2_road_no_mobs");
+        let _dir_guard = RemoveDirOnDrop(dir);
+        let (bx, by, bz) = (120_000, 120_000, -3_000);
+        assert!(
+            !world.zones.is_in_peace_zone(f64::from(bx), f64::from(by), Some(bz)),
+            "precondition: road coord must be outside peace zone"
+        );
+        let (mut state, _) =
+            run_bot_movement_trace_common(&world, &store, 18, 1, bx, by, bz, "hunting");
+        assert!(state.npc_world.npcs.is_empty(), "precondition: zero mobs in scan range");
+        let target = (bx + 1_200, by, bz);
+        let route = vec![(bx + 1_800, by, bz)];
+        let t0 = state.epoch_now_ms();
+        {
+            let bot = &mut state.sim.living.bots[0];
+            bot.target_x = target.0;
+            bot.target_y = target.1;
+            bot.target_z = target.2;
+            bot.route = route.clone();
+            bot.move_from = (bx, by, bz);
+            bot.move_started_ms = t0;
+            bot.move_ends_ms = t0.saturating_add(12_000);
+        }
+        state
+            .sim
+            .living
+            .bot_visibility
+            .set_tracked_pos_and_target(BOT_ID, (bx, by, bz), Some(target), 0);
+        let players = vec![(PLAYER_ID, f64::from(bx), f64::from(by + 120))];
+        let mut out = Vec::new();
+        for step in 1..=3u64 {
+            run_real_tick_order(
+                &world,
+                &store,
+                &mut state,
+                1_000 + step * 250,
+                &players,
+                &mut out,
+            );
+        }
+        let stop_count = packets(&out)
+            .iter()
+            .filter(|p| p.first().copied() == Some(0x47))
+            .count();
+        let bot = &state.sim.living.bots[0];
+        assert!(
+            state
+                .sim
+                .living
+                .bot_visibility
+                .pve
+                .contains_key(&BOT_ID),
+            "precondition: tick_single_bot_pve must have scanned and entered picked==None branch"
+        );
+        assert_eq!(stop_count, 0, "road walker with zero mobs must not emit StopMove (0x47)");
+        assert_eq!((bot.target_x, bot.target_y, bot.target_z), target);
+        assert_eq!(bot.route, route);
+        assert!(bot.move_ends_ms > bot.move_started_ms);
+        assert!(bot.loc_x > bx, "road walker must continue advancing along its leg");
+        assert_eq!(
+            state.sim.living.bot_visibility.tracked[&BOT_ID].last_target,
+            Some(target)
+        );
+    }
+
+    #[test]
+    fn retaliating_party_companion_does_not_ping_pong_when_leader_moves() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 data");
+        let (dir, store) = temp_store("wave14_r2_retaliate_companion");
+        let _dir_guard = RemoveDirOnDrop(dir);
+        let (bx, by, bz) = (120_000, 120_000, -3_000);
+        let (mut state, _) =
+            run_bot_movement_trace_common(&world, &store, 18, 1, bx, by, bz, "hunting");
+        state.sessions.get_mut(&1).unwrap().known_bots.insert(BOT_ID);
+        let epoch_now = state.epoch_now_ms();
+        crate::game_server::bots::activate_party_companion(
+            &mut state.sim.living,
+            BOT_ID,
+            epoch_now,
+        );
+        let pid = state
+            .sim
+            .parties
+            .insert_test_party(PLAYER_ID, 0, &[(PLAYER_ID, "Tester"), (BOT_ID, "TestBot")]);
+        state.sim.living.bots[0].party_id = Some(pid.to_string());
+        let mut px = (bx + 260) as f32;
+        let _ = state
+            .hot_world
+            .set_position(PLAYER_ID as u32, px, by as f32, bz as f32);
+        state
+            .aoi_grid
+            .upsert(PLAYER_ID as u32, f64::from(px), f64::from(by));
+
+        // Real production attack path enters retaliation (within BOT_RETALIATE_IDLE_MS).
+        let mut hit_out = Vec::new();
+        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32, &mut hit_out);
+        assert!(state.sim.living.bot_visibility.is_retaliating(BOT_ID));
+
+        let mut out = Vec::new();
+        for step in 1..=10u64 {
+            px += 6.25;
+            let _ = state
+                .hot_world
+                .set_position(PLAYER_ID as u32, px, by as f32, bz as f32);
+            state
+                .aoi_grid
+                .upsert(PLAYER_ID as u32, f64::from(px), f64::from(by));
+            let players = vec![(PLAYER_ID, f64::from(px), f64::from(by))];
+            run_real_tick_order(
+                &world,
+                &store,
+                &mut state,
+                1_000 + step * 50,
+                &players,
+                &mut out,
+            );
+        }
+        assert!(
+            state.sim.living.bot_visibility.is_retaliating(BOT_ID),
+            "companion must remain within BOT_RETALIATE_IDLE_MS during test"
+        );
+        let pkts = packets(&out);
+        let move_count = pkts.iter().filter(|p| p.first().copied() == Some(0x01)).count();
+        let stop_count = pkts.iter().filter(|p| p.first().copied() == Some(0x47)).count();
+        assert_eq!(
+            move_count, 0,
+            "retaliating companion must hold for combat instead of emitting MoveToLocation (moves={move_count}, stops={stop_count})"
+        );
+        assert_eq!(
+            stop_count, 0,
+            "retaliating companion must not ping-pong StopMove (moves={move_count}, stops={stop_count})"
+        );
+    }
+
+    #[test]
+    fn pve_owned_leg_stops_cleanly_on_all_exit_transitions() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 data");
+        let (dir, store) = temp_store("wave14_r2_pve_owned_stops");
+        let _dir_guard = RemoveDirOnDrop(dir);
+        let peace_pos = (83_400, 147_900, -3_400);
+        let field_pos = (120_000, 120_000, -3_000);
+        assert!(world
+            .zones
+            .is_in_peace_zone(f64::from(peace_pos.0), f64::from(peace_pos.1), Some(peace_pos.2)));
+        assert!(!world
+            .zones
+            .is_in_peace_zone(f64::from(field_pos.0), f64::from(field_pos.1), Some(field_pos.2)));
+
+        for (label, pos, activity, set_retaliating, expect_pve_removed) in [
+            ("retaliating", field_pos, "hunting", true, true),
+            ("ineligible", field_pos, "idle", false, true),
+            ("peace_zone", peace_pos, "hunting", false, false),
+            ("picked_none", field_pos, "hunting", false, false),
+        ] {
+            let (mut state, _) =
+                run_bot_movement_trace_common(&world, &store, 18, 1, pos.0, pos.1, pos.2, activity);
+            let target = (pos.0 + 700, pos.1, pos.2);
+            let t0 = state.epoch_now_ms();
+            {
+                let bot = &mut state.sim.living.bots[0];
+                bot.target_x = target.0;
+                bot.target_y = target.1;
+                bot.target_z = target.2;
+                bot.route = vec![(pos.0 + 1_000, pos.1, pos.2)];
+                bot.move_from = pos;
+                bot.move_started_ms = t0;
+                bot.move_ends_ms = t0.saturating_add(5_000);
+            }
+            let mut pve = super::super::hot_bot_combat::BotPveState::default();
+            pve.target_npc_id = Some(1_000_999);
+            pve.set_test_last_move_target(Some(target));
+            state.sim.living.bot_visibility.pve.insert(BOT_ID, pve);
+            state
+                .sim
+                .living
+                .bot_visibility
+                .set_tracked_pos_and_target(BOT_ID, pos, Some(target), 0);
+            if set_retaliating {
+                let ep = t0.max(0) as u64;
+                state.sim.living.bot_visibility.insert_test_retaliation(
+                    BOT_ID,
+                    PLAYER_ID,
+                    ep.saturating_add(10_000),
+                    ep.saturating_add(12_000),
+                );
+            }
+
+            let players = vec![(PLAYER_ID, f64::from(pos.0), f64::from(pos.1 + 120))];
+            let mut out = Vec::new();
+            run_real_tick_order(&world, &store, &mut state, 1_050, &players, &mut out);
+            let stop_count = packets(&out)
+                .iter()
+                .filter(|p| p.first().copied() == Some(0x47))
+                .count();
+            assert_eq!(
+                stop_count, 1,
+                "case={label}: PvE-owned leg must emit exactly 1 StopMove (0x47)"
+            );
+            let bot = &state.sim.living.bots[0];
+            assert_eq!((bot.target_x, bot.target_y, bot.target_z), pos, "case={label}");
+            assert!(bot.route.is_empty(), "case={label}");
+            assert!(bot.move_ends_ms <= bot.move_started_ms, "case={label}");
+            assert!(
+                state.sim.living.bot_visibility.tracked[&BOT_ID]
+                    .last_target
+                    .is_none(),
+                "case={label}"
+            );
+            if expect_pve_removed {
+                assert!(
+                    !state.sim.living.bot_visibility.pve.contains_key(&BOT_ID),
+                    "case={label}: pve must be removed"
+                );
+            } else {
+                let pve = state
+                    .sim
+                    .living
+                    .bot_visibility
+                    .pve
+                    .get(&BOT_ID)
+                    .expect("pve retained for non-removal exit");
+                assert!(pve.target_npc_id.is_none(), "case={label}");
+                assert!(pve.test_last_move_target().is_none(), "case={label}");
+            }
+        }
+    }
+
+    #[test]
+    fn geo_snap_of_chasing_pve_bot_resets_target_and_does_not_walk_back() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 data");
+        let (dir, store) = temp_store("wave14_r3_geo_snap_pve");
+        let _dir_guard = RemoveDirOnDrop(dir);
+        let peace_pos = (83_400, 147_900, -3_400);
+        let field_pos = (120_000, 120_000, -3_000);
+        assert!(world
+            .zones
+            .is_in_peace_zone(f64::from(peace_pos.0), f64::from(peace_pos.1), Some(peace_pos.2)));
+        assert!(!world
+            .zones
+            .is_in_peace_zone(f64::from(field_pos.0), f64::from(field_pos.1), Some(field_pos.2)));
+
+        for (label, pos) in [("peace_zone", peace_pos), ("picked_none", field_pos)] {
+            let (mut state, _) =
+                run_bot_movement_trace_common(&world, &store, 18, 1, pos.0, pos.1, pos.2, "hunting");
+            let rx = l2_geodata_core::region_x_of(pos.0);
+            let ry = l2_geodata_core::region_y_of(pos.1);
+            let (idx, bytes) =
+                crate::game_server::geodata::NativeGeodata::test_region_with_wall_block(
+                    pos.2 as i16,
+                    (pos.2 + 400) as i16,
+                    pos.0,
+                    pos.1,
+                );
+            let region =
+                std::sync::Arc::new(l2_geodata_core::RegionData::new(idx, bytes).unwrap());
+            let mut gw = l2_geodata_core::GeodataWorld::new();
+            crate::game_server::geodata::register_default_virtual_obstacles(&mut gw);
+            gw.register_shared_region(rx, ry, region).unwrap();
+            assert_eq!(
+                gw.stand_point_walkable(pos.0, pos.1, pos.2, 128),
+                Some(false),
+                "case={label}: precondition bot starts inside wall block"
+            );
+            state.sim.living.set_test_geo_world(gw, (rx, ry));
+
+            let stale_mob_target = (pos.0 + 700, pos.1, pos.2);
+            let t0 = state.epoch_now_ms();
+            {
+                let bot = &mut state.sim.living.bots[0];
+                bot.needs_geo_snap = true;
+                bot.target_x = stale_mob_target.0;
+                bot.target_y = stale_mob_target.1;
+                bot.target_z = stale_mob_target.2;
+                bot.route = vec![(pos.0 + 1_000, pos.1, pos.2)];
+                bot.move_from = pos;
+                bot.move_started_ms = t0;
+                bot.move_ends_ms = t0.saturating_add(5_000);
+            }
+            let mut pve = super::super::hot_bot_combat::BotPveState::default();
+            pve.target_npc_id = Some(1_000_999);
+            pve.set_test_last_move_target(Some(stale_mob_target));
+            pve.set_test_route(vec![(pos.0 + 350, pos.1, pos.2)], 0);
+            pve.set_test_straight_cache(5_000, stale_mob_target, true);
+            state.sim.living.bot_visibility.pve.insert(BOT_ID, pve);
+            state.sim.living.bot_visibility.set_tracked_pos_and_target(
+                BOT_ID,
+                pos,
+                Some(stale_mob_target),
+                0,
+            );
+
+            // Tick T: LivingWorld snaps bot off the wall block, then sync_visible_bots emits 0x28.
+            let players = vec![(PLAYER_ID, f64::from(pos.0), f64::from(pos.1 + 120))];
+            let mut out_snap = Vec::new();
+            state.sim.manual_now_ms = Some(1_050);
+            let epoch_snap = state.epoch_now_ms();
+            crate::game_server::bots::tick_living_world(
+                &world,
+                &store,
+                &mut state.sim,
+                epoch_snap,
+                &players,
+                &[],
+            );
+            sync_visible_bots(
+                &world,
+                &store,
+                &mut state,
+                epoch_snap.max(0) as u64,
+                3200.0,
+                &mut out_snap,
+            );
+            let tp_count = packets(&out_snap)
+                .iter()
+                .filter(|p| p.first().copied() == Some(0x28))
+                .count();
+            assert_eq!(tp_count, 1, "case={label}: geo-snap must emit TeleportToLocation (0x28)");
+            let snapped = {
+                let bot = &state.sim.living.bots[0];
+                (bot.loc_x, bot.loc_y, bot.loc_z)
+            };
+            assert_ne!((snapped.0, snapped.1), (pos.0, pos.1), "case={label}: bot must snap off wall");
+            {
+                let bot = &state.sim.living.bots[0];
+                assert_eq!(
+                    (bot.target_x, bot.target_y, bot.target_z),
+                    snapped,
+                    "case={label}: geo-snap must clear chasing PvE bot.target to snapped loc"
+                );
+                assert!(bot.route.is_empty(), "case={label}: geo-snap must clear chasing PvE bot.route");
+            }
+            {
+                let pve = &state.sim.living.bot_visibility.pve[&BOT_ID];
+                assert!(pve.test_last_move_target().is_none(), "case={label}");
+                assert!(pve.test_route_empty(), "case={label}");
+                assert!(
+                    pve.test_straight_cache_cleared(),
+                    "case={label}: geo-snap must clear straight-line cache"
+                );
+            }
+            assert!(
+                state.sim.living.bot_visibility.tracked[&BOT_ID]
+                    .last_target
+                    .is_none(),
+                "case={label}"
+            );
+
+            // Ticks T+1..T+2: real tick order hits peace_zone / picked==None exit, then LivingWorld runs.
+            let mut out_after = Vec::new();
+            for t in [1_200u64, 1_500] {
+                run_real_tick_order(&world, &store, &mut state, t, &players, &mut out_after);
+            }
+            let move_after = packets(&out_after)
+                .iter()
+                .filter(|p| p.first().copied() == Some(0x01))
+                .count();
+            let bot = &state.sim.living.bots[0];
+            assert_eq!(
+                move_after, 0,
+                "case={label}: exited bot must not emit MoveToLocation back toward stale mob"
+            );
+            assert_eq!(
+                (bot.loc_x, bot.loc_y, bot.loc_z),
+                snapped,
+                "case={label}: LivingWorld must not walk exited bot back toward stale mob"
+            );
+            assert_eq!(
+                (bot.target_x, bot.target_y, bot.target_z),
+                snapped,
+                "case={label}: bot.target must stay at snapped loc after exit"
+            );
+            assert!(
+                state.sim.living.bot_visibility.pve[&BOT_ID]
+                    .target_npc_id
+                    .is_none(),
+                "case={label}: PvE target must be cleared on exit"
+            );
+            assert!(
+                state.sim.living.bot_visibility.tracked[&BOT_ID]
+                    .last_target
+                    .is_none(),
+                "case={label}"
+            );
+        }
     }
 }

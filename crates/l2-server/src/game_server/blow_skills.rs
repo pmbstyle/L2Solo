@@ -155,7 +155,7 @@ fn apply_cast_hit(
         false
     } else if cast.is_enemy_target {
         if super::bots::is_bot_id(state, cast.target_id) {
-            super::bots::notify_bot_attacked(state, cast.target_id, player_id);
+            super::bots::notify_bot_attacked(state, cast.target_id, player_id, outbound);
         } else if npc_attackable {
             super::combat::enter_npc_combat(state, cast.target_id, player_id, now_ms, outbound);
         }
@@ -343,7 +343,7 @@ fn apply_blow_damage(
         if cast.is_enemy_target && target.npc_attackable {
             super::combat::enter_npc_combat(state, cast.target_id, player_id, now_ms, outbound);
         } else if cast.is_enemy_target && super::bots::is_bot_id(state, cast.target_id) {
-            super::bots::notify_bot_attacked(state, cast.target_id, player_id);
+            super::bots::notify_bot_attacked(state, cast.target_id, player_id, outbound);
         }
         return;
     }

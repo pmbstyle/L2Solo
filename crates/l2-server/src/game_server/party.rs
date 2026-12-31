@@ -2268,7 +2268,7 @@ pub(super) fn tick_party(state: &mut WorldState, now: u64, outbound: &mut Vec<Ou
                     .map(|s| (s.x, s.y, s.z));
                 let prev = group.last_companion_tick_ms;
                 let dt = if prev == 0 {
-                    100
+                    50
                 } else {
                     now.saturating_sub(prev).min(1_000)
                 };
@@ -2299,12 +2299,17 @@ pub(super) fn tick_party(state: &mut WorldState, now: u64, outbound: &mut Vec<Ou
                 ) else {
                     continue;
                 };
-                let (bot_name, prompt_errand, moved_to) =
-                    (outcome.bot_name, outcome.prompt_errand, outcome.moved_to);
+                let (bot_name, prompt_errand, moved_to, move_event) = (
+                    outcome.bot_name,
+                    outcome.prompt_errand,
+                    outcome.moved_to,
+                    outcome.move_event,
+                );
                 if let (Some((bx, by, bz)), Ok(entity)) = (moved_to, u32::try_from(char_id)) {
                     let _ = state.hot_world.set_position(entity, bx as f32, by as f32, bz);
                     state.aoi_grid.upsert(entity, f64::from(bx), f64::from(by));
                 }
+                super::bots::sync_companion_move_event(state, char_id, move_event, outbound);
                 if prompt_errand {
                     errand_prompts.push((char_id, bot_name));
                 }
