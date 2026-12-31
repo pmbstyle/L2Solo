@@ -1959,13 +1959,17 @@ pub(super) fn upsert_session_quest(
     }
 }
 
-pub(super) fn quest_cond(row: &CharacterQuestRecord) -> i32 {
-    row.variables
+fn parse_cond_var(variables: &BTreeMap<String, String>) -> i32 {
+    variables
         .get("cond")
         .and_then(|s| s.trim().parse::<f64>().ok())
         .filter(|n| n.is_finite())
         .map(|n| n as i32)
         .unwrap_or(0)
+}
+
+pub(super) fn quest_cond(row: &CharacterQuestRecord) -> i32 {
+    parse_cond_var(&row.variables)
 }
 
 fn active_quest_entries(quest_states: &[CharacterQuestRecord]) -> Vec<i32> {
@@ -2428,11 +2432,7 @@ pub(super) fn apply_step_with_extras_and_notify(
     }
 
     let prev_cond = expected_row.map(quest_cond).unwrap_or(0);
-    let next_cond = outcome
-        .variables
-        .get("cond")
-        .and_then(|s| s.parse::<i32>().ok())
-        .unwrap_or(0);
+    let next_cond = parse_cond_var(&outcome.variables);
     if outcome.state == "started"
         && next_cond != prev_cond
         && should_emit_quest_mark(quest_id, next_cond)
@@ -2573,6 +2573,28 @@ pub(super) fn apply_step_with_extras_and_notify(
 }
 
 /// Quest `(id, cond)` transitions that emit C4 `ExShowQuestMark` (`0xfe:0x001a`).
+///
+/// Only NPC dialogue advance steps emit the mark; initial accept (`cond=1`),
+/// monster-kill drops, and completion do not. Conditions match this codebase's
+/// state machines:
+/// - Q6: `2` (Baulro), `3` (Sir Collin).
+/// - Q7: `2` (Ariel), `3` (Asterios).
+/// - Q8: `3` (Harne; Roselyn's `cond=2` does not emit a mark).
+/// - Q9: `2` (Tanapi).
+/// - Q10: `2` (Reed), `3` (Gerald), `4` (Reed).
+/// - Q18: `2` (Daisy).
+/// - Q31: `2` (Corpse of a Dwarf), `3` (Abercrombie), `4..=7` (Monuments 1..4).
+/// - Q35: `2` (Felton), `4` (Ellie; `cond=3` is a kill-drop advance).
+/// - Q36: `3` (Ferris; `cond=2` is a kill-drop advance).
+/// - Q241 (16-step state machine vs 21-step C4 progression): `2` (Gabrielle),
+///   `3` (Gilmore), `5` (Talien; Kantabilon accept + claw kills share `cond=5`),
+///   `6` (Kantabilon), `7` (Talien), `8` (Stedmiel), `9` (Talien), `10` (Virgil),
+///   `11` (Ogmar; Rahorakti accept + moss kills share `cond=11`), `12` (Rahorakti),
+///   `13` (Kasandra), `14` (Virgil), `15` (Caradine), `16` (Noel reagents turn-in).
+///   `cond=4` (Baraham kill drop) does not emit a mark.
+/// - Q246 (4-step state machine vs 6-step C4 progression): `2` (Ossian start;
+///   Pilgrim/Judge drops stay on `cond=2`), `3` (Ossian Barakiel directive;
+///   Barakiel drop stays on `cond=3`), `4` (Ossian Relic Box).
 fn should_emit_quest_mark(quest_id: i32, next_cond: i32) -> bool {
     matches!(
         (quest_id, next_cond),
@@ -2585,8 +2607,8 @@ fn should_emit_quest_mark(quest_id: i32, next_cond: i32) -> bool {
             | (31, 2..=7)
             | (35, 2 | 4)
             | (36, 3)
-            | (241, 2 | 3 | 5 | 6 | 8..=14 | 16..=21)
-            | (246, 2 | 4 | 6)
+            | (241, 2 | 3 | 5..=16)
+            | (246, 2..=4)
     )
 }
 
@@ -10014,18 +10036,16 @@ mod tests {
     fn ex_show_quest_mark_emits_only_on_matching_started_advances() {
         assert!(should_emit_quest_mark(6, 2));
         assert!(should_emit_quest_mark(6, 3));
-        assert!(should_emit_quest_mark(241, 21));
-        assert!(should_emit_quest_mark(246, 6));
         assert!(!should_emit_quest_mark(6, 1), "initial accept must not emit quest mark");
-        assert!(!should_emit_quest_mark(241, 4), "unlisted Q241 cond must not emit quest mark");
+        assert!(!should_emit_quest_mark(8, 2), "Q8 Roselyn step must not emit quest mark");
+        assert!(!should_emit_quest_mark(35, 3), "Q35 kill-drop advance must not emit quest mark");
+        assert!(!should_emit_quest_mark(36, 2), "Q36 kill-drop advance must not emit quest mark");
         assert!(!should_emit_quest_mark(258, 2), "non-mark quest must not emit quest mark");
 
-        let (_tmp, rt, conn, _ch, _obj) = setup_quest_runtime(3);
-        let mut st = rt.state.lock().unwrap();
-        let extract_marks = |out: &[OutboundCmd]| -> Vec<i32> {
+        let extract_marks = |conn_id: u64, out: &[OutboundCmd]| -> Vec<i32> {
             out.iter()
                 .filter_map(|cmd| match cmd {
-                    OutboundCmd::Send(target, frame) if *target == conn => {
+                    OutboundCmd::Send(target, frame) if *target == conn_id => {
                         let b = unframe_body(frame).ok()?;
                         if b.len() >= 7 && b[0] == 0xfe && b[1] == 0x1a && b[2] == 0x00 {
                             Some(i32::from_le_bytes([b[3], b[4], b[5], b[6]]))
@@ -10037,6 +10057,9 @@ mod tests {
                 })
                 .collect()
         };
+
+        let (_tmp, rt, conn, _ch, _obj) = setup_quest_runtime(3);
+        let mut st = rt.state.lock().unwrap();
         let talk_ev = |st: &mut WorldState, npc_id: u32, qid: i32, ev: &str| -> Vec<OutboundCmd> {
             let name = rt
                 .world_data
@@ -10062,7 +10085,7 @@ mod tests {
                 .is_some_and(|r| r.state == "started"),
             "Q258 precondition must be started"
         );
-        assert!(extract_marks(&q258_out).is_empty(), "Q258 must not emit 0xfe:0x1a");
+        assert!(extract_marks(conn, &q258_out).is_empty(), "Q258 must not emit 0xfe:0x1a");
 
         // Negative control: Q6 accept (cond 0 -> 1) emits no ExShowQuestMark.
         let q6_start = talk_ev(&mut st, 7006, 6, "start");
@@ -10071,13 +10094,13 @@ mod tests {
                 .is_some_and(|r| r.state == "started" && quest_cond(r) == 1),
             "Q6 precondition must be started at cond=1"
         );
-        assert!(extract_marks(&q6_start).is_empty(), "Q6 cond=1 must not emit 0xfe:0x1a");
+        assert!(extract_marks(conn, &q6_start).is_empty(), "Q6 cond=1 must not emit 0xfe:0x1a");
 
         // Positive controls: Q6 cond 1 -> 2 (Baulro 7033) and 2 -> 3 (Sir Collin 7311) emit 0xfe:0x1a(6).
         let q6_c2 = talk_ev(&mut st, 7033, 6, "letter");
-        assert_eq!(extract_marks(&q6_c2), vec![6], "Q6 cond=2 must emit ExShowQuestMark(6)");
+        assert_eq!(extract_marks(conn, &q6_c2), vec![6], "Q6 cond=2 must emit ExShowQuestMark(6)");
         let q6_c3 = talk_ev(&mut st, 7311, 6, "deliver");
-        assert_eq!(extract_marks(&q6_c3), vec![6], "Q6 cond=3 must emit ExShowQuestMark(6)");
+        assert_eq!(extract_marks(conn, &q6_c3), vec![6], "Q6 cond=3 must emit ExShowQuestMark(6)");
 
         // Negative control: Q6 completion emits no ExShowQuestMark.
         let q6_done = talk_ev(&mut st, 7006, 6, "reward");
@@ -10086,6 +10109,274 @@ mod tests {
                 .is_some_and(|r| r.state == "completed"),
             "Q6 precondition must be completed"
         );
-        assert!(extract_marks(&q6_done).is_empty(), "Q6 completion must not emit 0xfe:0x1a");
+        assert!(extract_marks(conn, &q6_done).is_empty(), "Q6 completion must not emit 0xfe:0x1a");
+        drop(st);
+
+        // Drive Q241 and Q246 through real QuestHandler::run_event / run_kill ->
+        // apply_step_with_extras_and_notify on an active Lv65 subclass.
+        let (_tmp2, rt2, conn2, ch2, _obj2) = setup_quest_runtime(75);
+        rt2.store
+            .lock()
+            .unwrap()
+            .add_subclass_atomic(ch2, 75, 3, 2, 65, 0, 2500.0, 1200.0, 800.0, "[]", &[])
+            .unwrap();
+        let add_item = |self_id: u32, amount: i64| {
+            let wire = rt2.world_data.item_wire.get(&self_id).unwrap().clone();
+            rt2.store
+                .lock()
+                .unwrap()
+                .add_item(
+                    ch2,
+                    AddItemSpec {
+                        self_id,
+                        name: wire.name,
+                        amount,
+                        enchant: 0,
+                        slot: wire.slot as i32,
+                        stackable: wire.stackable,
+                    },
+                )
+                .unwrap();
+        };
+        let mut st2 = rt2.state.lock().unwrap();
+        let run_ev = |st: &mut WorldState, qid: i32, npc_id: u32, ev: &str| -> Vec<OutboundCmd> {
+            let name = rt2
+                .world_data
+                .npc_templates
+                .get(&npc_id)
+                .map(|t| t.name.clone())
+                .unwrap_or_default();
+            st.sessions.get_mut(&conn2).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+                self_id: npc_id,
+                object_id: 1,
+                name,
+                title: String::new(),
+            });
+            let handler = QuestRegistry::global().get(qid).expect("registered");
+            let mut out = Vec::new();
+            let res = handler.run_event(&rt2, st, conn2, ch2, npc_id as i32, ev, &mut out);
+            assert!(res.is_some(), "Q{qid} event {ev} at npc {npc_id} must run");
+            out
+        };
+        let run_kill = |st: &mut WorldState, qid: i32, mob_id: i32| -> Vec<OutboundCmd> {
+            let handler = QuestRegistry::global().get(qid).expect("registered");
+            let mut out = Vec::new();
+            let ran = handler.run_kill(
+                &rt2.world_data,
+                &rt2.store,
+                st,
+                conn2,
+                ch2,
+                mob_id,
+                QuestHookTarget {
+                    npc_object_id: None,
+                    source_id: None,
+                    damage: 0,
+                    skill_id: 0,
+                    is_party_credit: false,
+                },
+                &mut out,
+            );
+            assert!(ran, "Q{qid} kill of mob {mob_id} must run");
+            out
+        };
+        let assert_cond = |st: &WorldState, qid: i32, want: i32| {
+            let row = quest_record(&st.sessions[&conn2].quest_states, qid)
+                .unwrap_or_else(|| panic!("Q{qid} row missing"));
+            assert_eq!(row.state, "started", "Q{qid} must be started");
+            assert_eq!(quest_cond(row), want, "Q{qid} cond mismatch");
+        };
+
+        // Q241 full compressed 16-cond transition chain.
+        let out = run_ev(&mut st2, 241, 8739, "start");
+        assert_cond(&st2, 241, 1);
+        assert!(extract_marks(conn2, &out).is_empty(), "Q241 accept (cond=1) must not emit mark");
+
+        let out = run_ev(&mut st2, 241, 7753, "gabrielle");
+        assert_cond(&st2, 241, 2);
+        assert_eq!(extract_marks(conn2, &out), vec![241], "Q241 cond=2 (Gabrielle)");
+
+        let out = run_ev(&mut st2, 241, 7754, "gilmore");
+        assert_cond(&st2, 241, 3);
+        assert_eq!(extract_marks(conn2, &out), vec![241], "Q241 cond=3 (Gilmore)");
+
+        let out = run_kill(&mut st2, 241, 5113); // Baraham -> Legend of Seventeen, cond 3 -> 4
+        assert_cond(&st2, 241, 4);
+        assert!(extract_marks(conn2, &out).is_empty(), "Q241 cond=4 (Baraham drop) must not emit mark");
+
+        let out = run_ev(&mut st2, 241, 8739, "talien_legend");
+        assert_cond(&st2, 241, 5);
+        assert_eq!(extract_marks(conn2, &out), vec![241], "Q241 cond=5 (Talien legend)");
+
+        for i in 0..10 {
+            let out = run_kill(&mut st2, 241, 244); // Malruk Succubus -> claw stays cond=5
+            assert_cond(&st2, 241, 5);
+            assert!(extract_marks(conn2, &out).is_empty(), "Q241 claw drop #{i} must not emit mark");
+        }
+        let out = run_ev(&mut st2, 241, 8042, "kantabilon_crystal");
+        assert_cond(&st2, 241, 6);
+        assert_eq!(extract_marks(conn2, &out), vec![241], "Q241 cond=6 (Kantabilon)");
+
+        let out = run_ev(&mut st2, 241, 8739, "talien_crystal");
+        assert_cond(&st2, 241, 7);
+        assert_eq!(extract_marks(conn2, &out), vec![241], "Q241 cond=7 (Talien crystal)");
+
+        let out = run_ev(&mut st2, 241, 7692, "stedmiel_book");
+        assert_cond(&st2, 241, 8);
+        assert_eq!(extract_marks(conn2, &out), vec![241], "Q241 cond=8 (Stedmiel)");
+
+        let out = run_ev(&mut st2, 241, 8739, "talien_poetry");
+        assert_cond(&st2, 241, 9);
+        assert_eq!(extract_marks(conn2, &out), vec![241], "Q241 cond=9 (Talien poetry)");
+
+        let out = run_ev(&mut st2, 241, 8742, "virgil_start");
+        assert_cond(&st2, 241, 10);
+        assert_eq!(extract_marks(conn2, &out), vec![241], "Q241 cond=10 (Virgil)");
+
+        let out = run_ev(&mut st2, 241, 8744, "ogmar");
+        assert_cond(&st2, 241, 11);
+        assert_eq!(extract_marks(conn2, &out), vec![241], "Q241 cond=11 (Ogmar)");
+
+        for i in 0..5 {
+            let out = run_kill(&mut st2, 241, 1508); // Splinter Stakato -> moss stays cond=11
+            assert_cond(&st2, 241, 11);
+            assert!(extract_marks(conn2, &out).is_empty(), "Q241 moss drop #{i} must not emit mark");
+        }
+        let out = run_ev(&mut st2, 241, 8336, "rahorakti_med");
+        assert_cond(&st2, 241, 12);
+        assert_eq!(extract_marks(conn2, &out), vec![241], "Q241 cond=12 (Rahorakti)");
+
+        let out = run_ev(&mut st2, 241, 8743, "kasandra_heal");
+        assert_cond(&st2, 241, 13);
+        assert_eq!(extract_marks(conn2, &out), vec![241], "Q241 cond=13 (Kasandra)");
+
+        let out = run_ev(&mut st2, 241, 8742, "virgil_caradine");
+        assert_cond(&st2, 241, 14);
+        assert_eq!(extract_marks(conn2, &out), vec![241], "Q241 cond=14 (Virgil -> Caradine)");
+
+        let out = run_ev(&mut st2, 241, 8740, "caradine_noel");
+        assert_cond(&st2, 241, 15);
+        assert_eq!(extract_marks(conn2, &out), vec![241], "Q241 cond=15 (Caradine -> Noel)");
+
+        // Grant non-quest crafting reagents required by Noel (5 Lunargent, 1 Hellfire Oil).
+        add_item(6029, 5);
+        add_item(6033, 1);
+        let out = run_ev(&mut st2, 241, 8272, "noel_supply");
+        assert_cond(&st2, 241, 16);
+        assert_eq!(extract_marks(conn2, &out), vec![241], "Q241 cond=16 (Noel reagents)");
+
+        let out = run_ev(&mut st2, 241, 8740, "finish");
+        assert!(
+            quest_record(&st2.sessions[&conn2].quest_states, 241)
+                .is_some_and(|r| r.state == "completed"),
+            "Q241 must be completed"
+        );
+        assert!(extract_marks(conn2, &out).is_empty(), "Q241 completion must not emit mark");
+
+        // Q246 full compressed 4-cond transition chain (prereq: Caradine's Letter 7678).
+        add_item(7678, 1);
+        let out = run_ev(&mut st2, 246, 8740, "start");
+        assert_cond(&st2, 246, 1);
+        assert!(extract_marks(conn2, &out).is_empty(), "Q246 accept (cond=1) must not emit mark");
+
+        let out = run_ev(&mut st2, 246, 8741, "ossian_start");
+        assert_cond(&st2, 246, 2);
+        assert_eq!(extract_marks(conn2, &out), vec![246], "Q246 cond=2 (Ossian start)");
+
+        let out = run_kill(&mut st2, 246, 1541); // Pilgrim -> Waterbinder stays cond=2
+        assert_cond(&st2, 246, 2);
+        assert!(extract_marks(conn2, &out).is_empty(), "Q246 Waterbinder drop must not emit mark");
+        let out = run_kill(&mut st2, 246, 1544); // Judge -> EverGreen stays cond=2
+        assert_cond(&st2, 246, 2);
+        assert!(extract_marks(conn2, &out).is_empty(), "Q246 EverGreen drop must not emit mark");
+
+        let out = run_ev(&mut st2, 246, 8741, "ossian_barakiel");
+        assert_cond(&st2, 246, 3);
+        assert_eq!(extract_marks(conn2, &out), vec![246], "Q246 cond=3 (Ossian Barakiel)");
+
+        let out = run_kill(&mut st2, 246, 10325); // Barakiel -> Rain Song stays cond=3
+        assert_cond(&st2, 246, 3);
+        assert!(extract_marks(conn2, &out).is_empty(), "Q246 Rain Song drop must not emit mark");
+
+        let out = run_ev(&mut st2, 246, 8741, "ossian_box");
+        assert_cond(&st2, 246, 4);
+        assert_eq!(extract_marks(conn2, &out), vec![246], "Q246 cond=4 (Ossian Relic Box)");
+
+        let out = run_ev(&mut st2, 246, 7721, "finish");
+        assert!(
+            quest_record(&st2.sessions[&conn2].quest_states, 246)
+                .is_some_and(|r| r.state == "completed"),
+            "Q246 must be completed"
+        );
+        assert!(extract_marks(conn2, &out).is_empty(), "Q246 completion must not emit mark");
+
+        // Verify padded/decimal cond strings parse consistently between prev_cond and next_cond.
+        let mut out = Vec::new();
+        let step_padded = |cond: &str| QuestStepSpec {
+            status: QuestStatus::Started,
+            variables: [("cond".to_string(), cond.to_string())].into_iter().collect(),
+            takes: vec![],
+            gives: vec![],
+            exp: 0,
+            sp: 0,
+            beginner_received: None,
+        };
+        let row_init = apply_step_with_extras_and_notify(
+            &rt2.world_data,
+            &rt2.store,
+            &mut st2,
+            conn2,
+            ch2,
+            10,
+            None,
+            &step_padded("2"),
+            &QuestStepExtras::default(),
+            None,
+            &mut out,
+        )
+        .unwrap();
+        assert_eq!(extract_marks(conn2, &out), vec![10]);
+        let row_rec = CharacterQuestRecord {
+            quest_id: 10,
+            state: row_init.state,
+            variables: row_init.variables,
+        };
+        out.clear();
+        let row_ws = apply_step_with_extras_and_notify(
+            &rt2.world_data,
+            &rt2.store,
+            &mut st2,
+            conn2,
+            ch2,
+            10,
+            Some(&row_rec),
+            &step_padded(" 3 "),
+            &QuestStepExtras::default(),
+            None,
+            &mut out,
+        )
+        .unwrap();
+        assert_eq!(extract_marks(conn2, &out), vec![10], "padded cond ' 3 ' must match next_cond=3");
+        let row_rec2 = CharacterQuestRecord {
+            quest_id: 10,
+            state: row_ws.state,
+            variables: row_ws.variables,
+        };
+        out.clear();
+        apply_step_with_extras_and_notify(
+            &rt2.world_data,
+            &rt2.store,
+            &mut st2,
+            conn2,
+            ch2,
+            10,
+            Some(&row_rec2),
+            &step_padded(" 3.0 "),
+            &QuestStepExtras::default(),
+            None,
+            &mut out,
+        )
+        .unwrap();
+        assert!(extract_marks(conn2, &out).is_empty(), "' 3 ' -> ' 3.0 ' must not re-emit mark");
     }
 }

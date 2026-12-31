@@ -914,7 +914,7 @@ fn handle_bypass_adventurer(
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
     }
-    if parts.get(1).copied() == Some("quest-info") {
+    if parts.len() == 2 && parts[1] == "quest-info" {
         super::GameRuntime::send_ex_show_quest_info(state, conn_id, outbound);
         return;
     }
@@ -3464,6 +3464,12 @@ mod tests {
         assert_eq!(qi_pkts[0].len(), 8);
         assert_eq!(&qi_pkts[0][..3], &[0xfe, 0x19, 0x00]);
         assert!(qi_pkts[0][3..].iter().all(|&b| b == 0));
+
+        // Negative control for quest-info: trailing args do not trigger ExShowQuestInfo.
+        let mut extra_out = Vec::new();
+        runtime.on_html_link(&mut state, conn_id, "adventurer quest-info extra", &mut extra_out);
+        let extra_pkts = extract_packets(&extra_out);
+        assert_eq!(extra_pkts.iter().map(|p| p[0]).collect::<Vec<_>>(), vec![0x0f, 0x25]);
 
         // Negative control for quest-info: non-Adventurer talk session rejected.
         state.sessions.get_mut(&conn_id).unwrap().active_npc_talk = Some(ActiveNpcTalk {
