@@ -237,6 +237,11 @@ impl BotVisibility {
     }
 
     #[cfg(test)]
+    pub(super) fn tracked_last_target(&self, bot_id: i64) -> Option<(i32, i32, i32)> {
+        self.tracked.get(&bot_id).and_then(|t| t.last_target)
+    }
+
+    #[cfg(test)]
     pub(super) fn insert_test_tracked(&mut self, bot_id: i64) {
         self.tracked.insert(
             bot_id,
@@ -10572,6 +10577,166 @@ pub(in crate::game_server) mod tests {
                 assert!(pve.target_npc_id.is_none(), "case={label}");
                 assert!(pve.test_last_move_target().is_none(), "case={label}");
             }
+        }
+    }
+
+    #[test]
+    fn geo_snap_of_chasing_pve_bot_resets_target_and_does_not_walk_back() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 data");
+        let (dir, store) = temp_store("wave14_r3_geo_snap_pve");
+        let _dir_guard = RemoveDirOnDrop(dir);
+        let peace_pos = (83_400, 147_900, -3_400);
+        let field_pos = (120_000, 120_000, -3_000);
+        assert!(world
+            .zones
+            .is_in_peace_zone(f64::from(peace_pos.0), f64::from(peace_pos.1), Some(peace_pos.2)));
+        assert!(!world
+            .zones
+            .is_in_peace_zone(f64::from(field_pos.0), f64::from(field_pos.1), Some(field_pos.2)));
+
+        for (label, pos) in [("peace_zone", peace_pos), ("picked_none", field_pos)] {
+            let (mut state, _) =
+                run_bot_movement_trace_common(&world, &store, 18, 1, pos.0, pos.1, pos.2, "hunting");
+            let rx = l2_geodata_core::region_x_of(pos.0);
+            let ry = l2_geodata_core::region_y_of(pos.1);
+            let (idx, bytes) =
+                crate::game_server::geodata::NativeGeodata::test_region_with_wall_block(
+                    pos.2 as i16,
+                    (pos.2 + 400) as i16,
+                    pos.0,
+                    pos.1,
+                );
+            let region =
+                std::sync::Arc::new(l2_geodata_core::RegionData::new(idx, bytes).unwrap());
+            let mut gw = l2_geodata_core::GeodataWorld::new();
+            crate::game_server::geodata::register_default_virtual_obstacles(&mut gw);
+            gw.register_shared_region(rx, ry, region).unwrap();
+            assert_eq!(
+                gw.stand_point_walkable(pos.0, pos.1, pos.2, 128),
+                Some(false),
+                "case={label}: precondition bot starts inside wall block"
+            );
+            state.sim.living.set_test_geo_world(gw, (rx, ry));
+
+            let stale_mob_target = (pos.0 + 700, pos.1, pos.2);
+            let t0 = state.epoch_now_ms();
+            {
+                let bot = &mut state.sim.living.bots[0];
+                bot.needs_geo_snap = true;
+                bot.target_x = stale_mob_target.0;
+                bot.target_y = stale_mob_target.1;
+                bot.target_z = stale_mob_target.2;
+                bot.route = vec![(pos.0 + 1_000, pos.1, pos.2)];
+                bot.move_from = pos;
+                bot.move_started_ms = t0;
+                bot.move_ends_ms = t0.saturating_add(5_000);
+            }
+            let mut pve = super::super::hot_bot_combat::BotPveState::default();
+            pve.target_npc_id = Some(1_000_999);
+            pve.set_test_last_move_target(Some(stale_mob_target));
+            pve.set_test_route(vec![(pos.0 + 350, pos.1, pos.2)], 0);
+            pve.set_test_straight_cache(5_000, stale_mob_target, true);
+            state.sim.living.bot_visibility.pve.insert(BOT_ID, pve);
+            state.sim.living.bot_visibility.set_tracked_pos_and_target(
+                BOT_ID,
+                pos,
+                Some(stale_mob_target),
+                0,
+            );
+
+            // Tick T: LivingWorld snaps bot off the wall block, then sync_visible_bots emits 0x28.
+            let players = vec![(PLAYER_ID, f64::from(pos.0), f64::from(pos.1 + 120))];
+            let mut out_snap = Vec::new();
+            state.sim.manual_now_ms = Some(1_050);
+            let epoch_snap = state.epoch_now_ms();
+            crate::game_server::bots::tick_living_world(
+                &world,
+                &store,
+                &mut state.sim,
+                epoch_snap,
+                &players,
+                &[],
+            );
+            sync_visible_bots(
+                &world,
+                &store,
+                &mut state,
+                epoch_snap.max(0) as u64,
+                3200.0,
+                &mut out_snap,
+            );
+            let tp_count = packets(&out_snap)
+                .iter()
+                .filter(|p| p.first().copied() == Some(0x28))
+                .count();
+            assert_eq!(tp_count, 1, "case={label}: geo-snap must emit TeleportToLocation (0x28)");
+            let snapped = {
+                let bot = &state.sim.living.bots[0];
+                (bot.loc_x, bot.loc_y, bot.loc_z)
+            };
+            assert_ne!((snapped.0, snapped.1), (pos.0, pos.1), "case={label}: bot must snap off wall");
+            {
+                let bot = &state.sim.living.bots[0];
+                assert_eq!(
+                    (bot.target_x, bot.target_y, bot.target_z),
+                    snapped,
+                    "case={label}: geo-snap must clear chasing PvE bot.target to snapped loc"
+                );
+                assert!(bot.route.is_empty(), "case={label}: geo-snap must clear chasing PvE bot.route");
+            }
+            {
+                let pve = &state.sim.living.bot_visibility.pve[&BOT_ID];
+                assert!(pve.test_last_move_target().is_none(), "case={label}");
+                assert!(pve.test_route_empty(), "case={label}");
+                assert!(
+                    pve.test_straight_cache_cleared(),
+                    "case={label}: geo-snap must clear straight-line cache"
+                );
+            }
+            assert!(
+                state.sim.living.bot_visibility.tracked[&BOT_ID]
+                    .last_target
+                    .is_none(),
+                "case={label}"
+            );
+
+            // Ticks T+1..T+2: real tick order hits peace_zone / picked==None exit, then LivingWorld runs.
+            let mut out_after = Vec::new();
+            for t in [1_200u64, 1_500] {
+                run_real_tick_order(&world, &store, &mut state, t, &players, &mut out_after);
+            }
+            let move_after = packets(&out_after)
+                .iter()
+                .filter(|p| p.first().copied() == Some(0x01))
+                .count();
+            let bot = &state.sim.living.bots[0];
+            assert_eq!(
+                move_after, 0,
+                "case={label}: exited bot must not emit MoveToLocation back toward stale mob"
+            );
+            assert_eq!(
+                (bot.loc_x, bot.loc_y, bot.loc_z),
+                snapped,
+                "case={label}: LivingWorld must not walk exited bot back toward stale mob"
+            );
+            assert_eq!(
+                (bot.target_x, bot.target_y, bot.target_z),
+                snapped,
+                "case={label}: bot.target must stay at snapped loc after exit"
+            );
+            assert!(
+                state.sim.living.bot_visibility.pve[&BOT_ID]
+                    .target_npc_id
+                    .is_none(),
+                "case={label}: PvE target must be cleared on exit"
+            );
+            assert!(
+                state.sim.living.bot_visibility.tracked[&BOT_ID]
+                    .last_target
+                    .is_none(),
+                "case={label}"
+            );
         }
     }
 }

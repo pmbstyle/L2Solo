@@ -3418,6 +3418,13 @@ impl LivingWorld {
         }
     }
 
+    #[cfg(test)]
+    pub(super) fn set_test_geo_world(&mut self, gw: l2_geodata_core::GeodataWorld, loaded: (i32, i32)) {
+        self.tick_geo_world = Some(gw);
+        self.tick_geo_loaded.insert(loaded);
+        self.available_geo_regions.insert(loaded);
+    }
+
     fn sync_tick_geo_world(&mut self) {
         let world = self.tick_geo_world.get_or_insert_with(|| {
             let mut w = l2_geodata_core::GeodataWorld::new();
@@ -3769,10 +3776,14 @@ impl LivingWorld {
                     if region_loaded || in_virtual {
                         if snap_bot_to_walkable_stand_point(bot, gw, act_loaded) {
                             bot.geo_snap_epoch = bot.geo_snap_epoch.wrapping_add(1);
-                            if (bot.target_x, bot.target_y) == old_loc {
+                            let pve_active = self.bot_visibility.is_pve_active(bot.id);
+                            if (bot.target_x, bot.target_y) == old_loc || pve_active {
                                 bot.target_x = bot.loc_x;
                                 bot.target_y = bot.loc_y;
                                 bot.target_z = bot.loc_z;
+                            }
+                            if pve_active {
+                                bot.route.clear();
                             }
                             bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
                             bot.move_started_ms = now_ms;
@@ -6323,6 +6334,7 @@ impl LivingWorld {
                     if bot.dead
                         || is_seated_bot(bot)
                         || bot.activity == "party_companion"
+                        || self.bot_visibility.is_retaliating(bot_id)
                         || (bot.phase != "hot" && bot.activity != "siege")
                     {
                         continue;
