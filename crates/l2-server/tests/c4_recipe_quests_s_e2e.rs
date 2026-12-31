@@ -1294,7 +1294,7 @@ fn c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e() {
 
     // Kill all four Shadow of Halisha bosses (10339, 10342, 10346, 10349) live over TCP
     // with an unseeded Lv78 Sagittarius bow raid: 36 persistent unpartied assist archers
-    // batch-teleport out of bow range at <= 18k boss HP while a fresh full-HP party of 8
+    // batch-teleport out of bow range at <= 13k boss HP while a fresh full-HP party of 8
     // archers per boss lands the killing blow with RelicHero (Halisha has Resist Full Magic
     // Attack skill 4045; zero admin_give_item for goblets).
     assert_eq!(c.quest_cond(620), Some(1), "Q620 must be active at cond=1 before Halisha raid");

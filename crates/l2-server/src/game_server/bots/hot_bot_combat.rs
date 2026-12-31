@@ -188,6 +188,10 @@ impl BotPveState {
         self.resting = false;
     }
 
+    pub(super) fn clear_pending_support(&mut self) {
+        self.pending_support = None;
+    }
+
     fn is_blacklisted(&self, npc_id: u32, now_ms: u64) -> bool {
         self.blacklist
             .iter()
@@ -4419,5 +4423,41 @@ mod tests {
         assert!(!upsert_companion_buff_entry(&mut list, mk(1389.0, "pAtk", 4.0, 12_000.0), 10_000.0));
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].id, 1389.0);
+    }
+
+    #[test]
+    fn release_party_companion_clears_pending_support() {
+        let mut living = crate::game_server::bots::BotsRuntime::default();
+        let bot_id = 9201;
+        let mut pve = BotPveState::default();
+        pve.pending_support = Some(BotPendingSupport {
+            target_id: 1,
+            is_heal: false,
+            is_party: false,
+            skill_id: 1068,
+            level: 1,
+            skill_type: "effect".to_string(),
+            power: 0.0,
+            mana_heal_percent: 0.0,
+            effect: Some("might".to_string()),
+            effect_type: "buff".to_string(),
+            stack_family: Some("pAtk".to_string()),
+            stack_order: 1.0,
+            stat_keys: vec!["pAtkMul".to_string()],
+            duration_ms: 1_200_000.0,
+            range: 400.0,
+            aura_radius: 0.0,
+            land_at_ms: 10_000,
+        });
+        living.bot_visibility.pve.insert(bot_id, pve);
+        crate::game_server::bots::release_party_companion(&mut living, bot_id, 1_000);
+        assert!(
+            living
+                .bot_visibility
+                .pve
+                .get(&bot_id)
+                .is_some_and(|p| p.pending_support.is_none()),
+            "releasing a party companion must clear queued pending_support"
+        );
     }
 }

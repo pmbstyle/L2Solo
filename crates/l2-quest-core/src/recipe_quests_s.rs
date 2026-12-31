@@ -1071,7 +1071,7 @@ fn q620_on_kill(
     rng: &mut dyn FnMut() -> f64,
 ) -> QuestOutcome {
     if let Some(goblet_id) = goblet_for_halisha(npc_id) {
-        if item_count(ctx, goblet_id) > 0 {
+        if cond_of(ctx) >= 2 || item_count(ctx, goblet_id) > 0 {
             return QuestOutcome::None;
         }
         return apply_step(
@@ -1553,6 +1553,17 @@ mod tests {
             on_kill(620, &has_alectia, 10339, &mut fixed_rng(&[0.0])),
             QuestOutcome::None
         ));
+        // After turning in goblets (cond >= 2, Antique Brooch), Halisha bosses stop dropping goblets.
+        let post_turnin = ctx(QuestStatus::Started, 74, 2, &[(ITEM_ANTIQUE_BROOCH, 1)]);
+        for boss_id in [10339, 10342, 10346, 10349] {
+            assert!(
+                matches!(
+                    on_kill(620, &post_turnin, boss_id, &mut fixed_rng(&[0.0])),
+                    QuestOutcome::None
+                ),
+                "boss {boss_id} must not drop a goblet at cond=2"
+            );
+        }
 
         // Sepulcher mob drops Sealed Box (7255).
         match on_kill(620, &s1, 12976, &mut fixed_rng(&[0.50])) {

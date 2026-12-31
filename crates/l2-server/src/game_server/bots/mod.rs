@@ -459,6 +459,9 @@ mod imp {
         living.bot_visibility.companion_next_path_ms.remove(&char_id);
         living.bot_visibility.companion_pending_errand.remove(&char_id);
         living.bot_visibility.companion_buffs.remove(&char_id);
+        if let Some(pve) = living.bot_visibility.pve.get_mut(&char_id) {
+            pve.clear_pending_support();
+        }
         if let Some(&idx) = living.by_id.get(&char_id) {
             let bot = &mut living.bots[idx];
             if bot.activity == "party_companion" {

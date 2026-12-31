@@ -1636,8 +1636,11 @@ fn broadcast_bot_refresh(state: &mut WorldState, bot_id: i64, outbound: &mut Vec
     }
 }
 
-/// Updates a hot bot's clan id in both `LivingWorld` and its cached view, then
-/// broadcasts refreshed `CharInfo` + `RelationChanged` to viewers.
+/// Updates a hot bot's clan id in `LivingWorld`. Clearing to `0` wipes cached
+/// clan/ally crest fields and broadcasts immediately; switching to a non-zero
+/// clan invalidates the cached view so `sync_visible_bots` rebuilds fresh
+/// crest/ally fields from SQLite and broadcasts updated `CharInfo` +
+/// `RelationChanged`.
 pub(super) fn refresh_bot_clan_view(
     state: &mut WorldState,
     bot_id: i64,
@@ -1647,16 +1650,18 @@ pub(super) fn refresh_bot_clan_view(
     if let Some(&idx) = state.sim.living.by_id.get(&bot_id) {
         state.sim.living.bots[idx].clan_id = clan_id;
     }
-    if let Some(view) = state.sim.living.bot_visibility.views.get_mut(&bot_id) {
-        view.view.clan_id = clan_id;
-        if clan_id == 0 {
+    if clan_id == 0 {
+        if let Some(view) = state.sim.living.bot_visibility.views.get_mut(&bot_id) {
+            view.view.clan_id = 0;
             view.view.clan_crest_id = 0;
             view.view.clan_large_crest_id = 0;
             view.view.clan_ally_id = 0;
             view.view.clan_ally_crest_id = 0;
         }
+        broadcast_bot_refresh(state, bot_id, outbound);
+    } else {
+        state.sim.living.bot_visibility.invalidate_view(bot_id);
     }
-    broadcast_bot_refresh(state, bot_id, outbound);
 }
 
 /// Returns `true` when `bot_id` is a visible, alive, non-merchant hot bot
@@ -8734,5 +8739,65 @@ pub(in crate::game_server) mod tests {
                 "self-only heal ({self_heal_id}) must be rejected from party support"
             );
         }
+    }
+
+    #[test]
+    fn refresh_bot_clan_view_invalidates_nonzero_and_clears_zero() {
+        let world = LoadedWorldData::minimal_builtin();
+        let mut state = empty_state(&world);
+        add_tracked_bot(&mut state, &world, -71338 + 20, 258271, -3104, None);
+        let bot_id = BOT_ID;
+        state.sim.living.bots[0].clan_id = 200;
+        let cached = {
+            let v = state
+                .sim
+                .living
+                .bot_visibility
+                .views
+                .get_mut(&bot_id)
+                .expect("tracked bot view");
+            v.view.clan_id = 200;
+            v.view.clan_crest_id = 42;
+            v.view.clan_large_crest_id = 43;
+            v.view.clan_ally_id = 77;
+            v.view.clan_ally_crest_id = 88;
+            v.clone()
+        };
+
+        let mut out = Vec::new();
+        // Joining/switching to a non-zero clan invalidates the cached view instead of
+        // patching clan_id while retaining stale crest/ally ids.
+        refresh_bot_clan_view(&mut state, bot_id, 300, &mut out);
+        assert_eq!(state.sim.living.bots[0].clan_id, 300);
+        assert!(
+            !state.sim.living.bot_visibility.views.contains_key(&bot_id),
+            "non-zero clan update must invalidate cached view so sync_visible_bots rebuilds crests"
+        );
+        assert!(
+            out.is_empty(),
+            "must not broadcast stale CharInfo before rebuild"
+        );
+
+        // Clearing to clan_id == 0 wipes all clan/ally crest fields in place.
+        state.sim.living.bot_visibility.views.insert(bot_id, cached);
+        refresh_bot_clan_view(&mut state, bot_id, 0, &mut out);
+        assert_eq!(state.sim.living.bots[0].clan_id, 0);
+        let v = state
+            .sim
+            .living
+            .bot_visibility
+            .views
+            .get(&bot_id)
+            .expect("clan_id=0 keeps cached view");
+        assert_eq!(
+            (
+                v.view.clan_id,
+                v.view.clan_crest_id,
+                v.view.clan_large_crest_id,
+                v.view.clan_ally_id,
+                v.view.clan_ally_crest_id,
+            ),
+            (0, 0, 0, 0, 0)
+        );
     }
 }
