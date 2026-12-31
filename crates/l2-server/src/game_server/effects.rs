@@ -41,7 +41,7 @@ const RAID_PETRIFICATION_DURATION_MS: u64 = 120 * 1000;
 
 pub(super) use l2_hot_combat_core::effects::PeriodicTick;
 use l2_hot_combat_core::effects::resisted_skill_sysmsg_id;
-#[cfg(test)]
+#[cfg(all(test, feature = "bots"))]
 use l2_hot_combat_core::effects::SYSMSG_RESISTED_SKILL;
 
 /// Gear requirements of one active-effect conditional stat block, kept owned so
