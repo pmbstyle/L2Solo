@@ -24,6 +24,7 @@ use l2_bot_economy_core::market_town_policy::{
 use l2_bot_economy_core::merchant_stock::SEATS as STATION_TRADER_SEATS;
 use l2_bot_economy_core::price_anchor::npc_buy_price;
 use l2_bot_ops_core::bot_roles::{infer_role, ActorRoleInput};
+use l2_bot_party_core::party_rules::{comp_choose_leader, LeaderCandidate};
 use l2_bot_ops_core::leveling_routes::regional_town;
 use l2_bot_ops_core::shop_places::{
     candidates_for_town, find_plaza, is_on_square, is_stall_area, ShopPlacesRegistry,
@@ -625,6 +626,18 @@ pub(in crate::game_server) struct SimParty {
     pub members: Vec<i64>,
 }
 
+/// Companion metadata for a `SimParty`, kept in `LivingWorld::party_meta` so
+/// `SimParty` keeps its two-field literal shape for existing callers and tests.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(in crate::game_server) struct SimPartyMeta {
+    pub leader_id: i64,
+    pub spot_id: String,
+    pub anchor: (i32, i32, i32),
+    pub loot_cursor: usize,
+}
+
+const MAX_COLD_PARTY_SIZE: usize = 6;
+
 pub(super) const MARKET_SOURCE_AFK_TRADE: &str = "afk_trade";
 pub(super) const MARKET_SOURCE_BOT_MERCHANT_FALLBACK: &str = "bot_merchant_fallback";
 
@@ -812,7 +825,7 @@ fn hold_or_stop_bot(bot: &mut BotState, now_ms: i64) {
     }
 }
 
-fn start_bot_leg_with_speed(bot: &mut BotState, now_ms: i64, hot_run_speed: Option<f64>) {
+pub(super) fn start_bot_leg_with_speed(bot: &mut BotState, now_ms: i64, hot_run_speed: Option<f64>) {
     let run_ms = if let Some(speed) = hot_run_speed.filter(|s| s.is_finite() && *s > 0.0) {
         let dist = flat_dist(
             f64::from(bot.loc_x),
@@ -1269,6 +1282,9 @@ pub(in crate::game_server) struct LivingWorld {
     pub spots: Vec<BotSpot>,
     pub clans: Vec<SimClan>,
     pub parties: Vec<SimParty>,
+    party_by_id: HashMap<String, usize>,
+    bot_to_party: HashMap<i64, String>,
+    party_meta: HashMap<String, SimPartyMeta>,
     pub market: Vec<MarketListing>,
     pub market_trades: u64,
     pub market_adena: i64,
@@ -1829,6 +1845,247 @@ fn sync_bot_spot_location(bot: &mut BotState, spot: &BotSpot, relocate_cold: boo
         bot.loc_z = spot.z;
         bot.move_from = (spot.x, spot.y, spot.z);
         bot.move_progress_loc = (spot.x, spot.y, spot.z);
+        bot.current_region = spot_region.clone();
+        bot.town = spot_region;
+    } else if bot.current_region.is_empty() || bot.current_region == "unknown" {
+        let cur_region = l2_bot_ops_core::leveling_routes::regional_town(
+            f64::from(bot.loc_x),
+            f64::from(bot.loc_y),
+            f64::from(bot.loc_z),
+        )
+        .town
+        .name
+        .to_string();
+        bot.current_region = cur_region;
+    }
+}
+
+#[derive(Clone, Debug)]
+struct SharedSpotSpec {
+    spot_id: String,
+    spot_x: i32,
+    spot_y: i32,
+    spot_z: i32,
+    mob_id: u32,
+    mob_name: String,
+    mob_level: f64,
+    mob_exp: f64,
+    mob_sp: f64,
+    mob_max_hp: f64,
+    anchor: (i32, i32, i32),
+}
+
+impl SharedSpotSpec {
+    fn from_bot_spot(spot: &BotSpot) -> Self {
+        Self {
+            spot_id: spot.key.clone(),
+            spot_x: spot.x,
+            spot_y: spot.y,
+            spot_z: spot.z,
+            mob_id: spot.npc_id,
+            mob_name: spot.npc_name.clone(),
+            mob_level: spot.npc_level,
+            mob_exp: spot.npc_exp,
+            mob_sp: spot.npc_sp,
+            mob_max_hp: spot.npc_max_hp,
+            anchor: (spot.x, spot.y, spot.z),
+        }
+    }
+
+    fn from_bot(bot: &BotState, anchor: (i32, i32, i32)) -> Self {
+        Self {
+            spot_id: bot.spot_id.clone(),
+            spot_x: anchor.0,
+            spot_y: anchor.1,
+            spot_z: anchor.2,
+            mob_id: bot.mob_id,
+            mob_name: bot.mob_name.clone(),
+            mob_level: bot.mob_level,
+            mob_exp: bot.mob_exp,
+            mob_sp: bot.mob_sp,
+            mob_max_hp: bot.mob_max_hp,
+            anchor,
+        }
+    }
+}
+
+#[inline]
+fn is_party_retaining_activity(activity: &str) -> bool {
+    matches!(
+        activity,
+        "hunting" | "town" | "unload" | "supply" | "shopping" | "resting" | "traveling"
+    )
+}
+
+#[inline]
+fn is_party_slot_retained(bot: &BotState) -> bool {
+    is_party_retaining_activity(&bot.activity)
+        && !is_seated_bot(bot)
+        && bot.merchant_title.is_none()
+}
+
+fn bot_preferred_anchor(bot: &BotState) -> (i32, i32, i32) {
+    if bot.activity == "hunting" && !bot.dead {
+        let loc = (bot.loc_x, bot.loc_y, bot.loc_z);
+        let spot = (bot.spot_x, bot.spot_y, bot.spot_z);
+        if loc == (0, 0, 0) && spot != (0, 0, 0) {
+            spot
+        } else {
+            loc
+        }
+    } else {
+        (bot.spot_x, bot.spot_y, bot.spot_z)
+    }
+}
+
+fn select_party_leader_id(
+    bots: &[BotState],
+    by_id: &HashMap<i64, usize>,
+    members: &[i64],
+) -> Option<i64> {
+    if members.is_empty() {
+        return None;
+    }
+    let mut positions: Vec<usize> = Vec::with_capacity(members.len());
+    let mut candidates: Vec<LeaderCandidate> = Vec::with_capacity(members.len());
+    let collect = |only_hunting: bool, out_pos: &mut Vec<usize>, out_cands: &mut Vec<LeaderCandidate>| {
+        out_pos.clear();
+        out_cands.clear();
+        for (pos, mid) in members.iter().enumerate() {
+            let Some(&bidx) = by_id.get(mid) else {
+                continue;
+            };
+            let b = &bots[bidx];
+            if !is_party_slot_retained(b) {
+                continue;
+            }
+            if only_hunting && (b.activity != "hunting" || b.dead) {
+                continue;
+            }
+            out_pos.push(pos);
+            out_cands.push(LeaderCandidate {
+                is_spoiler: b.role.eq_ignore_ascii_case("spoiler"),
+                explicit_role: (!b.role.is_empty()).then(|| b.role.clone()),
+                level: f64::from(b.level.max(1)),
+                character_id: b.id as f64,
+            });
+        }
+    };
+    collect(true, &mut positions, &mut candidates);
+    if candidates.is_empty() {
+        collect(false, &mut positions, &mut candidates);
+    }
+    let chosen = comp_choose_leader(&candidates)?;
+    members.get(positions[chosen]).copied()
+}
+
+fn derive_party_meta(
+    bots: &[BotState],
+    by_id: &HashMap<i64, usize>,
+    spots: &[BotSpot],
+    members: &[i64],
+    leader_id: i64,
+) -> SimPartyMeta {
+    let source = by_id
+        .get(&leader_id)
+        .and_then(|&idx| bots.get(idx))
+        .filter(|b| b.activity == "hunting" && !b.dead && !b.spot_id.is_empty())
+        .or_else(|| {
+            members.iter().find_map(|id| {
+                let b = bots.get(*by_id.get(id)?)?;
+                (b.activity == "hunting" && !b.dead && !b.spot_id.is_empty()).then_some(b)
+            })
+        })
+        .or_else(|| by_id.get(&leader_id).and_then(|&idx| bots.get(idx)));
+    let Some(src) = source else {
+        return SimPartyMeta {
+            leader_id,
+            spot_id: String::new(),
+            anchor: (0, 0, 0),
+            loot_cursor: 0,
+        };
+    };
+    let mut anchor = bot_preferred_anchor(src);
+    if anchor == (0, 0, 0) && !src.spot_id.is_empty() {
+        if let Some(s) = spots.iter().find(|sp| sp.key == src.spot_id) {
+            anchor = (s.x, s.y, s.z);
+        }
+    }
+    SimPartyMeta {
+        leader_id,
+        spot_id: src.spot_id.clone(),
+        anchor,
+        loot_cursor: 0,
+    }
+}
+
+const PARTY_CO_PROMOTION_RANGE_SQ: f64 = 1_500.0 * 1_500.0;
+
+#[inline]
+fn is_party_copromote_eligible(bot: &BotState) -> bool {
+    !bot.dead
+        && bot.activity != "dead"
+        && !is_non_hunting_town_activity(&bot.activity)
+        && !is_seated_bot(bot)
+        && bot.merchant_title.is_none()
+        && bot.party_id.is_some()
+}
+
+fn sync_bot_to_shared_spot(
+    bot: &mut BotState,
+    spec: &SharedSpotSpec,
+    relocate_cold: bool,
+    hot_move_owned: bool,
+    now_ms: i64,
+) {
+    if is_non_hunting_town_activity(&bot.activity)
+        || bot.dead
+        || bot.activity == "dead"
+        || is_siege_activity(&bot.activity)
+        || bot.activity == "party_companion"
+        || bot.observing_raid.is_some()
+    {
+        return;
+    }
+    if !spec.spot_id.is_empty() {
+        bot.spot_id = spec.spot_id.clone();
+    }
+    bot.spot_x = spec.spot_x;
+    bot.spot_y = spec.spot_y;
+    bot.spot_z = spec.spot_z;
+    if spec.mob_id != 0 {
+        bot.mob_id = spec.mob_id;
+        bot.mob_name = spec.mob_name.clone();
+        bot.mob_level = spec.mob_level;
+        bot.mob_exp = spec.mob_exp;
+        bot.mob_sp = spec.mob_sp;
+        bot.mob_max_hp = spec.mob_max_hp;
+    }
+    if hot_move_owned || spec.anchor == (0, 0, 0) {
+        return;
+    }
+    bot.target_x = spec.anchor.0;
+    bot.target_y = spec.anchor.1;
+    bot.target_z = spec.anchor.2;
+    let should_relocate =
+        relocate_cold && bot.phase == "cold" && !l2_world_data::restart::closes_towns(bot.karma);
+    if should_relocate {
+        let spot_region = l2_bot_ops_core::leveling_routes::regional_town(
+            f64::from(spec.anchor.0),
+            f64::from(spec.anchor.1),
+            f64::from(spec.anchor.2),
+        )
+        .town
+        .name
+        .to_string();
+        bot.loc_x = spec.anchor.0;
+        bot.loc_y = spec.anchor.1;
+        bot.loc_z = spec.anchor.2;
+        bot.move_from = spec.anchor;
+        bot.move_started_ms = now_ms;
+        bot.move_ends_ms = now_ms;
+        bot.route.clear();
+        reset_move_progress(bot, now_ms);
         bot.current_region = spot_region.clone();
         bot.town = spot_region;
     } else if bot.current_region.is_empty() || bot.current_region == "unknown" {
@@ -2448,7 +2705,7 @@ pub(super) fn is_seated_bot(bot: &BotState) -> bool {
 }
 
 #[inline]
-pub(super) fn is_non_hunting_town_activity(activity: &str) -> bool {
+pub(in crate::game_server) fn is_non_hunting_town_activity(activity: &str) -> bool {
     matches!(
         activity,
         "merchant" | "crafting" | "shopping" | "town" | "unload" | "supply" | "resting" | "traveling" | "grouped"
@@ -2511,6 +2768,396 @@ impl LivingWorld {
     pub(in crate::game_server) fn add_bot(&mut self, bot: BotState) {
         self.by_id.insert(bot.id, self.bots.len());
         self.bots.push(bot);
+    }
+
+    /// Returns the bot-only `SimParty` id containing `bot_id` in O(1).
+    pub(in crate::game_server) fn party_id_for_bot(&self, bot_id: i64) -> Option<&str> {
+        self.bot_to_party.get(&bot_id).map(String::as_str)
+    }
+
+    /// Returns the bot-only `SimParty` containing `bot_id` in O(1).
+    #[cfg(test)]
+    pub(in crate::game_server) fn party_for_bot(&self, bot_id: i64) -> Option<&SimParty> {
+        let pid = self.bot_to_party.get(&bot_id)?;
+        self.party_by_id(pid)
+    }
+
+    /// Returns the `SimParty` for `party_id` in O(1).
+    pub(in crate::game_server) fn party_by_id(&self, party_id: &str) -> Option<&SimParty> {
+        let &idx = self.party_by_id.get(party_id)?;
+        self.parties.get(idx)
+    }
+
+    /// Returns metadata (`leader_id`, `spot_id`, `anchor`) for `party_id` in O(1).
+    #[cfg(test)]
+    pub(in crate::game_server) fn party_meta(&self, party_id: &str) -> Option<&SimPartyMeta> {
+        self.party_meta.get(party_id)
+    }
+
+    /// Returns the current leader character id for `party_id` in O(1).
+    pub(in crate::game_server) fn party_leader(&self, party_id: &str) -> Option<i64> {
+        self.party_meta
+            .get(party_id)
+            .map(|m| m.leader_id)
+            .filter(|&id| id != 0)
+            .or_else(|| self.party_by_id(party_id).and_then(|p| p.members.first().copied()))
+    }
+
+    /// Returns the shared hunting anchor `(x, y, z)` for `party_id` in O(1).
+    pub(in crate::game_server) fn party_anchor(&self, party_id: &str) -> Option<(i32, i32, i32)> {
+        self.party_meta.get(party_id).map(|m| m.anchor)
+    }
+
+    /// Returns the shared hunting `spot_id` for `party_id` in O(1).
+    #[cfg(test)]
+    pub(in crate::game_server) fn party_spot_id(&self, party_id: &str) -> Option<&str> {
+        self.party_meta
+            .get(party_id)
+            .map(|m| m.spot_id.as_str())
+    }
+
+    /// Returns the member slice of the bot-only party containing `bot_id` in O(1).
+    #[cfg(test)]
+    pub(in crate::game_server) fn party_members_of_bot(&self, bot_id: i64) -> Option<&[i64]> {
+        self.party_for_bot(bot_id).map(|p| p.members.as_slice())
+    }
+
+    /// Updates the shared anchor `(x, y, z)` for `party_id` in O(1).
+    pub(in crate::game_server) fn set_party_anchor(
+        &mut self,
+        party_id: &str,
+        loc: (i32, i32, i32),
+    ) -> bool {
+        if !self.party_by_id.contains_key(party_id) {
+            return false;
+        }
+        let meta = self.party_meta.entry(party_id.to_string()).or_default();
+        meta.anchor = loc;
+        true
+    }
+
+    /// Returns the round-robin loot cursor for `party_id` in O(1).
+    pub(in crate::game_server) fn party_loot_cursor(&self, party_id: &str) -> usize {
+        self.party_meta.get(party_id).map_or(0, |m| m.loot_cursor)
+    }
+
+    /// Updates the round-robin loot cursor for `party_id` in O(1).
+    pub(in crate::game_server) fn set_party_loot_cursor(
+        &mut self,
+        party_id: &str,
+        cursor: usize,
+    ) -> bool {
+        if !self.party_by_id.contains_key(party_id) {
+            return false;
+        }
+        let meta = self.party_meta.entry(party_id.to_string()).or_default();
+        meta.loot_cursor = cursor;
+        true
+    }
+
+    /// Deterministically re-elects the leader of `party_id` using
+    /// `l2_bot_party_core::party_rules::comp_choose_leader` and keeps
+    /// `party.members[0] == leader_id`.
+    pub(in crate::game_server) fn refresh_party_leader(&mut self, party_id: &str) -> Option<i64> {
+        let party_idx = *self.party_by_id.get(party_id)?;
+        let leader_id = {
+            let party = self.parties.get(party_idx)?;
+            select_party_leader_id(&self.bots, &self.by_id, &party.members)
+                .or_else(|| party.members.first().copied())?
+        };
+        if let Some(party) = self.parties.get_mut(party_idx) {
+            if let Some(pos) = party.members.iter().position(|&id| id == leader_id) {
+                party.members.swap(0, pos);
+            }
+        }
+        let existing_spot_empty = self
+            .party_meta
+            .get(party_id)
+            .is_none_or(|m| m.spot_id.is_empty());
+        if existing_spot_empty {
+            let meta = derive_party_meta(
+                &self.bots,
+                &self.by_id,
+                &self.spots,
+                &self.parties[party_idx].members,
+                leader_id,
+            );
+            self.party_meta.insert(party_id.to_string(), meta);
+        } else if let Some(meta) = self.party_meta.get_mut(party_id) {
+            meta.leader_id = leader_id;
+        }
+        Some(leader_id)
+    }
+
+    /// Rebuilds `party_by_id`, `bot_to_party`, and missing/stale `party_meta`
+    /// entries from `self.parties`.
+    pub(super) fn rebuild_party_indexes(&mut self) {
+        self.party_by_id.clear();
+        self.bot_to_party.clear();
+        let valid_ids: HashSet<String> = self.parties.iter().map(|p| p.id.clone()).collect();
+        self.party_meta.retain(|id, _| valid_ids.contains(id));
+        for idx in 0..self.parties.len() {
+            let pid = self.parties[idx].id.clone();
+            self.party_by_id.insert(pid.clone(), idx);
+            let members = self.parties[idx].members.clone();
+            for &mid in &members {
+                self.bot_to_party.insert(mid, pid.clone());
+            }
+            let leader_valid = self
+                .party_meta
+                .get(&pid)
+                .is_some_and(|m| m.leader_id != 0 && members.contains(&m.leader_id));
+            if !leader_valid {
+                let leader_id = select_party_leader_id(&self.bots, &self.by_id, &members)
+                    .or_else(|| members.first().copied())
+                    .unwrap_or(0);
+                if let Some(meta) = self.party_meta.get_mut(&pid) {
+                    meta.leader_id = leader_id;
+                    if meta.spot_id.is_empty() {
+                        let derived =
+                            derive_party_meta(&self.bots, &self.by_id, &self.spots, &members, leader_id);
+                        meta.spot_id = derived.spot_id;
+                        if meta.anchor == (0, 0, 0) {
+                            meta.anchor = derived.anchor;
+                        }
+                    }
+                } else {
+                    let meta =
+                        derive_party_meta(&self.bots, &self.by_id, &self.spots, &members, leader_id);
+                    self.party_meta.insert(pid, meta);
+                }
+            }
+        }
+    }
+
+    fn insert_party(&mut self, party: SimParty, meta: SimPartyMeta) -> usize {
+        let idx = self.parties.len();
+        let pid = party.id.clone();
+        self.party_by_id.insert(pid.clone(), idx);
+        for &mid in &party.members {
+            self.bot_to_party.insert(mid, pid.clone());
+        }
+        self.party_meta.insert(pid, meta);
+        self.parties.push(party);
+        idx
+    }
+
+    fn remove_party_at(&mut self, party_idx: usize) -> SimParty {
+        let removed = self.parties.swap_remove(party_idx);
+        self.party_by_id.remove(&removed.id);
+        self.party_meta.remove(&removed.id);
+        for &mid in &removed.members {
+            if self.bot_to_party.get(&mid).map(String::as_str) == Some(removed.id.as_str()) {
+                self.bot_to_party.remove(&mid);
+            }
+        }
+        if let Some(swapped) = self.parties.get(party_idx) {
+            self.party_by_id.insert(swapped.id.clone(), party_idx);
+        }
+        removed
+    }
+
+    fn dissolve_party_at(&mut self, party_idx: usize) {
+        let removed = self.remove_party_at(party_idx);
+        for member_id in removed.members {
+            if let Some(&bidx) = self.by_id.get(&member_id) {
+                let member = &mut self.bots[bidx];
+                if member.party_id.as_deref() == Some(removed.id.as_str()) {
+                    member.party_id = None;
+                }
+                member.observing_raid = None;
+            }
+        }
+    }
+
+    fn add_member_to_party_at(&mut self, party_idx: usize, bot_id: i64) -> Option<String> {
+        let party = self.parties.get_mut(party_idx)?;
+        let pid = party.id.clone();
+        if !party.members.contains(&bot_id) {
+            party.members.push(bot_id);
+        }
+        self.bot_to_party.insert(bot_id, pid.clone());
+        if let Some(&bidx) = self.by_id.get(&bot_id) {
+            self.bots[bidx].party_id = Some(pid.clone());
+        }
+        Some(pid)
+    }
+
+    fn shared_spot_spec_for_party(&self, party_id: &str) -> Option<SharedSpotSpec> {
+        let meta = self.party_meta.get(party_id)?;
+        let anchor = meta.anchor;
+        if let Some(leader) = self.by_id.get(&meta.leader_id).and_then(|&i| self.bots.get(i)) {
+            if !meta.spot_id.is_empty() && leader.spot_id == meta.spot_id && leader.mob_id != 0 {
+                return Some(SharedSpotSpec::from_bot(leader, anchor));
+            }
+        }
+        if !meta.spot_id.is_empty() {
+            if let Some(spot) = self.spots.iter().find(|s| s.key == meta.spot_id) {
+                let mut spec = SharedSpotSpec::from_bot_spot(spot);
+                if anchor != (0, 0, 0) {
+                    spec.anchor = anchor;
+                    spec.spot_x = anchor.0;
+                    spec.spot_y = anchor.1;
+                    spec.spot_z = anchor.2;
+                }
+                return Some(spec);
+            }
+            if let Some(party) = self.party_by_id(party_id) {
+                for &mid in &party.members {
+                    if let Some(m) = self.by_id.get(&mid).and_then(|&i| self.bots.get(i)) {
+                        if m.spot_id == meta.spot_id && m.mob_id != 0 {
+                            return Some(SharedSpotSpec::from_bot(m, anchor));
+                        }
+                    }
+                }
+            }
+        }
+        Some(SharedSpotSpec {
+            spot_id: meta.spot_id.clone(),
+            spot_x: anchor.0,
+            spot_y: anchor.1,
+            spot_z: anchor.2,
+            mob_id: 0,
+            mob_name: String::new(),
+            mob_level: 1.0,
+            mob_exp: 0.0,
+            mob_sp: 0.0,
+            mob_max_hp: 1.0,
+            anchor,
+        })
+    }
+
+    fn align_bot_to_party_spot(&mut self, bot_idx: usize, now_ms: i64, relocate_cold: bool) -> bool {
+        let Some(party_id) = self.bots.get(bot_idx).and_then(|b| b.party_id.clone()) else {
+            return false;
+        };
+        let Some(spec) = self.shared_spot_spec_for_party(&party_id) else {
+            return false;
+        };
+        let bot_id = self.bots[bot_idx].id;
+        let hot_move_owned = self.bot_visibility.is_hot_movement_owned(bot_id);
+        sync_bot_to_shared_spot(&mut self.bots[bot_idx], &spec, relocate_cold, hot_move_owned, now_ms);
+        true
+    }
+
+    fn align_party_members_to_meta(&mut self, party_id: &str, now_ms: i64, relocate_cold: bool) {
+        let Some(spec) = self.shared_spot_spec_for_party(party_id) else {
+            return;
+        };
+        let Some(party_idx) = self.party_by_id.get(party_id).copied() else {
+            return;
+        };
+        let members = self.parties[party_idx].members.clone();
+        for mid in members {
+            if let Some(&bidx) = self.by_id.get(&mid) {
+                let hot_move_owned = self.bot_visibility.is_hot_movement_owned(mid);
+                sync_bot_to_shared_spot(
+                    &mut self.bots[bidx],
+                    &spec,
+                    relocate_cold,
+                    hot_move_owned,
+                    now_ms,
+                );
+            }
+        }
+    }
+
+    /// Rebuilds `SimParty` state and O(1) indexes from persisted `bot.party_id`
+    /// fields on restart, advances `party_seq` past the highest
+    /// `native_party_<N>` suffix seen, clears empty/zombie/singleton/seated
+    /// `party_id`s, elects deterministic leaders via `comp_choose_leader`, and
+    /// aligns hunting members to their party's shared spot and anchor.
+    pub(super) fn hydrate_parties_from_bots(&mut self) {
+        self.parties.clear();
+        self.party_by_id.clear();
+        self.bot_to_party.clear();
+        self.party_meta.clear();
+
+        let mut max_seq = self.party_seq;
+        let mut groups: std::collections::BTreeMap<String, Vec<usize>> =
+            std::collections::BTreeMap::new();
+        for (idx, bot) in self.bots.iter_mut().enumerate() {
+            let Some(raw_pid) = bot.party_id.take() else {
+                continue;
+            };
+            let pid = raw_pid.trim();
+            if pid.is_empty() {
+                continue;
+            }
+            if let Some(suffix) = pid.strip_prefix("native_party_") {
+                if let Ok(n) = suffix.parse::<u32>() {
+                    max_seq = max_seq.max(n);
+                }
+            }
+            if !is_party_slot_retained(bot) {
+                bot.observing_raid = None;
+                continue;
+            }
+            let pid_owned = pid.to_string();
+            bot.party_id = Some(pid_owned.clone());
+            groups.entry(pid_owned).or_default().push(idx);
+        }
+        self.party_seq = max_seq;
+
+        let now_ms = self.last_tick_ms;
+        for (pid, mut bot_indices) in groups {
+            bot_indices.sort_by_key(|&idx| self.bots[idx].id);
+            if bot_indices.len() < 2 {
+                for idx in bot_indices {
+                    self.bots[idx].party_id = None;
+                    self.bots[idx].observing_raid = None;
+                }
+                continue;
+            }
+            let raw_member_ids: Vec<i64> = bot_indices.iter().map(|&idx| self.bots[idx].id).collect();
+            let leader_id = select_party_leader_id(&self.bots, &self.by_id, &raw_member_ids)
+                .unwrap_or(raw_member_ids[0]);
+            let normalized = normalize_membership(
+                leader_id as f64,
+                &raw_member_ids.iter().map(|&v| v as f64).collect::<Vec<_>>(),
+            );
+            let mut members: Vec<i64> = normalized.member_ids.iter().map(|&v| v as i64).collect();
+            if let Some(pos) = members.iter().position(|&id| id == leader_id) {
+                members.swap(0, pos);
+            }
+            if members.len() > MAX_COLD_PARTY_SIZE {
+                for &dropped_id in &members[MAX_COLD_PARTY_SIZE..] {
+                    if let Some(&bidx) = self.by_id.get(&dropped_id) {
+                        self.bots[bidx].party_id = None;
+                        self.bots[bidx].observing_raid = None;
+                    }
+                }
+                members.truncate(MAX_COLD_PARTY_SIZE);
+            }
+            if members.len() < 2 {
+                for member_id in members {
+                    if let Some(&bidx) = self.by_id.get(&member_id) {
+                        self.bots[bidx].party_id = None;
+                        self.bots[bidx].observing_raid = None;
+                    }
+                }
+                continue;
+            }
+            let kept: HashSet<i64> = members.iter().copied().collect();
+            for &idx in &bot_indices {
+                if !kept.contains(&self.bots[idx].id) {
+                    self.bots[idx].party_id = None;
+                    self.bots[idx].observing_raid = None;
+                } else {
+                    self.bots[idx].party_id = Some(pid.clone());
+                }
+            }
+            let resolved_leader = members[0];
+            let meta = derive_party_meta(&self.bots, &self.by_id, &self.spots, &members, resolved_leader);
+            self.insert_party(
+                SimParty {
+                    id: pid.clone(),
+                    members,
+                },
+                meta,
+            );
+            self.align_party_members_to_meta(&pid, now_ms, false);
+        }
     }
 
     pub(super) fn push_event(&mut self, kind: &str, summary: String, now_ms: i64, weight: i64) {
@@ -2760,7 +3407,16 @@ impl LivingWorld {
                 afk_shop_backoff_until_ms: 0,
             };
             if !is_non_hunting_town_activity(&bot.activity) {
-                apply_spot(&mut bot, spots, row.character_id.unsigned_abs(), false);
+                if let Some(saved_spot) = bot
+                    .party_id
+                    .as_ref()
+                    .filter(|_| !bot.spot_id.is_empty())
+                    .and_then(|_| spots.iter().find(|s| s.key == bot.spot_id))
+                {
+                    sync_bot_spot_location(&mut bot, saved_spot, false);
+                } else {
+                    apply_spot(&mut bot, spots, row.character_id.unsigned_abs(), false);
+                }
             }
             let id = bot.id;
             if promoted {
@@ -3163,6 +3819,7 @@ impl LivingWorld {
             self.bot_seq = self.bots.len() as u64;
             self.next_wave_ms = now_ms + config.bot_population.generated_cold_seed_delay_ms.max(1_000) as i64;
         }
+        self.hydrate_parties_from_bots();
         // Delay the first market tick to match the normal 5s cadence so freshly
         // restored cold bots near towns are not hijacked before players connect.
         // Still project already-hydrated AFK/merchant shops immediately so the
@@ -3728,15 +4385,17 @@ impl LivingWorld {
         // and hot-bot movement so both share the same loaded region snapshot.
         self.sync_tick_geo_world();
 
-        // Hot/cold "flashlight": players promote nearby bots to hot actors.
+        // Hot/cold "flashlight": players promote nearby bots to hot actors, and
+        // single-hop co-promote eligible hunting party mates within 1500u (3D)
+        // so cold-sim and hot-sim never split a co-promoted party.
         let activation = config.bot_population.activation_radius.max(0.0);
         let activation_sq = activation * activation;
-        let act_geo_world = self.tick_geo_world.as_ref();
-        let act_loaded = &self.tick_geo_loaded;
-        for bot in &mut self.bots {
-            let mut near = false;
+        let mut hot_near = vec![false; self.bots.len()];
+        let mut co_promote_triggers: Vec<usize> = Vec::new();
+        for (idx, bot) in self.bots.iter().enumerate() {
             let bx = f64::from(bot.loc_x);
             let by = f64::from(bot.loc_y);
+            let mut near = false;
             for &(_, px, py) in players {
                 let dx = bx - px;
                 let dy = by - py;
@@ -3745,6 +4404,57 @@ impl LivingWorld {
                     break;
                 }
             }
+            if near {
+                hot_near[idx] = true;
+                if is_party_copromote_eligible(bot) {
+                    co_promote_triggers.push(idx);
+                }
+            }
+        }
+        if !co_promote_triggers.is_empty() {
+            if self.party_by_id.len() != self.parties.len() {
+                self.rebuild_party_indexes();
+            }
+            for trigger_idx in co_promote_triggers {
+                let trigger_bot = &self.bots[trigger_idx];
+                if players.iter().any(|&(pid, _, _)| pid == trigger_bot.id) {
+                    continue;
+                }
+                let Some(pid) = self.party_id_for_bot(trigger_bot.id) else {
+                    continue;
+                };
+                let Some(party) = self.party_by_id(pid) else {
+                    continue;
+                };
+                let (tx, ty, tz) = (
+                    f64::from(trigger_bot.loc_x),
+                    f64::from(trigger_bot.loc_y),
+                    f64::from(trigger_bot.loc_z),
+                );
+                for &mate_id in &party.members {
+                    let Some(&mate_idx) = self.by_id.get(&mate_id) else {
+                        continue;
+                    };
+                    if hot_near[mate_idx] || players.iter().any(|&(pid, _, _)| pid == mate_id) {
+                        continue;
+                    }
+                    let mate = &self.bots[mate_idx];
+                    if !is_party_copromote_eligible(mate) {
+                        continue;
+                    }
+                    let dx = f64::from(mate.loc_x) - tx;
+                    let dy = f64::from(mate.loc_y) - ty;
+                    let dz = f64::from(mate.loc_z) - tz;
+                    if dx * dx + dy * dy + dz * dz < PARTY_CO_PROMOTION_RANGE_SQ {
+                        hot_near[mate_idx] = true;
+                    }
+                }
+            }
+        }
+        let act_geo_world = self.tick_geo_world.as_ref();
+        let act_loaded = &self.tick_geo_loaded;
+        for (idx, bot) in self.bots.iter_mut().enumerate() {
+            let near = hot_near[idx];
             let was_hot = bot.phase == "hot";
             let now_hot = near || bot.activity == "party_companion";
             let want_phase = if now_hot { "hot" } else { "cold" };
@@ -3776,13 +4486,13 @@ impl LivingWorld {
                     if region_loaded || in_virtual {
                         if snap_bot_to_walkable_stand_point(bot, gw, act_loaded) {
                             bot.geo_snap_epoch = bot.geo_snap_epoch.wrapping_add(1);
-                            let pve_active = self.bot_visibility.is_pve_active(bot.id);
-                            if (bot.target_x, bot.target_y) == old_loc || pve_active {
+                            let move_owned = self.bot_visibility.is_hot_movement_owned(bot.id);
+                            if (bot.target_x, bot.target_y) == old_loc || move_owned {
                                 bot.target_x = bot.loc_x;
                                 bot.target_y = bot.loc_y;
                                 bot.target_z = bot.loc_z;
                             }
-                            if pve_active {
+                            if move_owned {
                                 bot.route.clear();
                             }
                             bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
@@ -3894,6 +4604,52 @@ impl LivingWorld {
                 }
             }
             for slot in rehunt {
+                if let Some(party_id) = self.bots[slot].party_id.clone() {
+                    if self.party_by_id.contains_key(&party_id) {
+                        let bot_id = self.bots[slot].id;
+                        if self.party_leader(&party_id) == Some(bot_id) {
+                            let salt = bot_id as u64 ^ 0x9e37;
+                            let level = self.bots[slot].level;
+                            let home_region = self.bots[slot].home_region.clone();
+                            if let Some(spot) = pick_spot_for_region(
+                                &self.spots,
+                                level,
+                                Some(home_region.as_str()),
+                                salt,
+                            )
+                            .cloned()
+                            {
+                                if let Some(meta) = self.party_meta.get_mut(&party_id) {
+                                    meta.spot_id = spot.key.clone();
+                                    meta.anchor = (spot.x, spot.y, spot.z);
+                                }
+                                let spec = SharedSpotSpec::from_bot_spot(&spot);
+                                let members = self
+                                    .party_by_id
+                                    .get(&party_id)
+                                    .and_then(|&pi| self.parties.get(pi))
+                                    .map(|p| p.members.clone())
+                                    .unwrap_or_default();
+                                for mid in members {
+                                    if let Some(&midx) = self.by_id.get(&mid) {
+                                        let hot_move_owned =
+                                            self.bot_visibility.is_hot_movement_owned(mid);
+                                        sync_bot_to_shared_spot(
+                                            &mut self.bots[midx],
+                                            &spec,
+                                            true,
+                                            hot_move_owned,
+                                            now_ms,
+                                        );
+                                    }
+                                }
+                            }
+                        } else {
+                            self.align_bot_to_party_spot(slot, now_ms, true);
+                        }
+                        continue;
+                    }
+                }
                 let salt = self.bots[slot].id as u64 ^ 0x9e37;
                 let level = self.bots[slot].level;
                 let home_region = self.bots[slot].home_region.clone();
@@ -4069,7 +4825,7 @@ impl LivingWorld {
             if bot.dead
                 || is_seated_bot(bot)
                 || bot.activity == "party_companion"
-                || pve_active_ref.is_pve_active(bot.id)
+                || pve_active_ref.is_hot_movement_owned(bot.id)
                 || pve_active_ref.is_retaliating(bot.id)
             {
                 continue;
@@ -4275,7 +5031,8 @@ impl LivingWorld {
         // Slain bots revive in place once the respawn delay elapses; the
         // visibility layer detects the dead -> alive transition on its next
         // sync and broadcasts Revive/SocialAction/StatusUpdate to viewers.
-        for bot in &mut self.bots {
+        let mut revived_party_bots: Vec<usize> = Vec::new();
+        for (idx, bot) in self.bots.iter_mut().enumerate() {
             if bot.dead && now_ms >= bot.respawn_at_ms {
                 bot.dead = false;
                 bot.hp = bot.max_hp;
@@ -4285,7 +5042,13 @@ impl LivingWorld {
                 bot.move_ends_ms = now_ms;
                 bot.route.clear();
                 reset_bot_resolve_window(bot, now_ms);
+                if bot.party_id.is_some() && !is_non_hunting_town_activity(&bot.activity) {
+                    revived_party_bots.push(idx);
+                }
             }
+        }
+        for idx in revived_party_bots {
+            self.align_bot_to_party_spot(idx, now_ms, true);
         }
 
         if now_ms >= self.next_party_ms {
@@ -4376,31 +5139,41 @@ impl LivingWorld {
     }
 
     pub(super) fn form_parties(&mut self) {
+        if self.party_by_id.len() != self.parties.len() {
+            self.rebuild_party_indexes();
+        }
+        let now_ms = self.last_tick_ms;
         if !self.parties.is_empty() {
-            // Drop dissolved parties whose members left hunting and clear the
-            // stale party/raid pointers so those bots can join a new party.
+            // Prune members that permanently left (merchant/crafting/seated/missing),
+            // dissolve parties with < 2 active members, and refresh leaders if lost.
             let mut kept = Vec::with_capacity(self.parties.len());
-            for party in self.parties.drain(..) {
-                let active = party
-                    .members
-                    .iter()
-                    .filter(|id| {
-                        self.by_id
-                            .get(id)
-                            .and_then(|&idx| self.bots.get(idx))
-                            .is_some_and(|b| {
-                                matches!(
-                                    b.activity.as_str(),
-                                    "hunting" | "town" | "unload" | "supply" | "shopping"
-                                )
-                            })
-                    })
-                    .count();
-                if active >= 2 {
-                    kept.push(party);
-                } else {
-                    for id in &party.members {
-                        if let Some(&idx) = self.by_id.get(id) {
+            let mut needs_leader_refresh: Vec<String> = Vec::new();
+            for mut party in self.parties.drain(..) {
+                let prev_leader = self
+                    .party_meta
+                    .get(&party.id)
+                    .map(|m| m.leader_id)
+                    .filter(|&id| id != 0)
+                    .or_else(|| party.members.first().copied());
+                let mut seen: HashSet<i64> = HashSet::with_capacity(party.members.len());
+                let mut retained: Vec<i64> = Vec::with_capacity(party.members.len());
+                let mut dropped: Vec<i64> = Vec::new();
+                for id in party.members {
+                    let active = self
+                        .by_id
+                        .get(&id)
+                        .and_then(|&idx| self.bots.get(idx))
+                        .is_some_and(is_party_slot_retained);
+                    if active && seen.insert(id) {
+                        retained.push(id);
+                    } else {
+                        dropped.push(id);
+                    }
+                }
+                if retained.len() < 2 {
+                    self.party_meta.remove(&party.id);
+                    for id in retained.into_iter().chain(dropped) {
+                        if let Some(&idx) = self.by_id.get(&id) {
                             let bot = &mut self.bots[idx];
                             if bot.party_id.as_deref() == Some(party.id.as_str()) {
                                 bot.party_id = None;
@@ -4410,16 +5183,40 @@ impl LivingWorld {
                             }
                         }
                     }
+                } else {
+                    for id in dropped {
+                        if let Some(&idx) = self.by_id.get(&id) {
+                            let bot = &mut self.bots[idx];
+                            if bot.party_id.as_deref() == Some(party.id.as_str()) {
+                                bot.party_id = None;
+                            }
+                            if bot.observing_raid.is_some() {
+                                bot.observing_raid = None;
+                            }
+                        }
+                    }
+                    let lost_leader = prev_leader.is_none_or(|lid| !retained.contains(&lid));
+                    if lost_leader {
+                        needs_leader_refresh.push(party.id.clone());
+                    }
+                    party.members = retained;
+                    kept.push(party);
                 }
             }
             self.parties = kept;
+            self.rebuild_party_indexes();
+            for pid in needs_leader_refresh {
+                self.refresh_party_leader(&pid);
+            }
         }
         let mut candidates: Vec<(usize, i64, i64, String)> = self
             .bots
             .iter()
             .enumerate()
             .filter(|(_, b)| {
-                b.activity == "hunting"
+                !b.dead
+                    && b.activity == "hunting"
+                    && !b.spot_id.is_empty()
                     && b.party_id.is_none()
                     && b.observing_raid.is_none()
                     && b.phase == "cold"
@@ -4430,10 +5227,11 @@ impl LivingWorld {
             .collect();
         candidates.sort_by_key(|(i, _, _, _)| *i);
         let mut used = vec![false; candidates.len()];
+        let mut to_align: Vec<usize> = Vec::new();
 
         // Top up existing non-raid parties (< 6 members) from compatible free candidates at
         // the same spot so staggered spawns do not leave bots fragmented in 2-bot pairs.
-        let party_meta: Vec<(bool, Option<(i64, String)>)> = self
+        let top_up_meta: Vec<(bool, Option<(i64, String)>)> = self
             .parties
             .iter()
             .map(|party| {
@@ -4444,11 +5242,18 @@ impl LivingWorld {
                             .and_then(|&idx| self.bots.get(idx))
                             .is_some_and(|b| b.observing_raid.is_some())
                     });
-                let leader = party.members.first().and_then(|id| {
-                    let &idx = self.by_id.get(id)?;
+                let leader_id = self
+                    .party_meta
+                    .get(&party.id)
+                    .map(|m| m.leader_id)
+                    .filter(|&id| id != 0)
+                    .or_else(|| party.members.first().copied());
+                let leader = leader_id.and_then(|id| {
+                    let &idx = self.by_id.get(&id)?;
                     let b = self.bots.get(idx)?;
                     (b.phase == "cold"
                         && b.activity == "hunting"
+                        && !b.spot_id.is_empty()
                         && b.observing_raid.is_none()
                         && !is_seated_bot(b)
                         && b.merchant_title.is_none())
@@ -4457,27 +5262,24 @@ impl LivingWorld {
                 (in_raid, leader)
             })
             .collect();
-        for (pi, party) in self.parties.iter_mut().enumerate() {
-            let (in_raid, ref leader) = party_meta[pi];
-            if in_raid || party.members.len() >= 6 {
+        for (pi, (in_raid, leader)) in top_up_meta.iter().enumerate() {
+            if *in_raid || self.parties[pi].members.len() >= MAX_COLD_PARTY_SIZE {
                 continue;
             }
             let Some((clan_id, spot_id)) = leader.as_ref() else {
                 continue;
             };
             for (j, cand) in candidates.iter().enumerate() {
-                if party.members.len() >= 6 {
+                if self.parties[pi].members.len() >= MAX_COLD_PARTY_SIZE {
                     break;
                 }
-                if used[j] || party.members.contains(&cand.1) {
+                if used[j] || self.parties[pi].members.contains(&cand.1) {
                     continue;
                 }
                 if &cand.3 == spot_id && (*clan_id == 0 || cand.2 == *clan_id) {
                     used[j] = true;
-                    party.members.push(cand.1);
-                    if let Some(&idx) = self.by_id.get(&cand.1) {
-                        self.bots[idx].party_id = Some(party.id.clone());
-                    }
+                    self.add_member_to_party_at(pi, cand.1);
+                    to_align.push(cand.0);
                 }
             }
         }
@@ -4486,10 +5288,10 @@ impl LivingWorld {
             if used[i] {
                 continue;
             }
-            let (_, leader_id, clan_id, spot_id) = candidates[i].clone();
-            let mut members = vec![leader_id];
+            let (_, first_id, clan_id, spot_id) = candidates[i].clone();
+            let mut raw_members = vec![first_id];
             for j in (i + 1)..candidates.len() {
-                if members.len() >= 6 {
+                if raw_members.len() >= MAX_COLD_PARTY_SIZE {
                     break;
                 }
                 if used[j] {
@@ -4497,29 +5299,43 @@ impl LivingWorld {
                 }
                 if candidates[j].3 == spot_id && (clan_id == 0 || candidates[j].2 == clan_id) {
                     used[j] = true;
-                    members.push(candidates[j].1);
+                    raw_members.push(candidates[j].1);
                 }
             }
-            if members.len() >= 2 {
+            if raw_members.len() >= 2 {
                 used[i] = true;
-                self.party_seq = self.party_seq.wrapping_add(1);
-                let id = format!("native_party_{}", self.party_seq);
+                let leader_id = select_party_leader_id(&self.bots, &self.by_id, &raw_members)
+                    .unwrap_or(first_id);
                 let normalized = normalize_membership(
                     leader_id as f64,
-                    &members.iter().map(|v| *v as f64).collect::<Vec<_>>(),
+                    &raw_members.iter().map(|v| *v as f64).collect::<Vec<_>>(),
                 );
-                let members: Vec<i64> = normalized
-                    .member_ids
-                    .iter()
-                    .map(|v| *v as i64)
-                    .collect();
+                let mut members: Vec<i64> =
+                    normalized.member_ids.iter().map(|v| *v as i64).collect();
+                if let Some(pos) = members.iter().position(|&id| id == leader_id) {
+                    members.swap(0, pos);
+                }
+                let id = loop {
+                    self.party_seq = self.party_seq.wrapping_add(1);
+                    let candidate = format!("native_party_{}", self.party_seq);
+                    if !self.party_by_id.contains_key(&candidate) {
+                        break candidate;
+                    }
+                };
                 for member in &members {
                     if let Some(&idx) = self.by_id.get(member) {
                         self.bots[idx].party_id = Some(id.clone());
+                        to_align.push(idx);
                     }
                 }
-                let _ = spot_id;
-                self.parties.push(SimParty { id, members });
+                let meta = derive_party_meta(
+                    &self.bots,
+                    &self.by_id,
+                    &self.spots,
+                    &members,
+                    members[0],
+                );
+                self.insert_party(SimParty { id, members }, meta);
             }
         }
 
@@ -4536,11 +5352,18 @@ impl LivingWorld {
                             .and_then(|&idx| self.bots.get(idx))
                             .is_some_and(|b| b.observing_raid.is_some())
                     });
-                let leader = party.members.first().and_then(|id| {
-                    let &idx = self.by_id.get(id)?;
+                let leader_id = self
+                    .party_meta
+                    .get(&party.id)
+                    .map(|m| m.leader_id)
+                    .filter(|&id| id != 0)
+                    .or_else(|| party.members.first().copied());
+                let leader = leader_id.and_then(|id| {
+                    let &idx = self.by_id.get(&id)?;
                     let b = self.bots.get(idx)?;
                     (b.phase == "cold"
                         && b.activity == "hunting"
+                        && !b.spot_id.is_empty()
                         && b.observing_raid.is_none()
                         && !is_seated_bot(b)
                         && b.merchant_title.is_none())
@@ -4551,7 +5374,7 @@ impl LivingWorld {
             .collect();
         let mut absorbed = vec![false; self.parties.len()];
         for i in 0..self.parties.len() {
-            if absorbed[i] || merge_meta[i].0 || self.parties[i].members.len() >= 6 {
+            if absorbed[i] || merge_meta[i].0 || self.parties[i].members.len() >= MAX_COLD_PARTY_SIZE {
                 continue;
             }
             let Some((clan_i, spot_i)) = merge_meta[i].1.clone() else {
@@ -4567,7 +5390,7 @@ impl LivingWorld {
                 if *spot_j != spot_i || *clan_j != clan_i {
                     continue;
                 }
-                if self.parties[i].members.len() + self.parties[j].members.len() > 6 {
+                if self.parties[i].members.len() + self.parties[j].members.len() > MAX_COLD_PARTY_SIZE {
                     continue;
                 }
                 let target_id = self.parties[i].id.clone();
@@ -4576,12 +5399,15 @@ impl LivingWorld {
                     if !self.parties[i].members.contains(&mid) {
                         self.parties[i].members.push(mid);
                     }
+                    self.bot_to_party.insert(mid, target_id.clone());
                     if let Some(&idx) = self.by_id.get(&mid) {
                         self.bots[idx].party_id = Some(target_id.clone());
+                        to_align.push(idx);
                     }
                 }
+                self.party_meta.remove(&self.parties[j].id);
                 absorbed[j] = true;
-                if self.parties[i].members.len() >= 6 {
+                if self.parties[i].members.len() >= MAX_COLD_PARTY_SIZE {
                     break;
                 }
             }
@@ -4592,6 +5418,10 @@ impl LivingWorld {
             keep_idx += 1;
             keep
         });
+        self.rebuild_party_indexes();
+        for idx in to_align {
+            self.align_bot_to_party_spot(idx, now_ms, true);
+        }
     }
 
     fn review_clans(
@@ -6280,6 +7110,7 @@ impl LivingWorld {
                             || bot.activity != "siege"
                             || bot.dead
                             || is_seated_bot(bot)
+                            || self.bot_visibility.is_hot_movement_owned(bot.id)
                             || self.bot_visibility.is_retaliating(bot.id)
                         {
                             continue;
@@ -6334,6 +7165,7 @@ impl LivingWorld {
                     if bot.dead
                         || is_seated_bot(bot)
                         || bot.activity == "party_companion"
+                        || self.bot_visibility.is_hot_movement_owned(bot_id)
                         || self.bot_visibility.is_retaliating(bot_id)
                         || (bot.phase != "hot" && bot.activity != "siege")
                     {
@@ -7129,27 +7961,23 @@ impl LivingWorld {
             return;
         };
         let bot_id = self.bots[bot_idx].id;
-        let mut dissolved_members: Vec<i64> = Vec::new();
-        self.parties.retain_mut(|party| {
-            if party.id != party_id {
-                return true;
-            }
-            party.members.retain(|&id| id != bot_id);
-            if party.members.len() < 2 {
-                dissolved_members.extend(party.members.iter().copied());
-                false
-            } else {
-                true
-            }
-        });
-        for member_id in dissolved_members {
-            if let Some(&idx) = self.by_id.get(&member_id) {
-                let member = &mut self.bots[idx];
-                if member.party_id.as_deref() == Some(party_id.as_str()) {
-                    member.party_id = None;
-                }
-                member.observing_raid = None;
-            }
+        self.bot_to_party.remove(&bot_id);
+        if !self.party_by_id.contains_key(&party_id) {
+            self.rebuild_party_indexes();
+        }
+        let Some(party_idx) = self.party_by_id.get(&party_id).copied() else {
+            return;
+        };
+        let was_leader = self
+            .party_meta
+            .get(&party_id)
+            .is_some_and(|m| m.leader_id == bot_id)
+            || self.parties[party_idx].members.first().copied() == Some(bot_id);
+        self.parties[party_idx].members.retain(|&id| id != bot_id);
+        if self.parties[party_idx].members.len() < 2 {
+            self.dissolve_party_at(party_idx);
+        } else if was_leader {
+            self.refresh_party_leader(&party_id);
         }
     }
 
@@ -7691,7 +8519,11 @@ impl LivingWorld {
             let bot = &mut self.bots[idx];
             bot.activity = "hunting".to_string();
             bot.activity_started_ms = now_ms;
-            apply_spot(bot, &self.spots, salt, true);
+            if !self.align_bot_to_party_spot(idx, now_ms, true) {
+                let bot = &mut self.bots[idx];
+                apply_spot(bot, &self.spots, salt, true);
+            }
+            let bot = &mut self.bots[idx];
             bot.route.clear();
             bot.move_started_ms = now_ms;
             bot.move_ends_ms = now_ms;
@@ -8008,8 +8840,10 @@ impl LivingWorld {
                 self.bots[seller_idx].merchant_title = None;
                 self.bots[seller_idx].activity = "hunting".to_string();
                 self.bots[seller_idx].activity_started_ms = now_ms;
-                let salt = (seller_id as u64) ^ (now_ms as u64);
-                apply_spot(&mut self.bots[seller_idx], &self.spots, salt, true);
+                if !self.align_bot_to_party_spot(seller_idx, now_ms, true) {
+                    let salt = (seller_id as u64) ^ (now_ms as u64);
+                    apply_spot(&mut self.bots[seller_idx], &self.spots, salt, true);
+                }
                 let seller = &mut self.bots[seller_idx];
                 seller.route.clear();
                 seller.move_started_ms = now_ms;
@@ -15774,5 +16608,650 @@ mod tests {
         assert!(check_200_ok, "maxBots=200 has Lv<20 hunters outside their race starting village");
         assert!(check_aoi_ok, "maxBots=200 fresh Lv1 player spawn has 0 bots within 2000u/3200u AoI");
         assert!(check_de_merchants_ok, "no Dark Elf Lv<20 merchant stayed in Dark Elven Village");
+    }
+
+    fn assert_party_indexes_consistent(living: &LivingWorld) {
+        assert_eq!(living.party_by_id.len(), living.parties.len(), "party_by_id len mismatch");
+        assert_eq!(living.party_meta.len(), living.parties.len(), "party_meta len mismatch");
+        let mut expected_bot_links = 0usize;
+        for (idx, party) in living.parties.iter().enumerate() {
+            assert_eq!(living.party_by_id.get(&party.id).copied(), Some(idx));
+            let meta = living
+                .party_meta(&party.id)
+                .expect("party_meta entry must exist");
+            assert!(
+                party.members.contains(&meta.leader_id),
+                "leader {} must belong to party {}",
+                meta.leader_id,
+                party.id
+            );
+            assert_eq!(living.party_leader(&party.id), Some(meta.leader_id));
+            assert_eq!(living.party_by_id(&party.id).map(|p| p.id.as_str()), Some(party.id.as_str()));
+            for &mid in &party.members {
+                expected_bot_links += 1;
+                assert_eq!(
+                    living.party_id_for_bot(mid),
+                    Some(party.id.as_str()),
+                    "bot_to_party mismatch for bot {mid}"
+                );
+                assert_eq!(
+                    living.party_for_bot(mid).map(|p| p.id.as_str()),
+                    Some(party.id.as_str())
+                );
+                assert_eq!(
+                    living.party_members_of_bot(mid),
+                    Some(party.members.as_slice())
+                );
+                if let Some(&bidx) = living.by_id.get(&mid) {
+                    assert_eq!(
+                        living.bots[bidx].party_id.as_deref(),
+                        Some(party.id.as_str()),
+                        "bot.party_id mismatch for bot {mid}"
+                    );
+                }
+            }
+        }
+        assert_eq!(living.bot_to_party.len(), expected_bot_links, "stale bot_to_party entries");
+    }
+
+    #[test]
+    fn hydrate_parties_from_bots_rebuilds_advances_seq_and_clears_zombies() {
+        let mut living = LivingWorld::default();
+        let make_member = |id: i64, role: &str, level: i32, activity: &str, pid: Option<&str>| {
+            let mut b = cold_progress_bot(level, f64::from(level), 100.0, 10.0);
+            b.id = id;
+            b.role = role.to_string();
+            b.activity = activity.to_string();
+            b.spot_id = format!("spot_{id}");
+            b.party_id = pid.map(str::to_string);
+            b
+        };
+
+        let mut dps = make_member(10, "dd", 40, "hunting", Some("native_party_42"));
+        dps.spot_id = "old_spot".to_string();
+        dps.loc_x = 12_000;
+        dps.loc_y = 22_000;
+        dps.loc_z = -3_000;
+
+        let mut tank = make_member(20, "tank", 38, "hunting", Some("native_party_42"));
+        tank.spot_id = "party_spot".to_string();
+        tank.mob_id = 20_555;
+        tank.mob_name = "PartyMob".to_string();
+        tank.loc_x = 45_000;
+        tank.loc_y = 55_000;
+        tank.loc_z = -3_100;
+        tank.spot_x = 45_000;
+        tank.spot_y = 55_000;
+        tank.spot_z = -3_100;
+
+        let mut shopper = make_member(30, "healer", 39, "shopping", Some("native_party_42"));
+        shopper.town = "Giran".to_string();
+        shopper.loc_x = 81_920;
+        shopper.loc_y = 148_000;
+        shopper.loc_z = -3_464;
+
+        let singleton = make_member(40, "dd", 35, "hunting", Some("native_party_99"));
+        let blank_pid = make_member(41, "dd", 35, "hunting", Some("   "));
+        let merch_pair_a = make_member(50, "dd", 35, "hunting", Some("native_party_7"));
+        let merch_pair_b = make_member(51, "dd", 35, "merchant", Some("native_party_7"));
+        let grouped_pair_a = make_member(60, "dd", 35, "hunting", Some("native_party_8"));
+        let grouped_pair_b = make_member(61, "dd", 35, "grouped", Some("native_party_8"));
+        let free_a = make_member(70, "dd", 35, "hunting", None);
+        let free_b = make_member(71, "dd", 35, "hunting", None);
+        let mut free_a = free_a;
+        let mut free_b = free_b;
+        free_a.spot_id = "fresh_spot".to_string();
+        free_b.spot_id = "fresh_spot".to_string();
+
+        for b in [
+            dps,
+            tank,
+            shopper,
+            singleton,
+            blank_pid,
+            merch_pair_a,
+            merch_pair_b,
+            grouped_pair_a,
+            grouped_pair_b,
+            free_a,
+            free_b,
+        ] {
+            living.add_bot(b);
+        }
+
+        living.hydrate_parties_from_bots();
+        assert_party_indexes_consistent(&living);
+        assert_eq!(living.parties.len(), 1);
+        assert_eq!(living.party_seq, 99, "party_seq must advance past max native_party_<N> seen");
+        assert_eq!(living.party_leader("native_party_42"), Some(20), "tank must be elected leader");
+        assert_eq!(living.parties[0].members[0], 20);
+        assert_eq!(living.party_spot_id("native_party_42"), Some("party_spot"));
+        assert_eq!(living.party_anchor("native_party_42"), Some((45_000, 55_000, -3_100)));
+
+        // Hunting dps aligns to tank's shared spot/target without teleporting persisted loc.
+        let dps_after = &living.bots[living.by_id[&10]];
+        assert_eq!(dps_after.spot_id, "party_spot");
+        assert_eq!(dps_after.mob_id, 20_555);
+        assert_eq!((dps_after.target_x, dps_after.target_y, dps_after.target_z), (45_000, 55_000, -3_100));
+        assert_eq!((dps_after.loc_x, dps_after.loc_y, dps_after.loc_z), (12_000, 22_000, -3_000));
+        assert_eq!(dps_after.activity, "hunting");
+
+        // Town-errand shopper retains its party slot and stays in Giran.
+        let shopper_after = &living.bots[living.by_id[&30]];
+        assert_eq!(shopper_after.party_id.as_deref(), Some("native_party_42"));
+        assert_eq!((shopper_after.loc_x, shopper_after.loc_y, shopper_after.loc_z), (81_920, 148_000, -3_464));
+        assert_eq!(shopper_after.town, "Giran");
+
+        // Zombie, singleton, blank, merchant-broken, and grouped-broken party_ids are cleared.
+        for cleared_id in [40, 41, 50, 51, 60, 61] {
+            assert_eq!(
+                living.bots[living.by_id[&cleared_id]].party_id,
+                None,
+                "bot {cleared_id} must have cleared party_id"
+            );
+            assert_eq!(living.party_id_for_bot(cleared_id), None);
+        }
+
+        // Next formed party uses native_party_100 (zero party_seq collision).
+        living.form_parties();
+        assert_party_indexes_consistent(&living);
+        assert_eq!(living.party_id_for_bot(70), Some("native_party_100"));
+        assert_eq!(living.party_id_for_bot(71), Some("native_party_100"));
+    }
+
+    #[test]
+    #[allow(clippy::field_reassign_with_default)]
+    fn initialize_hydrates_persisted_parties_and_clears_singleton_and_merchant() {
+        let (dir, store, world) = temp_dir("hydrate_parties");
+        let now = 50_000i64;
+        let spots = vec![BotSpot {
+            key: "dion:20040".to_string(),
+            x: 15_631,
+            y: 142_885,
+            z: -2_680,
+            npc_id: 20_040,
+            npc_name: "DionTestMob".to_string(),
+            npc_level: 25.0,
+            npc_exp: 100.0,
+            npc_sp: 10.0,
+            npc_max_hp: 100.0,
+        }];
+        let mut seed_reg = ShopPlacesRegistry::new();
+        let mut a = make_bot_with_class(
+            &world, &spots, &store, 1, "human", 1, Some(25), now, 78, Some(4), Some(&mut seed_reg), None,
+        )
+        .expect("bot a");
+        let mut b = make_bot_with_class(
+            &world, &spots, &store, 2, "human", 2, Some(26), now, 78, Some(4), Some(&mut seed_reg), None,
+        )
+        .expect("bot b");
+        let mut c = make_bot_with_class(
+            &world, &spots, &store, 3, "human", 3, Some(25), now, 78, Some(4), Some(&mut seed_reg), None,
+        )
+        .expect("bot c");
+        let mut d = make_bot_with_class(
+            &world, &spots, &store, 4, "human", 4, Some(25), now, 78, Some(4), Some(&mut seed_reg), None,
+        )
+        .expect("bot d");
+        let mut e = make_bot_with_class(
+            &world, &spots, &store, 5, "human", 5, Some(25), now, 78, Some(4), Some(&mut seed_reg), None,
+        )
+        .expect("bot e");
+        a.activity = "hunting".to_string();
+        a.party_id = Some("native_party_15".to_string());
+        a.spot_id = "dion:20040".to_string();
+        a.loc_x = 15_700;
+        a.loc_y = 142_900;
+        a.loc_z = -2_680;
+        b.activity = "hunting".to_string();
+        b.party_id = Some("native_party_15".to_string());
+        b.spot_id = "dion:20040".to_string();
+        b.loc_x = 15_800;
+        b.loc_y = 143_000;
+        b.loc_z = -2_680;
+        c.activity = "hunting".to_string();
+        c.party_id = Some("native_party_21".to_string());
+        d.activity = "hunting".to_string();
+        d.party_id = Some("native_party_5".to_string());
+        e.activity = "merchant".to_string();
+        e.party_id = Some("native_party_5".to_string());
+        store
+            .lock()
+            .unwrap()
+            .upsert_bot_life_states(&[
+                bot_life_row(&a, now),
+                bot_life_row(&b, now),
+                bot_life_row(&c, now),
+                bot_life_row(&d, now),
+                bot_life_row(&e, now),
+            ])
+            .unwrap();
+
+        let mut living = LivingWorld::default();
+        let mut cfg = SimulationConfig::default();
+        cfg.bot_population.enabled = true;
+        cfg.bot_population.starter_bots_per_race = 0;
+        cfg.clan_simulation.enabled = false;
+        cfg.sieges.enabled = false;
+        living.initialize(&world, &cfg, &store, now);
+        assert_party_indexes_consistent(&living);
+        assert_eq!(living.party_seq, 21);
+        assert_eq!(living.parties.len(), 1);
+        assert_eq!(living.party_id_for_bot(a.id), Some("native_party_15"));
+        assert_eq!(living.party_id_for_bot(b.id), Some("native_party_15"));
+        for cleared in [c.id, d.id, e.id] {
+            assert_eq!(living.party_id_for_bot(cleared), None);
+            assert_eq!(living.bots[living.by_id[&cleared]].party_id, None);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[allow(clippy::field_reassign_with_default)]
+    fn form_parties_rehunt_and_respawn_align_to_shared_party_anchor() {
+        let (dir, store, world) = temp_dir("rehunt_respawn");
+        let now = 100_000i64;
+        let mut living = LivingWorld::default();
+        living.initialized = true;
+        living.last_tick_ms = now;
+        living.next_clan_review_ms = now + 999_999;
+        living.next_pvp_review_ms = now + 999_999;
+        living.next_cwh_review_ms = now + 999_999;
+        living.next_ch_review_ms = now + 999_999;
+        living.next_enchant_review_ms = now + 999_999;
+        living.next_cold_economy_review_ms = now + 999_999;
+        living.next_cold_manor_review_ms = now + 999_999;
+        living.next_cold_seven_signs_review_ms = now + 999_999;
+        living.cold_epics.next_review_ms = now + 999_999;
+        living.cold_olympiad.next_review_ms = now + 999_999;
+        living.next_party_ms = now + 999_999;
+        living.next_siege_tick_ms = now + 999_999;
+        living.next_raid_review_ms = now + 999_999;
+        living.next_market_ms = now + 999_999;
+        living.next_persist_ms = now + 999_999;
+        living.spots = vec![
+            BotSpot {
+                key: "low_spot".to_string(),
+                x: 10_000,
+                y: 20_000,
+                z: -3_000,
+                npc_id: 20_001,
+                npc_name: "LowMob".to_string(),
+                npc_level: 10.0,
+                npc_exp: 10_000.0,
+                npc_sp: 50.0,
+                npc_max_hp: 10.0,
+            },
+            BotSpot {
+                key: "high_spot".to_string(),
+                x: 50_000,
+                y: 60_000,
+                z: -3_200,
+                npc_id: 20_002,
+                npc_name: "HighMob".to_string(),
+                npc_level: 20.0,
+                npc_exp: 500.0,
+                npc_sp: 50.0,
+                npc_max_hp: 500.0,
+            },
+        ];
+
+        let mut leader = cold_progress_bot(10, 10.0, 500_000.0, 10.0);
+        leader.id = 1;
+        leader.role = "tank".to_string();
+        leader.home_region = "human".to_string();
+        leader.spot_id = "low_spot".to_string();
+        leader.loc_x = 10_500;
+        leader.loc_y = 20_500;
+        leader.loc_z = -3_000;
+        leader.last_resolved_ms = now - 5_000;
+        leader.next_resolve_ms = now;
+
+        let mut follower = leader.clone();
+        follower.id = 2;
+        follower.role = "dd".to_string();
+        follower.loc_x = 12_000;
+        follower.loc_y = 22_000;
+        follower.loc_z = -3_000;
+        follower.mob_exp = 0.0;
+        follower.next_resolve_ms = now + 999_999;
+
+        living.add_bot(leader);
+        living.add_bot(follower);
+        living.form_parties();
+        assert_party_indexes_consistent(&living);
+        let pid = living.party_id_for_bot(1).expect("party formed").to_string();
+        assert_eq!(living.party_leader(&pid), Some(1));
+        assert_eq!(living.party_anchor(&pid), Some((10_500, 20_500, -3_000)));
+        assert_eq!(living.bots[living.by_id[&1]].activity, "hunting");
+        assert_eq!(living.bots[living.by_id[&2]].activity, "hunting");
+        assert_eq!(
+            (living.bots[living.by_id[&2]].loc_x, living.bots[living.by_id[&2]].loc_y),
+            (10_500, 20_500),
+            "follower must align to tank leader anchor on form"
+        );
+
+        // Cold leader levels up -> party meta and cold follower move together to high_spot.
+        let mut cfg = SimulationConfig::default();
+        cfg.bot_population.enabled = true;
+        cfg.clan_simulation.enabled = false;
+        cfg.sieges.enabled = false;
+        let mut cleared = Vec::new();
+        let mut wars = HashSet::new();
+        living.tick_with_sieges(&world, &cfg, &store, now, &[], &mut [], &mut cleared, &[], &mut wars);
+        assert_party_indexes_consistent(&living);
+        assert!(living.bots[living.by_id[&1]].level >= 20, "leader must level past 20 to trigger rehunt");
+        assert_eq!(living.party_spot_id(&pid), Some("high_spot"));
+        assert_eq!(living.party_anchor(&pid), Some((50_000, 60_000, -3_200)));
+        let f_after = &living.bots[living.by_id[&2]];
+        assert_eq!(f_after.spot_id, "high_spot");
+        assert_eq!((f_after.loc_x, f_after.loc_y, f_after.loc_z), (50_000, 60_000, -3_200));
+
+        // Cold follower levels up -> stays on party shared spot/anchor instead of scattering.
+        living.bots[living.by_id[&1]].next_resolve_ms = now + 999_999;
+        let f_lvl = &mut living.bots[living.by_id[&2]];
+        f_lvl.level = 10;
+        f_lvl.exp = 0;
+        f_lvl.mob_level = 10.0;
+        f_lvl.mob_exp = 500_000.0;
+        f_lvl.mob_max_hp = 10.0;
+        f_lvl.last_resolved_ms = now - 5_000;
+        f_lvl.next_resolve_ms = now + 5;
+        living.tick_with_sieges(&world, &cfg, &store, now + 6, &[], &mut [], &mut cleared, &[], &mut wars);
+        assert_eq!(living.party_spot_id(&pid), Some("high_spot"));
+        assert_eq!(living.bots[living.by_id[&2]].spot_id, "high_spot");
+        assert_eq!(
+            (living.bots[living.by_id[&2]].loc_x, living.bots[living.by_id[&2]].loc_y),
+            (50_000, 60_000),
+            "follower level-up must keep it at the shared party anchor"
+        );
+
+        // Cold follower dies away from anchor -> respawn returns it to party anchor.
+        let f_mut = &mut living.bots[living.by_id[&2]];
+        f_mut.dead = true;
+        f_mut.respawn_at_ms = now + 10;
+        f_mut.loc_x = 1_000;
+        f_mut.loc_y = 2_000;
+        f_mut.loc_z = -3_000;
+        f_mut.next_resolve_ms = now + 999_999;
+        living.bots[living.by_id[&1]].next_resolve_ms = now + 999_999;
+        living.tick_with_sieges(&world, &cfg, &store, now + 20, &[], &mut [], &mut cleared, &[], &mut wars);
+        let f_rev = &living.bots[living.by_id[&2]];
+        assert!(!f_rev.dead);
+        assert_eq!((f_rev.loc_x, f_rev.loc_y, f_rev.loc_z), (50_000, 60_000, -3_200));
+
+        // Hot follower dies away from anchor -> revives in place with stale target redirected to anchor.
+        let f_hot = &mut living.bots[living.by_id[&2]];
+        f_hot.phase = "hot".to_string();
+        f_hot.dead = true;
+        f_hot.respawn_at_ms = now + 30;
+        f_hot.loc_x = 50_200;
+        f_hot.loc_y = 60_100;
+        f_hot.loc_z = -3_200;
+        f_hot.target_x = 99_999;
+        f_hot.target_y = 99_999;
+        f_hot.target_z = -3_200;
+        let players = [(999_999i64, 50_200.0, 60_100.0)];
+        living.tick_with_sieges(&world, &cfg, &store, now + 40, &players, &mut [], &mut cleared, &[], &mut wars);
+        let f_hot_after = &living.bots[living.by_id[&2]];
+        assert!(!f_hot_after.dead);
+        assert_eq!((f_hot_after.loc_x, f_hot_after.loc_y), (50_200, 60_100));
+        assert_eq!((f_hot_after.target_x, f_hot_after.target_y), (50_000, 60_000));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[allow(clippy::field_reassign_with_default)]
+    fn tick_copromotes_eligible_hunting_party_mates_and_demotes_cleanly() {
+        let (dir, store, world) = temp_dir("copromote_phase");
+        let now = 300_000i64;
+        let mut living = LivingWorld::default();
+        living.initialized = true;
+        living.next_clan_review_ms = now + 999_999;
+        living.next_pvp_review_ms = now + 999_999;
+        living.next_cwh_review_ms = now + 999_999;
+        living.next_ch_review_ms = now + 999_999;
+        living.next_enchant_review_ms = now + 999_999;
+        living.next_cold_economy_review_ms = now + 999_999;
+        living.next_cold_manor_review_ms = now + 999_999;
+        living.next_cold_seven_signs_review_ms = now + 999_999;
+        living.cold_epics.next_review_ms = now + 999_999;
+        living.cold_olympiad.next_review_ms = now + 999_999;
+        living.next_party_ms = now + 999_999;
+        living.next_siege_tick_ms = now + 999_999;
+        living.next_raid_review_ms = now + 999_999;
+        living.next_market_ms = now + 999_999;
+        living.next_persist_ms = now + 999_999;
+
+        let make = |id: i64, activity: &str, x: i32, dead: bool| {
+            let mut b = cold_progress_bot(30, 30.0, 0.0, 0.0);
+            b.id = id;
+            b.activity = activity.to_string();
+            b.party_id = Some("p_co".to_string());
+            b.spot_id = "spot_co".to_string();
+            b.loc_x = x;
+            b.loc_y = 10_000;
+            b.loc_z = -3_000;
+            b.dead = dead;
+            b.respawn_at_ms = now + 999_999;
+            b.next_resolve_ms = now + 999_999;
+            b
+        };
+        living.add_bot(make(1, "hunting", 10_000, false));
+        living.add_bot(make(2, "hunting", 11_200, false)); // 1200u from leader, 3000u from player
+        living.add_bot(make(3, "hunting", 11_600, false)); // 1600u from leader -> excluded
+        living.add_bot(make(4, "shopping", 10_200, false)); // town errand -> excluded
+        living.add_bot(make(5, "hunting", 10_100, true)); // dead -> excluded
+        living.parties.push(SimParty {
+            id: "p_co".to_string(),
+            members: vec![1, 2, 3, 4, 5],
+        });
+        living.rebuild_party_indexes();
+
+        let mut cfg = SimulationConfig::default();
+        cfg.bot_population.enabled = true;
+        cfg.bot_population.activation_radius = 2_000.0;
+        cfg.clan_simulation.enabled = false;
+        cfg.sieges.enabled = false;
+        let players = [(999_999i64, 8_050.0, 10_000.0)];
+        let mut cleared = Vec::new();
+        let mut wars = HashSet::new();
+        living.tick_with_sieges(&world, &cfg, &store, now, &players, &mut [], &mut cleared, &[], &mut wars);
+
+        assert_eq!(living.bots[living.by_id[&1]].phase, "hot");
+        assert_eq!(living.bots[living.by_id[&2]].phase, "hot", "eligible hunting mate within 1500u must co-promote");
+        assert_eq!(living.bots[living.by_id[&3]].phase, "cold", "mate >= 1500u must stay cold");
+        assert_eq!(living.bots[living.by_id[&4]].phase, "cold", "town-errand mate must stay cold");
+        assert_eq!(living.bots[living.by_id[&5]].phase, "cold", "dead mate must stay cold");
+
+        // Spectator moves away -> leader and co-promoted mate demote together.
+        let far_players = [(999_999i64, 90_000.0, 90_000.0)];
+        living.tick_with_sieges(&world, &cfg, &store, now + 100, &far_players, &mut [], &mut cleared, &[], &mut wars);
+        assert_eq!(living.bots[living.by_id[&1]].phase, "cold");
+        assert_eq!(living.bots[living.by_id[&2]].phase, "cold");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[allow(clippy::field_reassign_with_default)]
+    fn town_errand_retains_party_slot_and_returns_to_party_anchor() {
+        let mut living = LivingWorld::default();
+        let now = 500_000i64;
+        living.last_tick_ms = now;
+        living.spots = vec![BotSpot {
+            key: "random_other_spot".to_string(),
+            x: 1_111,
+            y: 2_222,
+            z: -3_000,
+            npc_id: 20_099,
+            npc_name: "OtherMob".to_string(),
+            npc_level: 30.0,
+            npc_exp: 100.0,
+            npc_sp: 10.0,
+            npc_max_hp: 100.0,
+        }];
+        let mut leader = cold_progress_bot(30, 30.0, 100.0, 10.0);
+        leader.id = 1;
+        leader.role = "tank".to_string();
+        leader.activity = "hunting".to_string();
+        leader.spot_id = "party_shared_spot".to_string();
+        leader.loc_x = 50_000;
+        leader.loc_y = 60_000;
+        leader.loc_z = -3_200;
+        leader.spot_x = 50_000;
+        leader.spot_y = 60_000;
+        leader.spot_z = -3_200;
+        leader.party_id = Some("native_party_1".to_string());
+
+        let mut shopper = leader.clone();
+        shopper.id = 2;
+        shopper.role = "dd".to_string();
+        shopper.activity = "shopping".to_string();
+        shopper.town = "Giran".to_string();
+        shopper.current_region = "Giran".to_string();
+        shopper.loc_x = 81_920;
+        shopper.loc_y = 148_000;
+        shopper.loc_z = -3_464;
+        shopper.activity_started_ms = now - 200_000;
+
+        living.add_bot(leader);
+        living.add_bot(shopper);
+        for extra in 3..=16i64 {
+            let mut b = cold_progress_bot(30, 30.0, 100.0, 10.0);
+            b.id = extra;
+            b.activity = "shopping".to_string();
+            b.town = "Giran".to_string();
+            b.activity_started_ms = now;
+            living.add_bot(b);
+        }
+        living.parties.push(SimParty {
+            id: "native_party_1".to_string(),
+            members: vec![1, 2],
+        });
+        living.rebuild_party_indexes();
+        assert_party_indexes_consistent(&living);
+
+        let mut cfg = SimulationConfig::default();
+        cfg.bot_population.enabled = true;
+        living.ensure_plaza_visitors(&cfg, now);
+
+        let returned = &living.bots[living.by_id[&2]];
+        assert_eq!(returned.activity, "hunting");
+        assert_eq!(returned.party_id.as_deref(), Some("native_party_1"));
+        assert_eq!(returned.spot_id, "party_shared_spot");
+        assert_eq!(
+            (returned.loc_x, returned.loc_y, returned.loc_z),
+            (50_000, 60_000, -3_200),
+            "returning errand bot must rejoin party anchor instead of random apply_spot"
+        );
+        assert_party_indexes_consistent(&living);
+    }
+
+    #[test]
+    fn detach_bot_from_party_reelects_leader_and_dissolves_on_lt_2() {
+        let mut living = LivingWorld::default();
+        let make = |id: i64, role: &str, level: i32| {
+            let mut b = cold_progress_bot(level, f64::from(level), 100.0, 10.0);
+            b.id = id;
+            b.role = role.to_string();
+            b.activity = "hunting".to_string();
+            b.spot_id = "shared_spot".to_string();
+            b.loc_x = 30_000;
+            b.loc_y = 40_000;
+            b.loc_z = -3_100;
+            b.spot_x = 30_000;
+            b.spot_y = 40_000;
+            b.spot_z = -3_100;
+            b.party_id = Some("p_detach".to_string());
+            b
+        };
+        living.add_bot(make(1, "tank", 40));
+        living.add_bot(make(2, "dd", 45));
+        living.add_bot(make(3, "dd", 30));
+        living.parties.push(SimParty {
+            id: "p_detach".to_string(),
+            members: vec![1, 2, 3],
+        });
+        living.rebuild_party_indexes();
+        assert_party_indexes_consistent(&living);
+        assert_eq!(living.party_leader("p_detach"), Some(1));
+        assert!(living.set_party_anchor("p_detach", (31_000, 41_000, -3_100)));
+        assert!(living.set_party_loot_cursor("p_detach", 2));
+        assert_eq!(living.party_loot_cursor("p_detach"), 2);
+
+        // Detaching leader re-elects highest-level remaining bot (id=2) and preserves anchor/spot.
+        let idx1 = living.by_id[&1];
+        living.detach_bot_from_party(idx1);
+        assert_party_indexes_consistent(&living);
+        assert_eq!(living.bots[idx1].party_id, None);
+        assert_eq!(living.party_id_for_bot(1), None);
+        assert_eq!(living.party_leader("p_detach"), Some(2));
+        assert_eq!(living.party_spot_id("p_detach"), Some("shared_spot"));
+        assert_eq!(living.party_anchor("p_detach"), Some((31_000, 41_000, -3_100)));
+        assert_eq!(living.party_loot_cursor("p_detach"), 2);
+
+        // Detaching down to 1 dissolves party and clears remaining member + all O(1) maps.
+        let idx2 = living.by_id[&2];
+        living.detach_bot_from_party(idx2);
+        assert!(living.parties.is_empty());
+        assert!(living.party_by_id.is_empty());
+        assert!(living.bot_to_party.is_empty());
+        assert!(living.party_meta.is_empty());
+        assert_eq!(living.bots[living.by_id[&3]].party_id, None);
+        assert!(living.party_for_bot(3).is_none());
+        assert_eq!(living.party_loot_cursor("p_detach"), 0);
+    }
+
+    #[test]
+    #[allow(clippy::field_reassign_with_default)]
+    fn tick_skips_movement_override_while_party_follow_leg_owned() {
+        let (dir, store, world) = temp_dir("party_follow_guard");
+        let now = 200_000i64;
+        let mut living = LivingWorld::default();
+        living.initialized = true;
+        living.next_clan_review_ms = now + 999_999;
+        living.next_pvp_review_ms = now + 999_999;
+        living.next_cwh_review_ms = now + 999_999;
+        living.next_ch_review_ms = now + 999_999;
+        living.next_enchant_review_ms = now + 999_999;
+        living.next_cold_economy_review_ms = now + 999_999;
+        living.next_cold_manor_review_ms = now + 999_999;
+        living.next_cold_seven_signs_review_ms = now + 999_999;
+        living.cold_epics.next_review_ms = now + 999_999;
+        living.cold_olympiad.next_review_ms = now + 999_999;
+        living.next_party_ms = now + 999_999;
+        living.next_siege_tick_ms = now + 999_999;
+        living.next_raid_review_ms = now + 999_999;
+        living.next_market_ms = now + 999_999;
+        living.next_persist_ms = now + 999_999;
+
+        let mut bot = cold_progress_bot(30, 30.0, 100.0, 10.0);
+        bot.id = 77;
+        bot.activity = "hunting".to_string();
+        bot.phase = "hot".to_string();
+        bot.loc_x = 10_000;
+        bot.loc_y = 10_000;
+        bot.loc_z = -3_000;
+        bot.target_x = 11_000;
+        bot.target_y = 10_000;
+        bot.target_z = -3_000;
+        bot.move_from = (10_000, 10_000, -3_000);
+        bot.move_started_ms = now - 1_000;
+        bot.move_ends_ms = now + 5_000;
+        living.add_bot(bot);
+        living.bot_visibility.set_party_follow_active(77, true);
+
+        let mut cfg = SimulationConfig::default();
+        cfg.bot_population.enabled = true;
+        cfg.clan_simulation.enabled = false;
+        cfg.sieges.enabled = false;
+        let players = [(999_999i64, 10_000.0, 10_000.0)];
+        let mut cleared = Vec::new();
+        let mut wars = HashSet::new();
+        living.tick_with_sieges(&world, &cfg, &store, now, &players, &mut [], &mut cleared, &[], &mut wars);
+        let after = &living.bots[living.by_id[&77]];
+        assert_eq!((after.loc_x, after.loc_y), (10_000, 10_000), "LivingWorld must not override active party-follow leg");
+        assert_eq!(after.move_started_ms, now - 1_000);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

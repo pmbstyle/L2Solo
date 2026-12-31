@@ -36,6 +36,9 @@ use crate::game_server::*;
 /// Extra distance beyond the AoI radius where a bot is kept hot, so a player
 /// walking toward a bot receives its CharInfo the moment it enters the view.
 pub(super) const BOT_AOI_MARGIN: f64 = 768.0;
+/// Maximum 3D distance from a triggering hunting party member for atomic AoI
+/// co-promotion into `hot_world` + `aoi_grid` (matches C4 party range).
+const PARTY_AOI_COPROMOTE_RADIUS: f64 = 1500.0;
 /// How long a slain bot stays down before reviving in place.
 pub(super) const BOT_REVIVE_MS: u64 = 8_000;
 /// Delay between taking damage and the bot retaliating swing.
@@ -74,6 +77,8 @@ pub(in crate::game_server) struct BotVisibility {
     retaliation: HashMap<i64, BotRetaliation>,
     /// Active hot PvE combat state for AoI-visible hunting bots.
     pub(super) pve: HashMap<i64, super::hot_bot_combat::BotPveState>,
+    /// Bots currently executing a hot bot-only party follow leg owned by `hot_bot_combat`.
+    party_follow: std::collections::HashSet<i64>,
     /// Next epoch-ms timestamp when a party companion may run geodata A* fallback.
     pub(super) companion_next_path_ms: HashMap<i64, i64>,
     /// Party companions that joined while on a town/shopping errand and owe a one-time
@@ -130,6 +135,35 @@ impl BotVisibility {
 
     pub(super) fn is_pve_active(&self, bot_id: i64) -> bool {
         self.pve.get(&bot_id).is_some_and(|p| p.is_controlling())
+    }
+
+    pub(super) fn is_party_follow_active(&self, bot_id: i64) -> bool {
+        self.party_follow.contains(&bot_id)
+    }
+
+    pub(super) fn is_hot_movement_owned(&self, bot_id: i64) -> bool {
+        self.is_pve_active(bot_id) || self.is_party_follow_active(bot_id)
+    }
+
+    pub(super) fn set_party_follow_active(&mut self, bot_id: i64, active: bool) {
+        if active {
+            self.party_follow.insert(bot_id);
+        } else {
+            self.party_follow.remove(&bot_id);
+        }
+    }
+
+    pub(super) fn clear_party_follow_active(&mut self, bot_id: i64) -> bool {
+        self.party_follow.remove(&bot_id)
+    }
+
+    pub(super) fn mark_bot_revived(&mut self, bot_id: i64) {
+        if let Some(track) = self.tracked.get_mut(&bot_id) {
+            track.was_dead = false;
+            track.last_target = None;
+            track.cp = track.max_cp;
+        }
+        self.party_follow.remove(&bot_id);
     }
 
     pub(super) fn invalidate_view(&mut self, bot_id: i64) {
@@ -287,6 +321,7 @@ impl BotVisibility {
         self.views.clear();
         self.retaliation.clear();
         self.pve.clear();
+        self.party_follow.clear();
         self.companion_next_path_ms.clear();
         self.companion_pending_errand.clear();
         self.companion_buffs.clear();
@@ -343,6 +378,7 @@ pub(super) struct BotActorView {
 pub(super) struct BotSupportSkills {
     pub heals: Vec<BotSupportSkill>,
     pub buffs: Vec<BotSupportSkill>,
+    pub resurrects: Vec<BotSupportSkill>,
 }
 
 #[derive(Clone)]
@@ -1158,11 +1194,18 @@ fn pick_bot_combat_skill(
     best.map(|cand| cand.skill)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SupportSkillKind {
+    Heal,
+    Buff,
+    Resurrect,
+}
+
 fn support_skill_from(
     world: &LoadedWorldData,
     self_id: i32,
     level: i32,
-) -> Option<(bool, BotSupportSkill)> {
+) -> Option<(SupportSkillKind, BotSupportSkill)> {
     let skill_id = u32::try_from(self_id).ok()?;
     let def = world.skill_def(skill_id)?;
     if def.passive {
@@ -1187,27 +1230,40 @@ fn support_skill_from(
     {
         return None;
     }
+    let is_resurrect = l2_bot_party_core::support_revival::party_revival_is_resurrection_skill(
+        def.passive,
+        Some(semantic.skill_type.as_str()),
+        Some(semantic.target.as_str()),
+    );
     // Classify buffs ahead of heals so hybrid `healPercent` party buffs (e.g.
     // Chant of Victory 1363, Body of Avatar 1311) apply their buff effects and
     // respect refresh/non-spam tracking instead of looping as pure heals.
-    let is_buff = l2_bot_party_core::support_revival::support_plan_is_support_skill(
-        def.passive,
-        Some(semantic.skill_type.as_str()),
-        semantic.hp_consume.unwrap_or(0.0),
-        semantic.effect_type.as_deref(),
-        semantic.effect.as_deref(),
-        Some(semantic.target.as_str()),
-        &[],
-    );
-    let is_heal = !is_buff
+    let is_buff = !is_resurrect
+        && l2_bot_party_core::support_revival::support_plan_is_support_skill(
+            def.passive,
+            Some(semantic.skill_type.as_str()),
+            semantic.hp_consume.unwrap_or(0.0),
+            semantic.effect_type.as_deref(),
+            semantic.effect.as_deref(),
+            Some(semantic.target.as_str()),
+            &[],
+        );
+    let is_heal = !is_resurrect
+        && !is_buff
         && matches!(
             semantic.skill_type.as_str(),
             "heal" | "healPercent" | "healStatic"
         )
         && matches!(semantic.target.as_str(), "friendly" | "ally" | "party");
-    if !is_heal && !is_buff {
+    let kind = if is_resurrect {
+        SupportSkillKind::Resurrect
+    } else if is_buff {
+        SupportSkillKind::Buff
+    } else if is_heal {
+        SupportSkillKind::Heal
+    } else {
         return None;
-    }
+    };
     let mp_cost = semantic
         .mp_consume
         .unwrap_or_else(|| level_def.mp.max(0.0))
@@ -1284,7 +1340,7 @@ fn support_skill_from(
         range,
         aura_radius,
     };
-    Some((is_heal, skill))
+    Some((kind, skill))
 }
 
 fn build_bot_support_skills(
@@ -1295,14 +1351,15 @@ fn build_bot_support_skills(
     let cap_level = bot.level.max(1);
     let mut best_heal: HashMap<u32, BotSupportSkill> = HashMap::new();
     let mut best_buff: HashMap<u32, BotSupportSkill> = HashMap::new();
+    let mut best_resurrect: HashMap<u32, BotSupportSkill> = HashMap::new();
     let mut consider = |self_id: i32, level: i32| {
-        let Some((is_heal, sk)) = support_skill_from(world, self_id, level) else {
+        let Some((kind, sk)) = support_skill_from(world, self_id, level) else {
             return;
         };
-        let target_map = if is_heal {
-            &mut best_heal
-        } else {
-            &mut best_buff
+        let target_map = match kind {
+            SupportSkillKind::Heal => &mut best_heal,
+            SupportSkillKind::Buff => &mut best_buff,
+            SupportSkillKind::Resurrect => &mut best_resurrect,
         };
         target_map
             .entry(sk.skill_id)
@@ -1341,7 +1398,13 @@ fn build_bot_support_skills(
     heals.sort_by_key(|s| s.skill_id);
     let mut buffs: Vec<BotSupportSkill> = best_buff.into_values().collect();
     buffs.sort_by_key(|s| s.skill_id);
-    BotSupportSkills { heals, buffs }
+    let mut resurrects: Vec<BotSupportSkill> = best_resurrect.into_values().collect();
+    resurrects.sort_by_key(|s| s.skill_id);
+    BotSupportSkills {
+        heals,
+        buffs,
+        resurrects,
+    }
 }
 
 fn build_bot_view_from(
@@ -2202,6 +2265,7 @@ pub(super) fn apply_damage_to_bot(
         }
         state.sim.living.bot_visibility.retaliation.remove(&bot_i64);
         state.sim.living.bot_visibility.pve.remove(&bot_i64);
+        state.sim.living.bot_visibility.party_follow.remove(&bot_i64);
         state.sim.living.bot_visibility.companion_buffs.remove(&bot_i64);
         for session in state.sessions.values_mut() {
             clear_bot_target_refs(session, bot_i64);
@@ -2246,6 +2310,11 @@ pub(super) fn clear_bot_leg_and_stop(
     if state.sim.living.bot_visibility.take_tracked_target(bot_id) {
         had_moving_target = true;
     }
+    state
+        .sim
+        .living
+        .bot_visibility
+        .clear_party_follow_active(bot_id);
     // Always snap bot target and move timestamps to current position so
     // sync_visible_bots never re-broadcasts a stale MoveToLocation (20 Hz oscillation)
     // and LivingWorld never continues an abandoned PvE leg.
@@ -2905,6 +2974,16 @@ fn should_track_bot(bot: &BotState, players: &[(f64, f64)], watch_sq: f64, aoi_s
     nearest_sq <= watch_sq && (bot.phase == "hot" || nearest_sq <= aoi_sq)
 }
 
+fn is_party_copromote_eligible(bot: &BotState) -> bool {
+    !bot.dead
+        && bot.party_id.is_some()
+        && bot.activity != "party_companion"
+        && !super::living_world::is_non_hunting_town_activity(&bot.activity)
+        && bot.afk_shop.is_none()
+        && bot.merchant_title.is_none()
+        && bot_store_state(bot).is_none()
+}
+
 /// Synchronizes hot bots near online players into `hot_world` + `aoi_grid`
 /// and emits movement/store/revive packets. Returns `true` when the tracked
 /// set or a tracked position changed (the caller then refreshes AoI).
@@ -2937,6 +3016,71 @@ pub(super) fn sync_visible_bots(
         ..
     } = state;
     let olympiad = &sim.olympiad;
+    let watch_radius = aoi_radius.max(0.0) + BOT_AOI_MARGIN;
+    let watch_sq = watch_radius * watch_radius;
+    let aoi_sq = aoi_radius.max(0.0) * aoi_radius.max(0.0);
+    // Never mirror a bot-account character that is currently a live player.
+    let mut decisions: Vec<bool> = sim
+        .living
+        .bots
+        .iter()
+        .map(|bot| {
+            !char_to_conn.contains_key(&bot.id) && should_track_bot(bot, &players, watch_sq, aoi_sq)
+        })
+        .collect();
+    // Atomic AoI co-promotion for eligible hunting bot-only parties: single-pass
+    // O(N + sum of triggered party sizes) via LivingWorld's O(1) party indexes.
+    if !players.is_empty() {
+        let mut copromote_triggers: HashMap<&str, Vec<(i32, i32, i32)>> = HashMap::new();
+        for (idx, bot) in sim.living.bots.iter().enumerate() {
+            if !decisions[idx] || !is_party_copromote_eligible(bot) {
+                continue;
+            }
+            if let Some(pid) = sim.living.party_id_for_bot(bot.id) {
+                if bot.party_id.as_deref() == Some(pid) {
+                    copromote_triggers
+                        .entry(pid)
+                        .or_default()
+                        .push((bot.loc_x, bot.loc_y, bot.loc_z));
+                }
+            }
+        }
+        let copromote_sq = PARTY_AOI_COPROMOTE_RADIUS * PARTY_AOI_COPROMOTE_RADIUS;
+        let mut to_promote: Vec<usize> = Vec::new();
+        for (pid, anchors) in copromote_triggers {
+            let Some(party) = sim.living.party_by_id(pid) else {
+                continue;
+            };
+            for &member_id in &party.members {
+                if char_to_conn.contains_key(&member_id) {
+                    continue;
+                }
+                let Some(&m_idx) = sim.living.by_id.get(&member_id) else {
+                    continue;
+                };
+                if decisions[m_idx] {
+                    continue;
+                }
+                let member = &sim.living.bots[m_idx];
+                if !is_party_copromote_eligible(member) || member.party_id.as_deref() != Some(pid)
+                {
+                    continue;
+                }
+                let near_trigger = anchors.iter().any(|&(ax, ay, az)| {
+                    let dx = f64::from(member.loc_x) - f64::from(ax);
+                    let dy = f64::from(member.loc_y) - f64::from(ay);
+                    let dz = f64::from(member.loc_z) - f64::from(az);
+                    dx * dx + dy * dy + dz * dz < copromote_sq
+                });
+                if near_trigger {
+                    to_promote.push(m_idx);
+                }
+            }
+        }
+        for m_idx in to_promote {
+            decisions[m_idx] = true;
+        }
+    }
     let LivingWorld {
         bots,
         by_id,
@@ -2945,16 +3089,6 @@ pub(super) fn sync_visible_bots(
         bot_visibility,
         ..
     } = &mut sim.living;
-    let watch_radius = aoi_radius.max(0.0) + BOT_AOI_MARGIN;
-    let watch_sq = watch_radius * watch_radius;
-    let aoi_sq = aoi_radius.max(0.0) * aoi_radius.max(0.0);
-    // Never mirror a bot-account character that is currently a live player.
-    let decisions: Vec<bool> = bots
-        .iter()
-        .map(|bot| {
-            !char_to_conn.contains_key(&bot.id) && should_track_bot(bot, &players, watch_sq, aoi_sq)
-        })
-        .collect();
     // Rebuild actor views only for newly tracked or level/clan/class-changed bots.
     let mut rebuild: Vec<usize> = Vec::new();
     for (idx, bot) in bots.iter().enumerate() {
@@ -3045,6 +3179,7 @@ pub(super) fn sync_visible_bots(
         }
     }
     let mut changed = false;
+    let mut reset_follow_bots: Vec<usize> = Vec::new();
     for (idx, bot) in bots.iter().enumerate() {
         let should = decisions[idx];
         let bot_id = bot.id;
@@ -3055,6 +3190,7 @@ pub(super) fn sync_visible_bots(
             if bot_visibility.tracked.remove(&bot_id).is_some() {
                 bot_visibility.retaliation.remove(&bot_id);
                 bot_visibility.pve.remove(&bot_id);
+                bot_visibility.party_follow.remove(&bot_id);
                 bot_visibility.companion_next_path_ms.remove(&bot_id);
                 bot_visibility.companion_pending_errand.remove(&bot_id);
                 bot_visibility.companion_buffs.remove(&bot_id);
@@ -3074,6 +3210,9 @@ pub(super) fn sync_visible_bots(
             bot_visibility.tracked.entry(bot_id)
         {
             let alive = !bot.dead;
+            if !alive {
+                bot_visibility.party_follow.remove(&bot_id);
+            }
             let flags = FLAG_BOT | if alive { FLAG_ALIVE } else { 0 };
             let spec = EntitySpec {
                 entity_id: entity,
@@ -3226,6 +3365,18 @@ pub(super) fn sync_visible_bots(
         // Late geodata stand-point snap after the bot was already visible to
         // viewers: emit TeleportToLocation (0x28) so clients never drift silently.
         let geo_snapped = bot.geo_snap_epoch != last_geo_snap_epoch;
+        let had_party_follow = if geo_snapped {
+            if let Some(pve) = bot_visibility.pve.get_mut(&bot_id) {
+                pve.clear_route_and_move_target();
+            }
+            bot_visibility.companion_next_path_ms.remove(&bot_id);
+            bot_visibility.party_follow.remove(&bot_id)
+        } else {
+            false
+        };
+        if !alive {
+            bot_visibility.party_follow.remove(&bot_id);
+        }
         if geo_snapped && alive {
             let tp_pkt = encode_teleport_to_location(
                 bot_id as i32,
@@ -3239,24 +3390,25 @@ pub(super) fn sync_visible_bots(
                 track.last_target = None;
                 track.last_geo_snap_epoch = bot.geo_snap_epoch;
             }
-            if let Some(pve) = bot_visibility.pve.get_mut(&bot_id) {
-                pve.clear_route_and_move_target();
-            }
             changed = true;
         } else if geo_snapped {
             if let Some(track) = bot_visibility.tracked.get_mut(&bot_id) {
                 track.last_geo_snap_epoch = bot.geo_snap_epoch;
             }
         }
-        // Movement leg changes (MoveToLocation / StopMove). Active PvE bots are
-        // driven exclusively by `hot_bot_combat`, and party companions are
-        // driven immediately by `sync_companion_move_event`, so do not override
-        // them with stale 1 Hz StopMove / retarget snaps.
-        let pve_owned = bot_visibility.is_pve_active(bot_id);
+        if had_party_follow {
+            reset_follow_bots.push(idx);
+        }
+        // Movement leg changes (MoveToLocation / StopMove). Active PvE bots and
+        // bot-only party follow legs are driven exclusively by `hot_bot_combat`,
+        // and party companions are driven immediately by
+        // `sync_companion_move_event`, so do not override them with stale 1 Hz
+        // StopMove / retarget snaps.
+        let movement_owned = bot_visibility.is_hot_movement_owned(bot_id);
         let companion_owned = bot.activity == "party_companion";
         let eff_last_target = if geo_snapped { None } else { last_target };
         let leg = bot_move_leg(bot);
-        if !pve_owned && !companion_owned {
+        if !movement_owned && !companion_owned && !had_party_follow {
             if let Some(target) = leg.filter(|target| eff_last_target != Some(*target)) {
                 let pkt = encode_move_to_location(
                     bot_id as i32,
@@ -3390,6 +3542,15 @@ pub(super) fn sync_visible_bots(
                 track.cp = cp;
             }
         }
+    }
+    for idx in reset_follow_bots {
+        let bot = &mut bots[idx];
+        bot.target_x = bot.loc_x;
+        bot.target_y = bot.loc_y;
+        bot.target_z = bot.loc_z;
+        bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
+        bot.move_ends_ms = bot.move_started_ms;
+        bot.route.clear();
     }
     {
         let tracked = &bot_visibility.tracked;
@@ -8983,13 +9144,17 @@ pub(in crate::game_server) mod tests {
 
         // Positive controls: standard single-target heal (1011) and buff (1068).
         let heal = support_skill_from(world, 1011, 1).expect("Heal (1011)");
-        assert!(heal.0, "Heal (1011) must be routed into heals");
+        assert_eq!(heal.0, SupportSkillKind::Heal, "Heal (1011) must be routed into heals");
         let might = support_skill_from(world, 1068, 1).expect("Might (1068)");
-        assert!(!might.0, "Might (1068) must be routed into buffs");
+        assert_eq!(might.0, SupportSkillKind::Buff, "Might (1068) must be routed into buffs");
 
         // Hybrid `healPercent` + `buff` party skill (no reagent) must land in buffs, not heals.
         let boa = support_skill_from(world, 1311, 1).expect("Body of Avatar (1311)");
-        assert!(!boa.0, "Body of Avatar (1311) must route to buffs, not heals");
+        assert_eq!(
+            boa.0,
+            SupportSkillKind::Buff,
+            "Body of Avatar (1311) must route to buffs, not heals"
+        );
         // Chant of Victory (1363) consumes 40x Spirit Ore (3031), so bots without
         // reagent tracking reject it cleanly; confirm its rule itself classifies as buff.
         assert!(
@@ -10738,5 +10903,362 @@ pub(in crate::game_server) mod tests {
                 "case={label}"
             );
         }
+    }
+
+    #[test]
+    fn bot_only_party_atomic_aoi_copromotion_excludes_town_dead_and_detached() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 data");
+        let (dir, store) = temp_store("wave19_party_aoi_copromote");
+        let _dir_guard = RemoveDirOnDrop(dir);
+        let mut state = empty_state(&world);
+        let (sx, sy, sz) = (120_000, 120_000, -3_000);
+        let _ = state
+            .hot_world
+            .set_position(PLAYER_ID as u32, sx as f32, sy as f32, sz as f32);
+        state
+            .aoi_grid
+            .upsert(PLAYER_ID as u32, f64::from(sx), f64::from(sy));
+
+        let pid = "native_party_1";
+        let leader_id = BOT_ID;
+        let mate_outside_aoi = BOT_ID + 1;
+        let mate_inside_aoi = BOT_ID + 2;
+        let mate_town_errand = BOT_ID + 3;
+        let mate_dead = BOT_ID + 4;
+        let mate_detached = BOT_ID + 5;
+        let mate_far = BOT_ID + 6;
+        let specs = [
+            (leader_id, sx + 1_900, sy, "hunting", false, Some(pid)),
+            (mate_outside_aoi, sx + 2_250, sy, "hunting", false, Some(pid)),
+            (mate_inside_aoi, sx + 1_800, sy + 100, "hunting", false, Some(pid)),
+            (mate_town_errand, sx + 2_200, sy, "shopping", false, Some(pid)),
+            (mate_dead, sx + 2_150, sy, "hunting", true, Some(pid)),
+            (mate_detached, sx + 2_100, sy, "hunting", false, None),
+            (mate_far, sx + 3_500, sy, "hunting", false, Some(pid)),
+        ];
+        for (idx, &(id, x, y, activity, dead, party_id)) in specs.iter().enumerate() {
+            let mut bot = make_test_bot(&world, 0, x, y, sz);
+            bot.id = id;
+            bot.name = format!("PartyBot{idx}");
+            bot.activity = activity.to_string();
+            bot.phase = "cold".to_string();
+            bot.dead = dead;
+            bot.party_id = party_id.map(str::to_string);
+            state.sim.living.bots.push(bot);
+            state.sim.living.by_id.insert(id, idx);
+        }
+        state
+            .sim
+            .living
+            .parties
+            .push(super::super::living_world::SimParty {
+                id: pid.to_string(),
+                members: specs.iter().map(|&(id, ..)| id).collect(),
+            });
+        state.sim.living.rebuild_party_indexes();
+
+        let mut out = Vec::new();
+        sync_visible_bots(&world, &store, &mut state, 1_000, 2_000.0, &mut out);
+        crate::game_server::aoi::refresh_all_aoi(&mut state, 2_000.0, true, &mut out);
+
+        for id in [leader_id, mate_inside_aoi, mate_outside_aoi] {
+            assert!(
+                state.sim.living.bot_visibility.is_tracked(id),
+                "eligible hunting mate {id} must be co-promoted together"
+            );
+            assert!(
+                state.hot_world.get_entity(id as u32).is_some(),
+                "eligible hunting mate {id} must enter hot_world"
+            );
+        }
+        for id in [mate_town_errand, mate_dead, mate_detached, mate_far] {
+            assert!(
+                !state.sim.living.bot_visibility.is_tracked(id),
+                "ineligible mate {id} must NOT be co-promoted"
+            );
+            assert!(
+                state.hot_world.get_entity(id as u32).is_none(),
+                "ineligible mate {id} must NOT enter hot_world"
+            );
+        }
+        let char_info_ids: Vec<i32> = packets(&out)
+            .into_iter()
+            .filter(|p| p.first().copied() == Some(0x03))
+            .map(|p| decode_char_info_wire(&p).0)
+            .collect();
+        assert!(char_info_ids.contains(&(leader_id as i32)));
+        assert!(char_info_ids.contains(&(mate_inside_aoi as i32)));
+        assert!(
+            !char_info_ids.contains(&(mate_outside_aoi as i32)),
+            "spectator CharInfo (0x03) stays gated by C4 aoi_radius (2000u)"
+        );
+
+        // Reverse check: a town-errand bot near a spectator must NOT co-promote hunting mates.
+        let (tx, ty, tz) = (83_400, 147_900, -3_400);
+        let _ = state
+            .hot_world
+            .set_position(PLAYER_ID as u32, (tx - 800) as f32, ty as f32, tz as f32);
+        state
+            .aoi_grid
+            .upsert(PLAYER_ID as u32, f64::from(tx - 800), f64::from(ty));
+        for bot in &mut state.sim.living.bots {
+            bot.phase = "cold".to_string();
+            if bot.id == mate_town_errand {
+                bot.loc_x = tx;
+                bot.loc_y = ty;
+                bot.loc_z = tz;
+            } else {
+                bot.loc_x = tx + 1_300;
+                bot.loc_y = ty;
+                bot.loc_z = tz;
+            }
+        }
+        let mut town_out = Vec::new();
+        sync_visible_bots(&world, &store, &mut state, 2_000, 2_000.0, &mut town_out);
+        assert!(state.sim.living.bot_visibility.is_tracked(mate_town_errand));
+        assert!(!state.sim.living.bot_visibility.is_tracked(leader_id));
+        assert!(!state.sim.living.bot_visibility.is_tracked(mate_inside_aoi));
+        assert!(!state.sim.living.bot_visibility.is_tracked(mate_outside_aoi));
+
+        // Clean demotion when spectator leaves range.
+        let _ = state
+            .hot_world
+            .set_position(PLAYER_ID as u32, 0.0, 0.0, 0.0);
+        state.aoi_grid.upsert(PLAYER_ID as u32, 0.0, 0.0);
+        let mut demote_out = Vec::new();
+        sync_visible_bots(&world, &store, &mut state, 3_000, 2_000.0, &mut demote_out);
+        assert!(state.sim.living.bot_visibility.tracked_is_empty());
+    }
+
+    #[test]
+    fn sync_visible_bots_leaves_active_party_follow_leg_untouched() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 data");
+        let (dir, store) = temp_store("wave19_party_follow_no_override");
+        let _dir_guard = RemoveDirOnDrop(dir);
+        let (bx, by, bz) = (120_000, 120_000, -3_000);
+        let (mut state, _) =
+            run_bot_movement_trace_common(&world, &store, 18, 1, bx, by, bz, "hunting");
+        let old_target = (bx + 200, by, bz);
+        let follow_target = (bx + 600, by, bz);
+        {
+            let bot = &mut state.sim.living.bots[0];
+            bot.target_x = follow_target.0;
+            bot.target_y = follow_target.1;
+            bot.target_z = follow_target.2;
+            bot.move_from = (bx, by, bz);
+            bot.move_started_ms = 1_000;
+            bot.move_ends_ms = 5_000;
+        }
+        state
+            .sim
+            .living
+            .bot_visibility
+            .set_tracked_pos_and_target(BOT_ID, (bx, by, bz), Some(old_target), 0);
+        state
+            .sim
+            .living
+            .bot_visibility
+            .set_party_follow_active(BOT_ID, true);
+        assert!(state.sim.living.bot_visibility.is_party_follow_active(BOT_ID));
+        assert!(state.sim.living.bot_visibility.is_hot_movement_owned(BOT_ID));
+
+        let mut out = Vec::new();
+        for t in [2_000u64, 3_000] {
+            sync_visible_bots(&world, &store, &mut state, t, 3_200.0, &mut out);
+        }
+        assert_eq!(
+            packets(&out)
+                .iter()
+                .filter(|p| matches!(p.first().copied(), Some(0x01 | 0x47)))
+                .count(),
+            0,
+            "sync_visible_bots must not emit MoveToLocation/StopMove for active party_follow leg"
+        );
+        assert_eq!(
+            state.sim.living.bot_visibility.tracked_last_target(BOT_ID),
+            Some(old_target)
+        );
+
+        assert!(state.sim.living.bot_visibility.clear_party_follow_active(BOT_ID));
+        assert!(!state.sim.living.bot_visibility.clear_party_follow_active(BOT_ID));
+        assert!(!state.sim.living.bot_visibility.is_hot_movement_owned(BOT_ID));
+
+        // Death clears party_follow ownership immediately on lethal hit (before 1 Hz sync),
+        // and mark_bot_revived prevents duplicate Revive (0x07) / SocialAction (0x2d).
+        state
+            .sim
+            .living
+            .bot_visibility
+            .set_party_follow_active(BOT_ID, true);
+        let mut kill_out = Vec::new();
+        apply_damage_to_bot(
+            &mut state,
+            PLAYER_ID as u32,
+            BOT_ID as u32,
+            100_000,
+            3_500,
+            &mut kill_out,
+            None,
+            None,
+        );
+        assert!(state.sim.living.bots[0].dead);
+        assert!(!state.sim.living.bot_visibility.is_party_follow_active(BOT_ID));
+        assert!(state.sim.living.bot_visibility.tracked[&BOT_ID].was_dead);
+
+        // Simulate hot resurrection clearing was_dead before sync_visible_bots runs.
+        state.sim.living.bots[0].dead = false;
+        state.sim.living.bots[0].hp = state.sim.living.bots[0].max_hp;
+        state.sim.living.bot_visibility.set_tracked_pos_and_target(
+            BOT_ID,
+            (bx, by, bz),
+            Some(old_target),
+            0,
+        );
+        state.sim.living.bot_visibility.mark_bot_revived(BOT_ID);
+        assert!(!state.sim.living.bot_visibility.tracked[&BOT_ID].was_dead);
+        assert!(state
+            .sim
+            .living
+            .bot_visibility
+            .tracked_last_target(BOT_ID)
+            .is_none());
+        let (cp, max_cp) = state.sim.living.bot_visibility.tracked_cp(BOT_ID).unwrap();
+        assert!((cp - max_cp).abs() <= f64::EPSILON);
+
+        let mut revive_sync_out = Vec::new();
+        sync_visible_bots(
+            &world,
+            &store,
+            &mut state,
+            4_000,
+            3_200.0,
+            &mut revive_sync_out,
+        );
+        assert_eq!(
+            packets(&revive_sync_out)
+                .iter()
+                .filter(|p| matches!(p.first().copied(), Some(0x07 | 0x2d)))
+                .count(),
+            0,
+            "mark_bot_revived must suppress duplicate Revive (0x07) / SocialAction (0x2d) on 1 Hz sync"
+        );
+    }
+
+    #[test]
+    fn geo_snap_epoch_clears_party_follow_leg_and_emits_teleport() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 data");
+        let (dir, store) = temp_store("wave19_party_follow_geo_snap");
+        let _dir_guard = RemoveDirOnDrop(dir);
+        let (bx, by, bz) = (120_000, 120_000, -3_000);
+        let (mut state, _) =
+            run_bot_movement_trace_common(&world, &store, 18, 1, bx, by, bz, "hunting");
+        let stale_target = (bx + 700, by, bz);
+        let snapped = (bx + 120, by + 40, bz + 16);
+        {
+            let bot = &mut state.sim.living.bots[0];
+            bot.loc_x = snapped.0;
+            bot.loc_y = snapped.1;
+            bot.loc_z = snapped.2;
+            bot.target_x = stale_target.0;
+            bot.target_y = stale_target.1;
+            bot.target_z = stale_target.2;
+            bot.route = vec![(bx + 900, by, bz)];
+            bot.move_from = (bx, by, bz);
+            bot.move_started_ms = 1_000;
+            bot.move_ends_ms = 6_000;
+            bot.geo_snap_epoch = bot.geo_snap_epoch.wrapping_add(1);
+        }
+        let mut pve = super::super::hot_bot_combat::BotPveState::default();
+        pve.set_test_last_move_target(Some(stale_target));
+        pve.set_test_route(vec![(bx + 350, by, bz)], 0);
+        pve.set_test_straight_cache(5_000, stale_target, true);
+        state.sim.living.bot_visibility.pve.insert(BOT_ID, pve);
+        state
+            .sim
+            .living
+            .bot_visibility
+            .companion_next_path_ms
+            .insert(BOT_ID, 9_999);
+        state
+            .sim
+            .living
+            .bot_visibility
+            .set_tracked_pos_and_target(BOT_ID, (bx, by, bz), Some(stale_target), 0);
+        state
+            .sim
+            .living
+            .bot_visibility
+            .set_party_follow_active(BOT_ID, true);
+
+        let mut out = Vec::new();
+        sync_visible_bots(&world, &store, &mut state, 2_000, 3_200.0, &mut out);
+        sync_visible_bots(&world, &store, &mut state, 3_000, 3_200.0, &mut out);
+
+        let pkts = packets(&out);
+        let tp_pkts: Vec<&Vec<u8>> = pkts
+            .iter()
+            .filter(|p| p.first().copied() == Some(0x28))
+            .collect();
+        assert_eq!(tp_pkts.len(), 1, "geo_snap_epoch must emit TeleportToLocation (0x28)");
+        let mut r = PacketReader::new(tp_pkts[0]);
+        assert_eq!(
+            (
+                r.read_d().unwrap(),
+                r.read_d().unwrap(),
+                r.read_d().unwrap(),
+                r.read_d().unwrap(),
+                r.read_d().unwrap()
+            ),
+            (BOT_ID as i32, snapped.0, snapped.1, snapped.2, 0)
+        );
+        assert_eq!(
+            pkts.iter()
+                .filter(|p| matches!(p.first().copied(), Some(0x01 | 0x47)))
+                .count(),
+            0,
+            "cleared party_follow leg must not emit MoveToLocation or StopMove after geo-snap"
+        );
+        assert!(!state.sim.living.bot_visibility.is_party_follow_active(BOT_ID));
+        assert!(state
+            .sim
+            .living
+            .bot_visibility
+            .tracked_last_target(BOT_ID)
+            .is_none());
+        assert!(!state
+            .sim
+            .living
+            .bot_visibility
+            .companion_next_path_ms
+            .contains_key(&BOT_ID));
+        let pve = &state.sim.living.bot_visibility.pve[&BOT_ID];
+        assert!(pve.test_last_move_target().is_none());
+        assert!(pve.test_route_empty());
+        assert!(pve.test_straight_cache_cleared());
+        let bot = &state.sim.living.bots[0];
+        assert_eq!((bot.target_x, bot.target_y, bot.target_z), snapped);
+        assert!(bot.route.is_empty());
+        assert!(bot.move_ends_ms <= bot.move_started_ms);
+    }
+
+    #[test]
+    fn build_bot_support_skills_includes_resurrection_without_scrolls() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 data");
+        let mut bishop = make_test_bot(&world, 16, 120_000, 120_000, -3_000);
+        bishop.level = 40;
+        let extra_skills = vec![(1016, 1, false), (2014, 1, false)];
+        let support = build_bot_support_skills(&world, &extra_skills, &bishop);
+        assert!(
+            support.resurrects.iter().any(|s| s.skill_id == 1016),
+            "bishop support skills must include Resurrection (1016)"
+        );
+        assert!(
+            support.resurrects.iter().all(|s| s.skill_id != 2014),
+            "scroll resurrection (2014) consumes an item and must be excluded"
+        );
     }
 }
